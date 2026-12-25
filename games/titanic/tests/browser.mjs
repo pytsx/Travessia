@@ -24,6 +24,9 @@ try {
   })
   page.setDefaultTimeout(90000)
   await page.goto(pathToFileURL('dist/test-titanic.html').href)
+  const credits = await page.locator('template').evaluate((t) => t.content.textContent)
+  assert.match(credits, /Copyright The MediaPipe Authors/)
+  assert.match(credits, /Quaternius/)
   const click = (selector) => page.locator(selector).evaluate((el) => el.click())
   const key = (code) => page.keyboard.press(code)
   await page.evaluate(() => {

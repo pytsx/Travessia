@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { humanCredits } from '@travessia/engine/credits'
 import assert from 'node:assert/strict'
 import { createLoop, buoyancy, waves, indexObstacles, nearby, moveBody } from '@travessia/engine'
 import { instance, hullGeometry, waterSurface, atmosphereDome } from '@travessia/engine/graphics'
@@ -180,4 +181,10 @@ test('Peças instanciadas usam coordenadas locais do casco', () => {
   const m = new T.Matrix4()
   boat.children[0].getMatrixAt(1, m)
   assert.ok(new T.Vector3().setFromMatrixPosition(m).distanceTo(new T.Vector3(2, 0, 0)) < 1e-6)
+})
+
+test('Créditos compartilhados incluem a origem dos corpos e as alterações da malha facial', () => {
+  assert.match(humanCredits, /Copyright The MediaPipe Authors/)
+  assert.match(humanCredits, /novos mapas UV/)
+  assert.match(humanCredits, /Quaternius/)
 })

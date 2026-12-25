@@ -1,7 +1,3 @@
-MediaPipe Face Mesh · Copyright The MediaPipe Authors · Apache License 2.0
-https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj
-A malha foi convertida para JSON com novos mapas UV por personagem, gerados com Face Landmarker. A abertura da boca e as animações são calculadas no jogo.
-
 Faber medium · Piper pt_BR · pesos comprimidos em blocos para distribuição local
 https://huggingface.co/rhasspy/piper-voices/tree/main/pt/pt_BR/faber/medium
 # Model card for faber (medium)
