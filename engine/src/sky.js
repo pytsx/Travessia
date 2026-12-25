@@ -85,6 +85,7 @@ export function atmosphereDome(
     }),
   )
   sky.name = name
+  sky.userData.excludeReflection = true
   sky.frustumCulled = false
   sky.renderOrder = 100
   scene.add(sky)

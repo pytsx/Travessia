@@ -1,8 +1,10 @@
 // Components [kx, kz, angular frequency, amplitude], in radians, seconds and metres.
 // Both the physics sampler and the vertex shader consume these same coefficients.
-export function waves(components) {
+export function waves(components, sharpness = 0) {
   if (!Array.isArray(components) || components.length > 4)
     throw new RangeError('0..4 wave components')
+  if (!Number.isFinite(sharpness) || sharpness < 0 || sharpness > 0.45)
+    throw new RangeError('Invalid crest sharpness')
   const data = new Float32Array(16)
   components.forEach((v, i) => {
     if (v.length !== 4 || !v.every(Number.isFinite)) throw new TypeError('Invalid wave')
@@ -10,8 +12,10 @@ export function waves(components) {
   })
   function at(x, z, time) {
     let h = 0
-    for (let i = 0; i < data.length; i += 4)
-      h += data[i + 3] * Math.sin(x * data[i] + z * data[i + 1] - time * data[i + 2])
+    for (let i = 0; i < data.length; i += 4) {
+      const s = Math.sin(x * data[i] + z * data[i + 1] - time * data[i + 2])
+      h += data[i + 3] * (s + sharpness * (s * s - 0.5))
+    }
     return h
   }
   function float(body, time, length, width) {
@@ -29,5 +33,28 @@ export function waves(components) {
       roll: Math.atan2(right - left, width),
     }
   }
-  return Object.freeze({ at, float, coefficients: () => data.slice() })
+  return Object.freeze({ at, float, sharpness, coefficients: () => data.slice() })
+}
+
+// Water-relative current and drag. Bodies in air, on bridges or ice receive no impulse.
+export function wade(depth, current, dt) {
+  const fraction = Math.min(1, Math.max(0, depth / 0.62))
+  return { dx: current[0] * dt * fraction * fraction, dz: current[1] * dt * fraction * fraction }
+}
+
+// Integrate heave and angular response in simulation time, never in render time.
+export function buoyancy(state, field, body, t, dt, length, width, response = 7, draft = 0) {
+  const pose = field.float(body, t, length, width)
+  pose.height -= draft
+  for (const key of ['height', 'pitch', 'roll']) {
+    const velocity = key + 'Rate'
+    const delta = (state[key] ?? pose[key]) - pose[key],
+      v = state[velocity] ?? 0
+    const omega = response,
+      decay = Math.exp(-omega * dt)
+    const c = v + omega * delta
+    state[key] = pose[key] + (delta + c * dt) * decay
+    state[velocity] = (v - omega * c * dt) * decay
+  }
+  return state
 }

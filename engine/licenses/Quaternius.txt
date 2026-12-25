@@ -5,9 +5,9 @@ https://quaternius.com/packs/universalbasecharacters.html
 https://quaternius.com/packs/universalanimationlibrary.html
 https://www.patreon.com/quaternius
 
-Usamos os corpos Superhero Male e Female da edição Standard e dez clipes da Universal Animation Library 1 Standard. O compilador remove as cabeças originais, materiais e curvas desnecessárias. O jogo aplica os rostos próprios, figurinos, acessórios, transições e ajustes de altura. Os arquivos compactados em assets são suficientes para jogar e compilar.
+Usamos os corpos Superhero Male e Female da edição Standard e treze clipes da Universal Animation Library 1 Standard. O compilador remove as cabeças originais, materiais e curvas desnecessárias. O jogo aplica os rostos próprios, figurinos, acessórios, transições e ajustes de altura. Os arquivos compactados em engine/assets são suficientes para jogar e compilar.
 
-Para reproduzir a conversão, salve os cinco arquivos em .cache/rig e execute node tools/atores.mjs após npm ci.
+Para reproduzir a conversão, salve os cinco arquivos em .cache/rig e execute node engine/tools/atores.mjs após npm ci.
 
 Cópias dos originais CC0 e hashes SHA-256
 https://raw.githubusercontent.com/olccamy/CanvasPro/e56c521f6e2d27908ec33b7175ea04215fe3a03c/assets/characters/quaternius/universal-base/

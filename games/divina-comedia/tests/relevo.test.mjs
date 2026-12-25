@@ -75,3 +75,20 @@ test('Oito regiões com margens transitáveis, ponte seca e passagem livre em 64
       assert.equal(p.z, -limit + p.r)
     }
 })
+
+test('Água aplica correnteza só a corpos imersos. Ponte, salto e gelo ficam estáveis', () => {
+  for (const i of [1, 3, 5]) {
+    const { field: f } = layout(i, 234890)
+    const zero = { dx: 0, dz: 0 }
+    assert.deepEqual(f.drift({ x: 0, z: f.crossing }, 1, 1), zero)
+    for (const x of [-24, 24]) {
+      const p = { x, z: f.river(x) }
+      assert.deepEqual(f.drift({ ...p, y: 1.2 }, 1, 1), zero)
+      if (i === 3) assert.deepEqual(f.drift(p, 1, 1), zero)
+      else {
+        assert.ok(f.drift(p, 1, 1).dx > 0.1)
+        assert.notEqual(f.submerged(p, 0), f.submerged(p, 1))
+      }
+    }
+  }
+})

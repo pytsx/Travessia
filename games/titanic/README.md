@@ -1,10 +1,12 @@
 # Titanic · Vigília no Atlântico
 
-Missão fictícia de resgate em uma área compacta do Atlântico. O navio e os botes têm escala e disposição adaptadas à jogabilidade. Os modelos são construídos pelo jogo em [yard.js](assets/yard.js). Os sons de motor, vento e sino são sintetizados localmente.
+Missão fictícia de resgate em uma área compacta do Atlântico. O navio e a lancha têm escala e disposição adaptadas à jogabilidade. O [estaleiro](assets/yard.js) monta os navios usando a geometria de casco da Travessia. Os [náufragos](src/survivors.js) usam os corpos, os rostos e as animações da plataforma com figurinos e coletes próprios. Os sons de motor, vento e sino são sintetizados localmente.
 
 Na raiz, execute `npm ci` e `npm run build -- titanic`. Abra `dist/titanic.html` no Chrome ou Edge.
 
-Siga a seta relativa à proa e os pontos vermelhos no radar. A menos de dez metros do bote, reduza a velocidade a 2 m/s ou menos. Segure E por dois segundos. Após recolher as nove pessoas, repita a manobra no ponto verde. A missão dura quatro minutos. No treino, não há prazo nem danos por colisão.
+Cada ponto vermelho no radar identifica uma pessoa na água. Siga a seta relativa à proa. A menos de 6 m do alvo, reduza a velocidade a 2 m/s ou menos e segure E por dois segundos. O nadador se aproxima da lateral e ocupa um assento. Se soltar a tecla, mudar de alvo ou acelerar antes da hora, a ação é interrompida.
+
+O próximo alvo é a pessoa mais próxima. Mantenha E para continuar enquanto houver alguém ao alcance ou use Tab para mudar de alvo. A lancha responde às ondas e afunda um pouco mais a cada embarque. Depois de recolher as nove pessoas, repita a manobra a menos de 10 m do ponto verde. A missão dura quatro minutos. No treino, não há prazo nem danos por colisão.
 
 | Tecla | Ação |
 | --- | --- |
@@ -19,4 +21,4 @@ Siga a seta relativa à proa e os pontos vermelhos no radar. A menos de dez metr
 
 [Regras de navegação](src/voyage.js) · [Cena](src/sea.js) · [Testes](tests/)
 
-Three.js, Inter e Cinzel acompanham o HTML com os respectivos avisos de licença.
+Quaternius, MediaPipe, Three.js, Inter e Cinzel acompanham o HTML com os respectivos avisos de licença.

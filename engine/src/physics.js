@@ -110,3 +110,18 @@ export function noise(seed) {
     )
   }
 }
+
+// Resolve against an oriented capsule. halfLine measures the centre segment,
+// clearance includes both the capsule radius and the moving body's radius.
+export function separateCapsule(p, body, halfLine, clearance) {
+  const s = Math.sin(body.yaw),
+    c = Math.cos(body.yaw)
+  const axial = clamp((p.x - body.x) * s - (p.z - body.z) * c, -halfLine, halfLine)
+  const u = p.x - body.x - axial * s,
+    v = p.z - body.z + axial * c
+  const distance = Math.hypot(u, v)
+  if (distance >= clearance) return false
+  p.x += (distance > 1e-5 ? u / distance : c) * (clearance - distance)
+  p.z += (distance > 1e-5 ? v / distance : s) * (clearance - distance)
+  return true
+}

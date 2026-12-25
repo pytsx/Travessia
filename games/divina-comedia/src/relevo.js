@@ -1,4 +1,4 @@
-import { noise } from '@travessia/engine'
+import { noise, waves, wade } from '@travessia/engine'
 export { noise, newSeed } from '@travessia/engine'
 // One immutable height field per loaded region. The renderer and the
 // simulation share the same SW–NE triangle diagonal, including on banks.
@@ -105,6 +105,25 @@ export function relief(i, seed) {
     }
     return land
   }
+  const swell = waves(
+    [
+      [1.3, 0.86, 2, 0.052],
+      [2.8, -0.82, 2.6, 0.023],
+      [-0.45, 1.58, 1.94, 0.027],
+    ],
+    0.18,
+  )
+  const current = [0.52, 0.04]
+  function submerged(body, time) {
+    const { x, z } = body
+    if (frozen || bridge(x, z) || bank(x, z) > 1 || body.y > 0.95) return 0
+    const depth = surface(x) - height(x, z)
+    if (depth <= 0) return 0
+    return Math.max(0, depth + swell.at(x, z, time) * ease((depth - 0.01) / 0.37) - (body.y || 0))
+  }
+  function drift(body, time, dt) {
+    return wade(submerged(body, time), current, dt)
+  }
   function pace(x, z) {
     if (frozen || bridge(x, z) || Math.abs(z - crossing) > 20) return 1
     return 1 - 0.43 * ease(Math.min(depth(x, z), surface(x) - height(x, z)) / 0.57)
@@ -126,5 +145,9 @@ export function relief(i, seed) {
     surface,
     frozen,
     heights,
+    swell,
+    current,
+    submerged,
+    drift,
   }
 }

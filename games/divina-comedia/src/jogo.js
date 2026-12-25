@@ -564,6 +564,13 @@ export class Game {
         a.fall -= dt
         continue
       }
+      const flow = this.field.drift(a, this.time, dt)
+      if (flow.dx || flow.dz) {
+        const fromX = a.x,
+          fromZ = a.z
+        move(this.field, this.obstacles, a, flow.dx, flow.dz)
+        adjustElevation(a, this.field, fromX, fromZ)
+      }
       if (a.stun > 0) continue
       const d = dist(a, p)
       if (a.kind === 'friend') {
@@ -704,6 +711,7 @@ export class Game {
     gravity(p, dt, 16)
     const dx = p.dash > 0 ? p.dx * 23 : p.vx,
       dz = p.dash > 0 ? p.dz * 23 : p.vz
+    const flow = this.field.drift(p, this.time, dt)
     const fromX = p.x,
       fromZ = p.z
 
@@ -711,8 +719,8 @@ export class Game {
       this.field,
       this.obstacles,
       p,
-      (dx + (this.i === 2 ? Math.sin(this.time * 1.34) * 1.42 : 0)) * dt,
-      dz * dt,
+      (dx + (this.i === 2 ? Math.sin(this.time * 1.34) * 1.42 : 0)) * dt + flow.dx,
+      dz * dt + flow.dz,
     )
     adjustElevation(p, this.field, fromX, fromZ)
     p.moving = Math.hypot(p.x - fromX, p.z - fromZ) / dt

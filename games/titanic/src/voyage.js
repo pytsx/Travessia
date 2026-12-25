@@ -1,11 +1,23 @@
-import { clamp, dist, angle, moveBody, waves, indexObstacles } from '@travessia/engine'
+import {
+  separateCapsule,
+  buoyancy,
+  clamp,
+  dist,
+  angle,
+  moveBody,
+  waves,
+  indexObstacles,
+} from '@travessia/engine'
 
-export const ocean = waves([
-  [0.198, 0.124, 1.36, 0.32],
-  [-0.31, 0.24, 1.73, 0.19],
-  [0.68, -0.27, 2.65, 0.083],
-  [0.41, 1.11, 3.23, 0.041],
-])
+export const ocean = waves(
+  [
+    [0.198, 0.124, 1.36, 0.38],
+    [-0.31, 0.24, 1.73, 0.21],
+    [0.68, -0.27, 2.65, 0.083],
+    [0.41, 1.11, 3.23, 0.041],
+  ],
+  0.24,
+)
 export const limit = 240
 const bounds = { x: 132, z: 114 }
 export const liner = { x: -17, z: -29 }
@@ -26,17 +38,50 @@ export const ice = [
   [-111, 14, 7],
 ].map(([x, z, r]) => ({ x, z, r }))
 const refuge = { x: -96, z: 57, name: 'Navio de apoio' }
-const groups = [
-  {
-    x: -18,
-    z: 34,
-    name: 'Bote 04',
-    people: 3,
-    signal: 'Há três pessoas aqui. Procure a luz vermelha.',
-  },
-  { x: 39, z: -3, name: 'Bote 11', people: 2, signal: 'Estamos perto da proa. Cuidado com o gelo!' },
-  { x: -67, z: -3, name: 'Bote 08', people: 4, signal: 'Quatro a bordo. Nosso remo quebrou.' },
+// Immutable rescue locations. Each run owns the nine independent swimmers.
+const stations = [
+  [-18, 34, 'Alice'],
+  [-20.5, 32.5, 'Tomás'],
+  [-16, 31, 'Clara'],
+  [39, -3, 'Rosa'],
+  [42, -4, 'Hugo'],
+  [-67, -3, 'Elias'],
+  [-64, -4, 'Eva'],
+  [-68, -6, 'Otto'],
+  [-65, -7, 'Irene'],
 ]
+export const pickupRadius = 6
+function swimmers() {
+  return stations.map(([x, z, name], id) => ({
+    id,
+    x,
+    z,
+    homeX: x,
+    homeZ: z,
+    name,
+    seat: -1,
+    yaw: 0,
+    signal: name + ' está na água. Siga o sinal vermelho.',
+  }))
+}
+// Keep a swimmer clear of the moving hull, including its long bow.
+function drift(p, b, t, dt, haul) {
+  const dx = (p.homeX - p.x) * 0.34 + 0.14 * Math.sin(t * 0.58 + p.id * 3) + 0.06 * Math.cos(t * 1.12)
+  const dz = (p.homeZ - p.z) * 0.34 + 0.15 * Math.cos(t * 0.7 + p.id)
+  p.x += dx * dt
+  p.z += dz * dt
+  // When the line is taut the swimmer rounds the bow and reaches the gunwale.
+  if (haul) {
+    const s = Math.sin(b.yaw),
+      c = Math.cos(b.yaw)
+    const side = (p.x - b.x) * c + (p.z - b.z) * s >= 0 ? 1 : -1
+    const k = 1 - Math.exp(-dt * 2.1)
+    p.x += (b.x + side * 1.52 * c - 0.55 * s - p.x) * k
+    p.z += (b.z + side * 1.52 * s + 0.55 * c - p.z) * k
+  }
+  separateCapsule(p, b, 1.88, 1.49)
+  p.yaw = angle(p, b)
+}
 const obstacles = ice.slice()
 for (let i = -66; i <= 66; i += 3)
   obstacles.push({ x: liner.x + i, z: liner.z, r: Math.min(9, 2 + (66 - Math.abs(i)) * 0.27) })
@@ -49,8 +94,10 @@ export class Voyage {
     this.time = 0
     this.integrity = 100
     this.cooldown = 0
-    this.pending = groups.slice()
-    this.target = groups[0]
+    this.survivors = swimmers()
+    this.pending = this.survivors.slice()
+    this.target = this.pending[0]
+    this.pose = ocean.float(this.boat, 0, 6, 2.3)
     this.people = 0
     this.transfer = 0
     this.state = 'play'
@@ -67,7 +114,7 @@ export class Voyage {
     return angle(this.boat, this.target)
   }
   get docking() {
-    return this.range < 10 && Math.abs(this.boat.speed) <= 2
+    return this.range < (this.pending.length ? pickupRadius : 10) && Math.abs(this.boat.speed) <= 2
   }
   get sinking() {
     return this.training ? 0.08 : Math.min(1, this.time / limit)
@@ -109,20 +156,24 @@ export class Voyage {
       }
       b.speed *= Math.max(0.12, 1 - impact / (Math.abs(b.speed) + 0.01))
     }
-    this.transfer = this.docking && assist ? Math.min(1, this.transfer + dt / 2) : 0
+    buoyancy(this.pose, ocean, b, this.time, dt, 6, 2.3, 9 - this.people * 0.25, this.people * 0.012)
+    const hauling = assist && this.docking
+    for (const p of this.pending) drift(p, b, this.time, dt, hauling && this.target === p)
+    this.transfer = this.docking && assist ? Math.min(1, this.transfer + dt / 2 + 1e-12) : 0
     if (this.transfer === 1) {
       if (!this.pending.length) {
         this.state = 'won'
         return false
       }
-      const saved = this.target.people
-      this.people += saved
+      const saved = this.target.name
+      this.target.seat = this.people++
+      this.target.boarded = this.time
       this.pending = this.pending.filter((g) => g !== this.target)
       this.target = this.pending.slice().sort((a, c) => dist(b, a) - dist(b, c))[0] ?? refuge
       this.transfer = 0
       this.log(
         this.pending.length
-          ? saved + ' pessoas resgatadas. ' + this.target.signal
+          ? saved + ' a bordo. ' + this.target.signal
           : 'Todos a bordo! Siga a luz verde do navio de apoio.',
         6,
       )

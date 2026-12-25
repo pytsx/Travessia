@@ -1,6 +1,5 @@
 import { sectors } from '@travessia/engine/graphics'
 import { waterSurface } from '@travessia/engine/graphics'
-import { waves } from '@travessia/engine'
 import * as T from '@travessia/engine/three'
 import { extent, resolution } from './relevo.js'
 import { clamp } from './mundo.js'
@@ -71,7 +70,7 @@ function soil(scene, a, game) {
 }
 function current(scene, a, game, sky) {
   const { field: f, i } = game,
-    geo = new T.PlaneGeometry(1, 1, 240, 30),
+    geo = new T.PlaneGeometry(1, 1, 396, 48),
     p = geo.attributes.position
   const depth = []
   for (let j = 0; j < p.count; j++) {
@@ -84,23 +83,29 @@ function current(scene, a, game, sky) {
   const surface = waterSurface(scene, {
     geometry: geo,
     sky,
-    ripples: a.tex.tiles[1],
+    ripples: a.tex.water,
+    plane: new T.Plane(new T.Vector3(0.012, 1, 0).normalize(), 0),
+    current: f.current,
     frozen: f.frozen,
-    roughness: 0.55,
-    field: waves([
-      [1.3, 0.86, 2, 0.034],
-      [2.8, -0.82, 2.6, 0.012],
-    ]),
+    roughness: f.frozen ? 0.18 : 0.31,
+    field: f.swell,
     deep: [0x08373d, 0x530f09, 0x45132a, 0x6198bb, 0x185958, 0x087679, 0x283998, 0x65a6b7][i],
     shallow: [0x61948e, 0xf45b15, 0xc96a48, 0xd1f3ff, 0x8ac6ac, 0x65d9bc, 0x81bbeb, 0xf2edd0][i],
   })
-  return (t) => {
-    const p = game.p
-    surface.update(t, {
-      x: p.x,
-      z: p.z,
-      strength: !p.y && f.pace(p.x, p.z) < 1 ? Math.min(p.moving * 0.32, 1) : 0,
-    })
+  const visible = sectors(surface.mesh, 396, 48, 12, 12, false, 0.25)
+  return (t, camera) => {
+    visible(camera)
+    const contacts = []
+    for (const m of [game.p, ...game.friends, ...game.mobs]) {
+      const depth = f.submerged(m, t)
+      if (depth > 0.01 && m.hp > 0)
+        contacts.push({
+          x: m.x,
+          z: m.z,
+          strength: Math.min(1.42, 0.18 + m.moving * 0.27 + Math.abs(m.vy) * 0.14),
+        })
+    }
+    surface.update(t, null, contacts)
   }
 }
 function crossing(env, a, game) {
@@ -160,7 +165,7 @@ export function landscape(scene, env, a, game, sky) {
   crossing(env, a, game)
   const water = current(scene, a, game, sky)
   return (t, camera) => {
-    water(t)
+    water(game.time, camera)
     cull(camera)
   }
 }

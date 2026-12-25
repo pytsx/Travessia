@@ -1,5 +1,5 @@
 import { mount, capture, lookInput, clamp, turn } from '@travessia/engine'
-import { Voyage, limit, ice, liner } from './voyage.js'
+import { pickupRadius, Voyage, limit, ice, liner } from './voyage.js'
 import { Sea } from './sea.js'
 import { Sound } from './sound.js'
 
@@ -16,6 +16,18 @@ let status = 'menu',
   keys = new Set(),
   draw = true
 const sea = new Sea(canvas, game)
+$('primary').disabled = $('secondary').disabled = true
+$('primary').textContent = 'Preparando a tripulação…'
+sea.loaded
+  .then(() => {
+    $('primary').disabled = $('secondary').disabled = false
+    $('primary').textContent = 'Iniciar resgate'
+  })
+  .catch((error) => {
+    $('intro').textContent =
+      'Falha ao carregar os personagens. Reabra o jogo em um navegador atualizado.'
+    console.error(error)
+  })
 const look = lookInput(
   canvas,
   () => status === 'play',
@@ -177,7 +189,7 @@ function radar(g) {
   c.stroke()
   c.setLineDash([])
   c.beginPath()
-  c.arc(g.target.x, g.target.z, 10, 0, Math.PI * 2)
+  c.arc(g.target.x, g.target.z, g.pending.length ? pickupRadius : 10, 0, Math.PI * 2)
   c.stroke()
   c.restore()
   c.fillStyle = '#fff'
@@ -205,10 +217,12 @@ function hud() {
   $('radio').textContent = g.message
   $('prompt').hidden = g.range >= 19
   $('prompt').firstElementChild.textContent = g.docking
-    ? 'Segure E para ' + (g.pending.length ? 'resgatar' : 'desembarcar')
+    ? 'Segure E para ' + (g.pending.length ? 'resgatar ' + g.target.name : 'desembarcar')
     : Math.abs(b.speed) > 2
       ? 'Espaço · Freie até 2 m/s'
-      : 'Aproxime-se a menos de 10 m'
+      : g.pending.length
+        ? 'Aproxime-se a menos de 6 m'
+        : 'Aproxime-se a menos de 10 m'
   $('prompt').lastElementChild.hidden = !g.docking
   $('prompt').querySelector('i').style.width = g.transfer * 100 + '%'
   radar(g)

@@ -160,6 +160,7 @@ export function flora(scene, assets, game, high) {
     const meshes = asset.lods.map((lod, k) => {
       const mesh = new T.InstancedMesh(geometry(lod, kind), mat, objects.length)
       mesh.frustumCulled = false
+      mesh.userData.excludeReflection = grass
       mesh.castShadow = high && !grass && k === 0
       mesh.receiveShadow = high
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)

@@ -1,5 +1,5 @@
 import * as T from '@travessia/engine/three'
-import { canvas, group, instance } from '@travessia/engine/graphics'
+import { canvas, group, instance, hullGeometry } from '@travessia/engine/graphics'
 import { random } from '@travessia/engine'
 const up = new T.Vector3(0, 1, 0)
 const hull = '#132135',
@@ -80,32 +80,8 @@ export function yard() {
     parent.add(m)
     return m
   }
-  // Each section has its own beam and sheer, tapering to a narrow stem.
   function planks(p, c, l, b, bottom, top) {
-    const positions = [],
-      idx = []
-    for (let i = 0; i <= 64; i++) {
-      const u = i / 32 - 1,
-        x = l * u
-      const half = b * (1 - Math.pow(Math.abs(u), u < 0 ? 5 : 3.7) * 0.987)
-      const sheer = Math.pow(u, 4) * b * 0.17
-      for (const side of [-1, 1])
-        positions.push(x, bottom + sheer, side * half, x, top + sheer, side * half)
-      if (i) {
-        const k = i * 4
-        for (const [a, d] of [
-          [0, 1],
-          [1, 3],
-          [3, 2],
-        ])
-          idx.push(k - 4 + a, k - 4 + d, k + a, k + a, k - 4 + d, k + d)
-      }
-    }
-    const geo = new T.BufferGeometry()
-    geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-    geo.setIndex(idx)
-    geo.computeVertexNormals()
-    mesh(p, geo, c, 0, 0, 0)
+    mesh(p, hullGeometry(l, b, bottom, top), c, 0, 0, 0)
   }
   function ship() {
     const p = new T.Group()
@@ -177,25 +153,6 @@ export function yard() {
     instance(p)
     return p
   }
-  function dinghy(count) {
-    const p = new T.Group()
-    planks(p, teak, 3, 1.15, -0.55, 0.61)
-    planks(p, ivory, 3, 1.15, 0.61, 0.72)
-    for (let i = 0; i < count; i++) {
-      const x = (i - (count - 1) / 2) * 1.04
-      cyl(p, i % 2 ? '#382826' : '#354965', x, 1.01, 0, 0.29, 0.75, 0.23)
-      mesh(p, orb, '#c99067', x, 1.56, 0, 0.19, 0.24, 0.2)
-      cyl(p, hull, x, 1.76, 0, 0.23, 0.17, 0.24)
-      box(p, ivory, x, 1.21, 0, 0.57, 0.28, 0.5)
-      for (const side of [-1, 1])
-        line(p, iron, [x + 0.21 * side, 1.28, 0], [x + 0.46 * side, i === 0 ? 1.88 : 0.8, 0.3], 0.08)
-    }
-    cyl(p, iron, 2.12, 1.76, 0, 0.053, 2.8, 0.053)
-    cyl(p, '!#ff4625', 2.12, 3.15, 0, 0.19, 0.42, 0.19)
-    glow(p, '#ff3819', 2.12, 3.19, 0, 6)
-    instance(p)
-    return p
-  }
   function tender() {
     const p = new T.Group()
     planks(p, hull, 13, 3.35, -1.9, 2.8)
@@ -212,8 +169,9 @@ export function yard() {
   function launch() {
     const p = new T.Group(),
       deck = group(p)
+    deck.rotation.y = Math.PI / 2
     planks(deck, teak, 3.3, 1.23, -0.6, 0.39)
-    planks(deck, '#64321e', 3.3, 1.23, 0.39, 0.43)
+    planks(deck, teak, 3.3, 1.23, 0.39, 0.43)
     for (const s of [-1, 1])
       for (let i = -11; i < 11; i++) {
         const at = (i, h) => [
@@ -224,33 +182,37 @@ export function yard() {
         line(p, teak, at(i, 0.56), at(i + 1, 0.56), 0.17)
         line(p, brass, at(i, 0.73), at(i + 1, 0.73), 0.052)
       }
-    for (let j = -4; j <= 4; j++) box(p, teak, j * 0.18, 0.458, 0.54, 0.176, 0.043, 3.46)
-    for (const z of [1.1, 2.02]) {
-      box(p, teak, 0, 0.67, z, 1.95, 0.128, 0.34)
-      for (const s of [-1, 1]) box(p, brass, s * 0.82, 0.75, z, 0.065, 0.024, 0.31)
+    for (let j = -6; j <= 6; j++) {
+      const x = j * 0.17
+      const z = 3.3 * (1 - Math.abs(x) / 1.17) ** (1 / 3.7)
+      box(p, teak, x, 0.458, 0, 0.163, 0.043, z * 2)
     }
-    const buoy = mesh(p, new T.TorusGeometry(0.34, 0.087, 10, 36), '#e65a25', -0.22, 0.83, 1.93)
+    for (const s of [-1, 1]) {
+      cyl(p, iron, 0.26 * s, 0.69, -2.19, 0.04, 0.2, 0.04)
+      cyl(p, brass, 0.26 * s, 0.795, -2.19, 0.077, 0.039, 0.077)
+    }
+    for (let j = 0; j < 4; j++) {
+      const rope = mesh(
+        p,
+        new T.TorusGeometry(0.27 + j * 0.029, 0.018, 6, 30),
+        '#cca679',
+        0.21,
+        0.5 + j * 0.018,
+        -1.62,
+      )
+      rope.rotation.x = Math.PI / 2
+    }
+    for (const z of [0.89, 1.56, 2.23]) {
+      box(p, teak, 0, 0.77, z, z > 2 ? 1.65 : 1.97, 0.13, 0.37)
+      for (const s of [-1, 1]) box(p, brass, s * (z > 2 ? 0.68 : 0.86), 0.85, z, 0.055, 0.02, 0.31)
+    }
+    const buoy = mesh(p, new T.TorusGeometry(0.27, 0.067, 10, 36), '#e65a25', 0, 0.57, 2.79)
     buoy.rotation.x = Math.PI / 2
     for (let i = 0; i < 4; i++) {
-      const a = (Math.PI * i) / 2
-      const strap = mesh(p, new T.TorusGeometry(0.34, 0.092, 10, 8, 0.37), ivory, 0, 0, 0)
+      const strap = mesh(p, new T.TorusGeometry(0.27, 0.071, 8, 8, 0.36), ivory, 0, 0, 0)
       buoy.add(strap)
-      strap.rotation.z = a
+      strap.rotation.z = (Math.PI * i) / 2
     }
-    for (let k = 0; k < 5; k++) {
-      const coil = mesh(
-        p,
-        new T.TorusGeometry(0.225, 0.022, 8, 24),
-        '#bd9965',
-        0.57,
-        0.78 + 0.039 * k,
-        1.1,
-      )
-      coil.rotation.x = Math.PI / 2
-    }
-    deck.rotation.y = Math.PI / 2
-    for (let i = -4; i <= 4; i++)
-      box(p, i % 2 ? teak : '#ab5a28', i * 0.18, 0.777, -1.66, 0.17, 0.03, 1.56)
     box(p, teak, 0, 0.85, -1, 2.31, 0.5, 0.25)
     box(p, brass, 0, 1.11, -1, 2.34, 0.032, 0.28)
     for (const s of [-1, 1]) {
@@ -287,5 +249,5 @@ export function yard() {
     instance(staticParts)
     return { boat: p, wheel }
   }
-  return { ship, dinghy, tender, launch, glow, flare }
+  return { ship, tender, launch, glow, flare }
 }

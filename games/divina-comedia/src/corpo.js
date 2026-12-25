@@ -1,49 +1,9 @@
 import * as T from '@travessia/engine/three'
-import male from '../assets/peregrino.gz'
-import female from '../assets/peregrina.gz'
-import library from '../assets/movimentos.gz'
 import { group, PI } from './arte.js'
 import { mergeGeometries } from '@travessia/engine/three'
 import { clamp, ground } from './mundo.js'
-
-export async function actors() {
-  const [man, woman, tracks] = await Promise.all(
-    [male, female, library].map(async (data) => {
-      const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))
-      return new Response(stream).json()
-    }),
-  )
-  const clips = {}
-  for (const [key, [length, curves]] of Object.entries(tracks)) {
-    clips[key] = new T.AnimationClip(
-      key,
-      length,
-      curves.map(([name, t, v]) =>
-        name.endsWith('position')
-          ? new T.VectorKeyframeTrack(name, t, v)
-          : new T.QuaternionKeyframeTrack(name, t, v),
-      ),
-    )
-  }
-  return { man, woman, clips }
-}
-function skin(root, skeleton, points, joints, weights, indices, uv, material, colors) {
-  const geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(points, 3))
-  geo.setAttribute('skinIndex', new T.Uint16BufferAttribute(joints, 4))
-  geo.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4))
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  if (colors) geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  geo.setIndex(indices)
-  geo.computeVertexNormals()
-  const mesh = new T.SkinnedMesh(geo, material)
-  mesh.castShadow = mesh.receiveShadow = true
-  mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), 1.85)
-  mesh.bind(skeleton, new T.Matrix4())
-  mesh.normalizeSkinWeights()
-  root.add(mesh)
-  return mesh
-}
+import { humanRig, clipMixer, bodyMesh, skin } from '@travessia/engine/humans'
+export { actors } from '@travessia/engine/humans'
 // Solve a two-segment leg on uneven ground using the original knee as pole.
 function bendLeg(thigh, calf, foot, rise) {
   const hip = thigh.getWorldPosition(new T.Vector3())
@@ -90,14 +50,7 @@ function motion(root, m, clips, bones, sole, region, shadows) {
         bones[name].quaternion.clone(),
       ])
     : []
-  const mixer = new T.AnimationMixer(root)
-  const actions = {}
-  for (const [key, clip] of Object.entries(clips)) {
-    const action = mixer.clipAction(clip).play()
-    action.paused = true
-    action.weight = 0
-    actions[key] = action
-  }
+  const { actions, mixer } = clipMixer(root, clips)
   actions.idle.weight = 1
   let stride = 0,
     talk = 0,
@@ -216,64 +169,25 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     enemy = id === 5
   const { man, woman: lady, clips } = a.tex.actors
   const source = woman ? lady : man
-  const root = group(parent)
-  root.name = 'Humano'
-  const list = source.rig.map(([name, , p, q]) => {
-    const b = new T.Bone()
-    b.name = name
-    b.position.fromArray(p)
-    b.quaternion.fromArray(q).normalize()
-    return b
+  const { root, list, bones, skeleton, mount } = humanRig(parent, source)
+  const dark = enemy ? '#221c29' : '#302938'
+  const palette = [robe, '#412a22', dark, enemy ? '#4d525e' : robe].map((c) =>
+    new T.Color(c).multiplyScalar(2.45),
+  )
+  bodyMesh(root, skeleton, source, {
+    map: a.tex.armor[0],
+    omit: (x, y) => y > (enemy ? 0.72 : woman ? 0.52 : 0.63) && y < 1.01,
+    color: (x, y) =>
+      palette[
+        y < 0.43 || Math.abs(x) > (woman ? 0.54 : 0.59)
+          ? 1
+          : y < 0.95
+            ? 2
+            : Math.abs(x) > 0.23
+              ? 3
+              : 0
+      ],
   })
-  const bones = Object.fromEntries(list.map((b) => [b.name, b]))
-  source.rig.forEach(([, index], i) => (list[index] || root).add(list[i]))
-  // Inverse bind matrices must be in model space, even on double-sized bosses.
-  list[0].updateMatrixWorld(true)
-  const skeleton = new T.Skeleton(list)
-  const { points, joints, weights } = source
-  // Remove covered upper thighs to keep the robe opaque through long strides.
-  const indices = []
-  for (let k = 0; k < source.indices.length; k += 3) {
-    const tri = source.indices.slice(k, k + 3)
-    if (
-      !tri.every(
-        (i) => points[3 * i + 1] > (enemy ? 0.72 : woman ? 0.52 : 0.63) && points[3 * i + 1] < 1.01,
-      )
-    )
-      indices.push(...tri)
-  }
-  const uv = [],
-    colors = [],
-    leather = '#412a22',
-    dark = enemy ? '#221c29' : '#302938'
-  const palette = [robe, leather, dark, enemy ? '#4d525e' : robe].map((s) =>
-    new T.Color(s).multiplyScalar(2.45),
-  )
-  for (let i = 0; i < points.length; i += 3) {
-    const x = points[i],
-      y = points[i + 1],
-      z = points[i + 2],
-      arm = Math.abs(x)
-    const index = y < 0.43 || arm > (woman ? 0.54 : 0.59) ? 1 : y < 0.95 ? 2 : arm > 0.23 ? 3 : 0
-    colors.push(...palette[index].toArray())
-    uv.push(0.5 + x * 0.46 + z * 0.42, y * 0.54)
-  }
-  skin(
-    root,
-    skeleton,
-    points,
-    joints,
-    weights,
-    indices,
-    uv,
-    new T.MeshPhongMaterial({
-      vertexColors: true,
-      map: a.tex.armor[0],
-      shininess: 8,
-      specular: 0x121016,
-    }),
-    colors,
-  )
   // Tailor the tunic in the same bind pose as the underlying body. Each ring
   // has its own widths, depth, overlap, pleating and spinal or leg weights.
   const fabric = a.mat(robe).clone(),
@@ -469,13 +383,6 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     mesh.castShadow = mesh.receiveShadow = true
     mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), 1.85)
     root.add(mesh)
-  }
-  function mount(name, x, y, z) {
-    const bone = bones[name],
-      o = group(bone)
-    o.position.set(x, y, z).applyMatrix4(bone.matrixWorld.clone().invert())
-    o.quaternion.copy(new T.Quaternion().setFromRotationMatrix(bone.matrixWorld)).invert()
-    return o
   }
   const mesh = a.mesh.bind(a)
   const buckle = mount('spine_01', 0, waist, 0.17)

@@ -1,37 +1,21 @@
+import { passengers } from './survivors.js'
 import * as T from '@travessia/engine/three'
-import { Display, atmosphereDome, volume, waterSurface, dispose } from '@travessia/engine/graphics'
-import { random, noise } from '@travessia/engine'
+import {
+  Display,
+  atmosphereDome,
+  volume,
+  waveTexture,
+  waterSurface,
+  dispose,
+} from '@travessia/engine/graphics'
+import { random } from '@travessia/engine'
 import { ocean, liner, ice } from './voyage.js'
 import { yard } from '../assets/yard.js'
 
-function ripples() {
-  const n = 256,
-    buf = new Uint8Array(n * n * 4)
-  for (let k = 0; k < 2; k++) {
-    const sample = noise(1912 + k)
-    for (let i = 0; i < n * n; i++) {
-      const x = (i % n) / n,
-        z = Math.floor(i / n) / n
-      const f = (u, v) => sample(u * 23, v * 23) * 0.68 + sample(u * 65, v * 65) * 0.32
-      buf[4 * i + k] =
-        128 +
-        124 *
-          ((1 - z) * ((1 - x) * f(x, z) + x * f(x - 1, z)) +
-            z * ((1 - x) * f(x, z - 1) + x * f(x - 1, z - 1)))
-    }
-  }
-  const tex = new T.DataTexture(buf, n, n)
-  tex.minFilter = T.LinearMipMapLinearFilter
-  tex.magFilter = T.LinearFilter
-  tex.generateMipmaps = true
-  tex.wrapS = tex.wrapT = T.RepeatWrapping
-  tex.needsUpdate = true
-  return tex
-}
 function icebergs(scene) {
   const rnd = random(1912)
   const geo = new T.DodecahedronGeometry(1, 1)
-  const out = new T.Group(),
+  const chunks = [],
     light = new T.Color('#dcffff'),
     dark = new T.Color('#295780')
   for (const { x, z, r } of ice) {
@@ -54,18 +38,21 @@ function icebergs(scene) {
       }
       stone.computeVertexNormals()
       stone.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-      const m = new T.Mesh(
-        stone,
-        new T.MeshPhongMaterial({ flatShading: true, vertexColors: true, shininess: 45 }),
-      )
+      const m = new T.Object3D()
       const size = j ? r * 0.49 : r
       m.position.set(x + (j ? (rnd() - 0.5) * r : 0), -0.37, z + (j ? (rnd() - 0.5) * r : 0))
       m.rotation.y = rnd() * 6.28
       m.scale.set(size, size * (j ? 1.82 : 0.84), size)
-      out.add(m)
+      m.updateMatrix()
+      chunks.push(stone.applyMatrix4(m.matrix))
     }
   }
-  scene.add(out)
+  scene.add(
+    new T.Mesh(
+      T.mergeGeometries(chunks),
+      new T.MeshPhongMaterial({ flatShading: true, vertexColors: true, shininess: 45 }),
+    ),
+  )
 }
 export class Sea {
   constructor(canvas, game) {
@@ -105,16 +92,17 @@ export class Sea {
     this.support.rotation.y = Math.PI / 2
     this.support.position.set(-103, 0, 57)
     scene.add(this.support)
-    this.rafts = game.pending.map((g) => {
-      const raft = a.dinghy(g.people)
-      scene.add(raft)
-      return {
-        raft,
-        g,
-        position: new T.Vector3(g.x + 2, 3, g.z),
-        color: new T.Color(2, 0.065, 0.012),
-      }
+    this.lean = 0
+    this.lastDraw = 0
+    this.ready = false
+    this.loaded = passengers(scene, a, game).then((update) => {
+      this.passengers = update
+      this.ready = true
     })
+    this.signals = Array.from({ length: 3 }, () => ({
+      position: new T.Vector3(),
+      color: new T.Color(0, 0, 0),
+    }))
     Object.assign(this, a.launch())
     scene.add(this.boat)
     const lamp = new T.PointLight(0xffb958, 1.4, 4)
@@ -124,11 +112,11 @@ export class Sea {
       position: new T.Vector3(),
       color: new T.Color(2.6, 0.88, 0.17),
     })))
-    const geo = new T.PlaneGeometry(650, 650, 256, 256)
+    const geo = new T.PlaneGeometry(650, 650, 192, 192)
     geo.rotateX(-Math.PI / 2)
     // Concentrate samples on the navigable patch, keep the horizon continuous.
     const p = geo.attributes.position
-    const stretch = (x) => x * 0.54 + 0.46 * x * Math.pow(x / 325, 8)
+    const stretch = (x) => x * 0.09 + 1.38 * x * Math.pow(x / 325, 2)
     for (let i = 0; i < p.count; i++) p.setXYZ(i, stretch(p.getX(i)), 0, stretch(p.getZ(i)))
     geo.setAttribute('depth', new T.BufferAttribute(new Float32Array(p.count).fill(5), 1))
     this.water = waterSurface(scene, {
@@ -137,12 +125,14 @@ export class Sea {
       sky: this.sky.uniforms,
       deep: 0x021325,
       shallow: 0x347789,
-      ripples: ripples(),
-      roughness: 0.36,
+      ripples: waveTexture(),
+      follow: true,
+      shore: ice,
+      roughness: 0.32,
       current: [0.3, 0.12],
       lights: [
         ...beams,
-        ...this.rafts,
+        ...this.signals,
         { position: new T.Vector3(-103, 8, 57), color: new T.Color(0.14, 2.4, 1.5) },
       ],
     })
@@ -164,23 +154,29 @@ export class Sea {
       puff.scale.setScalar(6 + life * 19)
       puff.material.opacity = 0.55 * (1 - life)
     }
-    for (const { raft, g: point, color } of this.rafts) {
-      raft.visible = g.pending.some((v) => v.name === point.name)
-      color.r = raft.visible ? 1.6 + 0.55 * Math.sin(t * 4) : 0
-      color.g = raft.visible ? 0.065 : 0
-      const tilt = ocean.float({ ...point, yaw: Math.PI / 2 }, t, 5, 2)
-      raft.position.set(point.x, tilt.height, point.z)
-      raft.rotation.set(tilt.roll, 0.25 * Math.sin(t * 0.43), tilt.pitch, 'YXZ')
-    }
+    this.signals.forEach((light, i) => {
+      const p = g.pending[i]
+      if (p) light.color.setRGB(0.92 + 0.35 * Math.sin(t * 4), 0.035, 0.002)
+      else light.color.setRGB(0, 0, 0)
+      if (p) light.position.set(p.x, ocean.at(p.x, p.z, t) + 0.57, p.z)
+    })
     this.support.position.y = ocean.at(-103, 57, t) * 0.42
     const s = Math.sin(b.yaw),
       c = Math.cos(b.yaw)
-    this.water.update(t, { x: b.x, z: b.z, strength: Math.abs(b.speed) / 10.5, dx: s, dz: -c })
+
     this.boat.visible = !menu
-    const { height, pitch, roll } = ocean.float(b, t, 6, 2.3)
+    const { height, pitch, roll } = g.pose
     this.boat.position.set(b.x, height, b.z)
     this.boat.rotation.set(pitch + b.speed * 0.004, -b.yaw, roll - 0.006 * b.rudder * b.speed, 'YXZ')
     this.wheel.rotation.z = -b.rudder * 1.24
+    this.boat.updateMatrixWorld()
+    const contacts = this.passengers?.(g, t, this.boat, menu) ?? []
+    const sign = b.speed < 0 ? -1 : 1
+    this.water.update(
+      t,
+      { x: b.x, z: b.z, strength: menu ? 0 : Math.abs(b.speed) / 10.5, dx: s * sign, dz: -c * sign },
+      contacts,
+    )
     if (menu) {
       cam.position.set(41 + Math.sin(t * 0.11) * 3, 6.9, 83)
       cam.lookAt(-55, 10, -24)
@@ -193,14 +189,22 @@ export class Sea {
       )
       cam.lookAt(b.x, height + 1.9, b.z)
     } else {
-      cam.position.set(0, 1.75, 0.52).applyQuaternion(this.boat.quaternion).add(this.boat.position)
+      const target = g.pending.length ? Math.max(0, Math.min(1, (12 - g.range) / 7)) : 0
+      const dt = t - this.lastDraw
+      this.lean += (target - this.lean) * (dt < 0 ? 1 : 1 - Math.exp(-dt * 6))
+      const lean = this.lean
+      cam.position
+        .set(0, 1.99 + lean * 0.33, 0.34 - lean * 0.67)
+        .applyQuaternion(this.boat.quaternion)
+        .add(this.boat.position)
       cam.rotation.set(
-        -0.124 + look.pitch + pitch * 0.46,
+        -0.124 - lean * 0.124 + look.pitch + pitch * 0.46,
         -b.yaw - look.yaw,
         roll * 0.43 - 0.006 * b.rudder * b.speed,
         'YXZ',
       )
     }
+    this.lastDraw = t
     this.display.present(this.scene)
   }
   dispose() {

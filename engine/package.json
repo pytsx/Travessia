@@ -1,10 +1,12 @@
 {
   "name": "@travessia/engine",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "exports": {
     ".": "./src/index.js",
     "./graphics": "./src/graphics.js",
-    "./three": "./src/three.js"
+    "./three": "./src/three.js",
+    "./credits": "./credits.mjs",
+    "./humans": "./src/humans.js"
   },
   "dependencies": {
     "three": "0.180.0"

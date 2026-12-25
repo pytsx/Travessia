@@ -1,4 +1,4 @@
-// Optional offline asset compiler. Source files and hashes in docs/licencas/Quaternius.txt.
+// Optional offline asset compiler. Source files and hashes in engine/licenses/Quaternius.txt.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -10,7 +10,7 @@ function save(name, data) {
     typeof v === 'number' ? Math.round(v * 100000) / 100000 : v,
   )
   const packed = gzipSync(raw, { level: 9 })
-  writeFileSync('games/divina-comedia/assets/' + name + '.gz', packed)
+  writeFileSync('engine/assets/' + name + '.gz', packed)
   console.log(name, packed.length)
 }
 for (const [gender, name] of [
@@ -64,6 +64,9 @@ const { animations } = await new GLTFLoader().parseAsync(
 )
 const actions = {}
 for (const [key, clip] of Object.entries({
+  tread: 'Swim_Idle_Loop',
+  swim: 'Swim_Fwd_Loop',
+  sit: 'Sitting_Idle_Loop',
   idle: 'Idle_Loop',
   walk: 'Walk_Loop',
   run: 'Jog_Fwd_Loop',
@@ -87,4 +90,6 @@ for (const [key, clip] of Object.entries({
     })
   actions[key] = [a.duration, tracks]
 }
-save('movimentos', actions)
+const { tread, swim, sit, ...land } = actions
+save('movimentos', land)
+save('water-motion', { tread, swim, sit })

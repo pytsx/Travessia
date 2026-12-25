@@ -1,6 +1,6 @@
 # Travessia
 
-Motor 3D para navegador e duas aplicações independentes. O repositório mantém a campanha da Divina Comédia e inclui Titanic como segundo uso do motor. Cada HTML incorpora seu código e seus próprios recursos. Depois do build, abra o arquivo no Chrome ou Edge com WebGL 2, inclusive offline.
+Motor 3D para navegador e duas aplicações independentes. O repositório mantém a campanha da Divina Comédia e inclui Titanic como segundo uso do motor. O motor fornece corpos, rostos, movimentos, céu, cascos e água. Cada HTML incorpora a base que utiliza e os recursos próprios do jogo. Depois do build, abra o arquivo no Chrome ou Edge com WebGL 2, inclusive offline.
 
 | Jogo | Proposta | Arquivo |
 | --- | --- | --- |
@@ -15,9 +15,13 @@ A [API do motor](engine/README.md) define o ciclo de vida, a física e a apresen
 | --- | --- | --- |
 | Tempo e entrada | Passo fixo, limite de tempo acumulado, captura do mouse | Comandos, menus, pausa e objetivos |
 | Mundo | Grade de colisões, movimento, gravidade e ruído | Formas, limites, inércia, velocidade e consequências de um impacto |
-| Água | Ondas, amostragem física, reflexos, esteira, espuma e gelo | Geometria, profundidade, paleta, texturas, corrente e luzes |
+| Água | Ondas, flutuação, arrasto da corrente, reflexos, esteira, espuma e gelo | Geometria do leito, profundidade, paleta, corrente e luzes |
 | Imagem | Renderizador, câmeras de projeção, céu, instâncias e setores | Direção de arte, modelos, posicionamento da câmera e interface |
-| Conteúdo | Sem arquivos de jogo | História, personagens, áudio, salvamento e condições de vitória |
+| Pessoas | Corpos e animações de Quaternius, esqueletos, cinco rostos e expressão facial | Nomes, figurinos, comportamento, equipamentos, missões e falas |
+| Embarcações | Geometria de casco, contato com corpos e resposta às ondas | Navios, carga, resgates e pilotagem |
+| Conteúdo | [Biblioteca comum](engine/assets/) e [licenças](engine/licenses/) | História, áudio, salvamento e condições de vitória |
+
+A versão 1.1 do motor serve à Divina Comédia 1.8 e ao Titanic 1.1. O pacote [humans](engine/src/humans.js) fornece o mesmo esqueleto para um peregrino armado e uma pessoa nadando de colete. Os jogos continuam independentes.
 
 Uma mudança no shader de [água](engine/src/water.js) chega aos dois jogos ao recompilá-los. O rio recebe uma malha curva com profundidade variável. O oceano recebe uma malha plana e quatro componentes de onda. As águas congeladas mantêm a superfície imóvel. Os HTMLs distribuídos anteriormente permanecem independentes e precisam ser substituídos para receber atualizações.
 
@@ -37,7 +41,7 @@ Para rodar o teste offline local, defina `CHROME_BIN` com o caminho de um execut
 ## Adicionar uma aplicação
 
 1. Crie `games/<id>/package.json` com nome único, módulos ES e dependência de `@travessia/engine` compatível com a versão pública. Atualize o lockfile com npm.
-2. Mantenha os recursos em sua pasta. Implemente `src/main.js`, `src/game.css` e `src/index.html` seguindo os marcadores do [HTML do Titanic](games/titanic/src/index.html).
+2. Mantenha os recursos exclusivos em sua pasta e importe os recursos compartilhados pelos pontos públicos da API. Implemente `src/main.js`, `src/game.css` e `src/index.html` seguindo os marcadores do [HTML do Titanic](games/titanic/src/index.html).
 3. Exporte `output` com um nome de HTML exclusivo e `configure({root,bundle})` em `build.mjs`. O retorno aceita `head`, `notes` e opções do esbuild. Dependências de empacotamento específicas ficam nesse módulo.
 4. Adicione testes de simulação em `tests/*.test.mjs` e a verificação offline em `tests/browser.mjs`. Os comandos gerais descobrem as aplicações por pasta. Cadastre o artefato de distribuição no fluxo do GitHub.
 5. Ao precisar de uma capacidade nova, isole os parâmetros que variam entre jogos, escreva um teste do contrato e verifique a compatibilidade das aplicações existentes.

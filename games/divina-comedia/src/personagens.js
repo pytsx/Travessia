@@ -1,5 +1,5 @@
 import { outfit } from './corpo.js'
-import anatomy from '../assets/anatomia.json'
+import { faceMesh } from '@travessia/engine/humans'
 import * as T from '@travessia/engine/three'
 import { group, PI } from './arte.js'
 import { ground, clamp } from './mundo.js'
@@ -275,79 +275,7 @@ function face(a, head, id, robe, trim) {
         ).rotation.z = side * (u + 0.55 + (i % 2) * 0.7)
     }
   }
-  const geo = new T.BufferGeometry()
-  const coords = new T.Float32BufferAttribute(
-    anatomy.points.flatMap(([x, y, z]) => [x * 0.016, y * 0.016, z * 0.017]),
-    3,
-  )
-  geo.setAttribute('position', coords)
-  geo.setAttribute('uv', new T.Float32BufferAttribute(anatomy.uv[id].flat(), 2))
-  const inner = new Set([
-    78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95,
-  ])
-  const tris = []
-  for (let i = 0; i < anatomy.indices.length; i += 3) {
-    const f = anatomy.indices.slice(i, i + 3)
-    if (!f.every((k) => inner.has(k))) tris.push(...f)
-  }
-  geo.setIndex(tris)
-  geo.computeVertexNormals()
-  const skin = new T.MeshPhongMaterial({
-    map: a.tex.cast[id],
-    color: new T.Color(1.28, 1.24, 1.23),
-    shininess: 18,
-    specular: 0x171310,
-  })
-  mesh(head, geo, skin, 0, 0.006, 0.054)
-  // Close the relaxed mouth and give the upper eyelids room to blink.
-  for (const [upper, lower] of [
-    [191, 95],
-    [80, 88],
-    [81, 178],
-    [82, 87],
-    [13, 14],
-    [312, 317],
-    [311, 402],
-    [310, 318],
-    [415, 324],
-  ]) {
-    coords.setY(lower, coords.getY(upper) - 0.0005)
-  }
-  const glints = [-1, 1].map((s) =>
-    mesh(head, 'ball', '!#fcdfb6', s * 0.051 - 0.002, 0.049, 0.121, 0.0015),
-  )
-  const original = coords.array.slice()
-  const lids = [
-    [161, 163],
-    [160, 144],
-    [159, 145],
-    [158, 153],
-    [157, 154],
-    [173, 155],
-    [388, 390],
-    [387, 373],
-    [386, 374],
-    [385, 380],
-    [384, 381],
-    [398, 382],
-  ]
-  const jaw = anatomy.points
-    .map(([x, y], i) => [i, clamp((-y - 4.02) * 2, 0, 1) * (0.54 + 0.46 * Math.exp(-x * x * 0.25))])
-    .filter(([, w]) => w)
-  let last = 0,
-    blink = 0
-  return (t, amount) => {
-    const close = clamp(1 - Math.abs(((t + id * 0.7) % 4.2) - 2.4) * 10, 0, 1)
-    if (last === amount && blink === close) return
-    last = amount
-    blink = close
-    for (const light of glints) light.visible = close < 0.35
-    for (const [i, w] of jaw) coords.setY(i, original[i * 3 + 1] - 0.014 * w * amount)
-    for (const [i, j] of lids)
-      coords.setY(i, T.MathUtils.lerp(original[i * 3 + 1], original[j * 3 + 1], close))
-    coords.needsUpdate = true
-    geo.computeVertexNormals()
-  }
+  return faceMesh(head, a.tex.cast[id], id)
 }
 function humanoid(a, root, m, region) {
   const player = m.kind === 'player',

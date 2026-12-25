@@ -32,6 +32,7 @@ try {
   await click('#instructions')
   assert.ok(await page.locator('#help').isVisible())
   await click('#back')
+  await page.waitForFunction(() => lab.sea.ready && !document.querySelector('#primary').disabled)
   await click('#primary')
   await page.waitForFunction(
     () =>
@@ -42,7 +43,7 @@ try {
   await page.keyboard.up('w')
   await key('Tab')
   await key('v')
-  assert.deepEqual(await page.evaluate(() => [lab.game.target.name, lab.third]), ['Bote 11', true])
+  assert.deepEqual(await page.evaluate(() => [lab.game.target.name, lab.third]), ['Tomás', true])
   await key('p')
   assert.equal(await page.evaluate(() => lab.status), 'pause')
   await click('#secondary')
@@ -52,8 +53,45 @@ try {
     true,
     0,
   ])
+  await page.evaluate(() => {
+    const g = lab.game,
+      p = g.target
+    Object.assign(g.boat, { x: p.x, z: p.z + 4.3, speed: 0 })
+    for (let i = 0; i < 120; i++) g.tick(1 / 60, { assist: true })
+    for (let i = 0; i < 42; i++) g.tick(1 / 60)
+  })
+  await page.waitForFunction(() => {
+    const mesh = lab.sea.scene.getObjectByName('Water')
+    return (
+      lab.sea.scene.getObjectByName('Passenger 0').position.z > lab.game.boat.z &&
+      mesh.userData.captures > 0 &&
+      mesh.material.uniforms.count.value > 0
+    )
+  })
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const g = lab.game,
+        scene = lab.sea.scene
+      const seated = scene.getObjectByName('Passenger 0'),
+        swimming = scene.getObjectByName('Passenger 1')
+      const hasBody = (root) =>
+        !!root.getObjectByProperty('isSkinnedMesh', true)?.skeleton?.bones.length
+      return [
+        g.people,
+        g.pending.length,
+        g.survivors[0].seat,
+        hasBody(seated),
+        hasBody(swimming),
+        seated.position.z > g.boat.z,
+        swimming.position.z < g.boat.z,
+      ]
+    }),
+    [1, 8, 0, true, true, true, true],
+  )
   assert.deepEqual(issues, [])
-  console.log('Titanic offline · água, movimento, troca de alvo, câmeras, pausa e treino OK')
+  console.log(
+    'Titanic offline · reflexo, nadadores, embarque, movimento, troca de alvo, câmeras, pausa e treino OK',
+  )
 } finally {
   await browser.close()
 }

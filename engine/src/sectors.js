@@ -2,7 +2,7 @@ import * as T from 'three'
 
 // Compact visible sectors into one draw call. Vertex attributes and normals
 // stay immutable. Only upload indices when the visibility mask changes.
-export function sectors(mesh, columns, rows, dx, dz, columnMajor = false) {
+export function sectors(mesh, columns, rows, dx, dz, columnMajor = false, padding = 0) {
   const geo = mesh.geometry,
     src = geo.index.array,
     tiles = [],
@@ -21,7 +21,8 @@ export function sectors(mesh, columns, rows, dx, dz, columnMajor = false) {
             tri.push(id)
           }
         }
-      tiles.push({ bounds, ids: new Uint16Array(tri), visible: null })
+      bounds.expandByScalar(padding)
+      tiles.push({ bounds, ids: new src.constructor(tri), visible: null })
     }
   const frustum = new T.Frustum(),
     vp = new T.Matrix4()

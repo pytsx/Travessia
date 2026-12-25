@@ -53,7 +53,9 @@ export function dynamic(root, trees) {
 }
 export function instance(root) {
   // Collapse static columns, trees and stonework into draws per geometry and finish.
-  root.updateMatrixWorld()
+  root.updateWorldMatrix(true, true)
+  const inverse = root.matrixWorld.clone().invert(),
+    local = new T.Matrix4()
   const buckets = new Map()
   root.traverse((o) => {
     if (!o.isMesh || o.isSkinnedMesh || o.material.transparent) return
@@ -68,7 +70,7 @@ export function instance(root) {
     batch.castShadow = first.castShadow
     batch.receiveShadow = first.receiveShadow
     list.forEach((o, i) => {
-      batch.setMatrixAt(i, o.matrixWorld)
+      batch.setMatrixAt(i, local.multiplyMatrices(inverse, o.matrixWorld))
       o.removeFromParent()
     })
     root.add(batch)
@@ -85,4 +87,35 @@ export function dispose(root, shared = new Set()) {
     if (o.shadow) free.add(o.shadow)
   })
   for (const r of free) r.dispose()
+}
+// Each section has its own beam and sheer, tapering to a narrow stem.
+export function hullGeometry(l, b, bottom, top) {
+  const positions = [],
+    uv = [],
+    idx = []
+  for (let i = 0; i <= 64; i++) {
+    const u = i / 32 - 1,
+      x = l * u
+    const half = b * (1 - Math.pow(Math.abs(u), u < 0 ? 5 : 3.7) * 0.987)
+    const sheer = Math.pow(u, 4) * b * 0.17
+    for (const side of [-1, 1]) {
+      positions.push(x, bottom + sheer, side * half, x, top + sheer, side * half)
+      uv.push(i / 64, side * 0.5 + 0.5, i / 64, side * 0.33 + 0.5)
+    }
+    if (i) {
+      const k = i * 4
+      for (const [a, d] of [
+        [0, 1],
+        [1, 3],
+        [3, 2],
+      ])
+        idx.push(k - 4 + a, k - 4 + d, k + a, k + a, k - 4 + d, k + d)
+    }
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  geo.setIndex(idx)
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geo.computeVertexNormals()
+  return geo
 }

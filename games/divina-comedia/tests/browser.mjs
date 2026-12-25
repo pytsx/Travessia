@@ -160,7 +160,7 @@ try {
         hero.getObjectByName('Capuz').visible &&
         hero.getObjectByName('Humano') &&
         scene.getObjectByName('Firmamento') &&
-        scene.getObjectByName('Water') &&
+        scene.getObjectByName('Water')?.material.uniforms.ice.value === 1 &&
         scene.children.filter((o) => o.name === 'Cordilheira').length === 2 &&
         JSON.parse(localStorage.getItem('comedia.settings')).third
       )
@@ -202,6 +202,30 @@ try {
     ]),
     [0, 6],
   )
+  const previousCaptures = await page.evaluate(() => {
+    const g = lab.game
+    const x = 24
+    Object.assign(g.p, {
+      x,
+      z: g.field.river(x),
+      yaw: -Math.PI / 2,
+      pitch: -0.34,
+      y: 0,
+      vy: 0,
+      vx: 0,
+      vz: 0,
+    })
+    return lab.view.scene.getObjectByName('Water').userData.captures
+  })
+  await wait(() => {
+    const surface = lab.view.scene.getObjectByName('Water')
+    return surface.material.uniforms.count.value > 0 && lab.game.p.x > 24.01
+  })
+  await page.waitForFunction(
+    (n) => lab.view.scene.getObjectByName('Water').userData.captures > n,
+    previousCaptures,
+  )
+  console.log('Correnteza, reflexos e ondulações no rio. Cócito congelado.')
   assert.deepEqual(issues, [])
   console.log('Diálogo, pausa, retorno, atlas, perfis, chefes e magia offline OK')
 } finally {

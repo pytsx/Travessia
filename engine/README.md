@@ -2,7 +2,7 @@
 
 O pacote usa versionamento semântico. Mudanças compatíveis acrescentam capacidades opcionais. Uma mudança que quebra chamadas existentes exige uma nova versão principal, migração dos consumidores e atualização dos testes. O campo `apiVersion` identifica a versão principal do ciclo de execução.
 
-Os únicos pontos públicos são `@travessia/engine`, `@travessia/engine/graphics` e `@travessia/engine/three`. Este último expõe Three.js e mergeGeometries para extensões visuais. As aplicações podem construir malhas e materiais próprios sobre a versão de Three.js adotada pelo motor. A simulação básica não importa WebGL nem requer DOM.
+A simulação é exportada por `@travessia/engine`. Os subcaminhos públicos são `/graphics`, `/humans`, `/three` e `/credits`. O módulo `/three` expõe Three.js e mergeGeometries para extensões visuais. O módulo `/credits` fornece avisos de licença durante o build no Node. As aplicações podem construir malhas e materiais próprios sobre a versão de Three.js adotada pelo motor. A simulação básica não importa WebGL nem requer DOM.
 
 ## Execução
 
@@ -30,11 +30,25 @@ Metros, segundos e radianos. O plano de movimento é XZ, a altura é Y e o rumo 
 
 - `moveBody(obstacles, body, dx, dz, bounds)` altera a posição de um corpo circular `{x,z,r}`. Os limites `{x,z}` representam meias extensões em torno da origem. O jogo determina o deslocamento e interpreta o resultado.
 - `indexObstacles(array, extent)` cria uma grade para obstáculos estáticos. Reindexe após mutações. Fora da área coberta, as consultas usam a lista completa. `blocked` testa segmentos e `sweepCamera` aceita uma função de altura do cenário.
-- `waves(components)` aceita até quatro tuplas `[kx,kz,frequência angular,amplitude]`. A elevação soma termos `A sen(kx·x + kz·z − ω·t)`. `at(x,z,t)` amostra a altura. `float({x,z,yaw},t,comprimento,largura)` estima altura, arfagem e balanço com quatro amostras. É uma aproximação de superfície, sem simulação volumétrica de fluidos.
+- `waves(components, sharpness = 0)` aceita até quatro tuplas `[kx,kz,frequência angular,amplitude]`. Para `s = sen(kx·x + kz·z − ω·t)`, a elevação soma termos `A · (s + sharpness · (s² − 0,5))`. A nitidez da crista aceita de 0 a 0,45. `at(x,z,t)` amostra a altura. `float({x,z,yaw},t,comprimento,largura)` estima altura, arfagem e balanço com quatro amostras. É uma aproximação de superfície, sem simulação volumétrica de fluidos.
+
+- `buoyancy(pose, field, body, t, dt, length, width, response, draft)` integra a altura e as duas inclinações com amortecimento crítico. A resposta padrão é 7 por segundo. O parâmetro draft afunda o casco em metros conforme a carga e começa em zero. Use um estado por casco, atualizado em `step`.
+- `wade(depth, [vx,vz], dt)` calcula o deslocamento em metros pela corrente. O jogo informa a profundidade de imersão, zero em superfícies secas, pontes ou gelo.
+- `separateCapsule(p, body, halfLine, clearance)` afasta o ponto de uma cápsula orientada no plano XZ. O parâmetro final inclui os raios do casco e do corpo.
+
+## Pessoas e animação
+
+O pacote `/humans` inclui [dois corpos CC0 e treze clipes](licenses/Quaternius.txt), cinco retratos do projeto e a [base facial do MediaPipe](licenses/MediaPipe.txt). O empacotador deve ler `.gz` como binário e `.webp` como URL de dados. Inclua `humanCredits` de `@travessia/engine/credits` nos avisos do HTML.
+
+1. Carregue `actors()` para os dez movimentos terrestres ou `aquaticActors()` para flutuar, nadar e sentar. O retorno assíncrono contém `man`, `woman` e `clips`. Compartilhe os dados, criando um esqueleto por personagem.
+2. `humanRig(parent, source)` cria a hierarquia e devolve `root`, `bones`, `skeleton`, `list` e `mount(nome, x, y, z)`. A montagem usa coordenadas da pose de repouso.
+3. `bodyMesh(root, skeleton, source, {color, map, omit})` cria a malha com pesos. A função `color(x,y,z)` devolve uma cor de Three.js. As opções de textura e exclusão de superfícies cobertas pelo figurino são opcionais. `skin` permite criar outros tecidos vinculados aos mesmos ossos.
+4. `clipMixer(root, clips).pose(pesos, tempo)` mistura os clipes. Passe pesos positivos cuja soma seja um. Para controle individual, o retorno também expõe `mixer` e `actions`.
+5. `portraitTextures()` prepara o atlas. `faceMesh(cabeça, textura, índice)` usa um dos cinco mapeamentos de UV e devolve a função de expressão que recebe tempo e abertura da boca entre zero e um. A aplicação escolhe identidade, cabelo, trajes, diálogos e regras.
 
 ## Gráficos
 
-`Display` cria a câmera e o renderizador WebGL. `resize` aplica o orçamento de pixels. `present(scene,overlay,overlayCam)` admite uma segunda cena opcional com profundidade separada. `instance` agrupa malhas estáticas repetidas sob uma raiz sem transformação. `sectors` filtra grades trianguladas por visibilidade.
+`Display` cria a câmera e o renderizador WebGL. `resize` aplica o orçamento de pixels. `present(scene,overlay,overlayCam)` admite uma segunda cena opcional com profundidade separada. `instance` agrupa malhas estáticas repetidas em coordenadas locais da raiz. `hullGeometry(meioComprimento, meiaLargura, base, topo)` cria uma seção de casco ao longo de X. `sectors` filtra grades trianguladas por visibilidade.
 
 `atmosphereDome` recebe cores, direção de luz e volume de ruído do céu. Passe os mesmos uniformes para `waterSurface(scene, options)`.
 
@@ -45,6 +59,14 @@ Metros, segundos e radianos. O plano de movimento é XZ, a altura é Y e o rumo 
 | deep, shallow | Cores de fundo e superfície rasa |
 | field, frozen | Campo opcional de ondas e chave para congelamento |
 | current, roughness | Vetor de deslocamento da textura e intensidade das pequenas ondulações |
+| plane | Plano de repouso normalizado para reflexão, por padrão Y = 0. Passe null para refletir só o céu |
+| follow | Centraliza a malha em torno de uma posição de esteira fornecida em update |
+| shore | Lista de margens circulares {x,z,r} para espuma de contato |
 | lights | Até oito pares de posição Vector3 e cor Color, lidos por referência |
 
-A geometria contém a altura de repouso. O shader reduz a amplitude na margem e zera o movimento no gelo. A malha interpola os vértices deslocados e pode diferir levemente da amostra analítica. `update(t, {x,z,strength,dx,dz})` recebe o tempo em segundos, uma intensidade de 0 a 1 e a direção opcional da esteira. `dispose()` remove a superfície e libera geometria e material. As texturas de entrada continuam sob responsabilidade do chamador.
+A geometria contém a altura de repouso. O shader reduz a amplitude na margem e zera o movimento no gelo. A malha interpola os vértices deslocados e pode diferir levemente da amostra analítica. `update(t, {x,z,strength,dx,dz}, contacts)` recebe o tempo em segundos, uma intensidade de 0 a 1 e a direção opcional da esteira. `dispose()` remove a superfície e libera geometria e material. As texturas de entrada continuam sob responsabilidade do chamador.
+
+
+Cada contato `{x,z,strength}` gera um pulso em coordenadas do mundo. A janela guarda até 16 pulsos durante 1,5 s. Use `waveTexture()` para criar uma textura repetível por mundo. A esteira, a espuma nas margens e os pulsos são efeitos locais. A flutuação amostra o campo de ondas principal.
+
+A reflexão planar recorta o que fica abaixo do plano e reutiliza a última projeção entre capturas. Na qualidade baixa, média e alta, o maior lado da textura chega a 256, 512 e 768 pixels a cada quatro, dois ou um quadro. Uma grande mudança da câmera força a atualização. O motor ignora superfícies fora do enquadramento e filhos diretos da cena com `userData.excludeReflection`. O reflexo acompanha a visibilidade e o nível de detalhe escolhidos pela aplicação, com distorção pelas ondas. Ele não calcula múltiplas reflexões nem refração volumétrica.

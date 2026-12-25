@@ -1,4 +1,4 @@
-import { volume, canvas, group, dynamic, instance } from '@travessia/engine/graphics'
+import { waveTexture, volume, canvas, group, dynamic, instance } from '@travessia/engine/graphics'
 export { canvas, group, dispose } from '@travessia/engine/graphics'
 import { plants } from './flora.js'
 import trail from '../assets/forest_ground_04.webp'
@@ -9,15 +9,16 @@ import * as T from '@travessia/engine/three'
 import armorURI from '../assets/trajes.webp'
 import skyURI from '../assets/ceus.webp'
 import stoneURI from '../assets/pedra.webp'
-import castURI from '../assets/rostos.webp'
+import { castURI, portraitTextures } from '@travessia/engine/humans'
 export { castURI, skyURI }
 export const PI = Math.PI,
   Y = new T.Vector3(0, 1, 0)
 export async function atlas() {
   const castData = actors(),
     forest = plants()
-  const [cast, stone, armor, ...soil] = await Promise.all(
-    [castURI, stoneURI, armorURI, trail, moss, grass].map(async (src) => {
+  const faces = portraitTextures()
+  const [stone, armor, ...soil] = await Promise.all(
+    [stoneURI, armorURI, trail, moss, grass].map(async (src) => {
       const img = new Image()
       img.src = src
       await img.decode()
@@ -46,8 +47,9 @@ export async function atlas() {
     actors: await castData,
     plants: await forest,
     armor: cut(armor, 2, 2, 4, 512),
-    cast: cut(cast, 3, 2, 6, 384),
+    cast: await faces,
     sky: volume(),
+    water: waveTexture(),
     light: canvas(128, (ctx, n) => {
       const r = n / 2,
         g = ctx.createRadialGradient(r, r, 0, r, r, r)

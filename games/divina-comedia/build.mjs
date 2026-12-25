@@ -1,4 +1,5 @@
 import { payload } from './tools/model.mjs'
+import { humanCredits } from '@travessia/engine/credits'
 import { readFileSync as read, readdirSync } from 'node:fs'
 export const output = 'index.html'
 export async function configure({ bundle, root }) {
@@ -30,7 +31,7 @@ export async function configure({ bundle, root }) {
     .join('\n\n')
 
   return {
-    notes,
+    notes: notes + '\n\n' + humanCredits,
     head: '<script id="neural" type="application/json">' + payload + '</script>',
     loader: { '.gz': 'binary', '.mp3': 'dataurl', '.webp': 'dataurl' },
 

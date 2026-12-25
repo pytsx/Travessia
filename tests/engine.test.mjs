@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createLoop, waves, indexObstacles, nearby, moveBody } from '@travessia/engine'
-import { waterSurface, atmosphereDome } from '@travessia/engine/graphics'
+import { createLoop, buoyancy, waves, indexObstacles, nearby, moveBody } from '@travessia/engine'
+import { instance, hullGeometry, waterSurface, atmosphereDome } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 import { boundaries } from '../tools/boundaries.mjs'
 import { resolve } from 'node:path'
@@ -54,6 +54,16 @@ test('Ondas compartilham coeficientes com a GPU, permitem flutuação e congelam
     assert.deepEqual(u.spectrum.value, field.coefficients())
     assert.ok(Math.abs(field.at(Math.PI / 2, 0, 0) - 0.25) < 1e-6)
     assert.ok(field.float({ x: 0, z: 0, yaw: 0 }, 0, 1, 1).roll > 0)
+    assert.equal(u.count.value, frozen ? 0 : 1)
+    w.update(11.25, undefined, [{ x: 3, z: 7, strength: 1 }])
+    assert.equal(u.count.value, frozen ? 0 : 2)
+    if (!frozen) assert.deepEqual(u.impulses.value[0].toArray(), [1, 2, 0.25, 0.4])
+    w.update(13)
+    assert.equal(u.count.value, 0)
+    w.update(14, null, Array(20).fill({ x: 0, z: 0, strength: 1 }))
+    assert.equal(u.count.value, frozen ? 0 : 16)
+    w.update(0)
+    assert.equal(u.count.value, 0)
     w.dispose()
     assert.equal(scene.getObjectByName('Water'), undefined)
   }
@@ -93,7 +103,7 @@ for (const id of ['titanic', 'divina-comedia']) {
   test(id + ' usa o pacote local, a mesma água e somente os próprios assets', async () => {
     const dir = 'games/' + id
     const manifest = JSON.parse(readFileSync(dir + '/package.json'))
-    assert.equal(manifest.dependencies['@travessia/engine'], '^1.0.0')
+    assert.equal(manifest.dependencies['@travessia/engine'], '^1.1.0')
     const { metafile } = await build({
       entryPoints: [dir + '/src/main.js'],
       bundle: true,
@@ -112,8 +122,62 @@ for (const id of ['titanic', 'divina-comedia']) {
       ],
     })
     const inputs = Object.keys(metafile.inputs)
-    for (const part of ['runtime', 'water', 'physics', 'sky', 'waves'])
+    for (const part of [
+      'runtime',
+      'water',
+      'physics',
+      'sky',
+      'waves',
+      'humans',
+      'reflection',
+      'ripples',
+    ])
       assert.ok(inputs.includes('engine/src/' + part + '.js'))
+    for (const file of [
+      'peregrina.gz',
+      'peregrino.gz',
+      'anatomia.json',
+      'rostos.webp',
+      id === 'titanic' ? 'water-motion.gz' : 'movimentos.gz',
+    ])
+      assert.ok(inputs.includes('engine/assets/' + file))
     assert.ok(!inputs.some((p) => p.startsWith('games/') && !p.startsWith(dir + '/')))
   })
 }
+
+test('Flutuação amortecida converge sem depender da taxa de desenho', () => {
+  const sea = waves([[0.25, 0.3, 0, 0.9]], 0.2),
+    body = { x: 2, z: 0, yaw: 1 }
+  const expected = sea.float(body, 0, 4, 2)
+  const result = (hz) => {
+    const pose = { height: 0, pitch: 0, roll: 0 }
+    for (let i = 0; i < 2 * hz; i++) buoyancy(pose, sea, body, i / hz, 1 / hz, 4, 2)
+    return pose
+  }
+  for (const k of ['height', 'pitch', 'roll']) {
+    assert.ok(Math.abs(result(30)[k] - expected[k]) < 0.0001)
+    assert.ok(Math.abs(result(30)[k] - result(120)[k]) < 1e-10)
+  }
+  const loaded = { height: 0, pitch: 0, roll: 0 }
+  for (let i = 0; i < 240; i++) buoyancy(loaded, sea, body, i / 60, 1 / 60, 4, 2, 7, 0.12)
+  assert.ok(Math.abs(loaded.height - expected.height + 0.12) < 1e-5)
+  assert.throws(() => waves([], 0.9))
+})
+test('Peças instanciadas usam coordenadas locais do casco', () => {
+  const parent = new T.Group(),
+    boat = new T.Group(),
+    geo = hullGeometry(5, 1, 0.2, 1),
+    mat = new T.MeshBasicMaterial()
+  parent.add(boat)
+  parent.rotation.y = 1
+  boat.position.set(3, 2, 1)
+  for (const x of [-2, 2]) {
+    const obj = new T.Mesh(geo, mat)
+    obj.position.x = x
+    boat.add(obj)
+  }
+  instance(boat)
+  const m = new T.Matrix4()
+  boat.children[0].getMatrixAt(1, m)
+  assert.ok(new T.Vector3().setFromMatrixPosition(m).distanceTo(new T.Vector3(2, 0, 0)) < 1e-6)
+})

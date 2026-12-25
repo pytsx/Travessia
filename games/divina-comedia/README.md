@@ -7,7 +7,7 @@ Você acorda perdido numa selva. Na margem do Aqueronte, o barqueiro escuta duas
 
 Jogo curto de fantasia em primeira pessoa para teclado e mouse. A travessia condensa o poema de Dante Alighieri em oito capítulos. O [estudo literário e roteiro](docs/campanha.md) indica os cantos que inspiraram cada região e as liberdades da adaptação.
 
-## A campanha na versão 1.6
+## A campanha na versão 1.8
 
 Os oito mapas seguem o mesmo contrato de missão em [missao.js](src/missao.js). Cada marco, decisão ou chefe obrigatório vale uma etapa. O indicador mostra o objetivo atual e a próxima onda. Conclua as etapas para liberar a saída. É possível atravessar os seis mapas sem chefe sem matar nenhum inimigo.
 
@@ -39,7 +39,7 @@ Cada uma das oito regiões tem **112 × 112 metros** de espaço explorável. Há
 - Use a ponte para manter a velocidade ou atravesse o rio raso a pé. Em Cócito a água está congelada. No Purgatório, o caminho sobe até a passagem.
 - No **modo livre**, abra a carta e selecione **Gerar outro terreno**. Deixe em branco para sortear ou digite um inteiro entre 0 e 4294967295 para reproduzir a paisagem da mesma região nesta versão. Você volta à entrada e conserva itens, vitórias e estrelas. Para restaurar os confrontos, use **Repovoar** no atlas.
 
-A geração combina ruído em várias escalas, cristas, encostas, margens e perfis por capítulo. A malha, as colisões verticais, o apoio dos pés e a carta usam a mesma grade de elevação. O desenho da água usa reflexo do céu, profundidade e ondulações. O jogo reserva espaço para a ponte, a trilha principal e os pontos da história.
+A geração combina ruído em várias escalas, cristas, encostas, margens e perfis por capítulo. A malha, as colisões verticais, o apoio dos pés e a carta usam a mesma grade de elevação. A água da Travessia combina reflexos de objetos e céu, profundidade, ondas e espuma. A corrente desloca quem atravessa o rio. A intensidade varia com a imersão. Passos e saltos deixam ondulações, a barca do Aqueronte acompanha as ondas e o gelo de Cócito fica imóvel. O jogo reserva espaço para a ponte, a trilha principal e os pontos da história.
 
 ## Vegetação e desempenho
 
@@ -78,7 +78,7 @@ A câmera seleciona três níveis de detalhe das árvores e arbustos e dois para
 
 Virgílio e Beatriz têm falas pré-gravadas em português brasileiro. Nos diálogos personalizados, regras locais selecionam as frases a partir do nome, vitórias individuais e dos guias, mortes, estilo de combate, estrelas e decisões. Um Web Worker sintetiza as falas com Piper Faber em português brasileiro, ONNX Runtime e WebAssembly. Os personagens compartilham um modelo com variações de velocidade e altura. A primeira fala pode demorar alguns segundos. O timbre sintético difere da dublagem. As conversas têm opções escritas. Não há chat aberto, reconhecimento de voz nem envio do nome para serviços externos.
 
-O jogo usa Three.js e WebGL 2. A simulação dá passos fixos de 1/60 s, com gravidade, inércia, colisões por volumes circulares, deslizamento e projéteis. Os personagens humanos usam dois corpos da coleção Universal Base Characters e dez animações da Universal Animation Library, de Quaternius (CC0). O sistema combina as poses por estado, ajusta o ritmo dos passos à distância e aplica cinemática inversa nas pernas em terreno inclinado. Capas, vestes, armas e acessórios são adaptações do jogo. As feras mantêm animações procedurais. Veja [fontes e conversão](docs/licencas/Quaternius.txt). Os modelos são estilizados. Os cinco rostos usam malhas anatômicas com 468 vértices, pálpebras móveis e mandíbula animada pela intensidade da voz. Geometrias repetidas são desenhadas em instâncias. As três trilhas instrumentais variam conforme a região e o combate. Os efeitos, a dublagem, os retratos, parte dos materiais e os panoramas foram produzidos para este projeto com ferramentas de IA. O solo e as rochas usam também [texturas CC0 da Poly Haven](docs/licencas/PolyHaven.txt). Não há serviços remotos em tempo de jogo.
+O jogo usa Three.js e WebGL 2. A simulação dá passos fixos de 1/60 s, com gravidade, inércia, colisões por volumes circulares, deslizamento e projéteis. Os personagens humanos usam dois corpos da coleção Universal Base Characters e dez animações da Universal Animation Library, de Quaternius (CC0). O sistema combina as poses por estado, ajusta o ritmo dos passos à distância e aplica cinemática inversa nas pernas em terreno inclinado. Capas, vestes, armas e acessórios são adaptações do jogo. As feras mantêm animações procedurais. Veja [fontes e conversão](../../engine/licenses/Quaternius.txt). Os modelos são estilizados. Os cinco rostos usam malhas anatômicas com 468 vértices, pálpebras móveis e mandíbula animada pela intensidade da voz. Geometrias repetidas são desenhadas em instâncias. As três trilhas instrumentais variam conforme a região e o combate. Os efeitos, a dublagem, os retratos, parte dos materiais e os panoramas foram produzidos para este projeto com ferramentas de IA. O solo e as rochas usam também [texturas CC0 da Poly Haven](docs/licencas/PolyHaven.txt). Não há serviços remotos em tempo de jogo.
 
 ## Compilar e testar
 
@@ -103,13 +103,13 @@ A suíte de lógica percorre os oito capítulos a pé, simula combates, testa os
 | --- | --- |
 | src/mundo.js · src/memoria.js | Cenários, escolhas, perfis e falas variáveis |
 | src/jogo.js | Simulação, combate, navegação e objetivos |
-| src/corpo.js · tools/atores.mjs | Esqueletos, figurinos, animações, ajuste dos pés e conversão das malhas |
+| src/corpo.js · ../../engine/tools/atores.mjs | Esqueletos, figurinos, animações, ajuste dos pés e conversão das malhas |
 | src/arte.js · src/cenarios.js · src/personagens.js · src/render.js | Modelos, materiais, instâncias, animações e câmera |
 | src/audio.js · src/falas.js · src/voz.worker.js | Trilha, efeitos, falas e síntese offline |
 | src/main.js · src/index.html · src/game.css | Interface, entradas e cenas |
 | build.mjs · ../../tools/build.mjs | Empacotamento do HTML autônomo |
 
-Os avisos de terceiros estão em [docs/licencas](docs/licencas) e no menu Créditos. Three.js é distribuído sob MIT. As fontes Cinzel e Inter usam a SIL Open Font License. A malha base do MediaPipe usa Apache 2.0. O worker integra Piper WASM, eSpeak NG (GPL v3 ou posterior) e ONNX Runtime. Veja as [fontes e atribuições](docs/licencas/Componentes.txt). A licença do meSpeak se aplica à versão 1.0.
+Os avisos de terceiros estão em [docs/licencas](docs/licencas), nas [licenças do motor](../../engine/licenses) e no menu Créditos. Three.js é distribuído sob MIT. As fontes Cinzel e Inter usam a SIL Open Font License. A malha base do MediaPipe usa Apache 2.0. O worker integra Piper WASM, eSpeak NG (GPL v3 ou posterior) e ONNX Runtime. Veja as [fontes e atribuições](docs/licencas/Componentes.txt). A licença do meSpeak se aplica à versão 1.0.
 
 
 ## Medir o custo da simulação

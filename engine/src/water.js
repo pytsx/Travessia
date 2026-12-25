@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mirror } from './reflection.js'
 import { atmosphere } from './sky.js'
 import { waves } from './waves.js'
 
@@ -17,6 +18,9 @@ export function waterSurface(
     roughness = 0.18,
     current = [0.96, 0],
     lights = [],
+    plane = new T.Plane(new T.Vector3(0, 1, 0), 0),
+    follow = false,
+    shore = [],
   },
 ) {
   if (!geometry.getAttribute('depth') || !sky?.clouds || !ripples?.isTexture)
@@ -24,6 +28,15 @@ export function waterSurface(
   if (lights.length > 8) throw new RangeError('At most eight water lights')
   const params = {
     ...sky,
+    mirrorMap: { value: null },
+    mirrorVP: { value: new T.Matrix4() },
+    mirrorActive: { value: 0 },
+    sharpness: { value: field.sharpness ?? 0 },
+    offsetXZ: { value: new T.Vector2() },
+    impulses: { value: Array.from({ length: 16 }, () => new T.Vector4()) },
+    count: { value: 0 },
+    banks: { value: shore.map(({ x, z, r }) => new T.Vector3(x, z, r)) },
+
     spectrum: { value: field.coefficients() },
     current: { value: new T.Vector2(...current) },
     clock: { value: 0 },
@@ -40,29 +53,61 @@ export function waterSurface(
     tints: { value: lights.map((l) => l.color) },
   }
   const material = new T.ShaderMaterial({
-    defines: { SOURCE_COUNT: lights.length },
+    defines: { SOURCE_COUNT: lights.length, SHORE_COUNT: shore.length },
     uniforms: params,
     vertexShader: `attribute float depth;
   uniform vec4 spectrum[4];
-  uniform float clock,ice;
+  uniform float clock,ice,sharpness;
+  uniform vec2 offsetXZ;
+  uniform vec4 impulses[16];
+  uniform int count;
+  varying float disturbance,crest,shoreFoam;
+  #if SHORE_COUNT > 0
+  uniform vec3 banks[SHORE_COUNT];
+  #endif
   varying vec3 world;
   varying float d;
   varying vec2 gradient;
   void main(){
-    world=position; d=depth; gradient=vec2(0.);
+    world=position;world.xz+=offsetXZ;d=depth;gradient=vec2(0.);disturbance=0.;crest=0.;shoreFoam=0.;
     float scale=(1.-ice)*smoothstep(.01,.38,d);
     for(int i=0;i<4;i++){
       vec4 w=spectrum[i];
       float phase=dot(w.xy,world.xz)-clock*w.z;
-      world.y+=w.w*sin(phase)*scale;
-      gradient+=w.xy*(w.w*cos(phase)*scale);
+      float s=sin(phase);
+      world.y+=w.w*(s+sharpness*(s*s-.5))*scale;
+      gradient+=w.xy*(w.w*cos(phase)*scale*(1.+2.*sharpness*s));
+      crest+=w.w*max(0.,s)*max(0.,s);
+    }
+    #if SHORE_COUNT > 0
+    for(int i=0;i<SHORE_COUNT;i++){
+      vec3 bank=banks[i];
+      float edge=length(world.xz-bank.xy)-bank.z;
+      shoreFoam=max(shoreFoam,1.-smoothstep(.0,1.4,abs(edge+.15)));
+    }
+    #endif
+    for(int i=0;i<16;++i){
+      if(i>=count)break;
+      vec4 a=impulses[i];
+      vec2 delta=world.xz-a.xy;
+      float d2=dot(delta,delta);
+      if(d2>10.)continue;
+      float radius=sqrt(d2+.001);
+      float ring=radius-.25-a.z*1.6;
+      float envelope=a.w*(1.-smoothstep(.02,.51,abs(ring)))*(1.-smoothstep(0.,1.5,a.z))*scale;
+      world.y+=sin(ring*9.)*.055*envelope;
+      gradient+=delta/radius*cos(ring*9.)*.24*envelope;
+      disturbance=max(disturbance,envelope);
     }
     gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
   }`,
     fragmentShader:
       atmosphere +
       `
-  uniform sampler2D ripples;
+  uniform sampler2D ripples,mirrorMap;
+  uniform mat4 mirrorVP;
+  uniform float mirrorActive;
+  varying float disturbance,crest,shoreFoam;
   uniform float clock,density,ice,roughness;
   uniform vec2 current,motion;
   uniform vec3 wake,deep,shallow,fogTint;
@@ -74,34 +119,57 @@ export function waterSurface(
   varying vec2 gradient;
   void main(){
     vec2 st=world.xz-clock*current;
-    vec2 q=texture2D(ripples,st*vec2(.17,.46)).rg;
-    vec2 w=texture2D(ripples,st.yx*vec2(.86,.32)+vec2(clock*.047,-clock*.12)).gr;
-    vec2 slope=(q-w)*roughness-gradient;
+    float dist=length(world-cameraPosition);
+    vec3 q=texture2D(ripples,st*vec2(.074,.137)+clock*.009).rgb;
+    vec3 w=texture2D(ripples,st.yx*vec2(.217,.121)+vec2(clock*.017,-clock*.021)).grb;
+    vec3 grain=texture2D(ripples,(st+q.xy*.12)*.52-vec2(.04,.012)*clock).rgb;
+    vec2 detail=(q.xy-w.xy)*.83+(grain.xy-.5)*.38;
+    vec2 slope=detail*roughness*mix(1.,.32,smoothstep(3.,65.,dist))-gradient;
     vec2 delta=world.xz-wake.xy;
-    float len=length(delta);
-    float aft=max(0.,-dot(delta,motion));
-    float trail=(1.-smoothstep(.2,.95,abs(abs(dot(delta,vec2(motion.y,-motion.x)))-.27*aft-.65)))*smoothstep(0.,2.,aft)*(1.-smoothstep(2.,13.,aft));
-    float wakeMask=wake.z*max(trail,1.-smoothstep(.1,2.6,len));
-    slope+=wakeMask*.18*delta/(.1+len)*sin(len*17.-clock*9.);
-    vec3 normal=normalize(vec3(slope.x,1.,slope.y+.022*sin(st.y*4.+st.x*2.)));
+    float aft=-dot(delta,motion);
+    float across=abs(dot(delta,vec2(motion.y,-motion.x)));
+    float band=across-.265*aft-1.;
+    float width=.42+max(0.,aft)*.071;
+    float ribbon=(1.-smoothstep(.03,width,abs(band)))*smoothstep(-2.7,1.,aft)*(1.-smoothstep(3.,24.,aft));
+    float wash=(1.-smoothstep(.3,1.8+.035*max(0.,aft),across))*smoothstep(1.5,3.4,aft)*(1.-smoothstep(3.,18.,aft));
+    float bow=1.-smoothstep(.1,.42,abs(length(vec2(across,(aft+1.2)*.58))-1.05));
+    float wakeMask=wake.z*max(bow,ribbon+wash*.76)*min(1.,length(motion));
+    slope+=wakeMask*detail*.52;
+    vec3 normal=normalize(vec3(slope.x,1.,slope.y));
     vec3 dir=normalize(world-cameraPosition);
     vec3 r=reflect(dir,normal);
     vec3 refl=heavens(r);
-    float fresnel=pow(1.-clamp(-dot(normal,dir),0.,1.),3.);
-    vec3 bed=mix(shallow,deep,smoothstep(.01,.68,d+q.x*.35));
-    vec3 c=mix(bed,refl,.22+fresnel*.58);
-    float froth=1.-smoothstep(.012,.16,d+.36*w.x-.24*q.y);
-    c+=vec3(.61,.73,.74)*(froth*.29+wakeMask*(.15+.45*q.x)+.04*smoothstep(.13,.37,w.y+q.y)*max(0.,1.-d));
-    c+=glow*pow(max(0.,dot(r,starDir)),180.)*1.65;
+    float fresnel=pow(1.-clamp(-dot(normal,dir),0.,1.),4.);
+    float occlusion=0.;
+    if(mirrorActive>.5){
+      vec4 coord=mirrorVP*vec4(world,1.);
+      vec2 uv=.5+.5*coord.xy/max(.001,coord.w);
+      uv+=vec2(slope.x,-slope.y)*vec2(.051,.126)*mix(1.,.45,smoothstep(0.,80.,dist));
+      vec2 edge=min(uv,1.-uv);
+      float fade=smoothstep(.0,.046,min(edge.x,edge.y))*step(.001,coord.w);
+      vec4 reflected=texture2D(mirrorMap,uv);
+      occlusion=reflected.a*fade;
+      refl=refl*(1.-occlusion)+reflected.rgb*fade;
+    }
+    vec3 bed=mix(shallow,deep,smoothstep(.01,.91,d+.19*q.x));
+    float scatter=smoothstep(.12,.64,crest)*max(0.,dot(-dir,starDir));
+    vec3 c=mix(bed*(.68+.39*q.y)+shallow*scatter*.27,refl,.135+.79*fresnel);
+    float breaking=smoothstep(.49,.73,crest+dot(gradient,gradient)*.43);
+    float shoreline=(1.-smoothstep(.016,.22,d+(q.x-w.z)*.42))*.71;
+    float energy=max(max(shoreline,shoreFoam*.84),max(wakeMask,disturbance*.94));
+    float pattern=(.39*q.z+.36*w.z+.25*grain.z);
+    float bubbles=texture2D(ripples,world.xz*.92+detail*.21-clock*.028).z;
+    float foam=smoothstep(.66,.89,pattern+(bubbles-.5)*.6+.25*max(energy,breaking))*smoothstep(.05,.58,energy+breaking);
+    c+=glow*pow(max(0.,dot(r,starDir)),285.)*1.8*(1.-occlusion);
     #if SOURCE_COUNT > 0
     for(int i=0;i<SOURCE_COUNT;i++){
      vec3 v=sources[i]-world;
      float cone=max(dot(normalize(v),r),0.);
-     c+=tints[i]*(pow(cone,60.)+.018)/(1.+dot(v,v)*.002);
+     c+=tints[i]*(pow(cone,119.)+.007)*.68/(1.+dot(v,v)*.002);
     }
     #endif
+    c=mix(c,vec3(.64,.8,.86)*(.52+grain.r*.57),clamp(foam+energy*.066,0.,.89)*(1.-ice));
     c=mix(c,shallow*(.62+q.x+w.y),ice*.46);
-    float dist=length(world-cameraPosition);
     gl_FragColor=vec4(mix(c,fogTint,1.-exp(-density*density*dist*dist)),1.);
     #include <colorspace_fragment>
   }`,
@@ -109,9 +177,36 @@ export function waterSurface(
   const mesh = new T.Mesh(geometry, material)
   mesh.name = 'Water'
   scene.add(mesh)
+  geometry.computeBoundingBox()
+  geometry.boundingBox.expandByScalar(1.5)
+  if (follow) mesh.frustumCulled = false
+  if (plane) mirror(scene, mesh, params, plane)
+  const pulses = []
+  let last = -Infinity,
+    next = 0
+  // Keep world-space rings at earlier positions, including after the body leaves.
+  function contact(t, body) {
+    if (!(body.strength > 0)) return
+    if (pulses.length >= 16) pulses.shift()
+    pulses.push({ x: body.x, z: body.z, t, power: Math.min(1.5, body.strength) })
+  }
   return {
     mesh,
-    update(t, wake) {
+    update(t, wake, contacts = []) {
+      if (follow && wake) params.offsetXZ.value.set(Math.round(wake.x), Math.round(wake.z))
+      if (t < last || frozen) {
+        pulses.length = 0
+        next = t
+      }
+      last = t
+      while (pulses.length && t - pulses[0].t > 1.5) pulses.shift()
+      if (!frozen && t >= next) {
+        next = t + 0.19
+        for (const c of contacts) contact(t, c)
+        if (wake) contact(t, wake)
+      }
+      params.count.value = pulses.length
+      pulses.forEach((a, i) => params.impulses.value[i].set(a.x, a.z, t - a.t, a.power))
       params.clock.value = frozen ? 0 : t
       params.wake.value.set(wake?.x ?? 0, wake?.z ?? 0, frozen ? 0 : (wake?.strength ?? 0))
       params.motion.value.set(wake?.dx ?? 0, wake?.dz ?? 0)

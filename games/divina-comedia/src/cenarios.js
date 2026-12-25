@@ -1,3 +1,4 @@
+import { hullGeometry } from '@travessia/engine/graphics'
 import { skyDome } from './ceu.js'
 import { flora } from './flora.js'
 import { landscape } from './paisagem.js'
@@ -228,11 +229,35 @@ export function makeLevel(scene, a, game, high) {
       }
     }
   }
+  let moored = null
   if (i === 1) {
-    const boat = group(env, -14, game.field.surface(-14) - 0.74, game.field.river(-14))
+    const boat = (moored = group(scene, -14, game.field.surface(-14) - 0.74, game.field.river(-14)))
     boat.scale.setScalar(0.68)
     boat.rotation.y = -Math.atan((game.field.river(-12) - game.field.river(-16)) / 4)
-    mesh(boat, 'rock', '#392321', 0, 0.45, 0, 5.5, 1.33, 1.9)
+    const fittings = group(boat)
+    const timber = new T.MeshPhongMaterial({ color: 0x5d2b1b, side: T.DoubleSide })
+    mesh(boat, hullGeometry(5, 1.45, 0.35, 1.44), timber, 0, 0, 0)
+    for (const side of [-1, 1]) {
+      function point(j, y) {
+        const u = j / 10
+        return [
+          5 * u,
+          y + 0.2465 * u ** 4,
+          side * 1.45 * (1 - 0.987 * Math.pow(Math.abs(u), u < 0 ? 5 : 3.7)),
+        ]
+      }
+      for (let j = -10; j < 10; j++) {
+        beam(fittings, point(j, 1.53), point(j + 1, 1.53), 0.087, '#301813', 'rod')
+        beam(fittings, point(j, 1.62), point(j + 1, 1.62), 0.036, brass, 'rod')
+      }
+      beam(fittings, [side * 5, 1.38, 0], [side * 5.26, 2.42, 0], 0.11, brass, 'rod')
+      beam(fittings, [side * 5.26, 2.42, 0], [0.2, 9.8, 0], 0.024, '#ceb481', 'rod')
+      beam(fittings, [0.32, 1.69, side * 0.56], [-1.86, 1.03, side * 2.55], 0.067, '#ad7238', 'rod')
+      beam(fittings, [-1.86, 1.03, side * 2.55], [-2.64, 0.82, side * 3.27], 0.15, '#683622', 'rod')
+    }
+    for (const x of [-3, -1.5, 1.5, 3])
+      mesh(fittings, 'box', '#98512b', x, 1.52, 0, 0.54, 0.12, Math.abs(x) > 2 ? 2.42 : 2.76)
+    a.instance(fittings)
     beam(boat, [0, 0.5, 0], [0.2, 10, 0], 0.11, brass)
     a.panel(
       boat,
@@ -409,6 +434,7 @@ export function makeLevel(scene, a, game, high) {
   }
   const particles = new T.Points(motes, dust)
   particles.frustumCulled = false
+  particles.userData.excludeReflection = true
   scene.add(particles)
   const animate = (t, dt, camera) => {
     relic.visible = !game.star.taken
@@ -417,6 +443,15 @@ export function makeLevel(scene, a, game, high) {
     relic.position.y = ground(game.field, game.star.x, game.star.z) + 1.15 + Math.sin(t * 2.4) * 0.18
     sky.animate(t)
     for (const cull of sky.ridges) cull(camera)
+    if (moored) {
+      const f = game.field,
+        { x, z } = moored.position
+      const pose = f.swell.float({ x, z, yaw: Math.PI / 2 - moored.rotation.y }, game.time, 5, 1.8)
+      moored.position.y = f.surface(x) - 0.74 + pose.height
+      moored.rotation.order = 'YXZ'
+      moored.rotation.z = pose.pitch - 0.012
+      moored.rotation.x = -pose.roll
+    }
     water(t, camera)
     vegetation(t, camera)
     glow.position.copy(camera.position)
