@@ -2,26 +2,31 @@ import { monitor } from './diagnostics.js'
 import { selectScenery, hasScenery } from './scenery.js'
 import { daylightFor } from './daylight.js'
 import * as T from 'three'
+import { Reflector } from 'three/addons/objects/Reflector.js'
 
 // A shared prepass for surfaces on the same scene. Use projective coordinates
 // from the last capture so a skipped refresh doesn't slide the image.
 const mirrors = new WeakMap()
 export function mirror(scene, mesh, uniforms, plane) {
-  const camera = new T.PerspectiveCamera()
-  const normal = plane.normal,
-    dir = new T.Vector3(),
-    at = new T.Vector3(),
-    clip = new T.Vector4(),
-    q = new T.Vector4()
+  // Off-scene helper. The application keeps its water material and waves.
+  const reflector = new Reflector(mesh.geometry, {
+    textureWidth: 1,
+    textureHeight: 1,
+    multisample: 0,
+  })
+  const camera = reflector.camera
+  const input = new T.PerspectiveCamera()
+  const forward = new T.Vector3(0, 0, 1)
+  const shiftEye = new T.Vector3()
   const color = new T.Color(),
     frustum = new T.Frustum(),
     matrix = new T.Matrix4()
-  const target = new T.WebGLRenderTarget(1, 1)
+  const target = reflector.getRenderTarget()
+  target.texture.type = T.UnsignedByteType
   target.texture.name = 'Water reflection'
   uniforms.mirrorMap.value = target.texture
   const box = new T.Box3(),
     offset = new T.Vector3(),
-    cut = new T.Plane(),
     hidden = [],
     restores = []
   const origin = new T.Vector3(),
@@ -66,40 +71,21 @@ export function mirror(scene, mesh, uniforms, plane) {
       return
     origin.copy(eye.position)
     rotation.copy(eye.quaternion)
-    camera.position
-      .copy(eye.position)
-      .addScaledVector(normal, -2 * plane.distanceToPoint(eye.position))
-    camera.up.set(0, 1, 0).applyQuaternion(eye.quaternion).reflect(normal)
-    eye.getWorldDirection(dir).reflect(normal)
-    camera.lookAt(at.copy(camera.position).add(dir))
+    // Move the clip plane 2.5 cm underwater. Moving the input eye by twice
+    // that amount keeps its reflected position exactly at the physical mirror.
+    plane.coplanarPoint(reflector.position).addScaledVector(plane.normal, -0.025)
+    reflector.quaternion.setFromUnitVectors(forward, plane.normal)
+    reflector.updateMatrixWorld()
+    input.matrixWorld.copy(eye.matrixWorld)
+    shiftEye.setFromMatrixPosition(eye.matrixWorld).addScaledVector(plane.normal, -0.05)
+    input.matrixWorld.setPosition(shiftEye)
+    input.projectionMatrix.copy(eye.projectionMatrix)
+    input.far = eye.far
     camera.near = eye.near
-    camera.far = eye.far
-    camera.updateMatrixWorld()
-    camera.projectionMatrix.copy(eye.projectionMatrix)
-    // Replace the near plane with the water plane to reject underwater geometry.
-    cut.copy(plane).applyMatrix4(camera.matrixWorldInverse)
-    clip.set(cut.normal.x, cut.normal.y, cut.normal.z, cut.constant + 0.025)
-    const p = camera.projectionMatrix.elements
-    q.set(
-      (Math.sign(clip.x) + p[8]) / p[0],
-      (Math.sign(clip.y) + p[9]) / p[5],
-      -1,
-      (1 + p[10]) / p[14],
-    )
-    const dot = clip.dot(q)
-    if (dot <= 0.00001) {
-      uniforms.mirrorActive.value = 0
-      return
-    }
-    clip.multiplyScalar(2 / dot)
-    p[2] = clip.x
-    p[6] = clip.y
-    p[10] = clip.z + 1
-    p[14] = clip.w
-    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
-    uniforms.mirrorVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    uniforms.mirrorActive.value = 0
     const old = gl.getRenderTarget(),
       alpha = gl.getClearAlpha(),
+      xr = gl.xr.enabled,
       shadow = gl.shadowMap.autoUpdate
     gl.getClearColor(color)
     hidden.length = 0
@@ -109,10 +95,51 @@ export function mirror(scene, mesh, uniforms, plane) {
         hidden.push(o)
       }
     try {
-      gl.shadowMap.autoUpdate = false
-      gl.setRenderTarget(target)
       gl.setClearColor(0, 0)
-      gl.clear()
+      driver.gl = gl
+      reflector.onBeforeRender(driver, scene, input)
+    } finally {
+      driver.gl = null
+      reflector.visible = true
+      while (restores.length) restores.pop()()
+      for (const o of hidden) o.visible = true
+      gl.setClearColor(color, alpha)
+      if (gl.getRenderTarget() !== old) gl.setRenderTarget(old)
+      gl.shadowMap.autoUpdate = shadow
+      gl.xr.enabled = xr
+    }
+  }
+  // Reflector owns the target switch, depth mask and oblique projection.
+  // Intercept only its draw to select instance lists for the reflected eye.
+  const driver = {
+    gl: null,
+    get xr() {
+      return this.gl.xr
+    },
+    get shadowMap() {
+      return this.gl.shadowMap
+    },
+    get state() {
+      return this.gl.state
+    },
+    getRenderTarget() {
+      return this.gl.getRenderTarget()
+    },
+    setRenderTarget(value) {
+      this.gl.setRenderTarget(value)
+    },
+    autoClear: false,
+    clear() {
+      this.gl.clear()
+    },
+    render(scene, camera) {
+      const gl = this.gl
+      const p = camera.projectionMatrix.elements
+      // A singular or flipped oblique clip cannot define a valid reflection.
+      const scale = Math.hypot(p[2], p[6], p[10] - 1)
+      if (!(p[14] < 0 && scale < 200000)) return
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+      uniforms.mirrorVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       // Select against the reflected eye and its oblique clipping plane.
       monitor.mark('reflexos: preparação e limpeza')
       selectScenery(scene, camera, target, 'reflexos')
@@ -126,13 +153,7 @@ export function mirror(scene, mesh, uniforms, plane) {
       uniforms.mirrorActive.value = 1
       mesh.userData.captures++
       monitor.event('reflexo')
-    } finally {
-      while (restores.length) restores.pop()()
-      for (const o of hidden) o.visible = true
-      gl.setClearColor(color, alpha)
-      gl.setRenderTarget(old)
-      gl.shadowMap.autoUpdate = shadow
-    }
+    },
   }
   mesh.userData.captures = 0
   mesh.userData.excludeReflection = true
@@ -141,7 +162,7 @@ export function mirror(scene, mesh, uniforms, plane) {
   entries.add(refresh)
   mesh.material.addEventListener('dispose', () => {
     entries.delete(refresh)
-    target.dispose()
+    reflector.dispose()
   })
 }
 // Both cameras sample a single simulation pose. Three normally walks the

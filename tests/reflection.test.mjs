@@ -66,6 +66,8 @@ function setup() {
   const gl = {
     domElement: { width: 1280, height: 720 },
     shadowMap: { autoUpdate: true },
+    xr: { enabled: false },
+    state: { buffers: { depth: { setMask() {} } } },
     clear() {},
     getClearColor() {},
     getClearAlpha() {
@@ -276,4 +278,30 @@ test('Pré-compilação direta prepara o programa da tela com chuva e restaura a
   assert.deepEqual(scissor.toArray(), [4, 5, 600, 400])
   assert.equal(target, original)
   assert.equal(rain.visible, false)
+})
+
+test('Reflector mantém o olho espelhado e recorta somente abaixo da margem da água', () => {
+  const { scene, water, cam, gl } = setup()
+  water.update(0, { x: 100, z: 0, strength: 0 })
+  water.cull(cam)
+  let reflected = 0
+  gl.xr.enabled = true
+  gl.render = (_, eye) => {
+    if (eye === cam) return
+    reflected++
+    assert.equal(gl.xr.enabled, false)
+    assert.equal(gl.shadowMap.autoUpdate, false)
+    assert.ok(eye.position.distanceTo(new T.Vector3(100, -4, 0)) < 1e-8)
+    assert.ok(new T.Vector3(100, -0.02, -5).project(eye).z > -1)
+    assert.ok(new T.Vector3(100, -0.03, -5).project(eye).z < -1)
+    assert.ok(
+      new T.Vector3(100, 0, -5)
+        .project(eye)
+        .unproject(eye)
+        .distanceTo(new T.Vector3(100, 0, -5)) < 1e-7,
+    )
+  }
+  Display.prototype.present.call({ gl, cam, quality: 1 }, scene)
+  assert.equal(gl.xr.enabled, true)
+  assert.equal(reflected, 1)
 })
