@@ -1,4 +1,4 @@
-import { mount, lookInput, capture, controller } from '@travessia/engine'
+import { prepare, mount, lookInput, capture, controller } from '@travessia/engine'
 import { chart } from './carta.js'
 import { newSeed } from './relevo.js'
 import cover from '../assets/capa.webp'
@@ -614,7 +614,7 @@ function dispatch(type, data) {
     if (game.i === 4 || game.i === 7) cinema(true)
     else game.advance()
   }
-  if (type === 'level' && game) buildLevel()
+  if (type === 'level' && game) buildLevel().catch(loadError)
   if (type === 'dead') {
     audio.silence()
     caption = null
@@ -669,17 +669,20 @@ async function begin(data) {
     game = null
     game = new Game(data, dispatch)
     game.save()
-    buildLevel()
+    await buildLevel()
   } catch (e) {
-    console.error(e)
-    building = false
-    show('loading', false)
-    modal('Não foi possível iniciar', 'Renderização', home)
-    paragraph('Verifique se o navegador está com WebGL 2 e aceleração gráfica ativos. ' + e.message)
-    button('Voltar', home, true)
+    loadError(e)
   }
 }
-function buildLevel() {
+function loadError(e) {
+  console.error(e)
+  building = false
+  show('loading', false)
+  modal('Não foi possível iniciar', 'Renderização', home)
+  paragraph('Verifique se o navegador está com WebGL 2 e aceleração gráfica ativos. ' + e.message)
+  button('Voltar', home, true)
+}
+async function buildLevel() {
   building = true
   show('loading')
   paused = false
@@ -695,7 +698,8 @@ function buildLevel() {
   show('hud', false)
   show('movie', false)
   audio.soundtrack(game.i >= 4 ? 2 : 0)
-  view.build(game)
+  const jobs = view.build(game, true)
+  if (jobs) await prepare(jobs)
   if (!game.data.free) cinema()
   view.draw(0.016, film)
   requestAnimationFrame(() => {
@@ -1077,4 +1081,6 @@ if (__TEST__)
     dispatch,
     endFilm,
   }
+if (new URLSearchParams(location.search).get('profile') === '1')
+  window.travessiaStats = () => view?.display.profile?.snapshot()
 mount(application)

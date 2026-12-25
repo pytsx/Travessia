@@ -37,7 +37,15 @@ function rainfall(scene, quality) {
     vec3 span=vec3(24.,16.,24.);
     vec3 p=mod(position+speed*vec3(travel,time,travel)-cameraPosition,span)-.5*span;
     float end=float(gl_VertexID & 1);
-    float d=length(p);
+    // Both endpoints share p. Outside the fade they contribute exactly
+    // zero, so clip the complete line before rasterization and blending.
+    float d2=dot(p,p);
+    if(d2>=144. || d2<=.4225 || abs(p.y)>=8.){
+      opacity=0.;
+      gl_Position=vec4(2.,2.,2.,1.);
+      return;
+    }
+    float d=sqrt(d2);
     opacity=amount*(.12+.32*end)*smoothstep(.65,2.5,d)*(1.-smoothstep(5.,12.,d))*(1.-smoothstep(6.,8.,abs(p.y)));
     p+=speed*vec3(wind,1.,wind)*(.019*end);
     gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*p,1.);

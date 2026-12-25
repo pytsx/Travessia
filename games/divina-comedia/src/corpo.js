@@ -172,220 +172,239 @@ export function outfit(a, parent, m, id, robe, trim, region) {
   const source = woman ? lady : man
   const { root, list, bones, skeleton, mount } = humanRig(parent, source)
   const dark = enemy ? '#221c29' : '#302938'
-  const palette = [robe, '#412a22', dark, enemy ? '#4d525e' : robe].map((c) =>
-    new T.Color(c).multiplyScalar(2.45),
-  )
-  bodyMesh(root, skeleton, source, {
-    map: a.tex.armor[0],
-    omit: (x, y) => y > (enemy ? 0.72 : woman ? 0.52 : 0.63) && y < 1.01,
-    color: (x, y) =>
-      palette[
-        y < 0.43 || Math.abs(x) > (woman ? 0.54 : 0.59)
-          ? 1
-          : y < 0.95
-            ? 2
-            : Math.abs(x) > 0.23
-              ? 3
-              : 0
-      ],
-  })
-  // Tailor the tunic in the same bind pose as the underlying body. Each ring
-  // has its own widths, depth, overlap, pleating and spinal or leg weights.
-  const fabric = a.mat(robe).clone(),
-    gold = a.mat(trim).clone(),
-    belt = a.mat('#38251f').clone()
-  const lining = a
-    .mat(['#65252a', '#295876', '#452c25', '#c39a64', '#426586', '#511924'][id])
-    .clone()
-  for (const mat of [fabric, gold, belt, lining]) mat.side = T.DoubleSide
   const waist = woman ? 1.016 : 1.04
   const offset = woman ? -0.035 : 0
-  const width = woman ? 0.88 : 1
-  const joint = (name) => list.indexOf(bones[name])
-  function sew(mat, rows, arc = PI, centre = 0, pleat = 0.005) {
-    const xyz = [],
-      idx = [],
-      uv = [],
-      ji = [],
-      wt = []
-    const N = arc < 1 ? 12 : 56
-    for (let r = 0; r < rows.length; r++) {
-      const [y, w, d, z = 0, drop = 0] = rows[r]
-      for (let i = 0; i <= N; i++) {
-        const u = i / N,
-          ang = centre + (u * 2 - 1) * arc,
-          x = Math.sin(ang),
-          front = Math.cos(ang)
-        const folds = pleat * (Math.cos(ang * 13 + y * 2) + 0.45 * Math.cos(ang * 23 - y * 3))
-        const h = y + offset - drop * (front * front + 0.09 * Math.cos(ang * 8))
-        xyz.push(x * (w * width + folds), h, z + front * (d + folds))
-        uv.push(u, (y - 0.3) * 0.7)
-        const side = x > 0 ? 'l' : 'r'
-        const controls = [
-          [0.48, 'thigh_' + side],
-          [0.96, 'pelvis'],
-          [1.09, 'spine_01'],
-          [1.23, 'spine_02'],
-          [1.4, 'spine_03'],
-          [1.65, 'neck_01'],
-        ]
-        const j = Math.max(
-          1,
-          controls.findIndex(([height]) => height >= y),
-        )
-        const [y0, b0] = controls[j - 1],
-          [y1, b1] = controls[j]
-        const f = clamp((y - y0) / (y1 - y0), 0, 1)
-        if (j === 1) {
-          const left = clamp(0.5 + x * 0.82, 0, 1)
-          ji.push(joint('thigh_l'), joint('thigh_r'), joint('pelvis'), 0)
-          wt.push(left * (1 - f), (1 - left) * (1 - f), f, 0)
-        } else {
-          ji.push(joint(b0), joint(b1), 0, 0)
-          wt.push(1 - f, f, 0, 0)
-        }
-        const k = r * (N + 1) + i
-        if (i && r) idx.push(k - N - 2, k - N - 1, k, k - N - 2, k, k - 1)
-      }
+  // Only enemies have immutable draw ranges. Keep skeletons and cloth per actor.
+  const cache = (a.skinsByRobe ??= new Map())
+  const saved = enemy && cache.get(robe)
+  let fabric
+  if (saved) {
+    for (const { geometry, material, boundingSphere } of saved) {
+      const part = new T.SkinnedMesh(geometry, material)
+      part.castShadow = part.receiveShadow = true
+      part.boundingSphere = boundingSphere.clone()
+      part.bind(skeleton, new T.Matrix4())
+      root.add(part)
     }
-    return skin(root, skeleton, xyz, ji, wt, idx, uv, mat)
-  }
-  const hem = enemy ? 0.685 : woman ? 0.49 : 0.59
-  sew(
-    fabric,
-    [
-      [hem, 0.309, 0.252, -0.025],
-      [0.82, 0.27, 0.213, -0.036],
-      [0.97, 0.226, 0.178, -0.027],
-      [1.055, 0.187, 0.15, -0.016],
-      [1.19, 0.19, 0.146, -0.009],
-      [1.33, 0.232, 0.178, -0.012],
-      [1.437, 0.251, 0.169, -0.027],
-      [1.5, 0.201, 0.128, -0.033],
-      [1.55, 0.105, 0.106, -0.037],
-    ],
-    PI,
-    0,
-    0.009,
-  )
-  sew(
-    gold,
-    [
-      [hem + 0.016, 0.313, 0.256, -0.025],
-      [hem + 0.028, 0.313, 0.256, -0.025],
-    ],
-    PI,
-    0,
-    0.009,
-  )
-  sew(
-    lining,
-    [
-      [hem - 0.066, 0.332, 0.28, -0.022, 0.021],
-      [0.85, 0.29, 0.239, -0.03],
-      [1.027, 0.209, 0.17, -0.015],
-    ],
-    0.39,
-    0,
-    0.006,
-  )
-  sew(
-    belt,
-    [
-      [1.003, 0.221, 0.182, -0.018],
-      [1.076, 0.208, 0.17, -0.014],
-    ],
-    PI,
-    0,
-    0,
-  )
-  for (const y of [1.006, 1.062])
-    sew(
-      gold,
-      [
-        [y, 0.224, 0.185, -0.016],
-        [y + 0.007, 0.224, 0.185, -0.016],
-      ],
-      PI,
-      0,
-      0,
+  } else {
+    const palette = [robe, '#412a22', dark, enemy ? '#4d525e' : robe].map((c) =>
+      new T.Color(c).multiplyScalar(2.45),
     )
-  // A layered shoulder mantle and a draped cowl with a raised brass selvedge.
-  for (const [y, s] of [
-    [1.436, 1],
-    [1.49, 0.83],
-  ]) {
-    const drop = 0.108 * s
+    bodyMesh(root, skeleton, source, {
+      map: a.tex.armor[0],
+      omit: (x, y) => y > (enemy ? 0.72 : woman ? 0.52 : 0.63) && y < 1.01,
+      color: (x, y) =>
+        palette[
+          y < 0.43 || Math.abs(x) > (woman ? 0.54 : 0.59)
+            ? 1
+            : y < 0.95
+              ? 2
+              : Math.abs(x) > 0.23
+                ? 3
+                : 0
+        ],
+    })
+    // Tailor the tunic in the same bind pose as the underlying body. Each ring
+    // has its own widths, depth, overlap, pleating and spinal or leg weights.
+    fabric = a.mat(robe).clone()
+    const gold = a.mat(trim).clone(),
+      belt = a.mat('#38251f').clone()
+    const lining = a
+      .mat(['#65252a', '#295876', '#452c25', '#c39a64', '#426586', '#511924'][id])
+      .clone()
+    for (const mat of [fabric, gold, belt, lining]) mat.side = T.DoubleSide
+    const width = woman ? 0.88 : 1
+    const joint = (name) => list.indexOf(bones[name])
+    function sew(mat, rows, arc = PI, centre = 0, pleat = 0.005) {
+      const xyz = [],
+        idx = [],
+        uv = [],
+        ji = [],
+        wt = []
+      const N = arc < 1 ? 12 : 56
+      for (let r = 0; r < rows.length; r++) {
+        const [y, w, d, z = 0, drop = 0] = rows[r]
+        for (let i = 0; i <= N; i++) {
+          const u = i / N,
+            ang = centre + (u * 2 - 1) * arc,
+            x = Math.sin(ang),
+            front = Math.cos(ang)
+          const folds = pleat * (Math.cos(ang * 13 + y * 2) + 0.45 * Math.cos(ang * 23 - y * 3))
+          const h = y + offset - drop * (front * front + 0.09 * Math.cos(ang * 8))
+          xyz.push(x * (w * width + folds), h, z + front * (d + folds))
+          uv.push(u, (y - 0.3) * 0.7)
+          const side = x > 0 ? 'l' : 'r'
+          const controls = [
+            [0.48, 'thigh_' + side],
+            [0.96, 'pelvis'],
+            [1.09, 'spine_01'],
+            [1.23, 'spine_02'],
+            [1.4, 'spine_03'],
+            [1.65, 'neck_01'],
+          ]
+          const j = Math.max(
+            1,
+            controls.findIndex(([height]) => height >= y),
+          )
+          const [y0, b0] = controls[j - 1],
+            [y1, b1] = controls[j]
+          const f = clamp((y - y0) / (y1 - y0), 0, 1)
+          if (j === 1) {
+            const left = clamp(0.5 + x * 0.82, 0, 1)
+            ji.push(joint('thigh_l'), joint('thigh_r'), joint('pelvis'), 0)
+            wt.push(left * (1 - f), (1 - left) * (1 - f), f, 0)
+          } else {
+            ji.push(joint(b0), joint(b1), 0, 0)
+            wt.push(1 - f, f, 0, 0)
+          }
+          const k = r * (N + 1) + i
+          if (i && r) idx.push(k - N - 2, k - N - 1, k, k - N - 2, k, k - 1)
+        }
+      }
+      return skin(root, skeleton, xyz, ji, wt, idx, uv, mat)
+    }
+    const hem = enemy ? 0.685 : woman ? 0.49 : 0.59
     sew(
       fabric,
       [
-        [y, 0.302 * s, 0.218 * s, -0.024, drop],
-        [y + 0.052, 0.27 * s, 0.193 * s, -0.024, drop * 0.82],
-        [1.552, 0.159, 0.15, -0.03, 0.039],
-        [1.555, 0.115, 0.112, -0.03],
+        [hem, 0.309, 0.252, -0.025],
+        [0.82, 0.27, 0.213, -0.036],
+        [0.97, 0.226, 0.178, -0.027],
+        [1.055, 0.187, 0.15, -0.016],
+        [1.19, 0.19, 0.146, -0.009],
+        [1.33, 0.232, 0.178, -0.012],
+        [1.437, 0.251, 0.169, -0.027],
+        [1.5, 0.201, 0.128, -0.033],
+        [1.55, 0.105, 0.106, -0.037],
       ],
       PI,
       0,
-      0.008,
+      0.009,
     )
     sew(
       gold,
       [
-        [y, 0.306 * s, 0.221 * s, -0.024, drop],
-        [y + 0.009, 0.304 * s, 0.22 * s, -0.024, drop],
+        [hem + 0.016, 0.313, 0.256, -0.025],
+        [hem + 0.028, 0.313, 0.256, -0.025],
       ],
       PI,
       0,
-      0.008,
+      0.009,
     )
-  }
-  sew(
-    fabric,
-    [
-      [1.482, 0.193, 0.165, -0.027, 0.045],
-      [1.536, 0.177, 0.157, -0.031, 0.05],
-      [1.572, 0.128, 0.132, -0.026, 0.026],
-      [1.606, 0.11, 0.102, -0.028, 0.015],
-    ],
-    PI,
-    0,
-    0.004,
-  )
-  sew(
-    lining,
-    [
-      [1.478, 0.196, 0.169, -0.027, 0.045],
-      [1.499, 0.196, 0.173, -0.027, 0.045],
-      [1.545, 0.166, 0.163, -0.029, 0.045],
-      [1.568, 0.143, 0.144, -0.025, 0.046],
-    ],
-    PI,
-    0,
-    0.006,
-  )
-  sew(
-    gold,
-    [
-      [1.539, 0.176, 0.168, -0.029, 0.045],
-      [1.545, 0.173, 0.167, -0.029, 0.045],
-    ],
-    PI,
-    0,
-    0.006,
-  )
-  // Merge sections sharing the same skin and material to limit draw calls.
-  for (const mat of [gold, fabric, lining]) {
-    const parts = root.children.filter((o) => o.material === mat)
-    const combined = mergeGeometries(parts.map((o) => o.geometry))
-    for (const part of parts) {
-      root.remove(part)
-      part.geometry.dispose()
+    sew(
+      lining,
+      [
+        [hem - 0.066, 0.332, 0.28, -0.022, 0.021],
+        [0.85, 0.29, 0.239, -0.03],
+        [1.027, 0.209, 0.17, -0.015],
+      ],
+      0.39,
+      0,
+      0.006,
+    )
+    sew(
+      belt,
+      [
+        [1.003, 0.221, 0.182, -0.018],
+        [1.076, 0.208, 0.17, -0.014],
+      ],
+      PI,
+      0,
+      0,
+    )
+    for (const y of [1.006, 1.062])
+      sew(
+        gold,
+        [
+          [y, 0.224, 0.185, -0.016],
+          [y + 0.007, 0.224, 0.185, -0.016],
+        ],
+        PI,
+        0,
+        0,
+      )
+    // A layered shoulder mantle and a draped cowl with a raised brass selvedge.
+    for (const [y, s] of [
+      [1.436, 1],
+      [1.49, 0.83],
+    ]) {
+      const drop = 0.108 * s
+      sew(
+        fabric,
+        [
+          [y, 0.302 * s, 0.218 * s, -0.024, drop],
+          [y + 0.052, 0.27 * s, 0.193 * s, -0.024, drop * 0.82],
+          [1.552, 0.159, 0.15, -0.03, 0.039],
+          [1.555, 0.115, 0.112, -0.03],
+        ],
+        PI,
+        0,
+        0.008,
+      )
+      sew(
+        gold,
+        [
+          [y, 0.306 * s, 0.221 * s, -0.024, drop],
+          [y + 0.009, 0.304 * s, 0.22 * s, -0.024, drop],
+        ],
+        PI,
+        0,
+        0.008,
+      )
     }
-    const mesh = new T.SkinnedMesh(combined, mat)
-    mesh.bind(skeleton, new T.Matrix4())
-    mesh.castShadow = mesh.receiveShadow = true
-    mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), 1.85)
-    root.add(mesh)
+    sew(
+      fabric,
+      [
+        [1.482, 0.193, 0.165, -0.027, 0.045],
+        [1.536, 0.177, 0.157, -0.031, 0.05],
+        [1.572, 0.128, 0.132, -0.026, 0.026],
+        [1.606, 0.11, 0.102, -0.028, 0.015],
+      ],
+      PI,
+      0,
+      0.004,
+    )
+    sew(
+      lining,
+      [
+        [1.478, 0.196, 0.169, -0.027, 0.045],
+        [1.499, 0.196, 0.173, -0.027, 0.045],
+        [1.545, 0.166, 0.163, -0.029, 0.045],
+        [1.568, 0.143, 0.144, -0.025, 0.046],
+      ],
+      PI,
+      0,
+      0.006,
+    )
+    sew(
+      gold,
+      [
+        [1.539, 0.176, 0.168, -0.029, 0.045],
+        [1.545, 0.173, 0.167, -0.029, 0.045],
+      ],
+      PI,
+      0,
+      0.006,
+    )
+    // Merge sections sharing the same skin and material to limit draw calls.
+    for (const mat of [gold, fabric, lining]) {
+      const parts = root.children.filter((o) => o.material === mat)
+      const combined = mergeGeometries(parts.map((o) => o.geometry))
+      for (const part of parts) {
+        root.remove(part)
+        part.geometry.dispose()
+      }
+      const mesh = new T.SkinnedMesh(combined, mat)
+      mesh.bind(skeleton, new T.Matrix4())
+      mesh.castShadow = mesh.receiveShadow = true
+      mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), 1.85)
+      root.add(mesh)
+    }
+    if (enemy)
+      cache.set(
+        robe,
+        root.children.filter((o) => o.isSkinnedMesh),
+      )
   }
   const mesh = a.mesh.bind(a)
   const buckle = mount('spine_01', 0, waist, 0.17)

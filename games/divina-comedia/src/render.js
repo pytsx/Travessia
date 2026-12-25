@@ -60,7 +60,7 @@ export class View {
   resize() {
     this.display.resize(this.settings.quality, this.weaponCam)
   }
-  build(g) {
+  build(g, deferred = false) {
     // A retry keeps the world, shaders, terrain and actor pools resident.
     if (
       this.game === g &&
@@ -106,6 +106,7 @@ export class View {
     this.weapons.traverse((o) => {
       o.receiveShadow = false
     })
+    this.live = new Set()
     this.projectiles = new Map()
     // A fixed light budget avoids compiling a new shader for every bolt count.
     this.spellLight = new T.PointLight(0xffffff, 0, 3)
@@ -134,6 +135,13 @@ export class View {
     )
     this.parts.frustumCulled = false
     scene.add(this.parts)
+    const jobs = this.cast.preparation()
+    jobs.push(() => {
+      this.cast.warm(this.display)
+      this.animateLevel.daylight?.invalidate()
+    })
+    if (deferred) return jobs
+    for (const job of jobs) job()
   }
   sparks({ at, kind, n }) {
     const y =
@@ -158,7 +166,10 @@ export class View {
   effects(dt) {
     const g = this.game,
       a = this.art,
-      live = new Set([...g.shots, ...g.warnings])
+      live = this.live
+    live.clear()
+    for (const b of g.shots) live.add(b)
+    for (const b of g.warnings) live.add(b)
     for (const [item, obj] of this.projectiles)
       if (!live.has(item)) {
         obj.removeFromParent()
@@ -200,15 +211,22 @@ export class View {
       this.nova.visible = false
       return
     }
-    this.pool = this.pool.filter((v) => (v.life -= dt) > 0)
-    for (const [j, v] of this.pool.entries()) {
+    let count = 0
+    for (const v of this.pool) {
+      if ((v.life -= dt) <= 0) continue
+      this.pool[count] = v
+      const j = 3 * count++
       v.x += v.dx * dt
       v.z += v.dz * dt
       v.y += v.dy * dt
       v.dy -= dt * 10
-      this.pos.set([v.x, v.y, v.z], j * 3)
-      this.col.set([v.c.r * v.life * 3, v.c.g * v.life * 3, v.c.b * v.life * 3], j * 3)
+      this.pos[j] = v.x
+      this.pos[j + 1] = v.y
+      this.pos[j + 2] = v.z
+      v.c.toArray(this.col, j)
+      for (let c = j; c < j + 3; c++) this.col[c] *= v.life * 3
     }
+    this.pool.length = count
     this.parts.geometry.setDrawRange(0, this.pool.length)
     for (const attr of Object.values(this.parts.geometry.attributes)) attr.needsUpdate = true
     this.nova.visible = this.novaT > 0

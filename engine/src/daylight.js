@@ -378,6 +378,9 @@ export function daylight(
     if (Array.isArray(mat)) mat.forEach(bind)
     else bind(mat)
     if (!refresh) return
+    // These objects cannot contribute to a depth capture. Their children
+    // still get visited and keep their own masks.
+    if (!(o.isMesh || o.isLine || o.isPoints || o.isSprite)) return
     objects.push(o)
     masks.push(o.layers.mask)
     original.push(mat)
@@ -440,10 +443,14 @@ export function daylight(
       sun.position.copy(dir)
       sun.updateMatrixWorld()
       rebake = dirty || focus.distanceToSquared(anchor) > span * span * 0.021 || orbitChanged()
+      // When overcast reduces direct contrast, update only the dynamic
+      // depth map less often. Keep the static texel grid and camera invalidations.
+      const overcast = sky.rain?.value > 0.9 && focus.distanceToSquared(previous) < 0.01
+      const hz = overcast ? [12, 20, 40][quality] : [12, 24, 60][quality]
       refresh =
         rebake ||
         time < last ||
-        time - last >= 1 / [12, 24, 60][quality] - 0.00001 ||
+        time - last >= 1 / hz - 0.00001 ||
         focus.distanceToSquared(previous) > span * span * 0.0025
       try {
         if (rebake) {

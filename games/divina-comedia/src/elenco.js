@@ -1,6 +1,7 @@
 import { supportHeight } from '@travessia/engine'
 import * as T from '@travessia/engine/three'
 import { model } from './personagens.js'
+import { waveCapacity } from './missao.js'
 
 // Each slot owns a complete rig and its instanced accessories. A detached
 // rig costs no matrix traversal, and can be reused by the next wave.
@@ -17,6 +18,42 @@ export class Cast {
     this.bounds = new T.Sphere()
     this.hero = this.create(g.p)
     this.friends = g.friends.map((m) => this.create(m))
+  }
+  // The campaign may leave seven survivors of one type. Free play has a
+  // fixed roster. Reserve before play so even a sudden camera turn is safe.
+  preparation() {
+    const g = this.game
+    const jobs = []
+    const reserve = (m) =>
+      jobs.push(() => {
+        const slot = this.create(m)
+        slot.actor = null
+      })
+    if (g.waves) {
+      for (const kind of g.region.threats)
+        for (let i = 0; i < waveCapacity; i++) reserve(g.enemy(kind, 0, 0, 100 + i))
+      if (g.region.boss) reserve(g.enemy(g.region.boss, 0, 0, g.mission.bossId))
+    } else for (const m of g.mobs) reserve(m)
+    return jobs
+  }
+  warm(display) {
+    const camera = display.cam.clone()
+    camera.position.set(0, 1.6, 5)
+    camera.lookAt(0, 1, 0)
+    const seen = new Set()
+    for (const slot of this.slots) {
+      if (slot.actor || seen.has(slot.pose.kind)) continue
+      seen.add(slot.pose.kind)
+      this.scene.add(slot.group)
+      slot.group.updateMatrixWorld(true)
+    }
+    for (const { mesh } of this.batches.values()) mesh.count = 1
+    try {
+      display.prime(this.scene, camera)
+    } finally {
+      for (const slot of this.slots) if (!slot.actor) slot.group.removeFromParent()
+      for (const { mesh } of this.batches.values()) mesh.count = 0
+    }
   }
   create(m) {
     const group = new T.Group()
@@ -113,14 +150,18 @@ export class Cast {
       return
     }
     if (!slot) {
-      slot = this.slots.find((s) => !s.actor && s.pose.kind === m.kind) ?? this.create(m)
+      slot = this.slots.find((s) => !s.actor && s.pose.kind === m.kind)
+      if (!slot) throw Error('Unreserved actor: ' + m.kind)
       slot.actor = m
       slot.last = -1
     }
     const speaking = m.face === speaker
     const d = sphere.center.distanceToSquared(camera.position)
-    if (!speaking && slot.group.parent && t - slot.last < (d > 900 ? 0.125 : d > 225 ? 0.055 : 0))
-      return
+    // Keep the existing distance tiers. Idle distant actors need fewer poses,
+    // but attacks, damage, dialogue and animation transitions take priority.
+    const idle = !m.moving && !m.swing && !m.wind && !m.hurt && !m.fall && !m.stun && !m.boss
+    const interval = d > 900 ? (idle ? 0.2 : 0.125) : d > 225 ? (idle ? 0.08 : 0.055) : 0
+    if (!speaking && slot.group.parent && t - slot.last < interval) return
     this.show(slot, m, t, true, speaking, jaw)
   }
   show(slot, m, t, full, speaking = false, jaw = 0) {

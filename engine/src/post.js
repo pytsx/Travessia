@@ -160,8 +160,11 @@ void main(){
   bool hand=z<divide;
   float d=hand?-1.:distanceZ(z);
   vec3 c=sceneTap(source,ivec2(0));
-  vec2 ao=texture2D(aoMap,source).rg;
-  float shade=hand?1.:mix(ao.r,1.,smoothstep(.035,.17,abs(d-ao.g)/max(d,.01)));
+  float shade=1.;
+  if(!hand){
+    vec2 ao=textureLod(aoMap,source,0.).rg;
+    shade=mix(ao.r,1.,smoothstep(.035,.17,abs(d-ao.g)/max(d,.01)));
+  }
   // In flat, stable regions the current sample itself bounds the error
   // of reusing history. Save the four neighbour taps there.
   float variation=fwidth(luma(c));
@@ -222,7 +225,7 @@ uniform sampler2D lightNear,lightFar,exposure;
 void main(){
   vec2 uv=uvScreen;
   vec3 glow=texture2D(lightNear,uv).rgb*.115+texture2D(lightFar,uv).rgb*.15;
-  vec3 c=max(vec3(0.),texture2D(frame,uv).rgb+glow)*texture2D(exposure,vec2(.5)).r;
+  vec3 c=max(vec3(0.),texelFetch(frame,ivec2(gl_FragCoord.xy),0).rgb+glow)*texelFetch(exposure,ivec2(0),0).r;
   float y=luma(c);
   c*=mix(vec3(.94,.995,1.06),vec3(1.045,1.012,.965),smoothstep(.025,.56,y));
   c=mix(vec3(luma(c)),c,1.045);

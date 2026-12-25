@@ -184,9 +184,10 @@ function passenger(scene, yard, data, faces, id) {
 }
 export async function passengers(scene, yard, game) {
   const [data, faces] = await Promise.all([aquaticActors(), portraitTextures()])
+  const contacts = []
   const people = game.survivors.map((p) => passenger(scene, yard, data, faces, p.id))
   return (g, t, boat, menu) => {
-    const contacts = []
+    contacts.length = 0
     for (const update of people) {
       const active = update(g, t, boat, menu)
       if (active) contacts.push(active)

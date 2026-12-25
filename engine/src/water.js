@@ -158,9 +158,13 @@ export function waterSurface(
       seed=fract((seed.xxy+seed.yzz)*seed.zyx);
       float age=fract(clock*(1.87+seed.x)+seed.z);
       vec2 delta=fract(grid)-.5-(seed.xy-.5)*.48;
-      float ring=abs(length(delta)-age*(.13+.1*seed.y));
+      float radius=age*(.13+.1*seed.y);
+      // Outside this square the circular kernel is identically zero.
+      if(max(abs(delta.x),abs(delta.y))<radius+.037){
+      float ring=abs(length(delta)-radius);
       drops=(1.-smoothstep(.004,.037,ring))*(1.-age)*rain*(1.-smoothstep(5.,17.,dist));
       slope+=delta*drops*.67;
+      }
     }
     float wakeMask=0.;
     if(wake.z>0. && distance(world.xz,wake.xy)<27.){

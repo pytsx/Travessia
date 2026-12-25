@@ -1,5 +1,6 @@
 import { names, exit, dist, angle, random, blocked } from './mundo.js'
 import { limit } from './relevo.js'
+export const waveCapacity = 7
 
 // One stage per landmark, followed by the chapter's decision or boss when applicable.
 // Only persisted interactions participate in progression.
@@ -33,7 +34,7 @@ export class Mission {
     this.pressure = this.finished
       ? null
       : {
-          cap: Math.min(7, 2 + this.completed),
+          cap: Math.min(waveCapacity, 2 + this.completed),
           wave: 1 + Math.floor(2 * progress),
           interval: 12 - 8 * progress,
         }
