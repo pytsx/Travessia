@@ -3,6 +3,7 @@ import * as T from 'three'
 export * from './sectors.js'
 export * from './meshes.js'
 export * from './sky.js'
+export { daylight } from './daylight.js'
 export * from './water.js'
 export class Display {
   constructor(canvas, { fov = 70, near = 0.045, far = 365, quality = 1 } = {}) {

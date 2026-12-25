@@ -305,8 +305,10 @@ function humanoid(a, root, m, region) {
     for (const s of [-1, 1]) {
       mesh(head, 'ball', '!#ff742b', s * 0.058, 0.021, 0.146, 0.046, 0.012, 0.016).rotation.z =
         s * 0.34
-      mesh(head, 'diamond', trim, s * 0.064, 0.065, 0.128, 0.099, 0.042, 0.043).rotation.z = s * 0.34
-      mesh(head, 'diamond', iron, s * 0.066, -0.07, 0.11, 0.078, 0.127, 0.051).rotation.z = -s * 0.28
+      mesh(head, 'diamond', trim, s * 0.064, 0.065, 0.128, 0.099, 0.042, 0.043).rotation.z =
+        s * 0.34
+      mesh(head, 'diamond', iron, s * 0.066, -0.07, 0.11, 0.078, 0.127, 0.051).rotation.z =
+        -s * 0.28
       a.beam(head, [0.092 * s, 0.078, 0], [s * 0.273, 0.391, -0.145], 0.075, trim, 'spike')
     }
     if (!m.ranged) {
@@ -388,7 +390,7 @@ export function model(scene, a, m, i) {
       color: 0x040208,
       map: a.tex.light,
       transparent: true,
-      opacity: 0.89,
+      opacity: 0.46,
       depthWrite: false,
     }),
     0,
@@ -404,7 +406,9 @@ export function model(scene, a, m, i) {
   if (m.kind === 'player') {
     root.name = 'Peregrino'
     root.traverse((o) => {
-      if (['Chama', 'Broche', 'Braçadeira', 'Capuz', 'Manto', 'Espada do peregrino'].includes(o.name))
+      if (
+        ['Chama', 'Broche', 'Braçadeira', 'Capuz', 'Manto', 'Espada do peregrino'].includes(o.name)
+      )
         attachments.push(o)
       if (o.isSkinnedMesh) parts.push(o.geometry)
     })

@@ -9,6 +9,7 @@ const [baseline, current = 'dist', select = 'both'] = process.argv.slice(2)
 assert(baseline, 'Pass the baseline dist directory')
 assert(['both', 'eden', 'titanic'].includes(select), 'Select both, eden or titanic')
 const samples = 24
+const moving = process.argv.includes('--move')
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN,
   args: [
@@ -48,9 +49,13 @@ async function start(dir, eden) {
       document.querySelector('#menu button').click()
       document.querySelector('#choices button').click()
     })
-    await page.waitForFunction(() => !!lab.game && document.querySelector('#loading').hidden, null, {
-      polling: 100,
-    })
+    await page.waitForFunction(
+      () => !!lab.game && document.querySelector('#loading').hidden,
+      null,
+      {
+        polling: 100,
+      },
+    )
     await page.evaluate(() => {
       const g = lab.game
       g.data.free = true
@@ -81,46 +86,66 @@ async function start(dir, eden) {
     )
     await page.evaluate(() => document.querySelector('#primary').click())
   }
-  await page.evaluate((eden) => {
-    const game = lab.game,
-      view = eden ? lab.view : lab.sea,
-      renderer = view.display.gl
-    const gl = renderer.getContext(),
-      pixel = new Uint8Array(4)
-    const water = view.scene.getObjectByName('Water')
-    renderer.info.autoReset = false
-    let index = 0
-    window.measure = (count, capture = false, pan = 0) => {
-      const frames = []
-      for (let i = 0; i < count; i++) {
-        const before = water.userData.captures ?? 0
-        renderer.info.reset()
-        const start = performance.now()
-        if (eden) {
-          game.p.yaw = -0.69 + pan
-          game.time += 0.2
-          view.draw(0.2, null)
-        } else view.draw(game, game.time + index * 0.06, false, { yaw: pan, pitch: 0.026 }, false)
-        // Include completed GPU work instead of measuring command submission.
-        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
-        frames.push({
-          ms: performance.now() - start,
-          triangles: renderer.info.render.triangles,
-          mirror: (water.userData.captures ?? 0) - before,
-        })
-        index++
+  await page.evaluate(
+    ({ eden, moving }) => {
+      const game = lab.game,
+        view = eden ? lab.view : lab.sea,
+        renderer = view.display.gl
+      const gl = renderer.getContext(),
+        pixel = new Uint8Array(4)
+      const water = view.scene.getObjectByName('Water')
+      renderer.info.autoReset = false
+      let index = 0
+      window.measure = (count, capture = false, pan = 0) => {
+        const frames = []
+        for (let i = 0; i < count; i++) {
+          const before = water.userData.captures ?? 0
+          renderer.info.reset()
+          const start = performance.now()
+          if (eden) {
+            if (moving) {
+              game.p.x = 7 + index * 0.31
+              game.p.z = game.field.river(game.p.x) + 0.85
+            }
+            game.p.yaw = -0.69 + pan + (moving ? 0.42 * Math.sin(index * 0.18) : 0)
+            game.time += 0.2
+            view.draw(0.2, null)
+          } else {
+            if (moving) {
+              game.boat.z = 72 - index * 0.52
+              game.boat.speed = 8.66
+            }
+            view.draw(
+              game,
+              game.time + index * 0.06,
+              false,
+              { yaw: pan + (moving ? 0.38 * Math.sin(index * 0.18) : 0), pitch: 0.026 },
+              false,
+            )
+          }
+          // Include completed GPU work instead of measuring command submission.
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+          frames.push({
+            ms: performance.now() - start,
+            triangles: renderer.info.render.triangles,
+            mirror: (water.userData.captures ?? 0) - before,
+          })
+          index++
+        }
+        if (gl.isContextLost()) throw Error('WebGL context lost')
+        return { frames, image: capture ? renderer.domElement.toDataURL() : null }
       }
-      if (gl.isContextLost()) throw Error('WebGL context lost')
-      return { frames, image: capture ? renderer.domElement.toDataURL() : null }
-    }
-  }, eden)
+    },
+    { eden, moving },
+  )
   await page.evaluate(() => measure(4))
   return page
 }
 
 async function check(pages, pan) {
   const images = []
-  for (const page of pages) images.push((await page.evaluate((p) => measure(2, true, p), pan)).image)
+  for (const page of pages)
+    images.push((await page.evaluate((p) => measure(2, true, p), pan)).image)
   return pages[0].evaluate(async (urls) => {
     const canvas = document.createElement('canvas')
     canvas.width = 720
@@ -168,7 +193,7 @@ try {
     }
     const [before, after] = data.map(summary)
     const change = 100 * (after.medianMs / before.medianMs - 1)
-    console.log(JSON.stringify({ name, samples, before, after, change }))
+    console.log(JSON.stringify({ name, moving, samples, before, after, change }))
     for (const pan of [0, 0.46, -0.38]) {
       const pixels = await check(pages, pan)
       console.log(JSON.stringify({ name, pan, ...pixels }))

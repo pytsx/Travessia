@@ -16,12 +16,12 @@ A [API do motor](engine/README.md) define o ciclo de vida, a física e a apresen
 | Tempo e entrada | Passo fixo, limite de tempo acumulado, captura do mouse | Comandos, menus, pausa e objetivos |
 | Mundo | Grade de colisões, movimento, gravidade e ruído | Formas, limites, inércia, velocidade e consequências de um impacto |
 | Água | Ondas, flutuação, arrasto da corrente, reflexos, esteira, espuma e gelo | Geometria do leito, profundidade, paleta, corrente e luzes |
-| Imagem | Renderizador, câmeras de projeção, céu, instâncias e setores | Direção de arte, modelos, posicionamento da câmera e interface |
+| Imagem | Renderizador, câmeras de projeção, céu, sombras dinâmicas, luz volumétrica, instâncias e setores | Direção de arte, modelos, posicionamento da câmera e interface |
 | Pessoas | Corpos e animações de Quaternius, esqueletos, cinco rostos e expressão facial | Nomes, figurinos, comportamento, equipamentos, missões e falas |
 | Embarcações | Geometria de casco, contato com corpos e resposta às ondas | Navios, carga, resgates e pilotagem |
 | Conteúdo | [Biblioteca comum](engine/assets/) e [licenças](engine/licenses/) | História, áudio, salvamento e condições de vitória |
 
-A versão 1.2 do motor serve à Divina Comédia 1.8.1 e ao Titanic 1.1.1. O pacote [humans](engine/src/humans.js) fornece o mesmo esqueleto para um peregrino armado e uma pessoa nadando de colete. Os jogos continuam independentes.
+A versão 1.3 do motor serve à Divina Comédia 1.9 e ao Titanic 1.2. O pacote [humans](engine/src/humans.js) fornece o mesmo esqueleto para um peregrino armado e uma pessoa nadando de colete. Os jogos continuam independentes.
 
 Uma mudança no shader de [água](engine/src/water.js) chega aos dois jogos ao recompilá-los. O rio recebe uma malha curva com profundidade variável. O oceano recebe uma malha plana e quatro componentes de onda. As águas congeladas mantêm a superfície imóvel. Os HTMLs distribuídos anteriormente permanecem independentes e precisam ser substituídos para receber atualizações.
 
@@ -46,10 +46,12 @@ Para rodar o teste offline local, defina `CHROME_BIN` com o caminho de um execut
 4. Adicione testes de simulação em `tests/*.test.mjs` e a verificação offline em `tests/browser.mjs`. Os comandos gerais descobrem as aplicações por pasta. Cadastre o artefato de distribuição no fluxo do GitHub.
 5. Ao precisar de uma capacidade nova, isole os parâmetros que variam entre jogos, escreva um teste do contrato e verifique a compatibilidade das aplicações existentes.
 
-## Medir o custo da água
+## Medir o custo de renderização
 
-Compile a revisão de referência e a atual com `node tools/build.mjs --test`, em cópias separadas do projeto. Com `CHROME_BIN` definido, execute `node tools/benchmark-water.mjs ../referencia/dist dist` na revisão atual. Para medir só um jogo, acrescente `eden` ou `titanic`. A comparação da água refletiva usa como referência o commit `40a7622`.
+Compile a revisão de referência e a atual com `node tools/build.mjs --test`, em cópias separadas do projeto. Com `CHROME_BIN` definido, execute `node tools/benchmark-water.mjs ../referencia/dist dist` na revisão atual. Para medir só um jogo, acrescente `eden` ou `titanic`. A comparação da água refletiva usa como referência o commit `40a7622`. Para medir a nova iluminação use `8d7b0aa`, com os reflexos já otimizados.
 
 A medição abre os dois HTMLs no mesmo Chromium offline com SwiftShader, em 720 × 405 e qualidade média. O Éden usa a seed 234890 e câmera em terceira pessoa dentro do rio. O Titanic usa a lancha em primeira pessoa. Após quatro quadros de aquecimento em cada arquivo, o teste alterna a ordem das versões em pares e mede 24 quadros por versão e jogo. A leitura de um pixel força a conclusão do desenho e faz parte do tempo. Os resultados em milissegundos não representam o FPS de uma placa de vídeo dedicada.
 
 `medianMs` e `meanMs` resumem todos os quadros. `mirrorMs` é a mediana dos quadros completos com captura, incluindo a imagem principal. `mirrors` conta capturas, `triangles` mede a mediana de triângulos enviados e `change` indica a variação percentual da mediana de tempo. Um valor negativo indica economia. Ao final, o teste muda o ângulo da câmera e compara três pares de imagens sem compressão com perdas. `different` conta pixels diferentes e `mae` é a diferença absoluta média por canal RGB na escala de 0 a 255.
+
+Acrescente `--move` depois de `both`, `eden` ou `titanic` para repetir a medição em movimento. O ensaio desloca o peregrino ao longo do rio ou avança a lancha no mar, girando a câmera nas duas versões pelo mesmo trajeto. É uma medição de desenho com poses controladas. A simulação de uma missão completa é exercitada separadamente nos testes de navegador.

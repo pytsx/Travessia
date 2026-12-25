@@ -1,0 +1,511 @@
+import * as T from 'three'
+
+const skies = new WeakMap()
+export function daylightFor(scene) {
+  return skies.get(scene)
+}
+
+// The light camera translates on whole texels along its two transverse axes.
+// Keep depth continuous so slowly moving receivers do not change their bias.
+export function aimLight(light, focus, direction, size) {
+  light.position.copy(direction).multiplyScalar(light.far * 0.5)
+  light.lookAt(0, 0, 0)
+  const step = (light.right - light.left) / size
+  const p = (light.userData.snap ??= new T.Vector3())
+  const q = (light.userData.inverse ??= new T.Quaternion())
+  p.copy(focus).applyQuaternion(q.copy(light.quaternion).invert())
+  p.x = Math.round(p.x / step) * step
+  p.y = Math.round(p.y / step) * step
+  light.position.add(p.applyQuaternion(light.quaternion))
+  light.updateMatrixWorld()
+}
+
+const shadow = `
+uniform highp sampler2DShadow solarDepth;
+uniform float solarBias;
+float sunlight(vec3 p){
+  vec2 edge = abs(p.xy-.5);
+  float fade = smoothstep(.41,.5,max(edge.x,edge.y));
+  if(fade>=1.||p.z<=0.||p.z>=1.)return 1.;
+  p.z-=solarBias;
+  float v=texture(solarDepth,p);
+  #ifdef SOFT_SUN
+    vec2 stepUV=vec2(.68)/vec2(textureSize(solarDepth,0));
+    v=.2*(v+texture(solarDepth,p+vec3(stepUV,0.))+texture(solarDepth,p-vec3(stepUV,0.))
+       +texture(solarDepth,p+vec3(stepUV.x,-stepUV.y,0.))+texture(solarDepth,p+vec3(-stepUV.x,stepUV.y,0.)));
+  #endif
+  return mix(v,1.,fade);
+}`
+
+// Four cumulative in-scattering integrals at increasing view depths. The
+// first segment starts at zero, so a nearby actor never gets the entire shaft.
+const aerial = `
+uniform sampler2D solarMist;
+uniform vec2 solarPixel;
+uniform vec3 solarTint;
+uniform float solarRange;
+vec3 airlight(float depth){
+  if(solarPixel.x==0.)return vec3(0.);
+  vec4 s=texture2D(solarMist,gl_FragCoord.xy*solarPixel);
+  vec4 weights=clamp((depth/solarRange-vec4(0.,.125,.3125,.5625))*vec4(8.,5.333333,4.,2.285714),0.,1.);
+  return solarTint*dot(s-vec4(0.,s.rgb),weights);
+}`
+
+// Integrate from the camera through a participating medium in light space.
+// One filtered shadow lookup per sample. The same result serves all materials.
+// An optional conical light. At the closest point of the view ray and the
+// beam axis, approximate the local cross section by a Gaussian cylinder.
+// Its integrated brightness is clipped to the same depth slices as sunlight.
+const beamVolume = `
+uniform vec3 beamOrigin,beamAxis;
+uniform float beamLength,beamSpread,beamPower;
+vec4 integrateBeam(vec3 v){
+  vec3 offset=eye-beamOrigin;
+  float cosine=dot(v,beamAxis);
+  float side=max(.001,1.-cosine*cosine);
+  float t=(cosine*dot(offset,beamAxis)-dot(offset,v))/side;
+  vec3 delta=offset+t*v;
+  float axial=dot(delta,beamAxis);
+  float radius=.48+max(0.,axial)*beamSpread;
+  vec3 miss=delta-beamAxis*axial;
+  float density=exp(-1.8*dot(miss,miss)/(radius*radius));
+  float width=radius*inversesqrt(side);
+  vec4 depths=solarRange*length(ray)*vec4(.125,.3125,.5625,1.);
+  vec4 visibility=smoothstep(vec4(t-width),vec4(t+width),depths);
+  float endFade=smoothstep(-.5,1.,axial)*(1.-smoothstep(beamLength*.8,beamLength,axial));
+  return visibility*(step(0.,t)*endFade*density*beamPower*min(width,4.)/(radius*radius));
+}`
+function medium(uniforms, quality, beam) {
+  const material = new T.ShaderMaterial({
+    uniforms,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: `uniform mat4 viewToWorld;
+    varying vec3 ray;
+    void main(){
+      ray=(viewToWorld*vec4(position.xy,1.,1.)).xyz;
+      gl_Position=vec4(position.xy,0.,1.);
+    }`,
+    fragmentShader: `
+    uniform highp sampler2DShadow solarDepth;
+    uniform mat4 solarVP;
+    uniform vec3 eye,solarDir;
+    uniform float solarRange;
+    varying vec3 ray;
+    ${beam ? beamVolume : ''}
+    void main(){
+      vec3 origin=(solarVP*vec4(eye,1.)).xyz;
+      vec3 delta=mat3(solarVP)*ray*solarRange;
+      float mu=max(dot(normalize(ray),solarDir),0.);
+      float phase=.16+.84*pow(mu,7.);
+      float sum=0.;
+      float start=0.;
+      vec4 energy;
+      const int steps=${[2, 4, 7][quality]};
+      float jitter=.22+.56*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+      for(int k=0;k<4;k++){
+        float end=k==0?.125:k==1?.3125:k==2?.5625:1.;
+        float ds=(end-start)/float(steps);
+        for(int j=0;j<steps;j++){
+          float d=start+(float(j)+jitter)*ds;
+          vec3 p=origin+delta*d;
+          vec2 e=abs(p.xy-.5);
+          float fade=smoothstep(.41,.5,max(e.x,e.y));
+          float v=mix(texture(solarDepth,p),.72,fade);
+          sum+=v*ds*(1.52-1.04*d);
+        }
+        energy[k]=sum;
+        start=end;
+      }
+      gl_FragColor=energy*phase${beam ? '+integrateBeam(normalize(ray))' : ''};
+    }`,
+  })
+  const quad = new T.Mesh(new T.PlaneGeometry(2, 2), material)
+  quad.frustumCulled = false
+  return quad
+}
+
+function hook(mat, uniforms, high, beam) {
+  const prior = mat.onBeforeCompile,
+    oldKey = mat.customProgramCacheKey,
+    key = oldKey.call(mat)
+  const interpolate = mat.userData.vertexDaylight && !high
+  mat.customProgramCacheKey = () => key + '-daylight-' + high + !!beam + !!interpolate
+  mat.onBeforeCompile = function (shader, renderer) {
+    prior.call(this, shader, renderer)
+    Object.assign(shader.uniforms, uniforms)
+    const water = mat.userData.water,
+      sky = mat.userData.sky
+    if (sky) {
+      shader.fragmentShader =
+        aerial +
+        shader.fragmentShader.replace(
+          '#include <colorspace_fragment>',
+          'gl_FragColor.rgb+=airlight(solarRange);\n#include <colorspace_fragment>',
+        )
+      return
+    }
+    const pos = water ? 'world' : '(transpose(mat3(viewMatrix))*mvPosition.xyz+cameraPosition)'
+    const at = water
+      ? 'gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);'
+      : '#include <worldpos_vertex>'
+    shader.vertexShader =
+      'uniform mat4 solarVP; varying vec3 sunP;\n' +
+      shader.vertexShader.replace(at, at + '\nsunP=(solarVP*vec4(' + pos + ',1.)).xyz;')
+    shader.fragmentShader =
+      (high ? '#define SOFT_SUN\n' : '') +
+      shadow +
+      aerial +
+      '\nvarying vec3 sunP;\n' +
+      shader.fragmentShader
+    if (water) {
+      if (beam) {
+        shader.fragmentShader =
+          'uniform vec3 beamOrigin,beamAxis; uniform float beamLength,beamSpread,beamPower;\n' +
+          shader.fragmentShader.replace(
+            '// local illumination',
+            `
+          vec3 lobe=world-beamOrigin;
+          float along=dot(lobe,beamAxis);
+          vec3 radial=lobe-along*beamAxis;
+          float coneRadius=.48+max(0.,along)*beamSpread;
+          float illumination=1.-smoothstep(.18,1.,dot(radial,radial)/(coneRadius*coneRadius));
+          c+=solarTint*illumination*beamPower*.52*step(0.,along)*(1.-smoothstep(.7*beamLength,beamLength,along))*(.7+grain.g);
+        `,
+          )
+      }
+      shader.fragmentShader = shader.fragmentShader
+        .replace('c+=glow*pow', 'float lit=sunlight(sunP); c*=.62+.38*lit; c+=lit*glow*pow')
+        .replace(
+          '#include <colorspace_fragment>',
+          'gl_FragColor.rgb+=airlight(1./gl_FragCoord.w);\n#include <colorspace_fragment>',
+        )
+      return
+    }
+    if (interpolate) {
+      // Fine instanced meshes have many overlapping cutouts. Interpolate
+      // the volume and filtered sunlight over each leaf, before alpha testing.
+      const vertexAir = aerial
+        .replace('float depth)', 'float depth,vec2 projected)')
+        .replace('gl_FragCoord.xy*solarPixel', 'projected')
+      shader.vertexShader =
+        shadow +
+        vertexAir +
+        '\nvarying vec4 canopy;\n' +
+        shader.vertexShader.replace(
+          '#include <fog_vertex>',
+          `
+        #include <fog_vertex>
+        canopy=vec4(airlight(-mvPosition.z,gl_Position.xy/gl_Position.w*.5+.5),sunlight(sunP));
+      `,
+        )
+      shader.fragmentShader = 'varying vec4 canopy;\n' + shader.fragmentShader
+    }
+    const getLight = 'getDirectionalLightInfo( directionalLight, directLight );'
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin)
+      .replace(
+        'getPointLightInfo( pointLight, geometryPosition, directLight );',
+        `
+        if(pointLight.distance<=0.||distance(pointLight.position,geometryPosition)<pointLight.distance){
+        getPointLightInfo( pointLight, geometryPosition, directLight );`,
+      )
+      .replace(/(getPointLightInfo\( pointLight,[\s\S]*?RE_Direct\( directLight,[^;]+;)/, '$1\n}')
+      .replace(
+        getLight,
+        getLight +
+          `
+        #if UNROLLED_LOOP_INDEX == 0
+        if(receiveShadow)directLight.color*=.12+.88*${interpolate ? 'canopy.a' : 'sunlight(sunP)'};
+        #endif
+      `,
+      )
+      .replace(
+        '#include <colorspace_fragment>',
+        `#ifdef USE_FOG
+        gl_FragColor.rgb+=${interpolate ? 'canopy.rgb' : 'airlight(vFogDepth)'};
+        #endif
+        #include <colorspace_fragment>`,
+      )
+  }
+  mat.needsUpdate = true
+  return () => {
+    mat.onBeforeCompile = prior
+    mat.customProgramCacheKey = oldKey
+    mat.needsUpdate = true
+  }
+}
+
+export function daylight(
+  scene,
+  {
+    sky,
+    quality = 1,
+    span = 48,
+    range = 34,
+    strength = 0.22,
+    color,
+    intensity = 3,
+    fill,
+    ground,
+    ambient = 1.1,
+    beam,
+  },
+) {
+  if (
+    ![0, 1, 2].includes(quality) ||
+    !(span > 0 && range > 0 && Number.isFinite(span + range)) ||
+    !sky?.starDir?.value?.isVector3 ||
+    !(Math.abs(sky.starDir.value.lengthSq() - 1) <= 0.001) ||
+    skies.has(scene)
+  )
+    throw new RangeError('Expected one normalized daylight rig per scene and a valid budget')
+  if (
+    beam &&
+    (!beam.position?.isVector3 ||
+      !beam.direction?.isVector3 ||
+      !(
+        beam.length > 0 &&
+        beam.spread > 0 &&
+        beam.power >= 0 &&
+        Number.isFinite(beam.length + beam.spread + beam.power)
+      ))
+  )
+    throw new RangeError('Invalid volumetric beam')
+  const dir = sky.starDir.value
+  const sun = new T.DirectionalLight(color, intensity)
+  sun.position.copy(dir)
+  const hemisphere = new T.HemisphereLight(fill, ground, ambient)
+  scene.add(sun, hemisphere)
+  // This is the key directional source even if fill lights came first.
+  scene.children.splice(scene.children.indexOf(sun), 1)
+  scene.children.unshift(sun)
+  const size = [384, 768, 1536][quality],
+    half = span / 2
+  const camera = new T.OrthographicCamera(-half, half, half, -half, 0.1, span * 4)
+  const depth = new T.DepthTexture(size, size)
+  depth.compareFunction = T.LessEqualCompare
+  depth.minFilter = depth.magFilter = T.LinearFilter
+  const map = new T.WebGLRenderTarget(size, size, { depthTexture: depth })
+  map.texture.name = 'Daylight depth pass'
+  const fog = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
+  fog.texture.name = 'Scattered light'
+  const vp = new T.Matrix4()
+  const toUV = new T.Matrix4().makeScale(0.5, 0.5, 0.5).setPosition(0.5, 0.5, 0.5)
+  const pixel = new T.Vector2()
+  const uniforms = {
+    solarVP: { value: vp },
+    solarDepth: { value: depth },
+    solarBias: { value: 1.1 / (size * 4) },
+    solarMist: { value: fog.texture },
+    solarRange: { value: range },
+    solarPixel: { value: pixel },
+    solarTint: { value: sun.color.clone().multiplyScalar(strength) },
+    solarDir: sky.starDir,
+    eye: { value: new T.Vector3() },
+    viewToWorld: { value: new T.Matrix4() },
+  }
+  if (beam)
+    Object.assign(uniforms, {
+      beamOrigin: { value: beam.position },
+      beamAxis: { value: beam.direction },
+      beamLength: { value: beam.length },
+      beamSpread: { value: beam.spread },
+      beamPower: { value: beam.power },
+    })
+  const quad = medium(uniforms, quality, beam)
+  const patched = new Map(),
+    masked = new Map(),
+    original = [],
+    masks = [],
+    objects = []
+  const solid = new T.MeshDepthMaterial({ colorWrite: false, side: T.DoubleSide })
+  let last = -Infinity,
+    time = 0,
+    frames = 0
+  const focus = new T.Vector3(),
+    axis = new T.Vector3(),
+    previous = new T.Vector3()
+  function bind(mat) {
+    if (
+      !patched.has(mat) &&
+      (mat.isMeshPhongMaterial ||
+        mat.isMeshLambertMaterial ||
+        mat.isMeshStandardMaterial ||
+        mat.userData.water ||
+        mat.userData.sky)
+    ) {
+      const restore = hook(mat, uniforms, quality === 2, beam)
+      const release = () => {
+        mat.removeEventListener('dispose', release)
+        restore()
+        patched.delete(mat)
+        masked.get(mat)?.dispose()
+        masked.delete(mat)
+      }
+      mat.addEventListener('dispose', release)
+      patched.set(mat, release)
+    }
+  }
+  const frustum = new T.Frustum()
+  // Only objects explicitly marked static may persist across frames.
+  // A depth blit preserves sharp cutouts without re-rasterising every leaf.
+  let baked,
+    rebake,
+    dirty = true
+  const anchor = new T.Vector3()
+  const still = [],
+    moving = []
+  function collect(o) {
+    if (!o.material) return
+    const mat = o.material
+    if (Array.isArray(mat)) mat.forEach(bind)
+    else bind(mat)
+    if (!refresh) return
+    objects.push(o)
+    masks.push(o.layers.mask)
+    original.push(mat)
+    if (
+      !o.isMesh ||
+      !o.castShadow ||
+      Array.isArray(mat) ||
+      mat.transparent ||
+      (o.userData.staticShadow && !rebake)
+    ) {
+      o.layers.mask = 0
+    } else {
+      o.userData.shadowCull?.(frustum)
+      if (o.userData.staticShadow) still.push(o)
+      else moving.push(o)
+      o.layers.mask = 1
+      if (o.customDepthMaterial) o.material = o.customDepthMaterial
+      else if (mat.alphaTest > 0) {
+        if (!masked.has(mat))
+          masked.set(
+            mat,
+            new T.MeshDepthMaterial({
+              colorWrite: false,
+              side: T.DoubleSide,
+              map: mat.map,
+              alphaTest: mat.alphaTest,
+            }),
+          )
+        o.material = masked.get(mat)
+      } else o.material = solid
+    }
+  }
+  let refresh
+  const rig = {
+    sun,
+    camera,
+    map,
+    fog,
+    uniforms,
+    get captures() {
+      return frames
+    },
+    update(t) {
+      time = t
+    },
+    invalidate() {
+      dirty = true
+    },
+    prepare(gl, eye) {
+      const old = gl.getRenderTarget()
+      const w = gl.domElement.width,
+        h = gl.domElement.height
+      const width = Math.min([88, 144, 240][quality], Math.max(1, Math.ceil(w / 4)))
+      fog.setSize(width, Math.max(1, Math.round((width * h) / w)))
+      pixel.set(0, 0)
+      eye.getWorldDirection(axis)
+      focus.copy(eye.position).addScaledVector(axis, span * 0.225)
+      rebake =
+        dirty || focus.distanceToSquared(anchor) > span * span * 0.021 || !dir.equals(sun.position)
+      refresh =
+        rebake ||
+        time < last ||
+        time - last >= 1 / [12, 24, 60][quality] - 0.00001 ||
+        focus.distanceToSquared(previous) > span * span * 0.0025 ||
+        !dir.equals(sun.position)
+      try {
+        if (rebake) {
+          sun.position.copy(dir)
+          sun.updateMatrixWorld()
+          aimLight(camera, focus, dir, size)
+          vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+          frustum.setFromProjectionMatrix(vp)
+          vp.premultiply(toUV)
+        }
+        scene.traverseVisible(collect)
+        if (refresh) {
+          if (rebake) {
+            if (still.length) {
+              if (!baked)
+                baked = new T.WebGLRenderTarget(size, size, {
+                  depthTexture: new T.DepthTexture(size, size),
+                })
+              gl.setRenderTarget(baked)
+              gl.clear(false, true, false)
+              for (const o of moving) o.layers.mask = 0
+              gl.render(scene, camera)
+              for (const o of moving) o.layers.mask = 1
+              for (const o of still) o.layers.mask = 0
+            } else if (baked) {
+              baked.dispose()
+              baked = null
+            }
+          }
+          if (baked) {
+            gl.initRenderTarget(map)
+            gl.setRenderTarget(null)
+            gl.copyTextureToTexture(baked.depthTexture, depth)
+          }
+          gl.setRenderTarget(map)
+          if (!baked) gl.clear(false, true, false)
+          gl.render(scene, camera)
+          if (rebake) anchor.copy(focus)
+          dirty = false
+          previous.copy(focus)
+          last = time
+          frames++
+        }
+        uniforms.eye.value.copy(eye.position)
+        uniforms.viewToWorld.value
+          .extractRotation(eye.matrixWorld)
+          .multiply(eye.projectionMatrixInverse)
+        gl.setRenderTarget(fog)
+        gl.render(quad, eye)
+      } catch (error) {
+        dirty = true
+        throw error
+      } finally {
+        for (let i = 0; i < objects.length; i++) {
+          objects[i].layers.mask = masks[i]
+          objects[i].material = original[i]
+        }
+        objects.length = masks.length = original.length = moving.length = still.length = 0
+        gl.setRenderTarget(old)
+      }
+    },
+    main(gl) {
+      pixel.set(1 / gl.domElement.width, 1 / gl.domElement.height)
+    },
+    dispose() {
+      if (skies.get(scene) !== rig) return
+      skies.delete(scene)
+      scene.remove(sun, hemisphere)
+      for (const restore of patched.values()) restore()
+      patched.clear()
+      for (const mat of masked.values()) mat.dispose()
+      solid.dispose()
+      baked?.dispose()
+      map.dispose()
+      fog.dispose()
+      quad.geometry.dispose()
+      quad.material.dispose()
+      sun.dispose()
+    },
+  }
+  skies.set(scene, rig)
+  return rig
+}

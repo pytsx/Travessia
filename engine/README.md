@@ -83,3 +83,34 @@ Para uma malha regular indexada, informe a opção `grid` com `columns`, `rows` 
 Para instâncias opacas de geometria fixa na raiz da cena, use `splitInstances(mesh, volumes, padding)`. Adicione o lote `outside` à cena. Para cada matriz em coordenadas de mundo, `select(matrix)` devolve o lote onde registrar a instância. A margem em metros deve incluir o deslocamento máximo de vento. Apenas o lote inteiramente fora dos alcances pula o cálculo das luzes pontuais. Os dois lotes usam a mesma geometria, texturas e animação. Recrie os lotes ao trocar o material de origem.
 
 O último argumento opcional de `sectors(mesh, columns, rows, dx, dz, columnMajor, padding, volumes)` aceita o mesmo conjunto de luzes. Use uma grade em coordenadas de mundo com um único material de origem. Os setores visíveis são agrupados em até duas chamadas de desenho, com e sem iluminação pontual. A função devolvida aceita a câmera e a translação horizontal opcional da grade.
+
+### Luz direcional e volumétrica na API 1.3
+
+A exportação `daylight` de `@travessia/engine/graphics` é opcional. Crie um conjunto por cena. O motor orienta a fonte direcional pela mesma direção normalizada que o céu e a água utilizam. A aplicação escolhe a cor, o alcance, o preenchimento hemisférico e a trajetória de um eventual refletor.
+
+```js
+const rig = daylight(scene, {
+  sky: dome.uniforms, quality: display.quality, span: 46, range: 32,
+  color: 0xffdb8b, intensity: 3.85, fill: 0xfff9d5, ground: 0x52664a,
+  ambient: 1.18, strength: 0.235
+})
+// Em cada quadro, após atualizar os objetos
+rig.update(seconds)
+display.present(scene)
+// Ao substituir o cenário
+dispose(scene)
+```
+
+- `span` é a largura em metros da área de sombras locais, centrada adiante do observador. A câmera da luz se desloca em passos inteiros de texel. A contribuição da sombra diminui perto das bordas. `range` é a distância de integração na névoa. `strength` controla a intensidade da dispersão.
+- Ative `castShadow` nas malhas opacas de material único. Recortes alfa, instâncias, esqueletos e `customDepthMaterial` participam da passagem de profundidade. Ative `receiveShadow` para materiais Lambert, Phong e Standard. A água já recebe sombras. Reserve o primeiro direcional para a fonte criada pelo motor. Mantenha materiais com iluminação específicos de cada cena e desative mapas de sombra nativos concorrentes.
+- Use `userData.staticShadow` apenas com silhuetas fixas. A mudança de área ou direção renova o mapa estático. Chame `rig.invalidate()` ao editar, remover ou incluir um objeto estático. Uma função opcional `userData.shadowCull(frustum)` atualiza o lote do ponto de vista da luz. As copas usam a pose de repouso para a silhueta e continuam animadas no desenho. `userData.vertexDaylight` interpola luz e dispersão nos triângulos pequenos em qualidade baixa e média.
+- O motor integra a visibilidade da luz ao longo do raio em quatro intervalos de profundidade, armazenados nos canais RGBA de uma textura menor. Cada superfície recebe apenas a parcela à sua frente. A captura refletida usa a mesma profundidade solar e omite a névoa calculada para a câmera principal. O céu, a água e o mundo recebem a dispersão antes da conversão para sRGB.
+- O parâmetro opcional `beam` recebe `position` e `direction` como vetores 3D atualizáveis, com direção unitária, além de `length` em metros, `spread` como tangente do semiângulo e `power` como intensidade. O feixe usa uma aproximação gaussiana e ilumina a água. Só a luz direcional tem mapa de oclusão próprio.
+
+| Qualidade | Profundidade | Frequência alvo das sombras | Largura máxima da névoa | Amostras por raio |
+| --- | --- | --- | --- | --- |
+| Baixa | 384 × 384 | 12 Hz | 88 px | 8 |
+| Média | 768 × 768 | 24 Hz | 144 px | 16 |
+| Alta | 1536 × 1536 | 60 Hz | 240 px | 28 |
+
+O intervalo limita atualizações quando o jogo produz quadros mais rápido. Mudanças bruscas de posição, reinício do relógio e troca de direção forçam atualização. A névoa acompanha cada quadro. A área estática custa uma passagem extra ao ser reconstruída. O teste de câmera fixa mede o estado aquecido e não inclui o custo de entrada no mapa.

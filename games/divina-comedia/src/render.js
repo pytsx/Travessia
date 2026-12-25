@@ -89,7 +89,6 @@ export class View {
       dispose(this.scene, shared)
       dispose(this.weapons, shared)
     }
-    this.gl.shadowMap.enabled = this.settings.quality === 2
     this.game = g
     const scene = (this.scene = new T.Scene()),
       art = (this.art = new Art(this.tex))
@@ -98,11 +97,15 @@ export class View {
     const key = new T.DirectionalLight(0xffd2a0, 2.3)
     key.position.set(-4, 6, 3)
     this.weapons.add(key)
-    this.animateLevel = makeLevel(scene, art, g, this.gl.shadowMap.enabled)
+    this.animateLevel = makeLevel(scene, art, g, this.settings.quality)
     this.arm = 1
     this.cast = new Cast(scene, art, g)
     this.hands = hands(art, this.weapons)
     this.animateHands = art.dynamic(this.weapons, this.weapons.children.slice(2))
+    // This camera uses hand-local coordinates and its own key light.
+    this.weapons.traverse((o) => {
+      o.receiveShadow = false
+    })
     this.projectiles = new Map()
     // A fixed light budget avoids compiling a new shader for every bolt count.
     this.spellLight = new T.PointLight(0xffffff, 0, 3)
@@ -246,7 +249,9 @@ export class View {
       fov = film.part === 1 ? 44 : 68
     } else {
       const sway =
-        this.settings.motion && p.y < 0.01 ? Math.min(0.038, p.moving * 0.005) * Math.sin(p.cycle) : 0
+        this.settings.motion && p.y < 0.01
+          ? Math.min(0.038, p.moving * 0.005) * Math.sin(p.cycle)
+          : 0
       const hit = this.settings.motion ? Math.max(0, p.hurt) * Math.sin(this.age * 58) * 0.045 : 0
       cam.position.set(p.x, g.eye(p) + sway + hit, p.z)
       cam.rotation.set(p.pitch + hit, -p.yaw, hit + sway * 0.12, 'YXZ')

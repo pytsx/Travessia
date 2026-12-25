@@ -2,6 +2,7 @@ import { passengers } from './survivors.js'
 import * as T from '@travessia/engine/three'
 import {
   Display,
+  daylight,
   atmosphereDome,
   volume,
   waveTexture,
@@ -47,12 +48,12 @@ function icebergs(scene) {
       chunks.push(stone.applyMatrix4(m.matrix))
     }
   }
-  scene.add(
-    new T.Mesh(
-      T.mergeGeometries(chunks),
-      new T.MeshPhongMaterial({ flatShading: true, vertexColors: true, shininess: 45 }),
-    ),
+  const rocks = new T.Mesh(
+    T.mergeGeometries(chunks),
+    new T.MeshPhongMaterial({ flatShading: true, vertexColors: true, shininess: 45 }),
   )
+  rocks.castShadow = rocks.receiveShadow = true
+  scene.add(rocks)
 }
 export class Sea {
   constructor(canvas, game) {
@@ -72,14 +73,46 @@ export class Sea {
       cover: 0.52,
       offset: 0.48,
     })
-    const moon = new T.DirectionalLight(0xb3d9ff, 2.1)
-    moon.position.set(2, 6, -8)
-    scene.add(moon, new T.HemisphereLight(0xb9dcff, 0x54718a, 1.38))
-    const key = new T.DirectionalLight(0xffd7a3, 1.08)
+    const beam = (this.search = {
+      position: new T.Vector3(),
+      direction: new T.Vector3(),
+      length: 89,
+      spread: 0.06,
+      power: 2.45,
+    })
+    this.moon = daylight(scene, {
+      sky: this.sky.uniforms,
+      quality: this.display.quality,
+      span: 80,
+      range: 120,
+      color: 0xadcdff,
+      intensity: 3.48,
+      fill: 0xb1d6ff,
+      ground: 0x577496,
+      ambient: 1.05,
+      strength: 0.158,
+      beam,
+    })
+    const key = new T.DirectionalLight(0xffcf91, 0.82)
     key.position.set(1, 2, 5)
     scene.add(key)
     this.ship = a.ship()
     scene.add(this.ship)
+    // The silhouette comes from the hull, decks, bridge and funnels. Exclude
+    // sub-texel trim from the depth pass, while keeping it in both views.
+    this.ship.traverse((o) => {
+      if (o.isInstancedMesh && o.geometry.type === 'CylinderGeometry') {
+        const m = new T.Matrix4()
+        let maxRadius = 0
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, m)
+          const e = m.elements
+          maxRadius = Math.max(maxRadius, Math.hypot(e[0], e[1], e[2]))
+        }
+        if (maxRadius < 0.1) o.castShadow = false
+      }
+    })
+    a.glow(this.ship, '#e1f4ff', 38, 18.35, 7, 9, 0.98)
     this.smoke = []
     const rng = random(784)
     for (let k = 0; k < 3; k++)
@@ -105,7 +138,7 @@ export class Sea {
     }))
     Object.assign(this, a.launch())
     scene.add(this.boat)
-    const lamp = new T.PointLight(0xffb958, 1.4, 4)
+    const lamp = new T.PointLight(0xffad52, 1.68, 4)
     lamp.position.set(0.37, 1.44, -0.25)
     this.boat.add(lamp)
     const beams = (this.beams = Array.from({ length: 4 }, () => ({
@@ -143,10 +176,17 @@ export class Sea {
     const cam = this.display.cam,
       b = g.boat
     this.sky.animate(t)
+    this.moon.update(t)
     this.ship.position.set(liner.x, -g.sinking * 6, liner.z)
     this.ship.rotation.z = -0.033 - g.sinking * 0.156
     this.ship.rotation.x = 0.027 + 0.009 * Math.sin(t * 0.3)
     this.ship.updateMatrixWorld()
+    const search = this.search
+    search.position.set(38, 18.35, 7).applyMatrix4(this.ship.matrixWorld)
+    search.direction
+      .set(-16 + Math.sin(t * 0.23) * 32, 0, 30 + 7 * Math.cos(t * 0.36))
+      .sub(search.position)
+      .normalize()
     for (let j = 0; j < 4; j++)
       this.beams[j].position.set((j - 1.5) * 20, 12, 7).applyMatrix4(this.ship.matrixWorld)
     for (const { puff, x, offset, seed } of this.smoke) {
@@ -168,14 +208,25 @@ export class Sea {
     this.boat.visible = !menu
     const { height, pitch, roll } = g.pose
     this.boat.position.set(b.x, height, b.z)
-    this.boat.rotation.set(pitch + b.speed * 0.004, -b.yaw, roll - 0.006 * b.rudder * b.speed, 'YXZ')
+    this.boat.rotation.set(
+      pitch + b.speed * 0.004,
+      -b.yaw,
+      roll - 0.006 * b.rudder * b.speed,
+      'YXZ',
+    )
     this.wheel.rotation.z = -b.rudder * 1.24
     this.boat.updateMatrixWorld()
     const contacts = this.passengers?.(g, t, this.boat, menu) ?? []
     const sign = b.speed < 0 ? -1 : 1
     this.water.update(
       t,
-      { x: b.x, z: b.z, strength: menu ? 0 : Math.abs(b.speed) / 10.5, dx: s * sign, dz: -c * sign },
+      {
+        x: b.x,
+        z: b.z,
+        strength: menu ? 0 : Math.abs(b.speed) / 10.5,
+        dx: s * sign,
+        dz: -c * sign,
+      },
       contacts,
     )
     if (menu) {

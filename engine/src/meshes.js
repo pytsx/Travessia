@@ -1,3 +1,4 @@
+import { daylightFor } from './daylight.js'
 import * as T from 'three'
 export function canvas(size, draw) {
   const c = document.createElement('canvas')
@@ -77,10 +78,12 @@ export function instance(root) {
   }
 }
 export function dispose(root, shared = new Set()) {
+  daylightFor(root)?.dispose()
   const free = new Set()
   root.traverse((o) => {
     if (o.isInstancedMesh) free.add(o)
     if (o.isSkinnedMesh) free.add(o.skeleton)
+    if (o.customDepthMaterial) free.add(o.customDepthMaterial)
     if (o.geometry && !o.isSprite) free.add(o.geometry)
     if (o.material)
       for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {

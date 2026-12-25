@@ -26,7 +26,8 @@ try {
   const click = async (title) =>
     page.getByRole('button', { name: title, exact: true }).evaluate((b) => b.click())
   const key = async (code) => page.keyboard.press(code)
-  const playing = () => wait(() => !document.querySelector('#hud').hidden && lab.game.mode === 'play')
+  const playing = () =>
+    wait(() => !document.querySelector('#hud').hidden && lab.game.mode === 'play')
   await page.goto(pathToFileURL('dist/test-index.html').href)
   const credits = await page.locator('template').evaluate((t) => t.content.textContent)
   assert.match(credits, /Copyright The MediaPipe Authors/)
@@ -227,6 +228,20 @@ try {
   await page.waitForFunction(
     (n) => lab.view.scene.getObjectByName('Water').userData.captures > n,
     previousCaptures,
+  )
+  const captures = await page.evaluate(() => lab.view.animateLevel.daylight.captures)
+  await page.waitForFunction((n) => lab.view.animateLevel.daylight.captures > n, captures)
+  assert.ok(
+    await page.evaluate(() => {
+      const rig = lab.view.animateLevel.daylight
+      const data = new Uint8Array(rig.fog.width * rig.fog.height * 4)
+      lab.view.display.gl.readRenderTargetPixels(rig.fog, 0, 0, rig.fog.width, rig.fog.height, data)
+      return (
+        rig.map.depthTexture.isDepthTexture &&
+        data.some((v, i) => i % 4 === 3 && v > 0) &&
+        data.some((v, i) => i % 4 === 3 && v > data[i - 3])
+      )
+    }),
   )
   console.log('Correnteza, reflexos e ondulações no rio. Cócito congelado.')
   assert.deepEqual(issues, [])

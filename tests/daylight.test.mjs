@@ -1,0 +1,167 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from '@travessia/engine/three'
+import {
+  daylight,
+  dispose,
+  Display,
+  atmosphereDome,
+  waterSurface,
+} from '@travessia/engine/graphics'
+import { waves } from '@travessia/engine'
+
+function setup(quality = 1) {
+  const scene = new T.Scene()
+  const sky = atmosphereDome(scene, {
+    clouds: new T.Data3DTexture(),
+    starDir: [-0.3, 0.5, -1],
+  }).uniforms
+  const rig = daylight(scene, { sky, quality })
+  const cube = new T.Mesh(new T.BoxGeometry(), new T.MeshPhongMaterial())
+  cube.castShadow = cube.receiveShadow = true
+  scene.add(cube)
+  const cam = new T.PerspectiveCamera(65, 16 / 9, 0.045, 300)
+  cam.position.set(0, 2, 5)
+  cam.lookAt(0, 0, 0)
+  let target = null
+  const draws = []
+  const gl = {
+    domElement: { width: 1280, height: 720 },
+    shadowMap: { autoUpdate: true },
+    getRenderTarget: () => target,
+    setRenderTarget: (t) => (target = t),
+    clear() {},
+    getClearAlpha() {
+      return 1
+    },
+    getClearColor() {},
+    setClearColor() {},
+    render(s, c) {
+      draws.push([target, c, cube.material, rig.uniforms.solarPixel.value.x])
+    },
+  }
+  const draw = (t) => {
+    rig.update(t)
+    Display.prototype.present.call({ gl, cam, quality }, scene)
+  }
+  return { scene, sky, rig, cube, cam, gl, draws, draw }
+}
+for (const [quality, size, width] of [
+  [0, 384, 88],
+  [1, 768, 144],
+  [2, 1536, 240],
+]) {
+  test('Sombra e dispersão compartilham profundidade na qualidade ' + quality, () => {
+    const { scene, rig, draw, draws, cube, sky } = setup(quality)
+    const original = cube.material
+    const geometry = new T.PlaneGeometry(30, 30).rotateX(-Math.PI / 2)
+    geometry.setAttribute('depth', new T.BufferAttribute(new Float32Array(4).fill(1), 1))
+    const water = waterSurface(scene, {
+      geometry,
+      field: waves([[1, 0, 2, 0.25]]),
+      sky,
+      ripples: new T.Texture(),
+    })
+    draw(0)
+    assert.equal(rig.map.width, size)
+    assert.equal(rig.fog.width, width)
+    assert.equal(draws.length, 4)
+    assert.equal(draws[0][0], rig.map)
+    assert.ok(draws[0][2].isMeshDepthMaterial)
+    assert.equal(draws[1][0], rig.fog)
+    assert.equal(draws[2][0].texture.name, 'Water reflection')
+    assert.equal(draws[2][3], 0)
+    assert.equal(draws[3][0], null)
+    assert.equal(draws[3][3], 1 / 1280)
+    assert.equal(draws[3][2], original)
+    assert.equal(rig.uniforms.solarDepth.value, rig.map.depthTexture)
+    assert.equal(water.mesh.userData.captures, 1)
+    draw(0.001)
+    assert.equal(rig.captures, 1)
+    cube.position.x = 2
+    draw(0.1)
+    assert.equal(rig.captures, 2)
+    assert.equal(cube.matrixWorld.elements[12], 2)
+    dispose(scene)
+  })
+}
+test('Mapa estável sob movimento subpixel, teleporte, mudança de direção e reinício', () => {
+  const { rig, cam, sky, draw } = setup()
+  draw(1)
+  const p = rig.uniforms.solarVP.value.clone()
+  cam.position.x += 0.00001
+  draw(1.1)
+  for (const i of [12, 13])
+    assert.ok(Math.abs(rig.uniforms.solarVP.value.elements[i] - p.elements[i]) < 1e-10)
+  cam.position.x += 20
+  draw(1.101)
+  assert.equal(rig.captures, 3)
+  sky.starDir.value.set(1, 1, 0).normalize()
+  draw(1.102)
+  assert.equal(rig.captures, 4)
+  assert.ok(rig.sun.position.equals(sky.starDir.value))
+  draw(0)
+  assert.equal(rig.captures, 5)
+})
+test('Falha na profundidade não altera materiais, camadas ou alvo do jogo', () => {
+  const { scene, cube, draw, gl, rig } = setup()
+  const mat = cube.material,
+    compile = mat.onBeforeCompile
+  cube.layers.enable(2)
+  gl.render = () => {
+    throw Error('interrompido')
+  }
+  assert.throws(() => draw(1), /interrompido/)
+  assert.equal(cube.layers.mask, 5)
+  assert.equal(cube.material, mat)
+  assert.equal(scene.matrixWorldAutoUpdate, true)
+  assert.equal(gl.getRenderTarget(), null)
+  assert.equal(rig.captures, 0)
+  let freed = 0
+  rig.map.addEventListener('dispose', () => freed++)
+  rig.fog.addEventListener('dispose', () => freed++)
+  dispose(scene)
+  rig.dispose()
+  assert.equal(mat.onBeforeCompile, compile)
+  assert.equal(freed, 2)
+})
+test('Recusa configuração inválida e duplicação da luz principal', () => {
+  const { sky, scene } = setup()
+  assert.throws(() => daylight(scene, { sky }), RangeError)
+  assert.throws(() => daylight(new T.Scene(), { sky, span: 0 }), RangeError)
+  assert.throws(() => daylight(new T.Scene(), { sky, quality: 3 }), RangeError)
+})
+test('Vegetação estática preserva profundidade e independe da visão principal', () => {
+  const { gl, scene, draw, cam, cube, rig } = setup()
+  const tree = new T.Mesh(cube.geometry, cube.material)
+  tree.layers.disableAll()
+  tree.castShadow = tree.userData.staticShadow = true
+  let bakes = 0,
+    blits = 0
+  tree.userData.shadowCull = (f) => {
+    assert.ok(f instanceof T.Frustum)
+    bakes++
+  }
+  scene.add(tree)
+  gl.initRenderTarget = () => {}
+  gl.copyTextureToTexture = (src, dst) => {
+    assert.ok(src.isDepthTexture)
+    assert.equal(dst, rig.map.depthTexture)
+    blits++
+  }
+  draw(0)
+  cam.position.x += 1
+  draw(1)
+  assert.equal(bakes, 1)
+  assert.equal(blits, 2)
+  assert.equal(tree.layers.mask, 0)
+  cam.position.x += 15
+  draw(2)
+  assert.equal(bakes, 2)
+  assert.equal(blits, 3)
+  rig.invalidate()
+  draw(2.001)
+  assert.equal(bakes, 3)
+  assert.equal(blits, 4)
+  dispose(scene)
+})

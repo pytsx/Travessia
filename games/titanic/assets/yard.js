@@ -46,10 +46,11 @@ export function yard() {
               map: c === teak ? wood : null,
               shininess: c === brass ? 72 : 16,
               specular: c === brass ? 0xffdc87 : 0x374559,
-              side: T.DoubleSide,
+              side: T.FrontSide,
             }),
       )
     const m = new T.Mesh(g, materials.get(c))
+    m.castShadow = m.receiveShadow = !m.material.isMeshBasicMaterial
     m.position.set(x, y, z)
     m.scale.set(w, h, d)
     parent.add(m)
@@ -81,9 +82,31 @@ export function yard() {
     return m
   }
   function planks(p, c, l, b, bottom, top) {
-    mesh(p, hullGeometry(l, b, bottom, top), c, 0, 0, 0)
+    const section = mesh(p, hullGeometry(l, b, bottom, top), c, 0, 0, 0)
+    // An open hull can be seen from both sides. Solid fittings are closed.
+    section.material = section.material.clone()
+    section.material.side = T.DoubleSide
+  }
+  // Paint the glass and bronze surround on a flat circular port in the hull.
+  // It only spans a few pixels in the open sea. No hidden sphere hemispheres.
+  const port = new T.CircleGeometry(1, 12)
+  function glass(lit) {
+    return new T.MeshBasicMaterial({
+      map: canvas(64, (ctx, n) => {
+        const disc = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+        disc.addColorStop(0, lit ? '#fff8cd' : '#47525b')
+        disc.addColorStop(0.69, lit ? '#ffdf9a' : '#192533')
+        disc.addColorStop(0.74, '#423220')
+        disc.addColorStop(0.88, '#b48b55')
+        disc.addColorStop(1, '#181524')
+        ctx.fillStyle = disc
+        ctx.fillRect(0, 0, n, n)
+      }),
+    })
   }
   function ship() {
+    const open = glass(true),
+      dark = glass(false)
     const p = new T.Group()
     planks(p, '#8a3527', 69, 8.5, -10, 0.2)
     planks(p, hull, 69, 8.5, 0.2, 9.25)
@@ -94,8 +117,18 @@ export function yard() {
         const z = s * (8.5 * (1 - Math.pow(Math.abs(i) / 69, i < 0 ? 5 : 3.7) * 0.987) + 0.04)
         const lift = Math.pow(i / 69, 4) * 1.445
         for (const y of [4, 6.3, 8.45])
-          if (rng() < 0.86)
-            mesh(p, orb, rng() < 0.78 ? gold : iron, i, y + lift, z, 0.161, 0.161, 0.09)
+          if (rng() < 0.86) {
+            const pane = new T.Mesh(port, rng() < 0.78 ? open : dark)
+            pane.position.set(i, y + lift, z)
+            pane.scale.setScalar(0.202)
+            pane.rotation.y =
+              (s < 0 ? Math.PI : 0) +
+              s *
+                Math.atan(
+                  (8.5 * (i < 0 ? 5 : 3) * Math.pow(i / 69, i < 0 ? 4 : 2) * Math.sign(i)) / 69,
+                )
+            p.add(pane)
+          }
         if (i % 3 < 1.45) box(p, iron, i, 10.8 + lift, z, 0.055, 0.94, 0.055)
       }
     }
@@ -158,7 +191,8 @@ export function yard() {
     planks(p, hull, 13, 3.35, -1.9, 2.8)
     box(p, ivory, 0, 4.45, 0, 12, 3.5, 5.95)
     box(p, teak, 0, 6.3, 0, 13, 0.33, 6.1)
-    for (let j = -5; j < 6; j++) for (const s of [-1, 1]) box(p, gold, j, 4.8, 3 * s, 0.6, 1.15, 0.1)
+    for (let j = -5; j < 6; j++)
+      for (const s of [-1, 1]) box(p, gold, j, 4.8, 3 * s, 0.6, 1.15, 0.1)
     cyl(p, iron, -2, 8, 0, 1.2, 4, 1.2)
     cyl(p, brass, 4, 9, 0, 0.085, 8, 0.085)
     glow(p, '#50ffbd', 4, 13, 0, 12)

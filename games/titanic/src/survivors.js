@@ -31,6 +31,7 @@ const distant = new T.SphereGeometry(1, 8, 6)
 const band = new T.CylinderGeometry(1, 1, 1, 18)
 function piece(p, geometry, color, x, y, z, w, h, d) {
   const m = new T.Mesh(geometry, new T.MeshPhongMaterial({ color, shininess: 21 }))
+  m.castShadow = m.receiveShadow = true
   m.position.set(x, y, z)
   m.scale.set(w, h, d)
   p.add(m)

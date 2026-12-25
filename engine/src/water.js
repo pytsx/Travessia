@@ -177,14 +177,20 @@ export function waterSurface(
     float shoreline=(1.-smoothstep(.016,.22,d+(q.x-w.z)*.42))*.71;
     float energy=max(max(shoreline,shoreFoam*.84),max(wakeMask,disturbance*.94));
     float pattern=(.39*q.z+.36*w.z+.25*grain.z);
-    float bubbles=texture2D(ripples,world.xz*.92+detail*.21-clock*.028).z;
+    vec2 cell=world.xz*.92+detail*.21-clock*.028;
+    vec2 dx=dFdx(cell),dy=dFdy(cell);
+    float bubbles=energy>.05?textureGrad(ripples,cell,dx,dy).z:.5;
     float foam=smoothstep(.66,.89,pattern+(bubbles-.5)*.6+.25*max(energy,breaking))*smoothstep(.05,.58,energy+breaking);
+    // local illumination
     c+=glow*pow(max(0.,dot(r,starDir)),285.)*1.8*(1.-occlusion);
     #if SOURCE_COUNT > 0
     for(int i=0;i<SOURCE_COUNT;i++){
-     vec3 v=sources[i]-world;
-     float cone=max(dot(normalize(v),r),0.);
-     c+=tints[i]*(pow(cone,119.)+.007)*.68/(1.+dot(v,v)*.002);
+      vec3 v=sources[i]-world;
+      float dist2=dot(v,v);
+      float cone=max(dot(v,r)*inversesqrt(max(.00001,dist2)),0.);
+      // 119 = 7 * 17. Reuse powers and the squared distance of the source.
+      float c2=cone*cone, c7=c2*c2*c2*cone, c14=c7*c7, c28=c14*c14, c56=c28*c28;
+      c+=tints[i]*(c56*c56*c7+.007)*.68/(1.+dist2*.002);
     }
     #endif
     c=mix(c,vec3(.64,.8,.86)*(.52+grain.r*.57),clamp(foam+energy*.066,0.,.89)*(1.-ice));
@@ -193,6 +199,7 @@ export function waterSurface(
     #include <colorspace_fragment>
   }`,
   })
+  material.userData.water = true
   const mesh = new T.Mesh(geometry, material)
   mesh.name = 'Water'
   scene.add(mesh)

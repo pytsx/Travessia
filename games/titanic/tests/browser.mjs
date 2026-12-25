@@ -39,7 +39,8 @@ try {
   await click('#primary')
   await page.waitForFunction(
     () =>
-      lab.game.time > 0 && lab.sea.scene.getObjectByName('Water')?.material.uniforms.clock.value > 0,
+      lab.game.time > 0 &&
+      lab.sea.scene.getObjectByName('Water')?.material.uniforms.clock.value > 0,
   )
   await page.keyboard.down('w')
   await page.waitForFunction(() => lab.game.boat.z < 71.8)
@@ -47,6 +48,20 @@ try {
   await key('Tab')
   await key('v')
   assert.deepEqual(await page.evaluate(() => [lab.game.target.name, lab.third]), ['Tomás', true])
+  const captures = await page.evaluate(() => lab.sea.moon.captures)
+  await page.waitForFunction((n) => lab.sea.moon.captures > n, captures)
+  assert.ok(
+    await page.evaluate(() => {
+      const rig = lab.sea.moon
+      const data = new Uint8Array(rig.fog.width * rig.fog.height * 4)
+      lab.sea.display.gl.readRenderTargetPixels(rig.fog, 0, 0, rig.fog.width, rig.fog.height, data)
+      return (
+        rig.map.depthTexture.isDepthTexture &&
+        data.some((v, i) => i % 4 === 3 && v > 0) &&
+        data.some((v, i) => i % 4 === 3 && v > data[i - 3])
+      )
+    }),
+  )
   await key('p')
   assert.equal(await page.evaluate(() => lab.status), 'pause')
   await click('#secondary')

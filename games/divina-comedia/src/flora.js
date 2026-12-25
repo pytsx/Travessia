@@ -158,17 +158,50 @@ export function flora(scene, assets, game, high, volumes) {
       side: T.DoubleSide,
       alphaTest: grass || leaf ? 0.31 : 0,
     })
+    mat.userData.vertexDaylight = true
     if (!rock) wind(mat, kind, clock)
     const meshes = asset.lods.map((lod, k) => {
       const mesh = new T.InstancedMesh(geometry(lod, kind), mat, objects.length)
       mesh.frustumCulled = false
       mesh.userData.excludeReflection = grass
-      mesh.castShadow = high && !grass && k === 0
-      mesh.receiveShadow = high
+      mesh.receiveShadow = true
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
       scene.add(mesh)
       return mesh
     })
+    // Sun visibility is independent of the eye. A tree behind the player can
+    // still cast onto the river. Use a separate alpha-tested silhouette.
+    if (!grass) {
+      const depth = new T.MeshDepthMaterial({
+        colorWrite: false,
+        side: T.DoubleSide,
+        map: leaf ? asset.tex : null,
+        alphaTest: mat.alphaTest,
+      })
+      // The cached silhouette uses the neutral pose. The visible branches still sway.
+      const lod = meshes[Math.min(meshes.length - 1, high && kind !== 'bush' ? 1 : 2)]
+      const caster = new T.InstancedMesh(lod.geometry, depth, objects.length)
+      caster.customDepthMaterial = depth
+      caster.frustumCulled = false
+      caster.castShadow = true
+      caster.userData.staticShadow = true
+      caster.layers.disableAll()
+      caster.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      caster.userData.shadowCull = (frustum) => {
+        let n = 0
+        for (const o of objects) {
+          if ((rock && o.bounds.radius < 0.65) || !frustum.intersectsSphere(o.bounds)) continue
+          caster.setMatrixAt(n++, o.m)
+        }
+        caster.count = n
+        if (n) {
+          caster.instanceMatrix.clearUpdateRanges()
+          caster.instanceMatrix.addUpdateRange(0, n * 16)
+          caster.instanceMatrix.needsUpdate = true
+        }
+      }
+      scene.add(caster)
+    }
     const groups = !rock
       ? meshes.map((mesh) => {
           const bend = mesh.geometry.attributes.bend
@@ -212,7 +245,10 @@ export function flora(scene, assets, game, high, volumes) {
     for (const { cells, meshes, groups, all, range, near, mid } of batches) {
       for (const m of all) m.count = 0
       for (const cell of cells.values()) {
-        if ((cell.x - camera.position.x) ** 2 + (cell.z - camera.position.z) ** 2 > (range + 6) ** 2)
+        if (
+          (cell.x - camera.position.x) ** 2 + (cell.z - camera.position.z) ** 2 >
+          (range + 6) ** 2
+        )
           continue
         for (const o of cell.items) {
           const d = (o.x - camera.position.x) ** 2 + (o.z - camera.position.z) ** 2

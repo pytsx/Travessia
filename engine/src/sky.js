@@ -19,20 +19,23 @@ uniform vec3 pole,horizon,glow,cloudLight,cloudDark,starDir;
 uniform float drift,night,cloudCover;
 float mistNoise(vec3 x){return textureLod(clouds,x,0.).r;}
 vec3 heavens(vec3 d){
+ if(d.y<=-.04)return horizon;
  float h=max(0.,d.y);
  float mu=max(0.,dot(d,starDir));
  vec3 sky=mix(horizon,pole,1.-exp(-h*3.1));
  sky+=glow*(.28*pow(mu,7.)+.76*pow(mu,70.));
  float disk=smoothstep(.99855,.99883,mu);
- sky+=disk*glow*(1.55+.7*mistNoise(d*2.9));
+ if(disk>0.)sky+=disk*glow*(1.55+.7*mistNoise(d*2.9));
  vec3 p=d*vec3(.091,.052,.091)/(h+.27)+vec3(drift,.24,drift*.4);
  float layer=mistNoise(p)*.52+mistNoise(p*2.13)*.255+mistNoise(p*4.5)*.13+mistNoise(p*9.8)*.065+mistNoise(p*21.)*.03;
  float cover=smoothstep(.37,.67,layer);
  float rim=smoothstep(.34,.56,layer)*(1.-smoothstep(.5,.77,layer));
  vec3 color=mix(cloudLight,cloudDark,smoothstep(.36,.74,layer));
  color+=glow*rim*(.12+pow(mu,4.)*.83);
+ if(night>0.){
  float dots=mistNoise(d*3.7);
  sky+=vec3(.72,.88,1.)*smoothstep(.891,.994,dots)*night;
+ }
  sky=mix(sky,color,cloudCover*cover*(.95-.38*disk));
  return mix(horizon,sky,smoothstep(-.04,.23,d.y));
 }`
@@ -84,6 +87,7 @@ export function atmosphereDome(
  }`,
     }),
   )
+  sky.material.userData.sky = true
   sky.name = name
   sky.userData.excludeReflection = true
   sky.frustumCulled = false

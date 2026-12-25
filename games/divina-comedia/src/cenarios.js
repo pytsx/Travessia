@@ -1,4 +1,4 @@
-import { pointLightVolumes, hullGeometry } from '@travessia/engine/graphics'
+import { daylight, pointLightVolumes, hullGeometry } from '@travessia/engine/graphics'
 import { skyDome } from './ceu.js'
 import { flora } from './flora.js'
 import { landscape } from './paisagem.js'
@@ -17,7 +17,8 @@ const colors = [
   [0x405589, 0xc5dfff, 0xffdc96, 0x343460, 0x071129],
   [0xecd9b7, 0xe3eeff, 0xffefc8, 0x716280, 0x305389],
 ]
-export function makeLevel(scene, a, game, high) {
+export function makeLevel(scene, a, game, quality) {
+  const high = quality === 2
   const i = game.i,
     rng = random(game.seed ^ 78145),
     [fog, light, sun, earth, top] = colors[i],
@@ -33,20 +34,18 @@ export function makeLevel(scene, a, game, high) {
     flame = i === 3 ? '#5adcff' : bright ? '#ffe79a' : '#ff6f1c'
   const sky = skyDome(scene, a.tex.sky, game, top, fog)
   scene.fog = new T.FogExp2(fog, [0.024, 0.021, 0.022, 0.019, 0.016, 0.019, 0.016, 0.014][i])
-  const sunLight = new T.DirectionalLight(sun, bright ? 2.35 : 2.02)
-  sunLight.position.set(-45, 65, -32)
-  sunLight.castShadow = high
-  Object.assign(sunLight.shadow.camera, {
-    left: -63,
-    right: 63,
-    bottom: -63,
-    top: 63,
-    near: 1,
-    far: 180,
+  const sunRig = daylight(scene, {
+    sky: sky.uniforms,
+    quality,
+    span: 46,
+    range: 32,
+    color: sun,
+    intensity: bright ? 3.85 : 3.12,
+    fill: light,
+    ground: earth,
+    ambient: bright ? 1.18 : 1.12,
+    strength: bright ? 0.235 : 0.145,
   })
-  sunLight.shadow.mapSize.set(1536, 1536)
-  sunLight.shadow.normalBias = 0.032
-  scene.add(sunLight, new T.HemisphereLight(light, earth, bright ? 1.58 : 1.38))
   const side = new T.DirectionalLight(0xffca9d, bright ? 0.36 : 0.55)
   side.position.set(5, 4, 16)
   scene.add(side)
@@ -96,7 +95,14 @@ export function makeLevel(scene, a, game, high) {
         const t = (PI * 0.5 * j) / 9
         const next = [r * s * Math.cos(t), h + r * (Math.sin(t) + (gothic ? 0.38 * t : 0)), 0]
         beam(p, prev, next, 0.48, stone, 'rod')
-        beam(p, [prev[0], prev[1] - 0.28, 0.32], [next[0], next[1] - 0.28, 0.32], 0.075, brass, 'rod')
+        beam(
+          p,
+          [prev[0], prev[1] - 0.28, 0.32],
+          [next[0], next[1] - 0.28, 0.32],
+          0.075,
+          brass,
+          'rod',
+        )
         prev = next
       }
     }
@@ -441,8 +447,10 @@ export function makeLevel(scene, a, game, high) {
     relic.visible = !game.star.taken
     relic.rotation.y = t * 1.48
     relic.rotation.z = 0.22 * Math.cos(t * 1.62)
-    relic.position.y = ground(game.field, game.star.x, game.star.z) + 1.15 + Math.sin(t * 2.4) * 0.18
+    relic.position.y =
+      ground(game.field, game.star.x, game.star.z) + 1.15 + Math.sin(t * 2.4) * 0.18
     sky.animate(t)
+    sunRig.update(t)
     for (const cull of sky.ridges) cull(camera)
     if (moored) {
       const f = game.field,
@@ -482,5 +490,6 @@ export function makeLevel(scene, a, game, high) {
     }
     clock.value = t
   }
+  animate.daylight = sunRig
   return animate
 }

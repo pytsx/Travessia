@@ -51,17 +51,15 @@ function soil(scene, a, game, lights) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.rockTex = { value: a.tex.tiles[i === 3 ? 1 : 5] }
     shader.uniforms.trailTex = { value: a.tex.tiles[i >= 6 ? 3 : 4] }
-    // The diffuse and height maps share the same tile and UV transform.
-    // Reuse the center sample, keeping the two forward differences intact.
-    const bump = T.ShaderChunk.bumpmap_pars_fragment
-      .replace('dHdxy_fwd()', 'dHdxy_fwd(float center)')
-      .replace('texture2D( bumpMap, vBumpMapUv ).x', 'center')
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <bumpmap_pars_fragment>', bump)
-      .replace(
-        '#include <normal_fragment_maps>',
-        T.ShaderChunk.normal_fragment_maps.replace('dHdxy_fwd()', 'dHdxy_fwd(sampledDiffuseColor.r)'),
-      )
+    // Reuse the sampled height across a 2×2 fragment quad. The tile and
+    // bump map have identical coordinates, so no additional taps are needed.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      T.ShaderChunk.normal_fragment_maps.replace(
+        'dHdxy_fwd()',
+        'bumpScale*vec2(dFdx(sampledDiffuseColor.r), dFdy(sampledDiffuseColor.r))',
+      ),
+    )
     shader.fragmentShader =
       'uniform sampler2D rockTex,trailTex;\n' +
       shader.fragmentShader.replace(

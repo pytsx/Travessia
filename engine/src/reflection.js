@@ -1,3 +1,4 @@
+import { daylightFor } from './daylight.js'
 import * as T from 'three'
 
 // A shared prepass for surfaces on the same scene. Use projective coordinates
@@ -127,16 +128,19 @@ export function mirror(scene, mesh, uniforms, plane) {
 // Both cameras sample a single simulation pose. Three normally walks the
 // whole scene again on each render, including skeletons and hidden children.
 export function renderWorld(scene, gl, camera, quality) {
-  const entries = mirrors.get(scene)
+  const entries = mirrors.get(scene),
+    light = daylightFor(scene)
   const auto = scene.matrixWorldAutoUpdate
   try {
-    if (entries?.size) {
+    if (entries?.size || light) {
       if (auto) {
         scene.updateMatrixWorld()
         scene.matrixWorldAutoUpdate = false
       }
       camera.updateMatrixWorld()
-      for (const draw of entries) draw(gl, camera, quality)
+      light?.prepare(gl, camera)
+      if (entries) for (const draw of entries) draw(gl, camera, quality)
+      light?.main(gl)
     }
     gl.clear()
     gl.render(scene, camera)

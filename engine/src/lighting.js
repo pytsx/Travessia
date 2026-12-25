@@ -42,10 +42,11 @@ export function pointLightVolumes(scene) {
 // lights, shadows, fog, wind, alpha cutouts and the material's original hooks.
 export function unlitByPoints(source) {
   const material = source.clone()
-  const key = source.customProgramCacheKey()
+  const key = source.customProgramCacheKey(),
+    compile = source.onBeforeCompile
   material.customProgramCacheKey = () => key + '-outside-point-lights'
   material.onBeforeCompile = (shader, renderer) => {
-    source.onBeforeCompile(shader, renderer)
+    compile.call(source, shader, renderer)
     const chunk = T.ShaderChunk.lights_fragment_begin
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_begin>',
