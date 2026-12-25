@@ -20,9 +20,18 @@ export function boundaries(game) {
       build.onResolve({ filter: /.*/ }, ({ path, importer, kind }) => {
         if (kind === 'entry-point' || !importer) return
         const file = local(importer)
-        const owner = file.startsWith('engine/') ? 'engine' : file.startsWith(app + '/') ? app : null
+        const owner = file.startsWith('engine/')
+          ? 'engine'
+          : file.startsWith(app + '/')
+            ? app
+            : null
         if (!owner) return
         const target = path.startsWith('.') ? local(resolve(importer, '..', path)) : path
+        if (
+          file === 'engine/src/core.js' ||
+          (file === 'engine/src/runtime.js' && target !== 'engine/src/core.js')
+        )
+          return { errors: [{ text: file + ' cannot import ' + path }] }
         if (path.startsWith('.') && target.startsWith(owner + '/')) return
         if (
           !path.startsWith('.') &&
