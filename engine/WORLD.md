@@ -94,3 +94,11 @@ SCALE=0.75 TRACE=1 node tools/benchmark-world.mjs reconstruido-
 ```
 
 PAIR aponta para o diretório com os dois HTML de testes da versão anterior. O ensaio alterna a ordem a cada dois quadros para equilibrar a cadência do espelho. São quatro quadros de preparação e 48 sincronizados por versão em 480 × 270, com capturas nos índices 7, 23 e 47. Cada linha imprime cena, p50, p95, máximo em ms, total de rejeições e quadros com reflexo, primeiro para a base e depois para a revisão. Use escala 1 para comparar desempenho em condições iguais. A resolução interna reduzida deve ser avaliada separadamente.
+
+## Sombras, reflexos e personagens • #63–65
+
+A câmera ortográfica, a matriz de textura e os planos de seleção vêm de `sun.shadow` (DirectionalLightShadow). O sol visível continua em movimento enquanto a câmera da sombra se alinha aos texels. Use `rig.invalidate()` ou `rig.sun.shadow.needsUpdate = true` para renovar o cache estático. Ativar `autoUpdate` força a renovação a cada quadro. A Travessia ainda controla as duas capturas e a cópia de profundidade para a volumetria. Manter o passe automático do WebGLShadowMap desligado evita desenhar os mesmos objetos duas vezes.
+
+O Reflector do Three.js opera fora da árvore da cena. Ele calcula a câmera virtual e o plano oblíquo. A engine usa uma captura RGBA8 sem MSAA, recorta as instâncias na vista refletida e restaura o estado do renderizador em caso de erro. A margem de 2,5 cm sob a superfície evita lacunas na linha da água. Ao atualizar o Three.js, valide o adaptador de renderização com os testes de reflexão e o Chrome offline.
+
+O build aplica Meshoptimizer aos dois corpos compartilhados antes de embutir o gzip. A ordem dos vértices muda entre o arquivo original e a versão embarcada. Posições, juntas e pesos seguem a mesma permutação. A ferramenta não simplifica a silhueta. Os arquivos atuais são tabelas JSON compactadas, sem contêiner glTF. A aplicação continua lendo o mesmo formato. O encoder e seu WASM ficam na compilação. Para medir o primeiro aparecimento de inimigos, execute `node tools/benchmark-spawn.mjs`.
