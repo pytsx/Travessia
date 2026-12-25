@@ -1,0 +1,32 @@
+name: Divina Comédia
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    name: Windows · campanha e navegador offline
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Testar no Chrome local do Windows
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          npm run e2e
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Divina-Comedia
+          path: dist/index.html
+          if-no-files-found: error
