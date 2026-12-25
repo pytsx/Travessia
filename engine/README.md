@@ -189,3 +189,5 @@ world.dispose()
 O mundo limita cada avanço a 120 ms e executa sistemas na ordem declarada. Cada sistema recebe `step(dt, world)`. Retornar falso interrompe o lote e descarta o saldo. `pause()` descarta o saldo, `pause(false)` retoma. O descarte remove entidades e encerra sistemas em ordem inversa, uma vez. Não compartilhe sistemas com estado entre mundos. O motor não impõe armazenamento por componentes ou barramento de mensagens.
 
 `createLoop` e `mount` aceitam a chamada `step` da API 1 ou uma lista `systems`. O adaptador controla a pausa via `prepare`, apresenta inclusive menus e encerra a aplicação após os sistemas. Divina Comédia mantém a API original. Titanic compõe câmera e simulação. Execute `node tools/benchmark-loop.mjs` para comparar o custo de simulação por passo sem renderização.
+
+[Streaming de setores e renderização adaptativa](WORLD.md)

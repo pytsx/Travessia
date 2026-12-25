@@ -1,3 +1,4 @@
+import { alloy } from '@travessia/engine/graphics'
 import { handhold } from '../src/handholds.js'
 import * as T from '@travessia/engine/three'
 import { canvas, group, instance, hullGeometry } from '@travessia/engine/graphics'
@@ -42,13 +43,15 @@ export function yard() {
         c,
         c.startsWith('!')
           ? new T.MeshBasicMaterial({ color: c.slice(1) })
-          : new T.MeshPhongMaterial({
-              color: c === teak ? '#ffdea9' : c,
-              map: c === teak ? wood : null,
-              shininess: c === brass ? 72 : 16,
-              specular: c === brass ? 0xffdc87 : 0x374559,
-              side: T.FrontSide,
-            }),
+          : c === brass
+            ? alloy(c)
+            : new T.MeshPhongMaterial({
+                color: c === teak ? '#ffdea9' : c,
+                map: c === teak ? wood : null,
+                shininess: 16,
+                specular: 0x374559,
+                side: T.FrontSide,
+              }),
       )
     const m = new T.Mesh(g, materials.get(c))
     m.castShadow = m.receiveShadow = !m.material.isMeshBasicMaterial

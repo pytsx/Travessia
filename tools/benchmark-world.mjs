@@ -1,0 +1,175 @@
+// Run after node tools/build.mjs --test on each revision. Pass a PNG path prefix.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright-core'
+import { pathToFileURL } from 'node:url'
+import { join } from 'node:path'
+
+const moving = true,
+  weather = 'auto'
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_BIN,
+  args: [
+    '--use-gl=angle',
+    '--use-angle=swiftshader',
+    '--enable-webgl',
+    '--enable-unsafe-swiftshader',
+    '--disable-dev-shm-usage',
+    '--autoplay-policy=no-user-gesture-required',
+  ],
+})
+const errors = []
+async function start(dir, eden) {
+  const page = await browser.newPage({ offline: true, viewport: { width: 480, height: 270 } })
+  page.setDefaultTimeout(120000)
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text().slice(0, 300))
+  })
+  await page.addInitScript(() => {
+    // Suppress the self-scheduling game loop but keep one-shot loading callbacks.
+    let seed = 131
+    Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+    const raf = window.requestAnimationFrame
+    window.requestAnimationFrame = (fn) =>
+      fn.toString().includes('requestAnimationFrame') ? 0 : raf(fn)
+    Element.prototype.requestPointerLock = undefined
+  })
+  const file = eden ? 'test-index.html' : 'test-titanic.html'
+  await page.goto(pathToFileURL(join(dir, file)).href)
+  if (eden) {
+    await page.evaluate(() => {
+      lab.settings.quality = 1
+      document.querySelector('#menu button').click()
+      document.querySelector('#choices button').click()
+    })
+    await page.waitForFunction(
+      () => !!lab.game && document.querySelector('#loading').hidden,
+      null,
+      {
+        polling: 100,
+      },
+    )
+    await page.evaluate(() => {
+      const g = lab.game
+      g.data.free = true
+      g.data.seeds[5] = 234890
+      g.load(5)
+      lab.endFilm()
+      g.mode = 'play'
+      lab.settings.third = true
+      lab.settings.motion = false
+      lab.view.resize()
+      Object.assign(g.p, {
+        x: 7,
+        z: g.field.river(7) + 0.85,
+        yaw: -0.69,
+        pitch: -0.19,
+        moving: 3,
+        vy: 0,
+        y: 0,
+      })
+      Object.assign(g.guide, { x: 5, z: g.field.river(7) - 0.8, moving: 2.2 })
+      g.time = 2
+    })
+  } else {
+    await page.waitForFunction(
+      () => window.lab?.sea && !document.querySelector('#primary').disabled,
+      null,
+      { polling: 100 },
+    )
+    await page.evaluate(() => document.querySelector('#primary').click())
+  }
+  await page.evaluate(
+    ({ eden, moving, weather }) => {
+      const game = lab.game,
+        view = eden ? lab.view : lab.sea,
+        renderer = view.display.gl
+      const gl = renderer.getContext(),
+        pixel = new Uint8Array(4)
+      const water = view.scene.getObjectByName('Water')
+      renderer.info.autoReset = false
+      if (game.climate) game.climate.set(weather)
+      let index = 0
+      window.measure = (count, capture = false, pan = 0) => {
+        const frames = []
+        for (let i = 0; i < count; i++) {
+          const before = water.userData.captures ?? 0
+          renderer.info.reset()
+          const start = performance.now()
+          game.climate?.update(3 + index * (eden ? 0.2 : 0.06))
+          if (eden) {
+            if (moving) {
+              game.p.x = 7 + index * 0.31
+              game.p.z = game.field.river(game.p.x) + 0.85
+            }
+            game.p.yaw = -0.69 + pan + (moving ? 0.42 * Math.sin(index * 0.18) : 0)
+            game.time += 0.2
+            view.draw(0.2, null)
+          } else {
+            if (moving) {
+              game.boat.z = 72 - index * 0.52
+              game.boat.speed = 8.66
+            }
+            view.draw(
+              game,
+              game.time + index * 0.06,
+              false,
+              { yaw: pan + (moving ? 0.38 * Math.sin(index * 0.18) : 0), pitch: 0.026 },
+              false,
+            )
+          }
+          // Include completed GPU work instead of measuring command submission.
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+          frames.push({
+            ms: performance.now() - start,
+            triangles: renderer.info.render.triangles,
+            mirror: (water.userData.captures ?? 0) - before,
+          })
+          index++
+        }
+        if (gl.isContextLost()) throw Error('WebGL context lost')
+        return { frames, image: capture ? renderer.domElement.toDataURL() : null }
+      }
+    },
+    { eden, moving, weather },
+  )
+  await page.evaluate(() => measure(4))
+  return page
+}
+
+import { writeFileSync } from 'node:fs'
+try {
+  for (const eden of [true, false]) {
+    const page = await start('dist', eden)
+    const frames = []
+    for (let i = 0; i < 24; i++) {
+      const {
+        frames: [frame],
+        image,
+      } = await page.evaluate((c) => measure(1, c), i === 23)
+      frames.push(frame.ms)
+      if (image)
+        writeFileSync(
+          process.argv[2] + (eden ? 'eden' : 'sea') + '.png',
+          Buffer.from(image.split(',')[1], 'base64'),
+        )
+    }
+    frames.sort((a, b) => a - b)
+    console.log(
+      eden ? 'eden' : 'sea',
+      frames[11],
+      frames[22],
+      await page.evaluate(
+        (e) => ({
+          ...(e ? lab.view : lab.sea).display.gl.info.memory,
+          heap: performance.memory?.usedJSHeapSize,
+        }),
+        eden,
+      ),
+    )
+    await page.close()
+  }
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}

@@ -130,6 +130,7 @@ export function weather(
   const strength = rig.strength
   const baseColor = sun.color.clone(),
     baseHemi = hemi.color.clone(),
+    baseGround = hemi.groundColor.clone(),
     baseCover = u.cloudCover.value
   const palette = Object.keys(noon).map((key) => {
     const dest = u[key].value,
@@ -196,6 +197,10 @@ export function weather(
       .copy(moonlight)
       .lerp(nightPalette ? ambient : baseHemi, day)
       .lerp(white, cloud * 0.55)
+    hemi.groundColor
+      .copy(baseGround)
+      .lerp(scene.fog.color, 0.09 + 0.1 * cloud)
+      .multiplyScalar(1 - 0.22 * s.rain)
     hemi.intensity = soft * (0.66 + day * 0.34 + cloud * 0.19 + flash * 1.35)
     mist.copy(sun.color).multiplyScalar(strength * (light * (1 + 0.5 * fog) + flash * 0.24))
     if (fill) fill.intensity = side * (0.6 + 0.4 * day) * (1 - cloud * 0.63)

@@ -1,3 +1,4 @@
+import { resolution } from './resolution.js'
 import { PostProcess, postSupported } from './post.js'
 import { renderWorld } from './reflection.js'
 import * as T from 'three'
@@ -17,6 +18,9 @@ export class Display {
       alpha: false,
       powerPreference: 'high-performance',
     })
+    this.backend = 'webgl2'
+    this.scale = 1
+    this.adapt = resolution()
     this.gl.autoClear = false
     this.gl.shadowMap.type = T.PCFShadowMap
     this.cam = new T.PerspectiveCamera(fov, 1, near, far)
@@ -27,11 +31,16 @@ export class Display {
     this.resize()
   }
   resize(quality = this.quality, ...extra) {
+    if (!Number.isInteger(quality) || quality < 0 || quality > 2) throw new RangeError('quality')
+    if (quality !== this.quality) {
+      this.adapt = resolution()
+      this.scale = 1
+    }
     this.quality = quality
     const w = innerWidth,
       h = innerHeight,
       budget = [0.65, 1.35, 2.55][quality] * 1e6
-    this.gl.setPixelRatio(Math.min(devicePixelRatio, Math.sqrt(budget / (w * h))))
+    this.gl.setPixelRatio(this.scale * Math.min(devicePixelRatio, Math.sqrt(budget / (w * h))))
     this.gl.setSize(w, h, false)
     for (const cam of [this.cam, ...extra]) {
       cam.aspect = w / h
@@ -49,22 +58,34 @@ export class Display {
     }
     return !!this.post
   }
-  present(scene, overlay, overlayCam) {
+  setQuality(profile) {
+    this.resize(profile)
+  }
+  present(scene, overlay, overlayCam, camera = this.cam) {
+    const next = this.adapt?.(performance.now())
+    if (next !== this.scale) {
+      this.scale = next
+      this.resize()
+      this.post?.reset()
+    }
     if (this.post)
       return this.post.present(
         this.gl,
         scene,
-        this.cam,
+        camera,
         this.quality,
         overlay,
         overlayCam,
         renderWorld,
       )
-    renderWorld(scene, this.gl, this.cam, this.quality)
+    renderWorld(scene, this.gl, camera, this.quality)
     if (overlay) {
       this.gl.clearDepth()
       this.gl.render(overlay, overlayCam)
     }
+  }
+  render(scene, camera = this.cam) {
+    return this.present(scene, undefined, undefined, camera)
   }
   dispose() {
     this.gl.domElement.removeEventListener('webglcontextrestored', this.onRestore)
@@ -76,3 +97,23 @@ export { waveTexture } from './ripples.js'
 export { pointLightVolumes, splitInstances } from './lighting.js'
 export { staticScenery } from './scenery.js'
 export { weather } from './weather.js'
+
+// Metallic props receive direct highlights and a broad sky/ground reflection.
+// The uniform references follow the same light used by the diffuse pass.
+export function alloy(color) {
+  const mat = new T.MeshStandardMaterial({ color, roughness: 0.36, metalness: 0.54 })
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+#if NUM_HEMI_LIGHTS > 0
+vec3 reflected=reflect(-normalize(vViewPosition),normal);
+float skyFactor=smoothstep(-.52,.52,dot(reflected,hemisphereLights[0].direction));
+vec3 env=mix(hemisphereLights[0].groundColor,hemisphereLights[0].skyColor,skyFactor);
+outgoingLight+=env*material.specularColor*.22;
+#endif
+#include <opaque_fragment>`,
+    )
+  }
+  return mat
+}

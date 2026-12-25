@@ -1,3 +1,4 @@
+import { worldStream } from '@travessia/engine'
 import { splitInstances } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 import pack from '../assets/flora.gz'
@@ -74,17 +75,27 @@ export function flora(scene, assets, game, high, volumes) {
     gustScale = { value: 1 }
   const sets = { wood: [], leaf: [], stone: [], grass: [], bush: [] },
     obj = new T.Object3D()
+  const patches = new Map()
   function plant(kind, x, y, z, sx, sy, sz, angle, r) {
+    if (kind === 'grass') {
+      const key = Math.floor(x / 8) + ',' + Math.floor(z / 8)
+      if (!patches.has(key)) patches.set(key, [])
+      patches.get(key).push(x, y, z, sx, sy, angle, r)
+      return
+    }
+    sets[kind].push(descriptor(x, y, z, sx, sy, sz, angle, r))
+  }
+  function descriptor(x, y, z, sx, sy, sz, angle, r) {
     obj.position.set(x, y, z)
     obj.rotation.y = angle
     obj.scale.set(sx, sy, sz)
     obj.updateMatrix()
-    sets[kind].push({
+    return {
       x,
       z,
       m: obj.matrix.clone(),
       bounds: new T.Sphere(new T.Vector3(x, y + r * 0.67, z), r),
-    })
+    }
   }
   for (const { x, y, z, r, h, kind, spin } of game.scenery) {
     if (kind === 'rock')
@@ -134,9 +145,34 @@ export function flora(scene, assets, game, high, volumes) {
       }
     }
   }
+  const radius = high ? 4 : 3
+  for (const [key, items] of patches) patches.set(key, new Float32Array(items))
+  const capacity = Array.from(patches.values(), (a) => a.length / 7)
+    .sort((a, b) => b - a)
+    .slice(0, (2 * radius + 1) ** 2)
+    .reduce((n, k) => n + k, 0)
+  const cover = patches.size
+    ? worldStream({
+        size: 8,
+        radius,
+        budget: 10,
+        seed: game.seed,
+        sampleTerrain: (x, z) => f.bed(x, z),
+        loadSector(key, { x, z, lod, seed }) {
+          const data = patches.get(key),
+            items = []
+          if (data)
+            for (let k = lod * (seed & 1) * 7; k < data.length; k += 7 * (1 + lod)) {
+              const [u, y, v, s, h, a, r] = data.subarray(k, k + 7)
+              items.push(descriptor(u, y, v, s, h, s, a, r))
+            }
+          return { x: x * 8 + 4, z: z * 8 + 4, items }
+        },
+      })
+    : null
   const batches = []
   for (const [kind, objects] of Object.entries(sets)) {
-    if (!objects.length) continue
+    if (!objects.length && !(kind === 'grass' && cover)) continue
     const rock = kind === 'stone',
       wood = kind === 'wood',
       grass = kind === 'grass',
@@ -163,7 +199,7 @@ export function flora(scene, assets, game, high, volumes) {
     mat.userData.vertexDaylight = true
     if (!rock) wind(mat, kind, clock, gustScale)
     const meshes = asset.lods.map((lod, k) => {
-      const mesh = new T.InstancedMesh(geometry(lod, kind), mat, objects.length)
+      const mesh = new T.InstancedMesh(geometry(lod, kind), mat, grass ? capacity : objects.length)
       mesh.frustumCulled = false
       mesh.userData.excludeReflection = grass
       mesh.receiveShadow = true
@@ -171,6 +207,7 @@ export function flora(scene, assets, game, high, volumes) {
       scene.add(mesh)
       return mesh
     })
+    if (grass) meshes[0].addEventListener('dispose', () => cover.dispose())
     // Sun visibility is independent of the eye. A tree behind the player can
     // still cast onto the river. Use a separate alpha-tested silhouette.
     if (!grass) {
@@ -225,7 +262,7 @@ export function flora(scene, assets, game, high, volumes) {
       cells.get(id).items.push(o)
     }
     batches.push({
-      cells,
+      cells: grass ? cover : cells,
       groups,
       all: groups ? meshes.concat(groups.map((p) => p.outside)) : meshes,
       meshes,
@@ -237,7 +274,7 @@ export function flora(scene, assets, game, high, volumes) {
   const frustum = new T.Frustum(),
     vp = new T.Matrix4(),
     last = new T.Matrix4()
-  let lastFog
+  let lastFog, lastRevision
   return (camera, changed) => {
     clock.value = game.climate.state.windTravel
     gustScale.value = game.climate.state.wind
@@ -246,7 +283,10 @@ export function flora(scene, assets, game, high, volumes) {
     // Keep near silhouettes intact. Where fog absorbs over 70% of the
     // light, switch to the distant mesh. Bucket changes to avoid reuploads.
     const fogRange = Math.ceil(1.1 / scene.fog.density / 2) * 2
-    if (!changed && vp.equals(last) && lastFog === fogRange) return
+    cover?.update(camera.position)
+    if (!changed && lastRevision === cover?.revision && vp.equals(last) && lastFog === fogRange)
+      return
+    lastRevision = cover?.revision
     lastFog = fogRange
     last.copy(vp)
     frustum.setFromProjectionMatrix(vp)
