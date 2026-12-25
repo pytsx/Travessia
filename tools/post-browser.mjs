@@ -28,6 +28,8 @@ try {
   assert(x.ao[0] < 0.98 && x.ao[1] === 1)
   assert(x.base[1] === 0 && x.hdr[1] >= 4 && x.halo[1] > 0.4 && x.far[1] > 0)
   assert(x.normal < x.adapt && x.adapt < x.dark)
+  assert.equal(x.single, 1)
+  assert(x.accumulated > 0.3 && x.accumulated < 0.94)
   assert.deepEqual(x.size, [233, 233, 1])
   console.log('HDR, oclusão, seleção de luzes, adaptação e redimensionamento OK')
 } finally {

@@ -147,12 +147,17 @@ void main(){
       vec3 lo=min(c,min(min(a,b),min(e,f))),hi=max(c,max(max(a,b),max(e,f)));
       float motion=length((uv-reUV)/pixel);
       float moving=smoothstep(.18,2.5,motion);
-      vec3 bounded=clamp(saved.rgb,lo*shade,hi*shade);
+      // A distant strand may miss every sample in the current cross.
+      // Keep subpixel coverage while stationary, but use the strict
+      // bounds again as soon as the view moves.
+      float stable=smoothstep(28.,90.,d)*(1.-moving);
+      vec3 slack=min(c*.52+.008,vec3(.48))*stable;
+      vec3 bounded=clamp(saved.rgb,lo*shade-slack,hi*shade+slack);
       float change=abs(luma(saved.rgb)-luma(c)*shade)/(.085+luma(c)*shade+luma(saved.rgb));
       // Subpixel silhouettes alternate between foreground and background
       // depth, even at rest. Only discard them fully under parallax.
       float reject=smoothstep(.022,.10,difference);
-      float w=historyWeight*(1.-moving*reject)*(1.-(.12+.55*moving)*smoothstep(.2,.72,change));
+      float w=historyWeight*(1.-moving*reject)*(1.-(.12*(1.-stable)+.55*moving)*smoothstep(.2,.72,change));
       if(hand)w*=.72*(1.-reject);
       else if(saved.a<0.)w=0.;
       // Resolve high-contrast moving edges spatially when history is unsafe.

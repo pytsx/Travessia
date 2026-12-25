@@ -48,10 +48,22 @@ export function probe() {
   d.cam.position.z += 2.5
   d.present(scene)
   const dark = sample(p.meters[1 - p.index])[0]
+  // A 0.35-pixel line against a distant wall is missed on the last
+  // sample. Its partial coverage must survive in the accumulated image.
+  d.cam.position.z = 0
+  wall.position.z = -150
+  wall.scale.setScalar(40)
+  wall.material.color.setScalar(1)
+  const pixel = 200 / (canvas.height * d.cam.projectionMatrix.elements[5])
+  box.position.set(0, 0.5 * pixel, -100)
+  box.scale.set(80, (0.35 * pixel) / 1.2, 1)
+  for (let i = 0; i < 8; i++) d.present(scene)
+  const single = sample(p.world)[0]
+  const accumulated = sample(p.history[1 - p.index])[0]
   gl.setSize(233, 129, false)
   d.present(scene)
   const size = [p.world.width, p.world.depthTexture.image.width, p.samples],
     error = c.getError()
   d.dispose()
-  return { ao, base, normal, bright, hdr, halo, far, adapt, dark, size, error }
+  return { ao, base, normal, bright, hdr, halo, far, adapt, dark, single, accumulated, size, error }
 }
