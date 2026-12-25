@@ -41,3 +41,22 @@ Chromium sem rede, SwiftShader, 480 × 270, tempestade, câmera em movimento, RN
 **#68.** EffectComposer recebe o mundo em HDR. GTAOPass exige uma geometria adicional, UnrealBloomPass espalha altas luzes e OutputPass finaliza com ACES. Texturas WebGL alocadas ao fim da rota, indicador de memória sem estimativa de VRAM em bytes, de 37 → 46 e 26 → 35. Chamadas médias de 245 → 386 e 244 → 371.
 
 Com câmera e relógio fixos, depois de oito quadros de acomodação, sobre oito leituras RGB, a luminância média em escala 0–255 caiu de 126,92 para 103,00 e de 85,13 para 54,24. A mudança média absoluta entre quadros caiu de 0,78 e 0,55 para menos de 0,001. A diferença segunda horizontal absoluta média subiu de 3,31 para 8,70 e de 3,73 para 5,66. É uma medida indireta de bordas de alta frequência, também afetada pelo contraste. A imagem mais estável em repouso perdeu a adaptação de exposição e a reconstrução temporal. Não há equivalência visual nem ganho de custo. Manter post.js como opção e o modo direto como padrão. Remover a query experimental ou reconstruir normalmente para sair dos ensaios.
+
+## #73 — Composição da profundidade das sombras sem consultas síncronas
+
+O diagnóstico exportado da Divina Comédia (2.564 quadros, 106 acima de 33,33 ms) atribuiu o maior estágio de CPU a `sombras: cópia de profundidade` em 94 dos 106 quadros atrasados. A etapa mede submissão e espera pelo driver, não tempo de GPU isolado. O caminho genérico de Three.js copiava a profundidade com um blit na GPU, mas consultava cinco estados UNPACK durante a operação. Substituímos esse caminho por um triângulo de tela, que sem filtragem inicializa a profundidade dinâmica com o cache estático antes de desenhar os oclusores móveis. Mantemos a mesma resolução, a mesma câmera, o mesmo teste de profundidade e o mesmo PCF; a volumetria continua a ler a textura combinada. Sem oclusores estáticos a engine simplesmente limpa a profundidade, como antes.
+
+```sh
+node tools/build.mjs --test
+PAIR=dist WEATHER=storm SHADOW_CONTROL=blit SHADOW_PROFILE=1 node tools/benchmark-world.mjs /tmp/sombras-
+node tools/daylight-browser.mjs
+```
+
+No ensaio intercalado de 48 quadros por modo, 480 × 270 em Chromium/SwiftShader, o custo médio **de submissão da composição** no Éden caiu de 1,744 para 0,129 ms (-92,6%); 240 consultas de estado passaram a zero. A composição nova acrescenta um draw de um triângulo em cada atualização com cache estático. A comparação inclui a chamada de cópia anterior ou o draw novo, mas não atribui separadamente a duração da execução no GPU.
+
+| Jogo | p95 quadro completo (ms), controle → novo | Máximo (ms) | FPS médio | Maior diferença RGB |
+|---|---:|---:|---:|---:|
+| Divina Comédia — Éden | 684,5 → 701,2 | 827,7 → 779,3 | 2,179 → 2,180 | 0 |
+| Titanic — mar | 242,3 → 255,9 | 280,6 → 281,8 | 5,782 → 5,891 | 0 |
+
+No Titanic dessa rota não havia cache de objetos estáticos na captura de sombras, portanto não houve composições em nenhuma variante. Os seis PNGs dos jogos ficaram idênticos byte a byte entre as variantes. O teste isolado cobre as três resoluções, folhagem recortada por alfa, oclusores sobrepostos, movimento da luz e da câmera, remoção do oclusor estático e volumetria. A diferença máxima observada foi zero neste executor. Não há prova de ganho de FPS no pior quadro em GPU física, e o p95 do quadro completo oscilou para cima no ensaio; não confundir a redução do estágio alvo com a meta de 30 FPS. Validar no Windows com o monitor ligado (`?fps=1` e referência `?fps=1&shadowBlit=1`), exportando o diagnóstico após a mesma rota. Procurar a nova etapa `sombras: composição GPU` e conferir também o estágio seguinte: uma espera pode migrar para outra chamada ao driver.
