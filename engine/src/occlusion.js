@@ -2,6 +2,8 @@ import * as T from 'three'
 
 // Conservative software Hi-Z. Write only cells fully covered by an opaque
 // quad, using the farthest view depth. Empty cells stay at infinity.
+const center = new T.Vector3(),
+  extent = new T.Vector3()
 const proxies = new WeakMap()
 export function occluder(root, width, height, x = 0, y = 0, z = 0) {
   if (!(width > 0 && height > 0)) throw new RangeError('occluder extent')
@@ -109,7 +111,9 @@ export class DepthPyramid {
       }
     }
   }
-  hidden({ center: c, extent: r }, matrix) {
+  hidden(box, matrix) {
+    const c = box.getCenter(center)
+    const r = box.getSize(extent).multiplyScalar(0.5)
     const m = matrix.elements
     const w = m[3] * c.x + m[7] * c.y + m[11] * c.z + m[15]
     const dw = Math.abs(m[3]) * r.x + Math.abs(m[7]) * r.y + Math.abs(m[11]) * r.z
