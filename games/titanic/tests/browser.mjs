@@ -25,7 +25,7 @@ try {
     if (/^https?:/.test(r.url())) issues.push(r.url().slice(0, 100))
   })
   page.setDefaultTimeout(90000)
-  await page.goto(pathToFileURL('dist/test-titanic.html').href)
+  await page.goto(pathToFileURL('dist/test-titanic.html').href + '?fps=1')
   const credits = await page.locator('template').evaluate((t) => t.content.textContent)
   assert.match(credits, /Copyright The MediaPipe Authors/)
   assert.match(credits, /Quaternius/)
@@ -44,6 +44,13 @@ try {
       lab.game.time > 0 &&
       lab.sea.scene.getObjectByName('Water')?.material.uniforms.clock.value > 0,
   )
+  await page.waitForFunction(() =>
+    document.querySelector('[data-travessia-fps]')?.textContent.includes('FPS méd.'),
+  )
+  await page.evaluate(() => {
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'F8' }))
+    if (!document.querySelector('[data-travessia-fps]').hidden) throw Error('F8')
+  })
   await checkLookTurn(page, 'sea')
   await page.keyboard.down('w')
   await page.waitForFunction(() => lab.game.boat.z < 71.8)

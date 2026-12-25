@@ -207,10 +207,12 @@ function hook(mat, uniforms, high, beam) {
       .replace(
         'getPointLightInfo( pointLight, geometryPosition, directLight );',
         `
-        if(pointLight.distance<=0.||distance(pointLight.position,geometryPosition)<pointLight.distance){
+        {
+        vec3 toLight=pointLight.position-geometryPosition;
+        if(pointLight.distance<=0.||dot(toLight,toLight)<pointLight.distance*pointLight.distance){
         getPointLightInfo( pointLight, geometryPosition, directLight );`,
       )
-      .replace(/(getPointLightInfo\( pointLight,[\s\S]*?RE_Direct\( directLight,[^;]+;)/, '$1\n}')
+      .replace(/(getPointLightInfo\( pointLight,[\s\S]*?RE_Direct\( directLight,[^;]+;)/, '$1\n}}')
       .replace(
         getLight,
         getLight +

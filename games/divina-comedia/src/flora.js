@@ -1,5 +1,5 @@
 import { worldStream } from '@travessia/engine'
-import { brushTransform, splitInstances } from '@travessia/engine/graphics'
+import { brushTransform, splitInstances, instanceStream } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 import pack from '../assets/flora.gz'
 import { random } from './mundo.js'
@@ -73,6 +73,7 @@ export function flora(scene, assets, game, high, volumes) {
     rand = random(game.seed ^ 927489),
     clock = { value: 0 },
     gustScale = { value: 1 }
+  const streams = new Map()
   const sets = { wood: [], leaf: [], stone: [], grass: [], bush: [] },
     obj = new T.Object3D()
   const patches = new Map()
@@ -204,6 +205,7 @@ export function flora(scene, assets, game, high, volumes) {
       mesh.frustumCulled = false
       mesh.userData.excludeReflection = grass
       mesh.receiveShadow = true
+      if (leaf || grass) mesh.renderOrder = 5
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
       scene.add(mesh)
       return mesh
@@ -227,18 +229,14 @@ export function flora(scene, assets, game, high, volumes) {
       caster.userData.staticShadow = true
       caster.layers.disableAll()
       caster.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      const shadows = instanceStream(caster)
       caster.userData.shadowCull = (frustum) => {
-        let n = 0
+        caster.count = 0
         for (const o of objects) {
           if ((rock && o.bounds.radius < 0.65) || !frustum.intersectsSphere(o.bounds)) continue
-          caster.setMatrixAt(n++, o.m)
+          shadows.push(o.m)
         }
-        caster.count = n
-        if (n) {
-          caster.instanceMatrix.clearUpdateRanges()
-          caster.instanceMatrix.addUpdateRange(0, n * 16)
-          caster.instanceMatrix.needsUpdate = true
-        }
+        shadows.finish()
       }
       scene.add(caster)
     }
@@ -262,11 +260,16 @@ export function flora(scene, assets, game, high, volumes) {
       if (!cells.has(id)) cells.set(id, { x, z, items: [] })
       cells.get(id).items.push(o)
     }
+    const all = groups ? meshes.concat(groups.map((p) => p.outside)) : meshes
+    for (const m of all) {
+      m.renderOrder = meshes[0].renderOrder
+      streams.set(m, instanceStream(m))
+    }
     batches.push({
       flexible: grass || kind === 'bush',
       cells: grass ? cover : cells,
       groups,
-      all: groups ? meshes.concat(groups.map((p) => p.outside)) : meshes,
+      all,
       meshes,
       near: kind === 'bush' ? 6 : high ? 20 : 13,
       mid: kind === 'bush' ? 15 : high ? 43 : 32,
@@ -314,16 +317,12 @@ export function flora(scene, assets, game, high, volumes) {
             o.bounds.radius < 0.65 ? 1 : d < near * near ? 0 : d < middle * middle ? 1 : 2,
           )
           const m = groups ? groups[lod].select(o.m) : meshes[lod]
-          m.setMatrixAt(m.count++, flexible ? bendPlant(o.m, game.p) : o.m)
+          streams.get(m).push(o.m, flexible ? bendPlant(o.m, game.p) : o.m)
         }
       }
       for (const m of all) {
         m.visible = m.count > 0
-        if (m.visible) {
-          m.instanceMatrix.clearUpdateRanges()
-          m.instanceMatrix.addUpdateRange(0, m.count * 16)
-          m.instanceMatrix.needsUpdate = true
-        }
+        streams.get(m).finish()
       }
     }
   }

@@ -8,6 +8,7 @@ export const API_VERSION = 1
  * @property {(dt:number)=>boolean|void} [step] Legacy single system.
  * @property {import('./core.js').System[]} [systems] Ordered alternative to step.
  * @property {(dt:number, now:number)=>void} render Present once per frame, including menus.
+ * @property {(now:number, playing:boolean)=>void} [sampleFrame] Unclamped animation clock.
  * @property {()=>void} [resize]
  * @property {()=>void} [dispose]
  */
@@ -27,7 +28,9 @@ export function createLoop(app) {
     if (world.disposed) return
     const dt = last === null ? fixedStep : Math.max(0.00001, Math.min((now - last) / 1000, 0.12))
     last = now
-    world.pause(!app.prepare(dt, now))
+    const playing = app.prepare(dt, now)
+    app.sampleFrame?.(now, playing)
+    world.pause(!playing)
     world.step(dt)
     if (!world.disposed) app.render(dt, now)
   }

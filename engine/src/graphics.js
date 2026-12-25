@@ -1,9 +1,10 @@
-import { profiler } from './performance.js'
+import { profiler, framePanel } from './performance.js'
 import { resolution } from './resolution.js'
 import { PostProcess, postSupported } from './post.js'
 import { renderWorld } from './reflection.js'
 import * as T from 'three'
 export * from './sectors.js'
+export { instanceStream } from './instances.js'
 export * from './meshes.js'
 export * from './sky.js'
 export { daylight } from './daylight.js'
@@ -20,8 +21,9 @@ export class Display {
       powerPreference: 'high-performance',
     })
     this.backend = 'webgl2'
-    if (new URLSearchParams(globalThis.location?.search).get('profile') === '1')
-      this.profile = profiler(this.gl.getContext())
+    const flags = new URLSearchParams(globalThis.location?.search)
+    if (flags.get('fps') === '1') this.panel = framePanel(canvas)
+    if (flags.get('profile') === '1') this.profile = profiler(this.gl.getContext())
     this.scale = 1
     this.adapt = resolution()
     this.gl.autoClear = false
@@ -43,10 +45,11 @@ export class Display {
     const w = innerWidth,
       h = innerHeight,
       budget = [0.65, 1.35, 2.55][quality] * 1e6
-    this.gl.setPixelRatio(
+    this.gl.setDrawingBufferSize(
+      w,
+      h,
       (this.post ? 1 : this.scale) * Math.min(devicePixelRatio, Math.sqrt(budget / (w * h))),
     )
-    this.gl.setSize(w, h, false)
     for (const cam of [this.cam, ...extra]) {
       cam.aspect = w / h
       cam.updateProjectionMatrix()
@@ -78,6 +81,30 @@ export class Display {
       if (rain) rain.visible = true
       gl.setRenderTarget(target)
       renderWorld(scene, gl, camera, this.quality)
+      // Three compiles linear output for offscreen targets. Direct presentation
+      // uses a separate sRGB program, including for a first storm or new actor.
+      if (!this.post) {
+        gl.setRenderTarget(null)
+        gl.compile(scene, camera)
+        // A linked program does not warm the driver's multisample pipeline.
+        // Exercise the actual default attachment during loading, then erase
+        // the small tile before the browser can composite the frame.
+        const viewport = gl.getViewport(new T.Vector4())
+        const scissor = gl.getScissor(new T.Vector4())
+        const enabled = gl.getScissorTest()
+        try {
+          gl.setViewport(0, 0, 64, 36)
+          gl.setScissor(0, 0, 64, 36)
+          gl.setScissorTest(true)
+          gl.clear()
+          gl.render(scene, camera)
+        } finally {
+          gl.clear()
+          gl.setScissorTest(enabled)
+          gl.setScissor(scissor)
+          gl.setViewport(viewport)
+        }
+      }
     } finally {
       if (rain) rain.visible = visible
       gl.setRenderTarget(previous)
@@ -122,6 +149,7 @@ export class Display {
     this.gl.domElement.removeEventListener('webglcontextrestored', this.onRestore)
     this.post?.dispose()
     this.profile?.dispose()
+    this.panel?.dispose()
     this.gl.dispose()
   }
 }

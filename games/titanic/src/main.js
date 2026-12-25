@@ -272,6 +272,7 @@ if (new URLSearchParams(location.search).get('profile') === '1')
   window.travessiaStats = () => sea.display.profile?.snapshot()
 mount({
   apiVersion: 1,
+  sampleFrame: (now, playing) => sea.display.panel?.sample(now, playing),
   prepare(dt) {
     pad.sample()
     if (document.querySelector('dialog[open]')) return false

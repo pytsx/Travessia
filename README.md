@@ -86,6 +86,25 @@ Para rodar o teste offline local, defina `CHROME_BIN` com o caminho de um execut
 4. Adicione testes de simulação em `tests/*.test.mjs` e a verificação offline em `tests/browser.mjs`. Os comandos gerais descobrem as aplicações por pasta. Cadastre o artefato de distribuição no fluxo do GitHub.
 5. Ao precisar de uma capacidade nova, isole os parâmetros que variam entre jogos, escreva um teste do contrato e verifique a compatibilidade das aplicações existentes.
 
+## Verificar o piso de 30 FPS
+
+Abra o jogo com `?fps=1` e entre na partida. O painel usa o relógio de animação do navegador e conta cada intervalo acima de 1000/30 ms, sem limitar picos ao passo de física. A média e o pior intervalo incluem a partida inteira desde a última vez que você apertou F8. Menus, pausas e abas ocultas interrompem a série. A resolução indicada é a interna atual. O painel roda localmente, sem consultas à GPU. A cadência do navegador não mede a latência física da tela.
+
+Para uma comparação reproduzível no Windows, use o PowerShell com o Chrome instalado. O teste abre uma janela de 1920 × 1080 e informa a GPU e a resolução interna efetiva do perfil médio. A leitura síncrona de um pixel por quadro inclui a conclusão do trabalho gráfico e adiciona custo. Use também o painel na partida para avaliar combate, resgates e streaming.
+
+```powershell
+npm ci
+node tools/build.mjs --test
+$env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+$env:HARDWARE = '1'
+$env:WEATHER = 'storm'
+$env:REACTIVE = '1'
+$env:REQUIRE_30 = '1'
+node tools/benchmark-world.mjs ../tempestade
+```
+
+Com `REQUIRE_30=1`, qualquer estouro no candidato retorna código de saída 1 após medir os dois jogos. Com `HARDWARE=1`, o teste recusa renderização por software conhecida e GPU sem identificação. Sem essas opções, o teste continua disponível em SwiftShader para comparar revisões.
+
 ## Medir o custo de renderização
 
 Para comparar o padrão anterior com o modo direto, gere os HTMLs de teste do commit `77c74cd` em `../base57` e os atuais em `dist`. Use `WEATHER=storm CHECK_POST=1 PAIR=../base57 node tools/benchmark-world.mjs ../comparacao` com `CHROME_BIN` definido. A verificação exige pós ativo na referência, modo direto na versão atual e 480 × 270 em ambos. O FPS de renderização equivale ao total de quadros dividido pela soma dos tempos de desenho em segundos, incluindo a leitura sincronizada de um pixel.
