@@ -123,6 +123,8 @@ async function start(dir, eden) {
           frames.push({
             ms: performance.now() - start,
             triangles: renderer.info.render.triangles,
+            calls: renderer.info.render.calls,
+            programs: renderer.info.programs.length,
             mirror: (water.userData.captures ?? 0) - before,
           })
           index++
@@ -133,32 +135,48 @@ async function start(dir, eden) {
     },
     { eden, moving, weather },
   )
-  await page.evaluate(() => measure(4))
+  await page.evaluate((eden) => {
+    const display = (eden ? lab.view : lab.sea).display
+    display.adapt = () => 1
+    measure(4)
+  }, eden)
   return page
 }
 
 import { writeFileSync } from 'node:fs'
 try {
-  for (const eden of [true, false]) {
-    const page = await start('dist', eden)
+  for (const eden of process.env.GAME === 'sea'
+    ? [false]
+    : process.env.GAME === 'eden'
+      ? [true]
+      : [true, false]) {
+    const page = await start(process.argv[3] || 'dist', eden)
     const frames = []
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 48; i++) {
       const {
         frames: [frame],
         image,
-      } = await page.evaluate((c) => measure(1, c), i === 23)
-      frames.push(frame.ms)
+      } = await page.evaluate((c) => measure(1, c), [7, 23, 47].includes(i))
+      frames.push(frame)
       if (image)
         writeFileSync(
-          process.argv[2] + (eden ? 'eden' : 'sea') + '.png',
+          process.argv[2] + (eden ? 'eden' : 'sea') + i + '.png',
           Buffer.from(image.split(',')[1], 'base64'),
         )
     }
-    frames.sort((a, b) => a - b)
+    if (process.env.TRACE)
+      writeFileSync(process.argv[2] + (eden ? 'eden' : 'sea') + '.json', JSON.stringify(frames))
+    const sorted = frames.map((f) => f.ms).sort((a, b) => a - b)
+    const avg = (key) => Math.round(frames.reduce((sum, f) => sum + f[key], 0) / frames.length)
     console.log(
       eden ? 'eden' : 'sea',
-      frames[11],
-      frames[22],
+      sorted[23],
+      sorted[45],
+      sorted[47],
+      avg('triangles'),
+      avg('calls'),
+      frames.filter((f) => f.mirror).length,
+      frames.at(-1).programs - frames[0].programs,
       await page.evaluate(
         (e) => ({
           ...(e ? lab.view : lab.sea).display.gl.info.memory,
@@ -167,6 +185,45 @@ try {
         eden,
       ),
     )
+    if (!eden && process.env.TRACE) {
+      // Run separately after the last image. No draw or simulation in these CPU samples.
+      console.log(
+        'CPU matrix updates (us) and iceberg attribute bytes',
+        await page.evaluate(() => {
+          const scene = lab.sea.scene,
+            hidden = []
+          let icebergBytes = 0
+          scene.traverse((o) => {
+            if (
+              o.material?.isMeshPhongMaterial &&
+              o.material.flatShading &&
+              o.material.vertexColors &&
+              o.material.shininess === 45
+            ) {
+              for (const attr of Object.values(o.geometry.attributes))
+                icebergBytes += attr.array.byteLength
+              icebergBytes += o.instanceMatrix?.array.byteLength ?? 0
+            }
+            if (o.name === 'Humano' && !o.visible) hidden.push(o)
+          })
+          function median(roots) {
+            const values = []
+            for (let k = 0; k < 13; k++) {
+              const start = performance.now()
+              for (let i = 0; i < 200; i++) for (const root of roots) root.updateMatrixWorld(true)
+              if (k >= 2) values.push((performance.now() - start) * 5)
+            }
+            return values.sort((a, b) => a - b)[5]
+          }
+          return {
+            icebergBytes,
+            hidden: hidden.length,
+            hiddenOnly: median(hidden),
+            wholeScene: median([scene]),
+          }
+        }),
+      )
+    }
     await page.close()
   }
   assert.deepEqual(errors, [])

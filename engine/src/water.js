@@ -223,13 +223,15 @@ export function waterSurface(
   })
   material.userData.water = true
   const mesh = new T.Mesh(geometry, material)
+  // Defer expensive shading until nearer opaque geometry has populated depth.
+  mesh.renderOrder = 90
   mesh.name = 'Water'
   scene.add(mesh)
   geometry.computeBoundingBox()
   geometry.boundingBox.expandByScalar(Math.max(1.5, grid?.padding ?? 0))
   if (follow) mesh.frustumCulled = false
   if (plane) mirror(scene, mesh, params, plane)
-  const visible = grid && sectors(mesh, grid.columns, grid.rows, 12, 12, false, grid.padding ?? 1.5)
+  const visible = grid && sectors(mesh, grid.columns, grid.rows, 6, 6, false, grid.padding ?? 1.5)
   const pulses = []
   let last = -Infinity,
     next = 0

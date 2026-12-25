@@ -60,8 +60,16 @@ export function skin(root, skeleton, points, joints, weights, indices, uv, mater
   return mesh
 }
 
+// Hidden high-detail rigs do not drive the distant silhouette. On re-entry
+// update the whole chain before any depth, reflection or color draw.
+class RigRoot extends T.Group {
+  updateMatrixWorld(force) {
+    if (this.visible) super.updateMatrixWorld(force)
+  }
+}
 export function humanRig(parent, source) {
-  const root = group(parent)
+  const root = new RigRoot()
+  parent.add(root)
   root.name = 'Humano'
   const list = source.rig.map(([name, , p, q]) => {
     const b = new T.Bone()
