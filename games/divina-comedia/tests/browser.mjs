@@ -163,7 +163,12 @@ try {
     await page.evaluate(() => {
       const scene = lab.view.scene,
         hero = scene.getObjectByName('Peregrino')
+      const hand = hero.getObjectByName('hand_r')
+      const sword = hero.getObjectByName('Espada do peregrino')
+      const center = hand.localToWorld(hand.position.clone().set(-0.048, 0.094, 0.005))
+      const handle = sword.localToWorld(sword.position.clone().set(0, -0.134, 0))
       return (
+        center.distanceTo(handle) < 0.001 &&
         hero.getObjectByName('Capuz').visible &&
         hero.getObjectByName('Humano') &&
         scene.getObjectByName('Firmamento') &&

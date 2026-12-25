@@ -125,6 +125,20 @@ export class Cast {
   show(slot, m, t, full, speaking = false, jaw = 0) {
     if (!slot.group.parent) this.scene.add(slot.group)
     Object.assign(slot.pose, m)
+    const p = this.game.p,
+      pose = slot.pose
+    pose.lookYaw = m.yaw
+    pose.lookPitch = m.pitch || 0
+    if (m === p) {
+      pose.lookYaw += this.game.view.yaw
+      pose.lookPitch += this.game.view.pitch
+    } else if (speaking || (m.kind === 'friend' && Math.hypot(m.x - p.x, m.z - p.z) < 4)) {
+      pose.lookYaw = Math.atan2(p.x - m.x, m.z - p.z)
+      pose.lookPitch = Math.atan2(
+        this.game.eye(p) - this.game.eye(m),
+        Math.max(0.5, Math.hypot(m.x - p.x, m.z - p.z)),
+      )
+    }
     slot.run(t, speaking ? jaw : 0, speaking, full)
     slot.group.updateMatrixWorld(true)
     slot.last = t

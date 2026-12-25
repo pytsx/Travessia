@@ -128,6 +128,21 @@ try {
     }),
     [1, 8, 0, true, true, true, true],
   )
+  const errors = await page.evaluate(() => {
+    const passenger = lab.sea.scene.getObjectByName('Passenger 0')
+    return ['l', 'r'].map((side) => {
+      const hand = passenger.getObjectByName('hand_' + side)
+      const sign = side === 'l' ? 1 : -1
+      const center = hand.position.clone().set(sign * 0.038, 0.094, 0.005)
+      hand.localToWorld(center)
+      lab.sea.boat.worldToLocal(center)
+      return center.distanceTo(center.clone().set(-0.55 + sign * 0.222, 0.973, 1.01))
+    })
+  })
+  assert.ok(
+    errors.every((d) => d < 0.006),
+    JSON.stringify(errors),
+  )
   await checkPost(page, 'sea')
   assert.deepEqual(issues, [])
   console.log(

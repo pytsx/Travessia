@@ -162,3 +162,12 @@ Em `@travessia/engine/humans`, cada ator tem um `Gait` e um `footPlacement(bones
 2. Use `gait.weight(id)` para misturar idle, walk e run. Sincronize os clipes pela mesma fração `gait.phase`. Os ciclos atuais começam pelo calcanhar esquerdo.
 3. Chame `feet.restore()` antes do mixer e `feet.save()` logo depois. Aplique `feet.balance(gait, gain)` e depois `feet.place(floor, gait, {scale})`. O ajuste preserva o comprimento dos ossos e limita o alcance da perna em degraus altos.
 4. Em um piso rígido móvel, forneça a matriz mundial atualizada em `frame` e defina `floor(x,z)` nas coordenadas desse piso. No Titanic, `gait=null` mantém os dois apoios após o embarque. Durante a natação o jogo usa apenas os clipes aquáticos.
+
+### Tronco, braços e mãos na API 1.9
+
+Crie `upperBody(bones)` na pose de referência de `humanRig`. A cada quadro, use `restore()` antes do mixer e `save()` depois. Aplique o equilíbrio dos pés antes de animar a parte superior.
+
+- `look(dt, yaw, pitch, gain)` recebe segundos e ângulos locais em radianos. O modelo olha para +Z, com yaw positivo para +X e pitch positivo para cima. A cabeça responde antes da coluna. A rotação perde força na região atrás do corpo.
+- `sway(time, gait, gain)` adiciona respiração e contrapeso à passada. Reduza o ganho para priorizar gestos e golpes.
+- Para um objeto conduzido pela mão, alinhe o centro do cabo a `palmOffset(side, radius)` no espaço do punho. Para uma alça externa de 16 mm de raio, use `reach(side, point, quaternion, gain)` com centro da pega e orientação desejada do punho em coordenadas mundiais. A cadeia de dois ossos limita o alcance sem alongar o braço.
+- Aplique `grip(side, gain, radius)` com lado l ou r e raio em metros. A pose dos dedos interpola entre cabos de 16 e 26 mm. O jogo define alvos e pesos. Não há simulação de colisão individual das falanges.

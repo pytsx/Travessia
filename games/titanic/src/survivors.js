@@ -1,9 +1,11 @@
+import { handhold } from './handholds.js'
 import * as T from '@travessia/engine/three'
 import {
   aquaticActors,
   portraitTextures,
   humanRig,
   footPlacement,
+  upperBody,
   bodyMesh,
   clipMixer,
   faceMesh,
@@ -79,6 +81,20 @@ function passenger(scene, yard, data, faces, id) {
   piece(silhouette, distant, orange, 0, 0.08, 0, 0.27, 0.21, 0.18)
   piece(silhouette, distant, hair, 0, 0.4, 0, 0.125, 0.15, 0.12)
   const feet = footPlacement(bones)
+  const upper = upperBody(bones),
+    target = new T.Vector3(),
+    orientation = new T.Quaternion()
+  const grips = ['l', 'r'].map((side) => {
+    const sign = side === 'l' ? -1 : 1
+    const wrist = new T.Quaternion().setFromRotationMatrix(
+      new T.Matrix4().makeBasis(
+        new T.Vector3(0, sign, 0),
+        new T.Vector3(0, 0, 1),
+        new T.Vector3(sign, 0, 0),
+      ),
+    )
+    return { side, wrist }
+  })
   const balance = { lean: 0, bank: 0, shift: 0 }
   const deck = () => 0.48
   let last = 0
@@ -93,6 +109,7 @@ function passenger(scene, yard, data, faces, id) {
     const phase = t + id * 1.17
     const u = seated ? clamp((t - p.boarded) * 1.8, 0, 1) : 0
     const lift = u * u * (3 - 2 * u)
+    const dt = clamp(t - last, 0, 0.12)
     const response = 1 - Math.exp(-8 * Math.max(0, t - last))
     last = t
     const swim = seated ? 0 : 0.55 * Math.sin(Math.PI * pull)
@@ -100,9 +117,11 @@ function passenger(scene, yard, data, faces, id) {
     root.visible = near
     silhouette.visible = !near
     if (near) {
+      upper.restore()
       feet.restore()
       clip.pose({ sit: lift, swim, tread: 1 - swim - lift }, phase)
       feet.save()
+      upper.save()
       animate(phase, 0.18 + 0.12 * Math.sin(phase * 4))
     }
     person.visible = !seated || !menu
@@ -135,6 +154,24 @@ function passenger(scene, yard, data, faces, id) {
     } else {
       feet.reset()
       balance.lean = balance.bank = 0
+    }
+    if (near) {
+      // Swimmers face the rescue boat. Seated passengers glance around and
+      // compensate for roll without taking their hands off the rails.
+      const glance = 0.39 * Math.sin(0.72 * phase) - 0.26 * side - 0.45 * g.boat.rudder
+      upper.look(
+        dt,
+        glance * lift,
+        T.MathUtils.lerp(Math.atan2(1.15, Math.max(1, distance)), -0.14 + boat.rotation.x, lift),
+        0.74,
+      )
+      const brace = T.MathUtils.smoothstep(lift, 0.79, 1)
+      if (brace > 0)
+        for (const { side, wrist } of grips) {
+          handhold(p.seat, side, target).applyMatrix4(boat.matrixWorld)
+          upper.reach(side, target, orientation.copy(boat.quaternion).multiply(wrist), brace)
+          upper.grip(side, brace)
+        }
     }
     if (!seated && near) return { x, z, strength: 0.73 + swim * 0.86 }
   }

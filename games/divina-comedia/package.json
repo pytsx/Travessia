@@ -1,8 +1,8 @@
 {
   "name": "divina-comedia",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "dependencies": {
-    "@travessia/engine": "^1.8.0",
+    "@travessia/engine": "^1.9.0",
     "@diffusionstudio/piper-wasm": "1.0.0",
     "@fontsource/cinzel": "5.2.6",
     "@fontsource/inter": "5.2.6",

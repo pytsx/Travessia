@@ -1,6 +1,6 @@
 import { followHeading } from '@travessia/engine'
 import { outfit } from './corpo.js'
-import { faceMesh } from '@travessia/engine/humans'
+import { faceMesh, palmOffset } from '@travessia/engine/humans'
 import * as T from '@travessia/engine/three'
 import { group, PI } from './arte.js'
 import { ground, clamp } from './mundo.js'
@@ -75,6 +75,7 @@ export function hands(a, scene) {
     left = group(scene),
     blade = sword(a, right, true)
   const mesh = a.mesh.bind(a)
+  const fingers = []
   for (const s of [1, -1]) {
     const h = s === 1 ? right : left
     const arm = group(h, 0, -0.15, 0)
@@ -95,6 +96,7 @@ export function hands(a, scene) {
       const finger = group(h, x, s === 1 ? -0.053 - j * 0.032 : -0.054 + Math.sin(j) * 0.008, 0.029)
       finger.rotation.z = s === 1 ? -1.51 : (1.55 - j) * 0.28
       finger.rotation.x = s === 1 ? 0.05 : -0.5
+      if (s === -1) fingers.push(finger)
       mesh(finger, 'ball', leather, 0, 0.019, 0, 0.018, 0.039, 0.02)
       mesh(finger, 'ball', iron, 0, 0.03, 0.007, 0.017, 0.029, 0.018)
       mesh(finger, 'rod', gilded, 0, 0.031, 0.007, 0.018, 0.004, 0.018)
@@ -109,28 +111,43 @@ export function hands(a, scene) {
   for (let i = 0; i < 2; i++)
     mesh(orb, 'ring', '!#ffc071', 0, 0, 0, 0.074 + i * 0.019).rotation.x = i * 1.41
   a.glow(orb, '#ff5c19', 0, 0, 0, 0.5, 0.9)
+  let guard = 0,
+    previous = 0,
+    lag = 0,
+    prevYaw
   return (p, t) => {
+    const dt = clamp(t - previous, 0, 0.1)
+    previous = t
+    const amount = 1 - Math.exp(-dt * 17)
+    guard += amount * (Number(!!p.shield) - guard)
+    const dy = p.yaw - (prevYaw ?? p.yaw)
+    prevYaw = p.yaw
+    lag +=
+      amount *
+      (clamp(Math.atan2(Math.sin(dy), Math.cos(dy)) / Math.max(dt, 0.008), -4, 4) * 0.009 - lag)
     const bob = Math.sin(p.cycle) * Math.min(0.017, p.moving * 0.004),
       cast = Math.max(0, Math.sin(Math.max(0, p.cast) * 7))
     const swing = p.swing > 0 ? Math.sin(((0.39 - p.swing) * PI) / 0.39) : 0,
       s = p.combo === 1 ? -1 : 1
     right.position.set(
-      0.352 - swing * 0.49 - (p.shield ? 0.35 : 0),
-      -0.239 + bob - swing * 0.032 + (p.shield ? 0.1 : 0),
+      0.352 - swing * 0.49 - guard * 0.35 + lag,
+      -0.239 + bob - swing * 0.032 + guard * 0.1,
       -0.59 - swing * 0.16,
     )
     right.rotation.set(
       -0.82 - swing * 0.63,
       0.15,
-      -0.27 + Math.sin(t * 1.7) * 0.02 + swing * 1.14 * s + (p.shield ? 1.63 : 0),
+      -0.27 + Math.sin(t * 1.7) * 0.02 + swing * 1.14 * s + guard * 1.63,
     )
     blade.rotation.y = -0.2
     left.position.set(
-      -0.344 + cast * 0.13,
+      -0.344 + cast * 0.13 + lag * 0.7,
       -0.208 - bob + cast * 0.1 + Math.sin(t * 2) * 0.005,
       -0.548 - cast * 0.22,
     )
     left.rotation.set(-0.3 - cast * 0.81, 0.18, -0.22)
+    for (let j = 0; j < fingers.length; j++)
+      fingers[j].rotation.x = -0.5 - 0.04 * j + cast * 0.46 + 0.025 * Math.sin(t * 2 + j * 0.4)
     orb.rotation.set(t * 1.4, t * 0.97, t * 0.5)
     orb.scale.setScalar((p.mana < 12 ? 0.42 : 1) + cast * 0.62)
   }
@@ -314,7 +331,8 @@ function humanoid(a, root, m, region) {
     }
     if (!m.ranged) {
       const blade = sword(a, bones.hand_r)
-      blade.position.set(0.022, 0.087, 0.107)
+      blade.position.copy(palmOffset('r', 0.026))
+      blade.position.z += 0.118
       blade.rotation.x = PI / 2
       blade.scale.setScalar(0.88)
     }
@@ -322,7 +340,8 @@ function humanoid(a, root, m, region) {
   if (player) {
     const blade = sword(a, bones.hand_r, true)
     blade.name = 'Espada do peregrino'
-    blade.position.set(0.022, 0.087, 0.107)
+    blade.position.copy(palmOffset('r', 0.026))
+    blade.position.z += 0.118
     blade.rotation.x = PI / 2
     blade.scale.setScalar(0.88)
     const ember = group(bones.hand_l, 0, 0.05, 0.095)

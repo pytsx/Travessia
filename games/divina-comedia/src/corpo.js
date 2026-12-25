@@ -2,18 +2,29 @@ import * as T from '@travessia/engine/three'
 import { group, PI } from './arte.js'
 import { mergeGeometries } from '@travessia/engine/three'
 import { clamp, ground } from './mundo.js'
-import { humanRig, Gait, footPlacement, clipMixer, bodyMesh, skin } from '@travessia/engine/humans'
+import {
+  humanRig,
+  upperBody,
+  Gait,
+  footPlacement,
+  clipMixer,
+  bodyMesh,
+  skin,
+} from '@travessia/engine/humans'
 export { actors } from '@travessia/engine/humans'
 function motion(root, m, clips, bones, sole, region, shadows) {
   const gait = new Gait(),
     feet = footPlacement(bones)
+  const upper = upperBody(bones)
   const sample = new T.Vector3()
   const scale = m.boss ? 2.03 : 1
   const floor = (x, z) => ground(region, x, z) + (m.support || 0)
   root.userData.gait = gait
   const { actions, mixer } = clipMixer(root, clips)
   actions.idle.weight = 1
-  let talk = 0,
+  let expression = 1,
+    armMotion = 0,
+    talk = 0,
     clock = Math.abs(m.id ?? m.face ?? 0) * 0.31
   const local = new T.Matrix4(),
     v = new T.Vector3()
@@ -83,9 +94,11 @@ function motion(root, m, clips, bones, sole, region, shadows) {
         action.time = clamp(u, 0, 1) * length
       }
     }
+    upper.restore()
     feet.restore()
     mixer.update(0)
     feet.save()
+    upper.save()
     if (m.y > 0 && !dead) {
       const rise = clamp(m.y / 0.68, 0, 1)
       bones.thigh_l.rotateX(-0.42 * rise)
@@ -125,6 +138,20 @@ function motion(root, m, clips, bones, sole, region, shadows) {
       }
     }
     for (const { shade } of shadows) shade.visible = grounded
+    if (!dead) {
+      const strength = wind || active || m.hurt > 0 ? 0.24 : speaking ? 0.68 : 1
+      expression += amount * (strength - expression)
+      armMotion += amount * (Number(walking || key === 'idle') - armMotion)
+      upper.look(
+        dt,
+        PI - root.parent.rotation.y - (m.lookYaw ?? m.yaw ?? PI),
+        m.lookPitch ?? m.pitch ?? 0,
+        expression,
+      )
+      if (armMotion > 0.001) upper.sway(clock, gait, armMotion)
+      if (player || (!friend && !m.ranged)) upper.grip('r', 1, 0.026)
+      if (player) upper.grip('l', 0.32 - 0.25 * clamp((m.cast || 0) / 0.46, 0, 1))
+    }
     root.userData.action = key
   }
 }

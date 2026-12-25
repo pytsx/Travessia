@@ -223,3 +223,4 @@ export function faceMesh(head, texture, id) {
 }
 
 export { Gait, footPlacement } from './locomotion.js'
+export { upperBody, palmOffset } from './upper-body.js'

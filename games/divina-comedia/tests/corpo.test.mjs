@@ -13,7 +13,7 @@ try {
   await build({
     stdin: {
       contents:
-        "export {Gait,footPlacement,humanRig,clipMixer,aquaticActors} from './engine/src/humans.js';export {actors,outfit} from './games/divina-comedia/src/corpo.js'; export {Art} from './games/divina-comedia/src/arte.js'",
+        "export {upperBody,palmOffset,Gait,footPlacement,humanRig,clipMixer,aquaticActors} from './engine/src/humans.js';export {actors,outfit} from './games/divina-comedia/src/corpo.js'; export {Art} from './games/divina-comedia/src/arte.js'",
       resolveDir: process.cwd(),
     },
     loader: { '.webp': 'empty', '.gz': 'binary' },
@@ -225,5 +225,76 @@ test('O pé de apoio do jogador acompanha uma subida caminhando e correndo', () 
     assert.ok(count >= 5)
     assert.ok(maxHeight < 0.01)
     assert.ok(maxDrift < 0.002)
+  }
+})
+
+test('Olhar distribui a rotação entre tórax e cabeça e preserva a pose original', () => {
+  for (const source of [data.man, data.woman]) {
+    const { root, bones } = runtime.humanRig(new T.Group(), source)
+    const upper = runtime.upperBody(bones)
+    const axis = new T.Vector3(0, 0, 1)
+    const local = axis
+      .clone()
+      .applyQuaternion(bones.Head.getWorldQuaternion(new T.Quaternion()).invert())
+    const gaze = () =>
+      local.clone().applyQuaternion(bones.Head.getWorldQuaternion(new T.Quaternion()))
+    const start = bones.spine_03.quaternion.clone()
+    upper.save()
+    upper.look(1 / 60, 0.9, 0.4)
+    const first = gaze()
+    assert.ok(first.x > 0 && first.y > 0)
+    const firstTurn = start.angleTo(bones.spine_03.quaternion)
+    for (let i = 0; i < 90; i++) {
+      upper.restore()
+      upper.look(1 / 60, 0.9, 0.4)
+    }
+    const direction = gaze()
+    assert.ok(direction.x > first.x && direction.y > 0.29)
+    assert.ok(start.angleTo(bones.spine_03.quaternion) > firstTurn)
+    for (let i = 0; i <= 360; i++) {
+      const before = gaze()
+      upper.restore()
+      upper.look(1 / 60, (i * Math.PI) / 180, 0)
+      assert.ok(before.angleTo(gaze()) < 0.31)
+    }
+    upper.restore()
+    assert.ok(gaze().angleTo(axis) < 1e-5)
+    assert.ok(root.position.length() === 0)
+  }
+})
+
+test('A mão fecha conforme o raio do cabo e a soltura restaura as falanges', () => {
+  const { bones } = runtime.humanRig(new T.Group(), data.man)
+  const upper = runtime.upperBody(bones)
+  upper.save()
+  for (const side of ['l', 'r']) {
+    const finger = bones['index_02_' + side]
+    const initial = finger.quaternion.clone()
+    upper.grip(side, 1, 0.016)
+    const narrow = finger.quaternion.clone()
+    upper.restore()
+    upper.grip(side, 1, 0.026)
+    assert.ok(initial.angleTo(finger.quaternion) < initial.angleTo(narrow))
+    assert.ok(initial.angleTo(finger.quaternion) > 1)
+    upper.restore()
+    assert.ok(initial.equals(finger.quaternion))
+  }
+})
+
+test('O alcance preserva o comprimento dos braços mesmo com o alvo fora de alcance', () => {
+  const { bones } = runtime.humanRig(new T.Group(), data.woman)
+  const upper = runtime.upperBody(bones)
+  const at = (bone) => bone.getWorldPosition(new T.Vector3())
+  for (const side of ['l', 'r']) {
+    const shoulder = bones['upperarm_' + side],
+      elbow = bones['lowerarm_' + side],
+      hand = bones['hand_' + side]
+    const length = () => at(shoulder).distanceTo(at(elbow)) + at(elbow).distanceTo(at(hand))
+    const before = length()
+    const target = at(shoulder).add(new T.Vector3(0, -0.23, 0.25))
+    upper.reach(side, target, new T.Quaternion())
+    assert.ok(hand.localToWorld(runtime.palmOffset(side)).distanceTo(target) < 0.001)
+    upper.reach(side, new T.Vector3(4, 5, 6), new T.Quaternion())
+    assert.ok(Math.abs(before - length()) < 0.0001)
   }
 })

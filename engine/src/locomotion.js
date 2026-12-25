@@ -81,12 +81,12 @@ export class Gait {
 const vector = () => new T.Vector3()
 const rotation = () => new T.Quaternion()
 
-// Two-bone IK. Use the sampled knee as a pole and clamp unreachable
-// targets to the actual skeleton. Scratch objects are reused for both legs.
-function legSolver() {
-  const hip = vector(),
-    knee = vector(),
-    ankle = vector(),
+// Two-bone IK. Use the sampled hinge as a pole and clamp unreachable
+// targets to the actual skeleton. Scratch objects are reused for both sides.
+export function limbSolver() {
+  const origin = vector(),
+    hinge = vector(),
+    end = vector(),
     axis = vector(),
     pole = vector(),
     joint = vector()
@@ -100,39 +100,38 @@ function legSolver() {
     world.copy(bone.parent.getWorldQuaternion(base))
     bone.quaternion.premultiply(base.invert().multiply(delta).multiply(world))
   }
-  return (leg, target, orientation) => {
-    const { thigh, calf, foot } = leg
-    hip.setFromMatrixPosition(thigh.matrixWorld)
-    knee.setFromMatrixPosition(calf.matrixWorld)
-    ankle.setFromMatrixPosition(foot.matrixWorld)
-    const upper = hip.distanceTo(knee),
-      lower = knee.distanceTo(ankle)
-    axis.subVectors(target, hip)
+  return (proximal, distal, tip, target, orientation) => {
+    origin.setFromMatrixPosition(proximal.matrixWorld)
+    hinge.setFromMatrixPosition(distal.matrixWorld)
+    end.setFromMatrixPosition(tip.matrixWorld)
+    const upper = origin.distanceTo(hinge),
+      lower = hinge.distanceTo(end)
+    axis.subVectors(target, origin)
     const d = clamp(axis.length(), Math.abs(upper - lower) + 0.0001, upper + lower - 0.0001)
     axis.normalize()
     const along = (upper * upper + d * d - lower * lower) / (2 * d)
-    pole.subVectors(knee, hip)
+    pole.subVectors(hinge, origin)
     pole.addScaledVector(axis, -pole.dot(axis))
     if (pole.lengthSq() < 1e-8)
-      pole.set(0, 0, 1).applyQuaternion(thigh.parent.getWorldQuaternion(world)).projectOnPlane(axis)
+      pole.set(0, 0, 1).applyQuaternion(proximal.parent.getWorldQuaternion(world)).projectOnPlane(axis)
     joint
-      .copy(hip)
+      .copy(origin)
       .addScaledVector(axis, along)
       .addScaledVector(pole.normalize(), Math.sqrt(Math.max(0, upper * upper - along * along)))
-    aim(thigh, hip, knee, joint)
-    foot.updateWorldMatrix(true, false)
-    knee.setFromMatrixPosition(calf.matrixWorld)
-    ankle.setFromMatrixPosition(foot.matrixWorld)
-    aim(calf, knee, ankle, target)
-    foot.quaternion.copy(calf.getWorldQuaternion(world).invert().multiply(orientation))
-    foot.updateWorldMatrix(false, false)
+    aim(proximal, origin, hinge, joint)
+    tip.updateWorldMatrix(true, false)
+    hinge.setFromMatrixPosition(distal.matrixWorld)
+    end.setFromMatrixPosition(tip.matrixWorld)
+    aim(distal, hinge, end, target)
+    tip.quaternion.copy(distal.getWorldQuaternion(world).invert().multiply(orientation))
+    tip.updateWorldMatrix(false, false)
   }
 }
 
 // Create before playing the first clip, when bone matrices are in bind space.
 // floor(x,z) and anchors share the support frame (world or moving deck).
 export function footPlacement(bones) {
-  const solve = legSolver()
+  const solve = limbSolver()
   const legs = ['l', 'r'].map((side, i) => {
     const foot = bones['foot_' + side]
     const inv = foot.matrixWorld.clone().invert()
@@ -265,7 +264,7 @@ export function footPlacement(bones) {
           correction.premultiply(orientation).multiply(orientation.invert())
         }
         foot.getWorldQuaternion(orientation)
-        solve(leg, target, orientation.premultiply(correction))
+        solve(leg.thigh, leg.calf, leg.foot, target, orientation.premultiply(correction))
       }
     },
   }

@@ -1,3 +1,4 @@
+import { handhold } from '../src/handholds.js'
 import * as T from '@travessia/engine/three'
 import { canvas, group, instance, hullGeometry } from '@travessia/engine/graphics'
 import { random } from '@travessia/engine'
@@ -236,6 +237,14 @@ export function yard() {
       )
       rope.rotation.x = Math.PI / 2
     }
+    const grip = new T.Vector3()
+    for (let seat = 0; seat < 9; seat++)
+      for (const side of ['l', 'r']) {
+        const { x, y, z } = handhold(seat, side, grip)
+        line(p, teak, [x - 0.055, y, z], [x + 0.055, y, z], 0.016)
+        for (const s of [-1, 1])
+          line(p, brass, [x + s * 0.052, 0.83, z], [x + s * 0.052, y, z], 0.009)
+      }
     for (const z of [0.89, 1.56, 2.23]) {
       box(p, teak, 0, 0.77, z, z > 2 ? 1.65 : 1.97, 0.13, 0.37)
       for (const s of [-1, 1]) box(p, brass, s * (z > 2 ? 0.68 : 0.86), 0.85, z, 0.055, 0.02, 0.31)
