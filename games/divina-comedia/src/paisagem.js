@@ -65,12 +65,16 @@ function soil(scene, a, game, lights) {
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `
- vec3 grain=texture2D(rockTex,vMapUv.yx*0.67).rgb;
- float edge=smoothstep(.18,.87,vColor.r+grain.g*.44-.09);
+ // Use the footprint of the pixel for the low-frequency colour layers.
+ // Keep the anisotropic tile at full detail for the actual surface normals.
  vec2 dx=dFdx(vMapUv),dy=dFdy(vMapUv);
+ float footprint=.5*log2(max(1e-12,max(dot(dx,dx),dot(dy,dy))));
+ float grainLevel=footprint+log2(float(textureSize(rockTex,0).x)*.67);
+ vec3 grain=textureLod(rockTex,vMapUv.yx*.67,grainLevel).rgb;
+ float edge=smoothstep(.18,.87,vColor.r+grain.g*.44-.09);
  vec3 grit=vec3(0.),large=vec3(0.);
- if(edge>0.&&vColor.r<1.)grit=textureGrad(trailTex,vMapUv*1.26,dx*1.26,dy*1.26).rgb;
- if(edge<1.)large=textureGrad(map,vMapUv.yx*.293,dx.yx*.293,dy.yx*.293).rgb;
+ if(edge>0.&&vColor.r<1.)grit=textureLod(trailTex,vMapUv*1.26,footprint+log2(float(textureSize(trailTex,0).x)*1.26)).rgb;
+ if(edge<1.)large=textureLod(map,vMapUv.yx*.293,footprint+log2(float(textureSize(map,0).x)*.293)).rgb;
  diffuseColor.rgb=mix(diffuseColor.rgb*(.75+large*1.2),mix(grit*1.58,grain*vec3(1.08,.96,.86),smoothstep(.74,1.,vColor.r))*diffuse,edge);
  diffuseColor.rgb*=vColor.b*mix(vec3(.33,.46,.45),vec3(1.),vColor.g);
  `,
