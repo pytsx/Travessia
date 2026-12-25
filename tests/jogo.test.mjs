@@ -7,7 +7,7 @@ import { exit, dist, move, layout, regions } from '../src/mundo.js'
 test('Perfis e modos independentes. Só golpes finais do jogador contam como suas vitórias', () => {
   assert.notEqual(key('Ana', true), key('Ana', false))
   assert.notEqual(key('Ana', false), key('João', false))
-  const s = fresh('Ana Lívia'),
+  const s = fresh('Ana Lívia', true),
     game = new Game(s)
   game.damage(game.mobs[0], 200, 'guia')
   game.damage(game.mobs[1], 200, 'espada')
@@ -66,6 +66,7 @@ test('Percurso das oito regiões com portões, diálogos e escolhas', () => {
       g.use()
       assert.ok(point.taken)
     }
+    if (g.mission.duel) g.damage(g.boss, 5000, 'magia')
     if (g.questNPC) {
       Object.assign(g.p, { x: g.questNPC.x, z: g.questNPC.z })
       g.use()

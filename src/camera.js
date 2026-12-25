@@ -1,4 +1,4 @@
-import { clamp } from './mundo.js'
+import { clamp, nearby } from './mundo.js'
 
 // Sweep the camera from the eyes, never from the previous camera position.
 // Solid footprints also cover the trunks and the gate posts.
@@ -7,7 +7,7 @@ export function boom(game, dx, dy, dz) {
     eye = game.eye(p)
   let end = 1
   const planar = dx * dx + dz * dz
-  for (const o of obstacles) {
+  for (const o of nearby(obstacles, p, Math.max(Math.abs(dx), Math.abs(dz)) + 0.23)) {
     const x = p.x - o.x,
       z = p.z - o.z,
       r = o.r + 0.23

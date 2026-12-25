@@ -2,7 +2,8 @@ import { boom } from './camera.js'
 import * as T from 'three'
 import { Art, dispose, PI } from './arte.js'
 import { makeLevel } from './cenarios.js'
-import { hands, model } from './personagens.js'
+import { Cast } from './elenco.js'
+import { hands } from './personagens.js'
 import { angle, ground, clamp, turn } from './mundo.js'
 
 const palette = { holy: '#ffdf8c', ice: '#6cdcff', fire: '#ff892f', enemy: '#ff331a' }
@@ -73,6 +74,21 @@ export class View {
     }
   }
   build(g) {
+    // A retry keeps the world, shaders, terrain and actor pools resident.
+    if (
+      this.game === g &&
+      this.builtField === g.field &&
+      this.builtQuality === this.settings.quality
+    ) {
+      this.cast.hero.actor = g.p
+      this.cast.friends.forEach((s, i) => (s.actor = g.friends[i]))
+      this.pool.length = 0
+      this.novaT = 0
+      this.arm = 1
+      return
+    }
+    this.builtField = g.field
+    this.builtQuality = this.settings.quality
     const shared = new Set([
       this.tex.sky,
       this.tex.light,
@@ -82,6 +98,7 @@ export class View {
       ...this.tex.armor,
     ])
     if (this.scene) {
+      this.cast.restore()
       dispose(this.scene, shared)
       dispose(this.weapons, shared)
     }
@@ -95,16 +112,14 @@ export class View {
     key.position.set(-4, 6, 3)
     this.weapons.add(key)
     this.animateLevel = makeLevel(scene, art, g, this.gl.shadowMap.enabled)
-    const start = scene.children.length
     this.arm = 1
-    this.models = [g.p, ...g.friends, ...g.mobs].map((m) => ({
-      m,
-      run: model(scene, art, m, g.field),
-    }))
-    this.animateActors = art.dynamic(scene, scene.children.slice(start))
+    this.cast = new Cast(scene, art, g)
     this.hands = hands(art, this.weapons)
     this.animateHands = art.dynamic(this.weapons, this.weapons.children.slice(2))
     this.projectiles = new Map()
+    // A fixed light budget avoids compiling a new shader for every bolt count.
+    this.spellLight = new T.PointLight(0xffffff, 0, 3)
+    scene.add(this.spellLight)
     this.pool = []
     this.age = 0
     this.novaT = 0
@@ -163,6 +178,8 @@ export class View {
         })
         this.projectiles.delete(item)
       }
+    this.spellLight.intensity = 0
+    let closest = Infinity
     for (const b of live) {
       let m = this.projectiles.get(b)
       if (!m) {
@@ -172,15 +189,26 @@ export class View {
         } else {
           m = a.mesh(this.scene, 'ball', '!' + palette[b.kind], b.x, b.y, b.z, 0.149)
           a.glow(m, palette[b.kind], 0, 0, 0, 16, 1)
-          m.add(new T.PointLight(palette[b.kind], 3.4, 3))
         }
         this.projectiles.set(b, m)
       }
       if (b.r) m.material.uniforms.charge.value = 1 - b.life / 1.65
       else {
         m.position.set(b.x, b.y, b.z)
+        const d = m.position.distanceToSquared(this.cam.position)
+        if (d < closest) {
+          closest = d
+          this.spellLight.position.copy(m.position)
+          this.spellLight.color.set(palette[b.kind])
+          this.spellLight.intensity = 3.4
+        }
         if (dt > 0) this.sparks({ at: b, kind: b.kind, n: 2 })
       }
+    }
+    if (!this.pool.length && this.novaT <= 0) {
+      this.parts.geometry.setDrawRange(0, 0)
+      this.nova.visible = false
+      return
     }
     this.pool = this.pool.filter((v) => (v.life -= dt) > 0)
     for (const [j, v] of this.pool.entries()) {
@@ -279,17 +307,16 @@ export class View {
       gl = this.gl
     this.camera(dt, film)
     this.animateLevel(t, dt, this.cam)
-    for (const { run, m } of this.models) {
-      const speaking = m !== g.p && m.face === speakFace
-      run(t, speaking ? jaw : 0, speaking, m !== g.p || this.outside)
-    }
+    this.cast.draw(t, this.cam, this.outside, speakFace, jaw)
     this.effects(dt)
-    this.hands(g.p, t)
-    this.animateActors()
-    this.animateHands()
+    const showHands = !this.outside && !film && g.mode === 'play'
+    if (showHands) {
+      this.hands(g.p, t)
+      this.animateHands()
+    }
     gl.clear()
     gl.render(this.scene, this.cam)
-    if (!this.outside && !film && g.mode !== 'dead' && g.mode !== 'talk' && g.i !== 7) {
+    if (showHands) {
       gl.clearDepth()
       gl.render(this.weapons, this.weaponCam)
     }

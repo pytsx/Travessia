@@ -12,7 +12,8 @@ import { AudioDirector } from './audio.js'
 
 const $ = (id) => document.getElementById(id)
 const show = (id, on = true) => {
-  $(id).hidden = !on
+  const el = $(id)
+  if (el.hidden === !!on) el.hidden = !on
 }
 const label = (el, text) => {
   if (el.textContent !== text) el.textContent = text
@@ -618,7 +619,14 @@ function dispatch(type, data) {
       'As marcas e vitórias desta travessia foram guardadas. O que restou do Eco ainda espera por você.',
     )
     stats(game.data)
-    button('Retomar o capítulo', () => begin(game.data), true)
+    button(
+      'Retomar o capítulo',
+      () => {
+        game.load(game.i)
+        game.save()
+      },
+      true,
+    )
     button('Menu principal', home)
   }
   if (type === 'ending') {
@@ -747,6 +755,15 @@ function hud(dt, now) {
     g = game
   label($('place'), acts[g.i] + '  ·  ' + g.region.name)
   label($('task'), g.goal)
+  const pressure = g.mission.pressure
+  show('threat', !g.data.free && pressure)
+  if (!g.data.free && pressure) {
+    const next =
+      g.mobs.length >= pressure.cap
+        ? 'Limite de sombras no campo'
+        : 'Reforços em ' + Math.ceil(g.waves.delay) + ' s'
+    label($('threat'), next + '　·　' + pressure.wave + ' por onda')
+  }
   $('wound').style.opacity = Math.min(0.92, Math.max(0, p.hurt * 2) + (p.hp < 27 ? 0.32 : 0))
   $('cross').classList.toggle('hit', p.hit > 0)
   for (const [id, value] of [
@@ -808,13 +825,15 @@ function hud(dt, now) {
   show('toast', (notice -= dt) > 0)
   const elapsed = (now - levelStart) * 0.001
   const text =
-    elapsed < 8
-      ? 'WASD  mover　·　Mouse  olhar　·　E  interagir　·　Shift  correr'
-      : elapsed < 17
-        ? 'Clique  espada　·　Direito  aparar　·　F  chama　·　Q  gelo　·　R  curar'
-        : elapsed < 24
-          ? 'C  esquivar　·　Espaço  pular　·　M  atlas　·　Tab  mapa　·　V  câmera'
-          : ''
+    !g.data.free && elapsed < 6
+      ? 'Siga o losango e use E. Os inimigos não bloqueiam a passagem.'
+      : elapsed < 8
+        ? 'WASD  mover　·　Mouse  olhar　·　E  interagir　·　Shift  correr'
+        : elapsed < 17
+          ? 'Clique  espada　·　Direito  aparar　·　F  chama　·　Q  gelo　·　R  curar'
+          : elapsed < 24
+            ? 'C  esquivar　·　Espaço  pular　·　M  atlas　·　Tab  mapa　·　V  câmera'
+            : ''
   show('help', !!text && settings.hints && (g.i === 0 || g.data.free))
   label($('help'), text)
 }

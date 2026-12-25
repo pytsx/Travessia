@@ -108,6 +108,31 @@ try {
   await playing()
   assert.equal(await page.evaluate(() => lab.game.data.name), 'Lívia')
   assert.equal(await page.evaluate(() => lab.game.seed), seed)
+  const sceneId = await page.evaluate(() => {
+    const g = lab.game
+    const target = g.target
+    Object.assign(g.p, { x: target.x, z: target.z })
+    g.use()
+    for (let i = 0; i < 90; i++) g.tick(1 / 60)
+    const enemy = g.alive[0]
+    g.p.yaw = Math.atan2(enemy.x - g.p.x, g.p.z - enemy.z)
+    return lab.view.scene.uuid
+  })
+  await wait(() => lab.view.cast.slots.some((s) => s.actor?.awake && s.group.parent))
+  await page.evaluate(() => lab.game.hurt(lab.game.alive[0], 5000, true))
+  await click('Retomar o capítulo')
+  await wait(() => lab.film && document.querySelector('#loading').hidden)
+  assert.deepEqual(
+    await page.evaluate(() => [
+      lab.view.scene.uuid,
+      lab.game.mission.completed,
+      lab.game.alive.length,
+    ]),
+    [sceneId, 1, 0],
+  )
+  await key('Space')
+  await playing()
+  console.log('Reforços visíveis, etapas salvas e cena reutilizada após derrota')
   await key('p')
   await click('Voltar ao menu')
   await page.evaluate(() => {

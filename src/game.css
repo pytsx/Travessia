@@ -510,6 +510,12 @@ kbd {
   font: 600 1.14em var(--title);
   padding-top: 0.4em;
 }
+#threat {
+  font-size: 0.83em;
+  color: #f5ce91;
+  margin-top: 0.42em;
+  letter-spacing: 0.035em;
+}
 #tip {
   top: 5vh;
   right: 3vw;

@@ -342,6 +342,16 @@ export function makeLevel(scene, a, game, high) {
       mesh(rune, 'box', '#ffe6ae', 0, 0, 0, 0.48, 0.58, 0.04)
       for (let j = 0; j < 6; j++)
         mesh(rune, 'box', '#774630', 0, 0.17 - j * 0.062, 0.025, 0.34, 0.012, 0.012)
+    } else if (i === 3) {
+      for (let j = -1; j <= 1; j++) {
+        const link = mesh(rune, 'ring', brass, 0, j * 0.32, 0, 0.15, 0.25, 0.15)
+        link.rotation.y = j * 1.34
+      }
+    } else if (i === 6) {
+      mesh(rune, 'ball', '!#83d9ff', 0, 0, 0, 0.26)
+      mesh(rune, 'ring', brass, 0, 0, 0, 0.36).rotation.x = 1.25
+    } else if (i === 0) {
+      mesh(rune, 'spike', '!#ff8338', 0, 0, 0, 0.18, 0.61, 0.18)
     } else mesh(rune, 'diamond', c, 0, 0, 0, 0.21, 0.41, 0.21)
     a.glow(rune, c.slice(1), 0, 0, 0, 2.8)
     return { it, root, rune }
@@ -373,26 +383,41 @@ export function makeLevel(scene, a, game, high) {
     arr[k + 1] += game.field.height(arr[k], arr[k + 2])
   }
   motes.setAttribute('position', new T.BufferAttribute(arr, 3))
-  scene.add(
-    new T.Points(
-      motes,
-      new T.PointsMaterial({
-        color: i === 3 ? 0xe1fcff : bright ? 0xffeaac : 0xff9a46,
-        size: 0.079,
-        map: a.tex.light,
-        transparent: true,
-        blending: T.AdditiveBlending,
-        depthWrite: false,
-      }),
-    ),
-  )
+  // Static vertex buffers. Drift and height wrapping run on the GPU.
+  const clock = { value: 0 }
+  const dust = new T.PointsMaterial({
+    color: i === 3 ? 0xe1fcff : bright ? 0xffeaac : 0xff9a46,
+    size: 0.079,
+    map: a.tex.light,
+    transparent: true,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+  })
+  dust.onBeforeCompile = (shader) => {
+    shader.uniforms.time = clock
+    shader.vertexShader =
+      'uniform float time;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+    vec3 transformed=position;
+    transformed.x+=${i === 2 ? 'mod(time*4.7+56.,112.)-56.' : '.31*sin(position.z*8.+time)'};
+    transformed.x=mod(transformed.x+56.,112.)-56.;
+    transformed.y+=mod(position.y+time*${i === 3 ? '-1.2' : '.48'},16.)-mod(position.y,16.);
+   `,
+      )
+  }
+  const particles = new T.Points(motes, dust)
+  particles.frustumCulled = false
+  scene.add(particles)
   const animate = (t, dt, camera) => {
     relic.visible = !game.star.taken
     relic.rotation.y = t * 1.48
     relic.rotation.z = 0.22 * Math.cos(t * 1.62)
     relic.position.y = ground(game.field, game.star.x, game.star.z) + 1.15 + Math.sin(t * 2.4) * 0.18
     sky.animate(t)
-    water(t)
+    for (const cull of sky.ridges) cull(camera)
+    water(t, camera)
     vegetation(t, camera)
     glow.position.copy(camera.position)
     glow.position.y -= 0.42
@@ -402,7 +427,7 @@ export function makeLevel(scene, a, game, high) {
       f.flameMesh.scale.y = 0.67 + Math.sin(t * 9 + f.x) * 0.115 + Math.sin(t * 21 + f.z) * 0.082
       f.halo.material.opacity = 0.64 + 0.28 * f.flameMesh.scale.y
     }
-    const sorted = [...fires].sort((a, b) => a.dist - b.dist)
+    const sorted = fires.sort((a, b) => a.dist - b.dist)
     lights.forEach((l, j) => {
       const f = sorted[j]
       l.position.set(f.x, f.y, f.z)
@@ -414,20 +439,11 @@ export function makeLevel(scene, a, game, high) {
     })
     doorGlow.material.opacity = game.data.free || game.target === exit ? 0.95 : 0.28
     for (const { it, root, rune } of pickups) {
-      root.visible = !it.taken
+      root.visible = !game.items[it.id].taken
       rune.position.y = 1.52 + 0.12 * Math.sin(t * 2 + it.id)
       rune.rotation.y = t * 1.41
     }
-    for (let k = 0; k < arr.length; k += 3) {
-      arr[k] += (i === 2 ? 4.7 : Math.sin(k + t) * 0.31) * dt
-      arr[k + 1] += (i === 3 ? -1.2 : 0.48) * dt
-      if (arr[k] > 56) arr[k] = -56
-      const bottom = game.field.bed(arr[k], arr[k + 2])
-      if (arr[k + 1] > bottom + 16) arr[k + 1] = bottom
-      if (arr[k + 1] < bottom) arr[k + 1] = bottom + 16
-    }
-    motes.attributes.position.needsUpdate = true
+    clock.value = t
   }
-
   return animate
 }

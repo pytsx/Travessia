@@ -1,3 +1,4 @@
+import { sectors } from './setores.js'
 import { noise } from './relevo.js'
 import * as T from 'three'
 import { random } from './mundo.js'
@@ -73,9 +74,10 @@ export function skyDome(scene, tex, game, zenith, fog) {
   sky.frustumCulled = false
   sky.renderOrder = 100
   scene.add(sky)
-  mountains(scene, game, fog, uniforms.horizon.value)
+  const ridges = mountains(scene, game, fog, uniforms.horizon.value)
   return {
     uniforms,
+    ridges,
     animate: (t) =>
       (uniforms.drift.value = (game.seed % 4096) / 4096 + t * (game.i === 2 ? 0.006 : 0.00092)),
   }
@@ -86,6 +88,7 @@ export function skyDome(scene, tex, game, zenith, fog) {
 function mountains(scene, game, fog, horizon) {
   const rng = random(game.seed ^ 0x71c8),
     n = 512
+  const ranges = []
   for (let layer = 0; layer < 2; layer++) {
     const field = noise(game.seed + layer * 231)
     const geo = new T.BufferGeometry(),
@@ -138,5 +141,7 @@ function mountains(scene, game, fog, horizon) {
     )
     ridge.name = 'Cordilheira'
     scene.add(ridge)
+    ranges.push(sectors(ridge, n, rows, 16, rows, true))
   }
+  return ranges
 }

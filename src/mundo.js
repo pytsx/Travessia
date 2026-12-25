@@ -10,13 +10,19 @@ export const regions = [
     guide: 0,
     scene: ['v0', 'v1'],
     lore: 'Uma loba, um leão e uma onça fecham a subida. O poeta enviado por Beatriz conhece outra via.',
-    objective: 'Vença as três feras',
+    threats: ['onça', 'leão', 'loba'],
+    objective: 'Acenda os três faróis',
     spawns: [
       ['onça', -2, 4],
       ['leão', 5, -4],
       ['loba', -4, -11],
     ],
-    items: [],
+    action: 'Acender o farol',
+    items: [
+      [-3, 12],
+      [4, 1],
+      [-3, -11],
+    ],
     exit: 'Descer ao Aqueronte',
   },
   {
@@ -28,6 +34,7 @@ export const regions = [
     scene: ['v2', 'v3'],
     stranger: [2, 0, -13],
     lore: 'Dois passageiros atenderam pelo seu nome. Caronte se recusa a levar um vivo antes de saber quem respondeu primeiro.',
+    threats: ['guarda', 'arauto'],
     objective: 'Rompa os lacres do cais',
     items: [
       [-6, 8],
@@ -52,6 +59,7 @@ export const regions = [
     scene: ['v4', 'v5'],
     stranger: [3, 0, -12],
     lore: 'Um livro, duas pessoas que liam juntas. A tempestade arrasta as palavras que Francesca ainda tenta dizer.',
+    threats: ['arauto', 'loba', 'guarda'],
     objective: 'Reúna as páginas no vento',
     items: [
       [8, 8],
@@ -76,8 +84,15 @@ export const regions = [
     guide: 0,
     scene: ['v6', 'v7'],
     lore: 'As asas do prisioneiro congelam o lago. O carcereiro traz no elmo o som da sua própria voz.',
-    objective: 'Vença o Carcereiro',
-    items: [],
+    threats: ['guarda', 'arauto'],
+    boss: 'Carcereiro',
+    objective: 'Quebre as três correntes',
+    action: 'Quebrar a corrente',
+    items: [
+      [4, 11],
+      [-5, -2],
+      [3, -12],
+    ],
     spawns: [
       ['Carcereiro', 0, -6],
       ['guarda', -7, 4],
@@ -93,6 +108,8 @@ export const regions = [
     guide: 0,
     scene: ['v8', 'v9'],
     lore: 'Virgílio viu de novo as estrelas. O caminho pesa sete vezes sobre a sua testa. A cada marca, escolha o que deixar para trás.',
+    threats: ['guarda', 'loba', 'arauto'],
+    ordered: true,
     objective: 'Apague as sete marcas',
     items: [
       [-3, 13],
@@ -119,6 +136,9 @@ export const regions = [
     guide: 1,
     scene: ['b0', 'b1'],
     lore: 'Virgílio se foi. No jardim, duas fontes nascem da mesma água. O Lete apaga a memória da falta. O Eunoé recorda o bem.',
+    threats: ['loba', 'onça'],
+    ordered: true,
+    prompts: ['Beba do Lete', 'Beba do Eunoé'],
     objective: 'Beba do Lete',
     items: [
       [-9, 4],
@@ -137,8 +157,16 @@ export const regions = [
     guide: 1,
     scene: ['b2', 'b3'],
     lore: 'Nas órbitas de luz, o Eco aprendeu a erguer a sua espada. Enfrente o hábito que o devolve a ele.',
-    objective: 'Derrote o Eco',
-    items: [],
+    threats: ['arauto', 'guarda'],
+    boss: 'Eco',
+    objective: 'Sintonize as quatro esferas',
+    action: 'Sintonizar a esfera',
+    items: [
+      [-4, 12],
+      [4, 4],
+      [-5, -4],
+      [3, -12],
+    ],
     spawns: [
       ['Eco', 0, -6],
       ['arauto', -9, -4],
@@ -154,6 +182,7 @@ export const regions = [
     guide: 4,
     scene: ['b4', 'b5'],
     lore: 'Bernardo espera ao pé da rosa branca. Entre três círculos de luz, um rosto enfim responde pelo seu nome.',
+    threats: ['guarda', 'arauto'],
     objective: 'Contemple os três círculos',
     items: [
       [-6, 5],
@@ -168,7 +197,7 @@ export const regions = [
 ]
 export const marks = ['Orgulho', 'Inveja', 'Ira', 'Preguiça', 'Avareza', 'Gula', 'Luxúria']
 export const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
-export const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
+export const dist = (a, b) => Math.sqrt((a.x - b.x) ** 2 + (a.z - b.z) ** 2)
 export const angle = (a, b) => Math.atan2(b.x - a.x, a.z - b.z)
 export const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 export const ground = (field, x, z) => field.height?.(x, z) ?? 0
@@ -180,7 +209,15 @@ export function random(seed) {
 }
 export const exit = { x: 0, z: -43 }
 export const start = 43
+// Only the latest generation of each chapter stays resident. Dynamic state
+// (items, star and actors) belongs to the new visit, never to the cache.
+const maps = []
 export function layout(i, seed = newSeed()) {
+  let map = maps[i]
+  if (map?.seed !== seed) map = maps[i] = generate(i, seed)
+  return { ...map, items: map.items.map((o) => ({ ...o })), star: { ...map.star } }
+}
+function generate(i, seed) {
   const rng = random(seed ^ 0x37fa4123),
     field = relief(i, seed)
   const region = regions[i]
@@ -258,17 +295,50 @@ export function layout(i, seed = newSeed()) {
       Math.abs(x) < limit + 2 && Math.abs(z) < limit + 2,
     )
   }
+  indexObstacles(obstacles)
   return { field, seed, items, obstacles, scenery, star, spawns, stranger }
 }
 
+// Expanded cells contain every candidate for a short segment starting
+// inside them. Preserve insertion order for the sliding collision solver.
+const index = new WeakMap()
+function indexObstacles(obs) {
+  const grid = (margin, size) => {
+    const width = 128 / size
+    const cells = Array.from({ length: width * width }, () => [])
+    for (const o of obs) {
+      const pad = o.r + margin
+      for (
+        let z = Math.max(0, Math.floor((o.z - pad + 64) / size));
+        z <= Math.min(width - 1, Math.floor((o.z + pad + 64) / size));
+        z++
+      ) {
+        for (
+          let x = Math.max(0, Math.floor((o.x - pad + 64) / size));
+          x <= Math.min(width - 1, Math.floor((o.x + pad + 64) / size));
+          x++
+        )
+          cells[z * width + x].push(o)
+      }
+    }
+    return cells
+  }
+  index.set(obs, [grid(1.5, 4), grid(5, 4), grid(16, 8)])
+}
+export function nearby(obs, p, r = 1.5) {
+  const grids = index.get(obs)
+  if (!grids || Math.abs(p.x) >= 64 || Math.abs(p.z) >= 64 || r > 16) return obs
+  if (r > 5) return grids[2][Math.floor((p.z + 64) / 8) * 16 + Math.floor((p.x + 64) / 8)]
+  return grids[r <= 1.5 ? 0 : 1][Math.floor((p.z + 64) / 4) * 32 + Math.floor((p.x + 64) / 4)]
+}
 // Circular footprints, swept substeps and tangential sliding along contact normals.
 export function move(field, obstacles, b, dx, dz) {
-  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.22)),
+  const steps = dx * dx + dz * dz <= 0.22 * 0.22 ? 1 : Math.ceil(Math.sqrt(dx * dx + dz * dz) / 0.22),
     r = b.r
   for (let j = 0; j < steps; j++) {
     b.x += dx / steps
     b.z += dz / steps
-    for (const o of obstacles) {
+    for (const o of nearby(obstacles, b)) {
       if (Math.abs(b.x - o.x) > o.r + r || Math.abs(b.z - o.z) > o.r + r) continue
       const d = dist(b, o)
       if (d >= r + o.r) continue
@@ -284,10 +354,13 @@ export function move(field, obstacles, b, dx, dz) {
 export function blocked(obs, a, b, r = 0.06) {
   const x = b.x - a.x,
     z = b.z - a.z
-  return obs.some((o) => {
-    const t = clamp(((o.x - a.x) * x + (o.z - a.z) * z) / (x * x + z * z || 1), 0, 1)
-    return (a.x + x * t - o.x) ** 2 + (a.z + z * t - o.z) ** 2 < (o.r + r) ** 2
-  })
+  const candidates = nearby(obs, a, Math.max(Math.abs(x), Math.abs(z)) + r)
+  const denom = x * x + z * z || 1
+  for (const o of candidates) {
+    const t = clamp(((o.x - a.x) * x + (o.z - a.z) * z) / denom, 0, 1)
+    if ((a.x + x * t - o.x) ** 2 + (a.z + z * t - o.z) ** 2 < (o.r + r) ** 2) return true
+  }
+  return false
 }
 
 // A secondary route across all regions. Its progress survives repopulating free mode.

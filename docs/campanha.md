@@ -18,13 +18,13 @@ Cada capítulo condensa episódios. A espada, os feitiços, os lacres, os vultos
 
 | Capítulo | Base literária | Ação e virada |
 | --- | --- | --- |
-| I · Selva Escura | Inferno I–II | Virgílio atende ao pedido de Beatriz. Enfrente três manifestações das feras que bloquearam a colina. Ao vencer, a única porta aberta desce. |
+| I · Selva Escura | Inferno I–II | Virgílio atende ao pedido de Beatriz. Acenda os três faróis enquanto as feras perseguem você. Ao acender o último, a única porta aberta desce. |
 | II · Aqueronte | Inferno III | Caronte ouve duas respostas para o mesmo nome. Quebre os lacres do cais sob ataque. O duplo embarca junto. |
 | III · O vendaval | Inferno V | Recolha as folhas do livro no vento e escute Francesca. A escolha diante da história dos amantes deixa uma lembrança para o Éden. |
-| IV · Cócito | Inferno XXXI–XXXIV | No lago escorregadio, sob as asas de Lúcifer, derrote o carcereiro do Eco e atravesse o centro da Terra. Lúcifer continua preso. |
+| IV · Cócito | Inferno XXXI–XXXIV | No lago escorregadio, sob as asas de Lúcifer, quebre as três correntes, derrote o Carcereiro do Eco e atravesse o centro da Terra. Lúcifer continua preso. |
 | V · As sete marcas | Purgatório IX–XII e XXVII | Suba carregando sete pesos. A cada marca apagada, sua passada fica mais leve. Virgílio se despede. |
 | VI · Jardim do Éden | Purgatório XXVIII–XXXIII | Beatriz exige uma resposta. Beba das duas fontes na ordem certa e recupere a lembrança de uma escolha. |
-| VII · As esferas | Paraíso I–XXIX | O duplo se revela. Ele imita sua forma preferida de lutar. Alterne a lâmina e os poderes para romper sua defesa. |
+| VII · As esferas | Paraíso I–XXIX | Sintonize as quatro esferas para revelar o Eco e derrote o duplo. Ele imita sua forma preferida de lutar. Alterne a lâmina e os poderes para romper sua defesa. |
 | VIII · Empíreo | Paraíso XXX–XXXIII | Beatriz retorna à rosa. Bernardo orienta o olhar. Aproxime-se da luz, contemple os três círculos e volte com uma história própria. |
 
 O modo livre abre o atlas inteiro desde o primeiro instante e mantém um histórico separado. As cenas usam os mesmos ambientes, personagens e luzes da partida. O português das falas é original. Não foram incorporadas traduções ou ilustrações das edições consultadas.

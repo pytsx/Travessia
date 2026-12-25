@@ -1,3 +1,4 @@
+import { sectors } from './setores.js'
 import { atmosphere } from './ceu.js'
 import * as T from 'three'
 import { extent, resolution } from './relevo.js'
@@ -63,7 +64,9 @@ function soil(scene, a, game) {
  `,
       )
   }
-  a.mesh(scene, geo, material, 0, 0, 0).castShadow = false
+  const surface = a.mesh(scene, geo, material, 0, 0, 0)
+  surface.castShadow = false
+  return sectors(surface, n, n, 16, 16)
 }
 function current(scene, a, game, sky) {
   const { field: f, i } = game,
@@ -194,7 +197,11 @@ function crossing(env, a, game) {
   }
 }
 export function landscape(scene, env, a, game, sky) {
-  soil(scene, a, game)
+  const cull = soil(scene, a, game)
   crossing(env, a, game)
-  return current(scene, a, game, sky)
+  const water = current(scene, a, game, sky)
+  return (t, camera) => {
+    water(t)
+    cull(camera)
+  }
 }

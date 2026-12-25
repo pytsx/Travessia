@@ -1,3 +1,4 @@
+import { Mission, Waves } from './missao.js'
 import { newSeed } from './relevo.js'
 import {
   regions,
@@ -108,31 +109,13 @@ export class Game {
       const [face, x, z] = this.stranger
       this.friends.push({ ...actor('friend', x, z), face, still: true })
     }
-    this.mobs = this.spawns
-      .map(([type, x, z], id) => {
-        const [life, speed, damage] = profile[type],
-          boss = life > 200
-        return {
-          ...actor(type, x, z, boss ? 0.85 : 0.43),
-          id,
-          baseX: x,
-          baseZ: z,
-          boss,
-          speed,
-          damage,
-          hp: life,
-          max: life,
-          ranged: type === 'arauto',
-          beast: ['onça', 'leão', 'loba'].includes(type),
-          awake: false,
-          phase: 1,
-          nextBlast: 5,
-          armor: type === 'Eco' ? style(s) : null,
-          repeats: 0,
-          wait: 1 + id * 0.35,
-        }
-      })
-      .filter((e) => !level.dead.includes(e.id))
+    this.mission = new Mission(this)
+    this.mobs = s.free
+      ? this.spawns
+          .map(([type, x, z], id) => this.enemy(type, x, z, id))
+          .filter((m) => !level.dead.includes(m.id))
+      : []
+    this.waves = s.free ? null : new Waves(this)
     this.shots = []
     this.warnings = []
     this.mode = s.free ? 'play' : 'intro'
@@ -140,6 +123,32 @@ export class Game {
     this.step = 0.28
     this.entered = 0
     this.send('level', i)
+  }
+  enemy(type, x, z, id) {
+    const [life, speed, damage] = profile[type],
+      boss = life > 200
+    return {
+      ...actor(type, x, z, boss ? 0.85 : 0.43),
+      id,
+      baseX: x,
+      baseZ: z,
+      boss,
+      speed,
+      damage,
+      hp: life,
+      max: life,
+      ranged: type === 'arauto',
+      beast: ['onça', 'leão', 'loba'].includes(type),
+      awake: false,
+      travel: null,
+      firing: false,
+      fall: 0,
+      phase: 1,
+      nextBlast: 5,
+      armor: type === 'Eco' ? style(this.data) : null,
+      repeats: 0,
+      wait: 1 + (id % 5) * 0.35,
+    }
   }
   get alive() {
     return this.mobs.filter((m) => m.hp > 0)
@@ -151,30 +160,18 @@ export class Game {
     return this.friends.find((f) => f.face === this.region.talk)
   }
   get ready() {
-    return this.items.every((it) => it.taken) && (![0, 3, 6].includes(this.i) || !this.alive.length)
+    return this.mission.itemsDone && !this.mission.duel
   }
   get target() {
-    if (this.data.free) return null
-    if (!this.ready) {
-      const rest = this.items.filter((it) => !it.taken)
-      if (rest.length) return [4, 5].includes(this.i) ? rest[0] : this.nearest(rest)
-      return this.nearest(this.alive)
-    }
-    if (this.questNPC && !this.level.heard) return this.questNPC
-    return exit
+    return this.data.free ? null : this.mission.target
   }
   get goal() {
-    if (this.data.free) return 'Exploração livre'
-    if (this.ready) {
-      if (this.questNPC && !this.level.heard) return 'Fale com ' + names[this.questNPC.face]
-      return this.region.exit
-    }
-    if (this.i === 5 && this.level.taken.length) return 'Beba do Eunoé'
-    if (this.i === 0) return this.region.objective + '  ·  ' + (3 - this.alive.length) + '/3'
-    return (
-      this.region.objective +
-      (this.items.length ? '  ·  ' + this.level.taken.length + '/' + this.items.length : '')
-    )
+    return this.data.free ? 'Exploração livre' : this.mission.label
+  }
+  progress() {
+    this.mission.refresh()
+    this.waves?.progress(this)
+    this.save()
   }
   nearest(arr, a = this.p) {
     return arr.reduce((b, m) => (!b || dist(m, a) < dist(b, a) ? m : b), null)
@@ -264,7 +261,7 @@ export class Game {
       )
       return
     }
-    if (!s.free && [4, 5].includes(this.i) && o !== this.target) {
+    if (!s.free && this.region.ordered && o !== this.target) {
       this.send('toast', this.i === 4 ? 'Siga a próxima marca iluminada' : 'Beba do Lete primeiro')
       return
     }
@@ -278,7 +275,7 @@ export class Game {
     else if (this.i === 4)
       this.send('toast', marks[o.id] + '  ·  ' + (7 - this.level.taken.length) + ' marcas restantes')
     else this.send('toast', it.text + '  ·  ' + this.level.taken.length + '/' + this.items.length)
-    this.save()
+    this.progress()
   }
   answer(choice) {
     if (!choice) return
@@ -288,7 +285,7 @@ export class Game {
       if (choice === 2) this.p.max = this.p.hp = 135 + this.data.stars.length * 4
     }
     this.level.heard = true
-    this.save()
+    this.progress()
   }
   advance() {
     if (this.i === 7) {
@@ -423,13 +420,20 @@ export class Game {
       this.fx('burst', 0.43, 1.37)
       if (player) this.data.kills++
       else this.data.assists++
-      this.level.dead.push(m.id)
+      if (this.data.free || m.boss) this.level.dead.push(m.id)
       this.p.energy = 100
       this.p.hp = Math.min(this.p.max, this.p.hp + 9)
+      if (m.boss && !this.data.free) {
+        this.progress()
+        return
+      }
       if (!this.alive.length) {
         this.warnings = []
         this.shots = this.shots.filter((sh) => sh.kind !== 'enemy')
-        if (this.i === 0 || this.i === 3) this.say(memory(this.data, 'count'), this.guide.face, true)
+        if (!this.data.free) {
+          if (player && this.data.kills % 5 === 0) this.say(memory(this.data, 'count'))
+        } else if (this.i === 0 || this.i === 3)
+          this.say(memory(this.data, 'count'), this.guide.face, true)
         else if (this.guide.face === 0 || this.guide.face === 1)
           this.say(this.guide.face ? 'b10' : 'v15')
       } else if (player && this.data.kills % 4 === 0) this.say(memory(this.data, 'count'))
@@ -510,6 +514,7 @@ export class Game {
       }
       return true
     })
+    if (this.waves && this.mission.finished) this.shots.length = 0
     this.warnings = this.warnings.filter((w) => {
       if (w.from.hp <= 0) return false
       w.life -= dt
@@ -554,7 +559,8 @@ export class Game {
   ai(dt) {
     const p = this.p,
       g = this.guide
-    for (const a of [...this.friends, ...this.mobs]) {
+    for (let j = 0; j < this.friends.length + this.mobs.length; j++) {
+      const a = j < this.friends.length ? this.friends[j] : this.mobs[j - this.friends.length]
       gravity(a, dt)
       a.moving = 0
       a.age += dt
@@ -634,7 +640,7 @@ export class Game {
         if (g.face === 1) this.say('b7')
       }
       const reach = a.boss ? 3.15 : 1.89,
-        clear = !blocked(this.obstacles, a, p)
+        clear = d < 18 && !blocked(this.obstacles, a, p)
       const spell = a.ranged || (a.boss && d > reach && d < 15)
       if (a.wind > 0) {
         a.wind -= dt
@@ -654,7 +660,8 @@ export class Game {
       } else if (!clear || d > (a.ranged ? 8 : reach * 0.88)) {
         this.walk(a, p, a.speed, dt)
       } else if (a.ranged && d < 5) this.walk(a, { x: a.x * 2 - p.x, z: a.z * 2 - p.z }, a.speed, dt)
-      for (const b of [p, ...this.mobs]) {
+      for (let k = -1; k < this.mobs.length; k++) {
+        const b = k === -1 ? p : this.mobs[k]
         if (b === a || b.hp <= 0) continue
         const gap = dist(a, b),
           r = a.r + b.r + 0.19
@@ -674,6 +681,7 @@ export class Game {
     this.time += dt
     this.quiet -= dt
     this.entered += dt
+    this.waves?.tick(this, dt)
     if (this.entered - dt < 0.22 && this.entered >= 0.22) {
       const topic = this.i === 5 && this.data.choices[2] ? 'past' : 'arrival'
       this.say(memory(this.data, topic))

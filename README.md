@@ -7,6 +7,14 @@ Você acorda perdido numa selva. Na margem do Aqueronte, o barqueiro escuta duas
 
 Jogo curto de fantasia em primeira pessoa para teclado e mouse. A travessia condensa o poema de Dante Alighieri em oito capítulos. O [estudo literário e roteiro](docs/campanha.md) indica os cantos que inspiraram cada região e as liberdades da adaptação.
 
+## A campanha na versão 1.6
+
+Os oito mapas seguem o mesmo contrato de missão em [missao.js](src/missao.js). Cada marco, decisão ou chefe obrigatório vale uma etapa. O indicador mostra o objetivo atual e a próxima onda. Conclua as etapas para liberar a saída. É possível atravessar os seis mapas sem chefe sem matar nenhum inimigo.
+
+Os reforços só aparecem durante o jogo ativo, com a primeira onda prevista para três segundos após a abertura. Conforme as etapas avançam, o intervalo cai de 12 para 4 segundos e as ondas crescem de um para até três inimigos. Avançar antecipa a próxima onda. O limite simultâneo cresce de dois até o máximo de sete. Os inimigos comuns voltam mesmo se você limpar a área.
+
+Em Cócito, quebre três correntes e derrote o Carcereiro. Nas Esferas, sintonize quatro esferas e derrote o Eco. Os reforços continuam nas duas fases do combate. Quando a missão termina, as sombras restantes e seus ataques desaparecem. Retomar o capítulo preserva as etapas completas. O modo livre mantém os encontros fixos e o atlas desbloqueado.
+
 ## Jogar no Windows
 
 1. Abra a [lista de builds](https://github.com/pytsx/divina-comedia/actions/workflows/jogo.yml) e escolha uma execução verde da branch main. Baixe o artefato **Divina-Comedia** com uma conta do GitHub.
@@ -63,7 +71,7 @@ A câmera seleciona três níveis de detalhe das árvores e arbustos e dois para
 - A campanha tem cenas em tempo real, conversas, aliados que lutam e curam, vento, gelo, a subida com as sete marcas, o Carcereiro e o Eco. O último chefe aprende sua preferência entre lâmina e magia. Alterne as duas para superar a resistência.
 - Há uma estrela escondida em cada região. Cada uma acrescenta quatro pontos à vida máxima. Pergunte aos guias onde procurá-las.
 - O modo livre abre o atlas inteiro. A viagem entre regiões é feita pelo atlas ou pela passagem no fim da área. É possível renovar os confrontos sem perder estrelas.
-- O nome separa os perfis no armazenamento local do navegador. Campanha e modo livre têm históricos independentes. O jogo salva capítulos, decisões, estrelas, objetos, inimigos vencidos e estatísticas. Ao voltar, você reaparece na entrada da região. A posição exata e a vida de um inimigo ferido não são salvas.
+- O nome separa os perfis no armazenamento local do navegador. Campanha e modo livre têm históricos independentes. O jogo salva capítulos, decisões, estrelas, objetos, chefes vencidos e estatísticas. Ao voltar, você reaparece na entrada da região. A posição exata e a vida de um inimigo ferido não são salvas.
 - Para preservar o histórico, use o mesmo perfil do navegador e mantenha o HTML no mesmo caminho. Limpar os dados locais, trocar de navegador, mover o arquivo ou usar navegação privada pode tornar o progresso indisponível.
 
 ## Voz, arte e execução
@@ -102,3 +110,8 @@ A suíte de lógica percorre os oito capítulos a pé, simula combates, testa os
 | tools/build.mjs | Empacotamento do HTML autônomo |
 
 Os avisos de terceiros estão em [docs/licencas](docs/licencas) e no menu Créditos. Three.js é distribuído sob MIT. As fontes Cinzel e Inter usam a SIL Open Font License. A malha base do MediaPipe usa Apache 2.0. O worker integra Piper WASM, eSpeak NG (GPL v3 ou posterior) e ONNX Runtime. Veja as [fontes e atribuições](docs/licencas/Componentes.txt). A licença do meSpeak se aplica à versão 1.0.
+
+
+## Medir o custo da simulação
+
+Execute `node tools/desempenho.mjs . 2` e repita substituindo o ponto pelo caminho de uma cópia da versão anterior. O segundo argumento seleciona o mapa de 0 a 7. O teste usa o modo livre para comparar os mesmos encontros, semente 234890 e sete medições após aquecimento. Mostra a mediana do tempo de CPU por operação em microssegundos. O reinício usa o mapa já carregado. As medições excluem renderização, áudio e interface e não representam o FPS do jogo.
