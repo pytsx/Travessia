@@ -1,0 +1,94 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from '@travessia/engine/three'
+import { rigidScenery, batchHalos, Display } from '@travessia/engine/graphics'
+
+test('Planos locais preservam todas as caixas visíveis com rotação, escala e câmeras alternadas', () => {
+  const scene = new T.Scene(),
+    root = new T.Group(),
+    geometry = new T.BoxGeometry(2, 0.25, 1)
+  const batch = new T.InstancedMesh(geometry, new T.MeshBasicMaterial(), 99)
+  batch.castShadow = true
+  root.add(batch)
+  scene.add(root)
+  const m = new T.Matrix4()
+  for (let i = 0; i < batch.count; i++) {
+    m.makeRotationY(i * 0.3).setPosition(
+      (i % 11) * 3 - 15,
+      Math.sin(i),
+      Math.floor(i / 11) * 5 - 20,
+    )
+    batch.setMatrixAt(i, m)
+  }
+  const all = batch.instanceMatrix.array.slice()
+  rigidScenery(scene, root)
+  assert.ok(!batch.userData.staticShadow)
+  const cam = new T.PerspectiveCamera(58, 1.7, 0.08, 55)
+  const frustum = new T.Frustum(),
+    vp = new T.Matrix4(),
+    box = new T.Box3()
+  for (let k = 0; k < 54; k++) {
+    root.rotation.set(0.02 * k, 0.23 * k, 0.008 * k)
+    root.scale.set(0.65 + k * 0.01, 1.3, 1.8)
+    root.position.set(8 * Math.sin(k), 0, -6)
+    scene.updateMatrixWorld()
+    cam.position.set(8 * Math.cos(k), 3, 7)
+    cam.lookAt(0, 0, k % 2 ? -20 : 20)
+    cam.updateMatrixWorld()
+    frustum.setFromProjectionMatrix(
+      vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
+    )
+    batch.userData.shadowCull(frustum)
+    const expected = []
+    for (let i = 0; i < all.length; i += 16) {
+      box.copy(geometry.boundingBox).applyMatrix4(m.fromArray(all, i))
+      const corners = Array.from({ length: 8 }, (_, j) =>
+        new T.Vector3(
+          j & 1 ? box.max.x : box.min.x,
+          j & 2 ? box.max.y : box.min.y,
+          j & 4 ? box.max.z : box.min.z,
+        ).applyMatrix4(batch.matrixWorld),
+      )
+      if (frustum.planes.every((p) => corners.some((c) => p.distanceToPoint(c) >= -1e-5)))
+        expected.push(...all.slice(i, i + 16))
+    }
+    assert.deepEqual([...batch.instanceMatrix.array.slice(0, batch.count * 16)], expected)
+  }
+})
+test('Luzes aditivas fixas compartilham lote sem incorporar fumaça ou sprites girados', () => {
+  const root = new T.Group(),
+    map = new T.Texture()
+  for (let i = 0; i < 60; i++) {
+    const s = new T.Sprite(
+      new T.SpriteMaterial({ map, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.2 }),
+    )
+    s.position.set(i, 3, 0)
+    root.add(s)
+  }
+  root.children[0].material.blending = T.NormalBlending
+  root.children[1].material.rotation = 1
+  batchHalos(root)
+  assert.equal(root.children.length, 3)
+  assert.equal(root.children[2].count, 58)
+  assert.equal(root.children[2].material.map, map)
+  assert.equal(root.children[2].instanceMatrix.array[12], 2)
+})
+test('Pré-aquecimento restaura o alvo anterior e libera o temporário mesmo em erro', () => {
+  const previous = {},
+    targets = []
+  let released = false
+  const gl = {
+    getRenderTarget: () => previous,
+    setRenderTarget: (t) => targets.push(t),
+    clear() {
+      targets[0].addEventListener('dispose', () => (released = true))
+      throw Error('simulado')
+    },
+  }
+  assert.throws(
+    () => Display.prototype.prime.call({ gl }, new T.Scene(), new T.PerspectiveCamera()),
+    /simulado/,
+  )
+  assert.equal(targets.at(-1), previous)
+  assert.ok(released)
+})

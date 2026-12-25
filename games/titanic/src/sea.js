@@ -2,6 +2,7 @@ import { passengers } from './survivors.js'
 import * as T from '@travessia/engine/three'
 import {
   Display,
+  rigidScenery,
   daylight,
   weather,
   atmosphereDome,
@@ -17,44 +18,47 @@ import { yard } from '../assets/yard.js'
 function icebergs(scene) {
   const rnd = random(1912)
   const geo = new T.DodecahedronGeometry(1, 1)
-  const chunks = [],
+  const rocks = new T.Group(),
     light = new T.Color('#dcffff'),
     dark = new T.Color('#295780')
-  for (const { x, z, r } of ice) {
+  const mat = new T.MeshPhongMaterial({ flatShading: true, vertexColors: true, shininess: 45 })
+  for (let j = 0; j < 4; j++) {
+    const stone = geo.clone(),
+      pos = stone.attributes.position,
+      colors = []
+    for (let k = 0; k < pos.count; k++) {
+      const u = pos.getX(k),
+        v = pos.getY(k),
+        w = pos.getZ(k)
+      const h = v * (0.85 + 0.32 * Math.cos(u * 5 + w * 7 + j))
+      pos.setXYZ(k, u + 0.21 * v, h, w)
+      colors.push(
+        ...dark
+          .clone()
+          .lerp(light, Math.min(1, Math.max(0, h + 0.14)))
+          .toArray(),
+      )
+    }
+    stone.computeVertexNormals()
+    stone.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+    const part = new T.InstancedMesh(stone, mat, ice.length)
+    part.castShadow = part.receiveShadow = true
+    rocks.add(part)
+  }
+  const m = new T.Object3D()
+  // Preserve the original random sequence and the four deformations per berg.
+  for (const [i, { x, z, r }] of ice.entries()) {
     for (let j = 0; j < 4; j++) {
-      const stone = geo.clone(),
-        pos = stone.attributes.position,
-        colors = []
-      for (let k = 0; k < pos.count; k++) {
-        const u = pos.getX(k),
-          v = pos.getY(k),
-          w = pos.getZ(k)
-        const h = v * (0.85 + 0.32 * Math.cos(u * 5 + w * 7 + j))
-        pos.setXYZ(k, u + 0.21 * v, h, w)
-        colors.push(
-          ...dark
-            .clone()
-            .lerp(light, Math.min(1, Math.max(0, h + 0.14)))
-            .toArray(),
-        )
-      }
-      stone.computeVertexNormals()
-      stone.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-      const m = new T.Object3D()
       const size = j ? r * 0.49 : r
       m.position.set(x + (j ? (rnd() - 0.5) * r : 0), -0.37, z + (j ? (rnd() - 0.5) * r : 0))
       m.rotation.y = rnd() * 6.28
       m.scale.set(size, size * (j ? 1.82 : 0.84), size)
       m.updateMatrix()
-      chunks.push(stone.applyMatrix4(m.matrix))
+      rocks.children[j].setMatrixAt(i, m.matrix)
     }
   }
-  const rocks = new T.Mesh(
-    T.mergeGeometries(chunks),
-    new T.MeshPhongMaterial({ flatShading: true, vertexColors: true, shininess: 45 }),
-  )
-  rocks.castShadow = rocks.receiveShadow = true
   scene.add(rocks)
+  rigidScenery(scene, rocks)
 }
 // Only small, non-colliding drift ice streams. Navigation uses permanent bergs.
 function driftIce(scene) {
@@ -172,6 +176,7 @@ export class Sea {
         if (maxRadius < 0.1) o.castShadow = false
       }
     })
+    rigidScenery(scene, this.ship)
     a.glow(this.ship, '#e1f4ff', 38, 18.35, 7, 9, 0.98)
     this.smoke = []
     const rng = random(784)
@@ -185,11 +190,23 @@ export class Sea {
     this.support.rotation.y = Math.PI / 2
     this.support.position.set(-103, 0, 57)
     scene.add(this.support)
+    rigidScenery(scene, this.support)
     this.lean = 0
     this.lastDraw = 0
     this.ready = false
     this.loaded = passengers(scene, a, game).then((update) => {
       this.passengers = update
+      // Use a nearby swimmer to exercise the detailed rig before the first rescue.
+      const p = game.survivors[0]
+      const eye = this.display.cam.clone()
+      eye.position.set(p.x, 1.9, p.z + 9)
+      eye.lookAt(p.x, 0.35, p.z)
+      this.boat.visible = true
+      update({ ...game, boat: { ...game.boat, x: p.x, z: p.z + 9 } }, 0, this.boat, false)
+      this.drift(game.boat, 0, game.climate.state.swell)
+      this.display.prime(scene, eye)
+      this.water.mesh.material.uniforms.mirrorActive.value = 0
+      this.moon.invalidate()
       this.ready = true
     })
     this.signals = Array.from({ length: 3 }, () => ({
@@ -243,6 +260,7 @@ export class Sea {
     scene.add(this.cargo, this.bands)
     icebergs(scene)
     this.drift = driftIce(scene)
+    this.drift(game.boat, 0, game.climate.state.swell)
   }
   draw(g, t, menu, look, third) {
     const cam = this.display.cam,
@@ -256,7 +274,7 @@ export class Sea {
     this.ship.position.set(liner.x, -g.sinking * 6, liner.z)
     this.ship.rotation.z = -0.033 - g.sinking * 0.156
     this.ship.rotation.x = 0.027 + 0.009 * Math.sin(t * 0.3)
-    this.ship.updateMatrixWorld()
+    this.ship.updateWorldMatrix(true, false)
     const search = this.search
     search.position.set(38, 18.35, 7).applyMatrix4(this.ship.matrixWorld)
     search.direction
@@ -295,7 +313,7 @@ export class Sea {
       'YXZ',
     )
     this.wheel.rotation.z = -b.rudder * 1.24
-    this.boat.updateMatrixWorld()
+    this.boat.updateWorldMatrix(true, false)
     const contacts = this.passengers?.(g, t, this.boat, menu) ?? []
     for (let i = 0; i < g.debris.length; i++) {
       const item = g.debris[i],

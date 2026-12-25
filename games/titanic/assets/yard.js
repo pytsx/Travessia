@@ -1,4 +1,4 @@
-import { alloy } from '@travessia/engine/graphics'
+import { alloy, batchHalos } from '@travessia/engine/graphics'
 import { handhold } from '../src/handholds.js'
 import * as T from '@travessia/engine/three'
 import { canvas, group, instance, hullGeometry } from '@travessia/engine/graphics'
@@ -187,6 +187,7 @@ export function yard() {
       }
     }
     for (const h of [32.9, 31.8, 30.7]) line(p, iron, [-51, h, 0], [47, h, 0], 0.022)
+    batchHalos(p)
     instance(p)
     return p
   }

@@ -40,3 +40,32 @@ Executar node tools/build.mjs --test e CHROME_BIN=/caminho/chrome node tools/ben
 | Titanic | 134,8 → 102,6 | 233,7 → 216,1 | 40 / 24 → 41 / 24 | 37,3 → 26 | 0,0242 |
 
 Amostra de desenvolvimento antes do ajuste final da capacidade dos lotes. Os PNGs do último quadro mostram a margem e o reflexo do navio preservados. RMSE mede diferença, não preferência. O heap varia com a coleta de lixo e a contagem de recursos não mede VRAM. Os tempos de software não estimam FPS em placa dedicada. Os testes simulam ida e volta por 100 setores, troca de LOD e descarte tardio.
+
+## Picos de quadro • #41
+
+Use rigidScenery(scene, root) depois de montar um conjunto rígido. Tanto o pai quanto a câmera podem se mover. As matrizes individuais, a geometria e a quantidade original de instâncias ficam fixas. Registre cada lote uma vez por cena. A versão staticScenery também permite guardar a profundidade estática. Shaders que deslocam vértices precisam de caixas que englobem todo o deslocamento.
+
+Para uma posição local x e transformação M, a distância orientada tem sinal dado por pᵀMx. Cada lote transforma apenas os seis planos por Mᵀ. Para a caixa de centro c e semieixos e, o raio projetado é |n|·e. Rejeitamos um bloco de até 16 peças quando n·c + d + |n|·e é negativo além da margem. Os planos que aceitam todo o bloco saem da máscara dos filhos. Sombra, reflexo e vista principal sempre partem das matrizes originais. O teste compara 54 poses de 99 instâncias contra os oito cantos de cada caixa.
+
+batchHalos(parent) agrupa sprites aditivos fixos antes do primeiro desenho. Use apenas para filhos diretos sem animação individual, com projeção padrão. A fumaça e as balizas permanecem independentes. Display.prime(scene, camera) desenha uma vista de preparação fora da tela com os materiais reais, antes de liberar o jogo. Isso antecipa parte do custo para o carregamento. Invalide reflexos e sombras após a preparação quando a vista inicial for diferente.
+
+### Medição contra ff68aa1
+
+Compile as duas revisões com node tools/build.mjs --test em pastas separadas. Use o mesmo script atualizado para ambas. Exemplo em Bash com CHROME_BIN apontando para o Chrome local.
+
+```sh
+TRACE=1 node tools/benchmark-world.mjs antes- ../base/dist
+TRACE=1 node tools/benchmark-world.mjs depois- dist
+```
+
+A saída mostra p50, p95, máximo em ms, triângulos e chamadas médias, capturas e variação na contagem de programas. Quatro quadros de preparação e 48 medidos em movimento, resolução fixa 480 × 270, SwiftShader offline e leitura sincronizada. A primeira dupla foi executada na ordem nova/base e a segunda na ordem base/nova. O tempo de carregamento fica fora da amostra.
+
+| Rota | p50 ms | p95 ms | Máximo ms | Chamadas médias |
+|---|---|---|---|---|
+| Titanic A | 120 → 101,9 | 212 → 140,6 | 386,8 → 181,9 | 355 → 265 |
+| Titanic B | 114,1 → 95,5 | 205 → 133,3 | 260,7 → 157 | 355 → 265 |
+| Éden | 285,4 → 267,7 | 454,2 → 409,4 | 543,4 → 496,4 | 246 → 246 |
+
+Em todas as rotas ocorreram 24 capturas de reflexo por 48 quadros. No Titanic o total de programas passou de 26 para 28 na base e ficou em 29 durante a rota nova. Na dupla A, RMSE normalizado das três capturas do Éden igual a zero e do Titanic abaixo de 0,0016. Há pequenas diferenças de composição e arredondamento. O teste não cobre todas as câmeras nem GPUs físicas.
+
+Na dupla B a atualização isolada das matrizes da cena inteira no Titanic caiu de 117 para 52 µs (mediana de 11 lotes após dois de aquecimento). As quatro formas reutilizadas pelos 14 icebergs requerem 79.616 bytes de atributos e matrizes enviados à GPU ante 1.064.448 bytes de atributos expandidos. Essa razão de 13,4× exclui metadados e cópias auxiliares de CPU. A contagem de geometrias do renderizador subiu de 45 para 49, com 26 texturas nas duas revisões. O ganho global por quadro ficou abaixo de 10×.

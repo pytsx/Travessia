@@ -58,6 +58,22 @@ export class Display {
     }
     return !!this.post
   }
+  // Execute real depth, mirror and color draws before play. compileAsync alone
+  // cannot warm driver pipelines specialized by attachment format.
+  prime(scene, camera) {
+    const gl = this.gl,
+      previous = gl.getRenderTarget()
+    const target = new T.WebGLRenderTarget(64, 36, {
+      type: this.post ? T.HalfFloatType : T.UnsignedByteType,
+    })
+    try {
+      gl.setRenderTarget(target)
+      renderWorld(scene, gl, camera, this.quality)
+    } finally {
+      gl.setRenderTarget(previous)
+      target.dispose()
+    }
+  }
   setQuality(profile) {
     this.resize(profile)
   }
@@ -95,7 +111,7 @@ export class Display {
 }
 export { waveTexture } from './ripples.js'
 export { pointLightVolumes, splitInstances } from './lighting.js'
-export { staticScenery } from './scenery.js'
+export { staticScenery, rigidScenery } from './scenery.js'
 export { weather } from './weather.js'
 
 // Metallic props receive direct highlights and a broad sky/ground reflection.

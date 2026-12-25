@@ -125,3 +125,78 @@ export function hullGeometry(l, b, bottom, top) {
   geo.computeVertexNormals()
   return geo
 }
+
+// Collapse fixed, additive, axis-aligned halos on a rigid parent. Keep texture,
+// opacity, fog and projection identical to SpriteMaterial in both cameras.
+export function batchHalos(parent) {
+  let quad
+  const buckets = new Map()
+  for (const o of parent.children) {
+    const m = o.material
+    if (
+      !o.isSprite ||
+      !o.visible ||
+      !m.visible ||
+      !m.map ||
+      m.blending !== T.AdditiveBlending ||
+      m.depthWrite ||
+      m.rotation ||
+      !m.sizeAttenuation ||
+      m.alphaMap ||
+      m.alphaTest ||
+      m.premultipliedAlpha ||
+      o.center.x !== 0.5 ||
+      o.center.y !== 0.5 ||
+      o.children.length
+    )
+      continue
+    const key = [
+      m.map.id,
+      ...m.color.toArray(),
+      m.opacity,
+      m.fog,
+      m.depthTest,
+      m.toneMapped,
+      o.renderOrder,
+      o.layers.mask,
+    ].join('/')
+    if (!buckets.has(key)) buckets.set(key, [])
+    buckets.get(key).push(o)
+  }
+  for (const list of buckets.values()) {
+    if (list.length < 3) continue
+    const first = list[0],
+      { map, color, opacity, fog, depthTest, toneMapped } = first.material
+    const mat = new T.MeshBasicMaterial({
+      map,
+      color,
+      opacity,
+      fog,
+      depthTest,
+      toneMapped,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    })
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `
+        vec4 mvPosition=modelViewMatrix*instanceMatrix[3];
+        mat4 worldTransform=modelMatrix*instanceMatrix;
+        mvPosition.xy+=position.xy*vec2(length(worldTransform[0].xyz),length(worldTransform[1].xyz));
+        gl_Position=projectionMatrix*mvPosition;
+      `,
+      )
+    }
+    const batch = new T.InstancedMesh((quad ??= new T.PlaneGeometry()), mat, list.length)
+    batch.renderOrder = first.renderOrder
+    batch.layers.mask = first.layers.mask
+    list.forEach((o, i) => {
+      o.updateMatrix()
+      batch.setMatrixAt(i, o.matrix)
+      o.removeFromParent()
+    })
+    parent.add(batch)
+  }
+}
