@@ -1,5 +1,6 @@
 import {
   climate,
+  environment,
   castDisc,
   nearby,
   awareness,
@@ -93,6 +94,27 @@ export class Game {
       indexObstacles(this.obstacles)
     }
     this.climate = climate({ hour: [23, 17, 16, 2, 7, 11, 21, 10][i], seed: this.seed })
+    const f = this.field
+    this.environment = environment({
+      saved: level.propSeed === this.seed ? level.props : null,
+      surface: ({ x, z }) => {
+        if (f.bridge(x, z)) return 'stone'
+        if (i === 3) return 'ice'
+        if (f.submerged({ x, z }, this.time, this.climate.state.swell) > 0.02) return 'water'
+        return [0, 4, 5].includes(i) ? 'soil' : 'stone'
+      },
+    })
+    const spawn = [3, -3, 4, -4]
+      .map((x) => ({ x, z: start - 2 }))
+      .find((pos) => !blocked(this.obstacles, pos, pos, 0.8))
+    this.crate = spawn
+      ? Object.assign(this.environment.register('crate', spawn), { r: 0.64, kind: 'crate' })
+      : null
+    if (this.crate?.strength) {
+      this.obstacles = [...this.obstacles, this.crate]
+      indexObstacles(this.obstacles)
+    }
+    this.foot = 1
     this.arrival = this.time
     this.star.taken = s.stars.includes(i)
     this.items.forEach((it) => (it.taken = level.taken.includes(it.id)))
@@ -207,13 +229,46 @@ export class Game {
     this.quiet = force ? 5.4 : 7
     this.send('say', { line, face })
   }
-  fx(sound, scale = 1, rate = 1) {
-    this.send('sound', [sound, scale, rate])
+  fx(sound, scale = 1, rate = 1, at = this.p, material) {
+    this.send('sound', [
+      sound,
+      scale,
+      rate,
+      {
+        x: at.x,
+        y: ground(this.field, at.x, at.z) + (at === this.p && sound !== 'step' ? 1.5 : 0.25),
+        z: at.z,
+      },
+      material,
+    ])
   }
   sparks(at, kind = 'fire', n = 13) {
     this.send('sparks', { at, kind, n })
   }
+  storeProps() {
+    this.level.props = this.environment.snapshot()
+    this.level.propSeed = this.seed
+  }
+  changeCrate(type, at) {
+    const o = this.crate
+    if (!o?.strength) return
+    if (!this.environment.react({ type, object: o, at })) return
+    this.fx(type === 'ignite' ? 'burst' : 'clash', 0.54, 0.73, o, 'wood')
+    if (!o.strength) this.breakCrate()
+    else {
+      if (type === 'push') indexObstacles(this.obstacles)
+      this.storeProps()
+    }
+  }
+  breakCrate() {
+    const o = this.crate
+    this.obstacles = this.obstacles.filter((a) => a !== o)
+    indexObstacles(this.obstacles)
+    this.sparks({ ...o, y: ground(this.field, o.x, o.z) + 0.4 }, 'fire', 14)
+    this.storeProps()
+  }
   save() {
+    this.storeProps()
     this.send('save', this.data)
   }
   interact() {
@@ -233,6 +288,13 @@ export class Game {
       accept: (o) => o.kind !== 'friend' || Math.abs(turn(p.yaw, angle(p, o))) < 1.45,
     })
     if (o?.kind === 'boat') return { o, text: 'Pilotar barca · W / S' }
+    if (
+      !o &&
+      this.crate?.strength &&
+      dist(p, this.crate) < 2.7 &&
+      Math.abs(turn(p.yaw, angle(p, this.crate))) < 1.15
+    )
+      return { o: this.crate, text: 'Empurrar caixa · J quebrar · F incendiar' }
     if (!o) return null
     if (o === exit)
       return {
@@ -254,6 +316,23 @@ export class Game {
   use() {
     const it = this.interact()
     if (!it) return
+    if (it.o.kind === 'crate') {
+      const a = angle(this.p, it.o)
+      const at = { x: it.o.x + Math.sin(a) * 1.2, z: it.o.z - Math.cos(a) * 1.2 }
+      if (
+        Math.abs(at.x) < 54 &&
+        Math.abs(at.z) < 54 &&
+        !blocked(
+          this.obstacles.filter((o) => o !== it.o),
+          it.o,
+          at,
+          it.o.r,
+        ) &&
+        this.field.bank(at.x, at.z) > 0.6
+      )
+        this.changeCrate('push', at)
+      return
+    }
     if (it.o.kind === 'boat') {
       const { x, z } = it.o
       if (this.mount.rider) {
@@ -400,6 +479,12 @@ export class Game {
       p.combo = p.swing > -0.48 ? (p.combo + 1) % 3 : 0
       p.swing = 0.39
       p.wait = p.combo === 2 ? 0.56 : 0.4
+      if (
+        this.crate?.strength &&
+        dist(p, this.crate) < 2.85 &&
+        Math.abs(turn(p.yaw, angle(p, this.crate))) < 0.96
+      )
+        this.changeCrate('hit')
       this.fx('slash', 0.7, 1 + p.combo * 0.11)
       for (const m of this.alive)
         if (
@@ -461,12 +546,12 @@ export class Game {
     m.hp = Math.max(0, m.hp - amount)
     m.hurt = 0.18
     this.sparks(m, kind === 'guia' ? 'holy' : 'fire', 10)
-    this.fx('clash', player ? 0.68 : 0.23, 0.84 + Math.random() * 0.28)
+    this.fx('clash', player ? 0.68 : 0.23, 0.84 + Math.random() * 0.28, m)
     if (m.boss && m.hp <= m.max * 0.5 && m.phase === 1) {
       m.phase = 2
       m.speed *= 1.28
       m.nextBlast = 0.1
-      this.fx('roar')
+      this.fx('roar', 1, 1, m)
       this.send('toast', 'Fase II  ·  saia dos círculos de ruptura')
     }
     if (!m.hp) {
@@ -552,6 +637,12 @@ export class Game {
         return { min: eye - (victim.boss ? 2.4 : 1.7), max: eye + (victim.boss ? 1.9 : 0.62) }
       })
       const hit = actor && (!wall || actor.fraction < wall.fraction) ? actor : wall
+      if (
+        hit?.body === this.crate &&
+        b.kind === 'fire' &&
+        hit.y <= ground(this.field, hit.x, hit.z) + 1.65
+      )
+        this.changeCrate('ignite')
       const next = hit || end
       b.x = next.x
       b.y = next.y
@@ -575,7 +666,7 @@ export class Game {
       w.life -= dt
       if (w.life > 0) return true
       this.sparks(w, 'fire', 52)
-      this.fx('burst')
+      this.fx('burst', 1, 1, w)
       if (dist(w, this.p) < w.r && this.p.y < 0.92) this.hurt(w.from, 27, true)
       return false
     })
@@ -667,7 +758,7 @@ export class Game {
       if (!a.awake && mode !== 'idle') {
         a.awake = true
         if (a.boss) {
-          this.fx('roar')
+          this.fx('roar', 1, 1, a)
           if (this.i === 6) this.say(memory(this.data, 'echo'), 5, true)
         }
       }
@@ -712,7 +803,7 @@ export class Game {
           if (a.firing && clear && mode === 'track') {
             for (const k of a.phase === 2 ? [-0.22, 0, 0.22] : [0])
               this.shoot(a, p, 'enemy', a.damage * 0.83, k)
-            this.fx('cast', 0.32, 0.72)
+            this.fx('cast', 0.32, 0.72, a)
           } else if (!a.firing && d < reach + 0.57 && clear) this.hurt(a, a.damage)
         }
       } else if (clear && d < (spell ? 16 : reach) && a.wait <= 0) {
@@ -757,6 +848,9 @@ export class Game {
     if (this.mode !== 'play') return
     this.time += dt
     this.climate.update(this.time - this.arrival)
+    const burning = this.crate?.heat
+    this.environment.update(dt, this.climate.state.rain)
+    if (burning && !this.crate.strength) this.breakCrate()
     this.quiet -= dt
     this.entered += dt
     this.waves?.tick(this, dt)
@@ -812,7 +906,18 @@ export class Game {
     p.travel = Math.atan2(p.x - fromX, fromZ - p.z)
     p.cycle += Math.min(p.moving, 7) * dt * 2.36
     if (p.moving > 1.4 && !p.y && (this.step -= dt) <= 0) {
-      this.fx('step', 0.49, 0.95 + Math.random() * 0.15)
+      this.foot *= -1
+      const x = p.x + Math.cos(p.travel) * 0.118 * this.foot,
+        z = p.z + Math.sin(p.travel) * 0.118 * this.foot
+      const at = {
+        x,
+        z,
+        y:
+          ground(this.field, x, z) +
+          this.field.submerged({ x, z }, this.time, this.climate.state.swell),
+      }
+      const material = this.environment.react({ type: 'step', at, yaw: p.travel, side: this.foot })
+      this.fx('step', 0.49, 0.95 + Math.random() * 0.15, at, material)
       this.step = sprint ? 0.31 : 0.46
     }
     if (attack) this.action('attack')

@@ -1,4 +1,4 @@
-import { sectors } from '@travessia/engine/graphics'
+import { wetFinish, sectors } from '@travessia/engine/graphics'
 import { waterSurface } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 import { extent, resolution } from './relevo.js'
@@ -82,7 +82,12 @@ function soil(scene, a, game, lights) {
   }
   const surface = a.mesh(scene, geo, material, 0, 0, 0)
   surface.castShadow = false
-  return sectors(surface, n, n, 6, 6, false, 0, lights)
+  const cull = sectors(surface, n, n, 6, 6, false, 0, lights)
+  const wet = wetFinish(...[surface.material].flat())
+  return (...args) => {
+    wet(game.environment.wet)
+    cull(...args)
+  }
 }
 function current(scene, a, game, sky) {
   const { field: f, i } = game,

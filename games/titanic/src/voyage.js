@@ -1,5 +1,6 @@
 import {
   awareness,
+  environment,
   observe,
   turn,
   separateCapsule,
@@ -111,6 +112,8 @@ export class Voyage {
     this.training = training
     this.boat = { x: 0, z: 72, yaw: 0, r: 1.7, speed: 0, rudder: 0 }
     this.time = 0
+    this.environment = environment({ surface: () => 'water', capacity: 24 })
+    this.lastSplash = this.lastImpact = -Infinity
     this.climate = climate({ hour: 1, daySeconds: 480, seed: 1912 })
     this.physics = createPhysics()
     this.hull = [-1.8, 0, 1.8].map(() => this.physics.addBody({ x: 0, z: 72, r: 1.16, mass: 0 }))
@@ -178,16 +181,26 @@ export class Voyage {
     }
     for (const contact of this.physics.step(dt)) {
       if (!contact.a.invMass) {
+        if (contact.impulse > 2 && this.time - this.lastImpact > 0.18) {
+          this.splash(contact.b.x, contact.b.z, 1.6)
+          this.lastImpact = this.time
+        }
         const recoil = contact.impulse / (910 + this.people * 65)
         b.speed -= Math.sign(b.speed) * Math.min(Math.abs(b.speed), recoil)
       }
     }
     for (const item of this.debris) moveBody(obstacles, item, 0, 0, bounds)
   }
+  splash(x, z, amount) {
+    this.lastSplash = this.time
+    this.spray = { x, z, y: ocean.at(x, z, this.time, this.climate.state.swell) }
+    this.environment.react({ type: 'splash', at: this.spray, amount })
+  }
   tick(dt, { power = 0, helm = 0, brake = false, assist = false } = {}) {
     if (this.state !== 'play') return false
     this.time += dt
     this.climate.update(this.time)
+    this.environment.update(dt, this.climate.state.rain)
     if (!this.training && this.time >= limit) {
       this.state = 'timeout'
       return false
@@ -206,6 +219,14 @@ export class Voyage {
     const x = b.x + dx,
       z = b.z + dz
     moveBody(obstacles, b, dx, dz, bounds)
+    if (Math.abs(b.speed) > 2.5 && this.time - this.lastSplash > 0.26) {
+      const offset = Math.sign(b.speed) * 2.9
+      this.splash(
+        b.x + offset * Math.sin(b.yaw),
+        b.z - offset * Math.cos(b.yaw),
+        Math.min(1.4, Math.abs(b.speed) / 5),
+      )
+    }
     const impact = Math.hypot(x - b.x, z - b.z) / dt
     if (impact > 0.05) {
       if (impact > 3.5 && !this.cooldown && !this.training) {

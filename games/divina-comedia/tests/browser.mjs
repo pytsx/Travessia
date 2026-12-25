@@ -72,6 +72,7 @@ try {
       'Olhar com o mouse sem botão',
     )
   await checkLookTurn(page, 'view')
+  await wait(() => lab.audio.space?.room === 0.035)
   await checkLook()
   // Stop on the actual interaction prompt. The guide moves independently,
   // and software WebGL can delay the key-up by several simulation ticks.
@@ -156,6 +157,7 @@ try {
       () => lab.game.data.free && lab.game.boss.kind === 'Carcereiro' && !lab.game.target,
     ),
   )
+  await wait(() => lab.audio.space?.room === 0.44)
   await checkLook()
   await key('v')
   await wait(() => lab.view.outside && !lab.film)

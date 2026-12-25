@@ -1,5 +1,5 @@
 import { worldStream } from '@travessia/engine'
-import { splitInstances } from '@travessia/engine/graphics'
+import { brushTransform, splitInstances } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 import pack from '../assets/flora.gz'
 import { random } from './mundo.js'
@@ -170,6 +170,7 @@ export function flora(scene, assets, game, high, volumes) {
         },
       })
     : null
+  const bendPlant = brushTransform()
   const batches = []
   for (const [kind, objects] of Object.entries(sets)) {
     if (!objects.length && !(kind === 'grass' && cover)) continue
@@ -262,6 +263,7 @@ export function flora(scene, assets, game, high, volumes) {
       cells.get(id).items.push(o)
     }
     batches.push({
+      flexible: grass || kind === 'bush',
       cells: grass ? cover : cells,
       groups,
       all: groups ? meshes.concat(groups.map((p) => p.outside)) : meshes,
@@ -290,7 +292,7 @@ export function flora(scene, assets, game, high, volumes) {
     lastFog = fogRange
     last.copy(vp)
     frustum.setFromProjectionMatrix(vp)
-    for (const { cells, meshes, groups, all, range, near, mid } of batches) {
+    for (const { flexible, cells, meshes, groups, all, range, near, mid } of batches) {
       const middle = Math.max(near, Math.min(mid, fogRange))
       for (const m of all) m.count = 0
       for (const cell of cells.values()) {
@@ -312,7 +314,7 @@ export function flora(scene, assets, game, high, volumes) {
             o.bounds.radius < 0.65 ? 1 : d < near * near ? 0 : d < middle * middle ? 1 : 2,
           )
           const m = groups ? groups[lod].select(o.m) : meshes[lod]
-          m.setMatrixAt(m.count++, o.m)
+          m.setMatrixAt(m.count++, flexible ? bendPlant(o.m, game.p) : o.m)
         }
       }
       for (const m of all) {

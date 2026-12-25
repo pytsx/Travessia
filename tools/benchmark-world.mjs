@@ -82,7 +82,7 @@ async function start(dir, eden, scale) {
     await page.evaluate(() => document.querySelector('#primary').click())
   }
   await page.evaluate(
-    ({ eden, moving, weather }) => {
+    ({ eden, moving, weather, reactive }) => {
       const game = lab.game,
         view = eden ? lab.view : lab.sea,
         renderer = view.display.gl
@@ -99,6 +99,24 @@ async function start(dir, eden, scale) {
           renderer.info.reset()
           const start = performance.now()
           game.climate?.update(3 + index * (eden ? 0.2 : 0.06))
+          if (reactive && !eden) game.time = index * 0.06
+          if (reactive && game.environment) {
+            const dt = eden ? 0.2 : 0.06,
+              e = game.environment
+            e.update(dt, 0.65)
+            if (eden && index % 2 === 0) {
+              const x = 7 + index * 0.31,
+                z = game.field.river(x) + 0.85
+              const at = {
+                x,
+                z,
+                y: game.field.height(x, z) + game.field.submerged({ x, z }, game.time),
+              }
+              const material = e.react({ type: 'step', at })
+              game.fx('step', 0.49, 1, at, material)
+            }
+            if (!eden && index % 4 === 0) game.splash(0, 69 - index * 0.52, 1.3)
+          }
           if (eden) {
             if (moving) {
               game.p.x = 7 + index * 0.31
@@ -114,11 +132,15 @@ async function start(dir, eden, scale) {
             }
             view.draw(
               game,
-              game.time + index * 0.06,
+              reactive ? game.time : game.time + index * 0.06,
               false,
               { yaw: pan + (moving ? 0.38 * Math.sin(index * 0.18) : 0), pitch: 0.026 },
               false,
             )
+          }
+          if (reactive) {
+            if (eden) lab.audio.listen?.(game, view.cam)
+            else lab.sound?.listen(game, view.display.cam)
           }
           // Include completed GPU work instead of measuring command submission.
           gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
@@ -136,7 +158,7 @@ async function start(dir, eden, scale) {
         return { frames, image: capture ? renderer.domElement.toDataURL() : null }
       }
     },
-    { eden, moving, weather },
+    { eden, moving, weather, reactive: process.env.REACTIVE === '1' },
   )
   await page.evaluate(
     ({ eden, scale }) => {
@@ -161,7 +183,9 @@ try {
       // and fluctuations in software rendering throughput.
       const pages = [await start(process.env.PAIR, eden, 1), await start('dist', eden, scale)]
       const data = [[], []]
-      for (let i = 0; i < 48; i++) {
+      const length = Number(process.env.FRAMES || 48)
+      assert(Number.isInteger(length) && length >= 48)
+      for (let i = 0; i < length; i++) {
         for (const n of i & 2 ? [1, 0] : [0, 1]) {
           const capture = [7, 23, 47].includes(i)
           const {
@@ -181,9 +205,9 @@ try {
         const ms = frames.map((f) => f.ms).sort((a, b) => a - b)
         console.log(
           eden ? 'eden' : 'sea',
-          ms[23],
-          ms[45],
-          ms[47],
+          ms[Math.ceil(length * 0.5) - 1],
+          ms[Math.ceil(length * 0.95) - 1],
+          ms[length - 1],
           frames.reduce((n, f) => n + f.occluded, 0),
           frames.filter((f) => f.mirror).length,
         )

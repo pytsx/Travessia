@@ -1,6 +1,8 @@
 # Travessia · API 1
 
 O pacote usa versionamento semântico. Mudanças compatíveis acrescentam capacidades opcionais. Uma mudança que quebra chamadas existentes exige uma nova versão principal, migração dos consumidores e atualização dos testes. O campo `apiVersion` identifica a versão principal do ciclo de execução.
+Consulte também [Áudio espacial e ambiente reativo](REACTIONS.md).
+
 
 A simulação é exportada por `@travessia/engine`. Os subcaminhos públicos são `/graphics`, `/humans`, `/three` e `/credits`. O módulo `/three` expõe Three.js e mergeGeometries para extensões visuais. O módulo `/credits` fornece avisos de licença durante o build no Node. As aplicações podem construir malhas e materiais próprios sobre a versão de Three.js adotada pelo motor. A simulação básica não importa WebGL nem requer DOM.
 
