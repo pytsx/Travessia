@@ -30,9 +30,12 @@ export function boundaries(game) {
         if (!owner) return
         const target = path.startsWith('.') ? local(resolve(importer, '..', path)) : path
         if (
+          (file === 'engine/src/surface.js' && path !== 'three') ||
           file === 'engine/src/core.js' ||
           file === 'engine/src/stream.js' ||
           file === 'engine/src/resolution.js' ||
+          file === 'engine/src/acoustics.js' ||
+          file === 'engine/src/environment.js' ||
           file === 'engine/src/contacts.js' ||
           file === 'engine/src/awareness.js' ||
           (file === 'engine/src/runtime.js' && target !== 'engine/src/core.js')

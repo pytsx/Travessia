@@ -173,6 +173,7 @@ window.addEventListener('keydown', (e) => {
       break
     case 'KeyM':
       sound.muted = !sound.muted
+      sound.update(game.time, game.boat.speed)
       game.log(sound.muted ? 'Som desligado' : 'Som ligado', 2)
       break
     case 'Tab':
@@ -322,6 +323,7 @@ mount({
     if (status === 'menu' || status === 'play' || draw) {
       const menu = status === 'menu'
       sea.draw(game, menu ? clock : game.time, menu, camera, third)
+      if (status === 'play') sound.listen(game, sea.display.cam)
       draw = false
     }
   },
@@ -331,12 +333,14 @@ mount({
   },
   dispose() {
     sea.dispose()
+    sound.space?.dispose()
     sound.ctx?.close()
     look.dispose()
   },
 })
 if (__TEST__)
   window.lab = {
+    sound,
     get game() {
       return game
     },

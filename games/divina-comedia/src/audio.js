@@ -1,4 +1,4 @@
-import { weatherAudio } from '@travessia/engine'
+import { spatialAudio, footsteps, weatherAudio } from '@travessia/engine'
 import { recordings } from './falas.js'
 import combat from '../assets/eco.mp3'
 import sky from '../assets/estrelas.mp3'
@@ -43,6 +43,9 @@ export class AudioDirector {
       const c = (this.ctx = new AudioContext())
       this.bus = c.createGain()
       this.bus.connect(c.destination)
+      this.space = spatialAudio(this.bus, {
+        blocked: (a, b) => this.world?.obstructed(a, b, 0.03) ?? false,
+      })
       this.weather = weatherAudio(this.bus)
       this.volume()
       for (const [id, data] of Object.entries({ fx, v: virgil, b: beatrice })) {
@@ -71,7 +74,16 @@ export class AudioDirector {
     this.ctx.resume().catch(() => {})
     this.tracks[this.track].play().catch(() => {})
   }
+  listen(game, cam) {
+    if (this.field !== game.field) {
+      this.space?.clear()
+      this.field = game.field
+    }
+    this.world = game
+    this.space?.setListener(cam, [1, 3].includes(game.i) ? 0.44 : 0.035)
+  }
   volume() {
+    this.space?.mute(!this.settings.vol)
     if (this.bus) this.bus.gain.value = this.settings.vol
     const master = this.settings.vol * this.settings.music * (this.speaking ? 0.58 : 1)
     this.tracks.forEach((clip, i) => {
@@ -127,10 +139,25 @@ export class AudioDirector {
     node.start(t, offset, duration)
     return node
   }
-  effect(id, scale = 1, rate = 1) {
+  effect(id, scale = 1, rate = 1, position, material) {
     if (!this.ctx || !sounds[id] || !this.settings.vol) return
     const [s, d, v] = sounds[id]
-    this.clips.fx.then((buf) => this.play(buf, s, d, v * scale, rate))
+    const field = this.field
+    this.clips.fx.then((buf) => {
+      if (!buf || !this.settings.vol || field !== this.field) return
+      const [pitch, cutoff] = footsteps[material] ?? [1, 16000]
+      if (this.space)
+        this.space.play(buf, {
+          position,
+          offset: s,
+          duration: d,
+          level: v * scale,
+          rate: rate * pitch,
+          cutoff,
+          reference: 5,
+        })
+      else this.play(buf, s, d, v * scale, rate * pitch)
+    })
   }
   silence() {
     ++this.token

@@ -1,0 +1,95 @@
+// Transient marks are bounded. Games own world coordinates, collisions and saves.
+export function environment({ surface = () => 'soil', capacity = 48, saved } = {}) {
+  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 256)
+    throw new RangeError('capacity')
+  const effects = [],
+    objects = new Map()
+  let cursor = 0,
+    wet = 0,
+    time = 0
+  function register(id, pose, { strength = 2, flammable = true } = {}) {
+    if (objects.has(id) || objects.size >= 64) throw new RangeError('object')
+    const state = { id, x: pose.x, z: pose.z, strength, flammable, heat: 0 }
+    const old = saved?.objects?.find((o) => o.id === id)
+    if (old && [old.x, old.z, old.strength, old.heat].every(Number.isFinite)) {
+      state.x = old.x
+      state.z = old.z
+      state.strength = Math.max(0, Math.min(strength, old.strength))
+      state.heat = state.strength && flammable ? Math.min(1, Math.max(0, old.heat)) : 0
+    }
+    objects.set(id, state)
+    return state
+  }
+  function sampleSurface(p) {
+    const material = surface(p)
+    return material === 'soil' && wet > 0.55 ? 'mud' : material
+  }
+  function react({ type, at, object, amount = 1, yaw = 0, side = 1 }) {
+    if (type === 'step' || type === 'splash') {
+      const material = type === 'step' ? sampleSurface(at) : 'water'
+      const splash = material === 'water'
+      const mark = (effects[cursor] ??= {})
+      mark.normal = null
+      Object.assign(mark, {
+        type: splash ? 'splash' : 'print',
+        material,
+        x: at.x,
+        y: at.y ?? 0,
+        z: at.z,
+        yaw,
+        side,
+        amount,
+        start: time,
+        life: splash ? 0.58 : material === 'mud' ? 17 : material === 'soil' ? 10 : 3,
+      })
+      cursor = (cursor + 1) % capacity
+      return material
+    }
+    if (!object || objects.get(object.id) !== object || !object.strength) return false
+    if (type === 'push') {
+      object.x = at.x
+      object.z = at.z
+    } else if (type === 'ignite' && object.flammable && wet < 0.85) object.heat = 1
+    else if (type === 'extinguish') object.heat = 0
+    else if (type === 'hit') {
+      object.strength = Math.max(0, object.strength - Math.max(0, amount))
+      if (!object.strength) object.heat = 0
+    } else return false
+    return true
+  }
+  function update(dt, rain = 0) {
+    if (!(dt >= 0 && Number.isFinite(dt))) throw new RangeError('dt')
+    time += dt
+    wet += (rain - wet) * -Math.expm1(-dt * (rain > wet ? 0.75 : 0.15))
+    for (const o of objects.values())
+      if (o.heat) {
+        if (rain > 0.7 || wet >= 0.85) o.heat = Math.max(0, o.heat - dt * 1.6)
+        else react({ type: 'hit', object: o, amount: dt * 0.58 * o.heat })
+      }
+  }
+  function snapshot() {
+    return {
+      objects: Array.from(objects.values(), ({ id, x, z, strength, heat }) => ({
+        id,
+        x,
+        z,
+        strength,
+        heat,
+      })),
+    }
+  }
+  return {
+    register,
+    react,
+    update,
+    sampleSurface,
+    snapshot,
+    effects,
+    get time() {
+      return time
+    },
+    get wet() {
+      return wet
+    },
+  }
+}

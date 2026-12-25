@@ -1,4 +1,5 @@
 import {
+  surfaceEffects,
   occluder,
   staticScenery,
   daylight,
@@ -459,7 +460,23 @@ export function makeLevel(scene, a, game, quality) {
   particles.frustumCulled = false
   particles.userData.excludeReflection = true
   scene.add(particles)
+  const marks = surfaceEffects(scene, (x, z) => game.field.height(x, z))
+  const crate = group(scene),
+    boxFire = group(crate, 0, 0.87, 0)
+  mesh(crate, 'box', '#894c2d', 0, 0.44, 0, 0.9, 0.88, 0.9)
+  for (const x of [-0.3, 0.3]) mesh(crate, 'box', '#38271f', x, 0.45, 0, 0.065, 0.93, 0.932)
+  for (const j of [-1, 0, 1])
+    mesh(boxFire, 'spike', j ? '!#ff6817' : '!#ffda67', j * 0.18, 0.24, 0, 0.19, j ? 0.7 : 1, 0.21)
+  a.glow(boxFire, '#ff7722', 0, 0.22, 0, 3.5)
   const animate = (t, dt, camera) => {
+    marks(game.environment)
+    const box = game.crate
+    crate.visible = !!box?.strength
+    if (crate.visible) {
+      crate.position.set(box.x, ground(game.field, box.x, box.z), box.z)
+      boxFire.visible = box.heat > 0
+      if (boxFire.visible) boxFire.scale.y = box.heat * (1 + 0.19 * Math.sin(t * 21))
+    }
     relic.visible = !game.star.taken
     relic.rotation.y = t * 1.48
     relic.rotation.z = 0.22 * Math.cos(t * 1.62)

@@ -92,6 +92,31 @@ try {
       water.density.value === scene.fog.density
     )
   })
+  await page.waitForFunction(
+    () =>
+      lab.sound.space?.count > 0 &&
+      lab.sound.target === lab.game.target &&
+      lab.game.environment.wet > 0.5,
+  )
+  assert.ok(
+    await page.evaluate(() => {
+      const { sound, game, sea } = lab
+      const state = game.climate.state
+      const before = state.thunder
+      state.thunder = 0
+      sound.listen(game, sea.display.cam)
+      const count = sound.space.count
+      state.thunder = 0.8
+      sound.listen(game, sea.display.cam)
+      sound.listen(game, sea.display.cam)
+      state.thunder = before
+      return sound.rolling && sound.space.count === count + 1 && sound.space.count <= 12
+    }),
+  )
+  await key('m')
+  assert.equal(await page.evaluate(() => lab.sound.space.count), 0)
+  await key('m')
+  await page.waitForFunction(() => lab.sound.space.count > 0)
   console.log('Tempestade no navegador, gotas e ondas sincronizadas')
   await page.evaluate(() => {
     const g = lab.game,

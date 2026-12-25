@@ -1055,6 +1055,7 @@ const application = {
     if (visible && game && !building) {
       audio.weather?.(game.climate.state)
       view.draw(dt, film, audio.speaking ? audio.speaker : -1, audio.jaw())
+      audio.listen(game, view.cam)
       if (canPlay()) hud(dt, now)
     }
   },

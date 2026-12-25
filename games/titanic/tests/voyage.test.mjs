@@ -123,6 +123,9 @@ test('A proa empurra carga à deriva, desacelera e mantém flutuação e ré', (
   g.boat.speed = other.boat.speed = 10
   g.tick(dt, { power: 1 })
   other.tick(dt, { power: 1 })
+  assert.equal(g.lastImpact, g.time)
+  assert.equal(g.environment.effects.at(-1).type, 'splash')
+  assert.ok(Number.isFinite(g.spray.y))
   assert.ok(cargo.vz < 0 && cargo.z < 68.5)
   assert.ok(g.boat.speed < other.boat.speed)
   assert.equal(g.integrity, 100)

@@ -2,6 +2,8 @@ import { passengers } from './survivors.js'
 import * as T from '@travessia/engine/three'
 import {
   Display,
+  wetFinish,
+  surfaceEffects,
   rigidScenery,
   daylight,
   weather,
@@ -258,6 +260,12 @@ export class Sea {
     this.crate = new T.Object3D()
     this.cargo.frustumCulled = this.bands.frustumCulled = false
     scene.add(this.cargo, this.bands)
+    const finishes = [oak, iron]
+    this.boat.traverse((o) => {
+      if (o.material?.isMeshPhongMaterial && o.material.map) finishes.push(o.material)
+    })
+    this.wet = wetFinish(...finishes)
+    this.spray = surfaceEffects(scene)
     icebergs(scene)
     this.drift = driftIce(scene)
     this.drift(game.boat, 0, game.climate.state.swell)
@@ -267,6 +275,8 @@ export class Sea {
       b = g.boat
     const climate = g.climate.state
     this.applyWeather(climate)
+    this.wet(g.environment.wet)
+    this.spray(g.environment)
     this.drift(g.boat, t, climate.swell)
     if (menu) this.sky.animate(t)
     this.moon.uniforms.beamPower.value = this.search.power * (1 - 0.79 * climate.day)
