@@ -1,3 +1,4 @@
+import { volume } from './ceu.js'
 import { plants } from './flora.js'
 import trail from '../assets/forest_ground_04.webp'
 import moss from '../assets/mossy_rock.webp'
@@ -23,8 +24,8 @@ export function canvas(size, draw) {
 export async function atlas() {
   const castData = actors(),
     forest = plants()
-  const [sky, cast, stone, armor, ...soil] = await Promise.all(
-    [skyURI, castURI, stoneURI, armorURI, trail, moss, grass].map(async (src) => {
+  const [cast, stone, armor, ...soil] = await Promise.all(
+    [castURI, stoneURI, armorURI, trail, moss, grass].map(async (src) => {
       const img = new Image()
       img.src = src
       await img.decode()
@@ -54,18 +55,7 @@ export async function atlas() {
     plants: await forest,
     armor: cut(armor, 2, 2, 4, 512),
     cast: cut(cast, 3, 2, 6, 384),
-    sky: new T.Texture(
-      sky,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      T.SRGBColorSpace,
-    ),
+    sky: volume(),
     light: canvas(128, (ctx, n) => {
       const r = n / 2,
         g = ctx.createRadialGradient(r, r, 0, r, r, r)
@@ -91,7 +81,7 @@ export function group(parent, x = 0, y = 0, z = 0) {
 export class Art {
   constructor(tex) {
     this.tex = tex
-    this.tex.sky.needsUpdate = true
+
     this.g = {
       ball: new T.SphereGeometry(1, 14, 10),
       small: new T.SphereGeometry(1, 7, 5),

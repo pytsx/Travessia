@@ -1,3 +1,4 @@
+import { atmosphere } from './ceu.js'
 import * as T from 'three'
 import { extent, resolution } from './relevo.js'
 import { clamp } from './mundo.js'
@@ -64,7 +65,7 @@ function soil(scene, a, game) {
   }
   a.mesh(scene, geo, material, 0, 0, 0).castShadow = false
 }
-function current(scene, a, game) {
+function current(scene, a, game, sky) {
   const { field: f, i } = game,
     geo = new T.PlaneGeometry(1, 1, 240, 30),
     p = geo.attributes.position
@@ -81,7 +82,7 @@ function current(scene, a, game) {
     uniforms: {
       clock,
       wake: { value: new T.Vector3() },
-      sky: { value: a.tex.sky },
+      ...sky,
       idx: { value: game.region.sky },
       ripples: { value: a.tex.tiles[1] },
       fogTint: { value: scene.fog.color },
@@ -100,7 +101,9 @@ function current(scene, a, game) {
     },
     vertexShader: `attribute float depth;varying vec3 world; varying float d;varying vec2 flow;
  void main(){world=position;d=depth;flow=vec2(position.x,uv.y*8.);gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`,
-    fragmentShader: `uniform sampler2D ripples,sky;
+    fragmentShader:
+      atmosphere +
+      `uniform sampler2D ripples;
  uniform float clock,idx,density,ice;uniform vec3 wake;uniform vec3 deep,shallow,fogTint;
  varying vec3 world; varying float d;varying vec2 flow;
  void main(){
@@ -114,8 +117,7 @@ function current(scene, a, game) {
  vec3 normal=normalize(vec3(slope.x,1.,slope.y+.022*sin(st.y*27.+st.x*4.)));
  vec3 dir=normalize(world-cameraPosition);
  vec3 r=reflect(dir,normal);
- float u=abs(fract(atan(r.x,-r.z)/6.2831853+.65)*2.-1.);
- vec3 refl=texture2D(sky,vec2(u,(3.-idx+clamp(r.y*1.12+.22,.02,.98))*.25)).rgb;
+ vec3 refl=heavens(r);
  float fresnel=pow(1.-clamp(-dot(normal,dir),0.,1.),3.);
  vec3 bed=mix(shallow,deep,smoothstep(.01,.68,d+q.x*.35));
  vec3 c=mix(bed,refl,.22+fresnel*.58);
@@ -191,8 +193,8 @@ function crossing(env, a, game) {
     }
   }
 }
-export function landscape(scene, env, a, game, high) {
+export function landscape(scene, env, a, game, sky) {
   soil(scene, a, game)
   crossing(env, a, game)
-  return current(scene, a, game)
+  return current(scene, a, game, sky)
 }

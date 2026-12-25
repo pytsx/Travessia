@@ -29,6 +29,7 @@ const settings = Object.assign(
     music: 0.55,
     sensitivity: 1,
     fov: 73,
+    third: false,
     motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
     quality: 1,
     voices: true,
@@ -362,6 +363,7 @@ function controls(back) {
     ['Mover', 'W A S D'],
     ['Olhar', 'Mouse ou setas'],
     ['Correr', 'Shift'],
+    ['Alternar câmera', 'V'],
     ['Pular', 'Espaço'],
     ['Espada', 'Clique ou J'],
     ['Defender e aparar', 'Direito ou K'],
@@ -391,6 +393,7 @@ function options(back) {
     ['sensitivity', 'Sensibilidade', 0.25, 2.5, 0.05],
     ['vol', 'Volume geral', 0, 1, 0.05],
     ['music', 'Trilha', 0, 1, 0.05],
+    ['third', 'Câmera em terceira pessoa'],
     ['motion', 'Balanço da câmera'],
     ['voices', 'Vozes locais'],
     ['hints', 'Dicas iniciais'],
@@ -810,7 +813,7 @@ function hud(dt, now) {
       : elapsed < 17
         ? 'Clique  espada　·　Direito  aparar　·　F  chama　·　Q  gelo　·　R  curar'
         : elapsed < 24
-          ? 'C  esquivar　·　Espaço  pular　·　M  atlas　·　Tab  mapa'
+          ? 'C  esquivar　·　Espaço  pular　·　M  atlas　·　Tab  mapa　·　V  câmera'
           : ''
   show('help', !!text && settings.hints && (g.i === 0 || g.data.free))
   label($('help'), text)
@@ -861,6 +864,14 @@ addEventListener('keydown', (e) => {
     return
   }
   if (!canPlay()) return
+  if (k === 'KeyV') {
+    if (!e.repeat) {
+      settings.third = !settings.third
+      storeSettings()
+      toast(settings.third ? 'Terceira pessoa' : 'Primeira pessoa', 1.3)
+    }
+    return
+  }
   if (k === 'Tab') {
     e.preventDefault()
     if (!e.repeat) showMap()
@@ -908,7 +919,7 @@ addEventListener('mousemove', (e) => {
     return
   const p = game.p
   p.yaw += e.movementX * 0.0023 * settings.sensitivity
-  p.pitch = clamp(p.pitch - e.movementY * 0.0023 * settings.sensitivity, -1.25, 1.25)
+  p.pitch = clamp(p.pitch - e.movementY * 0.0023 * settings.sensitivity, -1.49, 1.49)
   const edge = (v, end) => (v < 6 ? -1 : v > end - 7 ? 1 : 0)
   edgeX = locked ? 0 : edge(e.clientX, innerWidth)
   edgeY = locked ? 0 : edge(e.clientY, innerHeight)

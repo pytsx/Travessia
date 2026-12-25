@@ -1,3 +1,4 @@
+import { skyDome } from './ceu.js'
 import { flora } from './flora.js'
 import { landscape } from './paisagem.js'
 import * as T from 'three'
@@ -15,41 +16,6 @@ const colors = [
   [0x405589, 0xc5dfff, 0xffdc96, 0x343460, 0x071129],
   [0xecd9b7, 0xe3eeff, 0xffefc8, 0x716280, 0x305389],
 ]
-function heavens(scene, art, i, skyID, zenith, fog) {
-  const shader = new T.ShaderMaterial({
-    uniforms: {
-      panorama: { value: art.tex.sky },
-      idx: { value: skyID },
-      topColor: { value: new T.Color(zenith) },
-      mist: { value: new T.Color(fog) },
-    },
-    side: T.BackSide,
-    depthWrite: false,
-    vertexShader:
-      'varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `
-      varying vec3 ray;
-      uniform sampler2D panorama;
-      uniform float idx;
-      uniform vec3 topColor, mist;
-      void main(){
-        vec3 d=normalize(ray);
-        float a=atan(d.x,-d.z)/6.2831853;
-        float u=abs(fract(a+.65)*2.-1.);
-        float v=asin(d.y)*1.26+.235;
-        vec3 c=texture2D(panorama,vec2(u,(3.-idx+clamp(v,.018,.981))*.25)).rgb;
-        c=mix(c,topColor,smoothstep(.87,1.12,v));
-        c=mix(mist,c,smoothstep(-.06,.15,v));
-        gl_FragColor=vec4(c,1.);
-        #include <colorspace_fragment>
-      }`,
-  })
-  const sky = art.mesh(scene, new T.SphereGeometry(104, 36, 22), shader, 0, 0, 0)
-  sky.frustumCulled = false
-  sky.renderOrder = -10
-  sky.castShadow = sky.receiveShadow = false
-  return sky
-}
 export function makeLevel(scene, a, game, high) {
   const i = game.i,
     rng = random(game.seed ^ 78145),
@@ -64,7 +30,7 @@ export function makeLevel(scene, a, game, high) {
   const brass = '@#ba8951',
     fire = bright ? '!#fff6c6' : '!#ffad43',
     flame = i === 3 ? '#5adcff' : bright ? '#ffe79a' : '#ff6f1c'
-  const sky = heavens(scene, a, i, game.region.sky, top, fog)
+  const sky = skyDome(scene, a.tex.sky, game, top, fog)
   scene.fog = new T.FogExp2(fog, [0.024, 0.021, 0.022, 0.019, 0.016, 0.019, 0.016, 0.014][i])
   const sunLight = new T.DirectionalLight(sun, bright ? 2.35 : 2.02)
   sunLight.position.set(-45, 65, -32)
@@ -88,7 +54,7 @@ export function makeLevel(scene, a, game, high) {
     fires = [],
     wings = [],
     rings = []
-  const water = landscape(scene, env, a, game, high)
+  const water = landscape(scene, env, a, game, sky.uniforms)
   const mesh = a.mesh.bind(a),
     beam = a.beam.bind(a)
   function col(p, h, r) {
@@ -425,7 +391,7 @@ export function makeLevel(scene, a, game, high) {
     relic.rotation.y = t * 1.48
     relic.rotation.z = 0.22 * Math.cos(t * 1.62)
     relic.position.y = ground(game.field, game.star.x, game.star.z) + 1.15 + Math.sin(t * 2.4) * 0.18
-    sky.position.copy(camera.position)
+    sky.animate(t)
     water(t)
     vegetation(t, camera)
     glow.position.copy(camera.position)

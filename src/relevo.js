@@ -11,7 +11,7 @@ function ease(t) {
   return t * t * (3 - 2 * t)
 }
 export const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]
-function noise(seed) {
+export function noise(seed) {
   function lattice(x, z) {
     let v = seed ^ Math.imul(x, 1597334677) ^ Math.imul(z, 3812015801)
     v = Math.imul(v ^ (v >>> 16), 0x7feb352d)

@@ -29,6 +29,8 @@ const profile = {
 function actor(kind, x, z, r = 0.39) {
   return {
     kind,
+    y: 0,
+    vy: 0,
     x,
     z,
     r,
@@ -44,6 +46,15 @@ function actor(kind, x, z, r = 0.39) {
     max: 100,
     age: 0,
   }
+}
+function gravity(a, dt) {
+  a.vy -= 16 * dt
+  a.y = Math.max(0, a.y + a.vy * dt)
+  if (!a.y) a.vy = 0
+}
+function adjustElevation(a, field, fromX, fromZ) {
+  const drop = field.height(fromX, fromZ) - field.height(a.x, a.z)
+  if (a.y > 0 || drop > 0.26) a.y = Math.max(0, a.y + drop)
 }
 export class Game {
   constructor(data, dispatch = () => {}) {
@@ -66,12 +77,14 @@ export class Game {
     this.star.taken = s.stars.includes(i)
     this.items.forEach((it) => (it.taken = level.taken.includes(it.id)))
     this.p = Object.assign(actor('player', 0, start, 0.38), {
+      id: -1,
+      face: 2,
+      fall: 1.12,
       yaw: 0,
       pitch: -0.04,
       vx: 0,
       vz: 0,
-      vy: 0,
-      y: 0,
+
       hp: maxHealth,
       max: maxHealth,
       mana: 100,
@@ -354,7 +367,7 @@ export class Game {
       this.alive.filter((m) => {
         const d = dist(p, m)
         const pitch = Math.atan2(
-          ground(this.field, m.x, m.z) + (m.boss ? 1.85 : m.beast ? 0.8 : 1.1) - this.eye(p),
+          ground(this.field, m.x, m.z) + m.y + (m.boss ? 1.85 : m.beast ? 0.8 : 1.1) - this.eye(p),
           d,
         )
         return (
@@ -369,7 +382,8 @@ export class Game {
   eye(e) {
     return (
       ground(this.field, e.x, e.z) +
-      (e === this.p ? 1.67 + e.y : e.boss ? 2.16 : e.beast ? 0.72 : 1.36)
+      (e.y || 0) +
+      (e === this.p ? 1.67 : e.boss ? 2.16 : e.beast ? 0.72 : 1.36)
     )
   }
   damage(m, amount, kind) {
@@ -532,6 +546,7 @@ export class Game {
       Math.sin(heading) * speed * dt,
       -Math.cos(heading) * speed * dt,
     )
+    adjustElevation(a, this.field, fromX, fromZ)
     a.moving = Math.min(speed, Math.hypot(a.x - fromX, a.z - fromZ) / dt)
     a.travel = Math.atan2(a.x - fromX, fromZ - a.z)
     a.cycle += a.moving * dt * 2.95
@@ -540,6 +555,7 @@ export class Game {
     const p = this.p,
       g = this.guide
     for (const a of [...this.friends, ...this.mobs]) {
+      gravity(a, dt)
       a.moving = 0
       a.age += dt
       a.wait -= dt
@@ -667,7 +683,7 @@ export class Game {
       p[k] -= dt
     const { x = 0, z = 0, run, block, attack, fire } = input
     p.yaw += (input.look || 0) * dt * 2.15
-    p.pitch = clamp(p.pitch + (input.tilt || 0) * dt * 1.5, -1.25, 1.25)
+    p.pitch = clamp(p.pitch + (input.tilt || 0) * dt * 1.5, -1.49, 1.49)
     const mag = Math.hypot(x, z),
       sprint = run && mag > 0 && p.energy > 1.5 && !block
     const guarding = block && p.energy > 3 && p.swing <= 0
@@ -685,12 +701,12 @@ export class Game {
     p.vz += ((x * s - z * c) * speed - p.vz) * accel
     p.energy = clamp(p.energy + dt * (sprint ? -10 : guarding ? 2 : 21), 0, 100)
     p.mana = Math.min(100, p.mana + dt * 6.7)
-    p.vy -= 16 * dt
-    p.y = Math.max(0, p.y + dt * p.vy)
-    if (!p.y) p.vy = 0
+    gravity(p, dt)
     const dx = p.dash > 0 ? p.dx * 23 : p.vx,
       dz = p.dash > 0 ? p.dz * 23 : p.vz
-    const before = this.field.height(p.x, p.z)
+    const fromX = p.x,
+      fromZ = p.z
+
     move(
       this.field,
       this.obstacles,
@@ -698,9 +714,9 @@ export class Game {
       (dx + (this.i === 2 ? Math.sin(this.time * 1.34) * 1.42 : 0)) * dt,
       dz * dt,
     )
-    const change = before - this.field.height(p.x, p.z)
-    if (p.y > 0 || change > 0.26) p.y = Math.max(0, p.y + change)
-    p.moving = Math.hypot(dx, dz)
+    adjustElevation(p, this.field, fromX, fromZ)
+    p.moving = Math.hypot(p.x - fromX, p.z - fromZ) / dt
+    p.travel = Math.atan2(p.x - fromX, fromZ - p.z)
     p.cycle += Math.min(p.moving, 7) * dt * 2.36
     if (p.moving > 1.4 && !p.y && (this.step -= dt) <= 0) {
       this.fx('step', 0.49, 0.95 + Math.random() * 0.15)

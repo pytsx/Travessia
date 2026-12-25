@@ -1,3 +1,4 @@
+import { boom } from './camera.js'
 import * as T from 'three'
 import { Art, dispose, PI } from './arte.js'
 import { makeLevel } from './cenarios.js'
@@ -56,7 +57,7 @@ export class View {
     }))
     gl.autoClear = false
     gl.shadowMap.type = T.PCFShadowMap
-    this.cam = new T.PerspectiveCamera(settings.fov, 1, 0.045, 145)
+    this.cam = new T.PerspectiveCamera(settings.fov, 1, 0.045, 365)
     this.weaponCam = new T.PerspectiveCamera(63, 1, 0.016, 6)
     this.resize()
   }
@@ -95,7 +96,11 @@ export class View {
     this.weapons.add(key)
     this.animateLevel = makeLevel(scene, art, g, this.gl.shadowMap.enabled)
     const start = scene.children.length
-    this.models = [...g.friends, ...g.mobs].map((m) => ({ m, run: model(scene, art, m, g.field) }))
+    this.arm = 1
+    this.models = [g.p, ...g.friends, ...g.mobs].map((m) => ({
+      m,
+      run: model(scene, art, m, g.field),
+    }))
     this.animateActors = art.dynamic(scene, scene.children.slice(start))
     this.hands = hands(art, this.weapons)
     this.animateHands = art.dynamic(this.weapons, this.weapons.children.slice(2))
@@ -127,9 +132,9 @@ export class View {
   }
   sparks({ at, kind, n }) {
     const y =
-      at.vy !== undefined && at.kind !== 'player'
+      at.from && at.vy !== undefined
         ? at.y
-        : ground(this.game.field, at.x, at.z) + (at.boss ? 2 : 1)
+        : ground(this.game.field, at.x, at.z) + (at.y || 0) + (at.boss ? 2 : 1)
     for (let k = 0; k < n && this.pool.length < 340; k++) {
       const a = Math.random() * PI * 2,
         r = 2 + Math.random() * 4
@@ -204,6 +209,7 @@ export class View {
       cam = this.cam,
       i = g.i
     const pos = (x, y, z) => new T.Vector3(x, y + ground(g.field, x, z), z)
+    this.outside = !!film
     let fov = this.settings.fov
     if (film) {
       const k = smooth(clamp(film.progress, 0, 1))
@@ -229,6 +235,25 @@ export class View {
       const hit = this.settings.motion ? Math.max(0, p.hurt) * Math.sin(this.age * 58) * 0.045 : 0
       cam.position.set(p.x, g.eye(p) + sway + hit, p.z)
       cam.rotation.set(p.pitch + hit, -p.yaw, hit + sway * 0.12, 'YXZ')
+      if (this.settings.third) {
+        const back = new T.Vector3(0.64, 0.59, 3.36).applyQuaternion(cam.quaternion)
+        const stop = boom(g, back.x, back.y, back.z)
+        this.arm = Math.min(stop, this.arm + (1 - this.arm) * (1 - Math.exp(-dt * 6)))
+        this.outside = this.arm > 0.24
+        if (this.outside) {
+          const aim = new T.Vector3(0, 0, -10).applyQuaternion(cam.quaternion).add(cam.position)
+          cam.position.set(p.x, g.eye(p), p.z).addScaledVector(back, this.arm)
+          cam.lookAt(aim)
+        }
+      }
+      if (!this.outside) {
+        const forward = Math.max(0, -p.pitch) * 0.238
+        const x = Math.sin(p.yaw) * forward,
+          z = -Math.cos(p.yaw) * forward
+        const safe = forward ? boom(g, x, 0, z) : 1
+        cam.position.x += x * safe
+        cam.position.z += z * safe
+      }
       if (this.settings.motion) fov += p.dash > 0 ? 9 : Math.max(0, p.moving - 5) * 1.4
     }
     if (Math.abs(cam.fov - fov) > 0.01) {
@@ -254,14 +279,17 @@ export class View {
       gl = this.gl
     this.camera(dt, film)
     this.animateLevel(t, dt, this.cam)
-    for (const { run, m } of this.models) run(t, m.face === speakFace ? jaw : 0, m.face === speakFace)
+    for (const { run, m } of this.models) {
+      const speaking = m !== g.p && m.face === speakFace
+      run(t, speaking ? jaw : 0, speaking, m !== g.p || this.outside)
+    }
     this.effects(dt)
     this.hands(g.p, t)
     this.animateActors()
     this.animateHands()
     gl.clear()
     gl.render(this.scene, this.cam)
-    if (!film && g.mode !== 'dead' && g.mode !== 'talk' && g.i !== 7) {
+    if (!this.outside && !film && g.mode !== 'dead' && g.mode !== 'talk' && g.i !== 7) {
       gl.clearDepth()
       gl.render(this.weapons, this.weaponCam)
     }

@@ -101,14 +101,15 @@ function motion(root, m, clips, bones, sole, region, shadows) {
   actions.idle.weight = 1
   let stride = 0,
     talk = 0,
-    clock = (m.id ?? m.face) * 0.31
+    clock = Math.abs(m.id ?? m.face ?? 0) * 0.31
   const local = new T.Matrix4(),
     v = new T.Vector3()
   return (dt, speaking) => {
     const friend = m.kind === 'friend',
-      spell = friend || m.ranged || m.firing
+      player = m.kind === 'player',
+      spell = friend || m.ranged || m.firing || (player && m.cast > 0)
     const duration = m.boss ? 0.78 : m.ranged ? 0.72 : 0.52
-    const active = m.swing > 0
+    const active = m.swing > 0 || (player && m.cast > 0)
     const wind = m.wind > 0
     const speed = m.moving / (m.boss ? 2 : 1)
     const dead = m.hp <= 0
@@ -125,19 +126,22 @@ function motion(root, m, clips, bones, sole, region, shadows) {
             : 'attack'
           : m.hurt > 0
             ? 'hit'
-            : speed > 0.1
-              ? speed > 2.9
-                ? 'run'
-                : 'walk'
-              : speaking
-                ? 'talk'
-                : !friend && m.awake && !m.ranged
-                  ? 'guard'
-                  : 'idle'
+            : m.shield
+              ? 'guard'
+              : speed > 0.1
+                ? speed > 2.9
+                  ? 'run'
+                  : 'walk'
+                : speaking
+                  ? 'talk'
+                  : !friend && m.awake && !m.ranged
+                    ? 'guard'
+                    : 'idle'
     const amount = 1 - Math.exp(-dt * (dead || wind || active || m.hurt > 0 ? 24 : 10))
     clock += dt
     if (key === 'talk') talk += dt
-    stride += (speed * dt) / (speed > 2.9 ? 2.75 : 1.63)
+    const reverse = player && m.travel != null && Math.cos(m.travel - m.yaw) < -0.5
+    stride = (stride + 1 + ((reverse ? -1 : 1) * (speed * dt)) / (speed > 2.9 ? 2.75 : 1.63)) % 1
     for (const [id, action] of Object.entries(actions)) {
       action.weight = T.MathUtils.lerp(action.weight, Number(id === key), amount)
       action.enabled = action.weight > 0.0001
@@ -155,7 +159,9 @@ function motion(root, m, clips, bones, sole, region, shadows) {
               : id === 'hit'
                 ? 1 - m.hurt / 0.33
                 : id === 'cast'
-                  ? 1 - m.swing / (friend ? 0.48 : 0.38)
+                  ? player
+                    ? 1 - m.cast / 0.46
+                    : 1 - m.swing / (friend ? 0.48 : 0.38)
                   : wind
                     ? 0.273 * phase
                     : 0.273 + 0.727 * (1 - m.swing / 0.38)
@@ -165,6 +171,12 @@ function motion(root, m, clips, bones, sole, region, shadows) {
     for (const [bone, q] of originals) bone.quaternion.copy(q)
     mixer.update(0)
     for (const [bone, q] of originals) q.copy(bone.quaternion)
+    if (m.y > 0 && !dead) {
+      const rise = clamp(m.y / 0.68, 0, 1)
+      bones.thigh_l.rotateX(-0.42 * rise)
+      bones.calf_l.rotateX(0.68 * rise)
+      bones.calf_r.rotateX(0.33 * rise)
+    }
     // Compensate for the difference between the mannequin's legs and the actors'.
     root.position.y = 0
     root.updateWorldMatrix(true, true)
@@ -176,7 +188,7 @@ function motion(root, m, clips, bones, sole, region, shadows) {
         bottom = Math.min(bottom, v.y)
       }
       let shift = 0
-      if (slopes) {
+      if (slopes && !(m.y > 0)) {
         const heights = shadows.map(({ foot }) => {
           foot.getWorldPosition(sample)
           return floor() - ground(region, m.x, m.z)
@@ -195,7 +207,7 @@ function motion(root, m, clips, bones, sole, region, shadows) {
         shade.material.opacity = clamp(1.15 - ((sample.y - y) * 4) / scale, 0, 0.85)
       }
     }
-    for (const { shade } of shadows) shade.visible = !dead
+    for (const { shade } of shadows) shade.visible = !dead && !(m.y > 0)
     root.userData.action = key
   }
 }
@@ -471,6 +483,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
   mesh(buckle, 'box', dark, 0, 0, 0.011, 0.071, 0.049, 0.008)
   mesh(buckle, 'diamond', trim, 0, 0, 0.02, 0.023, 0.023, 0.009)
   const pin = mount('spine_03', 0, 1.39 + offset, 0.193)
+  pin.name = 'Broche'
   mesh(pin, 'ball', trim, 0, 0, 0, 0.045, 0.053, 0.013)
   mesh(pin, 'diamond', enemy ? '!#ff571d' : '!#82cbd2', 0, 0, 0.013, 0.024, 0.033, 0.012)
   for (const sign of [-1, 1]) {
@@ -484,6 +497,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
       1.455 + offset,
       woman ? -0.055 : -0.069,
     )
+    cuff.name = 'Braçadeira'
     cuff.rotateZ(PI / 2)
     mesh(cuff, 'rod', '#38251f', 0, 0, 0, 0.061, 0.155, 0.061)
     for (const h of [-0.075, 0.058, 0.074]) mesh(cuff, 'rod', trim, 0, h, 0, 0.064, 0.009, 0.064)
@@ -522,5 +536,24 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     return { side, foot: bones['foot_' + side], shade }
   })
   const run = motion(root, m, clips, bones, sole, region, shadows)
+  // Keep the lower portion of the same skinned meshes in the eye camera.
+  // Bind-pose indices keep moving arms out of the weapon view.
+  if (m.kind === 'player') {
+    for (const part of root.children.filter((o) => o.isSkinnedMesh)) {
+      const geo = part.geometry,
+        indices = geo.index.array,
+        pos = geo.attributes.position
+      const lower = [],
+        upper = []
+      for (let j = 0; j < indices.length; j += 3) {
+        const tri = indices.subarray(j, j + 3)
+        const below = tri.every((k) => pos.getY(k) < (part.material === fabric ? 1.46 : 1.14))
+        ;(below ? lower : upper).push(...tri)
+      }
+      indices.set(lower)
+      indices.set(upper, lower.length)
+      geo.userData.lower = lower.length
+    }
+  }
   return { run, head, back, bones }
 }

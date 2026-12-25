@@ -26,7 +26,7 @@ try {
   rmSync(tmp, { recursive: true, force: true })
 }
 const data = await runtime.actors()
-function actor(id, region) {
+function actor(id, region, player = false) {
   const scene = new T.Group(),
     body = new T.Group()
   scene.add(body)
@@ -39,7 +39,7 @@ function actor(id, region) {
     light: tex,
   })
   const m = {
-    kind: id === 5 ? 'guarda' : 'friend',
+    kind: player ? 'player' : id === 5 ? 'guarda' : 'friend',
     x: 0,
     z: 0,
     hp: 90,
@@ -100,4 +100,13 @@ test('A guarda prepara, golpeia, reage e cai conforme a simulação', () => {
   assert.equal(play({ hurt: 0, wind: 0.3, firing: true }), 'prepare')
   assert.equal(play({ wind: 0, swing: 0.22 }), 'cast')
   assert.equal(play({ hp: 0, fall: 0.05 }), 'death')
+})
+
+test('Peregrino alterna entre corrida, guarda, lâmina, feitiço e impacto no mesmo esqueleto', () => {
+  const { play } = actor(2, { i: 0, height: (x, z) => 0.1 * x + 0.08 * z }, true)
+  assert.equal(play({ moving: 4 }), 'run')
+  assert.equal(play({ shield: true }), 'guard')
+  assert.equal(play({ shield: false, swing: 0.28 }), 'attack')
+  assert.equal(play({ swing: 0, cast: 0.22 }), 'cast')
+  assert.equal(play({ cast: 0, hurt: 0.2 }), 'hit')
 })

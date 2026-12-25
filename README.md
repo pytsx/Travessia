@@ -15,6 +15,14 @@ Jogo curto de fantasia em primeira pessoa para teclado e mouse. A travessia cond
 
 Mova o mouse para olhar em todas as direções, sem pressionar botões. Quando a captura do cursor estiver indisponível, encoste na borda da janela para continuar girando. As setas também funcionam. No menu de opções, o perfil Leve reduz a resolução interna, Equilibrado é o padrão e Alto habilita sombras dinâmicas. Há opções de sensibilidade, campo de visão, movimento da câmera, som e dicas.
 
+## Câmera e horizonte
+
+Use **V** durante a partida para alternar entre primeira e terceira pessoa. A preferência fica salva nas opções. A câmera externa acompanha o ombro direito, se aproxima ao encontrar obstáculos e pode voltar temporariamente à visão do jogador em espaços apertados. As cenas da campanha continuam com câmera dirigida.
+
+O peregrino usa a mesma base humana, gravidade, colisões, animações e ajuste dos pés ao relevo dos NPCs. Em primeira pessoa, as pernas continuam no cenário. As mãos e a espada usam uma câmera própria para preservar o enquadramento dos ataques.
+
+As ilustrações panorâmicas ficam no atlas. No mundo, uma atmosfera procedural cobre todas as direções e também aparece nos reflexos do rio. A seed define a distribuição das nuvens e o relevo de duas cadeias de montanhas distantes, fora da área jogável.
+
 ## Terrenos e rios
 
 Cada uma das oito regiões tem **112 × 112 metros** de espaço explorável. Há 86 metros em linha reta entre a entrada e a passagem. A primeira visita sorteia uma seed por região e a salva no perfil. Ao retornar, a paisagem e a distribuição dos objetos são as mesmas. Perfis antigos recebem as seeds à medida que visitam as regiões.
@@ -44,6 +52,7 @@ A câmera seleciona três níveis de detalhe das árvores e arbustos e dois para
 | R | Curar com magia |
 | C ou Ctrl esquerdo | Esquivar na direção do movimento |
 | E | Falar, recolher objetos, usar fontes e atravessar passagens |
+| V | Alternar primeira e terceira pessoa |
 | Tab | Abrir a carta da região e consultar a seed |
 | M | Consultar o atlas e as pistas. No modo livre, viajar ou repovoar a região |
 | Esc ou P | Pausar |

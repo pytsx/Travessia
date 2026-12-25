@@ -112,6 +112,29 @@ try {
     ),
   )
   await checkLook()
+  await key('v')
+  await wait(() => lab.view.outside && !lab.film)
+  assert.ok(
+    await page.evaluate(() => {
+      const scene = lab.view.scene,
+        hero = scene.getObjectByName('Peregrino')
+      return (
+        hero.getObjectByName('Capuz').visible &&
+        hero.getObjectByName('Humano') &&
+        scene.getObjectByName('Firmamento') &&
+        scene.children.filter((o) => o.name === 'Cordilheira').length === 2 &&
+        JSON.parse(localStorage.getItem('comedia.settings')).third
+      )
+    }),
+  )
+  await key('v')
+  await wait(() => !lab.view.outside)
+  assert.equal(
+    await page.evaluate(
+      () => lab.view.scene.getObjectByName('Peregrino').getObjectByName('Capuz').visible,
+    ),
+    false,
+  )
   await key('Tab')
   await page.locator('.map-grid canvas').waitFor()
   await click('Gerar outro terreno')

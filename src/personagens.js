@@ -350,20 +350,16 @@ function face(a, head, id, robe, trim) {
   }
 }
 function humanoid(a, root, m, region) {
-  const enemy = m.kind !== 'friend',
+  const player = m.kind === 'player',
+    enemy = m.kind !== 'friend' && !player,
     id = enemy ? 5 : m.face
-  const robe = [
-    '#243e56',
-    '#f0debe',
-    '#482c26',
-    '#741929',
-    '#f0e7d4',
-    m.ranged ? '#4b2035' : '#302b40',
-  ][id]
+  const robe = player
+    ? '#a12227'
+    : ['#243e56', '#f0debe', '#482c26', '#741929', '#f0e7d4', m.ranged ? '#4b2035' : '#302b40'][id]
   const trim = enemy ? '@#8c603f' : gilded
   const { head, back, bones, run } = outfit(a, root, m, id, robe, trim, region)
   const mesh = a.mesh.bind(a)
-  if (!enemy && !m.still) {
+  if (!enemy && !player && !m.still) {
     const staff = group(back, 0.025, -0.411, -0.139)
     staff.rotation.z = 0.459
     mesh(staff, 'rod', leather, 0, 0, 0, 0.021, 1.58, 0.021)
@@ -392,7 +388,20 @@ function humanoid(a, root, m, region) {
       blade.scale.setScalar(0.88)
     }
   }
-  if (!enemy || m.boss)
+  if (player) {
+    const blade = sword(a, bones.hand_r, true)
+    blade.name = 'Espada do peregrino'
+    blade.position.set(0.022, 0.087, 0.107)
+    blade.rotation.x = PI / 2
+    blade.scale.setScalar(0.88)
+    const ember = group(bones.hand_l, 0, 0.05, 0.095)
+    ember.name = 'Chama'
+    mesh(ember, 'diamond', '!#ffbf5e', 0, 0, 0, 0.032, 0.052, 0.032)
+    a.glow(ember, '#ff5c19', 0, 0, 0, 0.36)
+    head.name = 'Capuz'
+    back.name = 'Manto'
+  }
+  if ((!enemy && !player) || m.boss)
     mesh(head, 'ring', enemy ? '!#ff6825' : '!#f7cd6e', 0, 0.085, -0.185, m.boss ? 0.375 : 0.263)
   if (m.boss)
     for (const s of [-1, 1])
@@ -462,13 +471,33 @@ export function model(scene, a, m, i) {
   shadow.rotation.x = -PI / 2 + (i.i === 4 ? 0.22 : 0)
   const signal = a.glow(root, '#ff4617', 0, (m.beast ? 1.13 : 1.56) * size, 0.1, 2.7 * size)
   const frost = a.glow(root, '#60cdff', 0, size, 0, 3.5 * size)
-  return (t, speaking, talking) => {
+  const attachments = [],
+    parts = []
+  if (m.kind === 'player') {
+    root.name = 'Peregrino'
+    root.traverse((o) => {
+      if (['Chama', 'Broche', 'Braçadeira', 'Capuz', 'Manto', 'Espada do peregrino'].includes(o.name))
+        attachments.push(o)
+      if (o.isSkinnedMesh) parts.push(o.geometry)
+    })
+  }
+  return (t, speaking, talking, full = true) => {
+    for (const o of attachments) o.visible = full
+    for (const geo of parts) geo.setDrawRange(0, full ? Infinity : geo.userData.lower)
     if (m.hp <= 0 && m.fall <= 0) {
       root.visible = false
       return
     }
     root.position.set(m.x, ground(i, m.x, m.z), m.z)
-    const heading = m.moving > 0.1 && !m.beast && m.swing <= 0 && m.travel != null ? m.travel : m.yaw
+    const heading =
+      m.kind === 'player'
+        ? m.yaw +
+          (m.travel != null && m.moving > 0.1 && m.swing <= 0 && m.cast <= 0 && !m.shield
+            ? 0.38 * Math.sin(m.travel - m.yaw)
+            : 0)
+        : m.moving > 0.1 && !m.beast && m.swing <= 0 && m.travel != null
+          ? m.travel
+          : m.yaw
     const target = PI - heading
     if (body.userData.ready) {
       const delta = target - body.rotation.y
@@ -480,7 +509,7 @@ export function model(scene, a, m, i) {
     body.userData.time = t
     const tilt = m.beast && m.hp <= 0 ? clamp(1 - m.fall, 0, 1) : 0
     body.rotation.x = tilt * 1.48 - Math.max(0, m.hurt) * 0.62
-    body.position.y = -tilt * tilt * 1.4
+    body.position.y = (m.y || 0) - tilt * tilt * 1.4
     const step = Math.sin(m.cycle) * Math.min(0.55, m.moving * 0.21)
     animate(t, Math.sin(PI * clamp(m.swing / 0.48, 0, 1)), step, speaking, talking)
     signal.visible = m.wind > 0 || m.hurt > 0
