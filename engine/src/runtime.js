@@ -1,11 +1,12 @@
-import { clamp } from './physics.js'
+import { createWorld, fixedStep } from './core.js'
 
 export const API_VERSION = 1
 /**
  * @typedef {object} Application
  * @property {1} apiVersion
  * @property {(dt:number, now:number)=>boolean} prepare Sample inputs. Return false to pause fixed ticks.
- * @property {(dt:number)=>boolean|void} step Return false to stop the current batch.
+ * @property {(dt:number)=>boolean|void} [step] Legacy single system.
+ * @property {import('./core.js').System[]} [systems] Ordered alternative to step.
  * @property {(dt:number, now:number)=>void} render Present once per frame, including menus.
  * @property {()=>void} [resize]
  * @property {()=>void} [dispose]
@@ -16,26 +17,31 @@ export const API_VERSION = 1
 /** @param {Application} app */
 export function createLoop(app) {
   if (app.apiVersion !== API_VERSION) throw new Error('Unsupported engine API')
-  for (const key of ['prepare', 'step', 'render'])
-    if (typeof app[key] !== 'function') throw new TypeError(key)
-  let last = null,
-    acc = 0
-  const tick = 1 / 60
-  return function frame(now) {
-    const dt = last === null ? tick : clamp((now - last) / 1000, 0.00001, 0.12)
+  if (typeof app.prepare !== 'function') throw new TypeError('prepare')
+  if (app.systems != null && app.step != null) throw new TypeError('Choose step or systems')
+  if (app.systems == null && typeof app.step !== 'function') throw new TypeError('step')
+  if (typeof app.render !== 'function') throw new TypeError('render')
+  const world = createWorld(app.systems ?? [{ step: (dt) => app.step(dt) }])
+  let last = null
+  function frame(now) {
+    if (world.disposed) return
+    const dt = last === null ? fixedStep : Math.max(0.00001, Math.min((now - last) / 1000, 0.12))
     last = now
-    if (app.prepare(dt, now)) {
-      acc += dt
-      while (acc >= tick) {
-        acc -= tick
-        if (app.step(tick) === false) {
-          acc = 0
-          break
-        }
-      }
-    } else acc = 0
-    app.render(dt, now)
+    world.pause(!app.prepare(dt, now))
+    world.step(dt)
+    if (!world.disposed) app.render(dt, now)
   }
+  let disposed = false
+  frame.dispose = () => {
+    if (disposed) return
+    disposed = true
+    try {
+      world.dispose()
+    } finally {
+      app.dispose?.()
+    }
+  }
+  return frame
 }
 /** @param {Application} app */
 export function mount(app) {
@@ -55,6 +61,6 @@ export function mount(app) {
     closed = true
     cancelAnimationFrame(id)
     removeEventListener('resize', resize)
-    app.dispose?.()
+    frame.dispose()
   }
 }

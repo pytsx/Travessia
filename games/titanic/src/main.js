@@ -282,33 +282,41 @@ mount({
     if (status === 'menu') clock += dt
     return status === 'play'
   },
-  step(dt) {
-    const prev = game.people,
-      hp = game.integrity
-    rotateView(
-      camera,
-      (pad.look + held('ArrowRight') - held('ArrowLeft')) * dt * 1.95,
-      (pad.tilt + held('ArrowUp') - held('ArrowDown')) * dt * 1.95,
-      -0.69,
-      0.9,
-    )
-    game.tick(dt, {
-      power: Math.max(-1, Math.min(1, pad.z + held('KeyW') - held('KeyS'))),
-      helm: Math.max(-1, Math.min(1, pad.x + held('KeyD') - held('KeyA'))),
-      brake: pad.down(1) || held('Space'),
-      assist: pad.down(2) || held('KeyE'),
-    })
-    sound.update(game.time, game.boat.speed)
-    sound.weather?.(game.climate.state)
-    if (prev !== game.people || hp !== game.integrity) {
-      sound.bell(hp !== game.integrity)
-      pad.pulse(hp !== game.integrity ? 0.9 : 0.4, 160)
-    }
-    if (game.state !== 'play') {
-      panel(game.state)
-      return false
-    }
-  },
+  systems: [
+    {
+      step(dt) {
+        rotateView(
+          camera,
+          (pad.look + held('ArrowRight') - held('ArrowLeft')) * dt * 1.95,
+          (pad.tilt + held('ArrowUp') - held('ArrowDown')) * dt * 1.95,
+          -0.69,
+          0.9,
+        )
+      },
+    },
+    {
+      step(dt) {
+        const prev = game.people,
+          hp = game.integrity
+        game.tick(dt, {
+          power: Math.max(-1, Math.min(1, pad.z + held('KeyW') - held('KeyS'))),
+          helm: Math.max(-1, Math.min(1, pad.x + held('KeyD') - held('KeyA'))),
+          brake: pad.down(1) || held('Space'),
+          assist: pad.down(2) || held('KeyE'),
+        })
+        sound.update(game.time, game.boat.speed)
+        sound.weather?.(game.climate.state)
+        if (prev !== game.people || hp !== game.integrity) {
+          sound.bell(hp !== game.integrity)
+          pad.pulse(hp !== game.integrity ? 0.9 : 0.4, 160)
+        }
+        if (game.state !== 'play') {
+          panel(game.state)
+          return false
+        }
+      },
+    },
+  ],
   render() {
     if (status === 'play') hud()
     if (status === 'menu' || status === 'play' || draw) {

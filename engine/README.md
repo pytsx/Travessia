@@ -171,3 +171,21 @@ Crie `upperBody(bones)` na pose de referência de `humanRig`. A cada quadro, use
 - `sway(time, gait, gain)` adiciona respiração e contrapeso à passada. Reduza o ganho para priorizar gestos e golpes.
 - Para um objeto conduzido pela mão, alinhe o centro do cabo a `palmOffset(side, radius)` no espaço do punho. Para uma alça externa de 16 mm de raio, use `reach(side, point, quaternion, gain)` com centro da pega e orientação desejada do punho em coordenadas mundiais. A cadeia de dois ossos limita o alcance sem alongar o braço.
 - Aplique `grip(side, gain, radius)` com lado l ou r e raio em metros. A pose dos dedos interpola entre cabos de 16 e 26 mm. O jogo define alvos e pesos. Não há simulação de colisão individual das falanges.
+
+### Núcleo de simulação
+
+`createWorld(systems, { onEntity })` não depende de subsistemas. O mundo guarda referências aos dados que o jogo possui. Cada `create(value)` entrega um identificador imutável, válido por referência somente naquele mundo. O número local é diagnóstico. A gravação do jogo continua usando os próprios IDs. `get(entity)` consulta o valor, `remove(entity)` informa se houve remoção. O observador opcional recebe de forma síncrona `{type: 'created' | 'removed', entity, value}` após a alteração.
+
+```js
+import { createWorld } from '@travessia/engine'
+const position = { x: 0 }
+const world = createWorld([{ step(dt) { position.x += 2 * dt } }])
+const handle = world.create(position)
+world.step(1 / 30) // dois passos de 1/60 s
+world.remove(handle)
+world.dispose()
+```
+
+O mundo limita cada avanço a 120 ms e executa sistemas na ordem declarada. Cada sistema recebe `step(dt, world)`. Retornar falso interrompe o lote e descarta o saldo. `pause()` descarta o saldo, `pause(false)` retoma. O descarte remove entidades e encerra sistemas em ordem inversa, uma vez. Não compartilhe sistemas com estado entre mundos. O motor não impõe armazenamento por componentes ou barramento de mensagens.
+
+`createLoop` e `mount` aceitam a chamada `step` da API 1 ou uma lista `systems`. O adaptador controla a pausa via `prepare`, apresenta inclusive menus e encerra a aplicação após os sistemas. Divina Comédia mantém a API original. Titanic compõe câmera e simulação. Execute `node tools/benchmark-loop.mjs` para comparar o custo de simulação por passo sem renderização.

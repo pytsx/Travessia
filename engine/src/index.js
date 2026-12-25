@@ -1,3 +1,4 @@
+export * from './core.js'
 export * from './physics.js'
 export * from './runtime.js'
 export * from './waves.js'
