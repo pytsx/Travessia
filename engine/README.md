@@ -153,3 +153,12 @@ A aplicação continua chamando `present` uma vez por quadro. Materiais personal
 - `followHeading(current, target, dt)` devolve um ângulo de apresentação. Os dois ângulos devem usar a mesma convenção contínua. Use `turn` para calcular o menor arco entre direções independentes.
 
 Veja o [contrato de controle e os critérios de aceitação](controle-do-jogador.md).
+
+### Locomoção compartilhada na API 1.8
+
+Em `@travessia/engine/humans`, cada ator tem um `Gait` e um `footPlacement(bones)` criado na pose de referência de `humanRig`. O jogo continua responsável pela física e pela escolha das ações.
+
+1. Chame `gait.update(dt, body, scale, heading)` com segundos, posição XZ em metros, `moving` em m/s, `travel` e orientação do corpo em radianos. Se retornar verdadeiro, descarte os apoios anteriores com `feet.reset()`. Faça o mesmo ao saltar ou trocar de superfície.
+2. Use `gait.weight(id)` para misturar idle, walk e run. Sincronize os clipes pela mesma fração `gait.phase`. Os ciclos atuais começam pelo calcanhar esquerdo.
+3. Chame `feet.restore()` antes do mixer e `feet.save()` logo depois. Aplique `feet.balance(gait, gain)` e depois `feet.place(floor, gait, {scale})`. O ajuste preserva o comprimento dos ossos e limita o alcance da perna em degraus altos.
+4. Em um piso rígido móvel, forneça a matriz mundial atualizada em `frame` e defina `floor(x,z)` nas coordenadas desse piso. No Titanic, `gait=null` mantém os dois apoios após o embarque. Durante a natação o jogo usa apenas os clipes aquáticos.

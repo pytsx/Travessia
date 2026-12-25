@@ -221,3 +221,5 @@ export function faceMesh(head, texture, id) {
     geo.computeVertexNormals()
   }
 }
+
+export { Gait, footPlacement } from './locomotion.js'

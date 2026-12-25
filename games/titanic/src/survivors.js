@@ -3,6 +3,7 @@ import {
   aquaticActors,
   portraitTextures,
   humanRig,
+  footPlacement,
   bodyMesh,
   clipMixer,
   faceMesh,
@@ -43,7 +44,7 @@ function passenger(scene, yard, data, faces, id) {
   const face = identities[id],
     female = face === 1 || face === 3
   const source = female ? data.woman : data.man
-  const { root, skeleton, mount } = humanRig(person, source)
+  const { root, skeleton, mount, bones } = humanRig(person, source)
   const coat = new T.Color(coats[id]),
     skin = new T.Color(0xd68e68),
     trousers = new T.Color(0x192332)
@@ -77,6 +78,10 @@ function passenger(scene, yard, data, faces, id) {
   const silhouette = group(person)
   piece(silhouette, distant, orange, 0, 0.08, 0, 0.27, 0.21, 0.18)
   piece(silhouette, distant, hair, 0, 0.4, 0, 0.125, 0.15, 0.12)
+  const feet = footPlacement(bones)
+  const balance = { lean: 0, bank: 0, shift: 0 }
+  const deck = () => 0.48
+  let last = 0
   const clip = clipMixer(root, data.clips)
   const destination = new T.Vector3(),
     base = new T.Vector3()
@@ -86,13 +91,18 @@ function passenger(scene, yard, data, faces, id) {
     const distance = dist(p, g.boat)
     const pull = g.target === p ? g.transfer : 0
     const phase = t + id * 1.17
-    const lift = seated ? clamp((t - p.boarded) * 1.8, 0, 1) : 0
+    const u = seated ? clamp((t - p.boarded) * 1.8, 0, 1) : 0
+    const lift = u * u * (3 - 2 * u)
+    const response = 1 - Math.exp(-8 * Math.max(0, t - last))
+    last = t
     const swim = seated ? 0 : 0.55 * Math.sin(Math.PI * pull)
     const near = distance < 32 || seated
     root.visible = near
     silhouette.visible = !near
     if (near) {
+      feet.restore()
       clip.pose({ sit: lift, swim, tread: 1 - swim - lift }, phase)
+      feet.save()
       animate(phase, 0.18 + 0.12 * Math.sin(phase * 4))
     }
     person.visible = !seated || !menu
@@ -116,6 +126,16 @@ function passenger(scene, yard, data, faces, id) {
       'YXZ',
     )
     if (seated) person.quaternion.slerp(boat.quaternion, lift)
+    const gain = T.MathUtils.smoothstep(lift, 0.9, 1)
+    if (gain > 0) {
+      balance.lean += response * (clamp(-boat.rotation.x * 0.65, -0.14, 0.14) - balance.lean)
+      balance.bank += response * (clamp(-boat.rotation.z * 0.65, -0.14, 0.14) - balance.bank)
+      feet.balance(balance, gain)
+      feet.place(deck, null, { frame: boat.matrixWorld, gain })
+    } else {
+      feet.reset()
+      balance.lean = balance.bank = 0
+    }
     if (!seated && near) return { x, z, strength: 0.73 + swim * 0.86 }
   }
 }

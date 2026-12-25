@@ -104,7 +104,7 @@ for (const id of ['titanic', 'divina-comedia']) {
   test(id + ' usa o pacote local, a mesma água e somente os próprios assets', async () => {
     const dir = 'games/' + id
     const manifest = JSON.parse(readFileSync(dir + '/package.json'))
-    assert.equal(manifest.dependencies['@travessia/engine'], '^1.7.0')
+    assert.equal(manifest.dependencies['@travessia/engine'], '^1.8.0')
     const { metafile } = await build({
       entryPoints: [dir + '/src/main.js'],
       bundle: true,
@@ -134,6 +134,7 @@ for (const id of ['titanic', 'divina-comedia']) {
       'sky',
       'waves',
       'humans',
+      'locomotion',
       'reflection',
       'ripples',
     ])

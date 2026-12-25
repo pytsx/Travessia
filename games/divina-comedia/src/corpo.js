@@ -2,58 +2,18 @@ import * as T from '@travessia/engine/three'
 import { group, PI } from './arte.js'
 import { mergeGeometries } from '@travessia/engine/three'
 import { clamp, ground } from './mundo.js'
-import { humanRig, clipMixer, bodyMesh, skin } from '@travessia/engine/humans'
+import { humanRig, Gait, footPlacement, clipMixer, bodyMesh, skin } from '@travessia/engine/humans'
 export { actors } from '@travessia/engine/humans'
-// Solve a two-segment leg on uneven ground using the original knee as pole.
-function bendLeg(thigh, calf, foot, rise) {
-  const hip = thigh.getWorldPosition(new T.Vector3())
-  const knee = calf.getWorldPosition(new T.Vector3())
-  const ankle = foot.getWorldPosition(new T.Vector3())
-  const orientation = foot.getWorldQuaternion(new T.Quaternion())
-  const target = ankle.clone()
-  target.y += rise
-  const a = hip.distanceTo(knee),
-    b = knee.distanceTo(ankle)
-  const direction = target.clone().sub(hip)
-  const d = clamp(direction.length(), Math.abs(a - b) + 0.0001, a + b - 0.0001)
-  direction.normalize()
-  const along = (a * a + d * d - b * b) / (2 * d)
-  const pole = knee.clone().sub(hip)
-  pole.addScaledVector(direction, -pole.dot(direction)).normalize()
-  const joint = hip
-    .clone()
-    .addScaledVector(direction, along)
-    .addScaledVector(pole, Math.sqrt(Math.max(0, a * a - along * along)))
-  function aim(bone, current, end) {
-    const pos = bone.getWorldPosition(new T.Vector3())
-    const delta = new T.Quaternion().setFromUnitVectors(
-      current.sub(pos).normalize(),
-      end.clone().sub(pos).normalize(),
-    )
-    const base = bone.parent.getWorldQuaternion(new T.Quaternion())
-    bone.quaternion.premultiply(base.clone().invert().multiply(delta).multiply(base))
-  }
-  aim(thigh, knee, joint)
-  aim(calf, foot.getWorldPosition(ankle), target)
-  foot.quaternion.copy(calf.getWorldQuaternion(new T.Quaternion()).invert().multiply(orientation))
-}
 function motion(root, m, clips, bones, sole, region, shadows) {
-  const slopes = !!region.height || [0, 4, 5].includes(region)
+  const gait = new Gait(),
+    feet = footPlacement(bones)
   const sample = new T.Vector3()
   const scale = m.boss ? 2.03 : 1
-  const floor = () => ground(region, sample.x, sample.z)
-  // Save the sampled leg pose before IK. A held keyframe does not necessarily
-  // rewrite every joint on the next mixer update.
-  const originals = slopes
-    ? ['thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'].map((name) => [
-        bones[name],
-        bones[name].quaternion.clone(),
-      ])
-    : []
+  const floor = (x, z) => ground(region, x, z) + (m.support || 0)
+  root.userData.gait = gait
   const { actions, mixer } = clipMixer(root, clips)
   actions.idle.weight = 1
-  let stride = 0,
-    talk = 0,
+  let talk = 0,
     clock = Math.abs(m.id ?? m.face ?? 0) * 0.31
   const local = new T.Matrix4(),
     v = new T.Vector3()
@@ -93,14 +53,16 @@ function motion(root, m, clips, bones, sole, region, shadows) {
     const amount = 1 - Math.exp(-dt * (dead || wind || active || m.hurt > 0 ? 24 : 10))
     clock += dt
     if (key === 'talk') talk += dt
-    const reverse = player && m.travel != null && Math.cos(m.travel - m.yaw) < -0.5
-    stride = (stride + 1 + ((reverse ? -1 : 1) * (speed * dt)) / (speed > 2.9 ? 2.75 : 1.63)) % 1
+    const walking = key === 'walk' || key === 'run'
+    const grounded = !dead && !(m.y > 0) && !(m.dash > 0) && !m.deck
+    if (gait.update(dt, m, scale, PI - root.parent.rotation.y) || !grounded) feet.reset()
     for (const [id, action] of Object.entries(actions)) {
-      action.weight = T.MathUtils.lerp(action.weight, Number(id === key), amount)
+      const target = walking ? gait.weight(id) : Number(id === key)
+      action.weight = T.MathUtils.lerp(action.weight, target, amount)
       action.enabled = action.weight > 0.0001
       if (!action.enabled) continue
       const length = clips[id].duration
-      if (id === 'walk' || id === 'run') action.time = (stride % 1) * length
+      if (id === 'walk' || id === 'run') action.time = gait.phase * length
       else if (id === 'idle' || id === 'guard' || id === 'talk')
         action.time = (id === 'talk' ? talk : clock) % length
       else if (id === key) {
@@ -121,9 +83,9 @@ function motion(root, m, clips, bones, sole, region, shadows) {
         action.time = clamp(u, 0, 1) * length
       }
     }
-    for (const [bone, q] of originals) bone.quaternion.copy(q)
+    feet.restore()
     mixer.update(0)
-    for (const [bone, q] of originals) q.copy(bone.quaternion)
+    feet.save()
     if (m.y > 0 && !dead) {
       const rise = clamp(m.y / 0.68, 0, 1)
       bones.thigh_l.rotateX(-0.42 * rise)
@@ -132,7 +94,10 @@ function motion(root, m, clips, bones, sole, region, shadows) {
     }
     // Compensate for the difference between the mannequin's legs and the actors'.
     root.position.y = 0
-    root.updateWorldMatrix(true, true)
+    if (grounded) feet.balance(gait, walking ? 1 : 0.25)
+    root.updateWorldMatrix(true, false)
+    bones.ball_l.updateWorldMatrix(true, false)
+    bones.ball_r.updateWorldMatrix(true, false)
     if (!dead) {
       local.copy(root.matrixWorld).invert()
       let bottom = Infinity
@@ -140,27 +105,26 @@ function motion(root, m, clips, bones, sole, region, shadows) {
         v.copy(point).applyMatrix4(bone.matrixWorld).applyMatrix4(local)
         bottom = Math.min(bottom, v.y)
       }
-      let shift = 0
-      if (slopes && !(m.y > 0)) {
-        const heights = shadows.map(({ foot }) => {
-          foot.getWorldPosition(sample)
-          return floor() - ground(region, m.x, m.z)
-        })
-        shift = Math.min(...heights)
-        shadows.forEach(({ side, foot }, i) => {
-          const rise = heights[i] - shift
-          if (rise > 0.002) bendLeg(bones['thigh_' + side], bones['calf_' + side], foot, rise)
-        })
-      }
-      root.position.y = clamp(-bottom + shift / scale, -0.19, 0.16)
-      for (const { foot, shade } of shadows) {
-        foot.getWorldPosition(sample)
-        const y = floor()
-        shade.position.set(sample.x - m.x, y - ground(region, m.x, m.z) + 0.025, sample.z - m.z)
-        shade.material.opacity = clamp(1.15 - ((sample.y - y) * 4) / scale, 0, 0.85)
+      const base = floor(m.x, m.z)
+      let drop = 0
+      if (grounded)
+        for (const { foot } of shadows) {
+          sample.setFromMatrixPosition(foot.matrixWorld)
+          drop = Math.min(drop, (floor(sample.x, sample.z) - base) / scale)
+        }
+      // Preserve the airborne part of the running clip.
+      root.position.y = clamp(-Math.min(bottom, 0.16 - 0.14 * gait.run) + drop - 0.038, -0.19, 0.16)
+      if (grounded) {
+        feet.place(floor, gait, { scale, clearance: 0.005 })
+        for (const [i, { shade, foot }] of shadows.entries()) {
+          const { point } = feet.legs[i]
+          sample.setFromMatrixPosition(foot.matrixWorld)
+          shade.position.set(point.x - m.x, point.y - base + 0.025, point.z - m.z)
+          shade.material.opacity = clamp(1.15 - ((sample.y - point.y) * 4) / scale, 0, 0.85)
+        }
       }
     }
-    for (const { shade } of shadows) shade.visible = !dead && !(m.y > 0)
+    for (const { shade } of shadows) shade.visible = grounded
     root.userData.action = key
   }
 }
@@ -193,7 +157,9 @@ export function outfit(a, parent, m, id, robe, trim, region) {
   const fabric = a.mat(robe).clone(),
     gold = a.mat(trim).clone(),
     belt = a.mat('#38251f').clone()
-  const lining = a.mat(['#65252a', '#295876', '#452c25', '#c39a64', '#426586', '#511924'][id]).clone()
+  const lining = a
+    .mat(['#65252a', '#295876', '#452c25', '#c39a64', '#426586', '#511924'][id])
+    .clone()
   for (const mat of [fabric, gold, belt, lining]) mat.side = T.DoubleSide
   const waist = woman ? 1.016 : 1.04
   const offset = woman ? -0.035 : 0
@@ -423,7 +389,9 @@ export function outfit(a, parent, m, id, robe, trim, region) {
       const b = bones[name + side]
       sole.push([
         b,
-        new T.Vector3(side === 'l' ? 0.11 : -0.11, 0, z).applyMatrix4(b.matrixWorld.clone().invert()),
+        new T.Vector3(side === 'l' ? 0.11 : -0.11, 0, z).applyMatrix4(
+          b.matrixWorld.clone().invert(),
+        ),
       ])
     }
   }

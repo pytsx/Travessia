@@ -13,7 +13,7 @@ try {
   await build({
     stdin: {
       contents:
-        "export {actors,outfit} from './games/divina-comedia/src/corpo.js'; export {Art} from './games/divina-comedia/src/arte.js'",
+        "export {Gait,footPlacement,humanRig,clipMixer,aquaticActors} from './engine/src/humans.js';export {actors,outfit} from './games/divina-comedia/src/corpo.js'; export {Art} from './games/divina-comedia/src/arte.js'",
       resolveDir: process.cwd(),
     },
     loader: { '.webp': 'empty', '.gz': 'binary' },
@@ -58,7 +58,7 @@ function actor(id, region, player = false) {
     assert.ok(Object.values(bones).every((b) => b.matrixWorld.elements.every(Number.isFinite)))
     return model.userData.action
   }
-  return { play, bones, model }
+  return { play, bones, model, body, m, run }
 }
 test('Dez movimentos, dois corpos e pesos normalizados', () => {
   assert.equal(Object.keys(data.clips).length, 10)
@@ -110,4 +110,120 @@ test('Peregrino alterna entre corrida, guarda, lâmina, feitiço e impacto no me
   assert.equal(play({ shield: false, swing: 0.28 }), 'attack')
   assert.equal(play({ swing: 0, cast: 0.22 }), 'cast')
   assert.equal(play({ cast: 0, hurt: 0.2 }), 'hit')
+})
+
+test('A passada acompanha a distância, suaviza a frenagem e atravessa a volta de 360 graus', () => {
+  const g = new runtime.Gait(),
+    m = { x: 0, z: 0, moving: 3, travel: 3.13, yaw: 3.13 }
+  const step = () => {
+    m.z += m.moving / 60
+    g.update(1 / 60, m)
+  }
+  for (let i = 0; i < 60; i++) step()
+  assert.ok(g.weight('run') > 0.4 && g.weight('walk') > 0.4)
+  assert.ok(Math.abs(g.weight('idle') + g.weight('run') + g.weight('walk') - 1) < 1e-6)
+  m.yaw = m.travel = -3.13
+  step()
+  assert.ok(Math.abs(g.bank) < 0.03)
+  for (let i = 0; i < 10; i++) {
+    m.travel = m.yaw += 0.05
+    step()
+  }
+  assert.ok(g.bank > 0.04)
+  m.moving = 0
+  const phase = g.phase
+  step()
+  assert.ok(g.weight('walk') > 0)
+  assert.ok(Math.abs(g.phase - phase) < 1e-6)
+  for (let i = 0; i < 10; i++) step()
+  assert.ok(g.lean < 0)
+  for (let i = 0; i < 60; i++) step()
+  assert.equal(g.weight('idle'), 1)
+  assert.ok(Math.abs(g.shift) + Math.abs(g.lean) + Math.abs(g.bank) < 0.001)
+  for (let i = 0; i < 12; i++) {
+    m.yaw += 0.08
+    step()
+  }
+  assert.ok(g.contact(0) < 0.1)
+  m.x = 50
+  assert.ok(g.update(1 / 60, m))
+})
+
+test('Apoio de calcanhar e ponta na rampa e no piso móvel do Titanic', async () => {
+  const ocean = await runtime.aquaticActors()
+  for (const seated of [false, true])
+    for (const sex of ['man', 'woman']) {
+      const pack = seated ? ocean : data
+      const parent = new T.Group()
+      const { root, bones } = runtime.humanRig(parent, pack[sex])
+      const feet = runtime.footPlacement(bones)
+      const mixer = runtime.clipMixer(root, pack.clips)
+      const frame = new T.Group()
+      frame.add(parent)
+      parent.position.y = seated ? 0.34 : 0
+      const floor = seated ? () => 0.48 : (x, z) => 0.08 + 0.15 * x + 0.12 * z
+      let start
+      for (let i = 0; i < 30; i++) {
+        if (seated) {
+          frame.position.set(i, Math.sin(i), -i)
+          frame.rotation.set(0.12 * Math.sin(i), i * 0.05, 0.17 * Math.cos(i))
+        } else parent.position.x = i * 0.001
+        frame.updateMatrixWorld(true)
+        feet.restore()
+        mixer.pose({ [seated ? 'sit' : 'idle']: 1 }, i / 60)
+        feet.save()
+        feet.balance({ lean: 0.04, bank: 0.02, shift: 0.008 }, 1)
+        feet.place(floor, null, { frame: frame.matrixWorld })
+        const inv = frame.matrixWorld.clone().invert()
+        const points = feet.legs.flatMap((l) =>
+          [l.heel, l.toe].map((v) => v.clone().applyMatrix4(l.foot.matrixWorld).applyMatrix4(inv)),
+        )
+        start ??= points
+        for (const [k, v] of points.entries()) {
+          assert.ok(
+            Math.abs(v.y - floor(v.x, v.z)) < 0.01,
+            JSON.stringify({ seated, sex, i, k, v }),
+          )
+          assert.ok(
+            v.distanceTo(start[k]) < 0.025,
+            JSON.stringify({ seated, sex, i, k, v, start: start[k] }),
+          )
+        }
+      }
+    }
+})
+
+test('O pé de apoio do jogador acompanha uma subida caminhando e correndo', () => {
+  const height = (x, z) => 0.08 * x + 0.1 * z
+  for (const speed of [1.6, 4.5]) {
+    const { body, m, run, bones, model } = actor(2, { i: 0, height }, true)
+    const gait = model.userData.gait
+    const foot = bones.foot_l
+    const sole = new T.Vector3(0.11, 0, 0).applyMatrix4(foot.matrixWorld.clone().invert())
+    m.moving = speed
+    m.travel = m.yaw = Math.PI
+    let prev,
+      count = 0,
+      maxHeight = 0,
+      maxDrift = 0
+    for (let i = 0; i < 180; i++) {
+      m.z += speed / 60
+      body.position.set(0, height(0, m.z), m.z)
+      run(1 / 60, false)
+      if (i < 45 || gait.contact(0) < 0.99) {
+        prev = null
+        continue
+      }
+      const v = sole.clone().applyMatrix4(foot.matrixWorld)
+      maxHeight = Math.max(maxHeight, Math.abs(v.y - height(v.x, v.z)))
+      if (prev) {
+        maxDrift = Math.max(maxDrift, prev.distanceTo(v))
+        count++
+      }
+      prev = v
+    }
+    assert.ok(count >= 5)
+    assert.ok(maxHeight < 0.01)
+    assert.ok(maxDrift < 0.002)
+  }
 })
