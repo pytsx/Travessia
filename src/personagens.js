@@ -37,14 +37,19 @@ export function hands(a,scene){
     mesh(arm,'limb',iron,0,-.16,0,.092,.25,.085)
     for(const y of [-.054,-.226,-.289])mesh(arm,'rod',gilded,0,y,0,y>-.07?.068:.091,.016,y>-.07?.068:.091)
     mesh(arm,'diamond',gilded,0,-.18,.07,.035,.096,.014)
-    mesh(h,'ball',leather,0,-.096,-.004,.063,.085,.054)
+    mesh(h,'ball',leather,0,-.096,-.004,.064,.092,.045)
+    mesh(h,'ball',iron,0,-.104,.024,.061,.069,.031)
+    mesh(h,'diamond',gilded,0,-.104,.053,.034,.054,.007)
+    for(let n=-1;n<2;n++)mesh(h,'limb',gilded,n*.021,-.092,.051,.003,.094,.003).rotation.z=-n*.16
     for(let j=0;j<4;j++){
       const x=s===1?-.019:(j-1.48)*.031
       const finger=group(h,x,s===1?-.053-j*.032:-.054+Math.sin(j)*.008,.029)
       finger.rotation.z=s===1?-1.51:(1.55-j)*.28
       finger.rotation.x=s===1?.05:-.5
       mesh(finger,'ball',leather,0,.019,0,.018,.039,.02)
-      mesh(finger,'ball',iron,0,.032,.007,.018,.027,.019)
+      mesh(finger,'ball',iron,0,.03,.007,.017,.029,.018)
+      mesh(finger,'rod',gilded,0,.031,.007,.018,.004,.018)
+      mesh(finger,'ball',iron,0,.073,-.007,.014,.026,.015).rotation.x=-.58
       mesh(finger,'limb',leather,0,.066,-.008,.015,.056,.016).rotation.x=-.62
       mesh(finger,'rod',gilded,0,.05,0,.016,.006,.017).rotation.x=-.62
     }
@@ -57,10 +62,10 @@ export function hands(a,scene){
   return (p,t)=>{
     const bob=Math.sin(p.cycle)*Math.min(.017,p.moving*.004),cast=Math.max(0,Math.sin(Math.max(0,p.cast)*7))
     const swing=p.swing>0?Math.sin((.39-p.swing)*PI/.39):0, s=p.combo===1?-1:1
-    right.position.set(.315-swing*.49-(p.shield?.35:0),-.208+bob-swing*.032+(p.shield?.1:0),-.54-swing*.16)
+    right.position.set(.352-swing*.49-(p.shield?.35:0),-.239+bob-swing*.032+(p.shield?.1:0),-.59-swing*.16)
     right.rotation.set(-.82-swing*.63,.15,-.27+Math.sin(t*1.7)*.02+swing*1.14*s+(p.shield?1.63:0))
     blade.rotation.y=-.2
-    left.position.set(-.327+cast*.13,-.204-bob+cast*.1+Math.sin(t*2)*.005,-.5-cast*.22)
+    left.position.set(-.344+cast*.13,-.208-bob+cast*.1+Math.sin(t*2)*.005,-.548-cast*.22)
     left.rotation.set(-.3-cast*.81,.18,-.22)
     orb.rotation.set(t*1.4,t*.97,t*.5);orb.scale.setScalar((p.mana<12?.42:1)+cast*.62)
   }
@@ -175,8 +180,26 @@ function humanoid(a,root,m){
       for(let j=0;j<(m.boss?4:2);j++)a.beam(arm,[0,.048,j*.041],[s*.195,.32+j*.06,-.12+j*.018],.06,iron,'spike')
     }
   }
-  mesh(head,'ball',robe,0,.004,-.012,.189,.216,.19)
-  face(a,head,id)
+  mesh(head,'ball',robe,0,.012,-.012,.193,.231,.19)
+  const edge=mesh(head,'band',trim,0,.016,.065,.165,.19,.139)
+  edge.rotation.x=-.095
+  for(const s of [-1,1]){
+    a.beam(body,[s*.13,.65,.158],[s*.215,.5,.153],.047,robe,'rod')
+    a.beam(body,[s*.23,.52,.116],[s*.08,.13,.21],.024,trim,'rod')
+    for(let n=0;n<3;n++)mesh(body,'ball',trim,s*(.205-n*.036),.46-n*.08,.155+n*.022,.017)
+  }
+  if(!enemy){
+    mesh(body,'limb',robe,0,-.34,0,.365,.82,.275)
+    mesh(body,'rod',trim,0,-.742,0,.367,.018,.278)
+  }
+  const mask=face(a,head,id)
+  const verts=mask.geometry.attributes.position
+  const initial=verts.array.slice()
+  const lips=[]
+  for(let k=0;k<verts.count;k++){
+    const x=verts.getX(k),y=verts.getY(k)
+    if(Math.abs(x)<.062&&y<-.038&&y>-.108)lips.push([k,Math.exp(-x*x*820-(y+.069)**2*3300)])
+  }
   const halo=mesh(head,'ring',enemy?'!#ff6825':'!#f7cd6e',0,.09,-.17,m.boss?.377:.249)
   halo.visible=!enemy||m.boss
   if(m.boss){
@@ -185,11 +208,16 @@ function humanoid(a,root,m){
     mesh(head,'spike',trim,0,.31,0,.068,.42,.065)
   }
   return (t,swing,step,speaking)=>{
+    if(!enemy){
+      const speech=speaking?.0036*(1+Math.sin(t*24)*Math.cos(t*4)):0
+      for(const [k,weight] of lips)verts.setY(k,initial[k*3+1]-speech*weight)
+      verts.needsUpdate=true
+    }
     const breath=Math.sin(t*2.65+m.x)*.013
     body.position.y=.945+breath+Math.abs(step)*.041
     body.rotation.x=m.wind>0?-.22:swing*.29
     body.rotation.y=swing*-.46
-    head.rotation.y=Math.sin(t*1.59+m.id||t)*.082
+    head.rotation.y=Math.sin(t*1.59+(m.id||0))*.082
     head.rotation.x=(speaking?.067*Math.sin(t*8):breath*2)+swing*.16
     cloak.rotation.x=.15+Math.sin(t*2.2)*.063+Math.abs(step)*.21
     arms[0].rotation.x=m.wind>0?-2.3:-.26-step*.38-swing*1.16
@@ -202,6 +230,7 @@ export function model(scene,a,m,i){
   const root=group(scene), body=group(root)
   const size=m.boss?2.03:m.kind==='leão'?1.24:1
   body.scale.setScalar(size)
+  if(!m.beast)body.scale.x*=m.kind==='friend'?(m.face===1||m.face===3?.72:.81):.91
   const animate=m.beast?beast(a,body,m):humanoid(a,body,m)
   const shadow=a.mesh(root,new T.PlaneGeometry(2.25,2.25),new T.MeshBasicMaterial({
     color:0x040208,map:a.tex.light,transparent:true,opacity:.89,depthWrite:false}),0,.045,0,size)

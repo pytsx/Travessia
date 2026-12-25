@@ -1,4 +1,5 @@
 import * as T from 'three'
+import armorURI from '../assets/trajes.webp'
 import skyURI from '../assets/ceus.webp'
 import stoneURI from '../assets/pedra.webp'
 import castURI from '../assets/rostos.webp'
@@ -14,7 +15,7 @@ export function canvas(size,draw){
   return tex
 }
 export async function atlas(){
-  const [sky,cast,stone]=await Promise.all([skyURI,castURI,stoneURI].map(async src=>{
+  const [sky,cast,stone,armor]=await Promise.all([skyURI,castURI,stoneURI,armorURI].map(async src=>{
     const img=new Image();img.src=src;await img.decode();return img
   }))
   const cut=(img,cols,rows,count,size)=>Array.from({length:count},(_,i)=>canvas(size,(ctx,n)=>{
@@ -24,7 +25,7 @@ export async function atlas(){
   const tiles=cut(stone,2,2,4,640)
   for(const tile of tiles)tile.wrapS=tile.wrapT=T.MirroredRepeatWrapping
   return {
-    tiles,cast:cut(cast,3,2,6,384),sky:new T.Texture(sky,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,T.SRGBColorSpace),
+    tiles,armor:cut(armor,2,2,4,512),cast:cut(cast,3,2,6,384),sky:new T.Texture(sky,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,T.SRGBColorSpace),
     light:canvas(128,(ctx,n)=>{
       const r=n/2,g=ctx.createRadialGradient(r,r,0,r,r,r)
       for(const [a,v] of [[0,1],[.09,.8],[.25,.35],[.52,.11],[1,0]])g.addColorStop(a,'rgba(255,255,255,'+v+')')
@@ -53,6 +54,21 @@ export class Art {
     const emissive=id[0]==='!',metal=id[0]==='@'
     const m=emissive?new T.MeshBasicMaterial({color:id.slice(1)}):
       new T.MeshPhongMaterial({color:metal?id.slice(1):id,shininess:metal?62:7,specular:metal?0xbca987:0x14121a})
+    if(!emissive){
+      const [cloth,leather,steel,brass]=this.tex.armor
+      if(metal){
+        m.map=['@#e3aa53','@#ba8951','@#8c603f'].includes(id)?brass:steel
+        m.color.multiplyScalar(m.map===brass?1.21:1.09)
+        m.bumpMap=m.map;m.bumpScale=.012
+        m.specular.set(0x81745e)
+      }else if(['#38251f','#181b25','#61221c','#392321'].includes(id)){
+        m.map=leather;m.color.multiplyScalar(3.4)
+      }else if(['#243e56','#f0debe','#482c26','#741929','#f0e7d4','#371825'].includes(id)){
+        m.map=cloth;m.color.multiplyScalar(2.38)
+      }else{
+        m.map=this.tex.tiles[1];m.color.multiplyScalar(2.55)
+      }
+    }
     this.mats.set(id,m)
     return m
   }
@@ -76,11 +92,45 @@ export class Art {
   panel(p,points,c){
     const geo=new T.BufferGeometry()
     geo.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3))
+    const half=Math.max(...points.map(p=>Math.abs(p[0])))||1
+    const length=Math.max(...points.map(p=>Math.abs(p[1])))||1
+    geo.setAttribute('uv',new T.Float32BufferAttribute(points.flatMap(([x,y])=>[.5+.49*x/half,Math.abs(y)/length]),2))
     const ids=[]
     for(let k=2;k<points.length;k++)ids.push(0,k-1,k)
     geo.setIndex(ids);geo.computeVertexNormals()
     const m=this.mat(c);m.side=T.DoubleSide
     return this.mesh(p,geo,m,0,0,0)
+  }
+  dynamic(root,trees){
+    // The joint hierarchy drives matrices. The renderer submits repeated parts in batches.
+    const buckets=new Map()
+    for(const tree of trees)tree.traverse(o=>{
+      if(!o.isMesh||o.material.transparent||!o.visible)return
+      const key=o.material.id+'-'+o.geometry.id
+      if(!buckets.has(key))buckets.set(key,[])
+      buckets.get(key).push(o)
+    })
+    const updates=[]
+    for(const group of buckets.values()){
+      if(group.length<3)continue
+      const f=group[0],draw=new T.InstancedMesh(f.geometry,f.material,group.length)
+      draw.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      draw.castShadow=f.castShadow;draw.receiveShadow=f.receiveShadow
+      draw.frustumCulled=false
+      for(const item of group)item.visible=false
+      root.add(draw)
+      updates.push(()=>{
+        let j=0
+        for(const item of group){
+          let p=item.parent
+          while(p&&p.visible)p=p.parent
+          if(!p)draw.setMatrixAt(j++,item.matrixWorld)
+        }
+        draw.count=j
+        draw.instanceMatrix.needsUpdate=true
+      })
+    }
+    return ()=>{for(const t of trees)t.updateMatrixWorld(true);for(const fn of updates)fn()}
   }
   instance(root){
     // Collapse static columns, trees and stonework into draws per geometry and finish.

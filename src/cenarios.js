@@ -147,13 +147,42 @@ export function makeLevel(scene,a,game,high){
       mesh(p,'rod',dark,0,.9,0,.14,1.8,.14)
       mesh(p,'limb',brass,0,1.78,0,.46,.48,.46).rotation.z=PI
       mesh(p,'rod',brass,0,.18,0,.45,.36,.45)
-      const flameMesh=mesh(scene,'diamond',fire,x,y+2.33,z,.25,.58,.25)
+      const flameMesh=group(scene,x,y+2.26,z)
+      for(let j=0;j<5;j++){
+        const o=mesh(flameMesh,'spike',j%2?fire:'!#fff9d3',Math.sin(j*4.94)*.109,.15,Math.cos(j*4.94)*.097,.132,.7+rng()*.83,.127)
+        o.rotation.z=(rng()-.5)*.49
+      }
       const halo=a.glow(scene,flame,x,y+2.34,z,4.2,.85)
       fires.push({x,y:y+2.2,z,flameMesh,halo})
     }
   }
   const door=group(env,0,ground(i,0,-18),-18)
-  arch(door,2.96,4.3,i<6)
+  if(i===1||i===5||i===7){
+    for(const s of [-1,1])col(group(door,2.96*s,0,0),i===7?3.8:5.35,.77)
+    if(i===1)mesh(door,'box',dark,0,5.6,0,7.83,.71,1.4)
+  }else arch(door,2.96,i===3?3.2:4.3,i<5)
+  if(i===1){
+    for(const s of [-1,1]){
+      for(let k=0;k<16;k++){
+        const t=k/15
+        const link=mesh(env,'band',brass,s*8.5,3.7+4*(t-.5)**2,-6+12*t,.22,.48,.22)
+        link.rotation.y=k%2?1.55:.71;link.rotation.x=1.57
+      }
+    }
+  }
+  if(i===2){
+    for(let k=0;k<38;k++){
+      const t=rng()*PI*2,r=11+rng()*10
+      const page=mesh(env,'box','#c5aa88',Math.cos(t)*r,2+rng()*8,Math.sin(t)*r,.36,.028,.5)
+      page.rotation.set(rng()*3,t,rng())
+    }
+  }
+  if(i===5)for(const {x,z} of game.items){
+    const f=group(env,x,ground(i,x,z),z)
+    mesh(f,'rod',stone,0,.11,0,1.51,.18,1.51)
+    mesh(f,'rod','@#54b0cb',0,.2,0,1.37,.04,1.37)
+    mesh(f,'band',brass,0,.24,0,1.5).rotation.x=PI/2
+  }
   const doorGlow=a.glow(scene,flame,0,ground(i,0,-18)+2.65,-18,10,.64)
   for(let j=0;j<3;j++){
     const r=2.48-j*.21
@@ -177,7 +206,7 @@ export function makeLevel(scene,a,game,high){
       if(i===4&&Math.abs(x)<10)continue
       const y=ground(i,x,z)
       const col=i===0?'#504631':k%3?'#526933':'#879044'
-      mesh(env,'spike',col,x,y+.08,z,.056,.12+rng()*.6,.055).rotation.z=rng()-.5
+      mesh(env,'spike',col,x,y+.047,z,.038,.08+rng()*.51,.022).rotation.z=rng()-.5
       if(i===5&&k%4===0)mesh(env,'small',k%3?'#e2a0aa':'#fff3cb',x,y+.29,z,.084,.066,.084)
     }
   }
@@ -258,13 +287,14 @@ export function makeLevel(scene,a,game,high){
   for(let k=0;k<arr.length;k+=3){arr[k]=rng()*40-20;arr[k+1]=rng()*16;arr[k+2]=rng()*42-21}
   motes.setAttribute('position',new T.BufferAttribute(arr,3))
   scene.add(new T.Points(motes,new T.PointsMaterial({color:i===3?0xe1fcff:bright?0xffeaac:0xff9a46,size:.079,map:a.tex.light,transparent:true,blending:T.AdditiveBlending,depthWrite:false})))
-  return (t,dt,camera)=>{
+  const animate=(t,dt,camera)=>{
     sky.position.copy(camera.position)
     if(water)water.offset.y=t*.023
     glow.position.copy(camera.position);glow.position.y-=.42
     for(const [k,f] of fires.entries()){
       f.dist=(camera.position.x-f.x)**2+(camera.position.z-f.z)**2
-      f.flameMesh.scale.y=.53+Math.sin(t*9+f.x)*.115+Math.sin(t*21+f.z)*.082
+      f.flameMesh.rotation.y=t*2.4+f.z
+      f.flameMesh.scale.y=.67+Math.sin(t*9+f.x)*.115+Math.sin(t*21+f.z)*.082
       f.halo.material.opacity=.64+.28*f.flameMesh.scale.y
     }
     const sorted=[...fires].sort((a,b)=>a.dist-b.dist)
@@ -284,4 +314,6 @@ export function makeLevel(scene,a,game,high){
     }
     motes.attributes.position.needsUpdate=true
   }
+  animate.dispose=()=>water?.dispose()
+  return animate
 }

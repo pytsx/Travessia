@@ -23,8 +23,8 @@ export class View {
     for(const c of [this.cam,this.weaponCam]){c.aspect=w/h;c.updateProjectionMatrix()}
   }
   build(g){
-    const shared=new Set([this.tex.sky,this.tex.light,...this.tex.tiles,...this.tex.cast])
-    if(this.scene){dispose(this.scene,shared);dispose(this.weapons,shared);this.water?.dispose()}
+    const shared=new Set([this.tex.sky,this.tex.light,...this.tex.tiles,...this.tex.cast,...this.tex.armor])
+    if(this.scene){this.animateLevel.dispose();dispose(this.scene,shared);dispose(this.weapons,shared);}
     this.gl.shadowMap.enabled=this.settings.quality===2
     this.game=g
     const scene=this.scene=new T.Scene(),art=this.art=new Art(this.tex)
@@ -33,8 +33,11 @@ export class View {
     const key=new T.DirectionalLight(0xffd2a0,2.3)
     key.position.set(-4,6,3);this.weapons.add(key)
     this.animateLevel=makeLevel(scene,art,g,this.gl.shadowMap.enabled)
+    const start=scene.children.length
     this.models=[...g.friends,...g.mobs].map(m=>({m,run:model(scene,art,m,g.i)}))
+    this.animateActors=art.dynamic(scene,scene.children.slice(start))
     this.hands=hands(art,this.weapons)
+    this.animateHands=art.dynamic(this.weapons,this.weapons.children.slice(2))
     this.projectiles=new Map();this.pool=[];this.age=0;this.novaT=0
     this.nova=art.mesh(scene,'ring','!#7be5ff',0,0,0)
     this.nova.rotation.x=PI/2
@@ -105,11 +108,11 @@ export class View {
         cam.position.copy(pos(2.7-k*5,5.2-k*2.7,z))
         cam.lookAt(pos(0,[2.1,2.8,1,7,4.6,2,5,9][i],-11))
       }else{
-        const height=m.boss?3.3:1.58
+        const height=m.boss?3.23:1.59
         cam.position.copy(pos(m.x+.79-k*1.39,height+.16,m.z+(m.boss?7:3.7)-k*1.76))
-        cam.lookAt(pos(m.x,height-.13,m.z))
+        cam.lookAt(pos(m.x,height-.075,m.z))
       }
-      fov=film.part===1?51:68
+      fov=film.part===1?44:68
     }else{
       const sway=this.settings.motion&&p.y<.01?Math.min(.038,p.moving*.005)*Math.sin(p.cycle):0
       const hit=this.settings.motion?Math.max(0,p.hurt)*Math.sin(this.age*58)*.045:0
@@ -133,6 +136,7 @@ export class View {
     for(const {run,m} of this.models)run(t,m.face===speakFace)
     this.effects(dt)
     this.hands(g.p,t)
+    this.animateActors();this.animateHands()
     gl.clear();gl.render(this.scene,this.cam)
     if(!film&&g.mode!=='dead'&&g.mode!=='talk'&&g.i!==7){
       gl.clearDepth()
