@@ -228,3 +228,16 @@ test('A órbita usa o deslocamento projetado da sombra sem atrasar a luz direta'
   assert.equal(bakes, 3)
   dispose(scene)
 })
+
+test('Temporal conserva o cache sob chuva forte e invalida em movimento brusco', () => {
+  const { sky, rig, cam, draw } = setup(2)
+  sky.rain.value = 1
+  draw(0)
+  draw(0.018)
+  assert.equal(rig.captures, 1)
+  draw(0.026)
+  assert.equal(rig.captures, 2)
+  cam.position.x += 8
+  draw(0.027)
+  assert.equal(rig.captures, 3)
+})

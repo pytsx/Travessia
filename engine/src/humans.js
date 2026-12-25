@@ -21,13 +21,45 @@ export async function portraitTextures() {
     ),
   )
 }
-export async function actors(library = land) {
-  const [man, woman, tracks] = await Promise.all(
-    [male, female, library].map(async (data) => {
-      const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))
-      return new Response(stream).json()
-    }),
+async function decodeActors(buffers) {
+  return Promise.all(
+    buffers.map((data) =>
+      new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).json(),
+    ),
   )
+}
+async function loadActors(buffers) {
+  if (typeof Worker === 'undefined') return decodeActors(buffers)
+  let url, worker, timeout
+  try {
+    const source =
+      'onmessage=async e=>{try{postMessage(await (' +
+      decodeActors.toString() +
+      ')(e.data))}catch{postMessage(null)}}'
+    url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
+    worker = new Worker(url)
+    const result = await new Promise((resolve, reject) => {
+      timeout = setTimeout(reject, 8000)
+      worker.onmessage = (e) => resolve(e.data)
+      worker.onerror = (e) => {
+        e.preventDefault()
+        reject()
+      }
+      worker.onmessageerror = reject
+      worker.postMessage(buffers)
+    })
+    if (result) return result
+  } catch {
+    // Embedded pages may disallow blob workers. Keep the originals for fallback.
+  } finally {
+    clearTimeout(timeout)
+    worker?.terminate()
+    if (url) URL.revokeObjectURL(url)
+  }
+  return decodeActors(buffers)
+}
+export async function actors(library = land) {
+  const [man, woman, tracks] = await loadActors([male, female, library])
   const clips = {}
   for (const [key, [length, curves]] of Object.entries(tracks)) {
     clips[key] = new T.AnimationClip(

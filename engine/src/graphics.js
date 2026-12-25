@@ -1,3 +1,4 @@
+import { profiler } from './performance.js'
 import { resolution } from './resolution.js'
 import { PostProcess, postSupported } from './post.js'
 import { renderWorld } from './reflection.js'
@@ -19,6 +20,8 @@ export class Display {
       powerPreference: 'high-performance',
     })
     this.backend = 'webgl2'
+    if (new URLSearchParams(globalThis.location?.search).get('profile') === '1')
+      this.profile = profiler(this.gl.getContext())
     this.scale = 1
     this.adapt = resolution()
     this.gl.autoClear = false
@@ -69,10 +72,14 @@ export class Display {
     const target = new T.WebGLRenderTarget(64, 36, {
       type: this.post ? T.HalfFloatType : T.UnsignedByteType,
     })
+    const rain = scene.getObjectByName('Rain')
+    const visible = rain?.visible
     try {
+      if (rain) rain.visible = true
       gl.setRenderTarget(target)
       renderWorld(scene, gl, camera, this.quality)
     } finally {
+      if (rain) rain.visible = visible
       gl.setRenderTarget(previous)
       target.dispose()
     }
@@ -81,26 +88,31 @@ export class Display {
     this.resize(profile)
   }
   present(scene, overlay, overlayCam, camera = this.cam) {
-    const next = this.adapt?.(performance.now())
-    if (next !== this.scale) {
-      this.scale = next
-      if (!this.post) this.resize()
-    }
-    if (this.post)
-      return this.post.present(
-        this.gl,
-        scene,
-        camera,
-        this.quality,
-        overlay,
-        overlayCam,
-        renderWorld,
-        this.scale,
-      )
-    renderWorld(scene, this.gl, camera, this.quality)
-    if (overlay) {
-      this.gl.clearDepth()
-      this.gl.render(overlay, overlayCam)
+    this.profile?.begin()
+    try {
+      const next = this.adapt?.(performance.now())
+      if (next !== this.scale) {
+        this.scale = next
+        if (!this.post) this.resize()
+      }
+      if (this.post)
+        return this.post.present(
+          this.gl,
+          scene,
+          camera,
+          this.quality,
+          overlay,
+          overlayCam,
+          renderWorld,
+          this.scale,
+        )
+      renderWorld(scene, this.gl, camera, this.quality)
+      if (overlay) {
+        this.gl.clearDepth()
+        this.gl.render(overlay, overlayCam)
+      }
+    } finally {
+      this.profile?.end()
     }
   }
   render(scene, camera = this.cam) {
@@ -109,6 +121,7 @@ export class Display {
   dispose() {
     this.gl.domElement.removeEventListener('webglcontextrestored', this.onRestore)
     this.post?.dispose()
+    this.profile?.dispose()
     this.gl.dispose()
   }
 }

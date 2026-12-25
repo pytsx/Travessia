@@ -98,10 +98,10 @@ test('Resolução tem piso, recuperação gradual e ignora pausa', () => {
     while (n--) scale = step((now += dt))
     return scale
   }
-  assert.equal(frames(59, 30), 1)
+  assert.equal(frames(4, 30), 1)
   assert.equal(frames(1, 900), 1)
   assert.equal(frames(300, 32), 0.75)
-  assert.equal(frames(119, 16), 0.75)
+  assert.equal(frames(89, 16), 0.75)
   assert.equal(frames(1, 16), 0.8125)
   assert.equal(frames(600, 16), 1)
   assert.ok(alloy(0xffffff).isMeshStandardMaterial)

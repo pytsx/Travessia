@@ -49,7 +49,12 @@ export function mirror(scene, mesh, uniforms, plane) {
       target.setSize(w, h)
       uniforms.mirrorActive.value = 0
     }
-    const interval = [4, 2, 1][quality]
+    // Interleave secondary captures only in rough water with a nearly
+    // stationary camera. Keep the original cadence during turns and travel.
+    const steady =
+      origin.distanceToSquared(eye.position) < 0.01 &&
+      Math.abs(rotation.dot(eye.quaternion)) > 0.99999
+    const interval = [4, 2, 1][quality] + (steady && uniforms.rain?.value > 0.5 ? 1 : 0)
     if (
       uniforms.mirrorActive.value &&
       ++tick % interval !== 0 &&

@@ -268,6 +268,8 @@ function hud() {
   radar(g)
 }
 const held = (code) => Number(keys.has(code))
+if (new URLSearchParams(location.search).get('profile') === '1')
+  window.travessiaStats = () => sea.display.profile?.snapshot()
 mount({
   apiVersion: 1,
   prepare(dt) {

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 const scale = Number(process.env.SCALE || 1)
 assert(scale >= 0.75 && scale <= 1)
 const moving = true,
-  weather = 'auto'
+  weather = process.env.WEATHER || 'auto'
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN,
   args: [
@@ -56,6 +56,12 @@ async function start(dir, eden, scale) {
       g.data.free = true
       g.data.seeds[5] = 234890
       g.load(5)
+    })
+    await page.waitForFunction(() => document.querySelector('#loading').hidden, null, {
+      polling: 100,
+    })
+    await page.evaluate(() => {
+      const g = lab.game
       lab.endFilm()
       g.mode = 'play'
       lab.settings.third = true

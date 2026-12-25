@@ -186,9 +186,23 @@ test('Uma configuração de grade inválida falha antes de registrar a superfíc
     { columns: 1, rows: 1, padding: -0.5 },
   ]) {
     assert.throws(
-      () => waterSurface(scene, { sky: sky.uniforms, geometry: geo, ripples: new T.Texture(), grid }),
+      () =>
+        waterSurface(scene, { sky: sky.uniforms, geometry: geo, ripples: new T.Texture(), grid }),
       RangeError,
     )
     assert.equal(scene.getObjectByName('Water'), undefined)
   }
+})
+
+test('Reflexos na chuva reutilizam a imagem parada e renovam após teleporte', () => {
+  const { scene, water, cam, gl, sky } = setup()
+  sky.uniforms.rain.value = 1
+  water.update(0, { x: 100, z: 0, strength: 0 })
+  water.cull(cam)
+  const draw = () => Display.prototype.present.call({ gl, cam, quality: 2 }, scene)
+  for (let i = 0; i < 8; i++) draw()
+  assert.equal(water.mesh.userData.captures, 4)
+  cam.position.x += 3
+  draw()
+  assert.equal(water.mesh.userData.captures, 5)
 })
