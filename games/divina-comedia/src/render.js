@@ -207,6 +207,7 @@ export class View {
         if (dt > 0) this.sparks({ at: b, kind: b.kind, n: 2 })
       }
     }
+    monitor.mark('projéteis: visual')
     if (!this.pool.length && this.novaT <= 0) {
       this.parts.geometry.setDrawRange(0, 0)
       this.nova.visible = false
@@ -338,9 +339,15 @@ export class View {
     monitor.event('mapa', g.i)
     monitor.event('inimigos', g.mobs.length)
     monitor.event('chuva', g.climate.state.rain)
+    monitor.event('npcVivos', g.mobs.reduce((n, m) => n + Number(m.hp > 0), 0) + g.friends.length)
+    monitor.event('projeteisAtivos', g.shots.length)
+    monitor.event('projeteisHostis', g.shots.reduce((n, b) => n + Number(b.kind === 'enemy'), 0))
+    monitor.event('avisosAtaque', g.warnings.length)
     this.camera(dt, film)
+    monitor.mark('câmera')
     this.effects(dt)
-    monitor.mark('câmera e efeitos')
+    monitor.mark('partículas')
+    monitor.event('particulasAtivas', this.pool.length)
     this.animateLevel(t, dt, this.cam)
     monitor.mark('cenário')
     this.cast.draw(t, this.cam, this.outside, speakFace, jaw)

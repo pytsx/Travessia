@@ -484,7 +484,9 @@ export function makeLevel(scene, a, game, quality) {
     relic.position.y =
       ground(game.field, game.star.x, game.star.z) + 1.15 + Math.sin(t * 2.4) * 0.18
     const climate = game.climate.state
+    monitor.mark('cenário')
     applyWeather(climate)
+    monitor.mark('chuva e clima visual')
     dust.opacity = 1 - climate.rain
     particles.visible = dust.opacity > 0.01
     sky.tint(climate)

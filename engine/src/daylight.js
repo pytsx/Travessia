@@ -465,6 +465,7 @@ export function daylight(
         }
         monitor.mark('luz')
         scene.traverseVisible(collect)
+        monitor.mark('sombras: seleção')
         if (refresh) {
           if (rebake) {
             if (still.length) {
@@ -476,6 +477,7 @@ export function daylight(
               gl.clear(false, true, false)
               for (const o of moving) o.layers.mask = 0
               gl.render(scene, camera)
+              monitor.mark('sombras: estáticas')
               for (const o of moving) o.layers.mask = 1
               for (const o of still) o.layers.mask = 0
             } else if (baked) {
@@ -487,10 +489,12 @@ export function daylight(
             gl.initRenderTarget(map)
             gl.setRenderTarget(null)
             gl.copyTextureToTexture(baked.depthTexture, depth)
+            monitor.mark('sombras: cópia de profundidade')
           }
           gl.setRenderTarget(map)
           if (!baked) gl.clear(false, true, false)
           gl.render(scene, camera)
+          monitor.mark('sombras: dinâmicas')
           if (rebake) anchor.copy(focus)
           dirty = false
           previous.copy(focus)

@@ -48,7 +48,7 @@ export function recorder(clock = () => performance.now(), limit = 8192) {
     const dropped = Math.max(0, discarded - limit)
     const start = dropped % limit
     return {
-      version: 1,
+      version: 2,
       game,
       startedAtMs: origin,
       budgetMs: 1000 / 30,

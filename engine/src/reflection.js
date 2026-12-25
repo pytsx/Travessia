@@ -115,7 +115,8 @@ export function mirror(scene, mesh, uniforms, plane) {
       gl.clear()
       // Build from the reflected eye. Only proxies entirely inside the
       // oblique clipping planes can write to this depth pyramid.
-      selectScenery(scene, camera, target)
+      monitor.mark('reflexos: preparação e limpeza')
+      selectScenery(scene, camera, target, 'reflexos')
       frustum.setFromProjectionMatrix(uniforms.mirrorVP.value)
       for (const o of scene.children)
         if (o.visible && o.count && o.userData.mirrorCull)
@@ -165,8 +166,9 @@ export function renderWorld(scene, gl, camera, quality, mainView) {
       light?.main(gl)
     }
     gl.clear()
-    selectScenery(scene, camera, gl.getRenderTarget() ?? gl.domElement)
-    monitor.mark('visibilidade')
+    monitor.mark('WebGL: limpeza principal')
+    selectScenery(scene, camera, gl.getRenderTarget() ?? gl.domElement, 'principal')
+    monitor.mark('visibilidade: restante')
     if (mainView) mainView()
     else {
       gl.render(scene, camera)
