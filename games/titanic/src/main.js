@@ -55,6 +55,7 @@ function play(fresh = false, training = false) {
   sound.start()
 }
 function panel(next) {
+  if (next === 'menu') game = new Voyage()
   status = next
   keys.clear()
   look.reset()
@@ -125,6 +126,23 @@ window.addEventListener('keydown', (e) => {
     case 'KeyP':
     case 'Escape':
       panel('pause')
+      break
+    case 'KeyG':
+      game.weatherUntil = game.time + 2
+      game.log(
+        {
+          rain: 'Chuva',
+          storm: 'Tempestade',
+          fog: 'Neblina',
+          clear: 'Céu limpo',
+          auto: 'Clima automático',
+        }[game.climate.next()],
+        2,
+      )
+      break
+    case 'KeyH':
+      game.weatherUntil = game.time + 2
+      game.log('Avançando 6 horas · ' + Math.floor(game.climate.advance()) + 'h', 2)
       break
     case 'KeyV':
       third = !third
@@ -213,7 +231,7 @@ function hud() {
   $('destination').textContent = g.target.name
   $('range').textContent = Math.round(g.range) + ' m'
   $('arrow').style.transform = 'rotate(' + turn(b.yaw, g.bearing) + 'rad)'
-  $('radio').hidden = g.time > g.until || g.range < 14
+  $('radio').hidden = g.time > g.until || (g.range < 14 && !(g.time < g.weatherUntil))
   $('radio').textContent = g.message
   $('prompt').hidden = g.range >= 19
   $('prompt').firstElementChild.textContent = g.docking
@@ -246,6 +264,7 @@ mount({
       assist: held('KeyE'),
     })
     sound.update(game.time, game.boat.speed)
+    sound.weather?.(game.climate.state)
     if (prev !== game.people || hp !== game.integrity) sound.bell(hp !== game.integrity)
     if (game.state !== 'play') {
       panel(game.state)

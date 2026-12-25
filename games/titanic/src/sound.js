@@ -1,3 +1,4 @@
+import { weatherAudio } from '@travessia/engine'
 // Filtered wind, engine and signal bell. No remote files.
 export class Sound {
   start() {
@@ -5,6 +6,7 @@ export class Sound {
       const ctx = (this.ctx = new AudioContext())
       this.mix = ctx.createGain()
       this.mix.connect(ctx.destination)
+      this.weather = weatherAudio(this.mix)
       const buffer = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate)
       const data = buffer.getChannelData(0)
       for (let i = 0; i < data.length; i++) data[i] = Math.random() - 0.5

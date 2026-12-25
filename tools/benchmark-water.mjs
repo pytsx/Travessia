@@ -8,6 +8,7 @@ import { join } from 'node:path'
 const [baseline, current = 'dist', select = 'both'] = process.argv.slice(2)
 assert(baseline, 'Pass the baseline dist directory')
 assert(['both', 'eden', 'titanic'].includes(select), 'Select both, eden or titanic')
+const weather = process.argv.find((arg) => arg.startsWith('--weather='))?.split('=')[1] ?? 'auto'
 const samples = 24
 const moving = process.argv.includes('--move')
 const browser = await chromium.launch({
@@ -87,7 +88,7 @@ async function start(dir, eden) {
     await page.evaluate(() => document.querySelector('#primary').click())
   }
   await page.evaluate(
-    ({ eden, moving }) => {
+    ({ eden, moving, weather }) => {
       const game = lab.game,
         view = eden ? lab.view : lab.sea,
         renderer = view.display.gl
@@ -95,6 +96,7 @@ async function start(dir, eden) {
         pixel = new Uint8Array(4)
       const water = view.scene.getObjectByName('Water')
       renderer.info.autoReset = false
+      if (game.climate) game.climate.set(weather)
       let index = 0
       window.measure = (count, capture = false, pan = 0) => {
         const frames = []
@@ -102,6 +104,7 @@ async function start(dir, eden) {
           const before = water.userData.captures ?? 0
           renderer.info.reset()
           const start = performance.now()
+          game.climate?.update(3 + index * (eden ? 0.2 : 0.06))
           if (eden) {
             if (moving) {
               game.p.x = 7 + index * 0.31
@@ -136,7 +139,7 @@ async function start(dir, eden) {
         return { frames, image: capture ? renderer.domElement.toDataURL() : null }
       }
     },
-    { eden, moving },
+    { eden, moving, weather },
   )
   await page.evaluate(() => measure(4))
   return page
@@ -193,7 +196,7 @@ try {
     }
     const [before, after] = data.map(summary)
     const change = 100 * (after.medianMs / before.medianMs - 1)
-    console.log(JSON.stringify({ name, moving, samples, before, after, change }))
+    console.log(JSON.stringify({ name, moving, weather, samples, before, after, change }))
     for (const pan of [0, 0.46, -0.38]) {
       const pixels = await check(pages, pan)
       console.log(JSON.stringify({ name, pan, ...pixels }))

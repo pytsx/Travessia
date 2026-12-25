@@ -7,6 +7,16 @@ Motor 3D para navegador e duas aplicações independentes. O repositório manté
 | [Divina Comédia](games/divina-comedia/) | Oito capítulos de fantasia, exploração, combate e vozes locais | `dist/index.html` |
 | [Titanic](games/titanic/) | Navegação e resgate em primeira ou terceira pessoa | `dist/titanic.html` |
 
+## Clima durante a partida
+
+O céu muda aos poucos. A chuva precede a tempestade e a neblina dá lugar ao tempo aberto. As rajadas inclinam a chuva, agitam a vegetação e ampliam as ondas. Os clarões respeitam a preferência do sistema por movimento reduzido. O áudio de chuva e trovões é gerado localmente.
+
+- **G** alterna entre chuva, tempestade, neblina, céu limpo e o retorno ao modo automático.
+- **H** avança o céu em seis horas ao longo de três segundos. O cronômetro da missão segue no ritmo normal.
+- **P** pausa a simulação e o clima.
+
+Na Divina Comédia, cada entrada em uma região começa no horário definido para a cena. Um dia dura seis minutos de jogo. No Titanic, o resgate começa à 1h e amanhece por volta de 100 segundos de simulação. O ciclo de oito minutos pode ser acompanhado por inteiro no treino. Os ajustes manuais valem para a região ou viagem atual.
+
 ## Como funciona
 
 A [API do motor](engine/README.md) define o ciclo de vida, a física e a apresentação. Cada jogo depende de `@travessia/engine` por meio de npm workspaces. O motor desconhece os jogos. [As regras de importação](tools/boundaries.mjs) impedem que o código empacotado leia arquivos de outra aplicação ou importe internals do motor por caminho relativo.
@@ -16,12 +26,13 @@ A [API do motor](engine/README.md) define o ciclo de vida, a física e a apresen
 | Tempo e entrada | Passo fixo, limite de tempo acumulado, captura do mouse | Comandos, menus, pausa e objetivos |
 | Mundo | Grade de colisões, movimento, gravidade e ruído | Formas, limites, inércia, velocidade e consequências de um impacto |
 | Água | Ondas, flutuação, arrasto da corrente, reflexos, esteira, espuma e gelo | Geometria do leito, profundidade, paleta, corrente e luzes |
+| Clima | Relógio solar, frentes, chuva, vento, neblina, clarões e trovões | Horário de entrada, duração do ciclo, paleta e controles |
 | Imagem | Renderizador, câmeras de projeção, céu, sombras dinâmicas, luz volumétrica, instâncias e setores | Direção de arte, modelos, posicionamento da câmera e interface |
 | Pessoas | Corpos e animações de Quaternius, esqueletos, cinco rostos e expressão facial | Nomes, figurinos, comportamento, equipamentos, missões e falas |
 | Embarcações | Geometria de casco, contato com corpos e resposta às ondas | Navios, carga, resgates e pilotagem |
 | Conteúdo | [Biblioteca comum](engine/assets/) e [licenças](engine/licenses/) | História, áudio, salvamento e condições de vitória |
 
-A versão 1.3 do motor serve à Divina Comédia 1.9 e ao Titanic 1.2. O pacote [humans](engine/src/humans.js) fornece o mesmo esqueleto para um peregrino armado e uma pessoa nadando de colete. Os jogos continuam independentes.
+A versão 1.4 do motor serve à Divina Comédia 1.10 e ao Titanic 1.3. O pacote [humans](engine/src/humans.js) fornece o mesmo esqueleto para um peregrino armado e uma pessoa nadando de colete. Os jogos continuam independentes.
 
 Uma mudança no shader de [água](engine/src/water.js) chega aos dois jogos ao recompilá-los. O rio recebe uma malha curva com profundidade variável. O oceano recebe uma malha plana e quatro componentes de onda. As águas congeladas mantêm a superfície imóvel. Os HTMLs distribuídos anteriormente permanecem independentes e precisam ser substituídos para receber atualizações.
 

@@ -1,4 +1,4 @@
-import { gravity, adjustElevation } from '@travessia/engine'
+import { climate, gravity, adjustElevation } from '@travessia/engine'
 import { Mission, Waves } from './missao.js'
 import { newSeed } from './relevo.js'
 import {
@@ -67,6 +67,8 @@ export class Game {
     const level = (this.level = s.levels[i] ??= { taken: [], dead: [], heard: false })
     const map = layout(i, s.seeds[i])
     Object.assign(this, map)
+    this.climate = climate({ hour: [23, 17, 16, 2, 7, 11, 21, 10][i], seed: this.seed })
+    this.arrival = this.time
     this.star.taken = s.stars.includes(i)
     this.items.forEach((it) => (it.taken = level.taken.includes(it.id)))
     this.p = Object.assign(actor('player', 0, start, 0.38), {
@@ -265,7 +267,10 @@ export class Game {
     this.p.mana = 100
     if (this.i === 5 && o.id === 1) this.say(memory(s, 'past'), 1, true)
     else if (this.i === 4)
-      this.send('toast', marks[o.id] + '  ·  ' + (7 - this.level.taken.length) + ' marcas restantes')
+      this.send(
+        'toast',
+        marks[o.id] + '  ·  ' + (7 - this.level.taken.length) + ' marcas restantes',
+      )
     else this.send('toast', it.text + '  ·  ' + this.level.taken.length + '/' + this.items.length)
     this.progress()
   }
@@ -564,7 +569,7 @@ export class Game {
         a.fall -= dt
         continue
       }
-      const flow = this.field.drift(a, this.time, dt)
+      const flow = this.field.drift(a, this.time, dt, this.climate.state.swell)
       if (flow.dx || flow.dz) {
         const fromX = a.x,
           fromZ = a.z
@@ -658,7 +663,8 @@ export class Game {
         if (turn(p.yaw, angle(p, a)) < -1.02 && g.face === 0) this.say('v11')
       } else if (!clear || d > (a.ranged ? 8 : reach * 0.88)) {
         this.walk(a, p, a.speed, dt)
-      } else if (a.ranged && d < 5) this.walk(a, { x: a.x * 2 - p.x, z: a.z * 2 - p.z }, a.speed, dt)
+      } else if (a.ranged && d < 5)
+        this.walk(a, { x: a.x * 2 - p.x, z: a.z * 2 - p.z }, a.speed, dt)
       for (let k = -1; k < this.mobs.length; k++) {
         const b = k === -1 ? p : this.mobs[k]
         if (b === a || b.hp <= 0) continue
@@ -678,6 +684,7 @@ export class Game {
   tick(dt, input = {}) {
     if (this.mode !== 'play') return
     this.time += dt
+    this.climate.update(this.time - this.arrival)
     this.quiet -= dt
     this.entered += dt
     this.waves?.tick(this, dt)
@@ -711,7 +718,7 @@ export class Game {
     gravity(p, dt, 16)
     const dx = p.dash > 0 ? p.dx * 23 : p.vx,
       dz = p.dash > 0 ? p.dz * 23 : p.vz
-    const flow = this.field.drift(p, this.time, dt)
+    const flow = this.field.drift(p, this.time, dt, this.climate.state.swell)
     const fromX = p.x,
       fromZ = p.z
 

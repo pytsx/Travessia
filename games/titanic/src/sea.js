@@ -3,6 +3,7 @@ import * as T from '@travessia/engine/three'
 import {
   Display,
   daylight,
+  weather,
   atmosphereDome,
   volume,
   waveTexture,
@@ -96,6 +97,14 @@ export class Sea {
     const key = new T.DirectionalLight(0xffcf91, 0.82)
     key.position.set(1, 2, 5)
     scene.add(key)
+    this.applyWeather = weather(scene, {
+      sky: this.sky,
+      rig: this.moon,
+      quality: this.display.quality,
+      fill: key,
+      nightPalette: true,
+      flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+    })
     this.ship = a.ship()
     scene.add(this.ship)
     // The silhouette comes from the hull, decks, bridge and funnels. Exclude
@@ -175,7 +184,10 @@ export class Sea {
   draw(g, t, menu, look, third) {
     const cam = this.display.cam,
       b = g.boat
-    this.sky.animate(t)
+    const climate = g.climate.state
+    this.applyWeather(climate)
+    if (menu) this.sky.animate(t)
+    this.moon.uniforms.beamPower.value = this.search.power * (1 - 0.79 * climate.day)
     this.moon.update(t)
     this.ship.position.set(liner.x, -g.sinking * 6, liner.z)
     this.ship.rotation.z = -0.033 - g.sinking * 0.156
@@ -191,7 +203,11 @@ export class Sea {
       this.beams[j].position.set((j - 1.5) * 20, 12, 7).applyMatrix4(this.ship.matrixWorld)
     for (const { puff, x, offset, seed } of this.smoke) {
       const life = (offset + t * 0.061) % 1
-      puff.position.set(x - 24 * life, 29 + life * 9 + Math.sin(seed + t) * life, life * 6)
+      puff.position.set(
+        x - 24 * life * (1 + 0.35 * climate.storm),
+        29 + life * 9 + Math.sin(seed + t) * life,
+        life * 6,
+      )
       puff.scale.setScalar(6 + life * 19)
       puff.material.opacity = 0.55 * (1 - life)
     }
@@ -199,9 +215,9 @@ export class Sea {
       const p = g.pending[i]
       if (p) light.color.setRGB(0.92 + 0.35 * Math.sin(t * 4), 0.035, 0.002)
       else light.color.setRGB(0, 0, 0)
-      if (p) light.position.set(p.x, ocean.at(p.x, p.z, t) + 0.57, p.z)
+      if (p) light.position.set(p.x, ocean.at(p.x, p.z, t, climate.swell) + 0.57, p.z)
     })
-    this.support.position.y = ocean.at(-103, 57, t) * 0.42
+    this.support.position.y = ocean.at(-103, 57, t, climate.swell) * 0.42
     const s = Math.sin(b.yaw),
       c = Math.cos(b.yaw)
 

@@ -42,13 +42,14 @@ function geometry([data, indices], kind) {
   return geo
 }
 const amplitudes = { grass: 0.021, bush: 0.15, wood: 0.09, leaf: 0.09 }
-function wind(mat, kind, clock) {
+function wind(mat, kind, clock, gustScale) {
   const amplitude = amplitudes[kind]
   mat.customProgramCacheKey = () => kind
   mat.onBeforeCompile = (s) => {
     s.uniforms.seasonTime = clock
+    s.uniforms.gustScale = gustScale
     s.vertexShader =
-      'uniform float seasonTime;attribute float bend;\n' +
+      'uniform float seasonTime,gustScale;attribute float bend;\n' +
       s.vertexShader.replace(
         '#include <project_vertex>',
         `
@@ -58,7 +59,7 @@ function wind(mat, kind, clock) {
  float gust=.68+.32*sin(dot(site,vec2(.107,.083))-t*1.17);
  float wave=sin(dot(site,vec2(.27,.18))-t*2.18)+.33*sin(site.x*.79-t*3.61);
  float flutter=${kind === 'wood' ? '0.' : 'sin(dot(site,vec2(3.41,2.18))-t*6.1)*.18'};
- float sway=${amplitude}*bend*gust*(.7+wave+flutter);
+ float sway=${amplitude}*bend*gustScale*gust*(.7+wave+flutter);
  mvPosition.xyz+=vec3(sway,-abs(sway)*.12,sway*.43);
  mvPosition=modelViewMatrix*mvPosition;
  gl_Position=projectionMatrix*mvPosition;
@@ -69,7 +70,8 @@ function wind(mat, kind, clock) {
 export function flora(scene, assets, game, high, volumes) {
   const { field: f, i } = game,
     rand = random(game.seed ^ 927489),
-    clock = { value: 0 }
+    clock = { value: 0 },
+    gustScale = { value: 1 }
   const sets = { wood: [], leaf: [], stone: [], grass: [], bush: [] },
     obj = new T.Object3D()
   function plant(kind, x, y, z, sx, sy, sz, angle, r) {
@@ -159,7 +161,7 @@ export function flora(scene, assets, game, high, volumes) {
       alphaTest: grass || leaf ? 0.31 : 0,
     })
     mat.userData.vertexDaylight = true
-    if (!rock) wind(mat, kind, clock)
+    if (!rock) wind(mat, kind, clock, gustScale)
     const meshes = asset.lods.map((lod, k) => {
       const mesh = new T.InstancedMesh(geometry(lod, kind), mat, objects.length)
       mesh.frustumCulled = false
@@ -208,7 +210,7 @@ export function flora(scene, assets, game, high, volumes) {
           let peak = 0
           for (let k = 0; k < bend.count; k++) peak = Math.max(peak, bend.getX(k))
           // Maximum displacement from wind(), including the vertical and Z terms.
-          const pair = splitInstances(mesh, volumes, peak * amplitudes[kind] * 2.5)
+          const pair = splitInstances(mesh, volumes, peak * amplitudes[kind] * 6.35)
           scene.add(pair.outside)
           return pair
         })
@@ -235,14 +237,21 @@ export function flora(scene, assets, game, high, volumes) {
   const frustum = new T.Frustum(),
     vp = new T.Matrix4(),
     last = new T.Matrix4()
-  return (t, camera, changed) => {
-    clock.value = t
+  let lastFog
+  return (camera, changed) => {
+    clock.value = game.climate.state.windTravel
+    gustScale.value = game.climate.state.wind
     camera.updateMatrixWorld()
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-    if (!changed && vp.equals(last)) return
+    // Keep near silhouettes intact. Where fog absorbs over 70% of the
+    // light, switch to the distant mesh. Bucket changes to avoid reuploads.
+    const fogRange = Math.ceil(1.1 / scene.fog.density / 2) * 2
+    if (!changed && vp.equals(last) && lastFog === fogRange) return
+    lastFog = fogRange
     last.copy(vp)
     frustum.setFromProjectionMatrix(vp)
     for (const { cells, meshes, groups, all, range, near, mid } of batches) {
+      const middle = Math.max(near, Math.min(mid, fogRange))
       for (const m of all) m.count = 0
       for (const cell of cells.values()) {
         if (
@@ -260,7 +269,7 @@ export function flora(scene, assets, game, high, volumes) {
             continue
           const lod = Math.min(
             meshes.length - 1,
-            o.bounds.radius < 0.65 ? 1 : d < near * near ? 0 : d < mid * mid ? 1 : 2,
+            o.bounds.radius < 0.65 ? 1 : d < near * near ? 0 : d < middle * middle ? 1 : 2,
           )
           const m = groups ? groups[lod].select(o.m) : meshes[lod]
           m.setMatrixAt(m.count++, o.m)

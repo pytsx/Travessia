@@ -1,6 +1,7 @@
 import {
   separateCapsule,
   buoyancy,
+  climate,
   clamp,
   dist,
   angle,
@@ -66,7 +67,8 @@ function swimmers() {
 }
 // Keep a swimmer clear of the moving hull, including its long bow.
 function drift(p, b, t, dt, haul) {
-  const dx = (p.homeX - p.x) * 0.34 + 0.14 * Math.sin(t * 0.58 + p.id * 3) + 0.06 * Math.cos(t * 1.12)
+  const dx =
+    (p.homeX - p.x) * 0.34 + 0.14 * Math.sin(t * 0.58 + p.id * 3) + 0.06 * Math.cos(t * 1.12)
   const dz = (p.homeZ - p.z) * 0.34 + 0.15 * Math.cos(t * 0.7 + p.id)
   p.x += dx * dt
   p.z += dz * dt
@@ -92,6 +94,7 @@ export class Voyage {
     this.training = training
     this.boat = { x: 0, z: 72, yaw: 0, r: 1.7, speed: 0, rudder: 0 }
     this.time = 0
+    this.climate = climate({ hour: 1, daySeconds: 480, seed: 1912 })
     this.integrity = 100
     this.cooldown = 0
     this.survivors = swimmers()
@@ -128,6 +131,7 @@ export class Voyage {
   tick(dt, { power = 0, helm = 0, brake = false, assist = false } = {}) {
     if (this.state !== 'play') return false
     this.time += dt
+    this.climate.update(this.time)
     if (!this.training && this.time >= limit) {
       this.state = 'timeout'
       return false
@@ -156,7 +160,18 @@ export class Voyage {
       }
       b.speed *= Math.max(0.12, 1 - impact / (Math.abs(b.speed) + 0.01))
     }
-    buoyancy(this.pose, ocean, b, this.time, dt, 6, 2.3, 9 - this.people * 0.25, this.people * 0.012)
+    buoyancy(
+      this.pose,
+      ocean,
+      b,
+      this.time,
+      dt,
+      6,
+      2.3,
+      9 - this.people * 0.25,
+      this.people * 0.012,
+      this.climate.state.swell,
+    )
     const hauling = assist && this.docking
     for (const p of this.pending) drift(p, b, this.time, dt, hauling && this.target === p)
     this.transfer = this.docking && assist ? Math.min(1, this.transfer + dt / 2 + 1e-12) : 0

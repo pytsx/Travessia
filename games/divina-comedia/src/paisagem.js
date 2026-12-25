@@ -114,7 +114,7 @@ function current(scene, a, game, sky) {
     surface.cull(camera)
     const contacts = []
     for (const m of [game.p, ...game.friends, ...game.mobs]) {
-      const depth = f.submerged(m, t)
+      const depth = f.submerged(m, t, game.climate.state.swell)
       if (depth > 0.01 && m.hp > 0)
         contacts.push({
           x: m.x,

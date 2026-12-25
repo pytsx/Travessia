@@ -1,3 +1,4 @@
+import { weatherAudio } from '@travessia/engine'
 import { recordings } from './falas.js'
 import combat from '../assets/eco.mp3'
 import sky from '../assets/estrelas.mp3'
@@ -42,6 +43,7 @@ export class AudioDirector {
       const c = (this.ctx = new AudioContext())
       this.bus = c.createGain()
       this.bus.connect(c.destination)
+      this.weather = weatherAudio(this.bus)
       this.volume()
       for (const [id, data] of Object.entries({ fx, v: virgil, b: beatrice })) {
         const raw = Uint8Array.from(atob(data.split(',')[1]), (v) => v.charCodeAt(0))

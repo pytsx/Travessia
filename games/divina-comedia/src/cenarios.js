@@ -1,6 +1,7 @@
 import {
   staticScenery,
   daylight,
+  weather,
   pointLightVolumes,
   hullGeometry,
 } from '@travessia/engine/graphics'
@@ -54,6 +55,14 @@ export function makeLevel(scene, a, game, quality) {
   const side = new T.DirectionalLight(0xffca9d, bright ? 0.36 : 0.55)
   side.position.set(5, 4, 16)
   scene.add(side)
+  const applyWeather = weather(scene, {
+    sky,
+    rig: sunRig,
+    quality,
+    fill: side,
+    nightPalette: [0, 3, 6].includes(i),
+    flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  })
 
   const env = group(scene),
     fires = [],
@@ -455,13 +464,23 @@ export function makeLevel(scene, a, game, quality) {
     relic.rotation.z = 0.22 * Math.cos(t * 1.62)
     relic.position.y =
       ground(game.field, game.star.x, game.star.z) + 1.15 + Math.sin(t * 2.4) * 0.18
-    sky.animate(t)
+    const climate = game.climate.state
+    applyWeather(climate)
+    dust.opacity = 1 - climate.rain
+    particles.visible = dust.opacity > 0.01
+    sky.tint(climate)
     sunRig.update(t)
-    for (const cull of sky.ridges) cull(camera)
+    for (const ridge of sky.ridges) if (ridge.visible) ridge.userData.cull(camera)
     if (moored) {
       const f = game.field,
         { x, z } = moored.position
-      const pose = f.swell.float({ x, z, yaw: Math.PI / 2 - moored.rotation.y }, game.time, 5, 1.8)
+      const pose = f.swell.float(
+        { x, z, yaw: Math.PI / 2 - moored.rotation.y },
+        game.time,
+        5,
+        1.8,
+        climate.swell,
+      )
       moored.position.y = f.surface(x) - 0.74 + pose.height
       moored.rotation.order = 'YXZ'
       moored.rotation.z = pose.pitch - 0.012
@@ -483,7 +502,7 @@ export function makeLevel(scene, a, game, quality) {
     })
     const changed = volumes.update()
     water(t, camera)
-    vegetation(t, camera, changed)
+    vegetation(camera, changed)
     for (const w of wings) w.rotation.y = Math.sin(t * 0.73) * 0.46
     rings.forEach((r, j) => {
       r.rotation.y = j < 3 ? 0.19 * Math.sin(t + j) : t * (0.14 + j * 0.018) + j * 1.4

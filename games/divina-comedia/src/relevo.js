@@ -25,7 +25,8 @@ export function relief(i, seed) {
       (6 * Math.sin(x * 0.113 + a) + 4 * n(x / 17, 7) + 2.2 * Math.cos(x * 0.21 + b))
   const radius = (x) =>
     [3.45, 5, 3.7, 4, 2.9, 3.9, 3.25, 3.8][i] +
-    ease((Math.abs(x) - 3) / 6) * (1.15 * n(x / 8, 22) + 0.54 * n(x / 2.8, 3) + 0.27 * n(x / 0.96, 4))
+    ease((Math.abs(x) - 3) / 6) *
+      (1.15 * n(x / 8, 22) + 0.54 * n(x / 2.8, 3) + 0.27 * n(x / 0.96, 4))
   const surface = (x) => -0.012 * x
   const bank = (x, z) => Math.abs(z - river(x)) - radius(x)
   const path = (z) =>
@@ -114,15 +115,18 @@ export function relief(i, seed) {
     0.18,
   )
   const current = [0.52, 0.04]
-  function submerged(body, time) {
+  function submerged(body, time, scale = 1) {
     const { x, z } = body
     if (frozen || bridge(x, z) || bank(x, z) > 1 || body.y > 0.95) return 0
     const depth = surface(x) - height(x, z)
     if (depth <= 0) return 0
-    return Math.max(0, depth + swell.at(x, z, time) * ease((depth - 0.01) / 0.37) - (body.y || 0))
+    return Math.max(
+      0,
+      depth + swell.at(x, z, time, scale) * ease((depth - 0.01) / 0.37) - (body.y || 0),
+    )
   }
-  function drift(body, time, dt) {
-    return wade(submerged(body, time), current, dt)
+  function drift(body, time, dt, scale = 1) {
+    return wade(submerged(body, time, scale), current, dt)
   }
   function pace(x, z) {
     if (frozen || bridge(x, z) || Math.abs(z - crossing) > 20) return 1

@@ -105,7 +105,7 @@ function passenger(scene, yard, data, faces, id) {
       .applyMatrix4(boat.matrixWorld)
     const { x, z } = p
     const toward = base
-    const y = ocean.at(x, z, t) + 0.025 + swim * 0.19
+    const y = ocean.at(x, z, t, g.climate.state.swell) + 0.025 + swim * 0.19
     toward.set(x, y, z)
     person.position.copy(toward).lerp(destination, lift)
     person.position.y += Math.sin(Math.PI * lift) * 0.56

@@ -19,12 +19,25 @@ export function skyDome(scene, tex, game, zenith, fog) {
     offset: (game.seed % 4096) / 4096,
     speed: game.i === 2 ? 0.006 : 0.00092,
   })
-  return { ...sky, ridges: mountains(scene, game, fog, sky.uniforms.horizon.value) }
+  const tint = new T.Color()
+  const ridges = mountains(scene, game, fog, sky.uniforms.horizon.value, tint)
+  return {
+    ...sky,
+    ridges,
+    tint(s) {
+      const k = (0.23 + 0.77 * s.day) * (1 - s.rain * 0.53)
+      tint.setRGB(k, k + 0.03 * (1 - s.day), k + 0.17 * (1 - s.day))
+      for (const ridge of ridges) {
+        ridge.material.opacity = 1 - Math.min(1, s.fog + s.rain * 0.54)
+        ridge.visible = ridge.material.opacity > 0.005
+      }
+    },
+  }
 }
 
 // Two world-space ridges beyond the terrain boundary. The wraparound column
 // uses the first sample again, including its neighbours for the normal.
-function mountains(scene, game, fog, horizon) {
+function mountains(scene, game, fog, horizon, tint) {
   const rng = random(game.seed ^ 0x71c8),
     n = 512
   const ranges = []
@@ -78,9 +91,16 @@ function mountains(scene, game, fog, horizon) {
       geo,
       new T.MeshBasicMaterial({ vertexColors: true, fog: false, side: T.DoubleSide }),
     )
+    ridge.material.color = tint
+    ridge.material.transparent = true
+    ridge.material.depthWrite = true
+    ridge.material.forceSinglePass = true
+    ridge.renderOrder = -100 - layer
     ridge.name = 'Cordilheira'
     scene.add(ridge)
-    ranges.push(sectors(ridge, n, rows, 16, rows, true))
+    const cull = sectors(ridge, n, rows, 16, rows, true)
+    ridge.userData.cull = cull
+    ranges.push(ridge)
   }
   return ranges
 }

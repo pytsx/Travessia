@@ -244,6 +244,25 @@ try {
     }),
   )
   console.log('Correnteza, reflexos e ondulações no rio. Cócito congelado.')
+  await key('g')
+  await key('g')
+  await key('h')
+  await page.evaluate(() => {
+    const g = lab.game
+    for (let i = 0; i < 165; i++) g.tick(1 / 60)
+  })
+  await page.waitForFunction(() => {
+    const scene = lab.view.scene,
+      water = scene.getObjectByName('Water').material.uniforms
+    return (
+      lab.game.climate.state.mode === 'storm' &&
+      scene.getObjectByName('Rain').visible &&
+      water.rain.value === 1 &&
+      water.swell.value > 1.3 &&
+      water.density.value === scene.fog.density
+    )
+  })
+  console.log('Tempestade no navegador, gotas e ondas sincronizadas')
   assert.deepEqual(issues, [])
   console.log('Diálogo, pausa, retorno, atlas, perfis, chefes e magia offline OK')
 } finally {

@@ -158,6 +158,7 @@ function home() {
   close()
   audio.silence()
   audio.soundtrack(0)
+  audio.weather?.(null)
   audio.suspend(false)
   show('home')
   show('top')
@@ -373,6 +374,8 @@ function controls(back) {
     ['Interagir', 'E'],
     ['Atlas', 'M'],
     ['Carta da região', 'Tab'],
+    ['Alternar clima', 'G'],
+    ['Avançar 6 horas', 'H'],
     ['Pausar', 'Esc ou P'],
     ['Pular cena', 'Espaço'],
   ]
@@ -881,6 +884,22 @@ addEventListener('keydown', (e) => {
     return
   }
   if (!canPlay()) return
+  if (k === 'KeyG' || k === 'KeyH') {
+    if (!e.repeat)
+      toast(
+        k === 'KeyG'
+          ? {
+              rain: 'Chuva',
+              storm: 'Tempestade',
+              fog: 'Neblina',
+              clear: 'Céu limpo',
+              auto: 'Clima automático',
+            }[game.climate.next()]
+          : 'Avançando 6 horas · ' + Math.floor(game.climate.advance()) + 'h',
+        2,
+      )
+    return
+  }
   if (k === 'KeyV') {
     if (!e.repeat) {
       settings.third = !settings.third
@@ -971,6 +990,7 @@ const application = {
   },
   render(dt, now) {
     if (visible && game && !building) {
+      audio.weather?.(game.climate.state)
       view.draw(dt, film, audio.speaking ? audio.speaker : -1, audio.jaw())
       if (canPlay()) hud(dt, now)
     }
