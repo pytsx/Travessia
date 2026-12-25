@@ -187,3 +187,24 @@ test('Hi-Z opcional limita projeções grandes à grade sem invadir a próxima l
   assert.ok(pyramid.build([large], vp, 1912, 994))
   assert.equal(pyramid.written, 128 * 64)
 })
+
+test('Giro completo junto à parede mantém a interseção com o plano próximo', () => {
+  const mesh = new T.InstancedMesh(new T.BoxGeometry(3, 3, 0.25), new T.MeshBasicMaterial(), 2)
+  mesh.setMatrixAt(0, new T.Matrix4().makeTranslation(0, 0, -0.11))
+  mesh.setMatrixAt(1, new T.Matrix4().makeTranslation(0, 0, 5))
+  const filter = passFilter(mesh, 0),
+    cam = new T.PerspectiveCamera(70, 1, 0.045, 100),
+    f = new T.Frustum()
+  const box = new T.Box3(new T.Vector3(-1.5, -1.5, -0.235), new T.Vector3(1.5, 1.5, 0.015))
+  for (let i = 0; i <= 72; i++) {
+    cam.rotation.y = (i * Math.PI) / 36
+    cam.updateMatrixWorld()
+    f.setFromProjectionMatrix(
+      new T.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
+    )
+    const restore = filter(f)
+    if (f.intersectsBox(box)) assert.ok(mesh.count > 0 && mesh.instanceMatrix.array[14] < 0)
+    restore()
+    assert.equal(mesh.count, 2)
+  }
+})

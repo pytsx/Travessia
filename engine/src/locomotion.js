@@ -83,7 +83,12 @@ const rotation = () => new T.Quaternion()
 
 // Two-bone IK. Use the sampled hinge as a pole and clamp unreachable
 // targets to the actual skeleton. Scratch objects are reused for both sides.
+let contactSolver
+export function setContactSolver(factory) {
+  contactSolver = factory
+}
 export function limbSolver() {
+  if (contactSolver) return contactSolver()
   const origin = vector(),
     hinge = vector(),
     end = vector(),
@@ -113,7 +118,10 @@ export function limbSolver() {
     pole.subVectors(hinge, origin)
     pole.addScaledVector(axis, -pole.dot(axis))
     if (pole.lengthSq() < 1e-8)
-      pole.set(0, 0, 1).applyQuaternion(proximal.parent.getWorldQuaternion(world)).projectOnPlane(axis)
+      pole
+        .set(0, 0, 1)
+        .applyQuaternion(proximal.parent.getWorldQuaternion(world))
+        .projectOnPlane(axis)
     joint
       .copy(origin)
       .addScaledVector(axis, along)

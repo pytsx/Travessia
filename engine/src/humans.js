@@ -171,11 +171,13 @@ export function clipMixer(root, clips) {
     actions[key] = action
   }
 
+  const entries = Object.entries(actions)
   return {
+    entries,
     mixer,
     actions,
     pose(weights, t) {
-      for (const [id, a] of Object.entries(actions)) {
+      for (const [id, a] of entries) {
         a.weight = weights[id] ?? 0
         a.enabled = a.weight > 0
         if (a.enabled) a.time = t % clips[id].duration

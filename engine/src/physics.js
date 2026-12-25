@@ -12,6 +12,15 @@ export function random(seed) {
 // Expanded cells contain every candidate for a short segment starting
 // inside them. Preserve insertion order for the sliding collision solver.
 const index = new WeakMap()
+const queries = new WeakMap()
+export function bindQueries(obstacles, provider) {
+  const previous = queries.get(obstacles)
+  if (previous === provider) return
+  previous?.dispose()
+  if (provider) queries.set(obstacles, provider)
+  else queries.delete(obstacles)
+}
+export const queriesFor = (obstacles) => queries.get(obstacles)
 export function indexObstacles(obs, extent = 64) {
   if (!Number.isFinite(extent) || extent <= 0) throw new RangeError('Invalid index extent')
   const grid = (margin, size) => {
@@ -34,6 +43,7 @@ export function indexObstacles(obs, extent = 64) {
     }
     return { cells, width, size }
   }
+  bindQueries(obs, null)
   index.set(obs, { extent, small: grid(1.5, 4), medium: grid(5, 4), large: grid(16, 8) })
 }
 export function nearby(obs, p, r = 1.5) {
@@ -46,6 +56,8 @@ export function nearby(obs, p, r = 1.5) {
 }
 // Circular footprints, swept substeps and tangential sliding along contact normals.
 export function moveBody(obstacles, b, dx, dz, bounds) {
+  const provider = queries.get(obstacles)
+  if (provider && (dx || dz)) return provider.move(b, dx, dz, bounds)
   const steps =
       dx * dx + dz * dz <= 0.22 * 0.22 ? 1 : Math.ceil(Math.sqrt(dx * dx + dz * dz) / 0.22),
     r = b.r

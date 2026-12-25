@@ -23,7 +23,7 @@ const browser = await chromium.launch({
   ],
 })
 const errors = []
-async function start(dir, eden, scale) {
+async function start(dir, eden, scale, trial) {
   const page = await browser.newPage({ offline: true, viewport })
   page.setDefaultTimeout(120000)
   page.on('pageerror', (e) => errors.push(e.message))
@@ -40,7 +40,9 @@ async function start(dir, eden, scale) {
     Element.prototype.requestPointerLock = undefined
   })
   const file = eden ? 'test-index.html' : 'test-titanic.html'
-  await page.goto(pathToFileURL(join(dir, file)).href)
+  const url = pathToFileURL(join(dir, file))
+  if (trial) url.searchParams.set('trial', trial)
+  await page.goto(url.href)
   if (eden) {
     await page.evaluate(() => {
       lab.settings.quality = 1
@@ -90,6 +92,13 @@ async function start(dir, eden, scale) {
     )
     await page.evaluate(() => document.querySelector('#primary').click())
   }
+  if (trial) {
+    const stats = await page.evaluate(
+      async (eden) => window.trial(lab.game, (eden ? lab.view : lab.sea).display),
+      eden,
+    )
+    console.log(trial, stats)
+  }
   await page.evaluate(
     ({ eden, moving, weather, reactive }) => {
       const game = lab.game,
@@ -101,12 +110,13 @@ async function start(dir, eden, scale) {
       renderer.info.autoReset = false
       if (game.climate) game.climate.set(weather)
       let index = 0
-      window.measure = (count, capture = false, pan = 0) => {
+      window.measure = (count, capture = false, pan = 0, freeze = false) => {
         const frames = []
         for (let i = 0; i < count; i++) {
           const before = water.userData.captures ?? 0
           renderer.info.reset()
           const start = performance.now()
+          window.probe?.()
           game.climate?.update(3 + index * (eden ? 0.2 : 0.06))
           if (reactive && !eden) game.time = index * 0.06
           if (reactive && game.environment) {
@@ -132,8 +142,8 @@ async function start(dir, eden, scale) {
               game.p.z = game.field.river(game.p.x) + 0.85
             }
             game.p.yaw = -0.69 + pan + (moving ? 0.42 * Math.sin(index * 0.18) : 0)
-            game.time += 0.2
-            view.draw(0.2, null)
+            if (!freeze) game.time += 0.2
+            view.draw(freeze ? 0 : 0.2, null)
           } else {
             if (moving) {
               game.boat.z = 72 - index * 0.52
@@ -157,11 +167,12 @@ async function start(dir, eden, scale) {
             ms: performance.now() - start,
             triangles: renderer.info.render.triangles,
             calls: renderer.info.render.calls,
+            textures: renderer.info.memory.textures,
             programs: renderer.info.programs.length,
             occluded: view.scene.userData.occluded ?? 0,
             mirror: (water.userData.captures ?? 0) - before,
           })
-          index++
+          if (!freeze) index++
         }
         if (gl.isContextLost()) throw Error('WebGL context lost')
         return { frames, image: capture ? renderer.domElement.toDataURL() : null }
@@ -213,7 +224,10 @@ try {
     if (process.env.PAIR) {
       // Alternate order every pair of frames to balance mirror refreshes
       // and fluctuations in software rendering throughput.
-      const pages = [await start(process.env.PAIR, eden, 1), await start('dist', eden, scale)]
+      const pages = [
+        await start(process.env.PAIR, eden, 1, process.env.CONTROL),
+        await start('dist', eden, scale, process.env.TRIAL),
+      ]
       if (process.env.CHECK_POST === '1') {
         assert(!hardware, 'CHECK_POST uses the 480 × 270 fixture')
         const profiles = await Promise.all(
@@ -229,6 +243,44 @@ try {
           [true, 480, 270],
           [false, 480, 270],
         ])
+      }
+      if (process.env.STABILITY === '1') {
+        for (const page of pages) {
+          console.log(
+            eden ? 'eden' : 'sea',
+            await page.evaluate((eden) => {
+              const gl = (eden ? lab.view : lab.sea).display.gl.getContext()
+              const width = gl.drawingBufferWidth,
+                height = gl.drawingBufferHeight
+              const bytes = new Uint8Array(4 * width * height)
+              let last,
+                delta = 0,
+                edge = 0,
+                mean = 0
+              measure(8, false, 0, true)
+              for (let frame = 0; frame < 8; frame++) {
+                measure(1, false, 0, true)
+                gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bytes)
+                const luma = new Float32Array(width * height)
+                for (let i = 0; i < luma.length; i++) {
+                  const y = (luma[i] =
+                    bytes[i * 4] * 0.2126 + bytes[i * 4 + 1] * 0.7152 + bytes[i * 4 + 2] * 0.0722)
+                  mean += y
+                  if (last) delta += Math.abs(y - last[i])
+                  if (i % width > 1) edge += Math.abs(y - 2 * luma[i - 1] + luma[i - 2])
+                }
+                last = luma
+              }
+              return {
+                mean: mean / (8 * width * height),
+                delta: delta / (7 * width * height),
+                edge: edge / (8 * (width - 2) * height),
+              }
+            }, eden),
+          )
+          await page.close()
+        }
+        continue
       }
       const data = [[], []]
       const length = Number(process.env.FRAMES || 48)

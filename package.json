@@ -11,6 +11,7 @@
     "e2e": "node tools/browser.mjs"
   },
   "devDependencies": {
+    "@dimforge/rapier3d-compat": "0.19.3",
     "esbuild": "0.25.11",
     "meshoptimizer": "1.0.1",
     "playwright-core": "1.56.1"
