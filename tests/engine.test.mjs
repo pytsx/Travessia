@@ -96,7 +96,7 @@ test('O build rejeita imports cruzados, caminhos internos e dependências invert
   ]) {
     assert.ok(check({ path, importer: resolve(from, 'probe.js') }).errors)
   }
-  for (const file of ['core', 'runtime'])
+  for (const file of ['core', 'runtime', 'contacts'])
     for (const path of ['three', './physics.js', './index.js']) {
       assert.ok(check({ path, importer: resolve('engine/src/' + file + '.js') }).errors)
     }
@@ -136,6 +136,7 @@ for (const id of ['titanic', 'divina-comedia']) {
       'look',
       'water',
       'physics',
+      'contacts',
       'sky',
       'waves',
       'humans',

@@ -1,5 +1,7 @@
 import {
   climate,
+  castDisc,
+  nearby,
   gravity,
   adjustElevation,
   locomotion,
@@ -529,31 +531,30 @@ export class Game {
   }
   projectiles(dt) {
     this.shots = this.shots.filter((b) => {
-      const last = { x: b.x, z: b.z }
-      b.x += b.vx * dt
-      b.z += b.vz * dt
-      b.y += b.vy * dt
+      const end = { x: b.x + b.vx * dt, z: b.z + b.vz * dt, y: b.y + b.vy * dt }
+      const range = 0.09 + Math.max(Math.abs(end.x - b.x), Math.abs(end.z - b.z))
+      const wall = castDisc(b, end, nearby(this.obstacles, b, range), 0.09)
+      const hostile = b.kind === 'enemy'
+      const actor = castDisc(b, end, hostile ? [this.p] : this.mobs, 0.36, (victim) => {
+        if (victim.hp <= 0) return null
+        const eye = this.eye(victim)
+        return { min: eye - (victim.boss ? 2.4 : 1.7), max: eye + (victim.boss ? 1.9 : 0.62) }
+      })
+      const hit = actor && (!wall || actor.fraction < wall.fraction) ? actor : wall
+      const next = hit || end
+      b.x = next.x
+      b.y = next.y
+      b.z = next.z
       b.life -= dt
-      if (
-        b.life <= 0 ||
-        b.y < ground(this.field, b.x, b.z) ||
-        blocked(this.obstacles, last, b, 0.09)
-      ) {
+      if (b.life <= 0 || b.y < ground(this.field, b.x, b.z) || (wall && hit === wall)) {
         this.sparks(b, b.kind, 7)
         return false
       }
-      const hostile = b.kind === 'enemy'
-      for (const victim of hostile ? [this.p] : this.alive) {
-        if (
-          dist(b, victim) < victim.r + 0.36 &&
-          b.y > this.eye(victim) - (victim.boss ? 2.4 : 1.7) &&
-          b.y < this.eye(victim) + (victim.boss ? 1.9 : 0.62)
-        ) {
-          if (hostile) this.hurt(b.from, b.damage)
-          else this.damage(victim, b.damage, b.kind === 'holy' ? 'guia' : 'magia')
-          this.sparks(b, b.kind)
-          return false
-        }
+      if (actor) {
+        if (hostile) this.hurt(b.from, b.damage)
+        else this.damage(actor.body, b.damage, b.kind === 'holy' ? 'guia' : 'magia')
+        this.sparks(b, b.kind)
+        return false
       }
       return true
     })

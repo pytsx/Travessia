@@ -110,3 +110,21 @@ test('Coleção opcional persistente e independente de repovoar o mapa', () => {
   assert.ok(g.star.taken)
   assert.equal(s.stars.length, 8)
 })
+
+test('Um disparo rápido atinge o alvo mais próximo antes da parede ou para na cobertura', () => {
+  for (const cover of [false, true]) {
+    const g = new Game(fresh('Lua', true))
+    const [far, near] = g.mobs
+    g.mobs = [far, near]
+    g.field = { height: () => 0 }
+    g.obstacles = [{ x: 0, z: cover ? 1 : 3, r: 0.2 }]
+    Object.assign(near, { x: 0, z: 2 })
+    Object.assign(far, { x: 0, z: 4 })
+    const before = [near.hp, far.hp]
+    g.shots = [{ x: 0, z: 0, y: 1, vx: 0, vz: 360, vy: 0, life: 1, damage: 10, kind: 'fire' }]
+    g.projectiles(1 / 60)
+    assert.equal(g.shots.length, 0)
+    assert.equal(far.hp, before[1])
+    assert.equal(near.hp, before[0] - (cover ? 0 : 10))
+  }
+})
