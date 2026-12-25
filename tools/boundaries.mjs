@@ -29,6 +29,7 @@ export function boundaries(game) {
         const target = path.startsWith('.') ? local(resolve(importer, '..', path)) : path
         if (
           file === 'engine/src/core.js' ||
+          file === 'engine/src/contacts.js' ||
           (file === 'engine/src/runtime.js' && target !== 'engine/src/core.js')
         )
           return { errors: [{ text: file + ' cannot import ' + path }] }

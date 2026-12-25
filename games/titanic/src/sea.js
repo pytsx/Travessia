@@ -179,6 +179,17 @@ export class Sea {
         { position: new T.Vector3(-103, 8, 57), color: new T.Color(0.14, 2.4, 1.5) },
       ],
     })
+    // Share the planks and bands across all floating cargo.
+    const plank = new T.BoxGeometry(0.77, 0.59, 0.69)
+    const strap = new T.BoxGeometry(0.054, 0.605, 0.705)
+    const oak = new T.MeshPhongMaterial({ color: 0x96603a })
+    const iron = new T.MeshPhongMaterial({ color: 0x272833 })
+    this.cargo = new T.InstancedMesh(plank, oak, game.debris.length)
+    this.bands = new T.InstancedMesh(strap, iron, 2 * game.debris.length)
+    this.cargo.name = 'Carga à deriva'
+    this.crate = new T.Object3D()
+    this.cargo.frustumCulled = this.bands.frustumCulled = false
+    scene.add(this.cargo, this.bands)
     icebergs(scene)
   }
   draw(g, t, menu, look, third) {
@@ -233,6 +244,31 @@ export class Sea {
     this.wheel.rotation.z = -b.rudder * 1.24
     this.boat.updateMatrixWorld()
     const contacts = this.passengers?.(g, t, this.boat, menu) ?? []
+    for (let i = 0; i < g.debris.length; i++) {
+      const item = g.debris[i],
+        crate = this.crate
+      const yaw = i * 1.92 + 0.08 * Math.sin(t + i)
+      const { height, pitch, roll } = ocean.float(
+        { x: item.x, z: item.z, yaw: -yaw },
+        t,
+        0.69,
+        0.77,
+        climate.swell,
+      )
+      crate.position.set(item.x, height + 0.067, item.z)
+      crate.rotation.set(pitch, yaw, roll, 'YXZ')
+      crate.updateMatrix()
+      this.cargo.setMatrixAt(i, crate.matrix)
+      crate.translateX(-0.25)
+      crate.updateMatrix()
+      this.bands.setMatrixAt(i * 2, crate.matrix)
+      crate.translateX(0.5)
+      crate.updateMatrix()
+      this.bands.setMatrixAt(i * 2 + 1, crate.matrix)
+      const speed = Math.hypot(item.vx, item.vz)
+      if (speed > 0.25) contacts.push({ x: item.x, z: item.z, strength: Math.min(1, speed * 0.22) })
+    }
+    this.cargo.instanceMatrix.needsUpdate = this.bands.instanceMatrix.needsUpdate = true
     const sign = b.speed < 0 ? -1 : 1
     this.water.update(
       t,

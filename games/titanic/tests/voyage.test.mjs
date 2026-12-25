@@ -114,3 +114,20 @@ test('A linha traz o nadador até a borda sem atravessar o casco. Soltar mantém
   assert.equal(g.transfer, 0)
   assert.equal(g.people, 0)
 })
+
+test('A proa empurra carga à deriva, desacelera e mantém flutuação e ré', () => {
+  const g = new Voyage(),
+    other = new Voyage()
+  const cargo = g.debris[0]
+  Object.assign(cargo, { x: 0, z: 68.5 })
+  g.boat.speed = other.boat.speed = 10
+  g.tick(dt, { power: 1 })
+  other.tick(dt, { power: 1 })
+  assert.ok(cargo.vz < 0 && cargo.z < 68.5)
+  assert.ok(g.boat.speed < other.boat.speed)
+  assert.equal(g.integrity, 100)
+  assert.notEqual(g.debris[0], other.debris[0])
+  for (let i = 0; i < 180; i++) g.tick(dt, { power: -1 })
+  assert.ok(g.boat.speed < 0)
+  assert.ok(Number.isFinite(g.pose.height))
+})

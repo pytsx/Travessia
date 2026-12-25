@@ -1,5 +1,6 @@
 import {
   separateCapsule,
+  createPhysics,
   buoyancy,
   climate,
   clamp,
@@ -95,6 +96,20 @@ export class Voyage {
     this.boat = { x: 0, z: 72, yaw: 0, r: 1.7, speed: 0, rudder: 0 }
     this.time = 0
     this.climate = climate({ hour: 1, daySeconds: 480, seed: 1912 })
+    this.physics = createPhysics()
+    this.hull = [-1.8, 0, 1.8].map(() => this.physics.addBody({ x: 0, z: 72, r: 1.16, mass: 0 }))
+    this.debris = [
+      [-5, 55],
+      [2, 58],
+      [6, 49],
+      [-15, 40],
+      [-11, 28],
+      [31, 3],
+      [-53, 8],
+      [-62, -13],
+    ].map(([x, z]) =>
+      this.physics.addBody({ x, z, r: 0.49, mass: 34, bounce: 0.16, friction: 0.45 }),
+    )
     this.integrity = 100
     this.cooldown = 0
     this.survivors = swimmers()
@@ -128,6 +143,31 @@ export class Voyage {
     this.transfer = 0
     this.log(this.target.signal)
   }
+  driftCargo(x, z, yaw, dt) {
+    if (dt <= 0) return
+    const b = this.boat
+    // Three swept sections follow the actual, obstacle-corrected hull.
+    for (let i = 0; i < this.hull.length; i++) {
+      const part = this.hull[i],
+        offset = (i - 1) * 1.8
+      part.x = x + offset * Math.sin(yaw)
+      part.z = z - offset * Math.cos(yaw)
+      part.vx = (b.x + offset * Math.sin(b.yaw) - part.x) / dt
+      part.vz = (b.z - offset * Math.cos(b.yaw) - part.z) / dt
+    }
+    const drag = Math.exp(-1.7 * dt)
+    for (const item of this.debris) {
+      item.vx = item.vx * drag + 0.09 * Math.sin(this.time + item.z) * dt
+      item.vz = item.vz * drag + 0.08 * Math.cos(this.time + item.x) * dt
+    }
+    for (const contact of this.physics.step(dt)) {
+      if (!contact.a.invMass) {
+        const recoil = contact.impulse / (910 + this.people * 65)
+        b.speed -= Math.sign(b.speed) * Math.min(Math.abs(b.speed), recoil)
+      }
+    }
+    for (const item of this.debris) moveBody(obstacles, item, 0, 0, bounds)
+  }
   tick(dt, { power = 0, helm = 0, brake = false, assist = false } = {}) {
     if (this.state !== 'play') return false
     this.time += dt
@@ -138,6 +178,9 @@ export class Voyage {
     }
     const b = this.boat
     this.cooldown = Math.max(0, this.cooldown - dt)
+    const fromX = b.x,
+      fromZ = b.z,
+      fromYaw = b.yaw
     const throttle = brake ? 0 : power > 0 ? 10.5 * power : 4 * power
     b.speed += (throttle - b.speed) * (1 - Math.exp(-dt * (brake ? 3.1 : power ? 0.79 : 0.39)))
     b.rudder += (helm - b.rudder) * (1 - Math.exp(-dt * 5.7))
@@ -160,6 +203,7 @@ export class Voyage {
       }
       b.speed *= Math.max(0.12, 1 - impact / (Math.abs(b.speed) + 0.01))
     }
+    this.driftCargo(fromX, fromZ, fromYaw, dt)
     buoyancy(
       this.pose,
       ocean,
