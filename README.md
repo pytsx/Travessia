@@ -44,7 +44,7 @@ Mova o mouse para olhar em todas as direções, sem pressionar botões. Quando a
 
 Virgílio e Beatriz têm falas pré-gravadas em português brasileiro. Nos diálogos personalizados, regras locais selecionam as frases a partir do nome, vitórias individuais e dos guias, mortes, estilo de combate, estrelas e decisões. Um Web Worker sintetiza as falas com Piper Faber em português brasileiro, ONNX Runtime e WebAssembly. Os personagens compartilham um modelo com variações de velocidade e altura. A primeira fala pode demorar alguns segundos. O timbre sintético difere da dublagem. As conversas têm opções escritas. Não há chat aberto, reconhecimento de voz nem envio do nome para serviços externos.
 
-O jogo usa Three.js e WebGL 2. A simulação dá passos fixos de 1/60 s, com gravidade, inércia, colisões por volumes circulares, deslizamento e projéteis. Os personagens têm animações procedurais e lógica de comportamento por estados. Os modelos são estilizados. Os cinco rostos usam malhas anatômicas com 468 vértices, pálpebras móveis e mandíbula animada pela intensidade da voz. Geometrias repetidas são desenhadas em instâncias. As três trilhas instrumentais variam conforme a região e o combate. Os efeitos, a dublagem, os retratos, os materiais e os panoramas foram produzidos para este projeto com ferramentas de IA. Não há serviços remotos em tempo de jogo.
+O jogo usa Three.js e WebGL 2. A simulação dá passos fixos de 1/60 s, com gravidade, inércia, colisões por volumes circulares, deslizamento e projéteis. Os personagens humanos usam dois corpos da coleção Universal Base Characters e dez animações da Universal Animation Library, de Quaternius (CC0). O sistema combina as poses por estado, ajusta o ritmo dos passos à distância e aplica cinemática inversa nas pernas em terreno inclinado. Capas, vestes, armas e acessórios são adaptações do jogo. As feras mantêm animações procedurais. Veja [fontes e conversão](docs/licencas/Quaternius.txt). Os modelos são estilizados. Os cinco rostos usam malhas anatômicas com 468 vértices, pálpebras móveis e mandíbula animada pela intensidade da voz. Geometrias repetidas são desenhadas em instâncias. As três trilhas instrumentais variam conforme a região e o combate. Os efeitos, a dublagem, os retratos, os materiais e os panoramas foram produzidos para este projeto com ferramentas de IA. Não há serviços remotos em tempo de jogo.
 
 ## Compilar e testar
 
@@ -69,6 +69,7 @@ A suíte de lógica percorre os oito capítulos a pé, simula combates, testa os
 | --- | --- |
 | src/mundo.js · src/memoria.js | Cenários, escolhas, perfis e falas variáveis |
 | src/jogo.js | Simulação, combate, navegação e objetivos |
+| src/corpo.js · tools/atores.mjs | Esqueletos, figurinos, animações, ajuste dos pés e conversão das malhas |
 | src/arte.js · src/cenarios.js · src/personagens.js · src/render.js | Modelos, materiais, instâncias, animações e câmera |
 | src/audio.js · src/falas.js · src/voz.worker.js | Trilha, efeitos, falas e síntese offline |
 | src/main.js · src/index.html · src/game.css | Interface, entradas e cenas |

@@ -1,3 +1,4 @@
+import { actors } from './corpo.js'
 import * as T from 'three'
 import armorURI from '../assets/trajes.webp'
 import skyURI from '../assets/ceus.webp'
@@ -16,6 +17,7 @@ export function canvas(size, draw) {
   return tex
 }
 export async function atlas() {
+  const castData = actors()
   const [sky, cast, stone, armor] = await Promise.all(
     [skyURI, castURI, stoneURI, armorURI].map(async (src) => {
       const img = new Image()
@@ -36,6 +38,7 @@ export async function atlas() {
   for (const tile of tiles) tile.wrapS = tile.wrapT = T.MirroredRepeatWrapping
   return {
     tiles,
+    actors: await castData,
     armor: cut(armor, 2, 2, 4, 512),
     cast: cut(cast, 3, 2, 6, 384),
     sky: new T.Texture(
@@ -180,7 +183,7 @@ export class Art {
     const buckets = new Map()
     for (const tree of trees)
       tree.traverse((o) => {
-        if (!o.isMesh || o.material.transparent || !o.visible) return
+        if (!o.isMesh || o.isSkinnedMesh || o.material.transparent || !o.visible) return
         const key = o.material.id + '-' + o.geometry.id
         if (!buckets.has(key)) buckets.set(key, [])
         buckets.get(key).push(o)
@@ -217,7 +220,7 @@ export class Art {
     root.updateMatrixWorld()
     const buckets = new Map()
     root.traverse((o) => {
-      if (!o.isMesh || o.material.transparent) return
+      if (!o.isMesh || o.isSkinnedMesh || o.material.transparent) return
       const id = o.geometry.id + '-' + o.material.id
       if (!buckets.has(id)) buckets.set(id, [])
       buckets.get(id).push(o)
@@ -240,6 +243,7 @@ export function dispose(root, shared) {
   const free = new Set()
   root.traverse((o) => {
     if (o.isInstancedMesh) free.add(o)
+    if (o.isSkinnedMesh) free.add(o.skeleton)
     if (o.geometry && !o.isSprite) free.add(o.geometry)
     if (o.material) free.add(o.material)
     if (o.material?.map && !shared.has(o.material.map)) free.add(o.material.map)

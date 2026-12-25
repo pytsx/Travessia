@@ -511,9 +511,12 @@ export class Game {
       }
       if (a.detour) heading = a.detour.dir
     }
-    a.moving = speed
-    a.cycle += speed * dt * 2.95
+    const fromX = a.x,
+      fromZ = a.z
     move(this.i, this.obstacles, a, Math.sin(heading) * speed * dt, -Math.cos(heading) * speed * dt)
+    a.moving = Math.min(speed, Math.hypot(a.x - fromX, a.z - fromZ) / dt)
+    a.travel = Math.atan2(a.x - fromX, fromZ - a.z)
+    a.cycle += a.moving * dt * 2.95
   }
   ai(dt) {
     const p = this.p,

@@ -37,7 +37,7 @@ const synth = await bundle('src/voz.worker.js', {
   external: ['module', 'worker_threads', 'fs', 'path', 'crypto', 'url', 'node:*'],
 })
 const js = await bundle('src/main.js', {
-  loader: { '.mp3': 'dataurl', '.webp': 'dataurl' },
+  loader: { '.gz': 'binary', '.mp3': 'dataurl', '.webp': 'dataurl' },
   define: { __TEST__: process.argv.includes('--test') ? 'true' : 'false' },
   plugins: [
     {

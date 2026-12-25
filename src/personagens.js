@@ -1,3 +1,4 @@
+import { outfit } from './corpo.js'
 import anatomy from '../assets/anatomia.json'
 import * as T from 'three'
 import { group, PI } from './arte.js'
@@ -348,136 +349,93 @@ function face(a, head, id, robe, trim) {
     geo.computeVertexNormals()
   }
 }
-function humanoid(a, root, m) {
+function humanoid(a, root, m, region) {
   const enemy = m.kind !== 'friend',
     id = enemy ? 5 : m.face
-  const robe = ['#243e56', '#f0debe', '#482c26', '#741929', '#f0e7d4', '#371825'][id]
+  const robe = [
+    '#243e56',
+    '#f0debe',
+    '#482c26',
+    '#741929',
+    '#f0e7d4',
+    m.ranged ? '#4b2035' : '#302b40',
+  ][id]
   const trim = enemy ? '@#8c603f' : gilded
-  const armor = enemy ? '@#3d4354' : robe
-  const body = group(root, 0, 0.94, 0),
-    head = group(body, 0, 0.758, 0.035),
-    legs = [],
-    arms = []
+  const { head, back, bones, run } = outfit(a, root, m, id, robe, trim, region)
   const mesh = a.mesh.bind(a)
-  mesh(body, 'limb', robe, 0, -0.216, 0, 0.333, 0.636, 0.278)
-  mesh(body, 'limb', armor, 0, 0.302, 0, 0.332, 0.57, 0.208).rotation.z = PI
-  mesh(body, 'ball', robe, 0, 0.535, 0, 0.366, 0.142, 0.229)
-  for (const y of [0.06, 0.113]) mesh(body, 'rod', trim, 0, y, 0, 0.271, 0.034, 0.215)
-  mesh(body, 'diamond', trim, 0, 0.11, 0.222, 0.086, 0.098, 0.029)
-  mesh(body, 'diamond', trim, 0, 0.435, 0.212, 0.067, 0.088, 0.025)
-  mesh(body, 'diamond', enemy ? '!#ff6b2b' : '!#8ee5ff', 0, 0.44, 0.235, 0.03, 0.047, 0.014)
-  const cloak = group(body, 0, 0.55, -0.12)
-  mesh(cloak, 'limb', robe, 0, -0.625, -0.128, 0.423, 1.38, 0.155).rotation.x = 0.197
-  for (const s of [-1, 1]) {
-    a.beam(body, [s * 0.249, 0.52, 0.12], [0, 0.4, 0.22], 0.022, trim, 'rod')
-    a.beam(body, [s * 0.136, 0.09, 0.188], [s * 0.204, -0.534, 0.22], 0.022, trim, 'rod')
-    const leg = group(root, 0.145 * s, 0.846, 0)
-    mesh(leg, 'limb', ink, 0, -0.201, 0, 0.118, 0.4, 0.109)
-    mesh(leg, 'limb', leather, 0, -0.595, 0, 0.108, 0.419, 0.09)
-    mesh(leg, 'ball', iron, 0, -0.413, 0.083, 0.086, 0.126, 0.043)
-    mesh(leg, 'ball', leather, 0, -0.77, 0.063, 0.109, 0.086, 0.197)
-    legs.push(leg)
-    const arm = group(body, s * 0.316, 0.462, 0)
-    mesh(arm, 'ball', armor, 0, -0.032, 0, 0.155, 0.201, 0.165)
-    mesh(arm, 'rod', trim, 0, -0.115, 0, 0.147, 0.031, 0.16)
-    mesh(arm, 'rod', robe, 0, -0.208, 0, 0.106, 0.258, 0.112)
-    const fore = group(arm, 0, -0.315, 0)
-    mesh(fore, 'limb', enemy ? iron : robe, 0, -0.14, 0, 0.114, 0.29, 0.102).rotation.x = PI
-    mesh(fore, 'rod', trim, 0, -0.245, 0, 0.109, 0.037, 0.104)
-    mesh(fore, 'ball', leather, 0, -0.344, 0, 0.087, 0.116, 0.079)
-    fore.rotation.x = -0.61
-    if (s === -1) {
-      if (enemy && !m.ranged) {
-        const blade = sword(a, fore)
-        blade.position.set(0, -0.34, 0.06)
-        blade.rotation.x = 1.65
-        blade.rotation.z = 0.23
-      } else {
-        const staff = group(fore, 0, -0.35, 0.035)
-        staff.rotation.x = 0.88
-        mesh(staff, 'rod', leather, 0, 0.15, 0, 0.026, 1.96, 0.026)
-        mesh(staff, 'ring', trim, 0, 1.19, 0, 0.127)
-        mesh(staff, 'diamond', enemy ? '!#ff5629' : '!#ffe389', 0, 1.19, 0, 0.068, 0.115, 0.07)
-        a.glow(staff, enemy ? '#ff4917' : '#ffd568', 0, 1.19, 0, 0.64)
-      }
-    }
-    arms.push(arm)
-    if (enemy) mesh(head, 'ball', robe, s * 0.135, -0.03, -0.013, 0.053, 0.202, 0.163)
-    if (enemy) {
-      a.beam(head, [0.129 * s, 0.065, 0], [s * 0.314, 0.47, -0.14], 0.081, trim, 'spike')
-      a.glow(head, '#ff4514', s * 0.049, 0.041, 0.216, 0.137)
-      for (let j = 0; j < (m.boss ? 4 : 2); j++)
-        a.beam(
-          arm,
-          [0, 0.048, j * 0.041],
-          [s * 0.195, 0.32 + j * 0.06, -0.12 + j * 0.018],
-          0.06,
-          iron,
-          'spike',
-        )
-    }
+  if (!enemy && !m.still) {
+    const staff = group(back, 0.025, -0.411, -0.139)
+    staff.rotation.z = 0.459
+    mesh(staff, 'rod', leather, 0, 0, 0, 0.021, 1.58, 0.021)
+    for (const y of [0.626, 0.67, 0.758, -0.775])
+      mesh(staff, 'rod', gilded, 0, y, 0, 0.027, 0.025, 0.027)
+    mesh(staff, 'diamond', '!#ffe8ad', 0, 0.83, 0, 0.038, 0.094, 0.038)
+    a.glow(staff, '#ffb640', 0, 0.847, 0.013, 0.41)
   }
+  const faceRoot = group(head, 0, -0.057, 0)
+  const animateFace = enemy ? null : face(a, faceRoot, id, robe, trim)
+  head.scale.setScalar(enemy ? 0.79 : 0.734)
   if (enemy) {
-    mesh(head, 'ball', armor, 0, 0.01, -0.012, 0.193, 0.231, 0.19)
-    mesh(head, 'diamond', trim, 0, 0, 0.17, 0.041, 0.17, 0.062)
-    for (const side of [-1, 1]) {
-      mesh(head, 'ball', '!#ff742b', side * 0.065, 0.031, 0.166, 0.047, 0.012, 0.02).rotation.z =
-        side * 0.34
-      mesh(head, 'diamond', trim, side * 0.074, 0.073, 0.15, 0.114, 0.042, 0.043).rotation.z =
-        side * 0.34
-      mesh(head, 'diamond', armor, side * 0.073, -0.071, 0.139, 0.085, 0.141, 0.052).rotation.z =
-        -side * 0.28
+    mesh(head, 'ball', iron, 0, 0, -0.01, 0.145, 0.185, 0.156)
+    mesh(head, 'diamond', trim, 0, 0, 0.153, 0.04, 0.157, 0.052)
+    for (const s of [-1, 1]) {
+      mesh(head, 'ball', '!#ff742b', s * 0.058, 0.021, 0.146, 0.046, 0.012, 0.016).rotation.z =
+        s * 0.34
+      mesh(head, 'diamond', trim, s * 0.064, 0.065, 0.128, 0.099, 0.042, 0.043).rotation.z = s * 0.34
+      mesh(head, 'diamond', iron, s * 0.066, -0.07, 0.11, 0.078, 0.127, 0.051).rotation.z = -s * 0.28
+      a.beam(head, [0.092 * s, 0.078, 0], [s * 0.273, 0.391, -0.145], 0.075, trim, 'spike')
+    }
+    if (!m.ranged) {
+      const blade = sword(a, bones.hand_r)
+      blade.position.set(0.022, 0.087, 0.107)
+      blade.rotation.x = PI / 2
+      blade.scale.setScalar(0.88)
     }
   }
-  for (const s of [-1, 1]) {
-    a.beam(body, [s * 0.13, 0.65, 0.158], [s * 0.215, 0.5, 0.153], 0.047, robe, 'rod')
-    a.beam(body, [s * 0.23, 0.52, 0.116], [s * 0.08, 0.13, 0.21], 0.024, trim, 'rod')
-    for (let n = 0; n < 3; n++)
-      mesh(body, 'ball', trim, s * (0.205 - n * 0.036), 0.46 - n * 0.08, 0.155 + n * 0.022, 0.017)
-  }
-  if (!enemy) {
-    mesh(body, 'limb', robe, 0, -0.34, 0, 0.365, 0.82, 0.275)
-    mesh(body, 'rod', trim, 0, -0.742, 0, 0.367, 0.018, 0.278)
-  }
-  const animateFace = enemy ? null : face(a, head, id, robe, trim)
-  const halo = mesh(
-    head,
-    'ring',
-    enemy ? '!#ff6825' : '!#f7cd6e',
-    0,
-    0.09,
-    -0.17,
-    m.boss ? 0.377 : 0.249,
-  )
-  halo.visible = !enemy || m.boss
-  if (m.boss) {
+  if (!enemy || m.boss)
+    mesh(head, 'ring', enemy ? '!#ff6825' : '!#f7cd6e', 0, 0.085, -0.185, m.boss ? 0.375 : 0.263)
+  if (m.boss)
     for (const s of [-1, 1])
       for (let j = 0; j < 8; j++)
         a.beam(
-          body,
-          [s * 0.27, 0.44, -0.17],
-          [s * (0.7 + j * 0.106), 1.42 - j * 0.196, -0.62],
+          back,
+          [s * 0.23, -0.025, 0],
+          [s * (0.7 + j * 0.106), 0.84 - j * 0.196, -0.62],
           0.1,
           j % 2 ? iron : trim,
           'spike',
         )
-    mesh(head, 'spike', trim, 0, 0.31, 0, 0.068, 0.42, 0.065)
-  }
-  return (t, swing, step, speaking) => {
-    animateFace?.(t, speaking || 0)
-    const breath = Math.sin(t * 2.65 + m.x) * 0.013
-    body.position.y = 0.945 + breath + Math.abs(step) * 0.041
-    body.rotation.x = m.wind > 0 ? -0.22 : swing * 0.29
-    body.rotation.y = swing * -0.46
-    head.rotation.y = Math.sin(t * 1.59 + (m.id || 0)) * 0.082
-    head.rotation.x = (speaking ? 0.067 * Math.sin(t * 8) : breath * 2) + swing * 0.16
-    cloak.rotation.x = 0.15 + Math.sin(t * 2.2) * 0.063 + Math.abs(step) * 0.21
-    arms[0].rotation.x = m.wind > 0 ? -2.3 : -0.26 - step * 0.38 - swing * 1.16
-    arms[1].rotation.x = step * 0.45 - (speaking ? 0.63 + Math.sin(t * 3) * 0.22 : 0.05)
-    arms[0].rotation.z = -0.22
-    arms[1].rotation.z = 0.19
-    legs[0].rotation.x = step
-    legs[1].rotation.x = -step
+  const cloth = new T.PlaneGeometry(1, 1, 24, 14)
+  const verts = cloth.attributes.position
+  const mat = a.mat(robe).clone()
+  mat.side = T.DoubleSide
+  mesh(back, cloth, mat, 0, 0, 0)
+  let last = 0,
+    flow = 0
+  return (t, swing, step, jaw, talking) => {
+    const dt = Math.min(0.12, t - last)
+    last = t
+    run(dt, talking)
+    animateFace?.(t, jaw)
+    flow = T.MathUtils.lerp(flow, Math.min(m.moving, 4), 1 - Math.exp(-dt * 6))
+    const length = enemy ? 0.82 : 1.16
+    for (let n = 0; n < verts.count; n++) {
+      const x = (n % 25) / 12 - 1,
+        u = Math.floor(n / 25) / 14
+      const wave = Math.cos(x * 16 + u * 1.5 + Math.sin(t * 2 - u * 4) * u) * (0.019 + u * 0.013)
+      verts.setXYZ(
+        n,
+        x * (0.21 + 0.19 * u) + u * u * Math.sin(t * 2.3) * 0.026,
+        -u * length + 0.042 * x * x * u,
+        0.09 * x * x -
+          0.025 -
+          wave -
+          0.135 * u -
+          u * u * (0.1 + flow * 0.085 + Math.sin(t * 2.4 - u * 4) * 0.037),
+      )
+    }
+    verts.needsUpdate = true
+    cloth.computeVertexNormals()
   }
 }
 export function model(scene, a, m, i) {
@@ -485,9 +443,7 @@ export function model(scene, a, m, i) {
     body = group(root)
   const size = m.boss ? 2.03 : m.kind === 'leão' ? 1.24 : 1
   body.scale.setScalar(size)
-  if (!m.beast)
-    body.scale.x *= m.kind === 'friend' ? (m.face === 1 || m.face === 3 ? 0.72 : 0.81) : 0.91
-  const animate = m.beast ? beast(a, body, m) : humanoid(a, body, m)
+  const animate = m.beast ? beast(a, body, m) : humanoid(a, body, m, i)
   const shadow = a.mesh(
     root,
     new T.PlaneGeometry(2.25, 2.25),
@@ -506,18 +462,27 @@ export function model(scene, a, m, i) {
   shadow.rotation.x = -PI / 2 + (i === 4 ? 0.28 : 0)
   const signal = a.glow(root, '#ff4617', 0, (m.beast ? 1.13 : 1.56) * size, 0.1, 2.7 * size)
   const frost = a.glow(root, '#60cdff', 0, size, 0, 3.5 * size)
-  return (t, speaking) => {
+  return (t, speaking, talking) => {
     if (m.hp <= 0 && m.fall <= 0) {
       root.visible = false
       return
     }
     root.position.set(m.x, ground(i, m.x, m.z), m.z)
-    body.rotation.y = PI - m.yaw
-    const tilt = m.hp <= 0 ? clamp(1 - m.fall, 0, 1) : 0
+    const heading = m.moving > 0.1 && !m.beast && m.swing <= 0 && m.travel != null ? m.travel : m.yaw
+    const target = PI - heading
+    if (body.userData.ready) {
+      const delta = target - body.rotation.y
+      body.rotation.y +=
+        Math.atan2(Math.sin(delta), Math.cos(delta)) *
+        (1 - Math.exp(-Math.max(0, t - body.userData.time) * 13))
+    } else body.rotation.y = target
+    body.userData.ready = true
+    body.userData.time = t
+    const tilt = m.beast && m.hp <= 0 ? clamp(1 - m.fall, 0, 1) : 0
     body.rotation.x = tilt * 1.48 - Math.max(0, m.hurt) * 0.62
     body.position.y = -tilt * tilt * 1.4
     const step = Math.sin(m.cycle) * Math.min(0.55, m.moving * 0.21)
-    animate(t, Math.sin(PI * clamp(m.swing / 0.48, 0, 1)), step, speaking)
+    animate(t, Math.sin(PI * clamp(m.swing / 0.48, 0, 1)), step, speaking, talking)
     signal.visible = m.wind > 0 || m.hurt > 0
     frost.visible = m.stun > 0
   }

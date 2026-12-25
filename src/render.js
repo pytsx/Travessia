@@ -233,7 +233,7 @@ export class View {
       gl = this.gl
     this.camera(dt, film)
     this.animateLevel(t, dt, this.cam)
-    for (const { run, m } of this.models) run(t, m.face === speakFace ? jaw : 0)
+    for (const { run, m } of this.models) run(t, m.face === speakFace ? jaw : 0, m.face === speakFace)
     this.effects(dt)
     this.hands(g.p, t)
     this.animateActors()
