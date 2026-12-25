@@ -50,18 +50,16 @@ try {
         const p = lab.game.p,
           { yaw, pitch } = p
         const move = (dx, dy) =>
-          document
-            .querySelector('#world')
-            .dispatchEvent(
-              new MouseEvent('mousemove', {
-                bubbles: true,
-                buttons: 0,
-                movementX: dx,
-                movementY: dy,
-                clientX: 350,
-                clientY: 250,
-              }),
-            )
+          document.querySelector('#world').dispatchEvent(
+            new MouseEvent('mousemove', {
+              bubbles: true,
+              buttons: 0,
+              movementX: dx,
+              movementY: dy,
+              clientX: 350,
+              clientY: 250,
+            }),
+          )
         move(45, -40)
         const ok = p.yaw > yaw && p.pitch > pitch
         move(-45, 40)
@@ -71,7 +69,7 @@ try {
     )
   await checkLook()
   await page.keyboard.down('w')
-  await wait(() => lab.game.p.z < 15.55)
+  await wait(() => lab.game.p.z < 41.55)
   await page.keyboard.up('w')
   await page.evaluate(() => {
     const { guide, p } = lab.game
@@ -84,6 +82,7 @@ try {
   await page.waitForFunction((n) => lab.audio.played.dynamic > n, before, { polling: 100 })
   assert.match(await page.locator('.dialog p').textContent(), /nenhuma sombra/)
   await click('Encerrar conversa')
+  const seed = await page.evaluate(() => lab.game.seed)
   console.log('Voz local e diálogo verificados')
   await key('p')
   await click('Voltar ao menu')
@@ -93,6 +92,7 @@ try {
   await key('Space')
   await playing()
   assert.equal(await page.evaluate(() => lab.game.data.name), 'Lívia')
+  assert.equal(await page.evaluate(() => lab.game.seed), seed)
   await key('p')
   await click('Voltar ao menu')
   await page.evaluate(() => {
@@ -112,6 +112,17 @@ try {
     ),
   )
   await checkLook()
+  await key('Tab')
+  await page.locator('.map-grid canvas').waitFor()
+  await click('Gerar outro terreno')
+  const input = page.getByLabel('Seed do terreno')
+  await input.fill('4294967296')
+  await click('Gerar e explorar')
+  await input.fill('803196')
+  await click('Gerar e explorar')
+  await playing()
+  assert.equal(await page.evaluate(() => lab.game.seed), 803196)
+  console.log('Carta, retorno à campanha e troca de seed verificados')
   await key('m')
   await page
     .locator('.card')

@@ -15,6 +15,16 @@ Jogo curto de fantasia em primeira pessoa para teclado e mouse. A travessia cond
 
 Mova o mouse para olhar em todas as direções, sem pressionar botões. Quando a captura do cursor estiver indisponível, encoste na borda da janela para continuar girando. As setas também funcionam. No menu de opções, o perfil Leve reduz a resolução interna, Equilibrado é o padrão e Alto habilita sombras dinâmicas. Há opções de sensibilidade, campo de visão, movimento da câmera, som e dicas.
 
+## Terrenos e rios
+
+Cada uma das oito regiões tem **112 × 112 metros** de espaço explorável. Há 86 metros em linha reta entre a entrada e a passagem. A primeira visita sorteia uma seed por região e a salva no perfil. Ao retornar, a paisagem e a distribuição dos objetos são as mesmas. Perfis antigos recebem as seeds à medida que visitam as regiões.
+
+- Pressione **Tab** para consultar sua posição, a altitude, as curvas de nível, os aliados e a ponte. A carta mostra o objetivo da campanha e deixa as estrelas escondidas para você descobrir.
+- Use a ponte para manter a velocidade ou atravesse o rio raso a pé. Em Cócito a água está congelada. No Purgatório, o caminho sobe até a passagem.
+- No **modo livre**, abra a carta e selecione **Gerar outro terreno**. Deixe em branco para sortear ou digite um inteiro entre 0 e 4294967295 para reproduzir a paisagem da mesma região nesta versão. Você volta à entrada e conserva itens, vitórias e estrelas. Para restaurar os confrontos, use **Repovoar** no atlas.
+
+A geração combina ruído em várias escalas, cristas, encostas, margens e perfis por capítulo. A malha, as colisões verticais, o apoio dos pés e a carta usam a mesma grade de elevação. O desenho da água usa reflexo do céu, profundidade e ondulações. O jogo reserva espaço para a ponte, a trilha principal e os pontos da história.
+
 ## Controles
 
 | Tecla | Ação |
@@ -28,6 +38,7 @@ Mova o mouse para olhar em todas as direções, sem pressionar botões. Quando a
 | R | Curar com magia |
 | C ou Ctrl esquerdo | Esquivar na direção do movimento |
 | E | Falar, recolher objetos, usar fontes e atravessar passagens |
+| Tab | Abrir a carta da região e consultar a seed |
 | M | Consultar o atlas e as pistas. No modo livre, viajar ou repovoar a região |
 | Esc ou P | Pausar |
 | Espaço ou Enter durante a cena | Pular a cena |
@@ -44,7 +55,7 @@ Mova o mouse para olhar em todas as direções, sem pressionar botões. Quando a
 
 Virgílio e Beatriz têm falas pré-gravadas em português brasileiro. Nos diálogos personalizados, regras locais selecionam as frases a partir do nome, vitórias individuais e dos guias, mortes, estilo de combate, estrelas e decisões. Um Web Worker sintetiza as falas com Piper Faber em português brasileiro, ONNX Runtime e WebAssembly. Os personagens compartilham um modelo com variações de velocidade e altura. A primeira fala pode demorar alguns segundos. O timbre sintético difere da dublagem. As conversas têm opções escritas. Não há chat aberto, reconhecimento de voz nem envio do nome para serviços externos.
 
-O jogo usa Three.js e WebGL 2. A simulação dá passos fixos de 1/60 s, com gravidade, inércia, colisões por volumes circulares, deslizamento e projéteis. Os personagens humanos usam dois corpos da coleção Universal Base Characters e dez animações da Universal Animation Library, de Quaternius (CC0). O sistema combina as poses por estado, ajusta o ritmo dos passos à distância e aplica cinemática inversa nas pernas em terreno inclinado. Capas, vestes, armas e acessórios são adaptações do jogo. As feras mantêm animações procedurais. Veja [fontes e conversão](docs/licencas/Quaternius.txt). Os modelos são estilizados. Os cinco rostos usam malhas anatômicas com 468 vértices, pálpebras móveis e mandíbula animada pela intensidade da voz. Geometrias repetidas são desenhadas em instâncias. As três trilhas instrumentais variam conforme a região e o combate. Os efeitos, a dublagem, os retratos, os materiais e os panoramas foram produzidos para este projeto com ferramentas de IA. Não há serviços remotos em tempo de jogo.
+O jogo usa Three.js e WebGL 2. A simulação dá passos fixos de 1/60 s, com gravidade, inércia, colisões por volumes circulares, deslizamento e projéteis. Os personagens humanos usam dois corpos da coleção Universal Base Characters e dez animações da Universal Animation Library, de Quaternius (CC0). O sistema combina as poses por estado, ajusta o ritmo dos passos à distância e aplica cinemática inversa nas pernas em terreno inclinado. Capas, vestes, armas e acessórios são adaptações do jogo. As feras mantêm animações procedurais. Veja [fontes e conversão](docs/licencas/Quaternius.txt). Os modelos são estilizados. Os cinco rostos usam malhas anatômicas com 468 vértices, pálpebras móveis e mandíbula animada pela intensidade da voz. Geometrias repetidas são desenhadas em instâncias. As três trilhas instrumentais variam conforme a região e o combate. Os efeitos, a dublagem, os retratos, parte dos materiais e os panoramas foram produzidos para este projeto com ferramentas de IA. O solo e as rochas usam também [texturas CC0 da Poly Haven](docs/licencas/PolyHaven.txt). Não há serviços remotos em tempo de jogo.
 
 ## Compilar e testar
 

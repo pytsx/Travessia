@@ -1,3 +1,4 @@
+import { limit, relief, newSeed } from './relevo.js'
 export const names = ['Virgílio', 'Beatriz', 'Caronte', 'Francesca', 'Bernardo', 'O Eco']
 export const acts = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII']
 export const regions = [
@@ -170,92 +171,98 @@ export const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 export const angle = (a, b) => Math.atan2(b.x - a.x, a.z - b.z)
 export const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
-export const ground = (i, x, z) =>
-  i === 4
-    ? (20 - z) * 0.29
-    : i === 0 || i === 5
-      ? 0.38 * Math.sin(x * 0.39) * Math.sin(z * 0.32) + 0.2 * Math.cos(0.6 * x + 0.1 * z)
-      : 0
+export const ground = (field, x, z) => field.height?.(x, z) ?? 0
 export function random(seed) {
   return () => {
     seed = (1664525 * seed + 1013904223) >>> 0
     return seed / 4294967296
   }
 }
-export const width = (i, z) =>
-  i === 1
-    ? Math.abs(z) < 3
-      ? 10
-      : 9
-    : i === 4
-      ? 12
-      : i === 2 || i >= 6
-        ? Math.sqrt(Math.max(0, 21.5 ** 2 - z * z))
-        : 17.5
-export const exit = { x: 0, z: -17.8 }
-export function layout(i) {
-  const rng = random(343 + i * 23),
-    region = regions[i]
-  const items = region.items.map(([x, z], id) => ({ x, z, id, kind: 'item' }))
+export const exit = { x: 0, z: -43 }
+export const start = 43
+export function layout(i, seed = newSeed()) {
+  const rng = random(seed ^ 0x37fa4123),
+    field = relief(i, seed)
+  const region = regions[i]
+  const items = region.items.map(([x, z], id) => ({
+    x: x * 2.05 + (rng() - 0.5) * 3,
+    z: z * 2.44 + (rng() - 0.5) * 2,
+    id,
+    kind: 'item',
+  }))
+  // Keep quest locations on dry land, away from the two bridge ramps.
+  for (const p of items) {
+    if (field.bank(p.x, p.z) < 1.8)
+      p.z = field.river(p.x) + (p.z >= field.river(p.x) ? 1 : -1) * (field.radius(p.x) + 2.6)
+  }
+  const spawns = region.spawns.map(([kind, x, z]) => [kind, x * 1.8, z * 2.2])
+  const stranger = region.stranger?.map((v, k) => (k ? v * 2.42 : v))
+  const star = {
+    x: Math.sign(stars[i][0]) * (31 + rng() * 14),
+    z: stars[i][1] * 2.6 + (rng() - 0.5) * 6,
+    kind: 'star',
+  }
+  if (field.bank(star.x, star.z) < 2) star.z = field.river(star.x) + field.radius(star.x) + 4
   const obstacles = [],
     scenery = []
-  const clear = [
-    { x: stars[i][0], z: stars[i][1] },
-    ...items,
+  if (i === 1) obstacles.push({ kind: 'boat', x: -14, z: field.river(-14), r: 1.9 })
+  const anchors = [
     exit,
-    { x: 0, z: 16 },
-    ...region.spawns.map(([, x, z]) => ({ x, z })),
+    { x: 0, z: start },
+    { x: -1.45, z: start - 3.2 },
+    ...items,
+    ...spawns.map(([, x, z]) => ({ x, z })),
+    star,
   ]
+  if (stranger) anchors.push({ x: stranger[1], z: stranger[2] })
   function place(kind, x, z, r, h, solid = true) {
-    const object = { kind, x, z, r, h, y: ground(i, x, z), spin: rng() * 6.28 }
-    if (solid && clear.some((p) => dist(object, p) < r + 1.5)) return
+    const object = { kind, x, z, r, h, y: field.height(x, z), spin: rng() * 6.28 }
+    if (
+      kind !== 'gate' &&
+      (anchors.some((p) => dist(object, p) < r + 2.4) ||
+        field.bank(x, z) < r + 0.6 ||
+        Math.abs(x) < r + 3.45 ||
+        Math.abs(x - field.path(z)) < r + 2.15 ||
+        obstacles.some((p) => dist(object, p) < p.r + r + 1.95))
+    )
+      return
     scenery.push(object)
     if (solid) obstacles.push(object)
   }
-  if (i === 0 || i === 5) {
-    for (let k = 0; k < 176; k++) {
-      const z = rng() * 54 - 27,
-        x = (3.8 + rng() * 22) * (k % 2 ? 1 : -1)
-      if (Math.abs(x) < 10 && Math.abs(z) < 15 && rng() < 0.64) continue
-      place(
-        i === 0 ? 'tree' : 'cypress',
-        x,
-        z,
-        0.22 + rng() * 0.46,
-        5 + rng() * 10,
-        Math.abs(x) < 18 && Math.abs(z) < 21,
-      )
-    }
-    for (let k = 0; k < 24; k++)
-      place(
-        'rock',
-        (5 + rng() * 12) * (k % 2 ? 1 : -1),
-        rng() * 39 - 20,
-        0.5 + rng() * 0.82,
-        0.4 + rng() * 1.35,
-      )
+  for (const s of [-1, 1]) {
+    place('gate', s * 2.96, exit.z, 0.87, 7)
+    for (const z of [-38, -20, 7, 27, 38]) place('torch', s * 4.6, z, 0.42, 1.95)
   }
-  if (i === 3)
-    for (let k = 0; k < 52; k++) {
-      const x = (8 + rng() * 13) * (k % 2 ? 1 : -1)
-      place('ice', x, rng() * 46 - 23, 0.4 + rng(), 1 + rng() * 6, Math.abs(x) < 17)
-    }
-  if ([1, 2, 4, 5, 6, 7].includes(i)) {
-    for (let k = -2; k <= 2; k++)
+  if (i !== 0 && i !== 3) {
+    for (let j = -4; j <= 4; j++)
       for (const s of [-1, 1]) {
-        let x = (i === 1 ? 8.65 : i === 4 ? 11 : width(i, k * 7) - 1.24) * s,
-          z = k * 7
-        place('pillar', x, z, 0.77, (i === 2 || i === 4) && rng() < 0.43 ? 1.7 + rng() * 3 : 7.4)
+        const z = j * 10,
+          x = s * (26 + 5 * Math.sin(0.09 * z + (seed % 7)))
+        place('pillar', x, z, 0.77, i < 5 && rng() < 0.42 ? 1.7 + rng() * 3 : 7.4)
       }
   }
-  for (const z of [-15, 11, ...(i === 1 || i === 4 ? [4, -4] : [])])
-    for (const s of [-1, 1]) place('torch', s * (z === -15 ? 3.4 : 4.5), z, 0.42, 1.95)
-  for (const s of [-1, 1]) place('gate', s * 2.96, -18, 0.87, 7)
-  return { items, obstacles, scenery }
+  const forest = i === 0 || i === 5
+  for (let k = 0; k < (forest ? 510 : 245); k++) {
+    const x = rng() * 120 - 60,
+      z = rng() * 120 - 60
+    if (Math.abs(x) < 21 && Math.abs(z) < 38 && rng() < 0.84) continue
+    const tree = forest && rng() < 0.75
+    const kind = tree ? (i === 0 ? 'tree' : 'cypress') : i === 3 ? 'ice' : 'rock'
+    const r = tree ? 0.25 + rng() * 0.54 : 0.45 + rng() * 1.55
+    place(
+      kind,
+      x,
+      z,
+      r,
+      tree ? 6 + rng() * 13 : (i === 3 ? 3.8 : 1.3) * r * (0.5 + rng()),
+      Math.abs(x) < limit + 2 && Math.abs(z) < limit + 2,
+    )
+  }
+  return { field, seed, items, obstacles, scenery, star, spawns, stranger }
 }
 
 // Circular footprints, swept substeps and tangential sliding along contact normals.
-export function move(i, obstacles, b, dx, dz) {
+export function move(field, obstacles, b, dx, dz) {
   const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.22)),
     r = b.r
   for (let j = 0; j < steps; j++) {
@@ -269,8 +276,8 @@ export function move(i, obstacles, b, dx, dz) {
       b.x += d ? ((b.x - o.x) * overlap) / d : overlap
       b.z += d ? ((b.z - o.z) * overlap) / d : 0
     }
-    b.z = clamp(b.z, -20 + r, 20 - r)
-    const edge = width(i, b.z) - r
+    b.z = clamp(b.z, -limit + r, limit - r)
+    const edge = limit - r
     b.x = clamp(b.x, -edge, edge)
   }
 }

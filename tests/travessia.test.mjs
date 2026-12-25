@@ -8,6 +8,7 @@ import { fresh } from '../src/memoria.js'
 // No teleport, forced damage, invulnerability or item grants.
 test('Jornada completa a pé, com combate em tempo real simulado a 60 Hz', () => {
   const s = fresh('Flora')
+  s.seeds = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i, 234890 + i]))
   let conversation,
     wins = 0,
     frames = 0

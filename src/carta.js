@@ -1,0 +1,88 @@
+import { limit } from './relevo.js'
+import { exit, clamp } from './mundo.js'
+
+// The compass is always north-up. Sample the same elevation field as movement.
+export function chart(g) {
+  const map = document.createElement('canvas')
+  map.width = map.height = 560
+  map.setAttribute('aria-label', 'Mapa topográfico com sua posição, ponte, passagem e objetivo')
+  const c = map.getContext('2d'),
+    f = g.field
+  const image = c.createImageData(560, 560)
+  for (let j = 0; j < 560; j++)
+    for (let k = 0; k < 560; k++) {
+      const x = k / 5 - limit,
+        z = j / 5 - limit,
+        y = f.bed(x, z)
+      const light = clamp(0.75 + (y - f.bed(x - 0.5, z - 0.5)) * 0.56 + 0.008 * y, 0.3, 1.28)
+      const contour = Math.abs(y / 2 - Math.round(y / 2)) < 0.027 ? 0.72 : 1
+      const wet = f.depth(x, z) > 0
+      const value = wet ? [49, 117, 139] : [174, 148, 102]
+      const index = (j * 560 + k) * 4
+      for (let b = 0; b < 3; b++) image.data[index + b] = value[b] * light * (wet ? 1 : contour)
+      image.data[index + 3] = 255
+    }
+  c.putImageData(image, 0, 0)
+  c.save()
+  c.translate(280, 280)
+  c.scale(5, 5)
+  c.fillStyle = '#24251e85'
+  for (const o of g.obstacles) {
+    c.beginPath()
+    c.arc(o.x, o.z, o.r, 0, Math.PI * 2)
+    c.fill()
+  }
+  c.strokeStyle = '#ffedbaae'
+  c.lineWidth = 0.42
+  c.setLineDash([1, 0.7])
+  c.beginPath()
+  for (let z = -43; z <= 43; z++) c.lineTo(f.path(z), z)
+  c.stroke()
+  c.setLineDash([])
+  c.fillStyle = '#3b261c'
+  c.fillRect(-2.1, f.crossing - 8, 4.2, 16)
+  c.fillStyle = '#dcc39b'
+  c.fillRect(-1.6, f.crossing - 8, 3.2, 16)
+  c.lineWidth = 0.45
+  c.strokeStyle = '#181a1e'
+  function dot(p, fill, size) {
+    c.beginPath()
+    c.arc(p.x, p.z, size, 0, 2 * Math.PI)
+    c.fillStyle = fill
+    c.fill()
+    c.stroke()
+  }
+  dot(exit, '#f9f4de', 1.5)
+  for (const p of g.items) if (!p.taken) dot(p, '#f4cf6a', 0.98)
+  for (const m of g.friends) dot(m, '#88f4d7', 1)
+  const goal = g.target
+  if (goal) {
+    c.beginPath()
+    c.arc(goal.x, goal.z, 2.36, 0, Math.PI * 2)
+    c.strokeStyle = '#291d10'
+    c.lineWidth = 1.12
+    c.stroke()
+    c.strokeStyle = '#ffe287'
+    c.lineWidth = 0.65
+    c.stroke()
+  }
+  c.translate(g.p.x, g.p.z)
+  c.rotate(g.p.yaw)
+  c.beginPath()
+  c.moveTo(0, -2.8)
+  c.lineTo(1.85, 2)
+  c.lineTo(0, 1.3)
+  c.lineTo(-1.85, 2)
+  c.closePath()
+  c.fillStyle = '#fff'
+  c.strokeStyle = '#132d42'
+  c.stroke()
+  c.fill()
+  c.restore()
+  c.fillStyle = '#191d22'
+  c.font = 'bold 16px serif'
+  c.fillText('N', 272, 22)
+  c.fillRect(18, 532, 100, 3)
+  c.fillText('20 m', 45, 524)
+  return map
+}

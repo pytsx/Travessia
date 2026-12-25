@@ -820,3 +820,28 @@ pre {
     font-size: 1.12em;
   }
 }
+.map-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(235px, 1fr);
+  gap: 4%;
+  align-items: center;
+  font-size: 0.95em;
+  line-height: 1.72;
+}
+.map-grid canvas {
+  width: 100%;
+  border: 1px solid #ab915f;
+  box-shadow: 0 3px 18px #0006;
+}
+.map-grid .primary {
+  margin-top: 1.5em;
+}
+@media (max-width: 620px) {
+  .map-grid {
+    display: block;
+  }
+  .map-grid canvas {
+    max-height: 48vh;
+    object-fit: contain;
+  }
+}

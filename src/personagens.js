@@ -459,7 +459,7 @@ export function model(scene, a, m, i) {
     0,
     size,
   )
-  shadow.rotation.x = -PI / 2 + (i === 4 ? 0.28 : 0)
+  shadow.rotation.x = -PI / 2 + (i.i === 4 ? 0.22 : 0)
   const signal = a.glow(root, '#ff4617', 0, (m.beast ? 1.13 : 1.56) * size, 0.1, 2.7 * size)
   const frost = a.glow(root, '#60cdff', 0, size, 0, 3.5 * size)
   return (t, speaking, talking) => {

@@ -22,7 +22,7 @@ test('Ataques, aparo na janela inicial, resistência e segunda fase', () => {
   const g = new Game(fresh('Lua', true)),
     m = g.mobs[0]
   m.x = 0
-  m.z = 15.3
+  m.z = g.p.z - 1.7
   g.action('attack')
   assert.equal(m.hp, 22)
   g.action('attack')

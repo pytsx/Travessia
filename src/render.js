@@ -6,6 +6,44 @@ import { angle, ground, clamp, turn } from './mundo.js'
 
 const palette = { holy: '#ffdf8c', ice: '#6cdcff', fire: '#ff892f', enemy: '#ff331a' }
 const smooth = (x) => x * x * (3 - 2 * x)
+// Project the warning footprint once. Scaling it as the attack charges
+// would lift the outer edge off slopes and submerge it on river banks.
+function warning(field, attack) {
+  const geo = new T.RingGeometry(0, attack.r, 64, 20)
+  geo.rotateX(-PI / 2)
+  const p = geo.attributes.position
+  for (let k = 0; k < p.count; k++) {
+    const x = attack.x + p.getX(k),
+      z = attack.z + p.getZ(k)
+    let y = field.height(x, z)
+    if (field.depth(x, z) > 0) y = Math.max(y, field.surface(x))
+    p.setY(k, y + 0.105)
+  }
+  const mat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    uniforms: { charge: { value: 0 } },
+    vertexShader: `varying vec2 radial;
+    void main(){
+      radial=uv*2.-1.;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }`,
+    fragmentShader: `varying vec2 radial;
+    uniform float charge;
+    void main(){
+      float d=length(radial);
+      float strength=d>.965?1.:(d<charge?.38:.055);
+      gl_FragColor=vec4(1.,.042,.008,strength);
+      #include <colorspace_fragment>
+    }`,
+  })
+  const circle = new T.Mesh(geo, mat)
+  circle.position.set(attack.x, 0, attack.z)
+  circle.userData.own = true
+  return circle
+}
+
 export class View {
   constructor(canvas, tex, settings) {
     this.tex = tex
@@ -42,7 +80,6 @@ export class View {
       ...this.tex.armor,
     ])
     if (this.scene) {
-      this.animateLevel.dispose()
       dispose(this.scene, shared)
       dispose(this.weapons, shared)
     }
@@ -57,7 +94,7 @@ export class View {
     this.weapons.add(key)
     this.animateLevel = makeLevel(scene, art, g, this.gl.shadowMap.enabled)
     const start = scene.children.length
-    this.models = [...g.friends, ...g.mobs].map((m) => ({ m, run: model(scene, art, m, g.i) }))
+    this.models = [...g.friends, ...g.mobs].map((m) => ({ m, run: model(scene, art, m, g.field) }))
     this.animateActors = art.dynamic(scene, scene.children.slice(start))
     this.hands = hands(art, this.weapons)
     this.animateHands = art.dynamic(this.weapons, this.weapons.children.slice(2))
@@ -91,7 +128,7 @@ export class View {
     const y =
       at.vy !== undefined && at.kind !== 'player'
         ? at.y
-        : ground(this.game.i, at.x, at.z) + (at.boss ? 2 : 1)
+        : ground(this.game.field, at.x, at.z) + (at.boss ? 2 : 1)
     for (let k = 0; k < n && this.pool.length < 340; k++) {
       const a = Math.random() * PI * 2,
         r = 2 + Math.random() * 4
@@ -116,6 +153,7 @@ export class View {
         obj.removeFromParent()
         obj.traverse((o) => {
           if (o.isSprite || o.userData.own) o.material.dispose()
+          if (o.userData.own) o.geometry.dispose()
         })
         this.projectiles.delete(item)
       }
@@ -123,26 +161,8 @@ export class View {
       let m = this.projectiles.get(b)
       if (!m) {
         if (b.r) {
-          m = a.mesh(this.scene, 'ring', '!#ff320e', b.x, ground(g.i, b.x, b.z) + 0.033, b.z, b.r)
-          m.rotation.x = PI / 2
-          const disk = a.mesh(
-            m,
-            'rod',
-            new T.MeshBasicMaterial({
-              color: 0xf8330d,
-              transparent: true,
-              opacity: 0.31,
-              depthWrite: false,
-            }),
-            0,
-            0,
-            0,
-            1,
-            0.01,
-            1,
-          )
-          disk.userData.own = true
-          disk.rotation.x = PI / 2
+          m = warning(g.field, b)
+          this.scene.add(m)
         } else {
           m = a.mesh(this.scene, 'ball', '!' + palette[b.kind], b.x, b.y, b.z, 0.149)
           a.glow(m, palette[b.kind], 0, 0, 0, 16, 1)
@@ -150,7 +170,7 @@ export class View {
         }
         this.projectiles.set(b, m)
       }
-      if (b.r) m.children[0].scale.x = m.children[0].scale.z = 1 - b.life / 1.65
+      if (b.r) m.material.uniforms.charge.value = 1 - b.life / 1.65
       else {
         m.position.set(b.x, b.y, b.z)
         if (dt > 0) this.sparks({ at: b, kind: b.kind, n: 2 })
@@ -175,24 +195,24 @@ export class View {
   }
   burst(p) {
     this.novaT = 0.5
-    this.nova.position.set(p.x, ground(this.game.i, p.x, p.z) + 0.3, p.z)
+    this.nova.position.set(p.x, ground(this.game.field, p.x, p.z) + 0.3, p.z)
   }
   camera(dt, film) {
     const g = this.game,
       p = g.p,
       cam = this.cam,
       i = g.i
-    const pos = (x, y, z) => new T.Vector3(x, y + ground(i, x, z), z)
+    const pos = (x, y, z) => new T.Vector3(x, y + ground(g.field, x, z), z)
     let fov = this.settings.fov
     if (film) {
       const k = smooth(clamp(film.progress, 0, 1))
       const m = g.boss || g.questNPC || g.guide
       if (film.exit) {
-        cam.position.copy(pos(0, 2.2 + k * 1.8, -12 - k * 7))
-        cam.lookAt(pos(0, 3.2 + k * 7, -24))
+        cam.position.copy(pos(0, 2.2 + k * 1.8, -37 - k * 7))
+        cam.lookAt(pos(0, 3.2 + k * 7, -48))
       } else if (film.part === 0) {
-        const z = 17 - k * 7
-        cam.position.copy(pos(2.7 - k * 5, 5.2 - k * 2.7, z))
+        const z = 34 - k * 13
+        cam.position.copy(pos(2.7 - k * 5, 8.5 - k * 4.4, z))
         cam.lookAt(pos(0, [2.1, 2.8, 1, 7, 4.6, 2, 5, 9][i], -11))
       } else {
         const height = m.boss ? 3.23 : 1.59
@@ -218,7 +238,7 @@ export class View {
   }
   project(o, h) {
     const g = this.game
-    const point = new T.Vector3(o.x, ground(g.i, o.x, o.z) + h, o.z).project(this.cam)
+    const point = new T.Vector3(o.x, ground(g.field, o.x, o.z) + h, o.z).project(this.cam)
     return {
       x: (point.x * 0.5 + 0.5) * innerWidth,
       y: (0.5 - point.y * 0.5) * innerHeight,

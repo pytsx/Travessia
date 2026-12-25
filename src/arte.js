@@ -1,3 +1,6 @@
+import trail from '../assets/forest_ground_04.webp'
+import moss from '../assets/mossy_rock.webp'
+import grass from '../assets/rocky_terrain_02.webp'
 import { actors } from './corpo.js'
 import * as T from 'three'
 import armorURI from '../assets/trajes.webp'
@@ -18,8 +21,8 @@ export function canvas(size, draw) {
 }
 export async function atlas() {
   const castData = actors()
-  const [sky, cast, stone, armor] = await Promise.all(
-    [skyURI, castURI, stoneURI, armorURI].map(async (src) => {
+  const [sky, cast, stone, armor, ...soil] = await Promise.all(
+    [skyURI, castURI, stoneURI, armorURI, trail, moss, grass].map(async (src) => {
       const img = new Image()
       img.src = src
       await img.decode()
@@ -35,6 +38,13 @@ export async function atlas() {
       }),
     )
   const tiles = cut(stone, 2, 2, 4, 640)
+  for (const image of soil) {
+    const tile = new T.Texture(image)
+    tile.colorSpace = T.SRGBColorSpace
+    tile.needsUpdate = true
+    tile.anisotropy = 4
+    tiles.push(tile)
+  }
   for (const tile of tiles) tile.wrapS = tile.wrapT = T.MirroredRepeatWrapping
   return {
     tiles,

@@ -1,8 +1,10 @@
+import { newSeed } from './relevo.js'
 import {
   regions,
   names,
   marks,
   layout,
+  start,
   stars,
   exit,
   ground,
@@ -54,15 +56,16 @@ export class Game {
     const s = this.data
     this.i = s.chapter = i
     s.stars ??= []
-    const [x, z] = stars[i]
-    this.star = { kind: 'star', x, z, taken: s.stars.includes(i) }
+    s.seeds ??= {}
+    s.seeds[i] ??= newSeed()
     const maxHealth = (s.blessing === 2 ? 135 : 100) + s.stars.length * 4
     this.region = regions[i]
     const level = (this.level = s.levels[i] ??= { taken: [], dead: [], heard: false })
-    const map = layout(i)
+    const map = layout(i, s.seeds[i])
     Object.assign(this, map)
+    this.star.taken = s.stars.includes(i)
     this.items.forEach((it) => (it.taken = level.taken.includes(it.id)))
-    this.p = Object.assign(actor('player', 0, 17, 0.38), {
+    this.p = Object.assign(actor('player', 0, start, 0.38), {
       yaw: 0,
       pitch: -0.04,
       vx: 0,
@@ -83,13 +86,16 @@ export class Game {
       combo: 0,
       hit: 0,
     })
-    this.guide = Object.assign(actor('friend', -1.45, 13.8), { face: this.region.guide, heal: 4 })
+    this.guide = Object.assign(actor('friend', -1.45, start - 3.2), {
+      face: this.region.guide,
+      heal: 4,
+    })
     this.friends = [this.guide]
-    if (this.region.stranger) {
-      const [face, x, z] = this.region.stranger
+    if (this.stranger) {
+      const [face, x, z] = this.stranger
       this.friends.push({ ...actor('friend', x, z), face, still: true })
     }
-    this.mobs = this.region.spawns
+    this.mobs = this.spawns
       .map(([type, x, z], id) => {
         const [life, speed, damage] = profile[type],
           boss = life > 200
@@ -348,7 +354,7 @@ export class Game {
       this.alive.filter((m) => {
         const d = dist(p, m)
         const pitch = Math.atan2(
-          ground(this.i, m.x, m.z) + (m.boss ? 1.85 : m.beast ? 0.8 : 1.1) - this.eye(p),
+          ground(this.field, m.x, m.z) + (m.boss ? 1.85 : m.beast ? 0.8 : 1.1) - this.eye(p),
           d,
         )
         return (
@@ -362,7 +368,8 @@ export class Game {
   }
   eye(e) {
     return (
-      ground(this.i, e.x, e.z) + (e === this.p ? 1.67 + e.y : e.boss ? 2.16 : e.beast ? 0.72 : 1.36)
+      ground(this.field, e.x, e.z) +
+      (e === this.p ? 1.67 + e.y : e.boss ? 2.16 : e.beast ? 0.72 : 1.36)
     )
   }
   damage(m, amount, kind) {
@@ -466,7 +473,11 @@ export class Game {
       b.z += b.vz * dt
       b.y += b.vy * dt
       b.life -= dt
-      if (b.life <= 0 || b.y < ground(this.i, b.x, b.z) || blocked(this.obstacles, last, b, 0.09)) {
+      if (
+        b.life <= 0 ||
+        b.y < ground(this.field, b.x, b.z) ||
+        blocked(this.obstacles, last, b, 0.09)
+      ) {
         this.sparks(b, b.kind, 7)
         return false
       }
@@ -511,9 +522,16 @@ export class Game {
       }
       if (a.detour) heading = a.detour.dir
     }
+    speed *= this.field.pace(a.x, a.z)
     const fromX = a.x,
       fromZ = a.z
-    move(this.i, this.obstacles, a, Math.sin(heading) * speed * dt, -Math.cos(heading) * speed * dt)
+    move(
+      this.field,
+      this.obstacles,
+      a,
+      Math.sin(heading) * speed * dt,
+      -Math.cos(heading) * speed * dt,
+    )
     a.moving = Math.min(speed, Math.hypot(a.x - fromX, a.z - fromZ) / dt)
     a.travel = Math.atan2(a.x - fromX, fromZ - a.z)
     a.cycle += a.moving * dt * 2.95
@@ -550,7 +568,7 @@ export class Game {
           if (d > 12) {
             a.x = side.x
             a.z = side.z
-            move(this.i, this.obstacles, a, 0, 0)
+            move(this.field, this.obstacles, a, 0, 0)
           } else this.walk(a, side, Math.min(6.5, 1.9 + d * 0.58), dt)
         }
         a.heal -= dt
@@ -626,7 +644,7 @@ export class Game {
           r = a.r + b.r + 0.19
         if (gap < r)
           move(
-            this.i,
+            this.field,
             this.obstacles,
             a,
             (((a.x - b.x) * (r - gap)) / (gap || 1)) * 0.4,
@@ -656,7 +674,10 @@ export class Game {
     p.guard = guarding ? p.guard + dt : 0
     p.shield = !!guarding
     const weight = this.i === 4 && !this.data.free ? 0.6 + this.level.taken.length * 0.057 : 1
-    const speed = ((sprint ? 7.35 : guarding ? 2.32 : 4.75) * weight) / Math.max(1, mag)
+    const speed =
+      ((p.y > 0 ? 1 : this.field.pace(p.x, p.z)) *
+        ((sprint ? 7.35 : guarding ? 2.32 : 4.75) * weight)) /
+      Math.max(1, mag)
     const s = Math.sin(p.yaw),
       c = Math.cos(p.yaw),
       accel = 1 - Math.exp(-dt * (this.i === 3 ? 3 : p.y > 0 ? 4 : 16))
@@ -669,13 +690,16 @@ export class Game {
     if (!p.y) p.vy = 0
     const dx = p.dash > 0 ? p.dx * 23 : p.vx,
       dz = p.dash > 0 ? p.dz * 23 : p.vz
+    const before = this.field.height(p.x, p.z)
     move(
-      this.i,
+      this.field,
       this.obstacles,
       p,
       (dx + (this.i === 2 ? Math.sin(this.time * 1.34) * 1.42 : 0)) * dt,
       dz * dt,
     )
+    const change = before - this.field.height(p.x, p.z)
+    if (p.y > 0 || change > 0.26) p.y = Math.max(0, p.y + change)
     p.moving = Math.hypot(dx, dz)
     p.cycle += Math.min(p.moving, 7) * dt * 2.36
     if (p.moving > 1.4 && !p.y && (this.step -= dt) <= 0) {

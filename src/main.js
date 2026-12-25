@@ -1,3 +1,5 @@
+import { chart } from './carta.js'
+import { newSeed } from './relevo.js'
 import cover from '../assets/capa.webp'
 import { castURI, skyURI, atlas } from './arte.js'
 import { icon, crest } from './icons.js'
@@ -228,6 +230,73 @@ function entry(free) {
     'muted',
   )
 }
+function showMap(back = resume) {
+  paused = true
+  audio.suspend(true)
+  game.save()
+  modal(game.region.name, 'Carta da região · 112 × 112 m', back, 'wide local-map')
+  const grid = document.createElement('div')
+  grid.className = 'map-grid'
+  const aside = document.createElement('div')
+  grid.append(chart(game), aside)
+  panel.append(grid)
+  const info = document.createElement('p')
+  info.textContent =
+    'Seed ' +
+    game.seed +
+    '　·　Cota ' +
+    game.field.height(game.p.x, game.p.z).toFixed(1).replace('.', ',') +
+    ' m'
+  aside.append(info)
+  for (const [color, text] of [
+    ['#fff', '▲ Você'],
+    ['#88f4d7', '● Aliados'],
+    ['#f4cf6a', '● Itens da região'],
+    ['#f9f4de', '● Passagem'],
+    ['#ffe287', '◯ Objetivo atual'],
+    ['#79c7e2', game.field.frozen ? '━ Rio congelado' : '━ Rio e travessia'],
+  ]) {
+    if (game.data.free && text.includes('Objetivo')) continue
+    const line = document.createElement('div')
+    line.textContent = text
+    line.style.color = color
+    aside.append(line)
+  }
+  button('Retomar', resume, true, aside)
+  if (game.data.free)
+    button('Gerar outro terreno', () => seedMenu(game.data, () => showMap(back)), false, aside)
+}
+function seedMenu(data, back) {
+  const i = data.chapter
+  modal('Gerar outro terreno', regions[i].name, back)
+  paragraph(
+    'A nova paisagem substitui a anterior nesta região. A jornada recomeça na entrada e mantém suas conquistas, itens e inimigos já vencidos.',
+  )
+  const field = document.createElement('input')
+  field.type = 'text'
+  field.inputMode = 'numeric'
+  field.placeholder = 'Em branco para sortear'
+  field.setAttribute('aria-label', 'Seed do terreno')
+  panel.append(field)
+  const warning = paragraph('Use um número de 0 a 4294967295 para reproduzir um mapa.', 'muted')
+  button(
+    'Gerar e explorar',
+    () => {
+      const value = field.value.trim()
+      if (value && (!/^\d{1,10}$/.test(value) || Number(value) > 4294967295)) {
+        warning.textContent = 'Informe um inteiro de 0 a 4294967295 ou deixe em branco.'
+        field.focus()
+        return
+      }
+      data.seeds ??= {}
+      data.seeds[i] = value ? Number(value) : newSeed()
+      begin(data)
+    },
+    true,
+  )
+  button('Cancelar', back)
+}
+
 function atlasMenu(data, back) {
   modal('Atlas da travessia', data.free ? 'Modo livre' : 'Campanha', back, 'wide')
   paragraph(
@@ -261,6 +330,12 @@ function atlasMenu(data, back) {
     }
     grid.append(el)
   })
+  if (game && data === game.data)
+    button('Carta da região · Seed ' + game.seed, () => showMap(() => atlasMenu(data, back)))
+  if (data.free)
+    button('Escolher seed · ' + regions[data.chapter].name, () =>
+      seedMenu(data, () => atlasMenu(data, back)),
+    )
   const collected = data.stars || []
   paragraph(
     'Estrelas perdidas  ·  ' +
@@ -296,6 +371,7 @@ function controls(back) {
     ['Esquiva', 'Ctrl ou C'],
     ['Interagir', 'E'],
     ['Atlas', 'M'],
+    ['Carta da região', 'Tab'],
     ['Pausar', 'Esc ou P'],
     ['Pular cena', 'Espaço'],
   ]
@@ -356,7 +432,7 @@ function credits() {
     'Adaptação livre da obra de Dante Alighieri. Os confrontos e o Eco foram criados para esta jornada. O texto das falas é original.',
   )
   paragraph(
-    'Motor 3D Three.js · Corpos e movimentos Quaternius (CC0) · Síntese embarcada Piper Faber · ONNX Runtime · MediaPipe · Tipos Cinzel e Inter. Ilustrações, trilha, efeitos e vozes produzidos com IA.',
+    'Motor 3D Three.js · Corpos e movimentos Quaternius · Terreno Poly Haven (CC0) · Síntese embarcada Piper Faber · ONNX Runtime · MediaPipe · Tipos Cinzel e Inter. Ilustrações, trilha, efeitos e vozes produzidos com IA.',
     'muted',
   )
   button('Obra e capítulos', () => {
@@ -433,6 +509,7 @@ function pause() {
   modal('Pausa', game.region.cantica + ' · ' + game.region.name, resume)
   stats(game.data)
   button('Continuar', resume, true)
+  if (!film) button('Carta da região', () => showMap(pauseMenu))
   button('Atlas', () => atlasMenu(game.data, pauseMenu))
   button('Controles', () => controls(pauseMenu))
   button('Opções', () => options(pauseMenu))
@@ -733,7 +810,7 @@ function hud(dt, now) {
       : elapsed < 17
         ? 'Clique  espada　·　Direito  aparar　·　F  chama　·　Q  gelo　·　R  curar'
         : elapsed < 24
-          ? 'C  esquivar　·　Espaço  pular　·　M  atlas'
+          ? 'C  esquivar　·　Espaço  pular　·　M  atlas　·　Tab  mapa'
           : ''
   show('help', !!text && settings.hints && (g.i === 0 || g.data.free))
   label($('help'), text)
@@ -784,6 +861,11 @@ addEventListener('keydown', (e) => {
     return
   }
   if (!canPlay()) return
+  if (k === 'Tab') {
+    e.preventDefault()
+    if (!e.repeat) showMap()
+    return
+  }
   if (k === 'KeyM') {
     if (!e.repeat) openAtlas()
     return

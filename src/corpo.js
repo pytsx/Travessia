@@ -78,7 +78,7 @@ function bendLeg(thigh, calf, foot, rise) {
   foot.quaternion.copy(calf.getWorldQuaternion(new T.Quaternion()).invert().multiply(orientation))
 }
 function motion(root, m, clips, bones, sole, region, shadows) {
-  const slopes = [0, 4, 5].includes(region)
+  const slopes = !!region.height || [0, 4, 5].includes(region)
   const sample = new T.Vector3()
   const scale = m.boss ? 2.03 : 1
   const floor = () => ground(region, sample.x, sample.z)
@@ -516,7 +516,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
         map: a.tex.light,
       }),
     )
-    shade.rotation.x = -PI / 2 + (region === 4 ? 0.28 : 0)
+    shade.rotation.x = -PI / 2 + (region.i === 4 ? 0.28 : 0)
     shade.scale.setScalar(m.boss ? 2.03 : 1)
     parent.parent.add(shade)
     return { side, foot: bones['foot_' + side], shade }

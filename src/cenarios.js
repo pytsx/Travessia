@@ -1,6 +1,7 @@
+import { landscape } from './paisagem.js'
 import * as T from 'three'
 import { PI, group } from './arte.js'
-import { ground, random, width, exit } from './mundo.js'
+import { ground, random, exit } from './mundo.js'
 
 // Fog, sky light, rim, ground and zenith colors are in sRGB.
 const colors = [
@@ -48,62 +49,9 @@ function heavens(scene, art, i, skyID, zenith, fog) {
   sky.castShadow = sky.receiveShadow = false
   return sky
 }
-function terrain(scene, a, game) {
-  const i = game.i,
-    n = 84
-  const geometry = new T.PlaneGeometry(1, 1, n, n)
-  geometry.rotateX(-PI / 2)
-  const pos = geometry.attributes.position,
-    uv = geometry.attributes.uv
-  const color = [],
-    bright = i >= 4
-  for (let k = 0; k < pos.count; k++) {
-    const z = pos.getZ(k) * 40,
-      x = pos.getX(k) * 2 * width(i, z)
-    pos.setXYZ(k, x, ground(i, x, z), z)
-    uv.setXY(k, x / 5, z / 5)
-    let l = 0.95
-    for (const o of game.obstacles) {
-      const d2 = (o.x - x) ** 2 + (o.z - z) ** 2
-      if (d2 < 12) l *= 1 - 0.76 * Math.exp(-d2 / (o.r * o.r * 3 + 0.5))
-    }
-    const path = i === 0 || i === 5
-    if (path) l *= 0.65 + 0.75 * Math.exp((-x * x) / 10)
-    color.push(l, l, l)
-  }
-  geometry.setAttribute('color', new T.Float32BufferAttribute(color, 3))
-  geometry.computeVertexNormals()
-  const tile = a.tex.tiles[[2, 0, 0, 1, 0, 2, 3, 3][i]]
-  const floor = new T.MeshPhongMaterial({
-    map: tile,
-    vertexColors: true,
-    color: i === 3 ? 0x98e5ff : i === 6 ? 0x7f8cac : 0xffffff,
-    bumpMap: tile,
-    bumpScale: i === 3 ? 0.05 : 0.24,
-    shininess: i === 3 ? 80 : 25,
-    specular: i === 3 ? 0xb1def9 : 0x2b2522,
-  })
-  a.mesh(scene, geometry, floor, 0, 0, 0).castShadow = false
-  if (i !== 4) {
-    const water = new T.MeshPhongMaterial({
-      color: bright ? 0x96dce1 : i === 3 ? 0x36729e : 0x350e0a,
-      shininess: 70,
-      emissive: i === 1 || i === 2 ? 0x4f1205 : 0x061322,
-      specular: 0xfbc084,
-      bumpMap: a.tex.tiles[1],
-      bumpScale: 0.18,
-    })
-    const o = a.mesh(scene, 'box', water, 0, i === 1 ? -0.8 : -2.4, 0, 134, 0.28, 134)
-    o.castShadow = false
-    water.bumpMap = water.bumpMap.clone()
-    water.bumpMap.repeat.set(18, 18)
-    water.bumpMap.needsUpdate = true
-    return water.bumpMap
-  }
-}
 export function makeLevel(scene, a, game, high) {
   const i = game.i,
-    rng = random(417 + i),
+    rng = random(game.seed ^ 78145),
     [fog, light, sun, earth, top] = colors[i],
     bright = i >= 4
   const stone = new T.MeshPhongMaterial({
@@ -116,17 +64,17 @@ export function makeLevel(scene, a, game, high) {
     fire = bright ? '!#fff6c6' : '!#ffad43',
     flame = i === 3 ? '#5adcff' : bright ? '#ffe79a' : '#ff6f1c'
   const sky = heavens(scene, a, i, game.region.sky, top, fog)
-  scene.fog = new T.FogExp2(fog, [0.039, 0.033, 0.035, 0.035, 0.024, 0.031, 0.022, 0.02][i])
+  scene.fog = new T.FogExp2(fog, [0.024, 0.021, 0.022, 0.019, 0.016, 0.019, 0.016, 0.014][i])
   const sunLight = new T.DirectionalLight(sun, bright ? 2.35 : 2.02)
-  sunLight.position.set(-18, 25, -12)
+  sunLight.position.set(-45, 65, -32)
   sunLight.castShadow = high
   Object.assign(sunLight.shadow.camera, {
-    left: -28,
-    right: 28,
-    bottom: -28,
-    top: 28,
+    left: -63,
+    right: 63,
+    bottom: -63,
+    top: 63,
     near: 1,
-    far: 78,
+    far: 180,
   })
   sunLight.shadow.mapSize.set(1536, 1536)
   sunLight.shadow.normalBias = 0.032
@@ -134,11 +82,12 @@ export function makeLevel(scene, a, game, high) {
   const side = new T.DirectionalLight(0xffca9d, bright ? 0.36 : 0.55)
   side.position.set(5, 4, 16)
   scene.add(side)
-  const water = terrain(scene, a, game)
+
   const env = group(scene),
     fires = [],
     wings = [],
     rings = []
+  const water = landscape(scene, env, a, game, high)
   const mesh = a.mesh.bind(a),
     beam = a.beam.bind(a)
   function col(p, h, r) {
@@ -183,6 +132,12 @@ export function makeLevel(scene, a, game, high) {
       }
     }
   }
+  const boulder = new T.MeshPhongMaterial({
+    map: a.tex.tiles[5],
+    color: bright ? 0xecd5ab : 0x82767b,
+    bumpMap: a.tex.tiles[5],
+    bumpScale: 0.08,
+  })
   for (const o of game.scenery) {
     const { x, y, z, r, h, kind } = o
     const p = group(env, x, y, z)
@@ -208,18 +163,28 @@ export function makeLevel(scene, a, game, high) {
       const dx = rng() * 1.6 - 0.8
       beam(p, [0, -0.35, 0], [dx, h * 0.59, 0], r, dark)
       if (kind === 'cypress') {
-        for (let k = 0; k < 4; k++)
-          mesh(
+        // Irregular tiers break up the outline without unique geometry per crown.
+        const wide = o.spin < 2.3
+        const spread = wide ? 2.8 : 1.15 + r * 0.54
+        for (let k = 0; k < 15; k++) {
+          const u = k / 14,
+            t = k * 2.4
+          const w = spread * (0.84 - 0.46 * u) * (0.81 + rng() * 0.35)
+          const radial = k === 14 ? 0 : w * (0.4 + rng() * 0.64)
+          const cy = wide ? 0.51 + 0.25 * u : 0.29 + 0.61 * u
+          const crown = mesh(
             p,
             'rock',
-            k % 2 ? '#355433' : '#526c32',
-            dx,
-            h * (0.39 + k * 0.14),
-            0,
-            1.34 - k * 0.19,
-            h * 0.29,
-            1.2 - k * 0.17,
+            k < 5 ? '#284327' : k % 3 ? '#446329' : '#638635',
+            dx * cy + radial * Math.cos(t),
+            h * cy,
+            radial * Math.sin(t),
+            w,
+            h * (wide ? 0.143 : 0.19),
+            w * 0.93,
           )
+          crown.rotation.set(0.28 * (rng() - 0.5), t, 0.34 * (rng() - 0.5))
+        }
       } else {
         beam(p, [dx, h * 0.59, 0], [dx + 0.74, h, 0], r * 0.69, dark, 'spike')
         for (let j = 0; j < 5; j++) {
@@ -241,7 +206,8 @@ export function makeLevel(scene, a, game, high) {
       }
     } else if (kind === 'ice') {
       mesh(p, 'diamond', '@#6faac6', 0, 0.19, 0, r, h * 1.5, r).rotation.z = rng() * 0.47
-    } else if (kind === 'rock') mesh(p, 'rock', dark, 0, 0.1, 0, r, h, r)
+    } else if (kind === 'rock')
+      mesh(p, 'rock', boulder, 0, -h * 0.14, 0, r, h, r).rotation.x = o.spin * 0.085
     else if (kind === 'torch') {
       mesh(p, 'rod', dark, 0, 0.9, 0, 0.14, 1.8, 0.14)
       mesh(p, 'limb', brass, 0, 1.78, 0, 0.46, 0.48, 0.46).rotation.z = PI
@@ -265,7 +231,7 @@ export function makeLevel(scene, a, game, high) {
       fires.push({ x, y: y + 2.2, z, flameMesh, halo })
     }
   }
-  const door = group(env, 0, ground(i, 0, -18), -18)
+  const door = group(env, 0, ground(game.field, 0, exit.z), exit.z)
   if (i === 1 || i === 5 || i === 7) {
     for (const s of [-1, 1]) col(group(door, 2.96 * s, 0, 0), i === 7 ? 3.8 : 5.35, 0.77)
     if (i === 1) mesh(door, 'box', dark, 0, 5.6, 0, 7.83, 0.71, 1.4)
@@ -310,23 +276,33 @@ export function makeLevel(scene, a, game, high) {
   }
   if (i === 5)
     for (const { x, z } of game.items) {
-      const f = group(env, x, ground(i, x, z), z)
+      const f = group(env, x, ground(game.field, x, z), z)
       mesh(f, 'rod', stone, 0, 0.11, 0, 1.51, 0.18, 1.51)
       mesh(f, 'rod', '@#54b0cb', 0, 0.2, 0, 1.37, 0.04, 1.37)
       mesh(f, 'band', brass, 0, 0.24, 0, 1.5).rotation.x = PI / 2
     }
-  const doorGlow = a.glow(scene, flame, 0, ground(i, 0, -18) + 2.65, -18, 10, 0.64)
+  const doorGlow = a.glow(scene, flame, 0, ground(game.field, 0, exit.z) + 2.65, exit.z, 10, 0.64)
   for (let j = 0; j < 3; j++) {
     const r = 2.48 - j * 0.21
-    const hoop = mesh(scene, 'ring', j === 0 ? brass : fire, 0, ground(i, 0, -18) + 3, -18, r, r, 0.6)
+    const hoop = mesh(
+      scene,
+      'ring',
+      j === 0 ? brass : fire,
+      0,
+      ground(game.field, 0, exit.z) + 3,
+      exit.z,
+      r,
+      r,
+      0.6,
+    )
     rings.push(hoop)
   }
   if ([0, 1, 2, 4, 5].includes(i)) {
     for (let k = 0; k < 40; k++) {
-      const x = (24 + rng() * 18) * (k % 2 ? 1 : -1),
-        z = rng() * 75 - 42,
+      const x = (65 + rng() * 11) * (k % 2 ? 1 : -1),
+        z = rng() * 132 - 66,
         h = rng() * 16 + 2
-      mesh(env, 'rock', dark, x, -5, z, 5, h, 6)
+      mesh(env, 'rock', dark, x, game.field.bed(x, z) - 3, z, 6, h, 7)
       if (i === 1 || i === 2) {
         mesh(env, 'box', dark, x, h * 0.48, z, 3, h, 3)
         mesh(env, 'spike', dark, x, h + 4, z, 2.11, 9, 2.11)
@@ -337,34 +313,23 @@ export function makeLevel(scene, a, game, high) {
   }
   if (i === 0 || i === 5 || i === 4) {
     for (let k = 0; k < 1900; k++) {
-      const z = rng() * 39 - 20,
-        x = (1.8 + rng() * 15) * (k % 2 ? 1 : -1)
-      if (i === 4 && Math.abs(x) < 10) continue
-      const y = ground(i, x, z)
+      const z = rng() * 108 - 54,
+        x = (1.8 + rng() * 53) * (k % 2 ? 1 : -1)
+      if (game.field.bank(x, z) < 0.1 || Math.abs(x - game.field.path(z)) < 1.5) continue
+      const y = ground(game.field, x, z)
       const col = i === 0 ? '#504631' : k % 3 ? '#526933' : '#879044'
       mesh(env, 'spike', col, x, y + 0.047, z, 0.038, 0.08 + rng() * 0.51, 0.022).rotation.z =
         rng() - 0.5
-      if (i === 5 && k % 4 === 0)
+      if (i === 5 && k % 4 === 0) {
+        mesh(env, 'rod', '#435329', x, y + 0.13, z, 0.012, 0.32, 0.012)
         mesh(env, 'small', k % 3 ? '#e2a0aa' : '#fff3cb', x, y + 0.29, z, 0.084, 0.066, 0.084)
+      }
     }
   }
   if (i === 1) {
-    for (const s of [-1, 1]) {
-      for (let k = -8; k <= 8; k++) mesh(env, 'box', dark, s * 9, 0.32, k * 2.4, 0.6, 0.67, 1.9)
-      for (let j = 0; j < 32; j++)
-        mesh(
-          env,
-          'box',
-          '!#cc4117',
-          s * (11 + rng() * 10),
-          -0.65,
-          rng() * 50 - 25,
-          rng() * 3,
-          0.02,
-          0.04 + rng() * 0.16,
-        )
-    }
-    const boat = group(env, 0, -0.82, -22)
+    const boat = group(env, -14, game.field.surface(-14) - 0.74, game.field.river(-14))
+    boat.scale.setScalar(0.68)
+    boat.rotation.y = -Math.atan((game.field.river(-12) - game.field.river(-16)) / 4)
     mesh(boat, 'rock', '#392321', 0, 0.45, 0, 5.5, 1.33, 1.9)
     beam(boat, [0, 0.5, 0], [0.2, 10, 0], 0.11, brass)
     a.panel(
@@ -380,13 +345,18 @@ export function makeLevel(scene, a, game, high) {
   if (i === 2 || i === 4 || i >= 6) {
     for (let k = 0; k < 14; k++) {
       const t = (2 * PI * k) / 14
-      const p = group(env, 25 * Math.sin(t), i === 4 ? 1 : -3, 25 * Math.cos(t))
+      const p = group(
+        env,
+        64 * Math.sin(t),
+        game.field.bed(64 * Math.sin(t), 64 * Math.cos(t)) - 4,
+        64 * Math.cos(t),
+      )
       p.rotation.y = t
       if (i !== 4 || Math.abs(Math.sin(t)) > 0.5) arch(p, 5.45, 10.7, i === 2)
     }
   }
   if (i === 3) {
-    const p = group(scene, 0, -3, -29)
+    const p = group(scene, 0, game.field.bed(0, -59) - 3, -59)
     mesh(p, 'ball', dark, 0, 6, 0, 5, 9, 3.75)
     for (let j = -1; j <= 1; j++) {
       const head = group(p, j * 2.65, 15 - Math.abs(j), 1.2)
@@ -429,7 +399,7 @@ export function makeLevel(scene, a, game, high) {
       }
   }
   if (i >= 6) {
-    const orb = group(scene, 0, 12, -27)
+    const orb = group(scene, 0, 20, -59)
     for (let j = 0; j < (i === 6 ? 9 : 3); j++) {
       const r = i === 6 ? 6 + j * 1.55 : 8
       const o = mesh(orb, 'ring', j % 2 ? '!#ffdc87' : '!#fff8de', 0, 0, 0, r, r, 0.59)
@@ -459,7 +429,7 @@ export function makeLevel(scene, a, game, high) {
   }
   const pickups = game.items.map((it) => {
     const { x, z } = it,
-      y = ground(i, x, z)
+      y = ground(game.field, x, z)
     const root = group(scene, x, y, z)
     mesh(root, 'rod', stone, 0, 0.28, 0, 0.51, 0.56, 0.51)
     mesh(root, 'rod', brass, 0, 0.62, 0, 0.64, 0.11, 0.64)
@@ -474,7 +444,12 @@ export function makeLevel(scene, a, game, high) {
     a.glow(rune, c.slice(1), 0, 0, 0, 2.8)
     return { it, root, rune }
   })
-  const relic = group(scene, game.star.x, ground(i, game.star.x, game.star.z) + 1.15, game.star.z)
+  const relic = group(
+    scene,
+    game.star.x,
+    ground(game.field, game.star.x, game.star.z) + 1.15,
+    game.star.z,
+  )
   for (let n = 0; n < 4; n++)
     mesh(relic, 'diamond', '!#98f6ff', 0, 0, 0, 0.08, n % 2 ? 0.35 : 0.52, 0.08).rotation.z =
       (n * PI) / 4
@@ -490,9 +465,10 @@ export function makeLevel(scene, a, game, high) {
   const motes = new T.BufferGeometry(),
     arr = new Float32Array((high ? 1250 : 570) * 3)
   for (let k = 0; k < arr.length; k += 3) {
-    arr[k] = rng() * 40 - 20
+    arr[k] = rng() * 112 - 56
     arr[k + 1] = rng() * 16
-    arr[k + 2] = rng() * 42 - 21
+    arr[k + 2] = rng() * 112 - 56
+    arr[k + 1] += game.field.height(arr[k], arr[k + 2])
   }
   motes.setAttribute('position', new T.BufferAttribute(arr, 3))
   scene.add(
@@ -512,9 +488,9 @@ export function makeLevel(scene, a, game, high) {
     relic.visible = !game.star.taken
     relic.rotation.y = t * 1.48
     relic.rotation.z = 0.22 * Math.cos(t * 1.62)
-    relic.position.y = ground(i, game.star.x, game.star.z) + 1.15 + Math.sin(t * 2.4) * 0.18
+    relic.position.y = ground(game.field, game.star.x, game.star.z) + 1.15 + Math.sin(t * 2.4) * 0.18
     sky.position.copy(camera.position)
-    if (water) water.offset.y = t * 0.023
+    water(t)
     glow.position.copy(camera.position)
     glow.position.y -= 0.42
     for (const f of fires) {
@@ -542,12 +518,13 @@ export function makeLevel(scene, a, game, high) {
     for (let k = 0; k < arr.length; k += 3) {
       arr[k] += (i === 2 ? 4.7 : Math.sin(k + t) * 0.31) * dt
       arr[k + 1] += (i === 3 ? -1.2 : 0.48) * dt
-      if (arr[k] > 20) arr[k] = -20
-      if (arr[k + 1] > 16) arr[k + 1] = 0
-      if (arr[k + 1] < 0) arr[k + 1] = 16
+      if (arr[k] > 56) arr[k] = -56
+      const bottom = game.field.bed(arr[k], arr[k + 2])
+      if (arr[k + 1] > bottom + 16) arr[k + 1] = bottom
+      if (arr[k + 1] < bottom) arr[k + 1] = bottom + 16
     }
     motes.attributes.position.needsUpdate = true
   }
-  animate.dispose = () => water?.dispose()
+
   return animate
 }
