@@ -2,71 +2,104 @@ import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-execFileSync(process.execPath,['tools/build.mjs','--test'],{stdio:'inherit'})
-const browser=await chromium.launch({
-  executablePath:process.env.CHROME_BIN||undefined,
-  args:['--use-gl=angle','--use-angle=swiftshader','--enable-webgl','--enable-unsafe-swiftshader','--disable-dev-shm-usage']
+execFileSync(process.execPath, ['tools/build.mjs', '--test'], { stdio: 'inherit' })
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_BIN || undefined,
+  args: [
+    '--use-gl=angle',
+    '--use-angle=swiftshader',
+    '--enable-webgl',
+    '--enable-unsafe-swiftshader',
+    '--disable-dev-shm-usage',
+  ],
 })
-try{
-  const page=await browser.newPage({viewport:{width:860,height:520},offline:true})
-  const issues=[]
-  page.on('pageerror',error=>issues.push(error.message))
-  page.on('console',m=>{if(m.type()==='error')issues.push(m.text().slice(0,400))})
-  page.on('request',r=>{if(/^https?:/.test(r.url()))issues.push(r.url().slice(0,180))})
+try {
+  const page = await browser.newPage({ viewport: { width: 860, height: 520 }, offline: true })
+  const issues = []
+  page.on('pageerror', (error) => issues.push(error.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') issues.push(m.text().slice(0, 400))
+  })
+  page.on('request', (r) => {
+    if (/^https?:/.test(r.url())) issues.push(r.url().slice(0, 180))
+  })
   page.setDefaultTimeout(90000)
-  const wait=f=>page.waitForFunction(f,null,{polling:100})
-  const click=async title=>page.getByRole('button',{name:title,exact:true}).evaluate(b=>b.click())
-  const key=async code=>page.keyboard.press(code)
-  const playing=()=>wait(()=>!document.querySelector('#hud').hidden&&lab.game.mode==='play')
+  const wait = (f) => page.waitForFunction(f, null, { polling: 100 })
+  const click = async (title) =>
+    page.getByRole('button', { name: title, exact: true }).evaluate((b) => b.click())
+  const key = async (code) => page.keyboard.press(code)
+  const playing = () => wait(() => !document.querySelector('#hud').hidden && lab.game.mode === 'play')
   await page.goto(pathToFileURL('dist/test.html').href)
-  await page.getByRole('button',{name:'Campanha',exact:true}).click()
+  await page.getByRole('button', { name: 'Campanha', exact: true }).click()
   await page.locator('#name').fill('Lívia')
-  await page.evaluate(()=>lab.settings.quality=0)
+  await page.evaluate(() => (lab.settings.quality = 0))
   await click('Iniciar campanha')
-  await wait(()=>lab.audio.played.recorded>0&&document.querySelector('#loading').hidden)
+  await wait(() => lab.audio.played.recorded > 0 && document.querySelector('#loading').hidden)
   await key('Space')
   await playing()
-  await wait(()=>lab.audio.played.dynamic>0)
-  assert.match(await page.locator('#sub').textContent(),/Lívia/)
-  const state=await page.evaluate(()=>[lab.game.p.pitch,lab.audio.current.buffer.duration])
-  assert.ok(Math.abs(state[0])<.20,'Câmera desviou ao capturar cursor')
-  assert.ok(state[1]>1,'Sem fala dinâmica')
-  console.log('Cena e nome sintetizado',state)
+  await wait(() => lab.audio.played.dynamic > 0)
+  assert.match(await page.locator('#sub').textContent(), /Lívia/)
+  const state = await page.evaluate(() => [lab.game.p.pitch, lab.audio.current.buffer.duration])
+  assert.ok(Math.abs(state[0]) < 0.2, 'Câmera desviou ao capturar cursor')
+  assert.ok(state[1] > 1, 'Sem fala dinâmica')
+  console.log('Cena e nome sintetizado', state)
   await page.keyboard.down('w')
-  await wait(()=>lab.game.p.z<15.55)
+  await wait(() => lab.game.p.z < 15.55)
   await page.keyboard.up('w')
-  await page.evaluate(()=>{
-    const {guide,p}=lab.game
-    p.yaw=Math.atan2(guide.x-p.x,p.z-guide.z)
+  await page.evaluate(() => {
+    const { guide, p } = lab.game
+    p.yaw = Math.atan2(guide.x - p.x, p.z - guide.z)
   })
   await key('e')
-  await wait(()=>lab.game.mode==='talk')
+  await wait(() => lab.game.mode === 'talk')
+  const before = await page.evaluate(() => lab.audio.played.dynamic)
   await click('Quantas sombras derrotei?')
-  await wait(()=>lab.audio.played.dynamic>=2)
-  assert.match(await page.locator('.dialog p').textContent(),/nenhuma sombra/)
+  await page.waitForFunction((n) => lab.audio.played.dynamic > n, before, { polling: 100 })
+  assert.match(await page.locator('.dialog p').textContent(), /nenhuma sombra/)
   await click('Encerrar conversa')
+  console.log('Voz local e diálogo verificados')
   await key('p')
   await click('Voltar ao menu')
   await click('Campanha')
   await click('Continuar · Selva Escura')
-  await wait(()=>lab.film&&document.querySelector('#loading').hidden)
-  await key('Space');await playing()
-  assert.equal(await page.evaluate(()=>lab.game.data.name),'Lívia')
-  await key('p');await click('Voltar ao menu')
+  await wait(() => lab.film && document.querySelector('#loading').hidden)
+  await key('Space')
+  await playing()
+  assert.equal(await page.evaluate(() => lab.game.data.name), 'Lívia')
+  await key('p')
+  await click('Voltar ao menu')
   await click('Modo livre')
   await click('Escolher destino')
-  assert.equal(await page.locator('.card:enabled').count(),8)
-  await page.locator('.card').nth(3).evaluate(b=>b.click())
+  assert.equal(await page.locator('.card:enabled').count(), 8)
+  await page
+    .locator('.card')
+    .nth(3)
+    .evaluate((b) => b.click())
   await playing()
-  assert.ok(await page.evaluate(()=>lab.game.data.free&&lab.game.boss.kind==='Carcereiro'&&!lab.game.target))
+  assert.ok(
+    await page.evaluate(
+      () => lab.game.data.free && lab.game.boss.kind === 'Carcereiro' && !lab.game.target,
+    ),
+  )
   await key('m')
-  await page.locator('.card').nth(6).evaluate(b=>b.click())
+  await page
+    .locator('.card')
+    .nth(6)
+    .evaluate((b) => b.click())
   await playing()
-  assert.equal(await page.evaluate(()=>lab.game.boss.kind),'Eco')
-  await wait(()=>lab.game.entered>.45)
+  assert.equal(await page.evaluate(() => lab.game.boss.kind), 'Eco')
+  await wait(() => lab.game.entered > 0.45)
   await key('q')
-  await wait(()=>lab.game.p.iceCD>0)
-  assert.deepEqual(await page.evaluate(()=>[JSON.parse(localStorage.getItem('comedia.1.campanha.lívia')).chapter,JSON.parse(localStorage.getItem('comedia.1.livre.lívia')).chapter]),[0,6])
-  assert.deepEqual(issues,[])
+  await wait(() => lab.game.p.iceCD > 0)
+  assert.deepEqual(
+    await page.evaluate(() => [
+      JSON.parse(localStorage.getItem('comedia.1.campanha.lívia')).chapter,
+      JSON.parse(localStorage.getItem('comedia.1.livre.lívia')).chapter,
+    ]),
+    [0, 6],
+  )
+  assert.deepEqual(issues, [])
   console.log('Diálogo, pausa, retorno, atlas, perfis, chefes e magia offline OK')
-}finally{await browser.close()}
+} finally {
+  await browser.close()
+}

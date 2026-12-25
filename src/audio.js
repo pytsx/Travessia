@@ -1,4 +1,6 @@
 import { recordings } from './falas.js'
+import combat from '../assets/eco.mp3'
+import sky from '../assets/estrelas.mp3'
 import theme from '../assets/tema.mp3'
 import virgil from '../assets/virgilio.mp3'
 import beatrice from '../assets/beatriz.mp3'
@@ -6,99 +8,154 @@ import fx from '../assets/efeitos.mp3'
 import workerSource from 'voz-local'
 
 const sounds = {
-  slash:[.61,.82,.56], clash:[1.96,.64,.5], dash:[3.91,.50,.4],
-  hit:[4.46,.34,.52], cast:[4.81,.83,.52], ice:[5.67,1.43,.5],
-  roar:[8,2.17,.36], hurt:[10.26,.56,.8], gate:[11.9,1.9,.54],
-  step:[13.95,.36,.48], burst:[18.5,2.92,.56], bell:[22.01,1.93,.58]
+  slash: [0.61, 0.82, 0.56],
+  clash: [1.96, 0.64, 0.5],
+  dash: [3.91, 0.5, 0.4],
+  hit: [4.46, 0.34, 0.52],
+  cast: [4.81, 0.83, 0.52],
+  ice: [5.67, 1.43, 0.5],
+  roar: [8, 2.17, 0.36],
+  hurt: [10.26, 0.56, 0.8],
+  gate: [11.9, 1.9, 0.54],
+  step: [13.95, 0.36, 0.48],
+  burst: [18.5, 2.92, 0.56],
+  bell: [22.01, 1.93, 0.58],
 }
 
 export class AudioDirector {
   constructor(settings) {
-    this.settings=settings
-    this.token=0
-    this.clips={}
-    this.played={dynamic:0,recorded:0}
-    this.music=new Audio(theme)
-    this.music.loop=true
+    this.settings = settings
+    this.token = 0
+    this.clips = {}
+    this.played = { dynamic: 0, recorded: 0 }
+    this.tracks = [theme, combat, sky].map((src) => {
+      const audio = new Audio(src)
+      audio.loop = true
+      return audio
+    })
+    this.gains = [1, 0, 0]
+    this.track = 0
     this.volume()
   }
   start() {
     if (!this.ctx) {
-      const c=this.ctx=new AudioContext()
-      this.bus=c.createGain()
+      const c = (this.ctx = new AudioContext())
+      this.bus = c.createGain()
       this.bus.connect(c.destination)
       this.volume()
-      for(const [id, data] of Object.entries({fx,v:virgil,b:beatrice})){
-        const raw=Uint8Array.from(atob(data.split(',')[1]),v=>v.charCodeAt(0))
-        this.clips[id]=c.decodeAudioData(raw.buffer)
+      for (const [id, data] of Object.entries({ fx, v: virgil, b: beatrice })) {
+        const raw = Uint8Array.from(atob(data.split(',')[1]), (v) => v.charCodeAt(0))
+        this.clips[id] = c.decodeAudioData(raw.buffer)
       }
-      const url=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}))
-      this.worker=new Worker(url)
+      const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }))
+      this.worker = new Worker(url)
       URL.revokeObjectURL(url)
-      this.worker.onmessage=async ({data})=>{
-        if(data.id!==this.token)return
-        if(data.error){console.error('Síntese', data.error);return}
-        const buffer=await c.decodeAudioData(data.buffer)
-        if(data.id===this.token) this.voice(buffer,0,buffer.duration,true)
+      this.worker.onmessage = async ({ data }) => {
+        if (data.id !== this.token) return
+        if (data.error) {
+          console.error('Síntese', data.error)
+          return
+        }
+        const buffer = await c.decodeAudioData(data.buffer)
+        if (data.id === this.token) this.voice(buffer, 0, buffer.duration, true)
       }
     }
-    this.ctx.resume().catch(()=>{})
-    this.music.play().catch(()=>{})
+    this.ctx.resume().catch(() => {})
+    this.tracks[this.track].play().catch(() => {})
   }
-  volume(){
-    if(this.bus)this.bus.gain.value=this.settings.vol
-    this.music.volume=this.settings.vol*this.settings.music*.40
+  volume() {
+    if (this.bus) this.bus.gain.value = this.settings.vol
+    const master = this.settings.vol * this.settings.music * (this.speaking ? 0.58 : 1)
+    this.tracks.forEach((clip, i) => {
+      clip.volume = this.gains[i] * master * [0.67, 0.34, 0.7][i]
+    })
   }
-  suspend(pause){
-    if(!this.ctx)return
-    if(pause){this.ctx.suspend();this.music.pause()}
-    else this.start()
+  soundtrack(index) {
+    if (index === this.track) return
+    this.track = index
+    const next = this.tracks[index]
+    if (index === 1) next.currentTime = 0
+    next.play().catch(() => {})
+    clearInterval(this.fade)
+    this.fade = setInterval(() => {
+      let active = false
+      for (let i = 0; i < this.gains.length; i++) {
+        const delta = (i === index ? 1 : 0) - this.gains[i]
+        if (delta) {
+          this.gains[i] += Math.sign(delta) * Math.min(Math.abs(delta), 0.04)
+          active = true
+        }
+        if (!this.gains[i]) this.tracks[i].pause()
+      }
+      this.volume()
+      if (!active) clearInterval(this.fade)
+    }, 45)
   }
-  play(buffer, offset, duration, volume, rate=1, echo=false){
-    const c=this.ctx, node=c.createBufferSource(), gain=c.createGain()
-    node.buffer=buffer
-    node.playbackRate.value=rate
+  suspend(pause) {
+    if (!this.ctx) return
+    if (pause) {
+      this.ctx.suspend()
+      this.tracks.forEach((a) => a.pause())
+    } else this.start()
+  }
+  play(buffer, offset, duration, volume, rate = 1, echo = false) {
+    const c = this.ctx,
+      node = c.createBufferSource(),
+      gain = c.createGain()
+    node.buffer = buffer
+    node.playbackRate.value = rate
     node.connect(gain).connect(this.bus)
-    if(echo){
-      const delay=c.createDelay(), reverb=c.createGain()
-      delay.delayTime.value=.086
-      reverb.gain.value=.13
+    if (echo) {
+      const delay = c.createDelay(),
+        reverb = c.createGain()
+      delay.delayTime.value = 0.086
+      reverb.gain.value = 0.13
       gain.connect(delay).connect(reverb).connect(this.bus)
     }
-    const t=c.currentTime
-    gain.gain.setValueAtTime(volume,t)
-    gain.gain.setValueAtTime(volume,t+Math.max(0,duration/rate-.07))
-    gain.gain.linearRampToValueAtTime(0,t+duration/rate)
-    node.start(t,offset,duration)
+    const t = c.currentTime
+    gain.gain.setValueAtTime(volume, t)
+    gain.gain.setValueAtTime(volume, t + Math.max(0, duration / rate - 0.07))
+    gain.gain.linearRampToValueAtTime(0, t + duration / rate)
+    node.start(t, offset, duration)
     return node
   }
-  effect(id,scale=1,rate=1){
-    if(!this.ctx || !sounds[id] || !this.settings.vol)return
-    const [s,d,v]=sounds[id]
-    this.clips.fx.then(buf=>this.play(buf,s,d,v*scale,rate))
+  effect(id, scale = 1, rate = 1) {
+    if (!this.ctx || !sounds[id] || !this.settings.vol) return
+    const [s, d, v] = sounds[id]
+    this.clips.fx.then((buf) => this.play(buf, s, d, v * scale, rate))
   }
-  silence(){
+  silence() {
     ++this.token
     this.current?.stop()
-    this.current=null
-    this.speaking=false
+    this.current = null
+    this.speaking = false
+    this.volume()
   }
-  voice(buffer,offset,duration,dynamic){
-    const id=this.token
-    this.played[dynamic?'dynamic':'recorded']++
-    this.current=this.play(buffer,offset,duration,dynamic?.72:1.25,1,true)
-    this.speaking=true
-    this.current.onended=()=>{if(id===this.token)this.speaking=false}
+  voice(buffer, offset, duration, dynamic) {
+    const id = this.token
+    this.played[dynamic ? 'dynamic' : 'recorded']++
+    this.current = this.play(buffer, offset, duration, dynamic ? 0.64 : 1.5, 1, true)
+    this.speaking = true
+    this.volume()
+    this.current.onended = () => {
+      if (id === this.token) {
+        this.speaking = false
+        this.volume()
+      }
+    }
   }
-  say(line,speaker){
+  say(line, speaker) {
     this.silence()
-    if(!this.ctx || !this.settings.voices || !this.settings.vol)return
-    const id=this.token, clip=recordings[line]
-    if(clip){
-      const [who,offset,duration]=clip
-      this.clips[who].then(buf=>{if(id===this.token)this.voice(buf,offset,duration,false)})
-    }else{
-      this.worker.postMessage({id,text:line,speaker})
+    if (!this.ctx || !this.settings.voices || !this.settings.vol) return
+    const id = this.token,
+      clip = recordings[line]
+    if (clip) {
+      const [who, offset, duration] = clip
+      this.clips[who].then((buf) => {
+        if (id === this.token) this.voice(buf, offset, duration, false)
+      })
+    } else {
+      this.worker.postMessage({ id, text: line, speaker })
     }
   }
 }

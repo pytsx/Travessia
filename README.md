@@ -1,0 +1,77 @@
+# Divina Comédia
+### O nome que voltou
+
+![Peregrino diante da cidade de Dite](assets/capa.webp)
+
+Você acorda perdido numa selva. Na margem do Aqueronte, o barqueiro escuta duas pessoas responderem pelo seu nome. A outra voz vem aprendendo a lutar como você.
+
+Jogo curto de fantasia em primeira pessoa para teclado e mouse. A travessia condensa o poema de Dante Alighieri em oito capítulos. O [estudo literário e roteiro](docs/campanha.md) indica os cantos que inspiraram cada região e as liberdades da adaptação.
+
+## Jogar no Windows
+
+1. Abra a [lista de builds](https://github.com/pytsx/divina-comedia/actions/workflows/jogo.yml) e escolha uma execução verde da branch main. Baixe o artefato **Divina-Comedia** com uma conta do GitHub.
+2. Extraia o ZIP e abra **index.html** no Chrome ou Edge com WebGL 2 e aceleração gráfica ativos. Tudo roda localmente a partir desse arquivo. O computador pode ficar sem internet.
+3. Escolha **Campanha** para seguir a narrativa ou **Modo livre** para escolher qualquer região. Informe um nome e uma das três dificuldades.
+
+Se o mouse ficar solto, clique na área de jogo. Também é possível arrastar o mouse ou usar as setas. No menu de opções, o perfil Leve reduz a resolução interna, Equilibrado é o padrão e Alto habilita sombras dinâmicas. Há opções de sensibilidade, campo de visão, movimento da câmera, som e dicas.
+
+## Controles
+
+| Tecla | Ação |
+| --- | --- |
+| W A S D · mouse ou setas | Andar e olhar |
+| Shift · Espaço | Correr e pular |
+| Botão esquerdo ou J | Combinar golpes de espada e recuperar magia |
+| Botão direito ou K | Defender. Comece a defesa pouco antes do impacto para aparar |
+| F | Disparar uma chama. Segure para repetir |
+| Q | Congelar inimigos próximos |
+| R | Curar com magia |
+| C ou Ctrl esquerdo | Esquivar na direção do movimento |
+| E | Falar, recolher objetos, usar fontes e atravessar passagens |
+| M | Consultar o atlas e as pistas. No modo livre, viajar ou repovoar a região |
+| Esc ou P | Pausar |
+| Espaço ou Enter durante a cena | Pular a cena |
+
+## O que permanece na jornada
+
+- A campanha tem cenas em tempo real, conversas, aliados que lutam e curam, vento, gelo, a subida com as sete marcas, o Carcereiro e o Eco. O último chefe aprende sua preferência entre lâmina e magia. Alterne as duas para superar a resistência.
+- Há uma estrela escondida em cada região. Cada uma acrescenta quatro pontos à vida máxima. Pergunte aos guias onde procurá-las.
+- O modo livre abre o atlas inteiro. A viagem entre regiões é feita pelo atlas ou pela passagem no fim da área. É possível renovar os confrontos sem perder estrelas.
+- O nome separa os perfis no armazenamento local do navegador. Campanha e modo livre têm históricos independentes. O jogo salva capítulos, decisões, estrelas, objetos, inimigos vencidos e estatísticas. Ao voltar, você reaparece na entrada da região. A posição exata e a vida de um inimigo ferido não são salvas.
+- Para preservar o histórico, use o mesmo perfil do navegador e mantenha o HTML no mesmo caminho. Limpar os dados locais, trocar de navegador, mover o arquivo ou usar navegação privada pode tornar o progresso indisponível.
+
+## Voz, arte e execução
+
+Virgílio e Beatriz têm falas pré-gravadas em português brasileiro. Nos diálogos personalizados, regras locais selecionam as frases a partir do nome, vitórias individuais e dos guias, mortes, estilo de combate, estrelas e decisões. A síntese em português roda em um Web Worker com meSpeak e seu dicionário embutido. O timbre sintético difere da dublagem. As conversas têm opções escritas. Não há chat aberto, reconhecimento de voz nem envio do nome para serviços externos.
+
+O jogo usa Three.js e WebGL 2. A simulação dá passos fixos de 1/60 s, com gravidade, inércia, colisões por volumes circulares, deslizamento e projéteis. Os personagens têm animações procedurais e lógica de comportamento por estados. Os modelos são estilizados. Geometrias repetidas são desenhadas em instâncias. As três trilhas instrumentais variam conforme a região e o combate. Os efeitos, a dublagem, os retratos, os materiais e os panoramas foram produzidos para este projeto com ferramentas de IA. Não há serviços remotos em tempo de jogo.
+
+## Compilar e testar
+
+Use Node.js 24 e npm na pasta do projeto. A instalação inicial de dependências requer rede.
+
+```sh
+npm ci
+npm test
+npm run build
+```
+
+O build cria **dist/index.html**, com JavaScript, CSS, áudios, imagens, fontes e sintetizador integrados. Não é necessário um servidor. A rotina de teste do navegador usa uma variante instrumentada separada em **dist/test.html**. Para executá-la em PowerShell com Chrome instalado no caminho padrão, use
+
+```powershell
+$env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+npm run e2e
+```
+
+A suíte de lógica percorre os oito capítulos a pé, simula combates, testa os dois modos e verifica a persistência das decisões. O teste Playwright abre o HTML por arquivo local, desliga a rede do navegador, confere a dublagem, a síntese, o diálogo, a retomada e a viagem livre. A [automação no Windows](.github/workflows/jogo.yml) publica o HTML de produção depois da validação.
+
+| Módulo | Responsabilidade |
+| --- | --- |
+| src/mundo.js · src/memoria.js | Cenários, escolhas, perfis e falas variáveis |
+| src/jogo.js | Simulação, combate, navegação e objetivos |
+| src/arte.js · src/cenarios.js · src/personagens.js · src/render.js | Modelos, materiais, instâncias, animações e câmera |
+| src/audio.js · src/falas.js · src/voz.worker.js | Trilha, efeitos, falas e síntese offline |
+| src/main.js · src/index.html · src/game.css | Interface, entradas e cenas |
+| tools/build.mjs | Empacotamento do HTML autônomo |
+
+Os avisos de terceiros estão em [docs/licencas](docs/licencas) e no menu Créditos. Three.js é distribuído sob MIT. As fontes Cinzel e Inter usam a SIL Open Font License. O sintetizador separado usa [meSpeak 2.0.2](https://www.npmjs.com/package/mespeak/v/2.0.2), derivado de [speak.js](https://github.com/kripken/speak.js) e [eSpeak](https://espeak.sourceforge.net/), sob GPL. A versão dos módulos, seus endereços e verificações de integridade estão no package-lock.json. O código de integração do sintetizador fica em src/voz.worker.js.
