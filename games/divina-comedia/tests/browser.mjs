@@ -1,3 +1,4 @@
+import { checkLookTurn } from '../../../tools/check-look.mjs'
 import { checkPost } from '../../../tools/check-post.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
@@ -70,6 +71,7 @@ try {
       }),
       'Olhar com o mouse sem botão',
     )
+  await checkLookTurn(page, 'view')
   await checkLook()
   // Stop on the actual interaction prompt. The guide moves independently,
   // and software WebGL can delay the key-up by several simulation ticks.

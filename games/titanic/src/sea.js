@@ -245,6 +245,14 @@ export class Sea {
       },
       contacts,
     )
+    this.camera(g, t, menu, look, third)
+    this.water.cull(cam)
+    this.display.present(this.scene)
+  }
+  camera(g, t, menu, look, third) {
+    const cam = this.display.cam,
+      b = g.boat
+    const { height, pitch, roll } = g.pose
     if (menu) {
       cam.position.set(41 + Math.sin(t * 0.11) * 3, 6.9, 83)
       cam.lookAt(-55, 10, -24)
@@ -274,8 +282,6 @@ export class Sea {
     }
     this.lastDraw = t
     cam.updateMatrixWorld()
-    this.water.cull(cam)
-    this.display.present(this.scene)
   }
   dispose() {
     this.sky.uniforms.clouds.value.dispose()

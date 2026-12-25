@@ -1,4 +1,4 @@
-import { mount, lookInput, capture } from '@travessia/engine'
+import { mount, lookInput, capture, rotateView } from '@travessia/engine'
 import { chart } from './carta.js'
 import { newSeed } from './relevo.js'
 import cover from '../assets/capa.webp'
@@ -60,9 +60,7 @@ let keys = {},
 const canvas = $('world'),
   panel = $('panel')
 const look = lookInput(canvas, canPlay, (dx, dy) => {
-  const p = game.p
-  p.yaw += dx * settings.sensitivity
-  p.pitch = clamp(p.pitch + dy * settings.sensitivity, -1.49, 1.49)
+  rotateView(game.p, dx * settings.sensitivity, dy * settings.sensitivity)
 })
 function storeSettings() {
   try {
@@ -383,7 +381,7 @@ function controls(back) {
   for (const [a, b] of list)
     grid.insertAdjacentHTML('beforeend', '<div class="row">' + a + '<kbd>' + b + '</kbd></div>')
   paragraph(
-    'Defenda no instante do golpe para atordoar o inimigo. A espada recupera magia. Pule ou saia dos círculos antes da explosão. Mova o mouse para olhar. Se o cursor ficar livre, encoste na borda para continuar girando.',
+    'Defenda no instante do golpe para atordoar o inimigo. A espada recupera magia. Pule ou saia dos círculos antes da explosão. Mova o mouse para olhar. Se o cursor ficar livre, use as setas para continuar girando.',
     'muted',
   )
   button('Voltar', back, true)
@@ -994,8 +992,8 @@ const application = {
         attack: left || keys.KeyJ,
         block: right || keys.KeyK,
         fire: keys.KeyF,
-        look: look.x * settings.sensitivity + (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0),
-        tilt: look.y * settings.sensitivity + (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0),
+        look: (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0),
+        tilt: (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0),
       }
       return true
     }

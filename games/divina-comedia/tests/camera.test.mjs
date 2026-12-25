@@ -26,3 +26,25 @@ test('Peregrino e guia sob a mesma gravidade, com pouso no relevo', () => {
   }
   assert.equal(g.p.y, 0)
 })
+
+test('W após três voltas completas segue o rumo do jogador, inclusive perto de ±180°', () => {
+  const g = new Game(fresh('Nina', true))
+  const { x, z } = g.p
+  for (const angle of [
+    -Math.PI - 0.001,
+    -Math.PI + 0.001,
+    0,
+    Math.PI / 2,
+    Math.PI - 0.001,
+    Math.PI + 0.001,
+  ]) {
+    const yaw = angle + 6 * Math.PI
+    Object.assign(g.p, { x, z, yaw, vx: 0, vz: 0 })
+    g.tick(1 / 60, { z: 1 })
+    const dx = g.p.x - x,
+      dz = g.p.z - z
+    assert.ok(dx * Math.sin(angle) - dz * Math.cos(angle) > 0)
+    assert.ok(Math.abs(dx * Math.cos(angle) + dz * Math.sin(angle)) < 1e-7)
+    assert.equal(g.p.yaw, yaw)
+  }
+})

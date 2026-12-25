@@ -256,7 +256,12 @@ export class View {
       cam.position.set(p.x, g.eye(p) + sway + hit, p.z)
       cam.rotation.set(p.pitch + hit, -p.yaw, hit + sway * 0.12, 'YXZ')
       if (this.settings.third) {
-        const back = new T.Vector3(0.64, 0.59, 3.36).applyQuaternion(cam.quaternion)
+        // At a steep pitch a fixed shoulder offset can swing the projected
+        // heading sideways when the boom retracts against the ground.
+        const shoulder = Math.cos(p.pitch + hit) ** 2
+        const back = new T.Vector3(0.64 * shoulder, 0.59 * shoulder, 3.36).applyQuaternion(
+          cam.quaternion,
+        )
         const stop = boom(g, back.x, back.y, back.z)
         this.arm = Math.min(stop, this.arm + (1 - this.arm) * (1 - Math.exp(-dt * 6)))
         this.outside = this.arm > 0.24

@@ -1,3 +1,4 @@
+import { checkLookTurn } from '../../../tools/check-look.mjs'
 import { checkPost } from '../../../tools/check-post.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
@@ -43,6 +44,7 @@ try {
       lab.game.time > 0 &&
       lab.sea.scene.getObjectByName('Water')?.material.uniforms.clock.value > 0,
   )
+  await checkLookTurn(page, 'sea')
   await page.keyboard.down('w')
   await page.waitForFunction(() => lab.game.boat.z < 71.8)
   await page.keyboard.up('w')

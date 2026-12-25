@@ -1,4 +1,4 @@
-import { mount, capture, lookInput, clamp, turn } from '@travessia/engine'
+import { mount, capture, lookInput, rotateView, turn } from '@travessia/engine'
 import { pickupRadius, Voyage, limit, ice, liner } from './voyage.js'
 import { Sea } from './sea.js'
 import { Sound } from './sound.js'
@@ -32,8 +32,7 @@ const look = lookInput(
   canvas,
   () => status === 'play',
   (dx, dy) => {
-    camera.yaw += dx
-    camera.pitch = clamp(camera.pitch + dy, -0.69, 0.9)
+    rotateView(camera, dx, dy, -0.69, 0.9)
   },
 )
 function center() {
@@ -160,7 +159,6 @@ window.addEventListener('keydown', (e) => {
     }
     case 'KeyV':
       third = !third
-      center()
       break
     case 'KeyC':
       center()
@@ -179,7 +177,8 @@ window.addEventListener('blur', () => {
   if (status === 'play') panel('pause')
 })
 document.addEventListener('pointerlockchange', () => {
-  if (!document.pointerLockElement && status === 'play') panel('pause')
+  if (document.pointerLockElement === canvas && status !== 'play') document.exitPointerLock()
+  else if (!document.pointerLockElement && status === 'play') panel('pause')
 })
 const format = (t) =>
   String(Math.floor(t / 60)).padStart(2, '0') + '∶' + String(Math.floor(t % 60)).padStart(2, '0')
@@ -269,8 +268,13 @@ mount({
   step(dt) {
     const prev = game.people,
       hp = game.integrity
-    camera.yaw += look.x * dt * 1.95
-    camera.pitch = clamp(camera.pitch + look.y * dt * 1.95, -0.69, 0.9)
+    rotateView(
+      camera,
+      (held('ArrowRight') - held('ArrowLeft')) * dt * 1.95,
+      (held('ArrowUp') - held('ArrowDown')) * dt * 1.95,
+      -0.69,
+      0.9,
+    )
     game.tick(dt, {
       power: held('KeyW') - held('KeyS'),
       helm: held('KeyD') - held('KeyA'),

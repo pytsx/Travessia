@@ -15,8 +15,9 @@ O próximo alvo é a pessoa mais próxima. Mantenha E para continuar enquanto ho
 | Espaço | Frear |
 | E | Resgatar ou desembarcar |
 | Tab | Mudar de alvo |
-| Mouse, C | Olhar e recentralizar |
-| V | Primeira ou terceira pessoa |
+| Mouse ou setas | Olhar sem mudar o leme |
+| C | Voltar a olhar para a proa |
+| V | Trocar de perspectiva mantendo o rumo |
 | P, M | Pausa e som |
 
 [Regras de navegação](src/voyage.js) · [Cena](src/sea.js) · [Testes](tests/)

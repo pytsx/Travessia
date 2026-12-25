@@ -22,7 +22,7 @@ const stop = mount({
 - `prepare` recebe segundos desde o quadro anterior, limitados a 0,12 s, e o instante do navegador em milissegundos. Retornar falso suspende a simulação e zera o saldo.
 - `step` recebe 1/60 de segundo. Retornar falso interrompe os passos restantes do quadro. O jogo escolhe as regras e o estado.
 - `render` roda uma vez por quadro, inclusive em menus. `resize` e `dispose` são opcionais. A função de parada cancela o próximo quadro e chama a limpeza uma única vez.
-- `createLoop` devolve a função de quadro para testes sem navegador. `capture` solicita captura do mouse. `lookInput(canvas, active, rotate)` entrega deltas em radianos, eixos nas bordas, `reset` e `dispose`.
+- `createLoop` devolve a função de quadro para testes sem navegador. `capture` solicita captura do mouse. `lookInput(canvas, active, rotate)` entrega deltas em radianos, eixos opcionais nas bordas, `reset` e `dispose`.
 
 ## Espaço e física
 
@@ -143,3 +143,13 @@ A aplicação continua chamando `present` uma vez por quadro. Materiais personal
 5. A composição combina bloom e exposição, ajusta tons frios e quentes e comprime os realces para saída SDR. O processamento permanece na GPU, sem ler pixels na CPU durante a partida.
 
 `npm run e2e` verifica a resposta a luzes e sombras em uma cena controlada e alterna o tratamento dentro de cada jogo. As leituras de pixels pertencem apenas aos testes.
+
+### Controle do jogador na API 1.6
+
+- `capture(canvas)` solicita entrada direta, tenta a captura convencional se a opção for incompatível e evita requisições concorrentes.
+- `lookInput(canvas, active, rotate, {edgeTurn: false})` entrega radianos de deslocamento sem multiplicar pelo tempo. Aplicações que desejem ler eixos contínuos nas bordas podem habilitar `edgeTurn` e consultar `x` e `y`. Chame `reset()` em mudanças de controle e `dispose()` ao desmontar.
+- `rotateView(view, dx, dy, minPitch, maxPitch)` acumula `yaw` e limita `pitch` no próprio objeto. Os limites padrão são −1,49 e 1,49 rad.
+- `moveRelative(body, strafe, forward, speed, response, dt)` ajusta `vx` e `vz` conforme `body.yaw`. A velocidade é dada em m/s, a resposta em s⁻¹ e o passo em segundos. A aplicação ainda resolve colisões e deslocamentos externos.
+- `followHeading(current, target, dt)` devolve um ângulo de apresentação. Os dois ângulos devem usar a mesma convenção contínua. Use `turn` para calcular o menor arco entre direções independentes.
+
+Veja o [contrato de controle e os critérios de aceitação](controle-do-jogador.md).

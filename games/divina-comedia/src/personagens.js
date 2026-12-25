@@ -1,3 +1,4 @@
+import { followHeading } from '@travessia/engine'
 import { outfit } from './corpo.js'
 import { faceMesh } from '@travessia/engine/humans'
 import * as T from '@travessia/engine/three'
@@ -432,10 +433,12 @@ export function model(scene, a, m, i) {
           : m.yaw
     const target = PI - heading
     if (body.userData.ready) {
-      const delta = target - body.rotation.y
-      body.rotation.y +=
-        Math.atan2(Math.sin(delta), Math.cos(delta)) *
-        (1 - Math.exp(-Math.max(0, t - body.userData.time) * 13))
+      const dt = Math.max(0, t - body.userData.time)
+      if (m.kind === 'player') body.rotation.y = followHeading(body.rotation.y, target, dt)
+      else {
+        const delta = target - body.rotation.y
+        body.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 13))
+      }
     } else body.rotation.y = target
     body.userData.ready = true
     body.userData.time = t

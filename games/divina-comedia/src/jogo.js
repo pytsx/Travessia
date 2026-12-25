@@ -1,4 +1,4 @@
-import { climate, gravity, adjustElevation } from '@travessia/engine'
+import { climate, gravity, adjustElevation, rotateView, moveRelative } from '@travessia/engine'
 import { Mission, Waves } from './missao.js'
 import { newSeed } from './relevo.js'
 import {
@@ -696,8 +696,7 @@ export class Game {
     for (const k of ['wait', 'swing', 'cast', 'dash', 'dashCD', 'iceCD', 'healCD', 'hurt', 'hit'])
       p[k] -= dt
     const { x = 0, z = 0, run, block, attack, fire } = input
-    p.yaw += (input.look || 0) * dt * 2.15
-    p.pitch = clamp(p.pitch + (input.tilt || 0) * dt * 1.5, -1.49, 1.49)
+    rotateView(p, (input.look || 0) * dt * 2.15, (input.tilt || 0) * dt * 1.5)
     const mag = Math.hypot(x, z),
       sprint = run && mag > 0 && p.energy > 1.5 && !block
     const guarding = block && p.energy > 3 && p.swing <= 0
@@ -705,14 +704,8 @@ export class Game {
     p.shield = !!guarding
     const weight = this.i === 4 && !this.data.free ? 0.6 + this.level.taken.length * 0.057 : 1
     const speed =
-      ((p.y > 0 ? 1 : this.field.pace(p.x, p.z)) *
-        ((sprint ? 7.35 : guarding ? 2.32 : 4.75) * weight)) /
-      Math.max(1, mag)
-    const s = Math.sin(p.yaw),
-      c = Math.cos(p.yaw),
-      accel = 1 - Math.exp(-dt * (this.i === 3 ? 3 : p.y > 0 ? 4 : 16))
-    p.vx += ((x * c + z * s) * speed - p.vx) * accel
-    p.vz += ((x * s - z * c) * speed - p.vz) * accel
+      (p.y > 0 ? 1 : this.field.pace(p.x, p.z)) * (sprint ? 7.35 : guarding ? 2.32 : 4.75) * weight
+    moveRelative(p, x, z, speed, this.i === 3 ? 3 : p.y > 0 ? 4 : 16, dt)
     p.energy = clamp(p.energy + dt * (sprint ? -10 : guarding ? 2 : 21), 0, 100)
     p.mana = Math.min(100, p.mana + dt * 6.7)
     gravity(p, dt, 16)

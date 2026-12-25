@@ -21,7 +21,7 @@ Em Cócito, quebre três correntes e derrote o Carcereiro. Nas Esferas, sintoniz
 2. Extraia o ZIP e abra **index.html** no Chrome ou Edge com WebGL 2 e aceleração gráfica ativos. Tudo roda localmente a partir desse arquivo. O computador pode ficar sem internet.
 3. Escolha **Campanha** para seguir a narrativa ou **Modo livre** para escolher qualquer região. Informe um nome e uma das três dificuldades.
 
-Mova o mouse para olhar em todas as direções, sem pressionar botões. Quando a captura do cursor estiver indisponível, encoste na borda da janela para continuar girando. As setas também funcionam. No menu de opções, o perfil Leve reduz a resolução interna, Equilibrado é o padrão e Alto habilita sombras dinâmicas. Há opções de sensibilidade, campo de visão, movimento da câmera, som e dicas.
+Mova o mouse para olhar em todas as direções, sem pressionar botões. Se o navegador não capturar o cursor, use as setas para continuar girando ao chegar à borda da janela. Parar o cursor interrompe o giro. No menu de opções, o perfil Leve reduz a resolução interna, Equilibrado é o padrão e Alto habilita sombras dinâmicas. Há opções de sensibilidade, campo de visão, movimento da câmera, som e dicas.
 
 ## Câmera e horizonte
 
