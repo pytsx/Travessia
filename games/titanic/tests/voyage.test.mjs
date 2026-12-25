@@ -131,3 +131,17 @@ test('A proa empurra carga à deriva, desacelera e mantém flutuação e ré', (
   assert.ok(g.boat.speed < 0)
   assert.ok(Number.isFinite(g.pose.height))
 })
+
+test('Náufrago nada em direção ao bote lento e se afasta do casco em velocidade', () => {
+  const run = (speed) => {
+    const g = new Voyage(),
+      p = g.target
+    Object.assign(g.boat, { x: p.x, z: p.z + 8, speed })
+    g.tick(dt)
+    assert.equal(p.senses.mode, 'track')
+    assert.equal(g.people, 0)
+    return p.z - p.homeZ
+  }
+  assert.ok(run(0) > 0)
+  assert.ok(run(8) < 0)
+})

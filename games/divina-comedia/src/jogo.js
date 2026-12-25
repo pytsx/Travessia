@@ -2,6 +2,9 @@ import {
   climate,
   castDisc,
   nearby,
+  awareness,
+  observe,
+  steer,
   gravity,
   adjustElevation,
   locomotion,
@@ -80,6 +83,8 @@ export class Game {
     const level = (this.level = s.levels[i] ??= { taken: [], dead: [], heard: false })
     const map = layout(i, s.seeds[i])
     Object.assign(this, map)
+    this.canSee = (a, b) => !blocked(this.obstacles, a, b)
+    this.obstructed = (a, b, r) => blocked(this.obstacles, a, b, r)
     this.view = new PlayerView()
     this.mount = null
     if (i === 1) {
@@ -156,6 +161,11 @@ export class Game {
       ranged: type === 'arauto',
       beast: ['onça', 'leão', 'loba'].includes(type),
       awake: false,
+      senses: awareness({
+        range: boss ? 18 : 12,
+        halfAngle: boss ? Math.PI : 1.68,
+        memory: boss ? 8 : 4,
+      }),
       travel: null,
       firing: false,
       fall: 0,
@@ -447,6 +457,7 @@ export class Game {
       if (kind === 'espada') this.p.mana = Math.min(100, this.p.mana + 7)
     }
     m.awake = true
+    m.alerted = true
     m.hp = Math.max(0, m.hp - amount)
     m.hurt = 0.18
     this.sparks(m, kind === 'guia' ? 'holy' : 'fire', 10)
@@ -570,21 +581,7 @@ export class Game {
     })
   }
   walk(a, goal, speed, dt) {
-    let heading = angle(a, goal)
-    if (blocked(this.obstacles, a, goal, a.r)) {
-      // Prefer a clear local tangent and hold it briefly to avoid oscillating.
-      if (!a.detour || a.detour.until < this.time) {
-        for (const deviation of [0.48, -0.48, 0.98, -0.98, 1.5, -1.5, 2, -2]) {
-          const dir = heading + deviation
-          const step = { x: a.x + Math.sin(dir) * 2.1, z: a.z - Math.cos(dir) * 2.1 }
-          if (!blocked(this.obstacles, a, step, a.r - 0.015)) {
-            a.detour = { dir, until: this.time + 0.42 }
-            break
-          }
-        }
-      }
-      if (a.detour) heading = a.detour.dir
-    }
+    const heading = steer((a.detour ??= {}), this.time, a, goal, a.r - 0.015, this.obstructed)
     speed *= this.field.pace(a.x, a.z)
     const fromX = a.x,
       fromZ = a.z
@@ -659,14 +656,24 @@ export class Game {
         }
         continue
       }
-      if (!a.awake && d < (a.boss ? 18 : 12) && !blocked(this.obstacles, a, p)) {
+      const mode = observe(a.senses, this.time, a, p, {
+        clear: this.canSee,
+        // Fresh reinforcements and actors taking damage receive one alert.
+        alert: (a.awake && a.senses.until === -Infinity) || a.alerted,
+        noise:
+          p.cast > 0 || p.swing > 0 ? 10 : p.dash > 0 || p.moving > 5 ? 8 : p.moving > 2 ? 4 : 0,
+      })
+      a.alerted = false
+      if (!a.awake && mode !== 'idle') {
         a.awake = true
         if (a.boss) {
           this.fx('roar')
           if (this.i === 6) this.say(memory(this.data, 'echo'), 5, true)
         }
       }
-      const dir = angle(a, p)
+      if (mode === 'idle' && a.wind <= 0) a.awake = false
+      const goal = a.senses.point
+      const dir = angle(a, goal)
       if (!a.awake) {
         const point = {
           x: a.baseX + Math.sin(this.time * 0.56 + a.id) * 2.1,
@@ -677,7 +684,11 @@ export class Game {
         continue
       }
       a.yaw += turn(a.yaw, dir) * Math.min(1, dt * 7)
-      if (a.boss && (a.nextBlast -= dt) <= 0) {
+      if (mode !== 'track' && a.wind <= 0) {
+        if (dist(a, goal) > 0.55) this.walk(a, goal, a.speed * 0.85, dt)
+        continue
+      }
+      if (a.boss && mode === 'track' && (a.nextBlast -= dt) <= 0) {
         a.nextBlast = a.phase === 1 ? 6.1 : 3.85
         this.warnings.push({ x: p.x, z: p.z, from: a, life: 1.65, r: a.phase === 1 ? 2.6 : 3.1 })
         if (a.phase === 2)
@@ -698,18 +709,18 @@ export class Game {
         if (a.wind <= 0) {
           a.swing = 0.38
           a.wait = a.ranged ? 2.3 : a.boss ? 1.12 : 1.36
-          if (a.firing) {
+          if (a.firing && clear && mode === 'track') {
             for (const k of a.phase === 2 ? [-0.22, 0, 0.22] : [0])
               this.shoot(a, p, 'enemy', a.damage * 0.83, k)
             this.fx('cast', 0.32, 0.72)
-          } else if (d < reach + 0.57 && clear) this.hurt(a, a.damage)
+          } else if (!a.firing && d < reach + 0.57 && clear) this.hurt(a, a.damage)
         }
       } else if (clear && d < (spell ? 16 : reach) && a.wait <= 0) {
         a.wind = a.boss ? 0.78 : a.ranged ? 0.72 : 0.52
         a.firing = spell
         if (turn(p.yaw, angle(p, a)) < -1.02 && g.face === 0) this.say('v11')
       } else if (!clear || d > (a.ranged ? 8 : reach * 0.88)) {
-        this.walk(a, p, a.speed, dt)
+        this.walk(a, goal, a.speed, dt)
       } else if (a.ranged && d < 5)
         this.walk(a, { x: a.x * 2 - p.x, z: a.z * 2 - p.z }, a.speed, dt)
       for (let k = -1; k < this.mobs.length; k++) {

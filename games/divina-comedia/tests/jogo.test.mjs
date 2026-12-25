@@ -128,3 +128,22 @@ test('Um disparo rápido atinge o alvo mais próximo antes da parede ou para na 
     assert.equal(near.hp, before[0] - (cover ? 0 : 10))
   }
 })
+
+test('O guarda investiga som sem enxergar através da cobertura e retoma a patrulha', () => {
+  const g = new Game(fresh('Lua', true))
+  const guard = g.enemy('guarda', 0, 0, 90)
+  guard.yaw = 0
+  g.mobs = [guard]
+  g.obstacles = [{ x: 0, z: -3, r: 1 }]
+  Object.assign(g.p, { x: 0, z: -6, cast: 0.2 })
+  g.ai(1 / 60)
+  assert.equal(guard.senses.mode, 'investigate')
+  assert.equal(guard.wind, 0)
+  Object.assign(g.p, { x: 30, z: 20, cast: 0 })
+  g.time += 0.4
+  g.ai(1 / 60)
+  assert.deepEqual(guard.senses.point, { x: 0, z: -6 })
+  g.time += 5
+  g.ai(1 / 60)
+  assert.equal(guard.awake, false)
+})

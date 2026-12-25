@@ -30,6 +30,7 @@ export function boundaries(game) {
         if (
           file === 'engine/src/core.js' ||
           file === 'engine/src/contacts.js' ||
+          file === 'engine/src/awareness.js' ||
           (file === 'engine/src/runtime.js' && target !== 'engine/src/core.js')
         )
           return { errors: [{ text: file + ' cannot import ' + path }] }
