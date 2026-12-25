@@ -13,6 +13,10 @@ Use o mouse ou as setas para olhar. **V** troca a perspectiva e conserva o rumo.
 
 O [mapa de jogabilidade](engine/controle-do-jogador.md) detalha o contrato do motor, os testes de giros, colisões e retomada e as próximas prioridades.
 
+### Travessia Studio
+
+O build completo inclui o [editor offline de cenas](studio/README.md) em `dist/studio.html`. Escolha um jogo, ajuste o mapa, teste e exporte o HTML jogável. Salve também o JSON para retomar a edição.
+
 ### Novos comandos da Travessia 1.7
 
 Na Divina Comédia, segure **L** para olhar ao redor sem mudar o rumo. Solte para voltar. Segure **T** para andar devagar ou **Shift** para correr. **Z** aproxima a mira e reduz a velocidade para deslocamentos laterais. **X** troca o ombro na terceira pessoa. A barca de Caronte fica no segundo mapa, a oeste da ponte. Use **E** ao lado do casco, **W/S** para seguir o trecho do rio e **E** para descer na água ao lado da barca.

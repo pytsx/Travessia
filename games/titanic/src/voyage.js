@@ -1,3 +1,6 @@
+import { embedded } from '@travessia/engine/scene'
+import { schema, stations } from '../schema.js'
+const custom = embedded(schema)
 import { monitor } from '@travessia/engine'
 import {
   awareness,
@@ -25,52 +28,35 @@ export const ocean = waves(
   ],
   0.24,
 )
-export const limit = 240
+export const limit = custom?.mission.duration ?? 240
 const bounds = { x: 132, z: 114 }
 export const liner = { x: -17, z: -29 }
-export const ice = [
-  [-41, 9, 5],
-  [7, 10, 4.3],
-  [18, 40, 4.8],
-  [-52, 55, 6],
-  [-76, 28, 3.5],
-  [-12, -1, 2.7],
-  [79, -24, 18],
-  [-107, -42, 13],
-  [90, 50, 11],
-  [-18, 88, 3],
-  [19, -89, 12],
-  [-91, 90, 8],
-  [59, 22, 4],
-  [-111, 14, 7],
-].map(([x, z, r]) => ({ x, z, r }))
+export const ice = (custom ?? schema.initial()).entities
+  .filter((e) => e.kind === 'ice')
+  .map(({ x, z, size: r }) => ({ x, z, r }))
 const refuge = { x: -96, z: 57, name: 'Navio de apoio' }
 // Immutable rescue locations. Each run owns the nine independent swimmers.
-const stations = [
-  [-18, 34, 'Alice'],
-  [-20.5, 32.5, 'Tomás'],
-  [-16, 31, 'Clara'],
-  [39, -3, 'Rosa'],
-  [42, -4, 'Hugo'],
-  [-67, -3, 'Elias'],
-  [-64, -4, 'Eva'],
-  [-68, -6, 'Otto'],
-  [-65, -7, 'Irene'],
-]
 export const pickupRadius = 6
 function swimmers() {
-  return stations.map(([x, z, name], id) => ({
-    id,
-    x,
-    z,
-    homeX: x,
-    homeZ: z,
-    name,
-    senses: awareness({ range: 24, halfAngle: Math.PI, memory: 1.2 }),
-    seat: -1,
-    yaw: 0,
-    signal: name + ' está na água. Siga o sinal vermelho.',
-  }))
+  return stations.map(([x, z, name], id) => {
+    const pos = custom?.entities.find((e) => e.id === 's' + id)
+    if (pos) {
+      x = pos.x
+      z = pos.z
+    }
+    return {
+      id,
+      x,
+      z,
+      homeX: x,
+      homeZ: z,
+      name,
+      senses: awareness({ range: 24, halfAngle: Math.PI, memory: 1.2 }),
+      seat: -1,
+      yaw: 0,
+      signal: name + ' está na água. Siga o sinal vermelho.',
+    }
+  })
 }
 // Keep a swimmer clear of the moving hull, including its long bow.
 function drift(p, b, t, dt, haul) {
@@ -115,7 +101,8 @@ export class Voyage {
     this.time = 0
     this.environment = environment({ surface: () => 'water', capacity: 24 })
     this.lastSplash = this.lastImpact = -Infinity
-    this.climate = climate({ hour: 1, daySeconds: 480, seed: 1912 })
+    this.climate = climate({ hour: 1, daySeconds: 480, seed: custom?.terrain.seed ?? 1912 })
+    if (custom) this.climate.set(custom.terrain.weather)
     this.physics = createPhysics()
     this.hull = [-1.8, 0, 1.8].map(() => this.physics.addBody({ x: 0, z: 72, r: 1.16, mass: 0 }))
     this.debris = [
@@ -134,7 +121,7 @@ export class Voyage {
     this.cooldown = 0
     this.survivors = swimmers()
     this.pending = this.survivors.slice()
-    this.target = this.pending[0]
+    this.target = this.pending[custom ? Number(custom.mission.first.slice(1)) : 0]
     this.pose = ocean.float(this.boat, 0, 6, 2.3)
     this.people = 0
     this.transfer = 0

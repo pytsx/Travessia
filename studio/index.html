@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Travessia Studio</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        color-scheme: dark;
+        --line: #30383b;
+        --dim: #a4b1b6;
+        --gold: #f2ce91;
+      }
+      body {
+        margin: 0;
+        background: #101518;
+        color: #eef1f1;
+        font: 14px system-ui;
+      }
+      header,
+      footer,
+      section,
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        flex-wrap: wrap;
+      }
+      header,
+      footer {
+        padding: 16px 22px;
+        background: #171d21;
+        border-bottom: 1px solid var(--line);
+      }
+      header strong {
+        font: 21px Georgia;
+        letter-spacing: 0.04em;
+        margin-right: auto;
+      }
+      strong span,
+      h2 {
+        color: var(--gold);
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        padding: 9px 11px;
+        border-radius: 6px;
+        border: 1px solid #394247;
+        background: #242c31;
+        color: inherit;
+        min-width: 0;
+      }
+      button,
+      select {
+        cursor: pointer;
+      }
+      button:hover:not(:disabled) {
+        border-color: var(--gold);
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: auto;
+      }
+      .primary {
+        background: var(--gold);
+        color: #1d2324;
+        font-weight: 600;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 245px minmax(300px, 1fr) 245px;
+        min-height: calc(100vh - 128px);
+      }
+      aside {
+        padding: 8px 20px 20px;
+        background: #191f22;
+      }
+      h2 {
+        margin: 22px 0 14px;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.17em;
+      }
+      label {
+        display: grid;
+        gap: 6px;
+        font-size: 13px;
+        color: var(--dim);
+        margin-bottom: 13px;
+      }
+      label > * {
+        color: white;
+      }
+      .row > * {
+        flex: 1;
+      }
+      small,
+      footer {
+        color: var(--dim);
+        line-height: 1.6;
+      }
+      section {
+        position: relative;
+        justify-content: center;
+        padding: 25px;
+        background: radial-gradient(#1c353b, #101517);
+      }
+      svg {
+        width: 100%;
+        max-height: 70vh;
+        touch-action: none;
+        user-select: none;
+      }
+      g[data-id] {
+        cursor: grab;
+      }
+      g[data-id]:active {
+        cursor: grabbing;
+      }
+      #assets {
+        display: grid;
+        gap: 7px;
+        margin-bottom: 16px;
+      }
+      #assets button {
+        text-align: left;
+      }
+      #status {
+        margin-right: auto;
+      }
+      #status.error {
+        color: #ff9b83;
+      }
+      dialog {
+        width: 96vw;
+        height: 95vh;
+        border: 1px solid var(--line);
+        background: #151c20;
+        overflow: hidden;
+      }
+      iframe {
+        width: 100%;
+        height: calc(100% - 46px);
+        border: none;
+        margin-top: 8px;
+      }
+      @media (max-width: 840px) {
+        main {
+          grid-template-columns: 1fr 1fr;
+        }
+        section {
+          grid-row: 1;
+          grid-column: 1/-1;
+        }
+        svg {
+          max-height: 50vh;
+        }
+        aside {
+          padding: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>Travessia <span>Studio</span></strong> <button id="open">Abrir JSON</button
+      ><input type="file" hidden id="file" accept=".json" /> <button id="save">Salvar JSON</button
+      ><button id="undo">Desfazer</button><button id="redo">Refazer</button>
+      <button id="preview">▶ Testar</button
+      ><button class="primary" id="export">Exportar jogo</button>
+    </header>
+    <main>
+      <aside>
+        <h2>Cena</h2>
+        <label>Jogo<select id="game"></select></label
+        ><label>Título<input id="title" maxlength="80" /></label>
+        <h2>Terreno e clima</h2>
+        <label>Seed<input id="seed" type="number" min="1" max="2147483647" /></label>
+        <label
+          >Clima<select id="weather">
+            <option value="auto">Dinâmico</option>
+            <option value="clear">Céu aberto</option>
+            <option value="fog">Neblina</option>
+            <option value="rain">Chuva</option>
+            <option value="storm">Tempestade</option>
+          </select></label
+        >
+        <h2>Missão</h2>
+        <label id="setting"></label> <label>Primeiro objetivo<select id="first"></select></label
+        ><small id="hint"></small>
+      </aside>
+      <section>
+        <svg id="map" viewBox="0 0 600 600" aria-label="Mapa de posições">
+          <defs>
+            <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
+              <path d="M30 0H0V30" fill="none" stroke="#35474c" />
+            </pattern>
+          </defs>
+          <rect x="15" y="15" width="570" height="570" rx="8" fill="url(#grid)" stroke="#546469" />
+          <path d="M15 300H585 M300 15V585" stroke="#6b8289" stroke-dasharray="4 6" />
+          <g id="markers"></g>
+          <g id="objects"></g>
+        </svg>
+      </section>
+      <aside>
+        <h2>Objetos</h2>
+        <div id="assets"></div>
+        <label>Seleção<select id="selection"></select></label>
+        <div class="row">
+          <label>X<input type="number" id="x" step=".5" /></label
+          ><label>Z<input type="number" id="z" step=".5" /></label>
+        </div>
+        <label id="radius">Raio<input id="size" type="number" step=".1" /></label>
+        <button id="remove">Remover</button>
+      </aside>
+    </main>
+    <footer>
+      <span role="status" id="status">Arraste os objetos ou edite as coordenadas.</span>Travessia ·
+      Cena v1 · Offline
+    </footer>
+    <dialog id="play">
+      <button id="close">Voltar ao editor</button
+      ><iframe title="Teste da cena" allow="autoplay;fullscreen"></iframe>
+    </dialog>
+  </body>
+</html>

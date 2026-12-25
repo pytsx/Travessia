@@ -6,7 +6,8 @@
     "./graphics": "./src/graphics.js",
     "./three": "./src/three.js",
     "./credits": "./credits.mjs",
-    "./humans": "./src/humans.js"
+    "./humans": "./src/humans.js",
+    "./scene": "./src/scene.js"
   },
   "dependencies": {
     "three": "0.180.0"

@@ -16,7 +16,14 @@ for (const id of wanted.length ? wanted : games) {
   outputs.add(output)
   async function bundle(file, { plugins = [], ...options } = {}) {
     const res = await build({
-      entryPoints: [file],
+      ...(testing && process.argv.includes('--trials') && file === root + '/src/main.js'
+        ? {
+            stdin: {
+              contents: "import './tools/trials/entry.mjs';import './" + file + "'",
+              resolveDir: process.cwd(),
+            },
+          }
+        : { entryPoints: [file] }),
       bundle: true,
       target: 'es2021',
       write: false,
@@ -44,3 +51,5 @@ for (const id of wanted.length ? wanted : games) {
   write(path, html)
   console.log(path, (Buffer.byteLength(html) / 1048576).toFixed(2), 'MiB')
 }
+
+if (!testing && !wanted.length) await import('./build-studio.mjs')

@@ -1,6 +1,6 @@
 import { monitor } from '@travessia/engine'
 import { mount, capture, controller, lookInput, rotateView, turn } from '@travessia/engine'
-import { pickupRadius, Voyage, limit, ice, liner } from './voyage.js'
+import { pickupRadius, Voyage, limit, ice, liner, obstacles } from './voyage.js'
 import { Sea } from './sea.js'
 import { Sound } from './sound.js'
 
@@ -353,6 +353,7 @@ mount({
 })
 if (__TEST__)
   window.lab = {
+    obstacles,
     sound,
     get game() {
       return game

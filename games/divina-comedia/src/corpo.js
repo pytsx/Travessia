@@ -22,7 +22,7 @@ function motion(root, m, clips, bones, sole, region, shadows) {
   const scale = m.boss ? 2.03 : 1
   const floor = (x, z) => ground(region, x, z) + (m.support || 0)
   root.userData.gait = gait
-  const { actions, mixer } = clipMixer(root, clips)
+  const { actions, mixer, entries } = clipMixer(root, clips)
   actions.idle.weight = 1
   let expression = 1,
     armMotion = 0,
@@ -71,7 +71,7 @@ function motion(root, m, clips, bones, sole, region, shadows) {
     const reset = gait.update(dt, m, scale, PI - root.parent.rotation.y)
     if (reset || !grounded) feet.reset()
     if (reset || (!walking && !dead) || (dead && m.fall >= 1.12)) secondary.reset()
-    for (const [id, action] of Object.entries(actions)) {
+    for (const [id, action] of entries) {
       const target = walking ? gait.weight(id) : Number(id === key)
       action.weight = T.MathUtils.lerp(action.weight, target, amount)
       action.enabled = action.weight > 0.0001
