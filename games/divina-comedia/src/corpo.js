@@ -5,6 +5,7 @@ import { clamp, ground } from './mundo.js'
 import {
   humanRig,
   upperBody,
+  poseLayer,
   Gait,
   footPlacement,
   clipMixer,
@@ -15,7 +16,8 @@ export { actors } from '@travessia/engine/humans'
 function motion(root, m, clips, bones, sole, region, shadows) {
   const gait = new Gait(),
     feet = footPlacement(bones)
-  const upper = upperBody(bones)
+  const upper = upperBody(bones),
+    secondary = poseLayer(bones)
   const sample = new T.Vector3()
   const scale = m.boss ? 2.03 : 1
   const floor = (x, z) => ground(region, x, z) + (m.support || 0)
@@ -66,7 +68,9 @@ function motion(root, m, clips, bones, sole, region, shadows) {
     if (key === 'talk') talk += dt
     const walking = key === 'walk' || key === 'run'
     const grounded = !dead && !(m.y > 0) && !(m.dash > 0) && !m.deck
-    if (gait.update(dt, m, scale, PI - root.parent.rotation.y) || !grounded) feet.reset()
+    const reset = gait.update(dt, m, scale, PI - root.parent.rotation.y)
+    if (reset || !grounded) feet.reset()
+    if (reset || (!walking && !dead) || (dead && m.fall >= 1.12)) secondary.reset()
     for (const [id, action] of Object.entries(actions)) {
       const target = walking ? gait.weight(id) : Number(id === key)
       action.weight = T.MathUtils.lerp(action.weight, target, amount)
@@ -129,6 +133,11 @@ function motion(root, m, clips, bones, sole, region, shadows) {
       root.position.y = clamp(-Math.min(bottom, 0.16 - 0.14 * gait.run) + drop - 0.038, -0.19, 0.16)
       if (grounded) {
         feet.place(floor, gait, { scale, clearance: 0.005 })
+        if (walking) {
+          const heading = m.travel ?? m.yaw ?? 0
+          const ahead = floor(m.x + 0.55 * Math.sin(heading), m.z - 0.55 * Math.cos(heading))
+          secondary.climb(dt, Math.max((ahead - base) / scale, m.stepRise || 0), gait)
+        }
         for (const [i, { shade, foot }] of shadows.entries()) {
           const { point } = feet.legs[i]
           sample.setFromMatrixPosition(foot.matrixWorld)
@@ -152,6 +161,7 @@ function motion(root, m, clips, bones, sole, region, shadows) {
       if (player || (!friend && !m.ranged)) upper.grip('r', 1, 0.026)
       if (player) upper.grip('l', 0.32 - 0.25 * clamp((m.cast || 0) / 0.46, 0, 1))
     }
+    if (dead) secondary.fall(dt, floor, T.MathUtils.smoothstep(1 - m.fall / 1.12, 0.08, 0.7), scale)
     root.userData.action = key
   }
 }

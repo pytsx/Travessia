@@ -20,6 +20,8 @@ export function boundaries(game) {
       build.onResolve({ filter: /.*/ }, ({ path, importer, kind }) => {
         if (kind === 'entry-point' || !importer) return
         const file = local(importer)
+        if (file === 'engine/src/pose-layer.js' && !['three', './locomotion.js'].includes(path))
+          return { errors: [{ text: file + ' cannot import ' + path }] }
         const owner = file.startsWith('engine/')
           ? 'engine'
           : file.startsWith(app + '/')

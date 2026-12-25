@@ -1,3 +1,4 @@
+import { supportHeight } from '@travessia/engine'
 import * as T from '@travessia/engine/three'
 import { model } from './personagens.js'
 
@@ -130,6 +131,19 @@ export class Cast {
     pose.lookYaw = m.yaw
     pose.lookPitch = m.pitch || 0
     if (m === p) {
+      const heading = m.travel ?? m.yaw
+      pose.stepRise =
+        m.moving > 0.1
+          ? supportHeight(
+              this.game.obstacles,
+              {
+                x: m.x + 0.44 * Math.sin(heading),
+                z: m.z - 0.44 * Math.cos(heading),
+                r: m.r,
+              },
+              m.stepHeight,
+            ) - m.support
+          : 0
       pose.lookYaw += this.game.view.yaw
       pose.lookPitch += this.game.view.pitch
     } else if (speaking || (m.kind === 'friend' && Math.hypot(m.x - p.x, m.z - p.z) < 4)) {
