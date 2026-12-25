@@ -2,6 +2,7 @@ import { passengers } from './survivors.js'
 import * as T from '@travessia/engine/three'
 import {
   Display,
+  passFilter,
   wetFinish,
   surfaceEffects,
   rigidScenery,
@@ -95,6 +96,7 @@ function driftIce(scene) {
   )
   mesh.frustumCulled = false
   mesh.receiveShadow = true
+  mesh.userData.mirrorCull = passFilter(mesh)
   mesh.addEventListener('dispose', () => stream.dispose())
   scene.add(mesh)
   const o = new T.Object3D()
@@ -256,6 +258,7 @@ export class Sea {
     const iron = new T.MeshPhongMaterial({ color: 0x272833 })
     this.cargo = new T.InstancedMesh(plank, oak, game.debris.length)
     this.bands = new T.InstancedMesh(strap, iron, 2 * game.debris.length)
+    for (const mesh of [this.cargo, this.bands]) mesh.userData.mirrorCull = passFilter(mesh)
     this.cargo.name = 'Carga à deriva'
     this.crate = new T.Object3D()
     this.cargo.frustumCulled = this.bands.frustumCulled = false

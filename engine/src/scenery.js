@@ -119,7 +119,7 @@ function register(scene, root, fixed) {
     if (
       !o.isInstancedMesh ||
       o.material.transparent ||
-      o.count < 12 ||
+      o.count < 2 ||
       o.instanceColor ||
       o.morphTexture
     )

@@ -21,7 +21,8 @@ export function mirror(scene, mesh, uniforms, plane) {
   const box = new T.Box3(),
     offset = new T.Vector3(),
     cut = new T.Plane(),
-    hidden = []
+    hidden = [],
+    restores = []
   const origin = new T.Vector3(),
     rotation = new T.Quaternion()
   let tick = 0
@@ -114,10 +115,15 @@ export function mirror(scene, mesh, uniforms, plane) {
       // Build from the reflected eye. Only proxies entirely inside the
       // oblique clipping planes can write to this depth pyramid.
       selectScenery(scene, camera, target)
+      frustum.setFromProjectionMatrix(uniforms.mirrorVP.value)
+      for (const o of scene.children)
+        if (o.visible && o.count && o.userData.mirrorCull)
+          restores.push(o.userData.mirrorCull(frustum))
       gl.render(scene, camera)
       uniforms.mirrorActive.value = 1
       mesh.userData.captures++
     } finally {
+      while (restores.length) restores.pop()()
       for (const o of hidden) o.visible = true
       gl.setClearColor(color, alpha)
       gl.setRenderTarget(old)

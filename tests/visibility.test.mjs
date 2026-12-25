@@ -136,3 +136,26 @@ test('Hi-Z preserva frestas, recortes e peças próximas, sem herdar oclusão en
   view()
   assert.equal(items.count, 35)
 })
+
+import { passFilter } from '../engine/src/instances.js'
+test('O reflexo compacta lotes sem trocar a ordem, perder o vento ou alterar a vista principal', () => {
+  const m = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), 5)
+  const matrix = new T.Matrix4()
+  for (const [i, x] of [4, 0, 1.6, 8, 0.5].entries())
+    m.setMatrixAt(i, matrix.makeTranslation(x, 0, 0))
+  const original = m.instanceMatrix.array.slice()
+  const frustum = new T.Frustum().setFromProjectionMatrix(new T.Matrix4())
+  for (const pad of [0, 0.2]) {
+    const filter = passFilter(m, pad)
+    const restore = filter(frustum)
+    assert.equal(m.count, pad ? 3 : 2)
+    assert.equal(m.instanceMatrix.array[12], 0)
+    assert.equal(m.instanceMatrix.array[16 * (m.count - 1) + 12], 0.5)
+    m.instanceMatrix.clearUpdateRanges()
+    restore()
+    assert.equal(m.count, 5)
+    assert.deepEqual(m.instanceMatrix.array, original)
+    assert.equal(m.instanceMatrix.updateRanges.length, 1)
+  }
+  assert.throws(() => passFilter(m, -1))
+})
