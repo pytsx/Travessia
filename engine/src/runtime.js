@@ -4,6 +4,7 @@ export const API_VERSION = 1
 /**
  * @typedef {object} Application
  * @property {1} apiVersion
+ * @property {object} [monitor] Optional local frame recorder.
  * @property {(dt:number, now:number)=>boolean} prepare Sample inputs. Return false to pause fixed ticks.
  * @property {(dt:number)=>boolean|void} [step] Legacy single system.
  * @property {import('./core.js').System[]} [systems] Ordered alternative to step.
@@ -28,11 +29,18 @@ export function createLoop(app) {
     if (world.disposed) return
     const dt = last === null ? fixedStep : Math.max(0.00001, Math.min((now - last) / 1000, 0.12))
     last = now
+    const start = app.monitor ? performance.now() : 0
     const playing = app.prepare(dt, now)
     app.sampleFrame?.(now, playing)
-    world.pause(!playing)
-    world.step(dt)
-    if (!world.disposed) app.render(dt, now)
+    app.monitor?.begin(now, playing, start)
+    try {
+      world.pause(!playing)
+      world.step(dt)
+      app.monitor?.mark('simulação')
+      if (!world.disposed) app.render(dt, now)
+    } finally {
+      app.monitor?.end()
+    }
   }
   let disposed = false
   frame.dispose = () => {
@@ -57,12 +65,22 @@ export function mount(app) {
     if (!closed) id = requestAnimationFrame(onFrame)
   }
   const resize = () => app.resize?.()
+  const save = (e) => {
+    if (app.monitor && e.code === 'F9' && !e.repeat) {
+      e.preventDefault()
+      app.monitor.download()
+    }
+  }
+  addEventListener('keydown', save)
+  if (app.monitor) document.addEventListener('visibilitychange', app.monitor.suspend)
   addEventListener('resize', resize)
   id = requestAnimationFrame(onFrame)
   return () => {
     if (closed) return
     closed = true
     cancelAnimationFrame(id)
+    removeEventListener('keydown', save)
+    if (app.monitor) document.removeEventListener('visibilitychange', app.monitor.suspend)
     removeEventListener('resize', resize)
     frame.dispose()
   }

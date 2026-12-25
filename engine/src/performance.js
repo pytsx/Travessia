@@ -1,3 +1,4 @@
+import { monitor } from './diagnostics.js'
 // Keep raw presentation intervals (including hitches) separate from CPU
 // submission and optional asynchronous WebGL time. Never block on a query.
 export function timings(capacity = 600) {
@@ -26,7 +27,7 @@ export function profiler(gl) {
     cpu = timings(),
     gpu = timings()
   const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2')
-  let pending, active, start, last
+  let pending, active, start, last, owner
   function discard() {
     if (pending) gl.deleteQuery(pending)
     pending = null
@@ -39,7 +40,9 @@ export function profiler(gl) {
       if (!timer || gl.isContextLost()) return
       if (gl.getParameter(timer.GPU_DISJOINT_EXT)) discard()
       if (pending && gl.getQueryParameter(pending, gl.QUERY_RESULT_AVAILABLE)) {
-        gpu.add(gl.getQueryParameter(pending, gl.QUERY_RESULT) / 1e6)
+        const ms = gl.getQueryParameter(pending, gl.QUERY_RESULT) / 1e6
+        gpu.add(ms)
+        if (owner) owner.gpuMs = ms
         discard()
       }
       if (!pending && !gl.getQuery(timer.TIME_ELAPSED_EXT, gl.CURRENT_QUERY)) {
@@ -50,6 +53,7 @@ export function profiler(gl) {
     end() {
       if (active) {
         gl.endQuery(timer.TIME_ELAPSED_EXT)
+        owner = monitor.active
         pending = active
         active = null
       }
@@ -111,6 +115,7 @@ export function framePanel(canvas) {
   function reset(event) {
     if (event.code !== 'F8' || event.repeat) return
     budget.reset()
+    monitor.reset()
     panel.hidden = true
     next = 0
   }
@@ -129,7 +134,15 @@ export function framePanel(canvas) {
       if (!data.samples) return
       next = now + 500
       panel.hidden = false
-      panel.textContent = `${data.averageFps.toFixed(1)} FPS méd. · ${data.minimumFps.toFixed(1)} mín. · pior ${data.worstMs.toFixed(1)} ms\n${data.late}/${data.samples} acima de 33,33 ms · ${canvas.width}×${canvas.height} · F8 zerar`
+      panel.textContent = `${data.averageFps.toFixed(1)} FPS méd. · ${data.minimumFps.toFixed(1)} mín. · pior ${data.worstMs.toFixed(1)} ms\n${data.late}/${data.samples} acima de 33,33 ms · ${canvas.width}×${canvas.height} · F8 zerar · F9 exportar`
+      const worst = monitor.worst
+      if (worst?.largest)
+        panel.textContent +=
+          '\nMaior parcela no pico · ' +
+          worst.largest +
+          ' · ' +
+          (worst.systemsMs[worst.largest] ?? worst.unattributedMs).toFixed(1) +
+          ' ms'
     },
     dispose() {
       removeEventListener('keydown', reset)

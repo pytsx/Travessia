@@ -1,3 +1,4 @@
+import { monitor } from './diagnostics.js'
 import * as T from 'three'
 
 const skies = new WeakMap()
@@ -462,6 +463,7 @@ export function daylight(
           frustum.setFromProjectionMatrix(vp)
           vp.premultiply(toUV)
         }
+        monitor.mark('luz')
         scene.traverseVisible(collect)
         if (refresh) {
           if (rebake) {
@@ -493,14 +495,17 @@ export function daylight(
           dirty = false
           previous.copy(focus)
           last = time
+          monitor.event('sombras', rebake ? 'estáticas e dinâmicas' : 'dinâmicas')
           frames++
         }
+        monitor.mark('sombras')
         uniforms.eye.value.copy(eye.position)
         uniforms.viewToWorld.value
           .extractRotation(eye.matrixWorld)
           .multiply(eye.projectionMatrixInverse)
         gl.setRenderTarget(fog)
         gl.render(quad, eye)
+        monitor.mark('volumetria')
       } catch (error) {
         dirty = true
         throw error

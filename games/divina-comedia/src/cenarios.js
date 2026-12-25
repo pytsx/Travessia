@@ -1,3 +1,4 @@
+import { monitor } from '@travessia/engine'
 import {
   surfaceEffects,
   occluder,
@@ -523,8 +524,11 @@ export function makeLevel(scene, a, game, quality) {
       l.intensity = 11 + f.flameMesh.scale.y * 5
     })
     const changed = volumes.update()
+    monitor.mark('cenário')
     water(t, camera)
+    monitor.mark('água')
     vegetation(camera, changed)
+    monitor.mark('vegetação')
     for (const w of wings) w.rotation.y = Math.sin(t * 0.73) * 0.46
     rings.forEach((r, j) => {
       r.rotation.y = j < 3 ? 0.19 * Math.sin(t + j) : t * (0.14 + j * 0.018) + j * 1.4

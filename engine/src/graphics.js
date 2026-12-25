@@ -1,3 +1,4 @@
+import { monitor } from './diagnostics.js'
 import { profiler, framePanel } from './performance.js'
 import { resolution } from './resolution.js'
 import { PostProcess, postSupported } from './post.js'
@@ -23,7 +24,8 @@ export class Display {
     this.backend = 'webgl2'
     const flags = new URLSearchParams(globalThis.location?.search)
     if (flags.get('fps') === '1') this.panel = framePanel(canvas)
-    if (flags.get('profile') === '1') this.profile = profiler(this.gl.getContext())
+    if (flags.get('profile') === '1' || flags.get('fps') === '1')
+      this.profile = profiler(this.gl.getContext())
     this.scale = 1
     this.adapt = resolution()
     this.gl.autoClear = false
@@ -115,10 +117,12 @@ export class Display {
     this.resize(profile)
   }
   present(scene, overlay, overlayCam, camera = this.cam) {
+    monitor.mark('preparação visual')
     this.profile?.begin()
     try {
       const next = this.adapt?.(performance.now())
       if (next !== this.scale) {
+        monitor.event('escala', next)
         this.scale = next
         if (!this.post) this.resize()
       }
@@ -140,6 +144,14 @@ export class Display {
       }
     } finally {
       this.profile?.end()
+      if (monitor.active) {
+        const row = monitor.active
+        row.width = this.gl.domElement.width
+        row.height = this.gl.domElement.height
+        row.post = !!this.post
+        row.programs = this.gl.info.programs.length
+        monitor.mark(this.post ? 'pós-processamento' : 'sobreposição')
+      }
     }
   }
   render(scene, camera = this.cam) {

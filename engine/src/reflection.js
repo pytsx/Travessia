@@ -1,3 +1,4 @@
+import { monitor } from './diagnostics.js'
 import { selectScenery, hasScenery } from './scenery.js'
 import { daylightFor } from './daylight.js'
 import * as T from 'three'
@@ -120,8 +121,11 @@ export function mirror(scene, mesh, uniforms, plane) {
         if (o.visible && o.count && o.userData.mirrorCull)
           restores.push(o.userData.mirrorCull(frustum))
       gl.render(scene, camera)
+      if (monitor.active && gl.info?.autoReset)
+        monitor.event('triângulosReflexo', gl.info.render.triangles)
       uniforms.mirrorActive.value = 1
       mesh.userData.captures++
+      monitor.event('reflexo')
     } finally {
       while (restores.length) restores.pop()()
       for (const o of hidden) o.visible = true
@@ -153,14 +157,25 @@ export function renderWorld(scene, gl, camera, quality, mainView) {
         scene.updateMatrixWorld()
         scene.matrixWorldAutoUpdate = false
       }
+      monitor.mark('matrizes')
       light?.prepare(gl, camera)
+      monitor.mark('iluminação')
       if (entries) for (const draw of entries) draw(gl, camera, quality)
+      monitor.mark('reflexos')
       light?.main(gl)
     }
     gl.clear()
     selectScenery(scene, camera, gl.getRenderTarget() ?? gl.domElement)
+    monitor.mark('visibilidade')
     if (mainView) mainView()
-    else gl.render(scene, camera)
+    else {
+      gl.render(scene, camera)
+      if (monitor.active && gl.info?.autoReset) {
+        monitor.event('triângulosCena', gl.info.render.triangles)
+        monitor.event('desenhosCena', gl.info.render.calls)
+      }
+    }
+    monitor.mark('cena')
   } finally {
     scene.matrixWorldAutoUpdate = auto
   }

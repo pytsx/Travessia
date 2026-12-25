@@ -1,3 +1,4 @@
+import { monitor } from '@travessia/engine'
 import { passengers } from './survivors.js'
 import * as T from '@travessia/engine/three'
 import {
@@ -281,6 +282,7 @@ export class Sea {
     this.wet(g.environment.wet)
     this.spray(g.environment)
     this.drift(g.boat, t, climate.swell)
+    monitor.mark('clima e gelo')
     if (menu) this.sky.animate(t)
     this.moon.uniforms.beamPower.value = this.search.power * (1 - 0.79 * climate.day)
     this.moon.update(t)
@@ -327,7 +329,11 @@ export class Sea {
     )
     this.wheel.rotation.z = -b.rudder * 1.24
     this.boat.updateWorldMatrix(true, false)
+    monitor.event('chuva', climate.rain)
+    monitor.event('aBordo', g.people)
+    monitor.mark('navio e lancha')
     const contacts = this.passengers?.(g, t, this.boat, menu) ?? []
+    monitor.mark('personagens')
     for (let i = 0; i < g.debris.length; i++) {
       const item = g.debris[i],
         crate = this.crate
@@ -353,6 +359,7 @@ export class Sea {
       if (speed > 0.25) contacts.push({ x: item.x, z: item.z, strength: Math.min(1, speed * 0.22) })
     }
     this.cargo.instanceMatrix.needsUpdate = this.bands.instanceMatrix.needsUpdate = true
+    monitor.mark('carga')
     const sign = b.speed < 0 ? -1 : 1
     this.water.update(
       t,
@@ -367,6 +374,7 @@ export class Sea {
     )
     this.camera(g, t, menu, look, third)
     this.water.cull(cam)
+    monitor.mark('água e câmera')
     this.display.present(this.scene)
   }
   camera(g, t, menu, look, third) {

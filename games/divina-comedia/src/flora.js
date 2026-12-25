@@ -184,6 +184,8 @@ export function flora(scene, assets, game, high, volumes) {
         },
       })
     : null
+  // Repacking on every capture is experimental for large foliage batches.
+  const mirrorCull = new URLSearchParams(globalThis.location?.search).get('mirrorCull') === '1'
   const bendPlant = brushTransform()
   const batches = []
   for (const [kind, objects] of Object.entries(sets)) {
@@ -266,7 +268,7 @@ export function flora(scene, assets, game, high, volumes) {
           for (let k = 0; k < bend.count; k++) peak = Math.max(peak, bend.getX(k))
           // Maximum displacement from wind(), including the vertical and Z terms.
           const pair = splitInstances(mesh, volumes, peak * amplitudes[kind] * 6.35)
-          if (!grass)
+          if (mirrorCull && !grass)
             for (const m of [mesh, pair.outside])
               m.userData.mirrorCull = passFilter(m, peak * amplitudes[kind] * 6.35)
           scene.add(pair.outside)
@@ -286,7 +288,7 @@ export function flora(scene, assets, game, high, volumes) {
     const all = groups ? meshes.concat(groups.map((p) => p.outside)) : meshes
     for (const m of all) {
       m.renderOrder = meshes[0].renderOrder
-      if (rock) m.userData.mirrorCull = passFilter(m)
+      if (mirrorCull && rock) m.userData.mirrorCull = passFilter(m)
       streams.set(m, instanceStream(m))
     }
     batches.push({

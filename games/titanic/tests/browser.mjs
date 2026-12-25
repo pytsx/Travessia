@@ -1,3 +1,4 @@
+import { checkDiagnostics } from '../../../tools/check-diagnostics.mjs'
 import { checkLookTurn } from '../../../tools/check-look.mjs'
 import { checkPost } from '../../../tools/check-post.mjs'
 import { chromium } from 'playwright-core'
@@ -52,6 +53,7 @@ try {
     if (!document.querySelector('[data-travessia-fps]').hidden) throw Error('F8')
   })
   await checkLookTurn(page, 'sea')
+  await checkDiagnostics(page, 'titanic')
   await page.keyboard.down('w')
   await page.waitForFunction(() => lab.game.boat.z < 71.8)
   await page.keyboard.up('w')

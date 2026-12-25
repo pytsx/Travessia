@@ -1,3 +1,4 @@
+import { monitor } from '@travessia/engine'
 import {
   climate,
   environment,
@@ -850,10 +851,14 @@ export class Game {
     this.climate.update(this.time - this.arrival)
     const burning = this.crate?.heat
     this.environment.update(dt, this.climate.state.rain)
+    monitor.mark('clima e ambiente')
     if (burning && !this.crate.strength) this.breakCrate()
     this.quiet -= dt
     this.entered += dt
+    const previous = this.mobs.length
     this.waves?.tick(this, dt)
+    if (this.mobs.length > previous) monitor.event('novosInimigos', this.mobs.length - previous)
+    monitor.mark('reforços')
     if (this.entered - dt < 0.22 && this.entered >= 0.22) {
       const topic = this.i === 5 && this.data.choices[2] ? 'past' : 'arrival'
       this.say(memory(this.data, topic))
@@ -867,8 +872,11 @@ export class Game {
     this.view.look(p, (input.look || 0) * dt * 2.15, (input.tilt || 0) * dt * 1.5)
     if (this.mount?.rider) {
       this.sail(dt, z)
+      monitor.mark('movimento e combate')
       this.ai(dt)
+      monitor.mark('IA')
       this.projectiles(dt)
+      monitor.mark('projéteis')
       return
     }
     const mag = Math.hypot(x, z),
@@ -922,7 +930,10 @@ export class Game {
     }
     if (attack) this.action('attack')
     else if (fire) this.action('fire')
+    monitor.mark('movimento e combate')
     this.ai(dt)
+    monitor.mark('IA')
     this.projectiles(dt)
+    monitor.mark('projéteis')
   }
 }
