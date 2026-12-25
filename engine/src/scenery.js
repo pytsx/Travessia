@@ -1,3 +1,4 @@
+import { monitor } from './diagnostics.js'
 import { uploadInstances } from './instances.js'
 import { DepthPyramid } from './occlusion.js'
 import * as T from 'three'
@@ -134,18 +135,24 @@ function register(scene, root, fixed) {
 const frustum = new T.Frustum(),
   vp = new T.Matrix4()
 const pyramid = new DepthPyramid()
-export function selectScenery(scene, camera, viewport) {
+export function selectScenery(scene, camera, viewport, pass) {
   const registry = scenes.get(scene)
   if (!registry) return
   frustum.setFromProjectionMatrix(
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
   )
+  if (pass) monitor.mark(pass + ': frustum')
   const active =
     viewport &&
     camera.isPerspectiveCamera &&
     pyramid.build(registry.keys(), vp, viewport.width, viewport.height)
+  if (pass) monitor.mark(pass + ': pirâmide de oclusão')
   for (const batches of registry.values())
     for (const cull of batches) cull(frustum, active ? pyramid : null)
+  if (pass) {
+    monitor.mark(pass + ': seleção de instâncias')
+    monitor.event(pass + ': rejeições por oclusão', active ? pyramid.rejected : 0)
+  }
   if (viewport) scene.userData.occluded = active ? pyramid.rejected : 0
 }
 

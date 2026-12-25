@@ -7,6 +7,13 @@ export async function checkDiagnostics(page, game) {
   const file = await download
   const report = JSON.parse(await readFile(await file.path(), 'utf8'))
   assert.equal(report.game, game)
+  assert.equal(report.version, 2)
+  for (const k of ['WebGL: limpeza principal', 'principal: pirâmide de oclusão', 'principal: seleção de instâncias', 'sombras: seleção'])
+    assert.ok(k in report.totalsMs, k)
+  if (game === 'divina-comedia') {
+    for (const k of ['npcVivos', 'projeteisAtivos', 'projeteisHostis', 'avisosAtaque', 'particulasAtivas'])
+      assert.ok(k in report.last.events, k)
+  }
   assert.ok(report.frames > 0)
   for (const k of ['entrada', 'personagens', 'cena', 'sombras', 'reflexos', 'HUD'])
     assert.ok(k in report.totalsMs, k)
