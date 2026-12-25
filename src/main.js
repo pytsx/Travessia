@@ -3,7 +3,7 @@ import {castURI,skyURI,atlas} from './arte.js'
 import {icon,crest} from './icons.js'
 import {View} from './render.js'
 import {Game} from './jogo.js'
-import {dist,regions,acts,names,clamp,exit,angle} from './mundo.js'
+import {dist,stars,regions,acts,names,clamp,exit,angle} from './mundo.js'
 import {fresh,clean,key,remember,save,memory,count} from './memoria.js'
 import {recordings} from './falas.js'
 import {AudioDirector} from './audio.js'
@@ -113,10 +113,13 @@ function atlasMenu(data,back){
     const el=document.createElement('button')
     el.className='card'+(i===data.chapter?' active':'')
     el.innerHTML='<div class="vista" style="background-position:'+((i%3)*50)+'% '+r.sky*100/3+'%"></div><small>'+acts[i]+' · '+r.cantica+'</small><b>'+r.name+'</b>'
+    if(data.stars?.includes(i))el.querySelector('small').textContent+='  ✦'
     el.disabled=!data.free
     el.onclick=()=>{data.chapter=i;begin(data)}
     grid.append(el)
   })
+  const collected=data.stars||[]
+  paragraph('Estrelas perdidas  ·  '+collected.length+'/8  ·  Cada estrela concede 4 pontos de vida máxima. '+(collected.includes(data.chapter)?'Você já encontrou a estrela desta região.':stars[data.chapter][3]),'muted')
   if(data.free)button('Repovoar a região atual · '+regions[data.chapter].name,()=>{
     delete data.levels[data.chapter];begin(data)
   })

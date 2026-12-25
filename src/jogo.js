@@ -1,4 +1,4 @@
-import { regions,marks,layout,exit,ground,move,dist,angle,turn,clamp,blocked } from './mundo.js'
+import { regions,names,marks,layout,stars,exit,ground,move,dist,angle,turn,clamp,blocked } from './mundo.js'
 import { dialogue,memory,style } from './memoria.js'
 
 const profile={
@@ -17,13 +17,17 @@ export class Game {
   load(i){
     const s=this.data
     this.i=s.chapter=i
+    s.stars??=[]
+    const [x,z]=stars[i]
+    this.star={kind:'star',x,z,taken:s.stars.includes(i)}
+    const maxHealth=(s.blessing===2?135:100)+s.stars.length*4
     this.region=regions[i]
     const level=this.level=s.levels[i]??={taken:[],dead:[],heard:false}
     const map=layout(i)
     Object.assign(this,map)
     this.items.forEach(it=>it.taken=level.taken.includes(it.id))
     this.p=Object.assign(actor('player',0,17,.38),{yaw:0,pitch:-.04,vx:0,vz:0,vy:0,y:0,
-      hp:s.blessing===2?135:100,max:s.blessing===2?135:100,mana:100,energy:100,shield:false,guard:0,
+      hp:maxHealth,max:maxHealth,mana:100,energy:100,shield:false,guard:0,
       dash:0,dashCD:0,iceCD:0,healCD:0,cast:0,combo:0,hit:0})
     this.guide=Object.assign(actor('friend',-1.45,13.8),{face:this.region.guide,heal:4})
     this.friends=[this.guide]
@@ -60,7 +64,7 @@ export class Game {
   get goal(){
     if(this.data.free)return 'Exploração livre'
     if(this.ready){
-      if(this.questNPC&&!this.level.heard)return 'Fale com '+['','','Caronte','Francesca','Bernardo'][this.questNPC.face].replace(/^$/,'Beatriz')
+      if(this.questNPC&&!this.level.heard)return 'Fale com '+names[this.questNPC.face]
       return this.region.exit
     }
     if(this.i===5&&this.level.taken.length)return 'Beba do Eunoé'
@@ -78,11 +82,12 @@ export class Game {
   save(){this.send('save',this.data)}
   interact(){
     const p=this.p
-    const options=[...this.friends,...this.items.filter(it=>!it.taken),exit].filter(o=>dist(p,o)<(o===exit?3.15:2.9))
+    const options=[...this.friends,...(this.star.taken?[]:[this.star]),...this.items.filter(it=>!it.taken),exit].filter(o=>dist(p,o)<(o===exit?3.15:2.9))
     const t=this.target
     const o=options.includes(t)?t:this.nearest(options.filter(o=>o.kind!=='friend'||Math.abs(turn(p.yaw,angle(p,o)))<1.45))
     if(!o)return null
     if(o===exit)return {o,text:this.data.free?'Abrir atlas':t===exit?this.region.exit:'Passagem fechada'}
+    if(o===this.star)return {o,text:'Resgatar estrela · '+stars[this.i][2]}
     if(o.kind==='friend')return {o,text:'Conversar'}
     return {o,text:this.i===4?'Purificar · '+marks[o.id]:this.i===5?'Beber · '+['Lete','Eunoé'][o.id]:this.region.action}
   }
@@ -94,6 +99,14 @@ export class Game {
       if(s.free){this.send('atlas');return}
       if(this.target!==exit){this.send('toast',this.goal);return}
       this.mode='outro';this.send('finish');return
+    }
+    if(o===this.star){
+      o.taken=true;s.stars.push(this.i)
+      this.p.max+=4;this.p.hp=this.p.max;this.p.mana=100
+      this.sparks(o,'ice',55);this.fx('bell')
+      this.say(memory(s,'star'),this.guide.face,true)
+      this.send('toast',stars[this.i][2]+'  ·  Vida máxima +4')
+      this.save();return
     }
     if(o.kind==='friend'){
       this.mode='talk'
@@ -114,7 +127,7 @@ export class Game {
     this.data.choices[this.i]=choice
     if(this.i===5){
       this.data.blessing=choice
-      if(choice===2)this.p.max=this.p.hp=135
+      if(choice===2)this.p.max=this.p.hp=135+this.data.stars.length*4
     }
     this.level.heard=true;this.save()
   }
@@ -195,7 +208,8 @@ export class Game {
       this.p.energy=100;this.p.hp=Math.min(this.p.max,this.p.hp+9)
       if(!this.alive.length){
         this.warnings=[];this.shots=this.shots.filter(sh=>sh.kind!=='enemy')
-        if(this.guide.face===0||this.guide.face===1)this.say(this.guide.face?'b10':'v15')
+        if(this.i===0||this.i===3)this.say(memory(this.data,'count'),this.guide.face,true)
+        else if(this.guide.face===0||this.guide.face===1)this.say(this.guide.face?'b10':'v15')
       }else if(player&&this.data.kills%4===0)this.say(memory(this.data,'count'))
       this.save()
     }
@@ -282,7 +296,7 @@ export class Game {
         if(a.still)continue
         const side={x:p.x-1.85*Math.cos(p.yaw)-1.3*Math.sin(p.yaw),z:p.z-1.85*Math.sin(p.yaw)+1.3*Math.cos(p.yaw)}
         if(d>3.4||d<1){
-          if(d>12&&!this.questNPC){a.x=side.x;a.z=side.z;move(this.i,this.obstacles,a,0,0)}
+          if(d>12){a.x=side.x;a.z=side.z;move(this.i,this.obstacles,a,0,0)}
           else this.walk(a,side,Math.min(6.5,1.9+d*.58),dt)
         }
         a.heal-=dt
@@ -339,7 +353,10 @@ export class Game {
   tick(dt,input={}){
     if(this.mode!=='play')return
     this.time+=dt;this.quiet-=dt;this.entered+=dt
-    if(this.entered-dt<.22&&this.entered>=.22)this.say(memory(this.data,'arrival'))
+    if(this.entered-dt<.22&&this.entered>=.22){
+      const topic=this.i===5&&this.data.choices[2]?'past':'arrival'
+      this.say(memory(this.data,topic))
+    }
     const p=this.p
     for(const k of ['wait','swing','cast','dash','dashCD','iceCD','healCD','hurt','hit'])p[k]-=dt
     const {x=0,z=0,run,block,attack,fire}=input
@@ -347,7 +364,7 @@ export class Game {
     p.pitch=clamp(p.pitch+(input.tilt||0)*dt*1.5,-1.25,1.25)
     const mag=Math.hypot(x,z),sprint=run&&mag>0&&p.energy>1.5&&!block
     const guarding=block&&p.energy>3&&p.swing<=0
-    p.guard=guarding?p.guard+dt:0;p.shield=guarding
+    p.guard=guarding?p.guard+dt:0;p.shield=!!guarding
     const weight=this.i===4&&!this.data.free?.6+this.level.taken.length*.057:1
     const speed=(sprint?7.35:guarding?2.32:4.75)*weight/Math.max(1,mag)
     const s=Math.sin(p.yaw),c=Math.cos(p.yaw),accel=1-Math.exp(-dt*(this.i===3?3:p.y>0?4:16))

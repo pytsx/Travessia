@@ -12,7 +12,7 @@ test('Perfis e modos independentes. Só golpes finais do jogador contam como sua
   game.damage(game.mobs[1],200,'espada')
   assert.equal(s.kills,1)
   assert.equal(s.assists,1)
-  assert.match(memory(s,'count'),/Ana Lívia, Você derrotou 1 sombra\./)
+  assert.match(memory(s,'count'),/Ana Lívia, você derrotou 1 sombra\./)
   game.damage(game.mobs[2],200,'magia')
   assert.match(dialogue(s,0).answers[0].result,/2 sombras/)
   assert.equal(new Game(structuredClone(s)).alive.length,0)
@@ -66,4 +66,19 @@ test('Exploração não cria travas e roda o combate autônomo',()=>{
     for(let j=0;j<700;j++)g.tick(1/60,{z:1})
     assert.ok(g.mobs.every(a=>isFinite(a.z)&&isFinite(a.x)))
   }
+})
+
+test('Coleção opcional persistente e independente de repovoar o mapa',()=>{
+  const s=fresh('Íris',true),g=new Game(s)
+  for(let i=0;i<8;i++){
+    g.load(i)
+    assert.ok(g.obstacles.every(o=>dist(o,g.star)>o.r+.44))
+    Object.assign(g.p,{x:g.star.x,z:g.star.z})
+    g.use();assert.ok(g.star.taken)
+  }
+  assert.equal(g.p.max,132)
+  delete s.levels[7]
+  g.load(7)
+  assert.ok(g.star.taken)
+  assert.equal(s.stars.length,8)
 })

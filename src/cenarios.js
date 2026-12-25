@@ -280,6 +280,9 @@ export function makeLevel(scene,a,game,high){
     a.glow(rune,c.slice(1),0,0,0,2.8)
     return {it,root,rune}
   })
+  const relic=group(scene,game.star.x,ground(i,game.star.x,game.star.z)+1.15,game.star.z)
+  for(let n=0;n<4;n++)mesh(relic,'diamond','!#98f6ff',0,0,0,.08,n%2?.35:.52,.08).rotation.z=n*PI/4
+  a.glow(relic,'#66cbff',0,0,0,3.4,.98)
   a.instance(env)
   const lights=Array.from({length:high?3:2},()=>{const l=new T.PointLight(flame,13,8,1.7);scene.add(l);return l})
   const glow=new T.PointLight(0xffbf74,4.3,5);scene.add(glow)
@@ -288,6 +291,9 @@ export function makeLevel(scene,a,game,high){
   motes.setAttribute('position',new T.BufferAttribute(arr,3))
   scene.add(new T.Points(motes,new T.PointsMaterial({color:i===3?0xe1fcff:bright?0xffeaac:0xff9a46,size:.079,map:a.tex.light,transparent:true,blending:T.AdditiveBlending,depthWrite:false})))
   const animate=(t,dt,camera)=>{
+    relic.visible=!game.star.taken
+    relic.rotation.y=t*1.48;relic.rotation.z=.22*Math.cos(t*1.62)
+    relic.position.y=ground(i,game.star.x,game.star.z)+1.15+Math.sin(t*2.4)*.18
     sky.position.copy(camera.position)
     if(water)water.offset.y=t*.023
     glow.position.copy(camera.position);glow.position.y-=.42

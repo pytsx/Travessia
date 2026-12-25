@@ -48,7 +48,7 @@ export function layout(i){
   const rng=random(343+i*23), region=regions[i]
   const items=region.items.map(([x,z],id)=>({x,z,id,kind:'item'}))
   const obstacles=[], scenery=[]
-  const clear=[...items,exit,{x:0,z:16},...region.spawns.map(([,x,z])=>({x,z}))]
+  const clear=[{x:stars[i][0],z:stars[i][1]},...items,exit,{x:0,z:16},...region.spawns.map(([,x,z])=>({x,z}))]
   function place(kind,x,z,r,h,solid=true){
     const object={kind,x,z,r,h,y:ground(i,x,z),spin:rng()*6.28}
     if(solid&&clear.some(p=>dist(object,p)<r+1.5))return
@@ -104,3 +104,15 @@ export function blocked(obs,a,b,r=.06){
     return (a.x+x*t-o.x)**2+(a.z+z*t-o.z)**2<(o.r+r)**2
   })
 }
+
+// A secondary route across all regions. Its progress survives repopulating free mode.
+export const stars=[
+  [10,-6,'O primeiro passo','A leste, entre as árvores, procure a luz que não vem das tochas.'],
+  [-6,-5,'A moeda','Na margem oeste, as brasas escondem uma estrela.'],
+  [-12,8,'O livro','Vá para oeste antes que o vento leve a primeira folha.'],
+  [-6,0,'O degelo','O gelo azul guarda uma luz à esquerda do centro do lago.'],
+  [-7,6,'A pedra','A oeste da segunda marca, ouça o silêncio da montanha.'],
+  [11,8,'A lembrança','Procure a clareira a leste, antes das duas fontes.'],
+  [-11,-8,'O espelho','Passe pelo arauto do oeste e olhe para a última arcada.'],
+  [13,2,'O regresso','Uma estrela repousa entre as colunas do leste.']
+]

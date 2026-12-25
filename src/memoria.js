@@ -1,9 +1,9 @@
-import { names,regions } from './mundo.js'
+import { names,regions,stars } from './mundo.js'
 
 export const clean = str => str.normalize('NFC').replace(/[^\p{L}\p{M}0-9 ’'-]/gu,'').trim().replace(/ +/g,' ').slice(0,22) || 'Dante'
 export const key = (name,free)=> 'comedia.1.'+(free?'livre.':'campanha.')+clean(name).toLocaleLowerCase('pt-BR')
 export function fresh(name,free=false){
-  return {name:clean(name),free,chapter:0,kills:0,assists:0,deaths:0,blades:0,spells:0,parries:0,visits:0,
+  return {name:clean(name),free,chapter:0,kills:0,assists:0,deaths:0,blades:0,spells:0,parries:0,stars:[],
     choices:{},done:false,levels:{},blessing:'',difficulty:1}
 }
 export function remember(slot) {
@@ -25,7 +25,11 @@ export function memory(s,topic){
   const address=s.name+', '
   switch(topic){
     case 'count':
-      return address+total(s)+' '+(s.assists?'Eu vi seus aliados vencerem mais '+s.assists+'.':'Eu me lembro de cada passo.')
+      return address+total(s).replace(/^V/,'v')+' '+(s.assists?'Eu vi seus aliados vencerem mais '+s.assists+'.':'Eu me lembro de cada passo.')
+    case 'star':
+      if(!s.stars?.includes(s.chapter))return address+stars[s.chapter][3].replace(/^./,c=>c.toLowerCase())
+      if(s.stars.length===8)return address+'as oito estrelas voltaram a brilhar. Nem o Eco saberia refazer esse caminho.'
+      return address+'você resgatou '+count(s.stars.length,'estrela','estrelas')+'. Ainda faltam '+(8-s.stars.length)+'.'
     case 'past':
       if(s.choices[2])return address+(s.choices[2]===1?'você guardou a história de Francesca. Até aqui eu ouvi a voz dela.':'você deixou o livro cair. Ainda ouço o som daquelas páginas.')
       if(s.choices[1])return address+(s.choices[1]===1?'você disse seu nome ao barqueiro. Ele ouviu duas respostas.':'você atravessou em silêncio. O Eco falou por você.')
@@ -61,6 +65,7 @@ export function dialogue(s,speaker,quest=false){
     {label:'Quantas sombras derrotei?',result:memory(s,'count')},
     {label:'Como tenho lutado?',result:memory(s,'style')},
     {label:'O que você recorda de mim?',result:memory(s,'past')},
+    {label:'As estrelas perdidas',result:memory(s,'star')},
     {label:'Que lugar é este?',result:regions[s.chapter].lore}
   ]}
 }
