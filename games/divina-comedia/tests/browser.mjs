@@ -1,6 +1,6 @@
 import { checkDiagnostics } from '../../../tools/check-diagnostics.mjs'
 import { checkLookTurn } from '../../../tools/check-look.mjs'
-import { checkPost } from '../../../tools/check-post.mjs'
+import { checkPost, watchWebGL, checkGL } from '../../../tools/check-post.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
@@ -16,6 +16,7 @@ const browser = await chromium.launch({
 })
 try {
   const page = await browser.newPage({ viewport: { width: 860, height: 520 }, offline: true })
+  watchWebGL(page)
   const issues = []
   page.on('pageerror', (error) => issues.push(error.message))
   page.on('console', (m) => {
@@ -47,6 +48,7 @@ try {
   const state = await page.evaluate(() => [lab.game.p.pitch, lab.audio.current.buffer.duration])
   assert.ok(Math.abs(state[0]) < 0.2, 'Câmera desviou ao capturar cursor')
   assert.ok(state[1] > 1, 'Sem fala dinâmica')
+  await checkGL(page, 'view', 'Cena e nome')
   console.log('Cena e nome sintetizado', state)
   assert.equal(await page.evaluate(() => lab.audio.current.buffer.sampleRate), 22050)
   const checkLook = async () =>
@@ -113,6 +115,7 @@ try {
   assert.match(await page.locator('.dialog p').textContent(), /nenhuma sombra/)
   await click('Encerrar conversa')
   const seed = await page.evaluate(() => lab.game.seed)
+  await checkGL(page, 'view', 'Voz local')
   console.log('Voz local e diálogo verificados')
   await key('p')
   await click('Voltar ao menu')
@@ -147,6 +150,7 @@ try {
   )
   await key('Space')
   await playing()
+  await checkGL(page, 'view', 'Reforços')
   console.log('Reforços visíveis, etapas salvas e cena reutilizada após derrota')
   await key('p')
   await click('Voltar ao menu')
@@ -207,6 +211,7 @@ try {
   await click('Gerar e explorar')
   await playing()
   assert.equal(await page.evaluate(() => lab.game.seed), 803196)
+  await checkGL(page, 'view', 'Carta, retorno')
   console.log('Carta, retorno à campanha e troca de seed verificados')
   await key('m')
   await page
@@ -262,6 +267,7 @@ try {
       )
     }),
   )
+  await checkGL(page, 'view', 'Correnteza, reflexos')
   console.log('Correnteza, reflexos e ondulações no rio. Cócito congelado.')
   await key('g')
   await key('g')

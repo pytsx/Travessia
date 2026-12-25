@@ -1,6 +1,6 @@
 import { checkDiagnostics } from '../../../tools/check-diagnostics.mjs'
 import { checkLookTurn } from '../../../tools/check-look.mjs'
-import { checkPost } from '../../../tools/check-post.mjs'
+import { checkPost, watchWebGL } from '../../../tools/check-post.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
@@ -17,6 +17,7 @@ const browser = await chromium.launch({
 })
 try {
   const page = await browser.newPage({ viewport: { width: 860, height: 520 }, offline: true })
+  watchWebGL(page)
   const issues = []
   page.on('pageerror', (e) => issues.push(e.message))
   page.on('console', (m) => {
