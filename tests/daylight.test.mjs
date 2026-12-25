@@ -11,13 +11,13 @@ import {
 } from '@travessia/engine/graphics'
 import { waves } from '@travessia/engine'
 
-function setup(quality = 1) {
+function setup(quality = 1, depthComposition = 'draw') {
   const scene = new T.Scene()
   const sky = atmosphereDome(scene, {
     clouds: new T.Data3DTexture(),
     starDir: [-0.3, 0.5, -1],
   }).uniforms
-  const rig = daylight(scene, { sky, quality })
+  const rig = daylight(scene, { sky, quality, depthComposition })
   const cube = new T.Mesh(new T.BoxGeometry(), new T.MeshPhongMaterial())
   cube.castShadow = cube.receiveShadow = true
   scene.add(cube)
@@ -40,7 +40,7 @@ function setup(quality = 1) {
     getClearColor() {},
     setClearColor() {},
     render(s, c) {
-      draws.push([target, c, cube.material, rig.uniforms.solarPixel.value.x])
+      draws.push([target, c, cube.material, rig.uniforms.solarPixel.value.x, s])
     },
   }
   const draw = (t) => {
@@ -134,43 +134,68 @@ test('Recusa configuração inválida e duplicação da luz principal', () => {
   assert.throws(() => daylight(new T.Scene(), { sky, span: 0 }), RangeError)
   assert.throws(() => daylight(new T.Scene(), { sky, quality: 3 }), RangeError)
 })
-test('Vegetação estática preserva profundidade e independe da visão principal', () => {
-  const { gl, scene, draw, cam, cube, rig, sky } = setup()
-  const tree = new T.Mesh(cube.geometry, cube.material)
-  tree.layers.disableAll()
-  tree.castShadow = tree.userData.staticShadow = true
-  let bakes = 0,
-    blits = 0
-  tree.userData.shadowCull = (f) => {
-    assert.ok(f instanceof T.Frustum)
-    bakes++
-  }
-  scene.add(tree)
-  gl.initRenderTarget = () => {}
-  gl.copyTextureToTexture = (src, dst) => {
-    assert.ok(src.isDepthTexture)
-    assert.equal(dst, rig.map.depthTexture)
-    blits++
-  }
-  draw(0)
-  cam.position.x += 1
-  sky.starDir.value.x += 0.001
-  sky.starDir.value.normalize()
-  draw(1)
-  assert.ok(rig.sun.position.equals(sky.starDir.value))
-  assert.equal(bakes, 1)
-  assert.equal(blits, 2)
-  assert.equal(tree.layers.mask, 0)
-  cam.position.x += 15
-  draw(2)
-  assert.equal(bakes, 2)
-  assert.equal(blits, 3)
-  rig.invalidate()
-  draw(2.001)
-  assert.equal(bakes, 3)
-  assert.equal(blits, 4)
-  dispose(scene)
-})
+for (const mode of ['draw', 'blit']) {
+  test('Vegetação estática conserva profundidade com ' + mode, () => {
+    const { gl, scene, draw, draws, cam, cube, rig, sky } = setup(1, mode)
+    const tree = new T.Mesh(cube.geometry, cube.material)
+    tree.layers.disableAll()
+    tree.castShadow = tree.userData.staticShadow = true
+    let bakes = 0,
+      blits = 0
+    tree.userData.shadowCull = (f) => {
+      assert.ok(f instanceof T.Frustum)
+      bakes++
+    }
+    scene.add(tree)
+    gl.initRenderTarget = () => {}
+    gl.copyTextureToTexture = (src, dst) => {
+      assert.equal(mode, 'blit')
+      assert.ok(src.isDepthTexture)
+      assert.equal(dst, rig.map.depthTexture)
+      blits++
+    }
+    const seeds = () =>
+      draws.filter((d) => d[4].material?.name === 'Travessia · composição de profundidade')
+    draw(0)
+    cam.position.x += 1
+    sky.starDir.value.x += 0.001
+    sky.starDir.value.normalize()
+    draw(1)
+    assert.ok(rig.sun.position.equals(sky.starDir.value))
+    assert.equal(bakes, 1)
+    assert.equal(tree.layers.mask, 0)
+    assert.equal(blits, mode === 'blit' ? 2 : 0)
+    assert.equal(seeds().length, mode === 'draw' ? 2 : 0)
+    cam.position.x += 15
+    draw(2)
+    assert.equal(bakes, 2)
+    rig.invalidate()
+    draw(2.001)
+    assert.equal(bakes, 3)
+    const passes = seeds()
+    assert.equal(passes.length, mode === 'draw' ? 4 : 0)
+    assert.equal(blits, mode === 'blit' ? 4 : 0)
+    let freed = 0
+    if (mode === 'draw') {
+      const mesh = passes[0][4]
+      assert.equal(passes[0][0], rig.map)
+      assert.equal(mesh.material.depthFunc, T.AlwaysDepth)
+      assert.equal(mesh.material.colorWrite, false)
+      assert.equal(mesh.material.depthWrite, true)
+      assert.equal(mesh.material.uniforms.cachedDepth.value.isDepthTexture, true)
+      mesh.material.addEventListener('dispose', () => freed++)
+      mesh.geometry.addEventListener('dispose', () => freed++)
+      draws[0][0].addEventListener('dispose', () => freed++)
+    }
+    scene.remove(tree)
+    rig.invalidate()
+    draw(2.002)
+    assert.equal(seeds().length, passes.length)
+    assert.equal(blits, mode === 'blit' ? 4 : 0)
+    dispose(scene)
+    assert.equal(freed, mode === 'draw' ? 3 : 0)
+  })
+}
 test('Cada câmera seleciona suas próprias instâncias a partir da malha completa', () => {
   const { gl, cam } = setup()
   const scene = new T.Scene()
@@ -266,4 +291,28 @@ test('DirectionalLightShadow controla a projeção e invalida a captura sob dema
   shadow.autoUpdate = true
   draw(0.004)
   assert.equal(rig.captures, 4)
+})
+
+test('Falha ao compor a profundidade GPU força nova captura e restaura alvo e camadas', () => {
+  const { gl, scene, draw, cube, rig } = setup()
+  const trunk = new T.Mesh(cube.geometry, cube.material)
+  trunk.layers.enable(2)
+  trunk.castShadow = trunk.userData.staticShadow = true
+  scene.add(trunk)
+  const original = cube.material
+  const render = gl.render
+  gl.render = function (mesh, cam) {
+    if (mesh.material?.name === 'Travessia · composição de profundidade') throw Error('composição')
+    return render.call(this, mesh, cam)
+  }
+  assert.throws(() => draw(0), /composição/)
+  assert.equal(rig.sun.shadow.needsUpdate, true)
+  assert.equal(trunk.layers.mask, 5)
+  assert.equal(cube.material, original)
+  assert.equal(trunk.material, original)
+  assert.equal(gl.getRenderTarget(), null)
+  gl.render = render
+  draw(0.01)
+  assert.equal(rig.captures, 1)
+  dispose(scene)
 })

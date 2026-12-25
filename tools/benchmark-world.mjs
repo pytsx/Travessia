@@ -23,7 +23,7 @@ const browser = await chromium.launch({
   ],
 })
 const errors = []
-async function start(dir, eden, scale, trial) {
+async function start(dir, eden, scale, trial, shadowBlit = false) {
   const page = await browser.newPage({ offline: true, viewport })
   page.setDefaultTimeout(120000)
   page.on('pageerror', (e) => errors.push(e.message))
@@ -42,6 +42,7 @@ async function start(dir, eden, scale, trial) {
   const file = eden ? 'test-index.html' : 'test-titanic.html'
   const url = pathToFileURL(join(dir, file))
   if (trial) url.searchParams.set('trial', trial)
+  if (shadowBlit) url.searchParams.set('shadowBlit', '1')
   await page.goto(url.href)
   if (eden) {
     await page.evaluate(() => {
@@ -56,12 +57,15 @@ async function start(dir, eden, scale, trial) {
         polling: 100,
       },
     )
-    await page.evaluate(() => {
-      const g = lab.game
-      g.data.free = true
-      g.data.seeds[5] = 234890
-      g.load(5)
-    })
+    await page.evaluate(
+      ({ chapter, seed }) => {
+        const g = lab.game
+        g.data.free = true
+        g.data.seeds[chapter] = seed
+        g.load(chapter)
+      },
+      { chapter: Number(process.env.CHAPTER ?? 5), seed: Number(process.env.SEED ?? 234890) },
+    )
     await page.waitForFunction(() => document.querySelector('#loading').hidden, null, {
       polling: 100,
     })
@@ -100,13 +104,41 @@ async function start(dir, eden, scale, trial) {
     console.log(trial, stats)
   }
   await page.evaluate(
-    ({ eden, moving, weather, reactive }) => {
+    ({ eden, moving, weather, reactive, profileShadows }) => {
       const game = lab.game,
         view = eden ? lab.view : lab.sea,
         renderer = view.display.gl
       const gl = renderer.getContext(),
         pixel = new Uint8Array(4)
       const water = view.scene.getObjectByName('Water')
+      const costs = { shadowMs: 0, shadowCompositions: 0, shadowStateQueries: 0 }
+      if (profileShadows) {
+        let composing = false
+        const getParameter = gl.getParameter.bind(gl)
+        gl.getParameter = (...args) => {
+          if (composing) costs.shadowStateQueries++
+          return getParameter(...args)
+        }
+        const cost = (fn) => {
+          const t = performance.now()
+          composing = true
+          try {
+            return fn()
+          } finally {
+            composing = false
+            costs.shadowMs += performance.now() - t
+            costs.shadowCompositions++
+          }
+        }
+        const copy = renderer.copyTextureToTexture.bind(renderer)
+        const render = renderer.render.bind(renderer)
+        renderer.copyTextureToTexture = (...args) =>
+          args[0].isDepthTexture ? cost(() => copy(...args)) : copy(...args)
+        renderer.render = (o, c) =>
+          o.material?.name === 'Travessia · composição de profundidade'
+            ? cost(() => render(o, c))
+            : render(o, c)
+      }
       renderer.info.autoReset = false
       if (game.climate) game.climate.set(weather)
       let index = 0
@@ -115,6 +147,7 @@ async function start(dir, eden, scale, trial) {
         for (let i = 0; i < count; i++) {
           const before = water.userData.captures ?? 0
           renderer.info.reset()
+          costs.shadowMs = costs.shadowCompositions = costs.shadowStateQueries = 0
           const start = performance.now()
           window.probe?.()
           game.climate?.update(3 + index * (eden ? 0.2 : 0.06))
@@ -165,6 +198,7 @@ async function start(dir, eden, scale, trial) {
           gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
           frames.push({
             ms: performance.now() - start,
+            ...(profileShadows ? costs : {}),
             triangles: renderer.info.render.triangles,
             calls: renderer.info.render.calls,
             textures: renderer.info.memory.textures,
@@ -178,7 +212,13 @@ async function start(dir, eden, scale, trial) {
         return { frames, image: capture ? renderer.domElement.toDataURL() : null }
       }
     },
-    { eden, moving, weather, reactive: process.env.REACTIVE === '1' },
+    {
+      eden,
+      moving,
+      weather,
+      reactive: process.env.REACTIVE === '1',
+      profileShadows: process.env.SHADOW_PROFILE === '1',
+    },
   )
   await page.evaluate(
     ({ eden, scale }) => {
@@ -225,8 +265,14 @@ try {
       // Alternate order every pair of frames to balance mirror refreshes
       // and fluctuations in software rendering throughput.
       const pages = [
-        await start(process.env.PAIR, eden, 1, process.env.CONTROL),
-        await start('dist', eden, scale, process.env.TRIAL),
+        await start(
+          process.env.PAIR,
+          eden,
+          1,
+          process.env.CONTROL,
+          process.env.SHADOW_CONTROL === 'blit',
+        ),
+        await start('dist', eden, scale, process.env.TRIAL, process.env.SHADOW_TRIAL === 'blit'),
       ]
       if (process.env.CHECK_POST === '1') {
         assert(!hardware, 'CHECK_POST uses the 480 × 270 fixture')

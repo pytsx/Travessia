@@ -239,6 +239,37 @@ function hook(mat, uniforms, high, beam) {
   }
 }
 
+// Initialize the dynamic depth attachment from the persistent static layer.
+// A single texel fetch per shadow texel, before depth-testing dynamic casters.
+// Keep the existing hardware comparison/PCF on the combined map. Combining
+// two already-filtered shadow factors would change partially covered edges.
+function depthSeed() {
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute(
+    'position',
+    new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3),
+  )
+  const material = new T.ShaderMaterial({
+    name: 'Travessia · composição de profundidade',
+    uniforms: { cachedDepth: { value: null } },
+    vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: `
+      uniform highp sampler2D cachedDepth;
+      void main(){
+        gl_FragDepth=texelFetch(cachedDepth,ivec2(gl_FragCoord.xy),0).r;
+        gl_FragColor=vec4(0.);
+      }`,
+    colorWrite: false,
+    depthWrite: true,
+    depthTest: true,
+    depthFunc: T.AlwaysDepth,
+    blending: T.NoBlending,
+  })
+  const mesh = new T.Mesh(geometry, material)
+  mesh.frustumCulled = false
+  return mesh
+}
+
 export function daylight(
   scene,
   {
@@ -253,10 +284,14 @@ export function daylight(
     ground,
     ambient = 1.1,
     beam,
+    depthComposition = new URLSearchParams(globalThis.location?.search).get('shadowBlit') === '1'
+      ? 'blit'
+      : 'draw',
   },
 ) {
   if (
     ![0, 1, 2].includes(quality) ||
+    !['draw', 'blit'].includes(depthComposition) ||
     !(span > 0 && range > 0 && Number.isFinite(span + range)) ||
     !sky?.starDir?.value?.isVector3 ||
     !(Math.abs(sky.starDir.value.lengthSq() - 1) <= 0.001) ||
@@ -286,7 +321,7 @@ export function daylight(
   const size = [384, 768, 1536][quality],
     half = span / 2
   // Use the same camera, frustum and texture transform as WebGLShadowMap.
-  // Keep our depth attachment for the static blit and volumetric sampler.
+  // Keep the full combined depth attachment for hardware PCF and volumetry.
   const shadow = sun.shadow
   shadow.autoUpdate = false
   shadow.needsUpdate = true
@@ -369,7 +404,11 @@ export function daylight(
   }
   const frustum = shadow.getFrustum()
   // Only objects explicitly marked static may persist across frames.
-  // A depth blit preserves sharp cutouts without re-rasterising every leaf.
+  // The static depth texture remains resident. A GPU-only draw seeds the
+  // combined attachment, avoiding the synchronous pixel-store state queries
+  // in the generic WebGLRenderer.copyTextureToTexture path.
+  // Keep the old blit available for diagnosis and side-by-side comparison.
+  const seed = depthComposition === 'draw' ? depthSeed() : null
   let baked, rebake
   // The visible sun tracks continuously. Limit angular error on the
   // cached depth camera so a slow orbit doesn't redraw all scenery each tick.
@@ -502,18 +541,23 @@ export function daylight(
               for (const o of moving) o.layers.mask = 1
               for (const o of still) o.layers.mask = 0
             } else if (baked) {
+              if (seed) seed.material.uniforms.cachedDepth.value = null
               baked.dispose()
               baked = null
             }
           }
-          if (baked) {
+          if (baked && !seed) {
             gl.initRenderTarget(map)
             gl.setRenderTarget(null)
             gl.copyTextureToTexture(baked.depthTexture, depth)
             monitor.mark('sombras: cópia de profundidade')
           }
           gl.setRenderTarget(map)
-          if (!baked) gl.clear(false, true, false)
+          if (baked && seed) {
+            seed.material.uniforms.cachedDepth.value = baked.depthTexture
+            gl.render(seed, camera)
+            monitor.mark('sombras: composição GPU')
+          } else if (!baked) gl.clear(false, true, false)
           gl.render(scene, camera)
           monitor.mark('sombras: dinâmicas')
           if (rebake) anchor.copy(focus)
@@ -556,6 +600,11 @@ export function daylight(
       for (const mat of masked.values()) mat.dispose()
       solid.dispose()
       baked?.dispose()
+      if (seed) {
+        seed.material.uniforms.cachedDepth.value = null
+        seed.geometry.dispose()
+        seed.material.dispose()
+      }
       map.dispose()
       fog.dispose()
       quad.geometry.dispose()
