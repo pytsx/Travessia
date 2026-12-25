@@ -1,3 +1,4 @@
+import { monitor } from '@travessia/engine'
 import {
   awareness,
   environment,
@@ -201,6 +202,7 @@ export class Voyage {
     this.time += dt
     this.climate.update(this.time)
     this.environment.update(dt, this.climate.state.rain)
+    monitor.mark('clima e ambiente')
     if (!this.training && this.time >= limit) {
       this.state = 'timeout'
       return false
@@ -241,6 +243,7 @@ export class Voyage {
       b.speed *= Math.max(0.12, 1 - impact / (Math.abs(b.speed) + 0.01))
     }
     this.driftCargo(fromX, fromZ, fromYaw, dt)
+    monitor.mark('física e carga')
     buoyancy(
       this.pose,
       ocean,

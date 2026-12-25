@@ -1,3 +1,4 @@
+import { monitor } from '@travessia/engine'
 import { prepare, mount, lookInput, capture, controller } from '@travessia/engine'
 import { chart } from './carta.js'
 import { newSeed } from './relevo.js'
@@ -521,6 +522,7 @@ function pause() {
   button('Atlas', () => atlasMenu(game.data, pauseMenu))
   button('Controles', () => controls(pauseMenu))
   button('Opções', () => options(pauseMenu))
+  button('Exportar diagnóstico', monitor.download)
   button('Voltar ao menu', home)
   paragraph(
     saved ? 'Progresso salvo neste dispositivo.' : 'O navegador bloqueou o salvamento local.',
@@ -631,6 +633,7 @@ function dispatch(type, data) {
       },
       true,
     )
+    button('Exportar diagnóstico', monitor.download)
     button('Menu principal', home)
   }
   if (type === 'ending') {
@@ -650,6 +653,7 @@ function dispatch(type, data) {
       () => atlasMenu(remember(key(s.name, true)) || fresh(s.name, true), home),
       true,
     )
+    button('Exportar diagnóstico', monitor.download)
     button('Menu principal', home)
   }
 }
@@ -667,6 +671,7 @@ async function begin(data) {
     if (!view) view = new View(canvas, await images, settings)
     view.resize()
     game = null
+    monitor.reset('divina-comedia')
     game = new Game(data, dispatch)
     game.save()
     await buildLevel()
@@ -993,6 +998,7 @@ addEventListener('pagehide', () => game?.save())
 let input, visible
 const application = {
   apiVersion: 1,
+  monitor,
   sampleFrame: (now, playing) => view?.display.panel?.sample(now, playing),
   resize: () => view?.resize(),
   prepare(dt, now) {
@@ -1059,9 +1065,12 @@ const application = {
   render(dt, now) {
     if (visible && game && !building) {
       audio.weather?.(game.climate.state)
+      monitor.mark('áudio')
       view.draw(dt, film, audio.speaking ? audio.speaker : -1, audio.jaw())
       audio.listen(game, view.cam)
+      monitor.mark('áudio')
       if (canPlay()) hud(dt, now)
+      monitor.mark('HUD')
     }
   },
 }

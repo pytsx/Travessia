@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+export async function checkDiagnostics(page, game) {
+  await page.waitForFunction(() => document.querySelector('[data-travessia-fps]')?.hidden === false)
+  const download = page.waitForEvent('download')
+  await page.keyboard.press('F9')
+  const file = await download
+  const report = JSON.parse(await readFile(await file.path(), 'utf8'))
+  assert.equal(report.game, game)
+  assert.ok(report.frames > 0)
+  for (const k of ['entrada', 'personagens', 'cena', 'sombras', 'reflexos', 'HUD'])
+    assert.ok(k in report.totalsMs, k)
+  assert.equal(report.missed, report.stalls.length + report.dropped)
+}

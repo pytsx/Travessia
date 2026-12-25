@@ -1,3 +1,4 @@
+import { monitor } from '@travessia/engine'
 import { mount, capture, controller, lookInput, rotateView, turn } from '@travessia/engine'
 import { pickupRadius, Voyage, limit, ice, liner } from './voyage.js'
 import { Sea } from './sea.js'
@@ -42,6 +43,7 @@ function center() {
 }
 function play(fresh = false, training = false) {
   if (fresh) {
+    monitor.reset('titanic')
     game = new Voyage(training)
     third = false
     center()
@@ -56,6 +58,7 @@ function play(fresh = false, training = false) {
 }
 function panel(next) {
   if (next === 'menu') game = new Voyage()
+  $('diagnostic').hidden = next === 'menu'
   status = next
   keys.clear()
   look.reset()
@@ -97,6 +100,7 @@ function panel(next) {
   $('secondary').textContent = next === 'menu' ? 'Treinar sem limite de tempo' : 'Voltar ao início'
   draw = true
 }
+$('diagnostic').onclick = monitor.download
 $('primary').onclick = () => play(status !== 'pause', status !== 'menu' && game.training)
 $('secondary').onclick = () => (status === 'menu' ? play(true, true) : panel('menu'))
 $('instructions').onclick = () => {
@@ -272,6 +276,7 @@ if (new URLSearchParams(location.search).get('profile') === '1')
   window.travessiaStats = () => sea.display.profile?.snapshot()
 mount({
   apiVersion: 1,
+  monitor,
   sampleFrame: (now, playing) => sea.display.panel?.sample(now, playing),
   prepare(dt) {
     pad.sample()
@@ -308,8 +313,11 @@ mount({
           brake: pad.down(1) || held('Space'),
           assist: pad.down(2) || held('KeyE'),
         })
+        monitor.mark('resgate')
+        if (prev !== game.people) monitor.event('resgatados', game.people)
         sound.update(game.time, game.boat.speed)
         sound.weather?.(game.climate.state)
+        monitor.mark('áudio')
         if (prev !== game.people || hp !== game.integrity) {
           sound.bell(hp !== game.integrity)
           pad.pulse(hp !== game.integrity ? 0.9 : 0.4, 160)
@@ -323,10 +331,12 @@ mount({
   ],
   render() {
     if (status === 'play') hud()
+    monitor.mark('HUD')
     if (status === 'menu' || status === 'play' || draw) {
       const menu = status === 'menu'
       sea.draw(game, menu ? clock : game.time, menu, camera, third)
       if (status === 'play') sound.listen(game, sea.display.cam)
+      monitor.mark('áudio')
       draw = false
     }
   },

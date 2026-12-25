@@ -1,5 +1,10 @@
 import { worldStream } from '@travessia/engine'
-import { brushTransform, splitInstances, instanceStream } from '@travessia/engine/graphics'
+import {
+  brushTransform,
+  splitInstances,
+  instanceStream,
+  passFilter,
+} from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 import pack from '../assets/flora.gz'
 import { random } from './mundo.js'
@@ -146,6 +151,14 @@ export function flora(scene, assets, game, high, volumes) {
       }
     }
   }
+  // Enclose the same spheres used by the fine test, including streamed
+  // grass. A rejected cell can skip every distance, LOD and light test.
+  const scratchBox = new T.Box3()
+  function cellBounds(items) {
+    const box = new T.Box3()
+    for (const o of items) box.union(o.bounds.getBoundingBox(scratchBox))
+    return box
+  }
   const radius = high ? 4 : 3
   for (const [key, items] of patches) patches.set(key, new Float32Array(items))
   const capacity = Array.from(patches.values(), (a) => a.length / 7)
@@ -167,10 +180,12 @@ export function flora(scene, assets, game, high, volumes) {
               const [u, y, v, s, h, a, r] = data.subarray(k, k + 7)
               items.push(descriptor(u, y, v, s, h, s, a, r))
             }
-          return { x: x * 8 + 4, z: z * 8 + 4, items }
+          return { x: x * 8 + 4, z: z * 8 + 4, items, box: cellBounds(items) }
         },
       })
     : null
+  // Repacking on every capture is experimental for large foliage batches.
+  const mirrorCull = new URLSearchParams(globalThis.location?.search).get('mirrorCull') === '1'
   const bendPlant = brushTransform()
   const batches = []
   for (const [kind, objects] of Object.entries(sets)) {
@@ -229,12 +244,18 @@ export function flora(scene, assets, game, high, volumes) {
       caster.userData.staticShadow = true
       caster.layers.disableAll()
       caster.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      lod.geometry.computeBoundingBox()
+      const shadowsByObject = objects
+        .filter((o) => !rock || o.bounds.radius >= 0.65)
+        .map((o) => ({
+          o,
+          box: lod.geometry.boundingBox.clone().applyMatrix4(o.m).expandByScalar(0.001),
+        }))
       const shadows = instanceStream(caster)
       caster.userData.shadowCull = (frustum) => {
         caster.count = 0
-        for (const o of objects) {
-          if ((rock && o.bounds.radius < 0.65) || !frustum.intersectsSphere(o.bounds)) continue
-          shadows.push(o.m)
+        for (const { o, box } of shadowsByObject) {
+          if (frustum.intersectsSphere(o.bounds) && frustum.intersectsBox(box)) shadows.push(o.m)
         }
         shadows.finish()
       }
@@ -247,6 +268,9 @@ export function flora(scene, assets, game, high, volumes) {
           for (let k = 0; k < bend.count; k++) peak = Math.max(peak, bend.getX(k))
           // Maximum displacement from wind(), including the vertical and Z terms.
           const pair = splitInstances(mesh, volumes, peak * amplitudes[kind] * 6.35)
+          if (mirrorCull && !grass)
+            for (const m of [mesh, pair.outside])
+              m.userData.mirrorCull = passFilter(m, peak * amplitudes[kind] * 6.35)
           scene.add(pair.outside)
           return pair
         })
@@ -260,9 +284,11 @@ export function flora(scene, assets, game, high, volumes) {
       if (!cells.has(id)) cells.set(id, { x, z, items: [] })
       cells.get(id).items.push(o)
     }
+    for (const cell of cells.values()) cell.box = cellBounds(cell.items)
     const all = groups ? meshes.concat(groups.map((p) => p.outside)) : meshes
     for (const m of all) {
       m.renderOrder = meshes[0].renderOrder
+      if (mirrorCull && rock) m.userData.mirrorCull = passFilter(m)
       streams.set(m, instanceStream(m))
     }
     batches.push({
@@ -304,6 +330,7 @@ export function flora(scene, assets, game, high, volumes) {
           (range + 6) ** 2
         )
           continue
+        if (!cell.items.length || !frustum.intersectsBox(cell.box)) continue
         for (const o of cell.items) {
           const d = (o.x - camera.position.x) ** 2 + (o.z - camera.position.z) ** 2
           if (

@@ -116,3 +116,12 @@ A medição abre os dois HTMLs no mesmo Chromium offline com SwiftShader, em 720
 `medianMs` e `meanMs` resumem todos os quadros. `mirrorMs` é a mediana dos quadros completos com captura, incluindo a imagem principal. `mirrors` conta capturas, `triangles` mede a mediana de triângulos enviados e `change` indica a variação percentual da mediana de tempo. Um valor negativo indica economia. Ao final, o teste muda o ângulo da câmera e compara três pares de imagens sem compressão com perdas. `different` conta pixels diferentes e `mae` é a diferença absoluta média por canal RGB na escala de 0 a 255.
 
 Acrescente `--move` depois de `both`, `eden` ou `titanic` para repetir a medição em movimento. O ensaio desloca o peregrino ao longo do rio ou avança a lancha no mar, girando a câmera nas duas versões pelo mesmo trajeto. É uma medição de desenho com poses controladas. A simulação de uma missão completa é exercitada separadamente nos testes de navegador.
+
+### Diagnóstico por partida
+
+Nos dois jogos, pressione F9 durante a partida ou use **Exportar diagnóstico** na pausa ou na tela de resultado. O JSON é gerado localmente. Uma partida nova inicia uma coleta independente. Com `?fps=1`, F8 zera a coleta e o painel exibe a maior parcela medida no pior intervalo. Exporte antes de reiniciar ou fechar a aba.
+
+- `totalsMs` acumula os tempos por sistema durante o jogo ativo. `stalls` contém os últimos 8.192 intervalos acima de 1000/30 ms, em ordem cronológica. `dropped` conta registros substituídos. O pior intervalo permanece em `worst`.
+- `systemsMs` distribui o tempo do callback entre as etapas instrumentadas. Os passos de simulação repetidos no mesmo quadro são somados. `events` registra contexto como chuva, população, reflexo, sombras, carga de desenho e mudança de escala. `unfinished` indica um callback sem intervalo seguinte na hora da exportação.
+- `gpuMs` usa o temporizador assíncrono WebGL com `?fps=1` ou `?profile=1`, quando suportado. Mede o conjunto de passes gráficos e pode ser nulo. Não some CPU e GPU. A maior parcela é uma pista. `unattributedMs` é o saldo do intervalo entre animações após descontar o callback. O navegador não revela a causa exata de toda espera.
+- Para comparar a compactação extra das plantas na câmera do reflexo, use `?fps=1&mirrorCull=1` no Éden. A opção experimental ficou desligada por padrão após aumento do tempo de quadro no teste por software.

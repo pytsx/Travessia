@@ -1,3 +1,4 @@
+import { checkDiagnostics } from '../../../tools/check-diagnostics.mjs'
 import { checkLookTurn } from '../../../tools/check-look.mjs'
 import { checkPost } from '../../../tools/check-post.mjs'
 import { chromium } from 'playwright-core'
@@ -79,6 +80,7 @@ try {
     if (!document.querySelector('[data-travessia-fps]').hidden) throw Error('F8')
   })
   await checkLookTurn(page, 'view')
+  await checkDiagnostics(page, 'divina-comedia')
   await wait(() => lab.audio.space?.room === 0.035)
   await checkLook()
   // Stop on the actual interaction prompt. The guide moves independently,

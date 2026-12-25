@@ -1,3 +1,4 @@
+import { monitor } from '@travessia/engine'
 import { Display } from '@travessia/engine/graphics'
 import { boom } from './camera.js'
 import * as T from '@travessia/engine/three'
@@ -334,10 +335,16 @@ export class View {
     this.age += dt
     const t = this.age,
       g = this.game
+    monitor.event('mapa', g.i)
+    monitor.event('inimigos', g.mobs.length)
+    monitor.event('chuva', g.climate.state.rain)
     this.camera(dt, film)
     this.effects(dt)
+    monitor.mark('câmera e efeitos')
     this.animateLevel(t, dt, this.cam)
+    monitor.mark('cenário')
     this.cast.draw(t, this.cam, this.outside, speakFace, jaw)
+    monitor.mark('personagens')
     const showHands = !this.outside && !film && g.mode === 'play'
     if (showHands) {
       this.hands(g.p, t)
