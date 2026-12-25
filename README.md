@@ -13,7 +13,7 @@ Jogo curto de fantasia em primeira pessoa para teclado e mouse. A travessia cond
 2. Extraia o ZIP e abra **index.html** no Chrome ou Edge com WebGL 2 e aceleração gráfica ativos. Tudo roda localmente a partir desse arquivo. O computador pode ficar sem internet.
 3. Escolha **Campanha** para seguir a narrativa ou **Modo livre** para escolher qualquer região. Informe um nome e uma das três dificuldades.
 
-Se o mouse ficar solto, clique na área de jogo. Também é possível arrastar o mouse ou usar as setas. No menu de opções, o perfil Leve reduz a resolução interna, Equilibrado é o padrão e Alto habilita sombras dinâmicas. Há opções de sensibilidade, campo de visão, movimento da câmera, som e dicas.
+Mova o mouse para olhar em todas as direções, sem pressionar botões. Quando a captura do cursor estiver indisponível, encoste na borda da janela para continuar girando. As setas também funcionam. No menu de opções, o perfil Leve reduz a resolução interna, Equilibrado é o padrão e Alto habilita sombras dinâmicas. Há opções de sensibilidade, campo de visão, movimento da câmera, som e dicas.
 
 ## Controles
 
@@ -42,13 +42,13 @@ Se o mouse ficar solto, clique na área de jogo. Também é possível arrastar o
 
 ## Voz, arte e execução
 
-Virgílio e Beatriz têm falas pré-gravadas em português brasileiro. Nos diálogos personalizados, regras locais selecionam as frases a partir do nome, vitórias individuais e dos guias, mortes, estilo de combate, estrelas e decisões. A síntese em português roda em um Web Worker com meSpeak e seu dicionário embutido. O timbre sintético difere da dublagem. As conversas têm opções escritas. Não há chat aberto, reconhecimento de voz nem envio do nome para serviços externos.
+Virgílio e Beatriz têm falas pré-gravadas em português brasileiro. Nos diálogos personalizados, regras locais selecionam as frases a partir do nome, vitórias individuais e dos guias, mortes, estilo de combate, estrelas e decisões. Um Web Worker sintetiza as falas com Piper Faber em português brasileiro, ONNX Runtime e WebAssembly. Os personagens compartilham um modelo com variações de velocidade e altura. A primeira fala pode demorar alguns segundos. O timbre sintético difere da dublagem. As conversas têm opções escritas. Não há chat aberto, reconhecimento de voz nem envio do nome para serviços externos.
 
-O jogo usa Three.js e WebGL 2. A simulação dá passos fixos de 1/60 s, com gravidade, inércia, colisões por volumes circulares, deslizamento e projéteis. Os personagens têm animações procedurais e lógica de comportamento por estados. Os modelos são estilizados. Geometrias repetidas são desenhadas em instâncias. As três trilhas instrumentais variam conforme a região e o combate. Os efeitos, a dublagem, os retratos, os materiais e os panoramas foram produzidos para este projeto com ferramentas de IA. Não há serviços remotos em tempo de jogo.
+O jogo usa Three.js e WebGL 2. A simulação dá passos fixos de 1/60 s, com gravidade, inércia, colisões por volumes circulares, deslizamento e projéteis. Os personagens têm animações procedurais e lógica de comportamento por estados. Os modelos são estilizados. Os cinco rostos usam malhas anatômicas com 468 vértices, pálpebras móveis e mandíbula animada pela intensidade da voz. Geometrias repetidas são desenhadas em instâncias. As três trilhas instrumentais variam conforme a região e o combate. Os efeitos, a dublagem, os retratos, os materiais e os panoramas foram produzidos para este projeto com ferramentas de IA. Não há serviços remotos em tempo de jogo.
 
 ## Compilar e testar
 
-Use Node.js 24 e npm na pasta do projeto. A instalação inicial de dependências requer rede.
+Use Node.js 24 e npm na pasta do projeto. A instalação inicial de dependências e o primeiro build requerem rede. O build usa curl para obter o modelo Faber, valida seu SHA-256 e reutiliza .cache/faber.onnx. A distribuição guarda pesos em blocos de 8 bits, expandidos para float32 no worker.
 
 ```sh
 npm ci
@@ -74,4 +74,4 @@ A suíte de lógica percorre os oito capítulos a pé, simula combates, testa os
 | src/main.js · src/index.html · src/game.css | Interface, entradas e cenas |
 | tools/build.mjs | Empacotamento do HTML autônomo |
 
-Os avisos de terceiros estão em [docs/licencas](docs/licencas) e no menu Créditos. Three.js é distribuído sob MIT. As fontes Cinzel e Inter usam a SIL Open Font License. O sintetizador separado usa [meSpeak 2.0.2](https://www.npmjs.com/package/mespeak/v/2.0.2), derivado de [speak.js](https://github.com/kripken/speak.js) e [eSpeak](https://espeak.sourceforge.net/), sob GPL. A versão dos módulos, seus endereços e verificações de integridade estão no package-lock.json. O código de integração do sintetizador fica em src/voz.worker.js.
+Os avisos de terceiros estão em [docs/licencas](docs/licencas) e no menu Créditos. Three.js é distribuído sob MIT. As fontes Cinzel e Inter usam a SIL Open Font License. A malha base do MediaPipe usa Apache 2.0. O worker integra Piper WASM, eSpeak NG (GPL v3 ou posterior) e ONNX Runtime. Veja as [fontes e atribuições](docs/licencas/Componentes.txt). A licença do meSpeak se aplica à versão 1.0.

@@ -43,7 +43,6 @@ let game = null,
   previous = null,
   paused = false,
   skipUntil = 0,
-  drag = false,
   lockOK = false
 let caption = null,
   notice = 0,
@@ -52,7 +51,9 @@ let caption = null,
   levelStart = 0,
   saved = true,
   building = false
-let lockTime = 0
+let lockTime = -Infinity,
+  edgeX = 0,
+  edgeY = 0
 let keys = {},
   left = false,
   right = false
@@ -106,7 +107,9 @@ function paragraph(text, cls = '') {
 }
 function clearControls() {
   keys = {}
-  left = right = drag = false
+  left = right = false
+  edgeX = edgeY = 0
+  canvas.style.cursor = ''
 }
 function release() {
   lockOK = false
@@ -114,6 +117,8 @@ function release() {
   if (document.pointerLockElement === canvas) document.exitPointerLock()
 }
 function lock() {
+  canvas.style.cursor = 'none'
+  edgeX = edgeY = 0
   if (document.pointerLockElement === canvas || !canvas.requestPointerLock) return
   try {
     canvas.requestPointerLock()?.catch(() => {})
@@ -297,7 +302,7 @@ function controls(back) {
   for (const [a, b] of list)
     grid.insertAdjacentHTML('beforeend', '<div class="row">' + a + '<kbd>' + b + '</kbd></div>')
   paragraph(
-    'Defenda no instante do golpe para atordoar o inimigo. A espada recupera magia. Pule ou saia dos círculos antes da explosão. Se o navegador não prender o cursor, arraste o mouse para olhar.',
+    'Defenda no instante do golpe para atordoar o inimigo. A espada recupera magia. Pule ou saia dos círculos antes da explosão. Mova o mouse para olhar. Se o cursor ficar livre, encoste na borda para continuar girando.',
     'muted',
   )
   button('Voltar', back, true)
@@ -351,7 +356,7 @@ function credits() {
     'Adaptação livre da obra de Dante Alighieri. Os confrontos e o Eco foram criados para esta jornada. O texto das falas é original.',
   )
   paragraph(
-    'Motor 3D Three.js · Síntese embarcada meSpeak / eSpeak · Tipos Cinzel e Inter. Ilustrações, trilha, efeitos e vozes produzidos com IA.',
+    'Motor 3D Three.js · Síntese embarcada Piper Faber · ONNX Runtime · MediaPipe · Tipos Cinzel e Inter. Ilustrações, trilha, efeitos e vozes produzidos com IA.',
     'muted',
   )
   button('Obra e capítulos', () => {
@@ -449,7 +454,7 @@ function resume() {
   else film.last = performance.now()
   show('hud', !film)
   show('movie', !!film)
-  if (!film) lock()
+  lock()
   if (caption) show('sub')
   skipUntil = performance.now() + 160
 }
@@ -560,8 +565,9 @@ async function begin(data) {
   if (building) return
   building = true
   close()
+  clearControls()
+  lock()
   audio.start()
-  release()
   show('home', false)
   show('top', false)
   show('loading')
@@ -586,7 +592,8 @@ function buildLevel() {
   show('loading')
   paused = false
   close()
-  release()
+  clearControls()
+  lock()
   audio.start()
   audio.silence()
   caption = null
@@ -610,8 +617,8 @@ function buildLevel() {
   })
 }
 function cinema(exit = false) {
-  release()
   clearControls()
+  lock()
   const lines = exit ? [game.i === 4 ? 'v10' : 'b6'] : game.region.scene
   film = { lines, exit, part: 0, progress: 0, elapsed: 0, last: performance.now() }
   show('hud', false)
@@ -790,31 +797,47 @@ addEventListener('keyup', (e) => {
 })
 canvas.oncontextmenu = (e) => e.preventDefault()
 canvas.onmousedown = (e) => {
+  if (film && !menu && !building && e.button === 0) {
+    endFilm()
+    return
+  }
   if (!canPlay()) return
   if (document.pointerLockElement !== canvas) lock()
-  drag = true
   if (e.button === 0) left = true
   if (e.button === 2) right = true
 }
 addEventListener('mouseup', (e) => {
   if (!e.button) left = false
   if (e.button === 2) right = false
-  drag = left || right
+})
+// Keep looking even when the host refuses Pointer Lock. At the edge of a
+// finite viewport continue turning until the cursor moves back inwards.
+canvas.addEventListener('mouseleave', () => {
+  edgeX = edgeY = 0
 })
 addEventListener('mousemove', (e) => {
-  if (!canPlay() || (!drag && document.pointerLockElement !== canvas)) return
+  if (!canPlay()) return
+  const locked = document.pointerLockElement === canvas
+  if (!locked && e.target !== canvas) return
   if (
-    performance.now() - lockTime < 175 ||
-    Math.abs(e.movementY) > innerHeight * 0.4 ||
-    Math.abs(e.movementX) > innerWidth * 0.44
+    performance.now() - lockTime < 210 &&
+    (Math.abs(e.movementY) > innerHeight * 0.32 || Math.abs(e.movementX) > innerWidth * 0.32)
   )
     return
   const p = game.p
   p.yaw += e.movementX * 0.0023 * settings.sensitivity
   p.pitch = clamp(p.pitch - e.movementY * 0.0023 * settings.sensitivity, -1.25, 1.25)
+  const edge = (v, end) => (v < 6 ? -1 : v > end - 7 ? 1 : 0)
+  edgeX = locked ? 0 : edge(e.clientX, innerWidth)
+  edgeY = locked ? 0 : edge(e.clientY, innerHeight)
 })
 document.onpointerlockchange = () => {
   if (document.pointerLockElement === canvas) {
+    if (menu || (!game && !building)) {
+      release()
+      return
+    }
+    edgeX = edgeY = 0
     lockOK = true
     lockTime = performance.now()
   } else if (lockOK && canPlay()) {
@@ -847,8 +870,8 @@ function frame(now) {
         attack: left || keys.KeyJ,
         block: right || keys.KeyK,
         fire: keys.KeyF,
-        look: (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0),
-        tilt: (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0),
+        look: edgeX * settings.sensitivity + (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0),
+        tilt: -edgeY * settings.sensitivity + (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0),
       }
       acc += dt
       while (acc >= 1 / 60) {
@@ -857,7 +880,7 @@ function frame(now) {
       }
     }
     if (game && !building) {
-      view.draw(dt, film, caption && audio.speaking ? caption.face : -1)
+      view.draw(dt, film, audio.speaking ? audio.speaker : -1, audio.jaw())
       if (canPlay()) hud(dt, now)
     }
   }

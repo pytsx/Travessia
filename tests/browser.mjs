@@ -43,6 +43,33 @@ try {
   assert.ok(Math.abs(state[0]) < 0.2, 'Câmera desviou ao capturar cursor')
   assert.ok(state[1] > 1, 'Sem fala dinâmica')
   console.log('Cena e nome sintetizado', state)
+  assert.equal(await page.evaluate(() => lab.audio.current.buffer.sampleRate), 22050)
+  const checkLook = async () =>
+    assert.ok(
+      await page.evaluate(() => {
+        const p = lab.game.p,
+          { yaw, pitch } = p
+        const move = (dx, dy) =>
+          document
+            .querySelector('#world')
+            .dispatchEvent(
+              new MouseEvent('mousemove', {
+                bubbles: true,
+                buttons: 0,
+                movementX: dx,
+                movementY: dy,
+                clientX: 350,
+                clientY: 250,
+              }),
+            )
+        move(45, -40)
+        const ok = p.yaw > yaw && p.pitch > pitch
+        move(-45, 40)
+        return ok && Math.abs(p.yaw - yaw) < 1e-6 && Math.abs(p.pitch - pitch) < 1e-6
+      }),
+      'Olhar com o mouse sem botão',
+    )
+  await checkLook()
   await page.keyboard.down('w')
   await wait(() => lab.game.p.z < 15.55)
   await page.keyboard.up('w')
@@ -68,6 +95,9 @@ try {
   assert.equal(await page.evaluate(() => lab.game.data.name), 'Lívia')
   await key('p')
   await click('Voltar ao menu')
+  await page.evaluate(() => {
+    document.querySelector('#world').requestPointerLock = undefined
+  })
   await click('Modo livre')
   await click('Escolher destino')
   assert.equal(await page.locator('.card:enabled').count(), 8)
@@ -81,6 +111,7 @@ try {
       () => lab.game.data.free && lab.game.boss.kind === 'Carcereiro' && !lab.game.target,
     ),
   )
+  await checkLook()
   await key('m')
   await page
     .locator('.card')

@@ -1,0 +1,55 @@
+MediaPipe Face Mesh · Copyright The MediaPipe Authors · Apache License 2.0
+https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj
+A malha foi convertida para JSON com novos mapas UV por personagem, gerados com Face Landmarker. A abertura da boca e as animações são calculadas no jogo.
+
+Faber medium · Piper pt_BR · pesos comprimidos em blocos para distribuição local
+https://huggingface.co/rhasspy/piper-voices/tree/main/pt/pt_BR/faber/medium
+# Model card for faber (medium)
+
+* Language: pt_BR (Portuguese, Brazil)
+* Speakers: 1
+* Quality: medium
+* Samplerate: 22,050Hz
+
+## Dataset
+
+* URL: https://github.com/OHF-Voice/voice-datasets
+* License: CC0
+
+## Training
+
+Finetuned from the U.S. English hifi_tts_92 base model (medium quality; the voice of Cori Samuel, Hi-Fi TTS reader 92), with MRD and SDP.
+
+Default inference settings are noise_scale 0.5 and noise_w 0.333.
+
+Requires Piper 1.5 or higher.
+
+Fonemização no worker de voz
+eSpeak NG · GPL v3 ou posterior · https://github.com/espeak-ng/espeak-ng
+Piper Phonemize · https://github.com/rhasspy/piper-phonemize
+Piper WASM 1.0.0 · https://github.com/diffusion-studio/piper-wasm
+ONNX Runtime Web 1.22.0 · https://github.com/microsoft/onnxruntime
+O build integra o carregador WASM ao worker sem caminhos externos. Código e dependências em https://github.com/pytsx/divina-comedia
+
+MIT License
+Copyright (c) Michael Hansen
+Copyright (c) Konstantin Paulus / Diffusion Studio
+Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

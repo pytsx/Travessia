@@ -1,3 +1,4 @@
+import anatomy from '../assets/anatomia.json'
 import * as T from 'three'
 import { group, PI } from './arte.js'
 import { ground, clamp } from './mundo.js'
@@ -197,33 +198,155 @@ function beast(a, root, m) {
     body.position.z = swing * 0.4
   }
 }
-function face(a, head, id) {
-  // Surface profile with rounded temples, brows, mouth, chin and protruding nose.
-  const geo = new T.PlaneGeometry(1, 1, 26, 30),
-    pos = geo.attributes.position
-  for (let j = 0; j < pos.count; j++) {
-    const u = pos.getX(j) * 2,
-      v = pos.getY(j) * 2
-    const nose = 0.032 * Math.exp(-u * u * 73 - (v - 0.054) ** 2 * 12)
-    const brow = 0.009 * Math.exp(-((v - 0.41) ** 2) * 65)
-    const lip = 0.012 * Math.exp(-((v + 0.35) ** 2) * 86 - u * u * 5)
-    pos.setXYZ(
-      j,
-      u * 0.151 * (1 - 0.28 * v * v),
-      v * 0.165,
-      0.168 * Math.sqrt(Math.max(0.01, 1 - u * u)) * (1 - 0.42 * v * v) + nose + brow + lip,
-    )
+function face(a, head, id, robe, trim) {
+  const mesh = a.mesh.bind(a)
+  head.position.y += 0.057
+  head.scale.set(1.08, 0.92, 0.94)
+  const hair = ['#33221c', '#673918', '#a59482', '#311b18', '#dbccab'][id]
+  mesh(head, 'ball', hair, 0, 0.011, -0.04, 0.129, 0.168, 0.121)
+  mesh(head, 'ball', '#31191a', 0, -0.058, 0.078, 0.048, 0.031, 0.036)
+  // Draped hood, with a recessed lining and a raised hem around the opening.
+  const rim = [],
+    pos = [],
+    tri = []
+  for (let i = 0; i <= 48; i++) {
+    const t = (i * 2 * PI) / 48,
+      x = Math.sin(t),
+      y = Math.cos(t)
+    const arch = 0.129 + 0.014 * y + 0.012 * Math.abs(x)
+    for (let j = 0; j <= 12; j++) {
+      const q = j / 12,
+        fold = Math.sin(12 * t + q * 2) * 0.004
+      const r = Math.sin(q * PI) * 0.045 + fold - q * q * 0.117
+      const v = new T.Vector3(
+        x * (arch + r),
+        y * (0.19 + r) + 0.01 - q * 0.04,
+        0.084 + 0.037 * y - q * 0.31 + fold,
+      )
+      if (!j) rim.push(v)
+      pos.push(...v.toArray())
+      const k = i * 13 + j
+      if (i && j) tri.push(k - 14, k - 1, k, k - 14, k, k - 13)
+    }
   }
+  const hood = new T.BufferGeometry()
+  hood.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  hood.setIndex(tri)
+  hood.computeVertexNormals()
+  const fabric = a.mat(robe).clone()
+  fabric.side = T.DoubleSide
+  hood.setAttribute(
+    'uv',
+    new T.Float32BufferAttribute(
+      pos.flatMap((v, i) => (i % 3 === 0 ? [v * 2 + 0.5, pos[i + 1] * 2 + 0.5] : [])),
+      2,
+    ),
+  )
+  mesh(head, hood, fabric, 0, 0, 0)
+  const path = new T.CatmullRomCurve3(rim.slice(0, -1), true)
+  mesh(head, new T.TubeGeometry(path, 72, 0.012, 8, true), robe, 0, 0, 0)
+  mesh(head, new T.TubeGeometry(path, 72, 0.0026, 5, true), trim, 0, 0, 0.011)
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 7; i++) {
+      const u = i / 6
+      mesh(
+        head,
+        'ball',
+        hair,
+        side * (0.11 - 0.084 * u * u),
+        0.022 + u * 0.119,
+        0.051 + 0.041 * u,
+        0.025,
+        0.052,
+        0.029,
+      ).rotation.z = side * (u + 0.12)
+      if (id === 0 || id === 4)
+        mesh(
+          head,
+          'ball',
+          trim,
+          side * (0.125 - 0.087 * u * u),
+          0.041 + u * 0.106,
+          0.083 + 0.03 * u,
+          0.009,
+          0.027,
+          0.006,
+        ).rotation.z = side * (u + 0.55 + (i % 2) * 0.7)
+    }
+  }
+  const geo = new T.BufferGeometry()
+  const coords = new T.Float32BufferAttribute(
+    anatomy.points.flatMap(([x, y, z]) => [x * 0.016, y * 0.016, z * 0.017]),
+    3,
+  )
+  geo.setAttribute('position', coords)
+  geo.setAttribute('uv', new T.Float32BufferAttribute(anatomy.uv[id].flat(), 2))
+  const inner = new Set([
+    78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95,
+  ])
+  const tris = []
+  for (let i = 0; i < anatomy.indices.length; i += 3) {
+    const f = anatomy.indices.slice(i, i + 3)
+    if (!f.every((k) => inner.has(k))) tris.push(...f)
+  }
+  geo.setIndex(tris)
   geo.computeVertexNormals()
-  const tex = a.tex.cast[id]
-  const material = new T.MeshPhongMaterial({
-    map: tex,
-    emissiveMap: tex,
-    emissive: 0x666666,
-    shininess: 9,
-    specular: 0x141210,
+  const skin = new T.MeshPhongMaterial({
+    map: a.tex.cast[id],
+    color: new T.Color(1.28, 1.24, 1.23),
+    shininess: 18,
+    specular: 0x171310,
   })
-  return a.mesh(head, geo, material, 0, 0, 0.034)
+  mesh(head, geo, skin, 0, 0.006, 0.054)
+  // Close the relaxed mouth and give the upper eyelids room to blink.
+  for (const [upper, lower] of [
+    [191, 95],
+    [80, 88],
+    [81, 178],
+    [82, 87],
+    [13, 14],
+    [312, 317],
+    [311, 402],
+    [310, 318],
+    [415, 324],
+  ]) {
+    coords.setY(lower, coords.getY(upper) - 0.0005)
+  }
+  const glints = [-1, 1].map((s) =>
+    mesh(head, 'ball', '!#fcdfb6', s * 0.051 - 0.002, 0.049, 0.121, 0.0015),
+  )
+  const original = coords.array.slice()
+  const lids = [
+    [161, 163],
+    [160, 144],
+    [159, 145],
+    [158, 153],
+    [157, 154],
+    [173, 155],
+    [388, 390],
+    [387, 373],
+    [386, 374],
+    [385, 380],
+    [384, 381],
+    [398, 382],
+  ]
+  const jaw = anatomy.points
+    .map(([x, y], i) => [i, clamp((-y - 4.02) * 2, 0, 1) * (0.54 + 0.46 * Math.exp(-x * x * 0.25))])
+    .filter(([, w]) => w)
+  let last = 0,
+    blink = 0
+  return (t, amount) => {
+    const close = clamp(1 - Math.abs(((t + id * 0.7) % 4.2) - 2.4) * 10, 0, 1)
+    if (last === amount && blink === close) return
+    last = amount
+    blink = close
+    for (const light of glints) light.visible = close < 0.35
+    for (const [i, w] of jaw) coords.setY(i, original[i * 3 + 1] - 0.014 * w * amount)
+    for (const [i, j] of lids)
+      coords.setY(i, T.MathUtils.lerp(original[i * 3 + 1], original[j * 3 + 1], close))
+    coords.needsUpdate = true
+    geo.computeVertexNormals()
+  }
 }
 function humanoid(a, root, m) {
   const enemy = m.kind !== 'friend',
@@ -279,7 +402,7 @@ function humanoid(a, root, m) {
       }
     }
     arms.push(arm)
-    mesh(head, 'ball', robe, s * 0.135, -0.03, -0.013, 0.053, 0.202, 0.163)
+    if (enemy) mesh(head, 'ball', robe, s * 0.135, -0.03, -0.013, 0.053, 0.202, 0.163)
     if (enemy) {
       a.beam(head, [0.129 * s, 0.065, 0], [s * 0.314, 0.47, -0.14], 0.081, trim, 'spike')
       a.glow(head, '#ff4514', s * 0.049, 0.041, 0.216, 0.137)
@@ -294,9 +417,18 @@ function humanoid(a, root, m) {
         )
     }
   }
-  mesh(head, 'ball', robe, 0, 0.012, -0.012, 0.193, 0.231, 0.19)
-  const edge = mesh(head, 'band', trim, 0, 0.016, 0.065, 0.165, 0.19, 0.139)
-  edge.rotation.x = -0.095
+  if (enemy) {
+    mesh(head, 'ball', armor, 0, 0.01, -0.012, 0.193, 0.231, 0.19)
+    mesh(head, 'diamond', trim, 0, 0, 0.17, 0.041, 0.17, 0.062)
+    for (const side of [-1, 1]) {
+      mesh(head, 'ball', '!#ff742b', side * 0.065, 0.031, 0.166, 0.047, 0.012, 0.02).rotation.z =
+        side * 0.34
+      mesh(head, 'diamond', trim, side * 0.074, 0.073, 0.15, 0.114, 0.042, 0.043).rotation.z =
+        side * 0.34
+      mesh(head, 'diamond', armor, side * 0.073, -0.071, 0.139, 0.085, 0.141, 0.052).rotation.z =
+        -side * 0.28
+    }
+  }
   for (const s of [-1, 1]) {
     a.beam(body, [s * 0.13, 0.65, 0.158], [s * 0.215, 0.5, 0.153], 0.047, robe, 'rod')
     a.beam(body, [s * 0.23, 0.52, 0.116], [s * 0.08, 0.13, 0.21], 0.024, trim, 'rod')
@@ -307,16 +439,7 @@ function humanoid(a, root, m) {
     mesh(body, 'limb', robe, 0, -0.34, 0, 0.365, 0.82, 0.275)
     mesh(body, 'rod', trim, 0, -0.742, 0, 0.367, 0.018, 0.278)
   }
-  const mask = face(a, head, id)
-  const verts = mask.geometry.attributes.position
-  const initial = verts.array.slice()
-  const lips = []
-  for (let k = 0; k < verts.count; k++) {
-    const x = verts.getX(k),
-      y = verts.getY(k)
-    if (Math.abs(x) < 0.062 && y < -0.038 && y > -0.108)
-      lips.push([k, Math.exp(-x * x * 820 - (y + 0.069) ** 2 * 3300)])
-  }
+  const animateFace = enemy ? null : face(a, head, id, robe, trim)
   const halo = mesh(
     head,
     'ring',
@@ -341,11 +464,7 @@ function humanoid(a, root, m) {
     mesh(head, 'spike', trim, 0, 0.31, 0, 0.068, 0.42, 0.065)
   }
   return (t, swing, step, speaking) => {
-    if (!enemy) {
-      const speech = speaking ? 0.0036 * (1 + Math.sin(t * 24) * Math.cos(t * 4)) : 0
-      for (const [k, weight] of lips) verts.setY(k, initial[k * 3 + 1] - speech * weight)
-      verts.needsUpdate = true
-    }
+    animateFace?.(t, speaking || 0)
     const breath = Math.sin(t * 2.65 + m.x) * 0.013
     body.position.y = 0.945 + breath + Math.abs(step) * 0.041
     body.rotation.x = m.wind > 0 ? -0.22 : swing * 0.29

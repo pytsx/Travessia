@@ -49,14 +49,20 @@ export class AudioDirector {
       }
       const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }))
       this.worker = new Worker(url)
-      URL.revokeObjectURL(url)
+      this.worker.postMessage({ init: document.querySelector('#neural').textContent })
+      this.meter = c.createAnalyser()
+      this.meter.fftSize = 512
+      this.samples = new Float32Array(512)
+      this.worker.addEventListener('message', () => URL.revokeObjectURL(url), { once: true })
       this.worker.onmessage = async ({ data }) => {
         if (data.id !== this.token) return
         if (data.error) {
+          this.silence()
           console.error('Síntese', data.error)
           return
         }
-        const buffer = await c.decodeAudioData(data.buffer)
+        const buffer = c.createBuffer(1, data.pcm.length, 22050)
+        buffer.copyToChannel(data.pcm, 0)
         if (data.id === this.token) this.voice(buffer, 0, buffer.duration, true)
       }
     }
@@ -134,7 +140,15 @@ export class AudioDirector {
   voice(buffer, offset, duration, dynamic) {
     const id = this.token
     this.played[dynamic ? 'dynamic' : 'recorded']++
-    this.current = this.play(buffer, offset, duration, dynamic ? 0.64 : 1.5, 1, true)
+    this.current = this.play(
+      buffer,
+      offset,
+      duration,
+      dynamic ? 0.96 : 1.5,
+      dynamic ? [0.97, 1.13, 0.92, 1.09, 1, 0.89][this.speaker] || 1 : 1,
+      !dynamic,
+    )
+    this.current.connect(this.meter)
     this.speaking = true
     this.volume()
     this.current.onended = () => {
@@ -144,17 +158,26 @@ export class AudioDirector {
       }
     }
   }
+  jaw() {
+    if (!this.speaking || !this.current) return 0
+    this.meter.getFloatTimeDomainData(this.samples)
+    let power = 0
+    for (const v of this.samples) power += v * v
+    return Math.min(1, Math.sqrt(power / this.samples.length) * 9)
+  }
   say(line, speaker) {
     this.silence()
     if (!this.ctx || !this.settings.voices || !this.settings.vol) return
     const id = this.token,
       clip = recordings[line]
+    this.speaker = speaker
     if (clip) {
       const [who, offset, duration] = clip
       this.clips[who].then((buf) => {
         if (id === this.token) this.voice(buf, offset, duration, false)
       })
     } else {
+      this.speaking = true
       this.worker.postMessage({ id, text: line, speaker })
     }
   }

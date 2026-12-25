@@ -226,14 +226,14 @@ export class View {
       side: Math.sign(turn(g.p.yaw, angle(g.p, o))),
     }
   }
-  draw(dt, film, speakFace) {
+  draw(dt, film, speakFace = -1, jaw = 0) {
     this.age += dt
     const t = this.age,
       g = this.game,
       gl = this.gl
     this.camera(dt, film)
     this.animateLevel(t, dt, this.cam)
-    for (const { run, m } of this.models) run(t, m.face === speakFace)
+    for (const { run, m } of this.models) run(t, m.face === speakFace ? jaw : 0)
     this.effects(dt)
     this.hands(g.p, t)
     this.animateActors()
