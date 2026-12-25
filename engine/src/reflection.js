@@ -1,3 +1,4 @@
+import { selectScenery, hasScenery } from './scenery.js'
 import { daylightFor } from './daylight.js'
 import * as T from 'three'
 
@@ -105,6 +106,7 @@ export function mirror(scene, mesh, uniforms, plane) {
       gl.setRenderTarget(target)
       gl.setClearColor(0, 0)
       gl.clear()
+      selectScenery(scene, camera)
       gl.render(scene, camera)
       uniforms.mirrorActive.value = 1
       mesh.userData.captures++
@@ -132,7 +134,7 @@ export function renderWorld(scene, gl, camera, quality) {
     light = daylightFor(scene)
   const auto = scene.matrixWorldAutoUpdate
   try {
-    if (entries?.size || light) {
+    if (entries?.size || light || hasScenery(scene)) {
       if (auto) {
         scene.updateMatrixWorld()
         scene.matrixWorldAutoUpdate = false
@@ -143,6 +145,7 @@ export function renderWorld(scene, gl, camera, quality) {
       light?.main(gl)
     }
     gl.clear()
+    selectScenery(scene, camera)
     gl.render(scene, camera)
   } finally {
     scene.matrixWorldAutoUpdate = auto

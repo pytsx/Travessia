@@ -1,4 +1,9 @@
-import { daylight, pointLightVolumes, hullGeometry } from '@travessia/engine/graphics'
+import {
+  staticScenery,
+  daylight,
+  pointLightVolumes,
+  hullGeometry,
+} from '@travessia/engine/graphics'
 import { skyDome } from './ceu.js'
 import { flora } from './flora.js'
 import { landscape } from './paisagem.js'
@@ -399,6 +404,7 @@ export function makeLevel(scene, a, game, quality) {
       (n * PI) / 4
   a.glow(relic, '#66cbff', 0, 0, 0, 3.4, 0.98)
   a.instance(env)
+  staticScenery(scene, env)
   const lights = Array.from({ length: high ? 3 : 2 }, () => {
     const l = new T.PointLight(flame, 13, 8, 1.7)
     scene.add(l)

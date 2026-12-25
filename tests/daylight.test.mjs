@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from '@travessia/engine/three'
 import {
   daylight,
+  staticScenery,
   dispose,
   Display,
   atmosphereDome,
@@ -163,5 +164,36 @@ test('Vegetação estática preserva profundidade e independe da visão principa
   draw(2.001)
   assert.equal(bakes, 3)
   assert.equal(blits, 4)
+  dispose(scene)
+})
+test('Cada câmera seleciona suas próprias instâncias a partir da malha completa', () => {
+  const { gl, cam } = setup()
+  const scene = new T.Scene()
+  const root = new T.Group()
+  root.position.x = 10
+  const objects = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshLambertMaterial(), 12)
+  objects.castShadow = true
+  root.add(objects)
+  scene.add(root)
+  const m = new T.Matrix4()
+  for (let i = 0; i < 12; i++)
+    objects.setMatrixAt(i, m.makeTranslation(-10, 0, i < 6 ? -10 - i : 10 + i))
+  staticScenery(scene, root)
+  assert.throws(() => staticScenery(scene, root))
+  assert.ok(objects.userData.staticShadow)
+  cam.position.set(0, 0, 0)
+  const view = (sign) => {
+    cam.lookAt(0, 0, sign)
+    Display.prototype.present.call({ gl, cam, quality: 1 }, scene)
+    assert.equal(objects.count, 6)
+    for (let i = 0; i < 6; i++) {
+      objects.getMatrixAt(i, m)
+      assert.equal(Math.sign(m.elements[14]), sign)
+      assert.equal(m.elements[12], -10)
+    }
+  }
+  view(-1)
+  view(1)
+  view(-1)
   dispose(scene)
 })

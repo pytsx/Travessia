@@ -114,3 +114,5 @@ dispose(scene)
 | Alta | 1536 × 1536 | 60 Hz | 240 px | 28 |
 
 O intervalo limita atualizações quando o jogo produz quadros mais rápido. Mudanças bruscas de posição, reinício do relógio e troca de direção forçam atualização. A névoa acompanha cada quadro. A área estática custa uma passagem extra ao ser reconstruída. O teste de câmera fixa mede o estado aquecido e não inclui o custo de entrada no mapa.
+
+Use `staticScenery(scene, root)` uma vez por cenário após `instance(root)`, em uma raiz imóvel. O motor inclui as malhas fixas no cache da luz. Para lotes grandes sem cor ou morph por instância, calcula esferas em coordenadas de mundo e mantém uma cópia das matrizes originais. A luz, o reflexo e a câmera principal selecionam seus próprios subconjuntos. Mantenha personagens, embarcações móveis e outros objetos animados fora dessa raiz.

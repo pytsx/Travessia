@@ -44,3 +44,4 @@ export class Display {
 }
 export { waveTexture } from './ripples.js'
 export { pointLightVolumes, splitInstances } from './lighting.js'
+export { staticScenery } from './scenery.js'
