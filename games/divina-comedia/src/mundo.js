@@ -1,3 +1,6 @@
+import { embedded } from '@travessia/engine/scene'
+import { schema } from '../schema.js'
+export const custom = embedded(schema)
 import { dist, indexObstacles, moveBody, random } from '@travessia/engine'
 export { clamp, dist, angle, turn, ground, random, blocked } from '@travessia/engine'
 import { limit, relief, newSeed } from './relevo.js'
@@ -222,6 +225,13 @@ function generate(i, seed) {
     id,
     kind: 'item',
   }))
+  const edits = i === 0 ? custom : null
+  if (edits) {
+    const ordered = edits.entities
+      .filter((e) => e.kind === 'item')
+      .sort((a, b) => Number(b.id === edits.mission.first) - Number(a.id === edits.mission.first))
+    items.splice(0, items.length, ...ordered.map(({ x, z, kind }, id) => ({ x, z, kind, id })))
+  }
   // Keep quest locations on dry land, away from the two bridge ramps.
   for (const p of items) {
     if (field.bank(p.x, p.z) < 1.8)
@@ -234,9 +244,29 @@ function generate(i, seed) {
     z: stars[i][1] * 2.6 + (rng() - 0.5) * 6,
     kind: 'star',
   }
+  if (edits) {
+    const light = edits.entities.find((e) => e.kind === 'star')
+    star.x = light.x
+    star.z = light.z
+  }
   if (field.bank(star.x, star.z) < 2) star.z = field.river(star.x) + field.radius(star.x) + 4
   const obstacles = [],
     scenery = []
+  if (edits)
+    for (const { x, z, kind, size } of edits.entities) {
+      if (kind !== 'rock' && kind !== 'torch') continue
+      const o = {
+        kind,
+        x,
+        z,
+        r: kind === 'rock' ? size : 0.42,
+        h: kind === 'rock' ? 1.3 * size : 1.95,
+        y: field.height(x, z),
+        spin: 0,
+      }
+      scenery.push(o)
+      obstacles.push(o)
+    }
   if (i === 1) obstacles.push({ kind: 'boat', x: -14, z: field.river(-14), r: 1.9 })
   const anchors = [
     exit,

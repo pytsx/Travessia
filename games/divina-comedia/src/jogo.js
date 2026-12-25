@@ -20,6 +20,7 @@ import {
 import { Mission, Waves } from './missao.js'
 import { newSeed } from './relevo.js'
 import {
+  custom,
   regions,
   names,
   marks,
@@ -79,9 +80,13 @@ export class Game {
     this.i = s.chapter = i
     s.stars ??= []
     s.seeds ??= {}
+    const edit = i === 0 ? custom : null
+    if (edit) s.seeds[i] = edit.terrain.seed
     s.seeds[i] ??= newSeed()
     const maxHealth = (s.blessing === 2 ? 135 : 100) + s.stars.length * 4
-    this.region = regions[i]
+    this.region = edit
+      ? { ...regions[i], ordered: !!edit.mission.ordered, objective: 'Acenda os faróis' }
+      : regions[i]
     const level = (this.level = s.levels[i] ??= { taken: [], dead: [], heard: false })
     const map = layout(i, s.seeds[i])
     Object.assign(this, map)
@@ -95,6 +100,7 @@ export class Game {
       indexObstacles(this.obstacles)
     }
     this.climate = climate({ hour: [23, 17, 16, 2, 7, 11, 21, 10][i], seed: this.seed })
+    if (edit) this.climate.set(edit.terrain.weather)
     const f = this.field
     this.environment = environment({
       saved: level.propSeed === this.seed ? level.props : null,

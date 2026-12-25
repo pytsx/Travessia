@@ -51,3 +51,5 @@ for (const id of wanted.length ? wanted : games) {
   write(path, html)
   console.log(path, (Buffer.byteLength(html) / 1048576).toFixed(2), 'MiB')
 }
+
+if (!testing && !wanted.length) await import('./build-studio.mjs')

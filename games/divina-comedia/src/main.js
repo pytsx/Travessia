@@ -7,7 +7,7 @@ import { castURI, skyURI, atlas } from './arte.js'
 import { icon, crest } from './icons.js'
 import { View } from './render.js'
 import { Game } from './jogo.js'
-import { dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
+import { custom, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
 import { fresh, clean, key, remember, save, memory, count } from './memoria.js'
 import { recordings } from './falas.js'
 import { AudioDirector } from './audio.js'
@@ -468,6 +468,7 @@ const items = [
   ['Opções', 'tune', () => options(home)],
   ['Créditos', 'book', credits],
 ]
+if (custom) items.splice(0, 2, ['Jogar cena', 'sword', () => begin(fresh('Dante', false))])
 const highlight = (b) => {
   for (const item of $('menu').children) item.classList.toggle('active', item === b)
 }
@@ -525,7 +526,11 @@ function pause() {
   button('Exportar diagnóstico', monitor.download)
   button('Voltar ao menu', home)
   paragraph(
-    saved ? 'Progresso salvo neste dispositivo.' : 'O navegador bloqueou o salvamento local.',
+    custom
+      ? 'Cena do Studio · sem salvamento automático.'
+      : saved
+        ? 'Progresso salvo neste dispositivo.'
+        : 'O navegador bloqueou o salvamento local.',
     'muted',
   )
 }
@@ -607,7 +612,7 @@ function dispatch(type, data) {
   if (type === 'sound') audio.effect(...data)
   if (type === 'sparks') view.sparks(data)
   if (type === 'nova') view.burst(data)
-  if (type === 'save') saved = save(data)
+  if (type === 'save') saved = custom ? true : save(data)
   if (type === 'toast') toast(data)
   if (type === 'say') say(data.line, data.face)
   if (type === 'dialog') dialogue(data)
