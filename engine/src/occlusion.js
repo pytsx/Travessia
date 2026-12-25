@@ -97,8 +97,11 @@ export class DepthPyramid {
         Math.abs(ny) * padY
     }
     const base = this.levels[0]
-    for (let y = Math.max(0, Math.ceil(top)); y + 1 <= bottom; y++) {
-      outer: for (let x = Math.max(0, Math.ceil(left)); x + 1 <= right; x++) {
+    // Restrict rasterization to valid cells; projected quads can extend far off-screen.
+    const xEnd = Math.min(128, Math.floor(right))
+    const yEnd = Math.min(64, Math.floor(bottom))
+    for (let y = Math.max(0, Math.ceil(top)); y < yEnd; y++) {
+      outer: for (let x = Math.max(0, Math.ceil(left)); x < xEnd; x++) {
         for (let j = 0; j < 12; j += 3) if (e[j] * x + e[j + 1] * y + e[j + 2] <= 0) continue outer
         const k = y * 128 + x
         base[k] = Math.min(base[k], far)
