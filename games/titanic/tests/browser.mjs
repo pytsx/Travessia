@@ -1,3 +1,4 @@
+import { checkPost } from '../../../tools/check-post.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
@@ -125,6 +126,7 @@ try {
     }),
     [1, 8, 0, true, true, true, true],
   )
+  await checkPost(page, 'sea')
   assert.deepEqual(issues, [])
   console.log(
     'Titanic offline · reflexo, nadadores, embarque, movimento, troca de alvo, câmeras, pausa e treino OK',

@@ -1,3 +1,4 @@
+import { checkPost } from '../../../tools/check-post.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
@@ -263,6 +264,7 @@ try {
     )
   })
   console.log('Tempestade no navegador, gotas e ondas sincronizadas')
+  await checkPost(page, 'view')
   assert.deepEqual(issues, [])
   console.log('Diálogo, pausa, retorno, atlas, perfis, chefes e magia offline OK')
 } finally {

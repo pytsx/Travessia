@@ -7,6 +7,12 @@ Motor 3D para navegador e duas aplicações independentes. O repositório manté
 | [Divina Comédia](games/divina-comedia/) | Oito capítulos de fantasia, exploração, combate e vozes locais | `dist/index.html` |
 | [Titanic](games/titanic/) | Navegação e resgate em primeira ou terceira pessoa | `dist/titanic.html` |
 
+## Imagem durante a partida
+
+Pressione **B** durante a partida para alternar entre a imagem com pós-processamento e a renderização direta. A escolha vale até recarregar a página. Experimente no Éden, junto à ponte, e no Titanic, olhando as luzes do navio. Espere alguns quadros para o antialiasing acumular detalhes e use **H** para observar como a exposição acompanha a mudança de luz.
+
+O efeito começa ligado em dispositivos com WebGL 2 e `EXT_color_buffer_float`. A Travessia processa a luz em HDR e gera uma imagem SDR em sRGB. A interface e as legendas ficam fora do tratamento. Em dispositivos com pouca memória de vídeo, **B** também libera os buffers adicionais.
+
 ## Clima durante a partida
 
 O céu muda aos poucos. A chuva precede a tempestade e a neblina dá lugar ao tempo aberto. As rajadas inclinam a chuva, agitam a vegetação e ampliam as ondas. Os clarões respeitam a preferência do sistema por movimento reduzido. O áudio de chuva e trovões é gerado localmente.
@@ -32,7 +38,7 @@ A [API do motor](engine/README.md) define o ciclo de vida, a física e a apresen
 | Embarcações | Geometria de casco, contato com corpos e resposta às ondas | Navios, carga, resgates e pilotagem |
 | Conteúdo | [Biblioteca comum](engine/assets/) e [licenças](engine/licenses/) | História, áudio, salvamento e condições de vitória |
 
-A versão 1.4 do motor serve à Divina Comédia 1.10 e ao Titanic 1.3. O pacote [humans](engine/src/humans.js) fornece o mesmo esqueleto para um peregrino armado e uma pessoa nadando de colete. Os jogos continuam independentes.
+A versão 1.5 do motor serve à Divina Comédia 1.11 e ao Titanic 1.4. O pacote [humans](engine/src/humans.js) fornece o mesmo esqueleto para um peregrino armado e uma pessoa nadando de colete. Os jogos continuam independentes.
 
 Uma mudança no shader de [água](engine/src/water.js) chega aos dois jogos ao recompilá-los. O rio recebe uma malha curva com profundidade variável. O oceano recebe uma malha plana e quatro componentes de onda. As águas congeladas mantêm a superfície imóvel. Os HTMLs distribuídos anteriormente permanecem independentes e precisam ser substituídos para receber atualizações.
 

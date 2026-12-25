@@ -374,6 +374,7 @@ function controls(back) {
     ['Interagir', 'E'],
     ['Atlas', 'M'],
     ['Carta da região', 'Tab'],
+    ['Pós-processamento', 'B'],
     ['Alternar clima', 'G'],
     ['Avançar 6 horas', 'H'],
     ['Pausar', 'Esc ou P'],
@@ -898,6 +899,22 @@ addEventListener('keydown', (e) => {
           : 'Avançando 6 horas · ' + Math.floor(game.climate.advance()) + 'h',
         2,
       )
+    return
+  }
+  if (k === 'KeyB') {
+    if (!e.repeat) {
+      const display = view.display
+      const enable = !display.postprocessing
+      const active = display.setPostprocessing(enable)
+      toast(
+        active
+          ? 'Pós-processamento ligado'
+          : enable
+            ? 'HDR indisponível neste dispositivo'
+            : 'Pós-processamento desligado',
+        1.8,
+      )
+    }
     return
   }
   if (k === 'KeyV') {

@@ -1,0 +1,415 @@
+import * as T from 'three'
+
+// Pixel offsets from an eight-sample sequence based on Halton (2,3). Only the final view
+// moves. The culling, shadow and water cameras retain stable projections.
+const offsets = [
+  [0.0625, -1 / 6],
+  [-0.1875, 1 / 6],
+  [0.3125, -7 / 18],
+  [-0.3125, -1 / 18],
+  [0.1875, 5 / 18],
+  [-0.0625, -5 / 18],
+  [0.4375, 1 / 18],
+  [-0.4375, 7 / 18],
+]
+const vertexShader = `
+varying vec2 uvScreen;
+void main(){
+  uvScreen=position.xy*.5+.5;
+  gl_Position=vec4(position.xy,0.,1.);
+}`
+const common = `
+varying vec2 uvScreen;
+uniform sampler2D frame;
+uniform vec2 pixel;
+float luma(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+`
+const depth = `
+uniform highp sampler2D zBuffer;
+uniform vec2 clip;
+uniform float divide;
+float rawDepth(vec2 uv){return texture2D(zBuffer,uv).x;}
+float unpackZ(float z){return (z-divide)/(1.-divide);}
+float distanceZ(float z){return clip.x/(1.-unpackZ(z)*clip.y);}
+`
+
+// Reconstruct the local tangent plane from the nearest depth on each axis.
+// Radial samples behind that plane or outside the world-space radius
+// contribute nothing. Store the centre depth for edge-aware reconstruction.
+const obscurance =
+  depth +
+  `
+uniform vec2 invFocal;
+uniform int taps;
+vec3 pointAt(vec2 uv){return vec3((uv*2.-1.)*invFocal,-1.)*distanceZ(rawDepth(uv));}
+vec3 tangent(vec3 p,vec2 delta){
+  vec3 a=pointAt(uvScreen+delta)-p, b=p-pointAt(uvScreen-delta);
+  return abs(a.z)<abs(b.z)?a:b;
+}
+void main(){
+  float z=rawDepth(uvScreen), d=distanceZ(z);
+  if(z<divide||d>45.){gl_FragColor=vec4(1.,d,0.,1.);return;}
+  vec3 p=vec3((uvScreen*2.-1.)*invFocal,-1.)*d;
+  vec3 n=cross(tangent(p,vec2(pixel.x,0.)),tangent(p,vec2(0.,pixel.y)));
+  n*=inversesqrt(max(dot(n,n),1.e-14));
+  float radius=clamp(.16+.055*d,.19,1.1);
+  vec2 screenRadius=min(vec2(.092),radius*.5/(d*invFocal));
+  float angle=6.283185*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  vec2 axis=vec2(cos(angle),sin(angle));
+  float occlusion=0.;
+  for(int i=0;i<12;i++){
+    if(i>=taps)break;
+    float r=(float(i)+.65)/float(taps);
+    vec2 uv=uvScreen+axis*screenRadius*r;
+    vec3 v=pointAt(uv)-p;
+    float v2=dot(v,v);
+    float h=(dot(n,v)-.004*d)*inversesqrt(v2+.00001);
+    occlusion+=max(0.,h-.055)*max(0.,1.-v2/(radius*radius));
+    axis=mat2(-.7374,.6755,-.6755,-.7374)*axis;
+  }
+  float ao=min(.48,occlusion*2.85/float(taps))*(1.-smoothstep(21.,45.,d));
+  gl_FragColor=vec4(1.-ao,d,0.,1.);
+}`
+
+// A small log-average meter lives on the GPU. Weight the centre, cap
+// specular outliers and adapt more slowly when entering a dark area.
+const meter = `
+uniform sampler2D lastMeter;
+uniform float dt;
+uniform bool reset;
+void main(){
+  float sum=0.,weight=0.;
+  for(int y=0;y<9;y++)for(int x=0;x<16;x++){
+    vec2 uv=(vec2(float(x),float(y))+.5)/vec2(16.,9.);
+    vec2 p=uv-.5;
+    float w=1.-1.65*dot(p,p);
+    sum+=w*log2(clamp(luma(texture2D(frame,uv).rgb),.007,1.5));
+    weight+=w;
+  }
+  float target=clamp(exp2((-2.52-sum/weight)*.36),.86,1.47);
+  float old=texture2D(lastMeter,vec2(.5)).r;
+  float a=1.-exp(-dt*(target>old?1.12:2.4));
+  gl_FragColor=vec4(reset?target:mix(old,target,a),0.,0.,1.);
+}`
+
+// Prefilter before downsampling so small highlights survive. A soft
+// threshold in linear HDR keeps diffuse midtones out of the bloom pyramid.
+const highlight = `
+vec3 selectLight(vec2 uv){
+  vec3 c=min(texture2D(frame,uv).rgb,vec3(8.));
+  float peak=max(c.r,max(c.g,c.b));
+  return c*smoothstep(.56,1.32,peak)*max(0.,1.-.46/max(.001,peak));
+}
+void main(){
+  vec2 a=pixel*vec2(1.,1.), b=pixel*vec2(-1.,1.);
+  gl_FragColor=vec4(.25*(selectLight(uvScreen+a)+selectLight(uvScreen-a)
+                        +selectLight(uvScreen+b)+selectLight(uvScreen-b)),1.);
+}`
+const blur = `
+uniform vec2 stepSize;
+void main(){
+  vec2 a=stepSize, b=vec2(a.x,-a.y);
+  vec3 c=texture2D(frame,uvScreen).rgb*4.;
+  c+=texture2D(frame,uvScreen+a).rgb+texture2D(frame,uvScreen-a).rgb;
+  c+=texture2D(frame,uvScreen+b).rgb+texture2D(frame,uvScreen-b).rgb;
+  gl_FragColor=vec4(c*.125,1.);
+}`
+
+// History is scene-linear. Reproject using the two unjittered pixel grids.
+// View depth in alpha rejects disocclusions. The neighbourhood box and
+// luminance confidence limit trails on animated actors and specular water.
+const temporal =
+  depth +
+  `
+uniform sampler2D past,aoMap;
+uniform mat4 reprojection;
+uniform float historyWeight;
+void main(){
+  vec2 uv=uvScreen;
+  float z=rawDepth(uv);
+  bool hand=z<divide;
+  float d=hand?-1.:distanceZ(z);
+  vec3 c=texture2D(frame,uv).rgb;
+  vec2 ao=texture2D(aoMap,uv).rg;
+  float shade=hand?1.:mix(ao.r,1.,smoothstep(.035,.17,abs(d-ao.g)/max(d,.01)));
+  if(historyWeight>0.){
+    vec4 prev=reprojection*vec4(uv*2.-1.,unpackZ(z)*2.-1.,1.);
+    vec2 reUV=.5+.5*prev.xy/max(.00001,prev.w);
+    if(hand)reUV=uv;
+    vec2 edge=min(reUV,1.-reUV);
+    if(min(edge.x,edge.y)>0. && (hand||prev.w>0.)){
+      vec4 saved=texture2D(past,reUV);
+      float difference=hand?abs(saved.a+1.):abs(saved.a-prev.w*d)/max(.01,prev.w*d);
+      vec3 a=texture2D(frame,uv+vec2(pixel.x,0.)).rgb;
+      vec3 b=texture2D(frame,uv-vec2(pixel.x,0.)).rgb;
+      vec3 e=texture2D(frame,uv+vec2(0.,pixel.y)).rgb;
+      vec3 f=texture2D(frame,uv-vec2(0.,pixel.y)).rgb;
+      vec3 lo=min(c,min(min(a,b),min(e,f))),hi=max(c,max(max(a,b),max(e,f)));
+      float motion=length((uv-reUV)/pixel);
+      float moving=smoothstep(.18,2.5,motion);
+      vec3 bounded=clamp(saved.rgb,lo*shade,hi*shade);
+      float change=abs(luma(saved.rgb)-luma(c)*shade)/(.085+luma(c)*shade+luma(saved.rgb));
+      // Subpixel silhouettes alternate between foreground and background
+      // depth, even at rest. Only discard them fully under parallax.
+      float reject=smoothstep(.022,.10,difference);
+      float w=historyWeight*(1.-moving*reject)*(1.-(.12+.55*moving)*smoothstep(.2,.72,change));
+      if(hand)w*=.72*(1.-reject);
+      else if(saved.a<0.)w=0.;
+      // Resolve high-contrast moving edges spatially when history is unsafe.
+      vec3 neighbours=(a+b+e+f)*.25;
+      float contrast=(luma(hi)-luma(lo))/(.05+luma(hi));
+      float edgeWeight=smoothstep(.38,.9,contrast)*(1.-w)*.46;
+      c=mix(mix(c,neighbours,edgeWeight)*shade,bounded,w);
+      shade=1.;
+    }
+  }
+  gl_FragColor=vec4(c*shade,d);
+}`
+
+// Filmic shoulder, a gentle toe and split toning. Encode the output only
+// once, after all lighting and spatial filters have run in linear space.
+const finish = `
+uniform sampler2D lightNear,lightFar,exposure;
+void main(){
+  vec2 uv=uvScreen;
+  vec3 glow=texture2D(lightNear,uv).rgb*.115+texture2D(lightFar,uv).rgb*.15;
+  vec3 c=max(vec3(0.),texture2D(frame,uv).rgb+glow)*texture2D(exposure,vec2(.5)).r;
+  float y=luma(c);
+  c*=mix(vec3(.94,.995,1.06),vec3(1.045,1.012,.965),smoothstep(.025,.56,y));
+  c=mix(vec3(luma(c)),c,1.045);
+  c=max(c,vec3(0.));
+  c=c*(2.15*c+.19)/(c*(2.15*c+.55)+.30);
+  vec2 p=uv*(1.-uv);
+  c*=.88+.12*smoothstep(0.,.78,16.*p.x*p.y);
+  gl_FragColor=vec4(c,1.);
+  #include <colorspace_fragment>
+}`
+
+function target(name, depthTexture = null, format = T.RGBAFormat) {
+  const t = new T.WebGLRenderTarget(1, 1, {
+    type: T.HalfFloatType,
+    format,
+    depthBuffer: !!depthTexture,
+    depthTexture,
+    minFilter: T.LinearFilter,
+    magFilter: T.LinearFilter,
+    generateMipmaps: false,
+  })
+  t.texture.name = name
+  return t
+}
+const uniform = (value) => ({ value })
+const texture = () => uniform(null)
+
+export function postSupported(renderer) {
+  // Both RG16F (occlusion + distance) and RGBA16F must be renderable.
+  return renderer.extensions.has('EXT_color_buffer_float')
+}
+
+function cameraCut(previous, scene, camera, overlay) {
+  return (
+    previous.scene !== scene ||
+    previous.overlay !== overlay ||
+    previous.position.distanceToSquared(camera.position) > 4 ||
+    Math.abs(previous.rotation.dot(camera.quaternion)) < 0.976 ||
+    Math.abs(previous.fov - camera.fov) > 6
+  )
+}
+
+// Reserve the front 1/16th of depth for first-person objects. No extra colour
+// buffer or destructive depth clear. Restore all camera and GL state on errors.
+function drawView(renderer, scene, camera, dx, dy, overlay, overlayCam) {
+  const context = renderer.getContext()
+  const split = overlay ? 1 / 16 : 0
+  function draw(root, eye) {
+    const p = eye.projectionMatrix.elements
+    const x = p[8],
+      y = p[9]
+    try {
+      p[8] -= dx
+      p[9] -= dy
+      eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert()
+      renderer.render(root, eye)
+    } finally {
+      p[8] = x
+      p[9] = y
+      eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert()
+    }
+  }
+  try {
+    if (overlay) context.depthRange(split, 1)
+    draw(scene, camera)
+    if (overlay) {
+      context.depthRange(0, split)
+      draw(overlay, overlayCam)
+    }
+  } finally {
+    if (overlay) context.depthRange(0, 1)
+  }
+  return split
+}
+
+export class PostProcess {
+  constructor() {
+    const geometry = new T.BufferGeometry()
+    geometry.setAttribute(
+      'position',
+      new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3),
+    )
+    this.u = {
+      frame: texture(),
+      zBuffer: texture(),
+      lastMeter: texture(),
+      past: texture(),
+      aoMap: texture(),
+      exposure: texture(),
+      lightNear: texture(),
+      lightFar: texture(),
+      pixel: uniform(new T.Vector2()),
+      invFocal: uniform(new T.Vector2()),
+      clip: uniform(new T.Vector2()),
+      divide: uniform(0),
+      taps: uniform(8),
+      stepSize: uniform(new T.Vector2()),
+      dt: uniform(0),
+      reset: uniform(true),
+      reprojection: uniform(new T.Matrix4()),
+      historyWeight: uniform(0),
+    }
+    this.passes = {}
+    for (const [name, body] of Object.entries({
+      obscurance,
+      meter,
+      highlight,
+      blur,
+      temporal,
+      finish,
+    })) {
+      this.passes[name] = new T.ShaderMaterial({
+        name: 'Travessia · ' + name,
+        uniforms: this.u,
+        vertexShader,
+        fragmentShader: common + body,
+        depthTest: false,
+        depthWrite: false,
+        blending: T.NoBlending,
+      })
+    }
+    this.triangle = new T.Mesh(geometry, this.passes.finish)
+    this.triangle.frustumCulled = false
+    this.world = target('Linear HDR', new T.DepthTexture(1, 1))
+    this.ao = target('Ambient occlusion', null, T.RGFormat)
+    this.bright = target('Highlights')
+    this.near = target('Bloom · near')
+    this.far = target('Bloom · far')
+    this.history = [target('History A'), target('History B')]
+    this.meters = [target('Exposure A'), target('Exposure B')]
+    this.viewProjection = new T.Matrix4()
+    this.previous = { position: new T.Vector3(), rotation: new T.Quaternion(), vp: new T.Matrix4() }
+    this.index = 0
+    this.reset()
+  }
+  reset() {
+    this.previous.scene = null
+    this.samples = 0
+  }
+  resize(w, h, quality) {
+    if (w === this.world.width && h === this.world.height && quality === this.quality) return
+    this.reset()
+    this.quality = quality
+    function size(t, ratio) {
+      t.setSize(Math.max(1, Math.ceil(w / ratio)), Math.max(1, Math.ceil(h / ratio)))
+    }
+    size(this.world, 1)
+    for (const t of this.history) size(t, 1)
+    size(this.ao, quality === 0 ? 3 : 2)
+    size(this.bright, 4)
+    size(this.near, 8)
+    size(this.far, 16)
+    this.u.pixel.value.set(1 / w, 1 / h)
+    this.u.taps.value = [5, 8, 12][quality]
+  }
+  present(gl, scene, cam, quality, overlay, overlayCam, drawWorld) {
+    const w = gl.domElement.width,
+      h = gl.domElement.height
+    if (!w || !h) return
+    this.resize(w, h, quality)
+    const output = gl.getRenderTarget(),
+      u = this.u,
+      prev = this.previous
+    const now = performance.now() * 0.001
+    const cut = cameraCut(prev, scene, cam, !!overlay)
+    if (cut) this.samples = 0
+    const [x, y] = offsets[this.samples % offsets.length]
+    const index = this.index,
+      history = this.history[index],
+      exposure = this.meters[index]
+    const pass = (name, dest, src) => {
+      u.frame.value = src.texture
+      gl.setRenderTarget(dest)
+      this.triangle.material = this.passes[name]
+      gl.render(this.triangle, cam)
+    }
+    try {
+      gl.setRenderTarget(this.world)
+      drawWorld(scene, gl, cam, quality, () => {
+        this.viewProjection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
+        u.divide.value = drawView(gl, scene, cam, (2 * x) / w, (2 * y) / h, overlay, overlayCam)
+      })
+      u.zBuffer.value = this.world.depthTexture
+      u.clip.value.set(cam.near, 1 - cam.near / cam.far)
+      u.invFocal.value.set(
+        1 / cam.projectionMatrix.elements[0],
+        1 / cam.projectionMatrix.elements[5],
+      )
+      pass('obscurance', this.ao, this.world)
+      u.dt.value = Math.min(0.12, Math.max(0, now - (prev.time ?? now)))
+      u.reset.value = cut
+      u.lastMeter.value = this.meters[1 - index].texture
+      pass('meter', exposure, this.world)
+      pass('highlight', this.bright, this.world)
+      u.stepSize.value.set(1.1 / this.bright.width, 1.1 / this.bright.height)
+      pass('blur', this.near, this.bright)
+      u.stepSize.value.set(1.45 / this.near.width, 1.45 / this.near.height)
+      pass('blur', this.far, this.near)
+      u.reprojection.value.copy(this.viewProjection).invert().premultiply(prev.vp)
+      u.aoMap.value = this.ao.texture
+      u.past.value = this.history[1 - index].texture
+      u.historyWeight.value = Math.min(0.84, this.samples / (this.samples + 1))
+      pass('temporal', history, this.world)
+      u.lightNear.value = this.near.texture
+      u.lightFar.value = this.far.texture
+      u.exposure.value = exposure.texture
+      pass('finish', output, history)
+      prev.position.copy(cam.position)
+      prev.rotation.copy(cam.quaternion)
+      prev.fov = cam.fov
+      prev.overlay = !!overlay
+      prev.vp.copy(this.viewProjection)
+      prev.scene = scene
+      prev.time = now
+      this.index = 1 - index
+      this.samples++
+    } catch (err) {
+      this.reset()
+      throw err
+    } finally {
+      gl.setRenderTarget(output)
+    }
+  }
+  dispose() {
+    for (const t of [
+      this.world,
+      this.ao,
+      this.bright,
+      this.near,
+      this.far,
+      ...this.history,
+      ...this.meters,
+    ])
+      t.dispose()
+    this.triangle.geometry.dispose()
+    for (const mat of Object.values(this.passes)) mat.dispose()
+    this.reset()
+  }
+}

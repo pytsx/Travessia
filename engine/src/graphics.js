@@ -1,3 +1,4 @@
+import { PostProcess, postSupported } from './post.js'
 import { renderWorld } from './reflection.js'
 import * as T from 'three'
 export * from './sectors.js'
@@ -6,7 +7,10 @@ export * from './sky.js'
 export { daylight } from './daylight.js'
 export * from './water.js'
 export class Display {
-  constructor(canvas, { fov = 70, near = 0.045, far = 365, quality = 1 } = {}) {
+  constructor(
+    canvas,
+    { fov = 70, near = 0.045, far = 365, quality = 1, postprocessing = true } = {},
+  ) {
     this.gl = new T.WebGLRenderer({
       canvas,
       antialias: true,
@@ -17,6 +21,9 @@ export class Display {
     this.gl.shadowMap.type = T.PCFShadowMap
     this.cam = new T.PerspectiveCamera(fov, 1, near, far)
     this.quality = quality
+    this.onRestore = () => this.post?.reset()
+    canvas.addEventListener('webglcontextrestored', this.onRestore)
+    this.setPostprocessing(postprocessing)
     this.resize()
   }
   resize(quality = this.quality, ...extra) {
@@ -31,7 +38,28 @@ export class Display {
       cam.updateProjectionMatrix()
     }
   }
+  get postprocessing() {
+    return !!this.post
+  }
+  setPostprocessing(enabled) {
+    if (enabled && postSupported(this.gl)) this.post ??= new PostProcess()
+    else if (this.post) {
+      this.post.dispose()
+      this.post = null
+    }
+    return !!this.post
+  }
   present(scene, overlay, overlayCam) {
+    if (this.post)
+      return this.post.present(
+        this.gl,
+        scene,
+        this.cam,
+        this.quality,
+        overlay,
+        overlayCam,
+        renderWorld,
+      )
     renderWorld(scene, this.gl, this.cam, this.quality)
     if (overlay) {
       this.gl.clearDepth()
@@ -39,6 +67,8 @@ export class Display {
     }
   }
   dispose() {
+    this.gl.domElement.removeEventListener('webglcontextrestored', this.onRestore)
+    this.post?.dispose()
     this.gl.dispose()
   }
 }

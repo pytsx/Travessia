@@ -129,24 +129,25 @@ export function mirror(scene, mesh, uniforms, plane) {
 }
 // Both cameras sample a single simulation pose. Three normally walks the
 // whole scene again on each render, including skeletons and hidden children.
-export function renderWorld(scene, gl, camera, quality) {
+export function renderWorld(scene, gl, camera, quality, mainView) {
   const entries = mirrors.get(scene),
     light = daylightFor(scene)
   const auto = scene.matrixWorldAutoUpdate
   try {
+    camera.updateMatrixWorld()
     if (entries?.size || light || hasScenery(scene)) {
       if (auto) {
         scene.updateMatrixWorld()
         scene.matrixWorldAutoUpdate = false
       }
-      camera.updateMatrixWorld()
       light?.prepare(gl, camera)
       if (entries) for (const draw of entries) draw(gl, camera, quality)
       light?.main(gl)
     }
     gl.clear()
     selectScenery(scene, camera)
-    gl.render(scene, camera)
+    if (mainView) mainView()
+    else gl.render(scene, camera)
   } finally {
     scene.matrixWorldAutoUpdate = auto
   }

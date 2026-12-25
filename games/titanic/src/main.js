@@ -144,6 +144,20 @@ window.addEventListener('keydown', (e) => {
       game.weatherUntil = game.time + 2
       game.log('Avançando 6 horas · ' + Math.floor(game.climate.advance()) + 'h', 2)
       break
+    case 'KeyB': {
+      const enable = !sea.display.postprocessing
+      const active = sea.display.setPostprocessing(enable)
+      game.weatherUntil = game.time + 2
+      game.log(
+        active
+          ? 'Pós-processamento ligado'
+          : enable
+            ? 'HDR indisponível neste dispositivo'
+            : 'Pós-processamento desligado',
+        2,
+      )
+      break
+    }
     case 'KeyV':
       third = !third
       center()

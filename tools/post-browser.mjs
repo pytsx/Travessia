@@ -1,0 +1,35 @@
+import { chromium } from 'playwright-core'
+import { build } from 'esbuild'
+import assert from 'node:assert/strict'
+
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_BIN || undefined,
+  args: [
+    '--use-gl=angle',
+    '--use-angle=swiftshader',
+    '--enable-webgl',
+    '--enable-unsafe-swiftshader',
+    '--disable-dev-shm-usage',
+  ],
+})
+try {
+  const page = await browser.newPage({ viewport: { width: 320, height: 180 }, offline: true })
+
+  const result = await build({
+    entryPoints: ['tests/post.fixture.js'],
+    bundle: true,
+    format: 'iife',
+    globalName: 'fixture',
+    write: false,
+  })
+  await page.addScriptTag({ content: result.outputFiles[0].text })
+  const x = await page.evaluate(() => fixture.probe())
+  assert.equal(x.error, 0)
+  assert(x.ao[0] < 0.98 && x.ao[1] === 1)
+  assert(x.base[1] === 0 && x.hdr[1] >= 4 && x.halo[1] > 0.4 && x.far[1] > 0)
+  assert(x.normal < x.adapt && x.adapt < x.dark)
+  assert.deepEqual(x.size, [233, 233, 1])
+  console.log('HDR, oclusão, seleção de luzes, adaptação e redimensionamento OK')
+} finally {
+  await browser.close()
+}
