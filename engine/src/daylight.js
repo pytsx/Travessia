@@ -357,6 +357,18 @@ export function daylight(
   // cached depth camera so a slow orbit doesn't redraw all scenery each tick.
   const bakedDirection = new T.Vector3()
   const angularTolerance = [0.014, 0.009, 0.0045][quality]
+  // A vertical caster projects to xz / y on flat ground. Compare the
+  // projected tip of a 3 m caster in texels. Low sun needs more frequent
+  // updates, especially near the horizon. Never hold a large rotation.
+  const tipTolerance = ((span / size) * 1.8) / 3
+  function orbitChanged() {
+    const angle2 = dir.distanceToSquared(bakedDirection)
+    if (!baked || dir.y < 0.25 || bakedDirection.y < 0.25) return angle2 > angularTolerance ** 2
+    if (angle2 > (angularTolerance * 2.5) ** 2) return true
+    const x = dir.x / dir.y - bakedDirection.x / bakedDirection.y
+    const z = dir.z / dir.y - bakedDirection.z / bakedDirection.y
+    return x * x + z * z > tipTolerance ** 2
+  }
   const anchor = new T.Vector3()
   const still = [],
     moving = []
@@ -427,10 +439,7 @@ export function daylight(
       focus.copy(eye.position).addScaledVector(axis, span * 0.225)
       sun.position.copy(dir)
       sun.updateMatrixWorld()
-      rebake =
-        dirty ||
-        focus.distanceToSquared(anchor) > span * span * 0.021 ||
-        dir.distanceToSquared(bakedDirection) > angularTolerance ** 2
+      rebake = dirty || focus.distanceToSquared(anchor) > span * span * 0.021 || orbitChanged()
       refresh =
         rebake ||
         time < last ||

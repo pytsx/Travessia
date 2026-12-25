@@ -200,3 +200,31 @@ test('Cada câmera seleciona suas próprias instâncias a partir da malha comple
   view(-1)
   dispose(scene)
 })
+
+test('A órbita usa o deslocamento projetado da sombra sem atrasar a luz direta', () => {
+  const { gl, scene, draw, cube, rig, sky } = setup()
+  const trunk = new T.Mesh(cube.geometry, cube.material)
+  trunk.castShadow = trunk.userData.staticShadow = true
+  let bakes = 0
+  trunk.userData.shadowCull = () => bakes++
+  scene.add(trunk)
+  gl.initRenderTarget = () => {}
+  gl.copyTextureToTexture = () => {}
+  const direction = sky.starDir.value
+  direction.set(0, 0.8, -0.6)
+  draw(0)
+  direction.x = 0.014
+  direction.normalize()
+  draw(0.1)
+  assert.equal(bakes, 1)
+  assert.equal(rig.captures, 2)
+  assert.ok(rig.sun.position.equals(direction))
+  direction.set(0, 0.3, -Math.sqrt(0.91))
+  draw(0.2)
+  assert.equal(bakes, 2)
+  direction.x = 0.014
+  direction.normalize()
+  draw(0.3)
+  assert.equal(bakes, 3)
+  dispose(scene)
+})
