@@ -68,13 +68,28 @@ try {
       'Olhar com o mouse sem botão',
     )
   await checkLook()
-  await page.keyboard.down('w')
-  await wait(() => lab.game.p.z < 41.55)
-  await page.keyboard.up('w')
+  // Stop on the actual interaction prompt. The guide moves independently,
+  // and software WebGL can delay the key-up by several simulation ticks.
   await page.evaluate(() => {
     const { guide, p } = lab.game
     p.yaw = Math.atan2(guide.x - p.x, p.z - guide.z)
+    const observer = new MutationObserver(() => {
+      if (lab.game.interact()?.o !== guide) return
+      observer.disconnect()
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }))
+    })
+    observer.observe(document.querySelector('#interact'), {
+      attributes: true,
+      subtree: true,
+      childList: true,
+    })
   })
+  await page.keyboard.down('w')
+  await wait(
+    () => lab.game.interact()?.o === lab.game.guide && !document.querySelector('#interact').hidden,
+  )
+  await page.keyboard.up('w')
+  assert.ok(await page.evaluate(() => lab.game.p.z < 43))
   await key('e')
   await wait(() => lab.game.mode === 'talk')
   const before = await page.evaluate(() => lab.audio.played.dynamic)
