@@ -5,11 +5,11 @@ import { readFileSync } from 'node:fs'
 const plants = JSON.parse(gunzipSync(readFileSync(new URL('../assets/flora.gz', import.meta.url))))
 
 test('Modelos de vegetação e rochas têm texturas locais e detalhe decrescente', () => {
-  for (const [kind, count] of Object.entries({ wood: 3, leaf: 3, grass: 1, bush: 2, stone: 2 })) {
+  for (const [kind, count] of Object.entries({ wood: 3, leaf: 3, grass: 1, bush: 3, stone: 2 })) {
     const { tex, lods } = plants[kind]
     assert.equal(Buffer.from(tex, 'base64').toString('ascii', 8, 12), 'WEBP')
     assert.equal(lods.length, count)
-    let budget = 9000
+    let budget = 24000
     for (const [v, t] of lods) {
       assert.equal(v.length % 5, 0)
       assert.ok(v.every(Number.isFinite))

@@ -29,7 +29,7 @@ A geração combina ruído em várias escalas, cristas, encostas, margens e perf
 
 A Selva Escura e o Éden usam árvores com tronco e galhos em 3D e grupos de folhas texturizados. Capim e arbustos também aparecem no Purgatório. As rochas e os seixos acompanham as encostas e margens. Os [modelos da Poly Haven](docs/licencas/PolyHaven.txt) foram adaptados para o jogo e ficam no arquivo offline.
 
-A câmera seleciona três níveis de detalhe das árvores e dois para arbustos e rochas. O desenho em instâncias agrupa cópias do mesmo modelo. As rajadas percorrem a vegetação em ondas calculadas na GPU, com movimento reduzido junto à raiz. O perfil Alto amplia a distância da grama e das malhas detalhadas.
+A câmera seleciona três níveis de detalhe das árvores e arbustos e dois para rochas. O desenho em instâncias agrupa cópias do mesmo modelo. As rajadas percorrem a vegetação em ondas calculadas na GPU, com movimento reduzido junto à raiz. O perfil Alto amplia a distância da grama e das malhas detalhadas.
 
 ## Controles
 

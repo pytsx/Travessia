@@ -178,8 +178,8 @@ export function flora(scene, assets, game, high) {
     batches.push({
       cells,
       meshes,
-      near: high ? 20 : 13,
-      mid: high ? 43 : 32,
+      near: kind === 'bush' ? 6 : high ? 20 : 13,
+      mid: kind === 'bush' ? 15 : high ? 43 : 32,
       range: grass ? (high ? 26 : 18) : kind === 'bush' ? 45 : 115,
     })
   }
