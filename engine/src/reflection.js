@@ -111,7 +111,9 @@ export function mirror(scene, mesh, uniforms, plane) {
       gl.setRenderTarget(target)
       gl.setClearColor(0, 0)
       gl.clear()
-      selectScenery(scene, camera)
+      // Build from the reflected eye. Only proxies entirely inside the
+      // oblique clipping planes can write to this depth pyramid.
+      selectScenery(scene, camera, target)
       gl.render(scene, camera)
       uniforms.mirrorActive.value = 1
       mesh.userData.captures++

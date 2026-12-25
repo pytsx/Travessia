@@ -8,20 +8,23 @@ const scale = Number(process.env.SCALE || 1)
 assert(scale >= 0.75 && scale <= 1)
 const moving = true,
   weather = process.env.WEATHER || 'auto'
+const hardware = process.env.HARDWARE === '1'
+const viewport = hardware ? { width: 1920, height: 1080 } : { width: 480, height: 270 }
 const browser = await chromium.launch({
+  headless: !hardware,
   executablePath: process.env.CHROME_BIN,
   args: [
-    '--use-gl=angle',
-    '--use-angle=swiftshader',
+    ...(hardware
+      ? []
+      : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
     '--enable-webgl',
-    '--enable-unsafe-swiftshader',
     '--disable-dev-shm-usage',
     '--autoplay-policy=no-user-gesture-required',
   ],
 })
 const errors = []
 async function start(dir, eden, scale) {
-  const page = await browser.newPage({ offline: true, viewport: { width: 480, height: 270 } })
+  const page = await browser.newPage({ offline: true, viewport })
   page.setDefaultTimeout(120000)
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
@@ -174,7 +177,30 @@ async function start(dir, eden, scale) {
     },
     { eden, scale },
   )
+  if (hardware) {
+    const info = await page.evaluate((eden) => {
+      const gl = (eden ? lab.view : lab.sea).display.gl.getContext()
+      const debug = gl.getExtension('WEBGL_debug_renderer_info')
+      return {
+        device: debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : null,
+        width: gl.drawingBufferWidth,
+        height: gl.drawingBufferHeight,
+      }
+    }, eden)
+    console.log(info)
+    assert(
+      info.device && !/swiftshader|llvmpipe|software|basic render|warp/i.test(info.device),
+      'GPU física não confirmada',
+    )
+  }
   return page
+}
+
+function deadline(ms) {
+  const max = ms.at(-1)
+  const late = ms.filter((t) => t > 1000 / 30).length
+  console.log({ worstMs: max, minimumFps: 1000 / max, late, samples: ms.length })
+  if (process.env.REQUIRE_30 === '1' && late) process.exitCode = 1
 }
 
 import { writeFileSync } from 'node:fs'
@@ -189,6 +215,7 @@ try {
       // and fluctuations in software rendering throughput.
       const pages = [await start(process.env.PAIR, eden, 1), await start('dist', eden, scale)]
       if (process.env.CHECK_POST === '1') {
+        assert(!hardware, 'CHECK_POST uses the 480 × 270 fixture')
         const profiles = await Promise.all(
           pages.map((page) =>
             page.evaluate((eden) => {
@@ -224,6 +251,7 @@ try {
       for (const page of pages) await page.close()
       for (const frames of data) {
         const ms = frames.map((f) => f.ms).sort((a, b) => a - b)
+        if (frames === data[1]) deadline(ms)
         console.log(
           eden ? 'eden' : 'sea',
           ms[Math.ceil(length * 0.5) - 1],
@@ -255,6 +283,7 @@ try {
     if (process.env.TRACE)
       writeFileSync(process.argv[2] + (eden ? 'eden' : 'sea') + '.json', JSON.stringify(frames))
     const sorted = frames.map((f) => f.ms).sort((a, b) => a - b)
+    deadline(sorted)
     const avg = (key) => Math.round(frames.reduce((sum, f) => sum + f[key], 0) / frames.length)
     console.log(
       eden ? 'eden' : 'sea',

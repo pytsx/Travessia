@@ -993,6 +993,7 @@ addEventListener('pagehide', () => game?.save())
 let input, visible
 const application = {
   apiVersion: 1,
+  sampleFrame: (now, playing) => view?.display.panel?.sample(now, playing),
   resize: () => view?.resize(),
   prepare(dt, now) {
     pad.sample()

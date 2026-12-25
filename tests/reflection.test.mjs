@@ -206,3 +206,54 @@ test('Reflexos na chuva reutilizam a imagem parada e renovam após teleporte', (
   draw()
   assert.equal(water.mesh.userData.captures, 5)
 })
+
+test('A janela das ondas inclui anéis crescentes, contatos distantes e limpa ao voltar no tempo', () => {
+  const { water } = setup()
+  const params = water.mesh.material.uniforms
+  const bounds = params.pulseBounds.value
+  water.update(1, null, [
+    { x: 10, z: -3, strength: 1 },
+    { x: -9, z: 4, strength: 0.1 },
+  ])
+  assert.equal(params.count.value, 2)
+  assert.ok(bounds.x <= -9.76 && bounds.y <= -3.76 && bounds.z >= 10.76 && bounds.w >= 4.76)
+  water.update(2.4)
+  assert.ok(bounds.x <= -12 && bounds.y <= -6 && bounds.z >= 13 && bounds.w >= 7)
+  water.update(0)
+  assert.equal(params.count.value, 0)
+  assert.ok(bounds.x > bounds.z && bounds.y > bounds.w)
+})
+
+test('Pré-compilação direta prepara o programa da tela com chuva e restaura a cena', () => {
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera()
+  const rain = new T.Group()
+  rain.name = 'Rain'
+  rain.visible = false
+  scene.add(rain)
+  const original = {}
+  let target = original,
+    compiled = 0
+  const gl = {
+    getRenderTarget: () => target,
+    setRenderTarget: (t) => {
+      target = t
+    },
+    clear() {},
+    render() {
+      assert.ok(target.isWebGLRenderTarget)
+    },
+    compile(s, c) {
+      assert.equal(s, scene)
+      assert.equal(c, camera)
+      assert.equal(target, null)
+      assert.equal(rain.visible, true)
+      compiled++
+    },
+  }
+  Display.prototype.prime.call({ gl }, scene, camera)
+  Display.prototype.prime.call({ gl, post: {} }, scene, camera)
+  assert.equal(compiled, 1)
+  assert.equal(target, original)
+  assert.equal(rain.visible, false)
+})

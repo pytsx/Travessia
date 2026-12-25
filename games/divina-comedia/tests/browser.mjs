@@ -30,7 +30,7 @@ try {
   const key = async (code) => page.keyboard.press(code)
   const playing = () =>
     wait(() => !document.querySelector('#hud').hidden && lab.game.mode === 'play')
-  await page.goto(pathToFileURL('dist/test-index.html').href)
+  await page.goto(pathToFileURL('dist/test-index.html').href + '?fps=1')
   const credits = await page.locator('template').evaluate((t) => t.content.textContent)
   assert.match(credits, /Copyright The MediaPipe Authors/)
   assert.match(credits, /Quaternius/)
@@ -71,6 +71,13 @@ try {
       }),
       'Olhar com o mouse sem botão',
     )
+  await page.waitForFunction(() =>
+    document.querySelector('[data-travessia-fps]')?.textContent.includes('FPS méd.'),
+  )
+  await page.evaluate(() => {
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'F8' }))
+    if (!document.querySelector('[data-travessia-fps]').hidden) throw Error('F8')
+  })
   await checkLookTurn(page, 'view')
   await wait(() => lab.audio.space?.room === 0.035)
   await checkLook()

@@ -51,6 +51,7 @@ export function waterSurface(
     offsetXZ: { value: new T.Vector2() },
     impulses: { value: Array.from({ length: 16 }, () => new T.Vector4()) },
     count: { value: 0 },
+    pulseBounds: { value: new T.Vector4() },
     banks: { value: shore.map(({ x, z, r }) => new T.Vector3(x, z, r)) },
 
     spectrum: { value: field.coefficients() },
@@ -75,7 +76,7 @@ export function waterSurface(
   uniform vec4 spectrum[4];
   uniform float clock,ice,sharpness,swell;
   uniform vec2 offsetXZ;
-  uniform vec4 impulses[16];
+  uniform vec4 impulses[16],pulseBounds;
   uniform int count;
   varying float disturbance,crest,shoreFoam;
   #if SHORE_COUNT > 0
@@ -102,6 +103,8 @@ export function waterSurface(
       shoreFoam=max(shoreFoam,1.-smoothstep(.0,1.4,abs(edge+.15)));
     }
     #endif
+    // The analytic ring is zero outside the union of its supports.
+    if (scale>0. && all(greaterThanEqual(world.xz,pulseBounds.xy)) && all(lessThanEqual(world.xz,pulseBounds.zw)))
     for(int i=0;i<16;++i){
       if(i>=count)break;
       vec4 a=impulses[i];
@@ -110,6 +113,7 @@ export function waterSurface(
       if(d2>10.)continue;
       float radius=sqrt(d2+.001);
       float ring=radius-.25-a.z*1.6;
+      if(abs(ring)>.511)continue;
       float envelope=a.w*(1.-smoothstep(.02,.51,abs(ring)))*(1.-smoothstep(0.,1.5,a.z))*scale;
       world.y+=sin(ring*9.)*.055*envelope;
       gradient+=delta/radius*cos(ring*9.)*.24*envelope;
@@ -142,7 +146,8 @@ export function waterSurface(
   varying vec2 gradient;
   void main(){
     vec2 st=world.xz-clock*current;
-    float dist=length(world-cameraPosition);
+    vec3 ray=world-cameraPosition;
+    float dist=length(ray);
     vec3 q=texture2D(ripples,st*vec2(.074,.137)+clock*.009).rgb;
     vec3 w=texture2D(ripples,st.yx*vec2(.217,.121)+vec2(clock*.017,-clock*.021)).grb;
     vec3 grain=texture2D(ripples,(st+q.xy*.12)*.52-vec2(.04,.012)*clock).rgb;
@@ -180,10 +185,11 @@ export function waterSurface(
       slope+=wakeMask*detail*.52;
     }
     vec3 normal=normalize(vec3(slope.x,1.,slope.y));
-    vec3 dir=normalize(world-cameraPosition);
+    vec3 dir=ray/max(dist,.000001);
     vec3 r=reflect(dir,normal);
     vec3 refl=vec3(0.);
-    float fresnel=pow(1.-clamp(-dot(normal,dir),0.,1.),4.);
+    float f=1.-clamp(-dot(normal,dir),0.,1.);
+    float fresnel=(f*f)*(f*f);
     float occlusion=0.;
     if(mirrorActive>.5){
       vec4 coord=mirrorVP*vec4(world,1.);
@@ -214,7 +220,7 @@ export function waterSurface(
     #if SOURCE_COUNT > 0
     #pragma unroll_loop_start
     for(int i=0;i<${lights.length};i++){
-      c+=glint(sources[i]-world,r,tints[i]);
+      if(any(notEqual(tints[i],vec3(0.)))) c+=glint(sources[i]-world,r,tints[i]);
     }
     #pragma unroll_loop_end
     #endif
@@ -264,7 +270,18 @@ export function waterSurface(
         if (wake) contact(t, wake)
       }
       params.count.value = pulses.length
-      pulses.forEach((a, i) => params.impulses.value[i].set(a.x, a.z, t - a.t, a.power))
+      const bounds = params.pulseBounds.value.set(1e30, 1e30, -1e30, -1e30)
+      for (let i = 0; i < pulses.length; i++) {
+        const a = pulses[i],
+          age = t - a.t
+        // ring = radius - .25 - 1.6 * age. Pad the .51 kernel for float rounding.
+        const radius = 0.77 + age * 1.6
+        bounds.x = Math.min(bounds.x, a.x - radius)
+        bounds.y = Math.min(bounds.y, a.z - radius)
+        bounds.z = Math.max(bounds.z, a.x + radius)
+        bounds.w = Math.max(bounds.w, a.z + radius)
+        params.impulses.value[i].set(a.x, a.z, age, a.power)
+      }
       params.density.value = scene.fog?.density ?? 0
       params.clock.value = frozen ? 0 : t
       params.wake.value.set(wake?.x ?? 0, wake?.z ?? 0, frozen ? 0 : (wake?.strength ?? 0))

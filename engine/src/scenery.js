@@ -1,3 +1,4 @@
+import { uploadInstances } from './instances.js'
 import { DepthPyramid } from './occlusion.js'
 import * as T from 'three'
 
@@ -102,18 +103,7 @@ function selector(o) {
       start = group.end
     }
     o.count = n
-    if (last) {
-      // Three clears ranges after upload. A culled pass can leave a pending
-      // range, so union it with this one rather than losing those writes.
-      const attr = o.instanceMatrix
-      for (const { start, count } of attr.updateRanges) {
-        first = Math.min(first, start / 16)
-        last = Math.max(last, (start + count) / 16)
-      }
-      attr.clearUpdateRanges()
-      attr.addUpdateRange(first * 16, (last - first) * 16)
-      attr.needsUpdate = true
-    }
+    uploadInstances(o.instanceMatrix, first, last)
   }
 }
 

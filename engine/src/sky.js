@@ -75,13 +75,21 @@ export function atmosphereDome(
     cloudCover: { value: cover },
   }
   const sky = new T.Mesh(
-    new T.SphereGeometry(1, 32, 16),
+    // A single triangle at the far depth. Reconstruct the same world ray
+    // analytically, including off-centre projections and temporal jitter.
+    new T.BufferGeometry().setAttribute(
+      'position',
+      new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3),
+    ),
     new T.ShaderMaterial({
       uniforms,
-      side: T.BackSide,
       depthWrite: false,
       vertexShader: `varying vec3 ray;
- void main(){ray=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}`,
+ void main(){
+   vec2 slope=(position.xy+projectionMatrix[2].xy)/vec2(projectionMatrix[0].x,projectionMatrix[1].y);
+   ray=transpose(mat3(viewMatrix))*vec3(slope,-1.);
+   gl_Position=vec4(position.xy,1.,1.);
+ }`,
       fragmentShader:
         atmosphere +
         `
