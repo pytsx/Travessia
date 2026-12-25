@@ -142,6 +142,7 @@ for (const id of ['titanic', 'divina-comedia']) {
       'humans',
       'locomotion',
       'upper-body',
+      'pose-layer',
       'reflection',
       'ripples',
     ])

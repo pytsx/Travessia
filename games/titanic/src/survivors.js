@@ -6,6 +6,7 @@ import {
   humanRig,
   footPlacement,
   upperBody,
+  poseLayer,
   bodyMesh,
   clipMixer,
   faceMesh,
@@ -80,7 +81,8 @@ function passenger(scene, yard, data, faces, id) {
   const silhouette = group(person)
   piece(silhouette, distant, orange, 0, 0.08, 0, 0.27, 0.21, 0.18)
   piece(silhouette, distant, hair, 0, 0.4, 0, 0.125, 0.15, 0.12)
-  const feet = footPlacement(bones)
+  const feet = footPlacement(bones),
+    secondary = poseLayer(bones)
   const upper = upperBody(bones),
     target = new T.Vector3(),
     orientation = new T.Quaternion()
@@ -156,6 +158,10 @@ function passenger(scene, yard, data, faces, id) {
       balance.lean = balance.bank = 0
     }
     if (near) {
+      if (lift < 1) {
+        const slope = ocean.float(p, t, 0.62, 0.48, g.climate.state.swell).roll
+        secondary.swim(dt, 1 - lift, slope)
+      } else secondary.reset()
       // Swimmers face the rescue boat. Seated passengers glance around and
       // compensate for roll without taking their hands off the rails.
       const glance = 0.39 * Math.sin(0.72 * phase) - 0.26 * side - 0.45 * g.boat.rudder

@@ -13,7 +13,7 @@ try {
   await build({
     stdin: {
       contents:
-        "export {upperBody,palmOffset,Gait,footPlacement,humanRig,clipMixer,aquaticActors} from './engine/src/humans.js';export {actors,outfit} from './games/divina-comedia/src/corpo.js'; export {Art} from './games/divina-comedia/src/arte.js'",
+        "export {poseLayer,upperBody,palmOffset,Gait,footPlacement,humanRig,clipMixer,aquaticActors} from './engine/src/humans.js';export {actors,outfit} from './games/divina-comedia/src/corpo.js'; export {Art} from './games/divina-comedia/src/arte.js'",
       resolveDir: process.cwd(),
     },
     loader: { '.webp': 'empty', '.gz': 'binary' },
@@ -297,4 +297,93 @@ test('O alcance preserva o comprimento dos braços mesmo com o alvo fora de alca
     upper.reach(side, new T.Vector3(4, 5, 6), new T.Quaternion())
     assert.ok(Math.abs(before - length()) < 0.0001)
   }
+})
+
+test('Escalada de degrau eleva apenas o pé em balanço sem alterar a raiz física', () => {
+  const parent = new T.Group()
+  const { root, bones } = runtime.humanRig(parent, data.man)
+  const layer = runtime.poseLayer(bones)
+  runtime.clipMixer(root, data.clips).pose({ walk: 1 }, data.clips.walk.duration * 0.75)
+  const at = (name) => bones[name].getWorldPosition(new T.Vector3())
+  const left = at('foot_l'),
+    right = at('foot_r')
+  layer.climb(0.1, 0.32, { phase: 0.75, move: 1, contact: (i) => i })
+  assert.ok(at('foot_l').y > left.y + 0.08)
+  assert.ok(at('foot_r').distanceTo(right) < 0.0001)
+  assert.equal(parent.position.length(), 0)
+})
+test('A queda responde ao piso, preserva comprimentos e pode ser reiniciada', () => {
+  for (const source of [data.man, data.woman]) {
+    const parent = new T.Group()
+    parent.position.set(3, 0, 7)
+    const { root, bones } = runtime.humanRig(parent, source)
+    const layer = runtime.poseLayer(bones)
+    const arm = bones.upperarm_r,
+      elbow = bones.lowerarm_r,
+      hand = bones.hand_r
+    const at = (b) => b.getWorldPosition(new T.Vector3())
+    const length = () => at(arm).distanceTo(at(elbow)) + at(elbow).distanceTo(at(hand))
+    const mixer = runtime.clipMixer(root, data.clips),
+      feet = runtime.footPlacement(bones),
+      upper = runtime.upperBody(bones)
+    const before = length()
+    const trial = (height) => {
+      layer.reset()
+      for (let i = 0; i < 60; i++) {
+        feet.restore()
+        upper.restore()
+        mixer.pose({ death: 1 }, data.clips.death.duration * 0.93)
+        feet.save()
+        upper.save()
+        layer.fall(1 / 60, () => height, 1)
+      }
+      assert.ok(Math.abs(length() - before) < 0.0001)
+      assert.deepEqual(parent.position.toArray(), [3, 0, 7])
+      return at(hand)
+    }
+    const ground = trial(0),
+      raised = trial(0.2)
+    assert.ok(raised.y > ground.y + 0.04)
+    assert.ok(trial(0).distanceTo(ground) < 1e-5)
+  }
+})
+test('A compensação das ondas é gradual e desaparece no embarque', async () => {
+  const water = await runtime.aquaticActors()
+  const { root, bones } = runtime.humanRig(new T.Group(), water.woman)
+  const layer = runtime.poseLayer(bones)
+  runtime.clipMixer(root, water.clips).pose({ swim: 1 }, 0.3)
+  const base = bones.neck_01.quaternion.clone()
+  layer.swim(1 / 60, 1, 0.3)
+  const initial = base.clone().normalize().angleTo(bones.neck_01.quaternion.clone().normalize())
+  assert.ok(initial > 0 && initial < 0.05)
+  bones.neck_01.quaternion.copy(base)
+  layer.swim(1 / 60, 0, 0.3)
+  assert.ok(base.equals(bones.neck_01.quaternion))
+})
+
+test('A aproximação do degrau é gradual e volta à passada normal sem alterar a simulação', () => {
+  const level = { i: 0, height: () => 0 }
+  const rigs = [actor(2, level, true), actor(2, level, true)]
+  const pitch = ({ bones }) => bones.spine_02.quaternion.clone().normalize()
+  const delta = () => pitch(rigs[0]).angleTo(pitch(rigs[1]))
+  let peak = 0
+  for (let i = 0; i < 90; i++) {
+    for (const [j, rig] of rigs.entries()) {
+      const { m, body, run } = rig
+      Object.assign(m, {
+        z: i / 30,
+        moving: 2,
+        yaw: Math.PI,
+        travel: Math.PI,
+        stepRise: j && i < 24 ? 0.37 : 0,
+        fall: 1.12,
+      })
+      body.position.z = m.z
+      run(1 / 60, false)
+      assert.equal(m.z, i / 30)
+    }
+    peak = Math.max(peak, delta())
+  }
+  assert.ok(peak > 0.14 && peak < 0.17)
+  assert.ok(delta() < 0.002)
 })
