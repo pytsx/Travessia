@@ -1,3 +1,4 @@
+import { alloy } from '@travessia/engine/graphics'
 import { waveTexture, volume, canvas, group, dynamic, instance } from '@travessia/engine/graphics'
 export { canvas, group, dispose } from '@travessia/engine/graphics'
 import { plants } from './flora.js'
@@ -30,7 +31,17 @@ export async function atlas() {
       canvas(size, (ctx, n) => {
         const w = img.width / cols,
           h = img.height / rows
-        ctx.drawImage(img, (i % cols) * w + 3, Math.floor(i / cols) * h + 3, w - 6, h - 6, 0, 0, n, n)
+        ctx.drawImage(
+          img,
+          (i % cols) * w + 3,
+          Math.floor(i / cols) * h + 3,
+          w - 6,
+          h - 6,
+          0,
+          0,
+          n,
+          n,
+        )
       }),
     )
   const tiles = cut(stone, 2, 2, 4, 640)
@@ -91,11 +102,13 @@ export class Art {
       metal = id[0] === '@'
     const m = emissive
       ? new T.MeshBasicMaterial({ color: id.slice(1) })
-      : new T.MeshPhongMaterial({
-          color: metal ? id.slice(1) : id,
-          shininess: metal ? 62 : 7,
-          specular: metal ? 0xbca987 : 0x14121a,
-        })
+      : metal
+        ? alloy(id.slice(1))
+        : new T.MeshPhongMaterial({
+            color: id,
+            shininess: 7,
+            specular: 0x14121a,
+          })
     if (!emissive) {
       const [cloth, leather, steel, brass] = this.tex.armor
       if (metal) {
@@ -103,7 +116,6 @@ export class Art {
         m.color.multiplyScalar(m.map === brass ? 1.21 : 1.09)
         m.bumpMap = m.map
         m.bumpScale = 0.012
-        m.specular.set(0x81745e)
       } else if (['#38251f', '#181b25', '#61221c', '#392321'].includes(id)) {
         m.map = leather
         m.color.multiplyScalar(3.4)

@@ -10,7 +10,7 @@ import {
   waterSurface,
   dispose,
 } from '@travessia/engine/graphics'
-import { random, sweepCamera } from '@travessia/engine'
+import { random, sweepCamera, worldStream } from '@travessia/engine'
 import { ocean, liner, ice, obstacles } from './voyage.js'
 import { yard } from '../assets/yard.js'
 
@@ -55,6 +55,57 @@ function icebergs(scene) {
   )
   rocks.castShadow = rocks.receiveShadow = true
   scene.add(rocks)
+}
+// Only small, non-colliding drift ice streams. Navigation uses permanent bergs.
+function driftIce(scene) {
+  const stream = worldStream({
+    size: 24,
+    radius: 2,
+    seed: 1912,
+    loadSector(key, { x, z, seed, lod }) {
+      const rand = random(seed),
+        items = []
+      for (const berg of ice) {
+        if (Math.floor(berg.x / 24) !== x || Math.floor(berg.z / 24) !== z) continue
+        for (let j = 0; j < (lod ? 4 : 12); j++) {
+          const angle = rand() * 6.28,
+            d = berg.r + 1 + rand() * 6
+          items.push({
+            x: berg.x + Math.cos(angle) * d,
+            z: berg.z + Math.sin(angle) * d,
+            r: 0.15 + rand() * 0.53,
+            angle,
+          })
+        }
+      }
+      return items
+    },
+    sampleTerrain: (x, z, t, swell) => ocean.at(x, z, t, swell),
+  })
+  const mesh = new T.InstancedMesh(
+    new T.DodecahedronGeometry(),
+    new T.MeshStandardMaterial({ color: 0xa9d5e9, roughness: 0.32 }),
+    ice.length * 12,
+  )
+  mesh.frustumCulled = false
+  mesh.receiveShadow = true
+  mesh.addEventListener('dispose', () => stream.dispose())
+  scene.add(mesh)
+  const o = new T.Object3D()
+  return (boat, t, swell) => {
+    stream.update(boat)
+    mesh.count = 0
+    for (const group of stream.values())
+      for (const { x, z, r, angle } of group) {
+        o.position.set(x, stream.sampleTerrain(x, z, t, swell), z)
+        o.rotation.set(0.12 * Math.sin(t + angle), angle, 0.1 * Math.cos(t + angle))
+        o.scale.set(r, r * 0.42, r * 0.8)
+        o.updateMatrix()
+        mesh.setMatrixAt(mesh.count++, o.matrix)
+      }
+    mesh.visible = mesh.count > 0
+    mesh.instanceMatrix.needsUpdate = true
+  }
 }
 export class Sea {
   constructor(canvas, game) {
@@ -191,12 +242,14 @@ export class Sea {
     this.cargo.frustumCulled = this.bands.frustumCulled = false
     scene.add(this.cargo, this.bands)
     icebergs(scene)
+    this.drift = driftIce(scene)
   }
   draw(g, t, menu, look, third) {
     const cam = this.display.cam,
       b = g.boat
     const climate = g.climate.state
     this.applyWeather(climate)
+    this.drift(g.boat, t, climate.swell)
     if (menu) this.sky.animate(t)
     this.moon.uniforms.beamPower.value = this.search.power * (1 - 0.79 * climate.day)
     this.moon.update(t)
