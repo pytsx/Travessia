@@ -134,11 +134,11 @@ Para comparar a tempestade com a versão anterior, compile ambas com `node tools
 
 ### Pós-processamento na API 1.5
 
-`new Display(canvas, { postprocessing: true })` ativa o tratamento por padrão. Leia `display.postprocessing` para consultar o estado efetivo. `display.setPostprocessing(boolean)` devolve o estado após a tentativa. Desligar libera texturas, geometria e materiais do tratamento. Sem `EXT_color_buffer_float`, o motor continua no caminho direto com o antialiasing disponível no canvas.
+`new Display(canvas)` usa renderização direta por padrão. Para iniciar com pós-processamento, use `new Display(canvas, { postprocessing: true })`. Leia `display.postprocessing` para consultar o estado efetivo. `display.setPostprocessing(boolean)` devolve o estado após a tentativa. Desligar libera texturas, geometria e materiais do tratamento. Sem `EXT_color_buffer_float`, o motor continua no caminho direto com o antialiasing disponível no canvas.
 
 A aplicação continua chamando `present` uma vez por quadro. Materiais personalizados devem fornecer RGB linear e usar `#include <colorspace_fragment>` na saída. O motor aplica a conversão final para sRGB uma única vez.
 
-1. A cena vai para RGBA16F com profundidade. Reflexos, sombras e seleção de setores conservam a projeção estável. A câmera de primeira pessoa reserva 1/16 da faixa de profundidade para as mãos e a arma.
+1. Com o tratamento ativo, a cena vai para RGBA16F com profundidade. Reflexos, sombras e seleção de setores conservam a projeção estável. A câmera de primeira pessoa reserva 1/16 da faixa de profundidade para as mãos e a arma.
 2. A oclusão ambiental em espaço de tela reconstrói a normal a partir da profundidade. Usa 5, 8 ou 12 amostras por pixel de trabalho conforme a qualidade. Cada dimensão é dividida por três no perfil baixo e por dois nos demais. A oclusão desaparece entre 21 e 45 metros.
 3. O fotômetro usa uma grade de 16 × 9, média logarítmica ponderada e dois alvos de 1 pixel. A exposição varia entre 0,86 e 1,47 com adaptação mais lenta no escuro. O bloom seleciona altas luzes por intensidade com transição suave e usa escalas de 1/4, 1/8 e 1/16.
 4. O antialiasing temporal alterna oito deslocamentos subpixel. O motor reprojeta o histórico pela câmera, limita a cor pela vizinhança e reduz o peso em desoclusões. Movimentos independentes de objetos não têm vetores próprios. Trocas de cena ou de sobreposição, saltos de câmera, redimensionamento, mudança de perfil e restauração do contexto reiniciam o histórico.

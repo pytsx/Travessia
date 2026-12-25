@@ -32,9 +32,9 @@ Na Divina Comédia, segure **L** para olhar ao redor sem mudar o rumo. Solte par
 
 ## Imagem durante a partida
 
-Pressione **B** durante a partida para alternar entre a imagem com pós-processamento e a renderização direta. A escolha vale até recarregar a página. Experimente no Éden, junto à ponte, e no Titanic, olhando as luzes do navio. Espere alguns quadros para o antialiasing acumular detalhes e use **H** para observar como a exposição acompanha a mudança de luz.
+Os dois jogos iniciam com renderização direta. Pressione **B** para ativar o pós-processamento durante a partida. Pressione **B** novamente para voltar ao modo direto e liberar os buffers extras. Recarregar a página restaura o padrão.
 
-O efeito começa ligado em dispositivos com WebGL 2 e `EXT_color_buffer_float`. A Travessia processa a luz em HDR e gera uma imagem SDR em sRGB. A interface e as legendas ficam fora do tratamento. Em dispositivos com pouca memória de vídeo, **B** também libera os buffers adicionais.
+O tratamento opcional requer WebGL 2 e `EXT_color_buffer_float`. Quando ativado, processa luz em HDR, aplica antialiasing temporal e ajusta a exposição. A interface e as legendas ficam fora do tratamento.
 
 ## Clima durante a partida
 
@@ -87,6 +87,8 @@ Para rodar o teste offline local, defina `CHROME_BIN` com o caminho de um execut
 5. Ao precisar de uma capacidade nova, isole os parâmetros que variam entre jogos, escreva um teste do contrato e verifique a compatibilidade das aplicações existentes.
 
 ## Medir o custo de renderização
+
+Para comparar o padrão anterior com o modo direto, gere os HTMLs de teste do commit `77c74cd` em `../base57` e os atuais em `dist`. Use `WEATHER=storm CHECK_POST=1 PAIR=../base57 node tools/benchmark-world.mjs ../comparacao` com `CHROME_BIN` definido. A verificação exige pós ativo na referência, modo direto na versão atual e 480 × 270 em ambos. O FPS de renderização equivale ao total de quadros dividido pela soma dos tempos de desenho em segundos, incluindo a leitura sincronizada de um pixel.
 
 Compile a revisão de referência e a atual com `node tools/build.mjs --test`, em cópias separadas do projeto. Com `CHROME_BIN` definido, execute `node tools/benchmark-water.mjs ../referencia/dist dist` na revisão atual. Para medir só um jogo, acrescente `eden` ou `titanic`. A comparação da água refletiva usa como referência o commit `40a7622`. Para medir a nova iluminação use `8d7b0aa`, com os reflexos já otimizados.
 

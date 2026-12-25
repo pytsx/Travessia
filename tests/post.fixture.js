@@ -5,7 +5,7 @@ import * as T from '@travessia/engine/three'
 // Read linear values before tone mapping so display settings do not affect assertions.
 export function probe() {
   const canvas = document.createElement('canvas'),
-    d = new Display(canvas)
+    d = new Display(canvas, { postprocessing: true })
   const scene = new T.Scene(),
     p = d.post,
     gl = d.gl,
