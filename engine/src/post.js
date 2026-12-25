@@ -41,6 +41,8 @@ const obscurance =
   `
 uniform vec2 invFocal;
 uniform int taps;
+uniform bool reset;
+uniform float phase;
 vec3 pointAt(vec2 uv){return vec3((uv*2.-1.)*invFocal,-1.)*distanceZ(rawDepth(uv));}
 vec3 tangent(vec3 p,vec2 delta){
   vec3 a=pointAt(uvScreen+delta)-p, b=p-pointAt(uvScreen-delta);
@@ -48,6 +50,9 @@ vec3 tangent(vec3 p,vec2 delta){
 }
 void main(){
   float z=rawDepth(uvScreen), d=distanceZ(z);
+  // Derivatives are evaluated before any divergent branch. A 2x2 AO quad
+  // covers 4x4 world pixels at medium/high quality.
+  vec2 gradient=vec2(dFdx(d),dFdy(d));
   if(z<divide||d>45.){gl_FragColor=vec4(1.,d,0.,1.);return;}
   vec3 p=vec3((uvScreen*2.-1.)*invFocal,-1.)*d;
   vec3 n=cross(tangent(p,vec2(pixel.x,0.)),tangent(p,vec2(0.,pixel.y)));
@@ -55,11 +60,16 @@ void main(){
   float radius=clamp(.16+.055*d,.19,1.1);
   vec2 screenRadius=min(vec2(.092),radius*.5/(d*invFocal));
   float angle=6.283185*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  // Preserve the full spiral at contacts, in the foreground and on cuts.
+  // Rotate a sparse spiral over smooth, distant regions.
+  bool sparse=!reset&&d>10.&&dot(gradient,gradient)<.000144*d*d&&abs(n.z)>.6;
+  int budget=sparse?(taps+1)/2:taps;
+  if(sparse)angle+=phase*2.399963;
   vec2 axis=vec2(cos(angle),sin(angle));
   float occlusion=0.;
   for(int i=0;i<12;i++){
-    if(i>=taps)break;
-    float r=(float(i)+.65)/float(taps);
+    if(i>=budget)break;
+    float r=(float(i)+.65)/float(budget);
     vec2 uv=uvScreen+axis*screenRadius*r;
     vec3 v=pointAt(uv)-p;
     float v2=dot(v,v);
@@ -67,7 +77,7 @@ void main(){
     occlusion+=max(0.,h-.055)*max(0.,1.-v2/(radius*radius));
     axis=mat2(-.7374,.6755,-.6755,-.7374)*axis;
   }
-  float ao=min(.48,occlusion*2.85/float(taps))*(1.-smoothstep(21.,45.,d));
+  float ao=min(.48,occlusion*2.85/float(budget))*(1.-smoothstep(21.,45.,d));
   gl_FragColor=vec4(1.-ao,d,0.,1.);
 }`
 
@@ -123,15 +133,38 @@ const temporal =
   `
 uniform sampler2D past,aoMap;
 uniform mat4 reprojection;
-uniform float historyWeight;
+uniform float historyWeight,upscale;
+uniform vec2 jitter;
+// The native grid lands exactly on texel centres. Avoid filtering four
+// half floats per tap unless reconstruction actually needs interpolation.
+vec3 sceneTap(vec2 uv,ivec2 offset){
+  if(upscale==0.){
+    ivec2 pos=ivec2(gl_FragCoord.xy)+offset;
+    return texelFetch(frame,clamp(pos,ivec2(0),textureSize(frame,0)-1),0).rgb;
+  }
+  return textureLod(frame,uv+vec2(offset)*pixel,0.).rgb;
+}
 void main(){
   vec2 uv=uvScreen;
-  float z=rawDepth(uv);
+  // At subnative scale resolve onto the output grid, independently of the
+  // sample lattice of this frame. The history is already on that grid.
+  vec2 source=uv+jitter;
+  // Smoothstep interpolation in input texel space keeps fine details crisp
+  // when magnifying. Never sharpen outside the source cell.
+  if(upscale>0.){
+    vec2 cell=source/pixel-.5;
+    vec2 t=fract(cell);
+    source=(floor(cell)+.5+mix(t,t*t*(3.-2.*t),min(1.,upscale*2.5)))*pixel;
+  }
+  float z=rawDepth(source);
   bool hand=z<divide;
   float d=hand?-1.:distanceZ(z);
-  vec3 c=texture2D(frame,uv).rgb;
-  vec2 ao=texture2D(aoMap,uv).rg;
+  vec3 c=sceneTap(source,ivec2(0));
+  vec2 ao=texture2D(aoMap,source).rg;
   float shade=hand?1.:mix(ao.r,1.,smoothstep(.035,.17,abs(d-ao.g)/max(d,.01)));
+  // In flat, stable regions the current sample itself bounds the error
+  // of reusing history. Save the four neighbour taps there.
+  float variation=fwidth(luma(c));
   if(historyWeight>0.){
     vec4 prev=reprojection*vec4(uv*2.-1.,unpackZ(z)*2.-1.,1.);
     vec2 reUV=.5+.5*prev.xy/max(.00001,prev.w);
@@ -140,10 +173,15 @@ void main(){
     if(min(edge.x,edge.y)>0. && (hand||prev.w>0.)){
       vec4 saved=texture2D(past,reUV);
       float difference=hand?abs(saved.a+1.):abs(saved.a-prev.w*d)/max(.01,prev.w*d);
-      vec3 a=texture2D(frame,uv+vec2(pixel.x,0.)).rgb;
-      vec3 b=texture2D(frame,uv-vec2(pixel.x,0.)).rgb;
-      vec3 e=texture2D(frame,uv+vec2(0.,pixel.y)).rgb;
-      vec3 f=texture2D(frame,uv-vec2(0.,pixel.y)).rgb;
+      vec3 drift=abs(saved.rgb-c*shade);
+      if(!hand&&difference<.006&&variation<.006&&max(drift.x,max(drift.y,drift.z))<.0015){
+        gl_FragColor=vec4(mix(c*shade,saved.rgb,historyWeight),d);
+        return;
+      }
+      vec3 a=sceneTap(source,ivec2(1,0));
+      vec3 b=sceneTap(source,ivec2(-1,0));
+      vec3 e=sceneTap(source,ivec2(0,1));
+      vec3 f=sceneTap(source,ivec2(0,-1));
       vec3 lo=min(c,min(min(a,b),min(e,f))),hi=max(c,max(max(a,b),max(e,f)));
       float motion=length((uv-reUV)/pixel);
       float moving=smoothstep(.18,2.5,motion);
@@ -163,6 +201,12 @@ void main(){
       // Resolve high-contrast moving edges spatially when history is unsafe.
       vec3 neighbours=(a+b+e+f)*.25;
       float contrast=(luma(hi)-luma(lo))/(.05+luma(hi));
+      // Reject stale samples behind moving silhouettes, even with a fixed
+      // camera. Retain the special case for distant subpixel coverage.
+      float reactive=reject*smoothstep(.08,.4,change)*(1.-stable);
+      w*=1.-reactive;
+      // Bounded detail reconstruction only where interpolation lost contrast.
+      if(upscale>0.)c=clamp(c+upscale*(c-neighbours),lo,hi);
       float edgeWeight=smoothstep(.38,.9,contrast)*(1.-w)*.46;
       c=mix(mix(c,neighbours,edgeWeight)*shade,bounded,w);
       shade=1.;
@@ -280,6 +324,9 @@ export class PostProcess {
       reset: uniform(true),
       reprojection: uniform(new T.Matrix4()),
       historyWeight: uniform(0),
+      phase: uniform(0),
+      jitter: uniform(new T.Vector2()),
+      upscale: uniform(0),
     }
     this.passes = {}
     for (const [name, body] of Object.entries({
@@ -318,15 +365,24 @@ export class PostProcess {
     this.previous.scene = null
     this.samples = 0
   }
-  resize(w, h, quality) {
-    if (w === this.world.width && h === this.world.height && quality === this.quality) return
+  resize(outW, outH, quality, scale = 1) {
+    const w = Math.max(1, Math.round(outW * scale)),
+      h = Math.max(1, Math.round(outH * scale))
+    if (
+      this.history[0].width === outW &&
+      this.history[0].height === outH &&
+      w === this.world.width &&
+      h === this.world.height &&
+      quality === this.quality
+    )
+      return
     this.reset()
     this.quality = quality
     function size(t, ratio) {
       t.setSize(Math.max(1, Math.ceil(w / ratio)), Math.max(1, Math.ceil(h / ratio)))
     }
     size(this.world, 1)
-    for (const t of this.history) size(t, 1)
+    for (const t of this.history) t.setSize(outW, outH)
     size(this.ao, quality === 0 ? 3 : 2)
     size(this.bright, 4)
     size(this.near, 8)
@@ -334,11 +390,10 @@ export class PostProcess {
     this.u.pixel.value.set(1 / w, 1 / h)
     this.u.taps.value = [5, 8, 12][quality]
   }
-  present(gl, scene, cam, quality, overlay, overlayCam, drawWorld) {
-    const w = gl.domElement.width,
-      h = gl.domElement.height
-    if (!w || !h) return
-    this.resize(w, h, quality)
+  present(gl, scene, cam, quality, overlay, overlayCam, drawWorld, scale = 1) {
+    if (!gl.domElement.width || !gl.domElement.height) return
+    this.resize(gl.domElement.width, gl.domElement.height, quality, scale)
+    const { width: w, height: h } = this.world
     const output = gl.getRenderTarget(),
       u = this.u,
       prev = this.previous
@@ -367,9 +422,13 @@ export class PostProcess {
         1 / cam.projectionMatrix.elements[0],
         1 / cam.projectionMatrix.elements[5],
       )
+      u.reset.value = cut
+      u.phase.value = this.samples % 8
+      u.upscale.value = (1 - scale) * 1.6
+      if (scale < 1) u.jitter.value.set(x / w, y / h)
+      else u.jitter.value.set(0, 0)
       pass('obscurance', this.ao, this.world)
       u.dt.value = Math.min(0.12, Math.max(0, now - (prev.time ?? now)))
-      u.reset.value = cut
       u.lastMeter.value = this.meters[1 - index].texture
       pass('meter', exposure, this.world)
       pass('highlight', this.bright, this.world)

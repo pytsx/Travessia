@@ -1,3 +1,4 @@
+import { collectOccluders } from './occlusion.js'
 import { daylightFor } from './daylight.js'
 import * as T from 'three'
 export function canvas(size, draw) {
@@ -60,6 +61,8 @@ export function instance(root) {
   const buckets = new Map()
   root.traverse((o) => {
     if (!o.isMesh || o.isSkinnedMesh || o.material.transparent) return
+    if (o.visible && o.material.depthWrite && !o.material.alphaTest)
+      collectOccluders(root, o, local.multiplyMatrices(inverse, o.matrixWorld))
     const id = o.geometry.id + '-' + o.material.id
     if (!buckets.has(id)) buckets.set(id, [])
     buckets.get(id).push(o)

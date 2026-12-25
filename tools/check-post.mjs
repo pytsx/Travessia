@@ -24,5 +24,31 @@ export async function checkPost(page, name) {
   assert.equal(error, 0)
   assert(exposure >= 0.85 && exposure <= 1.48)
   assert(weight > 0 && weight < 1)
-  console.log('Pós-processamento, exposição e histórico temporal OK')
+  const resized = await page.evaluate(async (key) => {
+    const d = lab[key].display
+    const adapt = d.adapt
+    const next = () => new Promise((r) => requestAnimationFrame(r))
+    try {
+      d.adapt = () => 0.75
+      for (let i = 0; i < 12; i++) {
+        await next()
+        const p = d.post
+        if (d.scale !== 0.75 || p.samples < 2) continue
+        const out = p.history[1 - p.index]
+        return (
+          p.world.width === Math.round(out.width * 0.75) &&
+          p.world.height === Math.round(out.height * 0.75) &&
+          out.width === d.gl.domElement.width &&
+          out.height === d.gl.domElement.height &&
+          p.u.historyWeight.value > 0 &&
+          d.gl.getContext().getError() === 0
+        )
+      }
+      return false
+    } finally {
+      d.adapt = adapt
+    }
+  }, name)
+  assert.ok(resized)
+  console.log('HDR, exposição e reconstrução temporal em 75% OK')
 }

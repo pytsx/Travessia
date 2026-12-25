@@ -31,6 +31,9 @@ try {
   assert.equal(x.single, 1)
   assert(x.accumulated > 0.3 && x.accumulated < 0.94)
   assert.deepEqual(x.size, [233, 233, 1])
+  assert.deepEqual(x.reconstructed.slice(0, 3), [175, 233, 129])
+  assert(x.reconstructed[3] >= 0 && x.reconstructed[3] < 0.999 && x.reconstructed[4] >= 0.99)
+  assert.equal(x.afterCut, 0)
   console.log('HDR, oclusão, seleção de luzes, adaptação e redimensionamento OK')
 } finally {
   await browser.close()

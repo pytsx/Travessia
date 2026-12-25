@@ -92,3 +92,47 @@ test('Pré-aquecimento restaura o alvo anterior e libera o temporário mesmo em 
   assert.equal(targets.at(-1), previous)
   assert.ok(released)
 })
+
+import { occluder, staticScenery } from '@travessia/engine/graphics'
+import { selectScenery } from '../engine/src/scenery.js'
+test('Hi-Z preserva frestas, recortes e peças próximas, sem herdar oclusão entre vistas', () => {
+  const scene = new T.Scene(),
+    root = new T.Group()
+  scene.add(root)
+  const wall = new T.Group()
+  wall.position.z = -5
+  scene.add(wall)
+  occluder(wall, 6, 6)
+  staticScenery(scene, wall)
+  const items = new T.InstancedMesh(new T.BoxGeometry(0.2, 0.2, 0.2), new T.MeshBasicMaterial(), 35)
+  root.add(items)
+  const m = new T.Matrix4()
+  for (let i = 0; i < 32; i++) items.setMatrixAt(i, m.makeTranslation((i % 5) * 0.1, 0, -10))
+  items.setMatrixAt(32, m.makeTranslation(0, 0, -4))
+  items.setMatrixAt(33, m.makeTranslation(6, 0, -10))
+  items.setMatrixAt(34, m.makeTranslation(7, 0, -10))
+  rigidScenery(scene, root)
+  const cam = new T.PerspectiveCamera(90, 2, 0.1, 100)
+  const view = () => {
+    scene.updateMatrixWorld()
+    cam.updateMatrixWorld()
+    selectScenery(scene, cam, { width: 800, height: 400 })
+  }
+  view()
+  assert.equal(items.count, 3)
+  selectScenery(scene, cam)
+  assert.equal(items.count, 35)
+  wall.visible = false
+  view()
+  assert.equal(items.count, 35)
+  wall.visible = true
+  wall.position.z = -0.05
+  view()
+  assert.equal(items.count, 35)
+  wall.position.z = -5
+  view()
+  assert.equal(items.count, 3)
+  cam.position.x = 7.5
+  view()
+  assert.equal(items.count, 35)
+})
