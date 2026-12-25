@@ -113,8 +113,7 @@ export function mirror(scene, mesh, uniforms, plane) {
       gl.setRenderTarget(target)
       gl.setClearColor(0, 0)
       gl.clear()
-      // Build from the reflected eye. Only proxies entirely inside the
-      // oblique clipping planes can write to this depth pyramid.
+      // Select against the reflected eye and its oblique clipping plane.
       monitor.mark('reflexos: preparação e limpeza')
       selectScenery(scene, camera, target, 'reflexos')
       frustum.setFromProjectionMatrix(uniforms.mirrorVP.value)

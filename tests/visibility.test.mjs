@@ -119,7 +119,17 @@ test('Hi-Z preserva frestas, recortes e peças próximas, sem herdar oclusão en
     selectScenery(scene, cam, { width: 800, height: 400 })
   }
   view()
+  assert.equal(items.count, 35)
+  assert.equal(scene.userData.occluded, 0)
+  scene.userData.softwareHiZ = true
+  view()
   assert.equal(items.count, 3)
+  assert.ok(scene.userData.occluded > 0)
+  scene.userData.softwareHiZ = false
+  view()
+  assert.equal(items.count, 35)
+  assert.equal(scene.userData.occluded, 0)
+  scene.userData.softwareHiZ = true
   selectScenery(scene, cam)
   assert.equal(items.count, 35)
   wall.visible = false
@@ -158,4 +168,22 @@ test('O reflexo compacta lotes sem trocar a ordem, perder o vento ou alterar a v
     assert.equal(m.instanceMatrix.updateRanges.length, 1)
   }
   assert.throws(() => passFilter(m, -1))
+})
+
+import { DepthPyramid } from '../engine/src/occlusion.js'
+test('Hi-Z opcional limita projeções grandes à grade sem invadir a próxima linha', () => {
+  const scene = new T.Scene()
+  const wall = new T.Group()
+  scene.add(wall)
+  const pyramid = new DepthPyramid()
+  const vp = new T.Matrix4()
+  occluder(wall, 1.5, 0.5, 1.25, -0.25)
+  assert.ok(pyramid.build([wall], vp, 1912, 994))
+  assert.equal(pyramid.levels[0][20 * 128], Infinity)
+  assert.equal(pyramid.levels[0][20 * 128 + 110], 1)
+  const large = new T.Group()
+  scene.add(large)
+  occluder(large, 100, 100)
+  assert.ok(pyramid.build([large], vp, 1912, 994))
+  assert.equal(pyramid.written, 128 * 64)
 })
