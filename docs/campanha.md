@@ -1,0 +1,36 @@
+# Divina Comédia | O nome que voltou
+
+## Leitura da obra
+
+Dante Alighieri coloca um homem ainda vivo na Semana Santa de 1300, a meio caminho da própria vida. A viagem exige que ele desça antes de subir. Os cem cantos distribuem-se entre o Inferno (34, incluindo o prólogo), o Purgatório (33) e o Paraíso (33). A passagem de um reino para o outro muda aquilo que o viajante consegue fazer por quem encontra.
+
+No Inferno as penas são duradouras. O *contrapasso* aproxima a pena da falta por analogia ou oposição. No canto V a paixão que arrastou os amantes adquire a força de um vendaval. A compaixão de Dante complica o juízo que o leitor faria de longe. No último círculo o movimento das asas de Lúcifer alimenta o próprio cárcere de gelo. A saída fica no ponto que parece o fim absoluto. Para o combate, isso sugere um inimigo que se fortalece quando o jogador insiste no mesmo hábito.
+
+Na montanha há tempo, esforço e mudança. Os orgulhosos caminham dobrados sob pedras. Das sete letras P gravadas na testa de Dante, uma desaparece a cada purificação. No Éden, as águas do Lete e do Eunoé cumprem funções complementares. Esquecer a culpa deixa um vazio se o bem praticado não voltar à memória. O jogo traduz essa diferença em peso, velocidade e lembranças concretas da partida.
+
+O Paraíso treina a visão do viajante até que ele suporte a luz. Beatriz conduz Dante através dos céus. Na rosa dos bem-aventurados, Bernardo assume a última orientação. Os três círculos e a figura humana, no último canto, ultrapassam o que a linguagem do poeta consegue reter. Por isso a última ação no jogo é contemplar. A última palavra de cada cântica é *stelle*, estrelas.
+
+## Premissa jogável
+
+O jogador assume o lugar do peregrino e dá a ele seu próprio nome. Ao entrar na selva, ouve uma segunda voz responder por ele. A cada pessoa que encontra, a voz aprende mais uma maneira de se passar por gente. Ela sabe contar os mortos, mas ignora o motivo que levou o viajante a se deter junto a um estranho. Esse duplo, o Eco, é uma invenção do jogo. Seu histórico de combate torna perigoso enfrentá-lo sempre da mesma forma.
+
+Cada capítulo condensa episódios. A espada, os feitiços, os lacres, os vultos hostis e os confrontos com o Eco são criações desta adaptação. As almas encontradas podem falar e os guias podem intervir. Nenhum deles precisa ser morto.
+
+| Capítulo | Base literária | Ação e virada |
+| --- | --- | --- |
+| I · Selva Escura | Inferno I–II | Virgílio atende ao pedido de Beatriz. Enfrente três manifestações das feras que bloquearam a colina. Ao vencer, a única porta aberta desce. |
+| II · Aqueronte | Inferno III | Caronte ouve duas respostas para o mesmo nome. Quebre os lacres do cais sob ataque. O duplo embarca junto. |
+| III · O vendaval | Inferno V | Recolha as folhas do livro no vento e escute Francesca. A escolha diante da história dos amantes deixa uma lembrança para o Éden. |
+| IV · Cócito | Inferno XXXI–XXXIV | No lago escorregadio, sob as asas de Lúcifer, derrote o carcereiro do Eco e atravesse o centro da Terra. Lúcifer continua preso. |
+| V · As sete marcas | Purgatório IX–XII e XXVII | Suba carregando sete pesos. A cada marca apagada, sua passada fica mais leve. Virgílio se despede. |
+| VI · Jardim do Éden | Purgatório XXVIII–XXXIII | Beatriz exige uma resposta. Beba das duas fontes na ordem certa e recupere a lembrança de uma escolha. |
+| VII · As esferas | Paraíso I–XXIX | O duplo se revela. Ele imita sua forma preferida de lutar. Alterne a lâmina e os poderes para romper sua defesa. |
+| VIII · Empíreo | Paraíso XXX–XXXIII | Beatriz retorna à rosa. Bernardo orienta o olhar. Aproxime-se da luz, contemple os três círculos e volte com uma história própria. |
+
+O modo livre abre o atlas inteiro desde o primeiro instante e mantém um histórico separado. As cenas usam os mesmos ambientes, personagens e luzes da partida. O português das falas é original. Não foram incorporadas traduções ou ilustrações das edições consultadas.
+
+## Fontes de leitura
+
+- [Treccani, Divina commedia](https://www.treccani.it/enciclopedia/divina-commedia/) e [Universidade da Virgínia, The World of Dante](https://worldofdante.iath.virginia.edu/index.html) para estrutura, data ficcional e cosmologia.
+- [Danteworlds, Universidade do Texas em Austin](https://danteworlds.laits.utexas.edu/index.html), de Guy Raffa. Ver [as feras](https://danteworlds.laits.utexas.edu/prologue.html), [Caronte](https://danteworlds.laits.utexas.edu/gate.html), [Francesca](https://danteworlds.laits.utexas.edu/circle2.html), [o peso do orgulho](https://danteworlds.laits.utexas.edu/purgatory/03pride.html), [o Éden](https://danteworlds.laits.utexas.edu/purgatory/10terrestrialparadise.html) e [o Empíreo](https://danteworlds.laits.utexas.edu/paradiso/10empyrean.html).
+- [Universidade de Leeds, Cócito](https://ahc.leeds.ac.uk/discover-dante/doc/inferno/page/6) e [Dartmouth, Dante Lab, Inferno XXXIV](https://dantelab.dartmouth.edu/reader?reader%5Bcantica%5D=1&reader%5Bcanto%5D=34) para o movimento das asas, a escala de Lúcifer e a passagem de volta às estrelas.
