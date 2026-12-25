@@ -127,13 +127,20 @@ export function humanRig(parent, source) {
 }
 export function bodyMesh(root, skeleton, source, { map = null, omit, color }) {
   const { points, joints, weights } = source
-  const indices = [],
+  // Three copies an index array into a typed attribute. Only allocate a
+  // filtered list for clothing cutouts, never a temporary array per face.
+  const indices = omit ? [] : source.indices,
     uv = [],
     colors = []
-  for (let k = 0; k < source.indices.length; k += 3) {
-    const tri = source.indices.slice(k, k + 3)
-    if (!omit || !tri.every((i) => omit(points[i * 3], points[i * 3 + 1], points[i * 3 + 2])))
-      indices.push(...tri)
+  if (omit) {
+    const hidden = (i) => omit(points[i * 3], points[i * 3 + 1], points[i * 3 + 2])
+    const faces = source.indices
+    for (let k = 0; k < faces.length; k += 3) {
+      const a = faces[k],
+        b = faces[k + 1],
+        c = faces[k + 2]
+      if (!(hidden(a) && hidden(b) && hidden(c))) indices.push(a, b, c)
+    }
   }
   for (let k = 0; k < points.length; k += 3) {
     const x = points[k],

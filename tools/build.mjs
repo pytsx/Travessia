@@ -1,3 +1,4 @@
+import { actorMeshes } from './optimize-actors.mjs'
 import { build } from 'esbuild'
 import { readFileSync as read, writeFileSync as write, mkdirSync, readdirSync } from 'node:fs'
 import { boundaries } from './boundaries.mjs'
@@ -22,7 +23,7 @@ for (const id of wanted.length ? wanted : games) {
       minify: true,
       legalComments: 'inline',
       ...options,
-      plugins: [...plugins, boundaries(id)],
+      plugins: [...plugins, actorMeshes, boundaries(id)],
     })
     return res.outputFiles[0].text
   }

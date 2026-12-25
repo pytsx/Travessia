@@ -29,6 +29,8 @@ function setup(quality = 1) {
   const gl = {
     domElement: { width: 1280, height: 720 },
     shadowMap: { autoUpdate: true },
+    xr: { enabled: false },
+    state: { buffers: { depth: { setMask() {} } } },
     getRenderTarget: () => target,
     setRenderTarget: (t) => (target = t),
     clear() {},
@@ -240,4 +242,28 @@ test('Temporal conserva o cache sob chuva forte e invalida em movimento brusco',
   cam.position.x += 8
   draw(0.027)
   assert.equal(rig.captures, 3)
+})
+
+test('DirectionalLightShadow controla a projeção e invalida a captura sob demanda', () => {
+  const { rig, draw } = setup()
+  const shadow = rig.sun.shadow
+  assert.equal(rig.camera, shadow.camera)
+  assert.equal(shadow.matrix, rig.uniforms.solarVP.value)
+  assert.equal(shadow.mapSize.width, rig.map.width)
+  assert.equal(shadow.autoUpdate, false)
+  draw(0)
+  assert.equal(shadow.needsUpdate, false)
+  draw(0.001)
+  assert.equal(rig.captures, 1)
+  shadow.needsUpdate = true
+  draw(0.002)
+  assert.equal(rig.captures, 2)
+  assert.equal(shadow.needsUpdate, false)
+  rig.invalidate()
+  assert.equal(shadow.needsUpdate, true)
+  draw(0.003)
+  assert.equal(rig.captures, 3)
+  shadow.autoUpdate = true
+  draw(0.004)
+  assert.equal(rig.captures, 4)
 })

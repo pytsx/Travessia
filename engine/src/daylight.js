@@ -285,7 +285,25 @@ export function daylight(
   scene.children.unshift(sun)
   const size = [384, 768, 1536][quality],
     half = span / 2
-  const camera = new T.OrthographicCamera(-half, half, half, -half, 0.1, span * 4)
+  // Use the same camera, frustum and texture transform as WebGLShadowMap.
+  // Keep our depth attachment for the static blit and volumetric sampler.
+  const shadow = sun.shadow
+  shadow.autoUpdate = false
+  shadow.needsUpdate = true
+  shadow.mapSize.set(size, size)
+  const camera = shadow.camera
+  Object.assign(camera, {
+    left: -half,
+    right: half,
+    top: half,
+    bottom: -half,
+    near: 0.1,
+    far: span * 4,
+  })
+  camera.updateProjectionMatrix()
+  // The snapped shadow origin moves independently of the visible sun.
+  const caster = new T.Object3D()
+  caster.target = new T.Object3D()
   const depth = new T.DepthTexture(size, size)
   depth.compareFunction = T.LessEqualCompare
   depth.minFilter = depth.magFilter = T.LinearFilter
@@ -293,8 +311,7 @@ export function daylight(
   map.texture.name = 'Daylight depth pass'
   const fog = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
   fog.texture.name = 'Scattered light'
-  const vp = new T.Matrix4()
-  const toUV = new T.Matrix4().makeScale(0.5, 0.5, 0.5).setPosition(0.5, 0.5, 0.5)
+  const vp = shadow.matrix
   const pixel = new T.Vector2()
   const uniforms = {
     solarVP: { value: vp },
@@ -350,12 +367,10 @@ export function daylight(
       patched.set(mat, release)
     }
   }
-  const frustum = new T.Frustum()
+  const frustum = shadow.getFrustum()
   // Only objects explicitly marked static may persist across frames.
   // A depth blit preserves sharp cutouts without re-rasterising every leaf.
-  let baked,
-    rebake,
-    dirty = true
+  let baked, rebake
   // The visible sun tracks continuously. Limit angular error on the
   // cached depth camera so a slow orbit doesn't redraw all scenery each tick.
   const bakedDirection = new T.Vector3()
@@ -432,7 +447,7 @@ export function daylight(
       time = t
     },
     invalidate() {
-      dirty = true
+      shadow.needsUpdate = true
     },
     prepare(gl, eye) {
       const old = gl.getRenderTarget()
@@ -445,7 +460,11 @@ export function daylight(
       focus.copy(eye.position).addScaledVector(axis, span * 0.225)
       sun.position.copy(dir)
       sun.updateMatrixWorld()
-      rebake = dirty || focus.distanceToSquared(anchor) > span * span * 0.021 || orbitChanged()
+      rebake =
+        shadow.autoUpdate ||
+        shadow.needsUpdate ||
+        focus.distanceToSquared(anchor) > span * span * 0.021 ||
+        orbitChanged()
       // When overcast reduces direct contrast, update only the dynamic
       // depth map less often. Keep the static texel grid and camera invalidations.
       const overcast = sky.rain?.value > 0.9 && focus.distanceToSquared(previous) < 0.01
@@ -459,9 +478,11 @@ export function daylight(
         if (rebake) {
           bakedDirection.copy(dir)
           aimLight(camera, focus, dir, size)
-          vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-          frustum.setFromProjectionMatrix(vp)
-          vp.premultiply(toUV)
+          caster.position.copy(camera.position)
+          caster.target.position.copy(camera.userData.snap)
+          caster.updateMatrixWorld()
+          caster.target.updateMatrixWorld()
+          shadow.updateMatrices(caster)
         }
         monitor.mark('luz')
         scene.traverseVisible(collect)
@@ -496,7 +517,7 @@ export function daylight(
           gl.render(scene, camera)
           monitor.mark('sombras: dinâmicas')
           if (rebake) anchor.copy(focus)
-          dirty = false
+          shadow.needsUpdate = false
           previous.copy(focus)
           last = time
           monitor.event('sombras', rebake ? 'estáticas e dinâmicas' : 'dinâmicas')
@@ -511,7 +532,7 @@ export function daylight(
         gl.render(quad, eye)
         monitor.mark('volumetria')
       } catch (error) {
-        dirty = true
+        shadow.needsUpdate = true
         throw error
       } finally {
         for (let i = 0; i < objects.length; i++) {
