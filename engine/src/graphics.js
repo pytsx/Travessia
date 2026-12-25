@@ -86,6 +86,24 @@ export class Display {
       if (!this.post) {
         gl.setRenderTarget(null)
         gl.compile(scene, camera)
+        // A linked program does not warm the driver's multisample pipeline.
+        // Exercise the actual default attachment during loading, then erase
+        // the small tile before the browser can composite the frame.
+        const viewport = gl.getViewport(new T.Vector4())
+        const scissor = gl.getScissor(new T.Vector4())
+        const enabled = gl.getScissorTest()
+        try {
+          gl.setViewport(0, 0, 64, 36)
+          gl.setScissor(0, 0, 64, 36)
+          gl.setScissorTest(true)
+          gl.clear()
+          gl.render(scene, camera)
+        } finally {
+          gl.clear()
+          gl.setScissorTest(enabled)
+          gl.setScissor(scissor)
+          gl.setViewport(viewport)
+        }
       }
     } finally {
       if (rain) rain.visible = visible

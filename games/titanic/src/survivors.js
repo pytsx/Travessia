@@ -12,7 +12,7 @@ import {
   faceMesh,
 } from '@travessia/engine/humans'
 import { clamp, dist } from '@travessia/engine'
-import { group } from '@travessia/engine/graphics'
+import { group, instance } from '@travessia/engine/graphics'
 import { ocean } from './voyage.js'
 
 const identities = [1, 0, 3, 1, 2, 4, 3, 0, 1]
@@ -34,7 +34,13 @@ panel.computeVertexNormals()
 const distant = new T.SphereGeometry(1, 8, 6)
 const band = new T.CylinderGeometry(1, 1, 1, 18)
 function piece(p, geometry, color, x, y, z, w, h, d) {
-  const m = new T.Mesh(geometry, new T.MeshPhongMaterial({ color, shininess: 21 }))
+  // Share finishes within one rigid attachment so the engine can instance
+  // matching pieces without combining joints that move independently.
+  const match = p.children.find((o) => o.material?.color?.getHex() === color)
+  const m = new T.Mesh(
+    geometry,
+    match?.material ?? new T.MeshPhongMaterial({ color, shininess: 21 }),
+  )
   m.castShadow = m.receiveShadow = true
   m.position.set(x, y, z)
   m.scale.set(w, h, d)
@@ -67,6 +73,7 @@ function passenger(scene, yard, data, faces, id) {
   const cap = [0x6e2119, 0x152131, 0x423425, 0x18414c][id % 4]
   piece(head, sphere, cap, 0, 0.116, -0.008, 0.14, 0.098, 0.154)
   piece(head, band, cap, 0, 0.084, -0.006, 0.139, 0.046, 0.155)
+  instance(head)
   const animate = faceMesh(head, faces[face], face)
   const vest = mount('spine_03', 0, female ? 1.286 : 1.33, -0.021)
   const orange = id % 3 === 1 ? 0xe9a02b : 0xff5716
@@ -77,6 +84,7 @@ function passenger(scene, yard, data, faces, id) {
     piece(vest, panel, 0xffedc3, s * 0.114, 0.142, 0.212, 0.145, 0.071, 0.014)
   }
   piece(vest, panel, 0x252128, 0, 0.016, 0.009, 0.463, 0.04, 0.43)
+  instance(vest)
   const beacon = yard.glow(person, '#ff3720', 0, 0.39, 0, 1.44, 0.76)
   const silhouette = group(person)
   piece(silhouette, distant, orange, 0, 0.08, 0, 0.27, 0.21, 0.18)

@@ -233,15 +233,31 @@ test('Pré-compilação direta prepara o programa da tela com chuva e restaura a
   scene.add(rain)
   const original = {}
   let target = original,
-    compiled = 0
+    compiled = 0,
+    direct = 0,
+    enabled = false
+  const viewport = new T.Vector4(1, 2, 800, 450)
+  const scissor = new T.Vector4(4, 5, 600, 400)
   const gl = {
     getRenderTarget: () => target,
     setRenderTarget: (t) => {
       target = t
     },
     clear() {},
+    getViewport: (v) => v.copy(viewport),
+    getScissor: (v) => v.copy(scissor),
+    getScissorTest: () => enabled,
+    setScissorTest: (v) => {
+      enabled = v
+    },
+    setScissor: (...args) => (args[0].isVector4 ? scissor.copy(args[0]) : scissor.set(...args)),
+    setViewport: (...args) => (args[0].isVector4 ? viewport.copy(args[0]) : viewport.set(...args)),
     render() {
-      assert.ok(target.isWebGLRenderTarget)
+      if (target) return assert.ok(target.isWebGLRenderTarget)
+      assert.ok(enabled)
+      assert.deepEqual(scissor.toArray(), [0, 0, 64, 36])
+      assert.ok(viewport.equals(scissor))
+      direct++
     },
     compile(s, c) {
       assert.equal(s, scene)
@@ -254,6 +270,10 @@ test('Pré-compilação direta prepara o programa da tela com chuva e restaura a
   Display.prototype.prime.call({ gl }, scene, camera)
   Display.prototype.prime.call({ gl, post: {} }, scene, camera)
   assert.equal(compiled, 1)
+  assert.equal(direct, 1)
+  assert.equal(enabled, false)
+  assert.deepEqual(viewport.toArray(), [1, 2, 800, 450])
+  assert.deepEqual(scissor.toArray(), [4, 5, 600, 400])
   assert.equal(target, original)
   assert.equal(rain.visible, false)
 })
