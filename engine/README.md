@@ -116,3 +116,16 @@ dispose(scene)
 O intervalo limita atualizações quando o jogo produz quadros mais rápido. Mudanças bruscas de posição, reinício do relógio e troca de direção forçam atualização. A névoa acompanha cada quadro. A área estática custa uma passagem extra ao ser reconstruída. O teste de câmera fixa mede o estado aquecido e não inclui o custo de entrada no mapa.
 
 Use `staticScenery(scene, root)` uma vez por cenário após `instance(root)`, em uma raiz imóvel. O motor inclui as malhas fixas no cache da luz. Para lotes grandes sem cor ou morph por instância, calcula esferas em coordenadas de mundo e mantém uma cópia das matrizes originais. A luz, o reflexo e a câmera principal selecionam seus próprios subconjuntos. Mantenha personagens, embarcações móveis e outros objetos animados fora dessa raiz.
+
+### Clima na API 1.4
+
+Crie um controlador por partida com `climate({hour, daySeconds, seed})`. Passe segundos acumulados e crescentes de simulação para `update(t)` a cada passo fixo. O mesmo objeto `state` é atualizado no lugar. Uma pausa não avança o relógio. Crie outro controlador ao reiniciar o tempo. A semente varia a duração das frentes e o instante das rajadas e descargas.
+
+- `set(mode)` seleciona `auto`, `rain`, `storm`, `fog` ou `clear`. `next()` percorre os cinco modos. Uma troca manual interpola a partir do estado visível em 2,4 segundos. `advance()` soma seis horas só ao relógio solar em três segundos.
+- No pacote de gráficos, monte `weather(scene, {sky, rig, quality, fill, nightPalette, flashes})` uma vez, após criar `FogExp2`, a cúpula e a luz direcional. Passe a cúpula completa em `sky` e a saída de `daylight` em `rig`. A função devolvida recebe `state` antes do desenho. A paleta original serve ao meio-dia ou, com `nightPalette`, à noite. Use `flashes: false` para desativar clarões.
+- A luz direta acompanha a órbita a cada quadro. A orientação da câmera de profundidade admite variações de aproximadamente 0,8°, 0,52° e 0,26° nos três níveis de qualidade antes de refazer as sombras estáticas.
+- A chuva usa um lote de segmentos com profundidade e no máximo 1.400, 3.000 ou 5.400 gotas. Não há desenho desse lote em tempo seco. Os impactos visuais usam uma distribuição local até 17 m, independente da trajetória de cada gota. O gelo não ondula.
+- Passe `state.swell` como último argumento opcional de `at`, `float` e `buoyancy` para acompanhar a amplitude do shader. O espectro de ondas continua imutável. Vincule o vento a `state.wind` e use `state.windTravel` como fase para evitar saltos de animação.
+- Crie `weatherAudio(output)` uma vez por barramento Web Audio. Passe o estado à função retornada ou `null` para silenciar o ambiente. A aplicação continua responsável pelo volume e pela suspensão do contexto.
+
+Para comparar a tempestade com a versão anterior, compile ambas com `node tools/build.mjs --test`, defina `CHROME_BIN` e rode `node tools/benchmark-water.mjs caminho/dist-anterior dist both --move --weather=storm`. Remova `--weather=storm` para observar o início automático e `--move` para câmera fixa. A série curta em SwiftShader inclui leitura de pixels e mede o custo conjunto do desenho. Use a mesma câmera, resolução e qualidade ao comparar com uma GPU física.

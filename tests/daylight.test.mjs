@@ -133,7 +133,7 @@ test('Recusa configuração inválida e duplicação da luz principal', () => {
   assert.throws(() => daylight(new T.Scene(), { sky, quality: 3 }), RangeError)
 })
 test('Vegetação estática preserva profundidade e independe da visão principal', () => {
-  const { gl, scene, draw, cam, cube, rig } = setup()
+  const { gl, scene, draw, cam, cube, rig, sky } = setup()
   const tree = new T.Mesh(cube.geometry, cube.material)
   tree.layers.disableAll()
   tree.castShadow = tree.userData.staticShadow = true
@@ -152,7 +152,10 @@ test('Vegetação estática preserva profundidade e independe da visão principa
   }
   draw(0)
   cam.position.x += 1
+  sky.starDir.value.x += 0.001
+  sky.starDir.value.normalize()
   draw(1)
+  assert.ok(rig.sun.position.equals(sky.starDir.value))
   assert.equal(bakes, 1)
   assert.equal(blits, 2)
   assert.equal(tree.layers.mask, 0)

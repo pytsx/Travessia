@@ -10,23 +10,23 @@ export function waves(components, sharpness = 0) {
     if (v.length !== 4 || !v.every(Number.isFinite)) throw new TypeError('Invalid wave')
     data.set(v, i * 4)
   })
-  function at(x, z, time) {
+  function at(x, z, time, swell = 1) {
     let h = 0
     for (let i = 0; i < data.length; i += 4) {
       const s = Math.sin(x * data[i] + z * data[i + 1] - time * data[i + 2])
       h += data[i + 3] * (s + sharpness * (s * s - 0.5))
     }
-    return h
+    return h * swell
   }
-  function float(body, time, length, width) {
+  function float(body, time, length, width, swell = 1) {
     const x = body.x,
       z = body.z,
       s = Math.sin(body.yaw),
       c = Math.cos(body.yaw)
-    const bow = at(x + (s * length) / 2, z - (c * length) / 2, time),
-      stern = at(x - (s * length) / 2, z + (c * length) / 2, time)
-    const right = at(x + (c * width) / 2, z + (s * width) / 2, time),
-      left = at(x - (c * width) / 2, z - (s * width) / 2, time)
+    const bow = at(x + (s * length) / 2, z - (c * length) / 2, time, swell),
+      stern = at(x - (s * length) / 2, z + (c * length) / 2, time, swell)
+    const right = at(x + (c * width) / 2, z + (s * width) / 2, time, swell),
+      left = at(x - (c * width) / 2, z - (s * width) / 2, time, swell)
     return {
       height: (bow + stern + left + right) * 0.25,
       pitch: Math.atan2(bow - stern, length),
@@ -43,8 +43,19 @@ export function wade(depth, current, dt) {
 }
 
 // Integrate heave and angular response in simulation time, never in render time.
-export function buoyancy(state, field, body, t, dt, length, width, response = 7, draft = 0) {
-  const pose = field.float(body, t, length, width)
+export function buoyancy(
+  state,
+  field,
+  body,
+  t,
+  dt,
+  length,
+  width,
+  response = 7,
+  draft = 0,
+  swell = 1,
+) {
+  const pose = field.float(body, t, length, width, swell)
   pose.height -= draft
   for (const key of ['height', 'pitch', 'roll']) {
     const velocity = key + 'Rate'

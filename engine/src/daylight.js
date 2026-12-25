@@ -353,6 +353,10 @@ export function daylight(
   let baked,
     rebake,
     dirty = true
+  // The visible sun tracks continuously. Limit angular error on the
+  // cached depth camera so a slow orbit doesn't redraw all scenery each tick.
+  const bakedDirection = new T.Vector3()
+  const angularTolerance = [0.014, 0.009, 0.0045][quality]
   const anchor = new T.Vector3()
   const still = [],
     moving = []
@@ -397,6 +401,8 @@ export function daylight(
   let refresh
   const rig = {
     sun,
+    hemisphere,
+    strength,
     camera,
     map,
     fog,
@@ -419,18 +425,20 @@ export function daylight(
       pixel.set(0, 0)
       eye.getWorldDirection(axis)
       focus.copy(eye.position).addScaledVector(axis, span * 0.225)
+      sun.position.copy(dir)
+      sun.updateMatrixWorld()
       rebake =
-        dirty || focus.distanceToSquared(anchor) > span * span * 0.021 || !dir.equals(sun.position)
+        dirty ||
+        focus.distanceToSquared(anchor) > span * span * 0.021 ||
+        dir.distanceToSquared(bakedDirection) > angularTolerance ** 2
       refresh =
         rebake ||
         time < last ||
         time - last >= 1 / [12, 24, 60][quality] - 0.00001 ||
-        focus.distanceToSquared(previous) > span * span * 0.0025 ||
-        !dir.equals(sun.position)
+        focus.distanceToSquared(previous) > span * span * 0.0025
       try {
         if (rebake) {
-          sun.position.copy(dir)
-          sun.updateMatrixWorld()
+          bakedDirection.copy(dir)
           aimLight(camera, focus, dir, size)
           vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
           frustum.setFromProjectionMatrix(vp)

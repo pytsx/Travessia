@@ -40,6 +40,9 @@ export function waterSurface(
   )
     throw new RangeError('Expected an indexed water grid with nonnegative padding')
   const params = {
+    swell: { value: 1 },
+    rain: { value: 0 },
+    waterLight: { value: 1 },
     ...sky,
     mirrorMap: { value: null },
     mirrorVP: { value: new T.Matrix4() },
@@ -70,7 +73,7 @@ export function waterSurface(
     uniforms: params,
     vertexShader: `attribute float depth;
   uniform vec4 spectrum[4];
-  uniform float clock,ice,sharpness;
+  uniform float clock,ice,sharpness,swell;
   uniform vec2 offsetXZ;
   uniform vec4 impulses[16];
   uniform int count;
@@ -85,7 +88,7 @@ export function waterSurface(
     world=position;world.xz+=offsetXZ;d=depth;gradient=vec2(0.);disturbance=0.;crest=0.;shoreFoam=0.;
     float scale=(1.-ice)*smoothstep(.01,.38,d);
     for(int i=0;i<4;i++){
-      vec4 w=spectrum[i];
+      vec4 w=spectrum[i];w.w*=swell;
       float phase=dot(w.xy,world.xz)-clock*w.z;
       float s=sin(phase);
       world.y+=w.w*(s+sharpness*(s*s-.5))*scale;
@@ -121,11 +124,18 @@ export function waterSurface(
   uniform mat4 mirrorVP;
   uniform float mirrorActive;
   varying float disturbance,crest,shoreFoam;
-  uniform float clock,density,ice,roughness;
+  uniform float clock,density,ice,roughness,waterLight,rain;
   uniform vec2 current,motion;
   uniform vec3 wake,deep,shallow,fogTint;
   #if SOURCE_COUNT > 0
   uniform vec3 sources[SOURCE_COUNT],tints[SOURCE_COUNT];
+  vec3 glint(vec3 v,vec3 r,vec3 tint){
+      float dist2=dot(v,v);
+      float cone=max(dot(v,r)*inversesqrt(max(.00001,dist2)),0.);
+      // 119 = 7 * 17. Reuse powers and the squared distance of the source.
+      float c2=cone*cone, c7=c2*c2*c2*cone, c14=c7*c7, c28=c14*c14, c56=c28*c28;
+      return tint*(c56*c56*c7+.007)*.68/(1.+dist2*.002);
+    }
   #endif
   varying vec3 world;
   varying float d;
@@ -137,9 +147,23 @@ export function waterSurface(
     vec3 w=texture2D(ripples,st.yx*vec2(.217,.121)+vec2(clock*.017,-clock*.021)).grb;
     vec3 grain=texture2D(ripples,(st+q.xy*.12)*.52-vec2(.04,.012)*clock).rgb;
     vec2 detail=(q.xy-w.xy)*.83+(grain.xy-.5)*.38;
-    vec2 slope=detail*roughness*mix(1.,.32,smoothstep(3.,65.,dist))-gradient;
+    vec2 slope=detail*roughness*(1.+rain*.42*(1.-ice))*mix(1.,.32,smoothstep(3.,65.,dist))-gradient;
+    // One seeded impact per cell, limited to the near field. Both radius
+    // and gradient change with age, disturbing the actual reflected image.
+    float drops=0.;
+    if(rain>0. && ice<.5 && dist<17.){
+      vec2 grid=mat2(1.82,1.19,-1.19,1.82)*world.xz;
+      vec3 seed=fract(vec3(floor(grid).xyx)*vec3(.1031,.1030,.0973));
+      seed+=dot(seed,seed.yzx+33.33);
+      seed=fract((seed.xxy+seed.yzz)*seed.zyx);
+      float age=fract(clock*(1.87+seed.x)+seed.z);
+      vec2 delta=fract(grid)-.5-(seed.xy-.5)*.48;
+      float ring=abs(length(delta)-age*(.13+.1*seed.y));
+      drops=(1.-smoothstep(.004,.037,ring))*(1.-age)*rain*(1.-smoothstep(5.,17.,dist));
+      slope+=delta*drops*.67;
+    }
     float wakeMask=0.;
-    if(wake.z>0.){
+    if(wake.z>0. && distance(world.xz,wake.xy)<27.){
       vec2 delta=world.xz-wake.xy;
       float aft=-dot(delta,motion);
       float across=abs(dot(delta,vec2(motion.y,-motion.x)));
@@ -172,7 +196,7 @@ export function waterSurface(
     if(occlusion<1.)refl+=heavens(r)*(1.-occlusion);
     vec3 bed=mix(shallow,deep,smoothstep(.01,.91,d+.19*q.x));
     float scatter=smoothstep(.12,.64,crest)*max(0.,dot(-dir,starDir));
-    vec3 c=mix(bed*(.68+.39*q.y)+shallow*scatter*.27,refl,.135+.79*fresnel);
+    vec3 c=mix((bed*(.68+.39*q.y)+shallow*scatter*.27)*waterLight,refl,.135+.79*fresnel);
     float breaking=smoothstep(.49,.73,crest+dot(gradient,gradient)*.43);
     float shoreline=(1.-smoothstep(.016,.22,d+(q.x-w.z)*.42))*.71;
     float energy=max(max(shoreline,shoreFoam*.84),max(wakeMask,disturbance*.94));
@@ -184,17 +208,15 @@ export function waterSurface(
     // local illumination
     c+=glow*pow(max(0.,dot(r,starDir)),285.)*1.8*(1.-occlusion);
     #if SOURCE_COUNT > 0
-    for(int i=0;i<SOURCE_COUNT;i++){
-      vec3 v=sources[i]-world;
-      float dist2=dot(v,v);
-      float cone=max(dot(v,r)*inversesqrt(max(.00001,dist2)),0.);
-      // 119 = 7 * 17. Reuse powers and the squared distance of the source.
-      float c2=cone*cone, c7=c2*c2*c2*cone, c14=c7*c7, c28=c14*c14, c56=c28*c28;
-      c+=tints[i]*(c56*c56*c7+.007)*.68/(1.+dist2*.002);
+    #pragma unroll_loop_start
+    for(int i=0;i<${lights.length};i++){
+      c+=glint(sources[i]-world,r,tints[i]);
     }
+    #pragma unroll_loop_end
     #endif
-    c=mix(c,vec3(.64,.8,.86)*(.52+grain.r*.57),clamp(foam+energy*.066,0.,.89)*(1.-ice));
-    c=mix(c,shallow*(.62+q.x+w.y),ice*.46);
+    c+=drops*vec3(.115,.17,.21)*waterLight;
+    c=mix(c,vec3(.64,.8,.86)*(.52+grain.r*.57)*min(1.,waterLight),clamp(foam+energy*.066,0.,.89)*(1.-ice));
+    c=mix(c,shallow*(.62+q.x+w.y)*waterLight,ice*.46);
     gl_FragColor=vec4(mix(c,fogTint,1.-exp(-density*density*dist*dist)),1.);
     #include <colorspace_fragment>
   }`,
@@ -237,6 +259,7 @@ export function waterSurface(
       }
       params.count.value = pulses.length
       pulses.forEach((a, i) => params.impulses.value[i].set(a.x, a.z, t - a.t, a.power))
+      params.density.value = scene.fog?.density ?? 0
       params.clock.value = frozen ? 0 : t
       params.wake.value.set(wake?.x ?? 0, wake?.z ?? 0, frozen ? 0 : (wake?.strength ?? 0))
       params.motion.value.set(wake?.dx ?? 0, wake?.dz ?? 0)

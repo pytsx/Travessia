@@ -1,0 +1,204 @@
+import * as T from 'three'
+import { random } from './physics.js'
+
+// Immutable pairs, in a wrapping volume centred on the eye. Drops travel in
+// world space and use the existing depth buffer, including the water surface.
+function rainfall(scene, quality) {
+  const count = [1400, 3000, 5400][quality],
+    rng = random(7013)
+  const points = new Float32Array(count * 6)
+  for (let i = 0; i < points.length; i += 6) {
+    const x = rng() * 24,
+      y = rng() * 16,
+      z = rng() * 24
+    points.set([x, y, z, x, y, z], i)
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.BufferAttribute(points, 3))
+  const u = {
+    travel: { value: 0 },
+    time: { value: 0 },
+    wind: { value: 1 },
+    tint: { value: new T.Color() },
+    amount: { value: 0 },
+  }
+  const drops = new T.LineSegments(
+    geo,
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: u,
+      vertexShader: `
+   uniform float travel,time,wind,amount;
+   varying float opacity;
+   void main(){
+    float rate=.81+.015*position.z;
+    vec3 speed=vec3(1.9,-13.,.817)*rate;
+    vec3 span=vec3(24.,16.,24.);
+    vec3 p=mod(position+speed*vec3(travel,time,travel)-cameraPosition,span)-.5*span;
+    float end=float(gl_VertexID & 1);
+    float d=length(p);
+    opacity=amount*(.12+.32*end)*smoothstep(.65,2.5,d)*(1.-smoothstep(5.,12.,d))*(1.-smoothstep(6.,8.,abs(p.y)));
+    p+=speed*vec3(wind,1.,wind)*(.019*end);
+    gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*p,1.);
+   }`,
+      fragmentShader: `
+   uniform vec3 tint;
+   varying float opacity;
+   void main(){
+    gl_FragColor=vec4(tint,opacity);
+    #include <colorspace_fragment>
+   }`,
+    }),
+  )
+  drops.name = 'Rain'
+  drops.visible = false
+  drops.frustumCulled = false
+  drops.userData.excludeReflection = true
+  scene.add(drops)
+  return (s, flash) => {
+    drops.visible = s.rain > 0.005
+    if (!drops.visible) return
+    u.time.value = s.time
+    u.travel.value = s.windTravel
+    u.wind.value = s.wind
+    u.amount.value = Math.sqrt(s.rain)
+    u.tint.value.setRGB(0.52, 0.72, 0.9).multiplyScalar(0.52 + 0.45 * s.day + flash)
+    geo.setDrawRange(0, 2 * Math.ceil(count * u.amount.value))
+  }
+}
+
+const color = (hex) => new T.Color(hex)
+const night = {
+  pole: 0x050f26,
+  horizon: 0x426887,
+  cloudDark: 0x0b152a,
+  cloudLight: 0x486182,
+  glow: 0xd7eeff,
+}
+const noon = {
+  pole: 0x386fb4,
+  horizon: 0xc2e2ee,
+  cloudDark: 0x61789b,
+  cloudLight: 0xfff9ee,
+  glow: 0xffefc1,
+}
+const sunset = {
+  pole: 0x403c65,
+  horizon: 0xff9b60,
+  cloudDark: 0x543654,
+  cloudLight: 0xffac83,
+  glow: 0xffb665,
+}
+const overcast = {
+  pole: 0x414f66,
+  horizon: 0x95aab8,
+  cloudDark: 0x273348,
+  cloudLight: 0x97afbb,
+  glow: 0xa7cbf9,
+}
+const moonlight = color(0xa3caff),
+  amber = color(0xff9d57),
+  haze = color(0xb2c9da),
+  white = color(0xcde6ff)
+const sunLight = color(0xffebc8),
+  ambient = color(0xbad8fa),
+  darkFog = color(0x203751)
+
+// Capture the authored palette once. All consumers keep their uniform
+// references (notably the reflection, water and volumetric passes).
+export function weather(
+  scene,
+  { sky, rig, quality = 1, nightPalette = false, fill, flashes = true },
+) {
+  if (
+    !scene.fog?.isFogExp2 ||
+    !sky?.uniforms?.rain ||
+    !rig?.hemisphere ||
+    ![0, 1, 2].includes(quality)
+  )
+    throw new TypeError('Expected atmosphere, daylight, exponential fog and quality 0..2')
+  const u = sky.uniforms,
+    sun = rig.sun,
+    hemi = rig.hemisphere,
+    mist = rig.uniforms.solarTint.value
+  const baseFog = scene.fog.color.clone(),
+    density = scene.fog.density
+  const power = sun.intensity,
+    soft = hemi.intensity,
+    side = fill?.intensity
+  const strength = rig.strength
+  const baseColor = sun.color.clone(),
+    baseHemi = hemi.color.clone(),
+    baseCover = u.cloudCover.value
+  const palette = Object.keys(noon).map((key) => {
+    const dest = u[key].value,
+      base = dest.clone()
+    return {
+      dest,
+      day: nightPalette ? color(noon[key]) : base,
+      night: nightPalette ? base : color(night[key]),
+      warm: color(sunset[key]),
+      grey: color(overcast[key]),
+    }
+  })
+  const rain = rainfall(scene, quality)
+  const grey = new T.Color(),
+    lightning = new T.Color()
+  const axis = Math.atan2(u.starDir.value.x, -u.starDir.value.z)
+  const fogDay = nightPalette ? color(0xa1bdce) : baseFog
+  return (s) => {
+    const { day, twilight, storm, fog } = s
+    const flash = flashes ? s.flash : 0
+    const cloud = Math.min(1, s.rain * 0.69 + fog * 0.48 + storm * 0.15)
+    const warmth = twilight * (1 - cloud)
+    const angle = axis + s.azimuth * 0.98
+    const height = 0.035 + Math.abs(s.altitude) * (s.altitude > 0 ? 0.89 : 0.51)
+    const visibility = T.MathUtils.smoothstep(Math.abs(s.altitude), 0, 0.19)
+    u.starDir.value.set(Math.sin(angle), height, -Math.cos(angle)).normalize()
+    u.night.value = (1 - day) * (1 - cloud)
+    u.cloudCover.value = baseCover + (1 - baseCover) * cloud
+    u.overcast.value = cloud
+    u.rain.value = s.rain
+    u.swell.value = s.swell
+    u.waterLight.value =
+      (nightPalette ? 1 + day * 0.65 : 0.34 + 0.66 * day) * (1 - cloud * 0.37) + flash * 0.67
+    sky.animate(s.windTravel)
+    lightning.copy(white).multiplyScalar(flash * 0.46)
+    for (const p of palette) {
+      grey.copy(p.grey).multiplyScalar(0.19 + 0.81 * day)
+      p.dest
+        .copy(p.night)
+        .lerp(p.day, day)
+        .lerp(p.warm, warmth * 0.9)
+        .lerp(grey, cloud)
+      p.dest.add(lightning)
+    }
+    u.glow.value.multiplyScalar(visibility * (1 - cloud * 0.93))
+    scene.fog.color
+      .copy(nightPalette ? baseFog : darkFog)
+      .lerp(fogDay, day)
+      .lerp(amber, warmth * 0.56)
+    grey.copy(haze).multiplyScalar(0.18 + 0.64 * day)
+    scene.fog.color.lerp(grey, cloud).add(lightning.multiplyScalar(0.46))
+    scene.fog.density = density * (1 + fog * 2.25 + s.rain * 0.42)
+    u.horizon.value.lerp(scene.fog.color, Math.min(1, fog + 0.68 * s.rain))
+    u.pole.value.lerp(scene.fog.color, 0.67 * fog)
+    u.cloudLight.value.lerp(scene.fog.color, 0.75 * fog)
+    u.cloudDark.value.lerp(scene.fog.color, 0.65 * fog)
+    const light = (0.44 + 0.56 * day) * (1 - cloud * 0.78) * visibility
+    sun.color
+      .copy(nightPalette ? baseColor : moonlight)
+      .lerp(nightPalette ? sunLight : baseColor, day)
+      .lerp(amber, warmth)
+    sun.intensity = power * (light + flash * 0.73)
+    hemi.color
+      .copy(moonlight)
+      .lerp(nightPalette ? ambient : baseHemi, day)
+      .lerp(white, cloud * 0.55)
+    hemi.intensity = soft * (0.66 + day * 0.34 + cloud * 0.19 + flash * 1.35)
+    mist.copy(sun.color).multiplyScalar(strength * (light * (1 + 0.5 * fog) + flash * 0.24))
+    if (fill) fill.intensity = side * (0.6 + 0.4 * day) * (1 - cloud * 0.63)
+    rain(s, flash)
+  }
+}
