@@ -25,6 +25,12 @@ Cada uma das oito regiões tem **112 × 112 metros** de espaço explorável. Há
 
 A geração combina ruído em várias escalas, cristas, encostas, margens e perfis por capítulo. A malha, as colisões verticais, o apoio dos pés e a carta usam a mesma grade de elevação. O desenho da água usa reflexo do céu, profundidade e ondulações. O jogo reserva espaço para a ponte, a trilha principal e os pontos da história.
 
+## Vegetação e desempenho
+
+A Selva Escura e o Éden usam árvores com tronco e galhos em 3D e grupos de folhas texturizados. Capim e arbustos também aparecem no Purgatório. As rochas e os seixos acompanham as encostas e margens. Os [modelos da Poly Haven](docs/licencas/PolyHaven.txt) foram adaptados para o jogo e ficam no arquivo offline.
+
+A câmera seleciona três níveis de detalhe das árvores e dois para arbustos e rochas. O desenho em instâncias agrupa cópias do mesmo modelo. As rajadas percorrem a vegetação em ondas calculadas na GPU, com movimento reduzido junto à raiz. O perfil Alto amplia a distância da grama e das malhas detalhadas.
+
 ## Controles
 
 | Tecla | Ação |

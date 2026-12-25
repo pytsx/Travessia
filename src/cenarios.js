@@ -1,3 +1,4 @@
+import { flora } from './flora.js'
 import { landscape } from './paisagem.js'
 import * as T from 'three'
 import { PI, group } from './arte.js'
@@ -132,14 +133,10 @@ export function makeLevel(scene, a, game, high) {
       }
     }
   }
-  const boulder = new T.MeshPhongMaterial({
-    map: a.tex.tiles[5],
-    color: bright ? 0xecd5ab : 0x82767b,
-    bumpMap: a.tex.tiles[5],
-    bumpScale: 0.08,
-  })
+  const vegetation = flora(scene, a.tex.plants, game, high)
   for (const o of game.scenery) {
     const { x, y, z, r, h, kind } = o
+    if (['rock', 'tree', 'cypress'].includes(kind)) continue
     const p = group(env, x, y, z)
     p.rotation.y = o.spin
     if (kind === 'pillar') {
@@ -148,67 +145,9 @@ export function makeLevel(scene, a, game, high) {
         mesh(p, 'spike', brass, 0, h + 0.91, 0, 0.55, 1.9, 0.55)
         mesh(p, 'ball', fire, 0, h + 1.98, 0, 0.12)
       }
-    } else if (kind === 'tree' || kind === 'cypress') {
-      for (let k = 0; k < 4; k++) {
-        const angle = k * 1.57
-        beam(
-          p,
-          [0, 0.47, 0],
-          [Math.cos(angle) * r * 2.4, -0.22, Math.sin(angle) * r * 2.4],
-          r * 0.55,
-          dark,
-          'spike',
-        )
-      }
-      const dx = rng() * 1.6 - 0.8
-      beam(p, [0, -0.35, 0], [dx, h * 0.59, 0], r, dark)
-      if (kind === 'cypress') {
-        // Irregular tiers break up the outline without unique geometry per crown.
-        const wide = o.spin < 2.3
-        const spread = wide ? 2.8 : 1.15 + r * 0.54
-        for (let k = 0; k < 15; k++) {
-          const u = k / 14,
-            t = k * 2.4
-          const w = spread * (0.84 - 0.46 * u) * (0.81 + rng() * 0.35)
-          const radial = k === 14 ? 0 : w * (0.4 + rng() * 0.64)
-          const cy = wide ? 0.51 + 0.25 * u : 0.29 + 0.61 * u
-          const crown = mesh(
-            p,
-            'rock',
-            k < 5 ? '#284327' : k % 3 ? '#446329' : '#638635',
-            dx * cy + radial * Math.cos(t),
-            h * cy,
-            radial * Math.sin(t),
-            w,
-            h * (wide ? 0.143 : 0.19),
-            w * 0.93,
-          )
-          crown.rotation.set(0.28 * (rng() - 0.5), t, 0.34 * (rng() - 0.5))
-        }
-      } else {
-        beam(p, [dx, h * 0.59, 0], [dx + 0.74, h, 0], r * 0.69, dark, 'spike')
-        for (let j = 0; j < 5; j++) {
-          const ry = h * (0.31 + j * 0.11),
-            len = (rng() + 0.5) * 2.84,
-            ang = rng() * 6.28
-          const end = [dx + len * Math.sin(ang), ry + 1.24 + rng(), len * Math.cos(ang)]
-          beam(p, [dx * 0.8, ry, 0], end, r * 0.39, dark)
-          beam(p, end, [end[0] + Math.sin(ang), end[1] + 1.8, end[2] + 0.5], r * 0.23, dark, 'spike')
-          beam(
-            p,
-            end,
-            [end[0] + Math.cos(ang) * 1.55, end[1] + 1, end[2] + 1.55],
-            r * 0.22,
-            dark,
-            'spike',
-          )
-        }
-      }
     } else if (kind === 'ice') {
       mesh(p, 'diamond', '@#6faac6', 0, 0.19, 0, r, h * 1.5, r).rotation.z = rng() * 0.47
-    } else if (kind === 'rock')
-      mesh(p, 'rock', boulder, 0, -h * 0.14, 0, r, h, r).rotation.x = o.spin * 0.085
-    else if (kind === 'torch') {
+    } else if (kind === 'torch') {
       mesh(p, 'rod', dark, 0, 0.9, 0, 0.14, 1.8, 0.14)
       mesh(p, 'limb', brass, 0, 1.78, 0, 0.46, 0.48, 0.46).rotation.z = PI
       mesh(p, 'rod', brass, 0, 0.18, 0, 0.45, 0.36, 0.45)
@@ -317,9 +256,6 @@ export function makeLevel(scene, a, game, high) {
         x = (1.8 + rng() * 53) * (k % 2 ? 1 : -1)
       if (game.field.bank(x, z) < 0.1 || Math.abs(x - game.field.path(z)) < 1.5) continue
       const y = ground(game.field, x, z)
-      const col = i === 0 ? '#504631' : k % 3 ? '#526933' : '#879044'
-      mesh(env, 'spike', col, x, y + 0.047, z, 0.038, 0.08 + rng() * 0.51, 0.022).rotation.z =
-        rng() - 0.5
       if (i === 5 && k % 4 === 0) {
         mesh(env, 'rod', '#435329', x, y + 0.13, z, 0.012, 0.32, 0.012)
         mesh(env, 'small', k % 3 ? '#e2a0aa' : '#fff3cb', x, y + 0.29, z, 0.084, 0.066, 0.084)
@@ -491,6 +427,7 @@ export function makeLevel(scene, a, game, high) {
     relic.position.y = ground(game.field, game.star.x, game.star.z) + 1.15 + Math.sin(t * 2.4) * 0.18
     sky.position.copy(camera.position)
     water(t)
+    vegetation(t, camera)
     glow.position.copy(camera.position)
     glow.position.y -= 0.42
     for (const f of fires) {

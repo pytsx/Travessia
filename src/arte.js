@@ -1,3 +1,4 @@
+import { plants } from './flora.js'
 import trail from '../assets/forest_ground_04.webp'
 import moss from '../assets/mossy_rock.webp'
 import grass from '../assets/rocky_terrain_02.webp'
@@ -20,7 +21,8 @@ export function canvas(size, draw) {
   return tex
 }
 export async function atlas() {
-  const castData = actors()
+  const castData = actors(),
+    forest = plants()
   const [sky, cast, stone, armor, ...soil] = await Promise.all(
     [skyURI, castURI, stoneURI, armorURI, trail, moss, grass].map(async (src) => {
       const img = new Image()
@@ -49,6 +51,7 @@ export async function atlas() {
   return {
     tiles,
     actors: await castData,
+    plants: await forest,
     armor: cut(armor, 2, 2, 4, 512),
     cast: cut(cast, 3, 2, 6, 384),
     sky: new T.Texture(

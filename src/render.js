@@ -76,6 +76,7 @@ export class View {
       this.tex.sky,
       this.tex.light,
       ...this.tex.tiles,
+      ...Object.values(this.tex.plants).map((a) => a.tex),
       ...this.tex.cast,
       ...this.tex.armor,
     ])

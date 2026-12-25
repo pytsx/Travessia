@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { extent, resolution } from './relevo.js'
-import { clamp, random } from './mundo.js'
+import { clamp } from './mundo.js'
 
 function soil(scene, a, game) {
   const { field: f, i } = game,
@@ -191,89 +191,8 @@ function crossing(env, a, game) {
     }
   }
 }
-function meadow(scene, game, high) {
-  const { field: f, i } = game
-  if (![0, 4, 5].includes(i)) return
-  const rng = random(game.seed ^ 857),
-    points = [],
-    colors = [],
-    faces = []
-  const tint = new T.Color(i === 5 ? '#93b14c' : i === 4 ? '#b89b54' : '#526340')
-  for (let j = 0; j < (high ? 13200 : 7400); j++) {
-    const x = rng() * 114 - 57,
-      z = rng() * 114 - 57
-    const r = f.bank(x, z)
-    if (
-      r < 0.1 ||
-      Math.abs(x - f.path(z)) < 1.6 ||
-      Math.sin(x * 1.41 + z * 0.65) + Math.cos(z * 1.3) < -0.43
-    )
-      continue
-    const y = f.bed(x, z) - 0.055,
-      h = (0.16 + 0.38 * rng()) * (r < 1.6 ? 1.6 : 1)
-    for (let k = 0; k < 7; k++) {
-      const angle = k * 2.4 + x,
-        dx = Math.cos(angle) * 0.024,
-        dz = Math.sin(angle) * 0.024
-      const n = points.length / 3
-      points.push(
-        x - dx + dz * 3,
-        y,
-        z - dz - dx * 3,
-        x + dx + dz * 3,
-        y,
-        z + dz - dx * 3,
-        x + dz * (6 + rng() * 9),
-        y + h * (0.52 + rng() * 0.56),
-        z - dx * (6 + rng() * 9),
-      )
-      faces.push(n, n + 1, n + 2)
-      for (const light of [0.15, 0.21, 0.62 + rng() * 0.6])
-        colors.push(tint.r * light, tint.g * light, tint.b * light)
-    }
-  }
-  const geo = new T.BufferGeometry()
-  geo.setIndex(faces)
-  geo.setAttribute('position', new T.Float32BufferAttribute(points, 3))
-  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  const grass = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })
-  scene.add(new T.Mesh(geo, grass))
-}
-function shore(env, a, game) {
-  const rng = random(game.seed ^ 24831),
-    f = game.field
-  const stone = new T.MeshPhongMaterial({
-    map: a.tex.tiles[5],
-    color: game.i === 3 ? 0x94beda : 0x908576,
-    shininess: 11,
-  })
-  for (let j = 0; j < 125; j++) {
-    const cx = rng() * 112 - 56,
-      side = rng() < 0.5 ? -1 : 1
-    if (Math.abs(cx) < 4) continue
-    for (let k = 0; k < 6; k++) {
-      const x = cx + (rng() - 0.5) * 3,
-        z = f.river(x) + side * (f.radius(x) + rng() * 1.95 - 0.85)
-      const r = 0.056 + 0.38 * rng() ** 3
-      const pebble = a.mesh(
-        env,
-        'rock',
-        stone,
-        x,
-        f.bed(x, z) - 0.03,
-        z,
-        r,
-        r * (0.47 + rng() * 0.46),
-        r * 1.25,
-      )
-      pebble.rotation.set(rng() * 0.5, rng() * 6.28, 0.24 * rng())
-    }
-  }
-}
 export function landscape(scene, env, a, game, high) {
   soil(scene, a, game)
-  shore(env, a, game)
   crossing(env, a, game)
-  meadow(scene, game, high)
   return current(scene, a, game)
 }

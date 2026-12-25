@@ -6,3 +6,14 @@ Texturas difusas de terreno e rocha convertidas de JPG 1K para WebP 768 px.
 https://polyhaven.com/a/forest_ground_04
 https://polyhaven.com/a/rocky_terrain_02
 https://polyhaven.com/a/mossy_rock
+
+Modelos glTF 1K da Poly Haven (CC0), adaptados em assets/flora.gz.
+https://polyhaven.com/a/tree_small_02
+https://polyhaven.com/a/grass_bermuda_01
+https://polyhaven.com/a/shrub_02
+https://polyhaven.com/a/rock_07
+
+Geometria simplificada com meshoptimizer 1.3.0 durante a conversão.
+Tronco e galhos com três níveis de detalhe. As posições originais das
+folhas orientam a distribuição de grupos de folhas texturizados.
+Grama da variante medium_c, arbusto da variante a. Texturas WebP.

@@ -432,7 +432,7 @@ function credits() {
     'Adaptação livre da obra de Dante Alighieri. Os confrontos e o Eco foram criados para esta jornada. O texto das falas é original.',
   )
   paragraph(
-    'Motor 3D Three.js · Corpos e movimentos Quaternius · Terreno Poly Haven (CC0) · Síntese embarcada Piper Faber · ONNX Runtime · MediaPipe · Tipos Cinzel e Inter. Ilustrações, trilha, efeitos e vozes produzidos com IA.',
+    'Motor 3D Three.js · Corpos e movimentos Quaternius · Terreno e vegetação Poly Haven (CC0) · Síntese embarcada Piper Faber · ONNX Runtime · MediaPipe · Tipos Cinzel e Inter. Ilustrações, trilha, efeitos e vozes produzidos com IA.',
     'muted',
   )
   button('Obra e capítulos', () => {
