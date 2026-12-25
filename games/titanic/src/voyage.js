@@ -84,7 +84,7 @@ function drift(p, b, t, dt, haul) {
   separateCapsule(p, b, 1.88, 1.49)
   p.yaw = angle(p, b)
 }
-const obstacles = ice.slice()
+export const obstacles = ice.slice()
 for (let i = -66; i <= 66; i += 3)
   obstacles.push({ x: liner.x + i, z: liner.z, r: Math.min(9, 2 + (66 - Math.abs(i)) * 0.27) })
 for (let j = -10; j <= 10; j += 4) obstacles.push({ x: refuge.x - 7, z: refuge.z + j, r: 3 })
@@ -138,7 +138,7 @@ export class Voyage {
     }
     const b = this.boat
     this.cooldown = Math.max(0, this.cooldown - dt)
-    const throttle = brake ? 0 : power > 0 ? 10.5 : power < 0 ? -4 : 0
+    const throttle = brake ? 0 : power > 0 ? 10.5 * power : 4 * power
     b.speed += (throttle - b.speed) * (1 - Math.exp(-dt * (brake ? 3.1 : power ? 0.79 : 0.39)))
     b.rudder += (helm - b.rudder) * (1 - Math.exp(-dt * 5.7))
     b.yaw += b.rudder * dt * (0.94 - 0.033 * Math.abs(b.speed))

@@ -1,4 +1,4 @@
-import { mount, capture, lookInput, rotateView, turn } from '@travessia/engine'
+import { mount, capture, controller, lookInput, rotateView, turn } from '@travessia/engine'
 import { pickupRadius, Voyage, limit, ice, liner } from './voyage.js'
 import { Sea } from './sea.js'
 import { Sound } from './sound.js'
@@ -8,6 +8,7 @@ const canvas = $('sea')
 const sound = new Sound()
 const title = $('intro').textContent
 const mode = $('eyebrow').textContent
+const pad = controller()
 const camera = { yaw: 0, pitch: 0 }
 let status = 'menu',
   game = new Voyage(),
@@ -110,6 +111,13 @@ canvas.onclick = () => {
   if (status === 'play') capture(canvas)
 }
 window.addEventListener('keydown', (e) => {
+  if (document.querySelector('dialog[open]')) return
+  if (e.code === 'F2' && !e.repeat) {
+    e.preventDefault()
+    if (status === 'play') panel('pause')
+    pad.settings()
+    return
+  }
   if (!$('help').hidden) {
     if (e.code === 'Escape') $('back').click()
     return
@@ -262,6 +270,15 @@ const held = (code) => Number(keys.has(code))
 mount({
   apiVersion: 1,
   prepare(dt) {
+    pad.sample()
+    if (document.querySelector('dialog[open]')) return false
+    if (status !== 'play') pad.menu()
+    else if (pad.pressed(9)) panel('pause')
+    else {
+      if (pad.pressed(8)) third = !third
+      if (pad.pressed(11)) center()
+      if (pad.pressed(3)) game.select()
+    }
     if (status === 'menu') clock += dt
     return status === 'play'
   },
@@ -270,20 +287,23 @@ mount({
       hp = game.integrity
     rotateView(
       camera,
-      (held('ArrowRight') - held('ArrowLeft')) * dt * 1.95,
-      (held('ArrowUp') - held('ArrowDown')) * dt * 1.95,
+      (pad.look + held('ArrowRight') - held('ArrowLeft')) * dt * 1.95,
+      (pad.tilt + held('ArrowUp') - held('ArrowDown')) * dt * 1.95,
       -0.69,
       0.9,
     )
     game.tick(dt, {
-      power: held('KeyW') - held('KeyS'),
-      helm: held('KeyD') - held('KeyA'),
-      brake: held('Space'),
-      assist: held('KeyE'),
+      power: Math.max(-1, Math.min(1, pad.z + held('KeyW') - held('KeyS'))),
+      helm: Math.max(-1, Math.min(1, pad.x + held('KeyD') - held('KeyA'))),
+      brake: pad.down(1) || held('Space'),
+      assist: pad.down(2) || held('KeyE'),
     })
     sound.update(game.time, game.boat.speed)
     sound.weather?.(game.climate.state)
-    if (prev !== game.people || hp !== game.integrity) sound.bell(hp !== game.integrity)
+    if (prev !== game.people || hp !== game.integrity) {
+      sound.bell(hp !== game.integrity)
+      pad.pulse(hp !== game.integrity ? 0.9 : 0.4, 160)
+    }
     if (game.state !== 'play') {
       panel(game.state)
       return false

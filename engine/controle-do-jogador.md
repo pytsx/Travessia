@@ -2,7 +2,7 @@
 
 A primeira referência de qualidade na Travessia é conseguir olhar para trás durante uma corrida, voltar ao rumo inicial e continuar no caminho esperado. GTA VI é uma referência de experiência de mundo aberto. Os comportamentos e limites aqui são escolhas de projeto da Travessia.
 
-## Contrato da versão 1.6
+## Contrato das versões 1.6 e 1.7
 
 | Intenção do jogador | Resposta esperada | Quem decide |
 | --- | --- | --- |
@@ -32,12 +32,11 @@ A primeira referência de qualidade na Travessia é conseguir olhar para trás d
 
 Execute `npm test` e `npm run e2e`. O teste de navegador percorre as duas perspectivas e mede a direção da câmera 3D a cada deslocamento.
 
-## Próximas prioridades de jogabilidade
+## API de jogabilidade 1.7
 
-| Ordem | Comportamento a desenvolver | Como avaliar |
-| --- | --- | --- |
-| 1 | Olhar livre a pé, separado da direção do corpo durante a corrida | Espiar para o lado e soltar o comando sem desviar a trajetória nem perder a mira ao voltar |
-| 2 | Transições entre caminhada, corrida, frenagem e mudança de direção | Medir distância de parada, tempo até inverter a marcha e deslizamento dos pés |
-| 3 | Transposição de degraus, desníveis e barreiras baixas | Cruzar o mesmo trecho em ângulos diferentes sem prender o corpo ou fazer a câmera saltar |
-| 4 | Foco de interação, mira e troca de ombro | Manter o alvo identificado ao passar de exploração para combate perto de uma parede |
-| 5 | Entrada por controle e personalização | Ajustar zona morta, curva de resposta, inversão vertical e sensibilidade por perspectiva |
+- `PlayerView` mantém a órbita independente, a aproximação da mira e o ombro. A aplicação chama `update(dt, free, aim)` e envia deslocamentos angulares a `look`. O retorno usa o menor arco. O corpo mantém o rumo original durante o olhar livre.
+- `locomotion` resolve aceleração, reversão, frenagem, peso, resposta aérea e gelo. `terrainPace` amostra a inclinação. `supportHeight` considera obstáculos com altura de degrau. A Divina Comédia admite até 42 cm e usa os oito degraus laterais de cada acesso à ponte.
+- `focus` combina distância, ângulo, condição de interação e prioridade de missão. `Mount` verifica alcance, ocupação e pontos livres para desembarque. A aplicação controla o percurso e as ações permitidas.
+- `controller().sample()` lê o primeiro gamepad padrão disponível. `down` consulta o estado e `pressed` detecta a borda. `pulse` solicita vibração opcional. O menu de ajustes grava zona morta radial, curva, sensibilidade, inversão vertical e vibração no armazenamento local do navegador.
+
+Consulte [os comandos e mapeamentos](../README.md#novos-comandos-da-travessia-17).

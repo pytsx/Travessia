@@ -258,6 +258,7 @@ function generate(i, seed) {
         obstacles.some((p) => dist(object, p) < p.r + r + 1.95))
     )
       return
+    if (kind === 'rock' && h <= 0.42) object.stepHeight = h
     scenery.push(object)
     if (solid) obstacles.push(object)
   }

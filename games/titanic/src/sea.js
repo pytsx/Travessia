@@ -10,8 +10,8 @@ import {
   waterSurface,
   dispose,
 } from '@travessia/engine/graphics'
-import { random } from '@travessia/engine'
-import { ocean, liner, ice } from './voyage.js'
+import { random, sweepCamera } from '@travessia/engine'
+import { ocean, liner, ice, obstacles } from './voyage.js'
 import { yard } from '../assets/yard.js'
 
 function icebergs(scene) {
@@ -258,11 +258,14 @@ export class Sea {
       cam.lookAt(-55, 10, -24)
     } else if (third) {
       const yaw = b.yaw + look.yaw
-      cam.position.set(
-        b.x - Math.sin(yaw) * 10,
-        height + 4.5 - look.pitch * 4,
-        b.z + Math.cos(yaw) * 10,
-      )
+      const radius = 10 + Math.abs(b.speed) * 0.18
+      const dx = -Math.sin(yaw) * radius,
+        dz = Math.cos(yaw) * radius,
+        dy = 2.6 - look.pitch * 4
+      const stop = sweepCamera(b, height + 1.9, obstacles, () => 0, dx, dy, dz)
+      const elapsed = Math.max(0, t - this.lastDraw) || 0
+      this.arm = Math.min(stop, 1 - (1 - (this.arm ?? 1)) * Math.exp(-6 * elapsed))
+      cam.position.set(b.x + dx * this.arm, height + 1.9 + dy * this.arm, b.z + dz * this.arm)
       cam.lookAt(b.x, height + 1.9, b.z)
     } else {
       const target = g.pending.length ? Math.max(0, Math.min(1, (12 - g.range) / 7)) : 0

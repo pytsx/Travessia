@@ -6,6 +6,7 @@ export function sweepCamera(p, eye, obstacles, height, dx, dy, dz) {
   let end = 1
   const planar = dx * dx + dz * dz
   for (const o of nearby(obstacles, p, Math.max(Math.abs(dx), Math.abs(dz)) + 0.23)) {
+    if (o.stepHeight && eye + Math.min(0, dy) > o.y + o.stepHeight + 0.26) continue
     const x = p.x - o.x,
       z = p.z - o.z,
       r = o.r + 0.23

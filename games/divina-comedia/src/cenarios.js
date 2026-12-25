@@ -472,6 +472,10 @@ export function makeLevel(scene, a, game, quality) {
     sunRig.update(t)
     for (const ridge of sky.ridges) if (ridge.visible) ridge.userData.cull(camera)
     if (moored) {
+      const b = game.mount.vehicle
+      moored.position.x = b.x
+      moored.position.z = b.z
+      moored.rotation.y = -Math.atan((game.field.river(b.x + 2) - game.field.river(b.x - 2)) / 4)
       const f = game.field,
         { x, z } = moored.position
       const pose = f.swell.float(

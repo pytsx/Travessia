@@ -13,6 +13,23 @@ Use o mouse ou as setas para olhar. **V** troca a perspectiva e conserva o rumo.
 
 O [mapa de jogabilidade](engine/controle-do-jogador.md) detalha o contrato do motor, os testes de giros, colisões e retomada e as próximas prioridades.
 
+### Novos comandos da Travessia 1.7
+
+Na Divina Comédia, segure **L** para olhar ao redor sem mudar o rumo. Solte para voltar. Segure **T** para andar devagar ou **Shift** para correr. **Z** aproxima a mira e reduz a velocidade para deslocamentos laterais. **X** troca o ombro na terceira pessoa. A barca de Caronte fica no segundo mapa, a oeste da ponte. Use **E** ao lado do casco, **W/S** para seguir o trecho do rio e **E** para descer na água ao lado da barca.
+
+**F2** abre os ajustes do controle em ambos os jogos. Pressione um botão para o navegador reconhecer um controle com mapeamento padrão. A vibração depende do dispositivo e do navegador. No menu, use o direcional vertical e A para escolher botões. Os campos de texto e ajustes usam teclado ou mouse.
+
+| Controle padrão | Divina Comédia | Titanic |
+| --- | --- | --- |
+| Analógicos esquerdo e direito | Mover e olhar | Pilotar e olhar |
+| A / B | Pular ou pular cena / esquivar | Confirmar menu / frear |
+| X / Y | Interagir / lançar fogo | Segurar para resgatar / mudar alvo |
+| LT / RT | Mirar / atacar | — |
+| LB / RB | Defender / trocar ombro | — |
+| L3 / R3 | Segurar para correr / olhar livre | R3 centraliza a vista |
+| Direcional vertical | Curar / gelo | — |
+| View / Menu | Trocar câmera / pausar | Trocar câmera / pausar |
+
 ## Imagem durante a partida
 
 Pressione **B** durante a partida para alternar entre a imagem com pós-processamento e a renderização direta. A escolha vale até recarregar a página. Experimente no Éden, junto à ponte, e no Titanic, olhando as luzes do navio. Espere alguns quadros para o antialiasing acumular detalhes e use **H** para observar como a exposição acompanha a mudança de luz.
@@ -44,7 +61,7 @@ A [API do motor](engine/README.md) define o ciclo de vida, a física e a apresen
 | Embarcações | Geometria de casco, contato com corpos e resposta às ondas | Navios, carga, resgates e pilotagem |
 | Conteúdo | [Biblioteca comum](engine/assets/) e [licenças](engine/licenses/) | História, áudio, salvamento e condições de vitória |
 
-A versão 1.6 do motor serve à Divina Comédia 1.12 e ao Titanic 1.5. O pacote [humans](engine/src/humans.js) fornece o mesmo esqueleto para um peregrino armado e uma pessoa nadando de colete. Os jogos continuam independentes.
+A versão 1.7 do motor serve à Divina Comédia 1.13 e ao Titanic 1.6. O pacote [humans](engine/src/humans.js) fornece o mesmo esqueleto para um peregrino armado e uma pessoa nadando de colete. Os jogos continuam independentes.
 
 Uma mudança no shader de [água](engine/src/water.js) chega aos dois jogos ao recompilá-los. O rio recebe uma malha curva com profundidade variável. O oceano recebe uma malha plana e quatro componentes de onda. As águas congeladas mantêm a superfície imóvel. Os HTMLs distribuídos anteriormente permanecem independentes e precisam ser substituídos para receber atualizações.
 

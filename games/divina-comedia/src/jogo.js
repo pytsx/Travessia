@@ -1,4 +1,15 @@
-import { climate, gravity, adjustElevation, rotateView, moveRelative } from '@travessia/engine'
+import {
+  climate,
+  gravity,
+  adjustElevation,
+  locomotion,
+  supportHeight,
+  terrainPace,
+  focus,
+  Mount,
+  PlayerView,
+  indexObstacles,
+} from '@travessia/engine'
 import { Mission, Waves } from './missao.js'
 import { newSeed } from './relevo.js'
 import {
@@ -67,6 +78,13 @@ export class Game {
     const level = (this.level = s.levels[i] ??= { taken: [], dead: [], heard: false })
     const map = layout(i, s.seeds[i])
     Object.assign(this, map)
+    this.view = new PlayerView()
+    this.mount = null
+    if (i === 1) {
+      this.obstacles = map.obstacles.map((o) => (o.kind === 'boat' ? { ...o } : o))
+      this.mount = new Mount(this.obstacles.find((o) => o.kind === 'boat'))
+      indexObstacles(this.obstacles)
+    }
     this.climate = climate({ hour: [23, 17, 16, 2, 7, 11, 21, 10][i], seed: this.seed })
     this.arrival = this.time
     this.star.taken = s.stars.includes(i)
@@ -77,6 +95,8 @@ export class Game {
       fall: 1.12,
       yaw: 0,
       pitch: -0.04,
+      stepHeight: 0.42,
+      support: 0,
       vx: 0,
       vz: 0,
 
@@ -186,18 +206,21 @@ export class Game {
   }
   interact() {
     const p = this.p
+    if (this.mount?.rider) return { o: this.mount.vehicle, text: 'Desembarcar' }
     const options = [
+      ...(this.mount ? [this.mount.vehicle] : []),
       ...this.friends,
       ...(this.star.taken ? [] : [this.star]),
       ...this.items.filter((it) => !it.taken),
       exit,
     ].filter((o) => dist(p, o) < (o === exit ? 3.15 : 2.9))
     const t = this.target
-    const o = options.includes(t)
-      ? t
-      : this.nearest(
-          options.filter((o) => o.kind !== 'friend' || Math.abs(turn(p.yaw, angle(p, o))) < 1.45),
-        )
+    const o = focus(p, options, {
+      radius: 3.15,
+      priority: t,
+      accept: (o) => o.kind !== 'friend' || Math.abs(turn(p.yaw, angle(p, o))) < 1.45,
+    })
+    if (o?.kind === 'boat') return { o, text: 'Pilotar barca · W / S' }
     if (!o) return null
     if (o === exit)
       return {
@@ -219,6 +242,26 @@ export class Game {
   use() {
     const it = this.interact()
     if (!it) return
+    if (it.o.kind === 'boat') {
+      const { x, z } = it.o
+      if (this.mount.rider) {
+        const land = [-1, 1].map((side) => ({ x, z: z + side * 2.7 }))
+        if (this.mount.leave(land, this.obstacles)) {
+          this.p.deck = 0
+          this.obstacles.push(it.o)
+          indexObstacles(this.obstacles)
+        } else this.send('toast', 'Desembarque bloqueado')
+      } else if (this.mount.enter(this.p)) {
+        this.obstacles = this.obstacles.filter((o) => o !== it.o)
+        indexObstacles(this.obstacles)
+        this.p.shield = false
+        this.p.guard = 0
+        this.p.dash = 0
+        this.p.support = 0
+        this.sail(0, 0)
+      }
+      return
+    }
     const { o } = it,
       s = this.data
     if (o === exit) {
@@ -296,6 +339,7 @@ export class Game {
     if (this.mode !== 'play') return
     const p = this.p
     if (cmd === 'use') this.use()
+    if (this.mount?.rider) return
     if (cmd === 'jump' && p.y < 0.01 && p.vy <= 0) p.vy = 5.9
     if (cmd === 'dash' && p.dashCD <= 0 && p.energy >= 22) {
       p.dash = 0.19
@@ -377,6 +421,8 @@ export class Game {
     return (
       ground(this.field, e.x, e.z) +
       (e.y || 0) +
+      (e.support || 0) +
+      (e.deck || 0) +
       (e === this.p ? 1.67 : e.boss ? 2.16 : e.beast ? 0.72 : 1.36)
     )
   }
@@ -681,6 +727,20 @@ export class Game {
       }
     }
   }
+  sail(dt, power) {
+    const b = this.mount.vehicle,
+      p = this.p,
+      f = this.field
+    const x = clamp(b.x + power * dt * 4.8, -51, -7)
+    if (x !== b.x) {
+      b.x = x
+      b.z = f.river(x)
+    }
+    p.x = x + 1
+    p.z = f.river(p.x)
+    p.y = 0
+    p.deck = f.surface(x) + 0.33 - ground(f, p.x, p.z)
+  }
   tick(dt, input = {}) {
     if (this.mode !== 'play') return
     this.time += dt
@@ -696,16 +756,28 @@ export class Game {
     for (const k of ['wait', 'swing', 'cast', 'dash', 'dashCD', 'iceCD', 'healCD', 'hurt', 'hit'])
       p[k] -= dt
     const { x = 0, z = 0, run, block, attack, fire } = input
-    rotateView(p, (input.look || 0) * dt * 2.15, (input.tilt || 0) * dt * 1.5)
+    p.aim = !!input.aim
+    this.view.update(dt, input.free, input.aim)
+    this.view.look(p, (input.look || 0) * dt * 2.15, (input.tilt || 0) * dt * 1.5)
+    if (this.mount?.rider) {
+      this.sail(dt, z)
+      this.ai(dt)
+      this.projectiles(dt)
+      return
+    }
     const mag = Math.hypot(x, z),
-      sprint = run && mag > 0 && p.energy > 1.5 && !block
+      sprint = run && mag > 0 && p.energy > 1.5 && !block && !input.aim && !input.walk
     const guarding = block && p.energy > 3 && p.swing <= 0
     p.guard = guarding ? p.guard + dt : 0
     p.shield = !!guarding
     const weight = this.i === 4 && !this.data.free ? 0.6 + this.level.taken.length * 0.057 : 1
     const speed =
       (p.y > 0 ? 1 : this.field.pace(p.x, p.z)) * (sprint ? 7.35 : guarding ? 2.32 : 4.75) * weight
-    moveRelative(p, x, z, speed, this.i === 3 ? 3 : p.y > 0 ? 4 : 16, dt)
+    const pace = p.y > 0 ? 1 : terrainPace(p, this.field, x, z)
+    locomotion(p, x, z, speed * pace * (input.aim ? 0.53 : input.walk ? 0.49 : 1), dt, {
+      air: p.y > 0,
+      slippery: this.i === 3,
+    })
     p.energy = clamp(p.energy + dt * (sprint ? -10 : guarding ? 2 : 21), 0, 100)
     p.mana = Math.min(100, p.mana + dt * 6.7)
     gravity(p, dt, 16)
@@ -723,6 +795,7 @@ export class Game {
       dz * dt + flow.dz,
     )
     adjustElevation(p, this.field, fromX, fromZ)
+    p.support = supportHeight(this.obstacles, p, p.stepHeight)
     p.moving = Math.hypot(p.x - fromX, p.z - fromZ) / dt
     p.travel = Math.atan2(p.x - fromX, fromZ - p.z)
     p.cycle += Math.min(p.moving, 7) * dt * 2.36

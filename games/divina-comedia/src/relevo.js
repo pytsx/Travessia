@@ -101,7 +101,8 @@ export function relief(i, seed) {
       land = frozen && bank(x, z) < 2 ? Math.max(h, surface(x)) : h
     const offset = stair(x, z)
     if (offset < 2.8) {
-      const cap = deck(z) - (1.99 * offset) / 2.8
+      // Match the eight 35 cm treads rendered on each side of the bridge.
+      const cap = deck(z) - (1.99 * (Math.floor(offset / 0.35) + 0.5)) / 8
       return Math.max(land, cap)
     }
     return land

@@ -48,3 +48,20 @@ test('W após três voltas completas segue o rumo do jogador, inclusive perto de
     assert.equal(g.p.yaw, yaw)
   }
 })
+
+test('Barca de Caronte navega no curso do rio e devolve o jogador à margem sem alterar o mapa original', () => {
+  const data = fresh('Nina', true)
+  data.chapter = 1
+  const g = new Game(data)
+  const b = g.mount.vehicle
+  Object.assign(g.p, { x: b.x, z: b.z + 2.5 })
+  g.use()
+  assert.equal(g.mount.rider, g.p)
+  for (let i = 0; i < 30; i++) g.tick(1 / 60, { z: 1 })
+  assert.ok(b.x > -13)
+  assert.equal(b.z, g.field.river(b.x))
+  g.use()
+  assert.equal(g.mount.rider, null)
+  assert.equal(g.p.deck, 0)
+  assert.equal(new Game(data).mount.vehicle.x, -14)
+})

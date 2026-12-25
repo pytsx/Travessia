@@ -253,28 +253,43 @@ export class View {
           ? Math.min(0.038, p.moving * 0.005) * Math.sin(p.cycle)
           : 0
       const hit = this.settings.motion ? Math.max(0, p.hurt) * Math.sin(this.age * 58) * 0.045 : 0
-      cam.position.set(p.x, g.eye(p) + sway + hit, p.z)
-      cam.rotation.set(p.pitch + hit, -p.yaw, hit + sway * 0.12, 'YXZ')
-      if (this.settings.third) {
+      const rig = g.view,
+        pitch = clamp(p.pitch + rig.pitch, -1.49, 1.49)
+      const h = g.eye(p)
+      this.eyeHeight =
+        this.eyeHeight == null || Math.abs(this.eyeHeight - h) > 0.7 || p.y > 0
+          ? h
+          : h + (this.eyeHeight - h) * Math.exp(-dt * 20)
+      cam.position.set(p.x, this.eyeHeight + sway + hit, p.z)
+      fov -= rig.zoom * 16
+      cam.rotation.set(pitch + hit, -p.yaw - rig.yaw, hit + sway * 0.12, 'YXZ')
+      if (
+        this.settings.third ||
+        rig.free ||
+        Math.abs(rig.yaw) > 0.03 ||
+        Math.abs(rig.pitch) > 0.03
+      ) {
         // At a steep pitch a fixed shoulder offset can swing the projected
         // heading sideways when the boom retracts against the ground.
-        const shoulder = Math.cos(p.pitch + hit) ** 2
-        const back = new T.Vector3(0.64 * shoulder, 0.59 * shoulder, 3.36).applyQuaternion(
-          cam.quaternion,
-        )
+        const shoulder = Math.cos(pitch + hit) ** 2
+        const back = new T.Vector3(
+          0.64 * shoulder * rig.shoulder,
+          (0.59 - 0.37 * rig.zoom) * shoulder,
+          rig.distance(p.moving),
+        ).applyQuaternion(cam.quaternion)
         const stop = boom(g, back.x, back.y, back.z)
         this.arm = Math.min(stop, this.arm + (1 - this.arm) * (1 - Math.exp(-dt * 6)))
         this.outside = this.arm > 0.24
         if (this.outside) {
           const aim = new T.Vector3(0, 0, -10).applyQuaternion(cam.quaternion).add(cam.position)
-          cam.position.set(p.x, g.eye(p), p.z).addScaledVector(back, this.arm)
+          cam.position.set(p.x, this.eyeHeight, p.z).addScaledVector(back, this.arm)
           cam.lookAt(aim)
         }
       }
       if (!this.outside) {
-        const forward = Math.max(0, -p.pitch) * 0.238
-        const x = Math.sin(p.yaw) * forward,
-          z = -Math.cos(p.yaw) * forward
+        const forward = Math.max(0, -pitch) * 0.238
+        const x = Math.sin(p.yaw + rig.yaw) * forward,
+          z = -Math.cos(p.yaw + rig.yaw) * forward
         const safe = forward ? boom(g, x, 0, z) : 1
         cam.position.x += x * safe
         cam.position.z += z * safe

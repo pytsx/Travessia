@@ -1,4 +1,4 @@
-import { mount, lookInput, capture, rotateView } from '@travessia/engine'
+import { mount, lookInput, capture, controller } from '@travessia/engine'
 import { chart } from './carta.js'
 import { newSeed } from './relevo.js'
 import cover from '../assets/capa.webp'
@@ -59,8 +59,9 @@ let keys = {},
   right = false
 const canvas = $('world'),
   panel = $('panel')
+const pad = controller()
 const look = lookInput(canvas, canPlay, (dx, dy) => {
-  rotateView(game.p, dx * settings.sensitivity, dy * settings.sensitivity)
+  game.view.look(game.p, dx * settings.sensitivity, dy * settings.sensitivity)
 })
 function storeSettings() {
   try {
@@ -360,7 +361,10 @@ function controls(back) {
   const list = [
     ['Mover', 'W A S D'],
     ['Olhar', 'Mouse ou setas'],
-    ['Correr', 'Shift'],
+    ['Correr / andar devagar', 'Shift / T'],
+    ['Olhar livre', 'Segurar L'],
+    ['Mirar / trocar ombro', 'Z / X'],
+    ['Ajustar controle', 'F2'],
     ['Alternar câmera', 'V'],
     ['Pular', 'Espaço'],
     ['Espada', 'Clique ou J'],
@@ -381,7 +385,7 @@ function controls(back) {
   for (const [a, b] of list)
     grid.insertAdjacentHTML('beforeend', '<div class="row">' + a + '<kbd>' + b + '</kbd></div>')
   paragraph(
-    'Defenda no instante do golpe para atordoar o inimigo. A espada recupera magia. Pule ou saia dos círculos antes da explosão. Mova o mouse para olhar. Se o cursor ficar livre, use as setas para continuar girando.',
+    'Defenda no instante do golpe para atordoar o inimigo. A espada recupera magia. Pule ou saia dos círculos antes da explosão. Mova o mouse para olhar. Controle · A pula, B esquiva, X interage, Y lança fogo. LT mira, RT ataca, LB defende. L3 corre, R3 olha livre, RB troca o ombro.',
     'muted',
   )
   button('Voltar', back, true)
@@ -766,6 +770,8 @@ function hud(dt, now) {
   }
   $('wound').style.opacity = Math.min(0.92, Math.max(0, p.hurt * 2) + (p.hp < 27 ? 0.32 : 0))
   $('cross').classList.toggle('hit', p.hit > 0)
+  $('cross').classList.toggle('precision', g.view.aim)
+  $('cross').style.visibility = g.view.free || g.mount?.rider ? 'hidden' : ''
   for (const [id, value] of [
     ['hp', p.hp / p.max],
     ['mp', p.mana / 100],
@@ -852,6 +858,13 @@ function canPlay() {
 }
 addEventListener('keydown', (e) => {
   const k = e.code
+  if (document.querySelector('dialog[open]')) return
+  if (k === 'F2' && !e.repeat) {
+    e.preventDefault()
+    if (game && !menu && !building) pause()
+    pad.settings()
+    return
+  }
   if (menu) {
     if (k === 'Escape' && !e.repeat) {
       e.preventDefault()
@@ -915,6 +928,7 @@ addEventListener('keydown', (e) => {
     }
     return
   }
+  if (k === 'KeyX' && !e.repeat) game.view.side *= -1
   if (k === 'KeyV') {
     if (!e.repeat) {
       settings.third = !settings.third
@@ -977,6 +991,33 @@ const application = {
   apiVersion: 1,
   resize: () => view?.resize(),
   prepare(dt, now) {
+    pad.sample()
+    if (document.querySelector('dialog[open]')) {
+      visible = false
+      return false
+    }
+    if ((menu || !game) && !building) pad.menu()
+    else if (!building) {
+      if (pad.pressed(9)) pause()
+      else if (film && pad.pressed(0)) endFilm()
+      else if (canPlay()) {
+        if (pad.pressed(8)) {
+          settings.third = !settings.third
+          storeSettings()
+        }
+        if (pad.pressed(5)) game.view.side *= -1
+        for (const [i, cmd] of [
+          [0, 'jump'],
+          [1, 'dash'],
+          [2, 'use'],
+          [3, 'fire'],
+          [12, 'heal'],
+          [13, 'ice'],
+        ]) {
+          if (pad.pressed(i) && canPlay()) game.action(cmd)
+        }
+      }
+    }
     visible = game && !paused && !building && (!menu || game.mode === 'talk')
     if (!visible) return false
     if (caption && (caption.left -= dt) <= 0 && !audio.speaking) {
@@ -986,21 +1027,28 @@ const application = {
     if (film) updateFilm(Math.min(0.35, Math.max(dt, (now - film.last) * 0.001)))
     else if (canPlay()) {
       input = {
-        x: (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0),
-        z: (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0),
-        run: keys.ShiftLeft || keys.ShiftRight,
-        attack: left || keys.KeyJ,
-        block: right || keys.KeyK,
+        aim: keys.KeyZ || pad.down(6),
+        free: (keys.KeyL || pad.down(11)) && !left && !keys.KeyF && !pad.down(7),
+        walk: keys.KeyT,
+        x: pad.x + (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0),
+        z: pad.z + (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0),
+        run: pad.down(10) || keys.ShiftLeft || keys.ShiftRight,
+        attack: pad.down(7) || left || keys.KeyJ,
+        block: pad.down(4) || right || keys.KeyK,
         fire: keys.KeyF,
-        look: (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0),
-        tilt: (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0),
+        look: pad.look + (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0),
+        tilt: pad.tilt + (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0),
       }
       return true
     }
     return false
   },
   step(dt) {
+    const hp = game.p.hp,
+      hit = game.p.hit
     game.tick(dt, input)
+    if (game.p.hp < hp) pad.pulse(0.8, 175)
+    else if (game.p.hit > hit) pad.pulse(0.35)
     return canPlay()
   },
   render(dt, now) {

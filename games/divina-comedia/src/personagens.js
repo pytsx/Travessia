@@ -425,7 +425,7 @@ export function model(scene, a, m, i) {
     const heading =
       m.kind === 'player'
         ? m.yaw +
-          (m.travel != null && m.moving > 0.1 && m.swing <= 0 && m.cast <= 0 && !m.shield
+          (m.travel != null && m.moving > 0.1 && !m.aim && m.swing <= 0 && m.cast <= 0 && !m.shield
             ? 0.38 * Math.sin(m.travel - m.yaw)
             : 0)
         : m.moving > 0.1 && !m.beast && m.swing <= 0 && m.travel != null
@@ -444,7 +444,7 @@ export function model(scene, a, m, i) {
     body.userData.time = t
     const tilt = m.beast && m.hp <= 0 ? clamp(1 - m.fall, 0, 1) : 0
     body.rotation.x = tilt * 1.48 - Math.max(0, m.hurt) * 0.62
-    body.position.y = (m.y || 0) - tilt * tilt * 1.4
+    body.position.y = (m.y || 0) + (m.support || 0) + (m.deck || 0) - tilt * tilt * 1.4
     const step = Math.sin(m.cycle) * Math.min(0.55, m.moving * 0.21)
     animate(t, Math.sin(PI * clamp(m.swing / 0.48, 0, 1)), step, speaking, talking)
     signal.visible = m.wind > 0 || m.hurt > 0

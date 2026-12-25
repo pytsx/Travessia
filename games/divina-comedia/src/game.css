@@ -851,3 +851,4 @@ pre {
     object-fit: contain;
   }
 }
+#cross.precision:not(.hit){transform:translate(-50%,-50%) scale(.69);color:#ffe395}

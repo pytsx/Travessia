@@ -46,12 +46,14 @@ export function nearby(obs, p, r = 1.5) {
 }
 // Circular footprints, swept substeps and tangential sliding along contact normals.
 export function moveBody(obstacles, b, dx, dz, bounds) {
-  const steps = dx * dx + dz * dz <= 0.22 * 0.22 ? 1 : Math.ceil(Math.sqrt(dx * dx + dz * dz) / 0.22),
+  const steps =
+      dx * dx + dz * dz <= 0.22 * 0.22 ? 1 : Math.ceil(Math.sqrt(dx * dx + dz * dz) / 0.22),
     r = b.r
   for (let j = 0; j < steps; j++) {
     b.x += dx / steps
     b.z += dz / steps
     for (const o of nearby(obstacles, b, r)) {
+      if (o.stepHeight > 0 && o.stepHeight <= (b.stepHeight || 0)) continue
       if (Math.abs(b.x - o.x) > o.r + r || Math.abs(b.z - o.z) > o.r + r) continue
       const d = dist(b, o)
       if (d >= r + o.r) continue
