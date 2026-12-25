@@ -1,0 +1,88 @@
+import * as T from 'three'
+export function canvas(size, draw) {
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  draw(c.getContext('2d'), size)
+  const tex = new T.CanvasTexture(c)
+  tex.colorSpace = T.SRGBColorSpace
+  tex.anisotropy = 4
+  return tex
+}
+export function group(parent, x = 0, y = 0, z = 0) {
+  const g = new T.Group()
+  g.position.set(x, y, z)
+  parent.add(g)
+  return g
+}
+export function dynamic(root, trees) {
+  // The joint hierarchy drives matrices. The renderer submits repeated parts in batches.
+  const buckets = new Map()
+  for (const tree of trees)
+    tree.traverse((o) => {
+      if (!o.isMesh || o.isSkinnedMesh || o.material.transparent || !o.visible) return
+      const key = o.material.id + '-' + o.geometry.id
+      if (!buckets.has(key)) buckets.set(key, [])
+      buckets.get(key).push(o)
+    })
+  const updates = []
+  for (const group of buckets.values()) {
+    if (group.length < 3) continue
+    const f = group[0],
+      draw = new T.InstancedMesh(f.geometry, f.material, group.length)
+    draw.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    draw.castShadow = f.castShadow
+    draw.receiveShadow = f.receiveShadow
+    draw.frustumCulled = false
+    for (const item of group) item.visible = false
+    root.add(draw)
+    updates.push(() => {
+      let j = 0
+      for (const item of group) {
+        let p = item.parent
+        while (p && p.visible) p = p.parent
+        if (!p) draw.setMatrixAt(j++, item.matrixWorld)
+      }
+      draw.count = j
+      draw.instanceMatrix.needsUpdate = true
+    })
+  }
+  return () => {
+    for (const t of trees) t.updateMatrixWorld(true)
+    for (const fn of updates) fn()
+  }
+}
+export function instance(root) {
+  // Collapse static columns, trees and stonework into draws per geometry and finish.
+  root.updateMatrixWorld()
+  const buckets = new Map()
+  root.traverse((o) => {
+    if (!o.isMesh || o.isSkinnedMesh || o.material.transparent) return
+    const id = o.geometry.id + '-' + o.material.id
+    if (!buckets.has(id)) buckets.set(id, [])
+    buckets.get(id).push(o)
+  })
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue
+    const first = list[0],
+      batch = new T.InstancedMesh(first.geometry, first.material, list.length)
+    batch.castShadow = first.castShadow
+    batch.receiveShadow = first.receiveShadow
+    list.forEach((o, i) => {
+      batch.setMatrixAt(i, o.matrixWorld)
+      o.removeFromParent()
+    })
+    root.add(batch)
+  }
+}
+export function dispose(root, shared = new Set()) {
+  const free = new Set()
+  root.traverse((o) => {
+    if (o.isInstancedMesh) free.add(o)
+    if (o.isSkinnedMesh) free.add(o.skeleton)
+    if (o.geometry && !o.isSprite) free.add(o.geometry)
+    if (o.material) free.add(o.material)
+    if (o.material?.map && !shared.has(o.material.map)) free.add(o.material.map)
+    if (o.shadow) free.add(o.shadow)
+  })
+  for (const r of free) r.dispose()
+}

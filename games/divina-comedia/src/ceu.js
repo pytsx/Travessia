@@ -1,0 +1,86 @@
+import { atmosphereDome, sectors } from '@travessia/engine/graphics'
+import { noise } from './relevo.js'
+import * as T from '@travessia/engine/three'
+import { random } from './mundo.js'
+
+export function skyDome(scene, tex, game, zenith, fog) {
+  const id = game.region.sky
+  const pick = (colors) => colors[id]
+  const sky = atmosphereDome(scene, {
+    clouds: tex,
+    pole: zenith,
+    horizon: pick([0x426679, 0xf57737, 0xffc69a, 0xffdfb3]),
+    glow: pick([0xa5dfff, 0xff6a26, 0xffcf85, 0xffe4aa]),
+    cloudDark: pick([0x061120, 0x290f21, 0x776486, 0x495791]),
+    cloudLight: pick([0x50879b, 0xf65422, 0xffdee3, 0xfff4ec]),
+    starDir: [-0.35, [0.55, 0.39, 0.43, 0.67][id], -1],
+    night: id === 0 || id === 3 ? 1 : 0,
+    name: 'Firmamento',
+    offset: (game.seed % 4096) / 4096,
+    speed: game.i === 2 ? 0.006 : 0.00092,
+  })
+  return { ...sky, ridges: mountains(scene, game, fog, sky.uniforms.horizon.value) }
+}
+
+// Two world-space ridges beyond the terrain boundary. The wraparound column
+// uses the first sample again, including its neighbours for the normal.
+function mountains(scene, game, fog, horizon) {
+  const rng = random(game.seed ^ 0x71c8),
+    n = 512
+  const ranges = []
+  for (let layer = 0; layer < 2; layer++) {
+    const field = noise(game.seed + layer * 231)
+    const geo = new T.BufferGeometry(),
+      pos = [],
+      faces = [],
+      colors = []
+    const rows = 18
+    for (let k = 0; k < n; k++) {
+      const angle = (2 * Math.PI * k) / n
+      for (let j = 0; j <= rows; j++) {
+        const u = j / rows
+        const radius = (layer ? 146 : 87) + u * (layer ? 98 : 68)
+        const x = radius * Math.cos(angle),
+          z = radius * Math.sin(angle)
+        const ridge = (l, b) => 1 - Math.abs(field(x / l + b, z / l))
+        const rough =
+          0.52 * ridge(39, 8) + 0.28 * ridge(18, 1) + 0.14 * ridge(8, 6) + 0.06 * ridge(4, 2)
+        const peak = 0.74 + field(x / 51, z / 51) * 0.46
+        const height = (layer ? 97 : 66) * rough * peak + (game.i === 4 ? 16 : 0)
+        const y = -10 + Math.sin(Math.PI * u) * (0.82 * height + 12) + (rng() - 0.5) * 2.2
+        pos.push(x, y, z)
+        if (j < rows) {
+          const a = k * (rows + 1) + j,
+            b = ((k + 1) % n) * (rows + 1) + j
+          faces.push(a, b, a + 1, b, b + 1, a + 1)
+        }
+      }
+    }
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+    geo.setIndex(faces)
+    geo.computeVertexNormals()
+    const normal = new T.Vector3(),
+      sun = new T.Vector3(-0.6, 0.42, -0.68).normalize(),
+      base = new T.Color(fog)
+    for (let k = 0; k < pos.length / 3; k++) {
+      const y = pos[k * 3 + 1],
+        s = normal.fromBufferAttribute(geo.attributes.normal, k).dot(sun)
+      const c = base
+        .clone()
+        .multiplyScalar(0.45 + 0.27 * s)
+        .lerp(horizon, Math.max(0, s) * 0.25)
+      if (game.i >= 3 && y > 30 + rng() * 10 && normal.y > 0.34) c.lerp(new T.Color(0xffeee3), 0.44)
+      c.lerp(base, 1 - T.MathUtils.smoothstep(y, 0, 26)).lerp(horizon, layer ? 0.52 : 0.08)
+      colors.push(...c.toArray())
+    }
+    geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+    const ridge = new T.Mesh(
+      geo,
+      new T.MeshBasicMaterial({ vertexColors: true, fog: false, side: T.DoubleSide }),
+    )
+    ridge.name = 'Cordilheira'
+    scene.add(ridge)
+    ranges.push(sectors(ridge, n, rows, 16, rows, true))
+  }
+  return ranges
+}

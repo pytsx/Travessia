@@ -1,0 +1,14 @@
+{
+  "name": "@travessia/engine",
+  "version": "1.0.0",
+  "exports": {
+    ".": "./src/index.js",
+    "./graphics": "./src/graphics.js",
+    "./three": "./src/three.js"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "private": true,
+  "type": "module"
+}

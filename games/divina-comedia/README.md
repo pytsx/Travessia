@@ -1,0 +1,117 @@
+# Divina Comédia
+### O nome que voltou
+
+![Peregrino diante da cidade de Dite](assets/capa.webp)
+
+Você acorda perdido numa selva. Na margem do Aqueronte, o barqueiro escuta duas pessoas responderem pelo seu nome. A outra voz vem aprendendo a lutar como você.
+
+Jogo curto de fantasia em primeira pessoa para teclado e mouse. A travessia condensa o poema de Dante Alighieri em oito capítulos. O [estudo literário e roteiro](docs/campanha.md) indica os cantos que inspiraram cada região e as liberdades da adaptação.
+
+## A campanha na versão 1.6
+
+Os oito mapas seguem o mesmo contrato de missão em [missao.js](src/missao.js). Cada marco, decisão ou chefe obrigatório vale uma etapa. O indicador mostra o objetivo atual e a próxima onda. Conclua as etapas para liberar a saída. É possível atravessar os seis mapas sem chefe sem matar nenhum inimigo.
+
+Os reforços só aparecem durante o jogo ativo, com a primeira onda prevista para três segundos após a abertura. Conforme as etapas avançam, o intervalo cai de 12 para 4 segundos e as ondas crescem de um para até três inimigos. Avançar antecipa a próxima onda. O limite simultâneo cresce de dois até o máximo de sete. Os inimigos comuns voltam mesmo se você limpar a área.
+
+Em Cócito, quebre três correntes e derrote o Carcereiro. Nas Esferas, sintonize quatro esferas e derrote o Eco. Os reforços continuam nas duas fases do combate. Quando a missão termina, as sombras restantes e seus ataques desaparecem. Retomar o capítulo preserva as etapas completas. O modo livre mantém os encontros fixos e o atlas desbloqueado.
+
+## Jogar no Windows
+
+1. Abra a [lista de builds](https://github.com/pytsx/divina-comedia/actions/workflows/jogo.yml) e escolha uma execução verde da branch main. Baixe o artefato **Divina-Comedia** com uma conta do GitHub.
+2. Extraia o ZIP e abra **index.html** no Chrome ou Edge com WebGL 2 e aceleração gráfica ativos. Tudo roda localmente a partir desse arquivo. O computador pode ficar sem internet.
+3. Escolha **Campanha** para seguir a narrativa ou **Modo livre** para escolher qualquer região. Informe um nome e uma das três dificuldades.
+
+Mova o mouse para olhar em todas as direções, sem pressionar botões. Quando a captura do cursor estiver indisponível, encoste na borda da janela para continuar girando. As setas também funcionam. No menu de opções, o perfil Leve reduz a resolução interna, Equilibrado é o padrão e Alto habilita sombras dinâmicas. Há opções de sensibilidade, campo de visão, movimento da câmera, som e dicas.
+
+## Câmera e horizonte
+
+Use **V** durante a partida para alternar entre primeira e terceira pessoa. A preferência fica salva nas opções. A câmera externa acompanha o ombro direito, se aproxima ao encontrar obstáculos e pode voltar temporariamente à visão do jogador em espaços apertados. As cenas da campanha continuam com câmera dirigida.
+
+O peregrino usa a mesma base humana, gravidade, colisões, animações e ajuste dos pés ao relevo dos NPCs. Em primeira pessoa, as pernas continuam no cenário. As mãos e a espada usam uma câmera própria para preservar o enquadramento dos ataques.
+
+As ilustrações panorâmicas ficam no atlas. No mundo, uma atmosfera procedural cobre todas as direções e também aparece nos reflexos do rio. A seed define a distribuição das nuvens e o relevo de duas cadeias de montanhas distantes, fora da área jogável.
+
+## Terrenos e rios
+
+Cada uma das oito regiões tem **112 × 112 metros** de espaço explorável. Há 86 metros em linha reta entre a entrada e a passagem. A primeira visita sorteia uma seed por região e a salva no perfil. Ao retornar, a paisagem e a distribuição dos objetos são as mesmas. Perfis antigos recebem as seeds à medida que visitam as regiões.
+
+- Pressione **Tab** para consultar sua posição, a altitude, as curvas de nível, os aliados e a ponte. A carta mostra o objetivo da campanha e deixa as estrelas escondidas para você descobrir.
+- Use a ponte para manter a velocidade ou atravesse o rio raso a pé. Em Cócito a água está congelada. No Purgatório, o caminho sobe até a passagem.
+- No **modo livre**, abra a carta e selecione **Gerar outro terreno**. Deixe em branco para sortear ou digite um inteiro entre 0 e 4294967295 para reproduzir a paisagem da mesma região nesta versão. Você volta à entrada e conserva itens, vitórias e estrelas. Para restaurar os confrontos, use **Repovoar** no atlas.
+
+A geração combina ruído em várias escalas, cristas, encostas, margens e perfis por capítulo. A malha, as colisões verticais, o apoio dos pés e a carta usam a mesma grade de elevação. O desenho da água usa reflexo do céu, profundidade e ondulações. O jogo reserva espaço para a ponte, a trilha principal e os pontos da história.
+
+## Vegetação e desempenho
+
+A Selva Escura e o Éden usam árvores com tronco e galhos em 3D e grupos de folhas texturizados. Capim e arbustos também aparecem no Purgatório. As rochas e os seixos acompanham as encostas e margens. Os [modelos da Poly Haven](docs/licencas/PolyHaven.txt) foram adaptados para o jogo e ficam no arquivo offline.
+
+A câmera seleciona três níveis de detalhe das árvores e arbustos e dois para rochas. O desenho em instâncias agrupa cópias do mesmo modelo. As rajadas percorrem a vegetação em ondas calculadas na GPU, com movimento reduzido junto à raiz. O perfil Alto amplia a distância da grama e das malhas detalhadas.
+
+## Controles
+
+| Tecla | Ação |
+| --- | --- |
+| W A S D · mouse ou setas | Andar e olhar |
+| Shift · Espaço | Correr e pular |
+| Botão esquerdo ou J | Combinar golpes de espada e recuperar magia |
+| Botão direito ou K | Defender. Comece a defesa pouco antes do impacto para aparar |
+| F | Disparar uma chama. Segure para repetir |
+| Q | Congelar inimigos próximos |
+| R | Curar com magia |
+| C ou Ctrl esquerdo | Esquivar na direção do movimento |
+| E | Falar, recolher objetos, usar fontes e atravessar passagens |
+| V | Alternar primeira e terceira pessoa |
+| Tab | Abrir a carta da região e consultar a seed |
+| M | Consultar o atlas e as pistas. No modo livre, viajar ou repovoar a região |
+| Esc ou P | Pausar |
+| Espaço ou Enter durante a cena | Pular a cena |
+
+## O que permanece na jornada
+
+- A campanha tem cenas em tempo real, conversas, aliados que lutam e curam, vento, gelo, a subida com as sete marcas, o Carcereiro e o Eco. O último chefe aprende sua preferência entre lâmina e magia. Alterne as duas para superar a resistência.
+- Há uma estrela escondida em cada região. Cada uma acrescenta quatro pontos à vida máxima. Pergunte aos guias onde procurá-las.
+- O modo livre abre o atlas inteiro. A viagem entre regiões é feita pelo atlas ou pela passagem no fim da área. É possível renovar os confrontos sem perder estrelas.
+- O nome separa os perfis no armazenamento local do navegador. Campanha e modo livre têm históricos independentes. O jogo salva capítulos, decisões, estrelas, objetos, chefes vencidos e estatísticas. Ao voltar, você reaparece na entrada da região. A posição exata e a vida de um inimigo ferido não são salvas.
+- Para preservar o histórico, use o mesmo perfil do navegador e mantenha o HTML no mesmo caminho. Limpar os dados locais, trocar de navegador, mover o arquivo ou usar navegação privada pode tornar o progresso indisponível.
+
+## Voz, arte e execução
+
+Virgílio e Beatriz têm falas pré-gravadas em português brasileiro. Nos diálogos personalizados, regras locais selecionam as frases a partir do nome, vitórias individuais e dos guias, mortes, estilo de combate, estrelas e decisões. Um Web Worker sintetiza as falas com Piper Faber em português brasileiro, ONNX Runtime e WebAssembly. Os personagens compartilham um modelo com variações de velocidade e altura. A primeira fala pode demorar alguns segundos. O timbre sintético difere da dublagem. As conversas têm opções escritas. Não há chat aberto, reconhecimento de voz nem envio do nome para serviços externos.
+
+O jogo usa Three.js e WebGL 2. A simulação dá passos fixos de 1/60 s, com gravidade, inércia, colisões por volumes circulares, deslizamento e projéteis. Os personagens humanos usam dois corpos da coleção Universal Base Characters e dez animações da Universal Animation Library, de Quaternius (CC0). O sistema combina as poses por estado, ajusta o ritmo dos passos à distância e aplica cinemática inversa nas pernas em terreno inclinado. Capas, vestes, armas e acessórios são adaptações do jogo. As feras mantêm animações procedurais. Veja [fontes e conversão](docs/licencas/Quaternius.txt). Os modelos são estilizados. Os cinco rostos usam malhas anatômicas com 468 vértices, pálpebras móveis e mandíbula animada pela intensidade da voz. Geometrias repetidas são desenhadas em instâncias. As três trilhas instrumentais variam conforme a região e o combate. Os efeitos, a dublagem, os retratos, parte dos materiais e os panoramas foram produzidos para este projeto com ferramentas de IA. O solo e as rochas usam também [texturas CC0 da Poly Haven](docs/licencas/PolyHaven.txt). Não há serviços remotos em tempo de jogo.
+
+## Compilar e testar
+
+Use Node.js 24 e npm na raiz do repositório. A instalação inicial de dependências e o primeiro build requerem rede. O build usa curl para obter o modelo Faber, valida seu SHA-256 e reutiliza .cache/faber.onnx. A distribuição guarda pesos em blocos de 8 bits, expandidos para float32 no worker.
+
+```sh
+npm ci
+npm test
+npm run build -- divina-comedia
+```
+
+O build cria **dist/index.html**, com JavaScript, CSS, áudios, imagens, fontes e sintetizador integrados. Não é necessário um servidor. A rotina de teste do navegador usa uma variante instrumentada separada em **dist/test.html**. Para executá-la em PowerShell com Chrome instalado no caminho padrão, use
+
+```powershell
+$env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+npm run e2e -- divina-comedia
+```
+
+A suíte de lógica percorre os oito capítulos a pé, simula combates, testa os dois modos e verifica a persistência das decisões. O teste Playwright abre o HTML por arquivo local, desliga a rede do navegador, confere a dublagem, a síntese, o diálogo, a retomada e a viagem livre. A [automação no Windows](.github/workflows/jogo.yml) publica o HTML de produção depois da validação.
+
+| Módulo | Responsabilidade |
+| --- | --- |
+| src/mundo.js · src/memoria.js | Cenários, escolhas, perfis e falas variáveis |
+| src/jogo.js | Simulação, combate, navegação e objetivos |
+| src/corpo.js · tools/atores.mjs | Esqueletos, figurinos, animações, ajuste dos pés e conversão das malhas |
+| src/arte.js · src/cenarios.js · src/personagens.js · src/render.js | Modelos, materiais, instâncias, animações e câmera |
+| src/audio.js · src/falas.js · src/voz.worker.js | Trilha, efeitos, falas e síntese offline |
+| src/main.js · src/index.html · src/game.css | Interface, entradas e cenas |
+| build.mjs · ../../tools/build.mjs | Empacotamento do HTML autônomo |
+
+Os avisos de terceiros estão em [docs/licencas](docs/licencas) e no menu Créditos. Three.js é distribuído sob MIT. As fontes Cinzel e Inter usam a SIL Open Font License. A malha base do MediaPipe usa Apache 2.0. O worker integra Piper WASM, eSpeak NG (GPL v3 ou posterior) e ONNX Runtime. Veja as [fontes e atribuições](docs/licencas/Componentes.txt). A licença do meSpeak se aplica à versão 1.0.
+
+
+## Medir o custo da simulação
+
+Execute `node tools/desempenho.mjs . 2` e repita substituindo o ponto pelo caminho de uma cópia da versão anterior. O segundo argumento seleciona o mapa de 0 a 7. O teste usa o modo livre para comparar os mesmos encontros, semente 234890 e sete medições após aquecimento. Mostra a mediana do tempo de CPU por operação em microssegundos. O reinício usa o mapa já carregado. As medições excluem renderização, áudio e interface e não representam o FPS do jogo.

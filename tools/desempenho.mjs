@@ -1,6 +1,13 @@
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
-const src = pathToFileURL(resolve(process.argv[2] || '.', 'src') + '/')
+import { existsSync } from 'node:fs'
+const root = resolve(process.argv[2] || '.')
+const src = pathToFileURL(
+  resolve(
+    root,
+    existsSync(resolve(root, 'games/divina-comedia')) ? 'games/divina-comedia/src' : 'src',
+  ) + '/',
+)
 const { Game } = await import(new URL('jogo.js', src))
 const { fresh } = await import(new URL('memoria.js', src))
 const { blocked, move } = await import(new URL('mundo.js', src))

@@ -1,0 +1,37 @@
+import { relative, resolve, sep } from 'node:path'
+import { readFileSync, readdirSync } from 'node:fs'
+const root = process.cwd()
+const local = (path) => relative(root, path).split(sep).join('/')
+const dependencies = (dir) =>
+  Object.keys(JSON.parse(readFileSync(dir + '/package.json')).dependencies || {})
+const apps = readdirSync('games').map(
+  (id) => JSON.parse(readFileSync('games/' + id + '/package.json')).name,
+)
+export function boundaries(game) {
+  const app = 'games/' + game
+  const allow = { engine: dependencies('engine'), [app]: dependencies(app) }
+  for (const [owner, deps] of Object.entries(allow)) {
+    if (deps.some((name) => apps.includes(name)))
+      throw Error(owner + ' cannot depend on an application')
+  }
+  return {
+    name: 'boundaries',
+    setup(build) {
+      build.onResolve({ filter: /.*/ }, ({ path, importer, kind }) => {
+        if (kind === 'entry-point' || !importer) return
+        const file = local(importer)
+        const owner = file.startsWith('engine/') ? 'engine' : file.startsWith(app + '/') ? app : null
+        if (!owner) return
+        const target = path.startsWith('.') ? local(resolve(importer, '..', path)) : path
+        if (path.startsWith('.') && target.startsWith(owner + '/')) return
+        if (
+          !path.startsWith('.') &&
+          !path.includes('..') &&
+          allow[owner].some((dep) => path === dep || path.startsWith(dep + '/'))
+        )
+          return
+        return { errors: [{ text: file + ' cannot import ' + path }] }
+      })
+    },
+  }
+}

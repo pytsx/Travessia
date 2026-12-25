@@ -1,0 +1,730 @@
+import { gravity, adjustElevation } from '@travessia/engine'
+import { Mission, Waves } from './missao.js'
+import { newSeed } from './relevo.js'
+import {
+  regions,
+  names,
+  marks,
+  layout,
+  start,
+  stars,
+  exit,
+  ground,
+  move,
+  dist,
+  angle,
+  turn,
+  clamp,
+  blocked,
+} from './mundo.js'
+import { dialogue, memory, style } from './memoria.js'
+
+const profile = {
+  onça: [56, 3.8, 11],
+  leão: [92, 2.55, 17],
+  loba: [64, 4.1, 12],
+  guarda: [90, 2.45, 15],
+  arauto: [66, 2.25, 10],
+  Carcereiro: [430, 2.4, 24],
+  Eco: [560, 2.9, 23],
+}
+function actor(kind, x, z, r = 0.39) {
+  return {
+    kind,
+    y: 0,
+    vy: 0,
+    x,
+    z,
+    r,
+    yaw: Math.PI,
+    moving: 0,
+    cycle: 0,
+    hurt: 0,
+    swing: 0,
+    wind: 0,
+    wait: 0,
+    stun: 0,
+    hp: 100,
+    max: 100,
+    age: 0,
+  }
+}
+export class Game {
+  constructor(data, dispatch = () => {}) {
+    this.data = data
+    this.send = dispatch
+    this.time = 0
+    this.load(data.chapter)
+  }
+  load(i) {
+    const s = this.data
+    this.i = s.chapter = i
+    s.stars ??= []
+    s.seeds ??= {}
+    s.seeds[i] ??= newSeed()
+    const maxHealth = (s.blessing === 2 ? 135 : 100) + s.stars.length * 4
+    this.region = regions[i]
+    const level = (this.level = s.levels[i] ??= { taken: [], dead: [], heard: false })
+    const map = layout(i, s.seeds[i])
+    Object.assign(this, map)
+    this.star.taken = s.stars.includes(i)
+    this.items.forEach((it) => (it.taken = level.taken.includes(it.id)))
+    this.p = Object.assign(actor('player', 0, start, 0.38), {
+      id: -1,
+      face: 2,
+      fall: 1.12,
+      yaw: 0,
+      pitch: -0.04,
+      vx: 0,
+      vz: 0,
+
+      hp: maxHealth,
+      max: maxHealth,
+      mana: 100,
+      energy: 100,
+      shield: false,
+      guard: 0,
+      dash: 0,
+      dashCD: 0,
+      iceCD: 0,
+      healCD: 0,
+      cast: 0,
+      combo: 0,
+      hit: 0,
+    })
+    this.guide = Object.assign(actor('friend', -1.45, start - 3.2), {
+      face: this.region.guide,
+      heal: 4,
+    })
+    this.friends = [this.guide]
+    if (this.stranger) {
+      const [face, x, z] = this.stranger
+      this.friends.push({ ...actor('friend', x, z), face, still: true })
+    }
+    this.mission = new Mission(this)
+    this.mobs = s.free
+      ? this.spawns
+          .map(([type, x, z], id) => this.enemy(type, x, z, id))
+          .filter((m) => !level.dead.includes(m.id))
+      : []
+    this.waves = s.free ? null : new Waves(this)
+    this.shots = []
+    this.warnings = []
+    this.mode = s.free ? 'play' : 'intro'
+    this.quiet = 0
+    this.step = 0.28
+    this.entered = 0
+    this.send('level', i)
+  }
+  enemy(type, x, z, id) {
+    const [life, speed, damage] = profile[type],
+      boss = life > 200
+    return {
+      ...actor(type, x, z, boss ? 0.85 : 0.43),
+      id,
+      baseX: x,
+      baseZ: z,
+      boss,
+      speed,
+      damage,
+      hp: life,
+      max: life,
+      ranged: type === 'arauto',
+      beast: ['onça', 'leão', 'loba'].includes(type),
+      awake: false,
+      travel: null,
+      firing: false,
+      fall: 0,
+      phase: 1,
+      nextBlast: 5,
+      armor: type === 'Eco' ? style(this.data) : null,
+      repeats: 0,
+      wait: 1 + (id % 5) * 0.35,
+    }
+  }
+  get alive() {
+    return this.mobs.filter((m) => m.hp > 0)
+  }
+  get boss() {
+    return this.mobs.find((m) => m.hp > 0 && m.boss)
+  }
+  get questNPC() {
+    return this.friends.find((f) => f.face === this.region.talk)
+  }
+  get ready() {
+    return this.mission.itemsDone && !this.mission.duel
+  }
+  get target() {
+    return this.data.free ? null : this.mission.target
+  }
+  get goal() {
+    return this.data.free ? 'Exploração livre' : this.mission.label
+  }
+  progress() {
+    this.mission.refresh()
+    this.waves?.progress(this)
+    this.save()
+  }
+  nearest(arr, a = this.p) {
+    return arr.reduce((b, m) => (!b || dist(m, a) < dist(b, a) ? m : b), null)
+  }
+  say(line, face = this.guide.face, force = false) {
+    if (!force && this.quiet > 0) return
+    this.quiet = force ? 5.4 : 7
+    this.send('say', { line, face })
+  }
+  fx(sound, scale = 1, rate = 1) {
+    this.send('sound', [sound, scale, rate])
+  }
+  sparks(at, kind = 'fire', n = 13) {
+    this.send('sparks', { at, kind, n })
+  }
+  save() {
+    this.send('save', this.data)
+  }
+  interact() {
+    const p = this.p
+    const options = [
+      ...this.friends,
+      ...(this.star.taken ? [] : [this.star]),
+      ...this.items.filter((it) => !it.taken),
+      exit,
+    ].filter((o) => dist(p, o) < (o === exit ? 3.15 : 2.9))
+    const t = this.target
+    const o = options.includes(t)
+      ? t
+      : this.nearest(
+          options.filter((o) => o.kind !== 'friend' || Math.abs(turn(p.yaw, angle(p, o))) < 1.45),
+        )
+    if (!o) return null
+    if (o === exit)
+      return {
+        o,
+        text: this.data.free ? 'Abrir atlas' : t === exit ? this.region.exit : 'Passagem fechada',
+      }
+    if (o === this.star) return { o, text: 'Resgatar estrela · ' + stars[this.i][2] }
+    if (o.kind === 'friend') return { o, text: 'Falar com ' + names[o.face] }
+    return {
+      o,
+      text:
+        this.i === 4
+          ? 'Purificar · ' + marks[o.id]
+          : this.i === 5
+            ? 'Beber · ' + ['Lete', 'Eunoé'][o.id]
+            : this.region.action,
+    }
+  }
+  use() {
+    const it = this.interact()
+    if (!it) return
+    const { o } = it,
+      s = this.data
+    if (o === exit) {
+      if (s.free) {
+        this.send('atlas')
+        return
+      }
+      if (this.target !== exit) {
+        this.send('toast', this.goal)
+        return
+      }
+      this.mode = 'outro'
+      this.send('finish')
+      return
+    }
+    if (o === this.star) {
+      o.taken = true
+      s.stars.push(this.i)
+      this.p.max += 4
+      this.p.hp = this.p.max
+      this.p.mana = 100
+      this.sparks(o, 'ice', 55)
+      this.fx('bell')
+      this.say(memory(s, 'star'), this.guide.face, true)
+      this.send('toast', stars[this.i][2] + '  ·  Vida máxima +4')
+      this.save()
+      return
+    }
+    if (o.kind === 'friend') {
+      this.mode = 'talk'
+      this.send(
+        'dialog',
+        dialogue(s, o.face, o === this.questNPC && this.ready && !this.level.heard && !s.free),
+      )
+      return
+    }
+    if (!s.free && this.region.ordered && o !== this.target) {
+      this.send('toast', this.i === 4 ? 'Siga a próxima marca iluminada' : 'Beba do Lete primeiro')
+      return
+    }
+    o.taken = true
+    this.level.taken.push(o.id)
+    this.sparks(o, 'holy', 42)
+    this.fx('bell')
+    this.p.hp = Math.min(this.p.max, this.p.hp + 20)
+    this.p.mana = 100
+    if (this.i === 5 && o.id === 1) this.say(memory(s, 'past'), 1, true)
+    else if (this.i === 4)
+      this.send('toast', marks[o.id] + '  ·  ' + (7 - this.level.taken.length) + ' marcas restantes')
+    else this.send('toast', it.text + '  ·  ' + this.level.taken.length + '/' + this.items.length)
+    this.progress()
+  }
+  answer(choice) {
+    if (!choice) return
+    this.data.choices[this.i] = choice
+    if (this.i === 5) {
+      this.data.blessing = choice
+      if (choice === 2) this.p.max = this.p.hp = 135 + this.data.stars.length * 4
+    }
+    this.level.heard = true
+    this.progress()
+  }
+  advance() {
+    if (this.i === 7) {
+      this.data.done = true
+      this.mode = 'ending'
+      this.send('ending')
+    } else this.load(this.i + 1)
+    this.save()
+  }
+  action(cmd) {
+    if (this.mode !== 'play') return
+    const p = this.p
+    if (cmd === 'use') this.use()
+    if (cmd === 'jump' && p.y < 0.01 && p.vy <= 0) p.vy = 5.9
+    if (cmd === 'dash' && p.dashCD <= 0 && p.energy >= 22) {
+      p.dash = 0.19
+      p.dashCD = 0.79
+      p.energy -= 22
+      const mag = Math.hypot(p.vx, p.vz)
+      p.dx = mag > 0.5 ? p.vx / mag : Math.sin(p.yaw)
+      p.dz = mag > 0.5 ? p.vz / mag : -Math.cos(p.yaw)
+      this.fx('dash')
+      this.sparks(p, 'ice', 8)
+    }
+    if (cmd === 'heal' && p.healCD <= 0 && p.hp < p.max && p.mana >= 36) {
+      p.hp = Math.min(p.max, p.hp + 42)
+      p.healCD = 8
+      p.mana -= 36
+      p.cast = 0.45
+      this.sparks(p, 'holy', 40)
+      this.fx('bell')
+    }
+    if (cmd === 'ice' && p.iceCD <= 0 && p.mana >= 29) {
+      p.iceCD = 4
+      p.mana -= 29
+      p.cast = 0.46
+      this.data.spells++
+      this.fx('ice')
+      this.send('nova', p)
+      this.sparks(p, 'ice', 36)
+      for (const m of this.alive)
+        if (dist(p, m) < 7 && !blocked(this.obstacles, p, m)) {
+          m.stun = m.boss ? 0.75 : 2.7
+          m.wind = 0
+          this.damage(m, 34, 'magia')
+        }
+    }
+    if (cmd === 'fire' && p.wait <= 0 && p.mana >= 12) {
+      p.wait = 0.4
+      p.cast = 0.33
+      p.mana -= 12
+      this.data.spells++
+      const target = this.aim(38, 0.135, true)
+      this.shoot(p, target, 'fire', 36)
+      this.fx('cast')
+    }
+    if (cmd === 'attack' && p.wait <= 0 && !p.shield) {
+      this.data.blades++
+      p.combo = p.swing > -0.48 ? (p.combo + 1) % 3 : 0
+      p.swing = 0.39
+      p.wait = p.combo === 2 ? 0.56 : 0.4
+      this.fx('slash', 0.7, 1 + p.combo * 0.11)
+      for (const m of this.alive)
+        if (
+          dist(p, m) < 2.85 + m.r &&
+          Math.abs(turn(p.yaw, angle(p, m))) < 0.96 &&
+          !blocked(this.obstacles, p, m)
+        ) {
+          this.damage(m, p.combo === 2 ? 55 : 34, 'espada')
+        }
+    }
+  }
+  aim(range, cone, vertical = false) {
+    const p = this.p
+    return this.nearest(
+      this.alive.filter((m) => {
+        const d = dist(p, m)
+        const pitch = Math.atan2(
+          ground(this.field, m.x, m.z) + m.y + (m.boss ? 1.85 : m.beast ? 0.8 : 1.1) - this.eye(p),
+          d,
+        )
+        return (
+          d < range &&
+          Math.abs(turn(p.yaw, angle(p, m))) < cone + m.r / d &&
+          (!vertical || Math.abs(p.pitch - pitch) < 0.22 + 1 / d) &&
+          !blocked(this.obstacles, p, m)
+        )
+      }),
+    )
+  }
+  eye(e) {
+    return (
+      ground(this.field, e.x, e.z) +
+      (e.y || 0) +
+      (e === this.p ? 1.67 : e.boss ? 2.16 : e.beast ? 0.72 : 1.36)
+    )
+  }
+  damage(m, amount, kind) {
+    if (m.hp <= 0) return
+    const player = kind !== 'guia'
+    if (player) {
+      if (this.data.blessing === 1) amount *= 1.24
+      this.p.hit = 0.18
+      if (m.kind === 'Eco') {
+        if (m.armor === kind) {
+          amount *= 0.23
+          this.send('toast', 'O Eco resiste à ' + kind + ' · alterne o ataque')
+        } else if (++m.repeats >= 3) {
+          m.repeats = 0
+          m.armor = kind
+          this.send('toast', 'O Eco aprendeu sua ' + kind)
+        }
+      }
+      if (kind === 'espada') this.p.mana = Math.min(100, this.p.mana + 7)
+    }
+    m.awake = true
+    m.hp = Math.max(0, m.hp - amount)
+    m.hurt = 0.18
+    this.sparks(m, kind === 'guia' ? 'holy' : 'fire', 10)
+    this.fx('clash', player ? 0.68 : 0.23, 0.84 + Math.random() * 0.28)
+    if (m.boss && m.hp <= m.max * 0.5 && m.phase === 1) {
+      m.phase = 2
+      m.speed *= 1.28
+      m.nextBlast = 0.1
+      this.fx('roar')
+      this.send('toast', 'Fase II  ·  saia dos círculos de ruptura')
+    }
+    if (!m.hp) {
+      m.fall = 1.12
+      m.wind = 0
+      this.sparks(m, 'fire', 34)
+      this.fx('burst', 0.43, 1.37)
+      if (player) this.data.kills++
+      else this.data.assists++
+      if (this.data.free || m.boss) this.level.dead.push(m.id)
+      this.p.energy = 100
+      this.p.hp = Math.min(this.p.max, this.p.hp + 9)
+      if (m.boss && !this.data.free) {
+        this.progress()
+        return
+      }
+      if (!this.alive.length) {
+        this.warnings = []
+        this.shots = this.shots.filter((sh) => sh.kind !== 'enemy')
+        if (!this.data.free) {
+          if (player && this.data.kills % 5 === 0) this.say(memory(this.data, 'count'))
+        } else if (this.i === 0 || this.i === 3)
+          this.say(memory(this.data, 'count'), this.guide.face, true)
+        else if (this.guide.face === 0 || this.guide.face === 1)
+          this.say(this.guide.face ? 'b10' : 'v15')
+      } else if (player && this.data.kills % 4 === 0) this.say(memory(this.data, 'count'))
+      this.save()
+    }
+  }
+  hurt(source, amount, area = false) {
+    const p = this.p
+    if (p.dash > 0 || p.hurt > 0.16 || this.mode !== 'play') return
+    if (!area && p.shield && Math.abs(turn(p.yaw, angle(p, source))) < 1.48) {
+      this.fx('clash')
+      if (p.guard < 0.33) {
+        source.stun = 1.7
+        this.data.parries++
+        p.energy = 100
+        p.mana = 100
+        this.say(this.guide.face === 1 ? 'b9' : 'v12')
+        this.send('toast', 'Aparo perfeito')
+        return
+      }
+      p.energy = Math.max(0, p.energy - 19)
+      amount *= 0.13
+    } else this.fx('hurt')
+    p.hp = Math.max(0, p.hp - amount * this.data.difficulty)
+    p.hurt = 0.4
+    if (!p.hp) {
+      this.mode = 'dead'
+      this.data.deaths++
+      this.save()
+      this.send('dead')
+    }
+  }
+  shoot(from, to, kind, damage, offset = 0) {
+    const a = (to ? angle(from, to) : from.yaw) + offset,
+      speed = kind === 'enemy' ? 9 : 23
+    const y = this.eye(from) - 0.1
+    const pitch = to ? Math.atan2(this.eye(to) - 0.29 - y, dist(from, to)) : from.pitch
+    this.shots.push({
+      x: from.x,
+      y,
+      z: from.z,
+      from,
+      kind,
+      damage,
+      life: 3.5,
+      vx: speed * Math.sin(a) * Math.cos(pitch),
+      vz: -speed * Math.cos(a) * Math.cos(pitch),
+      vy: speed * Math.sin(pitch),
+    })
+  }
+  projectiles(dt) {
+    this.shots = this.shots.filter((b) => {
+      const last = { x: b.x, z: b.z }
+      b.x += b.vx * dt
+      b.z += b.vz * dt
+      b.y += b.vy * dt
+      b.life -= dt
+      if (
+        b.life <= 0 ||
+        b.y < ground(this.field, b.x, b.z) ||
+        blocked(this.obstacles, last, b, 0.09)
+      ) {
+        this.sparks(b, b.kind, 7)
+        return false
+      }
+      const hostile = b.kind === 'enemy'
+      for (const victim of hostile ? [this.p] : this.alive) {
+        if (
+          dist(b, victim) < victim.r + 0.36 &&
+          b.y > this.eye(victim) - (victim.boss ? 2.4 : 1.7) &&
+          b.y < this.eye(victim) + (victim.boss ? 1.9 : 0.62)
+        ) {
+          if (hostile) this.hurt(b.from, b.damage)
+          else this.damage(victim, b.damage, b.kind === 'holy' ? 'guia' : 'magia')
+          this.sparks(b, b.kind)
+          return false
+        }
+      }
+      return true
+    })
+    if (this.waves && this.mission.finished) this.shots.length = 0
+    this.warnings = this.warnings.filter((w) => {
+      if (w.from.hp <= 0) return false
+      w.life -= dt
+      if (w.life > 0) return true
+      this.sparks(w, 'fire', 52)
+      this.fx('burst')
+      if (dist(w, this.p) < w.r && this.p.y < 0.92) this.hurt(w.from, 27, true)
+      return false
+    })
+  }
+  walk(a, goal, speed, dt) {
+    let heading = angle(a, goal)
+    if (blocked(this.obstacles, a, goal, a.r)) {
+      // Prefer a clear local tangent and hold it briefly to avoid oscillating.
+      if (!a.detour || a.detour.until < this.time) {
+        for (const deviation of [0.48, -0.48, 0.98, -0.98, 1.5, -1.5, 2, -2]) {
+          const dir = heading + deviation
+          const step = { x: a.x + Math.sin(dir) * 2.1, z: a.z - Math.cos(dir) * 2.1 }
+          if (!blocked(this.obstacles, a, step, a.r - 0.015)) {
+            a.detour = { dir, until: this.time + 0.42 }
+            break
+          }
+        }
+      }
+      if (a.detour) heading = a.detour.dir
+    }
+    speed *= this.field.pace(a.x, a.z)
+    const fromX = a.x,
+      fromZ = a.z
+    move(
+      this.field,
+      this.obstacles,
+      a,
+      Math.sin(heading) * speed * dt,
+      -Math.cos(heading) * speed * dt,
+    )
+    adjustElevation(a, this.field, fromX, fromZ)
+    a.moving = Math.min(speed, Math.hypot(a.x - fromX, a.z - fromZ) / dt)
+    a.travel = Math.atan2(a.x - fromX, fromZ - a.z)
+    a.cycle += a.moving * dt * 2.95
+  }
+  ai(dt) {
+    const p = this.p,
+      g = this.guide
+    for (let j = 0; j < this.friends.length + this.mobs.length; j++) {
+      const a = j < this.friends.length ? this.friends[j] : this.mobs[j - this.friends.length]
+      gravity(a, dt, 16)
+      a.moving = 0
+      a.age += dt
+      a.wait -= dt
+      a.hurt -= dt
+      a.stun -= dt
+      a.swing -= dt
+      if (a.hp <= 0) {
+        a.fall -= dt
+        continue
+      }
+      if (a.stun > 0) continue
+      const d = dist(a, p)
+      if (a.kind === 'friend') {
+        const enemy = this.nearest(
+          this.alive.filter((m) => m.awake && dist(m, a) < 12 && !blocked(this.obstacles, a, m)),
+          a,
+        )
+        const goal = enemy || p
+        a.yaw += turn(a.yaw, angle(a, goal)) * Math.min(1, 6 * dt)
+        if (a.still) continue
+        const side = {
+          x: p.x - 1.85 * Math.cos(p.yaw) - 1.3 * Math.sin(p.yaw),
+          z: p.z - 1.85 * Math.sin(p.yaw) + 1.3 * Math.cos(p.yaw),
+        }
+        if (d > 3.4 || d < 1) {
+          if (d > 12) {
+            a.x = side.x
+            a.z = side.z
+            move(this.field, this.obstacles, a, 0, 0)
+          } else this.walk(a, side, Math.min(6.5, 1.9 + d * 0.58), dt)
+        }
+        a.heal -= dt
+        if (a.heal <= 0 && p.hp < p.max * 0.44 && d < 6) {
+          a.heal = 20
+          p.hp = Math.min(p.max, p.hp + 26)
+          this.say(a.face === 1 ? 'b8' : 'v13')
+          this.sparks(p, 'holy', 34)
+          this.fx('bell')
+          a.swing = 0.6
+        } else if (enemy && a.wait <= 0 && this.entered > 4) {
+          a.wait = 3.4
+          a.swing = 0.48
+          this.shoot(a, enemy, 'holy', 14)
+        }
+        continue
+      }
+      if (!a.awake && d < (a.boss ? 18 : 12) && !blocked(this.obstacles, a, p)) {
+        a.awake = true
+        if (a.boss) {
+          this.fx('roar')
+          if (this.i === 6) this.say(memory(this.data, 'echo'), 5, true)
+        }
+      }
+      const dir = angle(a, p)
+      if (!a.awake) {
+        const point = {
+          x: a.baseX + Math.sin(this.time * 0.56 + a.id) * 2.1,
+          z: a.baseZ + Math.cos(this.time * 0.41 + a.id) * 1.8,
+        }
+        a.yaw += turn(a.yaw, angle(a, point)) * dt * 3
+        if (dist(a, point) > 0.45) this.walk(a, point, 0.72, dt)
+        continue
+      }
+      a.yaw += turn(a.yaw, dir) * Math.min(1, dt * 7)
+      if (a.boss && (a.nextBlast -= dt) <= 0) {
+        a.nextBlast = a.phase === 1 ? 6.1 : 3.85
+        this.warnings.push({ x: p.x, z: p.z, from: a, life: 1.65, r: a.phase === 1 ? 2.6 : 3.1 })
+        if (a.phase === 2)
+          this.warnings.push({
+            x: p.x + Math.sin(p.yaw) * 4,
+            z: p.z - Math.cos(p.yaw) * 4,
+            from: a,
+            life: 1.65,
+            r: 2,
+          })
+        if (g.face === 1) this.say('b7')
+      }
+      const reach = a.boss ? 3.15 : 1.89,
+        clear = d < 18 && !blocked(this.obstacles, a, p)
+      const spell = a.ranged || (a.boss && d > reach && d < 15)
+      if (a.wind > 0) {
+        a.wind -= dt
+        if (a.wind <= 0) {
+          a.swing = 0.38
+          a.wait = a.ranged ? 2.3 : a.boss ? 1.12 : 1.36
+          if (a.firing) {
+            for (const k of a.phase === 2 ? [-0.22, 0, 0.22] : [0])
+              this.shoot(a, p, 'enemy', a.damage * 0.83, k)
+            this.fx('cast', 0.32, 0.72)
+          } else if (d < reach + 0.57 && clear) this.hurt(a, a.damage)
+        }
+      } else if (clear && d < (spell ? 16 : reach) && a.wait <= 0) {
+        a.wind = a.boss ? 0.78 : a.ranged ? 0.72 : 0.52
+        a.firing = spell
+        if (turn(p.yaw, angle(p, a)) < -1.02 && g.face === 0) this.say('v11')
+      } else if (!clear || d > (a.ranged ? 8 : reach * 0.88)) {
+        this.walk(a, p, a.speed, dt)
+      } else if (a.ranged && d < 5) this.walk(a, { x: a.x * 2 - p.x, z: a.z * 2 - p.z }, a.speed, dt)
+      for (let k = -1; k < this.mobs.length; k++) {
+        const b = k === -1 ? p : this.mobs[k]
+        if (b === a || b.hp <= 0) continue
+        const gap = dist(a, b),
+          r = a.r + b.r + 0.19
+        if (gap < r)
+          move(
+            this.field,
+            this.obstacles,
+            a,
+            (((a.x - b.x) * (r - gap)) / (gap || 1)) * 0.4,
+            (((a.z - b.z) * (r - gap)) / (gap || 1)) * 0.4,
+          )
+      }
+    }
+  }
+  tick(dt, input = {}) {
+    if (this.mode !== 'play') return
+    this.time += dt
+    this.quiet -= dt
+    this.entered += dt
+    this.waves?.tick(this, dt)
+    if (this.entered - dt < 0.22 && this.entered >= 0.22) {
+      const topic = this.i === 5 && this.data.choices[2] ? 'past' : 'arrival'
+      this.say(memory(this.data, topic))
+    }
+    const p = this.p
+    for (const k of ['wait', 'swing', 'cast', 'dash', 'dashCD', 'iceCD', 'healCD', 'hurt', 'hit'])
+      p[k] -= dt
+    const { x = 0, z = 0, run, block, attack, fire } = input
+    p.yaw += (input.look || 0) * dt * 2.15
+    p.pitch = clamp(p.pitch + (input.tilt || 0) * dt * 1.5, -1.49, 1.49)
+    const mag = Math.hypot(x, z),
+      sprint = run && mag > 0 && p.energy > 1.5 && !block
+    const guarding = block && p.energy > 3 && p.swing <= 0
+    p.guard = guarding ? p.guard + dt : 0
+    p.shield = !!guarding
+    const weight = this.i === 4 && !this.data.free ? 0.6 + this.level.taken.length * 0.057 : 1
+    const speed =
+      ((p.y > 0 ? 1 : this.field.pace(p.x, p.z)) *
+        ((sprint ? 7.35 : guarding ? 2.32 : 4.75) * weight)) /
+      Math.max(1, mag)
+    const s = Math.sin(p.yaw),
+      c = Math.cos(p.yaw),
+      accel = 1 - Math.exp(-dt * (this.i === 3 ? 3 : p.y > 0 ? 4 : 16))
+    p.vx += ((x * c + z * s) * speed - p.vx) * accel
+    p.vz += ((x * s - z * c) * speed - p.vz) * accel
+    p.energy = clamp(p.energy + dt * (sprint ? -10 : guarding ? 2 : 21), 0, 100)
+    p.mana = Math.min(100, p.mana + dt * 6.7)
+    gravity(p, dt, 16)
+    const dx = p.dash > 0 ? p.dx * 23 : p.vx,
+      dz = p.dash > 0 ? p.dz * 23 : p.vz
+    const fromX = p.x,
+      fromZ = p.z
+
+    move(
+      this.field,
+      this.obstacles,
+      p,
+      (dx + (this.i === 2 ? Math.sin(this.time * 1.34) * 1.42 : 0)) * dt,
+      dz * dt,
+    )
+    adjustElevation(p, this.field, fromX, fromZ)
+    p.moving = Math.hypot(p.x - fromX, p.z - fromZ) / dt
+    p.travel = Math.atan2(p.x - fromX, fromZ - p.z)
+    p.cycle += Math.min(p.moving, 7) * dt * 2.36
+    if (p.moving > 1.4 && !p.y && (this.step -= dt) <= 0) {
+      this.fx('step', 0.49, 0.95 + Math.random() * 0.15)
+      this.step = sprint ? 0.31 : 0.46
+    }
+    if (attack) this.action('attack')
+    else if (fire) this.action('fire')
+    this.ai(dt)
+    this.projectiles(dt)
+  }
+}

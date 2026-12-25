@@ -1,0 +1,996 @@
+import { mount, lookInput, capture } from '@travessia/engine'
+import { chart } from './carta.js'
+import { newSeed } from './relevo.js'
+import cover from '../assets/capa.webp'
+import { castURI, skyURI, atlas } from './arte.js'
+import { icon, crest } from './icons.js'
+import { View } from './render.js'
+import { Game } from './jogo.js'
+import { dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
+import { fresh, clean, key, remember, save, memory, count } from './memoria.js'
+import { recordings } from './falas.js'
+import { AudioDirector } from './audio.js'
+
+const $ = (id) => document.getElementById(id)
+const show = (id, on = true) => {
+  const el = $(id)
+  if (el.hidden === !!on) el.hidden = !on
+}
+const label = (el, text) => {
+  if (el.textContent !== text) el.textContent = text
+}
+const style = document.documentElement.style
+for (const [k, src] of Object.entries({ cover, sky: skyURI, cast: castURI }))
+  style.setProperty('--' + k, 'url("' + src + '")')
+$('crest').innerHTML = crest
+$('expand').innerHTML = icon('expand')
+$('sigil').innerHTML = icon('soul')
+const settings = Object.assign(
+  {
+    vol: 0.78,
+    music: 0.55,
+    sensitivity: 1,
+    fov: 73,
+    third: false,
+    motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+    quality: 1,
+    voices: true,
+    hints: true,
+  },
+  remember('comedia.settings'),
+)
+const audio = new AudioDirector(settings),
+  images = atlas()
+let game = null,
+  view = null,
+  film = null,
+  menu = false,
+  previous = null,
+  paused = false,
+  skipUntil = 0,
+  lockOK = false
+let caption = null,
+  notice = 0,
+  levelStart = 0,
+  saved = true,
+  building = false
+let keys = {},
+  left = false,
+  right = false
+const canvas = $('world'),
+  panel = $('panel')
+const look = lookInput(canvas, canPlay, (dx, dy) => {
+  const p = game.p
+  p.yaw += dx * settings.sensitivity
+  p.pitch = clamp(p.pitch + dy * settings.sensitivity, -1.49, 1.49)
+})
+function storeSettings() {
+  try {
+    localStorage.setItem('comedia.settings', JSON.stringify(settings))
+  } catch {}
+  audio.volume()
+  $('sound').innerHTML = icon(settings.vol ? 'sound' : 'mute')
+}
+storeSettings()
+$('sound').onclick = () => {
+  settings.vol = settings.vol ? 0 : 0.78
+  storeSettings()
+  audio.start()
+}
+$('expand').onclick = () =>
+  document.fullscreenElement
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen().catch(() => {})
+for (let j = 0; j < 62; j++) {
+  const mote = document.createElement('i')
+  const size = Math.random() * 2 + 0.62 + 'px'
+  Object.assign(mote.style, {
+    left: Math.random() * 100 + '%',
+    bottom: Math.random() * 26 + '%',
+    width: size,
+    height: size,
+    animationDuration: 6 + Math.random() * 13 + 's',
+    animationDelay: -Math.random() * 18 + 's',
+  })
+  $('embers').append(mote)
+}
+function button(text, fn, primary = false, parent = panel) {
+  const b = document.createElement('button')
+  b.className = 'btn' + (primary ? ' primary' : '')
+  b.textContent = text
+  if (!primary) b.insertAdjacentHTML('beforeend', icon('arrow'))
+  b.onclick = fn
+  parent.append(b)
+  return b
+}
+function paragraph(text, cls = '') {
+  const p = document.createElement('p')
+  p.className = cls
+  p.textContent = text
+  panel.append(p)
+  return p
+}
+function clearControls() {
+  keys = {}
+  left = right = false
+  look.reset()
+  canvas.style.cursor = ''
+}
+function release() {
+  lockOK = false
+  clearControls()
+  if (document.pointerLockElement === canvas) document.exitPointerLock()
+}
+function lock() {
+  canvas.style.cursor = 'none'
+  look.reset()
+  capture(canvas)
+}
+function modal(title, overline, back, css = '') {
+  menu = true
+  previous = back
+  release()
+  show('overlay')
+  show('hud', false)
+  show('sub', false)
+  panel.className = css
+  panel.innerHTML =
+    (back ? '<button class="close" aria-label="Voltar">' + icon('close') + '</button>' : '') +
+    '<div class="eyebrow"></div><h2></h2>'
+  if (back) panel.querySelector('button').onclick = back
+  panel.querySelector('.eyebrow').textContent = overline
+  panel.querySelector('h2').textContent = title
+  panel.scrollTop = 0
+}
+function close() {
+  menu = false
+  previous = null
+  show('overlay', false)
+  clearControls()
+}
+function home() {
+  if (game) game.save()
+  game = null
+  film = null
+  paused = false
+  caption = null
+  release()
+  close()
+  audio.silence()
+  audio.soundtrack(0)
+  audio.suspend(false)
+  show('home')
+  show('top')
+  for (const el of ['movie', 'hud', 'sub', 'loading']) show(el, false)
+}
+function entry(free) {
+  audio.start()
+  modal(
+    free ? 'Modo livre' : 'Campanha',
+    free ? 'Todos os reinos' : 'Uma jornada em oito capítulos',
+    home,
+  )
+  paragraph(
+    free
+      ? 'Viaje entre regiões pelo atlas. As escolhas e o progresso da campanha ficam guardados.'
+      : 'O Eco roubou sua voz. Desça ao Inferno, atravesse o Purgatório e recupere seu nome entre as estrelas.',
+  )
+  const profiles = remember('comedia.names') || []
+  panel.insertAdjacentHTML(
+    'beforeend',
+    '<label for="name">Nome do peregrino</label><input id="name" type="text" maxlength="22" spellcheck="false" autocomplete="off" list="profiles"><datalist id="profiles"></datalist><label for="diff">Dificuldade</label><select id="diff"><option value=".57">Poeta · história</option><option value="1" selected>Peregrino · equilibrado</option><option value="1.55">Exilado · difícil</option></select><div id="choices"></div>',
+  )
+  const field = $('name')
+  field.value = profiles[0] || 'Dante'
+  for (const name of profiles) $('profiles').append(new Option(name, name))
+  function refresh() {
+    const name = clean(field.value),
+      slot = remember(key(name, free)),
+      choices = $('choices')
+    choices.replaceChildren()
+    const start = (data) => {
+      data.difficulty = Number($('diff').value)
+      if (free) atlasMenu(data, () => entry(true))
+      else begin(data)
+    }
+    if (slot && !slot.done) {
+      button(
+        free ? 'Abrir atlas de ' + name : 'Continuar · ' + regions[slot.chapter].name,
+        () => start(slot),
+        true,
+        choices,
+      )
+    }
+    if (!free || !slot) {
+      button(
+        free ? 'Escolher destino' : slot ? 'Recomeçar a campanha' : 'Iniciar campanha',
+        () => {
+          const s = fresh(name, free)
+          s.difficulty = Number($('diff').value)
+          if (slot && !slot.done) {
+            modal('Recomeçar?', 'Campanha de ' + name, () => entry(free))
+            paragraph('O progresso desta campanha será substituído ao entrar na selva.')
+            button('Recomeçar', () => begin(s), true)
+          } else start(s)
+        },
+        !slot || slot.done,
+        choices,
+      )
+    }
+    if (slot) $('diff').value = String(slot.difficulty)
+  }
+  refresh()
+  field.oninput = refresh
+  field.onfocus = () => field.select()
+  field.onkeydown = (e) => {
+    if (e.code === 'Enter') $('choices').querySelector('button').click()
+  }
+  paragraph(
+    'A voz dinâmica e os salvamentos funcionam neste dispositivo. Use um nome diferente para criar outro perfil.',
+    'muted',
+  )
+}
+function showMap(back = resume) {
+  paused = true
+  audio.suspend(true)
+  game.save()
+  modal(game.region.name, 'Carta da região · 112 × 112 m', back, 'wide local-map')
+  const grid = document.createElement('div')
+  grid.className = 'map-grid'
+  const aside = document.createElement('div')
+  grid.append(chart(game), aside)
+  panel.append(grid)
+  const info = document.createElement('p')
+  info.textContent =
+    'Seed ' +
+    game.seed +
+    '　·　Cota ' +
+    game.field.height(game.p.x, game.p.z).toFixed(1).replace('.', ',') +
+    ' m'
+  aside.append(info)
+  for (const [color, text] of [
+    ['#fff', '▲ Você'],
+    ['#88f4d7', '● Aliados'],
+    ['#f4cf6a', '● Itens da região'],
+    ['#f9f4de', '● Passagem'],
+    ['#ffe287', '◯ Objetivo atual'],
+    ['#79c7e2', game.field.frozen ? '━ Rio congelado' : '━ Rio e travessia'],
+  ]) {
+    if (game.data.free && text.includes('Objetivo')) continue
+    const line = document.createElement('div')
+    line.textContent = text
+    line.style.color = color
+    aside.append(line)
+  }
+  button('Retomar', resume, true, aside)
+  if (game.data.free)
+    button('Gerar outro terreno', () => seedMenu(game.data, () => showMap(back)), false, aside)
+}
+function seedMenu(data, back) {
+  const i = data.chapter
+  modal('Gerar outro terreno', regions[i].name, back)
+  paragraph(
+    'A nova paisagem substitui a anterior nesta região. A jornada recomeça na entrada e mantém suas conquistas, itens e inimigos já vencidos.',
+  )
+  const field = document.createElement('input')
+  field.type = 'text'
+  field.inputMode = 'numeric'
+  field.placeholder = 'Em branco para sortear'
+  field.setAttribute('aria-label', 'Seed do terreno')
+  panel.append(field)
+  const warning = paragraph('Use um número de 0 a 4294967295 para reproduzir um mapa.', 'muted')
+  button(
+    'Gerar e explorar',
+    () => {
+      const value = field.value.trim()
+      if (value && (!/^\d{1,10}$/.test(value) || Number(value) > 4294967295)) {
+        warning.textContent = 'Informe um inteiro de 0 a 4294967295 ou deixe em branco.'
+        field.focus()
+        return
+      }
+      data.seeds ??= {}
+      data.seeds[i] = value ? Number(value) : newSeed()
+      begin(data)
+    },
+    true,
+  )
+  button('Cancelar', back)
+}
+
+function atlasMenu(data, back) {
+  modal('Atlas da travessia', data.free ? 'Modo livre' : 'Campanha', back, 'wide')
+  paragraph(
+    data.free
+      ? 'Escolha uma região para viajar. Ao retornar, os inimigos já vencidos continuam ausentes.'
+      : regions[data.chapter].lore,
+  )
+  const grid = document.createElement('div')
+  grid.className = 'cards'
+  panel.append(grid)
+  regions.forEach((r, i) => {
+    const el = document.createElement('button')
+    el.className = 'card' + (i === data.chapter ? ' active' : '')
+    el.innerHTML =
+      '<div class="vista" style="background-position:' +
+      (i % 3) * 50 +
+      '% ' +
+      (r.sky * 100) / 3 +
+      '%"></div><small>' +
+      acts[i] +
+      ' · ' +
+      r.cantica +
+      '</small><b>' +
+      r.name +
+      '</b>'
+    if (data.stars?.includes(i)) el.querySelector('small').textContent += '  ✦'
+    el.disabled = !data.free
+    el.onclick = () => {
+      data.chapter = i
+      begin(data)
+    }
+    grid.append(el)
+  })
+  if (game && data === game.data)
+    button('Carta da região · Seed ' + game.seed, () => showMap(() => atlasMenu(data, back)))
+  if (data.free)
+    button('Escolher seed · ' + regions[data.chapter].name, () =>
+      seedMenu(data, () => atlasMenu(data, back)),
+    )
+  const collected = data.stars || []
+  paragraph(
+    'Estrelas perdidas  ·  ' +
+      collected.length +
+      '/8  ·  Cada estrela concede 4 pontos de vida máxima. ' +
+      (collected.includes(data.chapter)
+        ? 'Você já encontrou a estrela desta região.'
+        : stars[data.chapter][3]),
+    'muted',
+  )
+  if (data.free)
+    button('Repovoar a região atual · ' + regions[data.chapter].name, () => {
+      delete data.levels[data.chapter]
+      begin(data)
+    })
+  else button('Voltar à campanha', resume, true)
+}
+function controls(back) {
+  modal('Controles', 'Primeira pessoa', back, 'wide')
+  const grid = document.createElement('div')
+  grid.className = 'controls'
+  panel.append(grid)
+  const list = [
+    ['Mover', 'W A S D'],
+    ['Olhar', 'Mouse ou setas'],
+    ['Correr', 'Shift'],
+    ['Alternar câmera', 'V'],
+    ['Pular', 'Espaço'],
+    ['Espada', 'Clique ou J'],
+    ['Defender e aparar', 'Direito ou K'],
+    ['Chama', 'F'],
+    ['Nova de gelo', 'Q'],
+    ['Curar', 'R'],
+    ['Esquiva', 'Ctrl ou C'],
+    ['Interagir', 'E'],
+    ['Atlas', 'M'],
+    ['Carta da região', 'Tab'],
+    ['Pausar', 'Esc ou P'],
+    ['Pular cena', 'Espaço'],
+  ]
+  for (const [a, b] of list)
+    grid.insertAdjacentHTML('beforeend', '<div class="row">' + a + '<kbd>' + b + '</kbd></div>')
+  paragraph(
+    'Defenda no instante do golpe para atordoar o inimigo. A espada recupera magia. Pule ou saia dos círculos antes da explosão. Mova o mouse para olhar. Se o cursor ficar livre, encoste na borda para continuar girando.',
+    'muted',
+  )
+  button('Voltar', back, true)
+}
+function options(back) {
+  modal('Opções', 'Imagem e som', back)
+  for (const [id, name, min, max, step] of [
+    ['quality', 'Gráficos'],
+    ['fov', 'Campo de visão', 58, 92, 1],
+    ['sensitivity', 'Sensibilidade', 0.25, 2.5, 0.05],
+    ['vol', 'Volume geral', 0, 1, 0.05],
+    ['music', 'Trilha', 0, 1, 0.05],
+    ['third', 'Câmera em terceira pessoa'],
+    ['motion', 'Balanço da câmera'],
+    ['voices', 'Vozes locais'],
+    ['hints', 'Dicas iniciais'],
+  ]) {
+    const row = document.createElement('label')
+    row.className = 'row'
+    row.textContent = name
+    const input = document.createElement(id === 'quality' ? 'select' : 'input')
+    if (id === 'quality') {
+      ;['Leve', 'Equilibrado', 'Alto · sombras'].forEach((name, i) =>
+        input.add(new Option(name, String(i))),
+      )
+      input.value = settings[id]
+    } else if (max) {
+      Object.assign(input, { type: 'range', min, max, step, value: settings[id] })
+    } else {
+      input.type = 'checkbox'
+      input.checked = settings[id]
+    }
+    input.oninput = () => {
+      settings[id] = input.type === 'checkbox' ? input.checked : Number(input.value)
+      storeSettings()
+      if (id === 'quality' && view && game) {
+        view.resize()
+        view.build(game)
+        view.draw(0.016, film)
+      }
+      if (id === 'voices' && !settings.voices) audio.silence()
+    }
+    row.append(input)
+    panel.append(row)
+  }
+  button('Controles', () => controls(() => options(back)))
+  button('Voltar', back, true)
+}
+function credits() {
+  modal('Divina Comédia', 'O nome que voltou', home)
+  paragraph(
+    'Adaptação livre da obra de Dante Alighieri. Os confrontos e o Eco foram criados para esta jornada. O texto das falas é original.',
+  )
+  paragraph(
+    'Motor 3D Three.js · Corpos e movimentos Quaternius · Terreno e vegetação Poly Haven (CC0) · Síntese embarcada Piper Faber · ONNX Runtime · MediaPipe · Tipos Cinzel e Inter. Ilustrações, trilha, efeitos e vozes produzidos com IA.',
+    'muted',
+  )
+  button('Obra e capítulos', () => {
+    modal('Os oito capítulos', 'Cantos de referência', credits, 'wide')
+    for (const r of regions) {
+      panel.insertAdjacentHTML(
+        'beforeend',
+        '<h3>' + r.name + '</h3><span class="eyebrow">' + r.cantica + ' · ' + r.verse + '</span>',
+      )
+      paragraph(r.lore)
+    }
+  })
+  button('Licenças', () => {
+    modal('Licenças', 'Componentes', credits, 'wide')
+    const pre = document.createElement('pre')
+    pre.textContent = $('licenses').content.textContent
+    panel.append(pre)
+  })
+  button('Voltar', home, true)
+}
+const items = [
+  ['Campanha', 'sword', () => entry(false)],
+  ['Modo livre', 'compass', () => entry(true)],
+  ['Opções', 'tune', () => options(home)],
+  ['Créditos', 'book', credits],
+]
+const highlight = (b) => {
+  for (const item of $('menu').children) item.classList.toggle('active', item === b)
+}
+items.forEach(([text, id, fn], i) => {
+  const b = document.createElement('button')
+  b.innerHTML = icon(id) + text
+  b.onclick = fn
+  b.onmouseenter = b.onfocus = () => highlight(b)
+  $('menu').append(b)
+  if (!i) highlight(b)
+})
+const abilities = [
+  ['fire', 'F', '#ff904a', 'Chama'],
+  ['ice', 'Q', '#8de4ff', 'Nova de gelo'],
+  ['heal', 'R', '#ffda86', 'Cura'],
+  ['dash', 'C', '#fff8db', 'Esquiva'],
+]
+for (const [id, k, color, title] of abilities)
+  $('spells').insertAdjacentHTML(
+    'beforeend',
+    '<div class="ability" title="' +
+      title +
+      '"><div style="color:' +
+      color +
+      '">' +
+      icon(id) +
+      '<strong hidden></strong></div><span>' +
+      k +
+      '</span></div>',
+  )
+function stats(s) {
+  paragraph(
+    s.name +
+      ' · ' +
+      count(s.kills, 'sombra vencida', 'sombras vencidas') +
+      ' · ' +
+      count(s.spells, 'feitiço', 'feitiços') +
+      ' · ' +
+      count(s.deaths, 'morte', 'mortes'),
+    'muted',
+  )
+}
+function pause() {
+  if (!game || menu || building) return
+  paused = true
+  audio.suspend(true)
+  game.save()
+  modal('Pausa', game.region.cantica + ' · ' + game.region.name, resume)
+  stats(game.data)
+  button('Continuar', resume, true)
+  if (!film) button('Carta da região', () => showMap(pauseMenu))
+  button('Atlas', () => atlasMenu(game.data, pauseMenu))
+  button('Controles', () => controls(pauseMenu))
+  button('Opções', () => options(pauseMenu))
+  button('Voltar ao menu', home)
+  paragraph(
+    saved ? 'Progresso salvo neste dispositivo.' : 'O navegador bloqueou o salvamento local.',
+    'muted',
+  )
+}
+function pauseMenu() {
+  close()
+  pause()
+}
+function resume() {
+  close()
+  paused = false
+  audio.suspend(false)
+  if (!film) game.mode = 'play'
+  else film.last = performance.now()
+  show('hud', !film)
+  show('movie', !!film)
+  lock()
+  if (caption) show('sub')
+  skipUntil = performance.now() + 160
+}
+function openAtlas() {
+  if (game.mode !== 'play' || menu) return
+  paused = true
+  audio.suspend(true)
+  game.save()
+  atlasMenu(game.data, resume)
+}
+function say(line, face) {
+  const rec = recordings[line],
+    text = rec ? rec[3] : line
+  caption = { face, left: rec ? rec[2] : Math.max(3, text.length / 13) }
+  $('sub').firstElementChild.textContent = names[face]
+  $('sub').lastElementChild.textContent = text
+  show('sub')
+  audio.say(line, face)
+}
+function dialogue(d) {
+  caption = null
+  audio.silence()
+  modal('', '', finishTalk, 'dialog')
+  panel.querySelector('h2').remove()
+  panel.querySelector('.eyebrow').remove()
+  const pic = document.createElement('div')
+  pic.className = 'portrait'
+  pic.style.backgroundPosition = (d.speaker % 3) * 50 + '% ' + Math.floor(d.speaker / 3) * 100 + '%'
+  panel.append(pic)
+  const title = document.createElement('div')
+  title.className = 'eyebrow'
+  title.textContent = d.who
+  panel.append(title)
+  const line = paragraph(d.line)
+  audio.say(d.line, d.speaker)
+  const answers = document.createElement('div')
+  panel.append(answers)
+  for (const answer of d.answers)
+    button(
+      answer.label,
+      () => {
+        game.answer(answer.choice)
+        line.textContent = answer.result
+        audio.say(answer.result, d.speaker)
+        if (answer.choice) answers.replaceChildren()
+      },
+      false,
+      answers,
+    )
+  button('Encerrar conversa', finishTalk, true)
+}
+function finishTalk() {
+  audio.silence()
+  game.quiet = 2.6
+  resume()
+}
+function toast(text, seconds = 2.6) {
+  label($('toast'), text)
+  notice = seconds
+  show('toast')
+}
+function dispatch(type, data) {
+  if (type === 'sound') audio.effect(...data)
+  if (type === 'sparks') view.sparks(data)
+  if (type === 'nova') view.burst(data)
+  if (type === 'save') saved = save(data)
+  if (type === 'toast') toast(data)
+  if (type === 'say') say(data.line, data.face)
+  if (type === 'dialog') dialogue(data)
+  if (type === 'atlas') openAtlas()
+  if (type === 'finish') {
+    if (game.i === 4 || game.i === 7) cinema(true)
+    else game.advance()
+  }
+  if (type === 'level' && game) buildLevel()
+  if (type === 'dead') {
+    audio.silence()
+    caption = null
+    modal('Você caiu', game.region.name, null)
+    paragraph(
+      'As marcas e vitórias desta travessia foram guardadas. O que restou do Eco ainda espera por você.',
+    )
+    stats(game.data)
+    button(
+      'Retomar o capítulo',
+      () => {
+        game.load(game.i)
+        game.save()
+      },
+      true,
+    )
+    button('Menu principal', home)
+  }
+  if (type === 'ending') {
+    modal('De volta às estrelas', 'Fim da campanha', null)
+    const s = game.data
+    paragraph(
+      s.name +
+        ', você voltou com a sua voz. ' +
+        (s.choices[7] === 1
+          ? 'A primeira história que conta é a de um poeta que soube se despedir.'
+          : 'O primeiro nome que pronuncia é o de Francesca. Desta vez, o vento deixa que termine.'),
+    )
+    stats(s)
+    audio.say(memory(s, 'end'), 4)
+    button(
+      'Explorar em modo livre',
+      () => atlasMenu(remember(key(s.name, true)) || fresh(s.name, true), home),
+      true,
+    )
+    button('Menu principal', home)
+  }
+}
+async function begin(data) {
+  if (building) return
+  building = true
+  close()
+  clearControls()
+  lock()
+  audio.start()
+  show('home', false)
+  show('top', false)
+  show('loading')
+  try {
+    if (!view) view = new View(canvas, await images, settings)
+    view.resize()
+    game = null
+    game = new Game(data, dispatch)
+    game.save()
+    buildLevel()
+  } catch (e) {
+    console.error(e)
+    building = false
+    show('loading', false)
+    modal('Não foi possível iniciar', 'Renderização', home)
+    paragraph('Verifique se o navegador está com WebGL 2 e aceleração gráfica ativos. ' + e.message)
+    button('Voltar', home, true)
+  }
+}
+function buildLevel() {
+  building = true
+  show('loading')
+  paused = false
+  close()
+  clearControls()
+  lock()
+  audio.start()
+  audio.silence()
+  caption = null
+  notice = 0
+  film = null
+  show('sub', false)
+  show('hud', false)
+  show('movie', false)
+  audio.soundtrack(game.i >= 4 ? 2 : 0)
+  view.build(game)
+  if (!game.data.free) cinema()
+  view.draw(0.016, film)
+  requestAnimationFrame(() => {
+    building = false
+    show('loading', false)
+    levelStart = performance.now()
+    if (!film) {
+      show('hud')
+      lock()
+    }
+  })
+}
+function cinema(exit = false) {
+  clearControls()
+  lock()
+  const lines = exit ? [game.i === 4 ? 'v10' : 'b6'] : game.region.scene
+  film = { lines, exit, part: 0, progress: 0, elapsed: 0, last: performance.now() }
+  show('hud', false)
+  show('movie')
+  show('filmTitle', !exit)
+  $('filmTitle').firstElementChild.textContent = game.region.cantica + '  ·  ' + acts[game.i]
+  $('filmTitle').lastElementChild.textContent = game.region.name
+  say(lines[0], lines[0][0] === 'v' ? 0 : 1)
+}
+function endFilm() {
+  if (!film) return
+  const out = film.exit
+  film = null
+  audio.silence()
+  caption = null
+  show('sub', false)
+  show('movie', false)
+  if (out) game.advance()
+  else {
+    game.mode = 'play'
+    levelStart = performance.now()
+    show('hud')
+    lock()
+  }
+}
+function updateFilm(dt) {
+  film.last = performance.now()
+  film.elapsed += dt
+  const time = recordings[film.lines[film.part]][2]
+  film.progress = clamp(film.elapsed / time, 0, 1)
+  if (film.progress === 1) {
+    if (film.part + 1 >= film.lines.length) {
+      endFilm()
+      return
+    }
+    film.part++
+    film.elapsed = film.progress = 0
+    show('filmTitle', false)
+    const line = film.lines[film.part]
+    say(line, line[0] === 'v' ? 0 : 1)
+  }
+}
+$('skip').onclick = endFilm
+function hud(dt, now) {
+  const p = game.p,
+    g = game
+  label($('place'), acts[g.i] + '  ·  ' + g.region.name)
+  label($('task'), g.goal)
+  const pressure = g.mission.pressure
+  show('threat', !g.data.free && pressure)
+  if (!g.data.free && pressure) {
+    const next =
+      g.mobs.length >= pressure.cap
+        ? 'Limite de sombras no campo'
+        : 'Reforços em ' + Math.ceil(g.waves.delay) + ' s'
+    label($('threat'), next + '　·　' + pressure.wave + ' por onda')
+  }
+  $('wound').style.opacity = Math.min(0.92, Math.max(0, p.hurt * 2) + (p.hp < 27 ? 0.32 : 0))
+  $('cross').classList.toggle('hit', p.hit > 0)
+  for (const [id, value] of [
+    ['hp', p.hp / p.max],
+    ['mp', p.mana / 100],
+    ['ep', p.energy / 100],
+  ])
+    $(id).firstElementChild.style.width = value * 100 + '%'
+  const target = g.target
+  show('pointer', !!target)
+  if (target) {
+    const d = dist(p, target),
+      point = view.project(
+        target,
+        target === exit ? 3.65 : target.boss ? 4.6 : target.beast ? 2.04 : 2.45,
+      )
+    const marker = $('pointer')
+    marker.style.left = (point.visible ? point.x : point.side < 0 ? 42 : innerWidth - 42) + 'px'
+    marker.style.top =
+      (point.visible ? Math.max(innerHeight * 0.165, point.y - 40) : innerHeight * 0.45) + 'px'
+    label(marker.firstElementChild, point.visible ? '◇' : point.side < 0 ? '‹' : '›')
+    label(marker.lastElementChild, Math.round(d) + ' m')
+    marker.style.opacity = d < 2.6 ? '0' : '1'
+  }
+  const it = g.interact()
+  show('interact', !!it)
+  if (it) label($('interact').lastElementChild, it.text)
+  const b = g.boss
+  audio.soundtrack(b?.awake ? 1 : g.i >= 4 ? 2 : 0)
+  show('boss', !!b)
+  if (b) {
+    label(
+      $('boss').firstElementChild,
+      b.kind === 'Eco' ? 'O Eco de ' + g.data.name : 'Carcereiro do gelo',
+    )
+    $('boss').children[1].firstElementChild.style.width = (b.hp / b.max) * 100 + '%'
+    label(
+      $('boss').lastElementChild,
+      'FASE ' + acts[b.phase - 1] + (b.armor ? '　·　RESISTE À ' + b.armor.toUpperCase() : ''),
+    )
+  }
+  const m = g.aim(20, 0.051, true)
+  show('enemy', !!m && !m.boss)
+  if (m && !m.boss) {
+    label($('enemy').firstElementChild, m.kind)
+    $('enemy').lastElementChild.firstElementChild.style.width = (m.hp / m.max) * 100 + '%'
+  }
+  const cds = [p.mana < 12 ? (12 - p.mana) / 6.7 : 0, p.iceCD, p.healCD, p.dashCD]
+  for (const [j, el] of [...$('spells').children].entries()) {
+    const [pic, val] = el.firstElementChild.children
+    const cooling = cds[j] > 0
+    pic.style.display = cooling ? 'none' : ''
+    val.hidden = !cooling
+    if (cooling) label(val, String(Math.ceil(cds[j])))
+    el.style.opacity = [p.mana < 12, p.mana < 29, p.mana < 36 || p.hp >= p.max, p.energy < 22][j]
+      ? '.55'
+      : '1'
+  }
+  show('toast', (notice -= dt) > 0)
+  const elapsed = (now - levelStart) * 0.001
+  const text =
+    !g.data.free && elapsed < 6
+      ? 'Siga o losango e use E. Os inimigos não bloqueiam a passagem.'
+      : elapsed < 8
+        ? 'WASD  mover　·　Mouse  olhar　·　E  interagir　·　Shift  correr'
+        : elapsed < 17
+          ? 'Clique  espada　·　Direito  aparar　·　F  chama　·　Q  gelo　·　R  curar'
+          : elapsed < 24
+            ? 'C  esquivar　·　Espaço  pular　·　M  atlas　·　Tab  mapa　·　V  câmera'
+            : ''
+  show('help', !!text && settings.hints && (g.i === 0 || g.data.free))
+  label($('help'), text)
+}
+const actions = {
+  KeyE: 'use',
+  KeyC: 'dash',
+  ControlLeft: 'dash',
+  Space: 'jump',
+  KeyQ: 'ice',
+  KeyR: 'heal',
+  KeyF: 'fire',
+  KeyJ: 'attack',
+}
+function canPlay() {
+  return game && !building && !menu && !film && game.mode === 'play'
+}
+addEventListener('keydown', (e) => {
+  const k = e.code
+  if (menu) {
+    if (k === 'Escape' && !e.repeat) {
+      e.preventDefault()
+      previous?.()
+    }
+    return
+  }
+  if (!game) {
+    if (k === 'ArrowDown' || k === 'ArrowUp') {
+      const now = $('menu').querySelector('.active')
+      ;(k === 'ArrowUp'
+        ? now.previousElementSibling || $('menu').lastElementChild
+        : now.nextElementSibling || $('menu').firstElementChild
+      ).focus()
+    } else if (k === 'Enter' && document.activeElement === document.body)
+      $('menu').querySelector('.active').click()
+    return
+  }
+  if (building) return
+  if ((k === 'Escape' || k === 'KeyP') && !e.repeat) {
+    pause()
+    return
+  }
+  if (film) {
+    if (k === 'Space' || k === 'Enter') {
+      e.preventDefault()
+      if (!e.repeat) endFilm()
+    }
+    return
+  }
+  if (!canPlay()) return
+  if (k === 'KeyV') {
+    if (!e.repeat) {
+      settings.third = !settings.third
+      storeSettings()
+      toast(settings.third ? 'Terceira pessoa' : 'Primeira pessoa', 1.3)
+    }
+    return
+  }
+  if (k === 'Tab') {
+    e.preventDefault()
+    if (!e.repeat) showMap()
+    return
+  }
+  if (k === 'KeyM') {
+    if (!e.repeat) openAtlas()
+    return
+  }
+  if (k.startsWith('Arrow') || actions[k] || k.startsWith('Control')) e.preventDefault()
+  keys[k] = true
+  if (!e.repeat && actions[k] && performance.now() > skipUntil) game.action(actions[k])
+})
+addEventListener('keyup', (e) => {
+  keys[e.code] = false
+})
+canvas.oncontextmenu = (e) => e.preventDefault()
+canvas.onmousedown = (e) => {
+  if (film && !menu && !building && e.button === 0) {
+    endFilm()
+    return
+  }
+  if (!canPlay()) return
+  if (document.pointerLockElement !== canvas) lock()
+  if (e.button === 0) left = true
+  if (e.button === 2) right = true
+}
+addEventListener('mouseup', (e) => {
+  if (!e.button) left = false
+  if (e.button === 2) right = false
+})
+document.onpointerlockchange = () => {
+  if (document.pointerLockElement === canvas) {
+    if (menu || (!game && !building)) {
+      release()
+      return
+    }
+    look.reset()
+    lockOK = true
+  } else if (lockOK && canPlay()) {
+    lockOK = false
+    pause()
+  }
+}
+addEventListener('blur', () => {
+  clearControls()
+  if (game && !menu && !building) pause()
+})
+addEventListener('pagehide', () => game?.save())
+let input, visible
+const application = {
+  apiVersion: 1,
+  resize: () => view?.resize(),
+  prepare(dt, now) {
+    visible = game && !paused && !building && (!menu || game.mode === 'talk')
+    if (!visible) return false
+    if (caption && (caption.left -= dt) <= 0 && !audio.speaking) {
+      caption = null
+      show('sub', false)
+    }
+    if (film) updateFilm(Math.min(0.35, Math.max(dt, (now - film.last) * 0.001)))
+    else if (canPlay()) {
+      input = {
+        x: (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0),
+        z: (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0),
+        run: keys.ShiftLeft || keys.ShiftRight,
+        attack: left || keys.KeyJ,
+        block: right || keys.KeyK,
+        fire: keys.KeyF,
+        look: look.x * settings.sensitivity + (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0),
+        tilt: look.y * settings.sensitivity + (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0),
+      }
+      return true
+    }
+    return false
+  },
+  step(dt) {
+    game.tick(dt, input)
+    return canPlay()
+  },
+  render(dt, now) {
+    if (visible && game && !building) {
+      view.draw(dt, film, audio.speaking ? audio.speaker : -1, audio.jaw())
+      if (canPlay()) hud(dt, now)
+    }
+  },
+}
+if (__TEST__)
+  window.lab = {
+    get game() {
+      return game
+    },
+    get view() {
+      return view
+    },
+    get film() {
+      return film
+    },
+    audio,
+    begin,
+    settings,
+    dispatch,
+    endFilm,
+  }
+mount(application)

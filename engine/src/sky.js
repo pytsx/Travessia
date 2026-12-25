@@ -1,0 +1,98 @@
+import * as T from 'three'
+import { random } from './physics.js'
+// The river and sky sample the same continuous direction field. No longitude,
+// UV seam or pole. The periodic noise volume is shared across all chapters.
+export function volume() {
+  const rng = random(117319),
+    bytes = new Uint8Array(64 ** 3)
+  for (let j = 0; j < bytes.length; j++) bytes[j] = rng() * 256
+  const tex = new T.Data3DTexture(bytes, 64, 64, 64)
+  tex.format = T.RedFormat
+  tex.wrapS = tex.wrapT = tex.wrapR = T.RepeatWrapping
+  tex.minFilter = tex.magFilter = T.LinearFilter
+  tex.needsUpdate = true
+  return tex
+}
+export const atmosphere = `
+uniform highp sampler3D clouds;
+uniform vec3 pole,horizon,glow,cloudLight,cloudDark,starDir;
+uniform float drift,night,cloudCover;
+float mistNoise(vec3 x){return texture(clouds,x).r;}
+vec3 heavens(vec3 d){
+ float h=max(0.,d.y);
+ float mu=max(0.,dot(d,starDir));
+ vec3 sky=mix(horizon,pole,1.-exp(-h*3.1));
+ sky+=glow*(.28*pow(mu,7.)+.76*pow(mu,70.));
+ float disk=smoothstep(.99855,.99883,mu);
+ sky+=disk*glow*(1.55+.7*mistNoise(d*2.9));
+ vec3 p=d*vec3(.091,.052,.091)/(h+.27)+vec3(drift,.24,drift*.4);
+ float layer=mistNoise(p)*.52+mistNoise(p*2.13)*.255+mistNoise(p*4.5)*.13+mistNoise(p*9.8)*.065+mistNoise(p*21.)*.03;
+ float cover=smoothstep(.37,.67,layer);
+ float rim=smoothstep(.34,.56,layer)*(1.-smoothstep(.5,.77,layer));
+ vec3 color=mix(cloudLight,cloudDark,smoothstep(.36,.74,layer));
+ color+=glow*rim*(.12+pow(mu,4.)*.83);
+ float dots=mistNoise(d*3.7);
+ sky+=vec3(.72,.88,1.)*smoothstep(.891,.994,dots)*night;
+ sky=mix(sky,color,cloudCover*cover*(.95-.38*disk));
+ return mix(horizon,sky,smoothstep(-.04,.23,d.y));
+}`
+
+export function atmosphereDome(
+  scene,
+  {
+    clouds,
+    pole,
+    horizon,
+    glow,
+    cloudDark,
+    cloudLight,
+    starDir,
+    night = 0,
+    offset = 0,
+    speed = 0.001,
+    name = 'Sky',
+    cover = 1,
+  },
+) {
+  const color = (value) => ({ value: new T.Color(value) })
+  const uniforms = {
+    clouds: { value: clouds },
+    pole: color(pole),
+    horizon: color(horizon),
+    glow: color(glow),
+    cloudDark: color(cloudDark),
+    cloudLight: color(cloudLight),
+    starDir: { value: new T.Vector3(...starDir).normalize() },
+    drift: { value: offset },
+    night: { value: night },
+    cloudCover: { value: cover },
+  }
+  const sky = new T.Mesh(
+    new T.SphereGeometry(1, 32, 16),
+    new T.ShaderMaterial({
+      uniforms,
+      side: T.BackSide,
+      depthWrite: false,
+      vertexShader: `varying vec3 ray;
+ void main(){ray=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}`,
+      fragmentShader:
+        atmosphere +
+        `
+ varying vec3 ray;
+ void main(){gl_FragColor=vec4(heavens(normalize(ray)),1.);
+ #include <colorspace_fragment>
+ }`,
+    }),
+  )
+  sky.name = name
+  sky.frustumCulled = false
+  sky.renderOrder = 100
+  scene.add(sky)
+
+  return {
+    uniforms,
+    animate(t) {
+      uniforms.drift.value = offset + t * speed
+    },
+  }
+}

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Titanic • Vigília no Atlântico</title>
+    <style>
+      /* STYLES */
+    </style>
+  </head>
+  <body>
+    <canvas id="sea"></canvas>
+    <section id="panel">
+      <div id="badge">
+        <svg viewBox="-30 -30 60 60" fill="none" stroke="currentColor" stroke-width="1.6">
+          <circle r="25" />
+          <circle r="21" stroke-dasharray="1 4" />
+          <path d="M0 -10V15M-10 -6H10M-15 2Q-13 13 0 16Q13 13 15 2L10 6M-15 2L-10 6" />
+          <circle cy="-13" r="3" /></svg
+        >ATLÂNTICO NORTE <i></i> 1912
+      </div>
+      <main>
+        <div id="eyebrow">Vigília no Atlântico</div>
+        <h1 id="title">Titanic</h1>
+        <p id="intro">
+          Três botes pedem socorro. Assuma o leme, recolha os nove náufragos e leve todos ao navio de
+          apoio antes que o Titanic afunde.
+        </p>
+        <div id="buttons">
+          <button id="primary">Iniciar resgate</button>
+          <button id="secondary">Treinar sem limite de tempo</button>
+          <button id="instructions">Como pilotar</button>
+        </div>
+      </main>
+      <footer>MISSÃO DE FICÇÃO　 /　 1 JOGADOR　 /　 1.0</footer>
+    </section>
+    <aside id="help" hidden>
+      <article>
+        <div class="small">MANUAL DE BORDO</div>
+        <h2>Como pilotar</h2>
+        <p>
+          Siga a seta em direção à luz vermelha. A menos de 10 m do bote, freie até 2 m/s e segure E
+          por dois segundos. Repita junto à luz verde para desembarcar.
+        </p>
+        <dl>
+          <dt>W / S</dt>
+          <dd>Acelerar / dar ré</dd>
+          <dt>A / D</dt>
+          <dd>Virar o leme</dd>
+          <dt>Espaço</dt>
+          <dd>Frear</dd>
+          <dt>E</dt>
+          <dd>Recolher ou desembarcar</dd>
+          <dt>Tab</dt>
+          <dd>Escolher outro bote</dd>
+          <dt>Mouse / C</dt>
+          <dd>Olhar / centralizar</dd>
+          <dt>V / P</dt>
+          <dd>Câmera / pausa</dd>
+          <dt>M</dt>
+          <dd>Som ligado ou desligado</dd>
+        </dl>
+        <p>
+          O gelo e o casco dos navios danificam a lancha em colisões rápidas. No treino, o tempo e o
+          dano ficam desativados.
+        </p>
+        <button id="back">Voltar</button>
+      </article>
+    </aside>
+    <section id="hud" hidden>
+      <div id="readout">
+        <div class="small" id="mission">RESGATE</div>
+        <strong id="count"></strong>
+        <div id="clock"></div>
+      </div>
+      <div id="target">
+        <span id="arrow">↑</span><strong id="destination"></strong>
+        <div id="range"></div>
+      </div>
+      <canvas id="radar" width="320" height="320"></canvas>
+      <div id="radio"></div>
+      <div id="prompt">
+        <span></span>
+        <div class="bar"><i></i></div>
+      </div>
+      <div id="instruments">
+        <span class="small">CASCO</span>
+        <div class="bar"><i id="life"></i></div>
+        <span id="speed"></span>
+      </div>
+      <div id="hints">WASD　Pilotar　　Espaço　Frear　　Tab　Alvo　　V　Câmera　　P　Pausa</div>
+    </section>
+    <template><!-- CREDITS --></template>
+    <script>
+      /* GAME */
+    </script>
+  </body>
+</html>

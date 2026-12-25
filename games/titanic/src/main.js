@@ -1,0 +1,272 @@
+import { mount, capture, lookInput, clamp, turn } from '@travessia/engine'
+import { Voyage, limit, ice, liner } from './voyage.js'
+import { Sea } from './sea.js'
+import { Sound } from './sound.js'
+
+const $ = (id) => document.getElementById(id)
+const canvas = $('sea')
+const sound = new Sound()
+const title = $('intro').textContent
+const mode = $('eyebrow').textContent
+const camera = { yaw: 0, pitch: 0 }
+let status = 'menu',
+  game = new Voyage(),
+  third = false,
+  clock = 0,
+  keys = new Set(),
+  draw = true
+const sea = new Sea(canvas, game)
+const look = lookInput(
+  canvas,
+  () => status === 'play',
+  (dx, dy) => {
+    camera.yaw += dx
+    camera.pitch = clamp(camera.pitch + dy, -0.69, 0.9)
+  },
+)
+function center() {
+  camera.yaw = camera.pitch = 0
+  look.reset()
+}
+function play(fresh = false, training = false) {
+  if (fresh) {
+    game = new Voyage(training)
+    third = false
+    center()
+  }
+  keys.clear()
+  $('panel').hidden = true
+  $('hud').hidden = false
+  status = 'play'
+  canvas.style.cursor = 'none'
+  capture(canvas)
+  sound.start()
+}
+function panel(next) {
+  status = next
+  keys.clear()
+  look.reset()
+  if (document.pointerLockElement === canvas) document.exitPointerLock()
+  canvas.style.cursor = ''
+  sound.ctx?.suspend()
+  $('panel').hidden = false
+  $('hud').hidden = true
+  const ended = next !== 'pause' && next !== 'menu'
+  $('title').classList.toggle('end', next !== 'menu')
+  $('title').textContent = {
+    menu: 'Titanic',
+    pause: 'Em pausa',
+    won: 'Porto seguro',
+    wreck: 'Casco rompido',
+    timeout: 'Tempo esgotado',
+  }[next]
+  $('eyebrow').textContent =
+    next === 'menu' ? mode : game.training ? 'Treinamento' : 'Vigília no Atlântico'
+  $('intro').textContent =
+    next === 'menu'
+      ? title
+      : next === 'pause'
+        ? 'A viagem está suspensa. Seu destino atual é ' + game.target.name + '.'
+        : next === 'won'
+          ? 'Os nove náufragos estão em segurança. Travessia em ' +
+            format(game.time) +
+            ' com ' +
+            game.integrity +
+            '% de integridade do casco.'
+          : 'Você embarcou ' +
+            game.people +
+            ' de 9 pessoas. ' +
+            (next === 'wreck'
+              ? 'Reduza a velocidade ao se aproximar do gelo.'
+              : 'Faltou chegar ao navio de apoio a tempo.')
+  $('primary').textContent =
+    next === 'menu' ? 'Iniciar resgate' : ended ? 'Jogar novamente' : 'Continuar'
+  $('secondary').textContent = next === 'menu' ? 'Treinar sem limite de tempo' : 'Voltar ao início'
+  draw = true
+}
+$('primary').onclick = () => play(status !== 'pause', status !== 'menu' && game.training)
+$('secondary').onclick = () => (status === 'menu' ? play(true, true) : panel('menu'))
+$('instructions').onclick = () => {
+  $('help').hidden = false
+  $('back').focus()
+}
+$('back').onclick = () => {
+  $('help').hidden = true
+  $('primary').focus()
+}
+canvas.onclick = () => {
+  if (status === 'play') capture(canvas)
+}
+window.addEventListener('keydown', (e) => {
+  if (!$('help').hidden) {
+    if (e.code === 'Escape') $('back').click()
+    return
+  }
+  if (status !== 'play') {
+    if (status === 'pause' && e.code === 'KeyP' && !e.repeat) play()
+    return
+  }
+  e.preventDefault()
+  if (e.repeat) return
+  keys.add(e.code)
+  switch (e.code) {
+    case 'KeyP':
+    case 'Escape':
+      panel('pause')
+      break
+    case 'KeyV':
+      third = !third
+      center()
+      break
+    case 'KeyC':
+      center()
+      break
+    case 'KeyM':
+      sound.muted = !sound.muted
+      game.log(sound.muted ? 'Som desligado' : 'Som ligado', 2)
+      break
+    case 'Tab':
+      game.select()
+      break
+  }
+})
+window.addEventListener('keyup', (e) => keys.delete(e.code))
+window.addEventListener('blur', () => {
+  if (status === 'play') panel('pause')
+})
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement && status === 'play') panel('pause')
+})
+const format = (t) =>
+  String(Math.floor(t / 60)).padStart(2, '0') + '∶' + String(Math.floor(t % 60)).padStart(2, '0')
+function radar(g) {
+  const c = $('radar').getContext('2d'),
+    p = g.boat
+  c.clearRect(0, 0, 320, 320)
+  c.save()
+  c.translate(160, 160)
+  function dot(x, z, r, color) {
+    c.fillStyle = color
+    c.beginPath()
+    c.arc(x, z, r, 0, Math.PI * 2)
+    c.fill()
+  }
+  dot(0, 0, 153, '#021522bc')
+  c.clip()
+  c.strokeStyle = '#f2d09877'
+  c.lineWidth = 2
+  for (const r of [151, 102, 51]) {
+    c.beginPath()
+    c.arc(0, 0, r, 0, Math.PI * 2)
+    c.stroke()
+  }
+  c.save()
+  c.rotate(-p.yaw)
+  c.translate(-p.x, -p.z)
+  for (const o of ice) dot(o.x, o.z, o.r, '#98ccdf99')
+  c.fillStyle = '#72929c'
+  c.fillRect(liner.x - 67, liner.z - 8, 134, 16)
+  c.fillRect(-106, 44, 6, 26)
+  for (const o of g.pending) dot(o.x, o.z, 4, '#fb815a')
+  dot(-96, 57, 4, '#72ffbe')
+  c.strokeStyle = '#ffdd97'
+  c.setLineDash([5, 5])
+  c.beginPath()
+  c.moveTo(p.x, p.z)
+  c.lineTo(g.target.x, g.target.z)
+  c.stroke()
+  c.setLineDash([])
+  c.beginPath()
+  c.arc(g.target.x, g.target.z, 10, 0, Math.PI * 2)
+  c.stroke()
+  c.restore()
+  c.fillStyle = '#fff'
+  c.beginPath()
+  c.moveTo(0, -12)
+  c.lineTo(-8, 8)
+  c.lineTo(0, 5)
+  c.lineTo(8, 8)
+  c.fill()
+  c.restore()
+}
+function hud() {
+  const g = game,
+    b = g.boat
+  $('mission').textContent = g.training ? 'TREINO' : g.pending.length ? 'RESGATE' : 'DESEMBARQUE'
+  $('count').textContent = g.people + ' / 9 a bordo'
+  $('clock').textContent = g.training ? 'Tempo livre' : format(Math.ceil(limit - g.time))
+  $('clock').style.color = !g.training && g.time > limit - 40 ? '#ff8666' : ''
+  $('life').style.width = g.integrity + '%'
+  $('speed').textContent = b.speed.toFixed(1).replace('.', ',') + ' m/s'
+  $('destination').textContent = g.target.name
+  $('range').textContent = Math.round(g.range) + ' m'
+  $('arrow').style.transform = 'rotate(' + turn(b.yaw, g.bearing) + 'rad)'
+  $('radio').hidden = g.time > g.until || g.range < 14
+  $('radio').textContent = g.message
+  $('prompt').hidden = g.range >= 19
+  $('prompt').firstElementChild.textContent = g.docking
+    ? 'Segure E para ' + (g.pending.length ? 'resgatar' : 'desembarcar')
+    : Math.abs(b.speed) > 2
+      ? 'Espaço · Freie até 2 m/s'
+      : 'Aproxime-se a menos de 10 m'
+  $('prompt').lastElementChild.hidden = !g.docking
+  $('prompt').querySelector('i').style.width = g.transfer * 100 + '%'
+  radar(g)
+}
+const held = (code) => Number(keys.has(code))
+mount({
+  apiVersion: 1,
+  prepare(dt) {
+    if (status === 'menu') clock += dt
+    return status === 'play'
+  },
+  step(dt) {
+    const prev = game.people,
+      hp = game.integrity
+    camera.yaw += look.x * dt * 1.95
+    camera.pitch = clamp(camera.pitch + look.y * dt * 1.95, -0.69, 0.9)
+    game.tick(dt, {
+      power: held('KeyW') - held('KeyS'),
+      helm: held('KeyD') - held('KeyA'),
+      brake: held('Space'),
+      assist: held('KeyE'),
+    })
+    sound.update(game.time, game.boat.speed)
+    if (prev !== game.people || hp !== game.integrity) sound.bell(hp !== game.integrity)
+    if (game.state !== 'play') {
+      panel(game.state)
+      return false
+    }
+  },
+  render() {
+    if (status === 'play') hud()
+    if (status === 'menu' || status === 'play' || draw) {
+      const menu = status === 'menu'
+      sea.draw(game, menu ? clock : game.time, menu, camera, third)
+      draw = false
+    }
+  },
+  resize() {
+    sea.display.resize()
+    draw = true
+  },
+  dispose() {
+    sea.dispose()
+    sound.ctx?.close()
+    look.dispose()
+  },
+})
+if (__TEST__)
+  window.lab = {
+    get game() {
+      return game
+    },
+    get status() {
+      return status
+    },
+    sea,
+    camera,
+    get third() {
+      return third
+    },
+  }

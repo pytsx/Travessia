@@ -1,0 +1,132 @@
+import * as T from '@travessia/engine/three'
+import { model } from './personagens.js'
+
+// Each slot owns a complete rig and its instanced accessories. A detached
+// rig costs no matrix traversal, and can be reused by the next wave.
+export class Cast {
+  constructor(scene, art, g) {
+    this.scene = scene
+    this.art = art
+    this.game = g
+    this.slots = []
+    this.batches = new Map()
+    this.shared = new Set(Object.values(art.g))
+    this.frustum = new T.Frustum()
+    this.vp = new T.Matrix4()
+    this.bounds = new T.Sphere()
+    this.hero = this.create(g.p)
+    this.friends = g.friends.map((m) => this.create(m))
+  }
+  create(m) {
+    const group = new T.Group()
+    const pose = { ...m }
+    const run = model(group, this.art, pose, this.game.field)
+    // Bind common rigid accessories across the entire cast, including new arrivals.
+    const parts = []
+    group.traverse((o) => {
+      if (
+        !o.isMesh ||
+        o.isSkinnedMesh ||
+        !this.shared.has(o.geometry) ||
+        o.material.transparent ||
+        !o.visible
+      )
+        return
+      const key = o.material.id + '-' + o.geometry.id
+      let batch = this.batches.get(key)
+      if (!batch) {
+        batch = { mesh: null, allocated: 0 }
+        this.batches.set(key, batch)
+      }
+      if (!batch.mesh || batch.allocated >= batch.mesh.instanceMatrix.count) {
+        const old = batch.mesh
+        if (old) {
+          old.removeFromParent()
+          old.dispose()
+        }
+        const mesh = new T.InstancedMesh(
+          o.geometry,
+          o.material,
+          old ? old.instanceMatrix.count * 2 : 8,
+        )
+        mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+        mesh.frustumCulled = false
+        mesh.castShadow = o.castShadow
+        mesh.receiveShadow = o.receiveShadow
+        this.scene.add(mesh)
+        batch.mesh = mesh
+      }
+      batch.allocated++
+      parts.push({ batch, o })
+      o.visible = false
+    })
+    group.matrixWorldAutoUpdate = false
+    const slot = { group, pose, run, parts, actor: m, last: -1 }
+    this.slots.push(slot)
+    return slot
+  }
+  restore() {
+    // Restore detached actors before disposing shared level resources.
+    for (const s of this.slots) if (!s.group.parent) this.scene.add(s.group)
+  }
+  draw(t, camera, outside, speaker, jaw) {
+    const g = this.game
+    this.frustum.setFromProjectionMatrix(
+      this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    )
+    for (const slot of this.slots) {
+      const m = slot.actor
+      if (m && m !== g.p && m.kind !== 'friend' && !g.mobs.includes(m)) {
+        slot.actor = null
+        slot.group.removeFromParent()
+      }
+    }
+    this.show(this.hero, g.p, t, outside)
+    for (const m of g.friends) this.visible(m, t, camera, speaker, jaw)
+    for (const m of g.mobs) this.visible(m, t, camera, speaker, jaw)
+    for (const { mesh } of this.batches.values()) mesh.count = 0
+    for (const slot of this.slots) {
+      if (!slot.group.parent) continue
+      for (const { batch, o } of slot.parts) {
+        let node = o.parent
+        while (node && node.visible) node = node.parent
+        if (!node) batch.mesh.setMatrixAt(batch.mesh.count++, o.matrixWorld)
+      }
+    }
+    for (const { mesh } of this.batches.values()) {
+      mesh.visible = mesh.count > 0
+      if (mesh.visible) {
+        mesh.instanceMatrix.clearUpdateRanges()
+        mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16)
+        mesh.instanceMatrix.needsUpdate = true
+      }
+    }
+  }
+  visible(m, t, camera, speaker, jaw) {
+    let slot = this.slots.find((s) => s.actor === m)
+    const sphere = this.bounds
+    sphere.center.set(m.x, this.game.field.height(m.x, m.z) + m.y + (m.boss ? 2 : 1), m.z)
+    sphere.radius = m.boss ? 5 : 2.25
+    if ((m.hp <= 0 && m.fall <= 0) || !this.frustum.intersectsSphere(sphere)) {
+      slot?.group.removeFromParent()
+      return
+    }
+    if (!slot) {
+      slot = this.slots.find((s) => !s.actor && s.pose.kind === m.kind) ?? this.create(m)
+      slot.actor = m
+      slot.last = -1
+    }
+    const speaking = m.face === speaker
+    const d = sphere.center.distanceToSquared(camera.position)
+    if (!speaking && slot.group.parent && t - slot.last < (d > 900 ? 0.125 : d > 225 ? 0.055 : 0))
+      return
+    this.show(slot, m, t, true, speaking, jaw)
+  }
+  show(slot, m, t, full, speaking = false, jaw = 0) {
+    if (!slot.group.parent) this.scene.add(slot.group)
+    Object.assign(slot.pose, m)
+    slot.run(t, speaking ? jaw : 0, speaking, full)
+    slot.group.updateMatrixWorld(true)
+    slot.last = t
+  }
+}

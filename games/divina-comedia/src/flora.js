@@ -1,0 +1,229 @@
+import * as T from '@travessia/engine/three'
+import pack from '../assets/flora.gz'
+import { random } from './mundo.js'
+
+export async function plants() {
+  const stream = new Blob([pack]).stream().pipeThrough(new DecompressionStream('gzip'))
+  const assets = await new Response(stream).json()
+  await Promise.all(
+    Object.values(assets).map(async (a) => {
+      const img = new Image()
+      img.src = 'data:image/webp;base64,' + a.tex
+      await img.decode()
+      a.tex = new T.Texture(img)
+      a.tex.flipY = false
+      a.tex.wrapS = a.tex.wrapT = T.RepeatWrapping
+      a.tex.colorSpace = T.SRGBColorSpace
+      a.tex.needsUpdate = true
+    }),
+  )
+  return assets
+}
+
+function geometry([data, indices], kind) {
+  const geo = new T.BufferGeometry(),
+    verts = [],
+    uv = [],
+    weights = []
+  const tree = kind === 'wood' || kind === 'leaf'
+  for (let k = 0; k < data.length; k += 5) {
+    const [x, y, z, u, v] = data.slice(k, k + 5)
+    verts.push(x, y, z)
+    uv.push(u, v)
+    const a = Math.max(0, tree ? y / 4.6 : kind === 'grass' ? y / 0.06 : y / 1.65)
+    weights.push(a * a)
+  }
+  geo.setAttribute('position', new T.Float32BufferAttribute(verts, 3))
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geo.setAttribute('bend', new T.Float32BufferAttribute(weights, 1))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  return geo
+}
+function wind(mat, kind, clock) {
+  const amplitude = { grass: 0.021, bush: 0.15, wood: 0.09, leaf: 0.09 }[kind]
+  mat.customProgramCacheKey = () => kind
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.seasonTime = clock
+    s.vertexShader =
+      'uniform float seasonTime;attribute float bend;\n' +
+      s.vertexShader.replace(
+        '#include <project_vertex>',
+        `
+ vec4 mvPosition=instanceMatrix*vec4(transformed,1.);
+ vec2 site=mvPosition.xz;
+ float t=seasonTime;
+ float gust=.68+.32*sin(dot(site,vec2(.107,.083))-t*1.17);
+ float wave=sin(dot(site,vec2(.27,.18))-t*2.18)+.33*sin(site.x*.79-t*3.61);
+ float flutter=${kind === 'wood' ? '0.' : 'sin(dot(site,vec2(3.41,2.18))-t*6.1)*.18'};
+ float sway=${amplitude}*bend*gust*(.7+wave+flutter);
+ mvPosition.xyz+=vec3(sway,-abs(sway)*.12,sway*.43);
+ mvPosition=modelViewMatrix*mvPosition;
+ gl_Position=projectionMatrix*mvPosition;
+ `,
+      )
+  }
+}
+export function flora(scene, assets, game, high) {
+  const { field: f, i } = game,
+    rand = random(game.seed ^ 927489),
+    clock = { value: 0 }
+  const sets = { wood: [], leaf: [], stone: [], grass: [], bush: [] },
+    obj = new T.Object3D()
+  function plant(kind, x, y, z, sx, sy, sz, angle, r) {
+    obj.position.set(x, y, z)
+    obj.rotation.y = angle
+    obj.scale.set(sx, sy, sz)
+    obj.updateMatrix()
+    sets[kind].push({
+      x,
+      z,
+      m: obj.matrix.clone(),
+      bounds: new T.Sphere(new T.Vector3(x, y + r * 0.67, z), r),
+    })
+  }
+  for (const { x, y, z, r, h, kind, spin } of game.scenery) {
+    if (kind === 'rock')
+      plant('stone', x, y - 0.27 * h, z, 10 * r, 8 * h, 6.7 * r, spin, Math.max(r, h) * 1.6)
+    if (kind === 'tree' || kind === 'cypress') {
+      const w = ((0.54 + r * 0.56) * h) / 4.5
+      plant('wood', x, y - 0.28, z, w, h / 4.5, w, spin, h * 0.86)
+      if (i === 5 || rand() < 0.76) sets.leaf.push(sets.wood.at(-1))
+    }
+  }
+  const gravel = random(game.seed ^ 24831)
+  for (let j = 0; j < 125; j++) {
+    const cx = gravel() * 112 - 56,
+      side = gravel() < 0.5 ? -1 : 1
+    if (Math.abs(cx) < 4) continue
+    for (let k = 0; k < 6; k++) {
+      const x = cx + (gravel() - 0.5) * 3,
+        z = f.river(x) + side * (f.radius(x) + gravel() * 1.95 - 0.85)
+      const r = 0.056 + 0.38 * gravel() ** 3
+      plant('stone', x, f.bed(x, z) - 0.13 * r, z, 10 * r, 4 * r, 7 * r, gravel() * 6.28, 1.42 * r)
+    }
+  }
+  if ([0, 4, 5].includes(i)) {
+    for (let k = 0; k < 24000; k++) {
+      const x = rand() * 114 - 57,
+        z = rand() * 114 - 57,
+        bank = f.bank(x, z)
+      if (
+        bank < 0.26 ||
+        Math.abs(x - f.path(z)) < 1.85 ||
+        (Math.abs(x) < 5 && Math.abs(z - f.crossing) < 10)
+      )
+        continue
+      const y = f.bed(x, z)
+      if (k < 580 && Math.abs(x) > 4 && Math.abs(z) < 54) {
+        const s = (0.49 + rand() * 0.76) * (i === 4 ? 0.72 : 1)
+        plant('bush', x, y - 0.14 * s, z, s, s, s, rand() * 6.28, s * 1.7)
+      } else if (Math.sin(x * 0.9 + z * 0.42) + Math.cos(z * 1.64) > -0.54 || bank < 2) {
+        const s = 4.4 + rand() * 4
+        plant('grass', x, y - 0.045, z, s, s, s, rand() * 6.28, 0.66)
+        if (bank < 2.4 || rand() < 0.29)
+          for (let j = 0; j < 3; j++) {
+            const u = x + rand() * 0.64 - 0.32,
+              v = z + rand() * 0.64 - 0.32
+            plant('grass', u, f.bed(u, v) - 0.04, v, s, s * 0.84, s, rand() * 6.28, 0.7)
+          }
+      }
+    }
+  }
+  const batches = []
+  for (const [kind, objects] of Object.entries(sets)) {
+    if (!objects.length) continue
+    const rock = kind === 'stone',
+      wood = kind === 'wood',
+      grass = kind === 'grass',
+      leaf = kind === 'leaf'
+    const asset = assets[kind],
+      autumn = i === 0
+    const tint = rock
+      ? i < 4
+        ? 0x998780
+        : 0xcfc3aa
+      : wood
+        ? 0xb8a490
+        : autumn
+          ? 0xb58d56
+          : i === 4
+            ? 0xffcf79
+            : 0xe5ffb8
+    const mat = new T.MeshLambertMaterial({
+      map: asset.tex,
+      color: tint,
+      side: T.DoubleSide,
+      alphaTest: grass || leaf ? 0.31 : 0,
+    })
+    if (!rock) wind(mat, kind, clock)
+    const meshes = asset.lods.map((lod, k) => {
+      const mesh = new T.InstancedMesh(geometry(lod, kind), mat, objects.length)
+      mesh.frustumCulled = false
+      mesh.castShadow = high && !grass && k === 0
+      mesh.receiveShadow = high
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      scene.add(mesh)
+      return mesh
+    })
+    // A single distance check drops entire 8 m cells of ground cover.
+    const cells = new Map()
+    for (const o of objects) {
+      const x = Math.floor(o.x / 8) * 8 + 4,
+        z = Math.floor(o.z / 8) * 8 + 4,
+        id = x * 256 + z
+      if (!cells.has(id)) cells.set(id, { x, z, items: [] })
+      cells.get(id).items.push(o)
+    }
+    batches.push({
+      cells,
+      meshes,
+      near: kind === 'bush' ? 6 : high ? 20 : 13,
+      mid: kind === 'bush' ? 15 : high ? 43 : 32,
+      range: grass ? (high ? 26 : 18) : kind === 'bush' ? 45 : 115,
+    })
+  }
+  const frustum = new T.Frustum(),
+    vp = new T.Matrix4(),
+    last = new T.Matrix4()
+  return (t, camera) => {
+    clock.value = t
+    camera.updateMatrixWorld()
+    vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    if (vp.equals(last)) return
+    last.copy(vp)
+    frustum.setFromProjectionMatrix(vp)
+    for (const { cells, meshes, range, near, mid } of batches) {
+      for (const m of meshes) m.count = 0
+      for (const cell of cells.values()) {
+        if ((cell.x - camera.position.x) ** 2 + (cell.z - camera.position.z) ** 2 > (range + 6) ** 2)
+          continue
+        for (const o of cell.items) {
+          const d = (o.x - camera.position.x) ** 2 + (o.z - camera.position.z) ** 2
+          if (
+            (o.bounds.radius < 0.65 && d > 900) ||
+            d > range * range ||
+            !frustum.intersectsSphere(o.bounds)
+          )
+            continue
+          const m =
+            meshes[
+              Math.min(
+                meshes.length - 1,
+                o.bounds.radius < 0.65 ? 1 : d < near * near ? 0 : d < mid * mid ? 1 : 2,
+              )
+            ]
+          m.setMatrixAt(m.count++, o.m)
+        }
+      }
+      for (const m of meshes) {
+        m.visible = m.count > 0
+        if (m.visible) {
+          m.instanceMatrix.clearUpdateRanges()
+          m.instanceMatrix.addUpdateRange(0, m.count * 16)
+          m.instanceMatrix.needsUpdate = true
+        }
+      }
+    }
+  }
+}
