@@ -40,7 +40,9 @@ export class Display {
     const w = innerWidth,
       h = innerHeight,
       budget = [0.65, 1.35, 2.55][quality] * 1e6
-    this.gl.setPixelRatio(this.scale * Math.min(devicePixelRatio, Math.sqrt(budget / (w * h))))
+    this.gl.setPixelRatio(
+      (this.post ? 1 : this.scale) * Math.min(devicePixelRatio, Math.sqrt(budget / (w * h))),
+    )
     this.gl.setSize(w, h, false)
     for (const cam of [this.cam, ...extra]) {
       cam.aspect = w / h
@@ -56,6 +58,7 @@ export class Display {
       this.post.dispose()
       this.post = null
     }
+    if (this.scale < 1) this.resize()
     return !!this.post
   }
   // Execute real depth, mirror and color draws before play. compileAsync alone
@@ -81,8 +84,7 @@ export class Display {
     const next = this.adapt?.(performance.now())
     if (next !== this.scale) {
       this.scale = next
-      this.resize()
-      this.post?.reset()
+      if (!this.post) this.resize()
     }
     if (this.post)
       return this.post.present(
@@ -93,6 +95,7 @@ export class Display {
         overlay,
         overlayCam,
         renderWorld,
+        this.scale,
       )
     renderWorld(scene, this.gl, camera, this.quality)
     if (overlay) {
@@ -133,3 +136,5 @@ outgoingLight+=env*material.specularColor*.22;
   }
   return mat
 }
+
+export { occluder } from './occlusion.js'

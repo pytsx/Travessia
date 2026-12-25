@@ -4,6 +4,8 @@ import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import { join } from 'node:path'
 
+const scale = Number(process.env.SCALE || 1)
+assert(scale >= 0.75 && scale <= 1)
 const moving = true,
   weather = 'auto'
 const browser = await chromium.launch({
@@ -18,7 +20,7 @@ const browser = await chromium.launch({
   ],
 })
 const errors = []
-async function start(dir, eden) {
+async function start(dir, eden, scale) {
   const page = await browser.newPage({ offline: true, viewport: { width: 480, height: 270 } })
   page.setDefaultTimeout(120000)
   page.on('pageerror', (e) => errors.push(e.message))
@@ -125,6 +127,7 @@ async function start(dir, eden) {
             triangles: renderer.info.render.triangles,
             calls: renderer.info.render.calls,
             programs: renderer.info.programs.length,
+            occluded: view.scene.userData.occluded ?? 0,
             mirror: (water.userData.captures ?? 0) - before,
           })
           index++
@@ -135,11 +138,14 @@ async function start(dir, eden) {
     },
     { eden, moving, weather },
   )
-  await page.evaluate((eden) => {
-    const display = (eden ? lab.view : lab.sea).display
-    display.adapt = () => 1
-    measure(4)
-  }, eden)
+  await page.evaluate(
+    ({ eden, scale }) => {
+      const display = (eden ? lab.view : lab.sea).display
+      display.adapt = () => scale
+      measure(4)
+    },
+    { eden, scale },
+  )
   return page
 }
 
@@ -150,7 +156,42 @@ try {
     : process.env.GAME === 'eden'
       ? [true]
       : [true, false]) {
-    const page = await start(process.argv[3] || 'dist', eden)
+    if (process.env.PAIR) {
+      // Alternate order every pair of frames to balance mirror refreshes
+      // and fluctuations in software rendering throughput.
+      const pages = [await start(process.env.PAIR, eden, 1), await start('dist', eden, scale)]
+      const data = [[], []]
+      for (let i = 0; i < 48; i++) {
+        for (const n of i & 2 ? [1, 0] : [0, 1]) {
+          const capture = [7, 23, 47].includes(i)
+          const {
+            frames: [f],
+            image,
+          } = await pages[n].evaluate((c) => measure(1, c), capture)
+          data[n].push(f)
+          if (capture)
+            writeFileSync(
+              process.argv[2] + (eden ? 'eden' : 'sea') + '-' + n + '-' + i + '.png',
+              Buffer.from(image.split(',')[1], 'base64'),
+            )
+        }
+      }
+      for (const page of pages) await page.close()
+      for (const frames of data) {
+        const ms = frames.map((f) => f.ms).sort((a, b) => a - b)
+        console.log(
+          eden ? 'eden' : 'sea',
+          ms[23],
+          ms[45],
+          ms[47],
+          frames.reduce((n, f) => n + f.occluded, 0),
+          frames.filter((f) => f.mirror).length,
+        )
+      }
+      writeFileSync(process.argv[2] + (eden ? 'eden' : 'sea') + '.json', JSON.stringify(data))
+      continue
+    }
+    const page = await start(process.argv[3] || 'dist', eden, scale)
     const frames = []
     for (let i = 0; i < 48; i++) {
       const {
@@ -174,6 +215,7 @@ try {
       sorted[45],
       sorted[47],
       avg('triangles'),
+      avg('occluded'),
       avg('calls'),
       frames.filter((f) => f.mirror).length,
       frames.at(-1).programs - frames[0].programs,

@@ -145,7 +145,7 @@ export function renderWorld(scene, gl, camera, quality, mainView) {
       light?.main(gl)
     }
     gl.clear()
-    selectScenery(scene, camera)
+    selectScenery(scene, camera, gl.getRenderTarget() ?? gl.domElement)
     if (mainView) mainView()
     else gl.render(scene, camera)
   } finally {

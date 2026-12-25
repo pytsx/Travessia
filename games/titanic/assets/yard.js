@@ -1,4 +1,4 @@
-import { alloy, batchHalos } from '@travessia/engine/graphics'
+import { occluder, alloy, batchHalos } from '@travessia/engine/graphics'
 import { handhold } from '../src/handholds.js'
 import * as T from '@travessia/engine/three'
 import { canvas, group, instance, hullGeometry } from '@travessia/engine/graphics'
@@ -114,6 +114,10 @@ export function yard() {
     const p = new T.Group()
     planks(p, '#8a3527', 69, 8.5, -10, 0.2)
     planks(p, hull, 69, 8.5, 0.2, 9.25)
+    // Inscribed in the continuous hull below the sheer. Overlap strips so a
+    // cell straddling two segments still has a conservative depth bound.
+    for (let x = -48; x <= 48; x += 16)
+      for (const side of [-1, 1]) occluder(p, 21, 15, x, 2, side * 3.6)
     planks(p, brass, 69, 8.52, 9.25, 9.5)
     planks(p, ivory, 69, 8.5, 9.5, 10.45)
     for (const s of [-1, 1]) {
@@ -141,7 +145,7 @@ export function yard() {
       [85, 12, 14.1],
       [55, 8.9, 16.4],
     ]) {
-      box(p, ivory, 0, y, 0, length, 2.45, beam)
+      occluder(box(p, ivory, 0, y, 0, length, 2.45, beam), 0.99, 0.99)
       box(p, teak, 0, y + 1.26, 0, length + 0.7, 0.18, beam + 1)
       for (const s of [-1, 1]) {
         box(p, hull, 0, y, (beam / 2) * s, length + 0.05, 1.24, 0.1)

@@ -1,3 +1,4 @@
+import { DepthPyramid } from './occlusion.js'
 import * as T from 'three'
 
 const scenes = new WeakMap()
@@ -76,7 +77,9 @@ function selector(o) {
   o.instanceMatrix.setUsage(T.DynamicDrawUsage)
   const selected = Int32Array.from(leaves, (_, i) => i)
   const planes = new Float64Array(24)
-  return (frustum) => {
+  const clip = new T.Matrix4()
+  return (frustum, hiz) => {
+    if (hiz) clip.multiplyMatrices(vp, o.matrixWorld)
     pullback(frustum.planes, o.matrixWorld, planes)
     let n = 0,
       start = 0,
@@ -84,9 +87,10 @@ function selector(o) {
       last = 0
     for (const group of groups) {
       const mask = classify(group, planes, 63)
-      if (mask !== -1)
+      if (mask !== -1 && !hiz?.hidden(group, clip))
         for (let i = start; i < group.end; i++) {
           if (mask && classify(leaves[i], planes, mask) === -1) continue
+          if (hiz?.hidden(leaves[i], clip)) continue
           if (selected[n] !== i) {
             o.setMatrixAt(n, local.fromArray(all, i * 16))
             selected[n] = i
@@ -139,13 +143,20 @@ function register(scene, root, fixed) {
 
 const frustum = new T.Frustum(),
   vp = new T.Matrix4()
-export function selectScenery(scene, camera) {
+const pyramid = new DepthPyramid()
+export function selectScenery(scene, camera, viewport) {
   const registry = scenes.get(scene)
   if (!registry) return
   frustum.setFromProjectionMatrix(
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
   )
-  for (const batches of registry.values()) for (const cull of batches) cull(frustum)
+  const active =
+    viewport &&
+    camera.isPerspectiveCamera &&
+    pyramid.build(registry.keys(), vp, viewport.width, viewport.height)
+  for (const batches of registry.values())
+    for (const cull of batches) cull(frustum, active ? pyramid : null)
+  if (viewport) scene.userData.occluded = active ? pyramid.rejected : 0
 }
 
 export function hasScenery(scene) {

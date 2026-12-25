@@ -156,3 +156,28 @@ test('Sem HDR a apresentação direta funciona e desligar libera os recursos uma
   assert.equal(d.setPostprocessing(true), true)
   assert.notEqual(d.post, p)
 })
+
+test('Reconstrução mantém a saída e reinicia o histórico ao trocar a escala interna', () => {
+  const { display, scene, gl } = fixture()
+  display.adapt = () => 0.75
+  display.present(scene)
+  const p = display.post
+  assert.deepEqual([p.world.width, p.world.height], [601, 338])
+  assert.deepEqual(
+    p.history.map((t) => [t.width, t.height]),
+    [
+      [801, 451],
+      [801, 451],
+    ],
+  )
+  assert.ok(p.u.jitter.value.length() > 0)
+  display.present(scene)
+  assert.equal(p.samples, 2)
+  display.adapt = () => 1
+  display.present(scene)
+  assert.equal(p.samples, 1)
+  assert.equal(p.u.historyWeight.value, 0)
+  assert.equal(p.u.jitter.value.length(), 0)
+  assert.equal(p.world.width, gl.domElement.width)
+  p.dispose()
+})

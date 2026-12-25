@@ -1,4 +1,5 @@
 import {
+  occluder,
   staticScenery,
   daylight,
   weather,
@@ -73,7 +74,7 @@ export function makeLevel(scene, a, game, quality) {
   const mesh = a.mesh.bind(a),
     beam = a.beam.bind(a)
   function col(p, h, r) {
-    mesh(p, 'rod', stone, 0, h / 2, 0, r * 0.75, h, r * 0.75)
+    occluder(mesh(p, 'rod', stone, 0, h / 2, 0, r * 0.75, h, r * 0.75), 1.85, 0.97)
     for (const [y, w, t] of [
       [0.15, 1.38, 0.3],
       [0.39, 1.14, 0.2],

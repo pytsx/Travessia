@@ -69,3 +69,24 @@ A saída mostra p50, p95, máximo em ms, triângulos e chamadas médias, captura
 Em todas as rotas ocorreram 24 capturas de reflexo por 48 quadros. No Titanic o total de programas passou de 26 para 28 na base e ficou em 29 durante a rota nova. Na dupla A, RMSE normalizado das três capturas do Éden igual a zero e do Titanic abaixo de 0,0016. Há pequenas diferenças de composição e arredondamento. O teste não cobre todas as câmeras nem GPUs físicas.
 
 Na dupla B a atualização isolada das matrizes da cena inteira no Titanic caiu de 117 para 52 µs (mediana de 11 lotes após dois de aquecimento). As quatro formas reutilizadas pelos 14 icebergs requerem 79.616 bytes de atributos e matrizes enviados à GPU ante 1.064.448 bytes de atributos expandidos. Essa razão de 13,4× exclui metadados e cópias auxiliares de CPU. A contagem de geometrias do renderizador subiu de 45 para 49, com 26 texturas nas duas revisões. O ganho global por quadro ficou abaixo de 10×.
+
+## Visibilidade e reconstrução • #43
+
+A aplicação descreve áreas opacas em coordenadas locais. Use `occluder(root, largura, altura, x, y, z)` de `@travessia/engine/graphics` para um retângulo XY inteiramente dentro do volume opaco. O centro padrão é a origem. Cadastre na raiz antes de rigidScenery ou staticScenery, ou em uma peça antes de instance. Os retângulos acompanham a raiz. Não use em portas animadas, objetos transparentes, superfícies vazadas ou objetos cuja visibilidade muda independentemente da raiz.
+
+A câmera principal de perspectiva reconstrói em CPU seis níveis de profundidade a partir de 128 × 64 células. Uma célula só recebe o limite mais distante do retângulo quando coberta integralmente, com margem de um pixel para o deslocamento temporal. A redução pelo máximo conserva buracos como infinito. Só há descarte se a caixa inteira estiver atrás dos limites do nível consultado. A contagem scene.userData.occluded inclui blocos e peças rejeitados. Reflexos e sombras continuam com suas próprias listas de visibilidade. Não há leitura síncrona da GPU no jogo.
+
+Com HDR, a escala automática anterior de 75% a 100% passa a atuar no mundo, na oclusão ambiental e no bloom. A saída e os dois históricos mantêm o tamanho do perfil. A projeção com deslocamento subpixel é corrigida antes da reconstrução. Cor, profundidade e reprojeção da câmera reduzem a influência de amostras antigas em silhuetas móveis. Não há vetores de movimento individuais por objeto. Mudanças de resolução interna, perfil e cortes descartam o histórico. O modo direto sem HDR continua disponível.
+
+A variação regional é feita nos shaders de pós-processamento. A oclusão ambiental usa metade das amostras, arredondada para cima, em regiões distantes com baixa variação de profundidade e normal favorável. Uma espiral rotativa distribui as amostras entre quadros. Regiões estáveis com pouca variação de cor podem dispensar quatro leituras vizinhas na reconstrução. Esse mecanismo não depende de VRS de hardware e conserva a malha e a resolução dos reflexos.
+
+### Como comparar
+
+Compile as duas revisões com node tools/build.mjs --test em diretórios distintos. Com CHROME_BIN configurado, execute na revisão nova em Bash.
+
+```sh
+PAIR=../base42 node tools/benchmark-world.mjs comparacao-
+SCALE=0.75 TRACE=1 node tools/benchmark-world.mjs reconstruido-
+```
+
+PAIR aponta para o diretório com os dois HTML de testes da versão anterior. O ensaio alterna a ordem a cada dois quadros para equilibrar a cadência do espelho. São quatro quadros de preparação e 48 sincronizados por versão em 480 × 270, com capturas nos índices 7, 23 e 47. Cada linha imprime cena, p50, p95, máximo em ms, total de rejeições e quadros com reflexo, primeiro para a base e depois para a revisão. Use escala 1 para comparar desempenho em condições iguais. A resolução interna reduzida deve ser avaliada separadamente.

@@ -505,7 +505,8 @@ export function daylight(
       }
     },
     main(gl) {
-      pixel.set(1 / gl.domElement.width, 1 / gl.domElement.height)
+      const surface = gl.getRenderTarget() ?? gl.domElement
+      pixel.set(1 / surface.width, 1 / surface.height)
     },
     dispose() {
       if (skies.get(scene) !== rig) return

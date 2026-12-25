@@ -62,8 +62,31 @@ export function probe() {
   const accumulated = sample(p.history[1 - p.index])[0]
   gl.setSize(233, 129, false)
   d.present(scene)
-  const size = [p.world.width, p.world.depthTexture.image.width, p.samples],
+  const size = [p.world.width, p.world.depthTexture.image.width, p.samples]
+  d.adapt = () => 0.75
+  for (let i = 0; i < 8; i++) d.present(scene)
+  const rebuilt = p.history[1 - p.index]
+  const reconstructed = [p.world.width, rebuilt.width, rebuilt.height, ...sample(rebuilt)]
+  d.cam.rotation.y = 1.2
+  d.present(scene)
+  const afterCut = p.u.historyWeight.value,
     error = c.getError()
   d.dispose()
-  return { ao, base, normal, bright, hdr, halo, far, adapt, dark, single, accumulated, size, error }
+  return {
+    ao,
+    base,
+    normal,
+    bright,
+    hdr,
+    halo,
+    far,
+    adapt,
+    dark,
+    single,
+    accumulated,
+    size,
+    reconstructed,
+    afterCut,
+    error,
+  }
 }
