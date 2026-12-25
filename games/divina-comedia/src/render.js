@@ -292,9 +292,9 @@ export class View {
     const t = this.age,
       g = this.game
     this.camera(dt, film)
+    this.effects(dt)
     this.animateLevel(t, dt, this.cam)
     this.cast.draw(t, this.cam, this.outside, speakFace, jaw)
-    this.effects(dt)
     const showHands = !this.outside && !film && g.mode === 'play'
     if (showHands) {
       this.hands(g.p, t)

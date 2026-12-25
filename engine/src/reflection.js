@@ -16,6 +16,10 @@ export function mirror(scene, mesh, uniforms, plane) {
   const target = new T.WebGLRenderTarget(1, 1)
   target.texture.name = 'Water reflection'
   uniforms.mirrorMap.value = target.texture
+  const box = new T.Box3(),
+    offset = new T.Vector3(),
+    cut = new T.Plane(),
+    hidden = []
   const origin = new T.Vector3(),
     rotation = new T.Quaternion()
   let tick = 0
@@ -30,7 +34,9 @@ export function mirror(scene, mesh, uniforms, plane) {
       return
     }
     matrix.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)
-    if (!frustum.setFromProjectionMatrix(matrix).intersectsBox(mesh.geometry.boundingBox)) {
+    const shift = uniforms.offsetXZ.value
+    box.copy(mesh.geometry.boundingBox).translate(offset.set(shift.x, 0, shift.y))
+    if (!frustum.setFromProjectionMatrix(matrix).intersectsBox(box)) {
       uniforms.mirrorActive.value = 0
       return
     }
@@ -62,7 +68,7 @@ export function mirror(scene, mesh, uniforms, plane) {
     camera.updateMatrixWorld()
     camera.projectionMatrix.copy(eye.projectionMatrix)
     // Replace the near plane with the water plane to reject underwater geometry.
-    const cut = plane.clone().applyMatrix4(camera.matrixWorldInverse)
+    cut.copy(plane).applyMatrix4(camera.matrixWorldInverse)
     clip.set(cut.normal.x, cut.normal.y, cut.normal.z, cut.constant + 0.025)
     const p = camera.projectionMatrix.elements
     q.set(
@@ -87,7 +93,7 @@ export function mirror(scene, mesh, uniforms, plane) {
       alpha = gl.getClearAlpha(),
       shadow = gl.shadowMap.autoUpdate
     gl.getClearColor(color)
-    const hidden = []
+    hidden.length = 0
     for (const o of scene.children)
       if (o.visible && o.userData.excludeReflection) {
         o.visible = false
@@ -118,8 +124,23 @@ export function mirror(scene, mesh, uniforms, plane) {
     target.dispose()
   })
 }
-export function reflections(scene, gl, camera, quality) {
-  if (!mirrors.has(scene)) return
-  camera.updateMatrixWorld()
-  for (const draw of mirrors.get(scene)) draw(gl, camera, quality)
+// Both cameras sample a single simulation pose. Three normally walks the
+// whole scene again on each render, including skeletons and hidden children.
+export function renderWorld(scene, gl, camera, quality) {
+  const entries = mirrors.get(scene)
+  const auto = scene.matrixWorldAutoUpdate
+  try {
+    if (entries?.size) {
+      if (auto) {
+        scene.updateMatrixWorld()
+        scene.matrixWorldAutoUpdate = false
+      }
+      camera.updateMatrixWorld()
+      for (const draw of entries) draw(gl, camera, quality)
+    }
+    gl.clear()
+    gl.render(scene, camera)
+  } finally {
+    scene.matrixWorldAutoUpdate = auto
+  }
 }

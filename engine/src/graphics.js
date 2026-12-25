@@ -1,4 +1,4 @@
-import { reflections } from './reflection.js'
+import { renderWorld } from './reflection.js'
 import * as T from 'three'
 export * from './sectors.js'
 export * from './meshes.js'
@@ -31,9 +31,7 @@ export class Display {
     }
   }
   present(scene, overlay, overlayCam) {
-    reflections(scene, this.gl, this.cam, this.quality)
-    this.gl.clear()
-    this.gl.render(scene, this.cam)
+    renderWorld(scene, this.gl, this.cam, this.quality)
     if (overlay) {
       this.gl.clearDepth()
       this.gl.render(overlay, overlayCam)
@@ -44,3 +42,4 @@ export class Display {
   }
 }
 export { waveTexture } from './ripples.js'
+export { pointLightVolumes, splitInstances } from './lighting.js'

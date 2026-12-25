@@ -70,3 +70,16 @@ A geometria contém a altura de repouso. O shader reduz a amplitude na margem e 
 Cada contato `{x,z,strength}` gera um pulso em coordenadas do mundo. A janela guarda até 16 pulsos durante 1,5 s. Use `waveTexture()` para criar uma textura repetível por mundo. A esteira, a espuma nas margens e os pulsos são efeitos locais. A flutuação amostra o campo de ondas principal.
 
 A reflexão planar recorta o que fica abaixo do plano e reutiliza a última projeção entre capturas. Na qualidade baixa, média e alta, o maior lado da textura chega a 256, 512 e 768 pixels a cada quatro, dois ou um quadro. Uma grande mudança da câmera força a atualização. O motor ignora superfícies fora do enquadramento e filhos diretos da cena com `userData.excludeReflection`. O reflexo acompanha a visibilidade e o nível de detalhe escolhidos pela aplicação, com distorção pelas ondas. Ele não calcula múltiplas reflexões nem refração volumétrica.
+
+
+### Visibilidade e iluminação na API 1.2
+
+A imagem do espelho e a câmera principal usam as mesmas matrizes de mundo durante `Display.present`. Atualize transformações e luzes antes dessa chamada. O motor preserva a configuração de atualização da cena ao sair, mesmo que ocorra um erro na captura.
+
+Para uma malha regular indexada, informe a opção `grid` com `columns`, `rows` e a margem vertical `padding` em metros. Cada célula usa dois triângulos em ordem de linhas. A margem padrão de 1,5 m precisa cobrir o deslocamento das ondas e dos contatos. Chame `surface.cull(camera)` após atualizar a água e a matriz da câmera. Com `follow`, o recorte acompanha a translação da malha. Fora da grade visível, o motor deixa de enviar os índices e dispensa a captura quando a grade está vazia.
+
+`pointLightVolumes(scene)` acompanha a posição e o alcance das luzes pontuais. Chame `update()` após posicioná-las. Uma mudança de intensidade positiva mantém os mesmos volumes. Desligar a luz ou movê-la invalida os lotes. Um alcance zero é infinito, como no Three.js.
+
+Para instâncias opacas de geometria fixa na raiz da cena, use `splitInstances(mesh, volumes, padding)`. Adicione o lote `outside` à cena. Para cada matriz em coordenadas de mundo, `select(matrix)` devolve o lote onde registrar a instância. A margem em metros deve incluir o deslocamento máximo de vento. Apenas o lote inteiramente fora dos alcances pula o cálculo das luzes pontuais. Os dois lotes usam a mesma geometria, texturas e animação. Recrie os lotes ao trocar o material de origem.
+
+O último argumento opcional de `sectors(mesh, columns, rows, dx, dz, columnMajor, padding, volumes)` aceita o mesmo conjunto de luzes. Use uma grade em coordenadas de mundo com um único material de origem. Os setores visíveis são agrupados em até duas chamadas de desenho, com e sem iluminação pontual. A função devolvida aceita a câmera e a translação horizontal opcional da grade.

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { sectors } from './sectors.js'
 import { mirror } from './reflection.js'
 import { atmosphere } from './sky.js'
 import { waves } from './waves.js'
@@ -20,12 +21,24 @@ export function waterSurface(
     lights = [],
     plane = new T.Plane(new T.Vector3(0, 1, 0), 0),
     follow = false,
+    grid,
     shore = [],
   },
 ) {
   if (!geometry.getAttribute('depth') || !sky?.clouds || !ripples?.isTexture)
     throw new TypeError('Expected depth, sky and ripple texture')
   if (lights.length > 8) throw new RangeError('At most eight water lights')
+  if (
+    grid &&
+    (!Number.isInteger(grid.columns) ||
+      grid.columns < 1 ||
+      !Number.isInteger(grid.rows) ||
+      grid.rows < 1 ||
+      geometry.index?.count !== grid.columns * grid.rows * 6 ||
+      !Number.isFinite(grid.padding ?? 1.5) ||
+      (grid.padding ?? 1.5) < 0)
+  )
+    throw new RangeError('Expected an indexed water grid with nonnegative padding')
   const params = {
     ...sky,
     mirrorMap: { value: null },
@@ -125,20 +138,23 @@ export function waterSurface(
     vec3 grain=texture2D(ripples,(st+q.xy*.12)*.52-vec2(.04,.012)*clock).rgb;
     vec2 detail=(q.xy-w.xy)*.83+(grain.xy-.5)*.38;
     vec2 slope=detail*roughness*mix(1.,.32,smoothstep(3.,65.,dist))-gradient;
-    vec2 delta=world.xz-wake.xy;
-    float aft=-dot(delta,motion);
-    float across=abs(dot(delta,vec2(motion.y,-motion.x)));
-    float band=across-.265*aft-1.;
-    float width=.42+max(0.,aft)*.071;
-    float ribbon=(1.-smoothstep(.03,width,abs(band)))*smoothstep(-2.7,1.,aft)*(1.-smoothstep(3.,24.,aft));
-    float wash=(1.-smoothstep(.3,1.8+.035*max(0.,aft),across))*smoothstep(1.5,3.4,aft)*(1.-smoothstep(3.,18.,aft));
-    float bow=1.-smoothstep(.1,.42,abs(length(vec2(across,(aft+1.2)*.58))-1.05));
-    float wakeMask=wake.z*max(bow,ribbon+wash*.76)*min(1.,length(motion));
-    slope+=wakeMask*detail*.52;
+    float wakeMask=0.;
+    if(wake.z>0.){
+      vec2 delta=world.xz-wake.xy;
+      float aft=-dot(delta,motion);
+      float across=abs(dot(delta,vec2(motion.y,-motion.x)));
+      float band=across-.265*aft-1.;
+      float width=.42+max(0.,aft)*.071;
+      float ribbon=(1.-smoothstep(.03,width,abs(band)))*smoothstep(-2.7,1.,aft)*(1.-smoothstep(3.,24.,aft));
+      float wash=(1.-smoothstep(.3,1.8+.035*max(0.,aft),across))*smoothstep(1.5,3.4,aft)*(1.-smoothstep(3.,18.,aft));
+      float bow=1.-smoothstep(.1,.42,abs(length(vec2(across,(aft+1.2)*.58))-1.05));
+      wakeMask=wake.z*max(bow,ribbon+wash*.76)*min(1.,length(motion));
+      slope+=wakeMask*detail*.52;
+    }
     vec3 normal=normalize(vec3(slope.x,1.,slope.y));
     vec3 dir=normalize(world-cameraPosition);
     vec3 r=reflect(dir,normal);
-    vec3 refl=heavens(r);
+    vec3 refl=vec3(0.);
     float fresnel=pow(1.-clamp(-dot(normal,dir),0.,1.),4.);
     float occlusion=0.;
     if(mirrorActive>.5){
@@ -149,8 +165,11 @@ export function waterSurface(
       float fade=smoothstep(.0,.046,min(edge.x,edge.y))*step(.001,coord.w);
       vec4 reflected=texture2D(mirrorMap,uv);
       occlusion=reflected.a*fade;
-      refl=refl*(1.-occlusion)+reflected.rgb*fade;
+      refl=reflected.rgb*fade;
     }
+    // Only transparent/edge texels can contain sky. Do not integrate clouds
+    // a second time behind opaque reflected geometry.
+    if(occlusion<1.)refl+=heavens(r)*(1.-occlusion);
     vec3 bed=mix(shallow,deep,smoothstep(.01,.91,d+.19*q.x));
     float scatter=smoothstep(.12,.64,crest)*max(0.,dot(-dir,starDir));
     vec3 c=mix(bed*(.68+.39*q.y)+shallow*scatter*.27,refl,.135+.79*fresnel);
@@ -178,9 +197,10 @@ export function waterSurface(
   mesh.name = 'Water'
   scene.add(mesh)
   geometry.computeBoundingBox()
-  geometry.boundingBox.expandByScalar(1.5)
+  geometry.boundingBox.expandByScalar(Math.max(1.5, grid?.padding ?? 0))
   if (follow) mesh.frustumCulled = false
   if (plane) mirror(scene, mesh, params, plane)
+  const visible = grid && sectors(mesh, grid.columns, grid.rows, 12, 12, false, grid.padding ?? 1.5)
   const pulses = []
   let last = -Infinity,
     next = 0
@@ -192,6 +212,9 @@ export function waterSurface(
   }
   return {
     mesh,
+    cull(camera) {
+      if (visible) visible(camera, follow ? params.offsetXZ.value : null)
+    },
     update(t, wake, contacts = []) {
       if (follow && wake) params.offsetXZ.value.set(Math.round(wake.x), Math.round(wake.z))
       if (t < last || frozen) {

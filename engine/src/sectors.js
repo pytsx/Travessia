@@ -1,12 +1,23 @@
 import * as T from 'three'
+import { unlitByPoints } from './lighting.js'
 
-// Compact visible sectors into one draw call. Vertex attributes and normals
+// Compact visible sectors into one draw call per lighting variant. Vertex attributes and normals
 // stay immutable. Only upload indices when the visibility mask changes.
-export function sectors(mesh, columns, rows, dx, dz, columnMajor = false, padding = 0) {
+export function sectors(
+  mesh,
+  columns,
+  rows,
+  dx,
+  dz,
+  columnMajor = false,
+  padding = 0,
+  lights = null,
+) {
   const geo = mesh.geometry,
     src = geo.index.array,
     tiles = [],
     point = new T.Vector3()
+  if (lights) mesh.material = [mesh.material, unlitByPoints(mesh.material)]
   const positions = geo.attributes.position
   for (let z = 0; z < rows; z += dz)
     for (let x = 0; x < columns; x += dx) {
@@ -27,23 +38,40 @@ export function sectors(mesh, columns, rows, dx, dz, columnMajor = false, paddin
   const frustum = new T.Frustum(),
     vp = new T.Matrix4()
   geo.index.setUsage(T.DynamicDrawUsage)
-  return (camera) => {
-    frustum.setFromProjectionMatrix(
-      vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-    )
+  const origin = new T.Matrix4(),
+    moved = new T.Box3(),
+    shift = new T.Vector3()
+  return (camera, offsetXZ) => {
+    vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    // Evaluate the frustum in the coordinates of the untranslated grid.
+    if (offsetXZ) {
+      shift.set(offsetXZ.x, 0, offsetXZ.y)
+      vp.multiply(origin.makeTranslation(shift.x, 0, shift.z))
+    }
+    frustum.setFromProjectionMatrix(vp)
     let changed = false
     for (const tile of tiles) {
-      const visible = frustum.intersectsBox(tile.bounds)
+      const visible = !frustum.intersectsBox(tile.bounds)
+        ? 0
+        : lights &&
+            !lights.intersectsBox(offsetXZ ? moved.copy(tile.bounds).translate(shift) : tile.bounds)
+          ? 2
+          : 1
       if (tile.visible !== visible) changed = true
       tile.visible = visible
     }
     if (!changed) return
     let count = 0
-    for (const tile of tiles)
-      if (tile.visible) {
-        src.set(tile.ids, count)
-        count += tile.ids.length
-      }
+    if (lights) geo.clearGroups()
+    for (let pass = 1; pass <= (lights ? 2 : 1); pass++) {
+      const first = count
+      for (const tile of tiles)
+        if (tile.visible === pass) {
+          src.set(tile.ids, count)
+          count += tile.ids.length
+        }
+      if (lights && count > first) geo.addGroup(first, count - first, pass - 1)
+    }
     geo.setDrawRange(0, count)
     geo.index.clearUpdateRanges()
     geo.index.addUpdateRange(0, count)

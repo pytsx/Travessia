@@ -121,6 +121,7 @@ export class Sea {
     geo.setAttribute('depth', new T.BufferAttribute(new Float32Array(p.count).fill(5), 1))
     this.water = waterSurface(scene, {
       geometry: geo,
+      grid: { columns: geo.parameters.widthSegments, rows: geo.parameters.heightSegments },
       field: ocean,
       sky: this.sky.uniforms,
       deep: 0x021325,
@@ -205,6 +206,8 @@ export class Sea {
       )
     }
     this.lastDraw = t
+    cam.updateMatrixWorld()
+    this.water.cull(cam)
     this.display.present(this.scene)
   }
   dispose() {

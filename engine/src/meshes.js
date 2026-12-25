@@ -82,8 +82,11 @@ export function dispose(root, shared = new Set()) {
     if (o.isInstancedMesh) free.add(o)
     if (o.isSkinnedMesh) free.add(o.skeleton)
     if (o.geometry && !o.isSprite) free.add(o.geometry)
-    if (o.material) free.add(o.material)
-    if (o.material?.map && !shared.has(o.material.map)) free.add(o.material.map)
+    if (o.material)
+      for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
+        free.add(mat)
+        if (mat.map && !shared.has(mat.map)) free.add(mat.map)
+      }
     if (o.shadow) free.add(o.shadow)
   })
   for (const r of free) r.dispose()

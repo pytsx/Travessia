@@ -1,0 +1,194 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from '@travessia/engine/three'
+import {
+  sectors,
+  dispose,
+  Display,
+  pointLightVolumes,
+  splitInstances,
+  waterSurface,
+  atmosphereDome,
+} from '@travessia/engine/graphics'
+
+test('A iluminação considera toda a copa, vento, transformação dos pais e alcance infinito', () => {
+  const scene = new T.Scene(),
+    root = new T.Group(),
+    lamp = new T.PointLight(0xffffff, 1, 4)
+  scene.add(root)
+  root.add(lamp)
+  root.position.x = 30
+  lamp.position.x = 2
+  const volumes = pointLightVolumes(scene)
+  assert.equal(volumes.update(), true)
+  lamp.intensity = 2
+  assert.equal(volumes.update(), false)
+  const mesh = new T.InstancedMesh(
+    new T.SphereGeometry(1),
+    new T.MeshLambertMaterial({ alphaTest: 0.31 }),
+    3,
+  )
+  mesh.userData.excludeReflection = true
+  const pair = splitInstances(mesh, volumes, 0.5)
+  const m = new T.Matrix4().makeScale(2, 2, 2).setPosition(38.4, 0, 0)
+  assert.equal(pair.select(m), mesh)
+  m.setPosition(38.6, 0, 0)
+  assert.equal(pair.select(m), pair.outside)
+  assert.equal(pair.outside.material.alphaTest, 0.31)
+  assert.equal(pair.outside.geometry, mesh.geometry)
+  assert.equal(pair.outside.userData.excludeReflection, true)
+  lamp.distance = 0
+  assert.equal(volumes.update(), true)
+  assert.equal(pair.select(m), mesh)
+  lamp.visible = false
+  assert.equal(volumes.update(), true)
+  assert.equal(pair.select(m), pair.outside)
+  assert.throws(() => splitInstances(mesh, volumes, -1))
+})
+function setup() {
+  const scene = new T.Scene()
+  const sky = atmosphereDome(scene, { clouds: new T.Data3DTexture(), starDir: [0, 1, 0] })
+  const geometry = new T.PlaneGeometry(24, 24, 24, 24)
+  geometry.rotateX(-Math.PI / 2)
+  geometry.setAttribute('depth', new T.BufferAttribute(new Float32Array(25 * 25).fill(2), 1))
+  const water = waterSurface(scene, {
+    sky: sky.uniforms,
+    geometry,
+    ripples: new T.Texture(),
+    grid: { columns: 24, rows: 24 },
+    follow: true,
+  })
+  const cam = new T.PerspectiveCamera(66, 16 / 9, 0.1, 48)
+  cam.position.set(100, 4, 0)
+  cam.lookAt(100, 0, -5)
+  cam.updateMatrixWorld()
+  let target = null
+  const gl = {
+    domElement: { width: 1280, height: 720 },
+    shadowMap: { autoUpdate: true },
+    clear() {},
+    getClearColor() {},
+    getClearAlpha() {
+      return 1
+    },
+    setClearColor() {},
+    getRenderTarget() {
+      return target
+    },
+    setRenderTarget(t) {
+      target = t
+    },
+    render(s) {
+      if (s.matrixWorldAutoUpdate) s.updateMatrixWorld()
+    },
+  }
+  return { scene, water, cam, gl, sky }
+}
+test('O recorte segue a grade deslocada e ignora trechos de mar invisíveis', () => {
+  const { scene, water, cam, gl } = setup()
+  const frame = (x) => {
+    water.update(1, { x, z: 0, strength: 0 })
+    water.cull(cam)
+    Display.prototype.present.call({ gl, cam, quality: 1 }, scene)
+  }
+  frame(0)
+  assert.equal(water.mesh.geometry.drawRange.count, 0)
+  assert.equal(water.mesh.userData.captures, 0)
+  frame(100)
+  assert.ok(water.mesh.geometry.drawRange.count > 0)
+  assert.equal(water.mesh.userData.captures, 1)
+  frame(0)
+  assert.equal(water.mesh.material.uniforms.mirrorActive.value, 0)
+})
+for (const [quality, expected, width] of [
+  [0, 2, 256],
+  [1, 4, 512],
+  [2, 8, 768],
+]) {
+  test('Resolução e frequência de reflexão preservadas na qualidade ' + quality, () => {
+    const { scene, water, cam, gl } = setup()
+    let updates = 0
+    const update = scene.updateMatrixWorld.bind(scene)
+    scene.updateMatrixWorld = () => {
+      updates++
+      update()
+    }
+    water.update(0, { x: 100, z: 0, strength: 0 })
+    water.cull(cam)
+    for (let i = 0; i < 8; i++) Display.prototype.present.call({ gl, cam, quality }, scene)
+    assert.equal(updates, 8)
+    assert.equal(water.mesh.userData.captures, expected)
+    assert.equal(water.mesh.material.uniforms.mirrorMap.value.image.width, width)
+    assert.equal(scene.matrixWorldAutoUpdate, true)
+    cam.position.x += 3
+    Display.prototype.present.call({ gl, cam, quality }, scene)
+    assert.equal(water.mesh.userData.captures, expected + 1)
+  })
+}
+test('Uma falha na captura restaura alvo, sombras, visibilidade e atualização da cena', () => {
+  const { scene, water, cam, gl } = setup()
+  water.update(0, { x: 100, z: 0, strength: 0 })
+  gl.render = () => {
+    throw Error('falha simulada')
+  }
+  assert.throws(
+    () => Display.prototype.present.call({ gl, cam, quality: 1 }, scene),
+    /falha simulada/,
+  )
+  assert.equal(scene.matrixWorldAutoUpdate, true)
+  assert.equal(gl.getRenderTarget(), null)
+  assert.equal(gl.shadowMap.autoUpdate, true)
+  assert.equal(water.mesh.visible, true)
+})
+
+test('O terreno agrupa setores por alcance sem perder nem duplicar triângulos', () => {
+  const scene = new T.Scene(),
+    light = new T.PointLight(0xff9200, 2, 0.25)
+  scene.add(light)
+  const grid = new T.PlaneGeometry(12, 6, 12, 6)
+  const base = Array.from(grid.index.array).sort((a, b) => a - b)
+  const mesh = new T.Mesh(grid, new T.MeshPhongMaterial())
+  scene.add(mesh)
+  const camera = new T.OrthographicCamera(-8, 8, 5, -5, 0.1, 100)
+  camera.position.z = 10
+  camera.updateMatrixWorld()
+  const volumes = pointLightVolumes(scene)
+  const cull = sectors(mesh, 12, 6, 3, 3, false, 0, volumes)
+  for (const x of [2, 50, -4]) {
+    light.position.set(x, 1, 0)
+    volumes.update()
+    cull(camera)
+    assert.equal(grid.groups.length, x === 50 ? 1 : 2)
+    assert.equal(grid.groups.at(-1).materialIndex, 1)
+    assert.equal(
+      grid.groups.reduce((n, group) => n + group.count, 0),
+      base.length,
+    )
+    assert.deepEqual(
+      Array.from(grid.index.array).sort((a, b) => a - b),
+      base,
+    )
+  }
+  const freed = new Set()
+  for (const mat of mesh.material) mat.addEventListener('dispose', () => freed.add(mat))
+  dispose(scene)
+  assert.equal(freed.size, 2)
+})
+
+test('Uma configuração de grade inválida falha antes de registrar a superfície', () => {
+  const scene = new T.Scene(),
+    sky = atmosphereDome(scene, { clouds: new T.Data3DTexture(), starDir: [0, 1, 0] })
+  const geo = new T.PlaneGeometry()
+  geo.setAttribute('depth', new T.Float32BufferAttribute([2, 2, 2, 2], 1))
+  for (const grid of [
+    { columns: 1, rows: 0 },
+    { columns: 3, rows: 1 },
+    { columns: 1, rows: 1, padding: -0.5 },
+  ]) {
+    assert.throws(
+      () => waterSurface(scene, { sky: sky.uniforms, geometry: geo, ripples: new T.Texture(), grid }),
+      RangeError,
+    )
+    assert.equal(scene.getObjectByName('Water'), undefined)
+  }
+})

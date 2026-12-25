@@ -1,4 +1,4 @@
-import { hullGeometry } from '@travessia/engine/graphics'
+import { pointLightVolumes, hullGeometry } from '@travessia/engine/graphics'
 import { skyDome } from './ceu.js'
 import { flora } from './flora.js'
 import { landscape } from './paisagem.js'
@@ -55,7 +55,8 @@ export function makeLevel(scene, a, game, high) {
     fires = [],
     wings = [],
     rings = []
-  const water = landscape(scene, env, a, game, sky.uniforms)
+  const volumes = pointLightVolumes(scene)
+  const water = landscape(scene, env, a, game, sky.uniforms, volumes)
   const mesh = a.mesh.bind(a),
     beam = a.beam.bind(a)
   function col(p, h, r) {
@@ -100,7 +101,7 @@ export function makeLevel(scene, a, game, high) {
       }
     }
   }
-  const vegetation = flora(scene, a.tex.plants, game, high)
+  const vegetation = flora(scene, a.tex.plants, game, high, volumes)
   for (const o of game.scenery) {
     const { x, y, z, r, h, kind } = o
     if (['rock', 'tree', 'cypress'].includes(kind)) continue
@@ -452,8 +453,6 @@ export function makeLevel(scene, a, game, high) {
       moored.rotation.z = pose.pitch - 0.012
       moored.rotation.x = -pose.roll
     }
-    water(t, camera)
-    vegetation(t, camera)
     glow.position.copy(camera.position)
     glow.position.y -= 0.42
     for (const f of fires) {
@@ -468,6 +467,9 @@ export function makeLevel(scene, a, game, high) {
       l.position.set(f.x, f.y, f.z)
       l.intensity = 11 + f.flameMesh.scale.y * 5
     })
+    const changed = volumes.update()
+    water(t, camera)
+    vegetation(t, camera, changed)
     for (const w of wings) w.rotation.y = Math.sin(t * 0.73) * 0.46
     rings.forEach((r, j) => {
       r.rotation.y = j < 3 ? 0.19 * Math.sin(t + j) : t * (0.14 + j * 0.018) + j * 1.4

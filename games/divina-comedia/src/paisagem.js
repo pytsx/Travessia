@@ -4,7 +4,7 @@ import * as T from '@travessia/engine/three'
 import { extent, resolution } from './relevo.js'
 import { clamp } from './mundo.js'
 
-function soil(scene, a, game) {
+function soil(scene, a, game, lights) {
   const { field: f, i } = game,
     n = resolution
   const geo = new T.PlaneGeometry(extent * 2, extent * 2, n, n)
@@ -51,14 +51,28 @@ function soil(scene, a, game) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.rockTex = { value: a.tex.tiles[i === 3 ? 1 : 5] }
     shader.uniforms.trailTex = { value: a.tex.tiles[i >= 6 ? 3 : 4] }
+    // The diffuse and height maps share the same tile and UV transform.
+    // Reuse the center sample, keeping the two forward differences intact.
+    const bump = T.ShaderChunk.bumpmap_pars_fragment
+      .replace('dHdxy_fwd()', 'dHdxy_fwd(float center)')
+      .replace('texture2D( bumpMap, vBumpMapUv ).x', 'center')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <bumpmap_pars_fragment>', bump)
+      .replace(
+        '#include <normal_fragment_maps>',
+        T.ShaderChunk.normal_fragment_maps.replace('dHdxy_fwd()', 'dHdxy_fwd(sampledDiffuseColor.r)'),
+      )
     shader.fragmentShader =
       'uniform sampler2D rockTex,trailTex;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `
  vec3 grain=texture2D(rockTex,vMapUv.yx*0.67).rgb;
- vec3 grit=texture2D(trailTex,vMapUv*1.26).rgb;vec3 large=texture2D(map,vMapUv.yx*.293).rgb;
  float edge=smoothstep(.18,.87,vColor.r+grain.g*.44-.09);
+ vec2 dx=dFdx(vMapUv),dy=dFdy(vMapUv);
+ vec3 grit=vec3(0.),large=vec3(0.);
+ if(edge>0.&&vColor.r<1.)grit=textureGrad(trailTex,vMapUv*1.26,dx*1.26,dy*1.26).rgb;
+ if(edge<1.)large=textureGrad(map,vMapUv.yx*.293,dx.yx*.293,dy.yx*.293).rgb;
  diffuseColor.rgb=mix(diffuseColor.rgb*(.75+large*1.2),mix(grit*1.58,grain*vec3(1.08,.96,.86),smoothstep(.74,1.,vColor.r))*diffuse,edge);
  diffuseColor.rgb*=vColor.b*mix(vec3(.33,.46,.45),vec3(1.),vColor.g);
  `,
@@ -66,7 +80,7 @@ function soil(scene, a, game) {
   }
   const surface = a.mesh(scene, geo, material, 0, 0, 0)
   surface.castShadow = false
-  return sectors(surface, n, n, 16, 16)
+  return sectors(surface, n, n, 6, 6, false, 0, lights)
 }
 function current(scene, a, game, sky) {
   const { field: f, i } = game,
@@ -82,6 +96,7 @@ function current(scene, a, game, sky) {
   geo.setAttribute('depth', new T.Float32BufferAttribute(depth, 1))
   const surface = waterSurface(scene, {
     geometry: geo,
+    grid: { columns: 396, rows: 48, padding: 0.25 },
     sky,
     ripples: a.tex.water,
     plane: new T.Plane(new T.Vector3(0.012, 1, 0).normalize(), 0),
@@ -92,9 +107,9 @@ function current(scene, a, game, sky) {
     deep: [0x08373d, 0x530f09, 0x45132a, 0x6198bb, 0x185958, 0x087679, 0x283998, 0x65a6b7][i],
     shallow: [0x61948e, 0xf45b15, 0xc96a48, 0xd1f3ff, 0x8ac6ac, 0x65d9bc, 0x81bbeb, 0xf2edd0][i],
   })
-  const visible = sectors(surface.mesh, 396, 48, 12, 12, false, 0.25)
+  surface.mesh.renderOrder = -1
   return (t, camera) => {
-    visible(camera)
+    surface.cull(camera)
     const contacts = []
     for (const m of [game.p, ...game.friends, ...game.mobs]) {
       const depth = f.submerged(m, t)
@@ -160,8 +175,8 @@ function crossing(env, a, game) {
     }
   }
 }
-export function landscape(scene, env, a, game, sky) {
-  const cull = soil(scene, a, game)
+export function landscape(scene, env, a, game, sky, lights) {
+  const cull = soil(scene, a, game, lights)
   crossing(env, a, game)
   const water = current(scene, a, game, sky)
   return (t, camera) => {

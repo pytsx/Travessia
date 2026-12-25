@@ -17,7 +17,7 @@ export const atmosphere = `
 uniform highp sampler3D clouds;
 uniform vec3 pole,horizon,glow,cloudLight,cloudDark,starDir;
 uniform float drift,night,cloudCover;
-float mistNoise(vec3 x){return texture(clouds,x).r;}
+float mistNoise(vec3 x){return textureLod(clouds,x,0.).r;}
 vec3 heavens(vec3 d){
  float h=max(0.,d.y);
  float mu=max(0.,dot(d,starDir));

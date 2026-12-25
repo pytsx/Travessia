@@ -1,3 +1,4 @@
+import { splitInstances } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 import pack from '../assets/flora.gz'
 import { random } from './mundo.js'
@@ -40,8 +41,9 @@ function geometry([data, indices], kind) {
   geo.computeVertexNormals()
   return geo
 }
+const amplitudes = { grass: 0.021, bush: 0.15, wood: 0.09, leaf: 0.09 }
 function wind(mat, kind, clock) {
-  const amplitude = { grass: 0.021, bush: 0.15, wood: 0.09, leaf: 0.09 }[kind]
+  const amplitude = amplitudes[kind]
   mat.customProgramCacheKey = () => kind
   mat.onBeforeCompile = (s) => {
     s.uniforms.seasonTime = clock
@@ -64,7 +66,7 @@ function wind(mat, kind, clock) {
       )
   }
 }
-export function flora(scene, assets, game, high) {
+export function flora(scene, assets, game, high, volumes) {
   const { field: f, i } = game,
     rand = random(game.seed ^ 927489),
     clock = { value: 0 }
@@ -167,6 +169,17 @@ export function flora(scene, assets, game, high) {
       scene.add(mesh)
       return mesh
     })
+    const groups = !rock
+      ? meshes.map((mesh) => {
+          const bend = mesh.geometry.attributes.bend
+          let peak = 0
+          for (let k = 0; k < bend.count; k++) peak = Math.max(peak, bend.getX(k))
+          // Maximum displacement from wind(), including the vertical and Z terms.
+          const pair = splitInstances(mesh, volumes, peak * amplitudes[kind] * 2.5)
+          scene.add(pair.outside)
+          return pair
+        })
+      : null
     // A single distance check drops entire 8 m cells of ground cover.
     const cells = new Map()
     for (const o of objects) {
@@ -178,6 +191,8 @@ export function flora(scene, assets, game, high) {
     }
     batches.push({
       cells,
+      groups,
+      all: groups ? meshes.concat(groups.map((p) => p.outside)) : meshes,
       meshes,
       near: kind === 'bush' ? 6 : high ? 20 : 13,
       mid: kind === 'bush' ? 15 : high ? 43 : 32,
@@ -187,15 +202,15 @@ export function flora(scene, assets, game, high) {
   const frustum = new T.Frustum(),
     vp = new T.Matrix4(),
     last = new T.Matrix4()
-  return (t, camera) => {
+  return (t, camera, changed) => {
     clock.value = t
     camera.updateMatrixWorld()
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-    if (vp.equals(last)) return
+    if (!changed && vp.equals(last)) return
     last.copy(vp)
     frustum.setFromProjectionMatrix(vp)
-    for (const { cells, meshes, range, near, mid } of batches) {
-      for (const m of meshes) m.count = 0
+    for (const { cells, meshes, groups, all, range, near, mid } of batches) {
+      for (const m of all) m.count = 0
       for (const cell of cells.values()) {
         if ((cell.x - camera.position.x) ** 2 + (cell.z - camera.position.z) ** 2 > (range + 6) ** 2)
           continue
@@ -207,17 +222,15 @@ export function flora(scene, assets, game, high) {
             !frustum.intersectsSphere(o.bounds)
           )
             continue
-          const m =
-            meshes[
-              Math.min(
-                meshes.length - 1,
-                o.bounds.radius < 0.65 ? 1 : d < near * near ? 0 : d < mid * mid ? 1 : 2,
-              )
-            ]
+          const lod = Math.min(
+            meshes.length - 1,
+            o.bounds.radius < 0.65 ? 1 : d < near * near ? 0 : d < mid * mid ? 1 : 2,
+          )
+          const m = groups ? groups[lod].select(o.m) : meshes[lod]
           m.setMatrixAt(m.count++, o.m)
         }
       }
-      for (const m of meshes) {
+      for (const m of all) {
         m.visible = m.count > 0
         if (m.visible) {
           m.instanceMatrix.clearUpdateRanges()
