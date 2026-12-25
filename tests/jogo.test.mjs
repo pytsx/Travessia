@@ -1,0 +1,69 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {Game} from '../src/jogo.js'
+import {fresh,dialogue,key,memory} from '../src/memoria.js'
+import {exit,dist,move,layout,regions} from '../src/mundo.js'
+
+test('Perfis e modos independentes. Só golpes finais do jogador contam como suas vitórias',()=>{
+  assert.notEqual(key('Ana',true),key('Ana',false))
+  assert.notEqual(key('Ana',false),key('João',false))
+  const s=fresh('Ana Lívia'),game=new Game(s)
+  game.damage(game.mobs[0],200,'guia')
+  game.damage(game.mobs[1],200,'espada')
+  assert.equal(s.kills,1)
+  assert.equal(s.assists,1)
+  assert.match(memory(s,'count'),/Ana Lívia, Você derrotou 1 sombra\./)
+  game.damage(game.mobs[2],200,'magia')
+  assert.match(dialogue(s,0).answers[0].result,/2 sombras/)
+  assert.equal(new Game(structuredClone(s)).alive.length,0)
+})
+test('Ataques, aparo na janela inicial, resistência e segunda fase',()=>{
+  const g=new Game(fresh('Lua',true)),m=g.mobs[0]
+  m.x=0;m.z=15.3
+  g.action('attack');assert.equal(m.hp,22)
+  g.action('attack');assert.equal(m.hp,22)
+  g.p.swing=0;g.tick(.01,{block:true});g.hurt(m,30)
+  assert.equal(g.p.hp,100);assert.ok(m.stun>0)
+  g.load(6)
+  const boss=g.boss
+  g.damage(boss,100,'espada');assert.equal(boss.hp,537)
+  g.damage(boss,280,'magia');assert.equal(boss.phase,2)
+})
+test('Nenhum alvo obrigatório bloqueado. Colisão com deslocamento rápido',()=>{
+  for(const i of regions.keys()){
+    const {items,obstacles}=layout(i)
+    for(const o of [...items,exit])assert.ok(obstacles.every(b=>dist(b,o)>b.r+.4))
+  }
+  const b={x:0,z:3,r:.4}
+  move(1,[{x:0,z:0,r:1}],b,0,-6)
+  assert.ok(b.z>=1.39)
+})
+test('Percurso das oito regiões com portões, diálogos e escolhas',()=>{
+  const s=fresh('Ana')
+  let talk
+  const g=new Game(s,(type,data)=>{if(type==='dialog')talk=data})
+  for(let i=0;i<8;i++){
+    assert.equal(g.i,i);g.mode='play'
+    Object.assign(g.p,exit);g.use();assert.equal(g.mode,'play')
+    for(const a of g.alive)g.damage(a,5000,'magia')
+    for(const point of g.items){
+      Object.assign(g.p,{x:point.x,z:point.z});g.use();assert.ok(point.taken)
+    }
+    if(g.questNPC){
+      Object.assign(g.p,{x:g.questNPC.x,z:g.questNPC.z});g.use()
+      assert.equal(g.mode,'talk');g.answer(talk.answers[0].choice);g.mode='play'
+    }
+    assert.equal(g.target,exit);Object.assign(g.p,exit);g.use()
+    assert.equal(g.mode,'outro');g.advance()
+  }
+  assert.ok(s.done);assert.equal(s.blessing,1)
+  assert.match(memory(s,'past'),/Francesca/)
+})
+test('Exploração não cria travas e roda o combate autônomo',()=>{
+  const g=new Game(fresh('Rio',true))
+  for(const i of regions.keys()){
+    g.load(i);assert.equal(g.target,null)
+    for(let j=0;j<700;j++)g.tick(1/60,{z:1})
+    assert.ok(g.mobs.every(a=>isFinite(a.z)&&isFinite(a.x)))
+  }
+})

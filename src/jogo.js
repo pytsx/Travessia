@@ -1,0 +1,366 @@
+import { regions,marks,layout,exit,ground,move,dist,angle,turn,clamp,blocked } from './mundo.js'
+import { dialogue,memory,style } from './memoria.js'
+
+const profile={
+  'onça':[56,3.8,11],'leão':[92,2.55,17],'loba':[64,4.1,12],
+  guarda:[90,2.45,15],arauto:[66,2.25,10],Carcereiro:[430,2.4,24],Eco:[560,2.9,23]
+}
+function actor(kind,x,z,r=.39){
+  return {kind,x,z,r,yaw:Math.PI,moving:0,cycle:0,hurt:0,swing:0,wind:0,wait:0,stun:0,hp:100,max:100,age:0}
+}
+export class Game {
+  constructor(data,dispatch=()=>{}){
+    this.data=data;this.send=dispatch
+    this.time=0
+    this.load(data.chapter)
+  }
+  load(i){
+    const s=this.data
+    this.i=s.chapter=i
+    this.region=regions[i]
+    const level=this.level=s.levels[i]??={taken:[],dead:[],heard:false}
+    const map=layout(i)
+    Object.assign(this,map)
+    this.items.forEach(it=>it.taken=level.taken.includes(it.id))
+    this.p=Object.assign(actor('player',0,17,.38),{yaw:0,pitch:-.04,vx:0,vz:0,vy:0,y:0,
+      hp:s.blessing===2?135:100,max:s.blessing===2?135:100,mana:100,energy:100,shield:false,guard:0,
+      dash:0,dashCD:0,iceCD:0,healCD:0,cast:0,combo:0,hit:0})
+    this.guide=Object.assign(actor('friend',-1.45,13.8),{face:this.region.guide,heal:4})
+    this.friends=[this.guide]
+    if(this.region.stranger){
+      const [face,x,z]=this.region.stranger
+      this.friends.push({...actor('friend',x,z),face,still:true})
+    }
+    this.mobs=this.region.spawns.map(([type,x,z],id)=>{
+      const [life,speed,damage]=profile[type],boss=life>200
+      return {...actor(type,x,z,boss?.85:.43),id,baseX:x,baseZ:z,boss,speed,damage,hp:life,max:life,
+        ranged:type==='arauto',beast:['onça','leão','loba'].includes(type),awake:false,phase:1,
+        nextBlast:5,armor:type==='Eco'?style(s):null,repeats:0,wait:1+id*.35}
+    }).filter(e=>!level.dead.includes(e.id))
+    this.shots=[];this.warnings=[];this.mode=s.free?'play':'intro'
+    this.quiet=0;this.step=.28;this.entered=0;this.focus=null
+    this.send('level',i)
+  }
+  get alive(){return this.mobs.filter(m=>m.hp>0)}
+  get boss(){return this.mobs.find(m=>m.hp>0&&m.boss)}
+  get questNPC(){return this.friends.find(f=>f.face===this.region.talk)}
+  get ready(){
+    return this.items.every(it=>it.taken)&&(![0,3,6].includes(this.i)||!this.alive.length)
+  }
+  get target(){
+    if(this.data.free)return null
+    if(!this.ready){
+      const rest=this.items.filter(it=>!it.taken)
+      if(rest.length)return [4,5].includes(this.i)?rest[0]:this.nearest(rest)
+      return this.nearest(this.alive)
+    }
+    if(this.questNPC&&!this.level.heard)return this.questNPC
+    return exit
+  }
+  get goal(){
+    if(this.data.free)return 'Exploração livre'
+    if(this.ready){
+      if(this.questNPC&&!this.level.heard)return 'Fale com '+['','','Caronte','Francesca','Bernardo'][this.questNPC.face].replace(/^$/,'Beatriz')
+      return this.region.exit
+    }
+    if(this.i===5&&this.level.taken.length)return 'Beba do Eunoé'
+    if(this.i===0)return this.region.objective+'  ·  '+(3-this.alive.length)+'/3'
+    return this.region.objective+(this.items.length?'  ·  '+this.level.taken.length+'/'+this.items.length:'')
+  }
+  nearest(arr,a=this.p){return arr.reduce((b,m)=>!b||dist(m,a)<dist(b,a)?m:b,null)}
+  say(line,face=this.guide.face,force=false){
+    if(!force&&this.quiet>0)return
+    this.quiet=force?5.4:7
+    this.send('say',{line,face})
+  }
+  fx(sound,scale=1,rate=1){this.send('sound',[sound,scale,rate])}
+  sparks(at,kind='fire',n=13){this.send('sparks',{at,kind,n})}
+  save(){this.send('save',this.data)}
+  interact(){
+    const p=this.p
+    const options=[...this.friends,...this.items.filter(it=>!it.taken),exit].filter(o=>dist(p,o)<(o===exit?3.15:2.9))
+    const t=this.target
+    const o=options.includes(t)?t:this.nearest(options.filter(o=>o.kind!=='friend'||Math.abs(turn(p.yaw,angle(p,o)))<1.45))
+    if(!o)return null
+    if(o===exit)return {o,text:this.data.free?'Abrir atlas':t===exit?this.region.exit:'Passagem fechada'}
+    if(o.kind==='friend')return {o,text:'Conversar'}
+    return {o,text:this.i===4?'Purificar · '+marks[o.id]:this.i===5?'Beber · '+['Lete','Eunoé'][o.id]:this.region.action}
+  }
+  use(){
+    const it=this.interact()
+    if(!it)return
+    const {o}=it, s=this.data
+    if(o===exit){
+      if(s.free){this.send('atlas');return}
+      if(this.target!==exit){this.send('toast',this.goal);return}
+      this.mode='outro';this.send('finish');return
+    }
+    if(o.kind==='friend'){
+      this.mode='talk'
+      this.send('dialog',dialogue(s,o.face,o===this.questNPC&&this.ready&&!this.level.heard&&!s.free))
+      return
+    }
+    if(!s.free&&[4,5].includes(this.i)&&o!==this.target){this.send('toast',this.i===4?'Siga a próxima marca iluminada':'Beba do Lete primeiro');return}
+    o.taken=true;this.level.taken.push(o.id)
+    this.sparks(o,'holy',42);this.fx('bell')
+    this.p.hp=Math.min(this.p.max,this.p.hp+20);this.p.mana=100
+    if(this.i===5&&o.id===1)this.say(memory(s,'past'),1,true)
+    else if(this.i===4)this.send('toast',marks[o.id]+'  ·  '+(7-this.level.taken.length)+' marcas restantes')
+    else this.send('toast',it.text+'  ·  '+this.level.taken.length+'/'+this.items.length)
+    this.save()
+  }
+  answer(choice){
+    if(!choice)return
+    this.data.choices[this.i]=choice
+    if(this.i===5){
+      this.data.blessing=choice
+      if(choice===2)this.p.max=this.p.hp=135
+    }
+    this.level.heard=true;this.save()
+  }
+  advance(){
+    if(this.i===7){this.data.done=true;this.mode='ending';this.send('ending')}
+    else this.load(this.i+1)
+    this.save()
+  }
+  action(cmd){
+    if(this.mode!=='play')return
+    const p=this.p
+    if(cmd==='use')this.use()
+    if(cmd==='jump'&&p.y<.01&&p.vy<=0)p.vy=5.9
+    if(cmd==='dash'&&p.dashCD<=0&&p.energy>=22){
+      p.dash=.19;p.dashCD=.79;p.energy-=22
+      const mag=Math.hypot(p.vx,p.vz)
+      p.dx=mag>.5?p.vx/mag:Math.sin(p.yaw);p.dz=mag>.5?p.vz/mag:-Math.cos(p.yaw)
+      this.fx('dash');this.sparks(p,'ice',8)
+    }
+    if(cmd==='heal'&&p.healCD<=0&&p.hp<p.max&&p.mana>=36){
+      p.hp=Math.min(p.max,p.hp+42);p.healCD=8;p.mana-=36;p.cast=.45
+      this.sparks(p,'holy',40);this.fx('bell')
+    }
+    if(cmd==='ice'&&p.iceCD<=0&&p.mana>=29){
+      p.iceCD=4;p.mana-=29;p.cast=.46;this.data.spells++;this.fx('ice')
+      this.send('nova',p);this.sparks(p,'ice',36)
+      for(const m of this.alive)if(dist(p,m)<7&&!blocked(this.obstacles,p,m)){
+        m.stun=m.boss?.75:2.7;m.wind=0;this.damage(m,34,'magia')
+      }
+    }
+    if(cmd==='fire'&&p.wait<=0&&p.mana>=12){
+      p.wait=.4;p.cast=.33;p.mana-=12;this.data.spells++
+      const target=this.aim(38,.135,true)
+      this.shoot(p,target,'fire',36);this.fx('cast')
+    }
+    if(cmd==='attack'&&p.wait<=0&&!p.shield){
+      this.data.blades++;p.combo=p.swing>-.48?(p.combo+1)%3:0
+      p.swing=.39;p.wait=p.combo===2?.56:.40;this.fx('slash',.7,1+p.combo*.11)
+      for(const m of this.alive)if(dist(p,m)<2.85+m.r&&Math.abs(turn(p.yaw,angle(p,m)))<.96&&!blocked(this.obstacles,p,m)){
+        this.damage(m,p.combo===2?55:34,'espada')
+      }
+    }
+  }
+  aim(range,cone,vertical=false){
+    const p=this.p
+    return this.nearest(this.alive.filter(m=>{
+      const d=dist(p,m)
+      const pitch=Math.atan2(ground(this.i,m.x,m.z)+(m.boss?1.85:m.beast?.8:1.1)-this.eye(p),d)
+      return d<range&&Math.abs(turn(p.yaw,angle(p,m)))<cone+m.r/d&&(!vertical||Math.abs(p.pitch-pitch)<.22+1/d)&&!blocked(this.obstacles,p,m)
+    }))
+  }
+  eye(e){return ground(this.i,e.x,e.z)+(e===this.p?1.67+e.y:e.boss?2.16:e.beast?.72:1.36)}
+  damage(m,amount,kind){
+    if(m.hp<=0)return
+    const player=kind!=='guia'
+    if(player){
+      if(this.data.blessing===1)amount*=1.24
+      this.p.hit=.18
+      if(m.kind==='Eco'){
+        if(m.armor===kind){amount*=.23;this.send('toast','O Eco resiste à '+kind+' · alterne o ataque')}
+        else if(++m.repeats>=3){m.repeats=0;m.armor=kind;this.send('toast','O Eco aprendeu sua '+kind)}
+      }
+      if(kind==='espada')this.p.mana=Math.min(100,this.p.mana+7)
+    }
+    m.awake=true;m.hp=Math.max(0,m.hp-amount);m.hurt=.18
+    this.sparks(m,kind==='guia'?'holy':'fire',10)
+    this.fx('clash',player?.68:.23,.84+Math.random()*.28)
+    if(m.boss&&m.hp<=m.max*.5&&m.phase===1){
+      m.phase=2;m.speed*=1.28;m.nextBlast=.1;this.fx('roar')
+      this.send('toast','Fase II  ·  saia dos círculos de ruptura')
+    }
+    if(!m.hp){
+      m.fall=1.12;m.wind=0
+      this.sparks(m,'fire',34);this.fx('burst',.43,1.37)
+      if(player)this.data.kills++
+      else this.data.assists++
+      this.level.dead.push(m.id)
+      this.p.energy=100;this.p.hp=Math.min(this.p.max,this.p.hp+9)
+      if(!this.alive.length){
+        this.warnings=[];this.shots=this.shots.filter(sh=>sh.kind!=='enemy')
+        if(this.guide.face===0||this.guide.face===1)this.say(this.guide.face?'b10':'v15')
+      }else if(player&&this.data.kills%4===0)this.say(memory(this.data,'count'))
+      this.save()
+    }
+  }
+  hurt(source,amount,area=false){
+    const p=this.p
+    if(p.dash>0||p.hurt>.16||this.mode!=='play')return
+    if(!area&&p.shield&&Math.abs(turn(p.yaw,angle(p,source)))<1.48){
+      this.fx('clash')
+      if(p.guard<.33){
+        source.stun=1.7;this.data.parries++;p.energy=100;p.mana=100
+        this.say(this.guide.face===1?'b9':'v12');this.send('toast','Aparo perfeito')
+        return
+      }
+      p.energy=Math.max(0,p.energy-19);amount*=.13
+    }else this.fx('hurt')
+    p.hp=Math.max(0,p.hp-amount*this.data.difficulty);p.hurt=.4
+    if(!p.hp){
+      this.mode='dead';this.data.deaths++;this.save();this.send('dead')
+    }
+  }
+  shoot(from,to,kind,damage,offset=0){
+    const a=(to?angle(from,to):from.yaw)+offset, speed=kind==='enemy'?9:23
+    const y=this.eye(from)-.1
+    const pitch=to?Math.atan2(this.eye(to)-.29-y,dist(from,to)):from.pitch
+    this.shots.push({x:from.x,y,z:from.z,from,kind,damage,life:3.5,
+      vx:speed*Math.sin(a)*Math.cos(pitch),vz:-speed*Math.cos(a)*Math.cos(pitch),vy:speed*Math.sin(pitch)})
+  }
+  projectiles(dt){
+    this.shots=this.shots.filter(b=>{
+      const last={x:b.x,z:b.z}
+      b.x+=b.vx*dt;b.z+=b.vz*dt;b.y+=b.vy*dt;b.life-=dt
+      if(b.life<=0||b.y<ground(this.i,b.x,b.z)||blocked(this.obstacles,last,b,.09)){
+        this.sparks(b,b.kind,7);return false
+      }
+      const hostile=b.kind==='enemy'
+      for(const victim of hostile?[this.p]:this.alive){
+        if(dist(b,victim)<victim.r+.36&&b.y>this.eye(victim)-(victim.boss?2.4:1.7)&&b.y<this.eye(victim)+(victim.boss?1.9:.62)){
+          if(hostile)this.hurt(b.from,b.damage)
+          else this.damage(victim,b.damage,b.kind==='holy'?'guia':'magia')
+          this.sparks(b,b.kind);return false
+        }
+      }
+      return true
+    })
+    this.warnings=this.warnings.filter(w=>{
+      if(w.from.hp<=0)return false
+      w.life-=dt
+      if(w.life>0)return true
+      this.sparks(w,'fire',52);this.fx('burst')
+      if(dist(w,this.p)<w.r&&this.p.y<.92)this.hurt(w.from,27,true)
+      return false
+    })
+  }
+  walk(a,goal,speed,dt){
+    let heading=angle(a,goal)
+    if(blocked(this.obstacles,a,goal,a.r)){
+      // Prefer a clear local tangent and hold it briefly to avoid oscillating.
+      if(!a.detour||a.detour.until<this.time){
+        for(const deviation of [.48,-.48,.98,-.98,1.5,-1.5,2,-2]){
+          const dir=heading+deviation
+          const step={x:a.x+Math.sin(dir)*2.1,z:a.z-Math.cos(dir)*2.1}
+          if(!blocked(this.obstacles,a,step,a.r-.015)){
+            a.detour={dir,until:this.time+.42};break
+          }
+        }
+      }
+      if(a.detour)heading=a.detour.dir
+    }
+    a.moving=speed;a.cycle+=speed*dt*2.95
+    move(this.i,this.obstacles,a,Math.sin(heading)*speed*dt,-Math.cos(heading)*speed*dt)
+  }
+  ai(dt){
+    const p=this.p, g=this.guide
+    for(const a of [...this.friends,...this.mobs]){
+      a.moving=0;a.age+=dt;a.wait-=dt;a.hurt-=dt;a.stun-=dt;a.swing-=dt
+      if(a.hp<=0){a.fall-=dt;continue}
+      if(a.stun>0)continue
+      const d=dist(a,p)
+      if(a.kind==='friend'){
+        const enemy=this.nearest(this.alive.filter(m=>m.awake&&dist(m,a)<12&&!blocked(this.obstacles,a,m)),a)
+        const goal=enemy||p
+        a.yaw+=turn(a.yaw,angle(a,goal))*Math.min(1,6*dt)
+        if(a.still)continue
+        const side={x:p.x-1.85*Math.cos(p.yaw)-1.3*Math.sin(p.yaw),z:p.z-1.85*Math.sin(p.yaw)+1.3*Math.cos(p.yaw)}
+        if(d>3.4||d<1){
+          if(d>12&&!this.questNPC){a.x=side.x;a.z=side.z;move(this.i,this.obstacles,a,0,0)}
+          else this.walk(a,side,Math.min(6.5,1.9+d*.58),dt)
+        }
+        a.heal-=dt
+        if(a.heal<=0&&p.hp<p.max*.44&&d<6){
+          a.heal=20;p.hp=Math.min(p.max,p.hp+26);this.say(a.face===1?'b8':'v13')
+          this.sparks(p,'holy',34);this.fx('bell');a.swing=.6
+        }else if(enemy&&a.wait<=0&&this.entered>4){
+          a.wait=3.4;a.swing=.48;this.shoot(a,enemy,'holy',14)
+        }
+        continue
+      }
+      if(!a.awake&&d<(a.boss?18:12)&&!blocked(this.obstacles,a,p)){
+        a.awake=true
+        if(a.boss){this.fx('roar');if(this.i===6)this.say(memory(this.data,'echo'),5,true)}
+      }
+      const dir=angle(a,p)
+      if(!a.awake){
+        const point={x:a.baseX+Math.sin(this.time*.56+a.id)*2.1,z:a.baseZ+Math.cos(this.time*.41+a.id)*1.8}
+        a.yaw+=turn(a.yaw,angle(a,point))*dt*3
+        if(dist(a,point)>.45)this.walk(a,point,.72,dt)
+        continue
+      }
+      a.yaw+=turn(a.yaw,dir)*Math.min(1,dt*7)
+      if(a.boss&&(a.nextBlast-=dt)<=0){
+        a.nextBlast=a.phase===1?6.1:3.85
+        this.warnings.push({x:p.x,z:p.z,from:a,life:1.65,r:a.phase===1?2.6:3.1})
+        if(a.phase===2)this.warnings.push({x:p.x+Math.sin(p.yaw)*4,z:p.z-Math.cos(p.yaw)*4,from:a,life:1.65,r:2})
+        if(g.face===1)this.say('b7')
+      }
+      const reach=a.boss?3.15:1.89, clear=!blocked(this.obstacles,a,p)
+      const spell=a.ranged||a.boss&&d>reach&&d<15
+      if(a.wind>0){
+        a.wind-=dt
+        if(a.wind<=0){
+          a.swing=.38;a.wait=a.ranged?2.3:a.boss?1.12:1.36
+          if(a.firing){
+            for(const k of a.phase===2?[-.22,0,.22]:[0])this.shoot(a,p,'enemy',a.damage*.83,k)
+            this.fx('cast',.32,.72)
+          }else if(d<reach+.57&&clear)this.hurt(a,a.damage)
+        }
+      }else if(clear&&d<(spell?16:reach)&&a.wait<=0){
+        a.wind=a.boss?.78:a.ranged?.72:.52;a.firing=spell
+        if(turn(p.yaw,angle(p,a))<-1.02&&g.face===0)this.say('v11')
+      }else if(!clear||d>(a.ranged?8:reach*.88)){
+        this.walk(a,p,a.speed,dt)
+      }else if(a.ranged&&d<5)this.walk(a,{x:a.x*2-p.x,z:a.z*2-p.z},a.speed,dt)
+      for(const b of [p,...this.mobs]){
+        if(b===a||b.hp<=0)continue
+        const gap=dist(a,b), r=a.r+b.r+.19
+        if(gap<r)move(this.i,this.obstacles,a,(a.x-b.x)*(r-gap)/(gap||1)*.4,(a.z-b.z)*(r-gap)/(gap||1)*.4)
+      }
+    }
+  }
+  tick(dt,input={}){
+    if(this.mode!=='play')return
+    this.time+=dt;this.quiet-=dt;this.entered+=dt
+    if(this.entered-dt<.22&&this.entered>=.22)this.say(memory(this.data,'arrival'))
+    const p=this.p
+    for(const k of ['wait','swing','cast','dash','dashCD','iceCD','healCD','hurt','hit'])p[k]-=dt
+    const {x=0,z=0,run,block,attack,fire}=input
+    p.yaw+=(input.look||0)*dt*2.15
+    p.pitch=clamp(p.pitch+(input.tilt||0)*dt*1.5,-1.25,1.25)
+    const mag=Math.hypot(x,z),sprint=run&&mag>0&&p.energy>1.5&&!block
+    const guarding=block&&p.energy>3&&p.swing<=0
+    p.guard=guarding?p.guard+dt:0;p.shield=guarding
+    const weight=this.i===4&&!this.data.free?.6+this.level.taken.length*.057:1
+    const speed=(sprint?7.35:guarding?2.32:4.75)*weight/Math.max(1,mag)
+    const s=Math.sin(p.yaw),c=Math.cos(p.yaw),accel=1-Math.exp(-dt*(this.i===3?3:p.y>0?4:16))
+    p.vx+=((x*c+z*s)*speed-p.vx)*accel;p.vz+=((x*s-z*c)*speed-p.vz)*accel
+    p.energy=clamp(p.energy+dt*(sprint?-10:guarding?2:21),0,100)
+    p.mana=Math.min(100,p.mana+dt*6.7)
+    p.vy-=16*dt;p.y=Math.max(0,p.y+dt*p.vy);if(!p.y)p.vy=0
+    const dx=p.dash>0?p.dx*23:p.vx, dz=p.dash>0?p.dz*23:p.vz
+    move(this.i,this.obstacles,p,(dx+(this.i===2?Math.sin(this.time*1.34)*1.42:0))*dt,dz*dt)
+    p.moving=Math.hypot(dx,dz);p.cycle+=Math.min(p.moving,7)*dt*2.36
+    if(p.moving>1.4&&!p.y&&(this.step-=dt)<=0){this.fx('step',.49,.95+Math.random()*.15);this.step=sprint?.31:.46}
+    if(attack)this.action('attack')
+    else if(fire)this.action('fire')
+    this.ai(dt);this.projectiles(dt)
+  }
+}

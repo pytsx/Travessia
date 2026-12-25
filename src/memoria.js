@@ -1,0 +1,66 @@
+import { names,regions } from './mundo.js'
+
+export const clean = str => str.normalize('NFC').replace(/[^\p{L}\p{M}0-9 ’'-]/gu,'').trim().replace(/ +/g,' ').slice(0,22) || 'Dante'
+export const key = (name,free)=> 'comedia.1.'+(free?'livre.':'campanha.')+clean(name).toLocaleLowerCase('pt-BR')
+export function fresh(name,free=false){
+  return {name:clean(name),free,chapter:0,kills:0,assists:0,deaths:0,blades:0,spells:0,parries:0,visits:0,
+    choices:{},done:false,levels:{},blessing:'',difficulty:1}
+}
+export function remember(slot) {
+  try{return JSON.parse(localStorage.getItem(slot))}catch{return null}
+}
+export function save(data){
+  try{
+    localStorage.setItem(key(data.name,data.free),JSON.stringify(data))
+    const profiles=remember('comedia.names')||[]
+    localStorage.setItem('comedia.names',JSON.stringify([data.name,...profiles.filter(n=>n!==data.name)]))
+    return true
+  }catch{return false}
+}
+export function count(n,one,many){return n+' '+(n===1?one:many)}
+export const total=s=>s.kills===0?'Você ainda não derrotou nenhuma sombra.':
+  'Você derrotou '+count(s.kills,'sombra','sombras')+'.'
+export const style=s=>s.spells>s.blades?'magia':'espada'
+export function memory(s,topic){
+  const address=s.name+', '
+  switch(topic){
+    case 'count':
+      return address+total(s)+' '+(s.assists?'Eu vi seus aliados vencerem mais '+s.assists+'.':'Eu me lembro de cada passo.')
+    case 'past':
+      if(s.choices[2])return address+(s.choices[2]===1?'você guardou a história de Francesca. Até aqui eu ouvi a voz dela.':'você deixou o livro cair. Ainda ouço o som daquelas páginas.')
+      if(s.choices[1])return address+(s.choices[1]===1?'você disse seu nome ao barqueiro. Ele ouviu duas respostas.':'você atravessou em silêncio. O Eco falou por você.')
+      return address+(s.deaths?'você já voltou da morte '+count(s.deaths,'vez','vezes')+'. O que ainda procura?':'é a sua primeira travessia. Preste atenção em quem chama por você.')
+    case 'style':
+      if(!s.spells&&!s.blades)return address+'a lâmina está limpa. Experimente o fogo antes que se aproximem.'
+      return address+'você prefere a '+style(s)+'. Foram '+count(s.blades,'golpe','golpes')+' e '+count(s.spells,'feitiço','feitiços')+'.'
+    case 'arrival':
+      return address+(s.deaths?'você voltou. Desta vez estamos juntos.':s.chapter===0?'fique perto de mim. As feras sentiram seu cheiro.':
+        'chegamos. '+total(s)+' Ainda guarda forças?')
+    case 'echo':
+      return s.name+'. Conheço sua '+style(s)+'. Sei quantas sombras você derrubou. '+s.kills+'.'
+    case 'end':return address+'seu nome voltou inteiro. '+total(s)+' Agora conte aos vivos o que viu.'
+  }
+}
+const decisions={
+  1:['Tenho duas vozes a bordo e só uma delas respira. Quem entra na minha barca?',
+     'Dizer meu nome','Guardar silêncio','Então responda, {n}. A outra voz chamou você antes de mim.','O silêncio também pesa. Suba, {n}. O outro já está a bordo.'],
+  2:['Paolo e eu líamos juntos. Quando ele me beijou, o livro caiu. O que fará com essas páginas?',
+     'Guardar a história','Devolver o livro ao vento','Leve meu nome aos vivos, {n}. Um de nós ainda pode sair daqui.','Escute, {n}. O papel no vento parece um par de asas.'],
+  5:['Quando o Eco se aproximar, de que você vai precisar?',
+     'Coragem · mais dano','Paciência · mais vida','Então sustente a lâmina, {n}. Cada golpe levará um pouco da minha luz.','Então resista, {n}. Vou lhe dar o tempo que o medo roubou.'],
+  7:['A rosa se abriu. Qual lembrança você levará de volta aos vivos?',
+     'Quem me guiou','Quem deixei pelo caminho','Então lembre de Virgílio, {n}. Ele sabia onde precisava parar.','Leve os nomes, {n}. Há coisas que sobrevivem porque alguém se lembra.']
+}
+export function dialogue(s,speaker,quest=false){
+  const options=decisions[s.chapter]
+  if(quest&&options){
+    return {speaker,who:names[speaker],line:options[0],answers:options.slice(1,3).map((label,id)=>({label,
+      result:options[3+id].replace('{n}',s.name),choice:id+1}))}
+  }
+  return {speaker,who:names[speaker],line:memory(s,'arrival'),answers:[
+    {label:'Quantas sombras derrotei?',result:memory(s,'count')},
+    {label:'Como tenho lutado?',result:memory(s,'style')},
+    {label:'O que você recorda de mim?',result:memory(s,'past')},
+    {label:'Que lugar é este?',result:regions[s.chapter].lore}
+  ]}
+}
