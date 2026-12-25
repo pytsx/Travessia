@@ -1,4 +1,7 @@
 import {
+  awareness,
+  observe,
+  turn,
   separateCapsule,
   createPhysics,
   buoyancy,
@@ -61,6 +64,7 @@ function swimmers() {
     homeX: x,
     homeZ: z,
     name,
+    senses: awareness({ range: 24, halfAngle: Math.PI, memory: 1.2 }),
     seat: -1,
     yaw: 0,
     signal: name + ' está na água. Siga o sinal vermelho.',
@@ -73,6 +77,19 @@ function drift(p, b, t, dt, haul) {
   const dz = (p.homeZ - p.z) * 0.34 + 0.15 * Math.cos(t * 0.7 + p.id)
   p.x += dx * dt
   p.z += dz * dt
+  const mode = observe(p.senses, t, p, b, { noise: Math.abs(b.speed) > 3 ? 33 : 0 })
+  if (mode !== 'idle') {
+    const bearing = angle(p, p.senses.point)
+    p.yaw += turn(p.yaw, bearing) * (1 - Math.exp(-dt * 4))
+    const distance = dist(p, b)
+    // Swim toward a slow boat, away from a fast hull. The line takes over
+    // at pickup, so perception cannot pull a swimmer through the gunwale.
+    if (!haul && mode === 'track' && distance < 11) {
+      const speed = Math.abs(b.speed) > 3.5 ? -0.55 : distance > 4.5 ? 0.3 : 0
+      p.x += Math.sin(bearing) * speed * dt
+      p.z -= Math.cos(bearing) * speed * dt
+    }
+  } else p.yaw += turn(p.yaw, Math.sin(0.5 * t + p.id) * 0.8) * (1 - Math.exp(-dt))
   // When the line is taut the swimmer rounds the bow and reaches the gunwale.
   if (haul) {
     const s = Math.sin(b.yaw),
@@ -83,7 +100,6 @@ function drift(p, b, t, dt, haul) {
     p.z += (b.z + side * 1.52 * s + 0.55 * c - p.z) * k
   }
   separateCapsule(p, b, 1.88, 1.49)
-  p.yaw = angle(p, b)
 }
 export const obstacles = ice.slice()
 for (let i = -66; i <= 66; i += 3)
