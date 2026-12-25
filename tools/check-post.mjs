@@ -3,10 +3,9 @@ import assert from 'node:assert/strict'
 // Inspect the actual half-float output in the test builds only.
 export async function checkPost(page, name) {
   const enabled = () => page.evaluate((key) => lab[key].display.postprocessing, name)
-  assert.equal(await enabled(), true)
-  await page.keyboard.press('b')
   assert.equal(await enabled(), false)
   await page.keyboard.press('b')
+  assert.equal(await enabled(), true)
   await page.waitForFunction((key) => lab[key].display.post?.samples >= 2, name)
   const { exposure, weight, error } = await page.evaluate((key) => {
     const { gl, post } = lab[key].display
@@ -50,5 +49,8 @@ export async function checkPost(page, name) {
     }
   }, name)
   assert.ok(resized)
+  await page.keyboard.press('b')
+  assert.equal(await enabled(), false)
+  assert.ok(await page.evaluate((key) => !lab[key].display.post, name))
   console.log('HDR, exposição e reconstrução temporal em 75% OK')
 }

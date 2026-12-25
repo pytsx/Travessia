@@ -11,7 +11,7 @@ export * from './water.js'
 export class Display {
   constructor(
     canvas,
-    { fov = 70, near = 0.045, far = 365, quality = 1, postprocessing = true } = {},
+    { fov = 70, near = 0.045, far = 365, quality = 1, postprocessing = false } = {},
   ) {
     this.gl = new T.WebGLRenderer({
       canvas,

@@ -188,6 +188,21 @@ try {
       // Alternate order every pair of frames to balance mirror refreshes
       // and fluctuations in software rendering throughput.
       const pages = [await start(process.env.PAIR, eden, 1), await start('dist', eden, scale)]
+      if (process.env.CHECK_POST === '1') {
+        const profiles = await Promise.all(
+          pages.map((page) =>
+            page.evaluate((eden) => {
+              const display = (eden ? lab.view : lab.sea).display
+              const canvas = display.gl.domElement
+              return [display.postprocessing, canvas.width, canvas.height]
+            }, eden),
+          ),
+        )
+        assert.deepEqual(profiles, [
+          [true, 480, 270],
+          [false, 480, 270],
+        ])
+      }
       const data = [[], []]
       const length = Number(process.env.FRAMES || 48)
       assert(Number.isInteger(length) && length >= 48)
@@ -214,6 +229,8 @@ try {
           ms[Math.ceil(length * 0.5) - 1],
           ms[Math.ceil(length * 0.95) - 1],
           ms[length - 1],
+          'FPS',
+          (1000 * length) / ms.reduce((sum, value) => sum + value, 0),
           frames.reduce((n, f) => n + f.occluded, 0),
           frames.filter((f) => f.mirror).length,
         )
