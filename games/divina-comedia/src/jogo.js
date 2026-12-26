@@ -201,6 +201,7 @@ export class Game {
     this.book = book
     this.loadout = new Loadout(slots, (id) => id === 'sword' || !!book.rank(id))
     this.p.equipped = this.loadout.active
+    this.p.equippedRank = 1
     this.p.charge = 0
     this.links = []
     this.order = order
@@ -273,6 +274,16 @@ export class Game {
   improve(id) {
     if (!this.book.improve(id)) return false
     this.save()
+    return true
+  }
+  learn(token) {
+    const progress=this.book.recordPractice(token)
+    if(!progress)return false
+    this.save()
+    if(progress.to){
+      if(this.p.equipped===progress.id)this.p.equippedRank=progress.to
+      this.send('abilityRankChanged',progress)
+    }
     return true
   }
   tether(target, kind = 'pull', origin = null) {
@@ -467,7 +478,7 @@ export class Game {
       this.say(memory(s, 'star'), this.guide.face, true)
       this.send(
         'toast',
-        stars[this.i][2] + '  ·  Vida máxima +4' + (this.trial ? ' · +1 memória [U]' : ''),
+        stars[this.i][2] + '  ·  Vida máxima +4' + (this.trial ? ' · +1 memória' : ''),
       )
       this.save()
       return
@@ -496,7 +507,7 @@ export class Game {
     this.p.hp = Math.min(this.p.max, this.p.hp + 20)
     if (this.i !== 4 || !this.trial) this.p.mana = 100
     const reward = this.trial && this.book.reward('chapter-' + this.i)
-    if (reward) this.send('toast', '+1 memória · U para evoluir um dom')
+    if (reward) this.send('toast', '+1 memória')
     else if (!this.trial && this.i === 5 && o.id === 1) this.say(memory(s, 'past'), 1, true)
     else if (this.i === 4)
       this.send(
@@ -536,6 +547,7 @@ export class Game {
   equip(id) {
     if (this.mode !== 'play' || !this.loadout.select(id)) return false
     const p = this.p
+    p.equippedRank = id==='sword'?1:this.book.rank(id)
     if (p.equipped !== id) {
       this.cancelStrike()
       p.equipped = id
@@ -711,7 +723,8 @@ export class Game {
   hurt(source, amount, area = false, origin = source) {
     const p = this.p
     if (p.dash > 0 || p.hurt > 0.16 || this.mode !== 'play') return
-    if (area && p.wardUntil > this.time) amount *= 0.2
+    const warded = area && p.wardUntil > this.time && amount > 0
+    if (warded) amount *= 0.2
     if (!area && p.shield && Math.abs(turn(p.yaw, angle(p, origin))) < 1.48) {
       this.fx('clash')
       if (source?.hp > 0 && !(source.frozenUntil > this.time)) {
@@ -734,6 +747,7 @@ export class Game {
     } else this.fx('hurt')
     if(this.pendingStrike){this.cancelStrike();p.swing=0}
     changeHealth(p, amount * this.data.difficulty)
+    if(warded)this.learn(p.wardPractice)
     p.hurt = 0.4
     if (!p.hp && !this.data.free && this.data.choices[2] === 1 && !this.data.lastPage) {
       this.data.lastPage = true
@@ -800,7 +814,8 @@ export class Game {
           if (protectedNow) {
             this.sparks(b, 'ward', 20)
             this.fx('clash', 0.4)
-            if (!this.p.mirror && this.book.rank('ward') < 3) return false
+            this.learn(this.p.wardPractice)
+            if (!this.p.mirror && (this.p.wardRank??this.book.rank('ward')) < 3) return false
           }
           const before = this.p.hp
           if (protectedNow || this.hurt(b.from, b.damage, false, b.origin)) {
@@ -828,6 +843,7 @@ export class Game {
           }
         } else {
           const victim = actor.body
+          const beforeHp=victim.hp
           // Consume before dispatch: even an aliased projectile reference
           // cannot damage or recoil the target again in this filter.
           b.life = 0
@@ -853,6 +869,7 @@ export class Game {
                 this.canSee(m, victim)
               )
                 this.effects.apply('damage', m, this.time, { amount: b.heavy ? 38 : 20 }, b.from)
+          if(b.kind==='fire' && b.from===this.p && (victim.hp<beforeHp || rupture))this.learn(b.practiceToken)
         }
         this.sparks(b, b.kind)
         return false

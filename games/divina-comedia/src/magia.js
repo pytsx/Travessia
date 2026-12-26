@@ -1,5 +1,6 @@
 import { handInteractionPhase, handInteractionAnchor } from '@travessia/engine/spell-hands'
 import { spellPresentation, spellActionHands } from './spell-presentation.js'
+import { spellState } from './spell-state.js'
 import { spellHandEffects, pullLinkEndpoint } from './spell-hand-effects.js'
 import { gameSpec } from '../game.js'
 import { streakBatch } from '@travessia/engine/graphics'
@@ -221,7 +222,7 @@ export function magicEffects(scene, hero, quality, viewmodel) {
     hand.setFromMatrixPosition(chosenPalm.matrixWorld)
     center.copy(hand)
     const kind=casting?player.castKind:player.equipped
-    const profile=spellPresentation(kind)
+    const profile=spellPresentation(...spellState(player))
     const interaction=handInteractionPhase({handInteraction:profile,
       magic:player.equipped!=='sword',armed:player.equipped==='sword',charge:player.charge||0,
       castPhase:u,casting,heavy:!!player.heavy})
@@ -512,7 +513,7 @@ export function magicEffects(scene, hero, quality, viewmodel) {
       if (g.p.charge > 0) {
         const primary=actionHands.magic==='r'&&supportPalm?'r':'l'
         light.position.setFromMatrixPosition((primary==='r'?supportPalm:palm).matrixWorld)
-        const profile=spellPresentation(g.p.equipped)
+        const profile=spellPresentation(g.p.equipped,g.p.equippedRank,'hold')
         if(profile && supportPalm){
           const state=handInteractionPhase({handInteraction:profile,magic:true,charge:g.p.charge})
           secondHand.setFromMatrixPosition((primary==='r'?palm:supportPalm).matrixWorld)

@@ -126,6 +126,29 @@ export class Cast {
     this.show(this.hero, g.p, t, outside)
     for (const m of g.friends) this.visible(m, t, camera, speaker, jaw)
     for (const m of g.mobs) this.visible(m, t, camera, speaker, jaw)
+    this.updateBatches()
+  }
+  // The preview uses this hero's existing model and a copy of its render
+  // data. Other actors keep their last scene transforms and animations.
+  rankPreview(actor,t,elapsed,camera,full){
+    const hero=this.hero
+    Object.assign(hero.pose,actor,{lookYaw:actor.yaw,lookPitch:0,stepRise:0})
+    this.blade??=hero.group.getObjectByName('Espada do peregrino')
+    if(this.blade)this.blade.visible=actor.equipped==='sword'
+    hero.run.viewmodel?.resize(camera.aspect)
+    if(!hero.group.parent)this.scene.add(hero.group)
+    hero.rankElapsed=elapsed
+    hero.run(t+(hero.visualOffset||0)+elapsed,0,false,full)
+    hero.group.updateMatrixWorld(true)
+    this.updateBatches()
+  }
+  endRankPreview(){
+    // The hero's private visual clock never runs backwards after the
+    // cinematic. Scene time, other actors and simulation clocks stay frozen.
+    this.hero.visualOffset=(this.hero.visualOffset||0)+(this.hero.rankElapsed||0)
+    this.hero.rankElapsed=0
+  }
+  updateBatches(){
     for (const { mesh } of this.batches.values()) mesh.count = 0
     for (const slot of this.slots) {
       if (!slot.group.parent) continue
@@ -199,7 +222,7 @@ export class Cast {
         Math.max(0.5, Math.hypot(m.x - p.x, m.z - p.z)),
       )
     }
-    slot.run(t, speaking ? jaw : 0, speaking, full)
+    slot.run(t+(slot.visualOffset||0), speaking ? jaw : 0, speaking, full)
     slot.group.updateMatrixWorld(true)
     slot.last = t
   }

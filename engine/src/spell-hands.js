@@ -4,6 +4,7 @@ import { upperBody } from './upper-body.js'
 const { clamp, smoothstep } = T.MathUtils
 const digitPattern = /^(index|middle|ring|pinky|thumb)_0[123]_[lr]$/
 const sides = ['l', 'r']
+const fingerNames=['index','middle','ring','pinky','thumb']
 const legacyHands=Object.freeze({weapon:'r',magic:'l'})
 export const oppositeHand=side=>side==='r'?'l':'r'
 // Equipment/ability hand ownership is supplied by the game. The historical
@@ -20,12 +21,20 @@ const quaternion = () => new T.Quaternion()
 // An interaction frame rooted at the actual shoulder line. The game declares
 // time-normalized palm targets in this frame, in model metres relative to
 // shoulder midpoint; the engine has no knowledge of any spell/ability name.
-export function defineHandInteraction({ activeHands, phases, markers={prepared:.25,released:.48,recover:.76}, prepareClip = 'prepare', releaseClip = 'cast', castFromPrepared = false }) {
+export function defineHandInteraction({ activeHands, phases, fingerWeights, markers={prepared:.25,released:.48,recover:.76}, prepareClip = 'prepare', releaseClip = 'cast', castFromPrepared = false }) {
   if(!Number.isFinite(markers.prepared)||!Number.isFinite(markers.released)||!Number.isFinite(markers.recover)||!(0<markers.prepared&&markers.prepared<markers.released&&markers.released<markers.recover&&markers.recover<1)) throw new TypeError('Invalid hand phase markers')
   if(typeof castFromPrepared!=='boolean')throw new TypeError('Invalid cast phase mapping')
   if(typeof prepareClip!=='string'||!prepareClip||typeof releaseClip!=='string'||!releaseClip) throw new TypeError('Invalid authored clip name')
   if (!Array.isArray(activeHands) || !activeHands.length || new Set(activeHands).size !== activeHands.length ||
     activeHands.some(side => !sides.includes(side))) throw new TypeError('Invalid hand slots')
+  if(fingerWeights!=null && (typeof fingerWeights!=='object'||Array.isArray(fingerWeights)||
+    Object.keys(fingerWeights).some(side=>!activeHands.includes(side))))throw new TypeError('Invalid finger slots')
+  const fingers=Object.freeze(Object.fromEntries(activeHands.map(side=>{
+    const weights=fingerWeights?.[side]??{}
+    if(typeof weights!=='object'||Array.isArray(weights)||Object.entries(weights).some(([name,value])=>!fingerNames.includes(name)||!Number.isFinite(value)||value<0||value>1))
+      throw new TypeError('Invalid native finger weights')
+    return [side,Object.freeze({...weights})]
+  })))
   if (!Array.isArray(phases) || phases.length < 2 || phases[0].at !== 0 || phases.at(-1).at !== 1)
     throw new TypeError('Hand interaction phases must span 0..1')
   let last = -1
@@ -47,7 +56,7 @@ export function defineHandInteraction({ activeHands, phases, markers={prepared:.
     for(const side of activeHands)weights[side]/=sum
     return Object.freeze({ at, hands: Object.freeze(slots), anchor:Object.freeze(weights) })
   })
-  return Object.freeze({ activeHands: Object.freeze([...activeHands]), phases: Object.freeze(clean), markers:Object.freeze({...markers}), prepareClip, releaseClip, castFromPrepared })
+  return Object.freeze({ activeHands: Object.freeze([...activeHands]), fingerWeights:fingers, phases: Object.freeze(clean), markers:Object.freeze({...markers}), prepareClip, releaseClip, castFromPrepared })
 }
 
 // Mirror the data contract rather than fabricating new bones or clips.
@@ -55,6 +64,7 @@ export function mirrorHandInteraction(profile){
   const mirror=v=>[-v[0],v[1],v[2]]
   return defineHandInteraction({
     activeHands:profile.activeHands.map(oppositeHand),markers:profile.markers,
+    fingerWeights:Object.fromEntries(profile.activeHands.map(side=>[oppositeHand(side),profile.fingerWeights?.[side]??{}])),
     prepareClip:profile.prepareClip,releaseClip:profile.releaseClip,castFromPrepared:profile.castFromPrepared,
     phases:profile.phases.map(({at,hands,anchor})=>({at,
       hands:Object.fromEntries(profile.activeHands.map(side=>[oppositeHand(side),{
@@ -65,6 +75,15 @@ export function mirrorHandInteraction(profile){
   })
 }
 
+// Select one declared interaction from the accepted action snapshot. Both
+// camera rigs and the preview receive the same validated immutable profile.
+export function resolveRankInteraction(profiles,rank=1,variant='tap'){
+  if(!profiles)return undefined
+  const id=Number.isSafeInteger(rank)&&rank>0?rank:1
+  const entry=Object.hasOwn(profiles,id)?profiles[id]:profiles[1]
+  if(entry?.activeHands)return entry
+  return entry?.[variant==='hold'?'hold':'tap']??entry?.tap??entry?.hold
+}
 export function handInteractionPhase(input = {}) {
   const profile = input.handInteraction
   if (!profile || !input.magic || input.armed || !(input.charge > 0 || input.casting || input.castPhase > 0)) return null
@@ -134,7 +153,7 @@ export function handInteractionSampler(bones, clips) {
     entry.state=state;entry.initialized=true
   }
   const digits = Object.entries(bones).filter(([name]) => digitPattern.test(name)).map(([name,bone]) => ({
-    name, bone, side: name.at(-1), rest: bone.quaternion.clone(),
+    name, bone, side: name.at(-1), finger:name.slice(0,name.indexOf('_')), rest: bone.quaternion.clone(),
   }))
   function tracks(profile){
     if(!curves.has(profile)){
@@ -197,7 +216,7 @@ export function handInteractionSampler(bones, clips) {
     }
     const authored=tracks(profile)
     for(let i=0;i<digits.length;i++){
-      const {bone,side,rest}=digits[i]
+      const {bone,side,rest,finger}=digits[i]
       if(!profile.activeHands.includes(side))continue
       const ready=profile.markers.prepared
       const clip=charging||phase<=ready?authored[i].prepare:authored[i].release
@@ -205,7 +224,8 @@ export function handInteractionSampler(bones, clips) {
       // Open rest mixed with the existing authored finger shape: the
       // interaction uses actual captured curves and deterministic phase.
       const q=clip?authoredQ.fromArray(clip.sample.evaluate(normalized*clip.duration)).normalize():rest
-      result.copy(rest).slerp(q,.50)
+      const weight=profile.fingerWeights?.[side]?.[finger]??.50
+      result.copy(rest).slerp(q,weight)
       bone.quaternion.slerp(result,gain)
     }
     root.updateWorldMatrix(true,true)

@@ -1,3 +1,4 @@
+import { validatePractice } from './abilities.js'
 import { validateStrikeEnvelope } from './strike-envelope.js'
 import { validateDoubleTap } from './keyboard-input.js'
 import { validateCombatEffects } from './combat-effects.js'
@@ -81,6 +82,7 @@ export function defineGame(data) {
   for (const [id, ability] of Object.entries(spec.abilities ?? {})) {
     requireField(identifier(id) && ability.ranks?.length && ability.ranks.every(rank =>
       Number.isFinite(rank.cost) && rank.cost >= 0 && Number.isFinite(rank.cooldown) && rank.cooldown >= 0), 'abilities.' + id)
+    validatePractice(ability)
   }
   if (spec.combat != null) validateCombatEffects(spec.combat)
   if (spec.strike != null) validateStrikeEnvelope(spec.strike)

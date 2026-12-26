@@ -57,7 +57,9 @@ restricted to the test build and is not a new production game mode.
   Death follows the game's existing full health restart policy. Chapter and
   unlocked gifts advance exactly once at the actual arrival. The real
   protagonist, camera, guide, input state and current ability resources are
-  retained. The Aqueronte introduction plays its actual two voice lines
+  retained, including the exact live AbilityBook and its in-flight visit-local
+  paid-cast practice token registry. A regression proves an accepted token
+  can contribute one true rank change after arrival, never twice. The Aqueronte introduction plays its actual two voice lines
   in-world rather than switching camera to a cutscene.
 - The remaining six links should declare their own mouths, geographic
   transforms, authored intermediary environment, reserved encounter identity,
@@ -67,7 +69,7 @@ restricted to the test build and is not a new production game mode.
 
 ## Evidence and limitations
 
-Native tests: **275/275** shared engine + Divina on latest-main integrated checkout (including approved arm anatomy),
+Native tests: **286/286** shared engine + Divina integrated with approved arm anatomy and natural ability practice/rank vignette,
 including both real seeds' native terrain/bridge round trips (5,306 fixed ticks
 each, max observed 0.07001m step), real chapter adoption preserving state,
 and repeated shader/material ownership transfer across two daylight rigs.

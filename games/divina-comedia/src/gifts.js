@@ -1,5 +1,9 @@
+// Provisional per-rank useful actions (not historical XP). The game owns
+// tuning; the engine owns validated thresholds and the action ledger.
+const practice = [8, 24]
 export const gifts = {
   fire: {
+    practice,
     name: 'Brasa',
     key: '2',
     alt: 'Meteoro · explosão de brasas',
@@ -12,6 +16,7 @@ export const gifts = {
     ],
   },
   ice: {
+    practice,
     name: 'Geada',
     key: '3',
     alt: 'Nevasca · congela uma área maior',
@@ -24,6 +29,7 @@ export const gifts = {
     ],
   },
   pull: {
+    practice,
     name: 'Laço',
     key: '4',
     alt: 'Vórtice · puxa o grupo',
@@ -42,6 +48,7 @@ export const gifts = {
     ],
   },
   heal: {
+    practice,
     name: 'Alento',
     key: '5',
     alt: 'Renascença · cura e queima inimigos próximos',
@@ -54,6 +61,7 @@ export const gifts = {
     ],
   },
   ward: {
+    practice,
     name: 'Véu',
     key: '6',
     alt: 'Espelho · devolve disparos e repele sombras',
@@ -66,6 +74,7 @@ export const gifts = {
     ],
   },
   bolt: {
+    practice,
     key: '7',
     name: 'Raio',
     alt: 'Tempestade · salta entre quatro alvos',
@@ -79,6 +88,7 @@ export const gifts = {
     })),
   },
   gust: {
+    practice,
     key: '8',
     name: 'Vendaval',
     alt: 'Tufão · arremessa em todas as direções',
@@ -93,6 +103,7 @@ export const gifts = {
     })),
   },
   drain: {
+    practice,
     key: '9',
     name: 'Eclipse',
     alt: 'Colheita · drena as sombras ao redor',

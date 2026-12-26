@@ -11,7 +11,7 @@ Jogo curto de fantasia em primeira pessoa para teclado e mouse. A travessia cond
 
 Escolha um único dom ao iniciar uma campanha. Brasa ataca de longe, Geada congela o grupo e Laço traz um inimigo para o alcance da espada. Os dois outros chegam no Aqueronte e no Vendaval, na ordem Brasa, Geada e Laço, pulando a sua escolha. Cócito concede Alento, as Sete Marcas concedem Raio, o Éden concede Véu, as Esferas concedem Vendaval e o Empíreo concede Eclipse.
 
-Cada primeira prova de capítulo e estrela resgatada rende uma memória. Abra o **Livro dos dons** com **U**. Cada melhoria custa uma memória e cada dom tem três níveis. Use Geada seguida de Brasa para provocar uma ruptura ou ataque com a espada nos dois segundos após o Laço. No modo livre você começa com todos os dons e dezesseis memórias para experimentar. Campanhas antigas mantêm o progresso, recebem Brasa como origem e recuperam as memórias dos marcos já atingidos.
+Cada primeira prova de capítulo e estrela resgatada rende uma memória. Abra o **Livro dos dons** com **U** para consultar a prática e os três níveis de cada dom. A evolução acontece automaticamente após usos com efeito confirmado (limiares provisórios por nível: 8 e 24); tentativas vazias e alvos múltiplos não aceleram artificialmente o progresso. As memórias antigas continuam no perfil, sem compra obrigatória. Use Geada seguida de Brasa para provocar uma ruptura ou ataque com a espada nos dois segundos após o Laço. No modo livre você começa com todos os dons e dezesseis memórias preservadas. Campanhas antigas mantêm o progresso, recebem Brasa como origem e recuperam as memórias dos marcos já atingidos.
 
 Os oito mapas seguem o mesmo contrato de missão em [missao.js](src/missao.js). Cada marco, decisão ou chefe obrigatório vale uma etapa. O indicador mostra o objetivo atual e a próxima onda. Conclua as etapas para liberar a saída. Cada mapa termina com um chefe. Os inimigos comuns continuam opcionais.
 
@@ -85,7 +85,7 @@ A câmera seleciona três níveis de detalhe das árvores e arbustos e dois para
 | Roda ou 1–9 | Equipar um item. A roda pula os bloqueados |
 | Clique esquerdo | Usar o item equipado. Com a espada, segure para encadear cortes |
 | Botão direito | Com a espada, bloqueie e congele. Com magia, carregue por 0,85 s até disparar |
-| U | Consultar e evoluir os dons |
+| U | Consultar o progresso natural dos dons |
 | Z | Mirar e contemplar os círculos |
 | T | Andar devagar para conduzir a lembrança |
 | W,W · A,A · S,S · D,D | Esquivar na direção do duplo toque (solte entre as pressões, até 250 ms) |

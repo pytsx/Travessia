@@ -47,7 +47,9 @@ export function adoptFirstLink(g,next){
     g.data.chapter=g.i=1;g.data.levels[1]=g.level
     g.data.seeds[1]=next.seed
     g.mission.game=g;g.trial.g=g;g.mission.refresh()
-    const prog=progression(g.data,null);g.book=prog.book;g.book.cooldowns=book.cooldowns;g.order=prog.order
+    // The continuous journey is the same visit: preserve the actual book's
+    // private practice-token registry as well as cooldowns and profile.
+    const prog=progression(g.data,null);g.book=book;g.order=prog.order
     loadout.available=id=>id==='sword'||!!g.book.rank(id);g.loadout=loadout;g.p=p;g.guide=guide;g.view=viewState
     g.friends=[guide,...next.friends.slice(1)]
     g.mobs=[]

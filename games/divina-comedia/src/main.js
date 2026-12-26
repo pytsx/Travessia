@@ -15,6 +15,7 @@ import { custom, dist, stars, regions, acts, names, clamp, exit } from './mundo.
 import { fresh, clean, key, remember, save, memory, count } from './memoria.js'
 import { recordings } from './falas.js'
 import { AudioDirector } from './audio.js'
+import { createRankSequence, rankChange, rankFrame, createRankInputGate } from './rank-vignette.js'
 
 const $ = (id) => document.getElementById(id)
 const show = (id, on = true) => {
@@ -71,6 +72,8 @@ let keys = {},
 const canvas = $('world'),
   panel = $('panel')
 const pad = controller()
+const rankSequence = createRankSequence(),rankPadGate=createRankInputGate()
+let rankEscapeUntil=0
 const taps=keyboardDoubleTap(gameSpec.input.doubleTap)
 const dashKeys=Object.keys(gameSpec.input.doubleTap.bindings).map(code=>code.slice(-1))
 const dashHelp='2× '+dashKeys.join('/')
@@ -132,6 +135,41 @@ function clearControls() {
   look.reset()
   canvas.style.cursor = ''
 }
+function clearRankInput(){
+  keys={};taps.reset();left=right=false;look.reset()
+}
+function cancelRank(){
+  if(rankSequence.blocked)rankPadGate.block()
+  rankSequence.cancel();view?.endRankVignette();show('rankup',false)
+}
+function startRank(){
+  if(!rankSequence.begin())return false
+  clearRankInput();rankPadGate.block();audio.suspend(true)
+  const frame=rankFrame(rankSequence.sample())
+  label($('rankName'),frame.name);label($('rankLevels'),`Nível ${frame.from}  →  Nível ${frame.to}`)
+  $('rankup').style.setProperty('--rank-color',frame.color||'var(--gold)')
+  $('rankup').style.setProperty('--rank-dark','0')
+  show('hud',false);show('sub',false);show('rankup')
+  view.beginRankVignette()
+  return true
+}
+function finishRank(){
+  if(!rankSequence.finish())return false
+  view.endRankVignette();show('rankup',false)
+  // Cancel the interrupted held action rather than fire it on release.
+  clearControls();rankPadGate.block();skipUntil=performance.now()+160
+  if(!rankSequence.blocked&&game&&!menu&&!building&&!film&&game.mode==='play'){
+    audio.suspend(false);show('hud');if(caption)show('sub')
+  }
+  return true
+}
+function interruptRank(){
+  if(!rankSequence.blocked)return false
+  cancelRank();clearControls()
+  if(game&&!menu&&!building)pause()
+  return true
+}
+$('rankSkip').onclick=finishRank
 function release() {
   lockOK = false
   clearControls()
@@ -165,6 +203,7 @@ function close() {
   clearControls()
 }
 function home() {
+  cancelRank()
   if (game) { game.save(); view?.campaignBridge?.dispose();if(view)view.campaignBridge=null; if(view?.bridgePrototype){view.bridgePrototype.dispose();view.bridgePrototype=null;view.scene=null};game.disposeMotion() }
   game = null
   film = null
@@ -527,14 +566,14 @@ function grimoire(back = resume) {
   const book = game.book
   modal(
     'Livro dos dons',
-    count(book.profile.points, 'memória disponível', 'memórias disponíveis'),
+    'Os dons evoluem durante a travessia',
     back,
     'wide grimoire',
   )
   paragraph(
     game.data.free
       ? 'Experimente todos os dons. Este perfil é independente da campanha.'
-      : 'A primeira prova de cada capítulo e cada estrela resgatada concedem uma memória. Cada evolução custa uma.',
+      : 'A prática bem-sucedida faz cada dom evoluir naturalmente. As memórias conquistadas continuam guardadas.',
   )
   const list = document.createElement('div')
   panel.append(list)
@@ -563,17 +602,9 @@ function grimoire(back = resume) {
         r.tip + ' · ' + r.cost + ' de mana · ' + r.cooldown.toLocaleString('pt-BR') + ' s'
       if (next) {
         const hint = document.createElement('small')
-        hint.textContent = 'Próximo nível · ' + next.tip
+        const practice = book.progress(id)
+        hint.textContent = 'Prática · ' + practice.earned + '/' + practice.need + ' · Próximo nível · ' + next.tip
         desc.append(hint)
-        const upgrade = button(
-          'Evoluir ' + gift.name,
-          () => {
-            if (game.improve(id)) grimoire(back)
-          },
-          false,
-          row,
-        )
-        upgrade.disabled = book.profile.points < 1
       }
     }
     list.append(row)
@@ -614,7 +645,7 @@ function stats(s) {
   )
 }
 function pause() {
-  if (!game || menu || building) return
+  if (!game || menu || building || rankSequence.blocked) return
   paused = true
   audio.suspend(true)
   game.save()
@@ -712,6 +743,7 @@ function toast(text, seconds = 2.6) {
   show('toast')
 }
 function dispatch(type, data) {
+  if(type==='abilityRankChanged'){const change=rankChange(data,gifts);if(change)rankSequence.enqueue(change);return}
   if (type === 'sound') audio.effect(...data)
   if (type === 'sparks') view.sparks(data)
   if (type === 'cast') {
@@ -738,12 +770,14 @@ function dispatch(type, data) {
     return
   }
   if (type === 'finish') {
+    cancelRank()
     if (view?.campaignBridge && game.i===0 && view.campaignBridge.begin()){audio.silence();caption=null;show('sub',false);return}
     if (game.i === 4 || game.i === 7) cinema(true)
     else game.advance()
   }
   if (type === 'level' && game) buildLevel().catch(loadError)
   if (type === 'dead') {
+    cancelRank()
     audio.silence()
     caption = null
     modal('Você caiu', game.region.name, null)
@@ -794,6 +828,7 @@ function dispatch(type, data) {
 }
 async function begin(data) {
   if (building) return
+  cancelRank()
   building = true
   close()
   clearControls()
@@ -824,6 +859,7 @@ function loadError(e) {
   button('Voltar', home, true)
 }
 async function buildLevel() {
+  cancelRank()
   building = true
   connectionIntro=null
   show('loading')
@@ -959,7 +995,7 @@ function hud(dt, now) {
   const fraction = p.charge || g.trial?.fraction || 0
   show('channel', fraction > 0)
   if (fraction) $('channel').firstElementChild.style.width = fraction * 100 + '%'
-  label($('giftCount'), g.book.profile.points ? ' · ' + g.book.profile.points : '')
+  label($('giftCount'), '')
   const b = g.boss
   audio.soundtrack(b?.awake ? 1 : g.i >= 4 ? 2 : 0)
   show('boss', !!b)
@@ -1019,7 +1055,7 @@ function hud(dt, now) {
   const elapsed = (now - levelStart) * 0.001
   const text =
     !g.data.free && elapsed < 6
-      ? 'Roda ou 1–9 para equipar · U para evoluir'
+      ? 'Roda ou 1–9 para equipar · U para consultar os dons'
       : elapsed < 8
         ? 'WASD  mover　·　Mouse  olhar　·　E  interagir　·　Shift  correr'
         : elapsed < 17
@@ -1062,13 +1098,22 @@ canvas.addEventListener(
   { passive: false },
 )
 function canPlay() {
-  return game && !building && !menu && !film && game.mode === 'play'
+  return game && !building && !menu && !film && !rankSequence.blocked && game.mode === 'play'
 }
 addEventListener('keydown', (e) => {
   const k = e.code
   // Ctrl/Meta/Alt chords belong to the browser, including Ctrl+W. Do not
   // consume their keydown or arm a gesture from them.
   if (browserShortcut(e) || document.querySelector('dialog[open]')) { taps.reset(); return }
+  if(rankSequence.blocked&&!menu){
+    if(['Space','Enter','Escape'].includes(k)&&!e.repeat){
+      e.preventDefault()
+      if(k==='Escape'&&rankSequence.active&&document.pointerLockElement===canvas)rankEscapeUntil=performance.now()+300
+      finishRank()
+    }
+    else if(k!=='F9')e.preventDefault()
+    clearRankInput();return
+  }
   if (k === 'F2' && !e.repeat) {
     e.preventDefault()
     if (game && !menu && !building) pause()
@@ -1199,7 +1244,7 @@ addEventListener('mouseup', (e) => {
   if (!e.button) left = false
   if (e.button === 2) {
     right = false
-    if (game) {
+    if (game&&!rankSequence.blocked) {
       game.loadout.reset()
       game.p.charge = 0
     }
@@ -1213,16 +1258,21 @@ document.onpointerlockchange = () => {
     }
     look.reset()
     lockOK = true
+  } else if(rankEscapeUntil>performance.now()){
+    rankEscapeUntil=0;lockOK=false
+  } else if(lockOK&&rankSequence.blocked){
+    lockOK=false;interruptRank()
   } else if (lockOK && canPlay()) {
     lockOK = false
     pause()
   }
 }
 addEventListener('blur', () => {
+  if(interruptRank())return
   clearControls()
   if (game && !menu && !building) pause()
 })
-document.addEventListener('visibilitychange',()=>{if(document.hidden)clearControls()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!interruptRank())clearControls()})
 addEventListener('pagehide', () => game?.save())
 let input, visible
 const application = {
@@ -1232,8 +1282,17 @@ const application = {
   resize: () => view?.resize(),
   prepare(dt, now) {
     pad.sample()
+    const rankPad=rankPadGate.sample(pad.down(7),pad.down(4))
     if (document.querySelector('dialog[open]')) {
       visible = false
+      return false
+    }
+    if(rankSequence.blocked&&game&&!building&&!menu&&!film&&game.mode==='play'){
+      if(document.hidden){visible=false;return false}
+      visible=true
+      if(!rankSequence.active)startRank()
+      else if(pad.pressed(0)||pad.pressed(1)||pad.pressed(9)){finishRank();visible=false}
+      else rankSequence.advance(dt)
       return false
     }
     if ((menu || !game) && !building) pad.menu()
@@ -1246,7 +1305,7 @@ const application = {
           storeSettings()
         }
         if (pad.pressed(14) || pad.pressed(15)) selectSlot(0, pad.pressed(14) ? -1 : 1)
-        if (pad.pressed(7) && !pad.down(4)) game.action('primary')
+        if (!rankPad.blocked && pad.pressed(7) && !rankPad.secondary) game.action('primary')
         if (pad.pressed(5)) game.view.side *= -1
         for (const [i, cmd] of [
           [0, 'jump'],
@@ -1272,8 +1331,8 @@ const application = {
         x: pad.x + (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0),
         z: pad.z + (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0),
         run: pad.down(10) || keys.ShiftLeft || keys.ShiftRight,
-        primary: game.p.equipped === 'sword' && (pad.down(7) || left),
-        secondary: pad.down(4) || right,
+        primary: game.p.equipped === 'sword' && (rankPad.primary || left),
+        secondary: rankPad.secondary || right,
         look: pad.look + (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0),
         tilt: pad.tilt + (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0),
       }
@@ -1301,6 +1360,15 @@ const application = {
     },
   }),
   render(dt, now) {
+    if(rankSequence.blocked&&!menu){
+      if(visible&&rankSequence.active&&!document.hidden){
+        const frame=rankFrame(rankSequence.sample())
+        $('rankup').style.setProperty('--rank-dark',String(frame.darkness))
+        view.drawRankVignette(frame)
+        if(frame.done)finishRank()
+      }
+      return
+    }
     if (paused && !building) view?.display.prepareProbe()
     if (visible && game && !building) {
       audio.weather?.(game.climate.state)
@@ -1324,6 +1392,8 @@ if (__TEST__)
     get film() {
       return film
     },
+    get rankVignette(){return rankFrame(rankSequence.sample())},
+    get rankQueued(){return rankSequence.blocked},
     audio,
     begin,
     settings,
