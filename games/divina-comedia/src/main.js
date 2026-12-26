@@ -816,6 +816,7 @@ async function buildLevel() {
   if (jobs) await prepare(jobs)
   if (!game.data.free) cinema()
   view.draw(0.016, film)
+  if (view.display.probesEnabled) await view.display.loadProbes()
   requestAnimationFrame(() => {
     building = false
     show('loading', false)
@@ -1245,6 +1246,7 @@ const application = {
     return canPlay()
   },
   render(dt, now) {
+    if (paused && !building) view?.display.prepareProbe()
     if (visible && game && !building) {
       audio.weather?.(game.climate.state)
       monitor.mark('áudio')

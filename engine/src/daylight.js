@@ -202,9 +202,22 @@ function hook(mat, uniforms, high, beam) {
         )
       shader.fragmentShader = 'varying vec4 canopy;\n' + shader.fragmentShader
     }
+    // r186 clamps outside a single grid. Fade to the original hemisphere at
+    // its faces and replace only that fill, preserving direct and baked lights.
+    shader.fragmentShader = 'uniform float probeWeight;\n' + shader.fragmentShader
     const getLight = 'getDirectionalLightInfo( directionalLight, directLight );'
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin)
+      .replace('#if ( NUM_HEMI_LIGHTS > 0 )', `
+        #ifdef USE_LIGHT_PROBES_GRID
+          vec3 beforeHemisphere = irradiance;
+        #endif
+        #if ( NUM_HEMI_LIGHTS > 0 )`)
+      .replace('irradiance += getLightProbeGridIrradiance( probeWorldPos, probeWorldNormal );', `
+        vec3 giFaceDistance = min(probeWorldPos-probesMin, probesMax-probeWorldPos)/(probesMax-probesMin);
+        float giBlend = probeWeight*smoothstep(0.,.18,min(giFaceDistance.x,min(giFaceDistance.y,giFaceDistance.z)));
+        irradiance = mix(irradiance, beforeHemisphere +
+          getLightProbeGridIrradiance(probeWorldPos, probeWorldNormal), giBlend);`)
       .replace(
         'getPointLightInfo( pointLight, geometryPosition, directLight );',
         `
@@ -349,6 +362,7 @@ export function daylight(
   const vp = shadow.matrix
   const pixel = new T.Vector2()
   const uniforms = {
+    probeWeight: { value: 0 },
     solarVP: { value: vp },
     solarDepth: { value: depth },
     solarBias: { value: 1.1 / (size * 4) },
@@ -596,6 +610,7 @@ export function daylight(
     },
     dispose() {
       if (skies.get(scene) !== rig) return
+      rig.indirect?.dispose()
       skies.delete(scene)
       scene.remove(sun, hemisphere)
       for (const restore of patched.values()) restore()

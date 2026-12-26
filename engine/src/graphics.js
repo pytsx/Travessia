@@ -1,3 +1,5 @@
+import { createIndirectLighting } from './indirect.js'
+export { createIndirectLighting }
 import { monitor } from './diagnostics.js'
 import { profiler, framePanel } from './performance.js'
 import { resolution } from './resolution.js'
@@ -24,6 +26,7 @@ export class Display {
     })
     this.backend = 'webgl2'
     const flags = new URLSearchParams(globalThis.location?.search)
+    this.probesEnabled = flags.get('gi') === '1'
     if (flags.get('fps') === '1') this.panel = framePanel(canvas)
     if (flags.get('profile') === '1' || flags.get('fps') === '1')
       this.profile = profiler(this.gl.getContext())
@@ -69,6 +72,29 @@ export class Display {
     }
     if (this.scale < 1) this.resize()
     return !!this.post
+  }
+  updateProbes(scene, state, observer, safe = false) {
+    if (!this.probesEnabled) return
+    if (scene !== this.probeScene) {
+      this.probes?.dispose()
+      this.probeScene = scene
+      this.probes = createIndirectLighting(scene, this, { enabled: true })
+    }
+    this.probeState = state
+    this.probeCenter = observer
+    this.probes.update({ rain: state.rain, day: state.day, safe }, observer)
+    monitor.event('sondas', { ...this.probes.stats })
+  }
+  prepareProbe() {
+    if (this.probes && !this.probes.stats.active) this.updateProbes(this.probeScene, this.probeState, this.probeCenter, true)
+  }
+  async loadProbes() {
+    const current = this.probes
+    while (current && current === this.probes && ['pending', 'baking'].includes(current.stats.status)) {
+      this.prepareProbe()
+      if (current.stats.status !== 'baking') break
+      await new Promise(requestAnimationFrame)
+    }
   }
   // Execute real depth, mirror and color draws before play. compileAsync alone
   // cannot warm driver pipelines specialized by attachment format.
@@ -159,6 +185,8 @@ export class Display {
     return this.present(scene, undefined, undefined, camera)
   }
   dispose() {
+    this.probes?.dispose()
+    this.probeScene = this.probeState = this.probeCenter = this.probes = null
     this.gl.domElement.removeEventListener('webglcontextrestored', this.onRestore)
     this.post?.dispose()
     this.profile?.dispose()

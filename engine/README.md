@@ -224,3 +224,7 @@ O motor exporta `AbilityBook` e `Channel` de `@travessia/engine`. As definiçõe
 `cast(id, tempoDeSimulação, recursoDisponível, aplicar)` só inicia a recarga se a habilidade estiver liberada, houver saldo e o efeito retornar verdadeiro. A aplicação desconta o custo da especificação retornada. O retorno nulo indica rejeição. `remaining(id, tempoDeSimulação)` alimenta o HUD. Recargas e canais são transitórios e ficam suspensos ao pausar a simulação.
 
 `channel.update(alvo, dt, duração)` retorna uma fração até 1. Passe o mesmo alvo enquanto a condição persistir e nulo na interrupção. Trocar de alvo reinicia o intervalo. A aplicação confirma o efeito quando a fração chega a 1 e encerra o canal. [Exemplo de uso em uma campanha](../games/divina-comedia/src/provas.js).
+
+## Iluminação indireta experimental
+
+A opção `?gi=1` ativa sondas locais na Divina Comédia, no Titanic e em Aurora. Para comparar, reabra o mesmo HTML sem esse parâmetro. Consulte [o contrato, as imagens e os limites da validação](gi/README.md).

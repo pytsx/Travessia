@@ -175,7 +175,16 @@ function hud(v) {
   ].join('\n')
   radar()
 }
-function start(v) {
+async function start(v) {
+  if (v.display.probesEnabled) {
+    v.render(first, look, pitch, 0)
+    while (v.stream.backlog) {
+      await new Promise(requestAnimationFrame)
+      v.stream.update(s.hero)
+    }
+    v.render(first, look, pitch, 0)
+    await v.display.loadProbes()
+  }
   monitor.reset('aurora')
   mount({
     apiVersion: 1,
@@ -197,7 +206,7 @@ function start(v) {
       },
     ],
     render(dt, now) {
-      if (paused) return
+      if (paused) return v.display.prepareProbe()
       monitor.event('carga', [s.people.length, s.cars.length, s.rain, s.night])
       v.render(first, look, pitch, dt)
       if (now - hudAt > 200) {
