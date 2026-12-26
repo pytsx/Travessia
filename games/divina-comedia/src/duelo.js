@@ -31,7 +31,6 @@ export class Duel {
   enter(g, b) {
     this.started = true
     this.turn = 0
-    this.nodes.length = 0
     this.exposed = 0
     b.wind = b.swing = 0
     b.wait = 1
@@ -39,6 +38,7 @@ export class Duel {
     const [, line] = this.stages[b.phase - 1]
     if (b.phase > 1) {
       this.cancel(g, b)
+      this.nodes.length = 0
       b.speed *= 1.13
       b.stun = 1
       b.frozenUntil = b.boundUntil = 0
@@ -92,7 +92,7 @@ export class Duel {
     } else {
       this.breakGuard(g, b, 'Espelho invertido', 2.6)
       g.tether(b, 'bolt', node)
-      g.damage(b, 34, 'magia', 'return')
+      g.damage(b, 56, 'magia', 'return')
     }
   }
   cancel(g, b) {
@@ -100,7 +100,7 @@ export class Duel {
     this.rings.length = 0
     g.warnings = g.warnings.filter((w) => w.from !== b)
     // A hit may transition the boss inside the game's projectile filter.
-    for (const shot of g.shots) if (shot.from === b) shot.life = 0
+    for (const shot of g.shots) if (shot.from === b || this.nodes.includes(shot.from)) shot.life = 0
   }
   breakGuard(g, b, label, duration) {
     this.cancel(g, b)
@@ -194,7 +194,7 @@ export class Duel {
       for (const n of this.nodes) {
         if (!n.used) fire(n, g.p)
         else if (g.canSee(n, b)) {
-          g.shoot(n, b, 'holy', 12)
+          g.shoot(n, b, 'holy', 28)
           g.sparks(n, 'holy', 10)
         }
       }
@@ -220,7 +220,13 @@ export class Duel {
       case 'bolt':
         p.energy = Math.max(0, p.energy - 22)
         break
-      case 'heal':
+      case 'heal': {
+        // Never restore a previous stage, even if several mirrors hit.
+        const b = shot.from
+        b.hp = Math.min((b.max * (4 - b.phase)) / 3, b.hp + 18)
+        g.sparks(b, 'holy', 15)
+        break
+      }
       case 'ward':
       case 'drain':
         p.mana = Math.max(0, p.mana - 13)
@@ -244,7 +250,14 @@ export class Duel {
   }
   hint(g, b) {
     if (!this.started) return this.frost ? 'Geada + Brasa' : 'Alterne espada e magia'
-    if (this.exposed > g.time) return 'Vulnerável · ' + Math.ceil(this.exposed - g.time) + ' s'
+    if (this.exposed > g.time) {
+      const left = Math.ceil(this.exposed - g.time)
+      return (
+        (this.frost && b.frozenUntil > g.time ? 'Brasa (2) · vulnerável por ' : 'Vulnerável · ') +
+        left +
+        ' s'
+      )
+    }
     if (this.pending) return 'Cópia de ' + gifts[this.pending.mark].name + ' · apare ou use Véu'
     if (this.rings.some((w) => !w.passed)) return 'Salte (Espaço) ou esquive (C)'
     if (this.frost) {
@@ -253,7 +266,8 @@ export class Duel {
         return 'Ative um grilhão (E) ou use Geada + Brasa'
       return b.phase === 3 ? 'Duas ondas · prepare a esquiva' : 'Saia das fissuras · Geada + Brasa'
     }
-    if (b.phase >= 2 && this.nodes.some((n) => !n.used)) return 'Inverta os espelhos dourados com E'
+    if (b.phase >= 2 && this.nodes.some((n) => !n.used))
+      return 'Resiste à ' + b.armor + ' · inverta os espelhos (E)'
     return 'Resiste à ' + b.armor + ' · Laço + Raio'
   }
 }

@@ -29,7 +29,7 @@ A barra tem três segmentos. A cada virada, o chefe cancela os ataques anteriore
 | II | A couraça absorve 52% do dano. Feche um grilhão para dissipar as ondas e congelar o chefe por 3,5 s. Aproveite para acertar Brasa. | Inverta um espelho para cancelar a cópia e ferir o Eco. Nas próximas salvas ele dispara contra o chefe se houver linha de visão. |
 | III | Duas ondas partem do mesmo ponto. Pule com Espaço e esquive com C. O grilhão ou a ruptura também interrompem as ondas. | Saia da marca violeta, evite o leque e use Laço (4) seguido de Raio (7) para romper a defesa. Outra opção é devolver o projétil com um aparo perfeito de espada ou Véu carregado. |
 
-O Eco guarda o último dom lançado com sucesso quando começa a preparar o ataque. Trocar de slot durante a preparação não altera essa salva. Brasa abre um leque, Geada desacelera, Laço atrai, Vendaval empurra, Raio drena energia e as cópias de Alento, Véu ou Eclipse consomem mana. No modo livre, escolha Cócito ou Esferas no atlas para treinar sem cumprir as etapas da campanha.
+O Eco guarda o último dom lançado com sucesso quando começa a preparar o ataque. Trocar de slot durante a preparação não altera essa salva. Brasa abre um leque, Geada desacelera, Laço atrai, Vendaval empurra, Raio drena energia e Alento cura o Eco dentro da fase atual. As cópias de Véu ou Eclipse consomem mana. No modo livre, escolha Cócito ou Esferas no atlas para treinar sem cumprir as etapas da campanha.
 
 ## Jogar no Windows
 

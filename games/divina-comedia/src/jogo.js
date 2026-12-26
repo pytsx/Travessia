@@ -50,8 +50,8 @@ const profile = {
   loba: [64, 4.1, 12],
   guarda: [90, 2.45, 15],
   arauto: [66, 2.25, 10],
-  Carcereiro: [430, 2.4, 24],
-  Eco: [560, 2.9, 23],
+  Carcereiro: [1320, 2.4, 24],
+  Eco: [1380, 2.9, 23],
 }
 function actor(kind, x, z, r = 0.39) {
   return {

@@ -37,8 +37,8 @@ test('Ataques, aparo na janela inicial, resistência e segunda fase', () => {
   g.load(6)
   const boss = g.boss
   g.damage(boss, 100, 'espada')
-  assert.equal(boss.hp, 537)
-  g.damage(boss, 280, 'magia')
+  assert.equal(boss.hp, boss.max - 23)
+  g.damage(boss, boss.max / 3, 'magia')
   assert.equal(boss.phase, 2)
 })
 test('Nenhum alvo obrigatório bloqueado. Colisão com deslocamento rápido', () => {

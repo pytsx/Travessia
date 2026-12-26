@@ -125,3 +125,19 @@ test('Aparo de um disparo lateral usa a direção do espelho e devolve o golpe a
   g.projectiles(0.3)
   assert.ok(d.exposed > g.time)
 })
+test('O Alento copiado cura o Eco sem recuperar segmentos perdidos e sem curar em caso de bloqueio', () => {
+  for (const defend of [true, false]) {
+    const { g, b, d } = arena(6, 2)
+    b.hp -= 6
+    const hp = b.hp
+    d.reprise = 'heal'
+    d.plan(g, b)
+    g.time += 1.5
+    d.tick(g, b, 0.01)
+    g.shots = g.shots.filter((s) => s.origin === b)
+    if (defend) g.p.wardUntil = g.time + 1
+    g.projectiles(0.5)
+    assert.equal(b.hp, defend ? hp : (b.max * 2) / 3)
+    assert.equal(b.phase, 2)
+  }
+})
