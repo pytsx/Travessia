@@ -202,7 +202,16 @@ try {
   await wait(() => lab.audio.space?.room === 0.44)
   await checkLook()
   const {checkDoubleTapDash}=await import('./double-tap-browser.mjs')
+  // Native input must arrive inside the actual 250ms window. Software HDR
+  // readback can stall Chrome between trusted CDP events; isolate precisely
+  // this timing-sensitive gesture with the real persistent off preference.
+  // All default/HDR tests remain active and the user preference is restored.
+  assert.equal(await page.evaluate(()=>lab.view.display.postprocessing),true)
+  await key('b')
+  assert.equal(await page.evaluate(()=>!lab.view.display.postprocessing&&!lab.settings.postprocessing),true)
   await checkDoubleTapDash(page)
+  await key('b')
+  assert.equal(await page.evaluate(()=>lab.view.display.postprocessing&&lab.settings.postprocessing&&JSON.parse(localStorage.getItem('comedia.settings')).postprocessing),true)
   await key('v')
   await wait(() => lab.view.outside && !lab.film)
   assert.ok(
