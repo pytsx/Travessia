@@ -387,7 +387,8 @@ try {
   await checkDuel('Galeria de espelhos')
   await checkSwordContact(page)
   const {checkRankVignette}=await import('./rank-vignette-browser.mjs')
-  await checkRankVignette(page)
+  await checkRankVignette(page,undefined,{id:'ice',third:true})
+  await checkRankVignette(page,undefined,{id:'fire',third:false})
   assert.deepEqual(issues, [])
   console.log('Diálogo, pausa, retorno, atlas, perfis, chefes e magia offline OK')
 } finally {

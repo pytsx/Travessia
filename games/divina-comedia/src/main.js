@@ -11,11 +11,11 @@ import { View } from './render.js'
 import { unlockChapters, gifts, starters } from './dons.js'
 import { tactics } from './sombras.js'
 import { Game } from './jogo.js'
-import { custom, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
+import { custom, campaign, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
 import { fresh, clean, key, remember, save, memory, count } from './memoria.js'
 import { recordings } from './falas.js'
 import { AudioDirector } from './audio.js'
-import { createRankSequence, rankChange, rankFrame, createRankInputGate } from './rank-vignette.js'
+import { createRankSequence, rankChange, rankFrame, createRankInputGate, createRankPresentationClock } from './rank-vignette.js'
 import { postprocessingPreference, setPostprocessingPreference } from './settings.js'
 
 const $ = (id) => document.getElementById(id)
@@ -32,6 +32,7 @@ for (const [k, src] of Object.entries({ cover, sky: skyURI, cast: castURI }))
 $('crest').innerHTML = crest
 $('expand').innerHTML = icon('expand')
 $('sigil').innerHTML = icon('soul')
+const bridgeMode = __TEST__ && new URLSearchParams(location.search).get('bridgePrototype') === '1'
 const testChapter = $('travessia-studio-start')?.textContent
 const studioChapter = testChapter == null ? -1 : Number(testChapter)
 const studioTest = Number.isInteger(studioChapter) && studioChapter >= 0 && studioChapter < regions.length
@@ -61,6 +62,7 @@ let game = null,
   paused = false,
   skipUntil = 0,
   lockOK = false
+let connectionIntro=null
 let caption = null,
   notice = 0,
   levelStart = 0,
@@ -72,7 +74,8 @@ let keys = {},
 const canvas = $('world'),
   panel = $('panel')
 const pad = controller()
-const rankSequence = createRankSequence(),rankPadGate=createRankInputGate()
+const rankSequence = createRankSequence()
+const rankPresentationClock=createRankPresentationClock(),rankPadGate=createRankInputGate()
 let rankEscapeUntil=0
 const taps=keyboardDoubleTap(gameSpec.input.doubleTap)
 const dashKeys=Object.keys(gameSpec.input.doubleTap.bindings).map(code=>code.slice(-1))
@@ -138,24 +141,37 @@ function clearControls() {
 function clearRankInput(){
   keys={};taps.reset();left=right=false;look.reset()
 }
+let rankReturnAnimation=null
+function clearRankReturn(){rankReturnAnimation?.cancel();rankReturnAnimation=null;show('rankReturn',false)}
 function cancelRank(){
+  rankPresentationClock.reset()
+  clearRankReturn()
   if(rankSequence.blocked)rankPadGate.block()
   rankSequence.cancel();view?.endRankVignette();show('rankup',false)
 }
-function startRank(){
+function startRank(now){
   if(!rankSequence.begin())return false
+  rankPresentationClock.reset(now)
+  clearRankReturn()
   clearRankInput();rankPadGate.block();audio.suspend(true)
   const frame=rankFrame(rankSequence.sample())
   label($('rankName'),frame.name);label($('rankLevels'),`Nível ${frame.from}  →  Nível ${frame.to}`)
   $('rankup').style.setProperty('--rank-color',frame.color||'var(--gold)')
   $('rankup').style.setProperty('--rank-dark','0')
+  $('rankup').style.setProperty('--rank-cut','1')
   show('hud',false);show('sub',false);show('rankup')
   view.beginRankVignette()
   return true
 }
 function finishRank(){
   if(!rankSequence.finish())return false
+  rankPresentationClock.reset()
   view.endRankVignette();show('rankup',false)
+  clearRankReturn()
+  if(!rankSequence.blocked){
+    show('rankReturn');const animation=rankReturnAnimation=$('rankReturn').animate([{opacity:1},{opacity:0}],{duration:180,easing:'ease-out'})
+    animation.onfinish=()=>{if(rankReturnAnimation===animation){rankReturnAnimation=null;show('rankReturn',false)}}
+  }
   // Cancel the interrupted held action rather than fire it on release.
   clearControls();rankPadGate.block();skipUntil=performance.now()+160
   if(!rankSequence.blocked&&game&&!menu&&!building&&!film&&game.mode==='play'){
@@ -204,7 +220,7 @@ function close() {
 }
 function home() {
   cancelRank()
-  if (game) { game.save(); game.disposeMotion() }
+  if (game) { game.save(); view?.campaignBridge?.dispose();if(view)view.campaignBridge=null; if(view?.bridgePrototype){view.bridgePrototype.dispose();view.bridgePrototype=null;view.scene=null};game.disposeMotion() }
   game = null
   film = null
   paused = false
@@ -548,6 +564,7 @@ const items = [
   ['Opções', 'tune', () => options(home)],
   ['Créditos', 'book', credits],
 ]
+if (bridgeMode) items.splice(0,2,['Prévia · ponte contínua','compass',()=>begin(fresh('Dante · piloto',true))])
 if (studioTest) items.unshift(['Jogar capítulo', 'sword', () => {
   const data = fresh('Dante')
   data.chapter = studioChapter
@@ -762,11 +779,19 @@ function dispatch(type, data) {
     )
   }
   if (type === 'nova') view.burst(data)
-  if (type === 'save') saved = custom || studioTest ? true : save(data)
+  if (type === 'save') saved = custom || studioTest || bridgeMode ? true : save(data)
   if (type === 'toast') toast(data)
   if (type === 'say') say(data.line, data.face)
   if (type === 'dialog') dialogue(data)
   if (type === 'atlas') openAtlas()
+  if(type==='connection-start'){audio.silence();caption=null;show('sub',false);toast('Atravesse a ponte · vença as sombras');return}
+  if(type==='connection-arrival'){
+    toast('Aqueronte · atravesse o rio e procure Caronte')
+    // The original introduction plays in the live world, never teleports the camera.
+    say(game.region.scene[0],0)
+    connectionIntro={line:game.region.scene[1],at:game.time+recordings[game.region.scene[0]][2]}
+    return
+  }
   if (type === 'finish') {
     cancelRank()
     if (game.i === 4 || game.i === 7) cinema(true)
@@ -785,8 +810,8 @@ function dispatch(type, data) {
     button(
       'Retomar o capítulo',
       () => {
-        game.load(game.i)
-        game.save()
+        if(bridgeMode) {view.bridgePrototype.restore().then(()=>{close();show('hud');lock()}).catch(loadError)}
+        else {view?.campaignBridge?.dispose();if(view)view.campaignBridge=null;game.load(game.i);game.save()}
       },
       true,
     )
@@ -858,6 +883,7 @@ function loadError(e) {
 async function buildLevel() {
   cancelRank()
   building = true
+  connectionIntro=null
   show('loading')
   paused = false
   close()
@@ -872,11 +898,18 @@ async function buildLevel() {
   show('hud', false)
   show('movie', false)
   audio.soundtrack(game.i >= 4 ? 2 : 0)
-  await game.prepareMotion()
-  const jobs = view.build(game, true)
-  if (jobs) await prepare(jobs)
-  if (studioTest) game.mode = 'play'
-  else if (!game.data.free) cinema()
+  if(bridgeMode) await (await import('./bridge-prototype.js')).buildBridgePrototype(view,game)
+  else {
+    view.campaignBridge?.dispose();view.campaignBridge=null
+    const connection = !custom && !campaign && !studioTest && game.i===0 && !game.data.free ? await import('./campaign-bridge.js') : null
+    const prepared = connection?.prepareFirstLink(game)
+    await game.prepareMotion()
+    const jobs = view.build(game, true)
+    if (jobs) await prepare(jobs)
+    if(prepared){view.campaignBridge=await connection.attachFirstLink(view,game,prepared); const saved=connection.readFirstLink(game.data); if(saved&&view.campaignBridge.begin(saved)){show('hud');game.mode='play'}}
+    if (studioTest) game.mode = 'play'
+    else if (!game.data.free && !view.campaignBridge?.active) cinema()
+  }
   view.draw(0.016, film)
   if (view.display.probesEnabled) await view.display.loadProbes()
   requestAnimationFrame(() => {
@@ -1277,11 +1310,11 @@ const application = {
       return false
     }
     if(rankSequence.blocked&&game&&!building&&!menu&&!film&&game.mode==='play'){
-      if(document.hidden){visible=false;return false}
+      if(document.hidden){rankPresentationClock.reset();visible=false;return false}
       visible=true
-      if(!rankSequence.active)startRank()
+      if(!rankSequence.active)startRank(now)
       else if(pad.pressed(0)||pad.pressed(1)||pad.pressed(9)){finishRank();visible=false}
-      else rankSequence.advance(dt)
+      else rankSequence.advance(rankPresentationClock.sample(now))
       return false
     }
     if ((menu || !game) && !building) pad.menu()
@@ -1336,7 +1369,12 @@ const application = {
       step(dt) {
         const hp = game.p.hp,
           hit = game.p.hit
+        view.bridgePrototype?.update()
+        view.campaignBridge?.update(canPlay())
         game.tick(dt, input)
+        if(connectionIntro&&game.i===1&&game.time>=connectionIntro.at){say(connectionIntro.line,0);connectionIntro=null}
+        view.bridgePrototype?.update()
+        view.campaignBridge?.update(canPlay())
         if (game.p.hp < hp) pad.pulse(0.8, 175)
         else if (game.p.hit > hit) pad.pulse(0.35)
         return canPlay()
@@ -1348,6 +1386,7 @@ const application = {
       if(visible&&rankSequence.active&&!document.hidden){
         const frame=rankFrame(rankSequence.sample())
         $('rankup').style.setProperty('--rank-dark',String(frame.darkness))
+        $('rankup').style.setProperty('--rank-cut',String(frame.fade))
         view.drawRankVignette(frame)
         if(frame.done)finishRank()
       }

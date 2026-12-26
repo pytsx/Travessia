@@ -95,7 +95,7 @@ export function dispose(root, shared = new Set()) {
       }
     if (o.shadow) free.add(o.shadow)
   })
-  for (const r of free) r.dispose()
+  for (const r of free) if (!shared.has(r)) r.dispose()
 }
 // Each section has its own beam and sheer, tapering to a narrow stem.
 export function hullGeometry(l, b, bottom, top) {
