@@ -67,11 +67,11 @@ export function laboratory() {
     if (busy) return
     busy = true
     try {
-      await view.prepareActor()
+      await Promise.all([view.prepareActor(), player.prepare()])
       if (!active) return
       pending = undefined
       view.beginPlayer(field)
-      player.enter(sim.colliders())
+      player.enter(sim.colliders(), field)
       setRunning(true)
       $('tools').hidden = true
       $('exit-player').hidden = false

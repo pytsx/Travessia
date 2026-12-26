@@ -1,0 +1,135 @@
+// Rapier is initialized once per application. Worlds own their colliders and
+// must be disposed on map change. Public positions are feet-relative-to-field.
+import R from '@dimforge/rapier3d-compat'
+import { clamp } from './physics.js'
+
+let ready
+export const prepareCharacters = () => (ready ??= R.init())
+
+// Match terrainGrid's diagonal exactly. For application-specific surfaces
+// (e.g. a bridge), sample its authoritative walkable height instead.
+function surface(field, extent, resolution) {
+  const stride = resolution + 1
+  // Rapier stores heightfield columns in X, rows in Z. Its diagonal
+  // matches terrainGrid's (verified by an asymmetric cell regression).
+  const heights = new Float32Array(stride * stride)
+  for (let i = 0; i <= resolution; i++)
+    for (let j = 0; j <= resolution; j++)
+      heights[i * stride + j] = field.height(
+        (2 * extent * i) / resolution - extent,
+        (2 * extent * j) / resolution - extent,
+      )
+  return R.ColliderDesc.heightfield(resolution, resolution, heights,
+    { x: 2 * extent, y: 1, z: 2 * extent }, R.HeightFieldFlags.FIX_INTERNAL_EDGES)
+}
+
+export function characterWorld(field, {
+  extent = field.step * field.resolution / 2,
+  resolution = field.resolution,
+  bounds = { x: extent, z: extent },
+  height = 1.8, maxStep = 0.28, snap = 0.16,
+  acceleration = 9.81, jumpSpeed = 5.2,
+  splitSupport = false,
+} = {}) {
+  const world = new R.World({ x: 0, y: -acceleration, z: 0 })
+  world.createCollider(surface(field, extent, resolution))
+  const offset = 0.015
+  const controller = world.createCharacterController(offset)
+  controller.enableAutostep(maxStep, 0.15, false)
+  controller.enableSnapToGround(snap)
+  controller.setMaxSlopeClimbAngle(Math.PI / 4)
+  controller.setMinSlopeSlideAngle(Math.PI / 4)
+  const probe = world.createCollider(R.ColliderDesc.capsule(height / 2 - 0.36, 0.36).setSensor(true))
+  const objects = new Map(), contacts = new Map()
+  let dirty = true, disposed = false
+  function sync(solids) {
+    const seen = new Set()
+    for (const o of solids) {
+      const id = o.id ?? o
+      seen.add(id)
+      const dimensions = [Math.round((o.top - o.bottom) * 1e5), o.r, o.halfX, o.halfZ, o.shape].join('/')
+      const signature = [o.x, o.z, o.bottom, o.yaw, dimensions].join('/')
+      const old = objects.get(id)
+      if (old?.signature === signature) continue
+      const angle = o.yaw || 0
+      const position = { x: o.x, y: (o.bottom + o.top) / 2, z: o.z }
+      const rotation = { x: 0, y: Math.sin(angle / 2), z: 0, w: Math.cos(angle / 2) }
+      if (old?.dimensions === dimensions) {
+        old.signature = signature
+        old.collider.setTranslation(position)
+        old.collider.setRotation(rotation)
+        dirty = true
+        continue
+      }
+      if (old) {
+        contacts.delete(old.collider.handle)
+        world.removeCollider(old.collider, false)
+      }
+      const half = Math.max(0.005, (o.top - o.bottom) / 2)
+      const desc = o.halfX && o.halfZ
+        ? R.ColliderDesc.cuboid(o.halfX, half, o.halfZ)
+        : o.shape === 'ball' ? R.ColliderDesc.ball(o.r) : R.ColliderDesc.cylinder(half, o.r)
+      const collider = world.createCollider(desc
+        .setTranslation(position.x, position.y, position.z).setRotation(rotation))
+      objects.set(id, { signature, dimensions, collider })
+      contacts.set(collider.handle, id)
+      dirty = true
+    }
+    for (const [id, old] of objects)
+      if (!seen.has(id)) {
+        contacts.delete(old.collider.handle)
+        world.removeCollider(old.collider, false)
+        objects.delete(id)
+        dirty = true
+      }
+    if (dirty) {
+      // Refit broadphase only when geometry changes, not once per character.
+      world.step()
+      dirty = false
+    }
+  }
+  function step(body, dt, { dx = body.vx * dt, dz = body.vz * dt, jump = false, onContact } = {}) {
+    if (disposed || !(dt > 0)) return
+    const x = body.x, z = body.z
+    const feet = field.height(x, z) + body.y + (splitSupport ? body.support || 0 : 0)
+    const r = Math.min(height * 0.49, body.r)
+    if (probe.radius() !== r) {
+      probe.setRadius(r)
+      probe.setHalfHeight(height / 2 - r)
+    }
+    const wasGrounded = body.grounded ?? body.y === 0
+    if (jump && wasGrounded) body.vy = jumpSpeed
+    const deltaY = ((body.vy || 0) - acceleration * dt / 2) * dt
+    body.vy = (body.vy || 0) - acceleration * dt
+    probe.setTranslation({ x, y: feet + height / 2 + offset, z })
+    controller.computeColliderMovement(probe, { x: dx, y: deltaY, z: dz }, R.QueryFilterFlags.EXCLUDE_SENSORS)
+    const m = controller.computedMovement()
+    if (onContact) {
+      const hit = new Set()
+      for (let i = 0; i < controller.numComputedCollisions(); i++) {
+        const c = controller.computedCollision(i), id = contacts.get(c.collider?.handle)
+        if (id == null || hit.has(id)) continue
+        const speed = Math.max(0, -(dx * c.normal1.x + dz * c.normal1.z) / dt)
+        if (speed > 0.05) {
+          hit.add(id)
+          onContact(id, -c.normal1.x * speed, -c.normal1.z * speed)
+        }
+      }
+    }
+    body.x = clamp(x + m.x, -bounds.x + r, bounds.x - r)
+    body.z = clamp(z + m.z, -bounds.z + r, bounds.z - r)
+    body.grounded = controller.computedGrounded() && deltaY <= 0
+    if (body.grounded || (deltaY > 0 && m.y < deltaY - 0.001)) body.vy = 0
+    const relative = feet + m.y - field.height(body.x, body.z)
+    body.support = body.grounded ? relative : 0
+    body.y = splitSupport && body.grounded ? 0 : relative
+    body.moving = Math.hypot(body.x - x, body.z - z) / dt
+    if (body.moving > 0.01) body.travel = Math.atan2(body.x - x, z - body.z)
+  }
+  return { sync, step, dispose() {
+    if (disposed) return
+    disposed = true
+    world.removeCharacterController(controller)
+    world.free()
+  } }
+}

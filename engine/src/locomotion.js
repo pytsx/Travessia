@@ -7,6 +7,12 @@ const tau = Math.PI * 2
 // One distance clock for idle, walk and run. Both source clips start with
 // left heel strike, but their double-support and flight intervals differ.
 export class Gait {
+  constructor({ walkLength = 1.46, runLength = 3.45, runContact = 0.21 } = {}) {
+    this.walkLength = walkLength
+    this.runLength = runLength
+    this.runContact = runContact
+  }
+  get length() { return mix(this.walkLength, this.runLength, this.run) }
   phase = 0
   speed = 0
   lean = 0
@@ -32,7 +38,7 @@ export class Gait {
     const reset =
       !Number.isFinite(distance) || distance > Math.max(1.2, speed * dt * 3) || dt > 0.22
     // If animation is throttled, the last rendered position is authoritative.
-    const length = mix(1.46, 3.45, this.run)
+    const length = this.length
     const step =
       reset || body.grounded === false ? 0 : distance || (body.travel == null ? speed * dt : 0)
     if (step) this.phase = (this.phase + 1 + (this.direction * step) / length) % 1
@@ -74,7 +80,7 @@ export class Gait {
   }
   contact(side) {
     const u = (this.phase + (side === 0 ? 0 : 0.5)) % 1
-    const end = mix(0.49, 0.21, this.run)
+    const end = mix(0.49, this.runContact, this.run)
     return mix(1 - this.pivot, smooth(u, 0, 0.06) * (1 - smooth(u, end - 0.09, end)), this.move)
   }
 }
@@ -124,7 +130,7 @@ export function limbSolver() {
         2.42,
       )
       const last = jointState.flexion ?? desired
-      const bend = (jointState.flexion = Math.max(desired, last - 28 * dt))
+      const bend = (jointState.flexion = clamp(desired, last - 22 * dt, last + 22 * dt))
       d = Math.sqrt(upper * upper + lower * lower + 2 * upper * lower * Math.cos(bend))
       target.copy(origin).addScaledVector(axis, d)
     }

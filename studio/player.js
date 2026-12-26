@@ -1,18 +1,17 @@
+import { characterWorld, prepareCharacters } from '@travessia/engine/character-controller'
 import {
-  stepCharacter,
   blocked,
   humanoidBody,
   locomotion,
   rotateView,
   terrainPace,
 } from '@travessia/engine'
-import { extent } from './world.js'
 
 const movement = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight'])
 
 export function studioPlayer(canvas, { fire, leave, camera }) {
   const keys = new Set()
-  let body,
+  let body, physics,
     dragging = false,
     jump = false
   const clear = () => {
@@ -63,13 +62,19 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
     get body() {
       return body
     },
-    enter(obstacles) {
+    async prepare() { await prepareCharacters() },
+    enter(obstacles, field) {
+      physics?.dispose()
+      physics = characterWorld(field)
+      physics.sync(obstacles)
       body = Object.assign(humanoidBody({ z: 7, r: 0.36 }), { pitch: -0.04 })
       // The outer strip is clear of authored objects, even in a crowded test.
       if (blocked(obstacles, body, body, body.r)) body.z = 31.5
       canvas.focus()
     },
     exit() {
+      physics?.dispose()
+      physics = undefined
       body = undefined
       clear()
       if (document.pointerLockElement === canvas) document.exitPointerLock()
@@ -82,7 +87,8 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       locomotion(body, x, z, (fast ? 5.4 : 2.35) * terrainPace(body, field, x, z), dt, {
         air: body.grounded === false,
       })
-      stepCharacter(body, field, sim.colliders(), { x: extent, z: extent }, dt, jump)
+      physics.sync(sim.colliders())
+      physics.step(body, dt, { jump, onContact: sim.push })
       jump = false
     },
   }

@@ -1,3 +1,4 @@
+import { characterWorld, prepareCharacters } from '@travessia/engine/character-controller'
 import { Guardian, guardians } from './guardioes.js'
 import { Duel } from './duelo.js'
 import { monitor } from '@travessia/engine'
@@ -77,7 +78,30 @@ export class Game {
     this.time = 0
     this.load(data.chapter)
   }
+  async prepareMotion() {
+    await prepareCharacters()
+    this.disposeMotion()
+    this.character = characterWorld(this.field, {
+      extent: 72, resolution: 288, bounds: { x: 56, z: 56 },
+      maxStep: 0.42, acceleration: 16, jumpSpeed: 5.9, splitSupport: true,
+    })
+    this.syncMotion()
+  }
+  disposeMotion() {
+    this.character?.dispose()
+    this.character = this.motionSolids = undefined
+  }
+  syncMotion() {
+    if (this.motionSolids === this.obstacles) return
+    this.character.sync(this.obstacles.map(o => {
+      const bottom = this.field.height(o.x, o.z)
+      return { id: o, x: o.x, z: o.z, r: o.r, bottom,
+        top: bottom + (o.stepHeight || o.h || 1.2) }
+    }))
+    this.motionSolids = this.obstacles
+  }
   load(i) {
+    this.disposeMotion()
     const s = this.data
     this.i = s.chapter = i
     s.stars ??= []
@@ -392,6 +416,8 @@ export class Game {
         const land = [-1, 1].map((side) => ({ x, z: z + side * 2.7 }))
         if (this.mount.leave(land, this.obstacles)) {
           this.p.deck = 0
+          this.p.grounded = undefined
+          this.motionSolids = undefined
           this.obstacles.push(it.o)
           indexObstacles(this.obstacles)
         } else this.send('toast', 'Desembarque bloqueado')
@@ -402,6 +428,7 @@ export class Game {
         this.p.guard = 0
         this.p.dash = 0
         this.p.support = 0
+        this.p.grounded = false
         this.sail(0, 0)
       }
       return
@@ -515,7 +542,7 @@ export class Game {
     const p = this.p
     if (cmd === 'use') this.use()
     if (this.mount?.rider) return
-    if (cmd === 'jump' && p.y < 0.01 && p.vy <= 0) p.vy = 5.9
+    if (cmd === 'jump' && (p.grounded ?? p.y < 0.01) && p.vy <= 0) p.vy = 5.9
     if (cmd === 'dash' && p.dashCD <= 0 && p.energy >= 22) {
       p.dash = 0.19
       p.dashCD = this.data.choices[1] === 2 ? 0.58 : 0.79
@@ -1078,7 +1105,7 @@ export class Game {
     )
     p.energy = clamp(p.energy + dt * (sprint ? -10 : guarding ? 2 : 21), 0, 100)
     p.mana = Math.min(100, p.mana + dt * 6.7)
-    gravity(p, dt, 16)
+    if (!this.character) gravity(p, dt, 16)
     const dx = p.dash > 0 ? p.dx * 23 : p.vx,
       dz = p.dash > 0 ? p.dz * 23 : p.vz
     if (p.push) shove(this, p, dt)
@@ -1086,17 +1113,18 @@ export class Game {
     const fromX = p.x,
       fromZ = p.z
 
-    move(
-      this.field,
-      this.obstacles,
-      p,
-      (dx + (this.i === 2 ? Math.sin(this.time * 1.34) * 1.42 : 0)) * dt + flow.dx,
-      dz * dt + flow.dz,
-    )
-    adjustElevation(p, this.field, fromX, fromZ)
-    p.support = supportHeight(this.obstacles, p, p.stepHeight)
-    p.moving = Math.hypot(p.x - fromX, p.z - fromZ) / dt
-    p.travel = Math.atan2(p.x - fromX, fromZ - p.z)
+    const mx = (dx + (this.i === 2 ? Math.sin(this.time * 1.34) * 1.42 : 0)) * dt + flow.dx,
+      mz = dz * dt + flow.dz
+    if (this.character) {
+      this.syncMotion()
+      this.character.step(p, dt, { dx: mx, dz: mz })
+    } else {
+      move(this.field, this.obstacles, p, mx, mz)
+      adjustElevation(p, this.field, fromX, fromZ)
+      p.support = supportHeight(this.obstacles, p, p.stepHeight)
+      p.moving = Math.hypot(p.x - fromX, p.z - fromZ) / dt
+      p.travel = Math.atan2(p.x - fromX, fromZ - p.z)
+    }
     p.cycle += Math.min(p.moving, 7) * dt * 2.36
     if (p.moving > 1.4 && !p.y && (this.step -= dt) <= 0) {
       this.foot *= -1

@@ -156,7 +156,7 @@ function close() {
   clearControls()
 }
 function home() {
-  if (game) game.save()
+  if (game) { game.save(); game.disposeMotion() }
   game = null
   film = null
   paused = false
@@ -787,6 +787,7 @@ async function begin(data) {
   try {
     if (!view) view = new View(canvas, await images, settings)
     view.resize()
+    game?.disposeMotion()
     game = null
     monitor.reset('divina-comedia')
     game = new Game(data, dispatch)
@@ -820,6 +821,7 @@ async function buildLevel() {
   show('hud', false)
   show('movie', false)
   audio.soundtrack(game.i >= 4 ? 2 : 0)
+  await game.prepareMotion()
   const jobs = view.build(game, true)
   if (jobs) await prepare(jobs)
   if (studioTest) game.mode = 'play'

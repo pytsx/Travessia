@@ -151,7 +151,7 @@ export async function cityPeople(scene, floor) {
   let carrying = false
   function pose(model, actor, dt, time, distance, camera, driving = false) {
     model.root.visible = model.rig.root.visible = true
-    model.root.position.set(actor.x, floor(actor.x, actor.z) + actor.y, actor.z)
+    model.root.position.set(actor.x, floor(actor.x, actor.z) + actor.y + (actor.support || 0), actor.z)
     model.root.rotation.y = actor.yaw
     model.mesh.castShadow = distance < 42
     model.detail.visible = distance < 38

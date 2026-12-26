@@ -163,8 +163,8 @@ for (const id of ['titanic', 'divina-comedia']) {
     ])
       assert.ok(inputs.includes('engine/src/' + part + '.js'))
     for (const file of [
-      'peregrina.gz',
-      'peregrino.gz',
+      'humano-f.gz',
+      'humano-m.gz',
       'anatomia.json',
       'rostos.webp',
       id === 'titanic' ? 'water-motion.gz' : 'movimentos.gz',

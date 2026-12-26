@@ -19,6 +19,7 @@ for (const file of Object.keys(metafile.inputs)) {
   if (
     !['studio/', 'engine/src/', 'engine/assets/'].some((dir) => file.startsWith(dir)) &&
     !file.startsWith('node_modules/three/') &&
+    !file.startsWith('node_modules/@dimforge/rapier3d-compat/') &&
     !/^node_modules\/\.pnpm\/three@[^/]+\/node_modules\/three\//.test(file) &&
     ![
       'games/titanic/schema.js',

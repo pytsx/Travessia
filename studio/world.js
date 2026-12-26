@@ -141,13 +141,22 @@ export function simulate(doc, { field, foundations }) {
       return bodies
         .filter(({ entity }) => entity.solid)
         .map(({ body, bottom, y, height, entity }) => ({
+          id: entity.id,
+          shape: entity.kind === 'ball' ? 'ball' : undefined,
+          ...(entity.kind === 'block' || entity.kind === 'platform'
+            ? { halfX: body.r, halfZ: body.r, yaw: entity.kind === 'platform' ? 0 : entity.yaw * Math.PI / 180 }
+            : {}),
           walkable: entity.kind === 'block' || entity.kind === 'platform',
           x: body.x,
           z: body.z,
           r: body.r,
-          bottom: bottom + y,
+          bottom: foundations.has(entity.id) ? bottom - foundations.get(entity.id).height : bottom + y,
           top: bottom + y + height,
         }))
+    },
+    push(id, x, z) {
+      const item = bodies.find(b => b.entity.id === id)
+      if (item?.dynamic && item.active) physics.applyImpulse(item.body, x * 0.45, z * 0.45)
     },
     get stats() {
       return { hits, contacts, lastHit }

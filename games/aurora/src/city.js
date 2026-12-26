@@ -1,3 +1,4 @@
+import { characterWorld, prepareCharacters } from '@travessia/engine/character-controller'
 import {
   approachPoint,
   followHumanoid,
@@ -29,6 +30,35 @@ export function wall(x, z, r, map) {
   )
 }
 export function simulation(map) {
+  let character, lastCell, permanent = []
+  async function prepareMotion() {
+    if (!map) return
+    await prepareCharacters()
+    character?.dispose()
+    lastCell = undefined
+    character = characterWorld(map, { extent: 500, resolution: 500, splitSupport: true })
+  }
+  function motionSolids(p) {
+    const cx = Math.floor(p.x / 100), cz = Math.floor(p.z / 100)
+    const cell = cx + "," + cz
+    if (cell !== lastCell) {
+      lastCell = cell
+      permanent = []
+      for (let z = cz - 1; z <= cz + 1; z++)
+        for (let x = cx - 1; x <= cx + 1; x++)
+          for (const { footing: f, floors } of map.lots.get(x + "," + z) || [])
+            permanent.push({ id: f, x: f.x, z: f.z, halfX: f.width/2, halfZ: f.depth/2, bottom: f.y - f.height/2, top: f.level + floors * 3 })
+      for (const b of barriers) {
+        const bottom = map.height(b.x,b.z)
+        permanent.push({ id: b, ...b, halfX: 1.6, halfZ: 0.5, bottom, top: bottom + 1.4 })
+      }
+    }
+    const traffic = [car, ...s.cars].filter(c => dist(p,c) < 10).map(c => {
+      const bottom = map.height(c.x,c.z)
+      return {id:c, x:c.x,z:c.z,r:1.8,bottom,top:bottom+1.65}
+    })
+    return [...permanent, ...traffic]
+  }
   const blocked = (x, z, r) => wall(x, z, r, map)
   const player = humanoidBody({ x: 6, z: 34, yaw: Math.PI }),
     car = { x: 3, z: 31, r: 1.95, yaw: Math.PI, speed: 0 }
@@ -103,7 +133,7 @@ export function simulation(map) {
           z = car.z - Math.sin(car.yaw) * side * 2.5
         if (blocked(x, z, player.r) || s.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 2.5))
           continue
-        Object.assign(player, { x, z, yaw: car.yaw, moving: 0, vx: 0, vz: 0, travel: car.yaw })
+        Object.assign(player, { x, z, yaw: car.yaw, moving: 0, vx: 0, vz: 0, y: 0, support: 0, vy: 0, grounded: undefined, travel: car.yaw })
         car.speed = 0
         s.driving = false
         break
@@ -223,7 +253,19 @@ export function simulation(map) {
       })
       if (slide(car, d.x, d.z, occupied)) car.speed = 0
     } else {
-      moveHumanoid(p, input.forward, input.side, input.fast ? 8 : 4, dt, occupied)
+      if (character) {
+        const speed = (input.fast ? 8 : 4) / Math.max(1, Math.hypot(input.forward, input.side))
+        const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw)
+        const dx = speed * (input.forward * sin - input.side * cos)
+        const dz = speed * (input.forward * cos + input.side * sin)
+        const blend = 1 - Math.exp(-dt * (dx || dz ? 10 : 14))
+        p.vx += (dx - p.vx) * blend
+        p.vz += (dz - p.vz) * blend
+        character.sync(motionSolids(p))
+        const x = p.x, z = p.z
+        character.step(p, dt)
+        if (p.moving > 0.01) p.travel = Math.atan2(p.x - x, p.z - z)
+      } else moveHumanoid(p, input.forward, input.side, input.fast ? 8 : 4, dt, occupied)
     }
     objective(dt)
     monitor.mark('controle e missão')
@@ -241,5 +283,5 @@ export function simulation(map) {
     }
     monitor.mark('pedestres')
   }
-  return Object.assign(s, { step, interact, mission })
+  return Object.assign(s, { step, interact, mission, prepareMotion })
 }

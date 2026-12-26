@@ -1,0 +1,10 @@
+The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.
+Carnegie Mellon University Graphics Lab Motion Capture Database.
+BVH conversion by Bruce Hahne (2010): unrestricted use, including commercial.
+https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/READMEFIRST.txt
+Source files (same revision): data/035/35_01.bvh (walk), data/035/35_17.bvh
+(run/jog), data/016/16_05.bvh (forward jump and landing).
+Travessia retargets the mocap to the shared humanoid skeleton, removes world
+translation, trims cycles, and resamples clips at 30 Hz. Other existing
+animation clips, e.g. swimming and interaction, remain from Quaternius.
