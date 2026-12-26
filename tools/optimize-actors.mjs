@@ -32,6 +32,8 @@ export async function optimizeBody(source) {
   }
   return {
     rig,
+    normals: reorder(source.normals, 3),
+    eyes: source.eyes, brows: source.brows, headCut: source.headCut,
     points: reorder(points, 3),
     joints: reorder(joints, 4),
     weights: reorder(weights, 4),
@@ -43,10 +45,10 @@ const bodies = new Map()
 export const actorMeshes = {
   name: 'actor-meshes',
   setup(build) {
-    build.onLoad({ filter: /peregrin[oa]\.gz$/ }, async ({ path }) => {
+    build.onLoad({ filter: /humano-[mf]\.gz$/ }, async ({ path }) => {
       if (
-        path !== resolve('engine/assets/peregrino.gz') &&
-        path !== resolve('engine/assets/peregrina.gz')
+        path !== resolve('engine/assets/humano-m.gz') &&
+        path !== resolve('engine/assets/humano-f.gz')
       )
         return
       if (!bodies.has(path)) {

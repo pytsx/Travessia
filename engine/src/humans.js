@@ -64,7 +64,7 @@ export async function actors(library = land) {
   const clips = Object.fromEntries(Object.entries({ ...tracks, ...captured }).map(([key,value]) => [key,makeClip(key,value)]))
   return { man, woman, clips }
 }
-export function skin(root, skeleton, points, joints, weights, indices, uv, material, colors) {
+export function skin(root, skeleton, points, joints, weights, indices, uv, material, colors, normals) {
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(points, 3))
   geo.setAttribute('skinIndex', new T.Uint16BufferAttribute(joints, 4))
@@ -72,7 +72,8 @@ export function skin(root, skeleton, points, joints, weights, indices, uv, mater
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   if (colors) geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   geo.setIndex(indices)
-  geo.computeVertexNormals()
+  if (normals) geo.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
+  else geo.computeVertexNormals()
   const mesh = new T.SkinnedMesh(geo, material)
   mesh.castShadow = mesh.receiveShadow = true
   mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), 1.85)
@@ -152,7 +153,7 @@ export function bindHumanMesh(root, skeleton, { geometry, material, boundingSphe
   root.add(mesh)
   return mesh
 }
-export function bodyMesh(root, skeleton, source, { map = null, omit, color, fullHead = false }) {
+export function bodyMesh(root, skeleton, source, { map = null, omit, color, hair, fullHead = false }) {
   const { points, joints, weights } = source
   const cut = fullHead ? Infinity : source.headCut ?? Infinity
   const exclude = omit || cut !== Infinity
@@ -176,7 +177,10 @@ export function bodyMesh(root, skeleton, source, { map = null, omit, color, full
     const x = points[k],
       y = points[k + 1],
       z = points[k + 2]
-    colors.push(...color(x, y, z).toArray())
+    // Close-cropped hair follows the native scalp, including head turns.
+    const line = source.eyes[0][1] + 0.046 + 0.64 * (z - 0.055) - 0.24 * Math.abs(x)
+    const scalp = hair && y > source.headCut && y > line && (z < 0.04 || y > source.eyes[0][1]+0.031)
+    colors.push(...(scalp ? hair : color(x, y, z)).toArray())
     uv.push(0.5 + x * 0.46 + z * 0.42, y * 0.54)
   }
   return skin(
@@ -189,48 +193,19 @@ export function bodyMesh(root, skeleton, source, { map = null, omit, color, full
     uv,
     new T.MeshPhongMaterial({ vertexColors: true, map, shininess: 8, specular: 0x121016 }),
     colors,
+    source.normals,
   )
 }
-// Fitted everyday clothing built directly on the anatomical surface. The
-// extra volume follows its vertex normals and the original joint weights,
-// so sleeve and shoulder stay continuous through a bend (one draw per body).
-export function fittedOutfit(rig, source, { coat, trousers, skin: tone, shoes, fullHead = true }) {
-  const mesh = bodyMesh(rig.root, rig.skeleton, source, {
-    fullHead,
-    color(x,y,z) {
-      const hand = Math.abs(x) > 0.68 && y > 1.17
-      const head = y > source.headCut && Math.abs(x) < 0.14
-      if (hand || head) return tone
-      if (y < 0.115) return shoes
-      if (y < 0.975) return trousers
-      return coat
+// Colour the native suit without changing the authored silhouette or skin weights.
+export function fittedOutfit(rig, source, { coat, trousers, skin, shoes, hair = new T.Color(0x33251e), fullHead = true }) {
+  const wrist = Math.abs(rig.bones.hand_l.matrixWorld.elements[12])
+  return bodyMesh(rig.root, rig.skeleton, source, {
+    fullHead, hair,
+    color(x, y) {
+      if (Math.abs(x) > wrist || y > source.headCut) return skin
+      return y < 0.115 ? shoes : y < 0.975 ? trousers : coat
     },
   })
-  const { position, color, normal } = mesh.geometry.attributes
-  const trim = coat.clone().multiplyScalar(0.72)
-  const c = new T.Color()
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i), y = position.getY(i), z = position.getZ(i)
-    const a = Math.abs(x)
-    const head = y > source.headCut && a < 0.14
-    const hand = a > 0.68 && y > 1.17
-    const edge = T.MathUtils.smoothstep(a, 0.64, 0.69)
-    let pad = head || hand ? 0 : y < 0.115 ? 0.012 : y < 0.975 ? 0.016 : 0.027 * (1 - edge)
-    if (y < 0.04) pad *= T.MathUtils.smoothstep(y,0,0.04)
-    const wrinkle = 0.003 * Math.sin(29*y + 14*z) * Math.sin(14*x)
-    if (pad > 0.001) {
-      pad += wrinkle
-      c.fromBufferAttribute(color,i)
-      if ((y > 0.975 && y < 1.01 && a < 0.24) || (a > 0.63 && a < 0.68 && y > 1.17))
-        c.lerp(trim,0.62)
-      c.multiplyScalar(0.96 + 0.04 * Math.sin(x*27+y*33+z*29))
-      color.setXYZ(i,c.r,c.g,c.b)
-    }
-    position.setXYZ(i,x+normal.getX(i)*pad,y+normal.getY(i)*pad,z+normal.getZ(i)*pad)
-  }
-  position.needsUpdate = color.needsUpdate = true
-  mesh.geometry.computeVertexNormals()
-  return mesh
 }
 
 // Tailored rings in rest space. Interpolate spinal weights across each panel.
@@ -555,33 +530,31 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false)
 }
 export function humanFeatures(rig, source, owned, hairColor = 0x33251e) {
   const detail = rig.mount('Head', 0, 0, 0)
-  const headGeometry = new T.SphereGeometry(1, 20, 14, 0, Math.PI * 2, 0, 1.77)
   const hairMaterial = new T.MeshStandardMaterial({ color: hairColor, roughness: 0.92 })
-  const hair = new T.Mesh(headGeometry, hairMaterial)
-  const y = Math.max(...source.eyes.map(p => p[1]))
-  hair.position.set(0, y + 0.073, -0.028)
-  hair.scale.set(0.083, 0.079, 0.088)
-  hair.rotation.x = -0.16
-  detail.add(hair)
-  hair.castShadow = true
   const eyeGeometry = new T.SphereGeometry(1, 12, 10)
   const white = new T.MeshStandardMaterial({ color: 0xe1d9cc, roughness: 0.38 })
   const iris = new T.MeshStandardMaterial({ color: 0x49372b, roughness: 0.32 })
+  const brows = new T.BufferGeometry()
+  brows.setAttribute('position', new T.Float32BufferAttribute(source.brows.points, 3))
+  brows.setIndex(source.brows.indices)
+  brows.computeVertexNormals()
+  detail.add(new T.Mesh(brows, hairMaterial))
+  owned.push(brows)
   for (const p of source.eyes) {
     const eye = new T.Mesh(eyeGeometry, white)
     eye.position.fromArray(p)
-    eye.scale.setScalar(0.0115)
+    eye.scale.setScalar(0.015)
     detail.add(eye)
     const pupil = new T.Mesh(eyeGeometry, iris)
     pupil.position.set(0, 0, 0.91)
     pupil.scale.set(0.52, 0.52, 0.16)
     eye.add(pupil)
   }
-  owned.push(headGeometry, hairMaterial, eyeGeometry, white, iris)
+  owned.push(hairMaterial, eyeGeometry, white, iris)
   return detail
 }
 
-// MakeHuman face follows the same rig as the body. Keep headwear on a
+// The face follows the same rig as the body. Keep headwear on a
 // separate socket so hiding it in first person never hides the skeleton.
 export function humanHead(rig, source, hair, owned=[]) {
   const detail=humanFeatures(rig,source,owned,hair)
@@ -590,7 +563,7 @@ export function humanHead(rig, source, hair, owned=[]) {
   const eyes=detail.children.slice(1)
   function animate(time) {
     const blink = Math.max(0,1-Math.abs((time+Math.abs(x)*20)%4.1-2)/0.09)
-    for(const eye of eyes) eye.scale.y=0.0115*(1-0.94*blink)
+    for(const eye of eyes) eye.scale.y=0.015*(1-0.94*blink)
   }
   return {head,detail,animate}
 }

@@ -477,7 +477,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
   if(features) {
     const tone=new T.Color(woman?0xd7a17d:0xc58b66)
     const face=bodyMesh(root,skeleton,source,{
-      fullHead:true, omit:(x,y)=>y<=source.headCut, color:()=>tone
+      fullHead:true, hair:new T.Color(hair), omit:(x,y)=>y<=source.headCut, color:()=>tone
     })
     // Complement the body's triangle cut exactly, without overlapping the seam.
     const indices=[]
@@ -486,7 +486,6 @@ export function outfit(a, parent, m, id, robe, trim, region) {
       if(tri.every(j=>source.points[3*j+1]>source.headCut)) indices.push(...tri)
     }
     face.geometry.setIndex(indices)
-    face.geometry.computeVertexNormals()
     features.face=face
     const position=face.geometry.attributes.position
     const delta=new Float32Array(position.count*3)

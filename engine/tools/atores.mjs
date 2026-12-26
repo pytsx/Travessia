@@ -1,10 +1,17 @@
 // Optional offline asset compiler. Source files and hashes in engine/licenses/Quaternius.txt.
+import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 globalThis.self = globalThis
 globalThis.ProgressEvent = class {}
-const load = (name) => readFileSync('.cache/rig/' + name)
+const manifest = readFileSync('engine/licenses/Quaternius.txt','utf8')
+function load(name) {
+  const data = readFileSync('.cache/rig/' + name)
+  const hash = createHash('sha256').update(data).digest('hex')
+  if (!manifest.split('\n').includes(hash + '  ' + name)) throw Error('Unexpected input: '+name)
+  return data
+}
 function save(name, data) {
   const raw = JSON.stringify(data, (_, v) =>
     typeof v === 'number' ? Math.round(v * 100000) / 100000 : v,
@@ -14,8 +21,8 @@ function save(name, data) {
   console.log(name, packed.length)
 }
 for (const [gender, name] of [
-  ['Female', 'peregrina'],
-  ['Male', 'peregrino'],
+  ['Female', 'humano-f'],
+  ['Male', 'humano-m'],
 ]) {
   const json = JSON.parse(load('Superhero_' + gender + '_FullBody.gltf'))
   for (const m of json.meshes) for (const p of m.primitives) delete p.material
@@ -36,28 +43,28 @@ for (const [gender, name] of [
     b.position.toArray(),
     b.quaternion.toArray(),
   ])
-  const { position, skinIndex, skinWeight } = mesh.geometry.attributes
-  const remap = new Map(),
-    points = [],
-    joints = [],
-    weights = [],
-    indices = []
-  const idx = mesh.geometry.index.array
-  for (let i = 0; i < idx.length; i += 3) {
-    const face = idx.slice(i, i + 3)
-    if (face.every((k) => position.getY(k) > (gender === 'Male' ? 1.56 : 1.52))) continue
-    for (const k of face) {
-      if (!remap.has(k)) {
-        remap.set(k, remap.size)
-        points.push(...position.array.slice(k * 3, k * 3 + 3))
-        joints.push(...skinIndex.array.slice(k * 4, k * 4 + 4))
-        weights.push(...skinWeight.array.slice(k * 4, k * 4 + 4))
+  const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes
+  const male = gender === 'Male'
+  const brows = scene.getObjectByName('Eyebrows')
+  const eye = scene.getObjectByName('Eyes')
+  const eyes = [1,-1].map(sign => {
+    const points = eye.geometry.attributes.position
+    const min = [Infinity,Infinity,Infinity], max = [-Infinity,-Infinity,-Infinity]
+    for (let i=0;i<points.count;i++) if (sign*points.getX(i)>0)
+      for (let k=0;k<3;k++) {
+        const x=points.array[3*i+k]
+        min[k]=Math.min(min[k],x)
+        max[k]=Math.max(max[k],x)
       }
-      indices.push(remap.get(k))
-    }
-  }
-  save(name, { rig, points, joints, weights, indices })
+    return min.map((v,i)=>(v+max[i])/2)
+  })
+  save(name, { rig, points:Array.from(position.array), normals:Array.from(normal.array),
+    joints:Array.from(skinIndex.array), weights:Array.from(skinWeight.array),
+    indices:Array.from(mesh.geometry.index.array), eyes, headCut:male?1.56:1.52,
+    brows:{ points:Array.from(brows.geometry.attributes.position.array),
+      indices:Array.from(brows.geometry.index.array) } })
 }
+if (process.argv.includes('--models-only')) process.exit(0)
 const { animations } = await new GLTFLoader().parseAsync(
   Uint8Array.from(load('UAL1_Standard.glb')).buffer,
   '',

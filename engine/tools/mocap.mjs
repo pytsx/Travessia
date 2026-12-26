@@ -5,7 +5,7 @@ import { BVHLoader } from 'three/addons/loaders/BVHLoader.js'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync, gunzipSync } from 'node:zlib'
 
-const rig = JSON.parse(gunzipSync(readFileSync('engine/assets/peregrino.gz'))).rig
+const rig = JSON.parse(gunzipSync(readFileSync('engine/assets/humano-m.gz'))).rig
 const targets = rig.map(([name, parent, p, q]) => {
   const bone = new T.Bone()
   bone.name = name

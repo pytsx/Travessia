@@ -184,7 +184,7 @@ test('Rapier: terreno inclinado conserva apoio e não transporta jogador para o 
   } finally {world.dispose()}
 })
 
-test('Malha MakeHuman completa e compacta, com pesos válidos e solo comum', () => {
+test('Malha Quaternius completa e compacta, com pesos válidos e solo comum', () => {
   for (const name of ['humano-m','humano-f']) {
     const source=JSON.parse(gunzipSync(readFileSync('engine/assets/'+name+'.gz')))
     const {points,weights,joints,indices,rig,eyes}=source
