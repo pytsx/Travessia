@@ -176,6 +176,7 @@ function hud(v) {
   radar()
 }
 async function start(v) {
+  await s.prepareMotion()
   if (v.display.probesEnabled) {
     v.render(first, look, pitch, 0)
     while (v.stream.backlog) {

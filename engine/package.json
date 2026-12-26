@@ -7,10 +7,12 @@
     "./three": "./src/three.js",
     "./credits": "./credits.mjs",
     "./humans": "./src/humans.js",
-    "./scene": "./src/scene.js"
+    "./scene": "./src/scene.js",
+    "./character-controller": "./src/character-controller.js"
   },
   "dependencies": {
-    "three": "0.186.0"
+    "three": "0.186.0",
+    "@dimforge/rapier3d-compat": "0.19.3"
   },
   "private": true,
   "type": "module"

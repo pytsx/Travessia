@@ -5,7 +5,7 @@ https://quaternius.com/packs/universalbasecharacters.html
 https://quaternius.com/packs/universalanimationlibrary.html
 https://www.patreon.com/quaternius
 
-Usamos os corpos Superhero Male e Female da edição Standard e treze clipes da Universal Animation Library 1 Standard. O compilador remove as cabeças originais, materiais e curvas desnecessárias. O jogo aplica os rostos próprios, figurinos, acessórios, transições e ajustes de altura. Os arquivos compactados em engine/assets são suficientes para jogar e compilar.
+Usamos os esqueletos Superhero Male e Female da edição Standard e treze clipes da Universal Animation Library 1 Standard. O compilador remove as cabeças originais, materiais e curvas desnecessárias. A malha anatômica compartilhada é derivada do MakeHuman CC0. O jogo aplica os rostos próprios, figurinos, acessórios, transições e ajustes de altura. Os arquivos compactados em engine/assets são suficientes para jogar e compilar.
 
 Para reproduzir a conversão, salve os cinco arquivos em .cache/rig e execute node engine/tools/atores.mjs após npm ci.
 

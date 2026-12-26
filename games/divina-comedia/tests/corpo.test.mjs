@@ -126,7 +126,7 @@ test('Ao olhar para os pés, os cotovelos continuam abertos durante toda a passa
         assert.ok((hand.x - elbow.x) * sign > 0.12)
         assert.ok(elbow.y < hand.y)
         assert.ok(-hand.x * sign > 0.15 && Math.abs(hand.x) < 1)
-        assert.ok(hand.y < 0 && hand.y > -1)
+        assert.ok(hand.y < 0 && hand.y > -1, JSON.stringify({id,frame,side,hand,elbow}))
       }
     }
   }
@@ -197,8 +197,8 @@ test('A guarda sobe e desce gradualmente sem puxar as mãos para a posição da 
   assert.ok(hand().distanceTo(ready) < 0.05)
 })
 
-test('Dez movimentos, dois corpos e pesos normalizados', () => {
-  assert.equal(Object.keys(data.clips).length, 10)
+test('Doze movimentos, dois corpos e pesos normalizados', () => {
+  assert.equal(Object.keys(data.clips).length, 12)
   for (const rig of [data.man, data.woman]) {
     assert.equal(rig.rig.length, 65)
     assert.ok(rig.joints.every((n) => n >= 0 && n < 65))

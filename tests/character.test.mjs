@@ -94,3 +94,122 @@ test('Rig real em rampa e em voo conserva os ossos e não inverte o joelho', asy
     assert.ok(r.error < 0.001, JSON.stringify(r))
   }
 })
+
+import { characterWorld, prepareCharacters } from '@travessia/engine/character-controller'
+import { terrainGrid } from '@travessia/engine'
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+
+test('Rapier: cápsula passa degrau, respeita teto, perde apoio e não salta no ar', async () => {
+  await prepareCharacters()
+  const field = terrainGrid(8, 32, () => 0)
+  const world = characterWorld(field)
+  try {
+    world.sync([
+      { id: 'step', x: 0, z: -2, r: 1, halfX: 1, halfZ: 1, bottom: 0, top: 0.2 },
+    ])
+    const body = humanoidBody({ z: 0 })
+    body.vz = -2
+    for (let i = 0; i < 60; i++) world.step(body, dt)
+    assert.ok(body.grounded && Math.abs(body.y - 0.2) < 0.02, JSON.stringify(body))
+    world.sync([
+      { id: 'step', x: 0, z: -2, r: 1, halfX: 1, halfZ: 1, bottom: 0, top: 0.2 },
+      { id: 'ceiling', x: 0, z: -2, r: 1, halfX: 1, halfZ: 1, bottom: 2.15, top: 2.5 },
+    ])
+    body.vz = 0
+    world.step(body, dt, { jump: true })
+    for (let i = 0; i < 8; i++) world.step(body, dt, { jump: true })
+    assert.ok(body.y < 0.36 && body.vy <= 0, JSON.stringify(body))
+    for (let i = 0; i < 40; i++) world.step(body, dt)
+    assert.ok(body.grounded)
+    // Elevated platform: leave a drop higher than snap-to-ground.
+    world.sync([{ id: 'ledge', x: 0, z: -2, r: 1, halfX: 1, halfZ: 1, bottom: 0, top: 1 }])
+    Object.assign(body, { x: 0, z: -2, y: 1, vy: 0, vz: -3, grounded: true })
+    let airborne = false
+    for (let i = 0; i < 60; i++) {
+      world.step(body, dt, { jump: airborne })
+      if (!body.grounded) {
+        airborne = true
+        assert.ok(body.vy < 0)
+      } else if (airborne) {
+        for (let j = 0; j < 20; j++) world.step(body, dt)
+        break
+      }
+    }
+    assert.ok(airborne && body.grounded && Math.abs(body.y) < 0.02)
+  } finally { world.dispose() }
+})
+
+test('Rapier: colisão em cubo rotacionado informa contato, não atravessa e libera ao remover', async () => {
+  await prepareCharacters()
+  const field = terrainGrid(8, 32, () => 0)
+  const world = characterWorld(field)
+  try {
+    world.sync([{ id:'wall', x:0, z:-2, halfX:1, halfZ:1, yaw:Math.PI/4, bottom:0,top:2 }])
+    const body = humanoidBody({ z: 0, r: 0.36 })
+    body.vz = -4
+    let hits=0
+    for (let i=0;i<30;i++) world.step(body,dt,{onContact(id){assert.equal(id,'wall');hits++}})
+    assert.ok(hits > 0)
+    assert.ok(body.z > -1.4, JSON.stringify(body))
+    world.sync([])
+    for (let i=0;i<40;i++) world.step(body,dt)
+    assert.ok(body.z < -2.4)
+  } finally {world.dispose()}
+})
+
+test('Rapier: terreno inclinado conserva apoio e não transporta jogador para o ar', async () => {
+  await prepareCharacters()
+  const field = terrainGrid(16,64,(x,z)=>0.35*z+0.03*x)
+  const world = characterWorld(field)
+  try {
+    world.sync([])
+    const body=humanoidBody({z:0})
+    body.vz=4
+    let grounded=0,max=0
+    for(let i=0;i<150;i++){
+      world.step(body,dt)
+      grounded+=Number(body.grounded)
+      max=Math.max(max, Math.abs(body.y))
+    }
+    assert.ok(grounded>145,JSON.stringify({grounded,max}))
+    assert.ok(max<0.09, JSON.stringify({grounded,max}))
+    assert.ok(body.z>8)
+  } finally {world.dispose()}
+})
+
+test('Malha MakeHuman completa e compacta, com pesos válidos e solo comum', () => {
+  for (const name of ['humano-m','humano-f']) {
+    const source=JSON.parse(gunzipSync(readFileSync('engine/assets/'+name+'.gz')))
+    const {points,weights,joints,indices,rig,eyes}=source
+    assert.ok(points.length/3<8500)
+    assert.ok(Math.max(...points.filter((_,i)=>i%3===1))>1.68)
+    assert.ok(Math.abs(Math.min(...points.filter((_,i)=>i%3===1)))<0.012)
+    assert.equal(eyes.length,2)
+    assert.ok(indices.every(i=>i>=0&&i<points.length/3))
+    assert.ok(joints.every(j=>j>=0&&j<rig.length))
+    for(let i=0;i<weights.length;i+=4)
+      assert.ok(Math.abs(weights.slice(i,i+4).reduce((sum,w)=>sum+w,0)-1)<0.0001)
+  }
+})
+
+test('Mocap CMU: marcha e corrida fecham ciclo; salto e pouso são tomadas diferentes', () => {
+  const clips=JSON.parse(gunzipSync(readFileSync('engine/assets/mocap.gz')))
+  assert.deepEqual(Object.keys(clips),['walk','run','jump','land'])
+  for(const [name,[duration,tracks]] of Object.entries(clips)){
+    assert.ok(duration>0.4)
+    for(const [bone,times,values] of tracks){
+      assert.ok(times.every((t,i)=>i===0||t>times[i-1]))
+      assert.ok(values.every(Number.isFinite))
+      if(bone.endsWith('.quaternion')) {
+        for(let i=0;i<values.length;i+=4)
+          assert.ok(Math.abs(Math.hypot(...values.slice(i,i+4))-1)<0.0001)
+        if(name==='walk'||name==='run') {
+          const a=values.slice(0,4), b=values.slice(-4)
+          assert.ok(Math.abs(a.reduce((s,v,i)=>s+v*b[i],0))>0.999)
+        }
+      }
+    }
+  }
+  assert.notDeepEqual(clips.jump,clips.land)
+})

@@ -2,13 +2,11 @@ import * as T from '@travessia/engine/three'
 import { Display, streakBatch } from '@travessia/engine/graphics'
 import {
   actors,
-  bodyMesh,
-  jacket,
+  fittedOutfit,
   clipMixer,
   eyeDrawRange,
   humanRig,
-  humanHead,
-  portraitTextures,
+  humanFeatures,
   landMotion,
 } from '@travessia/engine/humans'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -23,6 +21,13 @@ const geometries = {
   ball: new T.SphereGeometry(0.5, 24, 16),
   target: new T.CylinderGeometry(0.5, 0.5, 1, 24),
   platform: new T.BoxGeometry(2, 0.18, 2),
+}
+
+function insideSupport(o, x, z) {
+  const dx = x - o.x, dz = z - o.z
+  if (!o.halfX) return Math.hypot(dx, dz) < o.r
+  const c = Math.cos(o.yaw || 0), s = Math.sin(o.yaw || 0)
+  return Math.abs(dx*c - dz*s) <= o.halfX && Math.abs(dx*s + dz*c) <= o.halfZ
 }
 
 export async function loadGLB(buffer) {
@@ -107,41 +112,23 @@ export function viewport(canvas, assets) {
   const tail = new T.Vector3()
   scene.add(projectiles.mesh)
   const visuals = new Map()
-  let actorData, portraits, selected, player
+  let actorData, selected, player
   const viewOffset = new T.Vector3()
   const playerEye = new T.Vector3()
   const editPosition = new T.Vector3()
 
   function makeHead(rig, owned) {
-    const skin = new T.MeshLambertMaterial({ color: 0xbf9277 })
-    const { head, neck, detail } = humanHead(rig, { skin, texture: portraits[0], face: 0 })
-    const hair = new T.Mesh(
-      new T.SphereGeometry(1, 22, 14, 0, Math.PI * 2, 0, 1.95),
-      new T.MeshLambertMaterial({ color: 0x33251e }),
-    )
-    hair.scale.set(0.119, 0.15, 0.121)
-    hair.position.set(0, 0.003, -0.039)
-    hair.rotation.x = -0.32
-    head.add(hair)
-    owned.push(skin, hair.geometry, hair.material)
-    detail.traverse((obj) => {
-      if (obj.isMesh) owned.push(obj.geometry, obj.material)
-    })
-    return { head, neck }
+    const head = humanFeatures(rig, actorData.man, owned)
+    return { head, neck: head }
   }
   function dressed(rig, owned, blue) {
     const coat = new T.Color(blue ? 0x386586 : 0x487962),
       trousers = new T.Color(0x313746)
     const skin = new T.Color(0xbf9277),
       shoes = new T.Color(0x211f23)
-    const mesh = bodyMesh(rig.root, rig.skeleton, actorData.man, {
-      omit: (x, y) => y > 1.02 && y < 1.4 && Math.abs(x) < 0.19,
-      color: (x, y) =>
-        y < 0.13 ? shoes : y < 0.99 ? trousers : y > 1.54 || Math.abs(x) > 0.65 ? skin : coat,
-    })
-    const suit = jacket(rig, { color: coat, trousers, trim: new T.Color(0xd4b27b) })
-    owned.push(mesh.geometry, mesh.material, suit.geometry, suit.material, rig.skeleton)
-    return { mesh, suit }
+    const mesh = fittedOutfit(rig, actorData.man, { coat, trousers, skin, shoes })
+    owned.push(mesh.geometry, mesh.material, rig.skeleton)
+    return { mesh }
   }
   function removeObj(visual) {
     objects.remove(visual.root)
@@ -189,7 +176,7 @@ export function viewport(canvas, assets) {
 
   return {
     async prepareActor() {
-      if (!actorData) [actorData, portraits] = await Promise.all([actors(), portraitTextures()])
+      if (!actorData) actorData = await actors()
     },
     resize,
     beginPlayer(field) {
@@ -198,14 +185,14 @@ export function viewport(canvas, assets) {
       scene.add(root)
       const rig = humanRig(root, actorData.man)
       const owned = []
-      const { mesh, suit } = dressed(rig, owned, true)
+      const { mesh } = dressed(rig, owned, true)
       const floor = (x, z) => {
         let y = field.height(x, z)
         for (const o of player.supports)
           if (
             o.walkable &&
             o.top <= player.root.position.y + 0.025 &&
-            Math.hypot(x - o.x, z - o.z) < o.r
+            insideSupport(o, x, z)
           )
             y = Math.max(y, o.top)
         return y
@@ -213,7 +200,6 @@ export function viewport(canvas, assets) {
       player = {
         root,
         mesh,
-        suit,
         supports: [],
         owned,
         ...makeHead(rig, owned),
@@ -288,7 +274,7 @@ export function viewport(canvas, assets) {
         root.position.set(body.x, ground + body.y, body.z)
         const dt = Math.max(0, time - player.lastTime)
         player.supports = sim.colliders()
-        terrain.material.uniforms.contact.value.set(body.x, body.z, 0.65 / (1 + body.y * 3))
+        terrain.material.uniforms.contact.value.set(body.x, body.z, 0.65 / (1 + Math.max(0, body.y) * 3))
         const delta = turn(body.yaw, body.travel ?? body.yaw)
         const offset =
           third && body.moving > 0.1
@@ -318,8 +304,7 @@ export function viewport(canvas, assets) {
         const external = third && cam.position.distanceToSquared(playerEye) > 0.35
         player.head.visible = player.neck.visible = external
         cam.updateMatrixWorld()
-        player.suit.visible = external
-        mesh.geometry.setDrawRange(0, external ? Infinity : range.arms)
+        mesh.geometry.setDrawRange(0, external ? Infinity : range.body)
         animation.pose(dt, time, body, true, external ? undefined : cam)
         player.lastTime = time
       }

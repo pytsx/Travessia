@@ -10,6 +10,7 @@ import {
   upperBody,
   poseLayer,
   Gait,
+  FlightPose,
   footPlacement,
   clipMixer,
   bodyMesh,
@@ -17,7 +18,9 @@ import {
   skin,
 } from '@travessia/engine/humans'
 export { actors } from '@travessia/engine/humans'
-function motion(root, m, clips, bones, sole, region, shadows, hands) {
+function motion(root, m, clips, bones, sole, region, shadows, hands, viewClips) {
+  clips = { ...clips, ...viewClips }
+  const flight = new FlightPose()
   const gait = new Gait(),
     feet = footPlacement(bones)
   const upper = upperBody(bones),
@@ -73,17 +76,31 @@ function motion(root, m, clips, bones, sole, region, shadows, hands) {
     if (key === 'talk') talk += dt
     const gesture = player && (key === 'attack' || key === 'cast' || key === 'guard')
     const walking = key === 'walk' || key === 'run' || (gesture && speed > 0.1)
-    const grounded = !dead && !(m.y > 0) && !(m.dash > 0) && !m.deck
+    const grounded = !dead && (m.grounded ?? !(m.y > 0)) && !(m.dash > 0) && !m.deck
+    gait.walkLength = camera && player ? 1.46 : 1.45
+    gait.runLength = camera && player ? 3.45 : 2.53
+    gait.runContact = camera && player ? 0.21 : 0.29
     const reset = gait.update(dt, m, scale, PI - root.parent.rotation.y)
+    if (reset) flight.reset()
+    const airborne = !dead && !m.deck && (m.grounded === false || (m.grounded == null && m.y > 0.01))
+    const flightState = flight.update(dt, { ...m, grounded: !airborne }, !!clips.jump && !dead)
     if (reset || !grounded) feet.reset()
     if (reset || (!walking && !dead) || (dead && m.fall >= 1.12)) secondary.reset()
     for (const [id, action] of entries) {
-      const target = walking ? gait.weight(id) : Number(id === (gesture ? 'idle' : key))
+      const first = camera && player && clips.viewWalk
+      const viewKey = id === 'viewWalk' ? 'walk' : id === 'viewRun' ? 'run' : null
+      const base = walking
+        ? first ? (viewKey ? gait.weight(viewKey) : id === 'idle' ? gait.weight(id) : 0)
+          : viewKey ? 0 : gait.weight(id)
+        : Number(id === (gesture ? 'idle' : key))
+      const target = id === 'jump' ? flightState.jump : id === 'land' ? flightState.land : base * (1 - flightState.blend)
       action.weight = T.MathUtils.lerp(action.weight, target, amount)
       action.enabled = action.weight > 0.0001
       if (!action.enabled) continue
       const length = clips[id].duration
-      if (id === 'walk' || id === 'run') action.time = gait.phase * length
+      if (id === 'jump') action.time = flightState.phase * length
+      else if (id === 'land') action.time = Math.min(length, flightState.elapsed)
+      else if (id === 'walk' || id === 'run' || viewKey) action.time = gait.phase * length
       else if (id === 'idle' || id === 'guard' || id === 'talk')
         action.time = (id === 'talk' ? talk : clock) % length
       else if (id === key) {
@@ -107,7 +124,7 @@ function motion(root, m, clips, bones, sole, region, shadows, hands) {
     mixer.update(0)
     feet.save()
     upper.save()
-    if (m.y > 0 && !dead) {
+    if (m.y > 0 && !dead && !clips.jump) {
       const rise = clamp(m.y / 0.68, 0, 1)
       bones.thigh_l.rotateX(-0.42 * rise)
       bones.calf_l.rotateX(0.68 * rise)
@@ -136,7 +153,7 @@ function motion(root, m, clips, bones, sole, region, shadows, hands) {
       // Preserve the airborne part of the running clip.
       root.position.y = clamp(-Math.min(bottom, 0.16 - 0.14 * gait.run) + drop - 0.038, -0.19, 0.16)
       if (grounded) {
-        feet.place(floor, gait, { scale, clearance: 0.005 })
+        feet.place(floor, gait, { scale, clearance: 0.005, dt })
         if (walking) {
           const heading = m.travel ?? m.yaw ?? 0
           const ahead = floor(m.x + 0.55 * Math.sin(heading), m.z - 0.55 * Math.cos(heading))
@@ -185,7 +202,7 @@ function motion(root, m, clips, bones, sole, region, shadows, hands) {
 export function outfit(a, parent, m, id, robe, trim, region) {
   const woman = id === 1 || id === 3,
     enemy = id === 5
-  const { man, woman: lady, clips } = a.tex.actors
+  const { man, woman: lady, clips, viewClips } = a.tex.actors
   const source = woman ? lady : man
   const { root, list, bones, skeleton, mount, hands } = humanRig(parent, source)
   const dark = enemy ? '#221c29' : '#302938'
@@ -496,6 +513,6 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     parent.parent.add(shade)
     return { side, foot: bones['foot_' + side], shade }
   })
-  const run = motion(root, m, clips, bones, sole, region, shadows, hands)
+  const run = motion(root, m, clips, bones, sole, region, shadows, hands, viewClips)
   return { run, head, back, bones, hands }
 }
