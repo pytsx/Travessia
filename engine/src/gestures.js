@@ -110,6 +110,7 @@ export function playerGestures(bones, clips) {
     {
       camera,
       first = !!camera,
+      presentation,
       armed = false,
       guard = false,
       magic = false,
@@ -174,7 +175,7 @@ export function playerGestures(bones, clips) {
         sign = right ? 1 : -1
       const phase = right ? strike : spell
       const gain = first
-        ? 1
+        ? (presentation?.[side] ?? 1)
         : Math.max(right ? block : 0, smoothstep(phase, 0, 0.2) * (1 - smoothstep(phase, 0.74, 1)))
       if (gain < 0.001) continue
       const [sweep, lift, bend, roll, flex, weight] = right ? swing : launch
@@ -260,6 +261,10 @@ export function playerGestures(bones, clips) {
           weight,
         )
       wrist.quaternion.slerp(rotation, gain)
+      // Camera-local low carry. Rotate the intact joint chain (not the
+      // wrist or sword socket), preserving actual grip and limb proportions.
+      if (first && right && presentation?.carry > 0)
+        rotateTorso(arm, .84 * presentation.carry, -.88 * presentation.carry)
     }
   }
 }

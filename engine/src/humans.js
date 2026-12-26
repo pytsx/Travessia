@@ -505,6 +505,33 @@ export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback
   key.position.set(-1,2,-1)
   scene.add(ambient,key)
   let active = false
+  // The item hand rests low; the unoccupied arm follows the sampled body
+  // pose. Gait phase, not a second timer, supplies the occasional running
+  // arm sweep. A cast/strike/guard raises only its performing hand.
+  const presentation = {l:0,r:0, carry:0}
+  let initialized = false
+  function choreograph(dt,gait,input) {
+    const { armed, magic, guard, charge=0, attacking, casting, attackPhase=0, castPhase=0, swap=0 } = input ?? {}
+    const running = T.MathUtils.smoothstep(gait.speed, 4.8, 6.6)
+    const stride = Math.sin(gait.phase*Math.PI*2)
+    for(const side of ['l','r']) {
+      const right=side==='r', holding=right?armed:magic
+      const attack=right?attackPhase:castPhase
+      const acting=attack>0 || (right?guard||attacking:charge>0||casting)
+      const sweep=T.MathUtils.smoothstep((right?-stride:stride),.78,1)
+      const idle=holding ? .76 : .12
+      const moving=.035+sweep*.39
+      const equipping=holding && swap>0
+      const target=acting ? 1 : equipping ? .9 : T.MathUtils.lerp(idle,moving,running)
+      presentation[side]=initialized ? T.MathUtils.damp(presentation[side],target,acting?38:equipping?24:12,Math.max(0,dt)) : target
+    }
+    // A sword held naturally during sprint should travel below and outside
+    // the lens, not project its long blade across the reticle. The exact
+    // grip/socket remains fixed; carry rotates the complete arm at shoulder.
+    const carry = armed && !(guard || attacking || attackPhase > 0 || swap > 0) ? running : 0
+    presentation.carry = initialized ? T.MathUtils.damp(presentation.carry, carry, carry ? 12 : 38, Math.max(0,dt)) : carry
+    initialized=true
+  }
   const setActive = enabled => {
     active = !!enabled
     for (const [node, mask] of masks) node.layers.mask = active ? 0 : mask
@@ -522,7 +549,8 @@ export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback
         } else if (source !== rig.root && !source.isMesh) node.visible = source.visible
       }
       root.updateMatrixWorld(true)
-      gesture(dt,gait,{...input, first:true,camera,pitch:0,yaw:0})
+      choreograph(dt,gait,input)
+      gesture(dt,gait,{...input, first:true,camera,pitch:0,yaw:0,presentation})
       if (grip) rig.hands.pose(upper)
       root.updateMatrixWorld(true)
     },

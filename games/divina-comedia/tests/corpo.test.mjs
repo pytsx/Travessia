@@ -15,7 +15,7 @@ try {
   await build({
     stdin: {
       contents:
-        "export {poseLayer,upperBody,palmOffset,Gait,footPlacement,humanRig,clipMixer,aquaticActors} from './engine/src/humans.js';export {actors,outfit} from './games/divina-comedia/src/corpo.js'; export {Art} from './games/divina-comedia/src/arte.js'",
+        "export {poseLayer,upperBody,palmOffset,Gait,footPlacement,humanRig,clipMixer,aquaticActors} from './engine/src/humans.js';export {actors,outfit} from './games/divina-comedia/src/corpo.js'; export {Art} from './games/divina-comedia/src/arte.js';export {pilgrimSword} from './games/divina-comedia/src/ourivesaria.js'",
       resolveDir: process.cwd(),
     },
     loader: { '.webp': 'empty', '.gz': 'binary' },
@@ -51,7 +51,7 @@ function actor(id, region, player = false) {
     wind: 0,
     swing: 0,
   }
-  const { run, bones, createViewmodel } = runtime.outfit(a, body, m, id, '#243e56', '@#e3aa53', region)
+  const { run, bones, hands, createViewmodel } = runtime.outfit(a, body, m, id, '#243e56', '@#e3aa53', region)
   const model = body.getObjectByName('Humano')
   function play(state, talking = false) {
     Object.assign(m, state)
@@ -63,7 +63,14 @@ function actor(id, region, player = false) {
     assert.ok(Object.values(bones).every((b) => b.matrixWorld.elements.every(Number.isFinite)))
     return model.userData.action
   }
-  return { play, bones, model, body, m, run, createViewmodel }
+  function equipSword() {
+    const sword=runtime.pilgrimSword(a,bones.hand_r)
+    hands.hold('r',sword,.026)
+    sword.name='Espada do peregrino'
+    sword.position.set(0,0,.118);sword.rotation.x=Math.PI/2;sword.scale.setScalar(.88)
+    return sword
+  }
+  return { play, bones, model, body, m, run, createViewmodel, equipSword }
 }
 
 test('Primeira pessoa usa rig separado, sem cortar o corpo nem perder sombra', () => {
@@ -101,8 +108,8 @@ test('Primeira pessoa usa rig separado, sem cortar o corpo nem perder sombra', (
   assert.ok(drawnBones.has('hand_l')&&drawnBones.has('hand_r'))
   for(const side of ['l','r']){
     const projected=view.bones['hand_'+side].getWorldPosition(new T.Vector3()).project(view.camera)
-    assert.ok(projected.x*(side==='l'?-1:1)>.25 && Math.abs(projected.x)<.9)
-    assert.ok(projected.y<-.2 && projected.y>-.85 && projected.z<1)
+    if(side==='l') assert.ok(projected.y < -1)
+    else assert.ok(projected.x>.25 && projected.x<.9 && projected.y<-.55 && projected.y>-1 && projected.z<1)
   }
   run(1/60,false,false)
   assert.equal(view.active,false)
@@ -157,6 +164,56 @@ test('Trocar de câmera preserva a pose na passada, na defesa, no golpe e no fei
   }
 })
 
+test('Coreografia de apresentação: repouso, item, conjuração, defesa, passada e alternância',()=>{
+  const a=actor(0,{i:0,height:()=>0},true)
+  a.equipSword()
+  const view=a.createViewmodel()
+  view.resize(16/9)
+  const project=side=>view.bones['hand_'+side].getWorldPosition(new T.Vector3()).project(view.camera)
+  const sample=(n,state,move=0)=>{
+    Object.assign(a.m,state)
+    for(let i=0;i<n;i++){a.m.z-=move/60;a.run(1/60,false)}
+    return ['l','r'].map(project).map(v=>v.toArray())
+  }
+  const sword=sample(90,{equipped:'sword'})
+  assert.ok(sword[0][1]<-1&&sword[1][1]<-.55&&sword[1][1]>-1)
+  const magic=sample(90,{equipped:'fire'})
+  assert.ok(magic[1][1]<-1&&magic[0][1]<-.55&&magic[0][1]>-1)
+  const charge=sample(20,{charge:1})
+  assert.ok(charge[0][1]>-.7&&charge[1][1]<-1)
+  const cast=sample(12,{charge:0,cast:.25,castDuration:.46})
+  assert.ok(cast[0][1]>-.7&&cast[1][1]<-1)
+  const recovery=sample(30,{cast:0})
+  assert.ok(recovery[0][1]<-.55&&recovery[1][1]<-1)
+  const guard=sample(20,{equipped:'sword',shield:true})
+  assert.ok(guard[1][1]>-.5)
+  sample(60,{shield:false,moving:7.35},7.35)
+  let visible=0,total=120,both=0,bladeCenter=0
+  const swordMesh=view.root.getObjectByName('Espada do peregrino')
+  for(let i=0;i<total;i++){
+    const hands=sample(1,{shield:false,moving:7.35},7.35)
+    const count=hands.filter(([x,y,z])=>Math.abs(x)<1&&Math.abs(y)<1&&Math.abs(z)<1).length
+    if(count)visible++
+    if(count===2)both++
+    const throughCenter=Array.from({length:17},(_,k)=>{
+      const q=swordMesh.localToWorld(new T.Vector3(0,-.134+k*1.174/16,0)).project(view.camera)
+      return Math.abs(q.x)<.25&&Math.abs(q.y)<.25&&Math.abs(q.z)<1
+    }).some(Boolean)
+    if(throughCenter) bladeCenter++
+  }
+  console.log('Run visible frames:',visible,total,'both',both,'center sword',bladeCenter)
+  assert.equal(bladeCenter,0,'low carry clears sight line')
+  assert.ok(visible>0 && visible<total*.55 && both===0)
+  // Active attack outranks gait, even while changing presentation.
+  const walkStrike=sample(12,{moving:4.75,swing:.18,swingDuration:.39},4.75)
+  assert.ok(Math.abs(walkStrike[1][0])<1 && Math.abs(walkStrike[1][1])<1 && Math.abs(walkStrike[1][2])<1)
+  const runCast=sample(12,{equipped:'fire',swing:0,cast:.22,castDuration:.46,moving:7.35},7.35)
+  assert.ok(Math.abs(runCast[0][0])<1&&Math.abs(runCast[0][1])<1&&Math.abs(runCast[0][2])<1)
+  const before=project('l').toArray()
+  view.setActive(true);view.setActive(false)
+  assert.deepEqual(project('l').toArray(),before)
+  view.dispose()
+})
 test('Mão em repouso mantém falanges estáveis sem reiniciar o clipe', () => {
   const a=actor(0,{i:0,height:()=>0},true)
   const view=a.createViewmodel()

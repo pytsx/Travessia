@@ -205,7 +205,10 @@ try {
     }),
   )
   await key('v')
-  await wait(() => !lab.view.outside)
+  await wait(() => {
+    const v=lab.view.cast.hero.run.viewmodel
+    return !lab.view.outside && v.active && v.bones.hand_l.getWorldPosition(v.root.position.clone()).project(v.camera).y < -1
+  })
   assert(
     await page.evaluate(() => {
       const hero = lab.view.scene.getObjectByName('Peregrino')
@@ -220,7 +223,7 @@ try {
         center.distanceTo(handle)<.001 &&
         drawn.length===1 && drawn[0].geometry.drawRange.count<drawn[0].geometry.index.count &&
         rig.children.filter(o=>o.isSkinnedMesh).every(o=>o.layers.mask===0 && o.castShadow) &&
-        hands.every((p,i)=>p.x*(i===0?-1:1)>.2 && p.y<-.1 && p.z<1) &&
+        hands[0].y < -1 && hands[1].x > .2 && hands[1].y < -.45 && hands[1].y > -1.05 && hands[1].z < 1 &&
         hero.getObjectByName('Capuz').visible // untouched world hierarchy for shadows
     }),
   )

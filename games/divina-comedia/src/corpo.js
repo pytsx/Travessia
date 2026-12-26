@@ -71,7 +71,7 @@ function motion(rig, m, region, shadows) {
       gesture:player?{
         armed:!m.equipped||m.equipped==='sword',
         magic:!!m.equipped&&m.equipped!=='sword',charge:m.charge||0,swap:(m.switchTime||0)/0.24,
-        guard:!!m.shield,attackPhase:m.swing>0?1-m.swing/(m.swingDuration||0.39):0,
+        guard:!!m.shield,attacking:m.swing>0,casting:m.cast>0,attackPhase:m.swing>0?1-m.swing/(m.swingDuration||0.39):0,
         castPhase:m.cast>0?1-m.cast/(m.castDuration||0.46):0,pitch:m.pitch,yaw:heading-(m.yaw??PI),
       }:null,
       grip:!player||!m.equipped||m.equipped==='sword',
