@@ -84,3 +84,22 @@ test('Veículo freia até parar, inverte o giro em ré e navegação não ultrap
   assert.equal(p.x, 2)
   assert.equal(p.yaw, Math.PI / 2)
 })
+
+test('Tráfego cruzado cede espaço sem prender os dois veículos na entrega sob carga', () => {
+  const { s, step } = start()
+  s.driving = true
+  const input = { forward: 1, side: 0, fast: true }
+  step(14, input)
+  s.level = s.traffic = 2
+  step(21, input)
+  Object.assign(s.car, { z: 31, speed: 40 })
+  const crossing = s.cars[37]
+  assert.ok(crossing.h && crossing.x > s.car.x)
+  for (let i = 0; i < 240 && s.car.z > -131; i++) {
+    step(1, input)
+    assert.ok(Math.hypot(s.car.x - crossing.x, s.car.z - crossing.z) >= s.car.r + 1.8)
+  }
+  assert.ok(s.car.z <= -131)
+  assert.equal(s.score, 1)
+  assert.ok(crossing.x < s.car.x)
+})
