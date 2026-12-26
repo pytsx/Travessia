@@ -289,6 +289,10 @@ function generate(i, seed) {
     )
       return
     if (kind === 'rock' && h <= 0.42) object.stepHeight = h
+    if (kind === 'pillar' || kind === 'gate') {
+      if (kind === 'gate') object.y = field.height(0, exit.z)
+      object.foundation = field.foundation(x, z, 2.8*r, 2.8*r, object.y, 1.5)
+    }
     scenery.push(object)
     if (solid) obstacles.push(object)
   }

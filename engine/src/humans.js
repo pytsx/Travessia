@@ -7,6 +7,8 @@ import castURI from '../assets/rostos.webp'
 import anatomy from '../assets/anatomia.json'
 import { canvas, group } from './meshes.js'
 import { clamp } from './physics.js'
+import { Gait, footPlacement } from './locomotion.js'
+import { upperBody, palmOffset } from './upper-body.js'
 export { castURI }
 export const aquaticActors = () => actors(water)
 export async function portraitTextures() {
@@ -123,7 +125,44 @@ export function humanRig(parent, source) {
     return o
   }
 
-  return { root, bones, skeleton, mount, list }
+  const grips = new Map()
+  function hold(side, object, radius = 0.016) {
+    const hand = bones['hand_' + side]
+    if (!hand) throw new RangeError('Expected a left or right hand')
+    release(side)
+    for (const [other, held] of grips) if (held.object === object) release(other)
+    const socket = group(hand)
+    socket.position.copy(palmOffset(side, radius))
+    socket.add(object)
+    grips.set(side, { socket, object, radius })
+    return object
+  }
+  function release(side) {
+    const held = grips.get(side)
+    if (!held) return
+    const { object, socket } = held
+    object.removeFromParent()
+    socket.removeFromParent()
+    grips.delete(side)
+    return object
+  }
+  const hands = {
+    hold,
+    release,
+    pose(upper) {
+      for (const [side, { radius }] of grips) upper.grip(side, 1, radius)
+    },
+  }
+  return { root, bones, skeleton, mount, list, hands }
+}
+
+export function bindHumanMesh(root, skeleton, { geometry, material, boundingSphere }) {
+  const mesh = new T.SkinnedMesh(geometry, material)
+  mesh.boundingSphere = boundingSphere.clone()
+  mesh.castShadow = mesh.receiveShadow = true
+  mesh.bind(skeleton, new T.Matrix4())
+  root.add(mesh)
+  return mesh
 }
 export function bodyMesh(root, skeleton, source, { map = null, omit, color }) {
   const { points, joints, weights } = source
@@ -161,6 +200,143 @@ export function bodyMesh(root, skeleton, source, { map = null, omit, color }) {
     colors,
   )
 }
+// Tailored rings in rest space. Interpolate spinal weights across each panel.
+export function jacket(rig, { female = false, color, trim, trousers, stripe = false }) {
+  const points = [],
+    indices = [],
+    uv = [],
+    joints = [],
+    weights = [],
+    colors = []
+  const rows = [
+    [0.945, 0.233, 0.193, trim],
+    [0.978, 0.232, 0.19, trim],
+    [0.982, 0.23, 0.188, color],
+    [1.1, 0.209, 0.159, color],
+    [1.22, 0.218, 0.173, color],
+    [1.295, 0.23, 0.184, color],
+    [1.3, 0.231, 0.185, stripe ? trim : color],
+    [1.34, 0.24, 0.186, stripe ? trim : color],
+    [1.345, 0.24, 0.186, color],
+    [1.43, 0.25, 0.176, color],
+    [1.495, 0.195, 0.141, color],
+    [1.54, 0.104, 0.108, trim],
+    [1.57, 0.098, 0.101, trim],
+    [1.57, 0.064, 0.066, trim],
+  ]
+  const bones = ['pelvis', 'spine_01', 'spine_02', 'spine_03'].map((name) =>
+    rig.list.indexOf(rig.bones[name]),
+  )
+  const segments = 32
+  for (const [row, [y, w, d, fabric]] of rows.entries()) {
+    const t = clamp((y - 0.97) / 0.15, 0, 3),
+      k = Math.min(2, Math.floor(t))
+    for (let i = 0; i <= segments; i++) {
+      const u = i / segments,
+        a = u * Math.PI * 2
+      const fold = 0.004 * Math.cos(12 * a + y * 3)
+      points.push(
+        Math.sin(a) * (w + fold) * (female ? 0.92 : 1),
+        y - (female ? 0.036 : 0),
+        Math.cos(a) * (d + fold) - 0.026,
+      )
+      uv.push(u, y)
+      joints.push(bones[k], bones[k + 1], 0, 0)
+      weights.push(1 - (t - k), t - k, 0, 0)
+      colors.push(...(i === 0 || i === segments ? trim : fabric).toArray())
+      if (row && i) {
+        const b = points.length / 3 - 1,
+          a0 = b - segments - 1
+        indices.push(a0 - 1, a0, b, b, b - 1, a0 - 1)
+      }
+    }
+  }
+  // Loose sleeves taper toward the wrist and bend with both arm bones.
+  for (const sign of [-1, 1]) {
+    const side = sign > 0 ? 'l' : 'r'
+    const arm = rig.list.indexOf(rig.bones['upperarm_' + side])
+    const forearm = rig.list.indexOf(rig.bones['lowerarm_' + side])
+    const sections = [
+      [0.16, 0.087, 0],
+      [0.24, 0.105, 0],
+      [0.33, 0.089, 0],
+      [0.415, 0.078, 0.38],
+      [0.46, 0.077, 0.9],
+      [0.51, 0.08, 1],
+      [0.598, 0.063, 1],
+      [0.6, 0.066, 1],
+      [0.63, 0.061, 1],
+    ]
+    for (const [row, [distance, radius, blend]] of sections.entries()) {
+      for (let i = 0; i <= 16; i++) {
+        const a = (i * Math.PI) / 8,
+          r = radius * (female ? 0.86 : 1)
+        points.push(
+          sign * distance * (female ? 0.9 : 1),
+          (female ? 1.414 : 1.445) + Math.cos(a) * r,
+          (female ? -0.05 : -0.071) + Math.sin(a) * r,
+        )
+        uv.push(i / 16, distance)
+        joints.push(arm, forearm, 0, 0)
+        weights.push(1 - blend, blend, 0, 0)
+        colors.push(...(row >= 7 ? trim : color).toArray())
+        if (row && i) {
+          const b = points.length / 3 - 1
+          indices.push(b - 18, b - 17, b, b, b - 1, b - 18)
+        }
+      }
+    }
+  }
+  if (trousers)
+    for (const sign of [-1, 1]) {
+      const side = sign > 0 ? 'l' : 'r'
+      const thigh = rig.list.indexOf(rig.bones['thigh_' + side])
+      const calf = rig.list.indexOf(rig.bones['calf_' + side])
+      const pelvis = rig.list.indexOf(rig.bones.pelvis)
+      const sections = [
+        [0.109, 0.071, -0.076, 1],
+        [0.145, 0.075, -0.074, 1],
+        [0.19, 0.071, -0.07, 1],
+        [0.36, 0.088, -0.058, 1],
+        [0.49, 0.089, -0.04, 0.9],
+        [0.55, 0.092, -0.036, 0.44],
+        [0.648, 0.1, -0.035, 0],
+        [0.81, 0.115, -0.034, 0],
+        [0.94, 0.108, -0.04, 0],
+        [1.026, 0.096, -0.04, 0],
+      ]
+      for (const [row, [y, radius, z, lower]] of sections.entries()) {
+        for (let i = 0; i <= 16; i++) {
+          const angle = (i * Math.PI) / 8
+          const hip = clamp((y - 0.8) * 4, 0, 1)
+          points.push(
+            sign * (0.114 - 0.027 * hip) + Math.sin(angle) * radius,
+            y * (female ? 0.976 : 1),
+            z + Math.cos(angle) * radius * 1.14,
+          )
+          joints.push(thigh, calf, pelvis, 0)
+          weights.push(1 - lower - hip, lower, hip, 0)
+          uv.push(i / 16, y)
+          colors.push(...trousers.toArray())
+          if (row && i) {
+            const b = points.length / 3 - 1
+            indices.push(b - 18, b - 17, b, b, b - 1, b - 18)
+          }
+        }
+      }
+    }
+  return skin(
+    rig.root,
+    rig.skeleton,
+    points,
+    joints,
+    weights,
+    indices,
+    uv,
+    new T.MeshPhongMaterial({ vertexColors: true, side: T.DoubleSide, shininess: 4 }),
+    colors,
+  )
+}
 export function clipMixer(root, clips) {
   const mixer = new T.AnimationMixer(root)
   const actions = {}
@@ -176,24 +352,84 @@ export function clipMixer(root, clips) {
     entries,
     mixer,
     actions,
-    pose(weights, t) {
+    pose(weights, t, phase) {
       for (const [id, a] of entries) {
         a.weight = weights[id] ?? 0
         a.enabled = a.weight > 0
-        if (a.enabled) a.time = t % clips[id].duration
+        if (a.enabled)
+          a.time =
+            phase != null && (id === 'walk' || id === 'run')
+              ? phase * clips[id].duration
+              : t % clips[id].duration
       }
       mixer.update(0)
     },
   }
 }
+
+// Ground locomotion for actors whose simulation reports their actual travel.
+export function landMotion({ root, bones, hands }, { idle, walk, run }, floor) {
+  const clip = clipMixer(root, { idle, walk, run })
+  const gait = new Gait()
+  const feet = floor && footPlacement(bones)
+  const upper = upperBody(bones)
+  const weights = {}
+  const rest =
+    feet &&
+    [
+      bones.pelvis,
+      bones.spine_01,
+      bones.spine_02,
+      bones.spine_03,
+      ...feet.legs.flatMap((leg) => [leg.thigh, leg.calf, leg.foot]),
+    ].map((bone) => [bone, bone.quaternion.clone(), bone.position.clone()])
+  return {
+    reset() {
+      gait.x = gait.z = undefined
+      gait.speed = 0
+      feet?.reset()
+    },
+    pose(dt, time, body, detail = true) {
+      if (gait.update(dt, body)) feet?.reset()
+      feet?.restore()
+      upper.restore()
+      for (const name of ['idle', 'walk', 'run']) weights[name] = gait.weight(name)
+      clip.pose(weights, time, gait.phase)
+      upper.save()
+      feet?.save()
+      if (rest)
+        for (const [bone, q, p] of rest) {
+          const gain = (bone.name.startsWith('spine') ? 0.72 : 0.94) * (1 - gait.move)
+          bone.quaternion.slerp(q, gain)
+          bone.position.lerp(p, gain)
+        }
+      if (feet && detail) {
+        feet.balance(gait, 1)
+        feet.place(floor, gait, { clearance: 0.005 })
+      } else feet?.reset()
+      hands.pose(upper)
+    },
+  }
+}
+// Join the portrait perimeter to the temples and jaw, preserving the facial UVs.
+const outline = [
+  10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148,
+  176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109,
+]
 export function faceMesh(head, texture, id) {
   const geo = new T.BufferGeometry()
-  const coords = new T.Float32BufferAttribute(
-    anatomy.points.flatMap(([x, y, z]) => [x * 0.016, y * 0.016, z * 0.017]),
-    3,
-  )
+  const points = anatomy.points.flatMap(([x, y, z]) => [x * 0.0155, y * 0.015, z * 0.014])
+  const uv = anatomy.uv[id].flat()
+  const count = points.length / 3
+  for (const index of outline) {
+    const x = points[index * 3],
+      y = points[index * 3 + 1]
+    points.push(x * 0.85, y * 0.76, -0.081)
+    uv.push(...anatomy.uv[id][index])
+  }
+  const coords = new T.Float32BufferAttribute(points, 3)
   geo.setAttribute('position', coords)
-  geo.setAttribute('uv', new T.Float32BufferAttribute(anatomy.uv[id].flat(), 2))
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   const inner = new Set([
     78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95,
   ])
@@ -201,6 +437,10 @@ export function faceMesh(head, texture, id) {
   for (let i = 0; i < anatomy.indices.length; i += 3) {
     const f = anatomy.indices.slice(i, i + 3)
     if (!f.every((k) => inner.has(k))) tris.push(...f)
+  }
+  for (let i = 0; i < outline.length; i++) {
+    const next = (i + 1) % outline.length
+    tris.push(outline[i], outline[next], count + i, outline[next], count + next, count + i)
   }
   geo.setIndex(tris)
   geo.computeVertexNormals()
@@ -212,7 +452,7 @@ export function faceMesh(head, texture, id) {
   })
   const face = new T.Mesh(geo, skin)
   face.castShadow = face.receiveShadow = true
-  face.position.set(0, 0.006, 0.054)
+  face.position.set(0, -0.004, 0.031)
   head.add(face)
   // Close the relaxed mouth and give the upper eyelids room to blink.
   for (const [upper, lower] of [
@@ -233,7 +473,7 @@ export function faceMesh(head, texture, id) {
       new T.SphereGeometry(0.0015, 5, 4),
       new T.MeshBasicMaterial({ color: 0xfcdfb6 }),
     )
-    dot.position.set(side * 0.051 - 0.002, 0.049, 0.121)
+    dot.position.set(side * 0.051 - 0.002, 0.036, 0.091)
     head.add(dot)
     return dot
   })
@@ -269,6 +509,31 @@ export function faceMesh(head, texture, id) {
     coords.needsUpdate = true
     geo.computeVertexNormals()
   }
+}
+
+const skullGeometry = new T.SphereGeometry(1, 14, 12)
+export function humanHead(rig, { female, skin, texture, face }) {
+  const head = rig.mount('Head', 0, female ? 1.673 : 1.718, -0.01)
+  head.scale.set(0.86, 0.82, 0.83)
+  const skull = new T.Mesh(skullGeometry, skin)
+  skull.position.set(0, -0.012, -0.025)
+  skull.scale.set(0.108, 0.141, 0.108)
+  skull.castShadow = skull.receiveShadow = true
+  head.add(skull)
+  for (const sign of [-1, 1]) {
+    const ear = new T.Mesh(skullGeometry, skin)
+    ear.position.set(sign * 0.11, -0.009, -0.003)
+    ear.scale.set(0.022, 0.041, 0.021)
+    head.add(ear)
+  }
+  const neck = rig.mount('neck_01', 0, female ? 1.531 : 1.566, -0.022)
+  const throat = new T.Mesh(skullGeometry, skin)
+  throat.scale.set(0.057, 0.105, 0.064)
+  throat.castShadow = throat.receiveShadow = true
+  neck.add(throat)
+  const detail = group(head)
+  const animate = faceMesh(detail, texture, face)
+  return { head, detail, animate }
 }
 
 export { Gait, footPlacement } from './locomotion.js'

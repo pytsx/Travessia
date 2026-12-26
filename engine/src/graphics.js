@@ -168,7 +168,7 @@ export class Display {
 export { waveTexture } from './ripples.js'
 export { pointLightVolumes, splitInstances } from './lighting.js'
 export { staticScenery, rigidScenery } from './scenery.js'
-export { weather } from './weather.js'
+export { weather, rainfall } from './weather.js'
 
 // Metallic props receive direct highlights and a broad sky/ground reflection.
 // The uniform references follow the same light used by the diffuse pass.

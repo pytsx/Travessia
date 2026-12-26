@@ -1,0 +1,214 @@
+import {
+  approachPoint,
+  followHumanoid,
+  humanoidBody,
+  moveHumanoid,
+  drive,
+  slide,
+  dist,
+  random,
+  monitor,
+} from '@travessia/engine'
+
+export const district = (x, z) =>
+  z < 0 ? (x < 0 ? 'Mirante' : 'Estação') : x < 0 ? 'Jardins' : 'Cais Sul'
+export const green = (horizontal, t) =>
+  (t % 12 < 5.5 && horizontal) || (t % 12 >= 6 && t % 12 < 11.5 && !horizontal)
+export const grid = (x) => Math.round(x / 100) * 100
+export const barriers = Array.from({ length: 9 }, (_, i) => ({
+  x: (i - 4) * 100 + 6.8,
+  z: i % 2 ? 55 : -55,
+}))
+export function wall(x, z, r, map) {
+  return (
+    Math.max(Math.abs(x), Math.abs(z)) + r > 500 ||
+    (map
+      ? map.occupied(x, z, r)
+      : Math.abs(x - grid(x)) + r > 12 && Math.abs(z - grid(z)) + r > 12) ||
+    barriers.some((b) => Math.abs(b.x - x) < 1.6 + r && Math.abs(b.z - z) < 0.5 + r)
+  )
+}
+export function simulation(map) {
+  const blocked = (x, z, r) => wall(x, z, r, map)
+  const player = humanoidBody({ x: 6, z: 34, yaw: Math.PI }),
+    car = { x: 3, z: 31, r: 1.95, yaw: Math.PI, speed: 0 }
+  const s = {
+    player,
+    blocked,
+    car,
+    driving: false,
+    time: 0,
+    people: [],
+    cars: [],
+    level: 0,
+    traffic: 0,
+    night: false,
+    rain: false,
+    get hero() {
+      return s.driving ? car : player
+    },
+    score: 0,
+  }
+  const parcel = {
+    kind: 'parcel',
+    use() {
+      s.score++
+      mission(1)
+    },
+  }
+  function mission(i) {
+    if (i === 0) player.items.equip('r', parcel)
+    else player.items.release('r')
+    s.job = i
+    s.phase = 0
+    s.label = [
+      'Entrega • Leve a encomenda à estação',
+      'Perseguição • Alcance o carro violeta',
+      'Resgate • Busque a passageira de carro',
+    ][i]
+    s.goal = [{ x: 3, z: -109 }, { x: 3, z: -165, yaw: Math.PI }, humanoidBody({ x: -91, z: 9 })][i]
+  }
+  mission(0)
+  function objective(dt) {
+    const g = s.goal
+    if (s.job === 1) {
+      const route = [
+        { x: 3, z: -203 },
+        { x: -203, z: -203 },
+        { x: -203, z: 3 },
+        { x: 3, z: 3 },
+      ]
+      if (approachPoint(g, route[s.phase], dt * 11)) s.phase = (s.phase + 1) % 4
+    }
+    if (dist(s.hero, g) > (s.job === 1 ? 9 : 6) || (s.job !== 0 && !s.driving)) return
+    if (s.job === 0) {
+      player.items.use('r')
+      return
+    }
+    if (s.job === 2 && !s.phase) {
+      s.phase = 1
+      s.label = 'Resgate • Leve a passageira ao hospital'
+      s.goal = { x: 9, z: 105 }
+    } else {
+      s.score++
+      mission((s.job + 1) % 3)
+    }
+  }
+  function interact() {
+    if (!s.driving) {
+      if (dist(player, car) < 5) s.driving = true
+    } else if (Math.abs(car.speed) < 2) {
+      for (const side of [1, -1, 2, -2]) {
+        const x = car.x + Math.cos(car.yaw) * side * 2.5,
+          z = car.z - Math.sin(car.yaw) * side * 2.5
+        if (blocked(x, z, player.r) || s.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 2.5))
+          continue
+        Object.assign(player, { x, z, yaw: car.yaw, moving: 0, vx: 0, vz: 0, travel: car.yaw })
+        car.speed = 0
+        s.driving = false
+        break
+      }
+    }
+  }
+  const rng = random(241)
+  function populate(world) {
+    const count = [20, 100, 500][s.level],
+      traffic = [8, 32, 90][s.traffic]
+    for (const [list, n] of [
+      [s.people, count],
+      [s.cars, traffic],
+    ]) {
+      while (list.length > n) world.remove(list.pop().id)
+      while (list.length < n) {
+        const i = list.length,
+          h = !!(i % 2),
+          sign = i % 4 < 2 ? -1 : 1
+        const lane = [0, 1, -1, 2, -2, 3, -3, 4, -4][Math.floor(i / 4) % 9] * 100
+        let a
+        if (list === s.people) {
+          const x = (Math.floor(rng() * 10) - 5) * 100,
+            z = (Math.floor(rng() * 10) - 5) * 100
+          const ox = i < 6 ? (i % 2 ? -100 : 0) : x,
+            oz = i < 6 ? 0 : z
+          const path = [
+            [9, 9],
+            [91, 9],
+            [91, 91],
+            [9, 91],
+          ].map(([u, v]) => ({ x: ox + u, z: oz + v }))
+          a = {
+            ...humanoidBody({ x: ox + 9, z: oz + 9 + rng() * 82, yaw: Math.PI }),
+            path,
+            next: 0,
+            speed: 1 + rng(),
+            alert: 0,
+          }
+        } else {
+          const along = i === 0 ? 65 : ((i * 137) % 920) - 460
+          const cross = lane + (h ? sign : -sign) * 3
+          a = {
+            x: h ? along : cross,
+            z: h ? cross : along,
+            h,
+            sign,
+            yaw: h ? (sign * Math.PI) / 2 : sign < 0 ? Math.PI : 0,
+            speed: 0,
+          }
+        }
+        a.id = world.create(a)
+        list.push(a)
+      }
+    }
+  }
+  function traffic(dt) {
+    for (const c of s.cars) {
+      const axis = c.h ? 'x' : 'z',
+        other = c.h ? 'z' : 'x'
+      const ahead = (b) =>
+        Math.abs(c[other] - b[other]) < (b === car ? 3.75 : 2.7) &&
+        (b[axis] - c[axis]) * c.sign > 0 &&
+        (b[axis] - c[axis]) * c.sign < 6
+      const toLight = (grid(c[axis]) - c[axis]) * c.sign
+      const stop = toLight >= 9 && toLight < 14 && !green(c.h, s.time)
+      c.speed =
+        stop || ahead(car) || (!s.driving && ahead(player)) || s.cars.some(ahead)
+          ? 0
+          : Math.min(14, c.speed + dt * 7)
+      c[axis] += c.sign * c.speed * dt
+      if (Math.abs(c[axis]) > 497) c[axis] = -496 * c.sign
+    }
+  }
+  function step(dt, world, input) {
+    s.time += dt
+    populate(world)
+    const p = s.hero
+    const occupied = (x, z, r) =>
+      blocked(x, z, r) ||
+      (!s.driving && Math.hypot(x - car.x, z - car.z) < 1.6) ||
+      s.cars.some((c) => Math.hypot(x - c.x, z - c.z) < r + 1.8)
+    if (s.driving) {
+      const d = drive(car, input.forward, -input.side, input.brake, dt, {
+        maxSpeed: input.fast ? 68 : 38,
+      })
+      if (slide(car, d.x, d.z, occupied)) car.speed = 0
+    } else {
+      moveHumanoid(p, input.forward, input.side, input.fast ? 8 : 4, dt, occupied)
+    }
+    objective(dt)
+    monitor.mark('controle e missão')
+    traffic(dt)
+    monitor.mark('trânsito')
+    for (const a of s.people) {
+      if (dist(a, car) < 7 && a.alert <= 0 && Math.abs(car.speed) > 1) {
+        a.alert = 1.6
+        a.next = (a.next + (a.reverse ? 1 : 3)) % 4
+        a.reverse = !a.reverse
+      }
+      a.alert = Math.max(0, a.alert - dt)
+      if (followHumanoid(a, a.path[a.next], a.alert ? 4 : a.speed, dt, blocked))
+        a.next = (a.next + (a.reverse ? 3 : 1)) % 4
+    }
+    monitor.mark('pedestres')
+  }
+  return Object.assign(s, { step, interact, mission })
+}

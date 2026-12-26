@@ -1,0 +1,108 @@
+﻿@font-face {
+  font-family: Inter;
+  font-weight: 600;
+  src: url('@fontsource/inter/files/inter-latin-600-normal.woff2');
+}
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #121d2c;
+  color: white;
+  font:
+    600 14px Inter,
+    sans-serif;
+  user-select: none;
+}
+#world,
+article {
+  width: 100vw;
+  height: 100vh;
+}
+header,
+aside,
+section,
+footer,
+article {
+  position: absolute;
+  background: #0b172be8;
+  padding: 16px 20px;
+  border-radius: 12px;
+  pointer-events: none;
+}
+header {
+  left: 22px;
+  top: 22px;
+  border-left: 4px solid #ffb338;
+}
+strong {
+  font-size: 19px;
+  letter-spacing: 4px;
+  font-style: italic;
+}
+#zone {
+  margin-left: 16px;
+  color: #8ee7dc;
+}
+#task {
+  margin: 14px 0 5px;
+}
+b {
+  color: #ffcb61;
+}
+aside {
+  right: 22px;
+  top: 22px;
+  white-space: pre;
+  font:
+    13px/1.55 Consolas,
+    monospace;
+  color: #a7eee3;
+}
+section {
+  bottom: 22px;
+  left: 22px;
+  text-align: center;
+  padding: 10px;
+}
+#speed {
+  margin-top: 6px;
+}
+footer {
+  bottom: 22px;
+  left: 240px;
+  line-height: 1.8;
+  font-size: 13px;
+}
+article {
+  inset: 0;
+  text-align: center;
+  padding: 38vh 0 0;
+  font-size: 40px;
+  letter-spacing: 6px;
+}
+small {
+  display: block;
+  font-size: 14px;
+  letter-spacing: 1px;
+  margin-top: 20px;
+}
+@media (max-width: 900px), (max-height: 580px) {
+  section,
+  footer,
+  aside,
+  header {
+    zoom: 0.75;
+  }
+  footer {
+    left: 225px;
+    max-width: 65vw;
+  }
+}
+@media (max-height: 420px) {
+  footer div {
+    display: none;
+  }
+  aside {
+    zoom: 0.58;
+  }
+}

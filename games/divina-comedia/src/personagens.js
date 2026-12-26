@@ -1,6 +1,6 @@
 import { followHeading } from '@travessia/engine'
 import { outfit } from './corpo.js'
-import { faceMesh, palmOffset } from '@travessia/engine/humans'
+import { faceMesh } from '@travessia/engine/humans'
 import * as T from '@travessia/engine/three'
 import { group, PI } from './arte.js'
 import { ground, clamp } from './mundo.js'
@@ -223,7 +223,7 @@ function face(a, head, id, robe, trim) {
   head.scale.set(1.08, 0.92, 0.94)
   const hair = ['#33221c', '#673918', '#a59482', '#311b18', '#dbccab'][id]
   mesh(head, 'ball', hair, 0, 0.011, -0.04, 0.129, 0.168, 0.121)
-  mesh(head, 'ball', '#31191a', 0, -0.058, 0.078, 0.048, 0.031, 0.036)
+  mesh(head, 'ball', '#31191a', 0, -0.058, 0.062, 0.048, 0.02, 0.016)
   // Draped hood, with a recessed lining and a raised hem around the opening.
   const rim = [],
     pos = [],
@@ -303,7 +303,7 @@ function humanoid(a, root, m, region) {
     ? '#a12227'
     : ['#243e56', '#f0debe', '#482c26', '#741929', '#f0e7d4', m.ranged ? '#4b2035' : '#302b40'][id]
   const trim = enemy ? '@#8c603f' : gilded
-  const { head, back, bones, run } = outfit(a, root, m, id, robe, trim, region)
+  const { head, back, bones, hands, run } = outfit(a, root, m, id, robe, trim, region)
   const mesh = a.mesh.bind(a)
   if (!enemy && !player && !m.still) {
     const staff = group(back, 0.025, -0.411, -0.139)
@@ -331,8 +331,8 @@ function humanoid(a, root, m, region) {
     }
     if (!m.ranged) {
       const blade = sword(a, bones.hand_r)
-      blade.position.copy(palmOffset('r', 0.026))
-      blade.position.z += 0.118
+      hands.hold('r', blade, 0.026)
+      blade.position.set(0, 0, 0.118)
       blade.rotation.x = PI / 2
       blade.scale.setScalar(0.88)
     }
@@ -340,8 +340,8 @@ function humanoid(a, root, m, region) {
   if (player) {
     const blade = sword(a, bones.hand_r, true)
     blade.name = 'Espada do peregrino'
-    blade.position.copy(palmOffset('r', 0.026))
-    blade.position.z += 0.118
+    hands.hold('r', blade, 0.026)
+    blade.position.set(0, 0, 0.118)
     blade.rotation.x = PI / 2
     blade.scale.setScalar(0.88)
     const ember = group(bones.hand_l, 0, 0.05, 0.095)

@@ -107,6 +107,9 @@ export function worldStream({
     get count() {
       return active.size
     },
+    get backlog() {
+      return queue.length + running
+    },
     *values() {
       for (const entry of active.values()) yield entry.value
     },

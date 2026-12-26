@@ -256,6 +256,28 @@ test('A órbita usa o deslocamento projetado da sombra sem atrasar a luz direta'
   dispose(scene)
 })
 
+test('Sombra estática dispensa recomposição e apaga o último objeto móvel uma vez', () => {
+  const { scene, rig, draw, cube, draws } = setup()
+  cube.userData.staticShadow = true
+  draw(0)
+  assert.equal(draws.filter(([target]) => target === rig.map).length, 1)
+  draw(0.1)
+  assert.equal(rig.captures, 1)
+  const actor = cube.clone()
+  actor.userData.staticShadow = false
+  scene.add(actor)
+  draw(0.2)
+  assert.equal(rig.captures, 2)
+  scene.remove(actor)
+  draw(0.3)
+  draw(0.4)
+  assert.equal(rig.captures, 3)
+  rig.invalidate()
+  draw(0.5)
+  assert.equal(rig.captures, 4)
+  dispose(scene)
+})
+
 test('Temporal conserva o cache sob chuva forte e invalida em movimento brusco', () => {
   const { sky, rig, cam, draw } = setup(2)
   sky.rain.value = 1

@@ -54,6 +54,7 @@ export function recorder(clock = () => performance.now(), limit = 8192) {
       budgetMs: 1000 / 30,
       frames,
       elapsedMs: elapsed,
+      heapBytes: globalThis.performance?.memory?.usedJSHeapSize ?? null,
       meanFps: elapsed ? (1000 * frames) / elapsed : null,
       missed: discarded,
       dropped,
@@ -71,6 +72,9 @@ export function recorder(clock = () => performance.now(), limit = 8192) {
     report,
     get worst() {
       return peak
+    },
+    get stats() {
+      return { frames, elapsed, missed: discarded, last, heapBytes: globalThis.performance?.memory?.usedJSHeapSize ?? null }
     },
     mark,
     begin(now, playing, start) {

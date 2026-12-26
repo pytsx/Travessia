@@ -1,12 +1,10 @@
-import { noise, waves, wade } from '@travessia/engine'
+import { terrainGrid, noise, waves, wade } from '@travessia/engine'
 export { noise, newSeed } from '@travessia/engine'
 // One immutable height field per loaded region. The renderer and the
 // simulation share the same SW–NE triangle diagonal, including on banks.
 export const limit = 56,
   extent = 72,
   resolution = 192
-const step = (extent * 2) / resolution,
-  stride = resolution + 1
 const mix = (a, b, t) => a + (b - a) * t
 function ease(t) {
   t = Math.min(1, Math.max(0, t))
@@ -37,7 +35,6 @@ export function relief(i, seed) {
   const bridge = (x, z) => Math.abs(x) <= 2.05 && Math.abs(z - crossing) <= 8
   const stair = (x, z) => (Math.abs(z - crossing) < 8 ? Math.max(0, Math.abs(x) - 2.05) : 4)
   const deck = (z) => 0.89 + 0.44 * Math.cos(((z - crossing) * Math.PI) / 16)
-  const heights = new Float32Array(stride * stride)
   function sample(x, z) {
     const edge = Math.max(Math.abs(x), Math.abs(z))
     const r = bank(x, z)
@@ -75,23 +72,7 @@ export function relief(i, seed) {
       (1 - ease((Math.abs(x) - 2.3) / 4))
     return mix(h, 0.89, abut)
   }
-  for (let j = 0; j < stride; j++)
-    for (let k = 0; k < stride; k++)
-      heights[j * stride + k] = sample(k * step - extent, j * step - extent)
-  function bed(x, z) {
-    const u = Math.max(0, Math.min(resolution, (x + extent) / step)),
-      v = Math.max(0, Math.min(resolution, (z + extent) / step))
-    const col = Math.min(resolution - 1, Math.floor(u)),
-      row = Math.min(resolution - 1, Math.floor(v))
-    const f = u - col,
-      g = v - row,
-      k = row * stride + col
-    const p = heights[k],
-      q = heights[k + 1],
-      r = heights[k + stride],
-      s = heights[k + stride + 1]
-    return f + g <= 1 ? p + (q - p) * f + (r - p) * g : s + (r - s) * (1 - f) + (q - s) * (1 - g)
-  }
+  const { heights, height: bed, foundation } = terrainGrid(extent, resolution, sample)
   function depth(x, z) {
     return bank(x, z) < 2 ? Math.max(0, surface(x) - bed(x, z)) : 0
   }
@@ -150,6 +131,7 @@ export function relief(i, seed) {
     surface,
     frozen,
     heights,
+    foundation,
     swell,
     current,
     submerged,

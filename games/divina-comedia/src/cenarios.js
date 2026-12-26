@@ -130,6 +130,10 @@ export function makeLevel(scene, a, game, quality) {
     if (['rock', 'tree', 'cypress'].includes(kind)) continue
     const p = group(env, x, y, z)
     p.rotation.y = o.spin
+    if (o.foundation) {
+      const f = o.foundation
+      mesh(env, 'box', stone, x, f.y, z, f.width, f.height, f.depth)
+    }
     if (kind === 'pillar') {
       col(p, h, r)
       if (h > 7) {

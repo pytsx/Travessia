@@ -9,7 +9,7 @@ import {
   poseLayer,
   bodyMesh,
   clipMixer,
-  faceMesh,
+  humanHead,
 } from '@travessia/engine/humans'
 import { clamp, dist } from '@travessia/engine'
 import { group, instance } from '@travessia/engine/graphics'
@@ -53,7 +53,8 @@ function passenger(scene, yard, data, faces, id) {
   const face = identities[id],
     female = face === 1 || face === 3
   const source = female ? data.woman : data.man
-  const { root, skeleton, mount, bones } = humanRig(person, source)
+  const rig = humanRig(person, source)
+  const { root, skeleton, mount, bones } = rig
   const coat = new T.Color(coats[id]),
     skin = new T.Color(0xd68e68),
     trousers = new T.Color(0x192332)
@@ -61,20 +62,22 @@ function passenger(scene, yard, data, faces, id) {
     color: (x, y) =>
       y < 0.96 ? trousers : y > 1.5 || Math.abs(x) > (female ? 0.59 : 0.67) ? skin : coat,
   })
-  const head = mount('Head', 0, female ? 1.673 : 1.718, -0.01)
-  head.scale.set(0.81, 0.78, 0.79)
+  const { head, animate } = humanHead(rig, {
+    female,
+    skin: new T.MeshPhongMaterial({ color: skin }),
+    texture: faces[face],
+    face,
+  })
   const hair = [0x382017, 0x643617, 0x897466, 0x281719, 0xaaa399][face]
   piece(head, sphere, hair, 0, 0.016, -0.036, 0.126, 0.166, 0.119)
-  piece(head, sphere, 0x4e2220, 0, -0.057, 0.076, 0.04, 0.028, 0.032)
+  piece(head, sphere, 0x4e2220, 0, -0.057, 0.062, 0.04, 0.02, 0.016)
   for (const side of [-1, 1]) {
     piece(head, sphere, hair, side * 0.103, 0.022, 0.018, 0.026, 0.086, 0.047)
-    piece(head, sphere, 0xbe8066, side * 0.115, 0, -0.006, 0.021, 0.037, 0.018)
   }
   const cap = [0x6e2119, 0x152131, 0x423425, 0x18414c][id % 4]
   piece(head, sphere, cap, 0, 0.116, -0.008, 0.14, 0.098, 0.154)
   piece(head, band, cap, 0, 0.084, -0.006, 0.139, 0.046, 0.155)
   instance(head)
-  const animate = faceMesh(head, faces[face], face)
   const vest = mount('spine_03', 0, female ? 1.286 : 1.33, -0.021)
   const orange = id % 3 === 1 ? 0xe9a02b : 0xff5716
   piece(vest, panel, orange, 0, 0.022, -0.119, 0.458, 0.422, 0.162)
@@ -183,8 +186,7 @@ function passenger(scene, yard, data, faces, id) {
       if (brace > 0)
         for (const { side, wrist } of grips) {
           handhold(p.seat, side, target).applyMatrix4(boat.matrixWorld)
-          upper.reach(side, target, orientation.copy(boat.quaternion).multiply(wrist), brace)
-          upper.grip(side, brace)
+          upper.hold(side, target, orientation.copy(boat.quaternion).multiply(wrist), brace)
         }
     }
     if (!seated && near) return { x, z, strength: 0.73 + swim * 0.86 }

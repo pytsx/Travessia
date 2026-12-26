@@ -38,6 +38,12 @@ Metros, segundos e radianos. O plano de movimento é XZ, a altura é Y e o rumo 
 - `wade(depth, [vx,vz], dt)` calcula o deslocamento em metros pela corrente. O jogo informa a profundidade de imersão, zero em superfícies secas, pontes ou gelo.
 - `separateCapsule(p, body, halfLine, clearance)` afasta o ponto de uma cápsula orientada no plano XZ. O parâmetro final inclui os raios do casco e do corpo.
 
+## Terreno e fundações
+
+`terrainGrid(extent, resolution, sample)` amostra uma grade quadrada centrada na origem. O lado mede duas vezes `extent`. Use `height(x,z)` para a simulação e para construir a malha, com a diagonal entre os vértices +X e +Z de cada célula.
+
+Antes de gerar a malha, chame `foundation(x,z,largura,profundidade,cota,transição)` para cada base retangular alinhada aos eixos. A função rebaixa o terreno que atravessaria a construção e calcula uma base contínua até o ponto mais baixo, com 8 cm de embutimento. Use `level` como piso e `x,y,z,width,height,depth` para desenhar a fundação. Se os cortes compartilharem vértices, recalcule os apoios com a mesma cota e transição zero ao final. Para apoios entre superfícies conhecidas, use `support(x,z,largura,profundidade,topo,base)`.
+
 ## Pessoas e animação
 
 O pacote `/humans` inclui [dois corpos CC0 e treze clipes](licenses/Quaternius.txt), cinco retratos do projeto e a [base facial do MediaPipe](licenses/MediaPipe.txt). O empacotador deve ler `.gz` como binário e `.webp` como URL de dados. Inclua `humanCredits` de `@travessia/engine/credits` nos avisos do HTML.
@@ -47,6 +53,10 @@ O pacote `/humans` inclui [dois corpos CC0 e treze clipes](licenses/Quaternius.t
 3. `bodyMesh(root, skeleton, source, {color, map, omit})` cria a malha com pesos. A função `color(x,y,z)` devolve uma cor de Three.js. As opções de textura e exclusão de superfícies cobertas pelo figurino são opcionais. `skin` permite criar outros tecidos vinculados aos mesmos ossos.
 4. `clipMixer(root, clips).pose(pesos, tempo)` mistura os clipes. Passe pesos positivos cuja soma seja um. Para controle individual, o retorno também expõe `mixer` e `actions`.
 5. `portraitTextures()` prepara o atlas. `faceMesh(cabeça, textura, índice)` usa um dos cinco mapeamentos de UV e devolve a função de expressão que recebe tempo e abertura da boca entre zero e um. A aplicação escolhe identidade, cabelo, trajes, diálogos e regras.
+
+Divina Comédia, Titanic e Aurora usam `humanoidBody` para o estado físico e `humanRig` para a articulação. `landMotion` aplica os clipes terrestres, a passada e os apoios ao movimento medido por `moveHumanoid` ou `followHumanoid`. Cada jogo fornece o terreno, as intenções de movimento e o figurino.
+
+`heldItems()` administra os itens das duas mãos. `equip(side, item)` coloca um item na mão, `release(side)` libera o item e `use(side, context)` chama a ação definida pelo jogo. No esqueleto, `rig.hands.hold(side, model, radius)` prende o modelo à palma. Use `rig.hands.pose(upper)` após o mixer para ajustar os dedos ao cabo. `landMotion` já faz esse ajuste. Para um apoio externo, como a borda do bote, `upper.hold(side, point, quaternion, gain)` combina alcance e preensão.
 
 ## Gráficos
 
@@ -158,7 +168,7 @@ Veja o [contrato de controle e os critérios de aceitação](controle-do-jogador
 
 ### Locomoção compartilhada na API 1.8
 
-Em `@travessia/engine/humans`, cada ator tem um `Gait` e um `footPlacement(bones)` criado na pose de referência de `humanRig`. O jogo continua responsável pela física e pela escolha das ações.
+Em `@travessia/engine/humans`, cada ator tem um `Gait` e um `footPlacement(bones)` criado na pose de referência de `humanRig`. O jogo escolhe as ações e fornece os obstáculos e a superfície.
 
 1. Chame `gait.update(dt, body, scale, heading)` com segundos, posição XZ em metros, `moving` em m/s, `travel` e orientação do corpo em radianos. Se retornar verdadeiro, descarte os apoios anteriores com `feet.reset()`. Faça o mesmo ao saltar ou trocar de superfície.
 2. Use `gait.weight(id)` para misturar idle, walk e run. Sincronize os clipes pela mesma fração `gait.phase`. Os ciclos atuais começam pelo calcanhar esquerdo.

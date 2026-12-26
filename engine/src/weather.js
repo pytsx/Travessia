@@ -3,7 +3,7 @@ import { random } from './physics.js'
 
 // Immutable pairs, in a wrapping volume centred on the eye. Drops travel in
 // world space and use the existing depth buffer, including the water surface.
-function rainfall(scene, quality) {
+export function rainfall(scene, quality) {
   const count = [1400, 3000, 5400][quality],
     rng = random(7013)
   const points = new Float32Array(count * 6)

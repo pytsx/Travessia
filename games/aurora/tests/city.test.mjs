@@ -1,0 +1,86 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createWorld, drive, slide, approachPoint } from '@travessia/engine'
+import { simulation, wall, green } from '../src/city.js'
+
+function start() {
+  const s = simulation(),
+    world = createWorld()
+  const step = (n = 1, input = { forward: 0, side: 0 }) => {
+    for (let i = 0; i < n; i++) s.step(1 / 60, world, input)
+  }
+  step()
+  return { s, world, step }
+}
+test('População muda sem deixar entidades órfãs ou congelar pedestres distantes', () => {
+  const { s, world, step } = start()
+  for (const level of [0, 1, 2, 0]) {
+    s.level = s.traffic = level
+    step()
+    assert.equal(s.people.length, [20, 100, 500][level])
+    assert.equal(world.size, s.people.length + [8, 32, 90][level])
+    const before = s.people.map((a) => [a.x, a.z])
+    step()
+    s.people.forEach((a, i) => assert.notDeepEqual([a.x, a.z], before[i]))
+  }
+})
+test('Sinal vermelho detém o fluxo e a aproximação do carro muda a rota a pé', () => {
+  const { s, step } = start()
+  const c = s.cars[0]
+  c.z = 12
+  const a = s.people[0]
+  Object.assign(s.car, { x: a.x, z: a.z, speed: 2 })
+  a.alert = 0
+  step(10)
+  assert.equal(c.z, 12)
+  assert(a.alert > 0)
+  s.time = 6
+  step(10)
+  assert(c.z < 12)
+  for (let i = 0; i < 120; i++) assert(!(green(true, i / 10) && green(false, i / 10)))
+})
+test('Entrega, perseguição em movimento e resgate com embarque e desembarque', () => {
+  const { s, step } = start()
+  assert.equal(s.player.items.get('r')?.kind, 'parcel')
+  s.interact()
+  assert(s.driving)
+  step(330, { forward: 1, side: 0, fast: true })
+  assert.equal(s.job, 1)
+  assert.equal(s.player.items.get('r'), undefined)
+  const z = s.goal.z
+  step(2)
+  assert(s.goal.z < z)
+  s.car.z = s.goal.z
+  step()
+  assert.equal(s.job, 2)
+  Object.assign(s.car, s.goal, { speed: 0 })
+  step()
+  assert.equal(s.phase, 1)
+  Object.assign(s.car, s.goal)
+  step()
+  assert.equal(s.score, 3)
+  assert.equal(s.job, 0)
+  assert.equal(s.player.items.get('r')?.kind, 'parcel')
+  s.interact()
+  assert(!s.driving)
+  assert(!wall(s.player.x, s.player.z, s.player.r))
+})
+test('Deslocamento varrido respeita barreiras, fachadas, borda e deslizamento', () => {
+  const p = { x: 6.8, z: -45, r: 1 }
+  assert(slide(p, 0, -40, wall))
+  assert(p.z > -55)
+  Object.assign(p, { x: 0, z: 28 })
+  assert(slide(p, 40, 10, wall))
+  assert(p.x <= 11 && p.z > 37)
+  assert(wall(499, 0, 2))
+})
+test('Veículo freia até parar, inverte o giro em ré e navegação não ultrapassa o destino', () => {
+  const p = { x: 0, z: 0, yaw: 0, speed: 10 }
+  drive(p, 0, 0, true, 1)
+  assert.equal(p.speed, 0)
+  drive(p, -1, 1, false, 1)
+  assert(p.yaw < 0)
+  assert(approachPoint(p, { x: 2, z: 0 }, 3))
+  assert.equal(p.x, 2)
+  assert.equal(p.yaw, Math.PI / 2)
+})

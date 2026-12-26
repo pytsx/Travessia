@@ -10,10 +10,11 @@ import {
   footPlacement,
   clipMixer,
   bodyMesh,
+  bindHumanMesh,
   skin,
 } from '@travessia/engine/humans'
 export { actors } from '@travessia/engine/humans'
-function motion(root, m, clips, bones, sole, region, shadows) {
+function motion(root, m, clips, bones, sole, region, shadows, hands) {
   const gait = new Gait(),
     feet = footPlacement(bones)
   const upper = upperBody(bones),
@@ -158,7 +159,7 @@ function motion(root, m, clips, bones, sole, region, shadows) {
         expression,
       )
       if (armMotion > 0.001) upper.sway(clock, gait, armMotion)
-      if (player || (!friend && !m.ranged)) upper.grip('r', 1, 0.026)
+      hands.pose(upper)
       if (player) upper.grip('l', 0.32 - 0.25 * clamp((m.cast || 0) / 0.46, 0, 1))
     }
     if (dead) secondary.fall(dt, floor, T.MathUtils.smoothstep(1 - m.fall / 1.12, 0.08, 0.7), scale)
@@ -170,7 +171,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     enemy = id === 5
   const { man, woman: lady, clips } = a.tex.actors
   const source = woman ? lady : man
-  const { root, list, bones, skeleton, mount } = humanRig(parent, source)
+  const { root, list, bones, skeleton, mount, hands } = humanRig(parent, source)
   const dark = enemy ? '#221c29' : '#302938'
   const waist = woman ? 1.016 : 1.04
   const offset = woman ? -0.035 : 0
@@ -179,13 +180,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
   const saved = enemy && cache.get(robe)
   let fabric
   if (saved) {
-    for (const { geometry, material, boundingSphere } of saved) {
-      const part = new T.SkinnedMesh(geometry, material)
-      part.castShadow = part.receiveShadow = true
-      part.boundingSphere = boundingSphere.clone()
-      part.bind(skeleton, new T.Matrix4())
-      root.add(part)
-    }
+    for (const part of saved) bindHumanMesh(root, skeleton, part)
   } else {
     const palette = [robe, '#412a22', dark, enemy ? '#4d525e' : robe].map((c) =>
       new T.Color(c).multiplyScalar(2.45),
@@ -466,7 +461,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     parent.parent.add(shade)
     return { side, foot: bones['foot_' + side], shade }
   })
-  const run = motion(root, m, clips, bones, sole, region, shadows)
+  const run = motion(root, m, clips, bones, sole, region, shadows, hands)
   // Keep the lower portion of the same skinned meshes in the eye camera.
   // Bind-pose indices keep moving arms out of the weapon view.
   if (m.kind === 'player') {
@@ -486,5 +481,5 @@ export function outfit(a, parent, m, id, robe, trim, region) {
       geo.userData.lower = lower.length
     }
   }
-  return { run, head, back, bones }
+  return { run, head, back, bones, hands }
 }

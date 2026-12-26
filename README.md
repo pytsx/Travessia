@@ -1,11 +1,14 @@
 # Travessia
 
-Motor 3D para navegador e duas aplicações independentes. O repositório mantém a campanha da Divina Comédia e inclui Titanic como segundo uso do motor. O motor fornece corpos, rostos, movimentos, céu, cascos e água. Cada HTML incorpora a base que utiliza e os recursos próprios do jogo. Depois do build, abra o arquivo no Chrome ou Edge com WebGL 2, inclusive offline.
+Motor 3D para navegador e três aplicações independentes. O motor fornece corpos, rostos, movimentos, céu, cascos e água. Cada HTML incorpora a base que utiliza e os recursos próprios do jogo. Depois do build, abra o arquivo no Chrome ou Edge com WebGL 2, inclusive offline.
 
 | Jogo | Proposta | Arquivo |
 | --- | --- | --- |
 | [Divina Comédia](games/divina-comedia/) | Oito capítulos de fantasia, exploração, combate e vozes locais | `dist/index.html` |
 | [Titanic](games/titanic/) | Navegação e resgate em primeira ou terceira pessoa | `dist/titanic.html` |
+| [Aurora](games/aurora/) | Cidade de 1 km², entregas, perseguições, resgates e teste de carga | `dist/aurora.html` |
+
+Em **Aurora**, entre no carro laranja com **E** e siga o ponto amarelo. **1, 2 e 3** alternam entre 20, 100 e 500 pedestres. Consulte os [controles e o ensaio de desempenho](games/aurora/README.md).
 
 ## Controle do jogador
 
@@ -15,13 +18,13 @@ O [mapa de jogabilidade](engine/controle-do-jogador.md) detalha o contrato do mo
 
 ### Travessia Studio
 
-O build completo inclui o [editor offline de cenas](studio/README.md) em `dist/studio.html`. Escolha um jogo, ajuste o mapa, teste e exporte o HTML jogável. Salve também o JSON para retomar a edição.
+O build completo inclui o [editor offline de cenas](studio/README.md) em `dist/studio.html`. Escolha Divina Comédia ou Titanic, ajuste o mapa, teste e exporte o HTML jogável. Salve também o JSON para retomar a edição.
 
 ### Novos comandos da Travessia 1.7
 
 Na Divina Comédia, segure **L** para olhar ao redor sem mudar o rumo. Solte para voltar. Segure **T** para andar devagar ou **Shift** para correr. **Z** aproxima a mira e reduz a velocidade para deslocamentos laterais. **X** troca o ombro na terceira pessoa. A barca de Caronte fica no segundo mapa, a oeste da ponte. Use **E** ao lado do casco, **W/S** para seguir o trecho do rio e **E** para descer na água ao lado da barca.
 
-**F2** abre os ajustes do controle em ambos os jogos. Pressione um botão para o navegador reconhecer um controle com mapeamento padrão. A vibração depende do dispositivo e do navegador. No menu, use o direcional vertical e A para escolher botões. Os campos de texto e ajustes usam teclado ou mouse.
+**F2** abre os ajustes do controle na Divina Comédia e no Titanic. Pressione um botão para o navegador reconhecer um controle com mapeamento padrão. A vibração depende do dispositivo e do navegador. No menu, use o direcional vertical e A para escolher botões. Os campos de texto e ajustes usam teclado ou mouse.
 
 | Controle padrão | Divina Comédia | Titanic |
 | --- | --- | --- |
@@ -36,7 +39,7 @@ Na Divina Comédia, segure **L** para olhar ao redor sem mudar o rumo. Solte par
 
 ## Imagem durante a partida
 
-Os dois jogos iniciam com renderização direta. Pressione **B** para ativar o pós-processamento durante a partida. Pressione **B** novamente para voltar ao modo direto e liberar os buffers extras. Recarregar a página restaura o padrão.
+Divina Comédia e Titanic iniciam com renderização direta. Pressione **B** para ativar o pós-processamento durante a partida. Pressione **B** novamente para voltar ao modo direto e liberar os buffers extras. Recarregar a página restaura o padrão.
 
 O tratamento opcional requer WebGL 2 e `EXT_color_buffer_float`. Quando ativado, processa luz em HDR, aplica antialiasing temporal e ajusta a exposição. A interface e as legendas ficam fora do tratamento.
 
@@ -123,7 +126,7 @@ Acrescente `--move` depois de `both`, `eden` ou `titanic` para repetir a mediç�
 
 ### Diagnóstico por partida
 
-Nos dois jogos, pressione F9 durante a partida ou use **Exportar diagnóstico** na pausa ou na tela de resultado. O JSON é gerado localmente. Uma partida nova inicia uma coleta independente. Com `?fps=1`, F8 zera a coleta e o painel exibe a maior parcela medida no pior intervalo. Exporte antes de reiniciar ou fechar a aba.
+Nos três jogos, pressione F9 durante a partida ou use **Exportar diagnóstico** na pausa ou na tela de resultado. O JSON é gerado localmente. Uma partida nova inicia uma coleta independente. Com `?fps=1`, F8 zera a coleta e o painel exibe a maior parcela medida no pior intervalo. Exporte antes de reiniciar ou fechar a aba.
 
 - `totalsMs` acumula os tempos por sistema durante o jogo ativo. `stalls` contém os últimos 8.192 intervalos acima de 1000/30 ms, em ordem cronológica. `dropped` conta registros substituídos. O pior intervalo permanece em `worst`.
 - `systemsMs` distribui o tempo do callback entre as etapas instrumentadas. Os passos de simulação repetidos no mesmo quadro são somados. `events` registra contexto como chuva, população, reflexo, sombras, carga de desenho e mudança de escala. `unfinished` indica um callback sem intervalo seguinte na hora da exportação.

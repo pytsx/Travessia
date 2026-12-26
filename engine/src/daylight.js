@@ -470,7 +470,7 @@ export function daylight(
       } else o.material = solid
     }
   }
-  let refresh
+  let refresh, hadMoving = false
   const rig = {
     sun,
     hemisphere,
@@ -526,7 +526,9 @@ export function daylight(
         monitor.mark('luz')
         scene.traverseVisible(collect)
         monitor.mark('sombras: seleção')
-        if (refresh) {
+        // A cached static map stays valid until a caster enters or leaves.
+        // On the last exit seed once to erase its previous silhouette.
+        if (refresh && (rebake || moving.length || hadMoving)) {
           if (rebake) {
             if (still.length) {
               if (!baked)
@@ -558,7 +560,8 @@ export function daylight(
             gl.render(seed, camera)
             monitor.mark('sombras: composição GPU')
           } else if (!baked) gl.clear(false, true, false)
-          gl.render(scene, camera)
+          if (moving.length) gl.render(scene, camera)
+          hadMoving = moving.length > 0
           monitor.mark('sombras: dinâmicas')
           if (rebake) anchor.copy(focus)
           shadow.needsUpdate = false

@@ -1,0 +1,7 @@
+{
+  "name": "aurora",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@travessia/engine": "^1.9.0", "@fontsource/inter": "5.2.6" }
+}

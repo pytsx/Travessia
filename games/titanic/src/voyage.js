@@ -15,6 +15,7 @@ import {
   dist,
   angle,
   moveBody,
+  humanoidBody,
   waves,
   indexObstacles,
 } from '@travessia/engine'
@@ -45,15 +46,13 @@ function swimmers() {
       z = pos.z
     }
     return {
+      ...humanoidBody({ x, z }),
       id,
-      x,
-      z,
       homeX: x,
       homeZ: z,
       name,
       senses: awareness({ range: 24, halfAngle: Math.PI, memory: 1.2 }),
       seat: -1,
-      yaw: 0,
       signal: name + ' está na água. Siga o sinal vermelho.',
     }
   })

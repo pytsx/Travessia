@@ -1,3 +1,4 @@
+import { support } from '@travessia/engine'
 import { occluder, alloy, batchHalos } from '@travessia/engine/graphics'
 import { handhold } from '../src/handholds.js'
 import * as T from '@travessia/engine/three'
@@ -175,6 +176,13 @@ export function yard() {
         }
       }
     }
+    // Brace both wings of the wheelhouse on the wider promenade deck.
+    for (const side of [-1, 1])
+      for (const x of [34.4, 39.6]) {
+        const foot = support(x, side * 6.7, 0.17, 0.17, 15.13, 13.03)
+        box(p, ivory, foot.x, foot.y, foot.z, foot.width, foot.height, foot.depth)
+        line(p, iron, [x, 13.15, side * 6.65], [x, 15.1, side * 6], 0.065)
+      }
     box(p, ivory, 37, 16.46, 0, 6, 2.67, 14)
     box(p, iron, 37, 16.75, 0, 6.14, 0.89, 14.12)
     for (let j = 0; j < 6; j++) box(p, gold, 34.5 + j, 16.76, 7.1, 0.73, 0.69, 0.06)

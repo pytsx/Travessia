@@ -128,6 +128,10 @@ export function upperBody(bones) {
       for (const { bone, closed, wide } of digits)
         bone.quaternion.slerp(rotation.copy(closed).slerp(wide, size), clamp(gain, 0, 1))
     },
+    hold(side, point, quaternion, gain = 1) {
+      this.reach(side, point, quaternion, gain)
+      this.grip(side, gain)
+    },
     // World-space center and desired wrist orientation. Blend the wrist
     // before solving so elbow lengths remain constant during approach.
     reach(side, point, quaternion, gain = 1) {

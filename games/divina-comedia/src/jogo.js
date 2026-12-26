@@ -10,6 +10,7 @@ import {
   gravity,
   adjustElevation,
   locomotion,
+  humanoidBody,
   supportHeight,
   terrainPace,
   focus,
@@ -50,13 +51,7 @@ const profile = {
 function actor(kind, x, z, r = 0.39) {
   return {
     kind,
-    y: 0,
-    vy: 0,
-    x,
-    z,
-    r,
-    yaw: Math.PI,
-    moving: 0,
+    ...humanoidBody({ x, z, r, yaw: Math.PI }),
     cycle: 0,
     hurt: 0,
     swing: 0,
@@ -150,6 +145,7 @@ export class Game {
       combo: 0,
       hit: 0,
     })
+    this.p.items.equip('r', { use: (game) => game.swingSword() })
     this.guide = Object.assign(actor('friend', -1.45, start - 3.2), {
       face: this.region.guide,
       heal: 4,
@@ -481,7 +477,11 @@ export class Game {
       this.shoot(p, target, 'fire', 36)
       this.fx('cast')
     }
-    if (cmd === 'attack' && p.wait <= 0 && !p.shield) {
+    if (cmd === 'attack') p.items.use('r', this)
+  }
+  swingSword() {
+    const p = this.p
+    if (p.wait <= 0 && !p.shield) {
       this.data.blades++
       p.combo = p.swing > -0.48 ? (p.combo + 1) % 3 : 0
       p.swing = 0.39
