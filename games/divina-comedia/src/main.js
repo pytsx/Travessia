@@ -932,10 +932,11 @@ function hud(dt, now) {
       b.kind === 'Eco' ? 'O Eco de ' + g.data.name : 'Carcereiro do gelo',
     )
     $('boss').children[1].firstElementChild.style.width = (b.hp / b.max) * 100 + '%'
-    label(
-      $('boss').lastElementChild,
-      'FASE ' + acts[b.phase - 1] + (b.armor ? '　·　RESISTE À ' + b.armor.toUpperCase() : ''),
-    )
+    const bar = $('boss')
+    bar.classList.toggle('frost', b.duel.frost)
+    bar.classList.toggle('exposed', b.duel.exposed > g.time)
+    label(bar.children[2], 'FASE ' + acts[b.phase - 1] + ' · ' + b.duel.stages[b.phase - 1][0])
+    label(bar.lastElementChild, b.duel.hint(g, b))
   }
   const m = g.aim(20, 0.051, true)
   show('enemy', !!m && !m.boss)

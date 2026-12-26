@@ -223,6 +223,19 @@ try {
     ),
     false,
   )
+  async function checkDuel(stage) {
+    await page.evaluate(() => {
+      const g = lab.game,
+        b = g.boss
+      Object.assign(b, { x: g.p.x, z: g.p.z - 7 })
+      g.damage(b, 5000, 'magia')
+      b.duel.plan(g, b)
+    })
+    await wait(() => document.querySelector('#boss small').textContent.includes('FASE II'))
+    assert.ok((await page.locator('#boss small').textContent()).includes(stage))
+    await checkGL(page, 'view', stage)
+  }
+  await checkDuel('A couraça')
   await key('Tab')
   await page.locator('.map-grid canvas').waitFor()
   await click('Gerar outro terreno')
@@ -332,6 +345,7 @@ try {
   })
   console.log('Tempestade no navegador, gotas e ondas sincronizadas')
   await checkPost(page, 'view')
+  await checkDuel('Galeria de espelhos')
   assert.deepEqual(issues, [])
   console.log('Diálogo, pausa, retorno, atlas, perfis, chefes e magia offline OK')
 } finally {

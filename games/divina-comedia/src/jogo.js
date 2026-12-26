@@ -1,3 +1,4 @@
+import { Duel } from './duelo.js'
 import { monitor } from '@travessia/engine'
 import {
   climate,
@@ -209,7 +210,7 @@ export class Game {
       firing: false,
       fall: 0,
       phase: 1,
-      nextBlast: 5,
+      duel: boss ? new Duel(type) : null,
       armor: type === 'Eco' ? style(this.data) : null,
       repeats: 0,
       wait: 1 + (id % 5) * 0.35,
@@ -308,6 +309,10 @@ export class Game {
   interact() {
     const p = this.p
     if (this.mount?.rider) return { o: this.mount.vehicle, text: 'Desembarcar' }
+    const boss = this.boss,
+      device = boss?.duel.device(this)
+    if (device)
+      return { o: device, text: boss.duel.frost ? 'Fechar o grilhão' : 'Inverter espelho' }
     const options = [
       ...(this.mount ? [this.mount.vehicle] : []),
       ...this.friends,
@@ -352,6 +357,10 @@ export class Game {
   use() {
     const it = this.interact()
     if (!it) return
+    if (it.o.kind === 'device') {
+      const b = this.boss
+      return b.duel.use(this, b, it.o)
+    }
     if (it.o.kind === 'crate') {
       const a = angle(this.p, it.o)
       const at = { x: it.o.x + Math.sin(a) * 1.2, z: it.o.z - Math.cos(a) * 1.2 }
@@ -566,7 +575,7 @@ export class Game {
       (e === this.p ? 1.67 : e.boss ? 2.16 : e.beast ? 0.72 : 1.36)
     )
   }
-  damage(m, amount, kind) {
+  damage(m, amount, kind, combo) {
     if (m.hp <= 0) return
     const player = kind !== 'guia'
     if (player) {
@@ -584,32 +593,17 @@ export class Game {
       }
       if (this.data.blessing === 1) amount *= 1.24
       this.p.hit = 0.18
-      if (m.kind === 'Eco') {
-        if (m.armor === kind) {
-          amount *= 0.23
-          this.send('toast', 'O Eco resiste à ' + kind + ' · alterne o ataque')
-        } else if (++m.repeats >= 3) {
-          m.repeats = 0
-          m.armor = kind
-          this.send('toast', 'O Eco aprendeu sua ' + kind)
-        }
-      }
       if (kind === 'espada') this.p.mana = Math.min(100, this.p.mana + 7)
     }
     m.awake = true
     m.alerted = true
-    m.hp = Math.max(0, m.hp - amount)
+    if (m.duel) m.duel.damage(this, m, amount, kind, combo)
+    else m.hp = Math.max(0, m.hp - amount)
     m.hurt = 0.18
     this.sparks(m, kind === 'guia' ? 'holy' : 'fire', 10)
     this.fx('clash', player ? 0.68 : 0.23, 0.84 + Math.random() * 0.28, m)
-    if (m.boss && m.hp <= m.max * 0.5 && m.phase === 1) {
-      m.phase = 2
-      m.speed *= 1.28
-      m.nextBlast = 0.1
-      this.fx('roar', 1, 1, m)
-      this.send('toast', 'Fase II  ·  saia dos círculos de ruptura')
-    }
     if (!m.hp) {
+      m.duel?.cancel(this, m)
       m.fall = 1.12
       m.wind = 0
       this.sparks(m, 'fire', 34)
@@ -636,11 +630,11 @@ export class Game {
       this.save()
     }
   }
-  hurt(source, amount, area = false) {
+  hurt(source, amount, area = false, origin = source) {
     const p = this.p
     if (p.dash > 0 || p.hurt > 0.16 || this.mode !== 'play') return
     if (area && p.wardUntil > this.time) amount *= 0.2
-    if (!area && p.shield && Math.abs(turn(p.yaw, angle(p, source))) < 1.48) {
+    if (!area && p.shield && Math.abs(turn(p.yaw, angle(p, origin))) < 1.48) {
       this.fx('clash')
       if (source?.hp > 0 && !(source.frozenUntil > this.time)) {
         const seconds = source.boss ? 0.65 : p.guard < 0.33 ? 2.2 : 1.05
@@ -697,6 +691,7 @@ export class Game {
   }
   projectiles(dt) {
     this.shots = this.shots.filter((b) => {
+      if (b.life <= 0) return false
       const end = { x: b.x + b.vx * dt, z: b.z + b.vz * dt, y: b.y + b.vy * dt }
       const range = 0.09 + Math.max(Math.abs(end.x - b.x), Math.abs(end.z - b.z))
       const wall = castDisc(b, end, nearby(this.obstacles, b, range), 0.09)
@@ -731,7 +726,7 @@ export class Game {
             if (!this.p.mirror && this.book.rank('ward') < 3) return false
           }
           const before = this.p.hp
-          if (protectedNow || this.hurt(b.from, b.damage)) {
+          if (protectedNow || this.hurt(b.from, b.damage, false, b.origin)) {
             b.siphon = false
             // Reuse the intercepted projectile. The return path still collides
             // with scenery and can be dodged after the instant of the parry.
@@ -749,6 +744,7 @@ export class Game {
             this.sparks(b, 'ice', 28)
             return true
           }
+          if (b.copy && before > this.p.hp) b.from.duel.impact(this, b)
           if (b.siphon && before > this.p.hp) {
             this.p.mana = Math.max(0, this.p.mana - 9)
             this.send('toast', 'Dízimo · −9 mana')
@@ -761,7 +757,12 @@ export class Game {
             this.sparks(victim, 'ice', 34)
             this.send('toast', 'Geada + Brasa · Ruptura')
           }
-          this.damage(victim, b.damage * (rupture ? 1.85 : 1), b.kind === 'holy' ? 'guia' : 'magia')
+          this.damage(
+            victim,
+            b.damage * (rupture ? 1.85 : 1),
+            b.kind === 'holy' ? 'guia' : 'magia',
+            rupture ? 'rupture' : b.kind === 'ice' ? 'return' : undefined,
+          )
           if (b.heavy) {
             this.sparks(b, 'fire', 60)
             this.fx('burst', 0.5, 1, b)
@@ -786,12 +787,12 @@ export class Game {
       if (w.from.hp <= 0) return false
       w.life -= dt
       if (w.life > 0) return true
-      this.sparks(w, 'fire', 52)
+      this.sparks(w, w.fissure ? 'ice' : w.imprint ? 'ward' : 'fire', 52)
       this.fx('burst', 1, 1, w)
       if (dist(w, this.p) < w.r && this.p.y < 0.92) {
         const hp = this.p.hp
         this.hurt(w.from, w.chill || w.judgment ? 13 : 27, true)
-        if (w.chill && this.p.hp < hp) this.p.chill = this.time + 1.6
+        if ((w.chill || w.fissure) && this.p.hp < hp) this.p.chill = this.time + 1.6
       }
       return false
     })
@@ -829,6 +830,7 @@ export class Game {
         a.fall -= dt
         continue
       }
+      a.duel?.tick(this, a, dt)
       const flow = this.field.drift(a, this.time, dt, this.climate.state.swell)
       if (flow.dx || flow.dz) {
         const fromX = a.x,
@@ -890,7 +892,6 @@ export class Game {
         a.awake = true
         if (a.boss) {
           this.fx('roar', 1, 1, a)
-          if (this.i === 6) this.say(memory(this.data, 'echo'), 5, true)
         }
       }
       if (mode === 'idle' && a.wind <= 0) a.awake = false
@@ -910,30 +911,12 @@ export class Game {
         if (dist(a, goal) > 0.55) this.walk(a, goal, a.speed * 0.85, dt)
         continue
       }
-      if (a.boss && mode === 'track' && (a.nextBlast -= dt) <= 0) {
-        a.nextBlast = a.phase === 1 ? 6.1 : 3.85
-        this.warnings.push({ x: p.x, z: p.z, from: a, life: 1.65, r: a.phase === 1 ? 2.6 : 3.1 })
-        if (a.kind === 'Carcereiro') {
-          // Fissures extend along the last observed direction of travel.
-          const heading = p.moving > 0.5 ? p.travel : p.yaw
-          for (const step of a.phase === 2 ? [-3, 3, 6] : [3]) {
-            this.warnings.push({
-              x: p.x + Math.sin(heading) * step,
-              z: p.z - Math.cos(heading) * step,
-              from: a,
-              life: 1.65,
-              r: 1.85,
-            })
-          }
-        } else if (a.phase === 2)
-          this.warnings.push({
-            x: p.x + Math.sin(p.yaw) * 4,
-            z: p.z - Math.cos(p.yaw) * 4,
-            from: a,
-            life: 1.65,
-            r: 2,
-          })
-        if (g.face === 1) this.say('b7')
+      if (a.duel && mode === 'track') {
+        if (!a.duel.started) a.duel.enter(this, a)
+        if (this.time >= a.duel.next && this.canSee(a, p) && d < 18) {
+          a.duel.plan(this, a)
+          continue
+        }
       }
       const reach = a.boss ? 3.15 : 1.89,
         clear = d < 18 && !blocked(this.obstacles, a, p)
@@ -954,7 +937,7 @@ export class Game {
             a.special = false
             if (clear && mode === 'track') releasePower(this, a)
           } else if (a.firing && clear && mode === 'track') {
-            for (const k of a.phase === 2 ? [-0.22, 0, 0.22] : [0])
+            for (const k of a.duel?.frost && a.phase === 3 ? [-0.22, 0, 0.22] : [0])
               this.shoot(a, p, 'enemy', a.damage * 0.83, k)
             this.fx('cast', 0.32, 0.72, a)
           } else if (!a.firing && d < reach + 0.57 && clear) this.hurt(a, a.damage)
@@ -1088,6 +1071,7 @@ export class Game {
     gravity(p, dt, 16)
     const dx = p.dash > 0 ? p.dx * 23 : p.vx,
       dz = p.dash > 0 ? p.dz * 23 : p.vz
+    if (p.push) shove(this, p, dt)
     const flow = this.field.drift(p, this.time, dt, this.climate.state.swell)
     const fromX = p.x,
       fromZ = p.z

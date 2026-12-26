@@ -25,7 +25,12 @@ function warning(field, attack) {
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
-    uniforms: { charge: { value: 0 } },
+    uniforms: {
+      charge: { value: 0 },
+      danger: {
+        value: new T.Color(attack.fissure ? 0x3acbff : attack.imprint ? 0xce6eff : 0xff3916),
+      },
+    },
     vertexShader: `varying vec2 radial;
     void main(){
       radial=uv*2.-1.;
@@ -33,10 +38,11 @@ function warning(field, attack) {
     }`,
     fragmentShader: `varying vec2 radial;
     uniform float charge;
+    uniform vec3 danger;
     void main(){
       float d=length(radial);
       float strength=d>.965?1.:(d<charge?.38:.055);
-      gl_FragColor=vec4(1.,.042,.008,strength);
+      gl_FragColor=vec4(danger,strength);
       #include <colorspace_fragment>
     }`,
   })
@@ -256,7 +262,11 @@ export class View {
     this.display.present(this.scene)
     if (this.display.probesEnabled) {
       const { x, z } = g.p
-      this.display.updateProbes(this.scene, g.climate.state, new T.Vector3(x, ground(g.field, x, z) + 4.15, z))
+      this.display.updateProbes(
+        this.scene,
+        g.climate.state,
+        new T.Vector3(x, ground(g.field, x, z) + 4.15, z),
+      )
     }
   }
 }

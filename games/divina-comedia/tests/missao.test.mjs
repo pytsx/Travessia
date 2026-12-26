@@ -41,7 +41,7 @@ test('Oito contratos, com reforços após a abertura, aumento de pressão e some
       assert.ok(g.alive.length)
       if (g.mission.duel) {
         assert.equal(g.target, g.boss)
-        g.damage(g.boss, 5000, 'espada')
+        for (let stage = 1; stage <= 3; stage++) g.damage(g.boss, 5000, 'espada')
       } else advance(g)
       const next = g.mission.pressure
       if (next) {
@@ -96,7 +96,7 @@ test('Índice espacial preserva as colisões e a linha de visão da busca comple
   }
 })
 
-test('Carcereiro e Eco mantêm os reforços nas duas fases até a morte, inclusive após retomar', () => {
+test('Carcereiro e Eco mantêm os reforços nas três fases até a morte, inclusive após retomar', () => {
   for (const i of [3, 6]) {
     const original = start(i)
     original.mode = 'play'
@@ -111,7 +111,7 @@ test('Carcereiro e Eco mantêm os reforços nas duas fases até a morte, inclusi
     Object.assign(g.p, exit)
     g.use()
     assert.equal(g.mode, 'play')
-    for (let phase = 1; phase <= 2; phase++) {
+    for (let phase = 1; phase <= 3; phase++) {
       assert.equal(g.boss.phase, phase)
       g.waves.tick(g, 5)
       assert.ok(g.alive.length > 1)
@@ -122,8 +122,7 @@ test('Carcereiro e Eco mantêm os reforços nas duas fases até a morte, inclusi
         }
       assert.equal(g.target, g.boss)
       assert.equal(g.mission.finished, false)
-      if (phase === 1)
-        g.damage(g.boss, g.boss.max * 0.6, g.boss.armor === 'magia' ? 'espada' : 'magia')
+      if (phase < 3) g.damage(g.boss, 5000, 'magia')
     }
     g.waves.tick(g, 5)
     assert.ok(g.alive.length > 1)

@@ -206,7 +206,9 @@ function humanoid(a, root, m, region) {
   const robe = player
     ? '#a12227'
     : ['#243e56', '#f0debe', '#482c26', '#741929', '#f0e7d4', m.ranged ? '#4b2035' : '#302b40'][id]
-  const trim = enemy ? '@#8c603f' : gilded
+  const frost = m.kind === 'Carcereiro'
+  const glow = m.boss ? (frost ? '!#78eaff' : '!#edabff') : '!#ff742b'
+  const trim = m.boss ? (frost ? '@#95dfff' : gilded) : enemy ? '@#8c603f' : gilded
   const { head, back, bones, hands, run } = outfit(a, root, m, id, robe, trim, region)
   const mesh = a.mesh.bind(a)
   if (!enemy && !player && !m.still) {
@@ -225,8 +227,7 @@ function humanoid(a, root, m, region) {
     mesh(head, 'ball', iron, 0, 0, -0.01, 0.145, 0.185, 0.156)
     mesh(head, 'diamond', trim, 0, 0, 0.153, 0.04, 0.157, 0.052)
     for (const s of [-1, 1]) {
-      mesh(head, 'ball', '!#ff742b', s * 0.058, 0.021, 0.146, 0.046, 0.012, 0.016).rotation.z =
-        s * 0.34
+      mesh(head, 'ball', glow, s * 0.058, 0.021, 0.146, 0.046, 0.012, 0.016).rotation.z = s * 0.34
       mesh(head, 'diamond', trim, s * 0.064, 0.065, 0.128, 0.099, 0.042, 0.043).rotation.z =
         s * 0.34
       mesh(head, 'diamond', iron, s * 0.066, -0.07, 0.11, 0.078, 0.127, 0.051).rotation.z =
@@ -254,18 +255,39 @@ function humanoid(a, root, m, region) {
     back.name = 'Manto'
   }
   if ((!enemy && !player) || m.boss)
-    mesh(head, 'ring', enemy ? '!#ff6825' : '!#f7cd6e', 0, 0.085, -0.185, m.boss ? 0.375 : 0.263)
+    mesh(head, 'ring', enemy ? glow : '!#f7cd6e', 0, 0.085, -0.185, m.boss ? 0.375 : 0.263)
+  const wings = []
   if (m.boss)
-    for (const s of [-1, 1])
-      for (let j = 0; j < 8; j++)
-        a.beam(
-          back,
-          [s * 0.23, -0.025, 0],
-          [s * (0.7 + j * 0.106), 0.84 - j * 0.196, -0.62],
-          0.1,
-          j % 2 ? iron : trim,
-          'spike',
-        )
+    for (const s of [-1, 1]) {
+      const wing = group(back, s * 0.21, -0.02, -0.08)
+      wings.push(wing)
+      for (let j = 0; j < 8; j++) {
+        if (frost) {
+          a.beam(
+            wing,
+            [0, 0, 0],
+            [s * (0.46 + j * 0.098), 0.96 - j * 0.19, -0.55],
+            0.12,
+            j % 2 ? iron : trim,
+            'spike',
+          )
+        } else {
+          const w = (j - 3.5) * 0.34
+          const gem = mesh(
+            wing,
+            'diamond',
+            j % 3 === 0 ? glow : trim,
+            s * Math.cos(w) * 0.84,
+            Math.sin(w) * 0.9,
+            -0.32,
+            0.082,
+            0.26,
+            0.06,
+          )
+          gem.rotation.z = s * (w - PI / 2)
+        }
+      }
+    }
   const cloth = new T.PlaneGeometry(1, 1, 24, 14)
   const verts = cloth.attributes.position
   const mat = a.mat(robe).clone()
@@ -277,6 +299,22 @@ function humanoid(a, root, m, region) {
     const dt = Math.min(0.12, t - last)
     last = t
     run(dt, talking, camera)
+    if (m.boss) {
+      const open =
+        m.hp <= 0
+          ? 0.08
+          : m.stun > 0
+            ? 0.36
+            : m.duel.pending || m.wind > 0
+              ? 1.2
+              : 0.73 + 0.11 * m.phase
+      for (const wing of wings) {
+        const sign = Math.sign(wing.position.x)
+        wing.scale.x = T.MathUtils.lerp(wing.scale.x, open, 1 - Math.exp(-dt * 7))
+        wing.rotation.y = sign * (0.18 + 0.14 * Math.sin(2 * t))
+        wing.rotation.z = sign * ((m.phase - 1) * 0.14 + Math.sin(t * 2.3) * 0.09)
+      }
+    }
     animateFace?.(t, jaw)
     flow = T.MathUtils.lerp(flow, Math.min(m.moving, 4), 1 - Math.exp(-dt * 6))
     const length = enemy ? 0.82 : 1.16

@@ -586,6 +586,36 @@ kbd {
   width: 32vw;
   font: 600 1.3em var(--title);
 }
+#boss > div {
+  position: relative;
+}
+#boss > div::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(100% / 3 - 2px),
+    #18141d calc(100% / 3 - 2px) calc(100% / 3)
+  );
+}
+#boss:not(.frost) i {
+  background: linear-gradient(90deg, #783dc9, #f2a9ff);
+}
+#boss.frost i {
+  background: linear-gradient(90deg, #1666bd, #86f5ff);
+}
+#boss.exposed i {
+  background: linear-gradient(90deg, #d79128, #fff1ad);
+}
+#boss > span {
+  display: inline-block;
+  margin-top: 0.3em;
+  padding: 0.32em 1.1em;
+  font: 500 0.63em/1.25 Inter;
+  color: #fff6df;
+  background: linear-gradient(90deg, transparent, #100e18ce 10% 90%, transparent);
+}
 #boss small {
   display: block;
   font: 500 0.56em Inter;

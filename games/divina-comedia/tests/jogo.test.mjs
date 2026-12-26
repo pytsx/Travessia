@@ -67,7 +67,11 @@ test('Percurso das oito regiões com portões, diálogos e escolhas', () => {
       perform(g)
       assert.ok(point.taken)
     }
-    if (g.mission.duel) g.damage(g.boss, 5000, 'magia')
+    if (g.mission.duel)
+      for (let phase = 1; phase <= 3; phase++) {
+        assert.equal(g.boss.phase, phase)
+        g.damage(g.boss, 5000, 'magia')
+      }
     if (g.questNPC) {
       Object.assign(g.p, { x: g.questNPC.x, z: g.questNPC.z })
       g.use()
