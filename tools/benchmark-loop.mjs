@@ -1,3 +1,4 @@
+import './test-physics.mjs'
 // Simulated input only. Keep the seed, controls and number of ticks fixed across revisions.
 // Budget per game: at most +2 µs/tick at median and +5 µs/tick at p95, in batches of 600.
 // The empty loop must stay under 0.5 µs/tick at median.

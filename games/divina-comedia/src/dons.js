@@ -1,5 +1,5 @@
-import { AbilityBook, adjustElevation } from '@travessia/engine'
-import { angle, turn, dist, move, ground } from './mundo.js'
+import { AbilityBook } from '@travessia/engine'
+import { angle, turn, dist, ground } from './mundo.js'
 
 export const gifts = {
   fire: {
@@ -304,11 +304,10 @@ function push(g, m, range) {
   m.pulling = 0
 }
 export function shove(g, m, dt) {
-  const v = m.push,
-    { x, z } = m
-  const k = Math.min(dt, v.left) / 0.32
-  move(g.field, g.obstacles, m, v.x * k, v.z * k)
-  adjustElevation(m, g.field, x, z)
+  const v=m.push
+  const k=Math.min(dt,v.left)/0.32
+  m.x+=v.x*k
+  m.z+=v.z*k
   if ((v.left -= dt) <= 0) m.push = null
 }
 export function pullStep(g, m, dt) {
@@ -320,6 +319,6 @@ export function pullStep(g, m, dt) {
   }
   const { x, z } = m,
     t = Math.min(d - 1.85, dt * 75) / d
-  move(g.field, g.obstacles, m, (g.p.x - x) * t, (g.p.z - z) * t)
-  adjustElevation(m, g.field, x, z)
+  m.x+=(g.p.x-x)*t
+  m.z+=(g.p.z-z)*t
 }

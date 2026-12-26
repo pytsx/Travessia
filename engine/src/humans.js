@@ -5,26 +5,15 @@ import land from '../assets/movimentos.gz'
 import mocap from '../assets/mocap.gz'
 import water from '../assets/water-motion.gz'
 import castURI from '../assets/rostos.webp'
-import anatomy from '../assets/anatomia.json'
-import { canvas, group } from './meshes.js'
+import { group } from './meshes.js'
 import { clamp } from './physics.js'
+import { MotionMatcher, strides } from './motion-matching.js'
+export { MotionMatcher, strides, matchActionEntry } from './motion-matching.js'
 import { Gait, footPlacement } from './locomotion.js'
 import { upperBody, palmOffset } from './upper-body.js'
 import { playerGestures } from './gestures.js'
 export { castURI, playerGestures }
 export const aquaticActors = () => actors(water)
-export async function portraitTextures() {
-  const img = new Image()
-  img.src = castURI
-  await img.decode()
-  const w = img.width / 3,
-    h = img.height / 2
-  return Array.from({ length: anatomy.uv.length }, (_, i) =>
-    canvas(384, (ctx, n) =>
-      ctx.drawImage(img, (i % 3) * w + 3, Math.floor(i / 3) * h + 3, w - 6, h - 6, 0, 0, n, n),
-    ),
-  )
-}
 async function decodeActors(buffers) {
   return Promise.all(
     buffers.map((data) =>
@@ -73,13 +62,7 @@ export async function actors(library = land) {
       : new T.QuaternionKeyframeTrack(name, t, v)),
   )
   const clips = Object.fromEntries(Object.entries({ ...tracks, ...captured }).map(([key,value]) => [key,makeClip(key,value)]))
-  // The original view-specific guard locomotion is retained for the FPS
-  // combat pose. Full-body presentation uses the captured stride.
-  const viewClips = captured ? {
-    viewWalk: makeClip('viewWalk', tracks.walk),
-    viewRun: makeClip('viewRun', tracks.run),
-  } : {}
-  return { man, woman, clips, viewClips }
+  return { man, woman, clips }
 }
 export function skin(root, skeleton, points, joints, weights, indices, uv, material, colors) {
   const geo = new T.BufferGeometry()
@@ -410,7 +393,7 @@ export function clipMixer(root, clips) {
           a.time =
             sample[id] != null
               ? Math.min(clips[id].duration, Math.max(0, sample[id]))
-              : phase != null && (id === 'walk' || id === 'run')
+              : phase != null && strides.includes(id)
                 ? phase * clips[id].duration
                 : t % clips[id].duration
       }
@@ -482,19 +465,17 @@ export class FlightPose {
 }
 
 export function landMotion({ root, bones, hands }, clips, floor, player = false) {
-  const { idle, walk, run, jump, land } = clips
-  const captured = !!(jump && land)
-  const clip = clipMixer(root, captured ? { idle, walk, run, jump, land } : { idle, walk, run })
+  const { jump, land } = clips
+  const match = new MotionMatcher(clips)
+  const clip = clipMixer(root, Object.fromEntries(['idle', ...strides, 'jump', 'land'].map(k=>[k,clips[k]])))
   const flight = new FlightPose()
 
-  let air = 0,
-    landing = 0,
-    wasAir = false
+  let air = 0
   const gestures = player && playerGestures(bones, clips)
   const point = new T.Vector3(),
     wrist = new T.Quaternion(),
     angles = new T.Euler()
-  const gait = new Gait(captured ? { walkLength: 1.45, runLength: 2.53, runContact: 0.29 } : {})
+  const gait = new Gait({ walkLength: 1.45, runLength: 2.53, runContact: 0.29 })
   const feet = floor && footPlacement(bones)
   const upper = upperBody(bones)
   const damped = ['pelvis', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'].map(
@@ -513,8 +494,7 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false)
   return {
     reset() {
       gait.x = gait.z = undefined
-      air = landing = 0
-      wasAir = false
+      air = 0
       flight.reset()
       gait.speed = 0
       feet?.reset()
@@ -523,26 +503,23 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false)
       const flying = body.grounded === false
       const reset = gait.update(dt, body, 1, body.facing ?? body.yaw)
       if (reset || flying) feet?.reset()
-      if (wasAir && !flying) landing = Math.min(1, air)
-      wasAir = flying
-      landing *= Math.exp(-12 * dt)
       air += ((flying ? 1 : 0) - air) * (1 - Math.exp(-18 * dt))
       feet?.restore()
       upper.restore()
-      const sample = flight.update(dt, body, captured)
-      for (const name of ['idle', 'walk', 'run']) weights[name] = gait.weight(name) * (1 - sample.blend)
-      if (captured) {
-        weights.jump = sample.jump
-        weights.land = sample.land
-      }
+      const sample = flight.update(dt, body, true)
+      match.update(gait, dt, reset, flying, body.axisSign ?? 1)
+      weights.idle = (1-gait.move)*(1-sample.blend)
+      for (const name of strides) weights[name] = match.weights[name]*gait.move*(1-sample.blend)
+      weights.jump = sample.jump
+      weights.land = sample.land
       // Compensate the low-pass filter delay so heel strikes stay on the distance clock.
       const response = 30
       const lag = dt > 0 ? dt / Math.expm1(response * dt) : 0
       const advance = flying
         ? 0
-        : (gait.direction * gait.speed * lag) / gait.length
+        : (gait.speed * lag) / gait.length
       clip.pose(weights, time, (gait.phase + advance + 1) % 1,
-        captured ? { jump: sample.phase * jump.duration, land: sample.elapsed } : undefined)
+        { jump: sample.phase * jump.duration, land: sample.elapsed })
       upper.save()
       feet?.save()
       if (rest)
@@ -552,14 +529,6 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false)
           bone.quaternion.slerp(q, gain)
           bone.position.lerp(p, gain)
         }
-      // Blend to a tucked takeoff and extend before contact. No cyclic
-      // stride in flight, even when horizontal input stays pressed.
-      if (air > 0.001 && !captured) {
-        const tuck = air * T.MathUtils.smoothstep(body.vy ?? 0, -4, 1)
-        bones.thigh_l.rotateX(-0.43 * tuck)
-        bones.calf_l.rotateX(0.66 * tuck)
-        bones.calf_r.rotateX(0.32 * tuck)
-      }
       // Filter the source motion, never the final foot contacts.
       const alpha = reset ? 1 : 1 - Math.exp(-response * dt)
       for (const { bone, q, p } of damped) {
@@ -567,7 +536,6 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false)
         bone.quaternion.copy(q.slerp(bone.quaternion, alpha))
       }
       if (feet && detail && !flying) {
-        if (!captured) bones.pelvis.position.z -= 0.065 * landing
         feet.balance(gait, 1)
         feet.place(floor, gait, { clearance: 0.005, dt })
       } else feet?.reset()
@@ -585,109 +553,6 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false)
     },
   }
 }
-// Join the portrait perimeter to the temples and jaw, preserving the facial UVs.
-const outline = [
-  10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148,
-  176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109,
-]
-export function faceMesh(head, texture, id) {
-  const geo = new T.BufferGeometry()
-  const points = anatomy.points.flatMap(([x, y, z]) => [x * 0.0155, y * 0.015, z * 0.014])
-  const uv = anatomy.uv[id].flat()
-  const count = points.length / 3
-  for (const index of outline) {
-    const x = points[index * 3],
-      y = points[index * 3 + 1]
-    points.push(x * 0.85, y * 0.76, -0.081)
-    uv.push(...anatomy.uv[id][index])
-  }
-  const coords = new T.Float32BufferAttribute(points, 3)
-  geo.setAttribute('position', coords)
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  const inner = new Set([
-    78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95,
-  ])
-  const tris = []
-  for (let i = 0; i < anatomy.indices.length; i += 3) {
-    const f = anatomy.indices.slice(i, i + 3)
-    if (!f.every((k) => inner.has(k))) tris.push(...f)
-  }
-  for (let i = 0; i < outline.length; i++) {
-    const next = (i + 1) % outline.length
-    tris.push(outline[i], outline[next], count + i, outline[next], count + next, count + i)
-  }
-  geo.setIndex(tris)
-  geo.computeVertexNormals()
-  const skin = new T.MeshPhongMaterial({
-    map: texture,
-    color: new T.Color(1.28, 1.24, 1.23),
-    shininess: 18,
-    specular: 0x171310,
-  })
-  const face = new T.Mesh(geo, skin)
-  face.castShadow = face.receiveShadow = true
-  face.position.set(0, -0.004, 0.031)
-  head.add(face)
-  // Close the relaxed mouth and give the upper eyelids room to blink.
-  for (const [upper, lower] of [
-    [191, 95],
-    [80, 88],
-    [81, 178],
-    [82, 87],
-    [13, 14],
-    [312, 317],
-    [311, 402],
-    [310, 318],
-    [415, 324],
-  ]) {
-    coords.setY(lower, coords.getY(upper) - 0.0005)
-  }
-  const glints = [-1, 1].map((side) => {
-    const dot = new T.Mesh(
-      new T.SphereGeometry(0.0015, 5, 4),
-      new T.MeshBasicMaterial({ color: 0xfcdfb6 }),
-    )
-    dot.position.set(side * 0.051 - 0.002, 0.036, 0.091)
-    head.add(dot)
-    return dot
-  })
-  const original = coords.array.slice()
-  const lids = [
-    [161, 163],
-    [160, 144],
-    [159, 145],
-    [158, 153],
-    [157, 154],
-    [173, 155],
-    [388, 390],
-    [387, 373],
-    [386, 374],
-    [385, 380],
-    [384, 381],
-    [398, 382],
-  ]
-  const jaw = anatomy.points
-    .map(([x, y], i) => [i, clamp((-y - 4.02) * 2, 0, 1) * (0.54 + 0.46 * Math.exp(-x * x * 0.25))])
-    .filter(([, w]) => w)
-  let last = 0,
-    blink = 0
-  return (t, amount) => {
-    const close = clamp(1 - Math.abs(((t + id * 0.7) % 4.2) - 2.4) * 10, 0, 1)
-    if (last === amount && blink === close) return
-    last = amount
-    blink = close
-    for (const light of glints) light.visible = close < 0.35
-    for (const [i, w] of jaw) coords.setY(i, original[i * 3 + 1] - 0.014 * w * amount)
-    for (const [i, j] of lids)
-      coords.setY(i, T.MathUtils.lerp(original[i * 3 + 1], original[j * 3 + 1], close))
-    coords.needsUpdate = true
-    geo.computeVertexNormals()
-  }
-}
-
-const skullGeometry = new T.SphereGeometry(1, 14, 12)
-// The complete MakeHuman head shares the body's skin and rig. These
-// small ocular meshes are optional; app-specific portrait heads remain supported.
 export function humanFeatures(rig, source, owned, hairColor = 0x33251e) {
   const detail = rig.mount('Head', 0, 0, 0)
   const headGeometry = new T.SphereGeometry(1, 20, 14, 0, Math.PI * 2, 0, 1.77)
@@ -716,28 +581,18 @@ export function humanFeatures(rig, source, owned, hairColor = 0x33251e) {
   return detail
 }
 
-export function humanHead(rig, { female, skin, texture, face }) {
-  const head = rig.mount('Head', 0, female ? 1.673 : 1.718, -0.01)
-  head.scale.set(0.86, 0.82, 0.83)
-  const skull = new T.Mesh(skullGeometry, skin)
-  skull.position.set(0, -0.012, -0.025)
-  skull.scale.set(0.108, 0.141, 0.108)
-  skull.castShadow = skull.receiveShadow = true
-  head.add(skull)
-  for (const sign of [-1, 1]) {
-    const ear = new T.Mesh(skullGeometry, skin)
-    ear.position.set(sign * 0.11, -0.009, -0.003)
-    ear.scale.set(0.022, 0.041, 0.021)
-    head.add(ear)
+// MakeHuman face follows the same rig as the body. Keep headwear on a
+// separate socket so hiding it in first person never hides the skeleton.
+export function humanHead(rig, source, hair, owned=[]) {
+  const detail=humanFeatures(rig,source,owned,hair)
+  const [x,y]=source.eyes[0]
+  const head=rig.mount('Head',0,y-0.015,0)
+  const eyes=detail.children.slice(1)
+  function animate(time) {
+    const blink = Math.max(0,1-Math.abs((time+Math.abs(x)*20)%4.1-2)/0.09)
+    for(const eye of eyes) eye.scale.y=0.0115*(1-0.94*blink)
   }
-  const neck = rig.mount('neck_01', 0, female ? 1.531 : 1.566, -0.022)
-  const throat = new T.Mesh(skullGeometry, skin)
-  throat.scale.set(0.057, 0.105, 0.064)
-  throat.castShadow = throat.receiveShadow = true
-  neck.add(throat)
-  const detail = group(head)
-  const animate = faceMesh(detail, texture, face)
-  return { head, neck, detail, animate }
+  return {head,detail,animate}
 }
 
 export { Gait, footPlacement } from './locomotion.js'

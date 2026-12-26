@@ -2,7 +2,6 @@ import * as T from '@travessia/engine/three'
 import { dist } from '@travessia/engine'
 import {
   actors,
-  portraitTextures,
   humanRig,
   bodyMesh,
   bindHumanMesh,
@@ -37,10 +36,8 @@ function parcelModel() {
 }
 
 export async function cityPeople(scene, floor) {
-  const [data, portraits] = await Promise.all([actors(), portraitTextures()])
+  const data = await actors()
   const templates = new Map()
-  const hairMaterials = new Map()
-  const skinMaterials = new Map()
   function create(outfit) {
     const { face } = outfit
     const female = face === 1 || face === 3
@@ -57,6 +54,7 @@ export async function cityPeople(scene, floor) {
       const trousers = new T.Color(outfit.trousers)
       const shoes = new T.Color(0x27262b)
       mesh = bodyMesh(rig.root, rig.skeleton, source, {
+        fullHead:true,
         omit: (x, y) => y > 1.02 && y < 1.4 && Math.abs(x) < 0.19,
         color(x, y) {
           if (y < 0.13) return shoes
@@ -75,35 +73,8 @@ export async function cityPeople(scene, floor) {
       templates.set(outfit, { body: mesh, coatMesh })
     }
     if (cached) bindHumanMesh(rig.root, rig.skeleton, cached.coatMesh)
-    if (!skinMaterials.has(outfit))
-      skinMaterials.set(outfit, new T.MeshLambertMaterial({ color: outfit.skin }))
-    const { head, neck, detail } = humanHead(rig, {
-      female,
-      skin: skinMaterials.get(outfit),
-      texture: portraits[face],
-      face,
-    })
-    if (!hairMaterials.has(outfit))
-      hairMaterials.set(outfit, new T.MeshLambertMaterial({ color: outfit.hair }))
-    const hair = new T.Mesh(hairShape, hairMaterials.get(outfit))
-    hair.scale.set(0.122, female ? 0.17 : 0.143, 0.121)
-    hair.position.set(0, female ? -0.008 : 0.028, -0.057)
-    hair.castShadow = true
-    head.add(hair)
-    if (female) {
-      const crown = new T.Mesh(hairShape, hair.material)
-      crown.scale.set(0.134, 0.092, 0.147)
-      crown.position.set(0, 0.105, -0.011)
-      crown.rotation.z = -0.13
-      head.add(crown)
-      for (const sign of [-1, 1]) {
-        const lock = new T.Mesh(hairShape, hair.material)
-        lock.scale.set(0.039, 0.16, 0.078)
-        lock.position.set(sign * 0.105, -0.015, -0.008)
-        lock.rotation.x = 0.29
-        head.add(lock)
-      }
-    }
+    const {head,detail,animate}=humanHead(rig,source,outfit.hair)
+    head.scale.setScalar(0.76)
     if (outfit === courier) {
       const cap = new T.Mesh(hairShape, shoeMaterial)
       cap.scale.set(0.142, 0.088, 0.16)
@@ -134,7 +105,7 @@ export async function cityPeople(scene, floor) {
       outfit === courier
         ? rig.root.children.filter((o) => o.isSkinnedMesh).map((o) => [o, eyeDrawRange(o, 1.14)])
         : []
-    return { root, rig, mesh, head, neck, detail, motion, outfit, eyeMeshes }
+    return { root, rig, mesh, head, animate, detail, motion, outfit, eyeMeshes }
   }
   const player = create(courier)
   const cargo = parcelModel()
@@ -154,7 +125,9 @@ export async function cityPeople(scene, floor) {
     model.root.position.set(actor.x, floor(actor.x, actor.z) + actor.y + (actor.support || 0), actor.z)
     model.root.rotation.y = actor.yaw
     model.mesh.castShadow = distance < 42
-    model.detail.visible = distance < 38
+    model.detail.visible = distance < 38 && !camera
+    if(model.detail.visible) model.animate(time)
+    actor.axisSign = -1
     model.motion.pose(dt, time, actor, distance < 15 && !driving, camera, driving)
   }
   function update(s, first, dt, camera) {
@@ -166,7 +139,7 @@ export async function cityPeople(scene, floor) {
       carrying = parcel
     }
     player.root.visible = player.rig.root.visible = first || !s.driving
-    player.head.visible = player.neck.visible = !first
+    player.head.visible = !first
     for (const [mesh, count] of player.eyeMeshes)
       mesh.geometry.setDrawRange(0, first ? (s.driving ? count.arms : count.body) : Infinity)
     cargo.visible = !s.driving

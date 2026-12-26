@@ -2,7 +2,6 @@ import { effigy } from './efigies.js'
 import { followHeading } from '@travessia/engine'
 import { pilgrimSword } from './ourivesaria.js'
 import { outfit } from './corpo.js'
-import { faceMesh } from '@travessia/engine/humans'
 import * as T from '@travessia/engine/three'
 import { group, PI } from './arte.js'
 import { ground, clamp } from './mundo.js'
@@ -123,12 +122,10 @@ function beast(a, root, m) {
   }
 }
 function face(a, head, id, robe, trim) {
+  const hair = ['#33221c', '#673918', '#a59482', '#311b18', '#dbccab'][id]
   const mesh = a.mesh.bind(a)
   head.position.y += 0.057
   head.scale.set(1.08, 0.92, 0.94)
-  const hair = ['#33221c', '#673918', '#a59482', '#311b18', '#dbccab'][id]
-  mesh(head, 'ball', hair, 0, 0.011, -0.04, 0.129, 0.168, 0.121)
-  mesh(head, 'ball', '#31191a', 0, -0.058, 0.062, 0.048, 0.02, 0.016)
   // Draped hood, with a recessed lining and a raised hem around the opening.
   const rim = [],
     pos = [],
@@ -198,7 +195,7 @@ function face(a, head, id, robe, trim) {
         ).rotation.z = side * (u + 0.55 + (i % 2) * 0.7)
     }
   }
-  return faceMesh(head, a.tex.cast[id], id)
+
 }
 function humanoid(a, root, m, region) {
   const player = m.kind === 'player',
@@ -210,7 +207,7 @@ function humanoid(a, root, m, region) {
   const frost = m.kind === 'Carcereiro'
   const glow = m.boss ? (frost ? '!#78eaff' : '!#edabff') : '!#ff742b'
   const trim = m.boss ? (frost ? '@#95dfff' : gilded) : enemy ? '@#8c603f' : gilded
-  const { head, back, bones, hands, run } = outfit(a, root, m, id, robe, trim, region)
+  const { head, back, bones, hands, run, animateFace } = outfit(a, root, m, id, robe, trim, region)
   const mesh = a.mesh.bind(a)
   if (!enemy && !player && !m.still) {
     const staff = group(back, 0.025, -0.411, -0.139)
@@ -222,7 +219,7 @@ function humanoid(a, root, m, region) {
     a.glow(staff, '#ffb640', 0, 0.847, 0.013, 0.41)
   }
   const faceRoot = group(head, 0, -0.057, 0)
-  const animateFace = enemy ? null : face(a, faceRoot, id, robe, trim)
+  if (!enemy) face(a, faceRoot, id, robe, trim)
   head.scale.setScalar(enemy ? 0.79 : 0.734)
   if (enemy) {
     mesh(head, 'ball', iron, 0, 0, -0.01, 0.145, 0.185, 0.156)

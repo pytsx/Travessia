@@ -103,3 +103,12 @@ test('Tráfego cruzado cede espaço sem prender os dois veículos na entrega sob
   assert.equal(s.score, 1)
   assert.ok(crossing.x < s.car.x)
 })
+
+test('Pedestre varre o trajeto com Rapier e respeita a barreira da via',()=>{
+  const {s,step}=start()
+  const a=s.people[0]
+  Object.assign(a,{x:6.8,z:-58,next:0,path:[{x:6.8,z:-52}],speed:2,plan:null})
+  step(150)
+  assert.ok(a.z<-55.75 && a.z>-57)
+  assert.equal(a.grounded,true)
+})

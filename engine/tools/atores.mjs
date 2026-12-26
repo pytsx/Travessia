@@ -68,8 +68,6 @@ for (const [key, clip] of Object.entries({
   swim: 'Swim_Fwd_Loop',
   sit: 'Sitting_Idle_Loop',
   idle: 'Idle_Loop',
-  walk: 'Walk_Loop',
-  run: 'Jog_Fwd_Loop',
   talk: 'Idle_Talking_Loop',
   attack: 'Sword_Attack',
   guard: 'Sword_Idle',

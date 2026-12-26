@@ -1,3 +1,4 @@
+import './test-physics.mjs'
 // Run against either revision. Isolate CPU first visibility, excluding GPU and scene loading.
 import { actorMeshes } from './optimize-actors.mjs'
 import { build } from 'esbuild'

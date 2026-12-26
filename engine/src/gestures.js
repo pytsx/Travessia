@@ -158,7 +158,7 @@ export function playerGestures(bones, clips) {
     // Ease out of the running lean when looking over the chest. The
     // upper spine remains free to lead the cut and counter-rotate on cast.
     const { move, run } = gait
-    rotateTorso(bones.spine_01, -down * (move * 0.18 + run * 0.22), 0)
+    rotateTorso(bones.spine_01, -down * (move * 0.04 + run * 0.04), 0)
     rotateTorso(bones.spine_02, 0, swing[0] * 0.24 - launch[5] * 0.26)
 
     const strideLift = (move * 0.47 + run * 0.36) * (1 - lowering * 0.82)

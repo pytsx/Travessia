@@ -1,3 +1,4 @@
+import './test-physics.mjs'
 // 600 fixed steps, 10 warmup + 40 samples. Budget +20 µs median,
 // +40 µs p95 per tick for perception and obstacle navigation.
 import { Game } from '../games/divina-comedia/src/jogo.js'

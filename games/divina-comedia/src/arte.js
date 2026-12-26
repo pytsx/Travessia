@@ -10,14 +10,13 @@ import * as T from '@travessia/engine/three'
 import armorURI from '../assets/trajes.webp'
 import skyURI from '../assets/ceus.webp'
 import stoneURI from '../assets/pedra.webp'
-import { castURI, portraitTextures } from '@travessia/engine/humans'
+import { castURI } from '@travessia/engine/humans'
 export { castURI, skyURI }
 export const PI = Math.PI,
   Y = new T.Vector3(0, 1, 0)
 export async function atlas() {
   const castData = actors(),
     forest = plants()
-  const faces = portraitTextures()
   const [stone, armor, ...soil] = await Promise.all(
     [stoneURI, armorURI, trail, moss, grass].map(async (src) => {
       const img = new Image()
@@ -58,7 +57,6 @@ export async function atlas() {
     actors: await castData,
     plants: await forest,
     armor: cut(armor, 2, 2, 4, 512),
-    cast: await faces,
     sky: volume(),
     water: waveTexture(),
     light: canvas(128, (ctx, n) => {

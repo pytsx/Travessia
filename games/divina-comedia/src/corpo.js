@@ -4,13 +4,13 @@ import { group, PI } from './arte.js'
 import { mergeGeometries } from '@travessia/engine/three'
 import { clamp, ground } from './mundo.js'
 import {
-  humanRig,
+  humanRig, humanHead,
   playerGestures,
   eyeDrawRange,
   upperBody,
   poseLayer,
   Gait,
-  FlightPose,
+  MotionMatcher, strides, FlightPose,
   footPlacement,
   clipMixer,
   bodyMesh,
@@ -18,10 +18,10 @@ import {
   skin,
 } from '@travessia/engine/humans'
 export { actors } from '@travessia/engine/humans'
-function motion(root, m, clips, bones, sole, region, shadows, hands, viewClips) {
-  clips = { ...clips, ...viewClips }
+function motion(root, m, clips, bones, sole, region, shadows, hands) {
+  const match = new MotionMatcher(clips)
   const flight = new FlightPose()
-  const gait = new Gait(),
+  const gait = new Gait({walkLength:1.45,runLength:2.53,runContact:0.29}),
     feet = footPlacement(bones)
   const upper = upperBody(bones),
     secondary = poseLayer(bones)
@@ -77,21 +77,16 @@ function motion(root, m, clips, bones, sole, region, shadows, hands, viewClips) 
     const gesture = player && (key === 'attack' || key === 'cast' || key === 'guard')
     const walking = key === 'walk' || key === 'run' || (gesture && speed > 0.1)
     const grounded = !dead && (m.grounded ?? !(m.y > 0)) && !(m.dash > 0) && !m.deck
-    gait.walkLength = camera && player ? 1.46 : 1.45
-    gait.runLength = camera && player ? 3.45 : 2.53
-    gait.runContact = camera && player ? 0.21 : 0.29
     const reset = gait.update(dt, m, scale, PI - root.parent.rotation.y)
     if (reset) flight.reset()
     const airborne = !dead && !m.deck && (m.grounded === false || (m.grounded == null && m.y > 0.01))
     const flightState = flight.update(dt, { ...m, grounded: !airborne }, !!clips.jump && !dead)
     if (reset || !grounded) feet.reset()
     if (reset || (!walking && !dead) || (dead && m.fall >= 1.12)) secondary.reset()
+    match.update(gait, dt, reset, airborne)
     for (const [id, action] of entries) {
-      const first = camera && player && clips.viewWalk
-      const viewKey = id === 'viewWalk' ? 'walk' : id === 'viewRun' ? 'run' : null
       const base = walking
-        ? first ? (viewKey ? gait.weight(viewKey) : id === 'idle' ? gait.weight(id) : 0)
-          : viewKey ? 0 : gait.weight(id)
+        ? id === 'idle' ? 1-gait.move : (match.weights[id] || 0)*gait.move
         : Number(id === (gesture ? 'idle' : key))
       const target = id === 'jump' ? flightState.jump : id === 'land' ? flightState.land : base * (1 - flightState.blend)
       action.weight = T.MathUtils.lerp(action.weight, target, amount)
@@ -100,7 +95,7 @@ function motion(root, m, clips, bones, sole, region, shadows, hands, viewClips) 
       const length = clips[id].duration
       if (id === 'jump') action.time = flightState.phase * length
       else if (id === 'land') action.time = Math.min(length, flightState.elapsed)
-      else if (id === 'walk' || id === 'run' || viewKey) action.time = gait.phase * length
+      else if (strides.includes(id)) action.time = gait.phase * length
       else if (id === 'idle' || id === 'guard' || id === 'talk')
         action.time = (id === 'talk' ? talk : clock) % length
       else if (id === key) {
@@ -124,12 +119,6 @@ function motion(root, m, clips, bones, sole, region, shadows, hands, viewClips) 
     mixer.update(0)
     feet.save()
     upper.save()
-    if (m.y > 0 && !dead && !clips.jump) {
-      const rise = clamp(m.y / 0.68, 0, 1)
-      bones.thigh_l.rotateX(-0.42 * rise)
-      bones.calf_l.rotateX(0.68 * rise)
-      bones.calf_r.rotateX(0.33 * rise)
-    }
     // Compensate for the difference between the mannequin's legs and the actors'.
     root.position.y = 0
     if (grounded) feet.balance(gait, walking ? 1 : 0.25)
@@ -202,9 +191,10 @@ function motion(root, m, clips, bones, sole, region, shadows, hands, viewClips) 
 export function outfit(a, parent, m, id, robe, trim, region) {
   const woman = id === 1 || id === 3,
     enemy = id === 5
-  const { man, woman: lady, clips, viewClips } = a.tex.actors
+  const { man, woman: lady, clips } = a.tex.actors
   const source = woman ? lady : man
-  const { root, list, bones, skeleton, mount, hands } = humanRig(parent, source)
+  const rig = humanRig(parent, source)
+  const { root, list, bones, skeleton, mount, hands } = rig
   const dark = enemy ? '#221c29' : '#302938'
   const waist = woman ? 1.016 : 1.04
   const offset = woman ? -0.035 : 0
@@ -481,7 +471,41 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     mesh(boot, 'rod', '#38251f', 0, 0, 0, 0.092, 0.064, 0.098)
     mesh(boot, 'rod', trim, 0, 0.026, 0, 0.093, 0.009, 0.099)
   }
-  const head = mount('Head', 0, 1.718 + (woman ? -0.045 : 0), -0.01)
+  const hair = [0x33221c,0x673918,0xa59482,0x311b18,0xdbccab][id]
+  const features=enemy?null:humanHead(rig,source,hair)
+  const head=features?.head ?? mount('Head',0,1.718,-0.01)
+  if(features) {
+    const tone=new T.Color(woman?0xd7a17d:0xc58b66)
+    const face=bodyMesh(root,skeleton,source,{
+      fullHead:true, omit:(x,y)=>y<=source.headCut, color:()=>tone
+    })
+    // Complement the body's triangle cut exactly, without overlapping the seam.
+    const indices=[]
+    for(let i=0;i<source.indices.length;i+=3) {
+      const tri=source.indices.slice(i,i+3)
+      if(tri.every(j=>source.points[3*j+1]>source.headCut)) indices.push(...tri)
+    }
+    face.geometry.setIndex(indices)
+    face.geometry.computeVertexNormals()
+    features.face=face
+    const position=face.geometry.attributes.position
+    const delta=new Float32Array(position.count*3)
+    const eyeY=source.eyes[0][1]
+    for(let i=0;i<position.count;i++){
+      const down=eyeY-position.getY(i)
+      const weight=T.MathUtils.smoothstep(down,0.033,0.065)*
+        T.MathUtils.smoothstep(position.getZ(i),0.015,0.065)
+      delta[3*i+1]=-0.009*weight
+    }
+    face.geometry.morphTargetsRelative=true
+    face.geometry.morphAttributes.position=[new T.BufferAttribute(delta,3)]
+    face.updateMorphTargets()
+    const blink=features.animate
+    features.animate=(time,jaw=0)=>{
+      blink(time)
+      face.morphTargetInfluences[0]=clamp(jaw,0,1)
+    }
+  }
   const back = mount('spine_03', 0, 1.48 + offset, -0.156)
   const sole = []
   for (const side of ['l', 'r']) {
@@ -513,6 +537,9 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     parent.parent.add(shade)
     return { side, foot: bones['foot_' + side], shade }
   })
-  const run = motion(root, m, clips, bones, sole, region, shadows, hands, viewClips)
-  return { run, head, back, bones, hands }
+  const run = motion(root, m, clips, bones, sole, region, shadows, hands)
+  return { run(dt,talk,camera) {
+    if(features) features.face.visible=features.detail.visible=!camera
+    run(dt,talk,camera)
+  }, head, back, bones, hands, animateFace:features?.animate }
 }

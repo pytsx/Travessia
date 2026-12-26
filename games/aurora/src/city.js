@@ -1,9 +1,7 @@
 import { characterWorld, prepareCharacters } from '@travessia/engine/character-controller'
 import {
   approachPoint,
-  followHumanoid,
   humanoidBody,
-  moveHumanoid,
   drive,
   slide,
   dist,
@@ -30,34 +28,32 @@ export function wall(x, z, r, map) {
   )
 }
 export function simulation(map) {
-  let character, lastCell, permanent = []
+  let character, permanent, fixed
+  const surface = map || { height: () => 0, lots: new Map() }
   async function prepareMotion() {
-    if (!map) return
     await prepareCharacters()
-    character?.dispose()
-    lastCell = undefined
-    character = characterWorld(map, { extent: 500, resolution: 500, splitSupport: true })
+    createMotion()
   }
-  function motionSolids(p) {
-    const cx = Math.floor(p.x / 100), cz = Math.floor(p.z / 100)
-    const cell = cx + "," + cz
-    if (cell !== lastCell) {
-      lastCell = cell
-      permanent = []
-      for (let z = cz - 1; z <= cz + 1; z++)
-        for (let x = cx - 1; x <= cx + 1; x++)
-          for (const { footing: f, floors } of map.lots.get(x + "," + z) || [])
-            permanent.push({ id: f, x: f.x, z: f.z, halfX: f.width/2, halfZ: f.depth/2, bottom: f.y - f.height/2, top: f.level + floors * 3 })
-      for (const b of barriers) {
-        const bottom = map.height(b.x,b.z)
-        permanent.push({ id: b, ...b, halfX: 1.6, halfZ: 0.5, bottom, top: bottom + 1.4 })
-      }
+  function createMotion() {
+    character?.dispose()
+    character = characterWorld(surface,{extent:500,resolution:map?500:2,splitSupport:true})
+    permanent=[]
+    for(const lots of surface.lots.values())
+      for(const {footing:f,floors} of lots)
+        permanent.push({id:f,x:f.x,z:f.z,halfX:f.width/2,halfZ:f.depth/2,bottom:f.y-f.height/2,top:f.level+floors*3})
+    for(const b of barriers) {
+      const bottom=surface.height(b.x,b.z)
+      permanent.push({id:b,...b,halfX:1.6,halfZ:0.5,bottom,top:bottom+1.4})
     }
-    const traffic = [car, ...s.cars].filter(c => dist(p,c) < 10).map(c => {
-      const bottom = map.height(c.x,c.z)
-      return {id:c, x:c.x,z:c.z,r:1.8,bottom,top:bottom+1.65}
+    character.sync(permanent)
+    fixed=new Set(permanent.map(o=>o.id))
+  }
+  function syncTraffic() {
+    const traffic=[car,...s.cars].map(c=>{
+      const bottom=surface.height(c.x,c.z)
+      return {id:c,x:c.x,z:c.z,r:1.8,bottom,top:bottom+1.65}
     })
-    return [...permanent, ...traffic]
+    character.sync(traffic,{retain:fixed})
   }
   const blocked = (x, z, r) => wall(x, z, r, map)
   const player = humanoidBody({ x: 6, z: 34, yaw: Math.PI }),
@@ -247,13 +243,14 @@ export function simulation(map) {
           across < Math.abs(c.h ? car.z - c.z : car.x - c.x)
         )
       })
+    if (!character) createMotion()
+    syncTraffic()
     if (s.driving) {
       const d = drive(car, input.forward, -input.side, input.brake, dt, {
         maxSpeed: input.fast ? 68 : 38,
       })
       if (slide(car, d.x, d.z, occupied)) car.speed = 0
     } else {
-      if (character) {
         const speed = (input.fast ? 8 : 4) / Math.max(1, Math.hypot(input.forward, input.side))
         const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw)
         const dx = speed * (input.forward * sin - input.side * cos)
@@ -261,24 +258,48 @@ export function simulation(map) {
         const blend = 1 - Math.exp(-dt * (dx || dz ? 10 : 14))
         p.vx += (dx - p.vx) * blend
         p.vz += (dz - p.vz) * blend
-        character.sync(motionSolids(p))
+
         const x = p.x, z = p.z
         character.step(p, dt)
         if (p.moving > 0.01) p.travel = Math.atan2(p.x - x, p.z - z)
-      } else moveHumanoid(p, input.forward, input.side, input.fast ? 8 : 4, dt, occupied)
     }
     objective(dt)
     monitor.mark('controle e missão')
     traffic(dt)
     monitor.mark('trânsito')
-    for (const a of s.people) {
+    for (const [index,a] of s.people.entries()) {
       if (dist(a, car) < 7 && a.alert <= 0 && Math.abs(car.speed) > 1) {
         a.alert = 1.6
         a.next = (a.next + (a.reverse ? 1 : 3)) % 4
         a.reverse = !a.reverse
       }
       a.alert = Math.max(0, a.alert - dt)
-      if (followHumanoid(a, a.path[a.next], a.alert ? 4 : a.speed, dt, blocked))
+      const goal=a.path[a.next], distance=dist(a,goal)
+      const range=dist(a,s.hero)
+      const batch=range<32 || a.alert || a.grounded===false ? 1 : range<105 ? 3 : 10
+      const plan=(a.plan??={remaining:0})
+      if (plan.remaining<=0 || batch===1 || plan.goal!==goal || plan.remaining>batch*dt+0.001) {
+        // Offset first sample per actor. Advance visual positions continuously
+        // along the swept segment, including for off-screen pedestrians.
+        const ticks=plan.goal?batch:1+index%batch
+        const duration=Math.max(dt,Math.min(ticks*dt,0.18))
+        const amount=Math.min(1,(a.alert?4:a.speed)*duration/Math.max(distance,1e-6))
+        const dx=(goal.x-a.x)*amount, dz=(goal.z-a.z)*amount
+        a.yaw=Math.atan2(dx,dz)
+        Object.assign(plan,{x:a.x,z:a.z,y:a.y,vy:a.vy,support:a.support,r:a.r,grounded:a.grounded,goal,remaining:duration})
+        character.step(plan,duration,{dx,dz})
+        a.moving=plan.moving
+        if(a.moving>0.01) a.travel=Math.PI-plan.travel
+      }
+      const fraction=Math.min(1,dt/plan.remaining)
+      a.x+=(plan.x-a.x)*fraction
+      a.z+=(plan.z-a.z)*fraction
+      a.y+=(plan.y-a.y)*fraction
+      a.support=(a.support||0)+(plan.support-(a.support||0))*fraction
+      a.grounded=plan.grounded
+      a.vy=plan.vy
+      plan.remaining=Math.max(0,plan.remaining-dt-1e-10)
+      if (dist(a,goal)<0.035)
         a.next = (a.next + (a.reverse ? 3 : 1)) % 4
     }
     monitor.mark('pedestres')

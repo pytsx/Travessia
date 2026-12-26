@@ -2,13 +2,12 @@ import { handhold } from './handholds.js'
 import * as T from '@travessia/engine/three'
 import {
   aquaticActors,
-  portraitTextures,
   humanRig,
   footPlacement,
   upperBody,
   poseLayer,
   bodyMesh,
-  clipMixer,
+  clipMixer, matchActionEntry,
   humanHead,
 } from '@travessia/engine/humans'
 import { clamp, dist } from '@travessia/engine'
@@ -47,7 +46,7 @@ function piece(p, geometry, color, x, y, z, w, h, d) {
   p.add(m)
   return m
 }
-function passenger(scene, yard, data, faces, id) {
+function passenger(scene, yard, data, id) {
   const person = group(scene)
   person.name = 'Passenger ' + id
   const face = identities[id],
@@ -59,21 +58,13 @@ function passenger(scene, yard, data, faces, id) {
     skin = new T.Color(0xd68e68),
     trousers = new T.Color(0x192332)
   bodyMesh(root, skeleton, source, {
+    fullHead:true,
     color: (x, y) =>
       y < 0.96 ? trousers : y > 1.5 || Math.abs(x) > (female ? 0.59 : 0.67) ? skin : coat,
   })
-  const { head, animate } = humanHead(rig, {
-    female,
-    skin: new T.MeshPhongMaterial({ color: skin }),
-    texture: faces[face],
-    face,
-  })
   const hair = [0x382017, 0x643617, 0x897466, 0x281719, 0xaaa399][face]
-  piece(head, sphere, hair, 0, 0.016, -0.036, 0.126, 0.166, 0.119)
-  piece(head, sphere, 0x4e2220, 0, -0.057, 0.062, 0.04, 0.02, 0.016)
-  for (const side of [-1, 1]) {
-    piece(head, sphere, hair, side * 0.103, 0.022, 0.018, 0.026, 0.086, 0.047)
-  }
+  const {head,animate}=humanHead(rig,source,hair)
+  head.scale.setScalar(0.77)
   const cap = [0x6e2119, 0x152131, 0x423425, 0x18414c][id % 4]
   piece(head, sphere, cap, 0, 0.116, -0.008, 0.14, 0.098, 0.154)
   piece(head, band, cap, 0, 0.084, -0.006, 0.139, 0.046, 0.155)
@@ -112,6 +103,8 @@ function passenger(scene, yard, data, faces, id) {
   const deck = () => 0.48
   let last = 0
   const clip = clipMixer(root, data.clips)
+  const offsets={tread:0,swim:0,sit:0}, samples={}
+  let state
   const destination = new T.Vector3(),
     base = new T.Vector3()
   return (g, t, boat, menu) => {
@@ -132,7 +125,14 @@ function passenger(scene, yard, data, faces, id) {
     if (near) {
       upper.restore()
       feet.restore()
-      clip.pose({ sit: lift, swim, tread: 1 - swim - lift }, phase)
+      const next=seated?'sit':swim>0.001?'swim':'tread'
+      if(state && state!==next) offsets[next]=matchActionEntry(data.clips[next],bones)-phase
+      state=next
+      for(const key of ['tread','swim','sit']) {
+        const duration=data.clips[key].duration
+        samples[key]=((phase+offsets[key])%duration+duration)%duration
+      }
+      clip.pose({ sit: lift, swim, tread: 1 - swim - lift }, phase, null, samples)
       feet.save()
       upper.save()
       animate(phase, 0.18 + 0.12 * Math.sin(phase * 4))
@@ -193,9 +193,9 @@ function passenger(scene, yard, data, faces, id) {
   }
 }
 export async function passengers(scene, yard, game) {
-  const [data, faces] = await Promise.all([aquaticActors(), portraitTextures()])
+  const data = await aquaticActors()
   const contacts = []
-  const people = game.survivors.map((p) => passenger(scene, yard, data, faces, p.id))
+  const people = game.survivors.map((p) => passenger(scene, yard, data, p.id))
   return (g, t, boat, menu) => {
     contacts.length = 0
     for (const update of people) {

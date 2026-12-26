@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
-import { stepCharacter, humanoidBody } from '@travessia/engine'
+import { humanoidBody } from '@travessia/engine'
 import { Gait } from '../engine/src/locomotion.js'
 
 const bounds = { x: 32, z: 32 }
@@ -10,9 +10,11 @@ test('Aterrissagem no topo, saída pela borda e bloqueio do salto no ar', () => 
   const b = humanoidBody({ y: 1.4 })
   const surface = { height: () => 0 }
   const objects = [{ x: 0, z: 0, r: 1, bottom: 0, top: 1, walkable: true }]
-  const tick = (jump = false) => stepCharacter(b, surface, objects, bounds, dt, jump)
+  const world=characterWorld(surface,{bounds,extent:32,resolution:2})
+  world.sync(objects)
+  const tick = (jump = false) => world.step(b, dt, {jump})
   for (let i = 0; i < 40; i++) tick()
-  assert.equal(b.y, 1)
+  assert.ok(Math.abs(b.y-1)<0.01)
   assert.equal(b.grounded, true)
   b.vx = 3
   for (let i = 0; i < 29; i++) tick()
@@ -20,15 +22,18 @@ test('Aterrissagem no topo, saída pela borda e bloqueio do salto no ar', () => 
   tick(true)
   assert.ok(b.vy < 0)
   for (let i = 0; i < 40; i++) tick()
-  assert.equal(b.y, 0)
+  assert.ok(Math.abs(b.y)<0.01)
   assert.equal(b.grounded, true)
-  assert.equal(b.travel, Math.PI / 2)
+  assert.ok(Math.abs(b.travel-Math.PI/2)<0.01)
+  world.dispose()
 })
 test('A passada usa deslocamento real e para durante o salto', () => {
   const b = humanoidBody(),
     gait = new Gait()
+  const world=characterWorld({height:()=>0},{bounds,extent:32,resolution:2})
+  world.sync([])
   const step = (jump = false) => {
-    stepCharacter(b, { height: () => 0 }, [], bounds, dt, jump)
+    world.step(b,dt,{jump})
     gait.update(dt, b)
   }
   b.vz = 3
@@ -40,6 +45,7 @@ test('A passada usa deslocamento real e para durante o salto', () => {
   for (let i = 0; i < 25; i++) step()
   assert.equal(gait.phase, phase)
   assert.ok(b.y > 1)
+  world.dispose()
 })
 test('Rig real em rampa e em voo conserva os ossos e não inverte o joelho', async () => {
   const {
@@ -195,7 +201,7 @@ test('Malha MakeHuman completa e compacta, com pesos válidos e solo comum', () 
 
 test('Mocap CMU: marcha e corrida fecham ciclo; salto e pouso são tomadas diferentes', () => {
   const clips=JSON.parse(gunzipSync(readFileSync('engine/assets/mocap.gz')))
-  assert.deepEqual(Object.keys(clips),['walk','run','jump','land'])
+  assert.deepEqual(Object.keys(clips),['walk','run','back','right','left','jump','land'])
   for(const [name,[duration,tracks]] of Object.entries(clips)){
     assert.ok(duration>0.4)
     for(const [bone,times,values] of tracks){
@@ -212,4 +218,35 @@ test('Mocap CMU: marcha e corrida fecham ciclo; salto e pouso são tomadas difer
     }
   }
   assert.notDeepEqual(clips.jump,clips.land)
+})
+
+import {MotionMatcher} from '../engine/src/motion-matching.js'
+import {QuaternionKeyframeTrack} from 'three'
+test('Motion Matching busca poses reais, preserva fase em voo e separa os eixos dos jogos',()=>{
+  const data=JSON.parse(gunzipSync(readFileSync('engine/assets/mocap.gz')))
+  const clips=Object.fromEntries(Object.entries(data).map(([id,[duration,tracks]])=>[id,{
+    duration,tracks:tracks.filter(([name])=>name.endsWith('.quaternion')).map(t=>new QuaternionKeyframeTrack(...t))
+  }]))
+  const match=new MotionMatcher(clips)
+  assert.equal(match.rows,new MotionMatcher(clips).rows)
+  assert.ok(match.rows.length>140)
+  const gait={delta:0,phase:0.25,run:0,move:1,speed:1.4}
+  for(const [delta,run,axis,expected] of [[0,0,1,'walk'],[0,1,1,'run'],[Math.PI,0,1,'back'],[Math.PI/2,0,1,'right'],[-Math.PI/2,0,1,'left'],[-Math.PI/2,0,-1,'right']]){
+    Object.assign(gait,{delta,run})
+    for(let i=0;i<24;i++) match.update(gait,1/60,false,false,axis)
+    assert.equal(match.current,expected)
+    assert.ok(match.weights[expected]>0.98)
+    assert.ok(Math.abs(Object.values(match.weights).reduce((a,b)=>a+b,0)-1)<1e-6)
+  }
+  const phase=gait.phase
+  gait.delta=0
+  match.update(gait,1,false,true)
+  assert.equal(gait.phase,phase)
+  assert.equal(match.current,'right')
+})
+
+test('Transição aquática escolhe a pose de entrada mais próxima',async()=>{
+  const {matchActionEntry}=await import('../engine/src/motion-matching.js')
+  const clip={duration:1,tracks:[new QuaternionKeyframeTrack('thigh_l.quaternion',[0,0.5,1],[0,0,0,1,1,0,0,0,0,0,0,1])]}
+  assert.equal(matchActionEntry(clip,{thigh_l:{quaternion:{x:1,y:0,z:0,w:0}}}),0.5)
 })
