@@ -7,13 +7,13 @@ Você acorda perdido numa selva. Na margem do Aqueronte, o barqueiro escuta duas
 
 Jogo curto de fantasia em primeira pessoa para teclado e mouse. A travessia condensa o poema de Dante Alighieri em oito capítulos. O [estudo literário e roteiro](docs/campanha.md) indica os cantos que inspiraram cada região e as liberdades da adaptação.
 
-## A campanha na versão 1.18
+## A campanha na versão 1.19
 
 Escolha um único dom ao iniciar uma campanha. Brasa ataca de longe, Geada congela o grupo e Laço traz um inimigo para o alcance da espada. Os dois outros chegam no Aqueronte e no Vendaval, na ordem Brasa, Geada e Laço, pulando a sua escolha. Cócito concede Alento, as Sete Marcas concedem Raio, o Éden concede Véu, as Esferas concedem Vendaval e o Empíreo concede Eclipse.
 
 Cada primeira prova de capítulo e estrela resgatada rende uma memória. Abra o **Livro dos dons** com **U**. Cada melhoria custa uma memória e cada dom tem três níveis. Use Geada seguida de Brasa para provocar uma ruptura ou ataque com a espada nos dois segundos após o Laço. No modo livre você começa com todos os dons e dezesseis memórias para experimentar. Campanhas antigas mantêm o progresso, recebem Brasa como origem e recuperam as memórias dos marcos já atingidos.
 
-Os oito mapas seguem o mesmo contrato de missão em [missao.js](src/missao.js). Cada marco, decisão ou chefe obrigatório vale uma etapa. O indicador mostra o objetivo atual e a próxima onda. Conclua as etapas para liberar a saída. É possível atravessar os seis mapas sem chefe sem matar nenhum inimigo.
+Os oito mapas seguem o mesmo contrato de missão em [missao.js](src/missao.js). Cada marco, decisão ou chefe obrigatório vale uma etapa. O indicador mostra o objetivo atual e a próxima onda. Conclua as etapas para liberar a saída. Cada mapa termina com um chefe. Os inimigos comuns continuam opcionais.
 
 Os reforços só aparecem durante o jogo ativo, com a primeira onda prevista para três segundos após a abertura. Conforme as etapas avançam, o intervalo cai de 12 para 4 segundos e as ondas crescem de um para até três inimigos. Avançar antecipa a próxima onda. O limite simultâneo cresce de dois até o máximo de sete. Os inimigos comuns voltam mesmo se você limpar a área.
 
@@ -21,7 +21,20 @@ Em Cócito, quebre três correntes e derrote o Carcereiro. Nas Esferas, sintoniz
 
 ## Duelos
 
-A barra tem três segmentos. A cada virada, o chefe cancela os ataques anteriores e muda de estratégia. O dano excedente de um golpe não atravessa a divisão. A barra dourada marca uma abertura de 45% de dano extra. Os objetos de ouro aparecem na segunda e na terceira fase, com um uso por objeto em cada fase. Aproxime-se e pressione **E**.
+O modo livre permite treinar os encontros pelo atlas (**M**). Na campanha, complete os objetivos e as conversas para chamar o guardião. O jogo salva a vitória ao fim do duelo. Se cair antes disso, o combate recomeça na primeira fase.
+
+| Capítulo | Guardião | Estratégia |
+| --- | --- | --- |
+| Selva Escura | Fome da Loba | Saia da trilha quando a fera se abaixar. Um bote perdido abre a guarda. Qualquer dom inicial funciona. |
+| Aqueronte | Remo de Caronte | Erga a espada contra a corrente. Um aparo perfeito devolve a salva à barca. |
+| Vendaval | Minos | As voltas da cauda marcam sentenças sucessivas. Use Laço e acerte a espada em até dois segundos. |
+| Sete marcas | Peso da Soberba | Salte quando a laje cair ou interrompa os impactos com Laço e Raio. |
+| Éden | Dragão do Lete | Saia do rastro. Use Alento durante a inspiração para anular o dreno, mesmo com vida cheia. |
+| Empíreo | Véu do Indizível | Durante a preparação, mantenha Z e a mira no centro da rosa por 0,74 s para desfazer a salva. |
+
+### Carcereiro e Eco
+
+A barra tem três segmentos. A cada virada, o chefe cancela os ataques anteriores e muda de estratégia. O dano excedente de um golpe não atravessa a divisão. A barra dourada marca uma abertura de 45% de dano extra. Em Cócito e nas Esferas, os objetos de ouro aparecem na segunda e na terceira fase, com um uso por objeto em cada fase. Aproxime-se e pressione **E**.
 
 | Fase | Carcereiro do gelo · Cócito | Eco · Esferas |
 | --- | --- | --- |
@@ -103,7 +116,7 @@ Experimente Laço e Raio para conduzir a descarga, Geada e Vendaval para estilha
 
 ## O que permanece na jornada
 
-- A campanha tem cenas em tempo real, conversas, aliados que lutam e curam, vento, gelo, a subida com as sete marcas, o Carcereiro e o Eco. O último chefe aprende sua preferência entre lâmina e magia. Alterne as duas para superar a resistência.
+- A campanha tem cenas em tempo real, conversas, aliados que lutam e curam, vento, gelo, a subida com as sete marcas, o Carcereiro e o Eco. O Eco aprende sua preferência entre lâmina e magia. Alterne as duas para superar a resistência.
 - Há uma estrela escondida em cada região. Cada uma acrescenta quatro pontos à vida máxima. Pergunte aos guias onde procurá-las.
 - O modo livre abre o atlas inteiro. A viagem entre regiões é feita pelo atlas ou pela passagem no fim da área. É possível renovar os confrontos sem perder estrelas.
 - O nome separa os perfis no armazenamento local do navegador. Campanha e modo livre têm históricos independentes. O jogo salva capítulos, decisões, estrelas, objetos, chefes vencidos e estatísticas. Ao voltar, você reaparece na entrada da região. A posição exata e a vida de um inimigo ferido não são salvas.

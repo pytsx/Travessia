@@ -34,7 +34,7 @@ export class Duel {
     this.exposed = 0
     b.wind = b.swing = 0
     b.wait = 1
-    b.tint = this.frost ? 'ice' : 'ward'
+    b.tint = this.spec?.tint ?? (this.frost ? 'ice' : 'ward')
     const [, line] = this.stages[b.phase - 1]
     if (b.phase > 1) {
       this.cancel(g, b)

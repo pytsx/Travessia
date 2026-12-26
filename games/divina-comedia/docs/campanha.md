@@ -29,6 +29,12 @@ Cada capítulo condensa episódios. A espada, os feitiços, os faróis, os vulto
 
 O modo livre abre o atlas inteiro desde o primeiro instante e mantém um histórico separado. As cenas usam os mesmos ambientes, personagens e luzes da partida. O português das falas é original. Não foram incorporadas traduções ou ilustrações das edições consultadas.
 
+## As seis novas personificações
+
+Em Inferno I, a fome insaciável da loba ganha costelas de brasa. Em III, o remo que fustiga os condenados assombra uma barca vazia. O Caronte que conversa com o jogador permanece na margem. Em V, as voltas da cauda de Minos viram sucessivas zonas de sentença. O encontro foi deslocado para depois da conversa com Francesca.
+
+Em Purgatório X–XII, o peso imposto aos orgulhosos toma a forma de uma criatura sob uma laje. No jardim, o dragão que ataca o carro da procissão em XXXII assume o poder de drenar lembranças. Alento representa o bem recordado no Eunoé. No Empíreo, a rosa e os círculos de Paraíso XXX–XXXIII inspiram o último véu da percepção. O viajante enfrenta o limite do próprio olhar e pode dissolver a salva contemplando a luz. Esses combates são liberdades da adaptação.
+
 ## Combate e memória
 
 A referência de interação foi a [demonstração de Immortals of Aveum](https://www.youtube.com/watch?v=b5E-pGxZ2VQ). A campanha aproxima combate e exploração. O mesmo Laço que interrompe um arqueiro recupera o texto de Francesca. O gelo interrompe uma investida e torna o ferro quebradiço. No fim, o gesto de mirar serve para reconhecer alguém.

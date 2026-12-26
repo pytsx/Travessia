@@ -97,6 +97,15 @@ export function magicEffects(scene, hero, quality) {
     side.setFromMatrixColumn(camera.matrixWorld, 0)
     up.set(0, 1, 0)
     axis.set(m.x, g.eye(m) + 0.95, m.z)
+    if (d.spec) {
+      if (d.cast || exposed) {
+        const k = d.cast ? Math.max(0, (d.cast.at - g.time) / 1.35) : 0
+        const color = exposed ? holy : palette[m.tint]
+        arc(axis, side, up, 0.32 + k, t, tau, 30, 0.045, color, 0.9)
+        point(axis, 0.42 + (0.92 - k) * 0.65, color, 0.86)
+      }
+      return
+    }
     const charge = d.pending ? Math.max(0, (d.pending.at - g.time) / 1.42) : 0
     if (d.frost) {
       // The crown separates into more spires with every fracture.

@@ -605,6 +605,17 @@ kbd {
 #boss.frost i {
   background: linear-gradient(90deg, #1666bd, #86f5ff);
 }
+#boss[data-tint='fire'] i,
+#boss[data-tint='drain'] i {
+  background: linear-gradient(90deg, #a62336, #ff9d60);
+}
+#boss[data-tint='pull'] i,
+#boss[data-tint='ice'] i {
+  background: linear-gradient(90deg, #086799, #71ffe9);
+}
+#boss[data-tint='holy'] i {
+  background: linear-gradient(90deg, #d29979, #fff7ea);
+}
 #boss.exposed i {
   background: linear-gradient(90deg, #d79128, #fff1ad);
 }

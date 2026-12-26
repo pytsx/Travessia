@@ -1,3 +1,4 @@
+import { Guardian, guardians } from './guardioes.js'
 import { Duel } from './duelo.js'
 import { monitor } from '@travessia/engine'
 import {
@@ -85,7 +86,12 @@ export class Game {
     s.seeds[i] ??= newSeed()
     const maxHealth = (s.blessing === 2 ? 135 : 100) + s.stars.length * 4
     this.region = edit
-      ? { ...regions[i], ordered: !!edit.mission.ordered, objective: 'Acenda os faróis' }
+      ? {
+          ...regions[i],
+          boss: null,
+          ordered: !!edit.mission.ordered,
+          objective: 'Acenda os faróis',
+        }
       : regions[i]
     const level = (this.level = s.levels[i] ??= { taken: [], dead: [], heard: false })
     const map = layout(i, s.seeds[i])
@@ -184,7 +190,7 @@ export class Game {
     this.send('level', i)
   }
   enemy(type, x, z, id) {
-    const [life, speed, damage] = profile[type],
+    const [life, speed, damage] = guardians[type]?.stats ?? profile[type],
       boss = life > 200
     return {
       ...actor(type, x, z, boss ? 0.85 : 0.43),
@@ -210,7 +216,7 @@ export class Game {
       firing: false,
       fall: 0,
       phase: 1,
-      duel: boss ? new Duel(type) : null,
+      duel: boss ? (guardians[type] ? new Guardian(type) : new Duel(type)) : null,
       armor: type === 'Eco' ? style(this.data) : null,
       repeats: 0,
       wait: 1 + (id % 5) * 0.35,
@@ -586,6 +592,7 @@ export class Game {
         } else amount *= 0.35
       }
       if (kind === 'espada' && m.boundUntil > this.time) {
+        combo = 'cut'
         m.boundUntil = 0
         amount *= this.book.rank('pull') === 3 ? 2 : 1.6
         this.send('toast', 'Laço + espada · Corte de retorno')
@@ -787,7 +794,7 @@ export class Game {
       if (w.from.hp <= 0) return false
       w.life -= dt
       if (w.life > 0) return true
-      this.sparks(w, w.fissure ? 'ice' : w.imprint ? 'ward' : 'fire', 52)
+      this.sparks(w, w.colour || (w.fissure ? 'ice' : w.imprint ? 'ward' : 'fire'), 52)
       this.fx('burst', 1, 1, w)
       if (dist(w, this.p) < w.r && this.p.y < 0.92) {
         const hp = this.p.hp
@@ -840,6 +847,7 @@ export class Game {
       }
       if (a.push) shove(this, a, dt)
       if (a.pulling > 0) pullStep(this, a, dt)
+      if (a.duel?.cast || a.duel?.run) continue
       if (a.stun > 0) {
         a.special = false
         a.leap = 0
@@ -927,7 +935,7 @@ export class Game {
         continue
       }
       if (mode === 'track') preparePower(this, a, d, clear)
-      const spell = a.ranged || (a.boss && d > reach && d < 15)
+      const spell = a.ranged || (a.boss && !a.duel.spec && d > reach && d < 15)
       if (a.wind > 0) {
         a.wind -= dt
         if (a.wind <= 0) {

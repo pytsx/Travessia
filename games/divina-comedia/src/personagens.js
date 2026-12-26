@@ -1,3 +1,4 @@
+import { effigy } from './efigies.js'
 import { followHeading } from '@travessia/engine'
 import { pilgrimSword } from './ourivesaria.js'
 import { outfit } from './corpo.js'
@@ -342,7 +343,11 @@ export function model(scene, a, m, i) {
     body = group(root)
   const size = m.boss ? 2.03 : m.kind === 'leão' ? 1.24 : 1
   body.scale.setScalar(size)
-  const animate = m.beast ? beast(a, body, m) : humanoid(a, body, m, i)
+  const animate = m.duel?.spec
+    ? effigy(a, body, m)
+    : m.beast
+      ? beast(a, body, m)
+      : humanoid(a, body, m, i)
   const shadow = a.mesh(
     root,
     new T.PlaneGeometry(2.25, 2.25),
