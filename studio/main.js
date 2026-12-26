@@ -19,6 +19,7 @@ let schema,
   loadedRevision,
   opening = false
 const frame = $('game-frame')
+if (location.protocol !== 'file:') frame.allow = 'autoplay; fullscreen'
 for (const [index, d] of templates.entries())
   $('chapter').add(new Option(index + 1 + ' · ' + d.title, index))
 const status = (message = '', error = false) => {

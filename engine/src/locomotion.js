@@ -23,7 +23,9 @@ export class Gait {
   direction = 1
   pivot = 0
   update(dt, body, scale = 1, heading = body.yaw || 0) {
-    const speed = Math.max(0, body.moving || 0) / scale
+    const distance = Math.hypot(body.x - this.x, body.z - this.z) / scale
+    const requested = Math.max(0, body.moving || 0) / scale
+    const speed = distance === 0 && dt > 0 ? 0 : requested
     const travel = body.travel ?? heading
     const delta = turn(heading, travel)
     this.delta = delta
@@ -35,13 +37,12 @@ export class Gait {
     const forward = Math.cos(delta)
     if (speed > 0.15 && Math.abs(forward) > 0.45) this.direction = forward < 0 ? -1 : 1
     if (speed < 0.05) this.direction = 1
-    const distance = Math.hypot(body.x - this.x, body.z - this.z) / scale
     const reset =
       !Number.isFinite(distance) || distance > Math.max(1.2, speed * dt * 3) || dt > 0.22
     // If animation is throttled, the last rendered position is authoritative.
     const length = this.length
-    const step =
-      reset || body.grounded === false ? 0 : distance || (body.travel == null ? speed * dt : 0)
+    const airborne = body.grounded === false || (body.grounded == null && body.y > 0.01)
+    const step = reset || airborne ? 0 : distance
     if (step) this.phase = (this.phase + 1 + step / (this.matchedLength || length)) % 1
     const accel = dt > 0 ? (this.speed - old) / dt : 0
     const angular = reset || !dt ? 0 : turn(this.heading, heading) / dt

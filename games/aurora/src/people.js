@@ -54,7 +54,7 @@ export async function cityPeople(scene, floor) {
       const trousers = new T.Color(outfit.trousers)
       const shoes = new T.Color(0x27262b)
       mesh = bodyMesh(rig.root, rig.skeleton, source, {
-        fullHead:true,
+        fullHead:true, hair:new T.Color(outfit.hair),
         omit: (x, y) => y > 1.02 && y < 1.4 && Math.abs(x) < 0.19,
         color(x, y) {
           if (y < 0.13) return shoes

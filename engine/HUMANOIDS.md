@@ -2,13 +2,13 @@
 
 - `@travessia/engine/character-controller`: inicializar uma vez com `await prepareCharacters()`. Cada mapa cria seu próprio `characterWorld(field, options)` e chama `sync(solids)` com colisores identificados, depois `step(body, dt, input)` a cada atualização. O mapa fornece o relevo e os obstáculos, nunca os algoritmos de colisão. Descartar o mundo com `dispose()`.
 - O controlador Rapier usa cápsula, heightfield, gravidade, degraus, limite de inclinação, aderência ao piso e contato. A altura representa o pé do personagem acima do relevo; com `splitSupport`, o apoio de obstáculos usa `body.support` e a altura de voo usa `body.y`.
-- A presença de MakeHuman CC0 e CMU mocap no pacote não exige download durante a partida. A malha e sete clipes derivados de captura (andar, correr, recuar, passos laterais, salto e aterrissagem) são compactados e retargetados ao esqueleto compartilhado; as duas câmeras usam a mesma locomoção, e Titanic mantém animações aquáticas.
+- A presença de Quaternius CC0 e CMU mocap no pacote não exige download durante a partida. As malhas nativas são preservadas. Sete clipes derivados de captura (andar, correr, recuar, passos laterais, salto e aterrissagem) são compactados e retargetados ao esqueleto compartilhado; as duas câmeras usam a mesma locomoção, e Titanic mantém animações aquáticas.
 - A síntese locomotora aplica correções limitadas de IK e fases distintas de salto/aterrissagem; as pernas não devem executar a passada terrestre durante o voo. A primeira pessoa não deve projetar a cabeça do próprio personagem na câmera.
 - Studio testa diretamente o corpo completo com vestimenta, olhos e cabelo 3D; os jogos podem montar os próprios rostos e figurinos. Jogadores e NPCs móveis terrestres de Divina e Aurora usam Rapier. Os atores estáticos do Studio são posicionados pelo editor. Titanic usa busca de pose nas transições aquáticas e preserva a flutuação marítima. Não é um ragdoll completo, nem uma biblioteca integral de mocap direcional/combate e variantes fenotípicas.
 
 ## Construção e licenças
 
-Os arquivos de runtime são versionados, não é necessário instalar as ferramentas de conversão para compilar o jogo. Para reproduzir a malha, obtenha a revisão exata de MakeHuman em `.cache/human/mh` (ver `licenses/MakeHuman.txt`), instale NumPy e SciPy e execute `python engine/tools/human-models.py` e `node engine/tools/compact-humans.mjs`. Para recompilar a captura, use a revisão e arquivos BVH citados em `licenses/CMU.txt` em `.cache/human/` (nome simples de cada arquivo) e execute `node engine/tools/mocap.mjs`. Rig e clipes complementares continuam creditados a Quaternius.
+Os arquivos de runtime são versionados, não é necessário instalar as ferramentas de conversão para compilar o jogo. Para reproduzir as malhas, copie os quatro arquivos Superhero para `.cache/rig` (ver `licenses/Quaternius.txt`) e execute `node engine/tools/atores.mjs --models-only`. O importador verifica a origem por SHA-256. O empacotamento reorganiza os índices e atributos com Meshoptimizer. Para recompilar a captura, use a revisão e arquivos BVH citados em `licenses/CMU.txt` em `.cache/human/` (nome simples de cada arquivo) e execute `node engine/tools/mocap.mjs`. Rig e clipes complementares continuam creditados a Quaternius.
 
 ## Validação
 
@@ -22,3 +22,11 @@ A base compartilhada indexa quadros de cinco passadas. Cada consulta compara dir
 A tomada CMU 41_02 fornece recuo e deslocamento lateral. A direção lateral oposta usa reflexão e troca dos membros. A rotação do quadril preserva a orientação anatômica. Não há gravações distintas de corrida lateral, diagonais ou virada parada. No Titanic a busca de entrada compara 24 amostras da ação aquática com as orientações do esqueleto atual.
 
 Os pedestres distantes de Aurora interpolam o segmento varrido pelo Rapier em até dez atualizações (máximo 180 ms). Perto da câmera, em alerta ou em voo, o controlador consulta a cada atualização. A colisão com veículos que cruzem o segmento entre consultas distantes pode sofrer atraso.
+
+## Revisão visual no Studio
+
+Escolha o manequim na seção Simulação antes de jogar. Use V para inspecionar a terceira pessoa, WASD para movimentar, Shift para correr e Espaço para saltar. Repita o percurso em plano e relevo. Observe a soltura das mãos, o apoio das plantas, a flexão dos joelhos e a transição ao parar contra um obstáculo.
+
+Com CHROME_BIN apontando para o Chrome, rode `node tools/character-review.mjs`. A captura offline em `dist/characters.png` usa os dois modelos e cinco vistas em tempos fixos. O teste rejeita alteração dos vértices pelo traje. Compare a imagem com a referência abaixo e revise também o movimento em jogo antes de aprovar uma mudança.
+
+![Referência dos dois manequins em repouso, caminhada e corrida](docs/characters.png)

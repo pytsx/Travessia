@@ -57,12 +57,12 @@ function passenger(scene, yard, data, id) {
   const coat = new T.Color(coats[id]),
     skin = new T.Color(0xd68e68),
     trousers = new T.Color(0x192332)
+  const hair = [0x382017, 0x643617, 0x897466, 0x281719, 0xaaa399][face]
   bodyMesh(root, skeleton, source, {
-    fullHead:true,
+    fullHead:true, hair:new T.Color(hair),
     color: (x, y) =>
       y < 0.96 ? trousers : y > 1.5 || Math.abs(x) > (female ? 0.59 : 0.67) ? skin : coat,
   })
-  const hair = [0x382017, 0x643617, 0x897466, 0x281719, 0xaaa399][face]
   const {head,animate}=humanHead(rig,source,hair)
   head.scale.setScalar(0.77)
   const cap = [0x6e2119, 0x152131, 0x423425, 0x18414c][id % 4]

@@ -54,7 +54,10 @@ function actor(id, region, player = false) {
   const model = body.getObjectByName('Humano')
   function play(state, talking = false) {
     Object.assign(m, state)
-    for (let j = 0; j < 15; j++) run(1 / 30, talking)
+    for (let j = 0; j < 15; j++) {
+      m.z -= m.moving / 30
+      run(1 / 30, talking)
+    }
     scene.updateMatrixWorld(true)
     assert.ok(Object.values(bones).every((b) => b.matrixWorld.elements.every(Number.isFinite)))
     return model.userData.action
@@ -110,6 +113,7 @@ test('Ao olhar para os pés, os cotovelos continuam abertos durante toda a passa
     for (let frame = 0; frame < 330; frame++) {
       m.pitch = -1.49 * Math.min(1, frame / 90)
       m.moving = frame < 120 || frame > 240 ? 0 : 6
+      m.z -= m.moving * dt
       camera.position.set(0, 1.67, view.eyeOffset(m.pitch, m.moving, dt))
       camera.rotation.set(m.pitch, Math.PI, 0, 'YXZ')
       camera.updateMatrixWorld()

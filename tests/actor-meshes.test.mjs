@@ -11,6 +11,7 @@ function faces(body) {
     vertices.push(
       JSON.stringify([
         ...body.points.slice(i * 3, i * 3 + 3),
+        ...body.normals.slice(i * 3, i * 3 + 3),
         ...body.joints.slice(i * 4, i * 4 + 4),
         ...body.weights.slice(i * 4, i * 4 + 4),
       ]),
@@ -40,7 +41,7 @@ function misses(indices, size) {
   return count
 }
 
-for (const name of ['peregrino', 'peregrina']) {
+for (const name of ['humano-m', 'humano-f']) {
   test('Meshoptimizer mantém faces, ossos e pesos de ' + name, async () => {
     const raw = readFileSync('engine/assets/' + name + '.gz')
     const original = JSON.parse(gunzipSync(raw))
