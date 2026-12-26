@@ -21,53 +21,61 @@ try {
     const [download] = await Promise.all([page.waitForEvent('download'),page.click('#lab-save')])
     return JSON.parse(await readFile(await download.path(),'utf8')).entities[0]
   }
-  // Locate the actual colored official gizmo arrow/ring in the rendered
-  // canvas, not an invented test endpoint or Three private control state.
-  async function startDrag(color) {
-    const box = await canvas.boundingBox()
-    await page.mouse.move(box.x+box.width*0.45,box.y+20)
-    await page.waitForTimeout(180)
-    const image=(await canvas.screenshot()).toString('base64')
-    const points=await page.evaluate(async ({image,color})=>{
-      const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(image),c=>c.charCodeAt(0))],{type:'image/png'}))
-      const cv=document.createElement('canvas');cv.width=bitmap.width;cv.height=bitmap.height
-      const ctx=cv.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0)
-      const {data}=ctx.getImageData(0,0,cv.width,cv.height),result=[]
-      const matches=(x,y)=>{
-        const i=4*(y*cv.width+x),[r,g,b]=data.slice(i,i+3)
-        return color==='red'?r>135&&r>g*1.6&&r>b*1.45:g>135&&g>r*1.45&&g>b*1.35
-      }
-      for(let y=Math.floor(cv.height*.25);y<cv.height*.75;y+=2)for(let x=Math.floor(cv.width*.28);x<cv.width*.72;x+=2){
-        if(!matches(x,y))continue
-        let count=0
-        for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++)if(matches(x+dx,y+dy))count++
-        result.push({x:x/cv.width,y:y/cv.height,count})
-      }
-      result.sort((a,b)=>b.count-a.count)
-      const spaced=[]
-      for(const p of result){if(spaced.every(q=>Math.hypot((p.x-q.x)*cv.width,(p.y-q.y)*cv.height)>8))spaced.push(p);if(spaced.length===12)break}
-      return spaced
-    },{image,color})
-    assert.ok(points.length,'Official transform gizmo handle is visible')
-    for(const p of points){
-      const x=box.x+p.x*box.width,y=box.y+p.y*box.height
-      await page.mouse.move(x,y);await page.mouse.down()
-      if((await page.locator('#lab-status').textContent()).includes('Arraste o eixo'))return {x,y}
-      await page.mouse.up()
-      await page.selectOption("#lab-selection","1")
-      await page.waitForTimeout(60)
+  const state=()=>page.evaluate(()=>window.__studioTransformTest.state())
+  const wait=async(check,label,...args)=>{
+    try { await page.waitForFunction(check,...args) }
+    catch(error) {
+      console.error('Transform diagnostic',JSON.stringify({label,state:await state().catch(()=>null),fields:await values().catch(()=>null)}))
+      throw error
     }
-    assert.fail('Native pointer could not activate the official transform handle')
+  }
+  // Use read-only geometry from the actual picker in a test build. Never
+  // drive a private control method: all actions are native mouse events.
+  async function startDrag(mode,axis) {
+    await canvas.focus()
+    await wait(({mode})=>window.__studioTransformTest?.state().enabled&&window.__studioTransformTest.state().mode===mode&&window.__studioTransformTest.state().frame>0,'ready',{mode})
+    const ready=await state()
+    await wait(frame=>window.__studioTransformTest.state().frame>frame,'fresh picker frame',ready.frame)
+    const point=await page.evaluate(axis=>window.__studioTransformTest.handle(axis),axis)
+    assert.ok(point,'Actual picker has an unobstructed exact '+mode+' '+axis+' handle')
+    await page.mouse.move(point.x,point.y)
+    await wait(axis=>window.__studioTransformTest.state().axis===axis,'hover',axis)
+    const hover=await state()
+    // The r186 plane updates during the next rendered frame. Wait after
+    // actual hover, especially on the Windows SwiftShader runner.
+    await wait(frame=>window.__studioTransformTest.state().frame>frame,'post-hover-frame',hover.frame)
+    const expected=await page.evaluate(({x,y})=>window.__studioTransformTest.planePoint(x,y),point)
+    assert.ok(expected?.every(Number.isFinite),'Valid official ray/plane intersection')
+    await page.mouse.down()
+    await wait(axis=>{const s=window.__studioTransformTest.state();return s.axis===axis&&s.dragging&&!s.orbit},'native drag',axis)
+    const started=await state()
+    assert.ok(started.pointStart.every((v,i)=>Math.abs(v-expected[i])<.08),'Official native pointer start matches actual plane')
+    assert.match(await page.locator('#lab-status').textContent(),/Arraste o eixo/)
+    return started
+  }
+  async function moveDrag(started,amount,field,previous) {
+    const target=await page.evaluate(amount=>window.__studioTransformTest.dragTarget(amount),amount)
+    assert.ok(target&&Number.isFinite(target.x)&&Number.isFinite(target.y),'Projected native drag target')
+    await page.mouse.move(target.x,target.y,{steps:12})
+    await wait(({axis,previews,field,previous})=>{
+      const s=window.__studioTransformTest.state()
+      return s.axis===axis&&s.dragging&&!s.orbit&&s.previews>previews&&s.preview&&
+        s.preview[field]!==previous&&Number(document.querySelector('#lab-'+field).value)===s.preview[field]
+    },'native preview',{axis:started.axis,previews:started.previews,field,previous})
+    const preview=await state()
+    assert.ok(preview.cameraPosition.every((v,i)=>Math.abs(v-started.cameraPosition[i])<1e-8),'Orbit must not move while transforming')
+    assert.ok(preview.cameraQuaternion.every((v,i)=>Math.abs(v-started.cameraQuaternion[i])<1e-8))
+    return preview
   }
   const initial=await values()
   assert.deepEqual(initial,{x:0,y:0,z:0,yaw:0,scale:1})
-  const move=await startDrag('red')
-  await page.mouse.move(move.x+65,move.y+15,{steps:9})
-  await page.waitForFunction(x=>Number(document.querySelector('#lab-x').value)!==x,initial.x)
+  const move=await startDrag('translate','X')
+  await moveDrag(move,1.5,'x',initial.x)
   await page.mouse.up()
   await page.locator('#lab-status').getByText(/Mundo editado/).waitFor()
   const changed=await values()
   assert.notEqual(changed.x,initial.x)
+  assert.equal(changed.y,initial.y);assert.equal(changed.z,initial.z)
   assert.equal(changed.x*4,Math.round(changed.x*4))
   assert.equal((await saved()).x,changed.x)
   await page.click('#lab-undo')
@@ -77,8 +85,8 @@ try {
   assert.deepEqual(await values(),changed)
   // Cancel a second in-progress transform: preview may change, but no
   // document mutation/history entry survives Escape.
-  const cancel=await startDrag('red')
-  await page.mouse.move(cancel.x-45,cancel.y-12,{steps:6})
+  const cancel=await startDrag('translate','X')
+  await moveDrag(cancel,-1,'x',changed.x)
   await page.keyboard.press('Escape')
   await page.mouse.up()
   assert.deepEqual(await values(),changed)
@@ -89,27 +97,26 @@ try {
   assert.deepEqual(await values(),changed)
   // Other official modes are exercised as actual native drags as well.
   await page.selectOption('#lab-gizmo-mode','rotate')
-  const turn=await startDrag('green')
-  await page.mouse.move(turn.x+45,turn.y+30,{steps:8})
-  if((await values()).yaw===changed.yaw)await page.mouse.move(turn.x-25,turn.y+55,{steps:8})
-  await page.waitForFunction(y=>Number(document.querySelector('#lab-yaw').value)!==y,changed.yaw)
+  const turn=await startDrag('rotate','Y')
+  await moveDrag(turn,.7,'yaw',changed.yaw)
   await page.mouse.up()
   await page.locator('#lab-status').getByText(/Mundo editado/).waitFor()
   const rotated=await values()
   assert.ok(Number.isInteger(rotated.yaw/5))
+  assert.equal(rotated.x,changed.x);assert.equal(rotated.y,changed.y);assert.equal(rotated.z,changed.z);assert.equal(rotated.scale,changed.scale)
   assert.equal((await saved()).yaw,rotated.yaw)
   await page.click('#lab-undo')
   assert.deepEqual(await values(),changed)
   await page.click('#lab-redo')
   assert.deepEqual(await values(),rotated)
   await page.selectOption('#lab-gizmo-mode','scale')
-  const scale=await startDrag('red')
-  await page.mouse.move(scale.x+65,scale.y+15,{steps:8})
-  await page.waitForFunction(s=>Number(document.querySelector('#lab-scale').value)!==s,rotated.scale)
+  const scale=await startDrag('scale','X')
+  await moveDrag(scale,.7,'scale',rotated.scale)
   await page.mouse.up()
   await page.locator('#lab-status').getByText(/Mundo editado/).waitFor()
   const final=await values()
   assert.ok(final.scale>=.25&&final.scale<=3)
+  assert.equal(final.x,rotated.x);assert.equal(final.y,rotated.y);assert.equal(final.z,rotated.z);assert.equal(final.yaw,rotated.yaw)
   assert.equal((await saved()).scale,final.scale)
   await page.click('#lab-undo')
   assert.deepEqual(await values(),rotated)

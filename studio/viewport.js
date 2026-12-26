@@ -10,6 +10,7 @@ import {
 } from '@travessia/engine/humans'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { changedTransform, projectTransform, snapSteps } from './transform.js'
+import { transformTestGeometry } from './transform-test.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { sweepCamera } from '@travessia/engine'
@@ -177,6 +178,23 @@ export function viewport(canvas, assets, onTransform = {}) {
       else { updateGizmo(); onTransform.cancel?.() }
     })
   })
+  // Test builds expose only read-only facts/geometry from the real controls.
+  // The browser proof still uses native pointer input; release builds omit
+  // this entire observer and its helper through the build-time constant.
+  let testFrame = 0, testPreviews = 0
+  if (typeof __TEST__ !== 'undefined' && __TEST__) {
+    const geometry = transformTestGeometry(gizmo, cam, canvas)
+    gizmo.addEventListener('objectChange', () => { if (drag) testPreviews++ })
+    Object.defineProperty(window, '__studioTransformTest', { value: Object.freeze({
+      ...geometry,
+      state: () => ({
+        frame: testFrame, previews: testPreviews, enabled: gizmo.enabled,
+        axis: gizmo.axis, mode:gizmo.mode, dragging:gizmo.dragging,
+        orbit:orbit.enabled, selected, preview:drag?.next??null,
+        pointStart:gizmo.pointStart.toArray(), cameraPosition:cam.position.toArray(), cameraQuaternion:cam.quaternion.toArray(),
+      }),
+    }) })
+  }
   const viewOffset = new T.Vector3()
   const playerEye = new T.Vector3()
   const editPosition = new T.Vector3()
@@ -421,6 +439,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (gizmo.enabled && !drag && entities.has(selected)) placeProxy(entities.get(selected))
       if (!player) orbit.update()
       display.present(scene)
+      if (typeof __TEST__ !== 'undefined' && __TEST__) testFrame++
     },
   }
 }

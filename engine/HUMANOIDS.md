@@ -30,3 +30,46 @@ Escolha o manequim na seção Simulação antes de jogar. Use V para inspecionar
 Com CHROME_BIN apontando para o Chrome, rode `node tools/character-review.mjs`. A captura offline em `dist/characters.png` usa os dois modelos e cinco vistas em tempos fixos. O teste rejeita alteração dos vértices pelo traje. Compare a imagem com a referência abaixo e revise também o movimento em jogo antes de aprovar uma mudança.
 
 ![Referência dos dois manequins em repouso, caminhada e corrida](docs/characters.png)
+
+## Controlador de pose e cobertura de movimentos
+
+A partir deste controlador comum, cada rig usa `humanMotion` para amostrar
+clipes, restaurar e salvar a pose-base antes/depois da mistura, avançar a
+passada por distância e contato, e resolver a anatomia. Os estilos
+`landMotion` (Aurora e Studio), `groundActionMotion` (Divina Comédia) e
+`aquaticMotion` (Titanic) são adaptadores **na engine**, não implementações
+paralelas nos jogos. A aplicação fornece estado físico, ação/intenção,
+progresso normalizado, olhar, apoio e alvos de contato. Não fornece rotação
+manual de ossos nem movimenta a cápsula via clipe. Cada estilo conserva sua
+resposta temporal, câmera, compensação de sola e suporte móvel. Novas ações
+podem entrar na biblioteca e no estilo sem recriar o mixer ou a IK por jogo.
+
+`humanMotionCatalog` declara os 34 clipes existentes (não inclui gestos
+procedurais como mocap independente):
+
+| Grupo | Clipes empacotados | Origem |
+| --- | --- | --- |
+| Locomoção | walk, run, back, right, left, jump, land | CMU, retarget; lateral oposto refletido |
+| Contexto terrestre | idle, talk, attack, guard, cast, prepare, death, hit; crouch-idle, crouch-walk, drive, kneel-work, torch, interact, pickup, push, sit-enter, sit-idle, sit-exit, sit-talk, walk-formal, dance, roll, hit-head | Quaternius CC0 |
+| Aquático | tread, swim, sit | Quaternius CC0 |
+
+Os 16 novos clipes vêm do **mesmo** arquivo `UAL1_Standard.glb` já
+referenciado e validado por SHA-256 no compilador. Os dados dos onze clipes
+Quaternius anteriores foram comparados exatamente após a conversão; não
+mudaram. Reproduza só as animações com `node engine/tools/atores.mjs --animations-only`.
+Estas são animações CC0, não novas capturas CMU.
+
+O jogo pode declarar seu conjunto de ações, por exemplo:
+
+```js
+const pose = groundActionMotion(rig, clips, { contextual: ['interact', 'torch'] })
+pose(dt, body, { action: 'interact', progress: 0.5, grounded: true })
+pose(dt, body, { action: 'torch', loop: true, grounded: true })
+```
+
+A lista opt-in não cria ações desnecessárias por NPC. A API entrega a pose;
+agachar, rolar, sentar ou empurrar no mundo continua exigindo regras de colisão,
+input e contatos da aplicação. Não são novas mecânicas físicas por si só.
+A origem não contém clipes separados de partida, parada, giro parado, corrida
+lateral/diagonal, escada ou puxar. Partida/parada/giro continuam usando a síntese
+de mistura, relógio por distância e contatos.

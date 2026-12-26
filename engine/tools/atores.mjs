@@ -20,7 +20,7 @@ function save(name, data) {
   writeFileSync('engine/assets/' + name + '.gz', packed)
   console.log(name, packed.length)
 }
-for (const [gender, name] of [
+if (!process.argv.includes('--animations-only')) for (const [gender, name] of [
   ['Female', 'humano-f'],
   ['Male', 'humano-m'],
 ]) {
@@ -82,6 +82,22 @@ for (const [key, clip] of Object.entries({
   prepare: 'Spell_Simple_Enter',
   death: 'Death01',
   hit: 'Hit_Chest',
+  'crouch-idle': 'Crouch_Idle_Loop',
+  'crouch-walk': 'Crouch_Fwd_Loop',
+  drive: 'Driving_Loop',
+  'kneel-work': 'Fixing_Kneeling',
+  torch: 'Idle_Torch_Loop',
+  interact: 'Interact',
+  pickup: 'PickUp_Table',
+  push: 'Push_Loop',
+  'sit-enter': 'Sitting_Enter',
+  'sit-idle': 'Sitting_Idle_Loop',
+  'sit-exit': 'Sitting_Exit',
+  'sit-talk': 'Sitting_Talking_Loop',
+  'walk-formal': 'Walk_Formal_Loop',
+  dance: 'Dance_Loop',
+  roll: 'Roll',
+  'hit-head': 'Hit_Head',
 })) {
   const a = animations.find((c) => c.name === clip)
   const tracks = a.tracks

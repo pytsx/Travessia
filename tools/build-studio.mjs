@@ -4,10 +4,12 @@ import { build } from 'esbuild'
 import { layout, regions } from '../games/divina-comedia/src/mundo.js'
 import { schema } from '../games/divina-comedia/schema.js'
 import { actorMeshes } from './optimize-actors.mjs'
-const prefix = 'dist/' + (process.argv.includes('--test') ? 'test-' : '')
+const testing = process.argv.includes('--test')
+const prefix = 'dist/' + (testing ? 'test-' : '')
 const { outputFiles, metafile } = await build({
   entryPoints: ['studio/main.js'],
   bundle: true,
+  define: { __TEST__: JSON.stringify(testing) },
   minify: true,
   write: false,
   metafile: true,

@@ -7,13 +7,14 @@ import water from '../assets/water-motion.gz'
 import castURI from '../assets/rostos.webp'
 import { group } from './meshes.js'
 import { clamp } from './physics.js'
-import { MotionMatcher, strides } from './motion-matching.js'
+import { MotionMatcher, strides, matchActionEntry } from './motion-matching.js'
 export { MotionMatcher, strides, matchActionEntry } from './motion-matching.js'
 import { Gait, footPlacement } from './locomotion.js'
 import { upperBody, palmOffset } from './upper-body.js'
 import { playerGestures } from './gestures.js'
+import { poseLayer } from './pose-layer.js'
 export { castURI, playerGestures }
-export const aquaticActors = () => actors(water)
+export const aquaticActors = () => decodeHumanActors([male, female, water])
 async function decodeActors(buffers) {
   return Promise.all(
     buffers.map((data) =>
@@ -51,10 +52,13 @@ async function loadActors(buffers) {
   }
   return decodeActors(buffers)
 }
-export async function actors(library = land) {
-  const [man, woman, tracks, captured] = await loadActors(
-    library === land ? [male, female, library, mocap] : [male, female, library]
-  )
+export function actors(library = land) {
+  return decodeHumanActors(library === land ? [male, female, library, mocap] : [male, female, library])
+}
+// Keep the aquatic entry separate so offline Titanic never embeds the
+// growing terrestrial action library just to decode its three own clips.
+async function decodeHumanActors(buffers) {
+  const [man, woman, tracks, captured] = await loadActors(buffers)
   const makeClip = (key, [length, curves]) => new T.AnimationClip(
     key, length,
     curves.map(([name, t, v]) => name.endsWith('position')
@@ -439,21 +443,231 @@ export class FlightPose {
   }
 }
 
+// The catalog describes only the licensed clips already shipped. A style can
+// select a name, but must not advertise synthesized transitions as new capture.
+const baseContextual = Object.freeze(['idle', 'talk', 'attack', 'guard', 'cast', 'prepare', 'death', 'hit'])
+export const humanMotionCatalog = Object.freeze({
+  locomotion: Object.freeze(['walk', 'run', 'back', 'right', 'left', 'jump', 'land']),
+  contextual: Object.freeze([...baseContextual,
+    'crouch-idle', 'crouch-walk', 'drive', 'kneel-work', 'torch', 'interact', 'pickup', 'push',
+    'sit-enter', 'sit-idle', 'sit-exit', 'sit-talk', 'walk-formal', 'dance', 'roll', 'hit-head']),
+  aquatic: Object.freeze(['tread', 'swim', 'sit']),
+})
+
+// One pose owner per rig. Sample the animation before applying anatomical
+// layers; save the unmodified source so IK cannot accumulate across frames.
+// Ground styles share the same actual-distance clock and airborne state;
+// aquatic styles instead submit action weights and a moving support frame.
+export function humanMotion({ root, bones, hands }, clips, {
+  ground = false, floor = null, scale = 1, player = false, secondary = false, keys,
+} = {}) {
+  const selected = keys ? Object.fromEntries(keys.map(id => [id, clips[id]])) : clips
+  const clip = clipMixer(root, selected)
+  const upper = upperBody(bones)
+  const feet = floor ? footPlacement(bones) : null
+  const layer = secondary ? poseLayer(bones) : null
+  const gestures = player ? playerGestures(bones, clips) : null
+  const newGait = () => new Gait({ walkLength: 1.45, runLength: 2.53, runContact: 0.29 })
+  let gait = ground ? newGait() : null
+  const flight = ground ? new FlightPose() : null
+  const match = ground ? new MotionMatcher(clips) : null
+  const offsets = {}, times = {}
+  let action
+  function restore() { upper.restore(); feet?.restore() }
+  function save() { feet?.save(); upper.save() }
+  function sample(weights, time, phase, timed = {}) {
+    restore()
+    clip.pose(weights, time, phase, timed)
+    save()
+  }
+  return {
+    get gait() { return gait },
+    upper, feet, layer, gestures, hands, actions: clip.actions,
+    reset() {
+      if (ground) { gait = newGait(); flight.reset() }
+      feet?.reset()
+      layer?.reset()
+      action = undefined
+      for (const key of Object.keys(offsets)) delete offsets[key]
+    },
+    advance(dt, body, { heading = body.facing ?? body.yaw, flying = body.grounded === false ||
+      (body.grounded == null && body.y > 0.01), grounded = !flying, flightEnabled = true, axis = body.axisSign ?? 1 } = {}) {
+      if (!ground) throw new Error('Ground advancement requires a ground motion style')
+      const reset = gait.update(dt, body, scale, heading)
+      if (reset) flight.reset()
+      if (reset || !grounded) feet?.reset()
+      const air = flight.update(dt, { grounded: !flying, vy: body.vy }, flightEnabled && !!clips.jump)
+      match.update(gait, dt, reset, flying, axis)
+      return { reset, flying, air, strides: match.weights }
+    },
+    sample,
+    // Fade full-body action weights without rewinding actions that are
+    // leaving the blend. The game supplies normalized action progress.
+    blend(weights, amount, timed) {
+      for (const [id, a] of clip.entries) {
+        a.weight = T.MathUtils.lerp(a.weight, weights(id), amount)
+        a.enabled = a.weight > 0.0001
+        if (a.enabled) {
+          const time = timed(id, clips[id].duration)
+          if (time != null) a.time = time
+        }
+      }
+      restore()
+      clip.mixer.update(0)
+      save()
+    },
+    transition(weights, time, next) {
+      // Match entry to the current restored skeleton, before applying
+      // this frame's contacts. Preserve the clock independently for each clip.
+      restore()
+      if (action && action !== next) offsets[next] = matchActionEntry(clips[next], bones) - time
+      action = next
+      for (const id of Object.keys(weights)) {
+        const duration = clips[id].duration
+        times[id] = ((time + (offsets[id] ?? 0)) % duration + duration) % duration
+      }
+      clip.pose(weights, time, null, times)
+      save()
+    },
+    contact(targetFloor, balance, contact = null, options = {}) {
+      if (!feet) return
+      feet.balance(balance, options.gain ?? 1)
+      feet.place(targetFloor, contact, options)
+    },
+  }
+}
+
+// Full-body actions and optional upper-body overlays use the same locomotion
+// and contact owner. Callers choose an action, normalized progress, gaze,
+// targets and support geometry; no gameplay state or physics is mutated here.
+export function groundActionMotion(rig, clips, { floor, scale = 1, player = false, sole = [], clock = 0,
+  // Only allocate clips for a character's declared intent set. Existing
+  // combat actors keep their original eight contextual actions.
+  contextual = baseContextual,
+} = {}) {
+  const { root, bones } = rig
+  const selected = new Set(['idle', ...humanMotionCatalog.locomotion, ...contextual])
+  for (const key of selected) if (!Object.hasOwn(clips, key)) throw new RangeError('Missing action clip: ' + key)
+  const keys = Object.keys(clips).filter(key => selected.has(key))
+  const motion = humanMotion(rig, clips, { ground: true, floor, scale, player, secondary: true, keys })
+  const { feet, upper, layer, gestures, actions, hands } = motion
+  actions.idle.weight = 1
+  root.userData.gait = motion.gait
+  let expression = 1, armMotion = 0, talk = 0
+  const local = new T.Matrix4(), v = new T.Vector3(), sample = new T.Vector3()
+  return (dt, body, {
+    action: key = 'idle', progress = 0, loop = false, walking = false, dead = false, grounded = true,
+    flying = false, heading = body.facing ?? body.yaw, response = 10,
+    upperOverlay = false, strength = 1, gaze, gesture, grip = true,
+    fall = 0, stepRise = 0, onContact,
+  } = {}) => {
+    if (!Object.hasOwn(actions, key)) throw new RangeError('Unknown action for this human motion style: ' + key)
+    const amount = 1 - Math.exp(-dt * response)
+    clock += dt
+    if (key === 'talk') talk += dt
+    const { reset, air, strides: matched } = motion.advance(dt, body, { heading, flying, grounded, flightEnabled: !dead, axis: 1 })
+    const gait = motion.gait
+    if (reset || (!walking && !dead) || (dead && fall <= 0)) layer.reset()
+    motion.blend(id => {
+      const base = walking ? id === 'idle' ? 1-gait.move : (matched[id] || 0)*gait.move
+        : Number(id === (upperOverlay ? 'idle' : key))
+      return id === 'jump' ? air.jump : id === 'land' ? air.land : base * (1 - air.blend)
+    }, amount, (id, duration) => {
+      if (id === 'jump') return air.phase * duration
+      if (id === 'land') return Math.min(duration, air.elapsed)
+      if (strides.includes(id)) return gait.phase * duration
+      if (id === 'idle' || id === 'guard' || id === 'talk') return (id === 'talk' ? talk : clock) % duration
+      if (id === key) return loop ? clock % duration : clamp(progress, 0, 1) * duration
+    })
+    if (!player && !dead) {
+      const free = strides.reduce((sum, id) => sum + actions[id].weight, actions.idle.weight)
+      upper.relax((0.68 - 0.24 * gait.run) * Math.min(1, free), actions.idle.weight)
+    }
+    // Shoe geometry and rig scale are caller-supplied. Preserve the airborne
+    // portion of the run and never reposition the simulation body.
+    root.position.y = 0
+    if (grounded && feet) feet.balance(gait, walking ? 1 : 0.25)
+    root.updateWorldMatrix(true, false)
+    bones.ball_l.updateWorldMatrix(true, false)
+    bones.ball_r.updateWorldMatrix(true, false)
+    if (!dead && !flying && floor) {
+      local.copy(root.matrixWorld).invert()
+      let bottom = Infinity
+      for (const [bone, point] of sole) {
+        v.copy(point).applyMatrix4(bone.matrixWorld).applyMatrix4(local)
+        bottom = Math.min(bottom, v.y)
+      }
+      const base = floor(body.x, body.z)
+      let drop = 0
+      if (grounded && feet) for (const { foot } of feet.legs) {
+        sample.setFromMatrixPosition(foot.matrixWorld)
+        drop = Math.min(drop, (floor(sample.x, sample.z) - base) / scale)
+      }
+      if (sole.length) root.position.y = clamp(-Math.min(bottom, 0.16 - 0.14 * gait.run) + drop - 0.038, -0.19, 0.16)
+      if (grounded && feet) {
+        feet.place(floor, gait, { scale, clearance: 0.005, dt })
+        if (walking) {
+          const travel = body.travel ?? body.yaw ?? 0
+          const ahead = floor(body.x + 0.55 * Math.sin(travel), body.z - 0.55 * Math.cos(travel))
+          layer.climb(dt, Math.max((ahead - base) / scale, stepRise), gait)
+        }
+        if (onContact) for (const [i, { foot, point }] of feet.legs.entries()) {
+          sample.setFromMatrixPosition(foot.matrixWorld)
+          onContact(i, point, sample, base, scale)
+        }
+      }
+    }
+    if (!dead) {
+      expression += amount * (strength - expression)
+      armMotion += amount * (Number(walking || key === 'idle') - armMotion)
+      if (gaze) upper.look(dt, gaze.yaw, gaze.pitch, expression)
+      if (armMotion > 0.001) upper.sway(clock, gait, armMotion)
+      if (gesture && gestures) gestures(dt, gait, gesture)
+      if (grip) hands.pose(upper)
+    } else if (floor) layer.fall(dt, floor, T.MathUtils.smoothstep(fall, 0.08, 0.7), scale)
+    root.userData.action = key
+  }
+}
+
+// Aquatic composition keeps the water/boat simulation outside the skeleton.
+// The caller supplies its state, support frame and handhold targets; the
+// engine restores the sampled pose, balances, releases and solves contacts.
+export function aquaticMotion(rig, clips, deck) {
+  const motion = humanMotion(rig, clips, { floor: deck, secondary: true })
+  const { feet, upper, layer } = motion
+  const balance = { lean: 0, bank: 0, shift: 0 }
+  return {
+    sample: motion.transition,
+    compose(dt, { near, lift, response, frame, roll, pitch, slope = 0, gaze, hold }) {
+      const gain = T.MathUtils.smoothstep(lift, 0.9, 1)
+      if (gain > 0) {
+        balance.lean += response * (clamp(-pitch * 0.65, -0.14, 0.14) - balance.lean)
+        balance.bank += response * (clamp(-roll * 0.65, -0.14, 0.14) - balance.bank)
+        motion.contact(deck, balance, null, { frame, gain })
+      } else {
+        feet.reset()
+        balance.lean = balance.bank = 0
+      }
+      if (!near) return
+      if (lift < 1) layer.swim(dt, 1-lift, slope)
+      else layer.reset()
+      upper.look(dt, gaze.yaw, gaze.pitch, 0.74)
+      const brace = T.MathUtils.smoothstep(lift, 0.79, 1)
+      if (brace > 0 && hold) hold((side, position, orientation) => upper.hold(side, position, orientation, brace))
+    },
+  }
+}
+
 export function landMotion({ root, bones, hands }, clips, floor, player = false, scale = 1) {
   const { jump, land } = clips
-  const match = new MotionMatcher(clips)
-  const clip = clipMixer(root, Object.fromEntries(['idle', ...strides, 'jump', 'land'].map(k=>[k,clips[k]])))
-  const flight = new FlightPose()
+  const motion = humanMotion({ root, bones, hands }, clips, { ground: true, floor, player, scale,
+    keys: ['idle', ...strides, 'jump', 'land'] })
+  const { gestures, feet, upper } = motion
 
   let air = 0
-  const gestures = player && playerGestures(bones, clips)
   const point = new T.Vector3(),
     wrist = new T.Quaternion(),
     angles = new T.Euler()
-  const newGait = () => new Gait({ walkLength: 1.45, runLength: 2.53, runContact: 0.29 })
-  let gait = newGait()
-  const feet = floor && footPlacement(bones)
-  const upper = upperBody(bones)
   const damped = ['pelvis', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'].map(
     (name) => ({ bone: bones[name], p: new T.Vector3(), q: new T.Quaternion() }),
   )
@@ -469,33 +683,23 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false,
     ].map((bone) => [bone, bone.quaternion.clone(), bone.position.clone()])
   return {
     reset() {
-      gait = newGait()
+      motion.reset()
       air = 0
-      flight.reset()
-      feet?.reset()
     },
     pose(dt, time, body, detail = true, camera, driving = false) {
-      const flying = body.grounded === false || (body.grounded == null && body.y > 0.01)
-      const reset = gait.update(dt, body, scale, body.facing ?? body.yaw)
-      if (reset || flying) feet?.reset()
-      if (reset) flight.reset()
+      const { reset, flying, air: sample, strides: matched } = motion.advance(dt, body)
+      const gait = motion.gait
       air += ((flying ? 1 : 0) - air) * (1 - Math.exp(-18 * dt))
-      feet?.restore()
-      upper.restore()
-      const sample = flight.update(dt, body, true)
-      match.update(gait, dt, reset, flying, body.axisSign ?? 1)
       weights.idle = (1-gait.move)*(1-sample.blend)
-      for (const name of strides) weights[name] = match.weights[name]*gait.move*(1-sample.blend)
+      for (const name of strides) weights[name] = matched[name]*gait.move*(1-sample.blend)
       weights.jump = sample.jump
       weights.land = sample.land
       // Compensate the low-pass filter delay so heel strikes stay on the distance clock.
       const response = 30
       const lag = dt > 0 ? dt / Math.expm1(response * dt) : 0
       const advance = flying ? 0 : (gait.speed * lag) / (gait.matchedLength || gait.length)
-      clip.pose(weights, time, (gait.phase + advance + 1) % 1,
+      motion.sample(weights, time, (gait.phase + advance + 1) % 1,
         { jump: sample.phase * jump.duration, land: sample.elapsed })
-      upper.save()
-      feet?.save()
       if (rest)
         for (const [bone, q, p] of rest) {
           const gain =
@@ -510,8 +714,7 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false,
         bone.quaternion.copy(q.slerp(bone.quaternion, alpha))
       }
       if (feet && detail && !flying) {
-        feet.balance(gait, 1)
-        feet.place(floor, gait, { scale, clearance: 0.005 * scale, dt })
+        motion.contact(floor, gait, gait, { scale, clearance: 0.005 * scale, dt })
       } else feet?.reset()
       upper.relax(0.68 - 0.24 * gait.run, weights.idle)
       if (camera && driving) {
