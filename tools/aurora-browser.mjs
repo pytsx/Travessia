@@ -40,6 +40,22 @@ try {
       )
     }),
   )
+  // The browser is offline and uses the actual one-file Aurora bundle.
+  // Prove the embedded WASM is initialized and steers an existing pedestrian
+  // around a real city barrier; the production simulation advances each tick.
+  await page.waitForFunction(() => aurora.s.navigationStats().status==='ready'&&aurora.s.people.length===20)
+  await page.evaluate(()=>{
+    const actor=aurora.s.people[0],target={x:6.8,z:-52}
+    Object.assign(actor,{x:6.8,z:-58,next:0,path:[target,{x:6.8,z:-25},{x:9,z:-25},{x:9,z:-58}],
+      speed:2,plan:null,navigation:null,y:0,vy:0,support:0,grounded:true})
+  })
+  await page.waitForFunction(()=>{
+    const actor=aurora.s.people[0]
+    return actor.navigation?.target===actor.path[0]&&actor.navigation.points.length>2
+  },undefined,{timeout:30000})
+  await page.waitForFunction(()=>aurora.s.people[0].next!==0,undefined,{timeout:120000})
+  assert.ok(await page.evaluate(()=>aurora.s.navigationStats().detours>0))
+  console.log('Aurora offline: Recast/Detour detour completed with Rapier motion.')
   await page.keyboard.down('w')
   await page.waitForFunction(() => aurora.s.player.z < 32)
   await page.keyboard.up('w')

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createWorld, drive, slide, approachPoint } from '@travessia/engine'
 import { simulation, wall, green } from '../src/city.js'
+import { cityMap } from '../src/map.js'
 
 function start() {
   const s = simulation(),
@@ -111,4 +112,37 @@ test('Pedestre varre o trajeto com Rapier e respeita a barreira da via',()=>{
   step(150)
   assert.ok(a.z<-55.75 && a.z>-57)
   assert.equal(a.grounded,true)
+})
+
+test('Piloto Detour contorna a barreira real de Aurora; Rapier continua soberano',async()=>{
+  async function run(navigation,seed=241){
+    const map=cityMap(seed),s=simulation(map,{navigation}),world=createWorld(),input={forward:0,side:0}
+    await s.prepareMotion()
+    try{
+      s.step(1/60,world,input)
+      const actor=s.people[0],target={x:6.8,z:-52}
+      Object.assign(actor,{x:6.8,z:-58,next:0,path:[target,{x:6.8,z:-48},{x:9,z:-48},{x:9,z:-58}],
+        speed:2,plan:null,navigation:null,y:0,vy:0,support:0,grounded:true})
+      let lateral=0,peakQueries=0,prior=s.navigationStats().queries
+      for(let i=0;i<420&&actor.next===0;i++){
+        s.step(1/60,world,input)
+        assert.equal(wall(actor.x,actor.z,actor.r,map),false,'Every swept movement stays outside the static solids')
+        lateral=Math.max(lateral,Math.abs(actor.x-6.8))
+        const queries=s.navigationStats().queries
+        peakQueries=Math.max(peakQueries,queries-prior);prior=queries
+      }
+      return{position:[actor.x,actor.z],next:actor.next,lateral,peakQueries,stats:s.navigationStats()}
+    }finally{s.disposeMotion();world.dispose()}
+  }
+  const local=await run(false),routed=await run(true),repeat=await run(true)
+  assert.equal(local.next,0,'Unchanged local steering correctly stops before the barrier')
+  assert.equal(routed.stats.status,'ready')
+  assert.ok(routed.stats.detours>0&&routed.lateral>2)
+  assert.equal(routed.next,1,'Actual Detour waypoints complete the original patrol leg')
+  assert.ok(Math.hypot(routed.position[0]-6.8,routed.position[1]+52)<0.035)
+  assert.ok(routed.peakQueries<=2)
+  assert.deepEqual(routed,repeat,'Identical map and fixed ticks produce the same route and movement')
+  const browserSeed=await run(true,17836)
+  assert.ok(browserSeed.stats.detours>0&&browserSeed.next===1)
+  assert.ok(Math.hypot(browserSeed.position[0]-6.8,browserSeed.position[1]+52)<0.035)
 })

@@ -8,11 +8,15 @@
     "./credits": "./credits.mjs",
     "./humans": "./src/humans.js",
     "./scene": "./src/scene.js",
-    "./character-controller": "./src/character-controller.js"
+    "./character-controller": "./src/character-controller.js",
+    "./navigation": "./src/navigation.js",
+    "./rigid-bodies": "./src/rigid-bodies.js"
   },
   "dependencies": {
-    "three": "0.186.0",
-    "@dimforge/rapier3d-compat": "0.19.3"
+    "@dimforge/rapier3d-compat": "0.19.3",
+    "@recast-navigation/core": "0.44.0",
+    "@recast-navigation/generators": "0.44.0",
+    "three": "0.186.0"
   },
   "private": true,
   "type": "module"

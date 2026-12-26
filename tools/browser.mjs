@@ -16,5 +16,8 @@ for (const id of games) await import('../games/' + id + '/tests/browser.mjs')
 if (games.includes('divina-comedia') && games.includes('titanic')) {
   execFileSync(process.execPath, ['tools/build-studio.mjs', '--test'], { stdio: 'inherit' })
   await import('./studio-lab-browser.mjs')
+  await import('./studio-glb-browser.mjs')
+  await import('./studio-transform-browser.mjs')
+  await import('./studio-rigid-bodies-browser.mjs')
   await import('./studio-browser.mjs')
 }

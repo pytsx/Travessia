@@ -1,0 +1,339 @@
+// Bounded embedded glTF 2.0 subset for the standalone Studio. Validate before
+// Three decodes any resources. This is an importer safety check, not a claim of
+// full Khronos conformance; unsupported codecs require offline conversion.
+import * as T from '@travessia/engine/three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+
+const MiB = 1048576
+export const GLB_LIMITS = Object.freeze({
+  fileBytes: 12 * MiB, decodedBytes: 64 * MiB, jsonBytes: 2 * MiB,
+  vertices: 1000000, nodes: 2048, depth: 128, images: 32,
+  textureSide: 4096, texturePixels: 16 * 1024 * 1024,
+})
+const invalid = () => { throw Error('Arquivo GLB inválido ou acima dos limites de importação.') }
+const embedded = () => { throw Error('Use um GLB com as malhas e texturas embutidas.') }
+const unsupported = () => { throw Error('Extensão ou formato GLB não suportado. Exporte as malhas e texturas embutidas em glTF 2.0 ou Meshopt.') }
+const check = condition => { if (!condition) invalid() }
+const integer = (n, min = 0, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n >= min && n <= max
+const object = x => x !== null && typeof x === 'object' && !Array.isArray(x)
+const list = (value, max = 4096) => {
+  if (value === undefined) return []
+  check(Array.isArray(value) && value.length <= max)
+  return value
+}
+const at = (items, index) => { check(integer(index, 0, items.length - 1)); return items[index] }
+const range = (offset, length, total) => integer(offset, 0, total) && integer(length, 0, total - offset)
+const componentBytes = new Map([[5120,1],[5121,1],[5122,2],[5123,2],[5125,4],[5126,4]])
+const dimensions = {SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT2:4,MAT3:9,MAT4:16}
+const meshopt = ['EXT_meshopt_compression','KHR_meshopt_compression']
+const supported = new Set([...meshopt,
+  'KHR_lights_punctual','KHR_mesh_quantization','KHR_texture_transform','EXT_texture_webp',
+  'EXT_mesh_gpu_instancing','KHR_materials_unlit','KHR_materials_clearcoat','KHR_materials_dispersion',
+  'KHR_materials_ior','KHR_materials_sheen','KHR_materials_specular','KHR_materials_transmission',
+  'KHR_materials_iridescence','KHR_materials_anisotropy','KHR_materials_volume','KHR_materials_emissive_strength',
+  'EXT_materials_bump',
+])
+
+// Bound texture allocations before the browser's image decoder sees bytes.
+function imageSize(bytes, mime) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const sig = (off, s) => off + s.length <= bytes.length && [...s].every((c, i) => bytes[off+i] === c.charCodeAt(0))
+  if (mime === 'image/png') {
+    check(bytes.length >= 24 && v.getUint32(0) === 0x89504e47 && v.getUint32(4) === 0x0d0a1a0a &&
+      v.getUint32(8) === 13 && sig(12,'IHDR'))
+    return [v.getUint32(16),v.getUint32(20)]
+  }
+  if (mime === 'image/jpeg') {
+    check(bytes.length >= 4 && v.getUint16(0) === 0xffd8)
+    let i = 2
+    while (i + 3 < bytes.length && bytes[i++] === 0xff) {
+      while (bytes[i] === 0xff) i++
+      const marker = bytes[i++]
+      if (marker === 0xd9 || marker === 0xda) break
+      if (marker === 0x01 || marker >= 0xd0 && marker <= 0xd7) continue
+      check(i + 2 <= bytes.length)
+      const size = v.getUint16(i)
+      check(size >= 2 && i + size <= bytes.length)
+      if ([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)) {
+        check(size >= 8)
+        return [v.getUint16(i+5),v.getUint16(i+3)]
+      }
+      i += size
+    }
+    invalid()
+  }
+  if (mime === 'image/webp') {
+    check(bytes.length >= 25 && sig(0,'RIFF') && sig(8,'WEBP') && v.getUint32(4,true)+8 === bytes.length)
+    if (sig(12,'VP8X')) {
+      check(bytes.length >= 30 && v.getUint32(16,true) === 10 && !(bytes[20] & 2)) // no animated textures
+      return [1+bytes[24]+256*bytes[25]+65536*bytes[26],1+bytes[27]+256*bytes[28]+65536*bytes[29]]
+    }
+    if (sig(12,'VP8L')) {
+      check(bytes[20] === 0x2f)
+      const n = v.getUint32(21,true)
+      return [1+(n&0x3fff),1+((n>>>14)&0x3fff)]
+    }
+    if (sig(12,'VP8 ')) {
+      check(bytes.length >= 30 && bytes[23] === 0x9d && bytes[24] === 1 && bytes[25] === 0x2a)
+      return [v.getUint16(26,true)&0x3fff,v.getUint16(28,true)&0x3fff]
+    }
+    invalid()
+  }
+  unsupported()
+}
+
+export function validateGLB(buffer) {
+  check(buffer instanceof ArrayBuffer && integer(buffer.byteLength,20,GLB_LIMITS.fileBytes))
+  const v = new DataView(buffer)
+  check(v.getUint32(0,true) === 0x46546c67 && v.getUint32(4,true) === 2 && v.getUint32(8,true) === buffer.byteLength)
+  const jsonSize = v.getUint32(12,true)
+  check(integer(jsonSize,4,GLB_LIMITS.jsonBytes) && jsonSize % 4 === 0 &&
+    v.getUint32(16,true) === 0x4e4f534a && range(20,jsonSize,v.byteLength))
+  let doc
+  try { doc = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(new Uint8Array(buffer,20,jsonSize))) }
+  catch { invalid() }
+  check(object(doc) && object(doc.asset) && doc.asset.version === '2.0' &&
+    (doc.asset.minVersion === undefined || ['2.0','1.0'].includes(doc.asset.minVersion)))
+  let bin = new Uint8Array()
+  const pos = 20+jsonSize
+  if (pos !== v.byteLength) {
+    check(range(pos,8,v.byteLength))
+    const size = v.getUint32(pos,true)
+    check(size % 4 === 0 && v.getUint32(pos+4,true) === 0x004e4942 && pos+8+size === v.byteLength)
+    bin = new Uint8Array(buffer,pos+8,size)
+  }
+
+  // Limit the parsed document's depth and size before Three walks it.
+  // Arbitrary extras are not resource descriptors; only inspect actual
+  // buffer/image URI fields below and guard every later resource request.
+  const stack = [{item:doc, depth:0}]
+  let visited = 0
+  while (stack.length) {
+    const {item,depth} = stack.pop()
+    check(depth <= GLB_LIMITS.depth && ++visited <= 100000)
+    if (!item || typeof item !== 'object') continue
+    for (const val of Object.values(item)) stack.push({item:val,depth:depth+1})
+  }
+  const used = list(doc.extensionsUsed,128), required = list(doc.extensionsRequired,128)
+  check(used.every(x=>typeof x === 'string') && required.every(x=>typeof x === 'string' && used.includes(x)))
+  if (required.some(x=>!supported.has(x))) unsupported()
+
+  const buffers = list(doc.buffers,32), views = list(doc.bufferViews)
+  check(buffers.length > 0 && bin.length > 0)
+  for (const [i,b] of buffers.entries()) {
+    check(object(b) && integer(b.byteLength,1,GLB_LIMITS.decodedBytes))
+    if (Object.hasOwn(b,'uri')) embedded()
+    if (i === 0) check(b.byteLength <= bin.length && bin.length-b.byteLength <= 3)
+    // A Meshopt-only fallback buffer is virtual, never loaded independently.
+    else check(meshopt.some(name=>b.extensions?.[name]?.fallback === true))
+  }
+  let decoded = 0
+  for (const view of views) {
+    check(object(view) && integer(view.byteLength,1,GLB_LIMITS.decodedBytes))
+    const b = at(buffers,view.buffer)
+    check(range(view.byteOffset ?? 0,view.byteLength,b.byteLength))
+    if (view.byteStride !== undefined) check(integer(view.byteStride,4,252) && view.byteStride%4 === 0)
+    const compression = meshopt.filter(name=>view.extensions?.[name] !== undefined)
+    check(compression.length <= 1)
+    if (compression.length) {
+      const m = view.extensions[compression[0]]
+      check(object(m) && m.buffer === 0 && range(m.byteOffset ?? 0,m.byteLength,buffers[0].byteLength) &&
+        m.byteLength > 0 && integer(m.count,1,GLB_LIMITS.vertices) && integer(m.byteStride,1,256) &&
+        m.count*m.byteStride === view.byteLength && (!view.byteStride || view.byteStride === m.byteStride))
+      check(['ATTRIBUTES','TRIANGLES','INDICES'].includes(m.mode) && ['NONE','OCTAHEDRAL','QUATERNION','EXPONENTIAL','COLOR'].includes(m.filter ?? 'NONE'))
+      if (m.mode === 'ATTRIBUTES') {
+        check(m.byteStride%4 === 0)
+        if (['OCTAHEDRAL','COLOR'].includes(m.filter)) check([4,8].includes(m.byteStride))
+        if (m.filter === 'QUATERNION') check(m.byteStride === 8)
+      }
+      else check([2,4].includes(m.byteStride) && (m.filter ?? 'NONE') === 'NONE' &&
+        (m.mode !== 'TRIANGLES' || m.count%3 === 0))
+    } else check(view.buffer === 0)
+    decoded += view.byteLength
+    check(decoded <= GLB_LIMITS.decodedBytes)
+  }
+  const accessors = list(doc.accessors)
+  let accessorBytes = 0
+  for (const a of accessors) {
+    check(object(a) && componentBytes.has(a.componentType) && Object.hasOwn(dimensions,a.type) &&
+      integer(a.count,1,GLB_LIMITS.vertices))
+    const size = componentBytes.get(a.componentType)
+    // Matrix columns are individually aligned to four bytes.
+    const cols = a.type.startsWith('MAT') ? Number(a.type[3]) : 0
+    const element = cols ? cols*Math.ceil(cols*size/4)*4 : dimensions[a.type]*size
+    const offset = a.byteOffset ?? 0
+    check(integer(offset) && offset%size === 0)
+    if (a.bufferView !== undefined) {
+      const view = at(views,a.bufferView), stride = view.byteStride ?? element
+      check(stride >= element && stride%size === 0 && (offset+(view.byteOffset??0))%size === 0 &&
+        range(offset,(a.count-1)*stride+element,view.byteLength))
+    } else check(offset === 0)
+    for (const bounds of [a.min,a.max]) if (bounds !== undefined)
+      check(Array.isArray(bounds) && bounds.length === dimensions[a.type] && bounds.every(Number.isFinite))
+    if (a.min && a.max) check(a.min.every((min,i)=>min <= a.max[i]))
+    if (a.sparse !== undefined) {
+      const s = a.sparse
+      check(object(s) && integer(s.count,1,a.count) && object(s.indices) && object(s.values) &&
+        [5121,5123,5125].includes(s.indices.componentType))
+      const indices = at(views,s.indices.bufferView), values = at(views,s.values.bufferView)
+      const width = componentBytes.get(s.indices.componentType)
+      check(range(s.indices.byteOffset ?? 0,s.count*width,indices.byteLength) &&
+        range(s.values.byteOffset ?? 0,s.count*element,values.byteLength))
+    }
+    accessorBytes += a.count*element
+    check(accessorBytes <= GLB_LIMITS.decodedBytes)
+  }
+  const meshes = list(doc.meshes,1024), materials = list(doc.materials,1024)
+  let vertices = 0, primitives = 0
+  const meshCounts = []
+  for (const mesh of meshes) {
+    let count = 0
+    check(object(mesh))
+    const entries = list(mesh.primitives,128)
+    check(entries.length > 0)
+    for (const p of entries) {
+      check(object(p) && object(p.attributes) && integer(p.mode ?? 4,0,6) && ++primitives <= 2048)
+      const position = at(accessors,p.attributes.POSITION)
+      check(position.type === 'VEC3')
+      for (const i of Object.values(p.attributes)) check(at(accessors,i).count === position.count)
+      if (p.indices !== undefined) {
+        const indices = at(accessors,p.indices)
+        check(indices.type === 'SCALAR' && [5121,5123,5125].includes(indices.componentType))
+      }
+      if (p.material !== undefined) at(materials,p.material)
+      for (const target of list(p.targets,32)) {
+        check(object(target))
+        for (const i of Object.values(target)) check(at(accessors,i).count === position.count)
+      }
+      vertices += position.count
+      count += position.count
+      check(vertices <= GLB_LIMITS.vertices)
+    }
+    meshCounts.push(count)
+  }
+
+  const nodes = list(doc.nodes,GLB_LIMITS.nodes), scenes = list(doc.scenes,64)
+  const parents = new Set()
+  let sceneVertices = 0
+  for (const n of nodes) {
+    let instanceCount = 1
+    check(object(n))
+    if (n.mesh !== undefined) at(meshes,n.mesh)
+    for (const child of list(n.children,GLB_LIMITS.nodes)) {
+      at(nodes,child)
+      check(!parents.has(child)); parents.add(child)
+    }
+    for (const [key,len] of [['matrix',16],['rotation',4],['scale',3],['translation',3]])
+      if (n[key] !== undefined) check(Array.isArray(n[key]) && n[key].length === len && n[key].every(Number.isFinite))
+    const instancing = n.extensions?.EXT_mesh_gpu_instancing
+    if (instancing !== undefined) {
+      check(object(instancing) && object(instancing.attributes) && n.mesh !== undefined)
+      const counts = Object.values(instancing.attributes).map(i=>at(accessors,i).count)
+      check(counts.length > 0 && counts.every(x=>x === counts[0]) && counts[0] <= 4096)
+      instanceCount = counts[0]
+    }
+    if (n.mesh !== undefined) sceneVertices += meshCounts[n.mesh]*instanceCount
+    check(sceneVertices <= GLB_LIMITS.vertices)
+  }
+  // Walk from actual roots, so input order cannot hide abusive depth. Every
+  // parentless tree is traversed, and a disconnected cycle cannot be missed.
+  const seen = new Set()
+  function visit(i,depth) {
+    check(depth <= GLB_LIMITS.depth && !seen.has(i))
+    seen.add(i)
+    for (const child of list(nodes[i].children,GLB_LIMITS.nodes)) visit(child,depth+1)
+  }
+  for (const i of nodes.keys()) if (!parents.has(i)) visit(i,0)
+  check(seen.size === nodes.length)
+  check(scenes.length > 0)
+  at(scenes,doc.scene ?? 0)
+  for (const scene of scenes) {
+    check(object(scene))
+    const roots = list(scene.nodes,GLB_LIMITS.nodes)
+    check(new Set(roots).size === roots.length)
+    for (const i of roots) { at(nodes,i); check(!parents.has(i)) }
+  }
+  let pixels = 0
+  const images = list(doc.images,GLB_LIMITS.images)
+  for (const image of images) {
+    check(object(image))
+    if (Object.hasOwn(image,'uri')) embedded()
+    const view = at(views,image.bufferView)
+    check(view.buffer === 0 && !meshopt.some(name=>view.extensions?.[name]))
+    const offset = view.byteOffset ?? 0
+    const [width,height] = imageSize(bin.subarray(offset,offset+view.byteLength),image.mimeType)
+    check(integer(width,1,GLB_LIMITS.textureSide) && integer(height,1,GLB_LIMITS.textureSide))
+    pixels += width*height
+    check(pixels <= GLB_LIMITS.texturePixels)
+  }
+  const samplers = list(doc.samplers,128)
+  for (const texture of list(doc.textures,128)) {
+    check(object(texture))
+    if (texture.sampler !== undefined) at(samplers,texture.sampler)
+    const source = texture.extensions?.EXT_texture_webp?.source ?? texture.source
+    at(images,source)
+    if (texture.source !== undefined) at(images,texture.source)
+  }
+  return doc
+}
+
+export async function loadGLB(buffer) {
+  validateGLB(buffer)
+  const manager = new T.LoadingManager()
+  // Fail closed even if an unsupported URI-bearing extension is introduced
+  // later in the loader. Only object URLs constructed from embedded images.
+  manager.setURLModifier(url => {
+    if (!url.startsWith('blob:')) embedded()
+    return url
+  })
+  let scene, resourceFailed = false
+  manager.onError = () => { resourceFailed = true }
+  try {
+    ({ scene } = await new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer,''))
+  } catch {
+    invalid()
+  }
+  try {
+    check(!resourceFailed)
+    let rendered = 0
+    scene.traverse(node => {
+      const geometry = node.geometry
+      if (!geometry) return
+      const position = geometry.getAttribute('position')
+      check(position && integer(position.count,1,GLB_LIMITS.vertices))
+      rendered += position.count * (node.isInstancedMesh ? node.count : 1)
+      check(rendered <= GLB_LIMITS.vertices)
+      for (let i=0;i<position.count;i++) check(Number.isFinite(position.getX(i)) &&
+        Number.isFinite(position.getY(i)) && Number.isFinite(position.getZ(i)))
+      if (geometry.index) for (let i=0;i<geometry.index.count;i++) check(integer(geometry.index.getX(i),0,position.count-1))
+      // Use decoded positions rather than trusting declared accessor bounds.
+      geometry.computeBoundingBox()
+    })
+    check(rendered > 0)
+    const box = new T.Box3().setFromObject(scene)
+    const size = box.getSize(new T.Vector3())
+    const max = Math.max(size.x,size.y,size.z)
+    if (!(max > 0 && Number.isFinite(max))) throw Error('O GLB não tem uma malha visível.')
+    const center = box.getCenter(new T.Vector3())
+    check([center.x,center.y,center.z,box.min.y].every(Number.isFinite))
+    const root = new T.Group()
+    scene.scale.setScalar(1/max)
+    scene.position.set(-center.x/max,-box.min.y/max,-center.z/max)
+    root.add(scene)
+    return root
+  } catch (error) {
+    // Failed imports must not retain uploaded buffers or GPU resources.
+    const released = new Set()
+    const dispose = resource => { if (resource?.dispose && !released.has(resource)) { released.add(resource); resource.dispose() } }
+    scene.traverse(node => {
+      dispose(node.geometry)
+      for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+        if (!material) continue
+        for (const item of Object.values(material)) if (item?.isTexture) dispose(item)
+        dispose(material)
+      }
+    })
+    throw error
+  }
+}

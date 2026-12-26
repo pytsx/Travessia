@@ -1,3 +1,4 @@
+import { prepareCharacters } from '@travessia/engine/character-controller'
 import { studioPlayer } from './player.js'
 import { history } from './history.js'
 import { blank, kinds, makeWorld, simulate, validate } from './world.js'
@@ -6,7 +7,7 @@ import { loadGLB, viewport } from './viewport.js'
 const $ = (id) => document.getElementById('lab-' + id)
 const limit = 12 * 1024 * 1024
 const dt = 1 / 60
-const transforms = ['x', 'y', 'z', 'yaw', 'scale', 'solid']
+const transforms = ['x', 'y', 'z', 'yaw', 'scale', 'solid', 'dynamic']
 
 function saveJSON(doc) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(doc)], { type: 'application/json' }))
@@ -23,10 +24,19 @@ const encode = (bytes) => {
   return btoa(binary)
 }
 
-export function laboratory() {
+export async function laboratory() {
+  await prepareCharacters()
   const assets = new Map()
   const canvas = $('canvas')
-  const view = viewport(canvas, assets)
+  const view = viewport(canvas, assets, {
+    start() { transforming = true; status('Arraste o eixo para editar. Esc cancela.') },
+    preview(next) { for (const key of ['x','y','z','yaw','scale']) $(key).value = next[key] },
+    commit(id, next) {
+      transforming = false
+      safely(() => change(world => Object.assign(world.entities.find(e => e.id === id), next), id))
+    },
+    cancel() { transforming = false; inspect(); status('Transformação cancelada.') },
+  })
   let edits = history(blank(), { load: validate, validate })
   let doc,
     sim,
@@ -43,7 +53,8 @@ export function laboratory() {
     pointer,
     running = false,
     active = false,
-    busy = false
+    busy = false,
+    transforming = false
   const player = studioPlayer(canvas, {
     fire: () => safely(fire),
     leave: leavePlayer,
@@ -59,13 +70,14 @@ export function laboratory() {
     $('menu').hidden = false
     $('menu').setAttribute('aria-expanded', 'true')
     $('controls').textContent = editControls
+    syncTransform()
     status('Modo de edição.')
   }
   const editControls = $('controls').textContent
   $('exit-player').onclick = leavePlayer
   $('play').onclick = async () => {
     if (busy) return
-    busy = true
+    setBusy(true)
     try {
       await Promise.all([view.prepareActor(), player.prepare()])
       if (!active) return
@@ -84,7 +96,7 @@ export function laboratory() {
     } catch (error) {
       status(error.message, true)
     } finally {
-      busy = false
+      setBusy(false)
     }
   }
   let fired = 0,
@@ -101,6 +113,19 @@ export function laboratory() {
       inspect()
     }
   }
+  function syncTransform() {
+    const enabled = active && !running && time === 0 && !player.body && !pending && !busy && !!selected
+    view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
+    $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
+  }
+  // Every async operation enters the same edit interlock before its first
+  // await. Cancel a live preview, hide the gizmo and restore it only when the
+  // operation ends and the current document is again eligible.
+  function setBusy(value) {
+    busy = value
+    if (busy) view.cancelTransform()
+    syncTransform()
+  }
   function inspect() {
     $('selection').replaceChildren(new Option('Nenhum objeto', ''))
     for (const e of doc.entities) $('selection').add(new Option(kinds[e.kind] + ' #' + e.id, e.id))
@@ -109,10 +134,12 @@ export function laboratory() {
     $('selection').value = selected ?? ''
     $('transform').disabled = !entity
     for (const key of transforms) {
-      if (key === 'solid') $(key).checked = !!entity?.solid
+      if (key === 'solid' || key === 'dynamic') $(key).checked = !!entity?.[key]
       else $(key).value = entity?.[key] ?? ''
     }
     $('yaw').disabled = entity?.kind === 'platform'
+    $('dynamic-field').hidden = entity?.kind !== 'block'
+    $('dynamic').disabled = entity?.kind !== 'block'
     $('undo').disabled = !edits.canUndo
     $('redo').disabled = !edits.canRedo
     $('relief').value = doc.relief
@@ -120,6 +147,7 @@ export function laboratory() {
     $('amplitude').value = doc.amplitude
     $('amplitude').disabled = doc.relief === 'flat'
     view.select(selected)
+    syncTransform()
   }
   function metrics() {
     const { hits, contacts, lastHit } = sim.stats
@@ -143,12 +171,15 @@ export function laboratory() {
     accumulator = 0
     $('run').textContent = running ? 'Pausar' : 'Executar'
     $('step').disabled = running
+    syncTransform()
   }
   function refresh(rebuild = true) {
+    view.cancelTransform()
     if (player.body) leavePlayer()
     doc = edits.document
     const terrain = makeWorld(doc)
     field = terrain.field
+    sim?.dispose?.()
     sim = simulate(doc, terrain)
     time = fired = 0
     setRunning(false)
@@ -157,6 +188,7 @@ export function laboratory() {
     metrics()
   }
   function change(fn, id = selected) {
+    if (transforming) throw Error('Conclua ou cancele a transformação primeiro.')
     edits.edit(fn)
     selected = id
     refresh()
@@ -188,15 +220,16 @@ export function laboratory() {
   }
   async function armPlacement(kind, asset) {
     if (busy) return
-    busy = true
+    setBusy(true)
     try {
       if (kind === 'actor') await view.prepareActor()
       pending = { kind, asset }
+      syncTransform()
       status('Clique no terreno para inserir ' + kinds[kind].toLowerCase() + '. Esc cancela.')
     } catch (error) {
       status(error.message, true)
     } finally {
-      busy = false
+      setBusy(false)
     }
   }
   function fire() {
@@ -237,6 +270,7 @@ export function laboratory() {
     frame = requestAnimationFrame(tick)
   }
   function takeHistory(key) {
+    view.cancelTransform()
     const available = key === 'undo' ? edits.canUndo : edits.canRedo
     if (!available) return
     pending = undefined
@@ -258,11 +292,13 @@ export function laboratory() {
       safely(() =>
         change((world) => {
           world.entities.find((e) => e.id === selected)[key] =
-            key === 'solid' ? $(key).checked : $(key).valueAsNumber
+            (key === 'solid' || key === 'dynamic') ? $(key).checked : $(key).valueAsNumber
         }),
       )
   for (const key of ['undo', 'redo']) $(key).onclick = () => takeHistory(key)
 
+  $('gizmo-mode').onchange = () => { view.cancelTransform(); syncTransform() }
+  $('gizmo-snap').onchange = () => { view.cancelTransform(); syncTransform() }
   $('selection').onchange = () => select(Number($('selection').value) || undefined)
   $('selection').ondblclick = () => view.focus(selected)
   const remove = () => {
@@ -271,15 +307,18 @@ export function laboratory() {
         world.entities = world.entities.filter((e) => e.id !== selected)
       })
     pending = undefined
+    syncTransform()
   }
   $('remove').onclick = remove
   $('move').onclick = () => {
     pending = { move: selected }
+    syncTransform()
     status('Clique no terreno para mover o objeto. Esc cancela.')
   }
   $('run').onclick = () => setRunning(!running)
   $('step').onclick = () => {
     step()
+    syncTransform()
     metrics()
   }
   $('reset').onclick = () => {
@@ -293,13 +332,13 @@ export function laboratory() {
       setRunning(true)
     })
   canvas.addEventListener('pointerdown', (event) => {
-    if (player.body) return
+    if (player.body || view.transformGesture()) { pointer = null; return }
     pointer = event.button === 0 ? { x: event.clientX, y: event.clientY } : null
   })
   canvas.addEventListener('pointercancel', () => (pointer = null))
   canvas.addEventListener('pointerup', (event) =>
     safely(() => {
-      if (player.body) return
+      if (player.body || view.transformGesture()) { pointer = null; return }
       const click = pointer && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < 5
       pointer = null
       if (!click || event.button !== 0) return
@@ -322,6 +361,7 @@ export function laboratory() {
           )
       } else place(pending.kind, x, z, pending.asset)
       pending = undefined
+      syncTransform()
     }),
   )
   canvas.addEventListener('dblclick', () => {
@@ -348,8 +388,15 @@ export function laboratory() {
       return
     }
     if (key === 'escape') {
+      if (view.cancelTransform()) return
       pending = undefined
+      syncTransform()
       status('Posicionamento cancelado.')
+    }
+    if (transforming) return
+    if (['w','e','r'].includes(key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      $('gizmo-mode').value = { w:'translate', e:'rotate', r:'scale' }[key]
+      syncTransform()
     }
     if (key === 'm') toggleMenu()
     if (key === 'f') view.focus(selected)
@@ -366,7 +413,7 @@ export function laboratory() {
     const file = $('glb').files[0]
     $('glb').value = ''
     if (!file || busy) return
-    busy = true
+    setBusy(true)
     try {
       if (file.size > limit || assetBytes + file.size > limit * 3)
         throw Error('Limite de 12 MiB por GLB e 36 MiB de modelos nesta sessão.')
@@ -376,11 +423,12 @@ export function laboratory() {
       assets.set(asset, { model, bytes: new Uint8Array(buffer) })
       assetBytes += buffer.byteLength
       pending = { kind: 'glb', asset }
+      syncTransform()
       status('Clique no terreno para inserir o modelo. Esc cancela.')
     } catch (error) {
       status(error.message, true)
     } finally {
-      busy = false
+      setBusy(false)
     }
   }
   $('save').onclick = () =>
@@ -396,7 +444,7 @@ export function laboratory() {
     const file = $('file').files[0]
     $('file').value = ''
     if (!file || busy) return
-    busy = true
+    setBusy(true)
     const incoming = new Map()
     try {
       if (file.size > limit * 4 + 100000)
@@ -428,7 +476,7 @@ export function laboratory() {
     } catch (error) {
       status(error.message, true)
     } finally {
-      busy = false
+      setBusy(false)
     }
   }
 
@@ -455,13 +503,13 @@ export function laboratory() {
           )
             throw Error('Use add ball X Z.')
           if (args[0] === 'actor') {
-            busy = true
+            setBusy(true)
             view
               .prepareActor()
               .then(() => safely(() => place('actor', n[1], n[2])))
               .catch((error) => status(error.message, true))
               .finally(() => {
-                busy = false
+                setBusy(false)
               })
           } else place(args[0], n[1], n[2])
           break
@@ -489,6 +537,7 @@ export function laboratory() {
         case 'step':
           if (!running) {
             step()
+            syncTransform()
             metrics()
           }
           break
@@ -517,9 +566,11 @@ export function laboratory() {
     active = visible
     if (active) {
       view.resize()
+      syncTransform()
       last = undefined
       frame = requestAnimationFrame(tick)
     } else {
+      view.cancelTransform()
       if (player.body) leavePlayer()
       cancelAnimationFrame(frame)
       setRunning(false)

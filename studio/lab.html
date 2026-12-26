@@ -32,6 +32,11 @@
       <h2>Inspetor</h2>
       <label>Objeto<select id="lab-selection"></select></label>
       <fieldset id="lab-transform">
+        <label>Manipulação 3D<select id="lab-gizmo-mode">
+          <option value="translate">Mover (W)</option><option value="rotate">Girar (E)</option><option value="scale">Escalar (R)</option>
+        </select></label>
+        <label class="studio-inline"><input id="lab-gizmo-snap" type="checkbox" checked /> Ajustar aos incrementos</label>
+        <small id="lab-gizmo-hint">W mover · E girar · R escalar</small>
         <div class="studio-coordinate">
           <label>X<input id="lab-x" type="number" step="0.25" min="-28" max="28" /></label>
           <label>Altura<input id="lab-y" type="number" step="0.25" min="0" max="16" /></label>
@@ -42,6 +47,7 @@
           <label>Escala<input id="lab-scale" type="number" step="0.1" min=".25" max="3" /></label>
         </div>
         <label class="studio-inline"><input id="lab-solid" type="checkbox" /> Colisão</label>
+        <label class="studio-inline" id="lab-dynamic-field" hidden><input id="lab-dynamic" type="checkbox" /> Corpo dinâmico</label>
         <div class="studio-actions">
           <button id="lab-move">Mover no plano</button><button id="lab-remove">Remover</button>
         </div>

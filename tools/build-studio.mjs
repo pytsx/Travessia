@@ -50,6 +50,13 @@ const chapters = regions.map((region, index) => {
   }
 })
 const chapterData = JSON.stringify(chapters).replaceAll('<', '\\u003c')
+const licenses = [
+  'node_modules/three/LICENSE',
+  'engine/licenses/Meshoptimizer.txt',
+  'engine/licenses/Rapier.txt',
+].map(path => readFileSync(path, 'utf8')).join('\n\n')
+const licenseNotice = '<script type="text/plain" id="studio-dependency-licenses">' +
+  licenses.replace(/<\/script/gi, '<\\/script') + '</script>'
 const html =
   readFileSync('studio/index.html', 'utf8')
     .split('</body>')[0]
@@ -60,6 +67,7 @@ const html =
   '</script>' +
   payload('divina-comedia', 'index') +
   payload('titanic', 'titanic') +
+  licenseNotice +
   '<script>' +
   outputFiles[0].text.replace(/<\/script/gi, '<\\/script') +
   '</script></body></html>'

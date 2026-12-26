@@ -8,7 +8,7 @@ Motor 3D para navegador e três aplicações independentes. O motor fornece corp
 | [Titanic](games/titanic/) | Navegação e resgate em primeira ou terceira pessoa | `dist/titanic.html` |
 | [Aurora](games/aurora/) | Cidade de 1 km², entregas, perseguições, resgates e teste de carga | `dist/aurora.html` |
 
-Em **Aurora**, entre no carro laranja com **E** e siga o ponto amarelo. **1, 2 e 3** alternam entre 20, 100 e 500 pedestres. Consulte os [controles e o ensaio de desempenho](games/aurora/README.md).
+Em **Aurora**, entre no carro laranja com **E** e siga o ponto amarelo. **1, 2 e 3** alternam entre 20, 100 e 500 pedestres. Consulte os [controles e o ensaio de desempenho](games/aurora/README.md). O [piloto Recast/Detour](engine/NAVIGATION.md) orienta até seis pedestres centrais sem substituir suas colisões Rapier.
 
 Em **Divina Comédia**, escolha um dom para começar. Use **U** para conferir as habilidades disponíveis e gastar memórias. O [roteiro](games/divina-comedia/docs/campanha.md) descreve as oito provas.
 
