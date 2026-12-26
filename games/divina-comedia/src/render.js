@@ -1,7 +1,8 @@
 import { monitor, sweepCamera } from '@travessia/engine'
-import { Display, followCamera, createCameraImpact, createCameraGait, withAtmosphereVisibility } from '@travessia/engine/graphics'
+import { Display, followCamera, createCameraGait, withAtmosphereVisibility } from '@travessia/engine/graphics'
 import { gameSpec } from '../game.js'
-import { playerImpactProfile } from './player-impact.js'
+import { isDamageImpact } from './player-impact.js'
+import { createPlayerCameraImpact } from './player-camera-impact.js'
 import * as T from '@travessia/engine/three'
 import { Art, dispose, PI } from './arte.js'
 import { makeLevel } from './cenarios.js'
@@ -66,9 +67,9 @@ export class View {
     this.cam = this.display.cam
     this.follow = followCamera(this.cam, gameSpec.camera)
     // Directional impact and first-person gait are on by default. The explicit
-    // query opt-outs retain the previous renderer for comparison only.
+    // query opt-outs disable cosmetics only; accepted hits still disturb aim.
     this.directionalImpact = new URLSearchParams(globalThis.location?.search).get('cameraImpact') !== '0'
-    this.playerImpact = createCameraImpact(playerImpactProfile)
+    this.playerImpact = createPlayerCameraImpact()
     this.cinematicGait = new URLSearchParams(globalThis.location?.search).get('cameraWalk') !== '0'
     this.cameraGait = createCameraGait({walkSpeed:gameSpec.rules.walk,runSpeed:gameSpec.rules.sprint})
     this.resize()
@@ -162,8 +163,11 @@ export class View {
     let fov = this.settings.fov
     const events = g.playerImpacts?.splice(0) ?? []
     if (film || !this.settings.motion || !this.directionalImpact) this.playerImpact.reset()
-    else for (const event of events) this.playerImpact.impulse(event.direction, event.strength)
-    const impact = this.playerImpact.update(dt)
+    else for (const event of events) if(!isDamageImpact(event.type))
+      this.playerImpact.impulse(event.direction,event.strength)
+    const effective=g.effectiveAim?.()??{yaw:p.yaw,pitch:p.pitch,roll:0}
+    const impact=this.playerImpact.update(dt,
+      !film?g.hitFocus?.sample():null,effective,this.settings.motion&&this.directionalImpact)
     if (film) {
       this.cameraGait.reset()
       const k = smooth(clamp(film.progress, 0, 1))
@@ -196,20 +200,19 @@ export class View {
       fov = film.part === 1 ? 44 : 68
     } else {
       const rig = g.view
-      const pitch = clamp(p.pitch + rig.pitch, -1.49, 1.49)
-      const hit = this.settings.motion && !this.directionalImpact ? Math.max(0, p.hurt) * Math.sin(this.age * 58) * 0.045 : 0
+      const pitch = clamp(effective.pitch + rig.pitch, -1.49, 1.49)
       const third = this.settings.third || rig.free || Math.abs(rig.yaw) > 0.03 || Math.abs(rig.pitch) > 0.03
       const gait = this.cameraGait.update(dt,p,{yaw:p.yaw+rig.yaw,phase:g.footfall?.phase??p.cycle,
         enabled:this.cinematicGait && this.settings.motion && !third})
-      const shoulder = Math.cos(pitch + hit) ** 2
+      const shoulder = Math.cos(pitch) ** 2
       if (this.settings.motion) fov += p.dash > 0 ? 9 : Math.max(0, p.moving - 5) * 1.4
       this.outside = this.follow.update(dt, {
-        body: p, eye: g.eye(p), yaw: p.yaw + rig.yaw, pitch, fov, zoom: rig.zoom,
+        body: p, eye: g.eye(p), yaw: effective.yaw + rig.yaw, pitch, fov, zoom: rig.zoom,
         third, gait: this.cinematicGait ? gait : undefined,
         shoulder: gameSpec.camera.shoulder * shoulder * rig.shoulder,
         elevation: (0.59 - 0.37 * rig.zoom) * shoulder,
         distance: rig.distance(p.moving, gameSpec.camera.distance), aimDistance: 10,
-        forward: rig.eyeOffset(pitch, p.moving, dt), motion: this.settings.motion, hit, impact: this.directionalImpact ? impact : undefined,
+        forward: rig.eyeOffset(pitch, p.moving, dt), motion: this.settings.motion, impact: this.directionalImpact||impact.aimLock ? impact : undefined,
         obstacles: g.obstacles, height: g.field.cameraHeight,
       })
       return

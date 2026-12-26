@@ -16,12 +16,31 @@ export function atmosphereTransmittance(density,distance){
 }
 // Register only opt-in nonstandard atmosphere participants at construction;
 // no scene-wide traversal, new buffers or rendering passes each frame.
-export function registerAtmosphereParticipant(scene,apply){
-  if(!scene?.isScene||typeof apply!=='function')throw new TypeError('Invalid atmosphere participant')
-  let set=participants.get(scene)
-  if(!set)participants.set(scene,set=new Set())
-  set.add(apply)
-  return ()=>set.delete(apply)
+export function registerAtmosphereParticipant(owner,apply){
+  if(!owner?.isObject3D||typeof apply!=='function')throw new TypeError('Invalid atmosphere participant')
+  let set=null,ancestors=[]
+  function detach(){
+    set?.delete(apply);set=null
+    for(const node of ancestors){node.removeEventListener('added',bind);node.removeEventListener('removed',bind)}
+    ancestors=[]
+  }
+  function bind(){
+    detach()
+    // Streamed groups may be built before their scene exists or moved into
+    // another scene. Rebind only on hierarchy changes, never on render.
+    for(let node=owner;node;node=node.parent){
+      if(node.isScene){
+        set=participants.get(node)
+        if(!set)participants.set(node,set=new Set())
+        set.add(apply)
+        break
+      }
+      ancestors.push(node)
+      node.addEventListener('added',bind);node.addEventListener('removed',bind)
+    }
+  }
+  bind()
+  return detach
 }
 export function registerAtmosphereUniforms(scene,{mist,tint,density}){
   return registerAtmosphereParticipant(scene,state=>{

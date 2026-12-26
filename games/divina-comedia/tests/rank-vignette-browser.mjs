@@ -132,11 +132,24 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     await awaitFrame('01-lift')
     // Real trusted movement/double-tap, jump, attack and charge while rank
     // is active. Leave W and right mouse held through the actual reveal.
-    for(const key of ['w','w','a','d','s','Space','Enter'])await page.keyboard.press(key)
-    await page.mouse.click(430,260)
-    await page.mouse.click(430,260,{button:'right'})
-    await page.keyboard.down('w')
-    await page.mouse.down({button:'right'})
+    // Queue trusted browser input in protocol order without one expensive
+    // renderer round-trip per key. This still sends actual press/release
+    // events and leaves W/right held through the cinematic boundary.
+    const cdp=await page.context().newCDPSession(page)
+    try{
+      const pending=[]
+      const key=(name,type)=>{
+        const letter=name.length===1,code=letter?'Key'+name.toUpperCase():name
+        const key=name==='Space'?' ':name
+        const vk=letter?name.toUpperCase().charCodeAt(0):name==='Space'?32:13
+        pending.push(cdp.send('Input.dispatchKeyEvent',{type,key,code,windowsVirtualKeyCode:vk,nativeVirtualKeyCode:vk}))
+      }
+      const mouse=(button,type)=>pending.push(cdp.send('Input.dispatchMouseEvent',{type,x:430,y:260,button,buttons:type==='mousePressed'?(button==='left'?1:2):0,clickCount:1}))
+      for(const name of ['w','w','a','d','s','Space','Enter']){key(name,'rawKeyDown');key(name,'keyUp')}
+      for(const button of ['left','right']){mouse(button,'mousePressed');mouse(button,'mouseReleased')}
+      key('w','rawKeyDown');mouse('right','mousePressed')
+      await Promise.all(pending)
+    }finally{await cdp.detach()}
     for(const name of ['02-formation','03-ready','04-land','05-release-world','06-resumed'])await awaitFrame(name)
     const captured=await page.evaluate(()=>__rankProof.captures)
     assert.deepEqual(captured.map(c=>c.name),['01-lift','02-formation','03-ready','04-land','05-release-world','06-resumed'])
@@ -193,7 +206,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     assert.equal(resumed.spells,setup.spells+1,'held attacks never rearm')
     assert.equal(resumed.charge,0,'held right button does not charge on return')
     const noise=await page.evaluate(()=>__rankProof.noise)
-    assert.ok(noise.filter(n=>n.key==='KeyW').length>=3,'real repeated W during rank')
+    assert.ok(noise.filter(n=>n.key==='KeyW').length>=3,'real repeated W during rank: '+JSON.stringify(noise))
     assert.ok(noise.some(n=>n.key==='Space')&&noise.some(n=>n.key==='Enter')&&noise.some(n=>n.mouse===0)&&noise.some(n=>n.mouse===2))
     assert.ok(noise.every(n=>n.time===lift.time),'all noisy input occurred while simulation frozen')
     const heldBefore=await page.evaluate(()=>({time:lab.game.time,x:lab.game.p.x,z:lab.game.p.z}))

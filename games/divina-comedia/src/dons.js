@@ -33,21 +33,22 @@ export function progression(s, studio) {
 
 export function aligned(g, point, range, cone = 0.23) {
   const p = g.p,
+    heading = g.effectiveAim?.() ?? p,
     d = dist(p, point)
   if (d > range || !g.canSee(p, point)) return false
   if (d < 1.8 && g.i !== 7) return true
   if (d < 0.3) return false
   const pitch = Math.atan2(ground(g.field, point.x, point.z) + 1.5 - g.eye(p), d)
   return (
-    Math.abs(turn(p.yaw, angle(p, point))) < cone + 0.6 / d &&
-    Math.abs(p.pitch - pitch) < cone + 0.7 / d
+    Math.abs(turn(heading.yaw, angle(p, point))) < cone + 0.6 / d &&
+    Math.abs(heading.pitch - pitch) < cone + 0.7 / d
   )
 }
 
 // Resolve a gift against the authoritative game world. Both a normal paid
 // cast and the once-earned rank release use this exact effect path.
 function applyGift(g,id,heavy,rank,base,{combatOnly=false}={}){
-  const p=g.p
+  const p=g.p,heading=g.effectiveAim?.()??p
   let useful=false,projectile=null,ward=false,cameraTravel=null
   const toward = target => ({ x: target.x-p.x, y:g.eye(target)-g.eye(p), z:target.z-p.z })
   const r = heavy
@@ -121,7 +122,7 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false}={}){
     }
   } else if (id === 'gust') {
     const enemies = near(g, 10).filter(
-      (m) => heavy || Math.abs(turn(p.yaw, angle(p, m))) < 0.85,
+      (m) => heavy || Math.abs(turn(heading.yaw, angle(p, m))) < 0.85,
     )
     if (!enemies.length) return null
     for (const m of enemies) {
@@ -236,7 +237,8 @@ export function castGift(g,id,heavy=false){
   giftFeedback(g,id,heavy)
   // Paid cast only; the earned rank release has no camera impulse.
   if(projectile)cameraTravel={x:projectile.vx,y:projectile.vy,z:projectile.vz}
-  const impulse=castCameraImpulse(id,{rank,heavy,yaw:p.yaw,pitch:p.pitch,travel:cameraTravel})
+  const heading=g.effectiveAim?.()??p
+  const impulse=castCameraImpulse(id,{rank,heavy,yaw:heading.yaw,pitch:heading.pitch,travel:cameraTravel})
   if(impulse)g.queueCameraImpulse(impulse)
   g.send('cast', id)
   if(useful)g.learn(token)

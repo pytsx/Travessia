@@ -42,3 +42,23 @@ test('scope synchronizes native fog, actual sky dome, custom fog and fog-indepen
  assert.equal(scene.fog.density,.03)
  unregister();tex.dispose();ridge.geometry.dispose();ridge.material.dispose()
 })
+
+test('detached streamed nested groups bind only to their current scene and detach without leaking',()=>{
+ const scene=new T.Scene(),other=new T.Scene();scene.fog=new T.FogExp2(0x112233,.03);other.fog=new T.FogExp2(0x445566,.04)
+ const root=new T.Group(),group=new T.Group();root.add(group)
+ const density={value:0},unregister=registerAtmosphereUniforms(group,{density})
+ const ridge=new T.Mesh(new T.BoxGeometry(),new T.MeshBasicMaterial({fog:false,transparent:true,opacity:.5}));group.add(ridge)
+ const unregisterRidge=registerAtmosphereHorizon(group,ridge)
+ const sample=(active,inactive)=>{
+   withAtmosphereVisibility(active,extreme,1,()=>{assert.equal(density.value,extreme.density);assert.equal(ridge.visible,false)})
+   withAtmosphereVisibility(inactive,extreme,1,()=>{assert.equal(density.value,0);assert.equal(ridge.visible,true)})
+   assert.equal(density.value,0);assert.equal(ridge.material.opacity,.5)
+ }
+ withAtmosphereVisibility(scene,extreme,1,()=>assert.equal(density.value,0))
+ scene.add(root);sample(scene,other)
+ other.add(root);sample(other,scene)
+ root.remove(group);withAtmosphereVisibility(other,extreme,1,()=>assert.equal(density.value,0))
+ scene.add(group);sample(scene,other)
+ unregister();unregisterRidge();withAtmosphereVisibility(scene,extreme,1,()=>{assert.equal(density.value,0);assert.equal(ridge.visible,true)})
+ ridge.geometry.dispose();ridge.material.dispose()
+})
