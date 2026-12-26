@@ -29,6 +29,10 @@ export const gameSpec = defineGame({
   character: { rig: 'humanoid', model: 'man', motion: 'actions', outfit: 'pilgrim',
     radius: 0.38, height: 1.8, maxStep: 0.42, acceleration: 16, jumpSpeed: 5.9, eye: 1.67 },
   systems: ['adventure'],
+  input:{doubleTap:{windowMs:250,bindings:{
+    KeyW:{action:'dash',direction:[0,1]},KeyA:{action:'dash',direction:[-1,0]},
+    KeyS:{action:'dash',direction:[0,-1]},KeyD:{action:'dash',direction:[1,0]},
+  }}},
   actions: ['idle', 'talk', 'attack', 'guard', 'cast', 'prepare', 'death', 'hit'],
   camera: { fov: 73, distance: 3.36, response: 6, shoulder: 0.64, zoom: 16, sway: 0.005, eyeResponse: 20 },
   visuals: { quality: 1, far: 365, exposure: 1, span: 46, range: 32 },

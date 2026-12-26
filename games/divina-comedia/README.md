@@ -88,7 +88,7 @@ A câmera seleciona três níveis de detalhe das árvores e arbustos e dois para
 | U | Consultar e evoluir os dons |
 | Z | Mirar e contemplar os círculos |
 | T | Andar devagar para conduzir a lembrança |
-| C ou Ctrl esquerdo | Esquivar na direção do movimento |
+| W,W · A,A · S,S · D,D | Esquivar na direção do duplo toque (solte entre as pressões, até 250 ms) |
 | E | Falar, recolher objetos, usar fontes e atravessar passagens |
 | V | Alternar primeira e terceira pessoa |
 | Tab | Abrir a carta da região e consultar a seed |

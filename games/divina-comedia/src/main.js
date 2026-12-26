@@ -1,4 +1,4 @@
-import { gameSystems } from '@travessia/engine'
+import { gameSystems, keyboardDoubleTap, browserShortcut } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { monitor } from '@travessia/engine'
 import { prepare, mount, lookInput, capture, controller } from '@travessia/engine'
@@ -68,6 +68,9 @@ let keys = {},
 const canvas = $('world'),
   panel = $('panel')
 const pad = controller()
+const taps=keyboardDoubleTap(gameSpec.input.doubleTap)
+const dashKeys=Object.keys(gameSpec.input.doubleTap.bindings).map(code=>code.slice(-1))
+const dashHelp='2× '+dashKeys.join('/')
 const look = lookInput(canvas, canPlay, (dx, dy) => {
   game.view.look(game.p, dx * settings.sensitivity, dy * settings.sensitivity)
 })
@@ -119,6 +122,7 @@ function paragraph(text, cls = '') {
 }
 function clearControls() {
   keys = {}
+  taps.reset()
   left = right = false
   game?.loadout?.reset()
   if (game?.p) game.p.charge = 0
@@ -401,7 +405,7 @@ function controls(back) {
     ['Defender e congelar', '1 + direito'],
     ['Carregar magia', 'Segurar direito'],
     ['Livro dos dons', 'U'],
-    ['Esquiva', 'Ctrl ou C'],
+    ['Esquiva', 'Duplo toque '+dashKeys.join(' / ')],
     ['Interagir', 'E'],
     ['Atlas', 'M'],
     ['Carta da região', 'Tab'],
@@ -1001,15 +1005,13 @@ function hud(dt, now) {
         : elapsed < 17
           ? 'Roda ou 1–9  equipar　·　Esquerdo  usar　·　Direito  segurar'
           : elapsed < 24
-            ? 'C  esquivar　·　Espaço  pular　·　M  atlas　·　Tab  mapa　·　V  câmera'
+            ? dashHelp+'  esquivar　·　Espaço  pular　·　M  atlas　·　Tab  mapa　·　V  câmera'
             : ''
   show('help', !!text && settings.hints && (g.i === 0 || g.data.free))
   label($('help'), text)
 }
 const actions = {
   KeyE: 'use',
-  KeyC: 'dash',
-  ControlLeft: 'dash',
   Space: 'jump',
 }
 function selectSlot(number, delta = 0) {
@@ -1044,7 +1046,9 @@ function canPlay() {
 }
 addEventListener('keydown', (e) => {
   const k = e.code
-  if (document.querySelector('dialog[open]')) return
+  // Ctrl/Meta/Alt chords belong to the browser, including Ctrl+W. Do not
+  // consume their keydown or arm a gesture from them.
+  if (browserShortcut(e) || document.querySelector('dialog[open]')) { taps.reset(); return }
   if (k === 'F2' && !e.repeat) {
     e.preventDefault()
     if (game && !menu && !building) pause()
@@ -1081,7 +1085,7 @@ addEventListener('keydown', (e) => {
     }
     return
   }
-  if (!canPlay()) return
+  if (!canPlay()) { taps.reset(); return }
   if (/^(Digit|Numpad)[1-9]$/.test(k)) {
     if (!e.repeat) selectSlot(Number(k.at(-1)))
     return
@@ -1140,12 +1144,16 @@ addEventListener('keydown', (e) => {
     if (!e.repeat) openAtlas()
     return
   }
-  if (k.startsWith('Arrow') || actions[k] || k.startsWith('Control')) e.preventDefault()
+  if (k.startsWith('Arrow') || actions[k]) e.preventDefault()
   keys[k] = true
-  if (!e.repeat && actions[k] && performance.now() > skipUntil) game.action(actions[k])
+  if (performance.now() <= skipUntil) { taps.reset(); return }
+  const gesture=taps.keydown(e)
+  if(gesture)game.action(gesture.action,gesture.direction)
+  else if (!e.repeat && actions[k]) game.action(actions[k])
 })
 addEventListener('keyup', (e) => {
   keys[e.code] = false
+  taps.keyup(e)
 })
 canvas.oncontextmenu = (e) => e.preventDefault()
 canvas.onmousedown = (e) => {
@@ -1194,6 +1202,7 @@ addEventListener('blur', () => {
   clearControls()
   if (game && !menu && !building) pause()
 })
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearControls()})
 addEventListener('pagehide', () => game?.save())
 let input, visible
 const application = {
@@ -1229,12 +1238,12 @@ const application = {
       }
     }
     visible = game && !paused && !building && (!menu || game.mode === 'talk')
-    if (!visible) return false
+    if (!visible) { taps.reset(); return false }
     if (caption && (caption.left -= dt) <= 0 && !audio.speaking) {
       caption = null
       show('sub', false)
     }
-    if (film) updateFilm(Math.min(0.35, Math.max(dt, (now - film.last) * 0.001)))
+    if (film) { taps.reset(); updateFilm(Math.min(0.35, Math.max(dt, (now - film.last) * 0.001))) }
     else if (canPlay()) {
       input = {
         aim: keys.KeyZ || pad.down(6),
@@ -1250,6 +1259,7 @@ const application = {
       }
       return true
     }
+    taps.reset()
     return false
   },
   systems: gameSystems(gameSpec, {

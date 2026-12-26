@@ -199,6 +199,8 @@ try {
   )
   await wait(() => lab.audio.space?.room === 0.44)
   await checkLook()
+  const {checkDoubleTapDash}=await import('./double-tap-browser.mjs')
+  await checkDoubleTapDash(page)
   await key('v')
   await wait(() => lab.view.outside && !lab.film)
   assert.ok(

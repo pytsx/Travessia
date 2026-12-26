@@ -40,3 +40,15 @@ Execute `npm test` e `npm run e2e`. O teste de navegador percorre as duas perspe
 - `controller().sample()` lê o primeiro gamepad padrão disponível. `down` consulta o estado e `pressed` detecta a borda. `pulse` solicita vibração opcional. O menu de ajustes grava zona morta radial, curva, sensibilidade, inversão vertical e vibração no armazenamento local do navegador.
 
 Consulte [os comandos e mapeamentos](../README.md#novos-comandos-da-travessia-17).
+
+### Gestos de teclado
+
+`keyboardDoubleTap` interpreta uma ligação declarativa do jogo com janela em
+milissegundos do relógio monotônico dos eventos DOM: duas pressões reais
+separadas por soltura, mesma direção, sem repetição automática. Foco/UI
+reiniciam o gesto. Ctrl/Meta/Alt continuam destinados ao navegador. Em
+Divina Comédia a configuração padrão é W,W / A,A / S,S / D,D em até 250ms;
+Shift permanece corrida, B do controle continua esquiva. A direção local
+explícita é convertida pelo rumo do ator para acionar a mesma ação de esquiva,
+com o cooldown, energia e colisão existentes. O gamepad continua a direção
+por velocidade existente. Nenhuma tentativa de bloquear Ctrl+W do Chrome.
