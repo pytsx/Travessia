@@ -1,7 +1,7 @@
 import { gameSpec } from '../game.js'
 import { createCombat } from './combat.js'
-import { playerImpact, woundStrength, playerBlood } from './player-impact.js'
-import { changeHealth, beginStrike, worldInputDirection } from '@travessia/engine'
+import { playerImpact, woundStrength, playerBlood, playerHitProfile, isDamageImpact, hitAim } from './player-impact.js'
+import { changeHealth, beginStrike, worldInputDirection, createCameraImpact } from '@travessia/engine'
 import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
 import { Guardian, guardians } from './guardioes.js'
 import { Duel } from './duelo.js'
@@ -109,6 +109,7 @@ export class Game {
     this.pendingStrike=null
     this.rankReleases=new Map()
     this.playerImpacts=[]
+    this.hitFocus=createCameraImpact(playerHitProfile)
     this.playerWound=0
     this.effects = createCombat(this, gameSpec.combat)
     const s = this.data
@@ -645,14 +646,18 @@ export class Game {
       pending.ritualAttempted=true
       this.trial?.strike()
     }
-    const active=pending.sweep.advance(this.time,p,targets,clear,(target,time,entry)=>{
+    const heading=this.effectiveAim()
+    const active=pending.sweep.advance(this.time,{x:p.x,z:p.z,yaw:heading.yaw},targets,clear,(target,time,entry)=>{
       if(entry.kind==='crate')this.changeCrate('hit')
       else pending.effects.hit(target,time,{amount:pending.amount})
     })
     if(!active&&this.pendingStrike===pending)this.pendingStrike=null
   }
+  effectiveAim() {
+    return hitAim(this.hitFocus.sample(),this.p.yaw,this.p.pitch)
+  }
   aim(range, cone, vertical = false) {
-    const p = this.p
+    const p = this.p,heading=this.effectiveAim()
     return this.nearest(
       this.alive.filter((m) => {
         const d = dist(p, m)
@@ -662,8 +667,8 @@ export class Game {
         )
         return (
           d < range &&
-          Math.abs(turn(p.yaw, angle(p, m))) < cone + m.r / d &&
-          (!vertical || Math.abs(p.pitch - pitch) < 0.22 + 1 / d) &&
+          Math.abs(turn(heading.yaw, angle(p, m))) < cone + m.r / d &&
+          (!vertical || Math.abs(heading.pitch - pitch) < 0.22 + 1 / d) &&
           !blocked(this.obstacles, p, m)
         )
       }),
@@ -737,10 +742,16 @@ export class Game {
   }
   presentImpact(type, amount, origin, travel) {
     const impact = playerImpact(type, amount, this.p, origin, travel)
-    if (impact) this.queueCameraImpulse(impact)
+    if (impact) {
+      // Only damage already accepted by hurt() disturbs effective aim.
+      // Guards/parries remain the established cosmetic feedback.
+      if(isDamageImpact(type))this.hitFocus.impulse(impact.direction,impact.strength)
+      this.queueCameraImpulse(impact)
+    }
   }
   queueCameraImpulse(impact) {
-    // Bounded transient presentation events, never part of save/gameplay.
+    // Bounded observable presentation events; hitFocus is the separate
+    // deterministic, transient gameplay aiming condition (never saved).
     if (this.playerImpacts.length === 32) this.playerImpacts.shift()
     this.playerImpacts.push(impact)
   }
@@ -749,7 +760,7 @@ export class Game {
     if (p.dash > 0 || p.hurt > 0.16 || this.mode !== 'play') return
     const warded = area && p.wardUntil > this.time && amount > 0
     if (warded) amount *= 0.2
-    if (!area && p.shield && Math.abs(turn(p.yaw, angle(p, origin))) < 1.48) {
+    if (!area && p.shield && Math.abs(turn(this.effectiveAim().yaw, angle(p, origin))) < 1.48) {
       this.fx('clash')
       if (source?.hp > 0 && !(source.frozenUntil > this.time)) {
         const seconds = source.boss ? 0.65 : p.guard < 0.33 ? 2.2 : 1.05
@@ -795,10 +806,11 @@ export class Game {
     }
   }
   shoot(from, to, kind, damage, offset = 0) {
-    const a = (to ? angle(from, to) : from.yaw) + offset,
+    const heading=from===this.p?this.effectiveAim():from
+    const a = (to ? angle(from, to) : heading.yaw) + offset,
       speed = kind === 'enemy' ? 9 : 23
     const y = this.eye(from) - 0.1
-    const pitch = to ? Math.atan2(this.eye(to) - 0.29 - y, dist(from, to)) : from.pitch
+    const pitch = to ? Math.atan2(this.eye(to) - 0.29 - y, dist(from, to)) : heading.pitch
     this.shots.push({
       x: from.x,
       y,
@@ -1129,6 +1141,7 @@ export class Game {
   tick(dt, input = {}) {
     if (this.mode !== 'play') return
     this.time += dt
+    this.hitFocus.update(dt)
     this.climate.update(this.time - this.arrival)
     const burning = this.crate?.heat
     this.environment.update(dt, this.climate.state.rain)
