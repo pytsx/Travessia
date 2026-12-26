@@ -1,0 +1,221 @@
+import * as T from 'three'
+import {limbSolver} from './locomotion.js'
+
+const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),Q=()=>new T.Quaternion()
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
+const smooth=x=>{x=clamp(x);return x*x*(3-2*x)}
+const slots=['hand_l','foot_r','hand_r','foot_l']
+const modes=new Set(['walk','gallop','lunge','recover','seated','patrol','alert','chase','attack'])
+const defaults=Object.freeze({walkStride:.31,gallopStride:.92,walkStance:.76,gallopStance:.25,walkLift:.095,gallopLift:.17,hipHeight:.535,hipPitch:.77,frontBase:.59,rearBase:.115,frontWidth:.23,rearWidth:.17})
+// Original distance-authored gait. No captured motion, trained model, actor
+// rule, AI or simulation decision. All dimensions are native model metres.
+export function quadrupedGait(distance,mode='walk',profile={}){
+ const p={...defaults,...profile},g=mode==='gallop',stride=g?p.gallopStride:p.walkStride,stance=g?p.gallopStance:p.walkStance
+ const offset=g?{foot_l:0,foot_r:.06,hand_l:.50,hand_r:.56}:Object.fromEntries(slots.map((s,i)=>[s,i*.25]))
+ const pose=Object.fromEntries(slots.map(name=>{
+   const front=name.startsWith('hand'),side=name.endsWith('_l')?1:-1,cycle=distance/stride+offset[name],k=Math.floor(cycle),phase=cycle-k,planted=phase<=stance
+   const swing=planted?0:(phase-stance)/(1-stance)
+   return[name,{x:side*(front?p.frontWidth:p.rearWidth),z:(front?p.frontBase+(g?.03:0):p.rearBase+(g?.02:0))+(k-offset[name]+smooth(swing))*stride-distance,lift:planted?0:(g?p.gallopLift:p.walkLift)*Math.sin(Math.PI*swing)**2,planted}]
+ }))
+ const phase=((distance/stride)%1+1)%1,flight=Object.values(pose).every(c=>!c.planted)
+ const f=phase>=.25&&phase<=.44?(phase-.25)/.19:phase>=.75&&phase<=.94?(phase-.75)/.19:0
+ return {pose,phase,flight,hop:g&&flight?Math.sin(Math.PI*f)**2:0}
+}
+function validateProfile(p){
+ for(const k of Object.keys(defaults))if(!Number.isFinite(p[k])||p[k]<=0||p[k]>2)throw new RangeError('Invalid quadruped '+k)
+ for(const k of ['walkStance','gallopStance'])if(p[k]>=1)throw new RangeError('Invalid quadruped '+k)
+}
+function skinSubsets(mesh){
+ const wt=mesh.geometry.getAttribute('skinWeight'),ids=mesh.geometry.getAttribute('skinIndex')
+ return Object.fromEntries(slots.map(name=>{
+  const [kind,s]=name.split('_'),allowed=new Set(mesh.skeleton.bones.map((b,i)=>(kind==='hand'?new RegExp('^(hand|thumb_|index_|middle_|ring_|pinky_).*_'+s+'$'):new RegExp('^(foot|ball).*_'+s+'$')).test(b.name)?i:-1).filter(i=>i>=0)),out=[]
+  for(let i=0;i<wt.count;i++){let sum=0;for(let j=0;j<4;j++)if(allowed.has(ids.array[i*4+j]))sum+=wt.array[i*4+j];if(sum>.75)out.push(i)}
+  if(!out.length)throw new Error('Missing skinned contact subset: '+name)
+  return [name,out]
+ }))
+}
+// Exact LBS algebra for an attached, immutable, non-morphed skin:
+// worldVertex = Σ weight * boneWorld * inverseBind * bindMatrix * vertex.
+// Precompute constant weighted bind-space coordinates, but re-evaluate every
+// live vertex and terrain height after each solve. No bounds approximation.
+function contactVertexReader(mesh,subsets){
+ const geo=mesh.geometry,position=geo.getAttribute('position'),weights=geo.getAttribute('skinWeight'),indices=geo.getAttribute('skinIndex')
+ if(mesh.bindMode!=='attached'||Object.values(geo.morphAttributes??{}).some(a=>a.length)||position.isInterleavedBufferAttribute||weights.isInterleavedBufferAttribute||indices.isInterleavedBufferAttribute||position.normalized||weights.normalized||indices.normalized)return null
+ const scratch=V(),bone=mesh.skeleton.bones
+ const bind=mesh.skeleton.boneInverses.map(m=>m.clone().multiply(mesh.bindMatrix))
+ const compiled={}
+ for(const [slot,list] of Object.entries(subsets)){
+  const start=new Uint32Array(list.length+1),entries=[]
+  for(let j=0;j<list.length;j++){
+   const i=list[j];start[j]=entries.length/5
+   for(let k=0;k<4;k++){
+    const w=weights.array[i*4+k];if(w===0)continue
+    const b=indices.array[i*4+k]
+    scratch.fromBufferAttribute(position,i).applyMatrix4(bind[b]).multiplyScalar(w)
+    entries.push(b,scratch.x,scratch.y,scratch.z,w)
+   }
+  }
+  start[list.length]=entries.length/5;compiled[slot]={start,data:Float64Array.from(entries)}
+ }
+ return (slot,terrain)=>{
+  const {start,data}=compiled[slot];let min=Infinity
+  for(let j=0;j<start.length-1;j++){
+   let x=0,y=0,z=0
+   for(let k=start[j]*5;k<start[j+1]*5;k+=5){
+    const m=bone[data[k]].matrixWorld.elements,a=data[k+1],b=data[k+2],c=data[k+3],w=data[k+4]
+    x+=m[0]*a+m[4]*b+m[8]*c+m[12]*w
+    y+=m[1]*a+m[5]*b+m[9]*c+m[13]*w
+    z+=m[2]*a+m[6]*b+m[10]*c+m[14]*w
+   }
+   min=Math.min(min,y-terrain(x,z))
+  }
+  return min
+ }
+}
+/** Dedicated visual rig root must be a child of actor transform. Parent
+ * provides authoritative position, yaw and uniform world scale, never changed.
+ * floor(x,z) returns actual world terrain/support height. sampleSeated optional
+ * native authored seated clip (caller owns clip sampling, no custom clock). */
+export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,profile={},sampleSeated}){
+ const root=rig?.root??rig,parent=root?.parent
+ if(!root||!parent||!bones||!mesh?.isSkinnedMesh||typeof floor!=='function')throw new TypeError('Quadruped requires rig, skinned mesh and floor')
+ const p={...defaults,...profile};validateProfile(p)
+ const solve=limbSolver(),subsets=skinSubsets(mesh),original=Object.fromEntries(Object.entries(bones).map(([n,b])=>[n,{position:b.position.clone(),quaternion:b.quaternion.clone(),scale:b.scale.clone()}]))
+ const readContact=contactVertexReader(mesh,subsets)
+ const rootPose={position:root.position.clone(),quaternion:root.quaternion.clone(),scale:root.scale.clone()}
+ parent.updateMatrixWorld(true)
+ const parentInv=parent.getWorldQuaternion(Q()).invert()
+ const bind=Object.fromEntries(Object.entries(bones).map(([n,b])=>[n,parentInv.clone().multiply(b.getWorldQuaternion(Q()))]))
+ const anchors={},scratch=V(),parentQ=Q(),actor=V()
+ let lastDistance=-Infinity,lastMode=null,lastActor=null,lastParentQ=null
+ const at=n=>bones[n].getWorldPosition(V())
+ function reset(){
+  root.position.copy(rootPose.position);root.quaternion.copy(rootPose.quaternion);root.scale.copy(rootPose.scale)
+  for(const [n,b] of Object.entries(bones)){b.position.copy(original[n].position);b.quaternion.copy(original[n].quaternion);b.scale.copy(original[n].scale)}
+  parent.updateMatrixWorld(true)
+ }
+ function resetContacts(){for(const n of slots)delete anchors[n];lastDistance=-Infinity;lastMode=null;lastActor=null;lastParentQ=null}
+ const terrain=(x,z)=>{const h=floor(x,z);if(!Number.isFinite(h))throw new RangeError('Nonfinite quadruped support height');return h}
+ function minClearance(slot){
+   if(readContact)return readContact(slot,terrain)
+   mesh.skeleton.update();let min=Infinity
+   for(const i of subsets[slot]){mesh.getVertexPosition(i,scratch).applyMatrix4(mesh.matrixWorld);min=Math.min(min,scratch.y-terrain(scratch.x,scratch.z))}
+   return min
+ }
+ function tilt(a){return Q().setFromAxisAngle(V(1,0,0),a)}
+ function setWorld(n,q){const b=bones[n];b.quaternion.copy(b.parent.getWorldQuaternion(Q()).invert().multiply(q));b.updateWorldMatrix(false,true)}
+ function setHip(height,forward=0){
+   // Desired pelvis is expressed in actor space; the floor offset is world.
+   const goal=parent.worldToLocal(V(actor.x,terrain(actor.x,actor.z),actor.z)).add(V(0,height,forward))
+   const current=parent.worldToLocal(at('pelvis'));root.position.add(goal.sub(current));root.updateMatrixWorld(true)
+ }
+ function planeNormal(target,scale){
+   const e=.045*scale,x=target.x,z=target.z
+   return V(terrain(x-e,z)-terrain(x+e,z),2*e,terrain(x,z-e)-terrain(x,z+e)).normalize()
+ }
+ function palm(s){
+   const x=V(0,s==='l'?-1:1,0),y=V(0,0,1)
+   return Q().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,x.clone().cross(y)))
+ }
+ function contact(slot,target,lift,scale,plant){
+   const [kind,s]=slot.split('_'),hand=kind==='hand',prox=bones[(hand?'upperarm_':'thigh_')+s],mid=bones[(hand?'lowerarm_':'calf_')+s],tip=bones[slot]
+   const base=parentQ.clone().multiply(hand?palm(s):bind[slot])
+   const q=Q().setFromUnitVectors(V(0,1,0),planeNormal(target,scale)).multiply(base)
+   const p0=at(prox.name),p1=at(mid.name),p2=at(slot),upper=p0.distanceTo(p1),lower=p1.distanceTo(p2)
+   const pole=V(s==='l'?1:-1,0,0).multiplyScalar(hand?.18:.12).add(V(0,hand?0:.55,hand?-1:1)).applyQuaternion(parentQ)
+   // Seed an anatomical bend plane using the existing native solver, without
+   // changing any translation or length. All subsequent solves keep it.
+   const axis=target.clone().sub(p0).normalize(),hint=pole.clone().projectOnPlane(axis).normalize()
+   const desired=axis.clone().multiplyScalar(.75).addScaledVector(hint,.68).normalize()
+   const delta=Q().setFromUnitVectors(p1.sub(p0).normalize(),desired)
+   setWorld(prox.name,delta.multiply(prox.getWorldQuaternion(Q())))
+   solve(prox,mid,tip,target,q,pole);prox.updateWorldMatrix(true,true)
+   let clearance=minClearance(slot)
+   for(let i=0;i<2;i++){
+     const gap=lift-clearance
+     if(Math.abs(gap)<.0002*scale)break
+     target.y+=clamp(gap,-.09*scale,.09*scale)
+     solve(prox,mid,tip,target,q,pole);prox.updateWorldMatrix(true,true)
+     clearance=minClearance(slot)
+   }
+   const error=at(slot).distanceTo(target)
+   const grounded=plant&&error<=.02*scale&&Math.abs(clearance)<=.02*scale
+   return {planted:grounded,requestedPlant:plant,reason:plant&&!grounded?'unreachable':null,error,clearance,lengthError:Math.max(Math.abs(at(prox.name).distanceTo(at(mid.name))-upper),Math.abs(at(mid.name).distanceTo(at(slot))-lower)),anchor:target.toArray(),actual:at(slot).toArray()}
+ }
+ function apply({state='walk',distance=0,speed=0,progress=0,elapsed=0,dt=0}={}){
+  if(!modes.has(state)||![distance,speed,progress,elapsed,dt].every(Number.isFinite))throw new RangeError('Invalid quadruped presentation frame')
+  reset();parent.getWorldPosition(actor);parent.getWorldQuaternion(parentQ)
+  const sc=root.getWorldScale(V()),scale=sc.x
+  if(!(scale>0)||Math.max(Math.abs(sc.y-scale),Math.abs(sc.z-scale))>.0001)throw new RangeError('Quadruped requires uniform scale')
+  const family=(state==='gallop'||state==='chase')?'gallop':state==='seated'?'seated':'walk'
+  const moved=lastActor?actor.distanceTo(lastActor):0
+  const turned=lastParentQ?parentQ.angleTo(lastParentQ):0
+  if(lastMode!==family||distance<lastDistance||distance-lastDistance>scale*p.gallopStride*2||
+    moved>Math.max(.32*scale,Math.max(0,distance-lastDistance)+.20*scale)||turned>.65)resetContacts()
+  lastMode=family;lastDistance=distance;lastActor=actor.clone();lastParentQ=parentQ.clone()
+  if(state==='seated'){
+    if(typeof sampleSeated!=='function')return {state,available:false,slots:{}}
+    sampleSeated(clamp(progress));root.updateMatrixWorld(true)
+    setHip(.033)
+    // Align the actual seated lower torso on the terrain before placing feet.
+    // Keep parent immutable; this only shifts the dedicated visual root.
+    let gap=Infinity
+    mesh.skeleton.update()
+    const seatCenter=at('pelvis')
+    for(let i=0;i<mesh.geometry.getAttribute('position').count;i++){
+      mesh.getVertexPosition(i,scratch).applyMatrix4(mesh.matrixWorld)
+      if(Math.hypot(scratch.x-seatCenter.x,scratch.z-seatCenter.z)<.24*scale)gap=Math.min(gap,scratch.y-terrain(scratch.x,scratch.z))
+    }
+    if(Number.isFinite(gap))root.position.y-=clamp(gap/scale,-.10,.10)
+    parent.updateMatrixWorld(true)
+    const result={}
+    for(const s of ['l','r']){
+      const k='foot_'+s,t=parent.localToWorld(V(s==='l'?.18:-.18,0,.55))
+      t.y=terrain(t.x,t.z)+.096*scale;result[k]=contact(k,t,0,scale,true)
+    }
+    return {state,available:true,slots:result}
+  }
+  const g=quadrupedGait(distance/scale,family,p)
+  // At rest, all limbs bear weight; distance is frozen by caller and no
+  // time-driven gait or artificial aerial gap survives a stop.
+  if(Math.abs(speed)<.035){g.flight=false;g.hop=0;for(const [name,c] of Object.entries(g.pose)){c.lift=0;c.planted=true;c.z=name.startsWith('hand')?p.frontBase-.06:p.rearBase-.025}}
+  const attack=(state==='lunge'||state==='attack')?smooth(progress/.32)*(1-smooth((progress-.40)/.60)):0
+  const prepare=state==='alert'?smooth(progress):0
+  const active=Math.abs(speed)>=.035
+  // The pelvis/shoulders follow the distance-driven support beat, never a
+  // wall clock. The hind pair drives the stride; the front pair catches it.
+  // Longitudinal stretch is pose-only, not bone scale or simulation motion.
+  const transfer=active?(family==='gallop'?1:.35)*Math.cos((g.phase-.61)*Math.PI*2):0
+  const arch=g.flight?.075+.06*g.hop:0
+  root.quaternion.copy(rootPose.quaternion).multiply(tilt(p.hipPitch+.045*transfer));root.updateMatrixWorld(true)
+  setHip(p.hipHeight+.060*g.hop+.022*transfer-.045*attack-.055*prepare,.032*transfer+.125*attack+.035*prepare)
+  for(const [n,a] of [['spine_01',.94-arch*.5+.025*transfer],['spine_02',1.82-arch+.035*transfer],['spine_03',2.34-arch+.045*transfer],['neck_01',.95+.12*prepare+.055*transfer],['Head',.18+.22*attack+.18*prepare+.035*transfer]])
+   setWorld(n,parentQ.clone().multiply(tilt(a)).multiply(bind[n]))
+  const result={}
+  for(const name of slots){
+   const c=g.pose[name],hand=name.startsWith('hand'),planned=parent.localToWorld(V(c.x,0,c.z)),target=planned.clone()
+   const previouslyLocked=!!anchors[name]
+   if(c.planted){
+     if(!anchors[name])anchors[name]=target.clone()
+     target.x=anchors[name].x;target.z=anchors[name].z
+   }else delete anchors[name]
+   target.y=terrain(target.x,target.z)+((hand?.075:.087)+c.lift)*scale
+   let solved=contact(name,target,c.lift*scale,scale,c.planted)
+   // An old locked world point can become unreachable on sharp turns,
+   // fast rushes or uneven terrain. Try the new local stance once instead
+   // of falsely reporting a contact on a floating limb. This frame is
+   // explicitly a break in continuous planting, even if retry grounds it.
+   if(c.planted&&!solved.planted&&previouslyLocked){
+     delete anchors[name]
+     planned.y=terrain(planned.x,planned.z)+(hand?.075:.087)*scale
+     const retry=contact(name,planned,0,scale,true)
+     if(retry.planted){anchors[name]=planned.clone();solved={...retry,planted:false,reason:'reanchored'}}
+     else solved=retry
+   }
+   if(c.planted&&!solved.planted&&solved.reason!=='reanchored')delete anchors[name]
+   result[name]=solved
+  }
+  return {state,available:true,flight:g.flight,slots:result,scale}
+ }
+ return {apply,reset(){resetContacts();reset()},dispose(){resetContacts();reset()}}
+}

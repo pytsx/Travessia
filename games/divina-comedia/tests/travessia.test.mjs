@@ -2,6 +2,7 @@ import { strike } from './prova.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/jogo.js'
+import { steer } from '@travessia/engine'
 import { angle, dist, blocked, regions } from '../src/mundo.js'
 import { fresh } from '../src/memoria.js'
 
@@ -27,6 +28,7 @@ for (const origin of ['fire', 'ice', 'pull'])
     for (let i = 0; i < 8; i++) {
       assert.equal(g.i, i)
       g.mode = 'play'
+      let navigation={}
       let last = '',
         stuck = 0,
         prev = 999
@@ -109,9 +111,14 @@ for (const origin of ['fire', 'ice', 'pull'])
         else stuck = 0
         prev = d
         last = goal
+        // New beast paths expose a direct-walk torch obstacle in chapter 4.
+        // Use the existing bounded route planner solely to choose ordinary
+        // player W/strafe input, preserving the combat policy and time limit.
+        const heading=!foe&&d>2.25?steer(navigation,g.time,p,goal,p.r,g.obstructed):p.yaw
+        const relative=heading-p.yaw, forward=retreat?-.6:guarding?0:d>(foe?2.25:1.2)?1:0
         g.tick(dt, {
-          z: retreat ? -.6 : guarding ? 0 : d > (foe ? 2.25 : 1.2) ? 1 : 0,
-          x: stuck > 14 ? 0.9 : 0,
+          z: forward*Math.cos(relative),
+          x: forward*Math.sin(relative)+(stuck > 14 ? .9 : 0),
           secondary:guarding,
           walk: i === 5 && !!g.trial.memory,
         })

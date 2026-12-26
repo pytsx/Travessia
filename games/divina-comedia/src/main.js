@@ -857,7 +857,7 @@ function dispatch(type, data) {
     button('Menu principal', home)
   }
 }
-async function begin(data,{creaturePilot=null}={}) {
+async function begin(data) {
   if (building) return
   cancelRank()
   building = true
@@ -874,7 +874,7 @@ async function begin(data,{creaturePilot=null}={}) {
     game?.disposeMotion()
     game = null
     monitor.reset('divina-comedia')
-    game = new Game(data, dispatch, { physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1',creaturePilot:__TEST__?creaturePilot:null })
+    game = new Game(data, dispatch, { physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1' })
     game.save()
     await buildLevel()
   } catch (e) {

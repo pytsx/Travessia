@@ -1,6 +1,6 @@
 import { gameSpec } from '../game.js'
 import { createCombat } from './combat.js'
-import {attachCreaturePilot,creatureIntent,createCreaturePoison} from './creature-pilot.js'
+import {attachCreature,creatureIntent,createCreaturePoison} from './creatures.js'
 import { playerImpact, woundStrength, playerBlood, playerHitProfile, isDamageImpact, hitAim } from './player-impact.js'
 import { changeHealth, beginStrike, worldInputDirection, createCameraImpact } from '@travessia/engine'
 import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
@@ -74,8 +74,7 @@ function actor(kind, x, z, r = 0.39) {
   }
 }
 export class Game {
-  constructor(data, dispatch = () => {}, {physicalBrasa=false,creaturePilot=null}={}) {
-    this.creaturePilot=creaturePilot
+  constructor(data, dispatch = () => {}, {physicalBrasa=false}={}) {
     this.physicalBrasa = physicalBrasa === true
     this.data = data
     this.send = dispatch
@@ -117,7 +116,7 @@ export class Game {
     this.hitFocus=createCameraImpact(playerHitProfile)
     this.playerWound=0
     this.effects = createCombat(this, gameSpec.combat)
-    this.creaturePoison=this.creaturePilot?createCreaturePoison(this):null
+    this.creaturePoison=createCreaturePoison(this)
     const s = this.data
     this.i = s.chapter = i
     s.stars ??= []
@@ -223,10 +222,6 @@ export class Game {
           .map(([type, x, z], id) => this.enemy(type, x, z, id))
           .filter((m) => !level.dead.includes(m.id))
       : []
-    if(s.free&&i===0&&this.creaturePilot){
-      const pilot=this.mobs.find(m=>m.kind==='onça')
-      if(pilot)attachCreaturePilot(this,pilot,this.creaturePilot.provider,this.creaturePilot.initial)
-    }
     this.waves = s.free ? null : new Waves(this)
     this.shots = []
     this.warnings = []
@@ -238,7 +233,7 @@ export class Game {
   enemy(type, x, z, id) {
     const [life, speed, damage] = guardians[type]?.stats ?? profile[type],
       boss = life > 200
-    return {
+    return attachCreature(this,{
       ...actor(type, x, z, boss ? 0.85 : 0.43),
       id,
       baseX: x,
@@ -266,7 +261,7 @@ export class Game {
       armor: type === 'Eco' ? style(this.data) : null,
       repeats: 0,
       wait: 1 + (id % 5) * 0.35,
-    }
+    })
   }
   get alive() {
     return this.mobs.filter((m) => m.hp > 0)
@@ -1040,7 +1035,7 @@ export class Game {
       if (!recall) { a.x = a.startX; a.z = a.startZ }
       else { a.y = a.vy = a.support = 0 }
       this.character.step(a, dt, { dx: recall?0:dx, dz: recall?0:dz })
-      if(a.posture)a.postureDistance+=a.moving*dt
+      if(a.creatureVisualKey)a.postureDistance+=a.moving*dt
     }
   }
   intentions(dt) {
