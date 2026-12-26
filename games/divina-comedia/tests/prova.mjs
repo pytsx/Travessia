@@ -29,6 +29,7 @@ export function perform(g) {
   if (g.i === 3) {
     strike(g, 'ice')
     strike(g, 'sword')
+    finishSword(g)
   }
   if (g.i === 4) {
     if ([1, 4].includes(o.id)) g.action('use')
@@ -64,4 +65,11 @@ export function perform(g) {
 export function strike(g, id) {
   if (id === 'use') return g.action(id)
   if (g.equip(id)) g.action('primary')
+}
+
+// Unit fixtures that assert the completed effect advance normal fixed ticks.
+// The independent full travel replay never calls this: it still uses one
+// ordinary input/physics tick at a time.
+export function finishSword(g) {
+  for(let i=0;i<24&&g.pendingStrike;i++)g.tick(1/60)
 }

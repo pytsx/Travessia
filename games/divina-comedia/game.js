@@ -1,5 +1,5 @@
 import { defineGame } from '@travessia/engine'
-import { combat } from './src/combat.js'
+import { combat, swordEnvelope } from './src/combat.js'
 import { gifts } from './src/gifts.js'
 
 const landscapes = [
@@ -37,6 +37,7 @@ export const gameSpec = defineGame({
   rules: { walk: 4.75, sprint: 7.35, guard: 2.32, collisionResolution: 288 },
   abilities: gifts,
   combat,
+  strike:swordEnvelope,
   quests: [
     { id: 'collect', next: 'decision' }, { id: 'decision', next: 'guardian' },
     { id: 'guardian', next: 'exit' }, { id: 'exit' },

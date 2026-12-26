@@ -133,7 +133,18 @@ export function characterWorld(field, {
     body.moving = Math.hypot(body.x - x, body.z - z) / dt
     if (body.moving > 0.01) body.travel = Math.atan2(body.x - x, z - body.z)
   }
-  return { sync, step, dispose() {
+  // Query the same static native colliders used for character movement. Only
+  // registered solids are tested; the terrain/locomotion probe do not become
+  // artificial melee targets. The host may exclude the intended breakable.
+  function clearSegment(from,to,except=null) {
+    if (disposed || ![from.x,from.y,from.z,to.x,to.y,to.z].every(Number.isFinite)) return false
+    const direction={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z}
+    if(Math.hypot(direction.x,direction.y,direction.z)<1e-8)return true
+    const ray=new R.Ray(from,direction)
+    return !world.castRay(ray,1,true,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,probe,undefined,
+      collider=>contacts.has(collider.handle)&&contacts.get(collider.handle)!==except)
+  }
+  return { sync, step, clearSegment, dispose() {
     if (disposed) return
     disposed = true
     world.removeCharacterController(controller)

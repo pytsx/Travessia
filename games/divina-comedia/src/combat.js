@@ -1,16 +1,27 @@
 // Named declarative effects and explicit compatibility ports for the existing
 // actors. The universal executor never assigns a field selected by JSON.
-import { combatEffects, angle } from '@travessia/engine'
+import { combatEffects, angle, strikeWindow } from '@travessia/engine'
 const param = name => ({param:name})
 const action = (...commands) => ({window:[0,0], commands})
 const damage = (channel = 'magia') => ({op:'damage', amount:param('amount'), channel})
 const status = (name, amount, merge = 'set') => ({op:'status', status:name, amount, merge})
 const clear = name => ({op:'clear', status:name})
+// Sampled from the mounted original world rig at 24 equal phases. The tip
+// reaches 1.493m (not the legacy gameplay reach 2.85m), and crosses forward
+// at about phase .5. Preserve authored reach/cone explicitly rather than
+// misrepresenting this generous sweep as literal blade-mesh collision.
+export const swordEnvelope={
+  duration:.39,reach:2.85,halfAngle:.96,
+  curve:[
+    [9/24,1.1677],[10/24,.7259],[11/24,.3139],[12/24,.0564],
+    [13/24,-.2164],[14/24,-.4077],[15/24,-.5144],
+  ],
+}
 export const combat = {
   statuses:['frozen','stun','wind','bound','pulling','aegis','ward'],
   resources:['energy'],
   actions:{
-    sword:{window:[0,.39], commands:[damage('espada')]},
+    sword:{window:strikeWindow(swordEnvelope), commands:[damage('espada')]},
     damage:action(damage()),
     assist:action(damage('guia')),
     freeze:action(status('frozen',param('freeze')),status('stun',param('stun')),clear('wind'),damage()),

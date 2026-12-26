@@ -23,3 +23,4 @@ export * from './game.js'
 export * from './world.js'
 
 export * from './combat-effects.js'
+export * from './strike-envelope.js'

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/jogo.js'
 import { fresh } from '../src/memoria.js'
-import { strike } from './prova.mjs'
+import { strike, finishSword } from './prova.mjs'
 
 function encounter(chapter, phase = 2) {
   const g = new Game({ ...fresh('Nina', true), chapter, seeds: { [chapter]: 95 } })
@@ -41,6 +41,7 @@ test('Uma volta por fase de Minos. Laço com espada cancela as três marcas', ()
   assert.equal(g.warnings.length, 3)
   strike(g, 'pull')
   strike(g, 'sword')
+  finishSword(g)
   assert.equal(g.warnings.length, 0)
   assert.ok(d.exposed > g.time)
 })
