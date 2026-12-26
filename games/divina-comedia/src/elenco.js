@@ -21,13 +21,16 @@ export class Cast {
   }
   // The campaign may leave seven survivors of one type. Free play has a
   // fixed roster. Reserve before play so even a sudden camera turn is safe.
-  preparation(g = this.game) {
-    const jobs = []
-    const reserve = (m) =>
+  preparation(g = this.game, reuse = false) {
+    const jobs = [], available = new Map()
+    if(reuse)for(const slot of this.slots)available.set(slot.pose.kind,(available.get(slot.pose.kind)||0)+1)
+    const reserve = (m) => {
+      if(available.get(m.kind)>0){available.set(m.kind,available.get(m.kind)-1);return}
       jobs.push(() => {
         const slot = this.create(m)
         slot.actor = null
       })
+    }
     if (g.waves) {
       for (const kind of g.region.threats)
         for (let i = 0; i < waveCapacity; i++) reserve(g.enemy(kind, 0, 0, 100 + i))

@@ -1,10 +1,6 @@
-# First real campaign connection: Selva Escura → Aqueronte
+# Seven physical campaign connections · Selva Escura through Empíreo
 
-The **normal original campaign** now connects the actual Selva exit to
-Aqueronte after its existing mission gate, in production and test builds.
-It is not the synthetic `bridgePrototype=1` mode. Free exploration, authored
-Studio campaigns/scenes and the remaining region transitions are unchanged.
-Do not call all eight chapters connected.
+The **normal original campaign** declares seven physical connections between all eight real original regions, after their existing mission gates, in production and test builds. This is not the synthetic `bridgePrototype=1` mode. Free exploration, authored Studio campaigns/scenes and the final Empíreo ending are unchanged.
 
 ```sh
 npm ci
@@ -14,6 +10,8 @@ CHROME_BIN=/absolute/path/to/chrome SNAP_DIR=/absolute/output \
   node games/divina-comedia/tests/campaign-bridge-browser.mjs
 CHROME_BIN=/absolute/path/to/chrome SNAP_DIR=/absolute/output \
   node games/divina-comedia/tests/campaign-bridge-checkpoint-browser.mjs
+CHROME_BIN=/absolute/path/to/chrome SNAP_DIR=/absolute/output \
+  node games/divina-comedia/tests/all-bridges-browser.mjs
 node tools/build.mjs divina-comedia
 CHROME_BIN=/absolute/path/to/chrome \
   node games/divina-comedia/tests/campaign-bridge-production-browser.mjs
@@ -26,12 +24,11 @@ visible physical gate opens. Walk through the existing central arch (no E),
 follow the curved stone span through rain/mist, defeat its two reserved
 native shadows, then walk onto the real Aqueronte map. E interaction, spell
 book, movement, camera and combat remain the existing application methods.
-Other chapter transitions still use their old behavior. Pressing E at the
-first arch no longer opens a portal; the HUD shows walking instructions.
+Repeat for each actual regional exit. Pressing E at an arch does not open a portal; the HUD shows walking instructions. Caronte’s boat must be disembarked, and the original farewell v10 must finish or be explicitly skipped at Sete Marcas before walking further. The ending remains unchanged.
 
 ## Design
 
-- Game declares the first link and reserved encounters; the reusable engine
+- Game declares all seven links and reserved encounters; the reusable engine
   owns continuous zone activation, bounded prefetch, actor-footing retention,
   fail-closed native collider preparation and single daylight-material
   ownership. A generic ribbon provides the exact same walkable triangles to
@@ -61,23 +58,34 @@ first arch no longer opens a portal; the HUD shows walking instructions.
   remaining cooldowns at a safe checkpoint; held input is never replayed.
   Death follows the game's existing full health restart policy. Chapter and
   unlocked gifts advance exactly once at the actual arrival. The real
-  protagonist, camera, guide, input state and current ability resources are
-  retained, including the exact live AbilityBook and its in-flight visit-local
+  protagonist, camera, input state and current ability resources are
+  retained; the travelling guide is retained when the original role is the same
+  and changes to the real new guide at the original narrative boundary, including the exact live AbilityBook and its in-flight visit-local
   paid-cast practice token registry. A regression proves an accepted token
-  can contribute one true rank change after arrival, never twice. The Aqueronte introduction plays its actual two voice lines
+  can contribute one true rank change after arrival, never twice. Each destination introduction plays its actual two voice lines
   in-world rather than switching camera to a cutscene.
-- The remaining six links should declare their own mouths, geographic
-  transforms, authored intermediary environment, reserved encounter identity,
-  destination progression and checkpoint. Preserve special departure films,
-  moral choices and region-specific passage requirements; do not blindly
-  replace them all with an identical bridge or remove existing story conditions.
+- Intermediate chapters compose both bounded mouth cuts from the canonical
+  terrain cache. The next link attaches to the exact resident scene without
+  rebuilding the destination or resetting actor/camera/input. All seven IDs
+  and encounter IDs are distinct; local stationary NPCs do not travel.
+- The original v10 farewell runs on approach to the physical gate and saves
+  a one-time acknowledgement before the player can walk through; existing
+  moral choices, Caronte's boat and source mission predicates remain required.
+  Rank vignette/pause/death cannot trigger a rebase or commit in the same tick.
+
+| Link | Reserved native encounters |
+|---|---|
+| Selva → Aqueronte | guarda, arauto |
+| Aqueronte → Vendaval | guarda, arauto |
+| Vendaval → Cócito | arauto, guarda |
+| Cócito → Sete Marcas | guarda, arauto |
+| Sete Marcas → Éden | guarda, loba |
+| Éden → Esferas | loba, onça |
+| Esferas → Empíreo | arauto, guarda |
 
 ## Evidence and limitations
 
-Native tests: **287/287** shared engine + Divina initially verified after enabling the normal walk-through; the additional native locked-gate capsule regression also passed,
-including both real seeds' native terrain/bridge round trips (5,306 fixed ticks
-each, max observed 0.07001m step), real chapter adoption preserving state,
-and repeated shader/material ownership transfer across two daylight rigs.
+Native tests now include all 7 connections and a second Selva seed, actual native round-trip capsule movement (5,306–5,361 fixed ticks, max observed 0.070011m step), all narrative and chapter adoption gates, stable adapted terrain identity, and repeated shader/material ownership transfer across two daylight rigs.
 Production invariants remain tested in the default build paths.
 
 Optionally set SEAM_FRAMES=/absolute/output for a continuous sequence of actual
@@ -113,6 +121,6 @@ at 795 fixed ticks, one death persisted, final 92.9HP; actual renderer image
 after the native six-second fog fade shows the real boat, river, braziers
 and red Aqueronte landscape. No JS/GL errors.
 
-Still pending: actual hardware smoothness and appearance on the user's
-machine, final art review, and the other six connections. Keep this branch
-experimental until the first-link acceptance criteria are reviewed.
+The first connection was accepted on the user's machine. The remaining six use the same approved visual language. All six additional actual menu/Chromium journeys passed independently from original completed-mission saves: each physically approached the exit, won both live encounters, reached its actual next chapter without a loading screen, preserved player/camera/AbilityBook, and observed zero camera displacement at origin rebase. The Sete Marcas approach used one ordinary keyboard jump on its existing steep slope, then acknowledged the real v10 farewell once and changed to Beatriz; the last link changed to Bernardo. The native harness uses a fresh Chromium process per region to bound software-renderer resources (`BRIDGE_CASES=1,2,...,6`, default all 7). Earlier first three new links used the prior equivalent route build, last three including both guide switches used the final corrected fog/resource-life-cycle build. These are independent actual completed-mission checkpoints, not a full uninterrupted eight-chapter playthrough or a GPU/FPS claim. GPU performance/appearance of the six new passages remains subject to the user's hardware review.
+
+Use `BRIDGE_CASE=4` with the checkpoint browser script to exercise the persisted farewell, death/retry and reload path on Sete Marcas; default is the original first-link checkpoint proof.

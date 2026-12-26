@@ -270,7 +270,7 @@ export class Game {
     return this.connection?.active ? this.connection.target : this.data.free ? null : this.mission.target
   }
   get goal() {
-    return this.connection?.active ? this.connection.goal : this.connectionMouth===-1 && this.mission.finished ? 'Atravesse o arco rumo ao Aqueronte' : this.data.free ? 'Exploração livre' : this.mission.label
+    return this.connection?.active ? this.connection.goal : this.connectionMouth===-1 && this.mission.finished ? 'Atravesse o arco · '+regions[this.i+1].name : this.data.free ? 'Exploração livre' : this.mission.label
   }
   improve(id) {
     if (!this.book.improve(id)) return false

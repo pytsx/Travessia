@@ -59,7 +59,7 @@ let game = null,
   paused = false,
   skipUntil = 0,
   lockOK = false
-let connectionIntro=null
+let connectionIntro=null,connectionRuntime=null
 let caption = null,
   notice = 0,
   levelStart = 0,
@@ -780,11 +780,18 @@ function dispatch(type, data) {
   if (type === 'dialog') dialogue(data)
   if (type === 'atlas') openAtlas()
   if(type==='connection-start'){audio.silence();caption=null;show('sub',false);toast('Atravesse a ponte · vença as sombras');return}
+  if(type==='connection-farewell'){cinema(true,'bridge-farewell');return}
   if(type==='connection-arrival'){
-    toast('Aqueronte · atravesse o rio e procure Caronte')
-    // The original introduction plays in the live world, never teleports the camera.
-    say(game.region.scene[0],0)
-    connectionIntro={line:game.region.scene[1],at:game.time+recordings[game.region.scene[0]][2]}
+    toast(game.region.name+' · '+game.region.objective)
+    audio.soundtrack(game.i>=4?2:0)
+    const [line,following]=game.region.scene
+    // Preserve each original narrator and title dialogue in the live world.
+    say(line,line[0]==='v'?0:1)
+    connectionIntro={chapter:game.i,line:following,at:game.time+recordings[line][2]}
+    // Prepare the following link on the actual resident destination world.
+    // The dual mouth already exists in this terrain; no view.build/reset.
+    const prepared=connectionRuntime?.prepareCampaignLink(game)
+    if(prepared)view.campaignBridge=connectionRuntime.attachCampaignLink(view,game,prepared)
     return
   }
   if (type === 'finish') {
@@ -896,12 +903,12 @@ async function buildLevel() {
   if(bridgeMode) await (await import('./bridge-prototype.js')).buildBridgePrototype(view,game)
   else {
     view.campaignBridge?.dispose();view.campaignBridge=null
-    const connection = !custom && !campaign && !studioTest && game.i===0 && !game.data.free ? await import('./campaign-bridge.js') : null
-    const prepared = connection?.prepareFirstLink(game)
+    connectionRuntime = !custom && !campaign && !studioTest && game.i<7 && !game.data.free ? await import('./campaign-bridge.js') : null
+    const prepared = connectionRuntime?.prepareCampaignLink(game)
     await game.prepareMotion()
     const jobs = view.build(game, true)
     if (jobs) await prepare(jobs)
-    if(prepared){view.campaignBridge=await connection.attachFirstLink(view,game,prepared); const saved=connection.readFirstLink(game.data); if(saved&&view.campaignBridge.begin(saved)){show('hud');game.mode='play'}}
+    if(prepared){view.campaignBridge=connectionRuntime.attachCampaignLink(view,game,prepared); const saved=connectionRuntime.readCampaignLink(game.data); if(saved&&view.campaignBridge.begin(saved)){show('hud');game.mode='play'}}
     if (studioTest) game.mode = 'play'
     else if (!game.data.free && !view.campaignBridge?.active) cinema()
   }
@@ -917,11 +924,11 @@ async function buildLevel() {
     }
   })
 }
-function cinema(exit = false) {
+function cinema(exit = false,purpose=null) {
   clearControls()
   lock()
   const lines = exit ? [game.i === 4 ? 'v10' : 'b6'] : game.region.scene
-  film = { lines, exit, part: 0, progress: 0, elapsed: 0, last: performance.now() }
+  film = { lines, exit, purpose, part: 0, progress: 0, elapsed: 0, last: performance.now() }
   show('hud', false)
   show('movie')
   show('filmTitle', !exit)
@@ -931,13 +938,15 @@ function cinema(exit = false) {
 }
 function endFilm() {
   if (!film) return
-  const out = film.exit
+  const out = film.exit, purpose=film.purpose
   film = null
   audio.silence()
   caption = null
   show('sub', false)
   show('movie', false)
-  if (out) game.advance()
+  if(purpose==='bridge-farewell'){
+    connectionRuntime?.completeCampaignFarewell(game);game.mode='play';view.follow.reset();show('hud');lock()
+  }else if (out) game.advance()
   else {
     game.mode = 'play'
     levelStart = performance.now()
@@ -1367,7 +1376,7 @@ const application = {
         view.bridgePrototype?.update()
         view.campaignBridge?.update(canPlay())
         game.tick(dt, input)
-        if(connectionIntro&&game.i===1&&game.time>=connectionIntro.at){say(connectionIntro.line,0);connectionIntro=null}
+        if(connectionIntro&&game.i===connectionIntro.chapter&&game.time>=connectionIntro.at){const line=connectionIntro.line;say(line,line[0]==='v'?0:1);connectionIntro=null}
         view.bridgePrototype?.update()
         view.campaignBridge?.update(canPlay())
         if (game.p.hp < hp) pad.pulse(0.8, 175)
