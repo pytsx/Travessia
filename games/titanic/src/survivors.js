@@ -3,11 +3,8 @@ import * as T from '@travessia/engine/three'
 import {
   aquaticActors,
   humanRig,
-  footPlacement,
-  upperBody,
-  poseLayer,
+  aquaticMotion,
   bodyMesh,
-  clipMixer, matchActionEntry,
   humanHead,
 } from '@travessia/engine/humans'
 import { clamp, dist } from '@travessia/engine'
@@ -53,7 +50,7 @@ function passenger(scene, yard, data, id) {
     female = face === 1 || face === 3
   const source = female ? data.woman : data.man
   const rig = humanRig(person, source)
-  const { root, skeleton, mount, bones } = rig
+  const { root, skeleton, mount } = rig
   const coat = new T.Color(coats[id]),
     skin = new T.Color(0xd68e68),
     trousers = new T.Color(0x192332)
@@ -83,10 +80,8 @@ function passenger(scene, yard, data, id) {
   const silhouette = group(person)
   piece(silhouette, distant, orange, 0, 0.08, 0, 0.27, 0.21, 0.18)
   piece(silhouette, distant, hair, 0, 0.4, 0, 0.125, 0.15, 0.12)
-  const feet = footPlacement(bones),
-    secondary = poseLayer(bones)
-  const upper = upperBody(bones),
-    target = new T.Vector3(),
+  const motion = aquaticMotion(rig, data.clips, () => 0.48)
+  const target = new T.Vector3(),
     orientation = new T.Quaternion()
   const grips = ['l', 'r'].map((side) => {
     const sign = side === 'l' ? -1 : 1
@@ -99,12 +94,7 @@ function passenger(scene, yard, data, id) {
     )
     return { side, wrist }
   })
-  const balance = { lean: 0, bank: 0, shift: 0 }
-  const deck = () => 0.48
   let last = 0
-  const clip = clipMixer(root, data.clips)
-  const offsets={tread:0,swim:0,sit:0}, samples={}
-  let state
   const destination = new T.Vector3(),
     base = new T.Vector3()
   return (g, t, boat, menu) => {
@@ -123,18 +113,8 @@ function passenger(scene, yard, data, id) {
     root.visible = near
     silhouette.visible = !near
     if (near) {
-      upper.restore()
-      feet.restore()
       const next=seated?'sit':swim>0.001?'swim':'tread'
-      if(state && state!==next) offsets[next]=matchActionEntry(data.clips[next],bones)-phase
-      state=next
-      for(const key of ['tread','swim','sit']) {
-        const duration=data.clips[key].duration
-        samples[key]=((phase+offsets[key])%duration+duration)%duration
-      }
-      clip.pose({ sit: lift, swim, tread: 1 - swim - lift }, phase, null, samples)
-      feet.save()
-      upper.save()
+      motion.sample({ sit: lift, swim, tread: 1 - swim - lift }, phase, next)
       animate(phase, 0.18 + 0.12 * Math.sin(phase * 4))
     }
     person.visible = !seated || !menu
@@ -158,37 +138,22 @@ function passenger(scene, yard, data, id) {
       'YXZ',
     )
     if (seated) person.quaternion.slerp(boat.quaternion, lift)
-    const gain = T.MathUtils.smoothstep(lift, 0.9, 1)
-    if (gain > 0) {
-      balance.lean += response * (clamp(-boat.rotation.x * 0.65, -0.14, 0.14) - balance.lean)
-      balance.bank += response * (clamp(-boat.rotation.z * 0.65, -0.14, 0.14) - balance.bank)
-      feet.balance(balance, gain)
-      feet.place(deck, null, { frame: boat.matrixWorld, gain })
-    } else {
-      feet.reset()
-      balance.lean = balance.bank = 0
-    }
-    if (near) {
-      if (lift < 1) {
-        const slope = ocean.float(p, t, 0.62, 0.48, g.climate.state.swell).roll
-        secondary.swim(dt, 1 - lift, slope)
-      } else secondary.reset()
-      // Swimmers face the rescue boat. Seated passengers glance around and
-      // compensate for roll without taking their hands off the rails.
-      const glance = 0.39 * Math.sin(0.72 * phase) - 0.26 * side - 0.45 * g.boat.rudder
-      upper.look(
-        dt,
-        glance * lift,
-        T.MathUtils.lerp(Math.atan2(1.15, Math.max(1, distance)), -0.14 + boat.rotation.x, lift),
-        0.74,
-      )
-      const brace = T.MathUtils.smoothstep(lift, 0.79, 1)
-      if (brace > 0)
-        for (const { side, wrist } of grips) {
-          handhold(p.seat, side, target).applyMatrix4(boat.matrixWorld)
-          upper.hold(side, target, orientation.copy(boat.quaternion).multiply(wrist), brace)
+    // The game owns the ocean, rescue target and boat sockets; the rig
+    // owns how the limbs, gaze and moving support are composed.
+    motion.compose(dt,{near,lift,response,frame:boat.matrixWorld,
+      pitch:boat.rotation.x,roll:boat.rotation.z,
+      slope:near&&lift<1?ocean.float(p,t,0.62,0.48,g.climate.state.swell).roll:0,
+      gaze:near?{
+        yaw:(0.39*Math.sin(0.72*phase)-0.26*side-0.45*g.boat.rudder)*lift,
+        pitch:T.MathUtils.lerp(Math.atan2(1.15,Math.max(1,distance)),-0.14+boat.rotation.x,lift),
+      }:null,
+      hold:solve=>{
+        for(const {side,wrist} of grips){
+          handhold(p.seat,side,target).applyMatrix4(boat.matrixWorld)
+          solve(side,target,orientation.copy(boat.quaternion).multiply(wrist))
         }
-    }
+      },
+    })
     if (!seated && near) return { x, z, strength: 0.73 + swim * 0.86 }
   }
 }

@@ -5,39 +5,23 @@ import { mergeGeometries } from '@travessia/engine/three'
 import { clamp, ground } from './mundo.js'
 import {
   humanRig, humanHead,
-  playerGestures,
   eyeDrawRange,
-  upperBody,
-  poseLayer,
-  Gait,
-  MotionMatcher, strides, FlightPose,
-  footPlacement,
-  clipMixer,
+  groundActionMotion,
   bodyMesh,
   bindHumanMesh,
   skin,
 } from '@travessia/engine/humans'
 export { actors } from '@travessia/engine/humans'
-function motion(root, m, clips, bones, sole, region, shadows, hands) {
-  const match = new MotionMatcher(clips)
-  const flight = new FlightPose()
-  const gait = new Gait({walkLength:1.45,runLength:2.53,runContact:0.29}),
-    feet = footPlacement(bones)
-  const upper = upperBody(bones),
-    secondary = poseLayer(bones)
-  const gestures = m.kind === 'player' && playerGestures(bones, clips)
-  const sample = new T.Vector3()
+function motion(rig, m, clips, sole, region, shadows) {
+  const {root}=rig
   const scale = m.boss ? 2.03 : 1
-  const floor = (x, z) => ground(region, x, z) + (m.support || 0)
-  root.userData.gait = gait
-  const { actions, mixer, entries } = clipMixer(root, clips)
-  actions.idle.weight = 1
-  let expression = 1,
-    armMotion = 0,
-    talk = 0,
-    clock = Math.abs(m.id ?? m.face ?? 0) * 0.31
-  const local = new T.Matrix4(),
-    v = new T.Vector3()
+  const pose = groundActionMotion(rig, clips, { player: m.kind === 'player', scale, sole,
+    floor: (x,z) => ground(region,x,z)+(m.support||0), clock: Math.abs(m.id ?? m.face ?? 0)*0.31 })
+  const onContact=(i, point, foot, base, scale)=>{
+    const {shade}=shadows[i]
+    shade.position.set(point.x-m.x,point.y-base+0.025,point.z-m.z)
+    shade.material.opacity=clamp(1.15-((foot.y-point.y)*4)/scale,0,0.85)
+  }
   return (dt, speaking, camera) => {
     const friend = m.kind === 'friend',
       player = m.kind === 'player',
@@ -71,125 +55,30 @@ function motion(root, m, clips, bones, sole, region, shadows, hands) {
                   : !friend && m.awake && !m.ranged
                     ? 'guard'
                     : 'idle'
-    const amount = 1 - Math.exp(-dt * (dead || wind || active || m.hurt > 0 ? 24 : 10))
-    clock += dt
-    if (key === 'talk') talk += dt
     const gesture = player && (key === 'attack' || key === 'cast' || key === 'guard')
     const walking = key === 'walk' || key === 'run' || (gesture && speed > 0.1)
     const grounded = !dead && (m.grounded ?? !(m.y > 0)) && !(m.dash > 0) && !m.deck
-    const reset = gait.update(dt, m, scale, PI - root.parent.rotation.y)
-    if (reset) flight.reset()
-    const airborne = !dead && !m.deck && (m.grounded === false || (m.grounded == null && m.y > 0.01))
-    const flightState = flight.update(dt, { ...m, grounded: !airborne }, !!clips.jump && !dead)
-    if (reset || !grounded) feet.reset()
-    if (reset || (!walking && !dead) || (dead && m.fall >= 1.12)) secondary.reset()
-    match.update(gait, dt, reset, airborne)
-    for (const [id, action] of entries) {
-      const base = walking
-        ? id === 'idle' ? 1-gait.move : (match.weights[id] || 0)*gait.move
-        : Number(id === (gesture ? 'idle' : key))
-      const target = id === 'jump' ? flightState.jump : id === 'land' ? flightState.land : base * (1 - flightState.blend)
-      action.weight = T.MathUtils.lerp(action.weight, target, amount)
-      action.enabled = action.weight > 0.0001
-      if (!action.enabled) continue
-      const length = clips[id].duration
-      if (id === 'jump') action.time = flightState.phase * length
-      else if (id === 'land') action.time = Math.min(length, flightState.elapsed)
-      else if (strides.includes(id)) action.time = gait.phase * length
-      else if (id === 'idle' || id === 'guard' || id === 'talk')
-        action.time = (id === 'talk' ? talk : clock) % length
-      else if (id === key) {
-        const u =
-          id === 'death'
-            ? 1 - m.fall / 1.12
-            : id === 'prepare'
-              ? phase
-              : id === 'hit'
-                ? 1 - m.hurt / 0.33
-                : id === 'cast'
-                  ? 1 - m.swing / (friend ? 0.48 : 0.38)
-                  : wind
-                    ? 0.273 * phase
-                    : 0.273 + 0.727 * (1 - m.swing / 0.38)
-        action.time = clamp(u, 0, 1) * length
-      }
-    }
-    upper.restore()
-    feet.restore()
-    mixer.update(0)
-    feet.save()
-    upper.save()
-    if (!player && !dead) {
-      const free = strides.reduce((sum, id) => sum + actions[id].weight, actions.idle.weight)
-      upper.relax((0.68 - 0.24 * gait.run) * Math.min(1, free), actions.idle.weight)
-    }
-    // Compensate for the difference between the mannequin's legs and the actors'.
-    root.position.y = 0
-    if (grounded) feet.balance(gait, walking ? 1 : 0.25)
-    root.updateWorldMatrix(true, false)
-    bones.ball_l.updateWorldMatrix(true, false)
-    bones.ball_r.updateWorldMatrix(true, false)
-    if (!dead && !airborne) {
-      local.copy(root.matrixWorld).invert()
-      let bottom = Infinity
-      for (const [bone, point] of sole) {
-        v.copy(point).applyMatrix4(bone.matrixWorld).applyMatrix4(local)
-        bottom = Math.min(bottom, v.y)
-      }
-      const base = floor(m.x, m.z)
-      let drop = 0
-      if (grounded)
-        for (const { foot } of shadows) {
-          sample.setFromMatrixPosition(foot.matrixWorld)
-          drop = Math.min(drop, (floor(sample.x, sample.z) - base) / scale)
-        }
-      // Preserve the airborne part of the running clip.
-      root.position.y = clamp(-Math.min(bottom, 0.16 - 0.14 * gait.run) + drop - 0.038, -0.19, 0.16)
-      if (grounded) {
-        feet.place(floor, gait, { scale, clearance: 0.005, dt })
-        if (walking) {
-          const heading = m.travel ?? m.yaw ?? 0
-          const ahead = floor(m.x + 0.55 * Math.sin(heading), m.z - 0.55 * Math.cos(heading))
-          secondary.climb(dt, Math.max((ahead - base) / scale, m.stepRise || 0), gait)
-        }
-        for (const [i, { shade, foot }] of shadows.entries()) {
-          const { point } = feet.legs[i]
-          sample.setFromMatrixPosition(foot.matrixWorld)
-          shade.position.set(point.x - m.x, point.y - base + 0.025, point.z - m.z)
-          shade.material.opacity = clamp(1.15 - ((sample.y - point.y) * 4) / scale, 0, 0.85)
-        }
-      }
-    }
-    for (const { shade } of shadows) shade.visible = grounded
-    if (!dead) {
-      const strength = wind || active || m.hurt > 0 ? 0.24 : speaking ? 0.68 : 1
-      expression += amount * (strength - expression)
-      armMotion += amount * (Number(walking || key === 'idle') - armMotion)
-      upper.look(
-        dt,
-        PI - root.parent.rotation.y - (m.lookYaw ?? m.yaw ?? PI),
-        m.lookPitch ?? m.pitch ?? 0,
-        expression,
-      )
-      if (armMotion > 0.001) upper.sway(clock, gait, armMotion)
-      if (player) {
-        gestures(dt, gait, {
-          camera,
-          armed: !m.equipped || m.equipped === 'sword',
-          magic: !!m.equipped && m.equipped !== 'sword',
-          charge: m.charge || 0,
-          swap: (m.switchTime || 0) / 0.24,
-          guard: !!m.shield,
-          attackPhase: m.swing > 0 ? 1 - m.swing / (m.swingDuration || 0.39) : 0,
-          castPhase: m.cast > 0 ? 1 - m.cast / (m.castDuration || 0.46) : 0,
-          pitch: m.pitch,
-          yaw: PI - root.parent.rotation.y - (m.yaw ?? PI),
-        })
-      }
-      if (!player || !m.equipped || m.equipped === 'sword') hands.pose(upper)
-    }
-    if (dead) secondary.fall(dt, floor, T.MathUtils.smoothstep(1 - m.fall / 1.12, 0.08, 0.7), scale)
-    root.userData.action = key
+    const flying = !dead && !m.deck && (m.grounded === false || (m.grounded == null && m.y > 0.01))
+    const heading=PI-root.parent.rotation.y
+    const progress = key === 'death' ? 1-m.fall/1.12
+      : key === 'prepare' ? phase : key === 'hit' ? 1-m.hurt/0.33
+      : key === 'cast' ? 1-m.swing/(friend?0.48:0.38)
+      : wind ? 0.273*phase : 0.273+0.727*(1-m.swing/0.38)
+    pose(dt,m,{
+      action:key, progress, walking, dead, grounded, flying, heading, upperOverlay:gesture,
+      response:dead||wind||active||m.hurt>0?24:10,
+      strength:wind||active||m.hurt>0?0.24:speaking?0.68:1,
+      gaze:{yaw:heading-(m.lookYaw??m.yaw??PI),pitch:m.lookPitch??m.pitch??0},
+      gesture:player?{
+        camera,armed:!m.equipped||m.equipped==='sword',
+        magic:!!m.equipped&&m.equipped!=='sword',charge:m.charge||0,swap:(m.switchTime||0)/0.24,
+        guard:!!m.shield,attackPhase:m.swing>0?1-m.swing/(m.swingDuration||0.39):0,
+        castPhase:m.cast>0?1-m.cast/(m.castDuration||0.46):0,pitch:m.pitch,yaw:heading-(m.yaw??PI),
+      }:null,
+      grip:!player||!m.equipped||m.equipped==='sword',
+      fall:1-m.fall/1.12,stepRise:m.stepRise||0,onContact,
+    })
+    for (const {shade} of shadows) shade.visible=grounded
   }
 }
 export function outfit(a, parent, m, id, robe, trim, region) {
@@ -540,7 +429,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     parent.parent.add(shade)
     return { side, foot: bones['foot_' + side], shade }
   })
-  const run = motion(root, m, clips, bones, sole, region, shadows, hands)
+  const run = motion(rig, m, clips, sole, region, shadows)
   return { run(dt,talk,camera) {
     if(features) features.face.visible=features.detail.visible=!camera
     run(dt,talk,camera)
