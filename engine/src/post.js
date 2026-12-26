@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { validatePostProfile } from './post-profile.js'
 
 // Pixel offsets from an eight-sample sequence based on Halton (2,3). Only the final view
 // moves. The culling, shadow and water cameras retain stable projections.
@@ -222,17 +223,38 @@ void main(){
 // once, after all lighting and spatial filters have run in linear space.
 const finish = `
 uniform sampler2D lightNear,lightFar,exposure;
+uniform bool gradeEnabled;
+uniform vec4 gradeColor; // shadow lift, shadow saturation, saturation, distance grade
+uniform vec4 gradeLens; // near bloom, far bloom, vignette, distance start
+uniform float gradeDistanceEnd;
 void main(){
   vec2 uv=uvScreen;
-  vec3 glow=texture2D(lightNear,uv).rgb*.115+texture2D(lightFar,uv).rgb*.15;
-  vec3 c=max(vec3(0.),texelFetch(frame,ivec2(gl_FragCoord.xy),0).rgb+glow)*texelFetch(exposure,ivec2(0),0).r;
+  vec4 source=texelFetch(frame,ivec2(gl_FragCoord.xy),0);
+  // Temporal history alpha carries the existing view depth; -1 denotes hands.
+  // Grade only the world, without new textures, buffers or passes.
+  bool graded=gradeEnabled&&source.a>=0.;
+  vec3 glow=texture2D(lightNear,uv).rgb*(graded?gradeLens.x:.115)+texture2D(lightFar,uv).rgb*(graded?gradeLens.y:.15);
+  vec3 c=max(vec3(0.),source.rgb+glow)*texelFetch(exposure,ivec2(0),0).r;
   float y=luma(c);
   c*=mix(vec3(.94,.995,1.06),vec3(1.045,1.012,.965),smoothstep(.025,.56,y));
-  c=mix(vec3(luma(c)),c,1.045);
+  if(graded){
+    float shade=1.-smoothstep(.04,.33,y);
+    // Lift dark detail multiplicatively (true black remains black), reduce
+    // neon saturation in shadows, and leave bright emissives mostly intact.
+    c*=1.+gradeColor.x*shade;
+    c=mix(vec3(luma(c)),c,mix(gradeColor.z,gradeColor.y,shade));
+    // A chromatic, luminance-preserving receding plane, not another fog pass.
+    // Bright magic/highlights are protected against distant desaturation.
+    float recede=gradeColor.w*smoothstep(gradeLens.w,gradeDistanceEnd,source.a)*(1.-smoothstep(.20,.95,y));
+    vec3 cool=c*vec3(.82,.99,1.21);
+    cool*=luma(c)/max(.0001,luma(cool));
+    c=mix(c,cool,recede);
+  }else c=mix(vec3(luma(c)),c,1.045);
   c=max(c,vec3(0.));
   c=c*(2.15*c+.19)/(c*(2.15*c+.55)+.30);
   vec2 p=uv*(1.-uv);
-  c*=.88+.12*smoothstep(0.,.78,16.*p.x*p.y);
+  float edge=smoothstep(0.,.78,16.*p.x*p.y);
+  c*=graded?1.-gradeLens.z+gradeLens.z*edge:.88+.12*edge;
   gl_FragColor=vec4(c,1.);
   #include <colorspace_fragment>
 }`
@@ -302,7 +324,7 @@ function drawView(renderer, scene, camera, dx, dy, overlay, overlayCam) {
 }
 
 export class PostProcess {
-  constructor() {
+  constructor(profile = null) {
     const geometry = new T.BufferGeometry()
     geometry.setAttribute(
       'position',
@@ -330,6 +352,10 @@ export class PostProcess {
       phase: uniform(0),
       jitter: uniform(new T.Vector2()),
       upscale: uniform(0),
+      gradeEnabled: uniform(false),
+      gradeColor: uniform(new T.Vector4()),
+      gradeLens: uniform(new T.Vector4()),
+      gradeDistanceEnd: uniform(0),
     }
     this.passes = {}
     for (const [name, body] of Object.entries({
@@ -363,6 +389,16 @@ export class PostProcess {
     this.previous = { position: new T.Vector3(), rotation: new T.Quaternion(), vp: new T.Matrix4() }
     this.index = 0
     this.reset()
+    this.setProfile(profile)
+  }
+  setProfile(value) {
+    this.profile = validatePostProfile(value)
+    this.u.gradeEnabled.value = !!this.profile
+    if (!this.profile) return
+    const p = this.profile
+    this.u.gradeColor.value.set(p.shadowLift, p.shadowSaturation, p.saturation, p.distanceGrade)
+    this.u.gradeLens.value.set(p.nearBloom, p.farBloom, p.vignette, p.distanceStart)
+    this.u.gradeDistanceEnd.value = p.distanceEnd
   }
   reset() {
     this.previous.scene = null

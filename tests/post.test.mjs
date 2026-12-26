@@ -181,3 +181,30 @@ test('Reconstrução mantém a saída e reinicia o histórico ao trocar a escala
   assert.equal(p.world.width, gl.domElement.width)
   p.dispose()
 })
+
+test('Grade é opt-in, só altera composição final e conserva histórico/targets', async () => {
+  const {selvaCinematic} = await import('../games/divina-comedia/src/post-look.js')
+  const {display, scene, passes} = fixture(), p=display.post
+  assert.equal(p.u.gradeEnabled.value,false)
+  display.present(scene)
+  const history=p.history.slice(), meters=p.meters.slice(), samples=p.samples
+  display.setPostProfile(selvaCinematic)
+  assert.equal(p.u.gradeEnabled.value,true)
+  assert.deepEqual(p.u.gradeColor.value.toArray(),[.24,.81,.97,.16])
+  assert.deepEqual(p.u.gradeLens.value.toArray(),[.125,.09,.075,12])
+  assert.equal(p.samples,samples)
+  assert.deepEqual(p.history,history);assert.deepEqual(p.meters,meters)
+  display.present(scene)
+  assert.equal(p.samples,samples+1)
+  assert.deepEqual(passes.slice(-7).map(([name])=>name),['obscurance','meter','highlight','blur','blur','temporal','finish'])
+  for(const wrong of [{...selvaCinematic,shadowLift:Infinity},{...selvaCinematic,nearBloom:1},{...selvaCinematic,distanceEnd:12},{...selvaCinematic,unknown:1}])
+    assert.throws(()=>display.setPostProfile(wrong),/Invalid post profile/)
+  assert.equal(p.u.gradeEnabled.value,true)
+  display.setPostprocessing(false);display.setPostprocessing(true)
+  assert.equal(display.post.u.gradeEnabled.value,true)
+  display.setPostProfile(null)
+  assert.equal(display.post.u.gradeEnabled.value,false)
+  const unsupported=fixture(false).display
+  unsupported.setPostProfile(selvaCinematic)
+  assert.equal(unsupported.postprocessing,false)
+})

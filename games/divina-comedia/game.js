@@ -1,6 +1,7 @@
 import { defineGame } from '@travessia/engine'
 import { combat, swordEnvelope } from './src/combat.js'
 import { gifts } from './src/gifts.js'
+import { selvaCinematic } from './src/post-look.js'
 
 const landscapes = [
   ['dark-forest', 23, 10, 3.45, 'tree'],
@@ -35,7 +36,7 @@ export const gameSpec = defineGame({
   }}},
   actions: ['idle', 'talk', 'attack', 'guard', 'cast', 'prepare', 'death', 'hit'],
   camera: { fov: 73, distance: 3.36, response: 6, shoulder: 0.64, zoom: 16, sway: 0.005, eyeResponse: 20 },
-  visuals: { quality: 1, far: 365, exposure: 1, span: 46, range: 32 },
+  visuals: { quality: 1, far: 365, exposure: 1, span: 46, range: 32, postProfiles: { "selva-cinematic": selvaCinematic } },
   assets: { pilgrim: { kind: 'outfit', robe: '#a12227', face: 2 } },
   budgets: { voices: 16, particles: 4096 },
   rules: { walk: 4.75, sprint: 7.35, guard: 2.32, collisionResolution: 288 },
