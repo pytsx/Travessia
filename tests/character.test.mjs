@@ -59,8 +59,9 @@ test('Rig real em rampa e em voo conserva os ossos e não inverte o joelho', asy
  const data=await actors()
  const v=()=>new T.Vector3()
  export const results=[]
- for(const slope of [0,.4,-.4]){
- const group=new T.Group(),rig=humanRig(group,data.man), floor=(x,z)=>slope*z
+ for(const source of [data.man,data.woman]) for(const slope of [0,.4,-.4]){
+ const group=new T.Group(),rig=humanRig(group,source), floor=(x,z)=>slope*z
+ const lengths=[rig.bones.calf_l,rig.bones.foot_l].map(b=>b.position.length())
  const motion=landMotion(rig,data.clips,floor,true)
  const body={x:0,z:0,yaw:Math.PI,travel:Math.PI,moving:6,y:0,grounded:true}
  let min=Infinity,error=0,previous=0,maxChange=0
@@ -79,7 +80,7 @@ test('Rig real em rampa e em voo conserva os ossos e não inverte o joelho', asy
  previous=angle
  }
  min=Math.min(min,pole.z)
- error=Math.max(error,Math.abs(h.distanceTo(k)-.4288),Math.abs(f.distanceTo(k)-.45879))
+ error=Math.max(error,Math.abs(h.distanceTo(k)-lengths[0]),Math.abs(f.distanceTo(k)-lengths[1]))
  }
  }
  results.push({slope,min,error,maxChange})
@@ -249,4 +250,21 @@ test('Transição aquática escolhe a pose de entrada mais próxima',async()=>{
   const {matchActionEntry}=await import('../engine/src/motion-matching.js')
   const clip={duration:1,tracks:[new QuaternionKeyframeTrack('thigh_l.quaternion',[0,0.5,1],[0,0,0,1,1,0,0,0,0,0,0,1])]}
   assert.equal(matchActionEntry(clip,{thigh_l:{quaternion:{x:1,y:0,z:0,w:0}}}),0.5)
+})
+
+test('Bloqueio e voo sem indicador explícito não consomem uma passada', () => {
+  const gait = new Gait()
+  const body = { x: 0, z: 0, moving: 5, y: 0 }
+  gait.update(dt, body)
+  body.z -= 0.08
+  gait.update(dt, body)
+  const phase = gait.phase
+  assert.ok(phase > 0)
+  for (let i = 0; i < 60; i++) gait.update(dt, body)
+  assert.equal(gait.phase, phase)
+  assert.equal(gait.move, 0)
+  body.y = 0.7
+  body.z -= 0.08
+  gait.update(dt, body)
+  assert.equal(gait.phase, phase)
 })

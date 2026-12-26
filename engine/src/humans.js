@@ -439,7 +439,7 @@ export class FlightPose {
   }
 }
 
-export function landMotion({ root, bones, hands }, clips, floor, player = false) {
+export function landMotion({ root, bones, hands }, clips, floor, player = false, scale = 1) {
   const { jump, land } = clips
   const match = new MotionMatcher(clips)
   const clip = clipMixer(root, Object.fromEntries(['idle', ...strides, 'jump', 'land'].map(k=>[k,clips[k]])))
@@ -450,7 +450,8 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false)
   const point = new T.Vector3(),
     wrist = new T.Quaternion(),
     angles = new T.Euler()
-  const gait = new Gait({ walkLength: 1.45, runLength: 2.53, runContact: 0.29 })
+  const newGait = () => new Gait({ walkLength: 1.45, runLength: 2.53, runContact: 0.29 })
+  let gait = newGait()
   const feet = floor && footPlacement(bones)
   const upper = upperBody(bones)
   const damped = ['pelvis', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'].map(
@@ -468,16 +469,16 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false)
     ].map((bone) => [bone, bone.quaternion.clone(), bone.position.clone()])
   return {
     reset() {
-      gait.x = gait.z = undefined
+      gait = newGait()
       air = 0
       flight.reset()
-      gait.speed = 0
       feet?.reset()
     },
     pose(dt, time, body, detail = true, camera, driving = false) {
-      const flying = body.grounded === false
-      const reset = gait.update(dt, body, 1, body.facing ?? body.yaw)
+      const flying = body.grounded === false || (body.grounded == null && body.y > 0.01)
+      const reset = gait.update(dt, body, scale, body.facing ?? body.yaw)
       if (reset || flying) feet?.reset()
+      if (reset) flight.reset()
       air += ((flying ? 1 : 0) - air) * (1 - Math.exp(-18 * dt))
       feet?.restore()
       upper.restore()
@@ -490,9 +491,7 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false)
       // Compensate the low-pass filter delay so heel strikes stay on the distance clock.
       const response = 30
       const lag = dt > 0 ? dt / Math.expm1(response * dt) : 0
-      const advance = flying
-        ? 0
-        : (gait.speed * lag) / gait.length
+      const advance = flying ? 0 : (gait.speed * lag) / (gait.matchedLength || gait.length)
       clip.pose(weights, time, (gait.phase + advance + 1) % 1,
         { jump: sample.phase * jump.duration, land: sample.elapsed })
       upper.save()
@@ -512,8 +511,9 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false)
       }
       if (feet && detail && !flying) {
         feet.balance(gait, 1)
-        feet.place(floor, gait, { clearance: 0.005, dt })
+        feet.place(floor, gait, { scale, clearance: 0.005 * scale, dt })
       } else feet?.reset()
+      upper.relax(0.68 - 0.24 * gait.run, weights.idle)
       if (camera && driving) {
         // The wheel is a fixed contact in the driver's frame, independent of free look.
         for (const sign of [-1, 1]) {

@@ -119,13 +119,17 @@ function motion(root, m, clips, bones, sole, region, shadows, hands) {
     mixer.update(0)
     feet.save()
     upper.save()
+    if (!player && !dead) {
+      const free = strides.reduce((sum, id) => sum + actions[id].weight, actions.idle.weight)
+      upper.relax((0.68 - 0.24 * gait.run) * Math.min(1, free), actions.idle.weight)
+    }
     // Compensate for the difference between the mannequin's legs and the actors'.
     root.position.y = 0
     if (grounded) feet.balance(gait, walking ? 1 : 0.25)
     root.updateWorldMatrix(true, false)
     bones.ball_l.updateWorldMatrix(true, false)
     bones.ball_r.updateWorldMatrix(true, false)
-    if (!dead) {
+    if (!dead && !airborne) {
       local.copy(root.matrixWorld).invert()
       let bottom = Infinity
       for (const [bone, point] of sole) {

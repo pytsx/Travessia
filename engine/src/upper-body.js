@@ -37,7 +37,7 @@ export function upperBody(bones) {
               bend * (digit === 'thumb' ? 0.86 : [0.79, 0.86, 0.94][j - 1]),
             ),
           )
-        digits.push({ bone, closed, wide })
+        digits.push({ bone, closed, wide, open: bone.quaternion.clone() })
       }
     }
     return {
@@ -122,6 +122,16 @@ export function upperBody(bones) {
           -gait.bank * 0.32 * gain,
         )
         rotate(elbow, (-0.055 * gait.run + sign * breath * 0.018) * gain, 0, 0)
+      }
+    },
+    // The idle capture holds a fist. Blend only unoccupied fingers toward
+    // their native rest pose before applying explicit grips and gestures.
+    relax(gain, idle) {
+      if (gain <= 0) return
+      root.getWorldQuaternion(model)
+      for (const { digits, arm, sign } of arms) {
+        for (const { bone, open } of digits) bone.quaternion.slerp(open, gain)
+        rotate(arm, 0, 0, -sign * 0.105 * idle)
       }
     },
     grip(side, gain, radius = 0.016) {
