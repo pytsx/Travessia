@@ -68,3 +68,47 @@ test('unknown operations/ports and invalid parameters fail closed before actor m
   assert.equal(moves.length,1)
   assert.equal(events.at(-1).type,'resisted')
 })
+
+test('data-driven impact preserves damage but gates bounded recoil on actual nonfatal accepted health contact',()=>{
+  const definition=structuredClone(config)
+  definition.impactProfiles={light:{momentum:150,duration:.26,maxSpeed:3,maxDistance:.65}}
+  definition.actions.contact={window:[0,0],commands:[{op:'damage',amount:{param:'amount'},channel:'physical'},{op:'impact',profile:'light'}]}
+  const run=(target,body,amount=3,dir={x:0,z:-23})=>{
+    const moves=[],events=[]
+    const fx=combatEffects(definition,{
+      statuses:{marked:{get:()=>0,set:()=>{}}},resources:{charge:{get:()=>0,set:()=>{}}},
+      impactBody:()=>body,damage:(a,n)=>{if(!a.invulnerable)changeHealth(a,n)},
+      impulse:(a,s,d,t,c)=>moves.push({distance:d,duration:t,direction:c.impactDirection}),
+      event:e=>events.push(e)
+    })
+    const contact=fx.begin('contact',1)
+    const hit=()=>contact.hit(target,1,{amount},{direction:dir})
+    return {hit,moves,events}
+  }
+  const target={hp:20,max:20},body={mass:75,resistance:.2},real=run(target,body)
+  assert.equal(real.hit(),true);assert.equal(target.hp,17)
+  assert.equal(real.hit(),false);assert.equal(real.moves.length,1)
+  assert.ok(Math.abs(real.moves[0].distance-.416)<1e-12)
+  assert.deepEqual(real.moves[0].direction,{x:0,z:-1})
+  for(const [actor,profile] of [
+    [{hp:1,max:20},body],[{hp:20,max:20,invulnerable:true},body],
+    [{hp:20,max:20},{...body,anchored:true}],
+    [{hp:20,max:20},{...body,guarded:true}],
+    [{hp:20,max:20},{...body,busy:true}]
+  ]){
+    const before=actor.hp,blocked=run(actor,profile)
+    assert.equal(blocked.hit(),true);assert.equal(blocked.moves.length,0)
+    assert.equal(actor.hp,actor.invulnerable?before:Math.max(0,before-3))
+    assert.ok(blocked.events.some(e=>e.command==='impact'&&e.type==='resisted'))
+  }
+  const light=run({hp:20,max:20},{mass:50,resistance:0});light.hit()
+  assert.equal(light.moves[0].distance,.65)
+  const heavy=run({hp:20,max:20},{mass:150,resistance:.4});heavy.hit()
+  assert.ok(heavy.moves[0].distance<real.moves[0].distance)
+  const invalid={hp:20,max:20},bad=run(invalid,{...body,mass:0})
+  assert.throws(bad.hit,/impact body/);assert.equal(invalid.hp,20)
+  const direction=run(invalid,body,3,{x:Infinity,z:0})
+  assert.throws(direction.hit,/impact direction/);assert.equal(invalid.hp,20)
+  const unknown=structuredClone(definition);unknown.actions.contact.commands[1].profile='not-there'
+  assert.throws(()=>validateCombatEffects(unknown),/impact after damage/)
+})

@@ -20,9 +20,18 @@ export const swordEnvelope={
 export const combat = {
   statuses:['frozen','stun','wind','bound','pulling','aegis','ward'],
   resources:['energy'],
+  // Explicit opt-in pilot. Momentum and authored actor masses only set a
+  // bounded recoil request; the existing Rapier KCC resolves actual motion.
+  impactProfiles:{brasa:{momentum:150,duration:.26,maxSpeed:3,maxDistance:.65}},
+  impactBodies:{
+    ordinary:{mass:75,resistance:.2}, feline:{mass:60,resistance:.1},
+    heavy:{mass:110,resistance:.25}, light:{mass:50,resistance:.1},
+    guardian:{mass:240,resistance:1,anchored:true}
+  },
   actions:{
     sword:{window:strikeWindow(swordEnvelope), commands:[damage('espada')]},
     damage:action(damage()),
+    'brasa-impact':action(damage(),{op:'impact',profile:'brasa'}),
     assist:action(damage('guia')),
     freeze:action(status('frozen',param('freeze')),status('stun',param('stun')),clear('wind'),damage()),
     guard:action(status('frozen',param('freeze')),status('stun',param('stun')),clear('wind')),
@@ -54,9 +63,14 @@ export function createCombat(g, spec) {
     resources:{energy:{get:a=>a.energy,set:(a,v)=>{a.energy=Math.min(100,v)}}},
     tags:target=>target.boss?['anchored']:[],
     damage:(target,amount,channel,context)=>g.damage(target,amount,channel,context.combo),
-    impulse:(target,source,distance,duration)=>{
-      const yaw=angle(source,target)
-      target.push={x:Math.sin(yaw)*distance,z:-Math.cos(yaw)*distance,left:duration,duration}
+    impactBody:(target,now)=>{
+      const kind=target.boss?'guardian':target.kind==='onça'?'feline':target.kind==='leão'?'heavy':target.kind==='loba'?'light':'ordinary'
+      return {...spec.impactBodies[kind],guarded:target.aegis>now || !!target.shield,
+        busy:!!target.push || target.pulling>0}
+    },
+    impulse:(target,source,distance,duration,context)=>{
+      const yaw=angle(source,target),direction=context?.impactDirection
+      target.push={x:(direction?.x??Math.sin(yaw))*distance,z:(direction?.z??-Math.cos(yaw))*distance,left:duration,duration,...(direction?{impact:true}:{})}
     },
     event:e=>g.onCombatEffect?.(e),
   })

@@ -72,7 +72,8 @@ function actor(kind, x, z, r = 0.39) {
   }
 }
 export class Game {
-  constructor(data, dispatch = () => {}) {
+  constructor(data, dispatch = () => {}, {physicalBrasa=false}={}) {
+    this.physicalBrasa = physicalBrasa === true
     this.data = data
     this.send = dispatch
     this.time = 0
@@ -819,14 +820,18 @@ export class Game {
           }
         } else {
           const victim = actor.body
+          // Consume before dispatch: even an aliased projectile reference
+          // cannot damage or recoil the target again in this filter.
+          b.life = 0
+          const physical = this.physicalBrasa && b.kind === 'fire' && b.from === this.p
           const rupture = b.kind === 'fire' && this.effects.combine('rupture', victim, this.time)
           if (rupture) {
             this.sparks(victim, 'ice', 34)
             this.send('toast', 'Geada + Brasa · Ruptura')
           }
-          this.effects.apply(b.kind === 'holy' ? 'assist' : 'damage', victim, this.time,
+          this.effects.apply(b.kind === 'holy' ? 'assist' : physical ? 'brasa-impact' : 'damage', victim, this.time,
             { amount: b.damage * (rupture || 1) }, b.from,
-            { combo: rupture ? 'rupture' : b.kind === 'ice' ? 'return' : undefined })
+            { combo: rupture ? 'rupture' : b.kind === 'ice' ? 'return' : undefined, ...(physical ? {direction:{x:b.vx,z:b.vz}} : {}) })
           if (b.heavy) {
             this.sparks(b, 'fire', 60)
             this.fx('burst', 0.5, 1, b)
@@ -911,7 +916,12 @@ export class Game {
       const flow = this.field.drift(a, this.time, dt, this.climate.state.swell)
       a.x += flow.dx
       a.z += flow.dz
+      const recoiling = a.push?.impact === true
       if (a.push) shove(this, a, dt)
+      // During the opt-in physical impact the contact owns displacement.
+      // AI timers still advance; do not let a fresh walking intent cancel
+      // the short visible recoil before Rapier resolves its capsule sweep.
+      if (recoiling) continue
       if (a.pulling > 0) pullStep(this, a, dt)
       if (a.duel?.cast || a.duel?.run) continue
       if (a.stun > 0) {
