@@ -1,5 +1,5 @@
-// Offline real-game presentation comparison using the same fixed simulation
-// schedule/seed in old and new camera modes. Actual Game.hurt accepts hits;
+// Offline real-game cosmetic comparison using the same fixed simulation
+// schedule/seed with effects disabled or enabled; effective hit aim remains gameplay. Actual Game.hurt accepts hits;
 // renderer and Three camera are real. No wall-clock/FPS performance claim.
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'

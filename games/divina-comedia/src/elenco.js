@@ -207,6 +207,11 @@ export class Cast {
     pose.lookYaw = m.yaw
     pose.lookPitch = m.pitch || 0
     if (m === p) {
+      // The model's temporary combat pose follows the same effective aim as
+      // targeting/projectiles. Base actor heading and travel remain untouched.
+      const effective=this.game.effectiveAim?.()??m
+      pose.yaw=pose.lookYaw=effective.yaw
+      pose.pitch=pose.lookPitch=effective.pitch
       const heading = m.travel ?? m.yaw
       pose.stepRise =
         m.moving > 0.1
