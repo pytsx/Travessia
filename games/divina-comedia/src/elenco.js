@@ -4,6 +4,7 @@ import { model } from './personagens.js'
 import { waveCapacity } from './missao.js'
 import {rankReleaseActor,rankPulseActor} from './rank-vignette.js'
 
+const visualKey=m=>m.creatureVisualKey??m.kind
 // Each slot owns a complete rig and its instanced accessories. A detached
 // rig costs no matrix traversal, and can be reused by the next wave.
 export class Cast {
@@ -24,9 +25,9 @@ export class Cast {
   // fixed roster. Reserve before play so even a sudden camera turn is safe.
   preparation(g = this.game, reuse = false) {
     const jobs = [], available = new Map()
-    if(reuse)for(const slot of this.slots)available.set(slot.pose.kind,(available.get(slot.pose.kind)||0)+1)
+    if(reuse)for(const slot of this.slots)available.set(visualKey(slot.pose),(available.get(visualKey(slot.pose))||0)+1)
     const reserve = (m) => {
-      if(available.get(m.kind)>0){available.set(m.kind,available.get(m.kind)-1);return}
+      if(available.get(visualKey(m))>0){available.set(visualKey(m),available.get(visualKey(m))-1);return}
       jobs.push(() => {
         const slot = this.create(m)
         slot.actor = null
@@ -45,8 +46,8 @@ export class Cast {
     camera.lookAt(0, 1, 0)
     const seen = new Set()
     for (const slot of this.slots) {
-      if (slot.actor || seen.has(slot.pose.kind)) continue
-      seen.add(slot.pose.kind)
+      if (slot.actor || seen.has(visualKey(slot.pose))) continue
+      seen.add(visualKey(slot.pose))
       this.scene.add(slot.group)
       slot.group.updateMatrixWorld(true)
     }
@@ -110,7 +111,10 @@ export class Cast {
   restore() {
     // Restore detached actors before disposing shared level resources.
     this.hero.run.viewmodel?.dispose()
-    for (const s of this.slots) if (!s.group.parent) this.scene.add(s.group)
+    for (const s of this.slots) {
+      s.run.dispose?.()
+      if (!s.group.parent) this.scene.add(s.group)
+    }
   }
   draw(t, camera, outside, speaker, jaw, rankFrame=null) {
     const g = this.game
@@ -183,7 +187,7 @@ export class Cast {
       return
     }
     if (!slot) {
-      slot = this.slots.find((s) => !s.actor && s.pose.kind === m.kind)
+      slot = this.slots.find((s) => !s.actor && visualKey(s.pose) === visualKey(m))
       if (!slot) throw Error('Unreserved actor: ' + m.kind)
       slot.actor = m
       slot.last = -1
