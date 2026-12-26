@@ -33,7 +33,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     p.mana=100;p.wait=0
     if(!g.equip(id))throw Error('cannot equip real '+id+' gift')
     g.loadout.reset();p.charge=0
-    const view=lab.view,send=g.send,draw=view.draw,drawRank=view.drawRankVignette,events=[],captures=[],writes=[];let saves=0,finished=false,clicks=0
+    const view=lab.view,send=g.send,draw=view.draw,drawRank=view.drawRankVignette,releaseRank=g.releaseRank,events=[],captures=[],writes=[],releases=[];let saves=0,finished=false,clicks=0
     const canvas=document.querySelector('#world'), spells=g.data.spells
     const trusted=e=>{if(e.button===0&&e.isTrusted)clicks++};canvas.addEventListener('mousedown',trusted,true)
     g.send=(type,data)=>{if(type==='abilityRankChanged')events.push({...data});if(type==='save')saves++;return send.call(g,type,data)}
@@ -45,6 +45,13 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
         castRank:p.castRank,previewRank:view.cast.hero.pose.castRank,spells:g.data.spells,clicks,rank:g.book.rank(id),events:events.slice(),saves,
         camera:[...view.cam.position.toArray(),...view.cam.quaternion.toArray(),view.cam.fov],third:lab.settings.third,
         frame:r&&{elapsed:r.elapsed,lift:r.lift,gesture:r.gesture,active:r.gesturing,charge:r.charge,released:r.released,power:r.power},rankCamera:!!view.rankView,viewmodel:!!view.cast.hero.run.viewmodel?.active,worldHidden:view.cast.hero.group.getObjectByName('Humano').children.filter(o=>o.isSkinnedMesh).every(o=>o.layers.mask===0),outside:view.outside,previewVariant:view.cast.hero.pose.castVariant,effectShape:view.rankView?.effects?.shape??null,effectCount:view.rankView?.effects?.stats.count??0,eyeOffset:view.rankView?Math.hypot(view.rankView.camera.position.x-p.x,view.rankView.camera.position.z-p.z):null,previewY:view.cast.hero.pose.y}
+    }
+    // Observe the actual earned release, never inject a combat action.
+    // This exact boundary precedes resumed physics/mana regeneration.
+    g.releaseRank=function(id,rank){
+      const before=snapshot(),result=releaseRank.call(this,id,rank),after=snapshot()
+      releases.push({id,rank,result,before,after})
+      return result
     }
     function palms(){
       const hero=view.cast.hero,vm=hero.run.viewmodel,outside=!vm?.active
@@ -82,7 +89,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
       if(finished&&captures.length===5&&!lab.rankQueued&&g.data.spells===spells+2&&view.cast.hero.pose.castRank===2&&view.cast.hero.pose.cast>0)capture('06-rank2-gameplay')
       return result
     }
-    window.__rankProof={captures,writes,restore(){canvas.removeEventListener('mousedown',trusted,true);g.send=send;view.draw=draw;view.drawRankVignette=drawRank;delete window.__rankProof}}
+    window.__rankProof={captures,writes,releases,target,restore(){canvas.removeEventListener('mousedown',trusted,true);g.send=send;g.releaseRank=releaseRank;view.draw=draw;view.drawRankVignette=drawRank;delete window.__rankProof}}
     return {rank:g.book.rank(id),practice:g.book.profile.practice[id],targetId:target.id,targetHp:target.hp,third:lab.settings.third,spells}
   },{id,binding})
   assert.equal(setup.rank,1);assert.equal(setup.practice,7)
@@ -129,6 +136,16 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     assert.ok(wrists.every(([x,y,z])=>[x,y,z].every(Number.isFinite)&&Math.abs(x)<1.03&&Math.abs(y)<1.03&&z>-1&&z<1),'both actual native wrists inside first-person cinematic projection')
     assert.ok(Math.hypot(wrists[0][0]-wrists[1][0],wrists[0][1]-wrists[1][1])>.08,'both actual wrists visibly separated')
     assert.equal(resumed.frame,null);assert.equal(resumed.rankCamera,false);assert.equal(resumed.effectCount,0);assert.ok(resumed.time>lift.time);assert.equal(resumed.third,setup.third)
+    const releases=await page.evaluate(()=>__rankProof.releases)
+    assert.equal(releases.length,1,'one authoritative release')
+    const release=releases[0]
+    assert.equal(release.id,id);assert.equal(release.rank,2);assert.equal(release.result,true)
+    for(const key of ['time','mana','cooldown','castRank','spells','events','clicks'])assert.deepEqual(release.before[key],release.after[key],key+' changed by free rank release')
+    assert.equal(release.before.targetHp,lift.targetHp)
+    if(id==='ice')assert.ok(release.after.targetHp<release.before.targetHp,'actual charged area damage at resume')
+    else assert.equal(release.after.shots,release.before.shots+1,'one physical fire projectile at resume')
+    await page.waitForFunction(hp=>__rankProof.target.hp<hp,lift.targetHp,{polling:100,timeout:15000})
+    assert.equal(await page.evaluate(id=>lab.game.book.progress(id).earned,id),0,'demonstration damage cannot earn practice')
     // Wait for the actual game cooldown with no extra frame stepping, then
     // use a second trusted cast. Its real rig must select the learned rank.
     await page.waitForFunction(id=>!lab.rankQueued&&lab.game.book.remaining(id,lab.game.time)===0&&lab.game.p.mana>=26,id,{polling:100,timeout:90000})
@@ -138,7 +155,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     assert.equal(gameplay.state.clicks,2);assert.equal(gameplay.state.castRank,2);assert.equal(gameplay.state.previewRank,2)
     assert.equal(gameplay.state.events.length,1);assert.equal(gameplay.state.spells,setup.spells+2);assert.equal(gameplay.state.rankCamera,false)
     await page.evaluate(()=>Promise.all(__rankProof.writes))
-    console.log('Evolução real '+id+': '+(third?'3P→1P→3P':'1P→1P')+' · carga/release visual, rank 2, mundo congelado, seis quadros WebGL reais OK')
+    console.log('Evolução real '+id+': '+(third?'3P→1P→3P':'1P→1P')+' · carga/release real, rank 2, mundo congelado, seis quadros WebGL reais OK')
   }catch(error){
     // Retain observed frames on a failing browser without masking its gate.
     await Promise.race([page.evaluate(()=>Promise.all(window.__rankProof?.writes??[])).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,2000))])

@@ -24,7 +24,7 @@ import {
 } from '@travessia/engine'
 import { tactics, preparePower, releasePower } from './sombras.js'
 import { Loadout } from '@travessia/engine'
-import { slots, shove, unlockChapters, progression, castGift, gifts, pullStep } from './dons.js'
+import { slots, shove, unlockChapters, progression, castGift, releaseRankGift, gifts, pullStep } from './dons.js'
 import { Trial } from './provas.js'
 import { Mission, Waves } from './missao.js'
 import { newSeed } from './relevo.js'
@@ -104,6 +104,7 @@ export class Game {
   load(i) {
     this.disposeMotion()
     this.pendingStrike=null
+    this.rankReleases=new Map()
     this.effects = createCombat(this, gameSpec.combat)
     const s = this.data
     this.i = s.chapter = i
@@ -280,10 +281,19 @@ export class Game {
     this.save()
     if(progress.to){
       if(this.p.equipped===progress.id)this.p.equippedRank=progress.to
+      this.rankReleases.set(progress.id,progress.to)
       this.send('abilityRankChanged',progress)
     }
     return true
   }
+  releaseRank(id,rank){
+    if(this.mode!=='play'||this.rankReleases.get(id)!==rank)return false
+    // Consume before dispatch, including misses: no duplicated demo cast or
+    // progress from free damage, reflected projectiles or later protection.
+    this.rankReleases.delete(id)
+    return releaseRankGift(this,id,rank)
+  }
+  discardRankReleases(){this.rankReleases.clear()}
   tether(target, kind = 'pull', origin = null) {
     const link = {
       origin: origin ? { x: origin.x, y: this.eye(origin) - 0.3, z: origin.z } : null,
