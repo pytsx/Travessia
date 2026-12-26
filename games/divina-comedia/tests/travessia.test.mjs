@@ -12,6 +12,7 @@ for (const origin of ['fire', 'ice', 'pull'])
     const s = fresh('Flora')
     s.origin = origin
     s.seeds = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i, 234890 + i]))
+    const attacks = new Set()
     let conversation,
       wins = 0,
       frames = 0
@@ -28,6 +29,9 @@ for (const origin of ['fire', 'ice', 'pull'])
       for (let tick = 0; tick < 60 * 180; tick++) {
         frames++
         const p = g.p
+        const boss = g.boss
+        if (boss?.duel.turn) attacks.add(boss.kind + boss.phase)
+        if (boss?.duel.rings[1]?.passed) attacks.add('segunda onda')
         if (g.mode === 'outro') break
         if (g.mode === 'talk') {
           assert.ok(conversation.answers[0].choice)
@@ -110,6 +114,11 @@ for (const origin of ['fire', 'ice', 'pull'])
       wins++
       g.advance()
     }
+    // Sustained ordinary attacks must leave time for each signature and both waves.
+    assert.deepEqual(
+      [...attacks],
+      ['Carcereiro1', 'Carcereiro2', 'Carcereiro3', 'segunda onda', 'Eco1', 'Eco2', 'Eco3'],
+    )
     assert.equal(wins, 8)
     assert.ok(s.done)
     assert.ok(s.kills + s.assists > 0)

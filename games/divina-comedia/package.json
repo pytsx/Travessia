@@ -1,6 +1,6 @@
 {
   "name": "divina-comedia",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "dependencies": {
     "@travessia/engine": "^1.9.0",
     "@diffusionstudio/piper-wasm": "1.0.0",

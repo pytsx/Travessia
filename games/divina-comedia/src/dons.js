@@ -209,7 +209,7 @@ export function castGift(g, id, heavy = false) {
           const hp = m.hp
           g.tether(m, id, id === 'bolt' ? previous : null)
           previous = m
-          g.damage(m, r.damage * (i ? 0.72 : 1), 'magia')
+          g.damage(m, r.damage * (i ? 0.72 : 1), 'magia', chain ? 'conduction' : undefined)
           if (id === 'drain') p.hp = Math.min(p.max, p.hp + (hp - m.hp) * 0.5)
           else m.stun = Math.max(m.stun, 0.4)
           const from = id === 'bolt' ? m : p
@@ -257,6 +257,8 @@ export function castGift(g, id, heavy = false) {
     if (heavy) g.send('toast', 'Sem alvo ao alcance')
     return
   }
+  const duel = g.boss?.duel
+  if (duel?.started && !duel.frost) duel.reprise = id
   p.mana = Math.max(0, p.mana - spec.cost)
   p.heavy = heavy
   if (heavy) {

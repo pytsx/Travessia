@@ -37,8 +37,8 @@ test('Ataques, aparo na janela inicial, resistência e segunda fase', () => {
   g.load(6)
   const boss = g.boss
   g.damage(boss, 100, 'espada')
-  assert.equal(boss.hp, 537)
-  g.damage(boss, 280, 'magia')
+  assert.equal(boss.hp, boss.max - 23)
+  g.damage(boss, boss.max / 3, 'magia')
   assert.equal(boss.phase, 2)
 })
 test('Nenhum alvo obrigatório bloqueado. Colisão com deslocamento rápido', () => {
@@ -67,7 +67,11 @@ test('Percurso das oito regiões com portões, diálogos e escolhas', () => {
       perform(g)
       assert.ok(point.taken)
     }
-    if (g.mission.duel) g.damage(g.boss, 5000, 'magia')
+    if (g.mission.duel)
+      for (let phase = 1; phase <= 3; phase++) {
+        assert.equal(g.boss.phase, phase)
+        g.damage(g.boss, 5000, 'magia')
+      }
     if (g.questNPC) {
       Object.assign(g.p, { x: g.questNPC.x, z: g.questNPC.z })
       g.use()

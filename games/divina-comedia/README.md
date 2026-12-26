@@ -7,7 +7,7 @@ Você acorda perdido numa selva. Na margem do Aqueronte, o barqueiro escuta duas
 
 Jogo curto de fantasia em primeira pessoa para teclado e mouse. A travessia condensa o poema de Dante Alighieri em oito capítulos. O [estudo literário e roteiro](docs/campanha.md) indica os cantos que inspiraram cada região e as liberdades da adaptação.
 
-## A campanha na versão 1.17
+## A campanha na versão 1.18
 
 Escolha um único dom ao iniciar uma campanha. Brasa ataca de longe, Geada congela o grupo e Laço traz um inimigo para o alcance da espada. Os dois outros chegam no Aqueronte e no Vendaval, na ordem Brasa, Geada e Laço, pulando a sua escolha. Cócito concede Alento, as Sete Marcas concedem Raio, o Éden concede Véu, as Esferas concedem Vendaval e o Empíreo concede Eclipse.
 
@@ -17,7 +17,19 @@ Os oito mapas seguem o mesmo contrato de missão em [missao.js](src/missao.js). 
 
 Os reforços só aparecem durante o jogo ativo, com a primeira onda prevista para três segundos após a abertura. Conforme as etapas avançam, o intervalo cai de 12 para 4 segundos e as ondas crescem de um para até três inimigos. Avançar antecipa a próxima onda. O limite simultâneo cresce de dois até o máximo de sete. Os inimigos comuns voltam mesmo se você limpar a área.
 
-Em Cócito, quebre três correntes e derrote o Carcereiro. Nas Esferas, sintonize quatro esferas e derrote o Eco. Os reforços continuam nas duas fases do combate. Quando a missão termina, as sombras restantes e seus ataques desaparecem. Retomar o capítulo preserva as etapas completas. O modo livre mantém os encontros fixos e o atlas desbloqueado.
+Em Cócito, quebre três correntes e derrote o Carcereiro. Nas Esferas, sintonize quatro esferas e derrote o Eco. Os reforços continuam nas três fases de cada combate. Quando a missão termina, as sombras restantes e seus ataques desaparecem. Retomar o capítulo preserva as etapas completas. O modo livre mantém os encontros fixos e o atlas desbloqueado.
+
+## Duelos
+
+A barra tem três segmentos. A cada virada, o chefe cancela os ataques anteriores e muda de estratégia. O dano excedente de um golpe não atravessa a divisão. A barra dourada marca uma abertura de 45% de dano extra. Os objetos de ouro aparecem na segunda e na terceira fase, com um uso por objeto em cada fase. Aproxime-se e pressione **E**.
+
+| Fase | Carcereiro do gelo · Cócito | Eco · Esferas |
+| --- | --- | --- |
+| I | Saia das fissuras azuis antes que o gelo quebre. Use Geada (3) perto dele e acerte Brasa (2) antes do degelo. | O Eco resiste à sua preferência entre espada e magia e aprende com seus golpes. Alterne os ataques. O nome do dom copiado aparece na preparação. |
+| II | A couraça absorve 52% do dano. Feche um grilhão para dissipar as ondas e congelar o chefe por 3,5 s. Aproveite para acertar Brasa. | Inverta um espelho para cancelar a cópia e ferir o Eco. Nas próximas salvas ele dispara contra o chefe se houver linha de visão. |
+| III | Duas ondas partem do mesmo ponto. Pule com Espaço e esquive com C. O grilhão ou a ruptura também interrompem as ondas. | Saia da marca violeta, evite o leque e use Laço (4) seguido de Raio (7) para romper a defesa. Outra opção é devolver o projétil com um aparo perfeito de espada ou Véu carregado. |
+
+O Eco guarda o último dom lançado com sucesso quando começa a preparar o ataque. Trocar de slot durante a preparação não altera essa salva. Brasa abre um leque, Geada desacelera, Laço atrai, Vendaval empurra, Raio drena energia e Alento cura o Eco dentro da fase atual. As cópias de Véu ou Eclipse consomem mana. No modo livre, escolha Cócito ou Esferas no atlas para treinar sem cumprir as etapas da campanha.
 
 ## Jogar no Windows
 

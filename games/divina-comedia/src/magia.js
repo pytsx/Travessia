@@ -88,6 +88,99 @@ export function magicEffects(scene, hero, quality) {
       point(b, r * 0.19, c, intensity)
     }
   }
+  // All six stages share the existing spell batch and its depth test.
+  function duelFX(g, m, t, camera) {
+    const d = m.duel,
+      exposed = d.exposed > g.time
+    const tint = exposed ? holy : d.frost ? ice : palette.ward
+    const pulse = 0.5 + 0.5 * Math.sin(4 * t)
+    side.setFromMatrixColumn(camera.matrixWorld, 0)
+    up.set(0, 1, 0)
+    axis.set(m.x, g.eye(m) + 0.95, m.z)
+    const charge = d.pending ? Math.max(0, (d.pending.at - g.time) / 1.42) : 0
+    if (d.frost) {
+      // The crown separates into more spires with every fracture.
+      const n = 4 + m.phase * 2
+      for (let i = 0; i < n; i++) {
+        const w = t * 0.65 + (i * tau) / n
+        a.set(Math.sin(w) * 0.58, 0, Math.cos(w) * 0.58).add(axis)
+        b.copy(a).addScaledVector(up, (i % 2 ? 0.25 : 0.54) + pulse * 0.08)
+        b.x += Math.sin(w) * 0.24
+        b.z += Math.cos(w) * 0.24
+        segment(a, b, 0.066, tint, 0.86)
+        point(b, 0.17, white, 0.92)
+      }
+      for (const wave of d.rings) {
+        if (g.time < wave.at) {
+          center.set(wave.x, ground(g.field, wave.x, wave.z) + 0.22, wave.z)
+          dir.set(1, 0, 0)
+          tail.set(0, 0, 1)
+          arc(center, dir, tail, 0.58 + (wave.at - g.time) * 0.63, t, tau, 36, 0.06, ice, 0.8)
+          continue
+        }
+        const n = 24 + Math.floor(wave.r * 4)
+        for (let j = 0; j <= n; j++) {
+          const w = (j * tau) / n
+          b.set(wave.x + Math.sin(w) * wave.r, 0, wave.z + Math.cos(w) * wave.r)
+          b.y = ground(g.field, b.x, b.z) + 0.18
+          if (j) segment(a, b, 0.135, ice, 0.99)
+          if (j % 2 === 0) {
+            tail.copy(b)
+            tail.y += 0.18 + 0.23 * Math.abs(Math.sin(17 * w - t * 6))
+            segment(b, tail, 0.052, white, 0.85)
+          }
+          a.copy(b)
+        }
+      }
+    } else {
+      for (let i = 0; i < m.phase; i++) {
+        const w = t * (i % 2 ? -1 : 1)
+        arc(axis, side, up, 0.64 + i * 0.18, w, 5.35, 32, 0.033, tint, 0.82)
+      }
+      if (d.pending) {
+        arc(axis, side, up, 0.31 + charge * 1.3, -t, tau, 36, 0.07, white, 0.94)
+        point(axis, 1.6 - charge, palette[d.pending.mark], 0.94)
+      }
+    }
+    for (const node of d.nodes) {
+      if (d.frost && node.used && !exposed) continue
+      const c = node.used ? ice : holy
+      center.set(node.x, ground(g.field, node.x, node.z) + 0.12, node.z)
+      dir.set(1, 0, 0)
+      tail.set(0, 0, 1)
+      arc(center, dir, tail, 0.83, t, tau, 32, 0.048, c, 0.9)
+      a.copy(center)
+      center.y += 1.17 + pulse * 0.12
+      segment(a, center, 0.024, c, 0.53)
+      point(center, 0.86, c, 0.58)
+      if (d.frost) {
+        // Interlocking links become taut when the player springs the trap.
+        for (let k = -1; k <= 1; k++) {
+          tail.copy(center).addScaledVector(up, k * 0.38)
+          dir.copy(side).multiplyScalar(k === 0 ? 0.6 : 1)
+          arc(tail, dir, up, 0.29, t, tau, 16, 0.054, c, 0.95)
+        }
+      } else {
+        for (const s of [-1, 1]) {
+          a.copy(center).addScaledVector(up, s * 0.83)
+          for (const h of [-1, 1]) {
+            b.copy(center).addScaledVector(side, h * 0.58)
+            segment(a, b, 0.047, c, 0.96)
+          }
+          point(a, 0.25, white, 0.95)
+        }
+        arc(center, side, up, 0.35, t, tau, 28, 0.04, node.used ? holy : palette.ward, 0.97)
+        if (d.pending && !node.used) point(center, 1.48 - charge, palette[d.pending.mark], 1)
+      }
+      tail.set(m.x, g.eye(m) - 0.39, m.z)
+      if (g.canSee(node, m)) {
+        const active = node.used && exposed
+        segment(center, tail, active ? 0.047 : 0.014, c, active ? 0.9 : 0.34)
+        a.copy(center).lerp(tail, node.used ? t % 1 : 1 - (t % 1))
+        point(a, 0.25, c, 0.9)
+      }
+    }
+  }
   function weapon(g, camera, t, dt) {
     const player = g.p
     if (!player.hp || !hero.parent) {
@@ -172,7 +265,9 @@ export function magicEffects(scene, hero, quality) {
   }
   function projectile(shot, t, distance, rich, player, energy) {
     const c =
-      shot.kind === 'enemy' && shot.from?.tint ? palette[shot.from.tint] : palette[shot.kind]
+      shot.kind === 'enemy' && shot.from?.tint
+        ? palette[shot.tint || shot.from.tint]
+        : palette[shot.kind]
     dir.set(shot.vx, shot.vy, shot.vz).normalize()
     const age = 3.5 - shot.life
     const own = shot.from === player && shot.kind === 'fire'
@@ -302,6 +397,7 @@ export function magicEffects(scene, hero, quality) {
         if (Math.hypot(m.x - g.p.x, m.z - g.p.z) < 6) segment(center, hand, 0.019, holy, 0.7)
       }
       for (const m of g.mobs) {
+        if (m.hp > 0 && m.duel?.started) duelFX(g, m, t, camera)
         if (m.hp > 0 && m.aegis > g.time) {
           center.set(m.x, g.eye(m) - 0.44, m.z)
           side.set(1, 0, 0)
