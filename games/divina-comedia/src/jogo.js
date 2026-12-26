@@ -449,14 +449,16 @@ export class Game {
       p.hp = Math.min(p.max, p.hp + 42)
       p.healCD = 8
       p.mana -= 36
-      p.cast = 0.45
+      p.castKind = 'holy'
+      p.cast = p.castDuration = 0.45
       this.sparks(p, 'holy', 40)
       this.fx('bell')
     }
     if (cmd === 'ice' && p.iceCD <= 0 && p.mana >= 29) {
       p.iceCD = 4
       p.mana -= 29
-      p.cast = 0.46
+      p.castKind = 'ice'
+      p.cast = p.castDuration = 0.46
       this.data.spells++
       this.fx('ice')
       this.send('nova', p)
@@ -470,7 +472,8 @@ export class Game {
     }
     if (cmd === 'fire' && p.wait <= 0 && p.mana >= 12) {
       p.wait = 0.4
-      p.cast = 0.33
+      p.castKind = 'fire'
+      p.cast = p.castDuration = 0.33
       p.mana -= 12
       this.data.spells++
       const target = this.aim(38, 0.135, true)
@@ -484,7 +487,7 @@ export class Game {
     if (p.wait <= 0 && !p.shield) {
       this.data.blades++
       p.combo = p.swing > -0.48 ? (p.combo + 1) % 3 : 0
-      p.swing = 0.39
+      p.swing = p.swingDuration = 0.39
       p.wait = p.combo === 2 ? 0.56 : 0.4
       if (
         this.crate?.strength &&
@@ -600,7 +603,7 @@ export class Game {
         p.mana = 100
         this.say(this.guide.face === 1 ? 'b9' : 'v12')
         this.send('toast', 'Aparo perfeito')
-        return
+        return true
       }
       p.energy = Math.max(0, p.energy - 19)
       amount *= 0.13
@@ -660,8 +663,25 @@ export class Game {
         return false
       }
       if (actor) {
-        if (hostile) this.hurt(b.from, b.damage)
-        else this.damage(actor.body, b.damage, b.kind === 'holy' ? 'guia' : 'magia')
+        if (hostile) {
+          if (this.hurt(b.from, b.damage)) {
+            // Reuse the intercepted projectile. The return path still collides
+            // with scenery and can be dodged after the instant of the parry.
+            const source = b.from
+            b.from = this.p
+            b.kind = 'ice'
+            b.life = 3.5
+            const dx = source.x - b.x,
+              dy = this.eye(source) - 0.29 - b.y,
+              dz = source.z - b.z
+            const speed = 23 / Math.max(0.01, Math.hypot(dx, dy, dz))
+            b.vx = dx * speed
+            b.vy = dy * speed
+            b.vz = dz * speed
+            this.sparks(b, 'ice', 28)
+            return true
+          }
+        } else this.damage(actor.body, b.damage, b.kind === 'holy' ? 'guia' : 'magia')
         this.sparks(b, b.kind)
         return false
       }

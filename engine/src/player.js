@@ -9,7 +9,7 @@ export class PlayerView {
     this.reset()
   }
   reset() {
-    this.yaw = this.pitch = this.zoom = 0
+    this.yaw = this.pitch = this.zoom = this.stride = 0
     this.shoulder = this.side
     this.free = this.aim = false
   }
@@ -32,6 +32,13 @@ export class PlayerView {
     this.free = !!free && !aim
     this.zoom = ease(this.zoom, +this.aim, 15, dt)
     this.shoulder = ease(this.shoulder, this.side, 14, dt)
+  }
+  // When looking over the chest, follow the forward lean of the running
+  // pose without transmitting individual footfalls to the camera.
+  eyeOffset(pitch, speed, dt) {
+    this.stride = ease(this.stride, clamp((speed - 1) / 3.2, 0, 1), 6, dt)
+    const down = clamp((-pitch - 0.65) / 0.84, 0, 1)
+    return Math.max(0, -pitch) * 0.238 + down * down * (3 - 2 * down) * (0.035 + 0.12 * this.stride)
   }
   distance(speed) {
     return 3.36 + clamp(speed - 3, 0, 5) * 0.16 - this.zoom * 1.65

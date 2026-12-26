@@ -54,7 +54,7 @@ A câmera seleciona três níveis de detalhe das árvores e arbustos e dois para
 | W A S D · mouse ou setas | Andar e olhar |
 | Shift · Espaço | Correr e pular |
 | Botão esquerdo ou J | Combinar golpes de espada e recuperar magia |
-| Botão direito ou K | Defender. Comece a defesa pouco antes do impacto para aparar |
+| Botão direito ou K | Defender. Comece a defesa pouco antes do impacto para aparar e devolver projéteis ao atacante |
 | F | Disparar uma chama. Segure para repetir |
 | Q | Congelar inimigos próximos |
 | R | Curar com magia |
@@ -105,6 +105,7 @@ A suíte de lógica percorre os oito capítulos a pé, simula combates, testa os
 | src/jogo.js | Simulação, combate, navegação e objetivos |
 | src/corpo.js · ../../engine/tools/atores.mjs | Esqueletos, figurinos, animações, ajuste dos pés e conversão das malhas |
 | src/arte.js · src/cenarios.js · src/personagens.js · src/render.js | Modelos, materiais, instâncias, animações e câmera |
+| src/magia.js · src/luminares.js · src/ourivesaria.js | Feitiços e impactos, braseiros e cidadela, espada e braçadeiras |
 | src/audio.js · src/falas.js · src/voz.worker.js | Trilha, efeitos, falas e síntese offline |
 | src/main.js · src/index.html · src/game.css | Interface, entradas e cenas |
 | build.mjs · ../../tools/build.mjs | Empacotamento do HTML autônomo |
@@ -113,5 +114,9 @@ Os avisos de terceiros estão em [docs/licencas](docs/licencas), nas [licenças 
 
 
 ## Medir o custo da simulação
+
+Para estressar a renderização do combate, execute `npm run stress:magia` na raiz do repositório. Use `CHROME_BIN` para selecionar o Chrome quando necessário. O teste abre uma campanha offline em 1280 × 720, fixa a semente 234890 e a escala de renderização, e desenha 0, 12, 48, 128, 512 e novamente 0 projéteis. A cada etapa descarta 30 quadros de aquecimento e mede 90 intervalos. As trajetórias são sintéticas, sem o custo de IA e colisões. Nas rajadas mais densas, o jogo reduz o brilho e omite as espirais secundárias.
+
+As capturas e o relatório ficam em `output/magia/`. O relatório mostra FPS, intervalos de quadro, quadros acima de 50 ms, tempo de CPU de desenho, chamadas, triângulos, heap JS, programas e uso do lote. O teste falha se houver erros de página ou WebGL, transformações inválidas no jogador, descarte por falta de capacidade ou crescimento na contagem final de geometrias.
 
 Execute `node tools/desempenho.mjs . 2` e repita substituindo o ponto pelo caminho de uma cópia da versão anterior. O segundo argumento seleciona o mapa de 0 a 7. O teste usa o modo livre para comparar os mesmos encontros, semente 234890 e sete medições após aquecimento. Mostra a mediana do tempo de CPU por operação em microssegundos. O reinício usa o mapa já carregado. As medições excluem renderização, áudio e interface e não representam o FPS do jogo.

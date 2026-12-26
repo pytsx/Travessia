@@ -8,6 +8,7 @@ import {
   pointLightVolumes,
   hullGeometry,
 } from '@travessia/engine/graphics'
+import { braziers, skyline } from './luminares.js'
 import { skyDome } from './ceu.js'
 import { flora } from './flora.js'
 import { landscape } from './paisagem.js'
@@ -146,25 +147,20 @@ export function makeLevel(scene, a, game, quality) {
       mesh(p, 'rod', dark, 0, 0.9, 0, 0.14, 1.8, 0.14)
       mesh(p, 'limb', brass, 0, 1.78, 0, 0.46, 0.48, 0.46).rotation.z = PI
       mesh(p, 'rod', brass, 0, 0.18, 0, 0.45, 0.36, 0.45)
-      const flameMesh = group(scene, x, y + 2.26, z)
-      for (let j = 0; j < 5; j++) {
-        const o = mesh(
-          flameMesh,
-          'spike',
-          j % 2 ? fire : '!#fff9d3',
-          Math.sin(j * 4.94) * 0.109,
-          0.15,
-          Math.cos(j * 4.94) * 0.097,
-          0.132,
-          0.7 + rng() * 0.83,
-          0.127,
-        )
-        o.rotation.z = (rng() - 0.5) * 0.49
+      for (const y of [1.54, 1.94, 2])
+        mesh(p, 'rod', brass, 0, y, 0, y < 1.7 ? 0.32 : 0.465, 0.033, y < 1.7 ? 0.32 : 0.465)
+      for (let j = 0; j < 8; j++) {
+        const angle = (j * PI) / 4
+        const x = Math.cos(angle),
+          z = Math.sin(angle)
+        beam(p, [x * 0.3, 1.57, z * 0.3], [x * 0.54, 2.17, z * 0.54], 0.048, brass, 'spike')
       }
       const halo = a.glow(scene, flame, x, y + 2.34, z, 4.2, 0.85)
-      fires.push({ x, y: y + 2.2, z, flameMesh, halo })
+      fires.push({ x, y: y + 2.2, z, halo })
     }
   }
+  const flicker = braziers(scene, fires, flame)
+  skyline(scene, game, fog, flame)
   const door = group(env, 0, ground(game.field, 0, exit.z), exit.z)
   if (i === 1 || i === 5 || i === 7) {
     for (const s of [-1, 1]) col(group(door, 2.96 * s, 0, 0), i === 7 ? 3.8 : 5.35, 0.77)
@@ -517,17 +513,17 @@ export function makeLevel(scene, a, game, quality) {
     }
     glow.position.copy(camera.position)
     glow.position.y -= 0.42
+    flicker(t)
     for (const f of fires) {
       f.dist = (camera.position.x - f.x) ** 2 + (camera.position.z - f.z) ** 2
-      f.flameMesh.rotation.y = t * 2.4 + f.z
-      f.flameMesh.scale.y = 0.67 + Math.sin(t * 9 + f.x) * 0.115 + Math.sin(t * 21 + f.z) * 0.082
-      f.halo.material.opacity = 0.64 + 0.28 * f.flameMesh.scale.y
+      f.intensity = 0.67 + Math.sin(t * 9 + f.x) * 0.115 + Math.sin(t * 21 + f.z) * 0.082
+      f.halo.material.opacity = 0.64 + 0.28 * f.intensity
     }
     const sorted = fires.sort((a, b) => a.dist - b.dist)
     lights.forEach((l, j) => {
       const f = sorted[j]
       l.position.set(f.x, f.y, f.z)
-      l.intensity = 11 + f.flameMesh.scale.y * 5
+      l.intensity = 11 + f.intensity * 5
     })
     const changed = volumes.update()
     monitor.mark('cenário')

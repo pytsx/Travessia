@@ -1,10 +1,11 @@
 import * as T from '@travessia/engine/three'
+import { vambrace } from './ourivesaria.js'
 import { group, PI } from './arte.js'
 import { mergeGeometries } from '@travessia/engine/three'
 import { clamp, ground } from './mundo.js'
 import {
   humanRig,
-  eyeHands,
+  playerGestures,
   eyeDrawRange,
   upperBody,
   poseLayer,
@@ -21,6 +22,7 @@ function motion(root, m, clips, bones, sole, region, shadows, hands) {
     feet = footPlacement(bones)
   const upper = upperBody(bones),
     secondary = poseLayer(bones)
+  const gestures = m.kind === 'player' && playerGestures(bones, clips)
   const sample = new T.Vector3()
   const scale = m.boss ? 2.03 : 1
   const floor = (x, z) => ground(region, x, z) + (m.support || 0)
@@ -69,13 +71,14 @@ function motion(root, m, clips, bones, sole, region, shadows, hands) {
     const amount = 1 - Math.exp(-dt * (dead || wind || active || m.hurt > 0 ? 24 : 10))
     clock += dt
     if (key === 'talk') talk += dt
-    const walking = key === 'walk' || key === 'run'
+    const gesture = player && (key === 'attack' || key === 'cast' || key === 'guard')
+    const walking = key === 'walk' || key === 'run' || (gesture && speed > 0.1)
     const grounded = !dead && !(m.y > 0) && !(m.dash > 0) && !m.deck
     const reset = gait.update(dt, m, scale, PI - root.parent.rotation.y)
     if (reset || !grounded) feet.reset()
     if (reset || (!walking && !dead) || (dead && m.fall >= 1.12)) secondary.reset()
     for (const [id, action] of entries) {
-      const target = walking ? gait.weight(id) : Number(id === key)
+      const target = walking ? gait.weight(id) : Number(id === (gesture ? 'idle' : key))
       action.weight = T.MathUtils.lerp(action.weight, target, amount)
       action.enabled = action.weight > 0.0001
       if (!action.enabled) continue
@@ -92,9 +95,7 @@ function motion(root, m, clips, bones, sole, region, shadows, hands) {
               : id === 'hit'
                 ? 1 - m.hurt / 0.33
                 : id === 'cast'
-                  ? player
-                    ? 1 - m.cast / 0.46
-                    : 1 - m.swing / (friend ? 0.48 : 0.38)
+                  ? 1 - m.swing / (friend ? 0.48 : 0.38)
                   : wind
                     ? 0.273 * phase
                     : 0.273 + 0.727 * (1 - m.swing / 0.38)
@@ -161,16 +162,18 @@ function motion(root, m, clips, bones, sole, region, shadows, hands) {
         expression,
       )
       if (armMotion > 0.001) upper.sway(clock, gait, armMotion)
-      if (camera)
-        eyeHands(upper, camera, {
+      if (player) {
+        gestures(dt, gait, {
+          camera,
           armed: true,
-          guard: Number(!!m.shield),
-          swing: m.swing > 0 ? Math.sin(Math.PI * clamp((0.39 - m.swing) / 0.39, 0, 1)) : 0,
-          cast: Math.sin(Math.max(0, m.cast) * 7),
-          bob: Math.sin(m.cycle) * Math.min(0.025, m.moving * 0.005),
+          guard: !!m.shield,
+          attackPhase: m.swing > 0 ? 1 - m.swing / (m.swingDuration || 0.39) : 0,
+          castPhase: m.cast > 0 ? 1 - m.cast / (m.castDuration || 0.46) : 0,
+          pitch: m.pitch,
+          yaw: PI - root.parent.rotation.y - (m.yaw ?? PI),
         })
+      }
       hands.pose(upper)
-      if (player) upper.grip('l', 0.32 - 0.25 * clamp((m.cast || 0) / 0.46, 0, 1))
     }
     if (dead) secondary.fall(dt, floor, T.MathUtils.smoothstep(1 - m.fall / 1.12, 0.08, 0.7), scale)
     root.userData.action = key
@@ -188,14 +191,13 @@ export function outfit(a, parent, m, id, robe, trim, region) {
   // Only enemies have immutable draw ranges. Keep skeletons and cloth per actor.
   const cache = (a.skinsByRobe ??= new Map())
   const saved = enemy && cache.get(robe)
-  let fabric
   if (saved) {
     for (const part of saved) bindHumanMesh(root, skeleton, part)
   } else {
     const palette = [robe, '#412a22', dark, enemy ? '#4d525e' : robe].map((c) =>
       new T.Color(c).multiplyScalar(2.45),
     )
-    bodyMesh(root, skeleton, source, {
+    const body = bodyMesh(root, skeleton, source, {
       map: a.tex.armor[0],
       omit: (x, y) => y > (enemy ? 0.72 : woman ? 0.52 : 0.63) && y < 1.01,
       color: (x, y) =>
@@ -209,9 +211,12 @@ export function outfit(a, parent, m, id, robe, trim, region) {
                 : 0
         ],
     })
-    // Tailor the tunic in the same bind pose as the underlying body. Each ring
-    // has its own widths, depth, overlap, pleating and spinal or leg weights.
-    fabric = a.mat(robe).clone()
+    // Crop only the underlying neck and head. Keep complete garment rings
+    // and sleeves when the eye camera looks down over the shoulders.
+    if (m.kind === 'player') body.geometry.userData.lower = eyeDrawRange(body, 1.52 + offset).body
+
+    // Tailor the tunic in the same bind pose as the underlying body.
+    const fabric = a.mat(robe).clone()
     const gold = a.mat(trim).clone(),
       belt = a.mat('#38251f').clone()
     const lining = a
@@ -220,7 +225,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     for (const mat of [fabric, gold, belt, lining]) mat.side = T.DoubleSide
     const width = woman ? 0.88 : 1
     const joint = (name) => list.indexOf(bones[name])
-    function sew(mat, rows, arc = PI, centre = 0, pleat = 0.005) {
+    function sew(mat, rows, arc = PI, centre = 0, pleat = 0.005, closeTop = false) {
       const xyz = [],
         idx = [],
         uv = [],
@@ -245,7 +250,9 @@ export function outfit(a, parent, m, id, robe, trim, region) {
             [1.09, 'spine_01'],
             [1.23, 'spine_02'],
             [1.4, 'spine_03'],
-            [1.65, 'neck_01'],
+            // The mantle rests on the shoulders. Keep it out of the neck's
+            // nod as the player looks down through the collar.
+            [1.65, m.kind === 'player' ? 'spine_03' : 'neck_01'],
           ]
           const j = Math.max(
             1,
@@ -265,6 +272,17 @@ export function outfit(a, parent, m, id, robe, trim, region) {
           const k = r * (N + 1) + i
           if (i && r) idx.push(k - N - 2, k - N - 1, k, k - N - 2, k, k - 1)
         }
+      }
+      if (closeTop) {
+        // The eye pass hides the head. Line the inside of the collar so a
+        // stride cannot expose the hollow mesh through the neck opening.
+        const center = xyz.length / 3
+        const [y, , , z] = rows.at(-1)
+        xyz.push(0, y + offset - 0.031, z)
+        uv.push(0.5, (y - 0.3) * 0.7)
+        ji.push(joint('spine_03'), 0, 0, 0)
+        wt.push(1, 0, 0, 0)
+        for (let i = center - N - 1; i < center - 1; i++) idx.push(i, i + 1, center)
       }
       return skin(root, skeleton, xyz, ji, wt, idx, uv, mat)
     }
@@ -368,6 +386,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
       PI,
       0,
       0.004,
+      m.kind === 'player',
     )
     sew(
       lining,
@@ -425,16 +444,19 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     const foot = mount('foot_' + side, sign * 0.113, 0.048, -0.001)
     mesh(foot, 'ball', '#38251f', 0, 0, 0, 0.065, 0.055, 0.148)
     mesh(foot, 'ball', '#201b20', 0, -0.032, 0, 0.069, 0.021, 0.151)
-    const cuff = mount(
-      'lowerarm_' + side,
-      sign * (woman ? 0.525 : 0.589),
-      1.455 + offset,
-      woman ? -0.055 : -0.069,
-    )
-    cuff.name = 'Braçadeira'
-    cuff.rotateZ(PI / 2)
-    mesh(cuff, 'rod', '#38251f', 0, 0, 0, 0.061, 0.155, 0.061)
-    for (const h of [-0.075, 0.058, 0.074]) mesh(cuff, 'rod', trim, 0, h, 0, 0.064, 0.009, 0.064)
+    if (m.kind === 'player') vambrace(a, bones['lowerarm_' + side], bones['hand_' + side], side)
+    else {
+      const cuff = mount(
+        'lowerarm_' + side,
+        sign * (woman ? 0.525 : 0.589),
+        1.455 + offset,
+        woman ? -0.055 : -0.069,
+      )
+      cuff.name = 'Braçadeira'
+      cuff.rotateZ(PI / 2)
+      mesh(cuff, 'rod', '#38251f', 0, 0, 0, 0.061, 0.155, 0.061)
+      for (const h of [-0.075, 0.058, 0.074]) mesh(cuff, 'rod', trim, 0, h, 0, 0.064, 0.009, 0.064)
+    }
     const boot = mount('calf_' + side, sign * 0.114, 0.397, -0.057)
     mesh(boot, 'rod', '#38251f', 0, 0, 0, 0.092, 0.064, 0.098)
     mesh(boot, 'rod', trim, 0, 0.026, 0, 0.093, 0.009, 0.099)
@@ -472,8 +494,5 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     return { side, foot: bones['foot_' + side], shade }
   })
   const run = motion(root, m, clips, bones, sole, region, shadows, hands)
-  if (m.kind === 'player')
-    for (const part of root.children.filter((o) => o.isSkinnedMesh))
-      part.geometry.userData.lower = eyeDrawRange(part, part.material === fabric ? 1.46 : 1.14).body
   return { run, head, back, bones, hands }
 }

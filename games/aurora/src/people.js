@@ -129,7 +129,7 @@ export async function cityPeople(scene, floor) {
       sole.scale.set(0.076, 0.025, 0.169)
       foot.add(sole)
     }
-    const motion = landMotion(rig, data.clips, floor)
+    const motion = landMotion(rig, data.clips, floor, outfit === courier)
     const eyeMeshes =
       outfit === courier
         ? rig.root.children.filter((o) => o.isSkinnedMesh).map((o) => [o, eyeDrawRange(o, 1.14)])

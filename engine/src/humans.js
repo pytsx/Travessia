@@ -9,7 +9,8 @@ import { canvas, group } from './meshes.js'
 import { clamp } from './physics.js'
 import { Gait, footPlacement } from './locomotion.js'
 import { upperBody, palmOffset } from './upper-body.js'
-export { castURI }
+import { playerGestures } from './gestures.js'
+export { castURI, playerGestures }
 export const aquaticActors = () => actors(water)
 export async function portraitTextures() {
   const img = new Image()
@@ -394,39 +395,11 @@ export function eyeDrawRange(mesh, torsoHeight) {
   return { arms: arms.length, body: arms.length + lower.length }
 }
 
-const eyePoint = new T.Vector3(),
-  eyeWrist = new T.Quaternion(),
-  eyeEuler = new T.Euler()
-export function eyeHands(
-  upper,
-  camera,
-  { swing = 0, guard = 0, cast = 0, bob = 0, armed = false, driving = false } = {},
-) {
-  for (const side of ['l', 'r']) {
-    const right = side === 'r',
-      sign = right ? 1 : -1
-    eyePoint
-      .set(
-        sign * (driving ? 0.18 : 0.23) - (right ? 0.4 * swing + 0.15 * guard : -0.12 * cast),
-        (driving ? -0.14 : -0.20) + bob + (right ? 0.1 * guard : 0.12 * cast),
-        -(driving ? 0.48 : 0.50) - (right ? 0.14 * swing : 0.14 * cast),
-      )
-      .applyMatrix4(camera.matrixWorld)
-    eyeWrist
-      .setFromEuler(
-        eyeEuler.set(
-          right && armed ? -0.83 + swing * 0.85 : -1.18,
-          0,
-          right && armed ? -0.27 + guard * 0.95 + swing * 0.85 : sign * 0.2,
-        ),
-      )
-      .premultiply(camera.quaternion)
-    upper.reach(side, eyePoint, eyeWrist)
-  }
-}
-
-export function landMotion({ root, bones, hands }, { idle, walk, run }, floor) {
+export function landMotion({ root, bones, hands }, clips, floor, player = false) {
+  const { idle, walk, run } = clips
   const clip = clipMixer(root, { idle, walk, run })
+  const gestures = player && playerGestures(bones, clips)
+  const point = new T.Vector3(), wrist = new T.Quaternion(), angles = new T.Euler()
   const gait = new Gait()
   const feet = floor && footPlacement(bones)
   const upper = upperBody(bones)
@@ -464,12 +437,17 @@ export function landMotion({ root, bones, hands }, { idle, walk, run }, floor) {
         feet.balance(gait, 1)
         feet.place(floor, gait, { clearance: 0.005 })
       } else feet?.reset()
-      if (camera)
-        eyeHands(upper, camera, {
-          driving,
-          bob: Math.sin(gait.phase * Math.PI * 2) * 0.028 * gait.move,
-        })
-      hands.pose(upper)
+      if (camera && driving) {
+        // The wheel is a fixed contact in the driver's frame, independent of free look.
+        for (const sign of [-1, 1]) {
+          point.set(sign * 0.18, -0.15, -0.48).applyMatrix4(camera.matrixWorld)
+          wrist.setFromEuler(angles.set(-1.18, 0, sign * 0.2)).premultiply(camera.quaternion)
+          upper.hold(sign > 0 ? 'r' : 'l', point, wrist)
+        }
+      } else {
+        if (camera && gestures) gestures(dt, gait, { camera, pitch: camera.rotation.x })
+        hands.pose(upper)
+      }
     },
   }
 }

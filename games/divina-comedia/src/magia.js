@@ -1,0 +1,276 @@
+import { streakBatch } from '@travessia/engine/graphics'
+import * as T from '@travessia/engine/three'
+import { ground } from './mundo.js'
+
+const tau = Math.PI * 2
+const fire = new T.Color(0xff6222),
+  ice = new T.Color(0x39ceff),
+  holy = new T.Color(0xffd775)
+const white = new T.Color(0xfff5d4)
+const palette = { fire, ice, holy, enemy: new T.Color(0xff1848) }
+const vector = () => new T.Vector3()
+
+export function magicEffects(scene, hero, quality) {
+  const batch = streakBatch([4096, 8192, 12288][quality])
+  const { point, segment } = batch
+  batch.mesh.name = 'Centelhas'
+  batch.mesh.renderOrder = 4
+  scene.add(batch.mesh)
+  const palm = hero.getObjectByName('Chama'),
+    blade = hero.getObjectByName('Espada do peregrino')
+  // One moving light for the nearest bolt or impact, independent of population.
+  const light = new T.PointLight(0xffffff, 0, 5)
+  scene.add(light)
+  const center = vector(),
+    a = vector(),
+    b = vector(),
+    dir = vector(),
+    axis = vector(),
+    side = vector(),
+    up = vector()
+  const hand = vector(),
+    tail = vector()
+  const trail = Array.from({ length: 10 }, () => ({ outer: vector(), inner: vector(), age: 1 }))
+  const sparks = Array.from({ length: [260, 520, 920][quality] }, () => ({
+    p: vector(),
+    v: vector(),
+    life: 0,
+  }))
+  const pulses = Array.from({ length: 16 }, () => ({ p: vector(), life: 0 }))
+  const nova = vector()
+  let cursor = 0,
+    pulse = 0,
+    novaTime = 0,
+    guard = 0,
+    cut = 0
+  function arc(origin, x, y, r, start, span, n, width, c, opacity) {
+    a.copy(origin)
+      .addScaledVector(x, r * Math.cos(start))
+      .addScaledVector(y, r * Math.sin(start))
+    for (let j = 1; j <= n; j++) {
+      const t = start + (span * j) / n
+      b.copy(origin)
+        .addScaledVector(x, r * Math.cos(t))
+        .addScaledVector(y, r * Math.sin(t))
+      segment(a, b, width, c, opacity)
+      a.copy(b)
+    }
+  }
+  function crest(camera, r, c, t, intensity) {
+    side.setFromMatrixColumn(camera.matrixWorld, 0)
+    up.setFromMatrixColumn(camera.matrixWorld, 1)
+    arc(center, side, up, r * 0.7, 0, tau, 40, r * 0.035, c, 0.49 * intensity)
+    for (let j = 0; j < 3; j++) {
+      const angle = t + (j * tau) / 3
+      arc(center, side, up, r, angle, 1.58, 14, r * 0.044, c, 0.84 * intensity)
+      for (const sign of [-1, 1]) {
+        a.copy(center)
+          .addScaledVector(side, r * 0.7 * Math.cos(angle + sign * 0.45))
+          .addScaledVector(up, r * 0.7 * Math.sin(angle + sign * 0.45))
+        b.copy(center)
+          .addScaledVector(side, r * 1.16 * Math.cos(angle))
+          .addScaledVector(up, r * 1.16 * Math.sin(angle))
+        segment(a, b, r * 0.04, white, 0.76 * intensity)
+      }
+      point(b, r * 0.19, c, intensity)
+    }
+  }
+  function weapon(g, camera, t, dt) {
+    const player = g.p
+    if (!player.hp || !hero.parent) {
+      for (const sample of trail) sample.age = 1
+      return
+    }
+    const casting = player.cast > 0
+    const u = casting ? 1 - player.cast / player.castDuration : 0
+    const charge = Math.sin(Math.PI * u)
+    const c = (casting && palette[player.castKind]) || fire
+    hand.setFromMatrixPosition(palm.matrixWorld)
+    center.copy(hand)
+    point(hand, 0.061 + 0.045 * charge, c, 0.68)
+    point(hand, 0.017 + 0.019 * charge, white, 1)
+    point(hand, 0.126 + 0.09 * charge, c, 0.22)
+    // Three interlaced paths orbit the actual palm socket.
+    for (let i = 0; i < 3; i++) {
+      const r = 0.021 + 0.016 * charge + 0.003 * i
+      for (let j = 0; j <= 16; j++) {
+        const w = t * (2 + i) + j * 0.26 + (i * tau) / 3
+        b.set(Math.cos(w) * r, Math.sin(w) * r, Math.sin(w * 2 + i) * r * 0.64)
+          .applyQuaternion(camera.quaternion)
+          .add(hand)
+        if (j) segment(a, b, 0.0028 + 0.002 * charge, c, 0.7)
+        a.copy(b)
+      }
+      point(b, 0.006, white, 0.98)
+    }
+    for (let k = 0; k < 15; k++) {
+      const age = (t * 0.92 + k * 0.618) % 1
+      b.set(
+        Math.cos(17 * k + t) * (0.009 + age * 0.023),
+        age * 0.084,
+        Math.sin(13 * k + t) * 0.02,
+      ).add(hand)
+      point(b, 0.0035 * (1 - age * 0.55), c, 1 - age)
+    }
+    if (charge > 0) crest(camera, 0.046 + charge * 0.092, c, t * 3, charge)
+    guard = T.MathUtils.damp(guard, Number(player.shield), 20, dt)
+    if (guard > 0.015) {
+      center.set(0, 0.1, 0.046).applyMatrix4(blade.matrixWorld)
+      crest(camera, 0.21 * guard, ice, t * 0.72, 0.8 * guard)
+    }
+    const strike = player.swing > 0 ? 1 - player.swing / player.swingDuration : 0
+    for (const sample of trail) sample.age += dt
+    if (strike > 0.22 && strike < 0.75 && dt > 0) {
+      cut = (cut + 1) % trail.length
+      const sample = trail[cut]
+      sample.outer.set(0, 1.04, 0).applyMatrix4(blade.matrixWorld)
+      sample.inner.set(0, 0.5, 0).applyMatrix4(blade.matrixWorld)
+      sample.age = 0
+    }
+    for (let j = 0; j < trail.length - 1; j++) {
+      const k = (cut + trail.length - j) % trail.length
+      const fresh = trail[k],
+        old = trail[(k + trail.length - 1) % trail.length]
+      if (old.age > 0.105 || fresh.outer.distanceToSquared(old.outer) > 2.5) break
+      const f = 1 - old.age / 0.105
+      segment(old.outer, fresh.outer, 0.06, holy, f * 0.65)
+      segment(old.outer, fresh.outer, 0.016, white, f)
+      for (let n = 1; n < 7; n++) {
+        a.lerpVectors(old.outer, old.inner, n / 7)
+        b.lerpVectors(fresh.outer, fresh.inner, n / 7)
+        segment(a, b, 0.082, holy, f * (7 - n) * 0.052)
+      }
+    }
+  }
+  function projectile(shot, t, distance, rich, player, energy) {
+    const c = palette[shot.kind]
+    dir.set(shot.vx, shot.vy, shot.vz).normalize()
+    const age = 3.5 - shot.life
+    const own = shot.from === player && shot.kind === 'fire'
+    // Draw from the palm along the simulated trajectory, including the brief
+    // part of the flight inside the near plane. Physics remains authoritative.
+    center.copy(shot)
+    if (own && age < 0.075) center.lerp(hand, 1 - age / 0.075)
+    const len = Math.min(shot.kind === 'enemy' ? 1.26 : 2.45, Math.max(0.01, age * 23))
+    tail.copy(center).addScaledVector(dir, -len)
+    if (own && age < 0.15) tail.copy(hand)
+    point(center, 0.45, c, 0.63 * energy)
+    point(center, 0.145, white, energy)
+    segment(center, tail, 0.123, c, 0.78 * energy, 0.017)
+    segment(center, tail, 0.048, white, 0.86 * energy, 0.003)
+    if (!rich || distance > 32 * 32) return
+    axis.set(Math.abs(dir.y) > 0.9 ? 1 : 0, Math.abs(dir.y) > 0.9 ? 0 : 1, 0)
+    side.crossVectors(dir, axis).normalize()
+    up.crossVectors(side, dir)
+    const steps = distance < 16 * 16 ? 12 : 6
+    for (let j = 0; j < 2; j++) {
+      a.copy(center)
+      for (let k = 1; k <= steps; k++) {
+        const u = k / steps,
+          angle = t * 13 + u * 8 + j * Math.PI,
+          r = 0.128 * Math.sin(u * Math.PI)
+        b.lerpVectors(center, tail, u)
+          .addScaledVector(side, Math.cos(angle) * r)
+          .addScaledVector(up, Math.sin(angle) * r)
+        segment(a, b, 0.038 * (1 - u) + 0.008, c, (0.82 - u * 0.5) * energy)
+        a.copy(b)
+      }
+    }
+  }
+  return {
+    stats: batch.stats,
+    reset() {
+      for (const s of sparks) s.life = 0
+      for (const p of pulses) p.life = 0
+      novaTime = guard = light.intensity = 0
+      for (const sample of trail) sample.age = 1
+      batch.begin()
+      batch.end()
+    },
+    burst(p) {
+      nova.set(p.x, 0, p.z)
+      novaTime = 0.52
+    },
+    sparks(field, { at, kind, n }) {
+      const hit = at.from && at.vy !== undefined
+      const y = hit ? at.y : ground(field, at.x, at.z) + (at.y || 0) + (at.boss ? 2 : 1)
+      const color = palette[kind]
+      if (hit || n >= 28) {
+        const p = pulses[pulse++ % pulses.length]
+        p.p.set(at.x, y, at.z)
+        p.color = color
+        p.life = 0.29
+      }
+      for (let k = 0; k < n; k++) {
+        const s = sparks[cursor++ % sparks.length]
+        const w = Math.random() * tau,
+          r = 1 + Math.random() * 4
+        s.p.set(at.x, y, at.z)
+        s.v.set(Math.cos(w) * r, Math.random() * 6 - 1, Math.sin(w) * r)
+        s.life = s.duration = 0.23 + Math.random() * 0.53
+        s.color = color
+      }
+    },
+    draw(g, camera, t, dt) {
+      batch.begin()
+      weapon(g, camera, t, dt)
+      let nearest = Infinity
+      light.intensity = 0
+      // Prioritise cores over detail when large volleys exhaust the budget.
+      const rich = g.shots.length * 28 < batch.stats.capacity - 1200
+      const energy = Math.min(1, Math.pow(32 / Math.max(1, g.shots.length), 0.72))
+      for (const shot of g.shots) {
+        const distance = camera.position.distanceToSquared(shot)
+        projectile(shot, t, distance, rich, g.p, energy)
+        if (distance < nearest) {
+          nearest = distance
+          light.position.copy(center)
+          light.color.copy(palette[shot.kind])
+          light.intensity = 5
+        }
+      }
+      for (const s of sparks) {
+        if (s.life <= 0 || (s.life -= dt) <= 0) continue
+        s.v.y -= dt * 9
+        s.p.addScaledVector(s.v, dt)
+        a.copy(s.p).addScaledVector(s.v, -0.026)
+        segment(s.p, a, 0.022, s.color, (s.life / s.duration) * Math.sqrt(energy), 0.005)
+      }
+      side.setFromMatrixColumn(camera.matrixWorld, 0)
+      up.setFromMatrixColumn(camera.matrixWorld, 1)
+      for (const p of pulses) {
+        if (p.life <= 0 || (p.life -= dt) <= 0) continue
+        const f = p.life / 0.29,
+          intensity = f * Math.sqrt(energy)
+        point(p.p, 1.48 * f, p.color, 0.93 * intensity)
+        point(p.p, 0.51 * f, white, intensity)
+        arc(p.p, side, up, 0.15 + 1.06 * (1 - f * f), 0, tau, 36, 0.063 * f, p.color, intensity)
+        if (p.p.distanceToSquared(camera.position) < nearest) {
+          nearest = p.p.distanceToSquared(camera.position)
+          light.position.copy(p.p)
+          light.color.copy(p.color)
+          light.intensity = f * 19
+        }
+      }
+      if (novaTime > 0) {
+        novaTime = Math.max(0, novaTime - dt)
+        const f = novaTime / 0.52,
+          r = 7 * (1 - f * f)
+        // Follow the terrain all the way around the expanding front.
+        for (let j = 0; j <= 96; j++) {
+          const angle = (tau * j) / 96
+          b.set(nova.x + r * Math.cos(angle), 0, nova.z + r * Math.sin(angle))
+          b.y = ground(g.field, b.x, b.z) + 0.13
+          if (j) segment(a, b, 0.17, ice, f)
+          a.copy(b)
+          if (j % 3 === 0) {
+            center.copy(b)
+            center.y += f * (0.4 + Math.sin(j * 57) ** 2)
+            segment(b, center, 0.103, white, f, 0.008)
+          }
+        }
+      }
+      batch.end()
+    },
+  }
+}

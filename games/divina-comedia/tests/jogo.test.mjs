@@ -129,6 +129,32 @@ test('Um disparo rápido atinge o alvo mais próximo antes da parede ou para na 
   }
 })
 
+test('Aparo devolve um disparo, respeita cobertura e distingue a defesa tardia', () => {
+  for (const mode of ['return', 'cover', 'late']) {
+    const g = new Game(fresh('Lua', true))
+    const attacker = g.enemy('arauto', 0, -5, 1)
+    const hp = attacker.hp
+    g.mobs = [attacker]
+    g.field = { height: () => 0 }
+    g.obstacles = []
+    Object.assign(g.p, { x: 0, z: 0, shield: true, guard: mode === 'late' ? 0.4 : 0.1 })
+    g.shoot(attacker, g.p, 'enemy', 10)
+    g.projectiles(0.6)
+    if (mode === 'late') {
+      assert.equal(g.shots.length, 0)
+      assert.ok(g.p.hp < g.p.max)
+      continue
+    }
+    assert.equal(g.p.hp, g.p.max)
+    assert.equal(g.shots[0].from, g.p)
+    assert.ok(g.shots[0].vz < 0)
+    if (mode === 'cover') g.obstacles.push({ x: 0, z: -3, r: 0.4 })
+    g.projectiles(0.3)
+    assert.equal(g.shots.length, 0)
+    assert.equal(attacker.hp, hp - (mode === 'cover' ? 0 : 10))
+  }
+})
+
 test('O guarda investiga som sem enxergar através da cobertura e retoma a patrulha', () => {
   const g = new Game(fresh('Lua', true))
   const guard = g.enemy('guarda', 0, 0, 90)

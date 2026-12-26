@@ -1,4 +1,5 @@
 import { followHeading } from '@travessia/engine'
+import { pilgrimSword } from './ourivesaria.js'
 import { outfit } from './corpo.js'
 import { faceMesh } from '@travessia/engine/humans'
 import * as T from '@travessia/engine/three'
@@ -9,7 +10,7 @@ const gilded = '@#e3aa53',
   iron = '@#566275',
   leather = '#38251f',
   ink = '#181b25'
-function sword(a, p, hero = false) {
+function sword(a, p) {
   const root = group(p)
   const mesh = a.mesh.bind(a, root)
   mesh('rod', leather, 0, -0.134, 0, 0.03, 0.28, 0.03)
@@ -53,21 +54,6 @@ function sword(a, p, hero = false) {
   }
   mesh('diamond', gilded, 0, 0.023, 0.012, 0.081, 0.115, 0.036)
   mesh('diamond', '!#f96824', 0, 0.025, 0.05, 0.03, 0.044, 0.018)
-  if (hero) {
-    a.glow(root, '#ff792a', 0, 0.03, 0.064, 0.26)
-    for (let j = 0; j < 6; j++)
-      mesh(
-        'box',
-        '!#f6c778',
-        0,
-        0.168 + j * 0.055,
-        0.018 - j * 0.0008,
-        0.015,
-        0.015,
-        0.002,
-      ).rotation.z = PI * 0.25
-    mesh('box', gilded, 0, 0.31, 0.015, 0.004, 0.49, 0.004)
-  }
   return root
 }
 function beast(a, root, m) {
@@ -256,16 +242,14 @@ function humanoid(a, root, m, region) {
     }
   }
   if (player) {
-    const blade = sword(a, bones.hand_r, true)
+    const blade = pilgrimSword(a, bones.hand_r)
     blade.name = 'Espada do peregrino'
     hands.hold('r', blade, 0.026)
     blade.position.set(0, 0, 0.118)
     blade.rotation.x = PI / 2
     blade.scale.setScalar(0.88)
-    const ember = group(bones.hand_l, 0, 0.05, 0.095)
+    const ember = group(bones.hand_l, 0.06, 0.09, 0.068)
     ember.name = 'Chama'
-    mesh(ember, 'diamond', '!#ffbf5e', 0, 0, 0, 0.032, 0.052, 0.032)
-    a.glow(ember, '#ff5c19', 0, 0, 0, 0.36)
     head.name = 'Capuz'
     back.name = 'Manto'
   }
@@ -344,11 +328,8 @@ export function model(scene, a, m, i) {
   if (m.kind === 'player') {
     root.name = 'Peregrino'
     root.traverse((o) => {
-      if (
-        ['Broche', 'Capuz', 'Manto'].includes(o.name)
-      )
-        attachments.push(o)
-      if (o.isSkinnedMesh) parts.push(o.geometry)
+      if (['Broche', 'Capuz', 'Manto'].includes(o.name)) attachments.push(o)
+      if (o.isSkinnedMesh && o.geometry.userData.lower != null) parts.push(o.geometry)
     })
   }
   return (t, speaking, talking, full = true, camera) => {

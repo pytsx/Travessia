@@ -56,9 +56,22 @@ O pacote `/humans` inclui [dois corpos CC0 e treze clipes](licenses/Quaternius.t
 
 Divina Comédia, Titanic e Aurora usam `humanoidBody` para o estado físico e `humanRig` para a articulação. `landMotion` aplica os clipes terrestres, a passada e os apoios ao movimento medido por `moveHumanoid` ou `followHumanoid`. Cada jogo fornece o terreno, as intenções de movimento e o figurino.
 
+Para o jogador em terra, `landMotion(rig, clips, floor, true)` prepara os braços em primeira pessoa. Jogos com mixer próprio criam `const gestos = playerGestures(rig.bones, clips)` uma vez na pose de repouso, usando os clipes de `actors()`. A cada quadro, restaure a pose anterior com `upper.restore()`, aplique o mixer de locomoção, salve a pose com `upper.save()` e aplique o olhar antes dos gestos.
+
+```js
+gestos(dt, gait, { camera, armed, guard, attackPhase, castPhase, pitch, yaw })
+rig.hands.pose(upper)
+```
+
+`attackPhase` controla o golpe direito e `castPhase` controla o lançamento esquerdo. Cada fase vai de 0 a 1 ao longo da ação e volta a 0 no repouso. `guard` ativa a defesa, `armed` ajusta a empunhadura e `camera` recebe a câmera de perspectiva apenas em primeira pessoa. A postura abre os cotovelos e ajusta a guarda à largura do campo de visão. Só o braço em ação sai dessa postura. Os ângulos de mira são relativos ao corpo, em radianos. A Travessia combina as rotações dos clipes CC0 da Quaternius com os movimentos de preparação e recuperação. O jogo decide a duração e quando aplicar dano ou criar projéteis.
+
+Ao olhar para baixo em primeira pessoa, a guarda gira em conjunto para preservar a abertura dos cotovelos. A inclinação do tronco acompanha a passada. Para a câmera avançar com o corpo, chame `view.eyeOffset(pitch, speed, dt)` uma vez por quadro no `PlayerView`. O retorno é um deslocamento horizontal em metros no rumo do olhar. Aplique a colisão da câmera ao deslocamento antes de mover os olhos.
+
 `heldItems()` administra os itens das duas mãos. `equip(side, item)` coloca um item na mão, `release(side)` libera o item e `use(side, context)` chama a ação definida pelo jogo. No esqueleto, `rig.hands.hold(side, model, radius)` prende o modelo à palma. Use `rig.hands.pose(upper)` após o mixer para ajustar os dedos ao cabo. `landMotion` já faz esse ajuste. Para um apoio externo, como a borda do bote, `upper.hold(side, point, quaternion, gain)` combina alcance e preensão.
 
 ## Gráficos
+
+`streakBatch(capacity)` em `@travessia/engine/graphics` agrupa pontos e segmentos luminosos em uma chamada de desenho por passe. Adicione `batch.mesh` à cena. A cada quadro, chame `begin()`, envie `point(posição, raio, cor, opacidade)` e `segment(início, fim, raio, cor, opacidade, raioFinal)`, depois chame `end()`. As posições são locais à malha, os raios estão em metros e a cor é um `THREE.Color`. Um envio acima da capacidade retorna `false`. Verifique `stats.count` e `stats.dropped` antes do próximo `begin()`. O jogo controla o tempo de vida e a prioridade dos efeitos.
 
 `Display` cria a câmera e o renderizador WebGL. `resize` aplica o orçamento de pixels. `present(scene,overlay,overlayCam)` admite uma segunda cena opcional com profundidade separada. `instance` agrupa malhas estáticas repetidas em coordenadas locais da raiz. `hullGeometry(meioComprimento, meiaLargura, base, topo)` cria uma seção de casco ao longo de X. `sectors` filtra grades trianguladas por visibilidade.
 

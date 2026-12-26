@@ -6,8 +6,7 @@ import { Art, dispose, PI } from './arte.js'
 import { makeLevel } from './cenarios.js'
 import { Cast } from './elenco.js'
 import { angle, ground, clamp, turn } from './mundo.js'
-
-const palette = { holy: '#ffdf8c', ice: '#6cdcff', fire: '#ff892f', enemy: '#ff331a' }
+import { magicEffects } from './magia.js'
 const smooth = (x) => x * x * (3 - 2 * x)
 // Project the warning footprint once. Scaling it as the attack charges
 // would lift the outer edge off slopes and submerge it on river banks.
@@ -43,7 +42,6 @@ function warning(field, attack) {
   })
   const circle = new T.Mesh(geo, mat)
   circle.position.set(attack.x, 0, attack.z)
-  circle.userData.own = true
   return circle
 }
 
@@ -68,8 +66,7 @@ export class View {
     ) {
       this.cast.hero.actor = g.p
       this.cast.friends.forEach((s, i) => (s.actor = g.friends[i]))
-      this.pool.length = 0
-      this.novaT = 0
+      this.magic.reset()
       this.arm = 1
       return
     }
@@ -93,35 +90,9 @@ export class View {
     this.animateLevel = makeLevel(scene, art, g, this.settings.quality)
     this.arm = 1
     this.cast = new Cast(scene, art, g)
-    this.live = new Set()
-    this.projectiles = new Map()
-    // A fixed light budget avoids compiling a new shader for every bolt count.
-    this.spellLight = new T.PointLight(0xffffff, 0, 3)
-    scene.add(this.spellLight)
-    this.pool = []
     this.age = 0
-    this.novaT = 0
-    this.nova = art.mesh(scene, 'ring', '!#7be5ff', 0, 0, 0)
-    this.nova.rotation.x = PI / 2
-    this.nova.visible = false
-    const geo = new T.BufferGeometry()
-    this.pos = new Float32Array(3 * 340)
-    this.col = new Float32Array(3 * 340)
-    geo.setAttribute('position', new T.BufferAttribute(this.pos, 3))
-    geo.setAttribute('color', new T.BufferAttribute(this.col, 3))
-    this.parts = new T.Points(
-      geo,
-      new T.PointsMaterial({
-        size: 0.162,
-        vertexColors: true,
-        transparent: true,
-        blending: T.AdditiveBlending,
-        depthWrite: false,
-        map: this.tex.light,
-      }),
-    )
-    this.parts.frustumCulled = false
-    scene.add(this.parts)
+    this.warnings = new Map()
+    this.magic = magicEffects(scene, this.cast.hero.group, this.settings.quality)
     const jobs = this.cast.preparation()
     jobs.push(() => {
       this.cast.warm(this.display)
@@ -130,102 +101,32 @@ export class View {
     if (deferred) return jobs
     for (const job of jobs) job()
   }
-  sparks({ at, kind, n }) {
-    const y =
-      at.from && at.vy !== undefined
-        ? at.y
-        : ground(this.game.field, at.x, at.z) + (at.y || 0) + (at.boss ? 2 : 1)
-    for (let k = 0; k < n && this.pool.length < 340; k++) {
-      const a = Math.random() * PI * 2,
-        r = 2 + Math.random() * 4
-      this.pool.push({
-        x: at.x,
-        y,
-        z: at.z,
-        dx: Math.cos(a) * r,
-        dy: Math.random() * 6 - 1,
-        dz: Math.sin(a) * r,
-        life: 0.3 + Math.random() * 0.54,
-        c: new T.Color(palette[kind]),
-      })
-    }
-  }
-  effects(dt) {
-    const g = this.game,
-      a = this.art,
-      live = this.live
-    live.clear()
-    for (const b of g.shots) live.add(b)
-    for (const b of g.warnings) live.add(b)
-    for (const [item, obj] of this.projectiles)
-      if (!live.has(item)) {
-        obj.removeFromParent()
-        obj.traverse((o) => {
-          if (o.isSprite || o.userData.own) o.material.dispose()
-          if (o.userData.own) o.geometry.dispose()
-        })
-        this.projectiles.delete(item)
-      }
-    this.spellLight.intensity = 0
-    let closest = Infinity
-    for (const b of live) {
-      let m = this.projectiles.get(b)
-      if (!m) {
-        if (b.r) {
-          m = warning(g.field, b)
-          this.scene.add(m)
-        } else {
-          m = a.mesh(this.scene, 'ball', '!' + palette[b.kind], b.x, b.y, b.z, 0.149)
-          a.glow(m, palette[b.kind], 0, 0, 0, 16, 1)
-        }
-        this.projectiles.set(b, m)
-      }
-      if (b.r) m.material.uniforms.charge.value = 1 - b.life / 1.65
-      else {
-        m.position.set(b.x, b.y, b.z)
-        const d = m.position.distanceToSquared(this.cam.position)
-        if (d < closest) {
-          closest = d
-          this.spellLight.position.copy(m.position)
-          this.spellLight.color.set(palette[b.kind])
-          this.spellLight.intensity = 3.4
-        }
-        if (dt > 0) this.sparks({ at: b, kind: b.kind, n: 2 })
-      }
-    }
-    monitor.mark('projéteis: visual')
-    if (!this.pool.length && this.novaT <= 0) {
-      this.parts.geometry.setDrawRange(0, 0)
-      this.nova.visible = false
-      return
-    }
-    let count = 0
-    for (const v of this.pool) {
-      if ((v.life -= dt) <= 0) continue
-      this.pool[count] = v
-      const j = 3 * count++
-      v.x += v.dx * dt
-      v.z += v.dz * dt
-      v.y += v.dy * dt
-      v.dy -= dt * 10
-      this.pos[j] = v.x
-      this.pos[j + 1] = v.y
-      this.pos[j + 2] = v.z
-      v.c.toArray(this.col, j)
-      for (let c = j; c < j + 3; c++) this.col[c] *= v.life * 3
-    }
-    this.pool.length = count
-    this.parts.geometry.setDrawRange(0, this.pool.length)
-    for (const attr of Object.values(this.parts.geometry.attributes)) attr.needsUpdate = true
-    this.nova.visible = this.novaT > 0
-    if (this.nova.visible) {
-      this.novaT -= dt
-      this.nova.scale.setScalar(7 * (1 - this.novaT / 0.5))
-    }
+  sparks(data) {
+    this.magic.sparks(this.game.field, data)
   }
   burst(p) {
-    this.novaT = 0.5
-    this.nova.position.set(p.x, ground(this.game.field, p.x, p.z) + 0.3, p.z)
+    this.magic.burst(p)
+  }
+  effects(dt) {
+    const g = this.game
+    for (const [item, circle] of this.warnings) {
+      if (g.warnings.includes(item)) continue
+      circle.removeFromParent()
+      circle.geometry.dispose()
+      circle.material.dispose()
+      this.warnings.delete(item)
+    }
+    for (const item of g.warnings) {
+      let circle = this.warnings.get(item)
+      if (!circle) {
+        circle = warning(g.field, item)
+        this.scene.add(circle)
+        this.warnings.set(item, circle)
+      }
+      circle.material.uniforms.charge.value = 1 - item.life / 1.65
+    }
+    this.magic.draw(g, this.cam, this.age, dt)
+    monitor.mark('projéteis: visual')
   }
   camera(dt, film) {
     const g = this.game,
@@ -292,8 +193,8 @@ export class View {
           cam.lookAt(aim)
         }
       }
+      const forward = rig.eyeOffset(pitch, p.moving, dt)
       if (!this.outside) {
-        const forward = Math.max(0, -pitch) * 0.238
         const x = Math.sin(p.yaw + rig.yaw) * forward,
           z = -Math.cos(p.yaw + rig.yaw) * forward
         const safe = forward ? boom(g, x, 0, z) : 1
@@ -327,17 +228,20 @@ export class View {
     monitor.event('chuva', g.climate.state.rain)
     monitor.event('npcVivos', g.mobs.reduce((n, m) => n + Number(m.hp > 0), 0) + g.friends.length)
     monitor.event('projeteisAtivos', g.shots.length)
-    monitor.event('projeteisHostis', g.shots.reduce((n, b) => n + Number(b.kind === 'enemy'), 0))
+    monitor.event(
+      'projeteisHostis',
+      g.shots.reduce((n, b) => n + Number(b.kind === 'enemy'), 0),
+    )
     monitor.event('avisosAtaque', g.warnings.length)
     this.camera(dt, film)
     monitor.mark('câmera')
-    this.effects(dt)
-    monitor.mark('partículas')
-    monitor.event('particulasAtivas', this.pool.length)
-    this.animateLevel(t, dt, this.cam)
-    monitor.mark('cenário')
     this.cast.draw(t, this.cam, this.outside, speakFace, jaw)
     monitor.mark('personagens')
+    this.effects(dt)
+    monitor.mark('partículas')
+    monitor.event('particulasAtivas', this.magic.stats.count)
+    this.animateLevel(t, dt, this.cam)
+    monitor.mark('cenário')
     this.display.present(this.scene)
   }
 }

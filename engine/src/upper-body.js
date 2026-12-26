@@ -17,6 +17,8 @@ export function upperBody(bones) {
     pose.push({ bone, value: q() })
     return bone
   }
+  // The low guard balances the lumbar spine independently of the gaze.
+  track(bones.spine_01)
   const spine = [bones.spine_02, bones.spine_03, bones.neck_01, bones.Head].map(track)
   const forward = v().set(0, 0, 1).applyQuaternion(bones.Head.getWorldQuaternion(q()).invert())
   const arms = ['l', 'r'].map((side, i) => {
