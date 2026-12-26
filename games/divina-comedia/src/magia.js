@@ -22,14 +22,19 @@ const palette = {
 }
 const vector = () => new T.Vector3()
 
-export function magicEffects(scene, hero, quality) {
+export function magicEffects(scene, hero, quality, viewmodel) {
   const batch = streakBatch(gameSpec.budgets.particles * (quality + 1))
-  const { point, segment } = batch
+  const overlay = viewmodel ? streakBatch(480) : null
+  if (overlay) { overlay.mesh.renderOrder = 4; viewmodel.scene.add(overlay.mesh) }
+  let { point, segment } = batch
   batch.mesh.name = 'Centelhas'
   batch.mesh.renderOrder = 4
   scene.add(batch.mesh)
   const palm = hero.getObjectByName('Chama'),
     blade = hero.getObjectByName('Espada do peregrino')
+  const eyePalm = viewmodel?.root.getObjectByName('Chama'),
+    eyeBlade = viewmodel?.root.getObjectByName('Espada do peregrino')
+  let eyeMode = false
   // One moving light for the nearest bolt or impact, independent of population.
   const light = new T.PointLight(0xffffff, 0, 5)
   scene.add(light)
@@ -191,7 +196,7 @@ export function magicEffects(scene, hero, quality) {
       }
     }
   }
-  function weapon(g, camera, t, dt) {
+  function weapon(g, camera, t, dt, palm, blade) {
     const player = g.p
     if (!player.hp || !hero.parent) {
       for (const sample of trail) sample.age = 1
@@ -313,6 +318,7 @@ export function magicEffects(scene, hero, quality) {
   }
   return {
     stats: batch.stats,
+    dispose() { if (overlay) {overlay.mesh.removeFromParent(); overlay.mesh.geometry.dispose(); overlay.mesh.material.dispose()} },
     reset() {
       for (const s of sparks) s.life = 0
       for (const p of pulses) p.life = 0
@@ -320,6 +326,8 @@ export function magicEffects(scene, hero, quality) {
       for (const sample of trail) sample.age = 1
       batch.begin()
       batch.end()
+      overlay?.begin()
+      overlay?.end()
     },
     burst(p) {
       novaColor = palette[p.kind] || ice
@@ -349,7 +357,24 @@ export function magicEffects(scene, hero, quality) {
     },
     draw(g, camera, t, dt) {
       batch.begin()
-      weapon(g, camera, t, dt)
+      overlay?.begin()
+      const first = !!(viewmodel?.active && eyePalm && eyeBlade)
+      if (first !== eyeMode) {
+        for (const sample of trail) sample.age = 1
+        eyeMode = first
+      }
+      if (first) {
+        ({point, segment} = overlay)
+        weapon(g, viewmodel.camera, t, dt, eyePalm, eyeBlade)
+        // Projection only: effects originate on the visible palm. The actual
+        // projectile and hit coordinates still come from the simulation.
+        hand.project(viewmodel.camera).unproject(camera)
+        overlay.end()
+        ;({point, segment} = batch)
+      } else {
+        weapon(g, camera, t, dt, palm, blade)
+        overlay?.end()
+      }
       for (const link of g.links)
         if (link && link.until > g.time) {
           const k = (link.until - g.time) / 0.36
@@ -444,7 +469,7 @@ export function magicEffects(scene, hero, quality) {
       let nearest = Infinity
       light.intensity = 0
       if (g.p.charge > 0) {
-        light.position.copy(hand)
+        light.position.setFromMatrixPosition(palm.matrixWorld)
         light.color.copy(palette[g.p.equipped])
         light.intensity = 2 * g.p.charge
       }

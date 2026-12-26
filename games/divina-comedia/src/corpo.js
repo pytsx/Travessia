@@ -21,7 +21,7 @@ function motion(rig, m, region, shadows) {
     shade.position.set(point.x-m.x,point.y-base+0.025,point.z-m.z)
     shade.material.opacity=clamp(1.15-((foot.y-point.y)*4)/scale,0,0.85)
   }
-  return (dt, speaking) => {
+  return (dt, speaking, viewmodel) => {
     const friend = m.kind === 'friend',
       player = m.kind === 'player',
       spell = friend || m.ranged || m.firing || (player && m.cast > 0)
@@ -75,7 +75,7 @@ function motion(rig, m, region, shadows) {
         castPhase:m.cast>0?1-m.cast/(m.castDuration||0.46):0,pitch:m.pitch,yaw:heading-(m.yaw??PI),
       }:null,
       grip:!player||!m.equipped||m.equipped==='sword',
-      fall:1-m.fall/1.12,stepRise:m.stepRise||0,onContact,
+      fall:1-m.fall/1.12,stepRise:m.stepRise||0,onContact,presentPose:viewmodel?.capture,
     })
     for (const {shade} of shadows) shade.visible=grounded
   }
@@ -375,9 +375,10 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     return { side, foot: bones['foot_' + side], shade }
   })
   const run = motion(rig, m, region, shadows)
-  const showArms = m.kind === 'player' ? rig.perspective() : null
-  return { run(dt,talk,first = false) {
-    showArms?.(first)
-    run(dt,talk)
-  }, head, back, bones, hands, animateFace:features?.animate }
+  let viewmodel
+  return { createViewmodel: () => viewmodel ??= rig.viewmodel(),
+    run(dt,talk,first = false) {
+      viewmodel?.setActive(first && m.hp > 0)
+      run(dt,talk,viewmodel)
+    }, head, back, bones, hands, animateFace:features?.animate }
 }

@@ -91,6 +91,7 @@ export class View {
       ...this.tex.armor,
     ])
     if (this.scene) {
+      this.magic.dispose()
       this.cast.restore()
       dispose(this.scene, shared)
     }
@@ -102,7 +103,7 @@ export class View {
     this.cast = new Cast(scene, art, g)
     this.age = 0
     this.warnings = new Map()
-    this.magic = magicEffects(scene, this.cast.hero.group, this.settings.quality)
+    this.magic = magicEffects(scene, this.cast.hero.group, this.settings.quality, this.cast.hero.run.viewmodel)
     const jobs = this.cast.preparation()
     jobs.push(() => {
       this.cast.warm(this.display)
@@ -232,7 +233,8 @@ export class View {
     monitor.event('particulasAtivas', this.magic.stats.count)
     this.animateLevel(t, dt, this.cam)
     monitor.mark('cenário')
-    this.display.present(this.scene)
+    const hands = this.cast.hero.run.viewmodel
+    this.display.present(this.scene, hands?.active ? hands.scene : undefined, hands?.camera)
     if (this.display.probesEnabled) {
       const { x, z } = g.p
       this.display.updateProbes(

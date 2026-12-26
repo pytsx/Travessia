@@ -208,7 +208,7 @@ function humanoid(a, root, m, region) {
   const frost = m.kind === 'Carcereiro'
   const glow = m.boss ? (frost ? '!#78eaff' : '!#edabff') : '!#ff742b'
   const trim = m.boss ? (frost ? '@#95dfff' : gilded) : enemy ? '@#8c603f' : gilded
-  const { head, back, bones, hands, run, animateFace } = outfit(a, root, m, id, robe, trim, region)
+  const { head, back, bones, hands, run, animateFace, createViewmodel } = outfit(a, root, m, id, robe, trim, region)
   const mesh = a.mesh.bind(a)
   if (!enemy && !player && !m.still) {
     const staff = group(back, 0.025, -0.411, -0.139)
@@ -294,7 +294,8 @@ function humanoid(a, root, m, region) {
   mesh(back, cloth, mat, 0, 0, 0)
   let last = 0,
     flow = 0
-  return (t, swing, step, jaw, talking, first) => {
+  const viewmodel = player ? createViewmodel() : null
+  const animate = (t, swing, step, jaw, talking, first) => {
     const dt = Math.min(0.12, t - last)
     last = t
     run(dt, talking, first)
@@ -335,6 +336,8 @@ function humanoid(a, root, m, region) {
     verts.needsUpdate = true
     cloth.computeVertexNormals()
   }
+  animate.viewmodel = viewmodel
+  return animate
 }
 export function model(scene, a, m, i) {
   const root = group(scene),
@@ -365,9 +368,10 @@ export function model(scene, a, m, i) {
   const signal = a.glow(root, '#ff4617', 0, (m.beast ? 1.13 : 1.56) * size, 0.1, 2.7 * size)
   const frost = a.glow(root, '#60cdff', 0, size, 0, 3.5 * size)
   if (m.kind === 'player') root.name = 'Peregrino'
-  return (t, speaking, talking, full = true) => {
+  const run = (t, speaking, talking, full = true) => {
     if (m.hp <= 0 && m.fall <= 0) {
       root.visible = false
+      animate.viewmodel?.setActive(false)
       return
     }
     root.position.set(m.x, ground(i, m.x, m.z), m.z)
@@ -399,4 +403,6 @@ export function model(scene, a, m, i) {
     signal.visible = m.wind > 0 || m.hurt > 0
     frost.visible = m.stun > 0
   }
+  run.viewmodel = animate.viewmodel
+  return run
 }

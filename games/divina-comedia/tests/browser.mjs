@@ -210,22 +210,21 @@ try {
     await page.evaluate(() => {
       const hero = lab.view.scene.getObjectByName('Peregrino')
       const rig = hero.getObjectByName('Humano')
-      const drawn = rig.children.filter((o) => o.isSkinnedMesh && o.geometry.drawRange.count > 0)
-      return (
-        hero.getObjectByName('Espada do peregrino').visible &&
-        drawn.length === 1 &&
-        drawn[0].geometry.drawRange.count < drawn[0].geometry.index.count &&
-        !rig.getObjectByName('Manto').visible &&
-        !rig.getObjectByName('Broche').visible
-      )
+      const view = lab.view.cast.hero.run.viewmodel
+      const drawn = view.root.children.filter(o => o.isSkinnedMesh && o.geometry.drawRange.count > 0)
+      const hands = ['l','r'].map(side => view.bones['hand_'+side].getWorldPosition(view.root.position.clone()).project(view.camera))
+      const hand = view.bones.hand_r, sword = view.root.getObjectByName('Espada do peregrino')
+      const center = hand.localToWorld(hand.position.clone().set(-0.048, 0.094, 0.005))
+      const handle = sword.localToWorld(sword.position.clone().set(0,-0.134,0))
+      return view.active && view.camera.fov===62 &&
+        center.distanceTo(handle)<.001 &&
+        drawn.length===1 && drawn[0].geometry.drawRange.count<drawn[0].geometry.index.count &&
+        rig.children.filter(o=>o.isSkinnedMesh).every(o=>o.layers.mask===0 && o.castShadow) &&
+        hands.every((p,i)=>p.x*(i===0?-1:1)>.2 && p.y<-.1 && p.z<1) &&
+        hero.getObjectByName('Capuz').visible // untouched world hierarchy for shadows
     }),
   )
-  assert.equal(
-    await page.evaluate(
-      () => lab.view.scene.getObjectByName('Peregrino').getObjectByName('Capuz').visible,
-    ),
-    false,
-  )
+  await checkGL(page, 'view', 'Braços em camada independente')
   async function checkDuel(stage) {
     await page.evaluate(() => {
       const g = lab.game,

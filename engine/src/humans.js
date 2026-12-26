@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import male from '../assets/humano-m.gz'
 import female from '../assets/humano-f.gz'
 import land from '../assets/movimentos.gz'
@@ -453,6 +454,90 @@ export function firstPersonArms({ root, bones, skeleton }) {
   }
 }
 
+// Camera-local presentation owns no action clock: capture the pose already
+// evaluated by the actor's native mixer, before its world-space gesture.
+export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback = 0.12 } = {}) {
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(fov, 1, 0.025, 5)
+  camera.position.set(0, eye, -setback)
+  camera.rotation.y = Math.PI
+  camera.updateMatrixWorld(true)
+  const root = cloneSkeleton(rig.root)
+  scene.add(root)
+  root.position.set(0, 0, 0)
+  root.quaternion.identity()
+  root.updateMatrixWorld(true)
+  const sourceNodes = [], cloneNodes = []
+  rig.root.traverse(node => sourceNodes.push(node))
+  root.traverse(node => cloneNodes.push(node))
+  const pairs = sourceNodes.map((node,i) => [node,cloneNodes[i]])
+  const bones = Object.fromEntries(pairs.filter(([node]) => node.isBone).map(([node,copy]) => [node.name,copy]))
+  const armNodes = new Set()
+  for (const side of ['l','r']) bones['upperarm_'+side].traverse(node => armNodes.add(node))
+  const geometries = new Set(), materials = new Map(), masks = []
+  for (const [source, node] of pairs) {
+    if (!node.isMesh) continue
+    masks.push([source,source.layers.mask])
+    if (node.isSkinnedMesh) {
+      node.geometry = node.geometry.clone()
+      geometries.add(node.geometry)
+      const {start,arms} = armRange(node,node.skeleton.bones.map(bone => armNodes.has(bone)))
+      node.geometry.setDrawRange(start,arms)
+      node.visible = arms > 0
+    } else node.visible = node.visible && armNodes.has(node)
+    if (!node.visible) continue
+    const cloneMaterial = material => {
+      if (!materials.has(material)) {
+        const copy = material.clone()
+        copy.onBeforeCompile = material.onBeforeCompile
+        copy.customProgramCacheKey = material.customProgramCacheKey
+        copy.fog = false
+        materials.set(material,copy)
+      }
+      return materials.get(material)
+    }
+    node.material = Array.isArray(node.material) ? node.material.map(cloneMaterial) : cloneMaterial(node.material)
+    node.castShadow = node.receiveShadow = false
+    node.frustumCulled = false
+  }
+  const upper = upperBody(bones), gesture = playerGestures(bones,clips)
+  const ambient = new T.HemisphereLight(0xd9dfff,0x8d6652,2)
+  const key = new T.DirectionalLight(0xffedd8,2)
+  key.position.set(-1,2,-1)
+  scene.add(ambient,key)
+  let active = false
+  const setActive = enabled => {
+    active = !!enabled
+    for (const [node, mask] of masks) node.layers.mask = active ? 0 : mask
+  }
+  return {
+    scene,camera,root,bones,get active(){ return active },
+    resize(aspect) { if (aspect > 0 && camera.aspect !== aspect) {camera.aspect=aspect;camera.updateProjectionMatrix()} },
+    setActive,
+    capture(dt,gait,input,grip) {
+      for (const [source,node] of pairs) {
+        if (source.isBone) {
+          node.position.copy(source.position)
+          node.quaternion.copy(source.quaternion)
+          node.scale.copy(source.scale)
+        } else if (source !== rig.root && !source.isMesh) node.visible = source.visible
+      }
+      root.updateMatrixWorld(true)
+      gesture(dt,gait,{...input, first:true,camera,pitch:0,yaw:0})
+      if (grip) rig.hands.pose(upper)
+      root.updateMatrixWorld(true)
+    },
+    dispose() {
+      setActive(false)
+      for (const geometry of geometries) geometry.dispose()
+      for (const material of materials.values()) material.dispose()
+      const skeletons = new Set()
+      root.traverse(node=>{if(node.isSkinnedMesh)skeletons.add(node.skeleton)})
+      for (const skeleton of skeletons) skeleton.dispose()
+      root.removeFromParent()
+    },
+  }
+}
+
 // Flight is driven by actual contact, not horizontal input or timers.
 // The normalized captured pose follows vertical velocity; landing plays once.
 export class FlightPose {
@@ -598,7 +683,7 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
     action: key = 'idle', progress = 0, loop = false, walking = false, dead = false, grounded = true,
     flying = false, heading = body.facing ?? body.yaw, response = 10,
     upperOverlay = false, strength = 1, gaze, gesture, grip = true,
-    fall = 0, stepRise = 0, onContact,
+    fall = 0, stepRise = 0, onContact, presentPose,
   } = {}) => {
     if (!Object.hasOwn(actions, key)) throw new RangeError('Unknown action for this human motion style: ' + key)
     const amount = 1 - Math.exp(-dt * response)
@@ -661,6 +746,7 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
       armMotion += amount * (Number(walking || key === 'idle') - armMotion)
       if (gaze) upper.look(dt, gaze.yaw, gaze.pitch, expression)
       if (armMotion > 0.001) upper.sway(clock, gait, armMotion)
+      presentPose?.(dt, gait, gesture, grip)
       if (gesture && gestures) gestures(dt, gait, gesture)
       if (grip) hands.pose(upper)
     } else if (floor) layer.fall(dt, floor, T.MathUtils.smoothstep(fall, 0.08, 0.7), scale)
@@ -845,7 +931,7 @@ export function humanCharacter(parent, library, spec, { model = spec.character.m
       default: throw new RangeError('Unknown humanoid motion')
     }
   }
-  return { ...rig, source, face, motion, perspective: () => firstPersonArms(rig) }
+  return { ...rig, source, face, motion, perspective: () => firstPersonArms(rig), viewmodel: options => firstPersonViewmodel(rig, clips, options) }
 }
 
 function solePoints(bones) {
