@@ -368,6 +368,63 @@ export function clipMixer(root, clips) {
 }
 
 // Ground locomotion for actors whose simulation reports their actual travel.
+// Keep the body's lower silhouette and skinned arms in the eye camera.
+export function eyeDrawRange(mesh, torsoHeight) {
+  const {
+    index,
+    attributes: { position },
+  } = mesh.geometry
+  const arms = [],
+    lower = [],
+    hidden = []
+  for (let i = 0; i < index.count; i += 3) {
+    const tri = index.array.subarray(i, i + 3)
+    const arm = tri.every((v) => position.getY(v) > 1.08 && Math.abs(position.getX(v)) > 0.25)
+    const body = tri.every(
+      (v) =>
+        position.getY(v) < torsoHeight ||
+        (position.getY(v) > 1.08 && Math.abs(position.getX(v)) > 0.25),
+    )
+    ;(arm ? arms : body ? lower : hidden).push(...tri)
+  }
+  index.array.set(arms)
+  index.array.set(lower, arms.length)
+  index.array.set(hidden, arms.length + lower.length)
+  index.needsUpdate = true
+  return { arms: arms.length, body: arms.length + lower.length }
+}
+
+const eyePoint = new T.Vector3(),
+  eyeWrist = new T.Quaternion(),
+  eyeEuler = new T.Euler()
+export function eyeHands(
+  upper,
+  camera,
+  { swing = 0, guard = 0, cast = 0, bob = 0, armed = false, driving = false } = {},
+) {
+  for (const side of ['l', 'r']) {
+    const right = side === 'r',
+      sign = right ? 1 : -1
+    eyePoint
+      .set(
+        sign * (driving ? 0.18 : 0.23) - (right ? 0.4 * swing + 0.15 * guard : -0.12 * cast),
+        (driving ? -0.14 : -0.20) + bob + (right ? 0.1 * guard : 0.12 * cast),
+        -(driving ? 0.48 : 0.50) - (right ? 0.14 * swing : 0.14 * cast),
+      )
+      .applyMatrix4(camera.matrixWorld)
+    eyeWrist
+      .setFromEuler(
+        eyeEuler.set(
+          right && armed ? -0.83 + swing * 0.85 : -1.18,
+          0,
+          right && armed ? -0.27 + guard * 0.95 + swing * 0.85 : sign * 0.2,
+        ),
+      )
+      .premultiply(camera.quaternion)
+    upper.reach(side, eyePoint, eyeWrist)
+  }
+}
+
 export function landMotion({ root, bones, hands }, { idle, walk, run }, floor) {
   const clip = clipMixer(root, { idle, walk, run })
   const gait = new Gait()
@@ -389,7 +446,7 @@ export function landMotion({ root, bones, hands }, { idle, walk, run }, floor) {
       gait.speed = 0
       feet?.reset()
     },
-    pose(dt, time, body, detail = true) {
+    pose(dt, time, body, detail = true, camera, driving = false) {
       if (gait.update(dt, body)) feet?.reset()
       feet?.restore()
       upper.restore()
@@ -407,6 +464,11 @@ export function landMotion({ root, bones, hands }, { idle, walk, run }, floor) {
         feet.balance(gait, 1)
         feet.place(floor, gait, { clearance: 0.005 })
       } else feet?.reset()
+      if (camera)
+        eyeHands(upper, camera, {
+          driving,
+          bob: Math.sin(gait.phase * Math.PI * 2) * 0.028 * gait.move,
+        })
       hands.pose(upper)
     },
   }
@@ -533,7 +595,7 @@ export function humanHead(rig, { female, skin, texture, face }) {
   neck.add(throat)
   const detail = group(head)
   const animate = faceMesh(detail, texture, face)
-  return { head, detail, animate }
+  return { head, neck, detail, animate }
 }
 
 export { Gait, footPlacement } from './locomotion.js'

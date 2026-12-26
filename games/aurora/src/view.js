@@ -256,6 +256,14 @@ export async function view(s, canvas, map) {
   )
   ring.rotation.x = Math.PI / 2
   scene.add(ring)
+  const driver = new T.Object3D()
+  const wheel = new T.Mesh(
+    new T.TorusGeometry(0.18, 0.018, 8, 32),
+    new T.MeshLambertMaterial({ color: 0x202632 }),
+  )
+  wheel.position.set(0, -0.15, -0.48)
+  driver.add(wheel)
+  scene.add(driver)
   const orientation = new T.Quaternion(),
     slope = new T.Euler(),
     local = new T.Vector3()
@@ -370,7 +378,14 @@ export async function view(s, canvas, map) {
       if (b.mesh.instanceColor) b.mesh.instanceColor.needsUpdate = true
     }
     monitor.mark('instâncias')
-    people.update(s, first, dt)
+    cam.updateMatrixWorld()
+    driver.visible = first && s.driving
+    if (driver.visible) {
+      driver.position.set(c.x, ground(c.x, c.z) + 1.48, c.z)
+      driver.rotation.y = c.yaw + Math.PI
+      driver.updateMatrixWorld(true)
+    }
+    people.update(s, first, dt, driver.visible ? driver : cam)
     monitor.event('humanosVisíveis', people.active + Number(!first && !s.driving))
     monitor.mark('animação humana')
     display.render(scene)

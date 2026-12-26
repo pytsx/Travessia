@@ -4,6 +4,8 @@ import { mergeGeometries } from '@travessia/engine/three'
 import { clamp, ground } from './mundo.js'
 import {
   humanRig,
+  eyeHands,
+  eyeDrawRange,
   upperBody,
   poseLayer,
   Gait,
@@ -31,7 +33,7 @@ function motion(root, m, clips, bones, sole, region, shadows, hands) {
     clock = Math.abs(m.id ?? m.face ?? 0) * 0.31
   const local = new T.Matrix4(),
     v = new T.Vector3()
-  return (dt, speaking) => {
+  return (dt, speaking, camera) => {
     const friend = m.kind === 'friend',
       player = m.kind === 'player',
       spell = friend || m.ranged || m.firing || (player && m.cast > 0)
@@ -159,6 +161,14 @@ function motion(root, m, clips, bones, sole, region, shadows, hands) {
         expression,
       )
       if (armMotion > 0.001) upper.sway(clock, gait, armMotion)
+      if (camera)
+        eyeHands(upper, camera, {
+          armed: true,
+          guard: Number(!!m.shield),
+          swing: m.swing > 0 ? Math.sin(Math.PI * clamp((0.39 - m.swing) / 0.39, 0, 1)) : 0,
+          cast: Math.sin(Math.max(0, m.cast) * 7),
+          bob: Math.sin(m.cycle) * Math.min(0.025, m.moving * 0.005),
+        })
       hands.pose(upper)
       if (player) upper.grip('l', 0.32 - 0.25 * clamp((m.cast || 0) / 0.46, 0, 1))
     }
@@ -462,24 +472,8 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     return { side, foot: bones['foot_' + side], shade }
   })
   const run = motion(root, m, clips, bones, sole, region, shadows, hands)
-  // Keep the lower portion of the same skinned meshes in the eye camera.
-  // Bind-pose indices keep moving arms out of the weapon view.
-  if (m.kind === 'player') {
-    for (const part of root.children.filter((o) => o.isSkinnedMesh)) {
-      const geo = part.geometry,
-        indices = geo.index.array,
-        pos = geo.attributes.position
-      const lower = [],
-        upper = []
-      for (let j = 0; j < indices.length; j += 3) {
-        const tri = indices.subarray(j, j + 3)
-        const below = tri.every((k) => pos.getY(k) < (part.material === fabric ? 1.46 : 1.14))
-        ;(below ? lower : upper).push(...tri)
-      }
-      indices.set(lower)
-      indices.set(upper, lower.length)
-      geo.userData.lower = lower.length
-    }
-  }
+  if (m.kind === 'player')
+    for (const part of root.children.filter((o) => o.isSkinnedMesh))
+      part.geometry.userData.lower = eyeDrawRange(part, part.material === fabric ? 1.46 : 1.14).body
   return { run, head, back, bones, hands }
 }

@@ -5,7 +5,6 @@ import * as T from '@travessia/engine/three'
 import { Art, dispose, PI } from './arte.js'
 import { makeLevel } from './cenarios.js'
 import { Cast } from './elenco.js'
-import { hands } from './personagens.js'
 import { angle, ground, clamp, turn } from './mundo.js'
 
 const palette = { holy: '#ffdf8c', ice: '#6cdcff', fire: '#ff892f', enemy: '#ff331a' }
@@ -55,11 +54,10 @@ export class View {
     this.display = new Display(canvas, settings)
     this.gl = this.display.gl
     this.cam = this.display.cam
-    this.weaponCam = new T.PerspectiveCamera(63, 1, 0.016, 6)
     this.resize()
   }
   resize() {
-    this.display.resize(this.settings.quality, this.weaponCam)
+    this.display.resize(this.settings.quality)
   }
   build(g, deferred = false) {
     // A retry keeps the world, shaders, terrain and actor pools resident.
@@ -88,25 +86,13 @@ export class View {
     if (this.scene) {
       this.cast.restore()
       dispose(this.scene, shared)
-      dispose(this.weapons, shared)
     }
     this.game = g
     const scene = (this.scene = new T.Scene()),
       art = (this.art = new Art(this.tex))
-    this.weapons = new T.Scene()
-    this.weapons.add(new T.HemisphereLight(0xe4f4ff, 0xc18268, 1.5))
-    const key = new T.DirectionalLight(0xffd2a0, 2.3)
-    key.position.set(-4, 6, 3)
-    this.weapons.add(key)
     this.animateLevel = makeLevel(scene, art, g, this.settings.quality)
     this.arm = 1
     this.cast = new Cast(scene, art, g)
-    this.hands = hands(art, this.weapons)
-    this.animateHands = art.dynamic(this.weapons, this.weapons.children.slice(2))
-    // This camera uses hand-local coordinates and its own key light.
-    this.weapons.traverse((o) => {
-      o.receiveShadow = false
-    })
     this.live = new Set()
     this.projectiles = new Map()
     // A fixed light budget avoids compiling a new shader for every bolt count.
@@ -352,11 +338,6 @@ export class View {
     monitor.mark('cenário')
     this.cast.draw(t, this.cam, this.outside, speakFace, jaw)
     monitor.mark('personagens')
-    const showHands = !this.outside && !film && g.mode === 'play'
-    if (showHands) {
-      this.hands(g.p, t)
-      this.animateHands()
-    }
-    this.display.present(this.scene, showHands && this.weapons, this.weaponCam)
+    this.display.present(this.scene)
   }
 }

@@ -195,6 +195,17 @@ try {
   )
   await key('v')
   await wait(() => !lab.view.outside)
+  assert(
+    await page.evaluate(() => {
+      const hero = lab.view.scene.getObjectByName('Peregrino')
+      return (
+        hero.getObjectByName('Espada do peregrino').visible &&
+        hero
+          .getObjectByName('Humano')
+          .children.some((o) => o.isSkinnedMesh && o.geometry.drawRange.count > 0)
+      )
+    }),
+  )
   assert.equal(
     await page.evaluate(
       () => lab.view.scene.getObjectByName('Peregrino').getObjectByName('Capuz').visible,

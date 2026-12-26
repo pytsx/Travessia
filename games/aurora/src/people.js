@@ -8,6 +8,7 @@ import {
   bindHumanMesh,
   humanHead,
   jacket,
+  eyeDrawRange,
   landMotion,
 } from '@travessia/engine/humans'
 
@@ -76,7 +77,7 @@ export async function cityPeople(scene, floor) {
     if (cached) bindHumanMesh(rig.root, rig.skeleton, cached.coatMesh)
     if (!skinMaterials.has(outfit))
       skinMaterials.set(outfit, new T.MeshLambertMaterial({ color: outfit.skin }))
-    const { head, detail } = humanHead(rig, {
+    const { head, neck, detail } = humanHead(rig, {
       female,
       skin: skinMaterials.get(outfit),
       texture: portraits[face],
@@ -129,7 +130,11 @@ export async function cityPeople(scene, floor) {
       foot.add(sole)
     }
     const motion = landMotion(rig, data.clips, floor)
-    return { root, rig, mesh, detail, motion, outfit }
+    const eyeMeshes =
+      outfit === courier
+        ? rig.root.children.filter((o) => o.isSkinnedMesh).map((o) => [o, eyeDrawRange(o, 1.14)])
+        : []
+    return { root, rig, mesh, head, neck, detail, motion, outfit, eyeMeshes }
   }
   const player = create(courier)
   const cargo = parcelModel()
@@ -144,15 +149,15 @@ export async function cityPeople(scene, floor) {
   }
   const rescue = create(passenger)
   let carrying = false
-  function pose(model, actor, dt, time, distance) {
+  function pose(model, actor, dt, time, distance, camera, driving = false) {
     model.root.visible = model.rig.root.visible = true
     model.root.position.set(actor.x, floor(actor.x, actor.z) + actor.y, actor.z)
     model.root.rotation.y = actor.yaw
     model.mesh.castShadow = distance < 42
     model.detail.visible = distance < 38
-    model.motion.pose(dt, time, actor, distance < 15)
+    model.motion.pose(dt, time, actor, distance < 15 && !driving, camera, driving)
   }
-  function update(s, first, dt) {
+  function update(s, first, dt, camera) {
     const observer = s.hero
     const parcel = s.player.items.get('r')?.kind === 'parcel'
     if (parcel !== carrying) {
@@ -160,8 +165,14 @@ export async function cityPeople(scene, floor) {
       else player.rig.hands.release('r')
       carrying = parcel
     }
-    player.root.visible = player.rig.root.visible = !first && !s.driving
-    if (player.root.visible) pose(player, s.player, dt, s.time, 0)
+    player.root.visible = player.rig.root.visible = first || !s.driving
+    player.head.visible = player.neck.visible = !first
+    for (const [mesh, count] of player.eyeMeshes)
+      mesh.geometry.setDrawRange(0, first ? (s.driving ? count.arms : count.body) : Infinity)
+    cargo.visible = !s.driving
+    if (s.driving && first)
+      pose(player, { ...s.car, y: -0.16, moving: 0 }, dt, s.time, 0, camera, true)
+    else if (player.root.visible) pose(player, s.player, dt, s.time, 0, first ? camera : undefined)
     else player.motion.reset()
 
     const visible = new Set(s.people.filter((person) => dist(person, observer) < 105))

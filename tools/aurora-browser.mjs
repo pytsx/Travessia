@@ -44,9 +44,17 @@ try {
   await page.waitForFunction(() => aurora.s.player.z < 32)
   await page.keyboard.up('w')
   await page.keyboard.press('v')
-  await page.waitForFunction(() => !aurora.v.people.player.root.visible)
+  await page.waitForFunction(
+    () =>
+      aurora.v.people.player.root.children.find((o) => o.isSkinnedMesh).geometry.drawRange.count <
+      Infinity,
+  )
   await page.keyboard.press('v')
-  await page.waitForFunction(() => aurora.v.people.player.root.visible)
+  await page.waitForFunction(
+    () =>
+      aurora.v.people.player.root.children.find((o) => o.isSkinnedMesh).geometry.drawRange.count ===
+      Infinity,
+  )
   if (process.env.SNAP) await page.screenshot({ path: 'output/playwright/aurora.png' })
   for (const [i, n] of [20, 100, 500].entries()) {
     await page.reload()

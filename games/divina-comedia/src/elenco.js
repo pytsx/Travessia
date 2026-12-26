@@ -119,7 +119,7 @@ export class Cast {
         slot.group.removeFromParent()
       }
     }
-    this.show(this.hero, g.p, t, outside)
+    this.show(this.hero, g.p, t, outside, false, 0, outside ? undefined : camera)
     for (const m of g.friends) this.visible(m, t, camera, speaker, jaw)
     for (const m of g.mobs) this.visible(m, t, camera, speaker, jaw)
     for (const { mesh } of this.batches.values()) mesh.count = 0
@@ -164,7 +164,7 @@ export class Cast {
     if (!speaking && slot.group.parent && t - slot.last < interval) return
     this.show(slot, m, t, true, speaking, jaw)
   }
-  show(slot, m, t, full, speaking = false, jaw = 0) {
+  show(slot, m, t, full, speaking = false, jaw = 0, camera) {
     if (!slot.group.parent) this.scene.add(slot.group)
     Object.assign(slot.pose, m)
     const p = this.game.p,
@@ -194,7 +194,7 @@ export class Cast {
         Math.max(0.5, Math.hypot(m.x - p.x, m.z - p.z)),
       )
     }
-    slot.run(t, speaking ? jaw : 0, speaking, full)
+    slot.run(t, speaking ? jaw : 0, speaking, full, camera)
     slot.group.updateMatrixWorld(true)
     slot.last = t
   }

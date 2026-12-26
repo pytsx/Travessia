@@ -70,88 +70,6 @@ function sword(a, p, hero = false) {
   }
   return root
 }
-export function hands(a, scene) {
-  const right = group(scene),
-    left = group(scene),
-    blade = sword(a, right, true)
-  const mesh = a.mesh.bind(a)
-  const fingers = []
-  for (const s of [1, -1]) {
-    const h = s === 1 ? right : left
-    const arm = group(h, 0, -0.15, 0)
-    arm.rotation.x = -0.98
-    arm.rotation.z = 0.33 * s
-    mesh(arm, 'limb', '#61221c', 0, -0.35, 0, 0.104, 0.4, 0.1)
-    mesh(arm, 'limb', iron, 0, -0.16, 0, 0.092, 0.25, 0.085)
-    for (const y of [-0.054, -0.226, -0.289])
-      mesh(arm, 'rod', gilded, 0, y, 0, y > -0.07 ? 0.068 : 0.091, 0.016, y > -0.07 ? 0.068 : 0.091)
-    mesh(arm, 'diamond', gilded, 0, -0.18, 0.07, 0.035, 0.096, 0.014)
-    mesh(h, 'ball', leather, 0, -0.096, -0.004, 0.064, 0.092, 0.045)
-    mesh(h, 'ball', iron, 0, -0.104, 0.024, 0.061, 0.069, 0.031)
-    mesh(h, 'diamond', gilded, 0, -0.104, 0.053, 0.034, 0.054, 0.007)
-    for (let n = -1; n < 2; n++)
-      mesh(h, 'limb', gilded, n * 0.021, -0.092, 0.051, 0.003, 0.094, 0.003).rotation.z = -n * 0.16
-    for (let j = 0; j < 4; j++) {
-      const x = s === 1 ? -0.019 : (j - 1.48) * 0.031
-      const finger = group(h, x, s === 1 ? -0.053 - j * 0.032 : -0.054 + Math.sin(j) * 0.008, 0.029)
-      finger.rotation.z = s === 1 ? -1.51 : (1.55 - j) * 0.28
-      finger.rotation.x = s === 1 ? 0.05 : -0.5
-      if (s === -1) fingers.push(finger)
-      mesh(finger, 'ball', leather, 0, 0.019, 0, 0.018, 0.039, 0.02)
-      mesh(finger, 'ball', iron, 0, 0.03, 0.007, 0.017, 0.029, 0.018)
-      mesh(finger, 'rod', gilded, 0, 0.031, 0.007, 0.018, 0.004, 0.018)
-      mesh(finger, 'ball', iron, 0, 0.073, -0.007, 0.014, 0.026, 0.015).rotation.x = -0.58
-      mesh(finger, 'limb', leather, 0, 0.066, -0.008, 0.015, 0.056, 0.016).rotation.x = -0.62
-      mesh(finger, 'rod', gilded, 0, 0.05, 0, 0.016, 0.006, 0.017).rotation.x = -0.62
-    }
-    mesh(h, 'ball', leather, s * 0.05, -0.061, 0.036, 0.027, 0.063, 0.024).rotation.z = -s * 0.6
-  }
-  const orb = group(left, 0, 0.108, -0.035)
-  mesh(orb, 'diamond', '!#ffbf5e', 0, 0, 0, 0.032, 0.052, 0.032)
-  for (let i = 0; i < 2; i++)
-    mesh(orb, 'ring', '!#ffc071', 0, 0, 0, 0.074 + i * 0.019).rotation.x = i * 1.41
-  a.glow(orb, '#ff5c19', 0, 0, 0, 0.5, 0.9)
-  let guard = 0,
-    previous = 0,
-    lag = 0,
-    prevYaw
-  return (p, t) => {
-    const dt = clamp(t - previous, 0, 0.1)
-    previous = t
-    const amount = 1 - Math.exp(-dt * 17)
-    guard += amount * (Number(!!p.shield) - guard)
-    const dy = p.yaw - (prevYaw ?? p.yaw)
-    prevYaw = p.yaw
-    lag +=
-      amount *
-      (clamp(Math.atan2(Math.sin(dy), Math.cos(dy)) / Math.max(dt, 0.008), -4, 4) * 0.009 - lag)
-    const bob = Math.sin(p.cycle) * Math.min(0.017, p.moving * 0.004),
-      cast = Math.max(0, Math.sin(Math.max(0, p.cast) * 7))
-    const swing = p.swing > 0 ? Math.sin(((0.39 - p.swing) * PI) / 0.39) : 0,
-      s = p.combo === 1 ? -1 : 1
-    right.position.set(
-      0.352 - swing * 0.49 - guard * 0.35 + lag,
-      -0.239 + bob - swing * 0.032 + guard * 0.1,
-      -0.59 - swing * 0.16,
-    )
-    right.rotation.set(
-      -0.82 - swing * 0.63,
-      0.15,
-      -0.27 + Math.sin(t * 1.7) * 0.02 + swing * 1.14 * s + guard * 1.63,
-    )
-    blade.rotation.y = -0.2
-    left.position.set(
-      -0.344 + cast * 0.13 + lag * 0.7,
-      -0.208 - bob + cast * 0.1 + Math.sin(t * 2) * 0.005,
-      -0.548 - cast * 0.22,
-    )
-    left.rotation.set(-0.3 - cast * 0.81, 0.18, -0.22)
-    for (let j = 0; j < fingers.length; j++)
-      fingers[j].rotation.x = -0.5 - 0.04 * j + cast * 0.46 + 0.025 * Math.sin(t * 2 + j * 0.4)
-    orb.rotation.set(t * 1.4, t * 0.97, t * 0.5)
-    orb.scale.setScalar((p.mana < 12 ? 0.42 : 1) + cast * 0.62)
-  }
-}
 function beast(a, root, m) {
   const coat = m.kind === 'leão' ? '#8e4625' : m.kind === 'loba' ? '#525466' : '#83573b'
   const mesh = a.mesh.bind(a),
@@ -371,10 +289,10 @@ function humanoid(a, root, m, region) {
   mesh(back, cloth, mat, 0, 0, 0)
   let last = 0,
     flow = 0
-  return (t, swing, step, jaw, talking) => {
+  return (t, swing, step, jaw, talking, camera) => {
     const dt = Math.min(0.12, t - last)
     last = t
-    run(dt, talking)
+    run(dt, talking, camera)
     animateFace?.(t, jaw)
     flow = T.MathUtils.lerp(flow, Math.min(m.moving, 4), 1 - Math.exp(-dt * 6))
     const length = enemy ? 0.82 : 1.16
@@ -427,13 +345,13 @@ export function model(scene, a, m, i) {
     root.name = 'Peregrino'
     root.traverse((o) => {
       if (
-        ['Chama', 'Broche', 'Braçadeira', 'Capuz', 'Manto', 'Espada do peregrino'].includes(o.name)
+        ['Broche', 'Capuz', 'Manto'].includes(o.name)
       )
         attachments.push(o)
       if (o.isSkinnedMesh) parts.push(o.geometry)
     })
   }
-  return (t, speaking, talking, full = true) => {
+  return (t, speaking, talking, full = true, camera) => {
     for (const o of attachments) o.visible = full
     for (const geo of parts) geo.setDrawRange(0, full ? Infinity : geo.userData.lower)
     if (m.hp <= 0 && m.fall <= 0) {
@@ -465,7 +383,7 @@ export function model(scene, a, m, i) {
     body.rotation.x = tilt * 1.48 - Math.max(0, m.hurt) * 0.62
     body.position.y = (m.y || 0) + (m.support || 0) + (m.deck || 0) - tilt * tilt * 1.4
     const step = Math.sin(m.cycle) * Math.min(0.55, m.moving * 0.21)
-    animate(t, Math.sin(PI * clamp(m.swing / 0.48, 0, 1)), step, speaking, talking)
+    animate(t, Math.sin(PI * clamp(m.swing / 0.48, 0, 1)), step, speaking, talking, camera)
     signal.visible = m.wind > 0 || m.hurt > 0
     frost.visible = m.stun > 0
   }
