@@ -1,0 +1,40 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {TimedSequence,createLoop} from '@travessia/engine'
+import {createRankSequence,rankChange,rankFrame,rankPreviewActor,rankDuration,createRankInputGate} from '../games/divina-comedia/src/rank-vignette.js'
+
+test('bounded independent sequence owns one active sample, caps elapsed and supports skip/cancel',()=>{
+ const q=new TimedSequence({duration:.3,maxDelta:.1,capacity:2})
+ assert.equal(q.enqueue({id:1}),true);assert.equal(q.enqueue({id:2}),true);assert.equal(q.enqueue({id:3}),false)
+ assert.equal(q.blocked,true);assert.equal(q.active,false);assert.equal(q.begin(),true);assert.equal(q.begin(),false)
+ assert.equal(q.advance(20).elapsed,.1);assert.equal(q.advance(20).elapsed,.2);q.advance(20)
+ assert.equal(q.done,true);assert.equal(q.sample().progress,1);assert.equal(q.blocked,true,'retain final render before finish')
+ assert.equal(q.finish(),true);assert.equal(q.blocked,true);assert.equal(q.begin(),true);assert.equal(q.sample().value.id,2)
+ q.cancel();assert.equal(q.blocked,false);assert.equal(q.sample(),null);assert.throws(()=>q.advance(-1),RangeError)
+})
+test('a rank event inside a resolved fixed tick stops the accumulated simulation immediately; scene clock never adds catch-up ticks',()=>{
+ const q=new TimedSequence({duration:.3,maxDelta:.1}),seen=[];let ticks=0,now=0
+ const loop=createLoop({apiVersion:1,prepare(dt){if(q.blocked){if(!q.active)q.begin();else q.advance(dt);return false}return true},step(){ticks++;if(ticks===2)q.enqueue({id:'ice'});return !q.blocked},render(){if(q.active){seen.push(q.sample().elapsed);if(q.done)q.finish()}}})
+ loop(now);now+=100;loop(now);assert.equal(ticks,2,'no later fixed step after rank event')
+ for(let i=0;i<4;i++){now+=100;loop(now);assert.equal(ticks,2)}
+ assert.ok(seen.at(-1)>=.3-1e-9);assert.equal(q.blocked,false)
+ now+=1000/60;loop(now);assert.equal(ticks,3,'no accumulated simulation catch-up after cinematic')
+ loop.dispose()
+})
+test('rank presentation validates actual evolution only, levitates/lands and samples source gesture slowly without mutating actor state',()=>{
+ const gifts={ice:{name:'Geada',color:'#8df'}},event=rankChange({id:'ice',from:1,to:2},gifts)
+ assert.ok(event);assert.equal(rankChange({id:'ice',from:0,to:1},gifts),null);assert.equal(rankChange({id:'ice',from:1,to:3},gifts),null)
+ const q=createRankSequence();q.enqueue(event);q.begin();const first=rankFrame(q.sample()),actor={x:3,y:.12,z:-2,grounded:true,hp:76,mana:30,equipped:'sword',vx:1,vz:0,charge:0,wait:.3},before=structuredClone(actor)
+ assert.equal(first.lift,0);assert.equal(first.cameraBlend,0)
+ for(let i=0;i<6;i++)q.advance(.1);const lifted=rankFrame(q.sample());assert.ok(lifted.lift>.61);assert.equal(lifted.gesturing,true)
+ const preview=rankPreviewActor(actor,lifted);assert.equal(preview.y,actor.y+lifted.lift);assert.equal(preview.equipped,'ice');assert.equal(preview.hp,76);assert.equal(preview.mana,30);assert.deepEqual(actor,before)
+ const at=t=>rankFrame({value:event,elapsed:t,duration:rankDuration,progress:t/rankDuration,done:t===rankDuration})
+ assert.ok(Math.abs((at(.9).gesture-at(.7).gesture)*.46/.2-.65)<1e-9)
+ assert.ok(at(2.15).lift<lifted.lift);assert.equal(at(rankDuration).lift,0);assert.equal(at(rankDuration).cameraBlend,0)
+})
+
+test('held primary/secondary cannot rearm after rank scene until both are released',()=>{
+ const gate=createRankInputGate();assert.equal(gate.sample(true,false).primary,true);gate.block();
+ for(const [a,b] of [[true,true],[false,true],[true,false]])assert.deepEqual(gate.sample(a,b),{blocked:true,primary:false,secondary:false});
+ assert.deepEqual(gate.sample(false,false),{blocked:false,primary:false,secondary:false});assert.equal(gate.sample(false,true).secondary,true)
+})

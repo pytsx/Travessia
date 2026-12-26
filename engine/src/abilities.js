@@ -1,10 +1,17 @@
 // Only durable progression belongs in the profile. Simulation time, cooldowns
 // and incomplete channels are local to a visit, independent of wall time.
+export function validatePractice(spec) {
+  if(spec.practice == null) return
+  if(!Array.isArray(spec.practice) || spec.practice.length !== spec.ranks.length - 1 ||
+    spec.practice.some(n=>!Number.isSafeInteger(n)||n<1||n>100000))
+    throw new TypeError('Invalid ability practice thresholds')
+}
 export class AbilityBook {
   constructor(definitions, profile) {
     this.definitions = definitions
     this.profile = profile
     this.cooldowns = new Map()
+    this.practices = new WeakMap()
     for (const spec of Object.values(definitions)) {
       if (
         !spec.ranks?.length ||
@@ -17,9 +24,11 @@ export class AbilityBook {
         )
       )
         throw Error('Invalid ability ranks')
+      validatePractice(spec)
     }
     profile.ranks ??= {}
     profile.rewards ??= []
+    if(!profile.practice || typeof profile.practice !== 'object' || Array.isArray(profile.practice)) profile.practice = {}
     if (!Number.isSafeInteger(profile.points) || profile.points < 0) profile.points = 0
   }
   rank(id) {
@@ -48,6 +57,37 @@ export class AbilityBook {
     this.profile.points--
     this.profile.ranks[id] = rank + 1
     return true
+  }
+  // The token is minted exclusively after a paid, accepted cast. It stays
+  // visit-local, cannot be replayed on a reconstructed book, and never
+  // serializes into a save. The host proves its actual useful outcome.
+  castTracked(id, now, available, apply, multiplier = 1) {
+    const rank = this.rank(id)
+    const spec = this.cast(id, now, available, apply, multiplier)
+    if (!spec) return null
+    const token = Object.freeze({ id, rank })
+    if(this.definitions[id].practice) this.practices.set(token, id)
+    return { spec, token, rank }
+  }
+  progress(id) {
+    const rank=this.rank(id), need=this.definitions[id]?.practice?.[rank-1]
+    const raw=Object.hasOwn(this.profile.practice,id)?this.profile.practice[id]:0
+    return {rank, need:rank?need??0:0, earned:rank&&need&&Number.isSafeInteger(raw)?Math.max(0,Math.min(need-1,raw)):0}
+  }
+  recordPractice(token) {
+    const id=this.practices.get(token)
+    if(!id)return null
+    this.practices.delete(token)
+    const {rank,need,earned}=this.progress(id)
+    if(!need)return null
+    const count=earned+1
+    if(count<need){
+      this.profile.practice[id]=count
+      return {id,rank,earned:count,need}
+    }
+    this.profile.practice[id]=0
+    this.profile.ranks[id]=rank+1
+    return {id,rank:rank+1,from:rank,to:rank+1}
   }
   remaining(id, now) {
     return Math.max(0, (this.cooldowns.get(id) ?? 0) - now)

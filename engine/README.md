@@ -244,3 +244,7 @@ O motor exporta `AbilityBook` e `Channel` de `@travessia/engine`. As definiçõe
 ## Iluminação indireta experimental
 
 A opção `?gi=1` ativa sondas locais na Divina Comédia, no Titanic e em Aurora. Para comparar, reabra o mesmo HTML sem esse parâmetro. Consulte [o contrato, as imagens e os limites da validação](gi/README.md).
+
+### Prática automática opcional
+
+Uma habilidade pode declarar `practice: [8, 24]` para níveis 1→2 e 2→3. O número de limiares deve corresponder aos ranks menos um, com inteiros positivos limitados. `castTracked` usa a mesma política de recursos/recarga de `cast`, devolvendo um token transitório e o snapshot do rank aceito. Apenas após um efeito real confirmado pelo host, `recordPractice(token)` consome o token uma única vez; múltiplos alvos nunca concedem múltiplos avanços. A implementação do jogo não deve contabilizar tentativas, erro ou ações rejeitadas. Retorna progresso ou transição `{id, from, to}`, para persistência e apresentação sem alterar a ação que já foi resolvida. Não infere prática a partir de contadores globais antigos. `profile.practice` é aditivo; ranks, pontos e recompensas existentes permanecem intactos. O jogo pode usar o mesmo livro sem prática automática e manter a política anterior.

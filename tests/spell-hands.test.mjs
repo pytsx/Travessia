@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import {Vector3} from 'three'
-import { defineHandInteraction, handInteractionPhase, handInteractionAnchor, mirrorHandInteraction, resolveActionHands } from '../engine/src/spell-hands.js'
+import { defineHandInteraction, handInteractionPhase, handInteractionAnchor, mirrorHandInteraction, resolveActionHands, resolveRankInteraction } from '../engine/src/spell-hands.js'
 
 const make=(activeHands=['l','r'])=>defineHandInteraction({
   activeHands,markers:{prepared:.30,released:.55,recover:.8},
@@ -28,6 +28,14 @@ test('generic hand slots and phase markers are data-only, bounded, immutable and
  assert.equal(quickState.gain,1)
  assert.equal(mirrorHandInteraction(quick).castFromPrepared,true)
  assert.throws(()=>defineHandInteraction({...profile,castFromPrepared:'yes'}))
+ const fingers=defineHandInteraction({...profile,fingerWeights:{l:{index:.15,ring:.9}}})
+ assert.deepEqual(mirrorHandInteraction(fingers).fingerWeights.r,{index:.15,ring:.9})
+ assert.ok(Object.isFrozen(fingers.fingerWeights.l))
+ assert.throws(()=>defineHandInteraction({...profile,fingerWeights:{l:{index:1.1}}}))
+ assert.throws(()=>defineHandInteraction({...profile,fingerWeights:{l:{fake:.2}}}))
+ assert.equal(resolveRankInteraction({1:profile,2:{tap:fingers,hold:quick}},2,'hold'),quick)
+ assert.equal(resolveRankInteraction({1:profile,2:{tap:fingers}},2,'hold'),fingers)
+ assert.equal(resolveRankInteraction({1:profile},99),profile)
  assert.throws(()=>make(['l','l']))
  assert.throws(()=>defineHandInteraction({activeHands:['l'],markers:{prepared:.8,released:.2,recover:.9},phases:[]}))
 })

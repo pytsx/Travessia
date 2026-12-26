@@ -1,10 +1,10 @@
-import { defineHandInteraction, mirrorHandInteraction } from '@travessia/engine/spell-hands'
+import { defineHandInteraction, mirrorHandInteraction, resolveRankInteraction } from '@travessia/engine/spell-hands'
 
 const pose=(at,l,r,ln=[-1,0,0],rn=[1,0,0],anchor)=>({
   at,anchor,hands:{l:{position:l,normal:ln},r:{position:r,normal:rn}},
 })
 const open=[.20,.02,.30],support=[-.20,.02,.30]
-const both=(markers,phases,castFromPrepared=false)=>defineHandInteraction({activeHands:['l','r'],markers,phases,castFromPrepared})
+const both=(markers,phases,castFromPrepared=false,fingerWeights)=>defineHandInteraction({activeHands:['l','r'],markers,phases,castFromPrepared,fingerWeights})
 // Game-owned choreography, not ability logic. Hand targets relative to the
 // real shoulder line use the engine's existing authored pose + palm IK.
 // Each spell has a different anticipation/release silhouette and focal point.
@@ -41,6 +41,49 @@ const leftAuthored=Object.freeze({
     pose(1,open,support),
   ]),
 })
+// Higher ranks articulate a different spatial intention, not a longer damage
+// clock. Authored left-dominant here and mirrored once like the approved rank I.
+const rankAuthored=Object.freeze({
+  fire:Object.freeze({
+    // II: focus high and ahead of the dominant wrist; the support hand drops
+    // below and opens away as the focused projection is released.
+    2:both({prepared:.32,released:.40,recover:.73},[
+      pose(0,open,support),
+      pose(.17,[.22,.13,.35],[-.20,-.03,.30],[-.7,.2,.5],[.8,.5,.1]),
+      pose(.32,[.18,.15,.41],[-.13,-.055,.37],[-.3,.35,.9],[.7,.65,.2],{l:1}),
+      pose(.40,[.19,.16,.52],[-.27,-.055,.32],[0,0,1],[.7,.7,0],{l:1}),
+      pose(.58,[.21,.12,.49],[-.26,-.045,.31],[0,0,1],[.75,.65,0],{l:1}),
+      pose(.78,[.20,.065,.35],[-.20,.015,.30],[0,0,1],[1,0,0],{l:1}),
+      pose(1,open,support),
+    ],true,{l:{index:.08,middle:.16,ring:.90,pinky:.90,thumb:.60},r:{index:.30,middle:.30,ring:.35,pinky:.40,thumb:.45}}),
+    // III: larger, low arc opens the circle, both hands gather upward,
+    // then the dominant palm projects while the open support stays lateral.
+    3:both({prepared:.32,released:.40,recover:.73},[
+      pose(0,open,support),
+      pose(.12,[.31,-.035,.30],[-.31,-.035,.30],[-.45,1,.15],[.45,1,.15]),
+      pose(.24,[.29,.11,.36],[-.29,.11,.36],[-.8,.5,.15],[.8,.5,.15]),
+      pose(.32,[.19,.16,.40],[-.23,.14,.38],[-.65,.6,.3],[.65,.6,.3]),
+      pose(.40,[.22,.18,.50],[-.31,.13,.37],[0,.12,1],[.30,.75,.5],{l:1}),
+      pose(.58,[.25,.13,.46],[-.30,.08,.35],[0,0,1],[.65,.55,.3],{l:1}),
+      pose(.78,[.23,.05,.34],[-.23,.02,.30],[0,0,1],[1,0,0],{l:1}),
+      pose(1,open,support),
+    ],true,{l:{index:.24,middle:.22,ring:.32,pinky:.38,thumb:.78},r:{index:.24,middle:.22,ring:.32,pinky:.38,thumb:.78}}),
+  }),
+  ice:Object.freeze({
+    // II: sculpt frost inward from a staggered pair and fan it out.
+    2:both({prepared:.22,released:.52,recover:.74},[
+      pose(0,open,support,[0,0,1],[0,0,1]),
+      pose(.22,[.15,.14,.39],[-.17,-.035,.35],[-.7,.2,.6],[.6,.6,.2]),
+      pose(.38,[.23,.15,.45],[-.23,.035,.40],[-.15,.1,1],[.15,.2,1]),
+      pose(.52,[.31,.15,.46],[-.31,.03,.46],[.5,0,1],[-.5,.12,1]),
+      pose(.72,[.28,.09,.40],[-.28,.04,.40],[.3,0,1],[-.3,0,1]),
+      pose(1,open,support),
+    ],false,{l:{index:.14,middle:.24,ring:.66,pinky:.82,thumb:.50},r:{index:.38,middle:.44,ring:.18,pinky:.25,thumb:.60}}),
+  }),
+})
+const rankedPresentations=Object.freeze(Object.fromEntries(Object.entries(rankAuthored).map(([kind,ranks])=>[
+  kind,Object.freeze(Object.fromEntries(Object.entries(ranks).map(([rank,profile])=>[rank,mirrorHandInteraction(profile)]))),
+])))
 // Official Divina presentation: one right-dominant action policy. The
 // equipped sword remains in its existing right-hand grip; left-authored profiles are
 // reflected by the generic engine contract, not by a second pose clock.
@@ -48,7 +91,11 @@ export const spellPresentations=Object.freeze(Object.fromEntries(Object.entries(
 export const dominantSpellHands=Object.freeze({weapon:'r',magic:'r'})
 // Spells without custom choreography use the shared generic action.
 // This is not a selectable legacy mode; URLs do not affect hand policy.
-export const spellPresentation = kind => Object.hasOwn(spellPresentations,kind) ? spellPresentations[kind] : undefined
+const profileCatalog=Object.freeze(Object.fromEntries(Object.entries(spellPresentations).map(([kind,base])=>[
+  kind,Object.freeze({1:base,...rankedPresentations[kind],...(kind==='ice'?{3:rankedPresentations.ice[2]}:{})}),
+])))
+export const spellPresentation = (kind,rank=1,variant='tap') =>
+  Object.hasOwn(profileCatalog,kind)?resolveRankInteraction(profileCatalog[kind],rank,variant):undefined
 // One generic authored single-slot interaction keeps the shared dominant
 // arm in-frame for any remaining ability; only the three specialized dons
 // own a custom effect renderer. Both use the same phase/IK/clips.
@@ -62,6 +109,6 @@ const genericInteraction=mirrorHandInteraction(defineHandInteraction({
     {at:1,hands:{l:{position:[.21,.035,.31],normal:[-1,0,0]}}},
   ],
 }))
-export const spellInteraction=kind => spellPresentation(kind) ??
+export const spellInteraction=(kind,rank=1,variant='tap') => spellPresentation(kind,rank,variant) ??
   (typeof kind==='string'&&kind&&kind!=='sword'?genericInteraction:undefined)
 export const spellActionHands = () => dominantSpellHands

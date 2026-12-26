@@ -1027,3 +1027,13 @@ pre {
     bottom: calc(3vh + 9vw);
   }
 }
+
+/* Rank presentation owns no input or game world state. Keep the central
+   hands visible: darken only the surroundings, without covering fingers. */
+#rankup {position:absolute;inset:0;z-index:4;pointer-events:none;--rank-dark:0;--rank-color:var(--gold);text-align:center;color:#fff;text-shadow:0 2px 8px #000}
+#rankup .rank-dim {position:absolute;inset:0;background:radial-gradient(ellipse at 50% 47%,#03050a12 22%,#03050ab5 63%,#03050afa 100%);opacity:var(--rank-dark)}
+#rankup .rank-title {position:absolute;left:50%;bottom:6%;transform:translateX(-50%);width:min(90vw,32rem);opacity:var(--rank-dark)}
+#rankup .eyebrow {letter-spacing:.24em;color:var(--rank-color)}
+#rankup h2 {margin:.18em 0;font-size:clamp(1.6rem,3.5vw,3rem);font-weight:500}
+#rankup p {margin:.1em 0 .7em;color:#e4d9bf}
+#rankSkip {pointer-events:auto;border:0;background:#101018ac;color:#eee;cursor:pointer;padding:.35em .8em;border-radius:.3em}
