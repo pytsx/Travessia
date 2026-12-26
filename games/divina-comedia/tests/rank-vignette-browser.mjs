@@ -31,32 +31,47 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     const g=lab.game,p=g.p
     if(!g.data.free||g.mode!=='play'||!g.book.profile.practice)throw Error('rank fixture requires progressed free-mode game')
     const target=g.alive.find(x=>!x.boss)||g.alive[0]
-    if(!target)throw Error('rank fixture requires a real resident enemy')
-    const old={x:target.x,z:target.z,hp:target.hp}
+    const neighbor=g.alive.find(x=>x!==target&&!x.boss)??(globalThis.__rankResidentFixture?.game===g?globalThis.__rankResidentFixture.neighbor:null)
+    if(!target||!neighbor)throw Error('rank fixture requires two actual resident enemies')
+    if(!g.mobs.includes(neighbor))g.mobs.push(neighbor)
     let clear=false
     for(let i=0;i<12;i++){
-      const a=p.yaw+i*Math.PI/6;target.x=p.x+Math.sin(a)*4;target.z=p.z-Math.cos(a)*4
-      if(g.canSee(p,target)){clear=true;break}
+      const a=p.yaw+i*Math.PI/6
+      const targets=[[target,1.35,0],[neighbor,1.55,.60]]
+      const place=targets.every(([m,d,offset])=>{
+        const q=a+offset
+        m.x=p.x+Math.sin(q)*d;m.z=p.z-Math.cos(q)*d
+        const beyond={x:p.x+Math.sin(q)*2.8,z:p.z-Math.cos(q)*2.8}
+        return g.canSee(p,m)&&!g.obstructed(m,beyond,m.r)
+      })
+      if(place){p.yaw=a;clear=true;break}
     }
-    if(!clear){Object.assign(target,old);throw Error('no real clear ice target')}
-    target.hp=Math.max(target.hp,1000)
+    if(!clear)throw Error('no two clear resident pulse targets')
+    for(const m of [target,neighbor]){
+      m.hp=Math.max(m.hp,1000);m.grounded=true;m.y=0;m.vx=m.vz=m.vy=0;m.push=null;m.pulling=0;m.aegis=m.boundUntil=0
+      m.stun=10;m.wait=10;m.wind=m.swing=m.hurt=0
+      m.yaw=Math.atan2(p.x-m.x,m.z-p.z)
+    }
     g.book.profile.ranks[id]=1;g.book.profile.practice[id]=7;g.book.cooldowns.delete(id)
     if(id==='fire'){p.yaw=Math.atan2(target.x-p.x,p.z-target.z);p.pitch=Math.atan2(g.eye(target)-.2-g.eye(p),Math.hypot(target.x-p.x,target.z-p.z))}
     p.mana=100;p.wait=0
     if(!g.equip(id))throw Error('cannot equip real '+id+' gift')
     g.loadout.reset();p.charge=0
-    const view=lab.view,send=g.send,draw=view.draw,drawRank=view.drawRankVignette,releaseRank=g.releaseRank,events=[],captures=[],writes=[],releases=[];let saves=0,finished=false,clicks=0
+    const view=lab.view,send=g.send,draw=view.draw,drawRank=view.drawRankVignette,releaseRank=g.releaseRank,beginRankEntry=g.beginRankEntry,events=[],captures=[],writes=[],releases=[],pulses=[],noise=[];let saves=0,finished=false,clicks=0
     const canvas=document.querySelector('#world'), spells=g.data.spells
-    const trusted=e=>{if(e.button===0&&e.isTrusted)clicks++};canvas.addEventListener('mousedown',trusted,true)
+    const trusted=e=>{if(e.isTrusted){if(e.button===0)clicks++;if(lab.rankQueued)noise.push({mouse:e.button,time:g.time})}};canvas.addEventListener('mousedown',trusted,true)
+    const trustedKey=e=>{if(e.isTrusted&&lab.rankQueued)noise.push({key:e.code,time:g.time,repeat:e.repeat})}
+    window.addEventListener('keydown',trustedKey,true)
     g.send=(type,data)=>{if(type==='abilityRankChanged')events.push({...data});if(type==='save')saves++;return send.call(g,type,data)}
+    const mobSnapshot=m=>{const slot=view.cast.slots.find(s=>s.actor===m);return {id:m.id,hp:m.hp,d:Math.hypot(m.x-p.x,m.z-p.z),x:m.x,y:m.y,z:m.z,timers:[m.vx,m.vz,m.stun,m.wait,m.wind,m.hurt],visible:!!slot?.group.parent,poseHurt:slot?.pose.hurt??0,poseWind:slot?.pose.wind??0,pulse:g.rankPulseVisuals.get(m)?.displaced??0}}
     const snapshot=()=>{
       const r=lab.rankVignette
       return {time:g.time,visualAge:view.age,hp:p.hp,mana:p.mana,x:p.x,y:p.y,z:p.z,shots:g.shots.length,warnings:g.warnings.length,
-        targetHp:target.hp,targetState:[target.x,target.z,target.y,target.vx,target.vz,target.stun,target.wait,target.wind],
+        mobs:[target,neighbor].map(mobSnapshot),dash:p.dash,energy:p.energy,charge:p.charge,targetHp:target.hp,targetState:[target.x,target.z,target.y],targetTimers:[target.vx,target.vz,target.stun,target.wait,target.wind],targetDistance:Math.hypot(target.x-p.x,target.z-p.z),
         shotState:g.shots.map(b=>[b.x,b.y,b.z,b.life,b.vx,b.vy,b.vz]),cooldown:g.book.remaining(id,g.time),
         castRank:p.castRank,previewRank:view.cast.hero.pose.castRank,spells:g.data.spells,clicks,rank:g.book.rank(id),events:events.slice(),saves,
-        camera:[...view.cam.position.toArray(),...view.cam.quaternion.toArray(),view.cam.fov],third:lab.settings.third,
-        frame:r&&{elapsed:r.elapsed,lift:r.lift,gesture:r.gesture,active:r.gesturing,charge:r.charge,released:r.released,power:r.power},rankCamera:!!view.rankView,viewmodel:!!view.cast.hero.run.viewmodel?.active,worldHidden:view.cast.hero.group.getObjectByName('Humano').children.filter(o=>o.isSkinnedMesh).every(o=>o.layers.mask===0),outside:view.outside,previewVariant:view.cast.hero.pose.castVariant,effectShape:view.rankView?.effects?.shape??null,effectCount:view.rankView?.effects?.stats.count??0,eyeOffset:view.rankView?Math.hypot(view.rankView.camera.position.x-p.x,view.rankView.camera.position.z-p.z):null,previewY:view.cast.hero.pose.y}
+        camera:[...view.cam.position.toArray(),...view.cam.quaternion.toArray(),view.cam.fov],nativeOverlayCamera:[...view.cast.hero.run.viewmodel.camera.position.toArray(),...view.cast.hero.run.viewmodel.camera.quaternion.toArray(),view.cast.hero.run.viewmodel.camera.fov],third:lab.settings.third,
+        frame:r&&{elapsed:r.elapsed,sourceTime:r.sourceTime,worldFade:r.worldFade,entry:r.entry,exit:r.exit,lift:r.lift,gesture:r.gesture,active:r.gesturing,charge:r.charge,released:r.released,power:r.power},rankCamera:!!view.rankView,viewmodel:!!view.cast.hero.run.viewmodel?.active,worldHidden:view.cast.hero.group.getObjectByName('Humano').children.filter(o=>o.isSkinnedMesh).every(o=>o.layers.mask===0),outside:view.outside,previewVariant:view.cast.hero.pose.castVariant,fogAmount:view.rankView?.fogAmount??0,renderedFog:view.rankView?.renderedFogDensity??0,weatherFog:view.scene.fog?.density??0,effectCount:view.rankView?.formation?.count??0,releaseCount:releases.length,eyeOffset:view.rankView?Math.hypot(view.rankView.camera.position.x-p.x,view.rankView.camera.position.z-p.z):null,previewY:view.cast.hero.pose.y}
     }
     // Observe the actual earned release, never inject a combat action.
     // This exact boundary precedes resumed physics/mana regeneration.
@@ -65,9 +80,14 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
       releases.push({id,rank,result,before,after})
       return result
     }
+    g.beginRankEntry=function(id,rank,phase='lift'){
+      const before=snapshot(),result=beginRankEntry.call(this,id,rank,phase)
+      if(result)pulses.push({phase,before})
+      return result
+    }
     function palms(){
       const hero=view.cast.hero,vm=hero.run.viewmodel,outside=!vm?.active
-      const camera=outside?view.rankView.camera:vm.camera
+      const camera=outside?view.rankView.camera:view.rankView.overlayCamera??vm.camera
       return ['l','r'].map(side=>{
         const hand=outside?hero.group.getObjectByName('hand_'+side):vm.bones['hand_'+side]
         if(!hand)throw Error('missing rendered wrist '+side)
@@ -81,11 +101,11 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
       // injection or screenshot race: the render wrapper merely observes.
       const canvas=document.querySelector('#world')
       const ui=document.querySelector('#rankup')
-      captures.push({name,state:snapshot(),palms:name==='02-formation'||name==='03-release'?palms():null,ui:{shown:!ui.hidden,dim:Number(getComputedStyle(ui.querySelector('.rank-dim')).opacity),title:Number(getComputedStyle(ui.querySelector('.rank-title')).opacity),cut:Number(getComputedStyle(ui.querySelector('.rank-cut')).opacity),name:document.querySelector('#rankName').textContent,levels:document.querySelector('#rankLevels').textContent}})
+      captures.push({name,state:snapshot(),palms:name==='02-formation'||name==='03-ready'?palms():null,ui:{shown:!ui.hidden,dim:Number(getComputedStyle(ui.querySelector('.rank-dim')).opacity),title:Number(getComputedStyle(ui.querySelector('.rank-title')).opacity),cut:Number(getComputedStyle(ui.querySelector('.rank-cut')).opacity),name:document.querySelector('#rankName').textContent,levels:document.querySelector('#rankLevels').textContent}})
       writes.push(window[binding](name,canvas.toDataURL('image/png')))
       console.info('rank-preview-stage:'+id+':'+name+':'+String(lab.rankVignette?.elapsed??'resumed'))
     }
-    const stages=[['01-lift',.48],['02-formation',.78],['03-release',1.50],['04-land',2.12]]
+    const stages=[['01-lift',.14],['02-formation',2.1],['03-ready',3.40],['04-land',3.84]]
     view.drawRankVignette=function(frame){
       const result=drawRank.call(this,frame)
       const stage=stages[captures.length]
@@ -97,52 +117,72 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
       const result=draw.apply(this,args)
       // A prepared visual frame may arrive before the fixed-step accumulator
       // contains one tick after pause; capture the actual resumed tick only.
-      if(finished&&captures.length===4&&!lab.rankQueued&&g.time>captures[0].state.time)capture('05-resumed')
-      if(finished&&captures.length===5&&!lab.rankQueued&&g.data.spells===spells+2&&view.cast.hero.pose.castRank===2&&view.cast.hero.pose.cast>0)capture('06-rank2-gameplay')
+      if(finished&&captures.length===4&&!lab.rankQueued&&g.time===captures[0].state.time)capture('05-release-world')
+      if(finished&&captures.length===5&&!lab.rankQueued&&g.time>captures[0].state.time)capture('06-resumed')
+      if(finished&&captures.length===6&&!lab.rankQueued&&g.data.spells===spells+2&&view.cast.hero.pose.castRank===2&&view.cast.hero.pose.cast>0)capture('07-rank2-gameplay')
       return result
     }
-    window.__rankProof={captures,writes,releases,target,restore(){canvas.removeEventListener('mousedown',trusted,true);g.send=send;g.releaseRank=releaseRank;view.draw=draw;view.drawRankVignette=drawRank;delete window.__rankProof}}
+    window.__rankProof={captures,writes,releases,pulses,noise,target,restore(){window.removeEventListener('keydown',trustedKey,true);canvas.removeEventListener('mousedown',trusted,true);g.send=send;g.releaseRank=releaseRank;g.beginRankEntry=beginRankEntry;view.draw=draw;view.drawRankVignette=drawRank;delete window.__rankProof}}
     return {rank:g.book.rank(id),practice:g.book.profile.practice[id],targetId:target.id,targetHp:target.hp,third:lab.settings.third,spells}
   },{id,binding})
   assert.equal(setup.rank,1);assert.equal(setup.practice,7)
-  const frozenKeys=['time','visualAge','hp','mana','x','y','z','shots','warnings','targetHp','targetState','shotState','cooldown','castRank','spells','clicks','rank','events','saves','camera','third']
+  const frozenKeys=['time','visualAge','hp','mana','x','y','z','shots','warnings','targetHp','targetTimers','shotState','cooldown','castRank','spells','dash','energy','charge','rank','events','saves','camera','nativeOverlayCamera','third']
   try{
     await page.mouse.click(430,260)
-    // A separate composited browser screenshot is best-effort, since the
-    // software GPU can delay capture past the gesture. The four mandatory
-    // raw render frames and actual DOM opacity assertions never depend on it.
-    const composited=(async()=>{
-      try{
-        await page.waitForFunction(()=>{const t=lab.rankVignette?.elapsed;return t>=1.35&&t<1.8},null,{polling:'raf',timeout:10000})
-        const png=await page.screenshot()
-        if(await page.evaluate(()=>{const t=lab.rankVignette?.elapsed;return t>=1.35&&t<1.95&&!document.querySelector('#rankup').hidden})){
-          writeFileSync(join(out,prefix+'03-composited.png'),png);return true
-        }
-      }catch{}
-      return false
-    })()
-    // Keep the original no-progress deadline for each real stage, rather than
-    // treating CPU rendering speed as game time. No skipped stage is accepted.
-    for(const name of ['01-lift','02-formation','03-release','04-land','05-resumed'])await awaitFrame(name)
+    await awaitFrame('01-lift')
+    // Real trusted movement/double-tap, jump, attack and charge while rank
+    // is active. Leave W and right mouse held through the actual reveal.
+    for(const key of ['w','w','a','d','s','Space','Enter'])await page.keyboard.press(key)
+    await page.mouse.click(430,260)
+    await page.mouse.click(430,260,{button:'right'})
+    await page.keyboard.down('w')
+    await page.mouse.down({button:'right'})
+    for(const name of ['02-formation','03-ready','04-land','05-release-world','06-resumed'])await awaitFrame(name)
     const captured=await page.evaluate(()=>__rankProof.captures)
-    console.log('Composição de navegador capturada durante gesto:',await composited)
-    assert.deepEqual(captured.map(c=>c.name),['01-lift','02-formation','03-release','04-land','05-resumed'])
+    assert.deepEqual(captured.map(c=>c.name),['01-lift','02-formation','03-ready','04-land','05-release-world','06-resumed'])
     // Each real framebuffer was saved immediately through the browser binding;
     // await all writes before accepting the visual proof.
     await page.evaluate(()=>Promise.all(__rankProof.writes))
-    const [lift,formation,hands,land,resumed]=captured.map(c=>c.state)
+    const [lift,formation,hands,land,reveal,resumed]=captured.map(c=>c.state)
     assert.equal(lift.rank,2);assert.equal(lift.castRank,1);assert.equal(lift.previewRank,2);assert.equal(lift.clicks,1);assert.equal(lift.spells,setup.spells+1);assert.ok(lift.targetHp<setup.targetHp,'real cast actually damaged its resident target')
     assert.equal(lift.events.length,1);assert.equal(lift.events[0].id,id);assert.equal(lift.events[0].from,1);assert.equal(lift.events[0].to,2);assert.ok(lift.saves>=1)
-    assert.ok(lift.frame.lift>.2);assert.ok(lift.previewY>lift.y+.15);assert.equal(lift.third,setup.third)
+    assert.ok(lift.frame.lift>0);assert.ok(lift.previewY>lift.y);assert.equal(lift.third,setup.third)
     for(const state of [formation,hands,land])for(const key of frozenKeys)assert.deepEqual(state[key],lift[key],key+' changed during frozen sequence')
-    assert.ok(formation.frame.charge>.5&&formation.effectShape==='formation'&&formation.effectCount>0,'native charged formation')
-    assert.ok(hands.frame.released&&hands.frame.power>0&&hands.frame.lift>.6)
-    assert.equal(hands.effectShape,id==='fire'?'projectile':'area');assert.ok(hands.effectCount>0,'real presentation-only emitted power')
-    for(const state of [lift,formation,hands,land]){assert.equal(state.viewmodel,true);assert.equal(state.worldHidden,true);assert.ok(state.eyeOffset<.10);assert.equal(state.previewVariant,'hold')}
+    assert.ok(formation.frame.charge>.5&&formation.effectCount>0,'native charged formation')
+    assert.equal(hands.frame.charge,1);assert.ok(hands.effectCount>0)
+    assert.ok(Math.abs((hands.frame.sourceTime-formation.frame.sourceTime)/(hands.frame.elapsed-formation.frame.elapsed)-.25)<1e-8)
+    for(const state of [lift,formation,hands,land]){
+      assert.equal(state.viewmodel,true);assert.equal(state.worldHidden,true);assert.ok(state.eyeOffset<.10)
+      assert.equal(state.previewVariant,'hold')
+      assert.equal(state.frame.released,false);assert.equal(state.frame.power,0);assert.equal(state.releaseCount,0)
+    }
+    assert.ok(lift.frame.worldFade>0&&lift.frame.worldFade<1)
+    assert.ok(formation.fogAmount>.99&&formation.renderedFog>formation.weatherFog,'native cinematic fog')
+    assert.ok(land.fogAmount<1&&land.renderedFog<formation.renderedFog,'fog disperses')
+    for(const state of [formation,hands,land,reveal])assert.equal(state.weatherFog,lift.weatherFog,'weather restored after render')
+    assert.ok(land.frame.worldFade<1,'gradual descent reveals world before release')
+    assert.deepEqual(formation.targetState,hands.targetState,'no movement during formation hold')
+    const pulses=await page.evaluate(()=>__rankProof.pulses)
+    assert.deepEqual(pulses.map(p=>p.phase),['lift','land'])
+    for(let i=0;i<2;i++){
+      const first=pulses[0].before.mobs[i],second=pulses[1].before.mobs[i]
+      assert.equal(first.id,second.id)
+      assert.ok(formation.mobs[i].d>first.d+.30,'visible first radial push '+first.id)
+      assert.ok(reveal.mobs[i].d>second.d+.10,'second radial push '+first.id)
+      assert.ok(reveal.mobs[i].d-first.d<=1.10+1e-4,'bounded combined impulse')
+      assert.equal(formation.mobs[i].hp,first.hp);assert.equal(land.mobs[i].hp,first.hp)
+      assert.deepEqual(formation.mobs[i].timers,first.timers);assert.deepEqual(land.mobs[i].timers,first.timers)
+      assert.ok(lift.mobs[i].visible&&lift.mobs[i].poseHurt>0&&lift.mobs[i].pulse>0,'visible actual native first stumble')
+      assert.ok(land.mobs[i].visible&&land.mobs[i].poseHurt>0&&land.mobs[i].pulse>0,'visible actual native second stumble')
+      console.log('Repulsões reais',first.id,first.d,formation.mobs[i].d,second.d,reveal.mobs[i].d)
+    }
+    assert.equal(reveal.outside,third);assert.equal(reveal.viewmodel,!third)
+    assert.equal(reveal.time,lift.time,'real world release frame before any resumed simulation tick')
+    assert.equal(reveal.rankCamera,false);assert.equal(reveal.releaseCount,1);assert.equal(reveal.previewRank,2)
     assert.equal(resumed.outside,third);assert.equal(resumed.viewmodel,!third)
     assert.ok(land.frame.lift<hands.frame.lift)
     const ui=captured[2].ui
-    assert.ok(ui.shown&&ui.dim>.9&&ui.title>.9&&ui.cut<.01,'actual cinematic dark surround and title are visible')
+    assert.ok(ui.shown&&ui.title===0&&ui.cut<.01,'no distracting title or opaque overlay over hands')
     assert.equal(ui.name,id==='fire'?'Brasa':'Geada');assert.match(ui.levels,/Nível 1.*Nível 2/)
     assert.equal(captured[4].ui.shown,false)
     const wrists=captured[2].palms
@@ -150,6 +190,20 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     assert.ok(wrists.every(([x,y,z])=>[x,y,z].every(Number.isFinite)&&Math.abs(x)<1.03&&Math.abs(y)<1.03&&z>-1&&z<1),'both actual native wrists inside first-person cinematic projection')
     assert.ok(Math.hypot(wrists[0][0]-wrists[1][0],wrists[0][1]-wrists[1][1])>.08,'both actual wrists visibly separated')
     assert.equal(resumed.frame,null);assert.equal(resumed.rankCamera,false);assert.equal(resumed.effectCount,0);assert.ok(resumed.time>lift.time);assert.equal(resumed.third,setup.third)
+    assert.equal(resumed.spells,setup.spells+1,'held attacks never rearm')
+    assert.equal(resumed.charge,0,'held right button does not charge on return')
+    const noise=await page.evaluate(()=>__rankProof.noise)
+    assert.ok(noise.filter(n=>n.key==='KeyW').length>=3,'real repeated W during rank')
+    assert.ok(noise.some(n=>n.key==='Space')&&noise.some(n=>n.key==='Enter')&&noise.some(n=>n.mouse===0)&&noise.some(n=>n.mouse===2))
+    assert.ok(noise.every(n=>n.time===lift.time),'all noisy input occurred while simulation frozen')
+    const heldBefore=await page.evaluate(()=>({time:lab.game.time,x:lab.game.p.x,z:lab.game.p.z}))
+    await page.keyboard.down('w') // OS repeat-like event while physically held
+    await page.waitForFunction(t=>lab.game.time>t+.04,heldBefore.time,{polling:100,timeout:15000})
+    const heldAfter=await page.evaluate(()=>({x:lab.game.p.x,z:lab.game.p.z,charge:lab.game.p.charge}))
+    assert.ok(Math.hypot(heldAfter.x-heldBefore.x,heldAfter.z-heldBefore.z)<.03,'held repeated W cannot move before physical release')
+    assert.equal(heldAfter.charge,0,'held right mouse cannot charge after reveal')
+    await page.keyboard.up('w')
+    await page.mouse.up({button:'right'})
     const releases=await page.evaluate(()=>__rankProof.releases)
     assert.equal(releases.length,1,'one authoritative release')
     const release=releases[0]
@@ -164,15 +218,15 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     // use a second trusted cast. Its real rig must select the learned rank.
     await page.waitForFunction(id=>!lab.rankQueued&&lab.game.book.remaining(id,lab.game.time)===0&&lab.game.p.mana>=26,id,{polling:100,timeout:90000})
     await page.mouse.click(430,260)
-    await awaitFrame('06-rank2-gameplay')
-    const gameplay=await page.evaluate(()=>__rankProof.captures[5])
-    assert.equal(gameplay.state.clicks,2);assert.equal(gameplay.state.castRank,2);assert.equal(gameplay.state.previewRank,2)
+    await awaitFrame('07-rank2-gameplay')
+    const gameplay=await page.evaluate(()=>__rankProof.captures[6])
+    assert.equal(gameplay.state.clicks,reveal.clicks+1);assert.equal(gameplay.state.castRank,2);assert.equal(gameplay.state.previewRank,2)
     assert.equal(gameplay.state.events.length,1);assert.equal(gameplay.state.spells,setup.spells+2);assert.equal(gameplay.state.rankCamera,false)
     await page.evaluate(()=>Promise.all(__rankProof.writes))
-    console.log('Evolução real '+id+': '+(third?'3P→1P→3P':'1P→1P')+' · carga/release real, rank 2, mundo congelado, seis quadros WebGL reais OK')
+    console.log('Evolução real '+id+': '+(third?'3P→1P→3P':'1P→1P')+' · carga/release real, rank 2, mundo congelado, sete quadros WebGL reais OK')
   }catch(error){
     // Retain observed frames on a failing browser without masking its gate.
     await Promise.race([page.evaluate(()=>Promise.all(window.__rankProof?.writes??[])).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,2000))])
     throw error
-  }finally{page.off('console',stageLog);await page.evaluate(()=>window.__rankProof?.restore())}
+  }finally{await page.keyboard.up('w').catch(()=>{});await page.mouse.up({button:'right'}).catch(()=>{});page.off('console',stageLog);await page.evaluate(()=>window.__rankProof?.restore())}
 }

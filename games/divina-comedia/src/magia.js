@@ -1,6 +1,7 @@
 import { handInteractionPhase, handInteractionAnchor } from '@travessia/engine/spell-hands'
 import { spellPresentation, spellActionHands } from './spell-presentation.js'
 import { spellState } from './spell-state.js'
+import {rankReleaseActor} from './rank-vignette.js'
 import { spellHandEffects, pullLinkEndpoint } from './spell-hand-effects.js'
 import { gameSpec } from '../game.js'
 import { streakBatch } from '@travessia/engine/graphics'
@@ -214,7 +215,7 @@ export function magicEffects(scene, hero, quality, viewmodel) {
     }
   }
   function weapon(g, camera, t, dt, palm, blade, supportPalm) {
-    const player = g.p
+    const player = rankReleaseActor(g.p,g.time)
     if (!player.hp || !hero.parent) {
       for (const sample of trail) sample.age = 1
       return
@@ -359,8 +360,37 @@ export function magicEffects(scene, hero, quality, viewmodel) {
       }
     }
   }
+  function drawNova(field,origin,radius,color,remaining){
+        const f = remaining / 0.52,
+          r = radius * (1 - f * f)
+        // Follow the terrain all the way around the expanding front.
+        for (let j = 0; j <= 96; j++) {
+          const angle = (tau * j) / 96
+          b.set(origin.x + r * Math.cos(angle), 0, origin.z + r * Math.sin(angle))
+          b.y = ground(field, b.x, b.z) + 0.13
+          if (j) segment(a, b, 0.17, color, f)
+          a.copy(b)
+          if (j % 3 === 0) {
+            center.copy(b)
+            center.y += f * (0.4 + Math.sin(j * 57) ** 2)
+            segment(b, center, 0.103, white, f, 0.008)
+          }
+        }
+  }
   return {
     stats: batch.stats,
+    // Exactly the normal hand renderer, actual sockets/profile and the
+    // existing viewmodel batch; no projectile/area/world particle renderer.
+    previewHands(actor,t,camera=viewmodel?.camera){
+      if(!overlay||!viewmodel?.active||!eyePalm||!eyeBlade)return {count:0}
+      overlay.begin()
+      if(overlayMagicLight)overlayMagicLight.intensity=0
+      ;({point,segment}=overlay)
+      weapon({p:actor,time:0},camera,t,0,eyePalm,eyeBlade,eyeSupport)
+      overlay.end()
+      ;({point,segment}=batch)
+      return overlay.stats
+    },
     bloodStats:bloodBatch.stats,
     worldLight: light,
     rebaseZ(offset) { for (const s of sparks) s.p.z+=offset; for(const p of pulses)p.p.z+=offset; for(const t of trail){t.outer.z+=offset;t.inner.z+=offset} nova.z+=offset;light.position.z+=offset },
@@ -422,7 +452,7 @@ export function magicEffects(scene, hero, quality, viewmodel) {
         s.blood = false
       }
     },
-    draw(g, camera, t, dt, motion=true) {
+    draw(g, camera, t, dt, motion=true, entryWave=null) {
       batch.begin()
       bloodBatch.begin()
       overlay?.begin()
@@ -596,24 +626,8 @@ export function magicEffects(scene, hero, quality, viewmodel) {
           light.intensity = f * 19
         }
       }
-      if (novaTime > 0) {
-        novaTime = Math.max(0, novaTime - dt)
-        const f = novaTime / 0.52,
-          r = novaRadius * (1 - f * f)
-        // Follow the terrain all the way around the expanding front.
-        for (let j = 0; j <= 96; j++) {
-          const angle = (tau * j) / 96
-          b.set(nova.x + r * Math.cos(angle), 0, nova.z + r * Math.sin(angle))
-          b.y = ground(g.field, b.x, b.z) + 0.13
-          if (j) segment(a, b, 0.17, novaColor, f)
-          a.copy(b)
-          if (j % 3 === 0) {
-            center.copy(b)
-            center.y += f * (0.4 + Math.sin(j * 57) ** 2)
-            segment(b, center, 0.103, white, f, 0.008)
-          }
-        }
-      }
+      if(novaTime>0){novaTime=Math.max(0,novaTime-dt);drawNova(g.field,nova,novaRadius,novaColor,novaTime)}
+      if(entryWave)drawNova(g.field,g.p,entryWave.radius,entryWave.color??palette.gust,entryWave.remaining)
       batch.end()
       bloodBatch.end()
       bloodBatch.mesh.visible=bloodBatch.stats.count>0

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { random } from './physics.js'
+import {registerAtmosphereUniforms} from './atmosphere-visibility.js'
 // The river and sky sample the same continuous direction field. No longitude,
 // UV seam or pole. The periodic noise volume is shared across all chapters.
 export function volume() {
@@ -109,6 +110,7 @@ export function atmosphereDome(
   sky.frustumCulled = false
   sky.renderOrder = 100
   scene.add(sky)
+  registerAtmosphereUniforms(scene,{mist:uniforms.transitionMist,tint:uniforms.transitionTint})
 
   return {
     uniforms,

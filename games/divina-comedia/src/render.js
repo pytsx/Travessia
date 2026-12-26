@@ -1,5 +1,5 @@
 import { monitor, sweepCamera } from '@travessia/engine'
-import { Display, followCamera, createCameraImpact, createCameraGait } from '@travessia/engine/graphics'
+import { Display, followCamera, createCameraImpact, createCameraGait, withAtmosphereVisibility } from '@travessia/engine/graphics'
 import { gameSpec } from '../game.js'
 import { playerImpactProfile } from './player-impact.js'
 import * as T from '@travessia/engine/three'
@@ -8,8 +8,7 @@ import { makeLevel } from './cenarios.js'
 import { Cast } from './elenco.js'
 import { angle, ground, clamp, turn } from './mundo.js'
 import { magicEffects } from './magia.js'
-import { rankPreviewActor } from './rank-vignette.js'
-import { createRankPreviewEffects } from './rank-preview-effects.js'
+import { rankPreviewActor,rankFogProfile } from './rank-vignette.js'
 const smooth = (x) => x * x * (3 - 2 * x)
 // Project the warning footprint once. Scaling it as the attack charges
 // would lift the outer edge off slopes and submerge it on river banks.
@@ -240,7 +239,7 @@ export class View {
     // from a temporary first-person eye and the existing camera-local arms.
     const camera=this.cam.clone()
     const light=new T.PointLight(0xffdca6,0,1.8,2)
-    this.rankView={camera,light,effects:null}
+    this.rankView={camera,light,overlayCamera:null,formation:null,fogAmount:0}
     this.display.post?.reset()
   }
   drawRankVignette(frame){
@@ -251,28 +250,54 @@ export class View {
     camera.position.set(p.x+dx*safe,eye+dy*safe,p.z+dz*safe)
     const pitch=-.13
     camera.lookAt(camera.position.x+Math.sin(p.yaw)*Math.cos(pitch),camera.position.y+Math.sin(pitch),camera.position.z-Math.cos(p.yaw)*Math.cos(pitch))
-    camera.fov=62;camera.aspect=this.cam.aspect
+    camera.fov=T.MathUtils.lerp(74,62,frame.worldFade);camera.aspect=this.cam.aspect
     camera.updateProjectionMatrix();camera.updateMatrixWorld()
     // Never pass the exterior/full-body flag. Native first-person rendering
     // masks the world actor and draws only the source arm geometry.
-    this.cast.rankPreview(rankPreviewActor(p,frame),this.age,frame.elapsed,camera,false)
+    // Native exponential atmosphere, not a black screen or a new pass.
+    // Camera-proximal actors remain visible; the distant environment recedes.
+    this.rankView.fogAmount=frame.worldFade
+    this.cast.draw(this.age,camera,false,-1,0,frame)
+    const pulseAge=frame.landElapsed>0?frame.landElapsed:frame.elapsed
+    const wave=pulseAge<.32?{radius:3,remaining:.52*(1-pulseAge/.32),
+      color:(this.scene.fog?.color?.clone()??new T.Color(0x8da6b5)).lerp(new T.Color(0xe8f3f4),.75)}:null
+    this.magic.draw(g,camera,this.age,0,this.settings.motion,wave)
+    const actor=rankPreviewActor(p,frame)
+    this.cast.rankPreview(actor,this.age,frame.sourceTime,camera,false)
     const hands=this.cast.hero.run.viewmodel
+    let overlayCamera=hands?.camera
     if(hands?.active){
       if(light.parent!==hands.scene)hands.scene.add(light)
       light.position.copy(hands.camera.position).add(new T.Vector3(0,.15,.18))
       light.color.setHex(frame.id==='ice'?0xd4efff:0xffdca6)
       light.intensity=1.3*frame.darkness
-      // A separate camera-local presentation effect never calls magic.draw,
-      // Game.action, or updates any authoritative projectile.
-      this.rankView.effects??=createRankPreviewEffects(hands.scene,hands.camera)
-      this.rankView.effects.update(frame,{primary:hands.root.getObjectByName('Chama suporte'),support:hands.root.getObjectByName('Chama')})
+      // Actual native charged hand effect, sampled on the same slow clock.
+      // Only the existing charged hand renderer, with no new projectiles.
+      // Frame the two actual wrists/sockets rather than altering the rig.
+      // The temporary optical camera blends back to native framing as the
+      // temporary atmosphere disperses; gameplay/viewmodel camera never changes.
+      overlayCamera=this.rankView.overlayCamera??=hands.camera.clone()
+      overlayCamera.copy(hands.camera,false)
+      const center=new T.Vector3()
+      for(const side of ['l','r'])center.add(hands.bones['hand_'+side].getWorldPosition(new T.Vector3()))
+      center.multiplyScalar(.5)
+      overlayCamera.lookAt(center)
+      const framed=overlayCamera.quaternion.clone()
+      overlayCamera.quaternion.copy(hands.camera.quaternion).slerp(framed,frame.worldFade)
+      overlayCamera.fov=T.MathUtils.lerp(hands.camera.fov,72,frame.worldFade)
+      overlayCamera.updateProjectionMatrix();overlayCamera.updateMatrixWorld(true)
+      this.rankView.formation=this.magic.previewHands(actor,frame.sourceTime,overlayCamera)
     }
-    this.display.present(this.scene,hands?.active?hands.scene:undefined,hands?.camera,camera)
+    withAtmosphereVisibility(this.scene,rankFogProfile,frame.worldFade,state=>{
+      this.rankView.renderedFogDensity=state.density
+      this.rankView.renderedHorizon=state.horizon
+      this.display.present(this.scene,hands?.active?hands.scene:undefined,overlayCamera,camera)
+    })
   }
   endRankVignette(){
     if(!this.rankView)return
-    const {light,effects}=this.rankView
-    light.removeFromParent();light.dispose();effects?.dispose()
+    const {light}=this.rankView
+    light.removeFromParent();light.dispose()
     this.cast?.endRankPreview()
     this.rankView=null
     this.display.post?.reset()

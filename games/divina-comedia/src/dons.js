@@ -167,8 +167,29 @@ function finishGiftEffect(g,id){
   return useful
 }
 
-// A presentation release is not an input cast: no mana, cooldown, gesture,
-// cast counter or practice token. The Game consumes its earned grant first.
+// Shared real release sound and sparks for paid and earned casts.
+function giftFeedback(g,id,heavy){
+  const p=g.p
+  if (heavy) {
+    g.fx('burst', 0.58)
+    g.sparks(p, id === 'heal' ? 'holy' : id, 46)
+  }
+  g.fx(
+    {
+      ice: 'ice',
+      fire: 'cast',
+      pull: 'dash',
+      heal: 'bell',
+      ward: 'bell',
+      bolt: 'clash',
+      gust: 'dash',
+      drain: 'cast',
+    }[id],
+  )
+}
+
+// No extra input, mana, cooldown, cast counter or practice token. The Game
+// consumes its earned grant first; native release feedback is shared.
 export function releaseRankGift(g,id,rank){
   const gift=gifts[id],base=gift?.ranks?.[rank-1]
   if(!base)return false
@@ -177,6 +198,7 @@ export function releaseRankGift(g,id,rank){
   if(!result)return false
   if(result.ward)g.p.wardPractice=null
   finishGiftEffect(g,id)
+  giftFeedback(g,id,heavy)
   return true
 }
 
@@ -193,6 +215,7 @@ export function castGift(g,id,heavy=false){
     if (heavy) g.send('toast', 'Sem alvo ao alcance')
     return
   }
+  p.rankReleaseVisual=null
   const {spec,token} = action
   let {useful,projectile,ward,cameraTravel}=outcome
   if(projectile) projectile.practiceToken=token
@@ -203,10 +226,6 @@ export function castGift(g,id,heavy=false){
   p.castRank = rank
   p.castAbility = id
   p.castVariant = heavy ? 'hold' : 'tap'
-  if (heavy) {
-    g.fx('burst', 0.58)
-    g.sparks(p, id === 'heal' ? 'holy' : id, 46)
-  }
   p.castKind = id === 'heal' ? 'holy' : id
   p.castDuration = heavy ? 0.64 : id === 'fire' ? 0.33 : 0.46
   p.cast = p.castDuration * (heavy ? 0.73 : 1)
@@ -214,20 +233,8 @@ export function castGift(g,id,heavy=false){
   if (id === 'ice') p.iceCD = spec.cooldown
   if (id === 'heal') p.healCD = spec.cooldown
   g.data.spells++
-  g.fx(
-    {
-      ice: 'ice',
-      fire: 'cast',
-      pull: 'dash',
-      heal: 'bell',
-      ward: 'bell',
-      bolt: 'clash',
-      gust: 'dash',
-      drain: 'cast',
-    }[id],
-  )
-  // Only a paid/accepted input release reaches here, including a heavy hold.
-  // The special earned rank release above never adds a camera event.
+  giftFeedback(g,id,heavy)
+  // Paid cast only; the earned rank release has no camera impulse.
   if(projectile)cameraTravel={x:projectile.vx,y:projectile.vy,z:projectile.vz}
   const impulse=castCameraImpulse(id,{rank,heavy,yaw:p.yaw,pitch:p.pitch,travel:cameraTravel})
   if(impulse)g.queueCameraImpulse(impulse)

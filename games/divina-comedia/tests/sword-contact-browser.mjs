@@ -12,6 +12,10 @@ export function prepareContactArena({walled}) {
   if(!g.data.free||g.mode!=='play')throw Error('Sword proof requires disposable free mode')
   const target=g.mobs.find(m=>m.kind==='arauto'&&!m.boss)
   if(!target)throw Error('Sword proof requires a reserved arauto')
+  if(globalThis.__rankResidentFixture?.game!==g){
+    const neighbor=g.mobs.find(m=>m!==target&&!m.boss&&m.kind==='arauto')
+    globalThis.__rankResidentFixture={game:g,neighbor}
+  }
   g.cancelStrike()
   const p=g.p
   Object.assign(p,{x:0,z:43,y:0,vy:0,vx:0,vz:0,support:0,yaw:0,pitch:0,

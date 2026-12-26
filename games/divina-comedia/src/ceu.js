@@ -1,4 +1,4 @@
-import { atmosphereDome, sectors } from '@travessia/engine/graphics'
+import { atmosphereDome, sectors, registerAtmosphereHorizon } from '@travessia/engine/graphics'
 import { noise } from './relevo.js'
 import * as T from '@travessia/engine/three'
 import { random } from './mundo.js'
@@ -98,6 +98,7 @@ function mountains(scene, game, fog, horizon, tint) {
     ridge.renderOrder = -100 - layer
     ridge.name = 'Cordilheira'
     scene.add(ridge)
+    registerAtmosphereHorizon(scene,ridge)
     const cull = sectors(ridge, n, rows, 16, rows, true)
     ridge.userData.cull = cull
     ranges.push(ridge)
