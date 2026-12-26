@@ -135,3 +135,33 @@ test('Oito táticas sinalizadas com tempo de reação, efeitos e intervalo próp
     assert.ok(!m.special)
   }
 })
+
+test('O catálogo de efeitos do gameSpec executa golpes, dons, combinações e resistência no jogo real',()=>{
+  const g=arena(),a=add(g,3),boss=add(g,4)
+  boss.boss=true
+  const events=[]
+  g.onCombatEffect=e=>events.push(e)
+  g.p.pitch=-.13
+  g.equip('ice');g.action('primary')
+  assert.ok(a.frozenUntil>g.time)
+  assert.equal(a.hp,466)
+  assert.ok(events.some(e=>e.action==='freeze'&&e.command==='status'&&e.target===a))
+  assert.ok(events.some(e=>e.action==='freeze'&&e.command==='damage'&&e.target===a))
+  g.equip('gust');g.action('primary')
+  assert.equal(a.hp,421)
+  assert.equal(a.frozenUntil,0)
+  assert.equal(a.push.duration,.32)
+  assert.equal(boss.push,undefined)
+  assert.ok(events.some(e=>e.name==='shatter'&&e.multiplier===2.5))
+  assert.ok(events.some(e=>e.type==='resisted'&&e.action==='impulse'&&e.target===boss))
+  g.p.mana=100;g.p.hp=30
+  g.equip('heal');g.action('primary')
+  assert.equal(g.p.hp,72)
+  assert.ok(events.some(e=>e.action==='restore'&&e.target===g.p))
+  g.p.wait=0;g.equip('sword'); a.z=g.p.z-2
+  g.action('primary')
+  assert.ok(events.some(e=>e.action==='sword'&&e.target===a&&e.command==='damage'))
+  const before=g.effects
+  g.load(0)
+  assert.notEqual(g.effects,before,'new visit owns a new effect registry')
+})

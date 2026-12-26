@@ -1,4 +1,6 @@
 import { gameSpec } from '../game.js'
+import { createCombat } from './combat.js'
+import { changeHealth } from '@travessia/engine'
 import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
 import { Guardian, guardians } from './guardioes.js'
 import { Duel } from './duelo.js'
@@ -100,6 +102,7 @@ export class Game {
   }
   load(i) {
     this.disposeMotion()
+    this.effects = createCombat(this, gameSpec.combat)
     const s = this.data
     this.i = s.chapter = i
     s.stars ??= []
@@ -570,13 +573,14 @@ export class Game {
       )
         this.changeCrate('hit')
       this.fx('slash', 0.7, 1 + p.combo * 0.11)
+      const swing = this.effects.begin('sword', this.time, p)
       for (const m of this.alive)
         if (
           dist(p, m) < 2.85 + m.r &&
           Math.abs(turn(p.yaw, angle(p, m))) < 0.96 &&
           !blocked(this.obstacles, p, m)
         ) {
-          this.damage(m, p.combo === 2 ? 55 : 34, 'espada')
+          swing.hit(m, this.time, { amount: p.combo === 2 ? 55 : 34 })
         }
     }
   }
@@ -617,10 +621,10 @@ export class Game {
           this.sparks(m, 'ward', 26)
         } else amount *= 0.35
       }
-      if (kind === 'espada' && m.boundUntil > this.time) {
+      const cut = kind === 'espada' && this.effects.combine('cut', m, this.time, { multiplier: this.book.rank('pull') === 3 ? 2 : 1.6 })
+      if (cut) {
         combo = 'cut'
-        m.boundUntil = 0
-        amount *= this.book.rank('pull') === 3 ? 2 : 1.6
+        amount *= cut
         this.send('toast', 'Laço + espada · Corte de retorno')
         this.sparks(m, 'pull', 22)
       }
@@ -631,7 +635,7 @@ export class Game {
     m.awake = true
     m.alerted = true
     if (m.duel) m.duel.damage(this, m, amount, kind, combo)
-    else m.hp = Math.max(0, m.hp - amount)
+    else changeHealth(m, amount)
     m.hurt = 0.18
     this.sparks(m, kind === 'guia' ? 'holy' : 'fire', 10)
     this.fx('clash', player ? 0.68 : 0.23, 0.84 + Math.random() * 0.28, m)
@@ -645,7 +649,7 @@ export class Game {
       else this.data.assists++
       if (this.data.free || m.boss) this.level.dead.push(m.id)
       this.p.energy = 100
-      this.p.hp = Math.min(this.p.max, this.p.hp + 9)
+      this.effects.apply('restore', this.p, this.time, { amount: 9 }, m)
       if (m.boss && !this.data.free) {
         this.progress()
         return
@@ -671,15 +675,13 @@ export class Game {
       this.fx('clash')
       if (source?.hp > 0 && !(source.frozenUntil > this.time)) {
         const seconds = source.boss ? 0.65 : p.guard < 0.33 ? 2.2 : 1.05
-        source.frozenUntil = this.time + seconds
-        source.stun = seconds
-        source.wind = 0
+        this.effects.apply('guard', source, this.time, { freeze: seconds, stun: seconds }, p)
         this.sparks(source, 'ice', 26)
       }
       if (p.guard < 0.33) {
-        source.stun = Math.max(source.stun, source.boss ? 0.65 : 1.7)
+        this.effects.apply('parry', source, this.time, { stun: source.boss ? 0.65 : 1.7 }, p)
         this.data.parries++
-        if (this.data.choices[1] === 1) p.hp = Math.min(p.max, p.hp + 8)
+        if (this.data.choices[1] === 1) this.effects.apply('restore', p, this.time, { amount: 8 }, p)
         p.energy = 100
         p.mana = 100
         this.say(this.guide.face === 1 ? 'b9' : 'v12')
@@ -689,7 +691,7 @@ export class Game {
       p.energy = Math.max(0, p.energy - 19)
       return false
     } else this.fx('hurt')
-    p.hp = Math.max(0, p.hp - amount * this.data.difficulty)
+    changeHealth(p, amount * this.data.difficulty)
     p.hurt = 0.4
     if (!p.hp && !this.data.free && this.data.choices[2] === 1 && !this.data.lastPage) {
       this.data.lastPage = true
@@ -784,18 +786,14 @@ export class Game {
           }
         } else {
           const victim = actor.body
-          const rupture = b.kind === 'fire' && victim.frozenUntil > this.time
+          const rupture = b.kind === 'fire' && this.effects.combine('rupture', victim, this.time)
           if (rupture) {
-            victim.frozenUntil = 0
             this.sparks(victim, 'ice', 34)
             this.send('toast', 'Geada + Brasa · Ruptura')
           }
-          this.damage(
-            victim,
-            b.damage * (rupture ? 1.85 : 1),
-            b.kind === 'holy' ? 'guia' : 'magia',
-            rupture ? 'rupture' : b.kind === 'ice' ? 'return' : undefined,
-          )
+          this.effects.apply(b.kind === 'holy' ? 'assist' : 'damage', victim, this.time,
+            { amount: b.damage * (rupture || 1) }, b.from,
+            { combo: rupture ? 'rupture' : b.kind === 'ice' ? 'return' : undefined })
           if (b.heavy) {
             this.sparks(b, 'fire', 60)
             this.fx('burst', 0.5, 1, b)
@@ -808,7 +806,7 @@ export class Game {
                 dist(m, victim) < (b.heavy ? 5 : 3.5) &&
                 this.canSee(m, victim)
               )
-                this.damage(m, b.heavy ? 38 : 20, 'magia')
+                this.effects.apply('damage', m, this.time, { amount: b.heavy ? 38 : 20 }, b.from)
         }
         this.sparks(b, b.kind)
         return false
@@ -911,7 +909,7 @@ export class Game {
         a.heal -= dt
         if (a.heal <= 0 && p.hp < p.max * 0.44 && d < 6) {
           a.heal = 20
-          p.hp = Math.min(p.max, p.hp + 26)
+          this.effects.apply('restore', p, this.time, { amount: 26 }, a)
           this.say(a.face === 1 ? 'b8' : 'v13')
           this.sparks(p, 'holy', 34)
           this.fx('bell')

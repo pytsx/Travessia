@@ -21,3 +21,5 @@ export * from './terrain.js'
 export * from './abilities.js'
 export * from './game.js'
 export * from './world.js'
+
+export * from './combat-effects.js'

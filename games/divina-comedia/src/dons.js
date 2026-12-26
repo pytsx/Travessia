@@ -73,27 +73,23 @@ export function castGift(g, id, heavy = false) {
         g.sparks(p, 'ice', 36)
         for (const m of g.alive)
           if (dist(p, m) < r.radius && g.canSee(p, m)) {
-            m.frozenUntil = g.time + (m.boss ? 1.4 : book.rank(id) === 3 ? 4 : 2.7)
-            m.stun = m.boss ? 0.75 : m.frozenUntil - g.time
-            m.wind = 0
-            g.damage(m, r.damage, 'magia')
+            const freeze = m.boss ? 1.4 : book.rank(id) === 3 ? 4 : 2.7
+            g.effects.apply('freeze', m, g.time, { freeze, stun: m.boss ? .75 : g.time+freeze-g.time, amount:r.damage }, p)
           }
       } else if (id === 'pull') {
         const targets = heavy ? near(g, r.range) : [g.aim(r.range, 0.21, true)].filter(Boolean)
         if (!targets.length) return false
         for (const m of targets) {
           g.tether(m)
-          m.wind = 0
-          m.stun = m.boss ? 0.45 : 1.15
-          m.boundUntil = g.time + 2
-          if (!m.boss) m.pulling = 0.32
-          g.damage(m, r.damage, 'magia')
+          g.effects.apply('bind',m,g.time,{stun:m.boss ? .45 : 1.15},p)
+          g.effects.apply('pull',m,g.time,{},p)
+          g.effects.apply('damage',m,g.time,{amount:r.damage},p)
         }
       } else if (id === 'bolt' || id === 'drain') {
         let m = g.aim(22, 0.21, true)
         if (heavy && id === 'drain') m = g.nearest(near(g, 10))
         if (!m) return false
-        const chain = id === 'bolt' && m.boundUntil > g.time
+        const chain = id === 'bolt' && g.effects.combine('conduction',m,g.time)
         if (chain) g.send('toast', 'Laço + Raio · Condução')
         const count = heavy ? 4 : chain ? 3 : 1
         let previous = null
@@ -103,9 +99,9 @@ export function castGift(g, id, heavy = false) {
           const hp = m.hp
           g.tether(m, id, id === 'bolt' ? previous : null)
           previous = m
-          g.damage(m, r.damage * (i ? 0.72 : 1), 'magia', chain ? 'conduction' : undefined)
-          if (id === 'drain') p.hp = Math.min(p.max, p.hp + (hp - m.hp) * 0.5)
-          else m.stun = Math.max(m.stun, 0.4)
+          g.effects.apply('damage',m,g.time,{amount:r.damage*(i ? .72 : 1)},p,{combo:chain?'conduction':undefined})
+          if (id === 'drain') g.effects.apply('restore',p,g.time,{amount:(hp-m.hp)*.5},m)
+          else g.effects.apply('shock',m,g.time,{},p)
           const from = id === 'bolt' ? m : p
           if (i + 1 < count)
             m = g.nearest(
@@ -122,24 +118,23 @@ export function castGift(g, id, heavy = false) {
         )
         if (!enemies.length) return false
         for (const m of enemies) {
-          const frozen = m.frozenUntil > g.time
+          const frozen = g.effects.combine('shatter',m,g.time)
           if (frozen) {
-            m.frozenUntil = 0
             g.send('toast', 'Geada + Vendaval · Estilhaço')
           }
           push(g, m, r.range)
-          g.damage(m, r.damage * (frozen ? 2.5 : 1), 'magia')
+          g.effects.apply('damage',m,g.time,{amount:r.damage*(frozen||1)},p)
         }
         g.send('nova', { x: p.x, z: p.z, radius: 10, kind: 'gust' })
       } else if (id === 'heal') {
         if (p.hp >= p.max && !heavy && !(g.boss?.kind === 'Dragão do Lete' && g.boss.duel.cast))
           return false
-        if (heavy) for (const m of near(g, 8)) g.damage(m, Math.round(r.hp * 0.6), 'magia')
-        p.hp = Math.min(p.max, p.hp + r.hp)
-        if (book.rank(id) === 3) p.energy = 100
+        if (heavy) for (const m of near(g,8)) g.effects.apply('damage',m,g.time,{amount:Math.round(r.hp*.6)},p)
+        g.effects.apply('restore',p,g.time,{amount:r.hp},p)
+        if (book.rank(id) === 3) g.effects.apply('energize',p,g.time,{},p)
         g.sparks(p, 'holy', 40)
       } else if (id === 'ward') {
-        p.wardUntil = g.time + r.seconds
+        g.effects.apply('protect',p,g.time,{seconds:r.seconds},p)
         p.mirror = heavy
         if (heavy) for (const m of near(g, 7)) push(g, m, 6)
         g.sparks(p, 'ward', 36)
@@ -156,7 +151,7 @@ export function castGift(g, id, heavy = false) {
   if (duel?.started && !duel.frost && !duel.spec) duel.reprise = id
   if (id === 'heal' && duel?.cast && g.boss.kind === 'Dragão do Lete') {
     duel.breakGuard(g, g.boss, 'Eunoé', 3)
-    g.damage(g.boss, 65, 'magia')
+    g.effects.apply('damage',g.boss,g.time,{amount:65},p)
   }
   p.mana = Math.max(0, p.mana - spec.cost)
   p.heavy = heavy
@@ -190,16 +185,12 @@ function near(g, radius) {
   return g.alive.filter((m) => dist(m, g.p) < radius && g.canSee(g.p, m))
 }
 function push(g, m, range) {
-  m.wind = 0
-  m.stun = Math.max(m.stun, 0.58)
-  if (m.boss) return
-  const a = angle(g.p, m)
-  m.push = { x: Math.sin(a) * range, z: -Math.cos(a) * range, left: 0.32 }
-  m.pulling = 0
+  g.effects.apply('repel',m,g.time,{},g.p)
+  g.effects.apply('impulse',m,g.time,{distance:range},g.p)
 }
 export function shove(g, m, dt) {
   const v=m.push
-  const k=Math.min(dt,v.left)/0.32
+  const k=Math.min(dt,v.left)/(v.duration??0.32)
   m.x+=v.x*k
   m.z+=v.z*k
   if ((v.left -= dt) <= 0) m.push = null
