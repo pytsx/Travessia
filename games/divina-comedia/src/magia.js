@@ -28,8 +28,8 @@ const vector = () => new T.Vector3()
 export function magicEffects(scene, hero, quality, viewmodel) {
   const batch = streakBatch(gameSpec.budgets.particles * (quality + 1))
   const overlay = viewmodel ? streakBatch(480) : null
-  const pilotHands=spellActionHands()
-  const overlayMagicLight=pilotHands&&viewmodel?new T.PointLight(0xffffff,0,.72,2):null
+  const actionHands=spellActionHands()
+  const overlayMagicLight=viewmodel?new T.PointLight(0xffffff,0,.72,2):null
   if(overlayMagicLight)viewmodel.scene.add(overlayMagicLight)
   if (overlay) { overlay.mesh.renderOrder = 4; viewmodel.scene.add(overlay.mesh) }
   let { point, segment } = batch
@@ -213,9 +213,9 @@ export function magicEffects(scene, hero, quality, viewmodel) {
     const u = casting ? 1 - player.cast / player.castDuration : 0
     const charge = player.charge || Math.sin(Math.PI * u) * (player.heavy ? 1.55 : 1)
     const c = (casting && palette[player.castKind]) || palette[player.equipped] || fire
-    // Both sockets are physical slots. The game selects a dominant magic
-    // hand only in the pilot; weapon grip remains its existing right slot.
-    const primary=pilotHands&&player.equipped!=='sword'?pilotHands.magic:'l'
+    // Both sockets are physical slots. Divina uses one dominant magic
+    // hand policy; weapon grip remains its existing right slot.
+    const primary=player.equipped!=='sword'?actionHands.magic:'l'
     const chosenPalm=primary==='r'&&supportPalm?supportPalm:palm
     const otherPalm=primary==='r'?palm:supportPalm
     hand.setFromMatrixPosition(chosenPalm.matrixWorld)
@@ -225,14 +225,13 @@ export function magicEffects(scene, hero, quality, viewmodel) {
     const interaction=handInteractionPhase({handInteraction:profile,
       magic:player.equipped!=='sword',armed:player.equipped==='sword',charge:player.charge||0,
       castPhase:u,casting,heavy:!!player.heavy})
-    // A pilot profile owns the whole hand effect. Do not overdraw the
-    // legacy decorative rings/crest on top of its directional interaction.
-    let personalized=false
+    // A custom profile owns the whole hand effect. The generic shared
+    // effect below is exclusively for abilities that have no custom profile.
     if(profile && otherPalm && player.equipped!=='sword'){
       secondHand.setFromMatrixPosition(otherPalm.matrixWorld)
       const palms=primary==='r'?{r:hand,l:secondHand}:{l:hand,r:secondHand}
       handInteractionAnchor(interaction,palms,center)
-      personalized=accents.draw(kind,{state:interaction,palms,sockets:{l:palm,r:supportPalm},primary,
+      accents.draw(kind,{state:interaction,palms,sockets:{l:palm,r:supportPalm},primary,
         anchor:center,t,point,segment})
       // One small reusable practical light on the viewmodel material gives
       // the glow a local response without creating new world lights.
@@ -241,7 +240,7 @@ export function magicEffects(scene, hero, quality, viewmodel) {
         overlayMagicLight.intensity=(kind==='fire'?(interaction.charging?.10:0):kind==='ice'?.065:.035)*interaction.gain
       }
     }
-    if (player.equipped !== 'sword' && !personalized) {
+    if (player.equipped !== 'sword' && !profile) {
       point(hand, 0.061 + 0.045 * charge, c, 0.68)
       point(hand, 0.017 + 0.019 * charge, white, 1)
       point(hand, 0.126 + 0.09 * charge, c, 0.22)
@@ -282,13 +281,13 @@ export function magicEffects(scene, hero, quality, viewmodel) {
         }
       }
     }
-    if(pilotHands && player.equipped!=='sword'){guard=0;for(const sample of trail)sample.age=1}
+    if(player.equipped!=='sword'){guard=0;for(const sample of trail)sample.age=1}
     else guard = T.MathUtils.damp(guard, Number(player.shield), 20, dt)
     if (guard > 0.015) {
       center.set(0, 0.1, 0.046).applyMatrix4(blade.matrixWorld)
       crest(camera, 0.21 * guard, ice, t * 0.72, 0.8 * guard)
     }
-    const strike = player.swing > 0 && (!pilotHands || player.equipped==='sword') ? 1 - player.swing / player.swingDuration : 0
+    const strike = player.swing > 0 && player.equipped==='sword' ? 1 - player.swing / player.swingDuration : 0
     for (const sample of trail) sample.age += dt
     if (strike > 0.22 && strike < 0.75 && dt > 0) {
       cut = (cut + 1) % trail.length
@@ -417,8 +416,8 @@ export function magicEffects(scene, hero, quality, viewmodel) {
           const color = palette[link.kind]
           tail.copy(link)
           const start = link.origin || hand
-          if(spellPresentation('pull') && pullLinkEndpoint(link,g.mobs,m=>g.eye(m),tail)){
-            accents.tether({start,end:tail,time:g.time,until:link.until,t,point,segment})
+          if(link.kind==='pull'&&!link.origin){
+            if(pullLinkEndpoint(link,g.mobs,m=>g.eye(m),tail))accents.tether({start,end:tail,time:g.time,until:link.until,t,point,segment})
             continue
           }
           if (link.kind === 'bolt') {
@@ -509,7 +508,7 @@ export function magicEffects(scene, hero, quality, viewmodel) {
       let nearest = Infinity
       light.intensity = 0
       if (g.p.charge > 0) {
-        const primary=pilotHands?.magic==='r'&&supportPalm?'r':'l'
+        const primary=actionHands.magic==='r'&&supportPalm?'r':'l'
         light.position.setFromMatrixPosition((primary==='r'?supportPalm:palm).matrixWorld)
         const profile=spellPresentation(g.p.equipped)
         if(profile && supportPalm){

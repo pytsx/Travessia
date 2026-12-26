@@ -41,13 +41,27 @@ const leftAuthored=Object.freeze({
     pose(1,open,support),
   ]),
 })
-// Explicit opt-in only until visual evaluation; no gameplay rules change.
-// Right dominant in this game's pilot (the equipped sword remains in its
-// original right-hand grip); the existing left-authored profiles are
+// Official Divina presentation: one right-dominant action policy. The
+// equipped sword remains in its existing right-hand grip; left-authored profiles are
 // reflected by the generic engine contract, not by a second pose clock.
 export const spellPresentations=Object.freeze(Object.fromEntries(Object.entries(leftAuthored).map(([kind,profile])=>[kind,mirrorHandInteraction(profile)])))
 export const dominantSpellHands=Object.freeze({weapon:'r',magic:'r'})
-export const twoHandSpellsEnabled = new URLSearchParams(globalThis.location?.search??'').get('spellHands')==='duo'
-export const spellPresentation = (kind) => twoHandSpellsEnabled ? spellPresentations[kind] : undefined
-
-export const spellActionHands = () => twoHandSpellsEnabled ? dominantSpellHands : undefined
+// Spells without custom choreography use the shared generic action.
+// This is not a selectable legacy mode; URLs do not affect hand policy.
+export const spellPresentation = kind => Object.hasOwn(spellPresentations,kind) ? spellPresentations[kind] : undefined
+// One generic authored single-slot interaction keeps the shared dominant
+// arm in-frame for any remaining ability; only the three specialized dons
+// own a custom effect renderer. Both use the same phase/IK/clips.
+const genericInteraction=mirrorHandInteraction(defineHandInteraction({
+  activeHands:['l'],markers:{prepared:.25,released:.45,recover:.76},
+  phases:[
+    {at:0,hands:{l:{position:[.21,.035,.31],normal:[-1,0,0]}}},
+    {at:.25,hands:{l:{position:[.18,.075,.39],normal:[-.7,.25,.2]}}},
+    {at:.45,hands:{l:{position:[.15,.10,.48],normal:[0,0,1]}}},
+    {at:.65,hands:{l:{position:[.18,.07,.43],normal:[0,0,1]}}},
+    {at:1,hands:{l:{position:[.21,.035,.31],normal:[-1,0,0]}}},
+  ],
+}))
+export const spellInteraction=kind => spellPresentation(kind) ??
+  (typeof kind==='string'&&kind&&kind!=='sword'?genericInteraction:undefined)
+export const spellActionHands = () => dominantSpellHands

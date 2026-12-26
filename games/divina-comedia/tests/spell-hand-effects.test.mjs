@@ -3,8 +3,29 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import { build } from 'esbuild'
 import { handInteractionPhase } from '@travessia/engine/spell-hands'
-import { spellPresentations } from '../src/spell-presentation.js'
+import { spellPresentations, spellPresentation, spellInteraction, spellActionHands } from '../src/spell-presentation.js'
 import { spellHandEffects,pullLinkEndpoint } from '../src/spell-hand-effects.js'
+
+test('Divina uses the approved right-dominant profiles by default, with no URL-selectable legacy mode',async()=>{
+ const old=globalThis.location
+ try{
+   for(const query of ['', '?spellHands=legacy','?spellHands=duo']){
+     globalThis.location={search:query}
+     const policy=await import('../src/spell-presentation.js?test='+encodeURIComponent(query))
+     assert.deepEqual(policy.spellActionHands(),{weapon:'r',magic:'r'})
+     for(const id of ['fire','ice','pull'])assert.deepEqual(policy.spellPresentation(id),spellPresentations[id])
+     for(const id of ['sword','heal','holy','bolt','ward','gust','drain','constructor'])assert.equal(policy.spellPresentation(id),undefined)
+     for(const id of ['fire','ice','pull'])assert.equal(policy.spellInteraction(id),policy.spellPresentation(id))
+     const generic=policy.spellInteraction('heal');assert.deepEqual(generic.activeHands,['r'])
+     for(const id of ['holy','bolt','ward','gust','drain'])assert.equal(policy.spellInteraction(id),generic)
+     assert.equal(policy.spellInteraction('sword'),undefined)
+     assert.ok(!Object.hasOwn(policy,'twoHandSpellsEnabled'))
+   }
+   assert.deepEqual(spellActionHands(),{weapon:'r',magic:'r'})
+   assert.equal(spellPresentation('fire'),spellPresentations.fire)
+   assert.equal(spellInteraction('fire'),spellPresentations.fire)
+ }finally{if(old===undefined)delete globalThis.location;else globalThis.location=old}
+})
 
 function sample(kind,input){
  const effects=spellHandEffects(),palms={l:new T.Vector3(.10,1.45,.45),r:new T.Vector3(-.10,1.45,.45)}
