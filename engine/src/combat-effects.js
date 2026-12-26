@@ -11,20 +11,62 @@ const resolve = (v, params) => {
 }
 const fields = {
   damage: ['amount', 'channel'], heal: ['amount'], status: ['status', 'amount', 'merge'],
-  clear: ['status'], impulse: ['distance', 'duration', 'maxSpeed'], resource: ['resource', 'amount'],
+  clear: ['status'], impulse: ['distance', 'duration', 'maxSpeed'], resource: ['resource', 'amount'], impact: ['profile'],
+}
+// A compact authored contact policy, not a second integration of physics.
+// Mass/resistance describe a kinematic actor's response; the existing host
+// impulse port must pass displacement through its authoritative solver.
+const validateImpactProfile = profile => {
+  assert(record(profile) && Object.keys(profile).length === 4 &&
+    ['momentum','duration','maxSpeed','maxDistance'].every(k=>number(profile[k])) &&
+    profile.momentum > 0 && profile.momentum <= 1000 && profile.duration > 0 && profile.duration <= 1 &&
+    profile.maxSpeed > 0 && profile.maxSpeed <= 12 && profile.maxDistance > 0 && profile.maxDistance <= 4,
+    'impact profile')
+}
+function validateImpactBody(body) {
+  assert(record(body) && Number.isFinite(body.mass) && body.mass > 0 && number(body.resistance) &&
+    body.resistance <= 1 && ['anchored','guarded','busy'].every(k=>body[k]==null || typeof body[k]==='boolean'), 'impact body')
+}
+export function resolveImpactImpulse(profile, body, direction) {
+  validateImpactProfile(profile); validateImpactBody(body)
+  assert(record(direction) && [direction.x,direction.z].every(Number.isFinite), 'impact direction')
+  if (body.anchored || body.guarded || body.busy || body.resistance === 1) return null
+  const length = Math.hypot(direction.x,direction.z)
+  assert(Number.isFinite(length), 'impact direction length')
+  if (length < 1e-9) return null
+  const distance = Math.min(profile.maxDistance, profile.duration * Math.min(profile.maxSpeed,
+    profile.momentum/body.mass*(1-body.resistance)))
+  if (distance <= 0) return null
+  return {direction:{x:direction.x/length,z:direction.z/length},distance,duration:profile.duration}
 }
 export function validateCombatEffects(spec) {
   assert(record(spec) && record(spec.actions) && record(spec.combinations), 'spec')
+  if (spec.impactProfiles != null) {
+    assert(record(spec.impactProfiles), 'impact profiles')
+    for (const [name,profile] of Object.entries(spec.impactProfiles)) {
+      assert(id(name), 'impact profile id');validateImpactProfile(profile)
+    }
+  }
+  if (spec.impactBodies != null) {
+    assert(record(spec.impactBodies), 'impact bodies')
+    for (const [name,body] of Object.entries(spec.impactBodies)) {
+      assert(id(name), 'impact body id');validateImpactBody(body)
+    }
+  }
   for (const key of ['statuses','resources'])
     assert(Array.isArray(spec[key]) && spec[key].every(id) && new Set(spec[key]).size === spec[key].length,key)
   for (const [name, action] of Object.entries(spec.actions)) {
     assert(id(name) && record(action) && Array.isArray(action.commands) && action.commands.length > 0, 'actions.' + name)
     assert(action.blockedBy==null || (Array.isArray(action.blockedBy)&&action.blockedBy.every(id)), name+'.blockedBy')
     assert(Array.isArray(action.window) && action.window.length === 2 && action.window.every(number) && action.window[0] <= action.window[1], name + '.window')
+    let hasDamage = false, hasImpact = false
     for (const c of action.commands) {
       assert(record(c) && Object.hasOwn(fields, c.op) && Object.keys(c).every(k => k === 'op' || fields[c.op].includes(k)), name + '.command')
       if (['damage','heal','status','resource'].includes(c.op)) assert(value(c.amount), name + '.amount')
-      if (c.op === 'damage') assert(id(c.channel), name + '.channel')
+      if (c.op === 'damage') { assert(id(c.channel), name + '.channel'); hasDamage = true }
+      if (c.op === 'impact') {
+        assert(hasDamage&&!hasImpact&&id(c.profile)&&Object.hasOwn(spec.impactProfiles??{},c.profile), name+'.impact after damage');hasImpact=true
+      }
       if (c.op === 'status' || c.op === 'clear') assert(spec.statuses.includes(c.status), name + '.status')
       if (c.op === 'status') assert(['set','max'].includes(c.merge), name + '.merge')
       if (c.op === 'resource') assert(spec.resources.includes(c.resource), name + '.resource')
@@ -43,13 +85,14 @@ export function changeHealth(target, amount, healing = false) {
   target.hp = healing ? Math.min(target.max, before + amount) : Math.max(0, before - amount)
   return healing ? target.hp - before : before - target.hp
 }
-export function combatEffects(definition, {statuses, resources, damage, impulse, tags = () => [], event = () => {}}) {
+export function combatEffects(definition, {statuses, resources, damage, impulse, impactBody, tags = () => [], event = () => {}}) {
   const spec = validateCombatEffects(structuredClone(definition))
   let serial = 0
   const registered = (table, names) => names.every(name => Object.hasOwn(table, name) &&
     typeof table[name].get === 'function' && typeof table[name].set === 'function')
   assert(registered(statuses, spec.statuses) && registered(resources, spec.resources) &&
     typeof damage === 'function' && typeof impulse === 'function' && typeof tags === 'function' && typeof event === 'function', 'host ports')
+  assert(!Object.values(spec.actions).some(a=>a.commands.some(c=>c.op==='impact')) || typeof impactBody==='function','impact body port')
   function status(target, name, now) {
     assert(spec.statuses.includes(name) && number(now), 'status lookup')
     return statuses[name].get(target, now) > 0
@@ -81,6 +124,7 @@ export function combatEffects(definition, {statuses, resources, damage, impulse,
         const commands = action.commands.map(c => {
           const resolved = {...c}
           if ('amount' in c) resolved.amount = resolve(c.amount, params)
+          if (c.op === 'impact') resolved.response = resolveImpactImpulse(spec.impactProfiles[c.profile], impactBody(target,now,context), context.direction)
           if (c.op === 'impulse') {
             resolved.distance = resolve(c.distance, params)
             resolved.duration = resolve(c.duration, params)
@@ -89,8 +133,13 @@ export function combatEffects(definition, {statuses, resources, damage, impulse,
           return resolved
         })
         hit.add(target)
+        let acceptedDamage = false
         for (const c of commands) {
-          if (c.op === 'damage') damage(target, c.amount, c.channel, context, source)
+          if (c.op === 'damage') {
+            const before = target.hp
+            damage(target, c.amount, c.channel, context, source)
+            acceptedDamage ||= Number.isFinite(before) && Number.isFinite(target.hp) && target.hp < before
+          }
           else if (c.op === 'heal') changeHealth(target, c.amount, true)
           else if (c.op === 'status') {
             const port = statuses[c.status]
@@ -98,6 +147,15 @@ export function combatEffects(definition, {statuses, resources, damage, impulse,
           } else if (c.op === 'clear') statuses[c.status].set(target, 0, now)
           else if (c.op === 'resource') resources[c.resource].set(target, c.amount, now)
           else if (c.op === 'impulse') impulse(target, source, c.distance, c.duration, context)
+          else if (c.op === 'impact') {
+            // Damage remains authoritative for immunity/ward/death. Being
+            // anchored or guarded resists recoil, not the existing damage.
+            if (!acceptedDamage || !(target.hp > 0) || !c.response) {
+              event({type:'resisted', action:name, actionId, command:'impact', target, source, time:now})
+              continue
+            }
+            impulse(target, source, c.response.distance, c.response.duration, {...context, impactDirection:c.response.direction})
+          }
           event({type:'effect', action:name, actionId, command:c.op, target, source, time:now, detail:c})
         }
         return true
