@@ -376,6 +376,8 @@ export class Sea {
     this.water.cull(cam)
     monitor.mark('água e câmera')
     this.display.present(this.scene)
+    if (this.display.probesEnabled)
+      this.display.updateProbes(this.scene, climate, new T.Vector3(b.x, 4.15, b.z), menu)
   }
   camera(g, t, menu, look, third) {
     const cam = this.display.cam,

@@ -53,15 +53,15 @@ function selector(o) {
   const clip = new T.Matrix4()
   return (frustum, hiz) => {
     if (hiz) clip.multiplyMatrices(vp, o.matrixWorld)
-    const view = localFrustum(frustum, o.matrixWorld)
+    const view = frustum && localFrustum(frustum, o.matrixWorld)
     let n = 0,
       start = 0,
       first = Infinity,
       last = 0
     for (const group of groups) {
-      if (view.intersectsBox(group.box) && !hiz?.hidden(group.box, clip))
+      if ((!view || view.intersectsBox(group.box)) && !hiz?.hidden(group.box, clip))
         for (let i = start; i < group.end; i++) {
-          if (!view.intersectsBox(leaves[i])) continue
+          if (view && !view.intersectsBox(leaves[i])) continue
           if (hiz?.hidden(leaves[i], clip)) continue
           if (selected[n] !== i) {
             o.setMatrixAt(n, local.fromArray(all, i * 16))
@@ -132,4 +132,10 @@ export function selectScenery(scene, camera, viewport, pass) {
 
 export function hasScenery(scene) {
   return scenes.has(scene)
+}
+
+// A cubemap sees all directions. Undo the previous eye's compacted list.
+export function allScenery(scene) {
+  const registry = scenes.get(scene)
+  if (registry) for (const batches of registry.values()) for (const select of batches) select(null)
 }

@@ -330,6 +330,7 @@ mount({
     },
   ],
   render() {
+    if (status === 'pause') sea.display.prepareProbe()
     if (status === 'play') hud()
     monitor.mark('HUD')
     if (status === 'menu' || status === 'play' || draw) {

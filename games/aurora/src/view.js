@@ -124,6 +124,11 @@ export async function view(s, canvas, map) {
     loaded = 0,
     removed = 0,
     totalBuildMs = 0
+  function sectorChanged(x, z) {
+    display.probes?.invalidate(new T.Box3(
+      new T.Vector3(x, -Infinity, z), new T.Vector3(x + 100, Infinity, z + 100),
+    ))
+  }
   const stream = worldStream({
     seed,
     size: 100,
@@ -227,7 +232,9 @@ export async function view(s, canvas, map) {
         mirror.setMatrixAt(i, dummy.matrix)
       }
       mirror.castShadow = mirror.receiveShadow = false
+      mirror.userData.excludeProbes = true
       group.add(mirror)
+      sectorChanged(ox, oz)
       scene.add(group)
       loaded++
       const cost = performance.now() - start
@@ -240,6 +247,7 @@ export async function view(s, canvas, map) {
     },
     unloadSector(key, cell) {
       if (!cell) return
+      sectorChanged(cell.ox, cell.oz)
       removed++
       scene.remove(cell.group)
       cell.tile.dispose()
@@ -256,6 +264,7 @@ export async function view(s, canvas, map) {
   )
   ring.rotation.x = Math.PI / 2
   scene.add(ring)
+  for (const o of [ring, solid.mesh, bulb.mesh, beam]) o.userData.excludeProbes = true
   const driver = new T.Object3D()
   const wheel = new T.Mesh(
     new T.TorusGeometry(0.18, 0.018, 8, 32),
@@ -389,8 +398,12 @@ export async function view(s, canvas, map) {
     monitor.event('humanosVisíveis', people.active + Number(!first && !s.driving))
     monitor.mark('animação humana')
     display.render(scene)
+    if (display.probesEnabled)
+      display.updateProbes(scene, { rain: Number(wet), day: Number(!dark) },
+        new T.Vector3(p.x, ground(p.x, p.z) + 4.15, p.z))
   }
   return {
+    display,
     render,
     stream,
     map,

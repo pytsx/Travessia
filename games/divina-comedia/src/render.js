@@ -254,5 +254,9 @@ export class View {
     this.animateLevel(t, dt, this.cam)
     monitor.mark('cenário')
     this.display.present(this.scene)
+    if (this.display.probesEnabled) {
+      const { x, z } = g.p
+      this.display.updateProbes(this.scene, g.climate.state, new T.Vector3(x, ground(g.field, x, z) + 4.15, z))
+    }
   }
 }
