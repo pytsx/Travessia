@@ -1,3 +1,5 @@
+import { capturePostLook } from '../../../tools/capture-post-look.mjs'
+import { selvaCinematic } from '../src/post-look.js'
 import { checkSwordContact } from './sword-contact-browser.mjs'
 import { checkDiagnostics } from '../../../tools/check-diagnostics.mjs'
 import { checkLookTurn } from '../../../tools/check-look.mjs'
@@ -102,6 +104,8 @@ try {
   await checkDiagnostics(page, 'divina-comedia')
   await wait(() => lab.audio.space?.room === 0.035)
   await checkLook()
+  // Capture the actual first-person Selva at the same resolved scene/history.
+  if (process.env.TRAVESSIA_POST_LOOK_PROOF === '1') await capturePostLook(page, 'view', 'selva', selvaCinematic, {hands:true})
   // Stop on the actual interaction prompt. The guide moves independently,
   // and software WebGL can delay the key-up by several simulation ticks.
   await page.evaluate(() => {
@@ -368,6 +372,7 @@ try {
     )
   })
   console.log('Tempestade no navegador, gotas e ondas sincronizadas')
+  if (process.env.TRAVESSIA_POST_LOOK_PROOF === '1') await capturePostLook(page, 'view', 'tempestade', selvaCinematic)
   await checkPost(page, 'view')
   await checkDuel('Galeria de espelhos')
   await checkSwordContact(page)

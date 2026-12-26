@@ -4,6 +4,7 @@ import { monitor } from './diagnostics.js'
 import { profiler, framePanel } from './performance.js'
 import { resolution } from './resolution.js'
 import { PostProcess, postSupported } from './post.js'
+import { validatePostProfile } from './post-profile.js'
 import { renderWorld } from './reflection.js'
 import * as T from 'three'
 export * from './sectors.js'
@@ -17,14 +18,16 @@ export { daylight } from './daylight.js'
 export * from './water.js'
 export class Display {
   static forGame(canvas, spec, settings = {}) {
-    const display = new Display(canvas, { ...spec.visuals, fov: spec.camera.fov, ...settings })
+    const name = new URLSearchParams(globalThis.location?.search).get('look')
+    const profile = name && Object.hasOwn(spec.visuals.postProfiles ?? {}, name) ? spec.visuals.postProfiles[name] : null
+    const display = new Display(canvas, { ...spec.visuals, fov: spec.camera.fov, ...settings, postProfile: profile })
     if (spec.visuals.exposure !== 1) display.gl.toneMapping = T.LinearToneMapping
     display.gl.toneMappingExposure = spec.visuals.exposure
     return display
   }
   constructor(
     canvas,
-    { fov = 70, near = 0.045, far = 365, quality = 1, postprocessing = false } = {},
+    { fov = 70, near = 0.045, far = 365, quality = 1, postprocessing = false, postProfile = null } = {},
   ) {
     this.gl = new T.WebGLRenderer({
       canvas,
@@ -46,6 +49,7 @@ export class Display {
     this.quality = quality
     this.onRestore = () => this.post?.reset()
     canvas.addEventListener('webglcontextrestored', this.onRestore)
+    this.postProfile = validatePostProfile(postProfile)
     this.setPostprocessing(postprocessing)
     this.resize()
   }
@@ -73,13 +77,17 @@ export class Display {
     return !!this.post
   }
   setPostprocessing(enabled) {
-    if (enabled && postSupported(this.gl)) this.post ??= new PostProcess()
+    if (enabled && postSupported(this.gl)) this.post ??= new PostProcess(this.postProfile)
     else if (this.post) {
       this.post.dispose()
       this.post = null
     }
     if (this.scale < 1) this.resize()
     return !!this.post
+  }
+  setPostProfile(value) {
+    this.postProfile = validatePostProfile(value)
+    this.post?.setProfile(this.postProfile)
   }
   updateProbes(scene, state, observer, safe = false) {
     if (!this.probesEnabled) return

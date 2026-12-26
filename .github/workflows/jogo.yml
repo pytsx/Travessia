@@ -36,6 +36,7 @@ jobs:
         shell: pwsh
         run: |
           $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          $env:TRAVESSIA_POST_LOOK_PROOF = '1'
           npm run e2e:divina
       - name: Suíte completa — testes dos três jogos e motor
         if: ${{ inputs.full_suite == true }}
@@ -49,6 +50,12 @@ jobs:
         run: |
           $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
           npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: post-look-ab-proof
+          path: dist/post-look/*
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:

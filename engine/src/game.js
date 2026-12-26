@@ -1,4 +1,5 @@
 import { validatePractice } from './abilities.js'
+import { validatePostProfile } from './post-profile.js'
 import { validateStrikeEnvelope } from './strike-envelope.js'
 import { validateDoubleTap } from './keyboard-input.js'
 import { validateCombatEffects } from './combat-effects.js'
@@ -69,6 +70,13 @@ export function defineGame(data) {
     camera.fov < 180, 'camera')
   requireField(visuals && Number.isInteger(visuals.quality) && visuals.quality >= 0 && visuals.quality <= 2 &&
     Number.isFinite(visuals.far) && visuals.far > 1 && Number.isFinite(visuals.exposure) && visuals.exposure > 0, 'visuals')
+  if (visuals.postProfiles != null) {
+    requireField(Object.getPrototypeOf(visuals.postProfiles) === Object.prototype && Object.keys(visuals.postProfiles).length <= 8, 'visuals.postProfiles')
+    for (const [name, profile] of Object.entries(visuals.postProfiles)) {
+      requireField(identifier(name) && profile != null, 'visuals.postProfiles.' + name)
+      validatePostProfile(profile)
+    }
+  }
   requireField(budgets && ['voices','particles'].every(key => Number.isSafeInteger(budgets[key]) && budgets[key] > 0), 'budgets')
   requireField(rules && Object.getPrototypeOf(rules) === Object.prototype, 'rules')
   if (rules.walk != null || rules.sprint != null) {
