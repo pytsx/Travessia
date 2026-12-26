@@ -5,6 +5,10 @@ export function probe() {
   const report = []
   for (const quality of [0, 1, 2]) {
     const display = new Display(document.createElement('canvas'), { quality })
+    // Compare shadow-composition paths at the same fixed pixel grid. The
+    // real-time adaptive controller is tested independently, and a timing
+    // threshold between these sequential A/B draws would change dimensions.
+    display.adapt = () => 1
     const gl = display.gl
     const ctx = gl.getContext()
     // Fixed geometry, light direction, material and projection for both paths.
@@ -142,6 +146,7 @@ export function probe() {
         return { image, fog }
       })
       function diff(a, b) {
+        if (a.length !== b.length) throw Error('Comparação A/B com tamanhos diferentes: ' + a.length + ' / ' + b.length)
         let max = 0,
           n = 0,
           sum = 0
