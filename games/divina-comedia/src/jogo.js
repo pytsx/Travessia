@@ -1,6 +1,6 @@
 import { gameSpec } from '../game.js'
 import { createCombat } from './combat.js'
-import { changeHealth, beginStrike } from '@travessia/engine'
+import { changeHealth, beginStrike, worldInputDirection } from '@travessia/engine'
 import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
 import { Guardian, guardians } from './guardioes.js'
 import { Duel } from './duelo.js'
@@ -542,7 +542,7 @@ export class Game {
     }
     return true
   }
-  action(cmd) {
+  action(cmd, direction) {
     if (this.mode !== 'play') return
     const p = this.p
     if (cmd === 'use') {
@@ -552,14 +552,16 @@ export class Game {
     if (this.mount?.rider) return
     if (cmd === 'jump' && (p.grounded ?? p.y < 0.01) && p.vy <= 0) p.vy = gameSpec.character.jumpSpeed
     if (cmd === 'dash' && p.dashCD <= 0 && p.energy >= 22) {
+      const requested=direction==null?null:worldInputDirection(p.yaw,direction)
+      if(direction!=null&&!requested)return
       if(this.pendingStrike)p.swing=0
       this.cancelStrike()
       p.dash = 0.19
       p.dashCD = this.data.choices[1] === 2 ? 0.58 : 0.79
       p.energy -= 22
       const mag = Math.hypot(p.vx, p.vz)
-      p.dx = mag > 0.5 ? p.vx / mag : Math.sin(p.yaw)
-      p.dz = mag > 0.5 ? p.vz / mag : -Math.cos(p.yaw)
+      p.dx = requested?.x ?? (mag > 0.5 ? p.vx / mag : Math.sin(p.yaw))
+      p.dz = requested?.z ?? (mag > 0.5 ? p.vz / mag : -Math.cos(p.yaw))
       this.fx('dash')
       this.sparks(p, 'ice', 8)
     }

@@ -1,4 +1,5 @@
 import { validateStrikeEnvelope } from './strike-envelope.js'
+import { validateDoubleTap } from './keyboard-input.js'
 import { validateCombatEffects } from './combat-effects.js'
 import { humanMotionCatalog } from './action-catalog.js'
 import { humanoidBody } from './mobility.js'
@@ -83,6 +84,7 @@ export function defineGame(data) {
   }
   if (spec.combat != null) validateCombatEffects(spec.combat)
   if (spec.strike != null) validateStrikeEnvelope(spec.strike)
+  if (spec.input?.doubleTap != null) validateDoubleTap(spec.input.doubleTap)
   freezeData(spec, spec.id)
   return spec
 }
