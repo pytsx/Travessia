@@ -331,13 +331,13 @@ function generate(i, seed) {
         place('pillar', x, z, 0.77, i < 5 && rng() < 0.42 ? 1.7 + rng() * 3 : 7.4)
       }
   }
-  const forest = i === 0 || i === 5
-  for (let k = 0; k < (forest ? 510 : 245); k++) {
+  const forest = !!field.spec.tree
+  for (let k = 0; k < field.spec.density; k++) {
     const x = rng() * 120 - 60,
       z = rng() * 120 - 60
     if (Math.abs(x) < 21 && Math.abs(z) < 38 && rng() < 0.84) continue
     const tree = forest && rng() < 0.75
-    const kind = tree ? (i === 0 ? 'tree' : 'cypress') : i === 3 ? 'ice' : 'rock'
+    const kind = tree ? field.spec.tree : i === 3 ? 'ice' : 'rock'
     const r = tree ? 0.25 + rng() * 0.54 : 0.45 + rng() * 1.55
     place(
       kind,

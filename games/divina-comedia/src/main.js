@@ -1,3 +1,5 @@
+import { gameSystems } from '@travessia/engine'
+import { gameSpec } from '../game.js'
 import { monitor } from '@travessia/engine'
 import { prepare, mount, lookInput, capture, controller } from '@travessia/engine'
 import { chart } from './carta.js'
@@ -36,10 +38,10 @@ const settings = Object.assign(
     vol: 0.78,
     music: 0.55,
     sensitivity: 1,
-    fov: 73,
+    fov: gameSpec.camera.fov,
     third: false,
     motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
-    quality: 1,
+    quality: gameSpec.visuals.quality,
     voices: true,
     hints: true,
   },
@@ -1195,7 +1197,7 @@ addEventListener('blur', () => {
 addEventListener('pagehide', () => game?.save())
 let input, visible
 const application = {
-  apiVersion: 1,
+  apiVersion: gameSpec.apiVersion,
   monitor,
   sampleFrame: (now, playing) => view?.display.panel?.sample(now, playing),
   resize: () => view?.resize(),
@@ -1250,14 +1252,19 @@ const application = {
     }
     return false
   },
-  step(dt) {
-    const hp = game.p.hp,
-      hit = game.p.hit
-    game.tick(dt, input)
-    if (game.p.hp < hp) pad.pulse(0.8, 175)
-    else if (game.p.hit > hit) pad.pulse(0.35)
-    return canPlay()
-  },
+  systems: gameSystems(gameSpec, {
+    adventure: {
+      apiVersion: 1,
+      step(dt) {
+        const hp = game.p.hp,
+          hit = game.p.hit
+        game.tick(dt, input)
+        if (game.p.hp < hp) pad.pulse(0.8, 175)
+        else if (game.p.hit > hit) pad.pulse(0.35)
+        return canPlay()
+      },
+    },
+  }),
   render(dt, now) {
     if (paused && !building) view?.display.prepareProbe()
     if (visible && game && !building) {

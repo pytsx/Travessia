@@ -1,3 +1,4 @@
+import { gameSpec } from '../game.js'
 import { streakBatch } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 import { ground } from './mundo.js'
@@ -22,7 +23,7 @@ const palette = {
 const vector = () => new T.Vector3()
 
 export function magicEffects(scene, hero, quality) {
-  const batch = streakBatch([4096, 8192, 12288][quality])
+  const batch = streakBatch(gameSpec.budgets.particles * (quality + 1))
   const { point, segment } = batch
   batch.mesh.name = 'Centelhas'
   batch.mesh.renderOrder = 4

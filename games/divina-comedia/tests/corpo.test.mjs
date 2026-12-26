@@ -5,7 +5,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as T from '@travessia/engine/three'
-import { PlayerView } from '@travessia/engine'
 
 const tmp = mkdtempSync('.rig-')
 let runtime
@@ -65,139 +64,109 @@ function actor(id, region, player = false) {
   return { play, bones, model, body, m, run }
 }
 
-test('A guarda de ataque parte dos cantos e só a mão que lança se aproxima da mira', () => {
+test('A primeira pessoa exibe apenas os braços e a terceira restaura o corpo inteiro', () => {
   for (const id of [0, 1]) {
-    const { m, run, bones } = actor(id, { i: 0, height: () => 0 }, true)
-    const camera = new T.PerspectiveCamera(73, 16 / 9, 0.045, 365)
-    m.pitch = -0.04
-    camera.position.set(0, 1.67, 0.01)
-    camera.rotation.set(m.pitch, Math.PI, 0, 'YXZ')
-    camera.updateMatrixWorld()
-    const screen = (joint) => bones[joint].getWorldPosition(new T.Vector3()).project(camera)
-    for (let i = 0; i < 60; i++) run(1 / 60, false, camera)
-    for (const fov of [58, 92, 73]) {
-      camera.fov = fov
-      camera.updateProjectionMatrix()
-      run(0, false, camera)
-      // Em coordenadas normalizadas, os cantos inferiores ficam em (±1, -1).
-      for (const [side, sign] of [
-        ['l', -1],
-        ['r', 1],
-      ]) {
-        const wrist = screen('hand_' + side)
-        const elbow = screen('lowerarm_' + side)
-        assert.ok(wrist.x * sign > 0.4 && wrist.x * sign < 0.9)
-        assert.ok(wrist.y > -0.9 && wrist.y < -0.4)
-        assert.ok(elbow.x * sign > 1 && elbow.y < -1)
-        const finger = screen('middle_02_' + side)
-        assert.ok(Math.hypot(finger.x - wrist.x, finger.y - wrist.y) > 0.2)
-      }
-    }
-    m.castDuration = 0.33
-    m.cast = m.castDuration / 2
-    run(1 / 60, false, camera)
-    const aim = screen('middle_02_l')
-    assert.ok(Math.hypot(aim.x, aim.y) < 0.25)
-    assert.ok(screen('lowerarm_l').x < -0.5)
-    assert.ok(screen('hand_r').x > 0.45)
-  }
-})
+    const { run, bones, model } = actor(id, { i: 0, height: () => 0 }, true)
+    const meshes = model.children.filter((part) => part.isSkinnedMesh)
+    const arms = new Set()
+    for (const side of ['l', 'r']) bones['upperarm_' + side].traverse((node) => arms.add(node))
+    const bodySockets = [...bones.foot_l.children, ...bones.spine_03.children]
+      .filter((node) => !node.isBone)
+    const held = new T.Group()
+    bones.hand_r.add(held)
+    const fullRanges = meshes.map(({ geometry }) => ({ ...geometry.drawRange }))
+    assert.ok(bodySockets.length > 0 && bodySockets.every((node) => node.visible))
 
-test('Ao olhar para os pés, os cotovelos continuam abertos durante toda a passada', () => {
-  for (const id of [0, 1]) {
-    const { m, run, bones } = actor(id, { i: 0, height: () => 0 }, true)
-    const view = new PlayerView()
-    const camera = new T.PerspectiveCamera(73, 16 / 9, 0.045, 365)
-    const at = (name) => bones[name].getWorldPosition(new T.Vector3())
-    const dt = 1 / 60
-    for (let frame = 0; frame < 330; frame++) {
-      m.pitch = -1.49 * Math.min(1, frame / 90)
-      m.moving = frame < 120 || frame > 240 ? 0 : 6
-      m.z -= m.moving * dt
-      camera.position.set(0, 1.67, view.eyeOffset(m.pitch, m.moving, dt))
-      camera.rotation.set(m.pitch, Math.PI, 0, 'YXZ')
-      camera.updateMatrixWorld()
-      run(dt, false, camera)
-      for (const side of ['l', 'r']) {
-        const sign = side === 'l' ? 1 : -1
-        const shoulder = at('upperarm_' + side)
-        const elbow = at('lowerarm_' + side)
-        const hand = at('hand_' + side)
-        // Distância lateral no corpo e inclinação do antebraço na tela.
-        assert.ok((elbow.x - shoulder.x) * sign > 0.12)
-        elbow.project(camera)
-        hand.project(camera)
-        assert.ok((hand.x - elbow.x) * sign > 0.12)
-        assert.ok(elbow.y < hand.y)
-        assert.ok(-hand.x * sign > 0.15 && Math.abs(hand.x) < 1)
-        assert.ok(hand.y < 0 && hand.y > -1, JSON.stringify({id,frame,side,hand,elbow}))
-      }
-    }
-  }
-})
-
-test('Golpe e lançamento articulam os dois corpos sem esticar o braço nem virar o pulso de repente', () => {
-  const camera = new T.PerspectiveCamera()
-  for (const id of [0, 1]) {
-    for (const [action, side, duration] of [
-      ['swing', 'r', 0.39],
-      ['cast', 'l', 0.33],
-      ['cast', 'l', 0.46],
-    ]) {
-      const { m, run, bones } = actor(id, { i: 0, height: () => 0 }, true)
-      m.castDuration = duration
-      const arm = bones['upperarm_' + side],
-        elbow = bones['lowerarm_' + side],
-        hand = bones['hand_' + side]
-      const at = (bone) => bone.getWorldPosition(new T.Vector3())
-      const upper = elbow.position.length(),
-        lower = hand.position.length()
-      for (let i = 0; i < 60; i++) run(1 / 60, false, camera)
-      const rest = at(hand)
-      const finger = bones.index_02_l.quaternion.clone()
-      const reach = []
-      for (let frame = 0; frame <= 100; frame++) {
-        const previous = at(hand)
-        const orientation = hand.getWorldQuaternion(new T.Quaternion())
-        m[action] = duration * (1 - frame / 100)
-        run(duration / 100, false, camera)
-        const wrist = at(hand)
-        assert.ok(Math.abs(at(arm).distanceTo(at(elbow)) - upper) < 1e-5)
-        assert.ok(Math.abs(at(elbow).distanceTo(wrist) - lower) < 1e-5)
-        assert.ok(previous.distanceTo(wrist) < 0.045)
-        assert.ok(orientation.angleTo(hand.getWorldQuaternion(new T.Quaternion())) < 0.18)
-        reach.push(at(arm).distanceTo(wrist))
-        if (action === 'swing' && frame === 60) assert.ok(wrist.x > 0)
-        if (action === 'cast' && frame === 50) {
-          assert.ok(wrist.z > rest.z + 0.05)
-          assert.ok(finger.angleTo(bones.index_02_l.quaternion) > 0.5)
+    for (let i = 0; i < 2; i++) {
+      run(1 / 60, false, true)
+      assert.ok(bodySockets.every((node) => !node.visible))
+      assert.ok(held.visible)
+      const drawnBones = new Set()
+      for (const { geometry, skeleton } of meshes) {
+        const { start, count } = geometry.drawRange
+        const { skinIndex, skinWeight } = geometry.attributes
+        for (let j = start; j < start + count; j++) {
+          const vertex = geometry.index.getX(j)
+          let influence = 0
+          for (let slot = 0; slot < 4; slot++) {
+            const bone = skeleton.bones[skinIndex.getComponent(vertex, slot)]
+            const weight = skinWeight.getComponent(vertex, slot)
+            if (weight > 0 && arms.has(bone)) {
+              influence += weight
+              drawnBones.add(bone)
+            }
+          }
+          assert.ok(influence > 0.5)
         }
       }
-      assert.ok(reach[20] < reach[0] - 0.03)
-      assert.ok(reach[50] > reach[20] + 0.09)
-      assert.ok(rest.distanceTo(at(hand)) < 0.04)
+      assert.ok(drawnBones.has(bones.hand_l) && drawnBones.has(bones.hand_r))
+
+      run(1 / 60, false)
+      assert.deepEqual(meshes.map(({ geometry }) => geometry.drawRange), fullRanges)
+      assert.ok(bodySockets.every((node) => node.visible))
     }
   }
 })
 
-test('A guarda sobe e desce gradualmente sem puxar as mãos para a posição da câmera', () => {
+test('Trocar de câmera preserva a pose na passada, na defesa, no golpe e no feitiço', () => {
+  const region = { i: 0, height: () => 0 }
+  for (const id of [0, 1]) {
+    const first = actor(id, region, true)
+    const third = actor(id, region, true)
+    const dt = 1 / 60
+    const wrist = new T.Vector3()
+    const lengths = ['l', 'r'].map((side) =>
+      ['lowerarm_', 'hand_'].map((name) => third.bones[name + side].position.length()),
+    )
+    let travel = 0
+    for (let frame = 0; frame < 200; frame++) {
+      const moving = frame < 90 ? 4 : 0
+      const state = {
+        moving,
+        z: first.m.z - moving * dt,
+        pitch: -1.49 * Math.min(1, frame / 90),
+        shield: frame >= 90 && frame < 115,
+        swing: frame >= 115 && frame < 139 ? 0.39 * (139 - frame) / 24 : 0,
+        cast: frame >= 139 && frame < 167 ? 0.46 * (167 - frame) / 28 : 0,
+      }
+      Object.assign(first.m, state)
+      Object.assign(third.m, state)
+      first.run(dt, false, frame % 20 < 15)
+      third.run(dt, false)
+      const next = first.bones.hand_r.getWorldPosition(new T.Vector3())
+      if (frame) travel += wrist.distanceTo(next)
+      wrist.copy(next)
+      for (const [i, side] of ['l', 'r'].entries()) {
+        const [arm, elbow, hand] = ['upperarm_', 'lowerarm_', 'hand_'].map((name) =>
+          first.bones[name + side].getWorldPosition(new T.Vector3()),
+        )
+        assert.ok(Math.abs(arm.distanceTo(elbow) - lengths[i][0]) < 1e-5)
+        assert.ok(Math.abs(elbow.distanceTo(hand) - lengths[i][1]) < 1e-5)
+        for (const name of ['clavicle_', 'upperarm_', 'lowerarm_', 'hand_', 'middle_02_']) {
+          const a = first.bones[name + side]
+          const b = third.bones[name + side]
+          assert.ok(a.getWorldPosition(new T.Vector3()).distanceTo(b.getWorldPosition(new T.Vector3())) < 1e-6)
+          assert.ok(a.quaternion.equals(b.quaternion))
+        }
+      }
+    }
+    assert.ok(travel > 0.2)
+  }
+})
+
+test('A guarda sobe e desce gradualmente', () => {
   const { m, run, bones } = actor(0, { i: 0, height: () => 0 }, true)
-  const camera = new T.PerspectiveCamera()
   const hand = () => bones.hand_r.getWorldPosition(new T.Vector3())
-  for (let i = 0; i < 60; i++) run(1 / 60, false, camera)
+  for (let i = 0; i < 60; i++) run(1 / 60, false, true)
   const ready = hand()
-  camera.position.set(9, 3, -12)
-  camera.updateMatrixWorld()
-  run(0, false, camera)
-  assert.ok(ready.distanceTo(hand()) < 1e-5)
   m.shield = true
-  run(1 / 60, false, camera)
+  run(1 / 60, false, true)
   const first = hand()
-  for (let i = 0; i < 18; i++) run(1 / 60, false, camera)
+  for (let i = 0; i < 18; i++) run(1 / 60, false, true)
   assert.ok(first.y > ready.y && hand().y > first.y)
   assert.ok(hand().x > ready.x + 0.1)
   m.shield = false
-  for (let i = 0; i < 18; i++) run(1 / 60, false, camera)
+  for (let i = 0; i < 18; i++) run(1 / 60, false, true)
   assert.ok(hand().distanceTo(ready) < 0.05)
 })
 

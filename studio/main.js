@@ -1,11 +1,12 @@
 import { scene } from '@travessia/engine/scene'
 import { schema as forest } from '../games/divina-comedia/schema.js'
+import { schema as city } from '../games/aurora/schema.js'
 import { schema as sea } from '../games/titanic/schema.js'
 import { readCampaign } from '../games/divina-comedia/campaign.js'
 import { history } from './history.js'
 import { laboratory } from './lab.js'
 const $ = (id) => document.getElementById(id)
-const schemas = [forest, sea],
+const schemas = [forest, sea, city],
   sessions = new Map(),
   map = $('map')
 const templates = JSON.parse($('chapter-templates').textContent)

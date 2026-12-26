@@ -1,6 +1,14 @@
+import { objectives } from '@travessia/engine'
+import { gameSpec } from '../game.js'
 import { names, exit, dist, angle, random, blocked } from './mundo.js'
 import { limit } from './relevo.js'
 export const waveCapacity = 7
+const advance = objectives(gameSpec, {
+  collect: state => state.itemsDone,
+  decision: state => !state.remaining.some(step => step.type === 'choice'),
+  guardian: state => !state.remaining.some(step => step.type === 'boss'),
+  exit: () => false,
+})
 
 // One stage per landmark, followed by the chapter's decision or boss when applicable.
 // Only persisted interactions participate in progression.
@@ -27,9 +35,15 @@ export class Mission {
   refresh() {
     this.remaining = this.steps.filter((step) => !step.done())
     this.completed = this.steps.length - this.remaining.length
-    this.finished = !this.remaining.length
-    this.duel = this.remaining[0]?.type === 'boss'
     this.itemsDone = !this.remaining.some((step) => step.type === 'item')
+    this.stage = gameSpec.quests[0].id
+    for (let i = 0; i < gameSpec.quests.length; i++) {
+      const next = advance(this.stage, this)
+      if (next === this.stage || next == null) break
+      this.stage = next
+    }
+    this.duel = this.stage === 'guardian'
+    this.finished = this.stage === 'exit'
     const progress = this.completed / (this.steps.length - 1)
     this.pressure = this.finished
       ? null

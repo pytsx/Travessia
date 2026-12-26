@@ -2,6 +2,7 @@
 // advances body poses; callers may read them and submit finite impulses.
 // prepareCharacters() initializes the shared Rapier/WASM module before use.
 import R from '@dimforge/rapier3d-compat'
+export { planarWorld } from './planar.js'
 import { rapierTerrain } from './character-controller.js'
 
 export const rigidStep = 1 / 60
@@ -15,7 +16,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     throw new RangeError('Invalid rigid world bounds')
   const world = new R.World({ x: 0, y: -9.81, z: 0 })
   const events = new R.EventQueue(true)
-  const objects = new Map()
+  const objects = new Map(), ids = new Map()
   let disposed = false, steps = 0
   const live = () => { if (disposed) throw new Error('Rigid world disposed') }
   const material = (desc, friction, restitution, collisionGroups) => desc
@@ -43,9 +44,13 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     world.free()
     throw error
   }
-  function add({ id, shape, x, y, z, r, height, halfX, halfZ, yaw = 0, dynamic = false, solid = true, mass = 1 }) {
+  function add({ id, shape, x, y, z, r, height, halfX, halfZ, yaw = 0, dynamic = false, solid = true, mass = 1,
+    sensor = false, friction = shape === 'ball' ? 0.25 : 0.6,
+    restitution = shape === 'box' && dynamic ? 0.05 : 0.55 }) {
     live()
     if (objects.size >= limit || !Number.isSafeInteger(id) || id < 1 || objects.has(id) ||
+        !finite(friction, restitution) || friction < 0 || restitution < 0 || restitution > 1 ||
+        typeof sensor !== 'boolean' || (sensor && (dynamic || !solid)) ||
         !finite(x, y, z, height, yaw, mass) || height <= 0 || mass <= 0 ||
         Math.abs(x) > extent || Math.abs(z) > extent ||
         !['ball', 'box', 'cylinder'].includes(shape) || (shape !== 'box' && (!finite(r) || r <= 0)) ||
@@ -62,7 +67,8 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     const desc = shape === 'box' ? R.ColliderDesc.cuboid(halfX, half, halfZ) :
       shape === 'ball' ? R.ColliderDesc.ball(r) : R.ColliderDesc.cylinder(half, r)
     const group = solid ? groups(SOLID, GROUND | SOLID) : groups(GHOST, GROUND)
-    const colliderDesc = material(desc, shape === 'ball' ? 0.25 : 0.6, shape === 'box' && dynamic ? 0.05 : 0.55, group)
+    const colliderDesc = material(desc, friction, restitution, group)
+    if (sensor) colliderDesc.setSensor(true).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
     let body, collider
     if (dynamic) {
       const bodyDesc = R.RigidBodyDesc.dynamic().setTranslation(x, y + half, z).setRotation(q)
@@ -78,7 +84,8 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
         throw error
       }
     } else collider = world.createCollider(colliderDesc.setTranslation(x, y + half, z).setRotation(q))
-    objects.set(id, { pose, height, dynamic, solid, body, collider })
+    ids.set(collider.handle, id)
+    objects.set(id, { pose, height, dynamic, solid, body, collider, sensor })
   }
   function pose(id) {
     live()
@@ -123,21 +130,39 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     item.body.applyImpulse({ x: (vx * scale - velocity.x) * mass, y: 0, z: (vz * scale - velocity.z) * mass }, true)
     return true
   }
-  function step() {
+  // Apply a continuous force for exactly one fixed tick.
+  function force(id, x, y, z) {
+    live()
+    if (!finite(x, y, z)) throw new TypeError('Invalid force')
+    const item = objects.get(id)
+    if (!item?.body) return false
+    item.body.applyImpulse({ x: x * rigidStep, y: y * rigidStep, z: z * rigidStep }, true)
+    return true
+  }
+  function step(onTrigger) {
     live()
     world.step(events)
     steps++
     let contacts = 0
-    events.drainCollisionEvents((_a, _b, started) => { if (started) contacts++ })
+    const triggers = []
+    events.drainCollisionEvents((a, b, started) => {
+      const first = ids.get(a), second = ids.get(b)
+      const sensor = objects.get(first)?.sensor ? first : objects.get(second)?.sensor ? second : null
+      if (sensor != null) {
+        if (onTrigger) triggers.push({ sensor, body: first === sensor ? second : first, entered: started })
+      } else if (started) contacts++
+    })
+    for (const trigger of triggers) onTrigger(trigger)
     return contacts
   }
   return {
-    add, pose, supported, impulse, step,
+    add, pose, supported, impulse, force, step,
     get size() { return objects.size },
     dispose() {
       if (disposed) return
       disposed = true
       objects.clear()
+      ids.clear()
       events.free()
       world.free()
     },

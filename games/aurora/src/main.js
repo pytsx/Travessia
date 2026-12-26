@@ -1,12 +1,18 @@
+import { embedded } from '@travessia/engine/scene'
+import { schema } from '../schema.js'
+import { gameSystems } from '@travessia/engine'
+import { gameSpec } from '../game.js'
 import { mount, monitor, dist, clamp, newSeed } from '@travessia/engine'
 import { simulation, district } from './city.js'
 import { cityMap } from './map.js'
 import { view } from './view.js'
 const el = (id) => document.getElementById(id)
 const url = new URL(location.href)
-const seed = url.searchParams.has('seed') ? Number(url.searchParams.get('seed')) >>> 0 : newSeed()
+const scene = embedded(schema)
+if (scene) document.title = scene.title
+const seed = url.searchParams.has('seed') ? Number(url.searchParams.get('seed')) >>> 0 : scene?.terrain.seed ?? newSeed()
 const terrain = cityMap(seed)
-const s = simulation(terrain,{navigation:url.searchParams.get('navigation')!=='off'}),
+const s = simulation(terrain, { scene, navigation: url.searchParams.get('navigation') !== 'off' }),
   keys = new Set(),
   map = el('map').getContext('2d')
 let paused = false,
@@ -44,6 +50,7 @@ addEventListener('keydown', (e) => {
       s.night = !s.night
       break
     case 'KeyG':
+      s.climate = null
       s.rain = !s.rain
       break
     case 'KeyN':
@@ -51,7 +58,7 @@ addEventListener('keydown', (e) => {
       location.href = url.href
       break
     case 'KeyM':
-      s.mission((s.job + 1) % 3)
+      s.mission((s.job + 1) % gameSpec.quests.length)
       break
     case 'KeyT':
       s.traffic = (s.traffic + 1) % 3
@@ -65,6 +72,7 @@ addEventListener('keydown', (e) => {
     case 'Digit3':
       monitor.reset('aurora')
       s.level = s.traffic = Number(e.code.slice(-1)) - 1
+      s.climate = null
       s.rain = s.level > 0
       s.night = s.level === 2
       break
@@ -188,7 +196,7 @@ async function start(v) {
   }
   monitor.reset('aurora')
   const stop=mount({
-    apiVersion: 1,
+    apiVersion: gameSpec.apiVersion,
     dispose: s.disposeMotion,
     monitor,
     resize: v.resize,
@@ -199,14 +207,15 @@ async function start(v) {
       input.brake = keys.has('Space')
       return !paused
     },
-    systems: [
-      {
+    systems: gameSystems(gameSpec, {
+      city: {
+        apiVersion: 1,
         step(dt, world) {
           rotate((Number(keys.has('ArrowLeft')) - Number(keys.has('ArrowRight'))) * dt * 2)
           s.step(dt, world, input)
         },
       },
-    ],
+    }),
     render(dt, now) {
       if (paused) return v.display.prepareProbe()
       monitor.event('carga', [s.people.length, s.cars.length, s.rain, s.night])

@@ -1,7 +1,23 @@
-import { castDisc, noise, terrainGrid } from '@travessia/engine'
+import { castDisc, defineGame, generateWorld } from '@travessia/engine'
 import { rigidStep, rigidWorld } from '@travessia/engine/rigid-bodies'
 
 export const extent = 32
+export const studioSpec = defineGame({
+  apiVersion: 1, id: 'travessia-studio',
+  world: { generator: 'terrain', size: [extent * 2, extent * 2], resolution: 128, biome: 'studio',
+    seed: 42, weather: 'clear', hour: 10 },
+  character: { rig: 'humanoid', model: 'man', motion: 'ground', outfit: 'standard',
+    radius: 0.36, height: 1.8, maxStep: 0.28, acceleration: 9.81, jumpSpeed: 5.2 },
+  actions: ['idle', 'walk', 'run', 'talk', 'interact', 'pickup', 'push', 'sit-idle', 'dance'],
+  camera: { distance: 4.65, response: 8, fov: 60, shoulder: 0.64 },
+  visuals: { far: 180, exposure: 1, quality: 1 },
+  assets: { standard: { kind: 'outfit', coat: 0x386586, trousers: 0x313746, skin: 0xbf9277, shoes: 0x211f23 } },
+  rules: { walk: 2.35, sprint: 5.4 }, quests: [], budgets: { voices: 8, particles: 100 },
+})
+export const actorSpec = defineGame({
+  ...studioSpec, character: { ...studioSpec.character, motion: 'actions' },
+  actions: studioSpec.actions.filter(key => !['walk', 'run'].includes(key)),
+})
 export const kinds = {
   block: 'Bloco',
   ball: 'Esfera física',
@@ -23,6 +39,7 @@ export function validate(doc) {
   if (
     doc?.version !== 1 ||
     doc.world !== 'travessia-studio' ||
+    (doc.model !== undefined && !['man', 'woman'].includes(doc.model)) ||
     !['flat', 'hills'].includes(doc.relief) ||
     !Number.isInteger(doc.seed) ||
     !number(doc.seed, 0, 2147483647) ||
@@ -44,6 +61,8 @@ export function validate(doc) {
       !number(e.scale, 0.25, 3) ||
       !number(e.yaw, -360, 360) ||
       typeof e.solid !== 'boolean' ||
+      (e.model !== undefined && (e.kind !== 'actor' || !['man', 'woman'].includes(e.model))) ||
+      (e.action !== undefined && (e.kind !== 'actor' || !actorSpec.actions.includes(e.action))) ||
       (e.dynamic !== undefined && (e.kind !== 'block' || typeof e.dynamic !== 'boolean')) ||
       (e.kind === 'glb' && (typeof e.asset !== 'string' || !/^glb-\d+$/.test(e.asset)))
     )
@@ -54,12 +73,13 @@ export function validate(doc) {
 }
 
 export function makeWorld(doc) {
-  const sample = noise(doc.seed)
-  const field = terrainGrid(extent, 128, (x, z) =>
-    doc.relief === 'flat'
-      ? 0
-      : doc.amplitude * (sample(x * 0.085, z * 0.085) * 0.8 + sample(x * 0.19, z * 0.19) * 0.2),
-  )
+  const field = generateWorld({
+    ...studioSpec.world, seed: doc.seed,
+    relief: doc.relief === 'flat' ? [] : [
+      { amplitude: doc.amplitude * 0.8, frequency: 0.085 },
+      { amplitude: doc.amplitude * 0.2, frequency: 0.19 },
+    ],
+  })
   const foundations = new Map()
   const levels = doc.entities
     .filter((e) => e.kind === 'platform')
@@ -95,7 +115,7 @@ function terrainImpact(field, start, end, limit) {
 
 // A new Play/reset simulation copies authored transforms into one Rapier
 // world. No simulation writes back to the document, including impulses.
-export function simulate(doc, { field, foundations }) {
+export function simulate(doc, { field, foundations }, assets) {
   const physics = rigidWorld(field, { extent })
   const bodies = new Map()
   let disposed = false, accumulator = 0
@@ -104,16 +124,20 @@ export function simulate(doc, { field, foundations }) {
     for (const entity of doc.entities) {
       const { id, kind, x, z, y, scale, solid } = entity
       const dynamic = kind === 'ball' || (kind === 'block' && entity.dynamic === true)
-      const r = scale * (kind === 'actor' ? 0.32 : kind === 'platform' ? 1 : 0.5)
+      const collider = kind === 'glb' ? assets?.get(entity.asset)?.model.userData.collider : null
+      const radius = collider?.shape === 'box' ? Math.hypot(collider.halfX, collider.halfZ) : collider?.radius
+      const r = scale * (radius ?? (kind === 'actor' ? 0.32 : kind === 'platform' ? 1 : 0.5))
+      const halfX = collider?.halfX ? collider.halfX * scale : r
+      const halfZ = collider?.halfZ ? collider.halfZ * scale : r
       const foundation = foundations.get(id)
       const bottom = foundation?.level ?? field.height(x, z) + y
-      const height = (kind === 'actor' ? 1.7 : kind === 'platform' ? 0.18 : 1) * scale
+      const height = (collider?.height ?? (kind === 'actor' ? 1.7 : kind === 'platform' ? 0.18 : 1)) * scale
       const yaw = (kind === 'platform' ? 0 : entity.yaw) * Math.PI / 180
-      const shape = kind === 'ball' ? 'ball' : kind === 'block' || kind === 'platform' ? 'box' : 'cylinder'
+      const shape = collider?.shape ?? (kind === 'ball' ? 'ball' : kind === 'block' || kind === 'platform' ? 'box' : 'cylinder')
       const collisionBottom = foundation ? bottom - foundation.height : bottom
-      physics.add({ id, shape, x, y: collisionBottom, z, r, halfX: r, halfZ: r,
+      physics.add({ id, shape, x, y: collisionBottom, z, r, halfX, halfZ,
         height: bottom + height - collisionBottom, yaw, dynamic, solid, mass: kind === 'block' ? scale ** 3 : 1 })
-      bodies.set(id, { entity, dynamic, r, height, bottom, yaw, foundation })
+      bodies.set(id, { entity, dynamic, r, shape, halfX, halfZ, height, bottom, yaw, foundation })
     }
   } catch (error) {
     physics.dispose()
@@ -148,7 +172,7 @@ export function simulate(doc, { field, foundations }) {
       const groundHit = terrainImpact(field, shot, end, hit?.fraction ?? 1)
       if (hit || groundHit) {
         hits++
-        if (impacts.length < 100) impacts.push({ ...(groundHit ?? hit), life: 0.24 })
+        if (impacts.length < studioSpec.budgets.particles) impacts.push({ ...(groundHit ?? hit), life: 0.24 })
         const item = groundHit ? null : hit.body.item
         lastHit = item ? kinds[item.entity.kind] + ' #' + item.entity.id : 'Terreno'
         if (item?.dynamic) physics.impulse(item.entity.id, shot.vx * 0.12, shot.vz * 0.12)
@@ -167,8 +191,8 @@ export function simulate(doc, { field, foundations }) {
         const { x, y, z } = position(item)
         return {
           id: entity.id, shape: entity.kind === 'ball' ? 'ball' : undefined,
-          ...(entity.kind === 'block' || entity.kind === 'platform' ? { halfX: r, halfZ: r, yaw } : {}),
-          walkable: entity.kind === 'block' || entity.kind === 'platform', x, z, r,
+          ...(item.shape === 'box' ? { halfX: item.halfX, halfZ: item.halfZ, yaw } : {}),
+          walkable: item.shape === 'box', x, z, r,
           bottom: foundation ? y - foundation.height : y, top: y + height,
         }
       })

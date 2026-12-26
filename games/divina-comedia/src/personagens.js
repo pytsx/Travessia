@@ -2,6 +2,7 @@ import { effigy } from './efigies.js'
 import { followHeading } from '@travessia/engine'
 import { pilgrimSword } from './ourivesaria.js'
 import { outfit } from './corpo.js'
+import { gameSpec } from '../game.js'
 import * as T from '@travessia/engine/three'
 import { group, PI } from './arte.js'
 import { ground, clamp } from './mundo.js'
@@ -202,7 +203,7 @@ function humanoid(a, root, m, region) {
     enemy = m.kind !== 'friend' && !player,
     id = enemy ? 5 : m.face
   const robe = player
-    ? '#a12227'
+    ? gameSpec.assets[gameSpec.character.outfit].robe
     : ['#243e56', '#f0debe', '#482c26', '#741929', '#f0e7d4', m.ranged ? '#4b2035' : '#302b40'][id]
   const frost = m.kind === 'Carcereiro'
   const glow = m.boss ? (frost ? '!#78eaff' : '!#edabff') : '!#ff742b'
@@ -293,10 +294,10 @@ function humanoid(a, root, m, region) {
   mesh(back, cloth, mat, 0, 0, 0)
   let last = 0,
     flow = 0
-  return (t, swing, step, jaw, talking, camera) => {
+  return (t, swing, step, jaw, talking, first) => {
     const dt = Math.min(0.12, t - last)
     last = t
-    run(dt, talking, camera)
+    run(dt, talking, first)
     if (m.boss) {
       const open =
         m.hp <= 0
@@ -363,18 +364,8 @@ export function model(scene, a, m, i) {
   shadow.rotation.x = -PI / 2 + (i.i === 4 ? 0.22 : 0)
   const signal = a.glow(root, '#ff4617', 0, (m.beast ? 1.13 : 1.56) * size, 0.1, 2.7 * size)
   const frost = a.glow(root, '#60cdff', 0, size, 0, 3.5 * size)
-  const attachments = [],
-    parts = []
-  if (m.kind === 'player') {
-    root.name = 'Peregrino'
-    root.traverse((o) => {
-      if (['Broche', 'Capuz', 'Manto'].includes(o.name)) attachments.push(o)
-      if (o.isSkinnedMesh && o.geometry.userData.lower != null) parts.push(o.geometry)
-    })
-  }
-  return (t, speaking, talking, full = true, camera) => {
-    for (const o of attachments) o.visible = full
-    for (const geo of parts) geo.setDrawRange(0, full ? Infinity : geo.userData.lower)
+  if (m.kind === 'player') root.name = 'Peregrino'
+  return (t, speaking, talking, full = true) => {
     if (m.hp <= 0 && m.fall <= 0) {
       root.visible = false
       return
@@ -404,7 +395,7 @@ export function model(scene, a, m, i) {
     body.rotation.x = tilt * 1.48 - Math.max(0, m.hurt) * 0.62
     body.position.y = (m.y || 0) + (m.support || 0) + (m.deck || 0) - tilt * tilt * 1.4
     const step = Math.sin(m.cycle) * Math.min(0.55, m.moving * 0.21)
-    animate(t, Math.sin(PI * clamp(m.swing / 0.48, 0, 1)), step, speaking, talking, camera)
+    animate(t, Math.sin(PI * clamp(m.swing / 0.48, 0, 1)), step, speaking, talking, !full)
     signal.visible = m.wind > 0 || m.hurt > 0
     frost.visible = m.stun > 0
   }

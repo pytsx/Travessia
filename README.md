@@ -20,7 +20,7 @@ O [mapa de jogabilidade](engine/controle-do-jogador.md) detalha o contrato do mo
 
 ### Travessia Studio
 
-O build completo inclui o [Travessia Studio](studio/README.md) em `dist/studio.html`. O laboratório 3D começa em um plano vazio. Use o mod menu para inserir e transformar assets, testar colisões e projéteis ou gerar terreno por semente. Use **Jogar no mundo** para controlar o jogador no laboratório. Em **Cenas dos jogos**, abra o jogo ao lado do inspetor, edite qualquer capítulo da Divina Comédia e exporte a campanha completa. O editor também abre e exporta cenas do Titanic.
+O build completo inclui o [Travessia Studio](studio/README.md) em `dist/studio.html`. O laboratório 3D começa em um plano vazio. Use o mod menu para inserir e transformar assets, testar colisões e projéteis ou gerar terreno por semente. Use **Jogar no mundo** para controlar o jogador no laboratório. Em **Cenas dos jogos**, abra o jogo ao lado do inspetor, edite qualquer capítulo da Divina Comédia e exporte a campanha completa. O editor também abre e exporta cenas do Titanic e de Aurora.
 
 ### Novos comandos da Travessia 1.7
 
@@ -70,7 +70,7 @@ A [API do motor](engine/README.md) define o ciclo de vida, a física e a apresen
 | Embarcações | Geometria de casco, contato com corpos e resposta às ondas | Navios, carga, resgates e pilotagem |
 | Conteúdo | [Biblioteca comum](engine/assets/) e [licenças](engine/licenses/) | História, áudio, salvamento e condições de vitória |
 
-A versão 1.9 do motor serve à Divina Comédia 1.15 e ao Titanic 1.8. O pacote [humans](engine/src/humans.js) fornece o mesmo esqueleto para um peregrino armado e uma pessoa nadando de colete. Os jogos continuam independentes.
+Divina Comédia, Titanic e Aurora usam o [contrato de jogo v1](engine/README.md#contrato-de-jogo). O pacote [humans](engine/src/humans.js) fornece o mesmo esqueleto para um peregrino armado e uma pessoa nadando de colete. Os jogos continuam independentes.
 
 Uma mudança no shader de [água](engine/src/water.js) chega aos dois jogos ao recompilá-los. O rio recebe uma malha curva com profundidade variável. O oceano recebe uma malha plana e quatro componentes de onda. As águas congeladas mantêm a superfície imóvel. Os HTMLs distribuídos anteriormente permanecem independentes e precisam ser substituídos para receber atualizações.
 
@@ -90,10 +90,18 @@ Para rodar o teste offline local, defina `CHROME_BIN` com o caminho de um execut
 ## Adicionar uma aplicação
 
 1. Crie `games/<id>/package.json` com nome único, módulos ES e dependência de `@travessia/engine` compatível com a versão pública. Atualize o lockfile com npm.
-2. Mantenha os recursos exclusivos em sua pasta e importe os recursos compartilhados pelos pontos públicos da API. Implemente `src/main.js`, `src/game.css` e `src/index.html` seguindo os marcadores do [HTML do Titanic](games/titanic/src/index.html).
+2. Exporte `gameSpec` de `games/<id>/game.js` com `defineGame` e consuma o contrato no runtime. Mantenha os recursos exclusivos em sua pasta e importe os recursos compartilhados pelos pontos públicos da API. Implemente `src/main.js`, `src/game.css` e `src/index.html` seguindo os marcadores do [HTML do Titanic](games/titanic/src/index.html).
 3. Exporte `output` com um nome de HTML exclusivo e `configure({root,bundle})` em `build.mjs`. O retorno aceita `head`, `notes` e opções do esbuild. Dependências de empacotamento específicas ficam nesse módulo.
 4. Adicione testes de simulação em `tests/*.test.mjs` e a verificação offline em `tests/browser.mjs`. Os comandos gerais descobrem as aplicações por pasta. Cadastre o artefato de distribuição no fluxo do GitHub.
 5. Ao precisar de uma capacidade nova, isole os parâmetros que variam entre jogos, escreva um teste do contrato e verifique a compatibilidade das aplicações existentes.
+
+## Cena comum de referência
+
+Com `CHROME_BIN` configurado, use `npm run reference` para executar a cena em cada contrato de jogo, ou `npm run reference -- --strict` para falhar quando o orçamento for excedido. O relatório local fica em `dist/reference.json`. A cena usa um terreno com seed fixa, dois humanos, uma esfera dinâmica, postes instanciados, uma cápsula Rapier e as duas perspectivas. O teste usa as dimensões da cápsula e a resposta de câmera de cada contrato, com o mesmo figurino e a mesma iluminação para comparar os resultados.
+
+A amostra tem 90 intervalos de animação em 640 × 360 depois de oito quadros de aquecimento. Os limites iniciais são 30 FPS, p95 de 33,53 ms (inclui 0,2 ms de tolerância), heap JavaScript de 192 MiB e 8 s até o primeiro desenho. O tempo inclui a injeção do pacote no Chromium. O heap não mede a memória da GPU. Esses limites se aplicam à cena comum. Use os ensaios de cada jogo para avaliar o custo das campanhas, das ondas e da população completa.
+
+O teste compara as médias RGB de 32 × 18 blocos por câmera com `tests/reference-images.json`. Erro médio acima de 3 por canal falha mesmo fora do modo estrito. Após revisar uma mudança visual intencional, `npm run reference -- --update` grava uma nova referência a partir do primeiro contrato em ordem alfabética e exige compatibilidade dos demais.
 
 ## Verificar o piso de 30 FPS
 

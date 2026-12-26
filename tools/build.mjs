@@ -1,3 +1,4 @@
+import { defineGame } from '@travessia/engine'
 import { actorMeshes } from './optimize-actors.mjs'
 import { build } from 'esbuild'
 import { readFileSync as read, writeFileSync as write, mkdirSync, readdirSync } from 'node:fs'
@@ -10,6 +11,8 @@ const outputs = new Set()
 mkdirSync('dist', { recursive: true })
 for (const id of wanted.length ? wanted : games) {
   const root = 'games/' + id
+  const { gameSpec } = await import('../' + root + '/game.js')
+  if (defineGame(gameSpec).id !== id) throw Error('Game contract does not match ' + id)
   const { configure, output } = await import('../' + root + '/build.mjs')
   if (!/^[a-z0-9-]+\.html$/.test(output) || outputs.has(output))
     throw Error('Invalid or duplicate output')
@@ -30,8 +33,11 @@ for (const id of wanted.length ? wanted : games) {
       minify: true,
       legalComments: 'inline',
       ...options,
+      metafile: true,
       plugins: [...plugins, actorMeshes, boundaries(id)],
     })
+    if (file === root + '/src/main.js' && !Object.hasOwn(res.metafile.inputs, root + '/game.js'))
+      throw Error(id + ' must consume its versioned game contract')
     return res.outputFiles[0].text
   }
   const { head = '', notes = '', ...options } = await configure({ bundle, root })

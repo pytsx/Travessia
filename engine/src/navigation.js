@@ -3,6 +3,27 @@
 import { init, NavMeshQuery, Raw, Detour, statusDetail } from '@recast-navigation/core'
 import { generateSoloNavMesh } from '@recast-navigation/generators'
 
+export function navigationGeometry(surface, solids, { extent, spacing }) {
+  if (![extent, spacing].every(n => Number.isFinite(n) && n > 0) || 2 * extent / spacing > 244)
+    throw new RangeError('Invalid navigation extent')
+  const obstacles=solids.map(o => ({ ...o, halfX: o.halfX ?? o.r, halfZ: o.halfZ ?? o.r })).filter(o=>Math.abs(o.x)<extent+o.halfX&&Math.abs(o.z)<extent+o.halfZ)
+  const positions=[],indices=[]
+  const vertex=(x,z)=>{
+    indices.push(positions.length/3)
+    positions.push(x,surface.height(x,z),z)
+  }
+  for(let z=-extent;z<extent;z+=spacing)
+    for(let x=-extent;x<extent;x+=spacing){
+      const right=x+spacing,bottom=z+spacing
+      // Conservatively discard intersecting terrain cells. Recast adds the
+      // character radius clearance; Rapier remains authoritative on motion.
+      if(obstacles.some(o=>x<o.x+o.halfX&&right>o.x-o.halfX&&z<o.z+o.halfZ&&bottom>o.z-o.halfZ))continue
+      vertex(x,z);vertex(x,bottom);vertex(right,z)
+      vertex(right,bottom);vertex(right,z);vertex(x,bottom)
+    }
+  return {positions,indices}
+}
+
 let ready
 export const prepareNavigation = () => (ready ??= init())
 const finitePoint = p => p && [p.x,p.y,p.z].every(Number.isFinite)
@@ -103,4 +124,63 @@ export async function createNavigationMesh({positions,indices,cellSize=0.5,cellH
     mesh.destroy()
   }
   return {path,dispose}
+}
+
+
+// Budget path requests per fixed tick. A moving destination invalidates a
+// cached corridor even if the gameplay object is reused.
+export function routePlanner(mesh, surface, { agents, queries, inside = () => true,
+  stats = { queries: 0, routes: 0, detours: 0, fallbacks: 0 } }) {
+  if (![agents, queries].every(n => Number.isSafeInteger(n) && n >= 0))
+    throw new RangeError('Invalid navigation budget')
+  let remaining = 0
+  const point = ({ x, z }) => ({ x, y: surface.height(x, z), z })
+  function waypoint(actor, target, index) {
+    if (index >= agents || !inside(actor) || !inside(target)) {
+      actor.navigation = null
+      return target
+    }
+    let route = actor.navigation
+    if (route?.target !== target || distanceXZ(route, target) > 0.75) {
+      if (remaining <= 0) return target
+      remaining--
+      stats.queries++
+      let points
+      try { points = mesh.path(point(actor), point(target)) }
+      catch { /* Unreachable or unloaded tile. Keep the local steering target. */ }
+      if (points) {
+        stats.routes++
+        if (points.length > 2) stats.detours++
+      } else stats.fallbacks++
+      route = actor.navigation = { target, x: target.x, z: target.z, points: points ?? [], index: 0 }
+    }
+    while (route.index < route.points.length && distanceXZ(actor, route.points[route.index]) < 0.08)
+      route.index++
+    return route.points[route.index] ?? target
+  }
+  return { waypoint, stats, begin() { remaining = queries }, dispose: () => mesh.dispose() }
+}
+
+// A distant agent amortizes a longer capsule sweep over several visual ticks.
+export function advanceAgent(controller, actor, goal, dt, { speed, range, index, urgent, axis = 1 }) {
+  const batch = range < 32 || urgent || actor.grounded === false ? 1 : range < 105 ? 3 : 10
+  const plan = (actor.plan ??= { remaining: 0 })
+  if (plan.remaining <= 0 || batch === 1 || plan.goal !== goal || plan.remaining > batch * dt + 0.001) {
+    const ticks = plan.goal ? batch : 1 + index % batch
+    const duration = Math.max(dt, Math.min(ticks * dt, 0.18))
+    const amount = Math.min(1, speed * duration / Math.max(distanceXZ(actor, goal), 1e-6))
+    const dx = (goal.x - actor.x) * amount, dz = (goal.z - actor.z) * amount
+    actor.yaw = Math.atan2(dx, -axis * dz)
+    const { x, y, z, vy, support, r, grounded } = actor
+    Object.assign(plan, { x, y, z, vy, support, r, grounded, goal, remaining: duration })
+    controller.step(plan, duration, { dx, dz })
+    actor.moving = plan.moving
+    if (actor.moving > 0.01) actor.travel = axis === 1 ? plan.travel : Math.PI - plan.travel
+  }
+  const fraction = Math.min(1, dt / plan.remaining)
+  for (const axis of ['x', 'y', 'z']) actor[axis] += (plan[axis] - actor[axis]) * fraction
+  actor.support = (actor.support || 0) + (plan.support - (actor.support || 0)) * fraction
+  actor.grounded = plan.grounded
+  actor.vy = plan.vy
+  plan.remaining = Math.max(0, plan.remaining - dt - 1e-10)
 }

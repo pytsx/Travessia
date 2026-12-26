@@ -1,3 +1,4 @@
+import { gameSpec } from '../game.js'
 import { spatialAudio, footsteps, weatherAudio } from '@travessia/engine'
 import { recordings } from './falas.js'
 import combat from '../assets/eco.mp3'
@@ -44,6 +45,7 @@ export class AudioDirector {
       this.bus = c.createGain()
       this.bus.connect(c.destination)
       this.space = spatialAudio(this.bus, {
+        limit: gameSpec.budgets.voices,
         blocked: (a, b) => this.world?.obstructed(a, b, 0.03) ?? false,
       })
       this.weather = weatherAudio(this.bus)

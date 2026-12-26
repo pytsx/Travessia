@@ -1,11 +1,10 @@
+import { gameSpec } from '../game.js'
 import { handhold } from './handholds.js'
 import * as T from '@travessia/engine/three'
 import {
   aquaticActors,
-  humanRig,
-  aquaticMotion,
+  humanCharacter,
   bodyMesh,
-  humanHead,
 } from '@travessia/engine/humans'
 import { clamp, dist } from '@travessia/engine'
 import { group, instance } from '@travessia/engine/graphics'
@@ -48,20 +47,20 @@ function passenger(scene, yard, data, id) {
   person.name = 'Passenger ' + id
   const face = identities[id],
     female = face === 1 || face === 3
-  const source = female ? data.woman : data.man
-  const rig = humanRig(person, source)
+  const outfit = gameSpec.assets[gameSpec.character.outfit]
+  const rig = humanCharacter(person, data, gameSpec, { model: female ? 'woman' : 'man' })
+  const { source } = rig
   const { root, skeleton, mount } = rig
   const coat = new T.Color(coats[id]),
-    skin = new T.Color(0xd68e68),
-    trousers = new T.Color(0x192332)
+    skin = new T.Color(outfit.skin),
+    trousers = new T.Color(outfit.trousers)
   const hair = [0x382017, 0x643617, 0x897466, 0x281719, 0xaaa399][face]
   bodyMesh(root, skeleton, source, {
     fullHead:true, hair:new T.Color(hair),
     color: (x, y) =>
       y < 0.96 ? trousers : y > 1.5 || Math.abs(x) > (female ? 0.59 : 0.67) ? skin : coat,
   })
-  const {head,animate}=humanHead(rig,source,hair)
-  head.scale.setScalar(0.77)
+  const { head, animate } = rig.face({ hair, headScale: outfit.headScale })
   const cap = [0x6e2119, 0x152131, 0x423425, 0x18414c][id % 4]
   piece(head, sphere, cap, 0, 0.116, -0.008, 0.14, 0.098, 0.154)
   piece(head, band, cap, 0, 0.084, -0.006, 0.139, 0.046, 0.155)
@@ -80,7 +79,7 @@ function passenger(scene, yard, data, id) {
   const silhouette = group(person)
   piece(silhouette, distant, orange, 0, 0.08, 0, 0.27, 0.21, 0.18)
   piece(silhouette, distant, hair, 0, 0.4, 0, 0.125, 0.15, 0.12)
-  const motion = aquaticMotion(rig, data.clips, () => 0.48)
+  const motion = rig.motion({ floor: () => 0.48 })
   const target = new T.Vector3(),
     orientation = new T.Quaternion()
   const grips = ['l', 'r'].map((side) => {

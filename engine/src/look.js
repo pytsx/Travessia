@@ -9,13 +9,13 @@ export function rotateView(view, dx, dy, minPitch = -1.49, maxPitch = 1.49) {
 
 // Translate local movement into horizontal world velocity using the player's
 // heading, never a tilted, collision-adjusted camera or the animated mesh.
-export function moveRelative(body, strafe, forward, speed, response, dt) {
+export function moveRelative(body, strafe, forward, speed, response, dt, axis = 1) {
   const scale = speed / Math.max(1, Math.hypot(strafe, forward))
   const s = Math.sin(body.yaw),
     c = Math.cos(body.yaw)
   const blend = 1 - Math.exp(-response * dt)
-  body.vx += ((strafe * c + forward * s) * scale - body.vx) * blend
-  body.vz += ((strafe * s - forward * c) * scale - body.vz) * blend
+  body.vx += ((axis * strafe * c + forward * s) * scale - body.vx) * blend
+  body.vz += ((strafe * s - axis * forward * c) * scale - body.vz) * blend
 }
 
 // Body lag is cosmetic. Never let a fast turn put the body a half-turn behind

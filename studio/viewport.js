@@ -1,20 +1,16 @@
 import * as T from '@travessia/engine/three'
-import { Display, streakBatch } from '@travessia/engine/graphics'
+import { Display, streakBatch, followCamera } from '@travessia/engine/graphics'
 import {
   actors,
   fittedOutfit,
-  eyeDrawRange,
-  humanRig,
-  humanFeatures,
-  landMotion,
+  humanCharacter,
 } from '@travessia/engine/humans'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { changedTransform, projectTransform, snapSteps } from './transform.js'
 import { transformTestGeometry } from './transform-test.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { sweepCamera } from '@travessia/engine'
-import { extent } from './world.js'
+import { instantiateModel } from '@travessia/engine/assets'
+import { extent, actorSpec, studioSpec } from './world.js'
 
 const colors = { block: 0x8aa6b9, ball: 0xf6bd66, target: 0xf0745c, platform: 0x7d9e9a }
 const geometries = {
@@ -31,10 +27,10 @@ function insideSupport(o, x, z) {
   return Math.abs(dx*c - dz*s) <= o.halfX && Math.abs(dx*s + dz*c) <= o.halfZ
 }
 
-export { loadGLB } from './glb.js'
+export { loadModel } from '@travessia/engine/assets'
 
 export function viewport(canvas, assets, onTransform = {}) {
-  const display = new Display(canvas, { fov: 60, far: 180 })
+  const display = Display.forGame(canvas, studioSpec)
   const { gl, cam } = display
   const scene = new T.Scene()
   scene.background = new T.Color(0x172733)
@@ -195,22 +191,17 @@ export function viewport(canvas, assets, onTransform = {}) {
       }),
     }) })
   }
-  const viewOffset = new T.Vector3()
+  const follow = followCamera(cam, studioSpec.camera)
   const playerEye = new T.Vector3()
   const editPosition = new T.Vector3()
 
-  function makeHead(rig, owned, source) {
-    const head = humanFeatures(rig, source, owned)
-    return { head, neck: head }
-  }
   function dressed(rig, owned, blue, source) {
-    const coat = new T.Color(blue ? 0x386586 : 0x487962),
-      trousers = new T.Color(0x313746)
-    const skin = new T.Color(0xbf9277),
-      shoes = new T.Color(0x211f23)
+    const outfit = studioSpec.assets[studioSpec.character.outfit]
+    const coat = new T.Color(blue ? outfit.coat : 0x487962)
+    const trousers = new T.Color(outfit.trousers)
+    const skin = new T.Color(outfit.skin), shoes = new T.Color(outfit.shoes)
     const mesh = fittedOutfit(rig, source, { coat, trousers, skin, shoes })
     owned.push(mesh.geometry, mesh.material, rig.skeleton)
-    return { mesh }
   }
   function removeObj(visual) {
     objects.remove(visual.root)
@@ -221,19 +212,23 @@ export function viewport(canvas, assets, onTransform = {}) {
     const owned = []
     let animate
     if (e.kind === 'actor') {
-      const source = e.id % 2 ? actorData.man : actorData.woman
-      const rig = humanRig(root, source)
-      dressed(rig, owned, false, source)
-      makeHead(rig, owned, source)
-      const motion=landMotion(rig,actorData.clips,(x,z)=>field.height(x,z)+e.y,false,e.scale)
-      const actor={x:e.x,z:e.z,yaw:e.yaw*Math.PI/180,moving:0,grounded:true}
-      let previous=0
-      animate=(time)=>{
-        motion.pose(Math.min(0.1,Math.max(0,time-previous)),time + e.id * 0.37,actor)
-        previous=time
+      const model = e.model ?? (e.id % 2 ? 'man' : 'woman')
+      const rig = humanCharacter(root, actorData, actorSpec, { model })
+      dressed(rig, owned, false, rig.source)
+      const face = rig.face({ owned })
+      const pose = rig.motion({ floor: (x,z) => field.height(x,z) + e.y, scale: e.scale, clock: e.id * 0.37 })
+      const actor = { x: e.x, z: e.z, yaw: e.yaw * Math.PI / 180, moving: 0, grounded: true }
+      let previous = 0
+      animate = time => {
+        pose(Math.min(0.1, Math.max(0, time - previous)), actor, { action: e.action, loop: true })
+        face.animate(time)
+        previous = time
       }
-    } else if (e.kind === 'glb') root.add(clone(assets.get(e.asset).model))
-    else {
+    } else if (e.kind === 'glb') {
+      const instance = instantiateModel(assets.get(e.asset).model)
+      root.add(instance.root)
+      animate = instance.animate
+    } else {
       const material = new T.MeshStandardMaterial({ color: colors[e.kind], roughness: 0.76 })
       owned.push(material)
       const mesh = new T.Mesh(geometries[e.kind], material)
@@ -278,11 +273,13 @@ export function viewport(canvas, assets, onTransform = {}) {
     beginPlayer(field, model = 'man') {
       const source = actorData[model]
       if (player) this.endPlayer()
+      follow.reset()
       const root = new T.Group()
       scene.add(root)
-      const rig = humanRig(root, source)
+      const rig = humanCharacter(root, actorData, studioSpec, { model })
       const owned = []
-      const { mesh } = dressed(rig, owned, true, source)
+      dressed(rig, owned, true, source)
+      rig.face({ owned })
       const floor = (x, z) => {
         let y = field.height(x, z)
         for (const o of player.supports)
@@ -296,14 +293,12 @@ export function viewport(canvas, assets, onTransform = {}) {
       }
       player = {
         root,
-        mesh,
         supports: [],
         eyeHeight: source.eyes[0][1],
         owned,
-        ...makeHead(rig, owned, source),
         field,
-        range: eyeDrawRange(mesh, 1.45),
-        animation: landMotion(rig, actorData.clips, floor, true),
+        showArms: rig.perspective(),
+        animation: rig.motion({ floor }),
         third: false,
         lastTime: 0,
       }
@@ -378,7 +373,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     },
     draw(sim, time, body) {
       if (player && body) {
-        const { root, mesh, range, animation, field, third } = player
+        const { root, showArms, animation, field, third } = player
         const ground = field.height(body.x, body.z)
         root.position.set(body.x, ground + body.y, body.z)
         const dt = Math.max(0, time - player.lastTime)
@@ -387,26 +382,13 @@ export function viewport(canvas, assets, onTransform = {}) {
         body.facing = body.yaw
         root.rotation.y = Math.PI - body.facing
         playerEye.set(body.x, ground + body.y + player.eyeHeight, body.z)
-        cam.position.copy(playerEye)
-        cam.rotation.set(body.pitch, -body.yaw, 0, 'YXZ')
-        if (third) {
-          viewOffset.set(0.64, -0.32, 4.65).applyQuaternion(cam.quaternion)
-          const stop = sweepCamera(
-            body,
-            playerEye.y,
-            player.supports,
-            field.height,
-            viewOffset.x,
-            viewOffset.y,
-            viewOffset.z,
-          )
-          cam.position.addScaledVector(viewOffset, stop)
-        }
-        const external = third && cam.position.distanceToSquared(playerEye) > 0.35
-        player.head.visible = player.neck.visible = external
+        const external = follow.update(dt, {
+          body, eye: playerEye.y, third, elevation: -0.32,
+          obstacles: player.supports, height: field.height,
+        })
+        showArms(!external)
         cam.updateMatrixWorld()
-        mesh.geometry.setDrawRange(0, external ? Infinity : range.body)
-        animation.pose(dt, time, body, true, external ? undefined : cam)
+        animation.pose(dt, time, body)
         player.lastTime = time
       }
       for (const { id, x, y, z } of sim.positions()) {

@@ -381,31 +381,76 @@ export function clipMixer(root, clips) {
   }
 }
 
-// Ground locomotion for actors whose simulation reports their actual travel.
-// Keep the body's lower silhouette and skinned arms in the eye camera.
-export function eyeDrawRange(mesh, torsoHeight) {
-  const {
-    index,
-    attributes: { position },
-  } = mesh.geometry
-  const arms = [],
-    lower = [],
-    hidden = []
-  for (let i = 0; i < index.count; i += 3) {
-    const tri = index.array.subarray(i, i + 3)
-    const arm = tri.every((v) => position.getY(v) > 1.08 && Math.abs(position.getX(v)) > 0.25)
-    const body = tri.every(
-      (v) =>
-        position.getY(v) < torsoHeight ||
-        (position.getY(v) > 1.08 && Math.abs(position.getX(v)) > 0.25),
-    )
-    ;(arm ? arms : body ? lower : hidden).push(...tri)
+function armRange(node, armJoints) {
+  const geometry = node.geometry
+  const { index, attributes: { skinIndex, skinWeight } } = geometry
+  const { start, count } = geometry.drawRange
+  const end = Math.min(index.count, start + count)
+  const armVertices = new Uint8Array(skinIndex.count)
+  for (let vertex = 0; vertex < skinIndex.count; vertex++) {
+    let influence = 0
+    for (let slot = 0; slot < 4; slot++) {
+      if (armJoints[skinIndex.getComponent(vertex, slot)]) influence += skinWeight.getComponent(vertex, slot)
+    }
+    armVertices[vertex] = influence > 0.5
   }
-  index.array.set(arms)
-  index.array.set(lower, arms.length)
-  index.array.set(hidden, arms.length + lower.length)
-  index.needsUpdate = true
-  return { arms: arms.length, body: arms.length + lower.length }
+  const arms = [], body = []
+  for (let i = start; i < end; i += 3) {
+    const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2)
+    const part = armVertices[a] && armVertices[b] && armVertices[c] ? arms : body
+    part.push(a, b, c)
+  }
+  if (arms.length && body.length) {
+    index.array.set(arms, start)
+    index.array.set(body, start + arms.length)
+    index.needsUpdate = true
+  }
+  return { geometry, start, count, arms: arms.length }
+}
+
+// Compatibility for API 1 callers. Both first-person ranges exclude the torso.
+export function eyeDrawRange(mesh) {
+  const arm = bone => {
+    for (let current = bone; current; current = current.parent)
+      if (current.name === 'upperarm_l' || current.name === 'upperarm_r') return true
+    return false
+  }
+  const { arms } = armRange(mesh, mesh.skeleton.bones.map(arm))
+  return { arms, body: arms }
+}
+
+// Prepare once on a rig with its own geometry. The draw range leaves the pose intact.
+export function firstPersonArms({ root, bones, skeleton }) {
+  const armNodes = new Set()
+  for (const side of ['l', 'r']) bones['upperarm_' + side].traverse((node) => armNodes.add(node))
+  const armJoints = skeleton.bones.map((bone) => armNodes.has(bone))
+  const meshes = [],
+    attachments = []
+  function collect(node) {
+    if (armNodes.has(node)) return
+    if (node.isBone) {
+      for (const child of node.children) collect(child)
+    } else if (node.isSkinnedMesh) {
+      meshes.push(armRange(node, armJoints))
+    } else attachments.push(node)
+  }
+  for (const node of root.children) collect(node)
+
+  let first = false, hidden = []
+  return (enabled) => {
+    if (first === enabled) return
+    first = enabled
+    for (const { geometry, start, count, arms } of meshes) {
+      geometry.setDrawRange(start, first ? arms : count)
+    }
+    if (first) {
+      hidden = attachments.filter((node) => node.visible)
+      for (const node of hidden) node.visible = false
+    } else {
+      for (const node of hidden) node.visible = true
+      hidden = []
+    }
+  }
 }
 
 // Flight is driven by actual contact, not horizontal input or timers.
@@ -445,14 +490,8 @@ export class FlightPose {
 
 // The catalog describes only the licensed clips already shipped. A style can
 // select a name, but must not advertise synthesized transitions as new capture.
-const baseContextual = Object.freeze(['idle', 'talk', 'attack', 'guard', 'cast', 'prepare', 'death', 'hit'])
-export const humanMotionCatalog = Object.freeze({
-  locomotion: Object.freeze(['walk', 'run', 'back', 'right', 'left', 'jump', 'land']),
-  contextual: Object.freeze([...baseContextual,
-    'crouch-idle', 'crouch-walk', 'drive', 'kneel-work', 'torch', 'interact', 'pickup', 'push',
-    'sit-enter', 'sit-idle', 'sit-exit', 'sit-talk', 'walk-formal', 'dance', 'roll', 'hit-head']),
-  aquatic: Object.freeze(['tread', 'swim', 'sit']),
-})
+import { baseContextual, humanMotionCatalog } from './action-catalog.js'
+export { humanMotionCatalog }
 
 // One pose owner per rig. Sample the animation before applying anatomical
 // layers; save the unmodified source so IK cannot accumulate across frames.
@@ -658,10 +697,10 @@ export function aquaticMotion(rig, clips, deck) {
   }
 }
 
-export function landMotion({ root, bones, hands }, clips, floor, player = false, scale = 1) {
+export function landMotion({ root, bones, hands }, clips, floor, player = false, scale = 1, drive = false) {
   const { jump, land } = clips
   const motion = humanMotion({ root, bones, hands }, clips, { ground: true, floor, player, scale,
-    keys: ['idle', ...strides, 'jump', 'land'] })
+    keys: ['idle', ...strides, 'jump', 'land', ...(drive ? ['drive'] : [])] })
   const { gestures, feet, upper } = motion
 
   let air = 0
@@ -694,13 +733,17 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false,
       for (const name of strides) weights[name] = matched[name]*gait.move*(1-sample.blend)
       weights.jump = sample.jump
       weights.land = sample.land
+      if (drive) {
+        weights.drive = Number(driving)
+        if (driving) for (const key in weights) if (key !== 'drive') weights[key] = 0
+      }
       // Compensate the low-pass filter delay so heel strikes stay on the distance clock.
       const response = 30
       const lag = dt > 0 ? dt / Math.expm1(response * dt) : 0
       const advance = flying ? 0 : (gait.speed * lag) / (gait.matchedLength || gait.length)
       motion.sample(weights, time, (gait.phase + advance + 1) % 1,
         { jump: sample.phase * jump.duration, land: sample.elapsed })
-      if (rest)
+      if (rest && !driving)
         for (const [bone, q, p] of rest) {
           const gain =
             (bone.name.startsWith('spine') ? 0.72 : 0.94) * (1 - gait.move * (1 - air * 0.78)) * (1 - sample.blend)
@@ -774,3 +817,82 @@ export function humanHead(rig, source, hair, owned=[]) {
 export { Gait, footPlacement } from './locomotion.js'
 export { upperBody, palmOffset } from './upper-body.js'
 export { poseLayer } from './pose-layer.js'
+
+// All visual components share a bind pose. Attach clothing and equipment before
+// creating the perspective mask. One motion controller lives for the whole actor.
+export function humanCharacter(parent, library, spec, { model = spec.character.model, scale = 1 } = {}) {
+  const source = library[model]
+  if (!source || !Number.isFinite(scale) || scale <= 0) throw new RangeError('Invalid humanoid')
+  const { clips } = library
+  for (const name of spec.actions) if (!clips[name]) throw new RangeError('Missing action: ' + name)
+  const rig = humanRig(parent, source)
+  const { width = 1, height = 1, depth = 1 } = spec.character.proportions ?? {}
+  rig.root.scale.set(scale * width, scale * height, scale * depth)
+  function face({ hair, skin, headScale = 1, owned = [] }) {
+    const features = humanHead(rig, source, hair, owned)
+    features.head.scale.setScalar(headScale)
+    if (skin != null) articulatedFace(rig, source, features, hair, new T.Color(skin))
+    return features
+  }
+  function motion(options = {}) {
+    const size = (options.scale ?? scale) * height
+    switch (spec.character.motion) {
+      case 'aquatic': return aquaticMotion(rig, clips, options.floor)
+      case 'actions': return groundActionMotion(rig, clips, {
+        contextual: spec.actions, sole: solePoints(rig.bones), ...options, scale: size,
+      })
+      case 'ground': return landMotion(rig, clips, options.floor, false, size, spec.actions.includes('drive'))
+      default: throw new RangeError('Unknown humanoid motion')
+    }
+  }
+  return { ...rig, source, face, motion, perspective: () => firstPersonArms(rig) }
+}
+
+function solePoints(bones) {
+  const sole = []
+  for (const side of ['l', 'r']) {
+    for (const [name, z] of [
+      ['foot_', -0.119],
+      ['ball_', 0.097],
+    ]) {
+      const b = bones[name + side]
+      sole.push([
+        b,
+        new T.Vector3(side === 'l' ? 0.11 : -0.11, 0, z).applyMatrix4(
+          b.matrixWorld.clone().invert(),
+        ),
+      ])
+    }
+  }
+  return sole
+}
+
+function articulatedFace({ root, skeleton }, source, features, hair, tone) {
+  const face=bodyMesh(root,skeleton,source,{
+    fullHead:true, hair:new T.Color(hair), omit:(x,y)=>y<=source.headCut, color:()=>tone
+  })
+  // Complement the body's triangle cut exactly, without overlapping the seam.
+  const indices=[]
+  for(let i=0;i<source.indices.length;i+=3) {
+    const tri=source.indices.slice(i,i+3)
+    if(tri.every(j=>source.points[3*j+1]>source.headCut)) indices.push(...tri)
+  }
+  face.geometry.setIndex(indices)
+  const position=face.geometry.attributes.position
+  const delta=new Float32Array(position.count*3)
+  const eyeY=source.eyes[0][1]
+  for(let i=0;i<position.count;i++){
+    const down=eyeY-position.getY(i)
+    const weight=T.MathUtils.smoothstep(down,0.033,0.065)*
+      T.MathUtils.smoothstep(position.getZ(i),0.015,0.065)
+    delta[3*i+1]=-0.009*weight
+  }
+  face.geometry.morphTargetsRelative=true
+  face.geometry.morphAttributes.position=[new T.BufferAttribute(delta,3)]
+  face.updateMorphTargets()
+  const blink=features.animate
+  features.animate=(time,jaw=0)=>{
+    blink(time)
+    face.morphTargetInfluences[0]=clamp(jaw,0,1)
+  }
+}

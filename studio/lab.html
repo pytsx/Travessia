@@ -8,8 +8,8 @@
       <div class="studio-actions">
         <button data-add="block">Bloco</button><button data-add="ball">Esfera física</button>
         <button data-add="target">Alvo</button><button data-add="platform">Plataforma</button>
-        <button data-add="actor">Humano</button><button id="lab-import">Importar GLB</button>
-        <input id="lab-glb" type="file" accept=".glb" hidden />
+        <button data-add="actor">Humano</button><button id="lab-import">Importar glTF / GLB</button>
+        <input id="lab-glb" type="file" accept=".glb,.gltf" hidden />
       </div>
       <h3>Terreno</h3>
       <label
@@ -25,6 +25,7 @@
       <div class="studio-actions">
         <button id="lab-undo">Desfazer</button><button id="lab-redo">Refazer</button>
         <button id="lab-open">Abrir mundo</button><button id="lab-save">Salvar mundo</button>
+        <button id="lab-publish">Exportar HTML jogável</button>
         <input id="lab-file" type="file" accept=".json" hidden />
       </div>
     </aside>
@@ -47,6 +48,12 @@
           <label>Escala<input id="lab-scale" type="number" step="0.1" min=".25" max="3" /></label>
         </div>
         <label class="studio-inline"><input id="lab-solid" type="checkbox" /> Colisão</label>
+        <div id="lab-actor-fields" hidden>
+          <label>Modelo do NPC<select id="lab-actor-model">
+            <option value="man">Masculino</option><option value="woman">Feminino</option>
+          </select></label>
+          <label>Ação do NPC<select id="lab-actor-action"></select></label>
+        </div>
         <label class="studio-inline" id="lab-dynamic-field" hidden><input id="lab-dynamic" type="checkbox" /> Corpo dinâmico</label>
         <div class="studio-actions">
           <button id="lab-move">Mover no plano</button><button id="lab-remove">Remover</button>

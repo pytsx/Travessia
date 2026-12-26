@@ -1,9 +1,11 @@
-import { characterWorld, prepareCharacters } from '@travessia/engine/character-controller'
+import { gameSpec } from '../game.js'
+import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
 import { Guardian, guardians } from './guardioes.js'
 import { Duel } from './duelo.js'
 import { monitor } from '@travessia/engine'
 import {
-  climate,
+  worldClimate,
+  footfallEvents,
   environment,
   castDisc,
   nearby,
@@ -11,7 +13,7 @@ import {
   observe,
   steer,
   locomotion,
-  humanoidBody,
+  spawnCharacter,
   terrainPace,
   focus,
   Mount,
@@ -55,7 +57,7 @@ const profile = {
 function actor(kind, x, z, r = 0.39) {
   return {
     kind,
-    ...humanoidBody({ x, z, r, yaw: Math.PI }),
+    ...spawnCharacter(gameSpec, { x, z, r, yaw: Math.PI }),
     cycle: 0,
     hurt: 0,
     swing: 0,
@@ -80,10 +82,7 @@ export class Game {
     this.createMotion()
   }
   createMotion() {
-    this.character = characterWorld(this.field, {
-      extent: 72, resolution: 288, bounds: { x: 56, z: 56 },
-      maxStep: 0.42, acceleration: 16, jumpSpeed: 5.9, splitSupport: true,
-    })
+    this.character = characterController(gameSpec, this.field, { resolution: gameSpec.rules.collisionResolution })
     this.syncMotion()
   }
   disposeMotion() {
@@ -130,7 +129,7 @@ export class Game {
       this.mount = new Mount(this.obstacles.find((o) => o.kind === 'boat'))
       indexObstacles(this.obstacles)
     }
-    this.climate = climate({ hour: [23, 17, 16, 2, 7, 11, 21, 10][i], seed: this.seed })
+    this.climate = worldClimate(this.field.spec)
     if (edit) this.climate.set(edit.terrain.weather)
     const f = this.field
     this.environment = environment({
@@ -152,17 +151,17 @@ export class Game {
       this.obstacles = [...this.obstacles, this.crate]
       indexObstacles(this.obstacles)
     }
-    this.foot = 1
+    this.footfall = footfallEvents()
     this.arrival = this.time
     this.star.taken = s.stars.includes(i)
     this.items.forEach((it) => (it.taken = level.taken.includes(it.id)))
-    this.p = Object.assign(actor('player', 0, start, 0.38), {
+    this.p = Object.assign(actor('player', 0, start, gameSpec.character.radius), {
       id: -1,
-      face: 2,
+      face: gameSpec.assets[gameSpec.character.outfit].face,
       fall: 1.12,
       yaw: 0,
       pitch: -0.04,
-      stepHeight: 0.42,
+      stepHeight: gameSpec.character.maxStep,
       support: 0,
       vx: 0,
       vz: 0,
@@ -210,7 +209,6 @@ export class Game {
     this.warnings = []
     this.mode = s.free ? 'play' : 'intro'
     this.quiet = 0
-    this.step = 0.28
     this.entered = 0
     this.send('level', i)
   }
@@ -541,7 +539,7 @@ export class Game {
     const p = this.p
     if (cmd === 'use') this.use()
     if (this.mount?.rider) return
-    if (cmd === 'jump' && (p.grounded ?? p.y < 0.01) && p.vy <= 0) p.vy = 5.9
+    if (cmd === 'jump' && (p.grounded ?? p.y < 0.01) && p.vy <= 0) p.vy = gameSpec.character.jumpSpeed
     if (cmd === 'dash' && p.dashCD <= 0 && p.energy >= 22) {
       p.dash = 0.19
       p.dashCD = this.data.choices[1] === 2 ? 0.58 : 0.79
@@ -606,7 +604,7 @@ export class Game {
       (e.y || 0) +
       (e.support || 0) +
       (e.deck || 0) +
-      (e === this.p ? 1.67 : e.boss ? 2.16 : e.beast ? 0.72 : 1.36)
+      (e === this.p ? gameSpec.character.eye : e.boss ? 2.16 : e.beast ? 0.72 : 1.36)
     )
   }
   damage(m, amount, kind, combo) {
@@ -1095,7 +1093,7 @@ export class Game {
     p.shield = !!guarding
     const weight = this.i === 4 && !this.data.free ? 0.6 + this.level.taken.length * 0.057 : 1
     const speed =
-      (p.y > 0 ? 1 : this.field.pace(p.x, p.z)) * (sprint ? 7.35 : guarding ? 2.32 : 4.75) * weight
+      (p.y > 0 ? 1 : this.field.pace(p.x, p.z)) * (sprint ? gameSpec.rules.sprint : guarding ? gameSpec.rules.guard : gameSpec.rules.walk) * weight
     const pace = p.y > 0 ? 1 : terrainPace(p, this.field, x, z)
     locomotion(
       p,
@@ -1126,20 +1124,11 @@ export class Game {
     p.z=startZ
     this.character.step(p, dt, { dx: mx+fromX-startX, dz: mz+fromZ-startZ })
     p.cycle += Math.min(p.moving, 7) * dt * 2.36
-    if (p.moving > 1.4 && !p.y && (this.step -= dt) <= 0) {
-      this.foot *= -1
-      const x = p.x + Math.cos(p.travel) * 0.118 * this.foot,
-        z = p.z + Math.sin(p.travel) * 0.118 * this.foot
-      const at = {
-        x,
-        z,
-        y:
-          ground(this.field, x, z) +
-          this.field.submerged({ x, z }, this.time, this.climate.state.swell),
-      }
-      const material = this.environment.react({ type: 'step', at, yaw: p.travel, side: this.foot })
-      this.fx('step', 0.49, 0.95 + Math.random() * 0.15, at, material)
-      this.step = sprint ? 0.31 : 0.46
+    const contact = this.footfall(p, dt, sprint, (x, z) =>
+      ground(this.field, x, z) + this.field.submerged({ x, z }, this.time, this.climate.state.swell))
+    if (contact) {
+      const material = this.environment.react(contact)
+      this.fx('step', 0.49, 0.95 + Math.random() * 0.15, contact.at, material)
     }
     this.trial?.tick(dt)
     if (input.primary && !input.secondary) this.action('primary')

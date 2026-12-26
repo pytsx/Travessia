@@ -7,6 +7,8 @@ import { PostProcess, postSupported } from './post.js'
 import { renderWorld } from './reflection.js'
 import * as T from 'three'
 export * from './sectors.js'
+export { followCamera } from './follow-camera.js'
+export { sceneLighting } from './pipeline.js'
 export { streakBatch } from './streaks.js'
 export { instanceStream, passFilter } from './instances.js'
 export * from './meshes.js'
@@ -14,6 +16,12 @@ export * from './sky.js'
 export { daylight } from './daylight.js'
 export * from './water.js'
 export class Display {
+  static forGame(canvas, spec, settings = {}) {
+    const display = new Display(canvas, { ...spec.visuals, fov: spec.camera.fov, ...settings })
+    if (spec.visuals.exposure !== 1) display.gl.toneMapping = T.LinearToneMapping
+    display.gl.toneMappingExposure = spec.visuals.exposure
+    return display
+  }
   constructor(
     canvas,
     { fov = 70, near = 0.045, far = 365, quality = 1, postprocessing = false } = {},

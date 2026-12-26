@@ -1,3 +1,4 @@
+import { gameSpec } from '../game.js'
 import { monitor } from '@travessia/engine'
 import { passengers } from './survivors.js'
 import * as T from '@travessia/engine/three'
@@ -7,16 +8,16 @@ import {
   wetFinish,
   surfaceEffects,
   rigidScenery,
-  daylight,
-  weather,
+  sceneLighting,
+  followCamera,
   atmosphereDome,
   volume,
   waveTexture,
   waterSurface,
   dispose,
 } from '@travessia/engine/graphics'
-import { random, sweepCamera, worldStream } from '@travessia/engine'
-import { ocean, liner, ice, obstacles } from './voyage.js'
+import { random, worldStream } from '@travessia/engine'
+import { ocean, liner, ice, obstacles, support } from './voyage.js'
 import { yard } from '../assets/yard.js'
 
 function icebergs(scene) {
@@ -118,10 +119,11 @@ function driftIce(scene) {
 }
 export class Sea {
   constructor(canvas, game) {
-    this.display = new Display(canvas, { quality: 1, far: 540 })
+    this.display = Display.forGame(canvas, gameSpec)
     const scene = (this.scene = new T.Scene())
     const a = yard()
-    scene.fog = new T.FogExp2(0x183349, 0.0047)
+    this.follow = followCamera(this.display.cam, gameSpec.camera)
+    this.seat = new T.Vector3()
     this.sky = atmosphereDome(scene, {
       clouds: volume(),
       pole: 0x030a20,
@@ -141,30 +143,9 @@ export class Sea {
       spread: 0.06,
       power: 2.45,
     })
-    this.moon = daylight(scene, {
-      sky: this.sky.uniforms,
-      quality: this.display.quality,
-      span: 80,
-      range: 120,
-      color: 0xadcdff,
-      intensity: 3.48,
-      fill: 0xb1d6ff,
-      ground: 0x577496,
-      ambient: 1.05,
-      strength: 0.158,
-      beam,
-    })
-    const key = new T.DirectionalLight(0xffcf91, 0.82)
-    key.position.set(1, 2, 5)
-    scene.add(key)
-    this.applyWeather = weather(scene, {
-      sky: this.sky,
-      rig: this.moon,
-      quality: this.display.quality,
-      fill: key,
-      nightPalette: true,
-      flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches,
-    })
+    const lighting = sceneLighting(scene, gameSpec.visuals, { sky: this.sky, beam })
+    this.moon = lighting.rig
+    this.applyWeather = lighting.applyWeather
     this.ship = a.ship()
     scene.add(this.ship)
     // The silhouette comes from the hull, decks, bridge and funnels. Exclude
@@ -193,7 +174,7 @@ export class Sea {
       }
     this.support = a.tender()
     this.support.rotation.y = Math.PI / 2
-    this.support.position.set(-103, 0, 57)
+    this.support.position.set(support.x, 0, support.z)
     scene.add(this.support)
     rigidScenery(scene, this.support)
     this.lean = 0
@@ -249,7 +230,7 @@ export class Sea {
       lights: [
         ...beams,
         ...this.signals,
-        { position: new T.Vector3(-103, 8, 57), color: new T.Color(0.14, 2.4, 1.5) },
+        { position: new T.Vector3(support.x, 8, support.z), color: new T.Color(0.14, 2.4, 1.5) },
       ],
     })
     // Share the planks and bands across all floating cargo.
@@ -314,7 +295,7 @@ export class Sea {
       else light.color.setRGB(0, 0, 0)
       if (p) light.position.set(p.x, ocean.at(p.x, p.z, t, climate.swell) + 0.57, p.z)
     })
-    this.support.position.y = ocean.at(-103, 57, t, climate.swell) * 0.42
+    this.support.position.y = ocean.at(support.x, support.z, t, climate.swell) * 0.42
     const s = Math.sin(b.yaw),
       c = Math.cos(b.yaw)
 
@@ -386,32 +367,20 @@ export class Sea {
     if (menu) {
       cam.position.set(41 + Math.sin(t * 0.11) * 3, 6.9, 83)
       cam.lookAt(-55, 10, -24)
-    } else if (third) {
-      const yaw = b.yaw + look.yaw
-      const radius = 10 + Math.abs(b.speed) * 0.18
-      const dx = -Math.sin(yaw) * radius,
-        dz = Math.cos(yaw) * radius,
-        dy = 2.6 - look.pitch * 4
-      const stop = sweepCamera(b, height + 1.9, obstacles, () => 0, dx, dy, dz)
-      const elapsed = Math.max(0, t - this.lastDraw) || 0
-      this.arm = Math.min(stop, 1 - (1 - (this.arm ?? 1)) * Math.exp(-6 * elapsed))
-      cam.position.set(b.x + dx * this.arm, height + 1.9 + dy * this.arm, b.z + dz * this.arm)
-      cam.lookAt(b.x, height + 1.9, b.z)
     } else {
-      const target = g.pending.length ? Math.max(0, Math.min(1, (12 - g.range) / 7)) : 0
       const dt = t - this.lastDraw
+      const target = g.pending.length ? Math.max(0, Math.min(1, (12 - g.range) / 7)) : 0
       this.lean += (target - this.lean) * (dt < 0 ? 1 : 1 - Math.exp(-dt * 6))
       const lean = this.lean
-      cam.position
-        .set(0, 1.99 + lean * 0.33, 0.34 - lean * 0.67)
-        .applyQuaternion(this.boat.quaternion)
-        .add(this.boat.position)
-      cam.rotation.set(
-        -0.124 - lean * 0.124 + look.pitch + pitch * 0.46,
-        -b.yaw - look.yaw,
-        roll * 0.43 - 0.006 * b.rudder * b.speed,
-        'YXZ',
-      )
+      this.seat.set(0, 1.99 + lean * 0.33, 0.34 - lean * 0.67)
+      this.follow.update(dt, {
+        body: b, eye: height + 1.9, yaw: b.yaw + look.yaw, third, obstacles,
+        pitch: -0.124 - lean * 0.124 + look.pitch + pitch * 0.46,
+        roll: roll * 0.43 - 0.006 * b.rudder * b.speed, horizontal: true, aimDistance: 0,
+        elevation: gameSpec.camera.elevation - look.pitch * 4,
+        distance: gameSpec.camera.distance + Math.abs(b.speed) * gameSpec.camera.speedGain,
+        frame: this.boat.matrixWorld, seat: this.seat,
+      })
     }
     this.lastDraw = t
     cam.updateMatrixWorld()

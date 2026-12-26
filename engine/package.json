@@ -3,6 +3,7 @@
   "version": "1.9.0",
   "exports": {
     ".": "./src/index.js",
+    "./assets": "./src/assets.js",
     "./graphics": "./src/graphics.js",
     "./three": "./src/three.js",
     "./credits": "./credits.mjs",

@@ -31,7 +31,7 @@ export async function configure({ bundle, root }) {
     .join('\n\n')
 
   return {
-    notes: notes + '\n\n' + humanCredits,
+    notes: [notes, humanCredits, read('engine/licenses/Rapier.txt', 'utf8')].join('\n\n'),
     head: '<script id="neural" type="application/json">' + payload + '</script>',
     loader: { '.gz': 'binary', '.mp3': 'dataurl', '.webp': 'dataurl' },
 

@@ -1,5 +1,6 @@
+import { gameSpec } from '../game.js'
 import * as T from '@travessia/engine/three'
-import { Display, daylight, rainfall } from '@travessia/engine/graphics'
+import { Display, followCamera, sceneLighting } from '@travessia/engine/graphics'
 import { worldStream, random, monitor, dist } from '@travessia/engine'
 import { green, barriers } from './city.js'
 import { cityPeople } from './people.js'
@@ -71,24 +72,14 @@ export async function view(s, canvas, map) {
   const seed = map.seed
   const ground = map.height
   const people = await cityPeople(scene, ground)
-  const display = new Display(canvas, { quality: 0, far: 260, fov: 68 }),
+  const display = Display.forGame(canvas, gameSpec),
     cam = display.cam
   const sky = {
     starDir: { value: new T.Vector3(-0.45, 0.85, 0.32).normalize() },
     rain: { value: 0 },
   }
-  const light = daylight(scene, {
-    sky,
-    quality: 0,
-    span: 78,
-    range: 50,
-    color: 0xffdfb0,
-    fill: 0xc2e1ff,
-    ground: 0xffbb99,
-  })
-  scene.fog = new T.Fog(0xffdfb9, 60, 195)
-
-  const rain = rainfall(scene, 0)
+  const { rig: light, rain } = sceneLighting(scene, gameSpec.visuals, { sky })
+  const camera = followCamera(cam, gameSpec.camera)
   const pavement = document.createElement('canvas')
   pavement.width = pavement.height = 1024
   const ctx = pavement.getContext('2d')
@@ -301,18 +292,15 @@ export async function view(s, canvas, map) {
     }
   }
   function render(first, look, pitch, dt) {
-    const p = s.hero,
-      a = p.yaw + look,
-      si = Math.sin(a),
-      co = Math.cos(a)
-    let back = first ? 0 : s.driving ? 8 : 4.8
-    while (back > 0 && s.blocked(p.x - si * back, p.z - co * back, 0.2)) back -= 0.25
-    cam.position.set(
-      p.x - back * si,
-      ground(p.x, p.z) + (s.driving ? 1.48 : 1.62) + back * 0.34,
-      p.z - back * co,
-    )
-    cam.rotation.set(pitch - (first ? 0 : 0.37), a + Math.PI, 0, 'YXZ')
+    const p = s.hero
+    const distance = s.driving ? gameSpec.camera.vehicleDistance : gameSpec.camera.distance
+    const outside = camera.update(dt, {
+      body: p, eye: ground(p.x, p.z) + (s.driving ? 1.48 : gameSpec.character.eye + p.y + (p.support || 0)),
+      yaw: Math.PI - p.yaw - look, pitch, third: !first, horizontal: true,
+      distance, elevation: distance * gameSpec.camera.elevation,
+      occupied: s.blocked, height: ground,
+    })
+    first = !outside
     stream.update(p)
     monitor.event('setores', {
       ativos: loaded - removed,
@@ -324,17 +312,18 @@ export async function view(s, canvas, map) {
     })
     buildMs = 0
     monitor.mark('streaming')
+    const weather = s.climate?.state
     const wet = s.rain,
       dark = s.night
     scene.fog.color.set(dark ? 0x182447 : wet ? 0x94abb9 : 0xffdfba)
     display.gl.setClearColor(scene.fog.color)
-    scene.fog.far = wet ? 125 : 195
+    scene.fog.far = (wet ? 125 : 195) - (weather?.fog ?? 0) * 100
     light.sun.intensity = dark ? 0.36 : wet ? 1.1 : 2.7
     light.hemisphere.intensity = dark ? 0.64 : 1.8
     windows.emissive.set(dark ? 0x574328 : 0x181818)
-    sky.rain.value = Number(wet)
+    sky.rain.value = weather?.rain ?? Number(wet)
     light.update(s.time)
-    rain({ time: s.time, windTravel: s.time, wind: 1, rain: Number(wet), day: Number(!dark) }, 0)
+    rain({ time: s.time, windTravel: s.time, wind: 1, rain: Number(wet), ...weather, day: Number(!dark) }, 0)
     road.opacity = wet ? 0.68 : 1
     beam.intensity = dark || wet ? 155 : 0
     const c = s.car
@@ -389,12 +378,12 @@ export async function view(s, canvas, map) {
     monitor.mark('instâncias')
     cam.updateMatrixWorld()
     driver.visible = first && s.driving
-    if (driver.visible) {
+    if (s.driving) {
       driver.position.set(c.x, ground(c.x, c.z) + 1.48, c.z)
       driver.rotation.y = c.yaw + Math.PI
       driver.updateMatrixWorld(true)
     }
-    people.update(s, first, dt, driver.visible ? driver : cam)
+    people.update(s, first, dt, s.driving ? driver : cam)
     monitor.event('humanosVisíveis', people.active + Number(!first && !s.driving))
     monitor.mark('animação humana')
     display.render(scene)

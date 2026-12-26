@@ -1,17 +1,15 @@
+import { gameSpec } from '../game.js'
 import * as T from '@travessia/engine/three'
 import { dist } from '@travessia/engine'
 import {
   actors,
-  humanRig,
+  humanCharacter,
   bodyMesh,
   bindHumanMesh,
-  humanHead,
   jacket,
-  eyeDrawRange,
-  landMotion,
 } from '@travessia/engine/humans'
 
-const courier = { face: 0, coat: 0xed9529, trousers: 0x283c57, skin: 0xc58960, hair: 0x34251e }
+const courier = gameSpec.assets[gameSpec.character.outfit]
 const passenger = { face: 3, coat: 0xd83b78, trousers: 0x322941, skin: 0xdba383, hair: 0x36241d }
 const pedestrians = [
   { face: 1, coat: 0xd47459, trousers: 0x324656, skin: 0xbb7c5e, hair: 0x40251d },
@@ -40,11 +38,11 @@ export async function cityPeople(scene, floor) {
   const templates = new Map()
   function create(outfit) {
     const { face } = outfit
-    const female = face === 1 || face === 3
+    const female = outfit === courier ? gameSpec.character.model === 'woman' : face === 1 || face === 3
     const root = new T.Group()
     scene.add(root)
-    const source = female ? data.woman : data.man
-    const rig = humanRig(root, source)
+    const rig = humanCharacter(root, data, gameSpec, { model: female ? 'woman' : 'man' })
+    const { source } = rig
     const cached = templates.get(outfit)
     let mesh = cached?.body
     if (mesh) mesh = bindHumanMesh(rig.root, rig.skeleton, mesh)
@@ -73,8 +71,7 @@ export async function cityPeople(scene, floor) {
       templates.set(outfit, { body: mesh, coatMesh })
     }
     if (cached) bindHumanMesh(rig.root, rig.skeleton, cached.coatMesh)
-    const {head,detail,animate}=humanHead(rig,source,outfit.hair)
-    head.scale.setScalar(0.76)
+    const { head, detail, animate } = rig.face({ hair: outfit.hair, headScale: 0.76 })
     if (outfit === courier) {
       const cap = new T.Mesh(hairShape, shoeMaterial)
       cap.scale.set(0.142, 0.088, 0.16)
@@ -100,12 +97,9 @@ export async function cityPeople(scene, floor) {
       sole.scale.set(0.076, 0.025, 0.169)
       foot.add(sole)
     }
-    const motion = landMotion(rig, data.clips, floor, outfit === courier)
-    const eyeMeshes =
-      outfit === courier
-        ? rig.root.children.filter((o) => o.isSkinnedMesh).map((o) => [o, eyeDrawRange(o, 1.14)])
-        : []
-    return { root, rig, mesh, head, animate, detail, motion, outfit, eyeMeshes }
+    const motion = rig.motion({ floor })
+    const showArms = outfit === courier ? rig.perspective() : null
+    return { root, rig, mesh, animate, detail, motion, outfit, showArms }
   }
   const player = create(courier)
   const cargo = parcelModel()
@@ -125,7 +119,7 @@ export async function cityPeople(scene, floor) {
     model.root.position.set(actor.x, floor(actor.x, actor.z) + actor.y + (actor.support || 0), actor.z)
     model.root.rotation.y = actor.yaw
     model.mesh.castShadow = distance < 42
-    model.detail.visible = distance < 38 && !camera
+    if (model !== player) model.detail.visible = distance < 38
     if(model.detail.visible) model.animate(time)
     actor.axisSign = -1
     model.motion.pose(dt, time, actor, distance < 15 && !driving, camera, driving)
@@ -138,15 +132,13 @@ export async function cityPeople(scene, floor) {
       else player.rig.hands.release('r')
       carrying = parcel
     }
-    player.root.visible = player.rig.root.visible = first || !s.driving
-    player.head.visible = !first
-    for (const [mesh, count] of player.eyeMeshes)
-      mesh.geometry.setDrawRange(0, first ? (s.driving ? count.arms : count.body) : Infinity)
+    player.showArms(first)
     cargo.visible = !s.driving
-    if (s.driving && first)
+    if (s.driving) {
       pose(player, { ...s.car, y: -0.16, moving: 0 }, dt, s.time, 0, camera, true)
-    else if (player.root.visible) pose(player, s.player, dt, s.time, 0, first ? camera : undefined)
-    else player.motion.reset()
+      // The opaque cabin hides its occupant, but the same pose keeps advancing.
+      player.root.visible = first
+    } else pose(player, s.player, dt, s.time, 0)
 
     const visible = new Set(s.people.filter((person) => dist(person, observer) < 105))
     for (const [person, model] of locals) {

@@ -1,28 +1,27 @@
+import { gameSpec } from '../game.js'
 import * as T from '@travessia/engine/three'
 import { vambrace } from './ourivesaria.js'
 import { group, PI } from './arte.js'
 import { mergeGeometries } from '@travessia/engine/three'
 import { clamp, ground } from './mundo.js'
 import {
-  humanRig, humanHead,
-  eyeDrawRange,
-  groundActionMotion,
+  humanCharacter,
   bodyMesh,
   bindHumanMesh,
   skin,
 } from '@travessia/engine/humans'
 export { actors } from '@travessia/engine/humans'
-function motion(rig, m, clips, sole, region, shadows) {
+function motion(rig, m, region, shadows) {
   const {root}=rig
   const scale = m.boss ? 2.03 : 1
-  const pose = groundActionMotion(rig, clips, { player: m.kind === 'player', scale, sole,
+  const pose = rig.motion({ player: m.kind === 'player', scale,
     floor: (x,z) => ground(region,x,z)+(m.support||0), clock: Math.abs(m.id ?? m.face ?? 0)*0.31 })
   const onContact=(i, point, foot, base, scale)=>{
     const {shade}=shadows[i]
     shade.position.set(point.x-m.x,point.y-base+0.025,point.z-m.z)
     shade.material.opacity=clamp(1.15-((foot.y-point.y)*4)/scale,0,0.85)
   }
-  return (dt, speaking, camera) => {
+  return (dt, speaking) => {
     const friend = m.kind === 'friend',
       player = m.kind === 'player',
       spell = friend || m.ranged || m.firing || (player && m.cast > 0)
@@ -70,7 +69,7 @@ function motion(rig, m, clips, sole, region, shadows) {
       strength:wind||active||m.hurt>0?0.24:speaking?0.68:1,
       gaze:{yaw:heading-(m.lookYaw??m.yaw??PI),pitch:m.lookPitch??m.pitch??0},
       gesture:player?{
-        camera,armed:!m.equipped||m.equipped==='sword',
+        armed:!m.equipped||m.equipped==='sword',
         magic:!!m.equipped&&m.equipped!=='sword',charge:m.charge||0,swap:(m.switchTime||0)/0.24,
         guard:!!m.shield,attackPhase:m.swing>0?1-m.swing/(m.swingDuration||0.39):0,
         castPhase:m.cast>0?1-m.cast/(m.castDuration||0.46):0,pitch:m.pitch,yaw:heading-(m.yaw??PI),
@@ -82,11 +81,10 @@ function motion(rig, m, clips, sole, region, shadows) {
   }
 }
 export function outfit(a, parent, m, id, robe, trim, region) {
-  const woman = id === 1 || id === 3,
+  const woman = m.kind === 'player' ? gameSpec.character.model === 'woman' : id === 1 || id === 3,
     enemy = id === 5
-  const { man, woman: lady, clips } = a.tex.actors
-  const source = woman ? lady : man
-  const rig = humanRig(parent, source)
+  const rig = humanCharacter(parent, a.tex.actors, gameSpec, { model: woman ? 'woman' : 'man' })
+  const { source } = rig
   const { root, list, bones, skeleton, mount, hands } = rig
   const dark = enemy ? '#221c29' : '#302938'
   const waist = woman ? 1.016 : 1.04
@@ -100,7 +98,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     const palette = [robe, '#412a22', dark, enemy ? '#4d525e' : robe].map((c) =>
       new T.Color(c).multiplyScalar(2.45),
     )
-    const body = bodyMesh(root, skeleton, source, {
+    bodyMesh(root, skeleton, source, {
       map: a.tex.armor[0],
       omit: (x, y) => y > (enemy ? 0.72 : woman ? 0.52 : 0.63) && y < 1.01,
       color: (x, y) =>
@@ -114,10 +112,6 @@ export function outfit(a, parent, m, id, robe, trim, region) {
                 : 0
         ],
     })
-    // Crop only the underlying neck and head. Keep complete garment rings
-    // and sleeves when the eye camera looks down over the shoulders.
-    if (m.kind === 'player') body.geometry.userData.lower = eyeDrawRange(body, 1.52 + offset).body
-
     // Tailor the tunic in the same bind pose as the underlying body.
     const fabric = a.mat(robe).clone()
     const gold = a.mat(trim).clone(),
@@ -177,8 +171,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
         }
       }
       if (closeTop) {
-        // The eye pass hides the head. Line the inside of the collar so a
-        // stride cannot expose the hollow mesh through the neck opening.
+        // Line the collar so a stride cannot expose the hollow mesh at the neck.
         const center = xyz.length / 3
         const [y, , , z] = rows.at(-1)
         xyz.push(0, y + offset - 0.031, z)
@@ -321,11 +314,9 @@ export function outfit(a, parent, m, id, robe, trim, region) {
         root.remove(part)
         part.geometry.dispose()
       }
-      const mesh = new T.SkinnedMesh(combined, mat)
-      mesh.bind(skeleton, new T.Matrix4())
-      mesh.castShadow = mesh.receiveShadow = true
-      mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), 1.85)
-      root.add(mesh)
+      bindHumanMesh(root, skeleton, {
+        geometry: combined, material: mat, boundingSphere: new T.Sphere(new T.Vector3(0, 1, 0), 1.85),
+      })
     }
     if (enemy)
       cache.set(
@@ -365,55 +356,9 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     mesh(boot, 'rod', trim, 0, 0.026, 0, 0.093, 0.009, 0.099)
   }
   const hair = [0x33221c,0x673918,0xa59482,0x311b18,0xdbccab][id]
-  const features=enemy?null:humanHead(rig,source,hair)
-  const head=features?.head ?? mount('Head',0,1.718,-0.01)
-  if(features) {
-    const tone=new T.Color(woman?0xd7a17d:0xc58b66)
-    const face=bodyMesh(root,skeleton,source,{
-      fullHead:true, hair:new T.Color(hair), omit:(x,y)=>y<=source.headCut, color:()=>tone
-    })
-    // Complement the body's triangle cut exactly, without overlapping the seam.
-    const indices=[]
-    for(let i=0;i<source.indices.length;i+=3) {
-      const tri=source.indices.slice(i,i+3)
-      if(tri.every(j=>source.points[3*j+1]>source.headCut)) indices.push(...tri)
-    }
-    face.geometry.setIndex(indices)
-    features.face=face
-    const position=face.geometry.attributes.position
-    const delta=new Float32Array(position.count*3)
-    const eyeY=source.eyes[0][1]
-    for(let i=0;i<position.count;i++){
-      const down=eyeY-position.getY(i)
-      const weight=T.MathUtils.smoothstep(down,0.033,0.065)*
-        T.MathUtils.smoothstep(position.getZ(i),0.015,0.065)
-      delta[3*i+1]=-0.009*weight
-    }
-    face.geometry.morphTargetsRelative=true
-    face.geometry.morphAttributes.position=[new T.BufferAttribute(delta,3)]
-    face.updateMorphTargets()
-    const blink=features.animate
-    features.animate=(time,jaw=0)=>{
-      blink(time)
-      face.morphTargetInfluences[0]=clamp(jaw,0,1)
-    }
-  }
+  const features = enemy ? null : rig.face({ hair, skin: woman ? 0xd7a17d : 0xc58b66 })
+  const head = features?.head ?? mount('Head', 0, 1.718, -0.01)
   const back = mount('spine_03', 0, 1.48 + offset, -0.156)
-  const sole = []
-  for (const side of ['l', 'r']) {
-    for (const [name, z] of [
-      ['foot_', -0.119],
-      ['ball_', 0.097],
-    ]) {
-      const b = bones[name + side]
-      sole.push([
-        b,
-        new T.Vector3(side === 'l' ? 0.11 : -0.11, 0, z).applyMatrix4(
-          b.matrixWorld.clone().invert(),
-        ),
-      ])
-    }
-  }
   const shadows = ['l', 'r'].map((side) => {
     const shade = new T.Mesh(
       new T.PlaneGeometry(0.65, 0.65),
@@ -429,9 +374,10 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     parent.parent.add(shade)
     return { side, foot: bones['foot_' + side], shade }
   })
-  const run = motion(rig, m, clips, sole, region, shadows)
-  return { run(dt,talk,camera) {
-    if(features) features.face.visible=features.detail.visible=!camera
-    run(dt,talk,camera)
+  const run = motion(rig, m, region, shadows)
+  const showArms = m.kind === 'player' ? rig.perspective() : null
+  return { run(dt,talk,first = false) {
+    showArms?.(first)
+    run(dt,talk)
   }, head, back, bones, hands, animateFace:features?.animate }
 }

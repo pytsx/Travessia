@@ -1,4 +1,10 @@
-# Importação GLB offline
+# Importação glTF e GLB offline
+
+O módulo `@travessia/engine/assets` é compartilhado com o Studio. `loadModel` aceita um GLB ou um glTF JSON com um único buffer base64 de tipo `application/octet-stream` ou `application/gltf-buffer`. As imagens devem estar em bufferViews. O motor converte esse glTF para o mesmo contêiner validado e reutiliza a carga para o mesmo ArrayBuffer.
+
+O campo opcional `asset.extras.travessia.collider` aceita `{"shape":"box","height":1,"halfX":0.4,"halfZ":0.3}` ou `{"shape":"cylinder","height":1,"radius":0.35}`. A base fica em Y zero. A maior dimensão do modelo importado é normalizada para 1 e a escala do objeto afeta também o colisor. Os valores de dimensão devem ser positivos e no máximo 4.
+
+`instantiateModel` compartilha geometria e materiais e cria esqueleto e relógio de animação por instância. O Studio toca a primeira animação. No runtime, passe `animation` com o índice do clipe e `levels` com pares de distância e modelo para LOD. `retargetAction` transfere rotações entre ossos com nomes mapeados, eixos locais compatíveis e pose de repouso conhecida. Translações, escalas e correções de eixos arbitrárias ficam fora dessa transferência.
 
 O importador aceita GLB 2.0 com malhas e texturas internas, inclusive malhas
 com `EXT_meshopt_compression` ou `KHR_meshopt_compression`. O decoder Meshopt
@@ -14,7 +20,7 @@ accessors, 1 milhão de vértices, 2048 nós, 128 níveis de profundidade,
 existentes de 36 MiB de arquivos GLB por sessão permanecem. As texturas
 embutidas suportadas por este fluxo são PNG, JPEG e WebP estático. Draco, BasisU
 ou formatos/extensões obrigatórias sem decoder próprio exigem conversão
-offline. URLs externas ou data URLs não fazem parte do contrato do Studio.
+offline. O Studio rejeita endereços externos. A única URL de dados aceita é a do buffer descrito acima.
 
 Essas verificações são uma defesa de importação limitada, não uma validação
 completa da especificação glTF (nem um otimizador automático de modelos).

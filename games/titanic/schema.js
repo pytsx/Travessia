@@ -1,3 +1,8 @@
+import { gameSpec } from './game.js'
+
+const { world, rules } = gameSpec
+const liner = world.structures.find(o => o.asset === 'liner')
+const refuge = world.structures.find(o => o.asset === 'refuge')
 const ice = [
   [-41, 9, 5],
   [7, 10, 4.3],
@@ -29,12 +34,12 @@ export const stations = [
 export const schema = {
   names: Object.fromEntries(stations.map((p, i) => ['s' + i, p[2]])),
   markers: [
-    { x: 0, z: 72, name: 'Partida' },
-    { x: -17, z: -29, name: 'Titanic' },
-    { x: -96, z: 57, name: 'Apoio' },
+    { ...rules.start, name: 'Partida' },
+    { x: liner.x, z: liner.z, name: 'Titanic' },
+    { x: refuge.x, z: refuge.z, name: 'Apoio' },
   ],
   hint: 'A seed controla as frentes de clima. Mova as nove pessoas e os icebergs no oceano.',
-  game: 'titanic',
+  game: gameSpec.id,
   name: 'Titanic',
   x: 120,
   z: 100,
@@ -49,8 +54,8 @@ export const schema = {
       game: this.game,
       title: 'Sinais no Atlântico',
       version: 1,
-      terrain: { seed: 1912, weather: 'auto' },
-      mission: { first: 's0', duration: 240 },
+      terrain: { seed: world.seed, weather: world.weather },
+      mission: { first: 's0', duration: rules.duration },
       entities: [
         ...stations.map(([x, z], i) => ({ id: 's' + i, kind: 'person', x, z, size: 1 })),
         ...ice.map(([x, z, size], i) => ({ id: 'i' + i, kind: 'ice', x, z, size })),
@@ -68,11 +73,11 @@ export const schema = {
     check(bergs.length > 0, 'Adicione um iceberg')
     for (const e of d.entities) {
       check(
-        Math.hypot(e.x, e.z - 72) > e.size + 4 && Math.hypot(e.x + 96, e.z - 57) > e.size + 6,
+        Math.hypot(e.x - rules.start.x, e.z - rules.start.z) > e.size + 4 && Math.hypot(e.x - refuge.x, e.z - refuge.z) > e.size + 6,
         'Libere a partida e o navio de apoio',
       )
       check(
-        Math.hypot(Math.max(0, Math.abs(e.x + 17) - 66), e.z + 29) > 9 + e.size,
+        Math.hypot(Math.max(0, Math.abs(e.x - liner.x) - 66), e.z - liner.z) > 9 + e.size,
         'Afaste o objeto do casco',
       )
       for (const p of people)

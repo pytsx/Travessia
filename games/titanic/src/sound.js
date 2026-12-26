@@ -1,3 +1,4 @@
+import { gameSpec } from '../game.js'
 import { obstacles } from './voyage.js'
 import { spatialAudio, blocked, weatherAudio } from '@travessia/engine'
 // Filtered wind, engine and signal bell. No remote files.
@@ -8,7 +9,7 @@ export class Sound {
       this.mix = ctx.createGain()
       this.mix.connect(ctx.destination)
       this.space = spatialAudio(this.mix, {
-        limit: 12,
+        limit: gameSpec.budgets.voices,
         blocked: (a, b) => blocked(obstacles, a, b),
       })
       const bed = weatherAudio(this.mix)

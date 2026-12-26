@@ -5,7 +5,7 @@ export function configure() {
   return {
     loader: { '.gz': 'binary', '.webp': 'dataurl' },
     notes:
-      humanCredits +
+      humanCredits + '\n\n' + readFileSync('engine/licenses/Rapier.txt', 'utf8') +
       '\n\n' +
       ['three', '@fontsource/inter', '@fontsource/cinzel']
         .map((dep) => readFileSync('node_modules/' + dep + '/LICENSE', 'utf8'))

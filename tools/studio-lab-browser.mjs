@@ -46,6 +46,10 @@ try {
     .getByText(/Humano/)
     .waitFor({ state: 'attached' })
 
+  await page.selectOption('#lab-actor-model', 'woman')
+  await page.selectOption('#lab-actor-action', 'dance')
+  await page.selectOption('#lab-mannequin', 'woman')
+  await page.click('#lab-step')
   // A self-contained GLB with one triangle and one embedded buffer.
   const json = Buffer.from(
     JSON.stringify({
@@ -92,8 +96,30 @@ try {
   const file = await download.path()
   const world = JSON.parse(await readFile(file, 'utf8'))
   assert.equal(world.seed, 173)
+  assert.equal(world.model, 'woman')
+  const npc = world.entities.find(e => e.kind === 'actor')
+  assert.deepEqual([npc.model, npc.action], ['woman', 'dance'])
   assert.equal(world.entities.length, 5)
   assert.equal(Object.keys(world.models).length, 1)
+  const [published] = await Promise.all([page.waitForEvent('download'), page.click('#lab-publish')])
+  const standalone = await browser.newPage({ offline: true, viewport: { width: 1100, height: 780 } })
+  standalone.on('pageerror', error => errors.push(error.message))
+  const html = (await published.path()) + '.html'
+  await published.saveAs(html)
+  await standalone.goto(pathToFileURL(html).href)
+  await standalone.waitForFunction(() => {
+    const status = document.querySelector('#lab-status')
+    return status?.hasAttribute('data-error') || status?.textContent.includes('Controle o jogador')
+  })
+  assert.equal(await standalone.textContent('#lab-status'), 'Controle o jogador da Travessia dentro deste mundo.')
+  assert.equal(await standalone.locator('#lab-selection option').count(), 6)
+  assert.equal(await standalone.locator('#titanic, #aurora, #divina-comedia').count(), 0)
+  await standalone.keyboard.press('KeyV')
+  await standalone.keyboard.press('Escape')
+  await standalone.getByText('Modo de edição.').waitFor()
+  assert.equal(await standalone.inputValue('#lab-mannequin'), 'woman')
+  assert.equal(await standalone.inputValue('#lab-seed'), '173')
+  await standalone.close()
   await command('flat')
   await page.setInputFiles('#lab-file', file)
   await page.getByText('Mundo carregado.').waitFor()

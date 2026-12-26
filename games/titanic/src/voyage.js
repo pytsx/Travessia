@@ -1,43 +1,43 @@
+import { planarWorld } from '@travessia/engine/rigid-bodies'
+import { gameSpec } from '../game.js'
 import { embedded } from '@travessia/engine/scene'
 import { schema, stations } from '../schema.js'
 const custom = embedded(schema)
 import { monitor } from '@travessia/engine'
 import {
+  objectives,
   awareness,
   environment,
   observe,
   turn,
   separateCapsule,
-  createPhysics,
   buoyancy,
-  climate,
+  generateWorld,
+  worldClimate,
   clamp,
   dist,
   angle,
   moveBody,
-  humanoidBody,
-  waves,
+  spawnCharacter,
   indexObstacles,
 } from '@travessia/engine'
 
-export const ocean = waves(
-  [
-    [0.198, 0.124, 1.36, 0.38],
-    [-0.31, 0.24, 1.73, 0.21],
-    [0.68, -0.27, 2.65, 0.083],
-    [0.41, 1.11, 3.23, 0.041],
-  ],
-  0.24,
-)
-export const limit = custom?.mission.duration ?? 240
-const bounds = { x: 132, z: 114 }
-export const liner = { x: -17, z: -29 }
+const advance = objectives(gameSpec, {
+  rescue: game => game.pending.length === 0,
+  dock: game => game.transfer === 1,
+})
+const world = generateWorld({ ...gameSpec.world, ...custom?.terrain })
+export const ocean = world.water
+export const limit = custom?.mission.duration ?? gameSpec.rules.duration
+const { bounds } = world
+export const liner = world.structures.find(o => o.asset === 'liner')
 export const ice = (custom ?? schema.initial()).entities
   .filter((e) => e.kind === 'ice')
   .map(({ x, z, size: r }) => ({ x, z, r }))
-const refuge = { x: -96, z: 57, name: 'Navio de apoio' }
+export const refuge = { ...world.structures.find(o => o.asset === 'refuge'), name: 'Navio de apoio' }
+export const support = { x: refuge.x + refuge.offsetX, z: refuge.z }
 // Immutable rescue locations. Each run owns the nine independent swimmers.
-export const pickupRadius = 6
+export const pickupRadius = gameSpec.rules.pickupRadius
 function swimmers() {
   return stations.map(([x, z, name], id) => {
     const pos = custom?.entities.find((e) => e.id === 's' + id)
@@ -46,7 +46,7 @@ function swimmers() {
       z = pos.z
     }
     return {
-      ...humanoidBody({ x, z }),
+      ...spawnCharacter(gameSpec, { x, z }),
       id,
       homeX: x,
       homeZ: z,
@@ -91,19 +91,18 @@ function drift(p, b, t, dt, haul) {
 export const obstacles = ice.slice()
 for (let i = -66; i <= 66; i += 3)
   obstacles.push({ x: liner.x + i, z: liner.z, r: Math.min(9, 2 + (66 - Math.abs(i)) * 0.27) })
-for (let j = -10; j <= 10; j += 4) obstacles.push({ x: refuge.x - 7, z: refuge.z + j, r: 3 })
+for (let j = -10; j <= 10; j += 4) obstacles.push({ x: support.x, z: support.z + j, r: 3 })
 indexObstacles(obstacles, Math.max(bounds.x, bounds.z))
 export class Voyage {
   constructor(training = false) {
     this.training = training
-    this.boat = { x: 0, z: 72, yaw: 0, r: 1.7, speed: 0, rudder: 0 }
+    this.boat = { ...gameSpec.rules.start, yaw: 0, r: 1.7, speed: 0, rudder: 0 }
     this.time = 0
-    this.environment = environment({ surface: () => 'water', capacity: 24 })
+    this.environment = environment({ surface: () => 'water', capacity: gameSpec.budgets.particles })
     this.lastSplash = this.lastImpact = -Infinity
-    this.climate = climate({ hour: 1, daySeconds: 480, seed: custom?.terrain.seed ?? 1912 })
-    if (custom) this.climate.set(custom.terrain.weather)
-    this.physics = createPhysics()
-    this.hull = [-1.8, 0, 1.8].map(() => this.physics.addBody({ x: 0, z: 72, r: 1.16, mass: 0 }))
+    this.climate = worldClimate(world.spec)
+    this.physics = planarWorld(obstacles, bounds)
+    this.hull = [-1.8, 0, 1.8].map(() => this.physics.addBody({ ...gameSpec.rules.start, r: 1.16, mass: 0 }))
     this.debris = [
       [-5, 55],
       [2, 58],
@@ -114,11 +113,12 @@ export class Voyage {
       [-53, 8],
       [-62, -13],
     ].map(([x, z]) =>
-      this.physics.addBody({ x, z, r: 0.49, mass: 34, bounce: 0.16, friction: 0.45 }),
+      this.physics.addBody({ x, z, r: 0.49, mass: gameSpec.rules.cargoMass, bounce: 0.16, friction: 0.45 }),
     )
     this.integrity = 100
     this.cooldown = 0
     this.survivors = swimmers()
+    this.quest = gameSpec.quests[0].id
     this.pending = this.survivors.slice()
     this.target = this.pending[custom ? Number(custom.mission.first.slice(1)) : 0]
     this.pose = ocean.float(this.boat, 0, 6, 2.3)
@@ -138,7 +138,7 @@ export class Voyage {
     return angle(this.boat, this.target)
   }
   get docking() {
-    return this.range < (this.pending.length ? pickupRadius : 10) && Math.abs(this.boat.speed) <= 2
+    return this.range < (this.pending.length ? pickupRadius : gameSpec.rules.dockRadius) && Math.abs(this.boat.speed) <= gameSpec.rules.speedLimit
   }
   get sinking() {
     return this.training ? 0.08 : Math.min(1, this.time / limit)
@@ -176,7 +176,6 @@ export class Voyage {
         b.speed -= Math.sign(b.speed) * Math.min(Math.abs(b.speed), recoil)
       }
     }
-    for (const item of this.debris) moveBody(obstacles, item, 0, 0, bounds)
   }
   splash(x, z, amount) {
     this.lastSplash = this.time
@@ -244,9 +243,9 @@ export class Voyage {
     )
     const hauling = assist && this.docking
     for (const p of this.pending) drift(p, b, this.time, dt, hauling && this.target === p)
-    this.transfer = this.docking && assist ? Math.min(1, this.transfer + dt / 2 + 1e-12) : 0
+    this.transfer = this.docking && assist ? Math.min(1, this.transfer + dt / gameSpec.rules.transferSeconds + 1e-12) : 0
     if (this.transfer === 1) {
-      if (!this.pending.length) {
+      if (advance(this.quest, this) === null) {
         this.state = 'won'
         return false
       }
@@ -254,6 +253,7 @@ export class Voyage {
       this.target.seat = this.people++
       this.target.boarded = this.time
       this.pending = this.pending.filter((g) => g !== this.target)
+      this.quest = advance(this.quest, this)
       this.target = this.pending.slice().sort((a, c) => dist(b, a) - dist(b, c))[0] ?? refuge
       this.transfer = 0
       this.log(

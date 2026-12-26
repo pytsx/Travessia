@@ -17,6 +17,13 @@ export function boundaries(game) {
   return {
     name: 'boundaries',
     setup(build) {
+      build.onLoad?.({ filter: /\.[cm]?js$/ }, ({ path }) => {
+        const file = local(path)
+        if (!file.startsWith(app + '/')) return
+        const code = readFileSync(path, 'utf8')
+        const direct = /\bnew\s+(?:\w+\.)?(Bone|Skeleton|SkinnedMesh|AnimationMixer|WebGLRenderer|PerspectiveCamera)\s*\(/.exec(code)
+        if (direct) return { errors: [{ text: file + ' must use engine components for ' + direct[1] }] }
+      })
       build.onResolve({ filter: /.*/ }, ({ path, importer, kind }) => {
         if (kind === 'entry-point' || !importer) return
         const file = local(importer)
@@ -28,6 +35,8 @@ export function boundaries(game) {
             ? app
             : null
         if (!owner) return
+        if (owner === app && /^(?:@dimforge|@recast-navigation)\//.test(path))
+          return { errors: [{ text: file + ' must use the shared solver/navigation API' }] }
         const target = path.startsWith('.') ? local(resolve(importer, '..', path)) : path
         if (
           (file === 'engine/src/surface.js' && path !== 'three') ||

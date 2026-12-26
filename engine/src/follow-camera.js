@@ -1,0 +1,76 @@
+import * as T from 'three'
+import { sweepCamera } from './boom.js'
+import { clamp } from './physics.js'
+
+const level = () => 0
+const empty = []
+
+// All angles are world-space headings (+X from -Z). The controlled body is
+// read-only. Only a collision-free return to the desired distance is damped.
+export function followCamera(camera, profile) {
+  const offset = new T.Vector3(), target = new T.Vector3()
+  let fraction = 1, eyeHeight
+  function reset() {
+    fraction = 1
+    eyeHeight = undefined
+  }
+  function update(dt, {
+    body, eye, third, yaw = body.yaw, pitch = body.pitch ?? 0, roll = 0,
+    distance = profile.distance, shoulder = profile.shoulder ?? 0, elevation = 0,
+    horizontal = false, aimDistance, forward = 0, height = level, obstacles = empty,
+    occupied, frame, seat, hit = 0, motion = true, zoom = 0, fov = profile.fov,
+  }) {
+    const elapsed = Math.max(0, dt)
+    const speed = body.moving ?? 0
+    const sway = motion && profile.sway && !(body.y >= 0.01)
+      ? Math.min(0.038, speed * profile.sway) * Math.sin(body.cycle ?? 0) : 0
+    const smoothing = profile.eyeResponse
+    eyeHeight = !smoothing || eyeHeight == null || Math.abs(eyeHeight - eye) > 0.7 || body.y > 0
+      ? eye : eye + (eyeHeight - eye) * Math.exp(-elapsed * smoothing)
+    const angle = clamp(pitch, -1.49, 1.49) + hit
+    camera.position.set(body.x, eyeHeight + sway + hit, body.z)
+    camera.rotation.set(angle, -yaw, roll + hit + sway * 0.12, 'YXZ')
+    let external = false
+    if (third) {
+      offset.set(shoulder, elevation, distance)
+      if (horizontal) offset.applyAxisAngle(T.Object3D.DEFAULT_UP, -yaw)
+      else offset.applyQuaternion(camera.quaternion)
+      let stop = sweepCamera(body, eyeHeight, obstacles, height, offset.x, offset.y, offset.z)
+      if (occupied) {
+        const steps = Math.ceil(offset.length() * stop / 0.15)
+        for (let i = 1; i <= steps; i++) {
+          const t = i * stop / steps
+          if (occupied(body.x + offset.x * t, body.z + offset.z * t, 0.23)) {
+            stop = (i - 1) * stop / steps
+            break
+          }
+        }
+      }
+      fraction = Math.min(stop, 1 - (1 - fraction) * Math.exp(-profile.response * elapsed))
+      external = offset.length() * fraction > (profile.clearance ?? 0.6)
+      if (external) {
+        if (aimDistance != null) {
+          target.set(0, 0, -aimDistance).applyQuaternion(camera.quaternion).add(camera.position)
+        }
+        camera.position.set(body.x, eyeHeight, body.z).addScaledVector(offset, fraction)
+        if (aimDistance != null) camera.lookAt(target)
+        else camera.rotation.x -= profile.tilt ?? 0
+      }
+    }
+    if (!external && frame) camera.position.copy(seat).applyMatrix4(frame)
+    if (!external && forward) {
+      const dx = Math.sin(yaw) * forward, dz = -Math.cos(yaw) * forward
+      const safe = sweepCamera(body, eyeHeight, obstacles, height, dx, 0, dz)
+      camera.position.x += dx * safe
+      camera.position.z += dz * safe
+    }
+    const desired = clamp(fov - zoom * (profile.zoom ?? 0), 1, 179)
+    if (Math.abs(camera.fov - desired) > 0.01) {
+      camera.fov += clamp(elapsed * 10, 0, 1) * (desired - camera.fov)
+      camera.updateProjectionMatrix()
+    }
+    camera.updateMatrixWorld()
+    return external
+  }
+  return { update, reset }
+}

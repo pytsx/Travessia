@@ -1,6 +1,6 @@
 import { monitor } from '@travessia/engine'
-import { Display } from '@travessia/engine/graphics'
-import { boom } from './camera.js'
+import { Display, followCamera } from '@travessia/engine/graphics'
+import { gameSpec } from '../game.js'
 import * as T from '@travessia/engine/three'
 import { Art, dispose, PI } from './arte.js'
 import { makeLevel } from './cenarios.js'
@@ -59,9 +59,10 @@ export class View {
   constructor(canvas, tex, settings) {
     this.tex = tex
     this.settings = settings
-    this.display = new Display(canvas, settings)
+    this.display = Display.forGame(canvas, gameSpec, settings)
     this.gl = this.display.gl
     this.cam = this.display.cam
+    this.follow = followCamera(this.cam, gameSpec.camera)
     this.resize()
   }
   resize() {
@@ -77,7 +78,7 @@ export class View {
       this.cast.hero.actor = g.p
       this.cast.friends.forEach((s, i) => (s.actor = g.friends[i]))
       this.magic.reset()
-      this.arm = 1
+      this.follow.reset()
       return
     }
     this.builtField = g.field
@@ -97,7 +98,7 @@ export class View {
     const scene = (this.scene = new T.Scene()),
       art = (this.art = new Art(this.tex))
     this.animateLevel = makeLevel(scene, art, g, this.settings.quality)
-    this.arm = 1
+    this.follow.reset()
     this.cast = new Cast(scene, art, g)
     this.age = 0
     this.warnings = new Map()
@@ -176,53 +177,21 @@ export class View {
       }
       fov = film.part === 1 ? 44 : 68
     } else {
-      const sway =
-        this.settings.motion && p.y < 0.01
-          ? Math.min(0.038, p.moving * 0.005) * Math.sin(p.cycle)
-          : 0
+      const rig = g.view
+      const pitch = clamp(p.pitch + rig.pitch, -1.49, 1.49)
       const hit = this.settings.motion ? Math.max(0, p.hurt) * Math.sin(this.age * 58) * 0.045 : 0
-      const rig = g.view,
-        pitch = clamp(p.pitch + rig.pitch, -1.49, 1.49)
-      const h = g.eye(p)
-      this.eyeHeight =
-        this.eyeHeight == null || Math.abs(this.eyeHeight - h) > 0.7 || p.y > 0
-          ? h
-          : h + (this.eyeHeight - h) * Math.exp(-dt * 20)
-      cam.position.set(p.x, this.eyeHeight + sway + hit, p.z)
-      fov -= rig.zoom * 16
-      cam.rotation.set(pitch + hit, -p.yaw - rig.yaw, hit + sway * 0.12, 'YXZ')
-      if (
-        this.settings.third ||
-        rig.free ||
-        Math.abs(rig.yaw) > 0.03 ||
-        Math.abs(rig.pitch) > 0.03
-      ) {
-        // At a steep pitch a fixed shoulder offset can swing the projected
-        // heading sideways when the boom retracts against the ground.
-        const shoulder = Math.cos(pitch + hit) ** 2
-        const back = new T.Vector3(
-          0.64 * shoulder * rig.shoulder,
-          (0.59 - 0.37 * rig.zoom) * shoulder,
-          rig.distance(p.moving),
-        ).applyQuaternion(cam.quaternion)
-        const stop = boom(g, back.x, back.y, back.z)
-        this.arm = Math.min(stop, this.arm + (1 - this.arm) * (1 - Math.exp(-dt * 6)))
-        this.outside = this.arm > 0.24
-        if (this.outside) {
-          const aim = new T.Vector3(0, 0, -10).applyQuaternion(cam.quaternion).add(cam.position)
-          cam.position.set(p.x, this.eyeHeight, p.z).addScaledVector(back, this.arm)
-          cam.lookAt(aim)
-        }
-      }
-      const forward = rig.eyeOffset(pitch, p.moving, dt)
-      if (!this.outside) {
-        const x = Math.sin(p.yaw + rig.yaw) * forward,
-          z = -Math.cos(p.yaw + rig.yaw) * forward
-        const safe = forward ? boom(g, x, 0, z) : 1
-        cam.position.x += x * safe
-        cam.position.z += z * safe
-      }
+      const shoulder = Math.cos(pitch + hit) ** 2
       if (this.settings.motion) fov += p.dash > 0 ? 9 : Math.max(0, p.moving - 5) * 1.4
+      this.outside = this.follow.update(dt, {
+        body: p, eye: g.eye(p), yaw: p.yaw + rig.yaw, pitch, fov, zoom: rig.zoom,
+        third: this.settings.third || rig.free || Math.abs(rig.yaw) > 0.03 || Math.abs(rig.pitch) > 0.03,
+        shoulder: gameSpec.camera.shoulder * shoulder * rig.shoulder,
+        elevation: (0.59 - 0.37 * rig.zoom) * shoulder,
+        distance: rig.distance(p.moving, gameSpec.camera.distance), aimDistance: 10,
+        forward: rig.eyeOffset(pitch, p.moving, dt), motion: this.settings.motion, hit,
+        obstacles: g.obstacles, height: g.field.cameraHeight,
+      })
+      return
     }
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov += clamp(dt * 10, 0, 1) * (fov - cam.fov)

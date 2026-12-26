@@ -39,7 +39,8 @@ export function characterWorld(field, {
   controller.enableSnapToGround(snap)
   controller.setMaxSlopeClimbAngle(Math.PI / 4)
   controller.setMinSlopeSlideAngle(Math.PI / 4)
-  const probe = world.createCollider(R.ColliderDesc.capsule(height / 2 - 0.36, 0.36).setSensor(true))
+  const radius = Math.min(0.36, height * 0.49)
+  const probe = world.createCollider(R.ColliderDesc.capsule(height / 2 - radius, radius).setSensor(true))
   const objects = new Map(), contacts = new Map()
   let dirty = true, disposed = false
   function sync(solids, { retain = null } = {}) {
@@ -138,4 +139,14 @@ export function characterWorld(field, {
     world.removeCharacterController(controller)
     world.free()
   } }
+}
+
+export function characterController(spec, field, settings = {}) {
+  const { height, maxStep, acceleration, jumpSpeed } = spec.character
+  const extent = Math.max(...spec.world.size) / 2 + (spec.world.margin ?? 0)
+  return characterWorld(field, {
+    extent, resolution: field.resolution ?? spec.world.resolution ?? 2,
+    bounds: field.bounds ?? { x: spec.world.size[0] / 2, z: spec.world.size[1] / 2 },
+    height, maxStep, acceleration, jumpSpeed, splitSupport: true, ...settings,
+  })
 }

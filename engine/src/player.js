@@ -40,8 +40,8 @@ export class PlayerView {
     const down = clamp((-pitch - 0.65) / 0.84, 0, 1)
     return Math.max(0, -pitch) * 0.238 + down * down * (3 - 2 * down) * (0.035 + 0.12 * this.stride)
   }
-  distance(speed) {
-    return 3.36 + clamp(speed - 3, 0, 5) * 0.16 - this.zoom * 1.65
+  distance(speed, base = 3.36) {
+    return base + clamp(speed - 3, 0, 5) * 0.16 - this.zoom * 1.65
   }
 }
 

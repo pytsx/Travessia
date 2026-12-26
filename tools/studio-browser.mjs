@@ -122,6 +122,26 @@ try {
     await play.close()
     console.log(game, 'Studio, preview e exportação offline OK')
   }
+  await page.selectOption('#game', 'aurora')
+  await page.fill('#seed', '78314')
+  await page.press('#seed', 'Tab')
+  await page.selectOption('#weather', 'fog')
+  await page.selectOption('#mission', '1')
+  await page.selectOption('#first', 'rescue')
+  await page.selectOption('#selection', 'rescue')
+  await page.fill('#x', '-100')
+  await page.press('#x', 'Tab')
+  const city = await save('#export', 'aurora.html')
+  const preview = await browser.newPage({ offline: true, viewport: { width: 480, height: 270 } })
+  preview.on('pageerror', err => errors.push(err.message))
+  await preview.goto(pathToFileURL(city).href)
+  await preview.waitForFunction(() => !!window.aurora, null, { timeout: 90000 })
+  assert.deepEqual(await preview.evaluate(() => {
+    const { s } = window.aurora
+    return [s.seed, s.climate.state.mode, s.job, s.goal.x, s.traffic]
+  }), [78314, 'fog', 2, -100, 1])
+  await preview.close()
+  console.log('Aurora, Studio e exportação offline OK')
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

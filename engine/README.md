@@ -4,7 +4,20 @@ O pacote usa versionamento semântico. Mudanças compatíveis acrescentam capaci
 Consulte também [Áudio espacial e ambiente reativo](REACTIONS.md).
 
 
-A simulação é exportada por `@travessia/engine`. Os subcaminhos públicos são `/graphics`, `/humans`, `/three` e `/credits`. O módulo `/three` expõe Three.js e mergeGeometries para extensões visuais. O módulo `/credits` fornece avisos de licença durante o build no Node. As aplicações podem construir malhas e materiais próprios sobre a versão de Three.js adotada pelo motor. A simulação básica não importa WebGL nem requer DOM.
+A simulação é exportada por `@travessia/engine`. Os subcaminhos públicos incluem `/graphics`, `/humans`, `/character-controller`, `/rigid-bodies`, `/navigation`, `/assets`, `/scene`, `/three` e `/credits`. O módulo `/three` expõe Three.js e mergeGeometries para extensões visuais. O módulo `/credits` fornece avisos de licença durante o build no Node. As aplicações podem construir malhas e materiais próprios sobre a versão de Three.js adotada pelo motor. A simulação básica não importa WebGL nem requer DOM.
+
+## Contrato de jogo
+
+Cada aplicação exporta `gameSpec = defineGame(dados)` em `games/<id>/game.js`. Os manifestos de [Aurora](../games/aurora/game.js), [Titanic](../games/titanic/game.js) e [Divina Comédia](../games/divina-comedia/game.js) são exemplos executáveis. Os dados são clonados, validados e congelados. O build verifica a versão, o ID da pasta e a inclusão do manifesto no pacote principal. O editor compartilha os schemas de cena com o runtime. Eles validam os dados editáveis antes de aplicar as alterações.
+
+- `apiVersion` vale 1. `systems` lista os módulos na ordem de execução. `gameSystems(gameSpec, registro)` resolve cada ID para um objeto local com `apiVersion`, `step(dt, world)` e `dispose()` opcional. Uma atualização recebe 1/60 s e pode interromper a sequência ao retornar falso. O registro pertence à aplicação. O JSON de uma cena contém apenas dados.
+- `world` declara gerador, dimensões totais em metros, seed inteira de 32 bits, bioma, hora solar e clima. `generateWorld` produz uma grade para `terrain`, com camadas de relevo, distritos ou vale fluvial. `scene` aceita uma função de altura autoral e dispensa a grade visual. `variants` guarda sobreposições de configuração do mundo. O contrato valida cada combinação com o mundo base.
+- `paths` reserva faixas livres de vegetação. `structures` posiciona assets e `vegetation.count` limita as tentativas de plantio. `placePrefabs(world, spec.assets, sources)` usa modelos Three ou buffers empacotados, agrupa malhas estáticas compatíveis e devolve raiz, colisores e atualização de animação. O jogo escolhe a arte e fornece os arquivos.
+- `character` seleciona corpo, roupa, perfil de movimento, cápsula, degrau, gravidade e velocidade de salto. `proportions` aceita fatores visuais positivos de largura, altura e profundidade (`width`, `height`, `depth`). Configure a cápsula e a altura dos olhos de acordo com a silhueta. `actions` usa nomes do catálogo licenciado. `abilities`, `quests` e `rules` carregam parâmetros das mecânicas. `objectives` chama o predicado associado ao objetivo e retorna o ID seguinte, o atual ou `null` no fim.
+- Após `await prepareCharacters()`, use `characterController(spec, field)` para cápsulas, `rigidWorld(field)` para corpos e sensores ou `planarWorld(obstacles, bounds)` para cargas em uma superfície móvel. Os três usam Rapier. Cada mundo possui seus recursos e deve ser liberado com `dispose()`. Para gatilhos estáticos, marque `sensor: true` e receba `{sensor, body, entered}` em `step(onTrigger)`. `force(id, x, y, z)` aplica a força em newtons por um passo fixo.
+- `camera` e `visuals` alimentam `followCamera`, `Display.forGame` e `sceneLighting`. `budgets` limita vozes e partículas. Para NPCs, combine percepção e desvio local com `routePlanner` e `advanceAgent` de `/navigation`. O Recast pode ficar restrito a uma região navegável, como ocorre no centro de Aurora.
+
+Crie um módulo de jogo para mecânicas próprias. Quando outro jogo precisar do comportamento, extraia a parte comum para o motor e mantenha as opções de conteúdo em cada manifesto. O build bloqueia dependências entre jogos, imports diretos de Rapier e Recast e a construção direta dos principais componentes de esqueleto, câmera e renderizador em fontes dos jogos.
 
 ## Execução
 
@@ -46,26 +59,29 @@ Antes de gerar a malha, chame `foundation(x,z,largura,profundidade,cota,transiç
 
 ## Pessoas e animação
 
-O pacote `/humans` inclui [dois corpos CC0 e treze clipes](licenses/Quaternius.txt), cinco retratos do projeto e a [base facial do MediaPipe](licenses/MediaPipe.txt). O empacotador deve ler `.gz` como binário e `.webp` como URL de dados. Inclua `humanCredits` de `@travessia/engine/credits` nos avisos do HTML.
+O pacote `/humans` inclui [corpos e clipes CC0](licenses/Quaternius.txt), cinco retratos do projeto e a [base facial do MediaPipe](licenses/MediaPipe.txt). O empacotador deve ler `.gz` como binário e `.webp` como URL de dados. Inclua `humanCredits` de `@travessia/engine/credits` nos avisos do HTML.
 
-1. Carregue `actors()` para os dez movimentos terrestres ou `aquaticActors()` para flutuar, nadar e sentar. O retorno assíncrono contém `man`, `woman` e `clips`. Compartilhe os dados, criando um esqueleto por personagem.
+1. Carregue `actors()` para a biblioteca terrestre ou `aquaticActors()` para flutuar, nadar e sentar. O retorno assíncrono contém `man`, `woman` e `clips`. Compartilhe os dados, criando um esqueleto por personagem.
 2. `humanRig(parent, source)` cria a hierarquia e devolve `root`, `bones`, `skeleton`, `list` e `mount(nome, x, y, z)`. A montagem usa coordenadas da pose de repouso.
 3. `bodyMesh(root, skeleton, source, {color, map, omit})` cria a malha com pesos. A função `color(x,y,z)` devolve uma cor de Three.js. As opções de textura e exclusão de superfícies cobertas pelo figurino são opcionais. `skin` permite criar outros tecidos vinculados aos mesmos ossos.
 4. `clipMixer(root, clips).pose(pesos, tempo)` mistura os clipes. Passe pesos positivos cuja soma seja um. Para controle individual, o retorno também expõe `mixer` e `actions`.
 5. `portraitTextures()` prepara o atlas. `faceMesh(cabeça, textura, índice)` usa um dos cinco mapeamentos de UV e devolve a função de expressão que recebe tempo e abertura da boca entre zero e um. A aplicação escolhe identidade, cabelo, trajes, diálogos e regras.
 
-Divina Comédia, Titanic e Aurora usam `humanoidBody` para o estado físico e `humanRig` para a articulação. `landMotion` aplica os clipes terrestres, a passada e os apoios ao movimento medido por `moveHumanoid` ou `followHumanoid`. Cada jogo fornece o terreno, as intenções de movimento e o figurino.
-
-Para o jogador em terra, `landMotion(rig, clips, floor, true)` prepara os braços em primeira pessoa. Jogos com mixer próprio criam `const gestos = playerGestures(rig.bones, clips)` uma vez na pose de repouso, usando os clipes de `actors()`. A cada quadro, restaure a pose anterior com `upper.restore()`, aplique o mixer de locomoção, salve a pose com `upper.save()` e aplique o olhar antes dos gestos.
+Use `spawnCharacter(gameSpec, posição)` para o estado físico e `humanCharacter(parent, biblioteca, gameSpec)` para o esqueleto. Adicione a roupa, o rosto e os acessórios antes de preparar o filtro de perspectiva. Crie o controlador de animação uma única vez. Um exemplo para o perfil terrestre `ground` é
 
 ```js
-gestos(dt, gait, { camera, armed, guard, attackPhase, castPhase, pitch, yaw })
-rig.hands.pose(upper)
+const animation = rig.motion({ floor: field.height })
+const armsOnly = rig.perspective()
+const follow = followCamera(display.cam, gameSpec)
+function draw(dt, time, body, eye, third) {
+  const external = follow.update(dt, { body, eye, third, obstacles, height: field.height })
+  armsOnly(!external)
+  animation.pose(dt, time, body)
+  display.render(scene)
+}
 ```
 
-`attackPhase` controla o golpe direito e `castPhase` controla o lançamento esquerdo. Cada fase vai de 0 a 1 ao longo da ação e volta a 0 no repouso. `guard` ativa a defesa, `armed` ajusta a empunhadura e `camera` recebe a câmera de perspectiva apenas em primeira pessoa. A postura abre os cotovelos e ajusta a guarda à largura do campo de visão. Só o braço em ação sai dessa postura. Os ângulos de mira são relativos ao corpo, em radianos. A Travessia combina as rotações dos clipes CC0 da Quaternius com os movimentos de preparação e recuperação. O jogo decide a duração e quando aplicar dano ou criar projéteis.
-
-Ao olhar para baixo em primeira pessoa, a guarda gira em conjunto para preservar a abertura dos cotovelos. A inclinação do tronco acompanha a passada. Para a câmera avançar com o corpo, chame `view.eyeOffset(pitch, speed, dt)` uma vez por quadro no `PlayerView`. O retorno é um deslocamento horizontal em metros no rumo do olhar. Aplique a colisão da câmera ao deslocamento antes de mover os olhos.
+A câmera altera a faixa de índices desenhada e a visibilidade dos acessórios. Na primeira pessoa, ficam apenas os triângulos com os três vértices controlados majoritariamente pelos braços ou mãos, junto com os objetos presos a eles. A volta à terceira pessoa restaura a faixa original e os acessórios visíveis. Use geometria própria para o jogador. As instâncias com a mesma geometria compartilham a faixa de desenho. Os perfis `actions` e `aquatic` usam a mesma regra de perspectiva, com seus próprios comandos de pose.
 
 `heldItems()` administra os itens das duas mãos. `equip(side, item)` coloca um item na mão, `release(side)` libera o item e `use(side, context)` chama a ação definida pelo jogo. No esqueleto, `rig.hands.hold(side, model, radius)` prende o modelo à palma. Use `rig.hands.pose(upper)` após o mixer para ajustar os dedos ao cabo. `landMotion` já faz esse ajuste. Para um apoio externo, como a borda do bote, `upper.hold(side, point, quaternion, gain)` combina alcance e preensão.
 

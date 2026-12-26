@@ -1,19 +1,19 @@
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { studioPlayer } from './player.js'
 import { history } from './history.js'
-import { blank, kinds, makeWorld, simulate, validate } from './world.js'
-import { loadGLB, viewport } from './viewport.js'
+import { actorSpec, studioSpec, blank, kinds, makeWorld, simulate, validate } from './world.js'
+import { loadModel, viewport } from './viewport.js'
 
 const $ = (id) => document.getElementById('lab-' + id)
 const limit = 12 * 1024 * 1024
 const dt = 1 / 60
 const transforms = ['x', 'y', 'z', 'yaw', 'scale', 'solid', 'dynamic']
 
-function saveJSON(doc) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(doc)], { type: 'application/json' }))
+function downloadWorld(parts, type, extension) {
+  const url = URL.createObjectURL(new Blob(parts, { type }))
   const link = document.createElement('a')
   link.href = url
-  link.download = 'mundo-studio.json'
+  link.download = 'mundo-studio.' + extension
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
@@ -24,7 +24,11 @@ const encode = (bytes) => {
   return btoa(binary)
 }
 
-export async function laboratory() {
+export async function laboratory(published) {
+  // Capture only the original lab controls, before selection, filenames or
+  // messages reach the DOM. Game payloads and unrelated projects stay out.
+  const template = $('panel').cloneNode(true)
+  template.inert = template.hidden = false
   await prepareCharacters()
   const assets = new Map()
   const canvas = $('canvas')
@@ -137,6 +141,12 @@ export async function laboratory() {
       if (key === 'solid' || key === 'dynamic') $(key).checked = !!entity?.[key]
       else $(key).value = entity?.[key] ?? ''
     }
+    $('mannequin').value = doc.model ?? studioSpec.character.model
+    $('actor-fields').hidden = entity?.kind !== 'actor'
+    if (entity?.kind === 'actor') {
+      $('actor-model').value = entity.model ?? (entity.id % 2 ? 'man' : 'woman')
+      $('actor-action').value = entity.action ?? 'idle'
+    }
     $('yaw').disabled = entity?.kind === 'platform'
     $('dynamic-field').hidden = entity?.kind !== 'block'
     $('dynamic').disabled = entity?.kind !== 'block'
@@ -180,7 +190,7 @@ export async function laboratory() {
     const terrain = makeWorld(doc)
     field = terrain.field
     sim?.dispose?.()
-    sim = simulate(doc, terrain)
+    sim = simulate(doc, terrain, assets)
     time = fired = 0
     setRunning(false)
     if (rebuild) view.rebuild(doc, terrain)
@@ -280,6 +290,16 @@ export async function laboratory() {
   }
   for (const button of document.querySelectorAll('[data-add]'))
     button.onclick = () => armPlacement(button.dataset.add)
+  const labels = { idle: 'Repouso', talk: 'Conversar', interact: 'Interagir', pickup: 'Pegar',
+    push: 'Empurrar', 'sit-idle': 'Sentar', dance: 'Dançar' }
+  for (const key of actorSpec.actions) $('actor-action').add(new Option(labels[key], key))
+  for (const key of ['model', 'action']) {
+    const input = $('actor-' + key)
+    input.onchange = () => safely(() => change(world => {
+      world.entities.find(e => e.id === selected)[key] = input.value
+    }))
+  }
+  $('mannequin').onchange = () => safely(() => change(world => { world.model = $('mannequin').value }))
   for (const key of ['relief', 'seed', 'amplitude'])
     $(key).onchange = () =>
       safely(() =>
@@ -418,7 +438,7 @@ export async function laboratory() {
       if (file.size > limit || assetBytes + file.size > limit * 3)
         throw Error('Limite de 12 MiB por GLB e 36 MiB de modelos nesta sessão.')
       const buffer = await file.arrayBuffer()
-      const model = await loadGLB(buffer)
+      const model = await loadModel(buffer)
       const asset = 'glb-' + ++assetId
       assets.set(asset, { model, bytes: new Uint8Array(buffer) })
       assetBytes += buffer.byteLength
@@ -431,47 +451,67 @@ export async function laboratory() {
       setBusy(false)
     }
   }
-  $('save').onclick = () =>
-    safely(() => {
-      const used = new Set(doc.entities.filter((e) => e.kind === 'glb').map((e) => e.asset))
-      saveJSON({
-        ...doc,
-        models: Object.fromEntries(Array.from(used, (id) => [id, encode(assets.get(id).bytes)])),
-      })
-      status('Mundo salvo em JSON.')
+  function serializeWorld() {
+    const used = new Set(doc.entities.filter(e => e.kind === 'glb').map(e => e.asset))
+    return JSON.stringify({
+      ...validate(doc),
+      models: Object.fromEntries(Array.from(used, id => [id, encode(assets.get(id).bytes)])),
     })
+  }
+  $('save').onclick = () => safely(() => {
+    downloadWorld([serializeWorld()], 'application/json', 'json')
+    status('Mundo salvo em JSON.')
+  })
+  $('publish').onclick = () => safely(() => {
+    const data = serializeWorld().replaceAll('<', '\\u003c')
+    const styles = Array.from(document.head.querySelectorAll('style'), node => node.outerHTML)
+    downloadWorld([
+      '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">',
+      '<meta name="viewport" content="width=device-width,initial-scale=1">',
+      '<title>Mundo da Travessia</title>', ...styles, '</head><body>',
+      '<header id="studio-bar"><strong>Travessia</strong>', $('exit-player').outerHTML, $('menu').outerHTML, '</header>',
+      template.outerHTML, '<script type="application/json" id="travessia-world">', data, '</script>',
+      document.getElementById('studio-dependency-licenses').outerHTML,
+      document.getElementById('studio-runtime').outerHTML, '</body></html>',
+    ], 'text/html;charset=utf-8', 'html')
+    status('HTML exportado. Abra o arquivo para jogar offline.')
+  })
+  async function loadWorld(text) {
+    const incoming = new Map()
+    const { models, ...world } = JSON.parse(text)
+    validate(world)
+    let total = assetBytes
+    for (const e of world.entities) {
+      if (e.kind !== 'glb' || incoming.has(e.asset)) continue
+      const source = models?.[e.asset]
+      if (typeof source !== 'string' || source.length > (limit * 4) / 3 + 4)
+        throw Error('Modelo GLB ausente ou inválido.')
+      const bytes = Uint8Array.from(atob(source), (letter) => letter.charCodeAt(0))
+      total += bytes.byteLength
+      if (bytes.byteLength > limit || total > limit * 3)
+        throw Error('Limite de tamanho dos modelos atingido.')
+      incoming.set(e.asset, { id: 'glb-' + ++assetId, model: await loadModel(bytes.buffer), bytes })
+    }
+    if (world.entities.some((e) => e.kind === 'actor')) await view.prepareActor()
+    edits.edit((draft) => {
+      for (const e of world.entities) if (e.kind === 'glb') e.asset = incoming.get(e.asset).id
+      delete draft.model
+      Object.assign(draft, world)
+    })
+    for (const asset of incoming.values()) assets.set(asset.id, asset)
+    assetBytes = total
+    pending = selected = undefined
+    refresh()
+  }
   $('file').onchange = async () => {
     const file = $('file').files[0]
     $('file').value = ''
     if (!file || busy) return
     setBusy(true)
-    const incoming = new Map()
     try {
       if (file.size > limit * 4 + 100000)
         throw Error('Arquivo de mundo acima do limite de tamanho.')
-      const { models, ...world } = JSON.parse(await file.text())
-      validate(world)
-      let total = assetBytes
-      for (const e of world.entities) {
-        if (e.kind !== 'glb' || incoming.has(e.asset)) continue
-        const source = models?.[e.asset]
-        if (typeof source !== 'string' || source.length > (limit * 4) / 3 + 4)
-          throw Error('Modelo GLB ausente ou inválido.')
-        const bytes = Uint8Array.from(atob(source), (letter) => letter.charCodeAt(0))
-        total += bytes.byteLength
-        if (bytes.byteLength > limit || total > limit * 3)
-          throw Error('Limite de tamanho dos modelos atingido.')
-        incoming.set(e.asset, { id: 'glb-' + ++assetId, model: await loadGLB(bytes.buffer), bytes })
-      }
-      if (world.entities.some((e) => e.kind === 'actor')) await view.prepareActor()
-      edits.edit((draft) => {
-        for (const e of world.entities) if (e.kind === 'glb') e.asset = incoming.get(e.asset).id
-        Object.assign(draft, world)
-      })
-      for (const asset of incoming.values()) assets.set(asset.id, asset)
-      assetBytes = total
-      pending = selected = undefined
-      refresh()
+      await loadWorld(await file.text())
       status('Mundo carregado.')
     } catch (error) {
       status(error.message, true)
@@ -559,8 +599,11 @@ export async function laboratory() {
       $('command-line').value = ''
     })
   }
-  refresh()
-  status('Plano de 64 × 64 m. Escolha um asset no mod menu para começar.')
+  if (published != null) await loadWorld(published)
+  else {
+    refresh()
+    status('Plano de 64 × 64 m. Escolha um asset no mod menu para começar.')
+  }
   return (visible) => {
     if (active === visible) return
     active = visible

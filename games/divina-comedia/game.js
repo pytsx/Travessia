@@ -1,0 +1,42 @@
+import { defineGame } from '@travessia/engine'
+import { gifts } from './src/gifts.js'
+
+const landscapes = [
+  ['dark-forest', 23, 10, 3.45, 'tree'],
+  ['river', 17, 13, 5],
+  ['ravine', 16, 15, 3.7],
+  ['ice', 2, 9, 4],
+  ['ascent', 7, 18, 2.9],
+  ['garden', 11, 9, 3.9, 'cypress'],
+  ['spheres', 21, 10, 3.25],
+  ['summit', 10, 7, 3.8],
+].map(([biome, hour, amplitude, radius, tree], variant) => ({
+  biome, hour, tree: tree ?? null, density: tree ? 510 : 245,
+  valley: { variant, amplitude, radius, frozen: biome === 'ice', grade: biome === 'ascent' ? 0.227 : 0,
+    ridges: ({ ravine: 'rings', spheres: 'rings', garden: 'waves', summit: 'radial' })[biome] ?? 'none' },
+}))
+
+export const gameSpec = defineGame({
+  apiVersion: 1, id: 'divina-comedia',
+  world: {
+    generator: 'terrain', size: [112, 112], margin: 16, resolution: 192, seed: 234890,
+    ...landscapes[0], weather: 'auto',
+    water: { components: [[1.3, 0.86, 2, 0.052], [2.8, -0.82, 2.6, 0.023], [-0.45, 1.58, 1.94, 0.027]],
+      sharpness: 0.18, current: [0.52, 0.04] },
+  },
+  variants: landscapes,
+  character: { rig: 'humanoid', model: 'man', motion: 'actions', outfit: 'pilgrim',
+    radius: 0.38, height: 1.8, maxStep: 0.42, acceleration: 16, jumpSpeed: 5.9, eye: 1.67 },
+  systems: ['adventure'],
+  actions: ['idle', 'talk', 'attack', 'guard', 'cast', 'prepare', 'death', 'hit'],
+  camera: { fov: 73, distance: 3.36, response: 6, shoulder: 0.64, zoom: 16, sway: 0.005, eyeResponse: 20 },
+  visuals: { quality: 1, far: 365, exposure: 1, span: 46, range: 32 },
+  assets: { pilgrim: { kind: 'outfit', robe: '#a12227', face: 2 } },
+  budgets: { voices: 16, particles: 4096 },
+  rules: { walk: 4.75, sprint: 7.35, guard: 2.32, collisionResolution: 288 },
+  abilities: gifts,
+  quests: [
+    { id: 'collect', next: 'decision' }, { id: 'decision', next: 'guardian' },
+    { id: 'guardian', next: 'exit' }, { id: 'exit' },
+  ],
+})

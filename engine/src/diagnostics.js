@@ -1,6 +1,7 @@
 // One recorder per mounted game. Match each rAF interval to the work
 // submitted by the PREVIOUS callback, including the final callback before pause.
 export function recorder(clock = () => performance.now(), limit = 8192) {
+  const durations = new Float64Array(limit)
   let game, origin, current, pending, last, slow, frames, elapsed, peak, totals, discarded
   function reset(id = game) {
     game = id
@@ -19,6 +20,7 @@ export function recorder(clock = () => performance.now(), limit = 8192) {
     if (!(dt > 0)) return
     row.ms = dt
     elapsed += dt
+    durations[frames % limit] = dt
     row.frame = ++frames
     row.unattributedMs = Math.max(0, dt - row.callbackMs)
     for (const k in row.systemsMs) totals[k] = (totals[k] || 0) + row.systemsMs[k]
@@ -45,6 +47,7 @@ export function recorder(clock = () => performance.now(), limit = 8192) {
     stamp = t
   }
   function report() {
+    const sample = durations.slice(0, Math.min(limit, frames)).sort()
     const dropped = Math.max(0, discarded - limit)
     const start = dropped % limit
     return {
@@ -55,6 +58,7 @@ export function recorder(clock = () => performance.now(), limit = 8192) {
       frames,
       elapsedMs: elapsed,
       heapBytes: globalThis.performance?.memory?.usedJSHeapSize ?? null,
+      p95FrameMs: sample.length ? sample[Math.ceil(sample.length * 0.95) - 1] : null,
       meanFps: elapsed ? (1000 * frames) / elapsed : null,
       missed: discarded,
       dropped,

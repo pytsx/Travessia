@@ -1,13 +1,15 @@
 import { readFileSync, writeFileSync } from 'node:fs'
+import { humanCredits } from '@travessia/engine/credits'
 import { gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
+import { gameSpec } from '../games/divina-comedia/game.js'
 import { layout, regions } from '../games/divina-comedia/src/mundo.js'
 import { schema } from '../games/divina-comedia/schema.js'
 import { actorMeshes } from './optimize-actors.mjs'
 const testing = process.argv.includes('--test')
 const prefix = 'dist/' + (testing ? 'test-' : '')
 const { outputFiles, metafile } = await build({
-  entryPoints: ['studio/main.js'],
+  entryPoints: ['studio/entry.js'],
   bundle: true,
   define: { __TEST__: JSON.stringify(testing) },
   minify: true,
@@ -24,6 +26,9 @@ for (const file of Object.keys(metafile.inputs)) {
     !file.startsWith('node_modules/@dimforge/rapier3d-compat/') &&
     !/^node_modules\/\.pnpm\/three@[^/]+\/node_modules\/three\//.test(file) &&
     ![
+      'games/aurora/game.js',
+      'games/aurora/schema.js',
+      'games/titanic/game.js',
       'games/titanic/schema.js',
       'games/divina-comedia/schema.js',
       'games/divina-comedia/campaign.js',
@@ -38,7 +43,7 @@ const payload = (game, path) =>
   gzipSync(readFileSync(prefix + path + '.html')).toString('base64') +
   '</script>'
 const chapters = regions.map((region, index) => {
-  const seed = 234890 + index
+  const seed = gameSpec.world.seed + index
   const { items, star } = layout(index, seed)
   return {
     ...schema.initial(),
@@ -58,7 +63,7 @@ const licenses = [
   'engine/licenses/Rapier.txt',
 ].map(path => readFileSync(path, 'utf8')).join('\n\n')
 const licenseNotice = '<script type="text/plain" id="studio-dependency-licenses">' +
-  licenses.replace(/<\/script/gi, '<\\/script') + '</script>'
+  (licenses + '\n\n' + humanCredits).replace(/<\/script/gi, '<\\/script') + '</script>'
 const html =
   readFileSync('studio/index.html', 'utf8')
     .split('</body>')[0]
@@ -69,8 +74,9 @@ const html =
   '</script>' +
   payload('divina-comedia', 'index') +
   payload('titanic', 'titanic') +
+  payload('aurora', 'aurora') +
   licenseNotice +
-  '<script>' +
+  '<script id="studio-runtime">' +
   outputFiles[0].text.replace(/<\/script/gi, '<\\/script') +
   '</script></body></html>'
 writeFileSync(prefix + 'studio.html', html)

@@ -1,7 +1,8 @@
-import { characterWorld, prepareCharacters } from '@travessia/engine/character-controller'
+import { studioSpec } from './world.js'
+import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
 import {
   blocked,
-  humanoidBody,
+  spawnCharacter,
   locomotion,
   rotateView,
   terrainPace,
@@ -65,9 +66,9 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
     async prepare() { await prepareCharacters() },
     enter(obstacles, field) {
       physics?.dispose()
-      physics = characterWorld(field)
+      physics = characterController(studioSpec, field, { splitSupport: false })
       physics.sync(obstacles)
-      body = Object.assign(humanoidBody({ z: 7, r: 0.36 }), { pitch: -0.04 })
+      body = Object.assign(spawnCharacter(studioSpec, { z: 7 }), { pitch: -0.04 })
       // The outer strip is clear of authored objects, even in a crowded test.
       if (blocked(obstacles, body, body, body.r)) body.z = 31.5
       canvas.focus()
@@ -84,7 +85,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       const x = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
       const z = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
       const fast = keys.has('ShiftLeft') || keys.has('ShiftRight')
-      locomotion(body, x, z, (fast ? 5.4 : 2.35) * terrainPace(body, field, x, z), dt, {
+      locomotion(body, x, z, (fast ? studioSpec.rules.sprint : studioSpec.rules.walk) * terrainPace(body, field, x, z), dt, {
         air: body.grounded === false,
       })
       physics.sync(sim.colliders())

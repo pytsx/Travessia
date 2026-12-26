@@ -1,6 +1,9 @@
+import { prepareCharacters } from '@travessia/engine/character-controller'
+import { gameSystems } from '@travessia/engine'
+import { gameSpec } from '../game.js'
 import { monitor } from '@travessia/engine'
 import { mount, capture, controller, lookInput, rotateView, turn } from '@travessia/engine'
-import { pickupRadius, Voyage, limit, ice, liner, obstacles } from './voyage.js'
+import { pickupRadius, Voyage, limit, ice, liner, refuge, obstacles } from './voyage.js'
 import { Sea } from './sea.js'
 import { Sound } from './sound.js'
 
@@ -20,7 +23,7 @@ let status = 'menu',
 const sea = new Sea(canvas, game)
 $('primary').disabled = $('secondary').disabled = true
 $('primary').textContent = 'Preparando a tripulação…'
-sea.loaded
+Promise.all([sea.loaded, prepareCharacters()])
   .then(() => {
     $('primary').disabled = $('secondary').disabled = false
     $('primary').textContent = 'Iniciar resgate'
@@ -44,6 +47,7 @@ function center() {
 function play(fresh = false, training = false) {
   if (fresh) {
     monitor.reset('titanic')
+    game.physics.dispose()
     game = new Voyage(training)
     third = false
     center()
@@ -57,7 +61,10 @@ function play(fresh = false, training = false) {
   sound.start()
 }
 function panel(next) {
-  if (next === 'menu') game = new Voyage()
+  if (next === 'menu') {
+    game.physics.dispose()
+    game = new Voyage()
+  }
   $('diagnostic').hidden = next === 'menu'
   status = next
   keys.clear()
@@ -224,7 +231,7 @@ function radar(g) {
   c.fillRect(liner.x - 67, liner.z - 8, 134, 16)
   c.fillRect(-106, 44, 6, 26)
   for (const o of g.pending) dot(o.x, o.z, 4, '#fb815a')
-  dot(-96, 57, 4, '#72ffbe')
+  dot(refuge.x, refuge.z, 4, '#72ffbe')
   c.strokeStyle = '#ffdd97'
   c.setLineDash([5, 5])
   c.beginPath()
@@ -275,7 +282,7 @@ const held = (code) => Number(keys.has(code))
 if (new URLSearchParams(location.search).get('profile') === '1')
   window.travessiaStats = () => sea.display.profile?.snapshot()
 mount({
-  apiVersion: 1,
+  apiVersion: gameSpec.apiVersion,
   monitor,
   sampleFrame: (now, playing) => sea.display.panel?.sample(now, playing),
   prepare(dt) {
@@ -291,8 +298,9 @@ mount({
     if (status === 'menu') clock += dt
     return status === 'play'
   },
-  systems: [
-    {
+  systems: gameSystems(gameSpec, {
+    pilot: {
+      apiVersion: 1,
       step(dt) {
         rotateView(
           camera,
@@ -303,7 +311,8 @@ mount({
         )
       },
     },
-    {
+    rescue: {
+      apiVersion: 1,
       step(dt) {
         const prev = game.people,
           hp = game.integrity
@@ -328,7 +337,7 @@ mount({
         }
       },
     },
-  ],
+  }),
   render() {
     if (status === 'pause') sea.display.prepareProbe()
     if (status === 'play') hud()
@@ -346,6 +355,7 @@ mount({
     draw = true
   },
   dispose() {
+    game.physics.dispose()
     sea.dispose()
     sound.space?.dispose()
     sound.ctx?.close()

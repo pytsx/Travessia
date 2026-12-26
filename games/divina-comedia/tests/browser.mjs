@@ -209,11 +209,14 @@ try {
   assert(
     await page.evaluate(() => {
       const hero = lab.view.scene.getObjectByName('Peregrino')
+      const rig = hero.getObjectByName('Humano')
+      const drawn = rig.children.filter((o) => o.isSkinnedMesh && o.geometry.drawRange.count > 0)
       return (
         hero.getObjectByName('Espada do peregrino').visible &&
-        hero
-          .getObjectByName('Humano')
-          .children.some((o) => o.isSkinnedMesh && o.geometry.drawRange.count > 0)
+        drawn.length === 1 &&
+        drawn[0].geometry.drawRange.count < drawn[0].geometry.index.count &&
+        !rig.getObjectByName('Manto').visible &&
+        !rig.getObjectByName('Broche').visible
       )
     }),
   )

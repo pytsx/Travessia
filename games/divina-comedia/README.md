@@ -56,7 +56,7 @@ Mova o mouse para olhar em todas as direções, sem pressionar botões. Se o nav
 
 Use **V** durante a partida para alternar entre primeira e terceira pessoa. A preferência fica salva nas opções. A câmera externa acompanha o ombro direito, se aproxima ao encontrar obstáculos e pode voltar temporariamente à visão do jogador em espaços apertados. As cenas da campanha continuam com câmera dirigida.
 
-O peregrino usa a mesma base humana, gravidade, colisões, animações e ajuste dos pés ao relevo dos NPCs. Em primeira pessoa, as pernas continuam no cenário. As mãos e a espada usam uma câmera própria para preservar o enquadramento dos ataques.
+O peregrino usa a mesma base humana, gravidade, colisões, animações e ajuste dos pés ao relevo dos NPCs. Em primeira pessoa, a câmera exibe os braços e o equipamento empunhado com os mesmos movimentos da terceira pessoa.
 
 As ilustrações panorâmicas ficam no atlas. No mundo, uma atmosfera procedural cobre todas as direções e também aparece nos reflexos do rio. A seed define a distribuição das nuvens e o relevo de duas cadeias de montanhas distantes, fora da área jogável.
 

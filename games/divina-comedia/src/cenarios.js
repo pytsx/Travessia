@@ -1,10 +1,10 @@
+import { gameSpec } from '../game.js'
 import { monitor } from '@travessia/engine'
 import {
   surfaceEffects,
   occluder,
   staticScenery,
-  daylight,
-  weather,
+  sceneLighting,
   pointLightVolumes,
   hullGeometry,
 } from '@travessia/engine/graphics'
@@ -43,30 +43,14 @@ export function makeLevel(scene, a, game, quality) {
     fire = bright ? '!#fff6c6' : '!#ffad43',
     flame = i === 3 ? '#5adcff' : bright ? '#ffe79a' : '#ff6f1c'
   const sky = skyDome(scene, a.tex.sky, game, top, fog)
-  scene.fog = new T.FogExp2(fog, [0.024, 0.021, 0.022, 0.019, 0.016, 0.019, 0.016, 0.014][i])
-  const sunRig = daylight(scene, {
-    sky: sky.uniforms,
-    quality,
-    span: 46,
-    range: 32,
-    color: sun,
-    intensity: bright ? 3.85 : 3.12,
-    fill: light,
-    ground: earth,
-    ambient: bright ? 1.18 : 1.12,
-    strength: bright ? 0.235 : 0.145,
-  })
-  const side = new T.DirectionalLight(0xffca9d, bright ? 0.36 : 0.55)
-  side.position.set(5, 4, 16)
-  scene.add(side)
-  const applyWeather = weather(scene, {
-    sky,
-    rig: sunRig,
-    quality,
-    fill: side,
+  const { rig: sunRig, applyWeather } = sceneLighting(scene, {
+    ...gameSpec.visuals,
+    fog: { color: fog, density: [0.024, 0.021, 0.022, 0.019, 0.016, 0.019, 0.016, 0.014][i] },
+    sunlight: { color: sun, intensity: bright ? 3.85 : 3.12, fill: light, ground: earth,
+      ambient: bright ? 1.18 : 1.12, strength: bright ? 0.235 : 0.145 },
+    rim: { color: 0xffca9d, intensity: bright ? 0.36 : 0.55, position: [5, 4, 16] },
     nightPalette: [0, 3, 6].includes(i),
-    flashes: !matchMedia('(prefers-reduced-motion: reduce)').matches,
-  })
+  }, { sky, quality })
 
   const env = group(scene),
     fires = [],

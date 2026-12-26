@@ -9,6 +9,7 @@
     "build": "node tools/build.mjs",
     "test": "node --import ./tools/test-physics.mjs --test tests/*.test.mjs games/*/tests/*.test.mjs",
     "stress:magia": "node tools/build.mjs --test divina-comedia && node tools/benchmark-magic.mjs",
+    "reference": "node tools/reference.mjs",
     "e2e": "node tools/browser.mjs"
   },
   "devDependencies": {
@@ -18,5 +19,8 @@
     "playwright-core": "1.56.1"
   },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "allowScripts": {
+    "esbuild@0.25.11": true
+  }
 }
