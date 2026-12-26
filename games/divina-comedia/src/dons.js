@@ -43,127 +43,114 @@ export function aligned(g, point, range, cone = 0.23) {
   )
 }
 
-export function castGift(g, id, heavy = false) {
-  if (g.loadout.active !== id) return
-  const p = g.p,
-    book = g.book
-  if (!book.rank(id) || (id === 'fire' && p.wait > 0)) return
-  let useful = false, projectile = null, ward = false
-  const rank = book.rank(id)
-  const action = book.castTracked(
-    id,
-    g.time,
-    p.mana,
-    (base) => {
-      const r = heavy
-        ? {
-            ...base,
-            damage: (base.damage ?? 0) * 1.65,
-            radius: (base.radius ?? 0) + 4,
-            hp: (base.hp ?? 0) * 1.5,
-            seconds: (base.seconds ?? 0) + 2,
-          }
-        : base
-      const ritual = g.trial?.spell(id, r)
-      if (ritual) { useful = true; return true }
-      if (id === 'fire') {
-        g.shoot(p, g.aim(38, 0.135, true), 'fire', r.damage)
-        projectile = g.shots.at(-1)
-        projectile.rank = rank
-        projectile.heavy = heavy
-      } else if (id === 'ice') {
-        g.send('nova', { x: p.x, z: p.z, radius: r.radius })
-        g.sparks(p, 'ice', 36)
-        for (const m of g.alive)
-          if (dist(p, m) < r.radius && g.canSee(p, m)) {
-            const freeze = m.boss ? 1.4 : rank === 3 ? 4 : 2.7
-            const before = [m.hp,m.frozenUntil,m.stun]
-            g.effects.apply('freeze', m, g.time, { freeze, stun: m.boss ? .75 : g.time+freeze-g.time, amount:r.damage }, p)
-            useful ||= m.hp < before[0] || m.frozenUntil > (before[1]??0) || m.stun > (before[2]??0)
-          }
-      } else if (id === 'pull') {
-        const targets = heavy ? near(g, r.range) : [g.aim(r.range, 0.21, true)].filter(Boolean)
-        if (!targets.length) return false
-        for (const m of targets) {
-          g.tether(m)
-          const before = [m.hp,m.boundUntil,m.pulling,m.stun]
-          g.effects.apply('bind',m,g.time,{stun:m.boss ? .45 : 1.15},p)
-          g.effects.apply('pull',m,g.time,{},p)
-          g.effects.apply('damage',m,g.time,{amount:r.damage},p)
-          useful ||= m.hp < before[0] || m.boundUntil > (before[1]??0) || m.pulling > (before[2]??0) || m.stun > (before[3]??0)
-        }
-      } else if (id === 'bolt' || id === 'drain') {
-        let m = g.aim(22, 0.21, true)
-        if (heavy && id === 'drain') m = g.nearest(near(g, 10))
-        if (!m) return false
-        const chain = id === 'bolt' && g.effects.combine('conduction',m,g.time)
-        if (chain) g.send('toast', 'Laço + Raio · Condução')
-        const count = heavy ? 4 : chain ? 3 : 1
-        let previous = null
-        const seen = new Set()
-        for (let i = 0; i < count && m; i++) {
-          seen.add(m)
-          const hp = m.hp, stun=m.stun
-          g.tether(m, id, id === 'bolt' ? previous : null)
-          previous = m
-          g.effects.apply('damage',m,g.time,{amount:r.damage*(i ? .72 : 1)},p,{combo:chain?'conduction':undefined})
-          if (id === 'drain') g.effects.apply('restore',p,g.time,{amount:(hp-m.hp)*.5},m)
-          else g.effects.apply('shock',m,g.time,{},p)
-          useful ||= m.hp < hp || m.stun > (stun??0)
-          const from = id === 'bolt' ? m : p
-          if (i + 1 < count)
-            m = g.nearest(
-              g.alive.filter(
-                (x) =>
-                  !seen.has(x) && dist(x, from) < (id === 'bolt' ? 8 : 10) && g.canSee(from, x),
-              ),
-              from,
-            )
-        }
-      } else if (id === 'gust') {
-        const enemies = near(g, 10).filter(
-          (m) => heavy || Math.abs(turn(p.yaw, angle(p, m))) < 0.85,
-        )
-        if (!enemies.length) return false
-        for (const m of enemies) {
-          const before=[m.hp,m.stun,m.wind,m.push]
-          const frozen = g.effects.combine('shatter',m,g.time)
-          if (frozen) {
-            g.send('toast', 'Geada + Vendaval · Estilhaço')
-          }
-          push(g, m, r.range)
-          g.effects.apply('damage',m,g.time,{amount:r.damage*(frozen||1)},p)
-          useful ||= m.hp < before[0] || m.stun > (before[1]??0) || m.wind < before[2] || m.push !== before[3]
-        }
-        g.send('nova', { x: p.x, z: p.z, radius: 10, kind: 'gust' })
-      } else if (id === 'heal') {
-        if (p.hp >= p.max && !heavy && !(g.boss?.kind === 'Dragão do Lete' && g.boss.duel.cast))
-          return false
-        if (heavy) for (const m of near(g,8)) { const hp=m.hp; g.effects.apply('damage',m,g.time,{amount:Math.round(r.hp*.6)},p); useful ||= m.hp<hp }
-        const before=[p.hp,p.energy]
-        g.effects.apply('restore',p,g.time,{amount:r.hp},p)
-        if (rank === 3) g.effects.apply('energize',p,g.time,{},p)
-        useful ||= p.hp > before[0] || p.energy > before[1]
-        g.sparks(p, 'holy', 40)
-      } else if (id === 'ward') {
-        g.effects.apply('protect',p,g.time,{seconds:r.seconds},p)
-        p.mirror = heavy
-        ward = true
-        p.wardRank = rank
-        if (heavy) for (const m of near(g, 7)) { const before=[m.stun,m.wind,m.push]; push(g,m,6); useful ||= m.stun>(before[0]??0)||m.wind<before[1]||m.push!==before[2] }
-        g.sparks(p, 'ward', 36)
+// Resolve a gift against the authoritative game world. Both a normal paid
+// cast and the once-earned rank release use this exact effect path.
+function applyGift(g,id,heavy,rank,base,{combatOnly=false}={}){
+  const p=g.p
+  let useful=false,projectile=null,ward=false
+  const r = heavy
+    ? {
+        ...base,
+        damage: (base.damage ?? 0) * 1.65,
+        radius: (base.radius ?? 0) + 4,
+        hp: (base.hp ?? 0) * 1.5,
+        seconds: (base.seconds ?? 0) + 2,
       }
-      return true
-    },
-    heavy ? 1.6 : 1,
-  )
-  if (!action) {
-    if (heavy) g.send('toast', 'Sem alvo ao alcance')
-    return
+    : base
+  const ritual = !combatOnly && g.trial?.spell(id, r)
+  if (ritual) { return {useful:true,projectile,ward} }
+  if (id === 'fire') {
+    g.shoot(p, g.aim(38, 0.135, true), 'fire', r.damage)
+    projectile = g.shots.at(-1)
+    projectile.rank = rank
+    projectile.heavy = heavy
+  } else if (id === 'ice') {
+    g.send('nova', { x: p.x, z: p.z, radius: r.radius })
+    g.sparks(p, 'ice', 36)
+    for (const m of g.alive)
+      if (dist(p, m) < r.radius && g.canSee(p, m)) {
+        const freeze = m.boss ? 1.4 : rank === 3 ? 4 : 2.7
+        const before = [m.hp,m.frozenUntil,m.stun]
+        g.effects.apply('freeze', m, g.time, { freeze, stun: m.boss ? .75 : g.time+freeze-g.time, amount:r.damage }, p)
+        useful ||= m.hp < before[0] || m.frozenUntil > (before[1]??0) || m.stun > (before[2]??0)
+      }
+  } else if (id === 'pull') {
+    const targets = heavy ? near(g, r.range) : [g.aim(r.range, 0.21, true)].filter(Boolean)
+    if (!targets.length) return null
+    for (const m of targets) {
+      g.tether(m)
+      const before = [m.hp,m.boundUntil,m.pulling,m.stun]
+      g.effects.apply('bind',m,g.time,{stun:m.boss ? .45 : 1.15},p)
+      g.effects.apply('pull',m,g.time,{},p)
+      g.effects.apply('damage',m,g.time,{amount:r.damage},p)
+      useful ||= m.hp < before[0] || m.boundUntil > (before[1]??0) || m.pulling > (before[2]??0) || m.stun > (before[3]??0)
+    }
+  } else if (id === 'bolt' || id === 'drain') {
+    let m = g.aim(22, 0.21, true)
+    if (heavy && id === 'drain') m = g.nearest(near(g, 10))
+    if (!m) return null
+    const chain = id === 'bolt' && g.effects.combine('conduction',m,g.time)
+    if (chain) g.send('toast', 'Laço + Raio · Condução')
+    const count = heavy ? 4 : chain ? 3 : 1
+    let previous = null
+    const seen = new Set()
+    for (let i = 0; i < count && m; i++) {
+      seen.add(m)
+      const hp = m.hp, stun=m.stun
+      g.tether(m, id, id === 'bolt' ? previous : null)
+      previous = m
+      g.effects.apply('damage',m,g.time,{amount:r.damage*(i ? .72 : 1)},p,{combo:chain?'conduction':undefined})
+      if (id === 'drain') g.effects.apply('restore',p,g.time,{amount:(hp-m.hp)*.5},m)
+      else g.effects.apply('shock',m,g.time,{},p)
+      useful ||= m.hp < hp || m.stun > (stun??0)
+      const from = id === 'bolt' ? m : p
+      if (i + 1 < count)
+        m = g.nearest(
+          g.alive.filter(
+            (x) =>
+              !seen.has(x) && dist(x, from) < (id === 'bolt' ? 8 : 10) && g.canSee(from, x),
+          ),
+          from,
+        )
+    }
+  } else if (id === 'gust') {
+    const enemies = near(g, 10).filter(
+      (m) => heavy || Math.abs(turn(p.yaw, angle(p, m))) < 0.85,
+    )
+    if (!enemies.length) return null
+    for (const m of enemies) {
+      const before=[m.hp,m.stun,m.wind,m.push]
+      const frozen = g.effects.combine('shatter',m,g.time)
+      if (frozen) {
+        g.send('toast', 'Geada + Vendaval · Estilhaço')
+      }
+      push(g, m, r.range)
+      g.effects.apply('damage',m,g.time,{amount:r.damage*(frozen||1)},p)
+      useful ||= m.hp < before[0] || m.stun > (before[1]??0) || m.wind < before[2] || m.push !== before[3]
+    }
+    g.send('nova', { x: p.x, z: p.z, radius: 10, kind: 'gust' })
+  } else if (id === 'heal') {
+    if (p.hp >= p.max && !heavy && !(g.boss?.kind === 'Dragão do Lete' && g.boss.duel.cast))
+      return null
+    if (heavy) for (const m of near(g,8)) { const hp=m.hp; g.effects.apply('damage',m,g.time,{amount:Math.round(r.hp*.6)},p); useful ||= m.hp<hp }
+    const before=[p.hp,p.energy]
+    g.effects.apply('restore',p,g.time,{amount:r.hp},p)
+    if (rank === 3) g.effects.apply('energize',p,g.time,{},p)
+    useful ||= p.hp > before[0] || p.energy > before[1]
+    g.sparks(p, 'holy', 40)
+  } else if (id === 'ward') {
+    g.effects.apply('protect',p,g.time,{seconds:r.seconds},p)
+    p.mirror = heavy
+    ward = true
+    p.wardRank = rank
+    if (heavy) for (const m of near(g, 7)) { const before=[m.stun,m.wind,m.push]; push(g,m,6); useful ||= m.stun>(before[0]??0)||m.wind<before[1]||m.push!==before[2] }
+    g.sparks(p, 'ward', 36)
   }
-  const {spec,token} = action
-  if(projectile) projectile.practiceToken=token
-  if(ward) p.wardPractice=token
+  return {useful,projectile,ward}
+}
+function finishGiftEffect(g,id){
+  const p=g.p
+  let useful=false
   const duel = g.boss?.duel
   if (duel?.started && !duel.frost && !duel.spec) duel.reprise = id
   if (id === 'heal' && duel?.cast && g.boss.kind === 'Dragão do Lete') {
@@ -171,6 +158,40 @@ export function castGift(g, id, heavy = false) {
     g.effects.apply('damage',g.boss,g.time,{amount:65},p)
     useful = true
   }
+  return useful
+}
+
+// A presentation release is not an input cast: no mana, cooldown, gesture,
+// cast counter or practice token. The Game consumes its earned grant first.
+export function releaseRankGift(g,id,rank){
+  const gift=gifts[id],base=gift?.ranks?.[rank-1]
+  if(!base)return false
+  const heavy=typeof gift.alt==='string'&&gift.alt.length>0
+  const result=applyGift(g,id,heavy,rank,base,{combatOnly:true})
+  if(!result)return false
+  if(result.ward)g.p.wardPractice=null
+  finishGiftEffect(g,id)
+  return true
+}
+
+export function castGift(g,id,heavy=false){
+  if(g.loadout.active!==id)return
+  const p=g.p,book=g.book
+  if(!book.rank(id)||(id==='fire'&&p.wait>0))return
+  const rank=book.rank(id)
+  let outcome=null
+  const action=book.castTracked(id,g.time,p.mana,base=>!!(outcome=applyGift(g,id,heavy,rank,base)),
+    heavy ? 1.6 : 1,
+  )
+  if (!action) {
+    if (heavy) g.send('toast', 'Sem alvo ao alcance')
+    return
+  }
+  const {spec,token} = action
+  let {useful,projectile,ward}=outcome
+  if(projectile) projectile.practiceToken=token
+  if(ward) p.wardPractice=token
+  useful = finishGiftEffect(g,id) || useful
   p.mana = Math.max(0, p.mana - spec.cost)
   p.heavy = heavy
   p.castRank = rank

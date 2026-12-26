@@ -51,3 +51,50 @@ test('Véu requires a real intercept, Alento needs useful healing; other effects
  g.p.hp=40;cast(g,'heal');assert.equal(g.book.progress('heal').earned,1)
  for(const id of ['bolt','gust','drain']){g.time+=12;g.p.mana=100;cast(g,id);assert.equal(g.book.progress(id).earned,1,id)}
 })
+test('An earned Geada release uses the new charged area only once, respects walls and spends no extra practice or mana',()=>{
+ const {g,events}=arena({ranks:{ice:1},practice:{ice:7}})
+ const hit=target(g,0,-4), extended=target(g,9,0), outside=target(g,14,0), covered=target(g,0,6)
+ g.obstacles=[{x:0,z:3,r:1}]
+ assert.equal(g.releaseRank('ice',2),false)
+ cast(g,'ice')
+ assert.equal(g.book.rank('ice'),2);assert.equal(hit.hp,966);assert.equal(extended.hp,1000)
+ const mana=g.p.mana,cooldown=g.book.remaining('ice',g.time),spells=g.data.spells,time=g.time,castRank=g.p.castRank
+ let ritualCalls=0;g.trial={spell(){ritualCalls++;return true}}
+ assert.equal(g.releaseRank('ice',2),true);assert.equal(ritualCalls,0)
+ assert.ok(Math.abs(hit.hp-(966-38*1.65))<1e-8)
+ assert.ok(Math.abs(extended.hp-(1000-38*1.65))<1e-8)
+ assert.equal(outside.hp,1000);assert.equal(covered.hp,1000)
+ assert.equal(g.releaseRank('ice',2),false)
+ assert.equal(g.p.mana,mana);assert.equal(g.book.remaining('ice',g.time),cooldown)
+ assert.equal(g.data.spells,spells);assert.equal(g.time,time);assert.equal(g.p.castRank,castRank)
+ assert.equal(g.book.progress('ice').earned,0);assert.equal(events.filter(e=>e.type==='abilityRankChanged').length,1)
+})
+test('An earned Brasa release launches one normal swept charged projectile, including real splash and wall interception',()=>{
+ const {g,events}=arena({ranks:{fire:1},practice:{fire:7}})
+ const hit=target(g), splash=target(g,2,-4), outside=target(g,10,-4)
+ cast(g,'fire');g.projectiles(.4)
+ assert.equal(hit.hp,964);assert.equal(g.book.rank('fire'),2)
+ const mana=g.p.mana,cd=g.book.remaining('fire',g.time)
+ assert.equal(g.releaseRank('fire',2),true);assert.equal(g.releaseRank('fire',2),false)
+ assert.equal(g.shots.length,1);assert.equal(g.shots[0].damage,45*1.65)
+ assert.equal(g.shots[0].practiceToken,undefined)
+ g.projectiles(.4)
+ assert.ok(Math.abs(hit.hp-(964-45*1.65))<1e-8)
+ assert.equal(splash.hp,962);assert.equal(outside.hp,1000);assert.equal(g.shots.length,0)
+ assert.equal(g.p.mana,mana);assert.equal(g.book.remaining('fire',g.time),cd)
+ assert.equal(g.book.progress('fire').earned,0);assert.equal(g.data.spells,1)
+ assert.equal(events.filter(e=>e.type==='abilityRankChanged').length,1)
+ const other=arena({ranks:{fire:1},practice:{fire:7}}).g
+ const hidden=target(other);cast(other,'fire');other.projectiles(.4)
+ other.obstacles=[{x:0,z:-2,r:1}]
+ assert.equal(other.releaseRank('fire',2),true);other.projectiles(.4)
+ assert.equal(hidden.hp,964)
+})
+test('Cancelling or restoring a visit cannot replay an earned rank release',()=>{
+ const {g}=arena({ranks:{ice:1},practice:{ice:7}});target(g)
+ cast(g,'ice');g.discardRankReleases()
+ assert.equal(g.releaseRank('ice',2),false)
+ const restored=new Game(JSON.parse(JSON.stringify(g.data)))
+ assert.equal(restored.book.rank('ice'),2)
+ assert.equal(restored.releaseRank('ice',2),false)
+})

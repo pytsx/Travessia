@@ -144,7 +144,7 @@ function cancelRank(){
   rankPresentationClock.reset()
   clearRankReturn()
   if(rankSequence.blocked)rankPadGate.block()
-  rankSequence.cancel();view?.endRankVignette();show('rankup',false)
+  rankSequence.cancel();game?.discardRankReleases();view?.endRankVignette();show('rankup',false)
 }
 function startRank(now){
   if(!rankSequence.begin())return false
@@ -161,7 +161,11 @@ function startRank(now){
   return true
 }
 function finishRank(){
+  const earned=rankSequence.sample()?.value
   if(!rankSequence.finish())return false
+  // The real release starts only after the frozen cinematic has finished.
+  // A skip commits the same earned release, not another paid cast.
+  if(earned)game?.releaseRank(earned.id,earned.to)
   rankPresentationClock.reset()
   view.endRankVignette();show('rankup',false)
   clearRankReturn()
