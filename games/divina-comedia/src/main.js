@@ -929,11 +929,12 @@ function hud(dt, now) {
   if (b) {
     label(
       $('boss').firstElementChild,
-      b.kind === 'Eco' ? 'O Eco de ' + g.data.name : 'Carcereiro do gelo',
+      b.duel.spec ? b.kind : b.kind === 'Eco' ? 'O Eco de ' + g.data.name : 'Carcereiro do gelo',
     )
     $('boss').children[1].firstElementChild.style.width = (b.hp / b.max) * 100 + '%'
     const bar = $('boss')
     bar.classList.toggle('frost', b.duel.frost)
+    if (bar.dataset.tint !== b.tint) bar.dataset.tint = b.tint
     bar.classList.toggle('exposed', b.duel.exposed > g.time)
     label(bar.children[2], 'FASE ' + acts[b.phase - 1] + ' · ' + b.duel.stages[b.phase - 1][0])
     label(bar.lastElementChild, b.duel.hint(g, b))

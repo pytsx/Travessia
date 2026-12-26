@@ -2,7 +2,7 @@ import { strike } from './prova.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/jogo.js'
-import { angle, dist, blocked } from '../src/mundo.js'
+import { angle, dist, blocked, regions } from '../src/mundo.js'
 import { fresh } from '../src/memoria.js'
 
 // The traveller uses movement, casting, melee and normal interactions.
@@ -115,10 +115,9 @@ for (const origin of ['fire', 'ice', 'pull'])
       g.advance()
     }
     // Sustained ordinary attacks must leave time for each signature and both waves.
-    assert.deepEqual(
-      [...attacks],
-      ['Carcereiro1', 'Carcereiro2', 'Carcereiro3', 'segunda onda', 'Eco1', 'Eco2', 'Eco3'],
-    )
+    for (const { boss } of regions)
+      for (const phase of [1, 2, 3]) assert.ok(attacks.has(boss + phase), boss + ' · ' + phase)
+    assert.ok(attacks.has('segunda onda'))
     assert.equal(wins, 8)
     assert.ok(s.done)
     assert.ok(s.kills + s.assists > 0)

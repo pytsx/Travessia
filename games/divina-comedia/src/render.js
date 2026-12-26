@@ -10,6 +10,7 @@ import { magicEffects } from './magia.js'
 const smooth = (x) => x * x * (3 - 2 * x)
 // Project the warning footprint once. Scaling it as the attack charges
 // would lift the outer edge off slopes and submerge it on river banks.
+const warningColors = { fire: 0xff3916, bolt: 0x839dff, pull: 0x41f7bd, drain: 0xff346c }
 function warning(field, attack) {
   const geo = new T.RingGeometry(0, attack.r, 64, 20)
   geo.rotateX(-PI / 2)
@@ -28,7 +29,10 @@ function warning(field, attack) {
     uniforms: {
       charge: { value: 0 },
       danger: {
-        value: new T.Color(attack.fissure ? 0x3acbff : attack.imprint ? 0xce6eff : 0xff3916),
+        value: new T.Color(
+          warningColors[attack.colour] ??
+            (attack.fissure ? 0x3acbff : attack.imprint ? 0xce6eff : 0xff3916),
+        ),
       },
     },
     vertexShader: `varying vec2 radial;
@@ -129,7 +133,8 @@ export class View {
         this.scene.add(circle)
         this.warnings.set(item, circle)
       }
-      circle.material.uniforms.charge.value = 1 - item.life / 1.65
+      circle.material.uniforms.charge.value =
+        1 - item.life / (item.colour ? 1.35 + item.delay : 1.65)
     }
     this.magic.draw(g, this.cam, this.age, dt)
     monitor.mark('projéteis: visual')

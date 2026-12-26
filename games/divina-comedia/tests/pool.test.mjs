@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 
-test('Sete guardas, reentrada e arautos usam recursos preparados', async () => {
+test('Guardas, arautos e seis guardiões articulados usam recursos preparados', async () => {
   const { outputFiles } = await build({
     stdin: {
       resolveDir: 'games/divina-comedia/src',
@@ -31,6 +31,24 @@ test('Sete guardas, reentrada e arautos usam recursos preparados', async () => {
           const bodies = active.map(s=>s.group.getObjectByProperty('isSkinnedMesh',true))
           if(new Set(bodies.map(o=>o.geometry)).size!==1 ||
              new Set(bodies.map(o=>o.skeleton)).size!==7) return false
+        }
+        for(const chapter of [0,1,2,4,5,7]){
+          const world=new Game({...fresh('Eva',true),chapter,seeds:{[chapter]:42}})
+          const boss=world.boss
+          const models=new Cast(new T.Scene(),art,world)
+          for(const prepare of models.preparation())prepare()
+          models.create=cast.create
+          world.mobs=[boss]
+          Object.assign(boss,{x:0,z:0})
+          boss.duel.enter(world,boss)
+          models.draw(1,cam,true,-1,0)
+          const slot=models.slots.find(s=>s.actor===boss)
+          if(!slot?.group.getObjectByName(boss.kind))return false
+          const matrices=slot.parts.map(({o})=>o.matrixWorld.clone())
+          boss.duel.plan(world,boss)
+          models.draw(1.5,cam,true,-1,0)
+          if(!slot.parts.some(({o},i)=>!o.matrixWorld.equals(matrices[i])))return false
+          if(slot.parts.some(({o})=>!o.matrixWorld.elements.every(Number.isFinite)))return false
         }
         return true
       }`,

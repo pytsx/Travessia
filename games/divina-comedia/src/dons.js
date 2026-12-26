@@ -238,7 +238,8 @@ export function castGift(g, id, heavy = false) {
         }
         g.send('nova', { x: p.x, z: p.z, radius: 10, kind: 'gust' })
       } else if (id === 'heal') {
-        if (p.hp >= p.max && !heavy) return false
+        if (p.hp >= p.max && !heavy && !(g.boss?.kind === 'Dragão do Lete' && g.boss.duel.cast))
+          return false
         if (heavy) for (const m of near(g, 8)) g.damage(m, Math.round(r.hp * 0.6), 'magia')
         p.hp = Math.min(p.max, p.hp + r.hp)
         if (book.rank(id) === 3) p.energy = 100
@@ -258,7 +259,11 @@ export function castGift(g, id, heavy = false) {
     return
   }
   const duel = g.boss?.duel
-  if (duel?.started && !duel.frost) duel.reprise = id
+  if (duel?.started && !duel.frost && !duel.spec) duel.reprise = id
+  if (id === 'heal' && duel?.cast && g.boss.kind === 'Dragão do Lete') {
+    duel.breakGuard(g, g.boss, 'Eunoé', 3)
+    g.damage(g.boss, 65, 'magia')
+  }
   p.mana = Math.max(0, p.mana - spec.cost)
   p.heavy = heavy
   if (heavy) {

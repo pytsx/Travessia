@@ -25,10 +25,12 @@ export const regions = [
     lore: 'Uma loba, um leão e uma onça fecham a subida. O poeta enviado por Beatriz conhece outra via.',
     threats: ['onça', 'leão', 'loba'],
     objective: 'Acenda os três faróis',
+    boss: 'Fome da Loba',
     spawns: [
       ['onça', -2, 4],
       ['leão', 5, -4],
       ['loba', -4, -11],
+      ['Fome da Loba', 0, -15],
     ],
     action: 'Acender o farol',
     items: [
@@ -56,10 +58,12 @@ export const regions = [
     ],
     action: 'Romper o lacre',
     talk: 2,
+    boss: 'Remo de Caronte',
     spawns: [
       ['guarda', -4, 4],
       ['arauto', 5, -5],
       ['guarda', -6, -11],
+      ['Remo de Caronte', 0, -15],
     ],
     exit: 'Embarcar com Caronte',
   },
@@ -81,11 +85,13 @@ export const regions = [
     ],
     action: 'Recolher a página',
     talk: 3,
+    boss: 'Minos',
     spawns: [
       ['arauto', 0, 0],
       ['guarda', 10, 2],
       ['arauto', -6, -8],
       ['loba', -8, 8],
+      ['Minos', 0, -15],
     ],
     exit: 'Descer ao lago gelado',
   },
@@ -134,10 +140,12 @@ export const regions = [
       [4, -13],
     ],
     action: 'Apagar a marca',
+    boss: 'Peso da Soberba',
     spawns: [
       ['guarda', 4, 3],
       ['arauto', -5, -8],
       ['guarda', 6, -13],
+      ['Peso da Soberba', 0, -15],
     ],
     exit: 'Despedir-se de Virgílio',
   },
@@ -159,7 +167,8 @@ export const regions = [
     ],
     action: 'Beber da fonte',
     talk: 1,
-    spawns: [],
+    boss: 'Dragão do Lete',
+    spawns: [['Dragão do Lete', 0, -15]],
     exit: 'Subir com Beatriz',
   },
   {
@@ -204,7 +213,8 @@ export const regions = [
     ],
     action: 'Contemplar a luz',
     talk: 4,
-    spawns: [],
+    boss: 'Véu do Indizível',
+    spawns: [['Véu do Indizível', 0, -15]],
     exit: 'Voltar às estrelas',
   },
 ]
@@ -245,7 +255,9 @@ function generate(i, seed) {
     if (field.bank(p.x, p.z) < 1.8)
       p.z = field.river(p.x) + (p.z >= field.river(p.x) ? 1 : -1) * (field.radius(p.x) + 2.6)
   }
-  const spawns = region.spawns.map(([kind, x, z]) => [kind, x * 1.8, z * 2.2])
+  const spawns = region.spawns
+    .filter(([kind]) => !edits || kind !== region.boss)
+    .map(([kind, x, z]) => [kind, x * 1.8, z * 2.2])
   const stranger = region.stranger?.map((v, k) => (k ? v * 2.42 : v))
   const star = {
     x: Math.sign(stars[i][0]) * (31 + rng() * 14),

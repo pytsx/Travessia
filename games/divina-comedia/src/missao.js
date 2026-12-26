@@ -65,7 +65,7 @@ export class Mission {
     const g = this.game
     if (this.finished) return g.region.exit
     const text = this.duel
-      ? 'Derrote o ' + g.region.boss
+      ? 'Supere ' + g.region.boss
       : this.itemsDone
         ? (g.mount?.rider ? 'Desembarque · E e fale com ' : 'Fale com ') + names[g.questNPC.face]
         : g.trial?.objective || g.region.prompts?.[this.completed] || g.region.objective

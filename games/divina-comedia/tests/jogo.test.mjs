@@ -18,7 +18,10 @@ test('Perfis e modos independentes. Só golpes finais do jogador contam como sua
   assert.match(memory(s, 'count'), /Ana Lívia, você derrotou 1 sombra\./)
   game.damage(game.mobs[2], 200, 'magia')
   assert.match(dialogue(s, 0).answers[0].result, /2 sombras/)
-  assert.equal(new Game(structuredClone(s)).alive.length, 0)
+  assert.deepEqual(
+    new Game(structuredClone(s)).alive.map((m) => m.kind),
+    ['Fome da Loba'],
+  )
 })
 test('Ataques, aparo na janela inicial, resistência e segunda fase', () => {
   const g = new Game(fresh('Lua', true)),
@@ -67,11 +70,6 @@ test('Percurso das oito regiões com portões, diálogos e escolhas', () => {
       perform(g)
       assert.ok(point.taken)
     }
-    if (g.mission.duel)
-      for (let phase = 1; phase <= 3; phase++) {
-        assert.equal(g.boss.phase, phase)
-        g.damage(g.boss, 5000, 'magia')
-      }
     if (g.questNPC) {
       Object.assign(g.p, { x: g.questNPC.x, z: g.questNPC.z })
       g.use()
@@ -79,6 +77,11 @@ test('Percurso das oito regiões com portões, diálogos e escolhas', () => {
       g.answer(talk.answers[0].choice)
       g.mode = 'play'
     }
+    if (g.mission.duel)
+      for (let phase = 1; phase <= 3; phase++) {
+        assert.equal(g.boss.phase, phase)
+        g.damage(g.boss, 5000, 'magia')
+      }
     assert.equal(g.target, exit)
     Object.assign(g.p, exit)
     g.use()

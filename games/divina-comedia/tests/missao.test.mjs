@@ -54,7 +54,7 @@ test('Oito contratos, com reforços após a abertura, aumento de pressão e some
     }
     assert.equal(g.mission.finished, true)
     assert.equal(g.target, exit)
-    assert.equal(g.data.kills + g.data.assists, [3, 6].includes(i) ? 1 : 0)
+    assert.equal(g.data.kills + g.data.assists, 1)
     assert.equal(g.mobs.length + g.shots.length + g.warnings.length, 0)
     const resumed = new Game(structuredClone(g.data))
     resumed.mode = 'play'
