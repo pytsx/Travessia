@@ -70,10 +70,10 @@ export class Cast {
         !o.visible
       )
         return
-      const key = o.material.id + '-' + o.geometry.id
+      const key = (m.kind === 'player' ? 'hero:' : '') + o.material.id + '-' + o.geometry.id
       let batch = this.batches.get(key)
       if (!batch) {
-        batch = { mesh: null, allocated: 0 }
+        batch = { mesh: null, allocated: 0, hero: m.kind === 'player' }
         this.batches.set(key, batch)
       }
       if (!batch.mesh || batch.allocated >= batch.mesh.instanceMatrix.count) {
@@ -105,6 +105,7 @@ export class Cast {
   }
   restore() {
     // Restore detached actors before disposing shared level resources.
+    this.hero.run.viewmodel?.dispose()
     for (const s of this.slots) if (!s.group.parent) this.scene.add(s.group)
   }
   draw(t, camera, outside, speaker, jaw) {
@@ -121,6 +122,7 @@ export class Cast {
     }
     this.blade ??= this.hero.group.getObjectByName('Espada do peregrino')
     if (this.blade) this.blade.visible = g.p.equipped === 'sword'
+    this.hero.run.viewmodel?.resize(camera.aspect)
     this.show(this.hero, g.p, t, outside)
     for (const m of g.friends) this.visible(m, t, camera, speaker, jaw)
     for (const m of g.mobs) this.visible(m, t, camera, speaker, jaw)
@@ -133,7 +135,8 @@ export class Cast {
         if (!node) batch.mesh.setMatrixAt(batch.mesh.count++, o.matrixWorld)
       }
     }
-    for (const { mesh } of this.batches.values()) {
+    for (const { mesh, hero } of this.batches.values()) {
+      if(hero) mesh.layers.mask = this.hero.run.viewmodel?.active ? 0 : 1
       mesh.visible = mesh.count > 0
       if (mesh.visible) {
         mesh.instanceMatrix.clearUpdateRanges()

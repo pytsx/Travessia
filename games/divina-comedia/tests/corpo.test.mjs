@@ -5,6 +5,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as T from '@travessia/engine/three'
+import { Game } from '../src/jogo.js'
+import { fresh } from '../src/memoria.js'
 
 const tmp = mkdtempSync('.rig-')
 let runtime
@@ -49,7 +51,7 @@ function actor(id, region, player = false) {
     wind: 0,
     swing: 0,
   }
-  const { run, bones } = runtime.outfit(a, body, m, id, '#243e56', '@#e3aa53', region)
+  const { run, bones, createViewmodel } = runtime.outfit(a, body, m, id, '#243e56', '@#e3aa53', region)
   const model = body.getObjectByName('Humano')
   function play(state, talking = false) {
     Object.assign(m, state)
@@ -61,58 +63,58 @@ function actor(id, region, player = false) {
     assert.ok(Object.values(bones).every((b) => b.matrixWorld.elements.every(Number.isFinite)))
     return model.userData.action
   }
-  return { play, bones, model, body, m, run }
+  return { play, bones, model, body, m, run, createViewmodel }
 }
 
-test('A primeira pessoa exibe apenas os braços e a terceira restaura o corpo inteiro', () => {
-  for (const id of [0, 1]) {
-    const { run, bones, model } = actor(id, { i: 0, height: () => 0 }, true)
-    const meshes = model.children.filter((part) => part.isSkinnedMesh)
-    const arms = new Set()
-    for (const side of ['l', 'r']) bones['upperarm_' + side].traverse((node) => arms.add(node))
-    const bodySockets = [...bones.foot_l.children, ...bones.spine_03.children]
-      .filter((node) => !node.isBone)
-    const held = new T.Group()
-    bones.hand_r.add(held)
-    const fullRanges = meshes.map(({ geometry }) => ({ ...geometry.drawRange }))
-    assert.ok(bodySockets.length > 0 && bodySockets.every((node) => node.visible))
-
-    for (let i = 0; i < 2; i++) {
-      run(1 / 60, false, true)
-      assert.ok(bodySockets.every((node) => !node.visible))
-      assert.ok(held.visible)
-      const drawnBones = new Set()
-      for (const { geometry, skeleton } of meshes) {
-        const { start, count } = geometry.drawRange
-        const { skinIndex, skinWeight } = geometry.attributes
-        for (let j = start; j < start + count; j++) {
-          const vertex = geometry.index.getX(j)
-          let influence = 0
-          for (let slot = 0; slot < 4; slot++) {
-            const bone = skeleton.bones[skinIndex.getComponent(vertex, slot)]
-            const weight = skinWeight.getComponent(vertex, slot)
-            if (weight > 0 && arms.has(bone)) {
-              influence += weight
-              drawnBones.add(bone)
-            }
-          }
-          assert.ok(influence > 0.5)
-        }
-      }
-      assert.ok(drawnBones.has(bones.hand_l) && drawnBones.has(bones.hand_r))
-
-      run(1 / 60, false)
-      assert.deepEqual(meshes.map(({ geometry }) => geometry.drawRange), fullRanges)
-      assert.ok(bodySockets.every((node) => node.visible))
+test('Primeira pessoa usa rig separado, sem cortar o corpo nem perder sombra', () => {
+  const { run, bones, model, createViewmodel } = actor(0, { i: 0, height: () => 0 }, true)
+  const meshes = model.children.filter(part => part.isSkinnedMesh)
+  const ranges = meshes.map(({geometry})=>({...geometry.drawRange}))
+  const view = createViewmodel()
+  view.resize(16/9)
+  run(1/60,false,true)
+  assert.ok(view.active)
+  assert.ok(meshes.every(mesh=>mesh.layers.mask===0 && mesh.castShadow))
+  assert.deepEqual(meshes.map(({geometry})=>geometry.drawRange),ranges)
+  const drawnBones=new Set()
+  view.root.traverse(node=>{
+    if (!node.isMesh || !node.visible) return
+    if(!node.isSkinnedMesh) {
+      let parent=node
+      while(parent && !/^upperarm_[lr]$/.test(parent.name)) parent=parent.parent
+      assert.ok(parent)
+      return
     }
+    const {geometry,skeleton}=node
+    for(let j=geometry.drawRange.start;j<geometry.drawRange.start+geometry.drawRange.count;j++){
+      const v=geometry.index.getX(j)
+      let weight=0
+      for(let k=0;k<4;k++){
+        const bone=skeleton.bones[geometry.attributes.skinIndex.getComponent(v,k)]
+        let parent=bone
+        while(parent && !/^upperarm_[lr]$/.test(parent.name)) parent=parent.parent
+        if(parent){weight+=geometry.attributes.skinWeight.getComponent(v,k);drawnBones.add(bone.name)}
+      }
+      assert.ok(weight>.5)
+    }
+  })
+  assert.ok(drawnBones.has('hand_l')&&drawnBones.has('hand_r'))
+  for(const side of ['l','r']){
+    const projected=view.bones['hand_'+side].getWorldPosition(new T.Vector3()).project(view.camera)
+    assert.ok(projected.x*(side==='l'?-1:1)>.25 && Math.abs(projected.x)<.9)
+    assert.ok(projected.y<-.2 && projected.y>-.85 && projected.z<1)
   }
+  run(1/60,false,false)
+  assert.equal(view.active,false)
+  assert.ok(meshes.every(mesh=>mesh.layers.mask===1))
+  view.dispose()
 })
-
 test('Trocar de câmera preserva a pose na passada, na defesa, no golpe e no feitiço', () => {
   const region = { i: 0, height: () => 0 }
   for (const id of [0, 1]) {
     const first = actor(id, region, true)
     const third = actor(id, region, true)
+    const view = first.createViewmodel()
     const dt = 1 / 60
     const wrist = new T.Vector3()
     const lengths = ['l', 'r'].map((side) =>
@@ -151,9 +153,59 @@ test('Trocar de câmera preserva a pose na passada, na defesa, no golpe e no fei
       }
     }
     assert.ok(travel > 0.2)
+    view.dispose()
   }
 })
 
+test('Mão em repouso mantém falanges estáveis sem reiniciar o clipe', () => {
+  const a=actor(0,{i:0,height:()=>0},true)
+  const view=a.createViewmodel()
+  const digits=Object.entries(view.bones).filter(([n])=>/^(index|middle|ring|pinky|thumb)_0[123]_[lr]$/.test(n))
+  for(let i=0;i<120;i++) a.run(1/60,false,true)
+  let max=0
+  for(let i=0;i<180;i++){
+    const previous=digits.map(([,bone])=>bone.quaternion.clone())
+    a.run(1/60,false,i%15<7)
+    for(let j=0;j<digits.length;j++){
+      max=Math.max(max,previous[j].angleTo(digits[j][1].quaternion))
+    }
+  }
+  assert.ok(max<.035,'frame-to-frame finger angular max '+max)
+  view.dispose()
+})
+test('Troca de câmera antes e depois do impacto não altera custo, alvo ou dano', () => {
+  function replay(switching, equipped, wall) {
+    const g = new Game({...fresh('Prova', true),seeds:{0:234890}})
+    g.friends=[];g.mobs=[];g.obstacles=[]
+    g.mode='play'
+    Object.assign(g.p,{x:0,z:0,yaw:0,pitch:-.08})
+    const target=g.enemy('guarda',0,equipped==='sword'?-1.7:-4,100)
+    target.hp=target.max=500
+    target.stun=10
+    g.mobs.push(target)
+    if(wall) g.obstacles.push({x:0,z:-2,r:.6})
+    const presentation=actor(0,{i:0,height:()=>0},true)
+    const view=presentation.createViewmodel()
+    g.equip(equipped)
+    g.action('primary')
+    const timeline=[]
+    for(let frame=0;frame<80;frame++){
+      g.tick(1/60)
+      Object.assign(presentation.m,g.p)
+      presentation.run(1/60,false,switching && frame%30<15)
+      timeline.push([target.hp,g.p.hp,g.p.mana,g.p.swing,g.p.cast,g.data.spells,
+        g.shots.map(({x,y,z,life,damage})=>[x,y,z,life,damage])])
+    }
+    view.dispose()
+    return timeline
+  }
+  for(const [kind,wall] of [['sword',false],['fire',false],['fire',true]]){
+    const world=replay(false,kind,wall)
+    assert.deepEqual(replay(true,kind,wall),world)
+    if(!wall) assert.ok(world.at(-1)[0]<500, kind+' must really hit')
+    else assert.equal(world.at(-1)[0],500,'wall must block projectile')
+  }
+})
 test('A guarda sobe e desce gradualmente', () => {
   const { m, run, bones } = actor(0, { i: 0, height: () => 0 }, true)
   const hand = () => bones.hand_r.getWorldPosition(new T.Vector3())
