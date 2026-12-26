@@ -1,6 +1,6 @@
 import { gameSpec } from '../game.js'
 import { createCombat } from './combat.js'
-import { changeHealth } from '@travessia/engine'
+import { changeHealth, beginStrike } from '@travessia/engine'
 import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
 import { Guardian, guardians } from './guardioes.js'
 import { Duel } from './duelo.js'
@@ -102,6 +102,7 @@ export class Game {
   }
   load(i) {
     this.disposeMotion()
+    this.pendingStrike=null
     this.effects = createCombat(this, gameSpec.combat)
     const s = this.data
     this.i = s.chapter = i
@@ -530,6 +531,7 @@ export class Game {
     if (this.mode !== 'play' || !this.loadout.select(id)) return false
     const p = this.p
     if (p.equipped !== id) {
+      this.cancelStrike()
       p.equipped = id
       p.shield = false
       p.charge = p.guard = p.swing = p.cast = 0
@@ -540,10 +542,15 @@ export class Game {
   action(cmd) {
     if (this.mode !== 'play') return
     const p = this.p
-    if (cmd === 'use') this.use()
+    if (cmd === 'use') {
+      this.use()
+      if(this.pendingStrike&&(this.mode!=='play'||this.mount?.rider)){this.cancelStrike();p.swing=0}
+    }
     if (this.mount?.rider) return
     if (cmd === 'jump' && (p.grounded ?? p.y < 0.01) && p.vy <= 0) p.vy = gameSpec.character.jumpSpeed
     if (cmd === 'dash' && p.dashCD <= 0 && p.energy >= 22) {
+      if(this.pendingStrike)p.swing=0
+      this.cancelStrike()
       p.dash = 0.19
       p.dashCD = this.data.choices[1] === 2 ? 0.58 : 0.79
       p.energy -= 22
@@ -558,31 +565,56 @@ export class Game {
       else castGift(this, p.equipped)
     }
   }
+  cancelStrike(){
+    this.pendingStrike?.sweep.cancel()
+    this.pendingStrike=null
+  }
   swingSword() {
     const p = this.p
-    if (p.wait <= 0 && !p.shield) {
-      this.data.blades++
-      this.trial?.strike()
-      p.combo = p.swing > -0.48 ? (p.combo + 1) % 3 : 0
-      p.swing = p.swingDuration = 0.39
-      p.wait = p.combo === 2 ? 0.56 : 0.4
-      if (
-        this.crate?.strength &&
-        dist(p, this.crate) < 2.85 &&
-        Math.abs(turn(p.yaw, angle(p, this.crate))) < 0.96
-      )
-        this.changeCrate('hit')
-      this.fx('slash', 0.7, 1 + p.combo * 0.11)
-      const swing = this.effects.begin('sword', this.time, p)
-      for (const m of this.alive)
-        if (
-          dist(p, m) < 2.85 + m.r &&
-          Math.abs(turn(p.yaw, angle(p, m))) < 0.96 &&
-          !blocked(this.obstacles, p, m)
-        ) {
-          swing.hit(m, this.time, { amount: p.combo === 2 ? 55 : 34 })
-        }
+    if (p.wait > 0 || p.shield) return
+    this.data.blades++
+    p.combo = p.swing > -0.48 ? (p.combo + 1) % 3 : 0
+    p.swing = p.swingDuration = gameSpec.strike.duration
+    p.wait = p.combo === 2 ? 0.56 : 0.4
+    this.cancelStrike()
+    this.pendingStrike={
+      sweep:beginStrike(gameSpec.strike,this.time),
+      effects:this.effects.begin('sword',this.time,p),
+      amount:p.combo===2?55:34,start:this.time,ritualAttempted:false,
     }
+    this.fx('slash', 0.7, 1 + p.combo * 0.11)
+  }
+  swordContact(){
+    const pending=this.pendingStrike,p=this.p
+    if(!pending)return
+    if(this.mode!=='play'||p.equipped!=='sword'||p.hp<=0||this.mount?.rider){
+      this.cancelStrike();return
+    }
+    // The native movement world owns static collider queries. Preserve the
+    // existing planar coverage policy as a conservative obstruction check.
+    if(!this.character)this.createMotion()
+    this.syncMotion()
+    const clear=(target,entry)=>{
+      const crate=entry.kind==='crate'
+      if(blocked(crate?this.obstacles.filter(o=>o!==target):this.obstacles,p,target))return false
+      const from={x:p.x,y:ground(this.field,p.x,p.z)+(p.y||0)+(p.support||0)+1.35,z:p.z}
+      const to={x:target.x,y:ground(this.field,target.x,target.z)+(target.y||0)+(target.support||0)+(target.beast ? .65 : 1),z:target.z}
+      return this.character.clearSegment(from,to,crate?target:null)
+    }
+    const targets=this.alive.map(body=>({body,kind:'actor'}))
+    if(this.crate?.strength)targets.push({body:this.crate,kind:'crate',radius:0})
+    // A ritual has its own authored alignment/range contract (including
+    // standing on the objective). Trigger it once at the start of the
+    // cutting window, not by substituting a combat cylinder for the ritual.
+    if(!pending.ritualAttempted&&this.time-pending.start+1e-9>=gameSpec.combat.actions.sword.window[0]){
+      pending.ritualAttempted=true
+      this.trial?.strike()
+    }
+    const active=pending.sweep.advance(this.time,p,targets,clear,(target,time,entry)=>{
+      if(entry.kind==='crate')this.changeCrate('hit')
+      else pending.effects.hit(target,time,{amount:pending.amount})
+    })
+    if(!active&&this.pendingStrike===pending)this.pendingStrike=null
   }
   aim(range, cone, vertical = false) {
     const p = this.p
@@ -691,6 +723,7 @@ export class Game {
       p.energy = Math.max(0, p.energy - 19)
       return false
     } else this.fx('hurt')
+    if(this.pendingStrike){this.cancelStrike();p.swing=0}
     changeHealth(p, amount * this.data.difficulty)
     p.hurt = 0.4
     if (!p.hp && !this.data.free && this.data.choices[2] === 1 && !this.data.lastPage) {
@@ -1073,6 +1106,7 @@ export class Game {
     this.view.update(dt, input.free, input.aim)
     this.view.look(p, (input.look || 0) * dt * 2.15, (input.tilt || 0) * dt * 1.5)
     if (this.mount?.rider) {
+      this.cancelStrike()
       p.shield = !!block
       p.guard = block ? p.guard + dt : 0
       this.sail(dt, z)
@@ -1130,6 +1164,7 @@ export class Game {
     }
     this.trial?.tick(dt)
     if (input.primary && !input.secondary) this.action('primary')
+    this.swordContact()
     monitor.mark('movimento e combate')
     this.ai(dt)
     monitor.mark('IA')

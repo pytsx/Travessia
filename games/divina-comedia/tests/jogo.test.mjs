@@ -1,4 +1,4 @@
-import { strike } from './prova.mjs'
+import { strike, finishSword } from './prova.mjs'
 import { perform } from './prova.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -29,8 +29,10 @@ test('Ataques, aparo na janela inicial, resistência e segunda fase', () => {
   m.x = 0
   m.z = g.p.z - 1.7
   strike(g, 'sword')
+  finishSword(g)
   assert.equal(m.hp, 22)
   strike(g, 'sword')
+  finishSword(g)
   assert.equal(m.hp, 22)
   g.p.swing = 0
   g.tick(0.01, { secondary: true })
@@ -68,7 +70,7 @@ test('Percurso das oito regiões com portões, diálogos e escolhas', () => {
     for (const a of g.alive) g.damage(a, 5000, 'magia')
     for (const point of g.items) {
       perform(g)
-      assert.ok(point.taken)
+      assert.ok(point.taken,'chapter='+i+' point='+point.id+' seed='+g.seed)
     }
     if (g.questNPC) {
       Object.assign(g.p, { x: g.questNPC.x, z: g.questNPC.z })

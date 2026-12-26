@@ -45,21 +45,27 @@ for (const origin of ['fire', 'ice', 'pull'])
           else g.tick(dt, { z: Math.sign(g.target.x - p.x) })
           continue
         }
-        const foe =
-          g.boss && dist(p, g.boss) < 19 && !blocked(g.obstacles, p, g.boss)
-            ? g.boss
-            : g.nearest(g.alive.filter((m) => dist(p, m) < 6 && !blocked(g.obstacles, p, m)))
+        const nearby=g.alive.filter(m=>dist(p,m)<6&&!blocked(g.obstacles,p,m))
+        const close=g.nearest(nearby.filter(m=>!m.boss&&dist(p,m)<3.4))
+        const foe=close??(g.boss&&dist(p,g.boss)<19&&!blocked(g.obstacles,p,g.boss)?g.boss:g.nearest(nearby))
         const goal = foe || g.target,
           d = dist(p, goal)
         p.yaw = angle(p, goal)
         p.pitch = foe ? Math.atan2(g.eye(foe) - 0.2 - g.eye(p), d) : 0
-        if (p.hp < 60) strike(g, 'heal')
+        const swinging=p.equipped==='sword'&&p.swing>0
+        let guarding=false,retreat=false
+        if (p.hp < 60&&!swinging&&g.book.rank('heal')&&!g.book.remaining('heal',g.time)) strike(g, 'heal')
         if (g.warnings.some((w) => w.life < 0.4 && w.life > 0.29 && dist(w, p) < w.r))
           g.action('jump')
         if (foe) {
-          if (d < 5 && p.mana > 55) strike(g, 'ice')
-          if (d < 3.1) strike(g, 'sword')
-          else if (d < 19) strike(g, 'fire')
+          const threatened=foe.wind>0&&d<4 || foe.leap>0&&d<5
+          if(threatened&&!swinging){
+            g.equip('sword');guarding=true;retreat=d<1.8
+          }else if(!swinging){
+            if (d < 5 && p.mana > 55 && g.book.rank('ice')&&!g.book.remaining('ice',g.time)) strike(g, 'ice')
+            else if (d < 3.1) strike(g, 'sword')
+            else if (d < 19) strike(g, 'fire')
+          }
         } else if (goal.kind === 'item' && d < 2.5) {
           const id = goal.id
           if (i === 0) strike(g, id ? origin : 'use')
@@ -90,8 +96,9 @@ for (const origin of ['fire', 'ice', 'pull'])
         prev = d
         last = goal
         g.tick(dt, {
-          z: d > (foe ? 2.25 : 1.2) ? 1 : 0,
+          z: retreat ? -.6 : guarding ? 0 : d > (foe ? 2.25 : 1.2) ? 1 : 0,
           x: stuck > 14 ? 0.9 : 0,
+          secondary:guarding,
           walk: i === 5 && !!g.trial.memory,
         })
       }

@@ -1,3 +1,4 @@
+import { checkSwordContact } from './sword-contact-browser.mjs'
 import { checkDiagnostics } from '../../../tools/check-diagnostics.mjs'
 import { checkLookTurn } from '../../../tools/check-look.mjs'
 import { checkPost, watchWebGL, checkGL } from '../../../tools/check-post.mjs'
@@ -351,6 +352,7 @@ try {
   console.log('Tempestade no navegador, gotas e ondas sincronizadas')
   await checkPost(page, 'view')
   await checkDuel('Galeria de espelhos')
+  await checkSwordContact(page)
   assert.deepEqual(issues, [])
   console.log('Diálogo, pausa, retorno, atlas, perfis, chefes e magia offline OK')
 } finally {

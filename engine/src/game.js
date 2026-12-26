@@ -1,3 +1,4 @@
+import { validateStrikeEnvelope } from './strike-envelope.js'
 import { validateCombatEffects } from './combat-effects.js'
 import { humanMotionCatalog } from './action-catalog.js'
 import { humanoidBody } from './mobility.js'
@@ -81,6 +82,7 @@ export function defineGame(data) {
       Number.isFinite(rank.cost) && rank.cost >= 0 && Number.isFinite(rank.cooldown) && rank.cooldown >= 0), 'abilities.' + id)
   }
   if (spec.combat != null) validateCombatEffects(spec.combat)
+  if (spec.strike != null) validateStrikeEnvelope(spec.strike)
   freezeData(spec, spec.id)
   return spec
 }

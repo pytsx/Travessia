@@ -49,7 +49,7 @@ Rapier resolve o deslocamento final contra os sólidos. Não se introduz um
 segundo mundo físico, nem se afirma que isso é uma força de corpo rígido
 com massa/tombamento. A colisão é autoridade da controladora existente.
 
-**Limite explicitamente preservado:** a espada ainda inicia o contato na
+**Limite da primeira fatia (PR99):** a espada ainda inicia o contato na
 mesma chamada de entrada do jogo (janela 0–0,39 s, acerto inicial em 0). O
 executor já impede acerto repetido por alvo dentro de uma ação, mas a
 sincronização com um marcador real da animação e o volume de contato
@@ -69,3 +69,46 @@ pela chamada real do jogo. `npm test` inclui as três jornadas completas de
 origens Brasa/Geada/Laço de oito regiões, partidas a pé e de barca. `npm run
 build` gera os jogos offline e Studio. Prova em Chrome é gate adicional,
 não substituída por testes Node.
+
+## Segunda fatia: contato de espada medido (branch de revisão)
+
+O motor `strike-envelope.js` recebe uma curva de ângulo amostrada na pose
+autoral, duração, alcance e meio-cone. A curva monotônica delimita a janela
+e a direção da varredura, convertida explicitamente ao meio-cone de jogo.
+A instância pertence a uma ação fixa do jogador; aplica no máximo um
+impacto por entidade, apenas no intervalo atravessado por cada passo de
+simulação. Um desvio da câmera livre não altera a orientação do ator.
+Troca de equipamento, esquiva, dano e entrada em barco interrompem a ação
+pendente. O som do movimento inicia com o golpe, impacto/efeito e
+interação da espada acontecem na janela física. Consultas conservadoras do
+plano e a mesma geometria estática do Rapier bloqueiam cobertura; o motor
+não depende da malha da câmera.
+
+**Medida real:** `blade-world-rig.test.mjs` monta o modelo de produção
+(`personagens.model`, o esqueleto e a espada original em sua mão) e
+amostra 24 fases de 0,39s. A parte ativa escolhida é da fase 9/24 à 15/24
+(146,25–243,75ms). O pico do comprimento horizontal do tip nessa janela
+é 1,493m; o alcance de jogo original é 2,85m, mais o raio do alvo, com
+meio-cone 0,96rad. **Não é colisão literal da malha.** O alcance assistido
+é deliberadamente preservado para não mudar dificuldade arbitrariamente.
+A varredura opcional `strictBladeContacts` testa amostras axiais da
+lâmina de mundo contra cilindros verticais e pode encaminhar contatos
+a uma consulta de cenário; é aproximação discreta limitada a 128
+subdivisões, não solução contínua de triângulos. No mesmo teste físico
+de pose, atinge um alvo ereto próximo, mas não o alvo baixo nem o alvo
+a 2,5m. Não está ativada no jogo; trocar para alcance literal requer
+decisão de balanceamento/pose para bichos baixos.
+
+A interface de teste espera a ação visível terminar antes de trocar
+slot e defende golpe anunciado; não há espera artificial no motor.
+As três jornadas reais continuam exigindo todas as fases, assinaturas,
+ondas, missões e oito saídas. A prova do Chrome permanece gate separado
+de revisão. Nenhuma mudança de câmera, áudio ou outros jogos nesta fatia.
+
+O cenário adicional `sword-contact-browser.mjs` roda no modo livre de teste
+após todas as verificações anteriores de Chrome. Prepara um alvo e uma
+parede descartáveis, usa clique real do canvas e deixa o loop nativo avançar
+a janela. A prova exige HP intacto no clique, exatamente um impacto de 34
+dentro da janela nas duas câmeras e nenhum impacto pela parede estática.
+O mesmo cenário em Node usa o jogo/cápsula reais; Chrome é necessário para
+confirmar o caminho de entrada e apresentação, não substituído por Node.

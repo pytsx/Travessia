@@ -1,4 +1,4 @@
-import { strike } from './prova.mjs'
+import { strike, finishSword } from './prova.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/jogo.js'
@@ -52,12 +52,14 @@ test('Uma corrente exige Geada seguida de espada antes do degelo', () => {
   Object.assign(g.p, { x: o.x, z: o.z })
   g.action('use')
   strike(g, 'sword')
+  finishSword(g)
   assert.ok(!o.taken)
   strike(g, 'ice')
   assert.ok(o.brittle > 0)
   g.time += 7
   g.p.wait = 0
   strike(g, 'sword')
+  finishSword(g)
   assert.ok(!o.taken)
   perform(g)
   assert.ok(o.taken)

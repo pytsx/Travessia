@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/jogo.js'
 import { fresh } from '../src/memoria.js'
+import { finishSword } from './prova.mjs'
 import { slots } from '../src/dons.js'
 import { preparePower, releasePower, tactics } from '../src/sombras.js'
 
@@ -158,9 +159,10 @@ test('O catálogo de efeitos do gameSpec executa golpes, dons, combinações e r
   g.equip('heal');g.action('primary')
   assert.equal(g.p.hp,72)
   assert.ok(events.some(e=>e.action==='restore'&&e.target===g.p))
-  g.p.wait=0;g.equip('sword'); a.z=g.p.z-2
-  g.action('primary')
-  assert.ok(events.some(e=>e.action==='sword'&&e.target===a&&e.command==='damage'))
+  const freshTarget=add(g,2);freshTarget.stun=1
+  g.p.wait=0;g.equip('sword')
+  g.action('primary');finishSword(g)
+  assert.ok(events.some(e=>e.action==='sword'&&e.target===freshTarget&&e.command==='damage'))
   const before=g.effects
   g.load(0)
   assert.notEqual(g.effects,before,'new visit owns a new effect registry')
