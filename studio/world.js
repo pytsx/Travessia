@@ -2,17 +2,31 @@ import { castDisc, defineGame, generateWorld } from '@travessia/engine'
 import { rigidStep, rigidWorld } from '@travessia/engine/rigid-bodies'
 
 export const extent = 32
+// Profiles are authored data, not abilities from any registered game.
+export const studioMovementProfiles=Object.freeze({
+  action:Object.freeze({walk:4.75,sprint:7.35,dash:Object.freeze({speed:18,duration:.2,recovery:.5})}),
+  explore:Object.freeze({walk:2.35,sprint:5.4,dash:null}),
+})
+export const defaultMovementProfile='action'
+export function movementProfile(id=defaultMovementProfile){
+  if(!Object.hasOwn(studioMovementProfiles,id))throw Error('Perfil de movimento inválido.')
+  return studioMovementProfiles[id]
+}
 export const studioSpec = defineGame({
   apiVersion: 1, id: 'travessia-studio',
   world: { generator: 'terrain', size: [extent * 2, extent * 2], resolution: 128, biome: 'studio',
     seed: 42, weather: 'clear', hour: 10 },
   character: { rig: 'humanoid', model: 'man', motion: 'ground', outfit: 'standard',
     radius: 0.36, height: 1.8, maxStep: 0.28, acceleration: 9.81, jumpSpeed: 5.2 },
+  input:{doubleTap:{windowMs:250,bindings:{
+    KeyW:{action:'dash',direction:[0,1]},KeyA:{action:'dash',direction:[-1,0]},
+    KeyS:{action:'dash',direction:[0,-1]},KeyD:{action:'dash',direction:[1,0]},
+  }}},
   actions: ['idle', 'walk', 'run', 'talk', 'interact', 'pickup', 'push', 'sit-idle', 'dance'],
   camera: { distance: 4.65, response: 8, fov: 60, shoulder: 0.64 },
   visuals: { far: 180, exposure: 1, quality: 1 },
   assets: { standard: { kind: 'outfit', coat: 0x386586, trousers: 0x313746, skin: 0xbf9277, shoes: 0x211f23 } },
-  rules: { walk: 2.35, sprint: 5.4 }, quests: [], budgets: { voices: 8, particles: 100 },
+  rules: { walk: studioMovementProfiles.action.walk, sprint: studioMovementProfiles.action.sprint }, quests: [], budgets: { voices: 8, particles: 100 },
 })
 export const actorSpec = defineGame({
   ...studioSpec, character: { ...studioSpec.character, motion: 'actions' },
@@ -30,6 +44,7 @@ export const blank = () => ({
   version: 1,
   world: 'travessia-studio',
   relief: 'flat',
+  movementProfile:defaultMovementProfile,
   seed: 42,
   amplitude: 3,
   entities: [],
@@ -40,6 +55,7 @@ export function validate(doc) {
     doc?.version !== 1 ||
     doc.world !== 'travessia-studio' ||
     (doc.model !== undefined && !['man', 'woman'].includes(doc.model)) ||
+    (doc.movementProfile !== undefined && (typeof doc.movementProfile!=='string'||!Object.hasOwn(studioMovementProfiles,doc.movementProfile))) ||
     !['flat', 'hills'].includes(doc.relief) ||
     !Number.isInteger(doc.seed) ||
     !number(doc.seed, 0, 2147483647) ||

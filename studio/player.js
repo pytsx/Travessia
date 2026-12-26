@@ -1,45 +1,47 @@
-import { studioSpec } from './world.js'
+import { studioSpec, movementProfile } from './world.js'
+import { studioMotion } from './player-motion.js'
 import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
 import {
   blocked,
   spawnCharacter,
-  locomotion,
   rotateView,
-  terrainPace,
+  keyboardDoubleTap,
+  browserShortcut,
 } from '@travessia/engine'
 
 const movement = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight'])
 
 export function studioPlayer(canvas, { fire, leave, camera }) {
   const keys = new Set()
-  let body, physics,
+  const taps=keyboardDoubleTap(studioSpec.input.doubleTap)
+  let body, physics, motion,
     dragging = false,
     jump = false
   const clear = () => {
-    keys.clear()
+    keys.clear();taps.reset();motion?.clear(body)
     jump = false
     dragging = false
   }
+  const focused=()=>document.activeElement===canvas||document.pointerLockElement===canvas
   function key(event, pressed) {
-    if (!body || !movement.has(event.code)) return
-    if (pressed && document.activeElement !== canvas && document.pointerLockElement !== canvas)
-      return
-    if (event.code === 'Space' && pressed && !event.repeat) jump = true
-    if (pressed) keys.add(event.code)
-    else keys.delete(event.code)
-    if (document.activeElement === canvas) event.preventDefault()
+    if(!body)return
+    if(!pressed){keys.delete(event.code);taps.keyup(event);return}
+    if(browserShortcut(event)){clear();return}
+    if(!movement.has(event.code)||!focused())return
+    if(event.code==='Space'&&!event.repeat)jump=true
+    const gesture=taps.keydown(event)
+    if(gesture?.action==='dash')motion.request(gesture.direction)
+    keys.add(event.code);event.preventDefault()
   }
   window.addEventListener('keydown', (event) => {
-    if (body && event.code === 'Escape') {
-      event.preventDefault()
-      leave()
-    } else if (body && event.code === 'KeyV' && !event.repeat && document.activeElement === canvas)
-      camera()
-    else key(event, true)
+    if(body&&event.code==='Escape'&&!event.repeat){event.preventDefault();leave()}
+    else if(body&&event.code==='KeyV'&&!event.repeat&&focused()&&!browserShortcut(event)){event.preventDefault();camera()}
+    else key(event,true)
   })
   window.addEventListener('keyup', (event) => key(event, false))
   window.addEventListener('blur', clear)
   canvas.addEventListener('blur', clear)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()})
   document.addEventListener('pointerlockchange', () => {
     if (body && document.pointerLockElement !== canvas) clear()
   })
@@ -63,8 +65,11 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
     get body() {
       return body
     },
+    get stats(){return motion?.stats},
     async prepare() { await prepareCharacters() },
-    enter(obstacles, field) {
+    enter(obstacles, field, profileId) {
+      clear()
+      motion=studioMotion(movementProfile(profileId))
       physics?.dispose()
       physics = characterController(studioSpec, field, { splitSupport: false })
       physics.sync(obstacles)
@@ -76,8 +81,8 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
     exit() {
       physics?.dispose()
       physics = undefined
-      body = undefined
       clear()
+      body = motion = undefined
       if (document.pointerLockElement === canvas) document.exitPointerLock()
     },
     step(dt, sim, field) {
@@ -85,11 +90,8 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       const x = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
       const z = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
       const fast = keys.has('ShiftLeft') || keys.has('ShiftRight')
-      locomotion(body, x, z, (fast ? studioSpec.rules.sprint : studioSpec.rules.walk) * terrainPace(body, field, x, z), dt, {
-        air: body.grounded === false,
-      })
       physics.sync(sim.colliders())
-      physics.step(body, dt, { jump, onContact: sim.push })
+      motion.step(body,dt,{x,z,fast,jump},field,physics,sim.push)
       jump = false
     },
   }
