@@ -44,7 +44,22 @@ try {
   await wait(() => lab.audio.played.recorded > 0 && document.querySelector('#loading').hidden)
   await key('Space')
   await playing()
-  await wait(() => lab.audio.played.dynamic > 0)
+  try {
+    await wait(() => lab.audio.played.dynamic > 0)
+  } catch (error) {
+    // Keep the original 90s condition. Surface the actual failure phase,
+    // without dumping the voice payload, raw audio or player text.
+    const state = await page.evaluate(() => ({
+      mode: lab.game?.mode, entered: lab.game?.entered, time: lab.game?.time,
+      recorded: lab.audio.played.recorded, dynamic: lab.audio.played.dynamic,
+      speaking: lab.audio.speaking, token: lab.audio.token,
+      context: lab.audio.ctx?.state, synthesis: lab.audio.synthesis,
+      captionVisible: !document.querySelector('#sub').hidden,
+      namedCaption: document.querySelector('#sub').textContent.includes('Lívia'),
+    })).catch(() => ({ unavailable: true }))
+    console.error('Diagnóstico da fala dinâmica offline:', state, issues.slice(0, 8))
+    throw error
+  }
   assert.match(await page.locator('#sub').textContent(), /Lívia/)
   const state = await page.evaluate(() => [lab.game.p.pitch, lab.audio.current.buffer.duration])
   assert.ok(Math.abs(state[0]) < 0.2, 'Câmera desviou ao capturar cursor')

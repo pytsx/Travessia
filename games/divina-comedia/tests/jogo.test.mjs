@@ -182,3 +182,24 @@ test('O guarda investiga som sem enxergar através da cobertura e retoma a patru
   g.ai(1 / 60)
   assert.equal(guard.awake, false)
 })
+
+test('A campanha orientada a dados solicita uma única chegada com o nome após a abertura', async () => {
+  const { gameSpec } = await import('../game.js')
+  const { createLoop, gameSystems } = await import('@travessia/engine')
+  for (const seed of [0, 1, 234890, 0xffffffff]) {
+    const data = fresh('Lívia')
+    Object.assign(data, { origin: 'pull', seeds: { 0: seed } })
+    const spoken = []
+    const game = new Game(data, (type, payload) => { if (type === 'say') spoken.push(payload.line) })
+    let loop
+    try {
+      await game.prepareMotion()
+      game.mode = 'play' // same transition as endFilm
+      loop = createLoop({ apiVersion: 1, prepare: () => true, render() {},
+        systems: gameSystems(gameSpec, { adventure: { apiVersion: 1, step(dt) { game.tick(dt, {}); return true } } }),
+      })
+      for (let frame = 0; frame < 20; frame++) loop(frame * 1000 / 60)
+      assert.equal(spoken.filter(line => line.includes('Lívia')).length, 1)
+    } finally { loop?.dispose(); game.disposeMotion() }
+  }
+})
