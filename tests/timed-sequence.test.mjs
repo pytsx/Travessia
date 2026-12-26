@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {TimedSequence,createLoop} from '@travessia/engine'
-import {createRankSequence,rankChange,rankFrame,rankPreviewActor,rankDuration,createRankInputGate} from '../games/divina-comedia/src/rank-vignette.js'
+import {createRankSequence,rankChange,rankFrame,rankPreviewActor,rankDuration,createRankInputGate,createRankPresentationClock} from '../games/divina-comedia/src/rank-vignette.js'
 
 test('bounded independent sequence owns one active sample, caps elapsed and supports skip/cancel',()=>{
  const q=new TimedSequence({duration:.3,maxDelta:.1,capacity:2})
@@ -40,4 +40,12 @@ test('held primary/secondary cannot rearm after rank scene until both are releas
  const gate=createRankInputGate();assert.equal(gate.sample(true,false).primary,true);gate.block();
  for(const [a,b] of [[true,true],[false,true],[true,false]])assert.deepEqual(gate.sample(a,b),{blocked:true,primary:false,secondary:false});
  assert.deepEqual(gate.sample(false,false),{blocked:false,primary:false,secondary:false});assert.equal(gate.sample(false,true).secondary,true)
+})
+
+test('cinematic samples monotonic RAF elapsed independently of capped physics dt; hidden gaps reset',()=>{
+  const clock=createRankPresentationClock(),q=createRankSequence();q.enqueue({id:'ice',variant:'hold'});q.begin()
+  clock.reset(100);assert.equal(clock.sample(350),.25);assert.equal(q.advance(.25).elapsed,.24)
+  assert.ok(Math.abs(q.advance(clock.sample(450)).elapsed-.34)<1e-12)
+  clock.reset();assert.equal(clock.sample(12000),0);assert.ok(Math.abs(q.advance(0).elapsed-.34)<1e-12)
+  assert.ok(Math.abs(q.advance(clock.sample(12016)).elapsed-.356)<1e-12)
 })

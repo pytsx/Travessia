@@ -4,7 +4,18 @@ export const rankDuration=2.45
 const clamp=x=>Math.max(0,Math.min(1,x))
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x)}
 const SOURCE_CAST_SECONDS=.46,POSE_RATE=.65
-export const createRankSequence=()=>new TimedSequence({duration:rankDuration,maxDelta:.12,capacity:8})
+export const createRankSequence=()=>new TimedSequence({duration:rankDuration,maxDelta:.24,capacity:8})
+// The cinematic does not inherit the physics frame's 120ms truncation:
+// slow renderers still present bounded gesture samples from real elapsed time.
+export function createRankPresentationClock(){
+  let previous=null
+  return {reset(now=null){previous=now},sample(now){
+    if(!Number.isFinite(now))return 0
+    const dt=previous==null?0:Math.max(0,(now-previous)/1000)
+    previous=now
+    return dt
+  }}
+}
 export function rankChange(data,gifts){
   if(!data||typeof data.id!=='string'||!Object.hasOwn(gifts,data.id)||!Number.isInteger(data.from)||!Number.isInteger(data.to)||data.from<1||data.to!==data.from+1||data.to>3)return null
   const gift=gifts[data.id]
