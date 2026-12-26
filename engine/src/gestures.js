@@ -263,8 +263,10 @@ export function playerGestures(bones, clips) {
       wrist.quaternion.slerp(rotation, gain)
       // Camera-local low carry. Rotate the intact joint chain (not the
       // wrist or sword socket), preserving actual grip and limb proportions.
-      if (first && right && presentation?.carry > 0)
-        rotateTorso(arm, .84 * presentation.carry, -.88 * presentation.carry)
+      if (first && presentation) {
+        const carry=right?(presentation.carry ?? 0):0, lag=presentation.lag?.[side]
+        rotateTorso(arm,.84*carry+(lag?.pitch ?? 0),-.88*carry+(lag?.yaw ?? 0))
+      }
     }
   }
 }
