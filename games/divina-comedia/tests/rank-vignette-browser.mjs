@@ -66,7 +66,9 @@ export async function checkRankVignette(page,out='dist/rank-vignette'){
     }
     view.draw=function(...args){
       const result=draw.apply(this,args)
-      if(finished&&captures.length===3&&!lab.rankQueued)capture('04-resumed')
+      // A prepared visual frame may arrive before the fixed-step accumulator
+      // contains one tick after pause; capture the actual resumed tick only.
+      if(finished&&captures.length===3&&!lab.rankQueued&&g.time>captures[0].state.time)capture('04-resumed')
       if(finished&&captures.length===4&&!lab.rankQueued&&g.data.spells===spells+2&&view.cast.hero.pose.castRank===2&&view.cast.hero.pose.cast>0)capture('05-rank2-gameplay')
       return result
     }
