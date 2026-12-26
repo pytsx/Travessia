@@ -7,10 +7,13 @@
   ],
   "scripts": {
     "build": "node tools/build.mjs",
+    "build:divina": "node tools/build.mjs divina-comedia",
     "test": "node --import ./tools/test-physics.mjs --test tests/*.test.mjs games/*/tests/*.test.mjs",
+    "test:divina": "node --import ./tools/test-physics.mjs --test tests/*.test.mjs games/divina-comedia/tests/*.test.mjs",
     "stress:magia": "node tools/build.mjs --test divina-comedia && node tools/benchmark-magic.mjs",
     "reference": "node tools/reference.mjs",
-    "e2e": "node tools/browser.mjs"
+    "e2e": "node tools/browser.mjs",
+    "e2e:divina": "node tools/browser.mjs divina-comedia"
   },
   "devDependencies": {
     "@dimforge/rapier3d-compat": "0.19.3",

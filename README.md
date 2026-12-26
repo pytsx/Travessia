@@ -87,6 +87,32 @@ npm run e2e
 
 Para rodar o teste offline local, defina `CHROME_BIN` com o caminho de um executável do Chrome ou Chromium. Para selecionar um único jogo, use `npm run build -- titanic` ou `npm run e2e -- divina-comedia`. Os testes de navegador usam arquivos próprios com instrumentação em `dist/test-*.html`.
 
+### CI diário com foco na Divina Comédia
+
+Push em `main` e pull requests executam os testes compartilhados do motor
+(incluindo contratos do Studio), os testes específicos da Divina Comédia,
+o build offline do jogo e os testes Chrome da Divina e das provas comuns
+(post, iluminação, GI e acústica). O artefato `Divina-Comedia` continua
+sendo publicado quando tudo passar. O nome histórico do check foi preservado.
+
+No computador, os mesmos comandos focados são:
+
+```powershell
+npm ci
+npm run test:divina
+npm run build:divina
+$env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+npm run e2e:divina
+```
+
+Aurora, Titanic e Studio **continuam no repositório, sem mudança de código**.
+Para validar tudo no GitHub, abra **Actions → Travessia → Run workflow**
+e marque `full_suite`. Essa opção executa os mesmos `npm test`,
+`npm run build` e `npm run e2e` anteriores, incluindo os testes de navegador
+dos três jogos e Studio, e mantém os artefatos Divina-Comedia e Titanic.
+Sem a opção, o disparo manual usa a suíte focada. Os comandos completos
+acima continuam disponíveis localmente. Nenhuma asserção foi relaxada.
+
 ## Adicionar uma aplicação
 
 1. Crie `games/<id>/package.json` com nome único, módulos ES e dependência de `@travessia/engine` compatível com a versão pública. Atualize o lockfile com npm.

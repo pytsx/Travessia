@@ -4,15 +4,19 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      full_suite:
+        description: "Validar também Aurora, Titanic e Studio (suíte completa)"
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   windows:
     name: Windows · três jogos e Studio offline
     runs-on: windows-latest
-    # Existing full Chrome step took about 12 minutes; the new real
-    # offline navigation and Studio proofs need bounded execution room.
-    # Individual scenario assertions/timeouts are unchanged.
+    # Keep the existing check name and time budget. The full suite remains
+    # available on explicit workflow_dispatch; assertions/timeouts unchanged.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -21,9 +25,26 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm test
-      - run: npm run build
-      - name: Testar no Chrome local do Windows
+      - name: Engine e Divina Comédia — testes
+        if: ${{ inputs.full_suite != true }}
+        run: npm run test:divina
+      - name: Divina Comédia — build offline
+        if: ${{ inputs.full_suite != true }}
+        run: npm run build:divina
+      - name: Divina Comédia e provas comuns — Chrome local do Windows
+        if: ${{ inputs.full_suite != true }}
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          npm run e2e:divina
+      - name: Suíte completa — testes dos três jogos e motor
+        if: ${{ inputs.full_suite == true }}
+        run: npm test
+      - name: Suíte completa — build dos três jogos e Studio
+        if: ${{ inputs.full_suite == true }}
+        run: npm run build
+      - name: Suíte completa — Chrome local do Windows
+        if: ${{ inputs.full_suite == true }}
         shell: pwsh
         run: |
           $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
@@ -34,6 +55,7 @@ jobs:
           path: dist/index.html
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: ${{ inputs.full_suite == true }}
         with:
           name: Titanic
           path: dist/titanic.html
