@@ -309,6 +309,50 @@ test('Troca de câmera antes e depois do impacto não altera custo, alvo ou dano
     else assert.equal(world.at(-1)[0],500,'wall must block projectile')
   }
 })
+test('Brasa no declive mantém ambos cotovelos no plano anatômico até retornar ao repouso', () => {
+  const dt=1/60, stats=[]
+  for (const held of [false,true]) for (const pitch of [-.65,0,.65]) {
+    const g=new Game({...fresh('Prova anatômica',true),seeds:{0:234890}})
+    g.friends=[];g.mobs=[];g.mode='play';g.p.pitch=pitch;g.p.yaw=0
+    g.equip('fire')
+    const a=actor(0,{i:0,height:(x,z)=>.34*x+.25*z},true),view=a.createViewmodel()
+    view.resize(16/9)
+    const previous=new Map(),lengths=new Map()
+    let maxJump=0,maxLateral=0,minFlex=1,activeFrames=0,frame=0
+    function advance(input={},measure=false) {
+      g.tick(dt,input);Object.assign(a.m,g.p);a.run(dt,false,frame++%24>=12)
+      if(g.p.charge>0||g.p.cast>0)activeFrames++
+      for(const [label,bones] of [['world',a.bones],['eye',view.bones]])for(const side of ['r','l']){
+        const key=label+side,chain=['upperarm_','lowerarm_','hand_'].map(name=>bones[name+side])
+        const p=chain.map(b=>b.getWorldPosition(new T.Vector3())),q=chain.map(b=>b.quaternion.clone())
+        const limb=[p[0].distanceTo(p[1]),p[1].distanceTo(p[2])]
+        if(!lengths.has(key))lengths.set(key,limb)
+        assert.ok(limb.every((value,i)=>Math.abs(value-lengths.get(key)[i])<1e-5),'bone length')
+        if(measure&&previous.has(key)){
+          maxJump=Math.max(maxJump,...q.map((value,i)=>value.angleTo(previous.get(key)[i])))
+          if(g.p.cast>0||g.p.charge>0){
+            const flex=p[2].clone().sub(p[1]).normalize().applyQuaternion(chain[0].getWorldQuaternion(new T.Quaternion()).invert())
+            minFlex=Math.min(minFlex,flex.z);maxLateral=Math.max(maxLateral,Math.abs(flex.x))
+          }
+        }
+        previous.set(key,q)
+      }
+    }
+    for(let i=0;i<60;i++)advance()
+    const mana=g.p.mana,spells=g.data.spells
+    if(held){for(let i=0;i<60;i++)advance({secondary:true},true)}
+    else g.action('primary')
+    for(let i=0;i<65;i++)advance({},true)
+    assert.equal(g.data.spells,spells+1,'one accepted real cast')
+    assert.ok(g.p.mana<mana&&activeFrames>12,'real cost and animation')
+    assert.ok(minFlex>.2&&maxLateral<.45,JSON.stringify({held,pitch,minFlex,maxLateral}))
+    assert.ok(maxJump<.65,JSON.stringify({held,pitch,maxJump}))
+    assert.ok(g.p.cast<=0&&g.p.charge===0)
+    stats.push({held,pitch,minFlex,maxLateral,maxJump})
+    view.dispose();g.disposeMotion()
+  }
+  console.log('Brasa cast/recover joint bounds',JSON.stringify(stats))
+})
 test('A guarda sobe e desce gradualmente', () => {
   const { m, run, bones } = actor(0, { i: 0, height: () => 0 }, true)
   const hand = () => bones.hand_r.getWorldPosition(new T.Vector3())
