@@ -275,6 +275,8 @@ export class Game {
   tether(target, kind = 'pull', origin = null) {
     const link = {
       origin: origin ? { x: origin.x, y: this.eye(origin) - 0.3, z: origin.z } : null,
+      // Presentation identity only; coordinates/time remain the actual hit.
+      targetId: target.id,
       x: target.x,
       z: target.z,
       y: ground(this.field, target.x, target.z) + 1.45,

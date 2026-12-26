@@ -1,4 +1,5 @@
 import { gameSpec } from '../game.js'
+import { spellPresentation, spellActionHands } from './spell-presentation.js'
 import * as T from '@travessia/engine/three'
 import { vambrace } from './ourivesaria.js'
 import { group, PI } from './arte.js'
@@ -70,7 +71,8 @@ function motion(rig, m, region, shadows) {
       gaze:{yaw:heading-(m.lookYaw??m.yaw??PI),pitch:m.lookPitch??m.pitch??0},
       gesture:player?{
         armed:!m.equipped||m.equipped==='sword',
-        magic:!!m.equipped&&m.equipped!=='sword',charge:m.charge||0,swap:(m.switchTime||0)/0.24,
+        magic:!!m.equipped&&m.equipped!=='sword',charge:m.charge||0,
+        actionHands:spellActionHands(),handInteraction:spellPresentation(m.cast>0?m.castKind:m.equipped),heavy:!!m.heavy,swap:(m.switchTime||0)/0.24,
         guard:!!m.shield,attacking:m.swing>0,casting:m.cast>0,attackPhase:m.swing>0?1-m.swing/(m.swingDuration||0.39):0,
         castPhase:m.cast>0?1-m.cast/(m.castDuration||0.46):0,pitch:m.pitch,yaw:heading-(m.yaw??PI),
       }:null,

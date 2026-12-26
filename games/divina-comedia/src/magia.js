@@ -1,3 +1,6 @@
+import { handInteractionPhase, handInteractionAnchor } from '@travessia/engine/spell-hands'
+import { spellPresentation, spellActionHands } from './spell-presentation.js'
+import { spellHandEffects, pullLinkEndpoint } from './spell-hand-effects.js'
 import { gameSpec } from '../game.js'
 import { streakBatch } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
@@ -25,14 +28,17 @@ const vector = () => new T.Vector3()
 export function magicEffects(scene, hero, quality, viewmodel) {
   const batch = streakBatch(gameSpec.budgets.particles * (quality + 1))
   const overlay = viewmodel ? streakBatch(480) : null
+  const pilotHands=spellActionHands()
+  const overlayMagicLight=pilotHands&&viewmodel?new T.PointLight(0xffffff,0,.72,2):null
+  if(overlayMagicLight)viewmodel.scene.add(overlayMagicLight)
   if (overlay) { overlay.mesh.renderOrder = 4; viewmodel.scene.add(overlay.mesh) }
   let { point, segment } = batch
   batch.mesh.name = 'Centelhas'
   batch.mesh.renderOrder = 4
   scene.add(batch.mesh)
-  const palm = hero.getObjectByName('Chama'),
+  const palm = hero.getObjectByName('Chama'), supportPalm = hero.getObjectByName('Chama suporte'),
     blade = hero.getObjectByName('Espada do peregrino')
-  const eyePalm = viewmodel?.root.getObjectByName('Chama'),
+  const eyePalm = viewmodel?.root.getObjectByName('Chama'), eyeSupport = viewmodel?.root.getObjectByName('Chama suporte'),
     eyeBlade = viewmodel?.root.getObjectByName('Espada do peregrino')
   let eyeMode = false
   // One moving light for the nearest bolt or impact, independent of population.
@@ -45,7 +51,8 @@ export function magicEffects(scene, hero, quality, viewmodel) {
     axis = vector(),
     side = vector(),
     up = vector()
-  const hand = vector(),
+  const accents=spellHandEffects(), secondHand = vector(),
+    hand = vector(),
     tail = vector()
   const trail = Array.from({ length: 10 }, () => ({ outer: vector(), inner: vector(), age: 1 }))
   const sparks = Array.from({ length: [260, 520, 920][quality] }, () => ({
@@ -196,7 +203,7 @@ export function magicEffects(scene, hero, quality, viewmodel) {
       }
     }
   }
-  function weapon(g, camera, t, dt, palm, blade) {
+  function weapon(g, camera, t, dt, palm, blade, supportPalm) {
     const player = g.p
     if (!player.hp || !hero.parent) {
       for (const sample of trail) sample.age = 1
@@ -206,9 +213,35 @@ export function magicEffects(scene, hero, quality, viewmodel) {
     const u = casting ? 1 - player.cast / player.castDuration : 0
     const charge = player.charge || Math.sin(Math.PI * u) * (player.heavy ? 1.55 : 1)
     const c = (casting && palette[player.castKind]) || palette[player.equipped] || fire
-    hand.setFromMatrixPosition(palm.matrixWorld)
+    // Both sockets are physical slots. The game selects a dominant magic
+    // hand only in the pilot; weapon grip remains its existing right slot.
+    const primary=pilotHands&&player.equipped!=='sword'?pilotHands.magic:'l'
+    const chosenPalm=primary==='r'&&supportPalm?supportPalm:palm
+    const otherPalm=primary==='r'?palm:supportPalm
+    hand.setFromMatrixPosition(chosenPalm.matrixWorld)
     center.copy(hand)
-    if (player.equipped !== 'sword') {
+    const kind=casting?player.castKind:player.equipped
+    const profile=spellPresentation(kind)
+    const interaction=handInteractionPhase({handInteraction:profile,
+      magic:player.equipped!=='sword',armed:player.equipped==='sword',charge:player.charge||0,
+      castPhase:u,casting,heavy:!!player.heavy})
+    // A pilot profile owns the whole hand effect. Do not overdraw the
+    // legacy decorative rings/crest on top of its directional interaction.
+    let personalized=false
+    if(profile && otherPalm && player.equipped!=='sword'){
+      secondHand.setFromMatrixPosition(otherPalm.matrixWorld)
+      const palms=primary==='r'?{r:hand,l:secondHand}:{l:hand,r:secondHand}
+      handInteractionAnchor(interaction,palms,center)
+      personalized=accents.draw(kind,{state:interaction,palms,sockets:{l:palm,r:supportPalm},primary,
+        anchor:center,t,point,segment})
+      // One small reusable practical light on the viewmodel material gives
+      // the glow a local response without creating new world lights.
+      if(overlayMagicLight&&palm===eyePalm&&interaction){
+        overlayMagicLight.position.copy(center);overlayMagicLight.color.copy(c)
+        overlayMagicLight.intensity=(kind==='fire'?(interaction.charging?.10:0):kind==='ice'?.065:.035)*interaction.gain
+      }
+    }
+    if (player.equipped !== 'sword' && !personalized) {
       point(hand, 0.061 + 0.045 * charge, c, 0.68)
       point(hand, 0.017 + 0.019 * charge, white, 1)
       point(hand, 0.126 + 0.09 * charge, c, 0.22)
@@ -249,12 +282,13 @@ export function magicEffects(scene, hero, quality, viewmodel) {
         }
       }
     }
-    guard = T.MathUtils.damp(guard, Number(player.shield), 20, dt)
+    if(pilotHands && player.equipped!=='sword'){guard=0;for(const sample of trail)sample.age=1}
+    else guard = T.MathUtils.damp(guard, Number(player.shield), 20, dt)
     if (guard > 0.015) {
       center.set(0, 0.1, 0.046).applyMatrix4(blade.matrixWorld)
       crest(camera, 0.21 * guard, ice, t * 0.72, 0.8 * guard)
     }
-    const strike = player.swing > 0 ? 1 - player.swing / player.swingDuration : 0
+    const strike = player.swing > 0 && (!pilotHands || player.equipped==='sword') ? 1 - player.swing / player.swingDuration : 0
     for (const sample of trail) sample.age += dt
     if (strike > 0.22 && strike < 0.75 && dt > 0) {
       cut = (cut + 1) % trail.length
@@ -318,11 +352,12 @@ export function magicEffects(scene, hero, quality, viewmodel) {
   }
   return {
     stats: batch.stats,
-    dispose() { if (overlay) {overlay.mesh.removeFromParent(); overlay.mesh.geometry.dispose(); overlay.mesh.material.dispose()} },
+    dispose() { overlayMagicLight?.removeFromParent(); if (overlay) {overlay.mesh.removeFromParent(); overlay.mesh.geometry.dispose(); overlay.mesh.material.dispose()} },
     reset() {
       for (const s of sparks) s.life = 0
       for (const p of pulses) p.life = 0
       novaTime = guard = light.intensity = 0
+      if(overlayMagicLight)overlayMagicLight.intensity=0
       for (const sample of trail) sample.age = 1
       batch.begin()
       batch.end()
@@ -358,6 +393,7 @@ export function magicEffects(scene, hero, quality, viewmodel) {
     draw(g, camera, t, dt) {
       batch.begin()
       overlay?.begin()
+      if(overlayMagicLight)overlayMagicLight.intensity=0
       const first = !!(viewmodel?.active && eyePalm && eyeBlade)
       if (first !== eyeMode) {
         for (const sample of trail) sample.age = 1
@@ -365,14 +401,14 @@ export function magicEffects(scene, hero, quality, viewmodel) {
       }
       if (first) {
         ({point, segment} = overlay)
-        weapon(g, viewmodel.camera, t, dt, eyePalm, eyeBlade)
+        weapon(g, viewmodel.camera, t, dt, eyePalm, eyeBlade, eyeSupport)
         // Projection only: effects originate on the visible palm. The actual
         // projectile and hit coordinates still come from the simulation.
         hand.project(viewmodel.camera).unproject(camera)
         overlay.end()
         ;({point, segment} = batch)
       } else {
-        weapon(g, camera, t, dt, palm, blade)
+        weapon(g, camera, t, dt, palm, blade, supportPalm)
         overlay?.end()
       }
       for (const link of g.links)
@@ -381,6 +417,10 @@ export function magicEffects(scene, hero, quality, viewmodel) {
           const color = palette[link.kind]
           tail.copy(link)
           const start = link.origin || hand
+          if(spellPresentation('pull') && pullLinkEndpoint(link,g.mobs,m=>g.eye(m),tail)){
+            accents.tether({start,end:tail,time:g.time,until:link.until,t,point,segment})
+            continue
+          }
           if (link.kind === 'bolt') {
             a.copy(start)
             for (let i = 1; i <= 18; i++) {
@@ -469,7 +509,15 @@ export function magicEffects(scene, hero, quality, viewmodel) {
       let nearest = Infinity
       light.intensity = 0
       if (g.p.charge > 0) {
-        light.position.setFromMatrixPosition(palm.matrixWorld)
+        const primary=pilotHands?.magic==='r'&&supportPalm?'r':'l'
+        light.position.setFromMatrixPosition((primary==='r'?supportPalm:palm).matrixWorld)
+        const profile=spellPresentation(g.p.equipped)
+        if(profile && supportPalm){
+          const state=handInteractionPhase({handInteraction:profile,magic:true,charge:g.p.charge})
+          secondHand.setFromMatrixPosition((primary==='r'?palm:supportPalm).matrixWorld)
+          const palms=primary==='r'?{r:light.position,l:secondHand}:{l:light.position,r:secondHand}
+          handInteractionAnchor(state,palms,light.position)
+        }
         light.color.copy(palette[g.p.equipped])
         light.intensity = 2 * g.p.charge
       }

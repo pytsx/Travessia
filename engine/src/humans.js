@@ -1,3 +1,4 @@
+import { resolveActionHands } from './spell-hands.js'
 import * as T from 'three'
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import male from '../assets/humano-m.gz'
@@ -514,13 +515,15 @@ export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback
   let initialized = false
   function choreograph(dt,gait,input,body) {
     const { armed, magic, guard, charge=0, attacking, casting, attackPhase=0, castPhase=0, swap=0 } = input ?? {}
+    const slots=resolveActionHands(input?.actionHands), shared=slots.weapon===slots.magic
     const {move,sprint,stride,pitch,yaw} = locomotion.update(dt,body,gait,input?.pitch ?? 0)
     let swordPassive = false
     for(const side of ['l','r']) {
-      const right=side==='r', holding=right?armed:magic
-      const attack=right?attackPhase:castPhase
+      const right=side==='r', weaponSlot=side===slots.weapon,magicSlot=side===slots.magic
+      const holding=(weaponSlot&&armed)||(magicSlot&&magic&&!armed)
+      const attack=shared?(armed&&weaponSlot?attackPhase:magic&&!armed&&magicSlot?castPhase:0):(weaponSlot?attackPhase:castPhase)
       const interaction=input?.handInteraction?.activeHands?.includes(side) && magic && (charge>0||casting||castPhase>0)
-      const acting=interaction || attack>0 || (right?guard||attacking:charge>0||casting)
+      const acting=interaction || attack>0 || (shared?((armed&&weaponSlot&&(guard||attacking))||(magic&&!armed&&magicSlot&&(charge>0||casting))):(weaponSlot?guard||attacking:charge>0||casting))
       const signedStride=right?-stride:stride
       const peek=T.MathUtils.smoothstep(signedStride,.78,1)
       const idle=holding ? .76 : .12
@@ -537,7 +540,7 @@ export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback
       const passive=!(acting||equipping)
       lag.pitch=T.MathUtils.damp(lag.pitch,passive?pitch:0,passive?14:38,Math.max(0,dt))
       lag.yaw=T.MathUtils.damp(lag.yaw,passive?yaw:0,passive?14:38,Math.max(0,dt))
-      if(right) swordPassive=armed&&passive
+      if(weaponSlot) swordPassive=armed&&passive
     }
     // Low carry progresses continuously from walk to sprint, keeping the
     // socket and anatomical chain untouched. Active gestures win first.
