@@ -17,3 +17,10 @@ adedf28000a0716f689b009a70314506fc62f827498f77ba852acb5610f3f3f4  Superhero_Fema
 e7fcea214ecf8855afbf910b50de6f9c7d1decfb71ca28bad8a4481452dafeb4  Superhero_Male_FullBody.gltf
 https://github.com/WaviestSun/atelier-packs/releases/download/characters-1/UAL1_Standard.glb
 69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997  UAL1_Standard.glb
+
+A biblioteca Standard também fornece os 16 clipes de contexto adicionais:
+Crouch_Idle_Loop, Crouch_Fwd_Loop, Driving_Loop, Fixing_Kneeling, Idle_Torch_Loop,
+Interact, PickUp_Table, Push_Loop, Sitting_Enter, Sitting_Idle_Loop, Sitting_Exit,
+Sitting_Talking_Loop, Walk_Formal_Loop, Dance_Loop, Roll e Hit_Head.
+O compilador usa o mesmo arquivo e SHA-256 acima; --animations-only recompila
+somente os movimentos mantendo os modelos originais.

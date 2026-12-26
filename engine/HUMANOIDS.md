@@ -44,18 +44,32 @@ manual de ossos nem movimenta a cápsula via clipe. Cada estilo conserva sua
 resposta temporal, câmera, compensação de sola e suporte móvel. Novas ações
 podem entrar na biblioteca e no estilo sem recriar o mixer ou a IK por jogo.
 
-`humanMotionCatalog` declara os 18 clipes existentes (não inclui gestos
+`humanMotionCatalog` declara os 34 clipes existentes (não inclui gestos
 procedurais como mocap independente):
 
 | Grupo | Clipes empacotados | Origem |
 | --- | --- | --- |
 | Locomoção | walk, run, back, right, left, jump, land | CMU, retarget; lateral oposto refletido |
-| Contexto terrestre | idle, talk, attack, guard, cast, prepare, death, hit | Quaternius CC0 |
+| Contexto terrestre | idle, talk, attack, guard, cast, prepare, death, hit; crouch-idle, crouch-walk, drive, kneel-work, torch, interact, pickup, push, sit-enter, sit-idle, sit-exit, sit-talk, walk-formal, dance, roll, hit-head | Quaternius CC0 |
 | Aquático | tread, swim, sit | Quaternius CC0 |
 
-Ainda não há capturas separadas de partida, parada, giro parado, corrida
-lateral/diagonal, agachamento, subida de escada, empurrar/puxar ou variedade de
-gestos sociais. Partida/parada/giro usam a síntese atual de mistura, relógio
-por distância e contatos; não foram adicionadas novas capturas nem alterados
-os arquivos empacotados. O catálogo e os testes de rig deixam a cobertura
-explícita para incorporar clipes licenciados adicionais no futuro.
+Os 16 novos clipes vêm do **mesmo** arquivo `UAL1_Standard.glb` já
+referenciado e validado por SHA-256 no compilador. Os dados dos onze clipes
+Quaternius anteriores foram comparados exatamente após a conversão; não
+mudaram. Reproduza só as animações com `node engine/tools/atores.mjs --animations-only`.
+Estas são animações CC0, não novas capturas CMU.
+
+O jogo pode declarar seu conjunto de ações, por exemplo:
+
+```js
+const pose = groundActionMotion(rig, clips, { contextual: ['interact', 'torch'] })
+pose(dt, body, { action: 'interact', progress: 0.5, grounded: true })
+pose(dt, body, { action: 'torch', loop: true, grounded: true })
+```
+
+A lista opt-in não cria ações desnecessárias por NPC. A API entrega a pose;
+agachar, rolar, sentar ou empurrar no mundo continua exigindo regras de colisão,
+input e contatos da aplicação. Não são novas mecânicas físicas por si só.
+A origem não contém clipes separados de partida, parada, giro parado, corrida
+lateral/diagonal, escada ou puxar. Partida/parada/giro continuam usando a síntese
+de mistura, relógio por distância e contatos.

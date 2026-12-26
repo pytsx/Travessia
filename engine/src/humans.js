@@ -14,7 +14,7 @@ import { upperBody, palmOffset } from './upper-body.js'
 import { playerGestures } from './gestures.js'
 import { poseLayer } from './pose-layer.js'
 export { castURI, playerGestures }
-export const aquaticActors = () => actors(water)
+export const aquaticActors = () => decodeHumanActors([male, female, water])
 async function decodeActors(buffers) {
   return Promise.all(
     buffers.map((data) =>
@@ -52,10 +52,13 @@ async function loadActors(buffers) {
   }
   return decodeActors(buffers)
 }
-export async function actors(library = land) {
-  const [man, woman, tracks, captured] = await loadActors(
-    library === land ? [male, female, library, mocap] : [male, female, library]
-  )
+export function actors(library = land) {
+  return decodeHumanActors(library === land ? [male, female, library, mocap] : [male, female, library])
+}
+// Keep the aquatic entry separate so offline Titanic never embeds the
+// growing terrestrial action library just to decode its three own clips.
+async function decodeHumanActors(buffers) {
+  const [man, woman, tracks, captured] = await loadActors(buffers)
   const makeClip = (key, [length, curves]) => new T.AnimationClip(
     key, length,
     curves.map(([name, t, v]) => name.endsWith('position')
@@ -442,9 +445,12 @@ export class FlightPose {
 
 // The catalog describes only the licensed clips already shipped. A style can
 // select a name, but must not advertise synthesized transitions as new capture.
+const baseContextual = Object.freeze(['idle', 'talk', 'attack', 'guard', 'cast', 'prepare', 'death', 'hit'])
 export const humanMotionCatalog = Object.freeze({
   locomotion: Object.freeze(['walk', 'run', 'back', 'right', 'left', 'jump', 'land']),
-  contextual: Object.freeze(['idle', 'talk', 'attack', 'guard', 'cast', 'prepare', 'death', 'hit']),
+  contextual: Object.freeze([...baseContextual,
+    'crouch-idle', 'crouch-walk', 'drive', 'kneel-work', 'torch', 'interact', 'pickup', 'push',
+    'sit-enter', 'sit-idle', 'sit-exit', 'sit-talk', 'walk-formal', 'dance', 'roll', 'hit-head']),
   aquatic: Object.freeze(['tread', 'swim', 'sit']),
 })
 
@@ -534,20 +540,28 @@ export function humanMotion({ root, bones, hands }, clips, {
 // Full-body actions and optional upper-body overlays use the same locomotion
 // and contact owner. Callers choose an action, normalized progress, gaze,
 // targets and support geometry; no gameplay state or physics is mutated here.
-export function groundActionMotion(rig, clips, { floor, scale = 1, player = false, sole = [], clock = 0 } = {}) {
+export function groundActionMotion(rig, clips, { floor, scale = 1, player = false, sole = [], clock = 0,
+  // Only allocate clips for a character's declared intent set. Existing
+  // combat actors keep their original eight contextual actions.
+  contextual = baseContextual,
+} = {}) {
   const { root, bones } = rig
-  const motion = humanMotion(rig, clips, { ground: true, floor, scale, player, secondary: true })
+  const selected = new Set(['idle', ...humanMotionCatalog.locomotion, ...contextual])
+  for (const key of selected) if (!Object.hasOwn(clips, key)) throw new RangeError('Missing action clip: ' + key)
+  const keys = Object.keys(clips).filter(key => selected.has(key))
+  const motion = humanMotion(rig, clips, { ground: true, floor, scale, player, secondary: true, keys })
   const { feet, upper, layer, gestures, actions, hands } = motion
   actions.idle.weight = 1
   root.userData.gait = motion.gait
   let expression = 1, armMotion = 0, talk = 0
   const local = new T.Matrix4(), v = new T.Vector3(), sample = new T.Vector3()
   return (dt, body, {
-    action: key = 'idle', progress = 0, walking = false, dead = false, grounded = true,
+    action: key = 'idle', progress = 0, loop = false, walking = false, dead = false, grounded = true,
     flying = false, heading = body.facing ?? body.yaw, response = 10,
     upperOverlay = false, strength = 1, gaze, gesture, grip = true,
     fall = 0, stepRise = 0, onContact,
   } = {}) => {
+    if (!Object.hasOwn(actions, key)) throw new RangeError('Unknown action for this human motion style: ' + key)
     const amount = 1 - Math.exp(-dt * response)
     clock += dt
     if (key === 'talk') talk += dt
@@ -563,7 +577,7 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
       if (id === 'land') return Math.min(duration, air.elapsed)
       if (strides.includes(id)) return gait.phase * duration
       if (id === 'idle' || id === 'guard' || id === 'talk') return (id === 'talk' ? talk : clock) % duration
-      if (id === key) return clamp(progress, 0, 1) * duration
+      if (id === key) return loop ? clock % duration : clamp(progress, 0, 1) * duration
     })
     if (!player && !dead) {
       const free = strides.reduce((sum, id) => sum + actions[id].weight, actions.idle.weight)
