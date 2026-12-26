@@ -52,6 +52,8 @@ O Eco guarda o último dom lançado com sucesso quando começa a preparar o ataq
 
 Mova o mouse para olhar em todas as direções, sem pressionar botões. Se o navegador não capturar o cursor, use as setas para continuar girando ao chegar à borda da janela. Parar o cursor interrompe o giro. No menu de opções, o perfil Leve reduz a resolução interna, Equilibrado é o padrão e Alto habilita sombras dinâmicas. Há opções de sensibilidade, campo de visão, movimento da câmera, som e dicas.
 
+O pós-processamento HDR fica ligado por padrão na Divina Comédia em dispositivos compatíveis. Use **B** durante a partida ou a opção **Pós-processamento HDR** para desligar ou religar. A escolha fica salva entre sessões. Configurações antigas não guardavam esta escolha, por isso herdam o novo padrão; preferências explícitas não são sobrescritas. Se o dispositivo não oferecer o recurso WebGL necessário, o motor usa a apresentação direta automaticamente, sem alterar sua preferência.
+
 ## Câmera e horizonte
 
 Use **V** durante a partida para alternar entre primeira e terceira pessoa. A preferência fica salva nas opções. A câmera externa acompanha o ombro direito, se aproxima ao encontrar obstáculos e pode voltar temporariamente à visão do jogador em espaços apertados. As cenas da campanha continuam com câmera dirigida.

@@ -45,6 +45,7 @@ try {
   await wait(() => lab.audio.played.recorded > 0 && document.querySelector('#loading').hidden)
   await key('Space')
   await playing()
+  assert.equal(await page.evaluate(() => lab.settings.postprocessing && lab.view.display.postprocessing),true,'HDR is enabled at the first actual game scene')
   try {
     await wait(() => lab.audio.played.dynamic > 0)
   } catch (error) {
@@ -201,7 +202,16 @@ try {
   await wait(() => lab.audio.space?.room === 0.44)
   await checkLook()
   const {checkDoubleTapDash}=await import('./double-tap-browser.mjs')
+  // Native input must arrive inside the actual 250ms window. Software HDR
+  // readback can stall Chrome between trusted CDP events; isolate precisely
+  // this timing-sensitive gesture with the real persistent off preference.
+  // All default/HDR tests remain active and the user preference is restored.
+  assert.equal(await page.evaluate(()=>lab.view.display.postprocessing),true)
+  await key('b')
+  assert.equal(await page.evaluate(()=>!lab.view.display.postprocessing&&!lab.settings.postprocessing),true)
   await checkDoubleTapDash(page)
+  await key('b')
+  assert.equal(await page.evaluate(()=>lab.view.display.postprocessing&&lab.settings.postprocessing&&JSON.parse(localStorage.getItem('comedia.settings')).postprocessing),true)
   await key('v')
   await wait(() => lab.view.outside && !lab.film)
   assert.ok(
@@ -368,7 +378,12 @@ try {
     )
   })
   console.log('Tempestade no navegador, gotas e ondas sincronizadas')
+  // checkPost exercises the exact existing HDR pipeline from its off state.
+  assert.equal(await page.evaluate(()=>lab.view.display.postprocessing),true)
+  await key('b')
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('comedia.settings')).postprocessing),false)
   await checkPost(page, 'view')
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('comedia.settings')).postprocessing),false)
   await checkDuel('Galeria de espelhos')
   await checkSwordContact(page)
   const {checkRankVignette}=await import('./rank-vignette-browser.mjs')

@@ -72,7 +72,7 @@ export async function checkDoubleTapDash(page) {
       assert.equal(ups.length,2)
       assert.ok(events.indexOf(downs[0])<events.indexOf(ups[0])&&events.indexOf(ups[0])<events.indexOf(downs[1])&&events.indexOf(downs[1])<events.indexOf(ups[1]))
       assert.ok(events.every(e=>e.trusted))
-      assert.ok(downs[1].time>=downs[0].time&&downs[1].time-downs[0].time<=250)
+      assert.ok(downs[1].time>=downs[0].time&&downs[1].time-downs[0].time<=250,JSON.stringify({letter,elapsedMs:downs[1].time-downs[0].time,events}))
       assert.equal(downs[0].energy,100,'first press must not dash')
       assert.ok(repeats.every(e=>e.energy===100),'held repeat must not dash')
       if(letter==='W')assert.equal(repeats.length,1)

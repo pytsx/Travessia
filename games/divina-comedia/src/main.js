@@ -16,6 +16,7 @@ import { fresh, clean, key, remember, save, memory, count } from './memoria.js'
 import { recordings } from './falas.js'
 import { AudioDirector } from './audio.js'
 import { createRankSequence, rankChange, rankFrame, createRankInputGate, createRankPresentationClock } from './rank-vignette.js'
+import { postprocessingPreference, setPostprocessingPreference } from './settings.js'
 
 const $ = (id) => document.getElementById(id)
 const show = (id, on = true) => {
@@ -35,6 +36,7 @@ const bridgeMode = __TEST__ && new URLSearchParams(location.search).get('bridgeP
 const testChapter = $('travessia-studio-start')?.textContent
 const studioChapter = testChapter == null ? -1 : Number(testChapter)
 const studioTest = Number.isInteger(studioChapter) && studioChapter >= 0 && studioChapter < regions.length
+const storedSettings = remember('comedia.settings')
 const settings = Object.assign(
   {
     vol: 0.78,
@@ -47,7 +49,8 @@ const settings = Object.assign(
     voices: true,
     hints: true,
   },
-  remember('comedia.settings'),
+  storedSettings,
+  { postprocessing: postprocessingPreference(storedSettings, gameSpec.visuals) },
 )
 const audio = new AudioDirector(settings),
   images = atlas()
@@ -486,6 +489,7 @@ function options(back) {
   modal('Opções', 'Imagem e som', back)
   for (const [id, name, min, max, step] of [
     ['quality', 'Gráficos'],
+    ['postprocessing', 'Pós-processamento HDR (quando disponível)'],
     ['fov', 'Campo de visão', 58, 92, 1],
     ['sensitivity', 'Sensibilidade', 0.25, 2.5, 0.05],
     ['vol', 'Volume geral', 0, 1, 0.05],
@@ -511,6 +515,11 @@ function options(back) {
       input.checked = settings[id]
     }
     input.oninput = () => {
+      if (id === 'postprocessing') {
+        setPostprocessingPreference(settings, input.checked, view?.display)
+        storeSettings()
+        return
+      }
       settings[id] = input.type === 'checkbox' ? input.checked : Number(input.value)
       storeSettings()
       if (id === 'quality' && view && game) {
@@ -1203,9 +1212,9 @@ addEventListener('keydown', (e) => {
   }
   if (k === 'KeyB') {
     if (!e.repeat) {
-      const display = view.display
-      const enable = !display.postprocessing
-      const active = display.setPostprocessing(enable)
+      const enable = !settings.postprocessing
+      const active = setPostprocessingPreference(settings, enable, view.display)
+      storeSettings()
       toast(
         active
           ? 'Pós-processamento ligado'
