@@ -1,5 +1,6 @@
 import { gameSpec } from '../game.js'
 import { createCombat } from './combat.js'
+import { playerImpact, woundStrength, playerBlood } from './player-impact.js'
 import { changeHealth, beginStrike, worldInputDirection } from '@travessia/engine'
 import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
 import { Guardian, guardians } from './guardioes.js'
@@ -107,6 +108,8 @@ export class Game {
     this.connectionMouth=null
     this.pendingStrike=null
     this.rankReleases=new Map()
+    this.playerImpacts=[]
+    this.playerWound=0
     this.effects = createCombat(this, gameSpec.combat)
     const s = this.data
     this.i = s.chapter = i
@@ -732,7 +735,16 @@ export class Game {
       this.save()
     }
   }
-  hurt(source, amount, area = false, origin = source) {
+  presentImpact(type, amount, origin, travel) {
+    const impact = playerImpact(type, amount, this.p, origin, travel)
+    if (impact) this.queueCameraImpulse(impact)
+  }
+  queueCameraImpulse(impact) {
+    // Bounded transient presentation events, never part of save/gameplay.
+    if (this.playerImpacts.length === 32) this.playerImpacts.shift()
+    this.playerImpacts.push(impact)
+  }
+  hurt(source, amount, area = false, origin = source, contact = null) {
     const p = this.p
     if (p.dash > 0 || p.hurt > 0.16 || this.mode !== 'play') return
     const warded = area && p.wardUntil > this.time && amount > 0
@@ -752,13 +764,21 @@ export class Game {
         p.mana = 100
         this.say(this.guide.face === 1 ? 'b9' : 'v12')
         this.send('toast', 'Aparo perfeito')
+        this.presentImpact('parry', amount, origin, contact?.travel)
         return true
       }
       p.energy = Math.max(0, p.energy - 19)
+      this.presentImpact('guard', amount, origin, contact?.travel)
       return false
     } else this.fx('hurt')
     if(this.pendingStrike){this.cancelStrike();p.swing=0}
+    const before = p.hp
     changeHealth(p, amount * this.data.difficulty)
+    this.playerWound=woundStrength(before-p.hp)
+    this.presentImpact(area ? 'area' : contact?.travel ? 'projectile' : 'melee',
+      before - p.hp, contact?.origin ?? origin, contact?.travel)
+    const blood=playerBlood(before-p.hp,p,this.eye(p),origin,contact)
+    if(blood)this.send('sparks',blood)
     if(warded)this.learn(p.wardPractice)
     p.hurt = 0.4
     if (!p.hp && !this.data.free && this.data.choices[2] === 1 && !this.data.lastPage) {
@@ -830,7 +850,7 @@ export class Game {
             if (!this.p.mirror && (this.p.wardRank??this.book.rank('ward')) < 3) return false
           }
           const before = this.p.hp
-          if (protectedNow || this.hurt(b.from, b.damage, false, b.origin)) {
+          if (protectedNow || this.hurt(b.from, b.damage, false, b.origin, {travel:{x:b.vx,y:b.vy,z:b.vz},point:{x:b.x,y:b.y,z:b.z}})) {
             b.siphon = false
             // Reuse the intercepted projectile. The return path still collides
             // with scenery and can be dodged after the instant of the parry.
@@ -897,7 +917,7 @@ export class Game {
       this.fx('burst', 1, 1, w)
       if (dist(w, this.p) < w.r && this.p.y < 0.92) {
         const hp = this.p.hp
-        this.hurt(w.from, w.chill || w.judgment ? 13 : 27, true)
+        this.hurt(w.from, w.chill || w.judgment ? 13 : 27, true, w.from, {origin:w})
         if ((w.chill || w.fissure) && this.p.hp < hp) this.p.chill = this.time + 1.6
       }
       return false

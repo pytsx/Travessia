@@ -476,8 +476,11 @@ kbd {
   box-shadow: inset 0 0 18vh 2vh #0007;
   background: linear-gradient(180deg, #03081066, transparent 15%, transparent 78%, #04050a5e);
 }
+/* Damage is only the peripheral UI, never a light or full-screen tint.
+   The inner 66% of the ellipse has zero alpha at every strength. */
 #wound {
-  box-shadow: inset 0 0 14vh 3vh #b31810;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 0 66%, #4b080e12 80%, #3e040a45 97%, #32030955 100%);
   opacity: 0;
 }
 #mission,

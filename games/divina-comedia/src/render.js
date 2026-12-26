@@ -1,6 +1,7 @@
 import { monitor, sweepCamera } from '@travessia/engine'
-import { Display, followCamera } from '@travessia/engine/graphics'
+import { Display, followCamera, createCameraImpact, createCameraGait } from '@travessia/engine/graphics'
 import { gameSpec } from '../game.js'
+import { playerImpactProfile } from './player-impact.js'
 import * as T from '@travessia/engine/three'
 import { Art, dispose, PI } from './arte.js'
 import { makeLevel } from './cenarios.js'
@@ -65,6 +66,12 @@ export class View {
     this.gl = this.display.gl
     this.cam = this.display.cam
     this.follow = followCamera(this.cam, gameSpec.camera)
+    // Directional impact and first-person gait are on by default. The explicit
+    // query opt-outs retain the previous renderer for comparison only.
+    this.directionalImpact = new URLSearchParams(globalThis.location?.search).get('cameraImpact') !== '0'
+    this.playerImpact = createCameraImpact(playerImpactProfile)
+    this.cinematicGait = new URLSearchParams(globalThis.location?.search).get('cameraWalk') !== '0'
+    this.cameraGait = createCameraGait({walkSpeed:gameSpec.rules.walk,runSpeed:gameSpec.rules.sprint})
     this.resize()
   }
   resize() {
@@ -72,6 +79,8 @@ export class View {
   }
   build(g, deferred = false) {
     this.endRankVignette()
+    this.playerImpact.reset()
+    this.cameraGait.reset()
     // A retry keeps the world, shaders, terrain and actor pools resident.
     if (
       this.game === g &&
@@ -116,6 +125,7 @@ export class View {
     for (const job of jobs) job()
   }
   sparks(data) {
+    if (data.kind === 'blood' && !this.settings.motion) return
     this.magic.sparks(this.game.field, data)
   }
   burst(p) {
@@ -140,7 +150,7 @@ export class View {
       circle.material.uniforms.charge.value =
         1 - item.life / (item.colour ? 1.35 + item.delay : 1.65)
     }
-    this.magic.draw(g, this.cam, this.age, dt)
+    this.magic.draw(g, this.cam, this.age, dt, this.settings.motion)
     monitor.mark('projéteis: visual')
   }
   camera(dt, film) {
@@ -151,7 +161,12 @@ export class View {
     const pos = (x, y, z) => new T.Vector3(x, y + ground(g.field, x, z), z)
     this.outside = !!film
     let fov = this.settings.fov
+    const events = g.playerImpacts?.splice(0) ?? []
+    if (film || !this.settings.motion || !this.directionalImpact) this.playerImpact.reset()
+    else for (const event of events) this.playerImpact.impulse(event.direction, event.strength)
+    const impact = this.playerImpact.update(dt)
     if (film) {
+      this.cameraGait.reset()
       const k = smooth(clamp(film.progress, 0, 1))
       const m = g.boss || g.questNPC || g.guide
       if (film.exit) {
@@ -183,16 +198,19 @@ export class View {
     } else {
       const rig = g.view
       const pitch = clamp(p.pitch + rig.pitch, -1.49, 1.49)
-      const hit = this.settings.motion ? Math.max(0, p.hurt) * Math.sin(this.age * 58) * 0.045 : 0
+      const hit = this.settings.motion && !this.directionalImpact ? Math.max(0, p.hurt) * Math.sin(this.age * 58) * 0.045 : 0
+      const third = this.settings.third || rig.free || Math.abs(rig.yaw) > 0.03 || Math.abs(rig.pitch) > 0.03
+      const gait = this.cameraGait.update(dt,p,{yaw:p.yaw+rig.yaw,phase:g.footfall?.phase??p.cycle,
+        enabled:this.cinematicGait && this.settings.motion && !third})
       const shoulder = Math.cos(pitch + hit) ** 2
       if (this.settings.motion) fov += p.dash > 0 ? 9 : Math.max(0, p.moving - 5) * 1.4
       this.outside = this.follow.update(dt, {
         body: p, eye: g.eye(p), yaw: p.yaw + rig.yaw, pitch, fov, zoom: rig.zoom,
-        third: this.settings.third || rig.free || Math.abs(rig.yaw) > 0.03 || Math.abs(rig.pitch) > 0.03,
+        third, gait: this.cinematicGait ? gait : undefined,
         shoulder: gameSpec.camera.shoulder * shoulder * rig.shoulder,
         elevation: (0.59 - 0.37 * rig.zoom) * shoulder,
         distance: rig.distance(p.moving, gameSpec.camera.distance), aimDistance: 10,
-        forward: rig.eyeOffset(pitch, p.moving, dt), motion: this.settings.motion, hit,
+        forward: rig.eyeOffset(pitch, p.moving, dt), motion: this.settings.motion, hit, impact: this.directionalImpact ? impact : undefined,
         obstacles: g.obstacles, height: g.field.cameraHeight,
       })
       return
@@ -215,6 +233,9 @@ export class View {
   }
   beginRankVignette(){
     this.endRankVignette()
+    this.playerImpact.reset()
+    this.cameraGait.reset()
+    this.game.playerImpacts?.splice(0)
     // The gameplay camera is never moved or toggled. Every preview renders
     // from a temporary first-person eye and the existing camera-local arms.
     const camera=this.cam.clone()

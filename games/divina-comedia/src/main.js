@@ -11,6 +11,7 @@ import { View } from './render.js'
 import { unlockChapters, gifts, starters } from './dons.js'
 import { tactics } from './sombras.js'
 import { Game } from './jogo.js'
+import { woundOpacity } from './player-impact.js'
 import { custom, campaign, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
 import { fresh, clean, key, remember, save, memory, count } from './memoria.js'
 import { recordings } from './falas.js'
@@ -995,7 +996,7 @@ function hud(dt, now) {
         : 'Reforços em ' + Math.ceil(g.waves.delay) + ' s'
     label($('threat'), next + '　·　' + pressure.wave + ' por onda')
   }
-  $('wound').style.opacity = Math.min(0.92, Math.max(0, p.hurt * 2) + (p.hp < 27 ? 0.32 : 0))
+  $('wound').style.opacity = woundOpacity(p.hurt, g.playerWound, settings.motion)
   $('cross').classList.toggle('hit', p.hit > 0)
   $('cross').classList.toggle('precision', g.view.aim)
   $('cross').style.visibility = g.view.free || g.mount?.rider ? 'hidden' : ''

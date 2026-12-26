@@ -18,6 +18,7 @@ test('Guardas, arautos e seis guardiões articulados usam recursos preparados', 
         const tiles = Array.from({length:7}, () => new T.Texture())
         const art = new Art({tiles, actors:await actors(), armor:tiles, light:tiles[0], cast:tiles})
         const cast = new Cast(new T.Scene(), art, g)
+        if(cast.hero.group.getObjectByName('Sinal de combate')) return false
         for (const job of cast.preparation()) job()
         const cam = new T.PerspectiveCamera(75,1,.1,100)
         cam.position.set(0,1,6)
@@ -28,6 +29,12 @@ test('Guardas, arautos e seis guardiões articulados usam recursos preparados', 
           cast.draw(1,cam,true,-1,0)
           const active = cast.slots.filter(s=>s.actor?.kind===kind && s.group.parent)
           if(active.length!==7) return false
+          // The original enemy windup/hit telegraph remains in the real rig.
+          const signal=active[0].group.getObjectByName('Sinal de combate')
+          if(!signal) return false
+          active[0].actor.wind=.5
+          cast.show(active[0],active[0].actor,1.01,true)
+          if(!signal.visible) return false
           const bodies = active.map(s=>s.group.getObjectByProperty('isSkinnedMesh',true))
           if(new Set(bodies.map(o=>o.geometry)).size!==1 ||
              new Set(bodies.map(o=>o.skeleton)).size!==7) return false

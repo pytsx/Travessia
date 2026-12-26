@@ -29,6 +29,15 @@ const vector = () => new T.Vector3()
 export function magicEffects(scene, hero, quality, viewmodel) {
   const batch = streakBatch(gameSpec.budgets.particles * (quality + 1))
   const overlay = viewmodel ? streakBatch(480) : null
+  const bloodBatch = streakBatch(48,{mode:'alpha'})
+  bloodBatch.mesh.name='Gotas de impacto'
+  bloodBatch.mesh.renderOrder=4
+  bloodBatch.mesh.visible=false
+  scene.add(bloodBatch.mesh)
+  const bloodColor=new T.Color(0x5a1017)
+  let bloodSeed=1
+  // Dedicated visual PRNG, does not consume simulation/audio Math.random.
+  const bloodRandom=()=>{bloodSeed=(Math.imul(bloodSeed,1664525)+1013904223)>>>0;return bloodSeed/4294967296}
   const actionHands=spellActionHands()
   const overlayMagicLight=viewmodel?new T.PointLight(0xffffff,0,.72,2):null
   if(overlayMagicLight)viewmodel.scene.add(overlayMagicLight)
@@ -352,6 +361,7 @@ export function magicEffects(scene, hero, quality, viewmodel) {
   }
   return {
     stats: batch.stats,
+    bloodStats:bloodBatch.stats,
     worldLight: light,
     rebaseZ(offset) { for (const s of sparks) s.p.z+=offset; for(const p of pulses)p.p.z+=offset; for(const t of trail){t.outer.z+=offset;t.inner.z+=offset} nova.z+=offset;light.position.z+=offset },
     dispose() { overlayMagicLight?.removeFromParent(); if (overlay) {overlay.mesh.removeFromParent(); overlay.mesh.geometry.dispose(); overlay.mesh.material.dispose()} },
@@ -363,6 +373,9 @@ export function magicEffects(scene, hero, quality, viewmodel) {
       for (const sample of trail) sample.age = 1
       batch.begin()
       batch.end()
+      bloodBatch.begin()
+      bloodBatch.end()
+      bloodBatch.mesh.visible=false
       overlay?.begin()
       overlay?.end()
     },
@@ -372,7 +385,23 @@ export function magicEffects(scene, hero, quality, viewmodel) {
       novaTime = 0.52
       novaRadius = p.radius ?? 7
     },
-    sparks(field, { at, kind, n }) {
+    sparks(field, { at, kind, n, strength, direction }) {
+      if(kind==='blood'){
+        for(let k=0;k<Math.min(10,n);k++){
+          const s=sparks[cursor++%sparks.length], spread=.45+bloodRandom()*.6
+          const speed=.7+strength*1.25+bloodRandom()*.45
+          s.p.set(at.x,at.y,at.z)
+          // Move out from the source-facing surface, not into the camera
+          // or along a screen-space spray. Scatter has a small finite cone.
+          s.v.set(-(direction?.x??0)*speed+(bloodRandom()-.5)*spread,
+            -(direction?.y??0)*speed*.3+.2+bloodRandom()*.62,
+            -(direction?.z??0)*speed+(bloodRandom()-.5)*spread)
+          s.life=s.duration=.18+bloodRandom()*.16
+          s.radius=.008+bloodRandom()*.007
+          s.color=bloodColor;s.blood=true
+        }
+        return
+      }
       const hit = at.from && at.vy !== undefined
       const y = hit ? at.y : ground(field, at.x, at.z) + (at.y || 0) + (at.boss ? 2 : 1)
       const color = palette[kind]
@@ -390,10 +419,12 @@ export function magicEffects(scene, hero, quality, viewmodel) {
         s.v.set(Math.cos(w) * r, Math.random() * 6 - 1, Math.sin(w) * r)
         s.life = s.duration = 0.23 + Math.random() * 0.53
         s.color = color
+        s.blood = false
       }
     },
-    draw(g, camera, t, dt) {
+    draw(g, camera, t, dt, motion=true) {
       batch.begin()
+      bloodBatch.begin()
       overlay?.begin()
       if(overlayMagicLight)overlayMagicLight.intensity=0
       const first = !!(viewmodel?.active && eyePalm && eyeBlade)
@@ -540,8 +571,14 @@ export function magicEffects(scene, hero, quality, viewmodel) {
         if (s.life <= 0 || (s.life -= dt) <= 0) continue
         s.v.y -= dt * 9
         s.p.addScaledVector(s.v, dt)
-        a.copy(s.p).addScaledVector(s.v, -0.026)
-        segment(s.p, a, 0.022, s.color, (s.life / s.duration) * Math.sqrt(energy), 0.005)
+        if(s.blood){
+          if(!motion){s.life=0;continue}
+          a.copy(s.p).addScaledVector(s.v,-.018)
+          bloodBatch.segment(s.p,a,s.radius,s.color,.78*(s.life/s.duration),s.radius*.52)
+        }else{
+          a.copy(s.p).addScaledVector(s.v, -0.026)
+          segment(s.p, a, 0.022, s.color, (s.life / s.duration) * Math.sqrt(energy), 0.005)
+        }
       }
       side.setFromMatrixColumn(camera.matrixWorld, 0)
       up.setFromMatrixColumn(camera.matrixWorld, 1)
@@ -578,6 +615,8 @@ export function magicEffects(scene, hero, quality, viewmodel) {
         }
       }
       batch.end()
+      bloodBatch.end()
+      bloodBatch.mesh.visible=bloodBatch.stats.count>0
     },
   }
 }

@@ -9,6 +9,9 @@ const empty = []
 // read-only. Only a collision-free return to the desired distance is damped.
 export function followCamera(camera, profile) {
   const offset = new T.Vector3(), target = new T.Vector3()
+  const impactVector = new T.Vector3(), localImpact = new T.Vector3()
+  const impactRotation = new T.Quaternion(), impactEuler = new T.Euler(0, 0, 0, 'YXZ')
+  const inverse = new T.Quaternion()
   let fraction = 1, eyeHeight
   function reset() {
     fraction = 1
@@ -18,11 +21,11 @@ export function followCamera(camera, profile) {
     body, eye, third, yaw = body.yaw, pitch = body.pitch ?? 0, roll = 0,
     distance = profile.distance, shoulder = profile.shoulder ?? 0, elevation = 0,
     horizontal = false, aimDistance, forward = 0, height = level, obstacles = empty,
-    occupied, frame, seat, hit = 0, motion = true, zoom = 0, fov = profile.fov,
+    occupied, frame, seat, hit = 0, impact, gait, motion = true, zoom = 0, fov = profile.fov,
   }) {
     const elapsed = Math.max(0, dt)
     const speed = body.moving ?? 0
-    const sway = motion && profile.sway && !(body.y >= 0.01)
+    const sway = motion && !(gait && !third) && profile.sway && !(body.y >= 0.01)
       ? Math.min(0.038, speed * profile.sway) * Math.sin(body.cycle ?? 0) : 0
     const smoothing = profile.eyeResponse
     eyeHeight = !smoothing || eyeHeight == null || Math.abs(eyeHeight - eye) > 0.7 || body.y > 0
@@ -63,6 +66,40 @@ export function followCamera(camera, profile) {
       const safe = sweepCamera(body, eyeHeight, obstacles, height, dx, 0, dz)
       camera.position.x += dx * safe
       camera.position.z += dz * safe
+    }
+    if (motion && gait && !third && !frame) {
+      // Rotate horizontal travel into world space, keeping bob vertical.
+      offset.set(gait.x, gait.y, gait.z).applyAxisAngle(T.Object3D.DEFAULT_UP, -yaw)
+      const base = {x:camera.position.x,z:camera.position.z}
+      const safe = sweepCamera(base,camera.position.y,obstacles,height,offset.x,offset.y,offset.z)
+      if (!occupied || !occupied(base.x+offset.x*safe,base.z+offset.z*safe,.23))
+        camera.position.addScaledVector(offset,safe)
+      camera.quaternion.multiply(impactRotation.setFromEuler(impactEuler.set(gait.pitch,0,gait.roll,'YXZ')))
+    }
+    // Present the absorbed hit *after* normal boom/aim/seat placement.
+    // Never write the controlled actor or feed this rotation back into aim.
+    if (motion && impact && !frame) {
+      impactVector.set(impact.x, impact.y, impact.z)
+      if (impactVector.lengthSq() > 0) {
+        localImpact.copy(impactVector).applyQuaternion(inverse.copy(camera.quaternion).invert())
+        impactVector.multiplyScalar(impact.maxTranslation)
+        const base = { x: camera.position.x, z: camera.position.z }
+        let safe = sweepCamera(base, camera.position.y, obstacles, height, impactVector.x, impactVector.y, impactVector.z)
+        // Preserve the original boom line of sight as well as the local sweep.
+        const dx = base.x - body.x + impactVector.x * safe
+        const dy = camera.position.y - eyeHeight + impactVector.y * safe
+        const dz = base.z - body.z + impactVector.z * safe
+        if (sweepCamera(body, eyeHeight, obstacles, height, dx, dy, dz) < .999 ||
+            (occupied && occupied(base.x + impactVector.x * safe, base.z + impactVector.z * safe, .23))) safe = 0
+        camera.position.addScaledVector(impactVector, safe)
+        // A backward impulse tips the view up; a side impulse turns and
+        // rolls toward the displacement. Coefficients keep the angular norm
+        // <= maxRotation and work with pitch/free-look/third-person yaw.
+        const r = impact.maxRotation
+        impactEuler.set((localImpact.z * .75 + localImpact.y * .25) * r,
+          -localImpact.x * .55 * r, -localImpact.x * .55 * r, 'YXZ')
+        camera.quaternion.multiply(impactRotation.setFromEuler(impactEuler))
+      }
     }
     const desired = clamp(fov - zoom * (profile.zoom ?? 0), 1, 179)
     if (Math.abs(camera.fov - desired) > 0.01) {

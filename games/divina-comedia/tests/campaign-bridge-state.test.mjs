@@ -111,7 +111,17 @@ test('seven ordered durable links preserve guide handoff, exact progression and 
     if(link.farewell){assert.equal(campaignEntryAllowed(g,link),false);assert.equal(campaignFarewellApproach(g,link),true);assert.throws(()=>adoptCampaignLink(g,prepared.next,link),/Unfinished/);g.mode='outro';assert.equal(completeCampaignFarewell(g,link),true);assert.equal(completeCampaignFarewell(g,link),false);assert.equal(events.filter(e=>e==='save').length,1)}
     assert.equal(campaignEntryAllowed(g,link),true)
     data.connection={id:link.id,version:1,seeds:[data.seeds[link.from],data.seeds[link.to]],checkpoint:'entry',defeated:[]};assert.ok(readCampaignLink(data));assert.equal(readCampaignLink({...data,connection:{...data.connection,defeated:[999]}}),null);assert.equal(readCampaignLink({...data,connection:{...data.connection,id:'foreign'}}),null)
+    // Use the real footfall closure (sound, footprints and camera phase).
+    // Prepared worlds have a new clock; adoption must keep the living one.
+    const footfall=g.footfall
+    Object.assign(p,{moving:4.75,travel:p.yaw,y:0,grounded:true})
+    for(let tick=0;tick<20;tick++)footfall(p,1/60,false,(x,z)=>g.field.height(x,z))
+    const phase=footfall.phase
+    assert.ok(phase>0);assert.equal(prepared.next.footfall.phase,0)
     const oldProfile=book.profile;book.cooldowns.set('ice',45);adoptCampaignLink(g,prepared.next,link)
+    assert.equal(g.footfall,footfall);assert.equal(g.footfall.phase,phase)
+    g.footfall(p,1/60,false,(x,z)=>g.field.height(x,z))
+    assert.ok(g.footfall.phase>phase,'contact/camera cadence continues without phase reset')
     assert.equal(g.i,link.to);assert.equal(g.region,regions[link.to]);assert.equal(g.p,p);assert.equal(g.book,book);assert.equal(book.profile,oldProfile);assert.equal(g.view,view);assert.equal(g.loadout,loadout);assert.deepEqual([p.hp,p.mana,p.energy,p.max],[73,62,48,max]);assert.equal(book.remaining('ice',42),3)
     assert.equal(g.guide.face,regions[link.to].guide);assert.equal(g.guide===guide,regions[link.from].guide===regions[link.to].guide);assert.equal(g.friends[0],g.guide);assert.equal(g.friends.length,prepared.next.friends.length);assert.equal(g.mission.game,g);assert.equal(g.trial.g,g);assert.equal(data.choices[1],2);assert.equal(data.choices[2],1);assert.equal(data.choices[5],2);assert.equal(g.mount?.vehicle.kind,link.to===1?'boat':undefined)
     assert.throws(()=>adoptCampaignLink(g,prepared.next,link),/Unfinished/)
