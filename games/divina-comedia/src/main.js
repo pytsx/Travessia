@@ -860,7 +860,7 @@ function dispatch(type, data) {
     button('Menu principal', home)
   }
 }
-async function begin(data) {
+async function begin(data,{creaturePilot=null}={}) {
   if (building) return
   cancelRank()
   building = true
@@ -877,7 +877,7 @@ async function begin(data) {
     game?.disposeMotion()
     game = null
     monitor.reset('divina-comedia')
-    game = new Game(data, dispatch, { physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1' })
+    game = new Game(data, dispatch, { physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1',creaturePilot:__TEST__?creaturePilot:null })
     game.save()
     await buildLevel()
   } catch (e) {
@@ -997,6 +997,7 @@ function hud(dt, now) {
     label($('threat'), next + '　·　' + pressure.wave + ' por onda')
   }
   $('wound').style.opacity = woundOpacity(p.hurt, g.playerWound, settings.motion)
+  show('poisoned',!!g.creaturePoison?.active(p,'poison'))
   $('cross').classList.toggle('hit', p.hit > 0)
   $('cross').classList.toggle('precision', g.view.aim)
   $('cross').style.visibility = g.view.free || g.mount?.rider ? 'hidden' : ''

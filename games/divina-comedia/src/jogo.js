@@ -1,5 +1,6 @@
 import { gameSpec } from '../game.js'
 import { createCombat } from './combat.js'
+import {attachCreaturePilot,creatureIntent,createCreaturePoison} from './creature-pilot.js'
 import { playerImpact, woundStrength, playerBlood } from './player-impact.js'
 import { changeHealth, beginStrike, worldInputDirection } from '@travessia/engine'
 import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
@@ -73,7 +74,8 @@ function actor(kind, x, z, r = 0.39) {
   }
 }
 export class Game {
-  constructor(data, dispatch = () => {}, {physicalBrasa=false}={}) {
+  constructor(data, dispatch = () => {}, {physicalBrasa=false,creaturePilot=null}={}) {
+    this.creaturePilot=creaturePilot
     this.physicalBrasa = physicalBrasa === true
     this.data = data
     this.send = dispatch
@@ -111,6 +113,7 @@ export class Game {
     this.playerImpacts=[]
     this.playerWound=0
     this.effects = createCombat(this, gameSpec.combat)
+    this.creaturePoison=this.creaturePilot?createCreaturePoison(this):null
     const s = this.data
     this.i = s.chapter = i
     s.stars ??= []
@@ -216,6 +219,10 @@ export class Game {
           .map(([type, x, z], id) => this.enemy(type, x, z, id))
           .filter((m) => !level.dead.includes(m.id))
       : []
+    if(s.free&&i===0&&this.creaturePilot){
+      const pilot=this.mobs.find(m=>m.kind==='onça')
+      if(pilot)attachCreaturePilot(this,pilot,this.creaturePilot.provider,this.creaturePilot.initial)
+    }
     this.waves = s.free ? null : new Waves(this)
     this.shots = []
     this.warnings = []
@@ -774,6 +781,7 @@ export class Game {
     if(this.pendingStrike){this.cancelStrike();p.swing=0}
     const before = p.hp
     changeHealth(p, amount * this.data.difficulty)
+    if(p.hp<before)contact?.onAcceptedDamage?.()
     this.playerWound=woundStrength(before-p.hp)
     this.presentImpact(area ? 'area' : contact?.travel ? 'projectile' : 'melee',
       before - p.hp, contact?.origin ?? origin, contact?.travel)
@@ -781,6 +789,17 @@ export class Game {
     if(blood)this.send('sparks',blood)
     if(warded)this.learn(p.wardPractice)
     p.hurt = 0.4
+    this.resolvePlayerDeath()
+  }
+  periodicPlayerDamage(amount,source) {
+    if(this.mode!=='play'||this.p.hp<=0)return
+    // Quiet simulation ticks: no additional camera impulses, blood, strike
+    // cancellation or invulnerability reset. They share the health/death path.
+    changeHealth(this.p,amount*this.data.difficulty)
+    this.resolvePlayerDeath()
+  }
+  resolvePlayerDeath() {
+    const p=this.p
     if (!p.hp && !this.data.free && this.data.choices[2] === 1 && !this.data.lastPage) {
       this.data.lastPage = true
       p.hp = 35
@@ -789,6 +808,7 @@ export class Game {
       this.save()
     } else if (!p.hp) {
       this.mode = 'dead'
+      this.creaturePoison?.clear(p)
       this.data.deaths++
       this.save()
       this.send('dead')
@@ -951,6 +971,7 @@ export class Game {
       if (!recall) { a.x = a.startX; a.z = a.startZ }
       else { a.y = a.vy = a.support = 0 }
       this.character.step(a, dt, { dx: recall?0:dx, dz: recall?0:dz })
+      if(a.posture)a.postureDistance+=a.moving*dt
     }
   }
   intentions(dt) {
@@ -978,9 +999,13 @@ export class Game {
       // During the opt-in physical impact the contact owns displacement.
       // AI timers still advance; do not let a fresh walking intent cancel
       // the short visible recoil before Rapier resolves its capsule sweep.
-      if (recoiling) continue
+      if (recoiling) { if(a.posture)creatureIntent(this,a,p,dt,true);continue }
       if (a.pulling > 0) pullStep(this, a, dt)
       if (a.duel?.cast || a.duel?.run) continue
+      if(a.posture){
+        creatureIntent(this,a,p,dt,a.stun>0||a.pulling>0)
+        continue
+      }
       if (a.stun > 0) {
         a.special = false
         a.leap = 0
@@ -1129,6 +1154,8 @@ export class Game {
   tick(dt, input = {}) {
     if (this.mode !== 'play') return
     this.time += dt
+    this.creaturePoison?.tick(this.time)
+    if(this.mode!=='play')return
     this.climate.update(this.time - this.arrival)
     const burning = this.crate?.heat
     this.environment.update(dt, this.climate.state.rain)

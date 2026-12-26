@@ -27,3 +27,5 @@ export * from './strike-envelope.js'
 export * from './keyboard-input.js'
 
 export * from './timed-sequence.js'
+export * from './posture-controller.js'
+export * from './periodic-effects.js'

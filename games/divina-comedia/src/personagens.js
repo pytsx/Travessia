@@ -1,5 +1,6 @@
 import { effigy } from './efigies.js'
-import { followHeading } from '@travessia/engine'
+import { followHeading,posturePresentation } from '@travessia/engine'
+import { humanRig,bodyMesh } from '@travessia/engine/humans'
 import { pilgrimSword } from './ourivesaria.js'
 import { outfit } from './corpo.js'
 import { gameSpec } from '../game.js'
@@ -340,6 +341,18 @@ function humanoid(a, root, m, region) {
   animate.viewmodel = viewmodel
   return animate
 }
+// An explicit provider mounts the existing native model. No provider asset is
+// registered or fetched by the normal game and no alternative clip is embedded.
+function creatureModel(a,parent,m) {
+  const source=a.tex.actors.man,rig=humanRig(parent,source)
+  const skinColor=new T.Color('#89918c'),cloth=new T.Color('#3b3743')
+  const mesh=bodyMesh(rig.root,rig.skeleton,source,{fullHead:true,color:(x,y,z)=>y>1.52||Math.abs(x)>.67?skinColor:cloth})
+  const presentation=posturePresentation(m.creatureProvider,{...rig,source,mesh,clips:a.tex.actors.clips})
+  let last=0
+  const animate=t=>{const dt=Math.max(0,Math.min(.25,t-last));last=t;presentation.sample(m.postureFrame,{dt,speed:Math.max(0,m.moving||0),distance:m.postureDistance||0})}
+  animate.dispose=()=>presentation.dispose()
+  return animate
+}
 export function model(scene, a, m, i) {
   const root = group(scene),
     body = group(root)
@@ -347,7 +360,9 @@ export function model(scene, a, m, i) {
   body.scale.setScalar(size)
   const animate = m.duel?.spec
     ? effigy(a, body, m)
-    : m.beast
+    : m.creatureProvider
+      ? creatureModel(a,body,m)
+      : m.beast
       ? beast(a, body, m)
       : humanoid(a, body, m, i)
   const shadow = a.mesh(
@@ -410,5 +425,6 @@ export function model(scene, a, m, i) {
     frost.visible = m.stun > 0
   }
   run.viewmodel = animate.viewmodel
+  run.dispose = animate.dispose
   return run
 }

@@ -1044,3 +1044,7 @@ pre {
 #rankup .rank-cut,#rankReturn{position:absolute;inset:0;background:#05070b;pointer-events:none}
 #rankup .rank-cut{opacity:var(--rank-cut)}
 #rankReturn{z-index:5}
+
+/* Quiet textual status; no flash or camera reaction for periodic damage. */
+#poisoned { color: #a7dea0; font-size: 11px; letter-spacing: .04em; }
+#poisoned[hidden] { display: none; }
