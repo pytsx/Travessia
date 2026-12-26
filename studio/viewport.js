@@ -116,16 +116,16 @@ export function viewport(canvas, assets) {
   const playerEye = new T.Vector3()
   const editPosition = new T.Vector3()
 
-  function makeHead(rig, owned) {
-    const head = humanFeatures(rig, actorData.man, owned)
+  function makeHead(rig, owned, source) {
+    const head = humanFeatures(rig, source, owned)
     return { head, neck: head }
   }
-  function dressed(rig, owned, blue) {
+  function dressed(rig, owned, blue, source) {
     const coat = new T.Color(blue ? 0x386586 : 0x487962),
       trousers = new T.Color(0x313746)
     const skin = new T.Color(0xbf9277),
       shoes = new T.Color(0x211f23)
-    const mesh = fittedOutfit(rig, actorData.man, { coat, trousers, skin, shoes })
+    const mesh = fittedOutfit(rig, source, { coat, trousers, skin, shoes })
     owned.push(mesh.geometry, mesh.material, rig.skeleton)
     return { mesh }
   }
@@ -138,14 +138,15 @@ export function viewport(canvas, assets) {
     const owned = []
     let animate
     if (e.kind === 'actor') {
-      const rig = humanRig(root, actorData.man)
-      dressed(rig, owned, false)
-      makeHead(rig, owned)
-      const motion=landMotion(rig,actorData.clips,(x,z)=>field.height(x,z)+e.y)
+      const source = e.id % 2 ? actorData.man : actorData.woman
+      const rig = humanRig(root, source)
+      dressed(rig, owned, false, source)
+      makeHead(rig, owned, source)
+      const motion=landMotion(rig,actorData.clips,(x,z)=>field.height(x,z)+e.y,false,e.scale)
       const actor={x:e.x,z:e.z,yaw:e.yaw*Math.PI/180,moving:0,grounded:true}
       let previous=0
       animate=(time)=>{
-        motion.pose(Math.min(0.1,Math.max(0,time-previous)),time,actor)
+        motion.pose(Math.min(0.1,Math.max(0,time-previous)),time + e.id * 0.37,actor)
         previous=time
       }
     } else if (e.kind === 'glb') root.add(clone(assets.get(e.asset).model))
@@ -182,13 +183,14 @@ export function viewport(canvas, assets) {
       if (!actorData) actorData = await actors()
     },
     resize,
-    beginPlayer(field) {
+    beginPlayer(field, model = 'man') {
+      const source = actorData[model]
       if (player) this.endPlayer()
       const root = new T.Group()
       scene.add(root)
-      const rig = humanRig(root, actorData.man)
+      const rig = humanRig(root, source)
       const owned = []
-      const { mesh } = dressed(rig, owned, true)
+      const { mesh } = dressed(rig, owned, true, source)
       const floor = (x, z) => {
         let y = field.height(x, z)
         for (const o of player.supports)
@@ -204,8 +206,9 @@ export function viewport(canvas, assets) {
         root,
         mesh,
         supports: [],
+        eyeHeight: source.eyes[0][1],
         owned,
-        ...makeHead(rig, owned),
+        ...makeHead(rig, owned, source),
         field,
         range: eyeDrawRange(mesh, 1.45),
         animation: landMotion(rig, actorData.clips, floor, true),
@@ -280,7 +283,7 @@ export function viewport(canvas, assets) {
         terrain.material.uniforms.contact.value.set(body.x, body.z, 0.65 / (1 + Math.max(0, body.y) * 3))
         body.facing = body.yaw
         root.rotation.y = Math.PI - body.facing
-        playerEye.set(body.x, ground + body.y + 1.65, body.z)
+        playerEye.set(body.x, ground + body.y + player.eyeHeight, body.z)
         cam.position.copy(playerEye)
         cam.rotation.set(body.pitch, -body.yaw, 0, 'YXZ')
         if (third) {

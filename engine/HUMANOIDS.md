@@ -22,3 +22,11 @@ A base compartilhada indexa quadros de cinco passadas. Cada consulta compara dir
 A tomada CMU 41_02 fornece recuo e deslocamento lateral. A direção lateral oposta usa reflexão e troca dos membros. A rotação do quadril preserva a orientação anatômica. Não há gravações distintas de corrida lateral, diagonais ou virada parada. No Titanic a busca de entrada compara 24 amostras da ação aquática com as orientações do esqueleto atual.
 
 Os pedestres distantes de Aurora interpolam o segmento varrido pelo Rapier em até dez atualizações (máximo 180 ms). Perto da câmera, em alerta ou em voo, o controlador consulta a cada atualização. A colisão com veículos que cruzem o segmento entre consultas distantes pode sofrer atraso.
+
+## Revisão visual no Studio
+
+Escolha o manequim na seção Simulação antes de jogar. Use V para inspecionar a terceira pessoa, WASD para movimentar, Shift para correr e Espaço para saltar. Repita o percurso em plano e relevo. Observe a soltura das mãos, o apoio das plantas, a flexão dos joelhos e a transição ao parar contra um obstáculo.
+
+Com CHROME_BIN apontando para o Chrome, rode `node tools/character-review.mjs`. A captura offline em `dist/characters.png` usa os dois modelos e cinco vistas em tempos fixos. O teste rejeita alteração dos vértices pelo traje. Compare a imagem com a referência abaixo e revise também o movimento em jogo antes de aprovar uma mudança.
+
+![Referência dos dois manequins em repouso, caminhada e corrida](docs/characters.png)

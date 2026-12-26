@@ -70,7 +70,7 @@ export function laboratory() {
       await Promise.all([view.prepareActor(), player.prepare()])
       if (!active) return
       pending = undefined
-      view.beginPlayer(field)
+      view.beginPlayer(field, $('mannequin').value)
       player.enter(sim.colliders(), field)
       setRunning(true)
       $('tools').hidden = true
