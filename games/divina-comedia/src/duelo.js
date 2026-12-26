@@ -259,7 +259,7 @@ export class Duel {
       )
     }
     if (this.pending) return 'Cópia de ' + gifts[this.pending.mark].name + ' · apare ou use Véu'
-    if (this.rings.some((w) => !w.passed)) return 'Salte (Espaço) ou esquive (C)'
+    if (this.rings.some((w) => !w.passed)) return 'Salte (Espaço) ou esquive com duplo toque na direção'
     if (this.frost) {
       if (b.frozenUntil > g.time) return 'Use Brasa (2) para romper o gelo'
       if (b.phase >= 2 && this.nodes.some((n) => !n.used))
