@@ -226,7 +226,14 @@ export class View {
     }
     const light=new T.PointLight(0xffdca6,0,4,2)
     this.scene.add(light)
-    this.rankView={original,camera,shot,light,outside:this.outside}
+    // Tiny presentation-only crystals use the actual animated palm sockets,
+    // never a simulated spell or a secondary rig.
+    const accent=new T.Group(),geometry=new T.OctahedronGeometry(.035)
+    const material=new T.MeshBasicMaterial({color:0xa4eaff,transparent:true,opacity:0,depthWrite:false,toneMapped:false})
+    const crystals=Array.from({length:6},()=>{const mesh=new T.Mesh(geometry,material);accent.add(mesh);return mesh})
+    const fills=[new T.PointLight(0x91ddff,0,1.2,2),new T.PointLight(0x91ddff,0,1.2,2)]
+    accent.add(...fills);accent.visible=false;this.scene.add(accent)
+    this.rankView={original,camera,shot,light,outside:this.outside,accent,geometry,material,crystals,fills}
     this.display.post?.reset()
   }
   drawRankVignette(frame){
@@ -250,15 +257,45 @@ export class View {
       full=Math.hypot(camera.position.x-p.x,camera.position.z-p.z)>.7
     }
     camera.updateProjectionMatrix();camera.updateMatrixWorld()
-    light.position.copy(camera.position);light.intensity=2.8*frame.darkness
+    light.position.copy(camera.position)
+    light.color.setHex(frame.id==='ice'?0xd4efff:0xffdca6)
+    light.intensity=(frame.id==='ice'?5:3.8)*frame.darkness
     this.cast.rankPreview(rankPreviewActor(p,frame),this.age,frame.elapsed,camera,full)
     const hands=this.cast.hero.run.viewmodel
+    const {accent,material,crystals,fills}=this.rankView,eyeMode=!!hands?.active
+    const root=eyeMode?hands.root:this.cast.hero.group,accentScene=eyeMode?hands.scene:this.scene
+    if(accent.parent!==accentScene)accentScene.add(accent)
+    // Ramp up only during the actual gesture; a small halo of ice sits just
+    // beyond each open palm, leaving palm/finger silhouette unoccluded.
+    const reveal=frame.id==='ice'&&frame.gesturing?Math.sin(Math.PI*Math.min(1,Math.max(0,(frame.elapsed-.42)/1.42))):0
+    accent.visible=reveal>.01
+    material.opacity=.83*reveal
+    const cam=eyeMode?hands.camera:camera
+    const horizontal=new T.Vector3().setFromMatrixColumn(cam.matrixWorld,0)
+    const vertical=new T.Vector3().setFromMatrixColumn(cam.matrixWorld,1)
+    for(const [i,name] of ['Chama','Chama suporte'].entries()){
+      const socket=root.getObjectByName(name)
+      const palm=socket?.getWorldPosition(new T.Vector3())
+      fills[i].intensity=palm?1.8*reveal:0
+      if(palm)fills[i].position.copy(palm).addScaledVector(vertical,.07)
+      for(let j=0;j<3;j++){
+        const mesh=crystals[i*3+j]
+        mesh.visible=!!palm
+        if(!palm)continue
+        const side=i?-1:1
+        mesh.position.copy(palm).addScaledVector(horizontal,side*(.075+.045*j)).addScaledVector(vertical,.055+.04*Math.sin(j*2.15+frame.elapsed*3))
+        mesh.rotation.set(j*.73+frame.elapsed*.55,i+j*.41,side*.25)
+        mesh.scale.set(.68+.14*j,1.5+.18*j,.68+.14*j)
+      }
+    }
     // Render the real frozen scene. No draw/age/effects/climate/probe update.
     this.display.present(this.scene,hands?.active?hands.scene:undefined,hands?.camera,camera)
   }
   endRankVignette(){
     if(!this.rankView)return
-    this.rankView.light.removeFromParent();this.rankView.light.dispose()
+    const {light,accent,geometry,material,fills}=this.rankView
+    light.removeFromParent();light.dispose()
+    accent.removeFromParent();geometry.dispose();material.dispose();for(const fill of fills)fill.dispose()
     this.cast?.endRankPreview()
     this.rankView=null
     this.display.post?.reset()

@@ -36,7 +36,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette'){
         shotState:g.shots.map(b=>[b.x,b.y,b.z,b.life,b.vx,b.vy,b.vz]),cooldown:g.book.remaining('ice',g.time),
         castRank:p.castRank,previewRank:view.cast.hero.pose.castRank,spells:g.data.spells,clicks,rank:g.book.rank('ice'),events:events.slice(),saves,
         camera:[...view.cam.position.toArray(),...view.cam.quaternion.toArray(),view.cam.fov],third:lab.settings.third,
-        frame:r&&{elapsed:r.elapsed,lift:r.lift,gesture:r.gesture,active:r.gesturing},rankCamera:!!view.rankView,previewY:view.cast.hero.pose.y}
+        frame:r&&{elapsed:r.elapsed,lift:r.lift,gesture:r.gesture,active:r.gesturing},rankCamera:!!view.rankView,accentVisible:view.rankView?.accent.visible??false,accentOpacity:view.rankView?.material.opacity??0,accentCount:view.rankView?.crystals.filter(m=>m.visible).length??0,previewY:view.cast.hero.pose.y}
     }
     function palms(){
       const hero=view.cast.hero,vm=hero.run.viewmodel,outside=!vm?.active
@@ -105,6 +105,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette'){
     assert.ok(lift.frame.lift>.2);assert.ok(lift.previewY>lift.y+.15);assert.equal(lift.third,setup.third)
     for(const state of [hands,land])for(const key of frozenKeys)assert.deepEqual(state[key],lift[key],key+' changed during frozen sequence')
     assert.ok(hands.frame.active&&hands.frame.gesture>0&&hands.frame.lift>.6)
+    assert.ok(hands.accentVisible&&hands.accentOpacity>.4&&hands.accentCount===6,'six actual presentation-only Geada accents are visible near native palms')
     assert.ok(land.frame.lift<hands.frame.lift)
     const ui=captured[1].ui
     assert.ok(ui.shown&&ui.dim>.9&&ui.title>.9,'actual cinematic dark surround and title are visible')
@@ -114,7 +115,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette'){
     console.log('Punhos Geada, coordenadas projetadas NDC:',wrists)
     assert.ok(wrists.every(([x,y,z])=>[x,y,z].every(Number.isFinite)&&Math.abs(x)<1.03&&Math.abs(y)<1.03&&z>-1&&z<1),'both actual Geada wrists inside cinematic projection')
     assert.ok(Math.hypot(wrists[0][0]-wrists[1][0],wrists[0][1]-wrists[1][1])>.08,'both actual wrists visibly separated')
-    assert.equal(resumed.frame,null);assert.equal(resumed.rankCamera,false);assert.ok(resumed.time>lift.time);assert.equal(resumed.third,setup.third)
+    assert.equal(resumed.frame,null);assert.equal(resumed.rankCamera,false);assert.equal(resumed.accentVisible,false);assert.ok(resumed.time>lift.time);assert.equal(resumed.third,setup.third)
     // Wait for the actual game cooldown with no extra frame stepping, then
     // use a second trusted cast. Its real rig must select the learned rank.
     await page.waitForFunction(()=>!lab.rankQueued&&lab.game.book.remaining('ice',lab.game.time)===0&&lab.game.p.mana>=26,null,{polling:100,timeout:90000})

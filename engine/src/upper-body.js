@@ -10,6 +10,7 @@ export function palmOffset(side, radius = 0.016) {
 export function upperBody(bones) {
   const root = bones.root.parent
   const solve = limbSolver()
+  let armContact
   const q = () => new T.Quaternion(),
     v = () => new T.Vector3()
   const pose = []
@@ -140,6 +141,12 @@ export function upperBody(bones) {
       for (const { bone, closed, wide } of digits)
         bone.quaternion.slerp(rotation.copy(closed).slerp(wide, size), clamp(gain, 0, 1))
     },
+    // Gesture-only anatomical contact. Equipment/physical contacts retain
+    // the existing solver; this keeps the authored hand interaction stable.
+    articulate(side, point, quaternion, gain = 1) {
+      const { arm, elbow, hand } = arms[side === 'l' ? 0 : 1]
+      ;(armContact ??= handContactSolver())(root, side, arm, elbow, hand, point, quaternion, gain)
+    },
     hold(side, point, quaternion, gain = 1) {
       this.reach(side, point, quaternion, gain)
       this.grip(side, gain)
@@ -162,5 +169,70 @@ export function upperBody(bones) {
       goal.lerp(actual.setFromMatrixPosition(hand.matrixWorld), 1 - gain)
       solve(arm, elbow, hand, goal, orient)
     },
+  }
+}
+
+// Quaternius arms have +Y along each limb and positive local X elbow flexion.
+// The general two-bone solver selects its plane from the sampled elbow. For
+// palm choreography that pole can cross the requested wrist ray, flipping
+// the flexion plane by nearly 180 degrees. Use the body-relative anatomical
+// elbow pole instead, then solve its actual hinge and carry axial twist in the
+// forearm. Neither bone length nor gameplay/camera/action clock is changed.
+function handContactSolver() {
+  const v=()=>new T.Vector3(),q=()=>new T.Quaternion()
+  const shoulder=v(),target=v(),axis=v(),pole=v(),hinge=v(),end=v(),upperDir=v(),foreDir=v(),flexDir=v(),cross=v(),tmp=v(),offset=v()
+  const model=q(),armWorld=q(),elbowWorld=q(),handWorld=q(),parent=q(),local=q(),twist=q(),swing=q(),restArm=q(),restElbow=q(),restHand=q()
+  const basis=new T.Matrix4(),up=new T.Vector3(0,1,0),bendAxis=new T.Vector3(1,0,0)
+  const limit=T.MathUtils.clamp
+  return (root,side,arm,elbow,hand,point,orientation,gain)=>{
+    if(gain<=0)return
+    arm.getWorldPosition(shoulder)
+    elbow.getWorldPosition(hinge);hand.getWorldPosition(end)
+    const a=shoulder.distanceTo(hinge),b=hinge.distanceTo(end)
+    if(!(a>1e-5&&b>1e-5))return
+    restArm.copy(arm.quaternion);restElbow.copy(elbow.quaternion);restHand.copy(hand.quaternion)
+    root.getWorldQuaternion(model)
+    // Unblended endpoint is later blended in joint space. This avoids an
+    // additional IK singularity while interpolating from the relaxed hand.
+    const scale=hand.getWorldScale(tmp).x
+    handWorld.copy(orientation)
+    // Refine contact after wrist constraint, rather than displacing the
+    // authored palm center when the hand orientation changes.
+    for(let iteration=0;iteration<4;iteration++){
+      target.copy(point).sub(offset.copy(palmOffset(side)).applyQuaternion(handWorld).multiplyScalar(scale))
+      axis.subVectors(target,shoulder)
+      const requested=axis.length()
+      if(requested<1e-4)axis.set(0,0,1).applyQuaternion(model)
+      const distance=limit(requested,Math.max(Math.abs(a-b)+1e-4,(a+b)*.45),(a+b)*.9)
+      axis.normalize()
+      pole.set(side==='l'?1:-1,-.85,-.2).applyQuaternion(model).projectOnPlane(axis)
+      if(pole.lengthSq()<.01)pole.set(0,-1,0).applyQuaternion(model).projectOnPlane(axis)
+      pole.normalize()
+      const along=(a*a+distance*distance-b*b)/(2*distance)
+      hinge.copy(shoulder).addScaledVector(axis,along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)))
+      end.copy(shoulder).addScaledVector(axis,distance)
+      upperDir.subVectors(hinge,shoulder).normalize();foreDir.subVectors(end,hinge).normalize()
+      flexDir.copy(foreDir).projectOnPlane(upperDir).normalize()
+      cross.crossVectors(upperDir,flexDir).normalize()
+      basis.makeBasis(cross,upperDir,flexDir)
+      armWorld.setFromRotationMatrix(basis)
+      const bend=Math.acos(limit(upperDir.dot(foreDir),-1,1))
+      elbowWorld.copy(armWorld).multiply(local.setFromAxisAngle(bendAxis,bend))
+      // Decompose the desired wrist orientation relative to the bent elbow.
+      // Forearm pronation is axial, not another lateral elbow bend; the hand
+      // retains bounded wrist flexion and no arbitrary sleeve twist.
+      local.copy(elbowWorld).invert().multiply(orientation).normalize()
+      twist.set(0,local.y,0,local.w).normalize()
+      // A bounded continuous axial response avoids the +/-pi branch cut.
+      const roll=1.35*2*twist.y*twist.w
+      twist.setFromAxisAngle(up,roll);elbowWorld.multiply(twist)
+      swing.copy(elbowWorld).invert().multiply(orientation).normalize()
+      const wristMax=.95,angle=swing.angleTo(local.identity())
+      handWorld.copy(elbowWorld).multiply(local.identity().slerp(swing,Math.min(1,wristMax/Math.max(angle,1e-6))))
+    }
+    arm.quaternion.copy(restArm).slerp(arm.parent.getWorldQuaternion(parent).invert().multiply(armWorld),gain)
+    elbow.quaternion.copy(restElbow).slerp(local.copy(armWorld).invert().multiply(elbowWorld),gain)
+    hand.quaternion.copy(restHand).slerp(local.copy(elbowWorld).invert().multiply(handWorld),gain)
+    hand.updateWorldMatrix(true,true)
   }
 }

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { upperBody, palmOffset } from './upper-body.js'
+import { upperBody } from './upper-body.js'
 
 const { clamp, smoothstep } = T.MathUtils
 const digitPattern = /^(index|middle|ring|pinky|thumb)_0[123]_[lr]$/
@@ -130,11 +130,28 @@ export function handInteractionSampler(bones, clips) {
   const root = bones.root.parent
   const upper = upperBody(bones)
   const shoulders = vector(), scratch = vector(), model = quaternion()
-  const desired = vector(), normal = vector(), palmAxis = vector(), world = quaternion()
+  const normal = vector(), palmAxis = vector(), world = quaternion()
   const correction = quaternion(), result = quaternion(), current = quaternion(), frame=quaternion(), authoredQ=quaternion()
   const euler=new T.Euler(0,0,0,'YXZ')
-  const origin = vector(), target = vector(), wristTarget = vector(), offset = vector(), axis = vector()
+  const target = vector()
   const curves = new WeakMap()
+  const continuity=Object.fromEntries(sides.map(side=>[side,{state:null,initialized:false,chain:['upperarm_','lowerarm_','hand_'].map(name=>({bone:bones[name+side],last:quaternion()}))}]))
+  // Smooth only consecutive realtime poses. A seek to a different action
+  // phase (e.g. a replay/preview) samples the exact requested pose, not stale
+  // history. The authority, phase and contact clocks are never delayed.
+  function smoothPose(side,state,dt,starting=false){
+    if(!Number.isFinite(dt)||dt<=0)return
+    const entry=continuity[side],last=entry.state
+    const continuous=entry.initialized&&dt<=.10&&(
+      state&&last&&state.profile===last.profile&&(last.heavy===state.heavy&&Math.abs(state.phase-last.phase)<=.12||last.charging&&!state.charging)
+      ||state&&!last&&starting||!state&&last)
+    if(continuous){
+      const amount=dt*32
+      for(const {bone,last} of entry.chain)bone.quaternion.copy(last.rotateTowards(bone.quaternion,amount))
+    }
+    for(const {bone,last} of entry.chain)last.copy(bone.quaternion)
+    entry.state=state;entry.initialized=true
+  }
   const digits = Object.entries(bones).filter(([name]) => digitPattern.test(name)).map(([name,bone]) => ({
     name, bone, side: name.at(-1), finger:name.slice(0,name.indexOf('_')), rest: bone.quaternion.clone(),
   }))
@@ -147,10 +164,21 @@ export function handInteractionSampler(bones, clips) {
     }
     return curves.get(profile)
   }
-  return function apply(input) {
+  return function apply(input,dt) {
     const state = handInteractionPhase(input)
-    if (!state || state.gain <= 0) return false
-    const {profile,phase,gain,charging} = state
+    if (!state || state.gain <= 0) {
+      for(const side of sides){
+        // A newly equipped item immediately owns its original grip and pose.
+        if(input.armed||!input.magic)continuity[side].state=null
+        smoothPose(side,state&&state.profile.activeHands.includes(side)?{...state,heavy:!!input.heavy}:null,dt,!!state&&(input.castPhase??0)<.10)
+      }
+      return false
+    }
+    const {profile,phase,charging} = state
+    // The immediate tap retains its existing accepted phase/anchor contract;
+    // visually ease into the constrained joint pose over the first frames.
+    const gain=!charging&&!input.heavy&&profile.castFromPrepared
+      ? Math.min(state.gain,smoothstep(input.castPhase??0,0,.18)) : state.gain
     const [a,b,t]=phasePair(state)
     root.updateWorldMatrix(true,true)
     // Model-space shoulder center supplies support for different humanoid
@@ -174,27 +202,16 @@ export function handInteractionSampler(bones, clips) {
       correction.setFromUnitVectors(normal,scratch.fromArray(to.normal).normalize())
       result.identity().slerp(correction,t)
       normal.applyQuaternion(result).applyQuaternion(frame).applyQuaternion(model)
-      const hand=bones['hand_'+side],arm=bones['upperarm_'+side],elbow=bones['lowerarm_'+side]
+      const hand=bones['hand_'+side]
       hand.getWorldQuaternion(current)
       palmAxis.set(side==='l'?1:-1,0,0).applyQuaternion(current)
       correction.setFromUnitVectors(palmAxis.normalize(),normal)
       // Limit roll from the actual sampled/gesture wrist in each pose.
-      // The sampled forearm pole is retained by the existing limb solver.
+      // The arm-contact solver enforces a stable anatomical hinge plane.
       result.identity().slerp(correction,Math.min(1,.82/Math.max(.0001,correction.angleTo(world.identity()))))
         .multiply(current)
-      // Clamp requested wrist distance before using the native reach solver
-      // to preserve a healthy elbow bend, including small body rigs.
-      arm.getWorldPosition(origin)
-      const armLength=origin.distanceTo(elbow.getWorldPosition(scratch))+scratch.distanceTo(hand.getWorldPosition(desired))
-      wristTarget.copy(target).sub(offset.copy(palmOffset(side)).applyQuaternion(result).multiplyScalar(hand.getWorldScale(scratch).x))
-      axis.subVectors(wristTarget,origin)
-      const distance=axis.length()
-      const bounded=clamp(distance,armLength*.45,armLength*.90)
-      if(distance>1e-6 && Math.abs(bounded-distance)>1e-6){
-        wristTarget.copy(origin).add(axis.setLength(bounded))
-        target.copy(wristTarget).add(offset)
-      }
-      upper.reach(side,target,result,gain)
+      upper.articulate(side,target,result,gain)
+      smoothPose(side,{...state,heavy:!!input.heavy},dt,charging?input.charge<.12:(input.castPhase??0)<.10)
       hand.updateWorldMatrix(true,true)
     }
     const authored=tracks(profile)
