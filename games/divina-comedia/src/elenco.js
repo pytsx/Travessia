@@ -119,6 +119,8 @@ export class Cast {
         slot.group.removeFromParent()
       }
     }
+    this.blade ??= this.hero.group.getObjectByName('Espada do peregrino')
+    if (this.blade) this.blade.visible = g.p.equipped === 'sword'
     this.show(this.hero, g.p, t, outside, false, 0, outside ? undefined : camera)
     for (const m of g.friends) this.visible(m, t, camera, speaker, jaw)
     for (const m of g.mobs) this.visible(m, t, camera, speaker, jaw)

@@ -4,13 +4,13 @@ import { gifts, aligned } from './dons.js'
 
 const sphereKeys = ['fire', 'ice', 'pull', 'ward']
 const rites = [
-  'Pare e defenda com K por 2 s',
+  'Pare e defenda com 1 + direito por 2 s',
   'Ofereça 25 de mana com E',
   'Mire com Z sem atacar por 2 s',
   'Esquive através da marca',
   'Ofereça 40 de energia com E',
   'Salte sobre a marca',
-  'Defenda com K ou Véu por 2 s',
+  'Defenda com 1 + direito ou Véu por 2 s',
 ]
 const voices = [
   [
@@ -93,15 +93,18 @@ export class Trial {
           : 'Aponte para o farol e use ' +
               gifts[g.data.origin].name +
               ' · ' +
-              gifts[g.data.origin].key
+              gifts[g.data.origin].key +
+              ' + clique'
       case 1:
         return !g.mount.rider
           ? 'Embarque na barca · E'
           : (o.x < g.p.x ? 'S' : 'W') + ' · Recolha a alma no rio'
       case 2:
-        return 'Puxe a página com 1 ou congele com Q'
+        return 'Puxe a página com 4 ou congele com 3 · clique'
       case 3:
-        return o.brittle > g.time ? 'Quebre o elo com a espada · J' : 'Congele o elo com Geada · Q'
+        return o.brittle > g.time
+          ? 'Quebre o elo com a espada · 1 + clique'
+          : 'Congele o elo com Geada · 3 + clique'
       case 4:
         return marks[o.id] + ' · ' + rites[o.id]
       case 5:
@@ -109,10 +112,10 @@ export class Trial {
           ? 'Beba do Lete · E'
           : this.memory && dist(g.p, this.memory) > 6
             ? 'Volte à luz para que ela o siga'
-            : 'Caminhe com T até o Eunoé e use R'
+            : 'Caminhe com T até o Eunoé e use 5 + clique'
       case 6: {
         const gift = gifts[sphereKeys[o.id]]
-        return 'Sintonize com ' + gift.name + ' · ' + gift.key
+        return 'Sintonize com ' + gift.name + ' · ' + gift.key + ' + clique'
       }
       case 7:
         return 'Mantenha a mira no círculo · segure Z'

@@ -1,3 +1,4 @@
+import { strike } from './prova.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/jogo.js'
@@ -28,7 +29,7 @@ test('Empurrar, incendiar por projétil e recarregar sem colisão fantasma', () 
   assert.ok(o.z < z)
   g.p.yaw = angle(g.p, o)
   g.p.pitch = -0.25
-  g.action('fire')
+  strike(g, 'fire')
   for (let i = 0; i < 12; i++) g.tick(1 / 60)
   assert.ok(o.heat)
   for (let i = 0; i < 240; i++) g.tick(1 / 60)

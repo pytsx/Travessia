@@ -24,11 +24,11 @@ export function perform(g) {
     aim: false,
     moving: 0,
   })
-  if (g.i === 0) g.action(o.id ? g.data.origin : 'use')
-  if (g.i === 2) g.action('pull')
+  if (g.i === 0) strike(g, o.id ? g.data.origin : 'use')
+  if (g.i === 2) strike(g, 'pull')
   if (g.i === 3) {
-    g.action('ice')
-    g.action('attack')
+    strike(g, 'ice')
+    strike(g, 'sword')
   }
   if (g.i === 4) {
     if ([1, 4].includes(o.id)) g.action('use')
@@ -46,12 +46,17 @@ export function perform(g) {
     if (!o.id) g.action('use')
     else {
       Object.assign(g.trial.memory, { x: o.x, z: o.z })
-      g.action('heal')
+      strike(g, 'heal')
     }
   }
-  if (g.i === 6) g.action(['fire', 'ice', 'pull', 'ward'][o.id])
+  if (g.i === 6) strike(g, ['fire', 'ice', 'pull', 'ward'][o.id])
   if (g.i === 7) {
     Object.assign(g.p, { aim: true, z: o.z + 2, yaw: 0, pitch: 0 })
     g.trial.tick(1.7)
   }
+}
+
+export function strike(g, id) {
+  if (id === 'use') return g.action(id)
+  if (g.equip(id)) g.action('primary')
 }
