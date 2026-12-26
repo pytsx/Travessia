@@ -115,8 +115,11 @@ async function processQueue() {
 }
 self.onmessage = ({ data }) => {
   if (data.init) {
-    ready = init(JSON.parse(data.init))
-    ready.catch(console.error)
+    ready = Promise.resolve().then(() => init(JSON.parse(data.init)))
+    ready.then(
+      () => self.postMessage({ type: 'ready' }),
+      (error) => self.postMessage({ type: 'init-error', error: String(error).slice(0, 350) }),
+    )
     return
   }
   pending = data
