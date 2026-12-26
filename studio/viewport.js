@@ -8,8 +8,10 @@ import {
   humanFeatures,
   landMotion,
 } from '@travessia/engine/humans'
+import { TransformControls } from 'three/addons/controls/TransformControls.js'
+import { changedTransform, projectTransform, snapSteps } from './transform.js'
+import { transformTestGeometry } from './transform-test.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { sweepCamera } from '@travessia/engine'
 import { extent } from './world.js'
@@ -29,42 +31,20 @@ function insideSupport(o, x, z) {
   return Math.abs(dx*c - dz*s) <= o.halfX && Math.abs(dx*s + dz*c) <= o.halfZ
 }
 
-export async function loadGLB(buffer) {
-  const view = new DataView(buffer)
-  if (
-    view.byteLength < 20 ||
-    view.getUint32(0, true) !== 0x46546c67 ||
-    view.getUint32(4, true) !== 2 ||
-    view.getUint32(8, true) !== view.byteLength ||
-    view.getUint32(16, true) !== 0x4e4f534a ||
-    view.getUint32(12, true) > view.byteLength - 20
-  )
-    throw Error('Arquivo GLB inválido.')
-  const doc = JSON.parse(
-    new TextDecoder().decode(new Uint8Array(buffer, 20, view.getUint32(12, true))),
-  )
-  if ([...(doc.buffers ?? []), ...(doc.images ?? [])].some((part) => part.uri != null))
-    throw Error('Use um GLB com as malhas e texturas embutidas.')
-  const { scene } = await new GLTFLoader().parseAsync(buffer, '')
-  const box = new T.Box3().setFromObject(scene)
-  const size = box.getSize(new T.Vector3())
-  const max = Math.max(size.x, size.y, size.z)
-  if (!(max > 0 && Number.isFinite(max))) throw Error('O GLB não tem uma malha visível.')
-  const center = box.getCenter(new T.Vector3())
-  const root = new T.Group()
-  scene.scale.setScalar(1 / max)
-  scene.position.set(-center.x / max, -box.min.y / max, -center.z / max)
-  root.add(scene)
-  return root
-}
+export { loadGLB } from './glb.js'
 
-export function viewport(canvas, assets) {
+export function viewport(canvas, assets, onTransform = {}) {
   const display = new Display(canvas, { fov: 60, far: 180 })
   const { gl, cam } = display
   const scene = new T.Scene()
   scene.background = new T.Color(0x172733)
   scene.fog = new T.Fog(0x172733, 43, 105)
   const orbit = new OrbitControls(cam, canvas)
+  const gizmo = new TransformControls(cam, canvas)
+  const proxy = new T.Object3D()
+  scene.add(proxy, gizmo.getHelper())
+  gizmo.setSize(0.85)
+  gizmo.enabled = false
   orbit.target.set(0, 0.6, 0)
   cam.position.set(8, 9, 13)
   orbit.maxPolarAngle = Math.PI * 0.495
@@ -112,6 +92,109 @@ export function viewport(canvas, assets) {
   scene.add(projectiles.mesh)
   const visuals = new Map()
   let actorData, selected, player
+  let entities = new Map(), worldField, mode = 'translate', snapping = true
+  let transformEnabled = false, gesture = false, drag = null
+  const snapshot = () => ({
+    position: proxy.position.clone(),
+    scale: proxy.scale.clone(),
+    yaw: T.MathUtils.radToDeg(Math.atan2(2*(proxy.quaternion.w*proxy.quaternion.y + proxy.quaternion.x*proxy.quaternion.z), 1-2*(proxy.quaternion.y**2 + proxy.quaternion.z**2))),
+  })
+  function orbitState() { orbit.enabled = !player && !gizmo.dragging && !(gizmo.enabled && gizmo.axis) }
+  function placeProxy(entity) {
+    const object = visuals.get(entity.id)?.root
+    if (!object) return
+    proxy.position.copy(object.position)
+    proxy.rotation.set(0,T.MathUtils.degToRad(entity.kind === 'platform' ? 0 : entity.yaw),0)
+    proxy.scale.setScalar(entity.scale)
+    proxy.updateMatrixWorld()
+  }
+  function updateGizmo() {
+    const entity = entities.get(selected)
+    const available = transformEnabled && !player && entity && !(mode === 'rotate' && entity.kind === 'platform')
+    if (!available) { gizmo.detach(); gizmo.enabled = false; orbitState(); return }
+    if (!drag) {
+      placeProxy(entity)
+      gizmo.attach(proxy)
+    }
+    gizmo.enabled = true
+    orbitState()
+  }
+  function configureGizmo() {
+    gizmo.setMode(mode)
+    gizmo.setSpace('world')
+    gizmo.showX = gizmo.showZ = mode !== 'rotate'
+    gizmo.showY = true
+    gizmo.showXY = gizmo.showYZ = gizmo.showXZ = mode !== 'rotate'
+    gizmo.showXYZE = gizmo.showE = false
+    gizmo.setTranslationSnap(snapping ? snapSteps.translate : null)
+    gizmo.setRotationSnap(snapping ? T.MathUtils.degToRad(snapSteps.rotate) : null)
+    gizmo.setScaleSnap(snapping ? snapSteps.scale : null)
+    updateGizmo()
+  }
+  function cancelTransform() {
+    if (!drag) return false
+    drag = null
+    gizmo.reset()
+    gizmo.pointerUp(null)
+    gizmo.disconnect()
+    gizmo.connect(canvas)
+    canvas.style.touchAction = 'none'
+    updateGizmo()
+    onTransform.cancel?.()
+    return true
+  }
+  // Capture resets the selection guard before the official controls handle
+  // the new pointer. Their hover axis steals orbit only while on the gizmo.
+  canvas.addEventListener('pointerdown', event => {
+    gesture = false
+    if (gizmo.enabled && event.button === 0) {
+      const rect = canvas.getBoundingClientRect()
+      gizmo.pointerHover({ x: 2*(event.clientX-rect.left)/rect.width-1, y:1-2*(event.clientY-rect.top)/rect.height, button:0 })
+    }
+  }, true)
+  canvas.addEventListener('pointercancel', cancelTransform)
+  canvas.addEventListener('lostpointercapture', () => { if (drag) cancelTransform() })
+  gizmo.addEventListener('axis-changed', orbitState)
+  gizmo.addEventListener('dragging-changed', orbitState)
+  gizmo.addEventListener('mouseDown', () => {
+    const entity = entities.get(selected)
+    if (!entity || !transformEnabled) return
+    gesture = true
+    drag = { entity, mode, start: snapshot(), next: null }
+    onTransform.start?.()
+  })
+  gizmo.addEventListener('objectChange', () => {
+    if (!drag) return
+    drag.next = projectTransform(drag.entity, drag.mode, drag.start, snapshot(), snapping)
+    if (drag.next) onTransform.preview?.(drag.next)
+  })
+  gizmo.addEventListener('mouseUp', () => {
+    if (!drag) return
+    const { entity, next } = drag
+    drag = null
+    // Official controls complete their pointer lifecycle before document rebuild.
+    queueMicrotask(() => {
+      if (changedTransform(entity, next)) onTransform.commit?.(entity.id, next)
+      else { updateGizmo(); onTransform.cancel?.() }
+    })
+  })
+  // Test builds expose only read-only facts/geometry from the real controls.
+  // The browser proof still uses native pointer input; release builds omit
+  // this entire observer and its helper through the build-time constant.
+  let testFrame = 0, testPreviews = 0
+  if (typeof __TEST__ !== 'undefined' && __TEST__) {
+    const geometry = transformTestGeometry(gizmo, cam, canvas)
+    gizmo.addEventListener('objectChange', () => { if (drag) testPreviews++ })
+    Object.defineProperty(window, '__studioTransformTest', { value: Object.freeze({
+      ...geometry,
+      state: () => ({
+        frame: testFrame, previews: testPreviews, enabled: gizmo.enabled,
+        axis: gizmo.axis, mode:gizmo.mode, dragging:gizmo.dragging,
+        orbit:orbit.enabled, selected, preview:drag?.next??null,
+        pointStart:gizmo.pointStart.toArray(), cameraPosition:cam.position.toArray(), cameraQuaternion:cam.quaternion.toArray(),
+      }),
+    }) })
+  }
   const viewOffset = new T.Vector3()
   const playerEye = new T.Vector3()
   const editPosition = new T.Vector3()
@@ -183,6 +266,15 @@ export function viewport(canvas, assets) {
       if (!actorData) actorData = await actors()
     },
     resize,
+    transform(modeValue, snapValue, enabled) {
+      if (modeValue !== mode || snapValue !== snapping || !enabled) cancelTransform()
+      mode = modeValue
+      snapping = snapValue
+      transformEnabled = enabled
+      configureGizmo()
+    },
+    transformGesture: () => gesture || !!drag,
+    cancelTransform,
     beginPlayer(field, model = 'man') {
       const source = actorData[model]
       if (player) this.endPlayer()
@@ -216,6 +308,7 @@ export function viewport(canvas, assets) {
         lastTime: 0,
       }
       editPosition.copy(cam.position)
+      updateGizmo()
       orbit.enabled = false
     },
     endPlayer() {
@@ -225,13 +318,17 @@ export function viewport(canvas, assets) {
       terrain.material.uniforms.contact.value.z = 0
       player = undefined
       cam.position.copy(editPosition)
-      orbit.enabled = true
+      updateGizmo()
       orbit.update()
     },
     turnCamera() {
       if (player) player.third = !player.third
     },
     rebuild(doc, { field, foundations }) {
+      cancelTransform()
+      gizmo.detach()
+      entities = new Map(doc.entities.map(e => [e.id,e]))
+      worldField = field
       terrain.geometry.dispose()
       const geo = new T.PlaneGeometry(extent * 2, extent * 2, field.resolution, field.resolution)
       geo.rotateX(-Math.PI / 2)
@@ -242,10 +339,16 @@ export function viewport(canvas, assets) {
       terrain.material.uniforms.contour.value = Number(doc.relief === 'hills')
       for (const visual of visuals.values()) removeObj(visual)
       visuals.clear()
-      for (const e of doc.entities) put(e, foundations.get(e.id), field)
+      for (const e of doc.entities) {
+        put(e, foundations.get(e.id), field)
+        visuals.get(e.id).root.position.set(e.x,(foundations.get(e.id)?.level ?? field.height(e.x,e.z))+(e.kind==='platform'?0:e.y),e.z)
+      }
+      updateGizmo()
     },
     select(id) {
+      if (id !== selected) cancelTransform()
       selected = id
+      updateGizmo()
     },
     pick(event, mode) {
       const box = canvas.getBoundingClientRect()
@@ -308,8 +411,18 @@ export function viewport(canvas, assets) {
       }
       for (const { id, x, y, z } of sim.positions()) {
         const visual = visuals.get(id)
-        visual.root.position.set(x, y, z)
-        visual.animate?.(time)
+        if (drag?.entity.id === id && drag.next) {
+          const { next, entity, start } = drag
+          visual.root.position.set(x + next.x-entity.x, start.position.y + next.y-entity.y + worldField.height(next.x,next.z)-worldField.height(entity.x,entity.z), z + next.z-entity.z)
+          visual.root.rotation.y = T.MathUtils.degToRad(entity.kind==='platform'?0:next.yaw)
+          visual.root.scale.setScalar(next.scale)
+        } else {
+          const entity=entities.get(id)
+          visual.root.position.set(x, y, z)
+          visual.root.rotation.y = T.MathUtils.degToRad(entity.kind==='platform'?0:entity.yaw)
+          visual.root.scale.setScalar(entity.scale)
+          visual.animate?.(time)
+        }
       }
       const visual = visuals.get(selected)
       indicator.visible = !!visual && !player
@@ -323,8 +436,10 @@ export function viewport(canvas, assets) {
       for (const hit of sim.impacts)
         projectiles.point(hit, 0.13 + 0.7 * (0.24 - hit.life), amber, hit.life / 0.24)
       projectiles.end()
+      if (gizmo.enabled && !drag && entities.has(selected)) placeProxy(entities.get(selected))
       if (!player) orbit.update()
       display.present(scene)
+      if (typeof __TEST__ !== 'undefined' && __TEST__) testFrame++
     },
   }
 }

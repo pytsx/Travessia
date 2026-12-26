@@ -349,19 +349,23 @@ $('scene-map').onclick = showMap
 $('scene-game').onclick = showGame
 open(forest.game)
 
-let showLab
+let showLab, openingLab, labWanted = false
 function tab(lab) {
+  labWanted = lab
   $('studio-lab').setAttribute('aria-pressed', String(lab))
   $('studio-scenes').setAttribute('aria-pressed', String(!lab))
   $('scene-editor').hidden = lab
   $('lab-panel').hidden = !lab
-  if (lab && !showLab) {
-    try {
-      showLab = laboratory()
-    } catch {
-      $('lab-status').textContent =
-        'WebGL 2 indisponível. Confira a aceleração gráfica do navegador.'
-    }
+  if (lab && !showLab && !openingLab) {
+    $('lab-panel').inert = true
+    $('lab-status').textContent = 'Preparando o Studio e a física…'
+    openingLab = laboratory().then(show => {
+      showLab = show
+      $('lab-panel').inert = false
+      showLab(labWanted)
+    }).catch(() => {
+      $('lab-status').textContent = 'Studio indisponível. Confira a aceleração WebGL 2 e tente novamente.'
+    }).finally(() => { openingLab = undefined })
   }
   showLab?.(lab)
   $('lab-menu').hidden = !lab

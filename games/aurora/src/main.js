@@ -6,7 +6,7 @@ const el = (id) => document.getElementById(id)
 const url = new URL(location.href)
 const seed = url.searchParams.has('seed') ? Number(url.searchParams.get('seed')) >>> 0 : newSeed()
 const terrain = cityMap(seed)
-const s = simulation(terrain),
+const s = simulation(terrain,{navigation:url.searchParams.get('navigation')!=='off'}),
   keys = new Set(),
   map = el('map').getContext('2d')
 let paused = false,
@@ -187,8 +187,9 @@ async function start(v) {
     await v.display.loadProbes()
   }
   monitor.reset('aurora')
-  mount({
+  const stop=mount({
     apiVersion: 1,
+    dispose: s.disposeMotion,
     monitor,
     resize: v.resize,
     prepare() {
@@ -217,6 +218,7 @@ async function start(v) {
       }
     },
   })
+  addEventListener('pagehide',(event)=>{if(!event.persisted)stop()})
   if (__TEST__) window.aurora = { s, v, monitor }
 }
 el('task').textContent = 'Carregando personagens…'

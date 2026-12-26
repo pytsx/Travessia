@@ -8,7 +8,7 @@ export const prepareCharacters = () => (ready ??= R.init())
 
 // Match terrainGrid's diagonal exactly. For application-specific surfaces
 // (e.g. a bridge), sample its authoritative walkable height instead.
-function surface(field, extent, resolution) {
+export function rapierTerrain(field, extent, resolution) {
   const stride = resolution + 1
   // Rapier stores heightfield columns in X, rows in Z. Its diagonal
   // matches terrainGrid's (verified by an asymmetric cell regression).
@@ -32,7 +32,7 @@ export function characterWorld(field, {
   splitSupport = false,
 } = {}) {
   const world = new R.World({ x: 0, y: -acceleration, z: 0 })
-  world.createCollider(surface(field, extent, resolution))
+  world.createCollider(rapierTerrain(field, extent, resolution))
   const offset = 0.015
   const controller = world.createCharacterController(offset)
   controller.enableAutostep(maxStep, 0.15, false)

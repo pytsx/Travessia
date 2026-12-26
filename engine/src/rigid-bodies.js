@@ -1,0 +1,145 @@
+// Bounded reusable rigid-body world for authored playgrounds. Rapier alone
+// advances body poses; callers may read them and submit finite impulses.
+// prepareCharacters() initializes the shared Rapier/WASM module before use.
+import R from '@dimforge/rapier3d-compat'
+import { rapierTerrain } from './character-controller.js'
+
+export const rigidStep = 1 / 60
+const GROUND = 1, SOLID = 2, GHOST = 4
+const groups = (member, filter) => (member << 16) | filter
+const rotation = yaw => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
+const finite = (...values) => values.every(Number.isFinite)
+
+export function rigidWorld(field, { extent = field.step * field.resolution / 2, limit = 120 } = {}) {
+  if (!Number.isFinite(extent) || extent <= 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 120)
+    throw new RangeError('Invalid rigid world bounds')
+  const world = new R.World({ x: 0, y: -9.81, z: 0 })
+  const events = new R.EventQueue(true)
+  const objects = new Map()
+  let disposed = false, steps = 0
+  const live = () => { if (disposed) throw new Error('Rigid world disposed') }
+  const material = (desc, friction, restitution, collisionGroups) => desc
+    .setFriction(friction).setRestitution(restitution)
+    // No artificial bounce from the terrain. Body/body and boundary contacts
+    // may rebound according to the less bouncy surface, preserving ball feel.
+    .setRestitutionCombineRule(R.CoefficientCombineRule.Min)
+    .setCollisionGroups(collisionGroups)
+  try {
+    world.timestep = rigidStep
+    world.integrationParameters.numSolverIterations = 8
+    world.integrationParameters.maxCcdSubsteps = 2
+    const boundary = groups(GROUND, SOLID | GHOST)
+    world.createCollider(material(rapierTerrain(field, extent, field.resolution), 0.65, 0, boundary))
+    // The inner faces lie at the authored map edge. No per-body clamp or
+    // second integration; CCD and the same Rapier world own containment.
+    const wallHeight = extent * 2
+    for (const axis of ['x', 'z']) for (const sign of [-1, 1]) {
+      const alongX = axis === 'x'
+      world.createCollider(material(R.ColliderDesc.cuboid(alongX ? 0.5 : extent + 1, wallHeight, alongX ? extent + 1 : 0.5)
+        .setTranslation(alongX ? sign * (extent + 0.5) : 0, 0, alongX ? 0 : sign * (extent + 0.5)), 0.35, 0.55, boundary))
+    }
+  } catch (error) {
+    events.free()
+    world.free()
+    throw error
+  }
+  function add({ id, shape, x, y, z, r, height, halfX, halfZ, yaw = 0, dynamic = false, solid = true, mass = 1 }) {
+    live()
+    if (objects.size >= limit || !Number.isSafeInteger(id) || id < 1 || objects.has(id) ||
+        !finite(x, y, z, height, yaw, mass) || height <= 0 || mass <= 0 ||
+        Math.abs(x) > extent || Math.abs(z) > extent ||
+        !['ball', 'box', 'cylinder'].includes(shape) || (shape !== 'box' && (!finite(r) || r <= 0)) ||
+        (shape === 'box' && (!finite(halfX, halfZ) || halfX <= 0 || halfZ <= 0)) ||
+        (shape === 'ball' && Math.abs(height - 2 * r) > 1e-8) ||
+        typeof dynamic !== 'boolean' || typeof solid !== 'boolean') throw new RangeError('Invalid rigid body')
+    const half = height / 2
+    const pose = { x, y, z }
+    if (!solid && !dynamic) {
+      objects.set(id, { pose, height, dynamic, solid })
+      return
+    }
+    const q = rotation(yaw)
+    const desc = shape === 'box' ? R.ColliderDesc.cuboid(halfX, half, halfZ) :
+      shape === 'ball' ? R.ColliderDesc.ball(r) : R.ColliderDesc.cylinder(half, r)
+    const group = solid ? groups(SOLID, GROUND | SOLID) : groups(GHOST, GROUND)
+    const colliderDesc = material(desc, shape === 'ball' ? 0.25 : 0.6, shape === 'box' && dynamic ? 0.05 : 0.55, group)
+    let body, collider
+    if (dynamic) {
+      const bodyDesc = R.RigidBodyDesc.dynamic().setTranslation(x, y + half, z).setRotation(q)
+        .setLinearDamping(0.45).setAngularDamping(0.15).setCcdEnabled(true).setSoftCcdPrediction(0.6)
+      // The box pilot is translation-only. Yaw remains the authored angle;
+      // the existing renderer and character query proxies do not tumble.
+      if (shape !== 'ball') bodyDesc.lockRotations()
+      body = world.createRigidBody(bodyDesc)
+      try {
+        collider = world.createCollider(colliderDesc.setMass(mass).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), body)
+      } catch (error) {
+        world.removeRigidBody(body)
+        throw error
+      }
+    } else collider = world.createCollider(colliderDesc.setTranslation(x, y + half, z).setRotation(q))
+    objects.set(id, { pose, height, dynamic, solid, body, collider })
+  }
+  function pose(id) {
+    live()
+    const item = objects.get(id)
+    if (!item) return null
+    if (!item.body || !steps) return { ...item.pose }
+    const { x, y, z } = item.body.translation()
+    return { x, y: y - item.height / 2, z }
+  }
+  function supported(id) {
+    live()
+    const item = objects.get(id)
+    if (!item?.dynamic || !item.solid) return false
+    // Creation has not advanced the world yet; an authored ground body may
+    // receive its first manual impulse without spending a hidden frame.
+    if (!steps) return Math.abs(item.pose.y - field.height(item.pose.x, item.pose.z)) < 0.015
+    let grounded = false
+    world.contactPairsWith(item.collider, other => {
+      world.contactPair(item.collider, other, (manifold, flipped) => {
+        // The manifold normal is oriented from its first collider to its
+        // second; flipped indicates Rapier stored the opposite of our query
+        // order. Only an upward normal toward this body can support it.
+        const upward = (flipped ? 1 : -1) * manifold.normal().y
+        if (manifold.numSolverContacts() > 0 && upward > 0.4) grounded = true
+      })
+    })
+    return grounded
+  }
+  function impulse(id, x, z) {
+    live()
+    if (!finite(x, z)) throw new TypeError('Invalid rigid impulse')
+    const item = objects.get(id)
+    if (!item?.body || !item.solid) return false
+    // Bound externally submitted movement, including tiny scaled blocks.
+    // This caps the resulting requested horizontal speed, not the simulated
+    // position or contacts: Rapier remains the only integrator.
+    const mass = item.body.mass(), velocity = item.body.linvel()
+    const vx = velocity.x + x / mass, vz = velocity.z + z / mass
+    const speed = Math.hypot(vx, vz)
+    if (!Number.isFinite(speed)) throw new RangeError('Rigid impulse outside bounds')
+    const scale = Math.min(1, 140 / (speed || 1))
+    item.body.applyImpulse({ x: (vx * scale - velocity.x) * mass, y: 0, z: (vz * scale - velocity.z) * mass }, true)
+    return true
+  }
+  function step() {
+    live()
+    world.step(events)
+    steps++
+    let contacts = 0
+    events.drainCollisionEvents((_a, _b, started) => { if (started) contacts++ })
+    return contacts
+  }
+  return {
+    add, pose, supported, impulse, step,
+    get size() { return objects.size },
+    dispose() {
+      if (disposed) return
+      disposed = true
+      objects.clear()
+      events.free()
+      world.free()
+    },
+  }
+}

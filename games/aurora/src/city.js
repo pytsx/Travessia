@@ -1,4 +1,5 @@
 import { characterWorld, prepareCharacters } from '@travessia/engine/character-controller'
+import { cityNavigation, insideCityNavigation } from './navigation.js'
 import {
   approachPoint,
   humanoidBody,
@@ -27,12 +28,30 @@ export function wall(x, z, r, map) {
     barriers.some((b) => Math.abs(b.x - x) < 1.6 + r && Math.abs(b.z - z) < 0.5 + r)
   )
 }
-export function simulation(map) {
-  let character, permanent, fixed
+export function simulation(map, {navigation: enableNavigation=true}={}) {
+  let character, permanent, fixed, navigation
+  const navStats={status:map&&enableNavigation?'pending':'disabled',queries:0,routes:0,detours:0,fallbacks:0}
+  let navigationBudget=0, motionGeneration=0
   const surface = map || { height: () => 0, lots: new Map() }
   async function prepareMotion() {
+    const generation=++motionGeneration
     await prepareCharacters()
+    if(generation!==motionGeneration)return
     createMotion()
+    navigation?.dispose()
+    navigation=undefined
+    for(const actor of s.people){actor.navigation=null;actor.plan=null}
+    if(map&&enableNavigation){
+      navStats.status='pending'
+      // Build once before the simulation clock starts. No rasterization or
+      // WASM initialization inside a frame or on NPC spawn.
+      let prepared
+      try { prepared=await cityNavigation(surface,permanent) }
+      catch {/* Local steering remains available. */}
+      if(generation!==motionGeneration){prepared?.dispose();return}
+      navigation=prepared
+      navStats.status=navigation?'ready':'unavailable'
+    }
   }
   function createMotion() {
     character?.dispose()
@@ -219,6 +238,32 @@ export function simulation(map) {
       if (Math.abs(c[axis]) > 497) c[axis] = -496 * c.sign
     }
   }
+  function pedestrianGoal(a, target, index) {
+    // Only six central pedestrians in this bounded pilot. Other actors and
+    // unavailable/off-mesh routes keep exactly the existing local steering.
+    if(!navigation||index>=6||!insideCityNavigation(a)||!insideCityNavigation(target)){
+      if(a.navigation)a.navigation=null
+      return target
+    }
+    if(a.navigation?.target!==target){
+      if(navigationBudget<=0)return target
+      navigationBudget--
+      navStats.queries++
+      let points=null
+      try{
+        points=navigation.path({x:a.x,y:surface.height(a.x,a.z),z:a.z},
+          {x:target.x,y:surface.height(target.x,target.z),z:target.z})
+      }catch{/* Optional guidance never replaces local motion. */}
+      if(points){navStats.routes++;if(points.length>2)navStats.detours++}
+      else navStats.fallbacks++
+      a.navigation={target,points:points||[],index:0}
+    }
+    const route=a.navigation
+    // The authored final goal remains authoritative. Passing a waypoint never
+    // advances a patrol leg or teleports the actor.
+    while(route.index<route.points.length&&dist(a,route.points[route.index])<0.08)route.index++
+    return route.points[route.index]||target
+  }
   function step(dt, world, input) {
     s.time += dt
     populate(world)
@@ -267,6 +312,7 @@ export function simulation(map) {
     monitor.mark('controle e missão')
     traffic(dt)
     monitor.mark('trânsito')
+    navigationBudget=2
     for (const [index,a] of s.people.entries()) {
       if (dist(a, car) < 7 && a.alert <= 0 && Math.abs(car.speed) > 1) {
         a.alert = 1.6
@@ -274,19 +320,19 @@ export function simulation(map) {
         a.reverse = !a.reverse
       }
       a.alert = Math.max(0, a.alert - dt)
-      const goal=a.path[a.next], distance=dist(a,goal)
+      const goal=a.path[a.next], steering=pedestrianGoal(a,goal,index), distance=dist(a,steering)
       const range=dist(a,s.hero)
       const batch=range<32 || a.alert || a.grounded===false ? 1 : range<105 ? 3 : 10
       const plan=(a.plan??={remaining:0})
-      if (plan.remaining<=0 || batch===1 || plan.goal!==goal || plan.remaining>batch*dt+0.001) {
+      if (plan.remaining<=0 || batch===1 || plan.goal!==steering || plan.remaining>batch*dt+0.001) {
         // Offset first sample per actor. Advance visual positions continuously
         // along the swept segment, including for off-screen pedestrians.
         const ticks=plan.goal?batch:1+index%batch
         const duration=Math.max(dt,Math.min(ticks*dt,0.18))
         const amount=Math.min(1,(a.alert?4:a.speed)*duration/Math.max(distance,1e-6))
-        const dx=(goal.x-a.x)*amount, dz=(goal.z-a.z)*amount
+        const dx=(steering.x-a.x)*amount, dz=(steering.z-a.z)*amount
         a.yaw=Math.atan2(dx,dz)
-        Object.assign(plan,{x:a.x,z:a.z,y:a.y,vy:a.vy,support:a.support,r:a.r,grounded:a.grounded,goal,remaining:duration})
+        Object.assign(plan,{x:a.x,z:a.z,y:a.y,vy:a.vy,support:a.support,r:a.r,grounded:a.grounded,goal:steering,remaining:duration})
         character.step(plan,duration,{dx,dz})
         a.moving=plan.moving
         if(a.moving>0.01) a.travel=Math.PI-plan.travel
@@ -304,5 +350,15 @@ export function simulation(map) {
     }
     monitor.mark('pedestres')
   }
-  return Object.assign(s, { step, interact, mission, prepareMotion })
+  function disposeMotion(){
+    motionGeneration++
+    navigation?.dispose()
+    navigation=undefined
+    character?.dispose()
+    character=undefined
+    for(const actor of s.people){actor.navigation=null;actor.plan=null}
+    navStats.status='disabled'
+  }
+  return Object.assign(s, { step, interact, mission, prepareMotion, disposeMotion,
+    navigationStats:()=>({...navStats}) })
 }
