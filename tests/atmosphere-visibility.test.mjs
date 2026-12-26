@@ -62,3 +62,20 @@ test('detached streamed nested groups bind only to their current scene and detac
  unregister();unregisterRidge();withAtmosphereVisibility(scene,extreme,1,()=>{assert.equal(density.value,0);assert.equal(ridge.visible,true)})
  ridge.geometry.dispose();ridge.material.dispose()
 })
+
+test('layered optical profile is validated, scoped, nested and leaves ordinary weather unchanged',async()=>{
+ const {layerFogUniforms}=await import('../engine/src/layered-fog.js')
+ const scene=new T.Scene();scene.fog=new T.FogExp2(0x223344,.035)
+ assert.throws(()=>atmosphereVisibilityProfile({distance:4,color:0,layer:{near:4,height:2}}),RangeError)
+ assert.throws(()=>atmosphereVisibilityProfile({distance:4,color:0,layer:{near:1,height:2,far:3}}),RangeError)
+ const profile=atmosphereVisibilityProfile({distance:4.5,color:0x989693,transmittance:.015,layer:{near:.8,height:3.8,variation:.29,frequency:.62,far:9.5}})
+ const u=layerFogUniforms,initial=u.layerFogShape.value.toArray()
+ assert.throws(()=>withAtmosphereVisibility(scene,profile,1,()=>{
+   const active=u.layerFogShape.value.toArray();assert.equal(active[0],1);assert.equal(active[1],.8);assert.equal(active[3],3.8)
+   assert.deepEqual(u.layerFogField.value.toArray(),[-1,.29,.62,2]);assert.equal(u.layerFogBase.value.y,9.5)
+   withAtmosphereVisibility(scene,extreme,1,()=>assert.equal(u.layerFogShape.value.x,0))
+   assert.deepEqual(u.layerFogShape.value.toArray(),active)
+   throw Error('test render exception')
+ },{heightOrigin:-1,time:2}),/test render exception/)
+ assert.deepEqual(u.layerFogShape.value.toArray(),initial);assert.equal(scene.fog.density,.035);assert.equal(scene.fog.color.getHex(),0x223344)
+})

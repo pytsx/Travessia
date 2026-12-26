@@ -151,10 +151,29 @@ try {
     g.use()
     for (let i = 0; i < 90; i++) g.tick(1 / 60)
     const enemy = g.alive[0]
+    if (!enemy?.posture) throw Error('Expected the real humanoid reinforcement')
+    // Reinforcements spawn beyond the creature's three-metre sight range.
+    // The new patrol must not become alert just because the camera sees it.
+    g.tick(1 / 60)
+    const far=Math.hypot(enemy.x-g.p.x,enemy.z-g.p.z)
+    if(far<=3||enemy.awake||enemy.postureFrame.state!=='patrol')throw Error('Distant beast should remain passive: '+JSON.stringify({far,state:enemy.postureFrame.state,awake:enemy.awake}))
+    // In this fixture, position the player near the real actor in a clear
+    // sight-cone spot. Never set its awake flag or bypass the AI. This mirrors
+    // the earlier test placement at the objective, and tests the new range.
+    let near=null
+    for(const d of [2.35,2.55,2.15,1.85,1.5])for(const offset of [0,.25,-.25,.5,-.5,.75,-.75,1,-1,1.25,-1.25]){
+      const yaw=enemy.yaw+offset,spot={x:enemy.x+Math.sin(yaw)*d,z:enemy.z-Math.cos(yaw)*d}
+      if(!near&&g.canSee(enemy,spot)&&!g.obstructed(spot,spot,g.p.r)&&g.field.depth(spot.x,spot.z)<.08)near=spot
+    }
+    if(!near)throw Error('No clear nearby sight-cone fixture position')
+    Object.assign(g.p,{...near,y:0,vy:0,support:0,grounded:true,vx:0,vz:0})
+    for(let i=0;i<35;i++)g.tick(1/60)
     g.p.yaw = Math.atan2(enemy.x - g.p.x, g.p.z - enemy.z)
+    g.p.pitch=Math.atan2(g.eye(enemy)-g.eye(g.p),Math.hypot(enemy.x-g.p.x,enemy.z-g.p.z))
+    if(!enemy.awake||!['alert','chase','attack'].includes(enemy.postureFrame.state))throw Error('Near beast did not detect via native AI: '+enemy.postureFrame.state)
     return lab.view.scene.uuid
   })
-  await wait(() => lab.view.cast.slots.some((s) => s.actor?.awake && s.group.parent))
+  await wait(() => lab.view.cast.slots.some((s) => s.actor?.awake && s.actor?.posture && s.group.parent && s.group.getObjectByName('Humano')))
   await page.evaluate(() => lab.game.hurt(lab.game.alive[0], 5000, true))
   await click('Retomar o capítulo')
   await wait(() => lab.film && document.querySelector('#loading').hidden)

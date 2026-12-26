@@ -36,7 +36,7 @@ export const gameSpec = defineGame({
   actions: ['idle', 'talk', 'attack', 'guard', 'cast', 'prepare', 'death', 'hit'],
   camera: { fov: 73, distance: 3.36, response: 6, shoulder: 0.64, zoom: 16, sway: 0.005, eyeResponse: 20 },
   visuals: { quality: 1, far: 365, exposure: 1, span: 46, range: 32, postprocessing: true,
-    atmosphereProfiles:{rank:{distance:3.5,transmittance:.015,color:0x73818a,horizon:1},bridge:{distance:12,transmittance:.08,color:0x647078,horizon:1}} },
+    atmosphereProfiles:{rank:{distance:4.5,transmittance:.005,color:0x989693,horizon:1,layer:{near:.35,height:2.8,variation:.33,frequency:.62,far:9.5}},bridge:{distance:12,transmittance:.08,color:0x858784,horizon:1,layer:{near:1.1,height:4.8,variation:.24,frequency:.30}}} },
   assets: { pilgrim: { kind: 'outfit', robe: '#a12227', face: 2 } },
   budgets: { voices: 16, particles: 4096 },
   rules: { walk: 4.75, sprint: 7.35, guard: 2.32, collisionResolution: 288 },

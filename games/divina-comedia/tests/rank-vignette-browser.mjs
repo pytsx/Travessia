@@ -107,7 +107,10 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     }
     const stages=[['01-lift',.14],['02-formation',2.1],['03-ready',3.40],['04-land',3.84]]
     view.drawRankVignette=function(frame){
+      const beforeFog=[this.scene.fog.density,this.scene.fog.color.getHex()]
       const result=drawRank.call(this,frame)
+      const afterFog=[this.scene.fog.density,this.scene.fog.color.getHex()]
+      if(beforeFog.some((value,i)=>value!==afterFog[i]))throw Error('rank atmosphere scope did not restore exact weather: '+JSON.stringify({beforeFog,afterFog}))
       const stage=stages[captures.length]
       if(stage&&frame.elapsed>=stage[1])capture(stage[0])
       if(frame.done){finished=true;console.info('rank-preview-stage:'+id+':done')}
@@ -172,7 +175,10 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     assert.ok(lift.frame.worldFade>0&&lift.frame.worldFade<1)
     assert.ok(formation.fogAmount>.99&&formation.renderedFog>formation.weatherFog,'native cinematic fog')
     assert.ok(land.fogAmount<1&&land.renderedFog<formation.renderedFog,'fog disperses')
-    for(const state of [formation,hands,land,reveal])assert.equal(state.weatherFog,lift.weatherFog,'weather restored after render')
+    // Frozen frames must retain identical weather. On the first resumed ordinary draw,
+    // animateLevel may apply a newly sampled climate blend; the exact scoped density
+    // and color restoration is asserted around every native rank draw above.
+    for(const state of [formation,hands,land])assert.equal(state.weatherFog,lift.weatherFog,'weather restored after render')
     assert.ok(land.frame.worldFade<1,'gradual descent reveals world before release')
     assert.deepEqual(formation.targetState,hands.targetState,'no movement during formation hold')
     const pulses=await page.evaluate(()=>__rankProof.pulses)

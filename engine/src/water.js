@@ -4,6 +4,7 @@ import { mirror } from './reflection.js'
 import { atmosphere } from './sky.js'
 import { waves } from './waves.js'
 import {registerAtmosphereUniforms} from './atmosphere-visibility.js'
+import {layerFogGLSL,layerFogUniforms} from './layered-fog.js'
 
 // Horizontal geometry in world space. Depth is the distance to the bed at rest.
 // The atmosphere and incident lights are supplied by the application.
@@ -68,6 +69,7 @@ export function waterSurface(
     fogTint: { value: scene.fog?.color ?? sky.horizon.value },
     density: { value: scene.fog?.density ?? 0 },
     presentationMist:{value:0},presentationTint:{value:new T.Color()},
+    ...layerFogUniforms,
     sources: { value: lights.map((l) => l.position) },
     tints: { value: lights.map((l) => l.color) },
   }
@@ -134,6 +136,7 @@ export function waterSurface(
   uniform vec2 current,motion;
   uniform vec3 wake,deep,shallow,fogTint,presentationTint;
   uniform float presentationMist;
+  ${layerFogGLSL}
   #if SOURCE_COUNT > 0
   uniform vec3 sources[SOURCE_COUNT],tints[SOURCE_COUNT];
   vec3 glint(vec3 v,vec3 r,vec3 tint){
@@ -230,7 +233,8 @@ export function waterSurface(
     c+=drops*vec3(.115,.17,.21)*waterLight;
     c=mix(c,vec3(.64,.8,.86)*(.52+grain.r*.57)*min(1.,waterLight),clamp(foam+energy*.066,0.,.89)*(1.-ice));
     c=mix(c,shallow*(.62+q.x+w.y)*waterLight,ice*.46);
-    gl_FragColor=vec4(mix(c,fogTint,1.-exp(-density*density*dist*dist)),1.);
+    float waterMist=layerFogShape.x>0.?layeredFogFactor(world,cameraPosition,dist):1.-exp(-density*density*dist*dist);
+    gl_FragColor=vec4(mix(c,fogTint,waterMist),1.);
     #include <colorspace_fragment>
   }`,
   })
