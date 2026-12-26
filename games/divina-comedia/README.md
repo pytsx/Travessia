@@ -7,7 +7,11 @@ Você acorda perdido numa selva. Na margem do Aqueronte, o barqueiro escuta duas
 
 Jogo curto de fantasia em primeira pessoa para teclado e mouse. A travessia condensa o poema de Dante Alighieri em oito capítulos. O [estudo literário e roteiro](docs/campanha.md) indica os cantos que inspiraram cada região e as liberdades da adaptação.
 
-## A campanha na versão 1.8
+## A campanha na versão 1.16
+
+Escolha um único dom ao iniciar uma campanha. Brasa ataca de longe, Geada congela o grupo e Laço traz um inimigo para o alcance da espada. Os dois outros chegam no Aqueronte e no Vendaval, na ordem Brasa, Geada e Laço, pulando a sua escolha. Cócito concede Alento e o Éden concede Véu.
+
+Cada primeira prova de capítulo e estrela resgatada rende uma memória. Abra o **Livro dos dons** com **U**. Cada melhoria custa uma memória e cada dom tem três níveis. Use Geada seguida de Brasa para provocar uma ruptura ou ataque com a espada nos dois segundos após o Laço. No modo livre você começa com todos os dons e dez memórias para experimentar. Campanhas antigas mantêm o progresso, recebem Brasa como origem e recuperam as memórias dos marcos já atingidos.
 
 Os oito mapas seguem o mesmo contrato de missão em [missao.js](src/missao.js). Cada marco, decisão ou chefe obrigatório vale uma etapa. O indicador mostra o objetivo atual e a próxima onda. Conclua as etapas para liberar a saída. É possível atravessar os seis mapas sem chefe sem matar nenhum inimigo.
 
@@ -57,7 +61,12 @@ A câmera seleciona três níveis de detalhe das árvores e arbustos e dois para
 | Botão direito ou K | Defender. Comece a defesa pouco antes do impacto para aparar e devolver projéteis ao atacante |
 | F | Disparar uma chama. Segure para repetir |
 | Q | Congelar inimigos próximos |
-| R | Curar com magia |
+| 1 | Laço para puxar um alvo ou recuperar uma página |
+| 2 | Véu para interceptar projéteis |
+| R | Alento para curar ou entregar a lembrança no Éden |
+| U | Consultar e evoluir os dons |
+| Z | Mirar e contemplar os círculos |
+| T | Andar devagar para conduzir a lembrança |
 | C ou Ctrl esquerdo | Esquivar na direção do movimento |
 | E | Falar, recolher objetos, usar fontes e atravessar passagens |
 | V | Alternar primeira e terceira pessoa |

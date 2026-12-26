@@ -1,0 +1,113 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Game } from '../src/jogo.js'
+import { fresh } from '../src/memoria.js'
+import { perform } from './prova.mjs'
+function create(chapter = 0, origin = 'fire') {
+  const g = new Game({ ...fresh('Lua'), chapter, origin, seeds: { [chapter]: 234890 + chapter } })
+  g.mode = 'play'
+  return g
+}
+test('Um único dom, recompensa por prova, evolução durável e nenhuma duplicação ao retomar', () => {
+  const g = create(0, 'pull')
+  g.action('fire')
+  g.action('ice')
+  g.action('pull')
+  assert.equal(g.p.mana, 100)
+  assert.equal(g.data.spells, 0)
+  perform(g)
+  assert.equal(g.book.profile.points, 1)
+  assert.ok(g.improve('pull'))
+  const next = new Game(JSON.parse(JSON.stringify(g.data)))
+  assert.equal(next.book.rank('pull'), 2)
+  assert.equal(next.book.profile.points, 0)
+  next.load(1)
+  assert.deepEqual(
+    next.order.map((id) => next.book.rank(id)),
+    [2, 1, 0, 0, 0],
+  )
+  next.load(5)
+  assert.deepEqual(
+    next.order.map((id) => next.book.rank(id)),
+    [2, 1, 1, 1, 1],
+  )
+})
+test('Um perfil antigo recupera dons e memórias já conquistados. O modo livre é independente', () => {
+  const s = fresh('Lua')
+  s.chapter = 3
+  s.levels[0] = { taken: [0] }
+  s.stars = [0]
+  const g = new Game(s)
+  assert.equal(g.book.profile.points, 2)
+  assert.equal(g.book.rank('ward'), 0)
+  const free = new Game(fresh('Lua', true))
+  assert.equal(free.book.profile.points, 10)
+  assert.equal(free.book.rank('ward'), 1)
+  assert.equal(g.book.profile.points, 2)
+})
+test('Uma corrente exige Geada seguida de espada antes do degelo', () => {
+  const g = create(3),
+    o = g.target
+  Object.assign(g.p, { x: o.x, z: o.z })
+  g.action('use')
+  g.action('attack')
+  assert.ok(!o.taken)
+  g.action('ice')
+  assert.ok(o.brittle > 0)
+  g.time += 7
+  g.p.wait = 0
+  g.action('attack')
+  assert.ok(!o.taken)
+  perform(g)
+  assert.ok(o.taken)
+})
+function arena() {
+  const g = new Game(fresh('Lua', true))
+  g.mobs = [g.enemy('arauto', 0, -5, 1)]
+  g.mobs[0].hp = 200
+  g.field = { height: () => 0 }
+  g.obstacles = []
+  Object.assign(g.p, { x: 0, z: 0, pitch: -0.1 })
+  return g
+}
+test('Geada seguida de Brasa provoca ruptura, e paredes impedem o Laço', () => {
+  const g = arena(),
+    m = g.mobs[0]
+  g.obstacles.push({ x: 0, z: -3, r: 0.5 })
+  g.action('pull')
+  assert.equal(g.p.mana, 100)
+  g.obstacles = []
+  g.action('ice')
+  assert.ok(m.frozenUntil > 0)
+  g.action('fire')
+  g.projectiles(0.4)
+  assert.equal(m.frozenUntil, 0)
+  assert.ok(m.hp < 200 - 34 - 36)
+  g.action('pull')
+  assert.ok(m.pulling > 0)
+  assert.ok(m.boundUntil > 0)
+})
+test('Véu absorve projéteis no primeiro nível e devolve no terceiro', () => {
+  for (const rank of [1, 3]) {
+    const g = arena(),
+      m = g.mobs[0]
+    for (let i = 1; i < rank; i++) assert.ok(g.improve('ward'))
+    g.action('ward')
+    g.shoot(m, g.p, 'enemy', 10)
+    g.projectiles(0.6)
+    assert.equal(g.p.hp, g.p.max)
+    assert.equal(g.shots.length, rank === 3 ? 1 : 0)
+    if (rank === 3) assert.equal(g.shots[0].from, g.p)
+  }
+})
+test('Desviar o olhar interrompe a contemplação mesmo perto do círculo', () => {
+  const g = create(7),
+    o = g.target
+  Object.assign(g.p, { x: o.x, z: o.z + 1.6, pitch: 0, yaw: 0, aim: true })
+  g.trial.tick(1)
+  assert.ok(g.trial.fraction > 0)
+  g.p.yaw = Math.PI
+  g.trial.tick(1)
+  assert.equal(g.trial.fraction, 0)
+  assert.ok(!o.taken)
+})

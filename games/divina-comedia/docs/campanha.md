@@ -14,20 +14,26 @@ O Paraíso treina a visão do viajante até que ele suporte a luz. Beatriz condu
 
 O jogador assume o lugar do peregrino e dá a ele seu próprio nome. Ao entrar na selva, ouve uma segunda voz responder por ele. A cada pessoa que encontra, a voz aprende mais uma maneira de se passar por gente. Ela sabe contar os mortos, mas ignora o motivo que levou o viajante a se deter junto a um estranho. Esse duplo, o Eco, é uma invenção do jogo. Seu histórico de combate torna perigoso enfrentá-lo sempre da mesma forma.
 
-Cada capítulo condensa episódios. A espada, os feitiços, os lacres, os vultos hostis e os confrontos com o Eco são criações desta adaptação. As almas encontradas podem falar e os guias podem intervir. Nenhum deles precisa ser morto.
+Cada capítulo condensa episódios. A espada, os feitiços, os faróis, os vultos hostis e os confrontos com o Eco são criações desta adaptação. As almas encontradas podem falar e os guias podem intervir. Nenhum deles precisa ser morto.
 
 | Capítulo | Base literária | Ação e virada |
 | --- | --- | --- |
-| I · Selva Escura | Inferno I–II | Virgílio atende ao pedido de Beatriz. Acenda os três faróis enquanto as feras perseguem você. Ao acender o último, a única porta aberta desce. |
-| II · Aqueronte | Inferno III | Caronte ouve duas respostas para o mesmo nome. Quebre os lacres do cais sob ataque. O duplo embarca junto. |
-| III · O vendaval | Inferno V | Recolha as folhas do livro no vento e escute Francesca. A escolha diante da história dos amantes deixa uma lembrança para o Éden. |
-| IV · Cócito | Inferno XXXI–XXXIV | No lago escorregadio, sob as asas de Lúcifer, quebre as três correntes, derrote o Carcereiro do Eco e atravesse o centro da Terra. Lúcifer continua preso. |
-| V · As sete marcas | Purgatório IX–XII e XXVII | Suba carregando sete pesos. A cada marca apagada, sua passada fica mais leve. Virgílio se despede. |
-| VI · Jardim do Éden | Purgatório XXVIII–XXXIII | Beatriz exige uma resposta. Beba das duas fontes na ordem certa e recupere a lembrança de uma escolha. |
-| VII · As esferas | Paraíso I–XXIX | Sintonize as quatro esferas para revelar o Eco e derrote o duplo. Ele imita sua forma preferida de lutar. Alterne a lâmina e os poderes para romper sua defesa. |
-| VIII · Empíreo | Paraíso XXX–XXXIII | Beatriz retorna à rosa. Bernardo orienta o olhar. Aproxime-se da luz, contemple os três círculos e volte com uma história própria. |
+| I · Selva Escura | Inferno I–II | Virgílio atende ao pedido de Beatriz. Use E no primeiro farol e o dom escolhido nos seguintes. Uma quarta sombra aparece na história contada por Virgílio. Ao acender o último, a única porta aberta desce. |
+| II · Aqueronte | Inferno III | Caronte ouve duas respostas para o mesmo nome. Embarque com E, conduza a barca com W e S e recolha as três almas que o outro abandonou. Desembarque com E. O duplo embarca junto. |
+| III · O vendaval | Inferno V | Puxe as páginas em movimento com Laço ou use Geada e recolha cada folha antes do degelo e escute Francesca. A escolha diante da história dos amantes deixa uma lembrança para o Éden. |
+| IV · Cócito | Inferno XXXI–XXXIV | No lago escorregadio, sob as asas de Lúcifer, congele cada corrente e quebre o elo com a espada em até seis segundos, derrote o Carcereiro do Eco e atravesse o centro da Terra. Lúcifer continua preso. |
+| V · As sete marcas | Purgatório IX–XII e XXVII | Pare e defenda, ofereça mana, mire em silêncio, esquive, doe energia, salte e sustente a última defesa. A cada marca apagada, sua passada fica mais leve. Virgílio se despede. |
+| VI · Jardim do Éden | Purgatório XXVIII–XXXIII | Beatriz exige uma resposta. Beba do Lete e conduza a lembrança até o Eunoé. Se a luz parar, volte para perto dela. Use Alento junto à fonte. |
+| VII · As esferas | Paraíso I–XXIX | Use Brasa, Geada, Laço e Véu nas esferas de suas cores para revelar o Eco e derrote o duplo. Ele imita sua forma preferida de lutar. Alterne a lâmina e os poderes para romper sua defesa. |
+| VIII · Empíreo | Paraíso XXX–XXXIII | Beatriz retorna à rosa. Bernardo orienta o olhar. Aproxime-se da luz, mantenha Z e o olhar em cada um dos três círculos e volte com uma história própria. |
 
 O modo livre abre o atlas inteiro desde o primeiro instante e mantém um histórico separado. As cenas usam os mesmos ambientes, personagens e luzes da partida. O português das falas é original. Não foram incorporadas traduções ou ilustrações das edições consultadas.
+
+## Combate e memória
+
+A referência de interação foi a [demonstração de Immortals of Aveum](https://www.youtube.com/watch?v=b5E-pGxZ2VQ). A campanha aproxima combate e exploração. O mesmo Laço que interrompe um arqueiro recupera o texto de Francesca. O gelo interrompe uma investida e torna o ferro quebradiço. No fim, o gesto de mirar serve para reconhecer alguém.
+
+Dizer o nome a Caronte permite recuperar vida ao aparar. Guardar silêncio encurta a recarga da esquiva. Guardar a história de Francesca evita uma morte uma única vez. Devolvê-la ao vento dá duas memórias para aperfeiçoar os dons. O Éden e o desfecho retomam essas decisões.
 
 ## Fontes de leitura
 

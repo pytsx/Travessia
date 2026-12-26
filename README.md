@@ -10,6 +10,8 @@ Motor 3D para navegador e três aplicações independentes. O motor fornece corp
 
 Em **Aurora**, entre no carro laranja com **E** e siga o ponto amarelo. **1, 2 e 3** alternam entre 20, 100 e 500 pedestres. Consulte os [controles e o ensaio de desempenho](games/aurora/README.md).
 
+Em **Divina Comédia**, escolha um dom para começar. Use **U** para conferir as habilidades disponíveis e gastar memórias. O [roteiro](games/divina-comedia/docs/campanha.md) descreve as oito provas.
+
 ## Controle do jogador
 
 Use o mouse ou as setas para olhar. **V** troca a perspectiva e conserva o rumo. A borda da janela não comanda o giro. Na Divina Comédia, **W** segue a direção horizontal do jogador. No Titanic, **A** e **D** controlam o leme enquanto o mouse olha ao redor. **C** volta a olhar para a proa.

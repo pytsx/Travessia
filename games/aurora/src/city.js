@@ -160,18 +160,33 @@ export function simulation(map) {
       }
     }
   }
+  const clearance = car.r + 1.8
   function traffic(dt) {
+    const vx = Math.sin(car.yaw) * car.speed
+    const vz = Math.cos(car.yaw) * car.speed
     for (const c of s.cars) {
       const axis = c.h ? 'x' : 'z',
         other = c.h ? 'z' : 'x'
       const ahead = (b) =>
-        Math.abs(c[other] - b[other]) < (b === car ? 3.75 : 2.7) &&
+        Math.abs(c[other] - b[other]) < (b === car ? clearance : 2.7) &&
         (b[axis] - c[axis]) * c.sign > 0 &&
         (b[axis] - c[axis]) * c.sign < 6
       const toLight = (grid(c[axis]) - c[axis]) * c.sign
       const stop = toLight >= 9 && toLight < 14 && !green(c.h, s.time)
+      // Yield before entering a fast driver's path. Waiting until the two
+      // collision discs touch leaves neither vehicle room to cross.
+      const distance = (car[axis] - c[axis]) * c.sign
+      const across = c.h ? vz : vx
+      const time = Math.abs(across) > 1 ? (c[other] - car[other]) / across : Infinity
+      const yieldToDriver =
+        s.driving &&
+        distance >= clearance &&
+        distance < 6 &&
+        time > 0 &&
+        time < 1.25 &&
+        Math.abs(distance + (c.h ? vx : vz) * c.sign * time) < 6
       c.speed =
-        stop || ahead(car) || (!s.driving && ahead(player)) || s.cars.some(ahead)
+        stop || yieldToDriver || ahead(car) || (!s.driving && ahead(player)) || s.cars.some(ahead)
           ? 0
           : Math.min(14, c.speed + dt * 7)
       c[axis] += c.sign * c.speed * dt
@@ -185,7 +200,23 @@ export function simulation(map) {
     const occupied = (x, z, r) =>
       blocked(x, z, r) ||
       (!s.driving && Math.hypot(x - car.x, z - car.z) < 1.6) ||
-      s.cars.some((c) => Math.hypot(x - c.x, z - c.z) < r + 1.8)
+      s.cars.some((c) => {
+        const dx = x - c.x,
+          dz = z - c.z
+        const radius = r + 1.8
+        if (dx * dx + dz * dz < radius * radius) return true
+        // A vehicle already in the crossing must have space to clear it.
+        // Only block motion into its lane, never a retreat.
+        if (!s.driving) return false
+        const along = (c.h ? dx : dz) * c.sign
+        const across = Math.abs(c.h ? dz : dx)
+        return (
+          along > 0 &&
+          along < clearance &&
+          across < clearance &&
+          across < Math.abs(c.h ? car.z - c.z : car.x - c.x)
+        )
+      })
     if (s.driving) {
       const d = drive(car, input.forward, -input.side, input.brake, dt, {
         maxSpeed: input.fast ? 68 : 38,

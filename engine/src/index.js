@@ -18,3 +18,4 @@ export * from './preparation.js'
 export { monitor } from './diagnostics.js'
 
 export * from './terrain.js'
+export * from './abilities.js'

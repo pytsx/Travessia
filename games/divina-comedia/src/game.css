@@ -851,4 +851,91 @@ pre {
     object-fit: contain;
   }
 }
-#cross.precision:not(.hit){transform:translate(-50%,-50%) scale(.69);color:#ffe395}
+#cross.precision:not(.hit) {
+  transform: translate(-50%, -50%) scale(0.69);
+  color: #ffe395;
+}
+
+#channel {
+  position: absolute;
+  top: 56%;
+  left: 44%;
+  width: 12%;
+  height: 4px;
+  background: #08090bbc;
+}
+#channel i {
+  display: block;
+  height: 100%;
+  background: #ffdf9c;
+  box-shadow: 0 0 9px #ffb337;
+}
+#giftCount {
+  color: var(--gold);
+}
+#mission {
+  max-width: min(56vw, 540px);
+}
+.gift-row {
+  display: grid;
+  grid-template-columns: 3.2em 1fr auto;
+  align-items: center;
+  gap: 1em;
+  border-top: 1px solid var(--line);
+  padding: 1em 0;
+  font-size: 0.92em;
+  line-height: 1.5;
+}
+.gift-row .glyph {
+  display: grid;
+  place-items: center;
+  color: var(--tint);
+  border: 1px solid currentColor;
+  width: 2.55em;
+  height: 2.55em;
+  transform: rotate(45deg);
+  margin-left: 0.35em;
+}
+.glyph svg {
+  width: 1.65em;
+  height: 1.65em;
+  transform: rotate(-45deg);
+}
+.gift-row b {
+  color: var(--tint);
+  font: 600 1.1em var(--title);
+}
+.gift-row small {
+  display: block;
+  color: #dfc598;
+  font-size: 0.9em;
+}
+.gift-row.sealed {
+  opacity: 0.65;
+}
+.gift-row .btn {
+  gap: 0.5em;
+  width: auto;
+}
+.gift-row .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#origin {
+  text-overflow: ellipsis;
+}
+@media (max-width: 760px) {
+  .gift-row {
+    grid-template-columns: 3.2em 1fr;
+  }
+  .gift-row .btn {
+    grid-column: 2;
+  }
+  #spells {
+    gap: 1em;
+    font-size: clamp(10px, 1.9vw, 14px);
+  }
+  #mission {
+    max-width: 75vw;
+  }
+}

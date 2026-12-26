@@ -7,7 +7,14 @@ const fire = new T.Color(0xff6222),
   ice = new T.Color(0x39ceff),
   holy = new T.Color(0xffd775)
 const white = new T.Color(0xfff5d4)
-const palette = { fire, ice, holy, enemy: new T.Color(0xff1848) }
+const palette = {
+  fire,
+  ice,
+  holy,
+  pull: new T.Color(0x33edb1),
+  ward: new T.Color(0xaf76ff),
+  enemy: new T.Color(0xff1848),
+}
 const vector = () => new T.Vector3()
 
 export function magicEffects(scene, hero, quality) {
@@ -41,6 +48,7 @@ export function magicEffects(scene, hero, quality) {
   let cursor = 0,
     pulse = 0,
     novaTime = 0,
+    novaRadius = 7,
     guard = 0,
     cut = 0
   function arc(origin, x, y, r, start, span, n, width, c, opacity) {
@@ -84,7 +92,7 @@ export function magicEffects(scene, hero, quality) {
     const casting = player.cast > 0
     const u = casting ? 1 - player.cast / player.castDuration : 0
     const charge = Math.sin(Math.PI * u)
-    const c = (casting && palette[player.castKind]) || fire
+    const c = (casting && palette[player.castKind]) || palette[g.data.origin] || fire
     hand.setFromMatrixPosition(palm.matrixWorld)
     center.copy(hand)
     point(hand, 0.061 + 0.045 * charge, c, 0.68)
@@ -190,6 +198,7 @@ export function magicEffects(scene, hero, quality) {
     burst(p) {
       nova.set(p.x, 0, p.z)
       novaTime = 0.52
+      novaRadius = p.radius ?? 7
     },
     sparks(field, { at, kind, n }) {
       const hit = at.from && at.vy !== undefined
@@ -214,6 +223,55 @@ export function magicEffects(scene, hero, quality) {
     draw(g, camera, t, dt) {
       batch.begin()
       weapon(g, camera, t, dt)
+      const link = g.link
+      if (link && link.until > g.time) {
+        const k = (link.until - g.time) / 0.36
+        const color = palette[link.kind]
+        tail.copy(link)
+        segment(hand, tail, 0.045, white, k)
+        for (let j = 0; j < 2; j++) {
+          a.copy(hand)
+          for (let i = 1; i <= 24; i++) {
+            const u = i / 24,
+              w = t * 19 + u * 13 + j * Math.PI
+            b.lerpVectors(hand, tail, u)
+            const radius = Math.sin(Math.PI * u) * 0.18 * k
+            b.x += Math.cos(w) * radius
+            b.y += Math.sin(w) * radius
+            b.z += Math.cos(w) * radius
+            segment(a, b, 0.085, color, k)
+            a.copy(b)
+          }
+        }
+      }
+      if (g.p.wardUntil > g.time) {
+        const p = g.p,
+          fade = Math.min(1, (p.wardUntil - g.time) * 2)
+        side.set(1, 0, 0)
+        up.set(0, 0, 1)
+        for (let j = 0; j < 3; j++) {
+          center.set(p.x, g.eye(p) - 1.3 + j * 0.57 + Math.sin(t * 4 + j) * 0.09, p.z)
+          arc(center, side, up, 1.42, t * 2 + j * 2.1, 4.4, 30, 0.039, palette.ward, fade * 0.8)
+        }
+      }
+      if (g.trial?.memory) {
+        const m = g.trial.memory
+        center.set(m.x, ground(g.field, m.x, m.z) + 1.36 + Math.sin(t * 3) * 0.14, m.z)
+        point(center, 1.56, holy, 0.64)
+        point(center, 0.33, white, 1)
+        side.setFromMatrixColumn(camera.matrixWorld, 0)
+        up.setFromMatrixColumn(camera.matrixWorld, 1)
+        arc(center, side, up, 0.36, t * 2, 5.3, 36, 0.029, holy, 0.85)
+        if (Math.hypot(m.x - g.p.x, m.z - g.p.z) < 6) segment(center, hand, 0.019, holy, 0.7)
+      }
+      for (const m of g.mobs) {
+        if (m.hp <= 0 || !(m.frozenUntil > g.time || m.boundUntil > g.time)) continue
+        const frozen = m.frozenUntil > g.time
+        center.set(m.x, g.eye(m) - 0.3, m.z)
+        side.set(1, 0, 0)
+        up.set(0, 0, 1)
+        arc(center, side, up, m.r + 0.26, t * 3, 5.5, 20, 0.057, frozen ? ice : palette.pull, 0.85)
+      }
       let nearest = Infinity
       light.intensity = 0
       // Prioritise cores over detail when large volleys exhaust the budget.
@@ -255,7 +313,7 @@ export function magicEffects(scene, hero, quality) {
       if (novaTime > 0) {
         novaTime = Math.max(0, novaTime - dt)
         const f = novaTime / 0.52,
-          r = 7 * (1 - f * f)
+          r = novaRadius * (1 - f * f)
         // Follow the terrain all the way around the expanding front.
         for (let j = 0; j <= 96; j++) {
           const angle = (tau * j) / 96

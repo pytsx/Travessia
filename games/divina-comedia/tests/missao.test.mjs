@@ -1,3 +1,4 @@
+import { perform } from './prova.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/jogo.js'
@@ -11,6 +12,7 @@ function start(i) {
   return new Game(data)
 }
 function advance(g) {
+  if (!g.mission.itemsDone) return perform(g)
   const p = g.target
   g.p.x = p.x
   g.p.z = p.z
@@ -120,7 +122,8 @@ test('Carcereiro e Eco mantêm os reforços nas duas fases até a morte, inclusi
         }
       assert.equal(g.target, g.boss)
       assert.equal(g.mission.finished, false)
-      if (phase === 1) g.damage(g.boss, g.boss.max * 0.6, 'magia')
+      if (phase === 1)
+        g.damage(g.boss, g.boss.max * 0.6, g.boss.armor === 'magia' ? 'espada' : 'magia')
     }
     g.waves.tick(g, 5)
     assert.ok(g.alive.length > 1)

@@ -6,6 +6,7 @@ import cover from '../assets/capa.webp'
 import { castURI, skyURI, atlas } from './arte.js'
 import { icon, crest } from './icons.js'
 import { View } from './render.js'
+import { unlockChapters, gifts, starters } from './dons.js'
 import { Game } from './jogo.js'
 import { custom, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
 import { fresh, clean, key, remember, save, memory, count } from './memoria.js'
@@ -181,6 +182,24 @@ function entry(free) {
     'beforeend',
     '<label for="name">Nome do peregrino</label><input id="name" type="text" maxlength="22" spellcheck="false" autocomplete="off" list="profiles"><datalist id="profiles"></datalist><label for="diff">Dificuldade</label><select id="diff"><option value=".57">Poeta · história</option><option value="1" selected>Peregrino · equilibrado</option><option value="1.55">Exilado · difícil</option></select><div id="choices"></div>',
   )
+  if (!free)
+    $('choices').insertAdjacentHTML(
+      'beforebegin',
+      '<label for="origin">Dom inicial da nova campanha</label><select id="origin">' +
+        starters
+          .map(
+            (id) =>
+              '<option value="' +
+              id +
+              '">' +
+              gifts[id].name +
+              ' · ' +
+              { fire: 'projétil de fogo', ice: 'gelo em área', pull: 'puxar um alvo' }[id] +
+              '</option>',
+          )
+          .join('') +
+        '</select>',
+    )
   const field = $('name')
   field.value = profiles[0] || 'Dante'
   for (const name of profiles) $('profiles').append(new Option(name, name))
@@ -207,6 +226,7 @@ function entry(free) {
         free ? 'Escolher destino' : slot ? 'Recomeçar a campanha' : 'Iniciar campanha',
         () => {
           const s = fresh(name, free)
+          if (!free) s.origin = $('origin').value
           s.difficulty = Number($('diff').value)
           if (slot && !slot.done) {
             modal('Recomeçar?', 'Campanha de ' + name, () => entry(free))
@@ -370,9 +390,11 @@ function controls(back) {
     ['Pular', 'Espaço'],
     ['Espada', 'Clique ou J'],
     ['Defender e aparar', 'Direito ou K'],
-    ['Chama', 'F'],
-    ['Nova de gelo', 'Q'],
-    ['Curar', 'R'],
+    ['Brasa', 'F'],
+    ['Laço / Véu', '1 / 2'],
+    ['Livro dos dons', 'U'],
+    ['Geada', 'Q'],
+    ['Alento', 'R'],
     ['Esquiva', 'Ctrl ou C'],
     ['Interagir', 'E'],
     ['Atlas', 'M'],
@@ -480,10 +502,71 @@ items.forEach(([text, id, fn], i) => {
   $('menu').append(b)
   if (!i) highlight(b)
 })
+function grimoire(back = resume) {
+  paused = true
+  audio.suspend(true)
+  const book = game.book
+  modal(
+    'Livro dos dons',
+    count(book.profile.points, 'memória disponível', 'memórias disponíveis'),
+    back,
+    'wide grimoire',
+  )
+  paragraph(
+    game.data.free
+      ? 'Experimente todos os dons. Este perfil é independente da campanha.'
+      : 'A primeira prova de cada capítulo e cada estrela resgatada concedem uma memória. Cada evolução custa uma.',
+  )
+  const list = document.createElement('div')
+  panel.append(list)
+  for (const [i, id] of game.order.entries()) {
+    const gift = gifts[id],
+      rank = book.rank(id),
+      next = gift.ranks[rank]
+    const row = document.createElement('div')
+    row.className = 'gift-row' + (rank ? '' : ' sealed')
+    row.style.setProperty('--tint', gift.color)
+    row.innerHTML =
+      '<div class="glyph">' +
+      icon(id) +
+      '</div><div><b>' +
+      gift.name +
+      '　' +
+      (rank ? acts[rank - 1] + ' · ' + gift.key : '') +
+      '</b><div></div><small></small></div>'
+    const desc = row.lastElementChild
+    desc.children[1].textContent = rank
+      ? gift.desc
+      : 'Desperta em ' + regions[unlockChapters[i]].name
+    if (rank) {
+      const r = book.current(id)
+      desc.lastElementChild.textContent =
+        r.tip + ' · ' + r.cost + ' de mana · ' + r.cooldown.toLocaleString('pt-BR') + ' s'
+      if (next) {
+        const hint = document.createElement('small')
+        hint.textContent = 'Próximo nível · ' + next.tip
+        desc.append(hint)
+        const upgrade = button(
+          'Evoluir ' + gift.name,
+          () => {
+            if (game.improve(id)) grimoire(back)
+          },
+          false,
+          row,
+        )
+        upgrade.disabled = book.profile.points < 1
+      }
+    }
+    list.append(row)
+  }
+  paragraph(
+    'Geada + Brasa causa ruptura. Laço + espada fortalece o próximo corte. Aparar no instante do impacto restaura mana.',
+    'muted',
+  )
+  button('Voltar', back, true)
+}
 const abilities = [
-  ['fire', 'F', '#ff904a', 'Chama'],
-  ['ice', 'Q', '#8de4ff', 'Nova de gelo'],
-  ['heal', 'R', '#ffda86', 'Cura'],
+  ...Object.entries(gifts).map(([id, g]) => [id, g.key, g.color, g.name]),
   ['dash', 'C', '#fff8db', 'Esquiva'],
 ]
 for (const [id, k, color, title] of abilities)
@@ -519,6 +602,7 @@ function pause() {
   modal('Pausa', game.region.cantica + ' · ' + game.region.name, resume)
   stats(game.data)
   button('Continuar', resume, true)
+  if (!film) button('Livro dos dons', () => grimoire(pauseMenu))
   if (!film) button('Carta da região', () => showMap(pauseMenu))
   button('Atlas', () => atlasMenu(game.data, pauseMenu))
   button('Controles', () => controls(pauseMenu))
@@ -611,6 +695,16 @@ function toast(text, seconds = 2.6) {
 function dispatch(type, data) {
   if (type === 'sound') audio.effect(...data)
   if (type === 'sparks') view.sparks(data)
+  if (type === 'cast') {
+    const slot = $('spells').children[abilities.findIndex((a) => a[0] === data)]
+    slot.animate(
+      [
+        { filter: 'brightness(2.4)', transform: 'translateY(-5px)' },
+        { filter: 'none', transform: 'none' },
+      ],
+      { duration: 280 },
+    )
+  }
   if (type === 'nova') view.burst(data)
   if (type === 'save') saved = custom ? true : save(data)
   if (type === 'toast') toast(data)
@@ -650,6 +744,15 @@ function dispatch(type, data) {
         (s.choices[7] === 1
           ? 'A primeira história que conta é a de um poeta que soube se despedir.'
           : 'O primeiro nome que pronuncia é o de Francesca. Desta vez, o vento deixa que termine.'),
+    )
+    paragraph(
+      (s.choices[1] === 1
+        ? 'Caronte chama seu nome uma última vez. Só você responde.'
+        : 'Caronte espera em silêncio. Pela primeira vez, o Eco também se cala.') +
+        ' ' +
+        (s.choices[2] === 1
+          ? 'Entre as folhas do livro, três passageiros assinaram seus nomes.'
+          : 'Três passageiros acenam da água. A página em branco é sua.'),
     )
     stats(s)
     audio.say(memory(s, 'end'), 4)
@@ -810,7 +913,14 @@ function hud(dt, now) {
   }
   const it = g.interact()
   show('interact', !!it)
-  if (it) label($('interact').lastElementChild, it.text)
+  if (it) {
+    $('interact').firstElementChild.hidden = !!it.ritual
+    label($('interact').lastElementChild, it.text)
+  }
+  const fraction = g.trial?.fraction || 0
+  show('channel', fraction > 0)
+  if (fraction) $('channel').firstElementChild.style.width = fraction * 100 + '%'
+  label($('giftCount'), g.book.profile.points ? ' · ' + g.book.profile.points : '')
   const b = g.boss
   audio.soundtrack(b?.awake ? 1 : g.i >= 4 ? 2 : 0)
   show('boss', !!b)
@@ -831,26 +941,36 @@ function hud(dt, now) {
     label($('enemy').firstElementChild, m.kind)
     $('enemy').lastElementChild.firstElementChild.style.width = (m.hp / m.max) * 100 + '%'
   }
-  const cds = [p.mana < 12 ? (12 - p.mana) / 6.7 : 0, p.iceCD, p.healCD, p.dashCD]
-  for (const [j, el] of [...$('spells').children].entries()) {
+  for (let j = 0; j < abilities.length; j++) {
+    const [id, k] = abilities[j],
+      el = $('spells').children[j]
+    const dash = id === 'dash',
+      rank = dash ? 1 : g.book.rank(id)
+    el.hidden = !rank
+    if (!rank) continue
     const [pic, val] = el.firstElementChild.children
-    const cooling = cds[j] > 0
+    const mana = dash ? 0 : g.book.current(id).cost
+    const time = dash ? p.dashCD : Math.max(g.book.remaining(id, g.time), (mana - p.mana) / 6.7)
+    const cooling = time > 0.01
     pic.style.display = cooling ? 'none' : ''
     val.hidden = !cooling
-    if (cooling) label(val, String(Math.ceil(cds[j])))
-    el.style.opacity = [p.mana < 12, p.mana < 29, p.mana < 36 || p.hp >= p.max, p.energy < 22][j]
-      ? '.55'
+    if (cooling) label(val, String(Math.ceil(time)))
+    el.style.opacity = (
+      dash ? p.energy < 22 : p.mana < mana || (id === 'heal' && p.hp >= p.max && g.i !== 5)
+    )
+      ? '.5'
       : '1'
+    label(el.lastElementChild, dash ? k : k + ' · ' + acts[rank - 1])
   }
   show('toast', (notice -= dt) > 0)
   const elapsed = (now - levelStart) * 0.001
   const text =
     !g.data.free && elapsed < 6
-      ? 'Siga o losango e use E. Os inimigos não bloqueiam a passagem.'
+      ? 'Siga o losango · U abre o Livro dos dons'
       : elapsed < 8
         ? 'WASD  mover　·　Mouse  olhar　·　E  interagir　·　Shift  correr'
         : elapsed < 17
-          ? 'Clique  espada　·　Direito  aparar　·　F  chama　·　Q  gelo　·　R  curar'
+          ? 'Clique  espada　·　Direito  aparar　·　U  evoluir dons'
           : elapsed < 24
             ? 'C  esquivar　·　Espaço  pular　·　M  atlas　·　Tab  mapa　·　V  câmera'
             : ''
@@ -862,6 +982,8 @@ const actions = {
   KeyC: 'dash',
   ControlLeft: 'dash',
   Space: 'jump',
+  Digit1: 'pull',
+  Digit2: 'ward',
   KeyQ: 'ice',
   KeyR: 'heal',
   KeyF: 'fire',
@@ -910,6 +1032,10 @@ addEventListener('keydown', (e) => {
     return
   }
   if (!canPlay()) return
+  if (k === 'KeyU') {
+    if (!e.repeat) grimoire()
+    return
+  }
   if (k === 'KeyG' || k === 'KeyH') {
     if (!e.repeat)
       toast(
@@ -1029,6 +1155,8 @@ const application = {
           [3, 'fire'],
           [12, 'heal'],
           [13, 'ice'],
+          [14, 'pull'],
+          [15, 'ward'],
         ]) {
           if (pad.pressed(i) && canPlay()) game.action(cmd)
         }
