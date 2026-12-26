@@ -8,9 +8,12 @@ permissions:
   contents: read
 jobs:
   windows:
-    name: Windows · dois jogos offline
+    name: Windows · três jogos e Studio offline
     runs-on: windows-latest
-    timeout-minutes: 15
+    # Existing full Chrome step took about 12 minutes; the new real
+    # offline navigation and Studio proofs need bounded execution room.
+    # Individual scenario assertions/timeouts are unchanged.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

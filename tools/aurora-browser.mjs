@@ -82,8 +82,32 @@ try {
     await page.keyboard.press('Digit' + (i + 1))
     await page.waitForFunction((n) => aurora.s.people.length === n, n)
     await page.evaluate(() => {
-      Object.assign(aurora.s.car, { z: 31, speed: 40 })
-      aurora.monitor.reset('aurora')
+      const { s, monitor } = aurora
+      const initialScore=s.score,initialParcel=s.player.items.get('r')?.kind==='parcel'
+      Object.assign(s.car, { z: 31, speed: 40 })
+      monitor.reset('aurora')
+      window.__auroraDeliverySnapshot=null
+      // Arm before yielding to the browser. The game's already-scheduled
+      // render callback runs before this observer each frame; freeze all
+      // facts at the first observed crossing, not a later driver state.
+      function observe(){
+        if(s.car.z>-131){requestAnimationFrame(observe);return}
+        const { meanFps, missed, worst, frames, last, totalsMs } = monitor.report()
+        const gl = document.querySelector('canvas').getContext('webgl2')
+        const debug = gl.getExtension('WEBGL_debug_renderer_info')
+        window.__auroraDeliverySnapshot={
+          shadowsMs:Object.entries(totalsMs).filter(([key])=>key.startsWith('sombras'))
+            .reduce((n,[,ms])=>n+ms,0)/frames,
+          renderer:debug&&gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
+          frames,meanFps,missed,worst:worst.ms,
+          load:last.events.carga,sectors:last.events.setores,
+          z:s.car.z,driving:s.driving,heap:monitor.stats.heapBytes,
+          initialScore,initialParcel,score:s.score,job:s.job,
+          parcelItem:s.player.items.get('r')?.kind==='parcel',
+          parcelMesh:!!aurora.v.people.player.root.getObjectByName('Encomenda'),
+        }
+      }
+      requestAnimationFrame(observe)
     })
     // Software rendering can take over 20 seconds to drive this route in CI.
     const software = await page.evaluate(() => {
@@ -91,40 +115,20 @@ try {
       const debug = gl.getExtension('WEBGL_debug_renderer_info')
       return debug && /swiftshader|llvmpipe/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL))
     })
-    await page.waitForFunction(() => aurora.s.car.z <= -131, undefined, {
+    await page.waitForFunction(() => window.__auroraDeliverySnapshot!==null, undefined, {
       timeout: software ? 120000 : 20000,
     })
-    const result = await page.evaluate(() => {
-      const { s, monitor } = aurora
-      const { meanFps, missed, worst, frames, last, totalsMs } = monitor.report()
-      const gl = document.querySelector('canvas').getContext('webgl2')
-      const debug = gl.getExtension('WEBGL_debug_renderer_info')
-      return {
-        shadowsMs:
-          Object.entries(totalsMs)
-            .filter(([key]) => key.startsWith('sombras'))
-            .reduce((n, [, ms]) => n + ms, 0) / frames,
-        renderer: debug && gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
-        frames,
-        meanFps,
-        missed,
-        worst: worst.ms,
-        load: last.events.carga,
-        sectors: last.events.setores,
-        z: s.car.z,
-        driving: s.driving,
-        heap: monitor.stats.heapBytes,
-      }
-    })
-    console.log(result)
-    assert(result.driving && result.z < -100 && result.sectors.removidos > 0)
-    assert(
-      await page.evaluate(
-        () => aurora.s.score === 1 && !aurora.v.people.player.root.getObjectByName('Encomenda'),
-      ),
-    )
+    const result = await page.evaluate(() => window.__auroraDeliverySnapshot)
     await page.keyboard.up('Shift')
     await page.keyboard.up('w')
+    console.log(result)
+    assert(result.driving && result.z < -100 && result.sectors.removidos > 0)
+    assert.equal(result.initialScore,0)
+    assert.equal(result.initialParcel,true)
+    assert.equal(result.score,1)
+    assert.equal(result.job,1)
+    assert.equal(result.parcelItem,false)
+    assert.equal(result.parcelMesh,false)
     assert.equal(result.load[0], n)
   }
   if (process.env.SNAP) await page.screenshot({ path: 'output/playwright/noite.png' })

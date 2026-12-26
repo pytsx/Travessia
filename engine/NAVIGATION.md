@@ -53,3 +53,21 @@ The existing browser harness performs the same operation using the offline
 HTML bundle and real simulation. The benchmark reports startup time, tick
 p50/p95 and actual query budget at 20/100/500 people. It measures a six-person
 pilot among those populations, not full-crowd pathfinding or rendering FPS.
+
+
+The pre-existing delivery browser route also snapshots its first post-render
+crossing at z ≤ −131 m. On seed 17836, the baseline fixed-step simulation
+delivers at z −103.17 m, passes −131.5 m with score 1 and no parcel, then
+completes the pursuit at z −166.63 m (score 2) if W/Shift stays held. A separate
+later browser evaluation can therefore observe another mission. The one-shot
+snapshot checks the original score, model item and rendered parcel together
+with the original delivery metrics, without changing gameplay or the timeout.
+
+In the initial combined Node diagnostics (240 fixed ticks, six eligible
+pedestrians among the same 20/100/500 populations), CPU tick p95 was
+1.269/1.511/7.628 ms with the pilot disabled and 1.169/1.425/6.444 ms enabled;
+the highest observed query rate was two per tick. These sequential fixture
+measurements are not a speedup claim. The original browser CI Chrome step
+took about twelve minutes; the whole Windows job now allows 25 minutes for
+the additional real offline browser proofs, without changing individual
+scenario assertions or timeouts.

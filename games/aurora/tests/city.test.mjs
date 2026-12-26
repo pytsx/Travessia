@@ -146,3 +146,30 @@ test('Piloto Detour contorna a barreira real de Aurora; Rapier continua soberano
   assert.ok(browserSeed.stats.detours>0&&browserSeed.next===1)
   assert.ok(Math.hypot(browserSeed.position[0]-6.8,browserSeed.position[1]+52)<0.035)
 })
+
+test('Entrega original precisa ser observada na travessia, antes da próxima missão',async()=>{
+  for(const seed of [17836,241]){
+    const s=simulation(cityMap(seed),{navigation:false}),world=createWorld()
+    await s.prepareMotion()
+    try{
+      s.step(1/60,world,{forward:0,side:0})
+      s.interact()
+      assert.equal(s.driving,true)
+      assert.equal(s.player.items.get('r')?.kind,'parcel')
+      Object.assign(s.car,{z:31,speed:40})
+      const input={forward:1,side:0,fast:true}
+      let crossed=false,later=false
+      for(let tick=0;tick<600;tick++){
+        s.step(1/60,world,input)
+        if(!crossed&&s.car.z<=-131){
+          assert.equal(s.score,1)
+          assert.equal(s.job,1)
+          assert.equal(s.player.items.get('r'),undefined)
+          crossed=true
+        }
+        if(crossed&&s.score===2){later=true;break}
+      }
+      assert.ok(crossed&&later,'Keeping W/Shift held starts the pursuit before a delayed observation')
+    }finally{s.disposeMotion();world.dispose()}
+  }
+})
