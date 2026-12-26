@@ -21,8 +21,7 @@ export class Cast {
   }
   // The campaign may leave seven survivors of one type. Free play has a
   // fixed roster. Reserve before play so even a sudden camera turn is safe.
-  preparation() {
-    const g = this.game
+  preparation(g = this.game) {
     const jobs = []
     const reserve = (m) =>
       jobs.push(() => {
@@ -58,7 +57,8 @@ export class Cast {
   create(m) {
     const group = new T.Group()
     const pose = { ...m }
-    const run = model(group, this.art, pose, this.game.field)
+    const game = this.game
+    const run = model(group, this.art, pose, { get i(){return game.field.i}, height:(x,z)=>game.field.height(x,z) })
     // Bind common rigid accessories across the entire cast, including new arrivals.
     const parts = []
     group.traverse((o) => {

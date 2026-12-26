@@ -1,0 +1,326 @@
+// One real campaign link. The native world uses a stable coordinate frame;
+// the renderer changes regional origins only inside the fully mist-covered span.
+import * as T from '@travessia/engine/three'
+import {characterWorld} from '@travessia/engine/character-controller'
+import {continuousScenes} from '@travessia/engine/scene-transition'
+import {indexObstacles} from '@travessia/engine'
+import {instance,dispose} from '@travessia/engine/graphics'
+import {gameSpec} from '../game.js'
+import {Art} from './arte.js'
+import {makeLevel} from './cenarios.js'
+import {pieces} from './bridge-prototype.js'
+import {bridgeTerrainMesh,FIRST_LINK} from './campaign-bridge-layout.js'
+
+import {adoptFirstLink,firstLinkEntryAllowed,firstLinkEntranceSolids} from './campaign-bridge-state.js'
+export {prepareFirstLink,readFirstLink} from './campaign-bridge-state.js'
+const ease=t=>T.MathUtils.smoothstep(t,0,1)
+const IDS=FIRST_LINK.encounter.map(e=>e.id)
+// A normal restart retains Cast and prewarmed rigs, not the old visit actors.
+const reservations=new WeakMap()
+function checkpointAt(layout,checkpoint){
+  if(checkpoint.checkpoint==='entry')return {x:0,z:-43}
+  const p=layout.route.stationAt(layout.route.length*.58).point
+  return {x:p.x,z:p.z}
+}
+
+export async function attachFirstLink(view,g,prepared){
+  const {next,layout}=prepared,{route,shift}=layout
+  const original={scene:view.scene,animate:view.animateLevel,field:g.field,obstacles:g.obstacles,art:view.art}
+  const bridgeArt=new Art(view.tex)
+  // Prepare actual Aqueronte while normal initial loading is still active.
+  // Its animation closure reads the staged chapter until activation.
+  const targetScene=new T.Scene(), targetArt=new Art(view.tex)
+  let committed=false
+  const staging=new Proxy(next,{get(o,k){
+    if(committed)return Reflect.get(g,k,g)
+    if(k==='climate')return g.climate
+    return Reflect.get(o,k,o)
+  }})
+  const targetAnimate=makeLevel(targetScene,targetArt,staging,view.settings.quality)
+  // A visible native collision gate replaces the old interaction portal on
+  // the real Selva mouth. It opens from the existing mission state only.
+  const entrance=new T.Group();entrance.name='Portão da Selva'
+  entrance.position.set(0,layout.source.height(0,FIRST_LINK.entry),FIRST_LINK.entry)
+  const iron=bridgeArt.mat('#424047')
+  for(let i=-3;i<=3;i++)bridgeArt.mesh(entrance,'box',iron,i*.58,1.65,0,.15,3.3,.22)
+  for(const y of [.38,2.7])bridgeArt.mesh(entrance,'box',iron,0,y,0,4.15,.18,.25)
+  original.scene.add(entrance)
+  const entranceSolids=firstLinkEntranceSolids()
+  const entranceSet=new Set(entranceSolids)
+  let entranceClosed=null
+  function refreshEntrance(){
+    const closed=!g.mission.finished
+    if(closed===entranceClosed)return
+    entranceClosed=closed;entrance.visible=closed
+    g.obstacles=g.obstacles.filter(o=>!entranceSet.has(o))
+    if(closed)g.obstacles.push(...entranceSolids)
+    indexObstacles(g.obstacles);g.motionSolids=undefined
+    g.syncMotion()
+    original.obstacles=g.obstacles.filter(o=>!entranceSet.has(o))
+    original.animate.daylight?.invalidate()
+  }
+  refreshEntrance()
+  const fixedSourceChildren=new Set(original.scene.children)
+  // Reserve all destination actors + corridor actors before gameplay. Hero
+  // and guide retain the very same slots, matrices and native animation state.
+  let reserved=reservations.get(view.cast)
+  if(!reserved){
+    for(const job of view.cast.preparation(next))job()
+    for(const e of FIRST_LINK.encounter){const slot=view.cast.create(g.enemy(e.kind,0,0,e.id));slot.actor=null}
+    reserved=next.friends.slice(1).map(friend=>view.cast.create(friend))
+    reservations.set(view.cast,reserved)
+    view.cast.warm(view.display)
+  }else reserved.forEach((slot,i)=>{slot.actor=next.friends[i+1]})
+  // CPU-stage the next world. Do not prime an entire second reflective
+  // renderer alongside the active region (measured software GPU memory crash).
+  const bridgeRoot=new T.Group();bridgeRoot.name='Ponte entre os reinos'
+  const cut=[0,Math.round(route.count*.33),Math.round(route.count*.66),route.count]
+  const chunks=cut.slice(0,-1).map((first,i)=>({id:'span-'+i,first,last:cut[i+1],start:route.stations[first].s,end:route.stations[cut[i+1]].s}))
+  const values=new Map()
+  for(const zone of chunks) {
+    const value=pieces(route,zone.first,zone.last,bridgeArt,{...zone,id:'bridge'})
+    // Actual architectural arches under every major structural rib.
+    const stone=bridgeArt.mat('#78685a')
+    for(let i=zone.first+12;i<zone.last;i+=16){
+      const st=route.stations[i],p=st.point
+      const arch=new T.Group();arch.position.copy(p);arch.rotation.y=Math.atan2(st.tangent.x,st.tangent.z)
+      for(let j=0;j<14;j++){
+        const a=j*Math.PI/14,b=(j+1)*Math.PI/14
+        bridgeArt.beam(arch,[4.8*Math.cos(a),-8+6.6*Math.sin(a),0],[4.8*Math.cos(b),-8+6.6*Math.sin(b),0],.58,stone,'box')
+      }
+      // Tall sculpted portal spans above the deck, leaving both player
+      // and chase camera a generous unobstructed passage.
+      const top=new T.Group();top.position.copy(p);top.rotation.y=arch.rotation.y
+      const width=st.width/2+.7
+      for(const side of [-1,1])bridgeArt.mesh(top,'box',stone,side*width,3.3,0,.82,6.6,1.0)
+      for(let j=0;j<14;j++){const a=j*Math.PI/14,b=(j+1)*Math.PI/14;bridgeArt.beam(top,[width*Math.cos(a),6.3+3*Math.sin(a),0],[width*Math.cos(b),6.3+3*Math.sin(b),0],.42,stone,'box')}
+      instance(arch);instance(top);value.root.add(arch,top)
+    }
+    values.set(zone.id,value)
+  }
+  const gateStation=route.stationAt(route.length*.56),gp=gateStation.point
+  const gate={id:'bridge-lock',x:gp.x,z:gp.z,bottom:gp.y,top:gp.y+4,halfX:gateStation.width/2,halfZ:.22,yaw:Math.atan2(gateStation.tangent.x,gateStation.tangent.z)}
+  const bridgeLamps=[new T.PointLight(0xffa64c,0,10,1.7),new T.PointLight(0xffa64c,0,10,1.7)];bridgeRoot.add(...bridgeLamps)
+  const gateArt=bridgeArt.mesh(bridgeRoot,'box',bridgeArt.mat('#39383c'),gp.x,gp.y+2,gp.z,gateStation.width,4,.42);gateArt.rotation.y=gate.yaw
+  // The local render frame rebases across the same global physical ribbon.
+  let origin=0, active=false, world=null, stream=null, checkpoint=null, monsters=[], progress=0, currentScene=original.scene
+  const events=[]
+  const sourceClimate=g.climate,arrivalClimate=next.climate
+  let bridgeStart=0,bridgeElapsed=0,climateBlend=0
+  const blendedState={...sourceClimate.state}
+  const bridgeClimate={state:blendedState,update(t){
+    const a=sourceClimate.update(t),b=arrivalClimate.update(Math.max(0,t-bridgeStart));bridgeElapsed=Math.max(0,t-bridgeStart)
+    for(const [key,value] of Object.entries(a))blendedState[key]=typeof value==='number'&&Number.isFinite(b[key])?T.MathUtils.lerp(value,b[key],climateBlend):value
+    return blendedState
+  },set(mode){sourceClimate.set(mode);arrivalClimate.set(mode)},next(){const mode=sourceClimate.next();arrivalClimate.set(mode);return mode},advance(){sourceClimate.advance();return arrivalClimate.advance()}}
+  const sourceCollision=()=>original.obstacles.map(o=>({id:o,x:o.x,z:o.z,r:o.r,bottom:layout.source.height(o.x,o.z),top:layout.source.height(o.x,o.z)+(o.stepHeight||o.h||1.2)}))
+  let sourceSolids=sourceCollision()
+  const destSolids=next.obstacles.map(o=>({id:o,x:o.x,z:o.z+shift,r:o.r,bottom:layout.destination.height(o.x,o.z),top:layout.destination.height(o.x,o.z)+(o.stepHeight||o.h||1.2)}))
+  const rails=[...values.values()].flatMap((v,k)=>v.solids.map(s=>({...s,id:k+'-'+s.id})))
+  // Physical retaining walls keep the original exploration bounds outside
+  // the carved mouths. The road itself is the sole boundary opening.
+  const walls=[]
+  for(const [z,field] of [[-56,layout.source],[shift+56,layout.destination]])for(const side of [-1,1])
+    walls.push({id:'rim-'+z+'-'+side,x:side*30,z,bottom:-3,top:30,halfX:26,halfZ:.4,yaw:0})
+  const routeField={height:layout.height}
+  function solids(){
+    const barriers=[]
+    for(let i=0;i<=chunks.length;i++){
+      const left=i===0||loaded.has(chunks[i-1].id),right=i===chunks.length||loaded.has(chunks[i].id)
+      if(left===right)continue
+      const st=route.stations[i===chunks.length?route.count:chunks[i].first]
+      barriers.push({id:'pending-'+i,x:st.point.x,z:st.point.z,bottom:st.point.y-.4,top:st.point.y+3,halfX:st.width/2,halfZ:.25,yaw:Math.atan2(st.tangent.x,st.tangent.z)})
+    }
+    return [...sourceSolids,...destSolids,...rails,...walls,...barriers,...(checkpoint?.checkpoint==='cleared'?[]:[gate])]
+  }
+  function obstacles(){
+    const field=origin?next.obstacles:original.obstacles
+    return [...field,...rails.map(o=>({x:o.x,z:o.z-origin,r:.23,h:1.4})),...(checkpoint?.checkpoint==='cleared'?[]:[{x:gate.x,z:gate.z-origin,r:2.8,h:4}])]
+  }
+  function sync(){
+    world.sync(solids())
+    g.obstacles=obstacles();indexObstacles(g.obstacles,320);g.motionSolids=g.obstacles
+  }
+  const proxy={
+    step(body,dt,input){body.z+=origin;try{world.step(body,dt,input)}finally{body.z-=origin}},
+    sync(){sync()},
+    clearSegment(a,b,except){return world.clearSegment({...a,z:a.z+origin},{...b,z:b.z+origin},except)},
+    get terrainCount(){return world.terrainCount},
+    dispose(){world?.dispose();world=null},
+  }
+  const loaded=new Set(),activeChunks=new Map(),spawned=new Set()
+  let allBridge=[...values.values()]
+  function moveScene(nextOrigin){
+    if(origin===nextOrigin)return
+    const offset=origin-nextOrigin, old=currentScene
+    currentScene=nextOrigin?targetScene:original.scene
+    // Move only live render actors/VFX into the new render stage. Regional
+    // sky, reflections, lights and scenery stay registered in their scene.
+    const fixed=origin?targetFixed:fixedSourceChildren
+    for(const child of [...old.children])if(!fixed.has(child))currentScene.add(child)
+    // Every live actor / projectile receives the identical local-coordinate
+    // transform; absolute global positions and relative pose are unchanged.
+    for(const a of [...g.friends,...g.mobs,g.p,...g.shots,...g.warnings,...g.links]){
+      a.z+=offset
+      if(Number.isFinite(a.baseZ))a.baseZ+=offset
+      if(Number.isFinite(a.startZ))a.startZ+=offset
+      if(Number.isFinite(a.origin?.z))a.origin.z+=offset
+      if(Number.isFinite(a.senses?.point?.z))a.senses.point.z+=offset
+      if(Number.isFinite(a.mark?.z))a.mark.z+=offset
+    }
+    origin=nextOrigin; bridgeRoot.position.z=-origin
+    view.cam.position.z+=offset;view.cam.updateMatrixWorld(true)
+    view.magic.rebaseZ?.(offset)
+    for(const circle of view.warnings.values())circle.position.z+=offset
+    view.scene=currentScene;view.cast.scene=currentScene
+    g.field=layout.fieldAt(origin)
+    sync()
+    events.push(['origin',origin,progress])
+  }
+  const targetFixed=new Set(targetScene.children)
+  // Mark only genuinely static regional rendering objects; actor and VFX
+  // matrices must move as a unit. Source objects predate attachFirstLink.
+  const sourceCastObjects=new Set([...view.cast.slots.map(s=>s.group),...[...view.cast.batches.values()].map(b=>b.mesh)])
+  for(const child of [...fixedSourceChildren])if(sourceCastObjects.has(child)||child.name==='Centelhas'||child===view.magic.worldLight)fixedSourceChildren.delete(child)
+  // Magic world light is exposed below by the existing effects port.
+  let sourceAnimation=original.animate
+  const fogAt=s=>ease((s+18)/30)*ease((route.length+42-s)/42)
+  function animate(t,dt,camera){
+    const fog=fogAt(progress)
+    const region=origin?targetAnimate:sourceAnimation
+    region.connectionFog=fog
+    region(t,dt,camera)
+    const fires=[]
+    for(const value of allBridge)if(value.root.parent){value.flicker(t,currentScene.fog.density*fog);fires.push(...value.fires)}
+    fires.sort((a,b)=>Math.hypot(a.x-camera.position.x,a.z-origin-camera.position.z)-Math.hypot(b.x-camera.position.x,b.z-origin-camera.position.z))
+    for(const [i,lamp] of bridgeLamps.entries()){const fire=fires[i];lamp.intensity=fire?11+Math.sin(t*5+i):0;if(fire)lamp.position.set(fire.x,fire.y+.24,fire.z)}
+  }
+  animate.daylight=original.animate.daylight
+  function saveCheckpoint(){g.data.connection=structuredClone(checkpoint);g.save()}
+  function begin(saved=null){
+    if(active||committed||g.i!==0||!g.mission.finished)return false
+    refreshEntrance()
+    original.obstacles=g.obstacles.filter(o=>!entranceSet.has(o));sourceSolids=sourceCollision()
+    checkpoint=saved??{id:FIRST_LINK.id,version:1,seeds:[g.data.seeds[0],g.data.seeds[1]],checkpoint:'entry',defeated:[]}
+    active=true
+    bridgeStart=g.time-g.arrival;g.climate=bridgeClimate
+    g.disposeMotion()
+    world=characterWorld(routeField,{streamedTerrain:true,extent:320,bounds:{x:56,z:320},height:gameSpec.character.height,maxStep:gameSpec.character.maxStep,acceleration:gameSpec.character.acceleration,jumpSpeed:gameSpec.character.jumpSpeed,splitSupport:true})
+    for(const [id,mesh] of [['selva',bridgeTerrainMesh(layout.source)],['aqueronte',bridgeTerrainMesh(layout.destination,shift)]])world.addTerrain(id,mesh.vertices,mesh.indices)
+    g.character=proxy;g.field=layout.fieldAt(origin);g.waves=null;g.trial=null
+    g.mobs.length=0;g.shots.length=0;g.warnings.length=0
+    g.mode='play'
+    monsters=FIRST_LINK.encounter.map(e=>{const p=route.stationAt(route.length*e.fraction).point,m=g.enemy(e.kind,p.x,p.z,e.id);m.awake=true;m.wait=1;if(checkpoint.defeated.includes(e.id))m.hp=0;return m})
+    gateArt.visible=checkpoint.checkpoint!=='cleared'
+    stream=continuousScenes(chunks,{ahead:44,behind:32,
+      retain(z){return [g.guide,...g.mobs].some(a=>{const global=a.z+origin;if(a.hp<=0||global>=-72||global<=layout.far)return false;const s=route.project(a.x,global).s;return s>=z.start-2&&s<=z.end+2})},
+      prepare:z=>({value:values.get(z.id)}),
+      activate(z,prepared){
+        const v=prepared.value
+        bridgeRoot.add(v.root);const m=route.section(z.first,z.last);world.addTerrain(z.id,m.vertices,m.indices);loaded.add(z.id);activeChunks.set(z.id,prepared)
+        for(const [i,enemy] of monsters.entries()){
+          const s=route.length*FIRST_LINK.encounter[i].fraction
+          if(enemy.hp>0&&!spawned.has(enemy.id)&&s>=z.start&&s<=z.end){spawned.add(enemy.id);enemy.z-=origin;enemy.baseZ-=origin;g.mobs.push(enemy)}
+        }
+        sync()
+      },
+      release(z,prepared){
+        if(activeChunks.get(z.id)!==prepared)return
+        activeChunks.delete(z.id);prepared.value.root.removeFromParent();world?.removeTerrain(z.id);loaded.delete(z.id);if(world)sync()
+      },
+      onError(z,e){events.push(['failure',z.id]);console.error(e)}
+    })
+    currentScene.add(bridgeRoot);view.animateLevel=animate;g.connection=api
+    if(saved){
+      const p=checkpointAt(layout,saved);Object.assign(g.p,{x:p.x,z:p.z,y:0,vy:0,support:0,grounded:true});Object.assign(g.guide,{x:p.x-1,z:p.z+2,y:0,vy:0,support:0})
+      const v=saved.player
+      // Ordinary reload retains resources; death retains canonical restart
+      // health/energy policy. Pending input gestures are never replayed.
+      if(v&&v.hp>0){Object.assign(g.p,{hp:Math.min(g.p.max,v.hp),mana:v.mana,energy:v.energy,yaw:v.yaw,pitch:v.pitch});g.equip(v.equipped);for(const [id,left] of v.cooldowns)if(g.book.rank(id))g.book.cooldowns.set(id,g.time+left)}
+    }
+    sync();update();saveCheckpoint()
+    return true
+  }
+  function update(allowEntry=true){
+    if(committed)return
+    if(!active){
+      refreshEntrance()
+      if(allowEntry&&firstLinkEntryAllowed(g)&&begin())g.send('connection-start')
+      return
+    }
+    if(!world)return
+    const z=g.p.z+origin
+    if(g.mode==='play'&&z<-72&&z>layout.far&&layout.height(g.p.x,z)+g.p.y+g.p.support<-15){g.hurt(g.p,10000,true);return}
+    progress=z>=-72?-(z+72):z<=layout.far?route.length+(layout.far-z):route.project(g.p.x,z).s
+    climateBlend=ease(progress/route.length)
+    stream.update(T.MathUtils.clamp(progress,0,route.length))
+    for(const m of monsters)if(m.hp<=0&&!checkpoint.defeated.includes(m.id)){checkpoint.defeated.push(m.id);saveCheckpoint()}
+    if(checkpoint.checkpoint!=='cleared'&&IDS.every(id=>checkpoint.defeated.includes(id))){
+      checkpoint.checkpoint='cleared';gateArt.visible=false;sync();saveCheckpoint();events.push(['cleared',progress])
+    }
+    // Rebase only deep in the mist. Both directions before final arrival are
+    // supported; geometry and physics still have identical absolute poses.
+    if(origin===0&&progress>route.length*.64)moveScene(shift)
+    if(origin===shift&&progress<route.length*.51)moveScene(0)
+    if(checkpoint.checkpoint==='cleared'&&origin===shift&&g.p.z<=43.3)arrive()
+  }
+  function arrive(){
+    if(committed||g.i!==0||checkpoint.checkpoint!=='cleared')return
+    committed=true
+    adoptFirstLink(g,next)
+    g.climate={...arrivalClimate,update:t=>arrivalClimate.update(t+bridgeElapsed)}
+    stream.dispose();bridgeRoot.removeFromParent();world.dispose();world=null
+    g.field=layout.destination;g.obstacles=next.obstacles;indexObstacles(g.obstacles)
+    // Retain the exact nearest section as the background silhouette. The
+    // now unreachable source is released, and distant span geometry is
+    // outside fog range; no visible cut at the actual Aqueronte entrance.
+    const proxyChunk=values.get(chunks.at(-1).id)
+    bridgeRoot.add(proxyChunk.root);gateArt.visible=false
+    currentScene.add(bridgeRoot)
+    g.character=null;g.createMotion()
+    const arrivedAt=view.age,arrivalFog=fogAt(progress)
+    view.animateLevel=(t,dt,camera)=>{targetAnimate.connectionFog=arrivalFog*(1-ease((t-arrivedAt)/5));targetAnimate(t,dt,camera);proxyChunk.flicker(t,currentScene.fog.density*targetAnimate.connectionFog)}
+    view.animateLevel.daylight=targetAnimate.daylight
+    view.builtField=g.field;view.art=targetArt;view.cast.friends=[view.cast.friends[0],...next.friends.slice(1).map(a=>view.cast.slots.find(s=>s.actor===a))]
+    g.connection=null;g.connectionMouth=1;delete g.data.connection;g.save()
+    // Release source-only actor rigs and their empty instance batches;
+    // the protagonist, guide and all reserved destination kinds remain.
+    const kinds=new Set(['player','friend',...g.region.threats,g.region.boss])
+    const dropped=view.cast.slots.filter(s=>!kinds.has(s.pose.kind))
+    view.cast.slots=view.cast.slots.filter(s=>kinds.has(s.pose.kind))
+    const usedBatches=new Set(view.cast.slots.flatMap(s=>s.parts.map(p=>p.batch)))
+    for(const [key,batch] of view.cast.batches)if(!usedBatches.has(batch)){
+      batch.mesh.removeFromParent();batch.mesh.dispose();view.cast.batches.delete(key)
+    }
+    const retained = sharedResources(currentScene,view.cast)
+    for(const slot of dropped){slot.group.removeFromParent();dispose(slot.group,retained)}
+    dispose(original.scene,retained)
+    original.scene.clear();original.scene=null;original.animate=null;original.art=null;sourceAnimation=null;fixedSourceChildren.clear()
+    for(const [id,v] of values)if(v!==proxyChunk){dispose(v.root,retained);v.root.clear();values.delete(id)}
+    allBridge=[proxyChunk]
+    events.push(['release','selva'],['release','bridge'],['arrival',progress]);g.send('connection-arrival',1)
+  }
+  const api={begin,update,recordCheckpoint(){
+    if(!active||committed||!checkpoint)return
+    const p=g.p
+    checkpoint.player={hp:p.hp,mana:p.mana,energy:p.energy,yaw:p.yaw,pitch:p.pitch,equipped:p.equipped,cooldowns:[...g.book.cooldowns].map(([id,at])=>[id,Math.max(0,at-g.time)]).filter(([,left])=>left>0)}
+    g.data.connection=structuredClone(checkpoint)
+  },onDefeat(m){if(!active||committed||!IDS.includes(m.id)||checkpoint.defeated.includes(m.id))return;checkpoint.defeated.push(m.id);g.data.connection=structuredClone(checkpoint)},get active(){return active&&!committed},get committed(){return committed},get progress(){return progress},get origin(){return origin},
+    get target(){if(progress>=route.length)return {x:0,z:43};const s=route.stationAt(Math.min(route.length,Math.max(0,progress+8))).point;return {x:s.x,z:s.z-origin}},
+    get goal(){return checkpoint?.checkpoint==='cleared'?'Siga para Aqueronte':'Atravesse a ponte · vença as sombras'},
+    get checkpoint(){return checkpoint},events,route,
+    dispose(){stream?.dispose();world?.dispose();world=null;if(committed)return;
+      // Active traversal may have rebased to a different scene. Only an
+      // ordinary pre-entry retry can reuse the original render world.
+      if(active)view.builtField=null;
+      entrance.removeFromParent();bridgeRoot.removeFromParent();const retained=sharedResources(view.scene,view.cast);dispose(entrance,retained);for(const v of values.values())dispose(v.root,retained);values.clear();if(!committed&&targetScene!==view.scene){dispose(targetScene,retained);targetScene.clear()}if(!committed&&original.scene!==view.scene){dispose(original.scene,retained);original.scene.clear()}}
+  }
+  return api
+}
+
+function sharedResources(scene,cast){
+  const set=new Set([cast.art.tex.sky,cast.art.tex.light,cast.art.tex.water,...cast.art.tex.tiles,...Object.values(cast.art.tex.plants).map(a=>a.tex),...cast.art.tex.armor])
+  const add=root=>root.traverse(o=>{if(o.geometry)set.add(o.geometry);for(const m of [o.material].flat().filter(Boolean)){set.add(m);if(m.map)set.add(m.map)}if(o.skeleton)set.add(o.skeleton)})
+  add(scene);for(const slot of cast.slots)add(slot.group);for(const {mesh} of cast.batches.values())add(mesh);return set
+}
+

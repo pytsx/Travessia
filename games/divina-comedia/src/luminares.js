@@ -8,6 +8,7 @@ export function skyline(scene, game, fog, flame) {
   const rng = random(game.seed ^ 0xa33c)
   const base = new T.Color(fog)
   const glow = new T.Color(flame)
+  const connectionMist={value:0},connectionTint={value:base.clone()}
   const blocks = [],
     roofs = []
   const dummy = new T.Object3D()
@@ -111,6 +112,8 @@ export function skyline(scene, game, fog, flame) {
     const material = new T.MeshBasicMaterial({ fog: false })
     material.onBeforeCompile = (shader) => {
       shader.uniforms.mist = { value: base }
+      shader.uniforms.connectionMist=connectionMist
+      shader.uniforms.connectionTint=connectionTint
       shader.vertexShader = shader.vertexShader.replace(
         '#include <color_vertex>',
         `
@@ -119,9 +122,10 @@ export function skyline(scene, game, fog, flame) {
         vColor.xyz*=.8+.2*abs(normal.x)+.12*normal.y;
         float fogAmount=(1.-smoothstep(4.,52.,world.y))*.8;
         vColor.xyz=mix(vColor.xyz,mist,fogAmount);
+        vColor.xyz=mix(vColor.xyz,connectionTint,connectionMist);
       `,
       )
-      shader.vertexShader = 'uniform vec3 mist;\n' + shader.vertexShader
+      shader.vertexShader = 'uniform vec3 mist,connectionTint; uniform float connectionMist;\n' + shader.vertexShader
     }
     const mesh = new T.InstancedMesh(geometry, material, pieces.length)
     mesh.name = 'Cidadela'
@@ -131,32 +135,35 @@ export function skyline(scene, game, fog, flame) {
     })
     scene.add(mesh)
   }
+  return {mist(weight,tint){connectionMist.value=weight;connectionTint.value.copy(tint)}}
 }
 
 // Flame sheets face the eye and share one material and clock across all fires.
 export function braziers(scene, fires, color) {
-  const time = { value: 0 }
+  const time = { value: 0 },transitionDensity={value:0}
   const mat = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
-    uniforms: { time, flame: { value: new T.Color(color) } },
+    uniforms: { time, transitionDensity, flame: { value: new T.Color(color) } },
     vertexShader: `
       varying vec2 st;
-      varying float seed;
+      varying float seed,distanceToEye;
       void main(){
-        vec4 p=instanceMatrix[3];
-        seed=p.x*.74+p.z;
+        vec4 local=instanceMatrix[3];
+        seed=local.x*.74+local.z;
+        vec4 p=modelMatrix*local;
         st=uv;
         vec4 eye=viewMatrix*p;
+        distanceToEye=length(eye.xyz);
         eye.xy+=vec2(position.x*1.15,(position.y+.5)*1.36);
         gl_Position=projectionMatrix*eye;
       }`,
     fragmentShader: `
       uniform vec3 flame;
-      uniform float time;
+      uniform float time,transitionDensity;
       varying vec2 st;
-      varying float seed;
+      varying float seed,distanceToEye;
       float hash(vec2 p){return fract(sin(dot(p,vec2(17.13,85.7)))*43758.3);}
       float noise(vec2 p){
         vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);
@@ -172,7 +179,8 @@ export function braziers(scene, fires, color) {
         float heat=(.31-x)*2.8-y*1.18+(flow-.5)*1.16;
         float alpha=smoothstep(-.16,.09,heat)*smoothstep(0.,.12,y)*(1.-smoothstep(.76,1.,y));
         vec3 rgb=mix(flame,vec3(1.,.89,.58),smoothstep(.12,.66,heat));
-        gl_FragColor=vec4(rgb*(.74+max(0.,heat)*2.),alpha);
+        float mist=transitionDensity*distanceToEye;
+        gl_FragColor=vec4(rgb*(.74+max(0.,heat)*2.),alpha*exp(-mist*mist));
         #include <colorspace_fragment>
       }`,
   })
@@ -182,7 +190,8 @@ export function braziers(scene, fires, color) {
   mesh.frustumCulled = false
   mesh.name = 'Braseiros'
   scene.add(mesh)
-  return (t) => {
+  return (t,density=0) => {
     time.value = t
+    transitionDensity.value=density
   }
 }
