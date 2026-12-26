@@ -132,7 +132,10 @@ export function playerGestures(bones, clips) {
     block = T.MathUtils.damp(block, Number(guard&&(!shared||armed)), 22, Math.max(0, dt))
     const strike = clamp(shared&&!armed?0:attackPhase, 0, 1)
     const spell = clamp(shared&&armed?0:charge > 0 ? 0.03 + 0.24 * charge : castPhase, 0, 1)
-    if (!first && !strike && !spell && block < 0.001 && !(handInteraction && casting && magic && !armed)) return
+    if (!first && !strike && !spell && block < 0.001 && !(handInteraction && casting && magic && !armed)) {
+      interactHands({handInteraction,armed,magic,charge,casting,heavy,castPhase,pitch,yaw},dt)
+      return
+    }
     const cutTime = cut.evaluate(strike)[0]
     const swing = slash.evaluate(strike)
     const launch = cast.evaluate(spell)
@@ -276,6 +279,6 @@ export function playerGestures(bones, clips) {
         rotateTorso(arm,.84*carry+(lag?.pitch ?? 0),-.88*carry+(lag?.yaw ?? 0))
       }
     }
-    interactHands({handInteraction,armed,magic,charge,casting,heavy,castPhase,pitch,yaw})
+    interactHands({handInteraction,armed,magic,charge,casting,heavy,castPhase,pitch,yaw},dt)
   }
 }
