@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {layerFogUniforms} from './layered-fog.js'
 
 // Pixel offsets from an eight-sample sequence based on Halton (2,3). Only the final view
 // moves. The culling, shadow and water cameras retain stable projections.
@@ -134,6 +135,8 @@ const temporal =
 uniform sampler2D past,aoMap;
 uniform mat4 reprojection;
 uniform float historyWeight,upscale;
+uniform vec4 layerFogShape;
+uniform vec2 layerFogBase;
 uniform vec2 jitter;
 // The native grid lands exactly on texel centres. Avoid filtering four
 // half floats per tap unless reconstruction actually needs interpolation.
@@ -164,6 +167,9 @@ void main(){
   if(!hand){
     vec2 ao=textureLod(aoMap,source,0.).rg;
     shade=mix(ao.r,1.,smoothstep(.035,.17,abs(d-ao.g)/max(d,.01)));
+    // AO must not darken already scattered distant fog colour and reveal
+    // hidden foliage silhouettes. Keep local contact shading in the clear zone.
+    if(layerFogShape.x>0.)shade=mix(shade,1.,layerFogShape.x*smoothstep(layerFogShape.y,layerFogBase.y*.70,d));
   }
   // In flat, stable regions the current sample itself bounds the error
   // of reusing history. Save the four neighbour taps there.
@@ -309,6 +315,7 @@ export class PostProcess {
       new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3),
     )
     this.u = {
+      ...layerFogUniforms,
       frame: texture(),
       zBuffer: texture(),
       lastMeter: texture(),
