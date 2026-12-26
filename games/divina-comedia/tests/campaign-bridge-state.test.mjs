@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Game} from '../src/jogo.js'
 import {fresh} from '../src/memoria.js'
-import {prepareFirstLink,adoptFirstLink,readFirstLink,firstLinkEntryAllowed,firstLinkEntranceSolids} from '../src/campaign-bridge-state.js'
+import {prepareFirstLink,adoptFirstLink,readFirstLink,firstLinkEntryAllowed,firstLinkEntranceSolids,prepareCampaignLink,adoptCampaignLink,readCampaignLink,campaignEntryAllowed,campaignFarewellApproach,completeCampaignFarewell} from '../src/campaign-bridge-state.js'
 
 test('actual mission gate and atomic destination preserve pilgrim, guide, clocks, gifts, resources and real Aqueronte mission',()=>{
   const data=fresh('Peregrino');data.origin='ice';data.seeds={0:234890,1:234891}
@@ -87,4 +87,41 @@ test('normal chapter retry retains the exact adapted terrain identity but refres
   assert.equal(before.layout.destination,after.layout.destination)
   assert.notEqual(g.p,player);assert.notEqual(before.next,after.next)
   data.seeds[0]=234892;g.load(0);prepareFirstLink(g);assert.notEqual(g.field,field)
+})
+
+
+import {CAMPAIGN_LINKS, campaignLinkFor} from '../src/campaign-bridge-layout.js'
+import {regions} from '../src/mundo.js'
+function finishedChapter(chapter){
+  const data=fresh('Peregrino');data.origin='ice';data.chapter=chapter;data.seeds=Object.fromEntries(Array.from({length:8},(_,i)=>[i,234890+i]));data.choices={1:2,2:1,5:2};data.blessing=chapter>=5?2:'';data.stars=[0];const g=new Game(data);
+  g.level.taken.push(...g.items.map(x=>x.id));g.items.forEach(x=>x.taken=true);g.level.dead.push(g.mission.bossId);g.level.heard=true;g.mission.refresh();g.mode='play';return g
+}
+
+test('seven ordered durable links preserve guide handoff, exact progression and all story gates',()=>{
+  assert.equal(CAMPAIGN_LINKS.length,7);assert.equal(campaignLinkFor(7),null)
+  const seen=new Set()
+  for(const link of CAMPAIGN_LINKS){
+    for(const {id} of link.encounter){assert.ok(!seen.has(id));seen.add(id)}
+    const g=finishedChapter(link.from),data=g.data,events=[];g.send=(type)=>events.push(type)
+    const prepared=prepareCampaignLink(g);assert.equal(prepared.link,link);assert.ok(g.mission.finished)
+    const p=g.p,guide=g.guide,book=g.book,view=g.view,loadout=g.loadout;g.time=42;g.equip('ice');Object.assign(p,{x:0,z:-43,hp:73,mana:62,energy:48,yaw:.3,pitch:-.1});const max=p.max
+    // Real source mission's exact choice and guardian completion stay authoritative.
+    if(g.region.talk!=null){g.level.heard=false;g.mission.refresh();assert.equal(campaignEntryAllowed(g,link),false);g.level.heard=true;g.mission.refresh()}
+    if(g.mount){g.mount.rider=p;assert.equal(campaignEntryAllowed(g,link),false);assert.throws(()=>adoptCampaignLink(g,prepared.next,link),/Unfinished/);g.mount.rider=null}
+    if(link.farewell){assert.equal(campaignEntryAllowed(g,link),false);assert.equal(campaignFarewellApproach(g,link),true);assert.throws(()=>adoptCampaignLink(g,prepared.next,link),/Unfinished/);g.mode='outro';assert.equal(completeCampaignFarewell(g,link),true);assert.equal(completeCampaignFarewell(g,link),false);assert.equal(events.filter(e=>e==='save').length,1)}
+    assert.equal(campaignEntryAllowed(g,link),true)
+    data.connection={id:link.id,version:1,seeds:[data.seeds[link.from],data.seeds[link.to]],checkpoint:'entry',defeated:[]};assert.ok(readCampaignLink(data));assert.equal(readCampaignLink({...data,connection:{...data.connection,defeated:[999]}}),null);assert.equal(readCampaignLink({...data,connection:{...data.connection,id:'foreign'}}),null)
+    const oldProfile=book.profile;book.cooldowns.set('ice',45);adoptCampaignLink(g,prepared.next,link)
+    assert.equal(g.i,link.to);assert.equal(g.region,regions[link.to]);assert.equal(g.p,p);assert.equal(g.book,book);assert.equal(book.profile,oldProfile);assert.equal(g.view,view);assert.equal(g.loadout,loadout);assert.deepEqual([p.hp,p.mana,p.energy,p.max],[73,62,48,max]);assert.equal(book.remaining('ice',42),3)
+    assert.equal(g.guide.face,regions[link.to].guide);assert.equal(g.guide===guide,regions[link.from].guide===regions[link.to].guide);assert.equal(g.friends[0],g.guide);assert.equal(g.friends.length,prepared.next.friends.length);assert.equal(g.mission.game,g);assert.equal(g.trial.g,g);assert.equal(data.choices[1],2);assert.equal(data.choices[2],1);assert.equal(data.choices[5],2);assert.equal(g.mount?.vehicle.kind,link.to===1?'boat':undefined)
+    assert.throws(()=>adoptCampaignLink(g,prepared.next,link),/Unfinished/)
+  }
+})
+
+test('all intermediate destinations share the same dual-mouth terrain on immediate next link preparation',()=>{
+  for(const link of CAMPAIGN_LINKS.slice(0,-1)){
+    const g=finishedChapter(link.from),prepared=prepareCampaignLink(g);if(link.farewell)g.level.farewell=true
+    adoptCampaignLink(g,prepared.next,link);g.field=prepared.layout.destination;const field=g.field
+    const next=prepareCampaignLink(g);assert.equal(next.layout.source,field);assert.equal(g.field,field)
+  }
 })

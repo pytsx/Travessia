@@ -4,11 +4,23 @@ import { terrainGrid } from '@travessia/engine'
 import { ribbonSurface } from '@travessia/engine/ribbon-surface'
 import { extent } from './relevo.js'
 
-export const FIRST_LINK = Object.freeze({
-  id:'selva-aqueronte',from:0,to:1,offsetZ:-260,mouth:extent,
-  entry:-43, arrival:43, width:6.4,
-  encounter:Object.freeze([{id:8001,kind:'guarda',fraction:.31},{id:8002,kind:'arauto',fraction:.47}]),
-})
+// Campaign-owned declarative connection catalogue. The engine has no chapter knowledge.
+const connectionSpecs=[
+  ['selva-aqueronte','guarda','arauto'],
+  ['aqueronte-vendaval','guarda','arauto'],
+  ['vendaval-cocito','arauto','guarda'],
+  ['cocito-sete-marcas','guarda','arauto'],
+  ['sete-marcas-eden','guarda','loba'],
+  ['eden-esferas','loba','onça'],
+  ['esferas-empireo','arauto','guarda'],
+]
+export const CAMPAIGN_LINKS=Object.freeze(connectionSpecs.map(([id,a,b],from)=>Object.freeze({
+  id,from,to:from+1,offsetZ:-260,mouth:extent,entry:-43,arrival:43,width:6.4,
+  farewell:from===4?'v10':null,
+  encounter:Object.freeze([{id:8001+10*from,kind:a,fraction:.31},{id:8002+10*from,kind:b,fraction:.47}].map(Object.freeze)),
+})))
+export const FIRST_LINK=CAMPAIGN_LINKS[0]
+export const campaignLinkFor=chapter=>Number.isInteger(chapter)?CAMPAIGN_LINKS[chapter]??null:null
 const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
 // Same source terrain and side must keep identity on normal chapter retry.
 // Weak ownership follows the existing bounded map cache.
@@ -32,14 +44,21 @@ export function bridgeMouth(field, side) {
 
 // Used by both rendered geometry and native colliders. In world coordinates
 // the source's north rim and destination's south rim are 116 metres apart.
-export function campaignBridgeLayout(source,destination) {
-  const a=bridgeMouth(source,-1),b=bridgeMouth(destination,1)
-  const shift=FIRST_LINK.offsetZ, far=shift+extent
+export function campaignChapterField(field,chapter){
+  // Intermediate chapters have both mouths from their first preparation, so
+  // the next outgoing link can attach to the live scene without rebuilding it.
+  if(chapter>0)field=bridgeMouth(field,1)
+  if(campaignLinkFor(chapter))field=bridgeMouth(field,-1)
+  return field
+}
+export function campaignBridgeLayout(source,destination,link=FIRST_LINK) {
+  const a=campaignChapterField(source,link.from),b=campaignChapterField(destination,link.to)
+  const shift=link.offsetZ, far=shift+extent
   const y0=a.height(0,-extent), y1=b.height(0,extent)
   const route=ribbonSurface([
     [0,y0,-extent],[0,y0,-extent-12],[7,y0+4,-extent-32],
     [19,(y0+y1)/2+7,-extent-60],[15,y1+4,far+29],[0,y1,far+12],[0,y1,far],
-  ],{step:.6,width:u=>FIRST_LINK.width+3.2*Math.sin(Math.PI*u)**4})
+  ],{step:.6,width:u=>link.width+3.2*Math.sin(Math.PI*u)**4})
   const height=(x,z)=>z>=-extent?a.height(x,z):z<=far?b.height(x,z-shift):(route.height(x,z)??-32)
   const region=(x,z)=>z>=-extent?a:z<=far?b:null
   function fieldAt(originZ) {
