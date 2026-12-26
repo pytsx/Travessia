@@ -15,6 +15,8 @@ import {adoptFirstLink,firstLinkEntryAllowed,firstLinkEntranceSolids} from './ca
 export {prepareFirstLink,readFirstLink} from './campaign-bridge-state.js'
 const ease=t=>T.MathUtils.smoothstep(t,0,1)
 const IDS=FIRST_LINK.encounter.map(e=>e.id)
+// A normal restart retains Cast and prewarmed rigs, not the old visit actors.
+const reservations=new WeakMap()
 function checkpointAt(layout,checkpoint){
   if(checkpoint.checkpoint==='entry')return {x:0,z:-43}
   const p=layout.route.stationAt(layout.route.length*.58).point
@@ -61,10 +63,14 @@ export async function attachFirstLink(view,g,prepared){
   const fixedSourceChildren=new Set(original.scene.children)
   // Reserve all destination actors + corridor actors before gameplay. Hero
   // and guide retain the very same slots, matrices and native animation state.
-  for(const job of view.cast.preparation(next))job()
-  for(const e of FIRST_LINK.encounter){const slot=view.cast.create(g.enemy(e.kind,0,0,e.id));slot.actor=null}
-  for(const friend of next.friends.slice(1))view.cast.create(friend)
-  view.cast.warm(view.display)
+  let reserved=reservations.get(view.cast)
+  if(!reserved){
+    for(const job of view.cast.preparation(next))job()
+    for(const e of FIRST_LINK.encounter){const slot=view.cast.create(g.enemy(e.kind,0,0,e.id));slot.actor=null}
+    reserved=next.friends.slice(1).map(friend=>view.cast.create(friend))
+    reservations.set(view.cast,reserved)
+    view.cast.warm(view.display)
+  }else reserved.forEach((slot,i)=>{slot.actor=next.friends[i+1]})
   // CPU-stage the next world. Do not prime an entire second reflective
   // renderer alongside the active region (measured software GPU memory crash).
   const bridgeRoot=new T.Group();bridgeRoot.name='Ponte entre os reinos'
@@ -303,7 +309,11 @@ export async function attachFirstLink(view,g,prepared){
     get target(){if(progress>=route.length)return {x:0,z:43};const s=route.stationAt(Math.min(route.length,Math.max(0,progress+8))).point;return {x:s.x,z:s.z-origin}},
     get goal(){return checkpoint?.checkpoint==='cleared'?'Siga para Aqueronte':'Atravesse a ponte · vença as sombras'},
     get checkpoint(){return checkpoint},events,route,
-    dispose(){stream?.dispose();world?.dispose();world=null;if(committed)return;bridgeRoot.removeFromParent();const retained=sharedResources(view.scene,view.cast);for(const v of values.values())dispose(v.root,retained);values.clear();if(!committed&&targetScene!==view.scene){dispose(targetScene,retained);targetScene.clear()}if(!committed&&original.scene!==view.scene){dispose(original.scene,retained);original.scene.clear()}}
+    dispose(){stream?.dispose();world?.dispose();world=null;if(committed)return;
+      // Active traversal may have rebased to a different scene. Only an
+      // ordinary pre-entry retry can reuse the original render world.
+      if(active)view.builtField=null;
+      entrance.removeFromParent();bridgeRoot.removeFromParent();const retained=sharedResources(view.scene,view.cast);dispose(entrance,retained);for(const v of values.values())dispose(v.root,retained);values.clear();if(!committed&&targetScene!==view.scene){dispose(targetScene,retained);targetScene.clear()}if(!committed&&original.scene!==view.scene){dispose(original.scene,retained);original.scene.clear()}}
   }
   return api
 }

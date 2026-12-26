@@ -54,6 +54,19 @@ async function drive({die=false,arrival=false}={}){
 }
 try{
   await page.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>raf(t=>{if(!window.bridgeFixtureFrozen)fn(t)})})
+  // Ordinary death before entering the bridge preserves the resident scene
+  // and prewarmed cast, while recreating visit state and the gate exactly once.
+  const ordinary={...initial,levels:{0:{taken:[0],dead:[],heard:false}}};delete ordinary.connection
+  await page.goto(url);await page.waitForFunction(()=>window.lab)
+  await page.evaluate(data=>{lab.settings.quality=0;document.querySelector('#world').requestPointerLock=undefined;void lab.begin(data)},ordinary)
+  await page.waitForFunction(()=>lab.film&&document.querySelector('#loading').hidden)
+  await page.keyboard.press('Space')
+  await page.waitForFunction(()=>lab.game.mode==='play')
+  const resident=await page.evaluate(()=>{const {view:v,game:g}=lab;const r={scene:v.scene.uuid,slots:v.cast.slots.length};g.hurt(g.p,5000,true);return r})
+  await page.getByRole('button',{name:'Retomar o capítulo',exact:true}).click()
+  await page.waitForFunction(()=>lab.film&&document.querySelector('#loading').hidden)
+  const reused=await page.evaluate(()=>{const {view:v,game:g}=lab;return {scene:v.scene.uuid,slots:v.cast.slots.length,gate:v.scene.children.filter(o=>o.name==='Portão da Selva').length,completed:g.mission.completed}})
+  assert.deepEqual(reused,{...resident,gate:1,completed:1});console.log('ordinary Selva retry reused scene and cast',reused)
   const loaded=await boot(initial);console.log('entry restored',loaded)
   assert.equal(loaded.checkpoint.player.mana,37);assert.equal(loaded.checkpoint.player.energy,41);assert.equal(loaded.checkpoint.player.equipped,'ice')
   const dead=await drive({die:true});console.log('native death',dead)

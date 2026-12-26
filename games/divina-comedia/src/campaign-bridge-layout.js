@@ -10,8 +10,14 @@ export const FIRST_LINK = Object.freeze({
   encounter:Object.freeze([{id:8001,kind:'guarda',fraction:.31},{id:8002,kind:'arauto',fraction:.47}]),
 })
 const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
+// Same source terrain and side must keep identity on normal chapter retry.
+// Weak ownership follows the existing bounded map cache.
+const mouths=new WeakMap()
 export function bridgeMouth(field, side) {
   if(side!==-1&&side!==1)throw new RangeError('Invalid mouth side')
+  let bySide=mouths.get(field)
+  if(!bySide)mouths.set(field,bySide=new Map())
+  if(bySide.has(side))return bySide.get(side)
   const anchor=field.height(0,side*43)
   const cut=(x,z)=>ease((side*z-45)/9)*(1-ease((Math.abs(x)-4)/9))
   const bed=terrainGrid(extent,field.resolution,(x,z)=>{
@@ -19,7 +25,9 @@ export function bridgeMouth(field, side) {
     return field.bed(x,z)*(1-w)+anchor*w
   })
   const height=(x,z)=>cut(x,z)>0?bed.height(x,z):field.height(x,z)
-  return {...field,...bed,bed:bed.height,height,cameraHeight:(x,z)=>cut(x,z)>0?height(x,z):field.cameraHeight(x,z)}
+  const mouth={...field,...bed,bed:bed.height,height,cameraHeight:(x,z)=>cut(x,z)>0?height(x,z):field.cameraHeight(x,z)}
+  bySide.set(side,mouth)
+  return mouth
 }
 
 // Used by both rendered geometry and native colliders. In world coordinates

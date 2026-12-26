@@ -77,3 +77,14 @@ test('native Selva capsule cannot cross the closed physical arch, then walks thr
     assert.equal(firstLinkEntryAllowed(g),true,'native capsule walked across the opened actual arch')
   }finally{g.disposeMotion()}
 })
+
+
+test('normal chapter retry retains the exact adapted terrain identity but refreshes visit state',()=>{
+  const data=fresh('Peregrino');data.seeds={0:234890,1:234891}
+  const g=new Game(data);const before=prepareFirstLink(g);const field=g.field,player=g.p
+  g.load(0);const after=prepareFirstLink(g)
+  assert.equal(g.field,field);assert.equal(before.layout.source,after.layout.source)
+  assert.equal(before.layout.destination,after.layout.destination)
+  assert.notEqual(g.p,player);assert.notEqual(before.next,after.next)
+  data.seeds[0]=234892;g.load(0);prepareFirstLink(g);assert.notEqual(g.field,field)
+})
