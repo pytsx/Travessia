@@ -165,67 +165,96 @@
         }
       }
     </style>
+    <style>
+      /* LAB STYLES */
+    </style>
   </head>
   <body>
-    <header>
-      <strong>Travessia <span>Studio</span></strong> <button id="open">Abrir JSON</button
-      ><input type="file" hidden id="file" accept=".json" /> <button id="save">Salvar JSON</button
-      ><button id="undo">Desfazer</button><button id="redo">Refazer</button>
-      <button id="preview">▶ Testar</button
-      ><button class="primary" id="export">Exportar jogo</button>
+    <header id="studio-bar">
+      <strong>Travessia <span>Studio</span></strong>
+      <button id="studio-lab" aria-pressed="true">Laboratório 3D</button>
+      <button id="studio-scenes" aria-pressed="false">Cenas dos jogos</button>
+      <button id="lab-exit-player" hidden>Sair do jogador · Esc</button>
+      <button id="lab-menu" aria-controls="lab-tools" aria-expanded="true">Mod menu · M</button>
     </header>
-    <main>
-      <aside>
-        <h2>Cena</h2>
-        <label>Jogo<select id="game"></select></label
-        ><label>Título<input id="title" maxlength="80" /></label>
-        <h2>Terreno e clima</h2>
-        <label>Seed<input id="seed" type="number" min="1" max="2147483647" /></label>
-        <label
-          >Clima<select id="weather">
-            <option value="auto">Dinâmico</option>
-            <option value="clear">Céu aberto</option>
-            <option value="fog">Neblina</option>
-            <option value="rain">Chuva</option>
-            <option value="storm">Tempestade</option>
-          </select></label
-        >
-        <h2>Missão</h2>
-        <label id="setting"></label> <label>Primeiro objetivo<select id="first"></select></label
-        ><small id="hint"></small>
-      </aside>
-      <section>
-        <svg id="map" viewBox="0 0 600 600" aria-label="Mapa de posições">
-          <defs>
-            <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
-              <path d="M30 0H0V30" fill="none" stroke="#35474c" />
-            </pattern>
-          </defs>
-          <rect x="15" y="15" width="570" height="570" rx="8" fill="url(#grid)" stroke="#546469" />
-          <path d="M15 300H585 M300 15V585" stroke="#6b8289" stroke-dasharray="4 6" />
-          <g id="markers"></g>
-          <g id="objects"></g>
-        </svg>
-      </section>
-      <aside>
-        <h2>Objetos</h2>
-        <div id="assets"></div>
-        <label>Seleção<select id="selection"></select></label>
-        <div class="row">
-          <label>X<input type="number" id="x" step=".5" /></label
-          ><label>Z<input type="number" id="z" step=".5" /></label>
-        </div>
-        <label id="radius">Raio<input id="size" type="number" step=".1" /></label>
-        <button id="remove">Remover</button>
-      </aside>
-    </main>
-    <footer>
-      <span role="status" id="status">Arraste os objetos ou edite as coordenadas.</span>Travessia ·
-      Cena v1 · Offline
-    </footer>
-    <dialog id="play">
-      <button id="close">Voltar ao editor</button
-      ><iframe title="Teste da cena" allow="autoplay;fullscreen"></iframe>
-    </dialog>
+    <!-- LAB -->
+    <div id="scene-editor" hidden>
+      <header>
+        <strong>Travessia <span>Studio</span></strong> <button id="open">Abrir JSON</button
+        ><input type="file" hidden id="file" accept=".json" /> <button id="save">Salvar JSON</button
+        ><button id="undo">Desfazer</button><button id="redo">Refazer</button>
+        <button id="preview">Abrir jogo 3D</button>
+        <button id="project-save">Salvar projeto</button
+        ><button class="primary" id="export">Exportar jogo</button>
+      </header>
+      <main>
+        <aside>
+          <h2>Cena</h2>
+          <label id="chapter-field">Capítulo<select id="chapter"></select></label>
+          <label>Jogo<select id="game"></select></label
+          ><label>Título<input id="title" maxlength="80" /></label>
+          <h2>Terreno e clima</h2>
+          <label>Seed<input id="seed" type="number" min="1" max="2147483647" /></label>
+          <label
+            >Clima<select id="weather">
+              <option value="auto">Dinâmico</option>
+              <option value="clear">Céu aberto</option>
+              <option value="fog">Neblina</option>
+              <option value="rain">Chuva</option>
+              <option value="storm">Tempestade</option>
+            </select></label
+          >
+          <h2>Missão</h2>
+          <label id="setting"></label> <label>Primeiro objetivo<select id="first"></select></label
+          ><small id="hint"></small>
+        </aside>
+        <section id="scene-stage">
+          <div class="scene-view-controls">
+            <button id="scene-map">Mapa</button><button id="scene-game" disabled>Jogo 3D</button
+            ><button id="apply-preview" hidden>Aplicar alterações</button>
+          </div>
+          <iframe
+            id="game-frame"
+            title="Jogo no Studio"
+            allow="autoplay; fullscreen"
+            hidden
+          ></iframe>
+          <svg id="map" viewBox="0 0 600 600" aria-label="Mapa de posições">
+            <defs>
+              <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
+                <path d="M30 0H0V30" fill="none" stroke="#35474c" />
+              </pattern>
+            </defs>
+            <rect
+              x="15"
+              y="15"
+              width="570"
+              height="570"
+              rx="8"
+              fill="url(#grid)"
+              stroke="#546469"
+            />
+            <path d="M15 300H585 M300 15V585" stroke="#6b8289" stroke-dasharray="4 6" />
+            <g id="markers"></g>
+            <g id="objects"></g>
+          </svg>
+        </section>
+        <aside>
+          <h2>Objetos</h2>
+          <div id="assets"></div>
+          <label>Seleção<select id="selection"></select></label>
+          <div class="row">
+            <label>X<input type="number" id="x" step=".5" /></label
+            ><label>Z<input type="number" id="z" step=".5" /></label>
+          </div>
+          <label id="radius">Raio<input id="size" type="number" step=".1" /></label>
+          <button id="remove">Remover</button>
+        </aside>
+      </main>
+      <footer>
+        <span role="status" id="status">Arraste os objetos ou edite as coordenadas.</span>Travessia
+        · Cena v1 · Offline
+      </footer>
+    </div>
   </body>
 </html>

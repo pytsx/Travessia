@@ -1,5 +1,6 @@
 import { gifts } from './dons.js'
-import { names, regions, stars } from './mundo.js'
+import { storageScope } from '../campaign.js'
+import { campaign, names, regions, stars } from './mundo.js'
 
 export const clean = (str) =>
   str
@@ -8,6 +9,7 @@ export const clean = (str) =>
     .trim()
     .replace(/ +/g, ' ')
     .slice(0, 22) || 'Dante'
+const scope = storageScope(campaign)
 export const key = (name, free) =>
   'comedia.1.' + (free ? 'livre.' : 'campanha.') + clean(name).toLocaleLowerCase('pt-BR')
 export function fresh(name, free = false) {
@@ -31,17 +33,17 @@ export function fresh(name, free = false) {
 }
 export function remember(slot) {
   try {
-    return JSON.parse(localStorage.getItem(slot))
+    return JSON.parse(localStorage.getItem((slot === 'comedia.settings' ? '' : scope) + slot))
   } catch {
     return null
   }
 }
 export function save(data) {
   try {
-    localStorage.setItem(key(data.name, data.free), JSON.stringify(data))
+    localStorage.setItem(scope + key(data.name, data.free), JSON.stringify(data))
     const profiles = remember('comedia.names') || []
     localStorage.setItem(
-      'comedia.names',
+      scope + 'comedia.names',
       JSON.stringify([data.name, ...profiles.filter((n) => n !== data.name)]),
     )
     return true

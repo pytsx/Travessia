@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
+import { chromium } from 'playwright-core'
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN })
+try {
+  const page = await browser.newPage({ offline: true, viewport: { width: 1280, height: 800 } })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (entry) => {
+    if (entry.type() === 'error') errors.push(entry.text())
+  })
+  await page.goto(pathToFileURL('dist/test-studio.html').href)
+  await page
+    .locator('#lab-status')
+    .getByText(/Plano de 64/)
+    .waitFor()
+  const command = async (text) => {
+    await page.fill('#lab-command-line', text)
+    await page.press('#lab-command-line', 'Enter')
+  }
+  const clickTerrain = () => page.locator('#lab-canvas').click({ position: { x: 640, y: 369 } })
+  await page.click('[data-add="target"]')
+  await clickTerrain()
+  assert.match(await page.locator('#lab-selection option:checked').textContent(), /Alvo/)
+  await page.click('#lab-fire')
+  await page.waitForFunction(() =>
+    document.querySelector('#lab-metrics').textContent.includes('impacto em Alvo'),
+  )
+  await page.click('#lab-reset')
+  await page.fill('#lab-x', '-2')
+  await page.press('#lab-x', 'Tab')
+  await page.click('#lab-remove')
+  await page.click('#lab-undo')
+  assert.equal(await page.locator('#lab-selection option').count(), 2)
+  await command('add platform 2 1')
+  await command('hills 173')
+  await command('add ball 3 4')
+  await command('impulse -5 -4')
+  await page.click('#lab-run')
+  await page.click('#lab-step')
+  await command('add actor -2 1')
+  await page
+    .locator('#lab-selection option:checked')
+    .getByText(/Humano/)
+    .waitFor({ state: 'attached' })
+
+  // A self-contained GLB with one triangle and one embedded buffer.
+  const json = Buffer.from(
+    JSON.stringify({
+      asset: { version: '2.0' },
+      scene: 0,
+      scenes: [{ nodes: [0] }],
+      nodes: [{ mesh: 0 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+      buffers: [{ byteLength: 36 }],
+      bufferViews: [{ buffer: 0, byteLength: 36 }],
+      accessors: [
+        {
+          bufferView: 0,
+          componentType: 5126,
+          count: 3,
+          type: 'VEC3',
+          min: [0, 0, 0],
+          max: [1, 1, 0],
+        },
+      ],
+    }),
+  )
+  const padded = Math.ceil(json.length / 4) * 4
+  const buffer = Buffer.alloc(28 + padded + 36)
+  buffer.writeUInt32LE(0x46546c67, 0)
+  buffer.writeUInt32LE(2, 4)
+  buffer.writeUInt32LE(buffer.length, 8)
+  buffer.writeUInt32LE(padded, 12)
+  buffer.writeUInt32LE(0x4e4f534a, 16)
+  buffer.fill(0x20, 20, 20 + padded)
+  json.copy(buffer, 20)
+  buffer.writeUInt32LE(36, 20 + padded)
+  buffer.writeUInt32LE(0x004e4942, 24 + padded)
+  ;[0, 0, 0, 1, 0, 0, 0, 1, 0].forEach((n, i) => buffer.writeFloatLE(n, 28 + padded + i * 4))
+  await page.setInputFiles('#lab-glb', {
+    name: 'triangle.glb',
+    mimeType: 'model/gltf-binary',
+    buffer,
+  })
+  await page.getByText('Clique no terreno para inserir o modelo. Esc cancela.').waitFor()
+  await clickTerrain()
+  assert.match(await page.locator('#lab-selection option:checked').textContent(), /GLB/)
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#lab-save')])
+  const file = await download.path()
+  const world = JSON.parse(await readFile(file, 'utf8'))
+  assert.equal(world.seed, 173)
+  assert.equal(world.entities.length, 5)
+  assert.equal(Object.keys(world.models).length, 1)
+  await command('flat')
+  await page.setInputFiles('#lab-file', file)
+  await page.getByText('Mundo carregado.').waitFor()
+  assert.equal(await page.inputValue('#lab-relief'), 'hills')
+  await page.click('#lab-play')
+  await page.getByText('Controle o jogador da Travessia dentro deste mundo.').waitFor()
+  await page.keyboard.down('KeyW')
+  await page.waitForFunction(() => {
+    const z = document.querySelector('#lab-player-position').value.split(' Z ')[1]
+    return Number(z) < 6.3
+  })
+  await page.keyboard.up('KeyW')
+  await page.keyboard.press('KeyV')
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => Number(document.querySelector('#lab-player-position').value.split('Altura ')[1]?.split(' ')[0]) > 0.2)
+  if (process.env.STUDIO_PLAYER_SCREENSHOT) await page.screenshot({ path: process.env.STUDIO_PLAYER_SCREENSHOT })
+  await page.keyboard.press('Escape')
+  await page.getByText('Modo de edição.').waitFor()
+  await page.click('#studio-scenes')
+  await page.locator('#game').waitFor()
+  await page.click('#studio-lab')
+  assert.equal(await page.locator('#lab-selection option').count(), 6)
+  assert.deepEqual(errors, [])
+  if (process.env.STUDIO_SCREENSHOT) await page.screenshot({ path: process.env.STUDIO_SCREENSHOT })
+  console.log('Studio 3D: edição, projétil, física, relevo, GLB e recuperação offline OK')
+} finally {
+  await browser.close()
+}

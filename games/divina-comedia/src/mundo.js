@@ -1,6 +1,9 @@
 import { embedded } from '@travessia/engine/scene'
 import { schema } from '../schema.js'
+import { embeddedCampaign } from '../campaign.js'
 export const custom = embedded(schema)
+export const campaign = embeddedCampaign()
+export const chapterEdit = (i) => campaign?.chapters[i] ?? (i === 0 ? custom : null)
 import { dist, indexObstacles, moveBody, random } from '@travessia/engine'
 export { clamp, dist, angle, turn, ground, random, blocked } from '@travessia/engine'
 import { limit, relief, newSeed } from './relevo.js'
@@ -243,7 +246,7 @@ function generate(i, seed) {
     id,
     kind: 'item',
   }))
-  const edits = i === 0 ? custom : null
+  const edits = chapterEdit(i)
   if (edits) {
     const ordered = edits.entities
       .filter((e) => e.kind === 'item')
@@ -256,7 +259,7 @@ function generate(i, seed) {
       p.z = field.river(p.x) + (p.z >= field.river(p.x) ? 1 : -1) * (field.radius(p.x) + 2.6)
   }
   const spawns = region.spawns
-    .filter(([kind]) => !edits || kind !== region.boss)
+    .filter(([kind]) => !(i === 0 && custom) || kind !== region.boss)
     .map(([kind, x, z]) => [kind, x * 1.8, z * 2.2])
   const stranger = region.stranger?.map((v, k) => (k ? v * 2.42 : v))
   const star = {

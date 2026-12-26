@@ -1,0 +1,210 @@
+body {
+  --studio-highlight: #eed196;
+}
+[hidden] {
+  display: none !important;
+}
+#studio-bar {
+  min-height: 63px;
+}
+#studio-bar strong {
+  margin-right: auto;
+}
+#studio-bar button[aria-pressed='true'] {
+  border-color: var(--studio-highlight);
+  color: var(--studio-highlight);
+}
+#lab-panel {
+  height: calc(100dvh - 63px);
+  min-height: 550px;
+  position: relative;
+  overflow: hidden;
+  background: #111b22;
+}
+#lab-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline-offset: -3px;
+}
+.studio-crosshair {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  color: white;
+  font-size: 23px;
+  pointer-events: none;
+  text-shadow: 0 1px 4px black;
+}
+#lab-tools {
+  position: absolute;
+  inset: 14px 14px 105px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  pointer-events: none;
+}
+.studio-panel {
+  width: 230px;
+  max-height: 100%;
+  overflow: auto;
+  padding: 15px;
+  border-radius: 10px;
+  border: 1px solid #415057;
+  background: #151e24f2;
+  pointer-events: auto;
+  box-shadow: 0 8px 28px #0004;
+}
+.studio-panel h2 {
+  margin: 0 0 14px;
+}
+.studio-panel h3 {
+  margin: 15px 0 8px;
+  font-size: 13px;
+}
+.studio-panel label {
+  margin-bottom: 8px;
+  font-size: 11px;
+}
+.studio-panel input,
+.studio-panel select,
+.studio-panel button {
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.studio-panel input,
+.studio-panel select {
+  width: 100%;
+}
+.studio-panel fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.studio-panel fieldset:disabled {
+  opacity: 0.55;
+}
+.studio-inline {
+  display: flex;
+  align-items: center;
+}
+.studio-inline input {
+  width: auto;
+  accent-color: var(--studio-highlight);
+}
+.studio-coordinate,
+.studio-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.studio-coordinate > *,
+.studio-actions > * {
+  flex: 1;
+  min-width: 0;
+}
+.studio-actions button {
+  flex-basis: 43%;
+}
+.studio-shot-settings {
+  margin-top: 10px;
+}
+#lab-metrics {
+  margin-top: 10px;
+  display: block;
+  line-height: 1.55;
+  font-size: 11px;
+  color: #bfcbd1;
+  font-variant-numeric: tabular-nums;
+}
+.studio-bottom {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  right: 14px;
+  padding: 10px 13px;
+  border: 1px solid #415057;
+  border-radius: 9px;
+  background: #151e24f2;
+}
+#lab-command {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#lab-command label {
+  margin: 0;
+}
+#lab-command input {
+  flex: 1;
+  max-width: 520px;
+  font-family: monospace;
+}
+#lab-status {
+  display: block;
+  min-height: 1.45em;
+  margin: 4px 0 1px;
+  font-size: 12px;
+  color: var(--studio-highlight);
+}
+#lab-status[data-error] {
+  color: #ffad97;
+}
+@media (max-width: 680px) {
+  #lab-panel {
+    min-height: 730px;
+  }
+  #lab-tools {
+    inset: auto 8px 115px;
+    align-items: end;
+  }
+  .studio-panel {
+    width: 50%;
+    max-height: 44vh;
+    padding: 9px;
+  }
+  .studio-bottom {
+    left: 8px;
+    right: 8px;
+  }
+  #lab-controls {
+    font-size: 10px;
+  }
+}
+
+#scene-stage {
+  min-height: 570px;
+  align-content: start;
+  padding: 12px;
+}
+.scene-view-controls {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+}
+#scene-stage iframe {
+  margin: 0;
+  height: clamp(510px, 75vh, 980px);
+  background: #090c10;
+  border-radius: 6px;
+}
+#scene-stage svg {
+  margin-top: 12px;
+}
+#scene-editor:has(#game-frame:not([hidden])) main {
+  grid-template-columns: minmax(165px, 205px) minmax(340px, 1fr) minmax(165px, 205px);
+}
+@media (max-width: 840px) {
+  #scene-editor:has(#game-frame:not([hidden])) main {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+#lab-player-position {
+  display: block;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

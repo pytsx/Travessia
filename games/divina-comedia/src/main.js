@@ -28,6 +28,9 @@ for (const [k, src] of Object.entries({ cover, sky: skyURI, cast: castURI }))
 $('crest').innerHTML = crest
 $('expand').innerHTML = icon('expand')
 $('sigil').innerHTML = icon('soul')
+const testChapter = $('travessia-studio-start')?.textContent
+const studioChapter = testChapter == null ? -1 : Number(testChapter)
+const studioTest = Number.isInteger(studioChapter) && studioChapter >= 0 && studioChapter < regions.length
 const settings = Object.assign(
   {
     vol: 0.78,
@@ -491,6 +494,11 @@ const items = [
   ['Opções', 'tune', () => options(home)],
   ['Créditos', 'book', credits],
 ]
+if (studioTest) items.unshift(['Jogar capítulo', 'sword', () => {
+  const data = fresh('Dante')
+  data.chapter = studioChapter
+  begin(data)
+}])
 if (custom) items.splice(0, 2, ['Jogar cena', 'sword', () => begin(fresh('Dante', false))])
 const highlight = (b) => {
   for (const item of $('menu').children) item.classList.toggle('active', item === b)
@@ -611,7 +619,7 @@ function pause() {
   button('Exportar diagnóstico', monitor.download)
   button('Voltar ao menu', home)
   paragraph(
-    custom
+    custom || studioTest
       ? 'Cena do Studio · sem salvamento automático.'
       : saved
         ? 'Progresso salvo neste dispositivo.'
@@ -707,7 +715,7 @@ function dispatch(type, data) {
     )
   }
   if (type === 'nova') view.burst(data)
-  if (type === 'save') saved = custom ? true : save(data)
+  if (type === 'save') saved = custom || studioTest ? true : save(data)
   if (type === 'toast') toast(data)
   if (type === 'say') say(data.line, data.face)
   if (type === 'dialog') dialogue(data)
@@ -814,7 +822,8 @@ async function buildLevel() {
   audio.soundtrack(game.i >= 4 ? 2 : 0)
   const jobs = view.build(game, true)
   if (jobs) await prepare(jobs)
-  if (!game.data.free) cinema()
+  if (studioTest) game.mode = 'play'
+  else if (!game.data.free) cinema()
   view.draw(0.016, film)
   if (view.display.probesEnabled) await view.display.loadProbes()
   requestAnimationFrame(() => {

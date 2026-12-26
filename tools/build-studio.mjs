@@ -1,6 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
+import { layout, regions } from '../games/divina-comedia/src/mundo.js'
+import { schema } from '../games/divina-comedia/schema.js'
+import { actorMeshes } from './optimize-actors.mjs'
 const prefix = 'dist/' + (process.argv.includes('--test') ? 'test-' : '')
 const { outputFiles, metafile } = await build({
   entryPoints: ['studio/main.js'],
@@ -8,14 +11,20 @@ const { outputFiles, metafile } = await build({
   minify: true,
   write: false,
   metafile: true,
+  loader: { '.gz': 'binary', '.webp': 'dataurl' },
+  plugins: [actorMeshes],
   target: 'es2022',
 })
 for (const file of Object.keys(metafile.inputs)) {
   if (
-    !file.startsWith('studio/') &&
-    !['engine/src/scene.js', 'games/titanic/schema.js', 'games/divina-comedia/schema.js'].includes(
-      file,
-    )
+    !['studio/', 'engine/src/', 'engine/assets/'].some((dir) => file.startsWith(dir)) &&
+    !file.startsWith('node_modules/three/') &&
+    !/^node_modules\/\.pnpm\/three@[^/]+\/node_modules\/three\//.test(file) &&
+    ![
+      'games/titanic/schema.js',
+      'games/divina-comedia/schema.js',
+      'games/divina-comedia/campaign.js',
+    ].includes(file)
   )
     throw Error('Dependência privada do Studio ' + file)
 }
@@ -25,8 +34,29 @@ const payload = (game, path) =>
   '">' +
   gzipSync(readFileSync(prefix + path + '.html')).toString('base64') +
   '</script>'
+const chapters = regions.map((region, index) => {
+  const seed = 234890 + index
+  const { items, star } = layout(index, seed)
+  return {
+    ...schema.initial(),
+    title: region.name,
+    terrain: { seed, weather: 'auto' },
+    mission: { first: 'f1', ordered: Number(!!region.ordered) },
+    entities: [
+      ...items.map(({ x, z }, i) => ({ id: 'f' + (i + 1), kind: 'item', x, z, size: 1 })),
+      { id: 'luz', kind: 'star', x: star.x, z: star.z, size: 1 },
+    ],
+  }
+})
+const chapterData = JSON.stringify(chapters).replaceAll('<', '\\u003c')
 const html =
-  readFileSync('studio/index.html', 'utf8').split('</body>')[0] +
+  readFileSync('studio/index.html', 'utf8')
+    .split('</body>')[0]
+    .replace('/* LAB STYLES */', () => readFileSync('studio/lab.css', 'utf8'))
+    .replace('<!-- LAB -->', () => readFileSync('studio/lab.html', 'utf8')) +
+  '<script id="chapter-templates" type="application/json">' +
+  chapterData +
+  '</script>' +
   payload('divina-comedia', 'index') +
   payload('titanic', 'titanic') +
   '<script>' +

@@ -1,0 +1,528 @@
+import { studioPlayer } from './player.js'
+import { history } from './history.js'
+import { blank, kinds, makeWorld, simulate, validate } from './world.js'
+import { loadGLB, viewport } from './viewport.js'
+
+const $ = (id) => document.getElementById('lab-' + id)
+const limit = 12 * 1024 * 1024
+const dt = 1 / 60
+const transforms = ['x', 'y', 'z', 'yaw', 'scale', 'solid']
+
+function saveJSON(doc) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(doc)], { type: 'application/json' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'mundo-studio.json'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+const encode = (bytes) => {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 8192)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
+  return btoa(binary)
+}
+
+export function laboratory() {
+  const assets = new Map()
+  const canvas = $('canvas')
+  const view = viewport(canvas, assets)
+  let edits = history(blank(), { load: validate, validate })
+  let doc,
+    sim,
+    field,
+    time,
+    frame,
+    last,
+    accumulator = 0,
+    metricAt = 0
+  let assetId = 0,
+    assetBytes = 0
+  let selected,
+    pending,
+    pointer,
+    running = false,
+    active = false,
+    busy = false
+  const player = studioPlayer(canvas, {
+    fire: () => safely(fire),
+    leave: leavePlayer,
+    camera: () => view.turnCamera(),
+  })
+  function leavePlayer() {
+    player.exit()
+    view.endPlayer()
+    $('tools').hidden = false
+    $('exit-player').hidden = true
+    $('player-position').hidden = true
+    $('command').hidden = false
+    $('menu').hidden = false
+    $('menu').setAttribute('aria-expanded', 'true')
+    $('controls').textContent = editControls
+    status('Modo de edição.')
+  }
+  const editControls = $('controls').textContent
+  $('exit-player').onclick = leavePlayer
+  $('play').onclick = async () => {
+    if (busy) return
+    busy = true
+    try {
+      await view.prepareActor()
+      if (!active) return
+      pending = undefined
+      view.beginPlayer(field)
+      player.enter(sim.colliders())
+      setRunning(true)
+      $('tools').hidden = true
+      $('exit-player').hidden = false
+      $('player-position').hidden = false
+      $('command').hidden = true
+      $('menu').hidden = true
+      $('controls').textContent =
+        'WASD move · Shift corre · Espaço pula · V troca a câmera · Clique para capturar o mouse e disparar · Esc edita'
+      status('Controle o jogador da Travessia dentro deste mundo.')
+    } catch (error) {
+      status(error.message, true)
+    } finally {
+      busy = false
+    }
+  }
+  let fired = 0,
+    fps = 0
+  function status(message, error = false) {
+    $('status').textContent = message
+    $('status').toggleAttribute('data-error', error)
+  }
+  function safely(fn) {
+    try {
+      return fn()
+    } catch (error) {
+      status(error.message, true)
+      inspect()
+    }
+  }
+  function inspect() {
+    $('selection').replaceChildren(new Option('Nenhum objeto', ''))
+    for (const e of doc.entities) $('selection').add(new Option(kinds[e.kind] + ' #' + e.id, e.id))
+    const entity = doc.entities.find((e) => e.id === selected)
+    if (!entity) selected = undefined
+    $('selection').value = selected ?? ''
+    $('transform').disabled = !entity
+    for (const key of transforms) {
+      if (key === 'solid') $(key).checked = !!entity?.solid
+      else $(key).value = entity?.[key] ?? ''
+    }
+    $('yaw').disabled = entity?.kind === 'platform'
+    $('undo').disabled = !edits.canUndo
+    $('redo').disabled = !edits.canRedo
+    $('relief').value = doc.relief
+    $('seed').value = doc.seed
+    $('amplitude').value = doc.amplitude
+    $('amplitude').disabled = doc.relief === 'flat'
+    view.select(selected)
+  }
+  function metrics() {
+    const { hits, contacts, lastHit } = sim.stats
+    $('metrics').textContent =
+      doc.entities.length +
+      ' objetos · ' +
+      Math.round(fps) +
+      ' FPS · ' +
+      sim.shots.length +
+      ' em voo · ' +
+      hits +
+      '/' +
+      fired +
+      ' impactos · ' +
+      contacts +
+      ' contatos' +
+      (lastHit ? ' · Último impacto em ' + lastHit : '')
+  }
+  function setRunning(run) {
+    running = run
+    accumulator = 0
+    $('run').textContent = running ? 'Pausar' : 'Executar'
+    $('step').disabled = running
+  }
+  function refresh(rebuild = true) {
+    if (player.body) leavePlayer()
+    doc = edits.document
+    const terrain = makeWorld(doc)
+    field = terrain.field
+    sim = simulate(doc, terrain)
+    time = fired = 0
+    setRunning(false)
+    if (rebuild) view.rebuild(doc, terrain)
+    inspect()
+    metrics()
+  }
+  function change(fn, id = selected) {
+    edits.edit(fn)
+    selected = id
+    refresh()
+    status('Mundo editado. Simulação pronta para repetir o teste.')
+  }
+  function select(id) {
+    selected = id
+    inspect()
+  }
+  function place(kind, x, z, asset) {
+    const used = new Set(doc.entities.map((e) => e.id))
+    let id = 1
+    while (used.has(id)) id++
+    change(
+      (world) =>
+        world.entities.push({
+          id,
+          kind,
+          x,
+          y: 0,
+          z,
+          yaw: 0,
+          scale: 1,
+          solid: true,
+          ...(asset ? { asset } : {}),
+        }),
+      id,
+    )
+  }
+  async function armPlacement(kind, asset) {
+    if (busy) return
+    busy = true
+    try {
+      if (kind === 'actor') await view.prepareActor()
+      pending = { kind, asset }
+      status('Clique no terreno para inserir ' + kinds[kind].toLowerCase() + '. Esc cancela.')
+    } catch (error) {
+      status(error.message, true)
+    } finally {
+      busy = false
+    }
+  }
+  function fire() {
+    const speed = $('speed').valueAsNumber
+    if (!(speed >= 1 && speed <= 250)) throw Error('A velocidade precisa estar entre 1 e 250 m/s.')
+    const { point, direction } = view.aim()
+    sim.fire(point, direction, speed, Number($('arc').value))
+    fired++
+    setRunning(true)
+    metrics()
+  }
+  function step() {
+    player.step(dt, sim, field)
+    sim.step(dt)
+    time += dt
+  }
+  function tick(now) {
+    const elapsed = Math.min(0.1, (now - (last ?? now)) / 1000)
+    last = now
+    if (elapsed) fps += (1 / elapsed - fps) * 0.1
+    if (running) {
+      accumulator += elapsed
+      while (accumulator >= dt) {
+        step()
+        accumulator -= dt
+      }
+    }
+    if (now >= metricAt) {
+      metrics()
+      if (player.body) {
+        const { x, y, z } = player.body
+        $('player-position').value =
+          'X ' + x.toFixed(2) + ' · Altura ' + y.toFixed(2) + ' · Z ' + z.toFixed(2)
+      }
+      metricAt = now + 250
+    }
+    view.draw(sim, time, player.body)
+    frame = requestAnimationFrame(tick)
+  }
+  function takeHistory(key) {
+    const available = key === 'undo' ? edits.canUndo : edits.canRedo
+    if (!available) return
+    pending = undefined
+    edits[key]()
+    refresh()
+    status(key === 'undo' ? 'Edição desfeita.' : 'Edição refeita.')
+  }
+  for (const button of document.querySelectorAll('[data-add]'))
+    button.onclick = () => armPlacement(button.dataset.add)
+  for (const key of ['relief', 'seed', 'amplitude'])
+    $(key).onchange = () =>
+      safely(() =>
+        change((world) => {
+          world[key] = key === 'relief' ? $(key).value : $(key).valueAsNumber
+        }),
+      )
+  for (const key of transforms)
+    $(key).onchange = () =>
+      safely(() =>
+        change((world) => {
+          world.entities.find((e) => e.id === selected)[key] =
+            key === 'solid' ? $(key).checked : $(key).valueAsNumber
+        }),
+      )
+  for (const key of ['undo', 'redo']) $(key).onclick = () => takeHistory(key)
+
+  $('selection').onchange = () => select(Number($('selection').value) || undefined)
+  $('selection').ondblclick = () => view.focus(selected)
+  const remove = () => {
+    if (selected != null)
+      change((world) => {
+        world.entities = world.entities.filter((e) => e.id !== selected)
+      })
+    pending = undefined
+  }
+  $('remove').onclick = remove
+  $('move').onclick = () => {
+    pending = { move: selected }
+    status('Clique no terreno para mover o objeto. Esc cancela.')
+  }
+  $('run').onclick = () => setRunning(!running)
+  $('step').onclick = () => {
+    step()
+    metrics()
+  }
+  $('reset').onclick = () => {
+    refresh(false)
+    status('Simulação reiniciada.')
+  }
+  $('fire').onclick = () => safely(fire)
+  $('kick').onclick = () =>
+    safely(() => {
+      sim.impulse(selected)
+      setRunning(true)
+    })
+  canvas.addEventListener('pointerdown', (event) => {
+    if (player.body) return
+    pointer = event.button === 0 ? { x: event.clientX, y: event.clientY } : null
+  })
+  canvas.addEventListener('pointercancel', () => (pointer = null))
+  canvas.addEventListener('pointerup', (event) =>
+    safely(() => {
+      if (player.body) return
+      const click = pointer && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < 5
+      pointer = null
+      if (!click || event.button !== 0) return
+      if (!pending) return select(view.pick(event, 'object'))
+      const point = view.pick(event, 'ground')
+      if (!point) return
+      const snap = (v) => Math.max(-28, Math.min(28, Math.round(4 * v) / 4))
+      const [x, z] = [snap(point.x), snap(point.z)]
+      if (pending.move != null) {
+        const id = pending.move
+        const found = doc.entities.find((e) => e.id === id)
+        if (found)
+          change(
+            (world) =>
+              Object.assign(
+                world.entities.find((e) => e.id === id),
+                { x, z },
+              ),
+            id,
+          )
+      } else place(pending.kind, x, z, pending.asset)
+      pending = undefined
+    }),
+  )
+  canvas.addEventListener('dblclick', () => {
+    if (!player.body) view.focus(selected)
+  })
+  const toggleMenu = () => {
+    $('tools').hidden = !$('tools').hidden
+    $('menu').setAttribute('aria-expanded', String(!$('tools').hidden))
+  }
+  $('menu').onclick = toggleMenu
+  window.addEventListener('keydown', (event) => {
+    if (
+      !active ||
+      player.body ||
+      event.defaultPrevented ||
+      event.repeat ||
+      event.target.matches('input, select, textarea')
+    )
+      return
+    const key = event.key.toLowerCase()
+    if ((event.ctrlKey || event.metaKey) && key === 'z') {
+      event.preventDefault()
+      takeHistory(event.shiftKey ? 'redo' : 'undo')
+      return
+    }
+    if (key === 'escape') {
+      pending = undefined
+      status('Posicionamento cancelado.')
+    }
+    if (key === 'm') toggleMenu()
+    if (key === 'f') view.focus(selected)
+    if (key === 'delete') remove()
+    if (key === ' ' && !event.target.matches('button')) {
+      event.preventDefault()
+      setRunning(!running)
+    }
+  })
+
+  $('open').onclick = () => $('file').click()
+  $('import').onclick = () => $('glb').click()
+  $('glb').onchange = async () => {
+    const file = $('glb').files[0]
+    $('glb').value = ''
+    if (!file || busy) return
+    busy = true
+    try {
+      if (file.size > limit || assetBytes + file.size > limit * 3)
+        throw Error('Limite de 12 MiB por GLB e 36 MiB de modelos nesta sessão.')
+      const buffer = await file.arrayBuffer()
+      const model = await loadGLB(buffer)
+      const asset = 'glb-' + ++assetId
+      assets.set(asset, { model, bytes: new Uint8Array(buffer) })
+      assetBytes += buffer.byteLength
+      pending = { kind: 'glb', asset }
+      status('Clique no terreno para inserir o modelo. Esc cancela.')
+    } catch (error) {
+      status(error.message, true)
+    } finally {
+      busy = false
+    }
+  }
+  $('save').onclick = () =>
+    safely(() => {
+      const used = new Set(doc.entities.filter((e) => e.kind === 'glb').map((e) => e.asset))
+      saveJSON({
+        ...doc,
+        models: Object.fromEntries(Array.from(used, (id) => [id, encode(assets.get(id).bytes)])),
+      })
+      status('Mundo salvo em JSON.')
+    })
+  $('file').onchange = async () => {
+    const file = $('file').files[0]
+    $('file').value = ''
+    if (!file || busy) return
+    busy = true
+    const incoming = new Map()
+    try {
+      if (file.size > limit * 4 + 100000)
+        throw Error('Arquivo de mundo acima do limite de tamanho.')
+      const { models, ...world } = JSON.parse(await file.text())
+      validate(world)
+      let total = assetBytes
+      for (const e of world.entities) {
+        if (e.kind !== 'glb' || incoming.has(e.asset)) continue
+        const source = models?.[e.asset]
+        if (typeof source !== 'string' || source.length > (limit * 4) / 3 + 4)
+          throw Error('Modelo GLB ausente ou inválido.')
+        const bytes = Uint8Array.from(atob(source), (letter) => letter.charCodeAt(0))
+        total += bytes.byteLength
+        if (bytes.byteLength > limit || total > limit * 3)
+          throw Error('Limite de tamanho dos modelos atingido.')
+        incoming.set(e.asset, { id: 'glb-' + ++assetId, model: await loadGLB(bytes.buffer), bytes })
+      }
+      if (world.entities.some((e) => e.kind === 'actor')) await view.prepareActor()
+      edits.edit((draft) => {
+        for (const e of world.entities) if (e.kind === 'glb') e.asset = incoming.get(e.asset).id
+        Object.assign(draft, world)
+      })
+      for (const asset of incoming.values()) assets.set(asset.id, asset)
+      assetBytes = total
+      pending = selected = undefined
+      refresh()
+      status('Mundo carregado.')
+    } catch (error) {
+      status(error.message, true)
+    } finally {
+      busy = false
+    }
+  }
+
+  $('command').onsubmit = (event) => {
+    event.preventDefault()
+    safely(() => {
+      if (busy) throw Error('Aguarde o carregamento do asset.')
+      const [name, ...args] = $('command-line').value.trim().toLowerCase().split(/\s+/)
+      const n = args.map(Number)
+      switch (name) {
+        case '':
+        case 'help':
+          status(
+            'add block|ball|target|platform|actor X Z · remove · flat · hills SEED · run · pause · step · reset · fire · impulse X Z',
+          )
+          break
+        case 'add':
+          if (
+            !Object.hasOwn(kinds, args[0]) ||
+            args[0] === 'glb' ||
+            args.length !== 3 ||
+            !Number.isFinite(n[1]) ||
+            !Number.isFinite(n[2])
+          )
+            throw Error('Use add ball X Z.')
+          if (args[0] === 'actor') {
+            busy = true
+            view
+              .prepareActor()
+              .then(() => safely(() => place('actor', n[1], n[2])))
+              .catch((error) => status(error.message, true))
+              .finally(() => {
+                busy = false
+              })
+          } else place(args[0], n[1], n[2])
+          break
+        case 'remove':
+          remove()
+          break
+        case 'flat':
+          change((world) => {
+            world.relief = 'flat'
+          })
+          break
+        case 'hills':
+          change((world) => {
+            if (args.length !== 1) throw Error('Use hills SEED.')
+            world.relief = 'hills'
+            world.seed = n[0]
+          })
+          break
+        case 'run':
+          setRunning(true)
+          break
+        case 'pause':
+          setRunning(false)
+          break
+        case 'step':
+          if (!running) {
+            step()
+            metrics()
+          }
+          break
+        case 'reset':
+          $('reset').click()
+          break
+        case 'fire':
+          fire()
+          break
+        case 'impulse':
+          if (args.length !== 2 || !n.every((v) => Math.abs(v) <= 100))
+            throw Error('Use impulse X Z, com componentes entre -100 e 100.')
+          sim.impulse(selected, ...n)
+          setRunning(true)
+          break
+        default:
+          throw Error('Comando desconhecido. Digite help.')
+      }
+      $('command-line').value = ''
+    })
+  }
+  refresh()
+  status('Plano de 64 × 64 m. Escolha um asset no mod menu para começar.')
+  return (visible) => {
+    if (active === visible) return
+    active = visible
+    if (active) {
+      view.resize()
+      last = undefined
+      frame = requestAnimationFrame(tick)
+    } else {
+      if (player.body) leavePlayer()
+      cancelAnimationFrame(frame)
+      setRunning(false)
+    }
+  }
+}

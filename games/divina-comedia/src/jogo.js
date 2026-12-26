@@ -28,6 +28,7 @@ import { Mission, Waves } from './missao.js'
 import { newSeed } from './relevo.js'
 import {
   custom,
+  chapterEdit,
   regions,
   names,
   marks,
@@ -81,16 +82,17 @@ export class Game {
     this.i = s.chapter = i
     s.stars ??= []
     s.seeds ??= {}
-    const edit = i === 0 ? custom : null
+    const edit = chapterEdit(i)
     if (edit) s.seeds[i] = edit.terrain.seed
     s.seeds[i] ??= newSeed()
     const maxHealth = (s.blessing === 2 ? 135 : 100) + s.stars.length * 4
     this.region = edit
       ? {
           ...regions[i],
-          boss: null,
+          name: edit.title,
+          boss: custom && i === 0 ? null : regions[i].boss,
           ordered: !!edit.mission.ordered,
-          objective: 'Acenda os faróis',
+          objective: custom && i === 0 ? 'Acenda os faróis' : regions[i].objective,
         }
       : regions[i]
     const level = (this.level = s.levels[i] ??= { taken: [], dead: [], heard: false })

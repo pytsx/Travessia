@@ -1,0 +1,83 @@
+<div id="lab-panel">
+  <canvas id="lab-canvas" aria-label="Mundo 3D do Studio" tabindex="0"></canvas>
+  <div class="studio-crosshair" aria-hidden="true">+</div>
+  <div id="lab-tools">
+    <aside class="studio-panel">
+      <h2>Mod menu</h2>
+      <h3>Inserir</h3>
+      <div class="studio-actions">
+        <button data-add="block">Bloco</button><button data-add="ball">Esfera física</button>
+        <button data-add="target">Alvo</button><button data-add="platform">Plataforma</button>
+        <button data-add="actor">Humano</button><button id="lab-import">Importar GLB</button>
+        <input id="lab-glb" type="file" accept=".glb" hidden />
+      </div>
+      <h3>Terreno</h3>
+      <label
+        >Relevo<select id="lab-relief">
+          <option value="flat">Plano</option>
+          <option value="hills">Colinas procedurais</option>
+        </select></label
+      >
+      <label>Semente<input id="lab-seed" type="number" min="0" max="2147483647" /></label>
+      <label
+        >Amplitude (m)<input id="lab-amplitude" type="number" min="0" max="8" step="0.1"
+      /></label>
+      <div class="studio-actions">
+        <button id="lab-undo">Desfazer</button><button id="lab-redo">Refazer</button>
+        <button id="lab-open">Abrir mundo</button><button id="lab-save">Salvar mundo</button>
+        <input id="lab-file" type="file" accept=".json" hidden />
+      </div>
+    </aside>
+    <aside class="studio-panel studio-inspector">
+      <h2>Inspetor</h2>
+      <label>Objeto<select id="lab-selection"></select></label>
+      <fieldset id="lab-transform">
+        <div class="studio-coordinate">
+          <label>X<input id="lab-x" type="number" step="0.25" min="-28" max="28" /></label>
+          <label>Altura<input id="lab-y" type="number" step="0.25" min="0" max="16" /></label>
+          <label>Z<input id="lab-z" type="number" step="0.25" min="-28" max="28" /></label>
+        </div>
+        <div class="studio-coordinate">
+          <label>Rotação °<input id="lab-yaw" type="number" step="5" min="-360" max="360" /></label>
+          <label>Escala<input id="lab-scale" type="number" step="0.1" min=".25" max="3" /></label>
+        </div>
+        <label class="studio-inline"><input id="lab-solid" type="checkbox" /> Colisão</label>
+        <div class="studio-actions">
+          <button id="lab-move">Mover no plano</button><button id="lab-remove">Remover</button>
+        </div>
+      </fieldset>
+      <h3>Simulação</h3>
+      <div class="studio-actions">
+        <button class="primary" id="lab-play">Jogar no mundo</button>
+        <button id="lab-run">Executar</button><button id="lab-step">Um passo</button>
+        <button id="lab-reset">Reiniciar</button><button id="lab-kick">Impulso +X</button>
+      </div>
+      <div class="studio-coordinate studio-shot-settings">
+        <label
+          >m/s<input id="lab-speed" type="number" value="55" step="5" min="1" max="250"
+        /></label>
+        <label
+          >Trajetória<select id="lab-arc">
+            <option value="0">Reta</option>
+            <option value="9.81">Balística</option>
+          </select></label
+        >
+      </div>
+      <button id="lab-fire">Disparar na mira</button>
+      <output id="lab-metrics" aria-label="Métricas da simulação"></output>
+    </aside>
+  </div>
+  <div class="studio-bottom">
+    <form id="lab-command">
+      <label for="lab-command-line">Comando</label>
+      <input id="lab-command-line" autocomplete="off" placeholder="help" spellcheck="false" />
+      <button type="submit">Enviar</button>
+    </form>
+    <output id="lab-status" role="status"></output>
+    <output id="lab-player-position" hidden></output>
+    <small id="lab-controls"
+      >Clique para selecionar · Arraste para orbitar · Botão direito para deslocar · Roda para zoom
+      · M para fechar o menu</small
+    >
+  </div>
+</div>

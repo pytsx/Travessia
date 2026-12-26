@@ -20,7 +20,7 @@ try {
   const page = await browser.newPage({ offline: true, viewport: { width: 1100, height: 800 } })
   page.on('pageerror', (err) => errors.push(err.message))
   page.setDefaultTimeout(90000)
-  await page.goto(pathToFileURL('dist/test-studio.html').href)
+  await page.goto(pathToFileURL('dist/test-studio.html').href + '?view=scenes')
   async function save(button, name) {
     const file = join(dir, name)
     const [download] = await Promise.all([page.waitForEvent('download'), page.click(button)])
@@ -58,7 +58,25 @@ try {
       .locator(sea ? '#primary' : '#menu button')
       .first()
       .waitFor({ state: 'attached' })
-    await page.click('#close')
+    if (!sea) {
+      const frame = page.frameLocator('#game-frame')
+      await frame.getByRole('button', { name: 'Jogar capítulo' }).evaluate((b) => b.click())
+      await frame.locator('#hud').waitFor({ state: 'visible' })
+      if (process.env.STUDIO_GAME_SCREENSHOT) await page.screenshot({ path: process.env.STUDIO_GAME_SCREENSHOT })
+      await page.selectOption('#weather', 'fog')
+      await page.click('#apply-preview')
+      const wait = frame.getByRole('button', { name: 'Jogar capítulo' })
+      await wait.waitFor()
+      await page.selectOption('#chapter', '3')
+      await page.selectOption('#weather', 'storm')
+      await page.click('#scene-map')
+      const projectFile = await save('#project-save', 'campaign.json')
+      const campaign = JSON.parse(readFileSync(projectFile, 'utf8'))
+      assert.equal(campaign.chapters.length, 8)
+      assert.equal(campaign.chapters[3].terrain.weather, 'storm')
+      await page.setInputFiles('#file', projectFile)
+      await page.waitForFunction(() => document.querySelector('#chapter').value === '0')
+    } else await page.click('#scene-map')
     const file = await save('#export', game + '.html')
     const play = await browser.newPage({ offline: true, viewport: { width: 480, height: 270 } })
     play.setDefaultTimeout(90000)
@@ -77,6 +95,12 @@ try {
       .locator(sea ? '#primary' : '#menu button')
       .first()
       .evaluate((b) => b.click())
+    if (!sea) {
+      await play
+        .getByRole('button', { name: 'Iniciar campanha', exact: true })
+        .evaluate((b) => b.click())
+      assert.equal(await play.locator('#travessia-studio-start').count(), 0)
+    }
     await play.waitForFunction(
       (sea) => window.lab?.game && (sea || document.querySelector('#loading').hidden),
       sea,
@@ -86,7 +110,15 @@ try {
       const g = lab.game
       return [g.climate.state.mode, sea ? g.target.homeX : g.items[0].x, sea ? g.target.id : g.seed]
     }, sea)
-    assert.deepEqual(result, ['rain', sea ? -25 : 12, sea ? 1 : 78314])
+    assert.deepEqual(result, [sea ? 'rain' : 'fog', sea ? -25 : 12, sea ? 1 : 78314])
+    if (!sea) {
+      const chapter = await play.evaluate(() => {
+        lab.game.load(3)
+        const g = lab.game
+        return [g.i, g.climate.state.mode, g.region.boss]
+      })
+      assert.deepEqual(chapter, [3, 'storm', 'Carcereiro'])
+    }
     await play.close()
     console.log(game, 'Studio, preview e exportação offline OK')
   }

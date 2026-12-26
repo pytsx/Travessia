@@ -20,7 +20,7 @@ O [mapa de jogabilidade](engine/controle-do-jogador.md) detalha o contrato do mo
 
 ### Travessia Studio
 
-O build completo inclui o [editor offline de cenas](studio/README.md) em `dist/studio.html`. Escolha Divina Comédia ou Titanic, ajuste o mapa, teste e exporte o HTML jogável. Salve também o JSON para retomar a edição.
+O build completo inclui o [Travessia Studio](studio/README.md) em `dist/studio.html`. O laboratório 3D começa em um plano vazio. Use o mod menu para inserir e transformar assets, testar colisões e projéteis ou gerar terreno por semente. Use **Jogar no mundo** para controlar o jogador no laboratório. Em **Cenas dos jogos**, abra o jogo ao lado do inspetor, edite qualquer capítulo da Divina Comédia e exporte a campanha completa. O editor também abre e exporta cenas do Titanic.
 
 ### Novos comandos da Travessia 1.7
 

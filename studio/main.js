@@ -1,12 +1,26 @@
 import { scene } from '@travessia/engine/scene'
 import { schema as forest } from '../games/divina-comedia/schema.js'
 import { schema as sea } from '../games/titanic/schema.js'
+import { readCampaign } from '../games/divina-comedia/campaign.js'
 import { history } from './history.js'
+import { laboratory } from './lab.js'
 const $ = (id) => document.getElementById(id)
 const schemas = [forest, sea],
   sessions = new Map(),
   map = $('map')
-let schema, edits, selected, drag, url
+const templates = JSON.parse($('chapter-templates').textContent)
+const chapters = new Map()
+let chapter = 0
+let schema,
+  edits,
+  selected,
+  drag,
+  url,
+  loadedRevision,
+  opening = false
+const frame = $('game-frame')
+for (const [index, d] of templates.entries())
+  $('chapter').add(new Option(index + 1 + ' · ' + d.title, index))
 const status = (message = '', error = false) => {
   $('status').textContent = message
   $('status').className = error ? 'error' : ''
@@ -35,12 +49,18 @@ for (const s of schemas) $('game').add(new Option(s.name, s.game))
 function open(game, input) {
   const next = schemas.find((s) => s.game === game)
   if (!next) throw Error('Jogo desconhecido')
+  const states = next === forest ? chapters : sessions
+  const slot = next === forest ? chapter : next
+  const initial = next === forest ? templates[chapter] : next.initial()
   const state = input
     ? history(input, scene(next))
-    : (sessions.get(next) ?? history(next.initial(), scene(next)))
+    : (states.get(slot) ?? history(initial, scene(next)))
   schema = next
   edits = state
-  sessions.set(next, state)
+  states.set(slot, state)
+  $('chapter-field').hidden = next !== forest
+  $('chapter').value = chapter
+  $('project-save').hidden = next !== forest
   selected = edits.document.mission.first
   $('game').value = game
   const f = schema.setting
@@ -140,6 +160,7 @@ function render() {
     nodes.push(node)
   }
   $('objects').replaceChildren(...nodes)
+  $('apply-preview').hidden = !url || frame.hidden || loadedRevision === revision()
   $('first').value = d.mission.first
   $('selection').value = selected
 }
@@ -174,7 +195,14 @@ map.onpointercancel = () => {
   drag = null
   render()
 }
-$('game').onchange = () => open($('game').value)
+$('game').onchange = () => {
+  showMap()
+  open($('game').value)
+}
+$('chapter').onchange = () => {
+  chapter = Number($('chapter').value)
+  open(forest.game)
+}
 $('selection').onchange = () => {
   selected = $('selection').value
   render()
@@ -198,9 +226,21 @@ $('file').onchange = safely(async () => {
   const file = $('file').files[0]
   $('file').value = ''
   if (!file) return
-  if (file.size > 131072) throw Error('Arquivo maior que 128 KiB')
+  if (file.size > 1024 * 1024) throw Error('Arquivo maior que 1 MiB')
   const doc = JSON.parse(await file.text())
-  open(doc.game, doc)
+  showMap()
+  if (doc.type === 'campaign') {
+    const project = readCampaign(doc)
+    chapters.clear()
+    project.chapters.forEach((d, i) => {
+      if (d) chapters.set(i, history(d, scene(forest)))
+    })
+    chapter = Math.max(0, project.chapters.findIndex(Boolean))
+    open(forest.game)
+  } else {
+    if (doc.game === forest.game) chapter = 0
+    open(doc.game, doc)
+  }
 })
 function download(blob, filename) {
   const a = document.createElement('a')
@@ -214,38 +254,124 @@ $('save').onclick = () =>
     new Blob([scene(schema).export(edits.document)], { type: 'application/json' }),
     schema.game + '.json',
   )
-async function playable() {
-  const d = edits.document
-  const data = scene(schema).export(d).replaceAll('<', '\\u003c')
-  const bytes = Uint8Array.from(atob($(d.game).textContent), (c) => c.charCodeAt(0))
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
-  const html = await new Response(stream).text()
-  return new Blob(
-    [
-      html.replace(
-        '<head>',
-        () => '<head><script type="application/json" id="travessia-scene">' + data + '</script>',
-      ),
-    ],
-    { type: 'text/html;charset=utf-8' },
+function project(preview = false) {
+  return readCampaign({
+    type: 'campaign',
+    version: 1,
+    game: forest.game,
+    chapters: templates.map((base, index) => {
+      const d = chapters.get(index)?.document ?? base
+      return (preview && index === chapter) || JSON.stringify(d) !== JSON.stringify(base) ? d : null
+    }),
+  })
+}
+$('project-save').onclick = () =>
+  download(
+    new Blob([JSON.stringify(project(), null, 2)], { type: 'application/json' }),
+    'divina-comedia-projeto.json',
   )
+const payloads = new Map()
+function builtGame(id) {
+  if (!payloads.has(id)) {
+    const bytes = Uint8Array.from(atob($(id).textContent), (c) => c.charCodeAt(0))
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+    payloads.set(
+      id,
+      new Response(stream).text().catch((error) => {
+        payloads.delete(id)
+        throw error
+      }),
+    )
+  }
+  return payloads.get(id)
+}
+function revision() {
+  return JSON.stringify([schema.game, chapter, schema === forest ? project(true) : edits.document])
+}
+async function playable(game, document, start) {
+  const html = await builtGame(game)
+  const asset = (key, data) =>
+    '<script type="application/json" id="' +
+    key +
+    '">' +
+    JSON.stringify(data).replaceAll('<', '\\u003c') +
+    '</script>'
+  const config = asset(
+    document.type === 'campaign' ? 'travessia-campaign' : 'travessia-scene',
+    document,
+  )
+  const quickPlay = start == null ? '' : asset('travessia-studio-start', start)
+  return new Blob([html.replace('<head>', () => '<head>' + config + quickPlay)], {
+    type: 'text/html;charset=utf-8',
+  })
 }
 $('export').onclick = safely(async () => {
   const game = schema.game
-  download(await playable(), game + '.html')
+  download(await playable(game, schema === forest ? project() : edits.document), game + '.html')
 })
-$('preview').onclick = safely(async () => {
-  if (url) return
-  const file = await playable()
-  if (url) return
-  url = URL.createObjectURL(file)
-  $('play').showModal()
-  document.querySelector('iframe').src = url
-})
-$('close').onclick = () => $('play').close()
-$('play').onclose = () => {
-  document.querySelector('iframe').src = 'about:blank'
-  URL.revokeObjectURL(url)
-  url = null
+function showMap() {
+  frame.hidden = true
+  map.hidden = false
+  $('apply-preview').hidden = true
 }
+function showGame() {
+  frame.hidden = false
+  map.hidden = true
+  $('apply-preview').hidden = loadedRevision === revision()
+}
+const launch = safely(async () => {
+  if (opening) return
+  if (url && loadedRevision === revision()) return showGame()
+  opening = true
+  try {
+    const expected = revision()
+    const file = await playable(
+      schema.game,
+      schema === forest ? project(true) : edits.document,
+      schema === forest ? chapter : undefined,
+    )
+    if (expected !== revision()) return
+    const previous = url
+    url = URL.createObjectURL(file)
+    frame.src = url
+    if (previous) URL.revokeObjectURL(previous)
+    loadedRevision = expected
+    $('scene-game').disabled = false
+    showGame()
+    status('Jogo carregado com esta revisão.')
+  } finally {
+    opening = false
+  }
+})
+$('preview').onclick = $('apply-preview').onclick = launch
+$('scene-map').onclick = showMap
+$('scene-game').onclick = showGame
 open(forest.game)
+
+let showLab
+function tab(lab) {
+  $('studio-lab').setAttribute('aria-pressed', String(lab))
+  $('studio-scenes').setAttribute('aria-pressed', String(!lab))
+  $('scene-editor').hidden = lab
+  $('lab-panel').hidden = !lab
+  if (lab && !showLab) {
+    try {
+      showLab = laboratory()
+    } catch {
+      $('lab-status').textContent =
+        'WebGL 2 indisponível. Confira a aceleração gráfica do navegador.'
+    }
+  }
+  showLab?.(lab)
+  $('lab-menu').hidden = !lab
+  if (lab && url) {
+    frame.src = 'about:blank'
+    URL.revokeObjectURL(url)
+    url = loadedRevision = null
+    $('scene-game').disabled = true
+    showMap()
+  }
+}
+$('studio-lab').onclick = () => tab(true)
+$('studio-scenes').onclick = () => tab(false)
+tab(new URLSearchParams(location.search).get('view') !== 'scenes')
