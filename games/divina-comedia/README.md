@@ -7,11 +7,11 @@ Você acorda perdido numa selva. Na margem do Aqueronte, o barqueiro escuta duas
 
 Jogo curto de fantasia em primeira pessoa para teclado e mouse. A travessia condensa o poema de Dante Alighieri em oito capítulos. O [estudo literário e roteiro](docs/campanha.md) indica os cantos que inspiraram cada região e as liberdades da adaptação.
 
-## A campanha na versão 1.16
+## A campanha na versão 1.17
 
-Escolha um único dom ao iniciar uma campanha. Brasa ataca de longe, Geada congela o grupo e Laço traz um inimigo para o alcance da espada. Os dois outros chegam no Aqueronte e no Vendaval, na ordem Brasa, Geada e Laço, pulando a sua escolha. Cócito concede Alento e o Éden concede Véu.
+Escolha um único dom ao iniciar uma campanha. Brasa ataca de longe, Geada congela o grupo e Laço traz um inimigo para o alcance da espada. Os dois outros chegam no Aqueronte e no Vendaval, na ordem Brasa, Geada e Laço, pulando a sua escolha. Cócito concede Alento, as Sete Marcas concedem Raio, o Éden concede Véu, as Esferas concedem Vendaval e o Empíreo concede Eclipse.
 
-Cada primeira prova de capítulo e estrela resgatada rende uma memória. Abra o **Livro dos dons** com **U**. Cada melhoria custa uma memória e cada dom tem três níveis. Use Geada seguida de Brasa para provocar uma ruptura ou ataque com a espada nos dois segundos após o Laço. No modo livre você começa com todos os dons e dez memórias para experimentar. Campanhas antigas mantêm o progresso, recebem Brasa como origem e recuperam as memórias dos marcos já atingidos.
+Cada primeira prova de capítulo e estrela resgatada rende uma memória. Abra o **Livro dos dons** com **U**. Cada melhoria custa uma memória e cada dom tem três níveis. Use Geada seguida de Brasa para provocar uma ruptura ou ataque com a espada nos dois segundos após o Laço. No modo livre você começa com todos os dons e dezesseis memórias para experimentar. Campanhas antigas mantêm o progresso, recebem Brasa como origem e recuperam as memórias dos marcos já atingidos.
 
 Os oito mapas seguem o mesmo contrato de missão em [missao.js](src/missao.js). Cada marco, decisão ou chefe obrigatório vale uma etapa. O indicador mostra o objetivo atual e a próxima onda. Conclua as etapas para liberar a saída. É possível atravessar os seis mapas sem chefe sem matar nenhum inimigo.
 
@@ -57,13 +57,9 @@ A câmera seleciona três níveis de detalhe das árvores e arbustos e dois para
 | --- | --- |
 | W A S D · mouse ou setas | Andar e olhar |
 | Shift · Espaço | Correr e pular |
-| Botão esquerdo ou J | Combinar golpes de espada e recuperar magia |
-| Botão direito ou K | Defender. Comece a defesa pouco antes do impacto para aparar e devolver projéteis ao atacante |
-| F | Disparar uma chama. Segure para repetir |
-| Q | Congelar inimigos próximos |
-| 1 | Laço para puxar um alvo ou recuperar uma página |
-| 2 | Véu para interceptar projéteis |
-| R | Alento para curar ou entregar a lembrança no Éden |
+| Roda ou 1–9 | Equipar um item. A roda pula os bloqueados |
+| Clique esquerdo | Usar o item equipado. Com a espada, segure para encadear cortes |
+| Botão direito | Com a espada, bloqueie e congele. Com magia, carregue por 0,85 s até disparar |
 | U | Consultar e evoluir os dons |
 | Z | Mirar e contemplar os círculos |
 | T | Andar devagar para conduzir a lembrança |
@@ -74,6 +70,24 @@ A câmera seleciona três níveis de detalhe das árvores e arbustos e dois para
 | M | Consultar o atlas e as pistas. No modo livre, viajar ou repovoar a região |
 | Esc ou P | Pausar |
 | Espaço ou Enter durante a cena | Pular a cena |
+
+## Arsenal
+
+A carga exige 60% a mais de mana (arredondada para cima) e tempo de recarga. Soltar cedo ou trocar de slot cancela sem custo. A mira continua livre durante a carga. No controle, use o direcional horizontal, RT e LB.
+
+| Slot | Esquerdo | Direito |
+| --- | --- | --- |
+| 1 · Espada | Corte | Guarda glacial frontal. Aparar no instante do golpe também devolve projéteis |
+| 2 · Brasa | Disparo | Meteoro com explosão no alvo |
+| 3 · Geada | Nova de gelo | Nevasca com mais 4 m de raio |
+| 4 · Laço | Puxar alvo | Vórtice em grupo |
+| 5 · Alento | Cura | Cura ampliada com dano ao redor |
+| 6 · Véu | Barreira | Espelho que repele e devolve disparos |
+| 7 · Raio | Descarga | Tempestade encadeada |
+| 8 · Vendaval | Empurrão frontal | Tufão radial |
+| 9 · Eclipse | Drenar vida | Colheita em grupo |
+
+Experimente Laço e Raio para conduzir a descarga, Geada e Vendaval para estilhaçar ou guarda glacial e Brasa para contra-atacar. Guardas do Purgatório usam uma barreira que cede à espada ou ao Laço. No Éden, interrompa as sombras antes que curem outras criaturas.
 
 ## O que permanece na jornada
 

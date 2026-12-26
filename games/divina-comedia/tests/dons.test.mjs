@@ -1,3 +1,4 @@
+import { strike } from './prova.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/jogo.js'
@@ -10,9 +11,9 @@ function create(chapter = 0, origin = 'fire') {
 }
 test('Um único dom, recompensa por prova, evolução durável e nenhuma duplicação ao retomar', () => {
   const g = create(0, 'pull')
-  g.action('fire')
-  g.action('ice')
-  g.action('pull')
+  strike(g, 'fire')
+  strike(g, 'ice')
+  strike(g, 'pull')
   assert.equal(g.p.mana, 100)
   assert.equal(g.data.spells, 0)
   perform(g)
@@ -24,12 +25,12 @@ test('Um único dom, recompensa por prova, evolução durável e nenhuma duplica
   next.load(1)
   assert.deepEqual(
     next.order.map((id) => next.book.rank(id)),
-    [2, 1, 0, 0, 0],
+    [2, 1, 0, 0, 0, 0, 0, 0],
   )
   next.load(5)
   assert.deepEqual(
     next.order.map((id) => next.book.rank(id)),
-    [2, 1, 1, 1, 1],
+    [2, 1, 1, 1, 1, 1, 0, 0],
   )
 })
 test('Um perfil antigo recupera dons e memórias já conquistados. O modo livre é independente', () => {
@@ -41,7 +42,7 @@ test('Um perfil antigo recupera dons e memórias já conquistados. O modo livre 
   assert.equal(g.book.profile.points, 2)
   assert.equal(g.book.rank('ward'), 0)
   const free = new Game(fresh('Lua', true))
-  assert.equal(free.book.profile.points, 10)
+  assert.equal(free.book.profile.points, 16)
   assert.equal(free.book.rank('ward'), 1)
   assert.equal(g.book.profile.points, 2)
 })
@@ -50,13 +51,13 @@ test('Uma corrente exige Geada seguida de espada antes do degelo', () => {
     o = g.target
   Object.assign(g.p, { x: o.x, z: o.z })
   g.action('use')
-  g.action('attack')
+  strike(g, 'sword')
   assert.ok(!o.taken)
-  g.action('ice')
+  strike(g, 'ice')
   assert.ok(o.brittle > 0)
   g.time += 7
   g.p.wait = 0
-  g.action('attack')
+  strike(g, 'sword')
   assert.ok(!o.taken)
   perform(g)
   assert.ok(o.taken)
@@ -74,16 +75,16 @@ test('Geada seguida de Brasa provoca ruptura, e paredes impedem o Laço', () => 
   const g = arena(),
     m = g.mobs[0]
   g.obstacles.push({ x: 0, z: -3, r: 0.5 })
-  g.action('pull')
+  strike(g, 'pull')
   assert.equal(g.p.mana, 100)
   g.obstacles = []
-  g.action('ice')
+  strike(g, 'ice')
   assert.ok(m.frozenUntil > 0)
-  g.action('fire')
+  strike(g, 'fire')
   g.projectiles(0.4)
   assert.equal(m.frozenUntil, 0)
   assert.ok(m.hp < 200 - 34 - 36)
-  g.action('pull')
+  strike(g, 'pull')
   assert.ok(m.pulling > 0)
   assert.ok(m.boundUntil > 0)
 })
@@ -92,7 +93,7 @@ test('Véu absorve projéteis no primeiro nível e devolve no terceiro', () => {
     const g = arena(),
       m = g.mobs[0]
     for (let i = 1; i < rank; i++) assert.ok(g.improve('ward'))
-    g.action('ward')
+    strike(g, 'ward')
     g.shoot(m, g.p, 'enemy', 10)
     g.projectiles(0.6)
     assert.equal(g.p.hp, g.p.max)

@@ -7,6 +7,7 @@ import { castURI, skyURI, atlas } from './arte.js'
 import { icon, crest } from './icons.js'
 import { View } from './render.js'
 import { unlockChapters, gifts, starters } from './dons.js'
+import { tactics } from './sombras.js'
 import { Game } from './jogo.js'
 import { custom, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
 import { fresh, clean, key, remember, save, memory, count } from './memoria.js'
@@ -114,6 +115,8 @@ function paragraph(text, cls = '') {
 function clearControls() {
   keys = {}
   left = right = false
+  game?.loadout?.reset()
+  if (game?.p) game.p.charge = 0
   look.reset()
   canvas.style.cursor = ''
 }
@@ -388,13 +391,11 @@ function controls(back) {
     ['Ajustar controle', 'F2'],
     ['Alternar câmera', 'V'],
     ['Pular', 'Espaço'],
-    ['Espada', 'Clique ou J'],
-    ['Defender e aparar', 'Direito ou K'],
-    ['Brasa', 'F'],
-    ['Laço / Véu', '1 / 2'],
+    ['Equipar', 'Roda ou 1–9'],
+    ['Golpe ou magia', 'Esquerdo'],
+    ['Defender e congelar', '1 + direito'],
+    ['Carregar magia', 'Segurar direito'],
     ['Livro dos dons', 'U'],
-    ['Geada', 'Q'],
-    ['Alento', 'R'],
     ['Esquiva', 'Ctrl ou C'],
     ['Interagir', 'E'],
     ['Atlas', 'M'],
@@ -408,7 +409,7 @@ function controls(back) {
   for (const [a, b] of list)
     grid.insertAdjacentHTML('beforeend', '<div class="row">' + a + '<kbd>' + b + '</kbd></div>')
   paragraph(
-    'Defenda no instante do golpe para atordoar o inimigo. A espada recupera magia. Pule ou saia dos círculos antes da explosão. Mova o mouse para olhar. Controle · A pula, B esquiva, X interage, Y lança fogo. LT mira, RT ataca, LB defende. L3 corre, R3 olha livre, RB troca o ombro.',
+    'Equipe a espada para congelar quem atacar pela frente. Aparar no instante do golpe restaura mana. Com magia, segure o direito por 0,85 s. Soltar antes cancela. No controle, direcional horizontal troca o slot, RT ataca e LB defende ou carrega.',
     'muted',
   )
   button('Voltar', back, true)
@@ -536,8 +537,8 @@ function grimoire(back = resume) {
       '</b><div></div><small></small></div>'
     const desc = row.lastElementChild
     desc.children[1].textContent = rank
-      ? gift.desc
-      : 'Desperta em ' + regions[unlockChapters[i]].name
+      ? gift.desc + ' Direito · ' + gift.alt
+      : 'Desbloqueio · ' + regions[unlockChapters[i]].name
     if (rank) {
       const r = book.current(id)
       desc.lastElementChild.textContent =
@@ -560,14 +561,14 @@ function grimoire(back = resume) {
     list.append(row)
   }
   paragraph(
-    'Geada + Brasa causa ruptura. Laço + espada fortalece o próximo corte. Aparar no instante do impacto restaura mana.',
+    'Segure o direito por 0,85 s para ampliar o poder. Custo e recarga aumentam em 60%. Laço + Raio encadeia descargas. Geada + Vendaval estilhaça. Geada + Brasa causa ruptura. Laço + espada fortalece o próximo corte. Aparar no instante do impacto restaura mana.',
     'muted',
   )
   button('Voltar', back, true)
 }
 const abilities = [
+  ['sword', '1', '#ffe4aa', 'Espada'],
   ...Object.entries(gifts).map(([id, g]) => [id, g.key, g.color, g.name]),
-  ['dash', 'C', '#fff8db', 'Esquiva'],
 ]
 for (const [id, k, color, title] of abilities)
   $('spells').insertAdjacentHTML(
@@ -917,7 +918,7 @@ function hud(dt, now) {
     $('interact').firstElementChild.hidden = !!it.ritual
     label($('interact').lastElementChild, it.text)
   }
-  const fraction = g.trial?.fraction || 0
+  const fraction = p.charge || g.trial?.fraction || 0
   show('channel', fraction > 0)
   if (fraction) $('channel').firstElementChild.style.width = fraction * 100 + '%'
   label($('giftCount'), g.book.profile.points ? ' · ' + g.book.profile.points : '')
@@ -938,39 +939,51 @@ function hud(dt, now) {
   const m = g.aim(20, 0.051, true)
   show('enemy', !!m && !m.boss)
   if (m && !m.boss) {
-    label($('enemy').firstElementChild, m.kind)
+    label(
+      $('enemy').firstElementChild,
+      m.kind +
+        (m.special ? ' · ' + tactics[g.i].name : m.aegis > g.time ? ' · Quebre com espada' : ''),
+    )
     $('enemy').lastElementChild.firstElementChild.style.width = (m.hp / m.max) * 100 + '%'
   }
   for (let j = 0; j < abilities.length; j++) {
     const [id, k] = abilities[j],
       el = $('spells').children[j]
-    const dash = id === 'dash',
-      rank = dash ? 1 : g.book.rank(id)
+    const sword = id === 'sword',
+      rank = sword ? 1 : g.book.rank(id)
     el.hidden = !rank
     if (!rank) continue
+    el.classList.toggle('selected', id === p.equipped)
     const [pic, val] = el.firstElementChild.children
-    const mana = dash ? 0 : g.book.current(id).cost
-    const time = dash ? p.dashCD : Math.max(g.book.remaining(id, g.time), (mana - p.mana) / 6.7)
+    const time = sword ? 0 : g.book.remaining(id, g.time)
     const cooling = time > 0.01
     pic.style.display = cooling ? 'none' : ''
     val.hidden = !cooling
     if (cooling) label(val, String(Math.ceil(time)))
-    el.style.opacity = (
-      dash ? p.energy < 22 : p.mana < mana || (id === 'heal' && p.hp >= p.max && g.i !== 5)
-    )
-      ? '.5'
-      : '1'
-    label(el.lastElementChild, dash ? k : k + ' · ' + acts[rank - 1])
+    el.style.opacity = !sword && p.mana < g.book.current(id).cost ? '.5' : '1'
+    label(el.lastElementChild, sword ? k : k + ' · ' + acts[rank - 1])
   }
+  const equipped = gifts[p.equipped]
+  label(
+    $('handName'),
+    equipped
+      ? equipped.name +
+          '  ·  ' +
+          equipped.alt.split(' · ')[0] +
+          '  ' +
+          Math.ceil(g.book.current(p.equipped).cost * 1.6) +
+          ' MP'
+      : 'Espada  ·  Guarda glacial',
+  )
   show('toast', (notice -= dt) > 0)
   const elapsed = (now - levelStart) * 0.001
   const text =
     !g.data.free && elapsed < 6
-      ? 'Siga o losango · U abre o Livro dos dons'
+      ? 'Roda ou 1–9 para equipar · U para evoluir'
       : elapsed < 8
         ? 'WASD  mover　·　Mouse  olhar　·　E  interagir　·　Shift  correr'
         : elapsed < 17
-          ? 'Clique  espada　·　Direito  aparar　·　U  evoluir dons'
+          ? 'Roda ou 1–9  equipar　·　Esquerdo  usar　·　Direito  segurar'
           : elapsed < 24
             ? 'C  esquivar　·　Espaço  pular　·　M  atlas　·　Tab  mapa　·　V  câmera'
             : ''
@@ -982,13 +995,34 @@ const actions = {
   KeyC: 'dash',
   ControlLeft: 'dash',
   Space: 'jump',
-  Digit1: 'pull',
-  Digit2: 'ward',
-  KeyQ: 'ice',
-  KeyR: 'heal',
-  KeyF: 'fire',
-  KeyJ: 'attack',
 }
+function selectSlot(number, delta = 0) {
+  const bar = game.loadout
+  const previous = bar.active
+  const id = delta ? bar.cycle(delta) : bar.slots[number - 1]
+  if (!game.equip(id)) {
+    toast(gifts[id].name + ' ainda não despertou', 1)
+    return
+  }
+  if (id !== previous) {
+    left = right = false
+    toast(
+      id === 'sword'
+        ? 'Espada · direito para defender e congelar'
+        : gifts[id].name + ' · ' + gifts[id].alt,
+      1.6,
+    )
+  }
+}
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    if (!canPlay() || !e.deltaY || e.ctrlKey) return
+    e.preventDefault()
+    selectSlot(0, e.deltaY)
+  },
+  { passive: false },
+)
 function canPlay() {
   return game && !building && !menu && !film && game.mode === 'play'
 }
@@ -1032,6 +1066,10 @@ addEventListener('keydown', (e) => {
     return
   }
   if (!canPlay()) return
+  if (/^(Digit|Numpad)[1-9]$/.test(k)) {
+    if (!e.repeat) selectSlot(Number(k.at(-1)))
+    return
+  }
   if (k === 'KeyU') {
     if (!e.repeat) grimoire()
     return
@@ -1101,12 +1139,27 @@ canvas.onmousedown = (e) => {
   }
   if (!canPlay()) return
   if (document.pointerLockElement !== canvas) lock()
-  if (e.button === 0) left = true
-  if (e.button === 2) right = true
+  if (e.button === 0 && !right) {
+    left = true
+    game.action('primary')
+  }
+  if (e.button === 2) {
+    left = false
+    right = true
+    const spec = game.book.current(game.p.equipped)
+    if (spec && game.p.mana < Math.ceil(spec.cost * 1.6))
+      toast('Mana insuficiente para carregar', 1)
+  }
 }
 addEventListener('mouseup', (e) => {
   if (!e.button) left = false
-  if (e.button === 2) right = false
+  if (e.button === 2) {
+    right = false
+    if (game) {
+      game.loadout.reset()
+      game.p.charge = 0
+    }
+  }
 })
 document.onpointerlockchange = () => {
   if (document.pointerLockElement === canvas) {
@@ -1147,16 +1200,13 @@ const application = {
           settings.third = !settings.third
           storeSettings()
         }
+        if (pad.pressed(14) || pad.pressed(15)) selectSlot(0, pad.pressed(14) ? -1 : 1)
+        if (pad.pressed(7) && !pad.down(4)) game.action('primary')
         if (pad.pressed(5)) game.view.side *= -1
         for (const [i, cmd] of [
           [0, 'jump'],
           [1, 'dash'],
           [2, 'use'],
-          [3, 'fire'],
-          [12, 'heal'],
-          [13, 'ice'],
-          [14, 'pull'],
-          [15, 'ward'],
         ]) {
           if (pad.pressed(i) && canPlay()) game.action(cmd)
         }
@@ -1172,14 +1222,13 @@ const application = {
     else if (canPlay()) {
       input = {
         aim: keys.KeyZ || pad.down(6),
-        free: (keys.KeyL || pad.down(11)) && !left && !keys.KeyF && !pad.down(7),
+        free: (keys.KeyL || pad.down(11)) && !left && !pad.down(7),
         walk: keys.KeyT,
         x: pad.x + (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0),
         z: pad.z + (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0),
         run: pad.down(10) || keys.ShiftLeft || keys.ShiftRight,
-        attack: pad.down(7) || left || keys.KeyJ,
-        block: pad.down(4) || right || keys.KeyK,
-        fire: keys.KeyF,
+        primary: game.p.equipped === 'sword' && (pad.down(7) || left),
+        secondary: pad.down(4) || right,
         look: pad.look + (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0),
         tilt: pad.tilt + (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0),
       }

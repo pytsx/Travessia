@@ -53,10 +53,16 @@ export class AbilityBook {
     return Math.max(0, (this.cooldowns.get(id) ?? 0) - now)
   }
   // A rejected effect (no target, full health, etc.) spends nothing.
-  cast(id, now, available, apply) {
-    const spec = this.current(id)
+  cast(id, now, available, apply, multiplier = 1) {
+    const base = this.current(id)
+    const spec =
+      multiplier === 1 || !base
+        ? base
+        : { ...base, cost: Math.ceil(base.cost * multiplier), cooldown: base.cooldown * multiplier }
     if (
       !spec ||
+      !Number.isFinite(multiplier) ||
+      multiplier < 1 ||
       !Number.isFinite(now) ||
       !Number.isFinite(available) ||
       this.remaining(id, now) ||
@@ -81,5 +87,48 @@ export class Channel {
     if (target == null) return 0
     this.elapsed += dt
     return Math.min(1, this.elapsed / duration)
+  }
+}
+
+// A held input belongs to the slot where it began. Rearm only on release.
+export class Loadout {
+  constructor(slots, available) {
+    this.slots = slots
+    this.available = available
+    this.active = slots.find(available)
+    this.reset()
+  }
+  reset() {
+    this.charge = 0
+    this.spent = false
+  }
+  select(id) {
+    if (!this.slots.includes(id) || !this.available(id)) return false
+    if (id !== this.active) {
+      this.active = id
+      this.reset()
+    }
+    return true
+  }
+  cycle(direction) {
+    const n = this.slots.length,
+      start = this.slots.indexOf(this.active)
+    for (let i = 1; i <= n; i++)
+      if (this.select(this.slots[(start + Math.sign(direction) * i + n) % n])) return this.active
+  }
+  hold(dt, down, duration, ready) {
+    if (!down) {
+      this.reset()
+      return false
+    }
+    if (this.spent || !ready) {
+      this.charge = 0
+      return false
+    }
+    this.charge = Math.min(1, this.charge + dt / duration)
+    if (this.charge < 1 - 1e-8) return false
+    this.charge = 0
+    this.spent = true
+    return true
   }
 }

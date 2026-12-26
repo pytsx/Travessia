@@ -18,7 +18,9 @@ import {
   PlayerView,
   indexObstacles,
 } from '@travessia/engine'
-import { unlockChapters, progression, castGift, gifts, pullStep } from './dons.js'
+import { tactics, preparePower, releasePower } from './sombras.js'
+import { Loadout } from '@travessia/engine'
+import { slots, shove, unlockChapters, progression, castGift, gifts, pullStep } from './dons.js'
 import { Trial } from './provas.js'
 import { Mission, Waves } from './missao.js'
 import { newSeed } from './relevo.js'
@@ -159,8 +161,11 @@ export class Game {
     }
     const { book, order } = progression(s, edit)
     this.book = book
+    this.loadout = new Loadout(slots, (id) => id === 'sword' || !!book.rank(id))
+    this.p.equipped = this.loadout.active
+    this.p.charge = 0
+    this.links = []
     this.order = order
-    this.link = null
     this.mission = new Mission(this)
     this.trial = s.free || edit ? null : new Trial(this)
     this.mobs = s.free
@@ -184,6 +189,8 @@ export class Game {
       ...actor(type, x, z, boss ? 0.85 : 0.43),
       id,
       baseX: x,
+      tint: tactics[this.i].tint,
+      nextPower: this.time + 1 + (id % 4) * 0.28,
       baseZ: z,
       boss,
       speed,
@@ -231,14 +238,17 @@ export class Game {
     this.save()
     return true
   }
-  tether(target, kind = 'pull') {
-    this.link = {
+  tether(target, kind = 'pull', origin = null) {
+    const link = {
+      origin: origin ? { x: origin.x, y: this.eye(origin) - 0.3, z: origin.z } : null,
       x: target.x,
       z: target.z,
       y: ground(this.field, target.x, target.z) + 1.45,
       until: this.time + 0.36,
       kind,
     }
+    if (this.links.length >= 8) this.links.shift()
+    this.links.push(link)
   }
   progress() {
     this.mission.refresh()
@@ -318,7 +328,7 @@ export class Game {
       dist(p, this.crate) < 2.7 &&
       Math.abs(turn(p.yaw, angle(p, this.crate))) < 1.15
     )
-      return { o: this.crate, text: 'Empurrar caixa · J quebrar · F incendiar' }
+      return { o: this.crate, text: 'Empurrar caixa · 1 · espada ou 2 · Brasa' }
     if (!o) return null
     if (o === exit)
       return {
@@ -472,6 +482,17 @@ export class Game {
     } else this.load(this.i + 1)
     this.save()
   }
+  equip(id) {
+    if (this.mode !== 'play' || !this.loadout.select(id)) return false
+    const p = this.p
+    if (p.equipped !== id) {
+      p.equipped = id
+      p.shield = false
+      p.charge = p.guard = p.swing = p.cast = 0
+      p.switchTime = 0.24
+    }
+    return true
+  }
   action(cmd) {
     if (this.mode !== 'play') return
     const p = this.p
@@ -488,8 +509,10 @@ export class Game {
       this.fx('dash')
       this.sparks(p, 'ice', 8)
     }
-    if (Object.hasOwn(gifts, cmd)) return castGift(this, cmd)
-    if (cmd === 'attack') p.items.use('r', this)
+    if (cmd === 'primary' && !p.charge) {
+      if (p.equipped === 'sword') p.items.use('r', this)
+      else castGift(this, p.equipped)
+    }
   }
   swingSword() {
     const p = this.p
@@ -547,6 +570,12 @@ export class Game {
     if (m.hp <= 0) return
     const player = kind !== 'guia'
     if (player) {
+      if (m.aegis > this.time) {
+        if (kind === 'espada' || m.boundUntil > this.time) {
+          m.aegis = 0
+          this.sparks(m, 'ward', 26)
+        } else amount *= 0.35
+      }
       if (kind === 'espada' && m.boundUntil > this.time) {
         m.boundUntil = 0
         amount *= this.book.rank('pull') === 3 ? 2 : 1.6
@@ -613,8 +642,15 @@ export class Game {
     if (area && p.wardUntil > this.time) amount *= 0.2
     if (!area && p.shield && Math.abs(turn(p.yaw, angle(p, source))) < 1.48) {
       this.fx('clash')
+      if (source?.hp > 0 && !(source.frozenUntil > this.time)) {
+        const seconds = source.boss ? 0.65 : p.guard < 0.33 ? 2.2 : 1.05
+        source.frozenUntil = this.time + seconds
+        source.stun = seconds
+        source.wind = 0
+        this.sparks(source, 'ice', 26)
+      }
       if (p.guard < 0.33) {
-        source.stun = 1.7
+        source.stun = Math.max(source.stun, source.boss ? 0.65 : 1.7)
         this.data.parries++
         if (this.data.choices[1] === 1) p.hp = Math.min(p.max, p.hp + 8)
         p.energy = 100
@@ -624,7 +660,7 @@ export class Game {
         return true
       }
       p.energy = Math.max(0, p.energy - 19)
-      amount *= 0.13
+      return false
     } else this.fx('hurt')
     p.hp = Math.max(0, p.hp - amount * this.data.difficulty)
     p.hurt = 0.4
@@ -692,9 +728,11 @@ export class Game {
           if (protectedNow) {
             this.sparks(b, 'ward', 20)
             this.fx('clash', 0.4)
-            if (this.book.rank('ward') < 3) return false
+            if (!this.p.mirror && this.book.rank('ward') < 3) return false
           }
+          const before = this.p.hp
           if (protectedNow || this.hurt(b.from, b.damage)) {
+            b.siphon = false
             // Reuse the intercepted projectile. The return path still collides
             // with scenery and can be dodged after the instant of the parry.
             const source = b.from
@@ -711,6 +749,10 @@ export class Game {
             this.sparks(b, 'ice', 28)
             return true
           }
+          if (b.siphon && before > this.p.hp) {
+            this.p.mana = Math.max(0, this.p.mana - 9)
+            this.send('toast', 'Dízimo · −9 mana')
+          }
         } else {
           const victim = actor.body
           const rupture = b.kind === 'fire' && victim.frozenUntil > this.time
@@ -720,10 +762,19 @@ export class Game {
             this.send('toast', 'Geada + Brasa · Ruptura')
           }
           this.damage(victim, b.damage * (rupture ? 1.85 : 1), b.kind === 'holy' ? 'guia' : 'magia')
-          if (b.kind === 'fire' && b.rank === 3)
+          if (b.heavy) {
+            this.sparks(b, 'fire', 60)
+            this.fx('burst', 0.5, 1, b)
+          }
+          if (b.kind === 'fire' && (b.rank === 3 || b.heavy))
             for (const m of this.mobs)
-              if (m !== victim && m.hp > 0 && dist(m, victim) < 3.5 && this.canSee(m, victim))
-                this.damage(m, 20, 'magia')
+              if (
+                m !== victim &&
+                m.hp > 0 &&
+                dist(m, victim) < (b.heavy ? 5 : 3.5) &&
+                this.canSee(m, victim)
+              )
+                this.damage(m, b.heavy ? 38 : 20, 'magia')
         }
         this.sparks(b, b.kind)
         return false
@@ -737,7 +788,11 @@ export class Game {
       if (w.life > 0) return true
       this.sparks(w, 'fire', 52)
       this.fx('burst', 1, 1, w)
-      if (dist(w, this.p) < w.r && this.p.y < 0.92) this.hurt(w.from, 27, true)
+      if (dist(w, this.p) < w.r && this.p.y < 0.92) {
+        const hp = this.p.hp
+        this.hurt(w.from, w.chill || w.judgment ? 13 : 27, true)
+        if (w.chill && this.p.hp < hp) this.p.chill = this.time + 1.6
+      }
       return false
     })
   }
@@ -781,8 +836,13 @@ export class Game {
         move(this.field, this.obstacles, a, flow.dx, flow.dz)
         adjustElevation(a, this.field, fromX, fromZ)
       }
+      if (a.push) shove(this, a, dt)
       if (a.pulling > 0) pullStep(this, a, dt)
-      if (a.stun > 0) continue
+      if (a.stun > 0) {
+        a.special = false
+        a.leap = 0
+        continue
+      }
       const d = dist(a, p)
       if (a.kind === 'friend') {
         const enemy = this.nearest(
@@ -877,13 +937,23 @@ export class Game {
       }
       const reach = a.boss ? 3.15 : 1.89,
         clear = d < 18 && !blocked(this.obstacles, a, p)
+      if (a.leap > 0) {
+        a.leap -= dt
+        if (dist(a, a.mark) > 0.85) this.walk(a, a.mark, 17, dt)
+        if (a.leap <= 0 && dist(a, p) < 2.2 && this.canSee(a, p)) this.hurt(a, a.damage * 1.12)
+        continue
+      }
+      if (mode === 'track') preparePower(this, a, d, clear)
       const spell = a.ranged || (a.boss && d > reach && d < 15)
       if (a.wind > 0) {
         a.wind -= dt
         if (a.wind <= 0) {
           a.swing = 0.38
           a.wait = a.ranged ? 2.3 : a.boss ? 1.12 : 1.36
-          if (a.firing && clear && mode === 'track') {
+          if (a.special) {
+            a.special = false
+            if (clear && mode === 'track') releasePower(this, a)
+          } else if (a.firing && clear && mode === 'track') {
             for (const k of a.phase === 2 ? [-0.22, 0, 0.22] : [0])
               this.shoot(a, p, 'enemy', a.damage * 0.83, k)
             this.fx('cast', 0.32, 0.72, a)
@@ -894,7 +964,15 @@ export class Game {
         a.firing = spell
         if (turn(p.yaw, angle(p, a)) < -1.02 && g.face === 0) this.say('v11')
       } else if (!clear || d > (a.ranged ? 8 : reach * 0.88)) {
-        this.walk(a, goal, a.speed, dt)
+        if (!a.boss && clear && d > 3 && d < 11 && (this.i === 0 || this.i === 2 || this.i === 5)) {
+          const side = (a.id % 2 ? 1 : -1) * (this.i === 2 ? 4 : 2)
+          this.walk(
+            a,
+            { x: goal.x + Math.cos(dir) * side, z: goal.z + Math.sin(dir) * side },
+            a.speed,
+            dt,
+          )
+        } else this.walk(a, goal, a.speed, dt)
       } else if (a.ranged && d < 5)
         this.walk(a, { x: a.x * 2 - p.x, z: a.z * 2 - p.z }, a.speed, dt)
       for (let k = -1; k < this.mobs.length; k++) {
@@ -955,7 +1033,21 @@ export class Game {
     const p = this.p
     for (const k of ['wait', 'swing', 'cast', 'dash', 'dashCD', 'iceCD', 'healCD', 'hurt', 'hit'])
       p[k] -= dt
-    const { x = 0, z = 0, run, block, attack, fire } = input
+    const { x = 0, z = 0, run } = input
+    const block = p.equipped === 'sword' && input.secondary
+    p.switchTime = Math.max(0, (p.switchTime || 0) - dt)
+    const spec = this.book.current(p.equipped)
+    const release = this.loadout.hold(
+      dt,
+      input.secondary && !!spec && !this.mount?.rider,
+      0.85,
+      spec &&
+        !this.book.remaining(p.equipped, this.time) &&
+        p.mana >= Math.ceil(spec.cost * 1.6) &&
+        p.wait <= 0,
+    )
+    p.charge = this.loadout.charge
+    if (release) castGift(this, p.equipped, true)
     p.aim = !!input.aim
     this.view.update(dt, input.free, input.aim)
     this.view.look(p, (input.look || 0) * dt * 2.15, (input.tilt || 0) * dt * 1.5)
@@ -980,10 +1072,17 @@ export class Game {
     const speed =
       (p.y > 0 ? 1 : this.field.pace(p.x, p.z)) * (sprint ? 7.35 : guarding ? 2.32 : 4.75) * weight
     const pace = p.y > 0 ? 1 : terrainPace(p, this.field, x, z)
-    locomotion(p, x, z, speed * pace * (input.aim ? 0.53 : input.walk ? 0.49 : 1), dt, {
-      air: p.y > 0,
-      slippery: this.i === 3,
-    })
+    locomotion(
+      p,
+      x,
+      z,
+      speed * pace * (p.chill > this.time ? 0.58 : 1) * (input.aim ? 0.53 : input.walk ? 0.49 : 1),
+      dt,
+      {
+        air: p.y > 0,
+        slippery: this.i === 3,
+      },
+    )
     p.energy = clamp(p.energy + dt * (sprint ? -10 : guarding ? 2 : 21), 0, 100)
     p.mana = Math.min(100, p.mana + dt * 6.7)
     gravity(p, dt, 16)
@@ -1021,8 +1120,7 @@ export class Game {
       this.step = sprint ? 0.31 : 0.46
     }
     this.trial?.tick(dt)
-    if (attack) this.action('attack')
-    else if (fire) this.action('fire')
+    if (input.primary && !input.secondary) this.action('primary')
     monitor.mark('movimento e combate')
     this.ai(dt)
     monitor.mark('IA')

@@ -1,3 +1,4 @@
+import { strike } from './prova.mjs'
 import { perform } from './prova.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -24,12 +25,12 @@ test('Ataques, aparo na janela inicial, resistência e segunda fase', () => {
     m = g.mobs[0]
   m.x = 0
   m.z = g.p.z - 1.7
-  g.action('attack')
+  strike(g, 'sword')
   assert.equal(m.hp, 22)
-  g.action('attack')
+  strike(g, 'sword')
   assert.equal(m.hp, 22)
   g.p.swing = 0
-  g.tick(0.01, { block: true })
+  g.tick(0.01, { secondary: true })
   g.hurt(m, 30)
   assert.equal(g.p.hp, 100)
   assert.ok(m.stun > 0)
@@ -142,7 +143,8 @@ test('Aparo devolve um disparo, respeita cobertura e distingue a defesa tardia',
     g.projectiles(0.6)
     if (mode === 'late') {
       assert.equal(g.shots.length, 0)
-      assert.ok(g.p.hp < g.p.max)
+      assert.equal(g.p.hp, g.p.max)
+      assert.ok(attacker.frozenUntil > g.time)
       continue
     }
     assert.equal(g.p.hp, g.p.max)

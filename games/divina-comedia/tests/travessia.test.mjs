@@ -1,3 +1,4 @@
+import { strike } from './prova.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/jogo.js'
@@ -48,31 +49,32 @@ for (const origin of ['fire', 'ice', 'pull'])
           d = dist(p, goal)
         p.yaw = angle(p, goal)
         p.pitch = foe ? Math.atan2(g.eye(foe) - 0.2 - g.eye(p), d) : 0
-        if (p.hp < 60) g.action('heal')
+        if (p.hp < 60) strike(g, 'heal')
         if (g.warnings.some((w) => w.life < 0.4 && w.life > 0.29 && dist(w, p) < w.r))
           g.action('jump')
         if (foe) {
-          if (d < 5 && p.mana > 55) g.action('ice')
-          if (d < 3.1) g.action('attack')
-          else if (d < 19) g.action('fire')
+          if (d < 5 && p.mana > 55) strike(g, 'ice')
+          if (d < 3.1) strike(g, 'sword')
+          else if (d < 19) strike(g, 'fire')
         } else if (goal.kind === 'item' && d < 2.5) {
           const id = goal.id
-          if (i === 0) g.action(id ? origin : 'use')
-          if (i === 2) g.action('pull')
+          if (i === 0) strike(g, id ? origin : 'use')
+          if (i === 2) strike(g, 'pull')
           if (i === 3) {
-            if (goal.brittle > g.time) g.action('attack')
-            else g.action('ice')
+            if (goal.brittle > g.time) strike(g, 'sword')
+            else strike(g, 'ice')
           }
           if (i === 4) {
+            g.equip('sword')
             if ([1, 4].includes(id)) g.action('use')
             if (id === 3) g.action('dash')
             if (id === 5) g.action('jump')
           }
-          if (i === 5) g.action(id ? 'heal' : 'use')
-          if (i === 6) g.action(['fire', 'ice', 'pull', 'ward'][id])
+          if (i === 5) strike(g, id ? 'heal' : 'use')
+          if (i === 6) strike(g, ['fire', 'ice', 'pull', 'ward'][id])
           g.tick(dt, {
             aim: i === 7 || (i === 4 && id === 2),
-            block: i === 4 && [0, 6].includes(id),
+            secondary: i === 4 && [0, 6].includes(id),
           })
           continue
         } else if (d < (goal.kind === 'boat' ? 2.8 : 2.25) && g.interact()?.o === goal) {

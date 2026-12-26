@@ -243,7 +243,28 @@ try {
   await playing()
   assert.equal(await page.evaluate(() => lab.game.boss.kind), 'Eco')
   await wait(() => lab.game.entered > 0.45)
-  await key('q')
+  await page.mouse.move(400, 210)
+  await page.mouse.wheel(0, -120)
+  await wait(() => lab.game.p.equipped === 'drain')
+  await page.mouse.wheel(0, 120)
+  await wait(() => lab.game.p.equipped === 'sword')
+  await key('2')
+  await page.mouse.down({ button: 'right' })
+  await wait(() => lab.game.p.charge > 0 || lab.game.p.heavy)
+  await wait(() => lab.game.p.heavy)
+  await page.mouse.up({ button: 'right' })
+  assert.equal(
+    await page.evaluate(
+      () => lab.view.cast.hero.group.getObjectByName('Espada do peregrino').visible,
+    ),
+    false,
+  )
+  await key('3')
+  assert.equal(
+    await page.evaluate(() => lab.game.p.iceCD <= 0 && lab.game.p.equipped === 'ice'),
+    true,
+  )
+  await page.mouse.click(400, 210)
   await wait(() => lab.game.p.iceCD > 0)
   assert.deepEqual(
     await page.evaluate(() => [

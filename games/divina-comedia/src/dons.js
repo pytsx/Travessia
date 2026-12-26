@@ -4,7 +4,8 @@ import { angle, turn, dist, move, ground } from './mundo.js'
 export const gifts = {
   fire: {
     name: 'Brasa',
-    key: 'F',
+    key: '2',
+    alt: 'Meteoro · explosão de brasas',
     color: '#ff904a',
     desc: 'Dispare uma chama. Contra gelo, causa ruptura.',
     ranks: [
@@ -15,7 +16,8 @@ export const gifts = {
   },
   ice: {
     name: 'Geada',
-    key: 'Q',
+    key: '3',
+    alt: 'Nevasca · congela uma área maior',
     color: '#8de4ff',
     desc: 'Congele os inimigos em volta. Interrompe ataques.',
     ranks: [
@@ -26,7 +28,8 @@ export const gifts = {
   },
   pull: {
     name: 'Laço',
-    key: '1',
+    key: '4',
+    alt: 'Vórtice · puxa o grupo',
     color: '#7bf2ce',
     desc: 'Puxe o alvo para a espada. Chefes resistem ao puxão.',
     ranks: [
@@ -43,7 +46,8 @@ export const gifts = {
   },
   heal: {
     name: 'Alento',
-    key: 'R',
+    key: '5',
+    alt: 'Renascença · cura e queima inimigos próximos',
     color: '#ffda86',
     desc: 'Recupere vida sem interromper a caminhada.',
     ranks: [
@@ -54,7 +58,8 @@ export const gifts = {
   },
   ward: {
     name: 'Véu',
-    key: '2',
+    key: '6',
+    alt: 'Espelho · devolve disparos e repele sombras',
     color: '#c9acff',
     desc: 'Absorva disparos de qualquer direção e atenue rupturas.',
     ranks: [
@@ -63,17 +68,68 @@ export const gifts = {
       { cost: 25, cooldown: 8, seconds: 5, tip: 'Proteção por 5 s e disparos devolvidos' },
     ],
   },
+  bolt: {
+    key: '7',
+    name: 'Raio',
+    alt: 'Tempestade · salta entre quatro alvos',
+    desc: 'Eletrocute uma sombra. Alvos presos pelo Laço conduzem a descarga.',
+    color: '#83aaff',
+    ranks: [28, 36, 44].map((damage, i) => ({
+      damage,
+      cost: 17 - i,
+      cooldown: 1.25 - i * 0.12,
+      tip: damage + ' de dano elétrico',
+    })),
+  },
+  gust: {
+    key: '8',
+    name: 'Vendaval',
+    alt: 'Tufão · arremessa em todas as direções',
+    desc: 'Afaste inimigos à frente. Quebre a Geada para causar dano extra.',
+    color: '#9cffe2',
+    ranks: [5, 7, 9].map((range, i) => ({
+      range,
+      cost: 19 - i,
+      cooldown: 2.8 - i * 0.3,
+      damage: 18 + i * 5,
+      tip: 'Empurrão de até ' + range + ' m',
+    })),
+  },
+  drain: {
+    key: '9',
+    name: 'Eclipse',
+    alt: 'Colheita · drena as sombras ao redor',
+    desc: 'Absorva parte da vida roubada de um alvo.',
+    color: '#ff7ca9',
+    ranks: [24, 32, 40].map((damage, i) => ({
+      damage,
+      cost: 24 - i,
+      cooldown: 4 - i * 0.4,
+      tip: damage + ' de dano e até ' + damage / 2 + ' de vida',
+    })),
+  },
 }
+export const slots = ['sword', ...Object.keys(gifts)]
 export const starters = ['fire', 'ice', 'pull']
-export const unlockChapters = [0, 1, 2, 3, 5]
+export const unlockChapters = [0, 1, 2, 3, 4, 5, 6, 7]
 export function progression(s, studio) {
   if (!starters.includes(s.origin)) s.origin = 'fire'
-  const order = [s.origin, ...starters.filter((id) => id !== s.origin), 'heal', 'ward']
+  const order = [
+    s.origin,
+    ...starters.filter((id) => id !== s.origin),
+    'heal',
+    'bolt',
+    'ward',
+    'gust',
+    'drain',
+  ]
   const book = new AbilityBook(gifts, (s.gifts ??= {}))
   const open = s.free || studio
   for (const [i, id] of order.entries()) if (open || s.chapter >= unlockChapters[i]) book.unlock(id)
-  if (open) book.reward('practice', 10)
-  else {
+  if (open) {
+    book.reward('practice', 10)
+    book.reward('practice-expanded', 6)
+  } else {
     for (let i = 0; i <= s.chapter; i++) if (s.levels[i]?.taken?.length) book.reward('chapter-' + i)
     for (const i of s.stars) book.reward('star-' + i)
   }
@@ -93,58 +149,161 @@ export function aligned(g, point, range, cone = 0.23) {
   )
 }
 
-export function castGift(g, id) {
+export function castGift(g, id, heavy = false) {
+  if (g.loadout.active !== id) return
   const p = g.p,
     book = g.book
   if (!book.rank(id) || (id === 'fire' && p.wait > 0)) return
-  const spec = book.cast(id, g.time, p.mana, (r) => {
-    const ritual = g.trial?.spell(id, r)
-    if (ritual) return true
-    if (id === 'fire') {
-      g.shoot(p, g.aim(38, 0.135, true), 'fire', r.damage)
-      g.shots.at(-1).rank = book.rank(id)
-    } else if (id === 'ice') {
-      g.send('nova', { x: p.x, z: p.z, radius: r.radius })
-      g.sparks(p, 'ice', 36)
-      for (const m of g.alive)
-        if (dist(p, m) < r.radius && g.canSee(p, m)) {
-          m.frozenUntil = g.time + (m.boss ? 1.4 : book.rank(id) === 3 ? 4 : 2.7)
-          m.stun = m.boss ? 0.75 : m.frozenUntil - g.time
+  const spec = book.cast(
+    id,
+    g.time,
+    p.mana,
+    (base) => {
+      const r = heavy
+        ? {
+            ...base,
+            damage: (base.damage ?? 0) * 1.65,
+            radius: (base.radius ?? 0) + 4,
+            hp: (base.hp ?? 0) * 1.5,
+            seconds: (base.seconds ?? 0) + 2,
+          }
+        : base
+      const ritual = g.trial?.spell(id, r)
+      if (ritual) return true
+      if (id === 'fire') {
+        g.shoot(p, g.aim(38, 0.135, true), 'fire', r.damage)
+        g.shots.at(-1).rank = book.rank(id)
+        g.shots.at(-1).heavy = heavy
+      } else if (id === 'ice') {
+        g.send('nova', { x: p.x, z: p.z, radius: r.radius })
+        g.sparks(p, 'ice', 36)
+        for (const m of g.alive)
+          if (dist(p, m) < r.radius && g.canSee(p, m)) {
+            m.frozenUntil = g.time + (m.boss ? 1.4 : book.rank(id) === 3 ? 4 : 2.7)
+            m.stun = m.boss ? 0.75 : m.frozenUntil - g.time
+            m.wind = 0
+            g.damage(m, r.damage, 'magia')
+          }
+      } else if (id === 'pull') {
+        const targets = heavy ? near(g, r.range) : [g.aim(r.range, 0.21, true)].filter(Boolean)
+        if (!targets.length) return false
+        for (const m of targets) {
+          g.tether(m)
           m.wind = 0
+          m.stun = m.boss ? 0.45 : 1.15
+          m.boundUntil = g.time + 2
+          if (!m.boss) m.pulling = 0.32
           g.damage(m, r.damage, 'magia')
         }
-    } else if (id === 'pull') {
-      const m = g.aim(r.range, 0.21, true)
-      if (!m) return false
-      g.tether(m)
-      m.wind = 0
-      m.stun = m.boss ? 0.45 : 1.15
-      m.boundUntil = g.time + 2
-      if (!m.boss) m.pulling = 0.32
-      g.damage(m, r.damage, 'magia')
-    } else if (id === 'heal') {
-      if (p.hp >= p.max) return false
-      p.hp = Math.min(p.max, p.hp + r.hp)
-      if (book.rank(id) === 3) p.energy = 100
-      g.sparks(p, 'holy', 40)
-    } else if (id === 'ward') {
-      p.wardUntil = g.time + r.seconds
-      g.sparks(p, 'ward', 36)
-    }
-    return true
-  })
-  if (!spec) return
+      } else if (id === 'bolt' || id === 'drain') {
+        let m = g.aim(22, 0.21, true)
+        if (heavy && id === 'drain') m = g.nearest(near(g, 10))
+        if (!m) return false
+        const chain = id === 'bolt' && m.boundUntil > g.time
+        if (chain) g.send('toast', 'Laço + Raio · Condução')
+        const count = heavy ? 4 : chain ? 3 : 1
+        let previous = null
+        const seen = new Set()
+        for (let i = 0; i < count && m; i++) {
+          seen.add(m)
+          const hp = m.hp
+          g.tether(m, id, id === 'bolt' ? previous : null)
+          previous = m
+          g.damage(m, r.damage * (i ? 0.72 : 1), 'magia')
+          if (id === 'drain') p.hp = Math.min(p.max, p.hp + (hp - m.hp) * 0.5)
+          else m.stun = Math.max(m.stun, 0.4)
+          const from = id === 'bolt' ? m : p
+          if (i + 1 < count)
+            m = g.nearest(
+              g.alive.filter(
+                (x) =>
+                  !seen.has(x) && dist(x, from) < (id === 'bolt' ? 8 : 10) && g.canSee(from, x),
+              ),
+              from,
+            )
+        }
+      } else if (id === 'gust') {
+        const enemies = near(g, 10).filter(
+          (m) => heavy || Math.abs(turn(p.yaw, angle(p, m))) < 0.85,
+        )
+        if (!enemies.length) return false
+        for (const m of enemies) {
+          const frozen = m.frozenUntil > g.time
+          if (frozen) {
+            m.frozenUntil = 0
+            g.send('toast', 'Geada + Vendaval · Estilhaço')
+          }
+          push(g, m, r.range)
+          g.damage(m, r.damage * (frozen ? 2.5 : 1), 'magia')
+        }
+        g.send('nova', { x: p.x, z: p.z, radius: 10, kind: 'gust' })
+      } else if (id === 'heal') {
+        if (p.hp >= p.max && !heavy) return false
+        if (heavy) for (const m of near(g, 8)) g.damage(m, Math.round(r.hp * 0.6), 'magia')
+        p.hp = Math.min(p.max, p.hp + r.hp)
+        if (book.rank(id) === 3) p.energy = 100
+        g.sparks(p, 'holy', 40)
+      } else if (id === 'ward') {
+        p.wardUntil = g.time + r.seconds
+        p.mirror = heavy
+        if (heavy) for (const m of near(g, 7)) push(g, m, 6)
+        g.sparks(p, 'ward', 36)
+      }
+      return true
+    },
+    heavy ? 1.6 : 1,
+  )
+  if (!spec) {
+    if (heavy) g.send('toast', 'Sem alvo ao alcance')
+    return
+  }
   p.mana = Math.max(0, p.mana - spec.cost)
+  p.heavy = heavy
+  if (heavy) {
+    g.fx('burst', 0.58)
+    g.sparks(p, id === 'heal' ? 'holy' : id, 46)
+  }
   p.castKind = id === 'heal' ? 'holy' : id
-  p.cast = p.castDuration = id === 'fire' ? 0.33 : 0.46
+  p.castDuration = heavy ? 0.64 : id === 'fire' ? 0.33 : 0.46
+  p.cast = p.castDuration * (heavy ? 0.73 : 1)
   if (id === 'fire') p.wait = spec.cooldown
   if (id === 'ice') p.iceCD = spec.cooldown
   if (id === 'heal') p.healCD = spec.cooldown
   g.data.spells++
-  g.fx({ ice: 'ice', fire: 'cast', pull: 'dash', heal: 'bell', ward: 'bell' }[id])
+  g.fx(
+    {
+      ice: 'ice',
+      fire: 'cast',
+      pull: 'dash',
+      heal: 'bell',
+      ward: 'bell',
+      bolt: 'clash',
+      gust: 'dash',
+      drain: 'cast',
+    }[id],
+  )
   g.send('cast', id)
 }
 
+function near(g, radius) {
+  return g.alive.filter((m) => dist(m, g.p) < radius && g.canSee(g.p, m))
+}
+function push(g, m, range) {
+  m.wind = 0
+  m.stun = Math.max(m.stun, 0.58)
+  if (m.boss) return
+  const a = angle(g.p, m)
+  m.push = { x: Math.sin(a) * range, z: -Math.cos(a) * range, left: 0.32 }
+  m.pulling = 0
+}
+export function shove(g, m, dt) {
+  const v = m.push,
+    { x, z } = m
+  const k = Math.min(dt, v.left) / 0.32
+  move(g.field, g.obstacles, m, v.x * k, v.z * k)
+  adjustElevation(m, g.field, x, z)
+  if ((v.left -= dt) <= 0) m.push = null
+}
 export function pullStep(g, m, dt) {
   m.pulling -= dt
   const d = dist(m, g.p)

@@ -13,6 +13,10 @@ const palette = {
   holy,
   pull: new T.Color(0x33edb1),
   ward: new T.Color(0xaf76ff),
+  heal: holy,
+  bolt: new T.Color(0x739aff),
+  gust: new T.Color(0x71ffbc),
+  drain: new T.Color(0xff2569),
   enemy: new T.Color(0xff1848),
 }
 const vector = () => new T.Vector3()
@@ -49,6 +53,7 @@ export function magicEffects(scene, hero, quality) {
     pulse = 0,
     novaTime = 0,
     novaRadius = 7,
+    novaColor = ice,
     guard = 0,
     cut = 0
   function arc(origin, x, y, r, start, span, n, width, c, opacity) {
@@ -91,36 +96,51 @@ export function magicEffects(scene, hero, quality) {
     }
     const casting = player.cast > 0
     const u = casting ? 1 - player.cast / player.castDuration : 0
-    const charge = Math.sin(Math.PI * u)
-    const c = (casting && palette[player.castKind]) || palette[g.data.origin] || fire
+    const charge = player.charge || Math.sin(Math.PI * u) * (player.heavy ? 1.55 : 1)
+    const c = (casting && palette[player.castKind]) || palette[player.equipped] || fire
     hand.setFromMatrixPosition(palm.matrixWorld)
     center.copy(hand)
-    point(hand, 0.061 + 0.045 * charge, c, 0.68)
-    point(hand, 0.017 + 0.019 * charge, white, 1)
-    point(hand, 0.126 + 0.09 * charge, c, 0.22)
-    // Three interlaced paths orbit the actual palm socket.
-    for (let i = 0; i < 3; i++) {
-      const r = 0.021 + 0.016 * charge + 0.003 * i
-      for (let j = 0; j <= 16; j++) {
-        const w = t * (2 + i) + j * 0.26 + (i * tau) / 3
-        b.set(Math.cos(w) * r, Math.sin(w) * r, Math.sin(w * 2 + i) * r * 0.64)
-          .applyQuaternion(camera.quaternion)
-          .add(hand)
-        if (j) segment(a, b, 0.0028 + 0.002 * charge, c, 0.7)
-        a.copy(b)
+    if (player.equipped !== 'sword') {
+      point(hand, 0.061 + 0.045 * charge, c, 0.68)
+      point(hand, 0.017 + 0.019 * charge, white, 1)
+      point(hand, 0.126 + 0.09 * charge, c, 0.22)
+      // Three interlaced paths orbit the actual palm socket.
+      for (let i = 0; i < 3; i++) {
+        const r = 0.021 + 0.016 * charge + 0.003 * i
+        for (let j = 0; j <= 16; j++) {
+          const w = t * (2 + i) + j * 0.26 + (i * tau) / 3
+          b.set(Math.cos(w) * r, Math.sin(w) * r, Math.sin(w * 2 + i) * r * 0.64)
+            .applyQuaternion(camera.quaternion)
+            .add(hand)
+          if (j) segment(a, b, 0.0028 + 0.002 * charge, c, 0.7)
+          a.copy(b)
+        }
+        point(b, 0.006, white, 0.98)
       }
-      point(b, 0.006, white, 0.98)
+      for (let k = 0; k < 15; k++) {
+        const age = (t * 0.92 + k * 0.618) % 1
+        b.set(
+          Math.cos(17 * k + t) * (0.009 + age * 0.023),
+          age * 0.084,
+          Math.sin(13 * k + t) * 0.02,
+        ).add(hand)
+        point(b, 0.0035 * (1 - age * 0.55), c, 1 - age)
+      }
+      if (charge > 0) crest(camera, 0.046 + charge * 0.092, c, t * 3, charge)
+      if (player.charge) {
+        side.setFromMatrixColumn(camera.matrixWorld, 0)
+        up.setFromMatrixColumn(camera.matrixWorld, 1)
+        arc(hand, side, up, 0.09 + 0.05 * charge, t * 4, tau * charge, 40, 0.006, white, 0.96)
+        for (let i = 0; i < 18; i++) {
+          const phase = (t * 1.55 + i * 0.618) % 1,
+            theta = i * 2.4 + t * 3
+          b.copy(hand)
+            .addScaledVector(side, Math.cos(theta) * phase * 0.21)
+            .addScaledVector(up, Math.sin(theta) * phase * 0.21)
+          point(b, 0.015, c, 1 - phase)
+        }
+      }
     }
-    for (let k = 0; k < 15; k++) {
-      const age = (t * 0.92 + k * 0.618) % 1
-      b.set(
-        Math.cos(17 * k + t) * (0.009 + age * 0.023),
-        age * 0.084,
-        Math.sin(13 * k + t) * 0.02,
-      ).add(hand)
-      point(b, 0.0035 * (1 - age * 0.55), c, 1 - age)
-    }
-    if (charge > 0) crest(camera, 0.046 + charge * 0.092, c, t * 3, charge)
     guard = T.MathUtils.damp(guard, Number(player.shield), 20, dt)
     if (guard > 0.015) {
       center.set(0, 0.1, 0.046).applyMatrix4(blade.matrixWorld)
@@ -151,7 +171,8 @@ export function magicEffects(scene, hero, quality) {
     }
   }
   function projectile(shot, t, distance, rich, player, energy) {
-    const c = palette[shot.kind]
+    const c =
+      shot.kind === 'enemy' && shot.from?.tint ? palette[shot.from.tint] : palette[shot.kind]
     dir.set(shot.vx, shot.vy, shot.vz).normalize()
     const age = 3.5 - shot.life
     const own = shot.from === player && shot.kind === 'fire'
@@ -162,7 +183,7 @@ export function magicEffects(scene, hero, quality) {
     const len = Math.min(shot.kind === 'enemy' ? 1.26 : 2.45, Math.max(0.01, age * 23))
     tail.copy(center).addScaledVector(dir, -len)
     if (own && age < 0.15) tail.copy(hand)
-    point(center, 0.45, c, 0.63 * energy)
+    point(center, shot.heavy ? 1.16 : 0.45, c, 0.63 * energy)
     point(center, 0.145, white, energy)
     segment(center, tail, 0.123, c, 0.78 * energy, 0.017)
     segment(center, tail, 0.048, white, 0.86 * energy, 0.003)
@@ -196,6 +217,7 @@ export function magicEffects(scene, hero, quality) {
       batch.end()
     },
     burst(p) {
+      novaColor = palette[p.kind] || ice
       nova.set(p.x, 0, p.z)
       novaTime = 0.52
       novaRadius = p.radius ?? 7
@@ -223,27 +245,42 @@ export function magicEffects(scene, hero, quality) {
     draw(g, camera, t, dt) {
       batch.begin()
       weapon(g, camera, t, dt)
-      const link = g.link
-      if (link && link.until > g.time) {
-        const k = (link.until - g.time) / 0.36
-        const color = palette[link.kind]
-        tail.copy(link)
-        segment(hand, tail, 0.045, white, k)
-        for (let j = 0; j < 2; j++) {
-          a.copy(hand)
-          for (let i = 1; i <= 24; i++) {
-            const u = i / 24,
-              w = t * 19 + u * 13 + j * Math.PI
-            b.lerpVectors(hand, tail, u)
-            const radius = Math.sin(Math.PI * u) * 0.18 * k
-            b.x += Math.cos(w) * radius
-            b.y += Math.sin(w) * radius
-            b.z += Math.cos(w) * radius
-            segment(a, b, 0.085, color, k)
-            a.copy(b)
+      for (const link of g.links)
+        if (link && link.until > g.time) {
+          const k = (link.until - g.time) / 0.36
+          const color = palette[link.kind]
+          tail.copy(link)
+          const start = link.origin || hand
+          if (link.kind === 'bolt') {
+            a.copy(start)
+            for (let i = 1; i <= 18; i++) {
+              const u = i / 18,
+                noise = Math.sin(Math.PI * u) * 0.37
+              b.lerpVectors(start, tail, u)
+              b.x += Math.sin(i * 52 + t * 70) * noise
+              b.y += Math.cos(i * 29 + t * 65) * noise
+              segment(a, b, 0.18, color, k)
+              segment(a, b, 0.045, white, k)
+              a.copy(b)
+            }
+            continue
+          }
+          segment(start, tail, 0.045, white, k)
+          for (let j = 0; j < 2; j++) {
+            a.copy(start)
+            for (let i = 1; i <= 24; i++) {
+              const u = i / 24,
+                w = t * 19 + u * 13 + j * Math.PI
+              b.lerpVectors(start, tail, u)
+              const radius = Math.sin(Math.PI * u) * 0.18 * k
+              b.x += Math.cos(w) * radius
+              b.y += Math.sin(w) * radius
+              b.z += Math.cos(w) * radius
+              segment(a, b, 0.085, color, k)
+              a.copy(b)
+            }
           }
         }
-      }
       if (g.p.wardUntil > g.time) {
         const p = g.p,
           fade = Math.min(1, (p.wardUntil - g.time) * 2)
@@ -265,6 +302,32 @@ export function magicEffects(scene, hero, quality) {
         if (Math.hypot(m.x - g.p.x, m.z - g.p.z) < 6) segment(center, hand, 0.019, holy, 0.7)
       }
       for (const m of g.mobs) {
+        if (m.hp > 0 && m.aegis > g.time) {
+          center.set(m.x, g.eye(m) - 0.44, m.z)
+          side.set(1, 0, 0)
+          up.set(0, 0, 1)
+          for (let i = 0; i < 3; i++) {
+            arc(center, side, up, 0.87, t * 4 + i * 2, 4, 22, 0.05, palette.ward, 0.86)
+            center.y += 0.29
+          }
+        }
+        if (m.hp > 0 && m.wind > 0) {
+          center.set(m.x, g.eye(m) + 0.24, m.z)
+          side.setFromMatrixColumn(camera.matrixWorld, 0)
+          up.setFromMatrixColumn(camera.matrixWorld, 1)
+          arc(
+            center,
+            side,
+            up,
+            0.16 + m.wind * 0.38,
+            t * 5,
+            tau,
+            24,
+            0.034,
+            palette[m.tint] || palette.enemy,
+            0.88,
+          )
+        }
         if (m.hp <= 0 || !(m.frozenUntil > g.time || m.boundUntil > g.time)) continue
         const frozen = m.frozenUntil > g.time
         center.set(m.x, g.eye(m) - 0.3, m.z)
@@ -274,6 +337,11 @@ export function magicEffects(scene, hero, quality) {
       }
       let nearest = Infinity
       light.intensity = 0
+      if (g.p.charge > 0) {
+        light.position.copy(hand)
+        light.color.copy(palette[g.p.equipped])
+        light.intensity = 2 * g.p.charge
+      }
       // Prioritise cores over detail when large volleys exhaust the budget.
       const rich = g.shots.length * 28 < batch.stats.capacity - 1200
       const energy = Math.min(1, Math.pow(32 / Math.max(1, g.shots.length), 0.72))
@@ -319,7 +387,7 @@ export function magicEffects(scene, hero, quality) {
           const angle = (tau * j) / 96
           b.set(nova.x + r * Math.cos(angle), 0, nova.z + r * Math.sin(angle))
           b.y = ground(g.field, b.x, b.z) + 0.13
-          if (j) segment(a, b, 0.17, ice, f)
+          if (j) segment(a, b, 0.17, novaColor, f)
           a.copy(b)
           if (j % 3 === 0) {
             center.copy(b)

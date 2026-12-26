@@ -112,6 +112,9 @@ export function playerGestures(bones, clips) {
       first = !!camera,
       armed = false,
       guard = false,
+      magic = false,
+      charge = 0,
+      swap = 0,
       attackPhase = 0,
       castPhase = 0,
       pitch = 0,
@@ -120,7 +123,7 @@ export function playerGestures(bones, clips) {
   ) {
     block = T.MathUtils.damp(block, Number(guard), 22, Math.max(0, dt))
     const strike = clamp(attackPhase, 0, 1)
-    const spell = clamp(castPhase, 0, 1)
+    const spell = clamp(charge > 0 ? 0.03 + 0.24 * charge : castPhase, 0, 1)
     if (!first && !strike && !spell && block < 0.001) return
     const cutTime = cut.evaluate(strike)[0]
     const swing = slash.evaluate(strike)
@@ -138,7 +141,7 @@ export function playerGestures(bones, clips) {
     const open = release * (1 - smoothstep(spell, 0.65, 1))
     const shootTime = clamp((spell - 0.3) / 0.7, 0, 1)
     // Ease only the knuckles out of the idle fist. Keep the fingertips curved.
-    if (armed && first) {
+    if ((armed || magic) && first) {
       for (const { bone, rest } of fingers) if (rest) bone.quaternion.slerp(rest, 0.42)
     }
     if (open > 0)
@@ -148,7 +151,7 @@ export function playerGestures(bones, clips) {
       ? clamp(halfWidth - 1 / camera.projectionMatrix.elements[0], -0.26, 0.45)
       : 0
     const zoom = camera ? clamp(halfHeight - 1 / camera.projectionMatrix.elements[5], 0, 0.2) : 0
-    const stance = first ? (armed ? 1 : 0.56) : 0
+    const stance = first ? (armed || magic ? 1 : 0.56) : 0
     const high = smoothstep(aim, 0, 1.12)
     const step = Math.sin(gait.phase * 2 * Math.PI) * gait.move
     root.getWorldQuaternion(model)
@@ -183,7 +186,8 @@ export function playerGestures(bones, clips) {
       const reach =
         first && !right ? smoothstep(spell, 0.19, 0.46) * (1 - smoothstep(spell, 0.55, 0.86)) : 0
       const flare = -sign * (0.94 - down * (0.1 + move * 0.12)) * spread + reach * 1.16
-      const raise = spread * shoulderLift
+      const raise =
+        spread * shoulderLift - 0.16 * Math.sin(Math.PI * swap) + (right ? 0 : 0.055 * charge)
       const retract = spread * shoulderBack + reach * 0.51
       const movement = sign * step * 0.08 * (1 - weight)
       rotation
@@ -201,7 +205,7 @@ export function playerGestures(bones, clips) {
       // Bind +Y runs down the limb. Point it forward (+Z in actor space),
       // then lift from the shoulder and bend around the elbow's local X.
       const tuck = right ? launch[5] : swing[5]
-      const stanceLift = (armed ? 0.405 : 0.1) * spread + forearmLift * ready
+      const stanceLift = (armed || (magic && !right) ? 0.405 : 0.1) * spread + forearmLift * ready
       const outward = (right ? 0.68 : 0.8) + width
       const elevation =
         armPitch -

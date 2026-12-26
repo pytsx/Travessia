@@ -165,7 +165,10 @@ function motion(root, m, clips, bones, sole, region, shadows, hands) {
       if (player) {
         gestures(dt, gait, {
           camera,
-          armed: true,
+          armed: !m.equipped || m.equipped === 'sword',
+          magic: !!m.equipped && m.equipped !== 'sword',
+          charge: m.charge || 0,
+          swap: (m.switchTime || 0) / 0.24,
           guard: !!m.shield,
           attackPhase: m.swing > 0 ? 1 - m.swing / (m.swingDuration || 0.39) : 0,
           castPhase: m.cast > 0 ? 1 - m.cast / (m.castDuration || 0.46) : 0,
@@ -173,7 +176,7 @@ function motion(root, m, clips, bones, sole, region, shadows, hands) {
           yaw: PI - root.parent.rotation.y - (m.yaw ?? PI),
         })
       }
-      hands.pose(upper)
+      if (!player || !m.equipped || m.equipped === 'sword') hands.pose(upper)
     }
     if (dead) secondary.fall(dt, floor, T.MathUtils.smoothstep(1 - m.fall / 1.12, 0.08, 0.7), scale)
     root.userData.action = key
