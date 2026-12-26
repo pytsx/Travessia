@@ -1,4 +1,4 @@
-import { angle, clamp, dist, turn, nearby, blocked } from './physics.js'
+import { angle, clamp, dist, turn, nearby, blocked, moveBody } from './physics.js'
 import { rotateView, moveRelative } from './look.js'
 const ease = (a, b, rate, dt) => b + (a - b) * Math.exp(-rate * dt)
 
@@ -115,4 +115,45 @@ export class Mount {
     this.rider = null
     return true
   }
+}
+
+// Body.y is relative to terrain. Integrate flight in world coordinates so
+// crossing a slope cannot raise the jump or snap it to the next surface.
+export function stepCharacter(body, field, solids, bounds, dt, jump = false) {
+  if (!(dt > 0)) return
+  const x = body.x,
+    z = body.z
+  const feet = field.height(x, z) + body.y
+  const grounded = body.grounded ?? body.y === 0
+  if (jump && grounded) body.vy = 5.2
+  const walking = grounded && body.vy <= 0
+  const clearance = 1.8
+  const step = walking ? 0.28 : 0
+  const walls = solids.filter(
+    (o) => feet + clearance > o.bottom && feet + (o.walkable ? step : 0) < o.top - 1e-6,
+  )
+  moveBody(walls, body, body.vx * dt, body.vz * dt, bounds)
+  const ground = field.height(body.x, body.z)
+  let floor = ground,
+    ceiling = Infinity
+  for (const o of solids) {
+    if (dist(body, o) >= body.r + o.r) continue
+    if (o.walkable && o.top <= feet + step + 1e-6) floor = Math.max(floor, o.top)
+    if (o.bottom >= feet + clearance - 1e-6) ceiling = Math.min(ceiling, o.bottom - clearance)
+  }
+  body.vy -= 9.81 * dt
+  let height = feet + body.vy * dt
+  if (height > ceiling) {
+    height = ceiling
+    body.vy = 0
+  }
+  body.grounded = height <= floor || (walking && feet - floor <= 0.14)
+  if (body.grounded) {
+    height = floor
+    body.vy = 0
+  }
+  body.y = height - ground
+  body.support = floor - ground
+  body.moving = Math.hypot(body.x - x, body.z - z) / dt
+  if (body.moving > 0.01) body.travel = Math.atan2(body.x - x, z - body.z)
 }

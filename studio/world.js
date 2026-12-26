@@ -140,7 +140,8 @@ export function simulate(doc, { field, foundations }) {
     colliders() {
       return bodies
         .filter(({ entity }) => entity.solid)
-        .map(({ body, bottom, y, height }) => ({
+        .map(({ body, bottom, y, height, entity }) => ({
+          walkable: entity.kind === 'block' || entity.kind === 'platform',
           x: body.x,
           z: body.z,
           r: body.r,

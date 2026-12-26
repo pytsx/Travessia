@@ -398,11 +398,19 @@ export function eyeDrawRange(mesh, torsoHeight) {
 export function landMotion({ root, bones, hands }, clips, floor, player = false) {
   const { idle, walk, run } = clips
   const clip = clipMixer(root, { idle, walk, run })
+  let air = 0,
+    landing = 0,
+    wasAir = false
   const gestures = player && playerGestures(bones, clips)
-  const point = new T.Vector3(), wrist = new T.Quaternion(), angles = new T.Euler()
+  const point = new T.Vector3(),
+    wrist = new T.Quaternion(),
+    angles = new T.Euler()
   const gait = new Gait()
   const feet = floor && footPlacement(bones)
   const upper = upperBody(bones)
+  const damped = ['pelvis', 'thigh_l', 'calf_l', 'foot_l', 'thigh_r', 'calf_r', 'foot_r'].map(
+    (name) => ({ bone: bones[name], p: new T.Vector3(), q: new T.Quaternion() }),
+  )
   const weights = {}
   const rest =
     feet &&
@@ -416,26 +424,56 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false)
   return {
     reset() {
       gait.x = gait.z = undefined
+      air = landing = 0
+      wasAir = false
       gait.speed = 0
       feet?.reset()
     },
     pose(dt, time, body, detail = true, camera, driving = false) {
-      if (gait.update(dt, body)) feet?.reset()
+      const flying = body.grounded === false
+      const reset = gait.update(dt, body, 1, body.facing ?? body.yaw)
+      if (reset || flying) feet?.reset()
+      if (wasAir && !flying) landing = Math.min(1, air)
+      wasAir = flying
+      landing *= Math.exp(-12 * dt)
+      air += ((flying ? 1 : 0) - air) * (1 - Math.exp(-18 * dt))
       feet?.restore()
       upper.restore()
       for (const name of ['idle', 'walk', 'run']) weights[name] = gait.weight(name)
-      clip.pose(weights, time, gait.phase)
+      // Compensate the low-pass filter delay so heel strikes stay on the distance clock.
+      const response = 30
+      const lag = dt > 0 ? dt / Math.expm1(response * dt) : 0
+      const advance = flying
+        ? 0
+        : (gait.direction * gait.speed * lag) / T.MathUtils.lerp(1.46, 3.45, gait.run)
+      clip.pose(weights, time, (gait.phase + advance + 1) % 1)
       upper.save()
       feet?.save()
       if (rest)
         for (const [bone, q, p] of rest) {
-          const gain = (bone.name.startsWith('spine') ? 0.72 : 0.94) * (1 - gait.move)
+          const gain =
+            (bone.name.startsWith('spine') ? 0.72 : 0.94) * (1 - gait.move * (1 - air * 0.78))
           bone.quaternion.slerp(q, gain)
           bone.position.lerp(p, gain)
         }
-      if (feet && detail) {
+      // Blend to a tucked takeoff and extend before contact. No cyclic
+      // stride in flight, even when horizontal input stays pressed.
+      if (air > 0.001) {
+        const tuck = air * T.MathUtils.smoothstep(body.vy ?? 0, -4, 1)
+        bones.thigh_l.rotateX(-0.43 * tuck)
+        bones.calf_l.rotateX(0.66 * tuck)
+        bones.calf_r.rotateX(0.32 * tuck)
+      }
+      // Filter the source motion, never the final foot contacts.
+      const alpha = reset ? 1 : 1 - Math.exp(-response * dt)
+      for (const { bone, q, p } of damped) {
+        bone.position.copy(p.lerp(bone.position, alpha))
+        bone.quaternion.copy(q.slerp(bone.quaternion, alpha))
+      }
+      if (feet && detail && !flying) {
+        bones.pelvis.position.z -= 0.065 * landing
         feet.balance(gait, 1)
-        feet.place(floor, gait, { clearance: 0.005 })
+        feet.place(floor, gait, { clearance: 0.005, dt })
       } else feet?.reset()
       if (camera && driving) {
         // The wheel is a fixed contact in the driver's frame, independent of free look.

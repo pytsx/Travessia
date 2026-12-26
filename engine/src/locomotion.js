@@ -33,8 +33,9 @@ export class Gait {
       !Number.isFinite(distance) || distance > Math.max(1.2, speed * dt * 3) || dt > 0.22
     // If animation is throttled, the last rendered position is authoritative.
     const length = mix(1.46, 3.45, this.run)
-    const step = reset ? 0 : distance || (body.travel == null ? speed * dt : 0)
-    this.phase = (this.phase + 1 + (this.direction * step) / length) % 1
+    const step =
+      reset || body.grounded === false ? 0 : distance || (body.travel == null ? speed * dt : 0)
+    if (step) this.phase = (this.phase + 1 + (this.direction * step) / length) % 1
     const accel = dt > 0 ? (this.speed - old) / dt : 0
     const angular = reset || !dt ? 0 : turn(this.heading, heading) / dt
     // Release the idle anchors progressively when turning in place so
@@ -105,18 +106,38 @@ export function limbSolver() {
     world.copy(bone.parent.getWorldQuaternion(base))
     bone.quaternion.premultiply(base.invert().multiply(delta).multiply(world))
   }
-  return (proximal, distal, tip, target, orientation) => {
+  return (proximal, distal, tip, target, orientation, forward, jointState, dt) => {
     origin.setFromMatrixPosition(proximal.matrixWorld)
     hinge.setFromMatrixPosition(distal.matrixWorld)
     end.setFromMatrixPosition(tip.matrixWorld)
     const upper = origin.distanceTo(hinge),
       lower = hinge.distanceTo(end)
     axis.subVectors(target, origin)
-    const d = clamp(axis.length(), Math.abs(upper - lower) + 0.0001, upper + lower - 0.0001)
+    let d = clamp(axis.length(), Math.abs(upper - lower) + 0.0001, upper + lower - 0.0001)
     axis.normalize()
+    if (jointState && dt != null) {
+      // Constrain flexion before solving, so neither bone changes length.
+      // Full extension is singular. Preserve a small bend under load.
+      const desired = clamp(
+        Math.acos(clamp((d * d - upper * upper - lower * lower) / (2 * upper * lower), -1, 1)),
+        0.06,
+        2.42,
+      )
+      const last = jointState.flexion ?? desired
+      const bend = (jointState.flexion = Math.max(desired, last - 28 * dt))
+      d = Math.sqrt(upper * upper + lower * lower + 2 * upper * lower * Math.cos(bend))
+      target.copy(origin).addScaledVector(axis, d)
+    }
     const along = (upper * upper + d * d - lower * lower) / (2 * d)
     pole.subVectors(hinge, origin)
     pole.addScaledVector(axis, -pole.dot(axis))
+    // The sampled knee can cross the new hip-to-ankle axis on an incline.
+    // Keep its bend on the anatomical front, even near full extension.
+    if (forward) {
+      const front = a.copy(forward).projectOnPlane(axis).normalize()
+      const depth = pole.dot(front)
+      if (depth < 0.045 * upper) pole.addScaledVector(front, 0.045 * upper - depth)
+    }
     if (pole.lengthSq() < 1e-8)
       pole
         .set(0, 0, 1)
@@ -140,6 +161,7 @@ export function limbSolver() {
 // floor(x,z) and anchors share the support frame (world or moving deck).
 export function footPlacement(bones) {
   const solve = limbSolver()
+  const forward = vector()
   const legs = ['l', 'r'].map((side, i) => {
     const foot = bones['foot_' + side]
     const inv = foot.matrixWorld.clone().invert()
@@ -212,10 +234,17 @@ export function footPlacement(bones) {
       saved = true
     },
     reset() {
-      for (const leg of legs) leg.locked = false
+      for (const leg of legs) {
+        leg.locked = false
+        leg.flexion = undefined
+      }
     },
     balance,
-    place(floor, gait, { frame = null, scale = 1, gain = 1, clearance = 0 } = {}) {
+    place(floor, gait, { frame = null, scale = 1, gain = 1, clearance = 0, dt } = {}) {
+      const model = bones.pelvis.parent.parent
+      if (model) model.updateWorldMatrix(true, false)
+      forward.set(0, 0, 1)
+      if (model) forward.transformDirection(model.matrixWorld)
       if (frame) inverse.copy(frame).invert()
       else inverse.identity()
       for (let i = 0; i < 2; i++) {
@@ -272,7 +301,16 @@ export function footPlacement(bones) {
           correction.premultiply(orientation).multiply(orientation.invert())
         }
         foot.getWorldQuaternion(orientation)
-        solve(leg.thigh, leg.calf, leg.foot, target, orientation.premultiply(correction))
+        solve(
+          leg.thigh,
+          leg.calf,
+          leg.foot,
+          target,
+          orientation.premultiply(correction),
+          forward,
+          leg,
+          dt,
+        )
       }
     },
   }

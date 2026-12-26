@@ -1,10 +1,8 @@
 import {
-  adjustElevation,
+  stepCharacter,
   blocked,
-  gravity,
   humanoidBody,
   locomotion,
-  moveBody,
   rotateView,
   terrainPace,
 } from '@travessia/engine'
@@ -81,18 +79,11 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       const x = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
       const z = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
       const fast = keys.has('ShiftLeft') || keys.has('ShiftRight')
-      const { x: fromX, z: fromZ } = body
-      if (!body.y && jump) body.vy = 5.2
-      jump = false
-      locomotion(body, x, z, (fast ? 6 : 3.2) * terrainPace(body, field, x, z), dt, {
-        air: body.y > 0,
+      locomotion(body, x, z, (fast ? 5.4 : 2.35) * terrainPace(body, field, x, z), dt, {
+        air: body.grounded === false,
       })
-      const floor = field.height(body.x, body.z) + body.y
-      const obstacles = sim.colliders().filter((o) => floor < o.top && floor + 1.65 > o.bottom)
-      moveBody(obstacles, body, body.vx * dt, body.vz * dt, { x: extent, z: extent })
-      adjustElevation(body, field, fromX, fromZ)
-      gravity(body, dt)
-      body.moving = Math.hypot(body.x - fromX, body.z - fromZ) / dt
+      stepCharacter(body, field, sim.colliders(), { x: extent, z: extent }, dt, jump)
+      jump = false
     },
   }
 }
