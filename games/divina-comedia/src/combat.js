@@ -1,0 +1,52 @@
+// Named declarative effects and explicit compatibility ports for the existing
+// actors. The universal executor never assigns a field selected by JSON.
+import { combatEffects, angle } from '@travessia/engine'
+const param = name => ({param:name})
+const action = (...commands) => ({window:[0,0], commands})
+const damage = (channel = 'magia') => ({op:'damage', amount:param('amount'), channel})
+const status = (name, amount, merge = 'set') => ({op:'status', status:name, amount, merge})
+const clear = name => ({op:'clear', status:name})
+export const combat = {
+  statuses:['frozen','stun','wind','bound','pulling','aegis','ward'],
+  resources:['energy'],
+  actions:{
+    sword:{window:[0,.39], commands:[damage('espada')]},
+    damage:action(damage()),
+    assist:action(damage('guia')),
+    freeze:action(status('frozen',param('freeze')),status('stun',param('stun')),clear('wind'),damage()),
+    guard:action(status('frozen',param('freeze')),status('stun',param('stun')),clear('wind')),
+    parry:action(status('stun',param('stun'),'max')),
+    bind:action(clear('wind'),status('stun',param('stun')),status('bound',2)),
+    pull:{...action(status('pulling',.32)),blockedBy:['anchored']},
+    shock:action(status('stun',.4,'max')),
+    restore:action({op:'heal',amount:param('amount')}),
+    energize:action({op:'resource',resource:'energy',amount:100}),
+    protect:action(status('ward',param('seconds'))),
+    repel:action(clear('wind'),status('stun',.58,'max')),
+    impulse:{...action({op:'impulse',distance:param('distance'),duration:.32,maxSpeed:9/.32},clear('pulling')),blockedBy:['anchored']},
+  },
+  combinations:{
+    rupture:{requires:'frozen',consume:true,multiplier:1.85},
+    shatter:{requires:'frozen',consume:true,multiplier:2.5},
+    cut:{requires:'bound',consume:true,multiplier:param('multiplier')},
+    conduction:{requires:'bound',consume:false,multiplier:1},
+  },
+}
+const timer = field => ({get:(a) => Math.max(0,a[field]??0),set:(a,v) => {a[field]=v}})
+const deadline = field => ({get:(a,now) => Math.max(0,(a[field]??0)-now),set:(a,v,now) => {a[field]=v>0?now+v:0}})
+export function createCombat(g, spec) {
+  return combatEffects(spec,{
+    statuses:{
+      frozen:deadline('frozenUntil'),stun:timer('stun'),wind:timer('wind'),bound:deadline('boundUntil'),
+      pulling:timer('pulling'),aegis:deadline('aegis'),ward:deadline('wardUntil'),
+    },
+    resources:{energy:{get:a=>a.energy,set:(a,v)=>{a.energy=Math.min(100,v)}}},
+    tags:target=>target.boss?['anchored']:[],
+    damage:(target,amount,channel,context)=>g.damage(target,amount,channel,context.combo),
+    impulse:(target,source,distance,duration)=>{
+      const yaw=angle(source,target)
+      target.push={x:Math.sin(yaw)*distance,z:-Math.cos(yaw)*distance,left:duration,duration}
+    },
+    event:e=>g.onCombatEffect?.(e),
+  })
+}
