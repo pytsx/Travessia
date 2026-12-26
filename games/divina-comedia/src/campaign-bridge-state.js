@@ -3,6 +3,7 @@ import {Game} from './jogo.js'
 import {campaignBridgeLayout,FIRST_LINK} from './campaign-bridge-layout.js'
 import {newSeed} from './relevo.js'
 import {progression} from './dons.js'
+import {custom,campaign} from './mundo.js'
 const IDS=FIRST_LINK.encounter.map(e=>e.id)
 export function readFirstLink(data) {
   const c=data.connection
@@ -24,8 +25,16 @@ function adaptMouth(g,field,side){
   g.obstacles=g.obstacles.filter(o=>!inCut(o))
   indexObstacles(g.obstacles)
 }
+export function firstLinkEntranceSolids(){
+  return Array.from({length:9},(_,i)=>({x:(i-4)*.46,z:FIRST_LINK.entry,r:.32,h:3.3}))
+}
+export function firstLinkEntryAllowed(g){
+  const p=g.p
+  return g.i===FIRST_LINK.from && !g.data.free && g.mode==='play' && g.mission.finished &&
+    Math.abs(p.x)<=2.05 && p.z<=FIRST_LINK.entry && p.z>=FIRST_LINK.entry-7
+}
 export function prepareFirstLink(game){
-  if(game.i!==0||game.data.free) return null
+  if(game.i!==0||game.data.free||custom||campaign) return null
   game.data.seeds[1]??=newSeed()
   const data=structuredClone(game.data)
   data.chapter=1

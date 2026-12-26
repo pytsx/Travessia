@@ -21,13 +21,14 @@ const snap=async name=>{if(out){const image=await page.evaluate(()=>{lab.view.dr
 try{
   await page.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>raf(t=>{if(!window.bridgeFixtureFrozen)fn(t)})})
   console.log('open')
-  await page.goto(pathToFileURL('dist/test-index.html').href+'?campaignBridge=1')
+  await page.goto(pathToFileURL('dist/test-index.html').href)
   await page.waitForFunction(()=>window.lab)
+  assert.equal(new URL(page.url()).search,'')
   await page.evaluate(()=>{
     lab.settings.quality=0;document.querySelector('#world').requestPointerLock=undefined
     void lab.begin({name:'Peregrino · ponte',free:false,chapter:0,origin:'ice',difficulty:.57,kills:1,assists:0,deaths:0,blades:0,spells:0,parries:0,stars:[],choices:{},done:false,seeds:{0:234890,1:234891},levels:{0:{taken:[0,1,2],dead:[3],heard:false}}})
   })
-  await page.waitForFunction(()=>lab.view?.campaignBridge&&document.querySelector('#loading').hidden)
+  try { await page.waitForFunction(()=>lab.view?.campaignBridge&&document.querySelector('#loading').hidden) } catch(error) {console.error('bridge startup',await page.evaluate(()=>({chapter:lab.game?.i,mode:lab.game?.mode,view:!!lab.view,bridge:!!lab.view?.campaignBridge,mouth:lab.game?.connectionMouth,loading:document.querySelector('#loading').hidden,panel:document.querySelector('#panel').textContent.slice(0,300)})).catch(()=>null),errors);throw error}
   await page.evaluate(()=>{lab.endFilm();window.bridgeFixtureFrozen=true;window.proof={actor:lab.game.p,camera:lab.view.cam,game:lab.game,step:0,cam:0,loading:false}})
   await snap('01-real-selva')
   async function drive(goal,bridge=false,third=false){
@@ -38,13 +39,13 @@ try{
       for(;tick<5000&&g.mode==='play'&&!b.committed;tick++){
         const progress=b.progress
         if(bridge&&progress>=goal&&(goal!==62||g.alive.length===0))break
-        if(!bridge&&Math.hypot(p.x,p.z+43)<2.1&&g.interact()?.o?.z===-43){g.use();break}
+        if(!bridge&&b.active)break
         b.update()
         if(tick%12===0)await Promise.resolve()
         const enemy=bridge?g.alive.filter(m=>Math.hypot(m.x-p.x,m.z-p.z)<20).sort((a,c)=>Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(c.x-p.x,c.z-p.z))[0]:null
         const globalZ=p.z+b.origin
         let target
-        if(!bridge)target={x:Math.abs(p.x)<2?0:p.x*.7,z:p.z>21?18:p.z>8?2:p.z>0?-5:-43}
+        if(!bridge)target={x:Math.abs(p.x)<2?0:p.x*.7,z:p.z>21?18:p.z>8?2:p.z>0?-5:-49}
         else if(globalZ>-72)target={x:0,z:-72-b.origin}
         else if(globalZ<b.route.stations.at(-1).point.z)target={x:0,z:43}
         else {const point=b.route.stationAt(progress+2).point;target={x:point.x,z:point.z-b.origin}}
@@ -70,7 +71,8 @@ try{
     return result
   }
   const entered=await drive(0)
-  assert.ok(entered.active,'actual exit should start the real connection')
+  assert.ok(entered.active,'walking through the actual exit should start the real connection without E')
+  assert.ok(entered.pos[1]<=-43 && entered.pos[1]>-45)
   await snap('02-exit')
   await drive(20,true)
   await snap('03-bridge')

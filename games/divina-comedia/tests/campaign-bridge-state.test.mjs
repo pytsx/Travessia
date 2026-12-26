@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Game} from '../src/jogo.js'
 import {fresh} from '../src/memoria.js'
-import {prepareFirstLink,adoptFirstLink,readFirstLink} from '../src/campaign-bridge-state.js'
+import {prepareFirstLink,adoptFirstLink,readFirstLink,firstLinkEntryAllowed,firstLinkEntranceSolids} from '../src/campaign-bridge-state.js'
 
 test('actual mission gate and atomic destination preserve pilgrim, guide, clocks, gifts, resources and real Aqueronte mission',()=>{
   const data=fresh('Peregrino');data.origin='ice';data.seeds={0:234890,1:234891}
@@ -42,4 +42,38 @@ test('checkpoint refuses foreign terrain, unknown encounter and premature cleare
   data.connection.checkpoint='cleared';assert.equal(readFirstLink(data),null)
   data.connection.defeated.push(8002);assert.equal(readFirstLink(data).checkpoint,'cleared')
   data.connection.defeated.push(42);assert.equal(readFirstLink(data),null)
+})
+
+
+test('first link is a physical walk only, locked by mission and normal campaign mode',()=>{
+  const events=[],data=fresh('Peregrino');data.seeds={0:234890,1:234891}
+  const g=new Game(data,(type,data)=>events.push({type,data}));g.mode='play'
+  prepareFirstLink(g);Object.assign(g.p,{x:0,z:-43})
+  assert.equal(firstLinkEntryAllowed(g),false)
+  g.use();assert.equal(g.i,0);assert.equal(g.mode,'play');assert.ok(!events.some(e=>e.type==='finish'))
+  g.level.taken.push(...g.items.map(x=>x.id));g.items.forEach(x=>x.taken=true);g.level.dead.push(g.mission.bossId);g.mission.refresh()
+  assert.equal(firstLinkEntryAllowed(g),true)
+  g.use();assert.equal(g.mode,'play');assert.ok(!events.some(e=>e.type==='finish'),'E is no longer a portal')
+  for(const [x,z] of [[0,-42.9],[3,-43],[0,-51]]){Object.assign(g.p,{x,z});assert.equal(firstLinkEntryAllowed(g),false)}
+  Object.assign(g.p,{x:0,z:-43});g.mode='talk';assert.equal(firstLinkEntryAllowed(g),false);g.mode='play'
+  g.data.free=true;assert.equal(firstLinkEntryAllowed(g),false);assert.equal(prepareFirstLink(g),null)
+  g.data.free=false;g.load(1);assert.equal(firstLinkEntryAllowed(g),false);assert.equal(prepareFirstLink(g),null)
+})
+
+
+test('native Selva capsule cannot cross the closed physical arch, then walks through the opened arch',async()=>{
+  const data=fresh('Peregrino');data.seeds={0:234890,1:234891}
+  const g=new Game(data);g.mode='play';prepareFirstLink(g)
+  const base=g.obstacles,gate=firstLinkEntranceSolids()
+  g.obstacles=[...base,...gate]
+  await g.prepareMotion()
+  const p=g.p;Object.assign(p,{x:0,z:-41.3,y:0,support:0,vy:0,grounded:true})
+  try{
+    for(let i=0;i<90;i++)g.character.step(p,1/60,{dx:0,dz:-.065})
+    assert.ok(p.z>-43,'closed physical arch blocks real capsule');assert.equal(firstLinkEntryAllowed(g),false)
+    g.level.taken.push(...g.items.map(x=>x.id));g.items.forEach(x=>x.taken=true);g.level.dead.push(g.mission.bossId);g.mission.refresh()
+    g.obstacles=base;g.syncMotion()
+    for(let i=0;i<50&&!firstLinkEntryAllowed(g);i++)g.character.step(p,1/60,{dx:0,dz:-.065})
+    assert.equal(firstLinkEntryAllowed(g),true,'native capsule walked across the opened actual arch')
+  }finally{g.disposeMotion()}
 })

@@ -269,7 +269,7 @@ export class Game {
     return this.connection?.active ? this.connection.target : this.data.free ? null : this.mission.target
   }
   get goal() {
-    return this.connection?.active ? this.connection.goal : this.data.free ? 'Exploração livre' : this.mission.label
+    return this.connection?.active ? this.connection.goal : this.connectionMouth===-1 && this.mission.finished ? 'Atravesse o arco rumo ao Aqueronte' : this.data.free ? 'Exploração livre' : this.mission.label
   }
   improve(id) {
     if (!this.book.improve(id)) return false
@@ -388,7 +388,8 @@ export class Game {
     if (o === exit)
       return {
         o,
-        text: this.data.free ? 'Abrir atlas' : t === exit ? this.region.exit : 'Passagem fechada',
+        text: this.data.free ? 'Abrir atlas' : t === exit ? this.connectionMouth===-1 ? 'Atravesse o arco a pé' : this.region.exit : 'Passagem fechada',
+        ritual: this.connectionMouth===-1 && !this.data.free,
       }
     if (o === this.star) return { o, text: 'Resgatar estrela · ' + stars[this.i][2] }
     if (o.kind === 'friend') return { o, text: 'Falar com ' + names[o.face] }
@@ -462,6 +463,7 @@ export class Game {
         this.send('toast', this.goal)
         return
       }
+      if(this.connectionMouth===-1){this.send('toast','Atravesse o arco a pé');return}
       this.mode = 'outro'
       this.send('finish')
       return

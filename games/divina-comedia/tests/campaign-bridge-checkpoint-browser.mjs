@@ -13,7 +13,7 @@ page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,500))})
 page.setDefaultTimeout(180000)
 const out=process.env.SNAP_DIR
 if(out)mkdirSync(out,{recursive:true})
-const url=pathToFileURL('dist/test-index.html').href+'?campaignBridge=1'
+const url=pathToFileURL('dist/test-index.html').href
 const NAME='Prova Ponte Checkpoint'
 const seed=[234890,234891]
 // Explicit fixture of the game's actual persisted entry schema, not an

@@ -11,7 +11,7 @@ import {makeLevel} from './cenarios.js'
 import {pieces} from './bridge-prototype.js'
 import {bridgeTerrainMesh,FIRST_LINK} from './campaign-bridge-layout.js'
 
-import {adoptFirstLink} from './campaign-bridge-state.js'
+import {adoptFirstLink,firstLinkEntryAllowed,firstLinkEntranceSolids} from './campaign-bridge-state.js'
 export {prepareFirstLink,readFirstLink} from './campaign-bridge-state.js'
 const ease=t=>T.MathUtils.smoothstep(t,0,1)
 const IDS=FIRST_LINK.encounter.map(e=>e.id)
@@ -35,6 +35,29 @@ export async function attachFirstLink(view,g,prepared){
     return Reflect.get(o,k,o)
   }})
   const targetAnimate=makeLevel(targetScene,targetArt,staging,view.settings.quality)
+  // A visible native collision gate replaces the old interaction portal on
+  // the real Selva mouth. It opens from the existing mission state only.
+  const entrance=new T.Group();entrance.name='Portão da Selva'
+  entrance.position.set(0,layout.source.height(0,FIRST_LINK.entry),FIRST_LINK.entry)
+  const iron=bridgeArt.mat('#424047')
+  for(let i=-3;i<=3;i++)bridgeArt.mesh(entrance,'box',iron,i*.58,1.65,0,.15,3.3,.22)
+  for(const y of [.38,2.7])bridgeArt.mesh(entrance,'box',iron,0,y,0,4.15,.18,.25)
+  original.scene.add(entrance)
+  const entranceSolids=firstLinkEntranceSolids()
+  const entranceSet=new Set(entranceSolids)
+  let entranceClosed=null
+  function refreshEntrance(){
+    const closed=!g.mission.finished
+    if(closed===entranceClosed)return
+    entranceClosed=closed;entrance.visible=closed
+    g.obstacles=g.obstacles.filter(o=>!entranceSet.has(o))
+    if(closed)g.obstacles.push(...entranceSolids)
+    indexObstacles(g.obstacles);g.motionSolids=undefined
+    g.syncMotion()
+    original.obstacles=g.obstacles.filter(o=>!entranceSet.has(o))
+    original.animate.daylight?.invalidate()
+  }
+  refreshEntrance()
   const fixedSourceChildren=new Set(original.scene.children)
   // Reserve all destination actors + corridor actors before gameplay. Hero
   // and guide retain the very same slots, matrices and native animation state.
@@ -84,7 +107,8 @@ export async function attachFirstLink(view,g,prepared){
     for(const [key,value] of Object.entries(a))blendedState[key]=typeof value==='number'&&Number.isFinite(b[key])?T.MathUtils.lerp(value,b[key],climateBlend):value
     return blendedState
   },set(mode){sourceClimate.set(mode);arrivalClimate.set(mode)},next(){const mode=sourceClimate.next();arrivalClimate.set(mode);return mode},advance(){sourceClimate.advance();return arrivalClimate.advance()}}
-  const sourceSolids=original.obstacles.map(o=>({id:o,x:o.x,z:o.z,r:o.r,bottom:layout.source.height(o.x,o.z),top:layout.source.height(o.x,o.z)+(o.stepHeight||o.h||1.2)}))
+  const sourceCollision=()=>original.obstacles.map(o=>({id:o,x:o.x,z:o.z,r:o.r,bottom:layout.source.height(o.x,o.z),top:layout.source.height(o.x,o.z)+(o.stepHeight||o.h||1.2)}))
+  let sourceSolids=sourceCollision()
   const destSolids=next.obstacles.map(o=>({id:o,x:o.x,z:o.z+shift,r:o.r,bottom:layout.destination.height(o.x,o.z),top:layout.destination.height(o.x,o.z)+(o.stepHeight||o.h||1.2)}))
   const rails=[...values.values()].flatMap((v,k)=>v.solids.map(s=>({...s,id:k+'-'+s.id})))
   // Physical retaining walls keep the original exploration bounds outside
@@ -168,7 +192,9 @@ export async function attachFirstLink(view,g,prepared){
   animate.daylight=original.animate.daylight
   function saveCheckpoint(){g.data.connection=structuredClone(checkpoint);g.save()}
   function begin(saved=null){
-    if(active||g.i!==0||!g.mission.finished)return false
+    if(active||committed||g.i!==0||!g.mission.finished)return false
+    refreshEntrance()
+    original.obstacles=g.obstacles.filter(o=>!entranceSet.has(o));sourceSolids=sourceCollision()
     checkpoint=saved??{id:FIRST_LINK.id,version:1,seeds:[g.data.seeds[0],g.data.seeds[1]],checkpoint:'entry',defeated:[]}
     active=true
     bridgeStart=g.time-g.arrival;g.climate=bridgeClimate
@@ -209,8 +235,14 @@ export async function attachFirstLink(view,g,prepared){
     sync();update();saveCheckpoint()
     return true
   }
-  function update(){
-    if(!active||committed||!world)return
+  function update(allowEntry=true){
+    if(committed)return
+    if(!active){
+      refreshEntrance()
+      if(allowEntry&&firstLinkEntryAllowed(g)&&begin())g.send('connection-start')
+      return
+    }
+    if(!world)return
     const z=g.p.z+origin
     if(g.mode==='play'&&z<-72&&z>layout.far&&layout.height(g.p.x,z)+g.p.y+g.p.support<-15){g.hurt(g.p,10000,true);return}
     progress=z>=-72?-(z+72):z<=layout.far?route.length+(layout.far-z):route.project(g.p.x,z).s

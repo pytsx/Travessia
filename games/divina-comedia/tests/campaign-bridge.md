@@ -1,10 +1,10 @@
 # First real campaign connection: Selva Escura → Aqueronte
 
-This **test-build opt-in** replaces the actual Selva campaign exit after its
-existing mission gate. It is not the synthetic `bridgePrototype=1` mode.
-The ordinary production campaign and its seven old exits remain unchanged
-until this first link passes acceptance. Do not call all eight chapters
-connected.
+The **normal original campaign** now connects the actual Selva exit to
+Aqueronte after its existing mission gate, in production and test builds.
+It is not the synthetic `bridgePrototype=1` mode. Free exploration, authored
+Studio campaigns/scenes and the remaining region transitions are unchanged.
+Do not call all eight chapters connected.
 
 ```sh
 npm ci
@@ -14,15 +14,20 @@ CHROME_BIN=/absolute/path/to/chrome SNAP_DIR=/absolute/output \
   node games/divina-comedia/tests/campaign-bridge-browser.mjs
 CHROME_BIN=/absolute/path/to/chrome SNAP_DIR=/absolute/output \
   node games/divina-comedia/tests/campaign-bridge-checkpoint-browser.mjs
+node tools/build.mjs divina-comedia
+CHROME_BIN=/absolute/path/to/chrome \
+  node games/divina-comedia/tests/campaign-bridge-production-browser.mjs
 ```
 
-Open `dist/test-index.html?campaignBridge=1` and start the **normal Campanha**.
-Complete the three faróis and Fome da Loba, use E at the existing exit,
+Build production with `node tools/build.mjs divina-comedia` and open
+`dist/index.html`, or the existing test build without a URL query. Start
+the **normal Campanha**. Complete the three faróis and Fome da Loba; the
+visible physical gate opens. Walk through the existing central arch (no E),
 follow the curved stone span through rain/mist, defeat its two reserved
 native shadows, then walk onto the real Aqueronte map. E interaction, spell
 book, movement, camera and combat remain the existing application methods.
-Other chapter transitions still use their old behavior. The flag is
-restricted to the test build and is not a new production game mode.
+Other chapter transitions still use their old behavior. Pressing E at the
+first arch no longer opens a portal; the HUD shows walking instructions.
 
 ## Design
 
@@ -69,7 +74,7 @@ restricted to the test build and is not a new production game mode.
 
 ## Evidence and limitations
 
-Native tests: **286/286** shared engine + Divina integrated with approved arm anatomy and natural ability practice/rank vignette,
+Native tests: **287/287** shared engine + Divina initially verified after enabling the normal walk-through; the additional native locked-gate capsule regression also passed,
 including both real seeds' native terrain/bridge round trips (5,306 fixed ticks
 each, max observed 0.07001m step), real chapter adoption preserving state,
 and repeated shader/material ownership transfer across two daylight rigs.
@@ -81,10 +86,10 @@ second. This is an offline deterministic capture, not a runtime FPS measure.
 
 The Chromium test begins with the real persisted completed-Selva mission
 checkpoint (it does **not** claim to replay the Selva boss in this browser).
-It walks from its original start to the existing gate, uses the actual
-interaction, crosses the bridge, defeats both actual native enemies and
+It walks from its original start to the existing gate, walks through the actual
+mission-conditioned arch without E, crosses the bridge, defeats both actual native enemies and
 reaches the actual Aqueronte. It asserts same Game/player/camera identity,
-maximum physical displacement <0.42m/fixed tick, exactly zero camera origin
+automatic entry only at the central arch after mission completion, maximum physical displacement <0.42m/fixed tick, exactly zero camera origin
 jump, both encounter IDs, exactly one arrival, chapter 1, and no loading
 screen or browser/GL error. The final local native proof observed 100HP,
 max 0.12985m physical step, camera rebase delta 0, and source/bridge release.

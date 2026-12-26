@@ -11,7 +11,7 @@ import { View } from './render.js'
 import { unlockChapters, gifts, starters } from './dons.js'
 import { tactics } from './sombras.js'
 import { Game } from './jogo.js'
-import { custom, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
+import { custom, campaign, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
 import { fresh, clean, key, remember, save, memory, count } from './memoria.js'
 import { recordings } from './falas.js'
 import { AudioDirector } from './audio.js'
@@ -32,7 +32,6 @@ $('crest').innerHTML = crest
 $('expand').innerHTML = icon('expand')
 $('sigil').innerHTML = icon('soul')
 const bridgeMode = __TEST__ && new URLSearchParams(location.search).get('bridgePrototype') === '1'
-const campaignBridgeMode = __TEST__ && new URLSearchParams(location.search).get('campaignBridge') === '1' && !custom
 const testChapter = $('travessia-studio-start')?.textContent
 const studioChapter = testChapter == null ? -1 : Number(testChapter)
 const studioTest = Number.isInteger(studioChapter) && studioChapter >= 0 && studioChapter < regions.length
@@ -762,6 +761,7 @@ function dispatch(type, data) {
   if (type === 'say') say(data.line, data.face)
   if (type === 'dialog') dialogue(data)
   if (type === 'atlas') openAtlas()
+  if(type==='connection-start'){audio.silence();caption=null;show('sub',false);toast('Atravesse a ponte · vença as sombras');return}
   if(type==='connection-arrival'){
     toast('Aqueronte · atravesse o rio e procure Caronte')
     // The original introduction plays in the live world, never teleports the camera.
@@ -771,7 +771,6 @@ function dispatch(type, data) {
   }
   if (type === 'finish') {
     cancelRank()
-    if (view?.campaignBridge && game.i===0 && view.campaignBridge.begin()){audio.silence();caption=null;show('sub',false);return}
     if (game.i === 4 || game.i === 7) cinema(true)
     else game.advance()
   }
@@ -879,7 +878,7 @@ async function buildLevel() {
   if(bridgeMode) await (await import('./bridge-prototype.js')).buildBridgePrototype(view,game)
   else {
     view.campaignBridge?.dispose();view.campaignBridge=null
-    const connection = campaignBridgeMode && game.i===0 && !game.data.free ? await import('./campaign-bridge.js') : null
+    const connection = !custom && !campaign && !studioTest && game.i===0 && !game.data.free ? await import('./campaign-bridge.js') : null
     const prepared = connection?.prepareFirstLink(game)
     await game.prepareMotion()
     const jobs = view.build(game, true)
@@ -1348,11 +1347,11 @@ const application = {
         const hp = game.p.hp,
           hit = game.p.hit
         view.bridgePrototype?.update()
-        view.campaignBridge?.update()
+        view.campaignBridge?.update(canPlay())
         game.tick(dt, input)
         if(connectionIntro&&game.i===1&&game.time>=connectionIntro.at){say(connectionIntro.line,0);connectionIntro=null}
         view.bridgePrototype?.update()
-        view.campaignBridge?.update()
+        view.campaignBridge?.update(canPlay())
         if (game.p.hp < hp) pad.pulse(0.8, 175)
         else if (game.p.hit > hit) pad.pulse(0.35)
         return canPlay()

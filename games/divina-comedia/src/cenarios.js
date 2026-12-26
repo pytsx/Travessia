@@ -550,7 +550,7 @@ export function makeLevel(scene, a, game, quality) {
     rings.forEach((r, j) => {
       r.rotation.y = j < 3 ? 0.19 * Math.sin(t + j) : t * (0.14 + j * 0.018) + j * 1.4
     })
-    doorGlow.material.opacity = game.data.free || game.target === exit ? 0.95 : 0.28
+    doorGlow.material.opacity = game.connectionMouth===-1 ? 0 : game.data.free || game.target === exit ? 0.95 : 0.28
     for (const { it, root, rune, halo } of pickups) {
       const obj = game.items[it.id]
       root.visible = !obj.taken
