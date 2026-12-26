@@ -69,7 +69,15 @@ try {
       Object.assign(aurora.s.car, { z: 31, speed: 40 })
       aurora.monitor.reset('aurora')
     })
-    await page.waitForFunction(() => aurora.s.car.z <= -131, undefined, { timeout: 20000 })
+    // Software rendering can take over 20 seconds to drive this route in CI.
+    const software = await page.evaluate(() => {
+      const gl = document.querySelector('canvas').getContext('webgl2')
+      const debug = gl.getExtension('WEBGL_debug_renderer_info')
+      return debug && /swiftshader|llvmpipe/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL))
+    })
+    await page.waitForFunction(() => aurora.s.car.z <= -131, undefined, {
+      timeout: software ? 120000 : 20000,
+    })
     const result = await page.evaluate(() => {
       const { s, monitor } = aurora
       const { meanFps, missed, worst, frames, last, totalsMs } = monitor.report()
