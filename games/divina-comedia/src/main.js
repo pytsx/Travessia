@@ -15,7 +15,7 @@ import { custom, dist, stars, regions, acts, names, clamp, exit } from './mundo.
 import { fresh, clean, key, remember, save, memory, count } from './memoria.js'
 import { recordings } from './falas.js'
 import { AudioDirector } from './audio.js'
-import { createRankSequence, rankChange, rankFrame, createRankInputGate } from './rank-vignette.js'
+import { createRankSequence, rankChange, rankFrame, createRankInputGate, createRankPresentationClock } from './rank-vignette.js'
 
 const $ = (id) => document.getElementById(id)
 const show = (id, on = true) => {
@@ -69,7 +69,8 @@ let keys = {},
 const canvas = $('world'),
   panel = $('panel')
 const pad = controller()
-const rankSequence = createRankSequence(),rankPadGate=createRankInputGate()
+const rankSequence = createRankSequence()
+const rankPresentationClock=createRankPresentationClock(),rankPadGate=createRankInputGate()
 let rankEscapeUntil=0
 const taps=keyboardDoubleTap(gameSpec.input.doubleTap)
 const dashKeys=Object.keys(gameSpec.input.doubleTap.bindings).map(code=>code.slice(-1))
@@ -135,24 +136,37 @@ function clearControls() {
 function clearRankInput(){
   keys={};taps.reset();left=right=false;look.reset()
 }
+let rankReturnAnimation=null
+function clearRankReturn(){rankReturnAnimation?.cancel();rankReturnAnimation=null;show('rankReturn',false)}
 function cancelRank(){
+  rankPresentationClock.reset()
+  clearRankReturn()
   if(rankSequence.blocked)rankPadGate.block()
   rankSequence.cancel();view?.endRankVignette();show('rankup',false)
 }
-function startRank(){
+function startRank(now){
   if(!rankSequence.begin())return false
+  rankPresentationClock.reset(now)
+  clearRankReturn()
   clearRankInput();rankPadGate.block();audio.suspend(true)
   const frame=rankFrame(rankSequence.sample())
   label($('rankName'),frame.name);label($('rankLevels'),`Nível ${frame.from}  →  Nível ${frame.to}`)
   $('rankup').style.setProperty('--rank-color',frame.color||'var(--gold)')
   $('rankup').style.setProperty('--rank-dark','0')
+  $('rankup').style.setProperty('--rank-cut','1')
   show('hud',false);show('sub',false);show('rankup')
   view.beginRankVignette()
   return true
 }
 function finishRank(){
   if(!rankSequence.finish())return false
+  rankPresentationClock.reset()
   view.endRankVignette();show('rankup',false)
+  clearRankReturn()
+  if(!rankSequence.blocked){
+    show('rankReturn');const animation=rankReturnAnimation=$('rankReturn').animate([{opacity:1},{opacity:0}],{duration:180,easing:'ease-out'})
+    animation.onfinish=()=>{if(rankReturnAnimation===animation){rankReturnAnimation=null;show('rankReturn',false)}}
+  }
   // Cancel the interrupted held action rather than fire it on release.
   clearControls();rankPadGate.block();skipUntil=performance.now()+160
   if(!rankSequence.blocked&&game&&!menu&&!building&&!film&&game.mode==='play'){
@@ -1268,11 +1282,11 @@ const application = {
       return false
     }
     if(rankSequence.blocked&&game&&!building&&!menu&&!film&&game.mode==='play'){
-      if(document.hidden){visible=false;return false}
+      if(document.hidden){rankPresentationClock.reset();visible=false;return false}
       visible=true
-      if(!rankSequence.active)startRank()
+      if(!rankSequence.active)startRank(now)
       else if(pad.pressed(0)||pad.pressed(1)||pad.pressed(9)){finishRank();visible=false}
-      else rankSequence.advance(dt)
+      else rankSequence.advance(rankPresentationClock.sample(now))
       return false
     }
     if ((menu || !game) && !building) pad.menu()
@@ -1339,6 +1353,7 @@ const application = {
       if(visible&&rankSequence.active&&!document.hidden){
         const frame=rankFrame(rankSequence.sample())
         $('rankup').style.setProperty('--rank-dark',String(frame.darkness))
+        $('rankup').style.setProperty('--rank-cut',String(frame.fade))
         view.drawRankVignette(frame)
         if(frame.done)finishRank()
       }

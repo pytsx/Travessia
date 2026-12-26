@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {TimedSequence,createLoop} from '@travessia/engine'
-import {createRankSequence,rankChange,rankFrame,rankPreviewActor,rankDuration,createRankInputGate} from '../games/divina-comedia/src/rank-vignette.js'
+import {createRankSequence,rankChange,rankFrame,rankPreviewActor,rankDuration,createRankInputGate,createRankPresentationClock} from '../games/divina-comedia/src/rank-vignette.js'
 
 test('bounded independent sequence owns one active sample, caps elapsed and supports skip/cancel',()=>{
  const q=new TimedSequence({duration:.3,maxDelta:.1,capacity:2})
@@ -22,14 +22,17 @@ test('a rank event inside a resolved fixed tick stops the accumulated simulation
  loop.dispose()
 })
 test('rank presentation validates actual evolution only, levitates/lands and samples source gesture slowly without mutating actor state',()=>{
- const gifts={ice:{name:'Geada',color:'#8df'}},event=rankChange({id:'ice',from:1,to:2},gifts)
+ const gifts={ice:{name:'Geada',color:'#8df',alt:'Nevasca'}},event=rankChange({id:'ice',from:1,to:2},gifts)
  assert.ok(event);assert.equal(rankChange({id:'ice',from:0,to:1},gifts),null);assert.equal(rankChange({id:'ice',from:1,to:3},gifts),null)
  const q=createRankSequence();q.enqueue(event);q.begin();const first=rankFrame(q.sample()),actor={x:3,y:.12,z:-2,grounded:true,hp:76,mana:30,equipped:'sword',vx:1,vz:0,charge:0,wait:.3},before=structuredClone(actor)
  assert.equal(first.lift,0);assert.equal(first.cameraBlend,0)
  for(let i=0;i<6;i++)q.advance(.1);const lifted=rankFrame(q.sample());assert.ok(lifted.lift>.61);assert.equal(lifted.gesturing,true)
- const preview=rankPreviewActor(actor,lifted);assert.equal(preview.y,actor.y+lifted.lift);assert.equal(preview.equipped,'ice');assert.equal(preview.hp,76);assert.equal(preview.mana,30);assert.deepEqual(actor,before)
+ const preview=rankPreviewActor(actor,lifted);assert.equal(preview.y,actor.y+lifted.lift);assert.equal(preview.equipped,'ice');assert.equal(preview.hp,76);assert.equal(preview.mana,30);assert.equal(preview.cast,0);assert.ok(preview.charge>0);assert.equal(preview.castVariant,'hold');assert.deepEqual(actor,before)
  const at=t=>rankFrame({value:event,elapsed:t,duration:rankDuration,progress:t/rankDuration,done:t===rankDuration})
- assert.ok(Math.abs((at(.9).gesture-at(.7).gesture)*.46/.2-.65)<1e-9)
+ assert.ok(at(1.0).charge>.8&&!at(1.0).released);assert.equal(at(1.3).charge,0);assert.ok(at(1.3).released&&at(1.3).power>0)
+ assert.ok(Math.abs((at(1.5).gesture-at(1.3).gesture)*.64/.2-.65)<1e-9)
+ const released=rankPreviewActor(actor,at(1.5));assert.equal(released.heavy,true);assert.equal(released.castRank,2);assert.ok(released.cast>0);assert.deepEqual(actor,before)
+ const normal=rankChange({id:'ice',from:1,to:2},{ice:{name:'Geada'}});assert.equal(normal.variant,'tap');assert.equal(rankFrame({value:normal,elapsed:.5,duration:rankDuration,progress:.5/rankDuration}).charge,0)
  assert.ok(at(2.15).lift<lifted.lift);assert.equal(at(rankDuration).lift,0);assert.equal(at(rankDuration).cameraBlend,0)
 })
 
@@ -37,4 +40,12 @@ test('held primary/secondary cannot rearm after rank scene until both are releas
  const gate=createRankInputGate();assert.equal(gate.sample(true,false).primary,true);gate.block();
  for(const [a,b] of [[true,true],[false,true],[true,false]])assert.deepEqual(gate.sample(a,b),{blocked:true,primary:false,secondary:false});
  assert.deepEqual(gate.sample(false,false),{blocked:false,primary:false,secondary:false});assert.equal(gate.sample(false,true).secondary,true)
+})
+
+test('cinematic samples monotonic RAF elapsed independently of capped physics dt; hidden gaps reset',()=>{
+  const clock=createRankPresentationClock(),q=createRankSequence();q.enqueue({id:'ice',variant:'hold'});q.begin()
+  clock.reset(100);assert.equal(clock.sample(350),.25);assert.equal(q.advance(.25).elapsed,.24)
+  assert.ok(Math.abs(q.advance(clock.sample(450)).elapsed-.34)<1e-12)
+  clock.reset();assert.equal(clock.sample(12000),0);assert.ok(Math.abs(q.advance(0).elapsed-.34)<1e-12)
+  assert.ok(Math.abs(q.advance(clock.sample(12016)).elapsed-.356)<1e-12)
 })
