@@ -171,14 +171,15 @@ try {
   console.log('Reforços visíveis, etapas salvas e cena reutilizada após derrota')
   assert.equal(await page.locator('#spells .ability:visible').count(), 2)
   await key('u')
-  await click('Evoluir Laço')
+  await wait(() => document.querySelector('#panel').textContent.includes('Prática'))
+  assert.equal(await page.getByRole('button', {name:'Evoluir Laço'}).count(),0)
   assert.deepEqual(
     await page.evaluate(() => [lab.game.book.rank('pull'), lab.game.book.profile.points]),
-    [2, 0],
+    [1, 1],
   )
   await key('Escape')
   await playing()
-  console.log('Escolha, persistência e evolução do Laço verificadas')
+  console.log('Escolha, persistência e consulta da prática do Laço verificadas')
   await key('p')
   await click('Voltar ao menu')
   await page.evaluate(() => {
@@ -370,6 +371,8 @@ try {
   await checkPost(page, 'view')
   await checkDuel('Galeria de espelhos')
   await checkSwordContact(page)
+  const {checkRankVignette}=await import('./rank-vignette-browser.mjs')
+  await checkRankVignette(page)
   assert.deepEqual(issues, [])
   console.log('Diálogo, pausa, retorno, atlas, perfis, chefes e magia offline OK')
 } finally {

@@ -1,4 +1,4 @@
-import { monitor } from '@travessia/engine'
+import { monitor, sweepCamera } from '@travessia/engine'
 import { Display, followCamera } from '@travessia/engine/graphics'
 import { gameSpec } from '../game.js'
 import * as T from '@travessia/engine/three'
@@ -7,6 +7,7 @@ import { makeLevel } from './cenarios.js'
 import { Cast } from './elenco.js'
 import { angle, ground, clamp, turn } from './mundo.js'
 import { magicEffects } from './magia.js'
+import { rankPreviewActor } from './rank-vignette.js'
 const smooth = (x) => x * x * (3 - 2 * x)
 // Project the warning footprint once. Scaling it as the attack charges
 // would lift the outer edge off slopes and submerge it on river banks.
@@ -69,6 +70,7 @@ export class View {
     this.display.resize(this.settings.quality)
   }
   build(g, deferred = false) {
+    this.endRankVignette()
     // A retry keeps the world, shaders, terrain and actor pools resident.
     if (
       this.game === g &&
@@ -209,6 +211,57 @@ export class View {
       visible: point.z < 1 && point.z > 0 && Math.abs(point.x) < 0.96 && Math.abs(point.y) < 0.9,
       side: Math.sign(turn(g.p.yaw, angle(g.p, o))),
     }
+  }
+  beginRankVignette(){
+    this.endRankVignette()
+    const g=this.game,p=g.p,eye=g.eye(p)
+    const original=this.cam.clone(),camera=this.cam.clone()
+    let shot=null
+    // Prefer a safe front close-up of the raised hands. Try both sides and
+    // the rear if an actual obstacle blocks the view. Never move the actor.
+    for(const offset of [.26,-.26,.9,-.9,1.65,-1.65,Math.PI]){
+      const yaw=p.yaw+offset,dx=Math.sin(yaw)*1.9,dz=-Math.cos(yaw)*1.9,dy=.06
+      const safe=sweepCamera(p,eye,g.obstacles,g.field.cameraHeight,dx,dy,dz)
+      if(safe*Math.hypot(dx,dz)>=1.25){shot={dx:dx*safe,dz:dz*safe,dy:dy*safe};break}
+    }
+    const light=new T.PointLight(0xffdca6,0,4,2)
+    this.scene.add(light)
+    this.rankView={original,camera,shot,light,outside:this.outside}
+    this.display.post?.reset()
+  }
+  drawRankVignette(frame){
+    if(!this.rankView||!frame)return
+    const g=this.game,p=g.p,eye=g.eye(p),{original,camera,shot,light,outside}=this.rankView
+    camera.position.copy(original.position);camera.quaternion.copy(original.quaternion)
+    camera.fov=original.fov;camera.aspect=this.cam.aspect
+    let full=outside
+    if(shot){
+      const k=frame.cameraBlend
+      const desired=new T.Vector3(p.x+shot.dx,eye+shot.dy+frame.lift*.72,p.z+shot.dz)
+      const aim=new T.Vector3(p.x,eye-.36+frame.lift,p.z)
+      camera.position.copy(desired);camera.lookAt(aim)
+      const rotation=camera.quaternion.clone()
+      camera.position.copy(original.position).lerp(desired,k)
+      const dx=camera.position.x-p.x,dy=camera.position.y-eye,dz=camera.position.z-p.z
+      const safe=sweepCamera(p,eye,g.obstacles,g.field.cameraHeight,dx,dy,dz)
+      camera.position.set(p.x+dx*safe,eye+dy*safe,p.z+dz*safe)
+      camera.quaternion.copy(original.quaternion).slerp(rotation,k)
+      camera.fov=original.fov+(48-original.fov)*k
+      full=Math.hypot(camera.position.x-p.x,camera.position.z-p.z)>.7
+    }
+    camera.updateProjectionMatrix();camera.updateMatrixWorld()
+    light.position.copy(camera.position);light.intensity=2.8*frame.darkness
+    this.cast.rankPreview(rankPreviewActor(p,frame),this.age,frame.elapsed,camera,full)
+    const hands=this.cast.hero.run.viewmodel
+    // Render the real frozen scene. No draw/age/effects/climate/probe update.
+    this.display.present(this.scene,hands?.active?hands.scene:undefined,hands?.camera,camera)
+  }
+  endRankVignette(){
+    if(!this.rankView)return
+    this.rankView.light.removeFromParent();this.rankView.light.dispose()
+    this.cast?.endRankPreview()
+    this.rankView=null
+    this.display.post?.reset()
   }
   draw(dt, film, speakFace = -1, jaw = 0) {
     this.age += dt

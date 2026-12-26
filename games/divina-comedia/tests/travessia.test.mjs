@@ -13,11 +13,15 @@ for (const origin of ['fire', 'ice', 'pull'])
     s.origin = origin
     s.seeds = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i, 234890 + i]))
     const attacks = new Set()
+    const secondWaves = new Set()
+    const promotions=[]
+    let firstRegion
     let conversation,
       wins = 0,
       frames = 0
     const g = new Game(s, (type, data) => {
       if (type === 'dialog') conversation = data
+      if(type==='abilityRankChanged')promotions.push({id:data.id,rank:data.to,chapter:g.i,frame:frames,time:Math.round(g.time*10)/10})
     })
     const dt = 1 / 60
     for (let i = 0; i < 8; i++) {
@@ -31,7 +35,11 @@ for (const origin of ['fire', 'ice', 'pull'])
         const p = g.p
         const boss = g.boss
         if (boss?.duel.turn) attacks.add(boss.kind + boss.phase)
-        if (boss?.duel.rings[1]?.passed) attacks.add('segunda onda')
+        // With earned ranks, the final phase can be defeated before its
+        // second wave crosses the player. Observe the actual scheduled
+        // second wave by identity (even if the earlier ring was removed).
+        if(boss?.kind==='Carcereiro'&&boss.phase===3&&boss.duel.rings.length>=2)secondWaves.add(boss.duel.rings[1])
+        if([...secondWaves].some(w=>w.passed))attacks.add('segunda onda')
         if (g.mode === 'outro') break
         if (g.mode === 'talk') {
           assert.ok(conversation.answers[0].choice)
@@ -58,8 +66,14 @@ for (const origin of ['fire', 'ice', 'pull'])
         if (g.warnings.some((w) => w.life < 0.4 && w.life > 0.29 && dist(w, p) < w.r))
           g.action('jump')
         if (foe) {
+          const observeWave=foe.kind==='Carcereiro'&&foe.phase===3&&!attacks.has('segunda onda')
           const threatened=foe.wind>0&&d<4 || foe.leap>0&&d<5
-          if(threatened&&!swinging){
+          if(observeWave&&!swinging){
+            // Ordinary player input: leave time for the signature attack,
+            // jump before the moving wave crosses and then resume damage.
+            g.equip('sword');guarding=true
+            if(foe.duel.rings.some(w=>!w.passed&&g.time>=w.at&&dist(w,p)-w.r<2))g.action('jump')
+          }else if(threatened&&!swinging){
             g.equip('sword');guarding=true;retreat=d<1.8
           }else if(!swinging){
             if (d < 5 && p.mana > 55 && g.book.rank('ice')&&!g.book.remaining('ice',g.time)) strike(g, 'ice')
@@ -119,6 +133,7 @@ for (const origin of ['fire', 'ice', 'pull'])
           g.target?.z,
       )
       wins++
+      if(i===0)firstRegion=Object.fromEntries(g.order.map(id=>[id,g.book.progress(id)]))
       g.advance()
     }
     // Sustained ordinary attacks must leave time for each signature and both waves.
@@ -128,6 +143,7 @@ for (const origin of ['fire', 'ice', 'pull'])
     assert.equal(wins, 8)
     assert.ok(s.done)
     assert.ok(s.kills + s.assists > 0)
+    console.log('Prática natural '+origin,JSON.stringify({firstRegion,promotions,final:Object.fromEntries(g.order.map(id=>[id,g.book.progress(id)]))}))
     console.log(
       'Travessia',
       frames,
