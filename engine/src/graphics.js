@@ -15,6 +15,7 @@ export { streakBatch } from './streaks.js'
 export { instanceStream, passFilter } from './instances.js'
 export * from './meshes.js'
 export * from './sky.js'
+export * from './atmosphere-visibility.js'
 export { daylight } from './daylight.js'
 export * from './water.js'
 export class Display {

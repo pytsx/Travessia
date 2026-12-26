@@ -108,6 +108,9 @@ export class Game {
     this.connectionMouth=null
     this.pendingStrike=null
     this.rankReleases=new Map()
+    this.rankEntries=new Set()
+    this.rankEntry=null
+    this.rankPulseVisuals=new Map()
     this.playerImpacts=[]
     this.hitFocus=createCameraImpact(playerHitProfile)
     this.playerWound=0
@@ -292,14 +295,67 @@ export class Game {
     }
     return true
   }
+  // Only the earned scene may make its one radial, non-damaging entry
+  // displacement. Other actor intentions, timers and physics never tick.
+  beginRankEntry(id,rank,phase='lift'){
+    if(phase!=='lift'&&phase!=='land')return false
+    const key=id+':'+rank+':'+phase
+    if(this.mode!=='play'||this.rankReleases.get(id)!==rank||this.rankEntries.has(key))return false
+    this.rankEntries.add(key)
+    this.finishRankEntry()
+    if(!this.character)this.createMotion()
+    this.syncMotion()
+    const actors=[]
+    this.rankPulseVisuals.clear()
+    for(const m of this.alive){
+      const d=dist(this.p,m)
+      if(m.boss||m.shield||m.aegis>this.time||m.wardUntil>this.time||m.boundUntil>this.time||
+         m.push||m.pulling>0||m.grounded===false||d<.001||d>=3||!this.canSee(this.p,m))continue
+      const f=Math.max(0,Math.min(1,(d-.95)/2.05)),falloff=1-f*f*(3-2*f)
+      if(this.effects.apply('rank-pulse',m,this.time,{distance:(phase==='lift'?.65:.45)*falloff},this.p)&&m.push){
+        actors.push({m,impulse:m.push});m.push=null
+        this.rankPulseVisuals.set(m,{phase,displaced:0})
+      }
+    }
+    this.rankEntry={actors,elapsed:0,phase}
+    return true
+  }
+  advanceRankEntry(elapsed){
+    const entry=this.rankEntry
+    if(!entry)return false
+    const end=Math.min(.32,Math.max(entry.elapsed,elapsed))
+    while(entry.elapsed<end-1e-8){
+      const dt=Math.min(1/60,end-entry.elapsed)
+      for(const a of entry.actors){
+        const m=a.m
+        if(!a.impulse||m.hp<=0)continue
+        const desired={x:m.x,z:m.z,push:a.impulse}
+        shove(this,desired,dt);a.impulse=desired.push
+        const copy={...m}
+        this.character.step(copy,dt,{dx:desired.x-m.x,dz:desired.z-m.z})
+        const visual=this.rankPulseVisuals.get(m)
+        if(visual)visual.displaced+=Math.hypot(copy.x-m.x,copy.z-m.z)
+        // Commit only feet displacement/support, not gravity/AI/action clocks.
+        Object.assign(m,{x:copy.x,y:copy.y,z:copy.z,support:copy.support,grounded:copy.grounded})
+      }
+      entry.elapsed+=dt
+    }
+    if(end>=.32)this.rankEntry=null
+    return true
+  }
+  finishRankEntry(){this.advanceRankEntry(.32)}
   releaseRank(id,rank){
     if(this.mode!=='play'||this.rankReleases.get(id)!==rank)return false
     // Consume before dispatch, including misses: no duplicated demo cast or
     // progress from free damage, reflected projectiles or later protection.
     this.rankReleases.delete(id)
-    return releaseRankGift(this,id,rank)
+    this.rankPulseVisuals.clear()
+    const result=releaseRankGift(this,id,rank)
+    const heavy=!!gifts[id]?.alt
+    this.p.rankReleaseVisual={id,rank,heavy,at:this.time,duration:heavy?.64:id==='fire'?.33:.46}
+    return result
   }
-  discardRankReleases(){this.rankReleases.clear()}
+  discardRankReleases(){this.rankReleases.clear();this.rankEntry=null;this.rankPulseVisuals.clear()}
   tether(target, kind = 'pull', origin = null) {
     const link = {
       origin: origin ? { x: origin.x, y: this.eye(origin) - 0.3, z: origin.z } : null,
@@ -566,6 +622,7 @@ export class Game {
     p.equippedRank = id==='sword'?1:this.book.rank(id)
     if (p.equipped !== id) {
       this.cancelStrike()
+      p.rankReleaseVisual=null
       p.equipped = id
       p.shield = false
       p.charge = p.guard = p.swing = p.cast = 0
@@ -597,7 +654,7 @@ export class Game {
       this.sparks(p, 'ice', 8)
     }
     if (cmd === 'primary' && !p.charge) {
-      if (p.equipped === 'sword') p.items.use('r', this)
+      if (p.equipped === 'sword') {p.rankReleaseVisual=null;p.items.use('r', this)}
       else castGift(this, p.equipped)
     }
   }

@@ -77,7 +77,7 @@ const canvas = $('world'),
 const pad = controller()
 const rankSequence = createRankSequence()
 const rankPresentationClock=createRankPresentationClock(),rankPadGate=createRankInputGate()
-let rankEscapeUntil=0
+const rankHeldKeys=new Set(),rankHeldMouse=new Set()
 const taps=keyboardDoubleTap(gameSpec.input.doubleTap)
 const dashKeys=Object.keys(gameSpec.input.doubleTap.bindings).map(code=>code.slice(-1))
 const dashHelp='2× '+dashKeys.join('/')
@@ -140,20 +140,18 @@ function clearControls() {
   canvas.style.cursor = ''
 }
 function clearRankInput(){
+  for(const [key,held] of Object.entries(keys))if(held)rankHeldKeys.add(key)
+  if(left)rankHeldMouse.add(0);if(right)rankHeldMouse.add(2)
   keys={};taps.reset();left=right=false;look.reset()
 }
-let rankReturnAnimation=null
-function clearRankReturn(){rankReturnAnimation?.cancel();rankReturnAnimation=null;show('rankReturn',false)}
 function cancelRank(){
   rankPresentationClock.reset()
-  clearRankReturn()
   if(rankSequence.blocked)rankPadGate.block()
   rankSequence.cancel();game?.discardRankReleases();view?.endRankVignette();show('rankup',false)
 }
 function startRank(now){
   if(!rankSequence.begin())return false
   rankPresentationClock.reset(now)
-  clearRankReturn()
   clearRankInput();rankPadGate.block();audio.suspend(true)
   const frame=rankFrame(rankSequence.sample())
   label($('rankName'),frame.name);label($('rankLevels'),`Nível ${frame.from}  →  Nível ${frame.to}`)
@@ -161,24 +159,24 @@ function startRank(now){
   $('rankup').style.setProperty('--rank-dark','0')
   $('rankup').style.setProperty('--rank-cut','1')
   show('hud',false);show('sub',false);show('rankup')
+  game.beginRankEntry(frame.id,frame.to)
   view.beginRankVignette()
   return true
 }
 function finishRank(){
   const earned=rankSequence.sample()?.value
   if(!rankSequence.finish())return false
-  // The real release starts only after the frozen cinematic has finished.
-  // A skip commits the same earned release, not another paid cast.
-  if(earned)game?.releaseRank(earned.id,earned.to)
+  game?.finishRankEntry()
+  if(earned){game?.beginRankEntry(earned.id,earned.to,'land');game?.finishRankEntry()}
   rankPresentationClock.reset()
   view.endRankVignette();show('rankup',false)
-  clearRankReturn()
-  if(!rankSequence.blocked){
-    show('rankReturn');const animation=rankReturnAnimation=$('rankReturn').animate([{opacity:1},{opacity:0}],{duration:180,easing:'ease-out'})
-    animation.onfinish=()=>{if(rankReturnAnimation===animation){rankReturnAnimation=null;show('rankReturn',false)}}
-  }
-  // Cancel the interrupted held action rather than fire it on release.
+  // Reveal the authoritative world and emit once at this same frame;
+  // no black return overlay may hide the actual launch.
+  const reveal=game&&!menu&&!building&&!film&&game.mode==='play'
   clearControls();rankPadGate.block();skipUntil=performance.now()+160
+  if(reveal)audio.suspend(false)
+  if(earned&&reveal)game.releaseRank(earned.id,earned.to)
+  if(reveal)view.draw(0,null,audio.speaking?audio.speaker:-1,audio.jaw())
   if(!rankSequence.blocked&&game&&!menu&&!building&&!film&&game.mode==='play'){
     audio.suspend(false);show('hud');if(caption)show('sub')
   }
@@ -190,7 +188,6 @@ function interruptRank(){
   if(game&&!menu&&!building)pause()
   return true
 }
-$('rankSkip').onclick=finishRank
 function release() {
   lockOK = false
   clearControls()
@@ -1142,14 +1139,14 @@ addEventListener('keydown', (e) => {
   // consume their keydown or arm a gesture from them.
   if (browserShortcut(e) || document.querySelector('dialog[open]')) { taps.reset(); return }
   if(rankSequence.blocked&&!menu){
-    if(['Space','Enter','Escape'].includes(k)&&!e.repeat){
-      e.preventDefault()
-      if(k==='Escape'&&rankSequence.active&&document.pointerLockElement===canvas)rankEscapeUntil=performance.now()+300
-      finishRank()
-    }
-    else if(k!=='F9')e.preventDefault()
+    e.preventDefault()
+    if(k==='Escape'&&!e.repeat){interruptRank();return}
+    rankHeldKeys.add(k)
     clearRankInput();return
   }
+  // A key physically held through the cinematic cannot re-arm a movement
+  // or directional double tap from OS repeats. Release it first.
+  if(rankHeldKeys.has(k)){e.preventDefault();return}
   if (k === 'F2' && !e.repeat) {
     e.preventDefault()
     if (game && !menu && !building) pause()
@@ -1253,11 +1250,14 @@ addEventListener('keydown', (e) => {
   else if (!e.repeat && actions[k]) game.action(actions[k])
 })
 addEventListener('keyup', (e) => {
+  rankHeldKeys.delete(e.code)
   keys[e.code] = false
   taps.keyup(e)
 })
 canvas.oncontextmenu = (e) => e.preventDefault()
 canvas.onmousedown = (e) => {
+  if(rankSequence.blocked){clearRankInput();rankHeldMouse.add(e.button);e.preventDefault();return}
+  if(rankHeldMouse.has(e.button))return
   if (film && !menu && !building && e.button === 0) {
     endFilm()
     return
@@ -1277,6 +1277,7 @@ canvas.onmousedown = (e) => {
   }
 }
 addEventListener('mouseup', (e) => {
+  rankHeldMouse.delete(e.button)
   if (!e.button) left = false
   if (e.button === 2) {
     right = false
@@ -1294,8 +1295,6 @@ document.onpointerlockchange = () => {
     }
     look.reset()
     lockOK = true
-  } else if(rankEscapeUntil>performance.now()){
-    rankEscapeUntil=0;lockOK=false
   } else if(lockOK&&rankSequence.blocked){
     lockOK=false;interruptRank()
   } else if (lockOK && canPlay()) {
@@ -1304,11 +1303,12 @@ document.onpointerlockchange = () => {
   }
 }
 addEventListener('blur', () => {
+  rankHeldKeys.clear();rankHeldMouse.clear()
   if(interruptRank())return
   clearControls()
   if (game && !menu && !building) pause()
 })
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&!interruptRank())clearControls()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden){rankHeldKeys.clear();rankHeldMouse.clear();if(!interruptRank())clearControls()}})
 addEventListener('pagehide', () => game?.save())
 let input, visible
 const application = {
@@ -1318,7 +1318,7 @@ const application = {
   resize: () => view?.resize(),
   prepare(dt, now) {
     pad.sample()
-    const rankPad=rankPadGate.sample(pad.down(7),pad.down(4))
+    const rankPad=rankPadGate.sample(pad.down(7),pad.down(4),Math.hypot(pad.x,pad.z))
     if (document.querySelector('dialog[open]')) {
       visible = false
       return false
@@ -1327,7 +1327,7 @@ const application = {
       if(document.hidden){rankPresentationClock.reset();visible=false;return false}
       visible=true
       if(!rankSequence.active)startRank(now)
-      else if(pad.pressed(0)||pad.pressed(1)||pad.pressed(9)){finishRank();visible=false}
+      else if(pad.pressed(9)){interruptRank();visible=false}
       else rankSequence.advance(rankPresentationClock.sample(now))
       return false
     }
@@ -1348,7 +1348,7 @@ const application = {
           [1, 'dash'],
           [2, 'use'],
         ]) {
-          if (pad.pressed(i) && canPlay()) game.action(cmd)
+          if (!rankPad.blocked && pad.pressed(i) && canPlay()) game.action(cmd)
         }
       }
     }
@@ -1364,8 +1364,8 @@ const application = {
         aim: keys.KeyZ || pad.down(6),
         free: (keys.KeyL || pad.down(11)) && !left && !pad.down(7),
         walk: keys.KeyT,
-        x: pad.x + (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0),
-        z: pad.z + (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0),
+        x: (rankPad.blocked?0:pad.x) + (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0),
+        z: (rankPad.blocked?0:pad.z) + (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0),
         run: pad.down(10) || keys.ShiftLeft || keys.ShiftRight,
         primary: game.p.equipped === 'sword' && (rankPad.primary || left),
         secondary: rankPad.secondary || right,
@@ -1401,6 +1401,10 @@ const application = {
         const frame=rankFrame(rankSequence.sample())
         $('rankup').style.setProperty('--rank-dark',String(frame.darkness))
         $('rankup').style.setProperty('--rank-cut',String(frame.fade))
+        if(frame.landElapsed>0){
+          game.beginRankEntry(frame.id,frame.to,'land')
+          game.advanceRankEntry(frame.landElapsed)
+        }else game.advanceRankEntry(frame.elapsed)
         view.drawRankVignette(frame)
         if(frame.done)finishRank()
       }

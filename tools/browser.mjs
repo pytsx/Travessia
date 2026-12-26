@@ -16,6 +16,7 @@ if (games.includes('divina-comedia') && games.includes('titanic')) {
 }
 await import('./post-browser.mjs')
 await import('./daylight-browser.mjs')
+await import('./atmosphere-visibility-browser.mjs')
 await import('./indirect-browser.mjs')
 const probePages = games
   .filter(id => ['aurora', 'divina-comedia', 'titanic'].includes(id))
