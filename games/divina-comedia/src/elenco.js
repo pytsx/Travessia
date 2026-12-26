@@ -2,6 +2,7 @@ import { supportHeight } from '@travessia/engine'
 import * as T from '@travessia/engine/three'
 import { model } from './personagens.js'
 import { waveCapacity } from './missao.js'
+import {rankReleaseActor,rankPulseActor} from './rank-vignette.js'
 
 const visualKey=m=>m.creatureVisualKey??m.kind
 // Each slot owns a complete rig and its instanced accessories. A detached
@@ -115,7 +116,7 @@ export class Cast {
       if (!s.group.parent) this.scene.add(s.group)
     }
   }
-  draw(t, camera, outside, speaker, jaw) {
+  draw(t, camera, outside, speaker, jaw, rankFrame=null) {
     const g = this.game
     this.frustum.setFromProjectionMatrix(
       this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
@@ -128,11 +129,11 @@ export class Cast {
       }
     }
     this.blade ??= this.hero.group.getObjectByName('Espada do peregrino')
-    if (this.blade) this.blade.visible = g.p.equipped === 'sword'
+    if (this.blade) this.blade.visible = rankReleaseActor(g.p,g.time).equipped === 'sword'
     this.hero.run.viewmodel?.resize(camera.aspect)
-    this.show(this.hero, g.p, t, outside)
+    if(!rankFrame)this.show(this.hero, g.p, t, outside)
     for (const m of g.friends) this.visible(m, t, camera, speaker, jaw)
-    for (const m of g.mobs) this.visible(m, t, camera, speaker, jaw)
+    for (const m of g.mobs) this.visible(m, t, camera, speaker, jaw, rankFrame)
     this.updateBatches()
   }
   // The preview uses this hero's existing model and a copy of its render
@@ -154,6 +155,7 @@ export class Cast {
     // cinematic. Scene time, other actors and simulation clocks stay frozen.
     this.hero.visualOffset=(this.hero.visualOffset||0)+(this.hero.rankElapsed||0)
     this.hero.rankElapsed=0
+    for(const slot of this.slots){if(slot.rankPulseElapsed){slot.visualOffset=(slot.visualOffset||0)+slot.rankPulseElapsed;slot.rankPulseElapsed=0}}
   }
   updateBatches(){
     for (const { mesh } of this.batches.values()) mesh.count = 0
@@ -175,7 +177,7 @@ export class Cast {
       }
     }
   }
-  visible(m, t, camera, speaker, jaw) {
+  visible(m, t, camera, speaker, jaw, rankFrame=null) {
     let slot = this.slots.find((s) => s.actor === m)
     const sphere = this.bounds
     sphere.center.set(m.x, this.game.field.height(m.x, m.z) + m.y + (m.boss ? 2 : 1), m.z)
@@ -197,11 +199,14 @@ export class Cast {
     const idle = !m.moving && !m.swing && !m.wind && !m.hurt && !m.fall && !m.stun && !m.boss
     const interval = d > 900 ? (idle ? 0.2 : 0.125) : d > 225 ? (idle ? 0.08 : 0.055) : 0
     if (!speaking && slot.group.parent && t - slot.last < interval) return
-    this.show(slot, m, t, true, speaking, jaw)
+    const pulse=rankFrame&&this.game.rankPulseVisuals.get(m)
+    const elapsed=pulse?.phase==='land'?rankFrame.landElapsed:rankFrame?.elapsed
+    const actor=pulse?rankPulseActor(m,elapsed,pulse.displaced):m
+    this.show(slot, m, t, true, speaking, jaw,actor,rankFrame?.elapsed)
   }
-  show(slot, m, t, full, speaking = false, jaw = 0) {
+  show(slot, m, t, full, speaking = false, jaw = 0, cinematicActor=m, cinematicElapsed=0) {
     if (!slot.group.parent) this.scene.add(slot.group)
-    Object.assign(slot.pose, m)
+    Object.assign(slot.pose, m===this.game.p?rankReleaseActor(m,this.game.time):cinematicActor)
     const p = this.game.p,
       pose = slot.pose
     pose.lookYaw = m.yaw
@@ -234,7 +239,8 @@ export class Cast {
         Math.max(0.5, Math.hypot(m.x - p.x, m.z - p.z)),
       )
     }
-    slot.run(t+(slot.visualOffset||0), speaking ? jaw : 0, speaking, full)
+    if(cinematicActor!==m)slot.rankPulseElapsed=cinematicElapsed
+    slot.run(t+(slot.visualOffset||0)+(slot.rankPulseElapsed||0), speaking ? jaw : 0, speaking, full)
     slot.group.updateMatrixWorld(true)
     slot.last = t
   }

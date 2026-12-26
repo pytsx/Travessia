@@ -3,6 +3,7 @@ import { sectors } from './sectors.js'
 import { mirror } from './reflection.js'
 import { atmosphere } from './sky.js'
 import { waves } from './waves.js'
+import {registerAtmosphereUniforms} from './atmosphere-visibility.js'
 
 // Horizontal geometry in world space. Depth is the distance to the bed at rest.
 // The atmosphere and incident lights are supplied by the application.
@@ -66,6 +67,7 @@ export function waterSurface(
     shallow: { value: new T.Color(shallow) },
     fogTint: { value: scene.fog?.color ?? sky.horizon.value },
     density: { value: scene.fog?.density ?? 0 },
+    presentationMist:{value:0},presentationTint:{value:new T.Color()},
     sources: { value: lights.map((l) => l.position) },
     tints: { value: lights.map((l) => l.color) },
   }
@@ -130,7 +132,8 @@ export function waterSurface(
   varying float disturbance,crest,shoreFoam;
   uniform float clock,density,ice,roughness,waterLight,rain;
   uniform vec2 current,motion;
-  uniform vec3 wake,deep,shallow,fogTint;
+  uniform vec3 wake,deep,shallow,fogTint,presentationTint;
+  uniform float presentationMist;
   #if SOURCE_COUNT > 0
   uniform vec3 sources[SOURCE_COUNT],tints[SOURCE_COUNT];
   vec3 glint(vec3 v,vec3 r,vec3 tint){
@@ -203,7 +206,7 @@ export function waterSurface(
     }
     // Only transparent/edge texels can contain sky. Do not integrate clouds
     // a second time behind opaque reflected geometry.
-    if(occlusion<1.)refl+=heavens(r)*(1.-occlusion);
+    if(occlusion<1.)refl+=mix(heavens(r),presentationTint,presentationMist)*(1.-occlusion);
     vec3 bed=mix(shallow,deep,smoothstep(.01,.91,d+.19*q.x));
     float scatter=smoothstep(.12,.64,crest)*max(0.,dot(-dir,starDir));
     vec3 c=mix((bed*(.68+.39*q.y)+shallow*scatter*.27)*waterLight,refl,.135+.79*fresnel);
@@ -237,6 +240,7 @@ export function waterSurface(
   mesh.renderOrder = 90
   mesh.name = 'Water'
   scene.add(mesh)
+  const unregisterAtmosphere=registerAtmosphereUniforms(scene,{mist:params.presentationMist,tint:params.presentationTint,density:params.density})
   geometry.computeBoundingBox()
   geometry.boundingBox.expandByScalar(Math.max(1.5, grid?.padding ?? 0))
   if (follow) mesh.frustumCulled = false
@@ -288,6 +292,7 @@ export function waterSurface(
       params.motion.value.set(wake?.dx ?? 0, wake?.dz ?? 0)
     },
     dispose() {
+      unregisterAtmosphere()
       mesh.removeFromParent()
       material.dispose()
       geometry.dispose()

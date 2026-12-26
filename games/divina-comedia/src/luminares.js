@@ -1,5 +1,6 @@
 import * as T from '@travessia/engine/three'
 import { random } from './mundo.js'
+import {registerAtmosphereHorizon,registerAtmosphereUniforms} from '@travessia/engine/graphics'
 
 // The distant city stands beyond the exit. Keep the silhouette separate
 // from playable walls, collision queries and the near shadow atlas.
@@ -9,6 +10,7 @@ export function skyline(scene, game, fog, flame) {
   const base = new T.Color(fog)
   const glow = new T.Color(flame)
   const connectionMist={value:0},connectionTint={value:base.clone()}
+  registerAtmosphereUniforms(scene,{mist:connectionMist,tint:connectionTint})
   const blocks = [],
     roofs = []
   const dummy = new T.Object3D()
@@ -134,6 +136,7 @@ export function skyline(scene, game, fog, flame) {
       mesh.setColorAt(index, color)
     })
     scene.add(mesh)
+    registerAtmosphereHorizon(scene,mesh)
   }
   return {mist(weight,tint){connectionMist.value=weight;connectionTint.value.copy(tint)}}
 }
@@ -190,6 +193,7 @@ export function braziers(scene, fires, color) {
   mesh.frustumCulled = false
   mesh.name = 'Braseiros'
   scene.add(mesh)
+  registerAtmosphereUniforms(scene,{density:transitionDensity})
   return (t,density=0) => {
     time.value = t
     transitionDensity.value=density

@@ -44,6 +44,7 @@ export const combat = {
     protect:action(status('ward',param('seconds'))),
     repel:action(clear('wind'),status('stun',.58,'max')),
     impulse:{...action({op:'impulse',distance:param('distance'),duration:.32,maxSpeed:9/.32},clear('pulling')),blockedBy:['anchored']},
+    'rank-pulse':{...action({op:'impulse',distance:param('distance'),duration:.32,maxSpeed:2.1}),blockedBy:['anchored']},
   },
   combinations:{
     rupture:{requires:'frozen',consume:true,multiplier:1.85},
