@@ -1,4 +1,5 @@
 import { AbilityBook } from '@travessia/engine'
+import { castCameraImpulse } from './cast-camera.js'
 import { angle, turn, dist, ground } from './mundo.js'
 
 import { gameSpec } from '../game.js'
@@ -47,7 +48,8 @@ export function aligned(g, point, range, cone = 0.23) {
 // cast and the once-earned rank release use this exact effect path.
 function applyGift(g,id,heavy,rank,base,{combatOnly=false}={}){
   const p=g.p
-  let useful=false,projectile=null,ward=false
+  let useful=false,projectile=null,ward=false,cameraTravel=null
+  const toward = target => ({ x: target.x-p.x, y:g.eye(target)-g.eye(p), z:target.z-p.z })
   const r = heavy
     ? {
         ...base,
@@ -58,7 +60,7 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false}={}){
       }
     : base
   const ritual = !combatOnly && g.trial?.spell(id, r)
-  if (ritual) { return {useful:true,projectile,ward} }
+  if (ritual) { return {useful:true,projectile,ward,cameraTravel} }
   if (id === 'fire') {
     g.shoot(p, g.aim(38, 0.135, true), 'fire', r.damage)
     projectile = g.shots.at(-1)
@@ -77,6 +79,9 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false}={}){
   } else if (id === 'pull') {
     const targets = heavy ? near(g, r.range) : [g.aim(r.range, 0.21, true)].filter(Boolean)
     if (!targets.length) return null
+    // Only paid input casts carry presentation metadata. The actual rank
+    // release path keeps its own existing gameplay and cinematic behavior.
+    if(!combatOnly)cameraTravel=toward(heavy?g.nearest(targets):targets[0])
     for (const m of targets) {
       g.tether(m)
       const before = [m.hp,m.boundUntil,m.pulling,m.stun]
@@ -89,6 +94,7 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false}={}){
     let m = g.aim(22, 0.21, true)
     if (heavy && id === 'drain') m = g.nearest(near(g, 10))
     if (!m) return null
+    if(!combatOnly)cameraTravel=toward(m)
     const chain = id === 'bolt' && g.effects.combine('conduction',m,g.time)
     if (chain) g.send('toast', 'Laço + Raio · Condução')
     const count = heavy ? 4 : chain ? 3 : 1
@@ -146,7 +152,7 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false}={}){
     if (heavy) for (const m of near(g, 7)) { const before=[m.stun,m.wind,m.push]; push(g,m,6); useful ||= m.stun>(before[0]??0)||m.wind<before[1]||m.push!==before[2] }
     g.sparks(p, 'ward', 36)
   }
-  return {useful,projectile,ward}
+  return {useful,projectile,ward,cameraTravel}
 }
 function finishGiftEffect(g,id){
   const p=g.p
@@ -188,7 +194,7 @@ export function castGift(g,id,heavy=false){
     return
   }
   const {spec,token} = action
-  let {useful,projectile,ward}=outcome
+  let {useful,projectile,ward,cameraTravel}=outcome
   if(projectile) projectile.practiceToken=token
   if(ward) p.wardPractice=token
   useful = finishGiftEffect(g,id) || useful
@@ -220,6 +226,11 @@ export function castGift(g,id,heavy=false){
       drain: 'cast',
     }[id],
   )
+  // Only a paid/accepted input release reaches here, including a heavy hold.
+  // The special earned rank release above never adds a camera event.
+  if(projectile)cameraTravel={x:projectile.vx,y:projectile.vy,z:projectile.vz}
+  const impulse=castCameraImpulse(id,{rank,heavy,yaw:p.yaw,pitch:p.pitch,travel:cameraTravel})
+  if(impulse)g.queueCameraImpulse(impulse)
   g.send('cast', id)
   if(useful)g.learn(token)
 }

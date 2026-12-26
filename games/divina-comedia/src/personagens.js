@@ -366,7 +366,12 @@ export function model(scene, a, m, i) {
     size,
   )
   shadow.rotation.x = -PI / 2 + (i.i === 4 ? 0.22 : 0)
-  const signal = a.glow(root, '#ff4617', 0, (m.beast ? 1.13 : 1.56) * size, 0.1, 2.7 * size)
+  // An enemy telegraph is a world-space cue. On the player, the same
+  // head-sized additive billboard can fill the entire nearby FP camera.
+  // Player hit feedback is camera impulse + existing health HUD, not a tint.
+  const signal = m.kind === 'player' ? null :
+    a.glow(root, '#ff4617', 0, (m.beast ? 1.13 : 1.56) * size, 0.1, 2.7 * size)
+  if (signal) signal.name = 'Sinal de combate'
   const frost = a.glow(root, '#60cdff', 0, size, 0, 3.5 * size)
   if (m.kind === 'player') root.name = 'Peregrino'
   const run = (t, speaking, talking, full = true) => {
@@ -401,7 +406,7 @@ export function model(scene, a, m, i) {
     body.position.y = (m.y || 0) + (m.support || 0) + (m.deck || 0) - tilt * tilt * 1.4
     const step = Math.sin(m.cycle) * Math.min(0.55, m.moving * 0.21)
     animate(t, Math.sin(PI * clamp(m.swing / 0.48, 0, 1)), step, speaking, talking, !full)
-    signal.visible = m.wind > 0 || m.hurt > 0
+    if (signal) signal.visible = m.wind > 0 || m.hurt > 0
     frost.visible = m.stun > 0
   }
   run.viewmodel = animate.viewmodel

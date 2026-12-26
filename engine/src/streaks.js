@@ -3,8 +3,9 @@ import * as T from 'three'
 // World-space, camera-facing capsules. A zero-length segment is a soft point.
 // Radius is in metres. Both endpoints use their own projected depth, so the
 // ribbon stays attached when its ends are at different distances.
-export function streakBatch(capacity) {
+export function streakBatch(capacity, {mode = 'additive'} = {}) {
   if (!Number.isInteger(capacity) || capacity < 1) throw new RangeError('capacity')
+  if (!['additive','alpha'].includes(mode)) throw new RangeError('streak blend mode')
   const geometry = new T.InstancedBufferGeometry()
   geometry.setAttribute(
     'position',
@@ -23,7 +24,7 @@ export function streakBatch(capacity) {
   const material = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: T.AdditiveBlending,
+    blending: mode === 'alpha' ? T.NormalBlending : T.AdditiveBlending,
     vertexShader: `
     attribute vec4 startRadius,endRadius,tint;
     varying vec4 shade;
@@ -60,7 +61,9 @@ export function streakBatch(capacity) {
       float rr=dot(offset,offset);
       float glow=pow(max(0.,1.-rr),3.);
       float core=exp(-32.*rr);
-      gl_FragColor=vec4(shade.rgb*(1.+core*.6),clamp(shade.a*(glow*.42+core),0.,1.));
+      ${mode === 'alpha'
+        ? 'gl_FragColor=vec4(shade.rgb,shade.a*sqrt(max(0.,1.-rr)));'
+        : 'gl_FragColor=vec4(shade.rgb*(1.+core*.6),clamp(shade.a*(glow*.42+core),0.,1.));'}
       #include <colorspace_fragment>
     }`,
   })

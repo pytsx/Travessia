@@ -97,15 +97,20 @@ export function environment({ surface = () => 'soil', capacity = 48, saved } = {
 
 // Both the sound source and the footprint consume the same contact event.
 export function footfallEvents({ walk = 0.46, run = 0.31, delay = 0.28, width = 0.118 } = {}) {
-  let side = 1, remaining = delay
-  return (body, dt, sprint, height) => {
+  let side = 1, remaining = delay, interval = delay, contacts = 0
+  const step = (body, dt, sprint, height) => {
     if (body.moving <= 1.4 || body.y || body.grounded === false) return
     remaining -= dt
     if (remaining > 0) return
-    remaining = sprint ? run : walk
+    remaining = interval = sprint ? run : walk
+    contacts++
     side *= -1
     const x = body.x + Math.cos(body.travel) * width * side
     const z = body.z + Math.sin(body.travel) * width * side
     return { type: 'step', at: { x, y: height(x, z), z }, yaw: body.travel, side }
   }
+  // Read-only phase of exactly the same contact clock that triggers sound
+  // and footprint. One 2π cycle per step; no separate visual ticker.
+  Object.defineProperty(step,'phase',{get:()=>2*Math.PI*(contacts+Math.max(0,Math.min(1,1-remaining/interval)))})
+  return step
 }
