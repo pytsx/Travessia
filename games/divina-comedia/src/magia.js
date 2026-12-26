@@ -351,6 +351,8 @@ export function magicEffects(scene, hero, quality, viewmodel) {
   }
   return {
     stats: batch.stats,
+    worldLight: light,
+    rebaseZ(offset) { for (const s of sparks) s.p.z+=offset; for(const p of pulses)p.p.z+=offset; for(const t of trail){t.outer.z+=offset;t.inner.z+=offset} nova.z+=offset;light.position.z+=offset },
     dispose() { overlayMagicLight?.removeFromParent(); if (overlay) {overlay.mesh.removeFromParent(); overlay.mesh.geometry.dispose(); overlay.mesh.material.dispose()} },
     reset() {
       for (const s of sparks) s.life = 0

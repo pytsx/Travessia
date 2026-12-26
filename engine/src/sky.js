@@ -73,6 +73,8 @@ export function atmosphereDome(
     swell: { value: 1 },
     waterLight: { value: 1 },
     cloudCover: { value: cover },
+    transitionMist: {value:0},
+    transitionTint: color(horizon),
   }
   const sky = new T.Mesh(
     // A single triangle at the far depth. Reconstruct the same world ray
@@ -94,12 +96,14 @@ export function atmosphereDome(
         atmosphere +
         `
  varying vec3 ray;
- void main(){gl_FragColor=vec4(heavens(normalize(ray)),1.);
+ uniform float transitionMist;uniform vec3 transitionTint;
+ void main(){gl_FragColor=vec4(mix(heavens(normalize(ray)),transitionTint,transitionMist),1.);
  #include <colorspace_fragment>
  }`,
     }),
   )
   sky.material.userData.sky = true
+  sky.material.userData.transitionMist = true
   sky.name = name
   sky.userData.excludeReflection = true
   sky.frustumCulled = false

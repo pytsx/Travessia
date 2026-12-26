@@ -30,9 +30,11 @@ export function characterWorld(field, {
   height = 1.8, maxStep = 0.28, snap = 0.16,
   acceleration = 9.81, jumpSpeed = 5.2,
   splitSupport = false,
+  streamedTerrain = false,
 } = {}) {
   const world = new R.World({ x: 0, y: -acceleration, z: 0 })
-  world.createCollider(rapierTerrain(field, extent, resolution))
+  if(!streamedTerrain) world.createCollider(rapierTerrain(field, extent, resolution))
+  const terrainParts=new Map()
   const offset = 0.015
   const controller = world.createCharacterController(offset)
   controller.enableAutostep(maxStep, 0.15, false)
@@ -43,6 +45,19 @@ export function characterWorld(field, {
   const probe = world.createCollider(R.ColliderDesc.capsule(height / 2 - radius, radius).setSensor(true))
   const objects = new Map(), contacts = new Map()
   let dirty = true, disposed = false
+  function addTerrain(id, vertices, indices) {
+    if(!streamedTerrain||disposed||terrainParts.has(id))throw new Error('Invalid streamed terrain add')
+    const collider=world.createCollider(R.ColliderDesc.trimesh(vertices,indices))
+    terrainParts.set(id,collider)
+    dirty=true
+  }
+  function removeTerrain(id) {
+    const collider=terrainParts.get(id)
+    if(!collider)return false
+    world.removeCollider(collider,false)
+    terrainParts.delete(id);dirty=true
+    return true
+  }
   function sync(solids, { retain = null } = {}) {
     const seen = new Set()
     for (const o of solids) {
@@ -91,6 +106,7 @@ export function characterWorld(field, {
   }
   function step(body, dt, { dx = body.vx * dt, dz = body.vz * dt, jump = false, onContact } = {}) {
     if (disposed || !(dt > 0)) return
+    if(dirty){world.step();dirty=false}
     const x = body.x, z = body.z
     const feet = field.height(x, z) + body.y + (splitSupport ? body.support || 0 : 0)
     const r = Math.min(height * 0.49, body.r)
@@ -144,7 +160,7 @@ export function characterWorld(field, {
     return !world.castRay(ray,1,true,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,probe,undefined,
       collider=>contacts.has(collider.handle)&&contacts.get(collider.handle)!==except)
   }
-  return { sync, step, clearSegment, dispose() {
+  return { sync, step, clearSegment, addTerrain, removeTerrain, get terrainCount(){return terrainParts.size}, dispose() {
     if (disposed) return
     disposed = true
     world.removeCharacterController(controller)

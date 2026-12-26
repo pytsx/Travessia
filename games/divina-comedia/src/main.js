@@ -30,6 +30,8 @@ for (const [k, src] of Object.entries({ cover, sky: skyURI, cast: castURI }))
 $('crest').innerHTML = crest
 $('expand').innerHTML = icon('expand')
 $('sigil').innerHTML = icon('soul')
+const bridgeMode = __TEST__ && new URLSearchParams(location.search).get('bridgePrototype') === '1'
+const campaignBridgeMode = __TEST__ && new URLSearchParams(location.search).get('campaignBridge') === '1' && !custom
 const testChapter = $('travessia-studio-start')?.textContent
 const studioChapter = testChapter == null ? -1 : Number(testChapter)
 const studioTest = Number.isInteger(studioChapter) && studioChapter >= 0 && studioChapter < regions.length
@@ -57,6 +59,7 @@ let game = null,
   paused = false,
   skipUntil = 0,
   lockOK = false
+let connectionIntro=null
 let caption = null,
   notice = 0,
   levelStart = 0,
@@ -162,7 +165,7 @@ function close() {
   clearControls()
 }
 function home() {
-  if (game) { game.save(); game.disposeMotion() }
+  if (game) { game.save(); view?.campaignBridge?.dispose();if(view)view.campaignBridge=null; if(view?.bridgePrototype){view.bridgePrototype.dispose();view.bridgePrototype=null;view.scene=null};game.disposeMotion() }
   game = null
   film = null
   paused = false
@@ -500,6 +503,7 @@ const items = [
   ['Opções', 'tune', () => options(home)],
   ['Créditos', 'book', credits],
 ]
+if (bridgeMode) items.splice(0,2,['Prévia · ponte contínua','compass',()=>begin(fresh('Dante · piloto',true))])
 if (studioTest) items.unshift(['Jogar capítulo', 'sword', () => {
   const data = fresh('Dante')
   data.chapter = studioChapter
@@ -721,12 +725,20 @@ function dispatch(type, data) {
     )
   }
   if (type === 'nova') view.burst(data)
-  if (type === 'save') saved = custom || studioTest ? true : save(data)
+  if (type === 'save') saved = custom || studioTest || bridgeMode ? true : save(data)
   if (type === 'toast') toast(data)
   if (type === 'say') say(data.line, data.face)
   if (type === 'dialog') dialogue(data)
   if (type === 'atlas') openAtlas()
+  if(type==='connection-arrival'){
+    toast('Aqueronte · atravesse o rio e procure Caronte')
+    // The original introduction plays in the live world, never teleports the camera.
+    say(game.region.scene[0],0)
+    connectionIntro={line:game.region.scene[1],at:game.time+recordings[game.region.scene[0]][2]}
+    return
+  }
   if (type === 'finish') {
+    if (view?.campaignBridge && game.i===0 && view.campaignBridge.begin()){audio.silence();caption=null;show('sub',false);return}
     if (game.i === 4 || game.i === 7) cinema(true)
     else game.advance()
   }
@@ -742,8 +754,8 @@ function dispatch(type, data) {
     button(
       'Retomar o capítulo',
       () => {
-        game.load(game.i)
-        game.save()
+        if(bridgeMode) {view.bridgePrototype.restore().then(()=>{close();show('hud');lock()}).catch(loadError)}
+        else {view?.campaignBridge?.dispose();if(view)view.campaignBridge=null;game.load(game.i);game.save()}
       },
       true,
     )
@@ -813,6 +825,7 @@ function loadError(e) {
 }
 async function buildLevel() {
   building = true
+  connectionIntro=null
   show('loading')
   paused = false
   close()
@@ -827,11 +840,18 @@ async function buildLevel() {
   show('hud', false)
   show('movie', false)
   audio.soundtrack(game.i >= 4 ? 2 : 0)
-  await game.prepareMotion()
-  const jobs = view.build(game, true)
-  if (jobs) await prepare(jobs)
-  if (studioTest) game.mode = 'play'
-  else if (!game.data.free) cinema()
+  if(bridgeMode) await (await import('./bridge-prototype.js')).buildBridgePrototype(view,game)
+  else {
+    view.campaignBridge?.dispose();view.campaignBridge=null
+    const connection = campaignBridgeMode && game.i===0 && !game.data.free ? await import('./campaign-bridge.js') : null
+    const prepared = connection?.prepareFirstLink(game)
+    await game.prepareMotion()
+    const jobs = view.build(game, true)
+    if (jobs) await prepare(jobs)
+    if(prepared){view.campaignBridge=await connection.attachFirstLink(view,game,prepared); const saved=connection.readFirstLink(game.data); if(saved&&view.campaignBridge.begin(saved)){show('hud');game.mode='play'}}
+    if (studioTest) game.mode = 'play'
+    else if (!game.data.free && !view.campaignBridge?.active) cinema()
+  }
   view.draw(0.016, film)
   if (view.display.probesEnabled) await view.display.loadProbes()
   requestAnimationFrame(() => {
@@ -1268,7 +1288,12 @@ const application = {
       step(dt) {
         const hp = game.p.hp,
           hit = game.p.hit
+        view.bridgePrototype?.update()
+        view.campaignBridge?.update()
         game.tick(dt, input)
+        if(connectionIntro&&game.i===1&&game.time>=connectionIntro.at){say(connectionIntro.line,0);connectionIntro=null}
+        view.bridgePrototype?.update()
+        view.campaignBridge?.update()
         if (game.p.hp < hp) pad.pulse(0.8, 175)
         else if (game.p.hit > hit) pad.pulse(0.35)
         return canPlay()

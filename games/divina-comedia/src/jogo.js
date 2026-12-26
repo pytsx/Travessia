@@ -103,6 +103,8 @@ export class Game {
   }
   load(i) {
     this.disposeMotion()
+    this.connection=null
+    this.connectionMouth=null
     this.pendingStrike=null
     this.effects = createCombat(this, gameSpec.combat)
     const s = this.data
@@ -263,10 +265,10 @@ export class Game {
     return this.mission.itemsDone && !this.mission.duel
   }
   get target() {
-    return this.data.free ? null : this.mission.target
+    return this.connection?.active ? this.connection.target : this.data.free ? null : this.mission.target
   }
   get goal() {
-    return this.data.free ? 'Exploração livre' : this.mission.label
+    return this.connection?.active ? this.connection.goal : this.data.free ? 'Exploração livre' : this.mission.label
   }
   improve(id) {
     if (!this.book.improve(id)) return false
@@ -339,6 +341,7 @@ export class Game {
     this.storeProps()
   }
   save() {
+    this.connection?.recordCheckpoint()
     this.storeProps()
     this.send('save', this.data)
   }
@@ -354,7 +357,7 @@ export class Game {
       ...this.friends,
       ...(this.star.taken ? [] : [this.star]),
       ...this.items.filter((it) => !it.taken),
-      exit,
+      ...(this.connection?.active ? [] : [exit]),
     ].filter((o) => dist(p, o) < (o === exit ? 3.15 : 2.9))
     const t = this.target
     const o = focus(p, options, {
@@ -684,6 +687,7 @@ export class Game {
       this.fx('burst', 0.43, 1.37)
       if (player) this.data.kills++
       else this.data.assists++
+      this.connection?.onDefeat(m)
       if (this.data.free || m.boss) this.level.dead.push(m.id)
       this.p.energy = 100
       this.effects.apply('restore', this.p, this.time, { amount: 9 }, m)

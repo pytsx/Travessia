@@ -144,7 +144,7 @@ export function makeLevel(scene, a, game, quality) {
     }
   }
   const flicker = braziers(scene, fires, flame)
-  skyline(scene, game, fog, flame)
+  const city=skyline(scene, game, fog, flame)
   const door = group(env, 0, ground(game.field, 0, exit.z), exit.z)
   if (i === 1 || i === 5 || i === 7) {
     for (const s of [-1, 1]) col(group(door, 2.96 * s, 0, 0), i === 7 ? 3.8 : 5.35, 0.77)
@@ -209,7 +209,8 @@ export function makeLevel(scene, a, game, quality) {
       r,
       0.6,
     )
-    rings.push(hoop)
+    if (game.connectionMouth !== -1) rings.push(hoop)
+    else hoop.visible = false
   }
   if ([0, 1, 2, 4, 5].includes(i)) {
     for (let k = 0; k < 40; k++) {
@@ -489,6 +490,20 @@ export function makeLevel(scene, a, game, quality) {
     dust.opacity = 1 - climate.rain
     particles.visible = dust.opacity > 0.01
     sky.tint(climate)
+    const mist = animate.connectionFog ?? 0
+    if (mist > 0) {
+      const neutral = new T.Color(0x37434a)
+      scene.fog.color.lerp(neutral, mist)
+      scene.fog.density = T.MathUtils.lerp(scene.fog.density,.145,mist)
+      for (const key of ["pole","horizon","glow","cloudDark","cloudLight"]) sky.uniforms[key].value.lerp(neutral,mist)
+      sky.uniforms.night.value *= 1-mist
+      for (const ridge of sky.ridges) {ridge.material.opacity*=1-mist;ridge.visible=ridge.material.opacity>.005}
+      sunRig.sun.color.lerp(neutral,mist*.8)
+      sunRig.hemisphere.color.lerp(neutral,mist*.65)
+    }
+    sky.uniforms.transitionMist.value=mist
+    sky.uniforms.transitionTint.value.copy(scene.fog.color)
+    city?.mist(mist,scene.fog.color)
     sunRig.update(t)
     for (const ridge of sky.ridges) if (ridge.visible) ridge.userData.cull(camera)
     if (moored) {
@@ -512,11 +527,12 @@ export function makeLevel(scene, a, game, quality) {
     }
     glow.position.copy(camera.position)
     glow.position.y -= 0.42
-    flicker(t)
+    const transitionDensity=scene.fog.density*mist
+    flicker(t,transitionDensity)
     for (const f of fires) {
       f.dist = (camera.position.x - f.x) ** 2 + (camera.position.z - f.z) ** 2
       f.intensity = 0.67 + Math.sin(t * 9 + f.x) * 0.115 + Math.sin(t * 21 + f.z) * 0.082
-      f.halo.material.opacity = 0.64 + 0.28 * f.intensity
+      f.halo.material.opacity = (0.64 + 0.28 * f.intensity)*Math.exp(-transitionDensity*transitionDensity*f.dist)
     }
     const sorted = fires.sort((a, b) => a.dist - b.dist)
     lights.forEach((l, j) => {

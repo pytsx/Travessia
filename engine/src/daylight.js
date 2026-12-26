@@ -126,12 +126,17 @@ function medium(uniforms, quality, beam) {
   return quad
 }
 
-function hook(mat, uniforms, high, beam) {
+// Material hooks follow the active daylight rig, not the scene that first
+// rendered an actor. A resident actor can cross between streaming stages.
+const materialDaylight = new WeakMap()
+let daylightIdentity = 0
+
+function hook(mat, uniforms, high, beam, identity) {
   const prior = mat.onBeforeCompile,
     oldKey = mat.customProgramCacheKey,
     key = oldKey.call(mat)
   const interpolate = mat.userData.vertexDaylight && !high
-  mat.customProgramCacheKey = () => key + '-daylight-' + high + !!beam + !!interpolate
+  mat.customProgramCacheKey = () => key + '-daylight-' + identity + '-' + high + !!beam + !!interpolate
   mat.onBeforeCompile = function (shader, renderer) {
     prior.call(this, shader, renderer)
     Object.assign(shader.uniforms, uniforms)
@@ -142,7 +147,7 @@ function hook(mat, uniforms, high, beam) {
         aerial +
         shader.fragmentShader.replace(
           '#include <colorspace_fragment>',
-          'gl_FragColor.rgb+=airlight(solarRange);\n#include <colorspace_fragment>',
+          (mat.userData.transitionMist?'gl_FragColor.rgb+=(1.-transitionMist)*airlight(solarRange);':'gl_FragColor.rgb+=airlight(solarRange);')+'\n#include <colorspace_fragment>',
         )
       return
     }
@@ -382,6 +387,7 @@ export function daylight(
       beamSpread: { value: beam.spread },
       beamPower: { value: beam.power },
     })
+  const identity=++daylightIdentity
   const quad = medium(uniforms, quality, beam)
   const patched = new Map(),
     masked = new Map(),
@@ -404,9 +410,11 @@ export function daylight(
         mat.userData.water ||
         mat.userData.sky)
     ) {
-      const restore = hook(mat, uniforms, quality === 2, beam)
+      materialDaylight.get(mat)?.()
+      const restore = hook(mat, uniforms, quality === 2, beam, identity)
       const release = () => {
         mat.removeEventListener('dispose', release)
+        if(materialDaylight.get(mat)===release)materialDaylight.delete(mat)
         restore()
         patched.delete(mat)
         masked.get(mat)?.dispose()
@@ -414,6 +422,7 @@ export function daylight(
       }
       mat.addEventListener('dispose', release)
       patched.set(mat, release)
+      materialDaylight.set(mat,release)
     }
   }
   const frustum = shadow.getFrustum()
@@ -493,6 +502,7 @@ export function daylight(
     map,
     fog,
     uniforms,
+    bindMaterial:bind,
     get captures() {
       return frames
     },
