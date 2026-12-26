@@ -1,5 +1,5 @@
 import { Duel } from './duelo.js'
-import { angle, dist, move, turn } from './mundo.js'
+import { angle, dist, turn } from './mundo.js'
 
 // Original personifications of the trials, separate from the speaking cast.
 export const guardians = {
@@ -151,7 +151,8 @@ export class Guardian extends Duel {
     if (this.run) {
       const run = this.run,
         step = Math.min(dt, run.left)
-      move(g.field, g.obstacles, b, run.dx * step * 18, run.dz * step * 18)
+      b.x+=run.dx*step*18
+      b.z+=run.dz*step*18
       b.moving = 18
       b.cycle += step * 14
       if (!run.hit && dist(p, b) < 1.75 && g.canSee(b, p)) {

@@ -52,29 +52,3 @@ export function approachPoint(body, goal, distance) {
 export function humanoidBody({ x = 0, y = 0, z = 0, yaw = 0, r = 0.36 } = {}) {
   return { x, y, z, yaw, r, moving: 0, vx: 0, vy: 0, vz: 0, items: heldItems() }
 }
-
-// Feed the measured contact-constrained motion to the same gait used by the rig.
-export function moveHumanoid(body, forward, strafe, speed, dt, occupied) {
-  const x = body.x,
-    z = body.z
-  const sin = Math.sin(body.yaw),
-    cos = Math.cos(body.yaw)
-  const distance = (speed * dt) / Math.max(1, Math.hypot(forward, strafe))
-  slide(
-    body,
-    distance * (forward * sin - strafe * cos),
-    distance * (forward * cos + strafe * sin),
-    occupied,
-  )
-  body.vx = (body.x - x) / dt
-  body.vz = (body.z - z) / dt
-  body.moving = Math.hypot(body.vx, body.vz)
-  if (body.moving > 0) body.travel = Math.atan2(body.vx, body.vz)
-}
-
-export function followHumanoid(body, goal, speed, dt, occupied) {
-  const distance = dist(body, goal)
-  if (distance > 0) body.yaw = Math.atan2(goal.x - body.x, goal.z - body.z)
-  moveHumanoid(body, 1, 0, Math.min(speed, distance / dt), dt, occupied)
-  return dist(body, goal) < 1e-6
-}

@@ -70,7 +70,13 @@ export function relief(i, seed) {
       ease((Math.abs(z - crossing) - 5.4) / 2.25) *
       (1 - ease((Math.abs(z - crossing) - 8) / 5)) *
       (1 - ease((Math.abs(x) - 2.3) / 4))
-    return mix(h, 0.89, abut)
+    // Spread the Purgatory ascent beyond the bridge abutment. The old
+    // bank rose 1.5 m per horizontal metre, past the capsule slope limit.
+    const rampHeight = mix(h,0.89,abut)
+    if (i !== 4 || z >= crossing-8) return rampHeight
+    const distance = crossing-8-z
+    return mix(rampHeight, Math.min(rampHeight,0.89+distance*0.69),
+      1-ease((Math.abs(x)-4)/8))
   }
   const { heights, height: bed, foundation } = terrainGrid(extent, resolution, sample)
   function depth(x, z) {

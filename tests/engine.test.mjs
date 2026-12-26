@@ -165,7 +165,7 @@ for (const id of ['titanic', 'divina-comedia']) {
     for (const file of [
       'humano-f.gz',
       'humano-m.gz',
-      'anatomia.json',
+      ...(id === 'titanic' ? [] : ['mocap.gz']),
       'rostos.webp',
       id === 'titanic' ? 'water-motion.gz' : 'movimentos.gz',
     ])

@@ -10,11 +10,8 @@ import {
   awareness,
   observe,
   steer,
-  gravity,
-  adjustElevation,
   locomotion,
   humanoidBody,
-  supportHeight,
   terrainPace,
   focus,
   Mount,
@@ -38,7 +35,6 @@ import {
   stars,
   exit,
   ground,
-  move,
   dist,
   angle,
   turn,
@@ -81,6 +77,9 @@ export class Game {
   async prepareMotion() {
     await prepareCharacters()
     this.disposeMotion()
+    this.createMotion()
+  }
+  createMotion() {
     this.character = characterWorld(this.field, {
       extent: 72, resolution: 288, bounds: { x: 56, z: 56 },
       maxStep: 0.42, acceleration: 16, jumpSpeed: 5.9, splitSupport: true,
@@ -323,7 +322,7 @@ export class Game {
     this.fx(type === 'ignite' ? 'burst' : 'clash', 0.54, 0.73, o, 'wood')
     if (!o.strength) this.breakCrate()
     else {
-      if (type === 'push') indexObstacles(this.obstacles)
+      if (type === 'push') { indexObstacles(this.obstacles); this.motionSolids=undefined }
       this.storeProps()
     }
   }
@@ -838,24 +837,37 @@ export class Game {
     speed *= this.field.pace(a.x, a.z)
     const fromX = a.x,
       fromZ = a.z
-    move(
-      this.field,
-      this.obstacles,
-      a,
-      Math.sin(heading) * speed * dt,
-      -Math.cos(heading) * speed * dt,
-    )
-    adjustElevation(a, this.field, fromX, fromZ)
+    a.x += Math.sin(heading)*speed*dt
+    a.z -= Math.cos(heading)*speed*dt
     a.moving = Math.min(speed, Math.hypot(a.x - fromX, a.z - fromZ) / dt)
     a.travel = Math.atan2(a.x - fromX, fromZ - a.z)
     a.cycle += a.moving * dt * 2.95
   }
   ai(dt) {
+    if (!this.character) this.createMotion()
+    this.syncMotion()
+    const agents = this.friends.concat(this.mobs)
+    for (const a of agents) {
+      a.startX = a.x
+      a.startZ = a.z
+    }
+    this.intentions(dt)
+    for (const a of agents) {
+      if (a.hp <= 0) continue
+      const dx = a.x - a.startX, dz = a.z - a.startZ
+      // A guide recalled across the map teleports, never sweeps through walls.
+      const recall = a.kind === 'friend' && Math.hypot(dx,dz)>8
+      if (!recall) { a.x = a.startX; a.z = a.startZ }
+      else { a.y = a.vy = a.support = 0 }
+      this.character.step(a, dt, { dx: recall?0:dx, dz: recall?0:dz })
+    }
+  }
+  intentions(dt) {
     const p = this.p,
       g = this.guide
     for (let j = 0; j < this.friends.length + this.mobs.length; j++) {
       const a = j < this.friends.length ? this.friends[j] : this.mobs[j - this.friends.length]
-      gravity(a, dt, 16)
+
       a.moving = 0
       a.age += dt
       a.wait -= dt
@@ -868,12 +880,8 @@ export class Game {
       }
       a.duel?.tick(this, a, dt)
       const flow = this.field.drift(a, this.time, dt, this.climate.state.swell)
-      if (flow.dx || flow.dz) {
-        const fromX = a.x,
-          fromZ = a.z
-        move(this.field, this.obstacles, a, flow.dx, flow.dz)
-        adjustElevation(a, this.field, fromX, fromZ)
-      }
+      a.x += flow.dx
+      a.z += flow.dz
       if (a.push) shove(this, a, dt)
       if (a.pulling > 0) pullStep(this, a, dt)
       if (a.duel?.cast || a.duel?.run) continue
@@ -899,7 +907,7 @@ export class Game {
           if (d > 12) {
             a.x = side.x
             a.z = side.z
-            move(this.field, this.obstacles, a, 0, 0)
+
           } else this.walk(a, side, Math.min(6.5, 1.9 + d * 0.58), dt)
         }
         a.heal -= dt
@@ -1000,14 +1008,11 @@ export class Game {
         if (b === a || b.hp <= 0) continue
         const gap = dist(a, b),
           r = a.r + b.r + 0.19
-        if (gap < r)
-          move(
-            this.field,
-            this.obstacles,
-            a,
-            (((a.x - b.x) * (r - gap)) / (gap || 1)) * 0.4,
-            (((a.z - b.z) * (r - gap)) / (gap || 1)) * 0.4,
-          )
+        if (gap < r) {
+          const k = 0.4*(r-gap)/(gap||1)
+          a.x += (a.x-b.x)*k
+          a.z += (a.z-b.z)*k
+        }
       }
     }
   }
@@ -1105,9 +1110,10 @@ export class Game {
     )
     p.energy = clamp(p.energy + dt * (sprint ? -10 : guarding ? 2 : 21), 0, 100)
     p.mana = Math.min(100, p.mana + dt * 6.7)
-    if (!this.character) gravity(p, dt, 16)
+    if (!this.character) this.createMotion()
     const dx = p.dash > 0 ? p.dx * 23 : p.vx,
       dz = p.dash > 0 ? p.dz * 23 : p.vz
+    const startX=p.x,startZ=p.z
     if (p.push) shove(this, p, dt)
     const flow = this.field.drift(p, this.time, dt, this.climate.state.swell)
     const fromX = p.x,
@@ -1115,16 +1121,10 @@ export class Game {
 
     const mx = (dx + (this.i === 2 ? Math.sin(this.time * 1.34) * 1.42 : 0)) * dt + flow.dx,
       mz = dz * dt + flow.dz
-    if (this.character) {
-      this.syncMotion()
-      this.character.step(p, dt, { dx: mx, dz: mz })
-    } else {
-      move(this.field, this.obstacles, p, mx, mz)
-      adjustElevation(p, this.field, fromX, fromZ)
-      p.support = supportHeight(this.obstacles, p, p.stepHeight)
-      p.moving = Math.hypot(p.x - fromX, p.z - fromZ) / dt
-      p.travel = Math.atan2(p.x - fromX, fromZ - p.z)
-    }
+    this.syncMotion()
+    p.x=startX
+    p.z=startZ
+    this.character.step(p, dt, { dx: mx+fromX-startX, dz: mz+fromZ-startZ })
     p.cycle += Math.min(p.moving, 7) * dt * 2.36
     if (p.moving > 1.4 && !p.y && (this.step -= dt) <= 0) {
       this.foot *= -1

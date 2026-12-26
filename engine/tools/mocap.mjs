@@ -1,5 +1,5 @@
 // Offline retargeting from the CMU public motion database (see license).
-// Four clips from observed gait/jump windows, 30 Hz, in-place root translation.
+// Directional clips from observed gait/jump windows, 30 Hz, in-place root translation.
 import * as T from 'three'
 import { BVHLoader } from 'three/addons/loaders/BVHLoader.js'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -35,6 +35,9 @@ const fingers = original.idle[1].filter(([name]) => /^(index|middle|ring|pinky|t
 for (const [id,file,start,end,loop,flight] of [
   ['walk','35_01',1.12,2.22,true,false],
   ['run','35_17',0.20,0.98,true,false],
+  ['back','41_02',6.14,7.36,true,false],
+  ['right','41_02',3.97,5.12,true,false],
+  ['left','41_02',3.97,5.12,true,false],
   ['jump','16_05',1.08,1.60,false,true],
   ['land','16_05',1.60,2.02,false,false],
 ]) {
@@ -52,7 +55,7 @@ for (const [id,file,start,end,loop,flight] of [
   sample(end)
   const finish=root.position.clone()
   const heading=Math.atan2(finish.x-begin.x,finish.z-begin.z)
-  const facing=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),-heading)
+  const facing=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),-heading + (id === "back" ? Math.PI : file === "41_02" ? -Math.PI/2 : 0))
   const n=Math.ceil((end-start)*30)
   const times=Array.from({length:n+1},(_,i)=>rounded(i*(end-start)/n))
   const qs=targets.map(()=>[])
@@ -70,12 +73,14 @@ for (const [id,file,start,end,loop,flight] of [
     const worlds=[]
     targets.forEach((bone,j)=>{
       const parent=rig[j][1]
-      const name=jointMap[bone.name]
+      const name=jointMap[id==='left'?bone.name.replace(/_([lr])$/,(_,side)=>side==='l'?'_r':'_l'):bone.name]
       let world
       if(name) {
         // Apply the observed world-space change from the calibration T pose.
         world=source.get(name).getWorldQuaternion(new T.Quaternion())
-          .multiply(rest.get(name)).premultiply(facing).multiply(targetRest[j])
+          .multiply(rest.get(name)).premultiply(facing)
+        if(id==='left') { world.y*=-1; world.z*=-1 }
+        world.multiply(targetRest[j])
       } else {
         const bind=new T.Quaternion().fromArray(rig[j][3])
         world=parent>=0?worlds[parent].clone().multiply(bind):bind

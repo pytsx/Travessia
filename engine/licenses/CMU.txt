@@ -8,3 +8,4 @@ Source files (same revision): data/035/35_01.bvh (walk), data/035/35_17.bvh
 Travessia retargets the mocap to the shared humanoid skeleton, removes world
 translation, trims cycles, and resamples clips at 30 Hz. Other existing
 animation clips, e.g. swimming and interaction, remain from Quaternius.
+Directional locomotion: data/041/41_02.bvh, backward and lateral steps. The opposite sidestep is reflected with left/right joint exchange.

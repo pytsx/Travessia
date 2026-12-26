@@ -26,6 +26,7 @@ export class Gait {
     const speed = Math.max(0, body.moving || 0) / scale
     const travel = body.travel ?? heading
     const delta = turn(heading, travel)
+    this.delta = delta
     const old = this.speed
     const blend = 1 - Math.exp(-dt * 13)
     this.speed = mix(old, speed, blend)
@@ -41,7 +42,7 @@ export class Gait {
     const length = this.length
     const step =
       reset || body.grounded === false ? 0 : distance || (body.travel == null ? speed * dt : 0)
-    if (step) this.phase = (this.phase + 1 + (this.direction * step) / length) % 1
+    if (step) this.phase = (this.phase + 1 + step / (this.matchedLength || length)) % 1
     const accel = dt > 0 ? (this.speed - old) / dt : 0
     const angular = reset || !dt ? 0 : turn(this.heading, heading) / dt
     // Release the idle anchors progressively when turning in place so
@@ -49,7 +50,7 @@ export class Gait {
     this.pivot = reset
       ? 0
       : mix(this.pivot, smooth(Math.abs(angular), 0.08, 1.8), 1 - Math.exp(-dt * 26))
-    const load = Math.sin((this.phase + 0.065) * tau) * this.move
+    const load = (this.contact(0) - this.contact(1)) * this.move
     this.shift = mix(this.shift, 0.023 * load, blend)
     this.lean = mix(
       this.lean,

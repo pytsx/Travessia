@@ -1,3 +1,4 @@
+import './test-physics.mjs'
 // Same 600 steps and input on both versions. Budget for 8 floating colliders
 // and swept projectile tests: +15 µs/step at p50 and +30 µs/step at p95.
 import { Game } from '../games/divina-comedia/src/jogo.js'

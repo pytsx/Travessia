@@ -42,7 +42,7 @@ export function characterWorld(field, {
   const probe = world.createCollider(R.ColliderDesc.capsule(height / 2 - 0.36, 0.36).setSensor(true))
   const objects = new Map(), contacts = new Map()
   let dirty = true, disposed = false
-  function sync(solids) {
+  function sync(solids, { retain = null } = {}) {
     const seen = new Set()
     for (const o of solids) {
       const id = o.id ?? o
@@ -76,7 +76,7 @@ export function characterWorld(field, {
       dirty = true
     }
     for (const [id, old] of objects)
-      if (!seen.has(id)) {
+      if (!seen.has(id) && !retain?.has(id)) {
         contacts.delete(old.collider.handle)
         world.removeCollider(old.collider, false)
         objects.delete(id)
@@ -115,6 +115,12 @@ export function characterWorld(field, {
           onContact(id, -c.normal1.x * speed, -c.normal1.z * speed)
         }
       }
+    }
+    // Ignore sub-10-micrometre lateral drift from f32 ground contacts.
+    // Preserve the requested heading only when the solver found no wall.
+    if (Math.abs(m.x-dx)<1e-5 && Math.abs(m.z-dz)<1e-5) {
+      m.x=dx
+      m.z=dz
     }
     body.x = clamp(x + m.x, -bounds.x + r, bounds.x - r)
     body.z = clamp(z + m.z, -bounds.z + r, bounds.z - r)

@@ -197,8 +197,8 @@ test('A guarda sobe e desce gradualmente sem puxar as mãos para a posição da 
   assert.ok(hand().distanceTo(ready) < 0.05)
 })
 
-test('Doze movimentos, dois corpos e pesos normalizados', () => {
-  assert.equal(Object.keys(data.clips).length, 12)
+test('Quinze movimentos, dois corpos e pesos normalizados', () => {
+  assert.equal(Object.keys(data.clips).length, 15)
   for (const rig of [data.man, data.woman]) {
     assert.equal(rig.rig.length, 65)
     assert.ok(rig.joints.every((n) => n >= 0 && n < 65))

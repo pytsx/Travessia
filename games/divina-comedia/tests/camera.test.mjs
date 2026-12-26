@@ -29,6 +29,8 @@ test('Peregrino e guia sob a mesma gravidade, com pouso no relevo', () => {
 
 test('W após três voltas completas segue o rumo do jogador, inclusive perto de ±180°', () => {
   const g = new Game(fresh('Nina', true))
+  // Isolate heading precision from physical deflection on a sloped triangle.
+  g.field = {...g.field, height:()=>0}
   const { x, z } = g.p
   for (const angle of [
     -Math.PI - 0.001,

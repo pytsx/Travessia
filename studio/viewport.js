@@ -3,7 +3,6 @@ import { Display, streakBatch } from '@travessia/engine/graphics'
 import {
   actors,
   fittedOutfit,
-  clipMixer,
   eyeDrawRange,
   humanRig,
   humanFeatures,
@@ -12,7 +11,7 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { sweepCamera, turn } from '@travessia/engine'
+import { sweepCamera } from '@travessia/engine'
 import { extent } from './world.js'
 
 const colors = { block: 0x8aa6b9, ball: 0xf6bd66, target: 0xf0745c, platform: 0x7d9e9a }
@@ -134,7 +133,7 @@ export function viewport(canvas, assets) {
     objects.remove(visual.root)
     for (const disposable of visual.owned) disposable.dispose()
   }
-  function put(e, foundation) {
+  function put(e, foundation, field) {
     const root = new T.Group()
     const owned = []
     let animate
@@ -142,9 +141,13 @@ export function viewport(canvas, assets) {
       const rig = humanRig(root, actorData.man)
       dressed(rig, owned, false)
       makeHead(rig, owned)
-      const mixer = clipMixer(rig.root, { idle: actorData.clips.idle })
-      animate = (time) => mixer.pose({ idle: 1 }, time)
-      animate(0)
+      const motion=landMotion(rig,actorData.clips,(x,z)=>field.height(x,z)+e.y)
+      const actor={x:e.x,z:e.z,yaw:e.yaw*Math.PI/180,moving:0,grounded:true}
+      let previous=0
+      animate=(time)=>{
+        motion.pose(Math.min(0.1,Math.max(0,time-previous)),time,actor)
+        previous=time
+      }
     } else if (e.kind === 'glb') root.add(clone(assets.get(e.asset).model))
     else {
       const material = new T.MeshStandardMaterial({ color: colors[e.kind], roughness: 0.76 })
@@ -236,7 +239,7 @@ export function viewport(canvas, assets) {
       terrain.material.uniforms.contour.value = Number(doc.relief === 'hills')
       for (const visual of visuals.values()) removeObj(visual)
       visuals.clear()
-      for (const e of doc.entities) put(e, foundations.get(e.id))
+      for (const e of doc.entities) put(e, foundations.get(e.id), field)
     },
     select(id) {
       selected = id
@@ -275,15 +278,7 @@ export function viewport(canvas, assets) {
         const dt = Math.max(0, time - player.lastTime)
         player.supports = sim.colliders()
         terrain.material.uniforms.contact.value.set(body.x, body.z, 0.65 / (1 + Math.max(0, body.y) * 3))
-        const delta = turn(body.yaw, body.travel ?? body.yaw)
-        const offset =
-          third && body.moving > 0.1
-            ? Math.abs(delta) > Math.PI * 0.65
-              ? delta - Math.sign(delta) * Math.PI
-              : delta
-            : 0
-        player.offset = ((player.offset || 0) - offset) * Math.exp(-dt * 13) + offset
-        body.facing = body.yaw + player.offset
+        body.facing = body.yaw
         root.rotation.y = Math.PI - body.facing
         playerEye.set(body.x, ground + body.y + 1.65, body.z)
         cam.position.copy(playerEye)
