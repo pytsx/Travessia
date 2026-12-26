@@ -8,7 +8,7 @@ const empty = []
 // All angles are world-space headings (+X from -Z). The controlled body is
 // read-only. Only a collision-free return to the desired distance is damped.
 export function followCamera(camera, profile) {
-  const offset = new T.Vector3(), target = new T.Vector3()
+  const offset = new T.Vector3(), target = new T.Vector3(), aimAnchor = new T.Vector3()
   const impactVector = new T.Vector3(), localImpact = new T.Vector3()
   const impactRotation = new T.Quaternion(), impactEuler = new T.Euler(0, 0, 0, 'YXZ')
   const inverse = new T.Quaternion()
@@ -33,6 +33,11 @@ export function followCamera(camera, profile) {
     const angle = clamp(pitch, -1.49, 1.49) + hit
     camera.position.set(body.x, eyeHeight + sway + hit, body.z)
     camera.rotation.set(angle, -yaw, roll + hit + sway * 0.12, 'YXZ')
+    // For gameplay-authored temporary heading changes, preserve the existing
+    // sight convergence even after a collision-swept presentation offset.
+    if(impact?.aimLock && aimDistance!=null)
+      aimAnchor.set(Math.sin(yaw)*Math.cos(angle),Math.sin(angle),-Math.cos(yaw)*Math.cos(angle))
+        .multiplyScalar(aimDistance).add(target.set(body.x,eye,body.z))
     let external = false
     if (third) {
       offset.set(shoulder, elevation, distance)
@@ -78,10 +83,14 @@ export function followCamera(camera, profile) {
     }
     // Present the absorbed hit *after* normal boom/aim/seat placement.
     // Never write the controlled actor or feed this rotation back into aim.
+    let aimingRoll=0
     if (motion && impact && !frame) {
       impactVector.set(impact.x, impact.y, impact.z)
       if (impactVector.lengthSq() > 0) {
-        localImpact.copy(impactVector).applyQuaternion(inverse.copy(camera.quaternion).invert())
+        const rotation=impact.rotation
+        if(rotation)localImpact.set(rotation.x,rotation.y,rotation.z)
+        else localImpact.copy(impactVector)
+        localImpact.applyQuaternion(inverse.copy(camera.quaternion).invert())
         impactVector.multiplyScalar(impact.maxTranslation)
         const base = { x: camera.position.x, z: camera.position.z }
         let safe = sweepCamera(base, camera.position.y, obstacles, height, impactVector.x, impactVector.y, impactVector.z)
@@ -96,10 +105,21 @@ export function followCamera(camera, profile) {
         // rolls toward the displacement. Coefficients keep the angular norm
         // <= maxRotation and work with pitch/free-look/third-person yaw.
         const r = impact.maxRotation
-        impactEuler.set((localImpact.z * .75 + localImpact.y * .25) * r,
-          -localImpact.x * .55 * r, -localImpact.x * .55 * r, 'YXZ')
-        camera.quaternion.multiply(impactRotation.setFromEuler(impactEuler))
+        if(impact.aimLock&&aimDistance!=null){
+          aimingRoll=-localImpact.x*.55*r+(impact.roll??0)
+        }else{
+          impactEuler.set((localImpact.z * .75 + localImpact.y * .25) * r,
+            -localImpact.x * .55 * r, -localImpact.x * .55 * r, 'YXZ')
+          camera.quaternion.multiply(impactRotation.setFromEuler(impactEuler))
+        }
       }
+    }
+    // The effective aiming condition is gameplay, even in reduced motion.
+    // Converge after every permitted displacement, including zero or an
+    // opposing impulse, and add only roll (no second cosmetic yaw/pitch).
+    if(impact?.aimLock&&aimDistance!=null&&!frame){
+      camera.lookAt(aimAnchor)
+      if(motion&&aimingRoll)camera.quaternion.multiply(impactRotation.setFromEuler(impactEuler.set(0,0,aimingRoll,'YXZ')))
     }
     const desired = clamp(fov - zoom * (profile.zoom ?? 0), 1, 179)
     if (Math.abs(camera.fov - desired) > 0.01) {
