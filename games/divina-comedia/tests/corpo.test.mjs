@@ -214,6 +214,45 @@ test('Coreografia de apresentação: repouso, item, conjuração, defesa, passad
   assert.deepEqual(project('l').toArray(),before)
   view.dispose()
 })
+test('Porte na caminhada acompanha deslocamento, aceleração, curva e parada reais',()=>{
+  const a=actor(0,{i:0,height:()=>0},true)
+  a.equipSword()
+  const v=a.createViewmodel()
+  v.resize(16/9)
+  const dt=1/60
+  const q=()=>v.bones.hand_r.getWorldPosition(new T.Vector3())
+  const blade=v.root.getObjectByName('Espada do peregrino')
+  const visible=(point)=>Math.abs(point.x)<1&&Math.abs(point.y)<1&&Math.abs(point.z)<1
+  const viewBladeCenter=()=>Array.from({length:17},(_,k)=>blade.localToWorld(new T.Vector3(0,-.134+k*1.174/16,0)).project(v.camera)).some(p=>visible(p)&&Math.abs(p.x)<.25&&Math.abs(p.y)<.25)
+  Object.assign(a.m,{equipped:'sword',yaw:0,pitch:0,moving:0})
+  for(let j=0;j<90;j++)a.run(dt,false,true)
+  const idle=q()
+  let path=0,center=0,seen=0,minY=Infinity,maxY=-Infinity
+  for(let j=0;j<180;j++){
+    Object.assign(a.m,{moving:4.75,z:a.m.z-4.75*dt})
+    const old=q()
+    a.run(dt,false,true)
+    const next=q()
+    if(j>60){
+      path+=old.distanceTo(next)
+      const p=next.clone().project(v.camera)
+      if(visible(p))seen++
+      minY=Math.min(minY,next.y);maxY=Math.max(maxY,next.y)
+      if(viewBladeCenter())center++
+    }
+  }
+  console.log('walk path',path,'visible frames',seen,'center',center,'world y range',maxY-minY)
+  assert.ok(path>.35 && maxY-minY>.025,'hand must follow locomotion')
+  assert.ok(seen>45&&seen<115,'walking hand enters and leaves naturally')
+  assert.equal(center,0,'blade cannot dominate reticle')
+  const before=q()
+  for(let i=0;i<10;i++){a.m.yaw+=(Math.PI/2)/10;a.m.x+=4.75*dt;a.run(dt,false,true)}
+  assert.ok(before.distanceTo(q())>.025)
+  a.m.moving=0
+  for(let i=0;i<120;i++)a.run(dt,false,true)
+  assert.ok(q().distanceTo(idle)<.12,'returns to relaxed rest')
+  v.dispose()
+})
 test('Mão em repouso mantém falanges estáveis sem reiniciar o clipe', () => {
   const a=actor(0,{i:0,height:()=>0},true)
   const view=a.createViewmodel()

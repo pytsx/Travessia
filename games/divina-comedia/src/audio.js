@@ -30,6 +30,8 @@ export class AudioDirector {
     this.token = 0
     this.clips = {}
     this.played = { dynamic: 0, recorded: 0 }
+    // Diagnostic metadata contains only lifecycle state and numeric request IDs.
+    this.synthesis = { worker: 'idle', requested: 0, received: 0, stale: 0, failed: 0, lastRequest: null, lastResponse: null }
     this.tracks = [theme, combat, sky].map((src) => {
       const audio = new Audio(src)
       audio.loop = true
@@ -55,22 +57,61 @@ export class AudioDirector {
         this.clips[id] = c.decodeAudioData(raw.buffer)
       }
       const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }))
-      this.worker = new Worker(url)
-      this.worker.postMessage({ init: document.querySelector('#neural').textContent })
+      this.synthesis.worker = 'initializing'
+      let objectURL = url
+      const releaseURL = () => {
+        if (objectURL) URL.revokeObjectURL(objectURL)
+        objectURL = null
+      }
+      const workerFailure = (stage, error) => {
+        releaseURL()
+        this.synthesis.worker = stage
+        this.synthesis.failed++
+        // An unavailable synthesizer must not stop an unrelated recording.
+        if (this.synthesis.lastRequest === this.token && !this.current) this.silence()
+        console.error('Síntese · ' + stage, String(error ?? '').slice(0, 350))
+      }
       this.meter = c.createAnalyser()
       this.meter.fftSize = 512
       this.samples = new Float32Array(512)
-      this.worker.addEventListener('message', () => URL.revokeObjectURL(url), { once: true })
-      this.worker.onmessage = async ({ data }) => {
-        if (data.id !== this.token) return
-        if (data.error) {
-          this.silence()
-          console.error('Síntese', data.error)
-          return
+      try {
+        this.worker = new Worker(url)
+        this.worker.onerror = (event) => workerFailure('worker-error', event.message)
+        this.worker.onmessageerror = () => workerFailure('message-error')
+        this.worker.onmessage = ({ data }) => {
+          releaseURL()
+          if (data.type === 'ready') {
+            this.synthesis.worker = 'ready'
+            return
+          }
+          if (data.type === 'init-error') {
+            workerFailure('init-error', data.error)
+            return
+          }
+          if (!Number.isInteger(data.id)) return
+          this.synthesis.received++
+          this.synthesis.lastResponse = data.id
+          if (data.id !== this.token) {
+            this.synthesis.stale++
+            return
+          }
+          try {
+            if (data.error) throw Error(data.error)
+            if (!(data.pcm instanceof Float32Array) || !data.pcm.length) throw Error('PCM inválido')
+            const buffer = c.createBuffer(1, data.pcm.length, 22050)
+            buffer.copyToChannel(data.pcm, 0)
+            this.voice(buffer, 0, buffer.duration, true)
+          } catch (error) {
+            this.synthesis.failed++
+            this.silence()
+            console.error('Síntese · reprodução', String(error).slice(0, 350))
+          }
         }
-        const buffer = c.createBuffer(1, data.pcm.length, 22050)
-        buffer.copyToChannel(data.pcm, 0)
-        if (data.id === this.token) this.voice(buffer, 0, buffer.duration, true)
+        // Register listeners before init; a ready/error message can arrive
+        // independently of the first requested utterance.
+        this.worker.postMessage({ init: document.querySelector('#neural').textContent })
+      } catch (error) {
+        workerFailure('worker-error', error)
       }
     }
     this.ctx.resume().catch(() => {})
@@ -170,7 +211,6 @@ export class AudioDirector {
   }
   voice(buffer, offset, duration, dynamic) {
     const id = this.token
-    this.played[dynamic ? 'dynamic' : 'recorded']++
     this.current = this.play(
       buffer,
       offset,
@@ -180,6 +220,8 @@ export class AudioDirector {
       !dynamic,
     )
     this.current.connect(this.meter)
+    // Count only a real buffer source successfully started and connected.
+    this.played[dynamic ? 'dynamic' : 'recorded']++
     this.speaking = true
     this.volume()
     this.current.onended = () => {
@@ -209,7 +251,17 @@ export class AudioDirector {
       })
     } else {
       this.speaking = true
-      this.worker.postMessage({ id, text: line, speaker })
+      this.synthesis.requested++
+      this.synthesis.lastRequest = id
+      try {
+        if (!this.worker || ['worker-error', 'message-error', 'init-error'].includes(this.synthesis.worker))
+          throw Error('Sintetizador indisponível')
+        this.worker.postMessage({ id, text: line, speaker })
+      } catch (error) {
+        this.synthesis.failed++
+        this.silence()
+        console.error('Síntese · solicitação', String(error).slice(0, 350))
+      }
     }
   }
 }

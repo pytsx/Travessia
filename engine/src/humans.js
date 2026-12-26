@@ -13,6 +13,7 @@ export { MotionMatcher, strides, matchActionEntry } from './motion-matching.js'
 import { Gait, footPlacement } from './locomotion.js'
 import { upperBody, palmOffset } from './upper-body.js'
 import { playerGestures } from './gestures.js'
+import { viewmodelLocomotion } from './viewmodel-locomotion.js'
 import { poseLayer } from './pose-layer.js'
 export { castURI, playerGestures }
 export const aquaticActors = () => decodeHumanActors([male, female, water])
@@ -508,28 +509,40 @@ export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback
   // The item hand rests low; the unoccupied arm follows the sampled body
   // pose. Gait phase, not a second timer, supplies the occasional running
   // arm sweep. A cast/strike/guard raises only its performing hand.
-  const presentation = {l:0,r:0, carry:0}
+  const presentation = {l:0,r:0,carry:0,lag:{l:{pitch:0,yaw:0},r:{pitch:0,yaw:0}}}
+  const locomotion = viewmodelLocomotion()
   let initialized = false
-  function choreograph(dt,gait,input) {
+  function choreograph(dt,gait,input,body) {
     const { armed, magic, guard, charge=0, attacking, casting, attackPhase=0, castPhase=0, swap=0 } = input ?? {}
-    const running = T.MathUtils.smoothstep(gait.speed, 4.8, 6.6)
-    const stride = Math.sin(gait.phase*Math.PI*2)
+    const {move,sprint,stride,pitch,yaw} = locomotion.update(dt,body,gait,input?.pitch ?? 0)
+    let swordPassive = false
     for(const side of ['l','r']) {
       const right=side==='r', holding=right?armed:magic
       const attack=right?attackPhase:castPhase
-      const acting=attack>0 || (right?guard||attacking:charge>0||casting)
-      const sweep=T.MathUtils.smoothstep((right?-stride:stride),.78,1)
+      const interaction=input?.handInteraction?.activeHands?.includes(side) && magic && (charge>0||casting||castPhase>0)
+      const acting=interaction || attack>0 || (right?guard||attacking:charge>0||casting)
+      const signedStride=right?-stride:stride
+      const peek=T.MathUtils.smoothstep(signedStride,.78,1)
       const idle=holding ? .76 : .12
-      const moving=.035+sweep*.39
+      // Blend toward the actual locomotion mixer pose rather than imposing
+      // a rigid ready pose at walking speed. A small distance-clocked peak
+      // preserves occasional hand visibility in fast gait.
+      const walk=holding ? .72+.13*signedStride : .08+.11*Math.max(0,signedStride)
+      const run=.035+peek*.39
       const equipping=holding && swap>0
-      const target=acting ? 1 : equipping ? .9 : T.MathUtils.lerp(idle,moving,running)
-      presentation[side]=initialized ? T.MathUtils.damp(presentation[side],target,acting?38:equipping?24:12,Math.max(0,dt)) : target
+      const target=acting ? 1 : equipping ? .9 : T.MathUtils.lerp(T.MathUtils.lerp(idle,walk,move),run,sprint)
+      const response=acting?38:equipping?24:12
+      presentation[side]=initialized ? T.MathUtils.damp(presentation[side],target,response,Math.max(0,dt)) : target
+      const lag=presentation.lag[side]
+      const passive=!(acting||equipping)
+      lag.pitch=T.MathUtils.damp(lag.pitch,passive?pitch:0,passive?14:38,Math.max(0,dt))
+      lag.yaw=T.MathUtils.damp(lag.yaw,passive?yaw:0,passive?14:38,Math.max(0,dt))
+      if(right) swordPassive=armed&&passive
     }
-    // A sword held naturally during sprint should travel below and outside
-    // the lens, not project its long blade across the reticle. The exact
-    // grip/socket remains fixed; carry rotates the complete arm at shoulder.
-    const carry = armed && !(guard || attacking || attackPhase > 0 || swap > 0) ? running : 0
-    presentation.carry = initialized ? T.MathUtils.damp(presentation.carry, carry, carry ? 12 : 38, Math.max(0,dt)) : carry
+    // Low carry progresses continuously from walk to sprint, keeping the
+    // socket and anatomical chain untouched. Active gestures win first.
+    const carry=swordPassive ? .30*move+.70*sprint : 0
+    presentation.carry=initialized ? T.MathUtils.damp(presentation.carry,carry,carry?12:38,Math.max(0,dt)) : carry
     initialized=true
   }
   const setActive = enabled => {
@@ -540,7 +553,7 @@ export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback
     scene,camera,root,bones,get active(){ return active },
     resize(aspect) { if (aspect > 0 && camera.aspect !== aspect) {camera.aspect=aspect;camera.updateProjectionMatrix()} },
     setActive,
-    capture(dt,gait,input,grip) {
+    capture(dt,gait,input,grip,body) {
       for (const [source,node] of pairs) {
         if (source.isBone) {
           node.position.copy(source.position)
@@ -549,7 +562,7 @@ export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback
         } else if (source !== rig.root && !source.isMesh) node.visible = source.visible
       }
       root.updateMatrixWorld(true)
-      choreograph(dt,gait,input)
+      choreograph(dt,gait,input,body)
       gesture(dt,gait,{...input, first:true,camera,pitch:0,yaw:0,presentation})
       if (grip) rig.hands.pose(upper)
       root.updateMatrixWorld(true)
@@ -774,7 +787,7 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
       armMotion += amount * (Number(walking || key === 'idle') - armMotion)
       if (gaze) upper.look(dt, gaze.yaw, gaze.pitch, expression)
       if (armMotion > 0.001) upper.sway(clock, gait, armMotion)
-      presentPose?.(dt, gait, gesture, grip)
+      presentPose?.(dt, gait, gesture, grip, body)
       if (gesture && gestures) gestures(dt, gait, gesture)
       if (grip) hands.pose(upper)
     } else if (floor) layer.fall(dt, floor, T.MathUtils.smoothstep(fall, 0.08, 0.7), scale)
