@@ -51,7 +51,12 @@ export function perform(g) {
   }
   if (g.i === 6) strike(g, ['fire', 'ice', 'pull', 'ward'][o.id])
   if (g.i === 7) {
-    Object.assign(g.p, { aim: true, z: o.z + 2, yaw: 0, pitch: 0 })
+    Object.assign(g.p, { aim: true, z: o.z + 2, yaw: 0 })
+    // Ritual target is 1.5m above its own terrain, not necessarily at
+    // eye height on the generated slope. Aim exactly as ordinary input
+    // would; fixed pitch=0 can miss a valid layout's narrow cone.
+    g.p.pitch = Math.atan2(g.field.height(o.x, o.z) + 1.5 - g.eye(g.p),
+      Math.hypot(o.x - g.p.x, o.z - g.p.z))
     g.trial.tick(1.7)
   }
 }

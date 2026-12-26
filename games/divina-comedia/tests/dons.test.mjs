@@ -112,3 +112,20 @@ test('Desviar o olhar interrompe a contemplação mesmo perto do círculo', () =
   assert.equal(g.trial.fraction, 0)
   assert.ok(!o.taken)
 })
+
+test('Contemplação no relevo de seed 2292118801 exige a elevação real do olhar', () => {
+  const g = new Game({ ...fresh('Lua'), chapter: 7, seeds: { 7: 2292118801 } })
+  g.mode = 'play'
+  perform(g)
+  const o = g.trial.point
+  assert.equal(o.id, 1)
+  Object.assign(g.p, { x: o.x, z: o.z + 2, pitch: 0, yaw: 0, aim: true })
+  assert.ok(g.canSee(g.p, o))
+  const required = Math.atan2(g.field.height(o.x, o.z) + 1.5 - g.eye(g.p), 2)
+  assert.ok(required > .12 + .7 / 2, 'horizontal gaze is outside original narrow cone')
+  g.trial.tick(1.7)
+  assert.equal(o.taken, false, 'wrong aim must still be rejected')
+  perform(g)
+  assert.ok(o.taken, 'ordinary terrain-relative aim completes the same ritual')
+  assert.ok(Math.abs(g.p.pitch - required) < 1e-9)
+})
