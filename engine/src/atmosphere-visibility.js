@@ -1,14 +1,21 @@
 import * as T from 'three'
+import {withLayeredFog,enableLayeredAtmosphere,layeredAtmosphereEnabled} from './layered-fog.js'
+export {enableLayeredAtmosphere} from './layered-fog.js'
 
 // Beer-Lambert-style visibility for the engine's existing exponential
 // squared distance fog. This is optical depth fog, not a fluid volume.
 const participants = new WeakMap()
 const finite = Number.isFinite
 const clamp = x=>Math.max(0,Math.min(1,x))
-export function atmosphereVisibilityProfile({distance,transmittance=.02,color,horizon=1}={}){
+export function atmosphereVisibilityProfile({distance,transmittance=.02,color,horizon=1,layer=null}={}){
   if(!finite(distance)||distance<=0||!finite(transmittance)||transmittance<=0||transmittance>=1||
      !finite(horizon)||horizon<0||horizon>1||!Number.isInteger(color)||color<0||color>0xffffff)throw new RangeError('Invalid atmosphere visibility profile')
-  return Object.freeze({distance,transmittance,color,horizon,density:Math.sqrt(-Math.log(transmittance))/distance})
+  if(layer){
+    const {near,height,variation=.2,frequency=.4,far=distance*1.35}=layer
+    if(!finite(near)||near<0||near>=distance||!finite(height)||height<=0||!finite(variation)||variation<0||variation>.45||!finite(frequency)||frequency<=0||!finite(far)||far<distance)throw new RangeError('Invalid optical fog layer')
+    layer=Object.freeze({near,height,variation,frequency,far})
+  }
+  return Object.freeze({distance,transmittance,color,horizon,layer,density:Math.sqrt(-Math.log(transmittance))/distance})
 }
 export function atmosphereTransmittance(density,distance){
   if(!finite(density)||density<0||!finite(distance)||distance<0)throw new RangeError('Invalid optical distance')
@@ -68,11 +75,12 @@ export function registerAtmosphereHorizon(scene,object){
 }
 // Render-scoped state. Explicitly support the existing FogExp2 pipeline;
 // ordinary weather and nested/transient render scopes are never persisted.
-export function withAtmosphereVisibility(scene,profile,amount,render){
+export function withAtmosphereVisibility(scene,profile,amount,render,options={}){
   if(!finite(amount)||typeof render!=='function')throw new TypeError('Invalid atmosphere render scope')
   amount=clamp(amount)
   const fog=scene.fog
   if(!amount||!fog?.isFogExp2)return render({density:fog?.density??0,horizon:0,color:fog?.color})
+  if(profile.layer&&!layeredAtmosphereEnabled(scene))enableLayeredAtmosphere(scene)
   const originalDensity=fog.density,originalColor=fog.color.clone(),restores=[]
   const density=T.MathUtils.lerp(originalDensity,Math.max(originalDensity,profile.density),amount)
   const color=originalColor.clone().lerp(new T.Color(profile.color),amount)
@@ -83,7 +91,7 @@ export function withAtmosphereVisibility(scene,profile,amount,render){
       const restore=apply(state)
       if(typeof restore==='function')restores.push(restore)
     }
-    return render(state)
+    return withLayeredFog(profile,amount,originalDensity,options,()=>render(state))
   }finally{
     try{for(let i=restores.length-1;i>=0;i--)restores[i]()}
     finally{fog.density=originalDensity;fog.color.copy(originalColor)}

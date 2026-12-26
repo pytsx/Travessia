@@ -1,5 +1,5 @@
 import { monitor, sweepCamera } from '@travessia/engine'
-import { Display, followCamera, createCameraGait, withAtmosphereVisibility } from '@travessia/engine/graphics'
+import { Display, followCamera, createCameraGait, withAtmosphereVisibility, enableLayeredAtmosphere } from '@travessia/engine/graphics'
 import { gameSpec } from '../game.js'
 import { isDamageImpact } from './player-impact.js'
 import { createPlayerCameraImpact } from './player-camera-impact.js'
@@ -111,6 +111,7 @@ export class View {
     const scene = (this.scene = new T.Scene()),
       art = (this.art = new Art(this.tex))
     this.animateLevel = makeLevel(scene, art, g, this.settings.quality)
+    enableLayeredAtmosphere(scene)
     this.follow.reset()
     this.cast = new Cast(scene, art, g)
     this.age = 0
@@ -295,7 +296,7 @@ export class View {
       this.rankView.renderedFogDensity=state.density
       this.rankView.renderedHorizon=state.horizon
       this.display.present(this.scene,hands?.active?hands.scene:undefined,overlayCamera,camera)
-    })
+    },{heightOrigin:eye-1.3,time:frame.elapsed})
   }
   endRankVignette(){
     if(!this.rankView)return

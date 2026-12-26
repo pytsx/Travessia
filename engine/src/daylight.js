@@ -1,3 +1,4 @@
+import {bindLayeredAtmosphere} from './layered-fog.js'
 import { monitor } from './diagnostics.js'
 import * as T from 'three'
 
@@ -411,6 +412,7 @@ export function daylight(
         mat.userData.sky)
     ) {
       materialDaylight.get(mat)?.()
+      bindLayeredAtmosphere(scene,mat)
       const restore = hook(mat, uniforms, quality === 2, beam, identity)
       const release = () => {
         mat.removeEventListener('dispose', release)
@@ -423,7 +425,7 @@ export function daylight(
       mat.addEventListener('dispose', release)
       patched.set(mat, release)
       materialDaylight.set(mat,release)
-    }
+    }else bindLayeredAtmosphere(scene,mat)
   }
   const frustum = shadow.getFrustum()
   // Only objects explicitly marked static may persist across frames.

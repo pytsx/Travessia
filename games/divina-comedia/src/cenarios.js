@@ -7,6 +7,7 @@ import {
   sceneLighting,
   pointLightVolumes,
   hullGeometry,
+  enableLayeredAtmosphere,
 } from '@travessia/engine/graphics'
 import { braziers, skyline } from './luminares.js'
 import { skyDome } from './ceu.js'
@@ -28,6 +29,8 @@ const colors = [
   [0xecd9b7, 0xe3eeff, 0xffefc8, 0x716280, 0x305389],
 ]
 export function makeLevel(scene, a, game, quality) {
+  // Every prepared campaign region opts in before daylight compiles materials.
+  enableLayeredAtmosphere(scene)
   const high = quality === 2
   const i = game.i,
     rng = random(game.seed ^ 78145),
