@@ -14,8 +14,8 @@ export function mirror(scene, mesh, uniforms, plane) {
     textureHeight: 1,
     multisample: 0,
   })
-  const camera = reflector.camera
   const input = new T.PerspectiveCamera()
+  const camera = reflector.getReflectionCamera(input)
   const forward = new T.Vector3(0, 0, 1)
   const shiftEye = new T.Vector3()
   const color = new T.Color(),

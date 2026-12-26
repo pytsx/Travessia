@@ -35,7 +35,7 @@ try {
     for (const [i, channels] of row.channels.entries()) {
       if (i >= 10) assert.deepEqual(channels, [0, 0, 0])
       else if (i % 2) assert.deepEqual(channels, [0, 1, 0])
-      else assert.deepEqual(channels, [1, 0, 5])
+      else assert.deepEqual(channels, [1, 0, i === 0 ? 5 : 0])
     }
     for (const { image, fog } of row.snapshots) {
       assert(image.max <= 1, JSON.stringify(image))
