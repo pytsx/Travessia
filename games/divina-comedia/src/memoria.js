@@ -1,3 +1,4 @@
+import { gifts } from './dons.js'
 import { names, regions, stars } from './mundo.js'
 
 export const clean = (str) =>
@@ -106,7 +107,12 @@ export function memory(s, topic) {
       )
     case 'style':
       if (!s.spells && !s.blades)
-        return address + 'a lâmina está limpa. Experimente o fogo antes que se aproximem.'
+        return (
+          address +
+          'a lâmina está limpa. Experimente o dom de ' +
+          (gifts[s.origin]?.name || 'Brasa') +
+          '.'
+        )
       return (
         address +
         'você prefere a ' +
@@ -123,12 +129,30 @@ export function memory(s, topic) {
         (s.deaths
           ? 'você voltou. Desta vez estamos juntos.'
           : s.chapter === 0
-            ? 'fique perto de mim. As feras sentiram seu cheiro.'
-            : 'chegamos. ' + total(s) + ' Ainda guarda forças?')
+            ? 'quando chamei por você, dois responderam. Acenda o farol. Quero ver quantas sombras você projeta.'
+            : [
+                '',
+                'o outro deixou três almas no rio. Tome a barca e traga as três.',
+                s.choices[1] === 1
+                  ? 'o vento repete o nome que você confiou a Caronte. Puxe as páginas de volta.'
+                  : 'o vento sabe o nome que você calou. Não deixe que ele leve as páginas.',
+                'o ferro ainda queima. Congele os elos e despedace cada um com a lâmina.',
+                'cada marca pede um gesto. A primeira pede que pare de avançar.',
+                s.choices[2] === 1
+                  ? 'você guardou a história de Francesca. Mas o que escolheu esquecer da sua?'
+                  : 'quando o livro caiu, você tentou segurá-lo. Traga essa lembrança até mim.',
+                'as esferas guardam seus gestos. Repita cada um e o Eco virá.',
+                'deixe a espada descansar. Olhe para cada círculo até reconhecer um rosto.',
+              ][s.chapter])
       )
     case 'echo':
       return (
-        s.name + '. Conheço sua ' + style(s) + '. Sei quantas sombras você derrubou. ' + s.kills + '.'
+        s.name +
+        '. Conheço sua ' +
+        style(s) +
+        '. Sei quantas sombras você derrubou. ' +
+        s.kills +
+        '.'
       )
     case 'end':
       return address + 'seu nome voltou inteiro. ' + total(s) + ' Agora conte aos vivos o que viu.'
@@ -137,15 +161,15 @@ export function memory(s, topic) {
 const decisions = {
   1: [
     'Tenho duas vozes a bordo e só uma delas respira. Quem entra na minha barca?',
-    'Dizer meu nome',
-    'Guardar silêncio',
+    'Dizer meu nome · aparar restaura 8 de vida',
+    'Guardar silêncio · esquiva mais rápida',
     'Então responda, {n}. A outra voz chamou você antes de mim.',
     'O silêncio também pesa. Suba, {n}. O outro já está a bordo.',
   ],
   2: [
     'Paolo e eu líamos juntos. Quando ele me beijou, o livro caiu. O que fará com essas páginas?',
-    'Guardar a história',
-    'Devolver o livro ao vento',
+    'Guardar a história · sobreviver a um golpe fatal',
+    'Devolver o livro ao vento · duas memórias',
     'Leve meu nome aos vivos, {n}. Um de nós ainda pode sair daqui.',
     'Escute, {n}. O papel no vento parece um par de asas.',
   ],
@@ -171,13 +195,11 @@ export function dialogue(s, speaker, quest = false) {
       speaker,
       who: names[speaker],
       line: options[0],
-      answers: options
-        .slice(1, 3)
-        .map((label, id) => ({
-          label,
-          result: options[3 + id].replace('{n}', s.name),
-          choice: id + 1,
-        })),
+      answers: options.slice(1, 3).map((label, id) => ({
+        label,
+        result: options[3 + id].replace('{n}', s.name),
+        choice: id + 1,
+      })),
     }
   }
   return {

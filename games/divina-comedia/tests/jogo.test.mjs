@@ -1,3 +1,4 @@
+import { perform } from './prova.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/jogo.js'
@@ -62,8 +63,7 @@ test('Percurso das oito regiões com portões, diálogos e escolhas', () => {
     assert.equal(g.mode, 'play')
     for (const a of g.alive) g.damage(a, 5000, 'magia')
     for (const point of g.items) {
-      Object.assign(g.p, { x: point.x, z: point.z })
-      g.use()
+      perform(g)
       assert.ok(point.taken)
     }
     if (g.mission.duel) g.damage(g.boss, 5000, 'magia')

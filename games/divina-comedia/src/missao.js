@@ -43,6 +43,11 @@ export class Mission {
     const g = this.game
     if (this.finished) return exit
     if (this.duel) return g.boss
+    if (g.trial && !this.itemsDone) {
+      if (g.i === 1 && !g.mount.rider) return g.mount.vehicle
+      if (g.trial.memory && dist(g.p, g.trial.memory) > 6) return g.trial.memory
+      return this.remaining[0].point
+    }
     if (this.itemsDone || g.region.ordered) return this.remaining[0].point
     let best = null,
       d = Infinity
@@ -62,8 +67,8 @@ export class Mission {
     const text = this.duel
       ? 'Derrote o ' + g.region.boss
       : this.itemsDone
-        ? 'Fale com ' + names[g.questNPC.face]
-        : (g.region.prompts?.[this.completed] ?? g.region.objective)
+        ? (g.mount?.rider ? 'Desembarque · E e fale com ' : 'Fale com ') + names[g.questNPC.face]
+        : g.trial?.objective || g.region.prompts?.[this.completed] || g.region.objective
     return 'Etapa ' + (this.completed + 1) + '/' + this.steps.length + ' · ' + text
   }
 }

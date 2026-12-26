@@ -382,12 +382,27 @@ export function makeLevel(scene, a, game, quality) {
     const { x, z } = it,
       y = ground(game.field, x, z)
     const root = group(scene, x, y, z)
-    mesh(root, 'rod', stone, 0, 0.28, 0, 0.51, 0.56, 0.51)
-    mesh(root, 'rod', brass, 0, 0.62, 0, 0.64, 0.11, 0.64)
+    if (!game.trial || ![1, 2, 7].includes(i)) {
+      mesh(root, 'rod', stone, 0, 0.28, 0, 0.51, 0.56, 0.51)
+      mesh(root, 'rod', brass, 0, 0.62, 0, 0.64, 0.11, 0.64)
+    }
     const rune = group(root, 0, 1.46, 0)
-    mesh(rune, 'ring', fire, 0, 0, 0, 0.48)
-    const c = i === 5 && it.id === 0 ? '!#82f6ff' : fire
-    if (i === 2) {
+    const c =
+      i === 6
+        ? ['!#ff904a', '!#8de4ff', '!#7bf2ce', '!#c9acff'][it.id]
+        : i === 1 || (i === 5 && it.id === 0)
+          ? '!#82f6ff'
+          : fire
+    const halo = mesh(rune, 'ring', c, 0, 0, 0, 0.48)
+    if (i === 1 && game.trial) {
+      mesh(rune, 'ball', c, 0, 0.19, 0, 0.115, 0.15, 0.12)
+      mesh(rune, 'spike', c, 0, -0.14, 0, 0.18, 0.51, 0.13).rotation.z = PI
+      mesh(rune, 'ring', c, 0, 0.42, 0, 0.17).rotation.x = PI / 2
+    } else if (i === 7) {
+      for (let k = 0; k < 3; k++)
+        mesh(rune, 'ring', k === 0 ? brass : c, 0, 0, 0, 0.95 + 0.21 * k).rotation.y = (k * PI) / 3
+      mesh(rune, 'ball', c, 0, 0, 0, 0.19)
+    } else if (i === 2) {
       mesh(rune, 'box', '#ffe6ae', 0, 0, 0, 0.48, 0.58, 0.04)
       for (let j = 0; j < 6; j++)
         mesh(rune, 'box', '#774630', 0, 0.17 - j * 0.062, 0.025, 0.34, 0.012, 0.012)
@@ -397,13 +412,13 @@ export function makeLevel(scene, a, game, quality) {
         link.rotation.y = j * 1.34
       }
     } else if (i === 6) {
-      mesh(rune, 'ball', '!#83d9ff', 0, 0, 0, 0.26)
+      mesh(rune, 'ball', c, 0, 0, 0, 0.26)
       mesh(rune, 'ring', brass, 0, 0, 0, 0.36).rotation.x = 1.25
     } else if (i === 0) {
       mesh(rune, 'spike', '!#ff8338', 0, 0, 0, 0.18, 0.61, 0.18)
     } else mesh(rune, 'diamond', c, 0, 0, 0, 0.21, 0.41, 0.21)
     a.glow(rune, c.slice(1), 0, 0, 0, 2.8)
-    return { it, root, rune }
+    return { it, root, rune, halo }
   })
   const relic = group(
     scene,
@@ -536,10 +551,18 @@ export function makeLevel(scene, a, game, quality) {
       r.rotation.y = j < 3 ? 0.19 * Math.sin(t + j) : t * (0.14 + j * 0.018) + j * 1.4
     })
     doorGlow.material.opacity = game.data.free || game.target === exit ? 0.95 : 0.28
-    for (const { it, root, rune } of pickups) {
-      root.visible = !game.items[it.id].taken
+    for (const { it, root, rune, halo } of pickups) {
+      const obj = game.items[it.id]
+      root.visible = !obj.taken
+      if (!root.visible) continue
+      if (game.trial && i === 1) root.position.y = game.field.surface(obj.x) - 0.7
+      if (game.trial && i === 2) root.position.set(obj.x, ground(game.field, obj.x, obj.z), obj.z)
+      const frozen = obj.frozen > game.time || obj.brittle > game.time
+      if (i === 2 || i === 3) halo.material = a.mat(frozen ? '!#67e9ff' : fire)
+      const pulse = game.trial?.point === obj ? 1 + 0.14 * Math.sin(t * 3) : 1
+      rune.scale.setScalar(frozen ? 1.32 : pulse)
       rune.position.y = 1.52 + 0.12 * Math.sin(t * 2 + it.id)
-      rune.rotation.y = t * 1.41
+      rune.rotation.y = frozen ? 0 : t * (i === 7 ? 0.36 : 1.41)
     }
     clock.value = t
   }

@@ -4,7 +4,15 @@ export const custom = embedded(schema)
 import { dist, indexObstacles, moveBody, random } from '@travessia/engine'
 export { clamp, dist, angle, turn, ground, random, blocked } from '@travessia/engine'
 import { limit, relief, newSeed } from './relevo.js'
-export const names = ['Virgílio', 'Beatriz', 'Caronte', 'Francesca', 'Bernardo', 'O Eco']
+export const names = [
+  'Virgílio',
+  'Beatriz',
+  'Caronte',
+  'Francesca',
+  'Bernardo',
+  'O Eco',
+  'Alma do rio',
+]
 export const acts = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII']
 export const regions = [
   {
@@ -40,7 +48,7 @@ export const regions = [
     stranger: [2, 0, -13],
     lore: 'Dois passageiros atenderam pelo seu nome. Caronte se recusa a levar um vivo antes de saber quem respondeu primeiro.',
     threats: ['guarda', 'arauto'],
-    objective: 'Rompa os lacres do cais',
+    objective: 'Resgate as três almas',
     items: [
       [-6, 8],
       [7, 0],
@@ -164,7 +172,7 @@ export const regions = [
     lore: 'Nas órbitas de luz, o Eco aprendeu a erguer a sua espada. Enfrente o hábito que o devolve a ele.',
     threats: ['arauto', 'guarda'],
     boss: 'Eco',
-    objective: 'Sintonize as quatro esferas',
+    objective: 'Restaure as quatro vozes',
     action: 'Sintonizar a esfera',
     items: [
       [-4, 12],
@@ -291,7 +299,7 @@ function generate(i, seed) {
     if (kind === 'rock' && h <= 0.42) object.stepHeight = h
     if (kind === 'pillar' || kind === 'gate') {
       if (kind === 'gate') object.y = field.height(0, exit.z)
-      object.foundation = field.foundation(x, z, 2.8*r, 2.8*r, object.y, 1.5)
+      object.foundation = field.foundation(x, z, 2.8 * r, 2.8 * r, object.y, 1.5)
     }
     scenery.push(object)
     if (solid) obstacles.push(object)

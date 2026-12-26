@@ -18,6 +18,8 @@ import {
   PlayerView,
   indexObstacles,
 } from '@travessia/engine'
+import { unlockChapters, progression, castGift, gifts, pullStep } from './dons.js'
+import { Trial } from './provas.js'
 import { Mission, Waves } from './missao.js'
 import { newSeed } from './relevo.js'
 import {
@@ -155,7 +157,12 @@ export class Game {
       const [face, x, z] = this.stranger
       this.friends.push({ ...actor('friend', x, z), face, still: true })
     }
+    const { book, order } = progression(s, edit)
+    this.book = book
+    this.order = order
+    this.link = null
     this.mission = new Mission(this)
+    this.trial = s.free || edit ? null : new Trial(this)
     this.mobs = s.free
       ? this.spawns
           .map(([type, x, z], id) => this.enemy(type, x, z, id))
@@ -218,6 +225,20 @@ export class Game {
   }
   get goal() {
     return this.data.free ? 'Exploração livre' : this.mission.label
+  }
+  improve(id) {
+    if (!this.book.improve(id)) return false
+    this.save()
+    return true
+  }
+  tether(target, kind = 'pull') {
+    this.link = {
+      x: target.x,
+      z: target.z,
+      y: ground(this.field, target.x, target.z) + 1.45,
+      until: this.time + 0.36,
+      kind,
+    }
   }
   progress() {
     this.mission.refresh()
@@ -306,6 +327,8 @@ export class Game {
       }
     if (o === this.star) return { o, text: 'Resgatar estrela · ' + stars[this.i][2] }
     if (o.kind === 'friend') return { o, text: 'Falar com ' + names[o.face] }
+    if (this.trial && o.kind === 'item')
+      return { o, text: this.trial.prompt || this.goal, ritual: true }
     return {
       o,
       text:
@@ -374,13 +397,17 @@ export class Game {
     if (o === this.star) {
       o.taken = true
       s.stars.push(this.i)
+      if (this.trial) this.book.reward('star-' + this.i)
       this.p.max += 4
       this.p.hp = this.p.max
       this.p.mana = 100
       this.sparks(o, 'ice', 55)
       this.fx('bell')
       this.say(memory(s, 'star'), this.guide.face, true)
-      this.send('toast', stars[this.i][2] + '  ·  Vida máxima +4')
+      this.send(
+        'toast',
+        stars[this.i][2] + '  ·  Vida máxima +4' + (this.trial ? ' · +1 memória [U]' : ''),
+      )
       this.save()
       return
     }
@@ -392,23 +419,38 @@ export class Game {
       )
       return
     }
+    if (this.trial) return this.trial.use(o)
     if (!s.free && this.region.ordered && o !== this.target) {
       this.send('toast', this.i === 4 ? 'Siga a próxima marca iluminada' : 'Beba do Lete primeiro')
       return
     }
+    this.collect(o, it.text)
+  }
+  collect(o, text = this.region.action) {
+    const s = this.data
     o.taken = true
     this.level.taken.push(o.id)
     this.sparks(o, 'holy', 42)
     this.fx('bell')
     this.p.hp = Math.min(this.p.max, this.p.hp + 20)
-    this.p.mana = 100
-    if (this.i === 5 && o.id === 1) this.say(memory(s, 'past'), 1, true)
+    if (this.i !== 4 || !this.trial) this.p.mana = 100
+    const reward = this.trial && this.book.reward('chapter-' + this.i)
+    if (reward) this.send('toast', '+1 memória · U para evoluir um dom')
+    else if (!this.trial && this.i === 5 && o.id === 1) this.say(memory(s, 'past'), 1, true)
     else if (this.i === 4)
       this.send(
         'toast',
         marks[o.id] + '  ·  ' + (7 - this.level.taken.length) + ' marcas restantes',
       )
-    else this.send('toast', it.text + '  ·  ' + this.level.taken.length + '/' + this.items.length)
+    else
+      this.send(
+        'toast',
+        (this.i === 1 && this.trial ? 'Alma a bordo' : text) +
+          '  ·  ' +
+          this.level.taken.length +
+          '/' +
+          this.items.length,
+      )
     this.progress()
   }
   answer(choice) {
@@ -418,6 +460,7 @@ export class Game {
       this.data.blessing = choice
       if (choice === 2) this.p.max = this.p.hp = 135 + this.data.stars.length * 4
     }
+    if (this.i === 2 && choice === 2) this.book.reward('wind', 2)
     this.level.heard = true
     this.progress()
   }
@@ -437,7 +480,7 @@ export class Game {
     if (cmd === 'jump' && p.y < 0.01 && p.vy <= 0) p.vy = 5.9
     if (cmd === 'dash' && p.dashCD <= 0 && p.energy >= 22) {
       p.dash = 0.19
-      p.dashCD = 0.79
+      p.dashCD = this.data.choices[1] === 2 ? 0.58 : 0.79
       p.energy -= 22
       const mag = Math.hypot(p.vx, p.vz)
       p.dx = mag > 0.5 ? p.vx / mag : Math.sin(p.yaw)
@@ -445,47 +488,14 @@ export class Game {
       this.fx('dash')
       this.sparks(p, 'ice', 8)
     }
-    if (cmd === 'heal' && p.healCD <= 0 && p.hp < p.max && p.mana >= 36) {
-      p.hp = Math.min(p.max, p.hp + 42)
-      p.healCD = 8
-      p.mana -= 36
-      p.castKind = 'holy'
-      p.cast = p.castDuration = 0.45
-      this.sparks(p, 'holy', 40)
-      this.fx('bell')
-    }
-    if (cmd === 'ice' && p.iceCD <= 0 && p.mana >= 29) {
-      p.iceCD = 4
-      p.mana -= 29
-      p.castKind = 'ice'
-      p.cast = p.castDuration = 0.46
-      this.data.spells++
-      this.fx('ice')
-      this.send('nova', p)
-      this.sparks(p, 'ice', 36)
-      for (const m of this.alive)
-        if (dist(p, m) < 7 && !blocked(this.obstacles, p, m)) {
-          m.stun = m.boss ? 0.75 : 2.7
-          m.wind = 0
-          this.damage(m, 34, 'magia')
-        }
-    }
-    if (cmd === 'fire' && p.wait <= 0 && p.mana >= 12) {
-      p.wait = 0.4
-      p.castKind = 'fire'
-      p.cast = p.castDuration = 0.33
-      p.mana -= 12
-      this.data.spells++
-      const target = this.aim(38, 0.135, true)
-      this.shoot(p, target, 'fire', 36)
-      this.fx('cast')
-    }
+    if (Object.hasOwn(gifts, cmd)) return castGift(this, cmd)
     if (cmd === 'attack') p.items.use('r', this)
   }
   swingSword() {
     const p = this.p
     if (p.wait <= 0 && !p.shield) {
       this.data.blades++
+      this.trial?.strike()
       p.combo = p.swing > -0.48 ? (p.combo + 1) % 3 : 0
       p.swing = p.swingDuration = 0.39
       p.wait = p.combo === 2 ? 0.56 : 0.4
@@ -537,6 +547,12 @@ export class Game {
     if (m.hp <= 0) return
     const player = kind !== 'guia'
     if (player) {
+      if (kind === 'espada' && m.boundUntil > this.time) {
+        m.boundUntil = 0
+        amount *= this.book.rank('pull') === 3 ? 2 : 1.6
+        this.send('toast', 'Laço + espada · Corte de retorno')
+        this.sparks(m, 'pull', 22)
+      }
       if (this.data.blessing === 1) amount *= 1.24
       this.p.hit = 0.18
       if (m.kind === 'Eco') {
@@ -594,11 +610,13 @@ export class Game {
   hurt(source, amount, area = false) {
     const p = this.p
     if (p.dash > 0 || p.hurt > 0.16 || this.mode !== 'play') return
+    if (area && p.wardUntil > this.time) amount *= 0.2
     if (!area && p.shield && Math.abs(turn(p.yaw, angle(p, source))) < 1.48) {
       this.fx('clash')
       if (p.guard < 0.33) {
         source.stun = 1.7
         this.data.parries++
+        if (this.data.choices[1] === 1) p.hp = Math.min(p.max, p.hp + 8)
         p.energy = 100
         p.mana = 100
         this.say(this.guide.face === 1 ? 'b9' : 'v12')
@@ -610,7 +628,13 @@ export class Game {
     } else this.fx('hurt')
     p.hp = Math.max(0, p.hp - amount * this.data.difficulty)
     p.hurt = 0.4
-    if (!p.hp) {
+    if (!p.hp && !this.data.free && this.data.choices[2] === 1 && !this.data.lastPage) {
+      this.data.lastPage = true
+      p.hp = 35
+      this.sparks(p, 'holy', 50)
+      this.say('Faltava uma palavra no meu livro. Era o seu nome. Levante-se.', 3, true)
+      this.save()
+    } else if (!p.hp) {
       this.mode = 'dead'
       this.data.deaths++
       this.save()
@@ -664,7 +688,13 @@ export class Game {
       }
       if (actor) {
         if (hostile) {
-          if (this.hurt(b.from, b.damage)) {
+          const protectedNow = this.p.wardUntil > this.time
+          if (protectedNow) {
+            this.sparks(b, 'ward', 20)
+            this.fx('clash', 0.4)
+            if (this.book.rank('ward') < 3) return false
+          }
+          if (protectedNow || this.hurt(b.from, b.damage)) {
             // Reuse the intercepted projectile. The return path still collides
             // with scenery and can be dodged after the instant of the parry.
             const source = b.from
@@ -681,7 +711,20 @@ export class Game {
             this.sparks(b, 'ice', 28)
             return true
           }
-        } else this.damage(actor.body, b.damage, b.kind === 'holy' ? 'guia' : 'magia')
+        } else {
+          const victim = actor.body
+          const rupture = b.kind === 'fire' && victim.frozenUntil > this.time
+          if (rupture) {
+            victim.frozenUntil = 0
+            this.sparks(victim, 'ice', 34)
+            this.send('toast', 'Geada + Brasa · Ruptura')
+          }
+          this.damage(victim, b.damage * (rupture ? 1.85 : 1), b.kind === 'holy' ? 'guia' : 'magia')
+          if (b.kind === 'fire' && b.rank === 3)
+            for (const m of this.mobs)
+              if (m !== victim && m.hp > 0 && dist(m, victim) < 3.5 && this.canSee(m, victim))
+                this.damage(m, 20, 'magia')
+        }
         this.sparks(b, b.kind)
         return false
       }
@@ -738,6 +781,7 @@ export class Game {
         move(this.field, this.obstacles, a, flow.dx, flow.dz)
         adjustElevation(a, this.field, fromX, fromZ)
       }
+      if (a.pulling > 0) pullStep(this, a, dt)
       if (a.stun > 0) continue
       const d = dist(a, p)
       if (a.kind === 'friend') {
@@ -809,7 +853,19 @@ export class Game {
       if (a.boss && mode === 'track' && (a.nextBlast -= dt) <= 0) {
         a.nextBlast = a.phase === 1 ? 6.1 : 3.85
         this.warnings.push({ x: p.x, z: p.z, from: a, life: 1.65, r: a.phase === 1 ? 2.6 : 3.1 })
-        if (a.phase === 2)
+        if (a.kind === 'Carcereiro') {
+          // Fissures extend along the last observed direction of travel.
+          const heading = p.moving > 0.5 ? p.travel : p.yaw
+          for (const step of a.phase === 2 ? [-3, 3, 6] : [3]) {
+            this.warnings.push({
+              x: p.x + Math.sin(heading) * step,
+              z: p.z - Math.cos(heading) * step,
+              from: a,
+              life: 1.65,
+              r: 1.85,
+            })
+          }
+        } else if (a.phase === 2)
           this.warnings.push({
             x: p.x + Math.sin(p.yaw) * 4,
             z: p.z - Math.cos(p.yaw) * 4,
@@ -886,8 +942,15 @@ export class Game {
     if (this.mobs.length > previous) monitor.event('novosInimigos', this.mobs.length - previous)
     monitor.mark('reforços')
     if (this.entered - dt < 0.22 && this.entered >= 0.22) {
-      const topic = this.i === 5 && this.data.choices[2] ? 'past' : 'arrival'
+      const topic = 'arrival'
       this.say(memory(this.data, topic))
+      if (this.trial) {
+        const acquired = unlockChapters.indexOf(this.i)
+        if (acquired >= 0) {
+          const gift = gifts[this.order[acquired]]
+          this.send('toast', gift.key + ' · ' + gift.name + '  —  ' + gift.desc)
+        }
+      }
     }
     const p = this.p
     for (const k of ['wait', 'swing', 'cast', 'dash', 'dashCD', 'iceCD', 'healCD', 'hurt', 'hit'])
@@ -897,7 +960,10 @@ export class Game {
     this.view.update(dt, input.free, input.aim)
     this.view.look(p, (input.look || 0) * dt * 2.15, (input.tilt || 0) * dt * 1.5)
     if (this.mount?.rider) {
+      p.shield = !!block
+      p.guard = block ? p.guard + dt : 0
       this.sail(dt, z)
+      this.trial?.tick(dt)
       monitor.mark('movimento e combate')
       this.ai(dt)
       monitor.mark('IA')
@@ -954,6 +1020,7 @@ export class Game {
       this.fx('step', 0.49, 0.95 + Math.random() * 0.15, at, material)
       this.step = sprint ? 0.31 : 0.46
     }
+    this.trial?.tick(dt)
     if (attack) this.action('attack')
     else if (fire) this.action('fire')
     monitor.mark('movimento e combate')

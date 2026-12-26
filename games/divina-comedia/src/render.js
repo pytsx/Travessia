@@ -142,6 +142,17 @@ export class View {
       if (film.exit) {
         cam.position.copy(pos(0, 2.2 + k * 1.8, -37 - k * 7))
         cam.lookAt(pos(0, 3.2 + k * 7, -48))
+      } else if (film.part === 0 && g.trial && [1, 2, 3, 5, 6, 7].includes(i)) {
+        // Move from a chapter landmark toward the guide in the next shot.
+        const subject = i === 1 ? g.mount.vehicle : g.items[0]
+        const x = subject.x,
+          z = subject.z
+        const radius = i === 7 ? 7 : 5
+        const sweep = (i % 2 ? 1 : -1) * (k - 0.5) * 1.3
+        cam.position.copy(
+          pos(x + radius * Math.sin(sweep), 3.6 - 1.4 * k, z + radius * Math.cos(sweep)),
+        )
+        cam.lookAt(pos(x, i === 1 ? 0.96 : 1.45, z))
       } else if (film.part === 0) {
         const z = 34 - k * 13
         cam.position.copy(pos(2.7 - k * 5, 8.5 - k * 4.4, z))

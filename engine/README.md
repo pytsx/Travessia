@@ -216,3 +216,11 @@ O mundo limita cada avanço a 120 ms e executa sistemas na ordem declarada. Cada
 `createLoop` e `mount` aceitam a chamada `step` da API 1 ou uma lista `systems`. O adaptador controla a pausa via `prepare`, apresenta inclusive menus e encerra a aplicação após os sistemas. Divina Comédia mantém a API original. Titanic compõe câmera e simulação. Execute `node tools/benchmark-loop.mjs` para comparar o custo de simulação por passo sem renderização.
 
 [Streaming de setores e renderização adaptativa](WORLD.md)
+
+## Habilidades e ações contínuas
+
+O motor exporta `AbilityBook` e `Channel` de `@travessia/engine`. As definições e o perfil pertencem ao jogo. Cada definição contém `ranks` em ordem crescente, com `cost`, `cooldown` em segundos e os parâmetros que a aplicação interpretar. Um livro por personagem recebe o perfil serializável com `ranks`, `points` e `rewards`. Nível zero indica uma habilidade bloqueada. A aplicação decide quando chamar `unlock(id)`, `reward(chave, quantidade)` e `improve(id)`. Repetir a mesma chave de recompensa não duplica o saldo.
+
+`cast(id, tempoDeSimulação, recursoDisponível, aplicar)` só inicia a recarga se a habilidade estiver liberada, houver saldo e o efeito retornar verdadeiro. A aplicação desconta o custo da especificação retornada. O retorno nulo indica rejeição. `remaining(id, tempoDeSimulação)` alimenta o HUD. Recargas e canais são transitórios e ficam suspensos ao pausar a simulação.
+
+`channel.update(alvo, dt, duração)` retorna uma fração até 1. Passe o mesmo alvo enquanto a condição persistir e nulo na interrupção. Trocar de alvo reinicia o intervalo. A aplicação confirma o efeito quando a fração chega a 1 e encerra o canal. [Exemplo de uso em uma campanha](../games/divina-comedia/src/provas.js).

@@ -39,6 +39,7 @@ try {
   await page.getByRole('button', { name: 'Campanha', exact: true }).click()
   await page.locator('#name').fill('Lívia')
   await page.evaluate(() => (lab.settings.quality = 0))
+  await page.locator('#origin').selectOption('pull')
   await click('Iniciar campanha')
   await wait(() => lab.audio.played.recorded > 0 && document.querySelector('#loading').hidden)
   await key('Space')
@@ -152,6 +153,16 @@ try {
   await playing()
   await checkGL(page, 'view', 'Reforços')
   console.log('Reforços visíveis, etapas salvas e cena reutilizada após derrota')
+  assert.equal(await page.locator('#spells .ability:visible').count(), 2)
+  await key('u')
+  await click('Evoluir Laço')
+  assert.deepEqual(
+    await page.evaluate(() => [lab.game.book.rank('pull'), lab.game.book.profile.points]),
+    [2, 0],
+  )
+  await key('Escape')
+  await playing()
+  console.log('Escolha, persistência e evolução do Laço verificadas')
   await key('p')
   await click('Voltar ao menu')
   await page.evaluate(() => {
