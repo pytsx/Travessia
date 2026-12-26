@@ -11,7 +11,8 @@
     "./scene": "./src/scene.js",
     "./character-controller": "./src/character-controller.js",
     "./navigation": "./src/navigation.js",
-    "./rigid-bodies": "./src/rigid-bodies.js"
+    "./rigid-bodies": "./src/rigid-bodies.js",
+    "./spell-hands": "./src/spell-hands.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.3",

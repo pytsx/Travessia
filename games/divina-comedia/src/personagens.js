@@ -250,6 +250,7 @@ function humanoid(a, root, m, region) {
     blade.scale.setScalar(0.88)
     const ember = group(bones.hand_l, 0.06, 0.09, 0.068)
     ember.name = 'Chama'
+    group(bones.hand_r, -0.06, 0.09, 0.068).name = 'Chama suporte'
     head.name = 'Capuz'
     back.name = 'Manto'
   }

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { turn } from './physics.js'
+import { handInteractionSampler, resolveActionHands, oppositeHand } from './spell-hands.js'
 
 const { clamp, smoothstep } = T.MathUtils
 const bendAxis = new T.Vector3(1, 0, 0)
@@ -72,18 +73,20 @@ export function playerGestures(bones, clips) {
     }
   })
   const fingers = clips.cast.tracks
-    .filter(({ name }) => /^(index|middle|ring|pinky|thumb)_0[123]_l\.quaternion$/.test(name))
+    .filter(({ name }) => /^(index|middle|ring|pinky|thumb)_0[123]_[lr]\.quaternion$/.test(name))
     .map(({ name }) => {
       const joint = name.split('.')[0]
       return {
+        side:joint.at(-1),
         bone: bones[joint],
         rest: joint.includes('_01_') ? bones[joint].quaternion.clone() : null,
         sample: channel(clips.cast, joint),
       }
     })
-  const attack = armClip(clips.attack, 'r')
-  const prepare = armClip(clips.prepare, 'l')
-  const shoot = armClip(clips.cast, 'l')
+  const interactHands = handInteractionSampler(bones, clips)
+  const attack=Object.fromEntries(['l','r'].map(s=>[s,armClip(clips.attack,s)]))
+  const prepare=Object.fromEntries(['l','r'].map(s=>[s,armClip(clips.prepare,s)]))
+  const shoot=Object.fromEntries(['l','r'].map(s=>[s,armClip(clips.cast,s)]))
   const model = new T.Quaternion(),
     parent = new T.Quaternion(),
     rotation = new T.Quaternion()
@@ -111,6 +114,7 @@ export function playerGestures(bones, clips) {
       camera,
       first = !!camera,
       presentation,
+      handInteraction, actionHands, casting = false, heavy = false,
       armed = false,
       guard = false,
       magic = false,
@@ -122,10 +126,13 @@ export function playerGestures(bones, clips) {
       yaw = 0,
     } = {},
   ) {
-    block = T.MathUtils.damp(block, Number(guard), 22, Math.max(0, dt))
-    const strike = clamp(attackPhase, 0, 1)
-    const spell = clamp(charge > 0 ? 0.03 + 0.24 * charge : castPhase, 0, 1)
-    if (!first && !strike && !spell && block < 0.001) return
+    const slots=resolveActionHands(actionHands),shared=slots.weapon===slots.magic
+    const strikeSide=shared&&magic&&!armed?oppositeHand(slots.magic):slots.weapon
+    const spellSide=shared&&armed?oppositeHand(slots.weapon):slots.magic
+    block = T.MathUtils.damp(block, Number(guard&&(!shared||armed)), 22, Math.max(0, dt))
+    const strike = clamp(shared&&!armed?0:attackPhase, 0, 1)
+    const spell = clamp(shared&&armed?0:charge > 0 ? 0.03 + 0.24 * charge : castPhase, 0, 1)
+    if (!first && !strike && !spell && block < 0.001 && !(handInteraction && casting && magic && !armed)) return
     const cutTime = cut.evaluate(strike)[0]
     const swing = slash.evaluate(strike)
     const launch = cast.evaluate(spell)
@@ -143,10 +150,10 @@ export function playerGestures(bones, clips) {
     const shootTime = clamp((spell - 0.3) / 0.7, 0, 1)
     // Ease only the knuckles out of the idle fist. Keep the fingertips curved.
     if ((armed || magic) && first) {
-      for (const { bone, rest } of fingers) if (rest) bone.quaternion.slerp(rest, 0.42)
+      for (const { bone, rest, side } of fingers) if (rest && side===spellSide) bone.quaternion.slerp(rest, 0.42)
     }
     if (open > 0)
-      for (const { bone, sample } of fingers) bone.quaternion.slerp(sample(shootTime), open)
+      for (const { bone, sample, side } of fingers) if(side===spellSide) bone.quaternion.slerp(sample(shootTime), open)
     // Fold the guard in and raise it for a narrow lens without changing its FOV.
     const narrow = camera
       ? clamp(halfWidth - 1 / camera.projectionMatrix.elements[0], -0.26, 0.45)
@@ -173,22 +180,23 @@ export function playerGestures(bones, clips) {
     for (const { side, shoulder, rest, arm, elbow, wrist } of arms) {
       const right = side === 'r',
         sign = right ? 1 : -1
-      const phase = right ? strike : spell
+      const strikeRole=side===strikeSide
+      const phase = strikeRole ? strike : spell
       const gain = first
         ? (presentation?.[side] ?? 1)
-        : Math.max(right ? block : 0, smoothstep(phase, 0, 0.2) * (1 - smoothstep(phase, 0.74, 1)))
+        : Math.max(strikeRole ? block : 0, smoothstep(phase, 0, 0.2) * (1 - smoothstep(phase, 0.74, 1)))
       if (gain < 0.001) continue
-      const [sweep, lift, bend, roll, flex, weight] = right ? swing : launch
-      const guardGain = right ? block : 0
+      const [sweep, lift, bend, roll, flex, weight] = strikeRole ? swing : launch
+      const guardGain = strikeRole ? block : 0
       // Unwind the wide stance on the active side only. Keep the other
       // elbow out through the strike and blend back during recovery.
       const ready = stance * (1 - smoothstep(phase, 0.13, 0.47) + smoothstep(phase, 0.65, 1))
       const spread = ready * (1 - guardGain * 0.73) * (1 - 0.53 * high)
       const reach =
-        first && !right ? smoothstep(spell, 0.19, 0.46) * (1 - smoothstep(spell, 0.55, 0.86)) : 0
+        first && !strikeRole ? smoothstep(spell, 0.19, 0.46) * (1 - smoothstep(spell, 0.55, 0.86)) : 0
       const flare = -sign * (0.94 - down * (0.1 + move * 0.12)) * spread + reach * 1.16
       const raise =
-        spread * shoulderLift - 0.16 * Math.sin(Math.PI * swap) + (right ? 0 : 0.055 * charge)
+        spread * shoulderLift - 0.16 * Math.sin(Math.PI * swap) + (strikeRole ? 0 : 0.055 * charge)
       const retract = spread * shoulderBack + reach * 0.51
       const movement = sign * step * 0.08 * (1 - weight)
       rotation
@@ -205,8 +213,8 @@ export function playerGestures(bones, clips) {
 
       // Bind +Y runs down the limb. Point it forward (+Z in actor space),
       // then lift from the shoulder and bend around the elbow's local X.
-      const tuck = right ? launch[5] : swing[5]
-      const stanceLift = (armed || (magic && !right) ? 0.405 : 0.1) * spread + forearmLift * ready
+      const tuck = strikeRole ? launch[5] : swing[5]
+      const stanceLift = (armed || (magic && !strikeRole) ? 0.405 : 0.1) * spread + forearmLift * ready
       const outward = (right ? 0.68 : 0.8) + width
       const elevation =
         armPitch -
@@ -235,9 +243,9 @@ export function playerGestures(bones, clips) {
       )
       if (weight > 0)
         rotation.slerp(
-          right
-            ? attack.elbow(cutTime)
-            : prepare.elbow(spell / 0.3).slerp(shoot.elbow(shootTime), release),
+          strikeRole
+            ? attack[side].elbow(cutTime)
+            : prepare[side].elbow(spell / 0.3).slerp(shoot[side].elbow(shootTime), release),
           weight,
         )
       // Preserve a bend through release so the casting arm still crosses the frame diagonally.
@@ -247,26 +255,27 @@ export function playerGestures(bones, clips) {
       elbow.quaternion.slerp(rotation, gain)
       rotation.setFromEuler(
         euler.set(
-          (right && armed ? -0.55 - 0.17 * spread : -0.24) + flex,
-          right && armed ? 0.24 - guardGain * 1.05 - sweep * 0.68 : -0.14 * sign,
+          (side===slots.weapon && armed ? -0.55 - 0.17 * spread : -0.24) + flex,
+          side===slots.weapon && armed ? 0.24 - guardGain * 1.05 - sweep * 0.68 : -0.14 * sign,
           sign * (0.12 - (right ? 0.24 : 0.42) * spread),
           'XYZ',
         ),
       )
       if (weight > 0)
         rotation.slerp(
-          right
-            ? attack.wrist(cutTime)
-            : prepare.wrist(spell / 0.3).slerp(shoot.wrist(shootTime), release),
+          strikeRole
+            ? attack[side].wrist(cutTime)
+            : prepare[side].wrist(spell / 0.3).slerp(shoot[side].wrist(shootTime), release),
           weight,
         )
       wrist.quaternion.slerp(rotation, gain)
       // Camera-local low carry. Rotate the intact joint chain (not the
       // wrist or sword socket), preserving actual grip and limb proportions.
       if (first && presentation) {
-        const carry=right?(presentation.carry ?? 0):0, lag=presentation.lag?.[side]
+        const carry=side===slots.weapon?(presentation.carry ?? 0):0, lag=presentation.lag?.[side]
         rotateTorso(arm,.84*carry+(lag?.pitch ?? 0),-.88*carry+(lag?.yaw ?? 0))
       }
     }
+    interactHands({handInteraction,armed,magic,charge,casting,heavy,castPhase,pitch,yaw})
   }
 }
