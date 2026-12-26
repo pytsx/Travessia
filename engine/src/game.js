@@ -68,7 +68,8 @@ export function defineGame(data) {
   requireField(camera && [camera.fov, camera.distance, camera.response].every(n => Number.isFinite(n) && n > 0) &&
     camera.fov < 180, 'camera')
   requireField(visuals && Number.isInteger(visuals.quality) && visuals.quality >= 0 && visuals.quality <= 2 &&
-    Number.isFinite(visuals.far) && visuals.far > 1 && Number.isFinite(visuals.exposure) && visuals.exposure > 0, 'visuals')
+    Number.isFinite(visuals.far) && visuals.far > 1 && Number.isFinite(visuals.exposure) && visuals.exposure > 0 &&
+    (visuals.postprocessing === undefined || typeof visuals.postprocessing === 'boolean'), 'visuals')
   requireField(budgets && ['voices','particles'].every(key => Number.isSafeInteger(budgets[key]) && budgets[key] > 0), 'budgets')
   requireField(rules && Object.getPrototypeOf(rules) === Object.prototype, 'rules')
   if (rules.walk != null || rules.sprint != null) {

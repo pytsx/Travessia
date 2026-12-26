@@ -46,6 +46,14 @@ test('Contratos são JSON imutável, com validação antes de iniciar a simulaç
   assert.equal(next('dock'), null)
 })
 
+test('Divina opts into existing HDR by default; other games retain their existing default', () => {
+  assert.equal(forest.visuals.postprocessing,true)
+  assert.equal(city.visuals.postprocessing,undefined)
+  assert.equal(ocean.visuals.postprocessing,undefined)
+  assert.throws(()=>defineGame({...forest,visuals:{...forest.visuals,postprocessing:'true'}}),/visuals/)
+  assert.equal(defineGame({...forest,visuals:{...forest.visuals,postprocessing:false}}).visuals.postprocessing,false)
+})
+
 test('Mundo reproduzível, clareiras de caminhos e instâncias com colisão de prefab', async () => {
   const spec = { ...terrain, relief: [{ amplitude: 2, frequency: 0.25 }],
     vegetation: { asset: 'post', count: 100 },
