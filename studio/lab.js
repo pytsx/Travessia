@@ -1,7 +1,7 @@
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { studioPlayer } from './player.js'
 import { history } from './history.js'
-import { actorSpec, studioSpec, blank, kinds, makeWorld, simulate, validate } from './world.js'
+import { actorSpec, studioSpec, blank, kinds, makeWorld, simulate, validate, defaultMovementProfile, movementProfile } from './world.js'
 import { loadModel, viewport } from './viewport.js'
 
 const $ = (id) => document.getElementById('lab-' + id)
@@ -70,6 +70,8 @@ export async function laboratory(published) {
     $('tools').hidden = false
     $('exit-player').hidden = true
     $('player-position').hidden = true
+    $('player-motion').hidden=true
+    setRunning(false)
     $('command').hidden = false
     $('menu').hidden = false
     $('menu').setAttribute('aria-expanded', 'true')
@@ -87,15 +89,17 @@ export async function laboratory(published) {
       if (!active) return
       pending = undefined
       view.beginPlayer(field, $('mannequin').value)
-      player.enter(sim.colliders(), field)
+      const profileId=doc.movementProfile??defaultMovementProfile
+      player.enter(sim.colliders(),field,profileId)
       setRunning(true)
       $('tools').hidden = true
       $('exit-player').hidden = false
       $('player-position').hidden = false
+      $('player-motion').hidden=false
       $('command').hidden = true
       $('menu').hidden = true
       $('controls').textContent =
-        'WASD move · Shift corre · Espaço pula · V troca a câmera · Clique para capturar o mouse e disparar · Esc edita'
+        'WASD move · Shift corre · '+(movementProfile(profileId).dash?'Toque duplo WASD esquiva · ':'')+'Espaço pula · V troca a câmera · Clique para capturar o mouse e disparar · Esc edita'
       status('Controle o jogador da Travessia dentro deste mundo.')
     } catch (error) {
       status(error.message, true)
@@ -142,6 +146,7 @@ export async function laboratory(published) {
       else $(key).value = entity?.[key] ?? ''
     }
     $('mannequin').value = doc.model ?? studioSpec.character.model
+    $('movement-profile').value=doc.movementProfile??defaultMovementProfile
     $('actor-fields').hidden = entity?.kind !== 'actor'
     if (entity?.kind === 'actor') {
       $('actor-model').value = entity.model ?? (entity.id % 2 ? 'man' : 'woman')
@@ -276,6 +281,13 @@ export async function laboratory(published) {
       }
       metricAt = now + 250
     }
+    if(player.body){
+      const {mode,dashCount,lastDash}=player.stats,body=player.body,output=$('player-motion')
+      const names={idle:'Parado',walk:'Andando',run:'Correndo',dash:'Esquivando',air:'No ar'}
+      output.value=names[mode]+' · '+body.moving.toFixed(1)+' m/s'
+      // Diagnostics are measured native capsule state, not desired velocity.
+      Object.assign(output.dataset,{mode,speed:String(body.moving),tick:String(Math.round(time/dt)),x:String(body.x),z:String(body.z),dashCount:String(dashCount),dashX:String(lastDash?.x??0),dashZ:String(lastDash?.z??0),dashSteps:String(lastDash?.steps??0)})
+    }
     view.draw(sim, time, player.body)
     frame = requestAnimationFrame(tick)
   }
@@ -300,6 +312,7 @@ export async function laboratory(published) {
     }))
   }
   $('mannequin').onchange = () => safely(() => change(world => { world.model = $('mannequin').value }))
+  $('movement-profile').onchange=()=>safely(()=>change(world=>{world.movementProfile=$('movement-profile').value}))
   for (const key of ['relief', 'seed', 'amplitude'])
     $(key).onchange = () =>
       safely(() =>
@@ -496,6 +509,7 @@ export async function laboratory(published) {
     edits.edit((draft) => {
       for (const e of world.entities) if (e.kind === 'glb') e.asset = incoming.get(e.asset).id
       delete draft.model
+      delete draft.movementProfile
       Object.assign(draft, world)
     })
     for (const asset of incoming.values()) assets.set(asset.id, asset)

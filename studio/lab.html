@@ -66,6 +66,12 @@
           <option value="woman">Feminino</option>
         </select>
       </label>
+      <label>Perfil de movimento
+        <select id="lab-movement-profile">
+          <option value="action">Ação · corrida e esquiva</option>
+          <option value="explore">Exploração · corrida</option>
+        </select>
+      </label>
       <div class="studio-actions">
         <button class="primary" id="lab-play">Jogar no mundo</button>
         <button id="lab-run">Executar</button><button id="lab-step">Um passo</button>
@@ -94,6 +100,7 @@
     </form>
     <output id="lab-status" role="status"></output>
     <output id="lab-player-position" hidden></output>
+    <output id="lab-player-motion" aria-label="Movimento do jogador" hidden></output>
     <small id="lab-controls"
       >Clique para selecionar · Arraste para orbitar · Botão direito para deslocar · Roda para zoom
       · M para fechar o menu</small
