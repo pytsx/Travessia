@@ -12,7 +12,19 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
   await page.waitForFunction(wanted=>lab.view.outside===wanted&&!lab.rankQueued,third)
   const prefix=(third?'3p-to-1p-':'1p-to-1p-')+id+'-'
   const binding='__rankFrame_'+(third?'three':'one')+'_'+id
-  await page.exposeFunction(binding,(name,png)=>{assert.match(png,/^data:image\/png;base64,/);assert.ok(png.length>8000,'nonempty rendered scene capture');writeFileSync(join(out,prefix+name+'.png'),Buffer.from(png.split(',')[1],'base64'))})
+  // The capture binding acknowledges the actual presented framebuffer. On
+  // software GL an additional Playwright RAF poll can miss the completed
+  // sample at its deadline even though the page already captured it.
+  const received=new Set(),waiters=new Map()
+  const awaitFrame=name=>received.has(name)?Promise.resolve():new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>{waiters.delete(name);reject(Error('rank preview stalled before '+name))},30000)
+    waiters.set(name,()=>{clearTimeout(timeout);resolve()})
+  })
+  await page.exposeFunction(binding,(name,png)=>{
+    assert.match(png,/^data:image\/png;base64,/);assert.ok(png.length>8000,'nonempty rendered scene capture')
+    writeFileSync(join(out,prefix+name+'.png'),Buffer.from(png.split(',')[1],'base64'))
+    received.add(name);waiters.get(name)?.();waiters.delete(name)
+  })
   const stageLog=m=>{if(m.text().startsWith('rank-preview-stage:'))console.log(m.text())}
   page.on('console',stageLog)
   const setup=await page.evaluate(({id,binding})=>{
@@ -102,7 +114,9 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
       }catch{}
       return false
     })()
-    await page.waitForFunction(()=>window.__rankProof?.captures.length===5,null,{polling:'raf',timeout:30000})
+    // Keep the original no-progress deadline for each real stage, rather than
+    // treating CPU rendering speed as game time. No skipped stage is accepted.
+    for(const name of ['01-lift','02-formation','03-release','04-land','05-resumed'])await awaitFrame(name)
     const captured=await page.evaluate(()=>__rankProof.captures)
     console.log('Composição de navegador capturada durante gesto:',await composited)
     assert.deepEqual(captured.map(c=>c.name),['01-lift','02-formation','03-release','04-land','05-resumed'])
@@ -133,7 +147,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     // use a second trusted cast. Its real rig must select the learned rank.
     await page.waitForFunction(id=>!lab.rankQueued&&lab.game.book.remaining(id,lab.game.time)===0&&lab.game.p.mana>=26,id,{polling:100,timeout:90000})
     await page.mouse.click(430,260)
-    await page.waitForFunction(()=>window.__rankProof?.captures.length===6,null,{polling:'raf',timeout:30000})
+    await awaitFrame('06-rank2-gameplay')
     const gameplay=await page.evaluate(()=>__rankProof.captures[5])
     assert.equal(gameplay.state.clicks,2);assert.equal(gameplay.state.castRank,2);assert.equal(gameplay.state.previewRank,2)
     assert.equal(gameplay.state.events.length,1);assert.equal(gameplay.state.spells,setup.spells+2);assert.equal(gameplay.state.rankCamera,false)
