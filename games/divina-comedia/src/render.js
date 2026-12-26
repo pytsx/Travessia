@@ -8,6 +8,7 @@ import { Cast } from './elenco.js'
 import { angle, ground, clamp, turn } from './mundo.js'
 import { magicEffects } from './magia.js'
 import { rankPreviewActor } from './rank-vignette.js'
+import { createRankPreviewEffects } from './rank-preview-effects.js'
 const smooth = (x) => x * x * (3 - 2 * x)
 // Project the warning footprint once. Scaling it as the attack charges
 // would lift the outer edge off slopes and submerge it on river banks.
@@ -214,91 +215,43 @@ export class View {
   }
   beginRankVignette(){
     this.endRankVignette()
-    const g=this.game,p=g.p,eye=g.eye(p)
-    const original=this.cam.clone(),camera=this.cam.clone()
-    let shot=null
-    // Prefer a safe front close-up of the raised hands. Try both sides and
-    // the rear if an actual obstacle blocks the view. Never move the actor.
-    for(const offset of [.26,-.26,.9,-.9,1.65,-1.65,Math.PI]){
-      const yaw=p.yaw+offset,dx=Math.sin(yaw)*1.9,dz=-Math.cos(yaw)*1.9,dy=.06
-      const safe=sweepCamera(p,eye,g.obstacles,g.field.cameraHeight,dx,dy,dz)
-      if(safe*Math.hypot(dx,dz)>=1.25){shot={dx:dx*safe,dz:dz*safe,dy:dy*safe};break}
-    }
-    const light=new T.PointLight(0xffdca6,0,4,2)
-    this.scene.add(light)
-    // Tiny presentation-only crystals use the actual animated palm sockets,
-    // never a simulated spell or a secondary rig.
-    const accent=new T.Group(),geometry=new T.OctahedronGeometry(.020)
-    const material=new T.MeshBasicMaterial({color:0xa4eaff,transparent:true,opacity:0,depthWrite:false,toneMapped:false})
-    const crystals=Array.from({length:6},()=>{const mesh=new T.Mesh(geometry,material);accent.add(mesh);return mesh})
-    const fills=[new T.PointLight(0x91ddff,0,1.2,2),new T.PointLight(0x91ddff,0,1.2,2)]
-    accent.add(...fills);accent.visible=false;this.scene.add(accent)
-    this.rankView={original,camera,shot,light,outside:this.outside,accent,geometry,material,crystals,fills}
+    // The gameplay camera is never moved or toggled. Every preview renders
+    // from a temporary first-person eye and the existing camera-local arms.
+    const camera=this.cam.clone()
+    const light=new T.PointLight(0xffdca6,0,1.8,2)
+    this.rankView={camera,light,effects:null}
     this.display.post?.reset()
   }
   drawRankVignette(frame){
     if(!this.rankView||!frame)return
-    const g=this.game,p=g.p,eye=g.eye(p),{original,camera,shot,light,outside}=this.rankView
-    camera.position.copy(original.position);camera.quaternion.copy(original.quaternion)
-    camera.fov=original.fov;camera.aspect=this.cam.aspect
-    let full=outside
-    if(shot){
-      const k=frame.cameraBlend
-      const desired=new T.Vector3(p.x+shot.dx,eye+shot.dy+frame.lift*.72,p.z+shot.dz)
-      const aim=new T.Vector3(p.x,eye-.36+frame.lift,p.z)
-      camera.position.copy(desired);camera.lookAt(aim)
-      const rotation=camera.quaternion.clone()
-      camera.position.copy(original.position).lerp(desired,k)
-      const dx=camera.position.x-p.x,dy=camera.position.y-eye,dz=camera.position.z-p.z
-      const safe=sweepCamera(p,eye,g.obstacles,g.field.cameraHeight,dx,dy,dz)
-      camera.position.set(p.x+dx*safe,eye+dy*safe,p.z+dz*safe)
-      camera.quaternion.copy(original.quaternion).slerp(rotation,k)
-      camera.fov=original.fov+(48-original.fov)*k
-      full=Math.hypot(camera.position.x-p.x,camera.position.z-p.z)>.7
-    }
+    const g=this.game,p=g.p,eye=g.eye(p),{camera,light}=this.rankView
+    const dx=Math.sin(p.yaw)*.045,dz=-Math.cos(p.yaw)*.045,dy=frame.lift
+    const safe=sweepCamera(p,eye,g.obstacles,g.field.cameraHeight,dx,dy,dz)
+    camera.position.set(p.x+dx*safe,eye+dy*safe,p.z+dz*safe)
+    const pitch=-.13
+    camera.lookAt(camera.position.x+Math.sin(p.yaw)*Math.cos(pitch),camera.position.y+Math.sin(pitch),camera.position.z-Math.cos(p.yaw)*Math.cos(pitch))
+    camera.fov=62;camera.aspect=this.cam.aspect
     camera.updateProjectionMatrix();camera.updateMatrixWorld()
-    light.position.copy(camera.position)
-    light.color.setHex(frame.id==='ice'?0xd4efff:0xffdca6)
-    light.intensity=(frame.id==='ice'?4.5:3.8)*frame.darkness
-    this.cast.rankPreview(rankPreviewActor(p,frame),this.age,frame.elapsed,camera,full)
+    // Never pass the exterior/full-body flag. Native first-person rendering
+    // masks the world actor and draws only the source arm geometry.
+    this.cast.rankPreview(rankPreviewActor(p,frame),this.age,frame.elapsed,camera,false)
     const hands=this.cast.hero.run.viewmodel
-    const {accent,material,crystals,fills}=this.rankView,eyeMode=!!hands?.active
-    const root=eyeMode?hands.root:this.cast.hero.group,accentScene=eyeMode?hands.scene:this.scene
-    if(accent.parent!==accentScene)accentScene.add(accent)
-    // Ramp up only during the actual gesture; a small halo of ice sits just
-    // beyond each open palm, leaving palm/finger silhouette unoccluded.
-    const reveal=frame.id==='ice'&&frame.gesturing?Math.sin(Math.PI*Math.min(1,Math.max(0,(frame.elapsed-.42)/1.42))):0
-    accent.visible=reveal>.01
-    material.opacity=.68*reveal
-    const cam=eyeMode?hands.camera:camera
-    const horizontal=new T.Vector3().setFromMatrixColumn(cam.matrixWorld,0)
-    const vertical=new T.Vector3().setFromMatrixColumn(cam.matrixWorld,1)
-    const faceX=root.getObjectByName('head')?.getWorldPosition(new T.Vector3()).project(cam).x??0
-    for(const [i,name] of ['Chama','Chama suporte'].entries()){
-      const socket=root.getObjectByName(name)
-      const palm=socket?.getWorldPosition(new T.Vector3())
-      fills[i].intensity=palm?1.2*reveal:0
-      if(palm)fills[i].position.copy(palm).addScaledVector(vertical,.07)
-      for(let j=0;j<3;j++){
-        const mesh=crystals[i*3+j]
-        mesh.visible=!!palm
-        if(!palm)continue
-        // Place the crystals away from the face in camera space, not by
-        // anatomical left/right (which reverses in an oblique view).
-        const side=palm.clone().project(cam).x>=faceX?1:-1
-        mesh.position.copy(palm).addScaledVector(horizontal,side*(.09+.033*j)).addScaledVector(vertical,.045+.025*Math.sin(j*2.15+frame.elapsed*3))
-        mesh.rotation.set(j*.73+frame.elapsed*.55,i+j*.41,side*.25)
-        mesh.scale.set(.65+.10*j,.95+.12*j,.65+.10*j)
-      }
+    if(hands?.active){
+      if(light.parent!==hands.scene)hands.scene.add(light)
+      light.position.copy(hands.camera.position).add(new T.Vector3(0,.15,.18))
+      light.color.setHex(frame.id==='ice'?0xd4efff:0xffdca6)
+      light.intensity=1.3*frame.darkness
+      // A separate camera-local presentation effect never calls magic.draw,
+      // Game.action, or updates any authoritative projectile.
+      this.rankView.effects??=createRankPreviewEffects(hands.scene,hands.camera)
+      this.rankView.effects.update(frame,{primary:hands.root.getObjectByName('Chama suporte'),support:hands.root.getObjectByName('Chama')})
     }
-    // Render the real frozen scene. No draw/age/effects/climate/probe update.
     this.display.present(this.scene,hands?.active?hands.scene:undefined,hands?.camera,camera)
   }
   endRankVignette(){
     if(!this.rankView)return
-    const {light,accent,geometry,material,fills}=this.rankView
-    light.removeFromParent();light.dispose()
-    accent.removeFromParent();geometry.dispose();material.dispose();for(const fill of fills)fill.dispose()
+    const {light,effects}=this.rankView
+    light.removeFromParent();light.dispose();effects?.dispose()
     this.cast?.endRankPreview()
     this.rankView=null
     this.display.post?.reset()

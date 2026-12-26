@@ -135,17 +135,22 @@ function clearControls() {
 function clearRankInput(){
   keys={};taps.reset();left=right=false;look.reset()
 }
+let rankReturnAnimation=null
+function clearRankReturn(){rankReturnAnimation?.cancel();rankReturnAnimation=null;show('rankReturn',false)}
 function cancelRank(){
+  clearRankReturn()
   if(rankSequence.blocked)rankPadGate.block()
   rankSequence.cancel();view?.endRankVignette();show('rankup',false)
 }
 function startRank(){
   if(!rankSequence.begin())return false
+  clearRankReturn()
   clearRankInput();rankPadGate.block();audio.suspend(true)
   const frame=rankFrame(rankSequence.sample())
   label($('rankName'),frame.name);label($('rankLevels'),`Nível ${frame.from}  →  Nível ${frame.to}`)
   $('rankup').style.setProperty('--rank-color',frame.color||'var(--gold)')
   $('rankup').style.setProperty('--rank-dark','0')
+  $('rankup').style.setProperty('--rank-cut','1')
   show('hud',false);show('sub',false);show('rankup')
   view.beginRankVignette()
   return true
@@ -153,6 +158,11 @@ function startRank(){
 function finishRank(){
   if(!rankSequence.finish())return false
   view.endRankVignette();show('rankup',false)
+  clearRankReturn()
+  if(!rankSequence.blocked){
+    show('rankReturn');const animation=rankReturnAnimation=$('rankReturn').animate([{opacity:1},{opacity:0}],{duration:180,easing:'ease-out'})
+    animation.onfinish=()=>{if(rankReturnAnimation===animation){rankReturnAnimation=null;show('rankReturn',false)}}
+  }
   // Cancel the interrupted held action rather than fire it on release.
   clearControls();rankPadGate.block();skipUntil=performance.now()+160
   if(!rankSequence.blocked&&game&&!menu&&!building&&!film&&game.mode==='play'){
@@ -1339,6 +1349,7 @@ const application = {
       if(visible&&rankSequence.active&&!document.hidden){
         const frame=rankFrame(rankSequence.sample())
         $('rankup').style.setProperty('--rank-dark',String(frame.darkness))
+        $('rankup').style.setProperty('--rank-cut',String(frame.fade))
         view.drawRankVignette(frame)
         if(frame.done)finishRank()
       }
