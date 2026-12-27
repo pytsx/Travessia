@@ -1,3 +1,4 @@
+import { impactAim } from '@travessia/engine/camera-effects'
 // Divina's presentation profile; numbers are visual, not physical force.
 // Damage strength is based on accepted HP loss; a block/parry uses incoming
 // attack severity at a reduced scale. No arbitrary direction at zero distance.
@@ -17,16 +18,8 @@ export function isDamageImpact(type) {
 }
 // World-to-player local basis, without touching the input heading. Camera
 // yaw agrees with +X-right, -Z-forward; pitch increases upward.
-export function hitAim(sample, yaw, pitch) {
-  if(!Math.hypot(sample.x,sample.y,sample.z))return {yaw,pitch,roll:0}
-  const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch)
-  const right=sample.x*cy+sample.z*sy
-  const up=-sample.x*sy*sp+sample.y*cp+sample.z*cy*sp
-  const back=-sample.x*sy*cp-sample.y*sp+sample.z*cy*cp
-  const dyaw=right*playerHitProfile.aimRadians
-  const dpitch=(back*.95+up*.30)*playerHitProfile.aimRadians
-  return {yaw:yaw+dyaw,pitch:Math.max(-1.49,Math.min(1.49,pitch+dpitch)),
-    roll:-right*.25*sample.maxRotation}
+export function hitAim(sample,yaw,pitch) {
+  return impactAim(sample,yaw,pitch,playerHitProfile.aimRadians)
 }
 const scale = Object.freeze({ melee: 1, projectile: .85, area: 1.12, guard: .48, parry: .26 })
 export function playerImpact(type, amount, player, origin, travel) {

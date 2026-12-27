@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { spawnCharacter, worldInputDirection } from '@travessia/engine'
 import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
 import { blank, makeWorld, simulate, validate, studioSpec, movementProfile } from '../studio/world.js'
+import { createContactCameraImpact } from '@travessia/engine/camera-effects'
 import { studioMotion } from '../studio/player-motion.js'
 
 await prepareCharacters()
@@ -62,4 +63,30 @@ test('dash cannot tunnel through an authored solid NPC or write back to the save
 })
 test('exploration profile walks/runs without enabling a dash',()=>{
   const f=fixture('explore');try{f.step();f.motion.request([0,1]);for(let i=0;i<12;i++)f.step({z:1,fast:true});assert.equal(f.motion.stats.dashCount,0);assert.ok(f.body.z<7);assert.equal(f.motion.stats.mode,'run')}finally{f.dispose()}
+})
+
+test('native Studio contact drives one bounded camera pulse without changing body motion or aim',()=>{
+  const actor={id:1,kind:'actor',x:0,y:0,z:4.8,yaw:0,scale:1,solid:true,model:'woman',action:'idle'}
+  const a=fixture('action',[actor]),b=fixture('action',[actor])
+  const camera=createContactCameraImpact({profile:{maxTranslation:.10,maxRotation:0}})
+  let accepted=0,peak=0
+  try{
+    a.step();b.step();a.motion.request([0,1]);b.motion.request([0,1])
+    for(let i=0;i<132;i++){
+      const input=i<24?{z:1}: {}
+      a.step(input);b.physics.sync(b.sim.colliders());camera.begin()
+      b.motion.step(b.body,dt,input,b.terrain.field,b.physics,(id,x,z)=>{
+        b.sim.push(id,x,z)
+        if(camera.contact(id,x,z))accepted++
+      })
+      const sample=camera.end(dt);b.sim.step(dt);peak=Math.max(peak,sample.z)
+      assert.deepEqual(a.body,b.body)
+      assert.equal(sample.maxRotation,0)
+      assert(Math.hypot(sample.x,sample.y,sample.z)<=1)
+    }
+    assert.equal(accepted,1)
+    assert(peak>.5)
+    assert.equal(camera.sample().z,0)
+    assert.deepEqual(a.doc,b.doc)
+  }finally{a.dispose();b.dispose()}
 })
