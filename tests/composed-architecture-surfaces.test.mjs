@@ -50,8 +50,8 @@ test('unknown or unused slots, arbitrary URLs, wrong version, opacity outside gl
 test('scene collider allowance is checked before mutation, not multiplied for each build',async()=>{
   const {cottageScene,planComposition}=await import('../tools/composed-architecture/scene-data.js')
   const pool=surfacePool(),composition=planComposition(cottageScene(),{reserved:24})
-  assert.equal(composition.used,92);assert.equal(composition.remaining,4)
-  assert.throws(()=>planComposition(cottageScene(),{reserved:29}),/Orçamento/)
+  assert.equal(composition.used,96);assert.equal(composition.remaining,0)
+  assert.throws(()=>planComposition(cottageScene(),{reserved:25}),/Orçamento/)
   assert.throws(()=>planComposition(sceneArchitecture()),/Orçamento/)
   assert.equal(pool.stats.bytes,0);pool.dispose()
 })

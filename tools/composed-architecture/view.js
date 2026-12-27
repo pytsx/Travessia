@@ -1,6 +1,6 @@
 import * as T from '@travessia/engine/three'
 import {generateWorld,noise,worldClimate,finishSteps,shallowBasin,random} from '@travessia/engine'
-import {Display,atmosphereDome,volume,sceneLighting,enableLayeredAtmosphere,terrainSurfaceSteps,terrainBlendMaterial,shallowWaterSurface,waveTexture,createVegetationWindClock} from '@travessia/engine/graphics'
+import {Display,atmosphereDome,volume,daylight,configureSceneAtmosphere,enableLayeredAtmosphere,terrainSurfaceSteps,terrainBlendMaterial,shallowWaterSurface,waveTexture,createVegetationWindClock} from '@travessia/engine/graphics'
 import {loadTerrainTexturePack} from '@travessia/engine/terrain-textures'
 import {decodeVegetationPack,createVegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import vegetationBytes from '@travessia/engine/vegetation-pack'
@@ -27,14 +27,12 @@ const field=generateWorld(spec,{sample:(x,z)=>{
 }})
 const basin=shallowBasin(field,{x:5.5,z:3.5,width:8,length:7,depth:.39,
  current:[.035,.012],components:[[.38,.21,1.8,.015],[.54,-.3,1.34,.009]],sharpness:.12})
-const clock=worldClimate(spec),clouds=volume()
-const sky=atmosphereDome(scene,{clouds,pole:0x4b80ae,horizon:0xc7d9d6,glow:0xffedc3,
- cloudDark:0x8b9da9,cloudLight:0xffedce,starDir:[.4,.8,-.44],cover:.48})
-const lighting=sceneLighting(scene,{quality,span:64,range:48,
- fog:{color:0xc0cac1,density:.009,layer:{height:25,variation:.11,frequency:.035,strength:.7}},
- sunlight:{color:0xffe2af,intensity:2.55,fill:0xc3dcf1,ground:0x656850,ambient:1.12,strength:.12},
- rim:{color:0xc7e6ff,intensity:.22,position:[-7,13,5]}},{sky,quality})
-const ripples=waveTexture(),water=shallowWaterSurface(scene,basin,{sky:sky.uniforms,ripples,deep:0x2e5651,shallow:0x78988a,roughness:.23})
+const clouds=volume()
+const sky=atmosphereDome(scene,{clouds,pole:0x5089b5,horizon:0xd0d9cc,glow:0xffdfad,
+ cloudDark:0x91a2a9,cloudLight:0xfff0d7,starDir:[-.62,.65,.62],cover:.32})
+configureSceneAtmosphere(scene,{color:0xc7d6cf,density:.005,layer:{height:22,variation:.1,frequency:.035,strength:.65}})
+const rig=daylight(scene,{sky:sky.uniforms,quality,span:55,range:48,color:0xffe9c7,intensity:3.05,fill:0xc8e0ef,ground:0x68785a,ambient:1.42,strength:.06})
+const ripples=waveTexture(),water=shallowWaterSurface(scene,basin,{sky:sky.uniforms,ripples,deep:0x385b4c,shallow:0x74917d,roughness:.32})
 const wind=createVegetationWindClock()
 let terrain,terrainMaterials,textures,catalogue,physics,groupA=[],groupB=[],vegetation=[],disposed=false
 const metrics={colliders:composition.used,limit:composition.total,remaining:composition.remaining,reserve:composition.reserved,body:null}
@@ -45,7 +43,7 @@ async function prepare(){
  physics=characterWorld(field)
  physics.sync(colliderList)
  // Real native capsule walks toward closed cottage door, not a ray simulation.
- const body={x:-5+1.41,y:0,z:-6+4,r:.22,grounded:true}
+ const body={x:-5+1.41,y:.12,z:-6+4,r:.22,grounded:true}
  for(let i=0;i<145;i++)physics.step(body,1/60,{dx:0,dz:-.04})
  if(!body.grounded||body.z<=-6+1.45)throw Error('Native cottage door proof failed')
  metrics.body={x:body.x,z:body.z,y:body.y,grounded:body.grounded}
@@ -55,8 +53,8 @@ async function prepare(){
   groupA.push(a);groupB.push(b);scene.add(a.root,b.root);a.root.visible=false
  }
  textures=await loadTerrainTexturePack()
- terrainMaterials=terrainBlendMaterial({tile:textures.forest,rock:textures.moss,trail:textures.rocky,bumpScale:.15,color:0xdad6c2})
- const geometry=finishSteps(terrainSurfaceSteps({field,extent:44,uvScale:3.2,maskAt:(x,z,normalY,sample)=>{
+ terrainMaterials=terrainBlendMaterial({tile:textures.forest,rock:textures.moss,trail:textures.rocky,bumpScale:.11,color:0xb6c49b})
+ const geometry=finishSteps(terrainSurfaceSteps({field,extent:44,uvScale:1.8,maskAt:(x,z,normalY,sample)=>{
   const bank= Math.max(0,1-Math.hypot(Math.max(0,Math.abs(x-5.5)-4),Math.max(0,Math.abs(z-3.5)-3.5))*.7)
   const path=Math.exp(-Math.pow((x+3.59)*.8,2))*(1-smooth(3.8,7,z))
   sample[0]=Math.max(0,Math.min(.97,(.977-normalY)*2.4+bank*.28+path*.42));sample[1]=1;sample[2]=.92+.08*Math.cos(x*.17+z*.3)
@@ -71,22 +69,23 @@ async function prepare(){
   scene.add(root);vegetation.push(root)
  }
  // Deliberately authored clearance around real foundations, path and basin.
- for(const [x,z,s] of [[-12,-10,1.25],[-9,-15,1.2],[-2,-15,1.4],[6,-11,1.05],[14,-8,1.2],[-16,-2,1.15],[16,7,1],[-13,8,.9],[7,-18,.95],[20,-16,1.2],[-23,-8,1.1],[0,-26,1.2],[17,-24,1.3]]){
+ for(const [x,z,s] of [[-12,-10,1.25],[-9,-15,1.2],[-2,-15,1.4],[6,-11,1.05],[14,-8,1.2],[-16,-2,1.15],[16,7,1],[-18,9,.9],[7,-18,.95],[20,-16,1.2],[-23,-8,1.1],[0,-26,1.2],[17,-24,1.3]]){
   plant('tree_small_02',x,z,s,rng()*Math.PI*2,Math.hypot(x,z)>21?1:0)
  }
- for(let i=0;i<42;i++){
+ for(let i=0;i<100;i++){
   const x=(rng()-.5)*38,z=(rng()-.5)*35
   if((x>-10&&x<.8&&z>-11&&z<5)|| (x>.7&&x<10.5&&z>-.8&&z<8.5))continue
-  if(Math.hypot(x,z)>27)continue
+  if(Math.hypot(x,z)>27||cameraClearance(x,z)<3.4)continue
   plant('shrub_02',x,z,.43+rng()*.62,rng()*Math.PI*2,Math.hypot(x,z)>17?1:0)
  }
- for(let i=0;i<72;i++){
+ for(let i=0;i<240;i++){
   const x=(rng()-.5)*30,z=(rng()-.5)*28
   if((x>-10&&x<1&&z>-11&&z<5)||(x>1.1&&x<10&&z>-.2&&z<7.3))continue
-  plant('grass_bermuda_01',x,z,.8+rng()*.55,rng()*Math.PI*2)
+  if(cameraClearance(x,z)<1.4)continue
+  plant('grass_bermuda_01',x,z,.95+rng()*.65,rng()*Math.PI*2)
  }
  enableLayeredAtmosphere(scene)
- lighting.rig.invalidate()
+ rig.invalidate()
 }
 let variant='pbr',shot=0
 function changeVariant(next){
@@ -94,24 +93,25 @@ function changeVariant(next){
  variant=next
  for(const root of groupA)root.root.visible=next==='base'
  for(const root of groupB)root.root.visible=next==='pbr'
- lighting.rig.invalidate();display.post?.reset()
+ rig.invalidate();display.post?.reset()
  $('mode').textContent=next==='pbr'?'Material PBR · Travessia':'Material base · mesma geometria'
 }
 const mix=(a,b,t)=>a+(b-a)*t
 // Camera shots are authored as an orbit in the demonstration host. All
 // projection, HDR, light, shadows and reflection use existing Display.
+function cameraPosition(t){
+ const phase=Math.max(0,Math.min(1,t/22)),a=mix(.57,-.70,phase),radius=mix(23,15.7,phase),eye=mix(7.5,4.5,phase)
+ return new T.Vector3(-2.7+Math.sin(a)*radius,eye,-3.2+Math.cos(a)*radius)
+}
+function cameraClearance(x,z){let dist=Infinity;for(let t=0;t<=22;t+=2){const p=cameraPosition(t);dist=Math.min(dist,Math.hypot(x-p.x,z-p.z))}return dist}
 function cameraAt(t){
- const phase=Math.max(0,Math.min(1,t/22))
- const a=mix(.92,-.72,phase)
- const radius=mix(19,15,phase),eye=mix(6.5,3.9,phase)
- cam.position.set(-3.1+Math.sin(a)*radius,eye,-3.8+Math.cos(a)*radius)
- cam.lookAt(-3,2.05,-4.6)
+ const p=cameraPosition(t),phase=Math.max(0,Math.min(1,t/22))
+ cam.position.copy(p);cam.lookAt(mix(-.8,-4.4,phase),mix(1.4,2,phase),-3.8)
 }
 function render(t=0){
  if(disposed)throw Error('Disposed scene')
  shot=t;cameraAt(t)
- const state=clock.update(2.4+t)
- lighting.applyWeather(state);lighting.rig.update(t)
+ sky.animate(t);rig.update(t)
  wind.update(t,.42,0,0);water.update(t);cam.updateMatrixWorld();water.cull(cam)
  display.present(scene)
  const mirror=water.mesh.material.uniforms.mirrorActive.value
@@ -125,7 +125,7 @@ function close(){
  for(const v of vegetation)v.removeFromParent();vegetation=[];catalogue?.dispose()
  terrain?.removeFromParent();terrain?.geometry.dispose();terrainMaterials?.dispose()
  if(textures)for(const t of Object.values(textures))t.dispose()
- water.dispose();ripples.dispose();lighting.rig.dispose();sky.dispose();clouds.dispose();physics?.dispose();display.dispose?.()
+ water.dispose();ripples.dispose();rig.dispose();sky.dispose();clouds.dispose();physics?.dispose();display.dispose?.()
  return pool.stats
 }
 try{

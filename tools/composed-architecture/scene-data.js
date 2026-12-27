@@ -19,7 +19,15 @@ export function placeRecipe(original,offset){
   return doc
 }
 const pathRecipe={version:1,seed:44,palette:{stone:'#aaa58e'},elements:[
-  {id:'entrada',kind:'floor',size:[5.8,.12,1.7],at:[-3.59,0,1.4],count:8,jitter:.12,turn:1},
+  {id:'entrada',kind:'floor',size:[6.94,.12,1.7],at:[-3.59,0,.83],count:8,jitter:.12,turn:1},
+]}
+// Four real construction strips outside the native basin footprint.
+// Geometry and collision come from the existing floor module, not water.
+const coping={version:1,seed:18,palette:{stone:'#9e9887'},elements:[
+ {id:'norte',kind:'floor',size:[8.68,.14,.34],at:[5.5,0,-.17],count:1},
+ {id:'sul',kind:'floor',size:[8.68,.14,.34],at:[5.5,0,7.17],count:1},
+ {id:'oeste',kind:'floor',size:[7,.14,.34],at:[1.33,0,3.5],turn:1,count:1},
+ {id:'leste',kind:'floor',size:[7,.14,.34],at:[9.67,0,3.5],turn:1,count:1}
 ]}
 const bindingFor=(doc,roles)=>{
   const plan=planArchitecture(doc),used=new Set(plan.parts.flatMap(p=>p.cap?[p.slot,p.cap.slot]:[p.slot]))
@@ -48,7 +56,7 @@ export function planComposition(entries,{total=120,reserved=0}={}){
   return {plans,used:total-reserved-remaining,remaining,reserved,total}
 }
 export function cottageScene(){
- return sceneArchitecture().filter(entry=>entry.name!=='pavilhao').map(entry=>{
+ const cottage=sceneArchitecture().filter(entry=>entry.name!=='pavilhao').map(entry=>{
   if(entry.name!=='casa')return entry
   // Authored visual variation; no collision approximations changed. Fewer
   // floor seams and façade/porch subdivisions use 84 real solids, keeping
@@ -57,4 +65,5 @@ export function cottageScene(){
   for(const [id,count] of Object.entries({base:1,frente:1,varanda:3,guarda:1}))doc.elements.find(e=>e.id===id).count=count
   return {...entry,doc}
  })
+ return [...cottage,{name:'borda',doc:coping,binding:bindingFor(coping,role),firstId:1600}]
 }
