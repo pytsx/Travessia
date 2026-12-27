@@ -14,6 +14,7 @@
     "frozen": false,
     "grade": 0,
     "ridges": "none",
+    "ridgeRoundness": 0.12,
     "crossingOffset": 17,
     "pathEnd": 43,
     "start": 42,

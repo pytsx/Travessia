@@ -50,3 +50,13 @@ test('bounded typed scene profile roundtrip, legacy absence; rejects unsupported
  const copy=validateTerrainProfile(selva);copy.valley.radius=7;assert.equal(selva.valley.radius,3.45)
  for(const bad of [{...selva,version:2},{...selva,generator:'custom'},{...selva,sample:'function(){}'},{...selva,size:[112,128]},{...selva,size:[1000,1000]},{...selva,margin:100},{...selva,resolution:2048},{...hills,size:[16,16],resolution:512},{...hills,seed:-1},{...hills,paths:[{from:[0,0],to:[40,0],width:1}]},{...hills,paths:[{from:[1,1],to:[1,1],width:2}]},{...hills,relief:[{amplitude:0,frequency:0}]},{...selva,relief:[]},{...selva,water:undefined},{...selva,valley:{...selva.valley,crossingOffset:55}},{...selva,valley:{...selva.valley,start:17}},{...selva,valley:{...selva.valley,amplitude:1e6}},{...selva,water:{...selva.water,current:[2,2]}},{...selva,water:{...selva.water,components:[[1,0,2,.9]]}},{...selva,water:{...selva.water,level:5}},{...hills,water:selva.water}])assert.throws(()=>validateTerrainProfile(bad),RangeError)
 })
+
+test('optional ridge roundness preserves old v1 profiles and authors bounded native shape',()=>{
+ const {ridgeRoundness,...valley}=selva.valley
+ const legacy={...selva,valley},zero={...legacy,valley:{...valley,ridgeRoundness:0}}
+ assert.deepEqual(validateTerrainProfile(legacy),legacy)
+ parity(terrainProfileField(legacy),terrainProfileField(zero))
+ assert.equal(hash(terrainProfileField(legacy)),'4e66c4e617305f8e99635b3c6392641cdff2c9bfb0ada4cac1831ab4bcd43199')
+ assert.notEqual(hash(terrainProfileField(selva)),hash(terrainProfileField(legacy)))
+ for(const n of [-.01,.251,NaN,null,'0.12'])assert.throws(()=>validateTerrainProfile({...legacy,valley:{...valley,ridgeRoundness:n}}),RangeError)
+})
