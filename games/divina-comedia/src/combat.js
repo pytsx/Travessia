@@ -1,6 +1,7 @@
 // Named declarative effects and explicit compatibility ports for the existing
 // actors. The universal executor never assigns a field selected by JSON.
 import { combatEffects, angle, strikeWindow } from '@travessia/engine'
+import { recordNpcDamage } from './npc-memory.js'
 const param = name => ({param:name})
 const action = (...commands) => ({window:[0,0], commands})
 const damage = (channel = 'magia') => ({op:'damage', amount:param('amount'), channel})
@@ -63,7 +64,7 @@ export function createCombat(g, spec) {
     },
     resources:{energy:{get:a=>a.energy,set:(a,v)=>{a.energy=Math.min(100,v)}}},
     tags:target=>target.boss?['anchored']:[],
-    damage:(target,amount,channel,context)=>g.damage(target,amount,channel,context.combo),
+    damage:(target,amount,channel,context,source)=>{const before=target.hp;g.damage(target,amount,channel,context.combo);if(target.hp>0&&target.hp<before)recordNpcDamage(g,target,source)},
     impactBody:(target,now)=>{
       const kind=target.boss?'guardian':target.kind==='onça'?'feline':target.kind==='leão'?'heavy':target.kind==='loba'?'light':'ordinary'
       return {...spec.impactBodies[kind],guarded:target.aegis>now || !!target.shield,

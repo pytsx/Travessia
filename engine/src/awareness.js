@@ -20,6 +20,13 @@ export function awareness({ range = 12, halfAngle = 1.35, memory = 3 } = {}) {
   }
 }
 
+// Shared visibility geometry and sampling cadence; callers own observed facts.
+export const perceptionCadence = (distance, range) => distance < 6 ? 0.05 : distance <= range ? 0.125 : 0.35
+export function inVision(state, self, target, distance) {
+  const dx=target.x-self.x,dz=target.z-self.z,d=distance??Math.hypot(dx,dz)
+  return d<=state.range && (d<1.6 || dx*Math.sin(self.yaw)-dz*Math.cos(self.yaw)>=state.cone*d)
+}
+
 export function observe(
   state,
   time,
@@ -32,10 +39,8 @@ export function observe(
   const dx = target.x - self.x,
     dz = target.z - self.z,
     d = Math.hypot(dx, dz)
-  state.next = time + (d < 6 ? 0.05 : d <= state.range ? 0.125 : 0.35)
-  const vision =
-    d <= state.range &&
-    (d < 1.6 || dx * Math.sin(self.yaw) - dz * Math.cos(self.yaw) >= state.cone * d)
+  state.next = time + perceptionCadence(d,state.range)
+  const vision = inVision(state,self,target,d)
   const seen = vision && (!clear || clear(self, target))
   if (seen || alert || (noise > 0 && d <= noise)) {
     state.until = time + state.memory

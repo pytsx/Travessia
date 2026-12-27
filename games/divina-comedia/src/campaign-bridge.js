@@ -4,6 +4,7 @@ import * as T from '@travessia/engine/three'
 import {characterWorld} from '@travessia/engine/character-controller'
 import {continuousScenes} from '@travessia/engine/scene-transition'
 import {indexObstacles} from '@travessia/engine'
+import {signalNpc} from './npc-memory.js'
 import {instance,dispose} from '@travessia/engine/graphics'
 import {gameSpec} from '../game.js'
 import {Art} from './arte.js'
@@ -175,6 +176,7 @@ export function attachCampaignLink(view,g,prepared){
       if(Number.isFinite(a.startZ))a.startZ+=offset
       if(Number.isFinite(a.origin?.z))a.origin.z+=offset
       if(Number.isFinite(a.senses?.point?.z))a.senses.point.z+=offset
+      a.brain?.translate(0,offset)
       if(Number.isFinite(a.mark?.z))a.mark.z+=offset
     }
     origin=nextOrigin; bridgeRoot.position.z=-origin
@@ -237,7 +239,7 @@ export function attachCampaignLink(view,g,prepared){
         bridgeRoot.add(v.root);const m=route.section(z.first,z.last);world.addTerrain(z.id,m.vertices,m.indices);loaded.add(z.id);activeChunks.set(z.id,prepared)
         for(const [i,enemy] of monsters.entries()){
           const s=route.length*link.encounter[i].fraction
-          if(enemy.hp>0&&!spawned.has(enemy.id)&&s>=z.start&&s<=z.end){spawned.add(enemy.id);enemy.z-=origin;enemy.baseZ-=origin;g.mobs.push(enemy)}
+          if(enemy.hp>0&&!spawned.has(enemy.id)&&s>=z.start&&s<=z.end){spawned.add(enemy.id);enemy.z-=origin;enemy.baseZ-=origin;signalNpc(enemy,g.time,g.p);g.mobs.push(enemy)}
         }
         sync()
       },

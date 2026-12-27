@@ -1,4 +1,5 @@
 import { objectives } from '@travessia/engine'
+import { signalNpc } from './npc-memory.js'
 import { gameSpec } from '../game.js'
 import { names, exit, dist, angle, random, blocked } from './mundo.js'
 import { limit } from './relevo.js'
@@ -134,7 +135,7 @@ export class Waves {
       const spot = this.location(g, false)
       if (!spot) break
       const m = g.enemy(type, spot.x, spot.z, 100 + this.serial++)
-      m.awake = true
+      signalNpc(m,g.time,g.p)
       m.wait = 1.35
       m.yaw = angle(m, g.p)
       g.mobs.push(m)
