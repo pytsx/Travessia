@@ -745,9 +745,9 @@ export class Game {
       pending.ritualAttempted=true
       this.trial?.strike()
     }
-    const active=pending.sweep.sample(this.time,(target,time,crate)=>{
+    const active=pending.sweep.sample(this.time,(target,time,crate,physical)=>{
       if(crate)this.changeCrate('hit')
-      else pending.effects.hit(target,time,{amount:pending.amount})
+      else pending.effects.hit(target,time,{amount:pending.amount},{contactPoint:physical?.point,pointKind:physical?.pointKind})
     })
     if(!active&&this.pendingStrike===pending)this.pendingStrike=null
   }
