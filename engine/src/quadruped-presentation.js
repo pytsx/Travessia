@@ -8,7 +8,7 @@ const slots=['hand_l','foot_r','hand_r','foot_l']
 const modes=new Set(['walk','gallop','lunge','recover','seated','patrol','alert','chase','attack'])
 const defaults=Object.freeze({walkStride:.31,gallopStride:.92,walkStance:.76,gallopStance:.25,walkLift:.095,gallopLift:.17,hipHeight:.535,hipPitch:.77,frontBase:.59,rearBase:.115,frontWidth:.23,rearWidth:.17,spineA:.94,spineB:1.82,spineC:2.34,neck:.95,head:.18,hipTravel:.032,hipWave:.022,arcWave:.075,stretch:.045,gallopLead:.06})
 // The creature rest variant has longer arms and an open, extended stance.
-export const extendedCreatureProfile=Object.freeze({...defaults,walkStride:.5,walkPairLead:.035,gallopStride:1.45,walkStance:.73,gallopStance:.29,gallopFrontStance:.38,gallopRearBase:.20,gallopFrontPhase:.45,gallopDiagonalLead:.45,gallopHopHeight:.10,gallopFrontBase:.87,gallopLiftPower:1.45,rearSwingTrail:.24,rearSwingReach:.16,walkLift:.10,gallopLift:.21,hipHeight:.665,hipPitch:1.12,frontBase:.93,rearBase:-.22,frontWidth:.22,rearWidth:.15,spineA:1.36,spineB:1.68,spineC:1.98,neck:.92,head:.10,hipTravel:.075,hipWave:.04,arcWave:.10,stretch:.12,gallopLead:.16})
+export const extendedCreatureProfile=Object.freeze({...defaults,seatedPalmSupport:true,walkStride:.5,walkPairLead:.035,gallopStride:1.45,walkStance:.73,gallopStance:.29,gallopFrontStance:.38,gallopRearBase:.20,gallopFrontPhase:.45,gallopDiagonalLead:.45,gallopHopHeight:.10,gallopFrontBase:.87,gallopLiftPower:1.45,rearSwingTrail:.24,rearSwingReach:.16,walkLift:.10,gallopLift:.21,hipHeight:.665,hipPitch:1.12,frontBase:.93,rearBase:-.22,frontWidth:.22,rearWidth:.15,spineA:1.36,spineB:1.68,spineC:1.98,neck:.92,head:.10,hipTravel:.075,hipWave:.04,arcWave:.10,stretch:.12,gallopLead:.16})
 // Original distance-authored gait. No captured motion, trained model, actor
 // rule, AI or simulation decision. All dimensions are native model metres.
 export function quadrupedGait(distance,mode='walk',profile={}){
@@ -208,6 +208,13 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
     for(const s of ['l','r']){
       const k='foot_'+s,t=parent.localToWorld(V(s==='l'?.18:-.18,0,.55))
       t.y=terrain(t.x,t.z)+.096*scale;result[k]=contact(k,t,0,scale,true)
+    }
+    // The longer creature arms retain the authored seated reach, but palms
+    // need terrain support just like feet instead of burying fingers in soil.
+    if(p.seatedPalmSupport)for(const s of ['l','r']){
+      const k='hand_'+s,t=at(k)
+      t.y=terrain(t.x,t.z)+.045*scale
+      result[k]=contact(k,t,0,scale,true)
     }
     return {state,available:true,slots:result}
   }
