@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "seed": 91,
+  "palette": { "wood": "#b57144", "metal": "#225554", "stone": "#a6aba9", "wall": "#586e71" },
+  "elements": [
+    {
+      "id": "ponte",
+      "kind": "walkway",
+      "size": [7, 1.26, 2.16],
+      "at": [0, 0.7, 0],
+      "count": 22,
+      "jitter": 0.16
+    },
+    {
+      "id": "travessa-a",
+      "kind": "floor",
+      "size": [0.46, 0.18, 2.23],
+      "join": { "to": "ponte", "face": "bottom", "via": "top", "offset": [-2.55, 0, 0] },
+      "bind": { "stone": "metal" }
+    },
+    {
+      "id": "estaca-a0",
+      "kind": "column",
+      "size": [0.42, 0.52, 0.42],
+      "at": [-2.55, 0, -0.81],
+      "trim": true
+    },
+    {
+      "id": "estaca-a1",
+      "kind": "column",
+      "size": [0.42, 0.52, 0.42],
+      "at": [-2.55, 0, 0.81],
+      "trim": true
+    },
+    {
+      "id": "rampa-a",
+      "kind": "ramp",
+      "size": [2.85, 0.92, 2.16],
+      "join": { "to": "ponte", "face": "start", "via": "end" },
+      "turn": 0,
+      "count": 16
+    },
+    {
+      "id": "travessa-b",
+      "kind": "floor",
+      "size": [0.46, 0.18, 2.23],
+      "join": { "to": "ponte", "face": "bottom", "via": "top", "offset": [2.55, 0, 0] },
+      "bind": { "stone": "metal" }
+    },
+    {
+      "id": "estaca-b0",
+      "kind": "column",
+      "size": [0.42, 0.52, 0.42],
+      "at": [2.55, 0, -0.81],
+      "trim": true
+    },
+    {
+      "id": "estaca-b1",
+      "kind": "column",
+      "size": [0.42, 0.52, 0.42],
+      "at": [2.55, 0, 0.81],
+      "trim": true
+    },
+    {
+      "id": "rampa-b",
+      "kind": "ramp",
+      "size": [2.85, 0.92, 2.16],
+      "join": { "to": "ponte", "face": "end", "via": "end" },
+      "turn": 2,
+      "count": 16
+    }
+  ]
+}
