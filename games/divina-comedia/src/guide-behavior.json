@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "guide",
+  "initial": "travel",
+  "inputs": ["near", "warning", "flash"],
+  "senses": { "range": 4, "halfAngle": 3.14, "memory": 1, "capacity": 2 },
+  "states": [
+    { "id": "travel", "action": { "kind": "wait" } },
+    { "id": "companion", "action": { "kind": "observe", "capabilities": ["look"] } },
+    { "id": "sky", "hold": 52, "action": { "kind": "alert", "capabilities": ["look-up"] } }
+  ],
+  "transitions": [
+    {
+      "id": "light",
+      "from": "*",
+      "to": "sky",
+      "priority": 8,
+      "cooldown": 160,
+      "when": [{ "fact": "flash", "op": "gt", "value": 0.28 }]
+    },
+    {
+      "id": "warning",
+      "from": "*",
+      "to": "sky",
+      "priority": 10,
+      "cooldown": 160,
+      "when": [{ "fact": "warning", "op": "eq", "value": true }]
+    },
+    {
+      "id": "nearby",
+      "from": "*",
+      "to": "companion",
+      "priority": 2,
+      "when": [{ "fact": "near", "op": "eq", "value": true }]
+    },
+    {
+      "id": "distant",
+      "from": "*",
+      "to": "travel",
+      "priority": 2,
+      "when": [{ "fact": "near", "op": "eq", "value": false }]
+    }
+  ]
+}

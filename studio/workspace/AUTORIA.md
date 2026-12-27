@@ -32,3 +32,9 @@ Todos os módulos abaixo usam o prefixo público `@travessia/engine`. O índice 
 - Óptica e clima devem anunciar parâmetros e modos efetivamente disponíveis com limites e degradação. Não transformar um shader experimental em opção padrão.
 - Para arquitetura, montagem e campanha, solicitar ao módulo responsável um descritor de autor, validador e consumidor por versão. Identificar dependências por ID estável. Nunca aceitar JS em um projeto.
 - Rodar os testes do workspace em HTML de produção e as verificações da Divina separadamente. Uma captura de tela, um teste de compilação ou um arquivo serializado não substituem execução.
+
+## Atualização após a auditoria
+
+A #250 entrou na main em a49f463. Agora existem `behavior` e `behavior/navigation`. O Studio deve consumir
+`behaviorSchema`, `compileBehavior`, `createBehavior` e `behaviorBatch`. O estado de cada visita pertence ao runtime.
+A #253 altera o acompanhamento da câmera e os mesmos arquivos de host. Validar as duas ordens de integração.

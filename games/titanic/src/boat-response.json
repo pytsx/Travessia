@@ -1,0 +1,41 @@
+{
+  "id": "boat-response",
+  "version": 1,
+  "initial": "wait",
+  "inputs": ["available", "speed"],
+  "senses": { "range": 24, "halfAngle": 3.141592653589793, "memory": 1.2, "capacity": 8 },
+  "states": [
+    { "id": "wait", "action": { "kind": "wait" } },
+    { "id": "near", "action": { "kind": "follow" } },
+    { "id": "avoid", "action": { "kind": "retreat", "distance": 11 } }
+  ],
+  "transitions": [
+    {
+      "id": "release",
+      "from": "*",
+      "to": "wait",
+      "priority": 9,
+      "when": [{ "fact": "available", "op": "eq", "value": false }]
+    },
+    {
+      "id": "fast",
+      "from": "*",
+      "to": "avoid",
+      "priority": 6,
+      "when": [
+        { "fact": "available", "op": "eq", "value": true },
+        { "fact": "speed", "op": "gt", "value": 3.5 }
+      ]
+    },
+    {
+      "id": "slow",
+      "from": "*",
+      "to": "near",
+      "priority": 4,
+      "when": [
+        { "fact": "available", "op": "eq", "value": true },
+        { "fact": "speed", "op": "lte", "value": 3.5 }
+      ]
+    }
+  ]
+}
