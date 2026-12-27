@@ -1,3 +1,7 @@
+import { groundActionMotion } from '../../engine/src/humans.js'
+import { compileBodyRecipe } from '../../engine/src/body-catalog.js'
+import { createBodyActions, bodyClips } from '../../engine/src/body-actions.js'
+import { bindHumanoidBody } from '../../engine/src/articulation/controller.js'
 import { createBodySupport, humanoidBody } from '../../engine/src/articulation/public.js'
 import { createArticulatedContacts } from '../../engine/src/articulated-contacts.js'
 import { swordPoses, bladeOrigin } from '../../games/divina-comedia/src/sword-lunge.js'
@@ -151,4 +155,46 @@ export function auditAcceptedImpact(){
     }
     return {calls,before,after:mark(),damage:hp-p.hp,expected:3*g.data.difficulty,states,samples}
   }finally{world.dispose();hero.run.reset()}
+}
+
+// Isolated to the test build. Borrow the native model during a frozen,
+// empty-hand third-person review, then return every local transform.
+export function reviewSocial(input){
+  const {game:g,view}=window.lab, {hero}=view.cast,p=g.p
+  const at=inspectBody(input)
+  // Sample intent without a second terrain projection. #265 owns the feet.
+  const {gait,action}=hero.group.getObjectByName('Humano').userData
+  const root=hero.group.getObjectByName('Humano')
+  let mesh
+  root.traverse(o=>{if(o.isSkinnedMesh&&(!mesh||o.geometry.attributes.position.count>mesh.geometry.attributes.position.count))mesh=o})
+  const skeleton=mesh.skeleton
+  const rig={root,bones:Object.fromEntries(skeleton.bones.map(b=>[b.name,b])),skeleton}
+  const clips=view.cast.art.tex.actors.clips
+  const mark=()=>[p.x,p.y,p.z,p.hp,p.mana,p.support,p.yaw,g.time,g.shots.length,g.data.blades,...view.cam.matrixWorld.elements]
+  const before=mark(),frames=[]
+  const state=[root,...skeleton.bones].map(b=>[b,b.position.clone(),b.quaternion.clone(),b.scale.clone()])
+  const restore=()=>{
+    for(const [b,pos,q,scale] of state){b.position.copy(pos);b.quaternion.copy(q);b.scale.copy(scale)}
+    root.updateWorldMatrix(true,true)
+  }
+  for(const style of [undefined,'observed']){
+    const score=compileBodyRecipe({version:'1.0.0',style,steps:['wave','beckon','point','greet'].map(action=>({action,side:'l'}))})
+    const native=groundActionMotion(rig,clips,{contextual:bodyClips,player:true})
+    const pose=createBodyActions(rig,clips,native)
+    const support=bindHumanoidBody(rig,g.character.surfaces)
+    try{
+      for(let i=-24;i<321;i++){
+        support.sample(()=>{pose(1/60,p,score,Math.max(0,i/60),{grip:false,walking:false,heading:Math.PI-root.parent.rotation.y})})
+        if(![38,130,221,289].includes(i))continue
+        hero.group.updateMatrixWorld(true)
+        view.cast.updateBatches()
+        view.display.present(view.scene)
+        const f=support.frame
+        frames.push({style:style??'classic',tick:i,feet:f.contacts.filter(c=>c.planted).length,margin:f.base.margin,center:f.center,feetXYZ:f.contacts.map(c=>c.point),root:root.getWorldPosition(new Vector3()),depth:f.self?.after.max,
+          image:view.gl.domElement.toDataURL('image/jpeg',.92)})
+      }
+    }finally{support.dispose();restore()}
+  }
+  Object.assign(root.userData,{gait,action})
+  return {before,after:mark(),frames,grounded:at.grounded}
 }

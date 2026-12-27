@@ -145,15 +145,19 @@ export function bodyPool(world, capacity, ready) {
       }
       return true
     }
+    function restoreDamping(){
+      if(guard)for(const p of parts)p.body.setAngularDamping(p.s.damping)
+    }
     function recover(allowed){
       check()
-      if(allowed===false && state==='rising'){state='falling';stable=0}
+      if(allowed===false && state==='rising'){restoreDamping();state='falling';stable=0}
       if(allowed!==true||state!=='resting'||!r.recovery?.strength||!r.control||!frame.contacts.length)return false
       if(!clearance())return false
       stable=missed=phase=rising=0
       state='rising'
       for(const p of parts){
         p.body.wakeUp()
+        if(guard)p.body.setAngularDamping(Math.max(p.s.damping,6))
         if(!p.parent)continue
         const local=relative(rotation(p.parent.body),rotation(p.body))
         for(const m of p.axes??[p]){
@@ -168,10 +172,16 @@ export function bodyPool(world, capacity, ready) {
       const t=Math.min(1,rising*world.timestep/Math.min(.7,r.recovery.seconds*.4))
       return m.start+(m.target-m.start)*t*t*(3-2*t)
     }
+    const partner=()=>guard?.counterpart?byId.get(guard.counterpart).body:null
+    function trunkRate(root){
+      const other=partner(),rate=V().copy(root.angvel())
+      return other?rate.lerp(other.angvel(),.5):rate
+    }
     function assist(){
       const root=parts[0].body, c=r.recovery
       rising++
       if(rising*world.timestep>c.seconds || (rising%12===0&&!clearance()) || missed>24){
+        restoreDamping()
         state='falling'
         stable=0
         return
@@ -184,12 +194,39 @@ export function bodyPool(world, capacity, ready) {
       const angle=2*Math.atan2(axis.length(),Math.abs(error.w))
       const limit=Math.min(parts.reduce((n,p)=>n+(p.s.joint?.torque??0),0),mass*g*height*1.8)
       const torque=axis.normalize().multiplyScalar((error.w<0?-1:1)*angle*mass*height*32)
-        .addScaledVector(root.angvel(),-mass*height*4).clampLength(0,limit)
-      root.applyTorqueImpulse(torque.multiplyScalar(power*t),true)
+        .addScaledVector(trunkRate(root),-mass*height*(partner()?1.65:4)).clampLength(0,limit)
+      const transfer=partner()
+      if(transfer){
+        torque.multiplyScalar(power*t*.27)
+        transfer.applyTorqueImpulse(torque,true)
+        root.applyTorqueImpulse(torque,true)
+      }else root.applyTorqueImpulse(torque.multiplyScalar(power*t),true)
       const lift=clamp((floorY+height-root.translation().y)*4-frame.velocity.y*.55,0,1.2)
       const push=V().copy(frame.velocity).setY(0).multiplyScalar(-3).clampLength(0,g*.35)
+      // During extension the feet may land behind the mass center. Use
+      // only the measured loaded patch, never the original world origin.
+      if(transfer && frame.margin!==null){
+        const aim=frame.base.pressure.clone()
+        if(frame.tilt<.35){
+          const stance=V()
+          let count=0
+          for(const p of parts)if(p.pad){
+            const at=position(p.body)
+            const h=surfaces.sample(at,p.radius+.15*scale)
+            if(h&&h.normal.y>=c.slope){stance.add(at);count++}
+          }
+          if(count)aim.copy(stance).divideScalar(count)
+        }
+        const error=aim.sub(frame.center).setY(0)
+        push.addScaledVector(error,22).addScaledVector(V().copy(frame.velocity).setY(0),-2)
+          .clampLength(0,g*.68)
+      }
       push.y=lift*g
-      root.applyImpulse(push.multiplyScalar(power*mass*t),true)
+      if(transfer){
+        push.multiplyScalar(power*mass*t*.35)
+        transfer.applyImpulse(push,true)
+        root.applyImpulse(push,true)
+      }else root.applyImpulse(push.multiplyScalar(power*mass*t),true)
     }
     const qParent=Q(), qLocal=Q(), tmpAxis=V(), tmpOmega=V(), anchor=V(), normal=V()
     const tmpOrientation=Q()
@@ -199,9 +236,42 @@ export function bodyPool(world, capacity, ready) {
       if(!Number.isFinite(value)||value<0)throw RangeError('Invalid body distance')
       distance=value
     }
+    // Falling recruits an authored response only after a sustained loss of
+    // support in its valid direction. No root, limb or contact is teleported.
+    const guard=r.protection
+    let age=0, hitAt=-1, active=false, strength=0, folding=0
+    function react(){
+      if(!frame || state==='rising'||state==='resting'||state==='controlled'){
+        age=0;hitAt=-1;active=false;strength=0
+        return
+      }
+      if(!active){
+        if(frame.tilt<.155 && (frame.margin==null||frame.margin>-.17*scale))return
+        const forward=tmpAxis.fromArray(guard.direction).applyQuaternion(basis)
+        if(frame.velocity.dot(forward)<.38*scale)return
+        active=true
+      }
+      age+=world.timestep
+      const hit=frame.contacts.some(c=>guard.contact.includes(c.id))
+      if(hit && hitAt<0)hitAt=age
+      if(hitAt>=0 && hitAt<=guard.latency+1e-8){strength=0;return}
+      const t=Math.min(age,hitAt<0?Infinity:hitAt)
+      const load=clamp((t-guard.latency)/guard.rise,0,1)
+      const release=hitAt<0?guard.timeout:Math.min(hitAt,guard.timeout)
+      folding=clamp((age-release)/guard.release,0,1)
+      strength=load*load*(3-2*load)*(1-folding*folding*(3-2*folding))
+    }
+    function protect(p,m,axis,angle,speed,budget){
+      const config=p.s.joint.response
+      const a=axis<0?config.start:config.start[axis]
+      const b=axis<0?config.yieldTo:config.yieldTo[axis]
+      const target=a+(b-a)*folding
+      return driveAxis(m,config,target,angle,speed,strength*r.control,budget)
+    }
     function drive() {
+      if(guard)react()
       // Only the contact island negotiating a transfer needs extra iterations.
-      const high=state==='stepping'||state==='balancing'
+      const high=state==='stepping'||state==='balancing'||(guard && state!=='resting')
       if(high!==boosted){parts[0].body.setAdditionalSolverIterations(high?20:6);boosted=high}
       if(state==='resting'&&parts.every(p=>p.body.isSleeping()))return
       if(state==='rising')assist()
@@ -218,16 +288,22 @@ export function bodyPool(world, capacity, ready) {
         const lever=Math.max(...loaded.map(p=>p.pad.radius))*scale
         const weight=frame.mass*Math.abs(world.gravity.y)
         const torque=V().crossVectors(correction,up).multiplyScalar(weight*3.5)
-          .addScaledVector(V().copy(parts[0].body.angvel()).setY(0),-frame.mass*.55)
+          .addScaledVector((state==='rising'?trunkRate(parts[0].body):V().copy(parts[0].body.angvel())).setY(0),-frame.mass*.55)
           .clampLength(0,Math.min(limit,weight*lever*1.7))
-        parts[0].body.applyTorqueImpulse(torque.multiplyScalar(world.timestep*r.control),true)
+        const transfer=state==='rising'?partner():null
+        if(transfer&&frame.tilt<.35)torque.multiplyScalar(.15)
+        torque.multiplyScalar(world.timestep*r.control*(transfer ? .5 : 1))
+        if(transfer)transfer.applyTorqueImpulse(torque,true)
+        parts[0].body.applyTorqueImpulse(torque,true)
       }
       for(const p of parts)if(p.joint) {
         const j=p.s.joint
-        if(state==='falling'||state==='resting'||!r.control) {
+        const protecting=strength>0 && j.response && r.control
+        if((state==='falling'&&!protecting)||state==='resting'||!r.control) {
           if(!p.passive){
-            if(p.axes)for(const m of p.axes)m.configureMotor(0,0,0,0)
-            else p.joint.configureMotor(0,0,0,0)
+            const resistance=guard && j.response?j.response.damping*.52:0
+            if(p.axes)for(const m of p.axes)m.configureMotor(0,0,0,resistance)
+            else p.joint.configureMotor(0,0,0,resistance)
           }
           p.effort=0
           p.passive=true
@@ -239,7 +315,11 @@ export function bodyPool(world, capacity, ready) {
           const local=relative(parent,rotation(p.body))
           const omega=V().copy(p.body.angvel()).sub(p.parent.body.angvel()).applyQuaternion(parent)
           p.effort=0
-          for(const m of p.axes)p.effort+=driveAxis(m,j,motorGoal(m),twist(local,m.axis),omega.dot(m.axis),r.control,j.torque/3)
+          for(let i=0;i<p.axes.length;i++){
+            const m=p.axes[i],angle=twist(local,m.axis),speed=omega.dot(m.axis)
+            p.effort+=protecting?protect(p,m,i,angle,speed,j.response.torque/3)
+              :driveAxis(m,j,motorGoal(m),angle,speed,r.control,j.torque/3)
+          }
           continue
         }
         const axis=tmpAxis.copy(p.axis).applyQuaternion(parent)
@@ -254,7 +334,7 @@ export function bodyPool(world, capacity, ready) {
         target=clamp(target,j.min-p.rest,j.max-p.rest)
         // No setMotorMaxForce in JS 0.19.3. Bound the requested PD effort
         // by scaling both gains; this is not a hard solver torque ceiling.
-        p.effort=driveAxis(p,j,target,angle,speed,r.control,j.torque)
+        p.effort=protecting?protect(p,p,-1,angle,speed,j.response.torque):driveAxis(p,j,target,angle,speed,r.control,j.torque)
       }
     }
     function intent(source) {
@@ -358,9 +438,9 @@ export function bodyPool(world, capacity, ready) {
       if(state==='rising'){
         const balanced=grounded && margin>=-.02*scale && tilt<.18 && velocity.length()<.16 && spin<2.5
         stable=balanced?stable+1:0
-        if(stable>=12)state='controlled'
+        if(stable>=12){state='controlled';restoreDamping()}
       } else if(state!=='falling'&&state!=='resting') {
-        if(tilt>1 || missed>24 || (margin!=null && margin<-.55*scale)) {
+        if((guard && active && contacts.some(c=>!c.pad)) || tilt>1 || missed>24 || (margin!=null && margin<-.55*scale)) {
           state='falling';step=null
         } else if(step) {
           if(++phase>=18){step=null;state='balancing'}
@@ -380,12 +460,14 @@ export function bodyPool(world, capacity, ready) {
       const sockets={}
       for(const s of r.sockets)sockets[s.id]=vec(s.point).applyMatrix4(rig.bones[s.bone].matrixWorld)
       frame={id,lod:detail?'near':distance>=r.lod.far?'far':'reduced',state,center,velocity,mass,spin,tilt,contacts,joints,volumes,sockets,base,margin,gap,penetration,selfPairs,
+        ...(guard?{protection:strength,braced:contacts.some(c=>guard.contact.includes(c.id))}:{}),
         deepest,displacement:rig.bones[r.root].getWorldPosition(V()).sub(origin)}
     }
     function impact(id,impulse,point) {
       check()
       const p=byId.get(id)
       if(!p||!valid(impulse)||(point!==undefined&&!valid(point)))throw RangeError('Invalid body impulse')
+      if(state==='rising')restoreDamping()
       if(point)p.body.applyImpulseAtPoint(impulse,point,true)
       else p.body.applyImpulse(impulse,true)
       if(state!=='falling'&&state!=='resting')state='balancing'

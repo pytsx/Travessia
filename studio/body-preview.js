@@ -20,6 +20,10 @@ export const examples = {
     {action:'stumble'}, {action:'recover'}, {action:'rest',duration:.7},
   ],[[1.34,3.8,1.05]]),
   posture:doc(['rest','crouch','rest','kneel','kneeling','rise-knee','rest'].map(action=>({action}))),
+  // Two graded squats reuse the existing posture clips, including the same
+  // authored stance. No attack, locomotion or new body action is implied.
+  sport:doc([{action:'rest',duration:.6},{action:'crouch',duration:2,intensity:.68},
+    {action:'rest',duration:.45},{action:'crouch',duration:2.35},{action:'rest',duration:.6}]),
   social:doc(['wave','beckon','point','greet'].map(action=>({action}))),
   force:doc(['brace','push','pull'].map(action=>({action,...load}))),
 }
