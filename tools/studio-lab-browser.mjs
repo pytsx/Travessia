@@ -28,7 +28,9 @@ try {
   await page.waitForFunction(() =>
     document.querySelector('#lab-metrics').textContent.includes('impacto em Alvo'),
   )
+  assert.match(await page.locator('#lab-metrics').textContent(), /0 em voo · 1\/1 impactos/)
   await page.click('#lab-reset')
+  assert.match(await page.locator('#lab-metrics').textContent(), /0 em voo · 0\/0 impactos/)
   await page.fill('#lab-x', '-2')
   await page.press('#lab-x', 'Tab')
   await page.click('#lab-remove')
