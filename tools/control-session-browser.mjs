@@ -42,12 +42,18 @@ export async function checkControlSession(page,{canvas,forward}){
 
 export async function checkPreferenceReload(page){
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('comedia.settings')).postprocessing),false)
+ // Legacy saved record without a motion choice inherits the real OS media
+ // query; an explicit later UI choice stays authoritative after reload.
+ await page.emulateMedia({reducedMotion:'reduce'})
+ await page.evaluate(()=>{const saved=JSON.parse(localStorage.getItem('comedia.settings'));delete saved.motion;localStorage.setItem('comedia.settings',JSON.stringify(saved))})
  await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.lab)
  assert.equal(await page.evaluate(()=>lab.settings.postprocessing),false,'saved off survives real reload')
+ assert.equal(await page.evaluate(()=>lab.settings.motion),false,'missing choice inherits actual reduced-motion media preference')
  await page.getByRole('button',{name:'Opções',exact:true}).click()
  await page.getByLabel('Pós-processamento HDR (quando disponível)').check()
+ await page.getByLabel('Balanço da câmera').check()
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('comedia.settings')).postprocessing),true)
  await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.lab)
- assert.equal(await page.evaluate(()=>lab.settings.postprocessing),true,'saved on survives real reload')
- console.log('Divina native saved HDR preference: off reload, UI on reload, exact existing key')
+ assert.deepEqual(await page.evaluate(()=>[lab.settings.postprocessing,lab.settings.motion,matchMedia('(prefers-reduced-motion: reduce)').matches]),[true,true,true],'explicit saved choices survive real reload independent of media default')
+ console.log('Divina actual HDR/reduced-motion: off/OS default reload, explicit UI on reload, existing key')
 }

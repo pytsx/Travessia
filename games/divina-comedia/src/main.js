@@ -1,4 +1,4 @@
-import { gameSystems, createControlSession, browserShortcut, validatedPreferences, activateViewport } from '@travessia/engine'
+import { gameSystems, createControlSession, browserShortcut, validatedPreferences, preferenceRecord, activateViewport } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { monitor } from '@travessia/engine'
 import { prepare, mount, lookInput, controller } from '@travessia/engine'
@@ -86,7 +86,7 @@ const look = lookInput(canvas, canPlay, (dx, dy) => {
 })
 function storeSettings() {
   try {
-    localStorage.setItem('comedia.settings', JSON.stringify(settings))
+    localStorage.setItem('comedia.settings', JSON.stringify(preferenceRecord(storedSettings,settings)))
   } catch {}
   audio.volume()
   $('sound').innerHTML = icon(settings.vol ? 'sound' : 'mute')

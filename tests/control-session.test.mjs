@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createControlSession,validatedPreferences,storedPreferences,booleanPreference,applyBooleanPreference,controller} from '@travessia/engine'
+import {createControlSession,validatedPreferences,storedPreferences,preferenceRecord,booleanPreference,applyBooleanPreference,controller} from '@travessia/engine'
 import {gameSpec} from '../games/divina-comedia/game.js'
 const e=(code,timeStamp=0,extra={})=>({code,timeStamp,isTrusted:true,...extra})
 const make=()=>createControlSession({bindings:{KeyW:'forward',KeyS:'back',KeyD:'right',KeyA:'left',KeyE:'use',Space:'jump',ShiftLeft:'run',ShiftRight:'run'},doubleTap:gameSpec.input.doubleTap,padButtons:[0,2,4,7]})
@@ -37,4 +37,5 @@ test('validated local preference values retain explicit false and reject damaged
  const saved=storedPreferences({getItem:()=>JSON.stringify({postprocessing:false,vol:.3})},'existing',defaults,ranges);assert.equal(saved.postprocessing,false);assert.equal(saved.vol,.3)
  assert.equal(applyBooleanPreference(saved,'postprocessing',true,()=>false),false);assert.equal(saved.postprocessing,true);assert.equal(booleanPreference(JSON.parse(JSON.stringify(saved)),'postprocessing'),true)
  assert.deepEqual(storedPreferences({getItem(){throw Error('blocked')}},'existing',defaults,ranges),defaults)
+ assert.deepEqual(preferenceRecord({futureOption:'old',vol:99},defaults),{futureOption:'old',...defaults})
 })

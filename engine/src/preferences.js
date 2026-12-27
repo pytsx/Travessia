@@ -18,3 +18,9 @@ export function applyBooleanPreference(settings,key,enabled,apply){
 export function storedPreferences(storage,key,defaults,ranges={}){
  try{return validatedPreferences(defaults,JSON.parse(storage?.getItem(key)),ranges)}catch{return validatedPreferences(defaults,null,ranges)}
 }
+
+// A previously saved forward-compatible field is not a runtime capability.
+// Retain it in the same storage record without trusting it as a setting.
+export function preferenceRecord(saved,values){
+ return {...(saved&&Object.getPrototypeOf(saved)===Object.prototype?saved:{}),...values}
+}

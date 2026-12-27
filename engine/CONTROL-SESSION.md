@@ -22,7 +22,7 @@ Hidden tabs and open native modal dialogs cannot advance simulation.
 values and declared ranges. `applyBooleanPreference` retains desired player
 choice even when hardware cannot activate it. Divina retains exactly
 `comedia.settings` keys/defaults, including reduced-motion default and explicit
-saved HDR off/on. Shared controller retains `travessia.pad` keys with bounded
+saved HDR off/on; unknown forward-compatible saved fields are retained without treating them as runtime settings. Shared controller retains `travessia.pad` keys with bounded
 UI values. Titanic keeps live desired HDR separate from hardware availability
 without creating a new preference/save key or changing its visual default.
 `storedPreferences` is optional, tolerant of absent/blocked storage; hosts

@@ -65,7 +65,7 @@ export function worldInputDirection(yaw,direction) {
 export function createControlSession({bindings={},doubleTap,padButtons=[]}={}){
  if(!record(bindings)||Object.keys(bindings).length>128||Object.entries(bindings).some(([key,id])=>typeof key!=='string'||!key||!action(id))||
     !Array.isArray(padButtons)||padButtons.some(i=>!Number.isInteger(i)||i<0||i>31)||new Set(padButtons).size!==padButtons.length)throw TypeError('Invalid control bindings')
- const map=Object.freeze({...bindings}),keys=new Set(),pointers=new Set(),keyLatch=createReleaseLatch(),pointerLatch=createReleaseLatch()
+ const map=Object.freeze({...bindings}),buttons=Object.freeze([...padButtons]),keys=new Set(),pointers=new Set(),keyLatch=createReleaseLatch(),pointerLatch=createReleaseLatch()
  const taps=doubleTap?keyboardDoubleTap(doubleTap):null,gate=createReleaseGate()
  const byAction=new Map();for(const [key,id] of Object.entries(map)){if(!byAction.has(id))byAction.set(id,[]);byAction.get(id).push(key)}
  let active=false,captured=false
@@ -89,7 +89,7 @@ export function createControlSession({bindings={},doubleTap,padButtons=[]}={}){
  }
  function keyUp(event){keyLatch.release(event.code);keys.delete(event.code);taps?.keyup(event)}
  function gamepad(pad){
-  const sample=gate.sample(padButtons.map(i=>pad.down(i)),Math.max(Math.hypot(pad.x,pad.z),Math.hypot(pad.look,pad.tilt)))
+  const sample=gate.sample(buttons.map(i=>pad.down(i)),Math.max(Math.hypot(pad.x,pad.z),Math.hypot(pad.look,pad.tilt)))
   const blocked=!active||sample.blocked
   return {blocked,x:blocked?0:pad.x,z:blocked?0:pad.z,look:blocked?0:pad.look,tilt:blocked?0:pad.tilt,
    down:i=>!blocked&&pad.down(i),pressed:i=>!blocked&&pad.pressed(i)}
