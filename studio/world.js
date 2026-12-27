@@ -1,3 +1,5 @@
+import {terrainDocumentBounds,terrainEntityLimit,terrainProfileField} from './terrain-profile.js'
+import {validatePlayerSpawn} from './player-spawn.js'
 import {validatePlayProfile} from './play-profile.js'
 import {studioAudioBindings,validateStudioAudioBindings} from './audio-panel.js'
 import {validateStudioOperations} from './operations-authoring.js'
@@ -10,8 +12,10 @@ import { rigidStep, rigidWorld, createRigidResidence,planRigidResidence,rigidSup
 import { projectileRuntime } from '@travessia/engine/projectiles'
 
 export const extent = 32
-export const worldExtent = doc => doc?.worldSize===256?128:extent
-export const isSectorWorld = doc => doc?.worldSize===256
+export const worldExtent=doc=>terrainDocumentBounds(doc).playable
+export const physicalTerrainExtent=doc=>terrainDocumentBounds(doc).extent
+export const isSectorWorld=doc=>doc?.terrainProfile===undefined&&doc?.worldSize===256
+export function legacyTerrainProfile(doc){return {version:1,size:[doc.worldSize??64,doc.worldSize??64],margin:0,resolution:doc.worldSize===256?512:128,seed:doc.seed,biome:studioSpec.world.biome,weather:studioSpec.world.weather,hour:studioSpec.world.hour,relief:doc.relief==="flat"?[]:[{amplitude:doc.amplitude*.8,frequency:.085},{amplitude:doc.amplitude*.2,frequency:.19}]}}
 // Profiles are authored data, not abilities from any registered game.
 export const studioMovementProfiles=Object.freeze({
   action:Object.freeze({walk:4.75,sprint:7.35,dash:Object.freeze({speed:18,duration:.2,recovery:.5})}),
@@ -90,7 +94,10 @@ export function validate(doc) {
   if(doc?.worldSize!==undefined&&![64,256].includes(doc.worldSize))throw Error('Dimensão de mundo inválida.')
   if(doc?.navigation!==undefined)validateNavigationProbe(doc.navigation,worldExtent(doc))
   validateBasinDocument(doc??{})
-  const limit=worldExtent(doc)-4
+  if(doc?.terrainProfile!==undefined&&worldExtent(doc)>56)throw Error('Perfil autorado: domínio residente máximo de 112 m; mundos legados de 256 m continuam setorizados.')
+  if(doc?.terrainProfile?.valley&&doc.water!==undefined)throw Error('Bacia rasa e vale autorado não podem coexistir.')
+  const spawn=validatePlayerSpawn(doc?.playerSpawn)
+  if(spawn&&(Math.abs(spawn.x)+studioSpec.character.radius>worldExtent(doc)||Math.abs(spawn.z)+studioSpec.character.radius>worldExtent(doc)))throw Error('Ponto inicial fora do terreno jogável.')
   if (
     doc?.version !== 1 ||
     doc.world !== 'travessia-studio' ||
@@ -106,6 +113,7 @@ export function validate(doc) {
     throw Error('Mundo inválido. Confira o relevo, a semente e o limite de 120 objetos.')
   const ids = new Set()
   for (const e of doc.entities) {
+    const limit=terrainEntityLimit(doc,e)
     if (
       !Number.isSafeInteger(e?.id) ||
       !number(e.id, 1, 2147483647) ||
@@ -135,7 +143,9 @@ export function validate(doc) {
 }
 
 export function makeWorld(doc) {
-  const field = generateWorld({
+  const native=doc.terrainProfile===undefined?null:terrainProfileField(doc.terrainProfile)
+  // Until an actual authored river/deck is present, every physical port uses the bed.
+  const field = native?{...native,height:native.bed??native.height}:generateWorld({
     ...studioSpec.world, seed: doc.seed,
     ...(isSectorWorld(doc)?{size:[256,256],resolution:512}:{}),
     relief: doc.relief === 'flat' ? [] : [
@@ -162,7 +172,7 @@ export function makeWorld(doc) {
 // world. No simulation writes back to the document, including impulses.
 export function simulate(doc, { field, foundations }, assets) {
   const sectorDynamic=isSectorWorld(doc)&&doc.entities.some(e=>e.kind==='ball'||e.dynamic===true)
-  const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic})
+  const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,terrainExtent:physicalTerrainExtent(doc),staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic})
   const bodies = new Map(),definitions=new Map()
   const residence=sectorDynamic?createRigidResidence({capacity:24,capture:physics.capture,remove:physics.removeDynamic,
     restore(id,state){physics.add({...definitions.get(id),state});return true}}):null
@@ -221,7 +231,7 @@ export function simulate(doc, { field, foundations }, assets) {
       definitions.set(id,definition)
       bodies.set(id,{entity,dynamic,r,shape,halfX,halfZ,height,bottom,yaw,foundation})
       if(residence&&dynamic)residence.register(id,{version:1,translation:{x,y:collisionBottom+definition.height/2,z},rotation:{x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)},linear:{x:0,y:0,z:0},angular:{x:0,y:0,z:0},sleeping:false})
-      else physics.add(definition)
+      else if(Math.abs(x)<=physicalBounds.extent&&Math.abs(z)<=physicalBounds.extent)physics.add(definition)
     }
   } catch (error) {
     residence?.dispose();physics.dispose()
@@ -242,7 +252,7 @@ export function simulate(doc, { field, foundations }, assets) {
   }
   let hits = 0, contacts = 0, lastHit = '', time = 0
   const groundContact=Object.freeze({}),shotActions=new WeakMap()
-  const projectiles=projectileRuntime(isSectorWorld(doc)?{lab:{...studioSpec.projectiles.lab,extent:worldExtent(doc)}}:studioSpec.projectiles)
+  const projectiles=projectileRuntime((isSectorWorld(doc)||doc.terrainProfile!==undefined)?{lab:{...studioSpec.projectiles.lab,extent:worldExtent(doc)}}:studioSpec.projectiles)
   const effects=combatEffects(studioSpec.combat,{
     physicalImpulse:(item,x,z)=>applyImpulse(item,x,z),
     onContact:(contact,{point})=>{

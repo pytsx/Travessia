@@ -13,8 +13,8 @@ const groups = (member, filter) => (member << 16) | filter
 const rotation = yaw => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
 const finite = (...values) => values.every(Number.isFinite)
 
-export function rigidWorld(field, { extent = field.step * field.resolution / 2, limit = 120, staticOnly = false, streamedTerrain = false } = {}) {
-  if (!Number.isFinite(extent) || extent <= 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 120 || typeof staticOnly!=='boolean'||typeof streamedTerrain!=='boolean'||(staticOnly&&streamedTerrain))
+export function rigidWorld(field, { extent = field.step * field.resolution / 2, terrainExtent = extent, limit = 120, staticOnly = false, streamedTerrain = false } = {}) {
+  if (!Number.isFinite(extent) || extent <= 0 || !Number.isFinite(terrainExtent) || terrainExtent < extent || (streamedTerrain&&terrainExtent!==extent) || !Number.isSafeInteger(limit) || limit < 1 || limit > 120 || typeof staticOnly!=='boolean'||typeof streamedTerrain!=='boolean'||(staticOnly&&streamedTerrain))
     throw new RangeError('Invalid rigid world bounds')
   const world = new R.World({ x: 0, y: -9.81, z: 0 })
   const events = new R.EventQueue(true)
@@ -32,7 +32,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     world.integrationParameters.numSolverIterations = 8
     world.integrationParameters.maxCcdSubsteps = 2
     const boundary = groups(GROUND, SOLID | GHOST)
-    if(!staticOnly&&!streamedTerrain)world.createCollider(material(rapierTerrain(field, extent, field.resolution), 0.65, 0, boundary))
+    if(!staticOnly&&!streamedTerrain)world.createCollider(material(rapierTerrain(field, terrainExtent, field.resolution), 0.65, 0, boundary))
     // The inner faces lie at the authored map edge. No per-body clamp or
     // second integration; CCD and the same Rapier world own containment.
     const wallHeight = extent * 2
