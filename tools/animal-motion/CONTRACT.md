@@ -1,0 +1,37 @@
+# Locomoção animal opcional
+
+Referência integrada da #205 em `dd376d18f8d9a82cd722ce425d69034daa1534c9`. O teste reproduz os 957 ticks do ensaio original e compara a assinatura obtida antes da mudança. Ela cobre as 21 matrizes, as âncoras, os apoios e a fase por tick, arredondados a seis casas. A chamada sem perfil mantém o comportamento original.
+
+| Responsável | Contrato |
+|---|---|
+| Hospedeiro | Escolhe meta, velocidade solicitada, orientação, alvo autorizado e eventual salto. |
+| Travessia | `createWorld` avança em passos fixos. `advanceAgent` encaminha o movimento ao controlador Rapier. O estado resolvido alimenta a apresentação uma vez. |
+| Rig v1 | `createCreatureRig` permanece responsável pela hierarquia e pelas matrizes de ligação. `quadrupedGait` fornece as janelas. `limbSolver` preserva comprimentos. |
+| Perfil v1 | Modula espaçamento de passadas, distribuição de apoios, resposta inercial aparente, torção e limites. A mesma rotina atende as duas receitas. |
+
+```js
+import {createQuadruped} from '../../engine/src/creatures/quadruped.js'
+import recipe from './mountain-dog.json' with {type:'json'}
+import profile from './dog-motion.json' with {type:'json'}
+
+const view = createQuadruped({recipe, profile, floor:field.height})
+scene.add(view.rig.root)
+const state = view.apply({actor, yaw, gaze, shift, imbalance, posture, cancel, dt})
+```
+
+Use `../creatures/fox.json` e `fox-motion.json` para a anatomia leve. Metros, segundos e radianos, +Z à frente. A pose recebe o XZ final e um yaw independente da direção do percurso. O olhar é relativo. `shift` de −1 a 1 desloca o peso lateralmente em apoio. `imbalance` é a perturbação visual que retorna a zero. Posturas são `stand`, `rest` e `alert`. Cancele a intenção no hospedeiro. A apresentação retira postura, carga e olhar com amortecimento e continua a seguir o movimento real. Pause o mundo para congelar a pose. Ao reativar um ator use `reset`, ao deslocar a origem use `rebase(dx,dz)` e ao encerrar use `dispose`.
+
+A fase soma a distância horizontal dividida pela passada e o arco de giro dividido por `turnStride`. Há uma zona morta para ruído de contato. A fase de passos para durante o voo físico. A entrada `actor.y` é a altura relativa do controlador sobre o terreno, com `grounded` resolvido. A extensão e a flexão acompanham a altura disponível e a aterrissagem comprime o corpo. A suspensão natural da corrida é separada desse estado. Não há integração balística visual.
+
+| Medida | Raposa | Cão de montanha |
+|---|---:|---:|
+| Altura do tronco (m) | 0,602 | 0,536 |
+| Distância entre eixos (m) | 0,658 | 0,749 |
+| Largura anterior (m) | 0,218 | 0,302 |
+| Passada normal / trote / corrida (m) | 0,62 / 0,86 / 1,24 | 0,56 / 0,81 / 1,13 |
+| Resposta aparente (1/s) | 10 | 6 |
+| Limite lateral / recuo (m/s) | 0,38 / 0,96 | 0,40 / 0,75 |
+| Limite frontal (m/s) | 2,9 | 2,45 |
+| Envelope vertical (m) | 0,35 | 0,26 |
+
+O resultado reutilizável informa `supports`, `loadShift`, `transition`, `forward`, `sideways`, `airborne`, `clearance` e `outsideEnvelope`. O último sinaliza excesso de velocidade ou elevação, sem impedir movimento físico. Os limites são de autoria. Não garantem todas as combinações de curva, desnível, impulsos e velocidade. O apoio consulta uma grade 5×5 na planta tangente. Depressões ou saliências menores que a amostragem, plataformas móveis e quedas grandes exigem validação própria. O ensaio antigo de coluna aquática não valida natação.

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "slow": { "maxSpeed": 0.44, "stride": 0.43, "lift": 0.056, "stance": 0.77 },
+  "reverse": { "maxSpeed": 0.96, "stride": 0.48, "lift": 0.066, "stance": 0.7 },
+  "lateral": { "maxSpeed": 0.38, "stride": 0.148, "lift": 0.042, "stance": 0.58 },
+  "timing": { "pairLead": 0, "frontPhase": 0.5, "gallopLead": 0.085, "turnStride": 0.121 },
+  "body": { "response": 10, "sway": 0.025, "twist": 0.046, "transfer": 0.12, "brakePitch": 0.054 },
+  "limits": { "ankle": 0.52, "head": 1.05, "speed": 2.9, "maxLift": 0.17, "jump": 0.35 }
+}
