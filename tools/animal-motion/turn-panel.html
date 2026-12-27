@@ -1,0 +1,20 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Travessia · Estudo do giro</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e1915;color:#f3f5e9;font:14px system-ui}main{width:min(1660px,96%);margin:auto;padding:4vh 0}h1{font:normal clamp(32px,4vw,58px) Georgia,serif;letter-spacing:-.04em;margin:6px 0 18px}small{color:#b8cbbb;letter-spacing:1.8px;font-weight:650}nav,header,section{display:flex;gap:12px;flex-wrap:wrap;align-items:center}header,section{justify-content:space-between}button,select{color:inherit;background:#21342a;font:inherit;padding:10px;border-radius:7px;border:1px solid #4c6757;cursor:pointer}label{display:flex;align-items:center;gap:7px}#play{background:#d8f4a1;color:#152013;font-weight:bold;min-width:94px}button:hover,select:hover{outline:1px solid #def599}figure{margin:12px 0;background:#1a2b24;border:1px solid #2e483a;border-radius:13px;overflow:hidden}.cols{display:grid;grid-template-columns:repeat(3,1fr)}article{padding:14px 4%;border-right:1px solid #405747}b{display:block;font-size:clamp(15px,1.3vw,20px);margin:4px 0}article:last-child small,article:last-child b{color:#d9fa97}canvas{display:block;width:100%}#info,article,p{font-variant-numeric:tabular-nums}span{white-space:pre-wrap;display:block;font:13px monospace;margin:6px 0;color:#bad6bd}section{padding:12px 0}p,details{color:#afc5b9;line-height:1.6}pre{white-space:pre-wrap}@media(max-width:760px){body,small,span{font-size:11px}button,select{padding:6px}main{padding:14px 0}article{padding:8px}small{letter-spacing:0}}
+</style></head><body><main>
+<header><div><small>TRAVESSIA　/　LOCOMOÇÃO ANIMAL</small><h1>Estudo do giro</h1></div>
+<nav><label>Rig<select id="animal"><option value="fox">Raposa</option><option value="dog">Cão de montanha</option></select></label>
+<label>Piso<select id="terrain"><option value="flat">Plano</option><option value="slope">Rampa 18%</option><option value="uneven">Irregular</option></select></label></nav></header>
+<nav><select id="mode" aria-label="Movimento"><option value="pivot">Parado</option><option value="walk">Caminhada</option><option value="run">Corrida</option></select>
+<select id="angle" aria-label="Ângulo"><option value="180">180°</option><option value="90">90°</option><option value="45">45°</option><option value="curve">Curva em S</option></select>
+<select id="side" aria-label="Direção inicial"><option value="1">Esquerda</option><option value="-1">Direita</option></select>
+<label><input type="checkbox" id="marks" checked>Marcar apoios</label></nav>
+<figure><div class="cols">
+<article><small>A　/　#205</small><b>Referência</b></article><article><small>B　/　c00cf47</small><b>Antes da correção</b></article><article><small>C　/　#222</small><b>Giro corrigido</b></article></div>
+<canvas id="screen" aria-label="Comparativo em câmera fixa com três apresentações do mesmo ator"></canvas>
+<div class="cols"><article><div id="row0"></div><span id="paws0"></span></article><article><div id="row1"></div><span id="paws1"></span></article><article><div id="row2"></div><span id="paws2"></span></article></div></figure>
+<section><nav><button id="play">Pausar</button><button id="step">+1 quadro</button><button id="reset">Reiniciar</button></nav><div id="info">Carregando…</div></section>
+<p>Mesmo ator físico, câmera, luz e relógio de 60 Hz. O ponto cheio indica apoio anterior (AE, AD) ou posterior (PE, PD). A referência aprovada é a raposa. Ao selecionar o cão, a vista A aplica o algoritmo da #205 à nova anatomia para isolar o efeito do giro.</p>
+<details><summary>Créditos e licenças</summary><pre><!-- LICENSE --></pre></details>
+</main><script>/* BUNDLE */</script></body></html>

@@ -1,0 +1,28 @@
+<!doctype html><html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Travessia · Locomoção animal</title>
+<style>
+*{box-sizing:border-box}body{background:#101816;color:#eaf1e6;font:14px system-ui,sans-serif;margin:0}main{width:min(1350px,96%);margin:auto;padding:22px 0}header,nav,section,label,article,footer,.paws{display:flex;align-items:center;flex-wrap:wrap;gap:12px}header,article,footer{justify-content:space-between}h1{font:normal clamp(27px,3.1vw,41px) Georgia,serif;letter-spacing:-.035em;margin:4px 0}small{color:#bdda9b;letter-spacing:.14em;font:600 11px ui-monospace,monospace}p,footer,details{color:#a8b9b1;font-size:13px;line-height:1.55}button,select{font:inherit;color:inherit;background:#213029;border:1px solid #3b5046;border-radius:7px;padding:9px 12px;cursor:pointer}button:hover,select:hover{border-color:#b7e4ab}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #ebfa95}#play{background:#d0efa2;color:#142116;min-width:101px;font-weight:650}figure{margin:18px 0 12px;border:1px solid #354943;border-radius:14px;overflow:hidden;background:#1b2824}.split{display:grid;grid-template-columns:1fr 1fr}.split>*+*{border-left:1px solid #48584f}article{padding:13px 18px}b{font-size:17px}canvas{width:100%;height:auto;display:block}#scene{position:relative}#scene:after{content:'';position:absolute;left:50%;height:100%;top:0;width:2px;background:#1b2824}span{font-variant-numeric:tabular-nums}.paws{gap:6px}.paws span{border:1px solid #496156;border-radius:5px;padding:6px;color:#acbbb3;font:12px monospace}.paws .on{background:#ccf39c;color:#12221f}section{background:#19231f;border-radius:10px;padding:15px 17px;gap:21px;margin:14px 0}nav{gap:9px}label{gap:7px}input{width:105px;accent-color:#d1ef99}input[type=checkbox]{width:auto}footer{padding:12px 0;border-top:1px solid #364640}summary{cursor:pointer}pre{white-space:pre-wrap}#cue{color:#d6f4ae}#readout{display:flex;justify-content:space-between;padding:0 4px;flex-wrap:wrap;gap:10px}#readout span{white-space:nowrap}
+@media(max-width:760px){article{padding:8px;gap:5px}b{font-size:15px}.paws{gap:3px}.paws span{font-size:10px;padding:2px 3px}main{padding:12px 0}section{gap:10px}small{font-size:10px}button,select{padding:7px 9px}body{font-size:13px}}
+</style></head>
+<body><main>
+<header><div><small>TRAVESSIA &nbsp; / &nbsp; LABORATÓRIO DE MOVIMENTO</small><h1>Locomoção animal</h1></div>
+<nav><label>Perfil B<select id="rig"><option value="fox">Raposa</option><option value="dog">Cão de montanha</option></select></label>
+<label>Terreno<select id="ground"><option value="flat">Plano</option><option value="slope">Rampa de 18%</option><option value="uneven">Irregular</option></select></label></nav></header>
+<figure><div class="split"><article><small>A &nbsp; / &nbsp; #205</small><b>Raposa aprovada</b><span id="pose0"></span></article><article><small>B &nbsp; / &nbsp; CATÁLOGO</small><b id="name">Raposa</b><span id="pose1"></span></article></div>
+<div id="scene"><canvas id="screen" aria-label="Dois rigs com a mesma câmera fixa e o mesmo deslocamento físico"></canvas></div>
+<div class="split">
+<article><div class="paws"><span id="paw00"></span><span id="paw01"></span><span id="paw02"></span><span id="paw03"></span></div><span id="phase0"></span></article>
+<article><div class="paws"><span id="paw10"></span><span id="paw11"></span><span id="paw12"></span><span id="paw13"></span></div><span id="phase1"></span></article>
+</div></figure>
+<div id="readout"><b id="cue">Carregando…</b><span>Comando &nbsp; <strong id="demand"></strong></span><span>Velocidade real &nbsp; <strong id="meters"></strong></span><span id="status"></span><span id="time"></span></div>
+<section><nav><button id="play">Pausar</button><button id="step">+1 quadro</button><button id="cancel">Cancelar</button><button id="reset">Reiniciar</button><button id="jump">Saltar</button></nav>
+<label>Reprodução<select id="rate"><option value="1">1×</option><option value=".5">0,5×</option><option value=".25">0,25×</option></select></label><label><input type="checkbox" id="feet" checked>Marcar apoios</label></section>
+<nav><label>Movimento<select id="motion"><option value="course">Percurso completo</option><option value="hold">Parado</option><option value="forward">Avançar</option><option value="reverse">Recuar</option><option value="left">Lateral esquerda</option><option value="right">Lateral direita</option><option value="cw">Girar à esquerda</option><option value="ccw">Girar à direita</option></select></label>
+<label>Velocidade<input type="range" min=".12" max="2.4" value=".76" step=".01" id="speed"><span id="request">0,76</span> m/s</label>
+<label>Postura<select id="posture"><option value="stand">Em pé</option><option value="rest">Descanso</option><option value="alert">Alerta</option></select></label>
+<label>Olhar<input type="range" min="-1" max="1" step=".02" value="0" id="look"></label><label>Peso<input type="range" min="-1" max="1" step=".02" value="0" id="weight"></label></nav>
+<p>As duas vistas usam o mesmo percurso físico e câmera fixa. Verde indica apoio anterior (AE, AD) ou posterior (PE, PD). O erro de IK mede a distância entre a pata e o alvo. A referência #205 só anima em solo. Os limites de deslocamento lateral e recuo são 0,37 e 0,73 m/s.</p>
+<footer><span>Geometria original &nbsp; · &nbsp; 21 articulações por rig</span><span>Passo fixo de 60 Hz &nbsp; · &nbsp; WebGL 2</span></footer>
+<details><summary>Créditos e licenças</summary><pre><!-- LICENSE --></pre></details>
+</main><script>/* BUNDLE */</script></body></html>

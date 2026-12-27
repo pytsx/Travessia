@@ -24,18 +24,20 @@ export function trial({
   terrain = 'flat',
   solids = [],
   baseline,
+  factories = [createQuadruped],
+  origin = { x: 0, z: -0.92, yaw: 0 },
   sequence = course.sequence,
 } = {}) {
   const spec = animals[animal]
   const field = terrainGrid(5, 80, terrains[terrain])
   const controller = characterWorld(field, { height: 0.81, jumpSpeed: 2.13 })
   controller.sync(solids)
-  const actor = { x: 0, z: -0.92, y: 0, r: 0.19, vy: 0, grounded: true }
+  const actor = { x: origin.x, z: origin.z, y: 0, r: 0.19, vy: 0, grounded: true }
   const goal = { x: 0, z: 0 }
-  const views = [createQuadruped({ ...spec, floor: field.height })]
+  const views = factories.map((factory) => factory({ ...spec, floor: field.height }))
   if (baseline) views.unshift(baseline({ recipe: fox, floor: field.height }))
   let jump = false,
-    yaw = 0,
+    yaw = origin.yaw,
     tick = 0,
     index = 0,
     cancel = false,
@@ -58,8 +60,10 @@ export function trial({
             : cue.from + ((cue.speed - cue.from) * tick) / (cue.ticks - 1)
         input.label = cancel ? 'Cancelamento' : cue.label
         input.requested = speed
-        goal.x = cue.x ?? actor.x
-        goal.z = cue.z ?? actor.z
+        const direction = yaw + (cue.turn ?? 0) / (cue.ticks ?? 60)
+        goal.x = cue.follow ? actor.x + Math.sin(direction) : (cue.x ?? actor.x)
+        goal.z = cue.follow ? actor.z + Math.cos(direction) : (cue.z ?? actor.z)
+        input.direction = speed ? Math.atan2(goal.x - actor.x, goal.z - actor.z) : null
         jump = !!cue.jump && (manual !== null || tick === 0)
         if (manual) manual.jump = false
         advanceAgent(forward, actor, goal, dt, { speed, range: 0, index: 0, axis: -1 })
