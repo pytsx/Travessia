@@ -7,6 +7,7 @@ import {attachCreature,creatureIntent,createCreaturePoison} from './creatures.js
 import { playerImpact, woundStrength, playerBlood, playerHitProfile, isDamageImpact, hitAim } from './player-impact.js'
 import { changeHealth, beginStrike, worldInputDirection, createCameraImpact } from '@travessia/engine'
 import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
+import { projectileRuntime } from '@travessia/engine/projectiles'
 import { Guardian, guardians } from './guardioes.js'
 import { Duel } from './duelo.js'
 import { monitor } from '@travessia/engine'
@@ -14,7 +15,6 @@ import {
   worldClimate,
   footfallEvents,
   environment,
-  castDisc,
   nearby,
   awareness,
   observe,
@@ -235,6 +235,7 @@ export class Game {
       : []
     this.waves = s.free ? null : new Waves(this)
     this.shots = []
+    this.projectileMotion=projectileRuntime(gameSpec.projectiles,{event:e=>this.onProjectileEvent?.(e)})
     this.warnings = []
     this.mode = s.free ? 'play' : 'intro'
     this.quiet = 0
@@ -921,59 +922,69 @@ export class Game {
   }
   shoot(from, to, kind, damage, offset = 0, emission=null) {
     const heading=from===this.p?this.effectiveAim():from,origin=emission??from
+    const profile=kind==='enemy'?'hostile':'friendly',policy=gameSpec.projectiles[profile]
     const a = (to ? angle(origin, to) : heading.yaw) + offset,
-      speed = kind === 'enemy' ? 9 : 23
+      speed = policy.speed[0]
     const y = emission?.y??this.eye(from)-0.1
     const pitch = to ? Math.atan2(this.eye(to) - 0.29 - y, dist(origin, to)) : heading.pitch
-    this.shots.push({
+    const shot={
       x: origin.x,
       y,
       z: origin.z,
       from,
       kind,
       damage,
-      life: 3.5,
+      life: policy.lifetime,
       vx: speed * Math.sin(a) * Math.cos(pitch),
       vz: -speed * Math.cos(a) * Math.cos(pitch),
       vy: speed * Math.sin(pitch),
-    })
+    }
+    this.shots.push(this.projectileMotion.launch(profile,shot,from))
   }
   projectiles(dt) {
+    const runtime=this.projectileMotion,pass=runtime.beginPass()
     this.shots = this.shots.filter((b) => this.withDefeatResolution(()=>{
       if (b.life <= 0) return false
-      const end = { x: b.x + b.vx * dt, z: b.z + b.vz * dt, y: b.y + b.vy * dt }
-      const range = 0.09 + Math.max(Math.abs(end.x - b.x), Math.abs(end.z - b.z))
-      const wall = castDisc(b, end, nearby(this.obstacles, b, range), 0.09)
-      const hostile = b.kind === 'enemy'
-      const actor = castDisc(b, end, hostile ? [this.p] : this.mobs, 0.36, (victim) => {
-        if (victim.hp <= 0) return null
-        const eye = this.eye(victim)
-        return { min: eye - (victim.boss ? 2.4 : 1.7), max: eye + (victim.boss ? 1.9 : 0.62) }
+      const hostile=b.kind==='enemy',profile=hostile?'hostile':'friendly'
+      const frame=runtime.begin(b,profile,dt,pass,b.from)
+      if(!frame)return false
+      const end=frame.end
+      const range=gameSpec.projectiles[profile].sweeps[0].radius+Math.max(Math.abs(end.x-b.x),Math.abs(end.z-b.z))
+      const {hits:{wall,actor},hit}=runtime.sweep(frame,{
+        wall:{targets:nearby(this.obstacles,b,range)},
+        actor:{targets:hostile?[this.p]:this.mobs,slab:victim=>{
+          if(victim.hp<=0)return null
+          const eye=this.eye(victim)
+          return {min:eye-(victim.boss?2.4:1.7),max:eye+(victim.boss?1.9:.62)}
+        }}
       })
-      const hit = actor && (!wall || actor.fraction < wall.fraction) ? actor : wall
       if (
         hit?.body === this.crate &&
         b.kind === 'fire' &&
         hit.y <= ground(this.field, hit.x, hit.z) + 1.65
       )
         this.changeCrate('ignite')
-      const next = hit || end
-      b.x = next.x
-      b.y = next.y
-      b.z = next.z
-      b.life -= dt
-      if (b.life <= 0 || b.y < ground(this.field, b.x, b.z) || (wall && hit === wall)) {
-        this.sparks(b, b.kind, 7)
+      runtime.commitPosition(frame,hit||end)
+      const expired=runtime.advanceClock(frame),below=!expired&&b.y<ground(this.field,b.x,b.z)
+      if(expired||below||(wall&&hit===wall)){
+        // Preserve expiry and endpoint ground precedence over actor contact.
+        const reason=expired?'expired':below?'ground':'wall'
+        const terminal=runtime.finish(frame,'consume',{reason,contact:reason==='wall'})
+        this.sparks(terminal.projectile,b.kind,7)
         return false
       }
       if (actor) {
+        let terminal
         if (hostile) {
           const protectedNow = this.p.wardUntil > this.time
           if (protectedNow) {
             this.sparks(b, 'ward', 20)
             this.fx('clash', 0.4)
             this.learn(this.p.wardPractice)
-            if (!this.p.mirror && (this.p.wardRank??this.book.rank('ward')) < 3) return false
+            if (!this.p.mirror && (this.p.wardRank??this.book.rank('ward')) < 3) {
+              runtime.finish(frame,'consume',{reason:'actor',contact:true})
+              return false
+            }
           }
           const before = this.p.hp
           if (protectedNow || this.hurt(b.from, b.damage, false, b.origin, {travel:{x:b.vx,y:b.vy,z:b.vz},point:{x:b.x,y:b.y,z:b.z}})) {
@@ -984,15 +995,16 @@ export class Game {
             b.from = this.p
             if(protectedNow&&this.p.wardBonus)b.rankBonus=true
             b.kind = 'ice'
-            b.life = 3.5
+            b.life = gameSpec.projectiles.friendly.lifetime
             const dx = source.x - b.x,
               dy = this.eye(source) - 0.29 - b.y,
               dz = source.z - b.z
-            const speed = 23 / Math.max(0.01, Math.hypot(dx, dy, dz))
+            const speed = gameSpec.projectiles.friendly.speed[0] / Math.max(0.01, Math.hypot(dx, dy, dz))
             b.vx = dx * speed
             b.vy = dy * speed
             b.vz = dz * speed
-            this.sparks(b, 'ice', 28)
+            const reflected=runtime.finish(frame,'reflect',{reason:'actor',contact:true,nextProfile:'friendly',owner:b.from})
+            this.sparks(reflected.projectile, 'ice', 28)
             return true
           }
           if (b.copy && before > this.p.hp) b.from.duel.impact(this, b)
@@ -1006,6 +1018,7 @@ export class Game {
           // Consume before dispatch: even an aliased projectile reference
           // cannot damage or recoil the target again in this filter.
           b.life = 0
+          terminal=runtime.finish(frame,'consume',{reason:'actor',contact:true})
           const physical = this.physicalBrasa && b.kind === 'fire' && b.from === this.p
           const rupture = b.kind === 'fire' && this.effects.combine('rupture', victim, this.time)
           if (rupture) {
@@ -1016,23 +1029,21 @@ export class Game {
             { amount: b.damage * (rupture || 1) }, b.from,
             { combo: rupture ? 'rupture' : b.kind === 'ice' ? 'return' : undefined, ...(physical ? {direction:{x:b.vx,z:b.vz}} : {}) })
           if (b.heavy) {
-            this.sparks(b, 'fire', 60)
-            this.fx('burst', 0.5, 1, b)
+            this.sparks(terminal.projectile, 'fire', 60)
+            this.fx('burst', 0.5, 1, terminal.projectile)
           }
-          if (b.kind === 'fire' && (b.rank === 3 || b.heavy))
-            for (const m of this.mobs)
-              if (
-                m !== victim &&
-                m.hp > 0 &&
-                dist(m, victim) < (b.heavy ? 5 : 3.5) &&
-                this.canSee(m, victim)
-              )
-                this.effects.apply('damage', m, this.time, { amount: b.heavy ? 38 : 20 }, b.from)
+          if(b.kind==='fire'&&(b.rank===3||b.heavy))
+            for(const m of runtime.volume('friendly',b.heavy?'charged':'advanced',victim,this.mobs,{
+              eligible:m=>m!==victim&&m.hp>0,visible:(m,origin)=>this.canSee(m,origin)
+            }))
+              this.effects.apply('damage',m,this.time,{amount:b.heavy?38:20},b.from)
           if(b.kind==='fire' && b.from===this.p && (victim.hp<beforeHp || rupture))this.learn(b.practiceToken)
         }
-        this.sparks(b, b.kind)
+        if(hostile)terminal=runtime.finish(frame,'consume',{reason:'actor',contact:true})
+        this.sparks(terminal.projectile, b.kind)
         return false
       }
+      runtime.finish(frame,'continue')
       return true
     },b.rankBonus===true))
     if (this.waves && this.mission.finished) this.shots.length = 0

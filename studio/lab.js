@@ -1,3 +1,4 @@
+import { actorOutfit, studioActorOutfits } from './wardrobe-catalog.js'
 import { environmentValues } from './environment.js'
 import { createReleaseLatch } from '@travessia/engine'
 import { createPosePreview, previewPoseProgress } from './pose-preview.js'
@@ -177,6 +178,7 @@ export async function laboratory(published) {
     if (entity?.kind === 'actor') {
       $('actor-model').value = entity.model ?? (entity.id % 2 ? 'man' : 'woman')
       $('actor-action').value = entity.action ?? 'idle'
+      $('actor-outfit').value = actorOutfit(entity)
     }
     $('yaw').disabled = entity?.kind === 'platform'
     $('dynamic-field').hidden = entity?.kind !== 'block'
@@ -200,6 +202,10 @@ export async function laboratory(published) {
     $('env-hour').value=environment.hour
     $('env-ground').value='#'+environment.ground.toString(16).padStart(6,'0')
     $('env-hdr').checked=environment.hdr
+    $('env-surface').value=environment.surface
+    $('env-surfaceScale').value=environment.surfaceScale
+    $('env-surfaceBump').value=environment.surfaceBump
+    $('env-surfaceScale').disabled=$('env-surfaceBump').disabled=environment.surface==='plain'
     view.select(selected)
     syncTransform()
   }
@@ -407,7 +413,8 @@ export async function laboratory(published) {
   window.addEventListener('keyup',e=>previewHeld.release(e.code))
   window.addEventListener('blur',()=>{if(active&&posePreview.blocked)endPosePreview(true);previewHeld.clear()})
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&posePreview.blocked){endPosePreview(true);previewHeld.clear()}})
-  for (const key of ['model', 'action']) {
+  for(const [id,label] of Object.entries(studioActorOutfits))$('actor-outfit').add(new Option(label,id))
+  for (const key of ['model', 'action', 'outfit']) {
     const input = $('actor-' + key)
     input.onchange = () => safely(() => change(world => {
       world.entities.find(e => e.id === selected)[key] = input.value
@@ -422,11 +429,19 @@ export async function laboratory(published) {
           world[key] = key === 'relief' ? $(key).value : $(key).valueAsNumber
         }),
       )
-  for(const key of ['mode','weather','hour','ground','hdr']){
+  for(const key of ['mode','weather','hour','ground','hdr','surface','surfaceScale','surfaceBump']){
     const element=$('env-'+key)
-    element.onchange=()=>safely(()=>change(world=>{
-      world.environment={...environmentValues(world),[key]:key==='hour'?element.valueAsNumber:key==='ground'?parseInt(element.value.slice(1),16):key==='hdr'?element.checked:element.value}
-    }))
+    element.onchange=async()=>{
+      if(busy){inspect();return}
+      const before=doc, value=['hour','surfaceScale','surfaceBump'].includes(key)?element.valueAsNumber:
+        key==='ground'?parseInt(element.value.slice(1),16):key==='hdr'?element.checked:element.value
+      const environment={...environmentValues(doc),[key]:value}
+      try{
+        if(environment.surface!=='plain'){setBusy(true);try{await view.prepareTerrain()}finally{setBusy(false)}}
+        if(doc!==before){inspect();return}
+        safely(()=>change(world=>{world.environment=environment}))
+      }catch(error){inspect();status(error.message,true)}
+    }
   }
   for (const key of transforms)
     $(key).onchange = () =>
@@ -607,6 +622,7 @@ export async function laboratory(published) {
     const incoming = new Map()
     const { models, ...world } = JSON.parse(text)
     validate(world)
+    if(environmentValues(world).surface!=='plain')await view.prepareTerrain()
     let total = assetBytes
     for (const e of world.entities) {
       if (e.kind !== 'glb' || incoming.has(e.asset)) continue

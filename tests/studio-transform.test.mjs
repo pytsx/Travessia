@@ -44,9 +44,10 @@ test('all asynchronous Studio asset operations share the gizmo interlock',()=>{
   const source=readFileSync(new URL('../studio/lab.js',import.meta.url),'utf8')
   assert.match(source,/function setBusy\(value\) \{\s*busy = value\s*if \(busy\) view.cancelTransform\(\)\s*syncTransform\(\)/)
   // Initial state declaration is the only literal assignment. Every
-  // async path (play, placement, GLB, world open, command actor) must use it.
+  // async path (play, placement, GLB, world open, command actor, terrain pack) must use it.
   assert.equal((source.match(/busy = (true|false)/g)||[]).length,1)
-  assert.equal((source.match(/setBusy\(true\)/g)||[]).length,5)
-  assert.equal((source.match(/setBusy\(false\)/g)||[]).length,5)
+  assert.equal((source.match(/setBusy\(true\)/g)||[]).length,6)
+  assert.equal((source.match(/setBusy\(false\)/g)||[]).length,6)
+  assert.match(source,/setBusy\(true\);try\{await view.prepareTerrain\(\)\}finally\{setBusy\(false\)\}/)
   assert.match(source,/const enabled = .* !busy .*selected/)
 })

@@ -9,6 +9,7 @@ export * from './player.js'
 export { createCameraImpact, projectileRecoil } from './camera-impact.js'
 export { createCameraTension, createCameraChargeTension } from './camera-tension.js'
 export * from './gamepad.js'
+export * from './preferences.js'
 export * from './contacts.js'
 export * from './awareness.js'
 export * from './stream.js'
@@ -41,4 +42,5 @@ export { defineInteractionActions, worldInteractions } from './world-interaction
 export * from './agent-brain.js'
 
 export * from './cartography.js'
+export * from './actor-pool.js'
 export * from './checkpoint-storage.js'

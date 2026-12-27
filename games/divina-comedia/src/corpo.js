@@ -21,7 +21,7 @@ function motion(rig, m, region, shadows) {
     shade.position.set(point.x-m.x,point.y-base+0.025,point.z-m.z)
     shade.material.opacity=clamp(1.15-((foot.y-point.y)*4)/scale,0,0.85)
   }
-  return (dt, speaking, viewmodel) => {
+  const apply = (dt, speaking, viewmodel) => {
     const friend = m.kind === 'friend',
       player = m.kind === 'player',
       spell = friend || m.ranged || m.firing || (player && m.cast > 0)
@@ -80,6 +80,8 @@ function motion(rig, m, region, shadows) {
     })
     for (const {shade} of shadows) shade.visible=grounded
   }
+  apply.reset=()=>pose.reset(Math.abs(m.id??m.face??0)*.31)
+  return apply
 }
 export function outfit(a, parent, m, id, robe, trim, region) {
   const woman = m.kind === 'player' ? gameSpec.character.model === 'woman' : id === 1 || id === 3,
@@ -311,9 +313,10 @@ export function outfit(a, parent, m, id, robe, trim, region) {
   })
   const run = motion(rig, m, region, shadows)
   let viewmodel
-  return { createViewmodel: () => viewmodel ??= rig.viewmodel(),
-    run(dt,talk,first = false) {
-      viewmodel?.setActive(first && m.hp > 0)
-      run(dt,talk,viewmodel)
-    }, head, back, bones, hands, animateFace:features?.animate }
+  const animate=(dt,talk,first=false)=>{
+    viewmodel?.setActive(first&&m.hp>0)
+    run(dt,talk,viewmodel)
+  }
+  animate.reset=run.reset
+  return {createViewmodel:()=>viewmodel??=rig.viewmodel(),run:animate,head,back,bones,hands,animateFace:features?.animate}
 }
