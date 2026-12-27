@@ -114,3 +114,25 @@ node --import ./tools/test-physics.mjs --test --test-concurrency=1 tests/studio-
    compartilhados já entregues, não replicar missão/IA. Primeiro uma cena
    neutra com o mesmo campo e recursos validados; só após render e travessia
    native, salvar/reabrir/HTML offline e regressões se afirma paridade jogável.
+
+## Painel modular (checkpoint isolado, sem montagem)
+
+`studio/terrain-profile-panel.js` contém a interface nova em `<details>` e
+um autor puro. O host passa `document()`, `edit(command)` (transação síncrona
+existente), `legacyProfile(doc)` (descrição exata do terreno legado fornecida
+pelo dono, não inferida pelo painel), `canEdit()`/`canDiagnose()` e `onReport`.
+Abrir não grava o padrão; alterações/remover/adicionar camada, onda ou caminho,
+carregar exemplo neutro e JSON v1 são **rascunho** até Aplicar. Cada Apply
+válido gera uma revisão; repetir o mesmo valor não cria história. Restaurar
+legado remove somente o campo opcional. `sync` responde ao undo/redo/load
+feito pelo host. Amostrar calcula numericamente o campo nativo e mostra
+playable/extent/resolução/passo/vértices, leito, suporte matemático, profundidade
+e margem. Um input editado invalida a amostra; não há prévia de mesh de ponte,
+água, colisão ou alteração de jogo. Não é uma segunda cena ou renderer.
+
+A prova `tests/studio-terrain-profile-panel.test.mjs` usa o histórico real e
+uma cobertura DOM mínima de eventos; confirma roundtrip do perfil Selva,
+exemplo neutro independente, invalid/blocked edits sem histórico, diagnóstico
+igual ao campo real e ausência de mutação na prévia. Não é browser nativo,
+montagem do painel no Lab, JSON exportado pelo host ou jogabilidade. Estes
+continuam a ser os gates do próximo recorte de integração.
