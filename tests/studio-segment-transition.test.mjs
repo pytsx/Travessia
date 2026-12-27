@@ -22,3 +22,19 @@ test('Studio authored halves retain shared identity, unload exclusive visibility
   assert.ok([...roots.values()].every(r=>r.visible))
   assert.deepEqual(doc,snapshot)
 })
+
+test('segment membership and vegetation LOD independently gate the actual visibility field',async()=>{
+  const {setStudioVisibility}=await import('../studio/scene-transition.js')
+  const visual={root:{visible:true}}
+  setStudioVisibility(visual,{segment:false})
+  setStudioVisibility(visual,{lod:true})
+  assert.equal(visual.root.visible,false,'camera may not revive released segment')
+  setStudioVisibility(visual,{lod:false})
+  setStudioVisibility(visual,{segment:true})
+  assert.equal(visual.root.visible,false,'acquire may not bypass LOD')
+  setStudioVisibility(visual,{lod:true})
+  assert.equal(visual.root.visible,true)
+  setStudioVisibility(visual,{segment:false})
+  setStudioVisibility(visual,{segment:true})
+  assert.equal(visual.root.visible,true,'restore retains current LOD')
+})

@@ -1,3 +1,4 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from '../../../tools/native-browser-audio.mjs'
 // Test-build A/B of one accepted release in the real offline Game and
 // renderer. The only flag that differs is the new projectile recoil profile.
 // Capture every third simulation tick (20fps), never a second action clock.
@@ -10,7 +11,7 @@ import {fresh} from '../src/memoria.js'
 const out=resolve(process.env.SNAP_DIR??'dist/projectile-recoil-proof')
 mkdirSync(out,{recursive:true})
 const existing=process.argv.includes('--validate-existing')
-const browser=existing?null:await chromium.launch({executablePath:process.env.CHROME_BIN??'/usr/bin/chromium',
+const browser=existing?null:await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN??'/usr/bin/chromium',
   args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
 const results={}
 try{
@@ -22,7 +23,7 @@ try{
     }
   }else for(const changed of [false,true]){
     const variant=changed?'new':'old'
-    const page=await browser.newPage({viewport:{width:640,height:400},offline:true})
+    const page=await newNativeAudioPage(browser,{viewport:{width:640,height:400},offline:true})
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,350))})

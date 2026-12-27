@@ -336,16 +336,16 @@ export function createHandPerformance(bones, clips, catalog, config, options = {
     throw new RangeError('Invalid speed or amplitude')
   const markers = []
   const tracks = config.tracks.map(track => {
-    if (!exact(track, ['id','priority','segments','offset','amplitude','fadeIn','fadeOut']))
+    if (!exact(track, ['id','priority','segments','offset','amplitude','fadeIn','fadeOut','curve']))
       throw new TypeError('Invalid hand track')
-    const { id, priority, offset = 0, amplitude = 1, fadeIn = 0, fadeOut = 0 } = track
+    const { id, priority, offset = 0, amplitude = 1, fadeIn = 0, fadeOut = 0, curve = 'smooth' } = track
     const { duration, gesture } = composeHandGestures(catalog, track.segments)
     if (![offset,fadeIn,fadeOut].every(t => Number.isFinite(t) && t >= 0 && t <= 60) ||
-        !fraction(amplitude) || fadeIn + fadeOut > duration)
+        !['smooth','linear'].includes(curve) || !fraction(amplitude) || fadeIn + fadeOut > duration)
       throw new RangeError('Invalid hand envelope')
     for (const [name,phase] of Object.entries(gesture.markers))
       markers.push(Object.freeze({ track:id, name, time:(offset + phase * duration) / speed }))
-    return { id, priority, offset, amplitude, fadeIn, fadeOut, duration, gesture }
+    return { id, priority, offset, amplitude, fadeIn, fadeOut, duration, gesture, curve }
   })
   const apply = createHandGestureLayers(bones, clips, catalog,
     tracks.map(({id,priority,gesture}) => ({id,priority,gesture})), options)
@@ -361,11 +361,15 @@ export function createHandPerformance(bones, clips, catalog, config, options = {
     for (const t of tracks) {
       const local = elapsed - t.offset
       phases[t.id] = MathUtils.clamp(local / t.duration, 0, 1)
-      const enter = t.fadeIn ? MathUtils.smoothstep(local,0,t.fadeIn) : 1
-      const exit = t.fadeOut ? MathUtils.smoothstep(t.duration-local,0,t.fadeOut) : 1
-      gains[t.id] = local < 0 || local > t.duration ? 0 : t.amplitude * enter * exit
+      const ease = t.curve === 'linear' ? MathUtils.clamp : MathUtils.smoothstep
+      const enter = t.fadeIn ? ease(local / t.fadeIn,0,1) : 1
+      const exit = t.fadeOut ? ease((t.duration-local) / t.fadeOut,0,1) : 1
+      const cut = options.halfOpen && elapsed >= t.offset+t.duration && elapsed < duration*speed
+      gains[t.id] = local < 0 || local > t.duration || cut ? 0 : t.amplitude * enter * exit
     }
     return apply(0, { phases, gains, gain, occupied })
   }
   return Object.freeze({ duration, markers:Object.freeze(markers.sort((a,b) => a.time-b.time)), sample })
 }
+
+export { defineHandSequence, compileHandSequence, handSequenceRegistry } from './hand-sequence.js'

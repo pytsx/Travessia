@@ -1,13 +1,15 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from '../../../tools/native-browser-audio.mjs'
 import {checkSurvivorMemory} from './sensory-browser.mjs'
 import {checkSceneAtmosphere} from '../../../tools/check-scene-atmosphere.mjs'
 import { checkDiagnostics } from '../../../tools/check-diagnostics.mjs'
+import { checkControlSession } from '../../../tools/control-session-browser.mjs'
 import { checkLookTurn } from '../../../tools/check-look.mjs'
 import { checkPost, watchWebGL } from '../../../tools/check-post.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 
-const browser = await chromium.launch({
+const browser = await launchNativeAudioBrowser(chromium,{
   executablePath: process.env.CHROME_BIN || undefined,
   args: [
     '--use-gl=angle',
@@ -18,7 +20,7 @@ const browser = await chromium.launch({
   ],
 })
 try {
-  const page = await browser.newPage({ viewport: { width: 860, height: 520 }, offline: true })
+  const page = await newNativeAudioPage(browser,{ viewport: { width: 860, height: 520 }, offline: true })
   watchWebGL(page)
   const issues = []
   page.on('pageerror', (e) => issues.push(e.message))
@@ -79,6 +81,7 @@ try {
       )
     }),
   )
+  await checkControlSession(page,{canvas:'sea',forward:'power'})
   await key('p')
   assert.equal(await page.evaluate(() => lab.status), 'pause')
   await click('#secondary')

@@ -1,3 +1,4 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from '../../../tools/native-browser-audio.mjs'
 // Native gameplay A/B, unchanged default game gestures/effects in both variants.
 // Frames sampled at 30fps from fixed 60Hz Game.tick, no interpolation.
 import {chromium} from 'playwright-core'
@@ -7,11 +8,11 @@ import {join,resolve} from 'node:path'
 import assert from 'node:assert/strict'
 import {fresh} from '../src/memoria.js'
 const out=process.env.SNAP_DIR??'dist/charge-camera-proof';mkdirSync(out,{recursive:true})
-const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
+const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
 const all={}
 try{
  for(const variant of ['baseline','pilot']){
-  const page=await browser.newPage({viewport:{width:960,height:600},offline:true}),errors=[]
+  const page=await newNativeAudioPage(browser,{viewport:{width:960,height:600},offline:true}),errors=[]
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,350))})
   page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('Unexpected network')});page.setDefaultTimeout(120000)
   await page.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>raf(t=>{if(!window.chargeFrozen)fn(t)})})
