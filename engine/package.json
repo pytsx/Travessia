@@ -3,6 +3,8 @@
   "version": "1.9.0",
   "exports": {
     ".": "./src/index.js",
+    "./presentation-controls": "./src/presentation-controls.js",
+    "./hand-stage": "./src/hand-stage.js",
     "./assets": "./src/assets.js",
     "./graphics": "./src/graphics.js",
     "./three": "./src/three.js",

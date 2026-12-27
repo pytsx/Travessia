@@ -12,6 +12,11 @@ export class TimedSequence {
   get done(){return this.active&&this.#elapsed>=this.#duration}
   enqueue(value){if(value==null||this.#queue.length+Number(this.active)>=this.#capacity)return false;this.#queue.push(value);return true}
   begin(){if(this.active||!this.#queue.length)return false;this.#current=this.#queue.shift();this.#elapsed=0;return true}
+  seek(elapsed){
+    if(!Number.isFinite(elapsed)||elapsed<0||elapsed>this.#duration)throw RangeError('Invalid presentation seek')
+    if(this.active)this.#elapsed=elapsed
+    return this.sample()
+  }
   advance(dt){if(!Number.isFinite(dt)||dt<0)throw RangeError('Invalid presentation step');if(this.active)this.#elapsed=Math.min(this.#duration,this.#elapsed+Math.min(dt,this.#maxDelta));return this.sample()}
   sample(){return this.active?Object.freeze({value:this.#current,elapsed:this.#elapsed,duration:this.#duration,progress:this.#elapsed/this.#duration,done:this.done}):null}
   finish(){if(!this.active)return false;this.#current=null;this.#elapsed=0;return true}
@@ -51,7 +56,7 @@ export function presentationCurve(keys){
  * gameplay execution in the engine. TimedSequence remains the sole queue
  * and duration authority; retain the final sample until completion. */
 export class PresentationDirector extends TimedSequence {
- #clock=presentationClock();#markers=new Map();#taken=new Set()
+ #paused=false;#clock=presentationClock();#markers=new Map();#taken=new Set()
  constructor({markers=[],...options}={}){
   super(options)
   if(!Array.isArray(markers)||markers.length>32)throw RangeError('Invalid presentation markers')
@@ -60,9 +65,21 @@ export class PresentationDirector extends TimedSequence {
    this.#markers.set(id,at)
   }
  }
- begin(now=null){if(!super.begin())return false;this.#taken.clear();this.#clock.reset(now);return true}
+ begin(now=null){if(!super.begin())return false;this.#paused=false;this.#taken.clear();this.#clock.reset(now);return true}
+ get paused(){return this.#paused}
+ pause(){if(this.active)this.#paused=true;this.#clock.reset();return this.sample()}
+ resume(now=null){this.#paused=false;this.#clock.reset(now);return this.sample()}
+ advance(dt){return super.advance(this.#paused?0:dt)}
+ // Seeking never grants skipped events or rearms a consumed marker.
+ // A new presentation (including an explicit loop) starts a new pass.
+ seek(elapsed){
+  const frame=super.seek(elapsed)
+  this.#clock.reset()
+  if(frame)for(const [id,at] of this.#markers)if(at<=elapsed)this.#taken.add(id)
+  return frame
+ }
  frame(now,{visible=true}={}){
-  if(!visible){this.#clock.reset();return this.sample()}
+  if(this.#paused||!visible){this.#clock.reset();return this.sample()}
   return this.advance(this.#clock.sample(now))
  }
  takeMarker(id){
@@ -76,7 +93,7 @@ export class PresentationDirector extends TimedSequence {
   const frame=this.sample();if(!frame||(!frame.done&&!skip))return null
   this.finish();return Object.freeze({...frame,reason:frame.done?'finished':'skipped'})
  }
- finish(){const done=super.finish();if(done){this.#taken.clear();this.#clock.reset()}return done}
+ finish(){const done=super.finish();if(done){this.#paused=false;this.#taken.clear();this.#clock.reset()}return done}
  cancel(){super.cancel();this.#clock.reset();this.#taken.clear()}
 }
 
