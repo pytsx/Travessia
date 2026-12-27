@@ -17,7 +17,7 @@ const names={
   brace:'Apoiar',push:'Empurrar',pull:'Puxar',release:'Soltar',wave:'Acenar',beckon:'Chamar',
   point:'Apontar',greet:'Cumprimentar',surprise:'Surpresa',imbalance:'Desequilíbrio',stumble:'Tropeço',recover:'Recuperar',
 }
-const labels={load:'Transporte',balance:'Equilíbrio',social:'Gestos sociais',posture:'Posturas',force:'Apoio e força'}
+const labels={load:'Transporte',balance:'Equilíbrio',social:'Gestos sociais',posture:'Posturas',force:'Apoio e força',sport:'Esporte · agachamento'}
 root.innerHTML=`
 <style>
   #work{display:grid;grid-template-columns:minmax(0,1fr) 336px;max-width:1800px;margin:auto;gap:22px;padding:24px}
@@ -46,7 +46,7 @@ root.innerHTML=`
 <button class="primary" id="download">Salvar JSON</button></header>
 <div id="work">
   <div>
-    <div class="toolbar"><b>Corpo inteiro</b><select id="preset" aria-label="Ensaio"></select>
+    <div class="toolbar"><b>Corpo inteiro</b><select aria-label="Interpretação do movimento" id="body-editor-version"><option value="classic">A · Atual</option><option value="observed">B · Estudo</option></select><select id="preset" aria-label="Ensaio"></select>
     <select id="model" aria-label="Manequim"><option value="man">Masculino</option><option value="woman">Feminino</option></select>
     <button id="native">A · Base</button><button id="layer">B · Ações</button></div>
     <div id="stage"><canvas id="screen"></canvas><div style="left:14px">1P · Jogador</div><div style="left:calc(50% + 14px)">3P · Corpo inteiro</div></div>
@@ -117,6 +117,7 @@ async function start(){
   function load(doc){
     const next=previewRecipe(doc)
     doc=fitAnatomy(stage,$('model').value,doc,next)
+    $('body-editor-version').value=next.recipe.style??'classic'
     spec=next
     inspectBody(next)
     json.value=JSON.stringify(doc,null,2)
@@ -168,6 +169,12 @@ async function start(){
   $('home').onclick=()=>seek(0)
   cursor.onchange=()=>seek(+cursor.value)
   $('model').onchange=()=>seek(elapsed)
+  $('body-editor-version').onchange=safely(()=>{
+    const doc=JSON.parse(json.value)
+    if($('body-editor-version').value==='classic')delete doc.style
+    else doc.style='observed'
+    load(doc)
+  })
   $('preset').onchange=()=>load(examples[$('preset').value])
   $('native').onclick=()=>compare(true)
   $('layer').onclick=()=>compare(false)
