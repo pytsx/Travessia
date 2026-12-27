@@ -1,5 +1,7 @@
 # Articulated body v1 — pilot contract
 
+See the [opt-in extension and measurements](../docs/articulated/continuity/README.md) for three-axis control, recovery, residency and current limits.
+
 Authority is leased, never blended between two writers.
 
 * characterWorld.step owns gameplay x/y/z, support, travel, velocity and

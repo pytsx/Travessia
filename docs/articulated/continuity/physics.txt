@@ -1,0 +1,189 @@
+using deprecated parameters for the initialization function; pass a single object instead
+Ô£ö segment distance handles parallel, crossed, finite endpoints and degenerate segments (0.7323ms)
+man 1 0.14564315661679722 0 301 0
+man 1.24 0.14598595936458944 0 302 0
+man 2.03 0.14661428398203674 0 302 0
+woman 1 0.14536201902594068 0 398 0
+woman 1.24 0.1451969717332663 0 399 0
+woman 2.03 0.14483215863996643 0 398 0
+long 1 0.1075525329454025 0 113 0
+long 1.24 0.10755253294540242 0 113 0
+long 2.03 0.10755253294540251 0 113 0
+Gait contact/continuity A/B [{"enabled":false,"max":0.14447125683175221,"mean":0.08177510314176,"maxAngle":1.0936339667769468,"p95Angle":1.0926277692588944,"p95Ms":0.5072000000000116,"supports":121},{"enabled":true,"max":0.05934785814166085,"mean":0.011862606261323447,"maxAngle":1.0936339667769468,"p95Angle":1.0926277692588944,"p95Ms":1.189799999999991,"supports":121}]
+Ô£ö native anatomical contact volumes remove real crouch crossings without changing distal anchors, rig proportions or actor authority (570.6483ms)
+using deprecated parameters for the initialization function; pass a single object instead
+{
+  light: {
+    states: [ 'balancing', 'controlled' ],
+    maxGap: 0.00013952667134896037,
+    maxDepth: 0.01465270109474659,
+    maxTilt: 0.011498292205687937,
+    self: 0,
+    center: [ -0.006011747815671767, 0.508255950012194, 0.10626743151495346 ],
+    state: 'controlled'
+  },
+  medium: {
+    states: [ 'balancing', 'stepping', 'controlled' ],
+    maxGap: 0.0002377715807711161,
+    maxDepth: 0.02194620668888092,
+    maxTilt: 0.2962272002138417,
+    self: 0,
+    center: [ -0.010510301412326388, 0.5098909849229363, 0.15863844138244007 ],
+    state: 'controlled'
+  },
+  heavy: {
+    states: [ 'falling', 'resting' ],
+    maxGap: 0.000854914514040001,
+    maxDepth: 0.019131479784846306,
+    maxTilt: 1.8680979158695212,
+    self: 36,
+    center: [ 0.4617991809918011, 0.15016255042635046, 1.1101096980666758 ],
+    state: 'resting'
+  }
+}
+Ô£ö Rapier fixed tick: small disturbance, recovery step, loss of support, rest and deterministic replay (681.397ms)
+Ô£ö pool rejects invalid input and cleans up joints before world teardown (21.7222ms)
+Ô£ö humanoid returns to the existing sampler after small impact, blocks combat and falls under overload (198.4102ms)
+Ô£ö identity, terrain pins, distance tiers, rebase and lease reuse preserve physical ownership (39.0406ms)
+using deprecated parameters for the initialization function; pass a single object instead
+{
+  counts: {
+    supported: 79,
+    unbalanced: 57,
+    unsupported: 6,
+    unreachable: 0,
+    air: 63
+  },
+  contacted: 136,
+  landed: true,
+  maxPlane: 0.22000962215410658,
+  slip: 2.555408257663188e-7
+}
+{
+  counts: {
+    supported: 78,
+    unbalanced: 56,
+    unsupported: 7,
+    unreachable: 0,
+    air: 64
+  },
+  contacted: 134,
+  landed: true,
+  maxPlane: 0.22000618281241377,
+  slip: 3.4462748820544443e-7
+}
+{
+  counts: {
+    supported: 86,
+    unbalanced: 49,
+    unsupported: 7,
+    unreachable: 0,
+    air: 63
+  },
+  contacted: 135,
+  landed: true,
+  maxPlane: 0.22000962215410658,
+  slip: 2.5553991783764336e-7
+}
+Ô£ö same KCC path during walk/run, jump, landing, pivot, rest and LOD transitions (431.0023ms)
+using deprecated parameters for the initialization function; pass a single object instead
+{
+  human: false,
+  sign: -1,
+  options: undefined,
+  peak: 0.03240115940570831,
+  spin: 15.032920289060975,
+  ticks: 80,
+  end: 'controlled'
+}
+{
+  human: false,
+  sign: 1,
+  options: undefined,
+  peak: 0.018089907243847847,
+  spin: 8.039852061473926,
+  ticks: 56,
+  end: 'controlled'
+}
+{
+  human: true,
+  sign: -1,
+  options: undefined,
+  peak: 0.02160949446260929,
+  spin: 15.179263160854171,
+  ticks: 73,
+  end: 'controlled'
+}
+{
+  human: true,
+  sign: 1,
+  options: undefined,
+  peak: 0.011007588356733322,
+  spin: 25.28952683441221,
+  ticks: 83,
+  end: 'controlled'
+}
+{
+  human: false,
+  sign: 1,
+  options: { mass: 0.8 },
+  peak: 0.016941159963607788,
+  spin: 8.43051056687337,
+  ticks: 55,
+  end: 'controlled'
+}
+{
+  human: true,
+  sign: -1,
+  options: { mass: 1.25 },
+  peak: 0.02232195995748043,
+  spin: 16.346883222625017,
+  ticks: 94,
+  end: 'controlled'
+}
+{
+  human: false,
+  sign: 1,
+  options: { slope: 0.055 },
+  peak: 0.026924999430775642,
+  spin: 12.602443072888693,
+  ticks: 61,
+  end: 'controlled'
+}
+{
+  human: true,
+  sign: 1,
+  options: { stairs: true },
+  peak: 0.021700354292988777,
+  spin: 18.487619845717816,
+  ticks: 97,
+  end: 'controlled'
+}
+Ô£ö native recovery with consent, opposite orientations, scale of mass and joint readback (947.277ms)
+Ô£ö overhead obstacle blocks rise and invalid joint settings fail before attachment (33.7704ms)
+Ô£ö revoke consent mid-rise and stop pushing against a wall (58.8752ms)
+using deprecated parameters for the initialization function; pass a single object instead
+{
+  initial: 0.13680469292625444,
+  residual: 0,
+  totalBefore: 2.3212283468973234,
+  totalAfter: 0,
+  skinIn: 0.09809140515401951,
+  skinOut: 0,
+  minSkin: 0.0009992787241935724,
+  maxSkin: 0.001000166237354272
+}
+Ô£ö v1 authoring diagnostics include bad bone, inertia, topology, limit, mask, LOD and support (8.9518ms)
+Ô£ö same native pose: lateral knee and floating sole on slopes, shared reach, no root displacement (76.9658ms)
+Ô£ö four native paws redistribute, ride a deck, lose support and reacquire without a teleport (13.6475ms)
+Ô£ö long-arm native crouch, alert, turn and gallop consume real contact slots (249.3725ms)
+using deprecated parameters for the initialization function; pass a single object instead
+Ô£ö KCC contact port shares native heightfield, signed volume and moving solid, no hidden step (27.8199ms)
+Ôä╣ tests 15
+Ôä╣ suites 0
+Ôä╣ pass 15
+Ôä╣ fail 0
+Ôä╣ cancelled 0
+Ôä╣ skipped 0
+Ôä╣ todo 0
+Ôä╣ duration_ms 2286.6134

@@ -1,0 +1,15 @@
+WebGL 159.0.8154.113 workspace
+Studio.gl {"route":"workspace","phase":"open","canvas":"lab-canvas","context":1,"antialias":true}
+Studio.gl {"route":"workspace","phase":"click ws-hands","canvas":"","context":2,"antialias":true}
+Studio.gl {"route":"workspace","phase":"click recipe-open","canvas":"","context":3,"antialias":true}
+VFX, A/B, gestures, history and project library OK
+Studio.gl {"route":"workspace","phase":"click ws-body","canvas":"screen","context":4,"antialias":true}
+Studio.frame body [{"route":"workspace","phase":"click body-space","context":1,"canvas":"lab-canvas","jsBlit":false,"read":"default","draw":"default"},{"route":"workspace","phase":"click body-space","context":2,"canvas":"","jsBlit":false,"read":"default","draw":"default"},{"route":"workspace","phase":"click body-space","context":3,"canvas":"","jsBlit":false,"read":"default","draw":"default"},{"route":"workspace","phase":"click body-space","context":4,"canvas":"screen","jsBlit":false,"read":"default","draw":"default"}]
+material, behavior, action, invalid reference and reload OK
+Studio.frame publish [{"route":"workspace","phase":"click lab-publish","context":1,"canvas":"lab-canvas","jsBlit":false,"read":"default","draw":"default"},{"route":"workspace","phase":"click lab-publish","context":2,"canvas":"","jsBlit":false,"read":"default","draw":"default"},{"route":"workspace","phase":"click lab-publish","context":3,"canvas":"","jsBlit":false,"read":"default","draw":"default"},{"route":"workspace","phase":"click lab-publish","context":4,"canvas":"screen","jsBlit":false,"read":"default","draw":"default"}]
+Studio.frame preview [{"route":"workspace","phase":"keydown lab-canvas q","context":1,"canvas":"lab-canvas","jsBlit":false,"read":"default","draw":"default"},{"route":"workspace","phase":"keydown lab-canvas q","context":2,"canvas":"","jsBlit":false,"read":"default","draw":"default"},{"route":"workspace","phase":"keydown lab-canvas q","context":3,"canvas":"","jsBlit":false,"read":"default","draw":"default"},{"route":"workspace","phase":"keydown lab-canvas q","context":4,"canvas":"screen","jsBlit":false,"read":"default","draw":"default"}]
+preview 2 gestos ┬À 2 VFX ┬À 54 part├¡culas ┬À 1 material ┬À Aviso de descarga ┬À #1 ┬À alert / track ÔåÆ talk ┬À Q carregar / F ferramenta ┬À release ┬À saldo 93 ┬À 24 m/s ┬À recarga 87
+WebGL 159.0.8154.113 offline
+Studio.gl {"route":"offline","phase":"open","canvas":"lab-canvas","context":1,"antialias":true}
+Studio.frame offline [{"route":"offline","phase":"keydown lab-canvas q","context":1,"canvas":"lab-canvas","jsBlit":false,"read":"default","draw":"default"}]
+offline 2 gestos ┬À 2 VFX ┬À 52 part├¡culas ┬À 1 material ┬À Aviso de descarga ┬À #1 ┬À alert / track ÔåÆ talk ┬À Q carregar / F ferramenta ┬À release ┬À saldo 93 ┬À 24 m/s ┬À recarga 88

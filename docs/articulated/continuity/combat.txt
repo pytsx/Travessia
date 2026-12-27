@@ -1,0 +1,115 @@
+Native sword input: {
+  serial: 0,
+  third: false,
+  walled: false,
+  clicks: 1,
+  before: 500,
+  immediate: 500,
+  started: true,
+  time: 1.5999999999999992,
+  blades: 1
+}
+Native sword contact: {
+  third: false,
+  walled: false,
+  variant: 'diagonal',
+  damage: 34,
+  events: 1,
+  impactMs: [ 173 ]
+}
+Native sword input: {
+  serial: 1,
+  third: false,
+  walled: false,
+  clicks: 1,
+  before: 500,
+  immediate: 500,
+  started: true,
+  time: 2.7833333333333283,
+  blades: 2
+}
+Native sword contact: {
+  third: false,
+  walled: false,
+  variant: 'low',
+  damage: 34,
+  events: 1,
+  impactMs: [ 179 ]
+}
+Native sword input: {
+  serial: 2,
+  third: true,
+  walled: false,
+  clicks: 1,
+  before: 500,
+  immediate: 500,
+  started: true,
+  time: 3.4999999999999925,
+  blades: 3
+}
+Native sword contact: {
+  third: true,
+  walled: false,
+  variant: 'diagonal',
+  damage: 34,
+  events: 1,
+  impactMs: [ 173 ]
+}
+Native sword input: {
+  serial: 3,
+  third: true,
+  walled: false,
+  clicks: 1,
+  before: 500,
+  immediate: 500,
+  started: true,
+  time: 4.333333333333323,
+  blades: 4
+}
+Native sword contact: {
+  third: true,
+  walled: false,
+  variant: 'low',
+  damage: 34,
+  events: 1,
+  impactMs: [ 179 ]
+}
+Native sword input: {
+  serial: 4,
+  third: true,
+  walled: true,
+  clicks: 1,
+  before: 500,
+  immediate: 500,
+  started: true,
+  time: 4.699999999999989,
+  blades: 5
+}
+Native sword contact: {
+  third: true,
+  walled: true,
+  variant: 'diagonal',
+  damage: 0,
+  events: 0,
+  impactMs: []
+}
+Native sword input: {
+  serial: 5,
+  third: true,
+  walled: true,
+  clicks: 1,
+  before: 500,
+  immediate: 500,
+  started: true,
+  time: 5.349999999999986,
+  blades: 6
+}
+Native sword contact: {
+  third: true,
+  walled: true,
+  variant: 'low',
+  damage: 0,
+  events: 0,
+  impactMs: []
+}
+Divina native: contact envelope accepted, actual particles, 1P/3P and wall rejection PASS
