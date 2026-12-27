@@ -13,7 +13,7 @@ const out=process.env.SNAP_DIR??'dist/camera-surface-proof'
 mkdirSync(out,{recursive:true})
 const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,
   args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
-const cases=[['stone',2,'clear'],['soil',0,'clear'],['mud',0,'storm']]
+const cases=[['stone',6,'clear'],['soil',0,'clear'],['mud',0,'storm']].filter(([material])=>!process.env.CAMERA_SURFACE_CASES||process.env.CAMERA_SURFACE_CASES.split(',').includes(material))
 const traces={}
 try{
  for(const enabled of [false,true]){
@@ -77,6 +77,7 @@ try{
    assert(records.filter(r=>r.material!=null).every(r=>r.material===material))
    traces[material]??={}
    traces[material][Number(enabled)]={finish,records}
+   writeFileSync(join(out,material+'-'+Number(enabled)+'.json'),JSON.stringify({finish,records},null,2))
    console.log(material,enabled,{wet:finish.wet,start:finish.start,final:records.at(-1).actor,peakBob:Math.max(...records.map(r=>Math.abs(r.gait.y)))})
   }
   assert.deepEqual(errors,[])
