@@ -8,7 +8,7 @@ const vector=(v,limit)=>v&&[v.x,v.y,v.z].every(x=>finite(x,limit))
 // One call per fixed host tick, before the sole shared rigidWorld.step.
 // Reference supplies native gait loads by tip name, never a second root.
 // Only already-authorized events enter this port. A denied edge is spent.
-export function createIntentBody({id,rig,recipe,physics,character,body,place,contacts,skinClearance}){
+export function createIntentBody({id,rig,recipe,physics,character,body,place,contacts,skinClearance,planSteps=false}){
   if(!Number.isSafeInteger(id)||id<1||!physics?.canAttachBody||!character?.surfaces||
     typeof place!=='function'||!body)throw TypeError('Invalid body host')
   const profile=validateBody(structuredClone(recipe),rig)
@@ -83,7 +83,8 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
       if(edge)state.event='distance'
       return state
     }
-    model.sample(()=>reference(body,dt),{dt,distance,grounded:body.grounded,continuous:true})
+    const travel=planSteps?{x:speedX,z:speedZ,stopping:x===0&&z===0,cruise:Math.hypot(x,z),acceleration:3.4}:null
+    model.sample(()=>reference(body,dt),{dt,distance,grounded:body.grounded,continuous:true,travel})
     if(edge&&!locked){
       const {segment,impulse,point}=impact
       if(!model.dynamic&&!physics.canAttachBody(profile.segments.length))state.event='capacity'

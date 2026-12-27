@@ -56,7 +56,7 @@ export function previewHost({recipe,walk,npc}) {
   clock.begin()
   const body={x:0,y:0,z:0,r:.21,yaw:Math.PI,grounded:true,moving:0,vy:0}
   const character=characterWorld(field,{splitSupport:true})
-  const physics=rigidWorld(field)
+  const physics=rigidWorld(field,npc?{contactHz:120}:undefined)
   const contacts=recipe.steps.filter(s=>s.def.target==='required')
   const item=recipe.steps.find(s=>s.target==='case'), hasSeat=recipe.steps.some(s=>s.target==='seat')
   const sign=item?.side==='l'?1:-1

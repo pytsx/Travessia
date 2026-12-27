@@ -48,6 +48,7 @@ try{
   const doc=async()=>JSON.parse(await page.inputValue('#body-editor-json'))
   const initial=await doc()
   await writeFile(dir+'/npc.json',JSON.stringify(initial,null,2))
+  await download(page,'#npc-export','NPC-fisico.html')
   const samples=[]
   for(const t of [0,.35,1.3,2.8,3.35,4.75,5,5.6,6.4,7.1,8,8.6,9.5,11,12.9]){
     const row=await sample(page,t)
@@ -66,6 +67,9 @@ try{
   await page.screenshot({path:dir+'/steps.png'})
   await page.check('#npc-overlay')
   await page.screenshot({path:dir+'/contacts.png'})
+  await sample(page,5.62)
+  assert.match(await page.textContent('#npc-live'),/Ombro.*\nCotovelo|Cotovelo.*\nOmbro/)
+  await page.screenshot({path:dir+'/reaction.png'})
   await page.uncheck('#npc-overlay')
   await page.selectOption('#npc-action','point')
   await page.selectOption('#body-editor-model','woman')
@@ -114,6 +118,14 @@ try{
   assert.equal(await page.locator('#ws').count(),0)
   assert.equal((await sample(page,3.2,true)).status,expected.status)
   await page.screenshot({path:dir+'/player.png'})
+  await page.close()
+  page=await open(dir+'/NPC-fisico.html')
+  await page.waitForSelector('#npc-phase')
+  for(const t of [3.35,5.6,8.6,12.9]){
+    const exported=await sample(page,t,true)
+    assert.equal(exported.status,samples.find(s=>s.t===t).status)
+    assert.ok(exported.bytes>5000)
+  }
   assert.deepEqual(issues,[])
   console.log('Offline roundtrip OK')
 } catch(error){

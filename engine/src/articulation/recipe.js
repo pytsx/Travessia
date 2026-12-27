@@ -25,6 +25,7 @@ export function validateBodyDefinition(recipe,rig) {
   check(valid(r.control,0,1) && valid(r.lod?.near,0,1000) && valid(r.lod.far,r.lod.near,10000),'control/lod')
   if(r.recovery!==undefined){
     const c=r.recovery
+    check(c?.contactTransfer===undefined||typeof c.contactTransfer==='boolean','contactTransfer')
     check(valid(c?.seconds,.5,12)&&valid(c.strength,0,1)&&valid(c.slope,.55,1)&&
       (c.ramp===undefined||valid(c.ramp,.3,Math.min(3,c.seconds))),'recovery')
   }
@@ -39,6 +40,11 @@ export function validateBodyDefinition(recipe,rig) {
     const path='segments['+i+']'
     check(name(s?.id) && !ids.has(s.id) && bone(s.from) && !owners.has(s.from) &&
       (s.to ? bone(s.to) && s.to!==s.from : vector(s.end) && v(s.end).length()>.001),path+'.bones')
+    if(s.ballCenter!==undefined){
+      const c=s.ballCenter
+      check(s.shape==='ball'&&bone(c?.bone)&&vector(c.point)&&
+        (!rig||rig.bones[s.from].getObjectByName(c.bone)===rig.bones[c.bone]),path+'.ballCenter')
+    }
     check(valid(s.mass,.01,2000) && valid(s.radius,.002,2) && valid(s.friction,0,4) &&
       valid(s.damping,0,30) && ['ball','capsule'].includes(s.shape),path+'.volume')
     if (s.com!==undefined || s.inertia!==undefined)
@@ -85,6 +91,25 @@ export function validateBodyDefinition(recipe,rig) {
       valid(s.maxBend,s.minBend,3.1),'supports['+i+']')
     check(!r.segments.find(p=>p.from===b).joint?.swing,'support hinge')
     tips.add(c)
+  }
+  if(r.recovery?.contactTransfer){
+    const get=id=>r.segments.find(s=>s.id===id)
+    const root=r.segments[0],chest=get(r.protection?.counterpart)
+    check(chest?.parent===root.id&&r.supports.length===2,'contact transfer trunk')
+    const owned=new Set([root,chest])
+    function chain(tip,parent){
+      const mid=get(tip?.parent),base=get(mid?.parent)
+      check(base?.parent===parent.id,'contact transfer chain')
+      for(const s of [tip,mid,base]){
+        check(!owned.has(s),'contact transfer overlap')
+        owned.add(s)
+      }
+    }
+    for(const s of r.supports)chain(r.segments.find(p=>p.from===s.bones[2]),root)
+    const tips=r.protection.contact.filter(id=>r.protection.contact.includes(get(id).parent))
+    check(tips.length===2,'contact transfer pair')
+    for(const tip of tips)chain(get(tip),chest)
+    check(r.segments.every(s=>owned.has(s)||s.parent===chest.id),'contact transfer accessory')
   }
   check(Array.isArray(r.sockets) && r.sockets.length<=32 &&
     new Set(r.sockets.map(s=>s?.id)).size===r.sockets.length &&

@@ -10,6 +10,7 @@ export const npcFields=`<div class="npc-panel" hidden>
     <label><input id="npc-recover" type="checkbox"> Tentar levantar</label>
   </div>
   <label><input id="npc-overlay" type="checkbox"> Mostrar apoios e volumes</label>
+  <div id="npc-live" style="font:12px/1.5 system-ui;white-space:pre-line;font-variant-numeric:tabular-nums" hidden></div>
   <label><input id="npc-base" type="checkbox"> Só referência do catálogo</label>
   <button id="npc-export">Exportar NPC em HTML</button>
 </div>`
@@ -33,6 +34,20 @@ export function npcInspector(panel,{edit,redraw,exportNpc}){
   get('base').onchange=()=>redraw(true)
   get('export').onclick=exportNpc
   return {
+    telemetry(row){
+      const output=get('live')
+      output.hidden=!get('overlay').checked
+      if(output.hidden)return
+      if(!row?.control){output.textContent='Sem motores articulares ativos';return}
+      const phases={balance:'Equilíbrio',protect:'Proteção',yield:'Absorção',settle:'Acomodação',
+        rest:'Repouso',brace:'Preparação',press:'Apoio',gather:'Flexão',transfer:'Transferência',
+        extend:'Extensão','settle-up':'Estabilização'}
+      const names={shoulder:'Ombro',elbow:'Cotovelo',knee:'Joelho'}
+      const gains=row.drives.map(j=>names[j.role]+'   '+j.stiffness.toFixed(1)+'   /   '+j.damping.toFixed(1))
+      output.textContent=[phases[row.control.stage]+' · lado esquerdo',
+        'Rigidez (N·m/rad) / amortecimento (N·m·s/rad)',...gains,
+        'Assistência angular   '+row.control.assistNm.toFixed(1)+' N·m'].join('\n')
+    },
     get base(){return get('base').checked},
     get overlay(){return get('overlay').checked},
     reset(){get('base').checked=get('overlay').checked=false},

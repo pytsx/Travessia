@@ -1,6 +1,6 @@
 import { compileBodyRecipe } from '@travessia/engine/body-catalog'
-import { Vector3 } from '@travessia/engine/three'
-import { validateBodyDefinition, createIntentBody, createArticulatedContacts } from '@travessia/engine/articulated-body'
+import { Vector3, Quaternion } from '@travessia/engine/three'
+import { protectiveBody, validateBodyDefinition, createIntentBody, createArticulatedContacts } from '@travessia/engine/articulated-body'
 
 export const actions={route:'Andar, acenar e reagir',stand:'Permanecer de pé',walk:'Andar e parar',
   wave:'Acenar',point:'Apontar',push:'Receber impulso'}
@@ -64,7 +64,11 @@ export function compileNpc(doc){
     ![npc.action,npc.terrain,npc.direction].every(k=>typeof k==='string')||
     !Number.isFinite(npc.strength)||npc.strength<0||npc.strength>180||typeof npc.recover!=='boolean')
     throw Error('Configuração do NPC inválida')
-  const recipe=compileBodyRecipe({version,steps})
+  // The generated full-length idle is a timeline spacer. If it claimed
+  // the legs, the compositor would correctly veto the observed gesture.
+  const hasGesture=steps?.some?.(s=>s?.action!=='rest')
+  const recipe=compileBodyRecipe({version,style:'observed',steps:hasGesture?steps.map(s=>
+    s?.action==='rest'&&s.priority===0&&(s.at??0)===0?{...s,intensity:0}:s):steps})
   if(recipe.steps.some(s=>s.target||!['rest','wave','beckon','point','greet'].includes(s.action)))
     throw Error('Use um gesto social sem alvo externo neste NPC.')
   const route=npc.action==='route'
@@ -95,8 +99,37 @@ export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceO
   const {npc,articulation,walk,event,at}=spec
   const place=b=>person.position.set(b.x,sim.field.height(b.x,b.z)+b.y+b.support,b.z)
   const contacts=createArticulatedContacts({rig,mesh})
-  const model=createIntentBody({id:1,rig,recipe:articulation,character:sim.character,physics:sim.physics,
+  const profile=protectiveBody(articulation)
+  profile.recovery.contactTransfer=true
+  // The attachment pivot stays at the neck. The sphere follows the skull,
+  // including its orientation at the instant of transfer.
+  const head=profile.segments.find(s=>s.from==='neck_01')
+  const inverse=b=>rig.skeleton.boneInverses[rig.skeleton.bones.indexOf(rig.bones[b])]
+  const point=new Vector3().fromArray(head.end).multiplyScalar(.5)
+    .applyMatrix4(inverse(head.from).clone().invert()).applyMatrix4(inverse('Head'))
+  head.ballCenter={bone:'Head',point:point.toArray()}
+  for(const id of profile.protection.contact){
+    const segment=profile.segments.find(s=>s.id===id)
+    if(!profile.protection.contact.includes(segment.parent)){
+      // The authored lower arm flexes about local -X. The seated arm
+      // opens towards the front of the rig as the elbow absorbs load.
+      const joint=segment.joint
+      const authored=articulation.segments.find(s=>s.id===id).joint
+      joint.min=Math.max(authored.min,-.18)
+      joint.max=Math.min(authored.max,2.40)
+      const within=angle=>Math.max(joint.min,Math.min(joint.max,angle))
+      joint.response.start=within(.18)
+      joint.response.yieldTo=within(1.34)
+    }
+  }
+  const model=createIntentBody({id:1,rig,recipe:profile,planSteps:true,character:sim.character,physics:sim.physics,
     body:sim.body,place,contacts})
+  const toes=articulation.supports.map(({bones})=>{
+    const foot=rig.bones[bones[2]],toe=rig.bones[foot.name.replace('foot','ball')]
+    const bind=b=>rig.skeleton.boneInverses[rig.skeleton.bones.indexOf(b)]
+    const local=bind(foot).clone().multiply(bind(toe).clone().invert())
+    return {toe,q:new Quaternion().setFromRotationMatrix(local.extractRotation(local))}
+  })
   const loads={}
   let stance=0,returned=0
   function apply(body,t,resolve,dt){
@@ -109,6 +142,9 @@ export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceO
         resetMotion?.(t)
       }
       sample(body,t,resolve,dt)
+      // The new support owner rolls the whole sole. Suppress the
+      // independent toe rocker of the source gait under that load.
+      if(!referenceOnly)for(const {toe,q} of toes)toe.quaternion.copy(q)
       const gait=rig.root.userData.gait
       let strongest=0
       for(const [i,pad] of articulation.supports.entries()){

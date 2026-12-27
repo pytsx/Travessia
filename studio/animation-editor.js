@@ -68,6 +68,7 @@ export function animationEditor(type,dock,project,builtGame){
         last=t
         native.showContacts(npc.overlay)
         const row=native.render()
+        if(plan.npc)npc.telemetry(row.articulation)
         ui.support.textContent=physicalSummary(row.articulation)||row.rows?.map(r=>r.action+(r.fallback?' · '+r.fallback:'')).join(' / ')||'Repouso'
       },dispose:()=>native.dispose()}
     }

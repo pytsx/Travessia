@@ -87,7 +87,7 @@ export function bodyStage(canvas,library) {
   const near=new T.PerspectiveCamera(86,1,.055,22)
   const far=new T.PerspectiveCamera(39,1,.04,32)
   let scene,sim,rig,mask,item,apply,rows,started,elapsed
-  let physical,debug,npc,overlay=false
+  let physical,debug,npc,overlay=false,look,lookTime
   function clear(){
     if(!scene)return
     physical?.dispose()
@@ -104,6 +104,7 @@ export function bodyStage(canvas,library) {
   }
   function reset(spec,model,baseOnly){
     clear()
+    look=undefined
     scene=new T.Scene()
     sim=previewHost(spec)
     item=room(scene,sim)
@@ -211,6 +212,11 @@ export function bodyStage(canvas,library) {
         target.z=focus.z
         target.y+=Math.min(0,focus.y-target.y+.15)*.4
       }
+      // Filter the camera only. The pelvis and contacts reflect this tick.
+      if(!look||elapsed<lookTime)look=target.clone()
+      else look.lerp(target,1-Math.exp(-12*(elapsed-lookTime)))
+      lookTime=elapsed
+      target.copy(look)
       const distance=Math.max(3.35,3.12*height/width)
       far.position.copy(target).addScaledVector(new T.Vector3(.77,.185,.61),distance)
       far.lookAt(target)
@@ -251,6 +257,10 @@ export function bodyStage(canvas,library) {
       gap:frame.gap??Math.max(0,...frame.contacts.map(c=>c.error)),spin:frame.spin??0}:undefined
     if(npc&&articulation){
       const pads=frame.contacts.filter(c=>c.planted??c.pad)
+      if(overlay&&frame.control){
+        articulation.control=frame.control
+        articulation.drives=frame.joints.filter(j=>['upperarm_l','lowerarm_l','calf_l'].includes(j.id))
+      }
       Object.assign(articulation,{pads:new Set(pads.map(c=>c.id)).size,margin:frame.margin??frame.base.margin,
         owner:physical.state.owner,impacts:physical.state.impacts,recovery:physical.state.recovery,
         acceptedNs:physical.state.acceptedNs,returns:physical.state.returns})

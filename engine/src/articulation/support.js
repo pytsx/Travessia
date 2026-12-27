@@ -1,3 +1,4 @@
+import { strideContacts } from './stride-contacts.js'
 import { Vector3, Quaternion } from 'three'
 import { limbSolver } from '../locomotion.js'
 import { clamp } from '../physics.js'
@@ -15,6 +16,10 @@ export function segmentFrame(rig,s) {
   const bone=rig.bones[s.from], a=pos(bone)
   const b=s.to?pos(rig.bones[s.to]):from(s.end).applyMatrix4(bone.matrixWorld)
   const center=a.clone().lerp(b,.5)
+  if(s.ballCenter){
+    center.fromArray(s.ballCenter.point).applyMatrix4(rig.bones[s.ballCenter.bone].matrixWorld)
+    b.copy(center).multiplyScalar(2).sub(a)
+  }
   return {a,b,center,bone}
 }
 
@@ -68,6 +73,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     const [a,b,c]=s.bones.map(id=>rig.bones[id])
     return {...s,a,b,c,id:c.name,local:from(s.point),up:from(s.normal),forward:from(s.pole),anchor:null}
   })
+  const stride=pads.length===2?strideContacts(pads,surfaces):null
   const mass=r.segments.reduce((n,s)=>n+s.mass,0)
   const actorRotation=Q(), shift=V()
   let fresh=true, last=null, previousY
@@ -84,6 +90,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     return {center,volumes,sockets}
   }
   function reset() {
+    stride?.reset()
     previousY=undefined
     for(const p of pads) {p.anchor=null;p.flexion=undefined;p.lastTip=undefined;p.lastOrientation=undefined}
     shift.setScalar(0)
@@ -186,15 +193,18 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     const mode=!planted.length?'unsupported':base.margin<-.005?'unbalanced':'supported'
     return {center,volumes:detail?volumes:[],sockets,contacts:rows,base,mode,mass,shift:shift.clone()}
   }
-  function sample({loads={},grounded=true,locked=false,dt=1/60,distance=0,inspect=false,continuous=false}={}) {
+  function sample({loads={},grounded=true,locked=false,dt=1/60,distance=0,inspect=false,continuous=false,travel=null}={}) {
     if (!Number.isFinite(dt)||dt<=0||dt>.25||!Number.isFinite(distance)||distance<0) throw RangeError('Invalid body sample')
     if (locked || !grounded) {reset();return last=null}
     rig.root.updateWorldMatrix(true,true)
     rig.root.getWorldQuaternion(actorRotation)
     const scale=rig.root.getWorldScale(V()).y
-    const active=[]
+    const planned=travel&&stride&&!inspect?stride.plan({...travel,origin:rig.root.parent.getWorldPosition(V())},actorRotation,scale,dt):null
+    const active=planned??[]
     freeTips.clear()
-    for(const source of pads) {
+    if(planned){
+      for(const h of active)if(!h.load)freeTips.add(h.p.id)
+    }else for(const source of pads) {
       const p=inspect?{...source,anchor:null}:source
       const load=loads[p.id]??1
       if (!Number.isFinite(load)||load<0||load>1) throw RangeError('Invalid support load')
@@ -230,8 +240,12 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     const {center}=measure()
     const base=supportBase(center,bearing)
     const lateral=bearing.length?base.pressure.clone().sub(center).setY(0).clampLength(0,.105*scale):V()
+    if(planned){
+      const forward=V().set(0,0,1).applyQuaternion(actorRotation)
+      lateral.addScaledVector(forward,-lateral.dot(forward)*.86)
+    }
     const previous=shift.clone(),initial=fresh
-    const k=fresh?1:1-Math.exp(-dt*15)
+    const k=fresh?1:1-Math.exp(-dt*(planned?8:15))
     const transfer=continuous&&bearing.length>=2?.98:.8
     shift.x+=(lateral.x*transfer-shift.x)*k
     shift.z+=(lateral.z*transfer-shift.z)*k
@@ -244,7 +258,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
       trunk.quaternion.premultiply(parent.clone().invert().multiply(tilt).multiply(parent))
       trunk.updateWorldMatrix(true,true)
     }
-    const mounts=bearing.map(({p,target})=>{
+    const mounts=(planned?active:bearing).map(({p,target})=>{
       const a=pos(p.a),b=pos(p.b),u=a.distanceTo(b),v=b.distanceTo(pos(p.c))
       const lengthSq=angle=>u*u+v*v+2*u*v*Math.cos(angle)
       return {dx:a.x-target.x,dz:a.z-target.z,dy:target.y-a.y,
@@ -340,7 +354,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     mount(original.add(shift))
     const split=continuous&&active.some(a=>a.edgeHit||a.handle!==active[0].handle)
     for(const {p,target,orientation,calibrated,planeAt,load} of active) {
-      if(continuous && load<.15){
+      if(!planned && continuous && load<.15){
         const tip=pos(p.c),sole=p.local.clone().applyMatrix4(p.c.matrixWorld)
         const height=target.y+p.local.clone().applyQuaternion(orientation).y
         const lower=sole.y-(p.halfLength??p.radius)*scale*
@@ -351,7 +365,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
         orientation.slerp(p.c.getWorldQuaternion(Q()),release)
         if(release<1)freeTips.delete(p.id)
       }
-      if(continuous&&p.lastTip){
+      if(!planned&&continuous&&p.lastTip){
         // On one surface, prioritise reaching the loaded pad. Across
         // a ledge, slow the planted tip and let the free one clear it.
         const speed=split?(load<.15?4:3):(load<.15?3:4)

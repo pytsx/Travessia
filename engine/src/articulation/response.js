@@ -1,0 +1,233 @@
+import { Vector3, Quaternion } from 'three'
+import { clamp } from '../physics.js'
+import { driveAxis } from './motors.js'
+
+const V=()=>new Vector3()
+const Q=()=>new Quaternion()
+const smooth=x=>(x=clamp(x,0,1),x*x*(3-2*x))
+const mix=(a,b,t)=>a+(b-a)*t
+
+// A policy on top of the same joint motors, active only for the opted-in
+// protective anatomy. Use anatomical responsibilities, not bone names.
+export function contactResponse(r,parts,basis,dt,scale,gravity){
+  const guard=r.protection
+  const root=parts[0],chest=parts.find(p=>p.s.id===guard.counterpart)
+  const weight=parts.reduce((w,p)=>w+p.s.mass,0)*gravity
+  const forward=V().fromArray(guard.direction).applyQuaternion(basis)
+  const side=V().crossVectors(V().set(0,1,0),forward)
+  const groups={}
+  function role(p,name){
+    p.role=name
+    ;(groups[name]??=[]).push(p)
+  }
+  role(root,'root')
+  role(chest,'trunk')
+  for(const p of parts){
+    if(p.pad){
+      role(p,'sole')
+      role(p.parent,'knee')
+      role(p.parent.parent,'hip')
+    }
+    if(guard.contact.includes(p.s.id)&&guard.contact.includes(p.parent?.s.id)){
+      role(p,'palm')
+      role(p.parent,'elbow')
+      role(p.parent.parent,'shoulder')
+    }
+  }
+  for(const p of parts)if(!p.role)role(p,'head')
+  // Nominal K and D at engagement (N m/rad, N m s/rad). Authored
+  // joint gains and demand budgets are hard ceilings on these requests.
+  const phase={hip:[640,48],knee:[460,34],sole:[160,12],trunk:[620,48],head:[95,7],
+    shoulder:[165,12],elbow:[62,5],palm:[12,1]}
+  for(const p of parts)if(p.joint){
+    const [k,d]=phase[p.role]
+    p.tone={...p.s.joint,stiffness:k,damping:d}
+    p.sign=Math.sign(p.center.clone().sub(root.center).dot(side))
+  }
+  let assistNm=0,state,age=0,loss=false,bend=0,recruit=0,shock=0,touch=-1,land=-1
+  let direction=0,lateral=0,stage='balance',held=0,progress=0,face=1
+  const support=new Set()
+  function impact(impulse){
+    age=shock=recruit=bend=0
+    touch=land=-1
+    stage='balance'
+    const v=V().copy(impulse)
+    direction=v.dot(forward)/Math.max(.01,v.length())
+    lateral=v.dot(side)/Math.max(.01,v.length())
+    loss=false
+  }
+  function begin(prone){
+    stage='brace'
+    held=progress=fold=stand=travel=recoil=0
+    stageTime=0
+    face=V().copy(forward).applyQuaternion(basis.clone().invert()).applyQuaternion(prone).y<0?1:-1
+  }
+  function update(f,current,height){
+    assistNm=0
+    age+=dt
+    state=current
+    if(!f)return
+    support.clear()
+    for(const p of parts)p.loaded=false
+    for(const c of f.contacts){
+      const p=parts.find(p=>p.s.id===c.id)
+      if(!p||c.signed>.002)continue
+      support.add(p.role)
+      p.loaded=true
+    }
+    if(current==='rising'){rise(f,height);return}
+    if(!loss&&(f.margin<-.115*scale||f.tilt>.36||current==='falling'))loss=true
+    if(!loss)return
+    if(touch<0&&(support.has('palm')||support.has('elbow')))touch=age
+    if(land<0&&(support.has('root')||support.has('trunk')||support.has('head')))land=age
+    const yieldAt=touch<0?guard.timeout:Math.min(guard.timeout,touch)
+    bend=smooth((age-yieldAt)/guard.release)
+    recruit=smooth((age-guard.latency)/guard.rise)
+    shock=land<0?0:smooth((age-land)/.6)
+    stage=current==='resting'?'rest':land>=0?'settle':touch>=0?'yield':'protect'
+  }
+  let travel=0,fold=0,recoil=0,stand=0,stageTime=0
+  function transition(next){stage=next;stageTime=0}
+  function rise(f,height){
+    held+=dt
+    stageTime+=dt
+    const ramp=(r.recovery.ramp??.75)/.75
+    progress=smooth(held/((face<0 ? .78:.42)*ramp))
+    const active=parts.filter(p=>p.loaded&&['palm','elbow','knee','sole'].includes(p.role))
+    const hands=support.has('palm')||support.has('elbow')
+    const feet=groups.sole.filter(p=>p.loaded).length
+    const low=support.has('root')||support.has('hip')||support.has('knee')
+    const upper=support.has('head')||support.has('trunk')
+    if(stage==='brace'&&held>=(face<0 ? .32:.15)&&(hands||(!upper&&low)))transition('press')
+    if(stage==='press'){
+      travel=smooth(stageTime/.66)
+      if(!upper&&stageTime>=.35&&(feet||low))transition('gather')
+    }
+    if(stage==='gather'){
+      travel=Math.max(travel,smooth((stageTime+.35)/.66))
+      fold=smooth(stageTime/.78)
+      if(stageTime>=.52&&feet&&!upper)transition('transfer')
+    }
+    if(stage==='transfer'){
+      travel=1
+      fold=Math.max(fold,smooth((stageTime+.52)/.78))
+      recoil=smooth(stageTime/.65)
+      if(stageTime>=.69&&feet===2&&!low&&f.tilt<1.05&&f.velocity.length()<.8*scale)transition('extend')
+    }
+    if(stage==='extend'){
+      recoil=1
+      if(feet&&!low)stand=Math.min(1,stand+dt/1.10)
+      if(stand>=1)transition('settle-up')
+    }
+    if(!active.length)return
+    const normal=V().set(0,1,0)
+    const pitch=(face===1?mix(1.03,.69,fold):mix(-.38,.69,fold))*(1-smooth(stand))
+    const facing=side.clone().applyQuaternion(basis.clone().invert()).applyQuaternion(root.body.rotation()).setY(0).normalize()
+    const aim=normal.clone().applyAxisAngle(side,pitch)
+    if(stand>0&&feet){
+      const center=V()
+      for(const p of groups.sole)if(p.loaded)center.add(p.body.translation())
+      center.divideScalar(feet)
+      // Taper trunk orientation into a balance correction. Use the capture
+      // position, not the point at which the subject first fell.
+      const error=center.sub(f.center).addScaledVector(f.velocity,-.22).setY(0)
+      aim.addScaledVector(error.clampLength(0,height*.26),smooth(stand)*.8/height).normalize()
+    }
+    const cur=normal.clone().applyQuaternion(basis.clone().invert()).applyQuaternion(root.body.rotation())
+    const diff=V().crossVectors(cur,aim)
+    const ang=V().copy(root.body.angvel()).lerp(chest.body.angvel(),.35).projectOnPlane(cur)
+    // Resist axial spin while the subject has a real contact lever.
+    const yaw=V().crossVectors(facing,side).y
+    ang.y=root.body.angvel().y
+    diff.y=yaw*.32
+    const budget=active.reduce((sum,p)=>sum+p.parent.s.joint.torque,0)
+    // Use the shorter lever of a seated torso until the feet take load.
+    const limit=face<0&&['brace','press','gather'].includes(stage)
+      ?Math.min(budget,weight*height*.40):budget
+    // A second bound on the external balancing moment, independent of
+    // how many contacts a compound limb can report. Even with all four
+    // limbs loaded, allow at most 45% of weight times root height.
+    const torque=diff.multiplyScalar(weight*height*3).addScaledVector(ang,-weight*.35)
+      .clampLength(0,Math.min(limit,weight*height*.45)).multiplyScalar(progress*dt*r.control*r.recovery.strength)
+    assistNm=torque.length()/dt
+    chest.body.applyTorqueImpulse(torque.clone().multiplyScalar(.45),true)
+    root.body.applyTorqueImpulse(torque.multiplyScalar(.55),true)
+  }
+  function goals(p,m,i){
+    let goal=0,gain=1
+    const supine=face<0
+    switch(p.role){
+      case 'head':goal=supine ? .42:-.32;break
+      case 'trunk':goal=supine ? .48:mix(-.25,.12,fold);gain=2;break
+      case 'shoulder':
+        goal=i===0?(supine ? .72:mix(-.58,-1.1,travel)):i===2?p.sign*.20:0
+        goal=mix(goal,i===0?-1.16:0,recoil)
+        gain=1.75;break
+      case 'elbow':goal=supine ? .36:mix(1.60,.28,travel);gain=3;break
+      case 'palm':goal=-.7;gain=3;break
+      case 'hip':goal=supine?mix(-1.15,-1.70,fold):mix(-.35,-1.77,fold);gain=2.5;break
+      case 'knee':goal=mix(supine?1.2:1.36,2.35,fold)-p.rest;gain=2.5;break
+      case 'sole':goal=mix(.15,-.62,fold);gain=3;break
+    }
+    if(p.s.joint.gather!=null){
+      // A document describes the unloaded fold. Keep the same proportion
+      // when adding compression under load. The measured hinge rest is local.
+      const nominal={hip:-.75,knee:1.25,sole:-.44}[p.role]
+      if(nominal!=null)goal=(goal+p.rest)*(p.s.joint.gather/nominal)-p.rest
+    }
+    goal=mix(m.start,mix(goal,0,smooth(stand)),progress)
+    return [goal,gain*(.08+.92*progress)]
+  }
+  function drive(p,m,i,angle,speed,value){
+    const j=p.s.joint,a=p.role,t=p.tone
+    const [k,d]=phase[a]
+    let aim=value,stiff=k,damp=d,budget=j.torque
+    if(state==='rising'){
+      const [goal,gain]=goals(p,m,i)
+      aim=goal
+      stiff=k*gain
+      damp=d*Math.sqrt(gain)
+    }else if(loss){
+      const arms=a==='shoulder'||a==='elbow'||a==='palm'
+      const b=j.response
+      const joint=x=>Array.isArray(x)?x[i]:x
+      if(arms&&b){
+        let target=mix(joint(b.start),joint(b.yieldTo),bend)
+        if(direction<-.35)target=a==='shoulder'?(i===0 ? .66:i===2?p.sign*.38:0):0
+        else if(Math.abs(lateral)>.4)target=a==='shoulder'?(i===0?-.76:i===2?p.sign*.98:0):0
+        if(direction>.5&&a==='shoulder'&&i===0)target=mix(-1.32,-.64,bend)
+        if(a==='elbow'&&direction<.5)target=.45
+        aim=mix(value,target,recruit)
+        stiff=mix(k,b.stiffness,recruit)*(1-.57*bend)
+        damp=b.damping*(1+.7*bend)
+        budget=b.torque
+        if(direction>.5&&a==='elbow'&&touch>=0){
+          // Extensor co-contraction takes the first load, then releases it.
+          const load=1-bend
+          damp+=load*5
+          budget=Math.min(j.torque,budget+load*24)
+        }
+      }else if(a==='trunk'||a==='head'){
+        aim=mix(value,a==='head'?(direction>0?-.32:.35):.22,recruit)
+        stiff=k*(1-.62*recruit)
+      }else{
+        aim=mix(value,a==='knee' ? .42-p.rest:a==='hip'?-.12:0,recruit)
+        stiff=k*(1-.88*recruit)
+        damp=d*(1-.6*recruit)
+      }
+      if(land>=0){
+        stiff*=1-shock
+        damp*=1-.65*shock
+      }
+      if(state==='resting')stiff=0
+    }
+    t.stiffness=Math.min(j.stiffness,stiff)
+    t.damping=Math.min(j.damping,damp)
+    const gain=r.control*(state==='rising'?r.recovery.strength:1)
+    const effort=driveAxis(m,t,aim,angle,speed,gain,budget/(p.axes?3:1))
+    if(i===0){p.k=m.k;p.d=m.d}
+    return effort
+  }
+  return {impact,begin,update,drive,get committed(){return loss},get settled(){return land>=0&&age-land>.55},
+    get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,load:[...support]})}
+}
