@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "id": "steam-vent",
+  "seed": 83149,
+  "parameters": { "vapor": "#d8e5e8" },
+  "components": [
+    { "id": "jet", "type": "smoke", "blend": "alpha", "color": "$vapor", "gradient": ["#eef5f4", "#cbd9de", "#a6bdc8"], "position": [0, 0.035, 0], "duration": 1.9, "burst": 4, "rate": 17, "limit": 22, "shape": "disc", "radius": 0.065, "direction": [0, 1, 0], "spread": 0.17, "speed": 1.12, "wind": [0.1, 0, 0.04], "gravity": 0.04, "life": 0.86, "size": 0.19, "opacity": 0.32, "turbulence": 0.1, "fadeOut": 0.18, "sizeCurve": [0.3, 0.65, 1.15, 1.6], "opacityCurve": [0.15, 0.88, 0.62, 0] },
+    { "id": "condensation", "type": "mist", "blend": "alpha", "color": "#c4d8dd", "position": [0, 0.23, 0], "start": 0.16, "duration": 1.62, "burst": 0, "rate": 8, "limit": 10, "shape": "disc", "radius": 0.09, "direction": [0, 1, 0], "spread": 0.36, "speed": 0.85, "wind": [0.13, 0, 0.04], "gravity": 0.04, "life": 0.99, "size": 0.26, "opacity": 0.14, "turbulence": 0.15, "sizeCurve": [0.46, 0.92, 1.42], "opacityCurve": [0, 0.8, 0.52, 0] }
+  ]
+}
