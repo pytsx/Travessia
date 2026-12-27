@@ -1,6 +1,7 @@
 import {checkSurvivorMemory} from './sensory-browser.mjs'
 import {checkSceneAtmosphere} from '../../../tools/check-scene-atmosphere.mjs'
 import { checkDiagnostics } from '../../../tools/check-diagnostics.mjs'
+import { checkControlSession } from '../../../tools/control-session-browser.mjs'
 import { checkLookTurn } from '../../../tools/check-look.mjs'
 import { checkPost, watchWebGL } from '../../../tools/check-post.mjs'
 import { chromium } from 'playwright-core'
@@ -79,6 +80,7 @@ try {
       )
     }),
   )
+  await checkControlSession(page,{canvas:'sea',forward:'power'})
   await key('p')
   assert.equal(await page.evaluate(() => lab.status), 'pause')
   await click('#secondary')

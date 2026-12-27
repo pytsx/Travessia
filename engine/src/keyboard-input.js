@@ -1,3 +1,6 @@
+import {createReleaseGate,createReleaseLatch} from './timed-sequence.js'
+import {capture} from './look.js'
+
 // Keyboard gestures are measured on the monotonic DOM input clock, not
 // render FPS/simulation time. Browser-owned modifier chords are not used.
 export function browserShortcut(event) {
@@ -54,4 +57,60 @@ export function worldInputDirection(yaw,direction) {
   if(!mag||!Number.isFinite(mag))return null
   const sin=Math.sin(yaw),cos=Math.cos(yaw)
   return {x:(x*cos+z*sin)/mag,z:(x*sin-z*cos)/mag}
+}
+
+/** A host-owned control session. The engine never changes menus, player
+ * values or key bindings. Host declares semantic bindings and observes
+ * actual focus/pointer-lock state; physical release gates reuse timeline. */
+export function createControlSession({bindings={},doubleTap,padButtons=[]}={}){
+ if(!record(bindings)||Object.keys(bindings).length>128||Object.entries(bindings).some(([key,id])=>typeof key!=='string'||!key||!action(id))||
+    !Array.isArray(padButtons)||padButtons.some(i=>!Number.isInteger(i)||i<0||i>31)||new Set(padButtons).size!==padButtons.length)throw TypeError('Invalid control bindings')
+ const map=Object.freeze({...bindings}),keys=new Set(),pointers=new Set(),keyLatch=createReleaseLatch(),pointerLatch=createReleaseLatch()
+ const taps=doubleTap?keyboardDoubleTap(doubleTap):null,gate=createReleaseGate()
+ const byAction=new Map();for(const [key,id] of Object.entries(map)){if(!byAction.has(id))byAction.set(id,[]);byAction.get(id).push(key)}
+ let active=false,captured=false
+ function suspend({forgetPhysical=false}={}){
+  if(forgetPhysical){keyLatch.clear();pointerLatch.clear()}
+  else {for(const k of keys)keyLatch.hold(k);for(const b of pointers)pointerLatch.hold(b)}
+  keys.clear();pointers.clear();taps?.reset();gate.block();active=false
+ }
+ function setActive(value){value=!!value;if(value===active)return;if(value){active=true;gate.block()}else suspend()}
+ function blockKey(event,knownOnly=false){if(!browserShortcut(event)&&(!knownOnly||Object.hasOwn(map,event.code)))keyLatch.hold(event.code)}
+ function keyDown(event,{gestures=true}={}){
+  if(browserShortcut(event)){taps?.reset();return {reserved:true,accepted:false}}
+  const key=event.code,id=map[key]
+  if(!active){blockKey(event,true);return {accepted:false,blocked:true}}
+  if(keyLatch.held(key)||event.repeat&&!keys.has(key)){blockKey(event,true);return {accepted:false,blocked:true}}
+  if(!Object.hasOwn(map,key))return {accepted:false}
+  const first=!keys.has(key)&&!event.repeat;keys.add(key)
+  const gesture=gestures?taps?.keydown(event)??null:null
+  if(!gestures)taps?.reset()
+  return {accepted:true,first,action:id,gesture}
+ }
+ function keyUp(event){keyLatch.release(event.code);keys.delete(event.code);taps?.keyup(event)}
+ function gamepad(pad){
+  const sample=gate.sample(padButtons.map(i=>pad.down(i)),Math.max(Math.hypot(pad.x,pad.z),Math.hypot(pad.look,pad.tilt)))
+  const blocked=!active||sample.blocked
+  return {blocked,x:blocked?0:pad.x,z:blocked?0:pad.z,look:blocked?0:pad.look,tilt:blocked?0:pad.tilt,
+   down:i=>!blocked&&pad.down(i),pressed:i=>!blocked&&pad.pressed(i)}
+ }
+ function pointerLock(locked,allowed=true){
+  if(locked){captured=!!allowed;return allowed?'acquired':'reject'}
+  if(captured){captured=false;return 'lost'}
+  return 'none'
+ }
+ return {setActive,suspend,focusLost(){suspend({forgetPhysical:true})},blockKey,keyDown,keyUp,
+  keyLatched:key=>keyLatch.held(key),resetGestures(){taps?.reset()},
+  down:id=>active&&(byAction.get(id)?.some(k=>keys.has(k))??false),
+  blockPointer:b=>pointerLatch.hold(b),pointerLatched:b=>pointerLatch.held(b),
+  pointerDown(b){if(!active||pointerLatch.held(b))return false;pointers.add(b);return true},
+  pointerUp(b){pointers.delete(b);pointerLatch.release(b)},blockPad:gate.block,gamepad,pointerLock,
+  releasePointer(){captured=false},get active(){return active}}
+}
+// Programmatic focus does not add a new tab stop or commandeer browser
+// shortcuts. Pointer capture remains the existing optional platform path.
+export function activateViewport(canvas){
+ if(!canvas.hasAttribute('tabindex'))canvas.tabIndex=-1
+ canvas.focus?.({preventScroll:true})
+ return capture(canvas)
 }

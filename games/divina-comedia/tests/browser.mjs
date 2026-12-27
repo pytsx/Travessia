@@ -4,6 +4,7 @@ import {checkNpcMemory} from './npc-memory-browser.mjs'
 import {checkSceneAtmosphere} from '../../../tools/check-scene-atmosphere.mjs'
 import { checkSwordContact } from './sword-contact-browser.mjs'
 import { checkDiagnostics } from '../../../tools/check-diagnostics.mjs'
+import { checkControlSession,checkPreferenceReload } from '../../../tools/control-session-browser.mjs'
 import { checkLookTurn } from '../../../tools/check-look.mjs'
 import { checkPost, watchWebGL, checkGL } from '../../../tools/check-post.mjs'
 import { chromium } from 'playwright-core'
@@ -156,6 +157,7 @@ try {
   const seed = await page.evaluate(() => lab.game.seed)
   await checkGL(page, 'view', 'Voz local')
   console.log('Voz local e diálogo verificados')
+  await checkControlSession(page,{canvas:'world',forward:'z'})
   assert.deepEqual(issues, [])
   phase='free-mode and scenes'
   await key('p')
@@ -439,6 +441,7 @@ try {
   await checkRankVignette(page,undefined,{id:'ice',third:true})
   phase='rank fire'
   await checkRankVignette(page,undefined,{id:'fire',third:false})
+  await checkPreferenceReload(page)
   assert.deepEqual(issues, [])
   console.log('Diálogo, pausa, retorno, atlas, perfis, chefes e magia offline OK')
 } finally {
