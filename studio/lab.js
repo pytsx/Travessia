@@ -678,7 +678,7 @@ export async function laboratory(published) {
         case '':
         case 'help':
           status(
-            'add block|ball|target|platform|actor X Z · remove · flat · hills SEED · run · pause · step · reset · fire · impulse X Z',
+            'add block|ball|target|platform|actor X Z · remove · flat · hills SEED · run · pause · step · reset · fire · impulse X Z · marker X Z R [carga] · marker-clear',
           )
           break
         case 'add':
@@ -734,6 +734,18 @@ export async function laboratory(published) {
           break
         case 'fire':
           fire()
+          break
+        case 'marker': {
+          if(![3,4].includes(n.length)||!n.every(Number.isFinite)||Math.abs(n[0])>28||Math.abs(n[1])>28||n[2]<.1||n[2]>12||(n[3]!=null&&(n[3]<0||n[3]>1)))
+            throw Error('Use marker X Z R [carga 0–1].')
+          const [x,z,radius,progress=.5]=n
+          view.previewAreaMarker({x,z,radius,color:0x59cdd0},progress)
+          status('Prévia visual · círculo projetado · '+Math.round(progress*100)+'% · sem efeito físico.')
+          break
+        }
+        case 'marker-clear':
+          view.clearAreaMarker()
+          status('Prévia visual removida.')
           break
         case 'impulse':
           if (args.length !== 2 || !n.every((v) => Math.abs(v) <= 100))

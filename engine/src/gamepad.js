@@ -1,4 +1,5 @@
 import { clamp } from './physics.js'
+import { validatedPreferences } from './preferences.js'
 
 export function stick(x, y, dead = 0.16, curve = 1) {
   const r = Math.hypot(x, y)
@@ -7,12 +8,10 @@ export function stick(x, y, dead = 0.16, curve = 1) {
   return [x * gain, y * gain]
 }
 export function controller() {
-  const config = { dead: 0.16, gain: 1, curve: 1.55, invert: false, vibration: true }
-  try {
-    const saved = JSON.parse(localStorage.getItem('travessia.pad'))
-    for (const key in config)
-      if (typeof saved?.[key] === typeof config[key]) config[key] = saved[key]
-  } catch {}
+  const defaults={dead:0.16,gain:1,curve:1.55,invert:false,vibration:true}
+  let saved=null
+  try{saved=JSON.parse(localStorage.getItem('travessia.pad'))}catch{}
+  const config=validatedPreferences(defaults,saved,{dead:{min:.03,max:.45},gain:{min:.25,max:2.5},curve:{min:1,max:2.5}})
   let device,
     previous = 0,
     held = 0

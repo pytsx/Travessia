@@ -68,3 +68,29 @@ original, sem substituição. Candidato expira sem contactId, parede/alvo
 um contato, retorno preserva ID e gera contatos 4:0/4:1. Studio 1/1
 impacto nativo em esfera e reset 0/0. O helper reaproveita também
 a sessão já aberta de CI da Divina; nenhuma startup extra no CI.
+
+## Visual area marker projection (remaining #143 slice)
+
+`projectedAreaMarker(field, profile)` in graphics projects one static
+disc/ring onto the actual heightfield, and when the host supplies depth and
+surface callbacks, above liquid as well. It accepts bounded subdivisions,
+radius, clearance and color. The original Divina geometry (64 angular × 20
+radial segments, clearance .105), shader, UV and charge thresholds are
+unchanged. `createAreaMarkerLayer(sceneOrGetter)` reuses GL meshes by the
+host's stable marker identity; host supplies progress and removes expired
+items. Scene getter supports an actual bridge rebase; the host moves the
+existing mesh and future markers attach to the current stage. Removal
+disposes geometry and material once, never advances physics/damage or
+creates another timer. Studio uses the same projection and shader only for
+an explicit neutral editor command `marker X Z R [carga 0–1]` and
+`marker-clear`. No saved authored state, health, projectile or impact is
+changed. Clear on editor rebuild/reset/play.
+
+`tests/area-markers.test.mjs` compares position/UV/index buffers exactly
+with legacy Divina geometry across the actual Aqueronte bank/water,
+verifies charge without rescale and resource lifecycle across scenes,
+and exercises an actual hills Studio field with unchanged Rapier body and
+authored document. Native proof `tools/area-marker-browser.mjs` uses an
+actual Minos boss plan then the existing Game projectile/warning tick and
+the real Studio command. Visual effects remain strictly downstream from
+authority; no new public spell, art profile or particle runtime.

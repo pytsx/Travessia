@@ -6,7 +6,7 @@ import { ribbonSurface } from '@travessia/engine/ribbon-surface'
 import { characterWorld,prepareCharacters } from '@travessia/engine/character-controller'
 import { indexObstacles, environment } from '@travessia/engine'
 import { signalNpc } from './npc-memory.js'
-import { atmosphereDome,sceneLighting,dispose,instance,atmosphereVisibilityProfile,setSceneAtmosphereEnvelope,updateSceneAtmosphere } from '@travessia/engine/graphics'
+import { atmosphereDome,sceneLighting,dispose,instance,createAreaMarkerLayer,atmosphereVisibilityProfile,setSceneAtmosphereEnvelope,updateSceneAtmosphere } from '@travessia/engine/graphics'
 import { gameSpec } from '../game.js'
 import { Art, group } from './arte.js'
 import { Cast } from './elenco.js'
@@ -162,7 +162,7 @@ export async function buildBridgePrototype(view,game) {
     return m
   })
   const scene=view.scene=new T.Scene(),art=view.art=new Art(view.tex)
-  view.game=game;view.age=0;view.warnings=new Map();view.follow.reset()
+  view.game=game;view.age=0;view.warnings=createAreaMarkerLayer(()=>view.scene);view.follow.reset()
   const sky=atmosphereDome(scene,{clouds:art.tex.sky,pole:0x071321,horizon:0x426679,glow:0xa5dfff,cloudDark:0x061120,cloudLight:0x50879b,starDir:[-.35,.55,-1],night:1,name:'Firmamento',offset:.23,speed:.00092})
   const {rig,applyWeather}=sceneLighting(scene,{
     ...gameSpec.visuals,fog:{color:0x263e49,density:.016,layer:gameSpec.visuals.atmosphereWeather},sunlight:{color:0xa2dafa,intensity:3.12,fill:0xc8e5ff,ground:0x2c211b,ambient:1.12,strength:.145},
