@@ -23,6 +23,7 @@
     "./garments": "./src/garments.js",
     "./scene": "./src/scene.js",
     "./character-controller": "./src/character-controller.js",
+    "./articulated-body": "./src/articulation/public.js",
     "./navigation": "./src/navigation.js",
     "./rigid-bodies": "./src/rigid-bodies.js",
     "./spell-hands": "./src/spell-hands.js",
