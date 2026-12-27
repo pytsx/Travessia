@@ -70,3 +70,33 @@ Abra `dist/Travessia-Materiais.html` offline com WebGL 2. O botão Restaurar igu
 O teste de navegador grava `Travessia-Painel-PBR.png`, `Travessia-Superficies.png` e `pbr-metrics.json` em dist. Confere igualdade com parâmetros idênticos, contraste A/B, três iluminações, troca de qualidade, contadores de recursos após aquecimento, importação, exportação e rejeição de versão inválida. As medições com SwiftShader são verificações de recursos, não um benchmark de FPS em hardware físico.
 
 Integração independente. Após revisão do módulo, um consumidor pode importar a API e decidir seu orçamento. A integração de autoria e persistência no Studio fica para uma PR coordenada separadamente.
+
+## Detalhe multiescala opcional
+
+Sem `detail` a receita v1 segue o cálculo anterior, inclusive a transformação UV. Um teste compara o JSON normalizado e os bytes de três mapas dos dez presets com a revisão ae049e7. Este exemplo solicita explicitamente o acabamento de rocha.
+
+```json
+{
+  "version": 1, "preset": "stone", "seed": 78145,
+  "color": "#101115", "accent": "#807972", "roughness": 0.77,
+  "normal": 1.08, "relief": 0.51,
+  "detail": {
+    "version": 1, "meters": 3.8, "direction": 33,
+    "macro": 0.75, "meso": 1.2, "micro": 1.04, "contrast": 1.07,
+    "chips": 0.25, "deposits": 0.23, "stains": 0.1
+  }
+}
+```
+
+| Campo de detail v1 | Intervalo e efeito |
+|---|---|
+| meters | 0,25 a 12. Lado do padrão em metros quando 1 UV equivale a 1 m e scale é 1. Repetições por UV = scale / meters. Padrão 3 |
+| direction | −360 a 360 graus no plano UV, em torno da origem. Padrão 0. Os três mapas usam a mesma matriz |
+| macro, meso, micro | 0 a 2. Pesos das manchas amplas, estrutura intermediária e grão fino. Padrão 1 |
+| contrast | 0 a 2. Contraste com compressão dos extremos. Padrão 1 |
+| cut | 0 a 1. Na pedra, interpola fraturas naturais e oito fiadas de quatro blocos |
+| chips, stains, deposits, oxidation | 0 a 1. Lascas, manchas, depósitos e óxido de ferro. Padrão 0. Use oxidação em metais ferrosos |
+
+A mistura usa os mesmos controles de detalhe nas duas bases. Veios, juntas, corrosão e desgaste alimentam cor, altura e acabamento. O albedo é sRGB. Normal tangente e parâmetros são lineares. R fica branco, G guarda rugosidade e B metalicidade. Não há oclusão pintada como iluminação, deslocamento geométrico ou nova física. Grão subpixel se perde com mipmaps e resoluções menores. O padrão é periódico, portanto grandes paredes podem repetir. Escolha o período e a direção pela área e varie a seed entre lotes independentes. Evite mudar a seed entre faces contínuas.
+
+Adquira durante a preparação, conserve o handle e só então instale o material. Reserve no orçamento o conjunto residente mais o custo da próxima aquisição ou lote. Uma falha por orçamento deixa as referências anteriores válidas. Desanexe antes de release. Os testes cobrem troca, rejeição, compartilhamento e descarte dos quatro objetos por material.
