@@ -57,6 +57,34 @@ try{
       fov:cam.fov,weather:g.climate.state.mode,quality:display.quality,world:[display.gl.domElement.width,display.gl.domElement.height],
       actor:[g.p.x,g.p.y,g.p.z,g.p.hp,g.p.mana],mission:g.mission.finished})
     const initial=state()
+    const marked=new Map()
+    // Diagnostic only. Encode confidence in the existing HDR color alpha,
+    // which current world HDR passes never consume. Set after premultiplication
+    // to leave RGB/shadows/cutout/depth unchanged. Opaque built-in cutouts only;
+    // ordinary transparent/additive materials are never patched.
+    function markCutouts(confidence){
+      const selected=new Set()
+      v.scene.traverse(o=>{if(!o.isMesh)return
+        for(const m of Array.isArray(o.material)?o.material:[o.material]){
+          if(m?.alphaTest>0&&!m.transparent&&m.blending===1&&m.depthWrite&&m.colorWrite&&
+              (m.isMeshLambertMaterial||m.isMeshPhongMaterial||m.isMeshStandardMaterial||m.isMeshBasicMaterial))selected.add(m)
+        }
+      })
+      if(!selected.size)throw Error('No actual authored opaque cutouts')
+      for(const material of selected){
+        if(!marked.has(material))marked.set(material,{hook:material.onBeforeCompile,key:material.customProgramCacheKey})
+        const {hook,key}=marked.get(material),priorKey=key.call(material)
+        material.customProgramCacheKey=()=>priorKey+'-diagnostic-ao-confidence-'+confidence
+        material.onBeforeCompile=function(shader,renderer){
+          hook.call(this,shader,renderer)
+          const marker='#include <dithering_fragment>'
+          if(!shader.fragmentShader.includes(marker))throw Error('Missing cutout metadata output seam')
+          shader.fragmentShader=shader.fragmentShader.replace(marker,marker+'\ngl_FragColor.a='+confidence.toFixed(2)+';')
+        }
+        material.needsUpdate=true
+      }
+      return [...selected].map(m=>({name:m.name,type:m.type,alphaTest:m.alphaTest,shadow:m.shadowSide}))
+    }
     window.foliageProbe={state,initial,
       aoEvidence(){
         const post=display.post;if(!post)return null
@@ -77,7 +105,26 @@ try{
         pixels.putImageData(image,0,0)
         return {png:canvas.toDataURL(),roi:{min,max,mean:total/count,shaded:shaded/count},size:[w,h]}
       },
+      alphaEvidence(){
+        const post=display.post,renderer=display.gl,ctx=renderer.getContext(),old=renderer.getRenderTarget(),target=post.world
+        const {width:w,height:h}=target,data=new Float32Array(w*h*4)
+        let error
+        try{renderer.setRenderTarget(target);ctx.readPixels(0,0,w,h,ctx.RGBA,ctx.FLOAT,data);error=ctx.getError()}
+        finally{renderer.setRenderTarget(old)}
+        if(error)throw Error('HDR alpha evidence read failed '+error)
+        const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
+        const pixels=canvas.getContext('2d'),image=pixels.createImageData(w,h)
+        let min=1,max=0,sum=0,marked=0,n=0
+        for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+          const a=data[(y*w+x)*4+3],i=((h-1-y)*w+x)*4,q=Math.round(Math.max(0,Math.min(1,a))*255)
+          image.data.set([q,q,q,255],i)
+          if(x<w*.45&&y>h*.4){min=Math.min(min,a);max=Math.max(max,a);sum+=a;n++;if(a<.5)marked++}
+        }
+        pixels.putImageData(image,0,0)
+        return {png:canvas.toDataURL(),roi:{min,max,mean:sum/n,marked:marked/n},size:[w,h]}
+      },
       render(variant){
+        let markedMaterials=[]
         if(variant!=='off'&&variant!=='stock'){
           display.setPostprocessing(false);display.setPostprocessing(true)
           const p=display.post
@@ -120,6 +167,14 @@ try{
             change('temporal','if(layerFogShape.x>0.)shade=mix(shade,1.,layerFogShape.x*smoothstep(layerFogShape.y,layerFogBase.y*.70,d));',
               'if(layerFogShape.x>0.){vec4 local=diagnosticInverseProjection*vec4((source-diagnosticShift.xy)*2.-1.,unpackZ(z)*2.-1.,1.);vec3 world=(diagnosticEyeWorld*vec4(local.xyz/local.w,1.)).xyz;vec3 eye=diagnosticEyeWorld[3].xyz;float opacity=layeredFogFactor(world,eye,d);shade=mix(1.,shade,1.-opacity);}')
           }
+          if(variant==='alpha-confidence'||variant==='alpha-zero'){
+            markedMaterials=markCutouts(variant==='alpha-confidence'?.20:0)
+            // Full-resolution exact source sample. Existing half-resolution AO
+            // remains untouched, preserving all ground/opaque contact shading.
+            // Test both partial confidence and the selective zero oracle.
+            change('temporal','shade=mix(ao.r,1.,smoothstep(.035,.17,abs(d-ao.g)/max(d,.01)));',
+              'shade=mix(ao.r,1.,smoothstep(.035,.17,abs(d-ao.g)/max(d,.01)));\n    float confidence=clamp(texelFetch(frame,clamp(ivec2(source*vec2(textureSize(frame,0))),ivec2(0),textureSize(frame,0)-1),0).a,0.,1.);\n    shade=mix(1.,shade,confidence);')
+          }
           if(variant==='msaa'){
             // Diagnostic only. Potential render-target cost/compatibility;
             // never proposed as a default without evidence.
@@ -143,7 +198,7 @@ try{
           same:initial===state(),frames,world:[gl.domElement.width,gl.domElement.height],
           samples:display.post?.samples??0,targetSamples:display.post?.world.samples??null,
           calls:gl.info.render.calls,triangles:gl.info.render.triangles,memory:{...gl.info.memory},
-          gl:glState(),state:JSON.parse(state())}
+          gl:glState(),markedMaterials,state:JSON.parse(state())}
       }}
     return {chosen,initial:JSON.parse(initial),hdr:display.postprocessing}
   },layerFogGLSL)
@@ -159,12 +214,18 @@ try{
       await writeFile(join(out,name+'-ao-buffer.png'),Buffer.from(evidence.png.split(',')[1],'base64'))
       meta.aoEvidence={roi:evidence.roi,size:evidence.size}
     }
+    if(process.argv.includes('--alpha')&&name!=='off'){
+      const evidence=await page.evaluate(()=>foliageProbe.alphaEvidence())
+      await writeFile(join(out,name+'-alpha-buffer.png'),Buffer.from(evidence.png.split(',')[1],'base64'))
+      meta.alphaEvidence={roi:evidence.roi,size:evidence.size}
+    }
     cases.push(meta);console.log(name,JSON.stringify({calls:meta.calls,triangles:meta.triangles,enabled:meta.enabled,samples:meta.samples}))
   }
   await capture('off')
   await page.keyboard.press('b')
   await capture('stock')
-  if(process.argv.includes('--layer')){await capture('layer-confidence');await capture('layer-tight')}
+  if(process.argv.includes('--alpha')){await capture('alpha-confidence');await capture('alpha-zero')}
+  else if(process.argv.includes('--layer')){await capture('layer-confidence');await capture('layer-tight')}
   else if(process.argv.includes('--candidate')){await capture('edge-confidence');await capture('fog-confidence')}
   else {await capture('no-ao');await capture('no-ao-no-history');await capture('no-ao-no-tone')}
   if(process.argv.includes('--msaa'))await capture('msaa')
