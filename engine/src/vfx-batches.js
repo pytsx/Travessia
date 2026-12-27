@@ -4,6 +4,7 @@ import {
 } from 'three'
 import { vfxGeometry, strands } from './vfx-geometry.js'
 import { streakBatch } from './streaks.js'
+import { vfxHalos } from './vfx-halos.js'
 
 // A real depth-tested shell with per-instance RGBA. Ordinary Three materials
 // keep fog, output transfer and the host's post-processing path intact.
@@ -35,7 +36,8 @@ function shells(capacity, mode) {
   }
 }
 
-export function vfxBatches(scene, segments, spheres, stats, instances, height, coverage) {
+export function vfxBatches(scene, segments, spheres, stats, instances, height, coverage, haloCapacity=0, textures={}) {
+  const halos=vfxHalos(scene,haloCapacity,textures,stats)
   const geometry = vfxGeometry(scene, instances, stats), path = strands()
   const a = new Vector3(), b = new Vector3(), radial = new Vector3()
   const batches = { additive: streakBatch(segments), alpha: streakBatch(segments, {mode:'alpha'}) }
@@ -73,7 +75,8 @@ export function vfxBatches(scene, segments, spheres, stats, instances, height, c
       stats.coverage=next
     }
     const batch = batches[c.blend]
-    if (c.op === 'flow' || c.op === 'filament') path(layer,time,size,opacity,batch,reserve)
+    if(c.op==='textureHalo')halos.push(c,p,size,opacity)
+    else if (c.op === 'flow' || c.op === 'filament') path(layer,time,size,opacity,batch,reserve)
     else if (c.op === 'shard' || c.op === 'fragments' || c.op === 'decal' || c.op === 'sprite')
       geometry.push(c,p,size,opacity,velocity)
     else if (c.type === 'sphere') {
@@ -120,6 +123,7 @@ export function vfxBatches(scene, segments, spheres, stats, instances, height, c
     submit,
     begin() {
       geometry.begin()
+      halos.begin()
       stats.coverage = 0
       stats.drawCalls = stats.segments = stats.spheres = 0
       for (const mode of modes) {
@@ -129,6 +133,7 @@ export function vfxBatches(scene, segments, spheres, stats, instances, height, c
     },
     end() {
       geometry.end()
+      halos.end()
       for (const mode of modes) {
         const batch = batches[mode], solid = solids[mode]
         batch.end()
@@ -141,6 +146,7 @@ export function vfxBatches(scene, segments, spheres, stats, instances, height, c
     },
     dispose() {
       geometry.dispose()
+      halos.dispose()
       for (const mesh of all) {
         mesh.removeFromParent()
         mesh.geometry.dispose()

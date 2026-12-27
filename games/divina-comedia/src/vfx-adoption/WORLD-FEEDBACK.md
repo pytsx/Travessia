@@ -97,3 +97,53 @@ tintas, dimensões, ângulos e contagem nominal.
 Não chamar inventário de migração concluída: a adoção real em magia requer
 owner único, e os casos restantes precisam extensão genérica/validação visual
 antes de retirar o legado.
+
+## Halo e ambiente: integração literal sem alteração de arte
+
+Factory pública `createVfxHalo(parent,{texture,color,position,size,opacity})`
+retorna **o mesmo Sprite nativo** com textura emprestada e material próprio.
+Substituir somente o corpo de `Art.glow(p,color,x,y,z,size,opacity=.7)` por:
+
+```js
+return createVfxHalo(p,{texture:this.tex.light,color,position:{x,y,z},size,opacity})
+```
+
+Todos os 12 call-sites (signal/frost de actor, staff, ourivesaria, brasas,
+porta, olhos, orbe, pickups, relíquia, caixa, bridge) conservam a mesma
+hierarquia/posição, nomes e referência de material/opacity/visibility.
+Para grafos transitórios usar `type:"textureHalo", texture:"light"` com
+`createVfx(...,{halos:N,textures:{light:tex}})`; pool limitado, asset ID
+emprestado, sem URL ou dispose de textura compartilhada.
+
+Campo de motes: manter **exatamente** arr Float32Array e loop RNG atual em
+cenarios.js. Remover somente construção de geometry/dust/shader/Points e
+criar:
+
+```js
+const ambientMotes=createVfxMotes(scene,{
+  positions:arr, texture:a.tex.light,
+  color:i===3?0xe1fcff:bright?0xffeaac:0xff9a46, size:.079,
+  extent:56,height:16, mode:i===2?'linear':'sine',
+  speed:4.7,amplitude:.31,frequency:8,verticalSpeed:i===3?-1.2:.48,
+})
+```
+
+No animate, `ambientMotes.update(t,1-climate.rain)` substitui as duas
+atribuições opacity/visible e clock.value final. Sem mudar posições, RNG, luz,
+chuva, física, partículas de precipitação ou clima. Mesmas fórmulas GLSL
+em helper genérico, mesmo PointsMaterial.
+
+Braseiros: substituir implementação inteira de `luminares.braziers` por
+`return createVfxFlames(scene,fires,color,{name:'Braseiros'})`; imports
+diretos `@travessia/engine/vfx`. O shader original é **byte-idêntico** (hashes
+fixados antes extração), instâncias, offset y-.26, relógio e registro
+atmosférico preservados. O helper não escolhe torches/luzes, somente desenha
+flames configuradas. Material dispose retira seu próprio registro, não toca
+texturas nem mundo. Mantém nome host.
+
+Diferenciar efeitos e outros contratos: terrain surfaceEffects aplica marcas
+reais de contato já em engine; warning area marker já em engine; chuva/água/
+sistema de iluminação/vegetação não são VFX de dom ou ambiente duplicados.
+Caixa quente e geometrias de objetos continuam malhas/estado do host,
+halo agora factory; a malha geométrica de chama estática pode evoluir como
+asset/material depois sem trocar a identidade visual automaticamente.

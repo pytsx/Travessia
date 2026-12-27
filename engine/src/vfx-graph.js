@@ -11,6 +11,7 @@ export const vfxOperators = Object.freeze({
   sprite: 'core',
   arc: 'ring',
   radialSpikes: 'ring',
+  textureHalo: 'core',
 })
 const inputs = ['age', 'time', 'distance', 'speed']
 const fields = [
@@ -152,7 +153,7 @@ export function lowerVfxGraph(doc, overrides, compile) {
     raw = [],
     ids = new Set()
   const extensions =
-    'id to control bind gradient energy power surface frequency spin bend noise taper steps strands turbulence attraction aspect normal basisU basisV arcStart arcSpan spikeCount spikeStride spikeEnd spikeHeight spikeAlternate spikeAmplitude spikeFrequency spikePhase radialOffset tipSize tipColor tipOpacity'.split(
+    'id to control bind gradient energy power surface frequency spin bend noise taper steps strands turbulence attraction aspect normal basisU basisV arcStart arcSpan spikeCount spikeStride spikeEnd spikeHeight spikeAlternate spikeAmplitude spikeFrequency spikePhase radialOffset tipSize tipColor tipOpacity texture'.split(
       ' ',
     )
   function expand(nodes, prefix = '', depth = 0) {
@@ -189,6 +190,8 @@ export function lowerVfxGraph(doc, overrides, compile) {
     }
     base.type = vfxOperators[op] ?? op
     if (custom.surface !== undefined) check(['ring','wave','arc','radialSpikes'].includes(op), 'surface operator')
+    const halo=op==='textureHalo'
+    if(custom.texture!==undefined||halo){check(halo,'halo operator');name(custom.texture)}
     const spike=op==='radialSpikes',arc=op==='arc'||spike
     const spikeFields=['spikeCount','spikeStride','spikeEnd','spikeHeight','spikeAlternate','spikeAmplitude','spikeFrequency','spikePhase','radialOffset','tipSize','tipColor','tipOpacity']
     if(spikeFields.some(k=>custom[k]!==undefined))check(spike,'spike operator')
@@ -245,6 +248,7 @@ export function lowerVfxGraph(doc, overrides, compile) {
         to: custom.to,
         control: custom.control,
         normal: custom.normal,
+        ...(halo?{texture:custom.texture}:{}),
         ...(arc?{arcStart:num(custom.arcStart??0,-Math.PI*2,Math.PI*2),arcSpan:num(custom.arcSpan??Math.PI*2,.001,Math.PI*2),basisU:custom.basisU,basisV:custom.basisV}:{}),
         ...(spike?{
           spikeCount:num(custom.spikeCount??8,1,96),spikeStride:num(custom.spikeStride??1,1,96),spikeEnd:custom.spikeEnd??false,
