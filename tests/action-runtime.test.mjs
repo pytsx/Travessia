@@ -248,3 +248,69 @@ test('host facts choose a variant once while release eligibility is checked at t
   assert.equal(s.inspect().reason, 'denied')
   s.dispose()
 })
+test('admitted off-hand reservations keep the native trunk at base and cannot be released by mutating input', async () => {
+  const { actor, humans } = await import('./body-rig.mjs')
+  const { bodyClips, createBodyActions } = await import('@travessia/engine/body-actions')
+  const { rig, clips } = actor()
+  const motion = humans.groundActionMotion(rig, clips, { floor: () => 0, contextual: bodyClips })
+  const base = () =>
+    ['spine_01', 'spine_02', 'spine_03', 'hand_l'].map((k) => rig.bones[k].quaternion.toArray())
+  let before
+  const pose = createBodyActions(rig, clips, (dt, b, { composeBody, ...other }) =>
+    motion(dt, b, {
+      ...other,
+      composeBody(upper) {
+        before = base()
+        composeBody(upper)
+      },
+    }),
+  )
+  const a = create({
+    mode: 'preview',
+    acquire: () => ({
+      body: { x: 0, y: 0, z: 0, yaw: Math.PI, moving: 0, grounded: true },
+      pose,
+      release() {},
+    }),
+    recipe: {
+      ...doc,
+      tracks: [
+        { ...track, use: 'body-greet', curve: 'smooth', params: { hand: 'r', intensity: 1 }, fade: 5 },
+      ],
+    },
+  })
+  const occupied = ['l', 'camera']
+  const s = a.start({ ...options, occupied })
+  occupied.length = 0
+  s.tick(27)
+  assert.deepEqual(base(), before)
+  s.dispose()
+  rig.skeleton.dispose()
+})
+test('rebasing live coordinates preserves identity and consumes exactly once, removed targets cannot retarget', () => {
+  let target = 'box',
+    offset = 0
+  const a = create({
+    inspect: ({ inputs }) => inputs.target === target,
+    request: (r) => r.inputs.target === target && offset === 500,
+    recipe: { ...doc, inputs: { actor: 'actor', target: 'target' }, markers: doc.markers.slice(-1) },
+  })
+  const input = { actor: 'actor', target: 'box' }
+  const s = a.runtime.start(a.plan, input, options)
+  s.tick(25)
+  s.pause()
+  offset = 500
+  s.resume()
+  s.tick(34)
+  assert.equal(a.requests.length, 1)
+  assert.equal(a.requests[0].tick, 51)
+  s.dispose()
+  const b = a.runtime.start(a.plan, input, { ...options, edge: 2 })
+  b.tick(49)
+  target = 'substitute'
+  input.target = 'substitute'
+  b.tick(8)
+  assert.equal(b.inspect().reason, 'unavailable')
+  assert.equal(a.requests.length, 1)
+  a.runtime.dispose()
+})
