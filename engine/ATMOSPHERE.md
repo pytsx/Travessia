@@ -13,3 +13,37 @@ Use `configureSceneAtmosphere(scene,{color,density|near/far,layer})` when creati
 `setSceneAtmosphereEnvelope(scene,profile,amount)` adds an explicit temporary transition while keeping weather state authoritative. It continuously interpolates optical density and profile attributes; the bridge uses this instead of separate per-game sky/tint/fog mutations. `sceneAtmosphereDensity(scene)` lets existing vegetation LOD use effective distance without leaving fog permanently changed. A world-offset vector keeps the optical field continuous when a streamed region rebases its local coordinates; it does not move render or physics objects. No new scene pass. Actor/world physics, weather clock, save data and camera are not changed. Studio uses its existing clear editing range and common optical shader for world objects; the nonphysical grid, transform gizmo and selection marker remain usable editor guides, not climate geometry.
 
 Consumer policies: Divina normal weather preserves the eight region densities/palettes with mild world variation; rank/bridge remain separate authored envelopes. Titanic retains ocean weather/night colour and long exponential range, with water and reflection on the same scope. Studio retains 43–105m editor overview. The browser proof records real next-frame native fallback and optical snapshots, scope restoration and GL errors; it is not a GPU FPS benchmark.
+
+## HDR fog composition
+
+The direct Three.js presentation composes native fog after its sRGB output
+transfer; a linear HDR target ordinarily mixes the same colours in a
+different domain, producing much lighter/cooler mid-distance surfaces.
+Choose `configureSceneAtmosphere(scene,{...,hdrFogComposition:'display'})`
+to preserve the direct scene's authored fog appearance within HDR. Ordinary
+and layered native fog share their exact existing optical factor, interpolate
+in the display transfer domain, then decode into linear HDR before exposure,
+bloom, AO/TAA and the finish. The default `'linear'` preserves prior behaviour
+for consumers absent this policy. Native scene materials are bound by the
+existing scene lighting/atmosphere material pipeline; unconfigured scenes
+remain unchanged. Exact HDR scene/target scoping excludes reflection, direct
+output, first-person overlay and additive effects. Custom water, sky and
+ShaderMaterial fog retain their existing authored semantics; no new
+renderer, texture, framebuffer, pass or lighting algorithm is introduced.
+
+Divina declares the display-domain policy for all campaign regions. Native
+fixed seed 234890 riverbank proof (actual same two resident actors, camera,
+weather and HDR): rain bank mean luminance OFF/current ON/revised ON
+74.90/121.94/93.45 (8-bit), colour B−R 2.13/30.80/6.61; clear 52.16/98.20/61.64,
+storm 73.32/108.92/91.55. Both resident local contrasts improved in all
+three climates. Unlayered native fog repeats the same transfer-domain effect.
+All native A/B cases preserve exact AO/depth/cutout metadata, native main
+draw sequences, physical weather, and actor state; zero GL/network errors.
+The actual configured product default independently matched the approved
+experimental fog output with RGB MAE .032/255 (max channel 1) on rain,
+consistent with minor exposure-meter rounding. This is offline software
+render evidence, not hardware FPS. Cutout temporal edge stability is
+a separate experiment, excluded from this product change.
+
+Reproduce: `node tools/build.mjs --test divina-comedia && node
+games/divina-comedia/tests/hdr-rain-river-browser.mjs`.
