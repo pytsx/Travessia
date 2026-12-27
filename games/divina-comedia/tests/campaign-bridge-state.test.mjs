@@ -124,6 +124,7 @@ test('seven ordered durable links preserve guide handoff, exact progression and 
     assert.equal(g.footfall,footfall);assert.equal(g.footfall.phase,phase)
     g.footfall(p,1/60,false,(x,z)=>g.field.height(x,z))
     assert.ok(g.footfall.phase>phase,'contact/camera cadence continues without phase reset')
+    assert.equal(g.stormHazardProfile?.recipe.id,link.to===2?'vendaval-strike':undefined)
     assert.equal(g.i,link.to);assert.equal(g.region,regions[link.to]);assert.equal(g.p,p);assert.equal(g.book,book);assert.equal(book.profile,oldProfile);assert.equal(g.view,view);assert.equal(g.loadout,loadout);assert.deepEqual([p.hp,p.mana,p.energy,p.max],[73,62,48,max]);assert.equal(book.remaining('ice',42),3)
     assert.equal(g.guide.face,regions[link.to].guide);assert.equal(g.guide===guide,regions[link.from].guide===regions[link.to].guide);assert.equal(g.friends[0],g.guide);assert.equal(g.friends.length,prepared.next.friends.length);assert.equal(g.mission.game,g);assert.equal(g.trial.g,g);assert.equal(data.choices[1],2);assert.equal(data.choices[2],1);assert.equal(data.choices[5],2);assert.equal(g.mount?.vehicle.kind,link.to===1?'boat':undefined)
     assert.throws(()=>adoptCampaignLink(g,prepared.next,link),/Unfinished/)
