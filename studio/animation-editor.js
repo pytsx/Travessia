@@ -32,12 +32,13 @@ export function animationEditor(type,dock,project,builtGame){
   <div class="hs-bar"><strong>${body?'Corpo inteiro':'Expressões'}</strong><button data-control="new">Nova</button><button data-control="undo">↶</button><button data-control="redo">↷</button><label>Nome no projeto <input data-control="key" maxlength="48"></label><button data-control="store">Salvar no projeto</button><button data-control="open">Importar</button><input type="file" accept=".json" data-control="file" hidden><button data-control="save">Salvar JSON</button><button data-control="return">Voltar à cena</button></div>
   <div class="hs-work"><aside class="hs-shelf"><div class="hs-row"><h2>Catálogo</h2><span data-control="count"></span></div><input data-control="search" type="search" placeholder="Buscar ${body?'ação':'expressão'}…"><div data-control="catalog" class="channel-list"></div></aside>
   <div class="hs-center"><div class="hs-row hs-tools"><select data-control="model"><option value="man">Rig masculino</option><option value="woman">Rig feminino</option></select><button data-control="a">Fixar A</button><button data-control="b">A / B</button><span class="hs-spacer"></span>${body?'<label>Ensaio <select data-control="preset"></select></label>':'<label>Ângulo <input data-control="angle" type="range" min="-65" max="65" value="0"></label>'}</div><div id="${type}-screen" class="channel-screen"><canvas></canvas></div>${body?'<div class="hs-views"><span>1ª pessoa</span><span>3ª pessoa</span></div>':''}<div class="hs-row hs-note"><output data-control="status" role="status"></output><small data-control="support"></small></div></div>
-  <aside class="channel-inspector">${body?npcFields:""}<div class="hs-row"><h2>Propriedades</h2><button data-control="remove">Excluir</button></div><strong data-control="title"></strong><div data-control="fields" class="hs-grid"></div><div data-control="extra"></div>${body?physicalFields:""}<details><summary>JSON avançado</summary><textarea data-control="json" rows="10"></textarea><button data-control="apply">Aplicar JSON</button></details></aside></div>
+  <aside class="channel-inspector"><div class="hs-row"><h2>Propriedades</h2><button data-control="remove">Excluir</button></div><strong data-control="title"></strong><div data-control="fields" class="hs-grid"></div><div data-control="extra"></div>${body?physicalFields:""}<details><summary>JSON avançado</summary><textarea data-control="json" rows="10"></textarea><button data-control="apply">Aplicar JSON</button></details></aside></div>
   <div class="hs-bottom"><div data-control="transport" class="hs-row"></div><div class="hs-row hs-options"><h2>Linha do tempo</h2><span data-control="summary"></span><span class="hs-spacer"></span><label>Zoom <input data-control="zoom" type="range" min="1" max="4" step=".25" value="1"></label></div><div id="${type}-timeline" class="channel-timeline"></div></div>`
   const ui=Object.fromEntries([...root.querySelectorAll('[data-control]')].map(el=>[el.dataset.control,el]))
   const screen=root.querySelector('#'+type+'-screen'),ruler=root.querySelector('#'+type+'-timeline')
   for(const [key,node] of Object.entries(ui))node.id=type+'-editor-'+key
   const inspectBody=body&&physicalInspector(root.querySelector('#body-physical'),change=>edit(change))
+  if(body)root.querySelector('.channel-inspector').insertAdjacentHTML('afterbegin',npcFields)
   const views=root.querySelector('.hs-views')
   const npc=body&&npcInspector(root.querySelector('.npc-panel'),{
     edit,redraw(reset){if(reset)stage.reset();clock.seek(clock.elapsed)},
@@ -81,6 +82,13 @@ export function animationEditor(type,dock,project,builtGame){
     index=Math.max(0,Math.min(index,clips().length-1));ui.undo.disabled=compare||!edits.canUndo;ui.redo.disabled=compare||!edits.canRedo;ui.b.disabled=!reference;ui.b.setAttribute('aria-pressed',String(compare));ui.remove.disabled=compare||clips().length<=1
     for(const key of ['new','store','open','apply','save'])ui[key].disabled=compare
     if(body){
+      inspectBody(plan,compare)
+      if(plan.impulse){
+        ui.store.disabled=true
+        status('Ensaio físico · Salvar JSON exporta o corpo e o impulso')
+      }else if(ui.status.textContent.startsWith('Ensaio físico'))status('')
+    }
+    if(body){
       npc.refresh(plan.npc,compare)
       if(plan.npc){
         ui.model.value=plan.npc.model
@@ -90,11 +98,6 @@ export function animationEditor(type,dock,project,builtGame){
       ui.model.disabled=compare
       views.hidden=!!plan.npc
       screen.classList.toggle('npc-screen',!!plan.npc)
-      inspectBody(plan,compare)
-      if(plan.impulse){
-        ui.store.disabled=true
-        status('Ensaio físico · Salvar JSON exporta o corpo e o impulso')
-      }else if(ui.status.textContent.startsWith('Ensaio físico'))status('')
     }
     ui.summary.textContent=clips().length+' clipes';catalog();inspect();renderTimeline()
     if(stage)stage.reset();clock.load({duration:body?plan.recipe.duration:plan.duration},at)
@@ -127,7 +130,8 @@ export function animationEditor(type,dock,project,builtGame){
     else{makeStage();clock.seek(clock.elapsed)}
   };if(ui.angle)ui.angle.oninput=()=>clock.seek(clock.elapsed)
   function replaceDocument(d,next){
-    if(body)for(const key of ['impulse','articulation','stand','npc','walk'])delete d[key]
+    // Optional fields belong to one document only, even on a change of preset.
+    for(const key of Object.keys(d))if(!Object.hasOwn(next,key))delete d[key]
     Object.assign(d,next)
   }
   if(body){for(const key of Object.keys(examples))ui.preset.add(new Option(({impulse:'Impacto físico',recovery:'Queda e retomada',load:'Transporte',balance:'Equilíbrio',social:'Gestos sociais',posture:'Posturas',force:'Apoio e força'})[key],key));ui.preset.add(new Option('NPC físico','npc'))

@@ -338,6 +338,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
       restore()
     }
     mount(original.add(shift))
+    const split=continuous&&active.some(a=>a.edgeHit||a.handle!==active[0].handle)
     for(const {p,target,orientation,calibrated,planeAt,load} of active) {
       if(continuous && load<.15){
         const tip=pos(p.c),sole=p.local.clone().applyMatrix4(p.c.matrixWorld)
@@ -351,17 +352,21 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
         if(release<1)freeTips.delete(p.id)
       }
       if(continuous&&p.lastTip){
-        const limit=dt*4.6*scale
+        // On one surface, prioritise reaching the loaded pad. Across
+        // a ledge, slow the planted tip and let the free one clear it.
+        const speed=split?(load<.15?4:3):(load<.15?3:4)
+        const limit=dt*speed*scale
         const dist=xz(target,p.lastTip)
         if(dist>limit){
           target.x=p.lastTip.x+(target.x-p.lastTip.x)*limit/dist
           target.z=p.lastTip.z+(target.z-p.lastTip.z)*limit/dist
           p.anchor=null
         }
-        // Limit approach speed above a tread. Its surface always
-        // wins if a rising step would otherwise cut through the sole.
+        // Blend toe-off vertically as well as horizontally. Only limit
+        // the ascent of a released tip. A loaded pad must meet the tread.
         target.y=Math.max(target.y,p.lastTip.y-3.1*scale*dt)
-        orientation.copy(p.lastOrientation.clone().rotateTowards(orientation,dt*14))
+        if(load<.15)target.y=Math.min(target.y,p.lastTip.y+dt*3*scale)
+        orientation.copy(p.lastOrientation.clone().rotateTowards(orientation,dt*15))
       }
       const front=p.forward.clone().applyQuaternion(actorRotation)
       p.flexion=undefined // exact feasible length, no second per-leg rate clamp

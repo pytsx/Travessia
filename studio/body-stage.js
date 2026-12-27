@@ -1,8 +1,8 @@
+import { driveNpc, fitNpcProfile } from './body-npc.js'
 import * as T from '@travessia/engine/three'
 import { humanRig, fittedOutfit, humanFeatures, groundActionMotion, firstPersonArms } from '@travessia/engine/humans'
 import { createBodyActions, bodyClips } from '@travessia/engine/body-actions'
 import { previewHost } from './body-preview.js'
-import { driveNpc, fitNpcProfile } from './body-npc.js'
 import { bodyDebug, createArticulatedBody, humanoidBody, validateBody } from '@travessia/engine/articulated-body'
 
 function box(parent,color,x,y,z,w,h,d) {
@@ -194,7 +194,7 @@ export function bodyStage(canvas,library) {
     near.lookAt(sim.body.x,eye-.25,z+.55)
     far.position.set(sim.body.x-2.87,1.64,z+1.16)
     far.lookAt(sim.body.x,.91,z+.08)
-    const cameras=npc?[far]:[near,far]
+    const cameras=npc?[]:[near,far]
     const frame=physical?.frame
     debug?.update(frame)
     if(npc){
@@ -209,6 +209,13 @@ export function bodyStage(canvas,library) {
       const distance=Math.max(3.35,3.12*height/width)
       far.position.copy(target).addScaledVector(new T.Vector3(.77,.185,.61),distance)
       far.lookAt(target)
+      mask(false)
+      if(debug)debug.lines.visible=overlay
+      far.aspect=width/height
+      far.updateProjectionMatrix()
+      renderer.setViewport(0,0,width,height)
+      renderer.setScissor(0,0,width,height)
+      renderer.render(scene,far)
     }else if(frame?.state){
       const head=rig.bones.Head
       const view=head.matrixWorld.clone().multiply(rig.skeleton.boneInverses[rig.skeleton.bones.indexOf(head)])
@@ -219,13 +226,12 @@ export function bodyStage(canvas,library) {
       far.lookAt(frame.center)
     }
     for(const [i,camera] of cameras.entries()){
-      mask(!npc&&i===0)
-      if(debug)debug.lines.visible=npc?overlay:i===1
-      const w=width/cameras.length
-      camera.aspect=w/height
+      mask(i===0)
+      if(debug)debug.lines.visible=i===1
+      camera.aspect=width/(2*height)
       camera.updateProjectionMatrix()
-      renderer.setViewport(i*w,0,w,height)
-      renderer.setScissor(i*w,0,w,height)
+      renderer.setViewport(i*width/2,0,width/2,height)
+      renderer.setScissor(i*width/2,0,width/2,height)
       renderer.render(scene,camera)
     }
     const articulation=frame?{state:frame.state??frame.mode,height:frame.center.y,contacts:frame.contacts.length,

@@ -76,7 +76,7 @@ for(const count of [1,4,8,9]){
     for(const a of actors)a.dispose()
     assert.equal(physics.articulatedCount,0)
     assert.equal(physics.articulatedJoints,0)
-    trials.at(-1).afterRelease=[physics.articulatedCount,physics.articulatedJoints]
+    if(trials.at(-1)?.count===count)trials.at(-1).afterRelease=[physics.articulatedCount,physics.articulatedJoints]
     physics.dispose()
     character.dispose()
   }

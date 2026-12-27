@@ -93,6 +93,7 @@ function run(terrain,referenceOnly,options={}){
         assert.equal(report.walk.planted,120)
         assert.equal(report.stop.planted,120)
         assert.ok(report.walk.minSole>=-12&&report.walk.maxPelvisY<=17.51)
+        assert.ok(report.walk.maxFootDelta<(terrain==='steps'?110:85))
       }
       if(spec.npc.strength===6)assert.ok(!states.falling)
       else assert.ok(states.falling&&states.resting&&states.rising)
