@@ -7,26 +7,38 @@ const category=type=>({actor:'Personagens',glb:'Modelos GLB',import:'Importaçã
   tree_small_02:'Natureza',shrub_02:'Natureza',rock_07:'Natureza',grass_bermuda_01:'Natureza'})[type] || 'Objetos'
 const short=name=>name.split(' · ')[0].replace(' com fundação','').replace(' articulado','')
 export function outliner(api,onPick) {
-  const list=$('ws-list'),search=$('ws-search'),closed=new Set()
+  const list=$('ws-list'),search=$('ws-search'),filter=$('ws-kind'),closed=new Set()
   let previous='',selected='',entities=[]
   function refresh(force=false) {
     const next=api.objects(),key=JSON.stringify(next)
     const changed=selected!==api.selected
     selected=api.selected
+    const pick=changed&&next.find(e=>e.id===selected)
+    if(pick){
+      if(!matches(search.value,pick.name,'#'+pick.id,category(pick.type))){search.value='';force=true}
+      if(filter.value&&filter.value!==category(pick.type)){filter.value='';force=true}
+    }
     if (key!==previous||force) {
       const focus=document.activeElement?.dataset.entity
+      if(key!==previous){
+        const value=filter.value
+        filter.replaceChildren(new Option('Todos os tipos',''))
+        for(const group of new Set(next.map(e=>category(e.type))))filter.add(new Option(group,group))
+        if(Array.from(filter.options).some(o=>o.value===value))filter.value=value
+      }
       previous=key
       entities=next
       $('ws-count').textContent=String(next.length)
       const groups=new Map()
       for(const e of next){
         const group=category(e.type)
+        if(filter.value&&group!==filter.value)continue
         if(!matches(search.value,e.name,'#'+e.id,group))continue
         if(!groups.has(group))groups.set(group,[])
         groups.get(group).push(e)
       }
       list.replaceChildren()
-      for(const [name,items] of groups){
+      for(const [name,items] of [...groups].sort((a,b)=>a[1].length-b[1].length)){
         const group=document.createElement('details'),title=document.createElement('summary')
         group.open=!!search.value||!closed.has(name)
         title.innerHTML=icon('down')+icon('group')+name+'<span>'+items.length+'</span>'
@@ -66,7 +78,7 @@ export function outliner(api,onPick) {
       $('ws-rule').textContent=lab('yaw').disabled?'A fundação mantém a plataforma alinhada à grade.':'Escala uniforme. Altura relativa ao solo.'
     }
   }
-  search.oninput=()=>refresh(true)
+  filter.onchange=search.oninput=()=>refresh(true)
   search.onkeydown=e=>{
     if(e.key==='Enter'){const row=list.querySelector('button');row?.click();row?.focus()}
     if(e.key==='Escape'){search.value='';refresh(true);lab('canvas').focus()}

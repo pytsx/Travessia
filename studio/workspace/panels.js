@@ -26,7 +26,7 @@ export function panels(root,values){
   root.innerHTML=`
     <div class="ws-top">
       <div class="ws-inline">
-        <div id="ws-brand">${brand}<b>Travessia</b> Studio</div>
+        <div id="ws-brand">${brand}<b>Travessia</b><span>Studio</span></div>
         ${tool('file','open','Projetos e exemplos','Projeto '+icon('down'))}
         <i></i><div class="ws-inline" id="ws-history"></div>
       </div>
@@ -42,7 +42,7 @@ export function panels(root,values){
           ${tool('add','plus','Inserir conteúdo')}${tool('hide-left','left','Recolher cena')}</div>
         ${search('search','Buscar na cena')}
         <div id="ws-list"></div>
-        <div class="ws-inline ws-foot">${tool('unselect','x','Limpar seleção','Limpar seleção')}<em></em><small>por tipo</small></div>
+        <div class="ws-inline ws-foot"><select aria-label="Filtrar cena por tipo" id="ws-kind"><option value="">Todos os tipos</option></select><em></em>${tool('unselect','x','Limpar seleção')}</div>
       </nav>
       ${split('left','Largura da cena')}
       <div id="ws-center">
@@ -140,6 +140,8 @@ export function panels(root,values){
     l.firstChild.textContent=axis[i]+' (m)'
     l.dataset.axis=axis[i]
   })
+  const domain=document.createElement('b')
+  domain.id='ws-domain'
   const note=document.createElement('small')
   note.textContent='O perfil autorado substitui as dimensões e o relevo legados. A água rasa exige exterior sem vale.'
   const env=lab('env-mode').closest('details')
@@ -158,7 +160,7 @@ export function panels(root,values){
   transform.replaceChildren(mode,snap,hintNode,all,solid,actor,lab('wind-field'),lab('wind-status'),actions)
   node('ws-fields',transform)
   node('ws-components',lab('operations-mount'),lab('audio-mount'),$('fx-panel'))
-  node('ws-world-page',group('Terreno','hill',true,label('world-size'),label('relief'),label('seed'),label('amplitude'),note),
+  node('ws-world-page',group('Terreno','hill',true,domain,label('world-size'),label('relief'),label('seed'),label('amplitude'),note),
     lab('terrain-profile-mount'),lab('player-spawn-mount'),env,
     group('Jogador','actor',false,label('mannequin'),label('movement-profile'),label('transition-preview'),label('transition-checkpoint')),
     lab('play-profile-mount'),lab('nav-mount'),group('Teste de física','play',false,

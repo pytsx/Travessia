@@ -81,6 +81,7 @@ function mount(){
     b.onclick=()=>load(entry)
     $('ws-projects').append(b)
   }
+  let confirming=false
   const requestRemoval=()=>{
     if(!api.selected||api.playing||api.posing||modal.open)return
     const id=api.selected
@@ -90,13 +91,16 @@ function mount(){
     cancel.onclick=()=>modal.close()
     confirm.onclick=()=>{
       modal.close()
-      if(id===api.selected&&!api.playing)lab('remove').click()
+      if(id===api.selected&&!api.playing){
+        confirming=true
+        try{lab('remove').click()}finally{confirming=false}
+      }
       if(!api.selected)lab('canvas').focus()
     }
     dialog('Apagar o objeto #'+id+'?',[cancel,confirm])
   }
   lab('remove').addEventListener('click',e=>{
-    if(!modal.open&&e.isTrusted){e.preventDefault();e.stopImmediatePropagation();requestRemoval()}
+    if(!modal.open&&!confirming){e.preventDefault();e.stopImmediatePropagation();requestRemoval()}
   },true)
   $('ws-add').onclick=()=>{ui.open('content');$('ws-find').focus()}
   $('ws-unselect').onclick=()=>api.choose('')
@@ -122,6 +126,9 @@ function mount(){
       $('ws-error').textContent=''
     }
     $('ws-world-page').classList.toggle('has-profile',lab('world-size').disabled)
+    const profile=lab('world-size').disabled
+    $('ws-domain').textContent=profile?'Perfil autorado · '+lab('terrain-profile-size').value+' m jogáveis':
+      'Mapa de '+lab('world-size').value+' × '+lab('world-size').value+' m'
     tools()
   }
   function transport(){
@@ -131,6 +138,7 @@ function mount(){
       wasPlaying=false
       lab('reset').click()
       ui.play(false)
+      lab('play').disabled=false
       lab('play').focus()
     }
     if(playing&&!wasPlaying){
@@ -145,7 +153,7 @@ function mount(){
     $('ws-transport').classList.toggle('is-running',active)
     $('ws-pause').disabled=!active&&!lab('gizmo-hint').textContent.startsWith('Reinicie')||posing
     $('ws-stop').disabled=$('ws-pause').disabled&&!posing
-    $('ws-pause').innerHTML=icon(running?'pause':'play')
+    $('ws-pause').innerHTML=icon(running||$('ws-pause').disabled?'pause':'play')
     $('ws-pause').title=running?'Pausar':'Continuar'
     $('ws-mode').querySelector('span').textContent=posing?'Prévia de pose':playing?(running?'Jogo':'Jogo pausado'):
       running?'Simulação':$('ws-stop').disabled?'Edição':'Simulação pausada'
@@ -177,7 +185,19 @@ function mount(){
     const field=lab('metrics').textContent.split(' · ')[1]
     if(field&&$('ws-fps').textContent!==field)$('ws-fps').textContent=field
   })
-  root.addEventListener('change',event=>{lastField=event.target},true)
+  root.addEventListener('change',event=>{
+    lastField=event.target
+    if(event.target.matches('#lab-transform input[type=number]'))event.target.dataset.initial=event.target.value
+  },true)
+  root.addEventListener('focusin',e=>{
+    if(e.target.matches('#lab-transform input[type=number]'))e.target.dataset.initial=e.target.value
+  })
+  root.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&e.target.matches('#lab-transform input[type=number]')){
+      e.target.value=e.target.dataset.initial
+      lab('canvas').focus()
+    }
+  })
   watch(lab('status'),()=>{
     const error=lab('status').hasAttribute('data-error')
     $('ws-error').textContent=error&&lastField?.closest('#lab-transform')?lab('status').textContent:''
@@ -196,9 +216,13 @@ function mount(){
       e.stopImmediatePropagation()
       return
     }
-    if(api.playing||api.posing)return
+    if(api.playing||api.posing){
+      if(e.metaKey||e.ctrlKey||e.altKey)e.stopImmediatePropagation()
+      return
+    }
     const key=e.key.toLowerCase(),cmd=e.ctrlKey||e.metaKey
-    if(e.altKey||e.isComposing||e.target.matches('input,textarea,select,[contenteditable]')){
+    if(e.target.matches('input,textarea,select,[contenteditable]'))return
+    if(e.altKey||e.isComposing){
       e.stopImmediatePropagation()
       return
     }
@@ -212,6 +236,10 @@ function mount(){
       if(!e.repeat)action()
     }else if(['w','e','r'].includes(key))setTimeout(tools,0)
   }
+  // Keep native shortcuts outside text fields. Let target listeners handle Enter/search first.
+  root.addEventListener('keydown',e=>{
+    if(e.target.matches('input,textarea,select,[contenteditable]'))e.stopPropagation()
+  })
   window.addEventListener('keydown',onKey,true)
   watch(panel,()=>{if(!panel.hidden){lab('canvas').focus();transport()}},['hidden'])
   refresh();transport()
