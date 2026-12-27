@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {layerFogUniforms} from './layered-fog.js'
+import { withCutoutAOTarget } from './cutout-ao.js'
 
 // Pixel offsets from an eight-sample sequence based on Halton (2,3). Only the final view
 // moves. The culling, shadow and water cameras retain stable projections.
@@ -140,13 +141,14 @@ uniform vec4 layerFogBase;
 uniform vec2 jitter;
 // The native grid lands exactly on texel centres. Avoid filtering four
 // half floats per tap unless reconstruction actually needs interpolation.
-vec3 sceneTap(vec2 uv,ivec2 offset){
+vec4 sceneSample(vec2 uv,ivec2 offset){
   if(upscale==0.){
     ivec2 pos=ivec2(gl_FragCoord.xy)+offset;
-    return texelFetch(frame,clamp(pos,ivec2(0),textureSize(frame,0)-1),0).rgb;
+    return texelFetch(frame,clamp(pos,ivec2(0),textureSize(frame,0)-1),0);
   }
-  return textureLod(frame,uv+vec2(offset)*pixel,0.).rgb;
+  return textureLod(frame,uv+vec2(offset)*pixel,0.);
 }
+vec3 sceneTap(vec2 uv,ivec2 offset){return sceneSample(uv,offset).rgb;}
 void main(){
   vec2 uv=uvScreen;
   // At subnative scale resolve onto the output grid, independently of the
@@ -162,11 +164,22 @@ void main(){
   float z=rawDepth(source);
   bool hand=z<divide;
   float d=hand?-1.:distanceZ(z);
-  vec3 c=sceneTap(source,ivec2(0));
+  vec4 surfaceSample=sceneSample(source,ivec2(0));
+  vec3 c=surfaceSample.rgb;
   float shade=1.;
   if(!hand){
     vec2 ao=textureLod(aoMap,source,0.).rg;
     shade=mix(ao.r,1.,smoothstep(.035,.17,abs(d-ao.g)/max(d,.01)));
+    // Read confidence from the same full-resolution source texel as depth.
+    // Negative metadata is distinct from ordinary material alpha. Blended
+    // transparent/emissive fragments may raise it toward ordinary confidence.
+    // Reuse native-color fetch, or sample the nearest depth texel when scaled.
+    float metadata=surfaceSample.a;
+    if(upscale>0.){
+      ivec2 surface=clamp(ivec2(source*vec2(textureSize(frame,0))),ivec2(0),textureSize(frame,0)-1);
+      metadata=texelFetch(frame,surface,0).a;
+    }
+    shade=mix(1.,shade,clamp(1.+metadata,0.,1.));
     // AO must not darken already scattered distant fog colour and reveal
     // hidden foliage silhouettes. Keep local contact shading in the clear zone.
     if(layerFogShape.x>0.)shade=mix(shade,1.,layerFogShape.x*smoothstep(layerFogShape.y,layerFogBase.y*.70,d));
@@ -424,7 +437,8 @@ export class PostProcess {
       gl.setRenderTarget(this.world)
       drawWorld(scene, gl, cam, quality, () => {
         this.viewProjection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
-        u.divide.value = drawView(gl, scene, cam, (2 * x) / w, (2 * y) / h, overlay, overlayCam)
+        u.divide.value = withCutoutAOTarget(this.world, scene, () =>
+          drawView(gl, scene, cam, (2 * x) / w, (2 * y) / h, overlay, overlayCam))
       })
       u.zBuffer.value = this.world.depthTexture
       u.clip.value.set(cam.near, 1 - cam.near / cam.far)
