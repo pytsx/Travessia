@@ -15,7 +15,9 @@ test('explicit static 256m document preserves old defaults and rejects unsupport
  assert.throws(()=>validate({...doc,worldSize:128}),/Dimensão/)
  assert.throws(()=>validate({...doc,entities:[{...solid,dynamic:true}]}),/estáticos/)
  assert.throws(()=>validate({...doc,entities:[{...solid,kind:'ball'}]}),/estáticos/)
- assert.throws(()=>validate({...doc,environment:{...environmentDefaults,mode:'outdoor'},water:{...defaultBasin}}),/estáticos/)
+ const wet={...doc,environment:{...environmentDefaults,mode:'outdoor'},water:{...defaultBasin,x:64,z:10}}
+ assert.ok(Math.abs(makeWorld(validate(wet)).water.depth(64,10)-.32)<1e-6)
+ assert.throws(()=>validate({...wet,water:{...wet.water,x:124}}),/Água inválida/)
  const pose={position:{x:0,y:0,z:0},yaw:0,scale:{x:1,y:1,z:1}}
  assert.equal(projectTransform(solid,'translate',pose,{...pose,position:{x:100,y:0,z:0}},true,124).x,100)
 })

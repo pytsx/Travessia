@@ -1,3 +1,4 @@
+import {createStudioCameraProfile} from './play-profile.js'
 import { navigationOverlay } from './navigation-overlay.js'
 import {setStudioVisibility} from './scene-transition.js'
 import { actorOutfit, studioActorArchetype } from './wardrobe-catalog.js'
@@ -6,7 +7,7 @@ import { ActorPool, releasePresentationResources, retainedPresentationResources 
 import * as T from '@travessia/engine/three'
 import { finishSteps, clamp } from '@travessia/engine'
 import { loadTerrainTexturePack } from '@travessia/engine/terrain-textures'
-import { Display, createTerrainResidency, streakBatch, followCamera, projectedAreaMarker, createAreaMarkerLayer, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, terrainSurfaceSteps, shallowWaterSurface, waveTexture, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
+import { Display, createTerrainResidency, streakBatch, projectedAreaMarker, createAreaMarkerLayer, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, terrainSurfaceSteps, shallowWaterSurface, waveTexture, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
 import vegetationPack from '@travessia/engine/vegetation-pack'
 import {decodeVegetationPack,createVegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import {
@@ -261,9 +262,9 @@ export function viewport(canvas, assets, onTransform = {}) {
     })})
   }
   const markerLayer = createAreaMarkerLayer(scene)
-  const follow = followCamera(cam, studioSpec.camera)
   const playerEye = new T.Vector3()
   const editPosition = new T.Vector3()
+  let editFov
 
   function dressed(rig, owned, blue, source) {
     const outfit = studioSpec.assets[studioSpec.character.outfit]
@@ -369,6 +370,8 @@ export function viewport(canvas, assets, onTransform = {}) {
     async prepareTerrain(){
       if(!terrainTextures){terrainTexturePending??=loadTerrainTexturePack().catch(error=>{terrainTexturePending=undefined;throw error});terrainTextures=await terrainTexturePending}
     },
+    audioListener(){return {position:{x:cam.position.x,y:cam.position.y,z:cam.position.z},
+      quaternion:{x:cam.quaternion.x,y:cam.quaternion.y,z:cam.quaternion.z,w:cam.quaternion.w}}},
     get sectorPhysics(){return sectorPhysics},
     get sectorTerrain(){return residentTerrain},
     resetEnvironment(terrain) {
@@ -410,11 +413,12 @@ export function viewport(canvas, assets, onTransform = {}) {
     vfx,navigation,
     transformGesture: () => gesture || !!drag,
     cancelTransform,
-    beginPlayer(field, model = 'man') {
+    beginPlayer(field, model = 'man', definition) {
       markerLayer.clear()
       const source = actorData[model]
       if (player) this.endPlayer()
-      follow.reset()
+      const follow=createStudioCameraProfile(cam,definition)
+      editFov=cam.fov
       const root = new T.Group()
       scene.add(root)
       const rig = humanCharacter(root, actorData, studioSpec, { model })
@@ -441,7 +445,8 @@ export function viewport(canvas, assets, onTransform = {}) {
         field,
         showArms: rig.perspective(),
         animation: rig.motion({ floor }),
-        third: false,
+        third: follow.initialThird,
+        follow,
         lastTime: 0,
       }
       enableLayeredAtmosphere(scene)
@@ -455,7 +460,9 @@ export function viewport(canvas, assets, onTransform = {}) {
       for (const disposable of player.owned) disposable.dispose()
       labMaterial.uniforms.contact.value.z = 0
       player = undefined
+      delete canvas.dataset.playCamera
       cam.position.copy(editPosition)
+      if(cam.fov!==editFov){cam.fov=editFov;cam.updateProjectionMatrix()}
       updateGizmo()
       orbit.update()
     },
@@ -619,7 +626,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       const point = (player ? playerEye : cam.position).clone().addScaledVector(direction, 0.5)
       return { point, direction }
     },
-    draw(sim, time, body, impact) {
+    draw(sim, time, body, impact, hardware) {
       if (player && body) {
         const { root, showArms, animation, field, third } = player
         const ground = field.height(body.x, body.z)
@@ -630,10 +637,13 @@ export function viewport(canvas, assets, onTransform = {}) {
         body.facing = body.yaw
         root.rotation.y = Math.PI - body.facing
         playerEye.set(body.x, ground + body.y + player.eyeHeight, body.z)
-        const external = follow.update(dt, {
-          body, eye: playerEye.y, third, elevation: -0.32, impact,
+        const external = player.follow.update(dt, {
+          body, eye: playerEye.y, third, impact,
           obstacles: player.supports, height: field.height,
-        })
+        },hardware)
+        if(typeof __TEST__!=='undefined'&&__TEST__){
+          canvas.dataset.playCamera=JSON.stringify({third,external,fov:cam.fov,position:cam.position.toArray(),quaternion:cam.quaternion.toArray(),yaw:body.yaw,pitch:body.pitch})
+        }
         showArms(!external)
         cam.updateMatrixWorld()
         animation.pose(dt, time, body)

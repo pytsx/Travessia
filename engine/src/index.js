@@ -45,3 +45,5 @@ export * from './cartography.js'
 export * from './actor-pool.js'
 export * from './checkpoint-storage.js'
 export { shallowBasin } from './shallow-water.js'
+
+export * from './authored-operations.js'

@@ -1,3 +1,6 @@
+import {validatePlayProfile} from './play-profile.js'
+import {studioAudioBindings,validateStudioAudioBindings} from './audio-panel.js'
+import {validateStudioOperations} from './operations-authoring.js'
 import { validateNavigationProbe } from './navigation.js'
 import { studioActorOutfits } from './wardrobe-catalog.js'
 import { combatEffects, defineGame, generateWorld, shallowBasin } from '@travessia/engine'
@@ -76,17 +79,18 @@ function validateBasinDocument(doc){
     Object.keys(w).length!==6||Object.keys(w).some(k=>!Object.hasOwn(defaultBasin,k))||
     !Object.values(w).every(Number.isFinite)||w.size<4||w.size>16||w.size%1!==0||
     w.depth<.1||w.depth>.5||Math.hypot(w.currentX,w.currentZ)>1||
-    Math.abs(w.x)+w.size/2>30||Math.abs(w.z)+w.size/2>30||
+    Math.abs(w.x)+w.size/2>worldExtent(doc)-2||Math.abs(w.z)+w.size/2>worldExtent(doc)-2||
     (w.x-w.size/2)*2%1!==0||(w.z-w.size/2)*2%1!==0)
     throw Error('Água inválida. Use uma bacia rasa alinhada no exterior (4–16 m).')
 }
 const number = (n, min, max) => typeof n === 'number' && n >= min && n <= max
 export function validate(doc) {
+  validatePlayProfile(doc?.playProfile)
   validateEnvironment(doc?.environment)
   if(doc?.worldSize!==undefined&&![64,256].includes(doc.worldSize))throw Error('Dimensão de mundo inválida.')
   if(doc?.navigation!==undefined)validateNavigationProbe(doc.navigation,worldExtent(doc))
   validateBasinDocument(doc??{})
-  if(isSectorWorld(doc)&&(doc.water||Array.isArray(doc.entities)&&doc.entities.some(e=>e?.kind==='ball'||e?.dynamic===true)))throw Error('Campo de 256 m: apenas objetos estáticos, sem bacia de água nesta etapa.')
+  if(isSectorWorld(doc)&&Array.isArray(doc.entities)&&doc.entities.some(e=>e?.kind==='ball'||e?.dynamic===true))throw Error('Campo de 256 m: apenas objetos estáticos nesta etapa.')
   const limit=worldExtent(doc)-4
   if (
     doc?.version !== 1 ||
@@ -125,6 +129,8 @@ export function validate(doc) {
       throw Error('Objeto inválido. Confira posição, escala, rotação e colisão.')
     ids.add(e.id)
   }
+  validateStudioOperations(doc)
+  if(doc.audio!==undefined)validateStudioAudioBindings(doc.audio,studioAudioBindings(doc))
   if(doc.water!==undefined)makeWorld(doc) // reject actual deep/breached terrain before history commit
   return doc
 }
@@ -184,6 +190,18 @@ export function simulate(doc, { field, foundations }, assets) {
     throw error
   }
   const shots = [], impacts = []
+  const audioFacts=[]
+  const audioTargets=new Set((doc.audio?.emitters??[]).filter(e=>['push','contact'].includes(e.trigger)).map(e=>e.trigger+':'+e.target))
+  let audioSerial=0
+  function acceptAudio(trigger,item,at,point){
+    const target=String(item.entity.id)
+    if(!audioTargets.has(trigger+':'+target))return
+    // Actual committed push or projectile contact only; never queue a frame
+    // effect. At most a fixed step's bounded 100 projectiles plus one push.
+    if(audioFacts.length>=128)return
+    audioFacts.push(Object.freeze({id:'studio:'+ ++audioSerial,trigger,target,at,
+      position:Object.freeze({x:point.x,y:point.y,z:point.z})}))
+  }
   let hits = 0, contacts = 0, lastHit = '', time = 0
   const groundContact=Object.freeze({}),shotActions=new WeakMap()
   const projectiles=projectileRuntime(isSectorWorld(doc)?{lab:{...studioSpec.projectiles.lab,extent:worldExtent(doc)}}:studioSpec.projectiles)
@@ -194,6 +212,7 @@ export function simulate(doc, { field, foundations }, assets) {
       if (impacts.length < studioSpec.budgets.particles) impacts.push({...point,life:.24})
       const item=contact.target
       lastHit=item===groundContact?'Terreno':kinds[item.entity.kind]+' #'+item.entity.id
+      if(item!==groundContact)acceptAudio('contact',item,time,point)
     }
   })
   const position = item => item.dynamic ? physics.pose(item.entity.id) :
@@ -243,6 +262,13 @@ export function simulate(doc, { field, foundations }, assets) {
   }
   return {
     shots, impacts, positions,
+    drainAudioFacts(){return audioFacts.splice(0)},
+    acceptedPushAudio(id){
+      const item=bodies.get(id)
+      if(!item||!audioTargets.has('push:'+id))return
+      const at=position(item)
+      acceptAudio('push',item,time+rigidStep,{x:at.x,y:at.y+item.height/2,z:at.z})
+    },
     clearSegment:physics.clearSegment,
     colliders() {
       live()
@@ -279,6 +305,34 @@ export function simulate(doc, { field, foundations }, assets) {
       live()
       const item = bodies.get(id)
       return item ? position(item) : null
+    },
+    interactionSocket(id) {
+      live()
+      const item=bodies.get(id)
+      if(!item||!item.entity.solid)return null
+      const at=position(item)
+      return {...at,y:at.y+item.height/2}
+    },
+    openOperationSession() {
+      live()
+      if(isSectorWorld(doc))throw Error('Operações requerem campo residente de 64 m.')
+      const activated=new Set()
+      let closed=false
+      const canActivate=id=>{
+        live()
+        const item=bodies.get(id)
+        return !closed&&!!item&&!item.dynamic&&item.entity.solid&&
+          ['block','target'].includes(item.entity.kind)&&!activated.has(id)
+      }
+      return Object.freeze({
+        canActivate,
+        activate(id){
+          if(!canActivate(id))return false
+          activated.add(id);return true
+        },
+        snapshot(){return Object.freeze([...activated])},
+        dispose(){closed=true;activated.clear()}
+      })
     },
     canPush(id) {
       live()

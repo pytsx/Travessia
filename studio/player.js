@@ -1,3 +1,4 @@
+import {createStudioControlProfile,validatePlayProfile,resolvePlayFeedback} from './play-profile.js'
 import { studioSpec, movementProfile } from './world.js'
 import { createContactCameraImpact } from '@travessia/engine/camera-effects'
 import { studioMotion } from './player-motion.js'
@@ -7,75 +8,64 @@ import {
   blocked,
   spawnCharacter,
   rotateView,
-  keyboardDoubleTap,
-  browserShortcut,
+  activateViewport,
 } from '@travessia/engine'
 
-const movement = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight'])
-
 export function studioPlayer(canvas, { fire, leave, camera }) {
-  const keys = new Set()
-  // Approved Studio presentation profile; no rotation, no change of aim.
   const cameraContacts = createContactCameraImpact({profile:{maxTranslation:.10,maxRotation:0}})
   const contactCameraRequested=new URLSearchParams(globalThis.location?.search).get('contactCamera')!=='0'
   const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
-  const contactCameraEnabled=()=>contactCameraRequested&&!reducedMotion?.matches
-  const taps=keyboardDoubleTap(studioSpec.input.doubleTap)
-  let body, physics, motion, interactions, residency, ownsPhysics=true, usePending = false, useHeld = false,
-    dragging = false,
-    jump = false
-  const clear = () => {
-    keys.clear();taps.reset();motion?.clear(body);cameraContacts.reset()
-    jump = usePending = useHeld = false
-    interactions?.cancel()
-    dragging = false
+  const hardware=()=>({contactCameraRequested,reducedMotion:reducedMotion?.matches===true})
+  let profile=validatePlayProfile(undefined),control,body,physics,motion,interactions,residency,ownsPhysics=true,running=false,dragging=false
+  const contactCameraEnabled=()=>resolvePlayFeedback(profile,hardware()).contact
+  const neutralize=()=>{motion?.clear(body);cameraContacts.reset();interactions?.cancel();dragging=false}
+  const clear=(focusLost=false)=>{control?.suspend({focusLost});neutralize()}
+  const focused=()=>document.hasFocus()&&(document.activeElement===canvas||document.pointerLockElement===canvas)
+  function context(){
+    const result=control?.context({playing:!!body,running,focused:focused(),visible:!document.hidden})
+    if(result?.neutralize)neutralize()
+    return result?.active===true
   }
-  const focused=()=>document.activeElement===canvas||document.pointerLockElement===canvas
-  function key(event, pressed) {
+  window.addEventListener('keydown',event=>{
     if(!body)return
-    if(!pressed){keys.delete(event.code);taps.keyup(event);if(event.code==='KeyE')useHeld=false;return}
-    if(browserShortcut(event)){clear();return}
-    if(!focused())return
-    if(event.code==='KeyE'){
-      if(!event.repeat&&!useHeld){usePending=true;useHeld=true}
-      event.preventDefault()
-      return
-    }
-    if(!movement.has(event.code))return
-    if(event.code==='Space'&&!event.repeat)jump=true
-    const gesture=taps.keydown(event)
-    if(gesture?.action==='dash')motion.request(gesture.direction)
-    keys.add(event.code);event.preventDefault()
-  }
-  window.addEventListener('keydown', (event) => {
-    if(body&&event.code==='Escape'&&!event.repeat){event.preventDefault();leave()}
-    else if(body&&event.code==='KeyV'&&!event.repeat&&focused()&&!browserShortcut(event)){event.preventDefault();camera()}
-    else key(event,true)
+    if(event.code==='Escape'&&!event.repeat){event.preventDefault();leave();return}
+    context()
+    const result=control.keyDown(event)
+    if(result.neutralize)neutralize()
+    if(result.camera)camera()
+    if(result.accepted)event.preventDefault()
   })
-  window.addEventListener('keyup', (event) => key(event, false))
-  window.addEventListener('blur', clear)
-  canvas.addEventListener('blur', clear)
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()})
-  document.addEventListener('pointerlockchange', () => {
-    if (body && document.pointerLockElement !== canvas) clear()
+  window.addEventListener('keyup',event=>control?.keyUp(event))
+  window.addEventListener('blur',()=>clear(true))
+  canvas.addEventListener('blur',()=>clear(true))
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear(true)})
+  document.addEventListener('pointerlockchange',()=>{
+    if(!body)return
+    const locked=document.pointerLockElement===canvas
+    if(locked)context()
+    const response=control.pointerLock(locked)
+    if(response.neutralize)neutralize()
+    if(response.result==='reject'&&locked)document.exitPointerLock()
   })
-  canvas.addEventListener('pointerdown', (event) => {
-    if (!body || event.button !== 0) return
-    if (document.pointerLockElement === canvas) fire()
-    else {
-      dragging = true
-      canvas.focus()
-      canvas.requestPointerLock?.()?.catch(() => {})
-    }
+  canvas.addEventListener('pointerdown',event=>{
+    if(!body||event.button!==0)return
+    canvas.focus({preventScroll:true})
+    context()
+    const result=control.pointerDown(event.button,{locked:document.pointerLockElement===canvas})
+    if(result.fire)fire()
+    else if(result.capture){dragging=true;activateViewport(canvas)}
   })
-  window.addEventListener('pointerup', () => {
-    dragging = false
-  })
-  window.addEventListener('mousemove', (event) => {
-    if (body && (dragging || document.pointerLockElement === canvas))
-      rotateView(body, event.movementX * 0.0024, -event.movementY * 0.0024)
+  window.addEventListener('pointerup',event=>{control?.pointerUp(event.button);if(event.button===0)dragging=false})
+  canvas.addEventListener('pointercancel',event=>{control?.pointerUp(event.button);dragging=false})
+  window.addEventListener('mousemove',event=>{
+    if(!body)return
+    context()
+    const delta=control.lookDelta(event.movementX,event.movementY,{dragging,locked:document.pointerLockElement===canvas})
+    if(delta)rotateView(body,delta.yaw,delta.pitch)
   })
   return {
+    get hardware(){return hardware()},
+    setRunning(value){running=value===true;if(!running)clear();else if(body)context()},
     get body() {
       return body
     },
@@ -83,9 +73,12 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
     get cameraImpact(){return contactCameraEnabled()?cameraContacts.sample():undefined},
     get interaction(){return interactions?.status},
     async prepare() { await prepareCharacters() },
-    enter(sim, field, profileId, saved = null, sectors=null) {
+    enter(sim, field, profileId, saved = null, sectors=null, document=null) {
       clear()
-      motion=studioMotion(movementProfile(profileId))
+      profile=validatePlayProfile(document?.playProfile)
+      const movement=movementProfile(profileId)
+      control=createStudioControlProfile(profile,{dashEnabled:!!movement.dash})
+      motion=studioMotion(movement)
       if(ownsPhysics)physics?.dispose()
       ownsPhysics=!sectors;residency=sectors?.residency
       physics = sectors?.physics??characterController(studioSpec, field, { splitSupport: false })
@@ -100,12 +93,15 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       // The outer strip is clear of authored objects, even in a crowded test.
       if (blocked(obstacles, body, body, body.r)) body.z = 31.5
       interactions?.dispose()
+      interactions=undefined
       interactions = studioInteractions(sim, {
         actor: () => body && ({ x: body.x, y: field.height(body.x,body.z) + body.y + .9,
           z: body.z, yaw: body.yaw }),
-        clearSegment: (from, to, id) => physics.clearSegment(from, to, id)
+        clearSegment: (from, to, id) => physics.clearSegment(from, to, id),
+        document,canReach:()=>body?.grounded===true&&Math.abs(body.y)<=.45
       })
       canvas.focus()
+      context()
       return restored
     },
     exit() {
@@ -113,14 +109,12 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       physics = residency = undefined;ownsPhysics=true
       clear()
       interactions?.dispose()
-      interactions = body = motion = undefined
+      interactions = body = motion = control = undefined
       if (document.pointerLockElement === canvas) document.exitPointerLock()
     },
     step(dt, sim, field, waterClock) {
       if (!body) return
-      const x = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
-      const z = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
-      const fast = keys.has('ShiftLeft') || keys.has('ShiftRight')
+      context()
       physics.sync(sim.colliders())
       if(residency&&!residency.ready(body,body,body.r))return
       // Only the actual physics port resolves movement. If the swept
@@ -129,14 +123,15 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
         const to={x:actor.x+(options.dx??actor.vx*interval),z:actor.z+(options.dz??actor.vz*interval)}
         return physics.step(actor,interval,residency.ready(actor,to,actor.r)?options:{...options,dx:0,dz:0,jump:false})
       }}:physics
+      const {x,z,fast,jump,use,dash}=control.consumeTick()
+      if(dash)motion.request(dash)
       cameraContacts.begin()
       motion.step(body,dt,{x,z,fast,jump},field,motionPhysics,(id,vx,vz)=>{
         sim.push(id,vx,vz)
         if(contactCameraEnabled())cameraContacts.contact(id,vx,vz,{x:body.x,y:field.height(body.x,body.z)+body.y,z:body.z,yaw:body.yaw,pitch:body.pitch,kind:'feet'})
       },waterClock)
       cameraContacts.end(dt,contactCameraEnabled())
-      interactions.step(usePending)
-      jump = usePending = false
+      interactions.step(use)
     },
   }
 }
