@@ -222,3 +222,29 @@ body {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+
+#fx-panel {
+  border-block: 1px solid #39464d;
+  margin: 0 0 12px;
+  padding: 9px 0;
+}
+#fx-panel summary {
+  cursor: pointer;
+  color: var(--gold);
+  font-size: 13px;
+  font-weight: 600;
+}
+#fx-panel[open] summary, #fx-panel .studio-actions { margin-bottom: 10px }
+#fx-panel label { min-width: 0 }
+#fx-extra { margin: 2px 0 10px }
+#fx-panel #fx-extra summary { font-size: 11px; color: #adcedd }
+#fx-panel input[type="color"] { padding: 2px; height: 30px }
+#fx-panel output {
+  display: block;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #a7e5ef;
+  font-variant-numeric: tabular-nums;
+}
+#fx-panel output:not(:empty) { margin: 6px 0 10px }
+#fx-panel #fx-status { color: var(--gold) }

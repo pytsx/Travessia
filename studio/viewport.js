@@ -8,6 +8,7 @@ import {
   humanCharacter,
 } from '@travessia/engine/humans'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
+import { vfxPreview } from './vfx/preview.js'
 import { changedTransform, projectTransform, snapSteps } from './transform.js'
 import { transformTestGeometry } from './transform-test.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -205,6 +206,8 @@ export function viewport(canvas, assets, onTransform = {}) {
   // this entire observer and its helper through the build-time constant.
   let testFrame = 0, testPreviews = 0
   if (typeof __TEST__ !== 'undefined' && __TEST__) {
+    // Keep pixel dimensions identical across A/B captures even on software GL.
+    if (new URLSearchParams(location.search).has('vfxProof')) display.adapt = undefined
     const geometry = transformTestGeometry(gizmo, cam, canvas)
     gizmo.addEventListener('objectChange', () => { if (drag) testPreviews++ })
     Object.defineProperty(window, '__studioTransformTest', { value: Object.freeze({
@@ -297,6 +300,11 @@ export function viewport(canvas, assets, onTransform = {}) {
     objects.add(root)
     visuals.set(e.id, { root, owned, animate, poseRig, wind })
   }
+  const vfx = onTransform.editor ? vfxPreview({
+    scene, canvas, gl, cam, particles: studioSpec.budgets.particles,
+    selection: () => visuals.get(selected)?.root,
+    height: () => worldField.height(0, 0),
+  }) : null
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
     if (!w || !h) return
@@ -328,6 +336,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       transformEnabled = enabled
       configureGizmo()
     },
+    vfx,
     transformGesture: () => gesture || !!drag,
     cancelTransform,
     beginPlayer(field, model = 'man') {
@@ -527,6 +536,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       projectiles.end()
       if (gizmo.enabled && !drag && entities.has(selected)) placeProxy(entities.get(selected))
       if (!player) orbit.update()
+      vfx?.draw(sim, time, !!player)
       if(outdoor)climateState=outdoor.update(time)
       else {climateState=undefined;updateSceneAtmosphere(scene,{time,heightOrigin:0})}
       if(windObjects){

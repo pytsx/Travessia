@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "seed": 31415,
+  "parameters": { "tint": "#36cbff", "radius": 0.13 },
+  "markers": [{ "id": "wake", "at": 0.08 }, { "id": "release", "at": 3.7 }],
+  "components": [
+    { "type": "sphere", "size": "$radius", "color": "#0087c4", "blend": "alpha", "duration": 3.85, "fadeIn": 0.12, "fadeOut": 0.18, "sizeCurve": [0.1, 1, 0.93, 1, 1.08, 0.98, 1, 0.75] },
+    { "type": "core", "color": "#cefaff", "size": 0.29, "opacity": 0.59, "duration": 3.85, "fadeIn": 0.13, "fadeOut": 0.19 },
+    { "type": "halo", "size": 0.74, "color": "$tint", "duration": 3.95, "fadeIn": 0.16, "fadeOut": 0.3, "opacity": 0.52, "sizeCurve": [0.6, 1, 0.85, 1.1, 0.94, 1, 0.9, 1.12, 0.6] },
+    { "type": "trail", "start": "wake", "duration": 3.7, "color": "$tint", "size": 0.143, "rate": 48, "life": 0.64, "opacity": 0.37, "fadeOut": 0.18 },
+    { "type": "trail", "start": "wake", "duration": 3.72, "color": "#c3fff8", "position": [0, 0.062, 0.018], "size": 0.048, "rate": 58, "life": 0.39, "opacity": 0.9, "fadeOut": 0.16 },
+    { "type": "particles", "start": "wake", "shape": "sphere", "radius": 0.14, "color": "#80ebff", "size": 0.043, "speed": 0.38, "spread": 3, "rate": 42, "life": 0.68, "duration": 3.68, "gravity": 0.22, "fadeOut": 0.2 },
+    { "type": "ring", "color": "$tint", "direction": [0.46, 0.96, -0.11], "size": 0.225, "width": 0.014, "segments": 40, "opacity": 0.49, "duration": 3.84, "fadeIn": 0.2, "fadeOut": 0.19, "sizeCurve": [0.6, 1, 1.08, 1, 0.97, 1, 0.75] },
+    { "type": "dissipate", "start": "release", "color": "$tint", "size": 0.064, "burst": 16, "duration": 0.08 }
+  ]
+}
