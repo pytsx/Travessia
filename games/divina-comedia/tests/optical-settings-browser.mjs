@@ -16,15 +16,18 @@ try{
       page.getByRole('checkbox',{name:'Desfoque de movimento da câmera (HDR)'})]
   }
   let [dof,motion]=await options()
-  assert.ok(await dof.isChecked()&&await motion.isChecked())
-  await dof.uncheck()
+  assert.equal(await dof.isChecked(),false);assert.ok(await motion.isChecked())
+  // Historical versions persisted their old automatic on value. This raw
+  // saved record must migrate to off even though it contains true.
+  await page.evaluate(()=>localStorage.setItem('comedia.settings',JSON.stringify({depthOfField:true,motionBlur:true,postprocessing:true,quality:0})))
+
   ;[dof,motion]=await options()
   assert.equal(await dof.isChecked(),false);assert.equal(await motion.isChecked(),true)
   await dof.check();await motion.uncheck()
   ;[dof,motion]=await options()
   assert.equal(await dof.isChecked(),true);assert.equal(await motion.isChecked(),false)
   await motion.check()
-  assert.deepEqual(await page.evaluate(()=>{const p=JSON.parse(localStorage.getItem('comedia.settings'));return [p.depthOfField,p.motionBlur]}),[true,true])
+  assert.deepEqual(await page.evaluate(()=>{const p=JSON.parse(localStorage.getItem('comedia.settings'));return [p.depthOfField,p.motionBlur,p.opticalFocusVersion]}),[true,true,2])
   assert.deepEqual(errors,[])
   console.log('Production HTML default and independent options reload PASS')
 }finally{await browser.close()}
