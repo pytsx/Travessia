@@ -98,7 +98,8 @@ export const observationFields = freeze({
   grounded: 'boolean',
   elapsed: 'number',
 })
-export const validId = (v) => typeof v === 'string' && new RegExp(id.pattern).test(v)
+const identifier = new RegExp(id.pattern)
+export const validId = (v) => typeof v === 'string' && identifier.test(v)
 export function check(ok, path) {
   if (!ok) throw new RangeError('behavior ' + path)
 }
@@ -151,7 +152,9 @@ function validate(schema, v, path) {
 function unique(ids, path) {
   check(new Set(ids).size === ids.length, path + ' duplicate')
 }
+const compiled = new WeakSet()
 export function compileBehavior(document) {
+  if (compiled.has(document)) return document
   validate(behaviorSchema, document, 'recipe')
   const recipe = JSON.parse(JSON.stringify(document))
   const { states, initial, transitions, inputs } = recipe
@@ -215,5 +218,7 @@ export function compileBehavior(document) {
     done.add(key)
   }
   ids.forEach(visit)
-  return freeze({ recipe, byId, outgoing })
+  const plan = freeze({ recipe, byId, outgoing, signature: JSON.stringify(recipe) })
+  compiled.add(plan)
+  return plan
 }

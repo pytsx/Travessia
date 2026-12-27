@@ -51,3 +51,117 @@ de execução e cancelamento já fornecida pelo compositor. Hierarquia fica
 para uma versão que demonstre necessidade de estados aninhados. Ciclos
 de patrulha com condição ou tempo são úteis. Ciclos imediatos sem guarda,
 destinos ausentes, estados inacessíveis e campos desconhecidos são erros.
+
+## API v1 e migração
+
+Importe compileBehavior, createBehavior, behaviorBatch, behaviorSchema,
+behaviorCommands, observationFields, behaviorActions e behaviorInputs de
+`@travessia/engine/behavior`. O adaptador opcional behaviorMovement vive em
+`@travessia/engine/behavior/navigation` para não carregar Recast em todo jogo.
+
+```js
+const plan = compileBehavior(json)
+const b = createBehavior(plan, {actor:'guard', visit:'east01', home:body, seed:205})
+const batch = behaviorBatch({budget:8})
+const move = behaviorMovement({actor:b.actor,visit:b.visit,body,controller,planner,index:0})
+// No sistema do createWorld, uma vez por tick, compartilhar planner e batch.
+planner.begin()
+const [i] = batch.step([{behavior:b,frame:{self:body,target,clear,events,inputs,capabilities}}])
+if(i) {
+  const result = move.step(i)
+  if(result.status !== 'running') b.feedback(i,result.status,result.reason)
+}
+```
+
+1. O schema exportado descreve tipos, limites e unidades. compileBehavior
+   aplica também as restrições de grafo, combinações de parâmetros e IDs.
+   Compartilhe o plano imutável entre atores. Cada instância tem memória
+   própria. Não envie entidades inteiras como fatos. Use IDs textuais
+   estáveis e exclusivos por nascimento, sem reutilizar handles físicos.
+2. Passe o lote em ordem estável. O host escolhe um candidato com id, x,
+   z e um callback de visibilidade. Use clearSegment com alturas físicas
+   ou a política autorizada do jogo. O scheduler limita amostras. Um
+   consumidor com #133 ativo fornece observation em vez de fazer outra
+   consulta. Origem temporal da observação em segundos da mesma visita.
+   events admite até 32 ocorrências já aceitas pelo host no tick, de
+   tipo sound, alert ou damage, com sourceId, position e radius opcional
+   em metros. Não reenfileire o mesmo evento. invalid expurga IDs.
+3. Cada transição exige todas as condições. Prioridade maior vence,
+   depois ID ascendente. from '*' exclui o próprio destino. hold é o
+   tempo mínimo no estado, after é a idade mínima para a aresta e
+   cooldown limita a próxima ativação da mesma aresta em ticks de 1/60 s.
+   Use limiares diferentes para entrada e saída. Fatos ausentes não
+   satisfazem ne. mode vale idle, track ou investigate. kind é a pista,
+   age mede segundos, distance mede metros, elapsed conta ticks.
+   Para clima e atributos, projete apenas os campos públicos necessários
+   com behaviorInputs. warning é um aviso booleano do host.
+4. rest, wait, alert e observe solicitam postura ou atenção. capabilities
+   ordena alternativas. patrol percorre points, explore escolhe metas em
+   region.min/max com seed. Use regiões transitáveis. return busca home.
+   search, approach e investigate usam a última evidência. follow, escort
+   e chase exigem visão vigente. radius define parada. avoid, retreat e
+   flee solicitam afastamento até distance. speed em m/s. abandon apaga
+   a memória local. Uma observação externa precisa ser invalidada na fonte.
+   Sem rota ou com bloqueio persistente, trate status rejected (no-route,
+   blocked ou lost) com outra aresta. deferred aguarda a cota. Não há
+   planejador tático de refúgios nem nova malha para obstáculo móvel.
+5. request exige capacidade conhecida do host. Instancie behaviorActions
+   por ator, passe seu interrupt a createBehavior. resolve escolhe plano,
+   input, facts e occupied confiáveis, nextEdge vem da sessão do compositor
+   e canInterrupt autoriza a troca. Chame apply uma vez por tick ativo,
+   repasse o resultado ao feedback da intenção corrente. O compositor
+   retém os canais e o host revalida cada marker. A operação pode usar
+   attributePort, jamais credenciais ou valores vindos da receita.
+   committed suspende propostas em favor do host. Uma ação encerrada não
+   redispara até uma nova entrada no estado. inspect mostra decisão,
+   motivo, posição lembrada e as últimas 32 mudanças.
+6. Pause o mundo para pausar tudo ou b.pause(true) para congelar a
+   decisão individual. Salve b.checkpoint() no unload, libere os
+   adaptadores e b.dispose(). Na mesma visita, passe checkpoint junto aos
+   parâmetros de criação e à origem home vigente. A idade congela fora da
+   região. Rebase com b.rebase(dx,dz) e move.invalidate() ao traduzir
+   coordenadas do mundo. O host restaura posição, relógio e dados de
+   navegação, ou consulta nova rota. Uma ação externa em andamento volta
+   cancelada. Checkpoints são dados privados do host, sem autorização para
+   efeitos. Morte, reinício, despawn e pool descartam a instância.
+7. Para migração, mantenha o caminho anterior como padrão, compare as
+   entradas por seed e tick, prove paridade dos fatos de jogo e só então
+   decida a adoção. Não serialize métodos ou o estado do controlador no
+   save da campanha.
+
+## Laboratório e medidas
+
+```sh
+node tools/behavior/build.mjs
+node tools/behavior/reopen.mjs
+node tools/behavior/build.mjs --proof
+node tools/behavior/proof.mjs --video
+node --expose-gc tools/behavior/bench.mjs
+```
+
+Defina CHROME_BIN para as verificações de navegador. A versão de uso é
+dist/Travessia-Comportamento.html. O teste instrumentado grava cinco ticks
+por quadro (12 quadros por segundo de simulação). patrol.json liga o
+commit revalidado de worldInteractions à audição. avoid.json liga a
+visão da raposa à fuga. Mesmo palco, sino e seed 205. A desliga somente a
+entrega do som e B ativa. O sinal é semântico, a página não toca áudio.
+Em 660 ticks, A fez 5 buscas e B fez 6, duas com desvio. B fez 9 raios
+visuais. Rota e ciclos dos rigs coincidiram nos 11 pontos de segundo
+inteiro testados a 30/60/144 Hz. Renderização fora da decisão.
+
+Amostra Node 24 local, 660 ticks, primeiros 60 fora dos percentis,
+mediana de três execuções por célula. Comparação de #133 + agentIntent
+com o plano compartilhado avoid, mesmo alvo, distribuição e oclusão
+Rapier, limite 64. Não mede renderização ou navegação no lote sintético.
+Heap é delta aproximado de criação com GC explícito, antes do aquecimento.
+A máquina também executava capturas de software. Resultados variam.
+
+| Atores | p50 ms por lote base → v1 | p95 ms base → v1 | µs/ator p50 v1 | Heap bytes base → v1 | Raios em ambos |
+|---|---|---|---|---|---|
+| 20 | 0,025 → 0,083 | 0,129 → 0,492 | 4,17 | 35.632 → 92.376 | 2.579 |
+| 100 | 0,087 → 0,317 | 0,501 → 2,410 | 3,17 | 196.416 → 464.600 | 12.053 |
+| 500 | 0,480 → 2,283 | 1,202 → 6,909 | 4,57 | 1.206.992 → 2.467.016 | 38.281 |
+
+O custo de decisão aumentou. Medir o orçamento do host antes de ativar
+multidões. Compilar individualmente havia custado cerca de 4,45 MB para
+500 atores. Não há meta ou estimativa de FPS de hardware.

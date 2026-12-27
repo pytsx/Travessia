@@ -27,9 +27,9 @@ function matches(edge, facts) {
 }
 // One fixed step per call. Host inputs are borrowed only during this call.
 export function createBehavior(document, { actor, visit, home, seed = 0, checkpoint, interrupt }) {
-  const { recipe, byId, outgoing } = compileBehavior(document)
+  const { recipe, byId, outgoing, signature } = compileBehavior(document)
   check(validId(actor) && validId(visit) && point(home) && count(seed) && seed <= 0xffffffff, 'binding')
-  const identity = { version: 1, actor, visit, seed, recipe: JSON.stringify(recipe) }
+  const identity = { version: 1, actor, visit, seed, recipe: signature }
   const brain = createAgentBrain(recipe.senses)
   let s = {
     tick: 0,
@@ -176,18 +176,21 @@ export function createBehavior(document, { actor, visit, home, seed = 0, checkpo
       log(reason)
     }
   }
-  function step({
-    self,
-    observation,
-    target,
-    clear,
-    sample = false,
-    events = [],
-    inputs = {},
-    capabilities = [],
-    invalid = [],
-    committed = false,
-  }) {
+  function step(
+    {
+      self,
+      observation,
+      target,
+      clear,
+      sample = false,
+      events = [],
+      inputs = {},
+      capabilities = [],
+      invalid = [],
+      committed = false,
+    },
+    grant = sample,
+  ) {
     available()
     if (s.paused) return null
     check(
@@ -222,7 +225,7 @@ export function createBehavior(document, { actor, visit, home, seed = 0, checkpo
         )
           brain.record(t, { kind: event.kind, sourceId: event.sourceId, position: event.position })
       }
-      if (sample && target && !observation && !invalid.includes(target.id)) {
+      if (grant && target && !observation && !invalid.includes(target.id)) {
         check(validId(target.id) && typeof clear === 'function', 'sight')
         brain.observe(t, self, target, { sourceId: target.id, clear: (a, b) => clear(a, b) === true })
       }
@@ -255,7 +258,7 @@ export function createBehavior(document, { actor, visit, home, seed = 0, checkpo
           )
           facts[k] = v
         }
-      s.cooldowns = s.cooldowns.filter(([, end]) => end > s.tick)
+      if (s.cooldowns.length) s.cooldowns = s.cooldowns.filter(([, end]) => end > s.tick)
       let transition = null
       if (!committed && elapsed >= (byId[s.state].hold ?? 0)) {
         const e = outgoing[s.state].find(
@@ -294,7 +297,7 @@ export function createBehavior(document, { actor, visit, home, seed = 0, checkpo
         o = idle()
       }
       const capability = a.capabilities?.find((k) => capabilities.includes(k)) ?? null
-      let goal = goalFor(a, self, o)
+      let goal = !committed && s.status === 'running' ? goalFor(a, self, o) : null
       if (mode === 'away' && goal && distance(self, o.point) >= a.distance) goal = copy(self)
       const needsGoal = ['live', 'memory', 'away'].includes(mode)
       if (committed || (needsGoal && !goal) || (a.capabilities && !capability)) {
@@ -405,7 +408,7 @@ export function behaviorBatch({ budget = 64 } = {}) {
       }
       const grants = scheduler.select((tick + 1) * fixedStep, requests)
       tick++
-      return rows.map(({ behavior: b, frame: f }) => b.step({ ...f, sample: grants.has(b.actor) }))
+      return rows.map(({ behavior: b, frame: f }) => b.step(f, grants.has(b.actor)))
     },
     stats: () => ({ ...scheduler.stats(), tick }),
   }
