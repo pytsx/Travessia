@@ -18,3 +18,7 @@ Real 256×256m relief field, 16 native navigation tiles, two real obstacle colli
 ## Next host integration
 
 Native Chromium proof through existing Display, shared outdoor/material, fixed engine loop and same resident physics; then real opt-in region-authoring and exported Studio host. Need global authored stable IDs and per-tile budgets, actual collider residency for props and dynamic boundaries, checkpoint/save with region source/asset identities, neutral input/camera and distinct route/nav availability. Extent256 cannot be achieved by only changing Studio 64m constants. Keep old documents and two-zone preview unchanged.
+
+### Actual offline Chromium proof
+
+`CHROME_BIN=<chromium> node tools/studio-world-sectors-browser.mjs` bundles a native fixture with the existing Display, outdoor materials, humanoid, followCamera, engine fixed-step loop, native KCC and Detour. Two trials reached the destination with identical movement/terrain/native-residency results above. The second trial sampled GL errors on every rendered frame and retained any nonzero error permanently: GL0, zero JS errors and HTTP(S) requests, all owned colliders/meshes disposed. 209 rendered frames, 112 attempted steps awaiting resident terrain; queue p95 3.70ms, max atomic 32.30ms, max slice 32.40ms, 32 over-budget slices, no >50ms. Software GL frame p95 199.9ms/max316.6ms. Fixture accelerates 16 real fixed ticks per rendered frame, so these observed software frame timings do **not** describe normal gameplay FPS. This remains a native engine proof, not a complete Studio document/runtime.
