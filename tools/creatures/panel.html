@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Travessia · Estudo de passada</title>
+<style>
+*{box-sizing:border-box}body{background:#111816;color:#f1f2e8;font:15px system-ui,sans-serif;margin:0}main{width:min(1190px,96%);margin:0 auto;padding:22px 0}
+header,aside,nav,section,label,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,aside,footer{justify-content:space-between}
+header{padding-bottom:18px}h1{font:normal clamp(24px,3vw,36px) Georgia,serif;letter-spacing:-.035em;margin:4px 0 0}small,legend{color:#bdce98;letter-spacing:.16em;font:600 11px ui-monospace,monospace}
+header span,footer,details{color:#b2c1b8;font-size:13px}button,select{padding:10px 15px;background:#25312d;border:1px solid #405148;color:inherit;border-radius:8px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:#cceda2}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #dbeea7}#play{background:#d5edaa;color:#132116;min-width:102px;font-weight:600}
+figure{margin:0;border-radius:14px;overflow:hidden;position:relative;background:#1f2d27}canvas{display:block;width:100%;height:auto;aspect-ratio:16/9}
+aside{background:linear-gradient(transparent,#101c19c9);position:absolute;bottom:0;width:100%;padding:36px 22px 17px;font-variant-numeric:tabular-nums}strong{font-size:21px;letter-spacing:-.02em}
+nav{margin-top:17px}section{padding:17px 0 19px;gap:24px;border-bottom:1px solid #36453f}input{accent-color:#d1ed9d}label{gap:7px}footer{margin-top:15px}details{margin-top:18px}pre{white-space:pre-wrap}summary{cursor:pointer}
+@media(max-width:720px){aside{position:relative;padding:11px 13px;background:#293830;font-size:13px}button,select{padding:9px;font-size:14px}strong{font-size:17px}section{gap:12px}main{padding:12px 0}}
+</style></head>
+<body><main>
+<header><div><small>TRAVESSIA &nbsp; / &nbsp; LABORATÓRIO DE ANIMAÇÃO</small><h1>Raposa-vermelha · Estudo de passada</h1></div>
+<span>Quadrúpede &nbsp; / &nbsp; Câmera fixa</span></header>
+<figure><canvas aria-label="Raposa em uma clareira, vista de uma câmera fixa"></canvas>
+<aside><strong id="mode">Preparando a cena…</strong><span id="meters"></span></aside></figure>
+<nav><button id="play">Pausar</button><button id="step">+1 quadro</button><button id="cancel">Cancelar movimento</button><button id="reset">Reiniciar</button>
+<label>Ensaio <select id="trial"><option value="all">Ciclo completo</option><option value="walk">Passo</option><option value="back">Marcha à ré</option><option value="trot">Trote</option><option value="run">Corrida</option><option value="turn">Giro</option><option value="rest">Descanso</option></select></label></nav>
+<section>
+<label>Terreno <select id="grade"><option value="0">Plano</option><option value="0.18">Subida 18%</option><option value="-0.18">Descida 18%</option></select></label>
+<label>Reprodução <select id="rate"><option value="1">1×</option><option value=".5">0,5×</option><option value=".25">0,25×</option></select></label>
+<label><input type="checkbox" id="feet">Ver apoios</label>
+<label>Olhar <input type="range" id="look" min="-1" max="1" value="0" step=".02"></label>
+<button id="balance">Testar equilíbrio</button>
+</section>
+<footer><span>Geometria e movimento originais · 21 articulações</span><span id="stats"></span></footer>
+<details><summary>Créditos e licenças</summary><pre><!-- LICENSE --></pre></details>
+</main><script>/* BUNDLE */</script></body></html>
