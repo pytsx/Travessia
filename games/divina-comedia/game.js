@@ -21,7 +21,9 @@ export const gameSpec = defineGame({
   apiVersion: 1, id: 'divina-comedia',
   world: {
     generator: 'terrain', size: [112, 112], margin: 16, resolution: 192, seed: 234890,
-    ...landscapes[0], weather: 'auto',
+    // One authored day lasts 30 minutes of simulation in every chapter.
+    // Weather fronts and combat keep their independent real-time clocks.
+    ...landscapes[0], weather: 'auto', daySeconds: 1800,
     water: { components: [[1.3, 0.86, 2, 0.052], [2.8, -0.82, 2.6, 0.023], [-0.45, 1.58, 1.94, 0.027]],
       sharpness: 0.18, current: [0.52, 0.04] },
   },
