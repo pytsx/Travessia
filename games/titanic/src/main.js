@@ -58,7 +58,7 @@ function play(fresh = false, training = false) {
   status = 'play'
   canvas.style.cursor = 'none'
   capture(canvas)
-  sound.start()
+  sound.start(game)
 }
 function panel(next) {
   if (next === 'menu') {
@@ -71,7 +71,7 @@ function panel(next) {
   look.reset()
   if (document.pointerLockElement === canvas) document.exitPointerLock()
   canvas.style.cursor = ''
-  sound.ctx?.suspend()
+  sound.suspend(game)
   $('panel').hidden = false
   $('hud').hidden = true
   const ended = next !== 'pause' && next !== 'menu'
@@ -326,9 +326,10 @@ mount({
         if (prev !== game.people) monitor.event('resgatados', game.people)
         sound.update(game.time, game.boat.speed)
         sound.weather?.(game.climate.state)
+        sound.observe(game)
         monitor.mark('áudio')
         if (prev !== game.people || hp !== game.integrity) {
-          sound.bell(hp !== game.integrity)
+          sound.bell(hp !== game.integrity,game)
           pad.pulse(hp !== game.integrity ? 0.9 : 0.4, 160)
         }
         if (game.state !== 'play') {
@@ -357,8 +358,7 @@ mount({
   dispose() {
     game.physics.dispose()
     sea.dispose()
-    sound.space?.dispose()
-    sound.ctx?.close()
+    sound.dispose()
     look.dispose()
   },
 })

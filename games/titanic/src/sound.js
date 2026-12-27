@@ -1,9 +1,23 @@
 import { gameSpec } from '../game.js'
 import { obstacles } from './voyage.js'
-import { spatialAudio, blocked, weatherAudio } from '@travessia/engine'
+import { spatialAudio, createAudioCues, blocked, weatherAudio } from '@travessia/engine'
+// The existing game-owned buffers and settings: no new music, sound
+// source, synthesis or mix change. Semantic names are the host contract.
+export function seaAudioCues(space,{noise,signal}){
+  const cue=(asset,category,priority,options,anchor='world')=>({asset,category,priority,options,anchor})
+  return createAudioCues(space,{
+    surf:cue(()=>noise,'ambience',0,{level:.42,loop:true,cutoff:550}),
+    signal:cue(()=>signal,'signal',2,{reference:16}),
+    splash:cue(()=>noise,'effects',1,{level:.26,cutoff:2400,duration:.17}),
+    impactSplash:cue(()=>noise,'effects',2,{level:.75,cutoff:2400,duration:.17}),
+    thunder:cue(()=>noise,'ambience',1,{level:3,reference:50,cutoff:112}),
+    rescueBell:cue(()=>signal,'signal',3,{rate:1,duration:1.5,level:1},'listener'),
+    impactBell:cue(()=>signal,'signal',3,{rate:.11,duration:.2,level:1.6},'listener')
+  },{limit:gameSpec.budgets.voices})
+}
 // Filtered wind, engine and signal bell. No remote files.
 export class Sound {
-  start() {
+  start(g) {
     if (!this.ctx) {
       const ctx = (this.ctx = new AudioContext())
       this.mix = ctx.createGain()
@@ -24,6 +38,7 @@ export class Sound {
         const t = i / ctx.sampleRate
         samples[i] = 0.36 * Math.exp(-4 * t) * (Math.sin(3694 * t) + 0.5 * Math.sin(7420 * t))
       }
+      if(this.space)this.cues=seaAudioCues(this.space,{noise:this.noise,signal:this.signal})
       const wind = ctx.createBufferSource()
       wind.buffer = buffer
       wind.loop = true
@@ -37,66 +52,75 @@ export class Sound {
       this.motor.connect(this.volume).connect(this.mix)
       this.motor.start()
     }
+    if(g)this.bindWorld(g)
+    this.cues?.suspend(false)
     this.ctx.resume().catch(() => {})
   }
-  listen(g, cam) {
-    const space = this.space
-    if (!space || this.muted) return
-    if (this.world !== g) {
-      space.clear()
-      this.world = g
-      this.target = null
-      this.rolling = false
-      this.splash = -Infinity
+  bindWorld(g) {
+    if (!this.cues || this.world === g) return
+    this.cues.reset()
+    this.world=g
+    this.target=null
+    this.rolling=false
+    this.splash=-Infinity
+    this.serial=0
+  }
+  listen(g,cam) {
+    const space=this.space,cues=this.cues
+    if(!space||!cues)return
+    this.bindWorld(g)
+    cues.mute(!!this.muted)
+    space.setListener(cam,.025)
+    const b=g.boat,bow={x:b.x+2.7*Math.sin(b.yaw),z:b.z-2.7*Math.cos(b.yaw),y:0}
+    const surf=cues.loop({cue:'surf',emitter:'boat',at:g.time,position:bow})
+    if(surf.id!==undefined)this.surf=surf.id
+    if(this.target!==g.target||g.time>=this.nextBell){
+      const targetId=t=>'target:'+String(t.id??'support')
+      if(this.target&&this.target!==g.target)cues.stopEmitter(targetId(this.target))
+      this.target=g.target;this.nextBell=g.time+5
+      cues.emit({id:'signal:'+ ++this.serial,cue:'signal',emitter:targetId(g.target),at:g.time,position:g.target})
     }
-    space.setListener(cam, 0.025)
-    const b = g.boat,
-      bow = { x: b.x + 2.7 * Math.sin(b.yaw), z: b.z - 2.7 * Math.cos(b.yaw), y: 0 }
-    if (!space.setSource(this.surf, bow))
-      this.surf = space.play(this.noise, { position: bow, level: 0.42, loop: true, cutoff: 550 })
-    if (this.target !== g.target || g.time >= this.nextBell) {
-      this.target = g.target
-      this.nextBell = g.time + 5
-      space.play(this.signal, { position: g.target, reference: 16 })
+    this.observe(g)
+  }
+  observe(g){
+    const cues=this.cues;if(!cues)return
+    this.bindWorld(g);cues.mute(!!this.muted)
+    const b=g.boat
+    // A real physics event uses the simulation timestamp, never render count.
+    // Muted events are consumed as well, so no stale splash on unmute.
+    if(g.lastSplash>this.splash){
+      this.splash=g.lastSplash
+      cues.emit({id:'splash:'+g.lastSplash,cue:g.lastImpact===g.lastSplash?'impactSplash':'splash',
+        emitter:'boat',at:g.lastSplash,position:g.spray,material:'water'})
     }
-    if (g.lastSplash > this.splash) {
-      this.splash = g.lastSplash
-      space.play(this.noise, {
-        position: g.spray,
-        level: g.lastImpact === g.lastSplash ? 0.75 : 0.26,
-        cutoff: 2400,
-        duration: 0.17,
-      })
+    const thunder=g.climate.state.thunder
+    if(thunder>.05&&!this.rolling){
+      this.rolling=true
+      cues.emit({id:'thunder:'+ ++this.serial,cue:'thunder',emitter:'storm',at:g.time,
+        position:{x:b.x+33,y:24,z:b.z-36}})
     }
-    const thunder = g.climate.state.thunder
-    if (thunder > 0.05 && !this.rolling) {
-      this.rolling = true
-      space.play(this.noise, {
-        position: { x: b.x + 33, y: 24, z: b.z - 36 },
-        level: 3,
-        reference: 50,
-        cutoff: 112,
-      })
-    }
-    if (thunder < 0.01) this.rolling = false
+    if(thunder<.01)this.rolling=false
   }
   update(t, speed) {
-    this.space?.mute(!!this.muted)
+    if(this.cues){
+      if(this.wasMuted&&!this.muted)this.target=null // current signal, not a stale event
+      this.wasMuted=!!this.muted
+      this.cues.mute(this.wasMuted)
+    }else this.space?.mute(!!this.muted)
     if (!this.ctx) return
     this.mix.gain.value = this.muted ? 0 : 0.32
     this.motor.frequency.value = 37 + Math.abs(speed) * 4
     this.filter.frequency.value = 300 + 90 * Math.sin(t * 1.24) + Math.abs(speed) * 42
   }
-  bell(low) {
-    if (!this.ctx || this.muted) return
-    if (this.space) {
-      this.space.play(this.signal, {
-        rate: low ? 0.11 : 1,
-        duration: low ? 0.2 : 1.5,
-        level: low ? 1.6 : 1,
-      })
+  bell(low,g=this.world) {
+    if(!this.ctx)return
+    if(this.cues&&g){
+      this.bindWorld(g)
+      this.cues.emit({id:'bell:'+Number(low)+':'+g.time+':'+g.people+':'+g.integrity,
+        cue:low?'impactBell':'rescueBell',emitter:'rescue',at:g.time})
       return
     }
+    if(this.muted)return
     const ctx = this.ctx,
       now = ctx.currentTime
     for (const f of low ? [60, 71] : [588, 1181]) {
@@ -110,4 +134,6 @@ export class Sound {
       o.stop(now + 1.75)
     }
   }
+  suspend(g){if(g)this.bindWorld(g);this.cues?.suspend(true);this.ctx?.suspend()}
+  dispose(){this.cues?.dispose();this.space?.dispose();this.ctx?.close();this.world=this.target=null}
 }
