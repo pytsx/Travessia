@@ -26,7 +26,18 @@ try {
   const seed=234896
   await page.evaluate(data=>{void lab.begin(data)},{...fresh('Corpo',true),chapter:0,seeds:{0:seed}})
   await page.waitForFunction(()=>lab.game?.i===0&&lab.game.mode==='play'&&document.querySelector('#loading').hidden)
-  if(live) {
+  if(process.argv.includes('--motion')){
+    const result=await page.evaluate(()=>window.reviewSocial({x:13.5,z:14.5,yaw:Math.PI}))
+    for(const f of result.frames){
+      await writeFile(dir+'/'+f.style+'-'+f.tick+'.jpg',Buffer.from(f.image.split(',')[1],'base64'))
+      delete f.image
+    }
+    console.log(result.frames)
+    await writeFile(dir+'/social.json',JSON.stringify({seed,...result},null,2))
+    assert.deepEqual(errors,[])
+    assert.deepEqual(result.before,result.after)
+    assert.ok(result.grounded && result.frames.length===8 && result.frames.every(s=>s.feet===2&&s.margin>.02))
+  }else if(live) {
     const route=await page.evaluate(()=>{
       const g=lab.game,cast=lab.view.cast,p=g.p,hero=cast.hero
       Object.assign(p,{x:13.5,z:14.5,yaw:Math.PI,y:0,vy:0,grounded:true,support:0,moving:0})

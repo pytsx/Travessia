@@ -129,3 +129,13 @@ test('a higher priority wave can retain seated lower body and an independently a
   }
   assert.ok(world(a.b.pelvis).distanceTo(support.position)<.03)
 })
+
+test('observed scores leave external equipment, occupied arms and airborne presentation to the original sampler',()=>{
+  for(const options of [{occupied:['l']},{occupied:['r']},{toolPose:()=>{}},{flying:true,grounded:false},{presentPose:()=>{}},{dead:true}]){
+    const a=setup('man'),b=setup('man')
+    const score={version:'1.0.0',steps:[{action:'point',side:'r'}]}
+    a.pose(dt,idle,compileBodyRecipe(score),.58,options)
+    b.pose(dt,idle,compileBodyRecipe({...score,style:'observed'}),.58,options)
+    match(a.b,b.b,Object.keys(a.b))
+  }
+})
