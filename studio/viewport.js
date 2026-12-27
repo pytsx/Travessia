@@ -281,7 +281,6 @@ export function viewport(canvas, assets, onTransform = {}) {
   new ResizeObserver(resize).observe(canvas)
 
   return {
-    vfx,
     resetEnvironment(seed) { outdoor?.reset(seed); outdoor?.invalidate() },
     async prepareActor() {
       if (!actorData) actorData = await actors()
@@ -294,6 +293,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       transformEnabled = enabled
       configureGizmo()
     },
+    vfx,
     transformGesture: () => gesture || !!drag,
     cancelTransform,
     beginPlayer(field, model = 'man') {
@@ -470,9 +470,9 @@ export function viewport(canvas, assets, onTransform = {}) {
       projectiles.end()
       if (gizmo.enabled && !drag && entities.has(selected)) placeProxy(entities.get(selected))
       if (!player) orbit.update()
+      vfx?.draw(sim, time, !!player)
       if(outdoor)climateState=outdoor.update(time)
       else {climateState=undefined;updateSceneAtmosphere(scene,{time,heightOrigin:0})}
-      vfx?.draw(sim, time, !!player)
       display.present(scene)
       if (typeof __TEST__ !== 'undefined' && __TEST__) testFrame++
     },
