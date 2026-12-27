@@ -103,7 +103,15 @@
       "curve": "smooth",
       "speed": 1,
       "fadeIn": 0.35,
-      "fadeOut": 0.35
+      "fadeOut": 0.35,
+      "mask": [
+        "index",
+        "middle-1",
+        "middle-2",
+        "ring",
+        "pinky",
+        "thumb"
+      ]
     },
     {
       "id": "afastar",
