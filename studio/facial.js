@@ -167,7 +167,7 @@ export function facialPanel(builtGame) {
   }
   document.addEventListener('visibilitychange',()=>{ if(document.hidden && panel.open) stop(true) })
   $('close').onclick = () => panel.close()
-  document.getElementById('studio-facial').onclick = guarded(async()=>{
+  const openPanel = guarded(async()=>{
     const current = ++revision
     panel.showModal()
     status('Carregando os dois modelos…')
@@ -178,6 +178,7 @@ export function facialPanel(builtGame) {
     last = performance.now()
     frame = requestAnimationFrame(tick)
   })
+  document.getElementById('studio-facial').onclick=openPanel
   $('model').onchange = $('profile').onchange = guarded(update)
   $('center').onclick = () => { $('angle').value = 0; invalidate() }
   $('layer').onchange = guarded(()=>{
@@ -245,4 +246,5 @@ export function facialPanel(builtGame) {
     status('Receita aberta.')
   })
   fill()
+  return openPanel
 }

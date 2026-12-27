@@ -14,6 +14,9 @@ if(games.includes('divina-comedia')){
 // still execute on every successful full suite.
 if (games.includes('divina-comedia') && games.includes('titanic')) {
   execFileSync(process.execPath, ['tools/build-studio.mjs', '--test'], { stdio: 'inherit' })
+  process.env.STUDIO_WORKSPACE_TARGET='dist/test-workspace.html'
+  await import('../studio/workspace/browser.mjs')
+  delete process.env.STUDIO_WORKSPACE_TARGET
   await import('./studio-transform-browser.mjs')
   await import('./studio-facial-browser.mjs')
   await import('./studio-glb-browser.mjs')

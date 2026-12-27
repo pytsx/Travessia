@@ -1,25 +1,24 @@
 # Travessia Studio · revisão do espaço de edição
 
-Prova B opcional para avaliação de Henrique. A [auditoria #221](https://github.com/pytsx/Travessia/pull/221) parte da mesma base 5b7058d. As duas revisões são independentes. Nada neste diretório entra nos builds padrão. Não migrar ou retirar telas compartilhadas antes da autorização do integrador.
+Workspace padrão aprovado, integrado pela porta nativa do Lab. A [auditoria #221](https://github.com/pytsx/Travessia/pull/221) descreve a base histórica 5b7058d. O build padrão de produção abre diretamente este editor; o menu antigo não é uma rota ou opção de edição. Os editores especializados continuam acessíveis pelo workspace. A fixture instrumentada do Lab existe somente para os testes nativos internos.
 
 ## Executar na raiz
 
 ```sh
 npm ci
 npm run build
-node studio/workspace/build.mjs
-node --test studio/workspace/model.test.mjs
+node --test tests/studio-workspace-port.test.mjs studio/workspace/model.test.mjs
 CHROME_BIN=/caminho/do/chromium node studio/workspace/browser.mjs
 ```
 
-Abra `dist/workspace.html` no Chrome com WebGL 2. A primeira preparação do Studio exige o modelo de voz validado da Divina. A execução do HTML pronto é local. A versão de teste usa `node tools/build.mjs --test`, `node tools/build-studio.mjs --test` e `node studio/workspace/build.mjs --test`. A prova automatizada espera o HTML de produção sem exemplos.
+Abra `dist/studio.html` no Chrome com WebGL 2. A primeira preparação do Studio exige o modelo de voz validado da Divina. A execução do HTML pronto é local. O build de teste gera `dist/test-studio.html` (fixture nativa instrumentada) e `dist/test-workspace.html` (mesmo host com workspace). A prova automatizada usa `dist/studio.html` sem exemplos por padrão; a suíte completa testa também o shell instrumentado.
 
-Opcionalmente, passe caminhos de mundos neutros v1 depois do comando de build da prova. O primeiro abre automaticamente pelo importador original e os outros ficam em **Projeto**. O arquivo gerado contém esses mundos e seus modelos. Mantenha a cópia privada. O comando sem argumentos inicia vazio. Não embuta saves, campanhas ou dados privados no Git.
+Opcionalmente, execute `node studio/workspace/build.mjs caminho.json` para gerar `dist/workspace.html` com exemplos privados. O empacotador usa o mesmo shell do build padrão. O primeiro abre automaticamente pelo importador original e os outros ficam em **Projeto**. O arquivo gerado contém esses mundos e seus modelos. Mantenha a cópia privada. O comando sem argumentos inicia vazio. Não embuta saves, campanhas ou dados privados no Git.
 
 ## Roteiro de revisão
 
 1. **Projeto → Abrir mundo** lê o JSON do Lab. **Novo mundo** passa o documento vazio do host pelo mesmo importador. **Cenas dos jogos** abre o editor próprio de campanha e Titanic. A aba Laboratório 3D retorna à proposta.
-2. Em **Mundo** configure relevo, ponto inicial e ambiente. O perfil avançado tem rascunho e botão Aplicar. O seletor legado fica oculto quando o perfil está ativo. A prévia do vale não fornece ponte física nem água de rio. Para bacia rasa use Exterior sem vale. Nos controles imediatos, concluir o campo pode regenerar terreno e simulação.
+2. Em **Mundo** configure relevo, ponto inicial e ambiente. O perfil avançado tem rascunho e botão Aplicar. O seletor legado fica oculto quando o perfil está ativo. O perfil de rio pode ativar ponte física e visual e água nativa; sem receita, continua leito somente. Para bacia rasa use Exterior sem vale. Nos controles imediatos, concluir o campo pode regenerar terreno e simulação.
 3. Abra **Conteúdo** ou **+**, escolha o tipo e clique no solo. O encaixe de posicionamento no solo pertence ao host. Os símbolos distinguem tipos, sem miniaturas renderizadas. Os favoritos são locais. O importador aceita modelos incorporados. O importador ainda não fornece uma lista para reinstanciar os GLBs em memória.
 4. Clique no objeto ou busque por nome, grupo ou #id. Use setas, Enter, duplo clique ou **F**. Os grupos organizam a leitura. Não implicam parentesco. No inspetor ajuste X, altura, Z, rotação em Y e escala uniforme. **W/E/R** trocam os eixos. O ímã controla os passos originais no espaço global. Desmarcar limpa a seleção. **Delete** pede confirmação. O host rejeita remoções referenciadas. **Ctrl+Z** e **Ctrl+Shift+Z** navegam no histórico fora de campos.
 5. **Jogar** entra no mundo. Pause ou continue no topo. **Parar** ou **Esc** sai e reinicia a simulação para recuperar autoria. Na simulação de física sem jogador, use **Parar** para voltar ao instante zero. A prévia do ator é cancelável e separada. **Animação** abre os editores atuais. Gestos tem sua linha do tempo. Corpo abre em outra aba. Efeitos opera na prévia local. Nenhuma dessas receitas é anexada automaticamente ao mundo.
@@ -30,8 +29,8 @@ Opcionalmente, passe caminhos de mundos neutros v1 depois do comando de build da
 
 | Módulo | Responsabilidade |
 | --- | --- |
-| build.mjs | Requer o artefato pronto. Confere dependências, injeta script e CSS ao fim do body, fora do runtime e do head publicados. Não faz substituição no código do host. |
-| adapter.js e model.js | Projeção da seleção original, eventos e leitura de estado. A escolha do objeto e todas as mudanças passam pelo Lab. |
+| bundle.mjs / build.mjs | O build normal inclui o shell separado no fim do body, fora do runtime e head publicados. O empacotador opcional só anexa exemplos privados, nunca monta outro editor. |
+| adapter.js e model.js | Consumo da porta nativa imutável do Lab e preferências locais. A escolha do objeto e todas as mudanças passam pelo Lab. |
 | panels.js, content.js e icons.js | Controles nativos realocados uma vez após inicialização. Componentes de painel, botões, lista agrupada, buscas, gaveta, ícones desenhados para a ferramenta. |
 | shell.js e layout.js | Integração, foco, diálogos, atalhos, aviso de erro, layout e armazenamento. A chave travessia.workspace.ui.v1 contém só dimensões, recolhimento e favoritos. |
 
@@ -39,9 +38,9 @@ A paleta de shell.css usa fundo #16181c, painéis #1c1f24, texto #e3e6eb, secund
 
 A proposta não agenda frames. A lista reage às transações da seleção e mantém seus nós quando só muda o item atual. A leitura periódica usa a métrica textual já produzida pelo host. Sem novo renderer, simulação, editor de receitas, dependência, fonte remota ou CDN. A ponte DOM depende dos ids, labels e mensagens desta revisão. Substituí-la por sinais tipados de seleção, disponibilidade, identidade de assets e transporte quando a integração for liberada. Não expor ações, atributos, PBR ou arquitetura como componentes até existirem portas de persistência e execução.
 
-O workflow normal de PR não verifica este artefato. Executar a prova separadamente. A aprovação visual, a revisão de acessibilidade assistiva e a suíte completa de regressões dos jogos permanecem critérios para a migração.
+O workflow completo executa a prova do workspace real e mantém as provas nativas detalhadas do host. O workflow padrão de Divina não executa a suíte Studio completa; a validação do HTML real continua obrigatória antes da integração.
 
-### Fase C — porta nativa (candidata)
+### Fase C — porta nativa
 A proposta agora recebe `lab-panel.workspacePort` v1 após `workspace-ready`
 do Lab. `snapshot()` devolve valores clonados e congelados, inclusive seleção,
 identidade de entidades e assets, revisão, catálogo, transportes, limites,
@@ -54,10 +53,5 @@ assets ou cria outro documento, histórico ou renderizador. Não existe no
 runtime publicado. O painel nativo de rio e ponte fica no grupo Mundo e seu
 diagnóstico no Console.
 
-Candidata ainda não substitui o editor padrão. A fase D depende de prova real
-do navegador para carregar, alterar, recusar edição inválida, desfazer/refazer,
-jogar, pausar, retornar, exportar, reabrir offline e preservar receitas do host.
-Depois, o build padrão passa a montar exatamente este layout após a captura do
-template publicado; o caminho publicado entra exclusivamente pelo Lab, sem
-montar workspace. Os controles especializados podem conservar seus nós e
-listeners, sem expor o antigo menu de ferramentas como outro editor.
+### Fase D — editor padrão
+O HTML de produção monta exatamente este layout após a captura do template publicado. O caminho publicado entra exclusivamente pelo Lab, sem shell ou porta de workspace. Os controles especializados conservam seus nós e listeners; as rotas de cenas, mãos e rosto são chamadas pela API nativa do host. A prova real usa controles visíveis para edição, histórico, rio, 64/256, transporte e VFX/rosto/mãos/corpo/cenas; verifica o documento antes e depois e reabre o HTML exportado offline. O menu antigo permanece somente na fixture nativa e no template de execução publicado, não como alternativa do editor padrão.

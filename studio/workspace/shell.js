@@ -15,13 +15,15 @@ const keys=[
   ['Delete','Pedir exclusão'],['Setas','Navegar na lista ou ajustar o divisor focado'],
   ['WASD / V / E','No jogo, mover, trocar câmera e interagir']
 ]
-function mount(port){
+function mount(port,routes){
+  if(routes?.version!==1)throw Error('Rotas do workspace indisponíveis.')
   const panel=lab('panel')
   const root=document.createElement('div')
   root.id='ws'
   const api=host(port)
   panel.append(root)
   panels(root,snapSteps)
+  document.body.classList.remove('ws-boot')
   document.body.classList.add('ws-ready')
   const ui=layout(root),modal=$('ws-modal'),body=$('ws-modal-body')
   let wasPlaying=false,wasPosing=false,loading=false,previousId='',lastField,returnFocus
@@ -43,9 +45,9 @@ function mount(port){
   }))
   $('ws-file').onclick=()=>dialog('Projeto',[],true)
   $('ws-projects').addEventListener('click',e=>{if(e.target.closest('button'))modal.close()},true)
-  $('ws-games').onclick=()=>$('studio-scenes').click()
-  $('ws-face').onclick=()=>$('studio-facial').click()
-  $('ws-hands').onclick=()=>$('studio-hands').click()
+  $('ws-games').onclick=routes.scenes
+  $('ws-face').onclick=routes.face
+  $('ws-hands').onclick=routes.hands
   $('ws-fx').onclick=()=>{
     ui.select('inspector')
     $('fx-panel').open=true
@@ -249,7 +251,8 @@ function mount(port){
 function start(){
   const panel=lab('panel')
   if(!panel||new URLSearchParams(location.search).get('view')==='body'||$('travessia-world'))return
-  const ready=()=>{if(panel.workspacePort)mount(panel.workspacePort)}
+  document.body.classList.add('ws-boot')
+  const ready=()=>{if(panel.workspacePort)mount(panel.workspacePort,panel.workspaceRoutes)}
   if(panel.workspacePort)ready()
   else panel.addEventListener('workspace-ready',()=>queueMicrotask(()=>queueMicrotask(ready)),{once:true})
 }

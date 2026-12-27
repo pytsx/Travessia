@@ -1,4 +1,6 @@
-/* Scope changes to the mounted editor. No styles enter the exported head. */
+/* Scope changes to the sole editor. No styles enter the exported head. */
+body.ws-boot:has(#lab-panel:not([hidden])) #studio-bar,
+body.ws-boot #lab-tools {display:none}
 body.ws-ready:has(#lab-panel:not([hidden])) {overflow:hidden}
 body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 .ws-ready #lab-tools,.ws-ready #lab-panel>.studio-bottom {display:none}
