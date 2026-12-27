@@ -9,7 +9,7 @@ const mix=(a,b,t)=>a+(b-a)*t
 
 // A policy on top of the same joint motors, active only for the opted-in
 // protective anatomy. Use anatomical responsibilities, not bone names.
-export function contactResponse(r,parts,basis,dt,scale,gravity){
+export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
   const guard=r.protection
   const root=parts[0],chest=parts.find(p=>p.s.id===guard.counterpart)
   const weight=parts.reduce((w,p)=>w+p.s.mass,0)*gravity
@@ -78,6 +78,11 @@ export function contactResponse(r,parts,basis,dt,scale,gravity){
     if(current==='rising'){rise(f,height);return}
     if(!loss&&(f.margin<-.115*scale||f.tilt>.36||current==='falling'))loss=true
     if(!loss)return
+    for(const p of groups.palm){
+      const closing=-p.body.linvel().y
+      const floor=closing>0&&!p.loaded&&land<0?surfaces.sample(p.body.translation(),Math.min(10,p.radius+closing*guard.latency),.05*scale):null
+      p.arrival=floor?(floor.gap-p.radius)/closing:Infinity
+    }
     if(touch<0&&(support.has('palm')||support.has('elbow')))touch=age
     if(land<0&&(support.has('root')||support.has('trunk')||support.has('head')))land=age
     const yieldAt=touch<0?guard.timeout:Math.min(guard.timeout,touch)
@@ -194,13 +199,21 @@ export function contactResponse(r,parts,basis,dt,scale,gravity){
       if(arms&&b){
         let target=mix(joint(b.start),joint(b.yieldTo),bend)
         if(direction<-.35)target=a==='shoulder'?(i===0 ? .66:i===2?p.sign*.38:0):0
-        else if(Math.abs(lateral)>.4)target=a==='shoulder'?(i===0?-.76:i===2?p.sign*.98:0):0
+        else if(Math.abs(lateral)>.4)target=a==='shoulder'?(i===0?-.76:i===2?p.sign*.55:0):0
         if(direction>.5&&a==='shoulder'&&i===0)target=mix(-1.32,-.64,bend)
         if(a==='elbow'&&direction<.5)target=.45
         aim=mix(value,target,recruit)
         stiff=mix(k,b.stiffness,recruit)*(1-.57*bend)
         damp=b.damping*(1+.7*bend)
         budget=b.torque
+        if(a==='palm'&&!p.loaded&&land<0){
+          // Increase wrist damping only within one reflex interval of
+          // the surface directly under the hand.
+          const arrival=p.arrival??Infinity
+          const brace=p.parent.loaded?1-bend:smooth(1-arrival/guard.latency)
+          damp+=brace*3
+          budget=Math.min(j.torque,budget*(1+2*brace))
+        }
         if(direction>.5&&a==='elbow'&&touch>=0){
           // Extensor co-contraction takes the first load, then releases it.
           const load=1-bend

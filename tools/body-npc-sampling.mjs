@@ -65,6 +65,15 @@ function run(terrain,referenceOnly,options={}){
         pads:new Set(pads.map(c=>c.id)).size,margin:f?.base.margin==null?null:mm(f.margin??f.base.margin),
         penetration:mm(f?.penetration??0),self:mm(f?.self?.after.max??0),gap:mm(f?.gap??0),
         effort:round(Math.max(0,...(f?.joints??[]).map(j=>j.effort)))}
+      const contacts=(f?.contacts??[]).filter(c=>c.planted??(c.signed<=.002))
+      row.contacts=[...new Set(contacts.map(c=>c.id))]
+      row.stage=f?.control?.stage
+      row.assistNm=f?.control?.assistNm??0
+      row.spin=round(f?.spin??0)
+      row.deepest=f?.deepest?.a
+      row.k=f?.joints?.filter(j=>j.role).map(j=>[j.id,round(j.stiffness),round(j.damping)])
+      row.centerMm=f?.center.toArray().map(mm)
+      row.solesMm=feet.map(p=>p.toArray().map(mm))
       rows.push(row)
       priorFeet=feet;previous=root;prior=owner;prevHead=head
     }
@@ -83,11 +92,35 @@ function run(terrain,referenceOnly,options={}){
       maxReturnDelta:Math.max(0,...rows.filter(r=>r.phase==='handoff').map(r=>r.delta)),
       peakGap:max(rows,'gap'),peakEffort:max(rows,'effort'),transferred,events:model.state.impacts,returns:model.state.returns}
     if(!referenceOnly){
+      const first=id=>rows.find(r=>r.owner==='rapier'&&r.contacts.includes(id))?.i??null
+      const worst=rows.find(r=>r.penetration===report.peakContact)
+      const rise=rows.filter(r=>r.phase==='rising')
+      Object.assign(report,{
+        firstContact:{leftHand:first('hand_l'),rightHand:first('hand_r'),head:first('neck_01')},
+        deepest:[worst.i,worst.deepest],peakSpin:max(rows,'spin'),maxSelf:max(rows,'self'),
+        airTicksDuringRise:rise.filter(r=>!r.contacts.length).length,
+        minFoot:Math.min(...rows.map(r=>Math.min(r.l,r.r))),
+        phaseChanges:rows.flatMap((r,i)=>i&&r.phase===rows[i-1].phase?[]:[[r.i,r.phase]]),
+      })
+      if(rows.some(r=>r.stage))Object.assign(report,{peakAssistNm:max(rows,'assistNm'),
+        stages:rows.flatMap((r,i)=>!r.stage||r.stage===rows[i-1]?.stage?[]:[[r.i,r.stage]])})
       assert.equal(report.events,1)
       assert.equal(report.returns,1)
       assert.ok(transferred!==null&&transferred<.01)
       assert.ok(report.peakEffort<=161.501&&report.peakGap<10)
       assert.ok(report.peakContact<50)
+      if(report.stages){
+        assert.ok(report.peakContact<20&&report.peakSpin<25&&report.peakGap<3)
+        assert.ok(report.minHead>=0&&report.peakAssistNm<270&&report.maxReturnDelta<5)
+        assert.ok(report.minFoot>=-18)
+        if(spec.npc.direction==='right')assert.ok(report.minFoot>=-8)
+        if(route)assert.ok(report.walk.minSole>=0&&report.walk.maxFootDelta<75)
+        if(spec.npc.strength===100&&spec.npc.direction==='forward'){
+          const {leftHand,rightHand,head}=report.firstContact
+          assert.ok(leftHand!==null&&rightHand!==null&&(head==null||Math.max(leftHand,rightHand)<head))
+        }
+        assert.equal(report.airTicksDuringRise,0)
+      }
       if(route){
         assert.equal(report.walk.within12,120)
         assert.equal(report.walk.planted,120)

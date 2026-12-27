@@ -74,8 +74,19 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
       }
       // A sole needs a finite pressure patch. A ball under a loaded
       // ankle permits rolling even with static friction.
+      let soleRotation
+      if(pad){
+        const normal=vec(pad.normal).transformDirection(bone.matrixWorld).applyQuaternion(inv)
+        soleRotation=Q().setFromUnitVectors(up,normal)
+        if(r.recovery?.contactTransfer){
+          // A normal alone loses the toe-out angle of the original foot.
+          const direction=V().subVectors(b,a).applyQuaternion(inv).projectOnPlane(normal).normalize()
+          const local=direction.applyQuaternion(soleRotation.clone().invert())
+          soleRotation.multiply(Q().setFromAxisAngle(up,Math.atan2(local.x,local.z)))
+        }
+      }
       const shape=pad?R.ColliderDesc.cuboid(pad.radius*scale,radius,(pad.halfLength??pad.radius*1.65)*scale)
-        .setRotation(Q().setFromUnitVectors(up,vec(pad.normal).transformDirection(bone.matrixWorld).applyQuaternion(inv))):desc
+        .setRotation(soleRotation):desc
       shape.setFriction(s.friction).setRestitution(0).setCollisionGroups((2<<16)|3)
         .setActiveHooks(R.ActiveHooks.FILTER_CONTACT_PAIRS)
       if(s.inertia)shape.setMassProperties(s.mass,vec(s.com),vec(s.inertia),Q())
@@ -98,6 +109,11 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
       const parent=p.parent=byId.get(s.parent)
       const j=s.joint
       p.axis=vec(j.axis)
+      if(pad && r.recovery?.contactTransfer){
+        // Hinge perpendicular to the shank and the foot at acquisition.
+        const hinge=V().subVectors(parent.a,a).cross(V().subVectors(b,a)).applyQuaternion(inv)
+        if(hinge.lengthSq()>1e-6)p.axis.copy(hinge.normalize().multiplyScalar(hinge.dot(p.axis)<0?-1:1))
+      }
       // A two-link flexion joint starts at its measured bend, not at
       // artificial zero. Its hinge is perpendicular to the sampled plane.
       const chain=r.supports.find(d=>d.bones[1]===s.from)
@@ -553,7 +569,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
     const api={drive,finish,release,impact,intent,get frame(){return frame}}
     try {
       for(const s of r.segments)build(s)
-      if(r.recovery?.contactTransfer)response=contactResponse(r,parts,basis,world.timestep,scale,Math.abs(world.gravity.y))
+      if(r.recovery?.contactTransfer)response=contactResponse(r,parts,basis,world.timestep,scale,Math.abs(world.gravity.y),surfaces)
       if(r.recovery){
         const soles=parts.filter(p=>p.pad).map(p=>p.center.y-p.s.radius*scale)
         height=parts[0].center.y-Math.min(...soles)
