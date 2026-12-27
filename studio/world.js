@@ -1,3 +1,4 @@
+import { studioActorOutfits } from './wardrobe-catalog.js'
 import { combatEffects, defineGame, generateWorld } from '@travessia/engine'
 import { validateEnvironment } from './environment.js'
 import { rigidStep, rigidWorld } from '@travessia/engine/rigid-bodies'
@@ -93,6 +94,7 @@ export function validate(doc) {
       typeof e.solid !== 'boolean' ||
       (e.model !== undefined && (e.kind !== 'actor' || !['man', 'woman'].includes(e.model))) ||
       (e.action !== undefined && (e.kind !== 'actor' || !actorSpec.actions.includes(e.action))) ||
+      (e.outfit !== undefined && (e.kind !== 'actor' || typeof e.outfit !== 'string' || !Object.hasOwn(studioActorOutfits,e.outfit))) ||
       (e.dynamic !== undefined && (e.kind !== 'block' || typeof e.dynamic !== 'boolean')) ||
       (e.wind !== undefined && (e.kind !== 'glb' || typeof e.wind !== 'boolean')) ||
       (e.kind === 'glb' && (typeof e.asset !== 'string' || !/^glb-\d+$/.test(e.asset)))

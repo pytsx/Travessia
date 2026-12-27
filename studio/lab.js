@@ -1,3 +1,4 @@
+import { actorOutfit, studioActorOutfits } from './wardrobe-catalog.js'
 import { environmentValues } from './environment.js'
 import { createReleaseLatch } from '@travessia/engine'
 import { createPosePreview, previewPoseProgress } from './pose-preview.js'
@@ -172,6 +173,7 @@ export async function laboratory(published) {
     if (entity?.kind === 'actor') {
       $('actor-model').value = entity.model ?? (entity.id % 2 ? 'man' : 'woman')
       $('actor-action').value = entity.action ?? 'idle'
+      $('actor-outfit').value = actorOutfit(entity)
     }
     $('yaw').disabled = entity?.kind === 'platform'
     $('dynamic-field').hidden = entity?.kind !== 'block'
@@ -402,7 +404,8 @@ export async function laboratory(published) {
   window.addEventListener('keyup',e=>previewHeld.release(e.code))
   window.addEventListener('blur',()=>{if(active&&posePreview.blocked)endPosePreview(true);previewHeld.clear()})
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&posePreview.blocked){endPosePreview(true);previewHeld.clear()}})
-  for (const key of ['model', 'action']) {
+  for(const [id,label] of Object.entries(studioActorOutfits))$('actor-outfit').add(new Option(label,id))
+  for (const key of ['model', 'action', 'outfit']) {
     const input = $('actor-' + key)
     input.onchange = () => safely(() => change(world => {
       world.entities.find(e => e.id === selected)[key] = input.value

@@ -1,4 +1,6 @@
 import {setStudioVisibility} from './scene-transition.js'
+import { actorOutfit, studioActorArchetype } from './wardrobe-catalog.js'
+import { applyStudioOutfit } from './wardrobe.js'
 import { ActorPool, releasePresentationResources, retainedPresentationResources } from '@travessia/engine'
 import * as T from '@travessia/engine/three'
 import { Display, streakBatch, followCamera, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
@@ -116,7 +118,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   }
 
   let actorDisposals=0
-  const actorKey=e=>(e.model??(e.id%2?'man':'woman'))+':'+e.scale
+  const actorKey=studioActorArchetype
   const actorPool=new ActorPool({
     identity:e=>e.id,archetype:actorKey,
     bind:(visual,e,lease)=>visual.bind(e,lease),
@@ -230,7 +232,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     }) })
   }
   if(typeof __TEST__!=='undefined'&&__TEST__){
-    Object.defineProperty(canvas,'__studioActorPoolTest',{value:()=>({stats:actorPool.stats(),disposedResources:actorDisposals,actors:[...visuals].filter(([,v])=>v.bind).map(([id,v])=>({id,uuid:v.root.uuid,x:entities.get(id).x,action:entities.get(id).action,model:entities.get(id).model}))})})
+    Object.defineProperty(canvas,'__studioActorPoolTest',{value:()=>({stats:actorPool.stats(),disposedResources:actorDisposals,actors:[...visuals].filter(([,v])=>v.bind).map(([id,v])=>({id,uuid:v.root.uuid,x:entities.get(id).x,action:entities.get(id).action,model:entities.get(id).model,outfit:actorOutfit(entities.get(id)),panel:v.root.getObjectByName('Studio utility vest')?.geometry.attributes.position.count??0,socket:v.root.getObjectByName('Studio utility clip')?.parent.name??null}))})})
     Object.defineProperty(canvas,'__studioEnvironmentTest',{value:()=>({
       outdoor:!!outdoor, hdr:display.postprocessing,
       material:terrain.material.type, sky:!!scene.getObjectByName('Sky'),
@@ -262,6 +264,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       const model = e.model ?? (e.id % 2 ? 'man' : 'woman')
       const rig=humanCharacter(root,actorData,actorSpec,{model})
       dressed(rig,owned,false,rig.source)
+      applyStudioOutfit(rig,owned,actorOutfit(e),model)
       const face=rig.face({owned})
       let current=e,previous=0,bound=false
       const pose=rig.motion({floor:(x,z)=>worldField.height(x,z)+current.y,scale:e.scale,clock:e.id*.37})
