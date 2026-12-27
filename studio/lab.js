@@ -1,3 +1,4 @@
+import {mountPlayProfilePanel} from './play-profile-panel.js'
 import {mountStudioAudioPanel} from './audio-panel-ui.js'
 import {studioAudioBindings} from './audio-panel.js'
 import {studioAudioHost} from './audio-host.js'
@@ -81,6 +82,11 @@ export async function laboratory(published) {
     leave: leavePlayer,
     camera: () => view.turnCamera(),
   })
+  const playProfilePanel=mountPlayProfilePanel($('play-profile-mount'),{
+    document:()=>edits.document,edit:fn=>change(fn),hardware:()=>player.hardware,
+    canEdit:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
+  })
+  globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',playProfilePanel.syncHardware)
   const audio=studioAudioHost({
     listener:()=>({pose:view.audioListener(),time:time??0}),
     blocked:(a,b)=>sim&&!sim.clearSegment(a,b)
@@ -187,7 +193,7 @@ export async function laboratory(published) {
       await Promise.all([view.prepareActor(), player.prepare()])
       if (!active) return
       pending = undefined
-      view.beginPlayer(field, $('mannequin').value)
+      view.beginPlayer(field, $('mannequin').value,doc.playProfile)
       const profileId=doc.movementProfile??defaultMovementProfile
       const preview=!isSectorWorld(doc)&&$('transition-preview').checked
       const sandbox=preview&&$('transition-checkpoint').checked?studioSessionCheckpoint(doc,assets):null
@@ -243,6 +249,7 @@ export async function laboratory(published) {
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
+    playProfilePanel.sync()
   }
   // Every async operation enters the same edit interlock before its first
   // await. Cancel a live preview, hide the gizmo and restore it only when the
@@ -334,6 +341,7 @@ export async function laboratory(published) {
   }
   function setRunning(run) {
     running = run
+    player.setRunning(run)
     audio.suspend(!run)
     accumulator = 0
     $('run').textContent = running ? 'Pausar' : 'Executar'
@@ -503,7 +511,7 @@ export async function laboratory(published) {
         cancelled:String(interaction.cancelled),lastTarget:String(interaction.lastTarget??''),
         x:String(interaction.position?.x??''),z:String(interaction.position?.z??'')})
     }
-    view.draw(sim, time, player.body,player.cameraImpact)
+    view.draw(sim, time, player.body,player.cameraImpact,player.hardware)
     audio.update(view.audioListener(),time)
     const sectors=view.sectorTerrain
     if(sectors){const st=sectors.stats;$('world-sectors').value=`${st.render} setores visuais · ${st.physics} colisores de terreno · ${sectors.backlog} pendentes`;if(sectors.failed)status(sectors.failed.error.message,true)}else $('world-sectors').value=''
@@ -787,6 +795,7 @@ export async function laboratory(published) {
       for (const e of world.entities) if (e.kind === 'glb') e.asset = incoming.get(e.asset).id
       delete draft.model
       delete draft.movementProfile
+      delete draft.playProfile
       delete draft.environment
       delete draft.water
       delete draft.navigation
