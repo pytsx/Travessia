@@ -9,6 +9,7 @@
     "./credits": "./credits.mjs",
     "./humans": "./src/humans.js",
     "./body-catalog": "./src/body-catalog.js",
+    "./body-actions": "./src/body-actions.js",
     "./garments": "./src/garments.js",
     "./scene": "./src/scene.js",
     "./character-controller": "./src/character-controller.js",
