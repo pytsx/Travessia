@@ -23,10 +23,11 @@ export function validateWorld(spec) {
   if (spec.margin != null && (!Number.isFinite(spec.margin) || spec.margin < 0)) throw new RangeError('Invalid margin')
   if (spec.valley != null) {
     const { variant = 0, amplitude, radius, grade = 0, ridges = 'none', crossingOffset = 17,
-      pathEnd = 43, start = 42, end = -43, frozen = false } = spec.valley
+      pathEnd = 43, start = 42, end = -43, frozen = false, ridgeRoundness = 0 } = spec.valley
     if (!spec.water || spec.generator !== 'terrain' || !Number.isInteger(variant) || typeof frozen !== 'boolean' ||
         ![radius, amplitude, grade, crossingOffset, pathEnd, start, end].every(Number.isFinite) ||
-        radius <= 0 || amplitude < 0 || !['none', 'rings', 'waves', 'radial'].includes(ridges))
+        radius <= 0 || amplitude < 0 || !Number.isFinite(ridgeRoundness) || ridgeRoundness < 0 || ridgeRoundness > .25 ||
+        !['none', 'rings', 'waves', 'radial'].includes(ridges))
       throw new RangeError('Invalid river valley')
   }
   if (spec.districts) {
