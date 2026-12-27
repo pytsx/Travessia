@@ -18,7 +18,7 @@ const specs=[
   ['angle','Semiângulo de visão (°)','observer','halfAngle',.1*DEG,180,1,DEG],
   ['memory','Memória (s)','observer','memory',0,10,.25,1]
 ]
-export function mountNavigationPanel(container,{document:readDocument,edit,ports,observe,show,clear}){
+export function mountNavigationPanel(container,{document:readDocument,edit,ports,observe,show,clear,canEdit=()=>true,canCalculate=()=>true,onReport=()=>{}}){
   if(!container?.ownerDocument||![readDocument,edit,ports,observe,show,clear].every(f=>typeof f==='function'))throw TypeError('Invalid Studio navigation UI ports')
   const dom=container.ownerDocument
   function node(tag,text){const n=dom.createElement(tag);if(text)n.textContent=text;return n}
@@ -50,13 +50,14 @@ export function mountNavigationPanel(container,{document:readDocument,edit,ports
       for(const k of ['distance','direct','points','blocked','queries','staticSolids'])delete output.dataset[k]
       output.value=({disabled:'Diagnóstico desativado.',preparing:'Preparando malha de navegação…',unreachable:'Nenhuma rota completa.',invalidated:'Calcule a rota após editar o mundo.',error:result.message})[result.state]??''
     }
+    onReport(output.value,memory.value,result.state)
   }
   const panel=navigationPanel({read:()=>({config:readDocument().navigation,ports:ports()}),show,clear,report})
   function sync(){
     const config=readDocument().navigation
     enabled.checked=!!config;fieldset.disabled=!config
     const data=config??defaultNavigationProbe
-    for(const [id,,group,key,,,,weight] of specs)inputs.get(id).value=String(data[group][key]*weight)
+    for(const [id,,group,key,,,,weight] of specs)inputs.get(id).value=String(weight===DEG?Number((data[group][key]*weight).toFixed(2)):data[group][key])
     sample.disabled=!panel.ready
   }
   function invalidate(){
@@ -67,6 +68,7 @@ export function mountNavigationPanel(container,{document:readDocument,edit,ports
   }
   function commit(config){
     try{
+      if(!canEdit())throw Error('Finalize a operação atual antes de editar a rota.')
       if(config!==undefined)validateNavigationProbe(config)
       edit(doc=>{if(config===undefined)delete doc.navigation;else doc.navigation=structuredClone(config)})
       invalidate()
@@ -80,8 +82,11 @@ export function mountNavigationPanel(container,{document:readDocument,edit,ports
     config[group][key]=inputs.get(id).valueAsNumber/weight
     commit(config)
   }
-  calculate.onclick=()=>panel.calculate()
-  sample.onclick=()=>{
+  calculate.onclick=()=>{
+    if(!canCalculate())return report({state:'error',message:'Pause a simulação e finalize a edição antes de calcular.'})
+    panel.calculate()
+  }
+  function observeCurrent(){
     try{
       const {time,self,target}=observe(),result=panel.sample(time,self,target)
       if(!result)return
@@ -89,8 +94,11 @@ export function mountNavigationPanel(container,{document:readDocument,edit,ports
       memory.dataset.mode=result.mode
       if(result.point){memory.dataset.point=JSON.stringify(result.point);memory.value=label+' · X '+result.point.x.toFixed(2)+' / Z '+result.point.z.toFixed(2)}
       else {delete memory.dataset.point;memory.value=label}
+      onReport(output.value,memory.value,output.dataset.state)
+      return result
     }catch(error){report({state:'error',message:error.message})}
   }
+  sample.onclick=observeCurrent
   sync()
-  return {element:details,sync,invalidate,dispose(){panel.dispose();details.remove()}}
+  return {element:details,sync,invalidate,calculate:panel.calculate,observe:observeCurrent,get ready(){return panel.ready},dispose(){panel.dispose();details.remove()}}
 }

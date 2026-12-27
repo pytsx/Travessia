@@ -1,6 +1,10 @@
-import { castDisc, combatEffects, defineGame, generateWorld } from '@travessia/engine'
-import { validateEnvironment } from './environment.js'
+import { validateNavigationProbe } from './navigation.js'
+import { studioActorOutfits } from './wardrobe-catalog.js'
+import { combatEffects, defineGame, generateWorld, shallowBasin } from '@travessia/engine'
+import { validateEnvironment, environmentValues, studioClimate } from './environment.js'
+import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import { rigidStep, rigidWorld } from '@travessia/engine/rigid-bodies'
+import { projectileRuntime } from '@travessia/engine/projectiles'
 
 export const extent = 32
 // Profiles are authored data, not abilities from any registered game.
@@ -32,6 +36,9 @@ export const studioSpec = defineGame({
   }}},
   actions: ['idle', 'walk', 'run', 'talk', 'interact', 'pickup', 'push', 'sit-idle', 'dance'],
   combat:projectileContact,
+  projectiles:{lab:{speed:[1,250],lifetime:5,clock:'elapsed',gravity:[0,9.81],group:'neutral',
+    sweeps:[{id:'body',radius:.09}],extent,
+    surface:{clearance:.09,partsPerCell:2,refinements:7,maxParts:256}}},
   camera: { distance: 4.65, response: 8, fov: 60, shoulder: 0.64 },
   visuals: { far: 180, exposure: 1, quality: 1, fog:{color:0x172733,near:43,far:105,layer:{height:65,variation:.06,frequency:.035,strength:.65}} },
   assets: { standard: { kind: 'outfit', coat: 0x386586, trousers: 0x313746, skin: 0xbf9277, shoes: 0x211f23 } },
@@ -48,6 +55,7 @@ export const kinds = {
   platform: 'Plataforma com fundação',
   actor: 'Humano articulado',
   glb: 'Modelo GLB',
+  vegetation: 'Vegetação / rocha',
 }
 export const blank = () => ({
   version: 1,
@@ -58,9 +66,23 @@ export const blank = () => ({
   amplitude: 3,
   entities: [],
 })
+export const defaultBasin=Object.freeze({x:0,z:2,size:8,depth:.32,currentX:.4,currentZ:0})
+function validateBasinDocument(doc){
+  if(doc.water===undefined)return
+  const w=doc.water
+  if(environmentValues(doc).mode!=='outdoor'||!w||typeof w!=='object'||Array.isArray(w)||
+    Object.keys(w).length!==6||Object.keys(w).some(k=>!Object.hasOwn(defaultBasin,k))||
+    !Object.values(w).every(Number.isFinite)||w.size<4||w.size>16||w.size%1!==0||
+    w.depth<.1||w.depth>.5||Math.hypot(w.currentX,w.currentZ)>1||
+    Math.abs(w.x)+w.size/2>30||Math.abs(w.z)+w.size/2>30||
+    (w.x-w.size/2)*2%1!==0||(w.z-w.size/2)*2%1!==0)
+    throw Error('Água inválida. Use uma bacia rasa alinhada no exterior (4–16 m).')
+}
 const number = (n, min, max) => typeof n === 'number' && n >= min && n <= max
 export function validate(doc) {
   validateEnvironment(doc?.environment)
+  if(doc?.navigation!==undefined)validateNavigationProbe(doc.navigation,extent)
+  validateBasinDocument(doc??{})
   if (
     doc?.version !== 1 ||
     doc.world !== 'travessia-studio' ||
@@ -89,13 +111,16 @@ export function validate(doc) {
       typeof e.solid !== 'boolean' ||
       (e.model !== undefined && (e.kind !== 'actor' || !['man', 'woman'].includes(e.model))) ||
       (e.action !== undefined && (e.kind !== 'actor' || !actorSpec.actions.includes(e.action))) ||
+      (e.outfit !== undefined && (e.kind !== 'actor' || typeof e.outfit !== 'string' || !Object.hasOwn(studioActorOutfits,e.outfit))) ||
       (e.dynamic !== undefined && (e.kind !== 'block' || typeof e.dynamic !== 'boolean')) ||
       (e.wind !== undefined && (e.kind !== 'glb' || typeof e.wind !== 'boolean')) ||
-      (e.kind === 'glb' && (typeof e.asset !== 'string' || !/^glb-\d+$/.test(e.asset)))
+      (e.kind === 'glb' && (typeof e.asset !== 'string' || !/^glb-\d+$/.test(e.asset))) ||
+      (e.kind === 'vegetation' && (typeof e.asset!=='string'||!Object.hasOwn(vegetationCatalogue,e.asset)||e.solid))
     )
       throw Error('Objeto inválido. Confira posição, escala, rotação e colisão.')
     ids.add(e.id)
   }
+  if(doc.water!==undefined)makeWorld(doc) // reject actual deep/breached terrain before history commit
   return doc
 }
 
@@ -107,6 +132,9 @@ export function makeWorld(doc) {
       { amplitude: doc.amplitude * 0.2, frequency: 0.19 },
     ],
   })
+  const water=doc.water?shallowBasin(field,{x:doc.water.x,z:doc.water.z,width:doc.water.size,depth:doc.water.depth,
+    current:[doc.water.currentX,doc.water.currentZ],components:[[.38,.21,1.8,.015],[.54,-.3,1.34,.009]],sharpness:.12}):undefined
+  if(water)field.shallowWater=water
   const foundations = new Map()
   const levels = doc.entities
     .filter((e) => e.kind === 'platform')
@@ -115,29 +143,8 @@ export function makeWorld(doc) {
     const width = 2 * e.scale
     foundations.set(e.id, field.foundation(e.x, e.z, width, width, level))
   }
-  return { field, foundations }
-}
-
-function terrainImpact(field, start, end, limit) {
-  const dx = end.x - start.x,
-    dy = end.y - start.y,
-    dz = end.z - start.z
-  const point = (t) => ({ x: start.x + dx * t, y: start.y + dy * t, z: start.z + dz * t })
-  const solid = ({ x, y, z }) => y <= field.height(x, z) + 0.09
-  if (solid(start)) return point(0)
-  const parts = Math.max(1, Math.ceil((2 * limit * Math.hypot(dx, dz)) / field.step))
-  for (let i = 1; i <= parts; i++) {
-    let far = (i * limit) / parts
-    if (!solid(point(far))) continue
-    let near = ((i - 1) * limit) / parts
-    for (let pass = 0; pass < 7; pass++) {
-      const middle = (near + far) * 0.5
-      if (solid(point(middle))) far = middle
-      else near = middle
-    }
-    return point(far)
-  }
-  return null
+  water?.seal()
+  return { field, foundations, water, climate:studioClimate(doc,studioSpec) }
 }
 
 // A new Play/reset simulation copies authored transforms into one Rapier
@@ -173,6 +180,7 @@ export function simulate(doc, { field, foundations }, assets) {
   const shots = [], impacts = []
   let hits = 0, contacts = 0, lastHit = '', time = 0
   const groundContact=Object.freeze({}),shotActions=new WeakMap()
+  const projectiles=projectileRuntime(studioSpec.projectiles)
   const effects=combatEffects(studioSpec.combat,{
     physicalImpulse:(item,x,z)=>item.dynamic===true && physics.impulse(item.entity.id,x,z),
     onContact:(contact,{point})=>{
@@ -200,25 +208,36 @@ export function simulate(doc, { field, foundations }, assets) {
     const targets = [...bodies.values()].filter(item => item.entity.solid).map(item => ({
       ...position(item), r: item.r, item,
     }))
+    const pass=projectiles.beginPass()
     for (let i = shots.length - 1; i >= 0; i--) {
       const shot = shots[i]
-      shot.vy -= shot.acceleration * dt
-      const end = { x: shot.x + shot.vx * dt, y: shot.y + shot.vy * dt, z: shot.z + shot.vz * dt }
-      const hit = castDisc(shot, end, targets, 0.09, target => ({
-        min: target.y - 0.09, max: target.y + target.item.height + 0.09,
-      }))
-      const groundHit = terrainImpact(field, shot, end, hit?.fraction ?? 1)
+      const frame=projectiles.begin(shot,'lab',dt,pass)
+      if(!frame){shots.splice(i,1);continue}
+      const {hit,terrain:groundHit}=projectiles.sweep(frame,{body:{targets,slab:target=>({
+        min:target.y-.09,max:target.y+target.item.height+.09
+      })}},{surface:field})
       if (hit || groundHit) {
-        const item = groundHit ? groundContact : hit.body.item
-        shotActions.get(shot).hit(item,time,{x:shot.vx*.12,z:shot.vz*.12},{point:groundHit??hit})
+        const terminal=projectiles.finish(frame,'consume',{reason:groundHit?'ground':'body',contact:true})
+        const item=terminal.group==='surface'?groundContact:terminal.target.item
+        shotActions.get(terminal.projectile).hit(item,time,{x:shot.vx*.12,z:shot.vz*.12},
+          {point:groundHit??hit,projectileContact:terminal})
+        shots.splice(i,1)
+      }else{
+        // Lab contact precedes age/extent: collision commits no pose/age.
+        const expired=projectiles.advanceClock(frame)
+        if(expired||projectiles.outside(frame)){
+          projectiles.finish(frame,'consume',{reason:expired?'expired':'extent'})
+          shots.splice(i,1)
+        }else{
+          projectiles.commitPosition(frame)
+          projectiles.finish(frame,'continue')
+        }
       }
-      if (hit || groundHit || (shot.age += dt) > 5 || Math.abs(end.x) > extent || Math.abs(end.z) > extent)
-        shots.splice(i, 1)
-      else Object.assign(shot, end)
     }
   }
   return {
     shots, impacts, positions,
+    clearSegment:physics.clearSegment,
     colliders() {
       live()
       return [...bodies.values()].filter(({ entity }) => entity.solid).map(item => {
@@ -285,6 +304,7 @@ export function simulate(doc, { field, foundations }, assets) {
       if(![shot.x,shot.y,shot.z,shot.vx,shot.vy,shot.vz,acceleration].every(Number.isFinite)||
         Math.hypot(shot.vx*.12,shot.vz*.12)>max+1e-9)throw new RangeError('Projétil inválido.')
       // One bounded action per actual launch, using the existing fixed clock.
+      projectiles.launch('lab',shot)
       shotActions.set(shot,effects.begin('projectile-contact',time,shot))
       shots.push(shot)
     },

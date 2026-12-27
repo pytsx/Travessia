@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
+import {createRankFrameReceipts} from './rank-frame-receipts.mjs'
 
 /** Invoke from the existing real free-mode browser journey, after the
  * current chapter is ready and before other duel/view tests. The only
@@ -12,20 +13,14 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
   await page.waitForFunction(wanted=>lab.view.outside===wanted&&!lab.rankQueued,third)
   const prefix=(third?'3p-to-1p-':'1p-to-1p-')+id+'-'
   const binding='__rankFrame_'+(third?'three':'one')+'_'+id
-  // The capture binding acknowledges the actual presented framebuffer. On
-  // software GL an additional Playwright RAF poll can miss the completed
-  // sample at its deadline even though the page already captured it.
-  const received=new Set(),waiters=new Map()
-  const awaitFrame=name=>received.has(name)?Promise.resolve():new Promise((resolve,reject)=>{
-    const timeout=setTimeout(()=>{waiters.delete(name);reject(Error('rank preview stalled before '+name))},30000)
-    waiters.set(name,()=>{clearTimeout(timeout);resolve()})
-  })
+  const names=['01-lift','02-formation','03-ready','04-land','05-release-world','06-resumed','07-rank2-gameplay']
+  const receipts=createRankFrameReceipts(id,names)
   await page.exposeFunction(binding,(name,png)=>{
     assert.match(png,/^data:image\/png;base64,/);assert.ok(png.length>8000,'nonempty rendered scene capture')
     writeFileSync(join(out,prefix+name+'.png'),Buffer.from(png.split(',')[1],'base64'))
-    received.add(name);waiters.get(name)?.();waiters.delete(name)
+    receipts.recordWrite(name)
   })
-  const stageLog=m=>{if(m.text().startsWith('rank-preview-stage:'))console.log(m.text())}
+  const stageLog=m=>{if(receipts.observe(m.text()))console.log(m.text())}
   page.on('console',stageLog)
   const setup=await page.evaluate(({id,binding})=>{
     const g=lab.game,p=g.p
@@ -140,7 +135,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
   const frozenKeys=['time','visualAge','hp','mana','x','y','z','shots','warnings','targetHp','victimHp','kills','targetTimers','shotState','cooldown','castRank','spells','dash','energy','charge','rank','events','saves','camera','nativeOverlayCamera','third']
   try{
     await page.mouse.click(430,260)
-    await awaitFrame('01-lift')
+    await receipts.waitForStage('01-lift')
     // Real trusted movement/double-tap, jump, attack and charge while rank
     // is active. Leave W and right mouse held through the actual reveal.
     // Queue trusted browser input in protocol order without one expensive
@@ -161,12 +156,13 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
       key('w','rawKeyDown');mouse('right','mousePressed')
       await Promise.all(pending)
     }finally{await cdp.detach()}
-    for(const name of ['02-formation','03-ready','04-land','05-release-world','06-resumed'])await awaitFrame(name)
+    for(const name of ['02-formation','03-ready','04-land','05-release-world','06-resumed'])await receipts.waitForStage(name)
     const captured=await page.evaluate(()=>__rankProof.captures)
     assert.deepEqual(captured.map(c=>c.name),['01-lift','02-formation','03-ready','04-land','05-release-world','06-resumed'])
     // Each real framebuffer was saved immediately through the browser binding;
     // await all writes before accepting the visual proof.
     await page.evaluate(()=>Promise.all(__rankProof.writes))
+    receipts.assertWritten(names.slice(0,6))
     const [lift,formation,hands,land,reveal,resumed]=captured.map(c=>c.state)
     assert.equal(lift.rank,2);assert.equal(lift.castRank,1);assert.equal(lift.castSublevel,3);assert.equal(lift.previewRank,2);assert.equal(lift.previewSublevel,1);assert.equal(lift.clicks,1);assert.equal(lift.spells,setup.spells+1);assert.equal(lift.victimHp,0,'real paid cast defeated a distinct native resident');assert.equal(lift.kills,setup.kills+1);if(id==='ice')assert.ok(lift.targetHp<setup.targetHp,'actual area also damaged the surviving pulse target')
     assert.equal(lift.events.length,1);assert.equal(lift.events[0].id,id);assert.equal(lift.events[0].from,1);assert.equal(lift.events[0].to,2);assert.ok(lift.saves>=1)
@@ -251,11 +247,12 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     // use a second trusted cast. Its real rig must select the learned rank.
     await page.waitForFunction(id=>!lab.rankQueued&&lab.game.book.remaining(id,lab.game.time)===0&&(id!=='fire'||lab.game.p.wait<=0)&&lab.game.p.mana>=26,id,{polling:100,timeout:90000})
     await page.mouse.click(430,260)
-    await awaitFrame('07-rank2-gameplay')
+    await receipts.waitForStage('07-rank2-gameplay')
     const gameplay=await page.evaluate(()=>__rankProof.captures[6])
     assert.equal(gameplay.state.clicks,reveal.clicks+1);assert.equal(gameplay.state.castRank,2);assert.equal(gameplay.state.previewRank,2)
     assert.equal(gameplay.state.events.length,1);assert.equal(gameplay.state.spells,setup.spells+2);assert.equal(gameplay.state.rankCamera,false)
     await page.evaluate(()=>Promise.all(__rankProof.writes))
+    receipts.assertWritten(names)
     console.log('Evolução real '+id+': '+(third?'3P→1P→3P':'1P→1P')+' · carga/release real, rank 2, mundo congelado, sete quadros WebGL reais OK')
   }catch(error){
     // Retain observed frames on a failing browser without masking its gate.

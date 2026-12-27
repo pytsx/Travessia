@@ -13,6 +13,7 @@ export { followCamera } from './follow-camera.js'
 export { createCameraImpact, projectileRecoil } from './camera-impact.js'
 export { createCameraTension, createCameraChargeTension } from './camera-tension.js'
 export { createCameraGait } from './camera-gait.js'
+export { projectedAreaMarker, createAreaMarkerLayer } from './area-markers.js'
 export { sceneLighting } from './pipeline.js'
 export { streakBatch } from './streaks.js'
 export { instanceStream, passFilter } from './instances.js'
@@ -258,3 +259,7 @@ outgoingLight+=env*material.specularColor*.22;
 
 export { occluder } from './occlusion.js'
 export { brushTransform, surfaceEffects, wetFinish } from './surface.js'
+
+export { terrainSurfaceSteps, terrainBlendMaterial } from './terrain-surface.js'
+
+export { shallowWaterSurface } from './shallow-water-surface.js'

@@ -1,6 +1,14 @@
+import { navigationOverlay } from './navigation-overlay.js'
 import {setStudioVisibility} from './scene-transition.js'
+import { actorOutfit, studioActorArchetype } from './wardrobe-catalog.js'
+import { applyStudioOutfit } from './wardrobe.js'
+import { ActorPool, releasePresentationResources, retainedPresentationResources } from '@travessia/engine'
 import * as T from '@travessia/engine/three'
-import { Display, streakBatch, followCamera, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
+import { finishSteps, clamp } from '@travessia/engine'
+import { loadTerrainTexturePack } from '@travessia/engine/terrain-textures'
+import { Display, streakBatch, followCamera, projectedAreaMarker, createAreaMarkerLayer, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, terrainSurfaceSteps, shallowWaterSurface, waveTexture, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
+import vegetationPack from '@travessia/engine/vegetation-pack'
+import {decodeVegetationPack,createVegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import {
   actors,
   clipMixer,
@@ -38,6 +46,12 @@ export function viewport(canvas, assets, onTransform = {}) {
   const { gl, cam } = display
   const scene = new T.Scene()
   scene.background = new T.Color(0x172733)
+  const navigation=navigationOverlay(scene)
+  if(typeof __TEST__!=='undefined'&&__TEST__)Object.defineProperty(canvas,'__studioNavigationTest',{value:()=>{
+    const group=scene.getObjectByName('StudioNavigationDiagnostic')
+    const line=group?.getObjectByName('DetourRoute')
+    return {objects:group?.children.length??0,points:line?.geometry.attributes.position.count??0,gl:gl.getContext().getError()}
+  }})
   configureSceneAtmosphere(scene,studioSpec.visuals.fog)
   const orbit = new OrbitControls(cam, canvas)
   const gizmo = new TransformControls(cam, canvas)
@@ -82,7 +96,8 @@ export function viewport(canvas, assets, onTransform = {}) {
     }),
   )
   const labMaterial=terrain.material
-  let outdoor, environmentKey, climateState
+  let outdoor, environmentKey, climateState, terrainTextures, terrainTexturePending, climate, basin, water, ripples
+  function disposeWater(){water?.dispose();water=undefined;ripples?.dispose();ripples=undefined}
   scene.add(terrain)
   const objects = new T.Group()
   scene.add(objects)
@@ -102,18 +117,26 @@ export function viewport(canvas, assets, onTransform = {}) {
   const windClock=createVegetationWindClock(),windProfile=defineVegetationWind({amplitude:.16,space:'world',attribute:'_bend'})
   const windPolicy=vegetationPolicy({near:15,mid:30,range:45,smallRadius:0})
   const windFrustum=new T.Frustum(),windVP=new T.Matrix4()
-  let windObjects=0
+  const catalogueWindClock=createVegetationWindClock()
+  let windObjects=0,catalogue,cataloguePending
   if(typeof __TEST__!=='undefined'&&__TEST__){
     let error=0
     Object.defineProperty(window,'__studioVegetationTest',{value:Object.freeze({
       snapshot:()=>{
         const next=gl.getContext().getError();if(next)error=next
-        return {time:windClock.time.value,strength:windClock.strength.value,gl:error,
-          objects:[...visuals.entries()].map(([id,v])=>({id,visible:v.root.visible,weighted:v.wind?.weighted??0,padding:v.wind?.padding??0}))}
+        return {time:windClock.time.value,strength:windClock.strength.value,catalogueTime:catalogueWindClock.time.value,catalogueStrength:catalogueWindClock.strength.value,gl:error,
+          objects:[...visuals.entries()].map(([id,v])=>({id,visible:v.root.visible,weighted:v.wind?.weighted??0,padding:v.wind?.padding??0,asset:v.vegetation?.definition?.label??null,lod:v.vegetation?.lod??null}))}
       }
     })})
   }
 
+  let actorDisposals=0
+  const actorKey=studioActorArchetype
+  const actorPool=new ActorPool({
+    identity:e=>e.id,archetype:actorKey,
+    bind:(visual,e,lease)=>visual.bind(e,lease),
+    detach:visual=>objects.remove(visual.root),
+  })
   let actorData, selected, player, posePreview
   let entities = new Map(), worldField, mode = 'translate', snapping = true
   let transformEnabled = false, gesture = false, drag = null
@@ -222,13 +245,19 @@ export function viewport(canvas, assets, onTransform = {}) {
     }) })
   }
   if(typeof __TEST__!=='undefined'&&__TEST__){
+    Object.defineProperty(canvas,'__studioActorPoolTest',{value:()=>({stats:actorPool.stats(),disposedResources:actorDisposals,actors:[...visuals].filter(([,v])=>v.bind).map(([id,v])=>({id,uuid:v.root.uuid,x:entities.get(id).x,action:entities.get(id).action,model:entities.get(id).model,outfit:actorOutfit(entities.get(id)),panel:v.root.getObjectByName('Studio utility vest')?.geometry.attributes.position.count??0,socket:v.root.getObjectByName('Studio utility clip')?.parent.name??null}))})})
     Object.defineProperty(canvas,'__studioEnvironmentTest',{value:()=>({
       outdoor:!!outdoor, hdr:display.postprocessing,
-      material:terrain.material.type, sky:!!scene.getObjectByName('Sky'),
+      material:terrain.material.type, surface:environmentKey?JSON.parse(environmentKey).surface:'plain', texture:!!terrain.material.map?.isTexture, bump:terrain.material.bumpScale??null, sky:!!scene.getObjectByName('Sky'),
       rain:!!scene.getObjectByName('Rain')?.visible, time:climateState?.time??null,
-      fog:climateState?.fog??null,
+      fog:climateState?.fog??null,swell:climateState?.swell??null,
+      water:water?{level:basin.level,columns:basin.columns,rows:basin.rows,
+        clock:water.mesh.material.uniforms.clock.value,swell:water.mesh.material.uniforms.swell.value,
+        pulses:water.mesh.material.uniforms.count.value,reflection:water.mesh.material.uniforms.mirrorActive.value,
+        geometry:water.mesh.geometry.getAttribute('depth').count}:null,
     })})
   }
+  const markerLayer = createAreaMarkerLayer(scene)
   const follow = followCamera(cam, studioSpec.camera)
   const playerEye = new T.Vector3()
   const editPosition = new T.Vector3()
@@ -243,26 +272,45 @@ export function viewport(canvas, assets, onTransform = {}) {
   }
   function removeObj(visual) {
     objects.remove(visual.root)
-    for (const disposable of visual.owned) disposable.dispose()
+    releasePresentationResources(visual.owned)
   }
   function put(e, foundation, field) {
     const root = new T.Group()
     const owned = []
-    let animate, poseRig, wind
+    let animate, poseRig, wind, vegetation
     if (e.kind === 'actor') {
       const model = e.model ?? (e.id % 2 ? 'man' : 'woman')
-      const rig = humanCharacter(root, actorData, actorSpec, { model })
-      poseRig=rig
-      dressed(rig, owned, false, rig.source)
-      const face = rig.face({ owned })
-      const pose = rig.motion({ floor: (x,z) => field.height(x,z) + e.y, scale: e.scale, clock: e.id * 0.37 })
-      const actor = { x: e.x, z: e.z, yaw: e.yaw * Math.PI / 180, moving: 0, grounded: true }
-      let previous = 0
-      animate = time => {
-        pose(Math.min(0.1, Math.max(0, time - previous)), actor, { action: e.action, loop: true })
+      const rig=humanCharacter(root,actorData,actorSpec,{model})
+      dressed(rig,owned,false,rig.source)
+      applyStudioOutfit(rig,owned,actorOutfit(e),model)
+      const face=rig.face({owned})
+      let current=e,previous=0,bound=false
+      const pose=rig.motion({floor:(x,z)=>worldField.height(x,z)+current.y,scale:e.scale,clock:e.id*.37})
+      const actor={x:e.x,z:e.z,yaw:e.yaw*Math.PI/180,moving:0,grounded:true}
+      const shadows=[]
+      root.traverse(o=>{if(o.isMesh)shadows.push([o,o.castShadow,o.receiveShadow])})
+      const visual={root,owned,shadows,poseRig:rig,bind(next,{wasFree}){
+        // The editor restarts its simulation clock on rebuild. Retain the
+        // rig, not the previous timeline or action blend.
+        if(bound&&(wasFree||next!==current)){pose.reset(next.id*.37);previous=0}
+        bound=true
+        current=next
+        Object.assign(actor,{x:next.x,z:next.z,yaw:next.yaw*Math.PI/180})
+        root.userData.id=next.id
+      },animate(time){
+        if(time<previous){pose.reset(current.id*.37);previous=0}
+        pose(Math.min(.1,Math.max(0,time-previous)),actor,{action:current.action,loop:true})
         face.animate(time)
-        previous = time
-      }
+        previous=time
+      }}
+      actorPool.reserve(e,()=>visual)
+      return visual
+    } else if(e.kind==='vegetation'){
+      vegetation=catalogue.instantiate(e.asset)
+      root.add(vegetation.root)
+      windObjects++
+      const {base,padding,definition,weighted}=vegetation
+      wind={weighted,base,padding,policy:vegetationPolicy({...definition,smallRadius:0}),item:{x:0,z:0,bounds:new T.Sphere()}}
     } else if (e.kind === 'glb') {
       const source=assets.get(e.asset).model,instance=instantiateModel(source)
       root.add(instance.root)
@@ -293,12 +341,12 @@ export function viewport(canvas, assets, onTransform = {}) {
         root.add(footing)
       }
     }
-    if(outdoor)root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}})
+    if(outdoor&&!vegetation)root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}})
     root.userData.id = e.id
     root.scale.setScalar(e.scale)
     root.rotation.y = T.MathUtils.degToRad(e.kind === 'platform' ? 0 : e.yaw)
     objects.add(root)
-    visuals.set(e.id, { root, owned, animate, poseRig, wind })
+    visuals.set(e.id, { root, owned, animate, poseRig, wind, vegetation })
   }
   const vfx = onTransform.editor ? vfxPreview({
     scene, canvas, gl, cam, particles: studioSpec.budgets.particles,
@@ -315,7 +363,25 @@ export function viewport(canvas, assets, onTransform = {}) {
   new ResizeObserver(resize).observe(canvas)
 
   return {
-    resetEnvironment(seed) { outdoor?.reset(seed); outdoor?.invalidate() },
+    async prepareTerrain(){
+      if(!terrainTextures){terrainTexturePending??=loadTerrainTexturePack().catch(error=>{terrainTexturePending=undefined;throw error});terrainTextures=await terrainTexturePending}
+    },
+    resetEnvironment(terrain) {
+      markerLayer.clear()
+      worldField=terrain.field;climate=terrain.climate;basin=terrain.water
+      water?.update(0,null,[]);outdoor?.invalidate()
+    },
+    clearAreaMarker(){markerLayer.clear()},
+    previewAreaMarker(profile,progress){
+      markerLayer.clear()
+      markerLayer.sync([profile],{create:item=>projectedAreaMarker(worldField,item),progress:()=>progress})
+      return markerLayer.get(profile)
+    },
+    async prepareVegetation(){
+      if(catalogue)return
+      if(!cataloguePending)cataloguePending=decodeVegetationPack(vegetationPack).then(assets=>{catalogue=createVegetationCatalogue(assets,catalogueWindClock)}).finally(()=>{cataloguePending=null})
+      await cataloguePending
+    },
     async prepareActor() {
       if (!actorData) actorData = await actors()
     },
@@ -336,10 +402,11 @@ export function viewport(canvas, assets, onTransform = {}) {
       transformEnabled = enabled
       configureGizmo()
     },
-    vfx,
+    vfx,navigation,
     transformGesture: () => gesture || !!drag,
     cancelTransform,
     beginPlayer(field, model = 'man') {
+      markerLayer.clear()
       const source = actorData[model]
       if (player) this.endPlayer()
       follow.reset()
@@ -390,18 +457,20 @@ export function viewport(canvas, assets, onTransform = {}) {
     turnCamera() {
       if (player) player.third = !player.third
     },
-    rebuild(doc, { field, foundations }) {
+    rebuild(doc, { field, foundations, water:authoredWater, climate:clock }) {
+      markerLayer.clear()
       cancelTransform()
       gizmo.detach()
       entities = new Map(doc.entities.map(e => [e.id,e]))
       worldField = field
+      climate=clock;basin=authoredWater;disposeWater()
       const values=environmentValues(doc), key=JSON.stringify(values)
       if(key!==environmentKey){
         outdoor?.dispose();outdoor=undefined
         scene.remove(sun,hemi)
         display.setPostprocessing(values.mode==='outdoor'&&values.hdr)
         if(values.mode==='outdoor'){
-          outdoor=createOutdoorEnvironment(scene,studioSpec,doc)
+          outdoor=createOutdoorEnvironment(scene,studioSpec,doc,terrainTextures)
           terrain.material=outdoor.material
           scene.background=new T.Color(0xa1bdce)
         }else{
@@ -412,22 +481,74 @@ export function viewport(canvas, assets, onTransform = {}) {
         }
         environmentKey=key
       }
-      outdoor?.reset(doc.seed)
       terrain.geometry.dispose()
-      const geo = new T.PlaneGeometry(extent * 2, extent * 2, field.resolution, field.resolution)
-      geo.rotateX(-Math.PI / 2)
-      const positions = geo.attributes.position
-      for (let i = 0; i < positions.count; i++)
-        positions.setY(i, field.height(positions.getX(i), positions.getZ(i)))
-      geo.computeVertexNormals()
+      let geo
+      if(outdoor&&values.surface!=='plain'){
+        geo=finishSteps(terrainSurfaceSteps({field,extent,uvScale:values.surfaceScale,
+          // Neutral slope blend. Game path, river bank and biome policy stay
+          // outside the engine; this Lab uses just the authored field.
+          maskAt:(x,z,normalY,sample)=>{
+            sample[0]=clamp((.977-normalY)*3.5,0,1)
+            sample[1]=1
+            sample[2]=.96+.04*Math.cos(z*.41+x*.38)
+          },
+        }))
+      }else{
+        geo=new T.PlaneGeometry(extent*2,extent*2,field.resolution,field.resolution)
+        geo.rotateX(-Math.PI/2)
+        const positions=geo.attributes.position
+        for(let i=0;i<positions.count;i++)positions.setY(i,field.height(positions.getX(i),positions.getZ(i)))
+        geo.computeVertexNormals()
+      }
       terrain.receiveShadow=!!outdoor
       terrain.geometry = geo
       labMaterial.uniforms.contour.value = Number(doc.relief === 'hills')
-      for (const visual of visuals.values()) removeObj(visual)
+      // Keep authored rig identity on edits. Deleted slots can be reused by a
+      // matching archetype during preparation, never materialized in draw().
+      for(const slot of [...actorPool.slots]){
+        const next=slot.actor&&entities.get(slot.actor.id)
+        if(!next||next.kind!=='actor'||actorKey(next)!==actorKey(slot.actor))actorPool.release(slot)
+      }
+      for(const [id,visual] of visuals)if(!visual.bind)removeObj(visual)
       visuals.clear();windObjects=0
-      for (const e of doc.entities) {
-        put(e, foundations.get(e.id), field)
-        visuals.get(e.id).root.position.set(e.x,(foundations.get(e.id)?.level ?? field.height(e.x,e.z))+(e.kind==='platform'?0:e.y),e.z)
+      for(const e of doc.entities){
+        if(e.kind==='actor'){
+          let visual=actorPool.get(e)
+          if(!visual){
+            if(!actorPool.available(actorKey(e)))put(e,null,field)
+            visual=actorPool.acquire(e)
+          }else actorPool.rebind(visual,e)
+          const {root}=visual
+          root.scale.setScalar(e.scale)
+          root.rotation.y=T.MathUtils.degToRad(e.yaw)
+          setStudioVisibility(visual,{segment:true,lod:true})
+          for(const [mesh,cast,receive] of visual.shadows){mesh.castShadow=!!outdoor||cast;mesh.receiveShadow=!!outdoor||receive}
+          objects.add(root)
+          visuals.set(e.id,visual)
+        }else put(e,foundations.get(e.id),field)
+        visuals.get(e.id).root.position.set(e.x,(foundations.get(e.id)?.level??field.height(e.x,e.z))+(e.kind==='platform'?0:e.y),e.z)
+      }
+      // No indefinite cache for deleted authoring entities: retain at most
+      // one free slot per currently used archetype, dispose all others.
+      const keys=new Set(doc.entities.filter(e=>e.kind==='actor').map(actorKey))
+      const retired=[]
+      for(const [key,slots] of actorPool.free){
+        let kept=false
+        for(const slot of [...slots]){
+          if(keys.has(key)&&!kept){kept=true;continue}
+          actorPool.retire(slot)
+          retired.push(slot)
+        }
+      }
+      if(retired.length){
+        const retained=retainedPresentationResources([...actorPool.slots.map(s=>s.root),objects])
+        const released=new Set()
+        for(const slot of retired)releasePresentationResources(slot.owned,retained,released)
+        actorDisposals+=released.size
+      }
+      if(basin){
+        ripples=waveTexture()
+        water=shallowWaterSurface(scene,basin,{sky:outdoor.sky,ripples})
       }
       enableLayeredAtmosphere(scene)
       outdoor?.invalidate()
@@ -537,10 +658,11 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (gizmo.enabled && !drag && entities.has(selected)) placeProxy(entities.get(selected))
       if (!player) orbit.update()
       vfx?.draw(sim, time, !!player)
-      if(outdoor)climateState=outdoor.update(time)
+      if(outdoor)climateState=outdoor.update(time,climate.state)
       else {climateState=undefined;updateSceneAtmosphere(scene,{time,heightOrigin:0})}
       if(windObjects){
         windClock.update(time,1)
+        if(catalogue)catalogueWindClock.update(climateState?.windTravel??time,climateState?.wind??1)
         cam.updateMatrixWorld()
         windVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
         windFrustum.setFromProjectionMatrix(windVP)
@@ -553,8 +675,18 @@ export function viewport(canvas, assets, onTransform = {}) {
           item.x=item.bounds.center.x;item.z=item.bounds.center.z
           // An imported asset without alternatives has one real LOD. No
           // synthetic decimation or replacement art: use identical policy.
-          setStudioVisibility(v,{lod:windPolicy.lod(item,cam.position,windFrustum,1)>=0})
+          const policy=v.wind.policy??windPolicy
+          if(v.vegetation)policy.fog(vegetationFogRange(sceneAtmosphereDensity(scene)))
+          const lod=policy.lod(item,cam.position,windFrustum,v.vegetation?.levels??1)
+          setStudioVisibility(v,{lod:lod>=0})
+          if(lod>=0&&v.vegetation&&v.vegetation.lod!==lod)v.vegetation.select(lod)
         }
+      }
+      if(water){
+        const depth=body?basin.submerged(body,time,climateState.swell):0
+        const contacts=depth>.01&&body.moving>.02?[{x:body.x,z:body.z,strength:Math.min(1.42,.18+body.moving*.27)}]:[]
+        cam.updateMatrixWorld()
+        water.cull(cam);water.update(time,null,contacts)
       }
       display.present(scene)
       if (typeof __TEST__ !== 'undefined' && __TEST__) testFrame++

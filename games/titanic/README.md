@@ -23,3 +23,7 @@ O próximo alvo é a pessoa mais próxima. Mantenha E para continuar enquanto ho
 [Regras de navegação](src/voyage.js) · [Cena](src/sea.js) · [Testes](tests/)
 
 Quaternius, MediaPipe, Three.js, Inter e Cinzel acompanham o HTML com os respectivos avisos de licença.
+
+### Direção facial opcional
+
+Após carregar a cena, `sea.passengers.express(0, 'focus', { x: 2, y: 1, z: 3 }, 2)` dirige um passageiro por dois segundos. O resultado expõe `capabilities` e `cancel()`. `sea.passengers.clearFaces()` devolve o controle ao piscar original. A cabeça inteira deste figurino não tem mandíbula articulada. Sem chamada explícita os passageiros continuam com a apresentação anterior. O modo dirigido respeita a preferência de movimento reduzido e o nível de detalhe. Não há escolha automática de emoção por resgate ou perigo.

@@ -11,6 +11,8 @@
         <button data-add="actor">Humano</button><button id="lab-import">Importar glTF / GLB</button>
         <input id="lab-glb" type="file" accept=".glb,.gltf" hidden />
       </div>
+      <label>Catálogo de vegetação (Poly Haven · CC0)<select id="lab-vegetation-species"></select></label>
+      <button id="lab-add-vegetation">Inserir vegetação / rocha</button>
       <h3>Terreno</h3>
       <label
         >Relevo<select id="lab-relief">
@@ -29,7 +31,20 @@
           <label>Clima<select id="lab-env-weather"><option value="clear">Limpo</option><option value="auto">Automático</option><option value="rain">Chuva</option><option value="storm">Tempestade</option><option value="fog">Neblina</option></select></label>
           <label>Hora<input id="lab-env-hour" type="number" min="0" max="23.9" step=".1" /></label>
           <label>Cor do solo<input id="lab-env-ground" type="color" /></label>
+          <label>Superfície<select id="lab-env-surface"><option value="plain">Lisa</option><option value="forest">Terreno florestal</option><option value="rocky">Terreno rochoso</option></select></label>
+          <label>Escala da textura (m)<input id="lab-env-surfaceScale" type="number" min="1" max="12" step=".5" /></label>
+          <label>Micro-relevo<input id="lab-env-surfaceBump" type="number" min="0" max=".3" step=".01" /></label>
           <label class="studio-inline"><input id="lab-env-hdr" type="checkbox" /> Pós-processamento HDR</label>
+          <label class="studio-inline"><input id="lab-water-enabled" type="checkbox" /> Bacia de água rasa</label>
+          <fieldset id="lab-water-fields">
+            <label>Centro X (m)<input id="lab-water-x" type="number" min="-24" max="24" step=".5" /></label>
+            <label>Centro Z (m)<input id="lab-water-z" type="number" min="-24" max="24" step=".5" /></label>
+            <label>Lado (m)<input id="lab-water-size" type="number" min="4" max="16" step="1" /></label>
+            <label>Profundidade (m)<input id="lab-water-depth" type="number" min=".1" max=".5" step=".01" /></label>
+            <label>Corrente X (m/s)<input id="lab-water-currentX" type="number" min="-1" max="1" step=".1" /></label>
+            <label>Corrente Z (m/s)<input id="lab-water-currentZ" type="number" min="-1" max="1" step=".1" /></label>
+            <small>Água rasa com margem física; sem natação ou flutuação.</small>
+          </fieldset>
         </fieldset>
       </details>
       <div class="studio-actions">
@@ -58,10 +73,12 @@
           <label>Escala<input id="lab-scale" type="number" step="0.1" min=".25" max="3" /></label>
         </div>
         <label class="studio-inline"><input id="lab-solid" type="checkbox" /> Colisão</label>
+        <small id="lab-vegetation-info" hidden>Decoração sem colisão · Modelo original, LODs e vento automáticos.</small>
         <div id="lab-actor-fields" hidden>
           <label>Modelo do NPC<select id="lab-actor-model">
             <option value="man">Masculino</option><option value="woman">Feminino</option>
           </select></label>
+          <label>Vestimenta do NPC<select id="lab-actor-outfit"></select></label>
           <label>Ação do NPC<select id="lab-actor-action"></select></label>
           <label>Ação da prévia<select id="lab-preview-action"></select></label>
           <button id="lab-pose-preview" type="button">Prévia cinematográfica</button>
@@ -88,6 +105,7 @@
         </select>
       </label>
       <label class="studio-inline"><input id="lab-transition-preview" type="checkbox" /> Prévia de segmentos contínuos</label>
+      <label class="studio-inline"><input id="lab-transition-checkpoint" type="checkbox" /> Salvar e retomar checkpoint desta prévia na aba</label>
       <div class="studio-actions">
         <button class="primary" id="lab-play">Jogar no mundo</button>
         <button id="lab-run">Executar</button><button id="lab-step">Um passo</button>
@@ -106,6 +124,7 @@
       </div>
       <button id="lab-fire">Disparar na mira</button>
       <output id="lab-metrics" aria-label="Métricas da simulação"></output>
+      <div id="lab-nav-mount"></div>
     </aside>
   </div>
   <div class="studio-bottom">
@@ -119,6 +138,7 @@
     <output id="lab-player-motion" aria-label="Movimento do jogador" hidden></output>
     <output id="lab-player-interaction" aria-label="Interação contextual" hidden></output>
     <output id="lab-player-transition" aria-label="Travessia de segmentos" hidden></output>
+    <output id="lab-player-navigation" aria-label="Diagnóstico de navegação" hidden></output>
     <small id="lab-controls"
       >Clique para selecionar · Arraste para orbitar · Botão direito para deslocar · Roda para zoom
       · M para fechar o menu</small

@@ -12,7 +12,7 @@ const scene={...blank(),entities:[...[-4.5,-1.5,1.5,4.5].map((z,i)=>block(i+1,0,
 function host(doc=scene){
  const world=makeWorld(doc),sim=simulate(doc,world),motion=characterController(studioSpec,world.field,{splitSupport:false})
  motion.sync(sim.colliders())
- return {world,sim,motion,ports:{field:world.field,entities:doc.entities,colliders:sim.colliders(),clearSegment:motion.clearSegment},dispose(){motion.dispose();sim.dispose()}}
+ return {world,sim,motion,ports:{field:world.field,entities:doc.entities,colliders:sim.colliders(),clearSegment:sim.clearSegment},dispose(){motion.dispose();sim.dispose()}}
 }
 
 test('authored navigation probe JSON is versioned, bounded, rejects unknown fields and preserves original document',()=>{
