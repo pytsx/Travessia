@@ -201,3 +201,20 @@ index-only override, wrist bounds and frame continuity. In overlap it
 checks both sets of edges against the opposing triangles, excluding
 mixed-boundary faces outside the hand-dominant region. The test does
 not certify coplanar faces, unsampled times or arbitrary compositions.
+
+### Same-hand clearance (2.1.1)
+
+The original idle fist intersected thumb/index, thumb/middle and
+ring/little finger surfaces on the native meshes. The opt-in profile now
+uses the early closing sample of prepare, a sit-exit thumb, a small
+proximal adjustment on the little finger, and an independent thumb for
+the broader grip. Only the new profile rebinds the names point and grasp.
+A caller using standardHandCatalog continues to receive the 1.0 samples.
+For isolated index flexion, Studio frames the unmasked digits with the
+flat pose. The finger gesture itself never modifies them.
+
+The paired test now also checks triangles dominated by distinct digits
+of the **same** hand on both bodies for every default Studio preset. It
+samples endpoints for fixed shapes and 21 phases for the changing finger
+poses. This does not cover every interpolation between arbitrary user
+presets. Recheck the intended mixer pose and layer stack on the target rig.

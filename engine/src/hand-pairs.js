@@ -9,7 +9,8 @@ const flat = {
   fingers:{index:ref('sit-enter',.4),thumb:ref('sit-exit',.4)},
   joints:{'thumb-1':{...ref('sit-exit',.4),adjust:{spread:-.12}}},
 }
-const tip = {source:{clip:'idle',phase:0},fingers:flat.fingers}
+const tip = {source:{clip:'idle',phase:0},fingers:flat.fingers,
+  joints:{'pinky-1':{clip:'idle',phase:0,adjust:{spread:-.09}}}}
 const weave = spread => ({
   source:ref('cast',.2), fingers:{thumb:ref('sit-exit',.4)},
   joints:{'index-1':{...ref('cast',0),adjust:{spread}}},

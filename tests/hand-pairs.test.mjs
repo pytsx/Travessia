@@ -85,3 +85,47 @@ for (const model of ['man','woman']) {
     view.dispose()
   })
 }
+
+// Include Studio's explicit rest/support tracks when evaluating a mask.
+// With arbitrary underlying mixer poses the host owns all unmasked digits.
+test('native Studio poses keep separate fingers clear within each hand',async()=>{
+  const {score,initial}=await import('../studio/hand-score.js')
+  const {createHandPerformance}=await import('@travessia/engine/hand-poses')
+  for(const model of ['man','woman']){
+    const {reset,bones,view,vertices,faces,clips}=nativeHands(model)
+    const catalog=createNativeHandCatalog(model)
+    for(const side of ['l','r']){
+      const points=vertices(side)
+      const fingers=['index','middle','ring','pinky','thumb']
+      const regions=fingers.map(name=>faces[side].filter(face=>
+        face.every(i=>points[i].joint.startsWith(name))))
+      for(const [primary,gesture] of Object.entries(catalog.gestures)){
+        if(!gesture.hands.includes(side))continue
+        const {config}=score({...initial,model,primary,duration:1})
+        const plan=createHandPerformance(bones,clips,catalog,config)
+        const steps=/^(open|close|grab|release|pinch)-|^lift-woven/.test(primary)?20:1
+        for(let i=0;i<=steps;i++){
+          reset()
+          plan.sample(i/steps)
+          const ps=vertices(side)
+          const sets=regions.map(region=>{
+            const tris=region.map(face=>face.map(k=>ps[k]))
+            const box=new Box3().setFromPoints(tris.flat())
+            return {box,tris:tris.map(tri=>({tri,box:new Box3().setFromPoints(tri)}))}
+          })
+          for(let j=0;j<sets.length;j++)for(let k=0;k<j;k++){
+            if(!sets[j].box.intersectsBox(sets[k].box))continue
+            for(const a of sets[j].tris){
+              if(!a.box.intersectsBox(sets[k].box))continue
+              for(const b of sets[k].tris)if(a.box.intersectsBox(b.box)){
+                assert.ok(!pierces(a.tri,b.tri)&&!pierces(b.tri,a.tri),
+                  [model,primary,side,i,fingers[j],fingers[k]].join(' '))
+              }
+            }
+          }
+        }
+      }
+    }
+    view.dispose()
+  }
+})

@@ -35,11 +35,15 @@ const change = (from, to) => [[0, from], [.82, to], [1, to]]
 export function handLibrary(model) {
   if (!['man', 'woman'].includes(model)) throw new RangeError('Unknown hand profile')
   const poses = {
-    fist: { source: { clip: 'idle', phase: 0 } },
+    fist: {
+      source:prepare(.13),
+      fingers:{thumb:{clip:'sit-exit',phase:.5,fromSide:'l'}},
+      joints:{'pinky-1':{...prepare(.13),adjust:{spread:-.09}}},
+    },
     open: { source: prepare(1), fingers: {
       index: { clip: 'talk', phase: 0, fromSide: 'r' }, middle: { clip: 'talk', phase: 0, fromSide: 'r' },
     } },
-    grip: { source: prepare(.32), fingers: { thumb: prepare(.45) } },
+    grip: { source: prepare(.32), fingers: { thumb: {clip:'talk',phase:0,fromSide:'r'} } },
     pinch: model === 'man' ? {
       source: prepare(.42), fingers: { index: prepare(.276), thumb: prepare(.15) },
       joints: {
@@ -56,8 +60,8 @@ export function handLibrary(model) {
       gestures[name + '-' + side] = movement([side], frames, mask)
     }
     for (const digit of digits) {
-      add('extend-' + digit, hold('open'), channels(digit))
-      add('curl-' + digit, hold('fist'), channels(digit))
+      add('extend-' + digit, hold(digit==='thumb'?'flat':'open'), channels(digit))
+      add('curl-' + digit, hold(digit==='thumb'?'pinch':'fist'), channels(digit))
     }
     add('pinch', change('open', 'pinch'), channels('thumb', 'index'))
     add('fist', hold('fist'))
@@ -73,5 +77,5 @@ export function handLibrary(model) {
   }
   gestures['raise-indices'] = movement(sides, hold('open'), channels('index'))
   const paired = pairedHandLibrary(model)
-  return { version: '2.1.0', poses: {...poses,...paired.poses}, gestures: {...gestures,...paired.gestures} }
+  return { version: '2.1.1', poses: {...poses,...paired.poses}, gestures: {...gestures,...paired.gestures} }
 }
