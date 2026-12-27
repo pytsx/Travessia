@@ -1,5 +1,5 @@
 import { gameSpec } from '../game.js'
-import { spatialAudio, footsteps, weatherAudio } from '@travessia/engine'
+import { spatialAudio, footsteps, weatherAudio, createAudioCues } from '@travessia/engine'
 import { recordings } from './falas.js'
 import combat from '../assets/eco.mp3'
 import sky from '../assets/estrelas.mp3'
@@ -29,6 +29,10 @@ export class AudioDirector {
     this.settings = settings
     this.token = 0
     this.clips = {}
+    this.fxBuffer=null
+    this.uiAudioSequence=0
+    this.hidden=false
+    this.paused=false
     this.played = { dynamic: 0, recorded: 0 }
     // Diagnostic metadata contains only lifecycle state and numeric request IDs.
     this.synthesis = { worker: 'idle', requested: 0, received: 0, stale: 0, failed: 0, lastRequest: null, lastResponse: null }
@@ -50,11 +54,18 @@ export class AudioDirector {
         limit: gameSpec.budgets.voices,
         blocked: (a, b) => this.world?.obstructed(a, b, 0.03) ?? false,
       })
+      if(this.space)this.cues=createAudioCues(this.space,Object.fromEntries([
+        ...Object.entries(sounds).map(([id,[offset,duration,level]])=>[id,{category:id==='step'?'movement':'effects',priority:id==='step'?1:4,asset:()=>this.fxBuffer,options:{offset,duration,level,reference:5}}]),
+        ['ui-bell',{category:'effects',priority:3,anchor:'listener',asset:()=>this.fxBuffer,options:{offset:sounds.bell[0],duration:sounds.bell[1],level:sounds.bell[2],reference:5}}],
+      ]),{limit:gameSpec.budgets.voices})
       this.weather = weatherAudio(this.bus)
       this.volume()
       for (const [id, data] of Object.entries({ fx, v: virgil, b: beatrice })) {
         const raw = Uint8Array.from(atob(data.split(',')[1]), (v) => v.charCodeAt(0))
         this.clips[id] = c.decodeAudioData(raw.buffer)
+        // Predecode the same authorized atlas; unavailable effects are
+        // consumed rather than played later in an unrelated scene/action.
+        if(id==='fx')this.clips[id].then(buffer=>{this.fxBuffer=buffer},()=>{this.fxBuffer=null})
       }
       const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }))
       this.synthesis.worker = 'initializing'
@@ -114,19 +125,20 @@ export class AudioDirector {
         workerFailure('worker-error', error)
       }
     }
+    this.paused=false
+    this.cues?.suspend(this.hidden)
     this.ctx.resume().catch(() => {})
     this.tracks[this.track].play().catch(() => {})
   }
   listen(game, cam) {
-    if (this.field !== game.field) {
-      this.space?.clear()
-      this.field = game.field
-    }
+    if (this.world !== game) this.resetScene()
     this.world = game
+    if(this.field!==game.field)this.field=game.field
     this.space?.setListener(cam, [1, 3].includes(game.i) ? 0.44 : 0.035)
   }
   volume() {
-    this.space?.mute(!this.settings.vol)
+    if(this.cues)this.cues.mute(!this.settings.vol)
+    else this.space?.mute(!this.settings.vol)
     if (this.bus) this.bus.gain.value = this.settings.vol
     const master = this.settings.vol * this.settings.music * (this.speaking ? 0.58 : 1)
     this.tracks.forEach((clip, i) => {
@@ -156,6 +168,8 @@ export class AudioDirector {
   }
   suspend(pause) {
     if (!this.ctx) return
+    this.paused=!!pause
+    this.cues?.suspend(this.paused||this.hidden)
     if (pause) {
       this.ctx.suspend()
       this.tracks.forEach((a) => a.pause())
@@ -182,26 +196,27 @@ export class AudioDirector {
     node.start(t, offset, duration)
     return node
   }
-  effect(id, scale = 1, rate = 1, position, material) {
-    if (!this.ctx || !sounds[id] || !this.settings.vol) return
-    const [s, d, v] = sounds[id]
-    const field = this.field
-    this.clips.fx.then((buf) => {
-      if (!buf || !this.settings.vol || field !== this.field) return
-      const [pitch, cutoff] = footsteps[material] ?? [1, 16000]
-      if (this.space)
-        this.space.play(buf, {
-          position,
-          offset: s,
-          duration: d,
-          level: v * scale,
-          rate: rate * pitch,
-          cutoff,
-          reference: 5,
-        })
-      else this.play(buf, s, d, v * scale, rate * pitch)
-    })
+  setHidden(value){this.hidden=!!value;this.cues?.suspend(this.hidden||this.paused)}
+  resetScene(){
+    this.cues?.reset()
+    this.space?.clear()
+    this.world=null
+    this.field=null
   }
+  rebase(offset){this.cues?.translate(offset.x,offset.y,offset.z)}
+  stopEmitter(emitter){this.cues?.stopEmitter(emitter)}
+  effect(event){
+    if(!this.ctx||!sounds[event.cue]&&event.cue!=='ui-bell')return
+    const [pitch,cutoff]=footsteps[event.material]??[1,16000]
+    const cue={...event,rate:(event.rate??1)*pitch,cutoff}
+    if(this.cues)return this.cues.emit(cue)
+    // Compatibility only for browsers without the native spatial graph.
+    // Keep the prior basic local atlas playback; no deferred effects.
+    if(!this.fxBuffer||!this.settings.vol||this.hidden||this.paused||this.ctx.state==='suspended')return
+    const [s,d,v]=sounds[event.cue==='ui-bell'?'bell':event.cue]
+    return this.play(this.fxBuffer,s,d,v*(event.gain??1),cue.rate)
+  }
+  uiBell(at){return this.effect({id:`ui:${++this.uiAudioSequence}`,emitter:'ui',cue:'ui-bell',at,gain:.18,rate:1.2})}
   silence() {
     ++this.token
     this.current?.stop()

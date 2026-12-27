@@ -1,4 +1,5 @@
 import { installNativeSilentSink, checkNativeSilentAudio } from './native-audio-browser.mjs'
+import {checkSemanticAudio} from './semantic-audio-browser.mjs'
 import {checkNpcMemory} from './npc-memory-browser.mjs'
 import {checkSceneAtmosphere} from '../../../tools/check-scene-atmosphere.mjs'
 import { checkSwordContact } from './sword-contact-browser.mjs'
@@ -86,6 +87,7 @@ try {
   console.log('Cena e nome sintetizado', state)
   assert.equal(await page.evaluate(() => lab.audio.current.buffer.sampleRate), 22050)
   await checkNativeSilentAudio(page)
+  await checkSemanticAudio(page)
   assert.deepEqual(issues, [])
   phase='dialogue and campaign'
   const checkLook = async () =>

@@ -230,6 +230,7 @@ function home() {
   release()
   close()
   audio.silence()
+  audio.resetScene()
   audio.soundtrack(0)
   audio.weather?.(null)
   audio.suspend(false)
@@ -773,12 +774,14 @@ function dispatch(type, data) {
       toast(gift.name+' · '+acts[data.rank-1]+'.'+data.sublevel+' — Proficiência aumentou')
       const slot=$('spells').children[abilities.findIndex(a=>a[0]===data.id)]
       if(settings.motion&&slot)slot.animate([{filter:'brightness(1.65)'},{filter:'none'}],{duration:420})
-      audio.effect('bell',.18,1.2)
+      audio.uiBell(game?.time??0)
     }
     return
   }
   if(type==='abilityRankChanged'){const change=rankChange(data,gifts);if(change)rankSequence.enqueue(change);return}
-  if (type === 'sound') audio.effect(...data)
+  if(type==='sound')audio.effect(data)
+  if(type==='audio-rebase')audio.rebase(data)
+  if(type==='audio-stop-emitter')audio.stopEmitter(data)
   if (type === 'sparks') view.sparks(data)
   if (type === 'cast') {
     const slot = $('spells').children[abilities.findIndex((a) => a[0] === data)]
@@ -828,7 +831,7 @@ function dispatch(type, data) {
     if (game.i === 4 || game.i === 7) cinema(true)
     else game.advance()
   }
-  if (type === 'level' && game) buildLevel().catch(loadError)
+  if(type==='level'){audio.resetScene();if(game)buildLevel().catch(loadError)}
   if (type === 'dead') {
     cancelRank()
     audio.silence()
@@ -1331,7 +1334,7 @@ addEventListener('blur', () => {
   clearControls()
   if (game && !menu && !building) pause()
 })
-document.addEventListener('visibilitychange',()=>{if(document.hidden){rankHeldKeys.clear();rankHeldMouse.clear();if(!interruptRank())clearControls()}})
+document.addEventListener('visibilitychange',()=>{audio.setHidden(document.hidden);if(document.hidden){rankHeldKeys.clear();rankHeldMouse.clear();if(!interruptRank())clearControls()}})
 addEventListener('pagehide', () => game?.save())
 let input, visible
 const application = {
