@@ -33,6 +33,7 @@ export const combat = {
   actions:{
     sword:{window:strikeWindow(swordEnvelope), commands:[damage('espada')]},
     damage:action(damage()),
+    'environmental-contact':action(damage('environment')),
     'brasa-impact':action(damage(),{op:'impact',profile:'brasa'}),
     assist:action(damage('guia')),
     freeze:action(status('frozen',param('freeze')),status('stun',param('stun')),clear('wind'),damage()),
@@ -65,7 +66,13 @@ export function createCombat(g, spec) {
     },
     resources:{energy:{get:a=>a.energy,set:(a,v)=>{a.energy=Math.min(100,v)}}},
     tags:target=>target.boss?['anchored']:[],
-    damage:(target,amount,channel,context,source,contact)=>{const before=target.hp;g.damage(target,amount,channel,context.combo,contact);if(target.hp>0&&target.hp<before)recordNpcDamage(g,target,source)},
+    damage:(target,amount,channel,context,source,contact)=>{
+      const environmental=channel==='environment'
+      if(environmental&&!(context.cause==='environment'&&source?.kind==='environment'))return
+      const before=target.hp
+      g.damage(target,amount,channel,context.combo,contact,environmental?'environment':undefined)
+      if(!environmental&&target.hp>0&&target.hp<before)recordNpcDamage(g,target,source)
+    },
     impactBody:(target,now)=>{
       const kind=target.boss?'guardian':target.kind==='onça'?'feline':target.kind==='leão'?'heavy':target.kind==='loba'?'light':'ordinary'
       return {...spec.impactBodies[kind],guarded:target.aegis>now || !!target.shield,
