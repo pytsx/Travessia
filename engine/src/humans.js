@@ -384,6 +384,28 @@ export function clipMixer(root, clips) {
   }
 }
 
+// A fixed authored pose may be reapplied after another solver resets the
+// skeleton. AnimationMixer caches identical values and skips their setters;
+// sampling the same timestamp repeatedly can therefore leave bind pose.
+// Capture once, restore the rig, and explicitly copy the sampled transforms.
+export function fixedClipPose(rig, clip, time) {
+  const bones = Object.values(rig.bones)
+  const capture = () => bones.map(b => [b.position.clone(), b.quaternion.clone(), b.scale.clone()])
+  const apply = transforms => bones.forEach((b, i) => {
+    b.position.copy(transforms[i][0])
+    b.quaternion.copy(transforms[i][1])
+    b.scale.copy(transforms[i][2])
+  })
+  const rest = capture()
+  const player = clipMixer(rig.root, { pose: clip })
+  player.pose({ pose: 1 }, 0, null, { pose: time })
+  const pose = capture()
+  player.mixer.stopAllAction()
+  player.mixer.uncacheRoot(rig.root)
+  apply(rest)
+  return () => apply(pose)
+}
+
 function armRange(node, armJoints) {
   const geometry = node.geometry
   const { index, attributes: { skinIndex, skinWeight } } = geometry

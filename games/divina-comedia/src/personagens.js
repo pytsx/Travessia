@@ -1,6 +1,6 @@
 import { effigy } from './efigies.js'
 import { followHeading,posturePresentation,createQuadrupedPresentation,extendedCreatureProfile,proportionHumanoid,creatureArmProportion,createQuadrupedRisePresentation } from '@travessia/engine'
-import { humanRig,bodyMesh,clipMixer } from '@travessia/engine/humans'
+import { humanRig,bodyMesh,fixedClipPose } from '@travessia/engine/humans'
 import { pilgrimSword } from './ourivesaria.js'
 import { outfit } from './corpo.js'
 import { gameSpec } from '../game.js'
@@ -284,9 +284,9 @@ function creatureModel(a,parent,m,field) {
   const skinColor=new T.Color(palette[0]),cloth=new T.Color(palette[1])
   const mesh=bodyMesh(rig.root,rig.skeleton,source,{fullHead:true,color:(x,y,z)=>y>1.35||Math.abs(x)>.46||y<.11?skinColor:cloth})
   for(const eye of source.eyes){const socket=rig.mount('Head',...eye);a.mesh(socket,'small','!'+palette[2],0,0,.004,.029,.012,.018)}
-  const seatedClip=a.tex.actors.clips['sit-idle'],seatedMixer=seatedClip?clipMixer(rig.root,{'sit-idle':seatedClip}):null
+  const seatedClip=a.tex.actors.clips['sit-idle'],sampleSeated=seatedClip?fixedClipPose(rig,seatedClip,seatedClip.duration*.25):undefined
   const floor=(x,z)=>ground(field,x,z)+(m.support||0)+(m.deck||0)
-  const native=createQuadrupedPresentation({rig,mesh,floor,profile:extendedCreatureProfile,sampleSeated:seatedMixer?()=>seatedMixer.pose({'sit-idle':1},0,null,{'sit-idle':seatedClip.duration*.25}):undefined})
+  const native=createQuadrupedPresentation({rig,mesh,floor,profile:extendedCreatureProfile,sampleSeated})
   let last=0,lastId=null,lastState=null,entered=0,wasRise=false
   const upright=createQuadrupedRisePresentation({rig,mesh,floor,quadruped:native,clips:a.tex.actors.clips})
   const presentation=posturePresentation({create:()=>({sample:frame=>{
@@ -311,7 +311,7 @@ function creatureModel(a,parent,m,field) {
     if(m.hp<=0){native.reset();rig.root.rotation.x=Math.PI*.49;rig.root.position.y=.12;return}
     if(frame)presentation.sample(frame,{dt,speed:Math.max(0,m.moving||0),distance:m.postureDistance||0})
   }
-  animate.dispose=()=>{presentation.dispose();seatedMixer?.mixer.stopAllAction()}
+  animate.dispose=()=>presentation.dispose()
   return animate
 }
 export function model(scene, a, m, i) {
