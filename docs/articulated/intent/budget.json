@@ -1,0 +1,435 @@
+{
+  "node": "v24.16.0",
+  "platform": "win32",
+  "units": "ms per shared fixed tick, no renderer",
+  "trials": [
+    {
+      "count": 1,
+      "dt": 0.016666666666666666,
+      "admitted": [
+        1
+      ],
+      "heapDelta": 12258816,
+      "rssDelta": 39682048,
+      "sizes": [
+        {
+          "name": "supported",
+          "samples": 120,
+          "p50": 0.3509000000000242,
+          "p95": 0.6281999999999925,
+          "p99": 1.0232999999999493,
+          "max": 1.1260999999999513,
+          "bodies": 0,
+          "joints": 0,
+          "states": [
+            "supported"
+          ]
+        },
+        {
+          "name": "far",
+          "samples": 120,
+          "p50": 0.058400000000006,
+          "p95": 0.10390000000006694,
+          "p99": 0.197400000000016,
+          "max": 0.2177000000000362,
+          "bodies": 0,
+          "joints": 0,
+          "states": [
+            "reference"
+          ]
+        },
+        {
+          "name": "impact-fall",
+          "samples": 90,
+          "p50": 0.48310000000003583,
+          "p95": 1.0989000000000715,
+          "p99": 7.433700000000044,
+          "max": 7.433700000000044,
+          "bodies": 14,
+          "joints": 13,
+          "states": [
+            "falling"
+          ]
+        },
+        {
+          "name": "settled",
+          "samples": 120,
+          "p50": 0.04739999999992506,
+          "p95": 0.07630000000006021,
+          "p99": 0.16019999999991796,
+          "max": 0.5142000000000735,
+          "bodies": 14,
+          "joints": 13,
+          "states": [
+            "resting"
+          ]
+        },
+        {
+          "name": "recovery",
+          "samples": 180,
+          "p50": 0.3022999999999456,
+          "p95": 0.7074000000000069,
+          "p99": 2.0146000000000868,
+          "max": 2.0960000000000036,
+          "bodies": 0,
+          "joints": 0,
+          "states": [
+            "unbalanced"
+          ]
+        }
+      ],
+      "afterRelease": [
+        0,
+        0
+      ]
+    },
+    {
+      "count": 4,
+      "dt": 0.016666666666666666,
+      "admitted": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "heapDelta": -3912864,
+      "rssDelta": 15872000,
+      "sizes": [
+        {
+          "name": "supported",
+          "samples": 120,
+          "p50": 0.8606999999999516,
+          "p95": 1.5836000000000467,
+          "p99": 2.4735999999999194,
+          "max": 2.5586999999999307,
+          "bodies": 0,
+          "joints": 0,
+          "states": [
+            "supported",
+            "supported",
+            "supported",
+            "supported"
+          ]
+        },
+        {
+          "name": "far",
+          "samples": 120,
+          "p50": 0.14699999999993452,
+          "p95": 0.32100000000014006,
+          "p99": 0.43659999999999854,
+          "max": 0.519399999999905,
+          "bodies": 0,
+          "joints": 0,
+          "states": [
+            "reference",
+            "reference",
+            "reference",
+            "reference"
+          ]
+        },
+        {
+          "name": "impact-fall",
+          "samples": 90,
+          "p50": 1.0923999999999978,
+          "p95": 2.7492999999999483,
+          "p99": 5.854900000000043,
+          "max": 5.854900000000043,
+          "bodies": 56,
+          "joints": 52,
+          "states": [
+            "falling",
+            "falling",
+            "falling",
+            "falling"
+          ]
+        },
+        {
+          "name": "settled",
+          "samples": 120,
+          "p50": 0.16820000000006985,
+          "p95": 0.39009999999984757,
+          "p99": 0.7423999999998614,
+          "max": 0.9716999999998279,
+          "bodies": 56,
+          "joints": 52,
+          "states": [
+            "resting",
+            "resting",
+            "resting",
+            "resting"
+          ]
+        },
+        {
+          "name": "recovery",
+          "samples": 180,
+          "p50": 0.9646000000000186,
+          "p95": 2.191200000000208,
+          "p99": 3.2648999999998978,
+          "max": 4.158300000000054,
+          "bodies": 0,
+          "joints": 0,
+          "states": [
+            "unbalanced",
+            "unbalanced",
+            "unbalanced",
+            "unbalanced"
+          ]
+        }
+      ],
+      "afterRelease": [
+        0,
+        0
+      ]
+    },
+    {
+      "count": 8,
+      "dt": 0.016666666666666666,
+      "admitted": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "heapDelta": 54621904,
+      "rssDelta": 61587456,
+      "sizes": [
+        {
+          "name": "supported",
+          "samples": 120,
+          "p50": 1.8498999999999342,
+          "p95": 3.9664999999999964,
+          "p99": 4.543599999999969,
+          "max": 4.676099999999906,
+          "bodies": 0,
+          "joints": 0,
+          "states": [
+            "supported",
+            "supported",
+            "supported",
+            "supported",
+            "supported",
+            "supported",
+            "supported",
+            "supported"
+          ]
+        },
+        {
+          "name": "far",
+          "samples": 120,
+          "p50": 0.24119999999993524,
+          "p95": 0.3926000000001295,
+          "p99": 0.4802999999997155,
+          "max": 0.973700000000008,
+          "bodies": 0,
+          "joints": 0,
+          "states": [
+            "reference",
+            "reference",
+            "reference",
+            "reference",
+            "reference",
+            "reference",
+            "reference",
+            "reference"
+          ]
+        },
+        {
+          "name": "impact-fall",
+          "samples": 90,
+          "p50": 2.091699999999946,
+          "p95": 4.5922999999997955,
+          "p99": 10.45699999999988,
+          "max": 10.45699999999988,
+          "bodies": 112,
+          "joints": 104,
+          "states": [
+            "falling",
+            "falling",
+            "falling",
+            "falling",
+            "falling",
+            "falling",
+            "falling",
+            "falling"
+          ]
+        },
+        {
+          "name": "settled",
+          "samples": 120,
+          "p50": 0.35609999999996944,
+          "p95": 0.8625000000001819,
+          "p99": 1.0437999999999192,
+          "max": 1.2329999999997199,
+          "bodies": 112,
+          "joints": 104,
+          "states": [
+            "resting",
+            "resting",
+            "resting",
+            "resting",
+            "resting",
+            "resting",
+            "resting",
+            "resting"
+          ]
+        },
+        {
+          "name": "recovery",
+          "samples": 180,
+          "p50": 3.881000000000313,
+          "p95": 7.805100000000039,
+          "p99": 8.462199999999939,
+          "max": 8.878500000000258,
+          "bodies": 0,
+          "joints": 0,
+          "states": [
+            "unbalanced",
+            "unbalanced",
+            "unbalanced",
+            "unbalanced",
+            "unbalanced",
+            "unbalanced",
+            "unbalanced",
+            "unbalanced"
+          ]
+        }
+      ],
+      "afterRelease": [
+        0,
+        0
+      ]
+    },
+    {
+      "count": 9,
+      "dt": 0.016666666666666666,
+      "admitted": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        0
+      ],
+      "heapDelta": -30366320,
+      "rssDelta": 53288960,
+      "sizes": [
+        {
+          "name": "supported",
+          "samples": 120,
+          "p50": 4.54760000000033,
+          "p95": 8.672999999999774,
+          "p99": 9.225800000000163,
+          "max": 9.67619999999988,
+          "bodies": 0,
+          "joints": 0,
+          "states": [
+            "supported",
+            "supported",
+            "supported",
+            "supported",
+            "supported",
+            "supported",
+            "supported",
+            "supported",
+            "supported"
+          ]
+        },
+        {
+          "name": "far",
+          "samples": 120,
+          "p50": 0.904500000000553,
+          "p95": 1.8675999999995838,
+          "p99": 2.6141999999999825,
+          "max": 2.6830999999992855,
+          "bodies": 0,
+          "joints": 0,
+          "states": [
+            "reference",
+            "reference",
+            "reference",
+            "reference",
+            "reference",
+            "reference",
+            "reference",
+            "reference",
+            "reference"
+          ]
+        },
+        {
+          "name": "impact-fall",
+          "samples": 90,
+          "p50": 4.041500000000269,
+          "p95": 10.032500000000255,
+          "p99": 18.037199999999757,
+          "max": 18.037199999999757,
+          "bodies": 112,
+          "joints": 104,
+          "states": [
+            "falling",
+            "falling",
+            "falling",
+            "falling",
+            "falling",
+            "falling",
+            "falling",
+            "falling",
+            "supported"
+          ]
+        },
+        {
+          "name": "settled",
+          "samples": 120,
+          "p50": 0.6234999999996944,
+          "p95": 1.415899999999965,
+          "p99": 1.826799999999821,
+          "max": 2.3440999999993437,
+          "bodies": 112,
+          "joints": 104,
+          "states": [
+            "resting",
+            "resting",
+            "resting",
+            "resting",
+            "resting",
+            "resting",
+            "resting",
+            "resting",
+            "supported"
+          ]
+        },
+        {
+          "name": "recovery",
+          "samples": 180,
+          "p50": 4.472799999999552,
+          "p95": 9.173099999999977,
+          "p99": 12.090900000000147,
+          "max": 15.75,
+          "bodies": 0,
+          "joints": 0,
+          "states": [
+            "unbalanced",
+            "unbalanced",
+            "unbalanced",
+            "unbalanced",
+            "unbalanced",
+            "unbalanced",
+            "unbalanced",
+            "unbalanced",
+            "supported"
+          ]
+        }
+      ],
+      "afterRelease": [
+        0,
+        0
+      ]
+    }
+  ]
+}

@@ -79,3 +79,7 @@ its displacement to the owner. The pilot has no gameplay authority to
 write that displacement into a campaign character. The host must decline
 handoff if the root cannot rejoin the intended grounded pose. See
 [measurements, scope and repro commands](../docs/articulated/README.md).
+
+For the opt-in intent port, explicit KCC handoff, fixed-step host example,
+Studio authoring, measurements and films, see the
+[physical NPC pilot](../docs/articulated/intent/README.md).

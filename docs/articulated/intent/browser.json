@@ -1,0 +1,107 @@
+[
+  {
+    "t": 0,
+    "status": "Apoiado · 2 apoios · 55 mm de margem · 69.1 kg · 0 N·s · KCC",
+    "bytes": 29287,
+    "width": 954,
+    "height": 522
+  },
+  {
+    "t": 0.35,
+    "status": "Apoiado · 2 apoios · 52 mm de margem · 69.1 kg · 0 N·s · KCC",
+    "bytes": 29359,
+    "width": 954,
+    "height": 522
+  },
+  {
+    "t": 1.3,
+    "status": "Ajustando · 1 apoio · -106 mm de margem · 69.1 kg · 0 N·s · KCC",
+    "bytes": 31703,
+    "width": 954,
+    "height": 522
+  },
+  {
+    "t": 2.8,
+    "status": "Apoiado · 2 apoios · 19 mm de margem · 69.1 kg · 0 N·s · KCC",
+    "bytes": 31915,
+    "width": 954,
+    "height": 522
+  },
+  {
+    "t": 3.35,
+    "status": "Apoiado · 2 apoios · 11 mm de margem · 69.1 kg · 0 N·s · KCC",
+    "bytes": 31807,
+    "width": 954,
+    "height": 522
+  },
+  {
+    "t": 4.75,
+    "status": "Apoiado · 2 apoios · 25 mm de margem · 69.1 kg · 0 N·s · KCC",
+    "bytes": 30591,
+    "width": 954,
+    "height": 522
+  },
+  {
+    "t": 5,
+    "status": "Reagindo · 1 apoio · -471 mm de margem · 69.1 kg · 100 N·s · RAPIER",
+    "bytes": 30007,
+    "width": 954,
+    "height": 522
+  },
+  {
+    "t": 5.6,
+    "status": "Queda · 0 apoios · sem base · 69.1 kg · 100 N·s · RAPIER",
+    "bytes": 29663,
+    "width": 954,
+    "height": 522
+  },
+  {
+    "t": 6.4,
+    "status": "Queda · 1 apoio · -961 mm de margem · 69.1 kg · 100 N·s · RAPIER",
+    "bytes": 28963,
+    "width": 954,
+    "height": 522
+  },
+  {
+    "t": 7.1,
+    "status": "Queda · 1 apoio · -961 mm de margem · 69.1 kg · 100 N·s · RAPIER",
+    "bytes": 28751,
+    "width": 954,
+    "height": 522
+  },
+  {
+    "t": 8,
+    "status": "Queda · 1 apoio · -961 mm de margem · 69.1 kg · 100 N·s · RAPIER",
+    "bytes": 28847,
+    "width": 954,
+    "height": 522
+  },
+  {
+    "t": 8.6,
+    "status": "Queda · 1 apoio · -961 mm de margem · 69.1 kg · 100 N·s · RAPIER",
+    "bytes": 28855,
+    "width": 954,
+    "height": 522
+  },
+  {
+    "t": 9.5,
+    "status": "Levantando · 2 apoios · -635 mm de margem · 69.1 kg · 100 N·s · RAPIER",
+    "bytes": 28615,
+    "width": 954,
+    "height": 522
+  },
+  {
+    "t": 11,
+    "status": "Apoiado · 2 apoios · 50 mm de margem · 69.1 kg · 100 N·s · KCC",
+    "bytes": 29843,
+    "width": 954,
+    "height": 522
+  },
+  {
+    "t": 12.9,
+    "status": "Apoiado · 2 apoios · 51 mm de margem · 69.1 kg · 100 N·s · KCC",
+    "bytes": 29899,
+    "width": 954,
+    "height": 522
+  }
+]
