@@ -97,7 +97,7 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
     if(disposed || !physics || !sampled || (!lease && !frame?.contacts.some(p=>p.planted)))return false
     if(lease)lease.impact(segment,impulse,point)
     else {
-      const next=physics.attachBody({rig,recipe:config,id,velocity})
+      const next=physics.attachBody({rig,recipe:config,id,velocity,predictContacts:explicitHandoff})
       try{next.impact(segment,impulse,point)}catch(e){next.dispose();throw e}
       lease=next
     }

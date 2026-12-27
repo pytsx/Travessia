@@ -1,4 +1,4 @@
-export { validateBody, humanoidBody, quadrupedBody } from './recipe.js'
+export { validateBody, validateBodyDefinition, humanoidBody, quadrupedBody } from './recipe.js'
 export { createBodySupport, supportBase } from './support.js'
 export { createArticulatedBody, bindHumanoidBody } from './controller.js'
 export { bodyDebug } from './debug.js'

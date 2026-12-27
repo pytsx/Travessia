@@ -32,7 +32,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
     },
     filterIntersectionPair(){return true},
   }
-  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false}) {
+  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,predictContacts=false}) {
     if (locked || rigs.has(rig) || !valid(velocity)) throw Error('Invalid body lease')
     if(id!==undefined && (!Number.isSafeInteger(id)||id<1||identities.has(id)))throw Error('Invalid body identity')
     const r=validateBody(structuredClone(recipe),rig)
@@ -73,7 +73,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
       }
       // A sole needs a finite pressure patch. A ball under a loaded
       // ankle permits rolling even with static friction.
-      const shape=pad?R.ColliderDesc.cuboid(pad.radius*scale,radius,pad.radius*scale*1.65)
+      const shape=pad?R.ColliderDesc.cuboid(pad.radius*scale,radius,(pad.halfLength??pad.radius*1.65)*scale)
         .setRotation(Q().setFromUnitVectors(up,vec(pad.normal).transformDirection(bone.matrixWorld).applyQuaternion(inv))):desc
       shape.setFriction(s.friction).setRestitution(0).setCollisionGroups((2<<16)|3)
         .setActiveHooks(R.ActiveHooks.FILTER_CONTACT_PAIRS)
@@ -83,6 +83,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
         .setTranslation(center.x,center.y,center.z).setRotation(basis)
         .setLinvel(velocity.x,velocity.y,velocity.z).setAngularDamping(s.damping).setAdditionalSolverIterations(6)
         .setLinearDamping(.32).setCcdEnabled(true))
+      if(predictContacts)body.setSoftCcdPrediction(Math.min(.1*scale,radius))
       const p={owner:parts,body,s,bone,pad,center,a,b,exclude:new Set(),
         radius, length, orientation,
         local:V().subVectors(a,center).applyQuaternion(inv),

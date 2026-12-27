@@ -11,7 +11,14 @@ function check(condition, path) {
 }
 
 export function validateBody(recipe, rig) {
-  const bone = id => name(id) && rig?.bones?.[id]?.isBone
+  check(rig?.bones,'rig')
+  return validateBodyDefinition(recipe,rig)
+}
+
+// Portable project validation precedes asset loading. Attachment still
+// requires validateBody, including the real bone names and ancestry.
+export function validateBodyDefinition(recipe,rig) {
+  const bone = id => name(id) && (!rig||rig.bones[id]?.isBone)
   const r = recipe
   check(r?.version === 1 && bone(r.root) && bone(r.trunk),'version/rig')
   check(Array.isArray(r.segments) && r.segments.length>0 && r.segments.length<=24,'segments')
@@ -40,8 +47,10 @@ export function validateBody(recipe, rig) {
           Array.isArray(j.swing)&&j.swing.length===2&&j.swing.every(pair=>Array.isArray(pair)&&
           pair.length===2&&valid(pair[0],-1.5,0)&&valid(pair[1],0,1.5)&&pair[0]<pair[1]),path+'.swing')
       }
-      const ancestor=rig.bones[r.segments.find(p=>p.id===s.parent).from]
-      check(ancestor.getObjectByName(s.from)===rig.bones[s.from],path+'.hierarchy')
+      if(rig){
+        const ancestor=rig.bones[r.segments.find(p=>p.id===s.parent).from]
+        check(ancestor.getObjectByName(s.from)===rig.bones[s.from],path+'.hierarchy')
+      }
     }
     owners.add(s.from)
     ids.add(s.id)
@@ -55,8 +64,9 @@ export function validateBody(recipe, rig) {
   for (const [i,s] of r.supports.entries()) {
     const [a,b,c]=s?.bones??[]
     check(s?.bones?.length===3 && [a,b,c].every(k=>owners.has(k)) && !tips.has(c) &&
-      rig.bones[b].parent===rig.bones[a] && rig.bones[c].parent===rig.bones[b] &&
+      (!rig||(rig.bones[b].parent===rig.bones[a] && rig.bones[c].parent===rig.bones[b])) &&
       unit(s.pole) && unit(s.normal) && vector(s.point) && valid(s.radius,.003,.5) &&
+      (s.halfLength===undefined || valid(s.halfLength,.003,.5)) &&
       valid(s.plane,0,1.4) && valid(s.reach,.01,2) && valid(s.minBend,.005,2) &&
       valid(s.maxBend,s.minBend,3.1),'supports['+i+']')
     check(!r.segments.find(p=>p.from===b).joint?.swing,'support hinge')
