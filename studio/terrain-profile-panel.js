@@ -38,13 +38,13 @@ export function createTerrainProfileAuthor({document:readDocument,edit,legacyPro
   if(!next)throw RangeError('Perfil de terreno obrigatório. Use Restaurar legado para remover.')
   const previous=read()
   if(previous.authored&&JSON.stringify(canonical(previous.profile))===JSON.stringify(canonical(next)))return false
-  edit(doc=>{doc.terrainProfile=clone(next)})
+  edit(doc=>{doc.terrainProfile=clone(next);if(!next.valley)delete doc.riverCrossing})
   return true
  }
  function reset(){
   if(!canEdit())throw Error('Finalize a operação atual antes de alterar o terreno.')
   if(readDocument().terrainProfile===undefined)return false
-  edit(doc=>{delete doc.terrainProfile});return true
+  edit(doc=>{delete doc.terrainProfile;delete doc.riverCrossing});return true
  }
  return {read,apply,reset,sample:sampleTerrainProfile}
 }
@@ -152,7 +152,7 @@ export function mountTerrainProfilePanel(container,{document:readDocument,edit,l
  const sample=button(diagGroup,'diagnose','Amostrar rascunho',()=>attempt(()=>{
   if(!canDiagnose())throw Error('Pause a simulação para diagnosticar o terreno.')
   const d=author.sample(draft(),sampleX.valueAsNumber,sampleZ.valueAsNumber)
-  output.value=`Jogável ${2*d.playable} m · físico ${d.width} m · ${d.resolution} células · passo ${d.step.toFixed(3)} m · ${d.vertices} vértices. ${d.insidePlayable?'Dentro do jogo':'Margem física'}. Leito ${d.bed.toFixed(3)} m · apoio ${d.walk.toFixed(3)} m · profundidade ${d.waterDepth.toFixed(3)} m${d.bridge?' · travessia matemática (sem mesh/colisor)':''}.`
+  output.value=`Jogável ${2*d.playable} m · físico ${d.width} m · ${d.resolution} células · passo ${d.step.toFixed(3)} m · ${d.vertices} vértices. ${d.insidePlayable?'Dentro do jogo':'Margem física'}. Leito ${d.bed.toFixed(3)} m · apoio ${d.walk.toFixed(3)} m · profundidade ${d.waterDepth.toFixed(3)} m${d.bridge?' · travessia matemática do perfil; consulte estado da travessia ativa':''}.`
   output.dataset.bed=String(d.bed);output.dataset.walk=String(d.walk);output.dataset.bridge=String(d.bridge);output.dataset.width=String(d.width);onReport({state:'sample',sample:d})
  }));diagGroup.append(output)
  function sync(){
