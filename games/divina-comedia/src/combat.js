@@ -8,9 +8,10 @@ const damage = (channel = 'magia') => ({op:'damage', amount:param('amount'), cha
 const status = (name, amount, merge = 'set') => ({op:'status', status:name, amount, merge})
 const clear = name => ({op:'clear', status:name})
 // Sampled from the mounted original world rig at 24 equal phases. The tip
-// reaches 1.493m (not the legacy gameplay reach 2.85m), and crosses forward
-// at about phase .5. Preserve authored reach/cone explicitly rather than
-// misrepresenting this generous sweep as literal blade-mesh collision.
+// reaches 1.493m without body advance. The authored 2.85m envelope and
+// marker window remain design/reference metadata. The coordinated lunge
+// now uses the mounted blade pose and native scenery/actor sweep instead
+// of treating this generous arc as independent damaging collision.
 export const swordEnvelope={
   duration:.39,reach:2.85,halfAngle:.96,
   curve:[

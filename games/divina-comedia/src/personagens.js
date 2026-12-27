@@ -375,6 +375,10 @@ export function model(scene, a, m, i) {
         body.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 13))
       }
     } else body.rotation.y = target
+    if(m.kind==='player'&&m.swordFrame){
+      const desired=PI-m.swordFrame.yaw,delta=desired-body.rotation.y
+      body.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*m.swordFrame.weight
+    }
     body.userData.ready = true
     body.userData.time = t
     const tilt = !m.creatureVisualKey && m.beast && m.hp <= 0 ? clamp(1 - m.fall, 0, 1) : 0
