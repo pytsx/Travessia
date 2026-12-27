@@ -8,11 +8,12 @@ import {pathToFileURL} from 'node:url'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {resolve,join} from 'node:path'
 import {fresh} from '../src/memoria.js'
-const out=resolve('dist/pbr-stone-proof');await mkdir(out,{recursive:true})
+const film=process.argv.includes('--film')
+const out=resolve(film?'dist/pbr-stone-final':'dist/pbr-stone-proof');await mkdir(out,{recursive:true})
 const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,
   args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
 try{
-  const page=await newNativeAudioPage(browser,{viewport:{width:1200,height:760},offline:true}),errors=[],network=[]
+  const page=await newNativeAudioPage(browser,{viewport:film?{width:900,height:570}:{width:1200,height:760},offline:true}),errors=[],network=[]
   page.setDefaultTimeout(120000)
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY/.test(m.text()))errors.push(m.text())})
@@ -43,6 +44,18 @@ try{
         v.cam.position.set(...at(c.eye));v.cam.lookAt(...at(c.target));v.cam.fov=c.fov
         v.cam.updateProjectionMatrix();v.cam.updateMatrixWorld()
         v.animateLevel(v.age,0,v.cam)
+      },
+      filmFrame(frame,value){
+        pilot.use(value)
+        const t=frame/17
+        const eye=[4.45*t,2.4-.5*t,-34.8-4.4*t],target=[2.96*t,2.4+.1*t,-43]
+        const at=p=>[p[0],g.field.height(p[0],p[2])+p[1],p[2]]
+        v.cam.position.set(...at(eye));v.cam.lookAt(...at(target));v.cam.fov=58-4*t
+        v.cam.updateProjectionMatrix();v.cam.updateMatrixWorld()
+        v.animateLevel(v.age,0,v.cam)
+        gl.info.reset();v.display.render(v.scene,v.cam)
+        return {camera:[...v.cam.position.toArray(),...v.cam.quaternion.toArray(),v.cam.fov],
+          stateUnchanged:initial===state(),gl:gl.getContext().getError()}
       },
       sample(value){
         pilot.use(value)
@@ -80,11 +93,25 @@ try{
     assert.equal(a.memory.geometries,b.memory.geometries)
     cases.push({name,a,b})
   }
+  const filmFrames=[]
+  if(film){
+    for(const value of [false,true]){
+      const prefix=value?'pbr':'stock',frames=[]
+      for(let i=0;i<18;i++){
+        const frame=await page.evaluate(({i,value})=>pbrProbe.filmFrame(i,value),{i,value})
+        assert.ok(frame.stateUnchanged&&frame.gl===0)
+        frames.push(frame.camera)
+        await page.locator('#world').screenshot({path:join(out,prefix+'-'+String(i).padStart(3,'0')+'.png')})
+      }
+      filmFrames.push(frames)
+    }
+    assert.deepEqual(filmFrames[0],filmFrames[1])
+  }
   const finish=await page.evaluate(()=>pbrProbe.finish())
   assert.equal(finish.stats.pool.bytes,0);assert.equal(finish.stats.pool.textures,0)
   assert.ok(finish.stateUnchanged&&finish.gl===0)
   assert.deepEqual(errors,[]);assert.deepEqual(network,[])
-  const report={setup,cases,finish,errors,network}
+  const report={setup,cases,finish,filmFrames:film?filmFrames[0].length*2:0,errors,network}
   await writeFile(join(out,'proof.json'),JSON.stringify(report,null,2))
   console.log('Native Selva stone material A/B PASS',JSON.stringify(report))
 }finally{await browser.close()}

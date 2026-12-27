@@ -3,8 +3,8 @@
 import {surfacePool,surfaceRecipe,surfaceBytes} from '@travessia/engine/pbr-surfaces'
 
 export const stonePilotRecipe=surfaceRecipe({version:1,preset:'stone',seed:78145,
-  color:'#77706c',accent:'#bcb0a6',roughness:.82,metalness:0,relief:.38,
-  normal:.85,scale:1.5,variation:.72,dirt:.13,wear:.08,opacity:1})
+  color:'#232426',accent:'#5e5752',roughness:.9,metalness:0,relief:.72,
+  normal:1.25,scale:2.8,variation:.86,dirt:.16,wear:.1,opacity:1})
 
 export function beginStonePilot(view,quality=1){
   if(view?.game?.i!==0||!view.scene||!view.art?.tex?.tiles[1]||!view.animateLevel?.daylight)
