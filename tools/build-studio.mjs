@@ -7,6 +7,7 @@ import { layout, regions } from '../games/divina-comedia/src/mundo.js'
 import { schema } from '../games/divina-comedia/schema.js'
 import { previewSpeech } from '../games/divina-comedia/tools/preview-speech.mjs'
 import { actorMeshes } from './optimize-actors.mjs'
+import { workspaceHtml } from '../studio/workspace/bundle.mjs'
 const testing = process.argv.includes('--test')
 const prefix = 'dist/' + (testing ? 'test-' : '')
 const { outputFiles, metafile } = await build({
@@ -86,5 +87,10 @@ const html =
   '<script id="studio-runtime">' +
   outputFiles[0].text.replace(/<\/script/gi, '<\\/script') +
   '</script></body></html>'
-writeFileSync(prefix + 'studio.html', html)
-console.log(prefix + 'studio.html', (html.length / 1048576).toFixed(2), 'MiB')
+// Only the approved workspace is shipped as the normal editor. The native
+// fixture is retained exclusively for existing instrumented engine/host tests.
+const editor=await workspaceHtml(html)
+writeFileSync(prefix+'studio.html',testing?html:editor)
+if(testing)writeFileSync(prefix+'workspace.html',editor)
+console.log(prefix+'studio.html',((testing?html:editor).length/1048576).toFixed(2),'MiB')
+if(testing)console.log(prefix+'workspace.html',(editor.length/1048576).toFixed(2),'MiB (editor UI)')

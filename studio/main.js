@@ -287,7 +287,7 @@ function builtGame(id) {
   }
   return payloads.get(id)
 }
-facialPanel(builtGame)
+const openFace=facialPanel(builtGame)
 function revision() {
   return JSON.stringify([schema.game, chapter, schema === forest ? project(true) : edits.document])
 }
@@ -398,5 +398,8 @@ function tab(lab, hands = false) {
 $('studio-lab').onclick = () => tab(true)
 $('studio-scenes').onclick = () => tab(false)
 $('studio-hands').onclick = () => tab(false, true)
+Object.defineProperty($('lab-panel'),'workspaceRoutes',{value:Object.freeze({
+  version:1,scenes:()=>tab(false),hands:()=>tab(false,true),face:openFace
+})})
 const viewMode = new URLSearchParams(location.search).get('view')
 tab(!['scenes','hands'].includes(viewMode), viewMode === 'hands')
