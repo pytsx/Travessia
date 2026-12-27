@@ -29,6 +29,24 @@ export function presentationClock(){
  }}
 }
 
+/** A bounded scalar timeline curve; the host declares key times, values
+ * and interpolation, without embedding any game-specific presentation. */
+export function presentationCurve(keys){
+ if(!Array.isArray(keys)||keys.length<2||keys.length>32)throw RangeError('Invalid presentation curve')
+ const points=keys.map((k,i)=>{
+  if(!Number.isFinite(k?.at)||!Number.isFinite(k?.value)||(i&&k.at<=keys[i-1].at)||!['linear','smooth'].includes(k.ease??'linear'))throw RangeError('Invalid presentation key')
+  return Object.freeze({at:k.at,value:k.value,ease:k.ease??'linear'})
+ })
+ return at=>{
+  if(!Number.isFinite(at))throw RangeError('Invalid curve sample')
+  if(at<=points[0].at)return points[0].value
+  if(at>=points.at(-1).at)return points.at(-1).value
+  const i=points.findIndex(k=>at<=k.at),a=points[i-1],b=points[i]
+  let u=(at-a.at)/(b.at-a.at);if(b.ease==='smooth')u=u*u*(3-2*u)
+  return a.value+(b.value-a.value)*u
+ }
+}
+
 /** Marker delivery is a consumed permission to invoke a host port, never
  * gameplay execution in the engine. TimedSequence remains the sole queue
  * and duration authority; retain the final sample until completion. */

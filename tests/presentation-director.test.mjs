@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {PresentationDirector,presentationClock,createReleaseGate,createReleaseLatch} from '@travessia/engine'
+import {PresentationDirector,presentationClock,presentationCurve,createReleaseGate,createReleaseLatch} from '@travessia/engine'
 import {createRankSequence,rankDuration,rankFrame} from '../games/divina-comedia/src/rank-vignette.js'
 import {createPosePreview} from '../studio/pose-preview.js'
 
@@ -46,4 +46,11 @@ test('release gate and latch separate analogue, mouse/keyboard channels and do n
  assert.ok(gate.sample([false,false],.2).blocked);assert.ok(!gate.sample([false,false],0).blocked)
  assert.ok(keys.held('KeyW')&&mouse.held(0));keys.release('KeyW');assert.ok(!keys.held('KeyW')&&mouse.held(0));mouse.clear();assert.ok(!mouse.held(0))
  const clock=presentationClock();clock.reset(10);assert.equal(clock.sample(20),.01);assert.equal(clock.sample(15),0);assert.equal(clock.sample(30),.01)
+})
+
+test('declarative scalar curves match the original rank smoothstep and clamp exact ends',()=>{
+ const smooth=presentationCurve([{at:0,value:0},{at:1,value:1,ease:'smooth'}])
+ for(let i=-20;i<=120;i++){const t=Math.max(0,Math.min(1,i/100));assert.equal(smooth(i/100),t*t*(3-2*t))}
+ const p=presentationCurve([{at:0,value:2},{at:2,value:4},{at:3,value:0,ease:'smooth'}]);assert.deepEqual([p(-1),p(1),p(2),p(2.5),p(4)],[2,3,4,2,0])
+ assert.throws(()=>presentationCurve([{at:1,value:0},{at:1,value:2}]),RangeError)
 })

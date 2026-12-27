@@ -1,5 +1,5 @@
 import { createReleaseLatch } from '@travessia/engine'
-import { createPosePreview } from './pose-preview.js'
+import { createPosePreview, previewPoseProgress } from './pose-preview.js'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { studioPlayer } from './player.js'
 import { history } from './history.js'
@@ -136,10 +136,10 @@ export async function laboratory(published) {
   // await. Cancel a live preview, hide the gizmo and restore it only when the
   // operation ends and the current document is again eligible.
   function setBusy(value) {
-    if(value&&posePreview.blocked)endPosePreview(true)
     busy = value
     if (busy) view.cancelTransform()
     syncTransform()
+    if(busy&&posePreview.blocked)endPosePreview(true)
   }
   function inspect() {
     $('selection').replaceChildren(new Option('Nenhum objeto', ''))
@@ -285,7 +285,7 @@ export async function laboratory(published) {
       accumulator=0
       const sample=posePreview.frame(now,{visible:!document.hidden})
       if(sample){
-        const delta=view.samplePosePreview(sample.progress),output=$('pose-status')
+        const delta=view.samplePosePreview(previewPoseProgress(sample.elapsed)),output=$('pose-status')
         if(posePreview.takeMarker('event'))previewMarkers++
         output.value=previewMarkers?'Marcador da ação atingido · prévia sem execução':'Prévia da pose'
         Object.assign(output.dataset,{state:'active',progress:String(sample.progress),markers:String(previewMarkers),tick:String(Math.round(time/dt)),poseDelta:String(delta)})

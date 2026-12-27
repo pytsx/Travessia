@@ -4,7 +4,7 @@
 of introducing another clock or simulation. Hosts queue a value, begin with
 monotonic RAF time and return false from fixed-step preparation while
 blocked. `frame(now,{visible:false})` resets the timestamp so hidden time
-cannot produce catch-up. The configured per-sample clamp remains independent
+cannot produce catch-up. Validated scalar curve keys declare times/values and linear or smooth interpolation. The configured per-sample clamp remains independent
 of physics. The final frame is rendered before `complete` restores state.
 Explicit `skip` does not consume future markers; `cancel` discards all queued
 work. `takeMarker(id)` returns each reached registered marker once, without

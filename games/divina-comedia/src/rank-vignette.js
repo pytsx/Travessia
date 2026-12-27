@@ -1,4 +1,4 @@
-import {PresentationDirector,presentationClock,createReleaseGate,createReleaseLatch} from '@travessia/engine'
+import {PresentationDirector,presentationClock,presentationCurve,createReleaseGate,createReleaseLatch} from '@travessia/engine'
 import {atmosphereVisibilityProfile} from '@travessia/engine/graphics'
 import {gameSpec} from '../game.js'
 export const rankFogProfile=atmosphereVisibilityProfile(gameSpec.visuals.atmosphereProfiles.rank)
@@ -8,7 +8,7 @@ export const rankRate=.25,rankChargeSeconds=.85,rankLead=0
 export const rankDuration=rankLead+rankChargeSeconds/rankRate+.65
 export const rankEntrySeconds=.65,rankExitSeconds=.55,rankLandLead=.18
 const clamp=x=>Math.max(0,Math.min(1,x))
-const smooth=x=>{x=clamp(x);return x*x*(3-2*x)}
+const smooth=presentationCurve([{at:0,value:0},{at:1,value:1,ease:'smooth'}])
 export const createRankSequence=()=>new PresentationDirector({duration:rankDuration,maxDelta:.24,capacity:8,
  markers:[{id:'lift',at:0},{id:'land',at:rankDuration-rankExitSeconds+rankLandLead},{id:'release',at:rankDuration}]})
 export const createRankPresentationClock=presentationClock
