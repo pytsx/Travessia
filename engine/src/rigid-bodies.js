@@ -11,8 +11,8 @@ const groups = (member, filter) => (member << 16) | filter
 const rotation = yaw => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
 const finite = (...values) => values.every(Number.isFinite)
 
-export function rigidWorld(field, { extent = field.step * field.resolution / 2, limit = 120 } = {}) {
-  if (!Number.isFinite(extent) || extent <= 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 120)
+export function rigidWorld(field, { extent = field.step * field.resolution / 2, limit = 120, staticOnly = false } = {}) {
+  if (!Number.isFinite(extent) || extent <= 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 120 || typeof staticOnly!=='boolean')
     throw new RangeError('Invalid rigid world bounds')
   const world = new R.World({ x: 0, y: -9.81, z: 0 })
   const events = new R.EventQueue(true)
@@ -30,7 +30,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     world.integrationParameters.numSolverIterations = 8
     world.integrationParameters.maxCcdSubsteps = 2
     const boundary = groups(GROUND, SOLID | GHOST)
-    world.createCollider(material(rapierTerrain(field, extent, field.resolution), 0.65, 0, boundary))
+    if(!staticOnly)world.createCollider(material(rapierTerrain(field, extent, field.resolution), 0.65, 0, boundary))
     // The inner faces lie at the authored map edge. No per-body clamp or
     // second integration; CCD and the same Rapier world own containment.
     const wallHeight = extent * 2
@@ -56,7 +56,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
         !['ball', 'box', 'cylinder'].includes(shape) || (shape !== 'box' && (!finite(r) || r <= 0)) ||
         (shape === 'box' && (!finite(halfX, halfZ) || halfX <= 0 || halfZ <= 0)) ||
         (shape === 'ball' && Math.abs(height - 2 * r) > 1e-8) ||
-        typeof dynamic !== 'boolean' || typeof solid !== 'boolean') throw new RangeError('Invalid rigid body')
+        typeof dynamic !== 'boolean' || typeof solid !== 'boolean' || (staticOnly&&dynamic)) throw new RangeError('Invalid rigid body')
     const half = height / 2
     const pose = { x, y, z }
     if (!solid && !dynamic) {
