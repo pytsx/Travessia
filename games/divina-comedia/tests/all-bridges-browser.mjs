@@ -9,7 +9,8 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { bridgeCases, completedCampaignFixture, selectBridgeCases } from './campaign-link-fixtures.mjs'
 
-const url=pathToFileURL('dist/test-index.html').href
+const url=pathToFileURL(process.env.BRIDGE_TEST_HTML||'dist/test-index.html').href
+const profile=process.env.BRIDGE_PROFILE==='1'
 const out=process.env.SNAP_DIR
 const cases=selectBridgeCases(process.env.BRIDGE_CASES)
 if(out)mkdirSync(out,{recursive:true})
@@ -26,6 +27,7 @@ function driveBatch({stage,third,limit}){
     b.update(true)
     if(g.mode!=='play'||lab.film||b.committed)break
     if(stage==='entry'&&b.active)break
+    if(stage==='approachEntry'&&p.z<=b.link.entry+2.5)break
     // Native Purgatory ascent contains a short grade above the walking
     // capsule limit. Ask the normal keyboard handler for a jump only after
     // physical progress stalls; never rewrite actor height or coordinates.
@@ -34,6 +36,9 @@ function driveBatch({stage,third,limit}){
       if(proof.sourceStall>60&&p.grounded&&proof.jumps<3){needsJump=true;break}
     }
     if(stage==='encounters'&&b.checkpoint?.checkpoint==='cleared')break
+    if(stage==='approach'&&b.origin&&p.z<=b.link.arrival+2.5)break
+    if(stage==='rebaseAhead'&&b.origin)break
+    if(stage==='reverse'&&!b.origin)break
     const active=b.active, globalZ=p.z+b.origin
     for(const m of g.mobs)if(proof.ids.includes(m.id))proof.seen.add(m.id)
     const enemy=active?g.alive.filter(m=>proof.ids.includes(m.id)&&Math.hypot(m.x-p.x,m.z-p.z)<22)
@@ -49,6 +54,7 @@ function driveBatch({stage,third,limit}){
     }else{
       const a=b.route.stationAt(b.progress+2).point;target={x:a.x,z:a.z-b.origin}
     }
+    if(stage==='reverse'){const a=b.route.stationAt(Math.max(0,b.progress-2)).point;target={x:a.x,z:a.z-b.origin}}
     if(enemy)target=enemy
     const distance=Math.hypot(target.x-p.x,target.z-p.z)
     const wanted=Math.atan2(target.x-p.x,p.z-target.z)
@@ -61,7 +67,7 @@ function driveBatch({stage,third,limit}){
     if(old.origin!==b.origin){
       const after=v.cam.position.clone();after.z+=b.origin
       proof.cameraOriginDelta=Math.max(proof.cameraOriginDelta,after.distanceTo(camera));proof.rebases++
-      v.draw(dt,null)
+      const started=performance.now();v.draw(dt,null);proof.rebaseDrawMs?.push(performance.now()-started)
     }
     proof.maxStep=Math.max(proof.maxStep,Math.hypot(p.x-old.x,p.z+b.origin-old.z))
     if(b.checkpoint?.checkpoint==='entry')proof.sawLockedEncounter=true
@@ -72,7 +78,7 @@ function driveBatch({stage,third,limit}){
   if(!lab.film)v.draw(.016,null)
   const gl=v.display.gl.getContext()
   return {ticks,needsJump,mode:g.mode,film:lab.film?{exit:lab.film.exit,lines:[...lab.film.lines]}:null,
-    rankQueued:lab.rankQueued,progress:b.progress,routeLength:b.route.length,origin:b.origin,pos:[p.x,p.z],hp:p.hp,
+    rankQueued:lab.rankQueued,progress:b.progress,routeLength:b.route.length,arrivalZ:b.link.arrival,entryZ:b.link.entry,origin:b.origin,pos:[p.x,p.z],hp:p.hp,
     active:b.active,committed:b.committed,chapter:g.i,checkpoint:b.checkpoint?structuredClone(b.checkpoint):null,
     seen:[...proof.seen],remaining:g.alive.map(m=>m.id),kills:g.data.kills+g.data.assists,
     sameActor:g.p===proof.actor,sameCamera:v.cam===proof.camera,sameGame:g===proof.game,
@@ -86,7 +92,7 @@ async function run(c){
   // Software Chromium retains graphics resources between contexts; fully
   // close the previous browser before each new regional proof.
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,
-    args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
+    args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-audio-output']})
   const page=await browser.newPage({viewport:{width:860,height:520},offline:true})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
@@ -133,7 +139,7 @@ async function run(c){
       // Capture live references before walking the genuine mission gate.
       const proof=window.bridgeProof={actor:g.p,camera:v.cam,game:g,book:g.book,profile:g.book.profile,loadout:g.loadout,hero:v.cast.hero,
         sourceFriends:g.friends.slice(1),guide:g.guide,bridge:b,ids:c.encounterIds,seen:new Set(),maxStep:0,cameraOriginDelta:0,
-        rebases:0,loading:false,premature:false,sawLockedEncounter:false,sourceBest:g.p.z,sourceStall:0,jumps:0}
+        rebases:0,rebaseDrawMs:[],loading:false,premature:false,sawLockedEncounter:false,sourceBest:g.p.z,sourceStall:0,jumps:0}
       const loading=document.querySelector('#loading')
       proof.observer=new MutationObserver(()=>{if(!loading.hidden)proof.loading=true});proof.observer.observe(loading,{attributes:true,attributeFilter:['hidden','class','style']})
       return {mission:g.mission.finished,chapter:g.i,from:b.link.from,to:b.link.to,id:b.link.id,
@@ -173,12 +179,20 @@ async function run(c){
         }
         assert.equal(last.rankQueued,false,'unexpected rank modal (sword fixture)')
         assert.equal(last.mode,'play')
-        if(stage==='entry'&&last.active||stage==='encounters'&&last.checkpoint?.checkpoint==='cleared'||stage==='arrival'&&last.committed)return used
+        if(stage==='entry'&&last.active||stage==='encounters'&&last.checkpoint?.checkpoint==='cleared'||stage==='arrival'&&last.committed||stage==='approach'&&last.origin&&last.pos[1]<=last.arrivalZ+2.5||stage==='approachEntry'&&last.pos[1]<=last.entryZ+2.5||stage==='rebaseAhead'&&last.origin||stage==='reverse'&&!last.origin)return used
         assert(last.ticks>0,'driver made no progress')
       }
       throw Error(`${c.id}: ${stage} not achieved within ${budget} native fixed steps`)
     }
-    const entryTicks=await drive('entry',false,2400)
+    let entryTicks
+    if(profile){
+      entryTicks=await drive('approachEntry',false,2400)
+      await page.evaluate(()=>{window.bridgeFixtureFrozen=false;window.entryFrames=[];let prior=null;const loop=t=>{if(prior!==null)window.entryFrames.push({ms:t-prior,active:lab.view.campaignBridge.active});prior=t;if(window.entryFrames.length<150&&!lab.view.campaignBridge.active)requestAnimationFrame(loop)};requestAnimationFrame(loop)})
+      await page.keyboard.down('w');await page.waitForFunction(()=>lab.view.campaignBridge.active,null,{polling:50});await page.keyboard.up('w')
+      await page.evaluate(()=>{window.bridgeFixtureFrozen=true})
+      last=await page.evaluate(driveBatch,{stage:'entry',third:false,limit:0})
+      console.log('ENTRY PROFILE',JSON.stringify(await page.evaluate(()=>({stages:window.bridgeProof.bridge.timing,frames:window.entryFrames}))))
+    }else entryTicks=await drive('entry',false,2400)
     assert.equal(last.chapter,c.from);assert.equal(last.active,true);assert.equal(last.committed,false)
     assert.equal(last.checkpoint.id,c.id);assert.equal(last.checkpoint.checkpoint,'entry');assert.deepEqual(last.checkpoint.defeated,[])
     assert(last.pos[1]<=-43&&last.pos[1]>-45,'physical gate crossing, not E or teleport')
@@ -198,7 +212,26 @@ async function run(c){
     const optics=await checkSceneAtmosphere(page,'#world',c.id+'-bridge',{out,frozen:true,minimum:.7})
     assert.ok(optics.far<30,'bridge envelope preserves severe local obscuration')
     assert.equal(optics.worldOffset[2],last.origin,'optical noise uses the same absolute source/target world origin')
-    const arrivalTicks=await drive('arrival',false,4400)
+    // Selva's source scene is actually evicted while away. Reverse through
+    // the same physical bridge and render the old scene again before final
+    // arrival; no teleport, no state replacement, no phantom second win.
+    if(c.from===0&&!profile&&await page.evaluate(()=>!!lab.view.campaignBridge.lifecycle)){
+      await drive('rebaseAhead',true,1800)
+      await page.evaluate(()=>{window.bridgeFixtureFrozen=false})
+      await page.waitForFunction(()=>window.bridgeProof.bridge.sourceEvicted>0,null,{polling:100})
+      await page.evaluate(()=>{window.bridgeFixtureFrozen=true})
+      await drive('reverse',true,1800)
+      assert.equal(last.origin,0);assert(last.rebases>=2);assert.equal(last.committed,false)
+      assert.equal(await page.evaluate(()=>window.bridgeProof.bridge.returnable),true)
+    }
+    let arrivalTicks
+    if(profile){
+      arrivalTicks=await drive('approach',false,4400)
+      await page.evaluate(()=>{window.bridgeFixtureFrozen=false;window.bridgeFrames=[];let previous=null;const loop=t=>{if(previous!==null)window.bridgeFrames.push({ms:t-previous,chapter:lab.game.i});previous=t;if(window.bridgeFrames.length<150)requestAnimationFrame(loop)};requestAnimationFrame(loop)})
+      await page.keyboard.down('w');await page.waitForFunction(to=>lab.game.i===to,c.to,{polling:50});await page.keyboard.up('w');await page.waitForTimeout(1000)
+      last=await page.evaluate(driveBatch,{stage:'arrival',third:false,limit:0})
+      console.log('BRIDGE PROFILE',JSON.stringify(await page.evaluate(()=>({stages:window.bridgeProof.bridge.timing,firstRebaseDrawMs:window.bridgeProof.rebaseDrawMs,queue:window.bridgeProof.bridge.lifecycle?.metrics,sourceEvicted:window.bridgeProof.bridge.sourceEvicted,upcoming:!!window.bridgeProof.bridge.upcoming,frames:window.bridgeFrames,stats:lab.view.display.profile?.snapshot()}))))
+    }else arrivalTicks=await drive('arrival',false,4400)
     assert.equal(last.chapter,c.to);assert.equal(last.committed,true);assert(last.rebases>=1)
     assert(last.kills>=initial.killCount+c.encounterIds.length)
     const arrived=await page.evaluate(c=>{
@@ -232,6 +265,8 @@ async function run(c){
       const next=bridgeCases[c.to]
       await page.waitForFunction(id=>lab.view.campaignBridge?.link?.id===id&&!lab.view.campaignBridge.active,next.id,{polling:100})
     }
+    if(await page.evaluate(()=>!!window.bridgeProof.bridge.lifecycle))await page.waitForFunction(()=>window.bridgeProof.bridge.lifecycle.pending.length===0,null,{polling:100})
+    if(profile)console.log('STAGING PROFILE',JSON.stringify(await page.evaluate(()=>({old:window.bridgeProof.bridge.lifecycle?.metrics,next:lab.view.campaignBridge?.timing,renderMemory:lab.view.display.gl.info.memory,evicted:window.bridgeProof.bridge.sourceEvicted,upcoming:!!window.bridgeProof.bridge.upcoming}))))
     const after=await page.evaluate(()=>{window.bridgeFixtureFrozen=true;const p=window.bridgeProof,g=lab.game,v=lab.view
       return {loading:p.loading||!document.querySelector('#loading').hidden,actor:g.p===p.actor,camera:v.cam===p.camera,book:g.book===p.book,chapter:g.i}})
     assert(after.actor&&after.camera&&after.book&&!after.loading);assert.equal(after.chapter,c.to)

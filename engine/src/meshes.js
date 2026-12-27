@@ -80,22 +80,31 @@ export function instance(root) {
     root.add(batch)
   }
 }
-export function dispose(root, shared = new Set()) {
+export function* disposeSteps(root, shared = new Set(), batch=32, released=new Set()) {
+  if(!Number.isInteger(batch)||batch<1)throw new RangeError('Invalid disposal batch')
   daylightFor(root)?.dispose()
-  const free = new Set()
-  root.traverse((o) => {
-    if (o.isInstancedMesh) free.add(o)
-    if (o.isSkinnedMesh) free.add(o.skeleton)
-    if (o.customDepthMaterial) free.add(o.customDepthMaterial)
-    if (o.geometry && !o.isSprite) free.add(o.geometry)
-    if (o.material)
-      for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
-        free.add(mat)
-        if (mat.map && !shared.has(mat.map)) free.add(mat.map)
-      }
-    if (o.shadow) free.add(o.shadow)
-  })
-  for (const r of free) if (!shared.has(r)) r.dispose()
+  const free = new Set(), stack=[root]
+  while(stack.length){
+    for(let i=0;i<batch&&stack.length;i++){
+      const o=stack.pop();for(let j=o.children.length-1;j>=0;j--)stack.push(o.children[j])
+      if (o.isInstancedMesh) free.add(o)
+      if (o.isSkinnedMesh) free.add(o.skeleton)
+      if (o.customDepthMaterial) free.add(o.customDepthMaterial)
+      if (o.geometry && !o.isSprite) free.add(o.geometry)
+      if (o.material)
+        for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
+          free.add(mat)
+          if (mat.map && !shared.has(mat.map)) free.add(mat.map)
+        }
+      if (o.shadow) free.add(o.shadow)
+    }
+    yield
+  }
+  let count=0
+  for (const r of free) if (!shared.has(r)&&!released.has(r)) {released.add(r);r.dispose();if(++count%batch===0)yield}
+}
+export function dispose(root, shared = new Set()) {
+  for(const _ of disposeSteps(root,shared)){}
 }
 // Each section has its own beam and sheer, tapering to a narrow stem.
 export function hullGeometry(l, b, bottom, top) {

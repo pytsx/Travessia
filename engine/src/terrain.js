@@ -1,15 +1,20 @@
 import { clamp } from './physics.js'
+import {finishSteps} from './preparation.js'
 
 // Square height grid. Triangles share the diagonal between +X and +Z.
-export function terrainGrid(extent, resolution, sample) {
+export function terrainGrid(extent, resolution, sample) {return finishSteps(terrainGridSteps(extent,resolution,sample))}
+export function* terrainGridSteps(extent,resolution,sample,rows=8) {
   if (!(extent > 0 && Number.isFinite(extent) && Number.isInteger(resolution) && resolution > 0))
     throw new RangeError('Invalid terrain dimensions')
   const step = (2 * extent) / resolution,
     stride = resolution + 1
   const heights = new Float32Array(stride * stride)
-  for (let j = 0; j < stride; j++)
+  if(!Number.isInteger(rows)||rows<1)throw new RangeError('Invalid terrain row budget')
+  for (let j = 0; j < stride; j++) {
     for (let i = 0; i < stride; i++)
       heights[j * stride + i] = sample(i * step - extent, j * step - extent)
+    if((j+1)%rows===0)yield
+  }
 
   function height(x, z) {
     const u = clamp((x + extent) / step, 0, resolution)

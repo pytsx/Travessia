@@ -56,3 +56,33 @@ export function continuousScenes(zones, { ahead=28, behind=18, prepare, activate
     dispose(){if(!disposed){disposed=true;for(const id of [...entries.keys()])drop(id)}},
   }
 }
+
+// Cooperative scene lifecycle queue. The host owns when a frame may spend
+// time here; atomic jobs cannot be preempted, so measured over-budget jobs
+// stay visible instead of pretending every slice meets its deadline.
+export function sceneTaskQueue({budget=3, maxSteps=12, now=()=>performance.now(),onError=error=>{throw error}}={}) {
+  if(!(budget>0)||!Number.isInteger(maxSteps)||maxSteps<1)throw new RangeError('Invalid scene task budget')
+  const jobs=new Map(),samples=[],metrics={frames:0,steps:0,maxStepMs:0,maxSliceMs:0,overBudget:0,longTasks:0,completed:0,cancelled:0}
+  let disposed=false
+  function cancel(id){const iterator=jobs.get(id);if(!iterator)return false;jobs.delete(id);iterator.return?.();metrics.cancelled++;return true}
+  return {
+    add(id,iterator){if(disposed||jobs.has(id)||typeof iterator?.next!=='function')return false;jobs.set(id,iterator);return true},
+    cancel,
+    step(){
+      if(disposed||!jobs.size)return 0
+      const start=now();let count=0
+      while(jobs.size&&count<maxSteps&&(count===0||now()-start<budget)){
+        const [id,iterator]=jobs.entries().next().value,t=now()
+        try {const result=iterator.next();jobs.delete(id);if(result.done)metrics.completed++;else jobs.set(id,iterator)}
+        catch(error){jobs.delete(id);onError(error,id)}
+        const ms=now()-t;metrics.maxStepMs=Math.max(metrics.maxStepMs,ms);if(ms>50)metrics.longTasks++;samples[metrics.steps%512]=ms;metrics.steps++;count++
+      }
+      const elapsed=now()-start;metrics.frames++;metrics.maxSliceMs=Math.max(metrics.maxSliceMs,elapsed);if(elapsed>budget)metrics.overBudget++;return count
+    },
+    // Loading/recovery may explicitly drain work; never called from normal
+    // gameplay advancement. Does not count these calls as frame slices.
+    drain(id){const iterator=jobs.get(id);if(!iterator)return;try{while(!iterator.next().done){};metrics.completed++}catch(error){onError(error,id)}finally{jobs.delete(id)}},
+    dispose(){if(disposed)return;disposed=true;for(const id of [...jobs.keys()])cancel(id)},
+    get pending(){return [...jobs.keys()]},get metrics(){const sorted=[...samples].sort((a,b)=>a-b);return {...metrics,p95StepMs:sorted.length?sorted[Math.ceil(sorted.length*.95)-1]:0}},
+  }
+}

@@ -1,4 +1,5 @@
 import { noise } from './physics.js'
+import {finishSteps} from './preparation.js'
 import { wade } from './waves.js'
 
 const mix = (a, b, t) => a + (b - a) * t
@@ -8,7 +9,8 @@ function ease(t) {
 }
 // A river with a road, arched crossing and optional upstream grade.
 // Distances are metres. The bed, walking surface and camera share one layout.
-export function riverValley(spec, generate) {
+export function riverValley(spec,generate){return finishSteps(riverValleySteps(spec,function*(...args){return generate(...args)}))}
+export function* riverValleySteps(spec, generate) {
   const { seed, valley, size } = spec
   const { variant: i = 0, amplitude, radius: width, frozen = false, grade: slope = 0,
     ridges = 'none', crossingOffset = 17, pathEnd = 43, start = 42, end = -43 } = valley
@@ -76,7 +78,7 @@ export function riverValley(spec, generate) {
     return mix(rampHeight, Math.min(rampHeight,0.89+distance*0.69),
       1-ease((Math.abs(x)-4)/8))
   }
-  const world = generate(spec, { sample })
+  const world = yield* generate(spec, { sample })
   const { height: bed, water: swell } = world
   function depth(x, z) {
     return bank(x, z) < 2 ? Math.max(0, surface(x) - bed(x, z)) : 0

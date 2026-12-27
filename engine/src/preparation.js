@@ -19,3 +19,7 @@ export async function prepare(
   }
   return !signal?.aborted
 }
+
+// The exact same generator is used by initial blocking loads and by the
+// cooperative scene queue. Synchronous callers retain their original API.
+export function finishSteps(iterator){let result;do result=iterator.next();while(!result.done);return result.value}

@@ -2,19 +2,24 @@ import { wetFinish, sectors } from '@travessia/engine/graphics'
 import { waterSurface } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 import { extent, resolution } from './relevo.js'
+import {finishSteps} from '@travessia/engine'
 import { clamp } from './mundo.js'
 
-function soil(scene, a, game, lights) {
+function* soilSteps(scene, a, game, lights) {
   const { field: f, i } = game,
     n = resolution
   const geo = new T.PlaneGeometry(extent * 2, extent * 2, n, n)
   geo.rotateX(-Math.PI / 2)
   const { position: p, uv } = geo.attributes
   const mask = new Float32Array(p.count * 3)
-  for (let k = 0; k < p.count; k++) p.setY(k, f.heights[k])
+  yield
+  for (let k = 0; k < p.count; k++){if(k>0&&k%4096===0)yield;p.setY(k,f.heights[k])}
+  yield
   geo.computeVertexNormals()
+  yield
   const normal = geo.attributes.normal
   for (let k = 0; k < p.count; k++) {
+    if(k>0&&k%2048===0)yield
     const x = p.getX(k),
       z = p.getZ(k)
     uv.setXY(k, x / 5, z / 5)
@@ -27,7 +32,9 @@ function soil(scene, a, game, lights) {
     mask[3 * k + 2] = 0.86 + 0.25 * trail + 0.1 * Math.cos(z * 0.41 + x * 0.38)
   }
   // Stamp contact shadows locally, independent of the number of grid vertices.
+  let stamped=0
   for (const o of game.obstacles) {
+    if(++stamped%24===0)yield
     const scale = n / (2 * extent),
       u = (o.x + extent) * scale,
       v = (o.z + extent) * scale
@@ -37,6 +44,7 @@ function soil(scene, a, game, lights) {
         mask[3 * (j * (n + 1) + k) + 2] *= 1 - 0.74 * Math.exp(-d / (o.r * o.r * 3 + 0.55))
       }
   }
+  yield
   geo.setAttribute('color', new T.BufferAttribute(mask, 3))
   const tile = a.tex.tiles[[6, 4, 4, 1, 4, 6, 3, 3][i]]
   const material = new T.MeshPhongMaterial({
@@ -82,7 +90,9 @@ function soil(scene, a, game, lights) {
   }
   const surface = a.mesh(scene, geo, material, 0, 0, 0)
   surface.castShadow = false
+  yield
   const cull = sectors(surface, n, n, 6, 6, false, 0, lights)
+  yield
   const wet = wetFinish(...[surface.material].flat())
   return (...args) => {
     wet(game.environment.wet)
@@ -182,10 +192,11 @@ function crossing(env, a, game) {
     }
   }
 }
-export function landscape(scene, env, a, game, sky, lights) {
-  const cull = soil(scene, a, game, lights)
-  crossing(env, a, game)
-  const water = current(scene, a, game, sky)
+export function landscape(scene,env,a,game,sky,lights){return finishSteps(landscapeSteps(scene,env,a,game,sky,lights))}
+export function* landscapeSteps(scene, env, a, game, sky, lights) {
+  const cull = yield* soilSteps(scene, a, game, lights)
+  crossing(env, a, game);yield
+  const water = current(scene, a, game, sky);yield
   return (t, camera) => {
     water(game.time, camera)
     cull(camera)

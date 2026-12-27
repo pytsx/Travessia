@@ -29,3 +29,7 @@ await import('./acoustic-browser.mjs')
 await import('./hand-pose-lab-browser.mjs')
 for (const id of games) await import('../games/' + id + '/tests/browser.mjs')
 if(games.includes('divina-comedia'))await import('../games/divina-comedia/tests/defeat-mastery-browser.mjs')
+
+// One genuine campaign crossing guards the bridge lifecycle on every Divina
+// browser run. The explicit seven-region harness remains available separately.
+if(games.includes('divina-comedia'))execFileSync(process.execPath,['games/divina-comedia/tests/all-bridges-browser.mjs'],{stdio:'inherit',env:{...process.env,BRIDGE_CASES:process.env.BRIDGE_CASES||'0'}})

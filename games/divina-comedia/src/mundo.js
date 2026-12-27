@@ -4,9 +4,9 @@ import { embeddedCampaign } from '../campaign.js'
 export const custom = embedded(schema)
 export const campaign = embeddedCampaign()
 export const chapterEdit = (i) => campaign?.chapters[i] ?? (i === 0 ? custom : null)
-import { dist, indexObstacles, moveBody, random } from '@travessia/engine'
+import { dist, indexObstacles, moveBody, random,finishSteps } from '@travessia/engine'
 export { clamp, dist, angle, turn, ground, random, blocked } from '@travessia/engine'
-import { limit, relief, newSeed } from './relevo.js'
+import { limit, reliefSteps, newSeed } from './relevo.js'
 export const names = [
   'Virgílio',
   'Beatriz',
@@ -231,14 +231,15 @@ export const start = 43
 // Only the latest generation of each chapter stays resident. Dynamic state
 // (items, star and actors) belongs to the new visit, never to the cache.
 const maps = []
-export function layout(i, seed = newSeed()) {
-  let map = maps[i]
-  if (map?.seed !== seed) map = maps[i] = generate(i, seed)
-  return { ...map, items: map.items.map((o) => ({ ...o })), star: { ...map.star } }
+export function layout(i, seed = newSeed()) {return finishSteps(layoutSteps(i,seed))}
+export function* layoutSteps(i,seed=newSeed()){
+  let map=maps[i]
+  if(map?.seed!==seed){const generated=yield* generateSteps(i,seed);map=maps[i]?.seed===seed?maps[i]:maps[i]=generated}
+  return {...map,items:map.items.map(o=>({...o})),star:{...map.star}}
 }
-function generate(i, seed) {
+function* generateSteps(i, seed) {
   const rng = random(seed ^ 0x37fa4123),
-    field = relief(i, seed)
+    field = yield* reliefSteps(i, seed)
   const region = regions[i]
   const items = region.items.map(([x, z], id) => ({
     x: x * 2.05 + (rng() - 0.5) * 3,
@@ -333,6 +334,7 @@ function generate(i, seed) {
   }
   const forest = !!field.spec.tree
   for (let k = 0; k < field.spec.density; k++) {
+    if(k>0&&k%64===0)yield
     const x = rng() * 120 - 60,
       z = rng() * 120 - 60
     if (Math.abs(x) < 21 && Math.abs(z) < 38 && rng() < 0.84) continue

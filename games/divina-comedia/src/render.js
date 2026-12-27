@@ -315,6 +315,8 @@ export class View {
     this.display.post?.reset()
   }
   draw(dt, film, speakFace = -1, jaw = 0) {
+    this.campaignBridge?.work()
+    monitor.mark('ponte: preparação por frame')
     this.age += dt
     const t = this.age,
       g = this.game

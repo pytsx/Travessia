@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Game} from '../src/jogo.js'
 import {fresh} from '../src/memoria.js'
-import {prepareFirstLink,adoptFirstLink,readFirstLink,firstLinkEntryAllowed,firstLinkEntranceSolids,prepareCampaignLink,adoptCampaignLink,readCampaignLink,campaignEntryAllowed,campaignFarewellApproach,completeCampaignFarewell} from '../src/campaign-bridge-state.js'
+import {planCampaignLink,prepareFirstLink,adoptFirstLink,readFirstLink,firstLinkEntryAllowed,firstLinkEntranceSolids,prepareCampaignLink,adoptCampaignLink,readCampaignLink,campaignEntryAllowed,campaignFarewellApproach,completeCampaignFarewell} from '../src/campaign-bridge-state.js'
 
 test('actual mission gate and atomic destination preserve pilgrim, guide, clocks, gifts, resources and real Aqueronte mission',()=>{
   const data=fresh('Peregrino');data.origin='ice';data.seeds={0:234890,1:234891}
@@ -136,4 +136,14 @@ test('all intermediate destinations share the same dual-mouth terrain on immedia
     adoptCampaignLink(g,prepared.next,link);g.field=prepared.layout.destination;const field=g.field
     const next=prepareCampaignLink(g);assert.equal(next.layout.source,field);assert.equal(g.field,field)
   }
+})
+
+
+test('future link is planned from bridge without mutating the current save or destination world, then reused by exact seed',()=>{
+  const g=finishedChapter(0),first=prepareCampaignLink(g),before=structuredClone(g.data),field=first.next.field,scenery=first.next.scenery
+  const plan=planCampaignLink(g,1)
+  assert.equal(plan.link.from,1);assert.equal(plan.next.i,2);assert.deepEqual(g.data,before);assert.equal(first.next.field,field);assert.equal(first.next.scenery,scenery)
+  adoptCampaignLink(g,first.next,first.link)
+  const prepared=prepareCampaignLink(g,plan);assert.equal(prepared,plan);assert.equal(prepared.layout.source,g.field)
+  g.data.seeds[2]++;const revised=prepareCampaignLink(g,plan);assert.notEqual(revised,plan);assert.equal(revised.next.seed,g.data.seeds[2])
 })

@@ -59,6 +59,24 @@ export class Cast {
       for (const { mesh } of this.batches.values()) mesh.count = 0
     }
   }
+  // Background staging compiles only the new rig programs against the actual
+  // regional light configuration. It never renders/clears the active canvas.
+  *warmPrograms(display, targetScene=this.scene) {
+    const camera=display.cam.clone(),seen=new Set(),pending=[]
+    camera.position.set(0,1.6,5);camera.lookAt(0,1,0)
+    let failure=null,finished=0
+    const compile=root=>{
+      const promise=display.gl.compileAsync(root,camera,targetScene)
+      pending.push(promise);promise.then(()=>finished++,error=>{failure=error;finished++})
+    }
+    for(const slot of this.slots){
+      if(slot.actor||seen.has(visualKey(slot.pose)))continue
+      seen.add(visualKey(slot.pose));compile(slot.group);yield
+    }
+    for(const {mesh} of this.batches.values()){compile(mesh);yield}
+    while(finished<pending.length)yield
+    if(failure)throw failure
+  }
   create(m) {
     const group = new T.Group()
     const pose = { ...m }
