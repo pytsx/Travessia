@@ -83,7 +83,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
     get cameraImpact(){return contactCameraEnabled()?cameraContacts.sample():undefined},
     get interaction(){return interactions?.status},
     async prepare() { await prepareCharacters() },
-    enter(sim, field, profileId, saved = null, sectors=null) {
+    enter(sim, field, profileId, saved = null, sectors=null, document=null) {
       clear()
       motion=studioMotion(movementProfile(profileId))
       if(ownsPhysics)physics?.dispose()
@@ -100,10 +100,12 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       // The outer strip is clear of authored objects, even in a crowded test.
       if (blocked(obstacles, body, body, body.r)) body.z = 31.5
       interactions?.dispose()
+      interactions=undefined
       interactions = studioInteractions(sim, {
         actor: () => body && ({ x: body.x, y: field.height(body.x,body.z) + body.y + .9,
           z: body.z, yaw: body.yaw }),
-        clearSegment: (from, to, id) => physics.clearSegment(from, to, id)
+        clearSegment: (from, to, id) => physics.clearSegment(from, to, id),
+        document,canReach:()=>body?.grounded===true&&Math.abs(body.y)<=.45
       })
       canvas.focus()
       return restored

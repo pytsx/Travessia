@@ -1,3 +1,5 @@
+import {mountOperationsPanel,mountOperationsTrace} from './operations-panel.js'
+import {operationActionLabels} from './operations-authoring.js'
 import { mountNavigationPanel } from './navigation-panel-ui.js'
 import { actorOutfit, studioActorOutfits } from './wardrobe-catalog.js'
 import { environmentValues } from './environment.js'
@@ -76,6 +78,28 @@ export async function laboratory(published) {
     leave: leavePlayer,
     camera: () => view.turnCamera(),
   })
+  const operationsPanel=mountOperationsPanel({mount:$('operations-mount'),readDocument:()=>edits.document,
+    commit:recipe=>{
+      if(!active||busy||posePreview.blocked||player.body||transforming||pending)throw Error('Conclua a edição ou prévia atual.')
+      change(world=>{if(recipe===undefined)delete world.operations;else world.operations=recipe})
+    }})
+  const operationsTrace=mountOperationsTrace($('operations-trace-mount'))
+  let operationMarkerId=null
+  function clearOperations(){
+    operationsTrace.clear()
+    if(operationMarkerId!==null)view.clearAreaMarker()
+    operationMarkerId=null
+  }
+  function updateOperations(operations){
+    if(!operations){clearOperations();return}
+    operationsTrace.update(operations.authoring,operations.state,operations.accepted)
+    const marker=operations.state.marker,id=marker?.id??null
+    if(id!==operationMarkerId){
+      if(marker)view.previewAreaMarker({x:marker.x,z:marker.z,radius:marker.radius,color:0x59cdd0},1)
+      else view.clearAreaMarker()
+      operationMarkerId=id
+    }
+  }
   const navigation=mountNavigationPanel($('nav-mount'),{
     document:()=>edits.document,
     edit:fn=>change(fn),
@@ -95,6 +119,7 @@ export async function laboratory(published) {
   })
   let nextNavObservation=0
   function leavePlayer() {
+    clearOperations()
     navigation.invalidate();$('player-navigation').hidden=true
     transition?.dispose();transition=undefined
     $('player-transition').hidden=true
@@ -128,7 +153,7 @@ export async function laboratory(published) {
       const preview=!isSectorWorld(doc)&&$('transition-preview').checked
       const sandbox=preview&&$('transition-checkpoint').checked?studioSessionCheckpoint(doc,assets):null
       const saved=sandbox?.entry.status==='ok'?sandbox.entry.value:null
-      const restored=player.enter(sim,field,profileId,saved,view.sectorTerrain?{physics:view.sectorPhysics,residency:view.sectorTerrain}:null)
+      const restored=player.enter(sim,field,profileId,saved,view.sectorTerrain?{physics:view.sectorPhysics,residency:view.sectorTerrain}:null,doc)
       if(saved&&!restored)sandbox.denyRestore()
       if (preview) {
         transition=studioTransition(doc,view,sandbox)
@@ -154,7 +179,7 @@ export async function laboratory(published) {
         'WASD move · Shift corre · '+(movementProfile(profileId).dash?'Toque duplo WASD esquiva · ':'')+'Espaço pula · E interage · V troca a câmera · Clique para capturar o mouse e disparar · Esc edita'
       status('Controle o jogador da Travessia dentro deste mundo.')
     } catch (error) {
-      if(transition)leavePlayer()
+      if(transition||player.body)leavePlayer()
       status(error.message, true)
     } finally {
       setBusy(false)
@@ -247,6 +272,7 @@ export async function laboratory(published) {
     for(const key of Object.keys(defaultBasin))$('water-'+key).value=(doc.water??defaultBasin)[key]
     view.select(selected)
     navigation.sync()
+    operationsPanel.refresh()
     syncTransform()
   }
   function metrics() {
@@ -414,9 +440,20 @@ export async function laboratory(published) {
       // Diagnostics are measured native capsule state, not desired velocity.
       Object.assign(output.dataset,{mode,speed:String(body.moving),tick:String(Math.round(time/dt)),x:String(body.x),z:String(body.z),dashCount:String(dashCount),dashX:String(lastDash?.x??0),dashZ:String(lastDash?.z??0),dashSteps:String(lastDash?.steps??0)})
       const interaction=player.interaction, hint=$('player-interaction')
-      hint.value=interaction.active
-        ? (interaction.active.committed ? 'Objeto empurrado' : 'Empurrando')+' · #'+interaction.active.targetId
-        : interaction.target!=null ? 'E · Empurrar objeto #'+interaction.target : 'Nenhuma interação ao alcance'
+      if(interaction.operations){
+        const action=interaction.active?.actionId??interaction.targetAction
+        const name=operationActionLabels[action]??'Interagir'
+        hint.value=interaction.active
+          ? (interaction.active.committed?'Ação aceita':'Executando')+' · '+name+' · #'+interaction.active.entityId
+          : interaction.target!=null?'E · '+name+' · #'+interaction.target:'Nenhuma interação ao alcance'
+        updateOperations(interaction.operations)
+        hint.dataset.checkpoints=interaction.operations.switches.join(',')
+      }else{
+        hint.value=interaction.active
+          ? (interaction.active.committed ? 'Objeto empurrado' : 'Empurrando')+' · #'+interaction.active.targetId
+          : interaction.target!=null ? 'E · Empurrar objeto #'+interaction.target : 'Nenhuma interação ao alcance'
+        delete hint.dataset.checkpoints
+      }
       // Native diagnostics report the actual body position, never intended motion.
       Object.assign(hint.dataset,{target:String(interaction.target??''),committed:String(interaction.committed),
         cancelled:String(interaction.cancelled),lastTarget:String(interaction.lastTarget??''),
@@ -521,14 +558,14 @@ export async function laboratory(published) {
   $('gizmo-snap').onchange = () => { view.cancelTransform(); syncTransform() }
   $('selection').onchange = () => select(Number($('selection').value) || undefined)
   $('selection').ondblclick = () => view.focus(selected)
-  const remove = () => {
+  const remove = () => safely(() => {
     if (selected != null)
       change((world) => {
         world.entities = world.entities.filter((e) => e.id !== selected)
       })
     pending = undefined
     syncTransform()
-  }
+  })
   $('remove').onclick = remove
   $('move').onclick = () => {
     if(posePreview.blocked)return

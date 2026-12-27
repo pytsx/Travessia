@@ -1,3 +1,4 @@
+import {validateStudioOperations} from './operations-authoring.js'
 import { validateNavigationProbe } from './navigation.js'
 import { studioActorOutfits } from './wardrobe-catalog.js'
 import { combatEffects, defineGame, generateWorld, shallowBasin } from '@travessia/engine'
@@ -125,6 +126,7 @@ export function validate(doc) {
       throw Error('Objeto inválido. Confira posição, escala, rotação e colisão.')
     ids.add(e.id)
   }
+  validateStudioOperations(doc)
   if(doc.water!==undefined)makeWorld(doc) // reject actual deep/breached terrain before history commit
   return doc
 }
@@ -279,6 +281,34 @@ export function simulate(doc, { field, foundations }, assets) {
       live()
       const item = bodies.get(id)
       return item ? position(item) : null
+    },
+    interactionSocket(id) {
+      live()
+      const item=bodies.get(id)
+      if(!item||!item.entity.solid)return null
+      const at=position(item)
+      return {...at,y:at.y+item.height/2}
+    },
+    openOperationSession() {
+      live()
+      if(isSectorWorld(doc))throw Error('Operações requerem campo residente de 64 m.')
+      const activated=new Set()
+      let closed=false
+      const canActivate=id=>{
+        live()
+        const item=bodies.get(id)
+        return !closed&&!!item&&!item.dynamic&&item.entity.solid&&
+          ['block','target'].includes(item.entity.kind)&&!activated.has(id)
+      }
+      return Object.freeze({
+        canActivate,
+        activate(id){
+          if(!canActivate(id))return false
+          activated.add(id);return true
+        },
+        snapshot(){return Object.freeze([...activated])},
+        dispose(){closed=true;activated.clear()}
+      })
     },
     canPush(id) {
       live()
