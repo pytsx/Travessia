@@ -1,3 +1,4 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from '../../../tools/native-browser-audio.mjs'
 // Offline real-game cosmetic comparison using the same fixed simulation
 // schedule/seed with effects disabled or enabled; effective hit aim remains gameplay. Actual Game.hurt accepts hits;
 // renderer and Three camera are real. No wall-clock/FPS performance claim.
@@ -9,12 +10,12 @@ import assert from 'node:assert/strict'
 import { fresh } from '../src/memoria.js'
 const out=process.env.SNAP_DIR??'camera-proof'
 mkdirSync(out,{recursive:true})
-const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,
+const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,
   args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
 const proofs=[]
 try{
   for(const [label,query] of [['before','?cameraImpact=0&cameraWalk=0'],['after','']]){
-    const page=await browser.newPage({viewport:{width:860,height:520},offline:true})
+    const page=await newNativeAudioPage(browser,{viewport:{width:860,height:520},offline:true})
     const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(120000)
     await page.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>raf(t=>{if(!window.cameraFixtureFrozen)fn(t)})})
     await page.goto(pathToFileURL(resolve('dist/test-index.html')).href+query,{waitUntil:'domcontentloaded'})

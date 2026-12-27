@@ -1,9 +1,11 @@
+import {setStudioVisibility} from './scene-transition.js'
 import * as T from '@travessia/engine/three'
 import { finishSteps, clamp } from '@travessia/engine'
 import { loadTerrainTexturePack } from '@travessia/engine/terrain-textures'
-import { Display, streakBatch, followCamera, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, terrainSurfaceSteps } from '@travessia/engine/graphics'
+import { Display, streakBatch, followCamera, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, terrainSurfaceSteps, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
 import {
   actors,
+  clipMixer,
   fittedOutfit,
   humanCharacter,
 } from '@travessia/engine/humans'
@@ -96,7 +98,24 @@ export function viewport(canvas, assets, onTransform = {}) {
   const tail = new T.Vector3()
   scene.add(projectiles.mesh)
   const visuals = new Map()
-  let actorData, selected, player
+  // Studio owns this explicitly selected authored-GLB profile and preview
+  // climate. No Divina species, asset pack or rules are imported.
+  const windClock=createVegetationWindClock(),windProfile=defineVegetationWind({amplitude:.16,space:'world',attribute:'_bend'})
+  const windPolicy=vegetationPolicy({near:15,mid:30,range:45,smallRadius:0})
+  const windFrustum=new T.Frustum(),windVP=new T.Matrix4()
+  let windObjects=0
+  if(typeof __TEST__!=='undefined'&&__TEST__){
+    let error=0
+    Object.defineProperty(window,'__studioVegetationTest',{value:Object.freeze({
+      snapshot:()=>{
+        const next=gl.getContext().getError();if(next)error=next
+        return {time:windClock.time.value,strength:windClock.strength.value,gl:error,
+          objects:[...visuals.entries()].map(([id,v])=>({id,visible:v.root.visible,weighted:v.wind?.weighted??0,padding:v.wind?.padding??0}))}
+      }
+    })})
+  }
+
+  let actorData, selected, player, posePreview
   let entities = new Map(), worldField, mode = 'translate', snapping = true
   let transformEnabled = false, gesture = false, drag = null
   const snapshot = () => ({
@@ -192,6 +211,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     gizmo.addEventListener('objectChange', () => { if (drag) testPreviews++ })
     Object.defineProperty(window, '__studioTransformTest', { value: Object.freeze({
       ...geometry,
+      segmentObjects:()=>[...visuals].map(([id,{root}])=>({id,identity:root.uuid,visible:root.visible,position:root.position.toArray()})),
       state: () => ({
         frame: testFrame, previews: testPreviews, enabled: gizmo.enabled,
         axis: gizmo.axis, mode:gizmo.mode, dragging:gizmo.dragging,
@@ -227,10 +247,11 @@ export function viewport(canvas, assets, onTransform = {}) {
   function put(e, foundation, field) {
     const root = new T.Group()
     const owned = []
-    let animate
+    let animate, poseRig, wind
     if (e.kind === 'actor') {
       const model = e.model ?? (e.id % 2 ? 'man' : 'woman')
       const rig = humanCharacter(root, actorData, actorSpec, { model })
+      poseRig=rig
       dressed(rig, owned, false, rig.source)
       const face = rig.face({ owned })
       const pose = rig.motion({ floor: (x,z) => field.height(x,z) + e.y, scale: e.scale, clock: e.id * 0.37 })
@@ -242,9 +263,22 @@ export function viewport(canvas, assets, onTransform = {}) {
         previous = time
       }
     } else if (e.kind === 'glb') {
-      const instance = instantiateModel(assets.get(e.asset).model)
+      const source=assets.get(e.asset).model,instance=instantiateModel(source)
       root.add(instance.root)
-      animate = instance.animate
+      animate=instance.animate
+      if(e.wind&&!instance.animate){
+        const bindings=[]
+        instance.root.traverse(mesh=>{
+          const binding=attachVegetationWind(mesh,windProfile,windClock)
+          if(binding){bindings.push(binding);owned.push(binding)}
+        })
+        if(bindings.length){
+          const bounds=new T.Box3().setFromObject(root).getBoundingSphere(new T.Sphere())
+          windObjects++
+          wind={weighted:bindings.length,base:bounds,padding:Math.max(...bindings.map(b=>b.padding)),
+            item:{x:0,z:0,bounds:new T.Sphere()}}
+        }
+      }
     } else {
       const material = new T.MeshStandardMaterial({ color: colors[e.kind], roughness: 0.76 })
       owned.push(material)
@@ -263,7 +297,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     root.scale.setScalar(e.scale)
     root.rotation.y = T.MathUtils.degToRad(e.kind === 'platform' ? 0 : e.yaw)
     objects.add(root)
-    visuals.set(e.id, { root, owned, animate })
+    visuals.set(e.id, { root, owned, animate, poseRig, wind })
   }
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
@@ -283,6 +317,15 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (!actorData) actorData = await actors()
     },
     resize,
+    segmentVisibility(id,visible) {
+      const visual=visuals.get(id)
+      if(visual)setStudioVisibility(visual,{segment:visible})
+    },
+    segmentObject(id) {
+      const root=visuals.get(id)?.root
+      return root ? {visible:root.visible,identity:root.uuid,position:root.position.toArray()} : null
+    },
+    vegetationMeshes:id=>visuals.get(id)?.wind?.weighted??0,
     transform(modeValue, snapValue, enabled) {
       if (modeValue !== mode || snapValue !== snapping || !enabled) cancelTransform()
       mode = modeValue
@@ -389,7 +432,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       terrain.geometry = geo
       labMaterial.uniforms.contour.value = Number(doc.relief === 'hills')
       for (const visual of visuals.values()) removeObj(visual)
-      visuals.clear()
+      visuals.clear();windObjects=0
       for (const e of doc.entities) {
         put(e, foundations.get(e.id), field)
         visuals.get(e.id).root.position.set(e.x,(foundations.get(e.id)?.level ?? field.height(e.x,e.z))+(e.kind==='platform'?0:e.y),e.z)
@@ -415,6 +458,29 @@ export function viewport(canvas, assets, onTransform = {}) {
       while (obj && obj.parent !== objects) obj = obj.parent
       return obj?.userData.id
     },
+    startPosePreview(id,action){
+      this.endPosePreview()
+      const rig=visuals.get(id)?.poseRig,clip=actorData?.clips?.[action]
+      if(!rig||!clip||!actorSpec.actions.includes(action))return false
+      const nodes=[rig.root,...Object.values(rig.bones)]
+      const saved=nodes.map(n=>[n.position.clone(),n.quaternion.clone(),n.scale.clone()])
+      const mixer=clipMixer(rig.root,{preview:clip})
+      posePreview={id,nodes,saved,mixer,clip}
+      return true
+    },
+    samplePosePreview(progress){
+      if(!posePreview)return 0
+      const {nodes,saved,mixer,clip}=posePreview
+      mixer.pose({preview:1},0,null,{preview:Math.max(0,Math.min(1,progress))*clip.duration})
+      return Math.max(...nodes.map((n,i)=>n.position.distanceTo(saved[i][0])+n.quaternion.angleTo(saved[i][1])+n.scale.distanceTo(saved[i][2])))
+    },
+    endPosePreview(){
+      if(!posePreview)return null
+      const {nodes,saved,mixer}=posePreview;posePreview=null
+      mixer.mixer.stopAllAction();mixer.mixer.uncacheRoot(nodes[0])
+      nodes.forEach((n,i)=>{n.position.copy(saved[i][0]);n.quaternion.copy(saved[i][1]);n.scale.copy(saved[i][2])})
+      return Math.max(...nodes.map((n,i)=>Math.max(...[n.position,n.quaternion,n.scale].flatMap((v,j)=>v.toArray().map((x,k)=>Math.abs(x-saved[i][j].toArray()[k]))))))
+    },
     focus(id) {
       const visual = visuals.get(id)
       const target = visual
@@ -429,7 +495,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       const point = (player ? playerEye : cam.position).clone().addScaledVector(direction, 0.5)
       return { point, direction }
     },
-    draw(sim, time, body) {
+    draw(sim, time, body, impact) {
       if (player && body) {
         const { root, showArms, animation, field, third } = player
         const ground = field.height(body.x, body.z)
@@ -441,7 +507,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         root.rotation.y = Math.PI - body.facing
         playerEye.set(body.x, ground + body.y + player.eyeHeight, body.z)
         const external = follow.update(dt, {
-          body, eye: playerEye.y, third, elevation: -0.32,
+          body, eye: playerEye.y, third, elevation: -0.32, impact,
           obstacles: player.supports, height: field.height,
         })
         showArms(!external)
@@ -461,7 +527,7 @@ export function viewport(canvas, assets, onTransform = {}) {
           visual.root.position.set(x, y, z)
           visual.root.rotation.y = T.MathUtils.degToRad(entity.kind==='platform'?0:entity.yaw)
           visual.root.scale.setScalar(entity.scale)
-          visual.animate?.(time)
+          if(posePreview?.id!==id)visual.animate?.(time)
         }
       }
       const visual = visuals.get(selected)
@@ -480,6 +546,23 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (!player) orbit.update()
       if(outdoor)climateState=outdoor.update(time)
       else {climateState=undefined;updateSceneAtmosphere(scene,{time,heightOrigin:0})}
+      if(windObjects){
+        windClock.update(time,1)
+        cam.updateMatrixWorld()
+        windVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
+        windFrustum.setFromProjectionMatrix(windVP)
+        windPolicy.fog(vegetationFogRange(sceneAtmosphereDensity(scene)))
+        for(const v of visuals.values())if(v.wind){
+          const {base,item,padding}=v.wind
+          v.root.updateMatrixWorld(true)
+          item.bounds.copy(base).applyMatrix4(v.root.matrixWorld)
+          item.bounds.radius+=padding
+          item.x=item.bounds.center.x;item.z=item.bounds.center.z
+          // An imported asset without alternatives has one real LOD. No
+          // synthetic decimation or replacement art: use identical policy.
+          setStudioVisibility(v,{lod:windPolicy.lod(item,cam.position,windFrustum,1)>=0})
+        }
+      }
       display.present(scene)
       if (typeof __TEST__ !== 'undefined' && __TEST__) testFrame++
     },

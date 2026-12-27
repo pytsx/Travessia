@@ -1,3 +1,4 @@
+import { acceptedImpactEvent } from '@travessia/engine/camera-effects'
 import { gameSpec } from '../game.js'
 import { divinaInteractions } from './world-interactions.js'
 import { createCombat } from './combat.js'
@@ -434,7 +435,10 @@ export class Game {
     this.quiet = force ? 5.4 : 7
     this.send('say', { line, face })
   }
-  fx(sound, scale = 1, rate = 1, at = this.p, material) {
+  fx(sound, scale = 1, rate = 1, at = this.p, material, contact) {
+    // Contact presentation shares the same target with particles; the
+    // semantic audio cue copies the original world position below.
+    at=contact?.target??at
     // Accepted simulation feedback, never playback or render cadence. Copy
     // coordinates now: moving actors and bridge rebases cannot mutate it.
     const emitter=at===this.p||sound==='step'?'player':at.id!=null?`actor:${at.id}`:at.kind==='friend'?`friend:${at.face}`:at.from?.id!=null?`actor:${at.from.id}`:'world'
@@ -442,8 +446,8 @@ export class Game {
       gain:scale,rate,position:Object.freeze({x:at.x,y:ground(this.field,at.x,at.z)+(at===this.p&&sound!=='step'?1.5:.25),z:at.z}),
       ...(material?{material}:{})}))
   }
-  sparks(at, kind = 'fire', n = 13) {
-    this.send('sparks', { at, kind, n })
+  sparks(at, kind = 'fire', n = 13, contact) {
+    this.send('sparks', { at, kind, n, ...(contact ? {contact} : {}) })
   }
   storeProps() {
     this.level.props = this.environment.snapshot()
@@ -778,7 +782,7 @@ export class Game {
       (e === this.p ? gameSpec.character.eye : e.boss ? 2.16 : e.beast ? 0.72 : 1.36)
     )
   }
-  damage(m, amount, kind, combo) {
+  damage(m, amount, kind, combo, contact) {
     if (m.hp <= 0) return
     const player = kind !== 'guia'
     if (player) {
@@ -804,8 +808,8 @@ export class Game {
     if (m.duel) m.duel.damage(this, m, amount, kind, combo)
     else changeHealth(m, amount)
     m.hurt = 0.18
-    this.sparks(m, kind === 'guia' ? 'holy' : 'fire', 10)
-    this.fx('clash', player ? 0.68 : 0.23, 0.84 + Math.random() * 0.28, m)
+    this.sparks(m, kind === 'guia' ? 'holy' : 'fire', 10, contact)
+    this.fx('clash', player ? 0.68 : 0.23, 0.84 + Math.random() * 0.28, m, undefined, contact)
     if (!m.hp) {
       m.duel?.cancel(this, m)
       m.fall = 1.12
@@ -835,8 +839,10 @@ export class Game {
       this.save()
     }
   }
-  presentImpact(type, amount, origin, travel) {
-    const impact = playerImpact(type, amount, this.p, origin, travel)
+  presentImpact(type, amount, origin, travel, point) {
+    const p=this.p
+    const impact = acceptedImpactEvent(playerImpact(type,amount,p,origin,travel),{
+      type,pose:{x:p.x,y:this.eye(p),z:p.z,yaw:p.yaw,pitch:p.pitch,kind:'eye'},point})
     if (impact) {
       // Only damage already accepted by hurt() disturbs effective aim.
       // Guards/parries remain the established cosmetic feedback.
@@ -870,11 +876,11 @@ export class Game {
         p.mana = 100
         this.say(this.guide.face === 1 ? 'b9' : 'v12')
         this.send('toast', 'Aparo perfeito')
-        this.presentImpact('parry', amount, origin, contact?.travel)
+        this.presentImpact('parry', amount, origin, contact?.travel,contact?.point)
         return true
       }
       p.energy = Math.max(0, p.energy - 19)
-      this.presentImpact('guard', amount, origin, contact?.travel)
+      this.presentImpact('guard', amount, origin, contact?.travel,contact?.point)
       return false
     } else this.fx('hurt')
     if(this.pendingStrike){this.cancelStrike();p.swing=0}
@@ -883,7 +889,7 @@ export class Game {
     if(p.hp<before)contact?.onAcceptedDamage?.()
     this.playerWound=woundStrength(before-p.hp)
     this.presentImpact(area ? 'area' : contact?.travel ? 'projectile' : 'melee',
-      before - p.hp, contact?.origin ?? origin, contact?.travel)
+      before - p.hp, contact?.origin ?? origin, contact?.travel,contact?.point)
     const blood=playerBlood(before-p.hp,p,this.eye(p),origin,contact)
     if(blood)this.send('sparks',blood)
     if(warded)this.learn(p.wardPractice)

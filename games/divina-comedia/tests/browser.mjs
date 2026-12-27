@@ -197,6 +197,8 @@ try {
     return lab.view.scene.uuid
   })
   await wait(() => lab.view.cast.slots.some((s) => s.actor?.awake && s.actor?.posture && s.group.parent && s.group.getObjectByName('Humano')))
+  const {checkEncounterOrchestration}=await import('./encounter-orchestration-browser.mjs')
+  await checkEncounterOrchestration(page)
   await page.evaluate(() => lab.game.hurt(lab.game.alive[0], 5000, true))
   await click('Retomar o capítulo')
   await wait(() => lab.film && document.querySelector('#loading').hidden)

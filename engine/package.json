@@ -5,10 +5,12 @@
     ".": "./src/index.js",
     "./assets": "./src/assets.js",
     "./graphics": "./src/graphics.js",
+    "./vfx": "./src/vfx.js",
     "./terrain-textures": "./src/terrain-textures.js",
     "./three": "./src/three.js",
     "./credits": "./credits.mjs",
     "./humans": "./src/humans.js",
+    "./body-catalog": "./src/body-catalog.js",
     "./garments": "./src/garments.js",
     "./scene": "./src/scene.js",
     "./character-controller": "./src/character-controller.js",
@@ -18,7 +20,8 @@
     "./scene-transition": "./src/scene-transition.js",
     "./ribbon-surface": "./src/ribbon-surface.js",
     "./hand-poses": "./src/hand-poses.js",
-    "./world-interaction": "./src/world-interaction.js"
+    "./world-interaction": "./src/world-interaction.js",
+    "./camera-effects": "./src/camera-effects.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.3",
