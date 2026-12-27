@@ -2,6 +2,7 @@ import * as T from '@travessia/engine/three'
 import { humanRig, fittedOutfit, humanFeatures, groundActionMotion, firstPersonArms } from '@travessia/engine/humans'
 import { createBodyActions, bodyClips } from '@travessia/engine/body-actions'
 import { previewHost } from './body-preview.js'
+import { bodyDebug, createArticulatedBody, humanoidBody, validateBody } from '@travessia/engine/articulated-body'
 
 function box(parent,color,x,y,z,w,h,d) {
   const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color,roughness:.75}))
@@ -50,8 +51,12 @@ export function bodyStage(canvas,library) {
   const near=new T.PerspectiveCamera(86,1,.055,22)
   const far=new T.PerspectiveCamera(39,1,.04,32)
   let scene,sim,rig,mask,item,apply,rows,started,elapsed
+  let physical,debug
   function clear(){
     if(!scene)return
+    physical?.dispose()
+    debug?.dispose()
+    physical=debug=null
     sim.dispose()
     rig.skeleton.dispose()
     scene.traverse(node=>{
@@ -79,6 +84,13 @@ export function bodyStage(canvas,library) {
     // optional post-mixer composition is absent from the comparison.
     const baseline=(dt,body,{composeBody,...input})=>native(dt,body,input)
     const pose=createBodyActions(rig,library.clips,baseOnly?baseline:native)
+    if(spec.impulse && !baseOnly){
+      physical=createArticulatedBody({rig,recipe:spec.articulation??humanoidBody(rig),
+        surfaces:sim.surfaces,physics:sim.physics})
+      debug=bodyDebug()
+      scene.add(debug.lines)
+    }
+    let fired=false
     started=false
     elapsed=0
     rows=[]
@@ -90,7 +102,13 @@ export function bodyStage(canvas,library) {
       }
       // Warm the initial seated blend without advancing simulation or markers.
       if(!started){for(let i=0;i<24;i++)sample();started=true}
-      sample()
+      if(physical){
+        physical.sample(sample,{dt})
+        if(!fired && t>=.6){
+          const [x,y,z]=spec.impulse
+          fired=physical.impact(spec.articulation?.segments[0].id??'pelvis',{x,y,z})
+        }
+      }else sample()
     }
   }
   function advance(seconds) {
@@ -115,16 +133,36 @@ export function bodyStage(canvas,library) {
     far.position.set(-2.87,1.64,z+1.16)
     far.lookAt(0,.91,z+.08)
     const cameras=[near,far]
+    const frame=physical?.frame
+    debug?.update(frame)
+    if(frame?.state){
+      const head=rig.bones.Head
+      const view=head.matrixWorld.clone().multiply(rig.skeleton.boneInverses[rig.skeleton.bones.indexOf(head)])
+      near.position.set(0,1.64,.045).applyMatrix4(view)
+      near.position.y=Math.max(near.position.y,.085)
+      near.lookAt(new T.Vector3(0,1.33,.9).applyMatrix4(view))
+      far.position.copy(frame.center).add(new T.Vector3(-3.15,1.18,1.75))
+      far.lookAt(frame.center)
+    }
     for(const [i,camera] of cameras.entries()){
       mask(i===0)
+      if(debug)debug.lines.visible=i===1
       camera.aspect=width/(2*height)
       camera.updateProjectionMatrix()
       renderer.setViewport(i*width/2,0,width/2,height)
       renderer.setScissor(i*width/2,0,width/2,height)
       renderer.render(scene,camera)
     }
-    return {elapsed,rows,done:sim.frame.done,body:sim.body,object:sim.object,held:sim.held,
+    const articulation=frame?{state:frame.state??frame.mode,height:frame.center.y,contacts:frame.contacts.length,
+      gap:frame.gap??Math.max(0,...frame.contacts.map(c=>c.error)),spin:frame.spin??0}:undefined
+    return {elapsed,rows,articulation,done:sim.frame.done,body:sim.body,object:sim.object,held:sim.held,
       commits:sim.commits,draws:renderer.info.render.calls,camera:near.matrixWorld.elements}
   }
-  return {reset,advance,render,dispose(){clear();renderer.dispose()}}
+  function anatomy(model,recipe) {
+    // Validate imports against a fresh bind before retiring the live view.
+    const bind=humanRig(new T.Group(),library[model])
+    try{return validateBody(recipe??humanoidBody(bind),bind)}
+    finally{bind.skeleton.dispose()}
+  }
+  return {reset,advance,render,anatomy,dispose(){clear();renderer.dispose()}}
 }

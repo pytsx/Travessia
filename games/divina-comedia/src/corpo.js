@@ -1,4 +1,5 @@
 import { gameSpec } from '../game.js'
+import { bindHumanoidBody } from '@travessia/engine/articulated-body'
 import { swordPoseFor } from './sword-lunge.js'
 import { spellInteraction, spellActionHands } from './spell-presentation.js'
 import { spellState } from './spell-state.js'
@@ -14,6 +15,9 @@ import {
 export { actors } from '@travessia/engine/humans'
 function motion(rig, m, region, shadows) {
   const {root}=rig
+  const pilot=m.kind==='player' && typeof __TEST__!=='undefined' && __TEST__ &&
+    new URLSearchParams(globalThis.location?.search).get('articulated')==='1'
+  let controller, surfaces
   const scale = m.boss ? 2.03 : 1
   const pose = rig.motion({ player: m.kind === 'player', scale,
     floor: (x,z) => ground(region,x,z)+(m.support||0), clock: Math.abs(m.id ?? m.face ?? 0)*0.31 })
@@ -64,7 +68,7 @@ function motion(rig, m, region, shadows) {
       : key === 'prepare' ? phase : key === 'hit' ? 1-m.hurt/0.33
       : key === 'cast' ? 1-m.swing/(friend?0.48:0.38)
       : wind ? 0.273*phase : 0.273+0.727*(1-m.swing/0.38)
-    pose(dt,m,{
+    const sample=()=>pose(dt,m,{
       action:key, progress, walking, dead, grounded, flying, heading, upperOverlay:gesture,
       response:dead||wind||active||m.hurt>0?24:10,
       strength:wind||active||m.hurt>0?0.24:speaking?0.68:1,
@@ -80,9 +84,27 @@ function motion(rig, m, region, shadows) {
       grip:!player||!m.equipped||m.equipped==='sword',
       fall:1-m.fall/1.12,stepRise:m.stepRise||0,onContact,presentPose:viewmodel?.capture,
     })
+    if(pilot && surfaces!==region.surfaces){
+      controller?.dispose()
+      surfaces=region.surfaces
+      controller=surfaces?bindHumanoidBody(rig,surfaces):null
+    }
+    if(controller){
+      const locked=!grounded || viewmodel?.active || m.swordFrame || active || wind || m.shield ||
+        m.charge>0 || m.switchTime>0 || m.hurt>0 || !['idle','walk','run'].includes(key) || !(dt>0)
+      root.userData.bodyFrame=controller.sample(()=>{
+        sample()
+        const gait=root.userData.gait
+        return {foot_l:walking?gait.contact(0):1,foot_r:walking?gait.contact(1):1}
+      },{dt,locked})
+    }else sample()
     for (const {shade} of shadows) shade.visible=grounded
   }
-  apply.reset=()=>pose.reset(Math.abs(m.id??m.face??0)*.31)
+  apply.reset=()=>{
+    controller?.reset()
+    if(pilot)delete root.userData.bodyFrame
+    pose.reset(Math.abs(m.id??m.face??0)*.31)
+  }
   return apply
 }
 export function outfit(a, parent, m, id, robe, trim, region) {
