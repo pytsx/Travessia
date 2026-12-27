@@ -14,6 +14,8 @@ const browser = await chromium.launch({
     '--enable-webgl',
     '--enable-unsafe-swiftshader',
     '--disable-dev-shm-usage',
+    // Keep native WebAudio processing in CI, independent of the host's physical audio device.
+    '--disable-audio-output',
   ],
 })
 try {
