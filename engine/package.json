@@ -8,6 +8,7 @@
     "./graphics": "./src/graphics.js",
     "./vfx": "./src/vfx.js",
     "./terrain-textures": "./src/terrain-textures.js",
+    "./pbr-surfaces": "./src/pbr-surfaces.js",
     "./three": "./src/three.js",
     "./credits": "./credits.mjs",
     "./humans": "./src/humans.js",
