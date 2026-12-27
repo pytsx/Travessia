@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { footfallEvents } from '@travessia/engine'
+import { footfallEvents,environment } from '@travessia/engine'
 import { createCameraGait } from '@travessia/engine/graphics'
 
 function samples(speed) {
@@ -52,4 +52,35 @@ test('the real sound/footprint contact clock supplies continuous phase and alter
   const phase=contact.phase
   body.moving=0;contact(body,1,false,()=>0)
   assert.equal(contact.phase,phase)
+})
+
+test('material-specific gait is driven by actual shared contact at identical distance and continuous phase',()=>{
+  const profiles={stone:{bob:1.25,shape:1.6,settle:1.25},mud:{bob:.75,shape:.75,settle:.65}}
+  // Same physical movement, weather/contact material and phase; only camera.
+  function run(surface,rain){
+    const world=environment({surface:()=>surface})
+    world.update(3,rain)
+    const feet=footfallEvents(),gait=createCameraGait({surfaceProfiles:profiles})
+    const body={x:0,z:0,y:0,yaw:0,travel:0,moving:4.75,grounded:true}
+    const contacts=[],poses=[]; let material=null
+    for(let i=0;i<240;i++){
+      body.z-=body.moving/60
+      const contact=feet(body,1/60,false,()=>0)
+      if(contact){material=world.react(contact);contacts.push({phase:feet.phase,material,at:contact.at})}
+      poses.push(gait.update(1/60,body,{phase:feet.phase,material}))
+    }
+    return {body,contacts,poses,gait}
+  }
+  const stone=run('stone',0),mud=run('soil',1)
+  assert.deepEqual(stone.body,mud.body)
+  assert.deepEqual(stone.contacts.map(c=>c.at),mud.contacts.map(c=>c.at))
+  assert.deepEqual(stone.contacts.map(c=>c.phase),mud.contacts.map(c=>c.phase))
+  assert(stone.contacts.every(c=>c.material==='stone'));assert(mud.contacts.every(c=>c.material==='mud'))
+  const peak=p=>Math.max(...p.slice(120).map(v=>Math.abs(v.y)))
+  assert(peak(stone.poses)>1.5*peak(mud.poses))
+  const before=stone.gait.update(1/60,stone.body,{phase:20,material:'stone'})
+  const after=stone.gait.update(1/60,stone.body,{phase:20,material:'mud'})
+  assert(Math.abs(after.y-before.y)<.004,'material transition must blend, no snap')
+  assert.deepEqual(stone.gait.update(1/60,stone.body,{enabled:false}),{x:0,y:0,z:0,pitch:0,roll:0})
+  assert.throws(()=>createCameraGait({surfaceProfiles:{stone:{bogus:2}}}),/surface profile/)
 })
