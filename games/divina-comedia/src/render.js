@@ -1,11 +1,11 @@
 import { monitor, sweepCamera, createCameraChargeTension } from '@travessia/engine'
 import {chargeCameraProfiles,chargeCameraState} from './charge-camera.js'
-import { Display, followCamera, createCameraGait, withAtmosphereVisibility, enableLayeredAtmosphere } from '@travessia/engine/graphics'
+import { Display, followCamera, createCameraGait, projectedAreaMarker, createAreaMarkerLayer, withAtmosphereVisibility, enableLayeredAtmosphere } from '@travessia/engine/graphics'
 import { gameSpec } from '../game.js'
 import { isDamageImpact } from './player-impact.js'
 import { createPlayerCameraImpact } from './player-camera-impact.js'
 import * as T from '@travessia/engine/three'
-import { Art, dispose, PI } from './arte.js'
+import { Art, dispose } from './arte.js'
 import { makeLevel } from './cenarios.js'
 import { Cast } from './elenco.js'
 import { angle, ground, clamp, turn } from './mundo.js'
@@ -16,47 +16,11 @@ const smooth = (x) => x * x * (3 - 2 * x)
 // would lift the outer edge off slopes and submerge it on river banks.
 const warningColors = { fire: 0xff3916, bolt: 0x839dff, pull: 0x41f7bd, drain: 0xff346c }
 function warning(field, attack) {
-  const geo = new T.RingGeometry(0, attack.r, 64, 20)
-  geo.rotateX(-PI / 2)
-  const p = geo.attributes.position
-  for (let k = 0; k < p.count; k++) {
-    const x = attack.x + p.getX(k),
-      z = attack.z + p.getZ(k)
-    let y = field.height(x, z)
-    if (field.depth(x, z) > 0) y = Math.max(y, field.surface(x))
-    p.setY(k, y + 0.105)
-  }
-  const mat = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: T.DoubleSide,
-    uniforms: {
-      charge: { value: 0 },
-      danger: {
-        value: new T.Color(
-          warningColors[attack.colour] ??
-            (attack.fissure ? 0x3acbff : attack.imprint ? 0xce6eff : 0xff3916),
-        ),
-      },
-    },
-    vertexShader: `varying vec2 radial;
-    void main(){
-      radial=uv*2.-1.;
-      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-    }`,
-    fragmentShader: `varying vec2 radial;
-    uniform float charge;
-    uniform vec3 danger;
-    void main(){
-      float d=length(radial);
-      float strength=d>.965?1.:(d<charge?.38:.055);
-      gl_FragColor=vec4(danger,strength);
-      #include <colorspace_fragment>
-    }`,
+  return projectedAreaMarker(field,{
+    x:attack.x,z:attack.z,radius:attack.r,
+    color:warningColors[attack.colour] ??
+      (attack.fissure ? 0x3acbff : attack.imprint ? 0xce6eff : 0xff3916),
   })
-  const circle = new T.Mesh(geo, mat)
-  circle.position.set(attack.x, 0, attack.z)
-  return circle
 }
 
 export class View {
@@ -108,6 +72,7 @@ export class View {
       ...this.tex.armor,
     ])
     if (this.scene) {
+      this.warnings?.clear()
       this.magic.dispose()
       this.cast.restore()
       dispose(this.scene, shared)
@@ -120,7 +85,7 @@ export class View {
     this.follow.reset()
     this.cast = new Cast(scene, art, g)
     this.age = 0
-    this.warnings = new Map()
+    this.warnings = createAreaMarkerLayer(()=>this.scene)
     this.magic = magicEffects(scene, this.cast.hero.group, this.settings.quality, this.cast.hero.run.viewmodel)
     const jobs = this.cast.preparation()
     jobs.push(() => {
@@ -141,23 +106,10 @@ export class View {
   }
   effects(dt) {
     const g = this.game
-    for (const [item, circle] of this.warnings) {
-      if (g.warnings.includes(item)) continue
-      circle.removeFromParent()
-      circle.geometry.dispose()
-      circle.material.dispose()
-      this.warnings.delete(item)
-    }
-    for (const item of g.warnings) {
-      let circle = this.warnings.get(item)
-      if (!circle) {
-        circle = warning(g.field, item)
-        this.scene.add(circle)
-        this.warnings.set(item, circle)
-      }
-      circle.material.uniforms.charge.value =
-        1 - item.life / (item.colour ? 1.35 + item.delay : 1.65)
-    }
+    this.warnings.sync(g.warnings,{
+      create:item=>warning(g.field,item),
+      progress:item=>1-item.life/(item.colour?1.35+item.delay:1.65),
+    })
     this.magic.draw(g, this.cam, this.age, dt, this.settings.motion)
     monitor.mark('projéteis: visual')
   }
