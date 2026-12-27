@@ -89,3 +89,21 @@ reserved shortcuts and exploration no dash. Existing actual native
 KCC/contact tests also pass. These focused inputs use event records, not
 native browser DOM; no claim of completed authoring UI, hardware preference
 change, gamepad or offline play/export until the next real browser gate.
+
+## Modular authoring panel (checkpoint extension)
+
+`mountPlayProfilePanel(container,{document,edit,canEdit,hardware})` is an
+isolated DOM adapter using the existing details/fieldset/label/output style.
+It only exposes explicit version-1 fields, validated before the history
+command. The first real change writes the complete optional profile; no-op
+edits and opening the panel create no history. Reset removes the optional
+field, restoring exactly the legacy values through the same undoable command.
+Host invokes `sync()` on undo/redo/load, play-mode and hardware changes; the
+read-only device status is derived using `resolvePlayFeedback`, never saved.
+The host must deny edits while playing, and provide actual history/validation.
+Disposal removes only the panel's DOM. Mounting this module does not wire the
+player or add listeners/physics. The native browser/editor/export proof
+remains required after direct Studio integration.
+
+Focused modular tests:
+`node --test tests/studio-play-profile-panel.test.mjs`.
