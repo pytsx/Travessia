@@ -1,0 +1,1760 @@
+{
+  "pull-hand": {
+    "version": 2,
+    "id": "laco-tensao",
+    "seed": 811,
+    "channels": {
+      "charge": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "gain": {
+        "min": 0,
+        "max": 1,
+        "default": 1
+      },
+      "level": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "heavy": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      }
+    },
+    "anchors": [
+      {
+        "id": "near",
+        "from": "source",
+        "to": "support",
+        "mix": 0.26
+      }
+    ],
+    "components": [
+      {
+        "id": "mote",
+        "type": "core",
+        "color": "#33edb1",
+        "duration": 60,
+        "socket": "source",
+        "size": 0.017,
+        "opacity": 0.78,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              1,
+              1.85
+            ],
+            "ease": "smooth"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "focus",
+        "type": "core",
+        "color": "#e4fff4",
+        "duration": 60,
+        "socket": "source",
+        "size": 0.006,
+        "opacity": 0.9,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              1,
+              1.85
+            ],
+            "ease": "smooth"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "grip",
+        "type": "flow",
+        "color": "#33edb1",
+        "duration": 60,
+        "socket": "source",
+        "to": "near",
+        "size": 0.003,
+        "opacity": 0.66,
+        "frequency": 1.7,
+        "strands": 4,
+        "bend": 0.013,
+        "taper": 0.25,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      }
+    ]
+  },
+  "heal-hand": {
+    "version": 2,
+    "id": "alento-centelha",
+    "seed": 811,
+    "channels": {
+      "charge": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "gain": {
+        "min": 0,
+        "max": 1,
+        "default": 1
+      },
+      "level": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "heavy": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "focus",
+        "type": "core",
+        "color": "#ffd775",
+        "duration": 60,
+        "socket": "source",
+        "size": 0.04,
+        "opacity": 0.68,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              1,
+              1.85
+            ],
+            "ease": "smooth"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "core",
+        "type": "core",
+        "color": "#fff3cb",
+        "duration": 60,
+        "socket": "source",
+        "size": 0.014,
+        "opacity": 0.96,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              1,
+              1.85
+            ],
+            "ease": "smooth"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "ring",
+        "type": "ring",
+        "color": "#ffca71",
+        "duration": 60,
+        "socket": "source",
+        "size": 0.07,
+        "width": 0.003,
+        "segments": 32,
+        "opacity": 0.52,
+        "direction": [
+          0,
+          1,
+          0
+        ],
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              1,
+              1.85
+            ],
+            "ease": "smooth"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "renew",
+        "type": "ring",
+        "color": "#fff8d9",
+        "duration": 60,
+        "socket": "source",
+        "size": 0.046,
+        "width": 0.003,
+        "segments": 32,
+        "opacity": 0.42,
+        "direction": [
+          1,
+          0,
+          0
+        ],
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              1,
+              1.85
+            ],
+            "ease": "smooth"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ],
+        "position": [
+          0,
+          0.025,
+          0
+        ]
+      }
+    ]
+  },
+  "gust-hand": {
+    "version": 2,
+    "id": "vendaval-formacao",
+    "seed": 811,
+    "channels": {
+      "charge": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "gain": {
+        "min": 0,
+        "max": 1,
+        "default": 1
+      },
+      "level": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "heavy": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "focus",
+        "type": "core",
+        "color": "#71ffbc",
+        "duration": 60,
+        "socket": "source",
+        "size": 0.04,
+        "opacity": 0.68,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              1,
+              1.85
+            ],
+            "ease": "smooth"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "core",
+        "type": "core",
+        "color": "#d9fff1",
+        "duration": 60,
+        "socket": "source",
+        "size": 0.014,
+        "opacity": 0.96,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              1,
+              1.85
+            ],
+            "ease": "smooth"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "wind",
+        "type": "ring",
+        "color": "#71ffbc",
+        "duration": 60,
+        "socket": "source",
+        "size": 0.078,
+        "width": 0.003,
+        "segments": 32,
+        "opacity": 0.75,
+        "direction": [
+          0,
+          1,
+          0
+        ],
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              1,
+              1.85
+            ],
+            "ease": "smooth"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "flow",
+        "type": "flow",
+        "color": "#d9fff1",
+        "duration": 60,
+        "socket": "source",
+        "to": "support",
+        "size": 0.005,
+        "opacity": 0.66,
+        "frequency": 1.7,
+        "strands": 4,
+        "bend": 0.013,
+        "taper": 0.25,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ],
+        "spin": 10
+      }
+    ]
+  },
+  "drain-hand": {
+    "version": 2,
+    "id": "eclipse-atracao",
+    "seed": 811,
+    "channels": {
+      "charge": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "gain": {
+        "min": 0,
+        "max": 1,
+        "default": 1
+      },
+      "level": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "heavy": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "focus",
+        "type": "core",
+        "color": "#ff2569",
+        "duration": 60,
+        "socket": "source",
+        "size": 0.04,
+        "opacity": 0.68,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              1,
+              1.85
+            ],
+            "ease": "smooth"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "core",
+        "type": "core",
+        "color": "#ffe1ed",
+        "duration": 60,
+        "socket": "source",
+        "size": 0.014,
+        "opacity": 0.96,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              1,
+              1.85
+            ],
+            "ease": "smooth"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "shadow",
+        "type": "ring",
+        "color": "#b849ba",
+        "duration": 60,
+        "socket": "source",
+        "size": 0.075,
+        "width": 0.003,
+        "segments": 32,
+        "opacity": 0.52,
+        "direction": [
+          0,
+          0,
+          1
+        ],
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              1,
+              1.85
+            ],
+            "ease": "smooth"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "inward",
+        "type": "flow",
+        "color": "#ff2569",
+        "duration": 60,
+        "socket": "support",
+        "to": "source",
+        "size": 0.004,
+        "opacity": 0.66,
+        "frequency": 1.7,
+        "strands": 4,
+        "bend": 0.013,
+        "taper": 0.25,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ],
+        "spin": -9
+      }
+    ]
+  },
+  "pull-link": {
+    "version": 2,
+    "id": "laco-vinculo",
+    "seed": 811,
+    "channels": {
+      "charge": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "gain": {
+        "min": 0,
+        "max": 1,
+        "default": 1
+      },
+      "level": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "heavy": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "tension",
+        "type": "filament",
+        "color": "#33edb1",
+        "duration": 0.37666666666666665,
+        "socket": "source",
+        "to": "target",
+        "size": 0.018,
+        "opacity": 0.64,
+        "steps": 10,
+        "bend": 0.02,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ],
+        "frequency": 1.9,
+        "spin": 10,
+        "taper": 0.67
+      },
+      {
+        "id": "axis",
+        "type": "filament",
+        "color": "#e4fff4",
+        "duration": 0.37666666666666665,
+        "socket": "source",
+        "to": "target",
+        "size": 0.004,
+        "opacity": 0.9,
+        "steps": 10,
+        "bend": 0.02,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ],
+        "frequency": 1.9,
+        "spin": 10,
+        "taper": 0.63
+      },
+      {
+        "id": "capture",
+        "type": "core",
+        "color": "#33edb1",
+        "duration": 0.37666666666666665,
+        "socket": "target",
+        "size": 0.048,
+        "opacity": 0.63,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "knot",
+        "type": "core",
+        "color": "#e4fff4",
+        "duration": 0.37666666666666665,
+        "socket": "target",
+        "size": 0.012,
+        "opacity": 1,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "return",
+        "type": "flow",
+        "color": "#baffde",
+        "duration": 0.37666666666666665,
+        "socket": "target",
+        "to": "source",
+        "size": 0.009,
+        "opacity": 0.42,
+        "frequency": 2.3,
+        "strands": 4,
+        "bend": 0.014,
+        "taper": 0.3,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "opacity",
+            "input": "heavy",
+            "curve": [
+              0.4,
+              1
+            ],
+            "ease": "smooth"
+          }
+        ]
+      }
+    ]
+  },
+  "drain-link": {
+    "version": 2,
+    "id": "eclipse-colheita",
+    "seed": 811,
+    "channels": {
+      "charge": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "gain": {
+        "min": 0,
+        "max": 1,
+        "default": 1
+      },
+      "level": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "heavy": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "axis",
+        "type": "filament",
+        "color": "#ffe1ed",
+        "duration": 0.37666666666666665,
+        "socket": "source",
+        "to": "target",
+        "size": 0.045,
+        "opacity": 0.72,
+        "steps": 2,
+        "bend": 0,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ],
+        "taper": 0.72
+      },
+      {
+        "id": "helix",
+        "type": "filament",
+        "color": "#ff2569",
+        "duration": 0.37666666666666665,
+        "socket": "target",
+        "to": "source",
+        "size": 0.085,
+        "opacity": 0.78,
+        "steps": 24,
+        "bend": 0.18,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ],
+        "frequency": 2.07,
+        "spin": -19,
+        "strands": 2,
+        "taper": 0.35
+      },
+      {
+        "id": "extract",
+        "type": "flow",
+        "color": "#ff9ac3",
+        "duration": 0.37666666666666665,
+        "socket": "target",
+        "to": "source",
+        "size": 0.036,
+        "opacity": 0.86,
+        "frequency": 2.4,
+        "spin": -10,
+        "bend": 0.11,
+        "strands": 6,
+        "taper": 0.25,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ]
+      },
+      {
+        "id": "sink",
+        "type": "core",
+        "color": "#ff2569",
+        "duration": 0.37666666666666665,
+        "socket": "source",
+        "size": 0.14,
+        "opacity": 0.54,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "gain",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      }
+    ]
+  },
+  "gust-wave": {
+    "version": 2,
+    "id": "vendaval-tufao",
+    "seed": 811,
+    "channels": {
+      "charge": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "gain": {
+        "min": 0,
+        "max": 1,
+        "default": 1
+      },
+      "level": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "heavy": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "front",
+        "type": "wave",
+        "color": "#71ffbc",
+        "duration": 0.52,
+        "socket": "origin",
+        "size": 10,
+        "width": 0.15,
+        "segments": 96,
+        "opacity": 0.9,
+        "direction": [
+          0,
+          1,
+          0
+        ],
+        "surface": 0.13,
+        "sizeCurve": [
+          0,
+          0.4375,
+          0.75,
+          0.9375,
+          1
+        ],
+        "opacityCurve": [
+          1,
+          0.75,
+          0.5,
+          0.25,
+          0
+        ],
+        "bind": []
+      },
+      {
+        "id": "edge",
+        "type": "wave",
+        "color": "#eafff1",
+        "duration": 0.52,
+        "socket": "origin",
+        "size": 10,
+        "width": 0.037,
+        "segments": 64,
+        "opacity": 0.56,
+        "direction": [
+          0,
+          1,
+          0
+        ],
+        "surface": 0.18,
+        "sizeCurve": [
+          0,
+          0.4375,
+          0.75,
+          0.9375,
+          1
+        ],
+        "opacityCurve": [
+          1,
+          0.75,
+          0.5,
+          0.25,
+          0
+        ],
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "heavy",
+            "curve": [
+              0.4,
+              1
+            ],
+            "ease": "smooth"
+          },
+          {
+            "field": "width",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "inside",
+        "type": "wave",
+        "color": "#36c69c",
+        "duration": 0.52,
+        "socket": "origin",
+        "size": 8.1,
+        "width": 0.075,
+        "segments": 48,
+        "opacity": 0.44,
+        "direction": [
+          0,
+          1,
+          0
+        ],
+        "surface": 0.13,
+        "sizeCurve": [
+          0,
+          0.4375,
+          0.75,
+          0.9375,
+          1
+        ],
+        "opacityCurve": [
+          1,
+          0.75,
+          0.5,
+          0.25,
+          0
+        ],
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "heavy",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "smooth"
+          }
+        ]
+      }
+    ]
+  },
+  "heal-burst": {
+    "version": 2,
+    "id": "alento-renascenca",
+    "seed": 811,
+    "channels": {
+      "charge": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "gain": {
+        "min": 0,
+        "max": 1,
+        "default": 1
+      },
+      "level": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "heavy": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "renew",
+        "type": "particles",
+        "color": "#ffd775",
+        "duration": 0.22,
+        "socket": "origin",
+        "shape": "ring",
+        "radius": 0.42,
+        "burst": 40,
+        "rate": 0,
+        "speed": 2.15,
+        "spread": 0.85,
+        "gravity": -0.8,
+        "life": 0.55,
+        "size": 0.032,
+        "stretch": 0.024,
+        "opacity": 0.9,
+        "gradient": [
+          "#fff3cb",
+          "#ffd775",
+          "#f1ac55"
+        ],
+        "bind": [
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "halo",
+        "type": "core",
+        "color": "#fff3cb",
+        "duration": 0.29,
+        "socket": "origin",
+        "size": 0.65,
+        "opacity": 0.72,
+        "sizeCurve": [
+          0.35,
+          1,
+          0.25
+        ],
+        "opacityCurve": [
+          1,
+          0.62,
+          0
+        ]
+      },
+      {
+        "id": "warmth",
+        "type": "wave",
+        "color": "#ffd775",
+        "duration": 0.52,
+        "socket": "origin",
+        "size": 1.24,
+        "width": 0.05,
+        "segments": 40,
+        "opacity": 0.76,
+        "direction": [
+          0,
+          1,
+          0
+        ],
+        "sizeCurve": [
+          0.1,
+          0.75,
+          1
+        ],
+        "opacityCurve": [
+          1,
+          0.68,
+          0
+        ],
+        "bind": [
+          {
+            "field": "size",
+            "input": "heavy",
+            "curve": [
+              1,
+              1.3
+            ],
+            "ease": "smooth"
+          }
+        ]
+      }
+    ]
+  },
+  "heal-heavy": {
+    "version": 2,
+    "id": "renascenca",
+    "seed": 811,
+    "channels": {
+      "charge": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "gain": {
+        "min": 0,
+        "max": 1,
+        "default": 1
+      },
+      "level": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "heavy": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "spark",
+        "type": "sparks",
+        "color": "#ffd775",
+        "duration": 0.2,
+        "socket": "origin",
+        "shape": "ring",
+        "radius": 0.4,
+        "burst": 46,
+        "speed": 3.2,
+        "spread": 3.14,
+        "gravity": -3.7,
+        "life": 0.56,
+        "size": 0.03,
+        "stretch": 0.025,
+        "opacity": 0.82,
+        "gradient": [
+          "#fff3cb",
+          "#ffd775"
+        ],
+        "bind": [
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "pulse",
+        "type": "core",
+        "color": "#fff3cb",
+        "duration": 0.29,
+        "socket": "origin",
+        "size": 0.52,
+        "opacity": 0.78,
+        "sizeCurve": [
+          1,
+          0.55,
+          0
+        ],
+        "opacityCurve": [
+          1,
+          0.65,
+          0
+        ]
+      },
+      {
+        "id": "rim",
+        "type": "wave",
+        "color": "#ffd775",
+        "duration": 0.29,
+        "socket": "origin",
+        "size": 1.2,
+        "width": 0.035,
+        "segments": 32,
+        "opacity": 0.64,
+        "sizeCurve": [
+          0.13,
+          0.72,
+          1
+        ],
+        "opacityCurve": [
+          1,
+          0.5,
+          0
+        ],
+        "direction": [
+          0,
+          1,
+          0
+        ]
+      }
+    ]
+  },
+  "pull-heavy": {
+    "version": 2,
+    "id": "vortice",
+    "seed": 811,
+    "channels": {
+      "charge": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "gain": {
+        "min": 0,
+        "max": 1,
+        "default": 1
+      },
+      "level": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "heavy": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "spark",
+        "type": "sparks",
+        "color": "#33edb1",
+        "duration": 0.2,
+        "socket": "origin",
+        "shape": "sphere",
+        "radius": 0.16,
+        "burst": 46,
+        "speed": 3.2,
+        "spread": 3.14,
+        "gravity": -3.7,
+        "life": 0.56,
+        "size": 0.03,
+        "stretch": 0.025,
+        "opacity": 0.82,
+        "gradient": [
+          "#e4fff4",
+          "#33edb1"
+        ],
+        "bind": [
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "pulse",
+        "type": "core",
+        "color": "#e4fff4",
+        "duration": 0.29,
+        "socket": "origin",
+        "size": 0.52,
+        "opacity": 0.78,
+        "sizeCurve": [
+          1,
+          0.55,
+          0
+        ],
+        "opacityCurve": [
+          1,
+          0.65,
+          0
+        ]
+      },
+      {
+        "id": "rim",
+        "type": "wave",
+        "color": "#33edb1",
+        "duration": 0.29,
+        "socket": "origin",
+        "size": 1.2,
+        "width": 0.035,
+        "segments": 32,
+        "opacity": 0.64,
+        "sizeCurve": [
+          0.13,
+          0.72,
+          1
+        ],
+        "opacityCurve": [
+          1,
+          0.5,
+          0
+        ],
+        "direction": [
+          0,
+          1,
+          0
+        ]
+      }
+    ]
+  },
+  "gust-heavy": {
+    "version": 2,
+    "id": "tufao",
+    "seed": 811,
+    "channels": {
+      "charge": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "gain": {
+        "min": 0,
+        "max": 1,
+        "default": 1
+      },
+      "level": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "heavy": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "spark",
+        "type": "sparks",
+        "color": "#71ffbc",
+        "duration": 0.2,
+        "socket": "origin",
+        "shape": "disc",
+        "radius": 0.4,
+        "burst": 46,
+        "speed": 3.2,
+        "spread": 3.14,
+        "gravity": -3.7,
+        "life": 0.56,
+        "size": 0.03,
+        "stretch": 0.025,
+        "opacity": 0.82,
+        "gradient": [
+          "#eafff1",
+          "#71ffbc"
+        ],
+        "bind": [
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "pulse",
+        "type": "core",
+        "color": "#eafff1",
+        "duration": 0.29,
+        "socket": "origin",
+        "size": 0.52,
+        "opacity": 0.78,
+        "sizeCurve": [
+          1,
+          0.55,
+          0
+        ],
+        "opacityCurve": [
+          1,
+          0.65,
+          0
+        ]
+      },
+      {
+        "id": "rim",
+        "type": "wave",
+        "color": "#71ffbc",
+        "duration": 0.29,
+        "socket": "origin",
+        "size": 1.2,
+        "width": 0.035,
+        "segments": 32,
+        "opacity": 0.64,
+        "sizeCurve": [
+          0.13,
+          0.72,
+          1
+        ],
+        "opacityCurve": [
+          1,
+          0.5,
+          0
+        ],
+        "direction": [
+          0,
+          1,
+          0
+        ]
+      }
+    ]
+  },
+  "drain-heavy": {
+    "version": 2,
+    "id": "colheita",
+    "seed": 811,
+    "channels": {
+      "charge": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "gain": {
+        "min": 0,
+        "max": 1,
+        "default": 1
+      },
+      "level": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "heavy": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "spark",
+        "type": "sparks",
+        "color": "#ff2569",
+        "duration": 0.2,
+        "socket": "origin",
+        "shape": "sphere",
+        "radius": 0.16,
+        "burst": 46,
+        "speed": 3.2,
+        "spread": 3.14,
+        "gravity": -3.7,
+        "life": 0.56,
+        "size": 0.03,
+        "stretch": 0.025,
+        "opacity": 0.82,
+        "gradient": [
+          "#ffe1ed",
+          "#ff2569"
+        ],
+        "bind": [
+          {
+            "field": "size",
+            "input": "level",
+            "curve": [
+              1,
+              1.4
+            ],
+            "ease": "smooth"
+          }
+        ]
+      },
+      {
+        "id": "pulse",
+        "type": "core",
+        "color": "#ffe1ed",
+        "duration": 0.29,
+        "socket": "origin",
+        "size": 0.52,
+        "opacity": 0.78,
+        "sizeCurve": [
+          1,
+          0.55,
+          0
+        ],
+        "opacityCurve": [
+          1,
+          0.65,
+          0
+        ]
+      },
+      {
+        "id": "rim",
+        "type": "wave",
+        "color": "#ff2569",
+        "duration": 0.29,
+        "socket": "origin",
+        "size": 1.2,
+        "width": 0.035,
+        "segments": 32,
+        "opacity": 0.64,
+        "sizeCurve": [
+          0.13,
+          0.72,
+          1
+        ],
+        "opacityCurve": [
+          1,
+          0.5,
+          0
+        ],
+        "direction": [
+          0,
+          1,
+          0
+        ]
+      }
+    ]
+  }
+}

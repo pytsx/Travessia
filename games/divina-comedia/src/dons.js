@@ -47,7 +47,10 @@ export function aligned(g, point, range, cone = 0.23) {
 
 // Resolve a gift against the authoritative game world. Both a normal paid
 // cast and the once-earned rank release use this exact effect path.
-function applyGift(g,id,heavy,rank,base,{combatOnly=false}={}){
+// Immutable presentation context accompanies only the actual resolved effect
+// emitted by the existing authority path. It is not a cast request or save.
+const giftPresentation=(kind,rank,sublevel,heavy,source)=>Object.freeze({kind,rank,sublevel,heavy:!!heavy,source})
+function applyGift(g,id,heavy,rank,base,{combatOnly=false,presentation}={}){
   const p=g.p,heading=g.effectiveAim?.()??p
   let useful=false,projectile=null,ward=false,cameraTravel=null
   const toward = target => ({ x: target.x-p.x, y:g.eye(target)-g.eye(p), z:target.z-p.z })
@@ -60,7 +63,7 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false}={}){
         seconds: (base.seconds ?? 0) + 2,
       }
     : base
-  const ritual = !combatOnly && g.trial?.spell(id, r)
+  const ritual = !combatOnly && g.trial?.spell(id, r,presentation)
   if (ritual) { return {useful:true,ritual:true,projectile,ward,cameraTravel} }
   if (id === 'fire') {
     g.shoot(p, g.aim(38, 0.135, true), 'fire', r.damage)
@@ -68,8 +71,8 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false}={}){
     projectile.rank = rank
     projectile.heavy = heavy
   } else if (id === 'ice') {
-    g.send('nova', { x: p.x, z: p.z, radius: r.radius })
-    g.sparks(p, 'ice', 36)
+    g.send('nova', { x: p.x, z: p.z, radius: r.radius, presentation })
+    g.sparks(p, 'ice', 36,undefined,presentation)
     for (const m of g.alive)
       if (dist(p, m) < r.radius && g.canSee(p, m)) {
         const freeze = m.boss ? 1.4 : rank === 3 ? 4 : 2.7
@@ -84,7 +87,7 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false}={}){
     // release path keeps its own existing gameplay and cinematic behavior.
     if(!combatOnly)cameraTravel=toward(heavy?g.nearest(targets):targets[0])
     for (const m of targets) {
-      g.tether(m)
+      g.tether(m,'pull',null,presentation)
       const before = [m.hp,m.boundUntil,m.pulling,m.stun]
       g.effects.apply('bind',m,g.time,{stun:m.boss ? .45 : 1.15},p)
       g.effects.apply('pull',m,g.time,{},p)
@@ -104,7 +107,7 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false}={}){
     for (let i = 0; i < count && m; i++) {
       seen.add(m)
       const hp = m.hp, stun=m.stun
-      g.tether(m, id, id === 'bolt' ? previous : null)
+      g.tether(m, id, id === 'bolt' ? previous : null,presentation)
       previous = m
       g.effects.apply('damage',m,g.time,{amount:r.damage*(i ? .72 : 1)},p,{combo:chain?'conduction':undefined})
       if (id === 'drain') g.effects.apply('restore',p,g.time,{amount:(hp-m.hp)*.5},m)
@@ -135,7 +138,7 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false}={}){
       g.effects.apply('damage',m,g.time,{amount:r.damage*(frozen||1)},p)
       useful ||= m.hp < before[0] || m.stun > (before[1]??0) || m.wind < before[2] || m.push !== before[3]
     }
-    g.send('nova', { x: p.x, z: p.z, radius: 10, kind: 'gust' })
+    g.send('nova', { x: p.x, z: p.z, radius: 10, kind: 'gust',presentation })
   } else if (id === 'heal') {
     if (p.hp >= p.max && !heavy && !(g.boss?.kind === 'Dragão do Lete' && g.boss.duel.cast))
       return null
@@ -144,14 +147,14 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false}={}){
     g.effects.apply('restore',p,g.time,{amount:r.hp},p)
     if (rank === 3) g.effects.apply('energize',p,g.time,{},p)
     useful ||= p.hp > before[0] || p.energy > before[1]
-    g.sparks(p, 'holy', 40)
+    g.sparks(p, 'holy', 40,undefined,presentation)
   } else if (id === 'ward') {
     g.effects.apply('protect',p,g.time,{seconds:r.seconds},p)
     p.mirror = heavy
     ward = true
     p.wardRank = rank
     if (heavy) for (const m of near(g, 7)) { const before=[m.stun,m.wind,m.push]; push(g,m,6); useful ||= m.stun>(before[0]??0)||m.wind<before[1]||m.push!==before[2] }
-    g.sparks(p, 'ward', 36)
+    g.sparks(p, 'ward', 36,undefined,presentation)
   }
   return {useful,projectile,ward,cameraTravel}
 }
@@ -169,11 +172,11 @@ function finishGiftEffect(g,id){
 }
 
 // Shared real release sound and sparks for paid and earned casts.
-function giftFeedback(g,id,heavy){
+function giftFeedback(g,id,heavy,presentation,projectile){
   const p=g.p
   if (heavy) {
     g.fx('burst', 0.58)
-    g.sparks(p, id === 'heal' ? 'holy' : id, 46)
+    g.sparks(p, id === 'heal' ? 'holy' : id, 46,undefined,presentation,projectile?Object.freeze({kind:'gift-release',projectile}):undefined)
   }
   g.fx(
     {
@@ -198,12 +201,13 @@ function releaseRankGiftEffect(g,id,rank){
   const gift=gifts[id],base=gift?.ranks?.[rank-1]
   if(!base)return false
   const heavy=typeof gift.alt==='string'&&gift.alt.length>0
-  const result=applyGift(g,id,heavy,rank,base,{combatOnly:true})
+  const presentation=giftPresentation(id,rank,1,heavy,'earned')
+  const result=applyGift(g,id,heavy,rank,base,{combatOnly:true,presentation})
   if(!result)return false
   if(result.projectile){result.projectile.rankBonus=true;result.projectile.sublevel=1}
   if(result.ward){g.p.wardPractice=null;g.p.wardBonus=true}
   finishGiftEffect(g,id)
-  giftFeedback(g,id,heavy)
+  giftFeedback(g,id,heavy,presentation,result.projectile)
   return true
 }
 
@@ -215,8 +219,9 @@ function castGiftEffect(g,id,heavy){
   const p=g.p,book=g.book
   if(!book.rank(id)||(id==='fire'&&p.wait>0))return
   const rank=book.rank(id),sublevel=book.sublevel(id)
+  const presentation=giftPresentation(id,rank,sublevel,heavy,'paid')
   let outcome=null
-  const action=book.castTracked(id,g.time,p.mana,base=>!!(outcome=applyGift(g,id,heavy,rank,base)),
+  const action=book.castTracked(id,g.time,p.mana,base=>!!(outcome=applyGift(g,id,heavy,rank,base,{presentation})),
     heavy ? 1.6 : 1,
   )
   if (!action) {
@@ -242,7 +247,7 @@ function castGiftEffect(g,id,heavy){
   if (id === 'ice') p.iceCD = spec.cooldown
   if (id === 'heal') p.healCD = spec.cooldown
   g.data.spells++
-  giftFeedback(g,id,heavy)
+  giftFeedback(g,id,heavy,presentation,projectile)
   // Paid cast only; the earned rank release has no camera impulse.
   if(projectile)cameraTravel={x:projectile.vx,y:projectile.vy,z:projectile.vz}
   const heading=g.effectiveAim?.()??p

@@ -108,3 +108,24 @@ fx.dispose()
 Em nativeActions, mantenha o socket primário da faixa. Em v2 a faixa recebe também slot.sockets e slot.vfxValues do ator adquirido. A ação já aceita determina início e fim. O integrador deve publicar os canais antes da atualização visual e liberar handles ao cancelar. O painel original do Studio permanece em v1.
 
 Veja [a matriz de migração](VFX-AUTHORING.md) e [o laboratório](../tools/vfx-lab/README.md).
+
+### Preparação explícita de recursos nativos
+
+`const fx = createVfx(scene, budget); fx.prepare([compiledA, compiledB])`
+prepara somente os batches de geometria instanciada por operador/blend e os
+slots de halo exigidos por receitas v1/v2 **já validadas**. A lista tem limite
+64; recursos são deduplicados por família e respeitam os budgets existentes.
+A chamada é opcional, idempotente antes do primeiro `play`, e exige as
+texturas/superfície declaradas. Não cria um efeito, partícula, emissão, relógio,
+comando, colisão ou hit. Se o conjunto tem recurso inválido, a validação inteira
+falha antes de alocar. Não carregar assets remotamente. `dispose` mantém a
+vida útil existente, inclusive textura emprestada (não descartada pela fábrica).
+
+Use na preparação do cenário, antes de iniciar simulação, para evitar que
+Three crie buffers/material/UUID somente durante o primeiro impacto. Isso
+elimina draws globais de `Math.random` por alocação tardia de grupos já
+preparados, sem substituir o RNG global nem modificar autoridade de jogo;
+as partículas continuam usando semente própria. A fábrica antiga ainda pode
+alocar sob demanda se um host não optar explicitamente por `prepare`.
+`tests/vfx-prepare.test.mjs` verifica somente os grupos declarados, zero nova
+alocação/draw global durante reprodução, idempotência, rejeição e disposal.

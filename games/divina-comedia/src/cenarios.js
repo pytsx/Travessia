@@ -1,4 +1,5 @@
 import { gameSpec } from '../game.js'
+import {createVfxMotes} from '@travessia/engine/vfx'
 import { monitor } from '@travessia/engine'
 import {
   surfaceEffects,
@@ -446,43 +447,15 @@ export function* makeLevelSteps(scene, a, game, quality) {
   })
   const glow = new T.PointLight(0xffbf74, 4.3, 5)
   scene.add(glow)
-  const motes = new T.BufferGeometry(),
-    arr = new Float32Array((high ? 1250 : 570) * 3)
+  const arr = new Float32Array((high ? 1250 : 570) * 3)
   for (let k = 0; k < arr.length; k += 3) {
     arr[k] = rng() * 112 - 56
     arr[k + 1] = rng() * 16
     arr[k + 2] = rng() * 112 - 56
     arr[k + 1] += game.field.height(arr[k], arr[k + 2])
   }
-  motes.setAttribute('position', new T.BufferAttribute(arr, 3))
-  // Static vertex buffers. Drift and height wrapping run on the GPU.
-  const clock = { value: 0 }
-  const dust = new T.PointsMaterial({
-    color: i === 3 ? 0xe1fcff : bright ? 0xffeaac : 0xff9a46,
-    size: 0.079,
-    map: a.tex.light,
-    transparent: true,
-    blending: T.AdditiveBlending,
-    depthWrite: false,
-  })
-  dust.onBeforeCompile = (shader) => {
-    shader.uniforms.time = clock
-    shader.vertexShader =
-      'uniform float time;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `
-    vec3 transformed=position;
-    transformed.x+=${i === 2 ? 'mod(time*4.7+56.,112.)-56.' : '.31*sin(position.z*8.+time)'};
-    transformed.x=mod(transformed.x+56.,112.)-56.;
-    transformed.y+=mod(position.y+time*${i === 3 ? '-1.2' : '.48'},16.)-mod(position.y,16.);
-   `,
-      )
-  }
-  const particles = new T.Points(motes, dust)
-  particles.frustumCulled = false
-  particles.userData.excludeReflection = true
-  scene.add(particles)
+  const motes=createVfxMotes(scene,{positions:arr,texture:a.tex.light,color:i===3?0xe1fcff:bright?0xffeaac:0xff9a46,
+    size:.079,extent:56,height:16,mode:i===2?'linear':'sine',speed:4.7,amplitude:.31,frequency:8,verticalSpeed:i===3?-1.2:.48})
   yield
   const marks = surfaceEffects(scene, (x, z) => game.field.height(x, z))
   const crate = group(scene),
@@ -510,8 +483,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
     monitor.mark('cenário')
     applyWeather(climate)
     monitor.mark('chuva e clima visual')
-    dust.opacity = 1 - climate.rain
-    particles.visible = dust.opacity > 0.01
+    motes.update(t,1-climate.rain)
     sky.tint(climate)
     const mist = animate.connectionFog ?? 0
     updateSceneAtmosphere(scene,{heightOrigin:ground(game.field,game.p.x,game.p.z),time:climate.windTravel,worldOffset:[0,0,animate.atmosphereOrigin??0]})
@@ -582,7 +554,6 @@ export function* makeLevelSteps(scene, a, game, quality) {
       rune.position.y = 1.52 + 0.12 * Math.sin(t * 2 + it.id)
       rune.rotation.y = frozen ? 0 : t * (i === 7 ? 0.36 : 1.41)
     }
-    clock.value = t
   }
   animate.daylight = sunRig
   return animate

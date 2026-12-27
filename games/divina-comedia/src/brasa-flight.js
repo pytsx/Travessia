@@ -12,9 +12,9 @@ if(authored.components.some(c=>c.duration<lifetime+holdDuration+fixedStep))
 export const brasaFlightRecipe=compileVfx(authored)
 const v=()=>new Vector3(), clamp=x=>Math.max(0,Math.min(1,x)), mix=(a,b,k)=>a+(b-a)*k
 const smooth=x=>x*x*(3-2*x)
-export function brasaFlightPresenter(parent,quality=1){
+export function brasaFlightPresenter(parent,quality=1,{formationOnly=false}={}){
   const root=new Group();root.name='Brasa · VFX declarativo';parent.add(root)
-  const budget={effects:16,particles:[192,384,768][quality],segments:[512,1024,1536][quality],spheres:4,instances:8,near:16,far:100}
+  const budget=formationOnly?{effects:1,particles:128,segments:512,spheres:2,instances:1,near:3,far:12}:{effects:16,particles:[192,384,768][quality],segments:[512,1024,1536][quality],spheres:4,instances:8,near:16,far:100}
   const fx=createVfx(root,budget)
   const active=new Map(),seen=new Set(),retire=[]
   let refused=new WeakSet(),lastTime=null,elapsed=0,closed=false,accepted=0,rejected=0,held=null,charging=false,chargeRejected=false,handoffs=0,releasePalms=null
@@ -48,7 +48,7 @@ export function brasaFlightPresenter(parent,quality=1){
     return true
   }
   function sample(shot,launch,tail,level,gain){
-    if(closed||refused.has(shot))return false
+    if(closed||formationOnly||refused.has(shot))return false
     seen.add(shot)
     let slot=active.get(shot)
     const age=Math.max(0,lifetime-(shot.life??lifetime))
