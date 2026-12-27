@@ -3,14 +3,6 @@ import { fixedStep } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { createEnvironmentalImpact } from './environmental-impact.js'
 
-// Explicit pilot recipe, only in chapter O vendaval when enabled by the test
-// host. The corridor is authored, not centered on the player or enemy.
-export const stormPilot=Object.freeze({
-  version:1,id:'vendaval-strike',effect:'electrical-contact',threshold:.62,
-  interval:Object.freeze([300,540]),warningTicks:72,radius:2.1,maxTargets:1,
-  bounds:Object.freeze({minX:-5.5,maxX:5.5,minZ:10,maxZ:42}),
-})
-export const stormPilotDamage=14 // opt-in pilot; not campaign balance.
 const point=(x,y,z)=>({x,y,z})
 const ground=(g,x,z)=>g.field.height(x,z)
 function support(g,where){
@@ -18,7 +10,7 @@ function support(g,where){
   const y=ground(g,where.x,where.z)
   const from=point(where.x,y+30,where.z),to=point(where.x,y-2,where.z)
   // Actual same native terrain/scenery; roof or solid above ground means
-  // this open-ground pilot may not establish a misleading ground telegraph.
+  // this open-ground hazard may not establish a misleading ground telegraph.
   const hit=g.character.toolOcclusion(from,to,.01)
   if(!hit||!Number.isFinite(hit.fraction))return null
   const nativeY=from.y+(to.y-from.y)*hit.fraction-.01
@@ -37,15 +29,16 @@ function playerContacts(g,strike){
   return [{id:'player',distance,exposed}]
 }
 function create(g){
+  const profile=g.stormHazardProfile,recipe=profile.recipe
   const session='vendaval-'+g.seed
   const saved=g.level.stormHazard
   const checkpoint=saved?.session===session&&saved.seed===g.seed?saved:undefined
-  const apply=createEnvironmentalImpact(g,{session,hazard:stormPilot.id,effect:stormPilot.effect,amount:stormPilotDamage})
-  const scheduler=environmentalHazards(stormPilot,{session,seed:g.seed,checkpoint,
+  const apply=createEnvironmentalImpact(g,{session,hazard:recipe.id,effect:recipe.effect,amount:profile.damage})
+  const scheduler=environmentalHazards(recipe,{session,seed:g.seed,checkpoint,
     impactAt:p=>support(g,p),contacts:event=>playerContacts(g,event),apply})
   const pending=checkpoint?.pending
   const warning=pending?Object.freeze({phase:'warning',event:pending.serial,point:Object.freeze({...pending.point}),
-    tick:pending.warnedAt,impactTick:pending.impactTick,radius:stormPilot.radius}):null
+    tick:pending.warnedAt,impactTick:pending.impactTick,radius:recipe.radius}):null
   return {scheduler,owner:g.level,warning,impact:null,suspended:false}
 }
 export function resetStormHazard(g){
@@ -58,8 +51,7 @@ function publish(g,r){
   g.stormPresentation=Object.freeze({tick:r.scheduler.tick,warning:r.warning,impact:r.impact})
 }
 export function updateStormHazard(g,dt){
-  if(!g.stormHazardEnabled)return
-  if(g.i!==2){if(g.stormRuntime)resetStormHazard(g);return}
+  if(g.stormHazardProfile?.target!=='player'){if(g.stormRuntime)resetStormHazard(g);return}
   if(g.stormRuntime&&g.stormRuntime.owner!==g.level)resetStormHazard(g)
   if(!g.stormRuntime){
     if(g.connection||g.mode!=='play'||!g.character)return
