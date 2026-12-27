@@ -67,16 +67,18 @@ function capacity(n, max) {
 // The host supplies elapsed presentation time and world-space bindings.
 // Nothing here advances an actor, camera, contact, projectile or game clock.
 export function createVfx(scene, {
-  particles = 512, effects = 16, segments = 1024, spheres = 32, instances = 128, light, height, near = 14, far = 60,
+  particles = 512, effects = 16, segments = 1024, spheres = 32, instances = 128, light, height, coverage = 32, near = 14, far = 60,
 } = {}) {
   capacity(particles, 8192)
   capacity(effects, 128)
   capacity(segments, 16384)
   capacity(spheres, 256)
   capacity(instances, 2048)
+  if (!Number.isFinite(coverage) || coverage <= 0 || coverage > 1000) throw RangeError('VFX coverage')
   if (!Number.isFinite(far) || !Number.isFinite(near) || near <= 0 || far <= near)
     throw RangeError('VFX LOD')
   const stats = {
+    coverage:0, droppedCoverage:0,
     instances:0, droppedInstances:0, lostAnchors:0, clamped:0, duplicates:0,
     particles:0, peakParticles:0, effects:0, emitted:0, lodSkipped:0,
     droppedParticles:0, droppedEffects:0, droppedSegments:0, droppedSpheres:0,
@@ -93,7 +95,7 @@ export function createVfx(scene, {
     particleSlots:pool.length, effectSlots:slots.length, layerSlots:effects * 16,
     vectors:particles * 3 + effects * 49 + 2,
   })
-  const batches = vfxBatches(scene, segments, spheres, stats, instances, height)
+  const batches = vfxBatches(scene, segments, spheres, stats, instances, height, coverage)
   const point = vec(), tail = vec()
   let serial = 0, frozen = false, disposed = false
   function lodAt(p, eye) {
@@ -189,6 +191,9 @@ export function createVfx(scene, {
     }
   }
   function advance(dt, observer) {
+    // Reserve space for every active core before spending the entire pool
+    // on high-detail filaments and bursts of the first few actors.
+    const density = Math.min(1, Math.max(3, segments / 512) / Math.max(1, stats.effects))
     for (let i = stats.particles - 1; i >= 0; i--) {
       const p = pool[i]
       if ((p.age += dt) + 1e-9 >= p.layer.c.life) expire(i)
@@ -210,6 +215,10 @@ export function createVfx(scene, {
         const wasValid = l.valid
         l.valid = sample(l,dt)
         l.lod = l.valid ? lodAt(l.at, observer) : 0
+        if (slot.graph) {
+          l.lod *= density
+          l.inverseDistance = l.valid && observer ? 1 / Math.max(.01, l.at.distanceToSquared(observer)) : 0
+        }
         if (!wasValid || now < 0 || !l.lod) {
           l.previous.copy(l.at)
           l.last.copy(l.at)
@@ -288,6 +297,17 @@ export function createVfx(scene, {
         throw RangeError('Invalid VFX sample')
       advance(dt, observer)
       draw()
+    },
+    stopMany(ids) {
+      if (disposed) return 0
+      if (!Array.isArray(ids) || ids.length>effects) throw RangeError('VFX stopMany')
+      const requested=new Set(ids)
+      let count=0
+      for(let i=stats.particles-1;i>=0;i--)
+        if(requested.has(pool[i].layer.owner.id))expire(i)
+      for(const slot of slots) if(slot.id && requested.has(slot.id)){release(slot);count++}
+      if(count)draw()
+      return count
     },
     stop(id) {
       if (!id || disposed) return false

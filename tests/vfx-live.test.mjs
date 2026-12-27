@@ -126,3 +126,14 @@ test('surface height is a read-only presentation query, one practical light is b
   fx.dispose()
   noHeight.dispose()
 })
+test('v2 coverage proxy and grouped despawn leave v1 limits unchanged', () => {
+  const scene = new Scene(),
+    fx = createVfx(scene, { coverage: 0.5 })
+  const r = compileVfx({ version: 2, id: 'smoke', components: [{ type: 'core', id: 'large', size: 5 }] })
+  const ids = [fx.play(r), fx.play(r)]
+  fx.update(0.1, new Vector3(0, 0, 1))
+  assert.equal(fx.stats.droppedCoverage, 2)
+  assert.equal(fx.stopMany(ids), 2)
+  assert.equal(fx.stopMany(ids), 0)
+  fx.dispose()
+})

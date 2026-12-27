@@ -26,6 +26,7 @@ const parts = {
   dust: 'Poeira',
 }
 const cap = location.search.includes('capture')
+const isolated = new URLSearchParams(location.search).get('variant') === 'C'
 const options = (sel, list) => sel.replaceChildren(...list.map(([k, v]) => new Option(v, k)))
 const canvases = labels.map((label, i) => {
   const fig = document.createElement('figure')
@@ -43,19 +44,25 @@ options(
   Object.entries(catalog).map(([k, v]) => [k, v[0]]),
 )
 async function boot() {
-  const lab = await stage(document.createElement('canvas'))
+  const lab = await stage(document.createElement('canvas'), 512, 384, !isolated)
   const b = lab.add((ctx) => candidate(ctx, adapter)),
     c = lab.add((ctx) => candidate(ctx, adapter))
   let data,
     playing = false,
-    solo = -1,
+    solo = isolated ? 2 : -1,
     scale = 1,
     base = 1,
     scheduled = 0
+  if (isolated) {
+    el('lanes').hidden = true
+    el('panes').classList.add('solo')
+    canvases[0].parentElement.hidden = canvases[1].parentElement.hidden = true
+  }
   const kind = () => el('kind').value,
     part = () => el('part').value
   const recipe = () => data.recipes[part()]
-  const layer = () => recipe().components[Number(el('layer').value)]
+  const leaves = (nodes) => nodes.flatMap((n) => (n.children ? leaves(n.children) : [n]))
+  const layer = () => leaves(recipe().components)[Number(el('layer').value)]
   const setup = () => {
     const tier = Number(el('quality').value)
     b.configure(catalog[kind()][2](false), tier)
@@ -122,8 +129,7 @@ async function boot() {
     el('json').value = JSON.stringify(data, null, 2)
   }
   function property() {
-    const item = layer(),
-      plan = compileSet(data)[part()],
+    const plan = compileSet(data)[part()],
       node = plan.components[Number(el('layer').value)]
     base = node.size
     scale = 1
@@ -158,7 +164,7 @@ async function boot() {
   function layers() {
     options(
       el('layer'),
-      recipe().components.map((n, i) => [String(i), n.id + ' · ' + (n.type ?? n.use)]),
+      leaves(recipe().components).map((n, i) => [String(i), n.id + ' · ' + (n.type ?? n.use)]),
     )
     property()
   }
@@ -202,7 +208,7 @@ async function boot() {
         if (el(k).value) target.socket = el(k).value
         else delete target.socket
       }
-      if (k === 'scale') target.size = base * n
+      if (k === 'scale') target.size = Math.min(100, Math.max(0.0001, base * n))
       if (k === 'opacity') target.opacity = n
       if (k === 'curve') {
         const a = compileSet(data)[part()].components[Number(el('layer').value)].sizeCurve

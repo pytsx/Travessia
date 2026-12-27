@@ -35,7 +35,7 @@ function shells(capacity, mode) {
   }
 }
 
-export function vfxBatches(scene, segments, spheres, stats, instances, height) {
+export function vfxBatches(scene, segments, spheres, stats, instances, height, coverage) {
   const geometry = vfxGeometry(scene, instances, stats), path = strands()
   const a = new Vector3(), b = new Vector3()
   const batches = { additive: streakBatch(segments), alpha: streakBatch(segments, {mode:'alpha'}) }
@@ -59,6 +59,16 @@ export function vfxBatches(scene, segments, spheres, stats, instances, height) {
   function submit(c, p, size, opacity, lod, tail, layer, time, velocity) {
     if (size <= 0 || opacity <= 0) return
     opacity = Math.min(1, opacity)
+    // Bounded proxy for screen coverage in squared angular radii, not
+    // a GPU counter. Estimate thin sections by length times thickness.
+    if (c.op && layer.inverseDistance) {
+      const area = c.segments ? Math.PI*2*size*c.width :
+        layer.to ? size*(p.distanceTo(layer.to)+size)*c.strands :
+        tail ? size*(p.distanceTo(tail)+size) : size*size*c.aspect
+      const next=stats.coverage+area*layer.inverseDistance
+      if(next>coverage){stats.droppedCoverage++;return}
+      stats.coverage=next
+    }
     const batch = batches[c.blend]
     if (c.op === 'flow' || c.op === 'filament') path(layer,time,size,opacity,batch,reserve)
     else if (c.op === 'shard' || c.op === 'fragments' || c.op === 'decal' || c.op === 'sprite')
@@ -89,6 +99,7 @@ export function vfxBatches(scene, segments, spheres, stats, instances, height) {
     submit,
     begin() {
       geometry.begin()
+      stats.coverage = 0
       stats.drawCalls = stats.segments = stats.spheres = 0
       for (const mode of modes) {
         batches[mode].begin()

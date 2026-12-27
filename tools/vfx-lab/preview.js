@@ -30,7 +30,10 @@ export function compileSet(d) {
   const plans = Object.create(null)
   for (const [k, r] of Object.entries(d.recipes)) {
     if (!/^[a-z][a-zA-Z0-9-]{0,40}$/.test(k) || k in Object.prototype) throw Error('Identificador')
+    if (r?.version !== 2) throw Error('O conjunto requer receitas v2')
     plans[k] = compileVfx(r)
+    if (k === 'charge' && plans[k].components.some((c) => c.surface !== undefined))
+      throw Error('A superfície requer a cena de mundo')
   }
   return plans
 }

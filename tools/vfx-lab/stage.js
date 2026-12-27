@@ -59,7 +59,7 @@ function original({ root, overlay, hero, vm, g, camera }) {
     },
   }
 }
-export async function stage(canvas, width = 512, height = 384) {
+export async function stage(canvas, width = 512, height = 384, reference = true) {
   const display = Display.forGame(canvas, gameSpec, { quality: 0, postprocessing: true }),
     { gl, cam: camera } = display
   // Fix resolution for every submission, including under software rendering.
@@ -122,7 +122,16 @@ export async function stage(canvas, width = 512, height = 384) {
     lanes.push({ root, overlay, api })
     return api
   }
-  add(original)
+  // The isolated route never constructs the original renderer.
+  if (reference) add(original)
+  else
+    add(() => ({
+      reset() {},
+      step() {},
+      stats() {
+        return {}
+      },
+    }))
   let cursor = 0,
     kind = 'fire',
     third = false,
@@ -209,7 +218,8 @@ export async function stage(canvas, width = 512, height = 384) {
       tick: cursor,
       charge: g.p.charge,
       first: !!hands,
-      stock: lanes[0].root.parent === world,
+      stock: reference && lanes[0].root.parent === world,
+      stockConstructed: reference,
       renderMs: performance.now() - start,
       calls: gl.info.render.calls,
       triangles: gl.info.render.triangles,
