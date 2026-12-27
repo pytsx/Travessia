@@ -1,7 +1,7 @@
 import { monitor, sweepCamera, createCameraChargeTension } from '@travessia/engine'
 import {chargeCameraProfiles,chargeCameraState} from './charge-camera.js'
 import {surfaceCameraProfiles} from './surface-camera.js'
-import { Display, followCamera, createCameraGait, projectedAreaMarker, createAreaMarkerLayer, withAtmosphereVisibility, enableLayeredAtmosphere } from '@travessia/engine/graphics'
+import { Display, followCamera, createCameraGait, createCameraSlope, projectedAreaMarker, createAreaMarkerLayer, withAtmosphereVisibility, enableLayeredAtmosphere } from '@travessia/engine/graphics'
 import { gameSpec } from '../game.js'
 import { isDamageImpact } from './player-impact.js'
 import { createPlayerCameraImpact } from './player-camera-impact.js'
@@ -44,6 +44,8 @@ export class View {
     this.surfaceCameraEnabled=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('cameraSurface')==='0')
     this.cameraGait = createCameraGait({walkSpeed:gameSpec.rules.walk,runSpeed:gameSpec.rules.sprint,
       surfaceProfiles:this.surfaceCameraEnabled?surfaceCameraProfiles:undefined})
+    this.cameraSlopeEnabled=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('cameraSlope')==='0')
+    this.cameraSlope=createCameraSlope({walkSpeed:gameSpec.rules.walk})
     this.resize()
   }
   resize() {
@@ -51,9 +53,12 @@ export class View {
   }
   build(g, deferred = false) {
     this.endRankVignette()
+    g.cameraSlopeEnabled=this.cameraSlopeEnabled
+    g.cameraSupport=null
     this.playerImpact.reset()
     this.chargeTension.reset()
     this.cameraGait.reset()
+    this.cameraSlope.reset()
     // A retry keeps the world, shaders, terrain and actor pools resident.
     if (
       this.game === g &&
@@ -136,6 +141,7 @@ export class View {
       this.chargeCameraEnabled&&!film&&this.settings.motion&&this.directionalImpact))
     if (film) {
       this.cameraGait.reset()
+      this.cameraSlope.reset()
       const k = smooth(clamp(film.progress, 0, 1))
       const m = g.boss || g.questNPC || g.guide
       if (film.exit) {
@@ -170,11 +176,13 @@ export class View {
       const third = this.settings.third || rig.free || Math.abs(rig.yaw) > 0.03 || Math.abs(rig.pitch) > 0.03
       const gait = this.cameraGait.update(dt,p,{yaw:p.yaw+rig.yaw,phase:g.footfall?.phase??p.cycle,material:g.footMaterial,
         enabled:this.cinematicGait && this.settings.motion && !third})
+      const slope=this.cameraSlope.update(dt,p,{support:g.cameraSupport,yaw:effective.yaw+rig.yaw,
+        enabled:this.cameraSlopeEnabled&&this.settings.motion&&!third})
       const shoulder = Math.cos(pitch) ** 2
       if (this.settings.motion) fov += p.dash > 0 ? 9 : Math.max(0, p.moving - 5) * 1.4
       this.outside = this.follow.update(dt, {
         body: p, eye: g.eye(p), yaw: effective.yaw + rig.yaw, pitch, fov, zoom: rig.zoom,
-        third, gait: this.cinematicGait ? gait : undefined,
+        third, gait: this.cinematicGait ? gait : undefined, slope,
         shoulder: gameSpec.camera.shoulder * shoulder * rig.shoulder,
         elevation: (0.59 - 0.37 * rig.zoom) * shoulder,
         distance: rig.distance(p.moving, gameSpec.camera.distance), aimDistance: 10,
@@ -204,6 +212,7 @@ export class View {
     this.playerImpact.reset()
     this.chargeTension.reset()
     this.cameraGait.reset()
+    this.cameraSlope.reset()
     this.game.playerImpacts?.splice(0)
     // The gameplay camera is never moved or toggled. Every preview renders
     // from a temporary first-person eye and the existing camera-local arms.
