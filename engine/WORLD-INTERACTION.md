@@ -69,3 +69,25 @@ contact, pickup/drop, a hinged door or a new Divina action.
 Next: migrate existing game-specific interaction dispatch into consumers
 without changing precedence, prompts, values or saves. A separate bounded
 kinematic mechanism adapter can support doors/levers with safe blocked closure.
+
+## Divina migration (#132 second increment)
+
+The game now calls the same engine lifecycle for native E prompts and commits.
+The game adapter owns the original planar range/strict cone, precedence,
+authored objective priority and duel-device LOS; no extra LOS requirement is
+added where the original action did not have one. Projecting interaction
+anchors onto the game's X/Z plane is deliberate: height was not a legacy
+selection condition. The original immediate E action has a one-tick marker
+on the input-command timeline, without advancing the world/climate or adding
+a frame delay. Each accepted key edge reserves, revalidates and commits once.
+The existing input controller ignores OS key repeats. No pending actions
+persist across chapter load or seamless adoption.
+
+The game owns the original fixed 1.2 m crate movement, swept collision/bank
+guard and environment snapshot/index invalidation. The boat still uses its
+existing Mount controller, river movement and blocked-disembark handling;
+mount removes it from solids and dismount restores the same collider exactly
+once. Dialogues, stars, ordered ritual, duel device, atlas and locked passage
+retain their original rules and text. No save format or Studio document
+changed. Generic physical constraints/doors and a Titanic boarding action
+are future extensions, not required to migrate these two real consumers.
