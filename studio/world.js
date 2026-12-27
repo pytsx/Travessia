@@ -90,6 +90,7 @@ export function validate(doc) {
       (e.model !== undefined && (e.kind !== 'actor' || !['man', 'woman'].includes(e.model))) ||
       (e.action !== undefined && (e.kind !== 'actor' || !actorSpec.actions.includes(e.action))) ||
       (e.dynamic !== undefined && (e.kind !== 'block' || typeof e.dynamic !== 'boolean')) ||
+      (e.wind !== undefined && (e.kind !== 'glb' || typeof e.wind !== 'boolean')) ||
       (e.kind === 'glb' && (typeof e.asset !== 'string' || !/^glb-\d+$/.test(e.asset)))
     )
       throw Error('Objeto inválido. Confira posição, escala, rotação e colisão.')

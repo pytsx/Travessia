@@ -175,6 +175,12 @@ export async function laboratory(published) {
     $('yaw').disabled = entity?.kind === 'platform'
     $('dynamic-field').hidden = entity?.kind !== 'block'
     $('dynamic').disabled = entity?.kind !== 'block'
+    $('wind-field').hidden=entity?.kind!=='glb'
+    $('wind').disabled=entity?.kind!=='glb'
+    $('wind').checked=!!entity?.wind
+    $('wind-status').hidden=!entity?.wind||entity.kind!=='glb'
+    const weighted=view.vegetationMeshes(entity?.id)
+    $('wind-status').textContent=weighted?weighted+' malha(s) com peso de vento.':'Sem pesos _BEND válidos: modelo permanece estático.'
     $('undo').disabled = !edits.canUndo
     $('redo').disabled = !edits.canRedo
     $('relief').value = doc.relief
@@ -351,7 +357,7 @@ export async function laboratory(published) {
         cancelled:String(interaction.cancelled),lastTarget:String(interaction.lastTarget??''),
         x:String(interaction.position?.x??''),z:String(interaction.position?.z??'')})
     }
-    view.draw(sim, time, player.body)
+    view.draw(sim, time, player.body,player.cameraImpact)
     if(finishAfterDraw)endPosePreview(false)
     frame = requestAnimationFrame(tick)
   }
@@ -422,6 +428,7 @@ export async function laboratory(published) {
             (key === 'solid' || key === 'dynamic') ? $(key).checked : $(key).valueAsNumber
         }),
       )
+  $('wind').onchange=()=>safely(()=>change(world=>{const entity=world.entities.find(e=>e.id===selected);if(entity?.kind==='glb')entity.wind=$('wind').checked}))
   for (const key of ['undo', 'redo']) $(key).onclick = () => takeHistory(key)
 
   $('gizmo-mode').onchange = () => { view.cancelTransform(); syncTransform() }

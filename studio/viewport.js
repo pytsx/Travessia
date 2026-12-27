@@ -1,5 +1,6 @@
+import {setStudioVisibility} from './scene-transition.js'
 import * as T from '@travessia/engine/three'
-import { Display, streakBatch, followCamera, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere } from '@travessia/engine/graphics'
+import { Display, streakBatch, followCamera, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
 import {
   actors,
   clipMixer,
@@ -95,6 +96,23 @@ export function viewport(canvas, assets, onTransform = {}) {
   const tail = new T.Vector3()
   scene.add(projectiles.mesh)
   const visuals = new Map()
+  // Studio owns this explicitly selected authored-GLB profile and preview
+  // climate. No Divina species, asset pack or rules are imported.
+  const windClock=createVegetationWindClock(),windProfile=defineVegetationWind({amplitude:.16,space:'world',attribute:'_bend'})
+  const windPolicy=vegetationPolicy({near:15,mid:30,range:45,smallRadius:0})
+  const windFrustum=new T.Frustum(),windVP=new T.Matrix4()
+  let windObjects=0
+  if(typeof __TEST__!=='undefined'&&__TEST__){
+    let error=0
+    Object.defineProperty(window,'__studioVegetationTest',{value:Object.freeze({
+      snapshot:()=>{
+        const next=gl.getContext().getError();if(next)error=next
+        return {time:windClock.time.value,strength:windClock.strength.value,gl:error,
+          objects:[...visuals.entries()].map(([id,v])=>({id,visible:v.root.visible,weighted:v.wind?.weighted??0,padding:v.wind?.padding??0}))}
+      }
+    })})
+  }
+
   let actorData, selected, player, posePreview
   let entities = new Map(), worldField, mode = 'translate', snapping = true
   let transformEnabled = false, gesture = false, drag = null
@@ -227,7 +245,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   function put(e, foundation, field) {
     const root = new T.Group()
     const owned = []
-    let animate, poseRig
+    let animate, poseRig, wind
     if (e.kind === 'actor') {
       const model = e.model ?? (e.id % 2 ? 'man' : 'woman')
       const rig = humanCharacter(root, actorData, actorSpec, { model })
@@ -243,9 +261,22 @@ export function viewport(canvas, assets, onTransform = {}) {
         previous = time
       }
     } else if (e.kind === 'glb') {
-      const instance = instantiateModel(assets.get(e.asset).model)
+      const source=assets.get(e.asset).model,instance=instantiateModel(source)
       root.add(instance.root)
-      animate = instance.animate
+      animate=instance.animate
+      if(e.wind&&!instance.animate){
+        const bindings=[]
+        instance.root.traverse(mesh=>{
+          const binding=attachVegetationWind(mesh,windProfile,windClock)
+          if(binding){bindings.push(binding);owned.push(binding)}
+        })
+        if(bindings.length){
+          const bounds=new T.Box3().setFromObject(root).getBoundingSphere(new T.Sphere())
+          windObjects++
+          wind={weighted:bindings.length,base:bounds,padding:Math.max(...bindings.map(b=>b.padding)),
+            item:{x:0,z:0,bounds:new T.Sphere()}}
+        }
+      }
     } else {
       const material = new T.MeshStandardMaterial({ color: colors[e.kind], roughness: 0.76 })
       owned.push(material)
@@ -264,7 +295,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     root.scale.setScalar(e.scale)
     root.rotation.y = T.MathUtils.degToRad(e.kind === 'platform' ? 0 : e.yaw)
     objects.add(root)
-    visuals.set(e.id, { root, owned, animate, poseRig })
+    visuals.set(e.id, { root, owned, animate, poseRig, wind })
   }
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
@@ -282,13 +313,14 @@ export function viewport(canvas, assets, onTransform = {}) {
     },
     resize,
     segmentVisibility(id,visible) {
-      const root=visuals.get(id)?.root
-      if(root)root.visible=visible
+      const visual=visuals.get(id)
+      if(visual)setStudioVisibility(visual,{segment:visible})
     },
     segmentObject(id) {
       const root=visuals.get(id)?.root
       return root ? {visible:root.visible,identity:root.uuid,position:root.position.toArray()} : null
     },
+    vegetationMeshes:id=>visuals.get(id)?.wind?.weighted??0,
     transform(modeValue, snapValue, enabled) {
       if (modeValue !== mode || snapValue !== snapping || !enabled) cancelTransform()
       mode = modeValue
@@ -383,7 +415,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       terrain.geometry = geo
       labMaterial.uniforms.contour.value = Number(doc.relief === 'hills')
       for (const visual of visuals.values()) removeObj(visual)
-      visuals.clear()
+      visuals.clear();windObjects=0
       for (const e of doc.entities) {
         put(e, foundations.get(e.id), field)
         visuals.get(e.id).root.position.set(e.x,(foundations.get(e.id)?.level ?? field.height(e.x,e.z))+(e.kind==='platform'?0:e.y),e.z)
@@ -446,7 +478,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       const point = (player ? playerEye : cam.position).clone().addScaledVector(direction, 0.5)
       return { point, direction }
     },
-    draw(sim, time, body) {
+    draw(sim, time, body, impact) {
       if (player && body) {
         const { root, showArms, animation, field, third } = player
         const ground = field.height(body.x, body.z)
@@ -458,7 +490,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         root.rotation.y = Math.PI - body.facing
         playerEye.set(body.x, ground + body.y + player.eyeHeight, body.z)
         const external = follow.update(dt, {
-          body, eye: playerEye.y, third, elevation: -0.32,
+          body, eye: playerEye.y, third, elevation: -0.32, impact,
           obstacles: player.supports, height: field.height,
         })
         showArms(!external)
@@ -497,6 +529,23 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (!player) orbit.update()
       if(outdoor)climateState=outdoor.update(time)
       else {climateState=undefined;updateSceneAtmosphere(scene,{time,heightOrigin:0})}
+      if(windObjects){
+        windClock.update(time,1)
+        cam.updateMatrixWorld()
+        windVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
+        windFrustum.setFromProjectionMatrix(windVP)
+        windPolicy.fog(vegetationFogRange(sceneAtmosphereDensity(scene)))
+        for(const v of visuals.values())if(v.wind){
+          const {base,item,padding}=v.wind
+          v.root.updateMatrixWorld(true)
+          item.bounds.copy(base).applyMatrix4(v.root.matrixWorld)
+          item.bounds.radius+=padding
+          item.x=item.bounds.center.x;item.z=item.bounds.center.z
+          // An imported asset without alternatives has one real LOD. No
+          // synthetic decimation or replacement art: use identical policy.
+          setStudioVisibility(v,{lod:windPolicy.lod(item,cam.position,windFrustum,1)>=0})
+        }
+      }
       display.present(scene)
       if (typeof __TEST__ !== 'undefined' && __TEST__) testFrame++
     },

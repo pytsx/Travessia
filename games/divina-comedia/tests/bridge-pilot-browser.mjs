@@ -1,3 +1,4 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from '../../../tools/native-browser-audio.mjs'
 // Explicit local opt-in proof: node tools/build.mjs --test divina-comedia;
 // CHROME_BIN=/path/to/chrome SNAP_DIR=/optional/path node games/divina-comedia/tests/bridge-pilot-browser.mjs
 import assert from 'node:assert/strict'
@@ -6,10 +7,10 @@ import { pathToFileURL } from 'node:url'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,
+const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,
   args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
 const errors=[]
-const page=await browser.newPage({viewport:{width:1024,height:640},offline:true})
+const page=await newNativeAudioPage(browser,{viewport:{width:1024,height:640},offline:true})
 page.on('pageerror',e=>errors.push(e.message))
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,500))})
 page.setDefaultTimeout(120000)
