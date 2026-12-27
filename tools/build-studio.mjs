@@ -28,6 +28,7 @@ for (const file of Object.keys(metafile.inputs)) {
     !/^node_modules\/@recast-navigation\/(core|generators|wasm)\/dist\//.test(file) &&
     !/^node_modules\/\.pnpm\/three@[^/]+\/node_modules\/three\//.test(file) &&
     ![
+      'engine/examples/hand-sequence.json',
       'games/titanic/game.js',
       'games/titanic/schema.js',
       'games/divina-comedia/schema.js',

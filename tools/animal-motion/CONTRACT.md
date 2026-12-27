@@ -34,4 +34,19 @@ A fase soma a distância horizontal dividida pela passada e o arco de giro divid
 | Limite frontal (m/s) | 2,9 | 2,45 |
 | Envelope vertical (m) | 0,35 | 0,26 |
 
-O resultado reutilizável informa `supports`, `loadShift`, `transition`, `forward`, `sideways`, `airborne`, `clearance` e `outsideEnvelope`. O último sinaliza excesso de velocidade ou elevação, sem impedir movimento físico. Os limites são de autoria. Não garantem todas as combinações de curva, desnível, impulsos e velocidade. O apoio consulta uma grade 5×5 na planta tangente. Depressões ou saliências menores que a amostragem, plataformas móveis e quedas grandes exigem validação própria. O ensaio antigo de coluna aquática não valida natação.
+O resultado reutilizável informa `supports`, `loadShift`, `transition`, `forward`, `sideways`, `airborne`, `clearance` e `outsideEnvelope`. O último sinaliza excesso de velocidade ou elevação, sem impedir movimento físico. Os limites são de autoria. Não garantem todas as combinações de curva, desnível, impulsos e velocidade. O apoio consulta a planta tangente descrita abaixo. Depressões ou saliências menores que a amostragem, plataformas móveis e quedas grandes exigem validação própria. O ensaio antigo de coluna aquática não valida natação.
+
+## Apoio, ação e ensaio
+
+`course.json` conduz o ensaio externo por 1.600 ticks. A e B observam o mesmo ator, a mesma altura triangulada de `terrainGrid`, uma única chamada de `advanceAgent` e o mesmo salto encaminhado a `characterWorld.step`. Os modelos são originais. A segunda malha reaproveita as seções da #205 e altera o volume no espaço de ligação, orelhas, focinho, cauda, cor e pés. A marcação visual é local ao laboratório e não instala materiais novos.
+
+Os dois perfis agora fornecem `sole`, o contorno XZ em metros das doze amostras inferiores da pele. A correção considera o centro e esses pontos orientados no plano tangente. Sem um contorno declarado, o perfil usa a grade 5×5. A referência sem perfil conserva o centro e os quatro cantos. A medição independente lê todos os vértices das patas após o skinning.
+
+`engine/src/creatures/action-view.js` oferece a entrada `animalCapability` para `actionRegistry` e a fábrica `animalPresentation` para `present(meta)` da #208. A trilha opcional `focus.json` usa as máscaras `gaze` e `shift`. O consumidor associa a identidade do ator a uma capacidade, autoriza o alvo, a prioridade e a máscara, adquire um destino visual e converte o alvo aceito nos valores locais. A autorização é revalidada a cada amostra. A revogação devolve false ao runtime. O destino libera suas contribuições em `release()`. O runtime do compositor continua responsável por tempo, propriedade das faixas, pausa, cancelamento e substituição. Nenhuma operação de jogo é emitida.
+
+Prova executada contra `a2351efe80d9b037e5b6df0da6d14baa0a6f5a7b` da #208, com a #207 incluída. Para repetir, execute na raiz com o caminho do checkout de referência. Não há dependência das PRs para usar o piloto.
+
+```sh
+node tools/animal-motion/check-actions.mjs ../checkout-208
+node --import ./tools/test-physics.mjs --test tests/animal-motion.test.mjs tests/animal-contacts.test.mjs
+```

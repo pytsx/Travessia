@@ -68,3 +68,26 @@ production respects the existing motion setting/first-person gate.
 Native A/B takes a real Divina scene through fixed-step Game tick and View,
 with its existing terrain/weather classifier, same seed and input in each
 surface comparison. No replacement surface callback or default art change.
+
+### Ground attitude (generic opt-in capability; Divina default)
+
+`characterWorld.step(body,dt,{onSupport})` reports a read-only outward native
+support normal or null. Grounded downhill snap may have no computed collision:
+the optional observer queries the final capsule, same native world, down within
+snap + controller offset; no movement, collider mutation or height derivative.
+It runs only when requested, never for NPCs automatically. The host must clear
+its observation on map/controller replacement and not use it for authority.
+
+`createCameraSlope` in graphics projects the normal into camera-horizontal
+forward/right axes; continuous 0.015 rad dead zone rejects tiny capsule/triangle
+noise. Proportional pitch/roll gains .65/.8, stationary .35, reaching full gain
+at walk pace, capped 20°/22.5°. Existing ground gait coefficients remain intact.
+The render-clock response is exponential (9/s on support, 12/s recovery).
+Unknown/airborne relax to zero; reduced motion and 3P reset instantly.
+`followCamera` composes slope orientation after all existing translation sweeps
+and aim convergence, exposes the actual effective aim's projection
+(`presentationAim`) so a host can move a reticle without feeding pitch or roll
+back into combat, look, physics, collision or controls. Divina enables the profile on its real character support; other hosts opt in.
+Test-only `?cameraSlope=0` is the exact baseline for A/B. The 10m aim reference
+is the existing follow-camera convergence distance, not a promise of universal
+hitpoint for variable-depth targets.
