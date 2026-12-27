@@ -8,6 +8,7 @@ import { npcBrain,npcKey,senseNpc,npcIntent } from './npc-memory.js'
 import {attachCreature,creatureIntent,createCreaturePoison} from './creatures.js'
 import { playerImpact, woundStrength, playerBlood, playerHitProfile, isDamageImpact, hitAim } from './player-impact.js'
 import { changeHealth, worldInputDirection, createCameraImpact } from '@travessia/engine'
+import { bindGuide, stepGuide } from './guide-behavior.js'
 import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
 import { projectileRuntime } from '@travessia/engine/projectiles'
 import { Guardian, guardians } from './guardioes.js'
@@ -220,6 +221,7 @@ export class Game {
       heal: 4,
     })
     this.friends = [this.guide]
+    bindGuide(this)
     if (this.stranger) {
       const [face, x, z] = this.stranger
       this.friends.push({ ...actor('friend', x, z), face, still: true })
@@ -1097,6 +1099,7 @@ export class Game {
       this.character.step(a, dt, { dx: recall?0:dx, dz: recall?0:dz })
       if(a.creatureVisualKey)a.postureDistance+=a.moving*dt
     }
+    stepGuide(this)
   }
   intentions(dt) {
     const p = this.p,

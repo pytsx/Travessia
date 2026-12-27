@@ -56,7 +56,33 @@ export function createAgentBrain({range=12,halfAngle=1.35,memory=3,capacity=8}={
     return latest?{mode:'investigate',stimulus:describe(latest,t),point:copy(latest.position)}:{mode:'idle',stimulus:null,point:null}
   }
   function describe(r,t){return {...r,position:copy(r.position),strength:r.confidence*Math.max(0,(r.expires-t)/(r.expires-r.observedAt))}}
-  return {record,observe,read,translate(dx,dz){if(!finite(dx)||!finite(dz))throw new RangeError('Invalid sensory coordinate translation');for(const r of records.values()){r.position.x+=dx;r.position.z+=dz}},get next(){let expiry=-Infinity;for(const r of records.values())expiry=Math.max(expiry,r.expires);return expiry===-Infinity?next:Math.min(next,expiry)},get range(){return range},snapshot(t){time(t);expire(t);return [...records.values()].map(r=>describe(r,t)).sort((a,b)=>a.observedAt-b.observedAt||rankId(a.sourceId,b.sourceId)||rankId(a.kind,b.kind))}}
+  // A checkpoint belongs to a fresh brain. Never replay observations, recompute
+  // visibility or renew a TTL while restoring streamed entities.
+  function checkpoint(t){
+    time(t);expire(t)
+    return {next,tracking:tracking!==null&&records.has('vision:'+tracking)?tracking:null,
+      records:[...records.values()].map(r=>({...r,position:copy(r.position)}))}
+  }
+  function restore(t,saved){
+    if(clock!==-Infinity||!finite(t)||!finite(saved?.next)||saved.next<0||saved.next>t+.36||
+       !Array.isArray(saved.records)||saved.records.length>capacity)throw new RangeError('Invalid sensory checkpoint')
+    const pending=new Map()
+    for(const {kind,sourceId,position,observedAt,expires,confidence} of saved.records){
+      const key=kind+':'+sourceId
+      if(!kinds.has(kind)||!validId(sourceId)||pending.has(key)||!point(position)||
+         !finite(observedAt)||observedAt>t||!finite(expires)||expires<=t||
+         !finite(confidence)||confidence<=0||confidence>1)throw new RangeError('Invalid sensory record')
+      pending.set(key,{kind,sourceId,position:copy(position),observedAt,expires,confidence})
+    }
+    if(saved.tracking!==null&&(!validId(saved.tracking)||!pending.has('vision:'+saved.tracking)))throw new RangeError('Invalid sensory tracking')
+    for(const [k,r] of pending)records.set(k,r)
+    time(t);next=saved.next;tracking=saved.tracking
+  }
+  function forget(id){
+    for(const [k,r] of records)if(id===undefined||r.sourceId===id)records.delete(k)
+    if(id===undefined||tracking===id){tracking=null;next=0}
+  }
+  return {record,observe,read,checkpoint,restore,forget,translate(dx,dz){if(!finite(dx)||!finite(dz))throw new RangeError('Invalid sensory coordinate translation');for(const r of records.values()){r.position.x+=dx;r.position.z+=dz}},get next(){let expiry=-Infinity;for(const r of records.values())expiry=Math.max(expiry,r.expires);return expiry===-Infinity?next:Math.min(next,expiry)},get range(){return range},snapshot(t){time(t);expire(t);return [...records.values()].map(r=>describe(r,t)).sort((a,b)=>a.observedAt-b.observedAt||rankId(a.sourceId,b.sourceId)||rankId(a.kind,b.kind))}}
 }
 
 // Select due slots with a hard per-tick maximum; oldest deadline wins among

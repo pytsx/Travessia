@@ -1,0 +1,113 @@
+{
+  "id": "acompanhar",
+  "version": 1,
+  "initial": "rest",
+  "inputs": [],
+  "senses": {
+    "range": 5.8,
+    "halfAngle": 1.45,
+    "memory": 2.7,
+    "capacity": 4
+  },
+  "states": [
+    {
+      "id": "rest",
+      "action": {
+        "kind": "rest",
+        "capabilities": ["rest"]
+      }
+    },
+    {
+      "id": "alert",
+      "hold": 26,
+      "action": {
+        "kind": "alert",
+        "capabilities": ["alert"]
+      }
+    },
+    {
+      "id": "accompany",
+      "action": {
+        "kind": "escort",
+        "radius": 1.05,
+        "speed": 1.75
+      }
+    },
+    {
+      "id": "watch",
+      "action": {
+        "kind": "observe"
+      }
+    },
+    {
+      "id": "home",
+      "action": {
+        "kind": "return",
+        "speed": 1.4
+      }
+    }
+  ],
+  "transitions": [
+    {
+      "id": "danger",
+      "from": "rest",
+      "to": "alert",
+      "priority": 10,
+      "cooldown": 300,
+      "when": [
+        {
+          "fact": "mode",
+          "op": "eq",
+          "value": "track"
+        }
+      ]
+    },
+    {
+      "id": "join",
+      "from": "alert",
+      "to": "accompany",
+      "priority": 5,
+      "when": []
+    },
+    {
+      "id": "lostSight",
+      "from": "accompany",
+      "to": "watch",
+      "priority": 4,
+      "when": [
+        {
+          "fact": "status",
+          "op": "ne",
+          "value": "running"
+        }
+      ]
+    },
+    {
+      "id": "quiet",
+      "from": "watch",
+      "to": "home",
+      "priority": 2,
+      "after": 96,
+      "when": [
+        {
+          "fact": "mode",
+          "op": "eq",
+          "value": "idle"
+        }
+      ]
+    },
+    {
+      "id": "rested",
+      "from": "home",
+      "to": "rest",
+      "priority": 1,
+      "when": [
+        {
+          "fact": "status",
+          "op": "ne",
+          "value": "running"
+        }
+      ]
+    }
+  ]
+}

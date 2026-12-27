@@ -1,0 +1,72 @@
+{
+  "id": "patrol",
+  "version": 1,
+  "initial": "patrol",
+  "senses": { "range": 6, "halfAngle": 1.5, "memory": 6, "capacity": 4 },
+  "inputs": ["warning"],
+  "states": [
+    {
+      "id": "patrol",
+      "action": {
+        "kind": "patrol",
+        "speed": 1.15,
+        "points": [
+          { "x": -3.6, "z": -1.4 },
+          { "x": -3.6, "z": 1.7 }
+        ]
+      }
+    },
+    { "id": "alert", "hold": 36, "action": { "kind": "alert", "capabilities": ["alert"] } },
+    { "id": "investigate", "action": { "kind": "investigate", "speed": 1.85, "radius": 0.23 } },
+    { "id": "inspect", "action": { "kind": "observe" } },
+    { "id": "home", "action": { "kind": "return", "speed": 1.65 } },
+    { "id": "rest", "action": { "kind": "rest", "capabilities": ["rest"] } }
+  ],
+  "transitions": [
+    {
+      "id": "heard",
+      "from": "patrol",
+      "to": "alert",
+      "priority": 5,
+      "when": [{ "fact": "kind", "op": "eq", "value": "sound" }]
+    },
+    { "id": "trace", "from": "alert", "to": "investigate", "priority": 3, "when": [] },
+    {
+      "id": "found",
+      "from": "investigate",
+      "to": "inspect",
+      "priority": 4,
+      "when": [{ "fact": "status", "op": "eq", "value": "completed" }]
+    },
+    {
+      "id": "lost",
+      "from": "investigate",
+      "to": "home",
+      "priority": 4,
+      "when": [{ "fact": "status", "op": "eq", "value": "rejected" }]
+    },
+    { "id": "return", "from": "inspect", "to": "home", "priority": 2, "after": 60, "when": [] },
+    {
+      "id": "safe",
+      "from": "home",
+      "to": "rest",
+      "priority": 2,
+      "when": [{ "fact": "status", "op": "ne", "value": "running" }]
+    },
+    {
+      "id": "resume",
+      "from": "rest",
+      "to": "patrol",
+      "priority": 1,
+      "after": 115,
+      "when": [{ "fact": "mode", "op": "eq", "value": "idle" }]
+    },
+    {
+      "id": "shelter",
+      "from": "patrol",
+      "to": "home",
+      "priority": 9,
+      "when": [{ "fact": "warning", "op": "eq", "value": true }]
+    }
+  ]
+}

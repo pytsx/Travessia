@@ -6,6 +6,8 @@
     "./presentation-controls": "./src/presentation-controls.js",
     "./hand-stage": "./src/hand-stage.js",
     "./actions": "./src/actions/public.js",
+    "./behavior": "./src/behavior/public.js",
+    "./behavior/navigation": "./src/behavior/navigation.js",
     "./assets": "./src/assets.js",
     "./architecture": "./src/architecture.js",
     "./facial": "./src/facial.js",
