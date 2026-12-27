@@ -1021,6 +1021,9 @@ function hud(dt, now) {
   $('cross').classList.toggle('hit', p.hit > 0)
   $('cross').classList.toggle('precision', g.view.aim)
   $('cross').style.visibility = g.view.free || g.mount?.rider ? 'hidden' : ''
+  const aimProjection=view.follow.presentationAim
+  $('cross').style.left=aimProjection?`${50+aimProjection.x*50}%`:''
+  $('cross').style.top=aimProjection?`${50-aimProjection.y*50}%`:''
   for (const [id, value] of [
     ['hp', p.hp / p.max],
     ['mp', p.mana / 100],

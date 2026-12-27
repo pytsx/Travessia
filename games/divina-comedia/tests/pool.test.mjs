@@ -9,6 +9,7 @@ test('Guardas, arautos e seis guardiões articulados usam recursos preparados', 
       contents: `
       import { Cast } from './elenco.js'
       import { View } from './render.js'
+      import { createCameraSlope } from '@travessia/engine/graphics'
       import { Game } from './jogo.js'
       import { Art } from './arte.js'
       import { fresh } from './memoria.js'
@@ -58,11 +59,17 @@ test('Guardas, arautos e seis guardiões articulados usam recursos preparados', 
         const oldHero=g.p,oldFriends=[...g.friends],friendSlots=[...cast.friends],oldField=g.field
         g.load(g.i)
         if(g.p===oldHero||g.field!==oldField||g.friends.some((f,i)=>f===oldFriends[i]))return false
-        const stub={game:g,builtField:oldField,builtQuality:1,settings:{quality:1},cast,
+        const cameraSlope=createCameraSlope()
+        const tilted=cameraSlope.update(1,{grounded:true,moving:4.75,yaw:0},{support:{x:.6,y:.8,z:0}})
+        if(!tilted.roll)return false
+        g.cameraSupport={x:.6,y:.8,z:0}
+        const stub={game:g,builtField:oldField,builtQuality:1,settings:{quality:1},cast,cameraSlope,cameraSlopeEnabled:true,
           endRankVignette(){},playerImpact:{reset(){}},chargeTension:{reset(){}},cameraGait:{reset(){}},
           magic:{reset(){}},follow:{reset(){}}}
         // Invoke the production resident scene path, not a simulated rebind.
         View.prototype.build.call(stub,g)
+        const neutral=cameraSlope.update(0,g.p,{support:g.cameraSupport})
+        if(g.cameraSupport!==null||!g.cameraSlopeEnabled||neutral.pitch!==0||neutral.roll!==0)return false
         if(cast.pool.get(oldHero)||oldFriends.some(f=>cast.pool.get(f)))return false
         if(cast.pool.get(g.p)!==cast.hero||g.friends.some((f,i)=>cast.pool.get(f)!==friendSlots[i]))return false
         cast.draw(3,cam,true,-1,0)

@@ -104,7 +104,7 @@ export function characterWorld(field, {
       dirty = false
     }
   }
-  function step(body, dt, { dx = body.vx * dt, dz = body.vz * dt, jump = false, onContact } = {}) {
+  function step(body, dt, { dx = body.vx * dt, dz = body.vz * dt, jump = false, onContact, onSupport } = {}) {
     if (disposed || !(dt > 0)) return
     if(dirty){world.step();dirty=false}
     const x = body.x, z = body.z
@@ -142,6 +142,19 @@ export function characterWorld(field, {
     body.x = clamp(x + m.x, -bounds.x + r, bounds.x - r)
     body.z = clamp(z + m.z, -bounds.z + r, bounds.z - r)
     body.grounded = controller.computedGrounded() && deltaY <= 0
+    if (onSupport) {
+      // The KCC snap-to-ground path can report grounded without a computed
+      // collision (especially descending slopes). Query the actual final
+      // capsule against the same native colliders within the snap distance.
+      // Not a synthetic height derivative or another movement.
+      const hit=body.grounded&&world.castShape(
+        {x:body.x,y:feet+m.y+height/2+offset,z:body.z},
+        {x:0,y:0,z:0,w:1},{x:0,y:-1,z:0},probe.shape,
+        0,snap+offset*2,false,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,probe)
+      const n=hit?.normal1
+      onSupport(n&&[n.x,n.y,n.z].every(Number.isFinite)&&n.y>=Math.SQRT1_2-1e-4
+        ?{x:n.x,y:n.y,z:n.z}:null)
+    }
     if (body.grounded || (deltaY > 0 && m.y < deltaY - 0.001)) body.vy = 0
     const relative = feet + m.y - field.height(body.x, body.z)
     body.support = body.grounded ? relative : 0
