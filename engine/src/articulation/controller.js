@@ -38,7 +38,7 @@ function poseBuffer(rig) {
   }
 }
 
-export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,skinClearance}) {
+export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,skinClearance,explicitHandoff=false}) {
   const config=structuredClone(recipe)
   const support=createBodySupport({rig,recipe:config,surfaces,contacts,skinClearance})
   const source=poseBuffer(rig), physical=poseBuffer(rig)
@@ -69,7 +69,7 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
     source.capture()
     sampled=true
     if(lease) {
-      if(lease.frame?.state==='controlled' && lease.frame.displacement.length()<.14 && lease.handoff()){
+      if(!explicitHandoff && lease.frame?.state==='controlled' && lease.frame.displacement.length()<.14 && lease.handoff()){
         lease=null
         blend=1
       } else {
@@ -78,18 +78,26 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
         return lease.frame
       }
     }
-    if(blend>0) {
+    if(blend>0 && !explicitHandoff) {
       physical.apply(blend)
       blend=Math.max(0,blend-(options.dt??1/60)/.28)
     }
     frame=support.sample({...options,loads:options.loads??loads})
+    // Host adoption already preserved the world pose. Ease *from* that
+    // pose to a fitted reference. Never refit the captured physical pose
+    // in the handoff tick (a second IK pass would move the pelvis).
+    if(blend>0 && explicitHandoff){
+      physical.apply(blend*blend*(3-2*blend))
+      blend=Math.max(0,blend-(options.dt??1/60)/.32)
+      if(frame)frame={...frame,mode:'handoff',remaining:blend}
+    }
     return frame
   }
-  function impact(segment,impulse,point) {
+  function impact(segment,impulse,point,velocity) {
     if(disposed || !physics || !sampled || (!lease && !frame?.contacts.some(p=>p.planted)))return false
     if(lease)lease.impact(segment,impulse,point)
     else {
-      const next=physics.attachBody({rig,recipe:config,id})
+      const next=physics.attachBody({rig,recipe:config,id,velocity})
       try{next.impact(segment,impulse,point)}catch(e){next.dispose();throw e}
       lease=next
     }

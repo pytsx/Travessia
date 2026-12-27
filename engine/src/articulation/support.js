@@ -70,7 +70,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
   })
   const mass=r.segments.reduce((n,s)=>n+s.mass,0)
   const actorRotation=Q(), shift=V()
-  let fresh=true, last=null
+  let fresh=true, last=null, previousY
   const freeTips=new Set()
   function measure(detail=false,includeSockets=false) {
     const center=V(), volumes=[], scale=detail?rig.root.getWorldScale(V()).y:1
@@ -84,6 +84,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     return {center,volumes,sockets}
   }
   function reset() {
+    previousY=undefined
     for(const p of pads) {p.anchor=null;p.flexion=undefined}
     shift.setScalar(0)
     fresh=true
@@ -171,7 +172,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     const mode=!planted.length?'unsupported':base.margin<-.005?'unbalanced':'supported'
     return {center,volumes:detail?volumes:[],sockets,contacts:rows,base,mode,mass,shift:shift.clone()}
   }
-  function sample({loads={},grounded=true,locked=false,dt=1/60,distance=0,inspect=false}={}) {
+  function sample({loads={},grounded=true,locked=false,dt=1/60,distance=0,inspect=false,continuous=false}={}) {
     if (!Number.isFinite(dt)||dt<=0||dt>.25||!Number.isFinite(distance)||distance<0) throw RangeError('Invalid body sample')
     if (locked || !grounded) {reset();return last=null}
     rig.root.updateWorldMatrix(true,true)
@@ -191,9 +192,24 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     if(inspect) return report(active,true)
     const bearing=active.filter(a=>a.load>=.15)
     const resolve=(preview=false)=>contacts?.resolve({maxChange:Math.min(.45,dt*24),freeTips,preview})
+    // Bound world-space presentation speed even when the capsule climbs
+    // a riser in a single tick. IK may release a pad, never lengthen a limb.
+    function mount(point){
+      if(continuous){
+        if(previousY!==undefined)point.y=clamp(point.y,previousY-dt*1.05*scale,previousY+dt*1.05*scale)
+        previousY=point.y
+      }
+      root.position.copy(root.parent.worldToLocal(point))
+      root.updateWorldMatrix(true,true)
+    }
     if (!bearing.length) {
-      fresh=true
-      shift.setScalar(0)
+      if(continuous){
+        shift.multiplyScalar(Math.exp(-dt*10))
+        mount(pos(root).add(shift))
+      }else{
+        fresh=true
+        shift.setScalar(0)
+      }
       const self=resolve()
       return last={...report(active,detail),self}
     }
@@ -251,7 +267,15 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     }
     // Incompatible intervals are a failed contact. Do not stretch a bone
     // or move the KCC to make it look reachable.
-    if (lo>hi) {reset();const self=resolve();return last={...report(active,detail),self,mode:'unreachable'}}
+    if (lo>hi) {
+      if(continuous){
+        for(const {p} of bearing)p.anchor=null
+        shift.multiplyScalar(Math.exp(-dt*10))
+        mount(pos(root).add(shift))
+      }else reset()
+      const self=resolve()
+      return last={...report(active,detail),self,mode:'unreachable'}
+    }
     shift.y=clamp(shift.y*(1-k),lo,hi)
     fresh=false
     const original=pos(root)
@@ -298,8 +322,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
       }
       restore()
     }
-    root.position.copy(root.parent.worldToLocal(original.add(shift)))
-    root.updateWorldMatrix(true,true)
+    mount(original.add(shift))
     for(const {p,target,orientation,calibrated,planeAt} of active) {
       const front=p.forward.clone().applyQuaternion(actorRotation)
       p.flexion=undefined // exact feasible length, no second per-leg rate clamp

@@ -21,7 +21,7 @@ const twist=(q,axis)=> {
 
 // One pool per host. No private World, timers, integration or impact solver.
 // Rapier handles adjacency via joint flags, explicit exclusions via hooks.
-export function bodyPool(world, capacity, ready) {
+export function bodyPool(world, capacity, ready, jointLimit=115) {
   const leases=new Set(), members=new Map(), rigs=new Set(), identities=new Map()
   const surfaces=surfaceQueries(world,ready,id=>members.has(id))
   const hooks={
@@ -36,7 +36,8 @@ export function bodyPool(world, capacity, ready) {
     if (locked || rigs.has(rig) || !valid(velocity)) throw Error('Invalid body lease')
     if(id!==undefined && (!Number.isSafeInteger(id)||id<1||identities.has(id)))throw Error('Invalid body identity')
     const r=validateBody(structuredClone(recipe),rig)
-    if (members.size+r.segments.length>capacity) throw RangeError('Body pool capacity')
+    if (members.size+r.segments.length>capacity ||
+        members.size-leases.size+r.segments.length-1>jointLimit) throw RangeError('Body pool capacity')
     rig.root.updateWorldMatrix(true,true)
     const basis=rig.root.getWorldQuaternion(Q()), inv=basis.clone().invert()
     const scale=rig.root.getWorldScale(V()).y
@@ -445,6 +446,7 @@ export function bodyPool(world, capacity, ready) {
     } catch(error){release();throw error}
   }
   return {attach,hooks,owns:id=>members.has(id),get count(){return members.size},
+    get joints(){return members.size-leases.size},
     before(){for(const b of leases)b.drive()},
     after(){for(const b of leases)b.finish()},
     dispose(){for(const b of leases)b.release()}}
