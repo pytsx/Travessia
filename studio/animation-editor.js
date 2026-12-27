@@ -115,7 +115,15 @@ export function animationEditor(type,dock,project,builtGame){
   }
   function renderTimeline(){const d={clips:clips(),markers:[]};drawHead=timeline(ruler,{doc:d,zoom:+ui.zoom.value,title:c=>names[c.action],selected:String(index),select:c=>{index=+c.id;inspect();renderTimeline();clock.seek(c.start+c.duration*.5)},seek:t=>clock.seek(t),move:(c,key,value)=>{index=+c.id;update(key,value)},readonly:compare,lanes:{names:{[type]:body?'Corpo':'Rosto'},keys:()=>[type]}});const head=ruler.querySelector('#hand-head');if(head)head.id=type+'-head';if(frame)drawHead(frame.progress)}
   ui.search.oninput=catalog;ui.zoom.oninput=renderTimeline;ui.model.onchange=()=>{
-    if(body&&plan.npc)edit(d=>{d.npc.model=ui.model.value},0)
+    if(body&&plan.npc)edit(d=>{
+      d.npc.model=ui.model.value
+      const fit=bindProfile(library,d.npc.model)
+      d.articulation.supports=fit.supports
+      for(const s of d.articulation.segments)if(s.end){
+        const next=fit.segments.find(v=>v.from===s.from)
+        if(next?.end)s.end=next.end
+      }
+    },0)
     else{makeStage();clock.seek(clock.elapsed)}
   };if(ui.angle)ui.angle.oninput=()=>clock.seek(clock.elapsed)
   function replaceDocument(d,next){
@@ -143,6 +151,7 @@ export function animationEditor(type,dock,project,builtGame){
       if(body)await prepareCharacters()
       if(current!==generation||!visible)return
       if(body&&item?.trial)item={...item,data:npcDocument(bindProfile(library,'man'))}
+      if(body&&id!==next)npc.reset()
       if(body&&item?.data?.npc)bindProfile(library,item.data.npc.model,item.data.articulation)
       if(id!==next){retain();id=next;const d=drafts.get(id);if(d){({edits,baseline,index,reference,compare}=d);ui.key.value=d.key;ui.model.value=d.model}else{edits=history(item?.data??source(),codec);baseline=JSON.stringify(edits.document);index=0;reference=undefined;compare=false;ui.key.value=item?.key??(item?.trial?'npc-fisico':body?'postura':'expressao')}}
       refresh(drafts.get(id)?.at??0);makeStage();clock.seek(drafts.get(id)?.at??0)

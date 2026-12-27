@@ -305,3 +305,4 @@ body.ws-ready #studio-bar a[href="?view=body"] {display:none}
 #ws .npc-screen~.hs-note{flex-wrap:wrap;font-variant-numeric:tabular-nums}
 #ws .npc-screen~.hs-note small{white-space:normal;color:#c0dbe1}
 #ws #body-physical .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#ws #body-physical label[hidden]{display:none}

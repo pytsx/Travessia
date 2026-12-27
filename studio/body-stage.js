@@ -124,7 +124,7 @@ export function bodyStage(canvas,library) {
       elapsed=0
       rows=[]
       started=false
-      npc=driveNpc({rig,mesh,sim,person,spec,referenceOnly:baseOnly,
+      npc=driveNpc({rig,mesh,sim,person,spec,referenceOnly:baseOnly,resetMotion:native.reset,
         sample(body,t,resolve,dt){
           rows=pose(dt,body,spec.recipe,t,{resolve})
           started=true

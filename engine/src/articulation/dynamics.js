@@ -122,7 +122,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
       p.effort=0
       p.target=0
     }
-    let rising=0, floorY=0, height=0, boosted=false
+    let rising=0, floorY=0, height=0, boosted=false, prone
     function clearance(){
       const h=surfaces.sample(frame.center,2*scale,.15*scale)
       if(!h || h.normal.y<r.recovery.slope)return false
@@ -154,6 +154,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
       if(!clearance())return false
       stable=missed=phase=rising=0
       state='rising'
+      prone=rotation(parts[0].body)
       for(const p of parts){
         p.body.wakeUp()
         if(!p.parent)continue
@@ -167,6 +168,13 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
     }
     function motorGoal(m){
       if(state!=='rising')return m.target
+      if(r.recovery.ramp&&m.s?.joint.gather!==undefined){
+        const t=Math.min(1,rising*world.timestep/r.recovery.ramp)
+        const gather=m.s.joint.gather-m.rest
+        const k=t<.38?t/.38:(t-.38)/.62
+        const a=t<.38?m.start:gather,b=t<.38?gather:m.target
+        return a+(b-a)*k*k*(3-2*k)
+      }
       const t=Math.min(1,rising*world.timestep/Math.min(.7,r.recovery.seconds*.4))
       return m.start+(m.target-m.start)*t*t*(3-2*t)
     }
@@ -181,7 +189,9 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
       if(!frame.contacts.length)return
       const t=world.timestep, mass=frame.mass, g=Math.abs(world.gravity.y)
       const power=c.strength*r.control*Math.min(1,rising*t*3)
-      const error=basis.clone().multiply(rotation(root).invert())
+      const tRise=c.ramp?Math.min(1,rising*t/c.ramp):1
+      const goal=c.ramp?prone.clone().slerp(basis,tRise*tRise*(3-2*tRise)):basis.clone()
+      const error=goal.multiply(rotation(root).invert())
       const axis=V().set(error.x,error.y,error.z)
       const angle=2*Math.atan2(axis.length(),Math.abs(error.w))
       const limit=Math.min(parts.reduce((n,p)=>n+(p.s.joint?.torque??0),0),mass*g*height*1.8)

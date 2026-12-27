@@ -127,6 +127,7 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
     sectors:bounds=>lease?.sectors(bounds)??[],
     rebase(delta){
       if(lease)lease.rebase(delta)
+      if(explicitHandoff)support.reset()
       // KCC anchors are collider-local. The host moves the rig parent,
       // terrain and authority together and resamples static support.
       frame=null

@@ -25,7 +25,8 @@ export function validateBodyDefinition(recipe,rig) {
   check(valid(r.control,0,1) && valid(r.lod?.near,0,1000) && valid(r.lod.far,r.lod.near,10000),'control/lod')
   if(r.recovery!==undefined){
     const c=r.recovery
-    check(valid(c?.seconds,.5,12)&&valid(c.strength,0,1)&&valid(c.slope,.55,1),'recovery')
+    check(valid(c?.seconds,.5,12)&&valid(c.strength,0,1)&&valid(c.slope,.55,1)&&
+      (c.ramp===undefined||valid(c.ramp,.3,Math.min(3,c.seconds))),'recovery')
   }
   const ids=new Set(), owners=new Set()
   for (const [i,s] of r.segments.entries()) {
@@ -39,6 +40,7 @@ export function validateBodyDefinition(recipe,rig) {
     if (!i) check(s.from===r.root && s.parent===null,path+'.root')
     else {
       const j=s.joint
+      if(j?.gather!==undefined)check(!j.swing&&valid(j.gather,j.min,j.max),path+'.gather')
       check(ids.has(s.parent) && unit(j?.axis) && valid(j.min,-3.14,3.14) &&
         valid(j.max,j.min,3.14) && j.min<j.max && valid(j.torque,0,5000) &&
         valid(j.stiffness,0,5000) && valid(j.damping,0,500),path+'.joint')

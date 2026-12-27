@@ -35,6 +35,7 @@ export function npcInspector(panel,{edit,redraw,exportNpc}){
   return {
     get base(){return get('base').checked},
     get overlay(){return get('overlay').checked},
+    reset(){get('base').checked=get('overlay').checked=false},
     refresh(npc,readonly){
       panel.hidden=!npc
       if(!npc)return
@@ -60,6 +61,7 @@ export const physicalFields=`<details id="body-physical" hidden open><summary>Co
         <label>Mínimo (rad)<input id="body-min" type="number" step=".01"></label>
         <label>Máximo (rad)<input id="body-max" type="number" step=".01"></label>
       </div>
+      <label hidden>Flexão ao levantar (rad)<input id="body-gather" type="number" step=".01"></label>
       <label>Controle físico<input id="body-control" type="number" min="0" max="1" step=".05"></label>
       <button id="body-apply">Aplicar ao corpo</button>
       <small>Azul · volumes aproximados. Dourado · massa e pressão. Verde · apoios e juntas. Vermelho · erro.</small>
@@ -109,6 +111,8 @@ export function physicalInspector(panel,commit){
     $('body-mass').value=s.mass
     $('body-radius').value=s.radius
     $('body-control').value=spec.articulation.control
+    $('body-gather').parentElement.hidden=s.joint?.gather===undefined
+    $('body-gather').value=s.joint?.gather??''
   }
   $('body-segment').onchange=segmentFields
   $('body-apply').onclick=()=>commit(doc=>{
@@ -118,6 +122,7 @@ export function physicalInspector(panel,commit){
     s.mass=$('body-mass').valueAsNumber
     s.radius=$('body-radius').valueAsNumber
     if(s.joint)for(const name of ['min','max'])s.joint[name]=$('body-'+name).valueAsNumber
+    if(s.joint?.gather!==undefined)s.joint.gather=$('body-gather').valueAsNumber
   })
   return (next,readonly=false)=>{
     spec=next

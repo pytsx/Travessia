@@ -35,7 +35,12 @@ export function fitNpcProfile(profile,rig,source){
     pad.point=origin.setY(lo.y).setZ((hi.z+lo.z)/2).applyMatrix4(inverse(foot)).toArray()
     pad.halfLength=(hi.z-lo.z)*.52
   }
-  profile.recovery={strength:1,seconds:8,slope:.8}
+  for(const s of profile.segments){
+    if(s.from.startsWith('thigh_'))s.joint.gather=-.75
+    if(s.from.startsWith('calf_'))s.joint.gather=1.25
+    if(s.from.startsWith('foot_'))s.joint.gather=-.44
+  }
+  profile.recovery={strength:1,seconds:8,slope:.8,ramp:.75}
   return profile
 }
 
@@ -44,7 +49,7 @@ export function fitNpcProfile(profile,rig,source){
 export function npcDocument(articulation,options={}){
   const npc={version:1,model:'man',action:'route',terrain:'flat',strength:100,direction:'forward',recover:true,...options}
   const route=npc.action==='route'
-  const steps=[{action:'rest',duration:route?13:npc.action==='push'?10:5,priority:0}]
+  const steps=[{action:'rest',duration:route?13:npc.action==='push'?15:5,priority:0}]
   if(route||npc.action==='wave'||npc.action==='point'){
     steps.push({action:route?'wave':npc.action,at:route?2.55:.65,duration:1.65,transition:.3,priority:1})
   }
@@ -86,19 +91,23 @@ export function npcGround(terrain){
   return {grade,field,solids}
 }
 
-export function driveNpc({rig,mesh,sim,person,spec,sample,referenceOnly=false}){
+export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceOnly=false}){
   const {npc,articulation,walk,event,at}=spec
   const place=b=>person.position.set(b.x,sim.field.height(b.x,b.z)+b.y+b.support,b.z)
   const contacts=createArticulatedContacts({rig,mesh})
   const model=createIntentBody({id:1,rig,recipe:articulation,character:sim.character,physics:sim.physics,
     body:sim.body,place,contacts})
   const loads={}
-  let stance=0
+  let stance=0,returned=0
   function apply(body,t,resolve,dt){
     const z=walk.find(([a,b])=>t>=a&&t<b)?.[2]??0
     const impact=t>=at?event:undefined
     model.step({z,impact,action:impact?'react':z?'walk':npc.action,recover:npc.recover,
       distance:referenceOnly?articulation.lod.far:0},()=>{
+      if(returned!==model.state.returns){
+        returned=model.state.returns
+        resetMotion?.(t)
+      }
       sample(body,t,resolve,dt)
       const gait=rig.root.userData.gait
       let strongest=0
