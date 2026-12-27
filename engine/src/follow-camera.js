@@ -21,7 +21,7 @@ export function followCamera(camera, profile) {
     body, eye, third, yaw = body.yaw, pitch = body.pitch ?? 0, roll = 0,
     distance = profile.distance, shoulder = profile.shoulder ?? 0, elevation = 0,
     horizontal = false, aimDistance, forward = 0, height = level, obstacles = empty,
-    occupied, frame, seat, hit = 0, impact, gait, motion = true, zoom = 0, fov = profile.fov,
+    occupied, frame, seat, hit = 0, impact, tension, gait, motion = true, zoom = 0, fov = profile.fov,
   }) {
     const elapsed = Math.max(0, dt)
     const speed = body.moving ?? 0
@@ -35,7 +35,11 @@ export function followCamera(camera, profile) {
     camera.rotation.set(angle, -yaw, roll + hit + sway * 0.12, 'YXZ')
     // For gameplay-authored temporary heading changes, preserve the existing
     // sight convergence even after a collision-swept presentation offset.
-    if(impact?.aimLock && aimDistance!=null)
+    const tensionOn=motion&&!frame&&tension&&[tension.x,tension.y,tension.z,tension.roll,tension.maxTranslation].every(Number.isFinite)&&
+      tension.maxTranslation>=0&&tension.maxTranslation<=.08&&Math.abs(tension.roll)<=.04&&
+      (Math.hypot(tension.x,tension.y,tension.z)>1e-7||Math.abs(tension.roll)>1e-7)
+    const aimLock=impact?.aimLock||tensionOn
+    if(aimLock && aimDistance!=null)
       aimAnchor.set(Math.sin(yaw)*Math.cos(angle),Math.sin(angle),-Math.cos(yaw)*Math.cos(angle))
         .multiplyScalar(aimDistance).add(target.set(body.x,eye,body.z))
     let external = false
@@ -84,14 +88,26 @@ export function followCamera(camera, profile) {
     // Present the absorbed hit *after* normal boom/aim/seat placement.
     // Never write the controlled actor or feed this rotation back into aim.
     let aimingRoll=0
-    if (motion && impact && !frame) {
-      impactVector.set(impact.x, impact.y, impact.z)
-      if (impactVector.lengthSq() > 0) {
+    if (motion && (impact||tensionOn) && !frame) {
+      impactVector.set(impact?.x??0,impact?.y??0,impact?.z??0)
+      const hasImpact=impactVector.lengthSq()>0
+      if(hasImpact){
         const rotation=impact.rotation
         if(rotation)localImpact.set(rotation.x,rotation.y,rotation.z)
         else localImpact.copy(impactVector)
         localImpact.applyQuaternion(inverse.copy(camera.quaternion).invert())
-        impactVector.multiplyScalar(impact.maxTranslation)
+      }
+      impactVector.multiplyScalar(impact?.maxTranslation??0)
+      if(tensionOn){
+        // Camera-local continuous envelope composed in metres with the
+        // existing impact before the same collision/boom sweep. Preserve
+        // the old total impact bound if they overlap.
+        offset.set(tension.x,tension.y,tension.z)
+        offset.clampLength(0,tension.maxTranslation).applyQuaternion(camera.quaternion)
+        impactVector.add(offset).clampLength(0,Math.max(impact?.maxTranslation??0,tension.maxTranslation))
+        aimingRoll=tension.roll
+      }
+      if (impactVector.lengthSq() > 0 || hasImpact) {
         const base = { x: camera.position.x, z: camera.position.z }
         let safe = sweepCamera(base, camera.position.y, obstacles, height, impactVector.x, impactVector.y, impactVector.z)
         // Preserve the original boom line of sight as well as the local sweep.
@@ -104,23 +120,25 @@ export function followCamera(camera, profile) {
         // A backward impulse tips the view up; a side impulse turns and
         // rolls toward the displacement. Coefficients keep the angular norm
         // <= maxRotation and work with pitch/free-look/third-person yaw.
-        const r = impact.maxRotation
-        if(impact.aimLock&&aimDistance!=null){
-          aimingRoll=-localImpact.x*.55*r+(impact.roll??0)
-        }else{
-          impactEuler.set((localImpact.z * .75 + localImpact.y * .25) * r,
-            -localImpact.x * .55 * r, -localImpact.x * .55 * r, 'YXZ')
-          camera.quaternion.multiply(impactRotation.setFromEuler(impactEuler))
+        if(hasImpact){
+          const r = impact.maxRotation
+          if(aimLock&&aimDistance!=null){
+            aimingRoll+=-localImpact.x*.55*r+(impact.roll??0)
+          }else{
+            impactEuler.set((localImpact.z * .75 + localImpact.y * .25) * r,
+              -localImpact.x * .55 * r, -localImpact.x * .55 * r, 'YXZ')
+            camera.quaternion.multiply(impactRotation.setFromEuler(impactEuler))
+          }
         }
       }
     }
     // The effective aiming condition is gameplay, even in reduced motion.
     // Converge after every permitted displacement, including zero or an
     // opposing impulse, and add only roll (no second cosmetic yaw/pitch).
-    if(impact?.aimLock&&aimDistance!=null&&!frame){
+    if(aimLock&&aimDistance!=null&&!frame){
       camera.lookAt(aimAnchor)
       if(motion&&aimingRoll)camera.quaternion.multiply(impactRotation.setFromEuler(impactEuler.set(0,0,aimingRoll,'YXZ')))
-    }
+    }else if(tensionOn&&aimingRoll)camera.quaternion.multiply(impactRotation.setFromEuler(impactEuler.set(0,0,aimingRoll,'YXZ')))
     const desired = clamp(fov - zoom * (profile.zoom ?? 0), 1, 179)
     if (Math.abs(camera.fov - desired) > 0.01) {
       camera.fov += clamp(elapsed * 10, 0, 1) * (desired - camera.fov)
