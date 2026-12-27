@@ -30,9 +30,10 @@ opt-out, and OS reduced-motion preference disables it. Real input path matched
 exactly across both versions. Body/collider resolution, saved world and
 projectile authority remain unchanged.
 
-Distinct terrain gait profiles and sword-release pulse are later visual
-increments of the roadmap. No new terrain/gesture authoring or virtual
-collision classification is assumed here.
+The terrain gait profiles shown below are a separately approved visual
+increment. A distinct sword-release pulse remains separate from this accepted
+impact contract. No terrain/gesture authoring or virtual collision
+classification is assumed.
 
 Native proof: `CHROME_BIN=<chromium> node tools/studio-camera-contact-browser.mjs`
 uses a standalone exact Studio source bundle with observation-only camera pose
@@ -43,3 +44,27 @@ measured 7.56 cm camera pulse, under 0.045 mm body variance across browser
 processes, 0 quaternion difference, and under 0.046 mm camera discrepancy
 with OS reduced motion. Same-process native unit test requires exact body
 state equality.
+
+## Surface-dependent gait (approved presentation)
+
+`createCameraGait({surfaceProfiles, surfaceResponse})` accepts neutral,
+bounded material modifiers (`bob`, `lateral`, `inertia`, `settle`, `shape`).
+An actual accepted footfall material is supplied to update; unknown material
+uses 1.0. Profiles smoothly converge at the render clock, but the phase stays
+the same actual contact clock used by sound and footprints. Shaping the same
+wave changes the firmness and duration of a step, never the cadence, time,
+root speed or simulation. Bounds remain 10 cm vertical, 7.5 cm lateral,
+2.5 cm longitudinal and existing rotation limits. Reset/reduced motion clears
+the presentation state. Without profiles this is the existing camera.
+
+Divina consumes the material returned by its existing environment reaction,
+including soil→mud under actual wetness and stone. These three profiles were
+approved in the native A/B; ice, water and any unknown material remain neutral.
+No material is invented based on color. Studio's current visual ground does not publish a
+surface material/contact contract, so its default contact camera is unchanged;
+no synthetic second footstep clock is added. Divina defaults to the approved
+profile. The test build accepts `?cameraSurface=0` for the unmodified baseline;
+production respects the existing motion setting/first-person gate.
+Native A/B takes a real Divina scene through fixed-step Game tick and View,
+with its existing terrain/weather classifier, same seed and input in each
+surface comparison. No replacement surface callback or default art change.
