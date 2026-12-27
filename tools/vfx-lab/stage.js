@@ -20,7 +20,7 @@ function original({ root, overlay, hero, vm, g, camera }) {
     get active() {
       return vm.active
     },
-  })
+  }, {historicalFlight:true})
   const fx = createVfx(root),
     recipe = compileVfx(dust)
   let rng

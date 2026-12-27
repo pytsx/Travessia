@@ -4,6 +4,7 @@ import { spellPresentation, spellActionHands } from './spell-presentation.js'
 import { spellState } from './spell-state.js'
 import {rankReleaseActor} from './rank-vignette.js'
 import { spellHandEffects, pullLinkEndpoint } from './spell-hand-effects.js'
+import {brasaFlightPresenter} from './brasa-flight.js'
 import { gameSpec } from '../game.js'
 import { streakBatch } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
@@ -28,7 +29,7 @@ const palette = {
 }
 const vector = () => new T.Vector3()
 
-export function magicEffects(scene, hero, quality, viewmodel) {
+export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=false}={}) {
   const batch = streakBatch(gameSpec.budgets.particles * (quality + 1))
   const overlay = viewmodel ? streakBatch(480) : null
   const bloodBatch = streakBatch(48,{mode:'alpha'})
@@ -48,6 +49,9 @@ export function magicEffects(scene, hero, quality, viewmodel) {
   batch.mesh.name = 'Centelhas'
   batch.mesh.renderOrder = 4
   scene.add(batch.mesh)
+  // Child of the existing live world batch: both cross a regional rebase
+  // together, not with the retired static scene.
+  const brasaFlight=historicalFlight?null:brasaFlightPresenter(batch.mesh,quality)
   const palm = hero.getObjectByName('Chama'), supportPalm = hero.getObjectByName('Chama suporte'),
     blade = hero.getObjectByName('Espada do peregrino')
   const eyePalm = viewmodel?.root.getObjectByName('Chama'), eyeSupport = viewmodel?.root.getObjectByName('Chama suporte'),
@@ -339,6 +343,9 @@ export function magicEffects(scene, hero, quality, viewmodel) {
     const len = Math.min(shot.kind === 'enemy' ? 1.26 : 2.45, Math.max(0.01, age * 23))
     tail.copy(center).addScaledVector(dir, -len)
     if (own && age < 0.15) tail.copy(hand)
+    // Exclusive replacement of the accepted player fire projectile in flight.
+    // Charge, terminal impact and all other projectile families are unchanged.
+    if(own&&brasaFlight){brasaFlight.sample(shot,center,tail,size,energy);return}
     point(center, (shot.heavy ? 1.16 : 0.45)*size, c, 0.63 * energy)
     point(center, 0.145*size, white, energy)
     segment(center, tail, 0.123*size, c, 0.78 * energy, 0.017)
@@ -381,6 +388,11 @@ export function magicEffects(scene, hero, quality, viewmodel) {
   }
   return {
     stats: batch.stats,
+    get brasaFlightStats(){return brasaFlight?.stats??null},
+    get presentationSegments(){return batch.stats.count+(brasaFlight?.segments??0)},
+    get presentationDropped(){return batch.stats.dropped+(brasaFlight?.dropped??0)},
+    get presentationCapacity(){return batch.stats.capacity+(brasaFlight?.segmentCapacity??0)},
+    inspectBrasaFlight(shot){return brasaFlight?.inspect(shot)??null},
     // Exactly the normal hand renderer, actual sockets/profile and the
     // existing viewmodel batch; no projectile/area/world particle renderer.
     previewHands(actor,t,camera=viewmodel?.camera){
@@ -395,9 +407,10 @@ export function magicEffects(scene, hero, quality, viewmodel) {
     },
     bloodStats:bloodBatch.stats,
     worldLight: light,
-    rebaseZ(offset) { for (const s of sparks) s.p.z+=offset; for(const p of pulses)p.p.z+=offset; for(const t of trail){t.outer.z+=offset;t.inner.z+=offset} nova.z+=offset;light.position.z+=offset },
-    dispose() { overlayMagicLight?.removeFromParent(); if (overlay) {overlay.mesh.removeFromParent(); overlay.mesh.geometry.dispose(); overlay.mesh.material.dispose()} },
+    rebaseZ(offset) { for (const s of sparks) s.p.z+=offset; for(const p of pulses)p.p.z+=offset; for(const t of trail){t.outer.z+=offset;t.inner.z+=offset} nova.z+=offset;light.position.z+=offset;brasaFlight?.rebaseZ(offset) },
+    dispose() { brasaFlight?.dispose();overlayMagicLight?.removeFromParent(); if (overlay) {overlay.mesh.removeFromParent(); overlay.mesh.geometry.dispose(); overlay.mesh.material.dispose()} },
     reset() {
+      brasaFlight?.reset()
       for (const s of sparks) s.life = 0
       for (const p of pulses) p.life = 0
       novaTime = guard = light.intensity = 0
@@ -588,6 +601,7 @@ export function magicEffects(scene, hero, quality, viewmodel) {
         light.color.copy(palette[g.p.equipped])
         light.intensity = 2 * g.p.charge
       }
+      brasaFlight?.begin(g.time)
       // Prioritise cores over detail when large volleys exhaust the budget.
       const rich = g.shots.length * 28 < batch.stats.capacity - 1200
       const energy = Math.min(1, Math.pow(32 / Math.max(1, g.shots.length), 0.72))
@@ -601,6 +615,7 @@ export function magicEffects(scene, hero, quality, viewmodel) {
           light.intensity = 5
         }
       }
+      brasaFlight?.end(camera.position)
       for (const s of sparks) {
         if (s.life <= 0 || (s.life -= dt) <= 0) continue
         s.v.y -= dt * 9

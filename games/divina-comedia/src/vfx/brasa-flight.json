@@ -1,0 +1,286 @@
+{
+  "version": 2,
+  "id": "comet",
+  "seed": 741,
+  "components": [
+    {
+      "id": "head",
+      "type": "core",
+      "socket": "launch",
+      "color": "#ff5819",
+      "size": 1.16,
+      "opacity": 0.63,
+      "duration": 3.5166666666666666,
+      "bind": [
+        {
+          "field": "size",
+          "input": "level",
+          "curve": [
+            1,
+            1.9
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "size",
+          "input": "heavy",
+          "curve": [
+            0.388,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "id": "white",
+      "type": "core",
+      "socket": "launch",
+      "color": "#fff0c2",
+      "size": 0.145,
+      "opacity": 1,
+      "duration": 3.5166666666666666,
+      "bind": [
+        {
+          "field": "size",
+          "input": "level",
+          "curve": [
+            1,
+            1.9
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "id": "wake",
+      "type": "filament",
+      "socket": "launch",
+      "to": "tail",
+      "color": "#ff5819",
+      "size": 0.123,
+      "steps": 2,
+      "duration": 3.5166666666666666,
+      "opacity": 0.78,
+      "taper": 0.14,
+      "bind": [
+        {
+          "field": "size",
+          "input": "level",
+          "curve": [
+            1,
+            1.9
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "id": "axis",
+      "type": "filament",
+      "socket": "launch",
+      "to": "tail",
+      "color": "#fff0c2",
+      "size": 0.048,
+      "steps": 2,
+      "duration": 3.5166666666666666,
+      "opacity": 0.86,
+      "taper": 0.06,
+      "bind": [
+        {
+          "field": "size",
+          "input": "level",
+          "curve": [
+            1,
+            1.9
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "id": "twist",
+      "type": "filament",
+      "socket": "launch",
+      "to": "tail",
+      "color": "#ffa12a",
+      "size": 0.046,
+      "steps": 12,
+      "duration": 3.5166666666666666,
+      "taper": 0.17,
+      "bend": "$spread",
+      "frequency": 1.27,
+      "spin": 13,
+      "strands": 2,
+      "opacity": 0.58,
+      "bind": [
+        {
+          "field": "size",
+          "input": "level",
+          "curve": [
+            1,
+            1.9
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "id": "plasma",
+      "type": "filament",
+      "socket": "launch",
+      "to": "tail",
+      "color": "#ff3602",
+      "size": 0.07,
+      "steps": 18,
+      "duration": 3.5166666666666666,
+      "bend": 0.235,
+      "frequency": 1.62,
+      "spin": -7,
+      "strands": 3,
+      "noise": 0.045,
+      "opacity": "$extra",
+      "bind": [
+        {
+          "field": "opacity",
+          "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "id": "ribbon",
+      "type": "trail",
+      "socket": "launch",
+      "color": "#ff5304",
+      "size": 0.064,
+      "opacity": "$extra",
+      "life": 0.21,
+      "rate": 90,
+      "duration": 3.5166666666666666,
+      "bind": [
+        {
+          "field": "opacity",
+          "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "id": "cinders",
+      "type": "particles",
+      "socket": "launch",
+      "shape": "sphere",
+      "radius": 0.12,
+      "speed": 1.85,
+      "spread": 3.141592653589793,
+      "rate": "$rate",
+      "gravity": -3,
+      "life": 0.3,
+      "size": 0.019,
+      "stretch": 0.023,
+      "gradient": [
+        "#fff0c2",
+        "#ffa12a",
+        "#ff3504"
+      ],
+      "duration": 3.5166666666666666,
+      "bind": [
+        {
+          "field": "opacity",
+          "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "linear"
+        }
+      ]
+    }
+  ],
+  "channels": {
+    "charge": {
+      "min": 0,
+      "max": 1,
+      "default": 1
+    },
+    "gain": {
+      "min": 0,
+      "max": 1,
+      "default": 1
+    },
+    "phase": {
+      "min": 0,
+      "max": 1,
+      "default": 1
+    },
+    "level": {
+      "min": 1,
+      "max": 1.9,
+      "default": 1
+    },
+    "heavy": {
+      "min": 0,
+      "max": 1,
+      "default": 1
+    }
+  },
+  "parameters": {
+    "spread": 0.19,
+    "extra": 0.41,
+    "rate": 112
+  }
+}
