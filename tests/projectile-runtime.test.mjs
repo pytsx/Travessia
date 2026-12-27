@@ -1,0 +1,81 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {projectileRuntime,validateProjectileProfiles} from '@travessia/engine/projectiles'
+
+const profile={speed:[10,10],lifetime:3.5,clock:'remaining',gravity:0,group:'first',
+  sweeps:[{id:'wall',radius:.2},{id:'actor',radius:.2}],volumes:{splash:{shape:'disc',radius:3}}}
+const config={first:profile,second:{...profile,group:'second'}}
+const shot=()=>({x:0,y:1,z:0,vx:0,vy:0,vz:10,life:3.5})
+const body=(z=2)=>({x:0,z,r:.3})
+const query=(wall=[],actor=[])=>({wall:{targets:wall},actor:{targets:actor}})
+test('validation, ordered tie and nearest contact, once per pass, clock and position commit',()=>{
+  const bad=structuredClone(config);bad.first.sweeps[1].id='wall'
+  assert.throws(()=>validateProjectileProfiles(bad),/sweeps/)
+  const invalid=structuredClone(config);invalid.first.volumes.splash.radius=Infinity
+  assert.throws(()=>validateProjectileProfiles(invalid),/volume/)
+  const events=[],r=projectileRuntime(config,{event:e=>events.push(e)})
+  assert.throws(()=>r.launch('first',{...shot(),vz:11}),/speed/)
+  const s=shot(),owner={id:1};assert.equal(r.launch('first',s,owner),s)
+  const pass=r.beginPass(),f=r.begin(s,'first',.4,pass,owner)
+  const wall=body(),near=body(),far=body(3)
+  const q=r.sweep(f,query([wall],[far,near]))
+  assert.equal(q.group,'wall');assert.equal(q.hit.body,wall);assert.equal(q.hits.actor.body,near)
+  r.commitPosition(f,q.point);assert.equal(r.advanceClock(f),false)
+  assert.throws(()=>r.advanceClock(f),/already/)
+  const terminal=r.finish(f,'consume',{reason:'wall',contact:true})
+  assert.equal(events[0],terminal);assert(Object.isFrozen(terminal)&&Object.isFrozen(terminal.point))
+  assert.equal(terminal.projectile,s);assert.equal(terminal.target,wall);assert.equal(terminal.contactId,'1:0')
+  assert.equal(terminal.source,owner);assert.equal(terminal.faction,'first')
+  assert.equal(s.z,1.5);assert.equal(s.life,3.1)
+  assert.equal(r.begin(s,'first',.4,pass,owner),null)
+  assert.equal(r.begin(s,'first',.4,r.beginPass(),owner),null)
+  assert.equal(events.length,1)
+})
+test('reflection changes owner/profile on same object, unique generation/contact, alias denied',()=>{
+  const events=[],r=projectileRuntime(config,{event:e=>events.push(e)})
+  const s=shot(),first={id:9},second={id:10}
+  r.launch('first',s,first)
+  let pass=r.beginPass(),f=r.begin(s,'first',.3,pass,first)
+  const q=r.sweep(f,query([],[body()]))
+  r.commitPosition(f,q.point);r.advanceClock(f)
+  Object.assign(s,{vz:-10,life:3.5})
+  const reflected=r.finish(f,'reflect',{reason:'actor',contact:true,nextProfile:'second',owner:second})
+  assert.equal(reflected.projectile,s);assert.equal(reflected.source,first);assert.equal(reflected.owner,second)
+  assert.equal(reflected.contactId,'1:0');assert.equal(reflected.nextFaction,'second')
+  assert.equal(r.begin(s,'second',.2,pass,second),null)
+  pass=r.beginPass();f=r.begin(s,'second',.3,pass,second)
+  const q2=r.sweep(f,query([],[body(0)]));r.commitPosition(f,q2.point);r.advanceClock(f)
+  const returned=r.finish(f,'consume',{reason:'actor',contact:true})
+  assert.equal(returned.projectileId,reflected.projectileId);assert.equal(returned.contactId,'1:1')
+  assert.equal(events.length,2)
+})
+test('remaining expiry can precede actor; elapsed lab contact before age and bounded surface scan',()=>{
+  const config2={...config,lab:{speed:[1,250],lifetime:5,clock:'elapsed',gravity:[0,9.81],group:'lab',
+    sweeps:[{id:'body',radius:.09}],extent:32,surface:{clearance:.09,partsPerCell:2,refinements:7,maxParts:256}}}
+  const r=projectileRuntime(config2),s={...shot(),life:.1}
+  let pass=r.beginPass(),f=r.begin(s,'first',.3,pass)
+  const q=r.sweep(f,query([],[body()]));r.commitPosition(f,q.point)
+  assert.equal(r.advanceClock(f),true)
+  const expiry=r.finish(f,'consume',{reason:'expired'})
+  assert.equal(expiry.contactId,null)
+  const lab={x:0,y:1,z:0,vx:0,vy:-10,vz:0,age:5,acceleration:0}
+  pass=r.beginPass();f=r.begin(lab,'lab',.2,pass)
+  const surface={height:()=>0,step:.5}
+  const result=r.sweep(f,{body:{targets:[]}},{surface})
+  assert(result.terrain.y<=.09&&result.terrain.y>.07)
+  const impact=r.finish(f,'consume',{reason:'ground',contact:true})
+  assert.equal(impact.group,'surface');assert.equal(lab.age,5);assert.equal(lab.y,1)
+  const moving=shot()
+  pass=r.beginPass();f=r.begin(moving,'first',.1,pass)
+  r.sweep(f,query());r.commitPosition(f);r.advanceClock(f);r.finish(f,'continue')
+  r.beginPass()
+  assert.throws(()=>r.commitPosition(f),/inactive/)
+})
+test('authored disc volume retains order, strict edge and live eligibility/LOS',()=>{
+  const r=projectileRuntime(config),a={x:1,z:0,hp:5},b={x:2,z:0,hp:5},edge={x:3,z:0,hp:5},hidden={x:2,z:1,hp:5}
+  const results=[]
+  for(const target of r.volume('first','splash',{x:0,z:0},[a,b,edge,hidden],{
+    eligible:m=>m.hp>0,visible:m=>m!==hidden
+  })){results.push(target);b.hp=0}
+  assert.deepEqual(results,[a])
+})

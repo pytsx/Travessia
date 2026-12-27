@@ -976,11 +976,12 @@ export class Game {
       if(expired||below||(wall&&hit===wall)){
         // Preserve expiry and endpoint ground precedence over actor contact.
         const reason=expired?'expired':below?'ground':'wall'
-        runtime.finish(frame,'consume',{reason,contact:reason==='wall'})
-        this.sparks(b,b.kind,7)
+        const terminal=runtime.finish(frame,'consume',{reason,contact:reason==='wall'})
+        this.sparks(terminal.projectile,b.kind,7)
         return false
       }
       if (actor) {
+        let terminal
         if (hostile) {
           const protectedNow = this.p.wardUntil > this.time
           if (protectedNow) {
@@ -1009,8 +1010,8 @@ export class Game {
             b.vx = dx * speed
             b.vy = dy * speed
             b.vz = dz * speed
-            this.sparks(b, 'ice', 28)
-            runtime.finish(frame,'reflect',{reason:'actor',contact:true,nextProfile:'friendly',owner:b.from})
+            const reflected=runtime.finish(frame,'reflect',{reason:'actor',contact:true,nextProfile:'friendly',owner:b.from})
+            this.sparks(reflected.projectile, 'ice', 28)
             return true
           }
           if (b.copy && before > this.p.hp) b.from.duel.impact(this, b)
@@ -1024,7 +1025,7 @@ export class Game {
           // Consume before dispatch: even an aliased projectile reference
           // cannot damage or recoil the target again in this filter.
           b.life = 0
-          runtime.finish(frame,'consume',{reason:'actor',contact:true})
+          terminal=runtime.finish(frame,'consume',{reason:'actor',contact:true})
           const physical = this.physicalBrasa && b.kind === 'fire' && b.from === this.p
           const rupture = b.kind === 'fire' && this.effects.combine('rupture', victim, this.time)
           if (rupture) {
@@ -1035,8 +1036,8 @@ export class Game {
             { amount: b.damage * (rupture || 1) }, b.from,
             { combo: rupture ? 'rupture' : b.kind === 'ice' ? 'return' : undefined, ...(physical ? {direction:{x:b.vx,z:b.vz}} : {}) })
           if (b.heavy) {
-            this.sparks(b, 'fire', 60)
-            this.fx('burst', 0.5, 1, b)
+            this.sparks(terminal.projectile, 'fire', 60)
+            this.fx('burst', 0.5, 1, terminal.projectile)
           }
           if(b.kind==='fire'&&(b.rank===3||b.heavy))
             for(const m of runtime.volume('friendly',b.heavy?'charged':'advanced',victim,this.mobs,{
@@ -1045,8 +1046,8 @@ export class Game {
               this.effects.apply('damage',m,this.time,{amount:b.heavy?38:20},b.from)
           if(b.kind==='fire' && b.from===this.p && (victim.hp<beforeHp || rupture))this.learn(b.practiceToken)
         }
-        if(hostile)runtime.finish(frame,'consume',{reason:'actor',contact:true})
-        this.sparks(b, b.kind)
+        if(hostile)terminal=runtime.finish(frame,'consume',{reason:'actor',contact:true})
+        this.sparks(terminal.projectile, b.kind)
         return false
       }
       runtime.finish(frame,'continue')

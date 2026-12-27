@@ -151,11 +151,13 @@ export function projectileRuntime(definition,{event=()=>{}}={}){
     if(outcome==='consume')f.s.ended=true
     else {f.s.name=nextProfile;f.s.owner=owner;f.s.generation++}
     const at=contact?f.result.point:f.shot
-    event(Object.freeze({type:outcome==='reflect'?'reflected':'terminated',projectileId:f.s.id,generation,
+    const envelope=Object.freeze({type:outcome==='reflect'?'reflected':'terminated',projectile:f.shot,projectileId:f.s.id,generation,
       contactId:contact?f.s.id+':'+generation:null,reason,source,owner:outcome==='reflect'?owner:source,
       faction:f.p.group,nextFaction:next?.group??null,group:contact?(f.result.terrain?'surface':f.result.group):null,
       target:contact&&!f.result.terrain?f.result.hit.body:null,
-      point:Object.freeze({x:at.x,y:at.y,z:at.z})}))
+      point:Object.freeze({x:at.x,y:at.y,z:at.z})})
+    event(envelope)
+    return envelope
   }
   // Authored horizontal contact volume. Yield in original order and query
   // eligibility/LOS live, before each host dispatch.

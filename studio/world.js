@@ -189,11 +189,10 @@ export function simulate(doc, { field, foundations }, assets) {
         min:target.y-.09,max:target.y+target.item.height+.09
       })}},{surface:field})
       if (hit || groundHit) {
-        const item = groundHit ? groundContact : hit.body.item
-        shotActions.get(shot).hit(item,time,{x:shot.vx*.12,z:shot.vz*.12},{point:groundHit??hit})
-      }
-      if(hit||groundHit){
-        projectiles.finish(frame,'consume',{reason:groundHit?'ground':'body',contact:true})
+        const terminal=projectiles.finish(frame,'consume',{reason:groundHit?'ground':'body',contact:true})
+        const item=terminal.group==='surface'?groundContact:terminal.target.item
+        shotActions.get(terminal.projectile).hit(item,time,{x:shot.vx*.12,z:shot.vz*.12},
+          {point:groundHit??hit,projectileContact:terminal})
         shots.splice(i,1)
       }else{
         // Lab contact precedes age/extent: collision commits no pose/age.
