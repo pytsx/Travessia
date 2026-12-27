@@ -4,17 +4,18 @@
 export const opticsMeter=`
 uniform vec4 optics;
 uniform float manualFocus;
-uniform vec2 semanticFocus; // exact hostile surface distance and tolerance
+uniform vec4 semanticFocus; // surface distance, tolerance, validated ray UV
+uniform float semanticHostile;
 float focusSample(vec2 uv){
   float z=rawDepth(uv);
   if(z<divide)return -1.;
   return 1./clamp(distanceZ(z),.2,200.);
 }
-float gazeFocus(){
-  float center=focusSample(vec2(.5));
+float gazeFocus(vec2 uv){
+  float center=focusSample(uv);
   if(center>=0.)return center;
-  float a=focusSample(vec2(.485,.5)),b=focusSample(vec2(.515,.5));
-  float c=focusSample(vec2(.5,.485)),d=focusSample(vec2(.5,.515));
+  float a=focusSample(uv+vec2(-.015,0.)),b=focusSample(uv+vec2(.015,0.));
+  float c=focusSample(uv+vec2(0.,-.015)),d=focusSample(uv+vec2(0.,.015));
   return max(max(a,b),max(c,d));
 }
 float semanticConfidence(float gaze){
@@ -25,8 +26,8 @@ float semanticConfidence(float gaze){
 }
 float adaptFocus(float previous,float gaze,float confidence){
   if(optics.x<=0.)return 0.;
-  float f=manualFocus>0.?manualFocus:confidence>0.?1./semanticFocus.x:gaze;
-  if(f<0.)f=previous>0.?previous:.04;
+  float f=manualFocus>0.?manualFocus:confidence>0.?1./semanticFocus.x:previous;
+  if(f<=0.)return 0.;
   if(reset||previous<=0.)return f;
   float delta=f-previous;
   if(abs(delta)<max(.002,previous*.075))return previous;
@@ -41,6 +42,10 @@ export const opticsFinish=`
 uniform vec4 optics; // aperture, max CoC pixels, shutter, max motion pixels
 uniform mat4 reprojection;
 uniform vec2 clip;
+uniform float manualFocus;
+uniform sampler2D opticalSource; // existing current HDR world colour/alpha
+uniform vec2 jitter;
+float foregroundEffect(vec2 uv){return step(1.025,texture2D(opticalSource,clamp(uv+jitter,vec2(0.),vec2(1.))).a);}
 vec4 opticTap(ivec2 p){return texelFetch(frame,clamp(p,ivec2(0),textureSize(frame,0)-1),0);}
 float opticWeight(float z,float d){return z>0.?1.-smoothstep(.06,.23,abs(z-d)/max(d,.2)):0.;}
 vec3 opticalColor(vec2 uv){
@@ -49,8 +54,15 @@ vec3 opticalColor(vec2 uv){
   if(c.a<=0.||(optics.x<=0.&&optics.z<=0.))return c.rgb;
   float d=c.a;
   vec2 size=vec2(textureSize(frame,0));
-  vec2 focus=texelFetch(exposure,ivec2(0),0).gb;
-  float coc=min(optics.y,optics.x*(1.+.18*focus.y)*size.y*.025*abs(1./max(d,.2)-focus.x));
+  vec3 focus=texelFetch(exposure,ivec2(0),0).gba;
+  // Gameplay only softens the farther plane; retain the whole subject and
+  // nearer foreground. Explicit manual narrative focus can use both sides.
+  float delta=manualFocus>0.?abs(1./max(d,.2)-focus.x):max(0.,focus.x*.80-1./max(d,.2));
+  float activation=manualFocus>0.?1.:focus.y;
+  float coc=min(optics.y,optics.x*activation*(1.+.18*focus.z)*size.y*.025*delta);
+  // Native additive coverage raises linear HDR alpha above ordinary opaque
+  // alpha. It is existing source metadata, not a second depth/presentation
+  // pass; keep visible emissive spell coverage crisp under either optic.
   vec2 v=vec2(0.);
   if(optics.z>0.){
     float z=(1.-clip.x/d)/clip.y;
@@ -60,19 +72,26 @@ vec3 opticalColor(vec2 uv){
       v*=min(1.,optics.w/max(.001,length(v)));
     }
   }
+  float movement=length(v);
+  if(coc<=.65&&movement<=.65)return c.rgb;
+  if(foregroundEffect(uv)>0.)return c.rgb;
   vec3 acc=c.rgb;float total=1.;
   if(coc>.65){
+    int taps=optics.y<=2.5?4:8;
     for(int i=0;i<8;i++){
-      float angle=float(i)*.78539816;
-      vec4 s=opticTap(ip+ivec2(round(vec2(cos(angle),sin(angle))*coc)));
-      float w=opticWeight(s.a,d);
+      if(i>=taps)break;
+      float angle=float(i)*6.2831853/float(taps);
+      ivec2 samplePixel=ip+ivec2(round(vec2(cos(angle),sin(angle))*coc));
+      vec4 s=opticTap(samplePixel);
+      float w=opticWeight(s.a,d)*(1.-foregroundEffect((vec2(samplePixel)+.5)/size));
       acc+=s.rgb*w;total+=w;
     }
   }
-  if(length(v)>.65){
+  if(movement>.65){
     for(int i=1;i<=4;i++){
-      vec4 s=opticTap(ip+ivec2(round(v*(float(i)*.25-.625))));
-      float w=opticWeight(s.a,d);
+      ivec2 samplePixel=ip+ivec2(round(v*(float(i)*.25-.625)));
+      vec4 s=opticTap(samplePixel);
+      float w=opticWeight(s.a,d)*(1.-foregroundEffect((vec2(samplePixel)+.5)/size));
       acc+=s.rgb*w;total+=w;
     }
   }

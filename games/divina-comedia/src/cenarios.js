@@ -4,7 +4,7 @@ import { monitor } from '@travessia/engine'
 import {
   surfaceEffects,
   occluder,
-  staticScenery,
+  staticScenery, registerOpticalObject,
   sceneLighting,
   pointLightVolumes,
   hullGeometry,
@@ -160,6 +160,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
       const halo = a.glow(scene, flame, x, y + 2.34, z, 4.2, 0.85)
       fires.push({ x, y: y + 2.2, z, halo })
     }
+    registerOpticalObject(scene,p,{id:o,object:o,batched:true})
   }
   yield
   const flicker = braziers(scene, fires, flame)
@@ -426,6 +427,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
       mesh(rune, 'spike', '!#ff8338', 0, 0, 0, 0.18, 0.61, 0.18)
     } else mesh(rune, 'diamond', c, 0, 0, 0, 0.21, 0.41, 0.21)
     a.glow(rune, c.slice(1), 0, 0, 0, 2.8)
+    registerOpticalObject(scene,root,{id:it,object:it})
     return { it, root, rune, halo }
   })
   const relic = group(
@@ -438,6 +440,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
     mesh(relic, 'diamond', '!#98f6ff', 0, 0, 0, 0.08, n % 2 ? 0.35 : 0.52, 0.08).rotation.z =
       (n * PI) / 4
   a.glow(relic, '#66cbff', 0, 0, 0, 3.4, 0.98)
+  registerOpticalObject(scene,relic,{id:game.star,object:game.star})
   a.instance(env)
   staticScenery(scene, env)
   const lights = Array.from({ length: high ? 3 : 2 }, () => {
