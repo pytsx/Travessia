@@ -101,3 +101,38 @@ export function createRigidResidence({capture,remove,restore,limit=120,capacity=
   function unregister(id){const entry=get(id);if(entry.active&&!suspend(id))return false;records.delete(id);return true}
   return {register,activate,suspend,unregister,state(id){const entry=get(id);return entry.active?validateRigidResidenceState(capture(id)):entry.state},isActive(id){return get(id).active},get stats(){return {total:records.size,active,suspended:records.size-active}},dispose(){if(disposed)return;for(const id of [...records.keys()])if(!unregister(id))throw Error('Native rigid removal refused');disposed=true}}
 }
+
+// Finite, deterministic admission/pin proposal for an existing terrain
+// stream. The caller supplies the base player/editor terrain keys and actual
+// available native terrain keys. It applies `suspend` BEFORE releasing tiles
+// and `activate` only after all required pins are resident. `selected` bodies
+// without ready support request tiles but do not run in the meantime.
+export function planRigidResidence({focus,bounds,candidates,baseKeys,readyKeys,maxTiles=9,maxBodies=32,enter=32,retain=40,horizon=1/60}){
+  const {extent,size}=bounds??{}
+  if(![focus?.x,focus?.z,extent,size,enter,retain].every(finite)||extent<=0||size<=0||!Number.isInteger(extent/size)||extent/size>8||enter<=0||retain<enter||retain>extent*2||
+     !Array.isArray(candidates)||candidates.length>120||!Array.isArray(baseKeys)||!Array.isArray(readyKeys)||!Number.isSafeInteger(maxTiles)||maxTiles<1||maxTiles>64||!Number.isSafeInteger(maxBodies)||maxBodies<1||maxBodies>120)throw new RangeError('Invalid dynamic terrain plan')
+  const min=-extent/size,max=extent/size-1
+  const keyValid=key=>{if(typeof key!=='string'||!/^(-?\d+),(-?\d+)$/.test(key))return false;const [x,z]=key.split(',').map(Number);return x>=min&&x<=max&&z>=min&&z<=max&&key===x+','+z}
+  if(![...baseKeys,...readyKeys].every(keyValid))throw new RangeError('Invalid terrain plan keys')
+  const wanted=new Set(baseKeys),ready=new Set(readyKeys)
+  if(wanted.size>maxTiles)throw new RangeError('Player terrain exceeds residency budget')
+  const seen=new Set(),rows=candidates.map(item=>{
+    if(!Number.isSafeInteger(item?.id)||item.id<1||seen.has(item.id)||typeof item.active!=='boolean')throw new RangeError('Invalid dynamic candidate')
+    seen.add(item.id)
+    const footprint=rigidSupportFootprint(item.state,item.radius,horizon),keys=terrainFootprintKeys(footprint,bounds)
+    const distance=Math.hypot(footprint.from.x-focus.x,footprint.from.z-focus.z)
+    return {id:item.id,active:item.active,distance,keys}
+  })
+  // Favor existing admissions within hysteresis, then nearest stable id.
+  rows.sort((a,b)=>Number(b.active)-Number(a.active)||a.distance-b.distance||a.id-b.id)
+  const selected=[],activate=[],suspend=[],waiting=[]
+  for(const row of rows){
+    const extra=row.keys.filter(key=>!wanted.has(key)).length
+    const eligible=row.distance<=(row.active?retain:enter)&&selected.length<maxBodies&&wanted.size+extra<=maxTiles
+    if(!eligible){if(row.active)suspend.push(row.id);continue}
+    selected.push(row.id);for(const key of row.keys)wanted.add(key)
+    const available=row.keys.every(key=>ready.has(key))
+    if(!available){waiting.push(row.id);if(row.active)suspend.push(row.id)}else if(!row.active)activate.push(row.id)
+  }
+  return Object.freeze({wanted:Object.freeze([...wanted]),selected:Object.freeze(selected),activate:Object.freeze(activate),suspend:Object.freeze(suspend),waiting:Object.freeze(waiting)})
+}

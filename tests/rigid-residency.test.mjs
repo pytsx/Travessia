@@ -5,7 +5,7 @@ import * as T from '@travessia/engine/three'
 import {terrainGrid,finishSteps,spawnCharacter} from '@travessia/engine'
 import {createTerrainResidency,terrainSectorSteps} from '@travessia/engine/graphics'
 import {characterWorld} from '@travessia/engine/character-controller'
-import {captureNativeRigidBody,restoreNativeRigidBody,rigidSupportFootprint,terrainFootprintKeys,createTerrainPortGroup,createRigidResidence} from '../engine/src/rigid-residency.js'
+import {captureNativeRigidBody,restoreNativeRigidBody,rigidSupportFootprint,terrainFootprintKeys,createTerrainPortGroup,createRigidResidence,planRigidResidence} from '../engine/src/rigid-residency.js'
 const dt=1/60
 const field=()=>terrainGrid(128,512,()=>0)
 const close=(a,b,tolerance=1e-6)=>{for(const k of ['x','y','z'])assert.ok(Math.abs(a[k]-b[k])<=tolerance,`${k}: ${a[k]} != ${b[k]}`)}
@@ -69,4 +69,20 @@ test('incomplete native removal remains explicit and cleanup retries only remain
   assert.throws(()=>group.addTerrain('b',tile.vertices,tile.indices),/unavailable/)
   denied=false;group.dispose();assert.equal(group.pendingCleanup,0);assert.equal(native.terrainCount,0);assert.equal(removes,2)
  }finally{tile.geometry.dispose();w.free();other.free()}
+})
+
+test('real body state makes deterministic bounded admission and pin set; active body missing swept terrain suspends before release',()=>{
+ const w=rigidWorld(),make=(id,x,z,active,velocity=0)=>{const body=createBall(w,{x,y:2,z});body.setLinvel({x:velocity,y:0,z:0},true);return {id,active,state:captureNativeRigidBody(body),radius:.5}}
+ try{
+  // focus near x64 seam, existing footprint extends into next tile. Actual
+  // native 120m/s state pin is required before a fixed step, never guessed.
+  const near=make(1,63.7,4,true,120),rest=make(2,58,4,false),far=make(3,-100,-100,true),other=make(4,63,5,false)
+  const params={focus:{x:60,z:4},bounds:{extent:128,size:64},candidates:[far,other,rest,near],baseKeys:['0,0'],readyKeys:['0,0'],maxTiles:2,maxBodies:2,enter:20,retain:30}
+  const plan=planRigidResidence(params)
+  assert.deepEqual(plan.wanted,['0,0','1,0']);assert.deepEqual(plan.selected,[1,2]);assert.deepEqual(plan.suspend,[1,3]);assert.deepEqual(plan.activate,[2]);assert.deepEqual(plan.waiting,[1])
+  assert.deepEqual(planRigidResidence({...params,candidates:[near,rest,other,far]}),plan)
+  const ready=planRigidResidence({...params,readyKeys:['0,0','1,0']});assert.deepEqual(ready.suspend,[3]);assert.deepEqual(ready.waiting,[])
+  const bounded=planRigidResidence({...params,maxTiles:1});assert.deepEqual(bounded.wanted,['0,0']);assert.ok(bounded.suspend.includes(1));assert.ok(!bounded.selected.includes(1))
+  assert.throws(()=>planRigidResidence({...params,baseKeys:['0,0','1,0'],maxTiles:1}),/budget/)
+ }finally{w.free()}
 })
