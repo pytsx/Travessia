@@ -15,6 +15,7 @@ import { Gait, footPlacement } from './locomotion.js'
 import { upperBody, palmOffset } from './upper-body.js'
 import { playerGestures } from './gestures.js'
 import { viewmodelLocomotion } from './viewmodel-locomotion.js'
+import { createArmCarry, createArmEntryBlend } from './arm-carry.js'
 import { poseLayer } from './pose-layer.js'
 export { castURI, playerGestures }
 export const aquaticActors = () => decodeHumanActors([male, female, water])
@@ -532,43 +533,29 @@ export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback
   // The item hand rests low; the unoccupied arm follows the sampled body
   // pose. Gait phase, not a second timer, supplies the occasional running
   // arm sweep. A cast/strike/guard raises only its performing hand.
-  const presentation = {l:0,r:0,carry:0,lag:{l:{pitch:0,yaw:0},r:{pitch:0,yaw:0}}}
+  const carry = createArmCarry()
+  const entryBlend = createArmEntryBlend(bones)
+  let presentation
   const locomotion = viewmodelLocomotion()
-  let initialized = false
+  const roles={l:{},r:{}}
   function choreograph(dt,gait,input,body) {
     const { armed, magic, guard, charge=0, attacking, casting, attackPhase=0, castPhase=0, swap=0 } = input ?? {}
     const slots=resolveActionHands(input?.actionHands), shared=slots.weapon===slots.magic
-    const {move,sprint,stride,pitch,yaw} = locomotion.update(dt,body,gait,input?.pitch ?? 0)
-    let swordPassive = false
+    const response=locomotion.update(dt,body,gait,input?.pitch ?? 0)
     for(const side of ['l','r']) {
-      const right=side==='r', weaponSlot=side===slots.weapon,magicSlot=side===slots.magic
-      const holding=(weaponSlot&&armed)||(magicSlot&&magic&&!armed)
+      const weaponSlot=side===slots.weapon,magicSlot=side===slots.magic
+      const occupancy=weaponSlot&&armed?'held':magicSlot&&magic&&!armed?'ready':'free'
       const attack=shared?(armed&&weaponSlot?attackPhase:magic&&!armed&&magicSlot?castPhase:0):(weaponSlot?attackPhase:castPhase)
       const interaction=input?.handInteraction?.activeHands?.includes(side) && magic && (charge>0||casting||castPhase>0)
       const acting=interaction || attack>0 || (shared?((armed&&weaponSlot&&(guard||attacking))||(magic&&!armed&&magicSlot&&(charge>0||casting))):(weaponSlot?guard||attacking:charge>0||casting))
-      const signedStride=right?-stride:stride
-      const peek=T.MathUtils.smoothstep(signedStride,.78,1)
-      const idle=holding ? .76 : .12
-      // Blend toward the actual locomotion mixer pose rather than imposing
-      // a rigid ready pose at walking speed. A small distance-clocked peak
-      // preserves occasional hand visibility in fast gait.
-      const walk=holding ? .72+.13*signedStride : .08+.11*Math.max(0,signedStride)
-      const run=.035+peek*.39
-      const equipping=holding && swap>0
-      const target=acting ? 1 : equipping ? .9 : T.MathUtils.lerp(T.MathUtils.lerp(idle,walk,move),run,sprint)
-      const response=acting?38:equipping?24:12
-      presentation[side]=initialized ? T.MathUtils.damp(presentation[side],target,response,Math.max(0,dt)) : target
-      const lag=presentation.lag[side]
-      const passive=!(acting||equipping)
-      lag.pitch=T.MathUtils.damp(lag.pitch,passive?pitch:0,passive?14:38,Math.max(0,dt))
-      lag.yaw=T.MathUtils.damp(lag.yaw,passive?yaw:0,passive?14:38,Math.max(0,dt))
-      if(weaponSlot) swordPassive=armed&&passive
+      const role=roles[side]
+      role.occupancy=occupancy
+      role.acting=acting
+      role.phase=interaction?castPhase:attack
+      role.carryLead=occupancy==='ready'?response.move*(1-response.sprint):0
+      role.equipping=occupancy!=='free' && swap>0
     }
-    // Low carry progresses continuously from walk to sprint, keeping the
-    // socket and anatomical chain untouched. Active gestures win first.
-    const carry=swordPassive ? .30*move+.70*sprint : 0
-    presentation.carry=initialized ? T.MathUtils.damp(presentation.carry,carry,carry?12:38,Math.max(0,dt)) : carry
-    initialized=true
+    presentation=carry.update(dt,response,roles,input?.armInfluences)
   }
   const setActive = enabled => {
     active = !!enabled
@@ -589,6 +576,7 @@ export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback
       root.updateMatrixWorld(true)
       choreograph(dt,gait,input,body)
       gesture(dt,gait,{...input, first:true,camera,pitch:0,yaw:0,presentation})
+      entryBlend(dt,roles)
       if (grip) rig.hands.pose(upper)
       root.updateMatrixWorld(true)
     },
@@ -969,6 +957,7 @@ export function humanHead(rig, source, hair, owned=[]) {
 export { Gait, footPlacement } from './locomotion.js'
 export { upperBody, palmOffset } from './upper-body.js'
 export { poseLayer } from './pose-layer.js'
+export { createArmCarry }
 
 // All visual components share a bind pose. Attach clothing and equipment before
 // creating the perspective mask. One motion controller lives for the whole actor.

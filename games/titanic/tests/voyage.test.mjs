@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Voyage, limit } from '../src/voyage.js'
-import { angle, turn, dist, clamp } from '@travessia/engine'
+import { angle, turn, dist, clamp, awareness, observe } from '@travessia/engine'
 const dt = 1 / 60
 test('Nove resgates individuais e desembarque com o leme e o freio, sem reposicionar a lancha', () => {
   const g = new Voyage()
@@ -160,4 +160,23 @@ test('Náufrago nada em direção ao bote lento e se afasta do casco em velocida
   }
   assert.ok(run(0) > 0)
   assert.ok(run(8) < 0)
+})
+
+test('shared sensory memory preserves swimmer movement and mission state on an identical boat input trace',()=>{
+  const a=new Voyage(true),b=new Voyage(true)
+  for(const p of b.survivors){
+    const prior=awareness({range:24,halfAngle:Math.PI,memory:1.2})
+    const result=()=>({mode:prior.mode,point:prior.mode==='idle'?null:{...prior.point}})
+    p.brain={get next(){return prior.next},observe(t,self,target,{noise}){observe(prior,t,self,target,{noise});return result()},read(t){observe(prior,t,p,b.boat,{noise:Math.abs(b.boat.speed)>3?33:0});return result()}}
+  }
+  for(let i=0;i<420;i++){
+    const input={power:i<160?1:i<270?0:-1,helm:i<90?.15:0,brake:i>=160&&i<240,assist:false}
+    a.tick(dt,input);b.tick(dt,input)
+    for(let j=0;j<a.survivors.length;j++){
+      const x=a.survivors[j],y=b.survivors[j]
+      assert.deepEqual([x.x,x.z,x.yaw,x.senses.mode],[y.x,y.z,y.yaw,y.senses.mode],'swimmer '+j+' tick '+i)
+    }
+    assert.deepEqual([a.people,a.transfer,a.integrity,a.state],[b.people,b.transfer,b.integrity,b.state])
+  }
+  assert.ok(a.sensoryScheduler.stats().granted>0)
 })

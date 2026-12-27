@@ -65,6 +65,27 @@ try {
   assert.ok(far[1] < right[1] * 0.05 && wall[1] < right[1] * 0.1)
   assert.ok(result.leftTail[2] > 0.001 && cave[2] > 0.001 && right[2] < 0.001)
   assert.deepEqual(mute, [0, 0, 0])
+  const semantic=await page.evaluate(async()=>{
+    const ctx=new OfflineAudioContext(2,48000,48000),bus=audioTest.spatialAudio(ctx.destination,{limit:2})
+    const asset=ctx.createBuffer(1,14400,48000),samples=asset.getChannelData(0)
+    for(let i=0;i<samples.length;i++)samples[i]=Math.sin(i*.4)*.4
+    const cues=audioTest.createAudioCues(bus,{
+      test:{category:'effects',priority:2,asset:()=>asset,options:{duration:.3}},
+      absent:{category:'effects',priority:1,asset:()=>null}
+    },{limit:2})
+    bus.setListener({position:{x:0,y:0,z:0},quaternion:{x:0,y:0,z:0,w:1}})
+    const event={id:'contact:1',cue:'test',emitter:'contact',position:{x:2,y:0,z:0},at:0}
+    const first=cues.emit(event),repeat=cues.emit({...event})
+    const missing=cues.emit({id:'missing',cue:'absent',emitter:'contact',position:{x:0,z:0},at:0})
+    cues.translate(-4,0,0)
+    const before=cues.stats(),out=await ctx.startRendering()
+    const energy=channel=>out.getChannelData(channel).subarray(1000,12000).reduce((sum,v)=>sum+v*v,0)
+    const result={first:first.status,repeat:repeat.status,missing:missing.status,before,left:energy(0),right:energy(1)}
+    cues.dispose();result.remaining=bus.count;bus.dispose();return result
+  })
+  assert.deepEqual([semantic.first,semantic.repeat,semantic.missing,semantic.before.emitted,semantic.before.duplicate,semantic.remaining],['played','duplicate','missing',1,1,0])
+  assert.ok(semantic.left>10*semantic.right&&semantic.left>.001,JSON.stringify(semantic))
+  console.log('Semantic cue · accepted once, unavailable asset safe, rebase, native audio energy and cleanup OK',JSON.stringify(semantic))
   console.log(
     'Web Audio offline · giro, distância, obstáculo, reverberação, teto de fontes e silêncio OK',
   )

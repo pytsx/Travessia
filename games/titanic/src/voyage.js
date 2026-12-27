@@ -6,9 +6,10 @@ const custom = embedded(schema)
 import { monitor } from '@travessia/engine'
 import {
   createObjectiveRun,
-  awareness,
+  createAgentBrain,
+  createPerceptionScheduler,
+  agentIntent,
   environment,
-  observe,
   turn,
   separateCapsule,
   buoyancy,
@@ -45,34 +46,43 @@ function swimmers() {
       x = pos.x
       z = pos.z
     }
-    return {
+    const survivor={
       ...spawnCharacter(gameSpec, { x, z }),
       id,
       homeX: x,
       homeZ: z,
       name,
-      senses: awareness({ range: 24, halfAngle: Math.PI, memory: 1.2 }),
+      senses:{mode:'idle',point:{x:0,z:0}},
       seat: -1,
       signal: name + ' está na água. Siga o sinal vermelho.',
     }
+    // Ephemeral controller functions are not entity data or save fields.
+    Object.defineProperty(survivor,'brain',{value:createAgentBrain({range:24,halfAngle:Math.PI,memory:1.2}),writable:true})
+    return survivor
   })
 }
 // Keep a swimmer clear of the moving hull, including its long bow.
-function drift(p, b, t, dt, haul) {
+function drift(p, b, t, dt, haul, sample) {
   const dx =
     (p.homeX - p.x) * 0.34 + 0.14 * Math.sin(t * 0.58 + p.id * 3) + 0.06 * Math.cos(t * 1.12)
   const dz = (p.homeZ - p.z) * 0.34 + 0.15 * Math.cos(t * 0.7 + p.id)
   p.x += dx * dt
   p.z += dz * dt
-  const mode = observe(p.senses, t, p, b, { noise: Math.abs(b.speed) > 3 ? 33 : 0 })
-  if (mode !== 'idle') {
-    const bearing = angle(p, p.senses.point)
+  // Maritime visibility keeps its existing all-around, unobstructed
+  // observation policy; boat noise is a semantic event, never audio volume.
+  const observation=sample?p.brain.observe(t,p,b,{sourceId:'rescue-boat',clear:()=>true,noise:Math.abs(b.speed)>3?33:0}):p.brain.read(t)
+  p.senses.mode=observation.mode
+  if(observation.point)Object.assign(p.senses.point,observation.point)
+  if (observation.mode !== 'idle') {
+    const bearing = angle(p, observation.point)
     p.yaw += turn(p.yaw, bearing) * (1 - Math.exp(-dt * 4))
     const distance = dist(p, b)
     // Swim toward a slow boat, away from a fast hull. The line takes over
     // at pickup, so perception cannot pull a swimmer through the gunwale.
-    if (!haul && mode === 'track' && distance < 11) {
-      const speed = Math.abs(b.speed) > 3.5 ? -0.55 : distance > 4.5 ? 0.3 : 0
+    const active=!haul&&observation.mode==='track'&&distance<11
+    const intent=agentIntent(observation,{follow:active,withdraw:active&&Math.abs(b.speed)>3.5})
+    if(intent.action==='follow'||intent.action==='retreat'){
+      const speed=intent.action==='retreat'?-.55:distance>4.5?.3:0
       p.x += Math.sin(bearing) * speed * dt
       p.z -= Math.cos(bearing) * speed * dt
     }
@@ -119,6 +129,7 @@ export class Voyage {
     this.integrity = 100
     this.cooldown = 0
     this.survivors = swimmers()
+    this.sensoryScheduler=createPerceptionScheduler({budget:64})
     this.#objectiveRun = createObjectiveRun(gameSpec, objectives, { visit: 'voyage' })
     this.pending = this.survivors.slice()
     this.target = this.pending[custom ? Number(custom.mission.first.slice(1)) : 0]
@@ -246,7 +257,8 @@ export class Voyage {
       this.climate.state.swell,
     )
     const hauling = assist && this.docking
-    for (const p of this.pending) drift(p, b, this.time, dt, hauling && this.target === p)
+    const samples=this.sensoryScheduler.select(this.time,this.pending.map(p=>({id:String(p.id),dueAt:p.brain.next})))
+    for (const p of this.pending) drift(p,b,this.time,dt,hauling&&this.target===p,samples.has(String(p.id)))
     this.transfer = this.docking && assist ? Math.min(1, this.transfer + dt / gameSpec.rules.transferSeconds + 1e-12) : 0
     if (this.transfer === 1) {
       if (this.#objectiveRun.step(this)?.to === null) {

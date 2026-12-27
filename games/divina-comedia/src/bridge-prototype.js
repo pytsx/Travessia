@@ -5,6 +5,7 @@ import { continuousScenes } from '@travessia/engine/scene-transition'
 import { ribbonSurface } from '@travessia/engine/ribbon-surface'
 import { characterWorld,prepareCharacters } from '@travessia/engine/character-controller'
 import { indexObstacles, environment } from '@travessia/engine'
+import { signalNpc } from './npc-memory.js'
 import { atmosphereDome,sceneLighting,dispose,instance,atmosphereVisibilityProfile,setSceneAtmosphereEnvelope,updateSceneAtmosphere } from '@travessia/engine/graphics'
 import { gameSpec } from '../game.js'
 import { Art, group } from './arte.js'
@@ -156,7 +157,7 @@ export async function buildBridgePrototype(view,game) {
   const monsters=encounter.map(e=>{
     const p=route.stationAt(e.s).point,m=game.enemy(e.type,p.x,p.z,e.id)
     m.hp=m.max=e.type==='guarda'?80:65
-    m.awake=true;m.wait=1
+    signalNpc(m,game.time,game.p);m.wait=1
     if(checkpoint.defeated.includes(e.id))m.hp=0
     return m
   })

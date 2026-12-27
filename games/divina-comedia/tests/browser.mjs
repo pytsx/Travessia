@@ -1,3 +1,4 @@
+import {checkNpcMemory} from './npc-memory-browser.mjs'
 import {checkSceneAtmosphere} from '../../../tools/check-scene-atmosphere.mjs'
 import { checkSwordContact } from './sword-contact-browser.mjs'
 import { checkDiagnostics } from '../../../tools/check-diagnostics.mjs'
@@ -14,6 +15,8 @@ const browser = await chromium.launch({
     '--enable-webgl',
     '--enable-unsafe-swiftshader',
     '--disable-dev-shm-usage',
+    // Keep native WebAudio processing in CI, independent of the host's physical audio device.
+    '--disable-audio-output',
   ],
 })
 try {
@@ -68,6 +71,7 @@ try {
   assert.ok(Math.abs(state[0]) < 0.2, 'Câmera desviou ao capturar cursor')
   assert.ok(state[1] > 1, 'Sem fala dinâmica')
   await checkGL(page, 'view', 'Cena e nome')
+  await checkNpcMemory(page)
   await checkSceneAtmosphere(page,'#world','divina-weather')
   assert.deepEqual(await page.evaluate(()=>{const city=[];lab.view.scene.traverse(o=>{if(o.name==='Cidadela')city.push(o.material.fog)});return city}),[true,true],'distant citadel uses world optical fog')
   console.log('Cena e nome sintetizado', state)
