@@ -4,6 +4,7 @@
   "exports": {
     ".": "./src/index.js",
     "./assets": "./src/assets.js",
+    "./facial": "./src/facial.js",
     "./graphics": "./src/graphics.js",
     "./vfx": "./src/vfx.js",
     "./terrain-textures": "./src/terrain-textures.js",
@@ -11,6 +12,7 @@
     "./credits": "./credits.mjs",
     "./humans": "./src/humans.js",
     "./body-catalog": "./src/body-catalog.js",
+    "./body-actions": "./src/body-actions.js",
     "./garments": "./src/garments.js",
     "./scene": "./src/scene.js",
     "./character-controller": "./src/character-controller.js",
@@ -21,7 +23,8 @@
     "./ribbon-surface": "./src/ribbon-surface.js",
     "./hand-poses": "./src/hand-poses.js",
     "./world-interaction": "./src/world-interaction.js",
-    "./camera-effects": "./src/camera-effects.js"
+    "./camera-effects": "./src/camera-effects.js",
+    "./projectiles": "./src/projectile-runtime.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.3",

@@ -3,9 +3,10 @@ import { gameSystems } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { monitor } from '@travessia/engine'
 import { mount, capture, controller, lookInput, rotateView, turn } from '@travessia/engine'
-import { pickupRadius, Voyage, limit, ice, liner, refuge, obstacles } from './voyage.js'
+import { Voyage, limit, obstacles } from './voyage.js'
 import { Sea } from './sea.js'
 import { Sound } from './sound.js'
+import { drawRadar } from './radar.js'
 
 const $ = (id) => document.getElementById(id)
 const canvas = $('sea')
@@ -202,56 +203,6 @@ document.addEventListener('pointerlockchange', () => {
 })
 const format = (t) =>
   String(Math.floor(t / 60)).padStart(2, '0') + '∶' + String(Math.floor(t % 60)).padStart(2, '0')
-function radar(g) {
-  const c = $('radar').getContext('2d'),
-    p = g.boat
-  c.clearRect(0, 0, 320, 320)
-  c.save()
-  c.translate(160, 160)
-  function dot(x, z, r, color) {
-    c.fillStyle = color
-    c.beginPath()
-    c.arc(x, z, r, 0, Math.PI * 2)
-    c.fill()
-  }
-  dot(0, 0, 153, '#021522bc')
-  c.clip()
-  c.strokeStyle = '#f2d09877'
-  c.lineWidth = 2
-  for (const r of [151, 102, 51]) {
-    c.beginPath()
-    c.arc(0, 0, r, 0, Math.PI * 2)
-    c.stroke()
-  }
-  c.save()
-  c.rotate(-p.yaw)
-  c.translate(-p.x, -p.z)
-  for (const o of ice) dot(o.x, o.z, o.r, '#98ccdf99')
-  c.fillStyle = '#72929c'
-  c.fillRect(liner.x - 67, liner.z - 8, 134, 16)
-  c.fillRect(-106, 44, 6, 26)
-  for (const o of g.pending) dot(o.x, o.z, 4, '#fb815a')
-  dot(refuge.x, refuge.z, 4, '#72ffbe')
-  c.strokeStyle = '#ffdd97'
-  c.setLineDash([5, 5])
-  c.beginPath()
-  c.moveTo(p.x, p.z)
-  c.lineTo(g.target.x, g.target.z)
-  c.stroke()
-  c.setLineDash([])
-  c.beginPath()
-  c.arc(g.target.x, g.target.z, g.pending.length ? pickupRadius : 10, 0, Math.PI * 2)
-  c.stroke()
-  c.restore()
-  c.fillStyle = '#fff'
-  c.beginPath()
-  c.moveTo(0, -12)
-  c.lineTo(-8, 8)
-  c.lineTo(0, 5)
-  c.lineTo(8, 8)
-  c.fill()
-  c.restore()
-}
 function hud() {
   const g = game,
     b = g.boat
@@ -276,7 +227,7 @@ function hud() {
         : 'Aproxime-se a menos de 10 m'
   $('prompt').lastElementChild.hidden = !g.docking
   $('prompt').querySelector('i').style.width = g.transfer * 100 + '%'
-  radar(g)
+  drawRadar($('radar').getContext('2d'),g)
 }
 const held = (code) => Number(keys.has(code))
 if (new URLSearchParams(location.search).get('profile') === '1')

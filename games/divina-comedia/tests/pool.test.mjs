@@ -8,6 +8,7 @@ test('Guardas, arautos e seis guardiões articulados usam recursos preparados', 
       resolveDir: 'games/divina-comedia/src',
       contents: `
       import { Cast } from './elenco.js'
+      import { View } from './render.js'
       import { Game } from './jogo.js'
       import { Art } from './arte.js'
       import { fresh } from './memoria.js'
@@ -23,6 +24,8 @@ test('Guardas, arautos e seis guardiões articulados usam recursos preparados', 
         const cam = new T.PerspectiveCamera(75,1,.1,100)
         cam.position.set(0,1,6)
         cam.updateMatrixWorld()
+        const capacity=cast.pool.stats().creates
+        const initial=cast.slots.map(s=>s.group.uuid)
         cast.create = () => {throw Error('Construção durante o desenho')}
         for(const kind of ['guarda','arauto','guarda']){
           g.mobs = Array.from({length:7}, (_,i)=>g.enemy(kind,0,0,i))
@@ -39,6 +42,32 @@ test('Guardas, arautos e seis guardiões articulados usam recursos preparados', 
           if(new Set(bodies.map(o=>o.geometry)).size!==1 ||
              new Set(bodies.map(o=>o.skeleton)).size!==7) return false
         }
+        if(cast.pool.stats().creates!==capacity||!cast.slots.every((s,i)=>s.group.uuid===initial[i]))return false
+        const old=g.mobs[0],slot=cast.pool.get(old)
+        old.hp=0;old.fall=0;cast.show(slot,old,2,true)
+        g.mobs=[];cast.draw(2.1,cam,true,-1,0)
+        if(Object.keys(slot.pose).some(k=>k!=='kind'&&k!=='creatureVisualKey'))return false
+        const next=g.enemy('guarda',0,0,old.id)
+        g.mobs=[next];cast.draw(2.2,cam,true,-1,0)
+        if(cast.pool.get(next)!==slot||slot.group.children[0].visible===false||cast.pool.get(old))return false
+        if(cast.pool.stats().creates!==capacity)return false
+        let rejected=false;try{cast.pool.acquire({...next,kind:'unreserved'})}catch(e){rejected=/Unreserved actor/.test(e.message)}
+        if(!rejected)return false
+        // Same-chapter retry replaces the player and friends with fresh native
+        // simulation objects while retaining the rendered world and rig slots.
+        const oldHero=g.p,oldFriends=[...g.friends],friendSlots=[...cast.friends],oldField=g.field
+        g.load(g.i)
+        if(g.p===oldHero||g.field!==oldField||g.friends.some((f,i)=>f===oldFriends[i]))return false
+        const stub={game:g,builtField:oldField,builtQuality:1,settings:{quality:1},cast,
+          endRankVignette(){},playerImpact:{reset(){}},chargeTension:{reset(){}},cameraGait:{reset(){}},
+          magic:{reset(){}},follow:{reset(){}}}
+        // Invoke the production resident scene path, not a simulated rebind.
+        View.prototype.build.call(stub,g)
+        if(cast.pool.get(oldHero)||oldFriends.some(f=>cast.pool.get(f)))return false
+        if(cast.pool.get(g.p)!==cast.hero||g.friends.some((f,i)=>cast.pool.get(f)!==friendSlots[i]))return false
+        cast.draw(3,cam,true,-1,0)
+        if(cast.pool.stats().creates!==capacity||!cast.slots.every((s,i)=>s.group.uuid===initial[i]))return false
+
         for(const chapter of [0,1,2,4,5,7]){
           const world=new Game({...fresh('Eva',true),chapter,seeds:{[chapter]:42}})
           const boss=world.boss
