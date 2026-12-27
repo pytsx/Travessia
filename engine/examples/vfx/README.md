@@ -69,3 +69,11 @@ descartes. Picos observados nesse fixture: 83 partículas, 117 segmentos,
 14 instâncias e 3 lotes de VFX visíveis. Isto não é medição de FPS ou VRAM
 do jogo. A mesma suíte prova o documento de Studio por salvar/reabrir e
 consumir os vínculos na apresentação nativa compartilhada.
+
+A prova WebGL inicial reproduziu 12 quadros, três por receita, em Chromium
+offline, sem descartes, erros GL/JS ou requisição HTTP. Os picos visíveis
+nas amostras individuais foram de 39 partículas/18 instâncias (pedra),
+32 partículas/33 segmentos (metal), 28 partículas/92 segmentos (água) e
+22 partículas/22 segmentos (vapor); a fábrica usou até dois lotes VFX
+visíveis em um quadro individual. São capturas do cenário isolado e não
+um benchmark de gameplay. O HTML permite repetir cada receita em movimento.
