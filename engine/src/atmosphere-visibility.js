@@ -4,7 +4,8 @@ export {enableLayeredAtmosphere} from './layered-fog.js'
 
 // Beer-Lambert-style visibility for the engine's existing exponential
 // squared distance fog. This is optical depth fog, not a fluid volume.
-const participants = new WeakMap()
+const participants = new WeakMap(), scopes=new WeakMap()
+export const atmosphereScoped=scene=>(scopes.get(scene)??0)>0
 const finite = Number.isFinite
 const clamp = x=>Math.max(0,Math.min(1,x))
 export function atmosphereVisibilityProfile({distance,transmittance=.02,color,horizon=1,layer=null}={}){
@@ -79,21 +80,25 @@ export function withAtmosphereVisibility(scene,profile,amount,render,options={})
   if(!finite(amount)||typeof render!=='function')throw new TypeError('Invalid atmosphere render scope')
   amount=clamp(amount)
   const fog=scene.fog
-  if(!amount||!fog?.isFogExp2)return render({density:fog?.density??0,horizon:0,color:fog?.color})
+  if(!amount||!fog||(!fog.isFogExp2&&!(fog.isFog&&profile.layer)))return render({density:fog?.density??0,horizon:0,color:fog?.color})
   if(profile.layer&&!layeredAtmosphereEnabled(scene))enableLayeredAtmosphere(scene)
   const originalDensity=fog.density,originalColor=fog.color.clone(),restores=[]
-  const density=T.MathUtils.lerp(originalDensity,Math.max(originalDensity,profile.density),amount)
-  const color=originalColor.clone().lerp(new T.Color(profile.color),amount)
+  const originalFog=fog.isFogExp2?{density:originalDensity}:{near:fog.near,far:fog.far}
+  const previousScope=scopes.get(scene)??0
+  const density=fog.isFogExp2?T.MathUtils.lerp(originalDensity,Math.max(originalDensity,profile.density),amount):profile.density*amount
+  const color=options.keepFogColor?originalColor.clone():originalColor.clone().lerp(new T.Color(profile.color),amount)
   const state={density,color,horizon:amount*profile.horizon,amount}
   try{
-    fog.density=density;fog.color.copy(color)
+    scopes.set(scene,previousScope+1)
+    if(fog.isFogExp2)fog.density=density
+    fog.color.copy(color)
     for(const apply of participants.get(scene)??[]){
       const restore=apply(state)
       if(typeof restore==='function')restores.push(restore)
     }
-    return withLayeredFog(profile,amount,originalDensity,options,()=>render(state))
+    return withLayeredFog(profile,amount,originalFog,options,()=>render(state))
   }finally{
     try{for(let i=restores.length-1;i>=0;i--)restores[i]()}
-    finally{fog.density=originalDensity;fog.color.copy(originalColor)}
+    finally{if(fog.isFogExp2)fog.density=originalDensity;fog.color.copy(originalColor);if(previousScope)scopes.set(scene,previousScope);else scopes.delete(scene)}
   }
 }

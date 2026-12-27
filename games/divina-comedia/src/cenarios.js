@@ -7,7 +7,7 @@ import {
   sceneLighting,
   pointLightVolumes,
   hullGeometry,
-  enableLayeredAtmosphere,
+  atmosphereVisibilityProfile, setSceneAtmosphereEnvelope, updateSceneAtmosphere,
 } from '@travessia/engine/graphics'
 import { braziers, skyline } from './luminares.js'
 import { skyDome } from './ceu.js'
@@ -18,6 +18,7 @@ import { PI, group } from './arte.js'
 import { ground, random, exit } from './mundo.js'
 
 // Fog, sky light, rim, ground and zenith colors are in sRGB.
+const bridgeFog=atmosphereVisibilityProfile(gameSpec.visuals.atmosphereProfiles.bridge)
 const colors = [
   [0x223e49, 0xc8e5ff, 0xa2dafa, 0x2c211b, 0x071321],
   [0x963223, 0xffbf8a, 0xff8a4b, 0x5f1b11, 0x200f17],
@@ -29,8 +30,6 @@ const colors = [
   [0xecd9b7, 0xe3eeff, 0xffefc8, 0x716280, 0x305389],
 ]
 export function makeLevel(scene, a, game, quality) {
-  // Every prepared campaign region opts in before daylight compiles materials.
-  enableLayeredAtmosphere(scene)
   const high = quality === 2
   const i = game.i,
     rng = random(game.seed ^ 78145),
@@ -48,7 +47,7 @@ export function makeLevel(scene, a, game, quality) {
   const sky = skyDome(scene, a.tex.sky, game, top, fog)
   const { rig: sunRig, applyWeather } = sceneLighting(scene, {
     ...gameSpec.visuals,
-    fog: { color: fog, density: [0.024, 0.021, 0.022, 0.019, 0.016, 0.019, 0.016, 0.014][i] },
+    fog: { color: fog, density: [0.024, 0.021, 0.022, 0.019, 0.016, 0.019, 0.016, 0.014][i],layer:gameSpec.visuals.atmosphereWeather },
     sunlight: { color: sun, intensity: bright ? 3.85 : 3.12, fill: light, ground: earth,
       ambient: bright ? 1.18 : 1.12, strength: bright ? 0.235 : 0.145 },
     rim: { color: 0xffca9d, intensity: bright ? 0.36 : 0.55, position: [5, 4, 16] },
@@ -494,19 +493,15 @@ export function makeLevel(scene, a, game, quality) {
     particles.visible = dust.opacity > 0.01
     sky.tint(climate)
     const mist = animate.connectionFog ?? 0
-    if (mist > 0) {
-      const neutral = new T.Color(0x37434a)
-      scene.fog.color.lerp(neutral, mist)
-      scene.fog.density = T.MathUtils.lerp(scene.fog.density,.145,mist)
-      for (const key of ["pole","horizon","glow","cloudDark","cloudLight"]) sky.uniforms[key].value.lerp(neutral,mist)
-      sky.uniforms.night.value *= 1-mist
-      for (const ridge of sky.ridges) {ridge.material.opacity*=1-mist;ridge.visible=ridge.material.opacity>.005}
+    updateSceneAtmosphere(scene,{heightOrigin:ground(game.field,game.p.x,game.p.z),time:climate.windTravel,worldOffset:[0,0,animate.atmosphereOrigin??0]})
+    // Shared scoped profile owns optical visibility, sky, distant skyline and
+    // custom water/fire uniforms. Lighting keeps its authored bridge palette.
+    setSceneAtmosphereEnvelope(scene,bridgeFog,mist)
+    if(mist>0){
+      const neutral=new T.Color(0x37434a)
       sunRig.sun.color.lerp(neutral,mist*.8)
       sunRig.hemisphere.color.lerp(neutral,mist*.65)
     }
-    sky.uniforms.transitionMist.value=mist
-    sky.uniforms.transitionTint.value.copy(scene.fog.color)
-    city?.mist(mist,scene.fog.color)
     sunRig.update(t)
     for (const ridge of sky.ridges) if (ridge.visible) ridge.userData.cull(camera)
     if (moored) {
@@ -530,12 +525,11 @@ export function makeLevel(scene, a, game, quality) {
     }
     glow.position.copy(camera.position)
     glow.position.y -= 0.42
-    const transitionDensity=scene.fog.density*mist
-    flicker(t,transitionDensity)
+    flicker(t)
     for (const f of fires) {
       f.dist = (camera.position.x - f.x) ** 2 + (camera.position.z - f.z) ** 2
       f.intensity = 0.67 + Math.sin(t * 9 + f.x) * 0.115 + Math.sin(t * 21 + f.z) * 0.082
-      f.halo.material.opacity = (0.64 + 0.28 * f.intensity)*Math.exp(-transitionDensity*transitionDensity*f.dist)
+      f.halo.material.opacity = 0.64 + 0.28 * f.intensity
     }
     const sorted = fires.sort((a, b) => a.dist - b.dist)
     lights.forEach((l, j) => {

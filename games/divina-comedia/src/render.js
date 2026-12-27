@@ -296,7 +296,7 @@ export class View {
       this.rankView.renderedFogDensity=state.density
       this.rankView.renderedHorizon=state.horizon
       this.display.present(this.scene,hands?.active?hands.scene:undefined,overlayCamera,camera)
-    },{heightOrigin:eye-1.3,time:frame.elapsed})
+    },{heightOrigin:eye-1.3,time:frame.elapsed,worldOffset:[0,0,this.animateLevel.atmosphereOrigin??0]})
   }
   endRankVignette(){
     if(!this.rankView)return

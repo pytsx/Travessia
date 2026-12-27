@@ -24,7 +24,7 @@ export const studioSpec = defineGame({
   }}},
   actions: ['idle', 'walk', 'run', 'talk', 'interact', 'pickup', 'push', 'sit-idle', 'dance'],
   camera: { distance: 4.65, response: 8, fov: 60, shoulder: 0.64 },
-  visuals: { far: 180, exposure: 1, quality: 1 },
+  visuals: { far: 180, exposure: 1, quality: 1, fog:{color:0x172733,near:43,far:105,layer:{height:65,variation:.06,frequency:.035,strength:.65}} },
   assets: { standard: { kind: 'outfit', coat: 0x386586, trousers: 0x313746, skin: 0xbf9277, shoes: 0x211f23 } },
   rules: { walk: studioMovementProfiles.action.walk, sprint: studioMovementProfiles.action.sprint }, quests: [], budgets: { voices: 8, particles: 100 },
 })

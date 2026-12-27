@@ -5,12 +5,14 @@ import { continuousScenes } from '@travessia/engine/scene-transition'
 import { ribbonSurface } from '@travessia/engine/ribbon-surface'
 import { characterWorld,prepareCharacters } from '@travessia/engine/character-controller'
 import { indexObstacles, environment } from '@travessia/engine'
-import { atmosphereDome,sceneLighting,dispose,instance } from '@travessia/engine/graphics'
+import { atmosphereDome,sceneLighting,dispose,instance,atmosphereVisibilityProfile,setSceneAtmosphereEnvelope,updateSceneAtmosphere } from '@travessia/engine/graphics'
 import { gameSpec } from '../game.js'
 import { Art, group } from './arte.js'
 import { Cast } from './elenco.js'
 import { magicEffects } from './magia.js'
 import { braziers, skyline } from './luminares.js'
+
+const bridgeFog=atmosphereVisibilityProfile(gameSpec.visuals.atmosphereProfiles.bridge)
 
 export function prototypeRoute() {
   return ribbonSurface([[0,1.5,14],[0,1.5,0],[3,2,-17],[15,4.5,-39],[20,5,-58],[12,2.5,-80],[12,1.5,-96],[12,1.5,-110]],{
@@ -162,7 +164,7 @@ export async function buildBridgePrototype(view,game) {
   view.game=game;view.age=0;view.warnings=new Map();view.follow.reset()
   const sky=atmosphereDome(scene,{clouds:art.tex.sky,pole:0x071321,horizon:0x426679,glow:0xa5dfff,cloudDark:0x061120,cloudLight:0x50879b,starDir:[-.35,.55,-1],night:1,name:'Firmamento',offset:.23,speed:.00092})
   const {rig,applyWeather}=sceneLighting(scene,{
-    ...gameSpec.visuals,fog:{color:0x263e49,density:.016},sunlight:{color:0xa2dafa,intensity:3.12,fill:0xc8e5ff,ground:0x2c211b,ambient:1.12,strength:.145},
+    ...gameSpec.visuals,fog:{color:0x263e49,density:.016,layer:gameSpec.visuals.atmosphereWeather},sunlight:{color:0xa2dafa,intensity:3.12,fill:0xc8e5ff,ground:0x2c211b,ambient:1.12,strength:.145},
     rim:{color:0xffca9d,intensity:.55,position:[5,4,16]},nightPalette:true
   },{sky,quality:view.settings.quality})
   const abyss=new T.Mesh(new T.PlaneGeometry(320,320).rotateX(-Math.PI/2),new T.MeshPhongMaterial({color:0x111923,map:art.tex.tiles[1]}))
@@ -251,6 +253,9 @@ export async function buildBridgePrototype(view,game) {
   update();await stream.settle()
   view.animateLevel=(t,dt,camera)=>{
     applyWeather(game.climate.state);rig.update(t)
+    updateSceneAtmosphere(scene,{heightOrigin:field.height(game.p.x,game.p.z),time:game.climate.state.windTravel})
+    const fog=T.MathUtils.smoothstep(progress,zones[0].end-12,zones[0].end+8)*(1-T.MathUtils.smoothstep(progress,zones[2].start-8,zones[2].start+12))
+    setSceneAtmosphereEnvelope(scene,bridgeFog,fog)
     const fires=[]
     for(const value of active.values()){value.flicker(t);fires.push(...value.fires)}
     fires.sort((a,b)=>Math.hypot(a.x-camera.position.x,a.z-camera.position.z)-Math.hypot(b.x-camera.position.x,b.z-camera.position.z))

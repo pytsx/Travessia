@@ -1,5 +1,5 @@
 import * as T from '@travessia/engine/three'
-import { Display, streakBatch, followCamera } from '@travessia/engine/graphics'
+import { Display, streakBatch, followCamera, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere } from '@travessia/engine/graphics'
 import {
   actors,
   fittedOutfit,
@@ -34,11 +34,13 @@ export function viewport(canvas, assets, onTransform = {}) {
   const { gl, cam } = display
   const scene = new T.Scene()
   scene.background = new T.Color(0x172733)
-  scene.fog = new T.Fog(0x172733, 43, 105)
+  configureSceneAtmosphere(scene,studioSpec.visuals.fog)
   const orbit = new OrbitControls(cam, canvas)
   const gizmo = new TransformControls(cam, canvas)
   const proxy = new T.Object3D()
   scene.add(proxy, gizmo.getHelper())
+  // Editor affordances are not scenery; remain legible at maximum zoom.
+  gizmo.getHelper().traverse(o=>{if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])m.fog=false})
   gizmo.setSize(0.85)
   gizmo.enabled = false
   orbit.target.set(0, 0.6, 0)
@@ -79,6 +81,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   scene.add(objects)
   const indicator = new T.Box3Helper(new T.Box3(), 0xffd584)
   indicator.visible = false
+  indicator.material.fog=false
   scene.add(indicator)
   const ray = new T.Raycaster()
   const mouse = new T.Vector2()
@@ -302,6 +305,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         third: false,
         lastTime: 0,
       }
+      enableLayeredAtmosphere(scene)
       editPosition.copy(cam.position)
       updateGizmo()
       orbit.enabled = false
@@ -338,6 +342,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         put(e, foundations.get(e.id), field)
         visuals.get(e.id).root.position.set(e.x,(foundations.get(e.id)?.level ?? field.height(e.x,e.z))+(e.kind==='platform'?0:e.y),e.z)
       }
+      enableLayeredAtmosphere(scene)
       updateGizmo()
     },
     select(id) {
@@ -420,6 +425,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       projectiles.end()
       if (gizmo.enabled && !drag && entities.has(selected)) placeProxy(entities.get(selected))
       if (!player) orbit.update()
+      updateSceneAtmosphere(scene,{time,heightOrigin:0})
       display.present(scene)
       if (typeof __TEST__ !== 'undefined' && __TEST__) testFrame++
     },

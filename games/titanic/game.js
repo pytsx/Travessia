@@ -15,7 +15,7 @@ export const gameSpec = defineGame({
   actions: ['tread', 'swim', 'sit'],
   camera: { fov: 70, distance: 10, response: 6, elevation: 2.6, speedGain: 0.18 },
   visuals: { quality: 1, far: 540, exposure: 1, span: 80, range: 120,
-    fog: { color: 0x183349, density: 0.0047 },
+    fog: { color: 0x183349, density: 0.0047,layer:{height:105,variation:.10,frequency:.018,strength:.68,clear:1.5} },
     sunlight: { color: 0xadcdff, intensity: 3.48, fill: 0xb1d6ff, ground: 0x577496, ambient: 1.05, strength: 0.158 },
     rim: { color: 0xffcf91, intensity: 0.82, position: [1,2,5] }, nightPalette: true },
   assets: { survivor: { kind: 'outfit', headScale: 0.77, skin: 0xd68e68, trousers: 0x192332 },

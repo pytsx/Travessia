@@ -1,6 +1,6 @@
 import { gameSpec } from '../game.js'
 import * as T from '@travessia/engine/three'
-import { Display, followCamera, sceneLighting } from '@travessia/engine/graphics'
+import { Display, followCamera, sceneLighting, updateSceneAtmosphere } from '@travessia/engine/graphics'
 import { worldStream, random, monitor, dist } from '@travessia/engine'
 import { green, barriers } from './city.js'
 import { cityPeople } from './people.js'
@@ -315,9 +315,9 @@ export async function view(s, canvas, map) {
     const weather = s.climate?.state
     const wet = s.rain,
       dark = s.night
-    scene.fog.color.set(dark ? 0x182447 : wet ? 0x94abb9 : 0xffdfba)
+    const far=(wet?125:195)-(weather?.fog??0)*100
+    updateSceneAtmosphere(scene,{color:dark?0x182447:wet?0x94abb9:0xffdfba,near:Math.min(gameSpec.visuals.fog.near,far*.80),far,heightOrigin:ground(s.car.x,s.car.z),time:weather?.windTravel??s.time})
     display.gl.setClearColor(scene.fog.color)
-    scene.fog.far = (wet ? 125 : 195) - (weather?.fog ?? 0) * 100
     light.sun.intensity = dark ? 0.36 : wet ? 1.1 : 2.7
     light.hemisphere.intensity = dark ? 0.64 : 1.8
     windows.emissive.set(dark ? 0x574328 : 0x181818)

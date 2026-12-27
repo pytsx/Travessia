@@ -1,3 +1,4 @@
+import {checkSceneAtmosphere} from './check-scene-atmosphere.mjs'
 // Genuine Studio UI and trusted browser key input. State assertions read the
 // native capsule's measured motion diagnostics, never write player positions.
 import assert from 'node:assert/strict'
@@ -19,6 +20,7 @@ try {
   await page.selectOption('#lab-actor-action','dance')
   assert.equal(await page.inputValue('#lab-movement-profile'),'action')
   const save=async()=>{const [d]=await Promise.all([page.waitForEvent('download'),page.click('#lab-save')]);return JSON.parse(await readFile(await d.path(),'utf8'))}
+  await checkSceneAtmosphere(page,'#lab-canvas','studio-edit')
   const authored=await save()
   assert.equal(authored.entities.length,1);assert.equal(authored.entities[0].kind,'actor');assert.equal(authored.movementProfile,'action')
   const enter=async()=>{await page.click('#lab-play');await page.getByText('Controle o jogador da Travessia dentro deste mundo.').waitFor();await page.locator('#lab-player-motion').waitFor();await page.waitForFunction(()=>document.querySelector('#lab-player-motion').dataset.tick!==undefined)}
@@ -27,6 +29,7 @@ try {
   const waitStop=()=>waitFor(()=>Number(document.querySelector('#lab-player-motion').dataset.speed)<.05)
   const waitTick=n=>waitFor(n=>Number(document.querySelector('#lab-player-motion').dataset.tick)>=n,n)
   await enter()
+  await checkSceneAtmosphere(page,'#lab-canvas','studio-player')
   assert.match(await page.textContent('#lab-controls'),/Toque duplo WASD esquiva/)
   await page.keyboard.down('KeyW')
   await waitFor(()=>Number(document.querySelector('#lab-player-motion').dataset.speed)>4.4)

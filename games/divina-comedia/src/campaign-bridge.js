@@ -27,6 +27,7 @@ export function attachCampaignLink(view,g,prepared){
   const {next,layout,link}=prepared,{route,shift}=layout
   const IDS=link.encounter.map(e=>e.id),targetName=regions[link.to].name
   const original={scene:view.scene,animate:view.animateLevel,field:g.field,obstacles:g.obstacles,art:view.art}
+  const atmosphereBase=original.animate.atmosphereOrigin??0
   const bridgeArt=new Art(view.tex)
   // Stage the actual destination while the current regional scene is resident.
   // Its animation closure reads the staged chapter until activation.
@@ -177,6 +178,7 @@ export function attachCampaignLink(view,g,prepared){
       if(Number.isFinite(a.mark?.z))a.mark.z+=offset
     }
     origin=nextOrigin; bridgeRoot.position.z=-origin
+    animate.atmosphereOrigin=atmosphereBase+origin
     view.cam.position.z+=offset;view.cam.updateMatrixWorld(true)
     view.magic.rebaseZ?.(offset)
     for(const circle of view.warnings.values())circle.position.z+=offset
@@ -197,13 +199,16 @@ export function attachCampaignLink(view,g,prepared){
     const fog=fogAt(progress)
     const region=origin?targetAnimate:sourceAnimation
     region.connectionFog=fog
+    animate.atmosphereOrigin=atmosphereBase+origin
+    region.atmosphereOrigin=animate.atmosphereOrigin
     region(t,dt,camera)
     const fires=[]
-    for(const value of allBridge)if(value.root.parent){value.flicker(t,currentScene.fog.density*fog);fires.push(...value.fires)}
+    for(const value of allBridge)if(value.root.parent){value.flicker(t);fires.push(...value.fires)}
     fires.sort((a,b)=>Math.hypot(a.x-camera.position.x,a.z-origin-camera.position.z)-Math.hypot(b.x-camera.position.x,b.z-origin-camera.position.z))
     for(const [i,lamp] of bridgeLamps.entries()){const fire=fires[i];lamp.intensity=fire?11+Math.sin(t*5+i):0;if(fire)lamp.position.set(fire.x,fire.y+.24,fire.z)}
   }
   animate.daylight=original.animate.daylight
+  animate.atmosphereOrigin=atmosphereBase
   function saveCheckpoint(){g.data.connection=structuredClone(checkpoint);g.save()}
   function begin(saved=null){
     if(active||committed||g.i!==link.from||!g.mission.finished||g.mount?.rider||g.p.deck||campaignFarewellPending(g,link))return false
@@ -296,8 +301,8 @@ export function attachCampaignLink(view,g,prepared){
     // A subsequent bridge may use this retained destination animation as
     // its source. Combine its outgoing mist with our short incoming fade,
     // rather than silently discarding the next bridge's veil.
-    const arrivalAnimate=(t,dt,camera)=>{targetAnimate.connectionFog=Math.max(arrivalAnimate.connectionFog||0,arrivalFog*(1-ease((t-arrivedAt)/5)));targetAnimate(t,dt,camera);proxyChunk.flicker(t,currentScene.fog.density*targetAnimate.connectionFog)}
-    arrivalAnimate.daylight=targetAnimate.daylight;view.animateLevel=arrivalAnimate
+    const arrivalAnimate=(t,dt,camera)=>{targetAnimate.atmosphereOrigin=arrivalAnimate.atmosphereOrigin;targetAnimate.connectionFog=Math.max(arrivalAnimate.connectionFog||0,arrivalFog*(1-ease((t-arrivedAt)/5)));targetAnimate(t,dt,camera);proxyChunk.flicker(t)}
+    arrivalAnimate.daylight=targetAnimate.daylight;arrivalAnimate.atmosphereOrigin=atmosphereBase+shift;view.animateLevel=arrivalAnimate
     view.builtField=g.field;view.art=targetArt;view.cast.friends=g.friends.map(a=>view.cast.slots.find(s=>s.actor===a))
     g.connection=null;g.connectionMouth=campaignLinkFor(g.i)?-1:1;delete g.data.connection;g.save()
     // Release source-only actor rigs and their empty instance batches;

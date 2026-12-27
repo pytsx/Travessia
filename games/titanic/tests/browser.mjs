@@ -1,3 +1,4 @@
+import {checkSceneAtmosphere} from '../../../tools/check-scene-atmosphere.mjs'
 import { checkDiagnostics } from '../../../tools/check-diagnostics.mjs'
 import { checkLookTurn } from '../../../tools/check-look.mjs'
 import { checkPost, watchWebGL } from '../../../tools/check-post.mjs'
@@ -53,6 +54,7 @@ try {
     dispatchEvent(new KeyboardEvent('keydown', { code: 'F8' }))
     if (!document.querySelector('[data-travessia-fps]').hidden) throw Error('F8')
   })
+  await checkSceneAtmosphere(page,'#sea','titanic-sea')
   await checkLookTurn(page, 'sea')
   await checkDiagnostics(page, 'titanic')
   await page.keyboard.down('w')
