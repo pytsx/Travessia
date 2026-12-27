@@ -20,6 +20,12 @@ export function validateBody(recipe, rig) {
     const c=r.recovery
     check(valid(c?.seconds,.5,12)&&valid(c.strength,0,1)&&valid(c.slope,.55,1),'recovery')
   }
+  if(r.protection){
+    const p=r.protection
+    check((!p.counterpart||r.segments.some(s=>s.id===p.counterpart))&&unit(p.direction)&&valid(p.latency,.05,.7)&&valid(p.rise,.05,.8)&&
+      valid(p.release,.04,.8)&&valid(p.timeout,p.latency+p.rise,3),'protection')
+    check(Array.isArray(p.contact)&&p.contact.length>0&&p.contact.every(id=>r.segments.some(s=>s.id===id)),'protection contacts')
+  }
   const ids=new Set(), owners=new Set()
   for (const [i,s] of r.segments.entries()) {
     const path='segments['+i+']'
@@ -39,6 +45,12 @@ export function validateBody(recipe, rig) {
         check(j.axis[0]===1 && j.axis[1]===0 && j.axis[2]===0 &&
           Array.isArray(j.swing)&&j.swing.length===2&&j.swing.every(pair=>Array.isArray(pair)&&
           pair.length===2&&valid(pair[0],-1.5,0)&&valid(pair[1],0,1.5)&&pair[0]<pair[1]),path+'.swing')
+      }
+      if(j.response){
+        const c=j.response
+        const target=a=>j.swing?vector(a,-3.14,3.14):valid(a,-3.14,3.14)
+        check(r.protection && valid(c.stiffness,0,5000)&&valid(c.damping,0,500)&&
+          valid(c.torque,0,j.torque)&&target(c.start)&&target(c.yieldTo),path+'.response')
       }
       const ancestor=rig.bones[r.segments.find(p=>p.id===s.parent).from]
       check(ancestor.getObjectByName(s.from)===rig.bones[s.from],path+'.hierarchy')
@@ -150,4 +162,44 @@ export function quadrupedBody(rig,anatomy) {
     r.sockets.push({id:slot,bone:d,point:[0,0,0]})
   }
   return validateBody(r,rig)
+}
+
+// Optional human anatomical mapping for the same v1 controller. The lease
+// owns this derivative. Keep the author's dimensions and total mass.
+export function protectiveBody(recipe){
+  const r=structuredClone(recipe)
+  const byBone=name=>r.segments.find(s=>s.from===name)
+  const hip=byBone('pelvis'), neck=byBone('neck_01')
+  if(!hip||hip.to!=='neck_01'||!neck||byBone('spine_02'))throw Error('Incompatible trunk mapping')
+  const split=hip.mass*.56
+  hip.mass-=split
+  hip.to='spine_02'
+  const chest=segment(r,'spine_02','neck_01',hip.id,split,hip.radius,[1,0,0],-.28,.52)
+  r.segments.splice(1,0,r.segments.pop())
+  neck.parent=chest.id
+  r.protection={counterpart:chest.id,direction:[0,0,1],latency:.108,rise:.245,release:.24,timeout:1.35,contact:[]}
+  // Muscle recruitment changes the motor targets only. After contact the
+  // protective chain yields, then loses drive as load transfers to the ground.
+  const reflex=(part,start,yieldTo,k,d,limit)=>{
+    if(part.joint.swing && typeof start==='number'){start=[start,0,0];yieldTo=[yieldTo,0,0]}
+    part.joint.response={start,yieldTo,stiffness:k,damping:d,torque:Math.min(limit,part.joint.torque)}
+  }
+  reflex(chest,.26,.32,350,34,78)
+  reflex(neck,-.24,.14,65,6,14)
+  for(const side of ['l','r']){
+    const limb=name=>byBone(name+'_'+side)
+    const arm=limb('upperarm'), fore=limb('lowerarm'),hand=limb('hand')
+    const sign=side==='l'?1:-1
+    arm.parent=chest.id
+    arm.joint.swing=[[-.72,.72],[-.78,.78]]
+    fore.joint.min=-1.56
+    fore.joint.max=.48
+    reflex(arm,[-1.55,sign*.04,sign*.21],[-.83,sign*.12,sign*.33],185,13,142)
+    reflex(fore,-.34,-1.08,48,4,21)
+    reflex(hand,-.43,-.54,9,.85,4)
+    reflex(limb('thigh'),-.2,-.42,165,14,55)
+    reflex(limb('calf'),.37,.75,110,9,36)
+    r.protection.contact.push(hand.id,fore.id)
+  }
+  return r
 }
