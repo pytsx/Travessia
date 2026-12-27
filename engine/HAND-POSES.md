@@ -67,7 +67,7 @@ both indices only. The game configures the external phase, target orientation
 and activation window. It is not a playable power or a claim of combat effect.
 No product import or default activation exists.
 
-## Real hand-to-hand contact remains unresolved
+## Baseline 1.0 and original laboratory
 
 The current palm solver constrains wrists and elbow anatomy. It cannot ensure
 finger collision/contact, especially when interlacing. With opposed palm
@@ -80,7 +80,7 @@ projections for vertices dominated by hand/digit bones. This is a sufficient
 separation witness for those vertices, not a mesh-wide collision guarantee.
 No assertion of actual palm contact, clasp, or interlacing.
 
-Next: calibrate per-rig palm and finger surface proxies from authored bind
+For arbitrary targets, calibrate per-rig palm and finger surface proxies from authored bind
 geometry, use a short deterministic joint-limited contact projection over the
 existing FK/IK chain, evaluate contact error and capsule/mesh intersections,
 and require actual paired 1P/3P review before approving any grasp/clasp.
@@ -162,3 +162,42 @@ cancellation and joint ownership. For each side at 61 pinch phases the
 test finds a separating plane between index- and thumb-dominated vertices
 and checks a nearest distal vertex pair within 4 mm at hold. This is
 visual approximation, not a contact event or a physics constraint.
+
+## Paired presentation, native profile 2.1
+
+The 2.1 profile adds bring-together, move-apart, join-palms, separate-palms,
+touch-indices, cross-indices, interlace, disentangle and lift-woven-indices.
+The idle mixer is the reference for the two native bodies. Positive and
+negative X values are targets for the existing palm-offset IK, **not**
+wrist centres. The flat pose reuses roll, sit-enter and sit-exit samples.
+The weave uses the splay from cast, staggered rows and a partial crossing
+of the index, middle and ring fingers. The little fingers stay outside.
+The raised variant changes only the two index chains.
+
+```js
+const tracks = [
+  { id:'weave', priority:0, segments:[
+    {gesture:'interlace', duration:1.1},
+    {gesture:'disentangle', transition:1.3, duration:1.1},
+  ] },
+  { id:'lift', priority:1, offset:1.1, fadeOut:.36,
+    segments:[{gesture:'lift-woven-indices',duration:1.3}] },
+]
+const score = createHandPerformance(rig.bones, clips, catalog, {tracks})
+```
+
+At full weight both arms must be free. The host must gate the pair when a
+slot is occupied or another action owns an arm. Use the paired reverse or
+separate before moving to unrelated wrist targets. A marker identifies a
+pose, never permission for an effect or proof of physical contact. Changing
+the underlying pose, profile, mask, amplitude, arm length, time envelope or
+target can break the calibrated clearance. These poses are reviewed against
+the bundled geometry, not a general mesh collision solver.
+
+`node --test tests/hand-pairs.test.mjs` samples 61 phases on each native
+body in both views. It checks a positive left/right gap with a pair of
+palm or index vertices less than 3 mm apart at hold, fingertip order,
+index-only override, wrist bounds and frame continuity. In overlap it
+checks both sets of edges against the opposing triangles, excluding
+mixed-boundary faces outside the hand-dominant region. The test does
+not certify coplanar faces, unsampled times or arbitrary compositions.
