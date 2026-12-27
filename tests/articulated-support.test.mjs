@@ -7,6 +7,7 @@ import { createBodySupport, humanoidBody, validateBody, quadrupedBody } from '..
 import { createQuadruped } from '../engine/src/creatures/quadruped.js'
 import { createQuadrupedPresentation, extendedCreatureProfile } from '../engine/src/quadruped-presentation.js'
 import { proportionHumanoid, creatureArmProportion } from '../engine/src/humanoid-proportion.js'
+import { createArticulatedContacts } from '../engine/src/articulated-contacts.js'
 import anatomy from '../tools/creatures/fox.json' with {type:'json'}
 
 const dt=1/60, at=b=>b.getWorldPosition(new Vector3())
@@ -89,21 +90,32 @@ test('long-arm native crouch, alert, turn and gallop consume real contact slots'
   const mesh=humans.skin(rig.root,rig.skeleton,source.points,source.joints,source.weights,source.indices,null,new MeshBasicMaterial())
   const clip=id=>humans.fixedClipPose(rig,data.clips[id],data.clips[id].duration*.25)
   const restCrouch={hipHeight:.36,hipForward:-.06,handX:.28,handZ:.48,footX:.19,footZ:.16,enterSeconds:.38,leaveSeconds:.24}
-  const pose=createQuadrupedPresentation({rig,mesh,floor,profile:{...extendedCreatureProfile,restCrouch},
+  // The final pose owner takes the shared #258 pass once, after support IK.
+  const contacts=createArticulatedContacts({rig,mesh})
+  const pose=createQuadrupedPresentation({rig,mesh,floor,selfContact:false,profile:{...extendedCreatureProfile,restCrouch},
     sampleCrouched:clip('crouch-idle'),sampleSeated:clip('sit-idle')})
-  const service=createBodySupport({rig,recipe:humanoidBody(rig,{hands:true}),surfaces:w.surfaces})
-  let max=0
+  const service=createBodySupport({rig,recipe:humanoidBody(rig,{hands:true}),surfaces:w.surfaces,contacts})
+  let max=0, initial=0, residual=0, totalBefore=0, totalAfter=0
   for(const state of ['seated','alert','walk','gallop'])for(let i=0;i<12;i++) {
     parent.rotation.y=i*.025
     parent.updateMatrixWorld(true)
     const result=pose.apply({state,distance:i*.03,elapsed:i*dt,dt,speed:state==='gallop'?3:0})
     const loads=Object.fromEntries(Object.entries(result.slots).map(([k,v])=>[k,Number(v.planted)]))
     const frame=service.sample({loads})
+    if(frame.self) {
+      const {before,after}=frame.self
+      initial=Math.max(initial,before.max)
+      residual=Math.max(residual,after.max)
+      totalBefore+=before.max
+      totalAfter+=after.max
+    }
     max=Math.max(max,frame.contacts.filter(c=>c.planted).length)
     assert.ok(frame.contacts.every(c=>Number.isFinite(c.error)))
     assert.equal(parent.position.length(),0)
   }
   assert.equal(max,4)
+  console.log({initial,residual,totalBefore,totalAfter})
+  assert.ok(totalBefore>0 && totalAfter<totalBefore)
   pose.dispose()
   w.dispose()
 })

@@ -45,3 +45,35 @@ converged state. Distance can reduce diagnostic detail, never change gravity,
 joint limits or collision rules. Reset anchors on teleport and pool release.
 The host owns disposal before world teardown. The Studio reads the same
 recipe and debug geometry. No game or species dispatch in the solver.
+
+## Host use
+
+Import from `@travessia/engine/articulated-body`. Prepare Rapier through
+the existing prepareCharacters call, then sync the native solids. For a
+custom rig provide the v1 JSON directly. The adapters humanoidBody and
+quadrupedBody produce editable examples. bindHumanoidBody also consumes
+the skin calibration and masks from #258.
+
+```js
+const body = createArticulatedBody({
+  rig, recipe, surfaces: character.surfaces, physics, contacts,
+})
+// On the host fixed clock, before the one shared physics.step().
+body.sample(() => {
+  composePose()
+  return loadsByTipBone
+}, { dt: rigidStep, distance, grounded, locked: actionOwnsPose })
+if (pendingImpact) body.impact(segmentId, pendingImpact)
+physics.step()
+debug.update(body.frame)
+// On release or scene teardown, before the host worlds are freed.
+body.dispose()
+```
+
+The surfaces must represent the same supports as the rigid host. A KCC
+query port alone cannot authorize impacts. Never advance the host per
+actor. The first segment owns the dynamic root. The fall frame reports
+its displacement to the owner. The pilot has no gameplay authority to
+write that displacement into a campaign character. The host must decline
+handoff if the root cannot rejoin the intended grounded pose. See
+[measurements, scope and repro commands](../docs/articulated/README.md).

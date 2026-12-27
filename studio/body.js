@@ -62,6 +62,7 @@ document.body.innerHTML=`
 
 const json=$('json'), cursor=$('cursor'), message=$('message')
 for(const [id,label] of Object.entries(labels))$('preset').add(new Option(label,id))
+$('preset').add(new Option('Impacto físico','impulse'))
 for(const [id,label] of Object.entries(names))$('action').add(new Option(label,id))
 function edit(){ $('duration').value=bodyCatalog.actions[$('action').value].duration }
 $('action').onchange=edit
@@ -78,10 +79,16 @@ async function start(){
     cursor.value=elapsed
     $('clock').textContent=elapsed.toFixed(2)+' / '+spec.recipe.duration.toFixed(2)+' s'
     const row=state.rows[0]
+    const physical=state.articulation
     const parts=[base?'A · Base nativa':'B · '+(names[row?.action]??'Fim')]
     if(row?.fallback)parts.push('Pose base ('+row.fallback+')')
     if(row?.palm)parts.push('Distância à alça '+(row.palm.error*1000).toFixed(1)+' mm')
     if(state.object)parts.push(state.held?'Maleta na mão':'Maleta livre')
+    if(physical){
+      const states={supported:'Apoiado',balancing:'Equilibrando',stepping:'Passo de recuperação',controlled:'Estável',falling:'Queda',resting:'Repouso'}
+      parts.push(states[physical.state]??physical.state,physical.contacts+' contatos',
+        'Erro '+(physical.gap*1000).toFixed(1)+' mm','Centro de massa '+physical.height.toFixed(2)+' m')
+    }
     $('measure').textContent=parts.join('   ·   ')
     for(const [i,b] of [...$('tracks').children].entries()){
       const s=spec.recipe.steps[i]
@@ -101,6 +108,10 @@ async function start(){
   }
   function load(doc){
     const next=previewRecipe(doc)
+    if(next.impulse){
+      next.articulation=stage.anatomy($('model').value,next.articulation)
+      doc={...doc,articulation:next.articulation}
+    }
     spec=next
     json.value=JSON.stringify(doc,null,2)
     cursor.max=spec.recipe.duration
@@ -115,6 +126,9 @@ async function start(){
     }
     seek(0)
     message.textContent='Receita carregada.'
+    const store=$('body-store')
+    if(store)store.disabled=!!next.impulse
+    if(next.impulse)message.textContent='Ensaio físico experimental. Use Salvar JSON para guardar a anatomia e o impulso.'
   }
   function safely(fn){
     return async()=>{try{await fn()}catch(err){message.textContent='Receita inválida · '+err.message}}
@@ -158,6 +172,7 @@ async function start(){
   $('download').onclick=safely(()=>{
     const doc=JSON.parse(json.value)
     previewRecipe(doc)
+    if(doc.impulse)stage.anatomy($('model').value,doc.articulation)
     const link=document.createElement('a')
     link.href=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}))
     link.download='travessia-corpo.json'

@@ -7,6 +7,7 @@ import { bodyFrame, compileBodyRecipe } from '@travessia/engine/body-catalog'
 const seat = {target:'seat'}, load = {target:'case'}
 const doc = (steps,walk=[]) => ({version:'1.0.0',steps,walk})
 export const examples = {
+  impulse:{...doc([{action:'rest',duration:5}]),impulse:[25,0,100]},
   load:doc([
     {action:'seated',...seat,duration:1}, {action:'stand',...seat,duration:1.2},
     {action:'reach',...load}, {action:'pickup',...load,duration:1},
@@ -22,12 +23,15 @@ export const examples = {
   force:doc(['brace','push','pull'].map(action=>({action,...load}))),
 }
 export function previewRecipe(input) {
-  const {walk=[],...doc}=input
+  const {walk=[],impulse,articulation,...doc}=input
+  if(impulse!==undefined && (!Array.isArray(impulse)||impulse.length!==3||
+    !impulse.every(x=>Number.isFinite(x)&&Math.abs(x)<=250)||walk.length ||
+    doc.steps?.some(s=>s.action!=='rest')))throw Error('Impulso corporal inválido')
   const recipe=compileBodyRecipe(doc)
   if(!Array.isArray(walk)||walk.length>16||walk.some((span,i)=>!Array.isArray(span)||span.length!==3||
       !span.every(Number.isFinite)||span[0]<(i?walk[i-1][1]:0)||span[1]<=span[0]||
       span[1]>recipe.duration+1e-8||span[2]<0||span[2]>3))throw Error('Intervalo de caminhada inválido')
-  return {recipe,walk:walk.map(s=>s.slice())}
+  return {recipe,walk:walk.map(s=>s.slice()),impulse,articulation}
 }
 const field={step:1,resolution:16,height:()=>0}
 const source='preview', prop=1
@@ -120,12 +124,13 @@ export function previewHost({recipe,walk}) {
       }
     }
     sample(body,t+1e-9,resolve,rigidStep)
+    if(!item && physics.articulatedCount)physics.step()
     interactions?.step(ticks+1)
     interactions?.drainEvents()
     ticks++
   }
   return {
-    body,solids,commits,resolve,
+    body,solids,commits,resolve,physics,surfaces:character.surfaces,
     get held(){return held},get object(){return physics.pose(prop)},
     get frame(){return clock.sample()},
     advance(dt,sample) {

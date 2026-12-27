@@ -12,6 +12,10 @@ test('KCC contact port shares native heightfield, signed volume and moving solid
   assert.ok(a.normal.x<0 && a.normal.z>0)
   assert.ok(q.clearance(a.handle,p,.2)<0)
   assert.ok(q.clearance(a.handle,p,.1)>0)
+  for(const r of [.2,.1]){
+    const local=q.clearance(a.handle,p,r,.5,a.normal)
+    assert.ok(Math.abs(local-q.clearance(a.handle,p,r))<.0001)
+  }
   const box = { id: 'deck', x:0,z:0,halfX:.6,halfZ:.6,bottom:.1,top:.3 }
   host.sync([box])
   const b = q.sample(p,1)

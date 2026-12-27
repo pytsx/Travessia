@@ -133,7 +133,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts}) {
       const front=p.forward.clone().applyQuaternion(actorRotation).projectOnPlane(axis)
       const plane=b.clone().sub(a).projectOnPlane(axis).angleTo(front)
       const bend=b.clone().sub(a).angleTo(c.clone().sub(b))
-      const signed=surfaces.clearance(handle,sole.clone().addScaledVector(normal,radius),radius)
+      const signed=surfaces.clearance(handle,sole.clone().addScaledVector(normal,radius),radius,.5,normal)
       const error=target.distanceTo(c)
       return {id:p.id,handle,point,normal,sole,radius,plane,bend,signed,error,
         planted:load>=.15 && error<.008 && signed!=null && Math.abs(signed)<.012,weight:0}
@@ -198,7 +198,8 @@ export function createBodySupport({rig,recipe,surfaces,contacts}) {
       solve(p.a,p.b,p.c,target.clone(),orientation,front,p,dt)
       p.a.updateWorldMatrix(true,true)
     }
-    const self=contacts?.resolve({maxChange:dt*6})
+    // Same bounded rate as the shared moving-quadruped contact owner.
+    const self=contacts?.resolve({maxChange:Math.min(.45,dt*24)})
     rig.root.updateWorldMatrix(true,true)
     last=report(active,detail)
     last.lod=detail?'near':distance<r.lod.far?'reduced':'far'
