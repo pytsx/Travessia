@@ -1,0 +1,37 @@
+# Navigation and perception — #140 contract checkpoint
+
+This is a **tested adapter, not yet a control in the editor or export**. It imports only the public Travessia navigation and sensory APIs; no game source. The Lab will supply its existing `field`, authored entities, `simulation.colliders()` snapshot and active Rapier `clearSegment` port. No new scene, physics world, AI simulator or render loop is constructed by the adapter.
+
+## Authoring shape
+
+Optional data, version 1 (the document integration is deliberately deferred while the editor changes overlap):
+
+```json
+{
+  "navigation": {
+    "version": 1,
+    "start": {"x": -8, "z": 0},
+    "end": {"x": 8, "z": 0},
+    "observer": {"yaw": 1.5707963267948966, "range": 24, "halfAngle": 1.35, "memory": 3}
+  }
+}
+```
+
+`validateNavigationProbe` rejects unknown properties, malformed JSON, out-of-bounds points and invalid perception parameters. No scripts or movement/combat authority. `createStudioNavigationProbe` copies approved configuration, generates a bounded Recast mesh from the existing Studio field and authored static solid collision boxes, queries complete Detour paths and reports length, points, direct distance, real collider sight obstruction and query count. An observer reports actual engine brain track/investigate/idle plus copied last-seen position. Native sight is the same object-solid ray as the current player interaction port; it does **not** model terrain occlusion, so do not label it full world visibility yet.
+
+Static raster is conservative: rotated boxes use enclosing axis-aligned boxes, foundations and raised obstructions are excluded rather than furnishing extra traversable layers. Humanoids and dynamic objects are not baked; their current native solid colliders still affect live sight and actual locomotion. Disconnected or blocked endpoints return null, not a fabricated partial route. Rebuild outside the frame loop after an accepted authored geometry or world change, dispose old requests/mesh on replacement and editor exit. No continuous query on every render. For actual NPC movement use existing engine routePlanner/advanceAgent and the same shared collision authority, not automatic teleport to a Detour waypoint.
+
+## Evidence
+
+`node --import ./tools/test-physics.mjs --test --test-concurrency=1 tests/navigation.test.mjs tests/studio-navigation.test.mjs`
+
+Actual authored flat 64m scene, four solid blocks forming a 12m wall: direct 16m, six native Detour points and 21.8995m route; native KCC follows the route to within 0.083m of the endpoint, lateral detour 6.749m, never enters authored wall. Sight obstructed, copied last-observed point retained and then expired. Native rigid-body impulses move a dynamic block out of the sight line, a refreshed native collider snapshot changes LOS without a static raster rebuild. Deterministic repeated query and no document change. Tests use real Recast WASM and Rapier, not a pathfinder substitute.
+
+## Next neutral Studio slice and Vigília
+
+1. Add optional versioned navigation field to existing world validation and one undoable authoring transaction for start/end/observer. Use existing transform/selection controls where possible. No duplicate coordinate state in UI.
+2. Bind **one** active probe to the existing host on explicit “Calcular rota”, with generation token preventing stale async results after document replacement. Show actual path polyline/corners, two markers, sight/last-observed diagnostics and query count, with actual native frame capture. Release on reset, undo, reopen, export, and scene exit. Existing Studio actor/player runtime remains authoritative.
+3. Roundtrip authored field using existing save/reopen/history/export; rebuild only from serialized config and embedded assets, assert actual offline input and native route. Optional real actor traversal through existing KCC adapter after diagnostic path succeeds, only while Play active; never overwrite authored transform.
+4. Larger Vigília is not solved by quadrupling the Studio extent. This pilot strictly supports the existing 64m authoritative field; Recast engine rejects raster >262144 cells, and geometry sampling >244 cells per side. A 256m area at current .25m raster would require ~1M cells, before geometry budgets. Coordinate #137 region streaming and author exact per-region bounds and border portals via shared engine scene/session contracts. Validate actual cross-region route, waypoint identity and budget before expanding default extent. Do not silently downsample to unreliable terrain/collision or duplicate scene physics.
+
+The handwritten probe is deliberately isolated from the concurrently changing Studio Lab, viewport, world document and export code. It does not count as a completed authoring/play/export parity delivery.
