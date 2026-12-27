@@ -16,7 +16,7 @@ import { custom, campaign, dist, stars, regions, acts, names, clamp, exit } from
 import { fresh, clean, key, remember, save, memory, count } from './memoria.js'
 import { recordings } from './falas.js'
 import { AudioDirector } from './audio.js'
-import { createRankSequence, rankChange, rankFrame, createRankInputGate, createRankPresentationClock } from './rank-vignette.js'
+import { createRankSequence, rankChange, rankFrame, createRankInputGate, createRankReleaseLatch } from './rank-vignette.js'
 import { postprocessingPreference, setPostprocessingPreference } from './settings.js'
 
 const $ = (id) => document.getElementById(id)
@@ -76,8 +76,8 @@ const canvas = $('world'),
   panel = $('panel')
 const pad = controller()
 const rankSequence = createRankSequence()
-const rankPresentationClock=createRankPresentationClock(),rankPadGate=createRankInputGate()
-const rankHeldKeys=new Set(),rankHeldMouse=new Set()
+const rankPadGate=createRankInputGate()
+const rankHeldKeys=createRankReleaseLatch(),rankHeldMouse=createRankReleaseLatch()
 const taps=keyboardDoubleTap(gameSpec.input.doubleTap)
 const dashKeys=Object.keys(gameSpec.input.doubleTap.bindings).map(code=>code.slice(-1))
 const dashHelp='2× '+dashKeys.join('/')
@@ -140,18 +140,16 @@ function clearControls() {
   canvas.style.cursor = ''
 }
 function clearRankInput(){
-  for(const [key,held] of Object.entries(keys))if(held)rankHeldKeys.add(key)
-  if(left)rankHeldMouse.add(0);if(right)rankHeldMouse.add(2)
+  for(const [key,held] of Object.entries(keys))if(held)rankHeldKeys.hold(key)
+  if(left)rankHeldMouse.hold(0);if(right)rankHeldMouse.hold(2)
   keys={};taps.reset();left=right=false;look.reset()
 }
 function cancelRank(){
-  rankPresentationClock.reset()
   if(rankSequence.blocked)rankPadGate.block()
   rankSequence.cancel();game?.discardRankReleases();view?.endRankVignette();show('rankup',false)
 }
 function startRank(now){
-  if(!rankSequence.begin())return false
-  rankPresentationClock.reset(now)
+  if(!rankSequence.begin(now))return false
   clearRankInput();rankPadGate.block();audio.suspend(true)
   const frame=rankFrame(rankSequence.sample())
   label($('rankName'),frame.name);label($('rankLevels'),`Nível ${frame.from}  →  Nível ${frame.to}`)
@@ -159,23 +157,23 @@ function startRank(now){
   $('rankup').style.setProperty('--rank-dark','0')
   $('rankup').style.setProperty('--rank-cut','1')
   show('hud',false);show('sub',false);show('rankup')
-  game.beginRankEntry(frame.id,frame.to)
+  if(rankSequence.takeMarker('lift'))game.beginRankEntry(frame.id,frame.to)
   view.beginRankVignette()
   return true
 }
 function finishRank(){
-  const earned=rankSequence.sample()?.value
-  if(!rankSequence.finish())return false
+  if(!rankSequence.done)return false
+  const earned=rankSequence.sample()?.value,land=rankSequence.takeMarker('land'),releaseMarker=rankSequence.takeMarker('release')
+  if(!rankSequence.complete())return false
   game?.finishRankEntry()
-  if(earned){game?.beginRankEntry(earned.id,earned.to,'land');game?.finishRankEntry()}
-  rankPresentationClock.reset()
+  if(land&&earned){game?.beginRankEntry(earned.id,earned.to,'land');game?.finishRankEntry()}
   view.endRankVignette();show('rankup',false)
   // Reveal the authoritative world and emit once at this same frame;
   // no black return overlay may hide the actual launch.
   const reveal=game&&!menu&&!building&&!film&&game.mode==='play'
   clearControls();rankPadGate.block();skipUntil=performance.now()+160
   if(reveal)audio.suspend(false)
-  if(earned&&reveal)game.releaseRank(earned.id,earned.to)
+  if(releaseMarker&&earned&&reveal)game.releaseRank(earned.id,earned.to)
   if(reveal)view.draw(0,null,audio.speaking?audio.speaker:-1,audio.jaw())
   if(!rankSequence.blocked&&game&&!menu&&!building&&!film&&game.mode==='play'){
     audio.suspend(false);show('hud');if(caption)show('sub')
@@ -1164,12 +1162,12 @@ addEventListener('keydown', (e) => {
   if(rankSequence.blocked&&!menu){
     e.preventDefault()
     if(k==='Escape'&&!e.repeat){interruptRank();return}
-    rankHeldKeys.add(k)
+    rankHeldKeys.hold(k)
     clearRankInput();return
   }
   // A key physically held through the cinematic cannot re-arm a movement
   // or directional double tap from OS repeats. Release it first.
-  if(rankHeldKeys.has(k)){e.preventDefault();return}
+  if(rankHeldKeys.held(k)){e.preventDefault();return}
   if (k === 'F2' && !e.repeat) {
     e.preventDefault()
     if (game && !menu && !building) pause()
@@ -1273,14 +1271,14 @@ addEventListener('keydown', (e) => {
   else if (!e.repeat && actions[k]) game.action(actions[k])
 })
 addEventListener('keyup', (e) => {
-  rankHeldKeys.delete(e.code)
+  rankHeldKeys.release(e.code)
   keys[e.code] = false
   taps.keyup(e)
 })
 canvas.oncontextmenu = (e) => e.preventDefault()
 canvas.onmousedown = (e) => {
-  if(rankSequence.blocked){clearRankInput();rankHeldMouse.add(e.button);e.preventDefault();return}
-  if(rankHeldMouse.has(e.button))return
+  if(rankSequence.blocked){clearRankInput();rankHeldMouse.hold(e.button);e.preventDefault();return}
+  if(rankHeldMouse.held(e.button))return
   if (film && !menu && !building && e.button === 0) {
     endFilm()
     return
@@ -1300,7 +1298,7 @@ canvas.onmousedown = (e) => {
   }
 }
 addEventListener('mouseup', (e) => {
-  rankHeldMouse.delete(e.button)
+  rankHeldMouse.release(e.button)
   if (!e.button) left = false
   if (e.button === 2) {
     right = false
@@ -1347,11 +1345,11 @@ const application = {
       return false
     }
     if(rankSequence.blocked&&game&&!building&&!menu&&!film&&game.mode==='play'){
-      if(document.hidden){rankPresentationClock.reset();visible=false;return false}
+      if(document.hidden){rankSequence.frame(now,{visible:false});visible=false;return false}
       visible=true
       if(!rankSequence.active)startRank(now)
       else if(pad.pressed(9)){interruptRank();visible=false}
-      else rankSequence.advance(rankPresentationClock.sample(now))
+      else rankSequence.frame(now)
       return false
     }
     if ((menu || !game) && !building) pad.menu()
@@ -1425,7 +1423,7 @@ const application = {
         $('rankup').style.setProperty('--rank-dark',String(frame.darkness))
         $('rankup').style.setProperty('--rank-cut',String(frame.fade))
         if(frame.landElapsed>0){
-          game.beginRankEntry(frame.id,frame.to,'land')
+          if(rankSequence.takeMarker('land'))game.beginRankEntry(frame.id,frame.to,'land')
           game.advanceRankEntry(frame.landElapsed)
         }else game.advanceRankEntry(frame.elapsed)
         view.drawRankVignette(frame)
