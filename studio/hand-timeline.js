@@ -1,7 +1,7 @@
 // The ruler projects document seconds onto the shared transport. No clock.
 export const round = n => Math.round(n*1000)/1000
 export const end = c => c.start+c.duration/c.speed
-const names = {l:'Esquerda',r:'Direita',digits:'Dedos',wrist:'Punho'}
+const names = {l:'Esquerda',r:'Direita',digits:'Dedos',wrist:'Punho',base:'Base dos dedos'}
 function element(parent,tag,cls,label='') {
   const node=document.createElement(tag)
   node.className=cls
@@ -40,11 +40,12 @@ export function timeline(root, {doc,zoom,title,channels,selected,select,seek,mov
     btn.ondblclick=()=>{if(!readonly)mark(m)}
     btn.onkeydown=e=>{if(!readonly&&e.key==='Enter')mark(m)}
   }
-  const rows={l:[],r:[],digits:[],wrist:[]}
+  const rows={l:[],r:[],digits:[],wrist:[],base:[]}
   const clips=[...doc.clips].sort((a,b)=>a.start-b.start)
   for(const clip of clips) {
     const mask=channels(clip)
-    const keys=mask.length===1 && mask[0]==='wrist'?['wrist']:
+    const keys=mask.length===15 && clip.priority<0?['base']:
+      mask.length===1 && mask[0]==='wrist'?['wrist']:
       !mask.includes('wrist')?['digits']:clip.hand==='both'?['l','r']:[clip.hand]
     for(const key of keys) {
       let band=rows[key].find(group=>end(group.at(-1))<=clip.start+1e-9)
@@ -53,6 +54,7 @@ export function timeline(root, {doc,zoom,title,channels,selected,select,seek,mov
     }
   }
   for(const [key,bands] of Object.entries(rows)){
+    if(!bands.length && key==='base') continue
     if(!bands.length) bands.push([])
     for(const [index,items] of bands.entries()) {
       const row=lane(key,names[key]+(index?' · '+(index+1):''))

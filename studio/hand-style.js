@@ -17,7 +17,7 @@ export const style = `
   & .hs-bar strong{font-weight:550}
   & :is(.hs-bar,.hs-tools,.hs-options,#hand-transport) label{display:flex;align-items:center}
   & .hs-work{display:grid;grid-template-columns:clamp(218px,18vw,302px) minmax(0,1fr) clamp(248px,20vw,310px);
-    height:clamp(340px,calc(100dvh - 416px),860px)}
+    height:clamp(340px,calc(100dvh - 430px),860px)}
   & .hs-shelf{display:flex;flex-direction:column;gap:10px;border-right:1px solid var(--hs-edge)}
   & .hs-shelf .hs-row{justify-content:space-between}
   & .hs-center{position:relative;display:flex;flex-direction:column;min-width:0;overflow:hidden}
@@ -66,12 +66,12 @@ export const style = `
 #hand-play{min-width:100px}
 #hand-clock{min-width:110px;font-variant-numeric:tabular-nums;text-align:right}
 #hand-phase{flex:1}
-#hand-timeline{overflow:auto;max-height:235px;scrollbar-width:thin;--gutter:105px;--row:33px}
+#hand-timeline{overflow:auto;max-height:235px;scrollbar-width:thin;--gutter:105px;--row:29px}
 #hand-timeline .hs-sheet{position:relative;padding:0 2px 0 var(--gutter);min-width:600px}
 #hand-timeline .hs-lane{position:relative;height:var(--row);background-color:#192227;border-top:1px solid #303d43;
   background-image:linear-gradient(90deg,#37434a 1px,transparent 1px)}
 #hand-timeline .hs-label{position:sticky;left:0;background:#151c20;color:#c4d0d6;display:block;width:var(--gutter);
-  margin-left:calc(-1 * var(--gutter));padding:8px 0;height:100%;font-size:12px;z-index:3}
+  margin-left:calc(-1 * var(--gutter));padding:6px 0;height:100%;font-size:12px;z-index:3}
 #hand-timeline .hs-ruler{height:39px;background:none;cursor:crosshair}
 #hand-timeline .hs-tick{position:absolute;top:1px;font-size:11px;color:#a2b3ba;pointer-events:none;font-variant-numeric:tabular-nums}
 #hand-timeline .hs-marker{position:absolute;top:17px;transform:translateX(-5px);border:0;background:none;color:var(--gold);font-size:11px;padding:1px}
@@ -81,6 +81,7 @@ export const style = `
 #hand-timeline .hs-clip i{position:absolute;right:0;height:100%;width:10px;cursor:ew-resize}
 #hand-timeline .hs-clip i:after{content:"";position:absolute;right:3px;top:25%;height:50%;border-right:2px solid currentColor;opacity:.55}
 #hand-timeline [data-lane="r"] button{background:#263e59;color:#bfdcfc;border-color:#466d99}
+#hand-timeline [data-lane="base"] button{background:#2d393f;color:#c8dbe1;border-color:#46585f}
 #hand-timeline [data-lane="wrist"] button{background:#343647;color:#d2cfea;border-color:#575879}
 #hand-timeline [data-lane="digits"] button{background:#4a3352;color:#f7d3ff;border-color:#895e92}
 #hand-timeline .hs-clip[aria-current=true]{outline:2px solid var(--gold);outline-offset:0;color:#fff0cc;z-index:1}
