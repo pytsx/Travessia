@@ -172,13 +172,17 @@ export function renderWorld(scene, gl, camera, quality, mainView) {
     light = daylightFor(scene)
   const auto = scene.matrixWorldAutoUpdate
   try {
+    monitor.mark('render: entrada')
     camera.updateMatrixWorld()
+    monitor.mark('matrizes: câmera')
     if (entries?.size || light || hasScenery(scene)) {
       if (auto) {
         scene.updateMatrixWorld()
         scene.matrixWorldAutoUpdate = false
       }
+      // Only the CPU tree call belongs here, not HDR allocation/GL binding.
       monitor.mark('matrizes')
+      monitor.event('matrizes: árvore atualizada',auto)
       light?.prepare(gl, camera)
       monitor.mark('iluminação')
       if (entries) for (const draw of entries) draw(gl, camera, quality)

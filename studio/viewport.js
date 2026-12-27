@@ -329,7 +329,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       },animate(time,posture){
         if(time<previous){pose.reset(current.id*.37);previous=0}
         const dt=Math.min(.1,Math.max(0,time-previous)),sequence=bodySequences.get(current)
-        if(sequence&&(!posture||posture.state==='rest')&&(sequence.loop||time<sequence.plan.duration))
+        if(sequence&&(!posture||(posture.kind==='rest'&&posture.capability==='idle'))&&(sequence.loop||time<sequence.plan.duration))
           bodyPose(dt,actor,sequence.plan,time%sequence.plan.duration)
         else pose(dt,actor,{action:posture?.capability??current.action,loop:true})
         face.animate(time)

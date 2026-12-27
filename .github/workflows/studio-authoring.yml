@@ -6,6 +6,7 @@ on:
       - 'engine/**'
       - 'tests/studio-authoring.test.mjs'
       - 'tests/studio-editor-tabs.test.mjs'
+      - 'tests/studio-behavior-authoring.test.mjs'
       - 'tools/build-studio.mjs'
       - '.github/workflows/studio-authoring.yml'
   workflow_dispatch:
@@ -24,7 +25,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: node --import ./tools/test-physics.mjs --test tests/studio-authoring.test.mjs tests/studio-editor-tabs.test.mjs tests/studio-workspace-port.test.mjs tests/cloud-profile.test.mjs tests/studio-camera-slope.test.mjs studio/workspace/model.test.mjs
+      - run: node --import ./tools/test-physics.mjs --test tests/studio-authoring.test.mjs tests/studio-editor-tabs.test.mjs tests/studio-behavior-authoring.test.mjs tests/studio-workspace-port.test.mjs tests/cloud-profile.test.mjs tests/studio-camera-slope.test.mjs studio/workspace/model.test.mjs
       - run: npm run build
       - name: Autoria e jogo offline no Chrome
         shell: pwsh
@@ -41,6 +42,11 @@ jobs:
         run: |
           $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
           node studio/workspace/editor-tabs-browser.mjs
+      - name: Autoria de estados e comportamento real offline
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          node studio/workspace/behavior-browser.mjs
       - name: Câmera reativa na encosta e no exportado
         shell: pwsh
         run: |
@@ -54,4 +60,5 @@ jobs:
           path: |
             dist/authoring-*.png
             dist/editor-tabs-*.png
+            dist/behavior-authoring-*.png
           if-no-files-found: warn
