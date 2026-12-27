@@ -1,3 +1,4 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from '../../../tools/native-browser-audio.mjs'
 // Local before/after visual proof. Set BASELINE_HTML to exact pre-fix test HTML.
 // No external access; uses actual Game.tick/equip/cast, actual character and camera.
 import { chromium } from 'playwright-core'
@@ -8,12 +9,12 @@ import assert from 'node:assert/strict'
 import { fresh } from '../src/memoria.js'
 const out=process.env.SNAP_DIR??'arm-proof'
 mkdirSync(out,{recursive:true})
-const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,
+const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,
   args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
 try{
   for(const [label,html] of [['baseline',process.env.BASELINE_HTML],['fixed','dist/test-index.html']]){
     if(!html)continue
-    const page=await browser.newPage({viewport:{width:1024,height:640},offline:true})
+    const page=await newNativeAudioPage(browser,{viewport:{width:1024,height:640},offline:true})
     const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(120000)
     await page.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>raf(t=>{if(!window.armFixtureFrozen)fn(t)})})
     console.log(label,'opening')

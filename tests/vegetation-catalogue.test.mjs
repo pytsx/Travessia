@@ -6,6 +6,7 @@ import * as T from 'three'
 import {createVegetationCatalogue,decodeVegetationPack,vegetationCatalogue,vegetationPartGeometry,vegetationPartMaterial,vegetationParts} from '@travessia/engine/vegetation-catalogue'
 import {createVegetationWindClock} from '@travessia/engine/graphics'
 import {blank,validate} from '../studio/world.js'
+import {studioTransition,setStudioVisibility} from '../studio/scene-transition.js'
 const bytes=readFileSync(new URL('../engine/assets/vegetation.gz',import.meta.url))
 
 test('shared canonical offline pack and authored variants preserve exact source',async()=>{
@@ -54,4 +55,30 @@ test('built-in placement document stores only stable species, not embedded model
     assert.throws(()=>validate({...doc,entities:[{...entity,asset:'toString'}]}))
     assert.throws(()=>validate({...doc,entities:[{...entity,solid:true}]}))
   }
+})
+
+test('catalogue vegetation remains conservatively shared across a real segment session while LOD owns independent visibility',async()=>{
+  const doc=blank()
+  doc.entities=[{id:1,kind:'vegetation',asset:'tree_small_02',x:0,z:-16,y:0,scale:1,yaw:0,solid:false}]
+  validate(doc)
+  const visual={root:{visible:true}},view={
+    segmentVisibility:(id,segment)=>{assert.equal(id,1);setStudioVisibility(visual,{segment})},
+    segmentObject:id=>({identity:'tree-'+id,visible:visual.root.visible})
+  }
+  const session=studioTransition(doc,view)
+  await session.start(12)
+  assert.deepEqual(session.state(true).sharedIds,[1])
+  assert.equal(session.state(true).objects[0].references,1)
+  assert.equal(visual.root.visible,true)
+  setStudioVisibility(visual,{lod:false})
+  session.update(2);await new Promise(setImmediate);session.update(-2)
+  assert.equal(session.state(true).objects[0].references,2)
+  assert.equal(visual.root.visible,false)
+  session.update(-12);await new Promise(setImmediate);session.update(-12)
+  assert.equal(session.state(true).objects[0].references,1)
+  assert.equal(visual.root.visible,false)
+  session.dispose()
+  assert.equal(visual.root.visible,false)
+  setStudioVisibility(visual,{lod:true})
+  assert.equal(visual.root.visible,true)
 })

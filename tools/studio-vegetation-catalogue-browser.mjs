@@ -25,6 +25,8 @@ try{
  await page.locator('summary').filter({hasText:'Ambiente e iluminação'}).click()
  await page.selectOption('#lab-env-mode','outdoor')
  await page.selectOption('#lab-env-weather','clear')
+ await page.selectOption('#lab-env-surface','forest')
+ await page.waitForFunction(()=>{const env=document.querySelector('#lab-canvas').__studioEnvironmentTest();return env.surface==='forest'&&env.texture})
  await page.waitForFunction(()=>__studioVegetationTest.snapshot().catalogueTime>0)
  const clear=await snapshot()
  assert.equal(clear.catalogueStrength,1)
@@ -42,6 +44,7 @@ try{
  assert.deepEqual(doc.models,{})
  assert.equal(doc.environment.mode,'outdoor')
  assert.equal(doc.environment.weather,'storm')
+ assert.equal(doc.environment.surface,'forest')
  // Re-open same real document; stable IDs and catalogue-only assets decode
  // offline without an injected GLB or file path.
  await page.setInputFiles('#lab-file',{name:'catalogue-world.json',mimeType:'application/json',buffer:Buffer.from(saved)})
@@ -65,6 +68,8 @@ try{
  assert.equal(reopened.gl,0)
  await published.getByText('Controle o jogador da Travessia dentro deste mundo.').waitFor()
  await published.waitForFunction(()=>__studioVegetationTest.snapshot().catalogueStrength>1.4)
+ assert.equal(await published.locator('#lab-canvas').evaluate(c=>c.__studioEnvironmentTest().surface),'forest')
+ assert.equal(await published.locator('#lab-canvas').evaluate(c=>c.__studioEnvironmentTest().texture),true)
  assert.deepEqual(errors,[])
  console.log('Actual offline catalogue authoring, save/re-open and HTML world',JSON.stringify({planted,after,reopened}))
 }finally{await browser.close()}

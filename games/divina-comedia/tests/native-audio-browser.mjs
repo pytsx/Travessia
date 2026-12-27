@@ -1,24 +1,6 @@
 import assert from 'node:assert/strict'
 
-/** Chromium's renderer-native silent sink renders the original WebAudio
- * graph without depending on an OS audio device/service. The browser launch
- * still disables physical audio output for native HTMLMediaElement tracks.
- * This is a test-only constructor option, not a simulated WebAudio API.
- * https://developer.chrome.com/blog/audiocontext-setsinkid
- */
-export async function installNativeSilentSink(page) {
-  await page.addInitScript(() => {
-    const Native=globalThis.AudioContext
-    if(typeof Native?.prototype.setSinkId!=='function')throw Error('Native silent WebAudio sink is required for this browser proof')
-    const descriptor=Object.getOwnPropertyDescriptor(globalThis,'AudioContext')
-    const configured=new Proxy(Native,{
-      construct(target,args,newTarget){
-        return Reflect.construct(target,[{...args[0],sinkId:{type:'none'}},...args.slice(1)],newTarget)
-      },
-    })
-    Object.defineProperty(globalThis,'AudioContext',{...descriptor,value:configured})
-  })
-}
+export { installNativeSilentSink } from '../../../tools/native-browser-audio.mjs'
 
 /** Exercise the game's actual running context with a short independent native
  * buffer/analyser probe. No application playback counters or graph rewiring.

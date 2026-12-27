@@ -9,7 +9,7 @@ import water from '../assets/water-motion.gz'
 import castURI from '../assets/rostos.webp'
 import { group } from './meshes.js'
 import { clamp } from './physics.js'
-import { MotionMatcher, strides, matchActionEntry } from './motion-matching.js'
+import { MotionMatcher, strides, stridePhase, matchActionEntry } from './motion-matching.js'
 export { MotionMatcher, strides, matchActionEntry } from './motion-matching.js'
 import { Gait, footPlacement } from './locomotion.js'
 import { upperBody, palmOffset } from './upper-body.js'
@@ -377,7 +377,7 @@ export function clipMixer(root, clips) {
             sample[id] != null
               ? Math.min(clips[id].duration, Math.max(0, sample[id]))
               : phase != null && strides.includes(id)
-                ? phase * clips[id].duration
+                ? stridePhase(id,phase) * clips[id].duration
                 : t % clips[id].duration
       }
       mixer.update(0)
@@ -733,11 +733,11 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
   root.userData.gait = motion.gait
   let expression = 1, armMotion = 0, talk = 0
   const local = new T.Matrix4(), v = new T.Vector3(), sample = new T.Vector3()
-  return (dt, body, {
+  const apply = (dt, body, {
     action: key = 'idle', progress = 0, loop = false, walking = false, dead = false, grounded = true,
     flying = false, heading = body.facing ?? body.yaw, response = 10,
     upperOverlay = false, strength = 1, gaze, gesture, grip = true,
-    fall = 0, stepRise = 0, onContact, presentPose,
+    fall = 0, stepRise = 0, onContact, presentPose, composeBody, contextWeight = 1,
   } = {}) => {
     if (!Object.hasOwn(actions, key)) throw new RangeError('Unknown action for this human motion style: ' + key)
     const amount = 1 - Math.exp(-dt * response)
@@ -747,13 +747,19 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
     const gait = motion.gait
     if (reset || (!walking && !dead) || (dead && fall <= 0)) layer.reset()
     motion.blend(id => {
+      // Optional stationary context blend. Strides and flight keep their native weights.
+      if (!walking && !upperOverlay && !dead && contextWeight !== 1 && key !== 'idle' &&
+          (id === key || id === 'idle')) {
+        const weight = clamp(contextWeight, 0, 1)
+        return (id === key ? weight : 1 - weight) * (1 - air.blend)
+      }
       const base = walking ? id === 'idle' ? 1-gait.move : (matched[id] || 0)*gait.move
         : Number(id === (upperOverlay ? 'idle' : key))
       return id === 'jump' ? air.jump : id === 'land' ? air.land : base * (1 - air.blend)
     }, amount, (id, duration) => {
       if (id === 'jump') return air.phase * duration
       if (id === 'land') return Math.min(duration, air.elapsed)
-      if (strides.includes(id)) return gait.phase * duration
+      if (strides.includes(id)) return stridePhase(id,gait.phase) * duration
       if (id === 'idle' || id === 'guard' || id === 'talk') return (id === 'talk' ? talk : clock) % duration
       if (id === key) return loop ? clock % duration : clamp(progress, 0, 1) * duration
     })
@@ -798,14 +804,32 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
     if (!dead) {
       expression += amount * (strength - expression)
       armMotion += amount * (Number(walking || key === 'idle') - armMotion)
+      upper.centerLocomotion(actions.back.weight+actions.right.weight+actions.left.weight)
       if (gaze) upper.look(dt, gaze.yaw, gaze.pitch, expression)
       if (armMotion > 0.001) upper.sway(clock, gait, armMotion)
+      composeBody?.(upper)
       presentPose?.(dt, gait, gesture, grip, body)
       if (gesture && gestures) gestures(dt, gait, gesture)
       if (grip) hands.pose(upper)
     } else if (floor) layer.fall(dt, floor, T.MathUtils.smoothstep(fall, 0.08, 0.7), scale)
     root.userData.action = key
   }
+  apply.reset = (at = 0) => {
+    motion.reset()
+    upper.reset()
+    clock = at
+    expression = 1
+    armMotion = talk = 0
+    root.userData.gait = motion.gait
+    // The next authoritative presentation sample writes the new pose.
+    // Do not evaluate an extra idle frame during lease acquisition.
+    for(const [id,action] of Object.entries(actions)){
+      action.weight=Number(id==='idle')
+      action.enabled=id==='idle'
+      if(action.enabled)action.time=clock%clips.idle.duration
+    }
+  }
+  return apply
 }
 
 // Aquatic composition keeps the water/boat simulation outside the skeleton.
@@ -900,6 +924,7 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false,
         motion.contact(floor, gait, gait, { scale, clearance: 0.005 * scale, dt })
       } else feet?.reset()
       upper.relax(0.68 - 0.24 * gait.run, weights.idle)
+      if(!driving)upper.centerLocomotion(weights.back+weights.right+weights.left)
       if (camera && driving) {
         // The wheel is a fixed contact in the driver's frame, independent of free look.
         for (const sign of [-1, 1]) {
@@ -947,11 +972,12 @@ export function humanHead(rig, source, hair, owned=[]) {
   const [x,y]=source.eyes[0]
   const head=rig.mount('Head',0,y-0.015,0)
   const eyes=detail.children.slice(1)
-  function animate(time) {
-    const blink = Math.max(0,1-Math.abs((time+Math.abs(x)*20)%4.1-2)/0.09)
+  const blinkAt = time => Math.max(0,1-Math.abs((time+Math.abs(x)*20)%4.1-2)/0.09)
+  function animate(time, jaw, closure) {
+    const blink = closure ?? blinkAt(time)
     for(const eye of eyes) eye.scale.y=0.015*(1-0.94*blink)
   }
-  return {head,detail,animate}
+  return {head,detail,animate,blinkAt,eyes,brows:detail.children[0]}
 }
 
 export { Gait, footPlacement } from './locomotion.js'
@@ -1032,8 +1058,9 @@ function articulatedFace({ root, skeleton }, source, features, hair, tone) {
   face.geometry.morphAttributes.position=[new T.BufferAttribute(delta,3)]
   face.updateMorphTargets()
   const blink=features.animate
-  features.animate=(time,jaw=0)=>{
-    blink(time)
+  features.jaw=face
+  features.animate=(time,jaw=0,closure)=>{
+    blink(time,jaw,closure)
     face.morphTargetInfluences[0]=clamp(jaw,0,1)
   }
 }

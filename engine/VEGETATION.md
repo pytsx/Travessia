@@ -110,5 +110,5 @@ authored LOD with `instance.select(lod)` using `vegetationPolicy`, and retain
 the catalogue for the lifetime of its roots. Dispose the catalogue only after
 removing all roots. Source texture and geometry bytes are unchanged.
 Studio uses optional individual decorative placement (no invented collider),
-not automatic forest distribution; massive forests should use the existing
+not automatic forest distribution. Catalogue instances share render-segment membership conservatively like imported GLBs, retaining independent LOD culling; massive forests should use the existing
 instanced/cell streaming facilities. Credits: `engine/licenses/Vegetation-PolyHaven.txt`.

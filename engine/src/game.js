@@ -3,6 +3,7 @@ import {validateDefeatMastery} from './mastery.js'
 import { validateStrikeEnvelope } from './strike-envelope.js'
 import { validateDoubleTap } from './keyboard-input.js'
 import { validateCombatEffects } from './combat-effects.js'
+import { validateProjectileProfiles } from './projectile-runtime.js'
 import { humanMotionCatalog } from './action-catalog.js'
 import { humanoidBody } from './mobility.js'
 import { API_VERSION } from './runtime.js'
@@ -88,6 +89,7 @@ export function defineGame(data) {
     validateDefeatMastery(ability)
   }
   if (spec.combat != null) validateCombatEffects(spec.combat)
+  if (spec.projectiles != null) validateProjectileProfiles(spec.projectiles)
   if (spec.strike != null) validateStrikeEnvelope(spec.strike)
   if (spec.input?.doubleTap != null) validateDoubleTap(spec.input.doubleTap)
   freezeData(spec, spec.id)
@@ -169,6 +171,82 @@ export function createObjectiveRun(spec, handlers, { visit, initial = spec?.ques
     snapshot() {
       return Object.freeze({ version: 1, game, visit, initial, current: current(),
         completed: Object.freeze(path.slice(0, index)) })
+    }
+  })
+}
+
+// Deterministic bounded search; the caller supplies its seeded sample order
+// and the same world collision/zone/visibility predicates. Never invent a
+// fallback position or mutate a world on behalf of a game.
+export function sampleEncounterPosition(attempts, sample, allowed) {
+  requireField(Number.isSafeInteger(attempts) && attempts > 0 && attempts <= 4096 &&
+    typeof sample === 'function' && typeof allowed === 'function', 'encounter samples')
+  for (let i = 0; i < attempts; i++) {
+    const point = sample(i)
+    requireField(point && Number.isFinite(point.x) && Number.isFinite(point.z) &&
+      (point.y === undefined || Number.isFinite(point.y)), 'encounter position')
+    if (allowed(point, i) === true) return point
+  }
+  return undefined
+}
+
+// The engine budgets and times attempts. The host alone authorizes an
+// expiration/removal and creates a real actor, with its existing factory.
+// No clock, randomness, boss rule, population or saved data is replicated.
+export function createEncounterScheduler({ initialDelay, saturatedDelay, retryDelay, maxBurst = 64 }) {
+  const seconds = n => Number.isFinite(n) && n >= 0
+  const count = n => Number.isSafeInteger(n) && n >= 0 && n <= 4096
+  requireField([initialDelay, saturatedDelay, retryDelay].every(seconds) &&
+    count(maxBurst) && maxBurst > 0, 'encounter timing')
+  let delay = initialDelay, serial = 0, busy = false, lastBatch = null
+  const batch = (reason, firstSerial, attempted, spawned) => {
+    lastBatch = Object.freeze({ reason, firstSerial, attempted, spawned, delay })
+    return spawned
+  }
+  function available() { if (busy) throw new Error('Recursive encounter mutation') }
+  return Object.freeze({
+    get delay() { return delay },
+    get serial() { return serial },
+    get lastBatch() { return lastBatch }, // latest bounded presentation/diagnostic result
+    advanceSoon(maxDelay) {
+      available()
+      requireField(seconds(maxDelay), 'encounter delay')
+      delay = Math.min(delay, maxDelay)
+    },
+    tick(dt, pressure, { actors, expired, remove, create }) {
+      available()
+      requireField(seconds(dt) && Array.isArray(actors) && count(actors.length) && typeof expired === 'function' &&
+        typeof remove === 'function' && typeof create === 'function', 'encounter host')
+      if (pressure == null) return 0
+      const { wave, cap, interval } = pressure
+      requireField(count(wave) && count(cap) && wave <= maxBurst && seconds(interval), 'encounter pressure')
+      busy = true
+      try {
+        // The host defines lifetime and owns cleanup (including pools).
+        for (let i = actors.length - 1; i >= 0; i--) {
+          if (expired(actors[i]) !== true) continue
+          const before = actors.length
+          remove(i, actors[i])
+          requireField(actors.length === before - 1, 'encounter removal')
+        }
+        delay -= dt
+        if (delay > 0) return 0
+        const quota = Math.min(wave, cap - actors.length)
+        if (quota <= 0) { delay = saturatedDelay; return batch('saturated', serial, 0, 0) }
+        const firstSerial = serial
+        let spawned = 0, attempted = 0
+        for (let i = 0; i < quota; i++) {
+          const before = actors.length
+          attempted++
+          const accepted = create(serial) === true
+          requireField(actors.length === before + Number(accepted), 'encounter factory')
+          if (!accepted) break
+          serial++
+          spawned++
+        }
+        delay = spawned ? interval : retryDelay
+        return batch(spawned ? 'spawned' : 'unavailable', firstSerial, attempted, spawned)
+      } finally { busy = false }
     }
   })
 }

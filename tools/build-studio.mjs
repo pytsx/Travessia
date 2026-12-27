@@ -60,6 +60,7 @@ const licenses = [
   'engine/licenses/Meshoptimizer.txt',
   'engine/licenses/Vegetation-PolyHaven.txt',
   'engine/licenses/Rapier.txt',
+  'engine/licenses/PolyHaven-Terrain.txt',
 ].map(path => readFileSync(path, 'utf8')).join('\n\n')
 const licenseNotice = '<script type="text/plain" id="studio-dependency-licenses">' +
   (licenses + '\n\n' + humanCredits).replace(/<\/script/gi, '<\\/script') + '</script>'

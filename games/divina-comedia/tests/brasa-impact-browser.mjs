@@ -1,3 +1,4 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from '../../../tools/native-browser-audio.mjs'
 // Optional visual proof on a machine with working browser/GPU. The browser
 // uses the actual compiled TEST entry point and visible, authored Selva NPC;
 // the fixture only isolates an existing actor and sets the canonical seed.
@@ -8,7 +9,7 @@ import {fresh} from '../src/memoria.js'
 import {mkdir} from 'node:fs/promises'
 const output=process.env.BRASA_SCREENSHOTS
 if(output)await mkdir(output,{recursive:true})
-const browser=await chromium.launch({
+const browser=await launchNativeAudioBrowser(chromium,{
   executablePath:process.env.CHROME_BIN||undefined,
   headless:process.env.BRASA_HEADED!=='1',
   args:['--use-gl=angle','--use-angle=swiftshader','--enable-webgl','--enable-unsafe-swiftshader','--disable-dev-shm-usage'],
@@ -16,7 +17,7 @@ const browser=await chromium.launch({
 try{
  const samples=[]
  for(const enabled of [false,true]){
-  const page=await browser.newPage({viewport:{width:860,height:520},offline:true})
+  const page=await newNativeAudioPage(browser,{viewport:{width:860,height:520},offline:true})
   const issues=[]
   page.on('pageerror',e=>issues.push(e.message))
   page.setDefaultTimeout(90000)

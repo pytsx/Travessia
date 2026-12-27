@@ -2,15 +2,14 @@ import { alloy } from '@travessia/engine/graphics'
 import { waveTexture, volume, canvas, group, dynamic, instance } from '@travessia/engine/graphics'
 export { canvas, group, dispose } from '@travessia/engine/graphics'
 import { plants } from './flora.js'
-import trail from '../assets/forest_ground_04.webp'
-import moss from '../assets/mossy_rock.webp'
-import grass from '../assets/rocky_terrain_02.webp'
+import { terrainTextureSources, terrainTextureFromImage } from '@travessia/engine/terrain-textures'
 import { actors } from './corpo.js'
 import * as T from '@travessia/engine/three'
 import armorURI from '../assets/trajes.webp'
 import skyURI from '../assets/ceus.webp'
 import stoneURI from '../assets/pedra.webp'
 import { castURI } from '@travessia/engine/humans'
+const {forest:trail,moss,rocky:grass}=terrainTextureSources
 export { castURI, skyURI }
 export const PI = Math.PI,
   Y = new T.Vector3(0, 1, 0)
@@ -45,11 +44,7 @@ export async function atlas() {
     )
   const tiles = cut(stone, 2, 2, 4, 640)
   for (const image of soil) {
-    const tile = new T.Texture(image)
-    tile.colorSpace = T.SRGBColorSpace
-    tile.needsUpdate = true
-    tile.anisotropy = 4
-    tiles.push(tile)
+    tiles.push(terrainTextureFromImage(image))
   }
   for (const tile of tiles) tile.wrapS = tile.wrapT = T.MirroredRepeatWrapping
   return {
