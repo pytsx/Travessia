@@ -74,9 +74,24 @@ export function motionProfile(profile, { legs, profiles }, recipe, height) {
     }
   }
   const offset = new Vector3()
-  let previousSpeed, weight, pitch, lateral, lift, wasAir, impact, response, brake, support
+  let lag,
+    bend,
+    bank,
+    previousYaw,
+    yawStep,
+    previousSpeed,
+    weight,
+    pitch,
+    lateral,
+    lift,
+    wasAir,
+    impact,
+    response,
+    brake,
+    support
   function reset(state) {
     Object.assign(state, {
+      turnBlend: 0,
       airborne: false,
       clearance: 0,
       transition: 'steady',
@@ -87,10 +102,11 @@ export function motionProfile(profile, { legs, profiles }, recipe, height) {
       sideways: 0,
     })
     previousSpeed = weight = pitch = lateral = lift = impact = brake = support = 0
+    lag = bend = bank = previousYaw = yawStep = 0
     wasAir = false
     for (const l of legs) l.mountZ = l.z
   }
-  function resolve(state, actor, dx, dz, arc, yaw, dt, name, moving) {
+  function resolve(state, actor, dx, dz, arc, yaw, dt, name, moving, dyaw) {
     const forward = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / dt
     const sideways = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / dt
     const speed = state.speed
@@ -99,11 +115,20 @@ export function motionProfile(profile, { legs, profiles }, recipe, height) {
     brake += (clamp(change / (dt * 3), -1, 1) - brake) * response
     previousSpeed = speed
     const turning = arc > speed * dt
+    // Signed yaw already resolved by the host. Let the pelvis follow the
+    // shoulders, and unwind on exit even if the next command is cancelled.
+    const k = 1 - Math.exp(-dt * (b.response + 6))
+    yawStep = dyaw
+    lag = clamp((lag + dyaw) * (1 - k), -0.15, 0.15)
+    bend += (clamp(dyaw / dt, -2.8, 2.8) * 0.079 - bend) * k
+    bank += (clamp((forward * dyaw) / dt, -5, 5) * 0.018 - bank) * k
+    state.turnBlend += (Math.min(1, Math.abs(dyaw / dt) * 1.5) - state.turnBlend) * k
 
     const side = Math.abs(sideways) > Math.abs(forward)
     const limit = side ? p.lateral.maxSpeed : forward < 0 ? p.reverse.maxSpeed : limits.speed
     if (moving) {
-      if (side || turning) name = 'lateral'
+      if (turning) name = 'walk'
+      else if (side) name = 'lateral'
       else if (forward < 0) name = 'reverse'
       else if (speed < p.slow.maxSpeed) name = 'slow'
     }
@@ -163,12 +188,21 @@ export function motionProfile(profile, { legs, profiles }, recipe, height) {
     body.rotation.x -= pitch
     body.rotation.z -= lateral * 0.06
     head.rotation.x += pitch * 0.7
+    body.rotation.z += bank
+    body.rotation.y *= 1 - 0.52 * state.turnBlend
     head.rotation.y -= body.rotation.y * 0.55
+    let relative = body.rotation.y - lag
+    // The footfall wave may not reverse the chest against a sustained
+    // turn. Keep the inertial follow-through when curvature changes sign.
+    if (yawStep * lag > 0 && (relative - previousYaw + yawStep) * yawStep < 0)
+      relative = previousYaw - yawStep
+    body.rotation.y = previousYaw = relative
+    head.rotation.y += clamp(bend + lag, -limits.head - state.gaze, limits.head - state.gaze)
     // Opposed shoulder/hip excursions around the two girdles. Only the
     // sockets move, never the lengths of the three limb segments.
     for (const l of legs) {
       const excursion = (l.front ? 1 : -1) * l.x * Math.sin(wave) * b.twist * weight
-      l.upper.position.z = l.mountZ + excursion
+      l.upper.position.z = l.mountZ + excursion + (l.front ? -1 : 1) * l.x * bend * 0.5
     }
     state.supports = count
     state.loadShift = support * b.transfer

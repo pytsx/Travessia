@@ -113,7 +113,8 @@ export function createQuadruped({ recipe, floor, profile }) {
     q = new Quaternion()
   const state = { legs }
   const catalog = profile === undefined ? null : motionProfile(profile, { legs, profiles }, recipe, height)
-  const turnStride = catalog?.p.timing.turnStride ?? 0.65 * gaits.walk.stride
+  const turnStride = 0.65 * gaits.walk.stride
+  if (catalog) for (let i = 0; i < legs.length; i++) legs[i].mate = legs[i ^ 1].contact
   const ankleLimit = catalog?.p.limits.ankle ?? 0.52
   const gazeLimit = catalog?.p.limits.head ?? 1.1
   let disposed = false,
@@ -197,7 +198,15 @@ export function createQuadruped({ recipe, floor, profile }) {
     const moving = delta > 0
     const drift = Math.hypot(n.x - p.x, n.z - p.z)
     const scheduled = !frame.planted && l.wasPlant
-    const release = moving && (scheduled || drift > height * (g === gaits.walk ? 0.46 : 0.55))
+    // If a reversal will close the track, open the leading paw before
+    // the projected separation is lost. Never push a planted anchor.
+    let open = false
+    if (catalog && dyaw * l.x * l.z > 0 && l.planted) {
+      const ahead = yaw + (dyaw * 0.075) / dt
+      const width = Math.sign(l.x) * ((p.x - l.mate.x) * Math.cos(ahead) - (p.z - l.mate.z) * Math.sin(ahead))
+      open = width < pad.width * 1.08
+    }
+    const release = moving && (open || scheduled || drift > height * (g === gaits.walk ? 0.46 : 0.55))
     l.wasPlant = !moving || frame.planted
     let raised = 0
     for (const b of legs) if (!b.planted) raised++
@@ -220,10 +229,32 @@ export function createQuadruped({ recipe, floor, profile }) {
       const b = (l.progress = Math.min(1, a + (moving ? delta / l.window : dt / 0.19)))
       const k = b === 1 ? 1 : (ease(b) - ease(a)) / (1 - ease(a))
       const lead = moving ? ((1 - b) * l.window + g.stance * 0.5) / delta : 0
-      const facing = yaw + clamp(dyaw * lead, -1.1, 1.1)
+      const limit = catalog ? catalog.p.timing.turnStride / radius : 1.1
+      const facing = yaw + clamp(dyaw * lead, -limit, limit)
       l.goal.set(l.x, 0, l.z).applyAxisAngle(up, facing).add(root.position)
-      l.goal.x += dx * lead
-      l.goal.z += dz * lead
+      if (catalog && dyaw) {
+        // Extend the measured tangent around the turn instead of continuing
+        // along a straight chord. Only an airborne paw may change its goal.
+        const angle = facing - yaw
+        const scale = Math.abs(angle) < 1e-6 ? lead : (lead * Math.sin(angle / 2)) / (angle / 2)
+        const ca = Math.cos(angle / 2),
+          sa = Math.sin(angle / 2)
+        l.goal.x += (dx * ca + dz * sa) * scale
+        l.goal.z += (dz * ca - dx * sa) * scale
+      } else {
+        l.goal.x += dx * lead
+        l.goal.z += dz * lead
+      }
+      if (catalog && state.turnBlend > 1e-5) {
+        const side = Math.sign(l.x),
+          c = Math.cos(yaw) * side,
+          s = -Math.sin(yaw) * side
+        const mate = l.mate
+        const width = (l.goal.x - mate.x) * c + (l.goal.z - mate.z) * s
+        const extra = Math.max(0, pad.width * 1.3 - width)
+        l.goal.x += extra * c
+        l.goal.z += extra * s
+      }
       // A late reversal or cancel cannot displace a nearly grounded paw
       // by the whole prediction error in one tick.
       const travel = Math.hypot(l.goal.x - p.x, l.goal.z - p.z)
@@ -282,7 +313,7 @@ export function createQuadruped({ recipe, floor, profile }) {
     state.distance += d
     state.speed = d / dt
     let name = state.speed >= gaits.run.speed ? 'run' : state.speed >= gaits.trot.speed ? 'trot' : 'walk'
-    if (catalog) name = catalog.resolve(state, actor, dx, dz, arc, yaw, dt, name, motion)
+    if (catalog) name = catalog.resolve(state, actor, dx, dz, arc, yaw, dt, name, motion, dyaw)
     const g = gaits[name] ?? catalog.p[name]
     const delta = motion && !state.airborne ? d / g.stride + arc / turnStride : 0
     state.cycles += delta
@@ -290,6 +321,18 @@ export function createQuadruped({ recipe, floor, profile }) {
     phase = (phase + delta) % 1
     const cycle = state.cycles % 1
     const sample = quadrupedGait(phase * g.stride, name === 'run' ? 'gallop' : 'walk', profiles[name])
+    if (catalog && arc > d && state.speed < catalog.p.slow.maxSpeed) {
+      // Reuse the approved four-beat windows. The opening paw goes
+      // first on each axle. Alternate fore and hind contacts.
+      const p = sample.pose
+      const [fl, fr, rl, rr] =
+        dyaw > 0 ? ['hand_l', 'hand_r', 'foot_r', 'foot_l'] : ['hand_r', 'hand_l', 'foot_l', 'foot_r']
+      const { foot_l, hand_r, foot_r, hand_l } = p
+      p[fl] = foot_l
+      p[fr] = foot_r
+      p[rl] = hand_r
+      p[rr] = hand_l
+    }
     const k = 1 - Math.exp(-dt * 9)
     time += dt
     rest = approach(rest, !cancel && !motion && posture === 'rest' ? 1 : 0, 1 - Math.exp(-dt * 4))

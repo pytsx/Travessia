@@ -1,5 +1,7 @@
 # Travessia · Locomoção animal
 
+Para comparar a virada da #205, o defeito em `c00cf47` e a correção na mesma trajetória, abra [Giro A/B/C](GIRO.md).
+
 Laboratório opcional, sem registro nos jogos ou no build compartilhado. A câmera permanece fixa. A raposa à esquerda usa o código integrado da [#205](https://github.com/pytsx/Travessia/pull/205). À direita, alterne entre a raposa leve e o cão de montanha. As duas apresentações recebem exatamente o mesmo movimento resolvido por uma cápsula Rapier. Compare primeiro raposa com raposa para isolar a mudança de algoritmo. O cão testa a mesma capacidade com novas proporções.
 
 ## Reprodução

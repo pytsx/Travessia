@@ -70,7 +70,7 @@ for (const [label, recipe, profile] of [
           s.cycles,
           i *
             dt *
-            (dyaw ? (radius * Math.abs(dyaw)) / profile.timing.turnStride : Math.hypot(vx, vz) / stride),
+            (dyaw ? (radius * Math.abs(dyaw)) / (0.65 * recipe.gaits.walk.stride) : Math.hypot(vx, vz) / stride),
         )
         assert.equal(s.outsideEnvelope, false)
         const row = s.legs.map((l) => ({ p: xyz(l.paw), down: l.planted }))

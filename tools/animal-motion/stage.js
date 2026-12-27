@@ -86,13 +86,13 @@ function pane(session, animal, index) {
   }
 }
 
-export function stage(canvas) {
+export function stage(canvas, count = 2) {
   const display = new Display(canvas, { fov: 31, far: 22 })
   display.adapt = () => 1
   const { gl, cam } = display
   const w = __TEST__ ? 544 : 736,
     h = (w * 5) / 8
-  gl.setDrawingBufferSize(w * 2, h, 1)
+  gl.setDrawingBufferSize(w * count, h, 1)
   gl.shadowMap.enabled = true
   cam.aspect = w / h
   cam.position.set(-5.14, 1.56, 1.21)
@@ -106,7 +106,7 @@ export function stage(canvas) {
   return {
     bind(session, name) {
       clear()
-      panes = [pane(session, 'fox', 0), pane(session, name, 1)]
+      panes = session.views.map((_, i) => pane(session, count === 2 && !i ? 'fox' : name, i))
     },
     draw(feet) {
       let calls = 0
