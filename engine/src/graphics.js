@@ -26,6 +26,7 @@ export * from './vegetation.js'
 export { attachCutoutAOConfidence } from './cutout-ao.js'
 export * from './meshes.js'
 export * from './sky.js'
+export {defineCloudProfile,sampleCloudProfile,defineStormAppearance,sampleStormAppearance,defineRainFogDensity,sampleRainFogDensity} from './cloud-profile.js'
 export * from './atmosphere-visibility.js'
 export * from './atmosphere-runtime.js'
 export { daylight } from './daylight.js'
@@ -213,16 +214,18 @@ export class Display {
         this.scale = next
         if (!this.post) this.resize()
       }
-      const now=performance.now()
-      const optical=this.optics.update(Math.max(0,(now-this.opticalTime)*.001),{...this.opticalPrefs,quality:this.quality})
-      this.opticalTime=now
+      // Direct rendering has no HDR optics. Preserve its minimal renderer
+      // contract and do not run gaze/ramp work when the feature is absent.
       const targetSource=this.opticalTargets
       this.opticalTargets=null
-      const semantic=this.post&&optical.enabled&&optical.aperture>0&&targetSource
-        ?this.opticalTargetResolver.sample(camera,targetSource.targets,now*.001,{clearSegment:targetSource.visibility})
-        :null
-      if(!targetSource)this.opticalTargetResolver.reset()
-      if (this.post)
+      if (this.post) {
+        const now=performance.now()
+        const optical=this.optics.update(Math.max(0,(now-this.opticalTime)*.001),{...this.opticalPrefs,quality:this.quality})
+        this.opticalTime=now
+        const semantic=optical.enabled&&optical.aperture>0&&targetSource
+          ?this.opticalTargetResolver.sample(camera,targetSource.targets,now*.001,{clearSegment:targetSource.visibility})
+          :null
+        if(!targetSource)this.opticalTargetResolver.reset()
         return this.post.present(
           this.gl,
           scene,
@@ -236,6 +239,7 @@ export class Display {
           this.opticalPrefs.paused,
           semantic,
         )
+      }
       renderWorld(scene, this.gl, camera, this.quality)
       if (overlay) {
         this.gl.clearDepth()

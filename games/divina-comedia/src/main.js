@@ -901,7 +901,7 @@ async function begin(data) {
     game?.disposeMotion()
     game = null
     monitor.reset('divina-comedia')
-    game = new Game(data, dispatch, { physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1', stormHazard: __TEST__ && new URLSearchParams(location.search).get('storm-hazard')==='1' })
+    game = new Game(data, dispatch, { physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1' })
     game.save()
     await buildLevel()
   } catch (e) {
