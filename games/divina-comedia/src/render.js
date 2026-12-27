@@ -132,7 +132,9 @@ export class View {
   }
   sparks(data) {
     if (data.kind === 'blood' && !this.settings.motion) return
-    this.magic.sparks(this.game.field, data)
+    // Accepted semantic contact selects the existing world-space target.
+    // Legacy direct presentation events still use their authored position.
+    this.magic.sparks(this.game.field, data.contact ? {...data,at:data.contact.target} : data)
   }
   burst(p) {
     this.magic.burst(p)

@@ -165,6 +165,37 @@ test('Apoio exige normal de contato para cima; teto não libera impulso manual',
   }
 })
 
+test('same registered projectile contact reports dynamic, static and terrain once without fabricated health or edited transforms',()=>{
+  for(const scenario of ['ball','wall','terrain']){
+    const entities=scenario==='ball'?[object(1,'ball',{y:2})]:
+      scenario==='wall'?[object(1,'block',{x:-1}),object(2,'ball',{x:1})]:[]
+    const world=validate({...blank(),entities}),authored=structuredClone(world)
+    const sim=simulate(world,makeWorld(world))
+    try{
+      settle(sim,60)
+      const before=sim.positions()
+      assert.throws(()=>sim.fire({x:0,y:1,z:0},{x:2,y:0,z:0},250,0),/Projétil inválido/)
+      assert.equal(sim.shots.length,0)
+      sim.fire(scenario==='terrain'?{x:-3,y:1,z:0}:{x:-3,y:.5,z:0},
+        scenario==='terrain'?{x:0,y:-1,z:0}:{x:1,y:0,z:0},250,0)
+      sim.step(1/60)
+      assert.equal(sim.stats.hits,1)
+      assert.equal(sim.stats.lastHit,{ball:'Esfera física #1',wall:'Bloco #1',terrain:'Terreno'}[scenario])
+      assert.equal(sim.shots.length,0)
+      assert.equal(sim.impacts.length,1)
+      assert.equal(sim.impacts[0].life,.24)
+      settle(sim,60)
+      assert.equal(sim.stats.hits,1);assert.equal(sim.impacts.length,0)
+      if(scenario==='ball')assert(sim.positions()[0].x>before[0].x+1)
+      if(scenario==='wall'){
+        assert.equal(sim.positions()[0].x,-1)
+        assert.ok(Math.abs(sim.positions()[1].x-before[1].x)<.01)
+      }
+      assert.deepEqual(world,authored)
+    }finally{sim.dispose()}
+  }
+})
+
 test('Studio only accepts an explicit optional vegetation wind flag on imported GLB entities',()=>{
  const original=object(1,'glb',{asset:'glb-1'})
  assert.equal(validate({...blank(),entities:[original]}).entities[0].wind,undefined)
