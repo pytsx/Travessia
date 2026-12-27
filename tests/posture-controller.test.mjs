@@ -18,3 +18,10 @@ test('periodic damage only after accepted hit, spaced, bounded, refresh not stac
  const ticks=[],p={hp:100},s={};const effects=periodicEffects({poison:{interval:1,duration:3,amount:2}},{apply:e=>{ticks.push(e.time);e.target.hp-=e.amount}});
  assert.equal(effects.start('poison',p,s,0),false);effects.tick(1);assert.deepEqual(ticks,[]);assert.equal(effects.start('poison',p,s,1,{acceptedDamage:true}),true);effects.tick(1.5);assert.equal(p.hp,100);effects.tick(2);assert.equal(p.hp,98);effects.start('poison',p,s,2.2,{acceptedDamage:true});effects.tick(3.2);effects.tick(5.2);assert.deepEqual(ticks,[2,3.2,4.2,5.2]);assert.equal(p.hp,92);assert.equal(effects.active(p,'poison'),false);effects.start('poison',p,s,6,{acceptedDamage:true});p.hp=0;effects.tick(7);assert.equal(ticks.length,4)
 })
+
+test('optional posture casting starts only after cooldown and visible tracking; attack has priority, one release, interrupted rise has partial return',()=>{
+ const ability={riseSeconds:.68,castSeconds:.8,castMarker:.44,returnSeconds:.67,cooldown:12,firstDelay:3.5},make=()=>postureController({...profile,ability}),begin=c=>{c.update(0,a,near,opts);c.update(.21,a,near,opts);assert.equal(c.update(3.49,a,near,{...opts,canCast:true}).state,'chase');assert.equal(c.update(3.51,a,near,{...opts,canCast:true}).state,'rise')}
+ const c=make();begin(c);assert.equal(c.update(4.20,a,near,opts).state,'cast');assert.equal(c.update(4.63,a,near,opts).marker,null);assert.equal(c.update(4.65,a,near,opts).marker.kind,'cast');assert.equal(c.update(4.72,a,near,opts).marker,null);assert.equal(c.update(5.01,a,near,opts).state,'return');assert.equal(c.update(5.69,a,near,{...opts,canCast:true}).state,'chase');assert.equal(c.update(6,a,near,{...opts,canCast:true}).state,'chase')
+ const d=make();begin(d);const cancelled=d.update(3.75,a,near,{...opts,interrupted:true});assert.equal(cancelled.state,'return');assert.ok(cancelled.returnFrom>.3&&cancelled.returnFrom<.4);assert.equal(d.update(4,a,near,opts).marker,null)
+ const e=make();e.update(0,a,near,opts);e.update(.21,a,near,opts);assert.equal(e.update(3.51,a,near,{...opts,canAttack:true,canCast:true}).state,'attack')
+})

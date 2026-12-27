@@ -31,4 +31,6 @@ export * from './timed-sequence.js'
 export * from './posture-controller.js'
 export * from './periodic-effects.js'
 
-export {createQuadrupedPresentation,quadrupedGait} from "./quadruped-presentation.js"
+export {createQuadrupedPresentation,quadrupedGait,extendedCreatureProfile} from "./quadruped-presentation.js"
+export {proportionHumanoid,creatureArmProportion} from "./humanoid-proportion.js"
+export {createQuadrupedRisePresentation} from "./quadruped-rise-presentation.js"

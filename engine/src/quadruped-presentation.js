@@ -6,24 +6,60 @@ const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x)}
 const slots=['hand_l','foot_r','hand_r','foot_l']
 const modes=new Set(['walk','gallop','lunge','recover','seated','patrol','alert','chase','attack'])
-const defaults=Object.freeze({walkStride:.31,gallopStride:.92,walkStance:.76,gallopStance:.25,walkLift:.095,gallopLift:.17,hipHeight:.535,hipPitch:.77,frontBase:.59,rearBase:.115,frontWidth:.23,rearWidth:.17})
+const defaults=Object.freeze({walkStride:.31,gallopStride:.92,walkStance:.76,gallopStance:.25,walkLift:.095,gallopLift:.17,hipHeight:.535,hipPitch:.77,frontBase:.59,rearBase:.115,frontWidth:.23,rearWidth:.17,spineA:.94,spineB:1.82,spineC:2.34,neck:.95,head:.18,hipTravel:.032,hipWave:.022,arcWave:.075,stretch:.045,gallopLead:.06})
+// The creature rest variant has longer arms and an open, extended stance.
+export const extendedCreatureProfile=Object.freeze({...defaults,walkStride:.5,walkPairLead:.035,gallopStride:1.45,walkStance:.73,gallopStance:.29,gallopFrontStance:.38,gallopRearBase:.20,gallopFrontPhase:.45,gallopDiagonalLead:.45,gallopHopHeight:.10,gallopFrontBase:.87,gallopLiftPower:1.45,rearSwingTrail:.24,rearSwingReach:.16,walkLift:.10,gallopLift:.21,hipHeight:.665,hipPitch:1.12,frontBase:.93,rearBase:-.22,frontWidth:.22,rearWidth:.15,spineA:1.36,spineB:1.68,spineC:1.98,neck:.92,head:.10,hipTravel:.075,hipWave:.04,arcWave:.10,stretch:.12,gallopLead:.16})
 // Original distance-authored gait. No captured motion, trained model, actor
 // rule, AI or simulation decision. All dimensions are native model metres.
 export function quadrupedGait(distance,mode='walk',profile={}){
  const p={...defaults,...profile},g=mode==='gallop',stride=g?p.gallopStride:p.walkStride,stance=g?p.gallopStance:p.walkStance
- const offset=g?{foot_l:0,foot_r:.06,hand_l:.50,hand_r:.56}:Object.fromEntries(slots.map((s,i)=>[s,i*.25]))
+ const frontStance=g?(p.gallopFrontStance??stance):stance
+ // Stagger left/right touchdown independently; the extended profile keeps
+ // short true aerial intervals without synchronized hand reaches.
+ // The extended creature patrol walks in diagonal pairs instead of gallop.
+ const frontPhase=p.gallopFrontPhase??.50
+ // Chase has the optional asymmetric diagonal cadence: right palm,
+ // left hind, left palm, right hind. Unlike the paired patrol, the
+ // diagonal hind lands after a real unsupported interval, not in unison.
+ const diagonal=p.gallopDiagonalLead
+ const offset=g?(diagonal==null?{foot_l:0,foot_r:p.gallopLead,hand_l:frontPhase,hand_r:frontPhase+p.gallopLead}:{hand_r:0,foot_l:1-diagonal,hand_l:.50,foot_r:.50-diagonal}):(p.walkPairLead==null?Object.fromEntries(slots.map((s,i)=>[s,i*.25])):{hand_l:0,foot_r:p.walkPairLead,hand_r:.50,foot_l:.50+p.walkPairLead})
  const pose=Object.fromEntries(slots.map(name=>{
-   const front=name.startsWith('hand'),side=name.endsWith('_l')?1:-1,cycle=distance/stride+offset[name],k=Math.floor(cycle),phase=cycle-k,planted=phase<=stance
-   const swing=planted?0:(phase-stance)/(1-stance)
-   return[name,{x:side*(front?p.frontWidth:p.rearWidth),z:(front?p.frontBase+(g?.03:0):p.rearBase+(g?.02:0))+(k-offset[name]+smooth(swing))*stride-distance,lift:planted?0:(g?p.gallopLift:p.walkLift)*Math.sin(Math.PI*swing)**2,planted}]
+   const front=name.startsWith('hand'),side=name.endsWith('_l')?1:-1,cycle=distance/stride+offset[name],k=Math.floor(cycle),phase=cycle-k,dwell=front?frontStance:stance,planted=phase<=dwell
+   // The anterior support catches body weight longer. The world anchor
+   // remains fixed during the entire plant window, with a free swing after.
+   const swing=planted?0:(phase-dwell)/(1-dwell)
+   // Independent gallop hind landing can tuck below the torso; a free
+   // hind swing trails at toe-off, transfers forward and retracts to the
+   // next plant. The added curve is zero at each contact boundary.
+   const base=front?(g?(p.gallopFrontBase??p.frontBase)+.03:p.frontBase):g?(p.gallopRearBase??p.rearBase+.02):p.rearBase
+   const trail=g&&!front&&!planted?Math.sin(Math.PI*swing)*((p.rearSwingReach??0)*swing*swing-(p.rearSwingTrail??0)*(1-swing)*(1-swing)):0
+   return[name,{x:side*(front?p.frontWidth:p.rearWidth),z:base+(k-offset[name]+smooth(swing))*stride-distance+trail,lift:planted?0:(g?p.gallopLift:p.walkLift)*Math.sin(Math.PI*swing)**(g?(p.gallopLiftPower??2):2),planted}]
  }))
  const phase=((distance/stride)%1+1)%1,flight=Object.values(pose).every(c=>!c.planted)
- const f=phase>=.25&&phase<=.44?(phase-.25)/.19:phase>=.75&&phase<=.94?(phase-.75)/.19:0
+ // Aerial phase is derived from the actual four independent support
+ // windows. The nearest previous release and next touchdown bound a
+ // smooth visual hop; no wall clock or simulation root motion.
+ let f=0
+ if(g&&flight){
+   let since=Infinity,until=Infinity
+   for(const k of slots){const q=(phase+offset[k])%1,dwell=k.startsWith('hand')?frontStance:stance;since=Math.min(since,q-dwell);until=Math.min(until,1-q)}
+   f=clamp(since/Math.max(1e-6,since+until))
+ }
  return {pose,phase,flight,hop:g&&flight?Math.sin(Math.PI*f)**2:0}
 }
 function validateProfile(p){
- for(const k of Object.keys(defaults))if(!Number.isFinite(p[k])||p[k]<=0||p[k]>2)throw new RangeError('Invalid quadruped '+k)
+ for(const k of Object.keys(defaults))if(!Number.isFinite(p[k])||(k==='rearBase'?Math.abs(p[k])>1:p[k]<=0||p[k]>2.5))throw new RangeError('Invalid quadruped '+k)
  for(const k of ['walkStance','gallopStance'])if(p[k]>=1)throw new RangeError('Invalid quadruped '+k)
+ if(p.walkPairLead!=null&&(!Number.isFinite(p.walkPairLead)||p.walkPairLead<0||p.walkPairLead>.1||p.walkStance<.5+p.walkPairLead))throw new RangeError('Invalid diagonal walk support')
+ if(p.gallopDiagonalLead!=null&&(!Number.isFinite(p.gallopDiagonalLead)||p.gallopDiagonalLead<= (p.gallopFrontStance??p.gallopStance)||p.gallopDiagonalLead>=.50))throw new RangeError('Invalid alternating gallop diagonal lead')
+ if(p.gallopFrontPhase!=null&&(!Number.isFinite(p.gallopFrontPhase)||p.gallopFrontPhase<=.3||p.gallopFrontPhase>=.7))throw new RangeError('Invalid gallop front phase')
+ if(p.gallopHopHeight!=null&&(!Number.isFinite(p.gallopHopHeight)||p.gallopHopHeight<0||p.gallopHopHeight>.2))throw new RangeError('Invalid visual hop height')
+ if(p.gallopFrontBase!=null&&(!Number.isFinite(p.gallopFrontBase)||p.gallopFrontBase<=0||p.gallopFrontBase>2))throw new RangeError('Invalid gallop front placement')
+ if(p.gallopLiftPower!=null&&(!Number.isFinite(p.gallopLiftPower)||p.gallopLiftPower<1||p.gallopLiftPower>3))throw new RangeError('Invalid gallop lift curve')
+ if(p.gallopRearBase!=null&&(!Number.isFinite(p.gallopRearBase)||Math.abs(p.gallopRearBase)>1))throw new RangeError('Invalid gallop hind placement')
+ for(const k of ['rearSwingTrail','rearSwingReach'])if(p[k]!=null&&(!Number.isFinite(p[k])||p[k]<0||p[k]>.5))throw new RangeError('Invalid hind swing '+k)
+ if(p.gallopFrontStance!=null&&(!Number.isFinite(p.gallopFrontStance)||p.gallopFrontStance<=0||p.gallopFrontStance>=1-p.gallopLead))throw new RangeError('Invalid front gallop support')
+ if(p.gallopLead>=.5-p.gallopStance)throw new RangeError('Invalid gallop phase separation')
 }
 function skinSubsets(mesh){
  const wt=mesh.geometry.getAttribute('skinWeight'),ids=mesh.geometry.getAttribute('skinIndex')
@@ -186,10 +222,10 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
   // wall clock. The hind pair drives the stride; the front pair catches it.
   // Longitudinal stretch is pose-only, not bone scale or simulation motion.
   const transfer=active?(family==='gallop'?1:.35)*Math.cos((g.phase-.61)*Math.PI*2):0
-  const arch=g.flight?.075+.06*g.hop:0
+  const arch=g.flight?p.arcWave+.06*g.hop:0
   root.quaternion.copy(rootPose.quaternion).multiply(tilt(p.hipPitch+.045*transfer));root.updateMatrixWorld(true)
-  setHip(p.hipHeight+.060*g.hop+.022*transfer-.045*attack-.055*prepare,.032*transfer+.125*attack+.035*prepare)
-  for(const [n,a] of [['spine_01',.94-arch*.5+.025*transfer],['spine_02',1.82-arch+.035*transfer],['spine_03',2.34-arch+.045*transfer],['neck_01',.95+.12*prepare+.055*transfer],['Head',.18+.22*attack+.18*prepare+.035*transfer]])
+  setHip(p.hipHeight+(p.gallopHopHeight??.060)*g.hop+p.hipWave*transfer-.045*attack-.055*prepare,p.hipTravel*transfer+.125*attack+.035*prepare)
+  for(const [n,a] of [['spine_01',p.spineA-arch*.5+p.stretch*(.025/.045)*transfer],['spine_02',p.spineB-arch+p.stretch*(.035/.045)*transfer],['spine_03',p.spineC-arch+p.stretch*transfer],['neck_01',p.neck+.12*prepare+.055*transfer],['Head',p.head+.22*attack+.18*prepare+.035*transfer]])
    setWorld(n,parentQ.clone().multiply(tilt(a)).multiply(bind[n]))
   const result={}
   for(const name of slots){

@@ -1,5 +1,5 @@
 import { effigy } from './efigies.js'
-import { followHeading,posturePresentation,createQuadrupedPresentation } from '@travessia/engine'
+import { followHeading,posturePresentation,createQuadrupedPresentation,extendedCreatureProfile,proportionHumanoid,creatureArmProportion,createQuadrupedRisePresentation } from '@travessia/engine'
 import { humanRig,bodyMesh,clipMixer } from '@travessia/engine/humans'
 import { pilgrimSword } from './ourivesaria.js'
 import { outfit } from './corpo.js'
@@ -279,18 +279,26 @@ function humanoid(a, root, m, region) {
 // Native original humanoid creature, shared by the four selected archetypes.
 function creatureModel(a,parent,m,field) {
   parent.name=m.kind
-  const source=a.tex.actors.man,rig=humanRig(parent,source)
+  const source=proportionHumanoid(a.tex.actors.man,creatureArmProportion),rig=humanRig(parent,source)
   const palette={'onça':['#555866','#2e3038','#e6a24c'],'leão':['#635449','#332d2b','#e8bd68'],'loba':['#4f626d','#303b46','#a7d2d9'],'Fome da Loba':['#424a52','#241e20','#ff8b35']}[m.kind]
   const skinColor=new T.Color(palette[0]),cloth=new T.Color(palette[1])
   const mesh=bodyMesh(rig.root,rig.skeleton,source,{fullHead:true,color:(x,y,z)=>y>1.35||Math.abs(x)>.46||y<.11?skinColor:cloth})
   for(const eye of source.eyes){const socket=rig.mount('Head',...eye);a.mesh(socket,'small','!'+palette[2],0,0,.004,.029,.012,.018)}
   const seatedClip=a.tex.actors.clips['sit-idle'],seatedMixer=seatedClip?clipMixer(rig.root,{'sit-idle':seatedClip}):null
-  const native=createQuadrupedPresentation({rig,mesh,floor:(x,z)=>ground(field,x,z)+(m.support||0)+(m.deck||0),sampleSeated:seatedMixer?()=>seatedMixer.pose({'sit-idle':1},0,null,{'sit-idle':seatedClip.duration*.25}):undefined})
-  let last=0,lastId=null,lastState=null,entered=0
-  const presentation=posturePresentation({create:()=>({sample:frame=>{const result=native.apply({...frame,progress:frame.progress??0});parent.userData.creatureContacts=result},dispose:()=>native.dispose()})},rig)
+  const floor=(x,z)=>ground(field,x,z)+(m.support||0)+(m.deck||0)
+  const native=createQuadrupedPresentation({rig,mesh,floor,profile:extendedCreatureProfile,sampleSeated:seatedMixer?()=>seatedMixer.pose({'sit-idle':1},0,null,{'sit-idle':seatedClip.duration*.25}):undefined})
+  let last=0,lastId=null,lastState=null,entered=0,wasRise=false
+  const upright=createQuadrupedRisePresentation({rig,mesh,floor,quadruped:native,clips:a.tex.actors.clips})
+  const presentation=posturePresentation({create:()=>({sample:frame=>{
+    const rising=['rise','cast','return'].includes(frame.state)
+    if(!rising&&wasRise)upright.reset()
+    let result=rising?upright.apply({...frame,progress:frame.progress??0,marker:frame.actionMarker??.5}):native.apply({...frame,progress:frame.progress??0})
+    if(!result.available)result=native.apply({state:'patrol',distance:frame.distance,speed:0,progress:0})
+    wasRise=rising;parent.userData.creatureContacts=result
+  },dispose:()=>{upright.dispose();native.dispose()}})},rig)
   const animate=t=>{
     const dt=Math.max(0,Math.min(.12,t-last));last=t
-    if(m.id!==lastId){native.reset();lastState=null;lastId=m.id}
+    if(m.id!==lastId){upright.reset();native.reset();lastState=null;lastId=m.id;wasRise=false}
     // The existing Guardian owns telegraphs, hits, dash and stages; only its
     // presentation maps that authoritative state onto the new body.
     let frame=m.postureFrame
@@ -373,7 +381,9 @@ export function model(scene, a, m, i) {
     if(m.creatureVisualKey)root.updateMatrixWorld(true)
     const step = Math.sin(m.cycle) * Math.min(0.55, m.moving * 0.21)
     animate(t, Math.sin(PI * clamp(m.swing / 0.48, 0, 1)), step, speaking, talking, !full)
-    if (signal) signal.visible = m.wind > 0 || m.hurt > 0 || !!(m.creatureVisualKey && m.duel?.cast)
+    // The new upright cast is telegraphed by its pose, not a body-sized
+    // red aura. Preserve normal bite, damage and all other enemy cues.
+    if (signal) signal.visible = (m.wind > 0 && !['rise','cast','return'].includes(m.postureFrame?.state)) || m.hurt > 0 || !!(m.creatureVisualKey && m.duel?.cast)
     frost.visible = m.stun > 0
   }
   run.viewmodel = animate.viewmodel
