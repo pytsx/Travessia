@@ -67,7 +67,7 @@ both indices only. The game configures the external phase, target orientation
 and activation window. It is not a playable power or a claim of combat effect.
 No product import or default activation exists.
 
-## Real hand-to-hand contact remains unresolved
+## Baseline 1.0 and original laboratory
 
 The current palm solver constrains wrists and elbow anatomy. It cannot ensure
 finger collision/contact, especially when interlacing. With opposed palm
@@ -80,7 +80,7 @@ projections for vertices dominated by hand/digit bones. This is a sufficient
 separation witness for those vertices, not a mesh-wide collision guarantee.
 No assertion of actual palm contact, clasp, or interlacing.
 
-Next: calibrate per-rig palm and finger surface proxies from authored bind
+For arbitrary targets, calibrate per-rig palm and finger surface proxies from authored bind
 geometry, use a short deterministic joint-limited contact projection over the
 existing FK/IK chain, evaluate contact error and capsule/mesh intersections,
 and require actual paired 1P/3P review before approving any grasp/clasp.
@@ -105,3 +105,116 @@ of the game builds. Open it locally in Chrome; choose the generic left/right
 catalog or game-owned Divina example, man/woman, play/pause or scrub the action
 phase. It renders the two native rigs side by side. No network or save/game
 state is required, and the demo is not bundled into a production game.
+
+## Native profile and tracks (opt-in)
+
+The original catalog remains at 1.0.0. Use `createNativeHandCatalog('man'|'woman')`
+from `@travessia/engine/hand-poses` with the matching native body and the
+terrestrial clips returned by `actors()`. The aquatic-only asset set lacks
+these tracks. No game is opted in. No files, clips or licences were added
+to the asset collection.
+
+Audit of the native UAL1 tracks found an idle fist, partial release in
+prepare, a straighter index in talk, and different release times on the two
+sides of prepare. A sample may specify `fromSide:'r'` to reuse that side
+reflected in the symmetric local digit frames. Raw quaternion overrides
+cannot request reflection. New entries include extend/curl for each digit,
+pinch (thumb and index only), fist, open, close, grab, release, palm-up,
+palm-down, wrist-only present/turn, and raise-indices. Suffix unilateral
+names with -l or -r. Combine equal masks in a sequence and different masks
+in separate tracks. A masked gesture only controls the named joints.
+
+```js
+const catalog = createNativeHandCatalog('woman')
+const config = { speed: 1, amplitude: 1, tracks: [
+  { id:'arm', priority:0, fadeIn:.28, fadeOut:.3,
+    segments:[{gesture:'present-r',duration:2}] },
+  { id:'shape', priority:1, fadeIn:.2, fadeOut:.2, segments:[
+    {gesture:'grab-r',duration:.8},
+    {gesture:'release-r',duration:1,transition:.2},
+  ] },
+  { id:'detail', priority:2, offset:.4, fadeIn:.25, fadeOut:.2,
+    segments:[{gesture:'extend-index-r',duration:1}] },
+] }
+const plan = createHandPerformance(rig.bones, clips, catalog, config)
+// After restoring the native mixer, with the same host time for both views.
+plan.sample(elapsedSeconds, { occupied:['l'], cancelAt:null, release:.18 })
+```
+
+Offsets, fades, durations and transitions are in seconds at speed 1.
+Speed .1–4 scales the entire score. Global amplitude and per-track
+amplitude (0–1) multiply the envelopes. Zero fades intentionally hold the
+endpoint for inspection. Use nonzero fades for live action entry/exit.
+On cancellation supply a fixed `cancelAt` in host seconds on subsequent
+samples. The sampled phase freezes there and returns smoothly to the
+fresh mixer pose over `release` real seconds. Seek is stateless. The host
+routes events from `plan.markers` (track, namespaced name, time) for the
+accepted interval only, excluding cancelled events. No automatic dispatch.
+
+A per-joint reference may add `adjust:{flex:-.06,roll:.02,spread:.04}`
+in local radians, relative to the named sample. Negative flex extends.
+Read `handJointLimits('index-1')` for absolute per-axis bounds. Spread
+is proximal only. The combined offset is capped at .19 radians and cannot
+be combined with raw rotation. These are conservative editing limits,
+not a simulation of tendons. Arbitrary combinations still need review.
+Run `node --test tests/hand-performance.test.mjs` for both bodies, smooth
+cancellation and joint ownership. For each side at 61 pinch phases the
+test finds a separating plane between index- and thumb-dominated vertices
+and checks a nearest distal vertex pair within 4 mm at hold. This is
+visual approximation, not a contact event or a physics constraint.
+
+## Paired presentation, native profile 2.1
+
+The 2.1 profile adds bring-together, move-apart, join-palms, separate-palms,
+touch-indices, cross-indices, interlace, disentangle and lift-woven-indices.
+The idle mixer is the reference for the two native bodies. Positive and
+negative X values are targets for the existing palm-offset IK, **not**
+wrist centres. The flat pose reuses roll, sit-enter and sit-exit samples.
+The weave uses the splay from cast, staggered rows and a partial crossing
+of the index, middle and ring fingers. The little fingers stay outside.
+The raised variant changes only the two index chains.
+
+```js
+const tracks = [
+  { id:'weave', priority:0, segments:[
+    {gesture:'interlace', duration:1.1},
+    {gesture:'disentangle', transition:1.3, duration:1.1},
+  ] },
+  { id:'lift', priority:1, offset:1.1, fadeOut:.36,
+    segments:[{gesture:'lift-woven-indices',duration:1.3}] },
+]
+const score = createHandPerformance(rig.bones, clips, catalog, {tracks})
+```
+
+At full weight both arms must be free. The host must gate the pair when a
+slot is occupied or another action owns an arm. Use the paired reverse or
+separate before moving to unrelated wrist targets. A marker identifies a
+pose, never permission for an effect or proof of physical contact. Changing
+the underlying pose, profile, mask, amplitude, arm length, time envelope or
+target can break the calibrated clearance. These poses are reviewed against
+the bundled geometry, not a general mesh collision solver.
+
+`node --test tests/hand-pairs.test.mjs` samples 61 phases on each native
+body in both views. It checks a positive left/right gap with a pair of
+palm or index vertices less than 3 mm apart at hold, fingertip order,
+index-only override, wrist bounds and frame continuity. In overlap it
+checks both sets of edges against the opposing triangles, excluding
+mixed-boundary faces outside the hand-dominant region. The test does
+not certify coplanar faces, unsampled times or arbitrary compositions.
+
+### Same-hand clearance (2.1.1)
+
+The original idle fist intersected thumb/index, thumb/middle and
+ring/little finger surfaces on the native meshes. The opt-in profile now
+uses the early closing sample of prepare, a sit-exit thumb, a small
+proximal adjustment on the little finger, and an independent thumb for
+the broader grip. Only the new profile rebinds the names point and grasp.
+A caller using standardHandCatalog continues to receive the 1.0 samples.
+For isolated index flexion, Studio frames the unmasked digits with the
+flat pose. The finger gesture itself never modifies them.
+
+The paired test now also checks triangles dominated by distinct digits
+of the **same** hand on both bodies for every default Studio preset. It
+samples endpoints for fixed shapes and 21 phases for the changing finger
+poses. This does not cover every interpolation between arbitrary user
+presets. Recheck the intended mixer pose and layer stack on the target rig.

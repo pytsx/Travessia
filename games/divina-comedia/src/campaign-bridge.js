@@ -1,8 +1,9 @@
+import { retainedPresentationResources } from '@travessia/engine'
 // Shared campaign connection adapter. The native world uses a stable coordinate frame;
 // the renderer changes regional origins only inside the fully mist-covered span.
 import * as T from '@travessia/engine/three'
 import {characterWorld} from '@travessia/engine/character-controller'
-import {continuousScenes,sceneTaskQueue} from '@travessia/engine/scene-transition'
+import {sceneTransitionSession,sceneTaskQueue} from '@travessia/engine/scene-transition'
 import {indexObstacles,monitor} from '@travessia/engine'
 import {signalNpc} from './npc-memory.js'
 import {instance,dispose,disposeSteps} from '@travessia/engine/graphics'
@@ -12,7 +13,7 @@ import {makeLevelSteps} from './cenarios.js'
 import {pieces} from './bridge-prototype.js'
 import {bridgeTerrainMesh,campaignLinkFor} from './campaign-bridge-layout.js'
 
-import {planCampaignLinkSteps,adoptCampaignLink,campaignEntryAllowed,campaignFarewellApproach,campaignFarewellPending,campaignEntranceSolids} from './campaign-bridge-state.js'
+import {readCampaignLink as readSavedCampaignLink,planCampaignLinkSteps,adoptCampaignLink,campaignEntryAllowed,campaignFarewellApproach,campaignFarewellPending,campaignEntranceSolids} from './campaign-bridge-state.js'
 import {regions} from './mundo.js'
 export {prepareCampaignLink,prepareCampaignLinkSteps,readCampaignLink,completeCampaignFarewell,prepareFirstLink,readFirstLink} from './campaign-bridge-state.js'
 const ease=t=>T.MathUtils.smoothstep(t,0,1)
@@ -40,10 +41,15 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   // Stage the actual destination while the current regional scene is resident.
   // Its animation closure reads the staged chapter until activation.
   const targetScene=new T.Scene(), targetArt=new Art(view.tex)
-  let committed=false
+  let retiring=false
+  const session=sceneTransitionSession({id:link.id,
+    readCheckpoint:()=>readSavedCampaignLink(g.data),
+    writeCheckpoint:value=>{g.data.connection=value},
+    rollback(reason){if(reason!=='disposed'){view.builtField=null;if(handedOff&&!retiring)api.dispose()}}
+  })
   try {
   const staging=new Proxy(next,{get(o,k){
-    if(committed)return Reflect.get(g,k,g)
+    if(session.committed)return Reflect.get(g,k,g)
     if(k==='climate')return g.climate
     return Reflect.get(o,k,o)
   }})
@@ -85,12 +91,12 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     // Corridor and next chapter never battle concurrently. Existing reserve
     // capacity can be reused; only add actual deficits for this link's kinds.
     const counts=new Map()
-    for(const e of link.encounter){const n=(counts.get(e.kind)||0)+1;counts.set(e.kind,n);if(view.cast.slots.filter(s=>s.pose.kind===e.kind).length<n){const slot=view.cast.create(g.enemy(e.kind,0,0,e.id));slot.actor=null}}
+    for(const e of link.encounter){const n=(counts.get(e.kind)||0)+1;counts.set(e.kind,n);if(view.cast.slots.filter(s=>s.pose.kind===e.kind).length<n){view.cast.create(g.enemy(e.kind,0,0,e.id),false)}}
     reserved=[];for(const friend of stagedFriends){reserved.push(view.cast.create(friend));yield}
     byLink.set(link.id,reserved)
     if(!prepared.progressive)stage('aquecer atores',()=>view.cast.warm(view.display))
     else yield* view.cast.warmPrograms(view.display,original.scene)
-  }else reserved.forEach((slot,i)=>{slot.actor=stagedFriends[i]})
+  }else reserved.forEach((slot,i)=>{view.cast.pool.rebind(slot,stagedFriends[i])})
   // CPU-stage the next world. Do not prime an entire second reflective
   // renderer alongside the active region (measured software GPU memory crash).
   const bridgeRoot=stagingBridgeRoot=new T.Group();bridgeRoot.name='Ponte entre os reinos'
@@ -123,7 +129,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   const bridgeLamps=[new T.PointLight(0xffa64c,0,10,1.7),new T.PointLight(0xffa64c,0,10,1.7)];bridgeRoot.add(...bridgeLamps)
   const gateArt=bridgeArt.mesh(bridgeRoot,'box',bridgeArt.mat('#39383c'),gp.x,gp.y+2,gp.z,gateStation.width,4,.42);gateArt.rotation.y=gate.yaw
   // The local render frame rebases across the same global physical ribbon.
-  let origin=0, active=false, world=null, stream=null, checkpoint=null, monsters=[], progress=0, currentScene=original.scene
+  let origin=0, world=null, stream=null, checkpoint=null, monsters=[], progress=0, currentScene=original.scene
   const events=[]
   const sourceClimate=g.climate,arrivalClimate=next.climate
   let bridgeStart=0,bridgeElapsed=0,climateBlend=0
@@ -172,8 +178,8 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   const loaded=new Set(),activeChunks=new Map(),spawned=new Set()
   let allBridge=[...values.values()]
   function moveScene(nextOrigin){
-    if(origin===nextOrigin)return
-    const offset=origin-nextOrigin, old=currentScene
+    return session.rebase({x:0,y:0,z:nextOrigin},change=>{
+    const offset=change.offset.z, old=currentScene
     currentScene=nextOrigin?targetScene:original.scene
     // Move only live render actors/VFX into the new render stage. Regional
     // sky, reflections, lights and scenery stay registered in their scene.
@@ -200,6 +206,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     g.field=layout.fieldAt(origin)
     sync()
     events.push(['origin',origin,progress])
+    })
   }
   const targetFixed=new Set(targetScene.children)
   // Mark only genuinely static regional rendering objects; actor and VFX
@@ -223,7 +230,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   }
   animate.daylight=original.animate.daylight
   animate.atmosphereOrigin=atmosphereBase
-  function saveCheckpoint(){g.data.connection=structuredClone(checkpoint);g.save()}
+  function saveCheckpoint(){session.writeCheckpoint(checkpoint);g.save()}
   // The bridge collider world is prepared without replacing the source
   // controller. At the arch the handoff is atomic and both banks exist.
   world=stagingWorld=stage('criar física ponte staged',()=>characterWorld(routeField,{streamedTerrain:true,extent:320,bounds:{x:56,z:320},height:gameSpec.character.height,maxStep:gameSpec.character.maxStep,acceleration:gameSpec.character.acceleration,jumpSpeed:gameSpec.character.jumpSpeed,splitSupport:true}))
@@ -251,7 +258,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   }
   function* prepareUpcoming(){
     // Prioritize a ready destination controller over optional N+2 planning.
-    if(!committed&&!next.character)stage('preparar física chegada',()=>next.createMotion())
+    if(!session.committed&&!next.character)stage('preparar física chegada',()=>next.createMotion())
     yield
     if(campaignLinkFor(link.to)){
       const plan=planCampaignLinkSteps(g,link.to);let result
@@ -260,29 +267,30 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     }
   }
   function begin(saved=null){
-    if(active||committed||g.i!==link.from||!g.mission.finished||g.mount?.rider||g.p.deck||campaignFarewellPending(g,link))return false
+    if(session.phase!=='staged'||g.i!==link.from||!g.mission.finished||g.mount?.rider||g.p.deck||campaignFarewellPending(g,link))return false
+    return session.activate(()=>{
     refreshEntrance()
     original.obstacles=g.obstacles.filter(o=>!entranceSet.has(o));sourceSolids=sourceCollision()
-    checkpoint=saved??{id:link.id,version:1,seeds:[g.data.seeds[link.from],g.data.seeds[link.to]],checkpoint:'entry',defeated:[]}
-    active=true
+    checkpoint=(saved?session.readCheckpoint()??saved:null)??{id:link.id,version:1,seeds:[g.data.seeds[link.from],g.data.seeds[link.to]],checkpoint:'entry',defeated:[]}
     bridgeStart=g.time-g.arrival;g.climate=bridgeClimate
     stage('liberar física fonte',()=>g.disposeMotion())
     g.character=proxy;g.field=layout.fieldAt(origin);g.waves=null;g.trial=null
     // Stationary story characters stay in their own world; only the actual
     // travelling guide accompanies the player, then changes if story requires.
-    for(const friend of g.friends.slice(1)){const slot=view.cast.slots.find(s=>s.actor===friend);slot?.group.removeFromParent()}
+    for(const friend of g.friends.slice(1)){const slot=view.cast.pool.get(friend);slot?.group.removeFromParent()}
     for(const a of [...g.friends.slice(1),...g.mobs])g.send('audio-stop-emitter',a.id!=null?`actor:${a.id}`:`friend:${a.face}`)
     g.friends=[g.guide];g.links.length=0
     g.mobs.length=0;g.shots.length=0;g.warnings.length=0
     g.mode='play'
     monsters=link.encounter.map(e=>{const p=route.stationAt(route.length*e.fraction).point,m=g.enemy(e.kind,p.x,p.z,e.id);m.awake=true;m.wait=1;if(checkpoint.defeated.includes(e.id))m.hp=0;return m})
     gateArt.visible=checkpoint.checkpoint!=='cleared'
-    stream=continuousScenes(chunks,{ahead:44,behind:32,
+    stream=session.stream(chunks,{ahead:44,behind:32,
       retain(z){return [g.guide,...g.mobs].some(a=>{const global=a.z+origin;if(a.hp<=0||global>=-72||global<=layout.far)return false;const s=route.project(a.x,global).s;return s>=z.start-2&&s<=z.end+2})},
       prepare:z=>({value:values.get(z.id)}),
       activate(z,prepared){
         const v=prepared.value
-        bridgeRoot.add(v.root);const m=route.section(z.first,z.last);world.addTerrain(z.id,m.vertices,m.indices);loaded.add(z.id);activeChunks.set(z.id,prepared)
+        const m=route.section(z.first,z.last);world.addTerrain(z.id,m.vertices,m.indices);loaded.add(z.id);activeChunks.set(z.id,prepared)
+        session.retain(z.id,[v.root]);if(session.references(v.root)===1)bridgeRoot.add(v.root)
         for(const [i,enemy] of monsters.entries()){
           const s=route.length*link.encounter[i].fraction
           if(enemy.hp>0&&!spawned.has(enemy.id)&&s>=z.start&&s<=z.end){spawned.add(enemy.id);enemy.z-=origin;enemy.baseZ-=origin;signalNpc(enemy,g.time,g.p);g.mobs.push(enemy)}
@@ -291,7 +299,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
       },
       release(z,prepared){
         if(activeChunks.get(z.id)!==prepared)return
-        activeChunks.delete(z.id);prepared.value.root.removeFromParent();world?.removeTerrain(z.id);loaded.delete(z.id);if(world)sync()
+        activeChunks.delete(z.id);session.release(z.id);if(!session.references(prepared.value.root))prepared.value.root.removeFromParent();world?.removeTerrain(z.id);loaded.delete(z.id);if(world)sync()
       },
       onError(z,e){events.push(['failure',z.id]);console.error(e)}
     })
@@ -304,11 +312,11 @@ export function* attachCampaignLinkSteps(view,g,prepared){
       if(v&&v.hp>0){Object.assign(g.p,{hp:Math.min(g.p.max,v.hp),mana:v.mana,energy:v.energy,yaw:v.yaw,pitch:v.pitch});g.equip(v.equipped);for(const [id,left] of v.cooldowns)if(g.book.rank(id))g.book.cooldowns.set(id,g.time+left)}
     }
     stage('sync entrada e checkpoint',()=>{sync();update();saveCheckpoint()})
-    return true
+    })
   }
   function update(allowEntry=true){
-    if(committed)return
-    if(!active){
+    if(session.committed||session.phase==='aborted')return
+    if(!session.active){
       refreshEntrance()
       if(allowEntry&&campaignFarewellApproach(g,link)){g.mode='outro';g.send('connection-farewell',link);return}
       if(allowEntry&&campaignEntryAllowed(g,link)&&stage('entrada total',()=>begin()))g.send('connection-start',link)
@@ -333,8 +341,8 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     if(checkpoint.checkpoint==='cleared'&&origin===shift&&g.p.z<=link.arrival+.3)arrive()
   }
   function arrive(){
-    if(committed||g.i!==link.from||checkpoint.checkpoint!=='cleared')return
-    committed=true
+    if(!session.active||g.i!==link.from||checkpoint.checkpoint!=='cleared')return
+    return session.commit(()=>{
     lifecycle.cancel('evict-source');returnable=false
     stage('adotar capítulo',()=>adoptCampaignLink(g,next,link))
     g.climate={...arrivalClimate,update:t=>arrivalClimate.update(t+bridgeElapsed)}
@@ -353,13 +361,13 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     // rather than silently discarding the next bridge's veil.
     const arrivalAnimate=(t,dt,camera)=>{targetAnimate.atmosphereOrigin=arrivalAnimate.atmosphereOrigin;targetAnimate.connectionFog=Math.max(arrivalAnimate.connectionFog||0,arrivalFog*(1-ease((t-arrivedAt)/5)));targetAnimate(t,dt,camera);proxyChunk.flicker(t)}
     arrivalAnimate.daylight=targetAnimate.daylight;arrivalAnimate.atmosphereOrigin=atmosphereBase+shift;view.animateLevel=arrivalAnimate
-    view.builtField=g.field;view.art=targetArt;view.cast.friends=g.friends.map(a=>view.cast.slots.find(s=>s.actor===a))
+    view.builtField=g.field;view.art=targetArt;view.cast.friends=g.friends.map(a=>view.cast.pool.get(a))
     g.connection=null;g.connectionMouth=campaignLinkFor(g.i)?-1:1;delete g.data.connection;stage('checkpoint chegada',()=>g.save())
     // Release source-only actor rigs and their empty instance batches;
     // the protagonist, guide and all reserved destination kinds remain.
     const kinds=new Set(['player','friend',...g.region.threats,g.region.boss])
     const dropped=view.cast.slots.filter(s=>!kinds.has(s.pose.kind)||(s.pose.kind==='friend'&&!view.cast.friends.includes(s)))
-    const removed=new Set(dropped);view.cast.slots=view.cast.slots.filter(s=>!removed.has(s))
+    for(const slot of dropped){view.cast.pool.retire(slot);slot.run.dispose?.()}
     byLink.delete(link.id)
     const usedBatches=new Map()
     for(const slot of view.cast.slots)for(const part of slot.parts)usedBatches.set(part.batch,(usedBatches.get(part.batch)||0)+1)
@@ -380,35 +388,38 @@ export function* attachCampaignLinkSteps(view,g,prepared){
       for(const [,v] of retiredChunks){yield* disposeSteps(v.root,retained,32,released);v.root.clear();yield}
     })())
     events.push(['release',link.from===0?'selva':link.id+':source'],['release','bridge'],['arrival',progress]);stage('preparar link seguinte',()=>g.send('connection-arrival',link))
+    })
   }
   const api={link,begin,update,recordCheckpoint(){
-    if(!active||committed||!checkpoint)return
+    if(!session.active||!checkpoint)return
     const p=g.p
     checkpoint.player={hp:p.hp,mana:p.mana,energy:p.energy,yaw:p.yaw,pitch:p.pitch,equipped:p.equipped,cooldowns:[...g.book.cooldowns].map(([id,at])=>[id,Math.max(0,at-g.time)]).filter(([,left])=>left>0)}
-    g.data.connection=structuredClone(checkpoint)
-  },onDefeat(m){if(!active||committed||!IDS.includes(m.id)||checkpoint.defeated.includes(m.id))return;checkpoint.defeated.push(m.id);g.data.connection=structuredClone(checkpoint)},get active(){return active&&!committed},get committed(){return committed},get progress(){return progress},get origin(){return origin},
+    session.writeCheckpoint(checkpoint)
+  },onDefeat(m){if(!session.active||!IDS.includes(m.id)||checkpoint.defeated.includes(m.id))return;checkpoint.defeated.push(m.id);session.writeCheckpoint(checkpoint)},get active(){return session.active},get committed(){return session.committed},get progress(){return progress},get origin(){return session.origin.z},
     get target(){if(progress>=route.length)return {x:0,z:link.arrival};const s=route.stationAt(Math.min(route.length,Math.max(0,progress+8))).point;return {x:s.x,z:s.z-origin}},
     get goal(){return checkpoint?.checkpoint==='cleared'?'Siga para '+targetName:'Atravesse a ponte · vença as sombras'},
     get checkpoint(){return checkpoint},events,route,timing,
     get upcoming(){return upcoming},get lifecycle(){return lifecycle},get sourceEvicted(){return sourceEvicted},get returnable(){return returnable},work(){lifecycle.step()},
-    dispose(){if(committed){lifecycle.cancel('prepare-upcoming');lifecycle.cancel('next-link');lifecycle.drain('release-source');lifecycle.dispose();return}lifecycle.dispose();next.disposeMotion();stream?.dispose();world?.dispose();world=null;
+    dispose(){if(retiring)return;retiring=true;if(session.committed){lifecycle.cancel('prepare-upcoming');lifecycle.cancel('next-link');lifecycle.drain('release-source');lifecycle.dispose();session.dispose();return}lifecycle.dispose();next.disposeMotion();stream?.dispose();world?.dispose();world=null;
       // Active traversal may have rebased to a different scene. Only an
       // ordinary pre-entry retry can reuse the original render world.
-      if(active)view.builtField=null;
-      entrance.removeFromParent();bridgeRoot.removeFromParent();const retained=sharedResources(view.scene,view.cast);dispose(entrance,retained);for(const v of values.values())dispose(v.root,retained);values.clear();if(!committed&&targetScene!==view.scene){dispose(targetScene,retained);targetScene.clear()}if(!committed&&original.scene!==view.scene){dispose(original.scene,retained);original.scene.clear()}}
+      if(session.active)view.builtField=null;
+      entrance.removeFromParent();bridgeRoot.removeFromParent();const retained=sharedResources(view.scene,view.cast);dispose(entrance,retained);for(const v of values.values())dispose(v.root,retained);values.clear();if(!session.committed&&targetScene!==view.scene){dispose(targetScene,retained);targetScene.clear()}if(!session.committed&&original.scene&&original.scene!==view.scene){dispose(original.scene,retained);original.scene.clear()}session.dispose()}
   }
-  handedOff=true;refreshEntrance()
+  session.prepare(()=>{
+    if(!world||values.size!==chunks.length||!targetScene.children.length)throw Error('Incomplete staged bridge')
+    handedOff=true
+    try{refreshEntrance()}catch(error){handedOff=false;throw error}
+  })
   return api
   }finally{if(!handedOff){
-    stagingWorld?.dispose();next.disposeMotion();stagingEntrance?.removeFromParent();stagingBridgeRoot?.removeFromParent()
+    session.dispose();stagingWorld?.dispose();next.disposeMotion();stagingEntrance?.removeFromParent();stagingBridgeRoot?.removeFromParent()
     const retained=sharedResources(view.scene,view.cast);if(stagingEntrance)dispose(stagingEntrance,retained);if(stagingBridgeRoot)dispose(stagingBridgeRoot,retained);for(const root of stagedRoots)dispose(root,retained);dispose(targetScene,retained);targetScene.clear();if(stagingEntranceSolids.length){const set=new Set(stagingEntranceSolids);g.obstacles=g.obstacles.filter(o=>!set.has(o));indexObstacles(g.obstacles);g.motionSolids=undefined;if(g.character)g.syncMotion()}reservations.delete(view.cast);view.builtField=null
   }}
 }
 
 function sharedResources(scene,cast){
-  const set=new Set([cast.art.tex.sky,cast.art.tex.light,cast.art.tex.water,...cast.art.tex.tiles,...Object.values(cast.art.tex.plants).map(a=>a.tex),...cast.art.tex.armor])
-  const add=root=>root.traverse(o=>{if(o.geometry)set.add(o.geometry);for(const m of [o.material].flat().filter(Boolean)){set.add(m);if(m.map)set.add(m.map)}if(o.skeleton)set.add(o.skeleton)})
-  add(scene);for(const slot of cast.slots)add(slot.group);for(const {mesh} of cast.batches.values())add(mesh);return set
+  return retainedPresentationResources([scene,...cast.slots.map(s=>s.group),...[...cast.batches.values()].map(b=>b.mesh)],[cast.art.tex.sky,cast.art.tex.light,cast.art.tex.water,...cast.art.tex.tiles,...Object.values(cast.art.tex.plants).map(a=>a.tex),...cast.art.tex.armor])
 }
 
 

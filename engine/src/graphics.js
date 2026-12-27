@@ -16,6 +16,7 @@ export { createCameraGait } from './camera-gait.js'
 export { sceneLighting } from './pipeline.js'
 export { streakBatch } from './streaks.js'
 export { instanceStream, passFilter } from './instances.js'
+export * from './vegetation.js'
 export * from './meshes.js'
 export * from './sky.js'
 export * from './atmosphere-visibility.js'
@@ -257,3 +258,5 @@ outgoingLight+=env*material.specularColor*.22;
 
 export { occluder } from './occlusion.js'
 export { brushTransform, surfaceEffects, wetFinish } from './surface.js'
+
+export { terrainSurfaceSteps, terrainBlendMaterial } from './terrain-surface.js'

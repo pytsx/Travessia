@@ -29,6 +29,9 @@
           <label>Clima<select id="lab-env-weather"><option value="clear">Limpo</option><option value="auto">Automático</option><option value="rain">Chuva</option><option value="storm">Tempestade</option><option value="fog">Neblina</option></select></label>
           <label>Hora<input id="lab-env-hour" type="number" min="0" max="23.9" step=".1" /></label>
           <label>Cor do solo<input id="lab-env-ground" type="color" /></label>
+          <label>Superfície<select id="lab-env-surface"><option value="plain">Lisa</option><option value="forest">Terreno florestal</option><option value="rocky">Terreno rochoso</option></select></label>
+          <label>Escala da textura (m)<input id="lab-env-surfaceScale" type="number" min="1" max="12" step=".5" /></label>
+          <label>Micro-relevo<input id="lab-env-surfaceBump" type="number" min="0" max=".3" step=".01" /></label>
           <label class="studio-inline"><input id="lab-env-hdr" type="checkbox" /> Pós-processamento HDR</label>
         </fieldset>
       </details>
@@ -62,8 +65,14 @@
           <label>Modelo do NPC<select id="lab-actor-model">
             <option value="man">Masculino</option><option value="woman">Feminino</option>
           </select></label>
+          <label>Vestimenta do NPC<select id="lab-actor-outfit"></select></label>
           <label>Ação do NPC<select id="lab-actor-action"></select></label>
+          <label>Ação da prévia<select id="lab-preview-action"></select></label>
+          <button id="lab-pose-preview" type="button">Prévia cinematográfica</button>
+          <output id="lab-pose-status" aria-live="polite">Prévia não altera o documento.</output>
         </div>
+        <label class="studio-inline" id="lab-wind-field" hidden><input id="lab-wind" type="checkbox" /> Vento de vegetação (GLB com _BEND)</label>
+        <small id="lab-wind-status" hidden></small>
         <label class="studio-inline" id="lab-dynamic-field" hidden><input id="lab-dynamic" type="checkbox" /> Corpo dinâmico</label>
         <div class="studio-actions">
           <button id="lab-move">Mover no plano</button><button id="lab-remove">Remover</button>
@@ -82,6 +91,7 @@
           <option value="explore">Exploração · corrida</option>
         </select>
       </label>
+      <label class="studio-inline"><input id="lab-transition-preview" type="checkbox" /> Prévia de segmentos contínuos</label>
       <div class="studio-actions">
         <button class="primary" id="lab-play">Jogar no mundo</button>
         <button id="lab-run">Executar</button><button id="lab-step">Um passo</button>
@@ -112,6 +122,7 @@
     <output id="lab-player-position" hidden></output>
     <output id="lab-player-motion" aria-label="Movimento do jogador" hidden></output>
     <output id="lab-player-interaction" aria-label="Interação contextual" hidden></output>
+    <output id="lab-player-transition" aria-label="Travessia de segmentos" hidden></output>
     <small id="lab-controls"
       >Clique para selecionar · Arraste para orbitar · Botão direito para deslocar · Roda para zoom
       · M para fechar o menu</small

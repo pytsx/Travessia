@@ -170,12 +170,15 @@ export function limbSolver() {
 export function footPlacement(bones) {
   const solve = limbSolver()
   const forward = vector()
+  const modelRoot=bones.pelvis.parent.parent
+  const bindInverse=modelRoot.matrixWorld.clone().invert()
   const legs = ['l', 'r'].map((side, i) => {
     const foot = bones['foot_' + side]
     const inv = foot.matrixWorld.clone().invert()
     const sole = (z) => new T.Vector3(i ? -0.11 : 0.11, 0, z).applyMatrix4(inv)
     return {
       foot,
+      rest:vector().setFromMatrixPosition(foot.matrixWorld).applyMatrix4(bindInverse),
       calf: bones['calf_' + side],
       thigh: bones['thigh_' + side],
       heel: sole(-0.116),
@@ -199,6 +202,7 @@ export function footPlacement(bones) {
     shift = vector(),
     along = vector(),
     flat = vector()
+  const travel=vector(),left=vector(),heading=vector(),center=vector(),restWorld=vector(),directionalShift=vector(),probe=vector()
   const correction = rotation(),
     orientation = rotation(),
     identity = rotation(),
@@ -255,6 +259,19 @@ export function footPlacement(bones) {
       if (model) forward.transformDirection(model.matrixWorld)
       if (frame) inverse.copy(frame).invert()
       else inverse.identity()
+      // Preserve the authored directional pose but expand its short foot
+      // excursions to the measured world stride, before the same contact IK.
+      // Only ground locomotion opts in; moving platforms and static feet keep
+      // their original target path. No simulation displacement is altered.
+      const directional=!frame&&gait&&gait.move>.05?clamp(gait.directionalWeight||0,0,1)*gait.move:0
+      let reach=0
+      if(directional>.001){
+        heading.copy(forward).setY(0).normalize();left.set(heading.z,0,-heading.x)
+        travel.copy(heading).multiplyScalar(Math.cos(gait.delta)).addScaledVector(left,-Math.sin(gait.delta)*(gait.presentationAxis??1))
+        bones.pelvis.updateWorldMatrix(true,false)
+        center.setFromMatrixPosition(bones.pelvis.matrixWorld)
+        reach=clamp(gait.matchedLength/Math.max(.1,gait.sourceLength)-1,0,2.4)*directional
+      }
       for (let i = 0; i < 2; i++) {
         const leg = legs[i],
           foot = leg.foot
@@ -263,6 +280,15 @@ export function footPlacement(bones) {
         ankle.setFromMatrixPosition(foot.matrixWorld).applyMatrix4(inverse)
         heel.copy(leg.heel).applyMatrix4(foot.matrixWorld).applyMatrix4(inverse)
         toe.copy(leg.toe).applyMatrix4(foot.matrixWorld).applyMatrix4(inverse)
+        if(directional>.001){
+          restWorld.copy(leg.rest).applyMatrix4(model.matrixWorld)
+          const excursion=probe.subVectors(ankle,restWorld).dot(travel)
+          directionalShift.copy(travel).multiplyScalar(clamp(excursion*reach,-.24*scale,.24*scale))
+          probe.copy(ankle).add(directionalShift)
+          const sign=i?-1:1,lateral=probe.sub(center).dot(left)
+          directionalShift.addScaledVector(left,sign*Math.max(0,.045*scale*directional-sign*lateral))
+          ankle.add(directionalShift);heel.add(directionalShift);toe.add(directionalShift)
+        }
         const point = leg.point.lerpVectors(heel, toe, 0.5)
         if (load < 0.1) leg.locked = false
         // Let the stance pivot during sharp turns instead of snapping back.
@@ -276,6 +302,13 @@ export function footPlacement(bones) {
           .clampLength(0, 0.23 * scale)
         leg.anchor.copy(point).add(shift)
         shift.multiplyScalar(load)
+        if(directional>.001){
+          probe.copy(ankle).add(shift)
+          const sign=i?-1:1,lateral=probe.sub(center).dot(left)
+          directionalShift.copy(left).multiplyScalar(sign*Math.max(0,.045*scale*directional-sign*lateral))
+          shift.add(directionalShift)
+          if(leg.locked)leg.anchor.add(directionalShift)
+        }
         heel.add(shift)
         toe.add(shift)
         let h = floor(heel.x, heel.z),

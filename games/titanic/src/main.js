@@ -2,10 +2,11 @@ import { prepareCharacters } from '@travessia/engine/character-controller'
 import { gameSystems } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { monitor } from '@travessia/engine'
-import { mount, capture, controller, lookInput, rotateView, turn } from '@travessia/engine'
-import { pickupRadius, Voyage, limit, ice, liner, refuge, obstacles } from './voyage.js'
+import { mount, activateViewport, createControlSession, browserShortcut, applyBooleanPreference, controller, lookInput, rotateView, turn } from '@travessia/engine'
+import { Voyage, limit, obstacles } from './voyage.js'
 import { Sea } from './sea.js'
 import { Sound } from './sound.js'
+import { drawRadar } from './radar.js'
 
 const $ = (id) => document.getElementById(id)
 const canvas = $('sea')
@@ -18,9 +19,13 @@ let status = 'menu',
   game = new Voyage(),
   third = false,
   clock = 0,
-  keys = new Set(),
   draw = true
 const sea = new Sea(canvas, game)
+const preferences={postprocessing:sea.display.postprocessing===true}
+const session=createControlSession({bindings:{KeyW:'forward',KeyS:'back',KeyD:'right',KeyA:'left',
+ ArrowRight:'look-right',ArrowLeft:'look-left',ArrowUp:'look-up',ArrowDown:'look-down',Space:'brake',KeyE:'assist',
+ KeyP:'pause',Escape:'pause',KeyG:'weather',KeyH:'hour',KeyB:'hdr',KeyV:'camera',KeyC:'center',KeyM:'sound',Tab:'target'},padButtons:[1,2,3,8,11]})
+let playPad=session.gamepad(pad)
 $('primary').disabled = $('secondary').disabled = true
 $('primary').textContent = 'Preparando a tripulação…'
 Promise.all([sea.loaded, prepareCharacters()])
@@ -52,12 +57,13 @@ function play(fresh = false, training = false) {
     third = false
     center()
   }
-  keys.clear()
+  session.suspend()
   $('panel').hidden = true
   $('hud').hidden = false
   status = 'play'
+  session.setActive(true)
   canvas.style.cursor = 'none'
-  capture(canvas)
+  activateViewport(canvas)
   sound.start(game)
 }
 function panel(next) {
@@ -67,7 +73,8 @@ function panel(next) {
   }
   $('diagnostic').hidden = next === 'menu'
   status = next
-  keys.clear()
+  session.suspend()
+  session.releasePointer()
   look.reset()
   if (document.pointerLockElement === canvas) document.exitPointerLock()
   canvas.style.cursor = ''
@@ -106,6 +113,7 @@ function panel(next) {
     next === 'menu' ? 'Iniciar resgate' : ended ? 'Jogar novamente' : 'Continuar'
   $('secondary').textContent = next === 'menu' ? 'Treinar sem limite de tempo' : 'Voltar ao início'
   draw = true
+  $('primary').focus({preventScroll:true})
 }
 $('diagnostic').onclick = monitor.download
 $('primary').onclick = () => play(status !== 'pause', status !== 'menu' && game.training)
@@ -119,10 +127,11 @@ $('back').onclick = () => {
   $('primary').focus()
 }
 canvas.onclick = () => {
-  if (status === 'play') capture(canvas)
+  if (status === 'play') activateViewport(canvas)
 }
 window.addEventListener('keydown', (e) => {
-  if (document.querySelector('dialog[open]')) return
+  if(browserShortcut(e)){session.resetGestures();return}
+  if (document.querySelector('dialog[open]')) {session.blockKey(e,true);return}
   if (e.code === 'F2' && !e.repeat) {
     e.preventDefault()
     if (status === 'play') panel('pause')
@@ -134,12 +143,14 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (status !== 'play') {
-    if (status === 'pause' && e.code === 'KeyP' && !e.repeat) play()
-    return
+    if(status==='pause'&&e.code==='KeyP'&&!e.repeat&&!session.keyLatched(e.code)){play();return}
+    session.blockKey(e,true);return
   }
+  session.setActive(true)
+  const input=session.keyDown(e)
+  if(!input.accepted){if(input.blocked)e.preventDefault();return}
   e.preventDefault()
-  if (e.repeat) return
-  keys.add(e.code)
+  if(!input.first)return
   switch (e.code) {
     case 'KeyP':
     case 'Escape':
@@ -163,8 +174,8 @@ window.addEventListener('keydown', (e) => {
       game.log('Avançando 6 horas · ' + Math.floor(game.climate.advance()) + 'h', 2)
       break
     case 'KeyB': {
-      const enable = !sea.display.postprocessing
-      const active = sea.display.setPostprocessing(enable)
+      const enable = !preferences.postprocessing
+      const active = applyBooleanPreference(preferences,'postprocessing',enable,value=>sea.display.setPostprocessing(value))
       game.weatherUntil = game.time + 2
       game.log(
         active
@@ -192,66 +203,18 @@ window.addEventListener('keydown', (e) => {
       break
   }
 })
-window.addEventListener('keyup', (e) => keys.delete(e.code))
+window.addEventListener('keyup', e=>session.keyUp(e))
 window.addEventListener('blur', () => {
-  if (status === 'play') panel('pause')
+  session.focusLost();if(status==='play')panel('pause')
 })
+document.addEventListener('visibilitychange',()=>{if(document.hidden){session.focusLost();if(status==='play')panel('pause')}})
 document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement === canvas && status !== 'play') document.exitPointerLock()
-  else if (!document.pointerLockElement && status === 'play') panel('pause')
+  const change=session.pointerLock(document.pointerLockElement===canvas,status==='play')
+  if(change==='reject')document.exitPointerLock()
+  else if(change==='lost'&&status==='play')panel('pause')
 })
 const format = (t) =>
   String(Math.floor(t / 60)).padStart(2, '0') + '∶' + String(Math.floor(t % 60)).padStart(2, '0')
-function radar(g) {
-  const c = $('radar').getContext('2d'),
-    p = g.boat
-  c.clearRect(0, 0, 320, 320)
-  c.save()
-  c.translate(160, 160)
-  function dot(x, z, r, color) {
-    c.fillStyle = color
-    c.beginPath()
-    c.arc(x, z, r, 0, Math.PI * 2)
-    c.fill()
-  }
-  dot(0, 0, 153, '#021522bc')
-  c.clip()
-  c.strokeStyle = '#f2d09877'
-  c.lineWidth = 2
-  for (const r of [151, 102, 51]) {
-    c.beginPath()
-    c.arc(0, 0, r, 0, Math.PI * 2)
-    c.stroke()
-  }
-  c.save()
-  c.rotate(-p.yaw)
-  c.translate(-p.x, -p.z)
-  for (const o of ice) dot(o.x, o.z, o.r, '#98ccdf99')
-  c.fillStyle = '#72929c'
-  c.fillRect(liner.x - 67, liner.z - 8, 134, 16)
-  c.fillRect(-106, 44, 6, 26)
-  for (const o of g.pending) dot(o.x, o.z, 4, '#fb815a')
-  dot(refuge.x, refuge.z, 4, '#72ffbe')
-  c.strokeStyle = '#ffdd97'
-  c.setLineDash([5, 5])
-  c.beginPath()
-  c.moveTo(p.x, p.z)
-  c.lineTo(g.target.x, g.target.z)
-  c.stroke()
-  c.setLineDash([])
-  c.beginPath()
-  c.arc(g.target.x, g.target.z, g.pending.length ? pickupRadius : 10, 0, Math.PI * 2)
-  c.stroke()
-  c.restore()
-  c.fillStyle = '#fff'
-  c.beginPath()
-  c.moveTo(0, -12)
-  c.lineTo(-8, 8)
-  c.lineTo(0, 5)
-  c.lineTo(8, 8)
-  c.fill()
-  c.restore()
-}
 function hud() {
   const g = game,
     b = g.boat
@@ -276,9 +239,9 @@ function hud() {
         : 'Aproxime-se a menos de 10 m'
   $('prompt').lastElementChild.hidden = !g.docking
   $('prompt').querySelector('i').style.width = g.transfer * 100 + '%'
-  radar(g)
+  drawRadar($('radar').getContext('2d'),g)
 }
-const held = (code) => Number(keys.has(code))
+const held = id=>Number(session.down(id))
 if (new URLSearchParams(location.search).get('profile') === '1')
   window.travessiaStats = () => sea.display.profile?.snapshot()
 mount({
@@ -287,13 +250,14 @@ mount({
   sampleFrame: (now, playing) => sea.display.panel?.sample(now, playing),
   prepare(dt) {
     pad.sample()
-    if (document.querySelector('dialog[open]')) return false
+    if(document.hidden||document.querySelector('dialog[open]')){session.setActive(false);return false}
+    session.setActive(status==='play');playPad=session.gamepad(pad)
     if (status !== 'play') pad.menu()
     else if (pad.pressed(9)) panel('pause')
     else {
-      if (pad.pressed(8)) third = !third
-      if (pad.pressed(11)) center()
-      if (pad.pressed(3)) game.select()
+      if (playPad.pressed(8)) third = !third
+      if (playPad.pressed(11)) center()
+      if (playPad.pressed(3)) game.select()
     }
     if (status === 'menu') clock += dt
     return status === 'play'
@@ -304,8 +268,8 @@ mount({
       step(dt) {
         rotateView(
           camera,
-          (pad.look + held('ArrowRight') - held('ArrowLeft')) * dt * 1.95,
-          (pad.tilt + held('ArrowUp') - held('ArrowDown')) * dt * 1.95,
+          (playPad.look + held('look-right') - held('look-left')) * dt * 1.95,
+          (playPad.tilt + held('look-up') - held('look-down')) * dt * 1.95,
           -0.69,
           0.9,
         )
@@ -317,10 +281,10 @@ mount({
         const prev = game.people,
           hp = game.integrity
         game.tick(dt, {
-          power: Math.max(-1, Math.min(1, pad.z + held('KeyW') - held('KeyS'))),
-          helm: Math.max(-1, Math.min(1, pad.x + held('KeyD') - held('KeyA'))),
-          brake: pad.down(1) || held('Space'),
-          assist: pad.down(2) || held('KeyE'),
+          power: Math.max(-1, Math.min(1, playPad.z + held('forward') - held('back'))),
+          helm: Math.max(-1, Math.min(1, playPad.x + held('right') - held('left'))),
+          brake: playPad.down(1) || held('brake'),
+          assist: playPad.down(2) || held('assist'),
         })
         monitor.mark('resgate')
         if (prev !== game.people) monitor.event('resgatados', game.people)

@@ -1,9 +1,10 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from './native-browser-audio.mjs'
 // Run after node tools/build.mjs --test. This is a smoke test, not a GPU benchmark.
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 
-const browser = await chromium.launch({
+const browser = await launchNativeAudioBrowser(chromium,{
   executablePath: process.env.CHROME_BIN || undefined,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 })
@@ -11,7 +12,7 @@ try {
   for (const game of process.argv.length > 2
     ? process.argv.slice(2)
     : ['titanic', 'index']) {
-    const page = await browser.newPage({ viewport: { width: 320, height: 180 }, offline: true })
+    const page = await newNativeAudioPage(browser,{ viewport: { width: 320, height: 180 }, offline: true })
     page.setDefaultTimeout(180000)
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))

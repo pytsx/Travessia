@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "seed": 31415,
+  "parameters": { "earth": "#d5b998", "rise": 0.63 },
+  "markers": [{ "id": "lift", "at": 0.1 }],
+  "components": [
+    { "type": "dust", "color": "$earth", "duration": 0.32, "position": [0, 0.05, 0], "size": 0.31, "burst": 44, "rate": 25, "opacity": 0.155, "speed": 0.68, "wind": [0.27, 0, 0.09], "gravity": -0.27, "life": 1.35 },
+    { "type": "smoke", "start": "lift", "color": "#b4aba0", "size": 0.48, "speed": "$rise", "spread": 0.74, "duration": 0.65, "opacity": 0.09, "burst": 10, "rate": 25, "life": 1.85, "wind": [0.35, 0, 0.07], "fadeOut": 0.19 },
+    { "type": "particles", "shape": "disc", "radius": 0.27, "blend": "alpha", "color": "#efce9f", "duration": 0.19, "burst": 15, "size": 0.013, "speed": 1.8, "spread": 1.24, "gravity": -4.4, "life": 0.85, "opacity": 0.74, "rate": 18 }
+  ]
+}
