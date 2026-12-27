@@ -1,0 +1,15 @@
+import {build} from 'esbuild'
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
+import {actorMeshes} from './optimize-actors.mjs'
+const {outputFiles:[script]}=await build({
+ entryPoints:['tools/hand-pose-lab.js'],bundle:true,write:false,minify:true,target:'es2022',format:'iife',
+ // Wrap the async entry without relying on ESM file: origin or a network.
+ supported:{'top-level-await':false},
+ loader:{'.gz':'binary','.webp':'dataurl'},plugins:[actorMeshes]
+})
+const license=['engine/licenses/Quaternius.txt','node_modules/three/LICENSE','engine/licenses/Meshoptimizer.txt'].map(p=>readFileSync(p,'utf8')).join('\n\n')
+const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Travessia · Laboratório de gestos</title><style>
+*{box-sizing:border-box}body{margin:0;background:#101b23;color:#e7eef1;font:16px system-ui,sans-serif}main{max-width:1320px;margin:auto;padding:24px}h1{font-size:25px;margin:0 0 8px}p{color:#bdcad1;line-height:1.5}nav{display:flex;flex-wrap:wrap;gap:12px;align-items:center}label{display:flex;gap:8px;align-items:center}button,select{font:inherit;background:#263b46;border:1px solid #52717e;color:#eef6fa;padding:8px;border-radius:6px}input{width:100%;accent-color:#b3d7e5;margin:18px 0}#views{display:flex;justify-content:space-around;background:#21343e;padding:10px}canvas{display:block;width:100%;height:auto}details{font-size:13px;color:#b9c9ce;white-space:pre-wrap}#status{font-size:15px;font-weight:600}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #e4ce8e}
+</style></head><body><main><h1>Laboratório de gestos</h1><p>Capacidade da engine: composição de poses, articulações e alvos de punho no mesmo rig nativo. Prévia isolada, não é uma ação ou poder jogável.</p><nav><label>Sequência <select id="motion"><option value="right">Catálogo · mão direita</option><option value="left">Catálogo · mão esquerda</option><option value="divina">Divina · pipeline bimanual</option></select></label><label>Rig <select id="model"><option value="man">Masculino</option><option value="woman">Feminino</option></select></label><button id="play" type="button">Reproduzir</button></nav><input id="phase" aria-label="Fase da sequência" type="range" min="0" max="1" step=".001" value="0"><div id="status" role="status">Preparando rig…</div><div id="views"><span>1ª pessoa · FOV 62°</span><span>3ª pessoa · detalhe</span></div><div id="screen"></div><p>O exemplo bimanual aproxima mãos e direciona indicadores. Contato físico palma-palma e dedos entrelaçados ainda não são suportados por esta prova.</p><details><summary>Créditos e licenças</summary>${license.replaceAll('&','&amp;').replaceAll('<','&lt;')}</details></main><script>${script.text.replace(/<\/script/gi,'<\\/script')}</script></body></html>`
+mkdirSync('dist',{recursive:true});writeFileSync('dist/hand-pose-lab.html',html)
+console.log('dist/hand-pose-lab.html',(Buffer.byteLength(html)/1048576).toFixed(2),'MiB')

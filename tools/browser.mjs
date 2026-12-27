@@ -26,4 +26,5 @@ if (probePages.length) {
   execFileSync(process.execPath, ['tools/indirect-games.mjs', ...probePages], { stdio: 'inherit' })
 }
 await import('./acoustic-browser.mjs')
+await import('./hand-pose-lab-browser.mjs')
 for (const id of games) await import('../games/' + id + '/tests/browser.mjs')
