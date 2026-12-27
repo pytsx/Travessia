@@ -22,9 +22,18 @@ export function playback(library,{scene,cam,height,visuals,player,clips,particle
     return {...l,pair,options:{follow,sockets:socketBindings(root,l.plan,pair)}}
   })
   const palms=config?palmPair(player.root):null
-  const focus=new Vector3()
-  let current,handle,last,applied=0
+  const flights=new Map()
+  let current,handle,last,focus,applied=0
   function action(frame,sim){
+    for(const [shot,entry] of flights){
+      if(!sim.shots.includes(shot)||!fx.inspect(entry.handle)){
+        fx.stop(entry.handle)
+        flights.delete(shot)
+      }else{
+        palms.update(undefined,shot,shot.age)
+        entry.focus.copy(palms.sockets.launch)
+      }
+    }
     if(frame?.id!==current){
       if(handle)fx.stop(handle)
       handle=undefined
@@ -32,6 +41,7 @@ export function playback(library,{scene,cam,height,visuals,player,clips,particle
     }
     if(!frame)return
     const {shot}=frame
+    if(shot&&flights.has(shot))return
     if(shot&&!sim.shots.includes(shot)){
       if(handle)fx.stop(handle)
       handle=undefined
@@ -39,11 +49,16 @@ export function playback(library,{scene,cam,height,visuals,player,clips,particle
     }
     palms.update(undefined,shot,shot?.age)
     // The very same effect handle follows the engine's launch bridge into the accepted shot.
+    if(!handle)focus=new Vector3()
     focus.copy(shot?palms.sockets.launch:palms.sockets.focus)
     if(!handle){
       const sockets=socketBindings(player.root,config.vfx.plan,palms)
       sockets.focus=focus
       handle=fx.play(config.vfx.plan,{follow:focus,sockets})
+    }
+    if(shot&&handle){
+      flights.set(shot,{handle,focus})
+      handle=undefined
     }
   }
   return {
@@ -72,7 +87,9 @@ export function playback(library,{scene,cam,height,visuals,player,clips,particle
       fx.update(dt,cam.position)
     },
     inspect(){return {gestures:applied,effects:fx?.stats.effects??0,particles:fx?.stats.particles??0,
-      segments:fx?.stats.segments??0,missing:fx?.stats.lostAnchors??0,handle:handle??0}},
-    dispose(){fx?.dispose()},
+      drops:fx?fx.stats.droppedParticles+fx.stats.droppedEffects+fx.stats.droppedSegments+
+        fx.stats.droppedSpheres+fx.stats.droppedInstances+fx.stats.droppedCoverage:0,
+      segments:fx?.stats.segments??0,missing:fx?.stats.lostAnchors??0,flights:flights.size,handle:handle??flights.values().next().value?.handle??0}},
+    dispose(){flights.clear();fx?.dispose()},
   }
 }

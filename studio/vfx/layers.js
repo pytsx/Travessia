@@ -63,6 +63,10 @@ export function controls(parent,c,recipe,sockets,set){
   const keys=['width','segments','length','gravity','spread']
   if(recipe.version===2){
     keys.push('energy')
+    if(['core','halo','sphere'].includes(c.op)){
+      labels.power='Potência'
+      keys.push('power')
+    }
     if(['filament','flow'].includes(c.op))keys.push('bend','noise','frequency','strands','steps','taper')
     if(c.emits)keys.push('turbulence')
     if(['shard','sprite','fragments'].includes(c.op))keys.push('aspect','spin')
@@ -91,8 +95,76 @@ export function controls(parent,c,recipe,sockets,set){
     }
   }
   if(recipe.version===2){
+    dynamics(parent,c,recipe,set)
     const note=document.createElement('small')
     note.textContent='Grafo v2 · '+recipe.components.length+' / '+vfxProperties.layers+' camadas'
     parent.append(note)
   }
+}
+
+function dynamics(parent,c,recipe,set){
+  function make(tag,root,text){
+    const node=document.createElement(tag)
+    if(text!==undefined)node.textContent=text
+    root.append(node)
+    return node
+  }
+  function button(root,text,action){
+    const b=make('button',root,text)
+    b.type='button'
+    b.onclick=action
+    return b
+  }
+  function field(label,type,value,options){
+    const group=make('label',parent,label)
+    const f=make(options?'select':'input',group)
+    if(options)for(const choice of options)f.add(new Option(choice,choice))
+    else{f.type=type;f.step='any'}
+    f.value=value
+    return f
+  }
+  const colors=(c.gradient??[]).map(x=>'#'+x.getHexString())
+  make('small',parent,'Gradiente da camada')
+  colors.forEach((color,i)=>{
+    const input=field('Cor '+(i+1),'color',color)
+    input.onchange=()=>set('gradient',colors.with(i,input.value))
+  })
+  const palette=make('div',parent)
+  palette.className='studio-actions'
+  button(palette,'Adicionar cor',()=>set('gradient',colors.length?[...colors,colors.at(-1)]:
+    ['#'+c.color.getHexString(),'#ffffff'])).disabled=colors.length>=vfxProperties.gradientStops
+  if(colors.length)button(palette,'Remover cor',()=>set('gradient',colors.length===2?'':colors.slice(0,-1)))
+
+  const bindings=c.bind.map(b=>({field:b.field,input:b.input,range:[b.lo,b.hi],curve:b.curve,ease:b.ease,when:b.when}))
+  make('small',parent,'Curvas paramétricas · multiplicadores')
+  for(const [i,b] of bindings.entries()){
+    const strip=make('div',parent)
+    strip.className='recipe-curve'
+    b.curve.forEach((v,j)=>{
+      const slider=make('input',strip)
+      slider.type='range';slider.min=0;slider.max=8;slider.step=.01;slider.value=v
+      slider.setAttribute('aria-label',b.field+' por '+b.input+' · ponto '+(j+1))
+      slider.title=String(v)
+      slider.onchange=()=>set('bind',bindings.with(i,{...b,curve:b.curve.with(j,slider.valueAsNumber)}))
+    })
+    button(parent,'Remover '+b.field+' × '+b.input,()=>set('bind',bindings.filter((_,j)=>i!==j)))
+  }
+  const supported=vfxProperties.fields.filter(k=>Number.isFinite(c[k])&&
+    (c.emits||!['speed','rate','radius'].includes(k))&&
+    (['filament','flow'].includes(c.op)||!['bend','noise','frequency'].includes(k))&&
+    (['core','halo','sphere'].includes(c.op)||k!=='power'))
+  const output=field('Parâmetro',null,'size',supported)
+  const source=field('Entrada',null,'age',[...vfxProperties.derived,...Object.keys(recipe.channels)])
+  const ease=field('Interpolação',null,'smooth',['linear','smooth','step'])
+  const min=field('Início da entrada','number',0),max=field('Fim da entrada','number',1)
+  source.onchange=()=>{
+    const range=recipe.channels[source.value]
+    min.value=range?.min??0
+    max.value=range?.max??(source.value==='time'?recipe.duration:1)
+  }
+  const add=button(parent,'Vincular curva',()=>set('bind',[...bindings,{
+    field:output.value,input:source.value,ease:ease.value,range:[min.valueAsNumber,max.valueAsNumber],curve:[0,1,1,1],
+  }]))
+  add.id='fx-curve-add'
+  add.disabled=bindings.length>=12
 }

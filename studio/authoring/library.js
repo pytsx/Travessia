@@ -1,4 +1,5 @@
 import {compileVfx, vfxHands} from '@travessia/engine/vfx'
+import {compileBodyRecipe} from '@travessia/engine/body-catalog'
 import {compileHandSequence} from '@travessia/engine/hand-poses'
 import {surfaceRecipe} from '@travessia/engine/pbr-surfaces'
 import {compilePosture} from './behavior.js'
@@ -8,6 +9,12 @@ import {compilePerformance} from './performance.js'
 export const kinds=Object.freeze({
   vfx:{label:'Efeito',compile:compileVfx},
   hands:{label:'Gesto',compile:compileHandSequence},
+  body:{label:'Corpo',compile(data){
+    const {walk=[],...recipe}=data
+    check(Array.isArray(walk)&&!walk.length&&!recipe.steps?.some(s=>s.target),
+      'A cena aceita posturas e gestos sem caminhada, assento ou objeto de ensaio. Use Gestos sociais ou Posturas.')
+    return compileBodyRecipe(recipe)
+  }},
   behavior:{label:'Comportamento',compile:compilePosture},
   surface:{label:'Material',compile:surfaceRecipe},
 })
@@ -64,6 +71,8 @@ export function compileLibrary(doc,capabilities=[]){
     if(kind==='surface'){
       materials.add(link.key)
       check(surfaces.includes(entity?.kind)&&anchor==='root'&&!link.loop&&materials.size<=12,'Use até 12 materiais em objetos geométricos.')
+    }else if(kind==='body'){
+      check(entity?.kind==='actor'&&anchor==='root','A sequência corporal requer um humano.')
     }else if(kind==='behavior'){
       check(entity?.kind==='actor'&&anchor==='root'&&!link.loop,'O comportamento requer um humano.')
     }else if(kind==='hands'){

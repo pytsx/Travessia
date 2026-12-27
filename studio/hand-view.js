@@ -11,6 +11,9 @@ export const markup = `
   <select id="hand-library" aria-label="Composições registradas"></select>
   <button id="hand-register" title="Registrar esta versão no navegador">Registrar</button>
   <button id="hand-open">Importar</button><input id="hand-file" type="file" hidden accept=".json">
+  <label id="hand-destination">Projeto<input id="hand-key" maxlength="48" value="gesto" size="12"></label>
+  <button id="hand-project">Salvar no projeto</button>
+  <button id="hand-return">Voltar à cena</button>
   <button id="hand-save" class="primary">Salvar JSON</button>
 </div>
 <div class="hs-work">

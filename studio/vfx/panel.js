@@ -1,8 +1,11 @@
-import { compileVfx, vfxCatalog } from '@travessia/engine/vfx'
+import ember from './ember.json' with {type:'json'}
+import {leaves,addLayer,removeLayer,controls} from './layers.js'
+import { compileVfx, vfxCatalog, vfxOperators, vfxProperties } from '@travessia/engine/vfx'
 import energy from './energy.json' with { type: 'json' }
 import dust from './dust.json' with { type: 'json' }
 
 const labels = {
+  filament:'Filamento',flow:'Fluxo',shard:'Espigão',fragments:'Fragmentos',decal:'Decalque',sprite:'Sprite',
   particles:'Partículas', sphere:'Esfera', core:'Núcleo', halo:'Halo', ring:'Anel',
   wave:'Onda', beam:'Feixe', trail:'Rastro', sparks:'Faíscas', smoke:'Fumaça',
   dust:'Poeira', mist:'Bruma local', dissipate:'Dissipação',
@@ -11,20 +14,29 @@ const markup = `
   <summary>Efeitos visuais</summary>
   <label>Receita<select id="fx-recipe">
     <option value="energy">Esfera · energia</option><option value="dust">Poeira · fumaça</option>
+    <option value="ember">Brasa · emissão v2</option>
     <option value="custom" disabled>Personalizada</option>
   </select></label>
   <label>Vínculo da prévia<select id="fx-anchor">
     <option value="path">Percurso de amostra</option><option value="floor">Solo · origem</option>
     <option value="selected">Objeto selecionado</option>
     <option value="hand_r">Mão direita · humano</option><option value="hand_l">Mão esquerda · humano</option>
+    <option value="focus">Entre as mãos</option>
     <option value="impact">Próximos impactos</option>
   </select></label>
   <div class="studio-actions">
     <button class="primary" id="fx-play">Prévia</button><button id="fx-stop">Parar</button>
     <button id="fx-pause">Pausar</button><button id="fx-step">+ 1 quadro</button>
   </div>
+  <div class="studio-actions">
+    <button id="fx-pin">Fixar A</button><button id="fx-compare" disabled>Ver A</button>
+    <button id="fx-reset">Reiniciar</button>
+  </div>
+  <label>Tempo da receita <output id="fx-time"></output><input type="range" id="fx-seek" min="0" step="0.016666667"></label>
+  <label><input type="checkbox" id="fx-loop" checked>Repetir</label>
   <output id="fx-stats"></output>
   <output id="fx-status" role="status"></output>
+  <div id="fx-tracks" aria-label="Linha do tempo do efeito"></div>
   <label>Camada<select id="fx-layer"></select></label>
   <div class="studio-coordinate">
     <label>Cor<input id="fx-color" type="color"/></label>
@@ -63,9 +75,12 @@ const markup = `
     </div>
     <label>Semente da receita<input id="fx-seed" type="number" min="0" max="4294967295"/></label>
   </details>
+  <details><summary>Vínculos e curvas</summary><div id="fx-bindings"></div></details>
   <label>Componente<select id="fx-type"></select></label>
   <div class="studio-actions"><button id="fx-add">Adicionar</button><button id="fx-remove">Remover</button></div>
   <div class="studio-actions"><button id="fx-load">Importar</button><button id="fx-save">Exportar JSON</button></div>
+  <label>Nome no projeto<input id="fx-key" value="efeito" maxlength="48"></label>
+  <div class="studio-actions"><button id="fx-store" class="primary">Salvar no projeto</button><button id="fx-copy">Duplicar</button></div>
   <input type="file" id="fx-file" accept=".json" hidden/>
 `
 
@@ -75,18 +90,37 @@ export function mountVfxPanel(preview) {
   panel.innerHTML = markup
   document.querySelector('#lab-tools .studio-panel h2').after(panel)
   const el = id => panel.querySelector('#fx-' + id)
-  for (const type of Object.keys(vfxCatalog)) el('type').add(new Option(labels[type],type))
+  for (const type of Object.keys({...vfxCatalog,...vfxOperators})) el('type').add(new Option(labels[type]??type,type))
   const fields = ['size','color','start','duration','blend','opacity','rate','burst','fadeIn','fadeOut','life','speed','shape','radius']
-  let doc, recipe, index = 0
+  let doc, recipe, index = 0, reference, comparing=false, project
   function display() {
     const c = recipe.components[index]
-    el('layer').replaceChildren(...doc.components.map((entry,i) => new Option((i+1) + ' · ' + labels[entry.type],i)))
+    el('layer').replaceChildren(...recipe.components.map((entry,i) => new Option((i+1) + ' · ' + labels[entry.op??entry.type],i)))
+    el('seek').max=recipe.duration
+    el('seek').disabled=el('reset').disabled=el('anchor').value==='impact'
+    el('tracks').replaceChildren(...recipe.components.map((layer,i)=>{
+      const b=document.createElement('button'),bar=document.createElement('span')
+      b.type='button'
+      b.setAttribute('aria-pressed',String(i===index))
+      b.title=labels[layer.op??layer.type]+' · '+layer.start.toFixed(2)+' s'
+      b.setAttribute('aria-label',b.title)
+      bar.style.marginLeft=layer.start/recipe.duration*100+'%'
+      bar.style.width=layer.duration/recipe.duration*100+'%'
+      bar.style.backgroundColor='#'+layer.color.getHexString()
+      b.onclick=()=>{index=i;display();el('layer').focus()}
+      b.append(bar);return b
+    }))
+    controls(el('bindings'),c,recipe,preview.sockets(),(key,value)=>edit((items,layer)=>{
+      if(value==='')delete layer[key]
+      else layer[key]=value
+      return index
+    }))
     el('layer').value = index
     el('emission').hidden = el('motion').hidden = !c.emits
     el('seed').value = recipe.seed
     for (const key of fields) el(key).value = key === 'color' ? '#' + c.color.getHexString() : c[key] ?? ''
-    el('remove').disabled = doc.components.length === 1
-    el('add').disabled = doc.components.length >= 16
+    el('remove').disabled = recipe.components.length === 1
+    el('add').disabled = recipe.components.length >= vfxProperties.layers
   }
   function status(text) { el('status').textContent = text }
   function buttons() {
@@ -101,7 +135,9 @@ export function mountVfxPanel(preview) {
     buttons()
   }
   function start() {
-    preview.start(recipe, el('anchor').value)
+    comparing=false
+    el('compare').textContent='Ver A'
+    preview.start(recipe, el('anchor').value,el('loop').checked)
     if (el('anchor').value === 'impact') status('Use Disparar na mira para gerar um contato.')
   }
   function load(next, selection, mode, anchor) {
@@ -114,21 +150,46 @@ export function mountVfxPanel(preview) {
     display()
   }
   function preset(id) {
-    load(structuredClone(id === 'energy' ? energy : dust), 0, id, id === 'energy' ? 'path' : 'floor')
+    load(structuredClone({energy,dust,ember}[id]), 0, id, id === 'dust' ? 'floor' : 'path')
+    el('key').value=id
   }
   function edit(change) {
     safe(() => {
       const next = structuredClone(doc)
-      const selected = change(next.components, next.components[index], next)
+      const {node}=leaves(next)[index]
+      const selected = change(next.components,node.use?(node.override??={}):node,next)
       load(next, selected, 'custom', el('anchor').value)
       if (preview.active) start()
     })
   }
   preset('energy')
   buttons()
-  panel.ontoggle = () => { if (!panel.open) preview.stop() }
+  panel.ontoggle = () => { if (!panel.open) preview.stop();else display() }
   el('recipe').onchange = () => safe(() => { preset(el('recipe').value); if (preview.active) start() })
-  el('anchor').onchange = () => safe(() => { if (preview.active) start() })
+  el('anchor').onchange = el('loop').onchange = () => safe(() => { display();if (preview.active) start() })
+  const seek=t=>preview.seek(comparing?reference:recipe,el('anchor').value,t,el('loop').checked)
+  el('seek').onchange=()=>safe(()=>seek(el('seek').valueAsNumber))
+  el('reset').onclick=()=>safe(()=>seek(0))
+  el('pin').onclick=()=>safe(()=>{
+    reference=recipe;comparing=false
+    el('compare').disabled=false;el('compare').textContent='Ver A'
+    status('Referência A fixada.')
+  })
+  el('compare').onclick=()=>safe(()=>{
+    comparing=!comparing
+    el('compare').textContent=comparing?'Voltar a B':'Ver A'
+    el('seek').max=(comparing?reference:recipe).duration
+    seek(preview.time)
+    status(comparing?'Prévia A · os controles editam B.':'Prévia B')
+  })
+  el('store').onclick=()=>safe(()=>{
+    project.save('vfx',el('key').value,doc)
+    status('Receita salva. Escolha o alvo em Receitas do projeto.')
+  })
+  el('copy').onclick=()=>safe(()=>{
+    el('key').value=project.duplicate('vfx',el('key').value,doc)
+    status('Cópia salva no projeto.')
+  })
   el('layer').onchange = () => { index = Number(el('layer').value); display() }
   for (const key of fields) el(key).onchange = () => edit((items, c, next) => {
     const input = el(key)
@@ -138,15 +199,15 @@ export function mountVfxPanel(preview) {
     return index
   })
   el('seed').onchange = () => edit((items,c,next) => { next.seed = el('seed').valueAsNumber; return index })
-  el('add').onclick = () => edit(items => items.push({type:el('type').value}) - 1)
-  el('remove').onclick = () => edit(items => { items.splice(index,1); return Math.min(index,items.length-1) })
+  el('add').onclick = () => edit((items,c,next)=>addLayer(next,el('type').value))
+  el('remove').onclick = () => edit((items,c,next)=>removeLayer(next,index))
   el('play').onclick = () => safe(start)
   el('pause').onclick = () => safe(preview.toggle)
   el('stop').onclick = () => safe(preview.stop)
   el('step').onclick = preview.step
   el('save').onclick = () => safe(() => {
     const link = document.createElement('a')
-    link.download = 'travessia-vfx-v1.json'
+    link.download = 'travessia-vfx-v'+doc.version+'.json'
     link.href = URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}))
     link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),1000)
@@ -166,11 +227,20 @@ export function mountVfxPanel(preview) {
   }
   const output = el('stats')
   return {
-    buttons, status,
-    metrics(s) {
-      const drops = s.droppedParticles + s.droppedEffects + s.droppedSegments + s.droppedSpheres
-      const value = s.particles + ' partículas · ' + s.drawCalls + ' draws · ' + s.segments +
-        ' segmentos' + (drops ? ' · ' + drops + ' descartes' : '')
+    buttons, status,refresh:display,
+    connect(port){project=port},
+    open(item){
+      preview.stop()
+      load(structuredClone(item.data),0,'custom',el('anchor').value)
+      el('key').value=item.key;panel.open=true
+      panel.querySelector('summary').focus()
+    },
+    metrics(s,t=0) {
+      el('time').value=t.toFixed(2)+' s'
+      if(document.activeElement!==el('seek'))el('seek').value=t
+      const drops = s.droppedParticles + s.droppedEffects + s.droppedSegments + s.droppedSpheres+s.droppedInstances+s.droppedCoverage
+      const value = s.particles + '/100 partículas · ' + s.drawCalls + ' draws · ' + s.segments +
+        '/192 segmentos · '+s.effects+'/4 efeitos · '+s.spheres+'/8 esferas'+(s.lostAnchors?' · vínculos perdidos '+s.lostAnchors:'') + (drops ? ' · ' + drops + ' descartes' : '')
       if (output.value !== value) output.value = value
     },
     clear() { output.value = ''; status(''); buttons() },
