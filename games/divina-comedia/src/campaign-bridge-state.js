@@ -53,7 +53,7 @@ export function prepareCampaignLink(game){
   game.data.seeds[link.to]??=newSeed()
   const data=structuredClone(game.data)
   data.chapter=link.to;delete data.connection
-  const next=new Game(data,()=>{},{physicalBrasa:game.physicalBrasa})
+  const next=new Game(data,()=>{},{physicalBrasa:game.physicalBrasa,defeatMastery:game.defeatMastery})
   const connectionLayout=campaignBridgeLayout(layout(link.from,game.seed).field,layout(link.to,next.seed).field,link)
   adaptMouth(game,connectionLayout.source)
   adaptMouth(next,connectionLayout.destination)
@@ -74,7 +74,7 @@ export function adoptCampaignLink(g,next,link=campaignLinkFor(g.i)){
   g.data.chapter=g.i=link.to;g.data.levels[link.to]=g.level
   g.data.seeds[link.to]=next.seed
   g.mission.game=g;g.trial.g=g;g.mission.refresh()
-  const prog=progression(g.data,null);g.book=book;g.order=prog.order
+  const prog=progression(g.data,null,g.defeatMastery);g.book=book;if(g.book.mastery){g.book.mastery.resetVisit();g.book.practices=new WeakMap()}g.order=prog.order
   loadout.available=id=>id==='sword'||!!g.book.rank(id);g.loadout=loadout;g.p=p;g.guide=guide;g.view=viewState
   g.friends=[guide,...next.friends.slice(1)]
   g.mobs=next.mobs;g.arrival=g.time;g.entered=0;g.quiet=0;g.mode='play'

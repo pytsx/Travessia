@@ -44,7 +44,7 @@ export function rankFrame(clock){
 export function rankPreviewActor(actor,frame){
   return {...actor,rankReleaseVisual:null,y:(actor.y||0)+frame.lift,grounded:frame.lift<=.001?actor.grounded:false,
     moving:0,dash:0,hurt:0,wind:0,shield:false,charge:frame.charge||0,aim:false,heavy:frame.variant==='hold',
-    equipped:frame.id,equippedRank:frame.to,castKind:frame.id==='heal'?'holy':frame.id,castRank:frame.to,
+    equipped:frame.id,equippedRank:frame.to,equippedSublevel:1,castSublevel:1,castKind:frame.id==='heal'?'holy':frame.id,castRank:frame.to,
     castAbility:frame.id,castVariant:frame.variant||'tap',cast:0,castDuration:0,
     swing:0,switchTime:0,stepRise:0,pitch:0}
 }
@@ -54,7 +54,7 @@ export function rankReleaseActor(actor,time){
   const pose=actor.rankReleaseVisual
   if(!pose || actor.hp<=0 || time>=pose.at+pose.duration || time<pose.at)return actor
   const remaining=pose.duration-(time-pose.at)
-  return {...actor,equipped:pose.id,equippedRank:pose.rank,castKind:pose.id==='heal'?'holy':pose.id,
+  return {...actor,equipped:pose.id,equippedRank:pose.rank,equippedSublevel:1,castSublevel:1,castKind:pose.id==='heal'?'holy':pose.id,
     castRank:pose.rank,castAbility:pose.id,castVariant:pose.heavy?'hold':'tap',heavy:pose.heavy,
     charge:0,shield:false,cast:remaining,castDuration:pose.duration,swing:(remaining/pose.duration)*.38,swingDuration:.38,switchTime:0}
 }

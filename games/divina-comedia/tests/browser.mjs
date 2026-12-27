@@ -194,15 +194,15 @@ try {
   console.log('Reforços visíveis, etapas salvas e cena reutilizada após derrota')
   assert.equal(await page.locator('#spells .ability:visible').count(), 2)
   await key('u')
-  await wait(() => document.querySelector('#panel').textContent.includes('Prática'))
+  await wait(() => document.querySelector('#panel').textContent.includes('Proficiência · 0/8 · 0 derrotas'))
   assert.equal(await page.getByRole('button', {name:'Evoluir Laço'}).count(),0)
   assert.deepEqual(
-    await page.evaluate(() => [lab.game.book.rank('pull'), lab.game.book.profile.points]),
-    [1, 1],
+    await page.evaluate(() => [lab.game.book.rank('pull'), lab.game.book.sublevel('pull'), lab.game.book.progress('pull').defeats, lab.game.book.profile.points]),
+    [1, 1, 0, 1],
   )
   await key('Escape')
   await playing()
-  console.log('Escolha, persistência e consulta da prática do Laço verificadas')
+  console.log('Escolha, persistência e consulta da proficiência por derrotas do Laço verificadas')
   await key('p')
   await click('Voltar ao menu')
   await page.evaluate(() => {
@@ -408,6 +408,12 @@ try {
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('comedia.settings')).postprocessing),false)
   await checkDuel('Galeria de espelhos')
   await checkSwordContact(page)
+  // A genuine defeat now unlocks a rank. Travel through the actual atlas to
+  // the region with four ordinary resident actors, two victims and two
+  // survivors for the repulsion/return assertions. Preserve the storm.
+  await page.evaluate(()=>{lab.game.data.seeds[2]=234892})
+  await key('m');await page.locator('.card').nth(2).evaluate(b=>b.click());await playing();await wait(()=>lab.game.i===2)
+  await page.evaluate(()=>lab.game.climate.set('storm'));await wait(()=>lab.game.climate.state.rain>.5)
   const {checkRankVignette}=await import('./rank-vignette-browser.mjs')
   await checkRankVignette(page,undefined,{id:'ice',third:true})
   await checkRankVignette(page,undefined,{id:'fire',third:false})

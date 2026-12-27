@@ -28,3 +28,4 @@ if (probePages.length) {
 await import('./acoustic-browser.mjs')
 await import('./hand-pose-lab-browser.mjs')
 for (const id of games) await import('../games/' + id + '/tests/browser.mjs')
+if(games.includes('divina-comedia'))await import('../games/divina-comedia/tests/defeat-mastery-browser.mjs')

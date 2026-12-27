@@ -1,3 +1,4 @@
+import {masteryVisualScale} from './gifts.js'
 import { handInteractionPhase, handInteractionAnchor } from '@travessia/engine/spell-hands'
 import { spellPresentation, spellActionHands } from './spell-presentation.js'
 import { spellState } from './spell-state.js'
@@ -242,7 +243,7 @@ export function magicEffects(scene, hero, quality, viewmodel) {
       secondHand.setFromMatrixPosition(otherPalm.matrixWorld)
       const palms=primary==='r'?{r:hand,l:secondHand}:{l:hand,r:secondHand}
       handInteractionAnchor(interaction,palms,center)
-      accents.draw(kind,{state:interaction,palms,sockets:{l:palm,r:supportPalm},primary,
+      accents.draw(kind,{state:interaction,palms,sockets:{l:palm,r:supportPalm},primary,masteryScale:masteryVisualScale(casting?player.castRank:player.equippedRank,casting?player.castSublevel:player.equippedSublevel),
         anchor:center,t,point,segment})
       // One small reusable practical light on the viewmodel material gives
       // the glow a local response without creating new world lights.
@@ -330,6 +331,7 @@ export function magicEffects(scene, hero, quality, viewmodel) {
     dir.set(shot.vx, shot.vy, shot.vz).normalize()
     const age = 3.5 - shot.life
     const own = shot.from === player && shot.kind === 'fire'
+    const size=own?masteryVisualScale(shot.rank,shot.sublevel):1
     // Draw from the palm along the simulated trajectory, including the brief
     // part of the flight inside the near plane. Physics remains authoritative.
     center.copy(shot)
@@ -337,10 +339,10 @@ export function magicEffects(scene, hero, quality, viewmodel) {
     const len = Math.min(shot.kind === 'enemy' ? 1.26 : 2.45, Math.max(0.01, age * 23))
     tail.copy(center).addScaledVector(dir, -len)
     if (own && age < 0.15) tail.copy(hand)
-    point(center, shot.heavy ? 1.16 : 0.45, c, 0.63 * energy)
-    point(center, 0.145, white, energy)
-    segment(center, tail, 0.123, c, 0.78 * energy, 0.017)
-    segment(center, tail, 0.048, white, 0.86 * energy, 0.003)
+    point(center, (shot.heavy ? 1.16 : 0.45)*size, c, 0.63 * energy)
+    point(center, 0.145*size, white, energy)
+    segment(center, tail, 0.123*size, c, 0.78 * energy, 0.017)
+    segment(center, tail, 0.048*size, white, 0.86 * energy, 0.003)
     if (!rich || distance > 32 * 32) return
     axis.set(Math.abs(dir.y) > 0.9 ? 1 : 0, Math.abs(dir.y) > 0.9 ? 0 : 1, 0)
     side.crossVectors(dir, axis).normalize()
@@ -351,7 +353,7 @@ export function magicEffects(scene, hero, quality, viewmodel) {
       for (let k = 1; k <= steps; k++) {
         const u = k / steps,
           angle = t * 13 + u * 8 + j * Math.PI,
-          r = 0.128 * Math.sin(u * Math.PI)
+          r = 0.128 * size * Math.sin(u * Math.PI)
         b.lerpVectors(center, tail, u)
           .addScaledVector(side, Math.cos(angle) * r)
           .addScaledVector(up, Math.sin(angle) * r)

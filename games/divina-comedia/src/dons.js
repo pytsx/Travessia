@@ -7,7 +7,7 @@ export const gifts = gameSpec.abilities
 export const slots = ['sword', ...Object.keys(gifts)]
 export const starters = ['fire', 'ice', 'pull']
 export const unlockChapters = [0, 1, 2, 3, 4, 5, 6, 7]
-export function progression(s, studio) {
+export function progression(s, studio,defeatMastery=true) {
   if (!starters.includes(s.origin)) s.origin = 'fire'
   const order = [
     s.origin,
@@ -18,7 +18,7 @@ export function progression(s, studio) {
     'gust',
     'drain',
   ]
-  const book = new AbilityBook(gifts, (s.gifts ??= {}))
+  const book = new AbilityBook(gifts, (s.gifts ??= {}),{defeatMastery})
   const open = s.free || studio
   for (const [i, id] of order.entries()) if (open || s.chapter >= unlockChapters[i]) book.unlock(id)
   if (open) {
@@ -61,7 +61,7 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false}={}){
       }
     : base
   const ritual = !combatOnly && g.trial?.spell(id, r)
-  if (ritual) { return {useful:true,projectile,ward,cameraTravel} }
+  if (ritual) { return {useful:true,ritual:true,projectile,ward,cameraTravel} }
   if (id === 'fire') {
     g.shoot(p, g.aim(38, 0.135, true), 'fire', r.damage)
     projectile = g.shots.at(-1)
@@ -192,22 +192,29 @@ function giftFeedback(g,id,heavy){
 // No extra input, mana, cooldown, cast counter or practice token. The Game
 // consumes its earned grant first; native release feedback is shared.
 export function releaseRankGift(g,id,rank){
+  return g.withDefeatResolution(()=>releaseRankGiftEffect(g,id,rank),true)
+}
+function releaseRankGiftEffect(g,id,rank){
   const gift=gifts[id],base=gift?.ranks?.[rank-1]
   if(!base)return false
   const heavy=typeof gift.alt==='string'&&gift.alt.length>0
   const result=applyGift(g,id,heavy,rank,base,{combatOnly:true})
   if(!result)return false
-  if(result.ward)g.p.wardPractice=null
+  if(result.projectile){result.projectile.rankBonus=true;result.projectile.sublevel=1}
+  if(result.ward){g.p.wardPractice=null;g.p.wardBonus=true}
   finishGiftEffect(g,id)
   giftFeedback(g,id,heavy)
   return true
 }
 
 export function castGift(g,id,heavy=false){
+  return g.withDefeatResolution(()=>castGiftEffect(g,id,heavy))
+}
+function castGiftEffect(g,id,heavy){
   if(g.loadout.active!==id)return
   const p=g.p,book=g.book
   if(!book.rank(id)||(id==='fire'&&p.wait>0))return
-  const rank=book.rank(id)
+  const rank=book.rank(id),sublevel=book.sublevel(id)
   let outcome=null
   const action=book.castTracked(id,g.time,p.mana,base=>!!(outcome=applyGift(g,id,heavy,rank,base)),
     heavy ? 1.6 : 1,
@@ -219,12 +226,13 @@ export function castGift(g,id,heavy=false){
   p.rankReleaseVisual=null
   const {spec,token} = action
   let {useful,projectile,ward,cameraTravel}=outcome
-  if(projectile) projectile.practiceToken=token
-  if(ward) p.wardPractice=token
+  if(projectile){projectile.practiceToken=token;projectile.sublevel=sublevel}
+  if(ward){p.wardPractice=token;p.wardBonus=false}
   useful = finishGiftEffect(g,id) || useful
   p.mana = Math.max(0, p.mana - spec.cost)
   p.heavy = heavy
   p.castRank = rank
+  p.castSublevel=sublevel
   p.castAbility = id
   p.castVariant = heavy ? 'hold' : 'tap'
   p.castKind = id === 'heal' ? 'holy' : id
@@ -241,7 +249,7 @@ export function castGift(g,id,heavy=false){
   const impulse=castCameraImpulse(id,{rank,heavy,yaw:heading.yaw,pitch:heading.pitch,travel:cameraTravel})
   if(impulse)g.queueCameraImpulse(impulse)
   g.send('cast', id)
-  if(useful)g.learn(token)
+  if(useful&&(!book.mastery||!outcome.ritual))g.learn(token)
 }
 
 function near(g, radius) {

@@ -12,11 +12,13 @@ function arena(profile={}){
 function target(g,x=0,z=-4){
   const m=g.enemy('arauto',x,z,g.mobs.length+1);m.hp=m.max=1000;g.mobs.push(m);return m
 }
+const ready=id=>({ranks:{[id]:1},mastery:{[id]:{rank:1,sublevel:3,defeats:7,legacyCredit:0}}})
+const defeat=(g,m)=>g.damage(m,5000,'espada')
 function cast(g,id,heavy=false){
   g.equip(id);castGift(g,id,heavy)
 }
 test('Brasa only learns at actual contact, misses/cooldown do not count; upgrade retains projectile snapshot',()=>{
- const {g,events}=arena({ranks:{fire:1},practice:{fire:7}})
+ const {g,events}=arena(ready('fire'))
  cast(g,'fire'); assert.equal(g.book.progress('fire').earned,7)
  g.projectiles(.4); assert.equal(g.book.progress('fire').earned,7)
  cast(g,'fire');assert.equal(g.data.spells,1)
@@ -25,17 +27,19 @@ test('Brasa only learns at actual contact, misses/cooldown do not count; upgrade
  cast(g,'fire')
  const b=g.shots[0];assert.equal(b.rank,1);assert.equal(b.damage,36)
  g.shots.push(b);g.projectiles(.4)
- assert.equal(g.book.rank('fire'),2);assert.equal(g.p.castRank,1);assert.equal(g.p.castAbility,'fire');assert.equal(g.p.castVariant,'tap');assert.equal(m.hp,964);assert.equal(other.hp,1000)
+ assert.equal(g.book.rank('fire'),1);assert.equal(m.hp,964);assert.equal(other.hp,1000)
+ defeat(g,m);assert.equal(g.book.rank('fire'),2);assert.equal(g.p.castRank,1);assert.equal(g.p.castAbility,'fire');assert.equal(g.p.castVariant,'tap')
  assert.equal(events.filter(e=>e.type==='abilityRankChanged').length,1)
  assert.equal(g.learn(b.practiceToken),false)
  assert.equal(g.book.current('fire').damage,45)
 })
-test('Geada and Laço area/multi-target each earn once; empty nova or blocked aim earns nothing',()=>{
+test('Geada and Laço credit only distinct defeated targets; empty nova or blocked aim earns nothing',()=>{
  const {g}=arena(); cast(g,'ice');assert.equal(g.book.progress('ice').earned,0)
  const a=target(g),b=target(g,2,-4);g.time+=6;g.p.mana=100;cast(g,'ice')
- assert.ok(a.hp<1000&&b.hp<1000);assert.equal(g.book.progress('ice').earned,1)
- g.time+=6;g.p.mana=100;cast(g,'pull',true)
- assert.equal(g.book.progress('pull').earned,1)
+ assert.ok(a.hp<1000&&b.hp<1000);assert.equal(g.book.progress('ice').earned,0)
+ defeat(g,a);defeat(g,b);assert.equal(g.book.progress('ice').earned,2)
+ const c=target(g,0,-4),d=target(g,2,-4);g.time+=6;g.p.mana=100;cast(g,'pull',true)
+ assert.equal(g.book.progress('pull').earned,0);defeat(g,c);defeat(g,d);assert.equal(g.book.progress('pull').earned,2)
  const blocked=arena().g;target(blocked);blocked.obstacles=[{x:0,z:-2,r:.8}]
  cast(blocked,'pull');assert.equal(blocked.book.progress('pull').earned,0)
  assert.equal(blocked.p.mana,100)
@@ -44,19 +48,20 @@ test('Véu requires a real intercept, Alento needs useful healing; other effects
  const {g}=arena();const m=target(g)
  cast(g,'ward');assert.equal(g.book.progress('ward').earned,0)
  g.shoot(m,g.p,'enemy',10);g.projectiles(.6)
- assert.equal(g.book.progress('ward').earned,1)
+ assert.equal(g.book.progress('ward').earned,0)
  g.shoot(m,g.p,'enemy',10);g.projectiles(.6)
- assert.equal(g.book.progress('ward').earned,1)
+ assert.equal(g.book.progress('ward').earned,0);defeat(g,m);assert.equal(g.book.progress('ward').earned,1)
  g.time+=12;g.p.mana=100;cast(g,'heal');assert.equal(g.book.progress('heal').earned,0)
- g.p.hp=40;cast(g,'heal');assert.equal(g.book.progress('heal').earned,1)
- for(const id of ['bolt','gust','drain']){g.time+=12;g.p.mana=100;cast(g,id);assert.equal(g.book.progress(id).earned,1,id)}
+ const h=target(g);g.p.hp=40;cast(g,'heal');assert.equal(g.book.progress('heal').earned,0);defeat(g,h);assert.equal(g.book.progress('heal').earned,1)
+ for(const id of ['bolt','gust','drain']){const victim=target(g);g.time+=12;g.p.mana=100;cast(g,id);defeat(g,victim);assert.equal(g.book.progress(id).earned,1,id)}
 })
 test('An earned Geada release uses the new charged area only once, respects walls and spends no extra practice or mana',()=>{
- const {g,events}=arena({ranks:{ice:1},practice:{ice:7}})
+ const {g,events}=arena(ready('ice'))
  const hit=target(g,0,-4), extended=target(g,9,0), outside=target(g,14,0), covered=target(g,0,6)
  g.obstacles=[{x:0,z:3,r:1}]
  assert.equal(g.releaseRank('ice',2),false)
- cast(g,'ice')
+ const lethal=target(g,2,-4);lethal.hp=20
+ cast(g,'ice');assert.equal(lethal.hp,0)
  assert.equal(g.book.rank('ice'),2);assert.equal(hit.hp,966);assert.equal(extended.hp,1000)
  const mana=g.p.mana,cooldown=g.book.remaining('ice',g.time),spells=g.data.spells,time=g.time,castRank=g.p.castRank
  const novas=events.filter(e=>e.type==='nova').length
@@ -73,10 +78,10 @@ test('An earned Geada release uses the new charged area only once, respects wall
  assert.equal(g.book.progress('ice').earned,0);assert.equal(events.filter(e=>e.type==='abilityRankChanged').length,1)
 })
 test('An earned Brasa release launches one normal swept charged projectile, including real splash and wall interception',()=>{
- const {g,events}=arena({ranks:{fire:1},practice:{fire:7}})
+ const {g,events}=arena(ready('fire'))
  const hit=target(g), splash=target(g,2,-4), outside=target(g,10,-4)
  cast(g,'fire');g.projectiles(.4)
- assert.equal(hit.hp,964);assert.equal(g.book.rank('fire'),2)
+ assert.equal(hit.hp,964);defeat(g,target(g,2,-5));assert.equal(g.book.rank('fire'),2)
  const mana=g.p.mana,cd=g.book.remaining('fire',g.time)
  g.equip('sword')
  assert.equal(g.releaseRank('fire',2),true);assert.equal(g.releaseRank('fire',2),false)
@@ -89,14 +94,14 @@ test('An earned Brasa release launches one normal swept charged projectile, incl
  assert.equal(g.p.mana,mana);assert.equal(g.book.remaining('fire',g.time),cd)
  assert.equal(g.book.progress('fire').earned,0);assert.equal(g.data.spells,1)
  assert.equal(events.filter(e=>e.type==='abilityRankChanged').length,1)
- const other=arena({ranks:{fire:1},practice:{fire:7}}).g
- const hidden=target(other);cast(other,'fire');other.projectiles(.4)
+ const other=arena(ready('fire')).g
+ const hidden=target(other);cast(other,'fire');other.projectiles(.4);defeat(other,target(other,2,-5))
  other.obstacles=[{x:0,z:-2,r:1}]
  assert.equal(other.releaseRank('fire',2),true);other.projectiles(.4)
  assert.equal(hidden.hp,964)
 })
 test('Cancelling or restoring a visit cannot replay an earned rank release',()=>{
- const {g}=arena({ranks:{ice:1},practice:{ice:7}});target(g)
+ const {g}=arena(ready('ice'));target(g).hp=20
  cast(g,'ice');g.discardRankReleases()
  assert.equal(g.releaseRank('ice',2),false)
  const restored=new Game(JSON.parse(JSON.stringify(g.data)))
@@ -105,11 +110,11 @@ test('Cancelling or restoring a visit cannot replay an earned rank release',()=>
 })
 
 test('rank lift and landing each push nearby living unguarded mobs gently through KCC, without advancing combat',()=>{
- const {g,events}=arena({ranks:{ice:1},practice:{ice:7}})
+ const {g,events}=arena(ready('ice'))
  const hit=target(g,0,-4),near=target(g,1.5,0),blocked=target(g,0,2),far=target(g,4,0),guarded=target(g,-1.5,0),boss=target(g,0,-2)
  boss.boss=true;guarded.aegis=g.time+10
  g.obstacles=[{x:0,z:1,r:.4,h:2}]
- cast(g,'ice')
+ target(g,2,-4).hp=20;cast(g,'ice')
  assert.equal(g.book.rank('ice'),2)
  const mobs=[hit,near,blocked,far,guarded,boss],before=mobs.map(m=>({x:m.x,z:m.z,hp:m.hp,stun:m.stun,wait:m.wait,vx:m.vx,vz:m.vz}))
  const time=g.time,mana=g.p.mana,spells=g.data.spells
@@ -133,9 +138,9 @@ test('rank lift and landing each push nearby living unguarded mobs gently throug
  assert.equal(g.beginRankEntry('ice',2,'land'),false)
 })
 test('entry pulse cannot sweep an otherwise visible mob through a solid behind it',()=>{
- const {g}=arena({ranks:{ice:1},practice:{ice:7}});const m=target(g,1.5,0)
+ const {g}=arena(ready('ice'));const m=target(g,1.5,0)
  const stone={x:2.2,z:0,r:.2,h:2};g.obstacles=[stone]
- cast(g,'ice');const hp=m.hp
+ target(g,0,-4).hp=20;cast(g,'ice');const hp=m.hp
  assert.ok(g.canSee(g.p,m))
  assert.ok(g.beginRankEntry('ice',2,'lift'));g.finishRankEntry()
  assert.ok(g.beginRankEntry('ice',2,'land'));g.finishRankEntry()

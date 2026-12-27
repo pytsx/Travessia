@@ -22,8 +22,9 @@ for (const origin of ['fire', 'ice', 'pull'])
       frames = 0
     const g = new Game(s, (type, data) => {
       if (type === 'dialog') conversation = data
+      if(type==='abilitySublevelChanged')promotions.push({id:data.id,rank:data.rank,sublevel:data.sublevel,chapter:g.i,frame:frames,time:Math.round(g.time*10)/10})
       if(type==='abilityRankChanged')promotions.push({id:data.id,rank:data.to,chapter:g.i,frame:frames,time:Math.round(g.time*10)/10})
-    })
+    },{defeatMastery:process.env.LEGACY_PRACTICE!=='1'})
     const dt = 1 / 60
     for (let i = 0; i < 8; i++) {
       assert.equal(g.i, i)

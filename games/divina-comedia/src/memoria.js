@@ -9,7 +9,10 @@ export const clean = (str) =>
     .trim()
     .replace(/ +/g, ' ')
     .slice(0, 22) || 'Dante'
-const scope = storageScope(campaign)
+// Normal saves keep their original keys. Preserve the isolated prototype
+// namespace only for players explicitly reopening its old URL, never merge profiles.
+const pilot=typeof location!=='undefined'&&new URLSearchParams(location.search).get('mastery')==='defeats'
+const scope = (pilot?'mastery-defeats.':'')+storageScope(campaign)
 export const key = (name, free) =>
   'comedia.1.' + (free ? 'livre.' : 'campanha.') + clean(name).toLocaleLowerCase('pt-BR')
 export function fresh(name, free = false) {

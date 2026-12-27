@@ -18,10 +18,12 @@ test('Um único dom, recompensa por prova, evolução durável e nenhuma duplica
   assert.equal(g.data.spells, 0)
   perform(g)
   assert.equal(g.book.profile.points, 1)
-  assert.ok(g.improve('pull'))
+  assert.equal(g.improve('pull'),false,'no manual spending')
+  g.book.profile.mastery.pull={rank:1,sublevel:3,defeats:7,legacyCredit:0}
+  g.trial=null;g.field={height:()=>0};g.obstacles=[];g.mobs=[g.enemy('arauto',0,-4,90)];g.mobs[0].hp=5;Object.assign(g.p,{x:0,z:0,y:0,yaw:0,pitch:-.1,mana:100});g.book.cooldowns.delete('pull');strike(g,'pull');assert.equal(g.mobs[0].hp,0)
   const next = new Game(JSON.parse(JSON.stringify(g.data)))
   assert.equal(next.book.rank('pull'), 2)
-  assert.equal(next.book.profile.points, 0)
+  assert.equal(next.book.profile.points, 1)
   next.load(1)
   assert.deepEqual(
     next.order.map((id) => next.book.rank(id)),
@@ -94,7 +96,7 @@ test('Véu absorve projéteis no primeiro nível e devolve no terceiro', () => {
   for (const rank of [1, 3]) {
     const g = arena(),
       m = g.mobs[0]
-    for (let i = 1; i < rank; i++) assert.ok(g.improve('ward'))
+    g.book.profile.ranks.ward=rank // pre-existing earned profile, not manual purchase
     strike(g, 'ward')
     g.shoot(m, g.p, 'enemy', 10)
     g.projectiles(0.6)

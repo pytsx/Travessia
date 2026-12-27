@@ -16,7 +16,7 @@ export function spellHandEffects(){
     const c=kind==='fire'?warm:kind==='ice'?frost:mint
     point(hand,.012,c,.30)
   }
-  function brasa({state,palms,anchor,t,point,segment}){
+  function brasa({state,palms,anchor,t,point,segment,masteryScale=1}){
     const {phase,gain,charging,profile}=state
     const {prepared}=profile.markers
     // The accepted action already launched the real projectile. Its native
@@ -28,7 +28,7 @@ export function spellHandEffects(){
     // coherent orb, warm soft halo, dense hot core, sparks pulled inward.
     const strength=gain
     if(strength<=.005)return
-    const radius=.031+.020*gathered
+    const radius=(.031+.020*gathered)*masteryScale
     point(anchor,radius*1.65,ember,.36*strength)
     point(anchor,radius,warm,.86*strength)
     point(anchor,radius*.43,hot,.95*strength)

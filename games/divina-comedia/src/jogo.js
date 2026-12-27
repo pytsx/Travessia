@@ -74,8 +74,9 @@ function actor(kind, x, z, r = 0.39) {
   }
 }
 export class Game {
-  constructor(data, dispatch = () => {}, {physicalBrasa=false}={}) {
+  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true}={}) {
     this.physicalBrasa = physicalBrasa === true
+    this.defeatMastery=defeatMastery===true
     this.data = data
     this.send = dispatch
     this.time = 0
@@ -108,6 +109,7 @@ export class Game {
     this.connection=null
     this.connectionMouth=null
     this.pendingStrike=null
+    this.defeatResolution=null
     this.rankReleases=new Map()
     this.rankEntries=new Set()
     this.rankEntry=null
@@ -207,11 +209,12 @@ export class Game {
       const [face, x, z] = this.stranger
       this.friends.push({ ...actor('friend', x, z), face, still: true })
     }
-    const { book, order } = progression(s, edit)
+    const { book, order } = progression(s, edit,this.defeatMastery)
     this.book = book
     this.loadout = new Loadout(slots, (id) => id === 'sword' || !!book.rank(id))
     this.p.equipped = this.loadout.active
     this.p.equippedRank = 1
+    this.p.equippedSublevel=1
     this.p.charge = 0
     this.links = []
     this.order = order
@@ -287,15 +290,52 @@ export class Game {
     return true
   }
   learn(token) {
-    const progress=this.book.recordPractice(token)
+    // Defensive/healing credit is useful only near a real live encounter;
+    // no idle preparation, ritual completion or out-of-combat healing farm.
+    if(this.book.mastery&&['heal','ward'].includes(token?.id)&&!this.defeatResolution?.deaths.length&&!this.alive.some(m=>dist(this.p,m)<15&&this.canSee(this.p,m)))return false
+    const progress=this.book.recordPractice(token,this.time)
+    if(!progress)return false
+    this.acceptAbilityProgress(progress)
+    return true
+  }
+  acceptAbilityProgress(progress){
     if(!progress)return false
     this.save()
+    if(progress.advanced){
+      if(this.p.equipped===progress.id)this.p.equippedSublevel=progress.sublevel
+      if(!progress.to)this.send('abilitySublevelChanged',progress)
+    }
     if(progress.to){
       if(this.p.equipped===progress.id)this.p.equippedRank=progress.to
       this.rankReleases.set(progress.id,progress.to)
       this.send('abilityRankChanged',progress)
     }
     return true
+  }
+  // One accepted effect can defeat several actors synchronously. Credit only
+  // after the paid cast has actually been accepted and its useful result is
+  // known, so the most recent actual action wins, not the previous spell.
+  withDefeatResolution(resolve,suppressed=false){
+    if(!this.book.mastery)return resolve()
+    const previous=this.defeatResolution,context={suppressed:suppressed||!!previous?.suppressed,deaths:[]}
+    this.defeatResolution=context
+    try{
+      const result=resolve()
+      if(!context.suppressed){
+        if(previous)previous.deaths.push(...context.deaths)
+        else for(const death of context.deaths)this.acceptAbilityProgress(this.book.recordDefeat(death.actor,this.time,death.key))
+      }
+      return result
+    }finally{this.defeatResolution=previous}
+  }
+  creditDefeat(actor){
+    if(!this.book.mastery||this.defeatResolution?.suppressed)return
+    // Fixed free-mode/guardian/bridge actors have already durable identity
+    // in the host checkpoint. Farm waves are new object lifetimes instead.
+    const key=this.connection?.active?`bridge:${this.i}:${this.seed}:${actor.id}`:
+      this.data.free||actor.boss?`region:${this.i}:${this.seed}:${actor.id}`:null
+    if(this.defeatResolution)this.defeatResolution.deaths.push({actor,key})
+    else this.acceptAbilityProgress(this.book.recordDefeat(actor,this.time,key))
   }
   // Only the earned scene may make its one radial, non-damaging entry
   // displacement. Other actor intentions, timers and physics never tick.
@@ -622,6 +662,7 @@ export class Game {
     if (this.mode !== 'play' || !this.loadout.select(id)) return false
     const p = this.p
     p.equippedRank = id==='sword'?1:this.book.rank(id)
+    p.equippedSublevel=id==='sword'?1:this.book.sublevel(id)
     if (p.equipped !== id) {
       this.cancelStrike()
       p.rankReleaseVisual=null
@@ -776,7 +817,7 @@ export class Game {
       m.wind = 0
       this.sparks(m, 'fire', 34)
       this.fx('burst', 0.43, 1.37)
-      if (player) this.data.kills++
+      if (player){this.data.kills++;this.creditDefeat(m)}
       else this.data.assists++
       this.connection?.onDefeat(m)
       if (this.data.free || m.boss) this.level.dead.push(m.id)
@@ -897,7 +938,7 @@ export class Game {
     })
   }
   projectiles(dt) {
-    this.shots = this.shots.filter((b) => {
+    this.shots = this.shots.filter((b) => this.withDefeatResolution(()=>{
       if (b.life <= 0) return false
       const end = { x: b.x + b.vx * dt, z: b.z + b.vz * dt, y: b.y + b.vy * dt }
       const range = 0.09 + Math.max(Math.abs(end.x - b.x), Math.abs(end.z - b.z))
@@ -940,6 +981,7 @@ export class Game {
             // with scenery and can be dodged after the instant of the parry.
             const source = b.from
             b.from = this.p
+            if(protectedNow&&this.p.wardBonus)b.rankBonus=true
             b.kind = 'ice'
             b.life = 3.5
             const dx = source.x - b.x,
@@ -991,7 +1033,7 @@ export class Game {
         return false
       }
       return true
-    })
+    },b.rankBonus===true))
     if (this.waves && this.mission.finished) this.shots.length = 0
     this.warnings = this.warnings.filter((w) => {
       if (w.from.hp <= 0) return false

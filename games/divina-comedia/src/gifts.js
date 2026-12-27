@@ -1,9 +1,20 @@
 // Provisional per-rank useful actions (not historical XP). The game owns
 // tuning; the engine owns validated thresholds and the action ledger.
+// Each old major gap becomes a single permanent sublevel gap. Final two
+// 24-defeat gaps and 12-second useful-action attribution window are pilot
+// tuning, explicit and game-owned. This does not alter damage or cast cost.
 const practice = [8, 24]
+// Visual-only sizes within each major choreographic rank. No collision,
+// damage, range, cost or charge duration changes; tune after native preview.
+export const visualMasteryScales=Object.freeze([1,1.15,1.30,1.40,1.50,1.60,1.70,1.80,1.90])
+export function masteryVisualScale(rank,sublevel){
+  if(!Number.isInteger(rank)||rank<1||rank>3||!Number.isInteger(sublevel)||sublevel<1||sublevel>3)return 1
+  return visualMasteryScales[(rank-1)*3+sublevel-1]
+}
+export const defeatMastery=Object.freeze({stepsPerRank:3,thresholds:Object.freeze([8,8,8,24,24,24,24,24]),window:12})
 export const gifts = {
   fire: {
-    practice,
+    practice,mastery:defeatMastery,
     name: 'Brasa',
     key: '2',
     alt: 'Meteoro · explosão de brasas',
@@ -16,7 +27,7 @@ export const gifts = {
     ],
   },
   ice: {
-    practice,
+    practice,mastery:defeatMastery,
     name: 'Geada',
     key: '3',
     alt: 'Nevasca · congela uma área maior',
@@ -29,7 +40,7 @@ export const gifts = {
     ],
   },
   pull: {
-    practice,
+    practice,mastery:defeatMastery,
     name: 'Laço',
     key: '4',
     alt: 'Vórtice · puxa o grupo',
@@ -48,7 +59,7 @@ export const gifts = {
     ],
   },
   heal: {
-    practice,
+    practice,mastery:defeatMastery,
     name: 'Alento',
     key: '5',
     alt: 'Renascença · cura e queima inimigos próximos',
@@ -61,7 +72,7 @@ export const gifts = {
     ],
   },
   ward: {
-    practice,
+    practice,mastery:defeatMastery,
     name: 'Véu',
     key: '6',
     alt: 'Espelho · devolve disparos e repele sombras',
@@ -74,7 +85,7 @@ export const gifts = {
     ],
   },
   bolt: {
-    practice,
+    practice,mastery:defeatMastery,
     key: '7',
     name: 'Raio',
     alt: 'Tempestade · salta entre quatro alvos',
@@ -88,7 +99,7 @@ export const gifts = {
     })),
   },
   gust: {
-    practice,
+    practice,mastery:defeatMastery,
     key: '8',
     name: 'Vendaval',
     alt: 'Tufão · arremessa em todas as direções',
@@ -103,7 +114,7 @@ export const gifts = {
     })),
   },
   drain: {
-    practice,
+    practice,mastery:defeatMastery,
     key: '9',
     name: 'Eclipse',
     alt: 'Colheita · drena as sombras ao redor',
