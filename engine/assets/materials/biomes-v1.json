@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "key": "dry-loam",
+      "label": "Terra seca",
+      "recipe": {
+        "version": 1, "preset": "soil", "seed": 17011,
+        "color": "#513b28", "accent": "#b2986e",
+        "roughness": 0.86, "metalness": 0, "relief": 0.42, "normal": 0.75,
+        "variation": 0.88, "dirt": 0.08, "wear": 0.10,
+        "detail": { "version": 1, "meters": 1.4, "macro": 1.16, "meso": 1.10, "micro": 1.23, "contrast": 1.10, "deposits": 0.14 }
+      }
+    },
+    {
+      "key": "wet-loam",
+      "label": "Barro úmido",
+      "recipe": {
+        "version": 1, "preset": "soil", "seed": 17011,
+        "color": "#292118", "accent": "#766044",
+        "roughness": 0.37, "metalness": 0, "relief": 0.29, "normal": 0.70,
+        "variation": 0.86, "dirt": 0.12, "wear": 0.13,
+        "detail": { "version": 1, "meters": 1.4, "macro": 1.16, "meso": 1.10, "micro": 0.92, "contrast": 1.08, "stains": 0.15 }
+      }
+    },
+    {
+      "key": "river-sand",
+      "label": "Areia de margem",
+      "recipe": {
+        "version": 1, "preset": "soil", "seed": 17023,
+        "color": "#8b7352", "accent": "#d8c49b",
+        "roughness": 0.82, "metalness": 0, "relief": 0.18, "normal": 0.64,
+        "variation": 0.69, "dirt": 0.02,
+        "detail": { "version": 1, "meters": 0.8, "macro": 0.65, "meso": 0.55, "micro": 1.55, "contrast": 1.13, "deposits": 0.08 }
+      }
+    },
+    {
+      "key": "fractured-scree",
+      "label": "Pedra fragmentada",
+      "recipe": {
+        "version": 1, "preset": "stone", "seed": 17113,
+        "color": "#4b4d4b", "accent": "#a5a192",
+        "roughness": 0.79, "metalness": 0, "relief": 0.65, "normal": 1.12,
+        "variation": 0.91, "dirt": 0.09,
+        "detail": { "version": 1, "meters": 0.85, "direction": 18, "macro": 0.80, "meso": 1.45, "micro": 1.08, "contrast": 1.15, "chips": 0.42, "deposits": 0.12 }
+      }
+    },
+    {
+      "key": "weathered-rock",
+      "label": "Rocha esverdeada",
+      "recipe": {
+        "version": 1, "preset": "stone", "seed": 17137,
+        "color": "#303b32", "accent": "#8b9671",
+        "roughness": 0.88, "metalness": 0, "relief": 0.38, "normal": 0.85,
+        "variation": 0.95, "dirt": 0.17,
+        "detail": { "version": 1, "meters": 2.25, "direction": -21, "macro": 1.40, "meso": 1.10, "micro": 0.95, "contrast": 1.05, "stains": 0.19, "chips": 0.12, "deposits": 0.10 }
+      }
+    }
+  ]
+}

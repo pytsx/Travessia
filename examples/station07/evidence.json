@@ -1,0 +1,153 @@
+{
+  "studio": [
+    {
+      "label": "studio-01-suporte",
+      "position": {
+        "x": 0,
+        "z": 11.8,
+        "mode": "idle"
+      },
+      "interaction": {
+        "checkpoints": "",
+        "target": "1",
+        "committed": "0",
+        "cancelled": "0",
+        "lastTarget": "",
+        "x": "",
+        "z": ""
+      },
+      "objective": "Libere a via: empurre o suprimento (E) · 0 / 3"
+    },
+    {
+      "label": "studio-02-suprimento",
+      "position": {
+        "x": 0,
+        "z": 11.8,
+        "mode": "idle"
+      },
+      "interaction": {
+        "checkpoints": "",
+        "target": "1",
+        "committed": "1",
+        "cancelled": "0",
+        "lastTarget": "1",
+        "x": "-0.769044041633606",
+        "z": "9.755424499511719"
+      },
+      "objective": "Reative o retransmissor (E) · 1 / 3 · Libere a via: empurre o suprimento (E) · Empurrar (tick 95)"
+    },
+    {
+      "label": "studio-03-radio",
+      "position": {
+        "x": 1.1905935978538764,
+        "z": 5.720903737791378,
+        "mode": "idle"
+      },
+      "interaction": {
+        "checkpoints": "2",
+        "target": "",
+        "committed": "2",
+        "cancelled": "0",
+        "lastTarget": "2",
+        "x": "0",
+        "z": "4.2"
+      },
+      "objective": "Sinal recuperado: alcance a área de extração · 2 / 3 · Reative o retransmissor (E) · Ativar checkpoint (tick 413)"
+    },
+    {
+      "label": "studio-04-extracao",
+      "position": {
+        "x": 0.30328804370727597,
+        "z": -7.857446869244689,
+        "mode": "idle"
+      },
+      "interaction": {
+        "checkpoints": "2",
+        "target": "",
+        "committed": "2",
+        "cancelled": "0",
+        "lastTarget": "2",
+        "x": "0",
+        "z": "4.2"
+      },
+      "objective": "Objetivos concluídos · 3 / 3 · Reative o retransmissor (E) · Ativar checkpoint (tick 413)"
+    }
+  ],
+  "html": [
+    {
+      "label": "export-01-suporte",
+      "position": {
+        "x": 0,
+        "z": 11.8,
+        "mode": "idle"
+      },
+      "interaction": {
+        "checkpoints": "",
+        "target": "1",
+        "committed": "0",
+        "cancelled": "0",
+        "lastTarget": "",
+        "x": "",
+        "z": ""
+      },
+      "objective": "Libere a via: empurre o suprimento (E) · 0 / 3"
+    },
+    {
+      "label": "export-02-suprimento",
+      "position": {
+        "x": 0,
+        "z": 11.8,
+        "mode": "idle"
+      },
+      "interaction": {
+        "checkpoints": "",
+        "target": "1",
+        "committed": "1",
+        "cancelled": "0",
+        "lastTarget": "1",
+        "x": "-0.7690413594245911",
+        "z": "9.755424499511719"
+      },
+      "objective": "Reative o retransmissor (E) · 1 / 3 · Libere a via: empurre o suprimento (E) · Empurrar (tick 61)"
+    },
+    {
+      "label": "export-03-radio",
+      "position": {
+        "x": 1.190751276864254,
+        "z": 5.563442925907788,
+        "mode": "idle"
+      },
+      "interaction": {
+        "checkpoints": "2",
+        "target": "",
+        "committed": "2",
+        "cancelled": "0",
+        "lastTarget": "2",
+        "x": "0",
+        "z": "4.2"
+      },
+      "objective": "Sinal recuperado: alcance a área de extração · 2 / 3 · Reative o retransmissor (E) · Ativar checkpoint (tick 375)"
+    },
+    {
+      "label": "export-04-extracao",
+      "position": {
+        "x": 0.3024778108883006,
+        "z": -8.01399109391263,
+        "mode": "idle"
+      },
+      "interaction": {
+        "checkpoints": "2",
+        "target": "",
+        "committed": "2",
+        "cancelled": "0",
+        "lastTarget": "2",
+        "x": "0",
+        "z": "4.2"
+      },
+      "objective": "Objetivos concluídos · 3 / 3 · Reative o retransmissor (E) · Ativar checkpoint (tick 375)"
+    }
+  ],
+  "errors": [],
+  "requests": [],
+  "source": "Production Studio UI and exported offline HTML, native keyboard."
+}
