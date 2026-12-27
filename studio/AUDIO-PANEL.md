@@ -2,8 +2,8 @@
 
 New standalone modules: `audio-panel.js` (pure history transactions and
 world binding validation), `audio-panel-ui.js` (accessible DOM adapter).
-These consume the existing `audio-scene.js` core. No insertion into the
-current shared Lab files yet.
+These consume the existing `audio-scene.js` core. Integrated in Lab
+through its existing validated history and `audio-host.js`.
 
 Host mount:
 
@@ -47,17 +47,16 @@ from proximity, render or visual markers. Validate target existence against
 actual world capabilities, not solely serialized names. Keep optional audio
 field absent in old v1 documents; an absent field is silent.
 
-## Minimal accepted-event wiring
-- `studio/world-interaction.js` currently drains actual committed events,
-  retaining only aggregate count/last target. Return bounded drain of
-  immutable facts with fixed event identity and target position captured at
-  commit. `studio/player.js` consumes them immediately after fixed
-  `interactions.step`; no event for blocked/cancelled/unfinished action.
+## Accepted-event wiring
+- `studio/world-interaction.js` drains the real committed events and calls
+  the existing simulation's audio fact port only for accepted push.
+  `studio/world.js` copies the actual current target socket and fixed time;
+  no event for blocked/cancelled/unfinished action. The Lab drains the facts
+  immediately after its existing fixed simulation step.
 - `studio/world.js` actual combat effect `onContact` already receives
-  contact point, item and fixed simulation time via advance; expose bounded
-  one-shot facts only there (not impact particle creation/count). A host
-  may initially support only object projectile contact, not ground contact
-  until a stable explicit ground authority is declared. Merge both fact
+  contact point, item and fixed simulation time via advance; emits bounded
+  one-shot facts only there for an explicitly registered object target,
+  not ground contact or impact particle creation/count. Merge both fact
   streams with disjoint stable IDs; never dispatch from rendering.
 - In Lab and playable export, use the same audio host module and same
   accepted event drain. View camera supplies plain current listener snapshot;
