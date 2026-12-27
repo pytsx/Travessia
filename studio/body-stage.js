@@ -1,0 +1,130 @@
+import * as T from '@travessia/engine/three'
+import { humanRig, fittedOutfit, humanFeatures, groundActionMotion, firstPersonArms } from '@travessia/engine/humans'
+import { createBodyActions, bodyClips } from '@travessia/engine/body-actions'
+import { previewHost } from './body-preview.js'
+
+function box(parent,color,x,y,z,w,h,d) {
+  const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color,roughness:.75}))
+  mesh.position.set(x,y,z)
+  mesh.castShadow=mesh.receiveShadow=true
+  parent.add(mesh)
+  return mesh
+}
+function room(scene,sim) {
+  scene.background=new T.Color(0x23333e)
+  scene.fog=new T.FogExp2(0x23333e,.135)
+  const key=new T.DirectionalLight(0xffebd3,2.6)
+  key.position.set(-3,5,3)
+  key.castShadow=true
+  key.shadow.mapSize.set(1024,1024)
+  key.shadow.normalBias=.008
+  const back=new T.DirectionalLight(0xb8edff,2.1)
+  back.position.set(1,3,-4)
+  scene.add(key,back,new T.HemisphereLight(0xfbfcff,0xa7abb8,1.25))
+  box(scene,0x354651,0,-.035,0,32,.06,32)
+  const grid=new T.GridHelper(32,64,0x556a76,0x485b65)
+  scene.add(grid)
+  for(const s of sim.solids){
+    const seat=s.id==='seat'
+    box(scene,seat?0x8c613f:0x54697a,s.x,s.top-.025,s.z,s.halfX*2,.05,s.halfZ*2)
+    box(scene,0x21303a,s.x,(s.top-.05)/2,s.z,s.halfX*(seat?1.76:.68),s.top-.05,s.halfZ*(seat?1.76:.68))
+    if (seat) box(scene,0x8c613f,s.x,.65,s.z-.15,.68,.52,.04)
+  }
+  const item=new T.Group()
+  if(sim.object){
+    scene.add(item)
+    box(item,0xe57b28,0,.059,0,.17,.118,.15)
+    box(item,0xffad4e,0,.10,0,.175,.012,.155)
+    for(const z of [-.061,.061])box(item,0x262a32,0,.135,z,.02,.05,.02)
+    box(item,0x303240,0,.16,0,.032,.032,.15)
+  }
+  return item
+}
+
+// One rig, one simulation. 1P draws the native arm range from the same pose.
+export function bodyStage(canvas,library) {
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true})
+  renderer.shadowMap.enabled=true
+  renderer.shadowMap.type=T.PCFShadowMap
+  renderer.setScissorTest(true)
+  const near=new T.PerspectiveCamera(92,1,.25,22)
+  const far=new T.PerspectiveCamera(39,1,.04,32)
+  let scene,sim,rig,mask,item,apply,rows,started,elapsed
+  function clear(){
+    if(!scene)return
+    sim.dispose()
+    rig.skeleton.dispose()
+    scene.traverse(node=>{
+      node.geometry?.dispose()
+      node.shadow?.dispose()
+      if(node.material)for(const material of [node.material].flat())material.dispose()
+    })
+    scene=null
+  }
+  function reset(spec,model,baseOnly){
+    clear()
+    scene=new T.Scene()
+    sim=previewHost(spec)
+    item=room(scene,sim)
+    const person=new T.Group()
+    scene.add(person)
+    const source=library[model]
+    rig=humanRig(person,source)
+    fittedOutfit(rig,source,{coat:new T.Color(0x277989),trousers:new T.Color(0x233046),
+      skin:new T.Color(0xc08763),shoes:new T.Color(0x201e25)})
+    humanFeatures(rig,source,[])
+    mask=firstPersonArms(rig)
+    const native=groundActionMotion(rig,library.clips,{contextual:bodyClips,floor:()=>0})
+    // A retains the same contextual clip and foot solver. Only the
+    // optional post-mixer composition is absent from the comparison.
+    const baseline=(dt,body,{composeBody,...input})=>native(dt,body,input)
+    const pose=createBodyActions(rig,library.clips,baseOnly?baseline:native)
+    started=false
+    elapsed=0
+    rows=[]
+    apply=(body,t,resolve,dt)=>{
+      person.position.set(body.x,body.y+body.support,body.z)
+      function sample(){
+        const status=pose(dt,body,spec.recipe,t,{resolve})
+        if(!baseOnly)rows=status
+      }
+      // Warm the initial seated blend without advancing simulation or markers.
+      if(!started){for(let i=0;i<24;i++)sample();started=true}
+      sample()
+    }
+  }
+  function advance(seconds) {
+    do {
+      const delta=Math.min(.12,seconds)
+      const frame=sim.advance(delta,apply)
+      elapsed=frame.elapsed
+      seconds-=delta
+    } while(seconds>1e-8&&!sim.frame.done)
+    if(!started)sim.advance(1/60,apply)
+    elapsed=sim.frame.elapsed
+  }
+  function render(){
+    const width=Math.max(320,2*Math.round(canvas.clientWidth/2))
+    const height=Math.round(width*.48)
+    if(canvas.width!==width||canvas.height!==height)renderer.setSize(width,height,false)
+    const z=sim.body.z
+    if(sim.object)item.position.copy(sim.object)
+    const eye=T.MathUtils.clamp(rig.bones.pelvis.getWorldPosition(new T.Vector3()).y+.735,1.04,1.62)
+    near.position.set(0,eye,z-.29-Math.max(0,1.56-eye)*.40)
+    near.lookAt(0,eye-.24,z+.55)
+    far.position.set(-2.87,1.64,z+1.16)
+    far.lookAt(0,.91,z+.08)
+    const cameras=[near,far]
+    for(const [i,camera] of cameras.entries()){
+      mask(i===0)
+      camera.aspect=width/(2*height)
+      camera.updateProjectionMatrix()
+      renderer.setViewport(i*width/2,0,width/2,height)
+      renderer.setScissor(i*width/2,0,width/2,height)
+      renderer.render(scene,camera)
+    }
+    return {elapsed,rows,done:sim.frame.done,body:sim.body,object:sim.object,held:sim.held,
+      commits:sim.commits,draws:renderer.info.render.calls,camera:near.matrixWorld.elements}
+  }
+  return {reset,advance,render,dispose(){clear();renderer.dispose()}}
+}
