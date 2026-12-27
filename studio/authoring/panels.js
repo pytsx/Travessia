@@ -46,7 +46,7 @@ function row(parent){
 }
 const title=e=>e.kind+' #'+e.id
 const targetName=id=>({player:'Jogador',floor:'Solo',impact:'Impactos'})[id]??'#'+id
-export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,openEffect,capabilities}){
+export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,openEffect,openBehavior,capabilities}){
   const catalog=section(root,'library','Receitas do projeto')
   const current=field(catalog,'key','Receita','select')
   const actions=row(catalog)
@@ -82,6 +82,7 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
     if(r.kind==='body')body(structuredClone(r))
     if(r.kind==='face')face(structuredClone(r))
     if(r.kind==='behavior'){
+      if(openBehavior){openBehavior(structuredClone(r));return}
       profileName.value=r.key
       const [rest,alert]=r.data.states
       const values={...r.data.senses,hold:alert.hold,priority:r.data.transitions[0].priority,
@@ -232,10 +233,9 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
     options(input,capabilities.map(k=>[k,k]),value)
   }
   element('small',behavior,'Repouso → visão → alerta. Ao perder a pista, o agente aguarda a memória expirar para retornar ao repouso.')
-  button(behavior,'save-profile','Salvar perfil',safe(()=>{
-    save('behavior',profileName.value,postureRecipe(Object.fromEntries(Object.entries(perception)
-      .map(([k,f])=>[k,f.type==='number'?f.valueAsNumber:f.value]))))
-  }))
+  const presetBehavior=()=>postureRecipe(Object.fromEntries(Object.entries(perception).map(([k,f])=>[k,f.type==='number'?f.valueAsNumber:f.value])))
+  button(behavior,'save-profile','Salvar perfil',safe(()=>save('behavior',profileName.value,presetBehavior())))
+  if(openBehavior)button(behavior,'open-behavior','Editor de estados',safe(()=>openBehavior({kind:'behavior',key:profileName.value,data:presetBehavior()})))
 
   const storm=section(root,'storm','Descarga ambiental')
   const warning=field(storm,'warning','Aviso visual','select')

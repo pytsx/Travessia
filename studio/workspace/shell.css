@@ -293,6 +293,38 @@ body.ws-ready #studio-bar a[href="?view=body"] {display:none}
 #ws #scene-stage #map[hidden],#ws #scene-stage #game-frame[hidden]{display:none!important}
 #ws[data-document=vfx] #ws-bar{display:flex!important}
 #ws[data-document=vfx] #ws-bar :is(#ws-translate,#ws-rotate,#ws-scale,#ws-snap,#ws-step,i){display:none}
+
+/* Declarative behavior files use the same document slots, not a separate application. */
+#ws[data-document=behavior] :is(#ws-bar,#ws-tabs,#ws-mode,#ws-hud,#lab-canvas,#ws-left>.ws-heading,#ws-left>.ws-search,#ws-list,#ws-left>.ws-foot,#ws-right-tabs,#ws-inspector-page,#ws-world-page,#ws-timeline-page,#ws-history,#ws-transport,#ws-files){display:none!important}
+#ws[data-document=behavior] .ws-top{display:flex;gap:8px;overflow:hidden}
+#ws[data-document=behavior] #ws-animation-tools{flex:1;overflow-x:auto}
+#ws[data-document=behavior] .hs-bar,#ws[data-document=behavior] .hs-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#ws[data-document=behavior] .hs-bar{flex-wrap:nowrap;white-space:nowrap}
+#ws[data-document=behavior] .hs-bar label{display:flex;align-items:center;gap:6px;margin:0}
+#ws[data-document=behavior] .hs-spacer{flex:1}
+#ws[data-document=behavior] :is(.hs-shelf,.channel-inspector){padding:13px;overflow:auto;height:100%}
+#ws[data-document=behavior] .hs-shelf{display:flex;flex-direction:column;gap:10px}
+#ws[data-document=behavior] .hs-center{height:100%;display:flex;flex-direction:column}
+#ws[data-document=behavior] .hs-tools,#ws[data-document=behavior] .hs-note,#ws[data-document=behavior] .hs-options{padding:10px 14px;background:var(--bar);border-bottom:1px solid var(--line)}
+#ws[data-document=behavior] .hs-note{justify-content:space-between;border-top:1px solid var(--line)}
+#ws[data-document=behavior] h2{font-size:12px;color:var(--accent);margin:5px 0 10px;text-transform:uppercase;letter-spacing:.07em}
+#ws #behavior-states{overflow:auto;flex:1;display:grid;align-content:start;gap:5px}
+#ws #behavior-states button{justify-content:flex-start;border:1px solid var(--line);padding:8px}
+#ws #behavior-graph{min-height:0;flex:1;overflow:auto;background:radial-gradient(circle at 50% 50%,#343b4290 1px,transparent 1px);background-size:20px 20px;padding:20px}
+#ws .behavior-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;align-content:start}
+#ws .behavior-card{display:grid;gap:8px;text-align:left;justify-content:start;white-space:normal;min-height:112px;border:1px solid #49525a;border-radius:8px;padding:14px;background:var(--panel)}
+#ws .behavior-card strong{font-size:15px;color:var(--fg);overflow-wrap:anywhere}
+#ws .behavior-card small{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+#ws .behavior-card span{color:#a7ddd0;font-size:12px}
+#ws #behavior-edges{padding:8px;display:grid;gap:4px;overflow:auto}
+#ws .behavior-edge{display:grid;gap:4px;grid-template-columns:1fr 2fr 1fr;text-align:left;justify-content:stretch;border:1px solid var(--line);white-space:normal;padding:8px}
+#ws .behavior-edge strong{overflow-wrap:anywhere}
+#ws #behavior-properties label{display:grid;gap:6px;margin:8px 0}
+#ws #behavior-properties fieldset{border:1px solid var(--line);padding:10px;margin:8px 0}
+#ws #behavior-status[data-error]{color:#ffaaa4}
+#ws #behavior-json{width:100%;resize:vertical}
+#ws[data-document=behavior] #ws-drawer{display:block;height:min(var(--ws-bottom),45vh)}
+#ws[data-document=behavior] #ws-hints{visibility:hidden}
 #ws .npc-panel{padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid #424851}
 #ws .npc-panel[hidden],#ws .npc-panel [hidden],#ws .hs-views[hidden]{display:none!important}
 #ws .npc-panel label,#ws #body-physical label{display:block;margin:8px 0;font-size:12px}
