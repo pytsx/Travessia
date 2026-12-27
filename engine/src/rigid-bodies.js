@@ -4,6 +4,8 @@
 import R from '@dimforge/rapier3d-compat'
 export { planarWorld } from './planar.js'
 import { rapierTerrain } from './character-controller.js'
+import {captureNativeRigidBody,restoreNativeRigidBody,validateRigidResidenceState} from './rigid-residency.js'
+export {createRigidResidence,planRigidResidence,rigidSupportFootprint,terrainFootprintKeys,createTerrainPortGroup} from './rigid-residency.js'
 
 export const rigidStep = 1 / 60
 const GROUND = 1, SOLID = 2, GHOST = 4
@@ -11,12 +13,12 @@ const groups = (member, filter) => (member << 16) | filter
 const rotation = yaw => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
 const finite = (...values) => values.every(Number.isFinite)
 
-export function rigidWorld(field, { extent = field.step * field.resolution / 2, limit = 120, staticOnly = false } = {}) {
-  if (!Number.isFinite(extent) || extent <= 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 120 || typeof staticOnly!=='boolean')
+export function rigidWorld(field, { extent = field.step * field.resolution / 2, limit = 120, staticOnly = false, streamedTerrain = false } = {}) {
+  if (!Number.isFinite(extent) || extent <= 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 120 || typeof staticOnly!=='boolean'||typeof streamedTerrain!=='boolean'||(staticOnly&&streamedTerrain))
     throw new RangeError('Invalid rigid world bounds')
   const world = new R.World({ x: 0, y: -9.81, z: 0 })
   const events = new R.EventQueue(true)
-  const objects = new Map(), ids = new Map()
+  const objects = new Map(), ids = new Map(),terrainParts=new Map()
   let disposed = false, steps = 0
   const live = () => { if (disposed) throw new Error('Rigid world disposed') }
   const material = (desc, friction, restitution, collisionGroups) => desc
@@ -30,7 +32,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     world.integrationParameters.numSolverIterations = 8
     world.integrationParameters.maxCcdSubsteps = 2
     const boundary = groups(GROUND, SOLID | GHOST)
-    if(!staticOnly)world.createCollider(material(rapierTerrain(field, extent, field.resolution), 0.65, 0, boundary))
+    if(!staticOnly&&!streamedTerrain)world.createCollider(material(rapierTerrain(field, extent, field.resolution), 0.65, 0, boundary))
     // The inner faces lie at the authored map edge. No per-body clamp or
     // second integration; CCD and the same Rapier world own containment.
     const wallHeight = extent * 2
@@ -46,7 +48,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
   }
   function add({ id, shape, x, y, z, r, height, halfX, halfZ, yaw = 0, dynamic = false, solid = true, mass = 1,
     sensor = false, friction = shape === 'ball' ? 0.25 : 0.6,
-    restitution = shape === 'box' && dynamic ? 0.05 : 0.55 }) {
+    restitution = shape === 'box' && dynamic ? 0.05 : 0.55, state }) {
     live()
     if (objects.size >= limit || !Number.isSafeInteger(id) || id < 1 || objects.has(id) ||
         !finite(friction, restitution) || friction < 0 || restitution < 0 || restitution > 1 ||
@@ -57,8 +59,13 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
         (shape === 'box' && (!finite(halfX, halfZ) || halfX <= 0 || halfZ <= 0)) ||
         (shape === 'ball' && Math.abs(height - 2 * r) > 1e-8) ||
         typeof dynamic !== 'boolean' || typeof solid !== 'boolean' || (staticOnly&&dynamic)) throw new RangeError('Invalid rigid body')
+    if(state!==undefined){
+      if(!dynamic||!streamedTerrain)throw Error('Native state requires streamed dynamic body')
+      state=validateRigidResidenceState(state)
+      if(Math.abs(state.translation.x)>extent||Math.abs(state.translation.z)>extent)throw RangeError('Native state outside bounds')
+    }
     const half = height / 2
-    const pose = { x, y, z }
+    const pose = state?{x:state.translation.x,y:state.translation.y-half,z:state.translation.z}:{ x,y,z }
     if (!solid && !dynamic) {
       objects.set(id, { pose, height, dynamic, solid })
       return
@@ -79,6 +86,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
       body = world.createRigidBody(bodyDesc)
       try {
         collider = world.createCollider(colliderDesc.setMass(mass).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), body)
+        if(state)restoreNativeRigidBody(body,state)
       } catch (error) {
         world.removeRigidBody(body)
         throw error
@@ -86,6 +94,22 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     } else collider = world.createCollider(colliderDesc.setTranslation(x, y + half, z).setRotation(q))
     ids.set(collider.handle, id)
     objects.set(id, { pose, height, dynamic, solid, body, collider, sensor })
+  }
+  function addTerrain(id,vertices,indices){
+    live();if(!streamedTerrain||terrainParts.has(id))throw Error('Invalid streamed rigid terrain add')
+    // Native 0.19.3 internal-edge manifold treatment prevents artificial
+    // bumps from flat triangle joins while retaining the exact mesh surface.
+    const collider=world.createCollider(material(R.ColliderDesc.trimesh(vertices,indices,R.TriMeshFlags.FIX_INTERNAL_EDGES),.65,0,groups(GROUND,SOLID|GHOST)))
+    terrainParts.set(id,collider)
+  }
+  function removeTerrain(id){
+    live();const collider=terrainParts.get(id);if(!collider)return false
+    world.removeCollider(collider,false);terrainParts.delete(id);return true
+  }
+  function capture(id){live();const item=objects.get(id);return item?.body?captureNativeRigidBody(item.body):null}
+  function removeDynamic(id){
+    live();const item=objects.get(id);if(!streamedTerrain||!item?.body)return false
+    ids.delete(item.collider.handle);world.removeRigidBody(item.body);objects.delete(id);return true
   }
   function pose(id) {
     live()
@@ -114,7 +138,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     })
     return grounded
   }
-  function impulse(id, x, z) {
+  function impulseProposal(id,x,z) {
     live()
     if (!finite(x, z)) throw new TypeError('Invalid rigid impulse')
     const item = objects.get(id)
@@ -127,8 +151,14 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     const speed = Math.hypot(vx, vz)
     if (!Number.isFinite(speed)) throw new RangeError('Rigid impulse outside bounds')
     const scale = Math.min(1, 140 / (speed || 1))
-    item.body.applyImpulse({ x: (vx * scale - velocity.x) * mass, y: 0, z: (vz * scale - velocity.z) * mass }, true)
-    return true
+    return {item,velocity:{x:vx*scale,y:velocity.y,z:vz*scale},impulse:{x:(vx*scale-velocity.x)*mass,y:0,z:(vz*scale-velocity.z)*mass}}
+  }
+  function predictImpulseState(id,x,z){
+    const p=impulseProposal(id,x,z);return p?validateRigidResidenceState({...captureNativeRigidBody(p.item.body),linear:p.velocity,sleeping:false}):null
+  }
+  function impulse(id,x,z){
+    const p=impulseProposal(id,x,z);if(!p)return false
+    p.item.body.applyImpulse(p.impulse,true);return true
   }
   // Apply a continuous force for exactly one fixed tick.
   function force(id, x, y, z) {
@@ -173,12 +203,13 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
   }
   return {
     add, pose, supported, impulse, force, step, clearSegment,
+    addTerrain,removeTerrain,capture,removeDynamic,predictImpulseState,get terrainCount(){return terrainParts.size},
     get size() { return objects.size },
     dispose() {
       if (disposed) return
       disposed = true
       objects.clear()
-      ids.clear()
+      ids.clear();terrainParts.clear()
       events.free()
       world.free()
     },

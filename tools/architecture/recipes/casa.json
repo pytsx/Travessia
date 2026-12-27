@@ -1,0 +1,204 @@
+{
+  "version": 1,
+  "seed": 27,
+  "palette": {
+    "wall": "#f3dfbc",
+    "tile": "#b64325",
+    "wood": "#a4542b",
+    "frame": "#1d544e",
+    "metal": "#283a3a",
+    "glass": "#5c9da5"
+  },
+  "elements": [
+    {
+      "id": "base",
+      "kind": "floor",
+      "size": [7, 0.36, 5],
+      "at": [0, 0, 0],
+      "count": 7
+    },
+    {
+      "id": "norte",
+      "kind": "wall",
+      "size": [6.4, 2.7, 0.2],
+      "join": {
+        "to": "base",
+        "face": "top",
+        "via": "bottom",
+        "offset": [0, 0, -2.05]
+      }
+    },
+    {
+      "id": "oeste",
+      "kind": "facade",
+      "size": [3.3, 2.7, 0.2],
+      "join": {
+        "to": "base",
+        "face": "top",
+        "via": "bottom",
+        "offset": [-3.1, 0, -0.3]
+      },
+      "count": 1,
+      "turn": 1
+    },
+    {
+      "id": "leste",
+      "kind": "facade",
+      "size": [3.3, 2.7, 0.2],
+      "join": {
+        "to": "base",
+        "face": "top",
+        "via": "bottom",
+        "offset": [3.1, 0, -0.3]
+      },
+      "count": 1,
+      "turn": 1
+    },
+    {
+      "id": "frente",
+      "kind": "facade",
+      "size": [3.6, 2.7, 0.2],
+      "join": {
+        "to": "base",
+        "face": "top",
+        "via": "bottom",
+        "offset": [-1.4, 0, 1.45]
+      },
+      "count": 2
+    },
+    {
+      "id": "batente",
+      "kind": "wall",
+      "size": [0.45, 2.7, 0.2],
+      "join": {
+        "to": "frente",
+        "face": "right",
+        "via": "left"
+      }
+    },
+    {
+      "id": "porta",
+      "kind": "door",
+      "size": [1.12, 2.1, 0.2],
+      "join": {
+        "to": "base",
+        "face": "top",
+        "via": "bottom",
+        "offset": [1.41, 0, 1.45]
+      }
+    },
+    {
+      "id": "verga",
+      "kind": "wall",
+      "size": [1.12, 0.6, 0.2],
+      "join": {
+        "to": "porta",
+        "face": "top",
+        "via": "bottom",
+        "offset": [0, 0, 0]
+      }
+    },
+    {
+      "id": "canto",
+      "kind": "wall",
+      "size": [1.23, 2.7, 0.2],
+      "join": {
+        "to": "base",
+        "face": "top",
+        "via": "bottom",
+        "offset": [2.585, 0, 1.45]
+      }
+    },
+    {
+      "id": "telhado",
+      "kind": "roof",
+      "size": [7, 1.52, 4.22],
+      "join": {
+        "to": "norte",
+        "face": "top",
+        "via": "bottom",
+        "offset": [0, 0, 1.75]
+      }
+    },
+    {
+      "id": "varanda",
+      "kind": "canopy",
+      "size": [6.6, 0.19, 0.93],
+      "join": {
+        "to": "frente",
+        "face": "front",
+        "via": "back",
+        "offset": [1.4, 1.04, 0]
+      },
+      "count": 9,
+      "bind": {
+        "metal": "frame"
+      }
+    },
+    {
+      "id": "esteio-0",
+      "kind": "column",
+      "size": [0.16, 2.295, 0.16],
+      "join": {
+        "to": "base",
+        "face": "top",
+        "via": "bottom",
+        "offset": [-3.13, 0, 2.32]
+      },
+      "bind": {
+        "stone": "frame"
+      }
+    },
+    {
+      "id": "esteio-1",
+      "kind": "column",
+      "size": [0.16, 2.295, 0.16],
+      "join": {
+        "to": "base",
+        "face": "top",
+        "via": "bottom",
+        "offset": [0, 0, 2.32]
+      },
+      "bind": {
+        "stone": "frame"
+      }
+    },
+    {
+      "id": "esteio-2",
+      "kind": "column",
+      "size": [0.16, 2.295, 0.16],
+      "join": {
+        "to": "base",
+        "face": "top",
+        "via": "bottom",
+        "offset": [3.13, 0, 2.32]
+      },
+      "bind": {
+        "stone": "frame"
+      }
+    },
+    {
+      "id": "entrada",
+      "kind": "stairs",
+      "size": [0.86, 0.36, 2.32],
+      "at": [1.41, 0, 2.93],
+      "turn": 1,
+      "count": 2
+    },
+    {
+      "id": "guarda",
+      "kind": "fence",
+      "size": [2.97, 0.84, 0.085],
+      "join": {
+        "to": "base",
+        "face": "top",
+        "via": "bottom",
+        "offset": [-1.565, 0, 2.32]
+      },
+      "count": 4,
+      "bind": {
+        "metal": "frame"
+      }
+    }
+  ]
+}

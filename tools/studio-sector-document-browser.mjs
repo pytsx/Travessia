@@ -35,7 +35,7 @@ async function walk(p){
 try{
  let p=await page(release?'dist/studio.html':'dist/test-studio.html');await p.getByText(/Plano de 64/).waitFor()
  await p.selectOption('#lab-world-size','256');await p.waitForFunction(()=>/colisores de terreno/.test(document.querySelector('#lab-world-sectors').value))
- assert.equal(await p.locator('[data-add=ball]').isDisabled(),true)
+ assert.equal(await p.locator('[data-add=ball]').isDisabled(),false)
  for(const [x,z]of [[0,0],[100,80]]){await p.fill('#lab-command-line',`add block ${x} ${z}`);await p.press('#lab-command-line','Enter');await p.fill('#lab-scale','3');await p.press('#lab-scale','Tab')}
  await p.getByText('Navegação e percepção',{exact:true}).click();await p.check('#lab-nav-enabled')
  for(const [id,v]of Object.entries({'start-x':-108,'start-z':-100,'end-x':105,'end-z':101})){await p.fill('#lab-nav-'+id,String(v));await p.press('#lab-nav-'+id,'Tab')}

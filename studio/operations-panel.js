@@ -60,7 +60,9 @@ export function mountOperationsPanel({mount,readDocument,commit}){
     const supported=supportsOperations(doc)
     el('fields').disabled=!supported
     el('limit').textContent=supported?'Ações reais e objetivos em sequência. A prévia não altera o mundo autorado.':
-      'Operações disponíveis no campo residente de 64 m. O campo de 256 m é estático nesta etapa.'
+      'Dimensão de mundo inválida para operações autoradas.'
+    const limit=doc.worldSize===256?127.75:31.75
+    for(const key of ['x','z']){el(key).min=String(-limit);el(key).max=String(limit)}
     const list=operationSteps(doc);length=list.length
     if(!list.some(o=>o.id===selected))selected=list[0]?.id??null
     el('step').replaceChildren(...list.map((o,i)=>option(dom,(i+1)+' · '+(o.target??o.marker).label,o.id)))

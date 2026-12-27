@@ -106,3 +106,21 @@ test('Resolução tem piso, recuperação gradual e ignora pausa', () => {
   assert.equal(frames(600, 16), 1)
   assert.ok(alloy(0xffffff).isMeshStandardMaterial)
 })
+
+test('explicit bounded physical pin set retains matching sector, releases only omitted keys and restores default window',async()=>{
+  const released=[],loaded=[]
+  const w=worldStream({size:64,radius:1,budget:2,lodFor:()=>0,loadSector(key){loaded.push(key);return key},unloadSector(key){released.push(key)}})
+  try{
+    const at={x:0,z:0}
+    w.update(at,['0,0','1,0']);await new Promise(setImmediate)
+    assert.deepEqual([...w.values()].sort(),['0,0','1,0'])
+    w.update(at,['0,0','1,0','2,0']);await new Promise(setImmediate)
+    assert.deepEqual(loaded,['0,0','1,0','2,0']);assert.deepEqual(released,[])
+    w.update({x:64,z:0},['1,0','2,0']);await new Promise(setImmediate)
+    assert.deepEqual(released,['0,0']);assert.deepEqual([...w.values()].sort(),['1,0','2,0'])
+    assert.throws(()=>w.update(at,['1,0','1,0']),/keys/)
+    assert.throws(()=>w.update(at,['bad']),/key/)
+    for(let i=0;i<6;i++){w.update({x:64,z:0});await new Promise(setImmediate)}
+    assert.equal(w.count,9);assert.ok([...w.values()].includes('1,0'))
+  }finally{w.dispose()}
+})
