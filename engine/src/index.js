@@ -36,6 +36,7 @@ export * from './periodic-effects.js'
 export {createQuadrupedPresentation,quadrupedGait,extendedCreatureProfile} from "./quadruped-presentation.js"
 export {proportionHumanoid,creatureArmProportion} from "./humanoid-proportion.js"
 export {createQuadrupedRisePresentation} from "./quadruped-rise-presentation.js"
+export {createTerminalSidePose} from "./terminal-side-pose.js"
 
 export { defineInteractionActions, worldInteractions } from './world-interaction.js'
 

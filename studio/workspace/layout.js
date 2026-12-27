@@ -1,0 +1,96 @@
+import {$} from './adapter.js'
+import {preferences} from './model.js'
+
+export function layout(root) {
+  const key='travessia.workspace.ui.v1'
+  let stored
+  try{stored=JSON.parse(localStorage.getItem(key))}catch{}
+  const prefs=preferences(stored)
+  const save=()=>{try{localStorage.setItem(key,JSON.stringify(prefs))}catch{}}
+  let maximized=false,drawer='',page='inspector',playing=false
+  const narrow=matchMedia('(max-width: 990px)')
+  let mobilePanel=''
+  function sync(){
+    const full=maximized||playing
+    for(const side of ['left','right']){
+      const hidden=full||(narrow.matches?mobilePanel!==side:prefs[side+'Hidden'])
+      $('ws-'+side).hidden=$('ws-'+side+'-split').hidden=hidden
+      $('ws-show-'+side).hidden=!hidden||playing
+    }
+    $('ws-right-tabs').querySelectorAll('button').forEach(b=>{
+      if(b.id!=='ws-hide-right') b.setAttribute('aria-pressed',String(b.id==='ws-'+page))
+    })
+    $('ws-inspector-page').hidden=page!=='inspector'
+    $('ws-world-page').hidden=page!=='world'
+    $('ws-max').setAttribute('aria-pressed',String(maximized))
+    $('ws-drawer').hidden=full||!drawer
+    for(const tab of ['content','console','timeline']){
+      const open=tab===drawer&&!full
+      $('ws-'+tab).setAttribute('aria-expanded',String(open))
+      $('ws-'+tab+'-page').hidden=!open
+    }
+    for(const edge of ['left','right','bottom']){
+      root.style.setProperty('--ws-'+edge,prefs[edge]+'px')
+      $('ws-'+edge+'-split').setAttribute('aria-valuenow',prefs[edge])
+    }
+  }
+  function reveal(side,visible) {
+    maximized=false
+    if(narrow.matches)mobilePanel=visible?side:''
+    else {prefs[side+'Hidden']=!visible;save()}
+    sync()
+  }
+  function select(next,show=true) {
+    page=next
+    if(show) reveal('right',true)
+    else sync()
+    $('ws-scroll').scrollTop=0
+  }
+  const toggle=()=>{maximized=!maximized;sync()}
+  function open(next){
+    drawer=next
+    if(next){maximized=false;mobilePanel=''}
+    sync()
+  }
+  for(const side of ['left','right']){
+    $('ws-hide-'+side).onclick=()=>{reveal(side,false);$('ws-show-'+side).focus()}
+    $('ws-show-'+side).onclick=()=>{reveal(side,true);$('ws-hide-'+side).focus()}
+  }
+  for(const edge of ['left','right','bottom']){
+    const split=$('ws-'+edge+'-split'),dir=edge==='left'?1:-1
+    const coord=edge==='bottom'?'clientY':'clientX'
+    let start,size
+    function resize(n){
+      prefs[edge]=preferences({...prefs,[edge]:n})[edge]
+      sync()
+    }
+    split.setAttribute('aria-valuemin',preferences({[edge]:0})[edge])
+    split.setAttribute('aria-valuemax',preferences({[edge]:1000})[edge])
+    split.onpointerdown=e=>{
+      if(e.button!==0)return
+      start=e[coord];size=prefs[edge];split.setPointerCapture(e.pointerId)
+    }
+    split.onpointermove=e=>{if(split.hasPointerCapture(e.pointerId))resize(size+dir*(e[coord]-start))}
+    split.onlostpointercapture=save
+    split.onkeydown=e=>{
+      const arrows=edge==='bottom'?['ArrowUp','ArrowDown']:['ArrowLeft','ArrowRight']
+      if(!arrows.includes(e.key))return
+      e.preventDefault()
+      resize(prefs[edge]+dir*(e.key===arrows[0]?-12:12))
+      save()
+    }
+  }
+  for(const tab of ['content','timeline','console'])$('ws-'+tab).onclick=()=>open(!maximized&&drawer===tab?'':tab)
+  $('ws-max').onclick=toggle
+  $('ws-inspector').onclick=()=>select('inspector')
+  $('ws-world').onclick=$('ws-configure').onclick=()=>select('world')
+  $('ws-layout').onclick=()=>{
+    Object.assign(prefs,preferences({favorites:prefs.favorites}))
+    mobilePanel=drawer=''
+    maximized=false
+    save();sync()
+  }
+  narrow.addEventListener('change',sync)
+  sync()
+  return {prefs,save,open,select,reveal,toggle,play(value){playing=value;sync()}}
+}

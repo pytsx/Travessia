@@ -1,4 +1,4 @@
-import { installNativeSilentSink, checkNativeSilentAudio } from './native-audio-browser.mjs'
+import { installNativeSilentSink } from './native-audio-browser.mjs'
 import {checkSemanticAudio} from './semantic-audio-browser.mjs'
 import {checkNpcMemory} from './npc-memory-browser.mjs'
 import {checkSceneAtmosphere} from '../../../tools/check-scene-atmosphere.mjs'
@@ -47,6 +47,7 @@ try {
   const playing = () =>
     wait(() => !document.querySelector('#hud').hidden && lab.game.mode === 'play')
   await page.goto(pathToFileURL('dist/test-index.html').href + '?fps=1')
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(document.querySelector('#neural').textContent)),{fixture:'deterministic-voice-v1'},'gameplay journey uses the explicit deterministic voice fixture; authentic neural test is separate')
   const credits = await page.locator('template').evaluate((t) => t.content.textContent)
   assert.match(credits, /Copyright The MediaPipe Authors/)
   assert.match(credits, /Quaternius/)
@@ -80,7 +81,7 @@ try {
   await playing()
   assert.deepEqual(await page.evaluate(()=>[lab.game.seed,window.__campaignFixtureSeedConsumed]),[42,true],'native UI campaign fixture seed')
   assert.equal(await page.evaluate(() => lab.settings.postprocessing && lab.view.display.postprocessing),true,'HDR is enabled at the first actual game scene')
-  phase='dynamic voice'
+  phase='dynamic voice fixture'
   try {
     await wait(() => lab.audio.played.dynamic > 0)
   } catch (error) {
@@ -105,9 +106,13 @@ try {
   await checkNpcMemory(page)
   await checkSceneAtmosphere(page,'#world','divina-weather')
   assert.deepEqual(await page.evaluate(()=>{const city=[];lab.view.scene.traverse(o=>{if(o.name==='Cidadela')city.push(o.material.fog)});return city}),[true,true],'distant citadel uses world optical fog')
-  console.log('Cena e nome sintetizado', state)
+  console.log('Cena e nome encaminhado ao Worker de teste (PCM determinístico)', state)
   assert.equal(await page.evaluate(() => lab.audio.current.buffer.sampleRate), 22050)
-  await checkNativeSilentAudio(page)
+  assert.deepEqual(await page.evaluate(()=>({
+    native:lab.audio.ctx instanceof AudioContext,
+    silent:lab.audio.ctx.sinkId?.type==='none',
+    source:lab.audio.current instanceof AudioBufferSourceNode
+  })),{native:true,silent:true,source:true},'fixture PCM still plays through native WebAudio')
   await checkSemanticAudio(page)
   assert.deepEqual(issues, [])
   phase='dialogue and campaign'
@@ -169,14 +174,35 @@ try {
   assert.ok(await page.evaluate(() => lab.game.p.z < 43))
   await key('e')
   await wait(() => lab.game.mode === 'talk')
-  const before = await page.evaluate(() => lab.audio.played.dynamic)
+  const before = await page.evaluate(() => {
+    const a=lab.audio
+    window.__dialogueVoiceFixture=[]
+    a.worker.addEventListener('message',({data})=>{
+      if(data.fixture==='deterministic-voice-v1')window.__dialogueVoiceFixture.push({id:data.id,text:data.text,speaker:data.speaker})
+    })
+    return {played:a.played.dynamic,requested:a.synthesis.requested}
+  })
   await click('Quantas sombras derrotei?')
-  await page.waitForFunction((n) => lab.audio.played.dynamic > n, before, { polling: 100 })
+  const request=await page.evaluate(()=>({id:lab.audio.synthesis.lastRequest,token:lab.audio.token,requested:lab.audio.synthesis.requested,
+    text:document.querySelector('.dialog p').textContent}))
+  assert.equal(request.requested,before.requested+1,'dialogue answer requests exactly one dynamic utterance')
+  assert.equal(request.id,request.token)
+  assert.match(request.text,/nenhuma sombra/)
+  try{
+    await page.waitForFunction(({request,before})=>{
+      const a=lab.audio
+      return a.played.dynamic>before.played&&a.token===request.id&&a.synthesis.lastResponse===request.id&&
+        window.__dialogueVoiceFixture.some(m=>m.id===request.id&&m.text===request.text)
+    },{request,before},{polling:100})
+  }catch(error){
+    const state=await page.evaluate(()=>({token:lab.audio.token,played:lab.audio.played.dynamic,synthesis:lab.audio.synthesis,context:lab.audio.ctx?.state})).catch(()=>({unavailable:true}))
+    console.error('Diagnóstico da resposta dinâmica de diálogo (fixture):',state,issues.slice(0,8));throw error
+  }
   assert.match(await page.locator('.dialog p').textContent(), /nenhuma sombra/)
   await click('Encerrar conversa')
   const seed = await page.evaluate(() => lab.game.seed)
   await checkGL(page, 'view', 'Voz local')
-  console.log('Voz local e diálogo verificados')
+  console.log('Diálogo e protocolo Worker/PCM de teste verificados; síntese real em etapa separada')
   await checkControlSession(page,{canvas:'world',forward:'z'})
   assert.deepEqual(issues, [])
   phase='free-mode and scenes'

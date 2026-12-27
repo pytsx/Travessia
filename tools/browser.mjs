@@ -2,6 +2,13 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 const games = process.argv.length > 2 ? process.argv.slice(2) : readdirSync('games')
 execFileSync(process.execPath, ['tools/build.mjs', '--test', ...games], { stdio: 'inherit' })
+// One dedicated authentic neural-worker/AudioContext proof, in an idle
+// page without the game's render loop. The remaining game journeys need
+// deterministic transport/PCM lifecycle, not repeated neural inference.
+if(games.includes('divina-comedia')){
+  await import('../games/divina-comedia/tests/native-voice-smoke-browser.mjs')
+  execFileSync(process.execPath,['tools/build.mjs','--test','--voice-fixture','divina-comedia'],{stdio:'inherit'})
+}
 // The compiled Studio proofs are independent of the game browser sessions.
 // Run them first for faster failure feedback; all game/renderer proofs below
 // still execute on every successful full suite.
@@ -28,6 +35,7 @@ if (games.includes('divina-comedia') && games.includes('titanic')) {
   await import('./studio-navigation-browser.mjs')
   await import('./studio-sector-document-browser.mjs')
   await import('./studio-terrain-profile-browser.mjs')
+  await import('./studio-river-crossing-browser.mjs')
   await import('./studio-sector-operations-browser.mjs')
   await import('./studio-browser.mjs')
   await import('./studio-hands-browser.mjs')

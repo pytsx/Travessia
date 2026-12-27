@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {attachCutoutAOConfidence} from './cutout-ao.js'
 import {vegetationGeometry,defineVegetationWind,applyVegetationWind,vegetationWindPadding,inspectVegetationBend} from './vegetation.js'
 
 // Pack provenance and original geometry/texture variants: engine/licenses/Vegetation-PolyHaven.txt.
@@ -7,10 +8,10 @@ import {vegetationGeometry,defineVegetationWind,applyVegetationWind,vegetationWi
 export const vegetationCatalogueVersion=1
 export const vegetationParts=Object.freeze(Object.fromEntries(Object.entries({
   wood:{bendHeight:4.6,amplitude:.09,flutter:false,tint:0xb8a490,lods:3},
-  leaf:{bendHeight:4.6,amplitude:.09,flutter:true,tint:0xe5ffb8,alphaTest:.31,lods:3},
+  leaf:{bendHeight:4.6,amplitude:.09,flutter:true,tint:0xe5ffb8,alphaTest:.31,aoConfidence:.20,lods:3},
   stone:{bendHeight:1.65,tint:0xcfc3aa,lods:2},
   bush:{bendHeight:1.65,amplitude:.15,flutter:true,tint:0xe5ffb8,lods:3},
-  grass:{bendHeight:.06,amplitude:.021,flutter:true,tint:0xe5ffb8,alphaTest:.31,lods:1},
+  grass:{bendHeight:.06,amplitude:.021,flutter:true,tint:0xe5ffb8,alphaTest:.31,aoConfidence:.20,lods:1},
 }).map(([id,part])=>[id,Object.freeze(part)])))
 export const vegetationCatalogue=Object.freeze(Object.fromEntries(Object.entries({
   tree_small_02:{label:'Árvore · Tree Small 02',parts:['wood','leaf'],scale:[1,1,1],near:20,mid:43,range:115},
@@ -57,6 +58,7 @@ export function vegetationPartMaterial(kind,texture,clock,{tint=vegetationParts[
   const material=new T.MeshLambertMaterial({map:texture,color:tint,side:T.DoubleSide,alphaTest:part.alphaTest??0})
   material.userData.vertexDaylight=true
   if(part.amplitude!==undefined)applyVegetationWind(material,defineVegetationWind({amplitude:part.amplitude,flutter:part.flutter,space}),clock)
+  if(part.aoConfidence!==undefined)attachCutoutAOConfidence(material,part.aoConfidence)
   return material
 }
 
