@@ -1,3 +1,4 @@
+import {terrainDocumentBounds} from './terrain-profile.js'
 // Neutral DOM adapter. Uses the Lab's existing details/fieldset/label/output
 // primitives and delegated history commit, not an independent document.
 import {navigationPanel} from './navigation-panel.js'
@@ -55,7 +56,7 @@ export function mountNavigationPanel(container,{document:readDocument,edit,ports
   const panel=navigationPanel({read:()=>({config:readDocument().navigation,ports:ports()}),show,clear,report})
   function sync(){
     const config=readDocument().navigation
-    const bound=readDocument().worldSize===256?127:31
+    const bound=terrainDocumentBounds(readDocument()).playable-1
     for(const key of ['start-x','start-z','end-x','end-z']){inputs.get(key).min=String(-bound);inputs.get(key).max=String(bound)}
     enabled.checked=!!config;fieldset.disabled=!config
     const data=config??defaultNavigationProbe
@@ -71,7 +72,7 @@ export function mountNavigationPanel(container,{document:readDocument,edit,ports
   function commit(config){
     try{
       if(!canEdit())throw Error('Finalize a operação atual antes de editar a rota.')
-      if(config!==undefined)validateNavigationProbe(config,readDocument().worldSize===256?128:32)
+      if(config!==undefined)validateNavigationProbe(config,terrainDocumentBounds(readDocument()).playable)
       edit(doc=>{if(config===undefined)delete doc.navigation;else doc.navigation=structuredClone(config)})
       invalidate()
     }catch(error){sync();report({state:'error',message:error.message})}

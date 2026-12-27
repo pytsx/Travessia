@@ -14,7 +14,7 @@ export function studioMotion(profile) {
       if(profile.dash)pending=[...direction]
     },
     step(body,dt,{x=0,z=0,fast=false,jump=false},field,physics,onContact,waterClock) {
-      const basin=field.shallowWater
+      const basin=field.shallowWater??field.riverWater
       if(basin&&!waterClock)throw Error('Water requires the fixed simulation clock')
       const pace=basin?.pace(body,waterClock?.time,waterClock?.swell)??1
       const flow=basin?.drift(body,waterClock?.time,dt,waterClock?.swell)??{dx:0,dz:0}

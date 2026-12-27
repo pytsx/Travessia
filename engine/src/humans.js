@@ -578,6 +578,7 @@ export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback
       gesture(dt,gait,{...input, first:true,camera,pitch:0,yaw:0,presentation})
       entryBlend(dt,roles)
       if (grip) rig.hands.pose(upper)
+      input?.toolPose?.({root,bones})
       root.updateMatrixWorld(true)
     },
     dispose() {
@@ -737,7 +738,7 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
     action: key = 'idle', progress = 0, loop = false, walking = false, dead = false, grounded = true,
     flying = false, heading = body.facing ?? body.yaw, response = 10,
     upperOverlay = false, strength = 1, gaze, gesture, grip = true,
-    fall = 0, stepRise = 0, onContact, presentPose, composeBody, contextWeight = 1,
+    fall = 0, stepRise = 0, onContact, presentPose, composeBody, contextWeight = 1,toolPose,
   } = {}) => {
     if (!Object.hasOwn(actions, key)) throw new RangeError('Unknown action for this human motion style: ' + key)
     const amount = 1 - Math.exp(-dt * response)
@@ -808,9 +809,10 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
       if (gaze) upper.look(dt, gaze.yaw, gaze.pitch, expression)
       if (armMotion > 0.001) upper.sway(clock, gait, armMotion)
       composeBody?.(upper)
-      presentPose?.(dt, gait, gesture, grip, body)
+      presentPose?.(dt, gait,toolPose?{...gesture,toolPose}:gesture, grip, body)
       if (gesture && gestures) gestures(dt, gait, gesture)
       if (grip) hands.pose(upper)
+      toolPose?.(rig)
     } else if (floor) layer.fall(dt, floor, T.MathUtils.smoothstep(fall, 0.08, 0.7), scale)
     root.userData.action = key
   }

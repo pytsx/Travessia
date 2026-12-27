@@ -1,0 +1,152 @@
+{
+  "rock": {
+    "version": 1,
+    "preset": "stone",
+    "seed": 78145,
+    "color": "#0c1015",
+    "accent": "#726e69",
+    "roughness": 0.77,
+    "normal": 1.08,
+    "relief": 0.44,
+    "variation": 0.88,
+    "dirt": 0.09,
+    "wear": 0.05,
+    "detail": {
+      "version": 1,
+      "meters": 3.8,
+      "direction": 33,
+      "macro": 0.75,
+      "meso": 1.06,
+      "micro": 1.17,
+      "contrast": 1.07,
+      "chips": 0.25,
+      "deposits": 0.12,
+      "stains": 0.1
+    }
+  },
+  "ashlar": {
+    "version": 1,
+    "preset": "stone",
+    "seed": 314,
+    "color": "#292827",
+    "accent": "#c8b89b",
+    "roughness": 0.82,
+    "relief": 0.45,
+    "wear": 0.21,
+    "dirt": 0.24,
+    "detail": {
+      "version": 1,
+      "meters": 3.2,
+      "cut": 1,
+      "chips": 0.7,
+      "stains": 0.22,
+      "deposits": 0.29,
+      "micro": 0.69,
+      "contrast": 1.07
+    }
+  },
+  "oak": {
+    "version": 1,
+    "preset": "wood",
+    "seed": 5821,
+    "color": "#3b2012",
+    "accent": "#d7a361",
+    "roughness": 0.5,
+    "relief": 0.27,
+    "wear": 0.22,
+    "detail": {
+      "version": 1,
+      "meters": 1.85,
+      "macro": 0.71,
+      "meso": 1.29,
+      "micro": 0.38,
+      "stains": 0.18,
+      "contrast": 1.1
+    }
+  },
+  "iron": {
+    "version": 1,
+    "preset": "metal",
+    "seed": 913,
+    "color": "#232526",
+    "accent": "#8e999f",
+    "roughness": 0.46,
+    "metalness": 0.91,
+    "relief": 0.34,
+    "wear": 0.48,
+    "detail": {
+      "version": 1,
+      "meters": 1.6,
+      "oxidation": 0.47,
+      "deposits": 0.17,
+      "chips": 0.36,
+      "stains": 0.23,
+      "micro": 0.75
+    }
+  },
+  "linen": {
+    "version": 1,
+    "preset": "fabric",
+    "seed": 54,
+    "roughness": 0.91,
+    "relief": 0.29,
+    "detail": {
+      "version": 1,
+      "meters": 0.55,
+      "direction": 9,
+      "micro": 0.51,
+      "macro": 0.6,
+      "stains": 0.1
+    }
+  },
+  "brick": {
+    "version": 1,
+    "preset": "brick",
+    "seed": 98,
+    "color": "#612219",
+    "accent": "#c98352",
+    "roughness": 0.87,
+    "relief": 0.42,
+    "detail": {
+      "version": 1,
+      "meters": 2.1,
+      "chips": 0.66,
+      "stains": 0.24,
+      "deposits": 0.31,
+      "micro": 0.8
+    }
+  },
+  "clay": {
+    "version": 1,
+    "preset": "ceramic",
+    "seed": 26,
+    "color": "#702c1b",
+    "accent": "#e07e49",
+    "roughness": 0.6,
+    "relief": 0.52,
+    "detail": {
+      "version": 1,
+      "meters": 2.4,
+      "chips": 0.24,
+      "stains": 0.2,
+      "deposits": 0.12,
+      "micro": 0.48
+    }
+  },
+  "glass": {
+    "version": 1,
+    "preset": "glass",
+    "seed": 103,
+    "opacity": 0.4,
+    "roughness": 0.24,
+    "relief": 0.014,
+    "detail": {
+      "version": 1,
+      "meters": 2,
+      "micro": 0.35,
+      "stains": 0.25,
+      "deposits": 0.09,
+      "contrast": 0.46
+    }
+  }
+}

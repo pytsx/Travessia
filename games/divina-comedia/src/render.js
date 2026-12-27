@@ -1,5 +1,6 @@
 import { monitor, sweepCamera, createCameraChargeTension } from '@travessia/engine'
 import {chargeCameraProfiles,chargeCameraState} from './charge-camera.js'
+import {surfaceCameraProfiles} from './surface-camera.js'
 import { Display, followCamera, createCameraGait, projectedAreaMarker, createAreaMarkerLayer, withAtmosphereVisibility, enableLayeredAtmosphere } from '@travessia/engine/graphics'
 import { gameSpec } from '../game.js'
 import { isDamageImpact } from './player-impact.js'
@@ -39,7 +40,10 @@ export class View {
     // Test A/B only; production follows existing reduced-motion setting.
     this.chargeCameraEnabled=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('cameraCharge')==='0')
     this.cinematicGait = new URLSearchParams(globalThis.location?.search).get('cameraWalk') !== '0'
-    this.cameraGait = createCameraGait({walkSpeed:gameSpec.rules.walk,runSpeed:gameSpec.rules.sprint})
+    // Approved material-specific presentation. Baseline A/B opt-out is test-only.
+    this.surfaceCameraEnabled=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('cameraSurface')==='0')
+    this.cameraGait = createCameraGait({walkSpeed:gameSpec.rules.walk,runSpeed:gameSpec.rules.sprint,
+      surfaceProfiles:this.surfaceCameraEnabled?surfaceCameraProfiles:undefined})
     this.resize()
   }
   resize() {
@@ -164,7 +168,7 @@ export class View {
       const rig = g.view
       const pitch = clamp(effective.pitch + rig.pitch, -1.49, 1.49)
       const third = this.settings.third || rig.free || Math.abs(rig.yaw) > 0.03 || Math.abs(rig.pitch) > 0.03
-      const gait = this.cameraGait.update(dt,p,{yaw:p.yaw+rig.yaw,phase:g.footfall?.phase??p.cycle,
+      const gait = this.cameraGait.update(dt,p,{yaw:p.yaw+rig.yaw,phase:g.footfall?.phase??p.cycle,material:g.footMaterial,
         enabled:this.cinematicGait && this.settings.motion && !third})
       const shoulder = Math.cos(pitch) ** 2
       if (this.settings.motion) fov += p.dash > 0 ? 9 : Math.max(0, p.moving - 5) * 1.4

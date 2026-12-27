@@ -1,11 +1,12 @@
 import { acceptedImpactEvent } from '@travessia/engine/camera-effects'
 import { gameSpec } from '../game.js'
+import { beginSwordLunge,swordFrame,swordVariant } from './sword-lunge.js'
 import { divinaInteractions } from './world-interactions.js'
 import { createCombat } from './combat.js'
 import { npcBrain,npcKey,senseNpc,npcIntent } from './npc-memory.js'
 import {attachCreature,creatureIntent,createCreaturePoison} from './creatures.js'
 import { playerImpact, woundStrength, playerBlood, playerHitProfile, isDamageImpact, hitAim } from './player-impact.js'
-import { changeHealth, beginStrike, worldInputDirection, createCameraImpact } from '@travessia/engine'
+import { changeHealth, worldInputDirection, createCameraImpact } from '@travessia/engine'
 import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
 import { projectileRuntime } from '@travessia/engine/projectiles'
 import { Guardian, guardians } from './guardioes.js'
@@ -179,6 +180,7 @@ export class Game {
       indexObstacles(this.obstacles)
     }
     this.footfall = footfallEvents()
+    this.footMaterial=null
     this.arrival = this.time
     this.star.taken = s.stars.includes(i)
     this.items.forEach((it) => (it.taken = level.taken.includes(it.id)))
@@ -205,6 +207,7 @@ export class Game {
       healCD: 0,
       cast: 0,
       combo: 0,
+      swordAction:null,swordFrame:null,
       hit: 0,
     })
     this.p.items.equip('r', { use: (game) => game.swingSword() })
@@ -681,11 +684,11 @@ export class Game {
       if(this.pendingStrike&&(this.mode!=='play'||this.mount?.rider)){this.cancelStrike();p.swing=0}
     }
     if (this.mount?.rider) return
-    if (cmd === 'jump' && (p.grounded ?? p.y < 0.01) && p.vy <= 0) p.vy = gameSpec.character.jumpSpeed
+    if (cmd === 'jump' && (p.grounded ?? p.y < 0.01) && p.vy <= 0) {if(p.swordAction){this.cancelStrike();p.swing=0}p.vy = gameSpec.character.jumpSpeed}
     if (cmd === 'dash' && p.dashCD <= 0 && p.energy >= 22) {
       const requested=direction==null?null:worldInputDirection(p.yaw,direction)
       if(direction!=null&&!requested)return
-      if(this.pendingStrike)p.swing=0
+      if(p.swordAction)p.swing=0
       this.cancelStrike()
       p.dash = 0.19
       p.dashCD = this.data.choices[1] === 2 ? 0.58 : 0.79
@@ -704,6 +707,7 @@ export class Game {
   cancelStrike(){
     this.pendingStrike?.sweep.cancel()
     this.pendingStrike=null
+    if(this.p){this.p.swordAction=null;this.p.swordFrame=null}
   }
   swingSword() {
     const p = this.p
@@ -713,8 +717,12 @@ export class Game {
     p.swing = p.swingDuration = gameSpec.strike.duration
     p.wait = p.combo === 2 ? 0.56 : 0.4
     this.cancelStrike()
+    const start=this.time,yaw=this.effectiveAim().yaw
+    const variant=swordVariant(this.data.blades)
+    p.swordAction={start,yaw,variant}
+    p.swordFrame=swordFrame(p,start,p.swingDuration)
     this.pendingStrike={
-      sweep:beginStrike(gameSpec.strike,this.time),
+      sweep:beginSwordLunge(this,gameSpec.strike.duration,gameSpec.combat.actions.sword.window,yaw,variant),
       effects:this.effects.begin('sword',this.time,p),
       amount:p.combo===2?55:34,start:this.time,ritualAttempted:false,
     }
@@ -726,19 +734,9 @@ export class Game {
     if(this.mode!=='play'||p.equipped!=='sword'||p.hp<=0||this.mount?.rider){
       this.cancelStrike();return
     }
-    // The native movement world owns static collider queries. Preserve the
-    // existing planar coverage policy as a conservative obstruction check.
+    // The same Rapier character world provides thick native scenery queries.
     if(!this.character)this.createMotion()
     this.syncMotion()
-    const clear=(target,entry)=>{
-      const crate=entry.kind==='crate'
-      if(blocked(crate?this.obstacles.filter(o=>o!==target):this.obstacles,p,target))return false
-      const from={x:p.x,y:ground(this.field,p.x,p.z)+(p.y||0)+(p.support||0)+1.35,z:p.z}
-      const to={x:target.x,y:ground(this.field,target.x,target.z)+(target.y||0)+(target.support||0)+(target.beast ? .65 : 1),z:target.z}
-      return this.character.clearSegment(from,to,crate?target:null)
-    }
-    const targets=this.alive.map(body=>({body,kind:'actor'}))
-    if(this.crate?.strength)targets.push({body:this.crate,kind:'crate',radius:0})
     // A ritual has its own authored alignment/range contract (including
     // standing on the objective). Trigger it once at the start of the
     // cutting window, not by substituting a combat cylinder for the ritual.
@@ -746,9 +744,8 @@ export class Game {
       pending.ritualAttempted=true
       this.trial?.strike()
     }
-    const heading=this.effectiveAim()
-    const active=pending.sweep.advance(this.time,{x:p.x,z:p.z,yaw:heading.yaw},targets,clear,(target,time,entry)=>{
-      if(entry.kind==='crate')this.changeCrate('hit')
+    const active=pending.sweep.sample(this.time,(target,time,crate)=>{
+      if(crate)this.changeCrate('hit')
       else pending.effects.hit(target,time,{amount:pending.amount})
     })
     if(!active&&this.pendingStrike===pending)this.pendingStrike=null
@@ -884,7 +881,7 @@ export class Game {
       this.presentImpact('guard', amount, origin, contact?.travel,contact?.point)
       return false
     } else this.fx('hurt')
-    if(this.pendingStrike){this.cancelStrike();p.swing=0}
+    if(p.swordAction){this.cancelStrike();p.swing=0}
     const before = p.hp
     changeHealth(p, amount * this.data.difficulty)
     if(p.hp<before)contact?.onAcceptedDamage?.()
@@ -1360,6 +1357,8 @@ export class Game {
     const dx = p.dash > 0 ? p.dx * 23 : p.vx,
       dz = p.dash > 0 ? p.dz * 23 : p.vz
     const startX=p.x,startZ=p.z
+    const advance=this.pendingStrike?.sweep.request(this.time)??{dx:0,dz:0}
+    if(!p.grounded||p.dash>0){advance.dx=0;advance.dz=0}
     if (p.push) shove(this, p, dt)
     const flow = this.field.drift(p, this.time, dt, this.climate.state.swell)
     const fromX = p.x,
@@ -1370,16 +1369,19 @@ export class Game {
     this.syncMotion()
     p.x=startX
     p.z=startZ
-    this.character.step(p, dt, { dx: mx+fromX-startX, dz: mz+fromZ-startZ })
+    this.character.step(p, dt, { dx: mx+fromX-startX+advance.dx, dz: mz+fromZ-startZ+advance.dz })
     p.cycle += Math.min(p.moving, 7) * dt * 2.36
     const contact = this.footfall(p, dt, sprint, (x, z) =>
       ground(this.field, x, z) + this.field.submerged({ x, z }, this.time, this.climate.state.swell))
     if (contact) {
       const material = this.environment.react(contact)
+      this.footMaterial=material
       this.fx('step', 0.49, 0.95 + Math.random() * 0.15, contact.at, material)
     }
     this.trial?.tick(dt)
     if (input.primary && !input.secondary) this.action('primary')
+    if(p.swordAction)p.swordFrame=p.swing>0?swordFrame(p,this.time,p.swingDuration,this.effectiveAim().yaw):null
+    if(p.swing<=0)p.swordAction=null
     this.swordContact()
     monitor.mark('movimento e combate')
     this.ai(dt)

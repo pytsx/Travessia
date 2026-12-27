@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "id": "welcome",
+  "revision": 1,
+  "seed": 381,
+  "inputs": {
+    "actor": "actor",
+    "target": "target",
+    "position": "position",
+    "socket": "socket",
+    "hand": "hand",
+    "direction": "direction",
+    "intensity": "intensity",
+    "charge": "charge",
+    "level": "level",
+    "duration": "duration"
+  },
+  "facts": {
+    "permitted": "flag"
+  },
+  "policy": {
+    "concurrency": "deny",
+    "release": 9,
+    "suspend": "pause"
+  },
+  "phases": [
+    {
+      "id": "ready",
+      "ticks": 55
+    },
+    {
+      "id": "reply",
+      "ticks": 47
+    },
+    {
+      "id": "return",
+      "ticks": 22
+    }
+  ],
+  "tracks": [
+    {
+      "id": "wave",
+      "use": "body-wave",
+      "version": 1,
+      "phase": "ready",
+      "offset": 0,
+      "ticks": 55,
+      "params": {
+        "intensity": "$intensity",
+        "hand": "$hand"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 9,
+      "mask": []
+    },
+    {
+      "id": "greet",
+      "use": "body-greet",
+      "version": 1,
+      "phase": "reply",
+      "offset": 0,
+      "ticks": 47,
+      "params": {
+        "intensity": "$intensity",
+        "hand": "$hand"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 9,
+      "mask": [],
+      "after": "wave"
+    },
+    {
+      "id": "hand",
+      "use": "hand-palm-up-l",
+      "version": 1,
+      "phase": "ready",
+      "offset": 0,
+      "ticks": 90,
+      "params": {
+        "intensity": 0.92,
+        "hand": "l"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 11,
+      "mask": []
+    },
+    {
+      "id": "smile",
+      "use": "face-smile",
+      "version": 1,
+      "phase": "ready",
+      "offset": 0,
+      "ticks": 99,
+      "params": {
+        "intensity": "$intensity"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 12,
+      "mask": []
+    },
+    {
+      "id": "sound",
+      "use": "audio-chime",
+      "version": 1,
+      "phase": "ready",
+      "offset": 8,
+      "ticks": 26,
+      "params": {
+        "intensity": "$intensity"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 0,
+      "mask": []
+    }
+  ],
+  "markers": []
+}

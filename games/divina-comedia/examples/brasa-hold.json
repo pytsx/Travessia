@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "id": "brasa-carregada",
+  "revision": 1,
+  "seed": 234890,
+  "inputs": {
+    "actor": "actor",
+    "target": "target",
+    "position": "position",
+    "socket": "socket",
+    "hand": "hand",
+    "direction": "direction",
+    "intensity": "intensity",
+    "charge": "charge",
+    "level": "level",
+    "duration": "duration"
+  },
+  "facts": {
+    "permitted": "flag"
+  },
+  "policy": {
+    "concurrency": "deny",
+    "release": 6,
+    "suspend": "cancel"
+  },
+  "phases": [
+    {
+      "id": "prepare",
+      "ticks": 12
+    },
+    {
+      "id": "hold",
+      "ticks": 39
+    },
+    {
+      "id": "execute",
+      "ticks": 1
+    },
+    {
+      "id": "recovery",
+      "ticks": 28
+    }
+  ],
+  "tracks": [
+    {
+      "id": "charge",
+      "phase": "prepare",
+      "offset": 0,
+      "ticks": 51,
+      "use": "presentation-progress",
+      "version": 1,
+      "params": {
+        "intensity": 1
+      },
+      "priority": 10,
+      "curve": "linear",
+      "fade": 0,
+      "mask": []
+    },
+    {
+      "id": "tension",
+      "phase": "prepare",
+      "offset": 0,
+      "ticks": 51,
+      "use": "camera-tension",
+      "version": 1,
+      "params": {
+        "intensity": "$intensity"
+      },
+      "priority": 20,
+      "curve": "smooth",
+      "fade": 0,
+      "mask": []
+    },
+    {
+      "id": "feedback",
+      "phase": "execute",
+      "after": "charge",
+      "offset": 0,
+      "ticks": 29,
+      "use": "presentation-progress",
+      "version": 1,
+      "params": {
+        "intensity": "$intensity"
+      },
+      "priority": 10,
+      "curve": "linear",
+      "fade": 0,
+      "mask": []
+    },
+    {
+      "id": "point",
+      "phase": "prepare",
+      "offset": 0,
+      "ticks": 74,
+      "use": "body-point",
+      "version": 1,
+      "params": {
+        "intensity": "$intensity",
+        "hand": "$hand"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 6,
+      "mask": []
+    },
+    {
+      "id": "gesture",
+      "phase": "prepare",
+      "offset": 0,
+      "ticks": 74,
+      "use": "hand-open-l",
+      "version": 1,
+      "params": {
+        "intensity": 0.9,
+        "hand": "l"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 6,
+      "mask": []
+    },
+    {
+      "id": "focus",
+      "phase": "prepare",
+      "offset": 0,
+      "ticks": 74,
+      "use": "face-focus",
+      "version": 1,
+      "params": {
+        "intensity": "$intensity"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 6,
+      "mask": []
+    },
+    {
+      "id": "flash",
+      "phase": "execute",
+      "offset": 0,
+      "ticks": 18,
+      "use": "vfx-flare",
+      "version": 1,
+      "params": {
+        "socket": "$socket"
+      },
+      "priority": 10,
+      "curve": "linear",
+      "fade": 0,
+      "mask": []
+    }
+  ],
+  "markers": [
+    {
+      "id": "release",
+      "phase": "execute",
+      "offset": 0,
+      "use": "emit",
+      "version": 1,
+      "when": {
+        "fact": "permitted",
+        "equals": true
+      }
+    }
+  ]
+}
