@@ -17,3 +17,81 @@ export class TimedSequence {
   finish(){if(!this.active)return false;this.#current=null;this.#elapsed=0;return true}
   cancel(){this.finish();this.#queue.length=0}
 }
+
+/** Monotonic presentation time independent of fixed simulation. Reset on a
+ * hidden gap; backward timestamps cannot double-count elapsed time. */
+export function presentationClock(){
+ let previous=null
+ return {reset(now=null){previous=Number.isFinite(now)?now:null},sample(now){
+  if(!Number.isFinite(now))return 0
+  if(previous!==null&&now<previous)return 0
+  const dt=previous===null?0:(now-previous)/1000;previous=now;return dt
+ }}
+}
+
+/** A bounded scalar timeline curve; the host declares key times, values
+ * and interpolation, without embedding any game-specific presentation. */
+export function presentationCurve(keys){
+ if(!Array.isArray(keys)||keys.length<2||keys.length>32)throw RangeError('Invalid presentation curve')
+ const points=keys.map((k,i)=>{
+  if(!Number.isFinite(k?.at)||!Number.isFinite(k?.value)||(i&&k.at<=keys[i-1].at)||!['linear','smooth'].includes(k.ease??'linear'))throw RangeError('Invalid presentation key')
+  return Object.freeze({at:k.at,value:k.value,ease:k.ease??'linear'})
+ })
+ return at=>{
+  if(!Number.isFinite(at))throw RangeError('Invalid curve sample')
+  if(at<=points[0].at)return points[0].value
+  if(at>=points.at(-1).at)return points.at(-1).value
+  const i=points.findIndex(k=>at<=k.at),a=points[i-1],b=points[i]
+  let u=(at-a.at)/(b.at-a.at);if(b.ease==='smooth')u=u*u*(3-2*u)
+  return a.value+(b.value-a.value)*u
+ }
+}
+
+/** Marker delivery is a consumed permission to invoke a host port, never
+ * gameplay execution in the engine. TimedSequence remains the sole queue
+ * and duration authority; retain the final sample until completion. */
+export class PresentationDirector extends TimedSequence {
+ #clock=presentationClock();#markers=new Map();#taken=new Set()
+ constructor({markers=[],...options}={}){
+  super(options)
+  if(!Array.isArray(markers)||markers.length>32)throw RangeError('Invalid presentation markers')
+  for(const {id,at} of markers){
+   if(typeof id!=='string'||!id||id.length>64||this.#markers.has(id)||!Number.isFinite(at)||at<0||at>options.duration)throw RangeError('Invalid presentation marker')
+   this.#markers.set(id,at)
+  }
+ }
+ begin(now=null){if(!super.begin())return false;this.#taken.clear();this.#clock.reset(now);return true}
+ frame(now,{visible=true}={}){
+  if(!visible){this.#clock.reset();return this.sample()}
+  return this.advance(this.#clock.sample(now))
+ }
+ takeMarker(id){
+  if(!this.#markers.has(id))throw RangeError('Unknown presentation marker')
+  const frame=this.sample()
+  if(!frame||this.#taken.has(id)||frame.elapsed+1e-9<this.#markers.get(id))return null
+  this.#taken.add(id);return Object.freeze({id,value:frame.value,elapsed:frame.elapsed})
+ }
+ // Explicit skip does not execute future markers.
+ complete({skip=false}={}){
+  const frame=this.sample();if(!frame||(!frame.done&&!skip))return null
+  this.finish();return Object.freeze({...frame,reason:frame.done?'finished':'skipped'})
+ }
+ finish(){const done=super.finish();if(done){this.#taken.clear();this.#clock.reset()}return done}
+ cancel(){super.cancel();this.#clock.reset();this.#taken.clear()}
+}
+
+// Physical release gate is input-channel neutral; host maps its own control
+// buttons and analogue movement. A held button cannot re-arm after pause.
+export function createReleaseGate({threshold=.08}={}){
+ if(!Number.isFinite(threshold)||threshold<=0||threshold>1)throw RangeError('Invalid release threshold')
+ let blocked=false
+ return {block(){blocked=true},sample(buttons,magnitude=0){
+  if(!Array.isArray(buttons)||!Number.isFinite(magnitude)||magnitude<0)throw RangeError('Invalid physical input sample')
+  if(blocked&&!buttons.some(Boolean)&&magnitude<threshold)blocked=false
+  return {blocked,buttons:buttons.map(value=>!blocked&&!!value)}
+ }}
+}
+export function createReleaseLatch(){
+ const held=new Set()
+ return {hold:key=>held.add(key),held:key=>held.has(key),release:key=>held.delete(key),clear:()=>held.clear()}
+}

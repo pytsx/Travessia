@@ -1,4 +1,4 @@
-import {TimedSequence} from '@travessia/engine'
+import {PresentationDirector,presentationClock,presentationCurve,createReleaseGate,createReleaseLatch} from '@travessia/engine'
 import {atmosphereVisibilityProfile} from '@travessia/engine/graphics'
 import {gameSpec} from '../game.js'
 export const rankFogProfile=atmosphereVisibilityProfile(gameSpec.visuals.atmosphereProfiles.rank)
@@ -8,19 +8,11 @@ export const rankRate=.25,rankChargeSeconds=.85,rankLead=0
 export const rankDuration=rankLead+rankChargeSeconds/rankRate+.65
 export const rankEntrySeconds=.65,rankExitSeconds=.55,rankLandLead=.18
 const clamp=x=>Math.max(0,Math.min(1,x))
-const smooth=x=>{x=clamp(x);return x*x*(3-2*x)}
-export const createRankSequence=()=>new TimedSequence({duration:rankDuration,maxDelta:.24,capacity:8})
-// The cinematic does not inherit the physics frame's 120ms truncation:
-// slow renderers still present bounded gesture samples from real elapsed time.
-export function createRankPresentationClock(){
-  let previous=null
-  return {reset(now=null){previous=now},sample(now){
-    if(!Number.isFinite(now))return 0
-    const dt=previous==null?0:Math.max(0,(now-previous)/1000)
-    previous=now
-    return dt
-  }}
-}
+const smooth=presentationCurve([{at:0,value:0},{at:1,value:1,ease:'smooth'}])
+export const createRankSequence=()=>new PresentationDirector({duration:rankDuration,maxDelta:.24,capacity:8,
+ markers:[{id:'lift',at:0},{id:'land',at:rankDuration-rankExitSeconds+rankLandLead},{id:'release',at:rankDuration}]})
+export const createRankPresentationClock=presentationClock
+export const createRankReleaseLatch=createReleaseLatch
 export function rankChange(data,gifts){
   if(!data||typeof data.id!=='string'||!Object.hasOwn(gifts,data.id)||!Number.isInteger(data.from)||!Number.isInteger(data.to)||data.from<1||data.to!==data.from+1||data.to>3)return null
   const gift=gifts[data.id]
@@ -70,9 +62,9 @@ export function rankPulseActor(actor,phaseTime,displaced){
 /** A controller grip held through the cinematic cannot re-arm a cast on
  * resume. Both buttons must physically release once. */
 export function createRankInputGate(){
-  let blocked=false
-  return {block(){blocked=true},sample(primary,secondary,movement=0){
-    if(blocked&&!primary&&!secondary&&movement<.08)blocked=false
-    return {blocked,primary:!blocked&&!!primary,secondary:!blocked&&!!secondary}
-  }}
+ const gate=createReleaseGate()
+ return {block:gate.block,sample(primary,secondary,movement=0){
+  const {blocked,buttons}=gate.sample([primary,secondary],movement)
+  return {blocked,primary:buttons[0],secondary:buttons[1]}
+ }}
 }
