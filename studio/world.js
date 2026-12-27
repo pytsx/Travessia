@@ -1,3 +1,4 @@
+import {validateRiverCrossing} from '@travessia/engine/river-crossing'
 import {terrainDocumentBounds,terrainEntityLimit,terrainProfileField} from './terrain-profile.js'
 import {validatePlayerSpawn} from './player-spawn.js'
 import {validatePlayProfile} from './play-profile.js'
@@ -96,6 +97,8 @@ export function validate(doc) {
   validateBasinDocument(doc??{})
   if(doc?.terrainProfile!==undefined&&worldExtent(doc)>56)throw Error('Perfil autorado: domínio residente máximo de 112 m; mundos legados de 256 m continuam setorizados.')
   if(doc?.terrainProfile?.valley&&doc.water!==undefined)throw Error('Bacia rasa e vale autorado não podem coexistir.')
+  const river=validateRiverCrossing(doc?.riverCrossing)
+  if(river&&(!doc.terrainProfile?.valley||environmentValues(doc).mode!=='outdoor'||doc.water!==undefined||terrainDocumentBounds(doc).extent<=river.edgeInset))throw Error('Rio e ponte requerem vale fluvial autorado e ambiente exterior, sem bacia rasa.')
   const spawn=validatePlayerSpawn(doc?.playerSpawn)
   if(spawn&&(Math.abs(spawn.x)+studioSpec.character.radius>worldExtent(doc)||Math.abs(spawn.z)+studioSpec.character.radius>worldExtent(doc)))throw Error('Ponto inicial fora do terreno jogável.')
   if (
@@ -144,8 +147,12 @@ export function validate(doc) {
 
 export function makeWorld(doc) {
   const native=doc.terrainProfile===undefined?null:terrainProfileField(doc.terrainProfile)
-  // Until an actual authored river/deck is present, every physical port uses the bed.
-  const field = native?{...native,height:native.bed??native.height}:generateWorld({
+  const river=validateRiverCrossing(doc.riverCrossing)
+  if(river&&!native?.spec.valley)throw Error('Travessia requer campo de vale nativo.')
+  // A requested crossing may prepare authored transforms at native walk height,
+  // but neither rigid nor player simulation can advance until the visible
+  // bridge and both actual trimesh supports mount atomically. Absent = bed.
+  const field = native?{...native,height:river?native.height:native.bed??native.height}:generateWorld({
     ...studioSpec.world, seed: doc.seed,
     ...(isSectorWorld(doc)?{size:[256,256],resolution:512}:{}),
     relief: doc.relief === 'flat' ? [] : [
@@ -156,6 +163,7 @@ export function makeWorld(doc) {
   const water=doc.water?shallowBasin(field,{x:doc.water.x,z:doc.water.z,width:doc.water.size,depth:doc.water.depth,
     current:[doc.water.currentX,doc.water.currentZ],components:[[.38,.21,1.8,.015],[.54,-.3,1.34,.009]],sharpness:.12}):undefined
   if(water)field.shallowWater=water
+  if(river)field.riverWater={submerged:(body,t,swell)=>native.submerged(body,t,swell),pace:body=>native.pace(body.x,body.z),drift:(body,t,dt,swell)=>native.drift(body,t,dt,swell)}
   const foundations = new Map()
   const levels = doc.entities
     .filter((e) => e.kind === 'platform')
@@ -165,14 +173,16 @@ export function makeWorld(doc) {
     foundations.set(e.id, field.foundation(e.x, e.z, width, width, level))
   }
   water?.seal()
-  return { field, foundations, water, climate:studioClimate(doc,studioSpec) }
+  return { field, foundations, water, river, climate:studioClimate(doc,studioSpec) }
 }
 
 // A new Play/reset simulation copies authored transforms into one Rapier
 // world. No simulation writes back to the document, including impulses.
-export function simulate(doc, { field, foundations }, assets) {
+export function simulate(doc, { field, foundations, river }, assets) {
   const sectorDynamic=isSectorWorld(doc)&&doc.entities.some(e=>e.kind==='ball'||e.dynamic===true)
-  const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,terrainExtent:physicalTerrainExtent(doc),staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic})
+  const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,terrainExtent:river?physicalBounds.extent:physicalTerrainExtent(doc),staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic||!!river})
+  let riverActive=false
+  const requireRiver=()=>{if(river&&!riverActive)throw Error('Aguarde a ativação física e visual da travessia.')}
   const bodies = new Map(),definitions=new Map()
   const residence=sectorDynamic?createRigidResidence({capacity:24,capture:physics.capture,remove:physics.removeDynamic,
     restore(id,state){physics.add({...definitions.get(id),state});return true}}):null
@@ -201,6 +211,7 @@ export function simulate(doc, { field, foundations }, assets) {
     residencePlan={...plan,blocked};return plan.wanted
   }
   function applyImpulse(item,x,z){
+    if(river&&!riverActive)return false
     if(!item?.dynamic||!active(item))return false
     const id=item.entity.id
     if(residence){
@@ -315,6 +326,13 @@ export function simulate(doc, { field, foundations }, assets) {
   return {
     shots, impacts, positions,
     sectorPort:residence?physics:null,prepareSectorBodies,
+    attachRiverTerrain(bed,crossing){
+      if(!river||riverActive)throw Error('Travessia física inválida.')
+      try{physics.addTerrain('river-bed',bed.vertices,bed.indices);physics.addTerrain('river-crossing',crossing.vertices,crossing.indices);riverActive=true}
+      catch(error){physics.removeTerrain('river-bed');physics.removeTerrain('river-crossing');throw error}
+      return ()=>{if(!riverActive)return;riverActive=false;physics.removeTerrain('river-crossing');physics.removeTerrain('river-bed')}
+    },
+    get riverActive(){return riverActive},
     releaseSectorBodies(){if(residence)for(const item of bodies.values())if(item.dynamic&&active(item)&&!residence.suspend(item.entity.id))throw Error('Falha ao liberar corpo nativo');terrainResidence=terrainFocus=undefined},
     get sectorBodies(){return residence?{...residence.stats,waiting:(residencePlan?.waiting.length??0)+(residencePlan?.blocked??0)}:null},
     sectorBodyState(id){const item=bodies.get(id);return residence&&item?.dynamic?{active:active(item),state:residence.state(id)}:null},
@@ -404,12 +422,12 @@ export function simulate(doc, { field, foundations }, assets) {
     },
     get stats() { return { hits, contacts, lastHit } },
     impulse(id, x = 6, z = 0) {
-      live()
+      live();requireRiver()
       if (!physics.supported(id)) throw Error('Selecione um corpo dinâmico com colisão apoiado.')
       if(!applyImpulse(bodies.get(id),x,z))throw Error('Corpo sem terreno residente para o impulso.')
     },
     fire(start, direction, speed, acceleration) {
-      live()
+      live();requireRiver()
       if (shots.length >= 100) throw Error('Limite de 100 projéteis em voo.')
       const shot={ ...start, vx: direction.x * speed, vy: direction.y * speed,
         vz: direction.z * speed, acceleration, age: 0 }
@@ -424,7 +442,7 @@ export function simulate(doc, { field, foundations }, assets) {
       shots.push(shot)
     },
     step(dt) {
-      live()
+      live();requireRiver()
       if (!Number.isFinite(dt) || dt < 0) throw new RangeError('Passo de simulação inválido.')
       // Fixed 60 Hz for body, contact and projectile state. At most eight
       // catch-up steps; longer wall-clock stalls discard excess deliberately.
