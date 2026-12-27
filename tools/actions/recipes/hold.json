@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "id": "hold",
+  "revision": 1,
+  "seed": 381,
+  "inputs": {
+    "actor": "actor",
+    "target": "target",
+    "position": "position",
+    "socket": "socket",
+    "hand": "hand",
+    "direction": "direction",
+    "intensity": "intensity",
+    "charge": "charge",
+    "level": "level",
+    "duration": "duration"
+  },
+  "facts": {
+    "permitted": "flag"
+  },
+  "policy": {
+    "concurrency": "deny",
+    "release": 9,
+    "suspend": "pause"
+  },
+  "phases": [
+    {
+      "id": "ready",
+      "ticks": 12
+    },
+    {
+      "id": "hold",
+      "ticks": 39
+    },
+    {
+      "id": "execute",
+      "ticks": 16
+    },
+    {
+      "id": "return",
+      "ticks": 48
+    }
+  ],
+  "tracks": [
+    {
+      "id": "arm",
+      "use": "body-point",
+      "version": 1,
+      "phase": "ready",
+      "offset": 0,
+      "ticks": 66,
+      "params": {
+        "intensity": "$intensity",
+        "hand": "$hand"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 8,
+      "mask": []
+    },
+    {
+      "id": "palm",
+      "use": "hand-open-l",
+      "version": 1,
+      "phase": "ready",
+      "offset": 0,
+      "ticks": 66,
+      "params": {
+        "intensity": 0.92,
+        "hand": "l"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 6,
+      "mask": []
+    },
+    {
+      "id": "focus",
+      "use": "face-focus",
+      "version": 1,
+      "phase": "ready",
+      "offset": 0,
+      "ticks": 66,
+      "params": {
+        "intensity": 0.97
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 5,
+      "mask": []
+    },
+    {
+      "id": "flare",
+      "use": "vfx-flare",
+      "version": 1,
+      "phase": "execute",
+      "offset": 0,
+      "ticks": 20,
+      "params": {
+        "socket": "$socket"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 0,
+      "mask": []
+    },
+    {
+      "id": "impact",
+      "use": "audio-click",
+      "version": 1,
+      "phase": "execute",
+      "offset": 0,
+      "ticks": 12,
+      "params": {
+        "intensity": "$intensity"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 0,
+      "mask": []
+    },
+    {
+      "id": "gain",
+      "use": "presentation-progress",
+      "version": 1,
+      "phase": "ready",
+      "offset": 0,
+      "ticks": 51,
+      "params": {
+        "intensity": "$intensity"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 0,
+      "mask": []
+    },
+    {
+      "id": "tension",
+      "use": "camera-tension",
+      "version": 1,
+      "phase": "ready",
+      "offset": 0,
+      "ticks": 51,
+      "params": {
+        "intensity": "$intensity"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 0,
+      "mask": []
+    },
+    {
+      "id": "light",
+      "use": "vfx-light",
+      "version": 1,
+      "phase": "ready",
+      "offset": 0,
+      "ticks": 51,
+      "params": {
+        "socket": "$socket"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 0,
+      "mask": []
+    },
+    {
+      "id": "breath",
+      "use": "audio-wind",
+      "version": 1,
+      "phase": "ready",
+      "offset": 0,
+      "ticks": 51,
+      "params": {
+        "intensity": "$intensity"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 0,
+      "mask": []
+    }
+  ],
+  "markers": [
+    {
+      "id": "launch",
+      "phase": "execute",
+      "offset": 0,
+      "use": "emit",
+      "version": 1,
+      "when": {
+        "fact": "permitted",
+        "equals": true
+      }
+    }
+  ]
+}

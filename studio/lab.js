@@ -1,3 +1,7 @@
+import {mountRiverCrossingPanel} from './river-crossing-panel.js'
+import {mountTerrainProfilePanel} from './terrain-profile-panel.js'
+import {terrainEntityLimit,terrainDocumentBounds} from './terrain-profile.js'
+import {mountPlayerSpawnPanel} from './player-spawn-panel.js'
 import {mountPlayProfilePanel} from './play-profile-panel.js'
 import {mountStudioAudioPanel} from './audio-panel-ui.js'
 import {studioAudioBindings} from './audio-panel.js'
@@ -15,7 +19,7 @@ import { studioPlayer } from './player.js'
 import { studioTransition } from './scene-transition.js'
 import { studioSessionCheckpoint } from './session-checkpoint.js'
 import { history } from './history.js'
-import { actorSpec, studioSpec, blank, kinds, makeWorld, simulate, validate, defaultMovementProfile, movementProfile, defaultBasin, worldExtent, isSectorWorld } from './world.js'
+import { actorSpec, studioSpec, blank, kinds, makeWorld, simulate, validate, defaultMovementProfile, movementProfile, defaultBasin, worldExtent, isSectorWorld, legacyTerrainProfile } from './world.js'
 import { loadModel, viewport } from './viewport.js'
 
 const $ = (id) => document.getElementById('lab-' + id)
@@ -87,6 +91,10 @@ export async function laboratory(published) {
     document:()=>edits.document,edit:fn=>change(fn),hardware:()=>player.hardware,
     canEdit:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
   })
+  const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
+  const terrainPanel=mountTerrainProfilePanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),legacyProfile:legacyTerrainProfile,canEdit:editAllowed,canDiagnose:editAllowed})
+  const riverPanel=mountRiverCrossingPanel($('river-crossing-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
+  const spawnPanel=mountPlayerSpawnPanel($('player-spawn-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
   globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',playProfilePanel.syncHardware)
   const audio=studioAudioHost({
     listener:()=>({pose:view.audioListener(),time:time??0}),
@@ -193,13 +201,14 @@ export async function laboratory(published) {
     try {
       await Promise.all([view.prepareActor(), player.prepare()])
       if (!active) return
+      if(doc.riverCrossing&&!view.riverActive)throw Error('Travessia física e visual indisponível.')
       pending = undefined
       view.beginPlayer(field, $('mannequin').value,doc.playProfile)
       const profileId=doc.movementProfile??defaultMovementProfile
-      const preview=!isSectorWorld(doc)&&$('transition-preview').checked
+      const preview=doc.terrainProfile===undefined&&!isSectorWorld(doc)&&$('transition-preview').checked
       const sandbox=preview&&$('transition-checkpoint').checked?studioSessionCheckpoint(doc,assets):null
       const saved=sandbox?.entry.status==='ok'?sandbox.entry.value:null
-      const restored=player.enter(sim,field,profileId,saved,view.sectorTerrain?{physics:view.sectorPhysics,residency:view.sectorTerrain}:null,doc)
+      const restored=player.enter(sim,field,profileId,saved,view.sectorTerrain?{physics:view.sectorPhysics,residency:view.sectorTerrain}:view.riverPhysics?{physics:view.riverPhysics}:null,doc)
       if(saved&&!restored)sandbox.denyRestore()
       if (preview) {
         transition=studioTransition(doc,view,sandbox)
@@ -225,7 +234,7 @@ export async function laboratory(published) {
         'WASD move · Shift corre · '+(movementProfile(profileId).dash?'Toque duplo WASD esquiva · ':'')+'Espaço pula · E interage · V troca a câmera · Clique para capturar o mouse e disparar · Esc edita'
       status('Controle o jogador da Travessia dentro deste mundo.')
     } catch (error) {
-      if(transition||player.body)leavePlayer()
+      if(transition||player.body)leavePlayer();else view.endPlayer()
       status(error.message, true)
     } finally {
       setBusy(false)
@@ -250,7 +259,7 @@ export async function laboratory(published) {
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
-    playProfilePanel.sync()
+    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();spawnPanel.sync()
   }
   // Every async operation enters the same edit interlock before its first
   // await. Cancel a live preview, hide the gizmo and restore it only when the
@@ -295,14 +304,15 @@ export async function laboratory(published) {
     $('undo').disabled = !edits.canUndo
     $('redo').disabled = !edits.canRedo
     $('world-size').value=String(doc.worldSize??64)
-    $('transition-preview').disabled=isSectorWorld(doc)
+    $('transition-preview').disabled=isSectorWorld(doc)||doc.terrainProfile!==undefined
+    $('world-size').disabled=$('relief').disabled=$('seed').disabled=doc.terrainProfile!==undefined
     document.querySelector('[data-add=ball]').disabled=false
     for(const key of ['x','z']){$('water-'+key).min=String(8-worldExtent(doc));$('water-'+key).max=String(worldExtent(doc)-8)}
-    for(const key of ['x','z']){$(key).min=String(4-worldExtent(doc));$(key).max=String(worldExtent(doc)-4)}
+    for(const key of ['x','z']){$(key).min=String(-terrainEntityLimit(doc,entity));$(key).max=String(terrainEntityLimit(doc,entity))}
     $('relief').value = doc.relief
     $('seed').value = doc.seed
     $('amplitude').value = doc.amplitude
-    $('amplitude').disabled = doc.relief === 'flat'
+    $('amplitude').disabled = doc.terrainProfile!==undefined||doc.relief === 'flat'
     const environment=environmentValues(doc)
     $('env-mode').value=environment.mode
     $('env-fields').disabled=environment.mode==='lab'
@@ -315,6 +325,7 @@ export async function laboratory(published) {
     $('env-surfaceBump').value=environment.surfaceBump
     $('env-surfaceScale').disabled=$('env-surfaceBump').disabled=environment.surface==='plain'
     $('water-enabled').checked=!!doc.water
+    $('water-enabled').disabled=!!doc.terrainProfile?.valley
     $('water-fields').disabled=!doc.water
     for(const key of Object.keys(defaultBasin))$('water-'+key).value=(doc.water??defaultBasin)[key]
     view.select(selected)
@@ -341,6 +352,7 @@ export async function laboratory(published) {
       (lastHit ? ' · Último impacto em ' + lastHit : '')
   }
   function setRunning(run) {
+    if(run&&doc?.riverCrossing&&!view.riverActive)throw Error('Travessia física e visual indisponível.')
     running = run
     player.setRunning(run)
     audio.suspend(!run)
@@ -369,7 +381,7 @@ export async function laboratory(published) {
     time = fired = 0
     setRunning(false)
     audioPanel.invalidate()
-    if (rebuild||isSectorWorld(doc)) view.rebuild(doc, terrain,sim)
+    if (rebuild||isSectorWorld(doc)||doc.riverCrossing) view.rebuild(doc, terrain,sim)
     else view.resetEnvironment(terrain)
     inspect()
     metrics()
@@ -437,7 +449,7 @@ export async function laboratory(published) {
     const next=time+dt
     climate?.advance(next)
     view.prepareSectors(sim,player.body)
-    player.step(dt, sim, field, field.shallowWater?{time:next,swell:climate.state.swell}:undefined)
+    player.step(dt, sim, field, (field.shallowWater||field.riverWater)?{time:next,swell:climate.state.swell}:undefined)
     if(transition&&player.body)transition.update(player.body.z,player.body)
     sim.step(dt)
     for(const fact of sim.drainAudioFacts())audio.accepted(fact)
@@ -490,11 +502,11 @@ export async function laboratory(published) {
     if(player.body){
       const {mode,dashCount,lastDash}=player.stats,body=player.body,output=$('player-motion')
       const names={idle:'Parado',walk:'Andando',run:'Correndo',dash:'Esquivando',air:'No ar'}
-      const waterDepth=field.shallowWater?.submerged(body,time,climate.state.swell)??0
-      output.value=names[mode]+' · '+body.moving.toFixed(1)+' m/s'+(waterDepth>.01?' · Água rasa':'')
+      const waterDepth=(field.shallowWater??field.riverWater)?.submerged(body,time,climate.state.swell)??0
+      output.value=names[mode]+' · '+body.moving.toFixed(1)+' m/s'+(waterDepth>.01?(field.riverWater?' · Rio':' · Água rasa'):'')
       output.dataset.waterDepth=String(waterDepth)
       // Diagnostics are measured native capsule state, not desired velocity.
-      Object.assign(output.dataset,{mode,speed:String(body.moving),tick:String(Math.round(time/dt)),x:String(body.x),z:String(body.z),dashCount:String(dashCount),dashX:String(lastDash?.x??0),dashZ:String(lastDash?.z??0),dashSteps:String(lastDash?.steps??0)})
+      Object.assign(output.dataset,{mode,speed:String(body.moving),tick:String(Math.round(time/dt)),x:String(body.x),z:String(body.z),grounded:String(!!body.grounded),groundHeight:String(field.height(body.x,body.z)),feetHeight:String(field.height(body.x,body.z)+body.y),dashCount:String(dashCount),dashX:String(lastDash?.x??0),dashZ:String(lastDash?.z??0),dashSteps:String(lastDash?.steps??0)})
       const interaction=player.interaction, hint=$('player-interaction')
       if(interaction.operations){
         const action=interaction.active?.actionId??interaction.targetAction
@@ -518,7 +530,8 @@ export async function laboratory(published) {
     view.draw(sim, time, player.body,player.cameraImpact,player.hardware)
     audio.update(view.audioListener(),time)
     const sectors=view.sectorTerrain
-    if(sectors){const st=sectors.stats,bodies=sim.sectorBodies;$('world-sectors').value=`${st.render} setores visuais · ${st.physics} colisores de terreno · ${sectors.backlog} pendentes`+(bodies?` · ${bodies.active} corpos ativos / ${bodies.suspended} suspensos`:'');if(sectors.failed)status(sectors.failed.error.message,true)}else $('world-sectors').value=''
+    if(sectors){const st=sectors.stats,bodies=sim.sectorBodies;$('world-sectors').value=`${st.render} setores visuais · ${st.physics} colisores de terreno · ${sectors.backlog} pendentes`+(bodies?` · ${bodies.active} corpos ativos / ${bodies.suspended} suspensos`:'');if(sectors.failed)status(sectors.failed.error.message,true)}else $('world-sectors').value=doc.terrainProfile!==undefined?('Perfil autorado · '+terrainDocumentBounds(doc).width+' m físicos · '+worldExtent(doc)*2+' m jogáveis · '+(view.riverActive?'rio e ponte ativos':'terreno sem ponte/água de vale')):''
+    const riverState=view.riverDiagnostics();const riverOutput=$('river-crossing-runtime');riverOutput.hidden=!doc.riverCrossing;riverOutput.value=riverState?`Rio + ponte nativos · ${riverState.depthVertices} vértices de água · corrente ${riverState.current.join(', ')} m/s · reflexo ${riverState.reflection?'ativo':'fora da vista'}`:doc.riverCrossing?'Travessia não ativada.':'';if(riverState)Object.assign(riverOutput.dataset,Object.fromEntries(Object.entries(riverState).map(([k,v])=>[k,String(v)])));else for(const k of Object.keys(riverOutput.dataset))delete riverOutput.dataset[k]
     if(finishAfterDraw)endPosePreview(false)
     frame = requestAnimationFrame(tick)
   }
@@ -572,11 +585,12 @@ export async function laboratory(published) {
   }
   $('mannequin').onchange = () => safely(() => change(world => { world.model = $('mannequin').value }))
   $('movement-profile').onchange=()=>safely(()=>change(world=>{world.movementProfile=$('movement-profile').value}))
-  $('world-size').onchange=()=>{safely(()=>change(world=>{if($('world-size').value==='256')world.worldSize=256;else delete world.worldSize}));inspect()}
+  $('world-size').onchange=()=>{safely(()=>change(world=>{if(world.terrainProfile!==undefined)throw Error('Restaure o terreno legado primeiro.');if($('world-size').value==='256')world.worldSize=256;else delete world.worldSize}));inspect()}
   for (const key of ['relief', 'seed', 'amplitude'])
     $(key).onchange = () =>
       safely(() =>
         change((world) => {
+          if(world.terrainProfile!==undefined)throw Error('Restaure o terreno legado primeiro.')
           world[key] = key === 'relief' ? $(key).value : $(key).valueAsNumber
         }),
       )
@@ -631,12 +645,10 @@ export async function laboratory(published) {
     syncTransform()
     status('Clique no terreno para mover o objeto. Esc cancela.')
   }
-  $('run').onclick = () => {if(!posePreview.blocked)setRunning(!running)}
+  $('run').onclick = () => {if(!posePreview.blocked)safely(()=>setRunning(!running))}
   $('step').onclick = () => {
     if(posePreview.blocked)return
-    step()
-    syncTransform()
-    metrics()
+    safely(()=>{step();syncTransform();metrics()})
   }
   $('reset').onclick = () => {
     refresh(false)
@@ -803,6 +815,9 @@ export async function laboratory(published) {
       delete draft.environment
       delete draft.water
       delete draft.navigation
+      delete draft.riverCrossing
+      delete draft.terrainProfile
+      delete draft.playerSpawn
       delete draft.worldSize
       delete draft.audio
       delete draft.operations

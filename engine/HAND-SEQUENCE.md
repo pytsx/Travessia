@@ -65,3 +65,26 @@ A fase congela e o peso retorna a zero. A prioridade de ocupação do host
 prevalece mesmo durante a liberação. Reaplique a pose de base antes de cada
 amostra, inclusive ao arrastar a régua em sentido inverso. Nenhum passo
 incrementa tempo, muda a simulação ou executa ações por conta própria.
+
+## Transporte de apresentação e consumidor independente
+
+A #164 forneceu frame, ocultação, fila e consumo dos marcos. A autoria
+precisa também de seek(segundos), pause() e resume(now) na mesma instância
+de PresentationDirector. seek marca os eventos ultrapassados como consumidos.
+Voltar a régua não autoriza executá-los novamente. Nova execução e repetição
+iniciam uma passagem limpa. A pausa congela advance e frame e não acumula
+o intervalo invisível. A amostra final permanece até complete ou cancel.
+
+O adaptador DOM opcional presentationControls(root,{render,onMarker,prefix})
+em @travessia/engine/presentation-controls fornece os mesmos controles ao
+Studio e ao exemplo independente. load(plan,segundos) espera duration,
+markers e release opcional. render recebe elapsed, progress, cancelAt e
+cancelled. Uma liberação usa o mesmo executor, com o tempo da pose congelado
+e sem novos marcos. dispose remove o listener e os controles. Outros hosts
+podem usar o diretor diretamente, inclusive sem DOM.
+
+Execute `node tools/build-hand-player.mjs` e abra dist/hand-player.html
+offline. Importe o JSON e experimente reservar cada mão. O build inspeciona
+as dependências e falha se incluir código do Studio ou dos jogos. O palco
+de demonstração, disponível em @travessia/engine/hand-stage, só prepara os
+dois rigs, a iluminação, as câmeras e a pose base antes de invocar o host.

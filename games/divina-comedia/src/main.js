@@ -320,6 +320,7 @@ function entry(free) {
   )
 }
 function showMap(back = resume) {
+  if(game.p.swordAction){game.cancelStrike();game.p.swing=0}
   paused = true
   audio.suspend(true)
   game.save()
@@ -666,6 +667,7 @@ function stats(s) {
 }
 function pause() {
   if (!game || menu || building || rankSequence.blocked) return
+  if(game.p.swordAction){game.cancelStrike();game.p.swing=0}
   paused = true
   audio.suspend(true)
   game.save()
@@ -706,6 +708,7 @@ function resume() {
 }
 function openAtlas() {
   if (game.mode !== 'play' || menu) return
+  if(game.p.swordAction){game.cancelStrike();game.p.swing=0}
   paused = true
   audio.suspend(true)
   game.save()
@@ -1018,6 +1021,9 @@ function hud(dt, now) {
   $('cross').classList.toggle('hit', p.hit > 0)
   $('cross').classList.toggle('precision', g.view.aim)
   $('cross').style.visibility = g.view.free || g.mount?.rider ? 'hidden' : ''
+  const aimProjection=view.follow.presentationAim
+  $('cross').style.left=aimProjection?`${50+aimProjection.x*50}%`:''
+  $('cross').style.top=aimProjection?`${50-aimProjection.y*50}%`:''
   for (const [id, value] of [
     ['hp', p.hp / p.max],
     ['mp', p.mana / 100],
@@ -1323,7 +1329,7 @@ addEventListener('blur', () => {
   clearControls()
   if (game && !menu && !building) pause()
 })
-document.addEventListener('visibilitychange',()=>{audio.setHidden(document.hidden);if(document.hidden){session.focusLost();if(!interruptRank())clearControls()}})
+document.addEventListener('visibilitychange',()=>{audio.setHidden(document.hidden);if(document.hidden){session.focusLost();if(game?.p.swordAction){game.cancelStrike();game.p.swing=0}if(!interruptRank())clearControls()}})
 addEventListener('pagehide', () => game?.save())
 let input, visible
 const application = {

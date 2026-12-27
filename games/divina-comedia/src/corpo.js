@@ -1,4 +1,5 @@
 import { gameSpec } from '../game.js'
+import { swordPoseFor } from './sword-lunge.js'
 import { spellInteraction, spellActionHands } from './spell-presentation.js'
 import { spellState } from './spell-state.js'
 import * as T from '@travessia/engine/three'
@@ -75,6 +76,7 @@ function motion(rig, m, region, shadows) {
         guard:!!m.shield,attacking:m.swing>0,casting:m.cast>0,attackPhase:m.swing>0?1-m.swing/(m.swingDuration||0.39):0,
         castPhase:m.cast>0?1-m.cast/(m.castDuration||0.46):0,pitch:m.pitch,yaw:heading-(m.yaw??PI),
       }:null,
+      toolPose:player&&m.swordFrame?rig=>swordPoseFor(m.swordFrame.variant).apply(rig,m.swordFrame.phase):null,
       grip:!player||!m.equipped||m.equipped==='sword',
       fall:1-m.fall/1.12,stepRise:m.stepRise||0,onContact,presentPose:viewmodel?.capture,
     })
