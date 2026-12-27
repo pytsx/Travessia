@@ -1,0 +1,10 @@
+{
+ "version":1, "id":"animal-focus-demo", "revision":1, "seed":19,
+ "inputs":{"actor":"actor","target":"target"}, "facts":{},
+ "policy":{"concurrency":"deny","release":6,"suspend":"pause"},
+ "phases":[{"id":"attention","ticks":36}],
+ "tracks":[{"id":"orient","phase":"attention","offset":0,"ticks":36,"use":"animal-focus",
+   "version":1,"params":{"target":"$target","intensity":0.8},"mask":["gaze","shift"],
+   "priority":32,"curve":"smooth","fade":5}],
+ "markers":[]
+}
