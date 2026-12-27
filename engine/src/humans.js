@@ -737,7 +737,7 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
     action: key = 'idle', progress = 0, loop = false, walking = false, dead = false, grounded = true,
     flying = false, heading = body.facing ?? body.yaw, response = 10,
     upperOverlay = false, strength = 1, gaze, gesture, grip = true,
-    fall = 0, stepRise = 0, onContact, presentPose,
+    fall = 0, stepRise = 0, onContact, presentPose, composeBody, contextWeight = 1,
   } = {}) => {
     if (!Object.hasOwn(actions, key)) throw new RangeError('Unknown action for this human motion style: ' + key)
     const amount = 1 - Math.exp(-dt * response)
@@ -747,6 +747,12 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
     const gait = motion.gait
     if (reset || (!walking && !dead) || (dead && fall <= 0)) layer.reset()
     motion.blend(id => {
+      // Optional stationary context blend. Strides and flight keep their native weights.
+      if (!walking && !upperOverlay && !dead && contextWeight !== 1 && key !== 'idle' &&
+          (id === key || id === 'idle')) {
+        const weight = clamp(contextWeight, 0, 1)
+        return (id === key ? weight : 1 - weight) * (1 - air.blend)
+      }
       const base = walking ? id === 'idle' ? 1-gait.move : (matched[id] || 0)*gait.move
         : Number(id === (upperOverlay ? 'idle' : key))
       return id === 'jump' ? air.jump : id === 'land' ? air.land : base * (1 - air.blend)
@@ -801,6 +807,7 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
       upper.centerLocomotion(actions.back.weight+actions.right.weight+actions.left.weight)
       if (gaze) upper.look(dt, gaze.yaw, gaze.pitch, expression)
       if (armMotion > 0.001) upper.sway(clock, gait, armMotion)
+      composeBody?.(upper)
       presentPose?.(dt, gait, gesture, grip, body)
       if (gesture && gestures) gestures(dt, gait, gesture)
       if (grip) hands.pose(upper)
