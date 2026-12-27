@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {configureHDRFogComposition} from './layered-fog.js'
 import { atmosphereScoped, atmosphereVisibilityProfile, withAtmosphereVisibility, enableLayeredAtmosphere } from './atmosphere-visibility.js'
 
 const scenes=new WeakMap()
@@ -8,7 +9,8 @@ const clamp=x=>Math.max(0,Math.min(1,x))
 // height/variation while matching the authored visibility of each scene.
 export function configureSceneAtmosphere(scene,spec){
   if(!scene?.isScene||!spec||!Number.isInteger(spec.color)||spec.color<0||spec.color>0xffffff)throw new TypeError('Invalid scene atmosphere')
-  const {density,near,far,layer}=spec
+  const {density,near,far,layer,hdrFogComposition='linear'}=spec
+  if(!['linear','display'].includes(hdrFogComposition))throw new TypeError('Invalid HDR fog composition')
   if(density!=null){if(!finite(density)||density<=0)throw new RangeError('Invalid exponential atmosphere');scene.fog=new T.FogExp2(spec.color,density)}
   else{if(!finite(near)||near<0||!finite(far)||far<=near)throw new RangeError('Invalid linear atmosphere');scene.fog=new T.Fog(spec.color,near,far)}
   if(layer){
@@ -17,6 +19,7 @@ export function configureSceneAtmosphere(scene,spec){
     enableLayeredAtmosphere(scene)
     scenes.set(scene,{policy:Object.freeze({height,variation,frequency,strength,clear}),heightOrigin:0,time:0,worldOffset:[0,0,0],envelope:null})
   }else scenes.delete(scene)
+  configureHDRFogComposition(scene,hdrFogComposition)
   return scene.fog
 }
 export function updateSceneAtmosphere(scene,{color,density,near,far,heightOrigin,time,worldOffset}={}){

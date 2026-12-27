@@ -14,6 +14,7 @@ export function withCutoutAOTarget(target, scene, render) {
     else targets.delete(target)
   }
 }
+export const isHDRWorldTarget=(target,scene)=>targets.get(target)===scene
 function eligible(material) {
   return material?.alphaTest > 0 && !material.transparent &&
     material.blending === NormalBlending && material.depthWrite && material.colorWrite &&

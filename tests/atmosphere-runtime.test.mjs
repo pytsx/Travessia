@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from '@travessia/engine/three'
 import {configureSceneAtmosphere,updateSceneAtmosphere,setSceneAtmosphereEnvelope,renderSceneAtmosphere,sceneAtmosphereDensity,atmosphereVisibilityProfile,withAtmosphereVisibility,atmosphereScoped} from '@travessia/engine/graphics'
 import {layerFogUniforms as u} from '../engine/src/layered-fog.js'
+import {withCutoutAOTarget} from '../engine/src/cutout-ao.js'
 const policy={height:40,variation:.12,frequency:.04,strength:.7,clear:.3}
 const bridge=atmosphereVisibilityProfile({distance:12,transmittance:.08,color:0x858784,horizon:1,layer:{near:1.1,height:4.8,variation:.24,frequency:.30}})
 const rank=atmosphereVisibilityProfile({distance:4.5,transmittance:.005,color:0x989693,horizon:1,layer:{near:.35,height:2.8,variation:.33,frequency:.62,far:9.5}})
@@ -41,4 +42,39 @@ test('unconfigured or native scene fallback does not enable a layered shader or 
  const scene=new T.Scene();configureSceneAtmosphere(scene,{color:0,near:2,far:10})
  const old=snapshot();renderSceneAtmosphere(scene,()=>assert.deepEqual(snapshot(),old));assert.ok(scene.fog.isFog)
  assert.throws(()=>configureSceneAtmosphere(scene,{color:0,near:10,far:2}),RangeError)
+})
+
+test('display-domain fog is explicit, follows the exact HDR world scope and supports native and layered policies',()=>{
+ const target={},reflection={},otherScene=new T.Scene(),layeredScene=new T.Scene(),nativeScene=new T.Scene()
+ const mat=new T.MeshPhongMaterial(),additive=new T.MeshBasicMaterial({blending:T.AdditiveBlending,transparent:true})
+ const geometry=new T.BoxGeometry(1,1,1)
+ layeredScene.add(new T.Mesh(geometry,[mat,additive]))
+ nativeScene.add(new T.Mesh(geometry,mat))
+ configureSceneAtmosphere(layeredScene,{color:0x8899aa,density:.04,layer:policy,hdrFogComposition:'display'})
+ configureSceneAtmosphere(nativeScene,{color:0x8899aa,near:1,far:40,hdrFogComposition:'display'})
+ configureSceneAtmosphere(otherScene,{color:0x8899aa,density:.04,layer:policy})
+ assert.throws(()=>configureSceneAtmosphere(otherScene,{color:0,density:.02,hdrFogComposition:'unexpected'}),/Invalid HDR fog composition/)
+ const shader=()=>({uniforms:{},vertexShader:'#include <fog_pars_vertex>\n#include <fog_vertex>',fragmentShader:'#include <fog_pars_fragment>\n#include <fog_fragment>'})
+ const a=shader(),b=shader()
+ mat.onBeforeCompile(a);additive.onBeforeCompile(b)
+ assert.match(a.fragmentShader,/sRGBTransferOETF/)
+ assert.match(a.fragmentShader,/sRGBTransferEOTF/)
+ assert.match(a.fragmentShader,/nativeFogFactor/)
+ let active=target
+ const renderer={getRenderTarget:()=>active}
+ const draw=(scene,m=mat,s=a)=>{m.onBeforeRender(renderer,scene);return s.uniforms.hdrFogDisplayMix.value}
+ assert.equal(draw(layeredScene),false)
+ withCutoutAOTarget(target,layeredScene,()=>{
+  assert.equal(draw(layeredScene),true)
+  assert.equal(draw(layeredScene,additive,b),false)
+  assert.equal(draw(otherScene),false)
+  active=reflection;assert.equal(draw(layeredScene),false)
+  active=target;assert.equal(draw(layeredScene),true)
+ })
+ assert.equal(draw(layeredScene),false)
+ withCutoutAOTarget(target,nativeScene,()=>assert.equal(draw(nativeScene),true))
+ withCutoutAOTarget(target,otherScene,()=>assert.equal(draw(otherScene),false))
+ configureSceneAtmosphere(nativeScene,{color:0x8899aa,near:1,far:40})
+ withCutoutAOTarget(target,nativeScene,()=>assert.equal(draw(nativeScene),false))
+ geometry.dispose();mat.dispose();additive.dispose()
 })

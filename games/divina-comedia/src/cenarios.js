@@ -54,7 +54,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
   yield
   const { rig: sunRig, applyWeather } = sceneLighting(scene, {
     ...gameSpec.visuals,
-    fog: { color: fog, density: [0.024, 0.021, 0.022, 0.019, 0.016, 0.019, 0.016, 0.014][i],layer:gameSpec.visuals.atmosphereWeather },
+    fog: { color: fog, density: [0.024, 0.021, 0.022, 0.019, 0.016, 0.019, 0.016, 0.014][i],layer:gameSpec.visuals.atmosphereWeather,hdrFogComposition:gameSpec.visuals.atmosphereHDRComposition },
     sunlight: { color: sun, intensity: bright ? 3.85 : 3.12, fill: light, ground: earth,
       ambient: bright ? 1.18 : 1.12, strength: bright ? 0.235 : 0.145 },
     rim: { color: 0xffca9d, intensity: bright ? 0.36 : 0.55, position: [5, 4, 16] },
