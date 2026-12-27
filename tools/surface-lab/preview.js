@@ -1,6 +1,7 @@
 import * as T from '@travessia/engine/three'
 import { Display, daylight } from '@travessia/engine/graphics'
 import { surfacePool, surfaceRecipe, surfacePresets } from '@travessia/engine/pbr-surfaces'
+import biomes from '../../engine/assets/materials/biomes-v1.json' with { type: 'json' }
 
 const $ = (id) => document.getElementById(id)
 const names = {
@@ -221,6 +222,15 @@ for (const [id, name] of Object.entries(names)) {
   b.onclick = guard(() => render(variant(id)))
   $('blend').add(new Option(name, id))
 }
+// Curated recipes are normal PBR v1 inputs, not new procedural families.
+const biomeRecipes = new Map(biomes.items.map(({ key, label, recipe }) => [
+  key, { label, recipe: surfaceRecipe(recipe) },
+]))
+for (const [key, item] of biomeRecipes) $('biome').add(new Option(item.label, key))
+$('biome').onchange = guard(() => {
+  const item = biomeRecipes.get($('biome').value)
+  if (item) render(item.recipe)
+})
 const controls = {
   amount: 'Mistura',
   roughness: 'Rugosidade',
@@ -251,7 +261,11 @@ for (const [key, title] of Object.entries(controls)) {
 }
 function fill() {
   const r = recipe
-  $('title').textContent = names[r.preset]
+  const selectedBiome = [...biomeRecipes].find(([, item]) =>
+    JSON.stringify(item.recipe) === JSON.stringify(r),
+  )
+  $('biome').value = selectedBiome?.[0] ?? ''
+  $('title').textContent = selectedBiome?.[1].label ?? names[r.preset]
   for (const [id, b] of Object.entries(cards)) b.setAttribute('aria-pressed', id === r.preset)
   $('blend').value = r.blend ?? ''
   $('amount').disabled = !r.blend
