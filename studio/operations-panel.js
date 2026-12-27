@@ -109,15 +109,18 @@ export function mountOperationsTrace(mount){
   const dom=mount.ownerDocument,output=dom.createElement('output')
   output.id='ops-runtime';output.setAttribute('aria-label','Objetivo autorado');output.hidden=true
   mount.append(output)
+  let lastText='',lastTitle=''
   return Object.freeze({
     update(authoring,state,accepted){
       const trace=operationTrace(authoring,state,accepted)
       output.hidden=!state
-      output.title=trace.trace.map(e=>'Tick '+e.tick+' · '+e.text).join('\n')
-      output.textContent=trace.title+(trace.progress?' · '+trace.progress:'')+
+      const title=trace.trace.map(e=>'Tick '+e.tick+' · '+e.text).join('\n')
+      const text=trace.title+(trace.progress?' · '+trace.progress:'')+
         (trace.trace.length?' · '+trace.trace.at(-1).text+' (tick '+trace.trace.at(-1).tick+')':'')
+      if(title!==lastTitle){output.title=lastTitle=title}
+      if(text!==lastText){output.textContent=lastText=text}
     },
-    clear(){output.hidden=true;output.textContent='';output.title=''},
+    clear(){output.hidden=true;output.textContent=lastText='';output.title=lastTitle=''},
     dispose(){output.remove()}
   })
 }

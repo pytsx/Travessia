@@ -14,6 +14,8 @@
       <label>Catálogo de vegetação (Poly Haven · CC0)<select id="lab-vegetation-species"></select></label>
       <button id="lab-add-vegetation">Inserir vegetação / rocha</button>
       <h3>Terreno</h3>
+      <label>Dimensão<select id="lab-world-size"><option value="64">64 × 64 m (todos os recursos)</option><option value="256">256 × 256 m (setores estáticos)</option></select></label>
+      <output id="lab-world-sectors" aria-live="polite"></output>
       <label
         >Relevo<select id="lab-relief">
           <option value="flat">Plano</option>
@@ -124,6 +126,7 @@
       </div>
       <button id="lab-fire">Disparar na mira</button>
       <output id="lab-metrics" aria-label="Métricas da simulação"></output>
+      <div id="lab-operations-mount"></div>
       <div id="lab-nav-mount"></div>
     </aside>
   </div>
@@ -137,6 +140,7 @@
     <output id="lab-player-position" hidden></output>
     <output id="lab-player-motion" aria-label="Movimento do jogador" hidden></output>
     <output id="lab-player-interaction" aria-label="Interação contextual" hidden></output>
+    <span id="lab-operations-trace-mount"></span>
     <output id="lab-player-transition" aria-label="Travessia de segmentos" hidden></output>
     <output id="lab-player-navigation" aria-label="Diagnóstico de navegação" hidden></output>
     <small id="lab-controls"

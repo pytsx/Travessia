@@ -1,7 +1,6 @@
 // Studio owns the allowed harmless actions and authoring policy. V1 operations
 // are deliberately restricted to the fully resident 64m world.
-import {defineInteractionActions} from '../engine/src/world-interaction.js'
-import {validateAuthoredOperations} from '../engine/src/authored-operations.js'
+import {defineInteractionActions,validateAuthoredOperations} from '@travessia/engine'
 
 export const studioOperationActions=defineInteractionActions([
   {id:'push',range:2.25,height:1.15,halfAngle:Math.PI/3,durationTicks:18,commitTick:9},

@@ -6,7 +6,7 @@ import { ActorPool, releasePresentationResources, retainedPresentationResources 
 import * as T from '@travessia/engine/three'
 import { finishSteps, clamp } from '@travessia/engine'
 import { loadTerrainTexturePack } from '@travessia/engine/terrain-textures'
-import { Display, streakBatch, followCamera, projectedAreaMarker, createAreaMarkerLayer, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, terrainSurfaceSteps, shallowWaterSurface, waveTexture, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
+import { Display, createTerrainResidency, streakBatch, followCamera, projectedAreaMarker, createAreaMarkerLayer, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, terrainSurfaceSteps, shallowWaterSurface, waveTexture, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
 import vegetationPack from '@travessia/engine/vegetation-pack'
 import {decodeVegetationPack,createVegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import {
@@ -21,7 +21,8 @@ import { changedTransform, projectTransform, snapSteps } from './transform.js'
 import { transformTestGeometry } from './transform-test.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { instantiateModel } from '@travessia/engine/assets'
-import { extent, actorSpec, studioSpec } from './world.js'
+import { extent, isSectorWorld, worldExtent, actorSpec, studioSpec } from './world.js'
+import { characterController } from '@travessia/engine/character-controller'
 import { createOutdoorEnvironment, environmentValues } from './environment.js'
 
 const colors = { block: 0x8aa6b9, ball: 0xf6bd66, target: 0xf0745c, platform: 0x7d9e9a }
@@ -96,6 +97,8 @@ export function viewport(canvas, assets, onTransform = {}) {
     }),
   )
   const labMaterial=terrain.material
+  let sectorPhysics, residentTerrain, activeExtent=extent
+  function disposeSectors(){residentTerrain?.dispose();sectorPhysics?.dispose();residentTerrain=sectorPhysics=undefined}
   let outdoor, environmentKey, climateState, terrainTextures, terrainTexturePending, climate, basin, water, ripples
   function disposeWater(){water?.dispose();water=undefined;ripples?.dispose();ripples=undefined}
   scene.add(terrain)
@@ -211,7 +214,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   })
   gizmo.addEventListener('objectChange', () => {
     if (!drag) return
-    drag.next = projectTransform(drag.entity, drag.mode, drag.start, snapshot(), snapping)
+    drag.next = projectTransform(drag.entity, drag.mode, drag.start, snapshot(), snapping,activeExtent-4)
     if (drag.next) onTransform.preview?.(drag.next)
   })
   gizmo.addEventListener('mouseUp', () => {
@@ -366,6 +369,8 @@ export function viewport(canvas, assets, onTransform = {}) {
     async prepareTerrain(){
       if(!terrainTextures){terrainTexturePending??=loadTerrainTexturePack().catch(error=>{terrainTexturePending=undefined;throw error});terrainTextures=await terrainTexturePending}
     },
+    get sectorPhysics(){return sectorPhysics},
+    get sectorTerrain(){return residentTerrain},
     resetEnvironment(terrain) {
       markerLayer.clear()
       worldField=terrain.field;climate=terrain.climate;basin=terrain.water
@@ -463,6 +468,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       gizmo.detach()
       entities = new Map(doc.entities.map(e => [e.id,e]))
       worldField = field
+      disposeSectors();activeExtent=worldExtent(doc);terrain.visible=!isSectorWorld(doc);orbit.maxDistance=activeExtent===128?120:60
       climate=clock;basin=authoredWater;disposeWater()
       const values=environmentValues(doc), key=JSON.stringify(values)
       if(key!==environmentKey){
@@ -483,7 +489,12 @@ export function viewport(canvas, assets, onTransform = {}) {
       }
       terrain.geometry.dispose()
       let geo
-      if(outdoor&&values.surface!=='plain'){
+      if(isSectorWorld(doc)){
+        sectorPhysics=characterController(studioSpec,field,{extent:activeExtent,streamedTerrain:true,splitSupport:false})
+        residentTerrain=createTerrainResidency({field,scene,material:terrain.material,physics:sectorPhysics,uvScale:values.surfaceScale,
+          maskAt:(x,z,normalY,sample)=>{sample[0]=clamp((.977-normalY)*3.5,0,1);sample[1]=1;sample[2]=.96+.04*Math.cos(z*.41+x*.38)}})
+        geo=new T.BufferGeometry()
+      }else if(outdoor&&values.surface!=='plain'){
         geo=finishSteps(terrainSurfaceSteps({field,extent,uvScale:values.surfaceScale,
           // Neutral slope blend. Game path, river bank and biome policy stay
           // outside the engine; this Lab uses just the authored field.
@@ -566,7 +577,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         1 - (2 * (event.clientY - box.top)) / box.height,
       )
       ray.setFromCamera(mouse, cam)
-      if (mode === 'ground') return ray.intersectObject(terrain, false)[0]?.point
+      if (mode === 'ground') return ray.intersectObject(residentTerrain?scene.getObjectByName('ResidentTerrain'):terrain, !!residentTerrain)[0]?.point
       let obj = ray.intersectObject(objects, true)[0]?.object
       while (obj && obj.parent !== objects) obj = obj.parent
       return obj?.userData.id
@@ -657,6 +668,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       projectiles.end()
       if (gizmo.enabled && !drag && entities.has(selected)) placeProxy(entities.get(selected))
       if (!player) orbit.update()
+      residentTerrain?.update(player&&body?body:orbit.target)
       vfx?.draw(sim, time, !!player)
       if(outdoor)climateState=outdoor.update(time,climate.state)
       else {climateState=undefined;updateSceneAtmosphere(scene,{time,heightOrigin:0})}

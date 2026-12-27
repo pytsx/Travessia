@@ -55,6 +55,8 @@ export function mountNavigationPanel(container,{document:readDocument,edit,ports
   const panel=navigationPanel({read:()=>({config:readDocument().navigation,ports:ports()}),show,clear,report})
   function sync(){
     const config=readDocument().navigation
+    const bound=readDocument().worldSize===256?127:31
+    for(const key of ['start-x','start-z','end-x','end-z']){inputs.get(key).min=String(-bound);inputs.get(key).max=String(bound)}
     enabled.checked=!!config;fieldset.disabled=!config
     const data=config??defaultNavigationProbe
     for(const [id,,group,key,,,,weight] of specs)inputs.get(id).value=String(weight===DEG?Number((data[group][key]*weight).toFixed(2)):data[group][key])
@@ -69,7 +71,7 @@ export function mountNavigationPanel(container,{document:readDocument,edit,ports
   function commit(config){
     try{
       if(!canEdit())throw Error('Finalize a operação atual antes de editar a rota.')
-      if(config!==undefined)validateNavigationProbe(config)
+      if(config!==undefined)validateNavigationProbe(config,readDocument().worldSize===256?128:32)
       edit(doc=>{if(config===undefined)delete doc.navigation;else doc.navigation=structuredClone(config)})
       invalidate()
     }catch(error){sync();report({state:'error',message:error.message})}

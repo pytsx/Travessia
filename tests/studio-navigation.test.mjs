@@ -21,7 +21,8 @@ test('authored navigation probe JSON is versioned, bounded, rejects unknown fiel
  for(const invalid of [{...config,version:2},{...config,start:{x:Infinity,z:0}},{...config,end:{x:32,z:0}},
    {...config,observer:{...config.observer,memory:11}},{...config,observer:{...config.observer,script:'x'}},{...config,arbitrary:true}])
    assert.throws(()=>validateNavigationProbe(invalid),RangeError)
- assert.throws(()=>validateNavigationProbe(config,128),RangeError,'one raster is not a large-world session')
+ assert.throws(()=>validateNavigationProbe(config,64),RangeError,'only the explicit tiled large-world profile is supported')
+ assert.deepEqual(validateNavigationProbe(config,128),config)
 })
 
 test('real Studio static obstacles: Detour detour, Rapier traversal, LOS and copied memory; no simulation writes to authoring',async()=>{

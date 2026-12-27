@@ -1,3 +1,4 @@
+import {validateStudioOperations} from './operations-authoring.js'
 import { validateNavigationProbe } from './navigation.js'
 import { studioActorOutfits } from './wardrobe-catalog.js'
 import { combatEffects, defineGame, generateWorld, shallowBasin } from '@travessia/engine'
@@ -7,6 +8,8 @@ import { rigidStep, rigidWorld } from '@travessia/engine/rigid-bodies'
 import { projectileRuntime } from '@travessia/engine/projectiles'
 
 export const extent = 32
+export const worldExtent = doc => doc?.worldSize===256?128:extent
+export const isSectorWorld = doc => doc?.worldSize===256
 // Profiles are authored data, not abilities from any registered game.
 export const studioMovementProfiles=Object.freeze({
   action:Object.freeze({walk:4.75,sprint:7.35,dash:Object.freeze({speed:18,duration:.2,recovery:.5})}),
@@ -81,8 +84,11 @@ function validateBasinDocument(doc){
 const number = (n, min, max) => typeof n === 'number' && n >= min && n <= max
 export function validate(doc) {
   validateEnvironment(doc?.environment)
-  if(doc?.navigation!==undefined)validateNavigationProbe(doc.navigation,extent)
+  if(doc?.worldSize!==undefined&&![64,256].includes(doc.worldSize))throw Error('Dimensão de mundo inválida.')
+  if(doc?.navigation!==undefined)validateNavigationProbe(doc.navigation,worldExtent(doc))
   validateBasinDocument(doc??{})
+  if(isSectorWorld(doc)&&(doc.water||Array.isArray(doc.entities)&&doc.entities.some(e=>e?.kind==='ball'||e?.dynamic===true)))throw Error('Campo de 256 m: apenas objetos estáticos, sem bacia de água nesta etapa.')
+  const limit=worldExtent(doc)-4
   if (
     doc?.version !== 1 ||
     doc.world !== 'travessia-studio' ||
@@ -103,8 +109,8 @@ export function validate(doc) {
       !number(e.id, 1, 2147483647) ||
       ids.has(e.id) ||
       !Object.hasOwn(kinds, e.kind) ||
-      !number(e.x, -28, 28) ||
-      !number(e.z, -28, 28) ||
+      !number(e.x, -limit, limit) ||
+      !number(e.z, -limit, limit) ||
       !number(e.y, 0, 16) ||
       !number(e.scale, 0.25, 3) ||
       !number(e.yaw, -360, 360) ||
@@ -120,6 +126,7 @@ export function validate(doc) {
       throw Error('Objeto inválido. Confira posição, escala, rotação e colisão.')
     ids.add(e.id)
   }
+  validateStudioOperations(doc)
   if(doc.water!==undefined)makeWorld(doc) // reject actual deep/breached terrain before history commit
   return doc
 }
@@ -127,6 +134,7 @@ export function validate(doc) {
 export function makeWorld(doc) {
   const field = generateWorld({
     ...studioSpec.world, seed: doc.seed,
+    ...(isSectorWorld(doc)?{size:[256,256],resolution:512}:{}),
     relief: doc.relief === 'flat' ? [] : [
       { amplitude: doc.amplitude * 0.8, frequency: 0.085 },
       { amplitude: doc.amplitude * 0.2, frequency: 0.19 },
@@ -150,7 +158,7 @@ export function makeWorld(doc) {
 // A new Play/reset simulation copies authored transforms into one Rapier
 // world. No simulation writes back to the document, including impulses.
 export function simulate(doc, { field, foundations }, assets) {
-  const physics = rigidWorld(field, { extent })
+  const physics = rigidWorld(field, { extent:worldExtent(doc),staticOnly:isSectorWorld(doc) })
   const bodies = new Map()
   let disposed = false, accumulator = 0
   const live = () => { if (disposed) throw new Error('Simulação encerrada.') }
@@ -180,7 +188,7 @@ export function simulate(doc, { field, foundations }, assets) {
   const shots = [], impacts = []
   let hits = 0, contacts = 0, lastHit = '', time = 0
   const groundContact=Object.freeze({}),shotActions=new WeakMap()
-  const projectiles=projectileRuntime(studioSpec.projectiles)
+  const projectiles=projectileRuntime(isSectorWorld(doc)?{lab:{...studioSpec.projectiles.lab,extent:worldExtent(doc)}}:studioSpec.projectiles)
   const effects=combatEffects(studioSpec.combat,{
     physicalImpulse:(item,x,z)=>item.dynamic===true && physics.impulse(item.entity.id,x,z),
     onContact:(contact,{point})=>{
@@ -273,6 +281,34 @@ export function simulate(doc, { field, foundations }, assets) {
       live()
       const item = bodies.get(id)
       return item ? position(item) : null
+    },
+    interactionSocket(id) {
+      live()
+      const item=bodies.get(id)
+      if(!item||!item.entity.solid)return null
+      const at=position(item)
+      return {...at,y:at.y+item.height/2}
+    },
+    openOperationSession() {
+      live()
+      if(isSectorWorld(doc))throw Error('Operações requerem campo residente de 64 m.')
+      const activated=new Set()
+      let closed=false
+      const canActivate=id=>{
+        live()
+        const item=bodies.get(id)
+        return !closed&&!!item&&!item.dynamic&&item.entity.solid&&
+          ['block','target'].includes(item.entity.kind)&&!activated.has(id)
+      }
+      return Object.freeze({
+        canActivate,
+        activate(id){
+          if(!canActivate(id))return false
+          activated.add(id);return true
+        },
+        snapshot(){return Object.freeze([...activated])},
+        dispose(){closed=true;activated.clear()}
+      })
     },
     canPush(id) {
       live()

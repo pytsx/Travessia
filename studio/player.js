@@ -21,7 +21,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
   const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
   const contactCameraEnabled=()=>contactCameraRequested&&!reducedMotion?.matches
   const taps=keyboardDoubleTap(studioSpec.input.doubleTap)
-  let body, physics, motion, interactions, usePending = false, useHeld = false,
+  let body, physics, motion, interactions, residency, ownsPhysics=true, usePending = false, useHeld = false,
     dragging = false,
     jump = false
   const clear = () => {
@@ -83,11 +83,12 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
     get cameraImpact(){return contactCameraEnabled()?cameraContacts.sample():undefined},
     get interaction(){return interactions?.status},
     async prepare() { await prepareCharacters() },
-    enter(sim, field, profileId, saved = null) {
+    enter(sim, field, profileId, saved = null, sectors=null, document=null) {
       clear()
       motion=studioMotion(movementProfile(profileId))
-      physics?.dispose()
-      physics = characterController(studioSpec, field, { splitSupport: false })
+      if(ownsPhysics)physics?.dispose()
+      ownsPhysics=!sectors;residency=sectors?.residency
+      physics = sectors?.physics??characterController(studioSpec, field, { splitSupport: false })
       const obstacles = sim.colliders()
       physics.sync(obstacles)
       body = Object.assign(spawnCharacter(studioSpec, { z: 7 }), { pitch: -0.04 })
@@ -99,17 +100,19 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       // The outer strip is clear of authored objects, even in a crowded test.
       if (blocked(obstacles, body, body, body.r)) body.z = 31.5
       interactions?.dispose()
+      interactions=undefined
       interactions = studioInteractions(sim, {
         actor: () => body && ({ x: body.x, y: field.height(body.x,body.z) + body.y + .9,
           z: body.z, yaw: body.yaw }),
-        clearSegment: (from, to, id) => physics.clearSegment(from, to, id)
+        clearSegment: (from, to, id) => physics.clearSegment(from, to, id),
+        document,canReach:()=>body?.grounded===true&&Math.abs(body.y)<=.45
       })
       canvas.focus()
       return restored
     },
     exit() {
-      physics?.dispose()
-      physics = undefined
+      if(ownsPhysics)physics?.dispose()
+      physics = residency = undefined;ownsPhysics=true
       clear()
       interactions?.dispose()
       interactions = body = motion = undefined
@@ -121,8 +124,15 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       const z = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
       const fast = keys.has('ShiftLeft') || keys.has('ShiftRight')
       physics.sync(sim.colliders())
+      if(residency&&!residency.ready(body,body,body.r))return
+      // Only the actual physics port resolves movement. If the swept
+      // footprint is not resident, retain support and defer displacement.
+      const motionPhysics=residency?{step(actor,interval,options={}){
+        const to={x:actor.x+(options.dx??actor.vx*interval),z:actor.z+(options.dz??actor.vz*interval)}
+        return physics.step(actor,interval,residency.ready(actor,to,actor.r)?options:{...options,dx:0,dz:0,jump:false})
+      }}:physics
       cameraContacts.begin()
-      motion.step(body,dt,{x,z,fast,jump},field,physics,(id,vx,vz)=>{
+      motion.step(body,dt,{x,z,fast,jump},field,motionPhysics,(id,vx,vz)=>{
         sim.push(id,vx,vz)
         if(contactCameraEnabled())cameraContacts.contact(id,vx,vz,{x:body.x,y:field.height(body.x,body.z)+body.y,z:body.z,yaw:body.yaw,pitch:body.pitch,kind:'feet'})
       },waterClock)
