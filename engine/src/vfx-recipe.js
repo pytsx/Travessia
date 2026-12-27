@@ -1,3 +1,4 @@
+import { lowerVfxGraph } from './vfx-graph.js'
 import { Color, Vector3 } from 'three'
 
 const up = [0, 1, 0], zero = [0, 0, 0]
@@ -72,6 +73,11 @@ export const isVfxRecipe = recipe => compiled.has(recipe)
 // Compilation is a load/edit operation. Markers are local offsets, not
 // callbacks, clocks or commands. The host owns playback and event acceptance.
 export function compileVfx(doc, overrides = {}) {
+  if (doc?.version === 2) {
+    const graph = freeze(lowerVfxGraph(doc,overrides,compileVfx))
+    compiled.add(graph)
+    return graph
+  }
   record(doc, ['version','components','seed','parameters','markers'])
   check(doc.version === 1, 'version')
   check(Array.isArray(doc.components) && doc.components.length > 0 && doc.components.length <= 16, 'components')

@@ -59,3 +59,52 @@ fx.update(dt, camera.position)
   Não representam o heap inteiro do navegador nem alocações do driver.
   A mistura alpha respeita profundidade da cena, sem ordenação individual
   das partículas transparentes dentro de um lote.
+
+## Grafos v2 opcionais
+
+Os documentos v1 continuam pelo caminho original. Na v2, declare id, version 2 e componentes nomeados. O mesmo compileVfx congela o plano e o mesmo createVfx o executa. As funções de pose, altura e renderização são serviços do host em código confiável. O arquivo aceita dados finitos, sem callbacks ou programas.
+
+```js
+import { createVfx, compileVfx } from '@travessia/engine/vfx'
+
+const doc = {
+  version: 2, id: 'link', seed: 741,
+  parameters: { tint: '#ffaa43' },
+  channels: { charge: {min:0,max:1,default:0} },
+  anchors: [{id:'focus', from:'l', to:'r', mix:.5},
+            {id:'apex', from:'focus', offset:[0,.09,0], smooth:.025}],
+  presets: { thread:{type:'filament',socket:'l',to:'focus',control:'apex',
+    color:'$tint',size:.003,bend:.01,frequency:1,spin:3,duration:4} },
+  components: [
+    {id:'pair',children:[{id:'left',use:'thread'},
+      {id:'right',use:'thread',override:{socket:'r'}}]},
+    {id:'center',type:'halo',socket:'focus',duration:4,size:.08,
+     bind:[{input:'charge',field:'size',curve:[.1,.45,1],ease:'smooth'}]},
+  ],
+}
+const fx = createVfx(scene)
+const values = {charge:0}
+const id = fx.play(compileVfx(doc), {values,sockets:{l:leftPalm,r:rightPalm},event:'accept-471'})
+values.charge = .75
+fx.update(1/60, camera.position)
+fx.inspect(id)
+fx.stop(id)
+fx.dispose()
+```
+
+|Elemento|Semântica|
+|---|---|
+|Plano|Até 16 folhas, 4 níveis de grupo, 16 presets, 32 parâmetros numéricos ou cores, 16 canais, 32 âncoras. Caminhos de grupo distinguem ids locais. Overrides de preset substituem campos, exceto tipo e estrutura. A paleta pública é vfxCatalog mais vfxOperators. vfxProperties expõe campos e limites.|
+|Tempo|Em segundos. age é a fração da janela, time é tempo do handle. Marcadores v1 continuam locais. O host controla a sustentação e escolhe outro plano no evento de liberação ou contato. Planos finitos, sem relógio paralelo.|
+|Curvas|bind multiplica o campo nos limites da paleta. Entradas adicionais em values são lidas a cada passo. range opcional define domínio. when limita a faixa normalizada ativa. ease aceita linear, smooth ou step. Curvas têm de 2 a 16 amostras. gradient aceita 2 a 8 cores sRGB interpoladas em linear. energy multiplica RGB de 0 a 4.|
+|Anatomia|sockets contém Object3D ou xyz. Use o próprio nó de um dedo, osso, raiz ou objeto. from e to podem referenciar âncoras acíclicas ou entradas externas. mix interpola posição e rotação. offset local aplica rotação, em metros, sem escala herdada. smooth é constante de tempo em segundos. distance e speed vêm das amostras. normal nomeia um vetor de direção de contato.|
+|Mãos|vfxHands recebe l, r, primary e câmeras opcionais. update(state, shot, age) consulta handInteractionAnchor após a pose. Expõe focus, projected, launch e tail, com transição de apresentação parametrizável. Trocar de vista exige escolher o rig visível. Estado, colisão, gesto e trajetória vêm do host.|
+|Caminhos|filament usa socket, to, control quadrático opcional, steps, strands, bend, spin, frequency, noise e taper. flow desenha intervalos móveis. trail usa o histórico v1. particles, smoke, mist, sparks e dissipate aceitam turbulence e attraction com sinal.|
+|Geometria|shard é um octaedro orientado, fragments usa velocidade e aspect, sprite é uma placa orientada, decal um disco tangente com offset de profundidade. São malhas instanciadas. wave e ring aceitam surface como deslocamento vertical em metros no serviço height(x,z). O decal plano não recorta a superfície.|
+|Luz|Passe uma PointLight dedicada em light. O maior power visível entre core, halo e sphere ocupa a luz por quadro. O dono remove a luz ao encerrar. HDR, bloom e materiais permanecem sob Display.|
+|Lotes|Limites de esfera, segmentos, partículas, instâncias, LOD e coverage. Este último estima área angular com o observador e não mede pixels. Sob carga, a densidade de emissão e a tesselação v2 diminuem em função da ocupação. Ver lodSkipped, dropped*, clamped e lostAnchors. Geometria tem lote por forma e blend, sob demanda.|
+|Ciclo|play é idempotente para event enquanto o handle estiver ativo. O consumidor deduplica notificações antigas por tick e sessão. Ausência suspende as camadas dependentes, inspect informa o primeiro vínculo ausente. available=false informa despawn de nó ainda referenciado. stopMany encerra um grupo com um só redesenho. freeze, rebase, reset e dispose seguem v1. Reexecução restaura as entradas e a seed desde o primeiro tick.|
+
+Em nativeActions, mantenha o socket primário da faixa. Em v2 a faixa recebe também slot.sockets e slot.vfxValues do ator adquirido. A ação já aceita determina início e fim. O integrador deve publicar os canais antes da atualização visual e liberar handles ao cancelar. O painel original do Studio permanece em v1.
+
+Veja [a matriz de migração](VFX-AUTHORING.md) e [o laboratório](../tools/vfx-lab/README.md).
