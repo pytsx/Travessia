@@ -22,45 +22,61 @@ export function timings(capacity = 600) {
     },
   }
 }
-export function profiler(gl) {
-  const frame = timings(),
-    cpu = timings(),
-    gpu = timings()
-  const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2')
-  let pending, active, start, last, owner
-  function discard() {
-    if (pending) gl.deleteQuery(pending)
-    pending = null
+export function profiler(gl, recorder=monitor) {
+  const frame=timings(),cpu=timings(),gpu=timings()
+  const timer=gl.getExtension('EXT_disjoint_timer_query_webgl2')
+  let pending=null,active=null,start,last,measuring=false
+  function discard(reason='discarded') {
+    if(!pending)return
+    try{gl.deleteQuery(pending.query)}catch{}
+    pending=null;if(reason)recorder.gpuEvent?.(reason)
   }
+  function fail(){recorder.gpuCapability?.('unavailable');recorder.gpuEvent?.('failed')}
+  const lost=()=>gl.isContextLost()
   return {
-    begin() {
-      start = performance.now()
-      frame.add(start - last)
-      last = start
-      if (!timer || gl.isContextLost()) return
-      if (gl.getParameter(timer.GPU_DISJOINT_EXT)) discard()
-      if (pending && gl.getQueryParameter(pending, gl.QUERY_RESULT_AVAILABLE)) {
-        const ms = gl.getQueryParameter(pending, gl.QUERY_RESULT) / 1e6
-        gpu.add(ms)
-        if (owner) owner.gpuMs = ms
-        discard()
-      }
-      if (!pending && !gl.getQuery(timer.TIME_ELAPSED_EXT, gl.CURRENT_QUERY)) {
-        active = gl.createQuery()
-        if (active) gl.beginQuery(timer.TIME_ELAPSED_EXT, active)
-      }
+    begin(){
+      measuring=recorder.enabled!==false
+      if(!measuring){discard();last=undefined;return}
+      start=performance.now();frame.add(start-last);last=start
+      if(!timer){recorder.gpuCapability?.('unsupported');return}
+      if(lost()){discard('contextLost');recorder.gpuCapability?.('context-lost');return}
+      recorder.gpuCapability?.('available')
+      try{
+        if(gl.getParameter(timer.GPU_DISJOINT_EXT)) {if(pending)discard('disjoint');else recorder.gpuEvent?.('disjoint');return}
+        if(pending&&gl.getQueryParameter(pending.query,gl.QUERY_RESULT_AVAILABLE)){
+          const ms=gl.getQueryParameter(pending.query,gl.QUERY_RESULT)/1e6,owner=pending.owner
+          // No synchronous query before availability, and reject any
+          // disjoint result observed across retrieval.
+          if(gl.getParameter(timer.GPU_DISJOINT_EXT)){discard('disjoint');return}
+          if(Number.isFinite(ms)&&ms>=0){gpu.add(ms);recorder.gpuSample?.(owner,ms)}
+          else recorder.gpuEvent?.('failed')
+          discard(null)
+        }
+        if(pending){recorder.gpuEvent?.('pending');return}
+        if(gl.getQuery(timer.TIME_ELAPSED_EXT,gl.CURRENT_QUERY)){recorder.gpuEvent?.('busy');return}
+        const query=gl.createQuery()
+        if(query){
+          try{gl.beginQuery(timer.TIME_ELAPSED_EXT,query);active=query;recorder.gpuEvent?.('submitted')}
+          catch(error){gl.deleteQuery(query);throw error}
+        }
+      }catch{discard(null);fail()}
     },
-    end() {
-      if (active) {
-        gl.endQuery(timer.TIME_ELAPSED_EXT)
-        owner = monitor.active
-        pending = active
-        active = null
+    end(){
+      if(!measuring)return
+      if(active){
+        const query=active;active=null
+        try{
+          if(lost()){gl.deleteQuery(query);recorder.gpuEvent?.('contextLost');recorder.gpuCapability?.('context-lost')}
+          else{gl.endQuery(timer.TIME_ELAPSED_EXT);pending={query,owner:recorder.active}}
+        }catch{try{gl.deleteQuery(query)}catch{};fail()}
       }
-      cpu.add(performance.now() - start)
+      cpu.add(performance.now()-start);measuring=false
     },
-    snapshot: () => ({ frame: frame.snapshot(), submit: cpu.snapshot(), gpu: gpu.snapshot() }),
-    dispose: discard,
+    snapshot:()=>({frame:frame.snapshot(),submit:cpu.snapshot(),gpu:gpu.snapshot()}),
+    dispose(){
+      if(active){try{if(!lost())gl.endQuery(timer.TIME_ELAPSED_EXT);gl.deleteQuery(active)}catch{};active=null}
+      discard();last=undefined;measuring=false
+    },
   }
 }
 
