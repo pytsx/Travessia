@@ -1,5 +1,6 @@
 import { studioSpec, movementProfile } from './world.js'
 import { studioMotion } from './player-motion.js'
+import { studioInteractions } from './world-interaction.js'
 import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
 import {
   blocked,
@@ -14,20 +15,27 @@ const movement = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 
 export function studioPlayer(canvas, { fire, leave, camera }) {
   const keys = new Set()
   const taps=keyboardDoubleTap(studioSpec.input.doubleTap)
-  let body, physics, motion,
+  let body, physics, motion, interactions, usePending = false, useHeld = false,
     dragging = false,
     jump = false
   const clear = () => {
     keys.clear();taps.reset();motion?.clear(body)
-    jump = false
+    jump = usePending = useHeld = false
+    interactions?.cancel()
     dragging = false
   }
   const focused=()=>document.activeElement===canvas||document.pointerLockElement===canvas
   function key(event, pressed) {
     if(!body)return
-    if(!pressed){keys.delete(event.code);taps.keyup(event);return}
+    if(!pressed){keys.delete(event.code);taps.keyup(event);if(event.code==='KeyE')useHeld=false;return}
     if(browserShortcut(event)){clear();return}
-    if(!movement.has(event.code)||!focused())return
+    if(!focused())return
+    if(event.code==='KeyE'){
+      if(!event.repeat&&!useHeld){usePending=true;useHeld=true}
+      event.preventDefault()
+      return
+    }
+    if(!movement.has(event.code))return
     if(event.code==='Space'&&!event.repeat)jump=true
     const gesture=taps.keydown(event)
     if(gesture?.action==='dash')motion.request(gesture.direction)
@@ -66,23 +74,32 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       return body
     },
     get stats(){return motion?.stats},
+    get interaction(){return interactions?.status},
     async prepare() { await prepareCharacters() },
-    enter(obstacles, field, profileId) {
+    enter(sim, field, profileId) {
       clear()
       motion=studioMotion(movementProfile(profileId))
       physics?.dispose()
       physics = characterController(studioSpec, field, { splitSupport: false })
+      const obstacles = sim.colliders()
       physics.sync(obstacles)
       body = Object.assign(spawnCharacter(studioSpec, { z: 7 }), { pitch: -0.04 })
       // The outer strip is clear of authored objects, even in a crowded test.
       if (blocked(obstacles, body, body, body.r)) body.z = 31.5
+      interactions?.dispose()
+      interactions = studioInteractions(sim, {
+        actor: () => body && ({ x: body.x, y: field.height(body.x,body.z) + body.y + .9,
+          z: body.z, yaw: body.yaw }),
+        clearSegment: (from, to, id) => physics.clearSegment(from, to, id)
+      })
       canvas.focus()
     },
     exit() {
       physics?.dispose()
       physics = undefined
       clear()
-      body = motion = undefined
+      interactions?.dispose()
+      interactions = body = motion = undefined
       if (document.pointerLockElement === canvas) document.exitPointerLock()
     },
     step(dt, sim, field) {
@@ -92,7 +109,8 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       const fast = keys.has('ShiftLeft') || keys.has('ShiftRight')
       physics.sync(sim.colliders())
       motion.step(body,dt,{x,z,fast,jump},field,physics,sim.push)
-      jump = false
+      interactions.step(usePending)
+      jump = usePending = false
     },
   }
 }

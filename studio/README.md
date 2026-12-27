@@ -77,3 +77,5 @@ Primeira rodada compartilhando CPU com outros testes, p95 / máximo em ms antes 
 ### Prova de movimento do laboratório
 
 `node --import ./tools/test-physics.mjs --test tests/studio-movement.test.mjs` mede a corrida e a esquiva nativas, limites e contato com NPC sólido. Compile os jogos de teste e o Studio com `node tools/build.mjs --test` e `node tools/build-studio.mjs --test`; `node tools/studio-movement-browser.mjs` (CHROME_BIN se necessário) usa o menu real, teclas Chrome confiáveis, Shift, quatro esquivas, desfoque e retorno à edição, verificando que o documento autorado permanece idêntico. Os NPCs atuais do laboratório são manequins com poses/ações selecionáveis: este perfil não declara IA, feitiços ou vinhetas específicas de um jogo.
+
+- No Play do laboratório, **E** executa a interação contextual apresentada (empurrar bloco/esfera dinâmica sólida apoiada). A engine verifica alvo, alcance, cone, linha de visão e confirmação única no tick; o impulso usa o Rapier existente. No editor, E continua a girar o gizmo. Nenhuma transformação simulada é gravada no documento. Esta entrega não inclui agarrar objetos nem portas articuladas.

@@ -215,3 +215,10 @@ body {
   color: #bfcbd1;
   font-variant-numeric: tabular-nums;
 }
+
+#lab-player-interaction:not([hidden]) {
+  display: block;
+  color: var(--studio-highlight);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
