@@ -17,7 +17,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
   const contactCameraRequested=new URLSearchParams(globalThis.location?.search).get('contactCamera')!=='0'
   const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
   const hardware=()=>({contactCameraRequested,reducedMotion:reducedMotion?.matches===true})
-  let profile=validatePlayProfile(undefined),control,body,physics,motion,interactions,residency,ownsPhysics=true,running=false,dragging=false
+  let profile=validatePlayProfile(undefined),control,body,physics,motion,interactions,residency,support=null,ownsPhysics=true,running=false,dragging=false
   const contactCameraEnabled=()=>resolvePlayFeedback(profile,hardware()).contact
   const neutralize=()=>{motion?.clear(body);cameraContacts.reset();interactions?.cancel();dragging=false}
   const clear=(focusLost=false)=>{control?.suspend({focusLost});neutralize()}
@@ -72,10 +72,12 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
     },
     get stats(){return motion?.stats},
     get cameraImpact(){return contactCameraEnabled()?cameraContacts.sample():undefined},
+    get cameraSupport(){return support},
     get interaction(){return interactions?.status},
     async prepare() { await prepareCharacters() },
     enter(sim, field, profileId, saved = null, sectors=null, document=null) {
       clear()
+      support=null
       profile=validatePlayProfile(document?.playProfile)
       const movement=movementProfile(profileId)
       control=createStudioControlProfile(profile,{dashEnabled:!!movement.dash})
@@ -108,7 +110,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
     },
     exit() {
       if(ownsPhysics)physics?.dispose()
-      physics = residency = undefined;ownsPhysics=true
+      physics = residency = undefined;ownsPhysics=true;support=null
       clear()
       interactions?.dispose()
       interactions = body = motion = control = undefined
@@ -118,6 +120,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       if (!body) return
       context()
       physics.sync(sim.colliders())
+      support=null
       if(residency&&!residency.ready(body,body,body.r))return
       // Only the actual physics port resolves movement. If the swept
       // footprint is not resident, retain support and defer displacement.
@@ -131,7 +134,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       motion.step(body,dt,{x,z,fast,jump},field,motionPhysics,(id,vx,vz)=>{
         sim.push(id,vx,vz)
         if(contactCameraEnabled())cameraContacts.contact(id,vx,vz,{x:body.x,y:field.height(body.x,body.z)+body.y,z:body.z,yaw:body.yaw,pitch:body.pitch,kind:'feet'})
-      },waterClock)
+      },waterClock,resolvePlayFeedback(profile,hardware()).motion?normal=>{support=normal}:undefined)
       cameraContacts.end(dt,contactCameraEnabled())
       interactions.step(use)
     },
