@@ -102,3 +102,27 @@ test('one launch in either camera space and no change to pose or trajectory', ()
   }
   assert.equal(vfxHands({ l }).update(null), false)
 })
+test('surface height is a read-only presentation query, one practical light is borrowed', () => {
+  const light = { color: { copy() {} }, position: new Vector3(), intensity: 0 }
+  const r = compileVfx({
+    version: 2,
+    id: 'rise',
+    components: [
+      { type: 'wave', id: 'wave', surface: 0.15 },
+      { type: 'core', id: 'light', power: 4 },
+    ],
+  })
+  const scene = new Scene(),
+    fx = createVfx(scene, { height: (x, z) => 2 + x + z, light })
+  const noHeight = createVfx(new Scene())
+  assert.throws(() => noHeight.play(r), /surface/)
+  fx.play(r)
+  fx.update(0.1)
+  const data = scene.children.find((m) => m.visible).geometry.attributes.tint.data.array
+  assert.ok(Math.abs(data[1] - 2.15 - data[0] - data[2]) < 1e-5)
+  assert.equal(light.intensity, 4)
+  fx.reset()
+  assert.equal(light.intensity, 0)
+  fx.dispose()
+  noHeight.dispose()
+})

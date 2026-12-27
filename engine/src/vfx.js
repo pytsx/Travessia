@@ -67,7 +67,7 @@ function capacity(n, max) {
 // The host supplies elapsed presentation time and world-space bindings.
 // Nothing here advances an actor, camera, contact, projectile or game clock.
 export function createVfx(scene, {
-  particles = 512, effects = 16, segments = 1024, spheres = 32, instances = 128, near = 14, far = 60,
+  particles = 512, effects = 16, segments = 1024, spheres = 32, instances = 128, light, height, near = 14, far = 60,
 } = {}) {
   capacity(particles, 8192)
   capacity(effects, 128)
@@ -93,7 +93,7 @@ export function createVfx(scene, {
     particleSlots:pool.length, effectSlots:slots.length, layerSlots:effects * 16,
     vectors:particles * 3 + effects * 49 + 2,
   })
-  const batches = vfxBatches(scene, segments, spheres, stats, instances)
+  const batches = vfxBatches(scene, segments, spheres, stats, instances, height)
   const point = vec(), tail = vec()
   let serial = 0, frozen = false, disposed = false
   function lodAt(p, eye) {
@@ -130,6 +130,7 @@ export function createVfx(scene, {
     if (!slot) { stats.droppedEffects++; return 0 }
     slot.point.copy(position)
     const items = recipe.components
+    if(recipe.version===2 && !height && items.some(c=>c.surface!==undefined))throw RangeError('Missing VFX surface')
     const graph = recipe.version === 2 ? graphState(recipe,sockets,values,stats,seed) : null
     for (const c of items) {
       if (graph && c.socket) continue
@@ -224,12 +225,21 @@ export function createVfx(scene, {
   }
   function draw() {
     batches.begin()
+    if (light) light.intensity=0
     for (const slot of slots) {
       if (!slot.id) continue
       for (let i = 0; i < slot.count; i++) {
         const l = slot.layers[i], c = l.c, t = slot.time - c.start
         if (!l.lod || c.emits || t < 0 || t >= c.duration) continue
         const u = t / c.duration
+        if(light && c.power){
+          const power=c.power*envelope(c,t)*curve(c.opacityCurve,u)
+          if(power>light.intensity){
+            light.position.copy(l.at)
+            light.color.copy(c.color)
+            light.intensity=power
+          }
+        }
         batches.submit(c,l.at,c.size * curve(c.sizeCurve,u),c.opacity * envelope(c,t) * curve(c.opacityCurve,u),l.lod,undefined,l,t)
       }
     }

@@ -25,23 +25,26 @@ export function vfxHands({ l, r, fromCamera, toCamera, primary = 'r' }) {
     focus = vec(),
     launch = vec(),
     tail = vec(),
+    projected = vec(),
     direction = vec()
-  const sockets = { l, r, focus, launch, tail }
+  const sockets = { l, r, focus, launch, tail, projected }
   return {
     sockets,
     update(state, shot, age = 0, bridge = 0.075, linger = 0.15, length = 2.45) {
       if (!read(l, a) || !read(r, b)) {
-        sockets.focus = sockets.launch = sockets.tail = null
+        sockets.projected = sockets.focus = sockets.launch = sockets.tail = null
         return false
       }
+      sockets.projected = projected
       sockets.focus = focus
       if (!handInteractionAnchor(state, palms, focus)) focus.lerpVectors(a.p, b.p, 0.5)
+      projected.copy(primary === 'r' ? b.p : a.p)
+      if (fromCamera && toCamera) projected.project(fromCamera).unproject(toCamera)
       if (!shot) {
         sockets.launch = sockets.tail = null
         return true
       }
-      const hand = primary === 'r' ? b.p : a.p
-      if (fromCamera && toCamera) hand.project(fromCamera).unproject(toCamera)
+      const hand = projected
       launch.copy(shot)
       if (age < bridge) launch.lerp(hand, 1 - age / bridge)
       direction.set(shot.vx, shot.vy, shot.vz)
@@ -70,7 +73,6 @@ export function graphState(recipe, sockets, values, stats, seed) {
     missing: null,
 
     update(dt) {
-
       state.missing = null
       for (const k of keys) {
         const d = recipe.channels[k],
@@ -129,6 +131,7 @@ const limits = {
   speed: 500,
   radius: 100,
   energy: 4,
+  power: 32,
   noise: 10,
   bend: 10,
   width: 10,

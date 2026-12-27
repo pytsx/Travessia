@@ -35,7 +35,7 @@ function shells(capacity, mode) {
   }
 }
 
-export function vfxBatches(scene, segments, spheres, stats, instances) {
+export function vfxBatches(scene, segments, spheres, stats, instances, height) {
   const geometry = vfxGeometry(scene, instances, stats), path = strands()
   const a = new Vector3(), b = new Vector3()
   const batches = { additive: streakBatch(segments), alpha: streakBatch(segments, {mode:'alpha'}) }
@@ -71,9 +71,11 @@ export function vfxBatches(scene, segments, spheres, stats, instances) {
       const n = Math.max(8, Math.ceil(c.segments * lod))
       if (!reserve(n)) return // never leave an open ring on overflow
       a.copy(p).addScaledVector(c.u, size)
+      if (c.surface!==undefined) a.y=height(a.x,a.z)+c.surface
       for (let i = 1; i <= n; i++) {
         const t = i * 2 * Math.PI / n
         b.copy(p).addScaledVector(c.u, size * Math.cos(t)).addScaledVector(c.v, size * Math.sin(t))
+        if (c.surface!==undefined) b.y=height(b.x,b.z)+c.surface
         batch.segment(a, b, c.width, c.color, opacity)
         a.copy(b)
       }

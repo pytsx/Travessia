@@ -1,0 +1,58 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Travessia · Oficina de efeitos</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101216;color:#efeee9;font:14px system-ui,sans-serif;--line:#31353d;--muted:#a2a8b3;--gold:#ffc886}
+body{max-width:1920px;margin:auto;padding:0 3.4vw 32px}
+header,nav,.line,.views,.file{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{height:72px;justify-content:space-between;border-bottom:1px solid var(--line)}
+mark{color:var(--gold);background:none}header b{font-size:14px;letter-spacing:3.5px}small,.cap,dt{font:11px ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.3px;color:var(--muted)}
+header small{margin-left:16px}button,select,input,textarea{font:inherit;color:inherit;accent-color:var(--gold)}
+button,select,.upload{border:1px solid #393e45;border-radius:7px;background:#1a1d23;cursor:pointer;padding:9px 13px}
+button:hover,.upload:hover{border-color:#b9ada0}button.on,button.primary{background:var(--gold);border-color:transparent;color:#191713;font-weight:600}
+h1{margin:26px 0 5px;font:normal clamp(28px,3vw,44px) Georgia,serif;letter-spacing:-1px}
+nav{justify-content:space-between;margin-bottom:21px;align-items:end}
+p{color:var(--muted);margin:7px 0 0;line-height:1.55}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px}
+#panes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+figure{margin:0;min-width:0;background:#191d23;overflow:hidden;border-radius:9px;border:1px solid var(--line)}
+figcaption{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:13px}
+figure canvas{width:100%;display:block;background:#090c10;aspect-ratio:4/3}
+figure p{padding:10px 13px;margin:0;font:11px monospace}
+#panes.solo{grid-template-columns:1fr}#panes.solo canvas{max-height:61vh;object-fit:contain}
+aside{padding:16px 18px;background:#191c22;border:1px solid var(--line);border-radius:10px;align-self:start}
+aside>label{display:block;margin:14px 0;font-size:13px;color:#cccfd6}label output{float:right;color:var(--gold);font:13px monospace}
+input[type=range],aside select,textarea{width:100%;margin:9px 0 0}input[type=color]{float:right;border:none;background:none;width:58px;height:24px}
+textarea{height:160px;resize:vertical;font:12px/1.5 monospace;background:#0f1115;padding:10px;border:1px solid var(--line)}
+.line{justify-content:space-between}.timeline{margin:20px 0;border:1px solid var(--line);border-radius:10px;padding:16px}
+#time{font:14px monospace;color:var(--gold)}.ticks{margin-top:6px;color:#a6acb9;font-size:12px;display:flex;justify-content:space-between}
+#status{font:12px/1.6 monospace;color:var(--gold);word-wrap:break-word}summary{cursor:pointer;padding:12px 0}
+#credits{white-space:pre-wrap;color:#949da9;max-height:190px;overflow:auto;font-size:12px}
+[hidden]{display:none!important}.views{gap:4px}.views button{padding:7px 12px}.file{gap:6px}.file>*{font-size:12px}
+@media(max-width:1050px){main{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr;gap:6px 20px}aside>div,aside>details{grid-column:1/-1}}
+@media(max-width:650px){header small{display:none}header{height:auto;padding:14px 0}#panes{grid-template-columns:1fr}aside{display:block}.ticks{font-size:10px}h1{margin-top:10px}}
+</style></head><body>
+<header><div><b><mark>✦</mark> TRAVESSIA</b><small>Oficina de efeitos</small></div><div class="file"><label class="upload">Abrir JSON<input hidden type="file" id="file" accept=".json"></label><button id="save">Salvar C ↓</button></div></header>
+<nav><div><h1 id="title">Brasa</h1><p id="subtitle">Preparando a cena e o personagem…</p></div>
+<div class="views"><select id="kind" aria-label="Efeito"></select><select id="view" aria-label="Câmera"><option value="first">1ª pessoa</option><option value="third">3ª pessoa</option></select><select id="mode" aria-label="Luz"><option value="forest">Original</option><option value="dark">Sombra</option><option value="mist">Neblina</option><option value="light">Luz forte</option></select></div></nav>
+<main><section>
+<div id="panes"></div>
+<div class="timeline">
+<div class="line"><div class="views"><button id="play" class="primary">▶ Reproduzir</button><button id="prev" aria-label="Voltar um passo">‹</button><button id="next" aria-label="Avançar um passo">›</button><button id="reset">↺</button></div><span id="time"></span><div class="views" id="lanes"><button data-id="-1" class="on">A/B/C</button><button data-id="0">A</button><button data-id="1">B</button><button data-id="2">C</button></div></div>
+<input type="range" min="1" max="120" value="43" id="seek" aria-label="Tempo">
+<div class="ticks" id="ticks"></div>
+</div>
+<div class="line"><span class="cap">Diagnóstico da versão C</span><select id="quality" aria-label="Qualidade"><option value="0">Econômico</option><option selected value="1">Normal</option><option value="2">Alto</option></select></div>
+<p id="stats"></p><p id="status" role="status">Carregando recursos locais…</p>
+</section>
+<aside><div class="line"><b><mark>C</mark>　Autoria</b><button id="restore">Restaurar</button></div>
+<label>Etapa<select id="part"></select></label><label>Camada<select id="layer"></select></label>
+<label>Âncora<select id="socket"></select></label>
+<label>Escala <output id="scaleVal"></output><input id="scale" type="range" min=".1" max="3" step=".05" value="1"></label>
+<label>Opacidade <output id="opacityVal"></output><input id="opacity" type="range" min="0" max="1" step=".01"></label>
+<label>Cor <input id="color" type="color"></label>
+<label>Curva de tamanho <output id="curveVal"></output><input id="curve" type="range" min="0" max="3" step=".05"></label>
+<label>Carga gravada <output id="chargeVal"></output><input type="range" id="charge" min="1" max="50"></label>
+<details><summary>Editar receita e vínculos</summary><textarea aria-label="JSON" id="json" spellcheck="false"></textarea><button id="apply">Validar e aplicar</button></details>
+</aside></main>
+<details><summary>Créditos e licenças</summary><div id="credits"><!--credits--></div></details>
+<!--bundle--></body></html>
