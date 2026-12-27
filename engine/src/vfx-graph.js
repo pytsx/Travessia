@@ -9,6 +9,8 @@ export const vfxOperators = Object.freeze({
   fragments: 'sparks',
   decal: 'core',
   sprite: 'core',
+  arc: 'ring',
+  radialSpikes: 'ring',
 })
 const inputs = ['age', 'time', 'distance', 'speed']
 const fields = [
@@ -24,6 +26,13 @@ const fields = [
   'noise',
   'frequency',
   'spin',
+  'arcStart',
+  'arcSpan',
+  'segments',
+  'spikeCount',
+  'spikeHeight',
+  'spikeAlternate',
+  'spikePhase',
 ]
 export const vfxProperties = Object.freeze({
   fields: Object.freeze(fields),
@@ -143,7 +152,7 @@ export function lowerVfxGraph(doc, overrides, compile) {
     raw = [],
     ids = new Set()
   const extensions =
-    'id to control bind gradient energy power surface frequency spin bend noise taper steps strands turbulence attraction aspect normal'.split(
+    'id to control bind gradient energy power surface frequency spin bend noise taper steps strands turbulence attraction aspect normal basisU basisV arcStart arcSpan spikeCount spikeStride spikeEnd spikeHeight spikeAlternate spikeAmplitude spikeFrequency spikePhase radialOffset tipSize tipColor tipOpacity'.split(
       ' ',
     )
   function expand(nodes, prefix = '', depth = 0) {
@@ -179,7 +188,18 @@ export function lowerVfxGraph(doc, overrides, compile) {
       ;(extensions.includes(k) ? custom : base)[k] = value(v)
     }
     base.type = vfxOperators[op] ?? op
-    if (custom.surface !== undefined) check(op === 'ring' || op === 'wave', 'surface operator')
+    if (custom.surface !== undefined) check(['ring','wave','arc','radialSpikes'].includes(op), 'surface operator')
+    const spike=op==='radialSpikes',arc=op==='arc'||spike
+    const spikeFields=['spikeCount','spikeStride','spikeEnd','spikeHeight','spikeAlternate','spikeAmplitude','spikeFrequency','spikePhase','radialOffset','tipSize','tipColor','tipOpacity']
+    if(spikeFields.some(k=>custom[k]!==undefined))check(spike,'spike operator')
+    if(spike){
+      check(Number.isInteger(custom.spikeCount??8)&&Number.isInteger(custom.spikeStride??1),'spike count/stride')
+      check(custom.spikeEnd===undefined||typeof custom.spikeEnd==='boolean','spike end')
+    }
+    const axes=custom.basisU!==undefined||custom.basisV!==undefined
+    if(axes)check(arc&&custom.basisU!==undefined&&custom.basisV!==undefined&&custom.normal===undefined,'arc basis')
+    if(axes){name(custom.basisU);name(custom.basisV)}
+    if(custom.arcStart!==undefined||custom.arcSpan!==undefined)check(arc,'arc operator')
     if (custom.power !== undefined) check(['core', 'halo', 'sphere'].includes(op), 'light operator')
     const link = op === 'filament' || op === 'flow'
     if (base.socket !== undefined) name(base.socket)
@@ -193,6 +213,9 @@ export function lowerVfxGraph(doc, overrides, compile) {
     const bind = list(custom.bind ?? [], 12).map((b) => {
       object(b, ['field', 'input', 'range', 'curve', 'ease', 'when'])
       check(fields.includes(b.field), 'field')
+      if(['arcStart','arcSpan'].includes(b.field))check(arc,'arc binding')
+      if(b.field.startsWith('spike'))check(spike,'spike binding')
+      if(b.field==='segments')check(['ring','wave','arc'].includes(op),'segments binding')
       check(inputs.includes(b.input) || Object.hasOwn(channels, name(b.input)), 'input ' + b.input)
       const { min = 0, max = 1 } = channels[b.input] ?? {}
       const [lo, hi] = list(b.range ?? [min, max], 2, 2)
@@ -222,6 +245,14 @@ export function lowerVfxGraph(doc, overrides, compile) {
         to: custom.to,
         control: custom.control,
         normal: custom.normal,
+        ...(arc?{arcStart:num(custom.arcStart??0,-Math.PI*2,Math.PI*2),arcSpan:num(custom.arcSpan??Math.PI*2,.001,Math.PI*2),basisU:custom.basisU,basisV:custom.basisV}:{}),
+        ...(spike?{
+          spikeCount:num(custom.spikeCount??8,1,96),spikeStride:num(custom.spikeStride??1,1,96),spikeEnd:custom.spikeEnd??false,
+          spikeHeight:num(custom.spikeHeight??.25,0,10),spikeAlternate:num(custom.spikeAlternate??custom.spikeHeight??.25,0,10),
+          spikeAmplitude:num(custom.spikeAmplitude??0,0,10),spikeFrequency:num(custom.spikeFrequency??0,0,96),
+          spikePhase:num(custom.spikePhase??0,-Math.PI*2,Math.PI*2),radialOffset:num(custom.radialOffset??0,-10,10),
+          tipSize:num(custom.tipSize??0,0,10),tipOpacity:num(custom.tipOpacity??1,0,1),tipColor:tint(custom.tipColor??'#ffffff'),
+        }:{}),
         gradient:
           custom.gradient === undefined ? null : list(custom.gradient, 8, 2).map((x) => tint(value(x))),
         power: num(custom.power ?? 0, 0, 32),
@@ -251,7 +282,7 @@ export function lowerVfxGraph(doc, overrides, compile) {
   const root = compile({ ...header, components: layers.map((l) => l.base) })
   const components = root.components.map((c, i) => {
     const x = layers[i].extra
-    for (const k of [c.socket, x.to, x.control, x.normal]) visit(k)
+    for (const k of [c.socket, x.to, x.control, x.normal, x.basisU, x.basisV]) visit(k)
     for (const b of x.bind) check(Number.isFinite(c[b.field] ?? x[b.field]), 'unsupported field ' + b.field)
     return { ...c, ...x }
   })

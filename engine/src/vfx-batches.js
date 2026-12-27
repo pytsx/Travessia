@@ -37,7 +37,7 @@ function shells(capacity, mode) {
 
 export function vfxBatches(scene, segments, spheres, stats, instances, height, coverage) {
   const geometry = vfxGeometry(scene, instances, stats), path = strands()
-  const a = new Vector3(), b = new Vector3()
+  const a = new Vector3(), b = new Vector3(), radial = new Vector3()
   const batches = { additive: streakBatch(segments), alpha: streakBatch(segments, {mode:'alpha'}) }
   const solids = { additive: shells(spheres, 'additive'), alpha: shells(spheres, 'alpha') }
   const modes = ['alpha','additive']
@@ -62,7 +62,10 @@ export function vfxBatches(scene, segments, spheres, stats, instances, height, c
     // Bounded proxy for screen coverage in squared angular radii, not
     // a GPU counter. Estimate thin sections by length times thickness.
     if (c.op && layer.inverseDistance) {
-      const area = c.segments ? Math.PI*2*size*c.width :
+      const area = c.op==='radialSpikes'
+        ? Math.ceil((c.spikeCount+Number(c.spikeEnd))/c.spikeStride)*
+          ((Math.max(c.spikeHeight,c.spikeAlternate)+c.spikeAmplitude+Math.abs(c.radialOffset)+c.width)*c.width+c.tipSize*c.tipSize)
+        : c.segments ? (c.op==='arc'?c.arcSpan:Math.PI*2)*size*c.width :
         layer.to ? size*(p.distanceTo(layer.to)+size)*c.strands :
         tail ? size*(p.distanceTo(tail)+size) : size*size*c.aspect
       const next=stats.coverage+area*layer.inverseDistance
@@ -77,13 +80,31 @@ export function vfxBatches(scene, segments, spheres, stats, instances, height, c
       if (stats.spheres >= spheres) { stats.droppedSpheres++; return }
       solids[c.blend].push(p, size, c.color, opacity)
       stats.spheres++
+    } else if(c.op==='radialSpikes'){
+      const count=c.spikeCount,stride=c.spikeStride,end=count+(c.spikeEnd?1:0)
+      if(!(c.arcSpan>0)||!reserve(Math.ceil(end/stride)*(c.tipSize>0?2:1)))return
+      for(let i=0;i<end;i+=stride){
+        const angle=c.arcStart+c.spin*time+i*c.arcSpan/count
+        radial.copy(c.u).multiplyScalar(Math.cos(angle)).addScaledVector(c.v,Math.sin(angle))
+        a.copy(p).addScaledVector(radial,size)
+        if(c.surface!==undefined)a.y=height(a.x,a.z)+c.surface
+        b.copy(a).addScaledVector(radial,c.radialOffset)
+        b.y+=(i%2?c.spikeAlternate:c.spikeHeight)+c.spikeAmplitude*Math.abs(Math.sin(c.spikeFrequency*angle+c.spikePhase))
+        batch.segment(a,b,c.width,c.color,opacity)
+        if(c.tipSize>0)batch.point(b,c.tipSize,c.tipColor,c.tipOpacity)
+      }
     } else if (c.segments) {
       const n = Math.max(8, Math.ceil(c.segments * lod))
-      if (!reserve(n)) return // never leave an open ring on overflow
-      a.copy(p).addScaledVector(c.u, size)
+      const partial=c.op==='arc'
+      const span=partial?c.arcSpan:Math.PI*2
+      const start=partial?c.arcStart+c.spin*time:0
+      if(partial&&!(span>0))return
+      if (!reserve(n)) return // never leave an open ring/arc on overflow
+      if(partial)a.copy(p).addScaledVector(c.u,size*Math.cos(start)).addScaledVector(c.v,size*Math.sin(start))
+      else a.copy(p).addScaledVector(c.u, size)
       if (c.surface!==undefined) a.y=height(a.x,a.z)+c.surface
       for (let i = 1; i <= n; i++) {
-        const t = i * 2 * Math.PI / n
+        const t = partial?start+i*span/n:i*2*Math.PI/n
         b.copy(p).addScaledVector(c.u, size * Math.cos(t)).addScaledVector(c.v, size * Math.sin(t))
         if (c.surface!==undefined) b.y=height(b.x,b.z)+c.surface
         batch.segment(a, b, c.width, c.color, opacity)

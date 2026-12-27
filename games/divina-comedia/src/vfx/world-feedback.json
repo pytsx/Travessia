@@ -1,0 +1,1264 @@
+{
+  "wind": {
+    "version": 2,
+    "id": "npc-wind",
+    "seed": 741,
+    "parameters": {
+      "tint": "#ff1848"
+    },
+    "channels": {
+      "radius": {
+        "min": 0,
+        "max": 2,
+        "default": 0.16
+      },
+      "phase": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "ring",
+        "type": "arc",
+        "socket": "center",
+        "color": "$tint",
+        "size": 2,
+        "opacity": 0.88,
+        "duration": 60,
+        "width": 0.034,
+        "segments": 24,
+        "bind": [
+          {
+            "field": "size",
+            "input": "radius",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "arcStart",
+            "input": "phase",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ],
+        "arcStart": 6.283185307179586,
+        "arcSpan": 6.283185307179586,
+        "basisU": "axisU",
+        "basisV": "axisV"
+      }
+    ]
+  },
+  "guardian": {
+    "version": 2,
+    "id": "guardian-cast",
+    "seed": 741,
+    "parameters": {
+      "tint": "#ff1848"
+    },
+    "channels": {
+      "charge": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "phase": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "ring",
+        "type": "arc",
+        "socket": "center",
+        "color": "$tint",
+        "size": 1.32,
+        "opacity": 0.9,
+        "duration": 60,
+        "width": 0.045,
+        "segments": 30,
+        "bind": [
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              0.24242424242424243,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "arcStart",
+            "input": "phase",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ],
+        "arcStart": 6.283185307179586,
+        "arcSpan": 6.283185307179586,
+        "basisU": "axisU",
+        "basisV": "axisV"
+      },
+      {
+        "id": "core",
+        "type": "core",
+        "socket": "center",
+        "color": "$tint",
+        "size": 1.018,
+        "opacity": 0.86,
+        "duration": 60,
+        "bind": [
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              1,
+              0.36149312377210213
+            ],
+            "ease": "linear"
+          }
+        ]
+      }
+    ]
+  },
+  "pending": {
+    "version": 2,
+    "id": "duel-pending",
+    "seed": 741,
+    "parameters": {
+      "tint": "#ff1848"
+    },
+    "channels": {
+      "charge": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "phase": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "ring",
+        "type": "arc",
+        "socket": "center",
+        "color": "#fff5d4",
+        "size": 1.61,
+        "opacity": 0.94,
+        "duration": 60,
+        "width": 0.07,
+        "segments": 36,
+        "bind": [
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              0.19254658385093165,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "arcStart",
+            "input": "phase",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ],
+        "arcStart": 6.283185307179586,
+        "arcSpan": 6.283185307179586,
+        "basisU": "axisU",
+        "basisV": "axisV"
+      },
+      {
+        "id": "core",
+        "type": "core",
+        "socket": "center",
+        "color": "$tint",
+        "size": 1.6,
+        "opacity": 0.94,
+        "duration": 60,
+        "bind": [
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              1,
+              0.37499999999999994
+            ],
+            "ease": "linear"
+          }
+        ]
+      }
+    ]
+  },
+  "frostWarning": {
+    "version": 2,
+    "id": "frost-warning",
+    "seed": 741,
+    "channels": {
+      "radius": {
+        "min": 0,
+        "max": 4,
+        "default": 0.58
+      },
+      "phase": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "ring",
+        "type": "arc",
+        "socket": "center",
+        "color": "#39ceff",
+        "size": 4,
+        "opacity": 0.8,
+        "duration": 60,
+        "width": 0.06,
+        "segments": 36,
+        "direction": [
+          0,
+          1,
+          0
+        ],
+        "bind": [
+          {
+            "field": "size",
+            "input": "radius",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "arcStart",
+            "input": "phase",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ],
+        "arcStart": 6.283185307179586,
+        "arcSpan": 6.283185307179586,
+        "basisU": "axisU",
+        "basisV": "axisV"
+      }
+    ]
+  },
+  "nodeBase": {
+    "version": 2,
+    "id": "duel-node",
+    "seed": 741,
+    "parameters": {
+      "tint": "#ffd775"
+    },
+    "components": [
+      {
+        "id": "halo",
+        "type": "arc",
+        "socket": "base",
+        "color": "$tint",
+        "size": 0.83,
+        "opacity": 0.9,
+        "duration": 60,
+        "width": 0.048,
+        "segments": 32,
+        "direction": [
+          0,
+          1,
+          0
+        ],
+        "arcStart": 6.283185307179586,
+        "arcSpan": 6.283185307179586,
+        "basisU": "axisU",
+        "basisV": "axisV",
+        "bind": [
+          {
+            "field": "arcStart",
+            "input": "phase",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ]
+      },
+      {
+        "id": "stem",
+        "type": "filament",
+        "socket": "base",
+        "color": "$tint",
+        "size": 0.024,
+        "opacity": 0.53,
+        "duration": 60,
+        "to": "top",
+        "steps": 2,
+        "taper": 1
+      },
+      {
+        "id": "core",
+        "type": "core",
+        "socket": "top",
+        "color": "$tint",
+        "size": 0.86,
+        "opacity": 0.58,
+        "duration": 60
+      }
+    ],
+    "channels": {
+      "phase": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      }
+    }
+  },
+  "nodeLink": {
+    "version": 2,
+    "id": "duel-link",
+    "seed": 741,
+    "parameters": {
+      "tint": "#ffd775"
+    },
+    "channels": {
+      "active": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "link",
+        "type": "filament",
+        "socket": "top",
+        "color": "$tint",
+        "size": 0.047,
+        "opacity": 0.9,
+        "duration": 60,
+        "to": "boss",
+        "steps": 2,
+        "taper": 1,
+        "bind": [
+          {
+            "field": "size",
+            "input": "active",
+            "curve": [
+              0.2978723404255319,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "opacity",
+            "input": "active",
+            "curve": [
+              0.37777777777777777,
+              1
+            ],
+            "ease": "linear"
+          }
+        ]
+      },
+      {
+        "id": "signal",
+        "type": "core",
+        "socket": "pulse",
+        "color": "$tint",
+        "size": 0.25,
+        "opacity": 0.9,
+        "duration": 60
+      }
+    ]
+  },
+  "memoryCore": {
+    "version": 2,
+    "id": "trial-memory",
+    "seed": 741,
+    "components": [
+      {
+        "id": "halo",
+        "type": "core",
+        "socket": "center",
+        "color": "#ffd775",
+        "size": 1.56,
+        "opacity": 0.64,
+        "duration": 60
+      },
+      {
+        "id": "core",
+        "type": "core",
+        "socket": "center",
+        "color": "#fff5d4",
+        "size": 0.33,
+        "opacity": 1,
+        "duration": 60
+      }
+    ]
+  },
+  "memoryLink": {
+    "version": 2,
+    "id": "trial-memory-link",
+    "seed": 741,
+    "components": [
+      {
+        "id": "link",
+        "type": "filament",
+        "socket": "center",
+        "color": "#ffd775",
+        "size": 0.019,
+        "opacity": 0.7,
+        "duration": 60,
+        "to": "hand",
+        "steps": 2,
+        "taper": 1
+      }
+    ]
+  },
+  "aegis": {
+    "version": 2,
+    "id": "npc-aegis",
+    "seed": 741,
+    "channels": {
+      "phase0": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      },
+      "phase1": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      },
+      "phase2": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "arc0",
+        "type": "arc",
+        "socket": "center",
+        "color": "#af76ff",
+        "size": 0.87,
+        "opacity": 0.86,
+        "duration": 60,
+        "width": 0.05,
+        "segments": 22,
+        "position": [
+          0,
+          0.0,
+          0
+        ],
+        "arcStart": 6.283185307179586,
+        "arcSpan": 4,
+        "basisU": "axisU",
+        "basisV": "axisV",
+        "bind": [
+          {
+            "field": "arcStart",
+            "input": "phase0",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ]
+      },
+      {
+        "id": "arc1",
+        "type": "arc",
+        "socket": "center",
+        "color": "#af76ff",
+        "size": 0.87,
+        "opacity": 0.86,
+        "duration": 60,
+        "width": 0.05,
+        "segments": 22,
+        "position": [
+          0,
+          0.29,
+          0
+        ],
+        "arcStart": 6.283185307179586,
+        "arcSpan": 4,
+        "basisU": "axisU",
+        "basisV": "axisV",
+        "bind": [
+          {
+            "field": "arcStart",
+            "input": "phase1",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ]
+      },
+      {
+        "id": "arc2",
+        "type": "arc",
+        "socket": "center",
+        "color": "#af76ff",
+        "size": 0.87,
+        "opacity": 0.86,
+        "duration": 60,
+        "width": 0.05,
+        "segments": 22,
+        "position": [
+          0,
+          0.58,
+          0
+        ],
+        "arcStart": 6.283185307179586,
+        "arcSpan": 4,
+        "basisU": "axisU",
+        "basisV": "axisV",
+        "bind": [
+          {
+            "field": "arcStart",
+            "input": "phase2",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ]
+      }
+    ]
+  },
+  "status": {
+    "version": 2,
+    "id": "npc-status",
+    "seed": 741,
+    "parameters": {
+      "tint": "#39ceff"
+    },
+    "channels": {
+      "phase": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      },
+      "radius": {
+        "min": 0,
+        "max": 5,
+        "default": 1
+      }
+    },
+    "components": [
+      {
+        "id": "status",
+        "type": "arc",
+        "socket": "center",
+        "color": "$tint",
+        "size": 5,
+        "opacity": 0.85,
+        "duration": 60,
+        "width": 0.057,
+        "segments": 20,
+        "bind": [
+          {
+            "field": "size",
+            "input": "radius",
+            "curve": [
+              0,
+              1
+            ]
+          },
+          {
+            "field": "arcStart",
+            "input": "phase",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ],
+        "arcStart": 6.283185307179586,
+        "arcSpan": 5.5,
+        "basisU": "axisU",
+        "basisV": "axisV"
+      }
+    ]
+  },
+  "echoPhase": {
+    "version": 2,
+    "id": "echo-phase",
+    "seed": 741,
+    "parameters": {
+      "tint": "#af76ff"
+    },
+    "channels": {
+      "active0": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "phase0": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      },
+      "active1": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "phase1": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      },
+      "active2": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      },
+      "phase2": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "ring0",
+        "type": "arc",
+        "socket": "center",
+        "color": "$tint",
+        "size": 0.64,
+        "opacity": 0.82,
+        "duration": 60,
+        "width": 0.033,
+        "segments": 32,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "active0",
+            "curve": [
+              0,
+              1
+            ]
+          },
+          {
+            "field": "arcStart",
+            "input": "phase0",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ],
+        "arcStart": 6.283185307179586,
+        "arcSpan": 5.35,
+        "basisU": "axisU",
+        "basisV": "axisV"
+      },
+      {
+        "id": "ring1",
+        "type": "arc",
+        "socket": "center",
+        "color": "$tint",
+        "size": 0.8200000000000001,
+        "opacity": 0.82,
+        "duration": 60,
+        "width": 0.033,
+        "segments": 32,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "active1",
+            "curve": [
+              0,
+              1
+            ]
+          },
+          {
+            "field": "arcStart",
+            "input": "phase1",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ],
+        "arcStart": 6.283185307179586,
+        "arcSpan": 5.35,
+        "basisU": "axisU",
+        "basisV": "axisV"
+      },
+      {
+        "id": "ring2",
+        "type": "arc",
+        "socket": "center",
+        "color": "$tint",
+        "size": 1.0,
+        "opacity": 0.82,
+        "duration": 60,
+        "width": 0.033,
+        "segments": 32,
+        "bind": [
+          {
+            "field": "opacity",
+            "input": "active2",
+            "curve": [
+              0,
+              1
+            ]
+          },
+          {
+            "field": "arcStart",
+            "input": "phase2",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ],
+        "arcStart": 6.283185307179586,
+        "arcSpan": 5.35,
+        "basisU": "axisU",
+        "basisV": "axisV"
+      }
+    ]
+  },
+  "memoryArc": {
+    "version": 2,
+    "id": "trial-memory-arc",
+    "seed": 741,
+    "channels": {
+      "phase": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "arc",
+        "type": "arc",
+        "socket": "center",
+        "color": "#ffd775",
+        "size": 0.36,
+        "opacity": 0.85,
+        "duration": 60,
+        "width": 0.029,
+        "segments": 36,
+        "arcStart": 6.283185307179586,
+        "arcSpan": 5.3,
+        "basisU": "axisU",
+        "basisV": "axisV",
+        "bind": [
+          {
+            "field": "arcStart",
+            "input": "phase",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ]
+      }
+    ]
+  },
+  "frostLinks": {
+    "version": 2,
+    "id": "frost-links",
+    "seed": 741,
+    "parameters": {
+      "tint": "#ffd775"
+    },
+    "channels": {
+      "phase": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "link0",
+        "type": "arc",
+        "socket": "top",
+        "color": "$tint",
+        "size": 0.29,
+        "opacity": 0.95,
+        "duration": 60,
+        "width": 0.054,
+        "segments": 16,
+        "position": [
+          0,
+          -0.38,
+          0
+        ],
+        "arcStart": 6.283185307179586,
+        "arcSpan": 6.283185307179586,
+        "basisU": "axisU",
+        "basisV": "axisV",
+        "bind": [
+          {
+            "field": "arcStart",
+            "input": "phase",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ]
+      },
+      {
+        "id": "link1",
+        "type": "arc",
+        "socket": "top",
+        "color": "$tint",
+        "size": 0.29,
+        "opacity": 0.95,
+        "duration": 60,
+        "width": 0.054,
+        "segments": 16,
+        "position": [
+          0,
+          0.0,
+          0
+        ],
+        "arcStart": 6.283185307179586,
+        "arcSpan": 6.283185307179586,
+        "basisU": "axisUHalf",
+        "basisV": "axisV",
+        "bind": [
+          {
+            "field": "arcStart",
+            "input": "phase",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ]
+      },
+      {
+        "id": "link2",
+        "type": "arc",
+        "socket": "top",
+        "color": "$tint",
+        "size": 0.29,
+        "opacity": 0.95,
+        "duration": 60,
+        "width": 0.054,
+        "segments": 16,
+        "position": [
+          0,
+          0.38,
+          0
+        ],
+        "arcStart": 6.283185307179586,
+        "arcSpan": 6.283185307179586,
+        "basisU": "axisU",
+        "basisV": "axisV",
+        "bind": [
+          {
+            "field": "arcStart",
+            "input": "phase",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ]
+      }
+    ]
+  },
+  "mirrorRing": {
+    "version": 2,
+    "id": "mirror-ring",
+    "seed": 741,
+    "parameters": {
+      "tint": "#af76ff"
+    },
+    "channels": {
+      "phase": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "ring",
+        "type": "arc",
+        "socket": "top",
+        "color": "$tint",
+        "size": 0.35,
+        "opacity": 0.97,
+        "duration": 60,
+        "width": 0.04,
+        "segments": 28,
+        "arcStart": 6.283185307179586,
+        "arcSpan": 6.283185307179586,
+        "basisU": "axisU",
+        "basisV": "axisV",
+        "bind": [
+          {
+            "field": "arcStart",
+            "input": "phase",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ]
+      }
+    ]
+  },
+  "nodeDiamond": {
+    "version": 2,
+    "id": "node-diamond",
+    "seed": 741,
+    "parameters": {
+      "tint": "#ffd775"
+    },
+    "components": [
+      {
+        "id": "topLeft",
+        "type": "filament",
+        "socket": "upper",
+        "color": "$tint",
+        "size": 0.047,
+        "opacity": 0.96,
+        "duration": 60,
+        "to": "left",
+        "steps": 2,
+        "taper": 1
+      },
+      {
+        "id": "topRight",
+        "type": "filament",
+        "socket": "upper",
+        "color": "$tint",
+        "size": 0.047,
+        "opacity": 0.96,
+        "duration": 60,
+        "to": "right",
+        "steps": 2,
+        "taper": 1
+      },
+      {
+        "id": "bottomLeft",
+        "type": "filament",
+        "socket": "lower",
+        "color": "$tint",
+        "size": 0.047,
+        "opacity": 0.96,
+        "duration": 60,
+        "to": "left",
+        "steps": 2,
+        "taper": 1
+      },
+      {
+        "id": "bottomRight",
+        "type": "filament",
+        "socket": "lower",
+        "color": "$tint",
+        "size": 0.047,
+        "opacity": 0.96,
+        "duration": 60,
+        "to": "right",
+        "steps": 2,
+        "taper": 1
+      },
+      {
+        "id": "topCore",
+        "type": "core",
+        "socket": "upper",
+        "color": "#fff5d4",
+        "size": 0.25,
+        "opacity": 0.95,
+        "duration": 60
+      },
+      {
+        "id": "bottomCore",
+        "type": "core",
+        "socket": "lower",
+        "color": "#fff5d4",
+        "size": 0.25,
+        "opacity": 0.95,
+        "duration": 60
+      }
+    ]
+  },
+  "mirrorPending": {
+    "version": 2,
+    "id": "mirror-pending",
+    "seed": 741,
+    "parameters": {
+      "tint": "#ff1848"
+    },
+    "channels": {
+      "charge": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "core",
+        "type": "core",
+        "socket": "top",
+        "color": "$tint",
+        "size": 1.48,
+        "opacity": 1,
+        "duration": 60,
+        "bind": [
+          {
+            "field": "size",
+            "input": "charge",
+            "curve": [
+              1,
+              0.32432432432432434
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "frostCrown": {
+    "version": 2,
+    "id": "frost-crown",
+    "seed": 741,
+    "parameters": {
+      "tint": "#39ceff"
+    },
+    "channels": {
+      "phase": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      },
+      "count": {
+        "min": 0,
+        "max": 10,
+        "default": 6
+      },
+      "pulse": {
+        "min": 0,
+        "max": 1,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "crown",
+        "type": "radialSpikes",
+        "socket": "center",
+        "color": "$tint",
+        "size": 0.58,
+        "opacity": 0.86,
+        "duration": 60,
+        "width": 0.066,
+        "segments": 8,
+        "arcStart": 6.283185307179586,
+        "arcSpan": 6.283185307179586,
+        "basisU": "axisU",
+        "basisV": "axisV",
+        "spikeCount": 10,
+        "spikeHeight": 0.62,
+        "spikeAlternate": 0.33,
+        "radialOffset": 0.24,
+        "tipSize": 0.17,
+        "tipColor": "#fff5d4",
+        "tipOpacity": 0.92,
+        "bind": [
+          {
+            "field": "spikeCount",
+            "input": "count",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "arcStart",
+            "input": "phase",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "spikeHeight",
+            "input": "pulse",
+            "curve": [
+              0.870967741935484,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "spikeAlternate",
+            "input": "pulse",
+            "curve": [
+              0.7575757575757576,
+              1
+            ],
+            "ease": "linear"
+          }
+        ]
+      }
+    ]
+  },
+  "frostWave": {
+    "version": 2,
+    "id": "frost-wave",
+    "seed": 741,
+    "channels": {
+      "radius": {
+        "min": 0,
+        "max": 18,
+        "default": 1
+      },
+      "segments": {
+        "min": 0,
+        "max": 96,
+        "default": 24
+      },
+      "phase": {
+        "min": 0,
+        "max": 6.283185307179586,
+        "default": 0
+      }
+    },
+    "components": [
+      {
+        "id": "ring",
+        "type": "arc",
+        "socket": "center",
+        "color": "#39ceff",
+        "size": 18,
+        "opacity": 0.99,
+        "duration": 60,
+        "width": 0.135,
+        "segments": 96,
+        "arcStart": 0,
+        "arcSpan": 6.283185307179586,
+        "basisU": "axisU",
+        "basisV": "axisV",
+        "surface": 0.18,
+        "bind": [
+          {
+            "field": "size",
+            "input": "radius",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "segments",
+            "input": "segments",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ]
+      },
+      {
+        "id": "spikes",
+        "type": "radialSpikes",
+        "socket": "center",
+        "color": "#fff5d4",
+        "size": 18,
+        "opacity": 0.85,
+        "duration": 60,
+        "width": 0.052,
+        "segments": 8,
+        "arcStart": 0,
+        "arcSpan": 6.283185307179586,
+        "basisU": "axisU",
+        "basisV": "axisV",
+        "surface": 0.18,
+        "spikeCount": 96,
+        "spikeStride": 2,
+        "spikeEnd": true,
+        "spikeHeight": 0.18,
+        "spikeAmplitude": 0.23,
+        "spikeFrequency": 17,
+        "spikePhase": 6.283185307179586,
+        "bind": [
+          {
+            "field": "size",
+            "input": "radius",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "spikeCount",
+            "input": "segments",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          },
+          {
+            "field": "spikePhase",
+            "input": "phase",
+            "curve": [
+              0,
+              1
+            ],
+            "ease": "linear"
+          }
+        ]
+      }
+    ]
+  }
+}

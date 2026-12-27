@@ -137,6 +137,13 @@ const limits = {
   width: 10,
   spin: 40,
   frequency: 40,
+  arcStart: Math.PI*2,
+  arcSpan: Math.PI*2,
+  segments:96,
+  spikeCount:96,
+  spikeHeight:10,
+  spikeAlternate:10,
+  spikePhase:Math.PI*2,
 }
 export function sampleGraph(layer, dt, curve) {
   const {
@@ -149,12 +156,14 @@ export function sampleGraph(layer, dt, curve) {
   const source = s.socket ? points[s.socket] : null,
     target = s.to ? points[s.to] : null,
     control = s.control ? points[s.control] : null,
-    normal = s.normal ? points[s.normal] : null
+    normal = s.normal ? points[s.normal] : null,
+    basisU=s.basisU?points[s.basisU]:null,
+    basisV=s.basisV?points[s.basisV]:null
   if (
     source?.valid === false ||
     target?.valid === false ||
     control?.valid === false ||
-    normal?.valid === false
+    normal?.valid === false || basisU?.valid===false || basisV?.valid===false
   )
     return false
   if (source) at.copy(source.p)
@@ -174,6 +183,15 @@ export function sampleGraph(layer, dt, curve) {
       c.v.crossVectors(c.direction, c.u)
     }
   }
+  // Explicit bounded axes are directions/scales, not positions. Preserve
+  // caller's actual billboard/ellipse basis without rebuilding geometry.
+  if(basisU&&basisV){
+    const u=basisU.p,v=basisV.p
+    const ul=u.lengthSq(),vl=v.lengthSq()
+    if(ul<.0025||vl<.0025||ul>4||vl>4||
+        ul*vl-u.dot(v)**2<1e-6)return false
+    c.u.copy(u);c.v.copy(v)
+  }
   const p = g.params
   p.age = MathUtils.clamp((time - s.start) / s.duration, 0, 1)
   p.time = time
@@ -188,6 +206,8 @@ export function sampleGraph(layer, dt, curve) {
     const cap = limits[b.field]
     c[b.field] = MathUtils.clamp(c[b.field] * (enabled ? curve(b.curve, x) : 0), -cap, cap)
   }
+  if(s.bind.some(b=>b.field==='segments'))c.segments=Math.max(8,Math.round(c.segments))
+  if(s.bind.some(b=>b.field==='spikeCount'))c.spikeCount=Math.max(1,Math.round(c.spikeCount))
   colour(layer, p.age)
   return true
 }
