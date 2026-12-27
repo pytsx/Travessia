@@ -629,6 +629,6 @@
     "chargeHandoffs": 1,
     "chargeFrames": 16,
     "maxPalmScreenError": 1.5760304087409664e-15,
-    "maxCameraError": 1.3877787807814457e-17
+    "maxCameraError": 0
   }
 }

@@ -1,6 +1,6 @@
 # Continuidade física após a #261
 
-A base desta série é 3b91cd9, com #258, mais a árvore completa da [#261](https://github.com/pytsx/Travessia/pull/261). Os quatro commits originais são ancestrais do merge. As imagens e os números do [piloto](../README.md) permanecem disponíveis. A série incorpora a main 943c043 da #263 sem alterar suas preferências de câmera. A ativação continua opt-in.
+A base desta série é 3b91cd9, com #258, mais a árvore completa da [#261](https://github.com/pytsx/Travessia/pull/261). Os quatro commits originais são ancestrais do merge. As imagens e os números do [piloto](../README.md) permanecem disponíveis. A série incorpora a #263 e o Studio por documentos da #264 (f35e57c). A ativação continua opt-in.
 
 ## Autoridade e ordem
 
@@ -49,7 +49,7 @@ A encosta revelou contato entre canela esquerda e tronco quando a pelve já sati
 
 O quadrúpede tem pico de 21,95 mm no ensaio de passo contra 29,10 mm no piloto. O impacto menor recupera sem passo. O forte chega ao repouso. Na matriz de levantar, os oito ensaios recuperam em duas orientações, incluindo massas 0,8× e 1,25×, inclinação de 0,055 e degrau de 65 mm. Entre a autorização e a retomada, o pior pico de penetração foi 32,40 mm e a maior velocidade angular foi 25,29 rad/s, em ensaios distintos. Teto, parede, recusa e revogação do controle são casos separados. Consulte [testes físicos](physics.txt).
 
-No Studio, a [queda](rise-4.jpg) chega a [repouso](rise-5.jpg) aos 2,6 s. A [subida](standing.jpg) começa aos 3 s. O controle retorna aos 4,4 s e a postura [apoiada](rise-8.jpg) aos 4,5 s. A interface reutiliza Corpo, alterna entre animação e composição física e valida a receita antes de trocar a prévia. O inspector permite escolher segmento, editar massa, limites e controle. O JSON contém os demais campos do schema. A integração com os seletores de abas da #264 precisa ser conferida após integrar as duas branches.
+No Studio, a [queda](rise-4.jpg) chega a [repouso](rise-5.jpg) aos 2,6 s. A [subida](standing.jpg) começa aos 3 s. O controle retorna aos 4,4 s e a postura [apoiada](rise-8.jpg) aos 4,5 s. A interface reutiliza Corpo, alterna entre animação e composição física e valida a receita antes de trocar a prévia. O inspector permite escolher segmento, editar massa, limites e controle. O JSON contém os demais campos do schema. A [aba Corpo inteiro](document.jpg) da #264 usa o mesmo inspetor e a mesma prévia da prova. O teste [registrado](document.txt) muda a massa de 5 para 6 kg, desfaz, refaz, rejeita um limite incorreto, exporta e reimporta a [receita](document.json) com igualdade do documento exportado. O ensaio é salvo em JSON. Salvar no projeto permanece desativado para impulsos porque a cena publicada só aceita o contrato de postura. A primeira pessoa da prévia usa a máscara nativa e as mãos podem sair do enquadramento durante a subida.
 
 ### C — Combate
 
@@ -74,7 +74,7 @@ Todos os oito terminaram controlados. O p95 distante foi maior que o próximo. N
 
 A [falha oficial da #261](https://github.com/pytsx/Travessia/actions/runs/52161318502/job/161294677449) reportou `GL_INVALID_OPERATION: glBlitFramebuffer: Blit feedback loop` no teste de autoria. O log original acumulava o erro até a asserção final. Não identifica a chamada causadora. A [imagem publicada do runner](https://github.com/actions/runner-images/blob/win25-vs2026/20261213.340/images/windows/Windows2025-VS2026-Readme.md) lista 159.0.8154.59. A versão efetivamente carregada naquela execução não foi impressa.
 
-No Windows local, [base 3b91cd9 sem piloto](baseline.txt) e [candidata](candidate.txt) concluíram a autoria com o mesmo Chrome 159.0.8154.113 e SwiftShader. A falha não se reproduziu. O observador no teste registra contexto, canvas, evento e bindings de leitura e desenho em Corpo, publicação, prévia e exportação offline. Também captura pilha e argumentos do primeiro blit de cada contexto ou de qualquer blit com os mesmos bindings. Não consome `getError`. Os checkpoints mostram o framebuffer padrão em ambos os bindings e nenhuma chamada JS de blit observada. Isso não prova um loop nem identifica operações internas do navegador. A causa permanece em aberto e a asserção continua estrita.
+No Windows local, [base f35e57c sem piloto](baseline.txt) e [candidata](candidate.txt) concluíram a autoria com o mesmo Chrome 159.0.8154.113 e SwiftShader. A falha não se reproduziu. O observador no teste registra contexto, canvas, evento e bindings de leitura e desenho em Corpo, publicação, prévia e exportação offline. Também captura pilha e argumentos do primeiro blit de cada contexto ou de qualquer blit com os mesmos bindings. Não consome `getError`. Os checkpoints mostram o framebuffer padrão em ambos os bindings e nenhuma chamada JS de blit observada. Isso não prova um loop nem identifica operações internas do navegador. A causa permanece em aberto e a asserção continua estrita. Uma tentativa com a suíte em três processos simultâneos foi interrompida com fechamento do Chrome durante o comando de desfazer. O navegador não registrou erro de GL nessa tentativa. O teste completo foi repetido sem alterar as asserções.
 
 ### Reprodução
 
@@ -91,6 +91,8 @@ node tools/build-studio.mjs --test
 node tools/articulated-browser.mjs
 node tools/articulated-browser.mjs --live
 node tools/articulated-studio-browser.mjs
+node tools/articulated-document-browser.mjs
+node studio/workspace/editor-tabs-browser.mjs
 node tools/combat-contact-browser.mjs --divina-only --articulated
 node tools/brasa-continuity-browser.mjs --articulated --no-capture
 node tools/articulated-scale.mjs
