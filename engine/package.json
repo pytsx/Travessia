@@ -17,7 +17,8 @@
     "./scene-transition": "./src/scene-transition.js",
     "./ribbon-surface": "./src/ribbon-surface.js",
     "./hand-poses": "./src/hand-poses.js",
-    "./world-interaction": "./src/world-interaction.js"
+    "./world-interaction": "./src/world-interaction.js",
+    "./projectiles": "./src/projectile-runtime.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.3",

@@ -3,6 +3,7 @@ import {validateDefeatMastery} from './mastery.js'
 import { validateStrikeEnvelope } from './strike-envelope.js'
 import { validateDoubleTap } from './keyboard-input.js'
 import { validateCombatEffects } from './combat-effects.js'
+import { validateProjectileProfiles } from './projectile-runtime.js'
 import { humanMotionCatalog } from './action-catalog.js'
 import { humanoidBody } from './mobility.js'
 import { API_VERSION } from './runtime.js'
@@ -88,6 +89,7 @@ export function defineGame(data) {
     validateDefeatMastery(ability)
   }
   if (spec.combat != null) validateCombatEffects(spec.combat)
+  if (spec.projectiles != null) validateProjectileProfiles(spec.projectiles)
   if (spec.strike != null) validateStrikeEnvelope(spec.strike)
   if (spec.input?.doubleTap != null) validateDoubleTap(spec.input.doubleTap)
   freezeData(spec, spec.id)
