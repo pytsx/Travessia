@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "key": "polished-brass",
+      "label": "Latão polido",
+      "recipe": {
+        "version": 1, "preset": "metal", "seed": 41017,
+        "color": "#9e7133", "accent": "#f3d48a",
+        "roughness": 0.22, "metalness": 0.97, "opacity": 1,
+        "relief": 0.11, "normal": 0.65, "variation": 0.48, "dirt": 0.03, "wear": 0.15,
+        "detail": { "version": 1, "meters": 0.65, "direction": 90, "macro": 0.35, "meso": 0.42, "micro": 0.70, "contrast": 0.65, "stains": 0.03 }
+      }
+    },
+    {
+      "key": "glazed-porcelain",
+      "label": "Porcelana vitrificada",
+      "recipe": {
+        "version": 1, "preset": "ceramic", "seed": 41291,
+        "color": "#d2d0c5", "accent": "#f8f5e9",
+        "roughness": 0.17, "metalness": 0, "opacity": 1,
+        "relief": 0.035, "normal": 0.40, "variation": 0.20, "dirt": 0, "wear": 0,
+        "detail": { "version": 1, "meters": 0.9, "macro": 0.45, "meso": 0, "micro": 0.16, "contrast": 0.50, "stains": 0.015 }
+      }
+    },
+    {
+      "key": "woven-wool",
+      "label": "Lã de trama visível",
+      "recipe": {
+        "version": 1, "preset": "fabric", "seed": 41333,
+        "color": "#3e3b2e", "accent": "#aaa38b",
+        "roughness": 0.96, "metalness": 0, "opacity": 1,
+        "relief": 0.31, "normal": 0.86, "variation": 0.86, "dirt": 0.04,
+        "detail": { "version": 1, "meters": 0.25, "macro": 0.38, "meso": 1.15, "micro": 1.02, "contrast": 1.18 }
+      }
+    },
+    {
+      "key": "polished-walnut",
+      "label": "Nogueira envernizada (aparência)",
+      "recipe": {
+        "version": 1, "preset": "wood", "seed": 41443,
+        "color": "#342014", "accent": "#9b6336",
+        "roughness": 0.30, "metalness": 0, "opacity": 1,
+        "relief": 0.16, "normal": 0.65, "variation": 0.88, "dirt": 0.02, "wear": 0.06,
+        "detail": { "version": 1, "meters": 1.25, "direction": 90, "macro": 0.70, "meso": 1.05, "micro": 0.75, "contrast": 1.14, "stains": 0.025 }
+      }
+    },
+    {
+      "key": "smoked-glass",
+      "label": "Vidro fumê",
+      "recipe": {
+        "version": 1, "preset": "glass", "seed": 41521,
+        "color": "#656458", "accent": "#b8baac",
+        "roughness": 0.12, "metalness": 0, "opacity": 0.38,
+        "relief": 0.012, "normal": 0.25, "variation": 0.20, "dirt": 0.02,
+        "detail": { "version": 1, "meters": 1.0, "macro": 0.38, "meso": 0.17, "micro": 0.12, "contrast": 0.40, "stains": 0.035 }
+      }
+    }
+  ]
+}
