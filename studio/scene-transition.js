@@ -61,3 +61,12 @@ export function studioTransition(doc,view,sandbox=null){
     }
   })
 }
+
+// Streaming membership and view-dependent LOD are independent restrictions.
+// Neither a camera update nor a segment lease may reveal an object hidden by
+// the other. New visuals begin visible until either owner provides its state.
+export function setStudioVisibility(visual,{segment,lod}){
+  if(segment!==undefined)visual.segmentVisible=segment
+  if(lod!==undefined)visual.lodVisible=lod
+  visual.root.visible=visual.segmentVisible!==false&&visual.lodVisible!==false
+}

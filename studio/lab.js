@@ -38,6 +38,7 @@ export async function laboratory(published) {
   const assets = new Map()
   const canvas = $('canvas')
   const view = viewport(canvas, assets, {
+    editor: published == null,
     start() { transforming = true; status('Arraste o eixo para editar. Esc cancela.') },
     preview(next) { for (const key of ['x','y','z','yaw','scale']) $(key).value = next[key] },
     commit(id, next) {
@@ -180,6 +181,12 @@ export async function laboratory(published) {
     $('yaw').disabled = entity?.kind === 'platform'
     $('dynamic-field').hidden = entity?.kind !== 'block'
     $('dynamic').disabled = entity?.kind !== 'block'
+    $('wind-field').hidden=entity?.kind!=='glb'
+    $('wind').disabled=entity?.kind!=='glb'
+    $('wind').checked=!!entity?.wind
+    $('wind-status').hidden=!entity?.wind||entity.kind!=='glb'
+    const weighted=view.vegetationMeshes(entity?.id)
+    $('wind-status').textContent=weighted?weighted+' malha(s) com peso de vento.':'Sem pesos _BEND válidos: modelo permanece estático.'
     $('undo').disabled = !edits.canUndo
     $('redo').disabled = !edits.canRedo
     $('relief').value = doc.relief
@@ -227,6 +234,7 @@ export async function laboratory(published) {
     if(posePreview.blocked)endPosePreview(true)
     view.cancelTransform()
     if (player.body) leavePlayer()
+    view.vfx?.stop()
     doc = edits.document
     const terrain = makeWorld(doc)
     field = terrain.field
@@ -305,6 +313,7 @@ export async function laboratory(published) {
   }
   function tick(now) {
     const elapsed = Math.min(0.1, (now - (last ?? now)) / 1000)
+    view.vfx?.elapsed(elapsed)
     last = now
     if (elapsed) fps += (1 / elapsed - fps) * 0.1
     let finishAfterDraw=false
@@ -427,6 +436,7 @@ export async function laboratory(published) {
             (key === 'solid' || key === 'dynamic') ? $(key).checked : $(key).valueAsNumber
         }),
       )
+  $('wind').onchange=()=>safely(()=>change(world=>{const entity=world.entities.find(e=>e.id===selected);if(entity?.kind==='glb')entity.wind=$('wind').checked}))
   for (const key of ['undo', 'redo']) $(key).onclick = () => takeHistory(key)
 
   $('gizmo-mode').onchange = () => { view.cancelTransform(); syncTransform() }
@@ -736,6 +746,7 @@ export async function laboratory(published) {
       if(posePreview.blocked)endPosePreview(true)
       view.cancelTransform()
       if (player.body) leavePlayer()
+      view.vfx?.stop()
       cancelAnimationFrame(frame)
       setRunning(false)
     }

@@ -1,0 +1,172 @@
+import * as T from 'three'
+
+// Geometry/placement are supplied by the application. Nothing here chooses a
+// species, bioma, density, texture, or modifies collision/gameplay.
+export function vegetationGeometry([data,indices],{bendHeight,bendBase=0}={}){
+  if(!Number.isFinite(bendHeight)||bendHeight<=0||!Number.isFinite(bendBase)||!data?.length||data.length%5||!indices?.length||indices.length%3)throw new TypeError('Invalid vegetation geometry profile')
+  const geometry=new T.BufferGeometry(),vertices=[],uv=[],weights=[]
+  for(let k=0;k<data.length;k+=5){
+    const x=data[k],y=data[k+1],z=data[k+2],u=data[k+3],v=data[k+4]
+    if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)||!Number.isFinite(u)||!Number.isFinite(v))throw new TypeError('Invalid vegetation vertex')
+    vertices.push(x,y,z);uv.push(u,v)
+    const a=Math.max(0,(y-bendBase)/bendHeight);weights.push(a*a)
+  }
+  for(const i of indices)if(!Number.isInteger(i)||i<0||i>=weights.length)throw new TypeError('Invalid vegetation index')
+  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  geometry.setAttribute('bend',new T.Float32BufferAttribute(weights,1))
+  geometry.setIndex(indices);geometry.computeVertexNormals()
+  return geometry
+}
+export function inspectVegetationBend(geometry,attribute='bend',maximum=Infinity){
+  if(!(maximum>=0))return null
+  const bend=geometry?.getAttribute(attribute)
+  if(!bend||bend.itemSize!==1||bend.count!==geometry.getAttribute('position')?.count)return null
+  let peak=0
+  for(let i=0;i<bend.count;i++){
+    const weight=bend.getX(i)
+    if(!Number.isFinite(weight)||weight<0||weight>maximum)return null
+    peak=Math.max(peak,weight)
+  }
+  return peak
+}
+export function createVegetationWindClock(){
+  const clock={time:{value:0},strength:{value:1},origin:{value:new T.Vector2()}}
+  return Object.freeze({...clock,update(time,strength,originX=0,originZ=0){
+    if(!Number.isFinite(time)||!Number.isFinite(strength)||!Number.isFinite(originX)||!Number.isFinite(originZ)||strength<0||strength>2.6)throw new TypeError('Invalid vegetation wind state')
+    clock.time.value=time;clock.strength.value=strength;clock.origin.value.set(originX,originZ)
+  }})
+}
+export function defineVegetationWind({amplitude,flutter=true,space='world',attribute='bend'}){
+  if(!Number.isFinite(amplitude)||amplitude<0||amplitude>2||typeof flutter!=='boolean'||!['world','batch'].includes(space)||
+     typeof attribute!=='string'||!/^[_a-zA-Z][_a-zA-Z0-9]*$/.test(attribute)||/^(gl_|__|position$|normal$|uv[0-9]*$|color$|skinIndex$|skinWeight$|instanceMatrix$|instanceColor$)/.test(attribute))throw new TypeError('Invalid vegetation wind profile')
+  return Object.freeze({amplitude,flutter,space,attribute})
+}
+// Conservative authored bend padding. 6.35 is the original worst-case
+// allowance including all axes and gust. Consumers may choose static shadows.
+export function vegetationWindPadding(peak,profile){
+  if(!Number.isFinite(peak)||peak<0||!Number.isFinite(profile?.amplitude)||profile.amplitude<0)throw new TypeError('Invalid vegetation bend peak')
+  return peak*profile.amplitude*6.35
+}
+export function applyVegetationWind(material,profile,clock){
+  const {amplitude,flutter,space,attribute}=defineVegetationWind(profile)
+  const prior=material.onBeforeCompile,oldKey=material.customProgramCacheKey
+  const key=oldKey.call(material)
+  const number=Number.isInteger(amplitude)?amplitude.toFixed(1):String(amplitude)
+  material.customProgramCacheKey=()=>key+'-vegetation-'+number+'-'+Number(flutter)+'-'+space+'-'+attribute
+  material.onBeforeCompile=function(shader,renderer){
+    prior.call(this,shader,renderer)
+    shader.uniforms.seasonTime=clock.time;shader.uniforms.gustScale=clock.strength;shader.uniforms.vegetationOrigin=clock.origin
+    const source=`
+vec4 mvPosition=vec4(transformed,1.);
+#ifdef USE_BATCHING
+mvPosition=batchingMatrix*mvPosition;
+#endif
+#ifdef USE_INSTANCING
+mvPosition=instanceMatrix*mvPosition;
+#endif
+${space==='world'?'mvPosition=modelMatrix*mvPosition;':''}
+vec2 site=mvPosition.xz+vegetationOrigin;
+float t=seasonTime;
+float gust=.68+.32*sin(dot(site,vec2(.107,.083))-t*1.17);
+float wave=sin(dot(site,vec2(.27,.18))-t*2.18)+.33*sin(site.x*.79-t*3.61);
+float flutter=${flutter?'sin(dot(site,vec2(3.41,2.18))-t*6.1)*.18':'0.'};
+float sway=${number}*${attribute}*gustScale*gust*(.7+wave+flutter);
+mvPosition.xyz+=vec3(sway,-abs(sway)*.12,sway*.43);
+vec4 vegetationWorldPosition=${space==='world'?'mvPosition':'modelMatrix*mvPosition'};
+mvPosition=${space==='world'?'viewMatrix':'modelViewMatrix'}*mvPosition;
+gl_Position=projectionMatrix*mvPosition;
+`
+    if(!shader.vertexShader.includes('#include <project_vertex>'))throw Error('Vegetation material has no projection vertex hook')
+    shader.vertexShader='uniform float seasonTime,gustScale;uniform vec2 vegetationOrigin;attribute float '+attribute+';\n'+shader.vertexShader
+      .replace('#include <project_vertex>',source)
+      // Native shadow/depth distance, environment and transmission use the
+      // same bent position. Existing layered fog relies on mvPosition.
+      .replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
+#if defined(USE_ENVMAP) || defined(DISTANCE) || defined(USE_SHADOWMAP) || defined(USE_TRANSMISSION) || NUM_SPOT_LIGHT_COORDS > 0
+worldPosition=vegetationWorldPosition;
+#endif`)
+  }
+  material.needsUpdate=true
+  return ()=>{material.onBeforeCompile=prior;material.customProgramCacheKey=oldKey;material.needsUpdate=true}
+}
+export function vegetationDescriptor(){
+  const obj=new T.Object3D()
+  return (x,y,z,sx,sy,sz,angle,r)=>{
+    obj.position.set(x,y,z);obj.rotation.y=angle;obj.scale.set(sx,sy,sz);obj.updateMatrix()
+    return {x,z,m:obj.matrix.clone(),bounds:new T.Sphere(new T.Vector3(x,y+r*.67,z),r)}
+  }
+}
+export function vegetationCellBounds(items){
+  const box=new T.Box3(),scratch=new T.Box3()
+  for(const o of items)box.union(o.bounds.getBoundingBox(scratch))
+  return box
+}
+export function vegetationCells(objects,size=8){
+  if(!Number.isFinite(size)||size<=0)throw new TypeError('Invalid vegetation cell size')
+  const cells=new Map()
+  for(const o of objects){
+    const x=Math.floor(o.x/size)*size+size/2,z=Math.floor(o.z/size)*size+size/2,id=x+','+z
+    if(!cells.has(id))cells.set(id,{x,z,items:[]})
+    cells.get(id).items.push(o)
+  }
+  for(const cell of cells.values())cell.box=vegetationCellBounds(cell.items)
+  return cells
+}
+export function packedVegetationCapacity(patches,radius,stride){
+  if(!Number.isInteger(radius)||radius<0||!Number.isInteger(stride)||stride<1)throw new TypeError('Invalid vegetation capacity')
+  return Array.from(patches.values(),a=>{const n=a.length/stride;if(!Number.isSafeInteger(n)||n<0)throw new TypeError('Invalid vegetation patch');return n}).sort((a,b)=>b-a)
+    .slice(0,(2*radius+1)**2).reduce((n,k)=>n+k,0)
+}
+export function vegetationFogRange(density){
+  return Math.ceil(1.1/Math.max(.0001,density)/2)*2
+}
+// Bounded draw selection using distances, frustum and caller-authored LODs.
+// The returned methods avoid allocations in the per-instance hot path.
+export function vegetationPolicy({near,mid,range,smallRadius=.65,smallRange=30,cellPadding=6}){
+  if(![near,mid,range,smallRadius,smallRange,cellPadding].every(Number.isFinite)||
+    near<0||mid<near||range<0||smallRadius<0||smallRange<0||cellPadding<0)throw new TypeError('Invalid vegetation LOD policy')
+  let middle=mid,near2=near*near,range2=range*range,small2=smallRange*smallRange,cell2=(range+cellPadding)**2
+  return Object.freeze({
+    fog(fogRange){middle=Math.max(near,Math.min(mid,fogRange))},
+    cellVisible(cell,camera,frustum){
+      return (cell.x-camera.x)**2+(cell.z-camera.z)**2<=cell2&&cell.items.length>0&&frustum.intersectsBox(cell.box)
+    },
+    lod(o,camera,frustum,lodCount){
+      const d=(o.x-camera.x)**2+(o.z-camera.z)**2
+      if(o.bounds.radius<smallRadius&&d>small2||d>range2||!frustum.intersectsSphere(o.bounds))return -1
+      return Math.min(lodCount-1,o.bounds.radius<smallRadius?1:d<near2?0:d<middle*middle?1:2)
+    },
+  })
+}
+
+// Explicitly opt in a static imported mesh. Geometry/textures are shared;
+// cloned passes belong to this instance only. Missing/invalid weights or an
+// unsupported multi-material/skinned mesh remain completely static.
+export function attachVegetationWind(mesh,profile,clock,{maximumWeight=1,shadow='live'}={}){
+  if(!['live','neutral'].includes(shadow))throw new TypeError('Invalid vegetation shadow policy')
+  if(!mesh?.isMesh||mesh.isSkinnedMesh||Array.isArray(mesh.material)||!mesh.material?.isMaterial||mesh.material.isShaderMaterial||mesh.material.isRawShaderMaterial)return null
+  const peak=inspectVegetationBend(mesh.geometry,profile.attribute??'bend',maximumWeight)
+  if(peak===null||peak===0)return null
+  const source=mesh.material,oldDepth=mesh.customDepthMaterial,oldDistance=mesh.customDistanceMaterial,oldCull=mesh.frustumCulled
+  const cloneWithHooks=material=>{const clone=material.clone();clone.onBeforeCompile=material.onBeforeCompile;clone.customProgramCacheKey=material.customProgramCacheKey;return clone}
+  const visible=cloneWithHooks(source),materials=[visible],restore=[applyVegetationWind(visible,profile,clock)]
+  mesh.material=visible
+  if(shadow==='live'){
+    const alpha={map:source.map??null,alphaMap:source.alphaMap??null,alphaTest:source.alphaTest??0,side:source.side}
+    const depth=oldDepth?cloneWithHooks(oldDepth):new T.MeshDepthMaterial({...alpha,depthPacking:T.RGBADepthPacking})
+    const distance=oldDistance?cloneWithHooks(oldDistance):new T.MeshDistanceMaterial(alpha)
+    materials.push(depth,distance);restore.push(applyVegetationWind(depth,profile,clock),applyVegetationWind(distance,profile,clock))
+    mesh.customDepthMaterial=depth;mesh.customDistanceMaterial=distance
+  }
+  // Caller culls a conservatively padded root sphere. Do not mutate the
+  // geometry shared with ordinary imported models or use its neutral bounds.
+  mesh.frustumCulled=false
+  let disposed=false
+  return Object.freeze({peak,padding:vegetationWindPadding(peak,profile),materials:Object.freeze(materials),dispose(){
+    if(disposed)return;disposed=true
+    mesh.material=source;mesh.customDepthMaterial=oldDepth;mesh.customDistanceMaterial=oldDistance;mesh.frustumCulled=oldCull
+    for(const undo of restore)undo()
+    for(const material of materials)material.dispose()
+  }})
+}
