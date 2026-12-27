@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "presets": {
+    "wood": { "color": "#69351e", "accent": "#df9b57", "roughness": 0.46, "relief": 0.32 },
+    "stone": { "color": "#545653", "accent": "#e3dcca", "roughness": 0.62, "relief": 0.4 },
+    "brick": { "color": "#883825", "accent": "#e3935b", "roughness": 0.89, "relief": 0.85 },
+    "concrete": { "color": "#747371", "accent": "#cdc7ba", "roughness": 0.91, "relief": 0.42 },
+    "metal": {
+      "color": "#79838e",
+      "accent": "#d4dfe6",
+      "roughness": 0.31,
+      "metalness": 0.94,
+      "relief": 0.12
+    },
+    "glass": {
+      "color": "#7ccbd2",
+      "accent": "#d0faff",
+      "roughness": 0.12,
+      "opacity": 0.36,
+      "relief": 0.04
+    },
+    "fabric": { "color": "#172e49", "accent": "#608fa6", "roughness": 0.95, "relief": 0.75 },
+    "ceramic": { "color": "#167469", "accent": "#94dbbd", "roughness": 0.23, "relief": 0.5 },
+    "soil": { "color": "#41251a", "accent": "#b17d49", "roughness": 0.98, "relief": 0.9 },
+    "aged": {
+      "color": "#385b53",
+      "accent": "#c38a52",
+      "roughness": 0.68,
+      "metalness": 0.52,
+      "relief": 0.65,
+      "wear": 0.38,
+      "dirt": 0.22
+    }
+  }
+}
