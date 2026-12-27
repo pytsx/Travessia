@@ -261,3 +261,5 @@ export { occluder } from './occlusion.js'
 export { brushTransform, surfaceEffects, wetFinish } from './surface.js'
 
 export { terrainSurfaceSteps, terrainBlendMaterial } from './terrain-surface.js'
+
+export { shallowWaterSurface } from './shallow-water-surface.js'

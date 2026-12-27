@@ -29,9 +29,36 @@ export async function checkProjectileRuntime(p,{baseline=false}={}){
         window.__projectileProof=probe
       },{mode,targetId})
       if(mode==='reflection'){
+        // The pre-existing fixture injects one actual enemy shot. Tie it
+        // to the FIRST fixed tick of a trusted right-button guard instead
+        // of a second Playwright round trip after a generic shield wait:
+        // a slow renderer may already be beyond the .33s parry window.
+        // Neither guard state nor simulation clock is set by the fixture.
+        await p.evaluate(()=>{
+          const g=lab.game,q=window.__projectileProof,canvas=document.querySelector('#world')
+          const tick=g.tick,hurt=g.hurt,cleanup=q.cleanup
+          const pressed=e=>{if(e.isTrusted&&e.button===2)q.trustedGuard=true}
+          canvas.addEventListener('mousedown',pressed,true)
+          g.tick=function(dt,input={}){
+            const wasGuarding=this.p.shield
+            const result=tick.call(this,dt,input)
+            if(!q.shot&&q.trustedGuard&&!wasGuarding&&input.secondary&&this.p.shield){
+              q.guardLaunch={dt,guard:this.p.guard,time:this.time}
+              this.shoot(q.target,this.p,'enemy',10)
+              q.shot=this.shots.at(-1)
+              q.launch={x:q.shot.x,y:q.shot.y,z:q.shot.z,vx:q.shot.vx,vy:q.shot.vy,vz:q.shot.vz}
+            }
+            return result
+          }
+          g.hurt=function(source,amount,area,...rest){
+            if(q.shot&&source===q.target&&amount===10&&!area&&!q.guardContact)
+              q.guardContact={guard:this.p.guard,shield:this.p.shield,time:this.time}
+            return hurt.call(this,source,amount,area,...rest)
+          }
+          q.cleanup=()=>{g.tick=tick;g.hurt=hurt;canvas.removeEventListener('mousedown',pressed,true);cleanup()}
+        })
         await p.mouse.move(x,y);await p.mouse.down({button:'right'})
-        await p.waitForFunction(()=>lab.game.p.shield)
-        await p.evaluate(()=>{const g=lab.game,q=window.__projectileProof;g.shoot(q.target,g.p,'enemy',10);q.shot=g.shots.at(-1)})
+        await p.waitForFunction(()=>!!window.__projectileProof.shot)
       }else{
         // Genuine canvas mouse action; capture the actual emitted object before
         // the next simulation step can consume it (even behind a wall).
@@ -47,12 +74,14 @@ export async function checkProjectileRuntime(p,{baseline=false}={}){
         const result=await p.evaluate(()=>{
           const g=lab.game,q=window.__projectileProof
           return {damage:500-q.target.hp,hp:g.p.hp,maxHp:g.p.max,spells:g.data.spells-q.spells,parries:g.data.parries-q.parries,
-            launch:q.launch,shotEnd:[q.shot.x,q.shot.y,q.shot.z],events:q.events.map(e=>({type:e.type,reason:e.reason,contactId:e.contactId,projectileId:e.projectileId,
+            launch:q.launch,guardLaunch:q.guardLaunch,guardContact:q.guardContact,trustedGuard:q.trustedGuard,shotEnd:[q.shot.x,q.shot.y,q.shot.z],events:q.events.map(e=>({type:e.type,reason:e.reason,contactId:e.contactId,projectileId:e.projectileId,
               same:e.projectile===q.shot,point:!!e.point&&Object.isFrozen(e.point)})),native:q.native}
         })
         console.log('native projectile observation',mode,result)
         if(mode==='reflection'){
           assert.equal(result.hp,result.maxHp);assert.equal(result.parries,1);assert.equal(result.damage,10)
+          assert(result.trustedGuard&&result.guardLaunch.guard>0&&result.guardLaunch.guard<=result.guardLaunch.dt+1e-8,'launch on first actual guard tick')
+          assert(result.guardContact?.shield&&result.guardContact.guard<.33&&result.guardContact.guard>=result.guardLaunch.guard,'contact inside actual parry window')
           if(!baseline){assert.equal(result.events.length,2);assert.equal(result.events[0].type,'reflected');assert.equal(result.events[1].reason,'actor');assert.equal(result.events[0].projectileId,result.events[1].projectileId)}
         }else{
           assert.equal(result.spells,1);assert.equal(result.damage>0,mode==='actor')
