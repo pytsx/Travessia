@@ -57,6 +57,15 @@ try {
       assert(face.stale.ratio<=.04,'Stale depth receiver acne: '+JSON.stringify(view))
     }
   }
+  const streamed=await page.evaluate(()=>fixture.streamingMaterialProbe())
+  console.log('Streamed daylight material A/B/A',JSON.stringify(streamed))
+  assert.ok(streamed.variation.color.mean>3,'independent rigs must produce different visible lighting')
+  assert.ok(streamed.variation.reflection.mean>3,'independent rigs must produce different reflection lighting')
+  for(const sample of streamed.samples){
+    assert.equal(sample.error,0)
+    for(const image of [sample.color,sample.reflection,sample.fog])assert.equal(image.max,0,'native material/rig ownership must be pixel-identical to independent oracle')
+    assert.equal(sample.programs,streamed.initial,'equivalent scene variants must share shader programs')
+  }
   assert.deepEqual(errors, [])
   console.log(
     'Composição estática/dinâmica sem consultas UNPACK, cobertura alfa e PCF equivalentes nas três qualidades',
