@@ -39,3 +39,5 @@ export {createQuadrupedRisePresentation} from "./quadruped-rise-presentation.js"
 export { defineInteractionActions, worldInteractions } from './world-interaction.js'
 
 export * from './agent-brain.js'
+
+export * from './cartography.js'
