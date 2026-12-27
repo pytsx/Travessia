@@ -10,6 +10,7 @@ import {
   atmosphereVisibilityProfile, setSceneAtmosphereEnvelope, updateSceneAtmosphere,
 } from '@travessia/engine/graphics'
 import { braziers, skyline } from './luminares.js'
+import {selvaTorchMaterial} from './torch-material.js'
 import { skyDome } from './ceu.js'
 import { flora } from './flora.js'
 import { landscapeSteps } from './paisagem.js'
@@ -121,6 +122,9 @@ export function* makeLevelSteps(scene, a, game, quality) {
   }
   const vegetation = flora(scene, a.tex.plants, game, high, volumes)
   yield
+  const torchFinish=selvaTorchMaterial(scene,i,quality,game.scenery.some(o=>o.kind==='torch'))
+  if(torchFinish){sunRig.bindMaterial(torchFinish);yield}
+  const torchBrass=torchFinish??brass
   let sceneryBudget=0
   for (const o of game.scenery) {
     if(++sceneryBudget%12===0)yield
@@ -142,15 +146,15 @@ export function* makeLevelSteps(scene, a, game, quality) {
       mesh(p, 'diamond', '@#6faac6', 0, 0.19, 0, r, h * 1.5, r).rotation.z = rng() * 0.47
     } else if (kind === 'torch') {
       mesh(p, 'rod', dark, 0, 0.9, 0, 0.14, 1.8, 0.14)
-      mesh(p, 'limb', brass, 0, 1.78, 0, 0.46, 0.48, 0.46).rotation.z = PI
-      mesh(p, 'rod', brass, 0, 0.18, 0, 0.45, 0.36, 0.45)
+      mesh(p, 'limb', torchBrass, 0, 1.78, 0, 0.46, 0.48, 0.46).rotation.z = PI
+      mesh(p, 'rod', torchBrass, 0, 0.18, 0, 0.45, 0.36, 0.45)
       for (const y of [1.54, 1.94, 2])
-        mesh(p, 'rod', brass, 0, y, 0, y < 1.7 ? 0.32 : 0.465, 0.033, y < 1.7 ? 0.32 : 0.465)
+        mesh(p, 'rod', torchBrass, 0, y, 0, y < 1.7 ? 0.32 : 0.465, 0.033, y < 1.7 ? 0.32 : 0.465)
       for (let j = 0; j < 8; j++) {
         const angle = (j * PI) / 4
         const x = Math.cos(angle),
           z = Math.sin(angle)
-        beam(p, [x * 0.3, 1.57, z * 0.3], [x * 0.54, 2.17, z * 0.54], 0.048, brass, 'spike')
+        beam(p, [x * 0.3, 1.57, z * 0.3], [x * 0.54, 2.17, z * 0.54], 0.048, torchBrass, 'spike')
       }
       const halo = a.glow(scene, flame, x, y + 2.34, z, 4.2, 0.85)
       fires.push({ x, y: y + 2.2, z, halo })
