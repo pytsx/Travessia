@@ -1,0 +1,67 @@
+name: Corpo e Studio no mesmo Chrome
+on:
+  pull_request:
+    paths:
+      - 'engine/src/articulation/**'
+      - 'studio/workspace/framebuffer-trace.mjs'
+      - 'studio/body*.js'
+      - 'tools/articulated*.mjs'
+      - '.github/workflows/body-continuity.yml'
+permissions:
+  contents: read
+jobs:
+  comparison:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Identificar Chrome e compilar a base sem o piloto
+        working-directory: baseline
+        shell: pwsh
+        run: |
+          $chrome = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          (Get-Item $chrome).VersionInfo.ProductVersion
+          "CHROME_BIN=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Append
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build
+      - name: Compilar a candidata
+        working-directory: candidate
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build
+      - name: Base com o mesmo observador de WebGL
+        working-directory: baseline
+        run: node ../candidate/studio/workspace/authoring-browser.mjs
+      - name: Candidata com as mesmas asserções
+        if: ${{ !cancelled() }}
+        working-directory: candidate
+        run: node studio/workspace/authoring-browser.mjs
+      - name: Exercitar o documento de corpo e o jogo com as mesmas receitas
+        working-directory: candidate
+        shell: pwsh
+        run: |
+          node tools/articulated-document-browser.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tools/build.mjs --test --trials --voice-fixture divina-comedia
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tools/articulated-browser.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tools/articulated-browser.mjs --live
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: Studio-comparativo
+          path: |
+            */dist/authoring-*.png
+            candidate/dist/articulated/
