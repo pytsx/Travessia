@@ -40,4 +40,5 @@ export { defineInteractionActions, worldInteractions } from './world-interaction
 
 export * from './agent-brain.js'
 
+export * from './cartography.js'
 export * from './checkpoint-storage.js'
