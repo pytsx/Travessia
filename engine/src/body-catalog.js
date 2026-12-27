@@ -47,7 +47,7 @@ export const bodyCatalog = freeze({
     reach: contact(.8, 'palm', .8, { clip: 'interact', tilt: [.12, .1, 0] }),
     pickup: contact(.85, 'palm', .45, { clip: 'pickup', close: 'grasp', tilt: [.09, .09, 0] }),
     push: contact(1.2, 'palm', .35, { clip: 'push', tilt: [.16, 0, 0] }),
-    wave: social(1.55, 'palm', [.38, .24, .23], { swing: [.10, 0, 0], cycles: 3 }),
+    wave: social(1.55, 'palm', [.23, .17, .46], { swing: [.065, 0, 0], cycles: 3 }),
     beckon: social(1.4, 'grasp', [.27, .04, .36], { swing: [0, .075, -.10], cycles: 2 }),
     point: social(1.3, 'point', [.18, .02, .51], { target: 'optional', ik: 'aim' }),
     greet: social(1.1, 'palm', [.12, -.14, .26], { tilt: [.16, 0, 0], clip: 'talk' }),

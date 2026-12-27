@@ -47,7 +47,7 @@ export function bodyStage(canvas,library) {
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
   renderer.setScissorTest(true)
-  const near=new T.PerspectiveCamera(92,1,.25,22)
+  const near=new T.PerspectiveCamera(86,1,.055,22)
   const far=new T.PerspectiveCamera(39,1,.04,32)
   let scene,sim,rig,mask,item,apply,rows,started,elapsed
   function clear(){
@@ -110,8 +110,8 @@ export function bodyStage(canvas,library) {
     const z=sim.body.z
     if(sim.object)item.position.copy(sim.object)
     const eye=T.MathUtils.clamp(rig.bones.pelvis.getWorldPosition(new T.Vector3()).y+.735,1.04,1.62)
-    near.position.set(0,eye,z-.29-Math.max(0,1.56-eye)*.40)
-    near.lookAt(0,eye-.24,z+.55)
+    near.position.set(0,eye,z-.055-Math.max(0,1.56-eye)*.45)
+    near.lookAt(0,eye-.25,z+.55)
     far.position.set(-2.87,1.64,z+1.16)
     far.lookAt(0,.91,z+.08)
     const cameras=[near,far]
