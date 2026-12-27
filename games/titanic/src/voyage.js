@@ -1,4 +1,5 @@
 import { planarWorld } from '@travessia/engine/rigid-bodies'
+import { bindSwimmer, contextualBoat, swimIntent } from './boat-response.js'
 import { gameSpec } from '../game.js'
 import { embedded } from '@travessia/engine/scene'
 import { schema, stations } from '../schema.js'
@@ -39,7 +40,7 @@ export const refuge = { ...world.structures.find(o => o.asset === 'refuge'), nam
 export const support = { x: refuge.x + refuge.offsetX, z: refuge.z }
 // Immutable rescue locations. Each run owns the nine independent swimmers.
 export const pickupRadius = gameSpec.rules.pickupRadius
-function swimmers() {
+function swimmers(contextual) {
   return stations.map(([x, z, name], id) => {
     const pos = custom?.entities.find((e) => e.id === 's' + id)
     if (pos) {
@@ -58,6 +59,7 @@ function swimmers() {
     }
     // Ephemeral controller functions are not entity data or save fields.
     Object.defineProperty(survivor,'brain',{value:createAgentBrain({range:24,halfAngle:Math.PI,memory:1.2}),writable:true})
+    if(contextual)bindSwimmer(survivor)
     return survivor
   })
 }
@@ -73,14 +75,15 @@ function drift(p, b, t, dt, haul, sample) {
   const observation=sample?p.brain.observe(t,p,b,{sourceId:'rescue-boat',clear:()=>true,noise:Math.abs(b.speed)>3?33:0}):p.brain.read(t)
   p.senses.mode=observation.mode
   if(observation.point)Object.assign(p.senses.point,observation.point)
+  const distance=observation.mode==='idle'?Infinity:dist(p,b)
+  const active=!haul&&observation.mode==='track'&&distance<11
+  const response=p.response?swimIntent(p,b,observation,active):null
   if (observation.mode !== 'idle') {
     const bearing = angle(p, observation.point)
     p.yaw += turn(p.yaw, bearing) * (1 - Math.exp(-dt * 4))
-    const distance = dist(p, b)
     // Swim toward a slow boat, away from a fast hull. The line takes over
     // at pickup, so perception cannot pull a swimmer through the gunwale.
-    const active=!haul&&observation.mode==='track'&&distance<11
-    const intent=agentIntent(observation,{follow:active,withdraw:active&&Math.abs(b.speed)>3.5})
+    const intent=response??agentIntent(observation,{follow:active,withdraw:active&&Math.abs(b.speed)>3.5})
     if(intent.action==='follow'||intent.action==='retreat'){
       const speed=intent.action==='retreat'?-.55:distance>4.5?.3:0
       p.x += Math.sin(bearing) * speed * dt
@@ -105,7 +108,7 @@ for (let j = -10; j <= 10; j += 4) obstacles.push({ x: support.x, z: support.z +
 indexObstacles(obstacles, Math.max(bounds.x, bounds.z))
 export class Voyage {
   #objectiveRun
-  constructor(training = false) {
+  constructor(training = false, {contextual = contextualBoat} = {}) {
     this.training = training
     this.boat = { ...gameSpec.rules.start, yaw: 0, r: 1.7, speed: 0, rudder: 0 }
     this.time = 0
@@ -128,7 +131,7 @@ export class Voyage {
     )
     this.integrity = 100
     this.cooldown = 0
-    this.survivors = swimmers()
+    this.survivors = swimmers(contextual)
     this.sensoryScheduler=createPerceptionScheduler({budget:64})
     this.#objectiveRun = createObjectiveRun(gameSpec, objectives, { visit: 'voyage' })
     this.pending = this.survivors.slice()
@@ -266,6 +269,7 @@ export class Voyage {
         return false
       }
       const saved = this.target.name
+      if(this.target.response){this.target.response.dispose();delete this.target.response}
       this.target.seat = this.people++
       this.target.boarded = this.time
       this.pending = this.pending.filter((g) => g !== this.target)
