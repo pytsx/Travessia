@@ -11,6 +11,7 @@ import { makeLevel } from './cenarios.js'
 import { Cast } from './elenco.js'
 import { angle, ground, clamp, turn } from './mundo.js'
 import { magicEffects } from './magia.js'
+import { createStormVisuals } from './storm-visuals.js'
 import { rankPreviewActor,rankFogProfile } from './rank-vignette.js'
 const smooth = (x) => x * x * (3 - 2 * x)
 // Project the warning footprint once. Scaling it as the attack charges
@@ -53,6 +54,7 @@ export class View {
   }
   build(g, deferred = false) {
     this.endRankVignette()
+    this.stormVisual?.dispose();this.stormVisual=null
     g.cameraSlopeEnabled=this.cameraSlopeEnabled
     g.cameraSupport=null
     this.playerImpact.reset()
@@ -119,6 +121,9 @@ export class View {
       create:item=>warning(g.field,item),
       progress:item=>1-item.life/(item.colour?1.35+item.delay:1.65),
     })
+    if(this.stormVisual&&(this.stormVisual.scene!==this.scene||g.i!==2)){this.stormVisual.dispose();this.stormVisual=null}
+    if(g.i===2&&g.stormPresentation&&!this.stormVisual)this.stormVisual=createStormVisuals(this.scene)
+    this.stormVisual?.update(g,this.cam)
     this.magic.draw(g, this.cam, this.age, dt, this.settings.motion)
     monitor.mark('projéteis: visual')
   }

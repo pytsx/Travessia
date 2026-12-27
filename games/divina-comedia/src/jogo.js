@@ -3,6 +3,7 @@ import { gameSpec } from '../game.js'
 import { beginSwordLunge,swordFrame,swordVariant } from './sword-lunge.js'
 import { divinaInteractions } from './world-interactions.js'
 import { createCombat } from './combat.js'
+import { updateStormHazard, resetStormHazard, saveStormHazard } from './storm-hazard.js'
 import { npcBrain,npcKey,senseNpc,npcIntent } from './npc-memory.js'
 import {attachCreature,creatureIntent,createCreaturePoison} from './creatures.js'
 import { playerImpact, woundStrength, playerBlood, playerHitProfile, isDamageImpact, hitAim } from './player-impact.js'
@@ -79,8 +80,9 @@ function actor(kind, x, z, r = 0.39) {
 }
 export class Game {
   #interactions
-  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true}={}) {
+  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=false}={}) {
     this.physicalBrasa = physicalBrasa === true
+    this.stormHazardEnabled=stormHazard===true
     this.defeatMastery=defeatMastery===true
     this.data = data
     this.send = dispatch
@@ -111,6 +113,7 @@ export class Game {
     this.motionSolids = this.obstacles
   }
   load(i) {
+    resetStormHazard(this)
     this.#interactions?.dispose()
     this.#interactions = undefined
     this.disposeMotion()
@@ -477,6 +480,7 @@ export class Game {
     this.storeProps()
   }
   save() {
+    saveStormHazard(this)
     this.connection?.recordCheckpoint()
     this.storeProps()
     this.send('save', this.data)
@@ -781,9 +785,11 @@ export class Game {
       (e === this.p ? gameSpec.character.eye : e.boss ? 2.16 : e.beast ? 0.72 : 1.36)
     )
   }
-  damage(m, amount, kind, combo, contact) {
-    if (m.hp <= 0) return
-    const player = kind !== 'guia'
+  damage(m, amount, kind, combo, contact, cause) {
+    const environmental=cause==='environment'
+    if (m.hp <= 0 || (kind==='environment')!==environmental ||
+      (environmental && (!this.data.free || m.boss || !this.mobs.includes(m)))) return
+    const player = !environmental && kind !== 'guia'
     if (player) {
       if (m.aegis > this.time) {
         if (kind === 'espada' || m.boundUntil > this.time) {
@@ -816,11 +822,13 @@ export class Game {
       this.sparks(m, 'fire', 34)
       this.fx('burst', 0.43, 1.37)
       if (player){this.data.kills++;this.creditDefeat(m)}
-      else this.data.assists++
-      this.connection?.onDefeat(m)
+      else if(!environmental)this.data.assists++
+      if(!environmental)this.connection?.onDefeat(m)
       if (this.data.free || m.boss) this.level.dead.push(m.id)
-      this.p.energy = 100
-      this.effects.apply('restore', this.p, this.time, { amount: 9 }, m)
+      if(!environmental){
+        this.p.energy = 100
+        this.effects.apply('restore', this.p, this.time, { amount: 9 }, m)
+      }
       if (m.boss && !this.data.free) {
         this.progress()
         return
@@ -828,11 +836,11 @@ export class Game {
       if (!this.alive.length) {
         this.warnings = []
         this.shots = this.shots.filter((sh) => sh.kind !== 'enemy')
-        if (!this.data.free) {
+        if (!environmental && !this.data.free) {
           if (player && this.data.kills % 5 === 0) this.say(memory(this.data, 'count'))
-        } else if (this.i === 0 || this.i === 3)
+        } else if (!environmental && (this.i === 0 || this.i === 3))
           this.say(memory(this.data, 'count'), this.guide.face, true)
-        else if (this.guide.face === 0 || this.guide.face === 1)
+        else if (!environmental && (this.guide.face === 0 || this.guide.face === 1))
           this.say(this.guide.face ? 'b10' : 'v15')
       } else if (player && this.data.kills % 4 === 0) this.say(memory(this.data, 'count'))
       this.save()
@@ -891,7 +899,7 @@ export class Game {
       before - p.hp, contact?.origin ?? origin, contact?.travel,contact?.point)
     const blood=playerBlood(before-p.hp,p,this.eye(p),origin,contact)
     if(blood)this.send('sparks',blood)
-    if(warded)this.learn(p.wardPractice)
+    if(warded && contact?.cause!=='environment')this.learn(p.wardPractice)
     p.hurt = 0.4
     this.resolvePlayerDeath()
   }
@@ -1389,6 +1397,7 @@ export class Game {
     this.ai(dt)
     monitor.mark('IA')
     this.projectiles(dt)
+    updateStormHazard(this,dt)
     monitor.mark('projéteis')
   }
 }
