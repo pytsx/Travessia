@@ -25,6 +25,15 @@ const outdoorProfile=Object.freeze({
   sunlight:{color:0xffebc8,intensity:2.7,fill:0xbad8fa,ground:0x50514a,ambient:1.15,strength:.22},
   rim:{color:0xc4dffc,intensity:.25,position:[-8,14,6]},
 })
+// The fixed-tick host owns this clock; weather, water and movement merely
+// consume its state. Initial settled weather matches the original Lab.
+export function studioClimate(doc,spec){
+  const values=environmentValues(doc)
+  if(values.mode!=='outdoor')return undefined
+  const clock=worldClimate({...spec.world,seed:doc.seed,hour:values.hour,weather:values.weather,daySeconds:3600})
+  clock.update(2.4)
+  return {get state(){return clock.state},advance(time){return clock.update(time+2.4)}}
+}
 export function createOutdoorEnvironment(scene,spec,doc,textures){
   const values=environmentValues(doc)
   const clouds=volume()
@@ -33,18 +42,13 @@ export function createOutdoorEnvironment(scene,spec,doc,textures){
   const {rig,applyWeather}=sceneLighting(scene,outdoorProfile,{sky,quality:spec.visuals.quality})
   // Owned additions only; never dispose authored scene objects.
   const owned=scene.children.filter(o=>!previousChildren.has(o)&&o!==rig.sun&&o!==rig.hemisphere)
-  let clock
-  function reset(seed){clock=worldClimate({...spec.world,seed,hour:values.hour,weather:values.weather,daySeconds:3600})}
-  reset(doc.seed)
   const material=values.surface==='plain'?new T.MeshStandardMaterial({color:values.ground,roughness:.92}):
     terrainBlendMaterial({tile:textures?.[values.surface],rock:textures?.moss,trail:textures?.rocky,
       bumpScale:values.surfaceBump,color:values.ground})
   return {
-    material, reset,
-    update(time){
-      // Same climate scheduler; begin with settled authored weather, then
-      // advance only in existing fixed simulation time.
-      const state=clock.update(time+2.4)
+    material, sky:sky.uniforms,
+    update(time,state){
+      if(!state)throw Error('Missing Studio simulation climate')
       applyWeather(state)
       rig.update(time)
       return state

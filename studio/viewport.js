@@ -5,7 +5,7 @@ import { ActorPool, releasePresentationResources, retainedPresentationResources 
 import * as T from '@travessia/engine/three'
 import { finishSteps, clamp } from '@travessia/engine'
 import { loadTerrainTexturePack } from '@travessia/engine/terrain-textures'
-import { Display, streakBatch, followCamera, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, terrainSurfaceSteps, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
+import { Display, streakBatch, followCamera, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, terrainSurfaceSteps, shallowWaterSurface, waveTexture, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
 import vegetationPack from '@travessia/engine/vegetation-pack'
 import {decodeVegetationPack,createVegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import {
@@ -89,7 +89,8 @@ export function viewport(canvas, assets, onTransform = {}) {
     }),
   )
   const labMaterial=terrain.material
-  let outdoor, environmentKey, climateState, terrainTextures, terrainTexturePending
+  let outdoor, environmentKey, climateState, terrainTextures, terrainTexturePending, climate, basin, water, ripples
+  function disposeWater(){water?.dispose();water=undefined;ripples?.dispose();ripples=undefined}
   scene.add(terrain)
   const objects = new T.Group()
   scene.add(objects)
@@ -242,7 +243,11 @@ export function viewport(canvas, assets, onTransform = {}) {
       outdoor:!!outdoor, hdr:display.postprocessing,
       material:terrain.material.type, surface:environmentKey?JSON.parse(environmentKey).surface:'plain', texture:!!terrain.material.map?.isTexture, bump:terrain.material.bumpScale??null, sky:!!scene.getObjectByName('Sky'),
       rain:!!scene.getObjectByName('Rain')?.visible, time:climateState?.time??null,
-      fog:climateState?.fog??null,
+      fog:climateState?.fog??null,swell:climateState?.swell??null,
+      water:water?{level:basin.level,columns:basin.columns,rows:basin.rows,
+        clock:water.mesh.material.uniforms.clock.value,swell:water.mesh.material.uniforms.swell.value,
+        pulses:water.mesh.material.uniforms.count.value,reflection:water.mesh.material.uniforms.mirrorActive.value,
+        geometry:water.mesh.geometry.getAttribute('depth').count}:null,
     })})
   }
   const follow = followCamera(cam, studioSpec.camera)
@@ -353,7 +358,10 @@ export function viewport(canvas, assets, onTransform = {}) {
     async prepareTerrain(){
       if(!terrainTextures){terrainTexturePending??=loadTerrainTexturePack().catch(error=>{terrainTexturePending=undefined;throw error});terrainTextures=await terrainTexturePending}
     },
-    resetEnvironment(seed) { outdoor?.reset(seed); outdoor?.invalidate() },
+    resetEnvironment(terrain) {
+      worldField=terrain.field;climate=terrain.climate;basin=terrain.water
+      water?.update(0,null,[]);outdoor?.invalidate()
+    },
     async prepareVegetation(){
       if(catalogue)return
       if(!cataloguePending)cataloguePending=decodeVegetationPack(vegetationPack).then(assets=>{catalogue=createVegetationCatalogue(assets,catalogueWindClock)}).finally(()=>{cataloguePending=null})
@@ -433,11 +441,12 @@ export function viewport(canvas, assets, onTransform = {}) {
     turnCamera() {
       if (player) player.third = !player.third
     },
-    rebuild(doc, { field, foundations }) {
+    rebuild(doc, { field, foundations, water:authoredWater, climate:clock }) {
       cancelTransform()
       gizmo.detach()
       entities = new Map(doc.entities.map(e => [e.id,e]))
       worldField = field
+      climate=clock;basin=authoredWater;disposeWater()
       const values=environmentValues(doc), key=JSON.stringify(values)
       if(key!==environmentKey){
         outdoor?.dispose();outdoor=undefined
@@ -455,7 +464,6 @@ export function viewport(canvas, assets, onTransform = {}) {
         }
         environmentKey=key
       }
-      outdoor?.reset(doc.seed)
       terrain.geometry.dispose()
       let geo
       if(outdoor&&values.surface!=='plain'){
@@ -520,6 +528,10 @@ export function viewport(canvas, assets, onTransform = {}) {
         const released=new Set()
         for(const slot of retired)releasePresentationResources(slot.owned,retained,released)
         actorDisposals+=released.size
+      }
+      if(basin){
+        ripples=waveTexture()
+        water=shallowWaterSurface(scene,basin,{sky:outdoor.sky,ripples})
       }
       enableLayeredAtmosphere(scene)
       outdoor?.invalidate()
@@ -629,7 +641,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (gizmo.enabled && !drag && entities.has(selected)) placeProxy(entities.get(selected))
       if (!player) orbit.update()
       vfx?.draw(sim, time, !!player)
-      if(outdoor)climateState=outdoor.update(time)
+      if(outdoor)climateState=outdoor.update(time,climate.state)
       else {climateState=undefined;updateSceneAtmosphere(scene,{time,heightOrigin:0})}
       if(windObjects){
         windClock.update(time,1)
@@ -652,6 +664,12 @@ export function viewport(canvas, assets, onTransform = {}) {
           setStudioVisibility(v,{lod:lod>=0})
           if(lod>=0&&v.vegetation&&v.vegetation.lod!==lod)v.vegetation.select(lod)
         }
+      }
+      if(water){
+        const depth=body?basin.submerged(body,time,climateState.swell):0
+        const contacts=depth>.01&&body.moving>.02?[{x:body.x,z:body.z,strength:Math.min(1.42,.18+body.moving*.27)}]:[]
+        cam.updateMatrixWorld()
+        water.cull(cam);water.update(time,null,contacts)
       }
       display.present(scene)
       if (typeof __TEST__ !== 'undefined' && __TEST__) testFrame++
