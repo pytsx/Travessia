@@ -1,3 +1,4 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from '../../../tools/native-browser-audio.mjs'
 // Real offline Game + View/Three camera proof, synthetic controlled combat
 // targets, not a full campaign or hardware FPS benchmark. The test drives all
 // simulation ticks including charge, release and recovery; camera never
@@ -10,9 +11,9 @@ import assert from 'node:assert/strict'
 import {fresh} from '../src/memoria.js'
 const out=process.env.SNAP_DIR??'dist/cast-camera-proof'
 mkdirSync(out,{recursive:true})
-const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,
+const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,
   args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
-const page=await browser.newPage({viewport:{width:860,height:520},offline:true})
+const page=await newNativeAudioPage(browser,{viewport:{width:860,height:520},offline:true})
 const errors=[]
 page.on('pageerror',e=>errors.push(e.message))
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,350))})

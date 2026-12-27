@@ -1,3 +1,4 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from '../../../tools/native-browser-audio.mjs'
 // Real local browser proof, using the ordinary test HTML and its actual UI.
 // CHROME_BIN=/path/to/chromium SNAP_DIR=/path node games/divina-comedia/tests/post-default-browser.mjs
 import {chromium} from 'playwright-core'
@@ -8,9 +9,9 @@ import {join} from 'node:path'
 import {fresh} from '../src/memoria.js'
 const out=process.env.SNAP_DIR??'dist/post-default'
 mkdirSync(out,{recursive:true})
-const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-webgl','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
+const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-webgl','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
 try{
-  const page=await browser.newPage({viewport:{width:860,height:520},offline:true})
+  const page=await newNativeAudioPage(browser,{viewport:{width:860,height:520},offline:true})
   const issues=[];page.on('pageerror',e=>{issues.push(e.message);console.log('pageerror',e.message)});page.setDefaultTimeout(120000)
   const url=pathToFileURL('dist/test-index.html').href
   const load=async()=>{

@@ -1,3 +1,4 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from '../../../tools/native-browser-audio.mjs'
 import {checkSceneAtmosphere} from '../../../tools/check-scene-atmosphere.mjs'
 // Actual original campaign, independent valid saved missions for every link.
 // Run after `node tools/build.mjs --test divina-comedia`; BRIDGE_CASES=all
@@ -91,9 +92,9 @@ function driveBatch({stage,third,limit}){
 async function run(c){
   // Software Chromium retains graphics resources between contexts; fully
   // close the previous browser before each new regional proof.
-  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,
+  const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,
     args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-audio-output']})
-  const page=await browser.newPage({viewport:{width:860,height:520},offline:true})
+  const page=await newNativeAudioPage(browser,{viewport:{width:860,height:520},offline:true})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,450))})
