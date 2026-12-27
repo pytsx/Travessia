@@ -314,7 +314,7 @@ export class View {
     this.animateLevel(t, dt, this.cam)
     monitor.mark('cenário')
     const hands = this.cast.hero.run.viewmodel
-    if(this.settings.depthOfField&&!film)this.display.setOpticalTargets(opticalTargets(g,this.cast),(a,b)=>g.character?.clearSegment(a,b)??true)
+    if(this.settings.depthOfField&&this.display.postprocessing&&!film)this.display.setOpticalTargets(opticalTargets(g,this.cast,this.scene,this.cam,g.interact()?.o),(a,b,target)=>g.character?.clearSegment(a,b,target.object)??true)
     this.display.present(this.scene, hands?.active ? hands.scene : undefined, hands?.camera)
     if (this.display.probesEnabled) {
       const { x, z } = g.p

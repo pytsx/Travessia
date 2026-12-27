@@ -17,8 +17,8 @@ test('fresh and legacy Divina preferences inherit conservative profile; independ
 test('actual declared default is bounded and cannot defeat reduced motion; either preference can be toggled independently',()=>{
   const controller=createCameraOptics(gameSpec.visuals.opticalProfile),prefs=opticalPreferences(null,gameSpec.visuals)
   const active=controller.update(.016,{...prefs,quality:1})
-  assert.equal(active.aperture,.72);assert.equal(active.shutter,.18)
-  assert.equal(active.maxBlur,5);assert.equal(active.maxMotion,5)
+  assert.equal(active.aperture,.30);assert.equal(active.shutter,.18)
+  assert.equal(active.maxBlur,2.5);assert.equal(active.maxMotion,5)
   assert.equal(controller.update(.016,{...prefs,depthOfField:false}).aperture,0)
   assert.equal(controller.update(.016,{...prefs,motionBlur:false}).shutter,0)
   const reduced=controller.update(.016,{...prefs,reducedMotion:true})

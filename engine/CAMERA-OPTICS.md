@@ -18,35 +18,59 @@ Pause disables motion gathering. By default the engine is off; Divina declares a
 optical profile enabled by default on supported HDR, with independent saved
 DoF/motion preferences and the reduced-motion hard cap.
 
-The existing HDR exposure meter stores temporally adapted reciprocal gaze
-distance in its unused G channel. It samples actual rasterized world depth
-at the reticle; hand-band depth is rejected, and when covered uses adjacent
-samples or retains its prior focus. Hysteresis avoids small changes, faster
-near focus and slower distant focus ease changes. A camera cut resets focus.
-Transparent surfaces without depth writes do not drive autofocus. This is
-screen-space optical approximation, not a full lens path tracer.
+The existing HDR exposure meter stores temporally adapted reciprocal
+subject distance in its unused G channel, semantic activation in B and
+hostile prominence in A. Gameplay is **neutral unless an explicit,
+visible subject occupies the central attention region**. It never
+autofocuses anonymous terrain, sky or the viewmodel. The shared camera
+resolver samples a bounded 0.12-NDC central field (6% of screen dimensions
+from its center) against actual native geometry, then validates the hit
+distance using rasterized world depth at the precise selected sample UV.
+A host can supply actual living actors and registered discrete objects
+(neutral/hostile/object), optional interaction relevance and a collision
+visibility query; a prompt alone cannot activate an off-gaze subject.
 
-The existing HDR final pass uses resolved view distance and a bounded
-circular colour gather, skipping the viewmodel and rejecting depth-edge
-samples, reducing foreground/background leaking. Motion reconstructs
-camera velocity from actual prior unjittered view-projection and current
-resolved view depth; gather uses only the *current* rendered colour,
-never old colour history. Cuts, pauses, slow frames over 120ms,
-and zero motion disable motion gathering. There is no object velocity
-target: independent moving actors/projectiles are not motion-blurred by
-this pilot. No new passes, framebuffer, renderer, synchronous GPU readback
-or WebGPU dependency is added. HDR disabled/unsupported retains native path.
-HUD DOM untouched and remains sharp. The existing TAA still handles its
-own history independently.
+The resolver limits candidates to eight within 45m, prioritizes center
+then bounded neighboring rays, caches for up to 85ms with immediate
+invalidation for leaving the region, visibility/LOS, death, detach and
+movement. Static batched objects keep query-only native geometry/material
+references and authored local transforms in a scene-local weak registry,
+without extra render objects or GPU buffers. The same visibility contract
+works for actors, stationary or interactive props; host registers the
+objects important to its presentation rather than all ambient vegetation.
 
-Optional semantic focus: the host presents a one-frame list of actual
-resident actor roots (id, relation, alive, center/radius) with an optional
-collision visibility query. The generic resolver uses the real camera ray
-and actual visible mesh hits, up to eight candidates within 45m, with a
-bounded sample interval and immediate invalidation on gaze, death, detach,
-occlusion or movement. The GPU validates the hit distance against actual
-rasterized scene depth; an occluded or hidden actor cannot become the focal
-subject. Autofocus tracks that visible surface with the same temporal
-adaptation. Hostile prominence adds only 18% aperture, capped by quality,
-with gradual release when gaze exits. Manual narrative focus takes
-precedence. No lock-on, aim, camera movement or gameplay transform.
+In normal gameplay only the farther plane is softened, with a 20% subject
+safety band in reciprocal-depth space. Near objects, entire focused actor,
+and hands stay sharp; a distant subject naturally yields less blur:
+circle of confusion is proportional to max(0, .8/focusDistance - 1/depth).
+Activation smoothly ramps on entry/exit, reaches exact zero on idle.
+Explicit manual narrative focus can deliberately use both depth planes
+and stronger aperture. Divina declares .30 aperture, maximum 2.5px,
+and subtle +18% only while actual hostile confidence is present.
+
+The existing HDR final pass skips all gathers when neither effect has
+a visible pixel-radius; 4 circular taps for the bounded gameplay radius,
+up to 8 for larger narrative profiles. Strong existing additive coverage
+in the current linear HDR colour alpha (>1.025) is protected in both
+center and neighboring taps; this conservatively preserves visible emissive
+spell/particle coverage without pretending to have transparent depth.
+Viewmodel-depth pixels remain untouched. Motion reconstructs camera
+velocity from actual prior unjittered view-projection and current resolved
+view depth; gather uses only the *current* rendered colour, never old colour
+history. Cuts, pauses, slow frames over 120ms, and subpixel motion disable
+gathering. Independent moving actors/projectiles are not motion blurred by
+this pilot. No added passes, targets, geometry buffers or WebGPU dependency;
+HDR disabled/unsupported retains native rendering. HUD DOM remains sharp.
+
+Native regression: actual Selva, 920×640, GPU readback of exact same resolved
+history/exposure/bloom with only optics switched off/on. Close neutral guide:
+55,608 foreground / 70,339 hand pixels unmodified; 285,964 background pixels
+changed. Guide left of attention while E prompt persists, free sky and
+ground: zero pixels changed. Actual off-center torch/hostile 3P selected real
+raster depth; 3P downward view with all eligible background CoC below
+threshold remained sharp. Actual paid Brasa charge (94.12%, live graph) and
+one accepted shot: 224,540/396,545 additive pixels unchanged. GL0, 7 exact
+pass sequence in all ten cases. Native SwiftShader GPU timer, six alternating
+isolated final-pass pairs, non-disjoint: idle median ~13.05→13.33ms,
+active close subject ~18.34→30.50ms, with variable cold first sample.
+These are software-renderer measurements, not hardware FPS predictions.

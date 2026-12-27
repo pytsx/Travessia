@@ -61,7 +61,7 @@ try{
       ctx.finish()
       const post=d.post,idx=1-post.index,history=post.history[idx]
       const meter=read(post.meters[idx],0,0),center=read(history,Math.floor(history.width/2),Math.floor(history.height/2))
-      frames.push({label,...timing,focus:meter[1]>0?1/meter[1]:null,hostile:meter[2],semantic:post.u.semanticFocus.value.toArray(),depth:center[3],optics:post.u.optics.value.toArray(),glError:ctx.getError(),png:gl.domElement.toDataURL('image/png')})
+      frames.push({label,...timing,focus:meter[1]>0?1/meter[1]:null,hostile:meter[3],activation:meter[2],semantic:post.u.semanticFocus.value.toArray(),depth:center[3],optics:post.u.optics.value.toArray(),glError:ctx.getError(),png:gl.domElement.toDataURL('image/png')})
     }
     // Compare the identical native history, exposure and bloom buffers.
     // Only optical uniforms differ. The reserved negative-depth overlay
@@ -245,27 +245,27 @@ try{
   assert.ok(result.frames.every(f=>f.glError===0))
   const by=Object.fromEntries(result.frames.map(f=>[f.label,f]))
   if(process.env.OPTICS_HOSTILE_ONLY!=='1'){
-  assert.ok(by['near-on'].focus>0&&by['far-on'].focus>by['near-on'].focus*1.7,'Actual gaze depth failed near/far')
+  assert.equal(by['near-on'].focus,null,'Terrain must not activate optics');assert.equal(by['far-on'].focus,null,'Unregistered distant scenery must not activate optics')
   for(const label of ['near','far']){
     assert.deepEqual(by[label+'-on'].passes,by[label+'-off'].passes)
     assert.deepEqual(by[label+'-on'].passes,['obscurance','meter','highlight','blur','blur','temporal','finish'].map(n=>'Travessia · '+n))
     assert.equal(by[label+'-off'].optics[0],0)
   }
-  assert.ok(by['focus-transition-start'].focus<by['focus-transition-first'].focus&&by['focus-transition-first'].focus<by['focus-transition-settled'].focus,'Actual focus does not settle gradually')
+  for(const name of ['focus-transition-start','focus-transition-first','focus-transition-settled'])assert.equal(by[name].focus,null,'Unregistered terrain must stay neutral')
   assert.deepEqual(by['motion-on'].passes,by['motion-off'].passes)
   for(const [label,proof] of Object.entries(result.finishComparisons)){
     assert.ok(proof.hands>50&&proof.world>1000,label+' missing real overlay/world depth')
     assert.equal(proof.changedHands,0,label+' altered first-person overlay')
-    assert.ok(proof.changedWorld>100,label+' no actual world optical effect')
+    if(label==='motion')assert.ok(proof.changedWorld>100,'no actual camera motion blur');else assert.equal(proof.changedWorld,0,'unfocused world changed')
     assert.equal(proof.timings.length,6)
   }
-  assert.equal(by.intent.optics[0],3);assert.equal(by.reduced.optics[0],0);assert.equal(by.reduced.optics[2],0);assert.ok(Math.abs(by['intent-release'].optics[0]-.72)<1e-5,'Narrative override did not release')
+  assert.equal(by.intent.optics[0],3);assert.equal(by.reduced.optics[0],0);assert.equal(by.reduced.optics[2],0);assert.ok(Math.abs(by['intent-release'].optics[0]-.30)<1e-5,'Narrative override did not release')
   assert.equal(by['motion-paused'].optics[2],0);assert.equal(by['motion-cut'].optics[2],0)
   assert.ok(by['motion-on'].optics[2]>0,'Native frame time exceeded shutter safety threshold')
   }
   assert.ok(by['hostile-near'].semantic[0]>0&&by['hostile-near'].hostile>.5,'Actual visible hostile did not activate focus')
   assert.ok(by['hostile-tracked'].semantic[0]>by['hostile-near'].semantic[0]+.5&&by['hostile-tracked'].hostile>.5,'Native moving hostile follow failed')
-  assert.ok(by['hostile-released'].semantic[0]===0&&by['hostile-released'].hostile<.15,'Focus persisted after looking away')
-  assert.equal(by['hostile-occluded'].semantic[0],0);assert.equal(by['hostile-occluded'].hostile,0)
-  assert.equal(by['hostile-dead'].semantic[0],0);assert.equal(by['hostile-dead'].hostile,0)
+  assert.ok(by['hostile-released'].hostile<.15,'Hostile focus persisted after looking away')
+  assert.equal(by['hostile-occluded'].hostile,0,'Occluded hostile must not focus; visible occluding object may focus')
+  assert.equal(by['hostile-dead'].hostile,0,'Dead hostile must not focus')
 }finally{await browser.close()}
