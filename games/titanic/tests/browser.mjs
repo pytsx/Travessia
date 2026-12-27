@@ -183,6 +183,8 @@ try {
     JSON.stringify(errors),
   )
   await checkPost(page, 'sea')
+  const {checkObjectiveRoute}=await import('./objective-route-browser.mjs')
+  await checkObjectiveRoute(page)
   assert.deepEqual(issues, [])
   console.log(
     'Titanic offline · reflexo, nadadores, embarque, movimento, troca de alvo, câmeras, pausa e treino OK',

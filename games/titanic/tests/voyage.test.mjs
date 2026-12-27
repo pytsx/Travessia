@@ -5,6 +5,8 @@ import { angle, turn, dist, clamp, awareness, observe } from '@travessia/engine'
 const dt = 1 / 60
 test('Nove resgates individuais e desembarque com o leme e o freio, sem reposicionar a lancha', () => {
   const g = new Voyage()
+  assert.equal(g.quest, 'rescue')
+  assert.deepEqual(g.objectiveState.completed, [])
   function pilot(goal, assist = false) {
     for (let i = 0; i < 60 * 45; i++) {
       const b = g.boat,
@@ -23,6 +25,8 @@ test('Nove resgates individuais e desembarque com o leme e o freio, sem reposici
   }
   for (let n = 0; n < 3; n++) pilot(g.target, true)
   assert.equal(g.people, 3)
+  assert.equal(g.quest, 'rescue')
+  assert.deepEqual(g.objectiveState.completed, [])
   pilot({ x: -59, z: 15 })
   for (let n = 0; n < 4; n++) pilot(g.target, true)
   assert.equal(g.people, 7)
@@ -31,10 +35,19 @@ test('Nove resgates individuais e desembarque com o leme e o freio, sem reposici
   for (let n = 0; n < 2; n++) pilot(g.target, true)
   assert.equal(g.people, 9)
   assert.equal(g.state, 'play')
+  assert.equal(g.quest, 'dock')
+  assert.deepEqual(g.objectiveState.completed, ['rescue'])
+  assert.equal(g.objectiveState.current, 'dock')
   pilot({ x: 35, z: 65 })
   pilot({ x: -40, z: 73 })
   pilot(g.target, true)
   assert.equal(g.state, 'won')
+  assert.equal(g.quest, 'dock', 'historic completed label')
+  assert.equal(g.objectiveState.current, null)
+  assert.deepEqual(g.objectiveState.completed, ['rescue', 'dock'])
+  assert.equal(g.tick(dt, { assist: true }), false)
+  assert.deepEqual(g.objectiveState.completed, ['rescue', 'dock'])
+  assert.deepEqual(new Voyage().objectiveState.completed, [], 'new visit has no carried progress')
   assert.deepEqual(g.survivors.map((p) => p.seat).sort(), [0, 1, 2, 3, 4, 5, 6, 7, 8])
   assert.equal(g.integrity, 100)
   console.log('Resgate concluído em', Math.round(g.time), 's')
