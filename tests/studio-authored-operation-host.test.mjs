@@ -48,7 +48,7 @@ test('real Studio host accepts physical push and stateful static switch, reach, 
     assert.equal(f.status.operations.state.objective.current,'objective-1')
   }finally{f.dispose()}
 })
-test('real Studio host wall denies switch, doc validation prevents dangling refs or 256m operation import',()=>{
+test('real Studio host wall denies switch, doc validation prevents dangling refs or invalid static push import at 256m',()=>{
   const doc=document(true),f=fixture(doc)
   try{
     f.tick();f.tick(true);for(let k=0;k<70;k++)f.tick()
@@ -59,6 +59,7 @@ test('real Studio host wall denies switch, doc validation prevents dangling refs
     assert.equal(f.status.operations.state.objective.current,'objective-2')
   }finally{f.dispose()}
   assert.throws(()=>validate({...doc,entities:doc.entities.filter(e=>e.id!==2)}),/target/)
-  assert.throws(()=>validate({...doc,worldSize:256,entities:doc.entities.map(e=>({...e,dynamic:false}))}),/64 m/)
+  assert.throws(()=>validate({...doc,worldSize:256,entities:doc.entities.map(e=>({...e,dynamic:false}))}),/não suporta/)
+  assert.doesNotThrow(()=>validate({...doc,worldSize:256}))
   assert.doesNotThrow(()=>validate({...blank(),worldSize:256}))
 })

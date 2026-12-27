@@ -99,9 +99,19 @@ export function createTerrainResidency({field,scene,material,physics,cells=128,r
       created++;peak=Math.max(peak,resident.size);return resource
     },unloadSector:unload,onError(error,key){failure={error,key};onError(error,key)}
   })
-  function update(position){
+  function desiredKeys(position){
+    const x=Math.floor(position?.x/size),z=Math.floor(position?.z/size),max=count-offset-1,keys=[]
+    if(!Number.isFinite(x)||!Number.isFinite(z))throw TypeError('Invalid terrain focus')
+    for(let i=x-radius;i<=x+radius;i++)for(let j=z-radius;j<=z+radius;j++)if(i>=-offset&&i<=max&&j>=-offset&&j<=max)keys.push(i+','+j)
+    return keys
+  }
+  function update(position,wanted=null){
     if(disposed||failure)return
-    stream.update(position);queue.step()
+    if(wanted!==null){
+      const max=count-offset-1
+      if(!Array.isArray(wanted)||wanted.length>Math.min(12,count*count)||wanted.some(key=>{if(typeof key!=='string')return true;const [x,z]=key.split(',').map(Number);return key!==x+','+z||!Number.isSafeInteger(x)||!Number.isSafeInteger(z)||x< -offset||x>max||z< -offset||z>max}))throw RangeError('Invalid resident terrain pin set')
+    }
+    stream.update(position,wanted);queue.step()
   }
   // A swept footprint is allowed only when every intersected tile exists.
   // The caller still executes the real KCC and owns any loading indication.
@@ -114,7 +124,7 @@ export function createTerrainResidency({field,scene,material,physics,cells=128,r
       for(let x=Math.floor(left/size);x<=Math.min(max,Math.floor(right/size));x++)if(!resident.has(x+','+z))return false
     return true
   }
-  return {update,ready,get backlog(){return stream.backlog+queue.pending.length},get failed(){return failure},
+  return {update,ready,desiredKeys,get readyKeys(){return [...resident.keys()]},get backlog(){return stream.backlog+queue.pending.length},get failed(){return failure},
     get stats(){return {resident:resident.size,render:group.children.length,created,released,peak,physics:physics.terrainCount,queue:queue.metrics}},
     dispose(){if(disposed)return;disposed=true;stream.dispose();queue.dispose();for(const [key,value] of resident)unload(key,value);group.removeFromParent()}}
 }

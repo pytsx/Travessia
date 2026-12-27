@@ -1,3 +1,4 @@
+import {terrainDocumentBounds} from './terrain-profile.js'
 // Pure authoring operations. A world host supplies current target capabilities;
 // no simulated or synthetic contacts originate in this editor.
 import {emptyStudioAudio,studioAudioAssetIds,validateStudioAudio} from './audio-scene.js'
@@ -10,9 +11,9 @@ export const audioAssetLabels=Object.freeze({noise:'Ruído local',bell:'Sinal so
 // Exact current document eligibility: dynamic solid E/push or actual solid
 // projectile contact, never inferred from visual geometry or editor proximity.
 export function studioAudioBindings(doc){
-  const staticOnly=doc.worldSize===256
+  const large=doc.terrainProfile===undefined&&doc.worldSize===256,staticOnly=large&&!doc.entities.some(e=>e.kind==='ball'||e.dynamic===true)
   const authoredPushes=doc.operations?new Set(doc.operations.targets.filter(t=>t.actionId==='push').map(t=>t.entityId)):null
-  return {staticOnly,extent:staticOnly?128:32,targets:staticOnly?[]:doc.entities.filter(e=>e.solid).map(e=>({
+  return {staticOnly,extent:terrainDocumentBounds(doc).playable,targets:staticOnly?[]:doc.entities.filter(e=>e.solid).map(e=>({
     id:String(e.id),label:'Objeto #'+e.id, triggers:['contact',...((e.kind==='ball'||e.kind==='block'&&e.dynamic===true)&&
       (!authoredPushes||authoredPushes.has(e.id))?['push']:[])]
   }))}
