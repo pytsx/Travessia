@@ -28,7 +28,7 @@ try{
       return original.call(this,value,at,tc)
     }
   })
-  await page.goto(pathToFileURL(resolve('dist/test-index.html')).href+'?storm-hazard=1')
+  await page.goto(pathToFileURL(resolve('dist/test-index.html')).href)
   await page.waitForFunction(()=>window.lab)
   await page.evaluate(()=>{lab.settings.quality=1;lab.settings.vol=.7;lab.settings.music=0;lab.settings.voices=false;document.querySelector('#world').requestPointerLock=undefined})
   await page.getByRole('button',{name:'Modo livre',exact:true}).click()

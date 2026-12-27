@@ -5,15 +5,16 @@ test('actual Vendaval world clock, native terrain/capsule, warning, impact, came
   const {outputFiles}=await build({stdin:{resolveDir:'games/divina-comedia/src',contents:`
     import {Game} from './jogo.js'
     import {fresh} from './memoria.js'
-    import {stormPilot,stormPilotDamage} from './storm-hazard.js'
+    import {gameSpec} from '../game.js'
+    const stormDamage=gameSpec.environmentalHazards.ravine.damage
     import {createStormVisuals} from './storm-visuals.js'
     import * as T from '@travessia/engine/three'
     const step=1/60
     export async function check(){
       const data={...fresh('Piloto',true),chapter:2,seeds:{2:234892}}
       let latestSave
-      const g=new Game(data,(type,d)=>{if(type==='save')latestSave=structuredClone(d)},{stormHazard:true})
-      const normal=new Game(structuredClone(data))
+      const g=new Game(data,(type,d)=>{if(type==='save')latestSave=structuredClone(d)})
+      const normal=new Game(structuredClone(data),()=>{},{stormHazard:false})
       const scene=new T.Scene(),visual=createStormVisuals(scene)
       let reload
       try{
@@ -46,10 +47,25 @@ test('actual Vendaval world clock, native terrain/capsule, warning, impact, came
         const savedClock=saved.levels[2].stormHazard
         // Fresh visit restores next deterministic local event, never a
         // previously consumed strike. Climate itself is a fresh visit.
-        reload=new Game(saved,()=>{},{stormHazard:true});await reload.prepareMotion()
+        reload=new Game(saved,()=>{});await reload.prepareMotion()
         reload.mode='play';reload.mobs=[];reload.friends=[];reload.climate.set('storm')
         reload.tick(step)
         const restored={tick:reload.stormPresentation.tick,warning:reload.stormPresentation.warning,impact:reload.stormPresentation.impact}
+        // Shelter fixture: a real native solid above the player (but not
+        // above the telegraph). Existing capsule/contact code must reject
+        // the hit rather than trusting distance or a synthetic shelter flag.
+        let covered
+        for(let i=0;i<1200&&!covered;i++){reload.tick(step);covered=reload.stormPresentation.warning}
+        if(!covered)throw Error('No next warning for shelter proof')
+        while(reload.stormPresentation.tick<covered.impactTick-1)reload.tick(step)
+        const sx=covered.point.x+.95,sz=covered.point.z,sy=reload.field.height(sx,sz)
+        Object.assign(reload.p,{x:sx,z:sz,y:0,support:0,deck:0,vx:0,vz:0,vy:0,grounded:true,hurt:0,dash:0,wardUntil:0})
+        const shelterHp=reload.p.hp
+        reload.character.sync([{id:'roof-fixture',x:sx,z:sz,r:.5,bottom:sy+2.4,top:sy+2.8}])
+        reload.tick(step)
+        const sheltered={hp:reload.p.hp,before:shelterHp,impact:reload.stormPresentation.impact,
+          distance:Math.hypot(reload.p.x-covered.point.x,reload.p.z-covered.point.z)}
+
         // Pause and bridge active block the local hazard clock. A pending
         // warning during an actual bridge handoff is explicitly cancelled.
         const pausedTick=g.stormPresentation.tick;g.mode='talk'
@@ -68,8 +84,8 @@ test('actual Vendaval world clock, native terrain/capsule, warning, impact, came
         g.connection=null
         g.tick(step)
         const resumed={tick:g.stormPresentation.tick,warning:g.stormPresentation.warning}
-        return {tick,warning,warnCount,before,noEarly,hit,savedClock,restored,pauseExact,rumble,suspended,bridgeExact,resumed,
-          defaultRuntime:!!normal.stormRuntime,stats,afterStats:{kills:data.kills,assists:data.assists,chapter:data.chapter,stars:data.stars,dead:g.level.dead},damage:stormPilotDamage}
+        return {tick,warning,warnCount,before,noEarly,hit,savedClock,restored,sheltered,pauseExact,rumble,suspended,bridgeExact,resumed,
+          disabledRuntime:!!normal.stormRuntime,stats,afterStats:{kills:data.kills,assists:data.assists,chapter:data.chapter,stars:data.stars,dead:g.level.dead},damage:stormDamage}
       }finally{visual.dispose();g.disposeMotion();normal.disposeMotion();reload?.disposeMotion()}
     }`},loader:{'.gz':'binary','.webp':'dataurl','.mp3':'dataurl'},bundle:true,write:false,platform:'node',format:'esm'})
   const mod=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'))
@@ -81,7 +97,8 @@ test('actual Vendaval world clock, native terrain/capsule, warning, impact, came
   assert.equal(r.hit.flash,1);assert.equal(r.hit.warningCount,0);assert(r.hit.segments>0);assert.equal(r.hit.camera,1)
   assert(r.rumble>.8);assert(r.pauseExact);assert(r.bridgeExact)
   assert.equal(r.savedClock.pending,null);assert.equal(r.restored.tick,r.savedClock.tick+1);assert.equal(r.restored.impact,null)
+  assert.equal(r.sheltered.hp,r.sheltered.before);assert(r.sheltered.distance<r.warning.radius);assert.deepEqual(r.sheltered.impact.targets,[])
   assert.equal(r.suspended.warning,null);assert.equal(r.suspended.markers,0)
   assert.equal(r.resumed.tick,r.suspended.clock+1);assert.equal(r.resumed.warning,null)
-  assert.equal(r.defaultRuntime,false);assert.deepEqual(r.afterStats,r.stats)
+  assert.equal(r.disabledRuntime,false);assert.deepEqual(r.afterStats,r.stats)
 })

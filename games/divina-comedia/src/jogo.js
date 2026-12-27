@@ -80,7 +80,7 @@ function actor(kind, x, z, r = 0.39) {
 }
 export class Game {
   #interactions
-  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=false}={}) {
+  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true}={}) {
     this.physicalBrasa = physicalBrasa === true
     this.stormHazardEnabled=stormHazard===true
     this.defeatMastery=defeatMastery===true
@@ -89,6 +89,12 @@ export class Game {
     this.audioSequence = 0
     this.time = 0
     this.load(data.chapter)
+  }
+  // Resolve from the current visit, including seamless chapter adoption
+  // (which intentionally preserves this Game instead of calling load()).
+  get stormHazardProfile() {
+    return this.stormHazardEnabled && !chapterEdit(this.i)
+      ? gameSpec.environmentalHazards[gameSpec.variants[this.i]?.biome] ?? null : null
   }
   async prepareMotion() {
     await prepareCharacters()
