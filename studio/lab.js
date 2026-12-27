@@ -171,6 +171,10 @@ export async function laboratory(published) {
     $('env-hour').value=environment.hour
     $('env-ground').value='#'+environment.ground.toString(16).padStart(6,'0')
     $('env-hdr').checked=environment.hdr
+    $('env-surface').value=environment.surface
+    $('env-surfaceScale').value=environment.surfaceScale
+    $('env-surfaceBump').value=environment.surfaceBump
+    $('env-surfaceScale').disabled=$('env-surfaceBump').disabled=environment.surface==='plain'
     view.select(selected)
     syncTransform()
   }
@@ -339,11 +343,19 @@ export async function laboratory(published) {
           world[key] = key === 'relief' ? $(key).value : $(key).valueAsNumber
         }),
       )
-  for(const key of ['mode','weather','hour','ground','hdr']){
+  for(const key of ['mode','weather','hour','ground','hdr','surface','surfaceScale','surfaceBump']){
     const element=$('env-'+key)
-    element.onchange=()=>safely(()=>change(world=>{
-      world.environment={...environmentValues(world),[key]:key==='hour'?element.valueAsNumber:key==='ground'?parseInt(element.value.slice(1),16):key==='hdr'?element.checked:element.value}
-    }))
+    element.onchange=async()=>{
+      if(busy){inspect();return}
+      const before=doc, value=['hour','surfaceScale','surfaceBump'].includes(key)?element.valueAsNumber:
+        key==='ground'?parseInt(element.value.slice(1),16):key==='hdr'?element.checked:element.value
+      const environment={...environmentValues(doc),[key]:value}
+      try{
+        if(environment.surface!=='plain'){setBusy(true);try{await view.prepareTerrain()}finally{setBusy(false)}}
+        if(doc!==before){inspect();return}
+        safely(()=>change(world=>{world.environment=environment}))
+      }catch(error){inspect();status(error.message,true)}
+    }
   }
   for (const key of transforms)
     $(key).onchange = () =>
@@ -518,6 +530,7 @@ export async function laboratory(published) {
     const incoming = new Map()
     const { models, ...world } = JSON.parse(text)
     validate(world)
+    if(environmentValues(world).surface!=='plain')await view.prepareTerrain()
     let total = assetBytes
     for (const e of world.entities) {
       if (e.kind !== 'glb' || incoming.has(e.asset)) continue

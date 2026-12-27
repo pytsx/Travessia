@@ -194,6 +194,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     animate.atmosphereOrigin=atmosphereBase+origin
     view.cam.position.z+=offset;view.cam.updateMatrixWorld(true)
     view.magic.rebaseZ?.(offset)
+    g.send('audio-rebase',{x:0,y:0,z:offset})
     for(const circle of view.warnings.values())circle.position.z+=offset
     view.scene=currentScene;view.cast.scene=currentScene
     g.field=layout.fieldAt(origin)
@@ -270,6 +271,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     // Stationary story characters stay in their own world; only the actual
     // travelling guide accompanies the player, then changes if story requires.
     for(const friend of g.friends.slice(1)){const slot=view.cast.slots.find(s=>s.actor===friend);slot?.group.removeFromParent()}
+    for(const a of [...g.friends.slice(1),...g.mobs])g.send('audio-stop-emitter',a.id!=null?`actor:${a.id}`:`friend:${a.face}`)
     g.friends=[g.guide];g.links.length=0
     g.mobs.length=0;g.shots.length=0;g.warnings.length=0
     g.mode='play'

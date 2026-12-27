@@ -1,0 +1,6 @@
+Poly Haven — CC0 1.0 Universal (public domain dedication).
+Original source textures (exact pre-existing project WebP derivatives):
+https://polyhaven.com/a/forest_ground_04
+https://polyhaven.com/a/mossy_rock
+https://polyhaven.com/a/rocky_terrain_02
+https://polyhaven.com/license
