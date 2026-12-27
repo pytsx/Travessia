@@ -146,7 +146,7 @@ export function makeLevel(scene, a, game, quality) {
     }
   }
   const flicker = braziers(scene, fires, flame)
-  const city=skyline(scene, game, fog, flame)
+  skyline(scene, game, fog, flame)
   const door = group(env, 0, ground(game.field, 0, exit.z), exit.z)
   if (i === 1 || i === 5 || i === 7) {
     for (const s of [-1, 1]) col(group(door, 2.96 * s, 0, 0), i === 7 ? 3.8 : 5.35, 0.77)

@@ -9,8 +9,6 @@ export function skyline(scene, game, fog, flame) {
   const rng = random(game.seed ^ 0xa33c)
   const base = new T.Color(fog)
   const glow = new T.Color(flame)
-  const connectionMist={value:0},connectionTint={value:base.clone()}
-  registerAtmosphereUniforms(scene,{mist:connectionMist,tint:connectionTint})
   const blocks = [],
     roofs = []
   const dummy = new T.Object3D()
@@ -111,11 +109,11 @@ export function skyline(scene, game, fog, flame) {
     [blocks, new T.BoxGeometry()],
     [roofs, new T.ConeGeometry(1, 1, 8)],
   ]) {
-    const material = new T.MeshBasicMaterial({ fog: false })
+    // Decorative physical geometry still shares the same optical atmosphere as
+    // terrain; the baked height tint is only architectural coloration.
+    const material = new T.MeshBasicMaterial()
     material.onBeforeCompile = (shader) => {
       shader.uniforms.mist = { value: base }
-      shader.uniforms.connectionMist=connectionMist
-      shader.uniforms.connectionTint=connectionTint
       shader.vertexShader = shader.vertexShader.replace(
         '#include <color_vertex>',
         `
@@ -124,10 +122,9 @@ export function skyline(scene, game, fog, flame) {
         vColor.xyz*=.8+.2*abs(normal.x)+.12*normal.y;
         float fogAmount=(1.-smoothstep(4.,52.,world.y))*.8;
         vColor.xyz=mix(vColor.xyz,mist,fogAmount);
-        vColor.xyz=mix(vColor.xyz,connectionTint,connectionMist);
       `,
       )
-      shader.vertexShader = 'uniform vec3 mist,connectionTint; uniform float connectionMist;\n' + shader.vertexShader
+      shader.vertexShader = 'uniform vec3 mist;\n' + shader.vertexShader
     }
     const mesh = new T.InstancedMesh(geometry, material, pieces.length)
     mesh.name = 'Cidadela'
@@ -136,9 +133,9 @@ export function skyline(scene, game, fog, flame) {
       mesh.setColorAt(index, color)
     })
     scene.add(mesh)
+    // Keep the horizon cull for the fully opaque bridge/cinematic envelope.
     registerAtmosphereHorizon(scene,mesh)
   }
-  return {mist(weight,tint){connectionMist.value=weight;connectionTint.value.copy(tint)}}
 }
 
 // Flame sheets face the eye and share one material and clock across all fires.

@@ -69,6 +69,7 @@ try {
   assert.ok(state[1] > 1, 'Sem fala dinâmica')
   await checkGL(page, 'view', 'Cena e nome')
   await checkSceneAtmosphere(page,'#world','divina-weather')
+  assert.deepEqual(await page.evaluate(()=>{const city=[];lab.view.scene.traverse(o=>{if(o.name==='Cidadela')city.push(o.material.fog)});return city}),[true,true],'distant citadel uses world optical fog')
   console.log('Cena e nome sintetizado', state)
   assert.equal(await page.evaluate(() => lab.audio.current.buffer.sampleRate), 22050)
   const checkLook = async () =>
