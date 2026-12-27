@@ -53,11 +53,31 @@ try {
   await page.locator('#name').fill('Lívia')
   await page.evaluate(() => (lab.settings.quality = 0))
   await page.locator('#origin').selectOption('pull')
+  // The sight-cone fixture below requires an actual dry, clear approach to
+  // the native reinforcement. Random campaigns can spawn near a lake with
+  // no dry candidate (seed 1947673426). Supply exactly one deterministic
+  // native seed request for the UI's normal new-campaign path; restore the
+  // original Crypto method immediately, and keep save/reopen verification.
+  await page.evaluate(seed=>{
+    const own=Object.getOwnPropertyDescriptor(crypto,'getRandomValues')
+    const original=crypto.getRandomValues
+    Object.defineProperty(crypto,'getRandomValues',{configurable:true,writable:true,value:function(array){
+      const result=original.call(this,array)
+      if(array instanceof Uint32Array&&array.length===1){
+        array[0]=seed
+        if(own)Object.defineProperty(crypto,'getRandomValues',own)
+        else delete crypto.getRandomValues
+        window.__campaignFixtureSeedConsumed=true
+      }
+      return result
+    }})
+  },42)
   await click('Iniciar campanha')
   phase='recorded voice'
   await wait(() => lab.audio.played.recorded > 0 && document.querySelector('#loading').hidden)
   await key('Space')
   await playing()
+  assert.deepEqual(await page.evaluate(()=>[lab.game.seed,window.__campaignFixtureSeedConsumed]),[42,true],'native UI campaign fixture seed')
   assert.equal(await page.evaluate(() => lab.settings.postprocessing && lab.view.display.postprocessing),true,'HDR is enabled at the first actual game scene')
   phase='dynamic voice'
   try {
@@ -184,11 +204,14 @@ try {
     // sight-cone spot. Never set its awake flag or bypass the AI. This mirrors
     // the earlier test placement at the objective, and tests the new range.
     let near=null
+    const candidates={sight:0,dry:0,free:0}
     for(const d of [2.35,2.55,2.15,1.85,1.5])for(const offset of [0,.25,-.25,.5,-.5,.75,-.75,1,-1,1.25,-1.25]){
       const yaw=enemy.yaw+offset,spot={x:enemy.x+Math.sin(yaw)*d,z:enemy.z-Math.cos(yaw)*d}
-      if(!near&&g.canSee(enemy,spot)&&!g.obstructed(spot,spot,g.p.r)&&g.field.depth(spot.x,spot.z)<.08)near=spot
+      const sight=g.canSee(enemy,spot),free=!g.obstructed(spot,spot,g.p.r),dry=g.field.depth(spot.x,spot.z)<.08
+      candidates.sight+=Number(sight);candidates.free+=Number(free);candidates.dry+=Number(dry)
+      if(!near&&sight&&free&&dry)near=spot
     }
-    if(!near)throw Error('No clear nearby sight-cone fixture position')
+    if(!near)throw Error('No clear nearby sight-cone fixture position '+JSON.stringify({seed:g.seed,enemy:[enemy.x,enemy.z,enemy.yaw],candidates}))
     Object.assign(g.p,{...near,y:0,vy:0,support:0,grounded:true,vx:0,vz:0})
     for(let i=0;i<35;i++)g.tick(1/60)
     g.p.yaw = Math.atan2(enemy.x - g.p.x, g.p.z - enemy.z)
@@ -212,6 +235,10 @@ try {
   )
   await key('Space')
   await playing()
+  assert.equal(await page.evaluate(() => {
+    const {game,view}=lab
+    return view.cast.pool.get(game.p)===view.cast.hero && game.friends.every((f,i)=>view.cast.pool.get(f)===view.cast.friends[i])
+  }),true,'retry restored resident player and friend leases')
   await checkGL(page, 'view', 'Reforços')
   console.log('Reforços visíveis, etapas salvas e cena reutilizada após derrota')
   assert.equal(await page.locator('#spells .ability:visible').count(), 2)
