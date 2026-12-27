@@ -92,8 +92,8 @@ export class View {
       this.builtField === g.field &&
       this.builtQuality === this.settings.quality
     ) {
-      this.cast.hero.actor = g.p
-      this.cast.friends.forEach((s, i) => (s.actor = g.friends[i]))
+      this.cast.pool.rebind(this.cast.hero, g.p)
+      this.cast.friends.forEach((slot, i) => this.cast.pool.rebind(slot, g.friends[i]))
       this.magic.reset()
       this.follow.reset()
       return

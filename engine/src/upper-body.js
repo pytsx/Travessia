@@ -74,6 +74,7 @@ export function upperBody(bones) {
     bone.quaternion.premultiply(parent.copy(rotation).multiply(delta).multiply(rotation.invert()))
   }
   return {
+    reset() {yaw=pitch=chest=nod=0},
     restore() {
       if (saved) for (const { bone, value } of pose) bone.quaternion.copy(value)
     },

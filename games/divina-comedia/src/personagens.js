@@ -274,6 +274,7 @@ function humanoid(a, root, m, region) {
     cloth.computeVertexNormals()
   }
   animate.viewmodel = viewmodel
+  animate.reset=()=>{last=0;flow=0;run.reset?.()}
   return animate
 }
 // Native original humanoid creature, shared by the four selected archetypes.
@@ -311,6 +312,7 @@ function creatureModel(a,parent,m,field) {
     if(m.hp<=0){native.reset();rig.root.rotation.x=Math.PI*.49;rig.root.position.y=.12;return}
     if(frame)presentation.sample(frame,{dt,speed:Math.max(0,m.moving||0),distance:m.postureDistance||0})
   }
+  animate.reset=()=>{upright.reset();native.reset();last=0;lastId=null;lastState=null;wasRise=false;entered=0}
   animate.dispose=()=>presentation.dispose()
   return animate
 }
@@ -388,5 +390,6 @@ export function model(scene, a, m, i) {
   }
   run.viewmodel = animate.viewmodel
   run.dispose = animate.dispose
+  run.reset=()=>{root.visible=true;body.userData.ready=false;animate.reset?.()}
   return run
 }
