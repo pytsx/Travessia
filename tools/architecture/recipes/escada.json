@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "seed": 46,
+  "palette": { "stone": "#9fa9aa", "wood": "#bc7144", "metal": "#21454c" },
+  "elements": [
+    {
+      "id": "lance",
+      "kind": "stairs",
+      "size": [3.6, 2.76, 2.4],
+      "at": [0, 0, 0],
+      "count": 10,
+      "railHeight": 0.96
+    },
+    {
+      "id": "patamar",
+      "kind": "floor",
+      "size": [1.7, 0.26, 2.4],
+      "join": { "to": "lance", "face": "end", "via": "start" },
+      "count": 4,
+      "bind": { "stone": "wood" }
+    },
+    {
+      "id": "pilar-a0",
+      "kind": "column",
+      "size": [0.31, 1.54, 0.32],
+      "at": [2.09, 0, -1],
+      "trim": true
+    },
+    {
+      "id": "pilar-a1",
+      "kind": "column",
+      "size": [0.31, 1.54, 0.32],
+      "at": [3.21, 0, -1],
+      "trim": true
+    },
+    {
+      "id": "guarda-a",
+      "kind": "fence",
+      "size": [1.57, 0.96, 0.1],
+      "join": { "to": "patamar", "face": "top", "via": "bottom", "offset": [-0.065, 0, -1.14] },
+      "count": 3
+    },
+    {
+      "id": "pilar-b0",
+      "kind": "column",
+      "size": [0.31, 1.54, 0.32],
+      "at": [2.09, 0, 1],
+      "trim": true
+    },
+    {
+      "id": "pilar-b1",
+      "kind": "column",
+      "size": [0.31, 1.54, 0.32],
+      "at": [3.21, 0, 1],
+      "trim": true
+    },
+    {
+      "id": "guarda-b",
+      "kind": "fence",
+      "size": [1.57, 0.96, 0.1],
+      "join": { "to": "patamar", "face": "top", "via": "bottom", "offset": [-0.065, 0, 1.14] },
+      "count": 3
+    },
+    {
+      "id": "fundo",
+      "kind": "fence",
+      "size": [2.38, 0.96, 0.12],
+      "join": { "to": "patamar", "face": "top", "via": "bottom", "offset": [0.78, 0, 0] },
+      "turn": 1,
+      "count": 4
+    }
+  ]
+}
