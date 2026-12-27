@@ -3,6 +3,7 @@
   "version": "1.9.0",
   "exports": {
     ".": "./src/index.js",
+    "./actions": "./src/actions/public.js",
     "./assets": "./src/assets.js",
     "./architecture": "./src/architecture.js",
     "./facial": "./src/facial.js",
