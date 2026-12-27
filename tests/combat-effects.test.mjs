@@ -112,3 +112,43 @@ test('data-driven impact preserves damage but gates bounded recoil on actual non
   const unknown=structuredClone(definition);unknown.actions.contact.commands[1].profile='not-there'
   assert.throws(()=>validateCombatEffects(unknown),/impact after damage/)
 })
+
+test('native impulse contact uses signed bounded parameters and a shared envelope without health ports',()=>{
+  const spec={statuses:[],resources:[],combinations:{},actions:{
+    collision:{window:[.1,.5],commands:[{op:'physical-impulse',x:{param:'x'},z:{param:'z'},maxMagnitude:30}]}
+  }}
+  const calls=[],events=[],contacts=[],source={id:1},target={id:2,dynamic:true},wall={id:3}
+  assert.throws(()=>combatEffects(spec,{}),/host ports/)
+  const fx=combatEffects(spec,{
+    physicalImpulse:(actor,x,z,context,contact)=>{
+      calls.push({actor,x,z,contact,context})
+      return actor.dynamic===true
+    },
+    event:e=>events.push(e),
+    onContact:(contact,context)=>contacts.push({contact,context})
+  })
+  const action=fx.begin('collision',1,source),context={point:{x:3,y:.5,z:2}}
+  assert.equal(action.hit(target,1.05,{x:-4,z:3},context),false)
+  assert.throws(()=>action.hit(target,1.1,{x:Infinity,z:2},context),/numeric parameter/)
+  assert.throws(()=>action.hit(target,1.1,{x:30,z:30},context),/magnitude/)
+  assert.equal(calls.length,0);assert.equal(contacts.length,0)
+  assert.equal(action.hit(target,1.1,{x:-4,z:3},context),true)
+  assert.equal(action.hit(target,1.2,{x:-4,z:3},context),false)
+  assert.equal(action.hit(wall,1.3,{x:-4,z:3},context),true)
+  assert.equal(action.hit({},1.51,{x:1,z:0},context),false)
+  assert.equal(calls.length,2);assert.equal(contacts.length,2)
+  assert.deepEqual({x:calls[0].x,z:calls[0].z},{x:-4,z:3})
+  assert.equal(events[0].type,'effect');assert.equal(events[1].type,'resisted')
+  for(let i=0;i<2;i++){
+    const c=contacts[i].contact
+    assert(Object.isFrozen(c));assert.equal(c.type,'contact');assert.equal(c.action,'collision')
+    assert.equal(c.source,source);assert.equal(c.target,calls[i].actor)
+    assert.equal(c,calls[i].contact);assert.equal(c,events[i].contact)
+    assert.equal(contacts[i].context,context)
+  }
+  assert.equal(contacts[0].contact.actionId,contacts[1].contact.actionId)
+  assert.equal(Object.hasOwn(target,'hp'),false)
+  const malformed=structuredClone(spec)
+  malformed.actions.collision.commands[0].maxMagnitude=Infinity
+  assert.throws(()=>validateCombatEffects(malformed),/physical-impulse/)
+})
