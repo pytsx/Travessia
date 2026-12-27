@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       full_suite:
-        description: "Validar também Aurora, Titanic e Studio (suíte completa)"
+        description: "Validar também Titanic e Studio (suíte completa)"
         type: boolean
         default: false
 permissions:
@@ -15,7 +15,7 @@ jobs:
   windows:
     name: Windows · três jogos e Studio offline
     runs-on: windows-latest
-    # Keep the existing check name and time budget. The full suite remains
+    # Keep the legacy check name for branch protection, and the time budget. The full suite remains
     # available on explicit workflow_dispatch; assertions/timeouts unchanged.
     timeout-minutes: 25
     steps:
@@ -37,10 +37,10 @@ jobs:
         run: |
           $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
           npm run e2e:divina
-      - name: Suíte completa — testes dos três jogos e motor
+      - name: Suíte completa — testes dos dois jogos e motor
         if: ${{ inputs.full_suite == true }}
         run: npm test
-      - name: Suíte completa — build dos três jogos e Studio
+      - name: Suíte completa — build dos dois jogos e Studio
         if: ${{ inputs.full_suite == true }}
         run: npm run build
       - name: Suíte completa — Chrome local do Windows

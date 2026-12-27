@@ -9,17 +9,17 @@ import { characterController } from '@travessia/engine/character-controller'
 import { routePlanner } from '@travessia/engine/navigation'
 import { scene } from '@travessia/engine/scene'
 import { recorder } from '../engine/src/diagnostics.js'
-import { gameSpec as city } from '../games/aurora/game.js'
 import { gameSpec as ocean } from '../games/titanic/game.js'
 import { gameSpec as forest } from '../games/divina-comedia/game.js'
-import { schema } from '../games/aurora/schema.js'
+import { schema as forestSchema } from '../games/divina-comedia/schema.js'
+import { schema as oceanSchema } from '../games/titanic/schema.js'
 import { blank, makeWorld, simulate, validate } from '../studio/world.js'
 
 const terrain = { generator: 'terrain', seed: 412, size: [16, 10], resolution: 32,
   biome: 'park', weather: 'clear', hour: 13 }
 
 test('Contratos são JSON imutável, com validação antes de iniciar a simulação', () => {
-  for (const spec of [city, ocean, forest]) {
+  for (const spec of [ocean, forest]) {
     assert.deepEqual(defineGame(JSON.parse(JSON.stringify(spec))), spec)
     assert.ok(Object.isFrozen(spec.character) && Object.isFrozen(spec.world.size))
     assert.equal(spawnCharacter(spec).r, spec.character.radius)
@@ -27,18 +27,18 @@ test('Contratos são JSON imutável, com validação antes de iniciar a simulaç
   for (const invalid of [
     { apiVersion: 0 }, { actions: ['swim'] }, { actions: ['walk', 'walk'] },
     { quests: [{ id: 'start', next: 'lost' }] }, { assets: {} }, { budgets: { voices: -1 } },
-    { character: { ...city.character, height: 0.5 } },
-    { camera: { ...city.camera, fov: 205 } },
+    { character: { ...forest.character, height: 0.5 } },
+    { camera: { ...forest.camera, fov: 205 } },
     { world: { ...terrain, structures: [{ asset: 'courier', x: 0, z: 0 }] } },
     { world: { ...terrain, water: { components: [], current: ['a', 1] } } },
-  ]) assert.throws(() => defineGame({ ...city, ...invalid }))
+  ]) assert.throws(() => defineGame({ ...forest, ...invalid }))
   const pilot = { apiVersion: 1, step() {} }, rescue = { apiVersion: 1, step() {} }
   assert.deepEqual(gameSystems(ocean, { rescue, pilot }), [pilot, rescue])
   assert.throws(() => gameSystems(ocean, { pilot }), /rescue/)
   assert.throws(() => gameSystems(ocean, { pilot, rescue: { ...rescue, apiVersion: 2 } }), /rescue/)
   const cyclic = {}
   cyclic.ref = cyclic
-  assert.throws(() => defineGame({ ...city, rules: cyclic }), /rules/)
+  assert.throws(() => defineGame({ ...forest, rules: cyclic }), /rules/)
   assert.throws(() => objectives(ocean, { rescue: () => true }), /dock/)
   const next = objectives(ocean, { rescue: n => n === 9, dock: () => true })
   assert.equal(next('rescue', 8), 'rescue')
@@ -48,7 +48,6 @@ test('Contratos são JSON imutável, com validação antes de iniciar a simulaç
 
 test('Divina opts into existing HDR by default; other games retain their existing default', () => {
   assert.equal(forest.visuals.postprocessing,true)
-  assert.equal(city.visuals.postprocessing,undefined)
   assert.equal(ocean.visuals.postprocessing,undefined)
   assert.throws(()=>defineGame({...forest,visuals:{...forest.visuals,postprocessing:'true'}}),/visuals/)
   assert.equal(defineGame({...forest,visuals:{...forest.visuals,postprocessing:false}}).visuals.postprocessing,false)
@@ -140,12 +139,20 @@ test('Rotas limitam consultas por passo, invalidam destino móvel e toleram seto
   assert.equal(planner.stats.fallbacks, 1)
 })
 
-test('Studio valida o mapa urbano e mantém compatibilidade com documentos sem modelo', () => {
-  const edited = schema.initial()
-  const load = scene(schema).load
-  assert.deepEqual(load(edited), edited)
-  Object.assign(edited.entities[0], { x: 40, z: -40 })
-  assert.throws(() => load(edited), /rua/)
+test('Studio valida ambos os jogos e mantém compatibilidade com documentos sem modelo', () => {
+  for (const schema of [forestSchema, oceanSchema]) {
+    const edited = schema.initial()
+    const load = scene(schema).load
+    assert.deepEqual(load(edited), edited)
+    edited.entities[0].x = schema.x + 1
+    assert.throws(() => load(edited), /fora/i)
+  }
+  const forestDoc = forestSchema.initial()
+  Object.assign(forestDoc.entities[0], { x: 0, z: 43 })
+  assert.throws(() => scene(forestSchema).load(forestDoc), /Libere a entrada/)
+  const oceanDoc = oceanSchema.initial()
+  oceanDoc.entities.splice(1, 1)
+  assert.throws(() => scene(oceanSchema).load(oceanDoc), /Preserve as nove pessoas/)
   assert.doesNotThrow(() => validate(blank()))
   assert.throws(() => validate({ ...blank(), model: 'unknown' }))
 })

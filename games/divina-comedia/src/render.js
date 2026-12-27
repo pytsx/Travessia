@@ -1,4 +1,5 @@
-import { monitor, sweepCamera } from '@travessia/engine'
+import { monitor, sweepCamera, createCameraChargeTension } from '@travessia/engine'
+import {chargeCameraProfiles,chargeCameraState} from './charge-camera.js'
 import { Display, followCamera, createCameraGait, withAtmosphereVisibility, enableLayeredAtmosphere } from '@travessia/engine/graphics'
 import { gameSpec } from '../game.js'
 import { isDamageImpact } from './player-impact.js'
@@ -70,6 +71,9 @@ export class View {
     // query opt-outs disable cosmetics only; accepted hits still disturb aim.
     this.directionalImpact = new URLSearchParams(globalThis.location?.search).get('cameraImpact') !== '0'
     this.playerImpact = createPlayerCameraImpact()
+    this.chargeTension=createCameraChargeTension(chargeCameraProfiles)
+    // Test A/B only; production follows existing reduced-motion setting.
+    this.chargeCameraEnabled=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('cameraCharge')==='0')
     this.cinematicGait = new URLSearchParams(globalThis.location?.search).get('cameraWalk') !== '0'
     this.cameraGait = createCameraGait({walkSpeed:gameSpec.rules.walk,runSpeed:gameSpec.rules.sprint})
     this.resize()
@@ -80,6 +84,7 @@ export class View {
   build(g, deferred = false) {
     this.endRankVignette()
     this.playerImpact.reset()
+    this.chargeTension.reset()
     this.cameraGait.reset()
     // A retry keeps the world, shaders, terrain and actor pools resident.
     if (
@@ -169,6 +174,8 @@ export class View {
     const effective=g.effectiveAim?.()??{yaw:p.yaw,pitch:p.pitch,roll:0}
     const impact=this.playerImpact.update(dt,
       !film?g.hitFocus?.sample():null,effective,this.settings.motion&&this.directionalImpact)
+    const tension=this.chargeTension.update(dt,chargeCameraState(g,events,
+      this.chargeCameraEnabled&&!film&&this.settings.motion&&this.directionalImpact))
     if (film) {
       this.cameraGait.reset()
       const k = smooth(clamp(film.progress, 0, 1))
@@ -214,7 +221,7 @@ export class View {
         elevation: (0.59 - 0.37 * rig.zoom) * shoulder,
         distance: rig.distance(p.moving, gameSpec.camera.distance), aimDistance: 10,
         forward: rig.eyeOffset(pitch, p.moving, dt), motion: this.settings.motion, impact: this.directionalImpact||impact.aimLock ? impact : undefined,
-        obstacles: g.obstacles, height: g.field.cameraHeight,
+        tension,obstacles: g.obstacles, height: g.field.cameraHeight,
       })
       return
     }
@@ -237,6 +244,7 @@ export class View {
   beginRankVignette(){
     this.endRankVignette()
     this.playerImpact.reset()
+    this.chargeTension.reset()
     this.cameraGait.reset()
     this.game.playerImpacts?.splice(0)
     // The gameplay camera is never moved or toggled. Every preview renders

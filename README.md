@@ -1,14 +1,12 @@
 # Travessia
 
-Motor 3D para navegador e três aplicações independentes. O motor fornece corpos, rostos, movimentos, céu, cascos e água. Cada HTML incorpora a base que utiliza e os recursos próprios do jogo. Depois do build, abra o arquivo no Chrome ou Edge com WebGL 2, inclusive offline.
+Motor 3D para navegador e dois jogos independentes e Studio. O motor fornece corpos, rostos, movimentos, céu, cascos e água. Cada HTML incorpora a base que utiliza e os recursos próprios do jogo. Depois do build, abra o arquivo no Chrome ou Edge com WebGL 2, inclusive offline.
 
 | Jogo | Proposta | Arquivo |
 | --- | --- | --- |
 | [Divina Comédia](games/divina-comedia/) | Oito capítulos de fantasia, exploração, combate e vozes locais | `dist/index.html` |
 | [Titanic](games/titanic/) | Navegação e resgate em primeira ou terceira pessoa | `dist/titanic.html` |
-| [Aurora](games/aurora/) | Cidade de 1 km², entregas, perseguições, resgates e teste de carga | `dist/aurora.html` |
 
-Em **Aurora**, entre no carro laranja com **E** e siga o ponto amarelo. **1, 2 e 3** alternam entre 20, 100 e 500 pedestres. Consulte os [controles e o ensaio de desempenho](games/aurora/README.md). O [piloto Recast/Detour](engine/NAVIGATION.md) orienta até seis pedestres centrais sem substituir suas colisões Rapier.
 
 Em **Divina Comédia**, escolha um dom para começar. Use **U** para conferir as habilidades disponíveis e gastar memórias. O [roteiro](games/divina-comedia/docs/campanha.md) descreve as oito provas.
 
@@ -20,7 +18,7 @@ O [mapa de jogabilidade](engine/controle-do-jogador.md) detalha o contrato do mo
 
 ### Travessia Studio
 
-O build completo inclui o [Travessia Studio](studio/README.md) em `dist/studio.html`. O laboratório 3D começa em um plano vazio. Use o mod menu para inserir e transformar assets, testar colisões e projéteis ou gerar terreno por semente. Use **Jogar no mundo** para controlar o jogador no laboratório. Em **Cenas dos jogos**, abra o jogo ao lado do inspetor, edite qualquer capítulo da Divina Comédia e exporte a campanha completa. O editor também abre e exporta cenas do Titanic e de Aurora.
+O build completo inclui o [Travessia Studio](studio/README.md) em `dist/studio.html`. O laboratório 3D começa em um plano vazio. Use o mod menu para inserir e transformar assets, testar colisões e projéteis ou gerar terreno por semente. Use **Jogar no mundo** para controlar o jogador no laboratório. Em **Cenas dos jogos**, abra o jogo ao lado do inspetor, edite qualquer capítulo da Divina Comédia e exporte a campanha completa. O editor também abre e exporta cenas do Titanic.
 
 ### Novos comandos da Travessia 1.7
 
@@ -70,7 +68,7 @@ A [API do motor](engine/README.md) define o ciclo de vida, a física e a apresen
 | Embarcações | Geometria de casco, contato com corpos e resposta às ondas | Navios, carga, resgates e pilotagem |
 | Conteúdo | [Biblioteca comum](engine/assets/) e [licenças](engine/licenses/) | História, áudio, salvamento e condições de vitória |
 
-Divina Comédia, Titanic e Aurora usam o [contrato de jogo v1](engine/README.md#contrato-de-jogo). O pacote [humans](engine/src/humans.js) fornece o mesmo esqueleto para um peregrino armado e uma pessoa nadando de colete. Os jogos continuam independentes.
+Divina Comédia e Titanic usam o [contrato de jogo v1](engine/README.md#contrato-de-jogo). O pacote [humans](engine/src/humans.js) fornece o mesmo esqueleto para um peregrino armado e uma pessoa nadando de colete. Os jogos continuam independentes.
 
 Uma mudança no shader de [água](engine/src/water.js) chega aos dois jogos ao recompilá-los. O rio recebe uma malha curva com profundidade variável. O oceano recebe uma malha plana e quatro componentes de onda. As águas congeladas mantêm a superfície imóvel. Os HTMLs distribuídos anteriormente permanecem independentes e precisam ser substituídos para receber atualizações.
 
@@ -105,11 +103,11 @@ $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.
 npm run e2e:divina
 ```
 
-Aurora, Titanic e Studio **continuam no repositório, sem mudança de código**.
+Titanic e Studio **continuam no repositório**.
 Para validar tudo no GitHub, abra **Actions → Travessia → Run workflow**
 e marque `full_suite`. Essa opção executa os mesmos `npm test`,
 `npm run build` e `npm run e2e` anteriores, incluindo os testes de navegador
-dos três jogos e Studio, e mantém os artefatos Divina-Comedia e Titanic.
+dos dois jogos e Studio, e mantém os artefatos Divina-Comedia e Titanic.
 Sem a opção, o disparo manual usa a suíte focada. Os comandos completos
 acima continuam disponíveis localmente. Nenhuma asserção foi relaxada.
 
@@ -162,7 +160,7 @@ Acrescente `--move` depois de `both`, `eden` ou `titanic` para repetir a mediç�
 
 ### Diagnóstico por partida
 
-Nos três jogos, pressione F9 durante a partida ou use **Exportar diagnóstico** na pausa ou na tela de resultado. O JSON é gerado localmente. Uma partida nova inicia uma coleta independente. Com `?fps=1`, F8 zera a coleta e o painel exibe a maior parcela medida no pior intervalo. Exporte antes de reiniciar ou fechar a aba.
+Nos dois jogos, pressione F9 durante a partida ou use **Exportar diagnóstico** na pausa ou na tela de resultado. O JSON é gerado localmente. Uma partida nova inicia uma coleta independente. Com `?fps=1`, F8 zera a coleta e o painel exibe a maior parcela medida no pior intervalo. Exporte antes de reiniciar ou fechar a aba.
 
 - `totalsMs` acumula os tempos por sistema durante o jogo ativo. `stalls` contém os últimos 8.192 intervalos acima de 1000/30 ms, em ordem cronológica. `dropped` conta registros substituídos. O pior intervalo permanece em `worst`.
 - `systemsMs` distribui o tempo do callback entre as etapas instrumentadas. Os passos de simulação repetidos no mesmo quadro são somados. `events` registra contexto como chuva, população, reflexo, sombras, carga de desenho e mudança de escala. `unfinished` indica um callback sem intervalo seguinte na hora da exportação.

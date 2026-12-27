@@ -7,6 +7,7 @@ export * from './climate.js'
 export * from './look.js'
 export * from './player.js'
 export { createCameraImpact } from './camera-impact.js'
+export { createCameraTension, createCameraChargeTension } from './camera-tension.js'
 export * from './gamepad.js'
 export * from './contacts.js'
 export * from './awareness.js'
@@ -34,5 +35,7 @@ export * from './periodic-effects.js'
 export {createQuadrupedPresentation,quadrupedGait,extendedCreatureProfile} from "./quadruped-presentation.js"
 export {proportionHumanoid,creatureArmProportion} from "./humanoid-proportion.js"
 export {createQuadrupedRisePresentation} from "./quadruped-rise-presentation.js"
+
+export { defineInteractionActions, worldInteractions } from './world-interaction.js'
 
 export * from './agent-brain.js'

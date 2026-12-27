@@ -71,6 +71,7 @@ export async function laboratory(published) {
     $('exit-player').hidden = true
     $('player-position').hidden = true
     $('player-motion').hidden=true
+    $('player-interaction').hidden=true
     setRunning(false)
     $('command').hidden = false
     $('menu').hidden = false
@@ -90,16 +91,17 @@ export async function laboratory(published) {
       pending = undefined
       view.beginPlayer(field, $('mannequin').value)
       const profileId=doc.movementProfile??defaultMovementProfile
-      player.enter(sim.colliders(),field,profileId)
+      player.enter(sim,field,profileId)
       setRunning(true)
       $('tools').hidden = true
       $('exit-player').hidden = false
       $('player-position').hidden = false
       $('player-motion').hidden=false
+      $('player-interaction').hidden=false
       $('command').hidden = true
       $('menu').hidden = true
       $('controls').textContent =
-        'WASD move · Shift corre · '+(movementProfile(profileId).dash?'Toque duplo WASD esquiva · ':'')+'Espaço pula · V troca a câmera · Clique para capturar o mouse e disparar · Esc edita'
+        'WASD move · Shift corre · '+(movementProfile(profileId).dash?'Toque duplo WASD esquiva · ':'')+'Espaço pula · E interage · V troca a câmera · Clique para capturar o mouse e disparar · Esc edita'
       status('Controle o jogador da Travessia dentro deste mundo.')
     } catch (error) {
       status(error.message, true)
@@ -287,6 +289,14 @@ export async function laboratory(published) {
       output.value=names[mode]+' · '+body.moving.toFixed(1)+' m/s'
       // Diagnostics are measured native capsule state, not desired velocity.
       Object.assign(output.dataset,{mode,speed:String(body.moving),tick:String(Math.round(time/dt)),x:String(body.x),z:String(body.z),dashCount:String(dashCount),dashX:String(lastDash?.x??0),dashZ:String(lastDash?.z??0),dashSteps:String(lastDash?.steps??0)})
+      const interaction=player.interaction, hint=$('player-interaction')
+      hint.value=interaction.active
+        ? (interaction.active.committed ? 'Objeto empurrado' : 'Empurrando')+' · #'+interaction.active.targetId
+        : interaction.target!=null ? 'E · Empurrar objeto #'+interaction.target : 'Nenhuma interação ao alcance'
+      // Native diagnostics report the actual body position, never intended motion.
+      Object.assign(hint.dataset,{target:String(interaction.target??''),committed:String(interaction.committed),
+        cancelled:String(interaction.cancelled),lastTarget:String(interaction.lastTarget??''),
+        x:String(interaction.position?.x??''),z:String(interaction.position?.z??'')})
     }
     view.draw(sim, time, player.body)
     frame = requestAnimationFrame(tick)

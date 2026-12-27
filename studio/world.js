@@ -217,6 +217,38 @@ export function simulate(doc, { field, foundations }, assets) {
       live()
       if (bodies.get(id)?.dynamic) physics.impulse(id, x * 0.45, z * 0.45)
     },
+    // Read current native body positions; authored transforms are unchanged.
+    interactionTargets(source, range = Infinity) {
+      live()
+      const targets = []
+      for (const item of bodies.values()) {
+        if (!item.dynamic || !item.entity.solid) continue
+        const at = position(item)
+        // Cheap conservative broadphase, engine still resolves exact range,
+        // angle, vertical reach, authority and LOS on each request/marker.
+        if (source && (Math.abs(at.x-source.x)>range || Math.abs(at.z-source.z)>range)) continue
+        targets.push({ id: item.entity.id, actionId: 'push', position: { ...at, y: at.y + item.height / 2 } })
+      }
+      return targets
+    },
+    interactionPosition(id) {
+      live()
+      const item = bodies.get(id)
+      return item ? position(item) : null
+    },
+    canPush(id) {
+      live()
+      return !!bodies.get(id)?.dynamic && physics.supported(id)
+    },
+    contextualPush(id, source) {
+      live()
+      const item = bodies.get(id)
+      if (!item?.dynamic || !physics.supported(id) || !source ||
+          ![source.x, source.z].every(Number.isFinite)) return false
+      const at = position(item), dx = at.x - source.x, dz = at.z - source.z
+      const length = Math.hypot(dx, dz)
+      return length > 1e-6 && physics.impulse(id, dx / length * 3, dz / length * 3)
+    },
     get stats() { return { hits, contacts, lastHit } },
     impulse(id, x = 6, z = 0) {
       live()

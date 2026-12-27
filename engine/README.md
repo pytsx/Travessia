@@ -8,14 +8,14 @@ A simulação é exportada por `@travessia/engine`. Os subcaminhos públicos inc
 
 ## Contrato de jogo
 
-Cada aplicação exporta `gameSpec = defineGame(dados)` em `games/<id>/game.js`. Os manifestos de [Aurora](../games/aurora/game.js), [Titanic](../games/titanic/game.js) e [Divina Comédia](../games/divina-comedia/game.js) são exemplos executáveis. Os dados são clonados, validados e congelados. O build verifica a versão, o ID da pasta e a inclusão do manifesto no pacote principal. O editor compartilha os schemas de cena com o runtime. Eles validam os dados editáveis antes de aplicar as alterações.
+Cada aplicação exporta `gameSpec = defineGame(dados)` em `games/<id>/game.js`. Os manifestos de [Titanic](../games/titanic/game.js) e [Divina Comédia](../games/divina-comedia/game.js) são exemplos executáveis. Os dados são clonados, validados e congelados. O build verifica a versão, o ID da pasta e a inclusão do manifesto no pacote principal. O editor compartilha os schemas de cena com o runtime. Eles validam os dados editáveis antes de aplicar as alterações.
 
 - `apiVersion` vale 1. `systems` lista os módulos na ordem de execução. `gameSystems(gameSpec, registro)` resolve cada ID para um objeto local com `apiVersion`, `step(dt, world)` e `dispose()` opcional. Uma atualização recebe 1/60 s e pode interromper a sequência ao retornar falso. O registro pertence à aplicação. O JSON de uma cena contém apenas dados.
 - `world` declara gerador, dimensões totais em metros, seed inteira de 32 bits, bioma, hora solar e clima. `generateWorld` produz uma grade para `terrain`, com camadas de relevo, distritos ou vale fluvial. `scene` aceita uma função de altura autoral e dispensa a grade visual. `variants` guarda sobreposições de configuração do mundo. O contrato valida cada combinação com o mundo base.
 - `paths` reserva faixas livres de vegetação. `structures` posiciona assets e `vegetation.count` limita as tentativas de plantio. `placePrefabs(world, spec.assets, sources)` usa modelos Three ou buffers empacotados, agrupa malhas estáticas compatíveis e devolve raiz, colisores e atualização de animação. O jogo escolhe a arte e fornece os arquivos.
 - `character` seleciona corpo, roupa, perfil de movimento, cápsula, degrau, gravidade e velocidade de salto. `proportions` aceita fatores visuais positivos de largura, altura e profundidade (`width`, `height`, `depth`). Configure a cápsula e a altura dos olhos de acordo com a silhueta. `actions` usa nomes do catálogo licenciado. `abilities`, `quests` e `rules` carregam parâmetros das mecânicas. `objectives` chama o predicado associado ao objetivo e retorna o ID seguinte, o atual ou `null` no fim.
 - Após `await prepareCharacters()`, use `characterController(spec, field)` para cápsulas, `rigidWorld(field)` para corpos e sensores ou `planarWorld(obstacles, bounds)` para cargas em uma superfície móvel. Os três usam Rapier. Cada mundo possui seus recursos e deve ser liberado com `dispose()`. Para gatilhos estáticos, marque `sensor: true` e receba `{sensor, body, entered}` em `step(onTrigger)`. `force(id, x, y, z)` aplica a força em newtons por um passo fixo.
-- `camera` e `visuals` alimentam `followCamera`, `Display.forGame` e `sceneLighting`. `budgets` limita vozes e partículas. Para NPCs, combine percepção e desvio local com `routePlanner` e `advanceAgent` de `/navigation`. O Recast pode ficar restrito a uma região navegável, como ocorre no centro de Aurora.
+- `camera` e `visuals` alimentam `followCamera`, `Display.forGame` e `sceneLighting`. `budgets` limita vozes e partículas. Para NPCs, combine percepção e desvio local com `routePlanner` e `advanceAgent` de `/navigation`. O Recast pode ficar restrito a uma região navegável, quando a aplicação assim decidir.
 
 Crie um módulo de jogo para mecânicas próprias. Quando outro jogo precisar do comportamento, extraia a parte comum para o motor e mantenha as opções de conteúdo em cada manifesto. O build bloqueia dependências entre jogos, imports diretos de Rapier e Recast e a construção direta dos principais componentes de esqueleto, câmera e renderizador em fontes dos jogos.
 
@@ -243,7 +243,7 @@ O motor exporta `AbilityBook` e `Channel` de `@travessia/engine`. As definiçõe
 
 ## Iluminação indireta experimental
 
-A opção `?gi=1` ativa sondas locais na Divina Comédia, no Titanic e em Aurora. Para comparar, reabra o mesmo HTML sem esse parâmetro. Consulte [o contrato, as imagens e os limites da validação](gi/README.md).
+A opção `?gi=1` ativa sondas locais na Divina Comédia e no Titanic. Para comparar, reabra o mesmo HTML sem esse parâmetro. Consulte [o contrato, as imagens e os limites da validação](gi/README.md).
 
 ### Prática automática opcional
 
