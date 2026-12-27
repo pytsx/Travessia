@@ -1,5 +1,6 @@
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { studioPlayer } from './player.js'
+import { studioTransition } from './scene-transition.js'
 import { history } from './history.js'
 import { actorSpec, studioSpec, blank, kinds, makeWorld, simulate, validate, defaultMovementProfile, movementProfile } from './world.js'
 import { loadModel, viewport } from './viewport.js'
@@ -65,6 +66,8 @@ export async function laboratory(published) {
     camera: () => view.turnCamera(),
   })
   function leavePlayer() {
+    transition?.dispose();transition=undefined
+    $('player-transition').hidden=true
     player.exit()
     view.endPlayer()
     $('tools').hidden = false
@@ -92,6 +95,12 @@ export async function laboratory(published) {
       view.beginPlayer(field, $('mannequin').value)
       const profileId=doc.movementProfile??defaultMovementProfile
       player.enter(sim,field,profileId)
+      if ($('transition-preview').checked) {
+        transition=studioTransition(doc,view)
+        await transition.start(player.body.z)
+        if(!active||!player.body)return
+        $('player-transition').hidden=false
+      }
       setRunning(true)
       $('tools').hidden = true
       $('exit-player').hidden = false
@@ -104,11 +113,13 @@ export async function laboratory(published) {
         'WASD move · Shift corre · '+(movementProfile(profileId).dash?'Toque duplo WASD esquiva · ':'')+'Espaço pula · E interage · V troca a câmera · Clique para capturar o mouse e disparar · Esc edita'
       status('Controle o jogador da Travessia dentro deste mundo.')
     } catch (error) {
+      if(transition)leavePlayer()
       status(error.message, true)
     } finally {
       setBusy(false)
     }
   }
+  let transition
   let fired = 0,
     fps = 0
   function status(message, error = false) {
@@ -260,6 +271,7 @@ export async function laboratory(published) {
   }
   function step() {
     player.step(dt, sim, field)
+    if(transition&&player.body)transition.update(player.body.z)
     sim.step(dt)
     time += dt
   }
@@ -280,6 +292,13 @@ export async function laboratory(published) {
         const { x, y, z } = player.body
         $('player-position').value =
           'X ' + x.toFixed(2) + ' · Altura ' + y.toFixed(2) + ' · Z ' + z.toFixed(2)
+      }
+      if(transition&&player.body){
+        const diagnostic=typeof __TEST__!=='undefined'&&__TEST__,state=transition.state(diagnostic),output=$('player-transition')
+        output.value=state.failed?'Prévia interrompida · Mundo restaurado':'Segmento '+(state.current==='negative'?'Norte':'Sul')+' · '+state.active.length+' ativos · '+state.shared+' compartilhados'
+        // Read-only resource identity and existing render membership, not
+        // expected positions or a mock transition counter.
+        if(diagnostic)output.dataset.state=JSON.stringify(state)
       }
       metricAt = now + 250
     }
