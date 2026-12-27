@@ -93,3 +93,20 @@ back into combat, look, physics, collision or controls. Divina enables the profi
 Test-only `?cameraSlope=0` is the exact baseline for A/B. The 10m aim reference
 is the existing follow-camera convergence distance, not a promise of universal
 hitpoint for variable-depth targets.
+
+### Travessia Studio · suporte de terreno
+O Play e o HTML publicado do Studio agora encaminham o resultado nativo de
+`characterController.step(...,{onSupport})`, inclusive nas trajetórias de
+esquiva, rio e setores residentes. `createCameraSlope` e `followCamera` são os
+mesmos da Divina; o host não calcula gradiente de altura. A edição orbital e a
+3P não recebem inclinação. A preferência de movimento/redução do sistema
+desativa a apresentação. O getter genérico `presentationDirection` expõe o
+raio exato imediatamente antes da inclinação; o Studio mantém seu disparo
+anterior e projeta a mira pela própria câmera. Não muda posição, entrada,
+colisão, animação, ponto inicial, documento ou exportador.
+A prova nativa em colinas autoradas seed42/amplitude8 mediu 5.09° em repouso
+e pico 20.35° caminhando, com 120 amostras de mira invariantes e corpos A/B
+idênticos. Na costura plana nativa existe ruído preexistente (pico ~0.89°,
+zero após assentamento); o teste verifica limite .02 rad e recuperação,
+sem mudar o KCC. O script `tools/studio-camera-slope-browser.mjs` verifica
+Play real, POV, movimento reduzido e HTML exportado offline.

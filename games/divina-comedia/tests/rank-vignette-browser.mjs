@@ -286,7 +286,17 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     console.log('Evolução real '+id+': '+(third?'3P→1P→3P':'1P→1P')+' · carga/release real, rank 2, mundo congelado, sete quadros WebGL reais OK')
   }catch(error){
     // Retain observed frames on a failing browser without masking its gate.
-    await Promise.race([page.evaluate(()=>Promise.all(window.__rankProof?.writes??[])).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,2000))])
+    // Capture current native state without advancing it, only on failure.
+    // The same 2s diagnostic window includes the existing pending PNG writes.
+    const browserState=await Promise.race([page.evaluate(async()=>{
+      const g=lab.game,r=lab.rankVignette,proof=window.__rankProof
+      const state={time:g?.time,mode:g?.mode,rankQueued:!!lab.rankQueued,
+        preview:r&&{elapsed:r.elapsed,sourceTime:r.sourceTime,done:r.done},
+        captures:proof?.captures.map(c=>({name:c.name,time:c.state.time,frame:c.state.frame?.elapsed??null,rank:c.state.rank,clicks:c.state.clicks})),
+        spells:g?.data.spells,kills:g?.data.kills,third:lab.settings.third}
+      await Promise.all(proof?.writes??[]);return state
+    }).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),2000))])
+    console.error('Rank receipt failure diagnostic '+JSON.stringify({case:prefix,id,receipts:receipts.diagnostics(),browserState}))
     throw error
   }finally{await page.keyboard.up('w').catch(()=>{});await page.mouse.up({button:'right'}).catch(()=>{});page.off('console',stageLog);await page.evaluate(()=>window.__rankProof?.restore())}
 }
