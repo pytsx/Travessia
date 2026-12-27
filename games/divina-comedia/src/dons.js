@@ -238,7 +238,8 @@ export function castGift(g,id,heavy=false){
   // Paid cast only; the earned rank release has no camera impulse.
   if(projectile)cameraTravel={x:projectile.vx,y:projectile.vy,z:projectile.vz}
   const heading=g.effectiveAim?.()??p
-  const impulse=castCameraImpulse(id,{rank,heavy,yaw:heading.yaw,pitch:heading.pitch,travel:cameraTravel})
+  const impulse=castCameraImpulse(id,{rank,heavy,yaw:heading.yaw,pitch:heading.pitch,
+    travel:cameraTravel,projectile:projectile?.from===p})
   if(impulse)g.queueCameraImpulse(impulse)
   g.send('cast', id)
   if(useful)g.learn(token)
