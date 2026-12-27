@@ -5,83 +5,25 @@ import {
   instanceStream,
   passFilter,
   sceneAtmosphereDensity,
+  inspectVegetationBend,createVegetationWindClock,defineVegetationWind,vegetationWindPadding,vegetationDescriptor,vegetationCellBounds,vegetationCells,packedVegetationCapacity,vegetationFogRange,vegetationPolicy,
 } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
-import pack from '../assets/flora.gz'
+import pack from '@travessia/engine/vegetation-pack'
+import {decodeVegetationPack,vegetationPartGeometry,vegetationPartMaterial,vegetationParts} from '@travessia/engine/vegetation-catalogue'
 import { random } from './mundo.js'
 
-export async function plants() {
-  const stream = new Blob([pack]).stream().pipeThrough(new DecompressionStream('gzip'))
-  const assets = await new Response(stream).json()
-  await Promise.all(
-    Object.values(assets).map(async (a) => {
-      const img = new Image()
-      img.src = 'data:image/webp;base64,' + a.tex
-      await img.decode()
-      a.tex = new T.Texture(img)
-      a.tex.flipY = false
-      a.tex.wrapS = a.tex.wrapT = T.RepeatWrapping
-      a.tex.colorSpace = T.SRGBColorSpace
-      a.tex.needsUpdate = true
-    }),
-  )
-  return assets
-}
+export const plants=()=>decodeVegetationPack(pack)
 
-function geometry([data, indices], kind) {
-  const geo = new T.BufferGeometry(),
-    verts = [],
-    uv = [],
-    weights = []
-  const tree = kind === 'wood' || kind === 'leaf'
-  for (let k = 0; k < data.length; k += 5) {
-    const [x, y, z, u, v] = data.slice(k, k + 5)
-    verts.push(x, y, z)
-    uv.push(u, v)
-    const a = Math.max(0, tree ? y / 4.6 : kind === 'grass' ? y / 0.06 : y / 1.65)
-    weights.push(a * a)
-  }
-  geo.setAttribute('position', new T.Float32BufferAttribute(verts, 3))
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  geo.setAttribute('bend', new T.Float32BufferAttribute(weights, 1))
-  geo.setIndex(indices)
-  geo.computeVertexNormals()
-  return geo
-}
-const amplitudes = { grass: 0.021, bush: 0.15, wood: 0.09, leaf: 0.09 }
-function wind(mat, kind, clock, gustScale) {
-  const amplitude = amplitudes[kind]
-  mat.customProgramCacheKey = () => kind
-  mat.onBeforeCompile = (s) => {
-    s.uniforms.seasonTime = clock
-    s.uniforms.gustScale = gustScale
-    s.vertexShader =
-      'uniform float seasonTime,gustScale;attribute float bend;\n' +
-      s.vertexShader.replace(
-        '#include <project_vertex>',
-        `
- vec4 mvPosition=instanceMatrix*vec4(transformed,1.);
- vec2 site=mvPosition.xz;
- float t=seasonTime;
- float gust=.68+.32*sin(dot(site,vec2(.107,.083))-t*1.17);
- float wave=sin(dot(site,vec2(.27,.18))-t*2.18)+.33*sin(site.x*.79-t*3.61);
- float flutter=${kind === 'wood' ? '0.' : 'sin(dot(site,vec2(3.41,2.18))-t*6.1)*.18'};
- float sway=${amplitude}*bend*gustScale*gust*(.7+wave+flutter);
- mvPosition.xyz+=vec3(sway,-abs(sway)*.12,sway*.43);
- mvPosition=modelViewMatrix*mvPosition;
- gl_Position=projectionMatrix*mvPosition;
- `,
-      )
-  }
-}
+const winds=Object.freeze(Object.fromEntries(Object.entries(vegetationParts).filter(([,part])=>part.amplitude!==undefined).map(([kind,part])=>[
+  kind,defineVegetationWind({amplitude:part.amplitude,flutter:part.flutter,space:'batch'}),
+])))
 export function flora(scene, assets, game, high, volumes) {
   const { field: f, i } = game,
     rand = random(game.seed ^ 927489),
-    clock = { value: 0 },
-    gustScale = { value: 1 }
+    windClock=createVegetationWindClock()
   const streams = new Map()
   const sets = { wood: [], leaf: [], stone: [], grass: [], bush: [] },
-    obj = new T.Object3D()
+    descriptor=vegetationDescriptor()
   const patches = new Map()
   function plant(kind, x, y, z, sx, sy, sz, angle, r) {
     if (kind === 'grass') {
@@ -91,18 +33,6 @@ export function flora(scene, assets, game, high, volumes) {
       return
     }
     sets[kind].push(descriptor(x, y, z, sx, sy, sz, angle, r))
-  }
-  function descriptor(x, y, z, sx, sy, sz, angle, r) {
-    obj.position.set(x, y, z)
-    obj.rotation.y = angle
-    obj.scale.set(sx, sy, sz)
-    obj.updateMatrix()
-    return {
-      x,
-      z,
-      m: obj.matrix.clone(),
-      bounds: new T.Sphere(new T.Vector3(x, y + r * 0.67, z), r),
-    }
   }
   for (const { x, y, z, r, h, kind, spin } of game.scenery) {
     if (kind === 'rock')
@@ -154,18 +84,9 @@ export function flora(scene, assets, game, high, volumes) {
   }
   // Enclose the same spheres used by the fine test, including streamed
   // grass. A rejected cell can skip every distance, LOD and light test.
-  const scratchBox = new T.Box3()
-  function cellBounds(items) {
-    const box = new T.Box3()
-    for (const o of items) box.union(o.bounds.getBoundingBox(scratchBox))
-    return box
-  }
-  const radius = high ? 4 : 3
-  for (const [key, items] of patches) patches.set(key, new Float32Array(items))
-  const capacity = Array.from(patches.values(), (a) => a.length / 7)
-    .sort((a, b) => b - a)
-    .slice(0, (2 * radius + 1) ** 2)
-    .reduce((n, k) => n + k, 0)
+  const radius=high?4:3
+  for(const [key,items] of patches)patches.set(key,new Float32Array(items))
+  const capacity=packedVegetationCapacity(patches,radius,7)
   const cover = patches.size
     ? worldStream({
         size: 8,
@@ -181,7 +102,7 @@ export function flora(scene, assets, game, high, volumes) {
               const [u, y, v, s, h, a, r] = data.subarray(k, k + 7)
               items.push(descriptor(u, y, v, s, h, s, a, r))
             }
-          return { x: x * 8 + 4, z: z * 8 + 4, items, box: cellBounds(items) }
+          return { x: x * 8 + 4, z: z * 8 + 4, items, box: vegetationCellBounds(items) }
         },
       })
     : null
@@ -208,16 +129,9 @@ export function flora(scene, assets, game, high, volumes) {
           : i === 4
             ? 0xffcf79
             : 0xe5ffb8
-    const mat = new T.MeshLambertMaterial({
-      map: asset.tex,
-      color: tint,
-      side: T.DoubleSide,
-      alphaTest: grass || leaf ? 0.31 : 0,
-    })
-    mat.userData.vertexDaylight = true
-    if (!rock) wind(mat, kind, clock, gustScale)
+    const mat=vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch'})
     const meshes = asset.lods.map((lod, k) => {
-      const mesh = new T.InstancedMesh(geometry(lod, kind), mat, grass ? capacity : objects.length)
+      const mesh = new T.InstancedMesh(vegetationPartGeometry(kind,lod), mat, grass ? capacity : objects.length)
       mesh.frustumCulled = false
       mesh.userData.excludeReflection = grass
       mesh.receiveShadow = true
@@ -264,28 +178,18 @@ export function flora(scene, assets, game, high, volumes) {
     }
     const groups = !rock
       ? meshes.map((mesh) => {
-          const bend = mesh.geometry.attributes.bend
-          let peak = 0
-          for (let k = 0; k < bend.count; k++) peak = Math.max(peak, bend.getX(k))
-          // Maximum displacement from wind(), including the vertical and Z terms.
-          const pair = splitInstances(mesh, volumes, peak * amplitudes[kind] * 6.35)
+          const peak=inspectVegetationBend(mesh.geometry)
+          const padding=vegetationWindPadding(peak,winds[kind])
+          const pair=splitInstances(mesh,volumes,padding)
           if (mirrorCull && !grass)
             for (const m of [mesh, pair.outside])
-              m.userData.mirrorCull = passFilter(m, peak * amplitudes[kind] * 6.35)
+              m.userData.mirrorCull = passFilter(m,padding)
           scene.add(pair.outside)
           return pair
         })
       : null
     // A single distance check drops entire 8 m cells of ground cover.
-    const cells = new Map()
-    for (const o of objects) {
-      const x = Math.floor(o.x / 8) * 8 + 4,
-        z = Math.floor(o.z / 8) * 8 + 4,
-        id = x * 256 + z
-      if (!cells.has(id)) cells.set(id, { x, z, items: [] })
-      cells.get(id).items.push(o)
-    }
-    for (const cell of cells.values()) cell.box = cellBounds(cell.items)
+    const cells=vegetationCells(objects)
     const all = groups ? meshes.concat(groups.map((p) => p.outside)) : meshes
     for (const m of all) {
       m.renderOrder = meshes[0].renderOrder
@@ -298,9 +202,7 @@ export function flora(scene, assets, game, high, volumes) {
       groups,
       all,
       meshes,
-      near: kind === 'bush' ? 6 : high ? 20 : 13,
-      mid: kind === 'bush' ? 15 : high ? 43 : 32,
-      range: grass ? (high ? 26 : 18) : kind === 'bush' ? 45 : 115,
+      policy:vegetationPolicy({near:kind==='bush'?6:high?20:13,mid:kind==='bush'?15:high?43:32,range:grass?(high?26:18):kind==='bush'?45:115}),
     })
   }
   const frustum = new T.Frustum(),
@@ -308,13 +210,12 @@ export function flora(scene, assets, game, high, volumes) {
     last = new T.Matrix4()
   let lastFog, lastRevision
   return (camera, changed) => {
-    clock.value = game.climate.state.windTravel
-    gustScale.value = game.climate.state.wind
+    windClock.update(game.climate.state.windTravel,game.climate.state.wind)
     camera.updateMatrixWorld()
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     // Keep near silhouettes intact. Where fog absorbs over 70% of the
     // light, switch to the distant mesh. Bucket changes to avoid reuploads.
-    const fogRange = Math.ceil(1.1 / Math.max(.0001,sceneAtmosphereDensity(scene)) / 2) * 2
+    const fogRange = vegetationFogRange(sceneAtmosphereDensity(scene))
     cover?.update(camera.position)
     if (!changed && lastRevision === cover?.revision && vp.equals(last) && lastFog === fogRange)
       return
@@ -322,28 +223,14 @@ export function flora(scene, assets, game, high, volumes) {
     lastFog = fogRange
     last.copy(vp)
     frustum.setFromProjectionMatrix(vp)
-    for (const { flexible, cells, meshes, groups, all, range, near, mid } of batches) {
-      const middle = Math.max(near, Math.min(mid, fogRange))
-      for (const m of all) m.count = 0
-      for (const cell of cells.values()) {
-        if (
-          (cell.x - camera.position.x) ** 2 + (cell.z - camera.position.z) ** 2 >
-          (range + 6) ** 2
-        )
-          continue
-        if (!cell.items.length || !frustum.intersectsBox(cell.box)) continue
-        for (const o of cell.items) {
-          const d = (o.x - camera.position.x) ** 2 + (o.z - camera.position.z) ** 2
-          if (
-            (o.bounds.radius < 0.65 && d > 900) ||
-            d > range * range ||
-            !frustum.intersectsSphere(o.bounds)
-          )
-            continue
-          const lod = Math.min(
-            meshes.length - 1,
-            o.bounds.radius < 0.65 ? 1 : d < near * near ? 0 : d < middle * middle ? 1 : 2,
-          )
+    for(const {flexible,cells,meshes,groups,all,policy} of batches){
+      policy.fog(fogRange)
+      for(const m of all)m.count=0
+      for(const cell of cells.values()){
+        if(!policy.cellVisible(cell,camera.position,frustum))continue
+        for(const o of cell.items){
+          const lod=policy.lod(o,camera.position,frustum,meshes.length)
+          if(lod<0)continue
           const m = groups ? groups[lod].select(o.m) : meshes[lod]
           streams.get(m).push(o.m, flexible ? bendPlant(o.m, game.p) : o.m)
         }

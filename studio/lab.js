@@ -1,11 +1,25 @@
+import {mountRiverCrossingPanel} from './river-crossing-panel.js'
+import {mountTerrainProfilePanel} from './terrain-profile-panel.js'
+import {terrainEntityLimit,terrainDocumentBounds} from './terrain-profile.js'
+import {mountPlayerSpawnPanel} from './player-spawn-panel.js'
+import {mountPlayProfilePanel} from './play-profile-panel.js'
+import {mountStudioAudioPanel} from './audio-panel-ui.js'
+import {studioAudioBindings} from './audio-panel.js'
+import {studioAudioHost} from './audio-host.js'
+import {mountOperationsPanel,mountOperationsTrace} from './operations-panel.js'
+import {operationActionLabels} from './operations-authoring.js'
+import { mountNavigationPanel } from './navigation-panel-ui.js'
+import { actorOutfit, studioActorOutfits } from './wardrobe-catalog.js'
 import { environmentValues } from './environment.js'
 import { createReleaseLatch } from '@travessia/engine'
 import { createPosePreview, previewPoseProgress } from './pose-preview.js'
+import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { studioPlayer } from './player.js'
 import { studioTransition } from './scene-transition.js'
+import { studioSessionCheckpoint } from './session-checkpoint.js'
 import { history } from './history.js'
-import { actorSpec, studioSpec, blank, kinds, makeWorld, simulate, validate, defaultMovementProfile, movementProfile } from './world.js'
+import { actorSpec, studioSpec, blank, kinds, makeWorld, simulate, validate, defaultMovementProfile, movementProfile, defaultBasin, worldExtent, isSectorWorld, legacyTerrainProfile } from './world.js'
 import { loadModel, viewport } from './viewport.js'
 
 const $ = (id) => document.getElementById('lab-' + id)
@@ -37,6 +51,7 @@ export async function laboratory(published) {
   const assets = new Map()
   const canvas = $('canvas')
   const view = viewport(canvas, assets, {
+    editor: published == null,
     start() { transforming = true; status('Arraste o eixo para editar. Esc cancela.') },
     preview(next) { for (const key of ['x','y','z','yaw','scale']) $(key).value = next[key] },
     commit(id, next) {
@@ -49,6 +64,7 @@ export async function laboratory(published) {
   let doc,
     sim,
     field,
+    climate,
     time,
     frame,
     last,
@@ -65,12 +81,100 @@ export async function laboratory(published) {
     active = false,
     busy = false,
     transforming = false
+  if(typeof __TEST__!=='undefined'&&__TEST__)Object.defineProperty(canvas,'__studioRigidResidenceTest',{value:()=>({bodies:sim?.sectorBodies,states:doc?.entities.filter(e=>e.kind==='ball'||e.dynamic===true).map(e=>({id:e.id,...sim.sectorBodyState(e.id)})),terrain:view.sectorTerrain?.stats,rigidTerrain:sim?.sectorPort?.terrainCount})})
   const player = studioPlayer(canvas, {
     fire: () => safely(fire),
     leave: leavePlayer,
     camera: () => view.turnCamera(),
   })
+  const playProfilePanel=mountPlayProfilePanel($('play-profile-mount'),{
+    document:()=>edits.document,edit:fn=>change(fn),hardware:()=>player.hardware,
+    canEdit:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
+  })
+  const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
+  const terrainPanel=mountTerrainProfilePanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),legacyProfile:legacyTerrainProfile,canEdit:editAllowed,canDiagnose:editAllowed})
+  const riverPanel=mountRiverCrossingPanel($('river-crossing-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
+  const spawnPanel=mountPlayerSpawnPanel($('player-spawn-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
+  globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',playProfilePanel.syncHardware)
+  const audio=studioAudioHost({
+    listener:()=>({pose:view.audioListener(),time:time??0}),
+    blocked:(a,b)=>sim&&!sim.clearSegment(a,b)
+  })
+  const audioPanel=mountStudioAudioPanel($('audio-mount'),{
+    document:()=>edits.document,edit:fn=>change(fn),
+    bindings:()=>studioAudioBindings(edits.document),
+    position:()=>{
+      const p=view.audioListener().position
+      const limit=worldExtent(edits.document)
+      return {...p,x:Math.max(-limit,Math.min(limit,p.x)),z:Math.max(-limit,Math.min(limit,p.z))}
+    },
+    listen:request=>audio.activate(request),preview:request=>audio.activate(request),stop:()=>audio.stop(),
+    mute:value=>audio.mute(value),diagnostics:audio.diagnostics,
+    canEdit:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
+  })
+  function audioStatus(){
+    const d=audio.diagnostics(),output=$('audio-runtime')
+    const present=!!doc?.audio?.emitters.length
+    $('audio-enable').hidden=output.hidden=!present
+    $('audio-enable').textContent=d.enabled?(d.isMuted?'Restaurar sons':'Silenciar sons'):'Ativar sons'
+    output.value=d.enabled?'Áudio '+(d.isMuted?'silenciado':d.suspended?'suspenso':'ativo')+' · '+(d.active??0)+' vozes':'Áudio não iniciado'
+    Object.assign(output.dataset,{state:d.contextState,enabled:String(d.enabled),muted:String(d.isMuted),suspended:String(d.suspended),
+      active:String(d.active??0),emitted:String(d.emitted??0),peak:String(d.peak)})
+    audioPanel.diagnostics()
+  }
+  $('audio-enable').onclick=async event=>{
+    if(!event.isTrusted||!doc?.audio?.emitters.length)return
+    try{
+      const d=audio.diagnostics()
+      if(d.enabled)audio.mute(!d.isMuted)
+      else {audio.mute(false);await audio.activate({recipe:doc.audio})}
+    }catch(error){status(error.message,true)}
+    audioStatus()
+  }
+  const operationsPanel=mountOperationsPanel({mount:$('operations-mount'),readDocument:()=>edits.document,
+    commit:recipe=>{
+      if(!active||busy||posePreview.blocked||player.body||transforming||pending)throw Error('Conclua a edição ou prévia atual.')
+      change(world=>{if(recipe===undefined)delete world.operations;else world.operations=recipe})
+    }})
+  const operationsTrace=mountOperationsTrace($('operations-trace-mount'))
+  let operationMarkerId=null
+  function clearOperations(){
+    operationsTrace.clear()
+    if(operationMarkerId!==null)view.clearAreaMarker()
+    operationMarkerId=null
+  }
+  function updateOperations(operations){
+    if(!operations){clearOperations();return}
+    operationsTrace.update(operations.authoring,operations.state,operations.accepted)
+    const marker=operations.state.marker,id=marker?.id??null
+    if(id!==operationMarkerId){
+      if(marker)view.previewAreaMarker({x:marker.x,z:marker.z,radius:marker.radius,color:0x59cdd0},1)
+      else view.clearAreaMarker()
+      operationMarkerId=id
+    }
+  }
+  const navigation=mountNavigationPanel($('nav-mount'),{
+    document:()=>edits.document,
+    edit:fn=>change(fn),
+    ports:()=>{
+      const current=sim
+      return {field,entities:doc.entities,colliders:current.colliders(),clearSegment:current.clearSegment,extent:worldExtent(doc)}
+    },
+    observe:()=>({time,self:doc.navigation.start,target:doc.navigation.end}),
+    show:view.navigation.show,clear:view.navigation.clear,
+    canEdit:()=>active&&!busy&&!posePreview.blocked&&!player.body&&!transforming&&!pending,
+    canCalculate:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming,
+    onReport:(route,memory,state)=>{
+      const output=$('player-navigation')
+      output.value=route+' · '+memory
+      output.dataset.state=state
+    }
+  })
+  let nextNavObservation=0
   function leavePlayer() {
+    audioPanel.invalidate();audioStatus()
+    clearOperations()
+    navigation.invalidate();$('player-navigation').hidden=true
     transition?.dispose();transition=undefined
     $('player-transition').hidden=true
     delete $('player-transition').dataset.state
@@ -97,15 +201,26 @@ export async function laboratory(published) {
     try {
       await Promise.all([view.prepareActor(), player.prepare()])
       if (!active) return
+      if(doc.riverCrossing&&!view.riverActive)throw Error('Travessia física e visual indisponível.')
       pending = undefined
-      view.beginPlayer(field, $('mannequin').value)
+      view.beginPlayer(field, $('mannequin').value,doc.playProfile)
       const profileId=doc.movementProfile??defaultMovementProfile
-      player.enter(sim,field,profileId)
-      if ($('transition-preview').checked) {
-        transition=studioTransition(doc,view)
-        await transition.start(player.body.z)
+      const preview=doc.terrainProfile===undefined&&!isSectorWorld(doc)&&$('transition-preview').checked
+      const sandbox=preview&&$('transition-checkpoint').checked?studioSessionCheckpoint(doc,assets):null
+      const saved=sandbox?.entry.status==='ok'?sandbox.entry.value:null
+      const restored=player.enter(sim,field,profileId,saved,view.sectorTerrain?{physics:view.sectorPhysics,residency:view.sectorTerrain}:view.riverPhysics?{physics:view.riverPhysics}:null,doc)
+      if(saved&&!restored)sandbox.denyRestore()
+      if (preview) {
+        transition=studioTransition(doc,view,sandbox)
+        await transition.start(player.body.z,player.body)
         if(!active||!player.body)return
         $('player-transition').hidden=false
+      }
+      if(doc.navigation){
+        await navigation.calculate()
+        if(!active||!player.body)return
+        $('player-navigation').hidden=false
+        nextNavObservation=time
       }
       setRunning(true)
       $('tools').hidden = true
@@ -119,7 +234,7 @@ export async function laboratory(published) {
         'WASD move · Shift corre · '+(movementProfile(profileId).dash?'Toque duplo WASD esquiva · ':'')+'Espaço pula · E interage · V troca a câmera · Clique para capturar o mouse e disparar · Esc edita'
       status('Controle o jogador da Travessia dentro deste mundo.')
     } catch (error) {
-      if(transition)leavePlayer()
+      if(transition||player.body)leavePlayer();else view.endPlayer()
       status(error.message, true)
     } finally {
       setBusy(false)
@@ -144,6 +259,7 @@ export async function laboratory(published) {
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
+    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();spawnPanel.sync()
   }
   // Every async operation enters the same edit interlock before its first
   // await. Cancel a live preview, hide the gizmo and restore it only when the
@@ -152,11 +268,12 @@ export async function laboratory(published) {
     busy = value
     if (busy) view.cancelTransform()
     syncTransform()
+    if (busy) navigation.invalidate()
     if(busy&&posePreview.blocked)endPosePreview(true)
   }
   function inspect() {
     $('selection').replaceChildren(new Option('Nenhum objeto', ''))
-    for (const e of doc.entities) $('selection').add(new Option(kinds[e.kind] + ' #' + e.id, e.id))
+    for (const e of doc.entities) $('selection').add(new Option((e.kind==='vegetation'?vegetationCatalogue[e.asset].label:kinds[e.kind]) + ' #' + e.id, e.id))
     const entity = doc.entities.find((e) => e.id === selected)
     if (!entity) selected = undefined
     $('selection').value = selected ?? ''
@@ -171,16 +288,31 @@ export async function laboratory(published) {
     if (entity?.kind === 'actor') {
       $('actor-model').value = entity.model ?? (entity.id % 2 ? 'man' : 'woman')
       $('actor-action').value = entity.action ?? 'idle'
+      $('actor-outfit').value = actorOutfit(entity)
     }
     $('yaw').disabled = entity?.kind === 'platform'
+    $('solid').disabled=entity?.kind==='vegetation'
+    $('vegetation-info').hidden=entity?.kind!=='vegetation'
     $('dynamic-field').hidden = entity?.kind !== 'block'
     $('dynamic').disabled = entity?.kind !== 'block'
+    $('wind-field').hidden=entity?.kind!=='glb'
+    $('wind').disabled=entity?.kind!=='glb'
+    $('wind').checked=!!entity?.wind
+    $('wind-status').hidden=!entity?.wind||entity.kind!=='glb'
+    const weighted=view.vegetationMeshes(entity?.id)
+    $('wind-status').textContent=weighted?weighted+' malha(s) com peso de vento.':'Sem pesos _BEND válidos: modelo permanece estático.'
     $('undo').disabled = !edits.canUndo
     $('redo').disabled = !edits.canRedo
+    $('world-size').value=String(doc.worldSize??64)
+    $('transition-preview').disabled=isSectorWorld(doc)||doc.terrainProfile!==undefined
+    $('world-size').disabled=$('relief').disabled=$('seed').disabled=doc.terrainProfile!==undefined
+    document.querySelector('[data-add=ball]').disabled=false
+    for(const key of ['x','z']){$('water-'+key).min=String(8-worldExtent(doc));$('water-'+key).max=String(worldExtent(doc)-8)}
+    for(const key of ['x','z']){$(key).min=String(-terrainEntityLimit(doc,entity));$(key).max=String(terrainEntityLimit(doc,entity))}
     $('relief').value = doc.relief
     $('seed').value = doc.seed
     $('amplitude').value = doc.amplitude
-    $('amplitude').disabled = doc.relief === 'flat'
+    $('amplitude').disabled = doc.terrainProfile!==undefined||doc.relief === 'flat'
     const environment=environmentValues(doc)
     $('env-mode').value=environment.mode
     $('env-fields').disabled=environment.mode==='lab'
@@ -188,7 +320,18 @@ export async function laboratory(published) {
     $('env-hour').value=environment.hour
     $('env-ground').value='#'+environment.ground.toString(16).padStart(6,'0')
     $('env-hdr').checked=environment.hdr
+    $('env-surface').value=environment.surface
+    $('env-surfaceScale').value=environment.surfaceScale
+    $('env-surfaceBump').value=environment.surfaceBump
+    $('env-surfaceScale').disabled=$('env-surfaceBump').disabled=environment.surface==='plain'
+    $('water-enabled').checked=!!doc.water
+    $('water-enabled').disabled=!!doc.terrainProfile?.valley
+    $('water-fields').disabled=!doc.water
+    for(const key of Object.keys(defaultBasin))$('water-'+key).value=(doc.water??defaultBasin)[key]
     view.select(selected)
+    navigation.sync()
+    operationsPanel.refresh()
+    audioPanel.sync();audioStatus()
     syncTransform()
   }
   function metrics() {
@@ -209,7 +352,10 @@ export async function laboratory(published) {
       (lastHit ? ' · Último impacto em ' + lastHit : '')
   }
   function setRunning(run) {
+    if(run&&doc?.riverCrossing&&!view.riverActive)throw Error('Travessia física e visual indisponível.')
     running = run
+    player.setRunning(run)
+    audio.suspend(!run)
     accumulator = 0
     $('run').textContent = running ? 'Pausar' : 'Executar'
     $('step').disabled = running||posePreview.blocked
@@ -222,15 +368,21 @@ export async function laboratory(published) {
     if(posePreview.blocked)endPosePreview(true)
     view.cancelTransform()
     if (player.body) leavePlayer()
+    view.vfx?.stop()
+    navigation.invalidate()
     doc = edits.document
     const terrain = makeWorld(doc)
     field = terrain.field
+    climate=terrain.climate
+    sim?.releaseSectorBodies?.()
+    view.releaseTerrain()
     sim?.dispose?.()
     sim = simulate(doc, terrain, assets)
     time = fired = 0
     setRunning(false)
-    if (rebuild) view.rebuild(doc, terrain)
-    else view.resetEnvironment(doc.seed)
+    audioPanel.invalidate()
+    if (rebuild||isSectorWorld(doc)||doc.riverCrossing) view.rebuild(doc, terrain,sim)
+    else view.resetEnvironment(terrain)
     inspect()
     metrics()
   }
@@ -261,7 +413,7 @@ export async function laboratory(published) {
           z,
           yaw: 0,
           scale: 1,
-          solid: true,
+          solid: kind!=='vegetation',
           ...(asset ? { asset } : {}),
         }),
       id,
@@ -272,6 +424,7 @@ export async function laboratory(published) {
     setBusy(true)
     try {
       if (kind === 'actor') await view.prepareActor()
+      if(kind==='vegetation')await view.prepareVegetation()
       pending = { kind, asset }
       syncTransform()
       status('Clique no terreno para inserir ' + kinds[kind].toLowerCase() + '. Esc cancela.')
@@ -293,13 +446,22 @@ export async function laboratory(published) {
   }
   function step() {
     if(posePreview.blocked)return
-    player.step(dt, sim, field)
-    if(transition&&player.body)transition.update(player.body.z)
+    const next=time+dt
+    climate?.advance(next)
+    view.prepareSectors(sim,player.body)
+    player.step(dt, sim, field, (field.shallowWater||field.riverWater)?{time:next,swell:climate.state.swell}:undefined)
+    if(transition&&player.body)transition.update(player.body.z,player.body)
     sim.step(dt)
-    time += dt
+    for(const fact of sim.drainAudioFacts())audio.accepted(fact)
+    time=next
+    if(player.body&&navigation.ready&&time>=nextNavObservation){
+      nextNavObservation=time+.125
+      navigation.observe()
+    }
   }
   function tick(now) {
     const elapsed = Math.min(0.1, (now - (last ?? now)) / 1000)
+    view.vfx?.elapsed(elapsed)
     last = now
     if (elapsed) fps += (1 / elapsed - fps) * 0.1
     let finishAfterDraw=false
@@ -325,33 +487,51 @@ export async function laboratory(published) {
       if (player.body) {
         const { x, y, z } = player.body
         $('player-position').value =
-          'X ' + x.toFixed(2) + ' · Altura ' + y.toFixed(2) + ' · Z ' + z.toFixed(2)
+          'X ' + x.toFixed(2) + ' · Altura ' + y.toFixed(2) + ' · Z ' + z.toFixed(2) + (view.sectorTerrain?' · '+view.sectorTerrain.stats.render+' setores residentes'+(sim.sectorBodies?' · '+sim.sectorBodies.active+' corpos ativos / '+sim.sectorBodies.suspended+' suspensos':''):'')
       }
       if(transition&&player.body){
         const diagnostic=typeof __TEST__!=='undefined'&&__TEST__,state=transition.state(diagnostic),output=$('player-transition')
-        output.value=state.failed?'Prévia interrompida · Mundo restaurado':'Segmento '+(state.current==='negative'?'Norte':'Sul')+' · '+state.active.length+' ativos · '+state.shared+' compartilhados'
+        output.value=state.failed?'Prévia interrompida · Mundo restaurado':'Segmento '+(state.current==='negative'?'Norte':'Sul')+' · '+state.active.length+' ativos · '+state.shared+' compartilhados'+(state.checkpointStatus?' · Checkpoint '+({ok:'salvo',missing:'novo',blocked:'bloqueado',corrupt:'ilegível',unsupported:'incompatível',unavailable:'indisponível',conflict:'conflito',invalid:'inválido'}[state.checkpointStatus]??state.checkpointStatus):'')
         // Read-only resource identity and existing render membership, not
         // expected positions or a mock transition counter.
         if(diagnostic)output.dataset.state=JSON.stringify(state)
       }
+      audioStatus()
       metricAt = now + 250
     }
     if(player.body){
       const {mode,dashCount,lastDash}=player.stats,body=player.body,output=$('player-motion')
       const names={idle:'Parado',walk:'Andando',run:'Correndo',dash:'Esquivando',air:'No ar'}
-      output.value=names[mode]+' · '+body.moving.toFixed(1)+' m/s'
+      const waterDepth=(field.shallowWater??field.riverWater)?.submerged(body,time,climate.state.swell)??0
+      output.value=names[mode]+' · '+body.moving.toFixed(1)+' m/s'+(waterDepth>.01?(field.riverWater?' · Rio':' · Água rasa'):'')
+      output.dataset.waterDepth=String(waterDepth)
       // Diagnostics are measured native capsule state, not desired velocity.
-      Object.assign(output.dataset,{mode,speed:String(body.moving),tick:String(Math.round(time/dt)),x:String(body.x),z:String(body.z),dashCount:String(dashCount),dashX:String(lastDash?.x??0),dashZ:String(lastDash?.z??0),dashSteps:String(lastDash?.steps??0)})
+      Object.assign(output.dataset,{mode,speed:String(body.moving),tick:String(Math.round(time/dt)),x:String(body.x),z:String(body.z),grounded:String(!!body.grounded),groundHeight:String(field.height(body.x,body.z)),feetHeight:String(field.height(body.x,body.z)+body.y),dashCount:String(dashCount),dashX:String(lastDash?.x??0),dashZ:String(lastDash?.z??0),dashSteps:String(lastDash?.steps??0)})
       const interaction=player.interaction, hint=$('player-interaction')
-      hint.value=interaction.active
-        ? (interaction.active.committed ? 'Objeto empurrado' : 'Empurrando')+' · #'+interaction.active.targetId
-        : interaction.target!=null ? 'E · Empurrar objeto #'+interaction.target : 'Nenhuma interação ao alcance'
+      if(interaction.operations){
+        const action=interaction.active?.actionId??interaction.targetAction
+        const name=operationActionLabels[action]??'Interagir'
+        hint.value=interaction.active
+          ? (interaction.active.committed?'Ação aceita':'Executando')+' · '+name+' · #'+interaction.active.entityId
+          : interaction.target!=null?'E · '+name+' · #'+interaction.target:'Nenhuma interação ao alcance'
+        updateOperations(interaction.operations)
+        hint.dataset.checkpoints=interaction.operations.switches.join(',')
+      }else{
+        hint.value=interaction.active
+          ? (interaction.active.committed ? 'Objeto empurrado' : 'Empurrando')+' · #'+interaction.active.targetId
+          : interaction.target!=null ? 'E · Empurrar objeto #'+interaction.target : 'Nenhuma interação ao alcance'
+        delete hint.dataset.checkpoints
+      }
       // Native diagnostics report the actual body position, never intended motion.
       Object.assign(hint.dataset,{target:String(interaction.target??''),committed:String(interaction.committed),
         cancelled:String(interaction.cancelled),lastTarget:String(interaction.lastTarget??''),
         x:String(interaction.position?.x??''),z:String(interaction.position?.z??'')})
     }
-    view.draw(sim, time, player.body,player.cameraImpact)
+    view.draw(sim, time, player.body,player.cameraImpact,player.hardware)
+    audio.update(view.audioListener(),time)
+    const sectors=view.sectorTerrain
+    if(sectors){const st=sectors.stats,bodies=sim.sectorBodies;$('world-sectors').value=`${st.render} setores visuais · ${st.physics} colisores de terreno · ${sectors.backlog} pendentes`+(bodies?` · ${bodies.active} corpos ativos / ${bodies.suspended} suspensos`:'');if(sectors.failed)status(sectors.failed.error.message,true)}else $('world-sectors').value=doc.terrainProfile!==undefined?('Perfil autorado · '+terrainDocumentBounds(doc).width+' m físicos · '+worldExtent(doc)*2+' m jogáveis · '+(view.riverActive?'rio e ponte ativos':'terreno sem ponte/água de vale')):''
+    const riverState=view.riverDiagnostics();const riverOutput=$('river-crossing-runtime');riverOutput.hidden=!doc.riverCrossing;riverOutput.value=riverState?`Rio + ponte nativos · ${riverState.depthVertices} vértices de água · corrente ${riverState.current.join(', ')} m/s · reflexo ${riverState.reflection?'ativo':'fora da vista'}`:doc.riverCrossing?'Travessia não ativada.':'';if(riverState)Object.assign(riverOutput.dataset,Object.fromEntries(Object.entries(riverState).map(([k,v])=>[k,String(v)])));else for(const k of Object.keys(riverOutput.dataset))delete riverOutput.dataset[k]
     if(finishAfterDraw)endPosePreview(false)
     frame = requestAnimationFrame(tick)
   }
@@ -366,6 +546,8 @@ export async function laboratory(published) {
   }
   for (const button of document.querySelectorAll('[data-add]'))
     button.onclick = () => armPlacement(button.dataset.add)
+  for(const [id,entry] of Object.entries(vegetationCatalogue))$('vegetation-species').add(new Option(entry.label,id))
+  $('add-vegetation').onclick=()=>armPlacement('vegetation',$('vegetation-species').value)
   const labels = { idle: 'Repouso', talk: 'Conversar', interact: 'Interagir', pickup: 'Pegar',
     push: 'Empurrar', 'sit-idle': 'Sentar', dance: 'Dançar' }
   for (const key of actorSpec.actions) $('actor-action').add(new Option(labels[key], key))
@@ -391,9 +573,11 @@ export async function laboratory(published) {
   }
   $('pose-preview').onclick=()=>safely(()=>posePreview.blocked?endPosePreview(true):startPosePreview())
   window.addEventListener('keyup',e=>previewHeld.release(e.code))
-  window.addEventListener('blur',()=>{if(active&&posePreview.blocked)endPosePreview(true);previewHeld.clear()})
-  document.addEventListener('visibilitychange',()=>{if(document.hidden&&posePreview.blocked){endPosePreview(true);previewHeld.clear()}})
-  for (const key of ['model', 'action']) {
+  window.addEventListener('blur',()=>{audio.suspend(true);if(active&&posePreview.blocked)endPosePreview(true);previewHeld.clear()})
+  window.addEventListener('focus',()=>{if(active&&running&&!document.hidden)audio.suspend(false)})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)audio.suspend(true);else if(active&&running)audio.suspend(false);if(document.hidden&&posePreview.blocked){endPosePreview(true);previewHeld.clear()}})
+  for(const [id,label] of Object.entries(studioActorOutfits))$('actor-outfit').add(new Option(label,id))
+  for (const key of ['model', 'action', 'outfit']) {
     const input = $('actor-' + key)
     input.onchange = () => safely(() => change(world => {
       world.entities.find(e => e.id === selected)[key] = input.value
@@ -401,19 +585,36 @@ export async function laboratory(published) {
   }
   $('mannequin').onchange = () => safely(() => change(world => { world.model = $('mannequin').value }))
   $('movement-profile').onchange=()=>safely(()=>change(world=>{world.movementProfile=$('movement-profile').value}))
+  $('world-size').onchange=()=>{safely(()=>change(world=>{if(world.terrainProfile!==undefined)throw Error('Restaure o terreno legado primeiro.');if($('world-size').value==='256')world.worldSize=256;else delete world.worldSize}));inspect()}
   for (const key of ['relief', 'seed', 'amplitude'])
     $(key).onchange = () =>
       safely(() =>
         change((world) => {
+          if(world.terrainProfile!==undefined)throw Error('Restaure o terreno legado primeiro.')
           world[key] = key === 'relief' ? $(key).value : $(key).valueAsNumber
         }),
       )
-  for(const key of ['mode','weather','hour','ground','hdr']){
+  for(const key of ['mode','weather','hour','ground','hdr','surface','surfaceScale','surfaceBump']){
     const element=$('env-'+key)
-    element.onchange=()=>safely(()=>change(world=>{
-      world.environment={...environmentValues(world),[key]:key==='hour'?element.valueAsNumber:key==='ground'?parseInt(element.value.slice(1),16):key==='hdr'?element.checked:element.value}
-    }))
+    element.onchange=async()=>{
+      if(busy){inspect();return}
+      const before=doc, value=['hour','surfaceScale','surfaceBump'].includes(key)?element.valueAsNumber:
+        key==='ground'?parseInt(element.value.slice(1),16):key==='hdr'?element.checked:element.value
+      const environment={...environmentValues(doc),[key]:value}
+      try{
+        if(environment.surface!=='plain'){setBusy(true);try{await view.prepareTerrain()}finally{setBusy(false)}}
+        if(doc!==before){inspect();return}
+        safely(()=>change(world=>{world.environment=environment}))
+      }catch(error){inspect();status(error.message,true)}
+    }
   }
+  $('water-enabled').onchange=()=>safely(()=>change(world=>{
+    if($('water-enabled').checked)world.water={...defaultBasin}
+    else delete world.water
+  }))
+  for(const key of Object.keys(defaultBasin))$('water-'+key).onchange=()=>safely(()=>change(world=>{
+    if(world.water)world.water[key]=$('water-'+key).valueAsNumber
+  }))
   for (const key of transforms)
     $(key).onchange = () =>
       safely(() =>
@@ -422,20 +623,21 @@ export async function laboratory(published) {
             (key === 'solid' || key === 'dynamic') ? $(key).checked : $(key).valueAsNumber
         }),
       )
+  $('wind').onchange=()=>safely(()=>change(world=>{const entity=world.entities.find(e=>e.id===selected);if(entity?.kind==='glb')entity.wind=$('wind').checked}))
   for (const key of ['undo', 'redo']) $(key).onclick = () => takeHistory(key)
 
   $('gizmo-mode').onchange = () => { view.cancelTransform(); syncTransform() }
   $('gizmo-snap').onchange = () => { view.cancelTransform(); syncTransform() }
   $('selection').onchange = () => select(Number($('selection').value) || undefined)
   $('selection').ondblclick = () => view.focus(selected)
-  const remove = () => {
+  const remove = () => safely(() => {
     if (selected != null)
       change((world) => {
         world.entities = world.entities.filter((e) => e.id !== selected)
       })
     pending = undefined
     syncTransform()
-  }
+  })
   $('remove').onclick = remove
   $('move').onclick = () => {
     if(posePreview.blocked)return
@@ -443,12 +645,10 @@ export async function laboratory(published) {
     syncTransform()
     status('Clique no terreno para mover o objeto. Esc cancela.')
   }
-  $('run').onclick = () => {if(!posePreview.blocked)setRunning(!running)}
+  $('run').onclick = () => {if(!posePreview.blocked)safely(()=>setRunning(!running))}
   $('step').onclick = () => {
     if(posePreview.blocked)return
-    step()
-    syncTransform()
-    metrics()
+    safely(()=>{step();syncTransform();metrics()})
   }
   $('reset').onclick = () => {
     refresh(false)
@@ -475,7 +675,7 @@ export async function laboratory(published) {
       if (!pending) return select(view.pick(event, 'object'))
       const point = view.pick(event, 'ground')
       if (!point) return
-      const snap = (v) => Math.max(-28, Math.min(28, Math.round(4 * v) / 4))
+      const snap = (v) => Math.max(4-worldExtent(doc), Math.min(worldExtent(doc)-4, Math.round(4 * v) / 4))
       const [x, z] = [snap(point.x), snap(point.z)]
       if (pending.move != null) {
         const id = pending.move
@@ -592,6 +792,7 @@ export async function laboratory(published) {
     const incoming = new Map()
     const { models, ...world } = JSON.parse(text)
     validate(world)
+    if(environmentValues(world).surface!=='plain')await view.prepareTerrain()
     let total = assetBytes
     for (const e of world.entities) {
       if (e.kind !== 'glb' || incoming.has(e.asset)) continue
@@ -605,11 +806,21 @@ export async function laboratory(published) {
       incoming.set(e.asset, { id: 'glb-' + ++assetId, model: await loadModel(bytes.buffer), bytes })
     }
     if (world.entities.some((e) => e.kind === 'actor')) await view.prepareActor()
+    if (world.entities.some(e=>e.kind==='vegetation'))await view.prepareVegetation()
     edits.edit((draft) => {
       for (const e of world.entities) if (e.kind === 'glb') e.asset = incoming.get(e.asset).id
       delete draft.model
       delete draft.movementProfile
+      delete draft.playProfile
       delete draft.environment
+      delete draft.water
+      delete draft.navigation
+      delete draft.riverCrossing
+      delete draft.terrainProfile
+      delete draft.playerSpawn
+      delete draft.worldSize
+      delete draft.audio
+      delete draft.operations
       Object.assign(draft, world)
     })
     for (const asset of incoming.values()) assets.set(asset.id, asset)
@@ -645,13 +856,13 @@ export async function laboratory(published) {
         case '':
         case 'help':
           status(
-            'add block|ball|target|platform|actor X Z · remove · flat · hills SEED · run · pause · step · reset · fire · impulse X Z',
+            'add block|ball|target|platform|actor X Z · remove · flat · hills SEED · run · pause · step · reset · fire · impulse X Z · marker X Z R [carga] · marker-clear',
           )
           break
         case 'add':
           if (
             !Object.hasOwn(kinds, args[0]) ||
-            args[0] === 'glb' ||
+            ['glb','vegetation'].includes(args[0]) ||
             args.length !== 3 ||
             !Number.isFinite(n[1]) ||
             !Number.isFinite(n[2])
@@ -702,6 +913,18 @@ export async function laboratory(published) {
         case 'fire':
           fire()
           break
+        case 'marker': {
+          if(![3,4].includes(n.length)||!n.every(Number.isFinite)||Math.abs(n[0])>worldExtent(doc)-4||Math.abs(n[1])>worldExtent(doc)-4||n[2]<.1||n[2]>12||(n[3]!=null&&(n[3]<0||n[3]>1)))
+            throw Error('Use marker X Z R [carga 0–1].')
+          const [x,z,radius,progress=.5]=n
+          view.previewAreaMarker({x,z,radius,color:0x59cdd0},progress)
+          status('Prévia visual · círculo projetado · '+Math.round(progress*100)+'% · sem efeito físico.')
+          break
+        }
+        case 'marker-clear':
+          view.clearAreaMarker()
+          status('Prévia visual removida.')
+          break
         case 'impulse':
           if (args.length !== 2 || !n.every((v) => Math.abs(v) <= 100))
             throw Error('Use impulse X Z, com componentes entre -100 e 100.')
@@ -730,7 +953,10 @@ export async function laboratory(published) {
     } else {
       if(posePreview.blocked)endPosePreview(true)
       view.cancelTransform()
+      navigation.invalidate()
       if (player.body) leavePlayer()
+      view.vfx?.stop()
+      audio.dispose();audioStatus()
       cancelAnimationFrame(frame)
       setRunning(false)
     }

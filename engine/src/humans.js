@@ -578,6 +578,7 @@ export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback
       gesture(dt,gait,{...input, first:true,camera,pitch:0,yaw:0,presentation})
       entryBlend(dt,roles)
       if (grip) rig.hands.pose(upper)
+      input?.toolPose?.({root,bones})
       root.updateMatrixWorld(true)
     },
     dispose() {
@@ -733,11 +734,11 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
   root.userData.gait = motion.gait
   let expression = 1, armMotion = 0, talk = 0
   const local = new T.Matrix4(), v = new T.Vector3(), sample = new T.Vector3()
-  return (dt, body, {
+  const apply = (dt, body, {
     action: key = 'idle', progress = 0, loop = false, walking = false, dead = false, grounded = true,
     flying = false, heading = body.facing ?? body.yaw, response = 10,
     upperOverlay = false, strength = 1, gaze, gesture, grip = true,
-    fall = 0, stepRise = 0, onContact, presentPose,
+    fall = 0, stepRise = 0, onContact, presentPose, composeBody, contextWeight = 1,toolPose,
   } = {}) => {
     if (!Object.hasOwn(actions, key)) throw new RangeError('Unknown action for this human motion style: ' + key)
     const amount = 1 - Math.exp(-dt * response)
@@ -747,6 +748,12 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
     const gait = motion.gait
     if (reset || (!walking && !dead) || (dead && fall <= 0)) layer.reset()
     motion.blend(id => {
+      // Optional stationary context blend. Strides and flight keep their native weights.
+      if (!walking && !upperOverlay && !dead && contextWeight !== 1 && key !== 'idle' &&
+          (id === key || id === 'idle')) {
+        const weight = clamp(contextWeight, 0, 1)
+        return (id === key ? weight : 1 - weight) * (1 - air.blend)
+      }
       const base = walking ? id === 'idle' ? 1-gait.move : (matched[id] || 0)*gait.move
         : Number(id === (upperOverlay ? 'idle' : key))
       return id === 'jump' ? air.jump : id === 'land' ? air.land : base * (1 - air.blend)
@@ -801,12 +808,30 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
       upper.centerLocomotion(actions.back.weight+actions.right.weight+actions.left.weight)
       if (gaze) upper.look(dt, gaze.yaw, gaze.pitch, expression)
       if (armMotion > 0.001) upper.sway(clock, gait, armMotion)
-      presentPose?.(dt, gait, gesture, grip, body)
+      composeBody?.(upper)
+      presentPose?.(dt, gait,toolPose?{...gesture,toolPose}:gesture, grip, body)
       if (gesture && gestures) gestures(dt, gait, gesture)
       if (grip) hands.pose(upper)
+      toolPose?.(rig)
     } else if (floor) layer.fall(dt, floor, T.MathUtils.smoothstep(fall, 0.08, 0.7), scale)
     root.userData.action = key
   }
+  apply.reset = (at = 0) => {
+    motion.reset()
+    upper.reset()
+    clock = at
+    expression = 1
+    armMotion = talk = 0
+    root.userData.gait = motion.gait
+    // The next authoritative presentation sample writes the new pose.
+    // Do not evaluate an extra idle frame during lease acquisition.
+    for(const [id,action] of Object.entries(actions)){
+      action.weight=Number(id==='idle')
+      action.enabled=id==='idle'
+      if(action.enabled)action.time=clock%clips.idle.duration
+    }
+  }
+  return apply
 }
 
 // Aquatic composition keeps the water/boat simulation outside the skeleton.
@@ -949,11 +974,12 @@ export function humanHead(rig, source, hair, owned=[]) {
   const [x,y]=source.eyes[0]
   const head=rig.mount('Head',0,y-0.015,0)
   const eyes=detail.children.slice(1)
-  function animate(time) {
-    const blink = Math.max(0,1-Math.abs((time+Math.abs(x)*20)%4.1-2)/0.09)
+  const blinkAt = time => Math.max(0,1-Math.abs((time+Math.abs(x)*20)%4.1-2)/0.09)
+  function animate(time, jaw, closure) {
+    const blink = closure ?? blinkAt(time)
     for(const eye of eyes) eye.scale.y=0.015*(1-0.94*blink)
   }
-  return {head,detail,animate}
+  return {head,detail,animate,blinkAt,eyes,brows:detail.children[0]}
 }
 
 export { Gait, footPlacement } from './locomotion.js'
@@ -1034,8 +1060,9 @@ function articulatedFace({ root, skeleton }, source, features, hair, tone) {
   face.geometry.morphAttributes.position=[new T.BufferAttribute(delta,3)]
   face.updateMorphTargets()
   const blink=features.animate
-  features.animate=(time,jaw=0)=>{
-    blink(time)
+  features.jaw=face
+  features.animate=(time,jaw=0,closure)=>{
+    blink(time,jaw,closure)
     face.morphTargetInfluences[0]=clamp(jaw,0,1)
   }
 }

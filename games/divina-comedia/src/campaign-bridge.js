@@ -1,3 +1,4 @@
+import { retainedPresentationResources } from '@travessia/engine'
 // Shared campaign connection adapter. The native world uses a stable coordinate frame;
 // the renderer changes regional origins only inside the fully mist-covered span.
 import * as T from '@travessia/engine/three'
@@ -90,12 +91,12 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     // Corridor and next chapter never battle concurrently. Existing reserve
     // capacity can be reused; only add actual deficits for this link's kinds.
     const counts=new Map()
-    for(const e of link.encounter){const n=(counts.get(e.kind)||0)+1;counts.set(e.kind,n);if(view.cast.slots.filter(s=>s.pose.kind===e.kind).length<n){const slot=view.cast.create(g.enemy(e.kind,0,0,e.id));slot.actor=null}}
+    for(const e of link.encounter){const n=(counts.get(e.kind)||0)+1;counts.set(e.kind,n);if(view.cast.slots.filter(s=>s.pose.kind===e.kind).length<n){view.cast.create(g.enemy(e.kind,0,0,e.id),false)}}
     reserved=[];for(const friend of stagedFriends){reserved.push(view.cast.create(friend));yield}
     byLink.set(link.id,reserved)
     if(!prepared.progressive)stage('aquecer atores',()=>view.cast.warm(view.display))
     else yield* view.cast.warmPrograms(view.display,original.scene)
-  }else reserved.forEach((slot,i)=>{slot.actor=stagedFriends[i]})
+  }else reserved.forEach((slot,i)=>{view.cast.pool.rebind(slot,stagedFriends[i])})
   // CPU-stage the next world. Do not prime an entire second reflective
   // renderer alongside the active region (measured software GPU memory crash).
   const bridgeRoot=stagingBridgeRoot=new T.Group();bridgeRoot.name='Ponte entre os reinos'
@@ -171,6 +172,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     step(body,dt,input){body.z+=origin;try{world.step(body,dt,input)}finally{body.z-=origin}},
     sync(){sync()},
     clearSegment(a,b,except){return world.clearSegment({...a,z:a.z+origin},{...b,z:b.z+origin},except)},
+    toolOcclusion(a,b,radius,except){return world.toolOcclusion({...a,z:a.z+origin},{...b,z:b.z+origin},radius,except)},
     get terrainCount(){return world.terrainCount},
     dispose(){world?.dispose();world=null},
   }
@@ -195,6 +197,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
       a.brain?.translate(0,offset)
       if(Number.isFinite(a.mark?.z))a.mark.z+=offset
     }
+    g.pendingStrike?.sweep.rebase({x:0,y:0,z:offset})
     origin=nextOrigin; bridgeRoot.position.z=-origin
     animate.atmosphereOrigin=atmosphereBase+origin
     view.cam.position.z+=offset;view.cam.updateMatrixWorld(true)
@@ -271,12 +274,13 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     refreshEntrance()
     original.obstacles=g.obstacles.filter(o=>!entranceSet.has(o));sourceSolids=sourceCollision()
     checkpoint=(saved?session.readCheckpoint()??saved:null)??{id:link.id,version:1,seeds:[g.data.seeds[link.from],g.data.seeds[link.to]],checkpoint:'entry',defeated:[]}
+    if(g.p.swordAction){g.cancelStrike();g.p.swing=0}
     bridgeStart=g.time-g.arrival;g.climate=bridgeClimate
     stage('liberar física fonte',()=>g.disposeMotion())
     g.character=proxy;g.field=layout.fieldAt(origin);g.waves=null;g.trial=null
     // Stationary story characters stay in their own world; only the actual
     // travelling guide accompanies the player, then changes if story requires.
-    for(const friend of g.friends.slice(1)){const slot=view.cast.slots.find(s=>s.actor===friend);slot?.group.removeFromParent()}
+    for(const friend of g.friends.slice(1)){const slot=view.cast.pool.get(friend);slot?.group.removeFromParent()}
     for(const a of [...g.friends.slice(1),...g.mobs])g.send('audio-stop-emitter',a.id!=null?`actor:${a.id}`:`friend:${a.face}`)
     g.friends=[g.guide];g.links.length=0
     g.mobs.length=0;g.shots.length=0;g.warnings.length=0
@@ -346,6 +350,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     stage('adotar capítulo',()=>adoptCampaignLink(g,next,link))
     g.climate={...arrivalClimate,update:t=>arrivalClimate.update(t+bridgeElapsed)}
     stage('liberar física ponte',()=>{stream.dispose();bridgeRoot.removeFromParent();world.dispose();world=null})
+    if(g.p.swordAction){g.cancelStrike();g.p.swing=0}
     g.field=layout.destination;g.obstacles=next.obstacles;indexObstacles(g.obstacles)
     // Retain the exact nearest section as the background silhouette. The
     // now unreachable source is released, and distant span geometry is
@@ -360,13 +365,13 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     // rather than silently discarding the next bridge's veil.
     const arrivalAnimate=(t,dt,camera)=>{targetAnimate.atmosphereOrigin=arrivalAnimate.atmosphereOrigin;targetAnimate.connectionFog=Math.max(arrivalAnimate.connectionFog||0,arrivalFog*(1-ease((t-arrivedAt)/5)));targetAnimate(t,dt,camera);proxyChunk.flicker(t)}
     arrivalAnimate.daylight=targetAnimate.daylight;arrivalAnimate.atmosphereOrigin=atmosphereBase+shift;view.animateLevel=arrivalAnimate
-    view.builtField=g.field;view.art=targetArt;view.cast.friends=g.friends.map(a=>view.cast.slots.find(s=>s.actor===a))
+    view.builtField=g.field;view.art=targetArt;view.cast.friends=g.friends.map(a=>view.cast.pool.get(a))
     g.connection=null;g.connectionMouth=campaignLinkFor(g.i)?-1:1;delete g.data.connection;stage('checkpoint chegada',()=>g.save())
     // Release source-only actor rigs and their empty instance batches;
     // the protagonist, guide and all reserved destination kinds remain.
     const kinds=new Set(['player','friend',...g.region.threats,g.region.boss])
     const dropped=view.cast.slots.filter(s=>!kinds.has(s.pose.kind)||(s.pose.kind==='friend'&&!view.cast.friends.includes(s)))
-    const removed=new Set(dropped);view.cast.slots=view.cast.slots.filter(s=>!removed.has(s))
+    for(const slot of dropped){view.cast.pool.retire(slot);slot.run.dispose?.()}
     byLink.delete(link.id)
     const usedBatches=new Map()
     for(const slot of view.cast.slots)for(const part of slot.parts)usedBatches.set(part.batch,(usedBatches.get(part.batch)||0)+1)
@@ -418,9 +423,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
 }
 
 function sharedResources(scene,cast){
-  const set=new Set([cast.art.tex.sky,cast.art.tex.light,cast.art.tex.water,...cast.art.tex.tiles,...Object.values(cast.art.tex.plants).map(a=>a.tex),...cast.art.tex.armor])
-  const add=root=>root.traverse(o=>{if(o.geometry)set.add(o.geometry);for(const m of [o.material].flat().filter(Boolean)){set.add(m);if(m.map)set.add(m.map)}if(o.skeleton)set.add(o.skeleton)})
-  add(scene);for(const slot of cast.slots)add(slot.group);for(const {mesh} of cast.batches.values())add(mesh);return set
+  return retainedPresentationResources([scene,...cast.slots.map(s=>s.group),...[...cast.batches.values()].map(b=>b.mesh)],[cast.art.tex.sky,cast.art.tex.light,cast.art.tex.water,...cast.art.tex.tiles,...Object.values(cast.art.tex.plants).map(a=>a.tex),...cast.art.tex.armor])
 }
 
 

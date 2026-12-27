@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "joints": [
+    ["trunk", null, 0, 0.602, 0],
+    ["neck", "trunk", 0, 0.075, 0.335],
+    ["head", "neck", 0, 0.134, 0.221],
+    ["tail", "trunk", 0, 0.037, -0.426],
+    ["brush", "tail", 0, -0.148, -0.352],
+    ["leftShoulder", "trunk", 0.109, 0, 0.328],
+    ["leftElbow", "leftShoulder", 0, -0.252, 0],
+    ["leftCarpus", "leftElbow", 0, -0.281, 0],
+    ["leftForepaw", "leftCarpus", 0, -0.124, 0.026],
+    ["rightShoulder", "trunk", -0.109, 0, 0.328],
+    ["rightElbow", "rightShoulder", 0, -0.252, 0],
+    ["rightCarpus", "rightElbow", 0, -0.281, 0],
+    ["rightForepaw", "rightCarpus", 0, -0.124, 0.026],
+    ["leftHip", "trunk", 0.114, 0, -0.33],
+    ["leftStifle", "leftHip", 0, -0.268, 0],
+    ["leftHock", "leftStifle", 0, -0.281, 0],
+    ["leftHindpaw", "leftHock", 0, -0.178, 0.088],
+    ["rightHip", "trunk", -0.114, 0, -0.33],
+    ["rightStifle", "rightHip", 0, -0.268, 0],
+    ["rightHock", "rightStifle", 0, -0.281, 0],
+    ["rightHindpaw", "rightHock", 0, -0.178, 0.088]
+  ],
+  "body": "trunk", "neck": "neck", "head": "head", "tail": ["tail", "brush"],
+  "legs": {
+    "hand_l": ["leftShoulder","leftElbow","leftCarpus","leftForepaw"],
+    "hand_r": ["rightShoulder","rightElbow","rightCarpus","rightForepaw"],
+    "foot_l": ["leftHip","leftStifle","leftHock","leftHindpaw"],
+    "foot_r": ["rightHip","rightStifle","rightHock","rightHindpaw"]
+  },
+  "pad": { "width": 0.094, "length": 0.16 },
+  "minSpeed": 0.025,
+  "gaits": {
+    "walk": { "speed": 0, "stride": 0.62, "stance": 0.71, "lift": 0.081 },
+    "trot": { "speed": 1.04, "stride": 0.86, "stance": 0.53, "lift": 0.113 },
+    "run": { "speed": 2.0, "stride": 1.24, "stance": 0.305, "lift": 0.154 }
+  }
+}

@@ -1,9 +1,10 @@
-import { installNativeSilentSink, checkNativeSilentAudio } from './native-audio-browser.mjs'
+import { installNativeSilentSink } from './native-audio-browser.mjs'
 import {checkSemanticAudio} from './semantic-audio-browser.mjs'
 import {checkNpcMemory} from './npc-memory-browser.mjs'
 import {checkSceneAtmosphere} from '../../../tools/check-scene-atmosphere.mjs'
 import { checkSwordContact } from './sword-contact-browser.mjs'
 import { checkDiagnostics } from '../../../tools/check-diagnostics.mjs'
+import { checkControlSession,checkPreferenceReload } from '../../../tools/control-session-browser.mjs'
 import { checkLookTurn } from '../../../tools/check-look.mjs'
 import { checkPost, watchWebGL, checkGL } from '../../../tools/check-post.mjs'
 import { chromium } from 'playwright-core'
@@ -46,6 +47,7 @@ try {
   const playing = () =>
     wait(() => !document.querySelector('#hud').hidden && lab.game.mode === 'play')
   await page.goto(pathToFileURL('dist/test-index.html').href + '?fps=1')
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(document.querySelector('#neural').textContent)),{fixture:'deterministic-voice-v1'},'gameplay journey uses the explicit deterministic voice fixture; authentic neural test is separate')
   const credits = await page.locator('template').evaluate((t) => t.content.textContent)
   assert.match(credits, /Copyright The MediaPipe Authors/)
   assert.match(credits, /Quaternius/)
@@ -53,13 +55,33 @@ try {
   await page.locator('#name').fill('Lívia')
   await page.evaluate(() => (lab.settings.quality = 0))
   await page.locator('#origin').selectOption('pull')
+  // The sight-cone fixture below requires an actual dry, clear approach to
+  // the native reinforcement. Random campaigns can spawn near a lake with
+  // no dry candidate (seed 1947673426). Supply exactly one deterministic
+  // native seed request for the UI's normal new-campaign path; restore the
+  // original Crypto method immediately, and keep save/reopen verification.
+  await page.evaluate(seed=>{
+    const own=Object.getOwnPropertyDescriptor(crypto,'getRandomValues')
+    const original=crypto.getRandomValues
+    Object.defineProperty(crypto,'getRandomValues',{configurable:true,writable:true,value:function(array){
+      const result=original.call(this,array)
+      if(array instanceof Uint32Array&&array.length===1){
+        array[0]=seed
+        if(own)Object.defineProperty(crypto,'getRandomValues',own)
+        else delete crypto.getRandomValues
+        window.__campaignFixtureSeedConsumed=true
+      }
+      return result
+    }})
+  },42)
   await click('Iniciar campanha')
   phase='recorded voice'
   await wait(() => lab.audio.played.recorded > 0 && document.querySelector('#loading').hidden)
   await key('Space')
   await playing()
+  assert.deepEqual(await page.evaluate(()=>[lab.game.seed,window.__campaignFixtureSeedConsumed]),[42,true],'native UI campaign fixture seed')
   assert.equal(await page.evaluate(() => lab.settings.postprocessing && lab.view.display.postprocessing),true,'HDR is enabled at the first actual game scene')
-  phase='dynamic voice'
+  phase='dynamic voice fixture'
   try {
     await wait(() => lab.audio.played.dynamic > 0)
   } catch (error) {
@@ -84,9 +106,13 @@ try {
   await checkNpcMemory(page)
   await checkSceneAtmosphere(page,'#world','divina-weather')
   assert.deepEqual(await page.evaluate(()=>{const city=[];lab.view.scene.traverse(o=>{if(o.name==='Cidadela')city.push(o.material.fog)});return city}),[true,true],'distant citadel uses world optical fog')
-  console.log('Cena e nome sintetizado', state)
+  console.log('Cena e nome encaminhado ao Worker de teste (PCM determinístico)', state)
   assert.equal(await page.evaluate(() => lab.audio.current.buffer.sampleRate), 22050)
-  await checkNativeSilentAudio(page)
+  assert.deepEqual(await page.evaluate(()=>({
+    native:lab.audio.ctx instanceof AudioContext,
+    silent:lab.audio.ctx.sinkId?.type==='none',
+    source:lab.audio.current instanceof AudioBufferSourceNode
+  })),{native:true,silent:true,source:true},'fixture PCM still plays through native WebAudio')
   await checkSemanticAudio(page)
   assert.deepEqual(issues, [])
   phase='dialogue and campaign'
@@ -148,14 +174,36 @@ try {
   assert.ok(await page.evaluate(() => lab.game.p.z < 43))
   await key('e')
   await wait(() => lab.game.mode === 'talk')
-  const before = await page.evaluate(() => lab.audio.played.dynamic)
+  const before = await page.evaluate(() => {
+    const a=lab.audio
+    window.__dialogueVoiceFixture=[]
+    a.worker.addEventListener('message',({data})=>{
+      if(data.fixture==='deterministic-voice-v1')window.__dialogueVoiceFixture.push({id:data.id,text:data.text,speaker:data.speaker})
+    })
+    return {played:a.played.dynamic,requested:a.synthesis.requested}
+  })
   await click('Quantas sombras derrotei?')
-  await page.waitForFunction((n) => lab.audio.played.dynamic > n, before, { polling: 100 })
+  const request=await page.evaluate(()=>({id:lab.audio.synthesis.lastRequest,token:lab.audio.token,requested:lab.audio.synthesis.requested,
+    text:document.querySelector('.dialog p').textContent}))
+  assert.equal(request.requested,before.requested+1,'dialogue answer requests exactly one dynamic utterance')
+  assert.equal(request.id,request.token)
+  assert.match(request.text,/nenhuma sombra/)
+  try{
+    await page.waitForFunction(({request,before})=>{
+      const a=lab.audio
+      return a.played.dynamic>before.played&&a.token===request.id&&a.synthesis.lastResponse===request.id&&
+        window.__dialogueVoiceFixture.some(m=>m.id===request.id&&m.text===request.text)
+    },{request,before},{polling:100})
+  }catch(error){
+    const state=await page.evaluate(()=>({token:lab.audio.token,played:lab.audio.played.dynamic,synthesis:lab.audio.synthesis,context:lab.audio.ctx?.state})).catch(()=>({unavailable:true}))
+    console.error('Diagnóstico da resposta dinâmica de diálogo (fixture):',state,issues.slice(0,8));throw error
+  }
   assert.match(await page.locator('.dialog p').textContent(), /nenhuma sombra/)
   await click('Encerrar conversa')
   const seed = await page.evaluate(() => lab.game.seed)
   await checkGL(page, 'view', 'Voz local')
-  console.log('Voz local e diálogo verificados')
+  console.log('Diálogo e protocolo Worker/PCM de teste verificados; síntese real em etapa separada')
+  await checkControlSession(page,{canvas:'world',forward:'z'})
   assert.deepEqual(issues, [])
   phase='free-mode and scenes'
   await key('p')
@@ -184,11 +232,14 @@ try {
     // sight-cone spot. Never set its awake flag or bypass the AI. This mirrors
     // the earlier test placement at the objective, and tests the new range.
     let near=null
+    const candidates={sight:0,dry:0,free:0}
     for(const d of [2.35,2.55,2.15,1.85,1.5])for(const offset of [0,.25,-.25,.5,-.5,.75,-.75,1,-1,1.25,-1.25]){
       const yaw=enemy.yaw+offset,spot={x:enemy.x+Math.sin(yaw)*d,z:enemy.z-Math.cos(yaw)*d}
-      if(!near&&g.canSee(enemy,spot)&&!g.obstructed(spot,spot,g.p.r)&&g.field.depth(spot.x,spot.z)<.08)near=spot
+      const sight=g.canSee(enemy,spot),free=!g.obstructed(spot,spot,g.p.r),dry=g.field.depth(spot.x,spot.z)<.08
+      candidates.sight+=Number(sight);candidates.free+=Number(free);candidates.dry+=Number(dry)
+      if(!near&&sight&&free&&dry)near=spot
     }
-    if(!near)throw Error('No clear nearby sight-cone fixture position')
+    if(!near)throw Error('No clear nearby sight-cone fixture position '+JSON.stringify({seed:g.seed,enemy:[enemy.x,enemy.z,enemy.yaw],candidates}))
     Object.assign(g.p,{...near,y:0,vy:0,support:0,grounded:true,vx:0,vz:0})
     for(let i=0;i<35;i++)g.tick(1/60)
     g.p.yaw = Math.atan2(enemy.x - g.p.x, g.p.z - enemy.z)
@@ -212,6 +263,10 @@ try {
   )
   await key('Space')
   await playing()
+  assert.equal(await page.evaluate(() => {
+    const {game,view}=lab
+    return view.cast.pool.get(game.p)===view.cast.hero && game.friends.every((f,i)=>view.cast.pool.get(f)===view.cast.friends[i])
+  }),true,'retry restored resident player and friend leases')
   await checkGL(page, 'view', 'Reforços')
   console.log('Reforços visíveis, etapas salvas e cena reutilizada após derrota')
   assert.equal(await page.locator('#spells .ability:visible').count(), 2)
@@ -430,6 +485,8 @@ try {
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('comedia.settings')).postprocessing),false)
   await checkDuel('Galeria de espelhos')
   await checkSwordContact(page)
+  const {checkProjectileRuntime}=await import('./projectile-runtime-browser.mjs')
+  await checkProjectileRuntime(page)
   // A genuine defeat now unlocks a rank. Travel through the actual atlas to
   // the region with four ordinary resident actors, two victims and two
   // survivors for the repulsion/return assertions. Preserve the storm.
@@ -441,6 +498,7 @@ try {
   await checkRankVignette(page,undefined,{id:'ice',third:true})
   phase='rank fire'
   await checkRankVignette(page,undefined,{id:'fire',third:false})
+  await checkPreferenceReload(page)
   assert.deepEqual(issues, [])
   console.log('Diálogo, pausa, retorno, atlas, perfis, chefes e magia offline OK')
 } finally {

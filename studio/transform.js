@@ -4,7 +4,7 @@ const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
 const round = (v, step) => step ? Math.round(v / step) * step : v
 const clean = v => Math.round(v * 1e6) / 1e6
 const wrap = v => ((v + 180) % 360 + 360) % 360 - 180
-export function projectTransform(entity, mode, start, current, snap = true) {
+export function projectTransform(entity, mode, start, current, snap = true, limit = 28) {
   const result = { x: entity.x, y: entity.y, z: entity.z, yaw: entity.yaw, scale: entity.scale }
   const step = snap ? snapSteps[mode] : 0
   if (mode === 'translate') {
@@ -12,7 +12,7 @@ export function projectTransform(entity, mode, start, current, snap = true) {
       const delta = current.position[k] - start.position[k]
       if (!Number.isFinite(delta)) return null
       if (Math.abs(delta) > 1e-8)
-        result[k] = clean(clamp(round(entity[k] + delta, step), k === 'y' ? 0 : -28, k === 'y' ? 16 : 28))
+        result[k] = clean(clamp(round(entity[k] + delta, step), k === 'y' ? 0 : -limit, k === 'y' ? 16 : limit))
     }
   } else if (mode === 'rotate' && entity.kind !== 'platform') {
     const delta = wrap(current.yaw - start.yaw)

@@ -1,3 +1,4 @@
+import { checkpointStorage } from '@travessia/engine'
 import { gifts } from './dons.js'
 import { storageScope } from '../campaign.js'
 import { campaign, names, regions, stars } from './mundo.js'
@@ -34,25 +35,36 @@ export function fresh(name, free = false) {
     difficulty: 1,
   }
 }
+// Keep the published raw slot/profile/settings keys and JSON representation.
+const record=v=>!!v&&typeof v==='object'&&!Array.isArray(v)&&(v.version===undefined||v.version===1)
+const profileList=v=>Array.isArray(v)&&v.every(n=>typeof n==='string')
+const campaignStore=checkpointStorage({
+  storage:()=>globalThis.localStorage,app:'divina-comedia',schema:'campaign',revision:scope||'official',type:'legacy',
+  validate:record,allowLegacyKey:k=>k===scope+'comedia.names'||k.startsWith(scope+'comedia.1.campanha.')||k.startsWith(scope+'comedia.1.livre.')
+})
+const settingsStore=checkpointStorage({
+  storage:()=>globalThis.localStorage,app:'divina-comedia',schema:'preferences',revision:'global',type:'legacy',
+  validate:record,allowLegacyKey:k=>k==='comedia.settings'
+})
 export function remember(slot) {
-  try {
-    return JSON.parse(localStorage.getItem((slot === 'comedia.settings' ? '' : scope) + slot))
-  } catch {
-    return null
-  }
+  const read=slot==='comedia.settings'?settingsStore.readLegacy(slot):campaignStore.readLegacy(scope+slot,slot==='comedia.names'?profileList:record)
+  return read.status==='ok'?read.value:null
+}
+export function saveSettings(settings){
+  return settingsStore.writeLegacy([{key:'comedia.settings',value:settings}]).status==='ok'
 }
 export function save(data) {
-  try {
-    localStorage.setItem(scope + key(data.name, data.free), JSON.stringify(data))
-    const profiles = remember('comedia.names') || []
-    localStorage.setItem(
-      scope + 'comedia.names',
-      JSON.stringify([data.name, ...profiles.filter((n) => n !== data.name)]),
-    )
-    return true
-  } catch {
-    return false
-  }
+  if(!record(data)||typeof data.name!=='string')return false
+  // Recovery is explicit on save, never on inspection. Names are generated
+  // from the prior consistent view, then saved alongside the original slot.
+  if(campaignStore.recoverLegacy().status!=='ok')return false
+  const names=campaignStore.readLegacy(scope+'comedia.names',profileList)
+  if(!['missing','ok'].includes(names.status))return false
+  const profiles=names.value??[]
+  return campaignStore.writeLegacy([
+    {key:scope+key(data.name,data.free),value:data},
+    {key:scope+'comedia.names',value:[data.name,...profiles.filter(n=>n!==data.name)],validate:profileList}
+  ]).status==='ok'
 }
 export function count(n, one, many) {
   return n + ' ' + (n === 1 ? one : many)

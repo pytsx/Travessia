@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "sequence": [
+    { "ticks": 52, "posture": "alert", "gaze": -0.68 },
+    { "ticks": 178, "goal": 0.91, "speed": 0.66 },
+    { "ticks": 169, "goal": -0.91, "speed": 0.84, "gaze": -0.36 },
+    { "ticks": 106, "goal": 0.91, "speed": 1.45 },
+    { "ticks": 95, "turn": 3.141592653589793, "gaze": 0.54 },
+    { "ticks": 34 },
+    { "ticks": 55, "goal": -0.91, "speed": 2.52 },
+    { "ticks": 24, "imbalance": 1 },
+    { "ticks": 42 },
+    { "ticks": 98, "turn": 3.141592653589793, "gaze": 0.54 },
+    { "ticks": 104, "posture": "rest", "gaze": -0.38 }
+  ]
+}

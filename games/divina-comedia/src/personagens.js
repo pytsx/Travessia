@@ -1,5 +1,5 @@
 import { effigy } from './efigies.js'
-import { followHeading,posturePresentation,createQuadrupedPresentation,extendedCreatureProfile,proportionHumanoid,creatureArmProportion,createQuadrupedRisePresentation } from '@travessia/engine'
+import { followHeading,posturePresentation,createQuadrupedPresentation,extendedCreatureProfile,proportionHumanoid,creatureArmProportion,createQuadrupedRisePresentation,createTerminalSidePose } from '@travessia/engine'
 import { humanRig,bodyMesh,fixedClipPose } from '@travessia/engine/humans'
 import { pilgrimSword } from './ourivesaria.js'
 import { outfit } from './corpo.js'
@@ -274,6 +274,7 @@ function humanoid(a, root, m, region) {
     cloth.computeVertexNormals()
   }
   animate.viewmodel = viewmodel
+  animate.reset=()=>{last=0;flow=0;run.reset?.()}
   return animate
 }
 // Native original humanoid creature, shared by the four selected archetypes.
@@ -287,18 +288,20 @@ function creatureModel(a,parent,m,field) {
   const seatedClip=a.tex.actors.clips['sit-idle'],sampleSeated=seatedClip?fixedClipPose(rig,seatedClip,seatedClip.duration*.25):undefined
   const floor=(x,z)=>ground(field,x,z)+(m.support||0)+(m.deck||0)
   const native=createQuadrupedPresentation({rig,mesh,floor,profile:extendedCreatureProfile,sampleSeated})
-  let last=0,lastId=null,lastState=null,entered=0,wasRise=false
+  let last=0,lastId=null,lastState=null,entered=0,wasRise=false,hasLivingPose=false
   const upright=createQuadrupedRisePresentation({rig,mesh,floor,quadruped:native,clips:a.tex.actors.clips})
+  const crouch=a.tex.actors.clips['crouch-idle'],fold=a.tex.actors.clips['sit-idle']
+  const terminal=createTerminalSidePose({rig,mesh,floor,sampleCrouched:fixedClipPose(rig,crouch,crouch.duration*.25),sampleFoldedArms:fixedClipPose(rig,fold,fold.duration*.25)})
   const presentation=posturePresentation({create:()=>({sample:frame=>{
     const rising=['rise','cast','return'].includes(frame.state)
     if(!rising&&wasRise)upright.reset()
     let result=rising?upright.apply({...frame,progress:frame.progress??0,marker:frame.actionMarker??.5}):native.apply({...frame,progress:frame.progress??0})
     if(!result.available)result=native.apply({state:'patrol',distance:frame.distance,speed:0,progress:0})
     wasRise=rising;parent.userData.creatureContacts=result
-  },dispose:()=>{upright.dispose();native.dispose()}})},rig)
+  },dispose:()=>{terminal.dispose();upright.dispose();native.dispose()}})},rig)
   const animate=t=>{
     const dt=Math.max(0,Math.min(.12,t-last));last=t
-    if(m.id!==lastId){upright.reset();native.reset();lastState=null;lastId=m.id;wasRise=false}
+    if(m.id!==lastId){terminal.reset();upright.reset();native.reset();lastState=null;lastId=m.id;wasRise=false;hasLivingPose=false}
     // The existing Guardian owns telegraphs, hits, dash and stages; only its
     // presentation maps that authoritative state onto the new body.
     let frame=m.postureFrame
@@ -308,9 +311,17 @@ function creatureModel(a,parent,m,field) {
       const progress=m.duel.cast?clamp(1-(m.duel.cast.at-field.time)/1.35,0,1):state==='attack'?clamp((t-entered)/.78,0,1):0
       frame={state,elapsed:Math.max(0,t-entered),progress}
     }
-    if(m.hp<=0){native.reset();rig.root.rotation.x=Math.PI*.49;rig.root.position.y=.12;return}
-    if(frame)presentation.sample(frame,{dt,speed:Math.max(0,m.moving||0),distance:m.postureDistance||0})
+    if(m.hp<=0){
+      // Never reset the live rig into bind pose before laying it down. A
+      // pooled actor killed before its first render gets its real neutral
+      // articulated posture, not an upright T-pose.
+      if(!hasLivingPose){native.apply({state:'patrol',distance:m.postureDistance||0,speed:0,progress:0});hasLivingPose=true}
+      parent.userData.creatureContacts=terminal.apply(1-m.fall/1.12)
+      return
+    }
+    if(frame){presentation.sample(frame,{dt,speed:Math.max(0,m.moving||0),distance:m.postureDistance||0});hasLivingPose=true}
   }
+  animate.reset=()=>{terminal.reset();upright.reset();native.reset();last=0;lastId=null;lastState=null;wasRise=false;entered=0;hasLivingPose=false}
   animate.dispose=()=>presentation.dispose()
   return animate
 }
@@ -373,6 +384,10 @@ export function model(scene, a, m, i) {
         body.rotation.y += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 13))
       }
     } else body.rotation.y = target
+    if(m.kind==='player'&&m.swordFrame){
+      const desired=PI-m.swordFrame.yaw,delta=desired-body.rotation.y
+      body.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*m.swordFrame.weight
+    }
     body.userData.ready = true
     body.userData.time = t
     const tilt = !m.creatureVisualKey && m.beast && m.hp <= 0 ? clamp(1 - m.fall, 0, 1) : 0
@@ -388,5 +403,6 @@ export function model(scene, a, m, i) {
   }
   run.viewmodel = animate.viewmodel
   run.dispose = animate.dispose
+  run.reset=()=>{root.visible=true;body.userData.ready=false;animate.reset?.()}
   return run
 }
