@@ -12,6 +12,7 @@ if (games.includes('divina-comedia') && games.includes('titanic')) {
   await import('./studio-glb-browser.mjs')
   await import('./studio-vfx-browser.mjs')
   await import('./studio-rigid-bodies-browser.mjs')
+  await import('./studio-body-browser.mjs')
   await import('./studio-lab-browser.mjs')
   await import('./studio-vegetation-browser.mjs')
   await import('./studio-vegetation-catalogue-browser.mjs')
@@ -23,6 +24,7 @@ if (games.includes('divina-comedia') && games.includes('titanic')) {
   await import('./studio-presentation-browser.mjs')
   await import('./studio-water-browser.mjs')
   await import('./studio-navigation-browser.mjs')
+  await import('./studio-sector-document-browser.mjs')
   await import('./studio-browser.mjs')
   await import('./studio-hands-browser.mjs')
 }

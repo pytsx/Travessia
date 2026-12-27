@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {readFile,mkdir,writeFile} from 'node:fs/promises'
+import {existsSync} from 'node:fs'
 import {resolve} from 'node:path'
+const release=process.env.STUDIO_SECTOR_RELEASE==='1'||!existsSync('dist/test-studio.html')
 const output=resolve('dist/studio-sector-document-proof');await mkdir(output,{recursive:true})
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-audio-output']})
 const errors=[],network=[]
@@ -31,7 +33,7 @@ async function walk(p){
  return {pose,returned}
 }
 try{
- let p=await page('dist/studio.html');await p.getByText(/Plano de 64/).waitFor()
+ let p=await page(release?'dist/studio.html':'dist/test-studio.html');await p.getByText(/Plano de 64/).waitFor()
  await p.selectOption('#lab-world-size','256');await p.waitForFunction(()=>/colisores de terreno/.test(document.querySelector('#lab-world-sectors').value))
  assert.equal(await p.locator('[data-add=ball]').isDisabled(),true)
  for(const [x,z]of [[0,0],[100,80]]){await p.fill('#lab-command-line',`add block ${x} ${z}`);await p.press('#lab-command-line','Enter');await p.fill('#lab-scale','3');await p.press('#lab-scale','Tab')}
@@ -46,10 +48,10 @@ try{
  await p.keyboard.press('KeyV');await p.screenshot({path:resolve(output,'02-play.png')});await p.keyboard.press('Escape');await p.getByText('Modo de edição.').waitFor();assert.deepEqual(await save(p),authored)
  const[d]=await Promise.all([p.waitForEvent('download'),p.click('#lab-publish')]);const html=resolve(output,'sector-world-release.html');await d.saveAs(html);await p.close()
  p=await page(html);await p.getByText('Controle o jogador da Travessia dentro deste mundo.').waitFor();const reopened=await walk(p)
- assert.equal(await p.locator('#lab-canvas').evaluate(c=>typeof c.__studioNavigationTest),'undefined')
+ assert.equal(await p.locator('#lab-canvas').evaluate(c=>typeof c.__studioNavigationTest),release?'undefined':'function')
  await p.keyboard.press('Escape');await p.getByText('Modo de edição.').waitFor();assert.deepEqual(await save(p),authored)
  // Loading an old document must remove the optional sector profile.
  const old={...authored,worldSize:undefined,navigation:undefined,entities:[]};await load(p,old);assert.equal(await p.locator('#lab-world-size').inputValue(),'64');assert.equal((await save(p)).worldSize,undefined)
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])
- await writeFile(resolve(output,'proof.json'),JSON.stringify({authored,result,first,reopened,errors,network,offline:true,release:true},null,2));console.log('Actual 256m Studio author/save/reopen/Play/native seam/export PASS',result,first,reopened)
+ await writeFile(resolve(output,'proof.json'),JSON.stringify({authored,result,first,reopened,errors,network,offline:true,release},null,2));console.log('Actual 256m Studio author/save/reopen/Play/native seam/export PASS',result,first,reopened)
 }finally{await browser.close()}
