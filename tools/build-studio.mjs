@@ -26,8 +26,6 @@ for (const file of Object.keys(metafile.inputs)) {
     !file.startsWith('node_modules/@dimforge/rapier3d-compat/') &&
     !/^node_modules\/\.pnpm\/three@[^/]+\/node_modules\/three\//.test(file) &&
     ![
-      'games/aurora/game.js',
-      'games/aurora/schema.js',
       'games/titanic/game.js',
       'games/titanic/schema.js',
       'games/divina-comedia/schema.js',
@@ -74,7 +72,6 @@ const html =
   '</script>' +
   payload('divina-comedia', 'index') +
   payload('titanic', 'titanic') +
-  payload('aurora', 'aurora') +
   licenseNotice +
   '<script id="studio-runtime">' +
   outputFiles[0].text.replace(/<\/script/gi, '<\\/script') +

@@ -10,7 +10,7 @@ const browser = await chromium.launch({
 try {
   for (const game of process.argv.length > 2
     ? process.argv.slice(2)
-    : ['aurora', 'titanic', 'index']) {
+    : ['titanic', 'index']) {
     const page = await browser.newPage({ viewport: { width: 320, height: 180 }, offline: true })
     page.setDefaultTimeout(180000)
     const errors = []
@@ -29,7 +29,7 @@ try {
     await page
       .waitForFunction(
         () => {
-          const view = window.aurora?.v ?? window.lab?.sea ?? window.lab?.view
+          const view = window.lab?.sea ?? window.lab?.view
           return ['ready', 'failed', 'unsupported'].includes(view?.display?.probes?.stats.status)
         },
         null,
@@ -39,7 +39,7 @@ try {
         throw Error(errors.join('\n') || e.message)
       })
     const report = await page.evaluate(async () => {
-      const view = window.aurora?.v ?? window.lab?.sea ?? window.lab?.view
+      const view = window.lab?.sea ?? window.lab?.view
       const { probes, gl } = view.display
       const slices = probes.stats.slices
       for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame)

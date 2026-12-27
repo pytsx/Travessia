@@ -249,7 +249,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     assert.equal(await page.evaluate(id=>lab.game.book.progress(id).earned,id),0,'demonstration damage cannot earn practice')
     // Wait for the actual game cooldown with no extra frame stepping, then
     // use a second trusted cast. Its real rig must select the learned rank.
-    await page.waitForFunction(id=>!lab.rankQueued&&lab.game.book.remaining(id,lab.game.time)===0&&lab.game.p.mana>=26,id,{polling:100,timeout:90000})
+    await page.waitForFunction(id=>!lab.rankQueued&&lab.game.book.remaining(id,lab.game.time)===0&&(id!=='fire'||lab.game.p.wait<=0)&&lab.game.p.mana>=26,id,{polling:100,timeout:90000})
     await page.mouse.click(430,260)
     await awaitFrame('07-rank2-gameplay')
     const gameplay=await page.evaluate(()=>__rankProof.captures[6])

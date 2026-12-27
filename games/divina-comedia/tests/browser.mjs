@@ -194,15 +194,15 @@ try {
   console.log('Reforços visíveis, etapas salvas e cena reutilizada após derrota')
   assert.equal(await page.locator('#spells .ability:visible').count(), 2)
   await key('u')
-  await wait(() => document.querySelector('#panel').textContent.includes('Prática'))
+  await wait(() => document.querySelector('#panel').textContent.includes('Proficiência · 0/8 · 0 derrotas'))
   assert.equal(await page.getByRole('button', {name:'Evoluir Laço'}).count(),0)
   assert.deepEqual(
-    await page.evaluate(() => [lab.game.book.rank('pull'), lab.game.book.profile.points]),
-    [1, 1],
+    await page.evaluate(() => [lab.game.book.rank('pull'), lab.game.book.sublevel('pull'), lab.game.book.progress('pull').defeats, lab.game.book.profile.points]),
+    [1, 1, 0, 1],
   )
   await key('Escape')
   await playing()
-  console.log('Escolha, persistência e consulta da prática do Laço verificadas')
+  console.log('Escolha, persistência e consulta da proficiência por derrotas do Laço verificadas')
   await key('p')
   await click('Voltar ao menu')
   await page.evaluate(() => {
