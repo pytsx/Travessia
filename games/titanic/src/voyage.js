@@ -5,7 +5,7 @@ import { schema, stations } from '../schema.js'
 const custom = embedded(schema)
 import { monitor } from '@travessia/engine'
 import {
-  objectives,
+  createObjectiveRun,
   createAgentBrain,
   createPerceptionScheduler,
   agentIntent,
@@ -23,7 +23,7 @@ import {
   indexObstacles,
 } from '@travessia/engine'
 
-const advance = objectives(gameSpec, {
+const objectives = Object.freeze({
   rescue: game => game.pending.length === 0,
   dock: game => game.transfer === 1,
 })
@@ -104,6 +104,7 @@ for (let i = -66; i <= 66; i += 3)
 for (let j = -10; j <= 10; j += 4) obstacles.push({ x: support.x, z: support.z + j, r: 3 })
 indexObstacles(obstacles, Math.max(bounds.x, bounds.z))
 export class Voyage {
+  #objectiveRun
   constructor(training = false) {
     this.training = training
     this.boat = { ...gameSpec.rules.start, yaw: 0, r: 1.7, speed: 0, rudder: 0 }
@@ -129,7 +130,7 @@ export class Voyage {
     this.cooldown = 0
     this.survivors = swimmers()
     this.sensoryScheduler=createPerceptionScheduler({budget:64})
-    this.quest = gameSpec.quests[0].id
+    this.#objectiveRun = createObjectiveRun(gameSpec, objectives, { visit: 'voyage' })
     this.pending = this.survivors.slice()
     this.target = this.pending[custom ? Number(custom.mission.first.slice(1)) : 0]
     this.pose = ocean.float(this.boat, 0, 6, 2.3)
@@ -142,6 +143,9 @@ export class Voyage {
     this.message = message
     this.until = this.time + seconds
   }
+  // Keep the historic quest label on a completed voyage ('dock').
+  get quest() { return this.#objectiveRun.current ?? this.#objectiveRun.lastCompleted }
+  get objectiveState() { return this.#objectiveRun.snapshot() }
   get range() {
     return dist(this.boat, this.target)
   }
@@ -257,7 +261,7 @@ export class Voyage {
     for (const p of this.pending) drift(p,b,this.time,dt,hauling&&this.target===p,samples.has(String(p.id)))
     this.transfer = this.docking && assist ? Math.min(1, this.transfer + dt / gameSpec.rules.transferSeconds + 1e-12) : 0
     if (this.transfer === 1) {
-      if (advance(this.quest, this) === null) {
+      if (this.#objectiveRun.step(this)?.to === null) {
         this.state = 'won'
         return false
       }
@@ -265,7 +269,7 @@ export class Voyage {
       this.target.seat = this.people++
       this.target.boarded = this.time
       this.pending = this.pending.filter((g) => g !== this.target)
-      this.quest = advance(this.quest, this)
+      this.#objectiveRun.step(this)
       this.target = this.pending.slice().sort((a, c) => dist(b, a) - dist(b, c))[0] ?? refuge
       this.transfer = 0
       this.log(

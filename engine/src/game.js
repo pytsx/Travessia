@@ -109,6 +109,70 @@ export function objectives(spec, handlers) {
   }
 }
 
+// A visit-scoped, monotonic execution of the existing named objective
+// conditions. The host owns the facts, rewards and save/checkpoint boundary.
+// Reusing objectives preserves its single-successor graph and predicate logic.
+export function createObjectiveRun(spec, handlers, { visit, initial = spec?.quests?.[0]?.id, saved } = {}) {
+  requireField(identifier(spec?.id) && typeof visit === 'string' && visit.length > 0 && visit.length <= 128,
+    'objective game/visit')
+  requireField(Array.isArray(spec.quests) && spec.quests.length > 0 && spec.quests.length <= 256, 'objective graph')
+  const quests = structuredClone(spec.quests)
+  const graph = new Map()
+  for (const quest of quests) {
+    requireField(identifier(quest?.id) && !graph.has(quest.id), 'objective id')
+    graph.set(quest.id, quest)
+  }
+  for (const quest of quests)
+    requireField(quest.next == null || graph.has(quest.next), 'objective successor')
+  requireField(graph.has(initial), 'objective initial')
+  // Validate every connected path, not only the selected starting node.
+  // A run cannot revisit an objective; a new visit must create a new run.
+  const checked = new Set()
+  for (const quest of quests) {
+    const seen = new Set()
+    for (let node = quest.id; node != null && !checked.has(node); node = graph.get(node).next ?? null) {
+      requireField(!seen.has(node), 'objective cycle')
+      seen.add(node)
+    }
+    for (const id of seen) checked.add(id)
+  }
+  freezeData(quests, 'objective quests')
+  const advance = objectives({ quests }, Object.freeze({ ...handlers }))
+  const path = []
+  for (let node = initial; node != null; node = graph.get(node).next ?? null) path.push(node)
+  let index = 0, busy = false
+  if (saved !== undefined) {
+    requireField(saved?.version === 1 && saved.game === spec.id && saved.visit === visit &&
+      saved.initial === initial && Array.isArray(saved.completed) && saved.completed.length <= path.length &&
+      path.slice(0, saved.completed.length).every((id, i) => id === saved.completed[i]) &&
+      saved.current === (path[saved.completed.length] ?? null), 'objective snapshot')
+    index = saved.completed.length
+  }
+  const game = spec.id
+  const current = () => path[index] ?? null
+  return Object.freeze({
+    get current() { return current() },
+    get lastCompleted() { return path[index - 1] ?? null },
+    get finished() { return index === path.length },
+    step(context) {
+      if (busy) throw new Error('Recursive objective step')
+      const from = current()
+      if (from === null) return null
+      busy = true
+      try {
+        const to = advance(from, context)
+        if (to === from) return null
+        index++
+        return Object.freeze({ game, visit, sequence: index, from, to })
+      } finally { busy = false }
+    },
+    snapshot() {
+      return Object.freeze({ version: 1, game, visit, initial, current: current(),
+        completed: Object.freeze(path.slice(0, index)) })
+    }
+  })
+}
+
 // The manifest selects modules and their execution order. Code stays in the
 // host's registry, never in JSON or in user-created Studio documents.
 export function gameSystems(spec, registry) {
