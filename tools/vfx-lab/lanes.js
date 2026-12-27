@@ -23,7 +23,7 @@ export function candidate({ root, overlay, hero, vm, g, camera }, adapter) {
       quality = tier
     }
     plans = next
-    driver = adapter?.({ world: world.fx, hands: hands.fx, plans, hero, vm, camera })
+    driver = adapter?.({ world: world.fx, hands: hands.fx, plans, hero, vm, camera, height })
     reset()
   }
   return {

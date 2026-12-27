@@ -2,8 +2,16 @@ import { stage } from './stage.js'
 import { candidate } from './lanes.js'
 import { compileSet } from './preview.js'
 import { dustSet } from './dust.js'
-const catalog = { dust: ['Poeira', 'Contato com o solo · cena de materiais', dustSet] }
-const adapter = undefined
+import { family } from '../../games/divina-comedia/experiments/vfx/palette.js'
+import { adapter } from '../../games/divina-comedia/experiments/vfx/presentation.js'
+const catalog = {
+  fire: ['Brasa', 'Selva escura · Meteoro · grau I · carga, voo e impacto', (c) => family('fire', c)],
+  ice: ['Geada', 'Selva escura · Nevasca · grau I · condensação e onda', (c) => family('ice', c)],
+  bolt: ['Raio', 'Selva escura · Tempestade · grau I · arco dirigido', (c) => family('bolt', c)],
+  ward: ['Véu', 'Selva escura · Espelho · grau I · início da proteção', (c) => family('ward', c)],
+  dust: ['Poeira', 'Contato com o solo · cena de materiais', dustSet],
+}
+
 const el = (k) => document.getElementById(k),
   status = (s) => (el('status').textContent = s)
 const labels = ['Original', 'Substituição', 'Autoria']

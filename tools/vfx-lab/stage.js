@@ -165,6 +165,8 @@ export async function stage(canvas, width = 512, height = 384) {
         camera.lookAt(0, 0.45, 0)
         camera.updateMatrixWorld()
       } else {
+        for (const k of Object.keys(g.p)) if (!(k in f.p)) delete g.p[k]
+        for (const k of Object.keys(g.mobs[0])) if (!(k in f.m)) delete g.mobs[0][k]
         Object.assign(g.p, f.p)
         Object.assign(g.mobs[0], f.m)
         g.shots = f.shots.map((s) => ({ ...s, from: s.owner ? g.p : g.mobs[0] }))
@@ -188,6 +190,13 @@ export async function stage(canvas, width = 512, height = 384) {
     const fog = world.fog?.density,
       exposure = gl.toneMappingExposure
     if (mode === 'mist' && fog) world.fog.density = 0.095
+    const lighting = []
+    if (mode === 'light' || mode === 'dark')
+      world.traverse((o) => {
+        if (!o.isDirectionalLight && !o.isHemisphereLight) return
+        lighting.push([o, o.intensity])
+        o.intensity *= mode === 'light' ? 3.5 : 0.15
+      })
     if (mode === 'light') gl.toneMappingExposure = 1.8
     if (mode === 'dark') gl.toneMappingExposure = 0.52
     display.post?.reset()
@@ -209,6 +218,7 @@ export async function stage(canvas, width = 512, height = 384) {
       hdr: display.postprocessing,
     }
     if (fog) world.fog.density = fog
+    for (const [o, power] of lighting) o.intensity = power
     gl.toneMappingExposure = exposure
     detach()
     return result
