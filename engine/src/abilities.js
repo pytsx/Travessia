@@ -1,3 +1,4 @@
+import {DefeatMastery,validateDefeatMastery} from './mastery.js'
 // Only durable progression belongs in the profile. Simulation time, cooldowns
 // and incomplete channels are local to a visit, independent of wall time.
 export function validatePractice(spec) {
@@ -7,7 +8,7 @@ export function validatePractice(spec) {
     throw new TypeError('Invalid ability practice thresholds')
 }
 export class AbilityBook {
-  constructor(definitions, profile) {
+  constructor(definitions, profile,{defeatMastery=false}={}) {
     this.definitions = definitions
     this.profile = profile
     this.cooldowns = new Map()
@@ -25,11 +26,13 @@ export class AbilityBook {
       )
         throw Error('Invalid ability ranks')
       validatePractice(spec)
+      validateDefeatMastery(spec)
     }
     profile.ranks ??= {}
     profile.rewards ??= []
     if(!profile.practice || typeof profile.practice !== 'object' || Array.isArray(profile.practice)) profile.practice = {}
     if (!Number.isSafeInteger(profile.points) || profile.points < 0) profile.points = 0
+    this.mastery=defeatMastery?new DefeatMastery(definitions,profile,id=>this.rank(id)):null
   }
   rank(id) {
     if (!Object.hasOwn(this.definitions, id)) return 0
@@ -53,6 +56,7 @@ export class AbilityBook {
   }
   improve(id) {
     const rank = this.rank(id)
+    if(this.mastery&&this.definitions[id]?.mastery)return false
     if (!rank || !this.definitions[id].ranks[rank] || this.profile.points < 1) return false
     this.profile.points--
     this.profile.ranks[id] = rank + 1
@@ -66,18 +70,21 @@ export class AbilityBook {
     const spec = this.cast(id, now, available, apply, multiplier)
     if (!spec) return null
     const token = Object.freeze({ id, rank })
-    if(this.definitions[id].practice) this.practices.set(token, id)
+    if(this.definitions[id].practice||this.mastery&&this.definitions[id].mastery) this.practices.set(token, id)
     return { spec, token, rank }
   }
+  sublevel(id){return this.mastery?.state(id).sublevel??(this.rank(id)?1:0)}
   progress(id) {
+    if(this.mastery&&this.definitions[id]?.mastery)return this.mastery.state(id)
     const rank=this.rank(id), need=this.definitions[id]?.practice?.[rank-1]
     const raw=Object.hasOwn(this.profile.practice,id)?this.profile.practice[id]:0
     return {rank, need:rank?need??0:0, earned:rank&&need&&Number.isSafeInteger(raw)?Math.max(0,Math.min(need-1,raw)):0}
   }
-  recordPractice(token) {
+  recordPractice(token,now) {
     const id=this.practices.get(token)
     if(!id)return null
     this.practices.delete(token)
+    if(this.mastery&&this.definitions[id]?.mastery){this.mastery.useful(id,now);return null}
     const {rank,need,earned}=this.progress(id)
     if(!need)return null
     const count=earned+1
@@ -89,6 +96,7 @@ export class AbilityBook {
     this.profile.ranks[id]=rank+1
     return {id,rank:rank+1,from:rank,to:rank+1}
   }
+  recordDefeat(actor,now,durableKey=null){return this.mastery?.defeat(actor,now,durableKey)??null}
   remaining(id, now) {
     return Math.max(0, (this.cooldowns.get(id) ?? 0) - now)
   }

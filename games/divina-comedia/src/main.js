@@ -596,8 +596,8 @@ function grimoire(back = resume) {
   )
   paragraph(
     game.data.free
-      ? 'Experimente todos os dons. Este perfil é independente da campanha.'
-      : 'A prática bem-sucedida faz cada dom evoluir naturalmente. As memórias conquistadas continuam guardadas.',
+      ? 'Experimente todos os dons e evolua com derrotas reais. Este perfil é independente da campanha.'
+      : game.defeatMastery?'Derrotas conquistadas com um dom útil no combate aprimoram sua proficiência. As memórias antigas continuam guardadas.':'A prática bem-sucedida faz cada dom evoluir naturalmente. As memórias conquistadas continuam guardadas.',
   )
   const list = document.createElement('div')
   panel.append(list)
@@ -614,7 +614,7 @@ function grimoire(back = resume) {
       '</div><div><b>' +
       gift.name +
       '　' +
-      (rank ? acts[rank - 1] + ' · ' + gift.key : '') +
+      (rank ? acts[rank - 1] + (game.defeatMastery?'.'+book.sublevel(id):'') + ' · ' + gift.key : '') +
       '</b><div></div><small></small></div>'
     const desc = row.lastElementChild
     desc.children[1].textContent = rank
@@ -624,10 +624,10 @@ function grimoire(back = resume) {
       const r = book.current(id)
       desc.lastElementChild.textContent =
         r.tip + ' · ' + r.cost + ' de mana · ' + r.cooldown.toLocaleString('pt-BR') + ' s'
-      if (next) {
+      if (next||game.defeatMastery&&book.progress(id).need) {
         const hint = document.createElement('small')
         const practice = book.progress(id)
-        hint.textContent = 'Prática · ' + practice.earned + '/' + practice.need + ' · Próximo nível · ' + next.tip
+        hint.textContent = game.defeatMastery?'Proficiência · '+practice.earned+'/'+practice.need+' · '+practice.defeats+' derrotas'+(practice.legacyCredit?' + '+practice.legacyCredit+' práticas anteriores':''):'Prática · ' + practice.earned + '/' + practice.need + ' · Próximo nível · ' + next.tip
         desc.append(hint)
       }
     }
@@ -767,6 +767,16 @@ function toast(text, seconds = 2.6) {
   show('toast')
 }
 function dispatch(type, data) {
+  if(type==='abilitySublevelChanged'){
+    const gift=gifts[data.id]
+    if(gift){
+      toast(gift.name+' · '+acts[data.rank-1]+'.'+data.sublevel+' — Proficiência aumentou')
+      const slot=$('spells').children[abilities.findIndex(a=>a[0]===data.id)]
+      if(settings.motion&&slot)slot.animate([{filter:'brightness(1.65)'},{filter:'none'}],{duration:420})
+      audio.effect('bell',.18,1.2)
+    }
+    return
+  }
   if(type==='abilityRankChanged'){const change=rankChange(data,gifts);if(change)rankSequence.enqueue(change);return}
   if (type === 'sound') audio.effect(...data)
   if (type === 'sparks') view.sparks(data)
@@ -1071,7 +1081,7 @@ function hud(dt, now) {
     val.hidden = !cooling
     if (cooling) label(val, String(Math.ceil(time)))
     el.style.opacity = !sword && p.mana < g.book.current(id).cost ? '.5' : '1'
-    label(el.lastElementChild, sword ? k : k + ' · ' + acts[rank - 1])
+    label(el.lastElementChild, sword ? k : k + ' · ' + acts[rank - 1] + (g.defeatMastery?'.'+g.book.sublevel(id):''))
   }
   const equipped = gifts[p.equipped]
   label(

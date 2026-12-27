@@ -4,7 +4,7 @@ import {join} from 'node:path'
 
 /** Invoke from the existing real free-mode browser journey, after the
  * current chapter is ready and before other duel/view tests. The only
- * fixture setup sets practice one short and positions a real resident enemy.
+ * fixture setup sets mastery one defeat short and positions actual residents.
  * A public mouse action must actually hit it and earn the next rank. */
 export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',third=true}={}){
   mkdirSync(out,{recursive:true})
@@ -29,15 +29,19 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
   page.on('console',stageLog)
   const setup=await page.evaluate(({id,binding})=>{
     const g=lab.game,p=g.p
-    if(!g.data.free||g.mode!=='play'||!g.book.profile.practice)throw Error('rank fixture requires progressed free-mode game')
-    const target=g.alive.find(x=>!x.boss)||g.alive[0]
-    const neighbor=g.alive.find(x=>x!==target&&!x.boss)??(globalThis.__rankResidentFixture?.game===g?globalThis.__rankResidentFixture.neighbor:null)
-    if(!target||!neighbor)throw Error('rank fixture requires two actual resident enemies')
-    if(!g.mobs.includes(neighbor))g.mobs.push(neighbor)
+    if(!g.data.free||g.mode!=='play'||!g.book.mastery)throw Error('rank fixture requires default defeat mastery')
+    if(globalThis.__rankResidentFixture?.game!==g)globalThis.__rankResidentFixture={game:g,actors:g.alive.filter(x=>!x.boss)}
+    const [target,neighbor,victim]=globalThis.__rankResidentFixture.actors.filter(x=>x.hp>0)
+    if(!target||!neighbor||!victim)throw Error('rank fixture requires two surviving real residents and a distinct defeat target')
+    g.mobs=[target,neighbor,victim]
+    // Exact native spawn shelf in chapter 2 seed 234892; reset fixture support
+    // inherited from distant resident positions, not the physics solver. CPU
+    // Rapier proof observes both pulses here with unchanged distance gates.
+    Object.assign(p,{x:0,z:43,y:0,vy:0,vx:0,vz:0,support:0,deck:0,grounded:true,yaw:0,pitch:0})
     let clear=false
     for(let i=0;i<12;i++){
       const a=p.yaw+i*Math.PI/6
-      const targets=[[target,1.35,0],[neighbor,1.55,.60]]
+      const targets=[[target,1.35,0],[neighbor,1.55,.60],[victim,.60,0]]
       const place=targets.every(([m,d,offset])=>{
         const q=a+offset
         m.x=p.x+Math.sin(q)*d;m.z=p.z-Math.cos(q)*d
@@ -47,29 +51,33 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
       if(place){p.yaw=a;clear=true;break}
     }
     if(!clear)throw Error('no two clear resident pulse targets')
-    for(const m of [target,neighbor]){
-      m.hp=Math.max(m.hp,1000);m.grounded=true;m.y=0;m.vx=m.vz=m.vy=0;m.push=null;m.pulling=0;m.aegis=m.boundUntil=0
+    for(const m of [target,neighbor,victim]){
+      m.hp=Math.max(m.hp,1000);m.grounded=true;m.y=0;m.support=m.deck=0;m.vx=m.vz=m.vy=0;m.push=null;m.pulling=0;m.aegis=m.boundUntil=0
       m.stun=10;m.wait=10;m.wind=m.swing=m.hurt=0
       m.yaw=Math.atan2(p.x-m.x,m.z-p.z)
     }
-    g.book.profile.ranks[id]=1;g.book.profile.practice[id]=7;g.book.cooldowns.delete(id)
-    if(id==='fire'){p.yaw=Math.atan2(target.x-p.x,p.z-target.z);p.pitch=Math.atan2(g.eye(target)-.2-g.eye(p),Math.hypot(target.x-p.x,target.z-p.z))}
+    victim.hp=20
+    g.book.profile.ranks[id]=1;g.book.profile.mastery[id]={rank:1,sublevel:3,defeats:7,legacyCredit:0};g.book.cooldowns.delete(id)
+    if(id==='fire'){p.yaw=Math.atan2(victim.x-p.x,p.z-victim.z);p.pitch=Math.atan2(g.eye(target)-.2-g.eye(p),Math.hypot(target.x-p.x,target.z-p.z))}
     p.mana=100;p.wait=0
     if(!g.equip(id))throw Error('cannot equip real '+id+' gift')
     g.loadout.reset();p.charge=0
-    const view=lab.view,send=g.send,draw=view.draw,drawRank=view.drawRankVignette,releaseRank=g.releaseRank,beginRankEntry=g.beginRankEntry,events=[],captures=[],writes=[],releases=[],pulses=[],noise=[];let saves=0,finished=false,clicks=0
-    const canvas=document.querySelector('#world'), spells=g.data.spells
+    const view=lab.view,send=g.send,draw=view.draw,drawRank=view.drawRankVignette,releaseRank=g.releaseRank,beginRankEntry=g.beginRankEntry,tick=g.tick,events=[],captures=[],writes=[],releases=[],pulses=[],noise=[],heldTicks=[];let saves=0,finished=false,clicks=0,captureHeld=false
+    const canvas=document.querySelector('#world'), spells=g.data.spells,kills=g.data.kills
     const trusted=e=>{if(e.isTrusted){if(e.button===0)clicks++;if(lab.rankQueued)noise.push({mouse:e.button,time:g.time})}};canvas.addEventListener('mousedown',trusted,true)
     const trustedKey=e=>{if(e.isTrusted&&lab.rankQueued)noise.push({key:e.code,time:g.time,repeat:e.repeat})}
     window.addEventListener('keydown',trustedKey,true)
     g.send=(type,data)=>{if(type==='abilityRankChanged')events.push({...data});if(type==='save')saves++;return send.call(g,type,data)}
+    // Observe actual fixed-step input, rather than assuming stationary means
+    // no input. Chapter 2 has authoritative lateral wind even at x=z=0.
+    g.tick=function(dt,input={}){const before=this.time,result=tick.call(this,dt,input);if(captureHeld&&this.time>before)heldTicks.push({dt,time:this.time,x:input.x??0,z:input.z??0,primary:!!input.primary,secondary:!!input.secondary,vx:p.vx,vz:p.vz,dash:p.dash,chapter:this.i});return result}
     const mobSnapshot=m=>{const slot=view.cast.slots.find(s=>s.actor===m);return {id:m.id,hp:m.hp,d:Math.hypot(m.x-p.x,m.z-p.z),x:m.x,y:m.y,z:m.z,timers:[m.vx,m.vz,m.stun,m.wait,m.wind,m.hurt],visible:!!slot?.group.parent,poseHurt:slot?.pose.hurt??0,poseWind:slot?.pose.wind??0,pulse:g.rankPulseVisuals.get(m)?.displaced??0}}
     const snapshot=()=>{
       const r=lab.rankVignette
       return {time:g.time,visualAge:view.age,hp:p.hp,mana:p.mana,x:p.x,y:p.y,z:p.z,shots:g.shots.length,warnings:g.warnings.length,
-        mobs:[target,neighbor].map(mobSnapshot),dash:p.dash,energy:p.energy,charge:p.charge,targetHp:target.hp,targetState:[target.x,target.z,target.y],targetTimers:[target.vx,target.vz,target.stun,target.wait,target.wind],targetDistance:Math.hypot(target.x-p.x,target.z-p.z),
+        victimHp:victim.hp,kills:g.data.kills,mobs:[target,neighbor].map(mobSnapshot),dash:p.dash,energy:p.energy,charge:p.charge,targetHp:target.hp,targetState:[target.x,target.z,target.y],targetTimers:[target.vx,target.vz,target.stun,target.wait,target.wind],targetDistance:Math.hypot(target.x-p.x,target.z-p.z),
         shotState:g.shots.map(b=>[b.x,b.y,b.z,b.life,b.vx,b.vy,b.vz]),cooldown:g.book.remaining(id,g.time),
-        castRank:p.castRank,previewRank:view.cast.hero.pose.castRank,spells:g.data.spells,clicks,rank:g.book.rank(id),events:events.slice(),saves,
+        castRank:p.castRank,castSublevel:p.castSublevel,previewSublevel:view.cast.hero.pose.castSublevel,previewRank:view.cast.hero.pose.castRank,spells:g.data.spells,clicks,rank:g.book.rank(id),events:events.slice(),saves,
         camera:[...view.cam.position.toArray(),...view.cam.quaternion.toArray(),view.cam.fov],nativeOverlayCamera:[...view.cast.hero.run.viewmodel.camera.position.toArray(),...view.cast.hero.run.viewmodel.camera.quaternion.toArray(),view.cast.hero.run.viewmodel.camera.fov],third:lab.settings.third,
         frame:r&&{elapsed:r.elapsed,sourceTime:r.sourceTime,worldFade:r.worldFade,entry:r.entry,exit:r.exit,lift:r.lift,gesture:r.gesture,active:r.gesturing,charge:r.charge,released:r.released,power:r.power},rankCamera:!!view.rankView,viewmodel:!!view.cast.hero.run.viewmodel?.active,worldHidden:view.cast.hero.group.getObjectByName('Humano').children.filter(o=>o.isSkinnedMesh).every(o=>o.layers.mask===0),outside:view.outside,previewVariant:view.cast.hero.pose.castVariant,fogAmount:view.rankView?.fogAmount??0,renderedFog:view.rankView?.renderedFogDensity??0,weatherFog:view.scene.fog?.density??0,effectCount:view.rankView?.formation?.count??0,releaseCount:releases.length,eyeOffset:view.rankView?Math.hypot(view.rankView.camera.position.x-p.x,view.rankView.camera.position.z-p.z):null,previewY:view.cast.hero.pose.y}
     }
@@ -125,11 +133,11 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
       if(finished&&captures.length===6&&!lab.rankQueued&&g.data.spells===spells+2&&view.cast.hero.pose.castRank===2&&view.cast.hero.pose.cast>0)capture('07-rank2-gameplay')
       return result
     }
-    window.__rankProof={captures,writes,releases,pulses,noise,target,restore(){window.removeEventListener('keydown',trustedKey,true);canvas.removeEventListener('mousedown',trusted,true);g.send=send;g.releaseRank=releaseRank;g.beginRankEntry=beginRankEntry;view.draw=draw;view.drawRankVignette=drawRank;delete window.__rankProof}}
-    return {rank:g.book.rank(id),practice:g.book.profile.practice[id],targetId:target.id,targetHp:target.hp,third:lab.settings.third,spells}
+    window.__rankProof={captures,writes,releases,pulses,noise,target,beginHeld(){heldTicks.length=0;captureHeld=true},finishHeld(){captureHeld=false;return heldTicks.slice()},restore(){g.tick=tick;window.removeEventListener('keydown',trustedKey,true);canvas.removeEventListener('mousedown',trusted,true);g.send=send;g.releaseRank=releaseRank;g.beginRankEntry=beginRankEntry;view.draw=draw;view.drawRankVignette=drawRank;delete window.__rankProof}}
+    return {rank:g.book.rank(id),practice:g.book.progress(id).earned,targetId:target.id,targetHp:target.hp,third:lab.settings.third,spells,kills,victimId:victim.id,sublevel:g.book.sublevel(id)}
   },{id,binding})
-  assert.equal(setup.rank,1);assert.equal(setup.practice,7)
-  const frozenKeys=['time','visualAge','hp','mana','x','y','z','shots','warnings','targetHp','targetTimers','shotState','cooldown','castRank','spells','dash','energy','charge','rank','events','saves','camera','nativeOverlayCamera','third']
+  assert.equal(setup.rank,1);assert.equal(setup.sublevel,3);assert.equal(setup.practice,7)
+  const frozenKeys=['time','visualAge','hp','mana','x','y','z','shots','warnings','targetHp','victimHp','kills','targetTimers','shotState','cooldown','castRank','spells','dash','energy','charge','rank','events','saves','camera','nativeOverlayCamera','third']
   try{
     await page.mouse.click(430,260)
     await awaitFrame('01-lift')
@@ -160,7 +168,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     // await all writes before accepting the visual proof.
     await page.evaluate(()=>Promise.all(__rankProof.writes))
     const [lift,formation,hands,land,reveal,resumed]=captured.map(c=>c.state)
-    assert.equal(lift.rank,2);assert.equal(lift.castRank,1);assert.equal(lift.previewRank,2);assert.equal(lift.clicks,1);assert.equal(lift.spells,setup.spells+1);assert.ok(lift.targetHp<setup.targetHp,'real cast actually damaged its resident target')
+    assert.equal(lift.rank,2);assert.equal(lift.castRank,1);assert.equal(lift.castSublevel,3);assert.equal(lift.previewRank,2);assert.equal(lift.previewSublevel,1);assert.equal(lift.clicks,1);assert.equal(lift.spells,setup.spells+1);assert.equal(lift.victimHp,0,'real paid cast defeated a distinct native resident');assert.equal(lift.kills,setup.kills+1);if(id==='ice')assert.ok(lift.targetHp<setup.targetHp,'actual area also damaged the surviving pulse target')
     assert.equal(lift.events.length,1);assert.equal(lift.events[0].id,id);assert.equal(lift.events[0].from,1);assert.equal(lift.events[0].to,2);assert.ok(lift.saves>=1)
     assert.ok(lift.frame.lift>0);assert.ok(lift.previewY>lift.y);assert.equal(lift.third,setup.third)
     for(const state of [formation,hands,land])for(const key of frozenKeys)assert.deepEqual(state[key],lift[key],key+' changed during frozen sequence')
@@ -185,6 +193,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     assert.deepEqual(pulses.map(p=>p.phase),['lift','land'])
     for(let i=0;i<2;i++){
       const first=pulses[0].before.mobs[i],second=pulses[1].before.mobs[i]
+      console.log('Repulsões reais',first.id,first.d,formation.mobs[i].d,second.d,reveal.mobs[i].d)
       assert.equal(first.id,second.id)
       assert.ok(formation.mobs[i].d>first.d+.30,'visible first radial push '+first.id)
       assert.ok(reveal.mobs[i].d>second.d+.10,'second radial push '+first.id)
@@ -193,7 +202,6 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
       assert.deepEqual(formation.mobs[i].timers,first.timers);assert.deepEqual(land.mobs[i].timers,first.timers)
       assert.ok(lift.mobs[i].visible&&lift.mobs[i].poseHurt>0&&lift.mobs[i].pulse>0,'visible actual native first stumble')
       assert.ok(land.mobs[i].visible&&land.mobs[i].poseHurt>0&&land.mobs[i].pulse>0,'visible actual native second stumble')
-      console.log('Repulsões reais',first.id,first.d,formation.mobs[i].d,second.d,reveal.mobs[i].d)
     }
     assert.equal(reveal.outside,third);assert.equal(reveal.viewmodel,!third)
     assert.equal(reveal.time,lift.time,'real world release frame before any resumed simulation tick')
@@ -215,11 +223,17 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     assert.ok(noise.filter(n=>n.key==='KeyW').length>=3,'real repeated W during rank: '+JSON.stringify(noise))
     assert.ok(noise.some(n=>n.key==='Space')&&noise.some(n=>n.key==='Enter')&&noise.some(n=>n.mouse===0)&&noise.some(n=>n.mouse===2))
     assert.ok(noise.every(n=>n.time===lift.time),'all noisy input occurred while simulation frozen')
-    const heldBefore=await page.evaluate(()=>({time:lab.game.time,x:lab.game.p.x,z:lab.game.p.z}))
+    const heldBefore=await page.evaluate(()=>{__rankProof.beginHeld();return {time:lab.game.time,x:lab.game.p.x,z:lab.game.p.z}})
     await page.keyboard.down('w') // OS repeat-like event while physically held
     await page.waitForFunction(t=>lab.game.time>t+.04,heldBefore.time,{polling:100,timeout:15000})
-    const heldAfter=await page.evaluate(()=>({x:lab.game.p.x,z:lab.game.p.z,charge:lab.game.p.charge}))
-    assert.ok(Math.hypot(heldAfter.x-heldBefore.x,heldAfter.z-heldBefore.z)<.03,'held repeated W cannot move before physical release')
+    const heldAfter=await page.evaluate(()=>({time:lab.game.time,x:lab.game.p.x,z:lab.game.p.z,charge:lab.game.p.charge,ticks:__rankProof.finishHeld()}))
+    assert.ok(heldAfter.ticks.length>0)
+    assert.ok(Math.abs(heldAfter.ticks.reduce((sum,t)=>sum+t.dt,0)-(heldAfter.time-heldBefore.time))<1e-7,'complete fixed-step observation')
+    assert.ok(heldAfter.ticks.every(t=>Math.abs(t.x)<1e-8&&Math.abs(t.z)<1e-8&&!t.primary&&!t.secondary&&Math.hypot(t.vx,t.vz)<1e-6&&t.dash<=0),'held repeated W and mouse cannot enter simulation')
+    const passiveWind=heldAfter.ticks.reduce((sum,t)=>sum+(t.chapter===2?Math.sin(t.time*1.34)*1.42*t.dt:0),0)
+    const residual=Math.hypot(heldAfter.x-heldBefore.x-passiveWind,heldAfter.z-heldBefore.z)
+    console.log('Held input trace',heldAfter.ticks.length,'native wind',passiveWind,'residual',residual)
+    assert.ok(residual<.03,'held repeated W cannot move beyond the exact authored passive wind before physical release')
     assert.equal(heldAfter.charge,0,'held right mouse cannot charge after reveal')
     await page.keyboard.up('w')
     await page.mouse.up({button:'right'})

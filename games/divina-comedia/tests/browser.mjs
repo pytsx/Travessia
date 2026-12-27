@@ -408,6 +408,12 @@ try {
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('comedia.settings')).postprocessing),false)
   await checkDuel('Galeria de espelhos')
   await checkSwordContact(page)
+  // A genuine defeat now unlocks a rank. Travel through the actual atlas to
+  // the region with four ordinary resident actors, two victims and two
+  // survivors for the repulsion/return assertions. Preserve the storm.
+  await page.evaluate(()=>{lab.game.data.seeds[2]=234892})
+  await key('m');await page.locator('.card').nth(2).evaluate(b=>b.click());await playing();await wait(()=>lab.game.i===2)
+  await page.evaluate(()=>lab.game.climate.set('storm'));await wait(()=>lab.game.climate.state.rain>.5)
   const {checkRankVignette}=await import('./rank-vignette-browser.mjs')
   await checkRankVignette(page,undefined,{id:'ice',third:true})
   await checkRankVignette(page,undefined,{id:'fire',third:false})

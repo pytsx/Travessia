@@ -18,7 +18,7 @@ test('actual mission gate and atomic destination preserve pilgrim, guide, clocks
   const p=g.p,guide=g.guide,view=g.view,loadout=g.loadout,time=123
   g.time=time;g.mode='play';g.equip('ice');Object.assign(p,{x:0,z:43,hp:63,mana:42,energy:37,yaw:.81,pitch:-.19,charge:.42})
   const book=g.book
-  book.profile.practice.ice=7
+  book.profile.mastery.ice={rank:1,sublevel:3,defeats:7,legacyCredit:0}
   const accepted=book.castTracked('ice',time-5,100,()=>true)
   assert.ok(accepted.token)
   loadout.charge=.42;g.book.cooldowns.set('ice',time+3)
@@ -30,7 +30,9 @@ test('actual mission gate and atomic destination preserve pilgrim, guide, clocks
   assert.equal(g.book,book);assert.equal(g.book.profile,oldProfile);assert.equal(g.book.rank('ice'),rank);assert.equal(g.book.remaining('ice',time),3);assert.equal(g.book.rank(g.order[1]),1)
   assert.equal(g.region.name,'Aqueronte');assert.equal(g.friends[1].face,2);assert.equal(g.mount.vehicle.kind,'boat')
   assert.equal(g.trial.g,g);assert.equal(g.mission.game,g);assert.equal(g.mission.completed,0);assert.equal(g.target,g.mount.vehicle)
-  assert.equal(g.learn(accepted.token),true);assert.equal(g.book.rank('ice'),2);assert.equal(g.learn(accepted.token),false)
+  assert.equal(g.learn(accepted.token),false);assert.equal(g.book.rank('ice'),1);assert.equal(g.book.progress('ice').earned,7)
+  g.book.cooldowns.delete('ice');const current=g.book.castTracked('ice',time+4,100,()=>true);g.book.recordPractice(current.token,time+4)
+  g.time=time+4;const victim=g.enemy('arauto',0,-4,91);g.mobs.push(victim);g.damage(victim,5000,'espada');assert.equal(g.book.rank('ice'),2)
   assert.equal(events.filter(e=>e.type==='abilityRankChanged').length,1)
   assert.throws(()=>adoptFirstLink(g,prepared.next),/Unfinished/)
 })

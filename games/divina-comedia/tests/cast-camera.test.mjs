@@ -119,11 +119,12 @@ test('liberação especial #117 após rank adquirido preserva seu efeito e nunca
   try{
     // Earn the upgrade through the real paid projectile contact, not a
     // fabricated grant. The existing rank preview consumes the visual queue.
-    g.book.profile.practice.fire=7
+    g.book.profile.mastery.fire={rank:1,sublevel:3,defeats:7,legacyCredit:0}
+    enemy.hp=20
     g.action('primary')
     assert.equal(g.playerImpacts.filter(e=>e.type==='cast').length,1)
     for(let i=0;i<60&&g.shots.length;i++)g.projectiles(dt)
-    assert(enemy.hp<enemy.max);assert.equal(g.book.rank('fire'),2)
+    assert.equal(enemy.hp,0);assert.equal(g.book.rank('fire'),2)
     assert.equal(g.rankReleases.get('fire'),2)
     g.playerImpacts.splice(0)
     const count=g.data.spells,mana=g.p.mana
