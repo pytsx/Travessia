@@ -1,3 +1,4 @@
+import { installNativeSilentSink, checkNativeSilentAudio } from './native-audio-browser.mjs'
 import {checkNpcMemory} from './npc-memory-browser.mjs'
 import {checkSceneAtmosphere} from '../../../tools/check-scene-atmosphere.mjs'
 import { checkSwordContact } from './sword-contact-browser.mjs'
@@ -22,10 +23,16 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport: { width: 860, height: 520 }, offline: true })
   watchWebGL(page)
-  const issues = []
-  page.on('pageerror', (error) => issues.push(error.message))
+  await installNativeSilentSink(page)
+  const issues = [], startedAt=Date.now()
+  let phase='startup'
+  const recordIssue=(message,location=null)=>{
+    issues.push(message)
+    console.error('Browser issue:',{phase,elapsedMs:Date.now()-startedAt,message,source:location?.url?.slice(0,120),line:location?.lineNumber,column:location?.columnNumber})
+  }
+  page.on('pageerror', (error) => recordIssue(error.message))
   page.on('console', (m) => {
-    if (m.type() === 'error') issues.push(m.text().slice(0, 400))
+    if (m.type() === 'error') recordIssue(m.text().slice(0, 400),m.location())
   })
   page.on('request', (r) => {
     if (/^https?:/.test(r.url())) issues.push(r.url().slice(0, 180))
@@ -46,10 +53,12 @@ try {
   await page.evaluate(() => (lab.settings.quality = 0))
   await page.locator('#origin').selectOption('pull')
   await click('Iniciar campanha')
+  phase='recorded voice'
   await wait(() => lab.audio.played.recorded > 0 && document.querySelector('#loading').hidden)
   await key('Space')
   await playing()
   assert.equal(await page.evaluate(() => lab.settings.postprocessing && lab.view.display.postprocessing),true,'HDR is enabled at the first actual game scene')
+  phase='dynamic voice'
   try {
     await wait(() => lab.audio.played.dynamic > 0)
   } catch (error) {
@@ -76,6 +85,9 @@ try {
   assert.deepEqual(await page.evaluate(()=>{const city=[];lab.view.scene.traverse(o=>{if(o.name==='Cidadela')city.push(o.material.fog)});return city}),[true,true],'distant citadel uses world optical fog')
   console.log('Cena e nome sintetizado', state)
   assert.equal(await page.evaluate(() => lab.audio.current.buffer.sampleRate), 22050)
+  await checkNativeSilentAudio(page)
+  assert.deepEqual(issues, [])
+  phase='dialogue and campaign'
   const checkLook = async () =>
     assert.ok(
       await page.evaluate(() => {
@@ -142,6 +154,8 @@ try {
   const seed = await page.evaluate(() => lab.game.seed)
   await checkGL(page, 'view', 'Voz local')
   console.log('Voz local e diálogo verificados')
+  assert.deepEqual(issues, [])
+  phase='free-mode and scenes'
   await key('p')
   await click('Voltar ao menu')
   await click('Campanha')
@@ -419,7 +433,9 @@ try {
   await key('m');await page.locator('.card').nth(2).evaluate(b=>b.click());await playing();await wait(()=>lab.game.i===2)
   await page.evaluate(()=>lab.game.climate.set('storm'));await wait(()=>lab.game.climate.state.rain>.5)
   const {checkRankVignette}=await import('./rank-vignette-browser.mjs')
+  phase='rank ice'
   await checkRankVignette(page,undefined,{id:'ice',third:true})
+  phase='rank fire'
   await checkRankVignette(page,undefined,{id:'fire',third:false})
   assert.deepEqual(issues, [])
   console.log('Diálogo, pausa, retorno, atlas, perfis, chefes e magia offline OK')
