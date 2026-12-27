@@ -110,10 +110,11 @@ export function atmosphereDome(
   sky.frustumCulled = false
   sky.renderOrder = 100
   scene.add(sky)
-  registerAtmosphereUniforms(scene,{mist:uniforms.transitionMist,tint:uniforms.transitionTint})
+  const unregister=registerAtmosphereUniforms(scene,{mist:uniforms.transitionMist,tint:uniforms.transitionTint})
 
   return {
     uniforms,
+    dispose(){unregister();scene.remove(sky);sky.geometry.dispose();sky.material.dispose()},
     animate(t) {
       uniforms.drift.value = offset + t * speed
     },
