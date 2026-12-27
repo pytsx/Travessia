@@ -5,7 +5,7 @@ import { prepareCharacters } from '@travessia/engine/character-controller'
 import { studioPlayer } from './player.js'
 import { studioTransition } from './scene-transition.js'
 import { history } from './history.js'
-import { actorSpec, studioSpec, blank, kinds, makeWorld, simulate, validate, defaultMovementProfile, movementProfile } from './world.js'
+import { actorSpec, studioSpec, blank, kinds, makeWorld, simulate, validate, defaultMovementProfile, movementProfile, defaultBasin } from './world.js'
 import { loadModel, viewport } from './viewport.js'
 
 const $ = (id) => document.getElementById('lab-' + id)
@@ -50,6 +50,7 @@ export async function laboratory(published) {
   let doc,
     sim,
     field,
+    climate,
     time,
     frame,
     last,
@@ -199,6 +200,9 @@ export async function laboratory(published) {
     $('env-surfaceScale').value=environment.surfaceScale
     $('env-surfaceBump').value=environment.surfaceBump
     $('env-surfaceScale').disabled=$('env-surfaceBump').disabled=environment.surface==='plain'
+    $('water-enabled').checked=!!doc.water
+    $('water-fields').disabled=!doc.water
+    for(const key of Object.keys(defaultBasin))$('water-'+key).value=(doc.water??defaultBasin)[key]
     view.select(selected)
     syncTransform()
   }
@@ -237,12 +241,13 @@ export async function laboratory(published) {
     doc = edits.document
     const terrain = makeWorld(doc)
     field = terrain.field
+    climate=terrain.climate
     sim?.dispose?.()
     sim = simulate(doc, terrain, assets)
     time = fired = 0
     setRunning(false)
     if (rebuild) view.rebuild(doc, terrain)
-    else view.resetEnvironment(doc.seed)
+    else view.resetEnvironment(terrain)
     inspect()
     metrics()
   }
@@ -305,10 +310,12 @@ export async function laboratory(published) {
   }
   function step() {
     if(posePreview.blocked)return
-    player.step(dt, sim, field)
+    const next=time+dt
+    climate?.advance(next)
+    player.step(dt, sim, field, field.shallowWater?{time:next,swell:climate.state.swell}:undefined)
     if(transition&&player.body)transition.update(player.body.z)
     sim.step(dt)
-    time += dt
+    time=next
   }
   function tick(now) {
     const elapsed = Math.min(0.1, (now - (last ?? now)) / 1000)
@@ -352,7 +359,9 @@ export async function laboratory(published) {
     if(player.body){
       const {mode,dashCount,lastDash}=player.stats,body=player.body,output=$('player-motion')
       const names={idle:'Parado',walk:'Andando',run:'Correndo',dash:'Esquivando',air:'No ar'}
-      output.value=names[mode]+' · '+body.moving.toFixed(1)+' m/s'
+      const waterDepth=field.shallowWater?.submerged(body,time,climate.state.swell)??0
+      output.value=names[mode]+' · '+body.moving.toFixed(1)+' m/s'+(waterDepth>.01?' · Água rasa':'')
+      output.dataset.waterDepth=String(waterDepth)
       // Diagnostics are measured native capsule state, not desired velocity.
       Object.assign(output.dataset,{mode,speed:String(body.moving),tick:String(Math.round(time/dt)),x:String(body.x),z:String(body.z),dashCount:String(dashCount),dashX:String(lastDash?.x??0),dashZ:String(lastDash?.z??0),dashSteps:String(lastDash?.steps??0)})
       const interaction=player.interaction, hint=$('player-interaction')
@@ -435,6 +444,13 @@ export async function laboratory(published) {
       }catch(error){inspect();status(error.message,true)}
     }
   }
+  $('water-enabled').onchange=()=>safely(()=>change(world=>{
+    if($('water-enabled').checked)world.water={...defaultBasin}
+    else delete world.water
+  }))
+  for(const key of Object.keys(defaultBasin))$('water-'+key).onchange=()=>safely(()=>change(world=>{
+    if(world.water)world.water[key]=$('water-'+key).valueAsNumber
+  }))
   for (const key of transforms)
     $(key).onchange = () =>
       safely(() =>
@@ -633,6 +649,7 @@ export async function laboratory(published) {
       delete draft.model
       delete draft.movementProfile
       delete draft.environment
+      delete draft.water
       Object.assign(draft, world)
     })
     for (const asset of incoming.values()) assets.set(asset.id, asset)

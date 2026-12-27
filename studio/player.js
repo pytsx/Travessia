@@ -109,7 +109,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       interactions = body = motion = undefined
       if (document.pointerLockElement === canvas) document.exitPointerLock()
     },
-    step(dt, sim, field) {
+    step(dt, sim, field, waterClock) {
       if (!body) return
       const x = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
       const z = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
@@ -119,7 +119,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       motion.step(body,dt,{x,z,fast,jump},field,physics,(id,vx,vz)=>{
         sim.push(id,vx,vz)
         if(contactCameraEnabled())cameraContacts.contact(id,vx,vz,{x:body.x,y:field.height(body.x,body.z)+body.y,z:body.z,yaw:body.yaw,pitch:body.pitch,kind:'feet'})
-      })
+      },waterClock)
       cameraContacts.end(dt,contactCameraEnabled())
       interactions.step(usePending)
       jump = usePending = false
