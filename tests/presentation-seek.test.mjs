@@ -9,6 +9,8 @@ test('paused director holds pose, skips seek markers, never replays on reverse o
   assert.equal(p.pause().elapsed,.1)
   assert.equal(p.frame(14000).elapsed,.1)
   assert.equal(p.advance(.12).elapsed,.1)
+  for(const invalid of [-.01,NaN,Infinity]) assert.throws(()=>p.advance(invalid),/Invalid presentation step/)
+  assert.equal(p.sample().elapsed,.1)
   assert.equal(p.seek(.8).progress,.8)
   assert.equal(p.takeMarker('a'),null)
   assert.throws(()=>p.seek(-.01))

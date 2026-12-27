@@ -3,6 +3,7 @@ import { schema as forest } from '../games/divina-comedia/schema.js'
 import { schema as sea } from '../games/titanic/schema.js'
 import { readCampaign } from '../games/divina-comedia/campaign.js'
 import { history } from './history.js'
+import { facialPanel } from './facial.js'
 import { laboratory } from './lab.js'
 const $ = (id) => document.getElementById(id)
 const schemas = [forest, sea],
@@ -286,6 +287,7 @@ function builtGame(id) {
   }
   return payloads.get(id)
 }
+facialPanel(builtGame)
 function revision() {
   return JSON.stringify([schema.game, chapter, schema === forest ? project(true) : edits.document])
 }

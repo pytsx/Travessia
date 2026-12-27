@@ -43,6 +43,14 @@ export const gameSpec = defineGame({
   rules: { walk: 4.75, sprint: 7.35, guard: 2.32, collisionResolution: 288 },
   abilities: gifts,
   combat,
+  // Authored profiles; wall precedes actor on an exact fraction tie.
+  projectiles:{
+    friendly:{speed:[23,23],lifetime:3.5,clock:'remaining',gravity:0,group:'friendly',
+      sweeps:[{id:'wall',radius:.09},{id:'actor',radius:.36}],
+      volumes:{charged:{shape:'disc',radius:5},advanced:{shape:'disc',radius:3.5}}},
+    hostile:{speed:[9,9],lifetime:3.5,clock:'remaining',gravity:0,group:'hostile',
+      sweeps:[{id:'wall',radius:.09},{id:'actor',radius:.36}]},
+  },
   strike:swordEnvelope,
   quests: [
     { id: 'collect', next: 'decision' }, { id: 'decision', next: 'guardian' },

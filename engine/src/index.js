@@ -9,6 +9,7 @@ export * from './player.js'
 export { createCameraImpact, projectileRecoil } from './camera-impact.js'
 export { createCameraTension, createCameraChargeTension } from './camera-tension.js'
 export * from './gamepad.js'
+export * from './preferences.js'
 export * from './contacts.js'
 export * from './awareness.js'
 export * from './stream.js'
@@ -35,7 +36,15 @@ export * from './periodic-effects.js'
 export {createQuadrupedPresentation,quadrupedGait,extendedCreatureProfile} from "./quadruped-presentation.js"
 export {proportionHumanoid,creatureArmProportion} from "./humanoid-proportion.js"
 export {createQuadrupedRisePresentation} from "./quadruped-rise-presentation.js"
+export {createTerminalSidePose} from "./terminal-side-pose.js"
 
 export { defineInteractionActions, worldInteractions } from './world-interaction.js'
 
 export * from './agent-brain.js'
+
+export * from './cartography.js'
+export * from './actor-pool.js'
+export * from './checkpoint-storage.js'
+export { shallowBasin } from './shallow-water.js'
+
+export * from './authored-operations.js'

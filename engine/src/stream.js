@@ -4,6 +4,7 @@ export function worldStream({
   radius,
   seed = 0,
   budget = 4,
+  lodFor = (distance,radius)=>Number(radius>0&&distance===radius),
   loadSector,
   unloadSector = () => {},
   sampleTerrain,
@@ -17,7 +18,7 @@ export function worldStream({
     radius < 0 ||
     !Number.isInteger(budget) ||
     budget < 1 ||
-    typeof loadSector !== 'function'
+    typeof loadSector !== 'function' || typeof lodFor !== 'function'
   )
     throw new TypeError('sector options')
   const active = new Map(),
@@ -25,6 +26,7 @@ export function worldStream({
   let queue = [],
     cx,
     cz,
+    requestKey,
     closed = false,
     revision = 0,
     running = 0
@@ -67,24 +69,32 @@ export function worldStream({
       if (pending.get(key)?.controller === controller) pending.delete(key)
     }
   }
-  function update({ x, z }) {
+  function update({ x, z }, explicitKeys=null) {
     if (closed) return
     const a = Math.floor(x / size),
       b = Math.floor(z / size)
     if (!Number.isFinite(a) || !Number.isFinite(b)) throw new TypeError('observer')
-    if (cx !== a || cz !== b) {
+    let explicit=null
+    if(explicitKeys!==null){
+      if(!Array.isArray(explicitKeys)||explicitKeys.length>64||new Set(explicitKeys).size!==explicitKeys.length)throw RangeError('Invalid explicit sector keys')
+      explicit=explicitKeys.map(key=>{if(typeof key!=='string'||!/^(-?\d+),(-?\d+)$/.test(key))throw RangeError('Invalid explicit sector key');const [x,z]=key.split(',').map(Number);if(!Number.isSafeInteger(x)||!Number.isSafeInteger(z)||key!==x+','+z)throw RangeError('Invalid explicit sector key');return {key,x,z}})
+    }
+    const signature=explicit?explicit.map(c=>c.key).sort().join(';'):null
+    if (cx !== a || cz !== b || requestKey!==signature) {
       cx = a
       cz = b
+      requestKey=signature
       const wanted = new Map()
       queue = []
-      for (let i = -radius; i <= radius; i++)
-        for (let j = -radius; j <= radius; j++) {
-          const key = a + i + ',' + (b + j),
-            d = Math.max(Math.abs(i), Math.abs(j)),
-            lod = Number(radius > 0 && d === radius)
+      const cells=explicit??Array.from({length:(radius*2+1)**2},(_,index)=>{
+        const x=a+Math.floor(index/(radius*2+1))-radius,z=b+index%(radius*2+1)-radius;return {key:x+','+z,x,z}
+      })
+      for(const cell of cells){
+          const {key,x,z}=cell,d=Math.max(Math.abs(x-a),Math.abs(z-b)),lod=lodFor(d,radius)
+          if(!Number.isSafeInteger(lod)||lod<0)throw RangeError('Invalid sector LOD')
           wanted.set(key, lod)
           if (active.get(key)?.lod !== lod && pending.get(key)?.lod !== lod)
-            queue.push({ key, x: a + i, z: b + j, lod, d })
+            queue.push({ key, x, z, lod, d })
         }
       queue.sort((a, b) => a.d - b.d)
       for (const [key, p] of pending)

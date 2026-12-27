@@ -69,7 +69,7 @@ export class PresentationDirector extends TimedSequence {
  get paused(){return this.#paused}
  pause(){if(this.active)this.#paused=true;this.#clock.reset();return this.sample()}
  resume(now=null){this.#paused=false;this.#clock.reset(now);return this.sample()}
- advance(dt){return super.advance(this.#paused?0:dt)}
+ advance(dt){if(!Number.isFinite(dt)||dt<0)throw RangeError('Invalid presentation step');return super.advance(this.#paused?0:dt)}
  // Seeking never grants skipped events or rearms a consumed marker.
  // A new presentation (including an explicit loop) starts a new pass.
  seek(elapsed){

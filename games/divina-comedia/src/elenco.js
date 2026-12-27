@@ -1,10 +1,11 @@
-import { supportHeight } from '@travessia/engine'
+import { supportHeight, ActorPool, actorPoseInterval } from '@travessia/engine'
 import * as T from '@travessia/engine/three'
 import { model } from './personagens.js'
 import { waveCapacity } from './missao.js'
 import {rankReleaseActor,rankPulseActor} from './rank-vignette.js'
 
 const visualKey=m=>m.creatureVisualKey??m.kind
+const poseTiers=[{until:225,idle:0,active:0},{until:900,idle:.08,active:.055},{until:Infinity,idle:.2,active:.125}]
 // Each slot owns a complete rig and its instanced accessories. A detached
 // rig costs no matrix traversal, and can be reused by the next wave.
 export class Cast {
@@ -12,7 +13,27 @@ export class Cast {
     this.scene = scene
     this.art = art
     this.game = g
-    this.slots = []
+    this.pool = new ActorPool({
+      archetype:visualKey,
+      bind:(slot,actor)=>{
+        slot.last=-1
+        slot.visualOffset=0
+        slot.rankPulseElapsed=0
+        // Reset per-entity presentation state when a reserved rig is reissued.
+        for(const key of Object.keys(slot.pose))delete slot.pose[key]
+        Object.assign(slot.pose,actor)
+        if(slot.bound)slot.run.reset?.()
+        slot.bound=true
+      },
+      detach:slot=>{
+        slot.group.removeFromParent()
+        // A free rig does not keep the previous simulation actor's brain,
+        // duel or transient payload alive. Only its immutable visual key.
+        const {kind,creatureVisualKey}=slot.pose
+        for(const key of Object.keys(slot.pose))delete slot.pose[key]
+        Object.assign(slot.pose,{kind,...(creatureVisualKey?{creatureVisualKey}:{})})
+      },
+    })
     this.batches = new Map()
     this.shared = new Set(Object.values(art.g))
     this.frustum = new T.Frustum()
@@ -21,6 +42,7 @@ export class Cast {
     this.hero = this.create(g.p)
     this.friends = g.friends.map((m) => this.create(m))
   }
+  get slots(){return this.pool.slots}
   // The campaign may leave seven survivors of one type. Free play has a
   // fixed roster. Reserve before play so even a sudden camera turn is safe.
   preparation(g = this.game, reuse = false) {
@@ -29,8 +51,7 @@ export class Cast {
     const reserve = (m) => {
       if(available.get(visualKey(m))>0){available.set(visualKey(m),available.get(visualKey(m))-1);return}
       jobs.push(() => {
-        const slot = this.create(m)
-        slot.actor = null
+        this.create(m,false)
       })
     }
     if (g.waves) {
@@ -44,10 +65,7 @@ export class Cast {
     const camera = display.cam.clone()
     camera.position.set(0, 1.6, 5)
     camera.lookAt(0, 1, 0)
-    const seen = new Set()
-    for (const slot of this.slots) {
-      if (slot.actor || seen.has(visualKey(slot.pose))) continue
-      seen.add(visualKey(slot.pose))
+    for (const slot of this.pool.prewarmCandidates()) {
       this.scene.add(slot.group)
       slot.group.updateMatrixWorld(true)
     }
@@ -62,22 +80,19 @@ export class Cast {
   // Background staging compiles only the new rig programs against the actual
   // regional light configuration. It never renders/clears the active canvas.
   *warmPrograms(display, targetScene=this.scene) {
-    const camera=display.cam.clone(),seen=new Set(),pending=[]
+    const camera=display.cam.clone(),pending=[]
     camera.position.set(0,1.6,5);camera.lookAt(0,1,0)
     let failure=null,finished=0
     const compile=root=>{
       const promise=display.gl.compileAsync(root,camera,targetScene)
       pending.push(promise);promise.then(()=>finished++,error=>{failure=error;finished++})
     }
-    for(const slot of this.slots){
-      if(slot.actor||seen.has(visualKey(slot.pose)))continue
-      seen.add(visualKey(slot.pose));compile(slot.group);yield
-    }
+    for(const slot of this.pool.prewarmCandidates()){compile(slot.group);yield}
     for(const {mesh} of this.batches.values()){compile(mesh);yield}
     while(finished<pending.length)yield
     if(failure)throw failure
   }
-  create(m) {
+  create(m, active = true) {
     const group = new T.Group()
     const pose = { ...m }
     const game = this.game
@@ -122,8 +137,8 @@ export class Cast {
       o.visible = false
     })
     group.matrixWorldAutoUpdate = false
-    const slot = { group, pose, run, parts, actor: m, last: -1 }
-    this.slots.push(slot)
+    const slot=this.pool.reserve(m,()=>({group,pose,run,parts,last:-1}))
+    if(active)this.pool.rebind(slot,m)
     return slot
   }
   restore() {
@@ -142,8 +157,7 @@ export class Cast {
     for (const slot of this.slots) {
       const m = slot.actor
       if (m && m !== g.p && m.kind !== 'friend' && !g.mobs.includes(m)) {
-        slot.actor = null
-        slot.group.removeFromParent()
+        this.pool.release(slot)
       }
     }
     this.blade ??= this.hero.group.getObjectByName('Espada do peregrino')
@@ -196,7 +210,7 @@ export class Cast {
     }
   }
   visible(m, t, camera, speaker, jaw, rankFrame=null) {
-    let slot = this.slots.find((s) => s.actor === m)
+    let slot = this.pool.get(m)
     const sphere = this.bounds
     sphere.center.set(m.x, this.game.field.height(m.x, m.z) + m.y + (m.boss ? 2 : 1), m.z)
     sphere.radius = m.boss ? 5 : 2.25
@@ -205,17 +219,14 @@ export class Cast {
       return
     }
     if (!slot) {
-      slot = this.slots.find((s) => !s.actor && visualKey(s.pose) === visualKey(m))
-      if (!slot) throw Error('Unreserved actor: ' + m.kind)
-      slot.actor = m
-      slot.last = -1
+      slot = this.pool.acquire(m)
     }
     const speaking = m.face === speaker
     const d = sphere.center.distanceToSquared(camera.position)
     // Keep the existing distance tiers. Idle distant actors need fewer poses,
     // but attacks, damage, dialogue and animation transitions take priority.
     const idle = !m.moving && !m.swing && !m.wind && !m.hurt && !m.fall && !m.stun && !m.boss
-    const interval = d > 900 ? (idle ? 0.2 : 0.125) : d > 225 ? (idle ? 0.08 : 0.055) : 0
+    const interval = actorPoseInterval(d,idle,speaking,poseTiers)
     if (!speaking && slot.group.parent && t - slot.last < interval) return
     const pulse=rankFrame&&this.game.rankPulseVisuals.get(m)
     const elapsed=pulse?.phase==='land'?rankFrame.landElapsed:rankFrame?.elapsed

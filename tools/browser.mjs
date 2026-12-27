@@ -2,26 +2,47 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 const games = process.argv.length > 2 ? process.argv.slice(2) : readdirSync('games')
 execFileSync(process.execPath, ['tools/build.mjs', '--test', ...games], { stdio: 'inherit' })
+// One dedicated authentic neural-worker/AudioContext proof, in an idle
+// page without the game's render loop. The remaining game journeys need
+// deterministic transport/PCM lifecycle, not repeated neural inference.
+if(games.includes('divina-comedia')){
+  await import('../games/divina-comedia/tests/native-voice-smoke-browser.mjs')
+  execFileSync(process.execPath,['tools/build.mjs','--test','--voice-fixture','divina-comedia'],{stdio:'inherit'})
+}
 // The compiled Studio proofs are independent of the game browser sessions.
 // Run them first for faster failure feedback; all game/renderer proofs below
 // still execute on every successful full suite.
 if (games.includes('divina-comedia') && games.includes('titanic')) {
   execFileSync(process.execPath, ['tools/build-studio.mjs', '--test'], { stdio: 'inherit' })
   await import('./studio-transform-browser.mjs')
+  await import('./studio-facial-browser.mjs')
   await import('./studio-glb-browser.mjs')
+  await import('./studio-vfx-browser.mjs')
   await import('./studio-rigid-bodies-browser.mjs')
+  await import('./studio-body-browser.mjs')
   await import('./studio-lab-browser.mjs')
+  await import('./studio-vegetation-browser.mjs')
+  await import('./studio-vegetation-catalogue-browser.mjs')
   await import('./studio-movement-browser.mjs')
+  await import('./studio-play-profile-browser.mjs')
   await import('./studio-interaction-browser.mjs')
+  await import('./studio-authored-operations-browser.mjs')
   await import('./studio-transition-browser.mjs')
+  await import('./studio-checkpoint-browser.mjs')
   await import('./studio-environment-browser.mjs')
   await import('./studio-presentation-browser.mjs')
+  await import('./studio-water-browser.mjs')
+  await import('./studio-navigation-browser.mjs')
+  await import('./studio-sector-document-browser.mjs')
+  await import('./studio-terrain-profile-browser.mjs')
+  await import('./studio-sector-operations-browser.mjs')
   await import('./studio-browser.mjs')
   await import('./studio-hands-browser.mjs')
 }
 await import('./post-browser.mjs')
 await import('./daylight-browser.mjs')
 await import('./atmosphere-visibility-browser.mjs')
+await import('./vegetation-browser.mjs')
 await import('./indirect-browser.mjs')
 const probePages = games
   .filter(id => ['divina-comedia', 'titanic'].includes(id))

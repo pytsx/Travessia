@@ -1,8 +1,21 @@
-import { castDisc, combatEffects, defineGame, generateWorld } from '@travessia/engine'
-import { validateEnvironment } from './environment.js'
-import { rigidStep, rigidWorld } from '@travessia/engine/rigid-bodies'
+import {terrainDocumentBounds,terrainEntityLimit,terrainProfileField} from './terrain-profile.js'
+import {validatePlayerSpawn} from './player-spawn.js'
+import {validatePlayProfile} from './play-profile.js'
+import {studioAudioBindings,validateStudioAudioBindings} from './audio-panel.js'
+import {validateStudioOperations} from './operations-authoring.js'
+import { validateNavigationProbe } from './navigation.js'
+import { studioActorOutfits } from './wardrobe-catalog.js'
+import { combatEffects, defineGame, generateWorld, shallowBasin } from '@travessia/engine'
+import { validateEnvironment, environmentValues, studioClimate } from './environment.js'
+import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
+import { rigidStep, rigidWorld, createRigidResidence,planRigidResidence,rigidSupportFootprint,terrainFootprintKeys } from '@travessia/engine/rigid-bodies'
+import { projectileRuntime } from '@travessia/engine/projectiles'
 
 export const extent = 32
+export const worldExtent=doc=>terrainDocumentBounds(doc).playable
+export const physicalTerrainExtent=doc=>terrainDocumentBounds(doc).extent
+export const isSectorWorld=doc=>doc?.terrainProfile===undefined&&doc?.worldSize===256
+export function legacyTerrainProfile(doc){return {version:1,size:[doc.worldSize??64,doc.worldSize??64],margin:0,resolution:doc.worldSize===256?512:128,seed:doc.seed,biome:studioSpec.world.biome,weather:studioSpec.world.weather,hour:studioSpec.world.hour,relief:doc.relief==="flat"?[]:[{amplitude:doc.amplitude*.8,frequency:.085},{amplitude:doc.amplitude*.2,frequency:.19}]}}
 // Profiles are authored data, not abilities from any registered game.
 export const studioMovementProfiles=Object.freeze({
   action:Object.freeze({walk:4.75,sprint:7.35,dash:Object.freeze({speed:18,duration:.2,recovery:.5})}),
@@ -32,6 +45,9 @@ export const studioSpec = defineGame({
   }}},
   actions: ['idle', 'walk', 'run', 'talk', 'interact', 'pickup', 'push', 'sit-idle', 'dance'],
   combat:projectileContact,
+  projectiles:{lab:{speed:[1,250],lifetime:5,clock:'elapsed',gravity:[0,9.81],group:'neutral',
+    sweeps:[{id:'body',radius:.09}],extent,
+    surface:{clearance:.09,partsPerCell:2,refinements:7,maxParts:256}}},
   camera: { distance: 4.65, response: 8, fov: 60, shoulder: 0.64 },
   visuals: { far: 180, exposure: 1, quality: 1, fog:{color:0x172733,near:43,far:105,layer:{height:65,variation:.06,frequency:.035,strength:.65}} },
   assets: { standard: { kind: 'outfit', coat: 0x386586, trousers: 0x313746, skin: 0xbf9277, shoes: 0x211f23 } },
@@ -48,6 +64,7 @@ export const kinds = {
   platform: 'Plataforma com fundação',
   actor: 'Humano articulado',
   glb: 'Modelo GLB',
+  vegetation: 'Vegetação / rocha',
 }
 export const blank = () => ({
   version: 1,
@@ -58,9 +75,29 @@ export const blank = () => ({
   amplitude: 3,
   entities: [],
 })
+export const defaultBasin=Object.freeze({x:0,z:2,size:8,depth:.32,currentX:.4,currentZ:0})
+function validateBasinDocument(doc){
+  if(doc.water===undefined)return
+  const w=doc.water
+  if(environmentValues(doc).mode!=='outdoor'||!w||typeof w!=='object'||Array.isArray(w)||
+    Object.keys(w).length!==6||Object.keys(w).some(k=>!Object.hasOwn(defaultBasin,k))||
+    !Object.values(w).every(Number.isFinite)||w.size<4||w.size>16||w.size%1!==0||
+    w.depth<.1||w.depth>.5||Math.hypot(w.currentX,w.currentZ)>1||
+    Math.abs(w.x)+w.size/2>worldExtent(doc)-2||Math.abs(w.z)+w.size/2>worldExtent(doc)-2||
+    (w.x-w.size/2)*2%1!==0||(w.z-w.size/2)*2%1!==0)
+    throw Error('Água inválida. Use uma bacia rasa alinhada no exterior (4–16 m).')
+}
 const number = (n, min, max) => typeof n === 'number' && n >= min && n <= max
 export function validate(doc) {
+  validatePlayProfile(doc?.playProfile)
   validateEnvironment(doc?.environment)
+  if(doc?.worldSize!==undefined&&![64,256].includes(doc.worldSize))throw Error('Dimensão de mundo inválida.')
+  if(doc?.navigation!==undefined)validateNavigationProbe(doc.navigation,worldExtent(doc))
+  validateBasinDocument(doc??{})
+  if(doc?.terrainProfile!==undefined&&worldExtent(doc)>56)throw Error('Perfil autorado: domínio residente máximo de 112 m; mundos legados de 256 m continuam setorizados.')
+  if(doc?.terrainProfile?.valley&&doc.water!==undefined)throw Error('Bacia rasa e vale autorado não podem coexistir.')
+  const spawn=validatePlayerSpawn(doc?.playerSpawn)
+  if(spawn&&(Math.abs(spawn.x)+studioSpec.character.radius>worldExtent(doc)||Math.abs(spawn.z)+studioSpec.character.radius>worldExtent(doc)))throw Error('Ponto inicial fora do terreno jogável.')
   if (
     doc?.version !== 1 ||
     doc.world !== 'travessia-studio' ||
@@ -76,36 +113,49 @@ export function validate(doc) {
     throw Error('Mundo inválido. Confira o relevo, a semente e o limite de 120 objetos.')
   const ids = new Set()
   for (const e of doc.entities) {
+    const limit=terrainEntityLimit(doc,e)
     if (
       !Number.isSafeInteger(e?.id) ||
       !number(e.id, 1, 2147483647) ||
       ids.has(e.id) ||
       !Object.hasOwn(kinds, e.kind) ||
-      !number(e.x, -28, 28) ||
-      !number(e.z, -28, 28) ||
+      !number(e.x, -limit, limit) ||
+      !number(e.z, -limit, limit) ||
       !number(e.y, 0, 16) ||
       !number(e.scale, 0.25, 3) ||
       !number(e.yaw, -360, 360) ||
       typeof e.solid !== 'boolean' ||
       (e.model !== undefined && (e.kind !== 'actor' || !['man', 'woman'].includes(e.model))) ||
       (e.action !== undefined && (e.kind !== 'actor' || !actorSpec.actions.includes(e.action))) ||
+      (e.outfit !== undefined && (e.kind !== 'actor' || typeof e.outfit !== 'string' || !Object.hasOwn(studioActorOutfits,e.outfit))) ||
       (e.dynamic !== undefined && (e.kind !== 'block' || typeof e.dynamic !== 'boolean')) ||
-      (e.kind === 'glb' && (typeof e.asset !== 'string' || !/^glb-\d+$/.test(e.asset)))
+      (e.wind !== undefined && (e.kind !== 'glb' || typeof e.wind !== 'boolean')) ||
+      (e.kind === 'glb' && (typeof e.asset !== 'string' || !/^glb-\d+$/.test(e.asset))) ||
+      (e.kind === 'vegetation' && (typeof e.asset!=='string'||!Object.hasOwn(vegetationCatalogue,e.asset)||e.solid))
     )
       throw Error('Objeto inválido. Confira posição, escala, rotação e colisão.')
     ids.add(e.id)
   }
+  validateStudioOperations(doc)
+  if(doc.audio!==undefined)validateStudioAudioBindings(doc.audio,studioAudioBindings(doc))
+  if(doc.water!==undefined)makeWorld(doc) // reject actual deep/breached terrain before history commit
   return doc
 }
 
 export function makeWorld(doc) {
-  const field = generateWorld({
+  const native=doc.terrainProfile===undefined?null:terrainProfileField(doc.terrainProfile)
+  // Until an actual authored river/deck is present, every physical port uses the bed.
+  const field = native?{...native,height:native.bed??native.height}:generateWorld({
     ...studioSpec.world, seed: doc.seed,
+    ...(isSectorWorld(doc)?{size:[256,256],resolution:512}:{}),
     relief: doc.relief === 'flat' ? [] : [
       { amplitude: doc.amplitude * 0.8, frequency: 0.085 },
       { amplitude: doc.amplitude * 0.2, frequency: 0.19 },
     ],
   })
+  const water=doc.water?shallowBasin(field,{x:doc.water.x,z:doc.water.z,width:doc.water.size,depth:doc.water.depth,
+    current:[doc.water.currentX,doc.water.currentZ],components:[[.38,.21,1.8,.015],[.54,-.3,1.34,.009]],sharpness:.12}):undefined
+  if(water)field.shallowWater=water
   const foundations = new Map()
   const levels = doc.entities
     .filter((e) => e.kind === 'platform')
@@ -114,36 +164,52 @@ export function makeWorld(doc) {
     const width = 2 * e.scale
     foundations.set(e.id, field.foundation(e.x, e.z, width, width, level))
   }
-  return { field, foundations }
-}
-
-function terrainImpact(field, start, end, limit) {
-  const dx = end.x - start.x,
-    dy = end.y - start.y,
-    dz = end.z - start.z
-  const point = (t) => ({ x: start.x + dx * t, y: start.y + dy * t, z: start.z + dz * t })
-  const solid = ({ x, y, z }) => y <= field.height(x, z) + 0.09
-  if (solid(start)) return point(0)
-  const parts = Math.max(1, Math.ceil((2 * limit * Math.hypot(dx, dz)) / field.step))
-  for (let i = 1; i <= parts; i++) {
-    let far = (i * limit) / parts
-    if (!solid(point(far))) continue
-    let near = ((i - 1) * limit) / parts
-    for (let pass = 0; pass < 7; pass++) {
-      const middle = (near + far) * 0.5
-      if (solid(point(middle))) far = middle
-      else near = middle
-    }
-    return point(far)
-  }
-  return null
+  water?.seal()
+  return { field, foundations, water, climate:studioClimate(doc,studioSpec) }
 }
 
 // A new Play/reset simulation copies authored transforms into one Rapier
 // world. No simulation writes back to the document, including impulses.
 export function simulate(doc, { field, foundations }, assets) {
-  const physics = rigidWorld(field, { extent })
-  const bodies = new Map()
+  const sectorDynamic=isSectorWorld(doc)&&doc.entities.some(e=>e.kind==='ball'||e.dynamic===true)
+  const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,terrainExtent:physicalTerrainExtent(doc),staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic})
+  const bodies = new Map(),definitions=new Map()
+  const residence=sectorDynamic?createRigidResidence({capacity:24,capture:physics.capture,remove:physics.removeDynamic,
+    restore(id,state){physics.add({...definitions.get(id),state});return true}}):null
+  let terrainResidence,terrainFocus,residencePlan
+  const active=item=>!item.dynamic||!residence||residence.isActive(item.entity.id)
+  // Conservative support radius includes the maximum accepted external
+  // horizontal impulse displacement for one fixed tick plus clearance.
+  const supportRadius=item=>(item.shape==='box'?Math.hypot(item.halfX,item.halfZ):item.r)+140*rigidStep+.25
+  const footprintKeys=(item,state)=>terrainFootprintKeys(rigidSupportFootprint(state,supportRadius(item),rigidStep),physicalBounds)
+  function prepareSectorBodies(focus,terrain){
+    if(!residence)return null
+    terrainResidence=terrain;terrainFocus={x:focus.x,z:focus.z,r:focus.r}
+    const candidates=[...bodies.values()].filter(e=>e.dynamic).map(item=>({id:item.entity.id,active:active(item),state:residence.state(item.entity.id),radius:supportRadius(item)}))
+    const ready=terrain.readyKeys
+    const plan=planRigidResidence({focus:terrainFocus,bounds:physicalBounds,candidates,baseKeys:terrain.desiredKeys(focus),readyKeys:ready,maxTiles:12,maxBodies:24})
+    // Native removal precedes any tile release or next solver step; a body
+    // without support remains explicitly suspended, never phantom-integrated.
+    for(const id of plan.suspend)if(!residence.suspend(id))throw Error('Falha ao suspender corpo nativo')
+    let blocked=0
+    for(const id of plan.activate){
+      const item=bodies.get(id)
+      const restored=residence.activate(id,state=>footprintKeys(item,state).every(key=>ready.includes(key))&&
+        (!Number.isFinite(focus.r)||Math.hypot(state.translation.x-focus.x,state.translation.z-focus.z)>(item.shape==='box'?Math.hypot(item.halfX,item.halfZ):item.r)+focus.r+.1))
+      if(!restored)blocked++ // never materialize a collider overlapping the live actor
+    }
+    residencePlan={...plan,blocked};return plan.wanted
+  }
+  function applyImpulse(item,x,z){
+    if(!item?.dynamic||!active(item))return false
+    const id=item.entity.id
+    if(residence){
+      if(!terrainResidence)return false
+      const proposal=physics.predictImpulseState(id,x,z)
+      if(!proposal||!footprintKeys(item,proposal).every(key=>terrainResidence.readyKeys.includes(key)))return false
+    }
+    return physics.impulse(id,x,z)
+  }
   let disposed = false, accumulator = 0
   const live = () => { if (disposed) throw new Error('Simulação encerrada.') }
   try {
@@ -161,66 +227,108 @@ export function simulate(doc, { field, foundations }, assets) {
       const yaw = (kind === 'platform' ? 0 : entity.yaw) * Math.PI / 180
       const shape = collider?.shape ?? (kind === 'ball' ? 'ball' : kind === 'block' || kind === 'platform' ? 'box' : 'cylinder')
       const collisionBottom = foundation ? bottom - foundation.height : bottom
-      physics.add({ id, shape, x, y: collisionBottom, z, r, halfX, halfZ,
-        height: bottom + height - collisionBottom, yaw, dynamic, solid, mass: kind === 'block' ? scale ** 3 : 1 })
-      bodies.set(id, { entity, dynamic, r, shape, halfX, halfZ, height, bottom, yaw, foundation })
+      const definition={id,shape,x,y:collisionBottom,z,r,halfX,halfZ,height:bottom+height-collisionBottom,yaw,dynamic,solid,mass:kind==='block'?scale**3:1}
+      definitions.set(id,definition)
+      bodies.set(id,{entity,dynamic,r,shape,halfX,halfZ,height,bottom,yaw,foundation})
+      if(residence&&dynamic)residence.register(id,{version:1,translation:{x,y:collisionBottom+definition.height/2,z},rotation:{x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)},linear:{x:0,y:0,z:0},angular:{x:0,y:0,z:0},sleeping:false})
+      else if(Math.abs(x)<=physicalBounds.extent&&Math.abs(z)<=physicalBounds.extent)physics.add(definition)
     }
   } catch (error) {
-    physics.dispose()
+    residence?.dispose();physics.dispose()
     throw error
   }
   const shots = [], impacts = []
+  const audioFacts=[]
+  const audioTargets=new Set((doc.audio?.emitters??[]).filter(e=>['push','contact'].includes(e.trigger)).map(e=>e.trigger+':'+e.target))
+  let audioSerial=0
+  function acceptAudio(trigger,item,at,point){
+    const target=String(item.entity.id)
+    if(!audioTargets.has(trigger+':'+target))return
+    // Actual committed push or projectile contact only; never queue a frame
+    // effect. At most a fixed step's bounded 100 projectiles plus one push.
+    if(audioFacts.length>=128)return
+    audioFacts.push(Object.freeze({id:'studio:'+ ++audioSerial,trigger,target,at,
+      position:Object.freeze({x:point.x,y:point.y,z:point.z})}))
+  }
   let hits = 0, contacts = 0, lastHit = '', time = 0
   const groundContact=Object.freeze({}),shotActions=new WeakMap()
+  const projectiles=projectileRuntime((isSectorWorld(doc)||doc.terrainProfile!==undefined)?{lab:{...studioSpec.projectiles.lab,extent:worldExtent(doc)}}:studioSpec.projectiles)
   const effects=combatEffects(studioSpec.combat,{
-    physicalImpulse:(item,x,z)=>item.dynamic===true && physics.impulse(item.entity.id,x,z),
+    physicalImpulse:(item,x,z)=>applyImpulse(item,x,z),
     onContact:(contact,{point})=>{
       hits++
       if (impacts.length < studioSpec.budgets.particles) impacts.push({...point,life:.24})
       const item=contact.target
       lastHit=item===groundContact?'Terreno':kinds[item.entity.kind]+' #'+item.entity.id
+      if(item!==groundContact)acceptAudio('contact',item,time,point)
     }
   })
-  const position = item => item.dynamic ? physics.pose(item.entity.id) :
-    { x: item.entity.x, y: item.bottom, z: item.entity.z }
+  const position = item => {
+    if(!item.dynamic)return {x:item.entity.x,y:item.bottom,z:item.entity.z}
+    if(active(item))return physics.pose(item.entity.id)
+    const {translation:p}=residence.state(item.entity.id);return {x:p.x,y:p.y-definitions.get(item.entity.id).height/2,z:p.z}
+  }
   const positions = () => {
     live()
-    return [...bodies.values()].map(item => ({ id: item.entity.id, ...position(item) }))
+    return [...bodies.values()].map(item => ({ id: item.entity.id, ...position(item),...(residence?{resident:active(item)}:{}) }))
   }
   function advance() {
     const dt = rigidStep
     time += dt
     for (let i = impacts.length - 1; i >= 0; i--)
       if ((impacts[i].life -= dt) <= 0) impacts.splice(i, 1)
+    if(residence&&terrainResidence)prepareSectorBodies(terrainFocus,terrainResidence)
     contacts += physics.step()
     if (!shots.length) return
     // Projectile traversal retains the existing continuous gameplay query,
     // but the target's current pose and resulting impulse use only Rapier.
-    const targets = [...bodies.values()].filter(item => item.entity.solid).map(item => ({
+    const targets = [...bodies.values()].filter(item => item.entity.solid&&active(item)).map(item => ({
       ...position(item), r: item.r, item,
     }))
+    const pass=projectiles.beginPass()
     for (let i = shots.length - 1; i >= 0; i--) {
       const shot = shots[i]
-      shot.vy -= shot.acceleration * dt
-      const end = { x: shot.x + shot.vx * dt, y: shot.y + shot.vy * dt, z: shot.z + shot.vz * dt }
-      const hit = castDisc(shot, end, targets, 0.09, target => ({
-        min: target.y - 0.09, max: target.y + target.item.height + 0.09,
-      }))
-      const groundHit = terrainImpact(field, shot, end, hit?.fraction ?? 1)
+      const frame=projectiles.begin(shot,'lab',dt,pass)
+      if(!frame){shots.splice(i,1);continue}
+      const {hit,terrain:groundHit}=projectiles.sweep(frame,{body:{targets,slab:target=>({
+        min:target.y-.09,max:target.y+target.item.height+.09
+      })}},{surface:field})
       if (hit || groundHit) {
-        const item = groundHit ? groundContact : hit.body.item
-        shotActions.get(shot).hit(item,time,{x:shot.vx*.12,z:shot.vz*.12},{point:groundHit??hit})
+        const terminal=projectiles.finish(frame,'consume',{reason:groundHit?'ground':'body',contact:true})
+        const item=terminal.group==='surface'?groundContact:terminal.target.item
+        shotActions.get(terminal.projectile).hit(item,time,{x:shot.vx*.12,z:shot.vz*.12},
+          {point:groundHit??hit,projectileContact:terminal})
+        shots.splice(i,1)
+      }else{
+        // Lab contact precedes age/extent: collision commits no pose/age.
+        const expired=projectiles.advanceClock(frame)
+        if(expired||projectiles.outside(frame)){
+          projectiles.finish(frame,'consume',{reason:expired?'expired':'extent'})
+          shots.splice(i,1)
+        }else{
+          projectiles.commitPosition(frame)
+          projectiles.finish(frame,'continue')
+        }
       }
-      if (hit || groundHit || (shot.age += dt) > 5 || Math.abs(end.x) > extent || Math.abs(end.z) > extent)
-        shots.splice(i, 1)
-      else Object.assign(shot, end)
     }
   }
   return {
     shots, impacts, positions,
-    colliders() {
+    sectorPort:residence?physics:null,prepareSectorBodies,
+    releaseSectorBodies(){if(residence)for(const item of bodies.values())if(item.dynamic&&active(item)&&!residence.suspend(item.entity.id))throw Error('Falha ao liberar corpo nativo');terrainResidence=terrainFocus=undefined},
+    get sectorBodies(){return residence?{...residence.stats,waiting:(residencePlan?.waiting.length??0)+(residencePlan?.blocked??0)}:null},
+    sectorBodyState(id){const item=bodies.get(id);return residence&&item?.dynamic?{active:active(item),state:residence.state(id)}:null},
+    drainAudioFacts(){return audioFacts.splice(0)},
+    acceptedPushAudio(id){
+      const item=bodies.get(id)
+      if(!item||!active(item)||!audioTargets.has('push:'+id))return
+      const at=position(item)
+      acceptAudio('push',item,time+rigidStep,{x:at.x,y:at.y+item.height/2,z:at.z})
+    },
+    clearSegment:physics.clearSegment,
+    colliders(includeSuspended=false) {
       live()
-      return [...bodies.values()].filter(({ entity }) => entity.solid).map(item => {
+      return [...bodies.values()].filter(item => item.entity.solid&&(active(item)||includeSuspended)).map(item => {
         const { entity, r, height, yaw, foundation } = item
         const { x, y, z } = position(item)
         return {
@@ -233,14 +341,14 @@ export function simulate(doc, { field, foundations }, assets) {
     },
     push(id, x, z) {
       live()
-      if (bodies.get(id)?.dynamic) physics.impulse(id, x * 0.45, z * 0.45)
+      applyImpulse(bodies.get(id),x*.45,z*.45)
     },
     // Read current native body positions; authored transforms are unchanged.
     interactionTargets(source, range = Infinity) {
       live()
       const targets = []
       for (const item of bodies.values()) {
-        if (!item.dynamic || !item.entity.solid) continue
+        if (!item.dynamic || !item.entity.solid || !active(item)) continue
         const at = position(item)
         // Cheap conservative broadphase, engine still resolves exact range,
         // angle, vertical reach, authority and LOS on each request/marker.
@@ -252,26 +360,53 @@ export function simulate(doc, { field, foundations }, assets) {
     interactionPosition(id) {
       live()
       const item = bodies.get(id)
-      return item ? position(item) : null
+      return item&&active(item)?position(item):null
+    },
+    interactionSocket(id) {
+      live()
+      const item=bodies.get(id)
+      if(!item||!item.entity.solid||!active(item))return null
+      const at=position(item)
+      return {...at,y:at.y+item.height/2}
+    },
+    openOperationSession() {
+      live()
+      const activated=new Set()
+      let closed=false
+      const canActivate=id=>{
+        live()
+        const item=bodies.get(id)
+        return !closed&&!!item&&!item.dynamic&&item.entity.solid&&
+          ['block','target'].includes(item.entity.kind)&&!activated.has(id)
+      }
+      return Object.freeze({
+        canActivate,
+        activate(id){
+          if(!canActivate(id))return false
+          activated.add(id);return true
+        },
+        snapshot(){return Object.freeze([...activated])},
+        dispose(){closed=true;activated.clear()}
+      })
     },
     canPush(id) {
       live()
-      return !!bodies.get(id)?.dynamic && physics.supported(id)
+      return !!bodies.get(id)?.dynamic && active(bodies.get(id)) && physics.supported(id)
     },
     contextualPush(id, source) {
       live()
       const item = bodies.get(id)
-      if (!item?.dynamic || !physics.supported(id) || !source ||
+      if (!item?.dynamic || !active(item) || !physics.supported(id) || !source ||
           ![source.x, source.z].every(Number.isFinite)) return false
       const at = position(item), dx = at.x - source.x, dz = at.z - source.z
       const length = Math.hypot(dx, dz)
-      return length > 1e-6 && physics.impulse(id, dx / length * 3, dz / length * 3)
+      return length > 1e-6 && applyImpulse(item,dx/length*3,dz/length*3)
     },
     get stats() { return { hits, contacts, lastHit } },
     impulse(id, x = 6, z = 0) {
       live()
       if (!physics.supported(id)) throw Error('Selecione um corpo dinâmico com colisão apoiado.')
-      physics.impulse(id, x, z)
+      if(!applyImpulse(bodies.get(id),x,z))throw Error('Corpo sem terreno residente para o impulso.')
     },
     fire(start, direction, speed, acceleration) {
       live()
@@ -284,6 +419,7 @@ export function simulate(doc, { field, foundations }, assets) {
       if(![shot.x,shot.y,shot.z,shot.vx,shot.vy,shot.vz,acceleration].every(Number.isFinite)||
         Math.hypot(shot.vx*.12,shot.vz*.12)>max+1e-9)throw new RangeError('Projétil inválido.')
       // One bounded action per actual launch, using the existing fixed clock.
+      projectiles.launch('lab',shot)
       shotActions.set(shot,effects.begin('projectile-contact',time,shot))
       shots.push(shot)
     },
@@ -299,7 +435,7 @@ export function simulate(doc, { field, foundations }, assets) {
     },
     dispose() {
       if (disposed) return
-      disposed = true
+      residence?.dispose();disposed = true
       physics.dispose()
       bodies.clear()
       shots.length = impacts.length = 0

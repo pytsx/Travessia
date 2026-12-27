@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "id": "push",
+  "revision": 1,
+  "seed": 381,
+  "inputs": {
+    "actor": "actor",
+    "target": "target",
+    "position": "position",
+    "socket": "socket",
+    "hand": "hand",
+    "direction": "direction",
+    "intensity": "intensity",
+    "charge": "charge",
+    "level": "level",
+    "duration": "duration"
+  },
+  "facts": {
+    "permitted": "flag"
+  },
+  "policy": {
+    "concurrency": "deny",
+    "release": 9,
+    "suspend": "pause"
+  },
+  "phases": [
+    {
+      "id": "ready",
+      "ticks": 28
+    },
+    {
+      "id": "execute",
+      "ticks": 18
+    },
+    {
+      "id": "return",
+      "ticks": 44
+    }
+  ],
+  "tracks": [
+    {
+      "id": "touch",
+      "use": "body-reach",
+      "version": 1,
+      "phase": "ready",
+      "offset": 0,
+      "ticks": 28,
+      "params": {
+        "intensity": "$intensity",
+        "hand": "$hand",
+        "target": "$target"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 8,
+      "mask": []
+    },
+    {
+      "id": "move",
+      "use": "body-push",
+      "version": 1,
+      "phase": "execute",
+      "offset": 0,
+      "ticks": 32,
+      "params": {
+        "intensity": "$intensity",
+        "hand": "$hand",
+        "target": "$target"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 7,
+      "mask": [],
+      "after": "touch"
+    },
+    {
+      "id": "eyes",
+      "use": "face-focus",
+      "version": 1,
+      "phase": "ready",
+      "offset": 0,
+      "ticks": 55,
+      "params": {
+        "intensity": "$intensity"
+      },
+      "priority": 12,
+      "curve": "smooth",
+      "fade": 8,
+      "mask": []
+    }
+  ],
+  "markers": [
+    {
+      "id": "contact",
+      "phase": "execute",
+      "offset": 0,
+      "use": "push",
+      "version": 1,
+      "when": {
+        "fact": "permitted",
+        "equals": true
+      }
+    }
+  ]
+}

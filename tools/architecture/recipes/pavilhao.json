@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "seed": 17,
+  "palette": {
+    "stone": "#d0bda5",
+    "wall": "#f4e4cb",
+    "metal": "#255554",
+    "frame": "#92452e",
+    "wood": "#b16b3e"
+  },
+  "elements": [
+    {
+      "id": "plinto",
+      "kind": "floor",
+      "size": [6.8, 0.4, 4.8],
+      "at": [0, 0, 0],
+      "count": 8
+    },
+    {
+      "id": "frente-a",
+      "kind": "arch",
+      "size": [2.96, 2.9, 0.34],
+      "join": {
+        "to": "plinto",
+        "face": "top",
+        "via": "bottom",
+        "offset": [-1.48, 0, 1.85]
+      },
+      "count": 9
+    },
+    {
+      "id": "frente-b",
+      "kind": "arch",
+      "size": [2.96, 2.9, 0.34],
+      "join": {
+        "to": "frente-a",
+        "face": "right",
+        "via": "left"
+      },
+      "count": 9
+    },
+    {
+      "id": "fundo-a",
+      "kind": "arch",
+      "size": [2.96, 2.9, 0.34],
+      "join": {
+        "to": "plinto",
+        "face": "top",
+        "via": "bottom",
+        "offset": [-1.48, 0, -1.85]
+      },
+      "count": 9
+    },
+    {
+      "id": "fundo-b",
+      "kind": "arch",
+      "size": [2.96, 2.9, 0.34],
+      "join": {
+        "to": "fundo-a",
+        "face": "right",
+        "via": "left"
+      },
+      "count": 9
+    },
+    {
+      "id": "pilar-a",
+      "kind": "column",
+      "size": [0.46, 2.9, 0.46],
+      "join": {
+        "to": "plinto",
+        "face": "top",
+        "via": "bottom",
+        "offset": [-2.75, 0, 0]
+      },
+      "trim": true
+    },
+    {
+      "id": "pilar-b",
+      "kind": "column",
+      "size": [0.46, 2.9, 0.46],
+      "join": {
+        "to": "plinto",
+        "face": "top",
+        "via": "bottom",
+        "offset": [2.75, 0, 0]
+      },
+      "trim": true
+    },
+    {
+      "id": "viga",
+      "kind": "floor",
+      "size": [6.24, 0.2, 4.24],
+      "join": {
+        "to": "frente-a",
+        "face": "top",
+        "via": "bottom",
+        "offset": [1.48, 0, -1.85]
+      },
+      "bind": {
+        "stone": "frame"
+      }
+    },
+    {
+      "id": "beiral",
+      "kind": "canopy",
+      "size": [6.9, 0.35, 4.94],
+      "join": {
+        "to": "viga",
+        "face": "top",
+        "via": "bottom",
+        "offset": [0, 0, 0]
+      },
+      "count": 12
+    },
+    {
+      "id": "acesso",
+      "kind": "stairs",
+      "size": [0.95, 0.4, 5.82],
+      "at": [0, 0, 2.875],
+      "turn": 1,
+      "count": 3,
+      "bind": {
+        "wood": "stone"
+      }
+    }
+  ]
+}
