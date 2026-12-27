@@ -76,3 +76,45 @@ Todos os campos são obrigatórios exceto after e when. Sem valores nulos.
 - markers contém até 32 objetos id, phase, offset, use, version e when opcional.
   O tick zero pertence a start. O fim da fase é exclusivo. Empates preservam ordem
   do JSON. when de marcador lê os fatos atuais. Só um registro port pode ser pedido.
+
+## Instâncias e adaptadores nativos
+
+`nativeActions({model, effects, cues, ports, acquire})` fornece registry e present.
+Os IDs v1 disponíveis vêm do catálogo do rig (gestos 2.1.1), corpo 1.0.0 e face v1.
+O prefixo é hand-, body- ou face- com o ID do catálogo em minúsculas separado por
+hífens. O host publica efeitos VFX v1 sem socket interno (prefixo vfx-), IDs
+semânticos (audio-) e ports permitidos, inclusive intenções de movimento.
+Nunca derivar uma permissão da string do ID. Ação física exige o controlador do host.
+As trilhas camera-tension e presentation-progress entregam feedback visual normalizado.
+
+A função acquire recebe metadados congelados e devolve null em caso de indisponibilidade
+ou uma reserva com release. Disponibilize pose (createBodyActions), base (motion),
+body, bones, clips, resolve, occupied, face, sockets, fx, audio, camera, progress,
+sound e suspend conforme as capacidades. Reserve antes do início. O host atualiza
+o pool de VFX uma vez por mundo, fornece o alvo atual e mantém o corpo animado
+após a saída. Uma pausa individual silencia os disparos, sem repetir o áudio na
+retomada. Ao pausar o mundo inteiro, congele o pool e o mixer no host.
+
+- hand usa hand e intensity. mask vazio respeita o gesto inteiro. Nomes de dedos e
+  canais são validados pelo compositor. body usa hand (lado principal), intensity e
+  target para IK que requer contato. A máscara corporal é sempre a do catálogo.
+  face usa intensity e aceita a máscara de canais facial. Corpo e face usam smooth.
+- vfx recebe socket. Áudio, câmera e progresso recebem intensity. Use fade zero
+  nesses quatro tipos. Os envelopes de som e efeito pertencem ao catálogo.
+- `actionRuntime({ ...library, mode:'live', session, host, limit:16 })` usa
+  `host.inspect(context)` para revogação e `host.request(request)` para decisão
+  síncrona, atômica e idempotente. Apenas true aceita. O host verifica de novo o
+  estado atual, LOS, preço e autorizações antes de alterar o mundo. Em preview,
+  omita host. Não há API para desserializar ou buscar o tempo de uma instância viva.
+- `runtime.start(plan,inputs,{edge,facts,occupied})` retorna null por indisponibilidade,
+  duplicata ou ocupação. edge é crescente por ator e visita, inclusive após reset.
+  A sessão é nomeada pelo dono do mundo, com até 1024 atores distintos e 50
+  simultâneos. Reserve os canais camera, trunk, legs, l e r ocupados externamente.
+  A substituição exige uma reserva livre antes de encerrar a anterior.
+- A cada passo do mundo use `instance.tick()`. Para intervalos, tick(n,readFacts)
+  chama o leitor em cada tick. Atualize posições no resolve do host, sem trocar
+  a identidade do alvo. Rebase translada o cenário e fx.rebase, nunca o diretor.
+  pause, resume, cancel, dispose e inspect completam a API. O histórico conserva
+  os últimos 128 eventos. Na perda de foco cancele ou chame pause segundo a política.
+  A liberação opcional usa outro trecho do mesmo PresentationDirector sem ports.
+  Depois de cancelamento, não reutilize uma autorização anterior para novos contatos.
