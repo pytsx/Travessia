@@ -83,3 +83,11 @@ Primeira rodada compartilhando CPU com outros testes, p95 / máximo em ms antes 
 ### Ambiente externo (piloto #140)
 
 Abra **Ambiente e iluminação** no Laboratório. O perfil **Exterior natural** substitui a grade pela superfície com material iluminado, céu nativo, luz solar e atmosfera da engine. Configure clima, hora inicial, cor do solo e HDR opcional. O relógio climático avança apenas com a simulação; edição/reinício recuperam a configuração inicial. O material do solo usa a mesma geometria autorada/colisão; não adiciona textura de biome, chuva física, áudio climático ou água. Documentos v1 antigos sem ambiente continuam com grade. Autoria, histórico, JSON, reabertura e HTML local usam o mesmo perfil. Consulte [matriz de paridade](PARITY.md).
+
+### Expressões
+
+Abra **Expressões** na barra do Studio. Escolha um dos dois manequins e um perfil de cabeça. A prévia usa um retrato isolado, com a malha Quaternius e a API de [expressão da engine](../engine/FACIAL.md). O ângulo move a câmera de inspeção. O alvo em metros atua somente sobre os olhos. **Adicionar** combina até oito camadas. Edite a expressão, duração total, entrada, saída, intensidade, mistura, prioridade e máscara de cada camada. **Pré-visualizar** reinicia a composição. **Neutralizar** cancela a fala e libera a pose.
+
+**Ouvir com pose** usa o mixer da engine e duas gravações já contidas no jogo offline. O build indexa os bytes existentes. Os marcadores temporais manuais em `preview-speech.mjs` são aproximações. O medidor mostra a abertura da mandíbula e o rótulo indica o visema solicitado. A cabeça inteira não articula a mandíbula. Os dois modelos não articulam os lábios. A legenda continua disponível, o áudio só começa por solicitação e o painel respeita movimento reduzido do sistema. Fechar a janela interrompe a reprodução.
+
+**Salvar JSON** e **Abrir JSON** trabalham apenas com a receita v1, sem áudio, estado de jogo ou metadados da cena. Para validar offline depois do build de teste do Studio, execute `node tools/studio-facial-browser.mjs` com `CHROME_BIN` definido.

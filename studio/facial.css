@@ -1,0 +1,38 @@
+#studio-bar:has(#lab-exit-player:not([hidden])) #studio-facial { display:none }
+#face-panel { color:#eef1f1; background:#171e22; border:1px solid #445054; padding:0;
+  border-radius:16px; width:min(944px,96vw); max-height:94dvh; overflow:auto }
+#face-panel::backdrop { background:rgba(5,10,14,.82) }
+.face-top,.face-line,.face-meter,#face-panel .face-check { display:flex; align-items:center; gap:10px }
+.face-top { border-bottom:1px solid var(--line); padding:10px 20px; color:var(--gold) }
+.face-top strong { font:22px Georgia }
+.face-top span,#face-support,.face-meter { color:#b6c4c9; font-size:12px; line-height:1.5 }
+#face-close { margin-left:auto }
+.face-layout { display:grid; grid-template-columns: minmax(0,1.4fr) minmax(348px,1fr) }
+.face-preview,.face-editor { display:grid; align-content:start; padding:18px 22px; gap:13px; min-width:0 }
+.face-editor { background:#12181c }
+#face-panel label { margin:0; min-width:0; position:relative }
+#face-panel label,#face-panel select { font-size:13px }
+#face-panel button { font-size:13px }
+#face-panel output { position:absolute; right:0; color:var(--gold) }
+#face-panel select,#face-panel input:not([type=checkbox]) { width:100%; padding:7px }
+#face-panel input { accent-color:var(--gold) }
+#face-panel input[type=range] { padding:0; height:26px; margin:0 }
+.face-line { align-items:flex-end }
+.face-line>* { flex:1; min-width:0 }
+.face-line>button:not(:first-child):last-child { flex:0 0 auto }
+#face-layer { min-width:75px }
+#face-canvas { display:block; width:100%; height:clamp(245px,41vh,416px); border-radius:12px; background:#263443 }
+#face-point { min-width:0; border:0; padding:0; margin:0 }
+#face-point:disabled { opacity:.52 }
+#face-panel summary { color:var(--gold); cursor:pointer; font-size:13px }
+#face-panel details .face-check,#face-panel fieldset label { margin-top:8px }
+#face-channels { display:grid; grid-template-columns:1fr 1fr }
+#face-caption,#face-status { font-size:13px; min-height:1.4em; color:#eed196 }
+#face-status[data-error] { color:#ffafa0 }
+.face-meter meter { width:45%; margin-left:auto }
+@media(max-width:760px) {
+  .face-layout { display:block }
+  .face-editor,.face-preview { padding:14px }
+  .face-top span { display:none }
+  .face-line { flex-wrap:wrap }
+}

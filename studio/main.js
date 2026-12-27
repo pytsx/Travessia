@@ -3,6 +3,7 @@ import { schema as forest } from '../games/divina-comedia/schema.js'
 import { schema as sea } from '../games/titanic/schema.js'
 import { readCampaign } from '../games/divina-comedia/campaign.js'
 import { history } from './history.js'
+import { facialPanel } from './facial.js'
 import { laboratory } from './lab.js'
 const $ = (id) => document.getElementById(id)
 const schemas = [forest, sea],
@@ -380,3 +381,5 @@ function tab(lab) {
 $('studio-lab').onclick = () => tab(true)
 $('studio-scenes').onclick = () => tab(false)
 tab(new URLSearchParams(location.search).get('view') !== 'scenes')
+
+facialPanel(builtGame)

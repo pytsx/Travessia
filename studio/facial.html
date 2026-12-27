@@ -1,0 +1,63 @@
+<dialog id="face-panel" aria-labelledby="face-title">
+  <div class="face-top">
+    <strong id="face-title">Expressões</strong>
+    <span>Quaternius · v1</span>
+    <button id="face-close" autofocus>Fechar</button>
+  </div>
+  <div class="face-layout">
+    <div class="face-preview">
+      <div class="face-line">
+        <label>Personagem<select id="face-model"><option value="man">Masculino</option><option value="woman">Feminino</option></select></label>
+        <label>Perfil<select id="face-profile"><option value="jaw">Com mandíbula</option><option value="whole">Cabeça inteira</option></select></label>
+      </div>
+      <canvas id="face-canvas" aria-label="Prévia 3D do rosto"></canvas>
+      <div class="face-line"><label>Ângulo da câmera<input id="face-angle" type="range" min="-60" max="60" value="0"></label>
+        <button id="face-center">Frente</button></div>
+      <div id="face-support"></div>
+      <div class="face-line">
+        <label>Fala gravada<select id="face-clip"></select></label>
+        <button id="face-speak">Ouvir com pose</button>
+      </div>
+      <div id="face-caption" aria-live="polite"></div>
+      <div class="face-meter"><span id="face-phoneme">Repouso</span><meter aria-label="Abertura da mandíbula" min="0" max="1" value="0" id="face-meter"></meter></div>
+      <label class="face-check"><input id="face-mute" type="checkbox"> Silenciar fala</label>
+    </div>
+    <div class="face-editor">
+      <div class="face-line">
+        <label>Camada<select id="face-layer"></select></label>
+        <button id="face-add">Adicionar</button><button id="face-remove">Remover</button>
+      </div>
+      <label>Expressão<select id="face-emotion"></select></label>
+      <div class="face-line">
+        <label>Intensidade <output id="face-value"></output><input id="face-intensity" type="range" min="0" max="1" step=".01"></label>
+        <label>Duração (s)<input id="face-duration" type="number" step=".01" min=".05" max="120"></label>
+      </div>
+      <div class="face-line">
+        <label>Entrada (s)<input id="face-fadeIn" type="number" step=".01" min=".01" max="120"></label>
+        <label>Saída (s)<input id="face-fadeOut" type="number" step=".01" min=".01" max="120"></label>
+      </div>
+      <div class="face-line">
+        <label>Mistura<select id="face-blend"><option value="mix">Interpolar</option><option value="add">Somar</option></select></label>
+        <label>Prioridade<input id="face-priority" type="number" step="1" min="0" max="99"></label>
+      </div>
+      <details open><summary>Atenção e alvo</summary>
+        <label class="face-check"><input id="face-focus" type="checkbox"> Fixar olhar no mundo</label>
+        <fieldset id="face-point">
+          <div class="face-line">
+            <label>X<input id="face-x" type="number" step="any"></label>
+            <label>Y<input id="face-y" type="number" step="any"></label>
+            <label>Z<input id="face-z" type="number" step="any"></label>
+          </div>
+          <label>Atenção<input id="face-attention" type="range" min="0" max="1" step=".01"></label>
+        </fieldset>
+      </details>
+      <details><summary>Máscara de canais</summary><div id="face-channels"></div></details>
+      <label class="face-check"><input id="face-reduce" type="checkbox"> Reduzir movimento</label>
+      <div class="face-line"><button id="face-play" class="primary">Pré-visualizar</button><button id="face-stop">Neutralizar</button></div>
+      <div class="face-line"><button id="face-save">Salvar JSON</button><button id="face-open">Abrir JSON</button>
+        <input hidden id="face-file" type="file" accept=".json,application/json">
+      </div>
+      <div id="face-status" role="status"></div>
+    </div>
+  </div>
+</dialog>
