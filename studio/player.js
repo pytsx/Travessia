@@ -1,4 +1,5 @@
 import { studioSpec, movementProfile } from './world.js'
+import { createContactCameraImpact } from '@travessia/engine/camera-effects'
 import { studioMotion } from './player-motion.js'
 import { studioInteractions } from './world-interaction.js'
 import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
@@ -14,12 +15,17 @@ const movement = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 
 
 export function studioPlayer(canvas, { fire, leave, camera }) {
   const keys = new Set()
+  // Approved Studio presentation profile; no rotation, no change of aim.
+  const cameraContacts = createContactCameraImpact({profile:{maxTranslation:.10,maxRotation:0}})
+  const contactCameraRequested=new URLSearchParams(globalThis.location?.search).get('contactCamera')!=='0'
+  const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
+  const contactCameraEnabled=()=>contactCameraRequested&&!reducedMotion?.matches
   const taps=keyboardDoubleTap(studioSpec.input.doubleTap)
   let body, physics, motion, interactions, usePending = false, useHeld = false,
     dragging = false,
     jump = false
   const clear = () => {
-    keys.clear();taps.reset();motion?.clear(body)
+    keys.clear();taps.reset();motion?.clear(body);cameraContacts.reset()
     jump = usePending = useHeld = false
     interactions?.cancel()
     dragging = false
@@ -74,6 +80,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       return body
     },
     get stats(){return motion?.stats},
+    get cameraImpact(){return contactCameraEnabled()?cameraContacts.sample():undefined},
     get interaction(){return interactions?.status},
     async prepare() { await prepareCharacters() },
     enter(sim, field, profileId) {
@@ -108,7 +115,12 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       const z = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
       const fast = keys.has('ShiftLeft') || keys.has('ShiftRight')
       physics.sync(sim.colliders())
-      motion.step(body,dt,{x,z,fast,jump},field,physics,sim.push)
+      cameraContacts.begin()
+      motion.step(body,dt,{x,z,fast,jump},field,physics,(id,vx,vz)=>{
+        sim.push(id,vx,vz)
+        if(contactCameraEnabled())cameraContacts.contact(id,vx,vz,{x:body.x,y:field.height(body.x,body.z)+body.y,z:body.z,yaw:body.yaw,pitch:body.pitch,kind:'feet'})
+      })
+      cameraContacts.end(dt,contactCameraEnabled())
       interactions.step(usePending)
       jump = usePending = false
     },

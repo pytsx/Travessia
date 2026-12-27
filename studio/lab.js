@@ -351,7 +351,7 @@ export async function laboratory(published) {
         cancelled:String(interaction.cancelled),lastTarget:String(interaction.lastTarget??''),
         x:String(interaction.position?.x??''),z:String(interaction.position?.z??'')})
     }
-    view.draw(sim, time, player.body)
+    view.draw(sim, time, player.body,player.cameraImpact)
     if(finishAfterDraw)endPosePreview(false)
     frame = requestAnimationFrame(tick)
   }

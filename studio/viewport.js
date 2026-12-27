@@ -446,7 +446,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       const point = (player ? playerEye : cam.position).clone().addScaledVector(direction, 0.5)
       return { point, direction }
     },
-    draw(sim, time, body) {
+    draw(sim, time, body, impact) {
       if (player && body) {
         const { root, showArms, animation, field, third } = player
         const ground = field.height(body.x, body.z)
@@ -458,7 +458,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         root.rotation.y = Math.PI - body.facing
         playerEye.set(body.x, ground + body.y + player.eyeHeight, body.z)
         const external = follow.update(dt, {
-          body, eye: playerEye.y, third, elevation: -0.32,
+          body, eye: playerEye.y, third, elevation: -0.32, impact,
           obstacles: player.supports, height: field.height,
         })
         showArms(!external)
