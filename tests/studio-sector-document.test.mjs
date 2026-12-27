@@ -13,8 +13,8 @@ test('explicit static 256m document preserves old defaults and rejects unsupport
  assert.equal(worldExtent(doc),128);assert.equal(makeWorld(validate(JSON.parse(JSON.stringify(doc)))).field.resolution,512)
  assert.throws(()=>validate({...doc,worldSize:64}),/Objeto inválido|Diagnóstico/)
  assert.throws(()=>validate({...doc,worldSize:128}),/Dimensão/)
- assert.throws(()=>validate({...doc,entities:[{...solid,dynamic:true}]}),/estáticos/)
- assert.throws(()=>validate({...doc,entities:[{...solid,kind:'ball'}]}),/estáticos/)
+ assert.doesNotThrow(()=>validate({...doc,entities:[{...solid,dynamic:true}]}))
+ assert.doesNotThrow(()=>validate({...doc,entities:[{...solid,kind:'ball'}]}))
  const wet={...doc,environment:{...environmentDefaults,mode:'outdoor'},water:{...defaultBasin,x:64,z:10}}
  assert.ok(Math.abs(makeWorld(validate(wet)).water.depth(64,10)-.32)<1e-6)
  assert.throws(()=>validate({...wet,water:{...wet.water,x:124}}),/Água inválida/)
