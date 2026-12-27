@@ -203,3 +203,22 @@ test('Studio only accepts an explicit optional vegetation wind flag on imported 
  assert.equal(validate({...blank(),entities:[{...original,wind:false}]}).entities[0].wind,false)
  for(const e of [{...original,wind:'yes'},object(2,'block',{wind:true})])assert.throws(()=>validate({...blank(),entities:[e]}),/Objeto inválido/)
 })
+
+test('shared projectile motion preserves lab gravity, first contact, elapsed lifetime and bounds',()=>{
+  for(const scenario of ['ballistic','expiry','extent']){
+    const world={...blank(),entities:scenario==='ballistic'?[object(1,'target',{y:1.5})]:[]}
+    const sim=simulate(world,makeWorld(world)),authored=structuredClone(world)
+    try{
+      sim.fire(...(scenario==='ballistic'?[{x:-3,y:2,z:0},{x:1,y:0,z:0},55,9.81]:
+        scenario==='expiry'?[{x:0,y:10,z:0},{x:0,y:1,z:0},1,0]:[{x:31.8,y:2,z:0},{x:1,y:0,z:0},55,0]))
+      let ticks=0
+      while(sim.shots.length&&ticks<305){sim.step(1/60);ticks++}
+      assert.equal(sim.shots.length,0)
+      assert.equal(ticks,{ballistic:3,expiry:301,extent:1}[scenario])
+      assert.equal(sim.stats.hits,scenario==='ballistic'?1:0)
+      assert.equal(sim.stats.lastHit,scenario==='ballistic'?'Alvo #1':'')
+      assert.deepEqual(world,authored)
+    }finally{sim.dispose()}
+    assert.throws(()=>sim.step(1/60),/encerrada/)
+  }
+})

@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict'
+import {prepareContactArena} from './sword-contact-browser.mjs'
+
+// Reuse the existing actual chapter-6 free mode session. Geometry setup is
+// disposable; canvas input, game clock, projectile path and renderer stay real.
+export async function checkProjectileRuntime(p,{baseline=false}={}){
+  const report={}
+    const box=await p.locator('#world').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2
+    // Place the actual mouse before setting world aim; the input handler
+    // must not interpret the initial cursor relocation as a look gesture.
+    await p.mouse.move(x,y)
+    for(const mode of ['actor','wall','expired','reflection']){
+      const targetId=await p.evaluate(prepareContactArena,{walled:mode==='wall'})
+      await p.evaluate(({mode,targetId})=>{
+        const g=lab.game,target=g.mobs.find(m=>m.id===targetId),p=g.p
+        g.book.cooldowns.clear();p.mana=100;p.energy=100;p.wait=0;p.hurt=0;p.cast=0;p.pitch=-.10
+        p.wardUntil=0;p.mirror=false;g.hitFocus.reset();g.playerImpacts.length=0
+        if(mode!=='reflection'){target.z=41;g.equip('fire')}
+        else {target.z=41.5;g.equip('sword')}
+        const events=[],native=[]
+        const old=g.onProjectileEvent,magic=lab.view.magic,oldSparks=magic.sparks
+        const probe={target,events,native,shot:null,old,oldSparks,magic,parries:g.data.parries,spells:g.data.spells}
+        g.onProjectileEvent=e=>{old?.(e);events.push(e)}
+        magic.sparks=function(field,data){
+          if(data.at===probe.shot)native.push({kind:data.kind,world:!!data.at.from,finite:Number.isFinite(data.at.y)})
+          return oldSparks.call(this,field,data)
+        }
+        probe.cleanup=()=>{g.onProjectileEvent=old;magic.sparks=oldSparks}
+        window.__projectileProof=probe
+      },{mode,targetId})
+      if(mode==='reflection'){
+        await p.mouse.move(x,y);await p.mouse.down({button:'right'})
+        await p.waitForFunction(()=>lab.game.p.shield)
+        await p.evaluate(()=>{const g=lab.game,q=window.__projectileProof;g.shoot(q.target,g.p,'enemy',10);q.shot=g.shots.at(-1)})
+      }else{
+        // Genuine canvas mouse action; capture the actual emitted object before
+        // the next simulation step can consume it (even behind a wall).
+        await p.evaluate(mode=>{
+          const g=lab.game,q=window.__projectileProof,old=g.shoot
+          g.shoot=function(...args){const result=old.apply(this,args);if(args[0]===g.p&&!q.shot){q.shot=g.shots.at(-1);q.launch={x:q.shot.x,y:q.shot.y,z:q.shot.z,vx:q.shot.vx,vy:q.shot.vy,vz:q.shot.vz,target:[q.target.x,g.eye(q.target),q.target.z],player:[g.p.x,g.eye(g.p),g.p.z],aimed:args[1]===q.target};if(mode==='expired')q.shot.life=1/120}return result}
+          const original=q.cleanup;q.cleanup=()=>{g.shoot=old;original()}
+        },mode)
+        await p.mouse.click(x,y)
+      }
+      try{
+        await p.waitForFunction(()=>{const g=lab.game,q=window.__projectileProof;return q.shot&&!g.shots.includes(q.shot)})
+        const result=await p.evaluate(()=>{
+          const g=lab.game,q=window.__projectileProof
+          return {damage:500-q.target.hp,hp:g.p.hp,maxHp:g.p.max,spells:g.data.spells-q.spells,parries:g.data.parries-q.parries,
+            launch:q.launch,shotEnd:[q.shot.x,q.shot.y,q.shot.z],events:q.events.map(e=>({type:e.type,reason:e.reason,contactId:e.contactId,projectileId:e.projectileId,
+              same:e.projectile===q.shot,point:!!e.point&&Object.isFrozen(e.point)})),native:q.native}
+        })
+        console.log('native projectile observation',mode,result)
+        if(mode==='reflection'){
+          assert.equal(result.hp,result.maxHp);assert.equal(result.parries,1);assert.equal(result.damage,10)
+          if(!baseline){assert.equal(result.events.length,2);assert.equal(result.events[0].type,'reflected');assert.equal(result.events[1].reason,'actor');assert.equal(result.events[0].projectileId,result.events[1].projectileId)}
+        }else{
+          assert.equal(result.spells,1);assert.equal(result.damage>0,mode==='actor')
+          if(!baseline){assert.equal(result.events.length,1);assert.equal(result.events[0].reason,mode)}
+        }
+        if(!baseline)assert(result.events.every(e=>e.same&&e.point))
+        assert(result.native.some(r=>r.world&&r.finite),'actual particle adapter received projectile object')
+        report[mode]=result;console.log(mode,result)
+      }finally{
+        if(mode==='reflection')await p.mouse.up({button:'right'})
+        await p.evaluate(()=>{window.__projectileProof?.cleanup();delete window.__projectileProof})
+      }
+    }
+  return report
+}
