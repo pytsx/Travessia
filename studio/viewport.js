@@ -191,6 +191,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     gizmo.addEventListener('objectChange', () => { if (drag) testPreviews++ })
     Object.defineProperty(window, '__studioTransformTest', { value: Object.freeze({
       ...geometry,
+      segmentObjects:()=>[...visuals].map(([id,{root}])=>({id,identity:root.uuid,visible:root.visible,position:root.position.toArray()})),
       state: () => ({
         frame: testFrame, previews: testPreviews, enabled: gizmo.enabled,
         axis: gizmo.axis, mode:gizmo.mode, dragging:gizmo.dragging,
@@ -280,6 +281,14 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (!actorData) actorData = await actors()
     },
     resize,
+    segmentVisibility(id,visible) {
+      const root=visuals.get(id)?.root
+      if(root)root.visible=visible
+    },
+    segmentObject(id) {
+      const root=visuals.get(id)?.root
+      return root ? {visible:root.visible,identity:root.uuid,position:root.position.toArray()} : null
+    },
     transform(modeValue, snapValue, enabled) {
       if (modeValue !== mode || snapValue !== snapping || !enabled) cancelTransform()
       mode = modeValue
