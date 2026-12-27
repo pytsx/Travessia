@@ -1,7 +1,7 @@
 // Optional, static pathfinding only. Recast builds a walkable surface;
 // Detour returns steering waypoints. The caller still owns collision/motion.
-import { init, NavMeshQuery, Raw, Detour, statusDetail } from '@recast-navigation/core'
-import { generateSoloNavMesh } from '@recast-navigation/generators'
+import { init, NavMeshQuery, Raw, Detour, statusDetail, statusFailed, NavMesh, NavMeshParams, FloatArray, IntArray, RecastChunkyTriMesh } from '@recast-navigation/core'
+import { generateSoloNavMesh, buildTiledNavMeshRcConfig, generateTileNavMeshData } from '@recast-navigation/generators'
 
 export function navigationGeometry(surface, solids, { extent, spacing }) {
   if (![extent, spacing].every(n => Number.isFinite(n) && n > 0) || 2 * extent / spacing > 244)
@@ -78,6 +78,12 @@ export async function createNavigationMesh({positions,indices,cellSize=0.5,cellH
   })
   if(!result.success)return null
   const mesh=result.navMesh
+  return nativePathQuery(mesh,{cellHeight,maxStep,snapDistance})
+}
+
+// One native Detour query contract shared by solo and resident tiled meshes.
+// Path is complete or null, never a partial corridor.
+function nativePathQuery(mesh,{cellHeight,maxStep,snapDistance}) {
   let query
   try { query=new NavMeshQuery(mesh,{maxNodes:2048}) }
   catch(error){ mesh.destroy();throw error }
@@ -126,6 +132,83 @@ export async function createNavigationMesh({positions,indices,cellSize=0.5,cellH
   return {path,dispose}
 }
 
+
+// Existing conservative terrain raster, translated to one real tile with
+// border context for Recast native cross-tile portal stitching. Outer world
+// cells are clipped rather than fabricating terrain beyond the authored domain.
+export function navigationTileGeometry(surface,solids,{originX,originZ,tileX,tileZ,tileSize,columns,rows,spacing=.5,border=2}){
+  if(![originX,originZ,tileSize,spacing,border].every(Number.isFinite)||tileSize<=0||spacing<=0||border<0||
+     ![tileX,tileZ,columns,rows].every(Number.isSafeInteger)||tileX<0||tileZ<0||tileX>=columns||tileZ>=rows||
+     !Number.isInteger(tileSize/spacing)||!Number.isInteger(border/spacing))throw new RangeError('Invalid navigation tile')
+  const cx=originX+(tileX+.5)*tileSize,cz=originZ+(tileZ+.5)*tileSize
+  const geometry=navigationGeometry({height:(x,z)=>surface.height(x+cx,z+cz)},solids.map(o=>({...o,x:o.x-cx,z:o.z-cz})),{extent:tileSize/2+border,spacing})
+  const {positions,indices}=geometry
+  for(let i=0;i<positions.length;i+=3){positions[i]+=cx;positions[i+2]+=cz}
+  const maxX=originX+columns*tileSize,maxZ=originZ+rows*tileSize
+  const inside=i=>positions[i*3]>=originX&&positions[i*3]<=maxX&&positions[i*3+2]>=originZ&&positions[i*3+2]<=maxZ
+  const clipped=[]
+  for(let i=0;i<indices.length;i+=3)if(inside(indices[i])&&inside(indices[i+1])&&inside(indices[i+2]))clipped.push(indices[i],indices[i+1],indices[i+2])
+  return {positions,indices:clipped}
+}
+
+// Native Detour tiled topology. Recast generates each bounded tile from its
+// own border geometry; addTile/removeTile own native portal links. The host
+// controls residency and physical authority. No route through unloaded tiles.
+export async function createTiledNavigationMesh({originX,originZ,minY,maxY,columns,rows,tileSize=64,cellSize=.25,cellHeight=.15,
+  radius=.36,height=1.8,maxStep=.28,maxSlope=45,snapDistance=.75}={}){
+  if(![originX,originZ,minY,maxY,tileSize,cellSize,cellHeight,radius,height,maxStep,maxSlope,snapDistance].every(Number.isFinite)||
+     ![columns,rows].every(n=>Number.isSafeInteger(n)&&n>0&&n<=16)||columns*rows>64||
+     tileSize<=0||!Number.isInteger(tileSize/cellSize)||cellSize<.1||cellSize>2||cellHeight<.05||cellHeight>1||
+     radius<=0||radius>2||height<radius*2||height>5||maxStep<0||maxStep>1||maxSlope<=0||maxSlope>60||
+     snapDistance<=0||snapDistance>2||maxY<=minY||maxY-minY>100||
+     (Math.ceil(tileSize/cellSize)+2*(Math.ceil(radius/cellSize)+3))**2>262144)throw new RangeError('Invalid tiled navigation dimensions')
+  await prepareNavigation()
+  const {config,orig,maxTiles,maxPolysPerTile}=buildTiledNavMeshRcConfig({
+    recastConfig:{cs:cellSize,ch:cellHeight,tileSize:tileSize/cellSize,walkableRadius:Math.ceil(radius/cellSize),
+      walkableHeight:Math.max(3,Math.ceil(height/cellHeight)),walkableClimb:Math.floor(maxStep/cellHeight),
+      walkableSlopeAngle:maxSlope,maxEdgeLen:Math.ceil(12/cellSize),maxSimplificationError:.75,minRegionArea:4,mergeRegionArea:12},
+    navMeshBounds:[[originX,minY,originZ],[originX+columns*tileSize,maxY,originZ+rows*tileSize]]
+  })
+  const mesh=new NavMesh(),params=NavMeshParams.create({orig,tileWidth:tileSize,tileHeight:tileSize,maxTiles,maxPolys:maxPolysPerTile})
+  try{
+    if(!mesh.initTiled(params))throw Error('Could not initialize tiled navigation')
+  }catch(error){mesh.destroy();Raw.destroy(config);throw error}
+  finally{Raw.destroy(params.raw)}
+  let query
+  try{query=nativePathQuery(mesh,{cellHeight,maxStep,snapDistance})}
+  catch(error){Raw.destroy(config);throw error}
+  let disposed=false
+  const tiles=new Map(),key=(x,z)=>x+','+z
+  const valid=(x,z)=>[x,z].every(Number.isSafeInteger)&&x>=0&&x<columns&&z>=0&&z<rows
+  function add(x,z,input){
+    if(disposed||!valid(x,z)||tiles.has(key(x,z)))throw Error('Invalid navigation tile add')
+    if(!input?.indices?.length){tiles.set(key(x,z),null);return false}
+    const {vertices,triangles}=geometry(input.positions,input.indices,cellSize)
+    const arrays=[new FloatArray(),new IntArray()],chunky=new RecastChunkyTriMesh()
+    try{
+      arrays[0].copy(vertices);arrays[1].copy(new Int32Array(triangles))
+      if(!chunky.init(arrays[0],arrays[1],triangles.length/3,256))throw Error('Invalid tiled navigation triangles')
+      const bx=originX+x*tileSize,bz=originZ+z*tileSize
+      const result=generateTileNavMeshData(arrays[0],arrays[1],config,chunky,
+        {x,y:z,bmin:[bx,minY,bz],bmax:[bx+tileSize,maxY,bz+tileSize]},{buildBvTree:true})
+      if(!result.success)throw Error('Navigation tile failed: '+result.error)
+      if(!result.data){tiles.set(key(x,z),null);return false}
+      const joined=mesh.addTile(result.data,Detour.DT_TILE_FREE_DATA,0)
+      if(statusFailed(joined.status)||!joined.tileRef){result.data.destroy();throw Error('Could not attach navigation tile')}
+      tiles.set(key(x,z),joined.tileRef)
+      return true
+    }finally{chunky.destroy();for(const a of arrays)a.destroy()}
+  }
+  function remove(x,z){
+    const k=key(x,z)
+    if(disposed||!tiles.has(k))return false
+    const ref=tiles.get(k)
+    if(ref){const removed=mesh.removeTile(ref);Raw.destroy(removed.raw)}
+    tiles.delete(k);return true
+  }
+  return {add,remove,path:query.path,has:(x,z)=>tiles.has(key(x,z)),get count(){return tiles.size},get nativeCount(){return [...tiles.values()].filter(Boolean).length},
+    dispose(){if(disposed)return;disposed=true;tiles.clear();query.dispose();Raw.destroy(config)}}
+}
 
 // Budget path requests per fixed tick. A moving destination invalidates a
 // cached corridor even if the gameplay object is reused.

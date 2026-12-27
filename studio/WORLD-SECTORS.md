@@ -1,0 +1,20 @@
+# 256m world sector contracts — #140 checkpoint
+
+Main baseline `8ac752f07839d6ec74d7ed8937d1e2152b51e06c` includes neutral navigation and facial panel. The new engine primitives do not yet change Lab dimensions or exported Vigília. **Actual native engine integration**, not full editor or open-game delivery.
+
+- `createTiledNavigationMesh` uses existing Recast WASM native `generateTileNavMeshData` and Detour `initTiled/addTile/removeTile`, not an authored itinerary or new A* implementation. Per tile geometry includes border context; true Detour portal links connect native polygons. Same complete-or-null path query as solo nav. Bounded 64 tiles, raster <=262144 each. Static navigation and dynamic physical authority separate. Unloaded/disconnected route returns null; add reconnects. Larger route queries may deliberately return null if native path/node cap exceeded.
+- `terrainSectorSteps` uses existing `terrainSurfaceSteps` over a sliced authoritative grid. Exact shared vertex height, global UV, deterministic shared edge normals and mask global index; no monolithic GPU mesh. Geometry is actual Three BufferGeometry; the same vertex/index data enters native Rapier trimesh.
+- `createTerrainResidency` uses existing 2D `worldStream` and cooperative `sceneTaskQueue` in the host frame, one existing scene/shared material and one persistent streamed `characterWorld`. Physics and mesh activate/release together; host calls `ready(from,to,radius)` before native KCC sweep of the footprint. No movement, teleport, simulation clock, or game rule inside the loader. Abort/dispose release owned mesh/geometry/colliders; shared material owned by host. Optional `worldStream.lodFor` maintains old default but allows equal-resolution physical terrain to avoid LOD rebuilds.
+- The authoritative field is still a global 513² Float32 height grid (~1.05 MB), not a streamed CPU height file. Static authored props in the test retain native colliders. Dynamic body lifetime, region save identity and full Studio authoring are separate gaps; no claim full-world memory streaming yet.
+
+## Executed native proof
+
+`node --import ./tools/test-physics.mjs --test --test-concurrency=1 tests/tiled-navigation.test.mjs tests/terrain-sector-residency.test.mjs`
+
+Native portal test: six tiles (no authored seam waypoints), arbitrary cross-tile path 288.958m/3 points, deterministic, missing intermediate tile gives null and re-add restores path; reverse/alternative endpoints work. This proves native graph connectivity, not a second navigation engine.
+
+Real 256×256m relief field, 16 native navigation tiles, two real obstacle colliders, **one persistent native KCC without global heightfield collider**, actual Three mesh group. Adjacent 64m tiles share exact positions/normals/UV/mask both axes. Native global route three corners, 3,211 fixed movement ticks, four initial/stream readiness deferrals, five traversed sectors, arrival (99.9876525,99.9876641) ~1.75cm from (100,100); largest displacement .090008m, worst relative ground Y .008928m. Physical/render residency counts identical, peak9, 14 built / 10 released at arrival, remaining four disposed on exit. No actor recreation or coordinate teleport. CPU scene preparation p95 step 2.344ms, max atomic step 8.381ms/max frame slice 9.355ms, 25/50 budget slices exceeded requested 3ms, no native task >50ms; these are one local CPU diagnostic, not physical GPU FPS. Optimize atomic allocation only after measurement.
+
+## Next host integration
+
+Native Chromium proof through existing Display, shared outdoor/material, fixed engine loop and same resident physics; then real opt-in region-authoring and exported Studio host. Need global authored stable IDs and per-tile budgets, actual collider residency for props and dynamic boundaries, checkpoint/save with region source/asset identities, neutral input/camera and distinct route/nav availability. Extent256 cannot be achieved by only changing Studio 64m constants. Keep old documents and two-zone preview unchanged.

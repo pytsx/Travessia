@@ -4,6 +4,7 @@ export function worldStream({
   radius,
   seed = 0,
   budget = 4,
+  lodFor = (distance,radius)=>Number(radius>0&&distance===radius),
   loadSector,
   unloadSector = () => {},
   sampleTerrain,
@@ -17,7 +18,7 @@ export function worldStream({
     radius < 0 ||
     !Number.isInteger(budget) ||
     budget < 1 ||
-    typeof loadSector !== 'function'
+    typeof loadSector !== 'function' || typeof lodFor !== 'function'
   )
     throw new TypeError('sector options')
   const active = new Map(),
@@ -81,7 +82,8 @@ export function worldStream({
         for (let j = -radius; j <= radius; j++) {
           const key = a + i + ',' + (b + j),
             d = Math.max(Math.abs(i), Math.abs(j)),
-            lod = Number(radius > 0 && d === radius)
+            lod = lodFor(d,radius)
+          if(!Number.isSafeInteger(lod)||lod<0)throw RangeError('Invalid sector LOD')
           wanted.set(key, lod)
           if (active.get(key)?.lod !== lod && pending.get(key)?.lod !== lod)
             queue.push({ key, x: a + i, z: b + j, lod, d })
