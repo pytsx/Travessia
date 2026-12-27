@@ -1,4 +1,4 @@
-import { castDisc, defineGame, generateWorld } from '@travessia/engine'
+import { castDisc, combatEffects, defineGame, generateWorld } from '@travessia/engine'
 import { validateEnvironment } from './environment.js'
 import { rigidStep, rigidWorld } from '@travessia/engine/rigid-bodies'
 
@@ -8,6 +8,13 @@ export const studioMovementProfiles=Object.freeze({
   action:Object.freeze({walk:4.75,sprint:7.35,dash:Object.freeze({speed:18,duration:.2,recovery:.5})}),
   explore:Object.freeze({walk:2.35,sprint:5.4,dash:null}),
 })
+// The same finite contact/effect registry used by the games. No HP,
+// artificial ability or parallel rigid-body state exists in this lab.
+const projectileContact={statuses:[],resources:[],combinations:{},actions:{
+  'projectile-contact':{window:[0,5+rigidStep],commands:[
+    {op:'physical-impulse',x:{param:'x'},z:{param:'z'},maxMagnitude:30}
+  ]}
+}}
 export const defaultMovementProfile='action'
 export function movementProfile(id=defaultMovementProfile){
   if(!Object.hasOwn(studioMovementProfiles,id))throw Error('Perfil de movimento inválido.')
@@ -24,6 +31,7 @@ export const studioSpec = defineGame({
     KeyS:{action:'dash',direction:[0,-1]},KeyD:{action:'dash',direction:[1,0]},
   }}},
   actions: ['idle', 'walk', 'run', 'talk', 'interact', 'pickup', 'push', 'sit-idle', 'dance'],
+  combat:projectileContact,
   camera: { distance: 4.65, response: 8, fov: 60, shoulder: 0.64 },
   visuals: { far: 180, exposure: 1, quality: 1, fog:{color:0x172733,near:43,far:105,layer:{height:65,variation:.06,frequency:.035,strength:.65}} },
   assets: { standard: { kind: 'outfit', coat: 0x386586, trousers: 0x313746, skin: 0xbf9277, shoes: 0x211f23 } },
@@ -162,7 +170,17 @@ export function simulate(doc, { field, foundations }, assets) {
     throw error
   }
   const shots = [], impacts = []
-  let hits = 0, contacts = 0, lastHit = ''
+  let hits = 0, contacts = 0, lastHit = '', time = 0
+  const groundContact=Object.freeze({}),shotActions=new WeakMap()
+  const effects=combatEffects(studioSpec.combat,{
+    physicalImpulse:(item,x,z)=>item.dynamic===true && physics.impulse(item.entity.id,x,z),
+    onContact:(contact,{point})=>{
+      hits++
+      if (impacts.length < studioSpec.budgets.particles) impacts.push({...point,life:.24})
+      const item=contact.target
+      lastHit=item===groundContact?'Terreno':kinds[item.entity.kind]+' #'+item.entity.id
+    }
+  })
   const position = item => item.dynamic ? physics.pose(item.entity.id) :
     { x: item.entity.x, y: item.bottom, z: item.entity.z }
   const positions = () => {
@@ -171,6 +189,7 @@ export function simulate(doc, { field, foundations }, assets) {
   }
   function advance() {
     const dt = rigidStep
+    time += dt
     for (let i = impacts.length - 1; i >= 0; i--)
       if ((impacts[i].life -= dt) <= 0) impacts.splice(i, 1)
     contacts += physics.step()
@@ -189,11 +208,8 @@ export function simulate(doc, { field, foundations }, assets) {
       }))
       const groundHit = terrainImpact(field, shot, end, hit?.fraction ?? 1)
       if (hit || groundHit) {
-        hits++
-        if (impacts.length < studioSpec.budgets.particles) impacts.push({ ...(groundHit ?? hit), life: 0.24 })
-        const item = groundHit ? null : hit.body.item
-        lastHit = item ? kinds[item.entity.kind] + ' #' + item.entity.id : 'Terreno'
-        if (item?.dynamic) physics.impulse(item.entity.id, shot.vx * 0.12, shot.vz * 0.12)
+        const item = groundHit ? groundContact : hit.body.item
+        shotActions.get(shot).hit(item,time,{x:shot.vx*.12,z:shot.vz*.12},{point:groundHit??hit})
       }
       if (hit || groundHit || (shot.age += dt) > 5 || Math.abs(end.x) > extent || Math.abs(end.z) > extent)
         shots.splice(i, 1)
@@ -260,8 +276,16 @@ export function simulate(doc, { field, foundations }, assets) {
     fire(start, direction, speed, acceleration) {
       live()
       if (shots.length >= 100) throw Error('Limite de 100 projéteis em voo.')
-      shots.push({ ...start, vx: direction.x * speed, vy: direction.y * speed,
-        vz: direction.z * speed, acceleration, age: 0 })
+      const shot={ ...start, vx: direction.x * speed, vy: direction.y * speed,
+        vz: direction.z * speed, acceleration, age: 0 }
+      // Reject malformed native impulse input before storing a shot. The
+      // editor supplies a unit direction and a 1–250m/s speed.
+      const max=studioSpec.combat.actions['projectile-contact'].commands[0].maxMagnitude
+      if(![shot.x,shot.y,shot.z,shot.vx,shot.vy,shot.vz,acceleration].every(Number.isFinite)||
+        Math.hypot(shot.vx*.12,shot.vz*.12)>max+1e-9)throw new RangeError('Projétil inválido.')
+      // One bounded action per actual launch, using the existing fixed clock.
+      shotActions.set(shot,effects.begin('projectile-contact',time,shot))
+      shots.push(shot)
     },
     step(dt) {
       live()
