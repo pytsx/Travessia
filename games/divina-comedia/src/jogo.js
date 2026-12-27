@@ -877,16 +877,16 @@ export class Game {
       this.send('dead')
     }
   }
-  shoot(from, to, kind, damage, offset = 0) {
-    const heading=from===this.p?this.effectiveAim():from
-    const a = (to ? angle(from, to) : heading.yaw) + offset,
+  shoot(from, to, kind, damage, offset = 0, emission=null) {
+    const heading=from===this.p?this.effectiveAim():from,origin=emission??from
+    const a = (to ? angle(origin, to) : heading.yaw) + offset,
       speed = kind === 'enemy' ? 9 : 23
-    const y = this.eye(from) - 0.1
-    const pitch = to ? Math.atan2(this.eye(to) - 0.29 - y, dist(from, to)) : heading.pitch
+    const y = emission?.y??this.eye(from)-0.1
+    const pitch = to ? Math.atan2(this.eye(to) - 0.29 - y, dist(origin, to)) : heading.pitch
     this.shots.push({
-      x: from.x,
+      x: origin.x,
       y,
-      z: from.z,
+      z: origin.z,
       from,
       kind,
       damage,

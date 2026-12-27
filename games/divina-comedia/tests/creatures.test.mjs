@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Game} from '../src/jogo.js'
 import {fresh} from '../src/memoria.js'
-import {attachCreature,creatureIntent, mouthContact} from '../src/creatures.js'
+import {attachCreature,creatureIntent, mouthContact,creatureAbility} from '../src/creatures.js'
 function fixture(initial='patrol') {
  const g=new Game(fresh('Creature test',true)),a=g.mobs.find(x=>x.posture);attachCreature(g,a,initial)
  assert.ok(a);g.mobs=[a];g.friends=[];g.obstacles=[];g.field.height=()=>0;g.canSee=()=>true
@@ -26,5 +26,16 @@ test('actual accepted bite schedules only spaced damage; no extra camera or bloo
  const before=p.hp;tick(g,a,p,.62);const after=p.hp
  assert.equal(g.creaturePoison.active(p,'poison'),defense==='none');assert.equal(after<before,defense==='none');const beforeTicks=impacts
  g.creaturePoison.tick(1.41);assert.equal(p.hp,after);g.creaturePoison.tick(1.43);assert.equal(p.hp<after,defense==='none');g.creaturePoison.tick(4);assert.equal(impacts,beforeTicks);assert.equal(g.creaturePoison.active(p,'poison'),false)
+ }
+})
+
+test('real common beast rises, casts exactly one existing enemy projectile without poisoning, then returns; interruption and blocked LOS consume action',()=>{
+ for(const mode of ['accepted','interrupted','displaced','blocked']){
+   const {g,a,p}=fixture();p.z=-2.6;assert.equal(tick(g,a,p,0),'alert');assert.equal(tick(g,a,p,.25),'chase');assert.equal(tick(g,a,p,3.51),'rise');assert.equal(g.shots.length,0)
+   if(mode==='interrupted'||mode==='displaced'){if(mode==='interrupted')a.hurt=.2;else a.x+=.25;assert.equal(tick(g,a,p,3.75),'return');a.hurt=0;tick(g,a,p,4.5);assert.equal(g.shots.length,0);continue}
+   assert.equal(tick(g,a,p,4.2),'cast');assert.equal(g.shots.length,0);if(mode==='blocked')g.canSee=()=>false;tick(g,a,p,4.65)
+   assert.equal(g.shots.length,mode==='accepted'?1:0);tick(g,a,p,4.76);assert.equal(g.shots.length,mode==='accepted'?1:0);assert.equal(g.creaturePoison.active(p,'poison'),false)
+   if(mode==='accepted'){const shot=g.shots[0];assert.equal(shot.kind,'enemy');assert.equal(shot.from,a);assert.equal(shot.damage,a.damage*creatureAbility.damageMultiplier);assert.equal(shot.y,creatureAbility.emissionHeight);assert.ok(Math.abs(shot.x-(a.x+Math.sin(a.yaw)*creatureAbility.emissionForward+Math.cos(a.yaw)*creatureAbility.emissionLateral))<1e-9);assert.ok(Math.abs(shot.z-(a.z-Math.cos(a.yaw)*creatureAbility.emissionForward+Math.sin(a.yaw)*creatureAbility.emissionLateral))<1e-9);const before=p.hp;g.projectiles(.35);assert.ok(p.hp<before);assert.equal(g.creaturePoison.active(p,'poison'),false)}
+   assert.equal(tick(g,a,p,5.02),'return');assert.ok(['patrol','chase'].includes(tick(g,a,p,5.71)));assert.equal(g.shots.length,0)
  }
 })

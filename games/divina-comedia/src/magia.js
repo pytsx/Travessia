@@ -545,7 +545,9 @@ export function magicEffects(scene, hero, quality, viewmodel) {
             center.y += 0.29
           }
         }
-        if (m.hp > 0 && m.wind > 0) {
+        // Upright creature cast uses its pose and the single actual projectile,
+        // not the legacy whole-body warning ring. Other attacks retain it.
+        if (m.hp > 0 && m.wind > 0 && !['rise','cast','return'].includes(m.postureFrame?.state)) {
           center.set(m.x, g.eye(m) + 0.24, m.z)
           side.setFromMatrixColumn(camera.matrixWorld, 0)
           up.setFromMatrixColumn(camera.matrixWorld, 1)
