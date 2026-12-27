@@ -92,7 +92,11 @@ export function mountVfxPanel(preview) {
   panel.id = 'fx-panel'
   panel.innerHTML = markup
   document.querySelector('#lab-tools .studio-panel h2').after(panel)
-  const el = id => panel.querySelector('#fx-' + id)
+  const nodes=Object.fromEntries([...panel.querySelectorAll('[id^=fx-]')].map(n=>[n.id.slice(3),n]))
+  const el=id=>nodes[id]
+  let dock,tabId,baseline
+  const drafts=new Map()
+  const changed=()=>{if(tabId)dock.change(tabId,{dirty:JSON.stringify(doc)!==baseline})}
   for (const type of studioVfxPalette) el('type').add(new Option(labels[type]??type,type))
   el('resource-note').textContent=textureHaloUnavailable
   const fields = ['size','color','start','duration','blend','opacity','rate','burst','fadeIn','fadeOut','life','speed','shape','radius']
@@ -151,7 +155,7 @@ export function mountVfxPanel(preview) {
     recipe = compiled
     el('recipe').value = mode
     el('anchor').value = anchor
-    display()
+    display();changed()
   }
   function preset(id) {
     load(structuredClone({energy,dust,ember}[id]), 0, id, id === 'dust' ? 'floor' : 'path')
@@ -188,10 +192,12 @@ export function mountVfxPanel(preview) {
   })
   el('store').onclick=()=>safe(()=>{
     project.save('vfx',el('key').value,doc)
+    baseline=JSON.stringify(doc);if(tabId)dock.change(tabId,{title:el('key').value,key:el('key').value,dirty:false})
     status('Receita salva. Escolha o alvo em Receitas do projeto.')
   })
   el('copy').onclick=()=>safe(()=>{
     el('key').value=project.duplicate('vfx',el('key').value,doc)
+    baseline=JSON.stringify(doc);if(tabId)dock.change(tabId,{title:el('key').value,key:el('key').value,dirty:false})
     status('Cópia salva no projeto.')
   })
   el('layer').onchange = () => { index = Number(el('layer').value); display() }
@@ -233,6 +239,17 @@ export function mountVfxPanel(preview) {
   return {
     buttons, status,refresh:display,
     connect(port){project=port},
+    tab(next,item,host){
+      if(!dock){dock=host;dock.mountVfx(panel,nodes);dock.closed('vfx',id=>{drafts.delete(id);if(tabId===id)tabId=undefined})}
+      if(tabId===next)return
+      if(tabId)drafts.set(tabId,{doc,index,anchor:el('anchor').value,key:el('key').value,mode:el('recipe').value,baseline,reference,comparing})
+      preview.stop();tabId=next
+      const d=drafts.get(next)
+      if(d){({baseline,reference,comparing}=d);load(d.doc,d.index,d.mode,d.anchor);el('key').value=d.key}
+      else {reference=undefined;comparing=false;const data=structuredClone(item?.data??energy);baseline=JSON.stringify(data);load(data,0,item?'custom':'energy','path');el('key').value=item?.key??'efeito'}
+      el('compare').disabled=!reference;el('compare').textContent=comparing?'Voltar a B':'Ver A';panel.open=true
+    },
+    leave(){if(tabId)drafts.set(tabId,{doc,index,anchor:el('anchor').value,key:el('key').value,mode:el('recipe').value,baseline,reference,comparing});preview.stop()},
     open(item){
       preview.stop()
       load(structuredClone(item.data),0,'custom',el('anchor').value)
