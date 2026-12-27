@@ -1,4 +1,6 @@
 import { environmentValues } from './environment.js'
+import { createReleaseLatch } from '@travessia/engine'
+import { createPosePreview, previewPoseProgress } from './pose-preview.js'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { studioPlayer } from './player.js'
 import { history } from './history.js'
@@ -51,6 +53,8 @@ export async function laboratory(published) {
     last,
     accumulator = 0,
     metricAt = 0
+  const posePreview=createPosePreview(),previewHeld=createReleaseLatch()
+  let previewWasRunning=false,previewMarkers=0
   let assetId = 0,
     assetBytes = 0
   let selected,
@@ -84,7 +88,7 @@ export async function laboratory(published) {
   const editControls = $('controls').textContent
   $('exit-player').onclick = leavePlayer
   $('play').onclick = async () => {
-    if (busy) return
+    if (busy||posePreview.blocked) return
     setBusy(true)
     try {
       await Promise.all([view.prepareActor(), player.prepare()])
@@ -125,7 +129,7 @@ export async function laboratory(published) {
     }
   }
   function syncTransform() {
-    const enabled = active && !running && time === 0 && !player.body && !pending && !busy && !!selected
+    const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
   }
@@ -136,6 +140,7 @@ export async function laboratory(published) {
     busy = value
     if (busy) view.cancelTransform()
     syncTransform()
+    if(busy&&posePreview.blocked)endPosePreview(true)
   }
   function inspect() {
     $('selection').replaceChildren(new Option('Nenhum objeto', ''))
@@ -201,10 +206,14 @@ export async function laboratory(published) {
     running = run
     accumulator = 0
     $('run').textContent = running ? 'Pausar' : 'Executar'
-    $('step').disabled = running
+    $('step').disabled = running||posePreview.blocked
+    $('run').disabled=posePreview.blocked
+    $('kick').disabled=posePreview.blocked
+    $('fire').disabled=posePreview.blocked
     syncTransform()
   }
   function refresh(rebuild = true) {
+    if(posePreview.blocked)endPosePreview(true)
     view.cancelTransform()
     if (player.body) leavePlayer()
     doc = edits.document
@@ -220,6 +229,7 @@ export async function laboratory(published) {
     metrics()
   }
   function change(fn, id = selected) {
+    if(posePreview.blocked)endPosePreview(true)
     if (transforming) throw Error('Conclua ou cancele a transformação primeiro.')
     edits.edit(fn)
     selected = id
@@ -227,6 +237,7 @@ export async function laboratory(published) {
     status('Mundo editado. Simulação pronta para repetir o teste.')
   }
   function select(id) {
+    if(posePreview.blocked&&id!==selected)endPosePreview(true)
     selected = id
     inspect()
   }
@@ -265,6 +276,7 @@ export async function laboratory(published) {
     }
   }
   function fire() {
+    if(posePreview.blocked)return
     const speed = $('speed').valueAsNumber
     if (!(speed >= 1 && speed <= 250)) throw Error('A velocidade precisa estar entre 1 e 250 m/s.')
     const { point, direction } = view.aim()
@@ -274,6 +286,7 @@ export async function laboratory(published) {
     metrics()
   }
   function step() {
+    if(posePreview.blocked)return
     player.step(dt, sim, field)
     sim.step(dt)
     time += dt
@@ -282,7 +295,18 @@ export async function laboratory(published) {
     const elapsed = Math.min(0.1, (now - (last ?? now)) / 1000)
     last = now
     if (elapsed) fps += (1 / elapsed - fps) * 0.1
-    if (running) {
+    let finishAfterDraw=false
+    if(posePreview.blocked){
+      accumulator=0
+      const sample=posePreview.frame(now,{visible:!document.hidden})
+      if(sample){
+        const delta=view.samplePosePreview(previewPoseProgress(sample.elapsed)),output=$('pose-status')
+        if(posePreview.takeMarker('event'))previewMarkers++
+        output.value=previewMarkers?'Marcador da ação atingido · prévia sem execução':'Prévia da pose'
+        Object.assign(output.dataset,{state:'active',progress:String(sample.progress),markers:String(previewMarkers),tick:String(Math.round(time/dt)),poseDelta:String(delta)})
+        finishAfterDraw=sample.done
+      }
+    }else if (running) {
       accumulator += elapsed
       while (accumulator >= dt) {
         step()
@@ -314,6 +338,7 @@ export async function laboratory(published) {
         x:String(interaction.position?.x??''),z:String(interaction.position?.z??'')})
     }
     view.draw(sim, time, player.body)
+    if(finishAfterDraw)endPosePreview(false)
     frame = requestAnimationFrame(tick)
   }
   function takeHistory(key) {
@@ -330,6 +355,30 @@ export async function laboratory(published) {
   const labels = { idle: 'Repouso', talk: 'Conversar', interact: 'Interagir', pickup: 'Pegar',
     push: 'Empurrar', 'sit-idle': 'Sentar', dance: 'Dançar' }
   for (const key of actorSpec.actions) $('actor-action').add(new Option(labels[key], key))
+  for(const key of actorSpec.actions)$('preview-action').add(new Option(labels[key],key))
+  $('preview-action').value='interact'
+  function startPosePreview(){
+    if(busy||player.body||pending||transforming)return
+    const id=selected,action=$('preview-action').value
+    if(!view.startPosePreview(id,action))return
+    previewWasRunning=running;previewMarkers=0;view.cancelTransform()
+    posePreview.enqueue(Object.freeze({id,action}));posePreview.begin(performance.now());posePreview.takeMarker('pose')
+    setRunning(false);$('pose-preview').textContent='Cancelar prévia'
+    $('pose-status').value='Prévia da pose';Object.assign($('pose-status').dataset,{state:'active',progress:'0',markers:'0',tick:String(Math.round(time/dt)),poseDelta:'0',restoreError:''})
+  }
+  function endPosePreview(cancelled){
+    if(!posePreview.blocked)return
+    if(cancelled)posePreview.cancel()
+    else {posePreview.takeMarker('restore');posePreview.complete()}
+    const error=view.endPosePreview();$('pose-preview').textContent='Prévia cinematográfica'
+    const output=$('pose-status');output.value=cancelled?'Prévia cancelada.':'Prévia concluída; documento inalterado.'
+    Object.assign(output.dataset,{state:cancelled?'cancelled':'done',tick:String(Math.round(time/dt)),restoreError:String(error)})
+    setRunning(previewWasRunning)
+  }
+  $('pose-preview').onclick=()=>safely(()=>posePreview.blocked?endPosePreview(true):startPosePreview())
+  window.addEventListener('keyup',e=>previewHeld.release(e.code))
+  window.addEventListener('blur',()=>{if(active&&posePreview.blocked)endPosePreview(true);previewHeld.clear()})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&posePreview.blocked){endPosePreview(true);previewHeld.clear()}})
   for (const key of ['model', 'action']) {
     const input = $('actor-' + key)
     input.onchange = () => safely(() => change(world => {
@@ -376,12 +425,14 @@ export async function laboratory(published) {
   }
   $('remove').onclick = remove
   $('move').onclick = () => {
+    if(posePreview.blocked)return
     pending = { move: selected }
     syncTransform()
     status('Clique no terreno para mover o objeto. Esc cancela.')
   }
-  $('run').onclick = () => setRunning(!running)
+  $('run').onclick = () => {if(!posePreview.blocked)setRunning(!running)}
   $('step').onclick = () => {
+    if(posePreview.blocked)return
     step()
     syncTransform()
     metrics()
@@ -393,17 +444,18 @@ export async function laboratory(published) {
   $('fire').onclick = () => safely(fire)
   $('kick').onclick = () =>
     safely(() => {
+      if(posePreview.blocked)return
       sim.impulse(selected)
       setRunning(true)
     })
   canvas.addEventListener('pointerdown', (event) => {
-    if (player.body || view.transformGesture()) { pointer = null; return }
+    if (player.body || posePreview.blocked || view.transformGesture()) { pointer = null; return }
     pointer = event.button === 0 ? { x: event.clientX, y: event.clientY } : null
   })
   canvas.addEventListener('pointercancel', () => (pointer = null))
   canvas.addEventListener('pointerup', (event) =>
     safely(() => {
-      if (player.body || view.transformGesture()) { pointer = null; return }
+      if (player.body || posePreview.blocked || view.transformGesture()) { pointer = null; return }
       const click = pointer && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < 5
       pointer = null
       if (!click || event.button !== 0) return
@@ -438,6 +490,8 @@ export async function laboratory(published) {
   }
   $('menu').onclick = toggleMenu
   window.addEventListener('keydown', (event) => {
+    if(active&&posePreview.blocked){previewHeld.hold(event.code);if(event.code==='Escape')endPosePreview(true);event.preventDefault();return}
+    if(active&&previewHeld.held(event.code)){event.preventDefault();return}
     if (
       !active ||
       player.body ||
@@ -570,6 +624,7 @@ export async function laboratory(published) {
   $('command').onsubmit = (event) => {
     event.preventDefault()
     safely(() => {
+      if(posePreview.blocked)throw Error('Conclua ou cancele a prévia.')
       if (busy) throw Error('Aguarde o carregamento do asset.')
       const [name, ...args] = $('command-line').value.trim().toLowerCase().split(/\s+/)
       const n = args.map(Number)
@@ -660,6 +715,7 @@ export async function laboratory(published) {
       last = undefined
       frame = requestAnimationFrame(tick)
     } else {
+      if(posePreview.blocked)endPosePreview(true)
       view.cancelTransform()
       if (player.body) leavePlayer()
       cancelAnimationFrame(frame)
