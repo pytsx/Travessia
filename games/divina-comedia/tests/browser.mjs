@@ -430,6 +430,8 @@ try {
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('comedia.settings')).postprocessing),false)
   await checkDuel('Galeria de espelhos')
   await checkSwordContact(page)
+  const {checkProjectileRuntime}=await import('./projectile-runtime-browser.mjs')
+  await checkProjectileRuntime(page)
   // A genuine defeat now unlocks a rank. Travel through the actual atlas to
   // the region with four ordinary resident actors, two victims and two
   // survivors for the repulsion/return assertions. Preserve the storm.
