@@ -52,6 +52,11 @@ for (const animal of ['fox', 'dog'])
           })
           result.cases.push({ id, ...scenario, ...m })
           const c = m.stats[2]
+          for (const joint of ['trunk', 'head', 'shoulders', 'pelvis'])
+            assert.ok(
+              c.maxRateChange[joint] < m.stats[0].maxRateChange[joint],
+              'turn transition ' + id + ' ' + joint,
+            )
           assert.ok(
             c.minWidth > animals[animal].recipe.pad.width && c.maxStep < 0.12,
             'paw separation/continuity ' + id,

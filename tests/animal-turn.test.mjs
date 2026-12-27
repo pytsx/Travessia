@@ -28,8 +28,11 @@ for (const animal of ['fox', 'dog']) {
           assert.ok(corrected.ik < 1e-6 && corrected.anchorSlip < 1e-6, id + ' contact')
           assert.ok(corrected.maxStep < 0.12 && corrected.overshoot === 0, id + ' reach')
           assert.ok(corrected.finalOffset < 0.002 && corrected.finalSupports === 4, id + ' recovery')
-          if (angle !== 'curve') {
-            assert.ok(corrected.maxRateChange.head < approved.maxRateChange.head, id + ' head transition')
+          for (const joint of ['trunk', 'head', 'shoulders', 'pelvis']) {
+            assert.ok(
+              corrected.maxRateChange[joint] < approved.maxRateChange[joint],
+              id + ' transition ' + joint,
+            )
           }
           if (mode === 'pivot' && angle !== 'curve') {
             assert.ok(Math.abs(corrected.cycles - approved.cycles) < 1e-8, id + ' phase')
