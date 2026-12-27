@@ -1,3 +1,4 @@
+import { acceptedImpactEvent } from '@travessia/engine/camera-effects'
 import { gameSpec } from '../game.js'
 import { divinaInteractions } from './world-interactions.js'
 import { createCombat } from './combat.js'
@@ -838,8 +839,10 @@ export class Game {
       this.save()
     }
   }
-  presentImpact(type, amount, origin, travel) {
-    const impact = playerImpact(type, amount, this.p, origin, travel)
+  presentImpact(type, amount, origin, travel, point) {
+    const p=this.p
+    const impact = acceptedImpactEvent(playerImpact(type,amount,p,origin,travel),{
+      type,pose:{x:p.x,y:this.eye(p),z:p.z,yaw:p.yaw,pitch:p.pitch,kind:'eye'},point})
     if (impact) {
       // Only damage already accepted by hurt() disturbs effective aim.
       // Guards/parries remain the established cosmetic feedback.
@@ -873,11 +876,11 @@ export class Game {
         p.mana = 100
         this.say(this.guide.face === 1 ? 'b9' : 'v12')
         this.send('toast', 'Aparo perfeito')
-        this.presentImpact('parry', amount, origin, contact?.travel)
+        this.presentImpact('parry', amount, origin, contact?.travel,contact?.point)
         return true
       }
       p.energy = Math.max(0, p.energy - 19)
-      this.presentImpact('guard', amount, origin, contact?.travel)
+      this.presentImpact('guard', amount, origin, contact?.travel,contact?.point)
       return false
     } else this.fx('hurt')
     if(this.pendingStrike){this.cancelStrike();p.swing=0}
@@ -886,7 +889,7 @@ export class Game {
     if(p.hp<before)contact?.onAcceptedDamage?.()
     this.playerWound=woundStrength(before-p.hp)
     this.presentImpact(area ? 'area' : contact?.travel ? 'projectile' : 'melee',
-      before - p.hp, contact?.origin ?? origin, contact?.travel)
+      before - p.hp, contact?.origin ?? origin, contact?.travel,contact?.point)
     const blood=playerBlood(before-p.hp,p,this.eye(p),origin,contact)
     if(blood)this.send('sparks',blood)
     if(warded)this.learn(p.wardPractice)

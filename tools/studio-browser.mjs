@@ -1,10 +1,11 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from './native-browser-audio.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import { join } from 'node:path'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
-const browser = await chromium.launch({
+const browser = await launchNativeAudioBrowser(chromium,{
   executablePath: process.env.CHROME_BIN,
   args: [
     '--use-gl=angle',
@@ -17,7 +18,7 @@ const browser = await chromium.launch({
 const dir = mkdtempSync(join(tmpdir(), 'travessia-'))
 const errors = []
 try {
-  const page = await browser.newPage({ offline: true, viewport: { width: 1100, height: 800 } })
+  const page = await newNativeAudioPage(browser,{ offline: true, viewport: { width: 1100, height: 800 } })
   page.on('pageerror', (err) => errors.push(err.message))
   page.setDefaultTimeout(90000)
   await page.goto(pathToFileURL('dist/test-studio.html').href + '?view=scenes')
@@ -78,7 +79,7 @@ try {
       await page.waitForFunction(() => document.querySelector('#chapter').value === '0')
     } else await page.click('#scene-map')
     const file = await save('#export', game + '.html')
-    const play = await browser.newPage({ offline: true, viewport: { width: 480, height: 270 } })
+    const play = await newNativeAudioPage(browser,{ offline: true, viewport: { width: 480, height: 270 } })
     play.setDefaultTimeout(90000)
     play.on('pageerror', (err) => errors.push(err.message))
     await play.addInitScript(() => {
