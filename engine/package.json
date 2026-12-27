@@ -15,6 +15,7 @@
     "./vfx": "./src/vfx.js",
     "./terrain-textures": "./src/terrain-textures.js",
     "./pbr-surfaces": "./src/pbr-surfaces.js",
+    "./material-catalogue": "./src/material-catalogue.js",
     "./three": "./src/three.js",
     "./credits": "./credits.mjs",
     "./humans": "./src/humans.js",

@@ -4,6 +4,7 @@ import {authoringPanels} from './authoring/panels.js'
 import {checkModels,saveRecipe} from './authoring/library.js'
 import {playerActions} from './authoring/performance.js'
 import {workspacePort} from './workspace-port.js'
+import {studioMaterialAssets,materialAsset,materialThumbnails} from './material-library.js'
 import {mountRiverCrossingPanel} from './river-crossing-panel.js'
 import {mountTerrainProfilePanel} from './terrain-profile-panel.js'
 import {terrainEntityLimit,terrainDocumentBounds} from './terrain-profile.js'
@@ -1056,8 +1057,10 @@ export async function laboratory(published) {
     const catalogue=[
       ...Object.entries(kinds).filter(([kind])=>!['vegetation','glb'].includes(kind)).map(([type,name])=>({type,name,source:'Nativo'})),
       ...Object.entries(vegetationCatalogue).map(([type,entry])=>({type,name:entry.label,source:'Poly Haven · CC0'})),
-      {type:'import',name:'Importar GLB',source:'glTF / GLB · até 12 MiB'}
+      {type:'import',name:'Importar GLB',source:'glTF / GLB · até 12 MiB'},
+      ...studioMaterialAssets
     ]
+    const thumbnailFor=materialThumbnails()
     const available=()=>active&&!busy&&!player.body&&!posePreview.blocked&&!transforming
     const guard=fn=>(...args)=>{if(available())return fn(...args)}
     const {port,notify}=workspacePort(()=>({
@@ -1076,7 +1079,9 @@ export async function laboratory(published) {
       focus:guard(()=>view.focus(selected)),
       mode:guard(value=>{if(['translate','rotate','scale'].includes(value)){ $('gizmo-mode').value=value;view.cancelTransform();syncTransform() }}),
       snap:guard(()=>{$('gizmo-snap').checked=!$('gizmo-snap').checked;view.cancelTransform();syncTransform()}),
-      insert:guard(type=>{if(type==='import')$('glb').click();else if(Object.hasOwn(vegetationCatalogue,type))return armPlacement('vegetation',type);else if(catalogue.some(e=>e.type===type))return armPlacement(type)}),
+      insert:guard(type=>{if(type==='import')$('glb').click();else if(Object.hasOwn(vegetationCatalogue,type))return armPlacement('vegetation',type);else if(catalogue.some(e=>e.type===type&&!e.material))return armPlacement(type)}),
+      material:key=>safely(()=>{if(!editAllowed())throw Error('Pare a simulação e conclua a edição.');const entry=materialAsset(key);project.openMaterial(entry,thumbnailFor(key))}),
+      materialThumbnail:thumbnailFor,
       body:guard(body),
       openDocument:key=>{const item=doc.studioRecipes?.items.find(r=>r.key===key);if(item&&!busy&&!player.body&&!transforming&&!pending){if(item.kind==='hands')hands.open(item);else if(['body','face','vfx','behavior'].includes(item.kind))$('panel').workspaceRoutes[item.kind](structuredClone(item))}},
       load:guard(importWorld),remove:guard(remove),undo:guard(()=>takeHistory('undo')),redo:guard(()=>takeHistory('redo')),
@@ -1087,7 +1092,9 @@ export async function laboratory(published) {
     },{
       select:[id=>typeof id==='string'&&(id===''||/^[1-9]\d*$/.test(id))],
       mode:[mode=>['translate','rotate','scale'].includes(mode)],
-      insert:[type=>catalogue.some(entry=>entry.type===type)],
+      insert:[type=>catalogue.some(entry=>entry.type===type&&!entry.material)],
+      material:[key=>typeof key==='string'&&!!materialAsset(key)],
+      materialThumbnail:[key=>typeof key==='string'&&!!materialAsset(key)],
       openDocument:[key=>typeof key==='string'&&/^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(key)],
       load:[file=>file instanceof File]
     })

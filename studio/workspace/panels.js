@@ -74,7 +74,7 @@ export function panels(root,values){
           <div id="ws-content-page">
             <div class="ws-inline">${search('find','Buscar conteúdo')}<select id="ws-filter" aria-label="Filtrar catálogo"><option value="">Todos os tipos</option><option value="favorites">Favoritos</option></select></div>
             <div id="ws-assets"></div>
-            <small>Selecione e clique no solo · Esc cancela · Natureza por Poly Haven, CC0</small>
+            <small>Objetos: selecione e clique no solo · Materiais: abra e aplique à seleção · Esc cancela · Natureza: Poly Haven, CC0</small>
           </div>
           <div id="ws-timeline-page" hidden>
             <div id="ws-editors" class="ws-inline"></div>

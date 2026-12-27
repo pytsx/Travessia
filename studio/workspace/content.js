@@ -3,7 +3,7 @@ import {matches} from './model.js'
 import {icon} from './icons.js'
 const symbols={actor:'actor',ball:'sphere',platform:'group',target:'target',block:'cube',
   tree_small_02:'tree',shrub_02:'grass',grass_bermuda_01:'grass',rock_07:'rock',glb:'cube',import:'open'}
-const category=type=>({actor:'Personagens',glb:'Modelos GLB',import:'Importação',
+const category=type=>type.startsWith('material:')?'Materiais':({actor:'Personagens',glb:'Modelos GLB',import:'Importação',
   tree_small_02:'Natureza',shrub_02:'Natureza',rock_07:'Natureza',grass_bermuda_01:'Natureza'})[type] || 'Objetos'
 const short=name=>name.split(' · ')[0].replace(' com fundação','').replace(' articulado','')
 export function outliner(api,onPick) {
@@ -93,32 +93,63 @@ export function outliner(api,onPick) {
   refresh(true)
   return refresh
 }
-export function library(api,preferences,save,arm) {
+export function library(api,preferences,save,arm,onMaterial) {
   const search=$('ws-find'),filter=$('ws-filter'),grid=$('ws-assets')
-  const catalogue=api.catalog().map(({type,name,source})=>[type,name,source])
-  for(const key of new Set(catalogue.map(([type])=>category(type))))filter.add(new Option(key,key))
+  const catalogue=api.catalog()
+  for(const key of new Set(catalogue.map(({type})=>category(type))))filter.add(new Option(key,key))
+  // Only visible material tiles request the host's native albedo thumbnail;
+  // never bundle a second material generator into the workspace shell.
+  const thumbs=new Map(),queue=[]
+  let scheduled=false
+  const idle=fn=>globalThis.requestIdleCallback?requestIdleCallback(fn,{timeout:500}):setTimeout(fn,0)
+  function next(){
+    if(scheduled||!queue.length)return
+    scheduled=true;idle(()=>{
+      scheduled=false
+      const image=queue.shift()
+      if(image?.isConnected){
+        const key=image.dataset.materialThumbnail
+        try{if(!thumbs.has(key))thumbs.set(key,api.command('materialThumbnail',key));image.src=thumbs.get(key)}catch{image.hidden=true}
+      }
+      next()
+    })
+  }
+  const observer=new IntersectionObserver(entries=>{
+    for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);queue.push(entry.target)}
+    next()
+  },{root:grid})
   function display(){
-    grid.replaceChildren()
-    for(const [type,name,source] of catalogue){
+    observer.disconnect();queue.length=0;grid.replaceChildren()
+    for(const {type,name,source,material} of catalogue){
       const list=preferences.favorites,starred=list.includes(type)
       if(filter.value==='favorites'?!starred:filter.value&&category(type)!==filter.value)continue
-      if(!matches(search.value,name,source,category(type)))continue
+      if(!matches(search.value,name,source,category(type),material??''))continue
       const tile=document.createElement('div')
       tile.className='ws-item'
-      tile.dataset.symbol=symbols[type]
-      tile.innerHTML='<button class="ws-asset">'+icon(symbols[type])+'<span></span></button><button class="ws-star">'+icon('star')+'</button>'
+      tile.dataset.symbol=material?'material':symbols[type]
+      tile.innerHTML='<button class="ws-asset">'+(material?'':icon(symbols[type]))+'<span></span></button><button class="ws-star">'+icon('star')+'</button>'
       const button=tile.firstElementChild,fav=tile.lastElementChild
-      button.dataset.insert=type
-      button.title=name+' · '+source+' · '+(type==='import'?'Selecione um arquivo incorporado':'Clique e posicione no terreno')
+      button.dataset.asset=type
+      if(material){
+        button.dataset.material=material
+        button.title=name+' · '+source+' · Abrir material e aplicar à seleção'
+        button.setAttribute('aria-label',name+' · Material')
+        const image=document.createElement('img');image.className='ws-material-thumb';image.alt='Amostra de albedo';image.dataset.materialThumbnail=material
+        button.prepend(image)
+        if(thumbs.has(material))image.src=thumbs.get(material);else observer.observe(image)
+        button.onclick=()=>{onMaterial();api.command('material',material)}
+      }else{
+        button.dataset.insert=type
+        button.title=name+' · '+source+' · '+(type==='import'?'Selecione um arquivo incorporado':'Clique e posicione no terreno')
+        button.onclick=()=>{api.insert(type);arm(type)}
+      }
       button.querySelector('span').textContent=short(name)
-      button.onclick=()=>{api.insert(type);arm(type)}
       fav.setAttribute('aria-pressed',String(starred))
       fav.setAttribute('aria-label','Favorito · '+name)
       fav.onclick=()=>{
         preferences.favorites=starred?list.filter(v=>v!==type):[...list,type]
-        save()
-        display()
-        const item=grid.querySelector('[data-insert="'+CSS.escape(type)+'"]')
+        save();display()
+        const item=grid.querySelector('[data-asset="'+CSS.escape(type)+'"]')
         ;(item?.nextElementSibling??filter).focus()
       }
       grid.append(tile)

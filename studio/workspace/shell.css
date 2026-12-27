@@ -151,6 +151,13 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 #ws-assets .ws-item {background:#24282e;flex:1 0 83px;max-width:130px;position:relative;border-radius:6px}
 #ws .ws-asset {display:flex;flex-direction:column;width:100%;height:84px;padding:14px 3px 6px;font-size:11px}
 #ws .ws-asset svg {color:var(--symbol,#fff);width:30px;height:30px;stroke-width:1.4}
+#ws-assets .ws-item[data-symbol="material"] {min-width:104px;max-width:130px}
+#ws .ws-asset[data-material] {height:98px;padding:5px 5px 4px;gap:4px}
+#ws .ws-asset[data-material] span {width:100%;min-height:26px;line-height:13px;overflow:hidden;white-space:normal;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#ws .ws-material-thumb {width:100%;height:56px;object-fit:cover;border-radius:3px;background:#383c43;display:block}
+#ws .studio-material-sample {display:grid;grid-template-columns:68px 1fr;gap:8px;align-items:center;margin:6px 0}
+#ws .studio-material-sample[hidden] {display:none}
+#ws .studio-material-sample img {width:68px;height:68px;object-fit:cover;border-radius:4px}
 #ws .ws-star {position:absolute;right:1px;top:0;padding:2px;min-height:20px;color:var(--muted)}
 #ws .ws-star svg {width:12px}
 #ws .ws-star[aria-pressed=true] svg {fill:var(--accent)}
