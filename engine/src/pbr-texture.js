@@ -1,27 +1,6 @@
 // Periodic value noise. No state, canvas, external textures or render loop.
-const tau = 2 * Math.PI
-const fract = (x) => x - Math.floor(x)
-const clamp = (x) => Math.max(0, Math.min(1, x))
-const smooth = (x) => x * x * (3 - 2 * x)
-const ramp = (a, b, x) => smooth(clamp((x - a) / (b - a)))
-const mix = (a, b, t) => a + (b - a) * t
-function hash(x, y, seed) {
-  let h = Math.imul(x, 0x1f123bb5) ^ Math.imul(y, 0x5f356495) ^ seed
-  h = Math.imul(h ^ (h >>> 16), 0x7feb352d)
-  h = Math.imul(h ^ (h >>> 15), 0x846ca68b)
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
-}
-function noise(u, v, w, h, s) {
-  const x = u * w,
-    y = v * h,
-    fx = smooth(fract(x)),
-    fy = smooth(fract(y))
-  const i = ((Math.floor(x) % w) + w) % w,
-    j = ((Math.floor(y) % h) + h) % h
-  const a = (i + 1) % w,
-    b = (j + 1) % h
-  return mix(mix(hash(i, j, s), hash(a, j, s), fx), mix(hash(i, b, s), hash(a, b, s), fx), fy)
-}
+import { tau, fract, clamp, ramp, mix, hash, noise } from './pbr-fields.js'
+import { detailPixel } from './pbr-detail.js'
 function field(id, u, v, s, cloud, grain, fine, out) {
   let tone = grain,
     h = grain,
@@ -144,6 +123,11 @@ export function paint(r, n) {
         v = (y + 0.5) / n,
         i = y * n + x,
         k = i * 4
+      if (r.detail) {
+        detailPixel(r, u, v, a, b, dark, light, color, orm, heights, i)
+        color[k + 3] = orm[k + 3] = normal[k + 3] = 255
+        continue
+      }
       const cloud =
         0.61 * noise(u, v, 4, 4, s) + 0.27 * noise(u, v, 9, 9, s + 1) + 0.12 * noise(u, v, 18, 18, s + 2)
       const grain = 0.58 * noise(u, v, 32, 32, s + 3) + 0.42 * noise(u, v, 63, 63, s + 4)
