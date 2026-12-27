@@ -947,11 +947,12 @@ export function humanHead(rig, source, hair, owned=[]) {
   const [x,y]=source.eyes[0]
   const head=rig.mount('Head',0,y-0.015,0)
   const eyes=detail.children.slice(1)
-  function animate(time) {
-    const blink = Math.max(0,1-Math.abs((time+Math.abs(x)*20)%4.1-2)/0.09)
+  const blinkAt = time => Math.max(0,1-Math.abs((time+Math.abs(x)*20)%4.1-2)/0.09)
+  function animate(time, jaw, closure) {
+    const blink = closure ?? blinkAt(time)
     for(const eye of eyes) eye.scale.y=0.015*(1-0.94*blink)
   }
-  return {head,detail,animate}
+  return {head,detail,animate,blinkAt,eyes,brows:detail.children[0]}
 }
 
 export { Gait, footPlacement } from './locomotion.js'
@@ -1032,8 +1033,9 @@ function articulatedFace({ root, skeleton }, source, features, hair, tone) {
   face.geometry.morphAttributes.position=[new T.BufferAttribute(delta,3)]
   face.updateMorphTargets()
   const blink=features.animate
-  features.animate=(time,jaw=0)=>{
-    blink(time)
+  features.jaw=face
+  features.animate=(time,jaw=0,closure)=>{
+    blink(time,jaw,closure)
     face.morphTargetInfluences[0]=clamp(jaw,0,1)
   }
 }
