@@ -1,46 +1,31 @@
-// Keep the original nodes, including their listeners, disabled state and validity.
-// The shell never edits JSON, patches the host, or installs an animation loop.
-import {project} from './model.js'
+// Native DOM controls remain mounted only where they are the editor itself
+// (forms, recipe editors, diagnostics). The shell never infers state from them.
 export const $ = id=>document.getElementById(id)
 export const lab = key=>$('lab-'+key)
-export function watch(node,callback,attributeFilter) {
-  const observer=new MutationObserver(callback)
-  observer.observe(node,attributeFilter?{attributeFilter}:{childList:true})
-  return observer
-}
-export function host(kinds) {
-  const selection=lab('selection'), gizmo=lab('gizmo-mode')
-  const set=(node,value)=>{
-    if(node.matches(':disabled')) return
-    node.value=value
-    node.dispatchEvent(new Event('change',{bubbles:true}))
-  }
-  return {
-    get playing(){return !lab('exit-player').hidden},
-    get running(){return lab('run').textContent==='Pausar'},
-    get posing(){return lab('pose-status').dataset.state==='active'},
-    get selected(){return selection.value},
-    objects:()=>project(selection.options,kinds,lab('vegetation-species').options),
-    choose:id=>set(selection,id),
-    focus:()=>selection.dispatchEvent(new MouseEvent('dblclick')),
-    mode:value=>set(gizmo,value),
-    insert(type) {
-      const native=document.querySelector('[data-add="'+CSS.escape(type)+'"]')
-      if(native) native.click()
-      else if(type==='import') lab('import').click()
-      else {
-        const species=lab('vegetation-species')
-        species.value=type
-        if(species.value) lab('add-vegetation').click()
-      }
-    },
-    async load(file) {
-      const files=new DataTransfer()
-      files.items.add(file)
-      const input=lab('file')
-      input.files=files.files
-      // Same asynchronous importer and authoring transaction as Abrir mundo.
-      await input.onchange()
-    }
-  }
+export function host(port) {
+  if(port?.version!==1)throw Error('Versão incompatível da porta do Lab.')
+  let state=port.snapshot()
+  const listeners=new Set()
+  port.subscribe(next=>{
+    const previous=state
+    state=next
+    for(const listener of listeners)listener(next,previous)
+  })
+  const command=(type,...args)=>port.command(type,...args)
+  return Object.freeze({
+    get state(){return state},
+    get playing(){return state.playing},
+    get running(){return state.running},
+    get posing(){return state.posing},
+    get selected(){return state.selected},
+    objects:()=>state.objects,
+    catalog:()=>state.catalogue,
+    choose:id=>command('select',id),
+    focus:()=>command('focus'),
+    mode:value=>command('mode',value),
+    insert:type=>command('insert',type),
+    load:file=>command('load',file),
+    command,
+    subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener)}
+  })
 }

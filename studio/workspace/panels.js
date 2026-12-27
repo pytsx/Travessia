@@ -122,7 +122,7 @@ export function panels(root,values){
   node('ws-state',lab('status'))
   for(const key of ['player-position','player-motion','player-interaction','player-navigation','player-transition','operations-trace-mount','audio-runtime'])
     node('ws-hud',lab(key))
-  node('ws-console-page',lab('command'),lab('metrics'),lab('world-sectors'),lab('controls'))
+  node('ws-console-page',lab('command'),lab('metrics'),lab('world-sectors'),lab('river-crossing-runtime'),lab('controls'))
   node('ws-projects',lab('open'),toolButton('new','plus','Novo mundo de 64 m','Novo mundo'),toolButton('games','group','Cenas dos jogos','Cenas dos jogos'))
   node('ws-editors',toolButton('hands','actor','Gestos','Gestos'),toolButton('face','actor','Expressões','Expressões'),
     document.querySelector('#studio-bar a'),toolButton('fx','fx','Prévia de efeitos','Efeitos'))
@@ -143,7 +143,7 @@ export function panels(root,values){
   const domain=document.createElement('b')
   domain.id='ws-domain'
   const note=document.createElement('small')
-  note.textContent='O perfil autorado substitui as dimensões e o relevo legados. A água rasa exige exterior sem vale.'
+  note.textContent='O perfil autorado substitui as dimensões e o relevo legados. A água rasa exige exterior sem vale; o perfil de rio usa ponte física e visual.'
   const env=lab('env-mode').closest('details')
   // Retain disabled inheritance of the host fieldsets, including the water basin.
   const json=lab('terrain-profile-json').closest('fieldset')
@@ -161,7 +161,7 @@ export function panels(root,values){
   node('ws-fields',transform)
   node('ws-components',lab('operations-mount'),lab('audio-mount'),$('fx-panel'))
   node('ws-world-page',group('Terreno','hill',true,domain,label('world-size'),label('relief'),label('seed'),label('amplitude'),note),
-    lab('terrain-profile-mount'),lab('player-spawn-mount'),env,
+    lab('terrain-profile-mount'),lab('river-crossing-mount'),lab('player-spawn-mount'),env,
     group('Jogador','actor',false,label('mannequin'),label('movement-profile'),label('transition-preview'),label('transition-checkpoint')),
     lab('play-profile-mount'),lab('nav-mount'),group('Teste de física','play',false,
       lab('run'),lab('step'),lab('reset'),lab('kick'),lab('speed').closest('.studio-coordinate'),lab('fire')))

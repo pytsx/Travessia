@@ -75,7 +75,7 @@ export function outliner(api,onPick) {
       $('ws-type').innerHTML=icon(symbols[entity.type])
       $('ws-name').textContent=short(entity.name)+' #'+entity.id
       $('ws-detail').textContent=category(entity.type)+'  /  '+entity.name
-      $('ws-rule').textContent=lab('yaw').disabled?'A fundação mantém a plataforma alinhada à grade.':'Escala uniforme. Altura relativa ao solo.'
+      $('ws-rule').textContent=!api.state.transform.rotate?'A fundação mantém a plataforma alinhada à grade.':'Escala uniforme. Altura relativa ao solo.'
     }
   }
   filter.onchange=search.oninput=()=>refresh(true)
@@ -95,11 +95,7 @@ export function outliner(api,onPick) {
 }
 export function library(api,preferences,save,arm) {
   const search=$('ws-find'),filter=$('ws-filter'),grid=$('ws-assets')
-  const catalogue=[
-    ...Array.from(document.querySelectorAll('[data-add]'),b=>[b.dataset.add,b.textContent,'Nativo']),
-    ...Array.from(lab('vegetation-species').options,o=>[o.value,o.label,'Poly Haven · CC0']),
-    ['import','Importar GLB','glTF / GLB · até 12 MiB']
-  ]
+  const catalogue=api.catalog().map(({type,name,source})=>[type,name,source])
   for(const key of new Set(catalogue.map(([type])=>category(type))))filter.add(new Option(key,key))
   function display(){
     grid.replaceChildren()
