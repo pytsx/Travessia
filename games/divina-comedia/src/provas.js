@@ -170,7 +170,7 @@ export class Trial {
     }
     g.send('toast', this.prompt)
   }
-  spell(id, r) {
+  spell(id, r,presentation) {
     const g = this.g,
       o = this.point
     if (o?.kind !== 'item') return false
@@ -186,14 +186,14 @@ export class Trial {
       (g.i === 6 && id === sphereKeys[o.id]) ||
       (g.i === 5 && o.id === 1 && id === 'heal' && this.memory && dist(this.memory, o) < 5)
     if (ready) {
-      g.tether(o, id === 'heal' ? 'holy' : id)
+      g.tether(o, id === 'heal' ? 'holy' : id,null,presentation)
       this.complete(o)
       return true
     }
     if (id === 'ice' && [2, 3].includes(g.i)) {
       if (g.i === 2) o.frozen = g.time + 6
       else o.brittle = g.time + 6
-      g.sparks(o, 'ice', 35)
+      g.sparks(o, 'ice', 35,undefined,presentation)
       // The nova still affects nearby enemies.
     }
     return false

@@ -1,6 +1,7 @@
 import * as T from '@travessia/engine/three'
 import { random } from './mundo.js'
-import {registerAtmosphereHorizon,registerAtmosphereUniforms} from '@travessia/engine/graphics'
+import {createVfxFlames} from '@travessia/engine/vfx'
+import {registerAtmosphereHorizon} from '@travessia/engine/graphics'
 
 // The distant city stands beyond the exit. Keep the silhouette separate
 // from playable walls, collision queries and the near shadow atlas.
@@ -140,59 +141,5 @@ export function skyline(scene, game, fog, flame) {
 
 // Flame sheets face the eye and share one material and clock across all fires.
 export function braziers(scene, fires, color) {
-  const time = { value: 0 },transitionDensity={value:0}
-  const mat = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: T.AdditiveBlending,
-    uniforms: { time, transitionDensity, flame: { value: new T.Color(color) } },
-    vertexShader: `
-      varying vec2 st;
-      varying float seed,distanceToEye;
-      void main(){
-        vec4 local=instanceMatrix[3];
-        seed=local.x*.74+local.z;
-        vec4 p=modelMatrix*local;
-        st=uv;
-        vec4 eye=viewMatrix*p;
-        distanceToEye=length(eye.xyz);
-        eye.xy+=vec2(position.x*1.15,(position.y+.5)*1.36);
-        gl_Position=projectionMatrix*eye;
-      }`,
-    fragmentShader: `
-      uniform vec3 flame;
-      uniform float time,transitionDensity;
-      varying vec2 st;
-      varying float seed,distanceToEye;
-      float hash(vec2 p){return fract(sin(dot(p,vec2(17.13,85.7)))*43758.3);}
-      float noise(vec2 p){
-        vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);
-        return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),
-          mix(hash(i+vec2(0,1)),hash(i+1.),u.x),u.y);
-      }
-      void main(){
-        float y=st.y;
-        float t=time*2.4+seed;
-        vec2 p=vec2(st.x*5.,y*3.-t);
-        float flow=noise(p)*.66+noise(p*2.6)*.24+noise(p*5.)*.1;
-        float x=abs(st.x-.5+.19*y*sin(6.*y-t*1.4)+.16*(flow-.5));
-        float heat=(.31-x)*2.8-y*1.18+(flow-.5)*1.16;
-        float alpha=smoothstep(-.16,.09,heat)*smoothstep(0.,.12,y)*(1.-smoothstep(.76,1.,y));
-        vec3 rgb=mix(flame,vec3(1.,.89,.58),smoothstep(.12,.66,heat));
-        float mist=transitionDensity*distanceToEye;
-        gl_FragColor=vec4(rgb*(.74+max(0.,heat)*2.),alpha*exp(-mist*mist));
-        #include <colorspace_fragment>
-      }`,
-  })
-  const mesh = new T.InstancedMesh(new T.PlaneGeometry(), mat, fires.length)
-  const matrix = new T.Matrix4()
-  fires.forEach(({ x, y, z }, i) => mesh.setMatrixAt(i, matrix.makeTranslation(x, y - 0.26, z)))
-  mesh.frustumCulled = false
-  mesh.name = 'Braseiros'
-  scene.add(mesh)
-  registerAtmosphereUniforms(scene,{density:transitionDensity})
-  return (t,density=0) => {
-    time.value = t
-    transitionDensity.value=density
-  }
+  return createVfxFlames(scene,fires,color,{name:'Braseiros'})
 }

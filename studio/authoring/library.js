@@ -1,4 +1,5 @@
-import {compileVfx, vfxHands} from '@travessia/engine/vfx'
+import {vfxHands} from '@travessia/engine/vfx'
+import {compileStudioVfx} from '../vfx/capabilities.js'
 import {compileBodyRecipe} from '@travessia/engine/body-catalog'
 import {compileHandSequence} from '@travessia/engine/hand-poses'
 import {surfaceRecipe} from '@travessia/engine/pbr-surfaces'
@@ -7,7 +8,7 @@ import {compilePerformance} from './performance.js'
 
 // Only portable inputs belong to history. Compiled plans, rigs and leases live per visit.
 export const kinds=Object.freeze({
-  vfx:{label:'Efeito',compile:compileVfx},
+  vfx:{label:'Efeito',compile:compileStudioVfx},
   hands:{label:'Gesto',compile:compileHandSequence},
   body:{label:'Corpo',compile(data){
     const {walk=[],...recipe}=data
@@ -93,7 +94,7 @@ export function checkModels(doc,modelFor){
     const entity=doc.entities.find(e=>e.id===link.target)
     if(entity?.kind!=='glb')continue
     const item=doc.studioRecipes.items.find(i=>i.key===link.key)
-    socketBindings(modelFor(entity.asset),compileVfx(item.data))
+    socketBindings(modelFor(entity.asset),compileStudioVfx(item.data))
   }
 }
 export function saveRecipe(world,kind,key,data){

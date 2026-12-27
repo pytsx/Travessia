@@ -424,7 +424,7 @@ export class Game {
     return result
   }
   discardRankReleases(){this.rankReleases.clear();this.rankEntry=null;this.rankPulseVisuals.clear()}
-  tether(target, kind = 'pull', origin = null) {
+  tether(target, kind = 'pull', origin = null,presentation) {
     const link = {
       origin: origin ? { x: origin.x, y: this.eye(origin) - 0.3, z: origin.z } : null,
       // Presentation identity only; coordinates/time remain the actual hit.
@@ -434,6 +434,7 @@ export class Game {
       y: ground(this.field, target.x, target.z) + 1.45,
       until: this.time + 0.36,
       kind,
+      ...(presentation?{presentation}:{})
     }
     if (this.links.length >= 8) this.links.shift()
     this.links.push(link)
@@ -462,8 +463,8 @@ export class Game {
       gain:scale,rate,position:Object.freeze({x:at.x,y:ground(this.field,at.x,at.z)+(at===this.p&&sound!=='step'?1.5:.25),z:at.z}),
       ...(material?{material}:{})}))
   }
-  sparks(at, kind = 'fire', n = 13, contact) {
-    this.send('sparks', { at, kind, n, ...(contact ? {contact} : {}) })
+  sparks(at, kind = 'fire', n = 13, contact,presentation,receipt) {
+    this.send('sparks', { at, kind, n, ...(contact ? {contact} : {}),...(presentation?{presentation}:{}),...(receipt?{receipt}:{}) })
   }
   storeProps() {
     this.level.props = this.environment.snapshot()
@@ -757,9 +758,9 @@ export class Game {
       pending.ritualAttempted=true
       this.trial?.strike()
     }
-    const active=pending.sweep.sample(this.time,(target,time,crate)=>{
+    const active=pending.sweep.sample(this.time,(target,time,crate,physical)=>{
       if(crate)this.changeCrate('hit')
-      else pending.effects.hit(target,time,{amount:pending.amount})
+      else pending.effects.hit(target,time,{amount:pending.amount},{contactPoint:physical?.point,pointKind:physical?.pointKind})
     })
     if(!active&&this.pendingStrike===pending)this.pendingStrike=null
   }
@@ -984,7 +985,7 @@ export class Game {
         // Preserve expiry and endpoint ground precedence over actor contact.
         const reason=expired?'expired':below?'ground':'wall'
         const terminal=runtime.finish(frame,'consume',{reason,contact:reason==='wall'})
-        this.sparks(terminal.projectile,b.kind,7)
+        this.sparks(terminal.projectile,b.kind,7,undefined,undefined,Object.freeze({kind:'terminal',terminal}))
         return false
       }
       if (actor) {
@@ -992,7 +993,7 @@ export class Game {
         if (hostile) {
           const protectedNow = this.p.wardUntil > this.time
           if (protectedNow) {
-            this.sparks(b, 'ward', 20)
+            this.sparks(b, 'ward', 20,undefined,undefined,Object.freeze({kind:'ward-absorbed',projectile:b,point:Object.freeze({x:b.x,y:b.y,z:b.z})}))
             this.fx('clash', 0.4)
             this.learn(this.p.wardPractice)
             if (!this.p.mirror && (this.p.wardRank??this.book.rank('ward')) < 3) {
@@ -1018,7 +1019,7 @@ export class Game {
             b.vy = dy * speed
             b.vz = dz * speed
             const reflected=runtime.finish(frame,'reflect',{reason:'actor',contact:true,nextProfile:'friendly',owner:b.from})
-            this.sparks(reflected.projectile, 'ice', 28)
+            this.sparks(reflected.projectile, 'ice', 28,undefined,undefined,protectedNow?Object.freeze({kind:'ward-reflected',terminal:reflected}):undefined)
             return true
           }
           if (b.copy && before > this.p.hp) b.from.duel.impact(this, b)
@@ -1036,14 +1037,14 @@ export class Game {
           const physical = this.physicalBrasa && b.kind === 'fire' && b.from === this.p
           const rupture = b.kind === 'fire' && this.effects.combine('rupture', victim, this.time)
           if (rupture) {
-            this.sparks(victim, 'ice', 34)
+            this.sparks(victim, 'ice', 34,undefined,undefined,Object.freeze({kind:'rupture',terminal}))
             this.send('toast', 'Geada + Brasa · Ruptura')
           }
           this.effects.apply(b.kind === 'holy' ? 'assist' : physical ? 'brasa-impact' : 'damage', victim, this.time,
             { amount: b.damage * (rupture || 1) }, b.from,
             { combo: rupture ? 'rupture' : b.kind === 'ice' ? 'return' : undefined, ...(physical ? {direction:{x:b.vx,z:b.vz}} : {}) })
           if (b.heavy) {
-            this.sparks(terminal.projectile, 'fire', 60)
+            this.sparks(terminal.projectile, 'fire', 60,undefined,undefined,Object.freeze({kind:'terminal',terminal}))
             this.fx('burst', 0.5, 1, terminal.projectile)
           }
           if(b.kind==='fire'&&(b.rank===3||b.heavy))
@@ -1054,7 +1055,7 @@ export class Game {
           if(b.kind==='fire' && b.from===this.p && (victim.hp<beforeHp || rupture))this.learn(b.practiceToken)
         }
         if(hostile)terminal=runtime.finish(frame,'consume',{reason:'actor',contact:true})
-        this.sparks(terminal.projectile, b.kind)
+        this.sparks(terminal.projectile, b.kind,13,undefined,undefined,Object.freeze({kind:'terminal',terminal}))
         return false
       }
       runtime.finish(frame,'continue')

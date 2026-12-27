@@ -1,11 +1,13 @@
 import ember from './ember.json' with {type:'json'}
 import {leaves,addLayer,removeLayer,controls} from './layers.js'
-import { compileVfx, vfxCatalog, vfxOperators, vfxProperties } from '@travessia/engine/vfx'
+import { compileStudioVfx,studioVfxPalette,textureHaloUnavailable } from './capabilities.js'
+import { vfxProperties } from '@travessia/engine/vfx'
 import energy from './energy.json' with { type: 'json' }
 import dust from './dust.json' with { type: 'json' }
 
 const labels = {
   filament:'Filamento',flow:'Fluxo',shard:'Espigão',fragments:'Fragmentos',decal:'Decalque',sprite:'Sprite',
+  arc:'Arco',radialSpikes:'Espigões radiais',
   particles:'Partículas', sphere:'Esfera', core:'Núcleo', halo:'Halo', ring:'Anel',
   wave:'Onda', beam:'Feixe', trail:'Rastro', sparks:'Faíscas', smoke:'Fumaça',
   dust:'Poeira', mist:'Bruma local', dissipate:'Dissipação',
@@ -77,6 +79,7 @@ const markup = `
   </details>
   <details><summary>Vínculos e curvas</summary><div id="fx-bindings"></div></details>
   <label>Componente<select id="fx-type"></select></label>
+  <small id="fx-resource-note"></small>
   <div class="studio-actions"><button id="fx-add">Adicionar</button><button id="fx-remove">Remover</button></div>
   <div class="studio-actions"><button id="fx-load">Importar</button><button id="fx-save">Exportar JSON</button></div>
   <label>Nome no projeto<input id="fx-key" value="efeito" maxlength="48"></label>
@@ -90,7 +93,8 @@ export function mountVfxPanel(preview) {
   panel.innerHTML = markup
   document.querySelector('#lab-tools .studio-panel h2').after(panel)
   const el = id => panel.querySelector('#fx-' + id)
-  for (const type of Object.keys({...vfxCatalog,...vfxOperators})) el('type').add(new Option(labels[type]??type,type))
+  for (const type of studioVfxPalette) el('type').add(new Option(labels[type]??type,type))
+  el('resource-note').textContent=textureHaloUnavailable
   const fields = ['size','color','start','duration','blend','opacity','rate','burst','fadeIn','fadeOut','life','speed','shape','radius']
   let doc, recipe, index = 0, reference, comparing=false, project
   function display() {
@@ -141,7 +145,7 @@ export function mountVfxPanel(preview) {
     if (el('anchor').value === 'impact') status('Use Disparar na mira para gerar um contato.')
   }
   function load(next, selection, mode, anchor) {
-    const compiled = compileVfx(next)
+    const compiled = compileStudioVfx(next)
     doc = next
     index = selection
     recipe = compiled

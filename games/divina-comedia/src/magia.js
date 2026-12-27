@@ -5,6 +5,16 @@ import { spellState } from './spell-state.js'
 import {rankReleaseActor} from './rank-vignette.js'
 import { spellHandEffects, pullLinkEndpoint } from './spell-hand-effects.js'
 import {brasaFlightPresenter} from './brasa-flight.js'
+import {createVfx,vfxHands} from '@travessia/engine/vfx'
+import {elementalPresenter,elementalKind,elementalRecipes,elementalHandInstanceBudget} from './vfx-adoption/elemental.js'
+import {contextualPresenter,contextualKinds} from './vfx-adoption/contextual.js'
+import {worldFeedbackPresenter} from './vfx-adoption/world-feedback.js'
+import {combatFeedbackPresenter} from './vfx-adoption/combat-feedback.js'
+import {brasaTerminalPresenter,brasaTerminalRecipes} from './vfx-adoption/brasa-terminal.js'
+import {rankHandsPresenter} from './vfx-adoption/rank-hands.js'
+import {rankPulsePresenter} from './vfx-adoption/rank-pulse.js'
+import {handAdornmentPresenter} from './vfx-adoption/hand-adornment.js'
+import {receiptSeed,sparkReceiptPresenter,projectileReceiptPresenter,linkReceiptPresenter} from './vfx-adoption/receipts.js'
 import { gameSpec } from '../game.js'
 import { streakBatch } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
@@ -28,15 +38,21 @@ const palette = {
   enemy: new T.Color(0xff1848),
 }
 const vector = () => new T.Vector3()
+// Live production owns no historical capsule storage. Keep the stable
+// regional parent and a diagnostic sentinel: an unexpected old submission
+// is counted as a regression, not silently drawn or hidden by the test.
+function retiredBatch(){
+  const mesh=new T.Group(),stats={count:0,dropped:0,capacity:0}
+  const attempted=()=>{stats.count++;stats.dropped++}
+  return {mesh,stats,point:attempted,segment:attempted,begin(){stats.count=stats.dropped=0},end(){}}
+}
 
-export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=false}={}) {
-  const batch = streakBatch(gameSpec.budgets.particles * (quality + 1))
-  const overlay = viewmodel ? streakBatch(480) : null
-  const bloodBatch = streakBatch(48,{mode:'alpha'})
-  bloodBatch.mesh.name='Gotas de impacto'
-  bloodBatch.mesh.renderOrder=4
-  bloodBatch.mesh.visible=false
-  scene.add(bloodBatch.mesh)
+export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=false,game}={}) {
+  const adopted=!!(game&&!historicalFlight)
+  const batch = adopted?retiredBatch():streakBatch(gameSpec.budgets.particles * (quality + 1))
+  const overlay = viewmodel ? adopted?retiredBatch():streakBatch(480) : null
+  const bloodBatch = adopted?null:streakBatch(48,{mode:'alpha'})
+  if(bloodBatch){bloodBatch.mesh.name='Gotas de impacto';bloodBatch.mesh.renderOrder=4;bloodBatch.mesh.visible=false;scene.add(bloodBatch.mesh)}
   const bloodColor=new T.Color(0x5a1017)
   let bloodSeed=1
   // Dedicated visual PRNG, does not consume simulation/audio Math.random.
@@ -52,14 +68,41 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
   // Child of the existing live world batch: both cross a regional rebase
   // together, not with the retired static scene.
   const brasaFlight=historicalFlight?null:brasaFlightPresenter(batch.mesh,quality)
-  // Rank presentation uses the identical graph on a separate native overlay
-  // and sourceTime. Never adopt a real shot or advance the live world clock.
-  const rankFire=!historicalFlight&&overlay?brasaFlightPresenter(overlay.mesh,quality):null
-  let rankFireTime=null
   const palm = hero.getObjectByName('Chama'), supportPalm = hero.getObjectByName('Chama suporte'),
     blade = hero.getObjectByName('Espada do peregrino')
   const eyePalm = viewmodel?.root.getObjectByName('Chama'), eyeSupport = viewmodel?.root.getObjectByName('Chama suporte'),
     eyeBlade = viewmodel?.root.getObjectByName('Espada do peregrino')
+  // Existing game host owns one shared world/overlay factory for receipt,
+  // elemental and terminal adapters. Scoped pools are bounded independently.
+  // Historical laboratory A deliberately retains the old presentation.
+  const worldRoot=adopted?new T.Group():null,handRoot=adopted&&overlay?new T.Group():null
+  if(worldRoot){worldRoot.name='Dons · VFX compartilhado';batch.mesh.add(worldRoot)}
+  if(handRoot){handRoot.name='Dons · VFX compartilhado 1P';overlay.mesh.add(handRoot)}
+  const height=(x,z)=>game.field.height(x,z)
+  const worldBudget={effects:64,particles:[512,1024,2048][quality],segments:[1536,3072,6144][quality],spheres:16,instances:128,near:16,far:120,height}
+  const handBudget={effects:4,particles:128,segments:320,spheres:4,instances:elementalHandInstanceBudget,near:3,far:12}
+  const worldFx=worldRoot?createVfx(worldRoot,worldBudget):null,handFx=handRoot?createVfx(handRoot,handBudget):null
+  if(worldFx)worldFx.prepare([...Object.values(brasaTerminalRecipes),...Object.values(elementalRecipes.hands),...Object.values(elementalRecipes.idle),...Object.values(elementalRecipes.burst),...Object.values(elementalRecipes.impact),elementalRecipes.link,elementalRecipes.ward,...[7,8,9,11,12,13].map(elementalRecipes.wave)])
+  handFx?.prepare([...Object.values(elementalRecipes.hands),...Object.values(elementalRecipes.idle)])
+  const elemental=adopted?elementalPresenter({world:worldFx,overlay:handFx??worldFx,height}):null
+  const adornment=adopted?handAdornmentPresenter(worldFx,handFx??worldFx):null
+  const contextWorld=adopted?contextualPresenter(batch.mesh,quality,{height}):null
+  const contextEye=adopted&&overlay?contextualPresenter(overlay.mesh,quality,{handOnly:true}):null
+  const feedback=adopted?combatFeedbackPresenter(batch.mesh,overlay?.mesh,quality):null
+  const worldFeedback=adopted?worldFeedbackPresenter(batch.mesh,quality):null
+  const terminal=adopted?brasaTerminalPresenter(worldFx,height):null
+  const rankPulse=adopted?rankPulsePresenter(batch.mesh):null,novaPulse=adopted?rankPulsePresenter(batch.mesh):null
+  const rankHands=adopted&&eyePalm&&eyeSupport?rankHandsPresenter(viewmodel.scene,quality,{l:eyePalm,r:eyeSupport,primary:actionHands.magic}):null
+  // The direct standalone native-renderer test host (no Game) retains the
+  // independent Brasa proof. Production uses the complete ceremony adapter.
+  const rankFire=!adopted&&!historicalFlight&&overlay?brasaFlightPresenter(overlay.mesh,quality):null
+  let rankFireTime=null
+  const receipts=adopted?sparkReceiptPresenter(worldFx):null,projectiles=adopted?projectileReceiptPresenter(worldFx):null,liveLinks=adopted?linkReceiptPresenter(worldFx):null
+  const worldHands=adopted?vfxHands({l:palm,r:supportPalm,primary:actionHands.magic}):null
+  const visibleHands=adopted&&eyePalm&&eyeSupport?vfxHands({l:eyePalm,r:eyeSupport,primary:actionHands.magic}):null
+  const lossStats=s=>s?(s.droppedSegments??0)+(s.droppedEffects??0)+(s.droppedParticles??0)+(s.droppedCoverage??0)+(s.droppedSpheres??0)+(s.droppedInstances??0)+(s.droppedHalos??0):0
+  const losses=fx=>lossStats(fx?.stats)
+  let factoryTime=null,factoryElapsed=0
   let eyeMode = false
   // One moving light for the nearest bolt or impact, independent of population.
   const light = new T.PointLight(0xffffff, 0, 5)
@@ -75,7 +118,7 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
     hand = vector(),
     tail = vector()
   const trail = Array.from({ length: 10 }, () => ({ outer: vector(), inner: vector(), age: 1 }))
-  const sparks = Array.from({ length: [260, 520, 920][quality] }, () => ({
+  const sparks = Array.from({ length: adopted?0:[260, 520, 920][quality] }, () => ({
     p: vector(),
     v: vector(),
     life: 0,
@@ -131,7 +174,7 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
     up.set(0, 1, 0)
     axis.set(m.x, g.eye(m) + 0.95, m.z)
     if (d.spec) {
-      if (d.cast || exposed) {
+      if ((d.cast || exposed)&&!worldFeedback?.has(m,'guardian')) {
         const k = d.cast ? Math.max(0, (d.cast.at - g.time) / 1.35) : 0
         const color = exposed ? holy : palette[m.tint]
         arc(axis, side, up, 0.32 + k, t, tau, 30, 0.045, color, 0.9)
@@ -143,7 +186,7 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
     if (d.frost) {
       // The crown separates into more spires with every fracture.
       const n = 4 + m.phase * 2
-      for (let i = 0; i < n; i++) {
+      if(!worldFeedback?.has(m,'frostCrown'))for (let i = 0; i < n; i++) {
         const w = t * 0.65 + (i * tau) / n
         a.set(Math.sin(w) * 0.58, 0, Math.cos(w) * 0.58).add(axis)
         b.copy(a).addScaledVector(up, (i % 2 ? 0.25 : 0.54) + pulse * 0.08)
@@ -157,9 +200,10 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
           center.set(wave.x, ground(g.field, wave.x, wave.z) + 0.22, wave.z)
           dir.set(1, 0, 0)
           tail.set(0, 0, 1)
-          arc(center, dir, tail, 0.58 + (wave.at - g.time) * 0.63, t, tau, 36, 0.06, ice, 0.8)
+          if(!worldFeedback?.has(wave,'frostWarning'))arc(center, dir, tail, 0.58 + (wave.at - g.time) * 0.63, t, tau, 36, 0.06, ice, 0.8)
           continue
         }
+        if(worldFeedback?.has(wave,'frostWave'))continue
         const n = 24 + Math.floor(wave.r * 4)
         for (let j = 0; j <= n; j++) {
           const w = (j * tau) / n
@@ -175,11 +219,11 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
         }
       }
     } else {
-      for (let i = 0; i < m.phase; i++) {
+      if(!worldFeedback?.has(m,'echoPhase'))for (let i = 0; i < m.phase; i++) {
         const w = t * (i % 2 ? -1 : 1)
         arc(axis, side, up, 0.64 + i * 0.18, w, 5.35, 32, 0.033, tint, 0.82)
       }
-      if (d.pending) {
+      if (d.pending&&!worldFeedback?.has(m,'pending')) {
         arc(axis, side, up, 0.31 + charge * 1.3, -t, tau, 36, 0.07, white, 0.94)
         point(axis, 1.6 - charge, palette[d.pending.mark], 0.94)
       }
@@ -190,20 +234,21 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
       center.set(node.x, ground(g.field, node.x, node.z) + 0.12, node.z)
       dir.set(1, 0, 0)
       tail.set(0, 0, 1)
-      arc(center, dir, tail, 0.83, t, tau, 32, 0.048, c, 0.9)
+      const nodeBase=worldFeedback?.has(node,'nodeBase')
+      if(!nodeBase)arc(center, dir, tail, 0.83, t, tau, 32, 0.048, c, 0.9)
       a.copy(center)
       center.y += 1.17 + pulse * 0.12
-      segment(a, center, 0.024, c, 0.53)
-      point(center, 0.86, c, 0.58)
+      if(!nodeBase){segment(a, center, 0.024, c, 0.53)
+      point(center, 0.86, c, 0.58)}
       if (d.frost) {
         // Interlocking links become taut when the player springs the trap.
-        for (let k = -1; k <= 1; k++) {
+        if(!worldFeedback?.has(node,'frostLinks'))for (let k = -1; k <= 1; k++) {
           tail.copy(center).addScaledVector(up, k * 0.38)
           dir.copy(side).multiplyScalar(k === 0 ? 0.6 : 1)
           arc(tail, dir, up, 0.29, t, tau, 16, 0.054, c, 0.95)
         }
       } else {
-        for (const s of [-1, 1]) {
+        if(!worldFeedback?.has(node,'nodeDiamond'))for (const s of [-1, 1]) {
           a.copy(center).addScaledVector(up, s * 0.83)
           for (const h of [-1, 1]) {
             b.copy(center).addScaledVector(side, h * 0.58)
@@ -212,10 +257,10 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
           point(a, 0.25, white, 0.95)
         }
         arc(center, side, up, 0.35, t, tau, 28, 0.04, node.used ? holy : palette.ward, 0.97)
-        if (d.pending && !node.used) point(center, 1.48 - charge, palette[d.pending.mark], 1)
+        if (d.pending && !node.used&&!worldFeedback?.has(node,'mirrorPending')) point(center, 1.48 - charge, palette[d.pending.mark], 1)
       }
       tail.set(m.x, g.eye(m) - 0.39, m.z)
-      if (g.canSee(node, m)) {
+      if (!worldFeedback?.has(node,'nodeLink')&&g.canSee(node, m)) {
         const active = node.used && exposed
         segment(center, tail, active ? 0.047 : 0.014, c, active ? 0.9 : 0.34)
         a.copy(center).lerp(tail, node.used ? t % 1 : 1 - (t % 1))
@@ -239,9 +284,10 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
     }
     return {...p,projection}
   }
-  function weapon(g, camera, t, dt, palm, blade, supportPalm, liveCamera,preview=false) {
+  function weapon(g, camera, t, dt, palm, blade, supportPalm, liveCamera,suppressHand=false,preview=false) {
     const player = rankReleaseActor(g.p,g.time)
     if (!player.hp || !hero.parent) {
+      if(liveCamera&&adopted){elemental.sampleHands(player,{kind:null});contextWorld.clearHand();contextEye?.clearHand()}
       for (const sample of trail) sample.age = 1
       return
     }
@@ -261,6 +307,22 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
     const interaction=handInteractionPhase({handInteraction:profile,
       magic:player.equipped!=='sword',armed:player.equipped==='sword',charge:player.charge||0,
       castPhase:u,casting,heavy:!!player.heavy})
+    let adoptedHand=false
+    if(adopted&&liveCamera){
+      const first=camera!==liveCamera,ports=first?visibleHands:worldHands,ability=spellState(player)[0]
+      const rank=casting?player.castRank:player.equippedRank,sublevel=casting?player.castSublevel:player.equippedSublevel
+      const level=masteryVisualScale(rank,sublevel),heavy=casting?!!player.heavy:player.charge>0
+      if(ports&&otherPalm){
+        ports.update(interaction)
+        adoptedHand=elemental.sampleHands(player,{state:interaction,sockets:ports.sockets,first,kind:ability,level,heavy})
+        const owner=first?contextEye:contextWorld,other=first?contextWorld:contextEye
+        other?.clearHand()
+        if(owner&&contextualKinds.includes(ability)){
+          secondHand.setFromMatrixPosition(otherPalm.matrixWorld)
+          adoptedHand=owner.sampleHand(ability,{source:hand,support:secondHand,details:{rank,sublevel,heavy,charge:player.charge??0,gain:interaction?.gain??(casting?Math.sin(Math.PI*u):.35)}})
+        }else owner?.clearHand()
+      }else elemental.sampleHands(player,{kind:null})
+    }
     // A custom profile owns the whole hand effect. The generic shared
     // effect below is exclusively for abilities that have no custom profile.
     if(profile && otherPalm && player.equipped!=='sword'){
@@ -270,11 +332,12 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
       const level=masteryVisualScale(casting?player.castRank:player.equippedRank,casting?player.castSublevel:player.equippedSublevel)
       // PreviewHands (rank ceremony) deliberately does not submit live charge.
       const formation=preview?rankFire:liveCamera?brasaFlight:null
-      const newCharge=formation&&kind==='fire'&&interaction?.charging&&player.charge>0&&
-        !player.rankReleaseVisual&&formation.charge({...sampleBrasaPalms(palms,center,camera,liveCamera??camera),level,gain:interaction.gain,phase:interaction.phase/interaction.profile.markers.prepared})
+      const newCharge=formation&&kind==='fire'&&interaction?.charging&&player.charge>0&&!player.rankReleaseVisual
+      if(newCharge)formation.charge({...sampleBrasaPalms(palms,center,camera,liveCamera??camera),level,gain:interaction.gain,phase:interaction.phase/interaction.profile.markers.prepared})
       if(brasaFlight&&liveCamera&&kind==='fire'&&!interaction?.charging&&casting&&player.castVariant==='hold'&&!player.rankReleaseVisual)
         brasaFlight.release(sampleBrasaPalms(palms,center,camera,liveCamera))
-      if(!newCharge)accents.draw(kind,{state:interaction,palms,sockets:{l:palm,r:supportPalm},primary,masteryScale:level,
+      const idleAdopted=adopted&&liveCamera&&kind==='fire'&&!newCharge&&(!interaction||interaction.gain<.005)&&adornment.idle(hand,camera!==liveCamera)
+      if(!newCharge&&!adoptedHand&&!idleAdopted&&!suppressHand)accents.draw(kind,{state:interaction,palms,sockets:{l:palm,r:supportPalm},primary,masteryScale:level,
         anchor:center,t,point,segment})
       // One small reusable practical light on the viewmodel material gives
       // the glow a local response without creating new world lights.
@@ -283,7 +346,7 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
         overlayMagicLight.intensity=(kind==='fire'?(interaction.charging?.10:0):kind==='ice'?.065:.035)*interaction.gain
       }
     }
-    if (player.equipped !== 'sword' && !profile) {
+    if (player.equipped !== 'sword' && !profile&&!adoptedHand&&!suppressHand) {
       point(hand, 0.061 + 0.045 * charge, c, 0.68)
       point(hand, 0.017 + 0.019 * charge, white, 1)
       point(hand, 0.126 + 0.09 * charge, c, 0.22)
@@ -326,20 +389,20 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
     }
     if(player.equipped!=='sword'){guard=0;for(const sample of trail)sample.age=1}
     else guard = T.MathUtils.damp(guard, Number(player.shield), 20, dt)
-    if (guard > 0.015) {
+    if (guard > 0.015&&!suppressHand) {
       center.set(0, 0.1, 0.046).applyMatrix4(blade.matrixWorld)
-      crest(camera, 0.21 * guard, ice, t * 0.72, 0.8 * guard)
+      if(!(adornment&&liveCamera&&adornment.guard(center,camera,guard,t,camera!==liveCamera)))crest(camera, 0.21 * guard, ice, t * 0.72, 0.8 * guard)
     }
     const strike = player.swing > 0 && player.equipped==='sword' ? 1 - player.swing / player.swingDuration : 0
     for (const sample of trail) sample.age += dt
-    if (strike > 0.22 && strike < 0.75 && dt > 0) {
+    if ((!adopted||!liveCamera)&&!suppressHand&&strike > 0.22 && strike < 0.75 && dt > 0) {
       cut = (cut + 1) % trail.length
       const sample = trail[cut]
       sample.outer.set(0, 1.04, 0).applyMatrix4(blade.matrixWorld)
       sample.inner.set(0, 0.5, 0).applyMatrix4(blade.matrixWorld)
       sample.age = 0
     }
-    for (let j = 0; j < trail.length - 1; j++) {
+    if((!adopted||!liveCamera)&&!suppressHand)for (let j = 0; j < trail.length - 1; j++) {
       const k = (cut + trail.length - j) % trail.length
       const fresh = trail[k],
         old = trail[(k + trail.length - 1) % trail.length]
@@ -373,6 +436,7 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
     // Exclusive replacement of the accepted player fire projectile in flight.
     // Charge, terminal impact and all other projectile families are unchanged.
     if(own&&brasaFlight){brasaFlight.sample(shot,center,tail,size,energy);return}
+    if(projectiles){projectiles.sample(shot,center,tail,shot.kind==='enemy'?(shot.tint||shot.from?.tint||'enemy'):shot.kind,energy);return}
     point(center, (shot.heavy ? 1.16 : 0.45)*size, c, 0.63 * energy)
     point(center, 0.145*size, white, energy)
     segment(center, tail, 0.123*size, c, 0.78 * energy, 0.017)
@@ -416,13 +480,14 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
   return {
     stats: batch.stats,
     get brasaFlightStats(){return brasaFlight?.stats??null},
-    get presentationSegments(){return batch.stats.count+(brasaFlight?.segments??0)},
-    get presentationDropped(){return batch.stats.dropped+(brasaFlight?.dropped??0)},
-    get presentationCapacity(){return batch.stats.capacity+(brasaFlight?.segmentCapacity??0)},
+    get presentationSegments(){return batch.stats.count+(brasaFlight?.segments??0)+(worldFx?.stats.segments??0)+(handFx?.stats.segments??0)+(contextWorld?.stats.segments??0)+(contextEye?.stats.segments??0)+(feedback?.segments??0)+(worldFeedback?.stats.segments??0)+(rankPulse?.stats.segments??0)+(novaPulse?.stats.segments??0)},
+    get presentationDropped(){return batch.stats.dropped+(brasaFlight?.dropped??0)+losses(worldFx)+losses(handFx)+(feedback?.dropped??0)+lossStats(worldFeedback?.stats)+lossStats(contextWorld?.stats)+lossStats(contextEye?.stats)+lossStats(rankPulse?.stats)+lossStats(novaPulse?.stats)},
+    get presentationCapacity(){return batch.stats.capacity+(brasaFlight?.segmentCapacity??0)+(adopted?worldBudget.segments+(handFx?handBudget.segments:0)+(feedback?.capacity??0)+(contextWorld?.stats.segmentCapacity??0)+(contextEye?.stats.segmentCapacity??0)+[4096,8192,12288][quality]+258:0)},
+    get vfxAdoptionStats(){return adopted?{world:{...worldFx.stats},hand:handFx?{...handFx.stats}:null,elemental:elemental.inspect(),adornment:adornment.stats,context:contextWorld.stats,contextEye:contextEye?.stats,worldFeedback:worldFeedback.stats,combat:feedback.stats,terminal:terminal.stats,receipts:receipts.stats,projectiles:projectiles.stats,links:liveLinks.stats,rank:rankHands?.stats,rankPulse:rankPulse.stats,novaPulse:novaPulse.stats}:null},
+    inspectContextLink(link){return contextWorld?.inspectLink(link)}, inspectContextEvent(event){return contextWorld?.inspectEvent(event)}, inspectContextHand(){return contextEye?.inspectHand()??contextWorld?.inspectHand()},
     inspectBrasaFlight(shot){return brasaFlight?.inspect(shot)??null},
     inspectBrasaCharge(){return brasaFlight?.inspectCharge()??null},
     inspectBrasaPreview(){return rankFire?.inspectCharge()??null},
-    endRankPreview(){rankFire?.reset();rankFireTime=null},
     get legacyOverlaySegments(){return overlay?.stats.count??0},
     // Exactly the normal hand renderer, actual sockets/profile and the
     // existing viewmodel batch; no projectile/area/world particle renderer.
@@ -431,19 +496,23 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
       overlay.begin()
       if(overlayMagicLight)overlayMagicLight.intensity=0
       ;({point,segment}=overlay)
+      let preview
+      if(rankHands)preview=rankHands.sample(actor,t,camera)
       if(rankFire){if(rankFireTime!==null&&t<rankFireTime)rankFire.reset();rankFire.begin(t);rankFireTime=t}
-      weapon({p:actor,time:0},camera,t,0,eyePalm,eyeBlade,eyeSupport,undefined,true)
+      weapon({p:actor,time:0},camera,t,0,eyePalm,eyeBlade,eyeSupport,undefined,!!rankHands,!!rankFire)
       rankFire?.end(camera.position)
       overlay.end()
       ;({point,segment}=batch)
-      return rankFire?.inspectCharge()?{...overlay.stats,count:rankFire.segments,dropped:rankFire.dropped,graph:true}:overlay.stats
+      return rankHands?preview:rankFire?.inspectCharge()?{...overlay.stats,count:rankFire.segments,dropped:rankFire.dropped,graph:true}:overlay.stats
     },
-    bloodStats:bloodBatch.stats,
+    endRankPreview(){rankHands?.reset();rankPulse?.reset();rankFire?.reset();rankFireTime=null},
+    get bloodStats(){return feedback?.bloodStats??bloodBatch?.stats??{count:0,capacity:0}},
     worldLight: light,
-    rebaseZ(offset) { for (const s of sparks) s.p.z+=offset; for(const p of pulses)p.p.z+=offset; for(const t of trail){t.outer.z+=offset;t.inner.z+=offset} nova.z+=offset;light.position.z+=offset;brasaFlight?.rebaseZ(offset) },
-    dispose() { rankFire?.dispose();brasaFlight?.dispose();overlayMagicLight?.removeFromParent(); if (overlay) {overlay.mesh.removeFromParent(); overlay.mesh.geometry.dispose(); overlay.mesh.material.dispose()} },
+    rebaseZ(offset) { for (const s of sparks) s.p.z+=offset; for(const p of pulses)p.p.z+=offset; for(const t of trail){t.outer.z+=offset;t.inner.z+=offset} nova.z+=offset;light.position.z+=offset;brasaFlight?.rebaseZ(offset);elemental?.rebaseZ(offset);adornment?.rebaseZ(offset);contextWorld?.rebaseZ(offset);worldFeedback?.rebaseZ(offset);feedback?.rebaseZ(offset);receipts?.rebaseZ(offset);terminal?.rebaseZ(offset);projectiles?.rebaseZ(offset);liveLinks?.rebaseZ(offset);worldFx?.rebase({x:0,y:0,z:offset}) },
+    dispose() { rankFire?.dispose();rankHands?.dispose();rankPulse?.dispose();novaPulse?.dispose();brasaFlight?.dispose();elemental?.dispose();adornment?.dispose();contextWorld?.dispose();contextEye?.dispose();worldFeedback?.dispose();feedback?.dispose();terminal?.dispose();receipts?.dispose();projectiles?.dispose();liveLinks?.dispose();worldFx?.dispose();handFx?.dispose();worldRoot?.removeFromParent();handRoot?.removeFromParent();overlayMagicLight?.removeFromParent(); if (overlay) {overlay.mesh.removeFromParent(); overlay.mesh.geometry?.dispose(); overlay.mesh.material?.dispose()} },
     reset() {
-      rankFire?.reset();rankFireTime=null;brasaFlight?.reset()
+      rankFire?.reset();rankFireTime=null;rankHands?.reset();rankPulse?.reset();novaPulse?.reset();brasaFlight?.reset()
+      elemental?.reset();adornment?.reset();contextWorld?.reset();contextEye?.reset();worldFeedback?.reset();feedback?.reset();terminal?.reset();receipts?.reset();projectiles?.reset();liveLinks?.reset();worldFx?.reset();handFx?.reset();factoryTime=null;factoryElapsed=0
       for (const s of sparks) s.life = 0
       for (const p of pulses) p.life = 0
       novaTime = guard = light.intensity = 0
@@ -451,19 +520,33 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
       for (const sample of trail) sample.age = 1
       batch.begin()
       batch.end()
-      bloodBatch.begin()
-      bloodBatch.end()
-      bloodBatch.mesh.visible=false
+      bloodBatch?.begin()
+      bloodBatch?.end()
+      if(bloodBatch)bloodBatch.mesh.visible=false
       overlay?.begin()
       overlay?.end()
     },
     burst(p) {
+      if(adopted&&((p.presentation?.kind==='ice'&&elemental.nova(p))||(p.presentation?.kind==='gust'&&contextWorld.acceptNova(p,p.presentation))))return
       novaColor = palette[p.kind] || ice
       nova.set(p.x, 0, p.z)
       novaTime = 0.52
       novaRadius = p.radius ?? 7
     },
-    sparks(field, { at, kind, n, strength, direction }) {
+    sparks(field, data) {
+      const {kind,n,strength,direction}=data,at=data.contact?.target??data.at
+      if(adopted){
+        // blood used its own RNG; every other existing receipt consumed four
+        // global draws per particle synchronously, even a duplicate terminal.
+        if(kind==='blood'){feedback.accept(data);return}
+        const seed=receiptSeed(n)
+        const hit=at.from&&at.vy!==undefined,y=hit?at.y:ground(field,at.x,at.z)+(at.y||0)+(at.boss?2:1)
+        if(hit||n>=28){const p=pulses[pulse++%pulses.length];p.p.set(at.x,y,at.z);p.color=palette[kind];p.life=.29}
+        if(feedback.accept(data)||terminal.accept(data,game.p,seed)||elemental.contact(data,game.p,game.time,seed)||
+          (data.presentation&&elemental.release(data,game.p,seed))||
+          (data.presentation&&contextWorld.acceptSpark(data,game.p,data.presentation,seed))||receipts.accept(data,at,field,seed))return
+        return // no second emitter on an accepted or invalid receipt
+      }
       if(kind==='blood'){
         for(let k=0;k<Math.min(10,n);k++){
           const s=sparks[cursor++%sparks.length], spread=.45+bloodRandom()*.6
@@ -503,7 +586,7 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
     draw(g, camera, t, dt, motion=true, entryWave=null,ceremony=false) {
       if(!ceremony&&rankFireTime!==null){rankFire?.reset();rankFireTime=null}
       batch.begin()
-      bloodBatch.begin()
+      bloodBatch?.begin()
       overlay?.begin()
       if(overlayMagicLight)overlayMagicLight.intensity=0
       const first = !!(viewmodel?.active && eyePalm && eyeBlade)
@@ -512,25 +595,34 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
         eyeMode = first
       }
       brasaFlight?.begin(g.time)
+      if(adopted){
+        factoryElapsed=factoryTime===null?0:Math.max(0,Math.min(1,g.time-factoryTime));factoryTime=g.time
+        elemental.begin(g.time);adornment.begin();contextWorld.begin(g.time);contextEye?.begin(g.time);feedback.begin(g.time,first,motion);feedback.sampleBlade(g.p,first?eyeBlade:blade);projectiles.begin();liveLinks.begin()
+      }
       if (first) {
         ({point, segment} = overlay)
-        weapon(g, viewmodel.camera, t, dt, eyePalm, eyeBlade, eyeSupport,ceremony?undefined:camera)
+        weapon(g, viewmodel.camera, t, dt, eyePalm, eyeBlade, eyeSupport,ceremony?undefined:camera,ceremony)
         // Projection only: effects originate on the visible palm. The actual
         // projectile and hit coordinates still come from the simulation.
         hand.project(viewmodel.camera).unproject(camera)
         overlay.end()
         ;({point, segment} = batch)
       } else {
-        weapon(g, camera, t, dt, palm, blade, supportPalm,ceremony?undefined:camera)
+        weapon(g, camera, t, dt, palm, blade, supportPalm,ceremony?undefined:camera,ceremony)
         overlay?.end()
       }
-      if(ceremony)brasaFlight?.hideCharge()
+      if(adopted&&ceremony){brasaFlight?.hideCharge();elemental.hideHand();adornment.hideHand();contextWorld.hideHand();contextEye?.hideHand()}
+      worldFeedback?.draw(g,camera,t,dt,hand)
       for (const link of g.links)
         if (link && link.until > g.time) {
           const k = (link.until - g.time) / 0.36
           const color = palette[link.kind]
           tail.copy(link)
           const start = link.origin || hand
+          if(adopted){
+            if(link.presentation?.kind===link.kind&&(elemental.sampleLink(link,hand,g.time)||contextWorld.sampleLink(link,{source:hand,mobs:g.mobs,eye:m=>g.eye(m),details:link.presentation})))continue
+            liveLinks.sample(link,start,g.time);continue
+          }
           if(link.kind==='pull'&&!link.origin){
             if(pullLinkEndpoint(link,g.mobs,m=>g.eye(m),tail))accents.tether({start,end:tail,time:g.time,until:link.until,t,point,segment})
             continue
@@ -565,7 +657,8 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
             }
           }
         }
-      if (g.p.wardUntil > g.time) {
+      const wardAdopted=adopted&&elemental.sampleWard(g.p,g.eye(g.p),g.time)
+      if (g.p.wardUntil > g.time&&!wardAdopted) {
         const p = g.p,
           fade = Math.min(1, (p.wardUntil - g.time) * 2)
         side.set(1, 0, 0)
@@ -575,19 +668,19 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
           arc(center, side, up, 1.42, t * 2 + j * 2.1, 4.4, 30, 0.039, palette.ward, fade * 0.8)
         }
       }
-      if (g.trial?.memory) {
+      if (g.trial?.memory&&!worldFeedback) {
         const m = g.trial.memory
         center.set(m.x, ground(g.field, m.x, m.z) + 1.36 + Math.sin(t * 3) * 0.14, m.z)
-        point(center, 1.56, holy, 0.64)
-        point(center, 0.33, white, 1)
+        if(!worldFeedback?.has(m,'memoryCore')){point(center, 1.56, holy, 0.64)
+        point(center, 0.33, white, 1)}
         side.setFromMatrixColumn(camera.matrixWorld, 0)
         up.setFromMatrixColumn(camera.matrixWorld, 1)
-        arc(center, side, up, 0.36, t * 2, 5.3, 36, 0.029, holy, 0.85)
-        if (Math.hypot(m.x - g.p.x, m.z - g.p.z) < 6) segment(center, hand, 0.019, holy, 0.7)
+        if(!worldFeedback?.has(m,'memoryArc'))arc(center, side, up, 0.36, t * 2, 5.3, 36, 0.029, holy, 0.85)
+        if (!worldFeedback?.has(m,'memoryLink')&&Math.hypot(m.x - g.p.x, m.z - g.p.z) < 6) segment(center, hand, 0.019, holy, 0.7)
       }
       for (const m of g.mobs) {
-        if (m.hp > 0 && m.duel?.started) duelFX(g, m, t, camera)
-        if (m.hp > 0 && m.aegis > g.time) {
+        if (m.hp > 0 && m.duel?.started&&!worldFeedback) duelFX(g, m, t, camera)
+        if (m.hp > 0 && m.aegis > g.time&&!worldFeedback) {
           center.set(m.x, g.eye(m) - 0.44, m.z)
           side.set(1, 0, 0)
           up.set(0, 0, 1)
@@ -598,7 +691,7 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
         }
         // Upright creature cast uses its pose and the single actual projectile,
         // not the legacy whole-body warning ring. Other attacks retain it.
-        if (m.hp > 0 && m.wind > 0 && !['rise','cast','return'].includes(m.postureFrame?.state)) {
+        if (m.hp > 0 && m.wind > 0 && !['rise','cast','return'].includes(m.postureFrame?.state)&&!worldFeedback) {
           center.set(m.x, g.eye(m) + 0.24, m.z)
           side.setFromMatrixColumn(camera.matrixWorld, 0)
           up.setFromMatrixColumn(camera.matrixWorld, 1)
@@ -615,7 +708,7 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
             0.88,
           )
         }
-        if (m.hp <= 0 || !(m.frozenUntil > g.time || m.boundUntil > g.time)) continue
+        if (m.hp <= 0 || !(m.frozenUntil > g.time || m.boundUntil > g.time)||worldFeedback) continue
         const frozen = m.frozenUntil > g.time
         center.set(m.x, g.eye(m) - 0.3, m.z)
         side.set(1, 0, 0)
@@ -651,6 +744,7 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
         }
       }
       brasaFlight?.end(camera.position)
+      if(adopted){projectiles.end();liveLinks.end();elemental.end();adornment.end();contextWorld.end(camera.position);contextEye?.end(viewmodel?.camera.position);feedback.end(camera.position,viewmodel?.camera.position);receipts.update(camera);terminal.end();if(worldFx.stats.effects||worldFx.stats.particles)worldFx.update(factoryElapsed,camera.position);if(handFx&&(handFx.stats.effects||handFx.stats.particles))handFx.update(factoryElapsed,viewmodel?.camera.position)}
       for (const s of sparks) {
         if (s.life <= 0 || (s.life -= dt) <= 0) continue
         s.v.y -= dt * 9
@@ -670,9 +764,9 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
         if (p.life <= 0 || (p.life -= dt) <= 0) continue
         const f = p.life / 0.29,
           intensity = f * Math.sqrt(energy)
-        point(p.p, 1.48 * f, p.color, 0.93 * intensity)
+        if(!adopted){point(p.p, 1.48 * f, p.color, 0.93 * intensity)
         point(p.p, 0.51 * f, white, intensity)
-        arc(p.p, side, up, 0.15 + 1.06 * (1 - f * f), 0, tau, 36, 0.063 * f, p.color, intensity)
+        arc(p.p, side, up, 0.15 + 1.06 * (1 - f * f), 0, tau, 36, 0.063 * f, p.color, intensity)}
         if (p.p.distanceToSquared(camera.position) < nearest) {
           nearest = p.p.distanceToSquared(camera.position)
           light.position.copy(p.p)
@@ -680,11 +774,11 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
           light.intensity = f * 19
         }
       }
-      if(novaTime>0){novaTime=Math.max(0,novaTime-dt);drawNova(g.field,nova,novaRadius,novaColor,novaTime)}
-      if(entryWave)drawNova(g.field,g.p,entryWave.radius,entryWave.color??palette.gust,entryWave.remaining)
+      if(novaTime>0){novaTime=Math.max(0,novaTime-dt);if(novaPulse)novaPulse.sample(g.field,nova,novaRadius,novaColor,novaTime);else drawNova(g.field,nova,novaRadius,novaColor,novaTime)}else novaPulse?.reset()
+      if(entryWave){if(rankPulse)rankPulse.sample(g.field,g.p,entryWave.radius,entryWave.color??palette.gust,entryWave.remaining);else drawNova(g.field,g.p,entryWave.radius,entryWave.color??palette.gust,entryWave.remaining)}else rankPulse?.reset()
       batch.end()
-      bloodBatch.end()
-      bloodBatch.mesh.visible=bloodBatch.stats.count>0
+      bloodBatch?.end()
+      if(bloodBatch)bloodBatch.mesh.visible=bloodBatch.stats.count>0
     },
   }
 }

@@ -151,7 +151,13 @@ export function combatEffects(definition, {statuses = {}, resources = {}, damage
         // One immutable semantic contact envelope per accepted target,
         // independent of the number of effect commands. Ports can present
         // it synchronously at the existing authored point; no second clock.
-        const contact=Object.freeze({type:'contact',action:name,actionId,target,source,time:now})
+        // Optional native witness for presentation only. Invalid/missing
+        // metadata never changes the already accepted semantic effect.
+        const point=context.contactPoint,pointKind=context.pointKind
+        const physical=point&&[point.x,point.y,point.z].every(Number.isFinite)&&
+          ['sweep-center','surface-point','ray-intersection'].includes(pointKind)
+        const contact=Object.freeze({type:'contact',action:name,actionId,target,source,time:now,
+          ...(physical?{point:Object.freeze({x:point.x,y:point.y,z:point.z}),pointKind}:{})})
         let acceptedDamage = false
         for (const c of commands) {
           if (c.op === 'damage') {

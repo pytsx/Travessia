@@ -9,7 +9,14 @@ Selecione a camada, ajuste os campos ou combine componentes pelo botão
 **Adicionar**. Parâmetros ligados por $nome são compartilhados. Alterar o
 início numérico de uma camada substitui a referência ao marcador somente
 nessa camada. **Exportar JSON** salva a receita na sua versão atual. **Importar** recompila
-o documento antes de trocar a composição. A aba lê a paleta do motor.
+o documento antes de trocar a composição. A aba lê a paleta do motor,
+filtrada pelos recursos disponíveis no Studio. Arcos e espigões radiais
+são camadas suportadas. O operador `textureHalo` permanece disponível na
+engine para hosts com texturas autorizadas, mas não é oferecido no Studio
+enquanto não houver um registro portátil e confiável de texturas para a
+prévia e o jogo offline. Receitas que o exigem recebem uma mensagem
+explícita antes de modificar a composição ou o projeto; não há textura
+substituta nem efeito aproximado. Esta integração permanece como lacuna #140.
 Use **Vínculos e curvas** para editar os sockets da seleção, amostras,
 gradientes e curvas de parâmetros v2. **Fixar A** guarda a referência para a comparação local.
 O cursor recompõe o efeito desde a semente. Impactos usam o relógio físico.

@@ -1,4 +1,5 @@
 import {vfxOperators,vfxProperties} from '@travessia/engine/vfx'
+import {requireStudioVfxType} from './capabilities.js'
 
 // Index the editable leaves in the same order as compileVfx. Preserve group and preset identities.
 export function leaves(doc){
@@ -13,6 +14,7 @@ export function leaves(doc){
   return result
 }
 export function addLayer(doc,type){
+  requireStudioVfxType(type)
   const layer={type}
   if(doc.version===2||Object.hasOwn(vfxOperators,type)){
     if(doc.version===1){

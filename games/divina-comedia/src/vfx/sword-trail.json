@@ -1,0 +1,316 @@
+{
+  "version": 2,
+  "id": "mounted-blade-trail",
+  "seed": 571,
+  "channels": {
+    "active": {
+      "min": 0,
+      "max": 1,
+      "default": 1
+    }
+  },
+  "anchors": [
+    {
+      "id": "blade1",
+      "from": "outer",
+      "to": "inner",
+      "mix": 0.14285714285714285
+    },
+    {
+      "id": "blade2",
+      "from": "outer",
+      "to": "inner",
+      "mix": 0.2857142857142857
+    },
+    {
+      "id": "blade3",
+      "from": "outer",
+      "to": "inner",
+      "mix": 0.42857142857142855
+    },
+    {
+      "id": "blade4",
+      "from": "outer",
+      "to": "inner",
+      "mix": 0.5714285714285714
+    },
+    {
+      "id": "blade5",
+      "from": "outer",
+      "to": "inner",
+      "mix": 0.7142857142857143
+    },
+    {
+      "id": "blade6",
+      "from": "outer",
+      "to": "inner",
+      "mix": 0.8571428571428571
+    }
+  ],
+  "components": [
+    {
+      "id": "outer-gold",
+      "socket": "outer",
+      "color": "#ffd775",
+      "size": 0.06,
+      "opacity": 0.65,
+      "type": "trail",
+      "duration": 0.55,
+      "life": 0.105,
+      "rate": 60,
+      "limit": 10,
+      "sizeCurve": [
+        1,
+        0.75,
+        0.08
+      ],
+      "opacityCurve": [
+        1,
+        0.72,
+        0
+      ],
+      "bind": [
+        {
+          "field": "rate",
+          "input": "active",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "step"
+        }
+      ]
+    },
+    {
+      "id": "outer-white",
+      "socket": "outer",
+      "color": "#fff5d4",
+      "size": 0.016,
+      "opacity": 1,
+      "type": "trail",
+      "duration": 0.55,
+      "life": 0.105,
+      "rate": 60,
+      "limit": 10,
+      "sizeCurve": [
+        1,
+        0.75,
+        0.08
+      ],
+      "opacityCurve": [
+        1,
+        0.72,
+        0
+      ],
+      "bind": [
+        {
+          "field": "rate",
+          "input": "active",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "step"
+        }
+      ]
+    },
+    {
+      "id": "inner-1",
+      "socket": "blade1",
+      "color": "#ffd775",
+      "size": 0.082,
+      "opacity": 0.312,
+      "type": "trail",
+      "duration": 0.55,
+      "life": 0.105,
+      "rate": 60,
+      "limit": 10,
+      "sizeCurve": [
+        1,
+        0.75,
+        0.08
+      ],
+      "opacityCurve": [
+        1,
+        0.72,
+        0
+      ],
+      "bind": [
+        {
+          "field": "rate",
+          "input": "active",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "step"
+        }
+      ]
+    },
+    {
+      "id": "inner-2",
+      "socket": "blade2",
+      "color": "#ffd775",
+      "size": 0.082,
+      "opacity": 0.26,
+      "type": "trail",
+      "duration": 0.55,
+      "life": 0.105,
+      "rate": 60,
+      "limit": 10,
+      "sizeCurve": [
+        1,
+        0.75,
+        0.08
+      ],
+      "opacityCurve": [
+        1,
+        0.72,
+        0
+      ],
+      "bind": [
+        {
+          "field": "rate",
+          "input": "active",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "step"
+        }
+      ]
+    },
+    {
+      "id": "inner-3",
+      "socket": "blade3",
+      "color": "#ffd775",
+      "size": 0.082,
+      "opacity": 0.208,
+      "type": "trail",
+      "duration": 0.55,
+      "life": 0.105,
+      "rate": 60,
+      "limit": 10,
+      "sizeCurve": [
+        1,
+        0.75,
+        0.08
+      ],
+      "opacityCurve": [
+        1,
+        0.72,
+        0
+      ],
+      "bind": [
+        {
+          "field": "rate",
+          "input": "active",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "step"
+        }
+      ]
+    },
+    {
+      "id": "inner-4",
+      "socket": "blade4",
+      "color": "#ffd775",
+      "size": 0.082,
+      "opacity": 0.156,
+      "type": "trail",
+      "duration": 0.55,
+      "life": 0.105,
+      "rate": 60,
+      "limit": 10,
+      "sizeCurve": [
+        1,
+        0.75,
+        0.08
+      ],
+      "opacityCurve": [
+        1,
+        0.72,
+        0
+      ],
+      "bind": [
+        {
+          "field": "rate",
+          "input": "active",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "step"
+        }
+      ]
+    },
+    {
+      "id": "inner-5",
+      "socket": "blade5",
+      "color": "#ffd775",
+      "size": 0.082,
+      "opacity": 0.104,
+      "type": "trail",
+      "duration": 0.55,
+      "life": 0.105,
+      "rate": 60,
+      "limit": 10,
+      "sizeCurve": [
+        1,
+        0.75,
+        0.08
+      ],
+      "opacityCurve": [
+        1,
+        0.72,
+        0
+      ],
+      "bind": [
+        {
+          "field": "rate",
+          "input": "active",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "step"
+        }
+      ]
+    },
+    {
+      "id": "inner-6",
+      "socket": "blade6",
+      "color": "#ffd775",
+      "size": 0.082,
+      "opacity": 0.052,
+      "type": "trail",
+      "duration": 0.55,
+      "life": 0.105,
+      "rate": 60,
+      "limit": 10,
+      "sizeCurve": [
+        1,
+        0.75,
+        0.08
+      ],
+      "opacityCurve": [
+        1,
+        0.72,
+        0
+      ],
+      "bind": [
+        {
+          "field": "rate",
+          "input": "active",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "step"
+        }
+      ]
+    }
+  ]
+}
