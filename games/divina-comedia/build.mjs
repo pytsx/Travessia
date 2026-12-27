@@ -1,9 +1,13 @@
-import { payload } from './tools/model.mjs'
 import { humanCredits } from '@travessia/engine/credits'
 import { readFileSync as read, readdirSync } from 'node:fs'
 export const output = 'index.html'
 export async function configure({ bundle, root }) {
-  const synth = await bundle(root + '/src/voz.worker.js', {
+  // Only an explicit test build may replace neural inference. The normal
+  // production and ordinary --test artifact retain the exact real model.
+  const fixture=process.argv.includes('--voice-fixture')
+  if(fixture&&!process.argv.includes('--test'))throw Error('Voice fixture requires --test')
+  const payload=fixture?JSON.stringify({fixture:'deterministic-voice-v1'}):(await import('./tools/model.mjs')).payload
+  const synth = fixture?read(root+'/tests/voice-fixture.worker.js','utf8'):await bundle(root + '/src/voz.worker.js', {
     format: 'iife',
     define: { 'import.meta.url': 'self.location.href' },
     plugins: [
