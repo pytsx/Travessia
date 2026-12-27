@@ -1,4 +1,6 @@
 import * as T from '@travessia/engine/three'
+import vegetationPack from '@travessia/engine/vegetation-pack'
+import {decodeVegetationPack,createVegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import { Display, streakBatch, followCamera, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
 import {
   actors,
@@ -95,14 +97,14 @@ export function viewport(canvas, assets, onTransform = {}) {
   const windClock=createVegetationWindClock(),windProfile=defineVegetationWind({amplitude:.16,space:'world',attribute:'_bend'})
   const windPolicy=vegetationPolicy({near:15,mid:30,range:45,smallRadius:0})
   const windFrustum=new T.Frustum(),windVP=new T.Matrix4()
-  let windObjects=0
+  let windObjects=0,catalogue,cataloguePending
   if(typeof __TEST__!=='undefined'&&__TEST__){
     let error=0
     Object.defineProperty(window,'__studioVegetationTest',{value:Object.freeze({
       snapshot:()=>{
         const next=gl.getContext().getError();if(next)error=next
         return {time:windClock.time.value,strength:windClock.strength.value,gl:error,
-          objects:[...visuals.entries()].map(([id,v])=>({id,visible:v.root.visible,weighted:v.wind?.weighted??0,padding:v.wind?.padding??0}))}
+          objects:[...visuals.entries()].map(([id,v])=>({id,visible:v.root.visible,weighted:v.wind?.weighted??0,padding:v.wind?.padding??0,asset:v.vegetation?.definition?.label??null,lod:v.vegetation?.lod??null}))}
       }
     })})
   }
@@ -230,7 +232,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   function put(e, foundation, field) {
     const root = new T.Group()
     const owned = []
-    let animate,wind
+    let animate,wind,vegetation
     if (e.kind === 'actor') {
       const model = e.model ?? (e.id % 2 ? 'man' : 'woman')
       const rig = humanCharacter(root, actorData, actorSpec, { model })
@@ -244,6 +246,12 @@ export function viewport(canvas, assets, onTransform = {}) {
         face.animate(time)
         previous = time
       }
+    } else if(e.kind==='vegetation'){
+      vegetation=catalogue.instantiate(e.asset)
+      root.add(vegetation.root)
+      windObjects++
+      const {base,padding,definition,weighted}=vegetation
+      wind={weighted,base,padding,policy:vegetationPolicy({...definition,smallRadius:0}),item:{x:0,z:0,bounds:new T.Sphere()}}
     } else if (e.kind === 'glb') {
       const source=assets.get(e.asset).model,instance=instantiateModel(source)
       root.add(instance.root)
@@ -278,7 +286,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     root.scale.setScalar(e.scale)
     root.rotation.y = T.MathUtils.degToRad(e.kind === 'platform' ? 0 : e.yaw)
     objects.add(root)
-    visuals.set(e.id, { root, owned, animate,wind })
+    visuals.set(e.id, { root, owned, animate,wind,vegetation })
   }
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
@@ -290,6 +298,11 @@ export function viewport(canvas, assets, onTransform = {}) {
   new ResizeObserver(resize).observe(canvas)
 
   return {
+    async prepareVegetation(){
+      if(catalogue)return
+      if(!cataloguePending)cataloguePending=decodeVegetationPack(vegetationPack).then(assets=>{catalogue=createVegetationCatalogue(assets,windClock)}).finally(()=>{cataloguePending=null})
+      await cataloguePending
+    },
     async prepareActor() {
       if (!actorData) actorData = await actors()
     },
@@ -470,7 +483,11 @@ export function viewport(canvas, assets, onTransform = {}) {
           item.x=item.bounds.center.x;item.z=item.bounds.center.z
           // An imported asset without alternatives has one real LOD. No
           // synthetic decimation or replacement art: use identical policy.
-          v.root.visible=windPolicy.lod(item,cam.position,windFrustum,1)>=0
+          const policy=v.wind.policy??windPolicy
+          if(v.vegetation)policy.fog(vegetationFogRange(sceneAtmosphereDensity(scene)))
+          const lod=policy.lod(item,cam.position,windFrustum,v.vegetation?.levels??1)
+          v.root.visible=lod>=0
+          if(lod>=0&&v.vegetation&&v.vegetation.lod!==lod)v.vegetation.select(lod)
         }
       }
       updateSceneAtmosphere(scene,{time,heightOrigin:0})

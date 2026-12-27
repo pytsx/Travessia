@@ -5,34 +5,17 @@ import {
   instanceStream,
   passFilter,
   sceneAtmosphereDensity,
-  vegetationGeometry,inspectVegetationBend,createVegetationWindClock,defineVegetationWind,applyVegetationWind,vegetationWindPadding,vegetationDescriptor,vegetationCellBounds,vegetationCells,packedVegetationCapacity,vegetationFogRange,vegetationPolicy,
+  inspectVegetationBend,createVegetationWindClock,defineVegetationWind,vegetationWindPadding,vegetationDescriptor,vegetationCellBounds,vegetationCells,packedVegetationCapacity,vegetationFogRange,vegetationPolicy,
 } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
-import pack from '../assets/flora.gz'
+import pack from '@travessia/engine/vegetation-pack'
+import {decodeVegetationPack,vegetationPartGeometry,vegetationPartMaterial,vegetationParts} from '@travessia/engine/vegetation-catalogue'
 import { random } from './mundo.js'
 
-export async function plants() {
-  const stream = new Blob([pack]).stream().pipeThrough(new DecompressionStream('gzip'))
-  const assets = await new Response(stream).json()
-  await Promise.all(
-    Object.values(assets).map(async (a) => {
-      const img = new Image()
-      img.src = 'data:image/webp;base64,' + a.tex
-      await img.decode()
-      a.tex = new T.Texture(img)
-      a.tex.flipY = false
-      a.tex.wrapS = a.tex.wrapT = T.RepeatWrapping
-      a.tex.colorSpace = T.SRGBColorSpace
-      a.tex.needsUpdate = true
-    }),
-  )
-  return assets
-}
+export const plants=()=>decodeVegetationPack(pack)
 
-const bendHeights={grass:.06,bush:1.65,wood:4.6,leaf:4.6,stone:1.65}
-const amplitudes={grass:.021,bush:.15,wood:.09,leaf:.09}
-const winds=Object.freeze(Object.fromEntries(Object.entries(amplitudes).map(([kind,amplitude])=>[
-  kind,defineVegetationWind({amplitude,flutter:kind!=='wood',space:'batch'}),
+const winds=Object.freeze(Object.fromEntries(Object.entries(vegetationParts).filter(([,part])=>part.amplitude!==undefined).map(([kind,part])=>[
+  kind,defineVegetationWind({amplitude:part.amplitude,flutter:part.flutter,space:'batch'}),
 ])))
 export function flora(scene, assets, game, high, volumes) {
   const { field: f, i } = game,
@@ -146,16 +129,9 @@ export function flora(scene, assets, game, high, volumes) {
           : i === 4
             ? 0xffcf79
             : 0xe5ffb8
-    const mat = new T.MeshLambertMaterial({
-      map: asset.tex,
-      color: tint,
-      side: T.DoubleSide,
-      alphaTest: grass || leaf ? 0.31 : 0,
-    })
-    mat.userData.vertexDaylight = true
-    if (!rock) applyVegetationWind(mat,winds[kind],windClock)
+    const mat=vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch'})
     const meshes = asset.lods.map((lod, k) => {
-      const mesh = new T.InstancedMesh(vegetationGeometry(lod,{bendHeight:bendHeights[kind]}), mat, grass ? capacity : objects.length)
+      const mesh = new T.InstancedMesh(vegetationPartGeometry(kind,lod), mat, grass ? capacity : objects.length)
       mesh.frustumCulled = false
       mesh.userData.excludeReflection = grass
       mesh.receiveShadow = true

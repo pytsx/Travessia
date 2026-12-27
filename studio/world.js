@@ -1,4 +1,5 @@
 import { castDisc, defineGame, generateWorld } from '@travessia/engine'
+import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import { rigidStep, rigidWorld } from '@travessia/engine/rigid-bodies'
 
 export const extent = 32
@@ -39,6 +40,7 @@ export const kinds = {
   platform: 'Plataforma com fundação',
   actor: 'Humano articulado',
   glb: 'Modelo GLB',
+  vegetation: 'Vegetação / rocha',
 }
 export const blank = () => ({
   version: 1,
@@ -81,7 +83,8 @@ export function validate(doc) {
       (e.action !== undefined && (e.kind !== 'actor' || !actorSpec.actions.includes(e.action))) ||
       (e.dynamic !== undefined && (e.kind !== 'block' || typeof e.dynamic !== 'boolean')) ||
       (e.wind !== undefined && (e.kind !== 'glb' || typeof e.wind !== 'boolean')) ||
-      (e.kind === 'glb' && (typeof e.asset !== 'string' || !/^glb-\d+$/.test(e.asset)))
+      (e.kind === 'glb' && (typeof e.asset !== 'string' || !/^glb-\d+$/.test(e.asset))) ||
+      (e.kind === 'vegetation' && (typeof e.asset!=='string'||!Object.hasOwn(vegetationCatalogue,e.asset)||e.solid))
     )
       throw Error('Objeto inválido. Confira posição, escala, rotação e colisão.')
     ids.add(e.id)

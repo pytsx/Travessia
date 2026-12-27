@@ -6,7 +6,7 @@ const cwd=process.cwd()
 const base=process.argv[2]
 if(!base||!/^([0-9a-f]{7,40})$/.test(base))throw Error('Use node tools/benchmark-vegetation.mjs <baseline-git-sha>')
 const prior=execFileSync('git',['show',base+':games/divina-comedia/src/flora.js'],{cwd,encoding:'utf8'})
-const assets=JSON.parse(gunzipSync(readFileSync(cwd+'/games/divina-comedia/assets/flora.gz')))
+const assets=JSON.parse(gunzipSync(readFileSync(cwd+'/engine/assets/vegetation.gz')))
 const source=`
 import * as T from 'three'
 import {createHash} from 'node:crypto'
@@ -53,6 +53,6 @@ export async function run(assetData){
  }
  return output
 }`
-const {outputFiles:[bundle]}=await build({absWorkingDir:cwd,stdin:{resolveDir:cwd,contents:source},bundle:true,write:false,platform:'node',format:'esm',loader:{'.gz':'binary','.webp':'empty'},plugins:[{name:'prior',setup(b){b.onResolve({filter:/^baseline-vegetation$/},()=>({path:'baseline-vegetation',namespace:'prior'}));b.onLoad({filter:/.*/,namespace:'prior'},()=>({contents:prior,resolveDir:cwd+'/games/divina-comedia/src',loader:'js'}))}}]})
+const {outputFiles:[bundle]}=await build({absWorkingDir:cwd,stdin:{resolveDir:cwd,contents:source},bundle:true,write:false,platform:'node',format:'esm',loader:{'.gz':'binary','.webp':'empty'},plugins:[{name:'prior',setup(b){b.onResolve({filter:/^\.\.\/assets\/flora\.gz$/},()=>({path:cwd+'/engine/assets/vegetation.gz'}));b.onResolve({filter:/^baseline-vegetation$/},()=>({path:'baseline-vegetation',namespace:'prior'}));b.onLoad({filter:/.*/,namespace:'prior'},()=>({contents:prior,resolveDir:cwd+'/games/divina-comedia/src',loader:'js'}))}}]})
 const {run}=await import('data:text/javascript;base64,'+Buffer.from(bundle.contents).toString('base64'))
 const result=await run(assets);console.log(JSON.stringify(result,null,2))
