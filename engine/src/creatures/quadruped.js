@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three'
 import { limbSolver } from '../locomotion.js'
 import { clamp, turn } from '../physics.js'
 import { quadrupedGait } from '../quadruped-presentation.js'
+import { motionProfile } from './motion.js'
 import { createCreatureRig } from './rig.js'
 
 const right = new Vector3(1, 0, 0),
@@ -92,7 +93,7 @@ function bind(recipe, bones) {
 
 // Visual only. Call after physics, once per fixed tick. +Z faces forward at yaw 0.
 // The rig and the mutable result are owned by this instance. No writes to actor.
-export function createQuadruped({ recipe, floor }) {
+export function createQuadruped({ recipe, floor, profile }) {
   if (typeof floor !== 'function') throw new TypeError('Missing support sampler')
   const rig = createCreatureRig(recipe)
   const { root, bones } = rig
@@ -111,6 +112,10 @@ export function createQuadruped({ recipe, floor }) {
   const normal = new Vector3(),
     q = new Quaternion()
   const state = { legs }
+  const catalog = profile === undefined ? null : motionProfile(profile, { legs, profiles }, recipe, height)
+  const turnStride = catalog?.p.timing.turnStride ?? 0.65 * gaits.walk.stride
+  const ankleLimit = catalog?.p.limits.ankle ?? 0.52
+  const gazeLimit = catalog?.p.limits.head ?? 1.1
   let disposed = false,
     first,
     starting,
@@ -126,11 +131,13 @@ export function createQuadruped({ recipe, floor }) {
     drop
   function reset() {
     rig.reset()
+    catalog?.reset(state)
     first = true
     starting = true
     time = rest = alert = activity = lean = drop = 0
     Object.assign(state, { distance: 0, cycles: 0, speed: 0, gait: 'stand', gaze: 0, balance: 0 })
     for (const l of legs) {
+      if (catalog) l.airHeight = 0
       l.planted = l.wasPlant = true
       l.lift = l.progress = 0
     }
@@ -156,6 +163,7 @@ export function createQuadruped({ recipe, floor }) {
       temp.set(i & 1 ? e : -e, 0, (i & 2 ? 0.5 : -0.5) * pad.length).applyQuaternion(l.rotation)
       y = Math.max(y, terrain(x + temp.x, z + temp.z) - temp.y)
     }
+    if (catalog) y = catalog.sole(l, terrain, y)
     l.contact.y = y + l.lift + 0.0003
   }
   function stepLeg(l, frame, g, delta, dx, dz, dyaw, yaw, dt, settle) {
@@ -165,6 +173,26 @@ export function createQuadruped({ recipe, floor }) {
       p.copy(n)
       l.heading = yaw
     }
+    if (state.airborne) {
+      catalog.flight(l, yaw, dt)
+    } else {
+      if (l.airHeight) {
+        l.planted = l.wasPlant = true
+        l.lift = l.airHeight = 0
+      }
+      swing(l, frame, g, delta, dx, dz, dyaw, yaw, dt, settle)
+    }
+    support(l)
+    temp.subVectors(p, n).applyQuaternion(q.copy(root.quaternion).invert())
+    l.ankleRotation
+      .setFromAxisAngle(right, clamp(-temp.z * 1.55, -ankleLimit, ankleLimit))
+      .premultiply(root.quaternion)
+    l.target.copy(l.paw.position).applyQuaternion(l.ankleRotation).negate().add(p)
+  }
+  // Stay in the contact frame while planted. Reuse the approved swing for every ground gait.
+  function swing(l, frame, g, delta, dx, dz, dyaw, yaw, dt, settle) {
+    const p = l.contact,
+      n = l.nominal
     const moving = delta > 0
     const drift = Math.hypot(n.x - p.x, n.z - p.z)
     const scheduled = !frame.planted && l.wasPlant
@@ -172,7 +200,7 @@ export function createQuadruped({ recipe, floor }) {
     l.wasPlant = !moving || frame.planted
     let raised = 0
     for (const b of legs) if (!b.planted) raised++
-    const defer = g === gaits.walk && raised >= 2
+    const defer = (g === gaits.walk || (catalog && g !== gaits.run && g !== gaits.trot)) && raised >= 2
     if (defer && l.planted) l.wasPlant = true
     if (
       l.planted &&
@@ -204,12 +232,6 @@ export function createQuadruped({ recipe, floor }) {
       l.lift = l.peak * Math.sin(Math.PI * b) ** 2
       l.planted = b === 1
     }
-    support(l)
-    // Third segment (carpus/metacarpus or hock/metatarsus) pitches with
-    // reach, independently of the ground-aligned paw.
-    temp.subVectors(p, n).applyQuaternion(q.copy(root.quaternion).invert())
-    l.ankleRotation.setFromAxisAngle(right, clamp(-temp.z * 1.55, -0.52, 0.52)).premultiply(root.quaternion)
-    l.target.copy(l.paw.position).applyQuaternion(l.ankleRotation).negate().add(p)
   }
   function solveLeg(l) {
     const { upper, lower, ankle, paw, target } = l
@@ -237,13 +259,14 @@ export function createQuadruped({ recipe, floor }) {
     gaze = 0,
     posture = 'stand',
     imbalance = 0,
+    shift = 0,
     cancel = false,
     dt,
   }) {
     if (disposed) throw new Error('Disposed quadruped')
     const { x, z } = actor ?? {}
     if (
-      ![x, z, yaw, gaze, imbalance].every(Number.isFinite) ||
+      ![x, z, yaw, gaze, imbalance, shift].every(Number.isFinite) ||
       !valid(dt, 0.12) ||
       !['stand', 'rest', 'alert'].includes(posture)
     )
@@ -257,9 +280,10 @@ export function createQuadruped({ recipe, floor }) {
     const motion = d + arc > recipe.minSpeed * dt ? d + arc : 0
     state.distance += d
     state.speed = d / dt
-    const name = state.speed >= gaits.run.speed ? 'run' : state.speed >= gaits.trot.speed ? 'trot' : 'walk'
-    const g = gaits[name]
-    const delta = motion ? d / g.stride + arc / (0.65 * gaits.walk.stride) : 0
+    let name = state.speed >= gaits.run.speed ? 'run' : state.speed >= gaits.trot.speed ? 'trot' : 'walk'
+    if (catalog) name = catalog.resolve(state, actor, dx, dz, arc, yaw, dt, name, motion)
+    const g = gaits[name] ?? catalog.p[name]
+    const delta = motion && !state.airborne ? d / g.stride + arc / turnStride : 0
     state.cycles += delta
     if (starting) phase = name === 'trot' ? 0.25 : 0
     phase = (phase + delta) % 1
@@ -270,13 +294,15 @@ export function createQuadruped({ recipe, floor }) {
     rest = approach(rest, !cancel && !motion && posture === 'rest' ? 1 : 0, 1 - Math.exp(-dt * 4))
     alert = approach(alert, !cancel && posture === 'alert' ? 1 : 0, k)
     activity = approach(activity, Math.min(1, (motion / dt) * 2.5), k)
-    state.gaze = approach(state.gaze, cancel ? 0 : clamp(gaze, -1.1, 1.1), k)
+    state.gaze = approach(state.gaze, cancel ? 0 : clamp(gaze, -gazeLimit, gazeLimit), k)
     lean = approach(lean, cancel ? 0 : clamp(imbalance, -1, 1), k)
     state.balance = lean
     state.gait = motion ? (arc > d ? 'turn' : name) : rest > 0.5 ? 'rest' : alert > 0.5 ? 'alert' : 'stand'
+    if (state.airborne) state.gait = 'jump'
+    else if (state.transition === 'landing') state.gait = 'land'
     const wave = cycle * 2 * Math.PI
     const h = terrain(x, z)
-    root.position.set(x, h, z)
+    root.position.set(x, h + (state.clearance ?? 0), z)
     root.rotation.y = yaw
     const settled = !motion && legs.every((l) => l.planted)
     let pair
@@ -317,6 +343,7 @@ export function createQuadruped({ recipe, floor }) {
         0,
       ),
     )
+    catalog?.pose(state, body, head, root, wave, activity, cancel ? 0 : shift)
     root.updateMatrixWorld(true)
     // Lower the trunk before IK if extension would exceed a chain's reach.
     // Recovery is damped. Never stretch bones or move the physics root.
