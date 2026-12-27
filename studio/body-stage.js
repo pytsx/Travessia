@@ -2,7 +2,7 @@ import * as T from '@travessia/engine/three'
 import { humanRig, fittedOutfit, humanFeatures, groundActionMotion, firstPersonArms } from '@travessia/engine/humans'
 import { createBodyActions, bodyClips } from '@travessia/engine/body-actions'
 import { previewHost } from './body-preview.js'
-import { bodyDebug, createArticulatedBody, humanoidBody, validateBody } from '@travessia/engine/articulated-body'
+import { bodyDebug, protectiveBody, bindHumanoidBody, createArticulatedBody, humanoidBody, validateBody } from '@travessia/engine/articulated-body'
 
 function box(parent,color,x,y,z,w,h,d) {
   const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color,roughness:.75}))
@@ -85,10 +85,15 @@ export function bodyStage(canvas,library) {
     const baseline=(dt,body,{composeBody,...input})=>native(dt,body,input)
     const pose=createBodyActions(rig,library.clips,baseOnly?baseline:native)
     if(spec.impulse && !baseOnly){
-      physical=createArticulatedBody({rig,recipe:spec.articulation??humanoidBody(rig),
+      const recipe=spec.articulation??humanoidBody(rig)
+      physical=createArticulatedBody({rig,recipe:spec.recipe.style==='observed'?protectiveBody(recipe):recipe,
         surfaces:sim.surfaces,physics:sim.physics})
       debug=bodyDebug()
       scene.add(debug.lines)
+    }
+    if(!baseOnly && !spec.impulse && spec.recipe.style==='observed' &&
+       spec.recipe.steps.every(s=>s.def.category==='social') && !spec.walk.length){
+      physical=bindHumanoidBody(rig,sim.surfaces,sim.physics)
     }
     let fired=false, attempted=false, restTicks=0
     started=false
@@ -115,7 +120,7 @@ export function bodyStage(canvas,library) {
           }
         }
         physical.sample(sample,{dt})
-        if(!fired && t>=.6){
+        if(spec.impulse && !fired && t>=.6){
           const [x,y,z]=spec.impulse
           fired=physical.impact(spec.articulation?.segments[0].id??'pelvis',{x,y,z})
         }
@@ -155,9 +160,15 @@ export function bodyStage(canvas,library) {
       far.position.copy(frame.center).add(new T.Vector3(-3.15,1.18,1.75))
       far.lookAt(frame.center)
     }
+    // The native test recorder uses a fixed lens and tripod for both revisions.
+    if(__TEST__ && canvas.reviewView){
+      const floor=canvas.reviewView==='floor',close=canvas.reviewView==='close'
+      far.position.set(floor?-3.92:close?-1.48:-1.22,floor?1.55:1.45,floor?2.52:close?1.26:3.04)
+      far.lookAt(0,floor?.7:close?1.42:1.0,floor?1.18:0)
+    }
     for(const [i,camera] of cameras.entries()){
       mask(i===0)
-      if(debug)debug.lines.visible=i===1
+      if(debug)debug.lines.visible=i===1 && !(__TEST__ && canvas.reviewView)
       camera.aspect=width/(2*height)
       camera.updateProjectionMatrix()
       renderer.setViewport(i*width/2,0,width/2,height)
@@ -165,7 +176,7 @@ export function bodyStage(canvas,library) {
       renderer.render(scene,camera)
     }
     const articulation=frame?{state:frame.state??frame.mode,height:frame.center.y,contacts:frame.contacts.length,
-      mass:frame.mass,depth:frame.penetration??frame.self?.after.max??0,
+      mass:frame.mass,...(frame.protection!==undefined?{protection:frame.protection,braced:frame.braced}:{}),depth:frame.penetration??frame.self?.after.max??0,
       axes:frame.joints?.reduce((n,j)=>n+(j.axes?.length??1),0)??0,
       gap:frame.gap??Math.max(0,...frame.contacts.map(c=>c.error)),spin:frame.spin??0}:undefined
     return {elapsed,rows,articulation,done:sim.frame.done,body:sim.body,object:sim.object,held:sim.held,

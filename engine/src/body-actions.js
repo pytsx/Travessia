@@ -1,3 +1,4 @@
+import { expressiveMotion } from './expressive-motion.js'
 import { Euler, MathUtils, Quaternion, Vector3 } from 'three'
 import { palmOffset } from './upper-body.js'
 import { createHandGestureSampler, standardHandCatalog } from './hand-poses.js'
@@ -49,6 +50,7 @@ export function createBodyActions({root,bones}, clips, motion, hands = standardH
     const sample = samples.get(def.clip + ':' + bone.name)
     if (sample) bone.quaternion.slerp(local.fromArray(sample.evaluate(phase * clips[def.clip].duration)).normalize(), gain * .32)
   }
+  let expressive
   function arm(upper, row, side, target) {
     const { step, phase, gain } = row, { def } = step
     const sign = side === 'l' ? 1 : -1
@@ -134,16 +136,31 @@ export function createBodyActions({root,bones}, clips, motion, hands = standardH
       }
       result.limbs = limbs
       for (const side of limbs) claimed.add(side)
-      if (full) posture = { action:def.clip, progress:row.progress, contextWeight:step.intensity*fade,
-        response:4/step.transition }
+      if (full) {
+        const descent=recipe.style==='observed' && step.action==='crouch'
+        const load=descent?MathUtils.smootherstep(row.phase,0,.42)*(1-MathUtils.smootherstep(row.phase,.56,.98)):1
+        posture = {action:def.clip, progress:row.progress, contextWeight:step.intensity*fade*load,
+          response:4/step.transition}
+      }
       else overlays.push({ ...row, gain:row.gain*fade, target, result, spine:!trunk })
       trunk = true
     }
     function composeBody(upper) {
       root.getWorldQuaternion(model)
+      const study=recipe.style==='observed' && !posture && overlays.length<=1 && !occupied.length &&
+        !flying && grounded && !base.dead && !base.toolPose && !base.gesture && !base.presentPose && fade>0
+      const continuous=study && recipe.steps.every(s=>s.def.category==='social' && s.intensity>0 && !s.target)
+      if(continuous && !status.length && elapsed<=recipe.duration){
+        expressive??=expressiveMotion(root,bones,clips,hands,lean)
+        expressive(upper,null,recipe,dt,fade)
+      }
       for (const row of overlays) {
         const {step, gain, phase, spine} = row
         if (!spine) continue
+        if(study){
+          expressive??=expressiveMotion(root,bones,clips,hands,lean)
+          if(expressive(upper,row,recipe,dt,fade,!walking,continuous)){row.performed=true;continue}
+        }
         const [x,y,z] = step.def.tilt
         const sign = step.side === 'l' ? -1 : 1
         const load = gain * (.72 + .28 * Math.sin(Math.PI * phase)) / step.def.mask.trunk.length
@@ -152,7 +169,7 @@ export function createBodyActions({root,bones}, clips, motion, hands = standardH
           lean(bones[name], x*load, sign*y*load, sign*z*load)
         }
       }
-      for (const row of overlays) for (const side of row.result.limbs) {
+      for (const row of overlays) if(!row.performed)for (const side of row.result.limbs) {
         const contact = arm(upper,row,side,row.target)
         if (contact) row.result.palm = contact
       }

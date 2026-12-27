@@ -67,6 +67,40 @@ try{
   assert.match(samples[1].label,/Levantando/)
   assert.match(samples[2].label,/Apoiado/)
   await framebufferCheckpoint(page,'recovery')
+  const preset='#body-editor-preset',version='#body-editor-version',phase='#body-editor-phase'
+  const seek=value=>page.locator(phase).evaluate((el,t)=>{
+    el.value=String(t)
+    el.dispatchEvent(new Event('input',{bubbles:true}))
+  },value)
+  await page.selectOption(preset,'social')
+  await page.click('#body-editor-a')
+  await seek(.68)
+  const at=await page.inputValue(phase)
+  await page.selectOption(version,'observed')
+  assert.equal((await doc()).style,'observed')
+  assert.equal(await page.inputValue(phase),at)
+  await page.screenshot({path:dir+'/social-tab.jpg',quality:90,type:'jpeg'})
+  await page.click('#body-editor-b')
+  assert.equal((await doc()).style,undefined)
+  await page.click('#body-editor-b')
+  assert.equal((await doc()).style,'observed')
+  await page.selectOption('#body-editor-model','woman')
+  await seek(.36)
+  assert.match(await page.textContent('#body-editor-support'),/Apoiado.*2 contatos/)
+  await page.selectOption('#body-editor-model','man')
+  for(const name of ['load','sport','posture','balance','force','impulse','recovery']){
+    await page.selectOption(preset,name)
+    assert.equal((await doc()).style,undefined)
+    await page.selectOption(version,'observed')
+    assert.equal((await doc()).style,'observed')
+    await seek(name==='recovery'?1.4/12:.33)
+    console.log(name,await page.textContent('#body-editor-support'))
+  }
+  for(const [t,re] of [[1.4,/Queda/],[4.42,/Repouso/],[5.2,/Levantando/],[7.8,/Apoiado/]]){
+    await seek(t/12)
+    assert.match(await page.textContent('#body-editor-support'),re)
+  }
+  await framebufferCheckpoint(page,'motion-study')
   await page.close()
   assert.deepEqual(errors,[])
 }finally{await browser.close()}

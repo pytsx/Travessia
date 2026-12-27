@@ -67,3 +67,22 @@ test('cancel before or after pickup cannot apply or undo a commit',()=>{
   for(const walk of [[[0,1,Infinity]],[[1,2,1],[1.5,3,2]],[[0,99,1]]])
     assert.throws(()=>previewRecipe({...examples.load,walk}))
 })
+
+test('motion study preserves support, grants and trajectories at each tick on both rigs',()=>{
+  for(const model of ['man','woman'])for(const key of ['load','force','balance','posture','sport']){
+    const a=run(examples[key],model,1/60)
+    const b=run({...examples[key],style:'observed'},model,1/30)
+    assert.deepEqual(a.commits,b.commits)
+    const authoritative=({error,pelvis,...rest})=>rest
+    assert.deepEqual(a.frames.map(authoritative),b.frames.map(authoritative))
+    if(key==='load'){
+      const carried=b.frames.filter(f=>f.held)
+      assert.ok(carried.length>150 && carried.every(f=>f.error<.015))
+    }
+    if(key==='sport'){
+      const range=frames=>Math.max(...frames.slice(45,150).map(f=>f.pelvis))-Math.min(...frames.slice(45,150).map(f=>f.pelvis))
+      assert.ok(range(b.frames)>.10)
+      assert.ok(b.frames[43].pelvis>a.frames[43].pelvis)
+    }
+  }
+})
