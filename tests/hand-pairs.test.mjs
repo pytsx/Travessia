@@ -129,3 +129,21 @@ test('native Studio poses keep separate fingers clear within each hand',async()=
     view.dispose()
   }
 })
+
+test('authored score • both mesh surfaces remain separated across cuts, fades and index overlay',async()=>{
+  const {compileHandSequence}=await import('@travessia/engine/hand-poses')
+  const {default:example}=await import('../engine/examples/hand-sequence.json',{with:{type:'json'}})
+  for(const model of ['man','woman']){
+    const {reset,bones,view,vertices,faces,clips}=nativeHands(model)
+    const plan=compileHandSequence({...example,model})
+    const body=plan.bind(bones,clips), arms=plan.bind(view.bones,clips)
+    for(let i=0;i<=plan.duration*60;i++){
+      reset()
+      body.sample(i/60)
+      arms.sample(i/60)
+      for(const fp of [false,true])
+        verifySurfaces(faces,vertices('l',fp),vertices('r',fp),[model,fp,i].join(' '))
+    }
+    view.dispose()
+  }
+})

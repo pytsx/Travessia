@@ -1,166 +1,351 @@
 import { actors } from '@travessia/engine/humans'
-import { createHandPerformance, handChannels } from '@travessia/engine/hand-poses'
+import { compileHandSequence, handChannels, handJointLimits, handSequenceRegistry } from '@travessia/engine/hand-poses'
+import { presentationControls } from '@travessia/engine/presentation-controls'
 import { handStage } from './hand-stage.js'
-import { score, codec, library, compatible, initial } from './hand-score.js'
 import { history } from './history.js'
+import { markup } from './hand-view.js'
+import { style } from './hand-style.js'
+import { round, timeline } from './hand-timeline.js'
+import { codec, digits, label, example, addClip, clipTitle, full, channels, catalogFor, groups, nextId } from './hand-document.js'
 
-const names = {
-  relaxed:'Repouso',palm:'Palma',grasp:'Segurar',point:'Apontar',fist:'Punho cerrado',
-  close:'Fechar',open:'Abrir',grab:'Agarrar',release:'Soltar',pinch:'Pinçar',
-  present:'Apresentar a mão',turn:'Girar o punho','palm-up':'Palma para cima','palm-down':'Palma para baixo',
-  'palms-apart':'Palmas afastadas','palms-approach':'Palmas próximas','raise-indices':'Estender indicadores',
-  'bring-together':'Aproximar','move-apart':'Afastar','join-palms':'Unir palmas',
-  'separate-palms':'Separar palmas','touch-indices':'Tocar pontas dos indicadores',
-  'cross-indices':'Cruzar indicadores',interlace:'Entrelaçar dedos',disentangle:'Soltar entrelaçamento',
-  'lift-woven-indices':'Elevar indicadores entrelaçados',
+const storageKey='travessia.hand-sequence.v1'
+const fields=['hand','priority','start','duration','speed','intensity','fadeIn','fadeOut','curve']
+const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+const jointTitle=ch=>ch==='wrist'?'Punho':digits[ch.split('-')[0]]+' · '+ch.at(-1)
+const key=doc=>doc.id+'@'+doc.revision
+function button(parent,text,click) {
+  const el=document.createElement('button')
+  el.textContent=text
+  el.onclick=click
+  parent.append(el)
+  return el
 }
-const digits={index:'indicador',middle:'médio',ring:'anelar',pinky:'mínimo',thumb:'polegar'}
-function label(id){
-  const stem=id.replace(/-[lr]$/,'')
-  const [verb,digit]=stem.split('-')
-  return (names[stem]??((verb==='extend'?'Esticar ':'Curvar ')+digits[digit]))+
-    (stem===id?'':id.endsWith('-l')?' · E':' · D')
-}
-function choices(el,ids,empty,format=label){
-  el.replaceChildren()
-  if(empty)el.add(new Option(empty,''))
-  for(const id of ids)el.add(new Option(format(id),id))
+function readLibrary(){
+  const store=handSequenceRegistry()
+  store.register(example)
+  const saved=JSON.parse(localStorage.getItem(storageKey)??'[]')
+  for(const doc of saved) store.register(doc)
+  return store
 }
 export async function handEditor(panel){
+  panel.innerHTML='<style>'+style+'</style>'+markup
   const ui=Object.fromEntries([...panel.querySelectorAll('[id]')].map(el=>[el.id.slice(5),el]))
+  const edits=history(example,codec)
   const data=await actors()
-  const edits=history(initial,codec)
-  let stage,model,plans,anchor,reference=false,playing=false,raf,time=0,last,cancelAt=null
-  let restart=true
-  const all=Object.keys(library.gestures).sort((a,b)=>label(a).localeCompare(label(b),'pt-BR'))
-  choices(ui.primary,all)
-  choices(ui.layer,all,'Nenhuma')
-  const pause=()=>{
-    playing=false
-    ui.play.textContent='Reproduzir'
-    cancelAnimationFrame(raf)
+  let stage, model, plan, frame, drawHead, world, first, anchor, doc, store
+  let savedSelection, selected='indicadores', reference=false, marker, joints, message=''
+  const transport=presentationControls(ui.transport,{
+    prefix:'hand',
+    render(state) {
+      frame=state
+      drawHead?.(state.progress)
+      draw()
+      if(state.cancelled) status('Cancelado')
+    },
+    onMarker({id}){status('Marco · '+id)},
+  })
+  const current=()=>doc.clips.find(c=>c.id===selected)
+  const time=()=>transport.elapsed*doc.speed
+  function status(text,error=false) {
+    ui.status.toggleAttribute('data-error',error)
+    ui.status.textContent=text
   }
   function draw(){
-    if(!stage||panel.hidden)return
-    const {world,first,focus}=plans
+    if(!stage || panel.hidden || !frame) return
     stage.render(()=>{
-      world.sample(time,{cancelAt})
-      first.sample(time,{cancelAt})
-    },{focus,detail:ui.detail.checked,angle:Number(ui.angle.value),lookDown:ui.tilt.checked})
-    ui.phase.value=String(Math.min(1,time/world.duration))
-    ui.clock.textContent=time.toFixed(2)+' / '+world.duration.toFixed(2)+' s'
-    ui.status.textContent=cancelAt!==null?'Cancelado':(reference?'Referência A':'Edição B')+
-      '  ·  '+label(plans.doc.primary)+'  ·  '+Math.round(Number(ui.phase.value)*100)+'%'
+      world?.sample(frame.elapsed,{cancelAt:frame.cancelAt})
+      first?.sample(frame.elapsed,{cancelAt:frame.cancelAt})
+    },{detail:ui.detail.checked,angle:Number(ui.angle.value),lookDown:true})
   }
-  function refresh(){
-    pause()
-    cancelAt=null
-    restart=true
-    const doc=reference?anchor:edits.document
-    const {catalog,config,focus}=score(doc)
-    if(model!==doc.model||!stage){
+  function seek(t) {
+    transport.seek(t/doc.speed)
+    status(reference?'Referência A':current()?clipTitle(current()):'Edição')
+  }
+  function refresh(at=time()){
+    if(panel.hidden)return
+    doc=reference?anchor:edits.document
+    if(!stage||model!==doc.model){
       stage?.dispose()
       model=doc.model
       stage=handStage(ui.screen,{body:data[model],clips:data.clips})
     }
-    const compile=bones=>createHandPerformance(bones,data.clips,catalog,config)
-    plans={world:compile(stage.world),first:compile(stage.first),focus,doc,config}
-    choices(ui.next,compatible(doc.primary),'Fim da sequência')
-    const layer=catalog.gestures[doc.layer]
-    const channels=handChannels.digits.filter(ch=>layer?.hands.every(s=>layer.mask[s].includes(ch)))
-    choices(ui.joint,channels,'Máscara do gesto',id=>digits[id.split('-')[0]]+' · '+id.at(-1))
-    for(const key of Object.keys(initial))ui[key].value=String(doc[key])
-    ui.transition.disabled=!doc.next
-    ui.joint.disabled=!channels.length
-    ui.start.disabled=ui.priority.disabled=!layer
-    ui.fields.disabled=reference
+    plan=doc.clips.length?compileHandSequence(doc):null
+    world=plan?.bind(stage.world,data.clips)
+    first=plan?.bind(stage.first,data.clips)
+    if(!current())selected=doc.clips.at(-1)?.id
+    for(const k of ['model','id','revision'])ui[k].value=doc[k]
+    ui.rate.value=doc.speed
+    ui.release.value=doc.cancel.release
     ui.undo.disabled=!edits.canUndo||reference
     ui.redo.disabled=!edits.canRedo||reference
-    ui.pin.disabled=reference
     ui.compare.disabled=!anchor
-    ui.compare.textContent=reference?'Ver edição B':'Ver referência A'
     ui.compare.setAttribute('aria-pressed',String(reference))
-    ui.info.textContent=Object.keys(catalog.gestures).length+' gestos  ·  v'+catalog.version
-    ui.marks.replaceChildren()
-    for(const m of plans.world.markers.filter(m=>['base','detail'].includes(m.track))){
-      const button=document.createElement('button')
-      button.textContent=(m.track==='base'?'Base':'Camada')+' · '+m.time.toFixed(2)+' s'
-      button.onclick=()=>{pause();cancelAt=null;restart=false;time=m.time;draw()}
-      ui.marks.append(button)
+    ui.compare.textContent=reference?'Voltar a B':'A / B'
+    for(const k of ['id','revision','model','rate','release','pin','addpose','new','register','save','mark'])
+      ui[k].disabled=reference||(!plan&&['pin','register','save','mark'].includes(k))
+    ui.transport.inert=!plan
+    ui.transport.style.opacity=plan?1:.4
+    ui.summary.textContent=doc.clips.length+' clipes · '+doc.markers.length+' marcos'
+    ui.warning.textContent=doc.clips.some(c=>c.gesture==='interlace')?
+      'Entrelaçamento parcial · sem colisão física':'Prévia visual · sem colisão física'
+    catalog()
+    inspect()
+    renderTimeline()
+    transport.load(plan??{duration:1},plan?at/doc.speed:0)
+    status(message||(reference?'Referência A':current()?clipTitle(current()):'Nova composição'))
+    message=''
+  }
+  function edit(command,at=time()){
+    if(reference)return
+    try {edits.edit(command)}
+    catch(error) {
+      refresh()
+      status(error.message.includes('overlapping')?'Conflito de juntas. Altere a prioridade.':
+        'Alteração inválida. Verifique os limites e as rampas.',true)
+      return false
     }
-    time=Number(ui.phase.value)*plans.world.duration
-    draw()
+    refresh(at)
+    return true
   }
-  function frame(now){
-    if(!playing)return
-    const end=cancelAt===null?plans.world.duration:cancelAt+.18
-    time=Math.min(end,time+Math.max(0,Math.min(.1,(now-last)/1000)))
-    last=now
-    draw()
-    if(time>=end)pause()
-    else raf=requestAnimationFrame(frame)
+  function choose(clip){
+    selected=clip.id
+    inspect()
+    renderTimeline()
+    seek(clip.start+.7*clip.duration/clip.speed)
   }
-  function play(){
-    last=performance.now()
-    playing=true
-    ui.play.textContent='Pausar'
-    raf=requestAnimationFrame(frame)
+  function update(id,field,value){
+    selected=id
+    edit(d=>{d.clips.find(c=>c.id===id)[field]=value})
   }
-  ui.play.onclick=()=>{
-    if(playing)return pause()
-    if(restart||time>=plans.world.duration||cancelAt!==null)time=0
-    restart=false
-    cancelAt=null
-    play()
+  function renderTimeline(){
+    drawHead=timeline(ui.timeline,{doc,zoom:+ui.zoom.value,title:clipTitle,channels:c=>channels(doc,c),
+      selected,select:choose,seek,readonly:reference,mark:openMarker,
+      move:(clip,field,value)=>update(clip.id,field,value)})
+    if(frame)drawHead(frame.progress)
   }
-  ui.cancel.onclick=()=>{pause();cancelAt=time;play()}
-  ui.phase.oninput=()=>{pause();cancelAt=null;restart=false;time=Number(ui.phase.value)*plans.world.duration;draw()}
-  ui.detail.onchange=draw
-  ui.tilt.onchange=draw
-  ui.angle.oninput=draw
+  function catalog(){
+    const scroll=ui.list.scrollTop
+    ui.list.replaceChildren()
+    let count=0
+    const term=normalize(ui.search.value)
+    for(const [group,items] of Object.entries(groups(doc))){
+      if(ui.category.value && ui.category.value!==group)continue
+      const matches=items.filter(c=>normalize(clipTitle(c)+' '+(c.gesture??c.pose)).includes(term))
+      if(!matches.length)continue
+      const title=document.createElement('h3')
+      title.textContent=group
+      ui.list.append(title)
+      for(const source of matches){
+        count++
+        const btn=button(ui.list,clipTitle(source),()=>{
+          const at=round(time())
+          edit(d=>{selected=addClip(d,source,at).id},at+.95)
+        })
+        btn.disabled=reference
+        btn.dataset.source=source.gesture??source.pose
+        const side=document.createElement('small')
+        side.textContent=source.gesture?.endsWith('-r')?'D':source.gesture?.endsWith('-l')?'E':'E + D'
+        btn.append(side)
+        btn.title='Inserir no cursor · '+btn.dataset.source
+      }
+    }
+    ui.count.textContent=count+' gestos'
+    if(!count)ui.list.textContent='Nenhum gesto encontrado.'
+    ui.list.scrollTop=scroll
+  }
+  function inspect(){
+    const clip=current()
+    ui.help.hidden=!!clip
+    ui.fields.hidden=!clip
+    ui.fields.disabled=reference
+    ui.remove.disabled=!clip||reference
+    if(!clip)return
+    ui.title.textContent=clipTitle(clip)
+    for(const k of fields)ui[k].value=clip[k]
+    ui.weight.value=Math.round(100*clip.intensity)+'%'
+    const allowed=full(doc,clip),active=channels(doc,clip)
+    ui.mask.replaceChildren()
+    for(const [digit,name] of Object.entries({...digits,wrist:'punho'})){
+      const members=allowed.filter(ch=>ch.split('-')[0]===digit)
+      if(!members.length)continue
+      const row=document.createElement('div')
+      ui.mask.append(row)
+      function toggle(keys,text){
+        const on=keys.every(k=>active.includes(k))
+        const value=on?active.filter(ch=>!keys.includes(ch)):[...new Set([...active,...keys])]
+        const b=button(row,text,()=>update(clip.id,'mask',value))
+        b.setAttribute('aria-pressed',String(on))
+        b.setAttribute('aria-label',keys.length===1?jointTitle(keys[0]):name)
+        b.disabled=!value.length
+        b.dataset.mask=keys.length>1?digit:keys[0]
+      }
+      toggle(members,name)
+      if(members.length>1) for(const ch of members)toggle([ch],ch.at(-1))
+    }
+  }
+  for(const k of fields)ui[k].onchange=()=>update(selected,k,ui[k].type==='select-one'?ui[k].value:ui[k].valueAsNumber)
+  ui.intensity.oninput=()=>{ui.weight.value=Math.round(100*ui.intensity.value)+'%'}
+  ui.all.onclick=()=>edit(d=>{delete d.clips.find(c=>c.id===selected).mask})
+  ui.remove.onclick=()=>edit(d=>{
+    d.clips=d.clips.filter(c=>c.id!==selected)
+    if(!d.clips.length)d.markers=[]
+  })
+  for(const k of ['id','model','revision'])ui[k].onchange=()=>edit(d=>{d[k]=k==='revision'?+ui[k].value:ui[k].value})
+  ui.rate.onchange=()=>edit(d=>{d.speed=+ui.rate.value})
+  ui.release.onchange=()=>edit(d=>{d.cancel.release=+ui.release.value})
+  ui.angle.oninput=ui.detail.onchange=draw
+  ui.zoom.oninput=renderTimeline
+  ui.search.oninput=ui.category.onchange=()=>{ui.list.scrollTop=0;catalog()}
   ui.undo.onclick=()=>{edits.undo();refresh()}
   ui.redo.onclick=()=>{edits.redo();refresh()}
-  ui.pin.onclick=()=>{anchor=edits.document;ui.compare.disabled=false;ui.status.textContent='Referência A guardada'}
-  ui.compare.onclick=()=>{reference=!reference;refresh()}
-  for(const key of Object.keys(initial))ui[key].onchange=()=>{
-    if(!ui[key].checkValidity()){refresh();return}
-    edits.edit(doc=>{
-      doc[key]=typeof initial[key]==='number'?Number(ui[key].value):ui[key].value
-      if(key==='primary'&&!compatible(doc.primary).includes(doc.next))doc.next=''
-      if(key==='layer')doc.joint=''
-    })
+  ui.new.onclick=()=>edit(d=>Object.assign(d,{...example,model:d.model,id:'minha-sequencia',clips:[],markers:[],poses:{}}),0)
+  ui.pin.onclick=()=>{anchor=doc;ui.compare.disabled=false;status('Referência A fixada')}
+  ui.compare.onclick=()=>{
+    if(reference)selected=savedSelection
+    else savedSelection=selected
+    reference=!reference
     refresh()
   }
+  function openMarker(m) {
+    transport.pause()
+    marker=m
+    ui.markerId.setCustomValidity('')
+    ui.markerId.value=m?.id??nextId('marco',doc.markers)
+    ui.at.value=m?.at??Math.min(plan.duration*doc.speed,round(time()))
+    ui.at.max=plan.duration*doc.speed
+    ui.delete.hidden=!m
+    ui.markerDialog.showModal()
+  }
+  ui.mark.onclick=()=>openMarker()
+  ui.close.onclick=()=>ui.markerDialog.close()
+  ui.delete.onclick=()=>{
+    edit(d=>{d.markers=d.markers.filter(m=>m.id!==marker.id)})
+    ui.markerDialog.close()
+  }
+  ui.markerForm.onsubmit=e=>{
+    e.preventDefault()
+    const value={id:ui.markerId.value,at:ui.at.valueAsNumber}
+    if(edit(d=>{
+      if(marker) d.markers[d.markers.findIndex(m=>m.id===marker.id)]=value
+      else d.markers.push(value)
+    },value.at))ui.markerDialog.close()
+    else {ui.markerId.setCustomValidity('Confira o identificador e a posição.');ui.markerId.reportValidity()}
+  }
+  ui.markerId.oninput=ui.at.oninput=()=>ui.markerId.setCustomValidity('')
+  const axes={flex:'Flexão',roll:'Rotação',spread:'Abertura'}
+  for(const ch of handChannels.digits)ui.joint.add(new Option(jointTitle(ch),ch))
+  function adjustment(){
+    ui.adjust.replaceChildren()
+    const joint=ui.joint.value
+    for(const [axis,max] of Object.entries(handJointLimits(joint))){
+      const row=document.createElement('label'),input=document.createElement('input')
+      const output=document.createElement('output')
+      input.type='range'
+      input.min=-max
+      input.max=max
+      input.step=.005
+      input.value=joints[joint]?.[axis]??0
+      output.value=(+input.value).toFixed(3)
+      input.disabled=!max
+      input.id='hand-'+axis
+      input.oninput=()=>{
+        const values=joints[joint]??={}
+        values[axis]=input.valueAsNumber
+        output.value=values[axis].toFixed(3)
+        ui.poseId.setCustomValidity('')
+      }
+      row.append(axes[axis],input,output)
+      ui.adjust.append(row)
+    }
+  }
+  ui.addpose.onclick=()=>{
+    transport.pause()
+    joints={}
+    ui.poseId.setCustomValidity('')
+    ui.poseId.value=nextId('pose',Object.keys(doc.poses).map(id=>({id})))
+    ui.base.replaceChildren()
+    for(const key of Object.keys(catalogFor(doc).poses))
+      ui.base.add(new Option(({flat:'Plana',tip:'Ponta',woven:'Trama',lifted:'Elevada',grip:'Preensão'})[key]??label(key),key))
+    ui.joint.value='index-1'
+    adjustment()
+    ui.poseDialog.showModal()
+  }
+  ui.poseId.oninput=ui.base.onchange=()=>ui.poseId.setCustomValidity('')
+  ui.joint.onchange=adjustment
+  ui.back.onclick=()=>ui.poseDialog.close()
+  ui.poseForm.onsubmit=e=>{
+    e.preventDefault()
+    const id=ui.poseId.value
+    if(Object.hasOwn(doc.poses,id)||!edit(d=>{d.poses[id]={base:ui.base.value,joints}})){
+      ui.poseId.setCustomValidity('Verifique o nome e os limites das articulações.')
+      ui.poseId.reportValidity()
+      return
+    }
+    ui.poseDialog.close()
+    ui.category.value='Minhas poses'
+    ui.search.value=''
+    catalog()
+  }
+  function libraryList(){
+    ui.library.replaceChildren(new Option('Composições…',''))
+    for(const item of store.list())ui.library.add(new Option(item.id+' · v'+item.revision,key(item)))
+  }
+  try{store=readLibrary()}catch{store=handSequenceRegistry();store.register(example)}
+  libraryList()
+  ui.register.onclick=()=>{
+    try {
+      const updated=readLibrary()
+      updated.register(doc)
+      localStorage.setItem(storageKey,JSON.stringify(updated.list().slice(1)))
+      store=updated
+      libraryList()
+      status('Registrada · '+key(doc))
+    } catch {
+      status(store.get(doc.id,doc.revision)?'Versão existente. Aumente a revisão.':'Registro indisponível. Salve o JSON.',true)
+    }
+  }
+  function open(value){
+    const loaded=codec.load(value)
+    reference=false
+    selected=loaded.clips[0].id
+    edit(d=>Object.assign(d,loaded),0)
+  }
+  ui.library.onchange=()=>{
+    const chosen=store.list().find(s=>key(s)===ui.library.value)
+    ui.library.value=''
+    if(chosen)open(chosen)
+  }
   ui.save.onclick=()=>{
-    const json=JSON.stringify({version:library.version,editor:plans.doc,performance:plans.config},null,2)
     const a=document.createElement('a')
-    a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}))
-    a.download='travessia-gestos.json'
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)+'\n'],{type:'application/json'}))
+    a.download=doc.id+'-v'+doc.revision+'.json'
     a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),1000)
   }
   ui.open.onclick=()=>ui.file.click()
   ui.file.onchange=async()=>{
-    const file=ui.file.files[0]
+    const [file]=ui.file.files
     ui.file.value=''
     if(!file)return
-    try{
-      if(file.size>65536)throw Error()
-      const payload=JSON.parse(await file.text())
-      if(payload.version!==library.version)throw Error()
-      const doc=codec.load(payload.editor)
-      edits.edit(state=>Object.assign(state,doc))
-      reference=false
-      if(!panel.hidden)refresh()
-    }catch{ui.status.textContent='Arquivo incompatível. A edição foi preservada.'}
+    try {
+      if(file.size>256*1024)throw RangeError()
+      const value=JSON.parse(await file.text())
+      if(!panel.hidden) open(value)
+    }catch{status('Arquivo incompatível. A edição foi preservada.',true)}
+  }
+  panel.onkeydown=e=>{
+    if(panel.querySelector('dialog[open]'))return
+    if(e.key==='Escape')transport.cancel()
+    if(e.target.matches('input,select'))return
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
+      e.preventDefault()
+      ;(e.shiftKey?ui.redo:ui.undo).click()
+    }
+    if(e.key==='Delete')ui.remove.click()
   }
   window.addEventListener('resize',draw)
-  window.addEventListener('blur',pause)
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
-  panel.onkeydown=e=>{if(e.key==='Escape')pause()}
   return visible=>{
-    pause()
-    if(visible)refresh()
-    else {stage?.dispose();stage=null}
+    if(visible)refresh(doc?time():5.38)
+    else {transport.stop();stage?.dispose();stage=null}
   }
 }
