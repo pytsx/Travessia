@@ -19,3 +19,17 @@ test('a missing, duplicate, or out-of-order stage cannot pass the fixture',async
  const wrong=createRankFrameReceipts('ice',names),pending=wrong.waitForStage(names[0]);wrong.observe('rank-preview-stage:ice:02-formation:2.2');await assert.rejects(pending,/unexpected rank preview stage/)
  const duplicate=createRankFrameReceipts('ice',names);duplicate.observe('rank-preview-stage:ice:01-lift:0.24');duplicate.observe('rank-preview-stage:ice:01-lift:0.25');await assert.rejects(duplicate.waitForStage(names[1]),/unexpected rank preview stage/)
 })
+
+test('late rendered stages after the original deadline remain diagnostic and cannot falsely pass',async()=>{
+ const r=createRankFrameReceipts('fire',names,{timeoutMs:5})
+ await assert.rejects(r.waitForStage(names[0]),/stalled before 01-lift/)
+ for(const name of names){r.observe('rank-preview-stage:fire:'+name+':0');r.recordWrite(name)}
+ assert.throws(()=>r.assertWritten(names),/stalled before 01-lift/)
+ await assert.rejects(r.waitForStage(names[1]),/stalled before 01-lift/)
+ const d=r.diagnostics()
+ assert.equal(d.id,'fire');assert.equal(d.timeoutMs,5)
+ assert.deepEqual(d.seen,names);assert.deepEqual(d.written,names)
+ assert.deepEqual(d.timings.slice(0,3).map(t=>t.event),['wait-start','timeout-dispatch','marker-delivery'])
+ assert.ok(d.timings.every((t,i,a)=>i===0||t.ms>=a[i-1].ms),'monotonic diagnostic clock')
+ assert.match(d.failure,/stalled before 01-lift/)
+})
