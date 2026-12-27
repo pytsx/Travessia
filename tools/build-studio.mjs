@@ -24,6 +24,7 @@ for (const file of Object.keys(metafile.inputs)) {
     !['studio/', 'engine/src/', 'engine/assets/'].some((dir) => file.startsWith(dir)) &&
     !file.startsWith('node_modules/three/') &&
     !file.startsWith('node_modules/@dimforge/rapier3d-compat/') &&
+    !/^node_modules\/@recast-navigation\/(core|generators|wasm)\/dist\//.test(file) &&
     !/^node_modules\/\.pnpm\/three@[^/]+\/node_modules\/three\//.test(file) &&
     ![
       'games/titanic/game.js',
@@ -60,6 +61,7 @@ const licenses = [
   'engine/licenses/Meshoptimizer.txt',
   'engine/licenses/Vegetation-PolyHaven.txt',
   'engine/licenses/Rapier.txt',
+  'engine/licenses/RecastNavigation.txt',
   'engine/licenses/PolyHaven-Terrain.txt',
 ].map(path => readFileSync(path, 'utf8')).join('\n\n')
 const licenseNotice = '<script type="text/plain" id="studio-dependency-licenses">' +

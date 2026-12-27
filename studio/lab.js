@@ -1,3 +1,4 @@
+import { mountNavigationPanel } from './navigation-panel-ui.js'
 import { actorOutfit, studioActorOutfits } from './wardrobe-catalog.js'
 import { environmentValues } from './environment.js'
 import { createReleaseLatch } from '@travessia/engine'
@@ -75,7 +76,26 @@ export async function laboratory(published) {
     leave: leavePlayer,
     camera: () => view.turnCamera(),
   })
+  const navigation=mountNavigationPanel($('nav-mount'),{
+    document:()=>edits.document,
+    edit:fn=>change(fn),
+    ports:()=>{
+      const current=sim
+      return {field,entities:doc.entities,colliders:current.colliders(),clearSegment:current.clearSegment}
+    },
+    observe:()=>({time,self:doc.navigation.start,target:doc.navigation.end}),
+    show:view.navigation.show,clear:view.navigation.clear,
+    canEdit:()=>active&&!busy&&!posePreview.blocked&&!player.body&&!transforming&&!pending,
+    canCalculate:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming,
+    onReport:(route,memory,state)=>{
+      const output=$('player-navigation')
+      output.value=route+' · '+memory
+      output.dataset.state=state
+    }
+  })
+  let nextNavObservation=0
   function leavePlayer() {
+    navigation.invalidate();$('player-navigation').hidden=true
     transition?.dispose();transition=undefined
     $('player-transition').hidden=true
     delete $('player-transition').dataset.state
@@ -115,6 +135,12 @@ export async function laboratory(published) {
         await transition.start(player.body.z,player.body)
         if(!active||!player.body)return
         $('player-transition').hidden=false
+      }
+      if(doc.navigation){
+        await navigation.calculate()
+        if(!active||!player.body)return
+        $('player-navigation').hidden=false
+        nextNavObservation=time
       }
       setRunning(true)
       $('tools').hidden = true
@@ -161,6 +187,7 @@ export async function laboratory(published) {
     busy = value
     if (busy) view.cancelTransform()
     syncTransform()
+    if (busy) navigation.invalidate()
     if(busy&&posePreview.blocked)endPosePreview(true)
   }
   function inspect() {
@@ -214,6 +241,7 @@ export async function laboratory(published) {
     $('water-fields').disabled=!doc.water
     for(const key of Object.keys(defaultBasin))$('water-'+key).value=(doc.water??defaultBasin)[key]
     view.select(selected)
+    navigation.sync()
     syncTransform()
   }
   function metrics() {
@@ -248,6 +276,7 @@ export async function laboratory(published) {
     view.cancelTransform()
     if (player.body) leavePlayer()
     view.vfx?.stop()
+    navigation.invalidate()
     doc = edits.document
     const terrain = makeWorld(doc)
     field = terrain.field
@@ -327,6 +356,10 @@ export async function laboratory(published) {
     if(transition&&player.body)transition.update(player.body.z,player.body)
     sim.step(dt)
     time=next
+    if(player.body&&navigation.ready&&time>=nextNavObservation){
+      nextNavObservation=time+.125
+      navigation.observe()
+    }
   }
   function tick(now) {
     const elapsed = Math.min(0.1, (now - (last ?? now)) / 1000)
@@ -665,6 +698,7 @@ export async function laboratory(published) {
       delete draft.movementProfile
       delete draft.environment
       delete draft.water
+      delete draft.navigation
       Object.assign(draft, world)
     })
     for (const asset of incoming.values()) assets.set(asset.id, asset)
@@ -797,6 +831,7 @@ export async function laboratory(published) {
     } else {
       if(posePreview.blocked)endPosePreview(true)
       view.cancelTransform()
+      navigation.invalidate()
       if (player.body) leavePlayer()
       view.vfx?.stop()
       cancelAnimationFrame(frame)

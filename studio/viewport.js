@@ -1,3 +1,4 @@
+import { navigationOverlay } from './navigation-overlay.js'
 import {setStudioVisibility} from './scene-transition.js'
 import { actorOutfit, studioActorArchetype } from './wardrobe-catalog.js'
 import { applyStudioOutfit } from './wardrobe.js'
@@ -45,6 +46,12 @@ export function viewport(canvas, assets, onTransform = {}) {
   const { gl, cam } = display
   const scene = new T.Scene()
   scene.background = new T.Color(0x172733)
+  const navigation=navigationOverlay(scene)
+  if(typeof __TEST__!=='undefined'&&__TEST__)Object.defineProperty(canvas,'__studioNavigationTest',{value:()=>{
+    const group=scene.getObjectByName('StudioNavigationDiagnostic')
+    const line=group?.getObjectByName('DetourRoute')
+    return {objects:group?.children.length??0,points:line?.geometry.attributes.position.count??0,gl:gl.getContext().getError()}
+  }})
   configureSceneAtmosphere(scene,studioSpec.visuals.fog)
   const orbit = new OrbitControls(cam, canvas)
   const gizmo = new TransformControls(cam, canvas)
@@ -395,7 +402,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       transformEnabled = enabled
       configureGizmo()
     },
-    vfx,
+    vfx,navigation,
     transformGesture: () => gesture || !!drag,
     cancelTransform,
     beginPlayer(field, model = 'man') {

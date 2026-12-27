@@ -1,3 +1,4 @@
+import { validateNavigationProbe } from './navigation.js'
 import { studioActorOutfits } from './wardrobe-catalog.js'
 import { combatEffects, defineGame, generateWorld, shallowBasin } from '@travessia/engine'
 import { validateEnvironment, environmentValues, studioClimate } from './environment.js'
@@ -80,6 +81,7 @@ function validateBasinDocument(doc){
 const number = (n, min, max) => typeof n === 'number' && n >= min && n <= max
 export function validate(doc) {
   validateEnvironment(doc?.environment)
+  if(doc?.navigation!==undefined)validateNavigationProbe(doc.navigation,extent)
   validateBasinDocument(doc??{})
   if (
     doc?.version !== 1 ||
@@ -235,6 +237,7 @@ export function simulate(doc, { field, foundations }, assets) {
   }
   return {
     shots, impacts, positions,
+    clearSegment:physics.clearSegment,
     colliders() {
       live()
       return [...bodies.values()].filter(({ entity }) => entity.solid).map(item => {
