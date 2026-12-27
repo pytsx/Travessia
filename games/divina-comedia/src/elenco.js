@@ -97,7 +97,8 @@ export class Cast {
     const group = new T.Group()
     const pose = { ...m }
     const game = this.game
-    const run = model(group, this.art, pose, { get i(){return game.field.i}, get time(){return game.time}, height:(x,z)=>game.field.height(x,z) })
+    const run = model(group, this.art, pose, { get i(){return game.field.i}, get time(){return game.time},
+      get surfaces(){return game.character?.surfaces}, height:(x,z)=>game.field.height(x,z) })
     // Bind common rigid accessories across the entire cast, including new arrivals.
     const parts = []
     group.traverse((o) => {

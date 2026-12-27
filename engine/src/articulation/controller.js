@@ -1,0 +1,127 @@
+import { createBodySupport } from './support.js'
+import { createArticulatedContacts, humanoidContactProfile } from '../articulated-contacts.js'
+import { humanoidBody } from './recipe.js'
+
+// Bind the existing skinned actor, including its shared contact calibration.
+// Only use this adapter when the native presentation does not already own it.
+export function bindHumanoidBody(rig,surfaces,physics) {
+  let mesh
+  rig.root.traverse(o=>{
+    if(o.isSkinnedMesh && o.skeleton===rig.skeleton &&
+      (!mesh || o.geometry.attributes.position.count>mesh.geometry.attributes.position.count))mesh=o
+  })
+  if(!mesh)throw TypeError('Missing body mesh')
+  const contacts=createArticulatedContacts({rig,mesh})
+  const recipe=humanoidBody(rig,{mesh,contacts:{...humanoidContactProfile,segments:contacts.shapes}})
+  return createArticulatedBody({rig,recipe,surfaces,physics,contacts})
+}
+
+// One fixed-tick pose owner. A host samples the existing motion composer
+// through sampleIntent, then advances its shared rigidWorld exactly once.
+// Two reusable pose buffers keep sampling and display independent.
+function poseBuffer(rig) {
+  const rows=[rig.root,...rig.skeleton.bones].map(b=>({
+    b,p:b.position.clone(),q:b.quaternion.clone(),scale:b.scale.clone(),
+  }))
+  return {
+    capture(){
+      for(const {b,p,q,scale} of rows){p.copy(b.position);q.copy(b.quaternion);scale.copy(b.scale)}
+    },
+    apply(weight=1){
+      for(const {b,p,q,scale} of rows) {
+        b.position.lerp(p,weight)
+        b.quaternion.slerp(q,weight)
+        b.scale.lerp(scale,weight)
+      }
+      rig.root.updateWorldMatrix(true,true)
+    },
+  }
+}
+
+export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,skinClearance}) {
+  const config=structuredClone(recipe)
+  const support=createBodySupport({rig,recipe:config,surfaces,contacts,skinClearance})
+  const source=poseBuffer(rig), physical=poseBuffer(rig)
+  let lease=null, blend=0, frame=null, sampled=false, disposed=false
+  function reset(){
+    if(sampled)source.apply()
+    sampled=false
+    lease?.dispose()
+    lease=null
+    support.reset()
+    blend=0
+    frame=null
+  }
+  function sample(sampleIntent, options={}) {
+    if(disposed)throw Error('Disposed articulated body')
+    if(typeof sampleIntent!=='function')throw TypeError('Expected intent sampler')
+    if(options.locked) {
+      reset()
+      sampleIntent()
+      return null
+    }
+    if(lease){
+      lease.setDistance(options.distance??0)
+      physical.capture()
+    }
+    if(sampled)source.apply()
+    const loads=sampleIntent()
+    source.capture()
+    sampled=true
+    if(lease) {
+      if(lease.frame?.state==='controlled' && lease.frame.displacement.length()<.14 && lease.handoff()){
+        lease=null
+        blend=1
+      } else {
+        lease.intent(rig)
+        physical.apply()
+        return lease.frame
+      }
+    }
+    if(blend>0) {
+      physical.apply(blend)
+      blend=Math.max(0,blend-(options.dt??1/60)/.28)
+    }
+    frame=support.sample({...options,loads:options.loads??loads})
+    return frame
+  }
+  function impact(segment,impulse,point) {
+    if(disposed || !physics || !sampled || (!lease && !frame?.contacts.some(p=>p.planted)))return false
+    if(lease)lease.impact(segment,impulse,point)
+    else {
+      const next=physics.attachBody({rig,recipe:config,id})
+      try{next.impact(segment,impulse,point)}catch(e){next.dispose();throw e}
+      lease=next
+    }
+    return true
+  }
+  // The host owns the authority transfer. Accept only a confirmed KCC
+  // move and preserve the physical root in world space across the reparent.
+  function handoff(adopt){
+    if(!lease || lease.frame?.state!=='controlled'||typeof adopt!=='function')return false
+    const root=rig.bones[config.root]
+    const at=root.getWorldPosition(root.position.clone())
+    const rotation=root.getWorldQuaternion(root.quaternion.clone())
+    if(adopt(lease.frame.displacement.clone())!==true)return false
+    root.position.copy(root.parent.worldToLocal(at))
+    root.quaternion.copy(root.parent.getWorldQuaternion(rotation.clone()).invert().multiply(rotation))
+    physical.capture()
+    lease.handoff()
+    lease=null
+    blend=1
+    support.reset()
+    return true
+  }
+  function recover(allowed){
+    return lease?.recover(allowed)??false
+  }
+  return {id,sample,impact,recover,handoff,reset,
+    sectors:bounds=>lease?.sectors(bounds)??[],
+    rebase(delta){
+      if(lease)lease.rebase(delta)
+      // KCC anchors are collider-local. The host moves the rig parent,
+      // terrain and authority together and resamples static support.
+      frame=null
+    },get dynamic(){return !!lease},get frame(){return lease?.frame??frame},
+    dispose(){if(!disposed){reset();disposed=true}}}
+}

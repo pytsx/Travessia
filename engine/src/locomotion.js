@@ -128,8 +128,8 @@ export function limbSolver() {
       // Full extension is singular. Preserve a small bend under load.
       const desired = clamp(
         Math.acos(clamp((d * d - upper * upper - lower * lower) / (2 * upper * lower), -1, 1)),
-        0.06,
-        2.42,
+        jointState.minBend ?? 0.06,
+        jointState.maxBend ?? 2.42,
       )
       const last = jointState.flexion ?? desired
       const bend = (jointState.flexion = clamp(desired, last - 22 * dt, last + 22 * dt))
@@ -145,6 +145,14 @@ export function limbSolver() {
       const front = a.copy(forward).projectOnPlane(axis).normalize()
       const depth = pole.dot(front)
       if (depth < 0.045 * upper) pole.addScaledVector(front, 0.045 * upper - depth)
+      // Only the articulated profile supplies an anatomical plane. Preserve
+      // the sampled direction within its cone, even near full extension.
+      if (jointState?.plane != null && front.lengthSq() > .99) {
+        const longitudinal = pole.dot(front)
+        pole.addScaledVector(front, -longitudinal)
+          .clampLength(0, longitudinal * Math.tan(jointState.plane))
+          .addScaledVector(front, longitudinal)
+      }
     }
     if (pole.lengthSq() < 1e-8)
       pole

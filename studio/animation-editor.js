@@ -1,3 +1,4 @@
+import {physicalFields,physicalSummary,physicalInspector,fitAnatomy} from './body-inspector.js'
 import {actors} from '@travessia/engine/humans'
 import {prepareCharacters} from '@travessia/engine/character-controller'
 import {bodyCatalog} from '@travessia/engine/body-catalog'
@@ -29,11 +30,12 @@ export function animationEditor(type,dock,project,builtGame){
   <div class="hs-bar"><strong>${body?'Corpo inteiro':'Expressões'}</strong><button data-control="new">Nova</button><button data-control="undo">↶</button><button data-control="redo">↷</button><label>Nome no projeto <input data-control="key" maxlength="48"></label><button data-control="store">Salvar no projeto</button><button data-control="open">Importar</button><input type="file" accept=".json" data-control="file" hidden><button data-control="save">Salvar JSON</button><button data-control="return">Voltar à cena</button></div>
   <div class="hs-work"><aside class="hs-shelf"><div class="hs-row"><h2>Catálogo</h2><span data-control="count"></span></div><input data-control="search" type="search" placeholder="Buscar ${body?'ação':'expressão'}…"><div data-control="catalog" class="channel-list"></div></aside>
   <div class="hs-center"><div class="hs-row hs-tools"><select data-control="model"><option value="man">Rig masculino</option><option value="woman">Rig feminino</option></select><button data-control="a">Fixar A</button><button data-control="b">A / B</button><span class="hs-spacer"></span>${body?'<label>Ensaio <select data-control="preset"></select></label>':'<label>Ângulo <input data-control="angle" type="range" min="-65" max="65" value="0"></label>'}</div><div id="${type}-screen" class="channel-screen"><canvas></canvas></div>${body?'<div class="hs-views"><span>1ª pessoa</span><span>3ª pessoa</span></div>':''}<div class="hs-row hs-note"><output data-control="status" role="status"></output><small data-control="support"></small></div></div>
-  <aside class="channel-inspector"><div class="hs-row"><h2>Propriedades</h2><button data-control="remove">Excluir</button></div><strong data-control="title"></strong><div data-control="fields" class="hs-grid"></div><div data-control="extra"></div><details><summary>JSON avançado</summary><textarea data-control="json" rows="10"></textarea><button data-control="apply">Aplicar JSON</button></details></aside></div>
+  <aside class="channel-inspector"><div class="hs-row"><h2>Propriedades</h2><button data-control="remove">Excluir</button></div><strong data-control="title"></strong><div data-control="fields" class="hs-grid"></div><div data-control="extra"></div>${body?physicalFields:""}<details><summary>JSON avançado</summary><textarea data-control="json" rows="10"></textarea><button data-control="apply">Aplicar JSON</button></details></aside></div>
   <div class="hs-bottom"><div data-control="transport" class="hs-row"></div><div class="hs-row hs-options"><h2>Linha do tempo</h2><span data-control="summary"></span><span class="hs-spacer"></span><label>Zoom <input data-control="zoom" type="range" min="1" max="4" step=".25" value="1"></label></div><div id="${type}-timeline" class="channel-timeline"></div></div>`
   const ui=Object.fromEntries([...root.querySelectorAll('[data-control]')].map(el=>[el.dataset.control,el]))
   const screen=root.querySelector('#'+type+'-screen'),ruler=root.querySelector('#'+type+'-timeline')
   for(const [key,node] of Object.entries(ui))node.id=type+'-editor-'+key
+  const inspectBody=body&&physicalInspector(root.querySelector('#body-physical'),change=>edit(change))
   dock.mount(root,type)
   const drafts=new Map();let id,edits,baseline,index=0,reference,compare=false,stage,model,last=0,drawHead,plan,frame,visible=false,generation=0,library,voice
   const source=()=>body?examples.social:initialFace()
@@ -45,7 +47,7 @@ export function animationEditor(type,dock,project,builtGame){
   function makeStage(){
     if(!library)return
     closeStage();model=ui.model.value
-    if(body){const native=bodyStage(screen.querySelector('canvas'),library);stage={reset(){native.reset(plan,model,false);last=0},sample(t){if(t<last){native.reset(plan,model,false);last=0}native.advance(t-last);last=t;const row=native.render();ui.support.textContent=row.rows?.map(r=>r.action+(r.fallback?' · '+r.fallback:'')).join(' / ')||'Repouso'},dispose:()=>native.dispose()}}
+    if(body){const native=bodyStage(screen.querySelector('canvas'),library);stage={anatomy:native.anatomy,reset(){native.reset(plan,model,false);last=0},sample(t){if(t<last){native.reset(plan,model,false);last=0}native.advance(t-last);last=t;const row=native.render();ui.support.textContent=physicalSummary(row.articulation)||row.rows?.map(r=>r.action+(r.fallback?' · '+r.fallback:'')).join(' / ')||'Repouso'},dispose:()=>native.dispose()}}
     else{const display=new Display(screen.querySelector('canvas'),{fov:27,near:.01,far:4}),native=portrait(display,library,model,true,()=>Number(ui.angle.value));let sampler
       stage={reset(){sampler?.reset();sampler=faceScoreSampler(native.face,plan);last=0},sample(t){sampler.sample(t,{speech:voice?.sample(),reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches});native.render();ui.support.textContent='Olhos e sobrancelhas rígidas · mandíbula aproximada, sem articulação de lábios'},dispose(){native.dispose();display.dispose()}}}
     stage.reset()
@@ -56,11 +58,20 @@ export function animationEditor(type,dock,project,builtGame){
     doc=read();plan=body?previewRecipe(doc):facialScore(doc);ui.json.value=JSON.stringify(doc,null,2)
     index=Math.max(0,Math.min(index,clips().length-1));ui.undo.disabled=compare||!edits.canUndo;ui.redo.disabled=compare||!edits.canRedo;ui.b.disabled=!reference;ui.b.setAttribute('aria-pressed',String(compare));ui.remove.disabled=compare||clips().length<=1
     for(const key of ['new','store','open','apply','save'])ui[key].disabled=compare
+    if(body){
+      inspectBody(plan,compare)
+      if(plan.impulse){
+        ui.store.disabled=true
+        status('Ensaio físico · Salvar JSON exporta o corpo e o impulso')
+      }else if(ui.status.textContent.startsWith('Ensaio físico'))status('')
+    }
     ui.summary.textContent=clips().length+' clipes';catalog();inspect();renderTimeline()
     if(stage)stage.reset();clock.load({duration:body?plan.recipe.duration:plan.duration},at)
     if(id)dock.change(id,{dirty:JSON.stringify(edits.document)!==baseline})
   }
-  function edit(fn,at=clock.elapsed){if(compare)return;try{edits.edit(d=>{normalize(d);fn(d)});refresh(at)}catch(e){status(e.message,true)}}
+  function edit(fn,at=clock.elapsed){if(compare)return;try{edits.edit(d=>{normalize(d);fn(d)
+      if(body && d.impulse)Object.assign(d,fitAnatomy(stage,model,d,previewRecipe(d)))
+    });refresh(at)}catch(e){status(e.message,true)}}
   function catalog(){ui.catalog.replaceChildren();const term=safeName(ui.search.value);let count=0;for(const [key,label] of Object.entries(names)){
     if(!safeName(label+' '+key).includes(term))continue
     const b=make(ui.catalog,'button','＋ '+label);b.dataset.source=key;b.disabled=compare;b.onclick=()=>edit(d=>{const at=round(clock.elapsed);if(body){const def=bodyCatalog.actions[key],step={action:key,at,duration:def.duration,intensity:def.intensity,transition:def.transition,priority:Math.max(-1,...d.steps.map(x=>x.priority??0))+1,side:'r'};if(def.target==='required')step.target=def.ik==='seat'?'seat':'case';d.steps.push(step);index=d.steps.length-1}else{d.cues.push({at,layer:faceLayer(key)});index=d.cues.length-1}},clock.elapsed);count++
@@ -72,10 +83,14 @@ export function animationEditor(type,dock,project,builtGame){
   }
   function renderTimeline(){const d={clips:clips(),markers:[]};drawHead=timeline(ruler,{doc:d,zoom:+ui.zoom.value,title:c=>names[c.action],selected:String(index),select:c=>{index=+c.id;inspect();renderTimeline();clock.seek(c.start+c.duration*.5)},seek:t=>clock.seek(t),move:(c,key,value)=>{index=+c.id;update(key,value)},readonly:compare,lanes:{names:{[type]:body?'Corpo':'Rosto'},keys:()=>[type]}});const head=ruler.querySelector('#hand-head');if(head)head.id=type+'-head';if(frame)drawHead(frame.progress)}
   ui.search.oninput=catalog;ui.zoom.oninput=renderTimeline;ui.model.onchange=()=>{makeStage();clock.seek(clock.elapsed)};if(ui.angle)ui.angle.oninput=()=>clock.seek(clock.elapsed)
-  if(body){for(const key of Object.keys(examples))ui.preset.add(new Option(({load:'Transporte',balance:'Equilíbrio',social:'Gestos sociais',posture:'Posturas',force:'Apoio e força'})[key],key));ui.preset.value='social';ui.preset.onchange=()=>edit(d=>Object.assign(d,structuredClone(examples[ui.preset.value])),0)}
-  ui.new.onclick=()=>edit(d=>Object.assign(d,structuredClone(source())),0);ui.undo.onclick=()=>{edits.undo();refresh()};ui.redo.onclick=()=>{edits.redo();refresh()};ui.remove.onclick=()=>edit(d=>{(body?d.steps:d.cues).splice(index,1)});ui.a.onclick=()=>{reference=edits.document;ui.b.disabled=false;status('Referência A fixada')};ui.b.onclick=()=>{compare=!compare;refresh()}
-  ui.apply.onclick=()=>{try{const next=codec.load(JSON.parse(ui.json.value));edit(d=>Object.assign(d,next),0)}catch(e){status(e.message,true)}}
-  ui.open.onclick=()=>ui.file.click();ui.file.onchange=async()=>{try{const file=ui.file.files[0];ui.file.value='';if(!file||file.size>65536)return;const raw=JSON.parse(await file.text());const next=codec.load(!body&&raw.layers?{version:1,cues:raw.layers.map(layer=>({at:0,layer}))}:raw);edit(d=>Object.assign(d,next),0)}catch(e){status(e.message,true)}}
+  function replaceDocument(d,next){
+    if(body)for(const key of ['impulse','articulation','stand'])delete d[key]
+    Object.assign(d,next)
+  }
+  if(body){for(const key of Object.keys(examples))ui.preset.add(new Option(({impulse:'Impacto físico',recovery:'Queda e retomada',load:'Transporte',balance:'Equilíbrio',social:'Gestos sociais',posture:'Posturas',force:'Apoio e força'})[key],key));ui.preset.value='social';ui.preset.onchange=()=>edit(d=>replaceDocument(d,structuredClone(examples[ui.preset.value])),0)}
+  ui.new.onclick=()=>edit(d=>replaceDocument(d,structuredClone(source())),0);ui.undo.onclick=()=>{edits.undo();refresh()};ui.redo.onclick=()=>{edits.redo();refresh()};ui.remove.onclick=()=>edit(d=>{(body?d.steps:d.cues).splice(index,1)});ui.a.onclick=()=>{reference=edits.document;ui.b.disabled=false;status('Referência A fixada')};ui.b.onclick=()=>{compare=!compare;refresh()}
+  ui.apply.onclick=()=>{try{const next=codec.load(JSON.parse(ui.json.value));edit(d=>replaceDocument(d,next),0)}catch(e){status(e.message,true)}}
+  ui.open.onclick=()=>ui.file.click();ui.file.onchange=async()=>{try{const file=ui.file.files[0];ui.file.value='';if(!file||file.size>65536)return;const raw=JSON.parse(await file.text());const next=codec.load(!body&&raw.layers?{version:1,cues:raw.layers.map(layer=>({at:0,layer}))}:raw);edit(d=>replaceDocument(d,next),0)}catch(e){status(e.message,true)}}
   ui.save.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(edits.document,null,2)],{type:'application/json'}));a.download=type+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
   ui.store.onclick=()=>{try{project.save(type,ui.key.value,edits.document);baseline=JSON.stringify(edits.document);dock.change(id,{key:ui.key.value,title:ui.key.value,dirty:false});status('Salva no projeto · '+ui.key.value)}catch(e){status(e.message,true)}}
   ui.return.onclick=()=>document.getElementById('studio-lab').click()

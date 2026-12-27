@@ -47,7 +47,9 @@ async function run(mode){
   }
   window.__brasaPending=()=>pending.size
  },{fps})
- const url=pathToFileURL(resolve(mode==='catalog'?'dist/test-index.html':'dist/stock-charge.html')).href
+ const body=process.argv.includes('--articulated')
+ const url=pathToFileURL(resolve(body||mode==='catalog'?'dist/test-index.html':'dist/stock-charge.html')).href+
+   (body&&mode==='catalog'?'?articulated=1':'')
  await page.goto(url);await page.waitForFunction(()=>window.lab)
  await page.evaluate(()=>{lab.settings.quality=1;lab.settings.postprocessing=true;lab.settings.third=false;lab.settings.music=0;lab.settings.vol=0;lab.settings.motion=true})
  await page.getByRole('button',{name:'Modo livre',exact:true}).click()
@@ -136,6 +138,6 @@ try{
  assert.ok(maxCameraError<=1e-12,'camera rotation mismatch')
  assert.equal(stock.saved,catalog.saved,'native saved data must match')
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])
- await writeFile(join(output,'proof.json'),JSON.stringify({fps,frames,fixture:stock.fixture,exactGameplayFrames:frames,errors,network,initialMana:stock.initial.mana,finalMana:stock.samples.at(-1).mana,finalSpells:stock.samples.at(-1).spells,normalDamage:stock.samples.find(s=>s.shots.some(b=>!b[5])).shots.find(b=>!b[5])[4],chargedDamage:quick?null:stock.samples.find(s=>s.shots.some(b=>b[5])).shots.find(b=>b[5])[4],quick,catalogPeak:Math.max(...catalog.samples.map(s=>s.pilot.peakParticles)),catalogEffects:Math.max(...catalog.samples.map(s=>s.pilot.effects)),catalogSegments:Math.max(...catalog.samples.map(s=>s.pilot.segments)),maxDroppedSegments:Math.max(...catalog.samples.map(s=>s.pilot.droppedSegments)),savedMatches:true,stockFlightExcludedInFocusedTest:true,cameraSwitch:true,chargeIdentity:catalog.samples.find(s=>s.formation)?.formation.id,chargeHandoffs:catalog.samples.at(-1).pilot.handoffs,chargeFrames:catalog.samples.filter(s=>s.formation).length,maxPalmScreenError:Math.max(...catalog.samples.filter(s=>s.formation).map(s=>s.formation.palmScreenError)),maxCameraError},null,2))
+ await writeFile(join(output,'proof.json'),JSON.stringify({fps,frames,fixture:stock.fixture,exactGameplayFrames:frames,errors,network,initialMana:stock.initial.mana,finalMana:stock.samples.at(-1).mana,finalSpells:stock.samples.at(-1).spells,normalDamage:stock.samples.find(s=>s.shots.some(b=>!b[5])).shots.find(b=>!b[5])[4],chargedDamage:quick?null:stock.samples.find(s=>s.shots.some(b=>b[5])).shots.find(b=>b[5])[4],quick,catalogPeak:Math.max(...catalog.samples.map(s=>s.pilot.peakParticles)),catalogEffects:Math.max(...catalog.samples.map(s=>s.pilot.effects)),catalogSegments:Math.max(...catalog.samples.map(s=>s.pilot.segments)),maxDroppedSegments:Math.max(...catalog.samples.map(s=>s.pilot.droppedSegments)),savedMatches:true,stockFlightExcludedInFocusedTest:!process.argv.includes('--articulated'),articulation:process.argv.includes('--articulated'),cameraSwitch:true,chargeIdentity:catalog.samples.find(s=>s.formation)?.formation.id,chargeHandoffs:catalog.samples.at(-1).pilot.handoffs,chargeFrames:catalog.samples.filter(s=>s.formation).length,maxPalmScreenError:Math.max(...catalog.samples.filter(s=>s.formation).map(s=>s.formation.palmScreenError)),maxCameraError},null,2))
  console.log('Actual native exact A/B proof PASS:',output)
 }finally{await browser.close()}

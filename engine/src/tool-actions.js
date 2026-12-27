@@ -64,11 +64,17 @@ export function defineToolAction(data){
       const {p,q}=sample.joints[i],parent=nodes[i].parent
       matrices.push(new T.Matrix4().multiplyMatrices(parent<0?baseFrame:matrices[parent],new T.Matrix4().compose(p,q,unit)))
     }
-    const world=matrices[bone].multiply(mount)
+    return endpoints(matrices[bone].multiply(mount))
+  }
+  function endpoints(world){
     const point=v=>new T.Vector3(...v).applyMatrix4(world)
     return {base:point(tool.base),tip:point(tool.tip)}
   }
-  return Object.freeze({window:Object.freeze([start,end]),weight,apply,toolPose})
+  function mountedPose(object){
+    object.updateWorldMatrix(true,false)
+    return endpoints(object.matrixWorld)
+  }
+  return Object.freeze({window:Object.freeze([start,end]),weight,apply,toolPose,mountedPose})
 }
 
 // A bounded displacement request over an action's own clock. The host passes

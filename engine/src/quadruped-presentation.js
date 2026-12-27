@@ -94,7 +94,7 @@ function contactVertexReader(mesh,subsets){
   }
   start[list.length]=entries.length/5;compiled[slot]={start,data:Float64Array.from(entries)}
  }
- return (slot,terrain)=>{
+ return (slot,terrain,point)=>{
   const {start,data}=compiled[slot];let min=Infinity
   for(let j=0;j<start.length-1;j++){
    let x=0,y=0,z=0
@@ -104,7 +104,8 @@ function contactVertexReader(mesh,subsets){
     y+=m[1]*a+m[5]*b+m[9]*c+m[13]*w
     z+=m[2]*a+m[6]*b+m[10]*c+m[14]*w
    }
-   min=Math.min(min,y-terrain(x,z))
+   const gap=y-terrain(x,z)
+   if(gap<min){min=gap;point?.set(x,y,z)}
   }
   return min
  }
@@ -124,7 +125,8 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
  }
  const solve=limbSolver(),subsets=skinSubsets(mesh),original=Object.fromEntries(Object.entries(bones).map(([n,b])=>[n,{position:b.position.clone(),quaternion:b.quaternion.clone(),scale:b.scale.clone()}]))
  const readContact=contactVertexReader(mesh,subsets)
- const self=selfContact?createArticulatedContacts({rig:{root,bones},mesh}):null
+ const owner=selfContact?createArticulatedContacts({rig:{root,bones},mesh}):null
+ let self=owner
  const rootPose={position:root.position.clone(),quaternion:root.quaternion.clone(),scale:root.scale.clone()}
  parent.updateMatrixWorld(true)
  const parentInv=parent.getWorldQuaternion(Q()).invert()
@@ -140,10 +142,10 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
  }
  function resetContacts(){for(const n of slots)delete anchors[n];lastDistance=-Infinity;lastMode=null;lastActor=null;lastParentQ=null}
  const terrain=(x,z)=>{const h=floor(x,z);if(!Number.isFinite(h))throw new RangeError('Nonfinite quadruped support height');return h}
- function minClearance(slot){
-   if(readContact)return readContact(slot,terrain)
+ function minClearance(slot,point,surface=terrain){
+   if(readContact)return readContact(slot,surface,point)
    mesh.skeleton.update();let min=Infinity
-   for(const i of subsets[slot]){mesh.getVertexPosition(i,scratch).applyMatrix4(mesh.matrixWorld);min=Math.min(min,scratch.y-terrain(scratch.x,scratch.z))}
+   for(const i of subsets[slot]){mesh.getVertexPosition(i,scratch).applyMatrix4(mesh.matrixWorld);const gap=scratch.y-surface(scratch.x,scratch.z);if(gap<min){min=gap;point?.copy(scratch)}}
    return min
  }
  function tilt(a){return Q().setFromAxisAngle(V(1,0,0),a)}
@@ -248,7 +250,7 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
    }
    return result
  }
- function apply({state='walk',distance=0,speed=0,progress=0,elapsed=0,dt=0}={}){
+ function pose({state='walk',distance=0,speed=0,progress=0,elapsed=0,dt=0}={}){
   if(!modes.has(state)||![distance,speed,progress,elapsed,dt].every(Number.isFinite))throw new RangeError('Invalid quadruped presentation frame')
   if(rest&&visualState!==state){
     parent.updateMatrixWorld(true)
@@ -348,5 +350,26 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
   return finishVisual({state,available:true,flight:g.flight,slots:result,scale},elapsed,scale,dt)
  }
  const clearVisual=()=>{restTransition=visualState=null;self?.reset()}
- return {apply,reset(){clearVisual();resetContacts();reset()},dispose(){clearVisual();resetContacts();reset()}}
+ // Defer #258 until after the native transition and support IK. The
+ // same calibrated owner is also used by the original unaided route.
+ function apply(input,support){
+   if(!support)return pose(input)
+   let result
+   self=null
+   try{result=pose(input)}finally{self=owner}
+   if(!result.available)return result
+   const loads=Object.fromEntries(Object.entries(result.slots).map(([id,c])=>[id,Number(c.requestedPlant||c.planted)]))
+   const body=support.sample({loads,dt:input.dt})
+   for(const [id,c] of Object.entries(result.slots)){
+     const hit=body.contacts.find(p=>p.id===id)
+     c.planted=!!hit?.planted
+     c.clearance=minClearance(id)
+     c.actual=at(id).toArray()
+     if(hit){c.error=hit.error;c.anchor=hit.target.toArray()}
+     if(c.planted)c.reason=null
+     if(c.requestedPlant&&!c.planted)c.reason='unreachable'
+   }
+   return {...result,body,selfContact:body.self}
+ }
+ return {apply,contacts:owner,skinClearance:minClearance,reset(){clearVisual();resetContacts();reset()},dispose(){clearVisual();resetContacts();reset()}}
 }

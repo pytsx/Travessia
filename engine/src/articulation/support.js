@@ -1,0 +1,336 @@
+import { Vector3, Quaternion } from 'three'
+import { limbSolver } from '../locomotion.js'
+import { clamp } from '../physics.js'
+import { validateBody } from './recipe.js'
+
+const V=()=>new Vector3(), Q=()=>new Quaternion()
+const pos=b=>V().setFromMatrixPosition(b.matrixWorld)
+const up=new Vector3(0,1,0)
+const xz=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
+const dot=(a,b)=>a.x*b.x+a.z*b.z
+const cross=(a,b)=>a.x*b.z-a.z*b.x
+const from=a=>V().fromArray(a)
+
+export function segmentFrame(rig,s) {
+  const bone=rig.bones[s.from], a=pos(bone)
+  const b=s.to?pos(rig.bones[s.to]):from(s.end).applyMatrix4(bone.matrixWorld)
+  const center=a.clone().lerp(b,.5)
+  return {a,b,center,bone}
+}
+
+// Small convex base (<= 8 pads). Find barycentric loads at the projected
+// center, or the closest attainable center of pressure on its boundary.
+// Average equivalent triangles to avoid privileging a diagonal on four feet.
+export function supportBase(center, pads) {
+  const n=pads.length, weights=new Array(n).fill(0),d=V(),e=V(),f=V(),closest=V()
+  let best=Infinity, solutions=0
+  function consider(p,i,u,j,v,k,w) {
+    const d=xz(center,p)
+    if (d > best+1e-6) return
+    if (d < best-1e-6) { weights.fill(0); solutions=0; best=d }
+    weights[i]+=u
+    if(v)weights[j]+=v
+    if(w)weights[k]+=w
+    solutions++
+  }
+  for(let i=0;i<n;i++) {
+    const a=pads[i].point
+    d.subVectors(center,a)
+    consider(a,i,1)
+    for(let j=i+1;j<n;j++) {
+      e.subVectors(pads[j].point,a)
+      const t=clamp(dot(e,d)/Math.max(1e-12,dot(e,e)),0,1)
+      consider(closest.copy(a).addScaledVector(e,t),i,1-t,j,t)
+      for(let k=j+1;k<n;k++) {
+        f.subVectors(pads[k].point,a)
+        const det=cross(e,f)
+        if (Math.abs(det)<1e-9) continue
+        const u=cross(d,f)/det, w=cross(e,d)/det
+        if (u>=0 && w>=0 && u+w<=1) consider(center,i,1-u-w,j,u,k,w)
+      }
+    }
+  }
+  const pressure=V()
+  let radius=0
+  pads.forEach((p,i)=>{
+    weights[i]/=solutions
+    pressure.addScaledVector(p.point,weights[i])
+    radius+=weights[i]*p.radius
+  })
+  return {pressure,weights,margin:n?radius-best:null}
+}
+
+export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) {
+  const r=validateBody(structuredClone(recipe),rig)
+  if (!surfaces?.sample) throw TypeError('Missing native surfaces')
+  const root=rig.bones[r.root], trunk=rig.bones[r.trunk], solve=limbSolver()
+  const pads=r.supports.map(s=>{
+    const [a,b,c]=s.bones.map(id=>rig.bones[id])
+    return {...s,a,b,c,id:c.name,local:from(s.point),up:from(s.normal),forward:from(s.pole),anchor:null}
+  })
+  const mass=r.segments.reduce((n,s)=>n+s.mass,0)
+  const actorRotation=Q(), shift=V()
+  let fresh=true, last=null
+  const freeTips=new Set()
+  function measure(detail=false,includeSockets=false) {
+    const center=V(), volumes=[], scale=detail?rig.root.getWorldScale(V()).y:1
+    for(const s of r.segments) {
+      const f=segmentFrame(rig,s)
+      if(s.com)f.center.add(from(s.com).applyQuaternion(actorRotation))
+      center.addScaledVector(f.center,s.mass/mass)
+      if(detail)volumes.push({id:s.id,a:f.a,b:f.b,radius:s.radius*scale,mass:s.mass})
+    }
+    const sockets=includeSockets?Object.fromEntries(r.sockets.map(s=>[s.id,from(s.point).applyMatrix4(rig.bones[s.bone].matrixWorld)])):null
+    return {center,volumes,sockets}
+  }
+  function reset() {
+    for(const p of pads) {p.anchor=null;p.flexion=undefined}
+    shift.setScalar(0)
+    fresh=true
+    contacts?.reset()
+  }
+  function probe(p,load,scale) {
+    const tip=pos(p.c), sample=p.local.clone().applyMatrix4(p.c.matrixWorld)
+    const range=p.reach*scale
+    if (load<.15) p.anchor=null
+    const point=sample.clone()
+    if (p.anchor) {
+      const frame=surfaces.frame(p.handle)
+      if (frame) {
+        const locked=p.anchor.clone().applyQuaternion(frame.rotation).add(frame.position)
+        if (xz(locked,sample)<range*.55 && Math.abs(locked.y-sample.y)<range) point.copy(locked)
+        else p.anchor=null
+      } else p.anchor=null
+    }
+    const hit=surfaces.sample(point,range)
+    if (!hit || hit.normal.y<.64) {p.anchor=null;return null}
+    const normal=V().copy(hit.normal), q=p.c.getWorldQuaternion(Q())
+    // A native contact-aware sampler can provide a better patch than
+    // the authored proxy (including the moving fingers and toes). Keep
+    // the achieved orientation when the skin already touches this plane.
+    let planeAt=skinClearance?(x,z)=>hit.point.y-
+      ((x-hit.point.x)*normal.x+(z-hit.point.z)*normal.z)/normal.y:null
+    const witness=skinClearance?V():null
+    let skinGap=skinClearance?.(p.id,witness,planeAt)
+    if(witness && Number.isFinite(skinGap)){
+      // A palm or long sole may span two different triangles. Check the
+      // lowest weighted vertex where this locked tip would actually land.
+      witness.x+=point.x-sample.x
+      witness.z+=point.z-sample.z
+      const surface=surfaces.sample(witness,range)
+      if(surface && surface.normal.y>=.64){
+        skinGap=witness.y-surface.point.y
+        const h=surface.point,n=surface.normal
+        planeAt=(x,z)=>h.y-((x-h.x)*n.x+(z-h.z)*n.z)/n.y
+      }
+    }
+    const calibrated=Number.isFinite(skinGap)&&Math.abs(skinGap)<range
+    const rotate=calibrated?Q():Q().setFromUnitVectors(p.up.clone().applyQuaternion(q),normal)
+    const orientation=q.premultiply(rotate)
+    const contact=V().copy(hit.point)
+    if (load>=.15 && (!p.anchor || p.handle!==hit.handle)) {
+      p.handle=hit.handle
+      p.anchor=contact.clone().sub(hit.position).applyQuaternion(Q().copy(hit.rotation).invert())
+    }
+    const radius=p.radius*scale
+    // Sample edges too. A ledge may support only one part of the patch.
+    const right=V().set(1,0,0).applyQuaternion(actorRotation).projectOnPlane(normal).normalize()
+    const along=V().crossVectors(right,normal)
+    let rise=0
+    for (const dir of [right,along]) for(const sign of [-1,1]) {
+      const edge=contact.clone().addScaledVector(dir,sign*radius)
+      const h=surfaces.sample(edge,range)
+      if (h && h.normal.y>=.64) rise=Math.max(rise,-h.gap)
+    }
+    contact.y+=rise+.001
+    const target=contact.clone().sub(sample.sub(tip).applyQuaternion(rotate))
+    if(calibrated)target.y=tip.y-skinGap+.001
+    if (load<.15 && target.y<=tip.y) return null
+    return {p,point:contact,normal,radius,target,orientation,handle:hit.handle,load,calibrated,planeAt}
+  }
+  function report(active,detail) {
+    const {center,volumes,sockets}=measure(detail,true)
+    const rows=active.map(({p,point,normal,target,handle,radius,load,calibrated,planeAt})=>{
+      const a=pos(p.a), b=pos(p.b), c=pos(p.c)
+      const sole=p.local.clone().applyMatrix4(p.c.matrixWorld)
+      const projected=skinClearance?.(p.id,calibrated?sole:undefined,planeAt)
+      const surface=calibrated?surfaces.sample(sole,radius*2):null
+      const skin=surface?.gap??projected
+      const axis=V().subVectors(c,a).normalize()
+      const front=p.forward.clone().applyQuaternion(actorRotation).projectOnPlane(axis)
+      const plane=b.clone().sub(a).projectOnPlane(axis).angleTo(front)
+      const bend=b.clone().sub(a).angleTo(c.clone().sub(b))
+      const signed=surfaces.clearance(handle,sole.clone().addScaledVector(normal,radius),radius,.5,normal)
+      const error=target.distanceTo(c)
+      return {id:p.id,handle,point,normal,sole,radius,plane,bend,signed,error,skin,target,
+        planted:load>=.15 && (skin===undefined||Math.abs(skin)<.012) && error<.008 && signed!=null && Math.abs(signed)<.012,weight:0}
+    })
+    const planted=rows.filter(p=>p.planted)
+    const base=supportBase(center,planted)
+    planted.forEach((p,i)=>p.weight=base.weights[i])
+    const mode=!planted.length?'unsupported':base.margin<-.005?'unbalanced':'supported'
+    return {center,volumes:detail?volumes:[],sockets,contacts:rows,base,mode,mass,shift:shift.clone()}
+  }
+  function sample({loads={},grounded=true,locked=false,dt=1/60,distance=0,inspect=false}={}) {
+    if (!Number.isFinite(dt)||dt<=0||dt>.25||!Number.isFinite(distance)||distance<0) throw RangeError('Invalid body sample')
+    if (locked || !grounded) {reset();return last=null}
+    rig.root.updateWorldMatrix(true,true)
+    rig.root.getWorldQuaternion(actorRotation)
+    const scale=rig.root.getWorldScale(V()).y
+    const active=[]
+    freeTips.clear()
+    for(const source of pads) {
+      const p=inspect?{...source,anchor:null}:source
+      const load=loads[p.id]??1
+      if (!Number.isFinite(load)||load<0||load>1) throw RangeError('Invalid support load')
+      const hit=probe(p,load,scale)
+      if(load<.15 && !hit)freeTips.add(p.id)
+      if(hit)active.push(hit)
+    }
+    const detail=distance<=r.lod.near
+    if(inspect) return report(active,true)
+    const bearing=active.filter(a=>a.load>=.15)
+    const resolve=(preview=false)=>contacts?.resolve({maxChange:Math.min(.45,dt*24),freeTips,preview})
+    if (!bearing.length) {
+      fresh=true
+      shift.setScalar(0)
+      const self=resolve()
+      return last={...report(active,detail),self}
+    }
+    const {center}=measure()
+    const base=supportBase(center,bearing)
+    const lateral=base.pressure.clone().sub(center).setY(0).clampLength(0,.105*scale)
+    const previous=shift.clone(),initial=fresh
+    const k=fresh?1:1-Math.exp(-dt*15)
+    shift.x+=(lateral.x*.8-shift.x)*k
+    shift.z+=(lateral.z*.8-shift.z)*k
+    // Share the correction with the trunk. Re-read hip/shoulder mounts
+    // before intersecting every feasible vertical interval.
+    if(lateral.lengthSq()>1e-10) {
+      const axis=V().crossVectors(up,V().copy(shift).setY(0)).normalize()
+      const parent=trunk.parent.getWorldQuaternion(Q())
+      const tilt=Q().setFromAxisAngle(axis,Math.hypot(shift.x,shift.z)*.85/scale)
+      trunk.quaternion.premultiply(parent.clone().invert().multiply(tilt).multiply(parent))
+      trunk.updateWorldMatrix(true,true)
+    }
+    const mounts=bearing.map(({p,target})=>{
+      const a=pos(p.a),b=pos(p.b),u=a.distanceTo(b),v=b.distanceTo(pos(p.c))
+      const lengthSq=angle=>u*u+v*v+2*u*v*Math.cos(angle)
+      return {dx:a.x-target.x,dz:a.z-target.z,dy:target.y-a.y,
+        short:lengthSq(p.maxBend),long:lengthSq(p.minBend)}
+    })
+    let lo,hi
+    function feasible(x,z){
+      lo=-.32*scale
+      hi=.25*scale
+      for(const m of mounts){
+        const d2=(m.dx+x)**2+(m.dz+z)**2
+        if(d2>m.long){lo=Infinity;return false}
+        lo=Math.max(lo,m.dy+Math.sqrt(Math.max(0,m.short-d2)))
+        hi=Math.min(hi,m.dy+Math.sqrt(m.long-d2))
+        if(lo>hi)return false
+      }
+      return true
+    }
+    // A vertical-only correction can be impossible on a cross slope.
+    // Search the nearest admissible mount shift, without moving an anchor
+    // or letting the center of pressure leave the base of support.
+    if(!feasible(shift.x,shift.z) && bearing.length>=3){
+      let best=Infinity,x=shift.x,z=shift.z
+      const limit=(fresh ? .105 : Math.min(.105,dt*2))*scale
+      for(let ring=1;ring<=4;ring++)for(let i=0;i<16;i++){
+        const dx=shift.x+Math.cos(i*Math.PI/8)*limit*ring/4
+        const dz=shift.z+Math.sin(i*Math.PI/8)*limit*ring/4
+        if(Math.hypot(dx,dz)>.106*scale || !feasible(dx,dz))continue
+        const score=Math.hypot(dx-shift.x,dz-shift.z,clamp(shift.y,lo,hi)-shift.y)-Math.min(hi-lo,.05*scale)
+        if(score>=best || supportBase(center.clone().add(V().set(dx,0,dz)),bearing).margin<-.005*scale)continue
+        best=score;x=dx;z=dz
+      }
+      shift.x=x;shift.z=z
+      feasible(x,z)
+    }
+    // Incompatible intervals are a failed contact. Do not stretch a bone
+    // or move the KCC to make it look reachable.
+    if (lo>hi) {reset();const self=resolve();return last={...report(active,detail),self,mode:'unreachable'}}
+    shift.y=clamp(shift.y*(1-k),lo,hi)
+    fresh=false
+    const original=pos(root)
+    // Four fixed tips still leave a small pelvis workspace. If the
+    // standard stance folds a limb into the trunk, ask #258 to rank
+    // alternatives without committing any angle or history. Each trial
+    // starts from identical clip rotations and uses the same native IK.
+    if(contacts && bearing.length>=3 && bearing.length===active.length){
+      const saved=active.map(({p})=>[p.a.quaternion.clone(),p.b.quaternion.clone(),p.c.quaternion.clone()])
+      function restore(){
+        for(let i=0;i<active.length;i++){
+          const {a,b,c}=active[i].p
+          a.quaternion.copy(saved[i][0])
+          b.quaternion.copy(saved[i][1])
+          c.quaternion.copy(saved[i][2])
+        }
+      }
+      function overlap(offset){
+        restore()
+        root.position.copy(root.parent.worldToLocal(original.clone().add(offset)))
+        root.updateWorldMatrix(true,true)
+        for(const {p,target,orientation} of active){
+          p.flexion=undefined
+          solve(p.a,p.b,p.c,target.clone(),orientation,p.forward.clone().applyQuaternion(actorRotation),p,dt)
+          p.a.updateWorldMatrix(true,true)
+        }
+        return resolve(true).after.max
+      }
+      let best=overlap(shift)
+      if(best>.002*scale){
+        const candidate=V(),winner=shift.clone()
+        const radius=(initial ? .105 : Math.min(.105,dt*2.5))*scale
+        for(let i=0;i<16;i++){
+          const r=radius*(i<8 ? .5 : 1)
+          const x=previous.x+r*Math.cos(i*Math.PI/4),z=previous.z+r*Math.sin(i*Math.PI/4)
+          if(Math.hypot(x,z)>.106*scale || !feasible(x,z))continue
+          candidate.set(x,clamp(0,lo,hi),z)
+          if(supportBase(center.clone().add(candidate),bearing).margin<-.005*scale)continue
+          const cost=overlap(candidate)+candidate.distanceTo(shift)*.015
+          if(cost<best){winner.copy(candidate);best=cost}
+          if(best<.0008*scale)break
+        }
+        shift.copy(winner)
+      }
+      restore()
+    }
+    root.position.copy(root.parent.worldToLocal(original.add(shift)))
+    root.updateWorldMatrix(true,true)
+    for(const {p,target,orientation,calibrated,planeAt} of active) {
+      const front=p.forward.clone().applyQuaternion(actorRotation)
+      p.flexion=undefined // exact feasible length, no second per-leg rate clamp
+      solve(p.a,p.b,p.c,target.clone(),orientation,front,p,dt)
+      p.a.updateWorldMatrix(true,true)
+      if(calibrated){
+        // Mixed skin weights move the contact vertex as the limb bends.
+        // Reuse the same constrained IK for one bounded refinement.
+        const vertex=V()
+        const projected=skinClearance(p.id,vertex,planeAt)
+        const hit=surfaces.sample(vertex,p.reach*scale)
+        const gap=hit?.normal.y>=.64?hit.gap:projected
+        if(Math.abs(gap-.001)>.0001 && Math.abs(gap)<.12*scale){
+          target.y+=.001-gap
+          solve(p.a,p.b,p.c,target.clone(),orientation,front,p,dt)
+          p.a.updateWorldMatrix(true,true)
+        }
+      }
+    }
+    // Same bounded rate as the shared moving-quadruped contact owner.
+    const self=resolve()
+    rig.root.updateWorldMatrix(true,true)
+    last=report(active,detail)
+    last.lod=detail?'near':distance<r.lod.far?'reduced':'far'
+    last.self=self
+    if(last.contacts.some(c=>c.error>.008)) {
+      for(const c of last.contacts) if(c.error>.008)pads.find(p=>p.id===c.id).anchor=null
+      last.mode='unreachable'
+    }
+    if(distance>=r.lod.far)last.self=undefined
+    return last
+  }
+  return {sample,reset,get frame(){return last}}
+}

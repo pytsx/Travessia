@@ -1,0 +1,8 @@
+WebGL 159.0.8154.113 body-document
+Studio.gl {"route":"body-document","phase":"open","canvas":"lab-canvas","context":1,"antialias":true}
+Studio.gl {"route":"body-document","phase":"click ws-project-files","canvas":"","context":2,"antialias":true}
+Ensaio f├¡sico ┬À Salvar JSON exporta o corpo e o impulso
+2.7 Repouso ┬À 10 contatos ┬À 69.1 kg ┬À 15 eixos ativos ┬À Penetra├º├úo 1.9 mm ┬À Erro 0.1 mm ┬À Centro de massa 0.15 m
+3.8 Levantando ┬À 6 contatos ┬À 69.1 kg ┬À 15 eixos ativos ┬À Penetra├º├úo 6.1 mm ┬À Erro 0.5 mm ┬À Centro de massa 0.93 m
+4.6 Apoiado ┬À 2 contatos ┬À 69.1 kg ┬À 0 eixos ativos ┬À Penetra├º├úo 0.0 mm ┬À Erro 0.0 mm ┬À Centro de massa 0.95 m
+Studio.frame recovery [{"route":"body-document","phase":"change body-editor-preset","context":1,"canvas":"lab-canvas","jsBlit":false,"read":"default","draw":"default"},{"route":"body-document","phase":"change body-editor-preset","context":2,"canvas":"","jsBlit":false,"read":"default","draw":"default"}]

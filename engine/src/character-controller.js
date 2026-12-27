@@ -2,6 +2,7 @@
 // must be disposed on map change. Public positions are feet-relative-to-field.
 import R from '@dimforge/rapier3d-compat'
 import { clamp } from './physics.js'
+import { surfaceQueries } from './articulation/surface.js'
 
 let ready
 export const prepareCharacters = () => (ready ??= R.init())
@@ -200,7 +201,8 @@ export function characterWorld(field, {
     const id=contacts.get(hit.collider.handle)
     return {id:typeof id==='string'||Number.isSafeInteger(id)?id:null,fraction:hit.time_of_impact,blocking:true}
   }
-  return { sync, step, clearSegment, toolOcclusion, addTerrain, removeTerrain, get terrainCount(){return terrainParts.size}, dispose() {
+  const surfaces = surfaceQueries(world, () => !dirty && !disposed)
+  return { sync, step, clearSegment, toolOcclusion, addTerrain, removeTerrain, surfaces, get terrainCount(){return terrainParts.size}, dispose() {
     if (disposed) return
     disposed = true
     world.removeCharacterController(controller)

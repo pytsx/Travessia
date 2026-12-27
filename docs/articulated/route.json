@@ -1,0 +1,12 @@
+{
+  "active": 90,
+  "grounded": 90,
+  "peak": 0.0009229347109794561,
+  "first": false,
+  "guard": false,
+  "attack": false,
+  "air": false,
+  "land": true,
+  "p50": 2.0999999046325684,
+  "p95": 4.299999713897705
+}
