@@ -6,6 +6,10 @@ import { monitor } from './diagnostics.js'
 import { profiler, framePanel } from './performance.js'
 import { resolution } from './resolution.js'
 import { PostProcess, postSupported } from './post.js'
+import { createCameraOptics } from './camera-optics.js'
+import { createOpticalTargetResolver } from './optical-targets.js'
+export { createOpticalTargetResolver } from './optical-targets.js'
+export { createCameraOptics, opticalProfile } from './camera-optics.js'
 import { renderWorld } from './reflection.js'
 import * as T from 'three'
 export * from './sectors.js'
@@ -35,7 +39,7 @@ export class Display {
   }
   constructor(
     canvas,
-    { fov = 70, near = 0.045, far = 365, quality = 1, postprocessing = false } = {},
+    { fov = 70, near = 0.045, far = 365, quality = 1, postprocessing = false, opticalProfile = {}, depthOfField = false, motionBlur = false, motion = true } = {},
   ) {
     this.gl = new T.WebGLRenderer({
       canvas,
@@ -55,6 +59,11 @@ export class Display {
     this.gl.shadowMap.type = T.PCFShadowMap
     this.cam = new T.PerspectiveCamera(fov, 1, near, far)
     this.quality = quality
+    this.optics = createCameraOptics(opticalProfile)
+    this.opticalTargetResolver = createOpticalTargetResolver()
+    this.opticalTargets = null
+    this.opticalPrefs = { depthOfField, motionBlur, reducedMotion: !motion, paused: false }
+    this.opticalTime = performance.now()
     this.onRestore = () => this.post?.reset()
     canvas.addEventListener('webglcontextrestored', this.onRestore)
     this.setPostprocessing(postprocessing)
@@ -99,6 +108,17 @@ export class Display {
     }
     if (this.scale < 1) this.resize()
     return !!this.post
+  }
+  setOpticalTargets(targets, visibility) {
+    this.opticalTargets={targets,visibility}
+  }
+  setOpticalPreferences(prefs = {}) {
+    for (const key of ['depthOfField', 'motionBlur', 'reducedMotion', 'paused']) {
+      if (Object.hasOwn(prefs,key)) {
+        if (typeof prefs[key] !== 'boolean') throw TypeError('optical preference ' + key)
+        this.opticalPrefs[key] = prefs[key]
+      }
+    }
   }
   updateProbes(scene, state, observer, safe = false) {
     if (!this.probesEnabled) return
@@ -193,6 +213,15 @@ export class Display {
         this.scale = next
         if (!this.post) this.resize()
       }
+      const now=performance.now()
+      const optical=this.optics.update(Math.max(0,(now-this.opticalTime)*.001),{...this.opticalPrefs,quality:this.quality})
+      this.opticalTime=now
+      const targetSource=this.opticalTargets
+      this.opticalTargets=null
+      const semantic=this.post&&optical.enabled&&optical.aperture>0&&targetSource
+        ?this.opticalTargetResolver.sample(camera,targetSource.targets,now*.001,{clearSegment:targetSource.visibility})
+        :null
+      if(!targetSource)this.opticalTargetResolver.reset()
       if (this.post)
         return this.post.present(
           this.gl,
@@ -203,6 +232,9 @@ export class Display {
           overlayCam,
           renderWorld,
           this.scale,
+          optical,
+          this.opticalPrefs.paused,
+          semantic,
         )
       renderWorld(scene, this.gl, camera, this.quality)
       if (overlay) {

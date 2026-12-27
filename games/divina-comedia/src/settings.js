@@ -12,3 +12,11 @@ export function postprocessingPreference(saved, visuals) {
 export function setPostprocessingPreference(settings, enabled, display) {
   return applyBooleanPreference(settings,'postprocessing',enabled,display?.setPostprocessing.bind(display))
 }
+
+// This game's conservative authored profile is the default only for missing
+// preferences. Explicit independent choices survive reload/HDR availability.
+export function opticalPreferences(saved,visuals){
+  const enabled=visuals.opticalProfile?.enabled===true
+  return {depthOfField:booleanPreference(saved,'depthOfField',enabled),
+    motionBlur:booleanPreference(saved,'motionBlur',enabled)}
+}

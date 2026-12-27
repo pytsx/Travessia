@@ -12,6 +12,7 @@ import { Cast } from './elenco.js'
 import { angle, ground, clamp, turn } from './mundo.js'
 import { magicEffects } from './magia.js'
 import { createStormVisuals } from './storm-visuals.js'
+import { opticalTargets } from './optical-targets.js'
 import { rankPreviewActor,rankFogProfile } from './rank-vignette.js'
 const smooth = (x) => x * x * (3 - 2 * x)
 // Project the warning footprint once. Scaling it as the attack charges
@@ -312,6 +313,7 @@ export class View {
     this.animateLevel(t, dt, this.cam)
     monitor.mark('cenário')
     const hands = this.cast.hero.run.viewmodel
+    if(this.settings.depthOfField&&!film)this.display.setOpticalTargets(opticalTargets(g,this.cast),(a,b)=>g.character?.clearSegment(a,b)??true)
     this.display.present(this.scene, hands?.active ? hands.scene : undefined, hands?.camera)
     if (this.display.probesEnabled) {
       const { x, z } = g.p
