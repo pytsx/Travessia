@@ -3,6 +3,7 @@ import {panels} from './panels.js'
 import {outliner,library} from './content.js'
 import {layout} from './layout.js'
 import {icon} from './icons.js'
+import {mountEditorTabs} from './editor-tabs.js'
 
 const {snapSteps,empty}=__CATALOG__
 const examples=JSON.parse($('ws-examples').textContent)
@@ -25,7 +26,8 @@ function mount(port,routes){
   panels(root,snapSteps)
   document.body.classList.remove('ws-boot')
   document.body.classList.add('ws-ready')
-  const ui=layout(root),modal=$('ws-modal'),body=$('ws-modal-body')
+  const ui=layout(root);mountEditorTabs(root,api,routes,ui)
+  const modal=$('ws-modal'),body=$('ws-modal-body')
   let wasPlaying=false,wasPosing=false,loading=false,previousId='',lastField,returnFocus
   const syncList=outliner(api,()=>ui.select('inspector',false))
   library(api,ui.prefs,ui.save,()=>{ui.open('');lab('canvas').focus()})
@@ -45,15 +47,11 @@ function mount(port,routes){
   }))
   $('ws-file').onclick=()=>dialog('Projeto',[],true)
   $('ws-projects').addEventListener('click',e=>{if(e.target.closest('button'))modal.close()},true)
-  $('ws-games').onclick=routes.scenes
+  $('ws-games').onclick=()=>routes.game(routes.gameDocuments?.()[0])
   $('ws-face').onclick=routes.face
   $('ws-body').onclick=()=>api.command('body')
   $('ws-hands').onclick=()=>routes.hands()
-  $('ws-fx').onclick=()=>{
-    ui.select('inspector')
-    $('fx-panel').open=true
-    $('fx-panel').querySelector('summary').focus()
-  }
+  $('ws-fx').onclick=()=>routes.vfx()
   function busy(value){
     loading=value
     root.toggleAttribute('data-loading',value)
@@ -215,7 +213,7 @@ function mount(port,routes){
     lastField=undefined
   }
   const onKey=e=>{
-    if(panel.hidden||e.defaultPrevented)return
+    if(panel.hidden||e.defaultPrevented||root.hasAttribute('data-document'))return
     if(modal.open||document.querySelector('dialog[open]')||loading){
       e.stopImmediatePropagation()
       return
@@ -251,7 +249,7 @@ function mount(port,routes){
 }
 function start(){
   const panel=lab('panel')
-  if(!panel||new URLSearchParams(location.search).get('view')==='body'||$('travessia-world'))return
+  if(!panel||$('travessia-world'))return
   document.body.classList.add('ws-boot')
   const ready=()=>{if(panel.workspacePort)mount(panel.workspacePort,panel.workspaceRoutes)}
   if(panel.workspacePort)ready()

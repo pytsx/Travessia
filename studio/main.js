@@ -20,6 +20,8 @@ let schema,
   loadedRevision,
   opening = false
 const frame = $('game-frame')
+const gameTabs=new Map(),gameBaselines=new Map()
+let gameTabId,gameDocked=false,channelWanted
 if (location.protocol !== 'file:') frame.allow = 'autoplay; fullscreen'
 for (const [index, d] of templates.entries())
   $('chapter').add(new Option(index + 1 + ' · ' + d.title, index))
@@ -162,6 +164,7 @@ function render() {
     nodes.push(node)
   }
   $('objects').replaceChildren(...nodes)
+  if(typeof gameTabId!=='undefined'&&gameTabId&&channelWanted==='game')$('hand-panel').animationDock?.change(gameTabId,{dirty:JSON.stringify(edits.document)!==gameBaselines.get(gameTabId)})
   $('apply-preview').hidden = !url || frame.hidden || loadedRevision === revision()
   $('first').value = d.mission.first
   $('selection').value = selected
@@ -199,10 +202,13 @@ map.onpointercancel = () => {
 }
 $('game').onchange = () => {
   showMap()
-  open($('game').value)
+  const id=$('game').value
+  if(gameDocked&&channelWanted==='game')return $('lab-panel').workspaceRoutes.game({game:id,chapter:id===forest.game?chapter:undefined,key:id===forest.game?'divina-'+chapter:id,title:id===forest.game?templates[chapter].title:'Titanic'})
+  open(id)
 }
 $('chapter').onchange = () => {
   chapter = Number($('chapter').value)
+  if(gameDocked&&channelWanted==='game')return $('lab-panel').workspaceRoutes.game({game:forest.game,chapter,key:'divina-'+chapter,title:templates[chapter].title})
   open(forest.game)
 }
 $('selection').onchange = () => {
@@ -251,11 +257,10 @@ function download(blob, filename) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 30000)
 }
-$('save').onclick = () =>
-  download(
-    new Blob([scene(schema).export(edits.document)], { type: 'application/json' }),
-    schema.game + '.json',
-  )
+$('save').onclick = () => {
+  download(new Blob([scene(schema).export(edits.document)],{type:'application/json'}),schema.game+'.json')
+  if(gameTabId&&channelWanted==='game'){gameBaselines.set(gameTabId,JSON.stringify(edits.document));$('hand-panel').animationDock?.change(gameTabId,{dirty:false})}
+}
 function project(preview = false) {
   return readCampaign({
     type: 'campaign',
@@ -267,11 +272,10 @@ function project(preview = false) {
     }),
   })
 }
-$('project-save').onclick = () =>
-  download(
-    new Blob([JSON.stringify(project(), null, 2)], { type: 'application/json' }),
-    'divina-comedia-projeto.json',
-  )
+$('project-save').onclick = () => {
+  download(new Blob([JSON.stringify(project(),null,2)],{type:'application/json'}),'divina-comedia-projeto.json')
+  const dock=$('hand-panel').animationDock;for(const [id,target] of gameTabs)if(target.game===forest.game){gameBaselines.set(id,JSON.stringify(chapters.get(target.chapter)?.document??templates[target.chapter]));dock?.change(id,{dirty:false})}
+}
 const payloads = new Map()
 function builtGame(id) {
   if (!payloads.has(id)) {
@@ -314,12 +318,12 @@ $('export').onclick = safely(async () => {
 })
 function showMap() {
   frame.hidden = true
-  map.hidden = false
+  map.toggleAttribute('hidden',false)
   $('apply-preview').hidden = true
 }
 function showGame() {
   frame.hidden = false
-  map.hidden = true
+  map.toggleAttribute('hidden',true)
   $('apply-preview').hidden = loadedRevision === revision()
 }
 const launch = safely(async () => {
@@ -353,9 +357,35 @@ open(forest.game)
 
 let showLab, openingLab, labWanted = false
 let showHands, loadingHands
-let requestedHands
-function tab(lab, hands = false, item) {
-  if(hands)requestedHands=item
+let requestedHands,requestedTab
+const channelEditors=new Map()
+
+function tab(lab, hands = false, item, tabId, kind=hands?'hands':null) {
+  const dock=$('hand-panel').animationDock
+  if(hands){requestedHands=item;requestedTab=dock?.enter('hands',item,tabId)}
+  else if(lab)dock?.scene()
+  else if(kind&&dock)tabId=dock.enter(kind,item,tabId)
+  if(channelWanted==='vfx'&&kind!=='vfx')$('lab-panel').animationProject?.vfx.leave()
+  channelWanted=kind
+  if(dock&&kind==='vfx')$('lab-panel').animationProject.vfx.tab(tabId,item,dock)
+  if(dock&&kind==='game'){
+    if(!gameDocked){dock.mountGame($('scene-editor'));gameDocked=true;dock.closed('game',id=>{const target=gameTabs.get(id),baseline=gameBaselines.get(id);if(target&&baseline){const next=schemas.find(s=>s.game===target.game),states=next===forest?chapters:sessions,slot=next===forest?target.chapter:next;states.set(slot,history(JSON.parse(baseline),scene(next)))}gameTabs.delete(id);gameBaselines.delete(id)})}
+    if(gameTabId&&gameTabs.has(gameTabId))gameTabs.get(gameTabId).selected=selected
+    if(gameTabId!==tabId&&url){frame.src='about:blank';URL.revokeObjectURL(url);url=loadedRevision=null;$('scene-game').disabled=true;showMap()}
+    const target=item??gameTabs.get(tabId)??{game:forest.game,chapter:0};gameTabs.set(tabId,target);gameTabId=tabId
+    if(target.game===forest.game)chapter=target.chapter
+    open(target.game);if(target.selected){selected=target.selected;render()}if(!gameBaselines.has(tabId))gameBaselines.set(tabId,JSON.stringify(edits.document))
+    dock.change(tabId,{dirty:JSON.stringify(edits.document)!==gameBaselines.get(tabId)})
+  }
+  for(const [name,editor] of channelEditors)if(name!==kind)editor.hide()
+  if(dock&&['body','face'].includes(kind)){
+    const show=editor=>{if(channelWanted===kind)editor.show(item,tabId).catch(console.error)}
+    if(channelEditors.has(kind))show(channelEditors.get(kind))
+    else import('./animation-editor.js').then(({animationEditor})=>{
+      if(!channelEditors.has(kind)){const editor=animationEditor(kind,dock,$('lab-panel').animationProject,builtGame);channelEditors.set(kind,editor);dock.closed(kind,id=>editor.close(id))}
+      show(channelEditors.get(kind))
+    }).catch(console.error)
+  }
   const panel = $('hand-panel')
   panel.hidden = !hands
   $('studio-hands').setAttribute('aria-pressed', String(hands))
@@ -364,18 +394,18 @@ function tab(lab, hands = false, item) {
     loadingHands = import('./hands.js').then(({handEditor})=>handEditor(panel)).then(show=>{
       showHands = show
       panel.inert = false
-      show(!panel.hidden,requestedHands)
+      show(!panel.hidden,requestedHands,requestedTab)
     }).catch(error=>{
       $('hand-status').textContent = 'Prévia indisponível. Confira o suporte a WebGL 2.'
       console.error(error)
     }).finally(()=>{loadingHands=undefined})
   }
-  showHands?.(hands,requestedHands)
+  showHands?.(hands,requestedHands,requestedTab)
   labWanted = lab
   $('studio-lab').setAttribute('aria-pressed', String(lab))
   $('studio-scenes').setAttribute('aria-pressed', String(!lab && !hands))
-  $('scene-editor').hidden = lab || hands
-  $('lab-panel').hidden = !lab
+  $('scene-editor').hidden = lab || !!kind
+  $('lab-panel').hidden = !lab && !(kind&&dock)
   if (lab && !showLab && !openingLab) {
     $('lab-panel').inert = true
     $('lab-status').textContent = 'Preparando o Studio e a física…'
@@ -387,9 +417,9 @@ function tab(lab, hands = false, item) {
       $('lab-status').textContent = 'Studio indisponível. Confira a aceleração WebGL 2 e tente novamente.'
     }).finally(() => { openingLab = undefined })
   }
-  showLab?.(lab)
+  showLab?.(lab||kind==='vfx')
   $('lab-menu').hidden = !lab
-  if ((lab || hands) && url) {
+  if ((lab || kind&&kind!=='game') && url) {
     frame.src = 'about:blank'
     URL.revokeObjectURL(url)
     url = loadedRevision = null
@@ -401,7 +431,13 @@ $('studio-lab').onclick = () => tab(true)
 $('studio-scenes').onclick = () => tab(false)
 $('studio-hands').onclick = () => tab(false, true)
 Object.defineProperty($('lab-panel'),'workspaceRoutes',{value:Object.freeze({
-  version:1,scenes:()=>tab(false),hands:item=>tab(false,true,item),face:openFace
+  version:1,scene:()=>tab(true),scenes:()=>tab(false),gameDocuments:()=>[...templates.map((d,chapter)=>({game:forest.game,chapter,key:'divina-'+chapter,title:d.title})),{game:sea.game,key:sea.game,title:'Titanic'}],hands:(item,id)=>tab(false,true,item,id),
+  body:(item,id)=>tab(false,false,item,id,'body'),face:(item,id)=>$('hand-panel').animationDock?tab(false,false,item,id,'face'):openFace(),
+  vfx:(item,id)=>tab(false,false,item,id,'vfx'),game:(item,id)=>tab(false,false,item??(id?undefined:{game:forest.game,chapter:0,key:'divina-0',title:templates[0].title}),id,'game')
 })})
 const viewMode = new URLSearchParams(location.search).get('view')
-tab(!['scenes','hands'].includes(viewMode), viewMode === 'hands')
+if(__TEST__)tab(!['scenes','hands'].includes(viewMode),viewMode==='hands')
+else {
+  if(['scenes','hands','body','face','vfx'].includes(viewMode))$('hand-panel').addEventListener('studio-documents-ready',()=>{const routes=$('lab-panel').workspaceRoutes;routes[viewMode==='scenes'?'game':viewMode]()},{once:true})
+  tab(true)
+}

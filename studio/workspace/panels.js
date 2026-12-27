@@ -24,7 +24,7 @@ function use(key,symbol,title,text) {
 export function panels(root,values){
   const increment=mode=>String(values[mode]).replace('.',',')
   root.innerHTML=`
-    <div class="ws-top">
+    <div class="ws-top" id="ws-top">
       <div class="ws-inline">
         <div id="ws-brand">${brand}<b>Travessia</b><span>Studio</span></div>
         ${tool('file','open','Projetos e exemplos','Projeto '+icon('down'))}
@@ -78,7 +78,7 @@ export function panels(root,values){
           </div>
           <div id="ws-timeline-page" hidden>
             <div id="ws-editors" class="ws-inline"></div>
-            <p>Gestos, expressões e corpo têm receitas próprias. Para testar uma pose, selecione um humano na cena. Efeitos usam a prévia do Studio.</p>
+            <p>Abra Gestos como um documento no workspace. Expressões e corpo têm receitas próprias. Para testar uma pose, selecione um humano na cena. Efeitos usam a prévia do Studio.</p>
             <small>Salve gestos e efeitos no projeto. No inspetor, vincule ao alvo ou componha uma ação.</small>
           </div>
           <div id="ws-console-page" hidden></div>
