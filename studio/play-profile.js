@@ -1,7 +1,7 @@
 // Optional authored configuration only. No DOM, storage, game-specific
 // powers, second camera solver or second physical controller in this module.
 import {createControlSession} from '@travessia/engine'
-import {followCamera} from '@travessia/engine/graphics'
+import {followCamera,createCameraSlope} from '@travessia/engine/graphics'
 
 const record=value=>value!==null&&typeof value==='object'&&Object.getPrototypeOf(value)===Object.prototype
 const exact=(value,keys)=>record(value)&&Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k))
@@ -41,16 +41,25 @@ export function resolvePlayFeedback(profile,hardware){
 export const studioCameraElevation=-.32
 // The host supplies actual body/eye/support/terrain and its current POV.
 // Exactly one existing followCamera solver owns boom and collision sweep.
-export function createStudioCameraProfile(camera,definition){
+export function createStudioCameraProfile(camera,definition,{walkSpeed=4.75}={}){
   const profile=validatePlayProfile(definition)
-  const follow=followCamera(camera,profile.camera)
+  const follow=followCamera(camera,profile.camera),terrainTilt=createCameraSlope({walkSpeed})
+  let slope={pitch:0,roll:0}
   return {
     get initialThird(){return profile.camera.startPOV==='third'},
-    reset:follow.reset,
-    update(dt,{body,eye,third=profile.camera.startPOV==='third',obstacles,height,impact},hardware){
+    reset(){follow.reset();terrainTilt.reset();slope={pitch:0,roll:0}},
+    get slope(){return slope},
+    get aimDirection(){return follow.presentationDirection},
+    get presentationAim(){return follow.presentationAim},
+    update(dt,{body,eye,third=profile.camera.startPOV==='third',obstacles,height,impact,support},hardware){
       const feedback=feedbackFor(profile.feedback,hardware)
+      slope=terrainTilt.update(dt,body,{support,enabled:feedback.motion&&!third})
+      const tilted=feedback.motion&&!third&&(slope.pitch!==0||slope.roll!==0)
+      // The existing generic camera exposes its pre-tilt ray and projects
+      // the real aiming point. No duplicated rotation math in Studio.
       return follow.update(dt,{body,eye,third,elevation:studioCameraElevation,
-        impact:feedback.contact?impact:undefined,obstacles,height,motion:feedback.motion})
+        impact:feedback.contact?impact:undefined,obstacles,height,motion:feedback.motion,
+        slope,...(tilted?{aimDistance:10}:{})})
     }
   }
 }

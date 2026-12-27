@@ -49,6 +49,12 @@ export { loadModel } from '@travessia/engine/assets'
 export function viewport(canvas, assets, onTransform = {}) {
   const display = Display.forGame(canvas, studioSpec)
   const { gl, cam } = display
+  const crosshair=canvas.parentElement.querySelector('.studio-crosshair')
+  function projectReticle(point){
+    if(!crosshair)return
+    if(point){crosshair.style.left=50*(1+point.x)+'%';crosshair.style.top=50*(1-point.y)+'%'}
+    else{crosshair.style.removeProperty('left');crosshair.style.removeProperty('top')}
+  }
   const scene = new T.Scene()
   scene.background = new T.Color(0x172733)
   const navigation=navigationOverlay(scene)
@@ -422,11 +428,11 @@ export function viewport(canvas, assets, onTransform = {}) {
     vfx,navigation,
     transformGesture: () => gesture || !!drag,
     cancelTransform,
-    beginPlayer(field, model = 'man', definition) {
+    beginPlayer(field, model = 'man', definition, walkSpeed) {
       markerLayer.clear()
       const source = actorData[model]
       if (player) this.endPlayer()
-      const follow=createStudioCameraProfile(cam,definition)
+      const follow=createStudioCameraProfile(cam,definition,{walkSpeed})
       editFov=cam.fov
       const root = new T.Group()
       scene.add(root)
@@ -469,6 +475,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       for (const disposable of player.owned) disposable.dispose()
       labMaterial.uniforms.contact.value.z = 0
       player = undefined
+      projectReticle(null)
       delete canvas.dataset.playCamera
       cam.position.copy(editPosition)
       if(cam.fov!==editFov){cam.fov=editFov;cam.updateProjectionMatrix()}
@@ -649,11 +656,11 @@ export function viewport(canvas, assets, onTransform = {}) {
       orbit.update()
     },
     aim() {
-      const direction = cam.getWorldDirection(new T.Vector3())
+      const direction = player?.follow.aimDirection?new T.Vector3().copy(player.follow.aimDirection):cam.getWorldDirection(new T.Vector3())
       const point = (player ? playerEye : cam.position).clone().addScaledVector(direction, 0.5)
       return { point, direction }
     },
-    draw(sim, time, body, impact, hardware) {
+    draw(sim, time, body, impact, hardware, support) {
       if (player && body) {
         const { root, showArms, animation, field, third } = player
         const ground = field.height(body.x, body.z)
@@ -665,11 +672,12 @@ export function viewport(canvas, assets, onTransform = {}) {
         root.rotation.y = Math.PI - body.facing
         playerEye.set(body.x, ground + body.y + player.eyeHeight, body.z)
         const external = player.follow.update(dt, {
-          body, eye: playerEye.y, third, impact,
+          body, eye: playerEye.y, third, impact, support,
           obstacles: player.supports, height: field.height,
         },hardware)
+        projectReticle(player.follow.presentationAim)
         if(typeof __TEST__!=='undefined'&&__TEST__){
-          canvas.dataset.playCamera=JSON.stringify({third,external,fov:cam.fov,position:cam.position.toArray(),quaternion:cam.quaternion.toArray(),yaw:body.yaw,pitch:body.pitch})
+          canvas.dataset.playCamera=JSON.stringify({third,external,fov:cam.fov,position:cam.position.toArray(),quaternion:cam.quaternion.toArray(),yaw:body.yaw,pitch:body.pitch,support,slope:player.follow.slope,aim:this.aim().direction.toArray(),reticle:player.follow.presentationAim})
         }
         showArms(!external)
         cam.updateMatrixWorld()

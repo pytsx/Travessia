@@ -26,6 +26,15 @@ export const gameSpec = defineGame({
       sharpness: 0.18, current: [0.52, 0.04] },
   },
   variants: landscapes,
+  // Authored regional climate contacts, independent of game difficulty,
+  // player position or objectives. Only the open Vendaval corridor is enabled.
+  environmentalHazards: {
+    ravine: { target:'player', damage:14, recipe:{
+      version:1,id:'vendaval-strike',effect:'electrical-contact',threshold:.62,
+      interval:[300,540],warningTicks:72,radius:2.1,maxTargets:1,
+      bounds:{minX:-5.5,maxX:5.5,minZ:10,maxZ:42},
+    }},
+  },
   character: { rig: 'humanoid', model: 'man', motion: 'actions', outfit: 'pilgrim',
     radius: 0.38, height: 1.8, maxStep: 0.42, acceleration: 16, jumpSpeed: 5.9, eye: 1.67 },
   systems: ['adventure'],

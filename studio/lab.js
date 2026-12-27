@@ -205,8 +205,8 @@ export async function laboratory(published) {
       if (!active) return
       if(doc.riverCrossing&&!view.riverActive)throw Error('Travessia física e visual indisponível.')
       pending = undefined
-      view.beginPlayer(field, $('mannequin').value,doc.playProfile)
       const profileId=doc.movementProfile??defaultMovementProfile
+      view.beginPlayer(field, $('mannequin').value,doc.playProfile,movementProfile(profileId).walk)
       const preview=doc.terrainProfile===undefined&&!isSectorWorld(doc)&&$('transition-preview').checked
       const sandbox=preview&&$('transition-checkpoint').checked?studioSessionCheckpoint(doc,assets):null
       const saved=sandbox?.entry.status==='ok'?sandbox.entry.value:null
@@ -533,7 +533,7 @@ export async function laboratory(published) {
         cancelled:String(interaction.cancelled),lastTarget:String(interaction.lastTarget??''),
         x:String(interaction.position?.x??''),z:String(interaction.position?.z??'')})
     }
-    view.draw(sim, time, player.body,player.cameraImpact,player.hardware)
+    view.draw(sim, time, player.body,player.cameraImpact,player.hardware,player.cameraSupport)
     audio.update(view.audioListener(),time)
     const sectors=view.sectorTerrain
     if(sectors){const st=sectors.stats,bodies=sim.sectorBodies;$('world-sectors').value=`${st.render} setores visuais · ${st.physics} colisores de terreno · ${sectors.backlog} pendentes`+(bodies?` · ${bodies.active} corpos ativos / ${bodies.suspended} suspensos`:'');if(sectors.failed)status(sectors.failed.error.message,true)}else $('world-sectors').value=doc.terrainProfile!==undefined?('Perfil autorado · '+terrainDocumentBounds(doc).width+' m físicos · '+worldExtent(doc)*2+' m jogáveis · '+(view.riverActive?'rio e ponte ativos':'terreno sem ponte/água de vale')):''

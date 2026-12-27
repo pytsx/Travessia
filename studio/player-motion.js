@@ -13,7 +13,7 @@ export function studioMotion(profile) {
     request(direction) {
       if(profile.dash)pending=[...direction]
     },
-    step(body,dt,{x=0,z=0,fast=false,jump=false},field,physics,onContact,waterClock) {
+    step(body,dt,{x=0,z=0,fast=false,jump=false},field,physics,onContact,waterClock,onSupport) {
       const basin=field.shallowWater??field.riverWater
       if(basin&&!waterClock)throw Error('Water requires the fixed simulation clock')
       const pace=basin?.pace(body,waterClock?.time,waterClock?.swell)??1
@@ -36,7 +36,7 @@ export function studioMotion(profile) {
         body.dash=dash.remaining
         // Every displacement, including a wall contact, is resolved by the
         // same native capsule used by normal walking and NPC collision.
-        physics.step(body,dt,{dx:dash.x*dash.speed*interval+dx,dz:dash.z*dash.speed*interval+dz,onContact})
+        physics.step(body,dt,{dx:dash.x*dash.speed*interval+dx,dz:dash.z*dash.speed*interval+dz,onContact,onSupport})
         last.x+=body.x-beforeX;last.z+=body.z-beforeZ;last.steps++
         dash.remaining-=interval
         if(dash.remaining<=1e-9){dash=null;body.dash=0}
@@ -44,7 +44,7 @@ export function studioMotion(profile) {
       }else{
         const sprint=fast&&!!(x||z)
         locomotion(body,x,z,(sprint?profile.sprint:profile.walk)*pace*terrainPace(body,field,x,z),dt,{air:body.grounded===false})
-        physics.step(body,dt,{jump,onContact,...(basin?{dx:body.vx*dt+dx,dz:body.vz*dt+dz}:{})})
+        physics.step(body,dt,{jump,onContact,onSupport,...(basin?{dx:body.vx*dt+dx,dz:body.vz*dt+dz}:{})})
         mode=body.grounded===false?'air':body.moving>.05?(sprint?'run':'walk'):'idle'
       }
     },

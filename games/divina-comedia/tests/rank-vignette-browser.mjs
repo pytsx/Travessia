@@ -93,12 +93,12 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     g.releaseRank=function(id,rank){
       const before=snapshot()
       captureRelease=id==='fire'
-      if(captureRelease)releaseTrace.before=traceState()
+      releaseTrace.before=traceState()
       captureReleaseAim=captureRelease
       let result
       try{result=releaseRank.call(this,id,rank)}finally{captureReleaseAim=false}
       const after=snapshot()
-      if(captureRelease)releaseTrace.after=traceState()
+      releaseTrace.after=traceState()
       releases.push({id,rank,result,before,after})
       return result
     }
@@ -261,7 +261,13 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     if(id==='ice')assert.ok(release.after.targetHp<release.before.targetHp,'actual charged area damage at resume')
     else assert.equal(release.after.shots,release.before.shots+1,'one physical fire projectile at resume')
     try{
-      await page.waitForFunction(hp=>__rankProof.target.hp<hp,lift.targetHp,{polling:100,timeout:15000})
+      // Geada's accepted area damage is synchronous at releaseRank() (above).
+      // Re-read the same real surviving resident directly; adding a timer
+      // poll for an already-satisfied predicate can starve on a busy renderer.
+      // Brasa must still prove the asynchronous projectile impact by its
+      // original native polling deadline.
+      if(id==='ice')assert.ok(await page.evaluate(hp=>__rankProof.target.hp<hp,lift.targetHp),'native area target remains damaged after resume')
+      else await page.waitForFunction(hp=>__rankProof.target.hp<hp,lift.targetHp,{polling:100,timeout:15000})
     }catch(error){
       // Diagnostic only: retain the failing gate and its original deadline.
       // Distinguish a finished/missed projectile from a stalled simulation.
@@ -286,7 +292,17 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     console.log('Evolução real '+id+': '+(third?'3P→1P→3P':'1P→1P')+' · carga/release real, rank 2, mundo congelado, sete quadros WebGL reais OK')
   }catch(error){
     // Retain observed frames on a failing browser without masking its gate.
-    await Promise.race([page.evaluate(()=>Promise.all(window.__rankProof?.writes??[])).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,2000))])
+    // Capture current native state without advancing it, only on failure.
+    // The same 2s diagnostic window includes the existing pending PNG writes.
+    const browserState=await Promise.race([page.evaluate(async()=>{
+      const g=lab.game,r=lab.rankVignette,proof=window.__rankProof
+      const state={time:g?.time,mode:g?.mode,rankQueued:!!lab.rankQueued,
+        preview:r&&{elapsed:r.elapsed,sourceTime:r.sourceTime,done:r.done},
+        captures:proof?.captures.map(c=>({name:c.name,time:c.state.time,frame:c.state.frame?.elapsed??null,rank:c.state.rank,clicks:c.state.clicks})),
+        spells:g?.data.spells,kills:g?.data.kills,third:lab.settings.third}
+      await Promise.all(proof?.writes??[]);return state
+    }).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),2000))])
+    console.error('Rank receipt failure diagnostic '+JSON.stringify({case:prefix,id,receipts:receipts.diagnostics(),browserState}))
     throw error
   }finally{await page.keyboard.up('w').catch(()=>{});await page.mouse.up({button:'right'}).catch(()=>{});page.off('console',stageLog);await page.evaluate(()=>window.__rankProof?.restore())}
 }
