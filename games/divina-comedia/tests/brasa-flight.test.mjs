@@ -132,3 +132,55 @@ test('historical lab A is an explicit trusted caller, no replacement pool; no li
  a.draw({p,time:1,links:[],mobs:[],shots:[shot],field:{height:()=>0}},camera,1,fixedStep)
  assert.ok(a.stats.count>0);assert.equal(a.brasaFlightStats,null);a.dispose()
 })
+
+test('same bounded graph handle and elapsed clock survives exact accepted heavy charge→flight, cancellation and rebase',()=>{
+ const p=brasaFlightPresenter(new Scene(),1), focus=v(0,1,-.5), args={focus,l:v(-.2,1,-.5),r:v(.2,1,-.5),tip:v(0,1.1,-.5),tip2:v(.03,1.06,-.5),level:1,gain:1,phase:1,projection:1}
+ for(let i=0;i<51;i++){p.begin(i*fixedStep);p.charge(args);p.end(v());assert.equal(p.stats.effects,1)}
+ const prepared=p.inspectCharge();assert.ok(prepared.time>.8);assert.equal(prepared.flight,0)
+ const shot={heavy:true,practiceToken:{accepted:true},life:3.5}
+ p.begin(51*fixedStep);p.sample(shot,v(.2,1,-.6),v(.2,1,-.6),1,1);p.end(v())
+ let launched=p.inspect(shot);assert.equal(launched.id,prepared.id);assert.equal(launched.flight,0);assert.deepEqual(launched.launch,prepared.launch);assert.equal(launched.headScale,prepared.headScale);assert.ok(launched.time>prepared.time);assert.equal(p.stats.handoffs,1);assert.equal(p.stats.effects,1)
+ p.rebaseZ(-120);assert.equal(p.inspect(shot).launch[2],-120.5)
+ for(let i=1;i<=10;i++){shot.life-=fixedStep;p.begin((51+i)*fixedStep);p.sample(shot,v(0,1,-121-i*.2),v(0,1,-120.5),1,1);p.end(v(0,1,-120))}
+ launched=p.inspect(shot);assert.equal(launched.id,prepared.id);assert.equal(launched.flight,1);assert.equal(launched.headScale,1);assert.equal(p.stats.lostAnchors,0);assert.equal(p.stats.droppedEffects,0)
+ p.begin(62*fixedStep);p.end(v());assert.equal(p.stats.effects,0)
+ p.begin(63*fixedStep);p.charge(args);p.end(v());const cancelled=p.inspectCharge().id
+ p.begin(64*fixedStep);p.end(v());assert.equal(p.inspectCharge(),null);assert.equal(p.stats.effects,0)
+ const bonus={heavy:true,practiceToken:{accepted:true},rankBonus:true,life:3.5}
+ p.begin(65*fixedStep);p.sample(bonus,v(),v(),1,1);p.end(v());assert.notEqual(p.inspect(bonus).id,cancelled);assert.equal(p.stats.handoffs,1)
+ p.dispose()
+})
+
+test('actual Game automatic hold creates one accepted heavy shot and magicEffects preserves earlier charge handle through V; early release cancels without spending',()=>{
+ const beforeRandom=Math.random,beforeStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),scene=new Scene(),hero=rig(),eye=rig(),overlay=new Scene()
+ const cam=new PerspectiveCamera(65,1,.05,200),eyeCam=new PerspectiveCamera(60,1,.025,5)
+ scene.add(hero);overlay.add(eye);cam.position.set(0,1.6,2);cam.lookAt(0,1,-5);cam.updateMatrixWorld()
+ eyeCam.position.set(0,1.6,0);eyeCam.lookAt(0,1,-5);eyeCam.updateMatrixWorld()
+ const vm={active:true,root:eye,scene:overlay,camera:eyeCam},magic=magicEffects(scene,hero,1,vm)
+ let g
+ try{
+  Object.defineProperty(globalThis,'localStorage',{value:{getItem:()=>null,setItem(){},removeItem(){}},configurable:true});Math.random=random(234890)
+  g=new Game({...fresh('Brasa continuity',true),seeds:{0:234890}},()=>{});g.mode='play';g.obstacles=[];g.mobs=[];g.friends=[];g.equip('fire')
+  const frame=down=>{g.tick(fixedStep,{secondary:down});magic.draw(g,cam,g.time,fixedStep)}
+  const base=g.data.spells, initialMana=g.p.mana
+  for(let i=0;i<12;i++)frame(true)
+  const cancelled=magic.inspectBrasaCharge();assert.ok(cancelled);assert.equal(magic.brasaFlightStats.effects,1)
+  frame(false);assert.equal(magic.inspectBrasaCharge(),null);assert.equal(g.data.spells,base);assert.equal(g.p.mana,initialMana);assert.equal(magic.brasaFlightStats.effects,0)
+  let id,shot
+  for(let i=0;i<54;i++){
+   if(i===24)vm.active=false
+   frame(true)
+   const charge=magic.inspectBrasaCharge()
+   if(charge){id??=charge.id;assert.equal(charge.id,id);assert.equal(magic.brasaFlightStats.effects,1);assert.equal(magic.stats.count,0);assert.equal(magic.legacyOverlaySegments,0)}
+   shot??=g.shots.find(s=>s.from===g.p&&s.kind==='fire')
+   if(shot)break
+  }
+  assert.ok(shot?.heavy&&shot.practiceToken);assert.notEqual(id,cancelled.id);assert.equal(g.data.spells,base+1)
+  assert.equal(magic.inspectBrasaFlight(shot).id,id);assert.equal(magic.brasaFlightStats.handoffs,1);assert.equal(magic.brasaFlightStats.effects,1);assert.equal(magic.inspectBrasaCharge(),null)
+  vm.active=true;frame(false);assert.equal(magic.inspectBrasaFlight(shot).id,id);assert.equal(magic.brasaFlightStats.lostAnchors,0)
+  magic.reset();assert.equal(magic.brasaFlightStats.effects,0)
+ }finally{
+  magic.dispose();g?.disposeMotion();Math.random=beforeRandom
+  if(beforeStorage)Object.defineProperty(globalThis,'localStorage',beforeStorage);else delete globalThis.localStorage
+ }
+})

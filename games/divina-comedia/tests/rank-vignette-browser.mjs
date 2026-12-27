@@ -93,12 +93,12 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     g.releaseRank=function(id,rank){
       const before=snapshot()
       captureRelease=id==='fire'
-      if(captureRelease)releaseTrace.before=traceState()
+      releaseTrace.before=traceState()
       captureReleaseAim=captureRelease
       let result
       try{result=releaseRank.call(this,id,rank)}finally{captureReleaseAim=false}
       const after=snapshot()
-      if(captureRelease)releaseTrace.after=traceState()
+      releaseTrace.after=traceState()
       releases.push({id,rank,result,before,after})
       return result
     }
@@ -261,7 +261,13 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     if(id==='ice')assert.ok(release.after.targetHp<release.before.targetHp,'actual charged area damage at resume')
     else assert.equal(release.after.shots,release.before.shots+1,'one physical fire projectile at resume')
     try{
-      await page.waitForFunction(hp=>__rankProof.target.hp<hp,lift.targetHp,{polling:100,timeout:15000})
+      // Geada's accepted area damage is synchronous at releaseRank() (above).
+      // Re-read the same real surviving resident directly; adding a timer
+      // poll for an already-satisfied predicate can starve on a busy renderer.
+      // Brasa must still prove the asynchronous projectile impact by its
+      // original native polling deadline.
+      if(id==='ice')assert.ok(await page.evaluate(hp=>__rankProof.target.hp<hp,lift.targetHp),'native area target remains damaged after resume')
+      else await page.waitForFunction(hp=>__rankProof.target.hp<hp,lift.targetHp,{polling:100,timeout:15000})
     }catch(error){
       // Diagnostic only: retain the failing gate and its original deadline.
       // Distinguish a finished/missed projectile from a stalled simulation.

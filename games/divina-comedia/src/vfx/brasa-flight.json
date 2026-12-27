@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "id": "comet",
+  "id": "ember-comet",
   "seed": 741,
   "components": [
     {
@@ -10,7 +10,7 @@
       "color": "#ff5819",
       "size": 1.16,
       "opacity": 0.63,
-      "duration": 3.5166666666666666,
+      "duration": 4.383333333333333,
       "bind": [
         {
           "field": "size",
@@ -38,6 +38,15 @@
             1
           ],
           "ease": "linear"
+        },
+        {
+          "field": "size",
+          "input": "headScale",
+          "curve": [
+            0,
+            8
+          ],
+          "ease": "linear"
         }
       ]
     },
@@ -48,7 +57,7 @@
       "color": "#fff0c2",
       "size": 0.145,
       "opacity": 1,
-      "duration": 3.5166666666666666,
+      "duration": 4.383333333333333,
       "bind": [
         {
           "field": "size",
@@ -67,6 +76,15 @@
             1
           ],
           "ease": "linear"
+        },
+        {
+          "field": "size",
+          "input": "whiteScale",
+          "curve": [
+            0,
+            8
+          ],
+          "ease": "linear"
         }
       ]
     },
@@ -78,7 +96,7 @@
       "color": "#ff5819",
       "size": 0.123,
       "steps": 2,
-      "duration": 3.5166666666666666,
+      "duration": 4.383333333333333,
       "opacity": 0.78,
       "taper": 0.14,
       "bind": [
@@ -99,6 +117,15 @@
             1
           ],
           "ease": "linear"
+        },
+        {
+          "field": "opacity",
+          "input": "flight",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "linear"
         }
       ]
     },
@@ -110,7 +137,7 @@
       "color": "#fff0c2",
       "size": 0.048,
       "steps": 2,
-      "duration": 3.5166666666666666,
+      "duration": 4.383333333333333,
       "opacity": 0.86,
       "taper": 0.06,
       "bind": [
@@ -131,6 +158,15 @@
             1
           ],
           "ease": "linear"
+        },
+        {
+          "field": "opacity",
+          "input": "flight",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "linear"
         }
       ]
     },
@@ -142,7 +178,7 @@
       "color": "#ffa12a",
       "size": 0.046,
       "steps": 12,
-      "duration": 3.5166666666666666,
+      "duration": 4.383333333333333,
       "taper": 0.17,
       "bend": "$spread",
       "frequency": 1.27,
@@ -167,6 +203,15 @@
             1
           ],
           "ease": "linear"
+        },
+        {
+          "field": "opacity",
+          "input": "flight",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "linear"
         }
       ]
     },
@@ -178,7 +223,7 @@
       "color": "#ff3602",
       "size": 0.07,
       "steps": 18,
-      "duration": 3.5166666666666666,
+      "duration": 4.383333333333333,
       "bend": 0.235,
       "frequency": 1.62,
       "spin": -7,
@@ -189,6 +234,15 @@
         {
           "field": "opacity",
           "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "linear"
+        },
+        {
+          "field": "opacity",
+          "input": "flight",
           "curve": [
             0,
             1
@@ -206,13 +260,31 @@
       "opacity": "$extra",
       "life": 0.21,
       "rate": 90,
-      "duration": 3.5166666666666666,
+      "duration": 4.383333333333333,
       "bind": [
         {
           "field": "opacity",
           "input": "gain",
           "curve": [
             0,
+            1
+          ],
+          "ease": "linear"
+        },
+        {
+          "field": "opacity",
+          "input": "flight",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "linear"
+        },
+        {
+          "field": "rate",
+          "input": "flight",
+          "curve": [
+            0.24,
             1
           ],
           "ease": "linear"
@@ -237,7 +309,7 @@
         "#ffa12a",
         "#ff3504"
       ],
-      "duration": 3.5166666666666666,
+      "duration": 4.383333333333333,
       "bind": [
         {
           "field": "opacity",
@@ -245,6 +317,494 @@
           "curve": [
             0,
             1
+          ],
+          "ease": "linear"
+        },
+        {
+          "field": "size",
+          "input": "cinderScale",
+          "curve": [
+            0,
+            8
+          ],
+          "ease": "linear"
+        },
+        {
+          "field": "rate",
+          "input": "flight",
+          "curve": [
+            0.375,
+            1
+          ],
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "id": "charge-mantle",
+      "type": "core",
+      "socket": "launch",
+      "color": "#ffa12a",
+      "size": 0.051,
+      "opacity": 0.86,
+      "duration": 4.383333333333333,
+      "bind": [
+        {
+          "field": "size",
+          "input": "charge",
+          "curve": [
+            0.608,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "size",
+          "input": "level",
+          "curve": [
+            1,
+            1.9
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "flight",
+          "curve": [
+            1,
+            0
+          ],
+          "ease": "linear"
+        },
+        {
+          "field": "size",
+          "input": "projection",
+          "curve": [
+            0.05,
+            8
+          ],
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "id": "charge-drift-l",
+      "type": "flow",
+      "socket": "l",
+      "to": "launch",
+      "color": "#ffa12a",
+      "size": 0.003,
+      "steps": 18,
+      "duration": 4.383333333333333,
+      "strands": 3,
+      "opacity": 0.58,
+      "bend": 0.013,
+      "frequency": 1.8,
+      "bind": [
+        {
+          "field": "opacity",
+          "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "flight",
+          "curve": [
+            1,
+            0
+          ],
+          "ease": "linear"
+        },
+        {
+          "field": "size",
+          "input": "projection",
+          "curve": [
+            0.05,
+            8
+          ],
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "id": "charge-drift-r",
+      "type": "flow",
+      "socket": "r",
+      "to": "launch",
+      "color": "#ffa12a",
+      "size": 0.003,
+      "steps": 18,
+      "duration": 4.383333333333333,
+      "strands": 3,
+      "opacity": 0.58,
+      "bend": 0.013,
+      "frequency": 1.8,
+      "bind": [
+        {
+          "field": "opacity",
+          "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "flight",
+          "curve": [
+            1,
+            0
+          ],
+          "ease": "linear"
+        },
+        {
+          "field": "size",
+          "input": "projection",
+          "curve": [
+            0.05,
+            8
+          ],
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "id": "charge-vein-l",
+      "type": "filament",
+      "socket": "l",
+      "to": "launch",
+      "color": "$warm",
+      "size": 0.0038,
+      "steps": 18,
+      "duration": 4.383333333333333,
+      "strands": 2,
+      "bend": 0.016,
+      "spin": -7,
+      "noise": 0.002,
+      "frequency": 0.74,
+      "opacity": "$thread",
+      "taper": 0.32,
+      "bind": [
+        {
+          "field": "opacity",
+          "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "bend",
+          "input": "charge",
+          "curve": [
+            0.18,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "distance",
+          "curve": [
+            0.7,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "flight",
+          "curve": [
+            1,
+            0
+          ],
+          "ease": "linear"
+        },
+        {
+          "field": "size",
+          "input": "projection",
+          "curve": [
+            0.05,
+            8
+          ],
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "id": "charge-vein-r",
+      "type": "filament",
+      "socket": "r",
+      "to": "launch",
+      "color": "$warm",
+      "size": 0.0038,
+      "steps": 18,
+      "duration": 4.383333333333333,
+      "strands": 2,
+      "bend": 0.016,
+      "spin": 7,
+      "noise": 0.002,
+      "frequency": 0.74,
+      "opacity": "$thread",
+      "taper": 0.32,
+      "bind": [
+        {
+          "field": "opacity",
+          "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "bend",
+          "input": "charge",
+          "curve": [
+            0.18,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "distance",
+          "curve": [
+            0.7,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "flight",
+          "curve": [
+            1,
+            0
+          ],
+          "ease": "linear"
+        },
+        {
+          "field": "size",
+          "input": "projection",
+          "curve": [
+            0.05,
+            8
+          ],
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "id": "charge-collapse",
+      "type": "particles",
+      "shape": "sphere",
+      "radius": 0.09,
+      "rate": 38,
+      "life": 0.38,
+      "speed": 0.018,
+      "attraction": 1,
+      "turbulence": 0.003,
+      "socket": "launch",
+      "color": "#ffa12a",
+      "size": 0.004,
+      "opacity": 0.9,
+      "duration": 4.383333333333333,
+      "bind": [
+        {
+          "field": "opacity",
+          "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "radius",
+          "input": "charge",
+          "curve": [
+            0.35,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "flight",
+          "curve": [
+            1,
+            0
+          ],
+          "ease": "linear"
+        },
+        {
+          "field": "size",
+          "input": "projection",
+          "curve": [
+            0.05,
+            8
+          ],
+          "ease": "linear"
+        },
+        {
+          "field": "rate",
+          "input": "flight",
+          "curve": [
+            1,
+            0
+          ],
+          "ease": "linear"
+        },
+        {
+          "field": "radius",
+          "input": "projection",
+          "curve": [
+            0.05,
+            8
+          ],
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "id": "charge-tongue",
+      "type": "filament",
+      "socket": "launch",
+      "to": "tip",
+      "color": "#ffa12a",
+      "size": 0.015,
+      "steps": 18,
+      "duration": 4.383333333333333,
+      "strands": 3,
+      "bend": 0.016,
+      "spin": 7,
+      "noise": 0.003,
+      "taper": 0.02,
+      "frequency": 1.05,
+      "opacity": "$flame",
+      "bind": [
+        {
+          "field": "size",
+          "input": "charge",
+          "curve": [
+            0.608,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "size",
+          "input": "level",
+          "curve": [
+            1,
+            1.9
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "flight",
+          "curve": [
+            1,
+            0
+          ],
+          "ease": "linear"
+        },
+        {
+          "field": "size",
+          "input": "projection",
+          "curve": [
+            0.05,
+            8
+          ],
+          "ease": "linear"
+        }
+      ]
+    },
+    {
+      "id": "charge-lick",
+      "type": "filament",
+      "socket": "launch",
+      "to": "tip2",
+      "color": "$warm",
+      "size": 0.024,
+      "steps": 18,
+      "duration": 4.383333333333333,
+      "strands": 2,
+      "bend": 0.017,
+      "spin": -5,
+      "noise": 0.004,
+      "taper": 0.03,
+      "frequency": 0.78,
+      "opacity": "$flame",
+      "bind": [
+        {
+          "field": "size",
+          "input": "charge",
+          "curve": [
+            0.608,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "gain",
+          "curve": [
+            0,
+            1
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "size",
+          "input": "level",
+          "curve": [
+            1,
+            1.9
+          ],
+          "ease": "smooth"
+        },
+        {
+          "field": "opacity",
+          "input": "flight",
+          "curve": [
+            1,
+            0
+          ],
+          "ease": "linear"
+        },
+        {
+          "field": "size",
+          "input": "projection",
+          "curve": [
+            0.05,
+            8
           ],
           "ease": "linear"
         }
@@ -276,11 +836,39 @@
       "min": 0,
       "max": 1,
       "default": 1
+    },
+    "flight": {
+      "min": 0,
+      "max": 1,
+      "default": 1
+    },
+    "projection": {
+      "min": 0.05,
+      "max": 8,
+      "default": 1
+    },
+    "headScale": {
+      "min": 0,
+      "max": 8,
+      "default": 1
+    },
+    "whiteScale": {
+      "min": 0,
+      "max": 8,
+      "default": 1
+    },
+    "cinderScale": {
+      "min": 0,
+      "max": 8,
+      "default": 1
     }
   },
   "parameters": {
     "spread": 0.19,
     "extra": 0.41,
-    "rate": 112
+    "rate": 112,
+    "warm": "#ff3606",
+    "thread": 0.67,
+    "flame": 0.44
   }
 }
