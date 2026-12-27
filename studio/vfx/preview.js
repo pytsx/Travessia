@@ -1,15 +1,17 @@
 import { fixedStep } from '@travessia/engine'
 import { Vector3 } from '@travessia/engine/three'
 import { createVfx } from '@travessia/engine/vfx'
+import {palmPair,socketBindings} from '../authoring/library.js'
 import { mountVfxPanel } from './panel.js'
 
 // Adapter only. Lab owns the frame, scene, pose, selection and accepted hits.
 export function vfxPreview({ scene, canvas, gl, cam, particles, selection, height }) {
   let fx, recipe, mode, binding, paused, time, delta = 0, steps = 0
-  let previousSim, lastTime, seen, options, contacts = 0
+  let previousSim, lastTime, seen, options, contacts = 0, pair, repeat=true, remainder=0
   const path = new Vector3()
   function stop() {
     fx?.dispose()
+    pair=undefined
     fx = binding = recipe = mode = options = seen = undefined
     paused = false
     steps = 0
@@ -24,23 +26,20 @@ export function vfxPreview({ scene, canvas, gl, cam, particles, selection, heigh
       path.set(1.42 * Math.sin(phase), height() + 1.12 + .34 * Math.sin(2 * phase), .65 * Math.cos(phase))
     } else path.set(0, height() + .04, 0)
   }
-  function start(next, anchor) {
+  function start(next, anchor, loop=true) {
+    repeat=loop
+    remainder=0
     const root = selection()
+    const hands=palmPair(root)
     const target = anchor.startsWith('hand_') ? root?.getObjectByName(anchor)
-      : anchor === 'selected' ? root : path
+      : anchor === 'selected' ? root : anchor==='focus'?hands?.sockets.focus:path
     if (!target) {
       stop()
       throw Error('Selecione ' + (anchor === 'selected' ? 'um objeto.' : 'um humano.'))
     }
-    const sockets = Object.create(null)
-    for (const component of next.components) if (component.socket) {
-      const bone = root?.getObjectByName(component.socket)
-      if (!bone) {
-        stop()
-        throw Error('Vínculo ausente · ' + component.socket)
-      }
-      sockets[component.socket] = bone
-    }
+    let sockets
+    try{sockets=socketBindings(root,next,hands)}catch(error){stop();throw error}
+    pair=hands
     binding = target !== path || Object.keys(sockets).length ? root : undefined
     options = { follow:target, sockets }
     recipe = next
@@ -50,7 +49,7 @@ export function vfxPreview({ scene, canvas, gl, cam, particles, selection, heigh
     seen = undefined
     fx?.reset()
     move(0)
-    fx ??= createVfx(scene,{particles, effects:4, segments:192, spheres:8})
+    fx ??= createVfx(scene,{particles, effects:4, segments:192, spheres:8,height})
     if (mode === 'impact') {
       seen = new WeakSet(previousSim?.impacts)
       delete options.follow
@@ -59,7 +58,22 @@ export function vfxPreview({ scene, canvas, gl, cam, particles, selection, heigh
     panel.metrics(fx.stats)
   }
   const panel = mountVfxPanel({
-    start, stop, get active() { return !!fx }, get paused() { return paused },
+    start, stop, get time(){return time??0},
+    sockets(){
+      const names=new Set()
+      const root=selection()
+      if(palmPair(root))for(const key of ['focus','projected','l','r'])names.add(key)
+      root?.traverse(n=>{if(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(n.name))names.add(n.name)})
+      return [...names]
+    },
+    seek(next,anchor,t,loop){
+      if(anchor==='impact')throw Error('Impactos usam o tempo da simulação.')
+      start(next,anchor,loop)
+      const count=Math.floor(Math.min(next.duration,t)/fixedStep+1e-8)
+      for(let i=0;i<count;i++)advance(fixedStep)
+      paused=true;fx.freeze();panel.metrics(fx.stats,time)
+    },
+    get active() { return !!fx }, get paused() { return paused },
     toggle() { paused = !paused; fx.freeze(paused) },
     step() { if (paused) steps = Math.min(240, steps + 1) },
   })
@@ -68,7 +82,7 @@ export function vfxPreview({ scene, canvas, gl, cam, particles, selection, heigh
     if (mode !== 'impact') {
       time += dt
       move(time)
-      if (!fx.stats.effects) {
+      if (repeat&&!fx.stats.effects) {
         time = 0
         move(0)
         fx.play(recipe, options)
@@ -83,7 +97,7 @@ export function vfxPreview({ scene, canvas, gl, cam, particles, selection, heigh
     })})
   }
   return {
-    stop,
+    stop,panel,
     elapsed(dt) { delta = dt },
     draw(sim, clock, playing) {
       const dt = previousSim === sim ? Math.max(0, clock - lastTime) : 0
@@ -95,6 +109,7 @@ export function vfxPreview({ scene, canvas, gl, cam, particles, selection, heigh
         if (seen) for (const hit of sim.impacts) seen.add(hit)
         return
       }
+      pair?.update()
       if (mode === 'impact') {
         for (const hit of sim.impacts) if (!seen.has(hit)) {
           seen.add(hit)
@@ -108,8 +123,12 @@ export function vfxPreview({ scene, canvas, gl, cam, particles, selection, heigh
         for (let i = 0; i < steps; i++) advance(fixedStep)
         steps = 0
         fx.freeze()
-      } else advance(delta)
-      panel.metrics(fx.stats)
+      } else {
+        remainder+=delta
+        while(remainder+1e-9>=fixedStep){advance(fixedStep);remainder-=fixedStep}
+        if(!repeat&&!fx.stats.effects){paused=true;fx.freeze();panel.buttons()}
+      }
+      panel.metrics(fx.stats,time)
     },
   }
 }

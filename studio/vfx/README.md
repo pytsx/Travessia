@@ -1,16 +1,23 @@
 # Efeitos visuais no Studio
 
-Na aba de laboratório, abra **Efeitos visuais** no Mod menu. Escolha
-**Esfera · energia** ou **Poeira · fumaça** e clique em **Prévia**.
+No workspace, abra **Animação → Efeitos**. Escolha **Esfera · energia**, **Brasa · emissão v2**
+ou **Poeira · fumaça** e clique em **Prévia**.
 Use a roda para aproximar a vista. A prévia usa o viewport do mundo,
 também com a simulação parada. Pause para avançar um passo de cada vez.
 
 Selecione a camada, ajuste os campos ou combine componentes pelo botão
 **Adicionar**. Parâmetros ligados por $nome são compartilhados. Alterar o
 início numérico de uma camada substitui a referência ao marcador somente
-nessa camada. **Exportar JSON** salva a receita v1 e **Importar** valida
-o documento antes de trocar a composição. O vínculo de teste é local ao
-editor. O arquivo do mundo e o HTML jogável mantêm seu formato original.
+nessa camada. **Exportar JSON** salva a receita na sua versão atual. **Importar** recompila
+o documento antes de trocar a composição. A aba lê a paleta do motor.
+Use **Vínculos e curvas** para editar os sockets da seleção, amostras,
+gradientes e curvas de parâmetros v2. **Fixar A** guarda a referência para a comparação local.
+O cursor recompõe o efeito desde a semente. Impactos usam o relógio físico.
+
+**Salvar no projeto** registra uma revisão. Em **Receitas do projeto**, vincule
+ao jogador, humano, objeto, solo ou impactos. O vínculo de teste não altera
+o destino publicado. O mesmo projeto pode usar a receita em uma ação ou
+descarga. Remova as dependências antes de excluir uma receita.
 
 - **Percurso de amostra** move apenas a origem da prévia.
 - **Solo** usa a altura do terreno na origem.
@@ -27,7 +34,7 @@ editor. O arquivo do mundo e o HTML jogável mantêm seu formato original.
 O contrato do motor está em [engine/VFX.md](../../engine/VFX.md).
 Os limites do painel são 100 partículas compartilhadas, 192 segmentos,
 oito esferas e quatro efeitos simultâneos. A soma de descartes aparece
-no painel. Os dois exemplos usam até duas chamadas adicionais por passagem.
+no painel. O jogo compartilha o orçamento de 100 partículas entre vínculos, ações e descargas. O painel do jogo informa os descartes.
 
 ## Reprodução
 

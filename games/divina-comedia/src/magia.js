@@ -52,6 +52,10 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
   // Child of the existing live world batch: both cross a regional rebase
   // together, not with the retired static scene.
   const brasaFlight=historicalFlight?null:brasaFlightPresenter(batch.mesh,quality)
+  // Rank presentation uses the identical graph on a separate native overlay
+  // and sourceTime. Never adopt a real shot or advance the live world clock.
+  const rankFire=!historicalFlight&&overlay?brasaFlightPresenter(overlay.mesh,quality):null
+  let rankFireTime=null
   const palm = hero.getObjectByName('Chama'), supportPalm = hero.getObjectByName('Chama suporte'),
     blade = hero.getObjectByName('Espada do peregrino')
   const eyePalm = viewmodel?.root.getObjectByName('Chama'), eyeSupport = viewmodel?.root.getObjectByName('Chama suporte'),
@@ -219,7 +223,23 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
       }
     }
   }
-  function weapon(g, camera, t, dt, palm, blade, supportPalm) {
+  // The same world graph stays resident across the camera change and actual
+  // shot arrival. Project authored viewmodel sockets into the live camera
+  // basis, including the size of a tiny lateral reference at the focus.
+  const brasaPoints=Object.fromEntries(['focus','l','r','tip','tip2','measure'].map(k=>[k,vector()]))
+  function sampleBrasaPalms(palms,focus,projectionCamera,worldCamera){
+    const p=brasaPoints
+    p.focus.copy(focus);p.l.copy(palms.l);p.r.copy(palms.r)
+    p.tip.copy(focus).add(a.set(.008,.102,0));p.tip2.copy(focus).add(a.set(-.036,.065,.009))
+    let projection=1
+    if(projectionCamera!==worldCamera){
+      p.measure.setFromMatrixColumn(projectionCamera.matrixWorld,0).multiplyScalar(.01).add(focus)
+      for(const point of Object.values(p))point.project(projectionCamera).unproject(worldCamera)
+      projection=p.measure.distanceTo(p.focus)/.01
+    }
+    return {...p,projection}
+  }
+  function weapon(g, camera, t, dt, palm, blade, supportPalm, liveCamera,preview=false) {
     const player = rankReleaseActor(g.p,g.time)
     if (!player.hp || !hero.parent) {
       for (const sample of trail) sample.age = 1
@@ -247,7 +267,14 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
       secondHand.setFromMatrixPosition(otherPalm.matrixWorld)
       const palms=primary==='r'?{r:hand,l:secondHand}:{l:hand,r:secondHand}
       handInteractionAnchor(interaction,palms,center)
-      accents.draw(kind,{state:interaction,palms,sockets:{l:palm,r:supportPalm},primary,masteryScale:masteryVisualScale(casting?player.castRank:player.equippedRank,casting?player.castSublevel:player.equippedSublevel),
+      const level=masteryVisualScale(casting?player.castRank:player.equippedRank,casting?player.castSublevel:player.equippedSublevel)
+      // PreviewHands (rank ceremony) deliberately does not submit live charge.
+      const formation=preview?rankFire:liveCamera?brasaFlight:null
+      const newCharge=formation&&kind==='fire'&&interaction?.charging&&player.charge>0&&
+        !player.rankReleaseVisual&&formation.charge({...sampleBrasaPalms(palms,center,camera,liveCamera??camera),level,gain:interaction.gain,phase:interaction.phase/interaction.profile.markers.prepared})
+      if(brasaFlight&&liveCamera&&kind==='fire'&&!interaction?.charging&&casting&&player.castVariant==='hold'&&!player.rankReleaseVisual)
+        brasaFlight.release(sampleBrasaPalms(palms,center,camera,liveCamera))
+      if(!newCharge)accents.draw(kind,{state:interaction,palms,sockets:{l:palm,r:supportPalm},primary,masteryScale:level,
         anchor:center,t,point,segment})
       // One small reusable practical light on the viewmodel material gives
       // the glow a local response without creating new world lights.
@@ -393,6 +420,10 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
     get presentationDropped(){return batch.stats.dropped+(brasaFlight?.dropped??0)},
     get presentationCapacity(){return batch.stats.capacity+(brasaFlight?.segmentCapacity??0)},
     inspectBrasaFlight(shot){return brasaFlight?.inspect(shot)??null},
+    inspectBrasaCharge(){return brasaFlight?.inspectCharge()??null},
+    inspectBrasaPreview(){return rankFire?.inspectCharge()??null},
+    endRankPreview(){rankFire?.reset();rankFireTime=null},
+    get legacyOverlaySegments(){return overlay?.stats.count??0},
     // Exactly the normal hand renderer, actual sockets/profile and the
     // existing viewmodel batch; no projectile/area/world particle renderer.
     previewHands(actor,t,camera=viewmodel?.camera){
@@ -400,17 +431,19 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
       overlay.begin()
       if(overlayMagicLight)overlayMagicLight.intensity=0
       ;({point,segment}=overlay)
-      weapon({p:actor,time:0},camera,t,0,eyePalm,eyeBlade,eyeSupport)
+      if(rankFire){if(rankFireTime!==null&&t<rankFireTime)rankFire.reset();rankFire.begin(t);rankFireTime=t}
+      weapon({p:actor,time:0},camera,t,0,eyePalm,eyeBlade,eyeSupport,undefined,true)
+      rankFire?.end(camera.position)
       overlay.end()
       ;({point,segment}=batch)
-      return overlay.stats
+      return rankFire?.inspectCharge()?{...overlay.stats,count:rankFire.segments,dropped:rankFire.dropped,graph:true}:overlay.stats
     },
     bloodStats:bloodBatch.stats,
     worldLight: light,
     rebaseZ(offset) { for (const s of sparks) s.p.z+=offset; for(const p of pulses)p.p.z+=offset; for(const t of trail){t.outer.z+=offset;t.inner.z+=offset} nova.z+=offset;light.position.z+=offset;brasaFlight?.rebaseZ(offset) },
-    dispose() { brasaFlight?.dispose();overlayMagicLight?.removeFromParent(); if (overlay) {overlay.mesh.removeFromParent(); overlay.mesh.geometry.dispose(); overlay.mesh.material.dispose()} },
+    dispose() { rankFire?.dispose();brasaFlight?.dispose();overlayMagicLight?.removeFromParent(); if (overlay) {overlay.mesh.removeFromParent(); overlay.mesh.geometry.dispose(); overlay.mesh.material.dispose()} },
     reset() {
-      brasaFlight?.reset()
+      rankFire?.reset();rankFireTime=null;brasaFlight?.reset()
       for (const s of sparks) s.life = 0
       for (const p of pulses) p.life = 0
       novaTime = guard = light.intensity = 0
@@ -467,7 +500,8 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
         s.blood = false
       }
     },
-    draw(g, camera, t, dt, motion=true, entryWave=null) {
+    draw(g, camera, t, dt, motion=true, entryWave=null,ceremony=false) {
+      if(!ceremony&&rankFireTime!==null){rankFire?.reset();rankFireTime=null}
       batch.begin()
       bloodBatch.begin()
       overlay?.begin()
@@ -477,18 +511,20 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
         for (const sample of trail) sample.age = 1
         eyeMode = first
       }
+      brasaFlight?.begin(g.time)
       if (first) {
         ({point, segment} = overlay)
-        weapon(g, viewmodel.camera, t, dt, eyePalm, eyeBlade, eyeSupport)
+        weapon(g, viewmodel.camera, t, dt, eyePalm, eyeBlade, eyeSupport,ceremony?undefined:camera)
         // Projection only: effects originate on the visible palm. The actual
         // projectile and hit coordinates still come from the simulation.
         hand.project(viewmodel.camera).unproject(camera)
         overlay.end()
         ;({point, segment} = batch)
       } else {
-        weapon(g, camera, t, dt, palm, blade, supportPalm)
+        weapon(g, camera, t, dt, palm, blade, supportPalm,ceremony?undefined:camera)
         overlay?.end()
       }
+      if(ceremony)brasaFlight?.hideCharge()
       for (const link of g.links)
         if (link && link.until > g.time) {
           const k = (link.until - g.time) / 0.36
@@ -601,7 +637,6 @@ export function magicEffects(scene, hero, quality, viewmodel, {historicalFlight=
         light.color.copy(palette[g.p.equipped])
         light.intensity = 2 * g.p.charge
       }
-      brasaFlight?.begin(g.time)
       // Prioritise cores over detail when large volleys exhaust the budget.
       const rich = g.shots.length * 28 < batch.stats.capacity - 1200
       const energy = Math.min(1, Math.pow(32 / Math.max(1, g.shots.length), 0.72))

@@ -48,3 +48,5 @@ export * from './checkpoint-storage.js'
 export { shallowBasin } from './shallow-water.js'
 
 export * from './authored-operations.js'
+
+export {createArticulatedContacts,humanoidContactProfile,segmentDistanceSquared} from "./articulated-contacts.js"

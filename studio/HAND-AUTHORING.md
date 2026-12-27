@@ -1,8 +1,7 @@
 # Studio · Gestos
 
 Abra Gestos ou acrescente `?view=hands` ao HTML offline. O exemplo
-inicial pode ser reaberto pelo seletor Composições. A edição fica em um
-histórico separado com até 64 alterações. Trocar de aba libera os rigs,
+inicial pode ser reaberto pelo seletor Composições. O rascunho mantém até 64 alterações locais. **Salvar no projeto** cria uma revisão no histórico da cena. **Voltar à cena** preserva a seleção. Em **Receitas do projeto**, escolha o gesto e vincule ao jogador ou a um humano. **Editar** reabre o mesmo documento. Trocar de aba libera os rigs,
 sem editar entidades, iniciar o mundo, mover a câmera do jogo ou avançar
 a física. O player de teste é uma página independente.
 

@@ -12,6 +12,7 @@ import { Cast } from './elenco.js'
 import { angle, ground, clamp, turn } from './mundo.js'
 import { magicEffects } from './magia.js'
 import { createStormVisuals } from './storm-visuals.js'
+import { opticalTargets } from './optical-targets.js'
 import { rankPreviewActor,rankFogProfile } from './rank-vignette.js'
 const smooth = (x) => x * x * (3 - 2 * x)
 // Project the warning footprint once. Scaling it as the attack charges
@@ -245,7 +246,7 @@ export class View {
     const pulseAge=frame.landElapsed>0?frame.landElapsed:frame.elapsed
     const wave=pulseAge<.32?{radius:3,remaining:.52*(1-pulseAge/.32),
       color:(this.scene.fog?.color?.clone()??new T.Color(0x8da6b5)).lerp(new T.Color(0xe8f3f4),.75)}:null
-    this.magic.draw(g,camera,this.age,0,this.settings.motion,wave)
+    this.magic.draw(g,camera,this.age,0,this.settings.motion,wave,true)
     const actor=rankPreviewActor(p,frame)
     this.cast.rankPreview(actor,this.age,frame.sourceTime,camera,false)
     const hands=this.cast.hero.run.viewmodel
@@ -283,6 +284,7 @@ export class View {
     const {light}=this.rankView
     light.removeFromParent();light.dispose()
     this.cast?.endRankPreview()
+    this.magic?.endRankPreview()
     this.rankView=null
     this.display.post?.reset()
   }
@@ -312,6 +314,7 @@ export class View {
     this.animateLevel(t, dt, this.cam)
     monitor.mark('cenário')
     const hands = this.cast.hero.run.viewmodel
+    if(this.settings.depthOfField&&!film)this.display.setOpticalTargets(opticalTargets(g,this.cast),(a,b)=>g.character?.clearSegment(a,b)??true)
     this.display.present(this.scene, hands?.active ? hands.scene : undefined, hands?.camera)
     if (this.display.probesEnabled) {
       const { x, z } = g.p

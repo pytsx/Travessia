@@ -4,7 +4,12 @@ import {bodyCatalog} from '@travessia/engine/body-catalog'
 import {examples,previewRecipe} from './body-preview.js'
 import {bodyStage} from './body-stage.js'
 
-const $=id=>document.getElementById(id)
+export function bodyEditor(root,project,item){
+const $=id=>root.querySelector('#'+id)
+const controller=new AbortController()
+const {signal}=controller
+let dispose
+
 const names={
   rest:'Repouso',crouch:'Cócoras',sit:'Sentar',seated:'Sentado',stand:'Levantar',kneel:'Ajoelhar',
   kneeling:'De joelhos','rise-knee':'Erguer-se',reach:'Alcançar',pickup:'Pegar',carry:'Carregar',
@@ -12,7 +17,7 @@ const names={
   point:'Apontar',greet:'Cumprimentar',surprise:'Surpresa',imbalance:'Desequilíbrio',stumble:'Tropeço',recover:'Recuperar',
 }
 const labels={load:'Transporte',balance:'Equilíbrio',social:'Gestos sociais',posture:'Posturas',force:'Apoio e força'}
-document.body.innerHTML=`
+root.innerHTML=`
 <style>
   #work{display:grid;grid-template-columns:minmax(0,1fr) 336px;max-width:1800px;margin:auto;gap:22px;padding:24px}
   #work h2{margin:0 0 14px}#work aside{padding:20px;border-radius:12px}
@@ -33,7 +38,9 @@ document.body.innerHTML=`
   #message{color:#eec790;margin:8px 0}#work a,header a{color:var(--gold)}
   @media(max-width:940px){#work{grid-template-columns:1fr;padding:10px}#work aside{padding:12px}}
 </style>
-<header><strong>Travessia <span>Studio</span></strong><a href="?">Laboratório 3D</a>
+<header><strong>Travessia <span>Studio</span></strong><a href="?" id="back">Voltar à cena</a>
+<label id="destination" hidden>Nome no projeto <input id="body-key" value="postura" maxlength="48"></label>
+<button id="body-store" hidden>Salvar no projeto</button>
 <button id="read">Abrir JSON</button><input type="file" id="upload" hidden accept=".json">
 <button class="primary" id="download">Salvar JSON</button></header>
 <div id="work">
@@ -55,12 +62,13 @@ document.body.innerHTML=`
     <label>Intensidade<input id="gain" type="number" min="0" max="1" step=".05" value="1"></label></div>
     <div class="row"><button id="add">Adicionar</button><button id="apply" class="primary">Aplicar JSON</button></div>
     <div id="message" role="status"></div>
-    <textarea id="json" spellcheck="false" rows="16" aria-label="Receita JSON"></textarea>
+    <details><summary>JSON avançado</summary><textarea id="json" spellcheck="false" rows="16" aria-label="Receita JSON"></textarea></details>
     <small>Use at para sobrepor etapas, priority para escolher a prioridade e side para o lado (l ou r). Os alvos desta prévia são seat e case. O transporte exige que a mesma mão tenha pegado a maleta.</small>
   </aside>
 </div>`
 
 const json=$('json'), cursor=$('cursor'), message=$('message')
+if(!project)json.parentElement.open=true
 for(const [id,label] of Object.entries(labels))$('preset').add(new Option(label,id))
 for(const [id,label] of Object.entries(names))$('action').add(new Option(label,id))
 function edit(){ $('duration').value=bodyCatalog.actions[$('action').value].duration }
@@ -68,6 +76,7 @@ $('action').onchange=edit
 edit()
 async function start(){
   const [library]=await Promise.all([actors(),prepareCharacters()])
+  if(signal.aborted)return
   const stage=bodyStage($('screen'),library)
   let spec,base=false,playing=false,elapsed=0,last
   let request
@@ -155,6 +164,16 @@ async function start(){
     load(doc)
     $('tracks').lastChild.click()
   })
+  if(project){
+    $('destination').hidden=$('body-store').hidden=false
+    $('body-key').value=item?.key??'postura'
+    $('body-store').onclick=safely(()=>{
+      const data=JSON.parse(json.value)
+      previewRecipe(data)
+      project.save('body',$('body-key').value,data)
+      message.textContent='Salva no projeto. Vincule a um humano no inspetor.'
+    })
+  }
   $('download').onclick=safely(()=>{
     const doc=JSON.parse(json.value)
     previewRecipe(doc)
@@ -172,11 +191,31 @@ async function start(){
     if(file.size>65536)throw Error('Limite de 64 KiB')
     load(JSON.parse(await file.text()))
   })
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
-  window.addEventListener('keydown',e=>{if(e.key==='Escape')pause()})
-  window.addEventListener('resize',draw)
-  window.addEventListener('pagehide',e=>{pause();if(!e.persisted)stage.dispose()})
+  dispose=()=>{pause();stage.dispose()}
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()},{signal})
+  window.addEventListener('keydown',e=>{if(e.key==='Escape')pause()},{signal})
+  window.addEventListener('resize',draw,{signal})
+  window.addEventListener('pagehide',e=>{pause();if(!e.persisted)dispose()},{signal})
   compare(false)
-  load(examples.load)
+  const initial=project?'social':'load'
+  $('preset').value=initial
+  load(item?.data??examples[initial])
 }
 start().catch(err=>{message.textContent=err.message;console.error(err)})
+return ()=>{controller.abort();dispose?.()}
+}
+
+export function bodyDialog(project,item){
+  const dialog=document.createElement('dialog')
+  dialog.id='body-space'
+  dialog.setAttribute('aria-label','Composição de corpo inteiro')
+  const host=document.createElement('div')
+  dialog.append(host)
+  const root=host.attachShadow({mode:'open'})
+  document.body.append(dialog)
+  const close=bodyEditor(root,project,item)
+  for(const style of document.head.querySelectorAll('style'))root.prepend(style.cloneNode(true))
+  root.querySelector('#back').onclick=e=>{e.preventDefault();dialog.close()}
+  dialog.onclose=()=>{close();dialog.remove()}
+  dialog.showModal()
+}

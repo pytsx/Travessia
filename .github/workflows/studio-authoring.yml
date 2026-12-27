@@ -1,0 +1,49 @@
+name: Autoria do Studio
+on:
+  pull_request:
+    paths:
+      - 'studio/**'
+      - 'engine/**'
+      - 'tests/studio-authoring.test.mjs'
+      - 'tools/build-studio.mjs'
+      - '.github/workflows/studio-authoring.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  workspace:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --import ./tools/test-physics.mjs --test tests/studio-authoring.test.mjs tests/studio-workspace-port.test.mjs tests/cloud-profile.test.mjs tests/studio-camera-slope.test.mjs studio/workspace/model.test.mjs
+      - run: npm run build
+      - name: Autoria e jogo offline no Chrome
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          node studio/workspace/authoring-browser.mjs
+      - name: Regressões do workspace de produção
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          node studio/workspace/browser.mjs
+      - name: Câmera reativa na encosta e no exportado
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          $env:STUDIO_SLOPE_RELEASE = '1'
+          node tools/studio-camera-slope-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: Studio-autoria
+          path: dist/authoring-*.png
+          if-no-files-found: warn

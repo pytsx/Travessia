@@ -1,3 +1,7 @@
+import {compileStorm} from './authoring/storm.js'
+import {validatePrefabs} from './authoring/assemblies.js'
+import {constructionPlan} from './authoring/construction.js'
+import {compileLibrary} from './authoring/library.js'
 import {validateRiverCrossing} from '@travessia/engine/river-crossing'
 import {terrainDocumentBounds,terrainEntityLimit,terrainProfileField} from './terrain-profile.js'
 import {validatePlayerSpawn} from './player-spawn.js'
@@ -139,6 +143,10 @@ export function validate(doc) {
       throw Error('Objeto inválido. Confira posição, escala, rotação e colisão.')
     ids.add(e.id)
   }
+  const library=compileLibrary(doc,actorSpec.actions)
+  compileStorm(doc,library,worldExtent(doc))
+  constructionPlan(doc,worldExtent(doc))
+  validatePrefabs(doc)
   validateStudioOperations(doc)
   if(doc.audio!==undefined)validateStudioAudioBindings(doc.audio,studioAudioBindings(doc))
   if(doc.water!==undefined)makeWorld(doc) // reject actual deep/breached terrain before history commit
@@ -179,6 +187,8 @@ export function makeWorld(doc) {
 // A new Play/reset simulation copies authored transforms into one Rapier
 // world. No simulation writes back to the document, including impulses.
 export function simulate(doc, { field, foundations, river }, assets) {
+  const structure=constructionPlan(doc,worldExtent(doc))
+  const staticParts=structure?.colliders.map(c=>({...c,r:Math.hypot(c.halfX,c.halfZ),walkable:true,yaw:0}))??[]
   const sectorDynamic=isSectorWorld(doc)&&doc.entities.some(e=>e.kind==='ball'||e.dynamic===true)
   const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,terrainExtent:river?physicalBounds.extent:physicalTerrainExtent(doc),staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic||!!river})
   let riverActive=false
@@ -224,6 +234,7 @@ export function simulate(doc, { field, foundations, river }, assets) {
   let disposed = false, accumulator = 0
   const live = () => { if (disposed) throw new Error('Simulação encerrada.') }
   try {
+    for(const part of staticParts)physics.add(part)
     for (const entity of doc.entities) {
       const { id, kind, x, z, y, scale, solid } = entity
       const dynamic = kind === 'ball' || (kind === 'block' && entity.dynamic === true)
@@ -270,7 +281,7 @@ export function simulate(doc, { field, foundations, river }, assets) {
       hits++
       if (impacts.length < studioSpec.budgets.particles) impacts.push({...point,life:.24})
       const item=contact.target
-      lastHit=item===groundContact?'Terreno':kinds[item.entity.kind]+' #'+item.entity.id
+      lastHit=item===groundContact?'Terreno':(kinds[item.entity.kind]??'Construção')+' #'+item.entity.id
       if(item!==groundContact)acceptAudio('contact',item,time,point)
     }
   })
@@ -296,6 +307,8 @@ export function simulate(doc, { field, foundations, river }, assets) {
     const targets = [...bodies.values()].filter(item => item.entity.solid&&active(item)).map(item => ({
       ...position(item), r: item.r, item,
     }))
+    // The existing projectile host uses disc/slab queries for all boxes.
+    for(const part of staticParts)targets.push({...part,item:{height:part.height,entity:{id:part.id,kind:'building'}}})
     const pass=projectiles.beginPass()
     for (let i = shots.length - 1; i >= 0; i--) {
       const shot = shots[i]
@@ -355,7 +368,7 @@ export function simulate(doc, { field, foundations, river }, assets) {
           walkable: item.shape === 'box', x, z, r,
           bottom: foundation ? y - foundation.height : y, top: y + height,
         }
-      })
+      }).concat(staticParts)
     },
     push(id, x, z) {
       live()

@@ -11,7 +11,7 @@ if (published) {
     status.setAttribute('data-error', '')
   })
 } else if (new URLSearchParams(location.search).get('view') === 'body') {
-  import('./body.js')
+  import('./body.js').then(({bodyEditor})=>bodyEditor(document.body))
 } else {
   import('./main.js')
 }

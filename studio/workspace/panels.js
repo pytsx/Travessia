@@ -79,7 +79,7 @@ export function panels(root,values){
           <div id="ws-timeline-page" hidden>
             <div id="ws-editors" class="ws-inline"></div>
             <p>Gestos, expressões e corpo têm receitas próprias. Para testar uma pose, selecione um humano na cena. Efeitos usam a prévia do Studio.</p>
-            <small>Sem trilhas de ação ou de atributos vinculadas ao mundo nesta versão.</small>
+            <small>Salve gestos e efeitos no projeto. No inspetor, vincule ao alvo ou componha uma ação.</small>
           </div>
           <div id="ws-console-page" hidden></div>
         </div>
@@ -120,12 +120,12 @@ export function panels(root,values){
   node('ws-files',use('save','save','Salvar mundo em JSON','Salvar'),use('publish','export','Exportar HTML jogável','Exportar'))
   node('ws-footer',lab('audio-enable'))
   node('ws-state',lab('status'))
-  for(const key of ['player-position','player-motion','player-interaction','player-navigation','player-transition','operations-trace-mount','audio-runtime'])
+  for(const key of ['player-position','player-motion','performance','player-interaction','player-navigation','player-transition','operations-trace-mount','audio-runtime'])
     node('ws-hud',lab(key))
   node('ws-console-page',lab('command'),lab('metrics'),lab('world-sectors'),lab('river-crossing-runtime'),lab('controls'))
   node('ws-projects',lab('open'),toolButton('new','plus','Novo mundo de 64 m','Novo mundo'),toolButton('games','group','Cenas dos jogos','Cenas dos jogos'))
   node('ws-editors',toolButton('hands','actor','Gestos','Gestos'),toolButton('face','actor','Expressões','Expressões'),
-    document.querySelector('#studio-bar a'),toolButton('fx','fx','Prévia de efeitos','Efeitos'))
+    toolButton('body','actor','Corpo inteiro','Corpo inteiro'),toolButton('fx','fx','Autoria de efeitos','Efeitos'))
 
   const transform=lab('transform'),coords=Array.from(transform.querySelectorAll(':scope > .studio-coordinate'))
   const hint=document.createElement('small')
@@ -159,7 +159,7 @@ export function panels(root,values){
   hintNode.hidden=true
   transform.replaceChildren(mode,snap,hintNode,all,solid,actor,lab('wind-field'),lab('wind-status'),actions)
   node('ws-fields',transform)
-  node('ws-components',lab('operations-mount'),lab('audio-mount'),$('fx-panel'))
+  node('ws-components',lab('recipes'),$('fx-panel'),lab('operations-mount'),lab('audio-mount'))
   node('ws-world-page',group('Terreno','hill',true,domain,label('world-size'),label('relief'),label('seed'),label('amplitude'),note),
     lab('terrain-profile-mount'),lab('river-crossing-mount'),lab('player-spawn-mount'),env,
     group('Jogador','actor',false,label('mannequin'),label('movement-profile'),label('transition-preview'),label('transition-checkpoint')),

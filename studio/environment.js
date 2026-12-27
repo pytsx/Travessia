@@ -1,6 +1,6 @@
 import * as T from '@travessia/engine/three'
 import { worldClimate } from '@travessia/engine'
-import { atmosphereDome, volume, sceneLighting, terrainBlendMaterial } from '@travessia/engine/graphics'
+import { atmosphereDome, volume, sceneLighting, terrainBlendMaterial, defineCloudProfile, defineStormAppearance, defineRainFogDensity } from '@travessia/engine/graphics'
 
 // Authored data only; old v1 documents retain the lab grid.
 export const environmentDefaults=Object.freeze({mode:'lab',weather:'clear',hour:10,ground:0x657949,hdr:false,surface:'plain',surfaceScale:5,surfaceBump:.19})
@@ -9,7 +9,7 @@ export const weatherModes=Object.freeze(['auto','clear','rain','storm','fog'])
 export function validateEnvironment(value){
   if(value===undefined)return
   if(!value||typeof value!=='object'||Array.isArray(value)||
-    Object.keys(value).some(k=>!Object.hasOwn(environmentDefaults,k))||
+    Object.keys(value).some(k=>!Object.hasOwn(environmentDefaults,k)&&!['cloudProfile','stormAppearance','rainFogDensity'].includes(k))||
     !environmentModes.includes(value.mode)||!weatherModes.includes(value.weather)||
     !Number.isFinite(value.hour)||value.hour<0||value.hour>=24||
     !Number.isInteger(value.ground)||value.ground<0||value.ground>0xffffff||
@@ -17,6 +17,11 @@ export function validateEnvironment(value){
     (value.surface!==undefined&&!['plain','forest','rocky'].includes(value.surface))||
     (value.surfaceScale!==undefined&&(!Number.isFinite(value.surfaceScale)||value.surfaceScale<1||value.surfaceScale>12))||
     (value.surfaceBump!==undefined&&(!Number.isFinite(value.surfaceBump)||value.surfaceBump<0||value.surfaceBump>.3)))throw Error('Ambiente inválido. Confira clima, hora, material e HDR.')
+  try{
+    if(value.cloudProfile!==undefined)defineCloudProfile(value.cloudProfile)
+    if(value.stormAppearance!==undefined)defineStormAppearance(value.stormAppearance)
+    if(value.rainFogDensity!==undefined)defineRainFogDensity(value.rainFogDensity)
+  }catch{throw Error('Confira cobertura, densidade, escala e luz do perfil de nuvens.')}
 }
 export function environmentValues(doc){return {...environmentDefaults,...doc.environment}}
 const outdoorProfile=Object.freeze({
@@ -37,7 +42,8 @@ export function studioClimate(doc,spec){
 export function createOutdoorEnvironment(scene,spec,doc,textures){
   const values=environmentValues(doc)
   const clouds=volume()
-  const sky=atmosphereDome(scene,{clouds,pole:0x386fb4,horizon:0xc2e2ee,glow:0xffefc1,cloudDark:0x61789b,cloudLight:0xfff9ee,starDir:[.4,.8,-.44],cover:.72})
+  const sky=atmosphereDome(scene,{clouds,cloudProfile:values.cloudProfile,
+    stormAppearance:values.stormAppearance,rainFogDensity:values.rainFogDensity,pole:0x386fb4,horizon:0xc2e2ee,glow:0xffefc1,cloudDark:0x61789b,cloudLight:0xfff9ee,starDir:[.4,.8,-.44],cover:.72})
   const previousChildren=new Set(scene.children)
   const {rig,applyWeather}=sceneLighting(scene,outdoorProfile,{sky,quality:spec.visuals.quality})
   // Owned additions only; never dispose authored scene objects.
