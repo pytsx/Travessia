@@ -31,6 +31,7 @@ export async function handEditor(panel){
   const data=await actors()
   const edits=history(initial,codec)
   let stage,model,plans,anchor,reference=false,playing=false,raf,time=0,last,cancelAt=null
+  let restart=true
   const all=Object.keys(library.gestures).sort((a,b)=>label(a).localeCompare(label(b),'pt-BR'))
   choices(ui.primary,all)
   choices(ui.layer,all,'Nenhuma')
@@ -54,6 +55,7 @@ export async function handEditor(panel){
   function refresh(){
     pause()
     cancelAt=null
+    restart=true
     const doc=reference?anchor:edits.document
     const {catalog,config,focus}=score(doc)
     if(model!==doc.model||!stage){
@@ -83,7 +85,7 @@ export async function handEditor(panel){
     for(const m of plans.world.markers.filter(m=>['base','detail'].includes(m.track))){
       const button=document.createElement('button')
       button.textContent=(m.track==='base'?'Base':'Camada')+' · '+m.time.toFixed(2)+' s'
-      button.onclick=()=>{pause();cancelAt=null;time=m.time;draw()}
+      button.onclick=()=>{pause();cancelAt=null;restart=false;time=m.time;draw()}
       ui.marks.append(button)
     }
     time=Number(ui.phase.value)*plans.world.duration
@@ -106,12 +108,13 @@ export async function handEditor(panel){
   }
   ui.play.onclick=()=>{
     if(playing)return pause()
-    if(time>=plans.world.duration||cancelAt!==null)time=0
+    if(restart||time>=plans.world.duration||cancelAt!==null)time=0
+    restart=false
     cancelAt=null
     play()
   }
   ui.cancel.onclick=()=>{pause();cancelAt=time;play()}
-  ui.phase.oninput=()=>{pause();cancelAt=null;time=Number(ui.phase.value)*plans.world.duration;draw()}
+  ui.phase.oninput=()=>{pause();cancelAt=null;restart=false;time=Number(ui.phase.value)*plans.world.duration;draw()}
   ui.detail.onchange=draw
   ui.tilt.onchange=draw
   ui.angle.oninput=draw

@@ -50,8 +50,10 @@ export function score(doc) {
     const mask=base.mask[side]??[]
     if(!mask.includes('wrist'))tracks.push({id:'support-'+side,priority:-2,
       segments:[{gesture:'present-'+side,duration:total}]})
-    if(!handChannels.digits.every(j=>mask.includes(j)))tracks.push({id:'rest-'+side,priority:-1,
-      segments:[{gesture:'relaxed-'+side,duration:total}]})
+    if(!handChannels.digits.every(j=>mask.includes(j))){
+      const rest = primary.startsWith('extend-')||primary==='raise-indices'?'fist':'relaxed'
+      tracks.push({id:'rest-'+side,priority:-1,segments:[{gesture:rest+'-'+side,duration:total}]})
+    }
   }
   const focus=sides.size===2?0:sides.has('l')?.155:-.155
   return {catalog,config:{speed,amplitude,tracks},focus}
