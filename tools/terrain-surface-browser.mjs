@@ -32,7 +32,8 @@ export async function probe(){
   let mesh
   const a={tex:{tiles},mesh(s,g,m){mesh=new T.Mesh(g,m);s.add(mesh);mesh.receiveShadow=true;return mesh}}
   const iter=fn(scene,a,game,undefined)
-  for(let r=iter.next();!r.done;r=iter.next()){}
+  let done=iter.next();while(!done.done)done=iter.next()
+  camera.updateMatrixWorld();done.value(camera)
   mesh.castShadow=false;enableLayeredAtmosphere(scene);rig.invalidate()
   display.render(scene,camera)
   // Capture directly from the just-completed actual draw before compositor.
