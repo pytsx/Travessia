@@ -46,7 +46,7 @@ function row(parent){
 }
 const title=e=>e.kind+' #'+e.id
 const targetName=id=>({player:'Jogador',floor:'Solo',impact:'Impactos'})[id]??'#'+id
-export function authoringPanels(root,{world,selected,commit,fx,hands,body,capabilities}){
+export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,openEffect,capabilities}){
   const catalog=section(root,'library','Receitas do projeto')
   const current=field(catalog,'key','Receita','select')
   const actions=row(catalog)
@@ -76,10 +76,11 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,capabi
   button(actions,'open','Editar',safe(()=>{
     const r=item()
     if(!r)return
-    if(r.kind==='vfx')fx.open(r)
+    if(r.kind==='vfx')openEffect?openEffect(r):fx.open(r)
     if(r.kind==='surface'){surfaceName.value=r.key;paint(r.data);open(surface)}
     if(r.kind==='hands')hands.open(r)
     if(r.kind==='body')body(structuredClone(r))
+    if(r.kind==='face')face(structuredClone(r))
     if(r.kind==='behavior'){
       profileName.value=r.key
       const [rest,alert]=r.data.states
@@ -114,8 +115,8 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,capabi
     const r=item(),lib=library()
     for(const node of [actions,target.parentElement,links,attach])node.hidden=!r
     if(!r){anchor.parentElement.hidden=loop.parentElement.hidden=true;return}
-    const choices=world().entities.filter(e=>r.kind==='vfx'||(['behavior','hands','body'].includes(r.kind)?e.kind==='actor':surfaces.includes(e.kind)))
-    const special=['behavior','surface','body'].includes(r.kind)?[]:r.kind==='hands'?['player']:['player','floor','impact']
+    const choices=world().entities.filter(e=>r.kind==='vfx'||(['behavior','hands','body','face'].includes(r.kind)?e.kind==='actor':surfaces.includes(e.kind)))
+    const special=['behavior','surface','body','face'].includes(r.kind)?[]:r.kind==='hands'?['player']:['player','floor','impact']
     options(target,[...special.map(id=>[id,targetName(id)]),...choices.map(e=>[e.id,title(e)])],selected()??target.value)
     attach.disabled=!target.value
     refreshAnchors()

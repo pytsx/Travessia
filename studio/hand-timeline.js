@@ -9,7 +9,7 @@ function element(parent,tag,cls,label='') {
   parent.append(node)
   return node
 }
-export function timeline(root, {doc,zoom,title,channels,selected,select,seek,move,mark,readonly}) {
+export function timeline(root, {doc,zoom,title,channels,selected,select,seek,move,mark,readonly,lanes}) {
   const length=Math.max(1,...doc.clips.map(end))
   const pct=t=>(t/length*100)+'%'
   const previous=root.scrollLeft
@@ -40,11 +40,11 @@ export function timeline(root, {doc,zoom,title,channels,selected,select,seek,mov
     btn.ondblclick=()=>{if(!readonly)mark(m)}
     btn.onkeydown=e=>{if(!readonly&&e.key==='Enter')mark(m)}
   }
-  const rows={l:[],r:[],digits:[],wrist:[],base:[]}
+  const rows=lanes?Object.fromEntries(Object.keys(lanes.names).map(key=>[key,[]])):{l:[],r:[],digits:[],wrist:[],base:[]}
   const clips=[...doc.clips].sort((a,b)=>a.start-b.start)
   for(const clip of clips) {
-    const mask=channels(clip)
-    const keys=mask.length===15 && clip.priority<0?['base']:
+    const mask=channels?.(clip)??[]
+    const keys=lanes?lanes.keys(clip):mask.length===15 && clip.priority<0?['base']:
       mask.length===1 && mask[0]==='wrist'?['wrist']:
       !mask.includes('wrist')?['digits']:clip.hand==='both'?['l','r']:[clip.hand]
     for(const key of keys) {
@@ -57,7 +57,7 @@ export function timeline(root, {doc,zoom,title,channels,selected,select,seek,mov
     if(!bands.length && key==='base') continue
     if(!bands.length) bands.push([])
     for(const [index,items] of bands.entries()) {
-      const row=lane(key,names[key]+(index?' · '+(index+1):''))
+      const row=lane(key,(lanes?.names[key]??names[key])+(index?' · '+(index+1):''))
       for(const clip of items) {
         const btn=element(row,'button','hs-clip')
         const text=title(clip).replace('Elevar indicadores entrelaçados','Indicadores')

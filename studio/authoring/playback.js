@@ -1,3 +1,5 @@
+import {createFacialPresentation} from '@travessia/engine/facial'
+import {faceScoreSampler} from '../animation-score.js'
 import {createVfx} from '@travessia/engine/vfx'
 import {Vector3} from '@travessia/engine/three'
 import {palmPair,socketBindings} from './library.js'
@@ -9,6 +11,7 @@ export function playback(library,{scene,cam,height,visuals,player,clips,particle
   const hands=links.filter(l=>l.kind==='hands').map(l=>({
     ...l,sampler:l.plan.bind(resolve(l.target).poseRig.bones,clips),
   }))
+  const faces=links.filter(l=>l.kind==='face').map(l=>({...l,sampler:faceScoreSampler(createFacialPresentation(resolve(l.target).faceFeatures,{autoBlink:false}),l.plan)}))
   const config=player&&library.performance
   const gesture=config?config.hands.plan.bind(player.poseRig.bones,clips):null
   const effects=links.filter(l=>l.kind==='vfx')
@@ -70,6 +73,7 @@ export function playback(library,{scene,cam,height,visuals,player,clips,particle
         l.sampler.sample(time%l.plan.duration)
         applied++
       }
+      for(const l of faces)if(l.target!==posing)l.sampler.sample(l.loop?time%l.plan.duration:Math.min(time,l.plan.duration+1),{reducedMotion:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches===true})
       if(frame&&gesture){gesture.sample(Math.min(frame.time,config.hands.plan.duration));applied++}
       if(!fx)return
       const dt=last===undefined?0:Math.max(0,Math.min(1,time-last))
@@ -86,10 +90,10 @@ export function playback(library,{scene,cam,height,visuals,player,clips,particle
       if(config)action(frame,sim)
       fx.update(dt,cam.position)
     },
-    inspect(){return {gestures:applied,effects:fx?.stats.effects??0,particles:fx?.stats.particles??0,
+    inspect(){return {gestures:applied,faces:faces.length,effects:fx?.stats.effects??0,particles:fx?.stats.particles??0,
       drops:fx?fx.stats.droppedParticles+fx.stats.droppedEffects+fx.stats.droppedSegments+
         fx.stats.droppedSpheres+fx.stats.droppedInstances+fx.stats.droppedCoverage:0,
       segments:fx?.stats.segments??0,missing:fx?.stats.lostAnchors??0,flights:flights.size,handle:handle??flights.values().next().value?.handle??0}},
-    dispose(){flights.clear();fx?.dispose()},
+    dispose(){for(const l of faces)l.sampler.dispose();flights.clear();fx?.dispose()},
   }
 }

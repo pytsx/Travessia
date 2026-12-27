@@ -4,6 +4,7 @@ import {compileBodyRecipe} from '@travessia/engine/body-catalog'
 import {compileHandSequence} from '@travessia/engine/hand-poses'
 import {surfaceRecipe} from '@travessia/engine/pbr-surfaces'
 import {compilePosture} from './behavior.js'
+import {facialScore} from '../animation-score.js'
 import {compilePerformance} from './performance.js'
 
 // Only portable inputs belong to history. Compiled plans, rigs and leases live per visit.
@@ -16,6 +17,7 @@ export const kinds=Object.freeze({
       'A cena aceita posturas e gestos sem caminhada, assento ou objeto de ensaio. Use Gestos sociais ou Posturas.')
     return compileBodyRecipe(recipe)
   }},
+  face:{label:'Expressão',compile:facialScore},
   behavior:{label:'Comportamento',compile:compilePosture},
   surface:{label:'Material',compile:surfaceRecipe},
 })
@@ -72,6 +74,8 @@ export function compileLibrary(doc,capabilities=[]){
     if(kind==='surface'){
       materials.add(link.key)
       check(surfaces.includes(entity?.kind)&&anchor==='root'&&!link.loop&&materials.size<=12,'Use até 12 materiais em objetos geométricos.')
+    }else if(kind==='face'){
+      check(entity?.kind==='actor'&&anchor==='root','A expressão requer um humano.')
     }else if(kind==='body'){
       check(entity?.kind==='actor'&&anchor==='root','A sequência corporal requer um humano.')
     }else if(kind==='behavior'){

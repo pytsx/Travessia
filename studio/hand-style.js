@@ -1,5 +1,5 @@
 export const style = `
-#hand-panel {
+:is(#hand-panel,#ws:is([data-document=hands],[data-document=body],[data-document=face])) {
   --mint:#85dcc7;--hs-edge:#344044;--hs-dark:#151c20;
   font-size:13px;color:#e1e9ec;background:var(--hs-dark);
   & :is(button,input,select){font-size:13px;padding:6px 9px}
@@ -61,7 +61,7 @@ export const style = `
 #hand-mask{display:grid;gap:5px;margin-top:8px}
 #hand-mask div{display:grid;grid-template-columns:1fr 30px 30px 30px;gap:5px}
 #hand-mask button{font-size:11px;padding:4px 6px}
-#hand-panel button[aria-pressed=true]{background:#254941;color:#abeddd;border-color:#46877a}
+:is(#hand-panel,#ws:is([data-document=hands],[data-document=body],[data-document=face])) button[aria-pressed=true]{background:#254941;color:#abeddd;border-color:#46877a}
 #hand-transport{padding:10px 0;border-bottom:1px solid var(--line)}
 #hand-play{min-width:100px}
 #hand-clock{min-width:110px;font-variant-numeric:tabular-nums;text-align:right}
@@ -87,6 +87,6 @@ export const style = `
 #hand-timeline .hs-clip[aria-current=true]{outline:2px solid var(--gold);outline-offset:0;color:#fff0cc;z-index:1}
 #hand-head{position:absolute;pointer-events:none;width:2px;background:var(--gold);top:0;bottom:0;z-index:2}
 #hand-head::before{content:"";position:absolute;top:0;left:-4px;width:10px;height:8px;clip-path:polygon(0 0,100% 0,50% 100%,0 100%);background:var(--gold)}
-@media(max-width:1050px){#hand-panel .hs-work{grid-template-columns:200px minmax(0,1fr) 230px}#hand-panel .hs-views{top:96px}}
-@media(max-width:900px){#hand-panel .hs-work{grid-template-columns:1fr 1fr;height:auto}#hand-panel .hs-center{grid-column:1/-1;grid-row:1}#hand-panel aside{height:410px}#hand-panel .hs-views{top:95px}}
+@media(max-width:1050px){:is(#hand-panel,#ws:is([data-document=hands],[data-document=body],[data-document=face])) .hs-work{grid-template-columns:200px minmax(0,1fr) 230px}:is(#hand-panel,#ws:is([data-document=hands],[data-document=body],[data-document=face])) .hs-views{top:96px}}
+@media(max-width:900px){:is(#hand-panel,#ws:is([data-document=hands],[data-document=body],[data-document=face])) .hs-work{grid-template-columns:1fr 1fr;height:auto}:is(#hand-panel,#ws:is([data-document=hands],[data-document=body],[data-document=face])) .hs-center{grid-column:1/-1;grid-row:1}:is(#hand-panel,#ws:is([data-document=hands],[data-document=body],[data-document=face])) aside{height:410px}:is(#hand-panel,#ws:is([data-document=hands],[data-document=body],[data-document=face])) .hs-views{top:95px}}
 `

@@ -318,7 +318,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       const actor={x:e.x,z:e.z,yaw:e.yaw*Math.PI/180,moving:0,grounded:true}
       const shadows=[]
       root.traverse(o=>{if(o.isMesh)shadows.push([o,o.castShadow,o.receiveShadow])})
-      const visual={root,owned,shadows,poseRig:rig,bind(next,{wasFree}){
+      const visual={root,owned,shadows,poseRig:rig,faceFeatures:face,bind(next,{wasFree}){
         // The editor restarts its simulation clock on rebuild. Retain the
         // rig, not the previous timeline or action blend.
         if(bound&&(wasFree||next!==current)){pose.reset(next.id*.37);previous=0}
