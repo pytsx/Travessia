@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {limbSolver} from './locomotion.js'
+import {createArticulatedContacts} from './articulated-contacts.js'
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),Q=()=>new T.Quaternion()
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
@@ -112,7 +113,7 @@ function contactVertexReader(mesh,subsets){
  * provides authoritative position, yaw and uniform world scale, never changed.
  * floor(x,z) returns actual world terrain/support height. sampleSeated optional
  * native authored seated clip (caller owns clip sampling, no custom clock). */
-export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,profile={},sampleSeated,sampleCrouched}){
+export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,profile={},sampleSeated,sampleCrouched,selfContact=true}){
  const root=rig?.root??rig,parent=root?.parent
  if(!root||!parent||!bones||!mesh?.isSkinnedMesh||typeof floor!=='function')throw new TypeError('Quadruped requires rig, skinned mesh and floor')
  const p={...defaults,...profile};validateProfile(p)
@@ -123,6 +124,7 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
  }
  const solve=limbSolver(),subsets=skinSubsets(mesh),original=Object.fromEntries(Object.entries(bones).map(([n,b])=>[n,{position:b.position.clone(),quaternion:b.quaternion.clone(),scale:b.scale.clone()}]))
  const readContact=contactVertexReader(mesh,subsets)
+ const self=selfContact?createArticulatedContacts({rig:{root,bones},mesh}):null
  const rootPose={position:root.position.clone(),quaternion:root.quaternion.clone(),scale:root.scale.clone()}
  parent.updateMatrixWorld(true)
  const parentInv=parent.getWorldQuaternion(Q()).invert()
@@ -194,7 +196,20 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
    for(const [n,b] of Object.entries(bones)){b.position.copy(pose.bones[n].p);b.quaternion.copy(pose.bones[n].q);b.scale.copy(pose.bones[n].s)}
    parent.updateMatrixWorld(true)
  }
- function finishVisual(result,elapsed,scale){
+ function constrain(result,scale,dt=0){
+   if(!self)return result
+   const contacts=self.resolve(result.state==='gallop'||result.state==='chase'?{maxChange:Math.max(0,Math.min(.45,dt*24))}:{})
+   if(contacts.changed)for(const [slot,c] of Object.entries(result.slots)){
+     const clearance=minClearance(slot),actual=at(slot)
+     // All existing support targets and distal world orientations stay fixed.
+     // Re-sample actual skin because mixed bind weights near a joint can shift.
+     const planted=c.planted&&Math.abs(clearance)<=.02*scale
+     result.slots[slot]={...c,planted,clearance,actual:actual.toArray(),reason:c.planted&&!planted?'self-contact-clearance':c.reason}
+   }
+   return {...result,selfContact:contacts}
+ }
+ function finishVisual(result,elapsed,scale,dt){
+   result=constrain(result,scale,dt)
    if(!rest)return result
    if(restTransition){
      const {from,duration}=restTransition,phase=clamp(elapsed/duration),w=smooth(phase)
@@ -210,7 +225,9 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
        // elbow plane on each intermediate frame prevents bend flips. Only
        // the presentation root is fitted vertically to the actual skin.
        // Intermediate tips are diagnostic observations, not locked anchors.
+       let resolved
        if(w>0){
+         resolved=self?.resolve()
          mesh.skeleton.update();let gap=Infinity
          for(let i=0;i<mesh.geometry.getAttribute('position').count;i++){
            mesh.getVertexPosition(i,scratch).applyMatrix4(mesh.matrixWorld)
@@ -225,7 +242,8 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
          const lengthError=Math.max(Math.abs(at(prox).distanceTo(at(mid))-original[mid].position.length()*scale),Math.abs(at(mid).distanceTo(tip)-original[n].position.length()*scale))
          contacts[n]={requestedPlant:false,planted:false,grounded,clearance:gap,error:null,lengthError,anchor:null,actual:tip.toArray()}
        }
-       result={...result,slots:contacts,transition:w}
+       if(self&&!resolved){const {max,maxModel,active,sum}=self.measure();const observed={max,maxModel,active,sum};resolved={before:observed,after:observed,changed:0}}
+       result={...result,slots:contacts,transition:w,...(self?{selfContact:resolved}:null)}
      }else restTransition=null
    }
    return result
@@ -235,7 +253,7 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
   if(rest&&visualState!==state){
     parent.updateMatrixWorld(true)
     restTransition=visualState&&(visualState==='seated'||state==='seated')?{from:captureVisual(),duration:state==='seated'?rest.enterSeconds:rest.leaveSeconds}:null
-    visualState=state
+    visualState=state;self?.reset()
   }
   reset();parent.getWorldPosition(actor);parent.getWorldQuaternion(parentQ)
   const sc=root.getWorldScale(V()),scale=sc.x
@@ -243,6 +261,7 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
   const family=(state==='gallop'||state==='chase')?'gallop':state==='seated'?'seated':'walk'
   const moved=lastActor?actor.distanceTo(lastActor):0
   const turned=lastParentQ?parentQ.angleTo(lastParentQ):0
+  if(lastMode!==family)self?.reset()
   if(lastMode!==family||distance<lastDistance||distance-lastDistance>scale*p.gallopStride*2||
     moved>Math.max(.32*scale,Math.max(0,distance-lastDistance)+.20*scale)||turned>.65)resetContacts()
   lastMode=family;lastDistance=distance;lastActor=actor.clone();lastParentQ=parentQ.clone()
@@ -255,7 +274,7 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
       t.y=terrain(t.x,t.z)+(hand?.075:.087)*scale
       result[k]=contact(k,t,0,scale,true)
     }
-    return finishVisual({state,available:true,slots:result,scale},elapsed,scale)
+    return finishVisual({state,available:true,slots:result,scale},elapsed,scale,dt)
   }
   if(state==='seated'){
     if(typeof sampleSeated!=='function')return {state,available:false,slots:{}}
@@ -284,7 +303,7 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
       t.y=terrain(t.x,t.z)+.045*scale
       result[k]=contact(k,t,0,scale,true)
     }
-    return {state,available:true,slots:result}
+    return constrain({state,available:true,slots:result},scale)
   }
   const g=quadrupedGait(distance/scale,family,p)
   // At rest, all limbs bear weight; distance is frozen by caller and no
@@ -326,8 +345,8 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
    if(c.planted&&!solved.planted&&solved.reason!=='reanchored')delete anchors[name]
    result[name]=solved
   }
-  return finishVisual({state,available:true,flight:g.flight,slots:result,scale},elapsed,scale)
+  return finishVisual({state,available:true,flight:g.flight,slots:result,scale},elapsed,scale,dt)
  }
- const clearVisual=()=>{restTransition=visualState=null}
+ const clearVisual=()=>{restTransition=visualState=null;self?.reset()}
  return {apply,reset(){clearVisual();resetContacts();reset()},dispose(){clearVisual();resetContacts();reset()}}
 }

@@ -47,7 +47,8 @@ function mount(port,routes){
   $('ws-projects').addEventListener('click',e=>{if(e.target.closest('button'))modal.close()},true)
   $('ws-games').onclick=routes.scenes
   $('ws-face').onclick=routes.face
-  $('ws-hands').onclick=routes.hands
+  $('ws-body').onclick=()=>api.command('body')
+  $('ws-hands').onclick=()=>routes.hands()
   $('ws-fx').onclick=()=>{
     ui.select('inspector')
     $('fx-panel').open=true

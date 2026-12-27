@@ -1,3 +1,8 @@
+import {bodyClips,createBodyActions} from '@travessia/engine/body-actions'
+import {mountConstruction} from './authoring/construction.js'
+import {compileLibrary} from './authoring/library.js'
+import {playback} from './authoring/playback.js'
+import {surfacePool} from '@travessia/engine/pbr-surfaces'
 import {mountRiverCrossing} from '@travessia/engine/river-crossing'
 import {createStudioCameraProfile} from './play-profile.js'
 import { navigationOverlay } from './navigation-overlay.js'
@@ -145,13 +150,21 @@ export function viewport(canvas, assets, onTransform = {}) {
   }
 
   let actorDisposals=0
-  const actorKey=studioActorArchetype
+  const bodySequences=new WeakMap()
+  const actorKey=e=>studioActorArchetype(e)+(bodySequences.has(e)?':composed':'')
   const actorPool=new ActorPool({
     identity:e=>e.id,archetype:actorKey,
     bind:(visual,e,lease)=>visual.bind(e,lease),
     detach:visual=>objects.remove(visual.root),
   })
-  let actorData, selected, player, posePreview
+  let actorData, selected, player, posePreview,library,performanceView
+  let construction
+  const materials=surfacePool({budgetBytes:24*1024*1024})
+  function resetPlayback(){
+    performanceView?.dispose()
+    performanceView=library?playback(library,{scene,cam,height:(x,z)=>worldField.height(x,z),
+      visuals,player,clips:actorData?.clips,particles:studioSpec.budgets.particles,storm:!!activeDoc.stormEvent}):undefined
+  }
   let entities = new Map(), worldField, mode = 'translate', snapping = true
   let transformEnabled = false, gesture = false, drag = null
   const snapshot = () => ({
@@ -299,7 +312,9 @@ export function viewport(canvas, assets, onTransform = {}) {
       applyStudioOutfit(rig,owned,actorOutfit(e),model)
       const face=rig.face({owned})
       let current=e,previous=0,bound=false
-      const pose=rig.motion({floor:(x,z)=>worldField.height(x,z)+current.y,scale:e.scale,clock:e.id*.37})
+      const composed=bodySequences.has(e)
+      const pose=rig.motion({...(composed?{contextual:[...actorSpec.actions,...bodyClips]}:{}),floor:(x,z)=>worldField.height(x,z)+current.y,scale:e.scale,clock:e.id*.37})
+      const bodyPose=composed?createBodyActions(rig,actorData.clips,pose):null
       const actor={x:e.x,z:e.z,yaw:e.yaw*Math.PI/180,moving:0,grounded:true}
       const shadows=[]
       root.traverse(o=>{if(o.isMesh)shadows.push([o,o.castShadow,o.receiveShadow])})
@@ -311,9 +326,12 @@ export function viewport(canvas, assets, onTransform = {}) {
         current=next
         Object.assign(actor,{x:next.x,z:next.z,yaw:next.yaw*Math.PI/180})
         root.userData.id=next.id
-      },animate(time){
+      },animate(time,posture){
         if(time<previous){pose.reset(current.id*.37);previous=0}
-        pose(Math.min(.1,Math.max(0,time-previous)),actor,{action:current.action,loop:true})
+        const dt=Math.min(.1,Math.max(0,time-previous)),sequence=bodySequences.get(current)
+        if(sequence&&(!posture||posture.state==='rest')&&(sequence.loop||time<sequence.plan.duration))
+          bodyPose(dt,actor,sequence.plan,time%sequence.plan.duration)
+        else pose(dt,actor,{action:posture?.capability??current.action,loop:true})
         face.animate(time)
         previous=time
       }}
@@ -343,8 +361,10 @@ export function viewport(canvas, assets, onTransform = {}) {
         }
       }
     } else {
-      const material = new T.MeshStandardMaterial({ color: colors[e.kind], roughness: 0.76 })
-      owned.push(material)
+      const surface=library?.bindings.find(l=>l.kind==='surface'&&l.target===e.id)
+      const lease=surface&&materials.acquire(surface.data,1)
+      const material=lease?.material??new T.MeshStandardMaterial({ color: colors[e.kind], roughness: 0.76 })
+      owned.push(lease?{dispose:lease.release}:material)
       const mesh = new T.Mesh(geometries[e.kind], material)
       mesh.position.y = e.kind === 'platform' ? 0.09 : 0.5
       root.add(mesh)
@@ -365,7 +385,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   const vfx = onTransform.editor ? vfxPreview({
     scene, canvas, gl, cam, particles: studioSpec.budgets.particles,
     selection: () => visuals.get(selected)?.root,
-    height: () => worldField.height(0, 0),
+    height: (x=0,z=0) => worldField.height(x,z),
   }) : null
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
@@ -425,7 +445,18 @@ export function viewport(canvas, assets, onTransform = {}) {
       transformEnabled = enabled
       configureGizmo()
     },
-    vfx,navigation,
+    vfx,navigation,resetPlayback,
+    signal(key,position){performanceView?.signal(key,position)},
+    get performance(){return library?.performance},
+    get recipes(){return library},
+    presentationStats(){return {...performanceView?.inspect(),materials:materials.stats.materials}},
+    sockets(id){
+      const names=new Set()
+      visuals.get(id)?.root.traverse(node=>{
+        if(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(node.name))names.add(node.name)
+      })
+      return [...names]
+    },
     transformGesture: () => gesture || !!drag,
     cancelTransform,
     beginPlayer(field, model = 'man', definition, walkSpeed) {
@@ -454,6 +485,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       }
       player = {
         root,
+        poseRig:rig,
         supports: [],
         eyeHeight: source.eyes[0][1],
         owned,
@@ -464,6 +496,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         follow,
         lastTime: 0,
       }
+      resetPlayback()
       enableLayeredAtmosphere(scene)
       editPosition.copy(cam.position)
       updateGizmo()
@@ -475,6 +508,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       for (const disposable of player.owned) disposable.dispose()
       labMaterial.uniforms.contact.value.z = 0
       player = undefined
+      resetPlayback()
       projectReticle(null)
       delete canvas.dataset.playCamera
       cam.position.copy(editPosition)
@@ -489,7 +523,9 @@ export function viewport(canvas, assets, onTransform = {}) {
       markerLayer.clear()
       cancelTransform()
       gizmo.detach()
+      library=compileLibrary(doc,actorSpec.actions)
       entities = new Map(doc.entities.map(e => [e.id,e]))
+      for(const link of library?.bindings??[])if(link.kind==='body')bodySequences.set(entities.get(link.target),link)
       worldField = field
       disposeSectors();activeDoc=doc;activeExtent=worldExtent(doc);const renderExtent=physicalTerrainExtent(doc);terrain.visible=!isSectorWorld(doc);orbit.maxDistance=doc.terrainProfile===undefined?(activeExtent===128?120:60):Math.max(60,renderExtent*.94)
       climate=clock;basin=authoredWater;disposeWater()
@@ -544,7 +580,9 @@ export function viewport(canvas, assets, onTransform = {}) {
         const next=slot.actor&&entities.get(slot.actor.id)
         if(!next||next.kind!=='actor'||actorKey(next)!==actorKey(slot.actor))actorPool.release(slot)
       }
+      construction?.dispose()
       for(const [id,visual] of visuals)if(!visual.bind)removeObj(visual)
+      construction=mountConstruction(scene,doc,materials)
       visuals.clear();windObjects=0
       for(const e of doc.entities){
         if(e.kind==='actor'){
@@ -697,7 +735,7 @@ export function viewport(canvas, assets, onTransform = {}) {
           visual.root.position.set(x, y, z)
           visual.root.rotation.y = T.MathUtils.degToRad(entity.kind==='platform'?0:entity.yaw)
           visual.root.scale.setScalar(entity.scale)
-          if(posePreview?.id!==id)visual.animate?.(time)
+          if(posePreview?.id!==id)visual.animate?.(time,onTransform.intents?.get(id))
         }
       }
       const visual = visuals.get(selected)
@@ -715,6 +753,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (gizmo.enabled && !drag && entities.has(selected)) placeProxy(entities.get(selected))
       if (!player) orbit.update()
       if(residentTerrain){const focus=player&&body?body:orbit.target;residentTerrain.update(focus,sim.prepareSectorBodies(focus,residentTerrain))}
+      performanceView?.draw(sim,time,onTransform.actionFrame,posePreview?.id)
       vfx?.draw(sim, time, !!player)
       if(outdoor)climateState=outdoor.update(time,climate.state)
       else {climateState=undefined;updateSceneAtmosphere(scene,{time,heightOrigin:0})}

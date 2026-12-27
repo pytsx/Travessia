@@ -211,3 +211,22 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
   #ws-left {max-width:25vw}
   #ws-right {max-width:31vw}
 }
+
+#ws #lab-recipes select[multiple] {height:108px}
+body.ws-ready #studio-bar a[href="?view=body"] {display:none}
+#body-space {width:95vw;max-width:1700px;height:92dvh;max-height:92dvh;background:#16181c;color:#e3e6eb;border:1px solid #454953;border-radius:12px;padding:0}
+#body-space::backdrop {background:#090b10ad}
+#ws #lab-recipes:empty {display:none}
+#ws #lab-recipes output {display:block;padding-inline:10px}
+#ws #lab-recipes output[data-error] {color:#ffb0a1}
+#ws #lab-recipes .studio-actions {display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+#ws #fx-tracks {display:grid;gap:3px;margin-block:10px}
+#ws #fx-tracks button {display:block;border:1px solid transparent;background:var(--field);height:15px;padding:0;border-radius:3px}
+#ws #fx-tracks button[aria-pressed=true] {border-color:var(--accent)}
+#ws #fx-tracks span {display:block;min-width:3px;height:6px;border-radius:3px}
+#ws .recipe-curve {display:flex;gap:3px;align-items:end;padding-block:8px;overflow-x:auto}
+#ws .recipe-curve input {writing-mode:vertical-lr;direction:rtl;height:76px;width:18px;flex:0 0 18px;padding:0;accent-color:var(--accent)}
+#ws .recipe-phases {display:flex;gap:2px;flex-wrap:wrap;margin-block:8px;font-size:11px}
+#ws .recipe-phases span {background:var(--tint);color:var(--accent);padding:6px;border-radius:4px}
+#ws .recipe-phases span+span {background:#1d3733;color:#97decd}
+#ws #fx-seek {padding:0;accent-color:var(--accent)}

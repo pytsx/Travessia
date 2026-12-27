@@ -81,8 +81,8 @@ export async function handEditor(panel){
     ui.compare.disabled=!anchor
     ui.compare.setAttribute('aria-pressed',String(reference))
     ui.compare.textContent=reference?'Voltar a B':'A / B'
-    for(const k of ['id','revision','model','rate','release','pin','addpose','new','register','save','mark'])
-      ui[k].disabled=reference||(!plan&&['pin','register','save','mark'].includes(k))
+    for(const k of ['id','revision','model','rate','release','pin','addpose','new','register','project','save','mark'])
+      ui[k].disabled=reference||(!plan&&['pin','register','project','save','mark'].includes(k))
     ui.transport.inert=!plan
     ui.transport.style.opacity=plan?1:.4
     ui.summary.textContent=doc.clips.length+' clipes · '+doc.markers.length+' marcos'
@@ -315,6 +315,14 @@ export async function handEditor(panel){
     ui.library.value=''
     if(chosen)open(chosen)
   }
+  ui.return.onclick=()=>document.getElementById('studio-lab').click()
+  ui.project.onclick=()=>{
+    try{
+      const port=document.getElementById('lab-panel').handProject
+      port.save(ui.key.value,codec.load(doc))
+      status('Salva no projeto · '+ui.key.value)
+    }catch(error){status(error.message,true)}
+  }
   ui.save.onclick=()=>{
     const a=document.createElement('a')
     a.href=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)+'\n'],{type:'application/json'}))
@@ -344,8 +352,13 @@ export async function handEditor(panel){
     if(e.key==='Delete')ui.remove.click()
   }
   window.addEventListener('resize',draw)
-  return visible=>{
-    if(visible)refresh(doc?time():5.38)
+  return (visible,item)=>{
+    if(visible){
+      const connected=!!document.getElementById('lab-panel').handProject
+      ui.project.hidden=ui.destination.hidden=!connected
+      refresh(doc?time():5.38)
+      if(item){ui.key.value=item.key;open(item.data)}
+    }
     else {transport.stop();stage?.dispose();stage=null}
   }
 }

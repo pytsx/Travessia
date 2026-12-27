@@ -1,0 +1,70 @@
+{
+  "version": 2,
+  "id": "ember",
+  "seed": 31415,
+  "parameters": {
+    "tint": "#ff6318"
+  },
+  "components": [
+    {
+      "id": "heart",
+      "type": "core",
+      "size": 0.21,
+      "color": "#fff2b2",
+      "duration": 3,
+      "fadeIn": 0.13,
+      "fadeOut": 0.18,
+      "energy": 1.8,
+      "sizeCurve": [
+        0.12,
+        1,
+        0.88,
+        1,
+        0.78,
+        0.86,
+        0.22
+      ]
+    },
+    {
+      "id": "glow",
+      "type": "halo",
+      "size": 0.68,
+      "color": "$tint",
+      "duration": 3,
+      "opacity": 0.48,
+      "fadeIn": 0.2,
+      "fadeOut": 0.26,
+      "gradient": [
+        "#ffb740",
+        "#ff480e",
+        "#b01e09"
+      ]
+    },
+    {
+      "id": "ash",
+      "type": "sparks",
+      "shape": "sphere",
+      "radius": 0.11,
+      "duration": 2.9,
+      "rate": 32,
+      "burst": 10,
+      "life": 0.52,
+      "gravity": 0.65,
+      "spread": 1.55,
+      "speed": 0.52,
+      "size": 0.025,
+      "color": "#ffb240",
+      "turbulence": 0.24
+    },
+    {
+      "id": "tail",
+      "type": "trail",
+      "color": "$tint",
+      "size": 0.088,
+      "rate": 52,
+      "life": 0.31,
+      "duration": 3,
+      "fadeOut": 0.19
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createCameraOptics,opticalProfile,opticalShutter } from '../engine/src/camera-optics.js'
+
+test('neutral default, independent accessibility preferences and quality caps',()=>{
+  const neutral=createCameraOptics().update(1)
+  assert.equal(neutral.enabled,false); assert.equal(neutral.aperture,0); assert.equal(neutral.shutter,0)
+  const optics=createCameraOptics({enabled:true,aperture:1,maxBlur:12,shutter:.6,maxMotion:16})
+  assert.deepEqual([0,1,2].map(quality=>optics.update(1,{quality}).maxBlur),[3,5,8])
+  assert.equal(optics.update(0,{depthOfField:false}).aperture,0)
+  assert.equal(optics.update(0,{motionBlur:false}).shutter,0)
+  const reduced=optics.update(0,{reducedMotion:true})
+  assert.equal(reduced.aperture,0);assert.equal(reduced.shutter,0)
+})
+test('prioritized declarative intent ramps and returns to baseline, no accessibility override',()=>{
+  const optics=createCameraOptics({enabled:true,aperture:1,shutter:.2,blend:1})
+  optics.setIntent('cinema',{aperture:3,shutter:.8,blend:1,focus:4},{priority:10})
+  optics.setIntent('ambient',{aperture:2,blend:1},{priority:1})
+  let p=optics.update(.5);assert.equal(p.aperture,2);assert.equal(p.focus,4)
+  assert.equal(optics.update(.5).aperture,3)
+  assert.equal(optics.update(.1,{reducedMotion:true}).shutter,0)
+  optics.release('cinema');assert.equal(optics.update(.5).aperture,2.5)
+  assert.equal(optics.update(.5).aperture,2)
+  optics.release('ambient');assert.equal(optics.update(1).aperture,1)
+  optics.setIntent('disable',{enabled:false,blend:1})
+  assert.equal(optics.update(.5).aperture,.5)
+  assert.equal(optics.update(.5).enabled,false)
+  optics.clear();assert.equal(optics.update(1).aperture,1)
+})
+test('profile validates finite bounds and shutter cannot smear a cut, pause or slow frame',()=>{
+  for(const bad of [{focus:0},{focus:Infinity},{aperture:-1},{maxMotion:17},{blend:NaN},{unknown:1}])assert.throws(()=>opticalProfile(bad))
+  const p=opticalProfile({enabled:true,shutter:.4})
+  assert.equal(opticalShutter(p,1/60),.4)
+  assert.equal(opticalShutter(p,1/30),.2)
+  assert.equal(opticalShutter(p,1/120),.8)
+  assert.equal(opticalShutter(p,.13),0)
+  assert.equal(opticalShutter(p,1/60,true),0)
+  assert.equal(opticalShutter(p,1/60,false,true),0)
+  assert.throws(()=>createCameraOptics().update(NaN))
+})

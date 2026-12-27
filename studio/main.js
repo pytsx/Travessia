@@ -353,7 +353,9 @@ open(forest.game)
 
 let showLab, openingLab, labWanted = false
 let showHands, loadingHands
-function tab(lab, hands = false) {
+let requestedHands
+function tab(lab, hands = false, item) {
+  if(hands)requestedHands=item
   const panel = $('hand-panel')
   panel.hidden = !hands
   $('studio-hands').setAttribute('aria-pressed', String(hands))
@@ -362,13 +364,13 @@ function tab(lab, hands = false) {
     loadingHands = import('./hands.js').then(({handEditor})=>handEditor(panel)).then(show=>{
       showHands = show
       panel.inert = false
-      show(!panel.hidden)
+      show(!panel.hidden,requestedHands)
     }).catch(error=>{
       $('hand-status').textContent = 'Prévia indisponível. Confira o suporte a WebGL 2.'
       console.error(error)
     }).finally(()=>{loadingHands=undefined})
   }
-  showHands?.(hands)
+  showHands?.(hands,requestedHands)
   labWanted = lab
   $('studio-lab').setAttribute('aria-pressed', String(lab))
   $('studio-scenes').setAttribute('aria-pressed', String(!lab && !hands))
@@ -399,7 +401,7 @@ $('studio-lab').onclick = () => tab(true)
 $('studio-scenes').onclick = () => tab(false)
 $('studio-hands').onclick = () => tab(false, true)
 Object.defineProperty($('lab-panel'),'workspaceRoutes',{value:Object.freeze({
-  version:1,scenes:()=>tab(false),hands:()=>tab(false,true),face:openFace
+  version:1,scenes:()=>tab(false),hands:item=>tab(false,true,item),face:openFace
 })})
 const viewMode = new URLSearchParams(location.search).get('view')
 tab(!['scenes','hands'].includes(viewMode), viewMode === 'hands')
