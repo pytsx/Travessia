@@ -43,3 +43,5 @@ export * from './agent-brain.js'
 
 export * from './cartography.js'
 export * from './actor-pool.js'
+export * from './checkpoint-storage.js'
+export { shallowBasin } from './shallow-water.js'

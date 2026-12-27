@@ -1,6 +1,8 @@
+import { validateNavigationProbe } from './navigation.js'
 import { studioActorOutfits } from './wardrobe-catalog.js'
-import { combatEffects, defineGame, generateWorld } from '@travessia/engine'
-import { validateEnvironment } from './environment.js'
+import { combatEffects, defineGame, generateWorld, shallowBasin } from '@travessia/engine'
+import { validateEnvironment, environmentValues, studioClimate } from './environment.js'
+import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import { rigidStep, rigidWorld } from '@travessia/engine/rigid-bodies'
 import { projectileRuntime } from '@travessia/engine/projectiles'
 
@@ -53,6 +55,7 @@ export const kinds = {
   platform: 'Plataforma com fundação',
   actor: 'Humano articulado',
   glb: 'Modelo GLB',
+  vegetation: 'Vegetação / rocha',
 }
 export const blank = () => ({
   version: 1,
@@ -63,9 +66,23 @@ export const blank = () => ({
   amplitude: 3,
   entities: [],
 })
+export const defaultBasin=Object.freeze({x:0,z:2,size:8,depth:.32,currentX:.4,currentZ:0})
+function validateBasinDocument(doc){
+  if(doc.water===undefined)return
+  const w=doc.water
+  if(environmentValues(doc).mode!=='outdoor'||!w||typeof w!=='object'||Array.isArray(w)||
+    Object.keys(w).length!==6||Object.keys(w).some(k=>!Object.hasOwn(defaultBasin,k))||
+    !Object.values(w).every(Number.isFinite)||w.size<4||w.size>16||w.size%1!==0||
+    w.depth<.1||w.depth>.5||Math.hypot(w.currentX,w.currentZ)>1||
+    Math.abs(w.x)+w.size/2>30||Math.abs(w.z)+w.size/2>30||
+    (w.x-w.size/2)*2%1!==0||(w.z-w.size/2)*2%1!==0)
+    throw Error('Água inválida. Use uma bacia rasa alinhada no exterior (4–16 m).')
+}
 const number = (n, min, max) => typeof n === 'number' && n >= min && n <= max
 export function validate(doc) {
   validateEnvironment(doc?.environment)
+  if(doc?.navigation!==undefined)validateNavigationProbe(doc.navigation,extent)
+  validateBasinDocument(doc??{})
   if (
     doc?.version !== 1 ||
     doc.world !== 'travessia-studio' ||
@@ -97,11 +114,13 @@ export function validate(doc) {
       (e.outfit !== undefined && (e.kind !== 'actor' || typeof e.outfit !== 'string' || !Object.hasOwn(studioActorOutfits,e.outfit))) ||
       (e.dynamic !== undefined && (e.kind !== 'block' || typeof e.dynamic !== 'boolean')) ||
       (e.wind !== undefined && (e.kind !== 'glb' || typeof e.wind !== 'boolean')) ||
-      (e.kind === 'glb' && (typeof e.asset !== 'string' || !/^glb-\d+$/.test(e.asset)))
+      (e.kind === 'glb' && (typeof e.asset !== 'string' || !/^glb-\d+$/.test(e.asset))) ||
+      (e.kind === 'vegetation' && (typeof e.asset!=='string'||!Object.hasOwn(vegetationCatalogue,e.asset)||e.solid))
     )
       throw Error('Objeto inválido. Confira posição, escala, rotação e colisão.')
     ids.add(e.id)
   }
+  if(doc.water!==undefined)makeWorld(doc) // reject actual deep/breached terrain before history commit
   return doc
 }
 
@@ -113,6 +132,9 @@ export function makeWorld(doc) {
       { amplitude: doc.amplitude * 0.2, frequency: 0.19 },
     ],
   })
+  const water=doc.water?shallowBasin(field,{x:doc.water.x,z:doc.water.z,width:doc.water.size,depth:doc.water.depth,
+    current:[doc.water.currentX,doc.water.currentZ],components:[[.38,.21,1.8,.015],[.54,-.3,1.34,.009]],sharpness:.12}):undefined
+  if(water)field.shallowWater=water
   const foundations = new Map()
   const levels = doc.entities
     .filter((e) => e.kind === 'platform')
@@ -121,7 +143,8 @@ export function makeWorld(doc) {
     const width = 2 * e.scale
     foundations.set(e.id, field.foundation(e.x, e.z, width, width, level))
   }
-  return { field, foundations }
+  water?.seal()
+  return { field, foundations, water, climate:studioClimate(doc,studioSpec) }
 }
 
 // A new Play/reset simulation copies authored transforms into one Rapier
@@ -214,6 +237,7 @@ export function simulate(doc, { field, foundations }, assets) {
   }
   return {
     shots, impacts, positions,
+    clearSegment:physics.clearSegment,
     colliders() {
       live()
       return [...bodies.values()].filter(({ entity }) => entity.solid).map(item => {

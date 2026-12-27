@@ -155,8 +155,24 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     for (const trigger of triggers) onTrigger(trigger)
     return contacts
   }
+  // Object-solid line of sight from the existing native colliders. A
+  // bounded direct shape ray needs no extra World, broadphase update or
+  // hidden physics tick (including before the first simulation step).
+  function clearSegment(from,to,except=null) {
+    if(disposed||!from||!to||!finite(from.x,from.y,from.z,to.x,to.y,to.z))return false
+    const direction={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z}
+    if(!finite(direction.x,direction.y,direction.z))return false
+    if(Math.hypot(direction.x,direction.y,direction.z)<1e-8)return true
+    const ray=new R.Ray(from,direction)
+    for(const [id,item] of objects){
+      if(id===except||!item.solid||item.sensor||!item.collider)continue
+      const hit=item.collider.castRay(ray,1,true)
+      if(hit>=0&&hit<=1)return false
+    }
+    return true
+  }
   return {
-    add, pose, supported, impulse, force, step,
+    add, pose, supported, impulse, force, step, clearSegment,
     get size() { return objects.size },
     dispose() {
       if (disposed) return

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { gunzipSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
-const plants = JSON.parse(gunzipSync(readFileSync(new URL('../assets/flora.gz', import.meta.url))))
+const plants = JSON.parse(gunzipSync(readFileSync(new URL('../../../engine/assets/vegetation.gz', import.meta.url))))
 
 test('Modelos de vegetação e rochas têm texturas locais e detalhe decrescente', () => {
   for (const [kind, count] of Object.entries({ wood: 3, leaf: 3, grass: 1, bush: 3, stone: 2 })) {

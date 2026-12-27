@@ -248,3 +248,9 @@ body {
 }
 #fx-panel output:not(:empty) { margin: 6px 0 10px }
 #fx-panel #fx-status { color: var(--gold) }
+
+#lab-nav-result,#lab-nav-observation,#lab-player-navigation:not([hidden]){
+  display:block;font-size:12px;line-height:1.45;color:#bfcbd1;font-variant-numeric:tabular-nums;
+}
+#lab-nav-result[data-state="ready"]{color:#8dd9b7}
+#lab-nav-result[data-state="error"],#lab-nav-result[data-state="unreachable"]{color:#ffd584}
