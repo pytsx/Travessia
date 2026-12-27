@@ -7,13 +7,20 @@ function ease(t) {
   t = Math.min(1, Math.max(0, t))
   return t * t * (3 - 2 * t)
 }
+// C1 rounded absolute: identical outside the authored noise-domain band;
+// both value and slope match at the boundary, zero slope at the ridge crest.
+// Roundness 0 preserves the legacy recipe bit-for-bit.
+export function roundedRidge(value, roundness = 0) {
+  const a = Math.abs(value)
+  return 1 - (roundness > 0 && a < roundness ? (a*a/roundness+roundness)*.5 : a)
+}
 // A river with a road, arched crossing and optional upstream grade.
 // Distances are metres. The bed, walking surface and camera share one layout.
 export function riverValley(spec,generate){return finishSteps(riverValleySteps(spec,function*(...args){return generate(...args)}))}
 export function* riverValleySteps(spec, generate) {
   const { seed, valley, size } = spec
   const { variant: i = 0, amplitude, radius: width, frozen = false, grade: slope = 0,
-    ridges = 'none', crossingOffset = 17, pathEnd = 43, start = 42, end = -43 } = valley
+    ridges = 'none', crossingOffset = 17, pathEnd = 43, start = 42, end = -43, ridgeRoundness = 0 } = valley
   const n = noise(seed ^ Math.imul(i, 0x9e3779b9)),
     a = (seed % 65536) * 0.000096 + i * 1.3,
     b = (seed >>> 16) * 0.000096 + i * 2.3
@@ -45,7 +52,14 @@ export function* riverValleySteps(spec, generate) {
       n(x / 13, z / 13) * 0.26 +
       n(x / 6, z / 6) * 0.12 +
       n(x / 2.8, z / 2.8) * 0.035
-    const ridge = 1 - Math.abs(n(x / 19 + 21, z / 17 - 7))
+    const rawRidge = n(x / 19 + 21, z / 17 - 7)
+    let ridge = roundedRidge(rawRidge)
+    if (ridgeRoundness > 0 && Math.abs(rawRidge) < ridgeRoundness) {
+      // Do not alter the travel corridor, water/shore, bridge or abutments.
+      // The native smooth falloffs ease into the original highland recipe.
+      const strength = ease((Math.abs(x-path(z))-3)/3)*ease((r-2.5)/5.5)
+      ridge = mix(ridge,roundedRidge(rawRidge,ridgeRoundness),strength)
+    }
     const detail = 0.13 * n(x / 3, z / 3) + 0.045 * n(x, z)
     const grade = (crossing - z) * slope
     let y =

@@ -13,7 +13,7 @@ const landscapes = [
   ['summit', 10, 7, 3.8],
 ].map(([biome, hour, amplitude, radius, tree], variant) => ({
   biome, hour, tree: tree ?? null, density: tree ? 510 : 245,
-  valley: { variant, amplitude, radius, frozen: biome === 'ice', grade: biome === 'ascent' ? 0.227 : 0,
+  valley: { variant, amplitude, radius, ...(biome === 'dark-forest' ? { ridgeRoundness: .12 } : {}), frozen: biome === 'ice', grade: biome === 'ascent' ? 0.227 : 0,
     ridges: ({ ravine: 'rings', spheres: 'rings', garden: 'waves', summit: 'radial' })[biome] ?? 'none' },
 }))
 

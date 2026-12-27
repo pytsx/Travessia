@@ -4,6 +4,7 @@ import * as T from '@travessia/engine/three'
 import {climate,waves} from '@travessia/engine'
 import {atmosphereDome,volume,weather,daylight,waterSurface,dispose,defineCloudProfile,sampleCloudProfile} from '@travessia/engine/graphics'
 import {divinaCloudProfile} from '../games/divina-comedia/src/cloud-profile.js'
+import {skyDome} from '../games/divina-comedia/src/ceu.js'
 const profile=defineCloudProfile(divinaCloudProfile)
 const close=(a,b)=>Math.abs(a-b)<1e-10
 const profileKeys=['coverage','densityBias','formationScale']
@@ -108,4 +109,15 @@ test('actual volume coverage separates clear, rain and storm without more sample
   }
  }finally{tex.dispose()}
  console.log('actual volume analytic cloud-mask samples',JSON.stringify(reports))
+})
+
+test('actual Divina sky builder declares the authored profile by default; generic dome remains optional',()=>{
+ const scene=new T.Scene(),tex=volume()
+ const sky=skyDome(scene,tex,{region:{sky:0},i:0,seed:234890},0x071321,0x223e49)
+ try{
+  assert.deepEqual(sky.cloudProfile,profile)
+  assert.equal(sky.uniforms.cloudCover.value,.78)
+  assert.equal(sky.uniforms.cloudDensityBias.value,-.045)
+  assert.equal(sky.uniforms.cloudFormationScale.value,1.12)
+ }finally{sky.dispose();dispose(scene);tex.dispose()}
 })

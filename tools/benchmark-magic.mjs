@@ -97,8 +97,8 @@ try {
         v.gl.info.reset()
         const start = performance.now()
         v.draw(1 / 60)
-        maxDrops = Math.max(maxDrops, v.magic.stats.dropped)
-        maxUsed = Math.max(maxUsed, v.magic.stats.count)
+        maxDrops = Math.max(maxDrops, v.magic.presentationDropped)
+        maxUsed = Math.max(maxUsed, v.magic.presentationSegments)
         if (k >= 0) {
           cpu.push(performance.now() - start)
           calls.push(v.gl.info.render.calls)
@@ -122,7 +122,7 @@ try {
         heapMiB: Math.round(performance.memory?.usedJSHeapSize / 1048576) || null,
         geometries: v.gl.info.memory.geometries,
         programs: v.gl.info.programs.length,
-        effects: { peak: maxUsed, dropped: maxDrops, capacity: v.magic.stats.capacity },
+        effects: { peak: maxUsed, dropped: maxDrops, capacity: v.magic.presentationCapacity },
         glError: v.gl.getContext().getError(),
       }
       return { row, image: v.gl.domElement.toDataURL() }

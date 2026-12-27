@@ -112,10 +112,15 @@ function contactVertexReader(mesh,subsets){
  * provides authoritative position, yaw and uniform world scale, never changed.
  * floor(x,z) returns actual world terrain/support height. sampleSeated optional
  * native authored seated clip (caller owns clip sampling, no custom clock). */
-export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,profile={},sampleSeated}){
+export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,profile={},sampleSeated,sampleCrouched}){
  const root=rig?.root??rig,parent=root?.parent
  if(!root||!parent||!bones||!mesh?.isSkinnedMesh||typeof floor!=='function')throw new TypeError('Quadruped requires rig, skinned mesh and floor')
  const p={...defaults,...profile};validateProfile(p)
+ const rest=p.restCrouch
+ if(rest){
+  const limits={hipHeight:[.20,.65],hipForward:[-.30,.30],handX:[.12,.55],handZ:[.15,.85],footX:[.10,.40],footZ:[-.25,.45],enterSeconds:[.15,.60],leaveSeconds:[.12,.35]}
+  if(typeof sampleCrouched!=='function'||Object.keys(rest).length!==Object.keys(limits).length||Object.entries(limits).some(([k,[a,b]])=>!Number.isFinite(rest[k])||rest[k]<a||rest[k]>b))throw new RangeError('Invalid crouched rest profile')
+ }
  const solve=limbSolver(),subsets=skinSubsets(mesh),original=Object.fromEntries(Object.entries(bones).map(([n,b])=>[n,{position:b.position.clone(),quaternion:b.quaternion.clone(),scale:b.scale.clone()}]))
  const readContact=contactVertexReader(mesh,subsets)
  const rootPose={position:root.position.clone(),quaternion:root.quaternion.clone(),scale:root.scale.clone()}
@@ -124,6 +129,7 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
  const bind=Object.fromEntries(Object.entries(bones).map(([n,b])=>[n,parentInv.clone().multiply(b.getWorldQuaternion(Q()))]))
  const anchors={},scratch=V(),parentQ=Q(),actor=V()
  let lastDistance=-Infinity,lastMode=null,lastActor=null,lastParentQ=null
+ let restTransition=null,visualState=null
  const at=n=>bones[n].getWorldPosition(V())
  function reset(){
   root.position.copy(rootPose.position);root.quaternion.copy(rootPose.quaternion);root.scale.copy(rootPose.scale)
@@ -178,8 +184,59 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
    const grounded=plant&&error<=.02*scale&&Math.abs(clearance)<=.02*scale
    return {planted:grounded,requestedPlant:plant,reason:plant&&!grounded?'unreachable':null,error,clearance,lengthError:Math.max(Math.abs(at(prox.name).distanceTo(at(mid.name))-upper),Math.abs(at(mid.name).distanceTo(at(slot))-lower)),anchor:target.toArray(),actual:at(slot).toArray()}
  }
+ // Capture the actual prior articulated visual pose, expressed entirely in
+ // actor coordinates. Only the opt-in rest transition uses this history.
+ function captureVisual(){
+   return {position:root.position.clone(),rotation:root.quaternion.clone(),bones:Object.fromEntries(Object.entries(bones).map(([n,b])=>[n,{p:b.position.clone(),q:b.quaternion.clone(),s:b.scale.clone()}]))}
+ }
+ function restoreVisual(pose){
+   root.position.copy(pose.position);root.quaternion.copy(pose.rotation)
+   for(const [n,b] of Object.entries(bones)){b.position.copy(pose.bones[n].p);b.quaternion.copy(pose.bones[n].q);b.scale.copy(pose.bones[n].s)}
+   parent.updateMatrixWorld(true)
+ }
+ function finishVisual(result,elapsed,scale){
+   if(!rest)return result
+   if(restTransition){
+     const {from,duration}=restTransition,phase=clamp(elapsed/duration),w=smooth(phase)
+     if(w<1){
+       const goal=captureVisual()
+       if(w===0)restoreVisual(from)
+       else{
+         root.position.copy(from.position).lerp(goal.position,w);root.quaternion.copy(from.rotation).slerp(goal.rotation,w)
+         for(const [n,b] of Object.entries(bones)){const a=from.bones[n],z=goal.bones[n];b.position.copy(a.p).lerp(z.p,w);b.quaternion.copy(a.q).slerp(z.q,w).normalize();b.scale.copy(a.s).lerp(z.s,w)}
+         parent.updateMatrixWorld(true)
+       }
+       // Interpolating articulated endpoints instead of re-seeding the
+       // elbow plane on each intermediate frame prevents bend flips. Only
+       // the presentation root is fitted vertically to the actual skin.
+       // Intermediate tips are diagnostic observations, not locked anchors.
+       if(w>0){
+         mesh.skeleton.update();let gap=Infinity
+         for(let i=0;i<mesh.geometry.getAttribute('position').count;i++){
+           mesh.getVertexPosition(i,scratch).applyMatrix4(mesh.matrixWorld)
+           gap=Math.min(gap,scratch.y-terrain(scratch.x,scratch.z))
+         }
+         const delta=-gap,origin=root.getWorldPosition(V()),a=parent.worldToLocal(origin.clone()),b=parent.worldToLocal(origin.add(V(0,delta,0)))
+         root.position.add(b.sub(a));parent.updateMatrixWorld(true)
+       }
+       const contacts={}
+       for(const n of slots){
+         const [kind,side]=n.split('_'),hand=kind==='hand',mid=(hand?'lowerarm_':'calf_')+side,prox=(hand?'upperarm_':'thigh_')+side,tip=at(n),gap=minClearance(n),grounded=Math.abs(gap)<.008*scale
+         const lengthError=Math.max(Math.abs(at(prox).distanceTo(at(mid))-original[mid].position.length()*scale),Math.abs(at(mid).distanceTo(tip)-original[n].position.length()*scale))
+         contacts[n]={requestedPlant:false,planted:false,grounded,clearance:gap,error:null,lengthError,anchor:null,actual:tip.toArray()}
+       }
+       result={...result,slots:contacts,transition:w}
+     }else restTransition=null
+   }
+   return result
+ }
  function apply({state='walk',distance=0,speed=0,progress=0,elapsed=0,dt=0}={}){
   if(!modes.has(state)||![distance,speed,progress,elapsed,dt].every(Number.isFinite))throw new RangeError('Invalid quadruped presentation frame')
+  if(rest&&visualState!==state){
+    parent.updateMatrixWorld(true)
+    restTransition=visualState&&(visualState==='seated'||state==='seated')?{from:captureVisual(),duration:state==='seated'?rest.enterSeconds:rest.leaveSeconds}:null
+    visualState=state
+  }
   reset();parent.getWorldPosition(actor);parent.getWorldQuaternion(parentQ)
   const sc=root.getWorldScale(V()),scale=sc.x
   if(!(scale>0)||Math.max(Math.abs(sc.y-scale),Math.abs(sc.z-scale))>.0001)throw new RangeError('Quadruped requires uniform scale')
@@ -189,6 +246,17 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
   if(lastMode!==family||distance<lastDistance||distance-lastDistance>scale*p.gallopStride*2||
     moved>Math.max(.32*scale,Math.max(0,distance-lastDistance)+.20*scale)||turned>.65)resetContacts()
   lastMode=family;lastDistance=distance;lastActor=actor.clone();lastParentQ=parentQ.clone()
+  if(state==='seated'&&rest){
+    sampleCrouched(clamp(progress));root.updateMatrixWorld(true)
+    setHip(rest.hipHeight,rest.hipForward)
+    const result={}
+    for(const s of ['l','r'])for(const kind of ['foot','hand']){
+      const k=kind+'_'+s,hand=kind==='hand',t=parent.localToWorld(V((s==='l'?1:-1)*(hand?rest.handX:rest.footX),0,hand?rest.handZ:rest.footZ))
+      t.y=terrain(t.x,t.z)+(hand?.075:.087)*scale
+      result[k]=contact(k,t,0,scale,true)
+    }
+    return finishVisual({state,available:true,slots:result,scale},elapsed,scale)
+  }
   if(state==='seated'){
     if(typeof sampleSeated!=='function')return {state,available:false,slots:{}}
     sampleSeated(clamp(progress));root.updateMatrixWorld(true)
@@ -258,7 +326,8 @@ export function createQuadrupedPresentation({rig,bones=rig?.bones,mesh,floor,pro
    if(c.planted&&!solved.planted&&solved.reason!=='reanchored')delete anchors[name]
    result[name]=solved
   }
-  return {state,available:true,flight:g.flight,slots:result,scale}
+  return finishVisual({state,available:true,flight:g.flight,slots:result,scale},elapsed,scale)
  }
- return {apply,reset(){resetContacts();reset()},dispose(){resetContacts();reset()}}
+ const clearVisual=()=>{restTransition=visualState=null}
+ return {apply,reset(){clearVisual();resetContacts();reset()},dispose(){clearVisual();resetContacts();reset()}}
 }

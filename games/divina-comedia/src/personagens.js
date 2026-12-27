@@ -287,10 +287,14 @@ function creatureModel(a,parent,m,field) {
   for(const eye of source.eyes){const socket=rig.mount('Head',...eye);a.mesh(socket,'small','!'+palette[2],0,0,.004,.029,.012,.018)}
   const seatedClip=a.tex.actors.clips['sit-idle'],sampleSeated=seatedClip?fixedClipPose(rig,seatedClip,seatedClip.duration*.25):undefined
   const floor=(x,z)=>ground(field,x,z)+(m.support||0)+(m.deck||0)
-  const native=createQuadrupedPresentation({rig,mesh,floor,profile:extendedCreatureProfile,sampleSeated})
+  const crouch=a.tex.actors.clips['crouch-idle'],fold=a.tex.actors.clips['sit-idle']
+  // Only presentation: the same seated gameplay state and rest timer now
+  // use a supported crouch instead of lowering the pelvis to the ground.
+  const sampleCrouched=fixedClipPose(rig,crouch,crouch.duration*.25)
+  const profile=m.boss?extendedCreatureProfile:{...extendedCreatureProfile,restCrouch:{hipHeight:.36,hipForward:-.06,handX:.28,handZ:.48,footX:.19,footZ:.16,enterSeconds:.38,leaveSeconds:.24}}
+  const native=createQuadrupedPresentation({rig,mesh,floor,profile,sampleSeated,sampleCrouched})
   let last=0,lastId=null,lastState=null,entered=0,wasRise=false,hasLivingPose=false
   const upright=createQuadrupedRisePresentation({rig,mesh,floor,quadruped:native,clips:a.tex.actors.clips})
-  const crouch=a.tex.actors.clips['crouch-idle'],fold=a.tex.actors.clips['sit-idle']
   const terminal=createTerminalSidePose({rig,mesh,floor,sampleCrouched:fixedClipPose(rig,crouch,crouch.duration*.25),sampleFoldedArms:fixedClipPose(rig,fold,fold.duration*.25)})
   const presentation=posturePresentation({create:()=>({sample:frame=>{
     const rising=['rise','cast','return'].includes(frame.state)

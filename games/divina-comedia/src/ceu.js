@@ -9,8 +9,9 @@ export function skyDome(scene, tex, game, zenith, fog) {
   const pick = (colors) => colors[id]
   const sky = atmosphereDome(scene, {
     clouds: tex,
-    // Test build opt-in only until the native A/B is reviewed.
-    cloudProfile:typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('cloudProfile')==='weather'?divinaCloudProfile:undefined,
+    // The game authors this profile; only the native test build may request
+    // the previous profile for a controlled A/B. Production always uses it.
+    cloudProfile:typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('cloudProfile')==='legacy'?undefined:divinaCloudProfile,
     pole: zenith,
     horizon: pick([0x426679, 0xf57737, 0xffc69a, 0xffdfb3]),
     glow: pick([0xa5dfff, 0xff6a26, 0xffcf85, 0xffe4aa]),

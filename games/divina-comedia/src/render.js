@@ -303,7 +303,7 @@ export class View {
     monitor.mark('personagens')
     this.effects(dt)
     monitor.mark('partículas')
-    monitor.event('particulasAtivas', this.magic.stats.count)
+    monitor.event('particulasAtivas', this.magic.presentationSegments)
     this.animateLevel(t, dt, this.cam)
     monitor.mark('cenário')
     const hands = this.cast.hero.run.viewmodel

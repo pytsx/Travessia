@@ -1,5 +1,5 @@
 // Native real Selva sky/water A/B on the same test HTML, fixed climate clock
-// and camera. The query enables only the candidate cloud profile in test builds.
+// and camera. The query requests legacy only in test builds; profile is default.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {launchNativeAudioBrowser,newNativeAudioPage} from '../../../tools/native-browser-audio.mjs'
@@ -20,7 +20,7 @@ try{
   page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
   await page.addInitScript(()=>{const raf=requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>raf(t=>{if(!window.cloudProofFrozen)fn(t)})})
   const url=pathToFileURL(resolve(process.env.CLOUD_WEATHER_HTML??'dist/test-index.html'))
-  if(variant==='profile')url.searchParams.set('cloudProfile','weather')
+  if(variant==='legacy')url.searchParams.set('cloudProfile','legacy')
   await page.goto(url.href,{waitUntil:'domcontentloaded'})
   await page.waitForFunction(()=>window.lab)
   await page.getByRole('button',{name:'Modo livre',exact:true}).click()

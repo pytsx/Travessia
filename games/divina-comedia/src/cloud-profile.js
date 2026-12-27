@@ -1,4 +1,4 @@
-// Isolated weather presentation pilot. Coverage is opacity contribution,
+// Authored weather presentation. Coverage is opacity contribution,
 // not a percentage of physically simulated cloud volume. Keep the original
 // region palette, analytic texture, wind, atmospheric optics and sun.
 export const divinaCloudProfile = Object.freeze({
