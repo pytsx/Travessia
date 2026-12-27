@@ -1,5 +1,6 @@
 import { atmosphereDome, sectors, registerAtmosphereHorizon } from '@travessia/engine/graphics'
 import { noise } from './relevo.js'
+import { divinaCloudProfile } from './cloud-profile.js'
 import * as T from '@travessia/engine/three'
 import { random } from './mundo.js'
 
@@ -8,6 +9,8 @@ export function skyDome(scene, tex, game, zenith, fog) {
   const pick = (colors) => colors[id]
   const sky = atmosphereDome(scene, {
     clouds: tex,
+    // Test build opt-in only until the native A/B is reviewed.
+    cloudProfile:typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('cloudProfile')==='weather'?divinaCloudProfile:undefined,
     pole: zenith,
     horizon: pick([0x426679, 0xf57737, 0xffc69a, 0xffdfb3]),
     glow: pick([0xa5dfff, 0xff6a26, 0xffcf85, 0xffe4aa]),

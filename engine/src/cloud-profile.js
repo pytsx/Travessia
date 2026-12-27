@@ -1,0 +1,39 @@
+// Authored cloud formation parameters, not a weather simulator. The fixed
+// climate state remains the only source of rain, fog, storm and wind time.
+const modes = ['clear', 'rain', 'storm', 'fog']
+const channels = ['coverage', 'densityBias', 'formationScale']
+const bounded = (x, min, max) => Number.isFinite(x) && x >= min && x <= max
+const strict = (value, keys) => value && Object.getPrototypeOf(value) === Object.prototype &&
+  Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
+const defined = new WeakSet()
+export function defineCloudProfile(profile) {
+  if (defined.has(profile)) return profile
+  if (!strict(profile, modes)) throw new TypeError('Invalid cloud profile modes')
+  const value = Object.fromEntries(modes.map(mode => {
+    const p = profile[mode]
+    if (!strict(p, channels) || !bounded(p.coverage, 0, 1) ||
+      !bounded(p.densityBias, -.25, .25) || !bounded(p.formationScale, .5, 2))
+      throw new RangeError('Invalid cloud formation profile: ' + mode)
+    return [mode, Object.freeze({...p})]
+  }))
+  Object.freeze(value)
+  defined.add(value)
+  return value
+}
+const ease = value => { const t = Math.max(0, Math.min(1, value)); return t*t*(3-2*t) }
+const mix = (a,b,t) => a+(b-a)*t
+
+// Native climate settles at rain=.58 for the rainy front and storm=1 for
+// the severe front. Use the actual continuous intensities, not the requested
+// mode (including auto/transition); fog yields to falling rain, then storm.
+export function sampleCloudProfile(profile, state, out = {}) {
+  if (!defined.has(profile) || ![state?.rain,state?.fog,state?.storm].every(v=>bounded(v,0,1)))
+    throw new RangeError('Expected defined cloud profile and bounded climate')
+  const fog=ease(state.fog),rain=ease(state.rain/.58),storm=ease(state.storm)
+  for (const key of channels) {
+    const calm=mix(profile.clear[key],profile.fog[key],fog)
+    const wet=mix(calm,profile.rain[key],rain)
+    out[key]=mix(wet,profile.storm[key],storm)
+  }
+  return out
+}

@@ -1,3 +1,4 @@
+import {sampleCloudProfile} from './cloud-profile.js'
 import * as T from 'three'
 import { random } from './physics.js'
 import {updateSceneAtmosphere} from './atmosphere-runtime.js'
@@ -141,6 +142,7 @@ export function weather(
     baseHemi = hemi.color.clone(),
     baseGround = hemi.groundColor.clone(),
     baseCover = u.cloudCover.value
+  const cloudProfile=sky.cloudProfile,formation={}
   const palette = Object.keys(noon).map((key) => {
     const dest = u[key].value,
       base = dest.clone()
@@ -167,7 +169,12 @@ export function weather(
     const visibility = T.MathUtils.smoothstep(Math.abs(s.altitude), 0, 0.19)
     u.starDir.value.set(Math.sin(angle), height, -Math.cos(angle)).normalize()
     u.night.value = (1 - day) * (1 - cloud)
-    u.cloudCover.value = baseCover + (1 - baseCover) * cloud
+    if(cloudProfile){
+      sampleCloudProfile(cloudProfile,s,formation)
+      u.cloudCover.value=formation.coverage
+      u.cloudDensityBias.value=formation.densityBias
+      u.cloudFormationScale.value=formation.formationScale
+    }else u.cloudCover.value = baseCover + (1 - baseCover) * cloud
     u.overcast.value = cloud
     u.rain.value = s.rain
     u.swell.value = s.swell

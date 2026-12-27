@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { random } from './physics.js'
+import { defineCloudProfile } from './cloud-profile.js'
 import {registerAtmosphereUniforms} from './atmosphere-visibility.js'
 // The river and sky sample the same continuous direction field. No longitude,
 // UV seam or pole. The periodic noise volume is shared across all chapters.
@@ -17,7 +18,7 @@ export function volume() {
 export const atmosphere = `
 uniform highp sampler3D clouds;
 uniform vec3 pole,horizon,glow,cloudLight,cloudDark,starDir;
-uniform float drift,night,cloudCover,overcast;
+uniform float drift,night,cloudCover,overcast,cloudDensityBias,cloudFormationScale;
 float mistNoise(vec3 x){return textureLod(clouds,x,0.).r;}
 vec3 heavens(vec3 d){
  if(d.y<=-.04)return horizon;
@@ -27,8 +28,12 @@ vec3 heavens(vec3 d){
  sky+=glow*(.28*pow(mu,7.)+.76*pow(mu,70.));
  float disk=smoothstep(.99855,.99883,mu);
  if(disk>0.)sky+=disk*glow*(1.55+.7*mistNoise(d*2.9));
- vec3 p=d*vec3(.091,.052,.091)/(h+.27)+vec3(drift,.24,drift*.4);
+ // Scale changes the angular formation, not the fixed-clock wind offset.
+ // Fallback 1 supports older sky uniform consumers with no cloud profile.
+ float formation=cloudFormationScale>0.?cloudFormationScale:1.;
+ vec3 p=d*vec3(.091,.052,.091)/(h+.27)*formation+vec3(drift,.24,drift*.4);
  float layer=mistNoise(p)*.52+mistNoise(p*2.13)*.255+mistNoise(p*4.5)*.13+mistNoise(p*9.8)*.065+mistNoise(p*21.)*.03;
+ layer+=cloudDensityBias;
  float cover=smoothstep(.37,.67,layer+.23*overcast);
  float rim=smoothstep(.34,.56,layer)*(1.-smoothstep(.5,.77,layer));
  vec3 color=mix(cloudLight,cloudDark,smoothstep(.36,.74,layer));
@@ -56,8 +61,10 @@ export function atmosphereDome(
     speed = 0.001,
     name = 'Sky',
     cover = 1,
+    cloudProfile,
   },
 ) {
+  const profile=cloudProfile===undefined?undefined:defineCloudProfile(cloudProfile)
   const color = (value) => ({ value: new T.Color(value) })
   const uniforms = {
     clouds: { value: clouds },
@@ -73,7 +80,9 @@ export function atmosphereDome(
     rain: { value: 0 },
     swell: { value: 1 },
     waterLight: { value: 1 },
-    cloudCover: { value: cover },
+    cloudCover: { value: profile?.clear.coverage??cover },
+    cloudDensityBias: { value: profile?.clear.densityBias??0 },
+    cloudFormationScale: { value: profile?.clear.formationScale??1 },
     transitionMist: {value:0},
     transitionTint: color(horizon),
   }
@@ -114,6 +123,7 @@ export function atmosphereDome(
 
   return {
     uniforms,
+    cloudProfile:profile,
     dispose(){unregister();scene.remove(sky);sky.geometry.dispose();sky.material.dispose()},
     animate(t) {
       uniforms.drift.value = offset + t * speed
