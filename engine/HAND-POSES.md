@@ -105,3 +105,60 @@ of the game builds. Open it locally in Chrome; choose the generic left/right
 catalog or game-owned Divina example, man/woman, play/pause or scrub the action
 phase. It renders the two native rigs side by side. No network or save/game
 state is required, and the demo is not bundled into a production game.
+
+## Native profile and tracks (opt-in)
+
+The original catalog remains at 1.0.0. Use `createNativeHandCatalog('man'|'woman')`
+from `@travessia/engine/hand-poses` with the matching native body and the
+terrestrial clips returned by `actors()`. The aquatic-only asset set lacks
+these tracks. No game is opted in. No files, clips or licences were added
+to the asset collection.
+
+Audit of the native UAL1 tracks found an idle fist, partial release in
+prepare, a straighter index in talk, and different release times on the two
+sides of prepare. A sample may specify `fromSide:'r'` to reuse that side
+reflected in the symmetric local digit frames. Raw quaternion overrides
+cannot request reflection. New entries include extend/curl for each digit,
+pinch (thumb and index only), fist, open, close, grab, release, palm-up,
+palm-down, wrist-only present/turn, and raise-indices. Suffix unilateral
+names with -l or -r. Combine equal masks in a sequence and different masks
+in separate tracks. A masked gesture only controls the named joints.
+
+```js
+const catalog = createNativeHandCatalog('woman')
+const config = { speed: 1, amplitude: 1, tracks: [
+  { id:'arm', priority:0, fadeIn:.28, fadeOut:.3,
+    segments:[{gesture:'present-r',duration:2}] },
+  { id:'shape', priority:1, fadeIn:.2, fadeOut:.2, segments:[
+    {gesture:'grab-r',duration:.8},
+    {gesture:'release-r',duration:1,transition:.2},
+  ] },
+  { id:'detail', priority:2, offset:.4, fadeIn:.25, fadeOut:.2,
+    segments:[{gesture:'extend-index-r',duration:1}] },
+] }
+const plan = createHandPerformance(rig.bones, clips, catalog, config)
+// After restoring the native mixer, with the same host time for both views.
+plan.sample(elapsedSeconds, { occupied:['l'], cancelAt:null, release:.18 })
+```
+
+Offsets, fades, durations and transitions are in seconds at speed 1.
+Speed .1–4 scales the entire score. Global amplitude and per-track
+amplitude (0–1) multiply the envelopes. Zero fades intentionally hold the
+endpoint for inspection. Use nonzero fades for live action entry/exit.
+On cancellation supply a fixed `cancelAt` in host seconds on subsequent
+samples. The sampled phase freezes there and returns smoothly to the
+fresh mixer pose over `release` real seconds. Seek is stateless. The host
+routes events from `plan.markers` (track, namespaced name, time) for the
+accepted interval only, excluding cancelled events. No automatic dispatch.
+
+A per-joint reference may add `adjust:{flex:-.06,roll:.02,spread:.04}`
+in local radians, relative to the named sample. Negative flex extends.
+Read `handJointLimits('index-1')` for absolute per-axis bounds. Spread
+is proximal only. The combined offset is capped at .19 radians and cannot
+be combined with raw rotation. These are conservative editing limits,
+not a simulation of tendons. Arbitrary combinations still need review.
+Run `node --test tests/hand-performance.test.mjs` for both bodies, smooth
+cancellation and joint ownership. For each side at 61 pinch phases the
+test finds a separating plane between index- and thumb-dominated vertices
+and checks a nearest distal vertex pair within 4 mm at hold. This is
+visual approximation, not a contact event or a physics constraint.
