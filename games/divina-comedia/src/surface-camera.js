@@ -6,3 +6,8 @@ export const surfaceCameraProfiles=Object.freeze({
   mud:Object.freeze({bob:.75,lateral:1.14,inertia:.8,settle:.65,shape:.75})
   // Ice, water and any unapproved/unclassified material use neutral defaults.
 })
+
+// Divina presentation: halve the terrain contribution along the lateral
+// axis, including the saturated range. Pitch, response and other layers
+// retain the engine defaults.
+export const terrainSlopeCameraProfile=Object.freeze({rollGain:.4,maxRoll:Math.PI/16})

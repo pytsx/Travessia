@@ -1,6 +1,6 @@
 import { monitor, sweepCamera, createCameraChargeTension } from '@travessia/engine'
 import {chargeCameraProfiles,chargeCameraState} from './charge-camera.js'
-import {surfaceCameraProfiles} from './surface-camera.js'
+import {surfaceCameraProfiles,terrainSlopeCameraProfile} from './surface-camera.js'
 import { Display, followCamera, createCameraGait, createCameraSlope, projectedAreaMarker, createAreaMarkerLayer, withAtmosphereVisibility, enableLayeredAtmosphere } from '@travessia/engine/graphics'
 import { gameSpec } from '../game.js'
 import { isDamageImpact } from './player-impact.js'
@@ -47,7 +47,7 @@ export class View {
     this.cameraGait = createCameraGait({walkSpeed:gameSpec.rules.walk,runSpeed:gameSpec.rules.sprint,
       surfaceProfiles:this.surfaceCameraEnabled?surfaceCameraProfiles:undefined})
     this.cameraSlopeEnabled=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('cameraSlope')==='0')
-    this.cameraSlope=createCameraSlope({walkSpeed:gameSpec.rules.walk})
+    this.cameraSlope=createCameraSlope({walkSpeed:gameSpec.rules.walk,...terrainSlopeCameraProfile})
     this.resize()
   }
   resize() {
