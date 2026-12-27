@@ -37,9 +37,9 @@ export function actionRuntime({ registry, session, mode, host, present, limit = 
       const tracks = bindTracks(plan, registry, inputs, initial)
       const lanes = [...new Set(tracks.flatMap((t) => t.lanes))]
       const id = session + ':' + actor + ':' + edge
-      const meta = freeze({ id, mode, inputs, tracks, lanes, recipe: plan.recipe })
+      check(Array.isArray(occupied) && occupied.length <= 48 && occupied.every(validId), 'occupied')
+      const meta = freeze({ id, mode, inputs, tracks, lanes, occupied: [...occupied], recipe: plan.recipe })
       const previous = active.get(actor)
-      check(Array.isArray(occupied) && occupied.every(validId), 'occupied')
       if (edge <= (edges.get(actor) ?? 0) || (!edges.has(actor) && edges.size >= 1024)) return null
       // Prepare is pure, including all combined native validations. No lease yet.
       const open = present(meta)

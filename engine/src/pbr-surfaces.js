@@ -9,12 +9,49 @@ export const surfacePresets = Object.freeze(
   Object.fromEntries(names.map((id) => [id, Object.freeze({ ...base, ...catalog.presets[id] })])),
 )
 const keys = Object.keys(surfacePresets.wood)
-const allowed = new Set(['version', 'seed', 'preset', 'blend', 'amount', ...keys])
+const allowed = new Set(['version', 'seed', 'preset', 'blend', 'amount', 'detail', ...keys])
 function requireRange(value, lo, hi, key) {
   if (!Number.isFinite(value) || value < lo || value > hi)
     throw RangeError('Parâmetro inválido · ' + key)
   return value
 }
+const defaults = Object.freeze({
+  meters: 3,
+  direction: 0,
+  macro: 1,
+  meso: 1,
+  micro: 1,
+  contrast: 1,
+  cut: 0,
+  stains: 0,
+  oxidation: 0,
+  chips: 0,
+  deposits: 0,
+})
+function detailRecipe(d) {
+  if (
+    !d ||
+    Array.isArray(d) ||
+    d.version !== 1 ||
+    Object.keys(d).some((k) => k !== 'version' && !Object.hasOwn(defaults, k))
+  )
+    throw RangeError('Detalhe v1 inválido')
+  const out = { version: 1 }
+  for (const [k, v] of Object.entries(defaults)) {
+    const value = Object.hasOwn(d, k) ? d[k] : v
+    const hi =
+      k === 'direction'
+        ? 360
+        : k === 'meters'
+          ? 12
+          : ['contrast', 'macro', 'meso', 'micro'].includes(k)
+            ? 2
+            : 1
+    out[k] = requireRange(value, k === 'meters' ? 0.25 : k === 'direction' ? -360 : 0, hi, k)
+  }
+  return Object.freeze(out)
+}
+
 export function surfaceRecipe(input) {
   if (
     !input ||
@@ -54,6 +91,7 @@ export function surfaceRecipe(input) {
         k,
       )
   }
+  if (Object.hasOwn(input, 'detail')) out.detail = detailRecipe(input.detail)
   return Object.freeze(out)
 }
 
@@ -79,7 +117,15 @@ function tile(data, n, scale) {
 }
 function build(recipe, quality) {
   const n = sizeFor(quality)
-  const [color, normal, orm] = paint(recipe, n).map((bytes) => tile(bytes, n, recipe.scale))
+  const maps = paint(recipe, n).map((bytes) =>
+    tile(bytes, n, recipe.scale / (recipe.detail?.meters ?? 1)),
+  )
+  const [color, normal, orm] = maps
+  if (recipe.detail)
+    for (const map of maps) {
+      map.rotation = (recipe.detail.direction * Math.PI) / 180
+      map.anisotropy = 4
+    }
   color.colorSpace = T.SRGBColorSpace
   const mat = recipe.metalness > 0 || recipe.opacity < 1 ? alloy(0xffffff) : new T.MeshStandardMaterial()
   mat.setValues({

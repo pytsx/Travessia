@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "attributes": [
+    {"id":"energy","type":"resource","base":100,"current":70,"min":0,"max":100,"unit":"u","round":"nearest","regulation":"periodic"},
+    {"id":"speed","type":"number","base":6,"min":0,"max":12,"unit":"m/s","round":"none","override":false},
+    {"id":"resistance","type":"number","base":0.25,"min":0,"max":1,"unit":"ratio","round":"none","override":true},
+    {"id":"immune","type":"flag","base":false,"override":true},
+    {"id":"mode","type":"state","base":"ready","values":["ready","offline"],"override":true}
+  ],
+  "effects": [
+    {"id":"slow","category":"motion","delay":0,"duration":180,"intensity":1,"stack":"renew","resistance":"resistance","modifier":{"attribute":"speed","op":"multiply","value":0.5}},
+    {"id":"load","category":"motion","delay":0,"duration":120,"intensity":1,"stack":"stack","cap":2,"modifier":{"attribute":"speed","op":"add","value":-1}},
+    {"id":"charge","category":"supply","delay":0,"duration":240,"interval":30,"intensity":1,"stack":"unique","immunity":"immune","when":{"attribute":"mode","op":"eq","value":"ready"},"modifier":{"attribute":"energy","op":"recover","value":5}}
+  ]
+}

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Travessia · Atributos</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#192e32;--line:#d9e0dc;--muted:#536765;--deep:#0a5452;--mint:#a6efd4}
+body{margin:0;font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);background:#f4f6f1}
+main{max-width:1160px;margin:auto;padding:30px 30px 60px}
+header,nav,.row,.control,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.row,footer{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:18px}
+.brand{display:flex;gap:11px;align-items:center;font-size:19px;letter-spacing:-.5px;font-weight:700}
+svg{width:32px;height:32px}
+button,select,.file,input[type=number]{font:inherit;font-size:14px;font-weight:550;border:1px solid #c7d2cd;border-radius:9px;background:white;color:var(--ink);padding:9px 13px}
+button,.file,select,summary{cursor:pointer}
+button:hover,.file:hover{border-color:var(--deep);background:#eff9f4}
+button:disabled{opacity:.5;cursor:default}
+button.main{background:var(--deep);color:white;border-color:var(--deep)}
+button.main:hover{background:#083d3d}
+button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid #38ae93}
+h1,h2,h3,p{margin:0}
+h1{letter-spacing:-1.7px;font-size:clamp(32px,4vw,42px);font-weight:620}
+h2{font-size:20px;letter-spacing:-.55px;font-weight:630}
+small,.tag{font-size:12px;font-weight:600;letter-spacing:1.25px;text-transform:uppercase}
+small,p,footer{color:var(--muted)}
+.title{margin:24px 0 16px}
+.deck{background:#103b3e;color:white;border-radius:20px;overflow:hidden}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);padding:24px 0}
+.metrics div{padding:0 26px}
+.metrics div+div{border-left:1px solid #3f6060}
+.metrics small,.deck p{color:#c8deda}
+strong{font-weight:530;font-size:38px;letter-spacing:-1.5px;margin-right:5px}
+.metrics p{font-size:14px}
+.deck .row{padding:13px 24px;background:#0c3033}
+#phase{color:var(--mint)}
+.deck button{background:transparent;border-color:#5b7878;color:white}
+.deck button.main{background:var(--mint);color:#0c3033;border-color:var(--mint)}
+.deck button:hover{border-color:white}
+.grid{display:grid;grid-template-columns:1.18fr 1fr;gap:16px;margin:16px 0}
+article,details{min-width:0;border:1px solid var(--line);border-radius:16px;background:white;padding:22px}
+.group{margin-top:18px;border-top:1px solid #e2e7e4;padding-top:16px}
+.control{margin-top:10px}
+input{accent-color:var(--deep)}
+input[type=number]{width:80px}
+input[type=range]{width:100%;margin:14px 0}
+output{color:var(--deep);display:block;overflow-wrap:anywhere;font-weight:570}
+#result{font-size:14px;margin-top:15px}
+#events{min-height:116px;font:13px/1.8 ui-monospace,monospace;color:#345351;white-space:pre-wrap}
+#active{font-size:14px;margin-top:10px}
+#active div{margin-top:6px;border-left:3px solid #48b89b;background:#edf8f4;padding:6px 10px}
+#active button{font-size:12px;padding:5px 8px}
+details{margin-bottom:12px}
+summary{font-weight:610}
+textarea,pre{width:100%;margin-top:14px;background:#f3f6f4;padding:15px;font:13px/1.5 monospace;border:1px solid var(--line);border-radius:8px;overflow:auto}
+textarea{height:350px}pre{max-height:380px}
+#warning{color:#a83919}
+footer{font-size:13px;margin-top:18px}
+@media(max-width:780px){main{padding:16px}.grid{grid-template-columns:1fr}.metrics{padding:15px 0}.metrics div{padding:0 10px}.metrics p{font-size:12px}strong{font-size:26px}.deck .row{padding:10px}small,.tag{font-size:10px}button,.file{padding:8px 10px}article,details{padding:16px}}
+@media(max-width:460px){.metrics{grid-template-columns:1fr;gap:12px}.metrics div{display:flex;align-items:center;gap:5px;padding:0 16px;flex-wrap:wrap}.metrics div+div{border:none}.metrics small{min-width:92px}.metrics p{width:100%}strong{font-size:22px}}
+</style>
+<main>
+<header><div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#0a5452"/><path d="M6 24 16 9h5L11 24Zm10 0 8-12 6 12Z" fill="#a6efd4"/></svg>Travessia</div>
+<nav><button id="open">Abrir receita</button><input id="file" type="file" accept=".json" hidden><button class="main" id="save">Salvar receita</button></nav></header>
+<div class="row title"><h1>Atributos e efeitos</h1><small>Laboratório local · v1</small></div>
+<section class="deck">
+<div class="metrics">
+<div><small>Energia</small><br><strong id="energy">—</strong> u<p id="available"></p></div>
+<div><small>Velocidade</small><br><strong id="speed">—</strong> m/s<p id="base"></p></div>
+<div><small>Deslocamento</small><br><strong id="distance">—</strong> m<p>Cápsula Rapier · eixo Z</p></div>
+</div>
+<div class="row"><div><b id="phase">Preparando</b>　<span id="tick">Tick 0</span></div>
+<nav><button id="play" class="main">Executar</button><button id="step">+1 tick</button><button id="reset">Reiniciar</button></nav></div>
+</section>
+<div class="grid">
+<article>
+<h2>Operações</h2>
+<div class="group"><small>01　Recurso</small>
+<div class="control"><input id="amount" type="number" aria-label="Quantidade" min="1" max="1000000" value="20"><button id="reserve">Reservar</button><button id="settle">Consumir reserva</button><button id="release">Liberar</button><button id="recover">Recuperar</button></div></div>
+<div class="group"><small>02　Movimento</small>
+<div class="control"><button id="slow">Reduzir ou renovar</button><button id="load">Acumular carga</button></div>
+<div class="row control"><label for="resist">Resistência</label><output id="ratio"></output></div>
+<input id="resist" type="range" min="0" max="100" value="25"></div>
+<div class="group"><small>03　Recuperação periódica</small>
+<div class="control"><button id="charge">Iniciar pulsos</button><label><input type="checkbox" id="immune"> Imunidade</label></div></div>
+<output id="result" role="status">Escolha uma operação e avance a simulação.</output>
+</article>
+<article>
+<div class="row"><h2>Efeitos ativos</h2><small id="count"></small></div><div id="active"></div>
+<div class="group"><small>Últimos registros</small><div id="events"></div></div>
+<div class="group"><div class="row"><h2>Prévia isolada</h2><span id="time"></span></div>
+<p>Arraste para simular a receita desde o início.</p>
+<div class="control"><select id="effect" aria-label="Efeito da prévia"></select></div>
+<input type="range" id="scrub" aria-label="Tick da prévia" min="0" max="360" value="0"><output id="preview"></output></div>
+</article>
+</div>
+<output id="warning" role="alert"></output>
+<details id="edit"><summary>Configurar receita JSON</summary>
+<p>Edite os valores, limites e efeitos da estação. Aplicar reinicia a sessão.</p>
+<textarea id="editor" aria-label="Receita" spellcheck="false"></textarea>
+<nav><button id="apply" class="main">Aplicar receita</button><button id="original">Restaurar exemplo</button></nav></details>
+<details id="inspect"><summary>Inspecionar estado e registros</summary><pre id="snapshot"></pre></details>
+<footer><span>Travessia · Estação de teste</span><span>60 ticks/s · Sem gravação nos jogos</span></footer>
+</main>
+<script>/* SCRIPT */</script>
+</html>
