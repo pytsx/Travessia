@@ -19,7 +19,7 @@ try{
   watch(page)
   const entity=(id,x,z,dynamic=false)=>({id,kind:'block',x,z,y:0,scale:1,yaw:0,solid:true,dynamic})
   const original={version:1,world:'travessia-studio',relief:'flat',seed:42,amplitude:3,entities:[
-    entity(1,0,5.4,true),entity(2,2.4,5.4),entity(3,2.4,6.1)]}
+    entity(1,0,5.4,true),entity(2,2.4,4.8),entity(3,2.4,6.1)]}
   const open=async(world)=>{
     await page.setInputFiles('#lab-file',{name:'operations-world.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(world))})
     await page.getByText('Mundo carregado.').waitFor()
