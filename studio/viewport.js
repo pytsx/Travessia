@@ -79,7 +79,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     }),
   )
   const labMaterial=terrain.material
-  let outdoor, environmentKey
+  let outdoor, environmentKey, climateState
   scene.add(terrain)
   const objects = new T.Group()
   scene.add(objects)
@@ -197,6 +197,14 @@ export function viewport(canvas, assets, onTransform = {}) {
         pointStart:gizmo.pointStart.toArray(), cameraPosition:cam.position.toArray(), cameraQuaternion:cam.quaternion.toArray(),
       }),
     }) })
+  }
+  if(typeof __TEST__!=='undefined'&&__TEST__){
+    Object.defineProperty(canvas,'__studioEnvironmentTest',{value:()=>({
+      outdoor:!!outdoor, hdr:display.postprocessing,
+      material:terrain.material.type, sky:!!scene.getObjectByName('Sky'),
+      rain:!!scene.getObjectByName('Rain')?.visible, time:climateState?.time??null,
+      fog:climateState?.fog??null,
+    })})
   }
   const follow = followCamera(cam, studioSpec.camera)
   const playerEye = new T.Vector3()
@@ -453,8 +461,8 @@ export function viewport(canvas, assets, onTransform = {}) {
       projectiles.end()
       if (gizmo.enabled && !drag && entities.has(selected)) placeProxy(entities.get(selected))
       if (!player) orbit.update()
-      if(outdoor)outdoor.update(time)
-      else updateSceneAtmosphere(scene,{time,heightOrigin:0})
+      if(outdoor)climateState=outdoor.update(time)
+      else {climateState=undefined;updateSceneAtmosphere(scene,{time,heightOrigin:0})}
       display.present(scene)
       if (typeof __TEST__ !== 'undefined' && __TEST__) testFrame++
     },

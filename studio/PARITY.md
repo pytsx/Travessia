@@ -34,3 +34,9 @@ Baseline audit b848b74b7597678e6d1a19a575d30f26e9ad8a0d. Evidence from package e
 6. **World session/export**: one generic composition boundary, progressive zones and runtime save migration, same host offline; #137/#145/#146. Vigília 256m manifest is not yet executable.
 
 Each slice: version/legacy documents, invalid field rejection/history, native visual/physics evidence, offline export without network/JS/GL errors, no simulated edits to authored document, both maintained games+Studio builds and CI. Same scene/camera/hardware performance; software browser timings not physical FPS. Mark present only after real configurable run or documented non-applicable. Not every low-level implementation helper needs a control.
+
+### Recorte 1 — evidência observada
+
+Em Chromium 141 real via SwiftShader, o mesmo documento Vigília (59 entidades, 7 GLBs) foi aberto no Lab e alternado pelos controles nativos. Capturas do render real na mesma câmera: grade → exterior claro → neblina → chuva/HDR → HTML em 1P → grade legada. Densidade nativa .016 → .052 na neblina e .0285376 na chuva. Pós-processamento efetivamente ativo (não só checkbox), raio de interação e física existentes sem alteração. Passo do relógio 2.4 → 2.416666667 → reset 2.4; export abriu offline, movimento real D, Escape e reabertura, todos os campos e os bytes GLB preservados. Zero erros JS/GL e requests HTTP. 419/419 testes locais e os três builds de teste. Não é FPS de GPU física nem textura de paisagem equivalente à Divina.
+
+O próximo gap de materiais está concretamente em `games/divina-comedia/src/paisagem.js:8–101`: máscaras de trilha/rocha/rampa, mistura de textura, bump, sombras de contato e setores hoje específicos. Extrair opção de material/geração reutilizável por dados/ports antes de expor no Studio; conteúdo/biome continua no jogo. Não copiar shader privado.

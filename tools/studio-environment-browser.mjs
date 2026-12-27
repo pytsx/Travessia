@@ -26,6 +26,10 @@ async function upload(page,doc){
   await page.locator('#lab-file').setInputFiles({name:'world.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))})
   await page.getByText('Mundo carregado.',{exact:true}).waitFor()
 }
+function comparable(doc){
+  const {models={},entities,...rest}=doc
+  return {...rest,entities:entities.map(e=>({...e,...(e.asset?{asset:models[e.asset]}:{})}))}
+}
 async function save(page){
   const [d]=await Promise.all([page.waitForEvent('download'),page.click('#lab-save')])
   return JSON.parse(await readFile(await d.path(),'utf8'))
@@ -35,7 +39,7 @@ async function capture(page,name){
   assert.equal(frame.glError,0,name+' GL error')
   assert.deepEqual(frame.before,frame.after,name+' atmosphere state restored after draw')
   await writeFile(resolve(out,name+'.png'),Buffer.from(frame.png.split(',')[1],'base64'))
-  return {fog:frame.before,optical:frame.optical}
+  return {fog:frame.before,optical:frame.optical,environment:await page.locator('#lab-canvas').evaluate(c=>c.__studioEnvironmentTest())}
 }
 try{
   const page=await attach()
@@ -48,6 +52,7 @@ try{
   await page.selectOption('#lab-env-weather','clear')
   const clear=await capture(page,'02-outdoor-clear')
   assert.ok(clear.fog.density>0)
+  assert.deepEqual([clear.environment.outdoor,clear.environment.sky,clear.environment.material,clear.environment.rain,clear.environment.hdr],[true,true,'MeshStandardMaterial',false,false])
   assert.ok(clear.optical.shape[0]>0)
   await page.selectOption('#lab-env-weather','fog')
   const fog=await capture(page,'03-outdoor-fog')
@@ -60,6 +65,15 @@ try{
   await page.locator('#lab-env-hdr').check()
   const rain=await capture(page,'04-outdoor-rain-hdr')
   assert.ok(rain.fog.density>clear.fog.density)
+  assert.equal(rain.environment.rain,true)
+  assert.equal(rain.environment.hdr,true)
+  await page.click('#lab-step')
+  const advanced=await capture(page,'04b-climate-step')
+  assert.ok(advanced.environment.time>rain.environment.time)
+  await page.click('#lab-reset')
+  const reset=await capture(page,'04c-climate-reset')
+  assert.equal(reset.environment.time,rain.environment.time)
+
   const authored=await save(page)
   assert.equal(authored.environment.mode,'outdoor')
   assert.equal(authored.environment.hdr,true)
@@ -69,7 +83,7 @@ try{
   assert.equal(await page.inputValue('#lab-env-weather'),'rain')
   assert.equal(await page.locator('#lab-env-hdr').isChecked(),true)
   const reopened=await save(page)
-  assert.deepEqual(reopened.environment,authored.environment)
+  assert.deepEqual(comparable(reopened),comparable(authored))
   const [exported]=await Promise.all([page.waitForEvent('download'),page.click('#lab-publish')])
   const exportPath=resolve(out,'Outdoor-Studio.html');await exported.saveAs(exportPath)
   await page.close()
@@ -79,16 +93,22 @@ try{
   await play.waitForFunction(()=>document.querySelector('#lab-player-motion').dataset.tick!==undefined)
   const firstPerson=await capture(play,'05-export-play')
   assert.ok(firstPerson.fog.density>0)
+  assert.equal(firstPerson.environment.hdr,true)
+  assert.equal(firstPerson.environment.outdoor,true)
+  const startX=await play.locator('#lab-player-motion').evaluate(o=>Number(o.dataset.x))
+  await play.keyboard.down('KeyD')
+  try{await play.waitForFunction(x=>Number(document.querySelector('#lab-player-motion').dataset.x)>x+.35,startX)}
+  finally{await play.keyboard.up('KeyD')}
   await play.keyboard.press('Escape');await play.getByText('Modo de edição.').waitFor()
   const saved=await save(play)
-  assert.deepEqual(saved.environment,reopened.environment)
-  assert.deepEqual(saved.entities.map(e=>({...e,asset:e.asset?'glb':undefined})),reopened.entities.map(e=>({...e,asset:e.asset?'glb':undefined})))
+  assert.deepEqual(comparable(saved),comparable(reopened))
   await upload(play,source)
   assert.equal(await play.inputValue('#lab-env-mode'),'lab')
   const restored=await capture(play,'06-legacy-restored')
   assert.equal(restored.fog.density,null)
+  assert.deepEqual([restored.environment.outdoor,restored.environment.sky,restored.environment.material,restored.environment.rain,restored.environment.hdr],[false,false,'ShaderMaterial',false,false])
   assert.deepEqual(errors,[])
   assert.deepEqual(network,[])
-  await writeFile(resolve(out,'proof.json'),JSON.stringify({baseline,clear,fog,rain,firstPerson,restored,authored:authored.environment,offline:true,errors,network},null,2))
+  await writeFile(resolve(out,'proof.json'),JSON.stringify({baseline,clear,fog,rain,advanced,reset,firstPerson,restored,authored:authored.environment,offline:true,errors,network},null,2))
   console.log('Studio native environment authoring → undo/redo → reopen → offline export/play PASS')
 }finally{await browser.close()}
