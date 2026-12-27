@@ -281,11 +281,12 @@ export function viewport(canvas, assets, onTransform = {}) {
   new ResizeObserver(resize).observe(canvas)
 
   return {
+    vfx,
     resetEnvironment(seed) { outdoor?.reset(seed); outdoor?.invalidate() },
     async prepareActor() {
       if (!actorData) actorData = await actors()
     },
-    resize, vfx,
+    resize,
     transform(modeValue, snapValue, enabled) {
       if (modeValue !== mode || snapValue !== snapping || !enabled) cancelTransform()
       mode = modeValue
