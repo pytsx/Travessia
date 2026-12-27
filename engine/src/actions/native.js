@@ -170,7 +170,7 @@ export function nativeActions({ model = 'man', effects = {}, cues = [], ports = 
       ])
     const tension = of('camera').length ? createCameraTension() : null
     const fx = of('vfx'),
-      sounds = of('audio')
+      sounds = meta.mode === 'live' ? of('audio') : []
     return () => {
       const slot = acquire(meta)
       if (!slot) return null

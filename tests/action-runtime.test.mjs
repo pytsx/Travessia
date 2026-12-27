@@ -196,3 +196,55 @@ test('camera is opt-in, a revoked target suppresses subsequent ports and early c
   fired.tick(10)
   assert.equal(b.requests.length, 1)
 })
+test('a masked native gesture leaves all unrelated joints, the occupied arm and the base pose untouched', async () => {
+  const { actor, humans } = await import('./body-rig.mjs')
+  const { rig, clips } = actor()
+  const base = humans.groundActionMotion(rig, clips, { floor: () => 0 })
+  const body = { x: 0, y: 0, z: 0, yaw: Math.PI, moving: 0, grounded: true }
+  let baseline
+  const snapshot = () =>
+    Object.fromEntries(Object.entries(rig.bones).map(([id, b]) => [id, b.quaternion.toArray()]))
+  const a = create({
+    mode: 'preview',
+    acquire: () => ({
+      body,
+      bones: rig.bones,
+      clips,
+      base(dt, b) {
+        base(dt, b)
+        baseline = snapshot()
+      },
+      release() {},
+    }),
+    recipe: {
+      ...doc,
+      tracks: [
+        { ...track, use: 'hand-fist-r', params: { hand: 'r', intensity: 1 }, mask: ['index'], fade: 4 },
+      ],
+    },
+  })
+  const s = a.start({ ...options, occupied: ['l'] })
+  s.tick(31)
+  const current = snapshot()
+  const changed = Object.keys(current).filter(
+    (k) => JSON.stringify(current[k]) !== JSON.stringify(baseline[k]),
+  )
+  assert.ok(changed.length > 0)
+  assert.ok(
+    changed.every((k) => k.includes('index') && k.endsWith('_r')),
+    String(changed),
+  )
+  s.dispose()
+  rig.skeleton.dispose()
+})
+test('host facts choose a variant once while release eligibility is checked at the current tick', () => {
+  const selected = { ...track, when: { fact: 'open', equals: true } }
+  const a = create({ recipe: { ...doc, tracks: [selected], markers: doc.markers.slice(-1) } })
+  const s = a.start()
+  s.tick(50)
+  assert.ok(a.state.v > 0.8)
+  s.tick(1, { open: false })
+  assert.equal(a.requests.length, 0)
+  assert.equal(s.inspect().reason, 'denied')
+  s.dispose()
+})
