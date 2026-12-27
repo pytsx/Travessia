@@ -57,7 +57,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     p.mana=100;p.wait=0
     if(!g.equip(id))throw Error('cannot equip real '+id+' gift')
     g.loadout.reset();p.charge=0
-    const view=lab.view,send=g.send,draw=view.draw,drawRank=view.drawRankVignette,releaseRank=g.releaseRank,beginRankEntry=g.beginRankEntry,tick=g.tick,events=[],captures=[],writes=[],releases=[],pulses=[],noise=[],heldTicks=[];let saves=0,finished=false,clicks=0,captureHeld=false
+    const view=lab.view,send=g.send,draw=view.draw,drawRank=view.drawRankVignette,releaseRank=g.releaseRank,beginRankEntry=g.beginRankEntry,tick=g.tick,aim=g.aim,projectileEvent=g.onProjectileEvent,events=[],captures=[],writes=[],releases=[],pulses=[],noise=[],heldTicks=[],releaseTrace={aim:[],ticks:[],terminal:[]};let saves=0,finished=false,clicks=0,captureHeld=false,captureRelease=false,captureReleaseAim=false
     const canvas=document.querySelector('#world'), spells=g.data.spells,kills=g.data.kills
     const trusted=e=>{if(e.isTrusted){if(e.button===0)clicks++;if(lab.rankQueued)noise.push({mouse:e.button,time:g.time})}};canvas.addEventListener('mousedown',trusted,true)
     const trustedKey=e=>{if(e.isTrusted&&lab.rankQueued)noise.push({key:e.code,time:g.time,repeat:e.repeat})}
@@ -65,7 +65,19 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     g.send=(type,data)=>{if(type==='abilityRankChanged')events.push({...data});if(type==='save')saves++;return send.call(g,type,data)}
     // Observe actual fixed-step input, rather than assuming stationary means
     // no input. Chapter 2 has authoritative lateral wind even at x=z=0.
-    g.tick=function(dt,input={}){const before=this.time,result=tick.call(this,dt,input);if(captureHeld&&this.time>before)heldTicks.push({dt,time:this.time,x:input.x??0,z:input.z??0,primary:!!input.primary,secondary:!!input.secondary,vx:p.vx,vz:p.vz,dash:p.dash,chapter:this.i});return result}
+    const traceBody=m=>({id:m.id,x:m.x,y:m.y,z:m.z,hp:m.hp,r:m.r,support:m.support,deck:m.deck,grounded:m.grounded,eye:g.eye(m),yaw:m.yaw,pitch:m.pitch,stun:m.stun,wait:m.wait,wardUntil:m.wardUntil,frozenUntil:m.frozenUntil})
+    const traceShot=b=>({kind:b.kind,x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz,life:b.life,damage:b.damage,rank:b.rank,rankBonus:b.rankBonus,heavy:b.heavy})
+    const traceState=()=>({time:g.time,mode:g.mode,heading:g.effectiveAim(),player:traceBody(p),target:traceBody(target),neighbor:traceBody(neighbor),shots:g.shots.filter(b=>b.rankBonus).map(traceShot)})
+    // Observe the actual selected target and native projectile terminal
+    // event. Neither query nor release is repeated, no extra game step.
+    g.aim=function(...args){const result=aim.apply(this,args);if(captureReleaseAim&&releaseTrace.aim.length<8)releaseTrace.aim.push({args,result:result?traceBody(result):null,heading:g.effectiveAim()});return result}
+    g.onProjectileEvent=function(event){if(captureRelease&&event.projectile?.rankBonus&&releaseTrace.terminal.length<8)releaseTrace.terminal.push({time:g.time,type:event.type,reason:event.reason,group:event.group,projectileId:event.projectileId,generation:event.generation,targetId:event.target?.id??null,targetKind:event.target?.kind??null,point:event.point,shot:traceShot(event.projectile)});return projectileEvent?.call(this,event)}
+    g.tick=function(dt,input={}){
+      const before=this.time,result=tick.call(this,dt,input)
+      if(captureHeld&&this.time>before)heldTicks.push({dt,time:this.time,x:input.x??0,z:input.z??0,primary:!!input.primary,secondary:!!input.secondary,vx:p.vx,vz:p.vz,dash:p.dash,chapter:this.i})
+      if(captureRelease&&this.time>before&&releaseTrace.ticks.length<240)releaseTrace.ticks.push(traceState())
+      return result
+    }
     const mobSnapshot=m=>{const slot=view.cast.slots.find(s=>s.actor===m);return {id:m.id,hp:m.hp,d:Math.hypot(m.x-p.x,m.z-p.z),x:m.x,y:m.y,z:m.z,timers:[m.vx,m.vz,m.stun,m.wait,m.wind,m.hurt],visible:!!slot?.group.parent,poseHurt:slot?.pose.hurt??0,poseWind:slot?.pose.wind??0,pulse:g.rankPulseVisuals.get(m)?.displaced??0}}
     const snapshot=()=>{
       const r=lab.rankVignette
@@ -79,7 +91,14 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     // Observe the actual earned release, never inject a combat action.
     // This exact boundary precedes resumed physics/mana regeneration.
     g.releaseRank=function(id,rank){
-      const before=snapshot(),result=releaseRank.call(this,id,rank),after=snapshot()
+      const before=snapshot()
+      captureRelease=id==='fire'
+      if(captureRelease)releaseTrace.before=traceState()
+      captureReleaseAim=captureRelease
+      let result
+      try{result=releaseRank.call(this,id,rank)}finally{captureReleaseAim=false}
+      const after=snapshot()
+      if(captureRelease)releaseTrace.after=traceState()
       releases.push({id,rank,result,before,after})
       return result
     }
@@ -128,7 +147,7 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
       if(finished&&captures.length===6&&!lab.rankQueued&&g.data.spells===spells+2&&view.cast.hero.pose.castRank===2&&view.cast.hero.pose.cast>0)capture('07-rank2-gameplay')
       return result
     }
-    window.__rankProof={captures,writes,releases,pulses,noise,target,beginHeld(){heldTicks.length=0;captureHeld=true},finishHeld(){captureHeld=false;return heldTicks.slice()},restore(){g.tick=tick;window.removeEventListener('keydown',trustedKey,true);canvas.removeEventListener('mousedown',trusted,true);g.send=send;g.releaseRank=releaseRank;g.beginRankEntry=beginRankEntry;view.draw=draw;view.drawRankVignette=drawRank;delete window.__rankProof}}
+    window.__rankProof={captures,writes,releases,pulses,noise,target,releaseTrace,traceState,beginHeld(){heldTicks.length=0;captureHeld=true},finishHeld(){captureHeld=false;return heldTicks.slice()},restore(){g.tick=tick;g.aim=aim;g.onProjectileEvent=projectileEvent;window.removeEventListener('keydown',trustedKey,true);canvas.removeEventListener('mousedown',trusted,true);g.send=send;g.releaseRank=releaseRank;g.beginRankEntry=beginRankEntry;view.draw=draw;view.drawRankVignette=drawRank;delete window.__rankProof}}
     return {rank:g.book.rank(id),practice:g.book.progress(id).earned,targetId:target.id,targetHp:target.hp,third:lab.settings.third,spells,kills,victimId:victim.id,sublevel:g.book.sublevel(id)}
   },{id,binding})
   assert.equal(setup.rank,1);assert.equal(setup.sublevel,3);assert.equal(setup.practice,7)
@@ -241,7 +260,18 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     assert.equal(release.before.targetHp,lift.targetHp)
     if(id==='ice')assert.ok(release.after.targetHp<release.before.targetHp,'actual charged area damage at resume')
     else assert.equal(release.after.shots,release.before.shots+1,'one physical fire projectile at resume')
-    await page.waitForFunction(hp=>__rankProof.target.hp<hp,lift.targetHp,{polling:100,timeout:15000})
+    try{
+      await page.waitForFunction(hp=>__rankProof.target.hp<hp,lift.targetHp,{polling:100,timeout:15000})
+    }catch(error){
+      // Diagnostic only: retain the failing gate and its original deadline.
+      // Distinguish a finished/missed projectile from a stalled simulation.
+      const trace=await Promise.race([page.evaluate(()=>({trace:__rankProof.releaseTrace,last:__rankProof.traceState()})).catch(()=>null),new Promise(resolve=>setTimeout(()=>resolve(null),3000))])
+      if(trace){
+        try{writeFileSync(join(out,prefix+'release-trace.json'),JSON.stringify(trace,null,2))}catch{}
+        console.error('Rank release diagnostic '+id+' '+JSON.stringify({before:trace.trace.before,after:trace.trace.after,aim:trace.trace.aim,terminal:trace.trace.terminal,ticks:trace.trace.ticks.length,first:trace.trace.ticks[0],last:trace.last}))
+      }
+      throw error
+    }
     assert.equal(await page.evaluate(id=>lab.game.book.progress(id).earned,id),0,'demonstration damage cannot earn practice')
     // Wait for the actual game cooldown with no extra frame stepping, then
     // use a second trusted cast. Its real rig must select the learned rank.
