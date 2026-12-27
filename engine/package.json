@@ -5,6 +5,7 @@
     ".": "./src/index.js",
     "./actions": "./src/actions/public.js",
     "./assets": "./src/assets.js",
+    "./architecture": "./src/architecture.js",
     "./facial": "./src/facial.js",
     "./graphics": "./src/graphics.js",
     "./vfx": "./src/vfx.js",
@@ -26,6 +27,7 @@
     "./hand-poses": "./src/hand-poses.js",
     "./world-interaction": "./src/world-interaction.js",
     "./camera-effects": "./src/camera-effects.js",
+    "./attributes": "./src/attributes/public.js",
     "./projectiles": "./src/projectile-runtime.js",
     "./vegetation-catalogue": "./src/vegetation-catalogue.js",
     "./vegetation-pack": "./assets/vegetation.gz"

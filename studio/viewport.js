@@ -22,7 +22,9 @@ import { changedTransform, projectTransform, snapSteps } from './transform.js'
 import { transformTestGeometry } from './transform-test.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { instantiateModel } from '@travessia/engine/assets'
-import { extent, isSectorWorld, worldExtent, actorSpec, studioSpec } from './world.js'
+import {createTerrainPortGroup} from '@travessia/engine/rigid-bodies'
+import {terrainEntityLimit} from "./terrain-profile.js"
+import { extent, isSectorWorld, worldExtent, physicalTerrainExtent, actorSpec, studioSpec } from './world.js'
 import { characterController } from '@travessia/engine/character-controller'
 import { createOutdoorEnvironment, environmentValues } from './environment.js'
 
@@ -98,8 +100,8 @@ export function viewport(canvas, assets, onTransform = {}) {
     }),
   )
   const labMaterial=terrain.material
-  let sectorPhysics, residentTerrain, activeExtent=extent
-  function disposeSectors(){residentTerrain?.dispose();sectorPhysics?.dispose();residentTerrain=sectorPhysics=undefined}
+  let sectorPhysics, residentTerrain, terrainPorts, activeExtent=extent,activeDoc
+  function disposeSectors(){residentTerrain?.dispose();terrainPorts?.dispose();sectorPhysics?.dispose();residentTerrain=sectorPhysics=terrainPorts=undefined}
   let outdoor, environmentKey, climateState, terrainTextures, terrainTexturePending, climate, basin, water, ripples
   function disposeWater(){water?.dispose();water=undefined;ripples?.dispose();ripples=undefined}
   scene.add(terrain)
@@ -215,7 +217,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   })
   gizmo.addEventListener('objectChange', () => {
     if (!drag) return
-    drag.next = projectTransform(drag.entity, drag.mode, drag.start, snapshot(), snapping,activeExtent-4)
+    drag.next = projectTransform(drag.entity, drag.mode, drag.start, snapshot(), snapping,terrainEntityLimit(activeDoc,drag.entity))
     if (drag.next) onTransform.preview?.(drag.next)
   })
   gizmo.addEventListener('mouseUp', () => {
@@ -374,6 +376,8 @@ export function viewport(canvas, assets, onTransform = {}) {
       quaternion:{x:cam.quaternion.x,y:cam.quaternion.y,z:cam.quaternion.z,w:cam.quaternion.w}}},
     get sectorPhysics(){return sectorPhysics},
     get sectorTerrain(){return residentTerrain},
+    releaseTerrain:disposeSectors,
+    prepareSectors(sim,body){if(residentTerrain)sim.prepareSectorBodies(body??orbit.target,residentTerrain)},
     resetEnvironment(terrain) {
       markerLayer.clear()
       worldField=terrain.field;climate=terrain.climate;basin=terrain.water
@@ -469,13 +473,13 @@ export function viewport(canvas, assets, onTransform = {}) {
     turnCamera() {
       if (player) player.third = !player.third
     },
-    rebuild(doc, { field, foundations, water:authoredWater, climate:clock }) {
+    rebuild(doc, { field, foundations, water:authoredWater, climate:clock },sim) {
       markerLayer.clear()
       cancelTransform()
       gizmo.detach()
       entities = new Map(doc.entities.map(e => [e.id,e]))
       worldField = field
-      disposeSectors();activeExtent=worldExtent(doc);terrain.visible=!isSectorWorld(doc);orbit.maxDistance=activeExtent===128?120:60
+      disposeSectors();activeDoc=doc;activeExtent=worldExtent(doc);const renderExtent=physicalTerrainExtent(doc);terrain.visible=!isSectorWorld(doc);orbit.maxDistance=doc.terrainProfile===undefined?(activeExtent===128?120:60):Math.max(60,renderExtent*.94)
       climate=clock;basin=authoredWater;disposeWater()
       const values=environmentValues(doc), key=JSON.stringify(values)
       if(key!==environmentKey){
@@ -498,11 +502,12 @@ export function viewport(canvas, assets, onTransform = {}) {
       let geo
       if(isSectorWorld(doc)){
         sectorPhysics=characterController(studioSpec,field,{extent:activeExtent,streamedTerrain:true,splitSupport:false})
-        residentTerrain=createTerrainResidency({field,scene,material:terrain.material,physics:sectorPhysics,uvScale:values.surfaceScale,
+        terrainPorts=sim?.sectorPort?createTerrainPortGroup([sectorPhysics,sim.sectorPort]):undefined
+        residentTerrain=createTerrainResidency({field,scene,material:terrain.material,physics:terrainPorts??sectorPhysics,uvScale:values.surfaceScale,
           maskAt:(x,z,normalY,sample)=>{sample[0]=clamp((.977-normalY)*3.5,0,1);sample[1]=1;sample[2]=.96+.04*Math.cos(z*.41+x*.38)}})
         geo=new T.BufferGeometry()
       }else if(outdoor&&values.surface!=='plain'){
-        geo=finishSteps(terrainSurfaceSteps({field,extent,uvScale:values.surfaceScale,
+        geo=finishSteps(terrainSurfaceSteps({field,extent:renderExtent,uvScale:values.surfaceScale,
           // Neutral slope blend. Game path, river bank and biome policy stay
           // outside the engine; this Lab uses just the authored field.
           maskAt:(x,z,normalY,sample)=>{
@@ -512,7 +517,7 @@ export function viewport(canvas, assets, onTransform = {}) {
           },
         }))
       }else{
-        geo=new T.PlaneGeometry(extent*2,extent*2,field.resolution,field.resolution)
+        geo=new T.PlaneGeometry(renderExtent*2,renderExtent*2,field.resolution,field.resolution)
         geo.rotateX(-Math.PI/2)
         const positions=geo.attributes.position
         for(let i=0;i<positions.count;i++)positions.setY(i,field.height(positions.getX(i),positions.getZ(i)))
@@ -649,8 +654,9 @@ export function viewport(canvas, assets, onTransform = {}) {
         animation.pose(dt, time, body)
         player.lastTime = time
       }
-      for (const { id, x, y, z } of sim.positions()) {
+      for (const { id, x, y, z, resident } of sim.positions()) {
         const visual = visuals.get(id)
+        if(resident!==undefined)setStudioVisibility(visual,{segment:!player||resident})
         if (drag?.entity.id === id && drag.next) {
           const { next, entity, start } = drag
           visual.root.position.set(x + next.x-entity.x, start.position.y + next.y-entity.y + worldField.height(next.x,next.z)-worldField.height(entity.x,entity.z), z + next.z-entity.z)
@@ -678,7 +684,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       projectiles.end()
       if (gizmo.enabled && !drag && entities.has(selected)) placeProxy(entities.get(selected))
       if (!player) orbit.update()
-      residentTerrain?.update(player&&body?body:orbit.target)
+      if(residentTerrain){const focus=player&&body?body:orbit.target;residentTerrain.update(focus,sim.prepareSectorBodies(focus,residentTerrain))}
       vfx?.draw(sim, time, !!player)
       if(outdoor)climateState=outdoor.update(time,climate.state)
       else {climateState=undefined;updateSceneAtmosphere(scene,{time,heightOrigin:0})}

@@ -1,5 +1,7 @@
+import {terrainDocumentBounds} from './terrain-profile.js'
+const profileOperationBounds=doc=>{const p=terrainDocumentBounds(doc).playable;return {minX:-p,maxX:p,minZ:-p,maxZ:p}}
 // Studio owns the allowed harmless actions and authoring policy. V1 operations
-// are deliberately restricted to the fully resident 64m world.
+// use the current bounded authored world and actual host authority.
 import {defineInteractionActions,validateAuthoredOperations} from '@travessia/engine'
 
 export const studioOperationActions=defineInteractionActions([
@@ -8,17 +10,17 @@ export const studioOperationActions=defineInteractionActions([
 ])
 export const operationActionLabels=Object.freeze({push:'Empurrar','checkpoint-switch':'Ativar checkpoint'})
 export const operationBounds=Object.freeze({minX:-32,maxX:32,minZ:-32,maxZ:32})
-export const supportsOperations=doc=>doc?.worldSize===undefined||doc.worldSize===64
+export const supportsOperations=doc=>doc?.worldSize===undefined||[64,256].includes(doc.worldSize)
 export function entityOperationActions(doc,entity){
   if(!supportsOperations(doc)||!entity?.solid)return []
   if(entity.kind==='ball'||entity.kind==='block'&&entity.dynamic===true)return ['push']
   if((entity.kind==='block'||entity.kind==='target')&&entity.dynamic!==true)return ['checkpoint-switch']
   return []
 }
-export const operationConfig=doc=>({actions:studioOperationActions,entities:doc.entities.map(e=>e.id),bounds:operationBounds})
+export const operationConfig=doc=>({actions:studioOperationActions,entities:doc.entities.filter(e=>doc.terrainProfile===undefined||Math.abs(e.x)<=terrainDocumentBounds(doc).playable&&Math.abs(e.z)<=terrainDocumentBounds(doc).playable).map(e=>e.id),bounds:doc.terrainProfile===undefined?(doc.worldSize===256?{minX:-128,maxX:128,minZ:-128,maxZ:128}:operationBounds):profileOperationBounds(doc)})
 export function validateStudioOperations(doc,recipe=doc.operations){
   if(recipe===undefined)return undefined
-  if(!supportsOperations(doc))throw Error('Operações autoradas requerem o campo residente de 64 m nesta etapa.')
+  if(!supportsOperations(doc))throw Error('Dimensão de mundo inválida para operações autoradas.')
   const validated=validateAuthoredOperations(recipe,operationConfig(doc))
   for(const target of validated.targets){
     const entity=doc.entities.find(e=>e.id===target.entityId)

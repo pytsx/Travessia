@@ -1,5 +1,6 @@
 import {createStudioControlProfile,validatePlayProfile,resolvePlayFeedback} from './play-profile.js'
-import { studioSpec, movementProfile } from './world.js'
+import {resolvePlayerSpawn} from "./player-spawn.js"
+import { studioSpec, movementProfile, physicalTerrainExtent, worldExtent } from './world.js'
 import { createContactCameraImpact } from '@travessia/engine/camera-effects'
 import { studioMotion } from './player-motion.js'
 import { studioInteractions } from './world-interaction.js'
@@ -79,19 +80,20 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       const movement=movementProfile(profileId)
       control=createStudioControlProfile(profile,{dashEnabled:!!movement.dash})
       motion=studioMotion(movement)
+      const obstacles=sim.colliders(true)
+      const spawn=resolvePlayerSpawn(document?.playerSpawn,{field,obstacles,radius:studioSpec.character.radius,maxStep:studioSpec.character.maxStep})
       if(ownsPhysics)physics?.dispose()
       ownsPhysics=!sectors;residency=sectors?.residency
-      physics = sectors?.physics??characterController(studioSpec, field, { splitSupport: false })
-      const obstacles = sim.colliders()
-      physics.sync(obstacles)
-      body = Object.assign(spawnCharacter(studioSpec, { z: 7 }), { pitch: -0.04 })
+      physics = sectors?.physics??characterController(studioSpec, field, {extent:physicalTerrainExtent(document),splitSupport:false})
+      physics.sync(sim.colliders())
+      body = Object.assign(spawnCharacter(studioSpec, spawn.position), { pitch: -0.04 })
       let restored=false
       if(saved){
         const candidate=Object.assign(spawnCharacter(studioSpec,{x:saved.x,z:saved.z,yaw:saved.yaw}),{pitch:saved.pitch})
         if(!blocked(obstacles,candidate,candidate,candidate.r)){body=candidate;restored=true}
       }
       // The outer strip is clear of authored objects, even in a crowded test.
-      if (blocked(obstacles, body, body, body.r)) body.z = 31.5
+      if(spawn.legacy&&blocked(obstacles,body,body,body.r))body.z=document?.terrainProfile===undefined?31.5:worldExtent(document)-.5
       interactions?.dispose()
       interactions=undefined
       interactions = studioInteractions(sim, {
