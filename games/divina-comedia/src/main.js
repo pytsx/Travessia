@@ -1453,6 +1453,10 @@ if (__TEST__)
     },
     get rankVignette(){return rankFrame(rankSequence.sample())},
     get rankQueued(){return rankSequence.blocked},
+    async stonePilot(quality){
+      const {beginStonePilot}=await import('./pbr-stone-pilot.js')
+      return beginStonePilot(view,quality)
+    },
     audio,
     begin,
     settings,
