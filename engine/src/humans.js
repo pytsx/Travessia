@@ -9,7 +9,7 @@ import water from '../assets/water-motion.gz'
 import castURI from '../assets/rostos.webp'
 import { group } from './meshes.js'
 import { clamp } from './physics.js'
-import { MotionMatcher, strides, matchActionEntry } from './motion-matching.js'
+import { MotionMatcher, strides, stridePhase, matchActionEntry } from './motion-matching.js'
 export { MotionMatcher, strides, matchActionEntry } from './motion-matching.js'
 import { Gait, footPlacement } from './locomotion.js'
 import { upperBody, palmOffset } from './upper-body.js'
@@ -377,7 +377,7 @@ export function clipMixer(root, clips) {
             sample[id] != null
               ? Math.min(clips[id].duration, Math.max(0, sample[id]))
               : phase != null && strides.includes(id)
-                ? phase * clips[id].duration
+                ? stridePhase(id,phase) * clips[id].duration
                 : t % clips[id].duration
       }
       mixer.update(0)
@@ -753,7 +753,7 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
     }, amount, (id, duration) => {
       if (id === 'jump') return air.phase * duration
       if (id === 'land') return Math.min(duration, air.elapsed)
-      if (strides.includes(id)) return gait.phase * duration
+      if (strides.includes(id)) return stridePhase(id,gait.phase) * duration
       if (id === 'idle' || id === 'guard' || id === 'talk') return (id === 'talk' ? talk : clock) % duration
       if (id === key) return loop ? clock % duration : clamp(progress, 0, 1) * duration
     })
@@ -798,6 +798,7 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
     if (!dead) {
       expression += amount * (strength - expression)
       armMotion += amount * (Number(walking || key === 'idle') - armMotion)
+      upper.centerLocomotion(actions.back.weight+actions.right.weight+actions.left.weight)
       if (gaze) upper.look(dt, gaze.yaw, gaze.pitch, expression)
       if (armMotion > 0.001) upper.sway(clock, gait, armMotion)
       presentPose?.(dt, gait, gesture, grip, body)
@@ -900,6 +901,7 @@ export function landMotion({ root, bones, hands }, clips, floor, player = false,
         motion.contact(floor, gait, gait, { scale, clearance: 0.005 * scale, dt })
       } else feet?.reset()
       upper.relax(0.68 - 0.24 * gait.run, weights.idle)
+      if(!driving)upper.centerLocomotion(weights.back+weights.right+weights.left)
       if (camera && driving) {
         // The wheel is a fixed contact in the driver's frame, independent of free look.
         for (const sign of [-1, 1]) {
