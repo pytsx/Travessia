@@ -369,6 +369,9 @@ export function daylight(
     ground,
     ambient = 1.1,
     beam,
+    // Relative bound for solar-orbit invalidations only. Hosts with slower
+    // authored clocks can trade saved captures for smaller visible steps.
+    shadowOrbitTolerance = 1,
     depthComposition = new URLSearchParams(globalThis.location?.search).get('shadowBlit') === '1'
       ? 'blit'
       : 'draw',
@@ -377,6 +380,7 @@ export function daylight(
   if (
     ![0, 1, 2].includes(quality) ||
     !['draw', 'blit'].includes(depthComposition) ||
+    !(Number.isFinite(shadowOrbitTolerance) && shadowOrbitTolerance >= 0.25 && shadowOrbitTolerance <= 1) ||
     !(span > 0 && range > 0 && Number.isFinite(span + range)) ||
     !sky?.starDir?.value?.isVector3 ||
     !(Math.abs(sky.starDir.value.lengthSq() - 1) <= 0.001) ||
@@ -503,11 +507,11 @@ export function daylight(
   // The visible sun tracks continuously. Limit angular error on the
   // cached depth camera so a slow orbit doesn't redraw all scenery each tick.
   const bakedDirection = new T.Vector3()
-  const angularTolerance = [0.014, 0.009, 0.0045][quality]
+  const angularTolerance = [0.014, 0.009, 0.0045][quality] * shadowOrbitTolerance
   // A vertical caster projects to xz / y on flat ground. Compare the
   // projected tip of a 3 m caster in texels. Low sun needs more frequent
   // updates, especially near the horizon. Never hold a large rotation.
-  const tipTolerance = ((span / size) * 1.8) / 3
+  const tipTolerance = ((span / size) * 1.8 * shadowOrbitTolerance) / 3
   function orbitChanged() {
     const angle2 = dir.distanceToSquared(bakedDirection)
     if (!baked || dir.y < 0.25 || bakedDirection.y < 0.25) return angle2 > angularTolerance ** 2

@@ -74,6 +74,9 @@ export function defineGame(data) {
     Number.isFinite(visuals.far) && visuals.far > 1 && Number.isFinite(visuals.exposure) && visuals.exposure > 0 &&
     (visuals.postprocessing === undefined || typeof visuals.postprocessing === 'boolean'), 'visuals')
   if (visuals.opticalProfile !== undefined) opticalProfile(visuals.opticalProfile)
+  if (visuals.shadowOrbitTolerance !== undefined)
+    requireField(Number.isFinite(visuals.shadowOrbitTolerance) &&
+      visuals.shadowOrbitTolerance >= .25 && visuals.shadowOrbitTolerance <= 1, 'visuals.shadowOrbitTolerance')
   requireField(budgets && ['voices','particles'].every(key => Number.isSafeInteger(budgets[key]) && budgets[key] > 0), 'budgets')
   requireField(rules && Object.getPrototypeOf(rules) === Object.prototype, 'rules')
   if (rules.walk != null || rules.sprint != null) {

@@ -6,9 +6,9 @@ import {configureSceneAtmosphere} from './atmosphere-runtime.js'
 // Lighting is rebuilt with the scene. The display and its post history may
 // outlive multiple maps. Indoor or simplified skies can supply just uniforms.
 export function sceneLighting(scene, profile, { sky, quality = profile.quality, beam } = {}) {
-  const { fog, sunlight, rim, span, range } = profile
+  const { fog, sunlight, rim, span, range, shadowOrbitTolerance } = profile
   if(fog)configureSceneAtmosphere(scene,fog)
-  const rig = daylight(scene, { sky: sky.uniforms ?? sky, quality, span, range, ...sunlight, beam })
+  const rig = daylight(scene, { sky: sky.uniforms ?? sky, quality, span, range, ...sunlight, beam, shadowOrbitTolerance })
   if (!rim) return { rig, rain: rainfall(scene, quality) }
   const fill = new T.DirectionalLight(rim.color, rim.intensity)
   fill.position.fromArray(rim.position)
