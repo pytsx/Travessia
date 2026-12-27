@@ -45,3 +45,25 @@ OfflineAudioContext and existing acoustic assertions plus semantic cue
 deduplication, rebase and energy. Divina's voice, soundtrack and SFX are
 untouched by this first consumer; migrating its accepted footfalls/impacts/
 casts is a subsequent #134 slice, not claimed complete.
+
+## Divina Comédia consumer (#134 completion)
+
+The existing `Game.fx` accepted fixed-tick paths now send copied immutable
+`{id,emitter,cue,at,position,material,gain,rate}` facts (actor IDs or stable
+player/world emitters, runtime-only sequence). Player footsteps follow the
+same physical contact and material reaction; accepted release, attack and
+impact paths retain their original atlas selections and volumes. No effect
+is emitted because rendering advanced. The existing local MP3 effect atlas
+is decoded once; music, weather, speech assets/worker and narrative settings
+remain on their original separate paths. Unavailable/failed assets are
+suppressed, not queued for playback in a later action or scene. No new audio
+assets, external sources, or music. Bounded optional event gain/rate/cutoff
+preserve authored variations and category scaling without arbitrary sound IDs.
+
+The game clears old voices on load/home, stops removed enemy emitters,
+translates active world voices at the existing bridge coordinate transform,
+and consumes muted/suspended facts without later replay. Listener cues do not
+move with the origin. Old plain atlas fallback remains only when native
+spatial graph is unavailable. Beasts retain existing authored combat sounds;
+no new fictional contact event for a procedurally posed hand/foot. Actual
+player contacts and accepted actions are the first fixed-tick consumer.

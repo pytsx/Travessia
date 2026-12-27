@@ -113,7 +113,7 @@ export class Waves {
   progress(g) {
     this.ensureBoss(g)
     if (g.mission.finished) {
-      for (const m of g.mobs) if (m.hp > 0) g.sparks(m, 'holy', 9)
+      for (const m of g.mobs) {if (m.hp > 0) g.sparks(m, 'holy', 9);g.send('audio-stop-emitter',`actor:${m.id}`)}
       g.mobs.length = 0
       g.shots.length = 0
       g.warnings.length = 0
@@ -124,7 +124,7 @@ export class Waves {
     this.#scheduler.tick(dt, g.mission.pressure, {
       actors: g.mobs,
       expired: m => (m.hp <= 0 && m.fall <= 0) || (!m.boss && dist(g.p, m) > 39),
-      remove: i => g.mobs.splice(i, 1),
+      remove: (i, m) => { g.send('audio-stop-emitter',`actor:${m.id}`); g.mobs.splice(i, 1) },
       create: serial => {
         const types = g.region.threats
         const type = types[serial % types.length]

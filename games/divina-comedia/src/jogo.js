@@ -1,4 +1,5 @@
 import { gameSpec } from '../game.js'
+import { divinaInteractions } from './world-interactions.js'
 import { createCombat } from './combat.js'
 import { npcBrain,npcKey,senseNpc,npcIntent } from './npc-memory.js'
 import {attachCreature,creatureIntent,createCreaturePoison} from './creatures.js'
@@ -21,7 +22,6 @@ import {
   locomotion,
   spawnCharacter,
   terrainPace,
-  focus,
   Mount,
   PlayerView,
   indexObstacles,
@@ -76,11 +76,13 @@ function actor(kind, x, z, r = 0.39) {
   }
 }
 export class Game {
+  #interactions
   constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true}={}) {
     this.physicalBrasa = physicalBrasa === true
     this.defeatMastery=defeatMastery===true
     this.data = data
     this.send = dispatch
+    this.audioSequence = 0
     this.time = 0
     this.load(data.chapter)
   }
@@ -107,6 +109,8 @@ export class Game {
     this.motionSolids = this.obstacles
   }
   load(i) {
+    this.#interactions?.dispose()
+    this.#interactions = undefined
     this.disposeMotion()
     this.connection=null
     this.connectionMouth=null
@@ -431,17 +435,12 @@ export class Game {
     this.send('say', { line, face })
   }
   fx(sound, scale = 1, rate = 1, at = this.p, material) {
-    this.send('sound', [
-      sound,
-      scale,
-      rate,
-      {
-        x: at.x,
-        y: ground(this.field, at.x, at.z) + (at === this.p && sound !== 'step' ? 1.5 : 0.25),
-        z: at.z,
-      },
-      material,
-    ])
+    // Accepted simulation feedback, never playback or render cadence. Copy
+    // coordinates now: moving actors and bridge rebases cannot mutate it.
+    const emitter=at===this.p||sound==='step'?'player':at.id!=null?`actor:${at.id}`:at.kind==='friend'?`friend:${at.face}`:at.from?.id!=null?`actor:${at.from.id}`:'world'
+    this.send('sound',Object.freeze({id:`game:${++this.audioSequence}`,emitter,cue:sound,at:this.time,
+      gain:scale,rate,position:Object.freeze({x:at.x,y:ground(this.field,at.x,at.z)+(at===this.p&&sound!=='step'?1.5:.25),z:at.z}),
+      ...(material?{material}:{})}))
   }
   sparks(at, kind = 'fire', n = 13) {
     this.send('sparks', { at, kind, n })
@@ -473,35 +472,21 @@ export class Game {
     this.storeProps()
     this.send('save', this.data)
   }
-  interact() {
-    const p = this.p
-    if (this.mount?.rider) return { o: this.mount.vehicle, text: 'Desembarcar' }
-    const boss = this.boss,
-      device = boss?.duel.device(this)
-    if (device)
-      return { o: device, text: boss.duel.frost ? 'Fechar o grilhão' : 'Inverter espelho' }
-    const options = [
-      ...(this.mount ? [this.mount.vehicle] : []),
-      ...this.friends,
-      ...(this.star.taken ? [] : [this.star]),
-      ...this.items.filter((it) => !it.taken),
-      ...(this.connection?.active ? [] : [exit]),
-    ].filter((o) => dist(p, o) < (o === exit ? 3.15 : 2.9))
+  #interactionHost() {
+    // Also resets on seamless adoption, where Game.load is not called.
+    if (this.#interactions?.visit !== this.level) {
+      this.#interactions?.dispose()
+      this.#interactions = divinaInteractions(this, it => this.#commitInteraction(it))
+    }
+    return this.#interactions
+  }
+  interact() { return this.#interactionHost().prompt() }
+  interactionPrompt(o) {
     const t = this.target
-    const o = focus(p, options, {
-      radius: 3.15,
-      priority: t,
-      accept: (o) => o.kind !== 'friend' || Math.abs(turn(p.yaw, angle(p, o))) < 1.45,
-    })
-    if (o?.kind === 'boat') return { o, text: 'Pilotar barca · W / S' }
-    if (
-      !o &&
-      this.crate?.strength &&
-      dist(p, this.crate) < 2.7 &&
-      Math.abs(turn(p.yaw, angle(p, this.crate))) < 1.15
-    )
-      return { o: this.crate, text: 'Empurrar caixa · 1 · espada ou 2 · Brasa' }
-    if (!o) return null
+    if (this.mount?.rider) return { o, text: 'Desembarcar' }
+    if (o.kind === 'device') return { o, text: this.boss.duel.frost ? 'Fechar o grilhão' : 'Inverter espelho' }
+    if (o.kind === 'boat') return { o, text: 'Pilotar barca · W / S' }
+    if (o.kind === 'crate') return { o, text: 'Empurrar caixa · 1 · espada ou 2 · Brasa' }
     if (o === exit)
       return {
         o,
@@ -522,12 +507,12 @@ export class Game {
             : this.region.action,
     }
   }
-  use() {
-    const it = this.interact()
-    if (!it) return
+  use() { this.#interactionHost().use() }
+  #commitInteraction(it) {
     if (it.o.kind === 'device') {
       const b = this.boss
-      return b.duel.use(this, b, it.o)
+      b.duel.use(this, b, it.o)
+      return it.o.used === true
     }
     if (it.o.kind === 'crate') {
       const a = angle(this.p, it.o)
@@ -542,9 +527,11 @@ export class Game {
           it.o.r,
         ) &&
         this.field.bank(at.x, at.z) > 0.6
-      )
+      ) {
         this.changeCrate('push', at)
-      return
+        return it.o.x === at.x && it.o.z === at.z
+      }
+      return false
     }
     if (it.o.kind === 'boat') {
       const { x, z } = it.o
@@ -556,6 +543,7 @@ export class Game {
           this.motionSolids = undefined
           this.obstacles.push(it.o)
           indexObstacles(this.obstacles)
+          return true
         } else this.send('toast', 'Desembarque bloqueado')
       } else if (this.mount.enter(this.p)) {
         this.obstacles = this.obstacles.filter((o) => o !== it.o)
@@ -566,24 +554,25 @@ export class Game {
         this.p.support = 0
         this.p.grounded = false
         this.sail(0, 0)
+        return true
       }
-      return
+      return false
     }
     const { o } = it,
       s = this.data
     if (o === exit) {
       if (s.free) {
         this.send('atlas')
-        return
+        return true
       }
       if (this.target !== exit) {
         this.send('toast', this.goal)
-        return
+        return false
       }
-      if(this.connectionMouth===-1){this.send('toast','Atravesse o arco a pé');return}
+      if(this.connectionMouth===-1){this.send('toast','Atravesse o arco a pé');return false}
       this.mode = 'outro'
       this.send('finish')
-      return
+      return true
     }
     if (o === this.star) {
       o.taken = true
@@ -600,7 +589,7 @@ export class Game {
         stars[this.i][2] + '  ·  Vida máxima +4' + (this.trial ? ' · +1 memória' : ''),
       )
       this.save()
-      return
+      return true
     }
     if (o.kind === 'friend') {
       this.mode = 'talk'
@@ -608,14 +597,15 @@ export class Game {
         'dialog',
         dialogue(s, o.face, o === this.questNPC && this.ready && !this.level.heard && !s.free),
       )
-      return
+      return true
     }
-    if (this.trial) return this.trial.use(o)
+    if (this.trial) { this.trial.use(o); return o.taken === true }
     if (!s.free && this.region.ordered && o !== this.target) {
       this.send('toast', this.i === 4 ? 'Siga a próxima marca iluminada' : 'Beba do Lete primeiro')
-      return
+      return false
     }
     this.collect(o, it.text)
+    return true
   }
   collect(o, text = this.region.action) {
     const s = this.data

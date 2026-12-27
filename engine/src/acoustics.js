@@ -238,12 +238,17 @@ export function createAudioCues(mixer,definitions,{limit=16,seenLimit=512}={}){
     const cue=cues.get(event?.cue)
     if(!cue||!ident(event.emitter)||!finite(event.at)||(!loop&&!ident(event.id))||
       !!cue.options.loop!==loop||(cue.anchor==='world'&&!point(event.position))||
-      (event.material!==undefined&&!ident(event.material)))throw new RangeError('Invalid cue event')
+      (event.material!==undefined&&!ident(event.material))||
+      (loop&&(event.gain!==undefined||event.rate!==undefined||event.cutoff!==undefined))||
+      (event.gain!==undefined&&(!finite(event.gain)||event.gain<0||event.gain>4))||
+      (event.rate!==undefined&&(!finite(event.rate)||event.rate<.1||event.rate>4))||
+      (event.cutoff!==undefined&&(!finite(event.cutoff)||event.cutoff<1||event.cutoff>24000)))throw new RangeError('Invalid cue event')
     return cue
   }
   function suppress(status){counters[status]++;return {status}}
   function accepted(event,cue){return Object.freeze({id:event.id,emitter:event.emitter,cue:event.cue,category:cue.category,at:event.at,
-    position:cue.anchor==='world'?Object.freeze(copy(event.position)):null,...(event.material?{material:event.material}:{})})}
+    position:cue.anchor==='world'?Object.freeze(copy(event.position)):null,...(event.material?{material:event.material}:{}),
+    gain:event.gain??1,rate:event.rate??1,...(event.cutoff!==undefined?{cutoff:event.cutoff}:{})})}
   function launch(event,cue,loopKey){
     prune()
     if(muted||gains.get(cue.category)===0)return suppress('muted')
@@ -262,12 +267,14 @@ export function createAudioCues(mixer,definitions,{limit=16,seenLimit=512}={}){
       stop(victim[0])
     }
     const position=cue.anchor==='world'?copy(event.position):undefined
-    const level=(cue.options.level??1)*gains.get(cue.category)
-    const options={...cue.options,level,...(position?{position}:{})}
+    const baseLevel=(cue.options.level??1)*(event.gain??1)
+    const level=baseLevel*gains.get(cue.category)
+    const options={...cue.options,level,...(event.rate!==undefined?{rate:(cue.options.rate??1)*event.rate}:{}),
+      ...(event.cutoff!==undefined?{cutoff:event.cutoff}:{}),...(position?{position}:{})}
     let id
     try{id=mixer.play(buffer,options)}catch{return suppress('failed')}
     if(id==null)return suppress('budget')
-    voices.set(id,{cue,event:accepted(event,cue),position,loopKey})
+    voices.set(id,{cue,event:accepted(event,cue),position,loopKey,baseLevel})
     if(loopKey)loops.set(loopKey,id)
     counters.emitted++
     return {status:'played',id,event:voices.get(id).event}
@@ -311,7 +318,7 @@ export function createAudioCues(mixer,definitions,{limit=16,seenLimit=512}={}){
     gains.set(name,gain);prune()
     for(const [id,v] of voices)if(v.cue.category===name){
       if(gain===0)stop(id)
-      else mixer.setGain(id,(v.cue.options.level??1)*gain)
+      else mixer.setGain(id,v.baseLevel*gain)
     }
   }
   function mute(value){
