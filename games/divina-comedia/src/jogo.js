@@ -179,6 +179,7 @@ export class Game {
       indexObstacles(this.obstacles)
     }
     this.footfall = footfallEvents()
+    this.footMaterial=null
     this.arrival = this.time
     this.star.taken = s.stars.includes(i)
     this.items.forEach((it) => (it.taken = level.taken.includes(it.id)))
@@ -1365,6 +1366,7 @@ export class Game {
       ground(this.field, x, z) + this.field.submerged({ x, z }, this.time, this.climate.state.swell))
     if (contact) {
       const material = this.environment.react(contact)
+      this.footMaterial=material
       this.fx('step', 0.49, 0.95 + Math.random() * 0.15, contact.at, material)
     }
     this.trial?.tick(dt)

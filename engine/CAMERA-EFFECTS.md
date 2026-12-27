@@ -43,3 +43,25 @@ measured 7.56 cm camera pulse, under 0.045 mm body variance across browser
 processes, 0 quaternion difference, and under 0.046 mm camera discrepancy
 with OS reduced motion. Same-process native unit test requires exact body
 state equality.
+
+## Optional surface-dependent gait pilot
+
+`createCameraGait({surfaceProfiles, surfaceResponse})` accepts neutral,
+bounded material modifiers (`bob`, `lateral`, `inertia`, `settle`, `shape`).
+An actual accepted footfall material is supplied to update; unknown material
+uses 1.0. Profiles smoothly converge at the render clock, but the phase stays
+the same actual contact clock used by sound and footprints. Shaping the same
+wave changes the firmness and duration of a step, never the cadence, time,
+root speed or simulation. Bounds remain 10 cm vertical, 7.5 cm lateral,
+2.5 cm longitudinal and existing rotation limits. Reset/reduced motion clears
+the presentation state. Without profiles this is the existing camera.
+
+Divina consumes the material returned by its existing environment reaction,
+including soil→mud under actual wetness, stone, ice and water. No material is
+invented based on color. Studio's current visual ground does not publish a
+surface material/contact contract, so its default contact camera is unchanged;
+no synthetic second footstep clock is added. The test build only accepts
+`?cameraSurface=1`. Production remains unchanged until visual approval.
+Native A/B takes a real Divina scene through fixed-step Game tick and View,
+with its existing terrain/weather classifier, same seed and input in each
+surface comparison. No replacement surface callback or default art change.
