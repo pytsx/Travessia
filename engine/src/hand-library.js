@@ -1,5 +1,6 @@
 // Data for the native Quaternius rigs. All curls are sampled from UAL1
 // Standard, including the staggered release of the ulnar fingers.
+import { pairedHandLibrary } from './hand-pairs.js'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 
 const sides = ['l', 'r']
@@ -71,5 +72,6 @@ export function handLibrary(model) {
       [.9, 'relaxed', 1.36], [1, 'relaxed', 1.36]], ['wrist'])
   }
   gestures['raise-indices'] = movement(sides, hold('open'), channels('index'))
-  return { version: '2.0.0', poses, gestures }
+  const paired = pairedHandLibrary(model)
+  return { version: '2.1.0', poses: {...poses,...paired.poses}, gestures: {...gestures,...paired.gestures} }
 }

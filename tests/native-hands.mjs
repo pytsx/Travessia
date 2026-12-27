@@ -30,6 +30,17 @@ export function nativeHands(model) {
     }
     if (/^(hand|index|middle|ring|pinky|thumb)_/.test(name)) groups[name.at(-1)].push([i,name])
   }
+  // Keep faces entirely inside each hand's dominant-weight region.
+  const faces = {}
+  for (const side of ['l','r']) {
+    const local = new Map(groups[side].map(([i],j)=>[i,j]))
+    const index = mesh.geometry.index.array
+    faces[side] = []
+    for (let k=0;k<index.length;k+=3) {
+      const tri = [local.get(index[k]),local.get(index[k+1]),local.get(index[k+2])]
+      if (tri.every(Number.isInteger)) faces[side].push(tri)
+    }
+  }
   function vertices(side, first=false) {
     const body = first ? view.root.children.find(n=>n.isSkinnedMesh) : mesh
     ;(first ? view : rig).root.updateWorldMatrix(true,true)
@@ -41,5 +52,5 @@ export function nativeHands(model) {
       return p
     })
   }
-  return {rig, view, reset, vertices, bones:rig.bones, clips:data.clips}
+  return {rig, view, reset, vertices, faces, bones:rig.bones, clips:data.clips}
 }
