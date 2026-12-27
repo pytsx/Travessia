@@ -378,11 +378,11 @@ function tab(lab, hands = false, item, tabId, kind=hands?'hands':null) {
     dock.change(tabId,{dirty:JSON.stringify(edits.document)!==gameBaselines.get(tabId)})
   }
   for(const [name,editor] of channelEditors)if(name!==kind)editor.hide()
-  if(dock&&['body','face'].includes(kind)){
+  if(dock&&['body','face','behavior'].includes(kind)){
     const show=editor=>{if(channelWanted===kind)editor.show(item,tabId).catch(console.error)}
     if(channelEditors.has(kind))show(channelEditors.get(kind))
-    else import('./animation-editor.js').then(({animationEditor})=>{
-      if(!channelEditors.has(kind)){const editor=animationEditor(kind,dock,$('lab-panel').animationProject,builtGame);channelEditors.set(kind,editor);dock.closed(kind,id=>editor.close(id))}
+    else (kind==='behavior'?import('./authoring/behavior-editor.js').then(({behaviorEditor})=>()=>behaviorEditor(dock,$('lab-panel').animationProject)):import('./animation-editor.js').then(({animationEditor})=>()=>animationEditor(kind,dock,$('lab-panel').animationProject,builtGame))).then(create=>{
+      if(!channelEditors.has(kind)){const editor=create();channelEditors.set(kind,editor);dock.closed(kind,id=>editor.close(id))}
       show(channelEditors.get(kind))
     }).catch(console.error)
   }
@@ -433,11 +433,11 @@ $('studio-hands').onclick = () => tab(false, true)
 Object.defineProperty($('lab-panel'),'workspaceRoutes',{value:Object.freeze({
   version:1,scene:()=>tab(true),scenes:()=>tab(false),gameDocuments:()=>[...templates.map((d,chapter)=>({game:forest.game,chapter,key:'divina-'+chapter,title:d.title})),{game:sea.game,key:sea.game,title:'Titanic'}],hands:(item,id)=>tab(false,true,item,id),
   body:(item,id)=>tab(false,false,item,id,'body'),face:(item,id)=>$('hand-panel').animationDock?tab(false,false,item,id,'face'):openFace(),
-  vfx:(item,id)=>tab(false,false,item,id,'vfx'),game:(item,id)=>tab(false,false,item??(id?undefined:{game:forest.game,chapter:0,key:'divina-0',title:templates[0].title}),id,'game')
+  vfx:(item,id)=>tab(false,false,item,id,'vfx'),behavior:(item,id)=>tab(false,false,item,id,'behavior'),game:(item,id)=>tab(false,false,item??(id?undefined:{game:forest.game,chapter:0,key:'divina-0',title:templates[0].title}),id,'game')
 })})
 const viewMode = new URLSearchParams(location.search).get('view')
 if(__TEST__)tab(!['scenes','hands'].includes(viewMode),viewMode==='hands')
 else {
-  if(['scenes','hands','body','face','vfx'].includes(viewMode))$('hand-panel').addEventListener('studio-documents-ready',()=>{const routes=$('lab-panel').workspaceRoutes;routes[viewMode==='scenes'?'game':viewMode]()},{once:true})
+  if(['scenes','hands','body','face','vfx','behavior'].includes(viewMode))$('hand-panel').addEventListener('studio-documents-ready',()=>{const routes=$('lab-panel').workspaceRoutes;routes[viewMode==='scenes'?'game':viewMode]()},{once:true})
   tab(true)
 }

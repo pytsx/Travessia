@@ -107,7 +107,21 @@ export function graphState(recipe, sockets, values, stats, seed) {
       }
     },
     rebase(delta) {
-      for (const a of recipe.anchors) points[a.id].p.add(delta)
+      // layer.to/control reference these cached points directly. Rebase
+      // both endpoint and derived anchor snapshots exactly once so an
+      // immediate redraw (even frozen) cannot span old and new origins.
+      // Resolve bounded position roles only on this rare seam operation;
+      // no new graph playback/tick allocation, no direction-only axes or
+      // normals translated, and no mutation of borrowed host sockets.
+      const positions = new Set()
+      for (const a of recipe.anchors) {
+        positions.add(a.id)
+        positions.add(a.from)
+        if (a.to) positions.add(a.to)
+      }
+      for (const c of recipe.components)
+        for (const k of [c.socket, c.to, c.control]) if (k) positions.add(k)
+      for (const k of positions) points[k].p.add(delta)
     },
   }
   state.update(0)
