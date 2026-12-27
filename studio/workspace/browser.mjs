@@ -7,6 +7,7 @@ import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import {blank} from '../world.js'
 import {environmentDefaults} from '../environment.js'
+import {traceFramebuffers,framebufferCheckpoint} from './framebuffer-trace.mjs'
 import {defaultRiverCrossing} from '@travessia/engine/river-crossing'
 
 const dir=await mkdtemp(join(tmpdir(),'studio-workspace-'))
@@ -16,6 +17,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,timeo
 async function open(file){
   const page=await browser.newPage({offline:true,acceptDownloads:true,viewport:{width:1366,height:768}})
   page.setDefaultTimeout(180000)
+  await traceFramebuffers(page,file.endsWith("studio.html")?"workspace":"workspace-export")
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|CONTEXT_LOST_WEBGL/.test(m.text()))errors.push(m.text())})
   page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())})
@@ -170,6 +172,7 @@ try{
   await page.click('[data-document=scene] [role=tab]')
   await page.waitForSelector('#ws')
   assert.deepEqual(await save(page),map)
+  await framebufferCheckpoint(page,'editor-roundtrip')
   console.log('actual workspace VFX, facial, hands, body and game-scene editors reachable; world unchanged')
   const profile=JSON.parse(await readFile('tests/fixtures/selva-terrain-profile-v1.json','utf8'))
   const river={...blank(),environment:{...environmentDefaults,mode:'outdoor',weather:'clear',hour:11,hdr:false},terrainProfile:profile,playerSpawn:{version:1,x:0,z:24.5,yaw:0}}
@@ -195,6 +198,7 @@ try{
   await page.keyboard.press('Escape')
   await page.waitForSelector('#ws:not([data-play])')
   assert.deepEqual(await save(page),riverWorld)
+  await framebufferCheckpoint(page,'bridge-play-and-return')
   console.log('river authoring through layout, actual bridge walk and exact authored save OK')
   await load(page,{...blank(),worldSize:256})
   assert.equal((await save(page)).worldSize,256)
@@ -207,6 +211,7 @@ try{
   await page.reload()
   await page.waitForSelector('#ws:not([inert])')
   assert.equal(await page.locator('#ws-right').evaluate(e=>e.clientWidth),width)
+  await framebufferCheckpoint(page,'resize-reload-before-export')
   await page.close()
   const game=await open(file)
   await game.waitForSelector('#lab-player-position')
@@ -216,6 +221,7 @@ try{
   await game.keyboard.press('Escape')
   await game.waitForSelector('#lab-tools')
   assert.deepEqual(await save(game),map)
+  await framebufferCheckpoint(game,'offline-export-return')
   await game.close()
   assert.deepEqual(errors,[])
   assert.deepEqual(requests,[])

@@ -5,6 +5,7 @@ export const API_VERSION = 1
  * @typedef {object} Application
  * @property {1} apiVersion
  * @property {object} [monitor] Optional local frame recorder.
+ * @property {()=>object} [diagnosticContext] Bounded local presentation context; no simulation work.
  * @property {(dt:number, now:number)=>boolean} prepare Sample inputs. Return false to pause fixed ticks.
  * @property {(dt:number)=>boolean|void} [step] Legacy single system.
  * @property {import('./core.js').System[]} [systems] Ordered alternative to step.
@@ -29,10 +30,12 @@ export function createLoop(app) {
     if (world.disposed) return
     const dt = last === null ? fixedStep : Math.max(0.00001, Math.min((now - last) / 1000, 0.12))
     last = now
-    const start = app.monitor ? performance.now() : 0
+    const recording=app.monitor&&app.monitor.enabled!==false
+    const start=recording?performance.now():0
     const playing = app.prepare(dt, now)
     app.sampleFrame?.(now, playing)
-    app.monitor?.begin(now, playing, start)
+    const diagnostic=recording&&(playing||app.monitor.detailed)?app.diagnosticContext?.():null
+    app.monitor?.begin(now,playing,start,diagnostic)
     try {
       world.pause(!playing)
       world.step(dt)
@@ -49,7 +52,7 @@ export function createLoop(app) {
     try {
       world.dispose()
     } finally {
-      app.dispose?.()
+      try{app.dispose?.()}finally{app.monitor?.dispose?.()}
     }
   }
   return frame
