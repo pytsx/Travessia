@@ -13,6 +13,7 @@ import { transformTestGeometry } from './transform-test.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { instantiateModel } from '@travessia/engine/assets'
 import { extent, actorSpec, studioSpec } from './world.js'
+import { createOutdoorEnvironment, environmentValues } from './environment.js'
 
 const colors = { block: 0x8aa6b9, ball: 0xf6bd66, target: 0xf0745c, platform: 0x7d9e9a }
 const geometries = {
@@ -53,7 +54,8 @@ export function viewport(canvas, assets, onTransform = {}) {
   orbit.update()
   const sun = new T.DirectionalLight(0xffe2b5, 2.2)
   sun.position.set(-8, 14, 6)
-  scene.add(sun, new T.HemisphereLight(0xc4dffc, 0x50514a, 1.7))
+  const hemi = new T.HemisphereLight(0xc4dffc, 0x50514a, 1.7)
+  scene.add(sun, hemi)
   const terrain = new T.Mesh(
     undefined,
     new T.ShaderMaterial({
@@ -78,6 +80,8 @@ export function viewport(canvas, assets, onTransform = {}) {
       }`,
     }),
   )
+  const labMaterial=terrain.material
+  let outdoor, environmentKey, climateState
   scene.add(terrain)
   const objects = new T.Group()
   scene.add(objects)
@@ -97,13 +101,14 @@ export function viewport(canvas, assets, onTransform = {}) {
   const windClock=createVegetationWindClock(),windProfile=defineVegetationWind({amplitude:.16,space:'world',attribute:'_bend'})
   const windPolicy=vegetationPolicy({near:15,mid:30,range:45,smallRadius:0})
   const windFrustum=new T.Frustum(),windVP=new T.Matrix4()
+  const catalogueWindClock=createVegetationWindClock()
   let windObjects=0,catalogue,cataloguePending
   if(typeof __TEST__!=='undefined'&&__TEST__){
     let error=0
     Object.defineProperty(window,'__studioVegetationTest',{value:Object.freeze({
       snapshot:()=>{
         const next=gl.getContext().getError();if(next)error=next
-        return {time:windClock.time.value,strength:windClock.strength.value,gl:error,
+        return {time:windClock.time.value,strength:windClock.strength.value,catalogueTime:catalogueWindClock.time.value,catalogueStrength:catalogueWindClock.strength.value,gl:error,
           objects:[...visuals.entries()].map(([id,v])=>({id,visible:v.root.visible,weighted:v.wind?.weighted??0,padding:v.wind?.padding??0,asset:v.vegetation?.definition?.label??null,lod:v.vegetation?.lod??null}))}
       }
     })})
@@ -213,6 +218,14 @@ export function viewport(canvas, assets, onTransform = {}) {
       }),
     }) })
   }
+  if(typeof __TEST__!=='undefined'&&__TEST__){
+    Object.defineProperty(canvas,'__studioEnvironmentTest',{value:()=>({
+      outdoor:!!outdoor, hdr:display.postprocessing,
+      material:terrain.material.type, sky:!!scene.getObjectByName('Sky'),
+      rain:!!scene.getObjectByName('Rain')?.visible, time:climateState?.time??null,
+      fog:climateState?.fog??null,
+    })})
+  }
   const follow = followCamera(cam, studioSpec.camera)
   const playerEye = new T.Vector3()
   const editPosition = new T.Vector3()
@@ -282,6 +295,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         root.add(footing)
       }
     }
+    if(outdoor)root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}})
     root.userData.id = e.id
     root.scale.setScalar(e.scale)
     root.rotation.y = T.MathUtils.degToRad(e.kind === 'platform' ? 0 : e.yaw)
@@ -298,9 +312,10 @@ export function viewport(canvas, assets, onTransform = {}) {
   new ResizeObserver(resize).observe(canvas)
 
   return {
+    resetEnvironment(seed) { outdoor?.reset(seed); outdoor?.invalidate() },
     async prepareVegetation(){
       if(catalogue)return
-      if(!cataloguePending)cataloguePending=decodeVegetationPack(vegetationPack).then(assets=>{catalogue=createVegetationCatalogue(assets,windClock)}).finally(()=>{cataloguePending=null})
+      if(!cataloguePending)cataloguePending=decodeVegetationPack(vegetationPack).then(assets=>{catalogue=createVegetationCatalogue(assets,catalogueWindClock)}).finally(()=>{cataloguePending=null})
       await cataloguePending
     },
     async prepareActor() {
@@ -327,6 +342,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       const owned = []
       dressed(rig, owned, true, source)
       rig.face({ owned })
+      if(outdoor)root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}})
       const floor = (x, z) => {
         let y = field.height(x, z)
         for (const o of player.supports)
@@ -358,7 +374,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (!player) return
       scene.remove(player.root)
       for (const disposable of player.owned) disposable.dispose()
-      terrain.material.uniforms.contact.value.z = 0
+      labMaterial.uniforms.contact.value.z = 0
       player = undefined
       cam.position.copy(editPosition)
       updateGizmo()
@@ -372,14 +388,34 @@ export function viewport(canvas, assets, onTransform = {}) {
       gizmo.detach()
       entities = new Map(doc.entities.map(e => [e.id,e]))
       worldField = field
+      const values=environmentValues(doc), key=JSON.stringify(values)
+      if(key!==environmentKey){
+        outdoor?.dispose();outdoor=undefined
+        scene.remove(sun,hemi)
+        display.setPostprocessing(values.mode==='outdoor'&&values.hdr)
+        if(values.mode==='outdoor'){
+          outdoor=createOutdoorEnvironment(scene,studioSpec,doc)
+          terrain.material=outdoor.material
+          scene.background=new T.Color(0xa1bdce)
+        }else{
+          terrain.material=labMaterial
+          scene.background=new T.Color(0x172733)
+          scene.add(sun,hemi)
+          configureSceneAtmosphere(scene,studioSpec.visuals.fog)
+        }
+        environmentKey=key
+      }
+      outdoor?.reset(doc.seed)
       terrain.geometry.dispose()
       const geo = new T.PlaneGeometry(extent * 2, extent * 2, field.resolution, field.resolution)
       geo.rotateX(-Math.PI / 2)
       const positions = geo.attributes.position
       for (let i = 0; i < positions.count; i++)
         positions.setY(i, field.height(positions.getX(i), positions.getZ(i)))
+      geo.computeVertexNormals()
+      terrain.receiveShadow=!!outdoor
       terrain.geometry = geo
-      terrain.material.uniforms.contour.value = Number(doc.relief === 'hills')
+      labMaterial.uniforms.contour.value = Number(doc.relief === 'hills')
       for (const visual of visuals.values()) removeObj(visual)
       visuals.clear();windObjects=0
       for (const e of doc.entities) {
@@ -387,6 +423,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         visuals.get(e.id).root.position.set(e.x,(foundations.get(e.id)?.level ?? field.height(e.x,e.z))+(e.kind==='platform'?0:e.y),e.z)
       }
       enableLayeredAtmosphere(scene)
+      outdoor?.invalidate()
       updateGizmo()
     },
     select(id) {
@@ -427,7 +464,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         root.position.set(body.x, ground + body.y, body.z)
         const dt = Math.max(0, time - player.lastTime)
         player.supports = sim.colliders()
-        terrain.material.uniforms.contact.value.set(body.x, body.z, 0.65 / (1 + Math.max(0, body.y) * 3))
+        labMaterial.uniforms.contact.value.set(body.x, body.z, 0.65 / (1 + Math.max(0, body.y) * 3))
         body.facing = body.yaw
         root.rotation.y = Math.PI - body.facing
         playerEye.set(body.x, ground + body.y + player.eyeHeight, body.z)
@@ -469,8 +506,11 @@ export function viewport(canvas, assets, onTransform = {}) {
       projectiles.end()
       if (gizmo.enabled && !drag && entities.has(selected)) placeProxy(entities.get(selected))
       if (!player) orbit.update()
+      if(outdoor)climateState=outdoor.update(time)
+      else {climateState=undefined;updateSceneAtmosphere(scene,{time,heightOrigin:0})}
       if(windObjects){
         windClock.update(time,1)
+        if(catalogue)catalogueWindClock.update(climateState?.windTravel??time,climateState?.wind??1)
         cam.updateMatrixWorld()
         windVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
         windFrustum.setFromProjectionMatrix(windVP)
@@ -490,7 +530,6 @@ export function viewport(canvas, assets, onTransform = {}) {
           if(lod>=0&&v.vegetation&&v.vegetation.lod!==lod)v.vegetation.select(lod)
         }
       }
-      updateSceneAtmosphere(scene,{time,heightOrigin:0})
       display.present(scene)
       if (typeof __TEST__ !== 'undefined' && __TEST__) testFrame++
     },

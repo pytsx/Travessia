@@ -92,3 +92,17 @@ test('actual spatial mixer disconnects envelope and all voice nodes on completio
  assert.ok(nodes.slice(base).every(n=>n.connections.length===0))
  mixer.dispose();assert.ok(nodes.every(n=>n.connections.length===0))
 })
+
+test('bounded accepted event gain/pitch/cutoff preserve authored variants and category updates',()=>{
+ const m=fakeMixer(),c=createAudioCues(m,registry,{limit:3})
+ const e={id:'variant',cue:'low',emitter:'player',at:0,position:at,material:'stone',gain:.5,rate:1.2,cutoff:6800}
+ const r=c.emit(e);assert.equal(r.status,'played');assert.equal(m.calls[0].options.level,.4)
+ assert.equal(m.calls[0].options.rate,1.2);assert.equal(m.calls[0].options.cutoff,6800)
+ assert.equal(r.event.gain,.5);assert.equal(r.event.material,'stone')
+ c.category('effects',.5);assert.equal(m.voices.get(r.id).level,.2)
+ c.category('effects',1);assert.equal(m.voices.get(r.id).level,.4)
+ assert.throws(()=>c.emit({...e,id:'invalid',gain:99}),RangeError)
+ assert.throws(()=>c.emit({...e,id:'invalid',rate:0}),RangeError)
+ assert.throws(()=>c.emit({...e,id:'invalid',cutoff:Infinity}),RangeError)
+ c.stopEmitter('player');assert.equal(m.count,0)
+})

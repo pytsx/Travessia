@@ -8,12 +8,14 @@ const data = () => ({ ...fresh('Dante'), free: true, seeds: { 0: 234890 } })
 test('Contato do pé e som usam a mesma superfície', () => {
   const audio = []
   const g = new Game(data(), (type, d) => {
-    if (type === 'sound' && d[0] === 'step') audio.push(d)
+    if (type === 'sound' && d.cue === 'step') audio.push(d)
   })
   for (let i = 0; i < 55; i++) g.tick(1 / 60, { z: 1 })
   assert.ok(audio.length)
+  assert.equal(new Set(audio.map(d=>d.id)).size,audio.length)
+  assert.ok(audio.every(d=>Object.isFrozen(d)&&Object.isFrozen(d.position)&&d.emitter==='player'&&Number.isFinite(d.at)))
   assert.deepEqual(
-    audio.map((d) => d[4]),
+    audio.map((d) => d.material),
     g.environment.effects.map((m) => m.material),
   )
   g.load(3)

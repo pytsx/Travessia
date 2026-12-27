@@ -12,8 +12,10 @@ if (games.includes('divina-comedia') && games.includes('titanic')) {
   await import('./studio-rigid-bodies-browser.mjs')
   await import('./studio-lab-browser.mjs')
   await import('./studio-vegetation-browser.mjs')
+  await import('./studio-vegetation-catalogue-browser.mjs')
   await import('./studio-movement-browser.mjs')
   await import('./studio-interaction-browser.mjs')
+  await import('./studio-environment-browser.mjs')
   await import('./studio-browser.mjs')
 }
 await import('./post-browser.mjs')
@@ -35,3 +37,5 @@ if(games.includes('divina-comedia'))await import('../games/divina-comedia/tests/
 // One genuine campaign crossing guards the bridge lifecycle on every Divina
 // browser run. The explicit seven-region harness remains available separately.
 if(games.includes('divina-comedia'))execFileSync(process.execPath,['games/divina-comedia/tests/all-bridges-browser.mjs'],{stdio:'inherit',env:{...process.env,BRIDGE_CASES:process.env.BRIDGE_CASES||'0'}})
+
+if(games.includes('divina-comedia'))await import('../games/divina-comedia/tests/world-interactions-browser.mjs')

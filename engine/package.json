@@ -8,6 +8,7 @@
     "./three": "./src/three.js",
     "./credits": "./credits.mjs",
     "./humans": "./src/humans.js",
+    "./garments": "./src/garments.js",
     "./scene": "./src/scene.js",
     "./character-controller": "./src/character-controller.js",
     "./navigation": "./src/navigation.js",

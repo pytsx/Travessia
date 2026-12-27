@@ -1,3 +1,4 @@
+import { environmentValues } from './environment.js'
 import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { studioPlayer } from './player.js'
@@ -172,6 +173,13 @@ export async function laboratory(published) {
     $('seed').value = doc.seed
     $('amplitude').value = doc.amplitude
     $('amplitude').disabled = doc.relief === 'flat'
+    const environment=environmentValues(doc)
+    $('env-mode').value=environment.mode
+    $('env-fields').disabled=environment.mode==='lab'
+    $('env-weather').value=environment.weather
+    $('env-hour').value=environment.hour
+    $('env-ground').value='#'+environment.ground.toString(16).padStart(6,'0')
+    $('env-hdr').checked=environment.hdr
     view.select(selected)
     syncTransform()
   }
@@ -210,6 +218,7 @@ export async function laboratory(published) {
     time = fired = 0
     setRunning(false)
     if (rebuild) view.rebuild(doc, terrain)
+    else view.resetEnvironment(doc.seed)
     inspect()
     metrics()
   }
@@ -342,6 +351,12 @@ export async function laboratory(published) {
           world[key] = key === 'relief' ? $(key).value : $(key).valueAsNumber
         }),
       )
+  for(const key of ['mode','weather','hour','ground','hdr']){
+    const element=$('env-'+key)
+    element.onchange=()=>safely(()=>change(world=>{
+      world.environment={...environmentValues(world),[key]:key==='hour'?element.valueAsNumber:key==='ground'?parseInt(element.value.slice(1),16):key==='hdr'?element.checked:element.value}
+    }))
+  }
   for (const key of transforms)
     $(key).onchange = () =>
       safely(() =>
@@ -534,6 +549,7 @@ export async function laboratory(published) {
       for (const e of world.entities) if (e.kind === 'glb') e.asset = incoming.get(e.asset).id
       delete draft.model
       delete draft.movementProfile
+      delete draft.environment
       Object.assign(draft, world)
     })
     for (const asset of incoming.values()) assets.set(asset.id, asset)

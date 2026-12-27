@@ -96,3 +96,19 @@ test('buffer playback failure cannot increment dynamic playback counter', () => 
     assert.equal(audio.played.dynamic, 0)
   } finally { restore() }
 })
+
+test('local nonspatial fallback consumes unavailable effects without replay; existing voice stays independent',async()=>{
+ const {audio,restore}=platform()
+ try{
+  const event={id:'first',emitter:'player',cue:'step',at:0,position:{x:0,y:0,z:0},gain:.49,rate:1,material:'stone'}
+  assert.equal(audio.effect(event),undefined,'atlas has not decoded yet')
+  await Promise.resolve()
+  const node=audio.effect({...event,id:'next',at:1});assert.ok(node)
+  assert.equal(node.playbackRate.value,1.16)
+  audio.setHidden(true);assert.equal(audio.effect({...event,id:'hidden',at:2}),undefined)
+  audio.setHidden(false)
+  audio.settings.vol=0;audio.volume();assert.equal(audio.effect({...event,id:'muted',at:3}),undefined)
+  audio.settings.vol=1;audio.volume();audio.say('v0',0);await Promise.resolve()
+  assert.equal(audio.played.recorded,1)
+ }finally{restore()}
+})

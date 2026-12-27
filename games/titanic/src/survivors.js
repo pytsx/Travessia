@@ -7,6 +7,7 @@ import {
   bodyMesh,
 } from '@travessia/engine/humans'
 import { clamp, dist } from '@travessia/engine'
+import { createRigWardrobe } from '@travessia/engine/garments'
 import { group, instance } from '@travessia/engine/graphics'
 import { ocean } from './voyage.js'
 
@@ -50,7 +51,7 @@ function passenger(scene, yard, data, id) {
   const outfit = gameSpec.assets[gameSpec.character.outfit]
   const rig = humanCharacter(person, data, gameSpec, { model: female ? 'woman' : 'man' })
   const { source } = rig
-  const { root, skeleton, mount } = rig
+  const { root, skeleton } = rig
   const coat = new T.Color(coats[id]),
     skin = new T.Color(outfit.skin),
     trousers = new T.Color(outfit.trousers)
@@ -65,15 +66,18 @@ function passenger(scene, yard, data, id) {
   piece(head, sphere, cap, 0, 0.116, -0.008, 0.14, 0.098, 0.154)
   piece(head, band, cap, 0, 0.084, -0.006, 0.139, 0.046, 0.155)
   instance(head)
-  const vest = mount('spine_03', 0, female ? 1.286 : 1.33, -0.021)
   const orange = id % 3 === 1 ? 0xe9a02b : 0xff5716
-  piece(vest, panel, orange, 0, 0.022, -0.119, 0.458, 0.422, 0.162)
-  for (const s of [-1, 1]) {
-    piece(vest, panel, orange, s * 0.114, 0.034, 0.127, 0.217, 0.44, 0.17)
-    piece(vest, panel, orange, s * 0.138, 0.198, 0.013, 0.137, 0.096, 0.27)
-    piece(vest, panel, 0xffedc3, s * 0.114, 0.142, 0.212, 0.145, 0.071, 0.014)
-  }
-  piece(vest, panel, 0x252128, 0, 0.016, 0.009, 0.463, 0.04, 0.43)
+  const finishes=new Map(),material=color=>()=>{if(!finishes.has(color))finishes.set(color,new T.MeshPhongMaterial({color,shininess:21}));return finishes.get(color)}
+  const wardrobe=createRigWardrobe(rig,{geometries:{panel},materials:{orange:material(orange),cream:material(0xffedc3),strap:material(0x252128)}})
+  const vestPiece=(material,at,scale)=>({geometry:'panel',material,at,scale})
+  const pieces=[vestPiece('orange',[0,.022,-.119],[.458,.422,.162])]
+  for(const s of [-1,1])pieces.push(
+    vestPiece('orange',[s*.114,.034,.127],[.217,.44,.17]),
+    vestPiece('orange',[s*.138,.198,.013],[.137,.096,.27]),
+    vestPiece('cream',[s*.114,.142,.212],[.145,.071,.014]),
+  )
+  pieces.push(vestPiece('strap',[0,.016,.009],[.463,.04,.43]))
+  const vest=wardrobe.attachment({bone:'spine_03',at:[0,female?1.286:1.33,-.021],pieces})
   instance(vest)
   const beacon = yard.glow(person, '#ff3720', 0, 0.39, 0, 1.44, 0.76)
   const silhouette = group(person)
