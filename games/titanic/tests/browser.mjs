@@ -1,3 +1,4 @@
+import {checkSurvivorMemory} from './sensory-browser.mjs'
 import {checkSceneAtmosphere} from '../../../tools/check-scene-atmosphere.mjs'
 import { checkDiagnostics } from '../../../tools/check-diagnostics.mjs'
 import { checkLookTurn } from '../../../tools/check-look.mjs'
@@ -54,6 +55,7 @@ try {
     dispatchEvent(new KeyboardEvent('keydown', { code: 'F8' }))
     if (!document.querySelector('[data-travessia-fps]').hidden) throw Error('F8')
   })
+  await checkSurvivorMemory(page)
   await checkSceneAtmosphere(page,'#sea','titanic-sea')
   await checkLookTurn(page, 'sea')
   await checkDiagnostics(page, 'titanic')

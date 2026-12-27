@@ -1,5 +1,6 @@
 import { gameSpec } from '../game.js'
 import { createCombat } from './combat.js'
+import { npcBrain,npcKey,senseNpc,npcIntent } from './npc-memory.js'
 import {attachCreature,creatureIntent,createCreaturePoison} from './creatures.js'
 import { playerImpact, woundStrength, playerBlood, playerHitProfile, isDamageImpact, hitAim } from './player-impact.js'
 import { changeHealth, beginStrike, worldInputDirection, createCameraImpact } from '@travessia/engine'
@@ -15,6 +16,7 @@ import {
   nearby,
   awareness,
   observe,
+  createPerceptionScheduler,
   steer,
   locomotion,
   spawnCharacter,
@@ -119,6 +121,7 @@ export class Game {
     this.playerWound=0
     this.effects = createCombat(this, gameSpec.combat)
     this.creaturePoison=createCreaturePoison(this)
+    this.npcScheduler=createPerceptionScheduler({budget:64})
     const s = this.data
     this.i = s.chapter = i
     s.stars ??= []
@@ -236,7 +239,7 @@ export class Game {
   enemy(type, x, z, id) {
     const [life, speed, damage] = guardians[type]?.stats ?? profile[type],
       boss = life > 200
-    return attachCreature(this,{
+    const enemy=attachCreature(this,{
       ...actor(type, x, z, boss ? 0.85 : 0.43),
       id,
       baseX: x,
@@ -265,6 +268,8 @@ export class Game {
       repeats: 0,
       wait: 1 + (id % 5) * 0.35,
     })
+    Object.defineProperty(enemy,'brain',{value:npcBrain(type),writable:true})
+    return enemy
   }
   get alive() {
     return this.mobs.filter((m) => m.hp > 0)
@@ -1083,6 +1088,7 @@ export class Game {
   intentions(dt) {
     const p = this.p,
       g = this.guide
+    const sample=this.npcScheduler.select(this.time,this.mobs.filter(a=>a.brain&&a.hp>0&&a.stun<=dt&&!a.push?.impact).map(a=>({id:npcKey(a),dueAt:a.brain.next,urgent:a.alerted===true||(a.awake&&a.senses.until===-Infinity)})))
     for (let j = 0; j < this.friends.length + this.mobs.length; j++) {
       const a = j < this.friends.length ? this.friends[j] : this.mobs[j - this.friends.length]
 
@@ -1152,12 +1158,10 @@ export class Game {
         }
         continue
       }
-      const mode = observe(a.senses, this.time, a, p, {
-        clear: this.canSee,
-        // Fresh reinforcements and actors taking damage receive one alert.
-        alert: (a.awake && a.senses.until === -Infinity) || a.alerted,
-        noise:
-          p.cast > 0 || p.swing > 0 ? 10 : p.dash > 0 || p.moving > 5 ? 8 : p.moving > 2 ? 4 : 0,
+      const noise=p.cast>0||p.swing>0?10:p.dash>0||p.moving>5?8:p.moving>2?4:0
+      const observation=a.brain?senseNpc(this,a,p,sample.has(npcKey(a)),noise):null
+      const mode=observation?.mode??observe(a.senses,this.time,a,p,{
+        clear:this.canSee,alert:(a.awake&&a.senses.until===-Infinity)||a.alerted,noise,
       })
       a.alerted = false
       if (!a.awake && mode !== 'idle') {
@@ -1169,7 +1173,8 @@ export class Game {
       if (mode === 'idle' && a.wind <= 0) a.awake = false
       const goal = a.senses.point
       const dir = angle(a, goal)
-      if (!a.awake) {
+      const approachIntent=observation?npcIntent(observation,{committed:a.wind>0,follow:true}):null
+      if (observation?approachIntent==='patrol':!a.awake) {
         const point = {
           x: a.baseX + Math.sin(this.time * 0.56 + a.id) * 2.1,
           z: a.baseZ + Math.cos(this.time * 0.41 + a.id) * 1.8,
@@ -1179,7 +1184,7 @@ export class Game {
         continue
       }
       a.yaw += turn(a.yaw, dir) * Math.min(1, dt * 7)
-      if (mode !== 'track' && a.wind <= 0) {
+      if (observation?approachIntent==='investigate':mode!=='track'&&a.wind<=0) {
         if (dist(a, goal) > 0.55) this.walk(a, goal, a.speed * 0.85, dt)
         continue
       }
@@ -1200,7 +1205,10 @@ export class Game {
       }
       if (mode === 'track') preparePower(this, a, d, clear)
       const spell = a.ranged || (a.boss && !a.duel.spec && d > reach && d < 15)
-      if (a.wind > 0) {
+      const attackReady=clear&&d<(spell?16:reach)&&a.wait<=0
+      const followReady=!clear||d>(a.ranged?8:reach*.88)
+      const moveIntent=observation?npcIntent(observation,{committed:a.wind>0,attack:attackReady,follow:followReady,withdraw:!attackReady&&!followReady&&a.ranged&&d<5}):null
+      if (observation?moveIntent==='commit':a.wind>0) {
         a.wind -= dt
         if (a.wind <= 0) {
           a.swing = 0.38
@@ -1214,11 +1222,11 @@ export class Game {
             this.fx('cast', 0.32, 0.72, a)
           } else if (!a.firing && d < reach + 0.57 && clear) this.hurt(a, a.damage)
         }
-      } else if (clear && d < (spell ? 16 : reach) && a.wait <= 0) {
+      } else if (observation?moveIntent==='attack':attackReady) {
         a.wind = a.boss ? 0.78 : a.ranged ? 0.72 : 0.52
         a.firing = spell
         if (turn(p.yaw, angle(p, a)) < -1.02 && g.face === 0) this.say('v11')
-      } else if (!clear || d > (a.ranged ? 8 : reach * 0.88)) {
+      } else if (observation?moveIntent==='follow':followReady) {
         if (!a.boss && clear && d > 3 && d < 11 && (this.i === 0 || this.i === 2 || this.i === 5)) {
           const side = (a.id % 2 ? 1 : -1) * (this.i === 2 ? 4 : 2)
           this.walk(
@@ -1228,7 +1236,7 @@ export class Game {
             dt,
           )
         } else this.walk(a, goal, a.speed, dt)
-      } else if (a.ranged && d < 5)
+      } else if (observation?moveIntent==='retreat':a.ranged&&d<5)
         this.walk(a, { x: a.x * 2 - p.x, z: a.z * 2 - p.z }, a.speed, dt)
       for (let k = -1; k < this.mobs.length; k++) {
         const b = k === -1 ? p : this.mobs[k]
