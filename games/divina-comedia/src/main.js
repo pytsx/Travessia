@@ -13,7 +13,7 @@ import { tactics } from './sombras.js'
 import { Game } from './jogo.js'
 import { woundOpacity } from './player-impact.js'
 import { custom, campaign, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
-import { fresh, clean, key, remember, save, memory, count } from './memoria.js'
+import { fresh, clean, key, remember, save, saveSettings, memory, count } from './memoria.js'
 import { recordings } from './falas.js'
 import { AudioDirector } from './audio.js'
 import { createRankSequence, rankChange, rankFrame } from './rank-vignette.js'
@@ -86,7 +86,7 @@ const look = lookInput(canvas, canPlay, (dx, dy) => {
 })
 function storeSettings() {
   try {
-    localStorage.setItem('comedia.settings', JSON.stringify(preferenceRecord(storedSettings,settings)))
+    saveSettings(preferenceRecord(storedSettings,settings))
   } catch {}
   audio.volume()
   $('sound').innerHTML = icon(settings.vol ? 'sound' : 'mute')

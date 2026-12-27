@@ -5,7 +5,7 @@ import { sceneTransitionSession } from '@travessia/engine/scene-transition'
 // The single existing Rapier world retains every collider for safe traversal;
 // only render membership is activated/released by the streaming lease.
 const zones=Object.freeze([{id:'negative',start:-32,end:0},{id:'positive',start:0,end:32}])
-export function studioTransition(doc,view){
+export function studioTransition(doc,view,sandbox=null){
   let checkpoint=null,lastZone=null,visited=0,disposed=false,failure=null
   const membership=new Map(zones.map(z=>[z.id,[]]))
   const shared=[]
@@ -20,17 +20,18 @@ export function studioTransition(doc,view){
     acquire:id=>view.segmentVisibility(id,true),release:id=>view.segmentVisibility(id,false),
     ownerCapacity:2,resourceCapacity:120})
   let stream
-  const update=z=>{
+  const update=(z,body)=>{
     if(disposed||failure)return
     stream.update(z)
     const current=stream.current
     if(stream.ready(z)&&current!==lastZone){
       lastZone=current;visited++
       session.writeCheckpoint({zone:current,z})
+      if(body)sandbox?.write(current,body)
     }
   }
   return Object.freeze({
-    async start(z){
+    async start(z,body){
       try{
         session.prepare(()=>{for(const e of doc.entities)if(!view.segmentObject(e.id))throw Error("Objeto autorado ausente.")})
         session.activate(()=>{
@@ -38,18 +39,18 @@ export function studioTransition(doc,view){
           stream=session.stream(zones,{ahead:6,behind:6,prepare:zone=>membership.get(zone.id),
             activate:(zone,ids)=>session.retain(zone.id,ids),
             release:zone=>session.release(zone.id),onError:(_,error)=>{failure=error;session.abort(error)}})
-          update(z)
+          update(z,body)
         })
         await stream.settle()
         if(disposed)return false
         if(failure||!stream.ready(z))throw Error('Segmento inicial indisponível.')
-        update(z);return true
+        update(z,body);return true
       }catch(error){session.abort(error);restore();throw error}
     },
     update,
     state(diagnostics=false){
       return Object.freeze({current:lastZone,active:stream?.active??[],visited,failed:!!failure,
-        shared:shared.length,resources:session.resources,
+        shared:shared.length,resources:session.resources,checkpointStatus:sandbox?.status,
         ...(diagnostics?{checkpoint:failure?checkpoint:session.readCheckpoint(),
           objects:doc.entities.map(e=>({id:e.id,references:session.references(e.id),...view.segmentObject(e.id)})),
           sharedIds:[...shared]}:{})})

@@ -16,6 +16,7 @@ if (games.includes('divina-comedia') && games.includes('titanic')) {
   await import('./studio-movement-browser.mjs')
   await import('./studio-interaction-browser.mjs')
   await import('./studio-transition-browser.mjs')
+  await import('./studio-checkpoint-browser.mjs')
   await import('./studio-environment-browser.mjs')
   await import('./studio-presentation-browser.mjs')
   await import('./studio-browser.mjs')
