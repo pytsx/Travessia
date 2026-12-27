@@ -102,13 +102,13 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       interactions = body = motion = undefined
       if (document.pointerLockElement === canvas) document.exitPointerLock()
     },
-    step(dt, sim, field) {
+    step(dt, sim, field, waterClock) {
       if (!body) return
       const x = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
       const z = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
       const fast = keys.has('ShiftLeft') || keys.has('ShiftRight')
       physics.sync(sim.colliders())
-      motion.step(body,dt,{x,z,fast,jump},field,physics,sim.push)
+      motion.step(body,dt,{x,z,fast,jump},field,physics,sim.push,waterClock)
       interactions.step(usePending)
       jump = usePending = false
     },

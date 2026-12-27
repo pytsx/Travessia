@@ -33,6 +33,16 @@
           <label>Escala da textura (m)<input id="lab-env-surfaceScale" type="number" min="1" max="12" step=".5" /></label>
           <label>Micro-relevo<input id="lab-env-surfaceBump" type="number" min="0" max=".3" step=".01" /></label>
           <label class="studio-inline"><input id="lab-env-hdr" type="checkbox" /> Pós-processamento HDR</label>
+          <label class="studio-inline"><input id="lab-water-enabled" type="checkbox" /> Bacia de água rasa</label>
+          <fieldset id="lab-water-fields">
+            <label>Centro X (m)<input id="lab-water-x" type="number" min="-24" max="24" step=".5" /></label>
+            <label>Centro Z (m)<input id="lab-water-z" type="number" min="-24" max="24" step=".5" /></label>
+            <label>Lado (m)<input id="lab-water-size" type="number" min="4" max="16" step="1" /></label>
+            <label>Profundidade (m)<input id="lab-water-depth" type="number" min=".1" max=".5" step=".01" /></label>
+            <label>Corrente X (m/s)<input id="lab-water-currentX" type="number" min="-1" max="1" step=".1" /></label>
+            <label>Corrente Z (m/s)<input id="lab-water-currentZ" type="number" min="-1" max="1" step=".1" /></label>
+            <small>Água rasa com margem física; sem natação ou flutuação.</small>
+          </fieldset>
         </fieldset>
       </details>
       <div class="studio-actions">
