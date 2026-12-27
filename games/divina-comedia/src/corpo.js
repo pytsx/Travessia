@@ -4,13 +4,11 @@ import { spellState } from './spell-state.js'
 import * as T from '@travessia/engine/three'
 import { vambrace } from './ourivesaria.js'
 import { group, PI } from './arte.js'
-import { mergeGeometries } from '@travessia/engine/three'
+import { createRigWardrobe, createRigSkinCache } from '@travessia/engine/garments'
 import { clamp, ground } from './mundo.js'
 import {
   humanCharacter,
   bodyMesh,
-  bindHumanMesh,
-  skin,
 } from '@travessia/engine/humans'
 export { actors } from '@travessia/engine/humans'
 function motion(rig, m, region, shadows) {
@@ -88,16 +86,17 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     enemy = id === 5
   const rig = humanCharacter(parent, a.tex.actors, gameSpec, { model: woman ? 'woman' : 'man' })
   const { source } = rig
-  const { root, list, bones, skeleton, mount, hands } = rig
+  const { root, bones, skeleton, mount, hands } = rig
   const dark = enemy ? '#221c29' : '#302938'
   const waist = woman ? 1.016 : 1.04
   const offset = woman ? -0.035 : 0
   // Only enemies have immutable draw ranges. Keep skeletons and cloth per actor.
-  const cache = (a.skinsByRobe ??= new Map())
-  const saved = enemy && cache.get(robe)
-  if (saved) {
-    for (const part of saved) bindHumanMesh(root, skeleton, part)
-  } else {
+  // Preserve the authored scene's existing robe identity for enemy reuse.
+  const cache = (a.skinsByRobe ??= createRigSkinCache())
+  const materials=new Map([['trim',()=>a.mat(trim)],['dark',()=>a.mat(dark)]])
+  const wardrobe=createRigWardrobe(rig,{materials,geometries:a.g})
+  const saved = enemy && cache.bind(rig,robe)
+  if (!saved) {
     const palette = [robe, '#412a22', dark, enemy ? '#4d525e' : robe].map((c) =>
       new T.Color(c).multiplyScalar(2.45),
     )
@@ -123,71 +122,17 @@ export function outfit(a, parent, m, id, robe, trim, region) {
       .mat(['#65252a', '#295876', '#452c25', '#c39a64', '#426586', '#511924'][id])
       .clone()
     for (const mat of [fabric, gold, belt, lining]) mat.side = T.DoubleSide
-    const width = woman ? 0.88 : 1
-    const joint = (name) => list.indexOf(bones[name])
-    function sew(mat, rows, arc = PI, centre = 0, pleat = 0.005, closeTop = false) {
-      const xyz = [],
-        idx = [],
-        uv = [],
-        ji = [],
-        wt = []
-      const N = arc < 1 ? 12 : 56
-      for (let r = 0; r < rows.length; r++) {
-        const [y, w, d, z = 0, drop = 0] = rows[r]
-        for (let i = 0; i <= N; i++) {
-          const u = i / N,
-            ang = centre + (u * 2 - 1) * arc,
-            x = Math.sin(ang),
-            front = Math.cos(ang)
-          const folds = pleat * (Math.cos(ang * 13 + y * 2) + 0.45 * Math.cos(ang * 23 - y * 3))
-          const h = y + offset - drop * (front * front + 0.09 * Math.cos(ang * 8))
-          xyz.push(x * (w * width + folds), h, z + front * (d + folds))
-          uv.push(u, (y - 0.3) * 0.7)
-          const side = x > 0 ? 'l' : 'r'
-          const controls = [
-            [0.48, 'thigh_' + side],
-            [0.96, 'pelvis'],
-            [1.09, 'spine_01'],
-            [1.23, 'spine_02'],
-            [1.4, 'spine_03'],
-            // The mantle rests on the shoulders. Keep it out of the neck's
-            // nod as the player looks down through the collar.
-            [1.65, m.kind === 'player' ? 'spine_03' : 'neck_01'],
-          ]
-          const j = Math.max(
-            1,
-            controls.findIndex(([height]) => height >= y),
-          )
-          const [y0, b0] = controls[j - 1],
-            [y1, b1] = controls[j]
-          const f = clamp((y - y0) / (y1 - y0), 0, 1)
-          if (j === 1) {
-            const left = clamp(0.5 + x * 0.82, 0, 1)
-            ji.push(joint('thigh_l'), joint('thigh_r'), joint('pelvis'), 0)
-            wt.push(left * (1 - f), (1 - left) * (1 - f), f, 0)
-          } else {
-            ji.push(joint(b0), joint(b1), 0, 0)
-            wt.push(1 - f, f, 0, 0)
-          }
-          const k = r * (N + 1) + i
-          if (i && r) idx.push(k - N - 2, k - N - 1, k, k - N - 2, k, k - 1)
-        }
-      }
-      if (closeTop) {
-        // Line the collar so a stride cannot expose the hollow mesh at the neck.
-        const center = xyz.length / 3
-        const [y, , , z] = rows.at(-1)
-        xyz.push(0, y + offset - 0.031, z)
-        uv.push(0.5, (y - 0.3) * 0.7)
-        ji.push(joint('spine_03'), 0, 0, 0)
-        wt.push(1, 0, 0, 0)
-        for (let i = center - N - 1; i < center - 1; i++) idx.push(i, i + 1, center)
-      }
-      return skin(root, skeleton, xyz, ji, wt, idx, uv, mat)
+    for(const [id,mat] of [['fabric',fabric],['gold',gold],['belt',belt],['lining',lining]])materials.set(id,mat)
+    const bands=[[.48,'thigh_l'],[.96,'pelvis'],[1.09,'spine_01'],[1.23,'spine_02'],[1.4,'spine_03'],[1.65,m.kind==='player'?'spine_03':'neck_01']]
+    // The mantle rests on the shoulders; player collar stays out of neck nod.
+    function sew(material,rows,arc=PI,centre=0,pleat=.005,closeTop=false){
+      return wardrobe.panel({material,rows,arc,centre,segments:arc<1?12:56,widthScale:woman?.88:1,yOffset:offset,
+        fold:pleat,harmonics:[[13,2,1],[23,-3,.45]],dropWave:[.09,8],uv:[.3,.7],bands,
+        baseBlend:{left:'thigh_l',right:'thigh_r',anchor:'pelvis',bias:.5,span:.82},cap:closeTop?{bone:'spine_03',offset:-.031}:null})
     }
     const hem = enemy ? 0.685 : woman ? 0.49 : 0.59
     sew(
-      fabric,
+      'fabric',
       [
         [hem, 0.309, 0.252, -0.025],
         [0.82, 0.27, 0.213, -0.036],
@@ -204,7 +149,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
       0.009,
     )
     sew(
-      gold,
+      'gold',
       [
         [hem + 0.016, 0.313, 0.256, -0.025],
         [hem + 0.028, 0.313, 0.256, -0.025],
@@ -214,7 +159,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
       0.009,
     )
     sew(
-      lining,
+      'lining',
       [
         [hem - 0.066, 0.332, 0.28, -0.022, 0.021],
         [0.85, 0.29, 0.239, -0.03],
@@ -225,7 +170,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
       0.006,
     )
     sew(
-      belt,
+      'belt',
       [
         [1.003, 0.221, 0.182, -0.018],
         [1.076, 0.208, 0.17, -0.014],
@@ -236,7 +181,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     )
     for (const y of [1.006, 1.062])
       sew(
-        gold,
+        'gold',
         [
           [y, 0.224, 0.185, -0.016],
           [y + 0.007, 0.224, 0.185, -0.016],
@@ -252,7 +197,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     ]) {
       const drop = 0.108 * s
       sew(
-        fabric,
+        'fabric',
         [
           [y, 0.302 * s, 0.218 * s, -0.024, drop],
           [y + 0.052, 0.27 * s, 0.193 * s, -0.024, drop * 0.82],
@@ -264,7 +209,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
         0.008,
       )
       sew(
-        gold,
+        'gold',
         [
           [y, 0.306 * s, 0.221 * s, -0.024, drop],
           [y + 0.009, 0.304 * s, 0.22 * s, -0.024, drop],
@@ -275,7 +220,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
       )
     }
     sew(
-      fabric,
+      'fabric',
       [
         [1.482, 0.193, 0.165, -0.027, 0.045],
         [1.536, 0.177, 0.157, -0.031, 0.05],
@@ -288,7 +233,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
       m.kind === 'player',
     )
     sew(
-      lining,
+      'lining',
       [
         [1.478, 0.196, 0.169, -0.027, 0.045],
         [1.499, 0.196, 0.173, -0.027, 0.045],
@@ -300,7 +245,7 @@ export function outfit(a, parent, m, id, robe, trim, region) {
       0.006,
     )
     sew(
-      gold,
+      'gold',
       [
         [1.539, 0.176, 0.168, -0.029, 0.045],
         [1.545, 0.173, 0.167, -0.029, 0.045],
@@ -309,29 +254,16 @@ export function outfit(a, parent, m, id, robe, trim, region) {
       0,
       0.006,
     )
-    // Merge sections sharing the same skin and material to limit draw calls.
-    for (const mat of [gold, fabric, lining]) {
-      const parts = root.children.filter((o) => o.material === mat)
-      const combined = mergeGeometries(parts.map((o) => o.geometry))
-      for (const part of parts) {
-        root.remove(part)
-        part.geometry.dispose()
-      }
-      bindHumanMesh(root, skeleton, {
-        geometry: combined, material: mat, boundingSphere: new T.Sphere(new T.Vector3(0, 1, 0), 1.85),
-      })
-    }
-    if (enemy)
-      cache.set(
-        robe,
-        root.children.filter((o) => o.isSkinnedMesh),
-      )
+    // Preserve the original merge/material order and scene-owned buffers.
+    for(const id of ['gold','fabric','lining'])wardrobe.merge(id)
+    if(enemy)cache.capture(rig,robe,root.children.filter(o=>o.isSkinnedMesh))
   }
   const mesh = a.mesh.bind(a)
-  const buckle = mount('spine_01', 0, waist, 0.17)
-  mesh(buckle, 'box', trim, 0, 0, 0, 0.096, 0.068, 0.017)
-  mesh(buckle, 'box', dark, 0, 0, 0.011, 0.071, 0.049, 0.008)
-  mesh(buckle, 'diamond', trim, 0, 0, 0.02, 0.023, 0.023, 0.009)
+  wardrobe.attachment({bone:'spine_01',at:[0,waist,.17],pieces:[
+    {geometry:'box',material:'trim',at:[0,0,0],scale:[.096,.068,.017]},
+    {geometry:'box',material:'dark',at:[0,0,.011],scale:[.071,.049,.008]},
+    {geometry:'diamond',material:'trim',at:[0,0,.02],scale:[.023,.023,.009]},
+  ]})
   const pin = mount('spine_03', 0, 1.39 + offset, 0.193)
   pin.name = 'Broche'
   mesh(pin, 'ball', trim, 0, 0, 0, 0.045, 0.053, 0.013)
