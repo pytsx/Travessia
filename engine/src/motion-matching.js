@@ -2,6 +2,11 @@
 export const strides = ['walk','run','back','right','left']
 const directions = [[0,1],[0,1],[0,-1],[1,0],[-1,0]]
 const lengths = [1.45,2.53,0.812,0.433,0.433]
+// The lateral CMU pass begins mid-step. Its mirrored opposite starts on
+// the other foot. Align both to the shared left-first stance clock.
+const strideOffsets={right:.125,left:.625}
+export const stridePhase=(id,phase)=>strideOffsets[id]?(phase+strideOffsets[id])%1:phase
+const alignedPhase=(id,phase)=>strideOffsets[id]?(phase+1-strideOffsets[id])%1:phase
 const databases = new WeakMap()
 function index(clips) {
   if (databases.has(clips)) return databases.get(clips)
@@ -15,7 +20,7 @@ function index(clips) {
     for (let f=0;f<n;f++) {
       const pose = new Float32Array(24)
       joints.forEach((joint,k)=>pose.set(joint.values.subarray(4*f,4*f+4),4*k))
-      rows.push({id,phase:f/n,x,z,pose,length:lengths[i],run:Number(id==='run')})
+      rows.push({id,phase:alignedPhase(id,f/n),x,z,pose,length:lengths[i],run:Number(id==='run')})
     }
   }
   databases.set(clips,rows)
@@ -62,10 +67,23 @@ export class MotionMatcher {
       this.current=best.id
       this.length=best.length
     }
+    // Blend the two adjacent directional captures, not a cardinal snap at
+    // 45 degrees. The matched forward speed variant and shared phase stay.
+    const side=Math.max(0,Math.abs(dx)-.06),longitudinal=Math.max(0,Math.abs(dz)-.06)
+    const lateral=side/(side+longitudinal||1),straight=1-lateral
+    const lateralId=dx>0?'right':'left'
+    const forwardId=dz<0?'back':this.current==='walk'||this.current==='run'?this.current:gait.run>.5?'run':'walk'
     const alpha=reset?1:1-Math.exp(-dt*17)
-    for(const id of strides) this.weights[id]+=(Number(id===this.current)-this.weights[id])*alpha
-    // Avoid forcing a slow sidestep capture through several cycles per frame.
-    gait.matchedLength=Math.max(this.length,gait.speed/2.65)
+    for(const id of strides)this.weights[id]+=((id===lateralId?lateral:id===forwardId?straight:0)-this.weights[id])*alpha
+    gait.directionalWeight=this.weights.back+this.weights.right+this.weights.left
+    gait.sourceLength=gait.directionalWeight>.001?strides.reduce((sum,id,i)=>sum+lengths[i]*this.weights[id],0):this.length
+    gait.presentationAxis=axis
+    // The lateral capture was a short measured sidestep, not a 4.7m/s
+    // crab shuffle. Broaden each cycle at normal travel; very high speed
+    // gradually recovers cadence so leg reach remains plausible.
+    const fast=Math.max(0,Math.min(1,(gait.speed-4.7)/2.3))
+    const cadence=2.65-(.8-.7*fast)*gait.directionalWeight
+    gait.matchedLength=Math.max(gait.sourceLength,gait.speed/cadence)
   }
 }
 
