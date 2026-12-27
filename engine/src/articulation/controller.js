@@ -92,6 +92,26 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts}) {
     }
     return true
   }
-  return {sample,impact,reset,get dynamic(){return !!lease},get frame(){return lease?.frame??frame},
+  // The host owns the authority transfer. Accept only a confirmed KCC
+  // move and preserve the physical root in world space across the reparent.
+  function handoff(adopt){
+    if(!lease || lease.frame?.state!=='controlled'||typeof adopt!=='function')return false
+    const root=rig.bones[config.root]
+    const at=root.getWorldPosition(root.position.clone())
+    const rotation=root.getWorldQuaternion(root.quaternion.clone())
+    if(adopt(lease.frame.displacement.clone())!==true)return false
+    root.position.copy(root.parent.worldToLocal(at))
+    root.quaternion.copy(root.parent.getWorldQuaternion(rotation.clone()).invert().multiply(rotation))
+    physical.capture()
+    lease.handoff()
+    lease=null
+    blend=1
+    support.reset()
+    return true
+  }
+  function recover(allowed){
+    return lease?.recover(allowed)??false
+  }
+  return {sample,impact,recover,handoff,reset,get dynamic(){return !!lease},get frame(){return lease?.frame??frame},
     dispose(){if(!disposed){reset();disposed=true}}}
 }

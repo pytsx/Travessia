@@ -90,7 +90,7 @@ export function bodyStage(canvas,library) {
       debug=bodyDebug()
       scene.add(debug.lines)
     }
-    let fired=false
+    let fired=false, attempted=false, restTicks=0
     started=false
     elapsed=0
     rows=[]
@@ -103,6 +103,17 @@ export function bodyStage(canvas,library) {
       // Warm the initial seated blend without advancing simulation or markers.
       if(!started){for(let i=0;i<24;i++)sample();started=true}
       if(physical){
+        if(spec.stand && fired){
+          restTicks=physical.frame?.state==='resting'?restTicks+1:0
+          if(!attempted && restTicks>=24)attempted=physical.recover(true)
+          if(attempted && physical.frame?.state==='controlled'){
+            physical.handoff(delta=>{
+              if(!sim.adopt(delta))return false
+              person.position.set(body.x,body.y+body.support,body.z)
+              return true
+            })
+          }
+        }
         physical.sample(sample,{dt})
         if(!fired && t>=.6){
           const [x,y,z]=spec.impulse
@@ -128,10 +139,10 @@ export function bodyStage(canvas,library) {
     const z=sim.body.z
     if(sim.object)item.position.copy(sim.object)
     const eye=T.MathUtils.clamp(rig.bones.pelvis.getWorldPosition(new T.Vector3()).y+.735,1.04,1.62)
-    near.position.set(0,eye,z-.055-Math.max(0,1.56-eye)*.45)
-    near.lookAt(0,eye-.25,z+.55)
-    far.position.set(-2.87,1.64,z+1.16)
-    far.lookAt(0,.91,z+.08)
+    near.position.set(sim.body.x,eye,z-.055-Math.max(0,1.56-eye)*.45)
+    near.lookAt(sim.body.x,eye-.25,z+.55)
+    far.position.set(sim.body.x-2.87,1.64,z+1.16)
+    far.lookAt(sim.body.x,.91,z+.08)
     const cameras=[near,far]
     const frame=physical?.frame
     debug?.update(frame)

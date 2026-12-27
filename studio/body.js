@@ -70,6 +70,7 @@ root.innerHTML=`
 const json=$('json'), cursor=$('cursor'), message=$('message')
 if(!project)json.parentElement.open=true
 for(const [id,label] of Object.entries(labels))$('preset').add(new Option(label,id))
+$('preset').add(new Option('Queda e retomada','recovery'))
 $('preset').add(new Option('Impacto físico','impulse'))
 for(const [id,label] of Object.entries(names))$('action').add(new Option(label,id))
 function edit(){ $('duration').value=bodyCatalog.actions[$('action').value].duration }
@@ -94,7 +95,7 @@ async function start(){
     if(row?.palm)parts.push('Distância à alça '+(row.palm.error*1000).toFixed(1)+' mm')
     if(state.object)parts.push(state.held?'Maleta na mão':'Maleta livre')
     if(physical){
-      const states={supported:'Apoiado',balancing:'Equilibrando',stepping:'Passo de recuperação',controlled:'Estável',falling:'Queda',resting:'Repouso'}
+      const states={supported:'Apoiado',balancing:'Equilibrando',stepping:'Passo de recuperação',controlled:'Estável',falling:'Queda',resting:'Repouso',rising:'Levantando'}
       parts.push(states[physical.state]??physical.state,physical.contacts+' contatos',
         'Erro '+(physical.gap*1000).toFixed(1)+' mm','Centro de massa '+physical.height.toFixed(2)+' m')
     }
@@ -119,6 +120,11 @@ async function start(){
     const next=previewRecipe(doc)
     if(next.impulse){
       next.articulation=stage.anatomy($('model').value,next.articulation)
+      if(next.stand&&!doc.articulation){
+        next.articulation.recovery={strength:1,seconds:8,slope:.8}
+        next.articulation.segments[1].joint.swing=[[-.45,.45],[-.4,.4]]
+      }
+      if(next.stand&&!next.articulation.recovery)throw Error('Configure a recuperação')
       doc={...doc,articulation:next.articulation}
     }
     spec=next

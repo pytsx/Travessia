@@ -16,6 +16,10 @@ export function validateBody(recipe, rig) {
   check(r?.version === 1 && bone(r.root) && bone(r.trunk),'version/rig')
   check(Array.isArray(r.segments) && r.segments.length>0 && r.segments.length<=24,'segments')
   check(valid(r.control,0,1) && valid(r.lod?.near,0,1000) && valid(r.lod.far,r.lod.near,10000),'control/lod')
+  if(r.recovery!==undefined){
+    const c=r.recovery
+    check(valid(c?.seconds,.5,12)&&valid(c.strength,0,1)&&valid(c.slope,.55,1),'recovery')
+  }
   const ids=new Set(), owners=new Set()
   for (const [i,s] of r.segments.entries()) {
     const path='segments['+i+']'
@@ -31,6 +35,11 @@ export function validateBody(recipe, rig) {
       check(ids.has(s.parent) && unit(j?.axis) && valid(j.min,-3.14,3.14) &&
         valid(j.max,j.min,3.14) && j.min<j.max && valid(j.torque,0,5000) &&
         valid(j.stiffness,0,5000) && valid(j.damping,0,500),path+'.joint')
+      if(j.swing!==undefined){
+        check(j.axis[0]===1 && j.axis[1]===0 && j.axis[2]===0 &&
+          Array.isArray(j.swing)&&j.swing.length===2&&j.swing.every(pair=>Array.isArray(pair)&&
+          pair.length===2&&valid(pair[0],-1.5,0)&&valid(pair[1],0,1.5)&&pair[0]<pair[1]),path+'.swing')
+      }
       const ancestor=rig.bones[r.segments.find(p=>p.id===s.parent).from]
       check(ancestor.getObjectByName(s.from)===rig.bones[s.from],path+'.hierarchy')
     }
@@ -50,6 +59,7 @@ export function validateBody(recipe, rig) {
       unit(s.pole) && unit(s.normal) && vector(s.point) && valid(s.radius,.003,.5) &&
       valid(s.plane,0,1.4) && valid(s.reach,.01,2) && valid(s.minBend,.005,2) &&
       valid(s.maxBend,s.minBend,3.1),'supports['+i+']')
+    check(!r.segments.find(p=>p.from===b).joint?.swing,'support hinge')
     tips.add(c)
   }
   check(Array.isArray(r.sockets) && r.sockets.length<=32 &&

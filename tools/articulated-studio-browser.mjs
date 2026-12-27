@@ -39,4 +39,23 @@ try {
   await page.click('#apply')
   assert.match(await page.textContent('#message'),/volume/)
   assert.deepEqual(await canvas.evaluate(el=>el.proof.articulation),frames.at(-1)[1])
+  await page.selectOption('#preset','recovery')
+  const recovery=[]
+  for(let i=0;i<110;i++){
+    const f=await canvas.evaluate(el=>{el.advanceBody(.1);return el.proof.articulation})
+    if(f.state===recovery.at(-1)?.state){
+      if(f.state==='rising'&&Math.abs(recovery.at(-1).t+.8-(i+1)/10)<.001)
+        await canvas.screenshot({path:dir+'/standing.jpg',quality:92,type:'jpeg'})
+      continue
+    }
+    recovery.push({t:(i+1)/10,...f})
+    console.log(recovery.at(-1))
+    await canvas.screenshot({path:dir+'/rise-'+recovery.length+'.jpg',quality:90,type:'jpeg'})
+    if(f.state==='supported'&&i>10)break
+  }
+  await writeFile(dir+'/rise.json',JSON.stringify(recovery,null,2))
+  assert.ok(recovery.some(f=>f.state==='resting'))
+  assert.ok(recovery.some(f=>f.state==='rising'))
+  assert.equal(recovery.at(-1).state,'supported')
+  assert.deepEqual(errors,[])
 } finally {await browser.close()}

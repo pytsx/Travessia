@@ -3,6 +3,7 @@ import { Quaternion, Vector3 } from 'three'
 import { clamp } from '../physics.js'
 import { validateBody } from './recipe.js'
 import { segmentFrame, supportBase } from './support.js'
+import { sphericalDrives, driveAxis } from './motors.js'
 import { surfaceQueries } from './surface.js'
 
 const V=()=>new Vector3(), Q=()=>new Quaternion()
@@ -101,19 +102,97 @@ export function bodyPool(world, capacity, ready) {
         if(hinge.lengthSq()>1e-6)p.axis.copy(hinge.normalize().applyQuaternion(inv))
       }
       p.anchor=V().subVectors(a,parent.center).applyQuaternion(inv)
-      const descriptor=R.JointData.revolute(p.anchor,p.local,p.axis)
+      const descriptor=j.swing?R.JointData.spherical(p.anchor,p.local):R.JointData.revolute(p.anchor,p.local,p.axis)
       p.joint=world.createImpulseJoint(descriptor,parent.body,body,true)
       p.joint.setContactsEnabled(false)
-      p.joint.setLimits(j.min-p.rest,j.max-p.rest)
-      p.joint.configureMotorModel(R.MotorModel.ForceBased)
+      if(j.swing)p.axes=sphericalDrives(world,p.joint,j)
+      else {
+        p.joint.setLimits(j.min-p.rest,j.max-p.rest)
+        p.joint.configureMotorModel(R.MotorModel.ForceBased)
+        p.min=j.min-p.rest
+        p.max=j.max-p.rest
+        p.configureMotor=(...args)=>p.joint.configureMotor(...args)
+      }
+      p.effort=0
       p.target=0
     }
-    let boosted=false
+    let rising=0, floorY=0, height=0, boosted=false
+    function clearance(){
+      const h=surfaces.sample(frame.center,2*scale,.15*scale)
+      if(!h || h.normal.y<r.recovery.slope)return false
+      floorY=h.point.y
+      const target=frame.center.clone().setY(floorY+height)
+      const radius=parts[0].s.radius*scale
+      // A free final pose alone does not imply room for the trunk to rise.
+      const start=frame.center.clone().setY(Math.max(frame.center.y,floorY+radius+.012))
+      const sweep=target.clone().sub(start)
+      if(sweep.y>0 && world.castShape(start,basis,sweep,new R.Ball(radius),0,1,true,
+        R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,undefined,undefined,
+        c=>members.get(c.handle)?.owner!==parts && c.handle!==h.handle))return false
+      // Test the actual upright shapes with their bind rotations.
+      // Support patches are allowed to touch their own terrain.
+      for(const p of parts){
+        const at=p.center.clone().sub(parts[0].center).add(target)
+        const rotation=p.collider.rotationWrtParent()
+        const hit=world.intersectionWithShape(at,rotation?basis.clone().multiply(rotation):basis,p.collider.shape,
+          R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,undefined,undefined,
+          c=>members.get(c.handle)?.owner!==parts && !(p.pad&&c.handle===h.handle))
+        if(hit)return false
+      }
+      return true
+    }
+    function recover(allowed){
+      check()
+      if(allowed===false && state==='rising'){state='falling';stable=0}
+      if(allowed!==true||state!=='resting'||!r.recovery?.strength||!r.control||!frame.contacts.length)return false
+      if(!clearance())return false
+      stable=missed=phase=rising=0
+      state='rising'
+      for(const p of parts){
+        p.body.wakeUp()
+        if(!p.parent)continue
+        const local=relative(rotation(p.parent.body),rotation(p.body))
+        for(const m of p.axes??[p]){
+          m.start=twist(local,m.axis)
+          m.target=0
+        }
+      }
+      return true
+    }
+    function motorGoal(m){
+      if(state!=='rising')return m.target
+      const t=Math.min(1,rising*world.timestep/Math.min(.7,r.recovery.seconds*.4))
+      return m.start+(m.target-m.start)*t*t*(3-2*t)
+    }
+    function assist(){
+      const root=parts[0].body, c=r.recovery
+      rising++
+      if(rising*world.timestep>c.seconds || (rising%12===0&&!clearance()) || missed>24){
+        state='falling'
+        stable=0
+        return
+      }
+      if(!frame.contacts.length)return
+      const t=world.timestep, mass=frame.mass, g=Math.abs(world.gravity.y)
+      const power=c.strength*r.control*Math.min(1,rising*t*3)
+      const error=basis.clone().multiply(rotation(root).invert())
+      const axis=V().set(error.x,error.y,error.z)
+      const angle=2*Math.atan2(axis.length(),Math.abs(error.w))
+      const limit=Math.min(parts.reduce((n,p)=>n+(p.s.joint?.torque??0),0),mass*g*height*1.8)
+      const torque=axis.normalize().multiplyScalar((error.w<0?-1:1)*angle*mass*height*32)
+        .addScaledVector(root.angvel(),-mass*height*4).clampLength(0,limit)
+      root.applyTorqueImpulse(torque.multiplyScalar(power*t),true)
+      const lift=clamp((floorY+height-root.translation().y)*4-frame.velocity.y*.55,0,1.2)
+      const push=V().copy(frame.velocity).setY(0).multiplyScalar(-3).clampLength(0,g*.35)
+      push.y=lift*g
+      root.applyImpulse(push.multiplyScalar(power*mass*t),true)
+    }
     function drive() {
       // Only the contact island negotiating a transfer needs extra iterations.
       const high=state==='stepping'||state==='balancing'
       if(high!==boosted){parts[0].body.setAdditionalSolverIterations(high?20:6);boosted=high}
       if(state==='resting'&&parts.every(p=>p.body.isSleeping()))return
+      if(state==='rising')assist()
       // Stance controller. Bound the requested ground moment by the
       // loaded footprint and the declared actuator budget. Only grounded
       // pads can contribute, and no stabilisation acts in free fall.
@@ -134,16 +213,27 @@ export function bodyPool(world, capacity, ready) {
       for(const p of parts)if(p.joint) {
         const j=p.s.joint
         if(state==='falling'||state==='resting'||!r.control) {
-          if(!p.passive)p.joint.configureMotor(0,0,0,0)
+          if(!p.passive){
+            if(p.axes)for(const m of p.axes)m.configureMotor(0,0,0,0)
+            else p.joint.configureMotor(0,0,0,0)
+          }
+          p.effort=0
           p.passive=true
           continue
         }
         p.passive=false
         const parent=rotation(p.parent.body)
+        if(p.axes){
+          const local=relative(parent,rotation(p.body))
+          const omega=V().copy(p.body.angvel()).sub(p.parent.body.angvel()).applyQuaternion(parent)
+          p.effort=0
+          for(const m of p.axes)p.effort+=driveAxis(m,j,motorGoal(m),twist(local,m.axis),omega.dot(m.axis),r.control,j.torque/3)
+          continue
+        }
         const axis=p.axis.clone().applyQuaternion(parent)
         const speed=V().copy(p.body.angvel()).sub(p.parent.body.angvel()).dot(axis)
         const angle=twist(relative(parent,rotation(p.body)),p.axis)
-        let target=p.target
+        let target=motorGoal(p)
         if(step) {
           const swing=Math.sin(Math.PI*phase/18)
           if(p===step.hip)target+=step.stride*swing
@@ -152,14 +242,12 @@ export function bodyPool(world, capacity, ready) {
         target=clamp(target,j.min-p.rest,j.max-p.rest)
         // No setMotorMaxForce in JS 0.19.3. Bound the requested PD effort
         // by scaling both gains; this is not a hard solver torque ceiling.
-        const demand=Math.abs((target-angle)*j.stiffness-speed*j.damping)
-        const gain=r.control*Math.min(1,j.torque/Math.max(1e-6,demand))
-        p.joint.configureMotor(target,0,j.stiffness*gain,j.damping*gain)
+        p.effort=driveAxis(p,j,target,angle,speed,r.control,j.torque)
       }
     }
     function intent(source) {
       check()
-      if(state==='falling'||state==='resting')return false
+      if(state==='falling'||state==='resting'||state==='rising')return false
       source.root.updateWorldMatrix(true,true)
       const targets=[]
       for(const p of parts)if(p.joint) {
@@ -168,7 +256,8 @@ export function bodyPool(world, capacity, ready) {
         if(r.supports.some(s=>s.bones.includes(p.s.from)))continue
         const target=b=>source.bones[b.s.from].getWorldQuaternion(Q()).multiply(b.bind.clone().invert())
         const q=relative(target(p.parent),target(p))
-        targets.push([p,twist(q,p.axis)])
+        if(p.axes)for(const m of p.axes)targets.push([m,twist(q,m.axis)])
+        else targets.push([p,twist(q,p.axis)])
       }
       if(targets.some(([,v])=>!Number.isFinite(v)))throw RangeError('Invalid motor intent')
       for(const [p,v] of targets)p.target=v
@@ -203,8 +292,11 @@ export function bodyPool(world, capacity, ready) {
         if(p.joint){
           const parent=rotation(p.parent.body)
           const anchor=p.anchor.clone().applyQuaternion(parent).add(p.parent.body.translation())
-          const angle=p.rest+twist(relative(parent,q),p.axis)
-          joints.push({id:p.s.id,angle,error:anchor.distanceTo(start)})
+          const local=relative(parent,q)
+          const angle=p.rest+twist(local,p.axis)
+          joints.push({id:p.s.id,angle,error:anchor.distanceTo(start),point:start,
+            min:p.s.joint.min,max:p.s.joint.max,effort:p.effort,
+            axes:p.axes?.map(m=>({angle:twist(local,m.axis),min:m.min,max:m.max,target:m.target}))})
           gap=Math.max(gap,anchor.distanceTo(start))
         } else bone.position.copy(bone.parent.worldToLocal(start.clone()))
         // Keep lengths from the asset. Report any native anchor drift.
@@ -245,7 +337,11 @@ export function bodyPool(world, capacity, ready) {
       const tilt=up.angleTo(up.clone().applyQuaternion(inv).applyQuaternion(rotation(parts[0].body)))
       const grounded=feet.length>0
       missed=grounded?0:missed+1
-      if(state!=='falling'&&state!=='resting') {
+      if(state==='rising'){
+        const balanced=grounded && margin>=-.02*scale && tilt<.18 && velocity.length()<.16 && spin<2.5
+        stable=balanced?stable+1:0
+        if(stable>=12)state='controlled'
+      } else if(state!=='falling'&&state!=='resting') {
         if(tilt>1 || missed>24 || (margin!=null && margin<-.55*scale)) {
           state='falling';step=null
         } else if(step) {
@@ -281,10 +377,15 @@ export function bodyPool(world, capacity, ready) {
     const api={drive,finish,release,impact,intent,get frame(){return frame}}
     try {
       for(const s of r.segments)build(s)
+      if(r.recovery){
+        const soles=parts.filter(p=>p.pad).map(p=>p.center.y-p.s.radius*scale)
+        height=parts[0].center.y-Math.min(...soles)
+        if(!soles.length || height<.05)throw RangeError('Missing recovery stance')
+      }
       for(const [a,b] of r.ignore){byId.get(a).exclude.add(b);byId.get(b).exclude.add(a)}
       leases.add(api)
       rigs.add(rig)
-      return {impact,intent,get frame(){return frame},dispose:release,
+      return {impact,intent,recover,get frame(){return frame},dispose:release,
         handoff(){
           check()
           if(state!=='controlled')return false
