@@ -69,6 +69,7 @@ export async function laboratory(published) {
   function leavePlayer() {
     transition?.dispose();transition=undefined
     $('player-transition').hidden=true
+    delete $('player-transition').dataset.state
     player.exit()
     view.endPlayer()
     $('tools').hidden = false
