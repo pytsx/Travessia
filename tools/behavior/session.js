@@ -11,7 +11,7 @@ export const defaults = [patrol, avoid]
 export const wall = { id: 'wall', x: -1.85, z: -1.1, halfX: 0.32, halfZ: 1.17, bottom: 0, top: 1.18 }
 export const bell = { x: -0.2, y: 0.52, z: -1.3 }
 const field = { height: () => 0 }
-export async function session(recipes = defaults, { automatic = true, receive = true } = {}) {
+export async function session(recipes = defaults, { automatic = true, receive = true, onTick } = {}) {
   recipes.forEach(compileBehavior)
   await prepareCharacters()
   const mesh = await createNavigationMesh({
@@ -121,6 +121,7 @@ export async function session(recipes = defaults, { automatic = true, receive = 
             if (a.trail.length > 62) a.trail.shift()
           }
         }
+        onTick?.(agents)
       },
       dispose() {
         for (const a of agents) {

@@ -29,7 +29,11 @@ export function behaviorActions({ actor, visit, runtime, resolve, nextEdge, canI
   }
   function interrupt(request) {
     if (!handle) return true
-    if (canInterrupt?.(request, handle.inspect()) !== true) return false
+    const current = handle.inspect()
+    if (current.state === 'recovering') return 'recovering'
+    if (canInterrupt?.(request, current) !== true) return false
+    handle.cancel('transition')
+    if (handle.inspect().state === 'recovering') return 'recovering'
     release()
     return true
   }
@@ -50,6 +54,10 @@ export function behaviorActions({ actor, visit, runtime, resolve, nextEdge, canI
       if (!binding || binding.input.actor !== actor) return 'rejected'
       const { plan, input, facts, occupied } = binding
       handle = runtime.start(plan, input, { facts, occupied, edge: nextEdge() })
+    } else if (handle?.inspect().state === 'recovering') {
+      // The composer alone advances the release curve. A cancelled action
+      // cannot rebind a plan or send a marker during this interval.
+      handle.tick()
     } else if (handle) {
       const binding = resolve(intent)
       if (!binding || binding.input.actor !== actor) {
@@ -60,11 +68,12 @@ export function behaviorActions({ actor, visit, runtime, resolve, nextEdge, canI
     }
     if (!handle) return 'rejected'
     const { state, reason } = handle.inspect()
+    if (state === 'recovering') return 'running'
     if (['denied', 'unavailable', 'resource'].includes(reason)) {
       release()
       return 'rejected'
     }
-    if (state === 'running' || state === 'recovering' || state === 'paused') return 'running'
+    if (state === 'running' || state === 'paused') return 'running'
     release()
     return state === 'finished' ? 'completed' : 'cancelled'
   }

@@ -36,7 +36,7 @@ const recipe = {
     },
   ],
 }
-function fixture(accepted) {
+function fixture(accepted, release = 0) {
   const attributes = attributeSession(
     {
       version: 1,
@@ -90,7 +90,7 @@ function fixture(accepted) {
       seed: 7,
       inputs: { actor: 'actor' },
       facts: { open: 'flag' },
-      policy: { concurrency: 'deny', suspend: 'pause', release: 0 },
+      policy: { concurrency: 'deny', suspend: 'pause', release },
       phases: [{ id: 'ready', ticks: 12 }],
       tracks: [
         {
@@ -135,6 +135,12 @@ function fixture(accepted) {
       if (i.kind === 'request') b.feedback(i, actions.apply(i))
       return b.inspect()
     },
+    rebase() {
+      const prior = b.inspect().intent
+      b.rebase(10, -2)
+      assert.equal(b.feedback(prior, 'completed'), false)
+    },
+    leases: () => leases,
     allow() {
       allow = true
     },
@@ -164,4 +170,39 @@ test('committed action can be interrupted only with permission', () => {
   f.allow()
   assert.equal(f.step(false).state, 'idle')
   f.end(0)
+})
+
+test('rebase invalidates the old proposal but keeps the interruption gate', () => {
+  const f = fixture(true)
+  f.step()
+  f.rebase()
+  assert.equal(f.step(false).state, 'warn')
+  assert.equal(f.leases(), 1)
+  f.allow()
+  assert.equal(f.step(false).state, 'idle')
+  f.end(0)
+})
+test('authorized interruption preserves authored compositor release without firing markers', () => {
+  const f = fixture(true, 3)
+  f.step()
+  f.allow()
+  assert.equal(f.step(false).state, 'warn')
+  assert.equal(f.leases(), 1)
+  f.step(false)
+  assert.equal(f.step(false).status, 'cancelled')
+  assert.equal(f.leases(), 0)
+  assert.equal(f.step(false).state, 'idle')
+  f.end(0)
+})
+test('authority refusal finishes the authored release and rejects exactly once', () => {
+  const f = fixture(false, 3)
+  f.step()
+  f.step()
+  assert.equal(f.step().status, 'running')
+  assert.equal(f.leases(), 1)
+  f.step()
+  f.step()
+  assert.equal(f.step().status, 'rejected')
+  assert.equal(f.leases(), 0)
+  f.end(1)
 })

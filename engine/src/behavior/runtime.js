@@ -266,13 +266,11 @@ export function createBehavior(document, { actor, visit, home, seed = 0, checkpo
         )
         if (e) {
           const from = s.state
-          if (
-            s.status === 'running' &&
-            latest &&
-            interrupt &&
-            interrupt({ ...latest, by: e.id, priority: e.priority }) !== true
-          )
-            log('interrupt-denied')
+          const permission =
+            s.status === 'running' && latest && interrupt
+              ? interrupt({ ...latest, by: e.id, priority: e.priority })
+              : true
+          if (permission !== true) log(permission === 'recovering' ? 'recovering' : 'interrupt-denied')
           else {
             if (s.status === 'running' && s.tick > 1) settle('cancelled', 'transition')
             Object.assign(s, {
@@ -374,7 +372,15 @@ export function createBehavior(document, { actor, visit, home, seed = 0, checkpo
         p.z += dz
       }
       brain.translate(dx, dz)
-      latest = null
+      // Invalidate feedback in the old coordinates, retaining the current
+      // reservation for the next transition's interruption check.
+      if (latest) {
+        const p = latest.goal
+        latest = Object.freeze({
+          ...latest,
+          goal: p ? Object.freeze({ x: p.x + dx, z: p.z + dz }) : null,
+        })
+      }
     },
     checkpoint() {
       available()

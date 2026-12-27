@@ -1,17 +1,30 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { session, bell } from '../tools/behavior/session.js'
-async function trace(hz, receive) {
-  const s = await session(undefined, { receive }),
-    track = []
+import explore from '../tools/behavior/explore.json' with { type: 'json' }
+import escort from '../tools/behavior/escort.json' with { type: 'json' }
+async function trace(hz, receive, recipes) {
+  const track = []
+  const s = await session(recipes, {
+    receive,
+    onTick(agents) {
+      track.push(
+        agents.map((a) => [
+          a.body.x,
+          a.body.z,
+          a.yaw,
+          a.intent.state,
+          a.intent.mode,
+          a.state.cycles,
+          a.intent.kind,
+          a.result.reason,
+        ]),
+      )
+    },
+  })
   try {
-    for (let f = 1; f <= hz * 11; f++) {
-      s.world.step(1 / hz)
-      if (f % hz === 0)
-        track.push(
-          s.agents.map((a) => [a.body.x, a.body.z, a.yaw, a.intent.state, a.intent.mode, a.state.cycles]),
-        )
-    }
+    for (let f = 1; f <= hz * 11; f++) s.world.step(1 / hz)
+    assert.equal(track.length, 660)
     assert.equal(s.world.ticks, 660)
     assert.equal(s.struck, 72)
     return {
@@ -34,13 +47,21 @@ test('same native interaction in A/B, Detour, KCC, real rigs and fixed clock at 
       ['alert', 'escape', 'watch', 'home', 'rest'],
     ],
   )
-  const [dog, fox] = after.track[4]
+  const [dog, fox] = after.track[299]
   assert.ok(Math.hypot(dog[0] - bell.x, dog[1] - bell.z) < 0.24)
   assert.ok(fox[0] > 3.5)
   assert.ok(
     after.stats.detours >= 2 && after.stats.rays > 0 && after.stats.rays < 40 && after.stats.fallbacks === 0,
   )
   for (const hz of [30, 144]) assert.deepEqual(await trace(hz, true), after)
+})
+
+test('switching only the two JSON recipes replaces patrol and flight with exploration and escort', async () => {
+  const pair = [explore, escort]
+  const c = await trace(60, true, pair)
+  assert.ok(c.track.some(([a]) => a[6] === 'explore' && a[7] === 'moving'))
+  assert.ok(c.track.some(([, b]) => b[6] === 'escort' && b[7] === 'moving'))
+  for (const hz of [30, 144]) assert.deepEqual(await trace(hz, true, pair), c)
 })
 
 import { ActorPool } from '@travessia/engine'

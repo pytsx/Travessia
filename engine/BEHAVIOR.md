@@ -109,8 +109,9 @@ if(i) {
    por ator, passe seu interrupt a createBehavior. resolve escolhe plano,
    input, facts e occupied confiáveis, nextEdge vem da sessão do compositor
    e canInterrupt autoriza a troca. Chame apply uma vez por tick ativo,
-   repasse o resultado ao feedback da intenção corrente. O compositor
-   retém os canais e o host revalida cada marker. A operação pode usar
+   repasse o resultado ao feedback da intenção corrente. Quando há uma saída com duração positiva, a reserva
+   continua durante recovering e o resultado é entregue ao terminar a curva.
+   O compositor retém os canais e o host revalida cada marker. A operação pode usar
    attributePort, jamais credenciais ou valores vindos da receita.
    committed suspende propostas em favor do host. Uma ação encerrada não
    redispara até uma nova entrada no estado. inspect mostra decisão,
@@ -146,8 +147,12 @@ commit revalidado de worldInteractions à audição. avoid.json liga a
 visão da raposa à fuga. Mesmo palco, sino e seed 205. A desliga somente a
 entrega do som e B ativa. O sinal é semântico, a página não toca áudio.
 Em 660 ticks, A fez 5 buscas e B fez 6, duas com desvio. B fez 9 raios
-visuais. Rota e ciclos dos rigs coincidiram nos 11 pontos de segundo
-inteiro testados a 30/60/144 Hz. Renderização fora da decisão.
+visuais. Rota, decisão e ciclos dos rigs coincidiram em cada um dos 660 ticks
+a 30/60/144 Hz. Para mudar a dinâmica usando apenas o editor de JSON,
+mantenha o modo B, carregue explore.json no cão e escort.json na raposa.
+O primeiro explora a região, ouve o sino e investiga. A segunda observa
+e acompanha. O custo aumenta com o alvo em movimento, com 14 buscas e
+166 raios na mesma janela. A visualização não alimenta a decisão.
 
 Amostra Node 24 local, 660 ticks, primeiros 60 fora dos percentis,
 mediana de três execuções por célula. Comparação de #133 + agentIntent
@@ -196,3 +201,8 @@ abaixo não dependem de instrumentação e não alteram o formato de save.
   iluminação de estúdio fixa para ler a pose. Câmera de teste idêntica
   nos três casos. A e B devem coincidir no osso Head. C deve diferir no
   pico e voltar ao estado companion. Não é uma captura da campanha inteira.
+* Para comparar os dois percursos em primeira pessoa no Titanic, rode
+  node tools/behavior/swimmers-proof.mjs com CHROME_BIN. A captura usa
+  Voyage e Sea lado a lado com comandos iguais. Verifique os 44 quadros
+  de dist/boat-check e titanic.json. Cada quadro representa três ticks,
+  para reprodução em câmera lenta com ffmpeg -framerate 20/3.
