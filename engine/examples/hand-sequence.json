@@ -103,7 +103,15 @@
       "curve": "smooth",
       "speed": 1,
       "fadeIn": 0.35,
-      "fadeOut": 0.35
+      "fadeOut": 0.35,
+      "mask": [
+        "index",
+        "middle-1",
+        "middle-2",
+        "ring",
+        "pinky",
+        "thumb"
+      ]
     },
     {
       "id": "afastar",
@@ -117,6 +125,19 @@
       "speed": 1,
       "fadeIn": 0.5,
       "fadeOut": 0.6
+    },
+    {
+      "id": "repouso",
+      "gesture": "relaxed-l",
+      "hand": "both",
+      "start": 0,
+      "duration": 9,
+      "priority": -2,
+      "intensity": 1,
+      "curve": "smooth",
+      "speed": 1,
+      "fadeIn": 0,
+      "fadeOut": 0
     }
   ],
   "markers": [

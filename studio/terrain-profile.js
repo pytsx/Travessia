@@ -34,9 +34,9 @@ export function validateTerrainProfile(profile){
   for(const p of paths)check(object(p,['from','to','width'])&&vector(p.from,2,-half,half)&&vector(p.to,2,-half,half)&&number(p.width,.25,Math.min(32,half))&&Math.hypot(p.to[0]-p.from[0],p.to[1]-p.from[1])>=.25,'path')
  }
  if(valley!==undefined){
-  check(object(valley,['variant','amplitude','radius','frozen','grade','ridges','crossingOffset','pathEnd','start','end']),'valley fields')
-  const {variant=0,amplitude,radius,frozen=false,grade=0,ridges='none',crossingOffset=17,pathEnd=43,start=42,end=-43}=valley
-  check(integer(variant,0,255)&&number(amplitude,0,32)&&number(radius,.5,12)&&typeof frozen==='boolean'&&number(grade,0,.3)&&['none','rings','waves','radial'].includes(ridges),'valley shape')
+  check(object(valley,['variant','amplitude','radius','frozen','grade','ridges','ridgeRoundness','crossingOffset','pathEnd','start','end']),'valley fields')
+  const {variant=0,amplitude,radius,frozen=false,grade=0,ridges='none',ridgeRoundness=0,crossingOffset=17,pathEnd=43,start=42,end=-43}=valley
+  check(integer(variant,0,255)&&number(amplitude,0,32)&&number(radius,.5,12)&&typeof frozen==='boolean'&&number(grade,0,.3)&&number(ridgeRoundness,0,.25)&&['none','rings','waves','radial'].includes(ridges),'valley shape')
   // Crossing centre is offset + bounded native noise, with an eight metre
   // semi-span. Its entry/exit and path taper must lie within playable area.
   check(number(crossingOffset,-half,half)&&Math.abs(crossingOffset)+13<=half&&number(pathEnd,1,half)&&number(start,-half,half)&&number(end,-half,half)&&start>end&&start>=crossingOffset+13&&end<=crossingOffset-13,'valley playable crossing')

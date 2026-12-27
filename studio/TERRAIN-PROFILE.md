@@ -43,7 +43,7 @@ mesmo generator incremental, e `terrainProfileBounds` informa as dimensões.
   próprios. Não aceitar código/sampler arbitrário, estruturas, vegetação,
   distrito, narrativa ou scripts nesse campo; são outros contratos.
 - Variante `valley` usa o próprio `riverValleySteps`, com `variant`,
-  `amplitude`, `radius`, `frozen`, `grade`, `ridges`, `crossingOffset`,
+  `amplitude`, `radius`, `frozen`, `grade`, `ridges`, `ridgeRoundness` (opcional, 0–0,25; ausência preserva a crista legada), `crossingOffset`,
   `pathEnd`, `start` e `end`; `water` exige até quatro componentes de ondas,
   sharpness e corrente delimitadas. Não combinar relief com valley, pois
   a engine substitui o sample de camadas no vale. Sem valley, água rasa

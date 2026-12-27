@@ -86,6 +86,29 @@ for (const model of ['man','woman']) {
   })
 }
 
+function fingerRegions(faces,points) {
+  const fingers=['index','middle','ring','pinky','thumb']
+  const regions=fingers.map(name=>faces.filter(face=>
+    face.every(i=>points[i].joint.startsWith(name))))
+  return (ps,label)=>{
+    const sets=regions.map(region=>{
+      const tris=region.map(face=>face.map(k=>ps[k]))
+      const box=new Box3().setFromPoints(tris.flat())
+      return {box,tris:tris.map(tri=>({tri,box:new Box3().setFromPoints(tri)}))}
+    })
+    for(let j=0;j<sets.length;j++)for(let k=0;k<j;k++){
+      if(!sets[j].box.intersectsBox(sets[k].box))continue
+      for(const a of sets[j].tris){
+        if(!a.box.intersectsBox(sets[k].box))continue
+        for(const b of sets[k].tris)if(a.box.intersectsBox(b.box)){
+          assert.ok(!pierces(a.tri,b.tri)&&!pierces(b.tri,a.tri),
+            [label,fingers[j],fingers[k]].join(' '))
+        }
+      }
+    }
+  }
+}
+
 // Include Studio's explicit rest/support tracks when evaluating a mask.
 // With arbitrary underlying mixer poses the host owns all unmasked digits.
 test('native Studio poses keep separate fingers clear within each hand',async()=>{
@@ -95,10 +118,7 @@ test('native Studio poses keep separate fingers clear within each hand',async()=
     const {reset,bones,view,vertices,faces,clips}=nativeHands(model)
     const catalog=createNativeHandCatalog(model)
     for(const side of ['l','r']){
-      const points=vertices(side)
-      const fingers=['index','middle','ring','pinky','thumb']
-      const regions=fingers.map(name=>faces[side].filter(face=>
-        face.every(i=>points[i].joint.startsWith(name))))
+      const check=fingerRegions(faces[side],vertices(side))
       for(const [primary,gesture] of Object.entries(catalog.gestures)){
         if(!gesture.hands.includes(side))continue
         const {config}=score({...initial,model,primary,duration:1})
@@ -108,22 +128,32 @@ test('native Studio poses keep separate fingers clear within each hand',async()=
           reset()
           plan.sample(i/steps)
           const ps=vertices(side)
-          const sets=regions.map(region=>{
-            const tris=region.map(face=>face.map(k=>ps[k]))
-            const box=new Box3().setFromPoints(tris.flat())
-            return {box,tris:tris.map(tri=>({tri,box:new Box3().setFromPoints(tri)}))}
-          })
-          for(let j=0;j<sets.length;j++)for(let k=0;k<j;k++){
-            if(!sets[j].box.intersectsBox(sets[k].box))continue
-            for(const a of sets[j].tris){
-              if(!a.box.intersectsBox(sets[k].box))continue
-              for(const b of sets[k].tris)if(a.box.intersectsBox(b.box)){
-                assert.ok(!pierces(a.tri,b.tri)&&!pierces(b.tri,a.tri),
-                  [model,primary,side,i,fingers[j],fingers[k]].join(' '))
-              }
-            }
-          }
+          check(ps,[model,primary,side,i].join(' '))
         }
+      }
+    }
+    view.dispose()
+  }
+})
+
+test('authored score • both mesh surfaces remain separated across cuts, fades and index overlay',async()=>{
+  const {compileHandSequence}=await import('@travessia/engine/hand-poses')
+  const {default:example}=await import('../engine/examples/hand-sequence.json',{with:{type:'json'}})
+  for(const model of ['man','woman']){
+    const {reset,bones,view,vertices,faces,clips}=nativeHands(model)
+    const plan=compileHandSequence({...example,model})
+    const body=plan.bind(bones,clips), arms=plan.bind(view.bones,clips)
+    const left=fingerRegions(faces.l,vertices('l')),right=fingerRegions(faces.r,vertices('r'))
+    for(let i=0;i<=plan.duration*60;i++){
+      reset()
+      body.sample(i/60)
+      arms.sample(i/60)
+      for(const fp of [false,true]){
+        const label=[model,fp,i].join(' ')
+        const l=vertices('l',fp),r=vertices('r',fp)
+        verifySurfaces(faces,l,r,label)
+        left(l,label+' left')
+        right(r,label+' right')
       }
     }
     view.dispose()

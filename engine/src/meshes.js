@@ -80,28 +80,58 @@ export function instance(root) {
     root.add(batch)
   }
 }
+// A scene-private borrowed material can own multiple maps via a pool. Generic
+// disposal must not free any of those maps separately from the lease.
+const sceneLeases = new WeakMap()
+export function ownSceneLease(root, resources, release) {
+  if (!root?.isScene || typeof release !== 'function') throw TypeError('Invalid scene lease')
+  const owned = new Set(resources)
+  if (!owned.size || [...owned].some(r => typeof r?.dispose !== 'function'))
+    throw TypeError('Invalid scene resources')
+  let leases = sceneLeases.get(root)
+  if (!leases) sceneLeases.set(root, leases = [])
+  if (leases.some(lease => [...owned].some(r => lease.owned.has(r))))
+    throw Error('Duplicate scene resource lease')
+  leases.push({ owned, release, closed:false })
+}
 export function* disposeSteps(root, shared = new Set(), batch=32, released=new Set()) {
   if(!Number.isInteger(batch)||batch<1)throw new RangeError('Invalid disposal batch')
-  daylightFor(root)?.dispose()
-  const free = new Set(), stack=[root]
-  while(stack.length){
-    for(let i=0;i<batch&&stack.length;i++){
-      const o=stack.pop();for(let j=o.children.length-1;j>=0;j--)stack.push(o.children[j])
-      if (o.isInstancedMesh) free.add(o)
-      if (o.isSkinnedMesh) free.add(o.skeleton)
-      if (o.customDepthMaterial) free.add(o.customDepthMaterial)
-      if (o.geometry && !o.isSprite) free.add(o.geometry)
-      if (o.material)
-        for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
-          free.add(mat)
-          if (mat.map && !shared.has(mat.map)) free.add(mat.map)
-        }
-      if (o.shadow) free.add(o.shadow)
+  const leases = sceneLeases.get(root) ?? []
+  const owned = new Set(leases.flatMap(lease => [...lease.owned]))
+  // A lease is explicitly exclusive to this scene; moving its material to a
+  // surviving scene requires a different ownership contract.
+  for (const resource of owned)
+    if (shared.has(resource)) throw Error('Scene-private lease retained elsewhere')
+  try {
+    daylightFor(root)?.dispose()
+    const free = new Set(), stack=[root]
+    while(stack.length){
+      for(let i=0;i<batch&&stack.length;i++){
+        const o=stack.pop();for(let j=o.children.length-1;j>=0;j--)stack.push(o.children[j])
+        if (o.isInstancedMesh) free.add(o)
+        if (o.isSkinnedMesh) free.add(o.skeleton)
+        if (o.customDepthMaterial) free.add(o.customDepthMaterial)
+        if (o.geometry && !o.isSprite) free.add(o.geometry)
+        if (o.material)
+          for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
+            free.add(mat)
+            if (mat.map && !shared.has(mat.map)) free.add(mat.map)
+          }
+        if (o.shadow) free.add(o.shadow)
+      }
+      yield
     }
-    yield
+    let count=0
+    for (const r of free) if (!owned.has(r)&&!shared.has(r)&&!released.has(r)) {released.add(r);r.dispose();if(++count%batch===0)yield}
+  } finally {
+    // Incremental teardown may be interrupted after the old scene is retired.
+    // Close every lease exactly once, including on generator.return().
+    for (const lease of leases) if (!lease.closed) {
+      lease.closed = true
+      lease.release()
+      for (const resource of lease.owned) released.add(resource)
+    }
   }
-  let count=0
-  for (const r of free) if (!shared.has(r)&&!released.has(r)) {released.add(r);r.dispose();if(++count%batch===0)yield}
 }
 export function dispose(root, shared = new Set()) {
   for(const _ of disposeSteps(root,shared)){}
