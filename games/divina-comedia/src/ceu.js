@@ -1,17 +1,19 @@
 import { atmosphereDome, sectors, registerAtmosphereHorizon } from '@travessia/engine/graphics'
 import { noise } from './relevo.js'
-import { divinaCloudProfile } from './cloud-profile.js'
+import { divinaCloudProfile,shownDivinaCloudProfile,divinaStormAppearance } from './cloud-profile.js'
 import * as T from '@travessia/engine/three'
 import { random } from './mundo.js'
 
 export function skyDome(scene, tex, game, zenith, fog) {
   const id = game.region.sky
+  const proof=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('cloudProfile'):null
   const pick = (colors) => colors[id]
   const sky = atmosphereDome(scene, {
     clouds: tex,
     // The game authors this profile; only the native test build may request
     // the previous profile for a controlled A/B. Production always uses it.
-    cloudProfile:typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('cloudProfile')==='legacy'?undefined:divinaCloudProfile,
+    cloudProfile:proof==='legacy'?undefined:proof==='shown'?shownDivinaCloudProfile:divinaCloudProfile,
+    stormAppearance:proof==='legacy'||proof==='shown'?undefined:proof==='palette'?{...divinaStormAppearance,fogDensity:1,ambientLight:1}:divinaStormAppearance,
     pole: zenith,
     horizon: pick([0x426679, 0xf57737, 0xffc69a, 0xffdfb3]),
     glow: pick([0xa5dfff, 0xff6a26, 0xffcf85, 0xffe4aa]),

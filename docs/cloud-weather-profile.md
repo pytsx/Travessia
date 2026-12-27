@@ -49,3 +49,45 @@ storm 51/143542, fog 88/257892. Zero GL errors or network requests. The
 initial test artifact enabled the profile via an opt-in query; the final
 candidate makes that exact profile default, preserving a test-only legacy
 comparison query.
+
+## Revised rain and storm direction (native comparison pending)
+
+The user requested the previously shown storm sky for ordinary rain, and a
+darker, slightly less foggy severe storm. Rain reuses the shown storm's
+coverage/density-bias/formation scale and explicit optical sky overcast 1.
+Optical sky overcast is separate from physical climate: rain's native fog
+density/color, lights, water, rain drops and hazard intensities are unchanged.
+The optional override must be provided for all four endpoints or none.
+
+The generic optional `stormAppearance` provides four bounded multipliers
+`skyLight`, `fogLight`, `fogDensity`, `ambientLight` (unit values neutral).
+They respond continuously to the native storm intensity, not a mode flag.
+The candidate Divina configuration is .55/.46/.82/.72. The previous storm
+fully mixed fog to a light daytime haze and used 2.5× base optical density;
+it also increased hemisphere ambient to 1.19×. The revision darkens the
+actual fog color and sky palette before the additive lightning contributions,
+uses 18% lower storm optical density, and attenuates only non-flash ambient.
+Direct sun, local effects, physical rain, water motion and weather state
+are unchanged. Clear and fog settled appearances remain exact, rather than
+globally grading the screen.
+
+The native harness compares `?cloudProfile=shown` (previous shown profile),
+`?cloudProfile=palette` (only the darker storm palette, same fog density and
+ambient), and default (revised candidate), on the same test HTML. It reads
+the real HDR exposure meter; no extra render pass in the product. Native
+visibility/cull draw counts are allowed to change with the authored reduction
+in storm density; there is no new texture/geometry allocation contract.
+The candidate remains isolated pending that native proof.
+
+Initial revised native render: actual shown vs revised rain/storm images
+show the requested darker ceiling and storm mood. Storm screenshot mean
+luminance 154.70 → 112.52 (−27.3%), central fog 171.96 → 128.22 (−25.4%),
+ground sample 134.43 → 92.30; rain sky sample 170.12 → 144.98 with ground
+119.15 → 118.66. Clear image byte-identical; settled fog 99.78% RGB-identical
+(mean absolute channel difference .00086/255). Storm visible draws 51→52
+and triangles 143542→144344 (+.56%), because density was intentionally
+reduced. The isolated palette-only native intermediate showed the major
+brightness reduction, but its initial fixture skipped previous raster frames,
+so its geometry cache was not comparable; the fixture now renders the
+preceding clear/rain stages before the palette-only storm. Final strict native
+recheck is still required.

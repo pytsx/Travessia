@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from '@travessia/engine/three'
 import {climate,waves} from '@travessia/engine'
-import {atmosphereDome,volume,weather,daylight,waterSurface,dispose,defineCloudProfile,sampleCloudProfile} from '@travessia/engine/graphics'
-import {divinaCloudProfile} from '../games/divina-comedia/src/cloud-profile.js'
+import {atmosphereDome,volume,weather,daylight,waterSurface,dispose,defineCloudProfile,sampleCloudProfile,defineStormAppearance,sampleStormAppearance} from '@travessia/engine/graphics'
+import {divinaCloudProfile,shownDivinaCloudProfile,divinaStormAppearance} from '../games/divina-comedia/src/cloud-profile.js'
 import {skyDome} from '../games/divina-comedia/src/ceu.js'
-const profile=defineCloudProfile(divinaCloudProfile)
+const profile=defineCloudProfile(shownDivinaCloudProfile),finalProfile=defineCloudProfile(divinaCloudProfile)
 const close=(a,b)=>Math.abs(a-b)<1e-10
 const profileKeys=['coverage','densityBias','formationScale']
 const modes=['clear','rain','storm','fog']
@@ -81,7 +81,7 @@ function maskOracle(tex,seed,state,values){
    a+=(x?f[0]:1-f[0])*(y?f[1]:1-f[1])*(z?f[2]:1-f[2])*data[wrap(i[0]+x)+n*(wrap(i[1]+y)+n*wrap(i[2]+z))]/255
   return a
  }
- const drift=(seed%4096)/4096+state.windTravel*.00092,overcast=Math.min(1,state.rain*.69+state.fog*.48+state.storm*.15)
+ const drift=(seed%4096)/4096+state.windTravel*.00092,overcast=values.skyOvercast??Math.min(1,state.rain*.69+state.fog*.48+state.storm*.15)
  let total=0,count=0
  for(let y=0;y<20;y++){const h=.1+.9*(y+.5)/20,r=Math.sqrt(1-h*h)
   for(let i=0;i<80;i++){const phi=2*Math.PI*(i+.5)/80,d=[r*Math.cos(phi),h,r*Math.sin(phi)]
@@ -115,9 +115,59 @@ test('actual Divina sky builder declares the authored profile by default; generi
  const scene=new T.Scene(),tex=volume()
  const sky=skyDome(scene,tex,{region:{sky:0},i:0,seed:234890},0x071321,0x223e49)
  try{
-  assert.deepEqual(sky.cloudProfile,profile)
+  assert.deepEqual(sky.cloudProfile,finalProfile);assert.deepEqual(sky.stormAppearance,divinaStormAppearance)
   assert.equal(sky.uniforms.cloudCover.value,.78)
   assert.equal(sky.uniforms.cloudDensityBias.value,-.045)
   assert.equal(sky.uniforms.cloudFormationScale.value,1.12)
  }finally{sky.dispose();dispose(scene);tex.dispose()}
+})
+
+test('authored rain inherits shown storm sky; darker storm optics are independently bounded and preserve physical weather/flash',()=>{
+ const storm=defineStormAppearance(divinaStormAppearance)
+ assert.throws(()=>defineStormAppearance({...divinaStormAppearance,skyLight:.1}),RangeError)
+ assert.throws(()=>defineStormAppearance({...divinaStormAppearance,fogDensity:.3}),RangeError)
+ assert.throws(()=>defineCloudProfile({...divinaCloudProfile,clear:shownDivinaCloudProfile.clear}),RangeError)
+ assert.throws(()=>sampleStormAppearance(storm,NaN),RangeError)
+ assert.deepEqual(sampleStormAppearance(storm,0),{skyLight:1,fogLight:1,fogDensity:1,ambientLight:1})
+ assert.deepEqual(sampleStormAppearance(storm,1),storm)
+ const make=(cloudProfile,stormAppearance)=>{
+  const scene=new T.Scene();scene.fog=new T.FogExp2(0x426679,.024)
+  const sky=atmosphereDome(scene,{clouds:volume(),pole:0x071321,horizon:0x426679,glow:0xa5dfff,cloudDark:0x061120,cloudLight:0x50879b,starDir:[-.35,.55,-1],offset:.3,speed:.00092,cloudProfile,stormAppearance})
+  const rig=daylight(scene,{sky:sky.uniforms,quality:0}),apply=weather(scene,{sky,rig,quality:0,nightPalette:true})
+  return {scene,sky,rig,apply}
+ }
+ const shown=make(profile),revised=make(finalProfile,storm),palette=make(finalProfile,defineStormAppearance({...storm,fogDensity:1,ambientLight:1}))
+ const all=[shown,revised,palette]
+ const snapshot=v=>({fog:v.scene.fog.color.toArray(),density:v.scene.fog.density,hemi:v.rig.hemisphere.intensity,sun:v.rig.sun.intensity,
+  horizon:v.sky.uniforms.horizon.value.toArray(),cloudDark:v.sky.uniforms.cloudDark.value.toArray(),cloudLight:v.sky.uniforms.cloudLight.value.toArray(),
+  rain:v.sky.uniforms.rain.value,swell:v.sky.uniforms.swell.value,water:v.sky.uniforms.waterLight.value,drift:v.sky.uniforms.drift.value,
+  shape:[v.sky.uniforms.cloudCover.value,v.sky.uniforms.cloudDensityBias.value,v.sky.uniforms.cloudFormationScale.value,v.sky.uniforms.overcast.value],
+  drops:v.scene.getObjectByName('Rain').geometry.drawRange.count})
+ const c=climate({seed:234890,hour:11})
+ try{
+  for(const mode of ['clear','rain','fog','storm']){
+   c.set(mode);const s={...c.update(c.state.time+3),flash:0}
+   all.forEach(v=>v.apply(s));const [a,b,p]=all.map(snapshot)
+   for(const key of ['rain','swell','water','drift','sun','drops'])assert.equal(a[key],b[key],key)
+   if(mode==='clear'||mode==='fog')assert.deepEqual(a,b)
+   if(mode==='rain'){
+    assert.deepEqual(b.shape,[1,.045,.74,1]);assert.deepEqual(a.fog,b.fog)
+    assert.equal(a.density,b.density);assert.equal(a.hemi,b.hemi)
+    assert.notDeepEqual(a.cloudDark,b.cloudDark)
+   }
+   if(mode==='storm'){
+    assert.deepEqual(b.shape,a.shape)
+    assert(close(b.density/a.density,.82)&&close(b.hemi/a.hemi,.72))
+    assert(b.fog.every((v,i)=>close(v/a.fog[i],.46)))
+    assert.deepEqual(p.fog,b.fog);assert.equal(p.density,a.density);assert.equal(p.hemi,a.hemi)
+    assert(b.horizon.every((v,i)=>v<a.horizon[i]))
+    assert(b.cloudDark.every((v,i)=>v<a.cloudDark[i]))
+    all.forEach(v=>v.apply({...s,flash:.8}));const [af,bf]=all.map(snapshot)
+    for(const key of ['fog','horizon','cloudDark','cloudLight'])assert(af[key].every((v,i)=>close(v-a[key][i],bf[key][i]-b[key][i])),key+' flash')
+    assert(close(af.hemi-a.hemi,bf.hemi-b.hemi))
+    assert.equal(af.sun,bf.sun)
+    console.log('storm optical causal states',{shown:a,palette:p,full:b,flashDelta:b.fog.map((v,i)=>bf.fog[i]-v)})
+   }
+  }
+ }finally{for(const v of all)dispose(v.scene)}
 })

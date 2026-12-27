@@ -1,4 +1,4 @@
-import {sampleCloudProfile} from './cloud-profile.js'
+import {sampleCloudProfile,sampleStormAppearance} from './cloud-profile.js'
 import * as T from 'three'
 import { random } from './physics.js'
 import {updateSceneAtmosphere} from './atmosphere-runtime.js'
@@ -142,7 +142,7 @@ export function weather(
     baseHemi = hemi.color.clone(),
     baseGround = hemi.groundColor.clone(),
     baseCover = u.cloudCover.value
-  const cloudProfile=sky.cloudProfile,formation={}
+  const cloudProfile=sky.cloudProfile,formation={},stormAppearance=sky.stormAppearance,stormOptics={}
   const palette = Object.keys(noon).map((key) => {
     const dest = u[key].value,
       base = dest.clone()
@@ -164,18 +164,21 @@ export function weather(
     const flash = flashes ? s.flash : 0
     const cloud = Math.min(1, s.rain * 0.69 + fog * 0.48 + storm * 0.15)
     const warmth = twilight * (1 - cloud)
+    if(cloudProfile)sampleCloudProfile(cloudProfile,s,formation)
+    const skyCloud=cloudProfile?formation.skyOvercast:cloud
+    const skyWarmth=twilight*(1-skyCloud)
+    sampleStormAppearance(stormAppearance,storm,stormOptics)
     const angle = axis + s.azimuth * 0.98
     const height = 0.035 + Math.abs(s.altitude) * (s.altitude > 0 ? 0.89 : 0.51)
     const visibility = T.MathUtils.smoothstep(Math.abs(s.altitude), 0, 0.19)
     u.starDir.value.set(Math.sin(angle), height, -Math.cos(angle)).normalize()
-    u.night.value = (1 - day) * (1 - cloud)
+    u.night.value = (1 - day) * (1 - skyCloud)
     if(cloudProfile){
-      sampleCloudProfile(cloudProfile,s,formation)
       u.cloudCover.value=formation.coverage
       u.cloudDensityBias.value=formation.densityBias
       u.cloudFormationScale.value=formation.formationScale
     }else u.cloudCover.value = baseCover + (1 - baseCover) * cloud
-    u.overcast.value = cloud
+    u.overcast.value = skyCloud
     u.rain.value = s.rain
     u.swell.value = s.swell
     u.waterLight.value =
@@ -187,18 +190,19 @@ export function weather(
       p.dest
         .copy(p.night)
         .lerp(p.day, day)
-        .lerp(p.warm, warmth * 0.9)
-        .lerp(grey, cloud)
+        .lerp(p.warm, skyWarmth * 0.9)
+        .lerp(grey, skyCloud)
+        .multiplyScalar(stormOptics.skyLight)
       p.dest.add(lightning)
     }
-    u.glow.value.multiplyScalar(visibility * (1 - cloud * 0.93))
+    u.glow.value.multiplyScalar(visibility * (1 - skyCloud * 0.93))
     scene.fog.color
       .copy(nightPalette ? baseFog : darkFog)
       .lerp(fogDay, day)
       .lerp(amber, warmth * 0.56)
     grey.copy(haze).multiplyScalar(0.18 + 0.64 * day)
-    scene.fog.color.lerp(grey, cloud).add(lightning.multiplyScalar(0.46))
-    updateSceneAtmosphere(scene,{density:density*(1+fog*2.25+s.rain*.42),time:s.windTravel})
+    scene.fog.color.lerp(grey, cloud).multiplyScalar(stormOptics.fogLight).add(lightning.multiplyScalar(0.46))
+    updateSceneAtmosphere(scene,{density:density*(1+fog*2.25+s.rain*.42)*stormOptics.fogDensity,time:s.windTravel})
     u.horizon.value.lerp(scene.fog.color, Math.min(1, fog + 0.68 * s.rain))
     u.pole.value.lerp(scene.fog.color, 0.67 * fog)
     u.cloudLight.value.lerp(scene.fog.color, 0.75 * fog)
@@ -217,7 +221,7 @@ export function weather(
       .copy(baseGround)
       .lerp(scene.fog.color, 0.09 + 0.1 * cloud)
       .multiplyScalar(1 - 0.22 * s.rain)
-    hemi.intensity = soft * (0.66 + day * 0.34 + cloud * 0.19 + flash * 1.35)
+    hemi.intensity = soft * ((0.66 + day * 0.34 + cloud * 0.19)*stormOptics.ambientLight + flash * 1.35)
     mist.copy(sun.color).multiplyScalar(strength * (light * (1 + 0.5 * fog) + flash * 0.24))
     if (fill) fill.intensity = side * (0.6 + 0.4 * day) * (1 - cloud * 0.63)
     rain(s, flash)
