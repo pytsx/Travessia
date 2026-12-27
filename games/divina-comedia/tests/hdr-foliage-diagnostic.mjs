@@ -8,8 +8,9 @@ import {pathToFileURL} from 'node:url'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {resolve,join} from 'node:path'
 import {fresh} from '../src/memoria.js'
+import {layerFogGLSL} from '../../../engine/src/layered-fog.js'
 
-const out=resolve('dist/hdr-foliage-diagnostic');await mkdir(out,{recursive:true})
+const out=resolve(process.env.HDR_FOLIAGE_OUT??'dist/hdr-foliage-diagnostic');await mkdir(out,{recursive:true})
 const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,
   args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
 try{
@@ -24,7 +25,7 @@ try{
   await page.getByRole('button',{name:'Modo livre',exact:true}).click()
   await page.evaluate(data=>{lab.settings.quality=1;void lab.begin(data)},{...fresh('Diagnóstico HDR',true),seeds:{0:234890}})
   await page.waitForFunction(()=>lab.game?.mode==='play'&&document.querySelector('#loading').hidden)
-  const setup=await page.evaluate(()=>{
+  const setup=await page.evaluate(layeredOptics=>{
     window.foliageFixtureFrozen=true
     const g=lab.game,v=lab.view,cam=v.cam,display=v.display
     display.adapt=()=>1;display.scale=1;display.resize(1)
@@ -57,6 +58,25 @@ try{
       actor:[g.p.x,g.p.y,g.p.z,g.p.hp,g.p.mana],mission:g.mission.finished})
     const initial=state()
     window.foliageProbe={state,initial,
+      aoEvidence(){
+        const post=display.post;if(!post)return null
+        const renderer=display.gl,ctx=renderer.getContext(),old=renderer.getRenderTarget(),target=post.ao
+        const {width:w,height:h}=target,data=new Float32Array(w*h*4)
+        let error
+        try{renderer.setRenderTarget(target);ctx.readPixels(0,0,w,h,ctx.RGBA,ctx.FLOAT,data);error=ctx.getError()}
+        finally{renderer.setRenderTarget(old)}
+        if(error)throw Error('AO evidence read failed '+error)
+        const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
+        const pixels=canvas.getContext('2d'),image=pixels.createImageData(w,h)
+        let min=1,max=0,total=0,count=0,shaded=0
+        for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+          const value=data[(y*w+x)*4],i=((h-1-y)*w+x)*4,g=Math.round(Math.max(0,Math.min(1,value))*255)
+          image.data.set([g,g,g,255],i)
+          if(x<w*.45&&y>h*.4){min=Math.min(min,value);max=Math.max(max,value);total+=value;count++;if(value<.97)shaded++}
+        }
+        pixels.putImageData(image,0,0)
+        return {png:canvas.toDataURL(),roi:{min,max,mean:total/count,shaded:shaded/count},size:[w,h]}
+      },
       render(variant){
         if(variant!=='off'&&variant!=='stock'){
           display.setPostprocessing(false);display.setPostprocessing(true)
@@ -73,6 +93,33 @@ try{
             change('finish','c=c*(2.15*c+.19)/(c*(2.15*c+.55)+.30);','c=max(vec3(0.),texelFetch(frame,ivec2(gl_FragCoord.xy),0).rgb);')
             change('finish','c*=.88+.12*smoothstep(0.,.78,16.*p.x*p.y);','c*=1.;')
           }
+          if(['edge-confidence','fog-confidence','layer-confidence','layer-tight'].includes(variant)){
+            // Unsupported local tangent plane: a 2x2 depth quad spanning
+            // surfaces beyond the actual world-space radius is not reliable AO.
+            change('obscurance','gl_FragColor=vec4(1.-ao,d,0.,1.);',
+              (variant==='layer-tight'?'ao*=1.-smoothstep(radius*.15,radius*.65,max(abs(gradient.x),abs(gradient.y)));':'ao*=1.-smoothstep(radius*.4,radius*1.5,max(abs(gradient.x),abs(gradient.y)));')+'\n  gl_FragColor=vec4(1.-ao,d,0.,1.);')
+          }
+          if(variant==='fog-confidence'){
+            // Native exponential depth transmittance. Attenuate post-AO
+            // contrast in proportion to the directly visible surface signal.
+            // This is a diagnostic approximation for non-layered weather.
+            p.u.diagnosticFogDensity={value:v.scene.fog.density}
+            change('temporal','uniform vec4 layerFogBase;',
+              'uniform vec4 layerFogBase;\nuniform float diagnosticFogDensity;')
+            change('temporal','if(layerFogShape.x>0.)shade=mix(shade,1.,layerFogShape.x*smoothstep(layerFogShape.y,layerFogBase.y*.70,d));',
+              'if(layerFogShape.x>0.)shade=mix(shade,1.,layerFogShape.x*smoothstep(layerFogShape.y,layerFogBase.y*.70,d));\n    else shade=mix(1.,shade,exp(-diagnosticFogDensity*diagnosticFogDensity*d*d));')
+          }
+          if(variant==='layer-confidence'||variant==='layer-tight'){
+            // Reuse the exact engine optical shader, same render-scoped
+            // uniforms (including world offset and height), no duplicate fog.
+            p.u.diagnosticEyeWorld={value:cam.matrixWorld.clone()}
+            p.u.diagnosticInverseProjection={value:cam.projectionMatrixInverse.clone()}
+            p.u.diagnosticShift={value:cam.position.clone()}
+            change('temporal','uniform vec4 layerFogShape;\nuniform vec4 layerFogBase;',
+              layeredOptics+'\nuniform mat4 diagnosticEyeWorld,diagnosticInverseProjection;\nuniform vec3 diagnosticShift;')
+            change('temporal','if(layerFogShape.x>0.)shade=mix(shade,1.,layerFogShape.x*smoothstep(layerFogShape.y,layerFogBase.y*.70,d));',
+              'if(layerFogShape.x>0.){vec4 local=diagnosticInverseProjection*vec4((source-diagnosticShift.xy)*2.-1.,unpackZ(z)*2.-1.,1.);vec3 world=(diagnosticEyeWorld*vec4(local.xyz/local.w,1.)).xyz;vec3 eye=diagnosticEyeWorld[3].xyz;float opacity=layeredFogFactor(world,eye,d);shade=mix(1.,shade,1.-opacity);}')
+          }
           if(variant==='msaa'){
             // Diagnostic only. Potential render-target cost/compatibility;
             // never proposed as a default without evidence.
@@ -86,7 +133,12 @@ try{
         const gl=display.gl
         gl.info.autoReset=false
         let initialError
-        for(let i=0;i<frames;i++){gl.info.reset();display.render(v.scene,cam);initialError=glState();if(initialError)throw Error('Native GL '+initialError+' '+variant)}
+        for(let i=0;i<frames;i++){
+          if(display.post?.u.diagnosticShift){
+            const steps=[[.0625,-1/6],[-.1875,1/6],[.3125,-7/18],[-.3125,-1/18],[.1875,5/18],[-.0625,-5/18],[.4375,1/18],[-.4375,7/18]]
+            const [dx,dy]=steps[display.post.samples%8];display.post.u.diagnosticShift.value.set(dx/gl.domElement.width,dy/gl.domElement.height,0)
+          }
+          gl.info.reset();display.render(v.scene,cam);initialError=glState();if(initialError)throw Error('Native GL '+initialError+' '+variant)}
         return {variant,enabled:display.postprocessing,settings:lab.settings.postprocessing,
           same:initial===state(),frames,world:[gl.domElement.width,gl.domElement.height],
           samples:display.post?.samples??0,targetSamples:display.post?.world.samples??null,
@@ -94,7 +146,7 @@ try{
           gl:glState(),state:JSON.parse(state())}
       }}
     return {chosen,initial:JSON.parse(initial),hdr:display.postprocessing}
-  })
+  },layerFogGLSL)
   console.log('Native scene ready',JSON.stringify(setup))
   if(setup.hdr)await page.keyboard.press('b')
   const cases=[]
@@ -102,14 +154,19 @@ try{
     const meta=await page.evaluate(name=>foliageProbe.render(name),name)
     assert.ok(meta.same&&meta.gl===0,JSON.stringify(meta))
     await page.locator('#world').screenshot({path:join(out,name+'.png')})
+    if(['stock','no-ao','edge-confidence','fog-confidence','layer-confidence','layer-tight'].includes(name)){
+      const evidence=await page.evaluate(()=>foliageProbe.aoEvidence())
+      await writeFile(join(out,name+'-ao-buffer.png'),Buffer.from(evidence.png.split(',')[1],'base64'))
+      meta.aoEvidence={roi:evidence.roi,size:evidence.size}
+    }
     cases.push(meta);console.log(name,JSON.stringify({calls:meta.calls,triangles:meta.triangles,enabled:meta.enabled,samples:meta.samples}))
   }
   await capture('off')
   await page.keyboard.press('b')
   await capture('stock')
-  await capture('no-ao')
-  await capture('no-ao-no-history')
-  await capture('no-ao-no-tone')
+  if(process.argv.includes('--layer')){await capture('layer-confidence');await capture('layer-tight')}
+  else if(process.argv.includes('--candidate')){await capture('edge-confidence');await capture('fog-confidence')}
+  else {await capture('no-ao');await capture('no-ao-no-history');await capture('no-ao-no-tone')}
   if(process.argv.includes('--msaa'))await capture('msaa')
   assert.deepEqual(errors,[]);assert.deepEqual(network,[])
   await writeFile(join(out,'proof.json'),JSON.stringify({setup,cases,errors,network},null,2))
