@@ -165,3 +165,34 @@ A máquina também executava capturas de software. Resultados variam.
 O custo de decisão aumentou. Medir o orçamento do host antes de ativar
 multidões. Compilar individualmente havia custado cerca de 4,45 MB para
 500 atores. Não há meta ou estimativa de FPS de hardware.
+
+## Consumidores opcionais
+
+O comportamento padrão permanece habilitado sem query. As variantes
+abaixo não dependem de instrumentação e não alteram o formato de save.
+
+* Divina, index.html?behavior=guide. Na presença de Virgílio, a receita
+  guide-behavior.json escolhe observar o companheiro dentro dos mesmos
+  quatro metros. A fala mantém precedência. A condição usa a proximidade
+  já autorizada do acompanhante, sem buscar inimigos ou consultar uma
+  posição oculta por meio de uma segunda percepção.
+* index.html?behavior=guide-weather usa a mesma receita e acrescenta
+  um olhar para o alto por 52 ticks diante de um clarão ou aviso. O teste
+  ativa storm no clima existente. A ligação ao aviso opcional da PR #247
+  lê somente stormPresentation.warning.phase quando presente. Não depende
+  de #247 nem habilita o seu impacto. Arquivos reservados na #244.
+  Em jogo.js o vínculo ocorre na criação do guia e depois do KCC. Essas
+  linhas ficam fora dos trechos do agendador de tempestades. O export em
+  package.json foi adicionado junto a actions, separado de attributes.
+* Titanic, titanic.html?behavior=swimmers. A receita boat-response.json
+  lê a amostra marítima já obtida e as condições de reboque e casco.
+  Solicita follow ou retreat. A direção de nado, velocidade de deslocamento,
+  transferência e vitória seguem no host. O objetivo aqui é equivalência.
+  O teste da viagem compara os nove nadadores, movimentos da lancha,
+  transferência, integridade e objetivo nos 4.384 ticks até o porto.
+* Com CHROME_BIN definido, execute node tools/behavior/guide-proof.mjs
+  para gravar dist/guide-proof. A prova isola três slots de Cast em
+  fundo neutro, usando jogo, cápsulas, relógio, figurino, animação e
+  iluminação de estúdio fixa para ler a pose. Câmera de teste idêntica
+  nos três casos. A e B devem coincidir no osso Head. C deve diferir no
+  pico e voltar ao estado companion. Não é uma captura da campanha inteira.

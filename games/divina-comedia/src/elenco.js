@@ -1,5 +1,6 @@
 import { supportHeight, ActorPool, actorPoseInterval } from '@travessia/engine'
 import * as T from '@travessia/engine/three'
+import { guideIntent } from './guide-behavior.js'
 import { model } from './personagens.js'
 import { waveCapacity } from './missao.js'
 import {rankReleaseActor,rankPulseActor} from './rank-vignette.js'
@@ -237,7 +238,8 @@ export class Cast {
     if (!slot.group.parent) this.scene.add(slot.group)
     Object.assign(slot.pose, m===this.game.p?rankReleaseActor(m,this.game.time):cinematicActor)
     const p = this.game.p,
-      pose = slot.pose
+      pose = slot.pose,
+      attention = guideIntent(this.game, m)
     pose.lookYaw = m.yaw
     pose.lookPitch = m.pitch || 0
     if (m === p) {
@@ -261,7 +263,10 @@ export class Cast {
           : 0
       pose.lookYaw += this.game.view.yaw
       pose.lookPitch += this.game.view.pitch
-    } else if (speaking || (m.kind === 'friend' && Math.hypot(m.x - p.x, m.z - p.z) < 4)) {
+    } else if (!speaking && attention?.capability === 'look-up' && m.stun <= 0 && m.hp > 0 && m.swing <= 0) {
+      pose.lookPitch = 0.62
+    } else if (speaking || (attention ? attention.capability === 'look' :
+      m.kind === 'friend' && Math.hypot(m.x - p.x, m.z - p.z) < 4)) {
       pose.lookYaw = Math.atan2(p.x - m.x, m.z - p.z)
       pose.lookPitch = Math.atan2(
         this.game.eye(p) - this.game.eye(m),
