@@ -49,3 +49,18 @@ export function createCameraImpact({
   }
   return { impulse, update, sample, reset }
 }
+
+// Build one presentation impulse from an already accepted projectile
+// release. Travel is the actual world-space velocity, never an input wish.
+// This helper does not emit shots, apply force, advance time or own a queue.
+// Reuse the same bounded, non-ringing impact solver for recovery.
+export function projectileRecoil(travel,{strength=.58,lift=.10}={}){
+  const d=[travel?.x,travel?.y??0,travel?.z]
+  if(!d.every(Number.isFinite)||!Number.isFinite(strength)||strength<=0||strength>1||
+      !Number.isFinite(lift)||Math.abs(lift)>.25)return null
+  const length=Math.hypot(...d)
+  if(!Number.isFinite(length)||length<1e-6)return null
+  const x=-d[0]/length,y=-d[1]/length+lift,z=-d[2]/length
+  const norm=Math.hypot(x,y,z)
+  return {direction:{x:x/norm,y:y/norm,z:z/norm},strength}
+}

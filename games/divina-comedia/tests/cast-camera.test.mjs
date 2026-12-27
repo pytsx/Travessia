@@ -58,11 +58,16 @@ test('o Game real emite uma vez após cada lançamento normal/carregado, sem alt
       release(a.g,heavy);release(b.g,heavy)
       const events=a.g.playerImpacts.filter(e=>e.type==='cast')
       assert.equal(events.length,1,`${id} heavy=${heavy}`)
-      const expected=castCameraImpulse(id,{...input,heavy,pitch:a.g.p.pitch})
+      const bshot=a.g.shots[0]
+      const actualProjectile=bshot?.from===a.g.p
+      assert.equal(actualProjectile,id==='fire','classify by actual player emission, not spell name in engine')
+      const expected=castCameraImpulse(id,{...input,heavy,pitch:a.g.p.pitch,
+        projectile:actualProjectile,travel:actualProjectile?{x:bshot.vx,y:bshot.vy,z:bshot.vz}:null})
       assert.equal(events[0].strength,expected.strength)
       assert.deepEqual(gameplay(a),gameplay(b),id)
       assert.equal(Object.hasOwn(a.g.data,'playerImpacts'),false)
       if(id==='fire'){
+        assert(events[0].strength>(heavy?.80:.50),'visible normal/charged launch recoil')
         const s=a.g.shots[0],d=events[0].direction
         assert.ok((d.x*s.vx+d.y*s.vy+d.z*s.vz)/Math.hypot(s.vx,s.vy,s.vz)<-.85,'actual projectile recoil, not just aim')
       }

@@ -39,8 +39,8 @@ export function spatialAudio(output, { limit = 16, blocked = () => false } = {})
     if (!voice) return
     voices.delete(id)
     voice.node.onended = null
-    voice.node.stop()
-    for (const n of [voice.node, voice.filter, voice.gain, voice.pan]) n.disconnect()
+    try { voice.node.stop() } catch { /* ended or start rejected */ }
+    for (const n of [voice.node, voice.env, voice.filter, voice.gain, voice.pan]) n?.disconnect()
   }
   function locate(obj, x, y, z) {
     if (obj.positionX) {
@@ -136,9 +136,10 @@ export function spatialAudio(output, { limit = 16, blocked = () => false } = {})
     filter.frequency.value = cutoff
     gain.gain.value = level
     // Smooth short atlas slices and procedural noise at the cut points.
+    let env = null
     if (!loop) {
-      const env = c.createGain(),
-        now = c.currentTime,
+      env = c.createGain()
+      const now = c.currentTime,
         span = (duration ?? buffer.duration - offset) / rate
       env.gain.setValueAtTime(0, now)
       env.gain.linearRampToValueAtTime(1, now + Math.min(0.006, span * 0.2))
@@ -148,13 +149,15 @@ export function spatialAudio(output, { limit = 16, blocked = () => false } = {})
     } else node.connect(filter)
     filter.connect(gain).connect(pan).connect(bus)
     pan.connect(send)
-    const v = { node, pan, filter, gain, pos: {}, level, cutoff }
+    const v = { node, env, pan, filter, gain, pos: {}, level, cutoff }
     voices.set(id, v)
-    setSource(id, position ?? ear)
-    refresh(v)
-    node.onended = () => stop(id)
-    if (duration !== undefined) node.start(c.currentTime, offset, duration)
-    else node.start(c.currentTime, offset)
+    try {
+      setSource(id, position ?? ear)
+      refresh(v)
+      node.onended = () => stop(id)
+      if (duration !== undefined) node.start(c.currentTime, offset, duration)
+      else node.start(c.currentTime, offset)
+    } catch (error) { stop(id); throw error }
     return id
   }
   function clear() {
@@ -172,7 +175,16 @@ export function spatialAudio(output, { limit = 16, blocked = () => false } = {})
     clear,
     setListener,
     setSource,
+    has: id => voices.has(id),
+    setGain(id, level) {
+      const v = voices.get(id)
+      if (!v || !Number.isFinite(level) || level < 0) return false
+      v.level = level
+      v.gain.gain.setTargetAtTime(level * (v.occluded ? 0.35 : 1), c.currentTime, 0.035)
+      return true
+    },
     mute,
+    limit,
     get count() {
       return voices.size
     },
@@ -187,4 +199,136 @@ export function spatialAudio(output, { limit = 16, blocked = () => false } = {})
       bus.disconnect()
     },
   }
+}
+
+// Semantic audio lifecycle over the existing local Web Audio effects mixer.
+// Gameplay owns accepted events; playback/mute/decode never changes simulation.
+const finite=Number.isFinite
+const ident=x=>typeof x==='string'&&x.length>0&&x.length<=128
+const point=p=>p&&finite(p.x)&&finite(p.z)&&finite(p.y??0)
+const copy=p=>({x:p.x,y:p.y??0,z:p.z})
+const optionsKeys=new Set(['level','rate','offset','duration','reference','cutoff','loop'])
+export function createAudioCues(mixer,definitions,{limit=16,seenLimit=512}={}){
+  if(!mixer||['play','stop','has','setSource','setGain','mute'].some(k=>typeof mixer[k]!=='function')||
+    !Number.isInteger(mixer.count)||mixer.count<0||!Number.isInteger(limit)||limit<1||limit>64||(mixer.limit!==undefined&&limit>mixer.limit)||!Number.isInteger(seenLimit)||seenLimit<1||seenLimit>4096)
+    throw new RangeError('Invalid cue runtime')
+  const cues=new Map(),gains=new Map(),voices=new Map(),loops=new Map(),seen=new Map(),eventClocks=new Map(),loopClocks=new Map()
+  for(const [name,d] of Object.entries(definitions)){
+    if(!ident(name)||!ident(d.category)||!Number.isInteger(d.priority)||d.priority<0||d.priority>9||
+      typeof d.asset!=='function'||!['world','listener'].includes(d.anchor??'world'))throw new RangeError('Invalid audio cue: '+name)
+    const options={...d.options}
+    for(const [k,v] of Object.entries(options)){
+      if(!optionsKeys.has(k)||(k==='loop'?typeof v!=='boolean':!finite(v)||v<0||
+        (['rate','duration','reference','cutoff'].includes(k)&&v===0)))throw new RangeError('Invalid cue option: '+k)
+    }
+    if(options.loop&&d.anchor==='listener')throw new RangeError('Loop requires world emitter: '+name)
+    cues.set(name,{category:d.category,priority:d.priority,anchor:d.anchor??'world',asset:d.asset,options:Object.freeze(options)})
+    if(!gains.has(d.category))gains.set(d.category,1)
+  }
+  const counters={emitted:0,duplicate:0,muted:0,suspended:0,missing:0,failed:0,budget:0,stale:0,stopped:0}
+  let muted=false,suspended=false,disposed=false
+  function forget(id){
+    const v=voices.get(id);if(!v)return
+    voices.delete(id);if(v.loopKey)loops.delete(v.loopKey)
+  }
+  function prune(){for(const id of voices.keys())if(!mixer.has(id))forget(id)}
+  function stop(id){if(!voices.has(id))return;forget(id);mixer.stop(id);counters.stopped++}
+  function reset(){for(const id of voices.keys())stop(id);seen.clear();eventClocks.clear();loopClocks.clear()}
+  function validate(event,loop){
+    const cue=cues.get(event?.cue)
+    if(!cue||!ident(event.emitter)||!finite(event.at)||(!loop&&!ident(event.id))||
+      !!cue.options.loop!==loop||(cue.anchor==='world'&&!point(event.position))||
+      (event.material!==undefined&&!ident(event.material)))throw new RangeError('Invalid cue event')
+    return cue
+  }
+  function suppress(status){counters[status]++;return {status}}
+  function accepted(event,cue){return Object.freeze({id:event.id,emitter:event.emitter,cue:event.cue,category:cue.category,at:event.at,
+    position:cue.anchor==='world'?Object.freeze(copy(event.position)):null,...(event.material?{material:event.material}:{})})}
+  function launch(event,cue,loopKey){
+    prune()
+    if(muted||gains.get(cue.category)===0)return suppress('muted')
+    if(suspended)return suppress('suspended')
+    let buffer
+    try{buffer=cue.asset()}catch{return suppress('failed')}
+    if(!buffer)return suppress('missing')
+    if(!finite(buffer.duration)||buffer.duration<=0||(cue.options.offset??0)>=buffer.duration)return suppress('failed')
+    // Never steal loops or a higher-priority one-shot. Existing equal
+    // priority behavior is oldest first; an external voice is not ours.
+    if(mixer.count>=limit){
+      let victim
+      for(const [id,v] of voices)if(!v.loopKey&&v.cue.priority<=cue.priority&&
+        (!victim||v.cue.priority<victim[1].cue.priority))victim=[id,v]
+      if(!victim)return suppress('budget')
+      stop(victim[0])
+    }
+    const position=cue.anchor==='world'?copy(event.position):undefined
+    const level=(cue.options.level??1)*gains.get(cue.category)
+    const options={...cue.options,level,...(position?{position}:{})}
+    let id
+    try{id=mixer.play(buffer,options)}catch{return suppress('failed')}
+    if(id==null)return suppress('budget')
+    voices.set(id,{cue,event:accepted(event,cue),position,loopKey})
+    if(loopKey)loops.set(loopKey,id)
+    counters.emitted++
+    return {status:'played',id,event:voices.get(id).event}
+  }
+  // A fixed-tick accepted event may reach playback after a different
+  // emitter or a render-time loop update. Only reject older facts of the
+  // same emitter stream; no timestamp is rewritten to the render clock.
+  function advanceClock(clocks,key,at){
+    if(at<(clocks.get(key)??-Infinity))return false
+    clocks.delete(key);clocks.set(key,at)
+    if(clocks.size>seenLimit)clocks.delete(clocks.keys().next().value)
+    return true
+  }
+  function emit(event){
+    if(disposed)return {status:'disposed'}
+    const cue=validate(event,false)
+    if(seen.has(event.id))return suppress('duplicate')
+    if(!advanceClock(eventClocks,event.emitter,event.at))return suppress('stale')
+    seen.set(event.id,event.at)
+    if(seen.size>seenLimit)seen.delete(seen.keys().next().value)
+    return launch(event,cue,null)
+  }
+  // A continuous emitter is identified by emitter+cue, not by render frame.
+  // If muted or ended, it may restart on the current explicit loop update.
+  function loop(event){
+    if(disposed)return {status:'disposed'}
+    const cue=validate(event,true)
+    const key=JSON.stringify([event.emitter,event.cue])
+    if(!advanceClock(loopClocks,key,event.at))return suppress('stale')
+    prune();const id=loops.get(key)
+    if(id!==undefined){
+      const v=voices.get(id)
+      if(cue.anchor==='world'){v.position=copy(event.position);mixer.setSource(id,v.position)}
+      return {status:'updated',id}
+    }
+    return launch(event,cue,key)
+  }
+  function category(name,gain){
+    if(disposed)return false
+    if(!gains.has(name)||!finite(gain)||gain<0||gain>2)throw new RangeError('Invalid category gain')
+    gains.set(name,gain);prune()
+    for(const [id,v] of voices)if(v.cue.category===name){
+      if(gain===0)stop(id)
+      else mixer.setGain(id,(v.cue.options.level??1)*gain)
+    }
+  }
+  function mute(value){
+    if(disposed)return
+    value=!!value;if(muted===value)return
+    muted=value;mixer.mute(value);prune()
+  }
+  function translate(x,y,z){
+    if(disposed)return
+    if(![x,y,z].every(finite))throw new RangeError('Invalid audio origin shift')
+    prune()
+    for(const [id,v] of voices)if(v.position){
+      v.position={x:v.position.x+x,y:v.position.y+y,z:v.position.z+z};mixer.setSource(id,v.position)
+    }
+  }
+  return {emit,loop,category,mute,translate,reset,suspend(value){if(!disposed)suspended=!!value},
+    stopEmitter(emitter){prune();for(const [id,v] of voices)if(v.event.emitter===emitter)stop(id)},
+    stats(){prune();return {...counters,active:voices.size,seen:seen.size}},
+    dispose(){if(!disposed){reset();disposed=true}}}
 }
