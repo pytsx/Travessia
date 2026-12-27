@@ -1,3 +1,4 @@
+import {physicalFields,physicalSummary,physicalInspector,fitAnatomy} from './body-inspector.js'
 import {actors} from '@travessia/engine/humans'
 import {prepareCharacters} from '@travessia/engine/character-controller'
 import {bodyCatalog} from '@travessia/engine/body-catalog'
@@ -61,20 +62,7 @@ root.innerHTML=`
     <div class="row"><label>Duração (s)<input id="duration" type="number" min=".12" max="30" step=".05"></label>
     <label>Intensidade<input id="gain" type="number" min="0" max="1" step=".05" value="1"></label></div>
     <div class="row"><button id="add">Adicionar</button><button id="apply" class="primary">Aplicar JSON</button></div>
-    <details id="body-physical" hidden open><summary>Corpo físico</summary>
-      <label>Segmento<select id="body-segment"></select></label>
-      <div class="row">
-        <label>Massa (kg)<input id="body-mass" type="number" min=".01" max="2000" step=".1"></label>
-        <label>Raio (m)<input id="body-radius" type="number" min=".002" max="2" step=".001"></label>
-      </div>
-      <div class="row">
-        <label>Mínimo (rad)<input id="body-min" type="number" step=".01"></label>
-        <label>Máximo (rad)<input id="body-max" type="number" step=".01"></label>
-      </div>
-      <label>Controle físico<input id="body-control" type="number" min="0" max="1" step=".05"></label>
-      <button id="body-apply">Aplicar ao corpo</button>
-      <small>Azul · volumes aproximados. Dourado · massa e pressão. Verde · apoios e juntas. Vermelho · erro.</small>
-    </details>
+    ${physicalFields}
     <div id="message" role="status"></div>
     <details><summary>JSON avançado</summary><textarea id="json" spellcheck="false" rows="16" aria-label="Receita JSON"></textarea></details>
     <small>Use at para sobrepor etapas, priority para escolher a prioridade e side para o lado (l ou r). Os alvos desta prévia são seat e case. O transporte exige que a mesma mão tenha pegado a maleta.</small>
@@ -108,12 +96,7 @@ async function start(){
     if(row?.fallback)parts.push('Pose base ('+row.fallback+')')
     if(row?.palm)parts.push('Distância à alça '+(row.palm.error*1000).toFixed(1)+' mm')
     if(state.object)parts.push(state.held?'Maleta na mão':'Maleta livre')
-    if(physical){
-      const states={supported:'Apoiado',balancing:'Equilibrando',stepping:'Passo de recuperação',controlled:'Estável',falling:'Queda',resting:'Repouso',rising:'Levantando'}
-      parts.push(states[physical.state]??physical.state,physical.contacts+' contatos',
-        physical.mass.toFixed(1)+' kg',physical.axes+' eixos ativos','Penetração '+(physical.depth*1000).toFixed(1)+' mm',
-        'Erro '+(physical.gap*1000).toFixed(1)+' mm','Centro de massa '+physical.height.toFixed(2)+' m')
-    }
+    if(physical)parts.push(physicalSummary(physical))
     $('measure').textContent=parts.join('   ·   ')
     for(const [i,b] of [...$('tracks').children].entries()){
       const s=spec.recipe.steps[i]
@@ -133,23 +116,9 @@ async function start(){
   }
   function load(doc){
     const next=previewRecipe(doc)
-    if(next.impulse){
-      next.articulation=stage.anatomy($('model').value,next.articulation)
-      if(next.stand&&!doc.articulation){
-        next.articulation.recovery={strength:1,seconds:8,slope:.8}
-        next.articulation.segments[1].joint.swing=[[-.45,.45],[-.4,.4]]
-      }
-      if(next.stand&&!next.articulation.recovery)throw Error('Configure a recuperação')
-      doc={...doc,articulation:next.articulation}
-    }
-    $('body-physical').hidden=!next.impulse
-    if(next.impulse){
-      const choice=$('body-segment'), previous=choice.value
-      choice.replaceChildren(...next.articulation.segments.map(s=>new Option(s.id,s.id)))
-      if(next.articulation.segments.some(s=>s.id===previous))choice.value=previous
-    }
+    doc=fitAnatomy(stage,$('model').value,doc,next)
     spec=next
-    if(next.impulse)segmentFields()
+    inspectBody(next)
     json.value=JSON.stringify(doc,null,2)
     cursor.max=spec.recipe.duration
     $('tracks').replaceChildren()
@@ -167,26 +136,11 @@ async function start(){
     if(store)store.disabled=!!next.impulse
     if(next.impulse)message.textContent='Ensaio físico experimental. Use Salvar JSON para guardar a anatomia e o impulso.'
   }
-  function segmentFields(){
-    const s=spec.articulation.segments.find(s=>s.id===$('body-segment').value)
-    for(const name of ['min','max']){
-      $('body-'+name).disabled=!s.joint
-      $('body-'+name).value=s.joint?.[name]??''
-    }
-    $('body-mass').value=s.mass
-    $('body-radius').value=s.radius
-    $('body-control').value=spec.articulation.control
-  }
-  $('body-segment').onchange=segmentFields
-  $('body-apply').onclick=safely(()=>{
-    const doc=JSON.parse(json.value),r=doc.articulation
-    const s=r.segments.find(s=>s.id===$('body-segment').value)
-    r.control=$('body-control').valueAsNumber
-    s.mass=$('body-mass').valueAsNumber
-    s.radius=$('body-radius').valueAsNumber
-    if(s.joint)for(const name of ['min','max'])s.joint[name]=$('body-'+name).valueAsNumber
+  const inspectBody=physicalInspector($('body-physical'),change=>safely(()=>{
+    const doc=JSON.parse(json.value)
+    change(doc)
     load(doc)
-  })
+  })())
   function safely(fn){
     return async()=>{try{await fn()}catch(err){message.textContent='Receita inválida · '+err.message}}
   }
