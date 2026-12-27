@@ -6,6 +6,8 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import {blank} from '../world.js'
+import {environmentDefaults} from '../environment.js'
+import {defaultRiverCrossing} from '@travessia/engine/river-crossing'
 
 const dir=await mkdtemp(join(tmpdir(),'studio-workspace-'))
 const errors=[],requests=[]
@@ -40,6 +42,12 @@ try{
   await page.waitForFunction(()=>document.querySelector('#lab-status').textContent.includes('Clique no terreno'))
   await page.click('#lab-canvas')
   await page.waitForSelector('[data-entity="1"][aria-current]')
+  const native=await page.evaluate(()=>{
+    const port=document.getElementById('lab-panel').workspacePort,state=port.snapshot()
+    return {version:port.version,frozen:Object.isFrozen(state.objects[0]),id:state.selected,kind:state.objects[0].kind,
+      revision:state.revision,canUndo:state.canUndo,observer:typeof port.subscribe}
+  })
+  assert.deepEqual(native,{version:1,frozen:true,id:'1',kind:'block',revision:1,canUndo:true,observer:'function'})
   const original=await save(page)
   assert.equal(original.entities[0].kind,'block')
   await page.fill('#lab-x','2')
@@ -85,6 +93,7 @@ try{
   assert.deepEqual(await save(page),bound)
   console.log('referenced deletion and missing asset refused')
   await page.click('#ws-world')
+  assert.equal(await page.locator('#ws-world-page #lab-river-crossing-mount').count(),1)
   await page.locator('#lab-env-mode').evaluate(n=>n.closest('details').open=true)
   await page.selectOption('#lab-env-mode','outdoor')
   await page.selectOption('#lab-env-weather','fog')
@@ -112,6 +121,31 @@ try{
   const raw=await readFile(file,'utf8')
   assert.ok(!raw.includes('id="ws-style"')&&!raw.includes('id="ws-examples"'))
   console.log('64 m, spawn, environment, play, pause, exit, save and reopen OK')
+  const profile=JSON.parse(await readFile('tests/fixtures/selva-terrain-profile-v1.json','utf8'))
+  const river={...blank(),environment:{...environmentDefaults,mode:'outdoor',weather:'clear',hour:11,hdr:false},terrainProfile:profile,playerSpawn:{version:1,x:0,z:24.5,yaw:0}}
+  await load(page,river)
+  await page.click('#ws-world')
+  await page.click('#lab-river-crossing-mount summary')
+  await page.fill('#lab-river-crossing-columns','128')
+  await page.fill('#lab-river-crossing-rows','24')
+  await page.click('#lab-river-crossing-apply')
+  await page.waitForFunction(()=>document.querySelector('#lab-river-crossing-runtime').dataset.active==='true')
+  const riverWorld=await save(page)
+  assert.deepEqual(riverWorld.riverCrossing,{...defaultRiverCrossing,columns:128,rows:24})
+  await page.click('#lab-play')
+  await page.waitForSelector('#ws[data-play]')
+  await page.focus('#lab-canvas')
+  await page.keyboard.down('KeyW')
+  try{await page.waitForFunction(()=>Number(document.querySelector('#lab-player-motion').dataset.z)<15)}
+  finally{await page.keyboard.up('KeyW')}
+  const support=await page.locator('#lab-player-motion').evaluate(e=>({...e.dataset}))
+  assert.equal(support.grounded,'true')
+  assert.equal(Number(support.waterDepth),0)
+  assert.ok(Math.abs(Number(support.groundHeight)-Number(support.feetHeight))<.06)
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('#ws:not([data-play])')
+  assert.deepEqual(await save(page),riverWorld)
+  console.log('river authoring through layout, actual bridge walk and exact authored save OK')
   await load(page,{...blank(),worldSize:256})
   assert.equal((await save(page)).worldSize,256)
   await page.setViewportSize({width:1920,height:1080})
@@ -126,6 +160,8 @@ try{
   await page.close()
   const game=await open(file)
   await game.waitForSelector('#lab-player-position')
+  assert.equal(await game.evaluate(()=>!!document.getElementById('lab-panel').workspacePort),false)
+  assert.equal(await game.locator('#ws').count(),0)
   assert.deepEqual(await game.locator('#travessia-world').evaluate(e=>JSON.parse(e.textContent)),map)
   await game.keyboard.press('Escape')
   await game.waitForSelector('#lab-tools')

@@ -40,3 +40,24 @@ A paleta de shell.css usa fundo #16181c, painéis #1c1f24, texto #e3e6eb, secund
 A proposta não agenda frames. A lista reage às transações da seleção e mantém seus nós quando só muda o item atual. A leitura periódica usa a métrica textual já produzida pelo host. Sem novo renderer, simulação, editor de receitas, dependência, fonte remota ou CDN. A ponte DOM depende dos ids, labels e mensagens desta revisão. Substituí-la por sinais tipados de seleção, disponibilidade, identidade de assets e transporte quando a integração for liberada. Não expor ações, atributos, PBR ou arquitetura como componentes até existirem portas de persistência e execução.
 
 O workflow normal de PR não verifica este artefato. Executar a prova separadamente. A aprovação visual, a revisão de acessibilidade assistiva e a suíte completa de regressões dos jogos permanecem critérios para a migração.
+
+### Fase C — porta nativa (candidata)
+A proposta agora recebe `lab-panel.workspacePort` v1 após `workspace-ready`
+do Lab. `snapshot()` devolve valores clonados e congelados, inclusive seleção,
+identidade de entidades e assets, revisão, catálogo, transportes, limites,
+transformação e métricas. `subscribe()` entrega transações coalescidas, sem
+observar atributos, opções, labels ou texto da interface. `command()` despacha
+somente comandos explícitos do host. Seleção, inserção, foco, eixos, histórico,
+importação e transporte usam as mesmas rotas nativas; os formulários existentes
+continuam sendo os controles reais do Lab (não cópias). A porta não serializa
+assets ou cria outro documento, histórico ou renderizador. Não existe no
+runtime publicado. O painel nativo de rio e ponte fica no grupo Mundo e seu
+diagnóstico no Console.
+
+Candidata ainda não substitui o editor padrão. A fase D depende de prova real
+do navegador para carregar, alterar, recusar edição inválida, desfazer/refazer,
+jogar, pausar, retornar, exportar, reabrir offline e preservar receitas do host.
+Depois, o build padrão passa a montar exatamente este layout após a captura do
+template publicado; o caminho publicado entra exclusivamente pelo Lab, sem
+montar workspace. Os controles especializados podem conservar seus nós e
+listeners, sem expor o antigo menu de ferramentas como outro editor.

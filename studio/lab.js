@@ -1,3 +1,4 @@
+import {workspacePort} from './workspace-port.js'
 import {mountRiverCrossingPanel} from './river-crossing-panel.js'
 import {mountTerrainProfilePanel} from './terrain-profile-panel.js'
 import {terrainEntityLimit,terrainDocumentBounds} from './terrain-profile.js'
@@ -61,6 +62,7 @@ export async function laboratory(published) {
     cancel() { transforming = false; inspect(); status('Transformação cancelada.') },
   })
   let edits = history(blank(), { load: validate, validate })
+  let revision=0, message={text:"",error:false,sequence:0}, publishWorkspace=()=>{}
   let doc,
     sim,
     field,
@@ -195,7 +197,7 @@ export async function laboratory(published) {
   }
   const editControls = $('controls').textContent
   $('exit-player').onclick = leavePlayer
-  $('play').onclick = async () => {
+  const enterPlayer=async () => {
     if (busy||posePreview.blocked) return
     setBusy(true)
     try {
@@ -240,12 +242,14 @@ export async function laboratory(published) {
       setBusy(false)
     }
   }
+  $('play').onclick=enterPlayer
   let transition
   let fired = 0,
     fps = 0
-  function status(message, error = false) {
-    $('status').textContent = message
+  function status(text, error = false) {
+    $('status').textContent = text
     $('status').toggleAttribute('data-error', error)
+    message={text,error,sequence:message.sequence+1};publishWorkspace()
   }
   function safely(fn) {
     try {
@@ -259,7 +263,7 @@ export async function laboratory(published) {
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
-    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();spawnPanel.sync()
+    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();spawnPanel.sync();publishWorkspace()
   }
   // Every async operation enters the same edit interlock before its first
   // await. Cancel a live preview, hide the gizmo and restore it only when the
@@ -350,6 +354,7 @@ export async function laboratory(published) {
       contacts +
       ' contatos' +
       (lastHit ? ' · Último impacto em ' + lastHit : '')
+    publishWorkspace()
   }
   function setRunning(run) {
     if(run&&doc?.riverCrossing&&!view.riverActive)throw Error('Travessia física e visual indisponível.')
@@ -390,6 +395,7 @@ export async function laboratory(published) {
     if(posePreview.blocked)endPosePreview(true)
     if (transforming) throw Error('Conclua ou cancele a transformação primeiro.')
     edits.edit(fn)
+    revision++
     selected = id
     refresh()
     status('Mundo editado. Simulação pronta para repetir o teste.')
@@ -541,6 +547,7 @@ export async function laboratory(published) {
     if (!available) return
     pending = undefined
     edits[key]()
+    revision++
     refresh()
     status(key === 'undo' ? 'Edição desfeita.' : 'Edição refeita.')
   }
@@ -650,10 +657,11 @@ export async function laboratory(published) {
     if(posePreview.blocked)return
     safely(()=>{step();syncTransform();metrics()})
   }
-  $('reset').onclick = () => {
+  const resetSimulation=() => {
     refresh(false)
     status('Simulação reiniciada.')
   }
+  $('reset').onclick=resetSimulation
   $('fire').onclick = () => safely(fire)
   $('kick').onclick = () =>
     safely(() => {
@@ -770,11 +778,11 @@ export async function laboratory(published) {
       models: Object.fromEntries(Array.from(used, id => [id, encode(assets.get(id).bytes)])),
     })
   }
-  $('save').onclick = () => safely(() => {
+  const saveWorld = () => safely(() => {
     downloadWorld([serializeWorld()], 'application/json', 'json')
     status('Mundo salvo em JSON.')
   })
-  $('publish').onclick = () => safely(() => {
+  const publishWorld = () => safely(() => {
     const data = serializeWorld().replaceAll('<', '\\u003c')
     const styles = Array.from(document.head.querySelectorAll('style'), node => node.outerHTML)
     downloadWorld([
@@ -788,6 +796,8 @@ export async function laboratory(published) {
     ], 'text/html;charset=utf-8', 'html')
     status('HTML exportado. Abra o arquivo para jogar offline.')
   })
+  $('save').onclick=saveWorld
+  $('publish').onclick=publishWorld
   async function loadWorld(text) {
     const incoming = new Map()
     const { models, ...world } = JSON.parse(text)
@@ -825,12 +835,11 @@ export async function laboratory(published) {
     })
     for (const asset of incoming.values()) assets.set(asset.id, asset)
     assetBytes = total
+    revision++
     pending = selected = undefined
     refresh()
   }
-  $('file').onchange = async () => {
-    const file = $('file').files[0]
-    $('file').value = ''
+  async function importWorld(file) {
     if (!file || busy) return
     setBusy(true)
     try {
@@ -845,6 +854,7 @@ export async function laboratory(published) {
     }
   }
 
+  $('file').onchange = () => {const file=$('file').files[0];$('file').value='';return importWorld(file)}
   $('command').onsubmit = (event) => {
     event.preventDefault()
     safely(() => {
@@ -941,6 +951,46 @@ export async function laboratory(published) {
   else {
     refresh()
     status('Plano de 64 × 64 m. Escolha um asset no mod menu para começar.')
+  }
+  if(published==null){
+    const catalogue=[
+      ...Object.entries(kinds).filter(([kind])=>!['vegetation','glb'].includes(kind)).map(([type,name])=>({type,name,source:'Nativo'})),
+      ...Object.entries(vegetationCatalogue).map(([type,entry])=>({type,name:entry.label,source:'Poly Haven · CC0'})),
+      {type:'import',name:'Importar GLB',source:'glTF / GLB · até 12 MiB'}
+    ]
+    const available=()=>active&&!busy&&!player.body&&!posePreview.blocked&&!transforming
+    const guard=fn=>(...args)=>{if(available())return fn(...args)}
+    const {port,notify}=workspacePort(()=>({
+      revision,selected:selected==null?'':String(selected),
+      objects:doc.entities.map(e=>({id:String(e.id),type:e.kind==='vegetation'?e.asset:e.kind,
+        name:e.kind==='vegetation'?vegetationCatalogue[e.asset].label:kinds[e.kind],
+        asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
+      catalogue,playing:!!player.body,running,posing:posePreview.blocked,busy,active,
+      elapsed:time,canEdit:available()&&!running&&!pending,
+      canUndo:edits.canUndo,canRedo:edits.canRedo,
+      profile:doc.terrainProfile!==undefined,extent:worldExtent(doc)*2,
+      transform:{mode:$('gizmo-mode').value,snap:$('gizmo-snap').checked,selected:!!selected,rotate:doc.entities.find(e=>e.id===selected)?.kind!=='platform'},
+      fps:Math.round(fps),message
+    }),{
+      select:guard(id=>{const n=Number(id);if(id===''||doc.entities.some(e=>e.id===n))select(id===''?undefined:n)}),
+      focus:guard(()=>view.focus(selected)),
+      mode:guard(value=>{if(['translate','rotate','scale'].includes(value)){ $('gizmo-mode').value=value;view.cancelTransform();syncTransform() }}),
+      snap:guard(()=>{$('gizmo-snap').checked=!$('gizmo-snap').checked;view.cancelTransform();syncTransform()}),
+      insert:guard(type=>{if(type==='import')$('glb').click();else if(Object.hasOwn(vegetationCatalogue,type))return armPlacement('vegetation',type);else if(catalogue.some(e=>e.type===type))return armPlacement(type)}),
+      load:guard(importWorld),remove:guard(remove),undo:guard(()=>takeHistory('undo')),redo:guard(()=>takeHistory('redo')),
+      save:guard(saveWorld),publish:guard(publishWorld),play:guard(enterPlayer),
+      pause:()=>{if(active&&!busy&&!posePreview.blocked)safely(()=>setRunning(!running))},
+      stop:()=>{if(!active||busy)return;if(player.body){leavePlayer();return}if(posePreview.blocked)endPosePreview(true);else resetSimulation()},
+      restore:guard(resetSimulation)
+    },{
+      select:[id=>typeof id==='string'&&(id===''||/^[1-9]\d*$/.test(id))],
+      mode:[mode=>['translate','rotate','scale'].includes(mode)],
+      insert:[type=>catalogue.some(entry=>entry.type===type)],
+      load:[file=>file instanceof File]
+    })
+    publishWorkspace=notify
+    Object.defineProperty($('panel'),'workspacePort',{value:port})
+    $('panel').dispatchEvent(new Event('workspace-ready'))
   }
   return (visible) => {
     if (active === visible) return

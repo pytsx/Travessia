@@ -1,13 +1,3 @@
-// Projection of the native <option>s. Only the host issues ids and chooses assets.
-export function project(options, kinds, species) {
-  const labels = new Map(Object.entries(kinds).map(([type,name])=>[name,type]))
-  for (const entry of species) labels.set(entry.label,entry.value)
-  return Array.from(options).filter(o=>o.value).map(o=>{
-    const name = o.label.replace(/ #\d+$/, '')
-    return {id:o.value, name, type:labels.get(name) ?? 'unknown'}
-  })
-}
-
 export function matches(term, ...words) {
   const flat = s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
   const haystack = flat(words.join(' '))

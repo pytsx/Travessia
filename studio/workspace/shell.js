@@ -1,10 +1,10 @@
-import {$,lab,host,watch} from './adapter.js'
+import {$,lab,host} from './adapter.js'
 import {panels} from './panels.js'
 import {outliner,library} from './content.js'
 import {layout} from './layout.js'
 import {icon} from './icons.js'
 
-const {kinds,snapSteps,empty}=__CATALOG__
+const {snapSteps,empty}=__CATALOG__
 const examples=JSON.parse($('ws-examples').textContent)
 const modeNames=['translate','rotate','scale']
 const keys=[
@@ -15,11 +15,11 @@ const keys=[
   ['Delete','Pedir exclusão'],['Setas','Navegar na lista ou ajustar o divisor focado'],
   ['WASD / V / E','No jogo, mover, trocar câmera e interagir']
 ]
-function mount(){
+function mount(port){
   const panel=lab('panel')
   const root=document.createElement('div')
   root.id='ws'
-  const api=host(kinds)
+  const api=host(port)
   panel.append(root)
   panels(root,snapSteps)
   document.body.classList.add('ws-ready')
@@ -64,7 +64,7 @@ function mount(){
       const bytes=entry?await new Response(new Blob([Uint8Array.from(atob(entry.data),s=>s.charCodeAt(0))])
         .stream().pipeThrough(new DecompressionStream('gzip'))).blob():JSON.stringify(empty)
       await api.load(new File([bytes],'mundo.json',{type:'application/json'}))
-      if(!lab('status').hasAttribute('data-error')){
+      if(!api.state.message.error){
         const first=api.objects()[0]
         if(entry&&first)api.choose(first.id)
         ui.select(first?'inspector':'world',false)
@@ -93,7 +93,7 @@ function mount(){
       modal.close()
       if(id===api.selected&&!api.playing){
         confirming=true
-        try{lab('remove').click()}finally{confirming=false}
+        try{api.command('remove')}finally{confirming=false}
       }
       if(!api.selected)lab('canvas').focus()
     }
@@ -105,16 +105,16 @@ function mount(){
   $('ws-add').onclick=()=>{ui.open('content');$('ws-find').focus()}
   $('ws-unselect').onclick=()=>api.choose('')
   $('ws-focus').onclick=()=>{api.focus();lab('canvas').focus()}
-  $('ws-snap').onclick=()=>{lab('gizmo-snap').click();tools()}
-  for(const mode of modeNames)$('ws-'+mode).onclick=()=>{api.mode(mode);tools()}
+  $('ws-snap').onclick=()=>{api.command('snap')}
+  for(const mode of modeNames)$('ws-'+mode).onclick=()=>{api.mode(mode)}
   function tools(){
-    const mode=lab('gizmo-mode').value,snapped=lab('gizmo-snap').checked
+    const {mode,snap:snapped,selected,rotate}=api.state.transform
     for(const key of modeNames){
       const button=$('ws-'+key)
       button.setAttribute('aria-pressed',String(key===mode))
-      button.disabled=lab('transform').disabled||(key==='rotate'&&lab('yaw').disabled)
+      button.disabled=!selected||(key==='rotate'&&!rotate)
     }
-    $('ws-snap').disabled=lab('transform').disabled
+    $('ws-snap').disabled=!selected
     $('ws-snap').setAttribute('aria-pressed',String(snapped))
     $('ws-step').textContent=snapped?String(snapSteps[mode]).replace('.',',')+({rotate:'°',translate:' m',scale:'×'})[mode]:'Livre'
   }
@@ -125,10 +125,10 @@ function mount(){
       previousId=api.selected
       $('ws-error').textContent=''
     }
-    $('ws-world-page').classList.toggle('has-profile',lab('world-size').disabled)
-    const profile=lab('world-size').disabled
-    $('ws-domain').textContent=profile?'Perfil autorado · '+lab('terrain-profile-size').value+' m jogáveis':
-      'Mapa de '+lab('world-size').value+' × '+lab('world-size').value+' m'
+    $('ws-world-page').classList.toggle('has-profile',api.state.profile)
+    const profile=api.state.profile
+    $('ws-domain').textContent=profile?'Perfil autorado · '+api.state.extent+' m jogáveis':
+      'Mapa de '+api.state.extent+' × '+api.state.extent+' m'
     tools()
   }
   function transport(){
@@ -136,7 +136,7 @@ function mount(){
     // A native exit pauses at the current physics tick. Reset once to restore authoring.
     if(wasPlaying&&!playing){
       wasPlaying=false
-      lab('reset').click()
+      api.command('restore')
       ui.play(false)
       lab('play').disabled=false
       lab('play').focus()
@@ -151,7 +151,7 @@ function mount(){
     root.toggleAttribute('data-play',playing)
     const active=playing||posing||running
     $('ws-transport').classList.toggle('is-running',active)
-    $('ws-pause').disabled=!active&&!lab('gizmo-hint').textContent.startsWith('Reinicie')||posing
+    $('ws-pause').disabled=!active&&!api.state.elapsed||posing
     $('ws-stop').disabled=$('ws-pause').disabled&&!posing
     $('ws-pause').innerHTML=icon(running||$('ws-pause').disabled?'pause':'play')
     $('ws-pause').title=running?'Pausar':'Continuar'
@@ -167,23 +167,24 @@ function mount(){
   }
   lab('pose-preview').addEventListener('click',()=>{returnFocus=lab('pose-preview')},true)
   $('ws-pause').onclick=()=>{
-    lab('run').click()
-    if(api.running&&api.playing)lab('canvas').focus()
+    api.command('pause')
+    if(!api.running&&api.playing)lab('canvas').focus()
   }
   $('ws-stop').onclick=()=>{
-    if(api.playing)lab('exit-player').click()
-    else if(api.posing)lab('pose-preview').click()
-    else lab('reset').click()
+    api.command('stop')
   }
-  // One native selection refresh per transaction. Never observe the frame diagnostics.
-  watch(lab('selection'),refresh)
-  watch(lab('exit-player'),transport,['hidden'])
-  watch(lab('run'),transport)
-  watch(lab('pose-status'),transport,['data-state'])
-  watch(lab('gizmo-hint'),transport)
-  watch(lab('metrics'),()=>{
-    const field=lab('metrics').textContent.split(' · ')[1]
-    if(field&&$('ws-fps').textContent!==field)$('ws-fps').textContent=field
+  // One native event stream, coalesced by the Lab, no DOM observation or frame loop.
+  api.subscribe((next,previous)=>{
+    if(next.revision!==previous.revision||next.selected!==previous.selected||
+      next.profile!==previous.profile||next.extent!==previous.extent||
+      next.transform.mode!==previous.transform.mode||next.transform.snap!==previous.transform.snap)
+      refresh()
+    if(next.playing!==previous.playing||next.running!==previous.running||
+      next.posing!==previous.posing||(next.elapsed===0)!==(previous.elapsed===0)||next.active!==previous.active)
+      transport()
+    $('ws-fps').textContent=next.fps+' FPS'
+    if(next.message.sequence!==previous.message.sequence)showError(next)
+    if(!previous.active&&next.active){lab('canvas').focus();transport()}
   })
   root.addEventListener('change',event=>{
     lastField=event.target
@@ -198,9 +199,9 @@ function mount(){
       lab('canvas').focus()
     }
   })
-  watch(lab('status'),()=>{
-    const error=lab('status').hasAttribute('data-error')
-    $('ws-error').textContent=error&&lastField?.closest('#lab-transform')?lab('status').textContent:''
+  function showError(state){
+    const error=state.message.error
+    $('ws-error').textContent=error&&lastField?.closest('#lab-transform')?state.message.text:''
     if(error&&lastField?.closest('#lab-transform')){
       lastField.setAttribute('aria-invalid','true')
       lastField.setAttribute('aria-describedby','ws-error')
@@ -209,7 +210,7 @@ function mount(){
       field.removeAttribute('aria-describedby')
     }
     lastField=undefined
-  })
+  }
   const onKey=e=>{
     if(panel.hidden||e.defaultPrevented)return
     if(modal.open||document.querySelector('dialog[open]')||loading){
@@ -228,7 +229,7 @@ function mount(){
     }
     if(cmd&&key==='z')return // native history
     if(cmd&&!['s','f'].includes(key)){e.stopImmediatePropagation();return}
-    const action=cmd?key==='s'?()=>lab('save').click():()=>{ui.reveal('left',true);$('ws-search').focus()}:
+    const action=cmd?key==='s'?()=>api.command('save'):()=>{ui.reveal('left',true);$('ws-search').focus()}:
       ({m:ui.toggle,delete:requestRemoval,'?':()=>$('ws-keys').click()})[key]
     if(action){
       e.preventDefault()
@@ -241,20 +242,16 @@ function mount(){
     if(e.target.matches('input,textarea,select,[contenteditable]'))e.stopPropagation()
   })
   window.addEventListener('keydown',onKey,true)
-  watch(panel,()=>{if(!panel.hidden){lab('canvas').focus();transport()}},['hidden'])
+
   refresh();transport()
-  if(examples.length)load(examples[0])
+  if(examples.length){if(api.state.active)load(examples[0]);else {const off=api.subscribe(next=>{if(next.active){off();load(examples[0])}})}}
 }
 function start(){
   const panel=lab('panel')
-  if(!panel||new URLSearchParams(location.search).get('view')==='body')return
-  const ready=()=>{
-    if(panel.inert||!lab('file').onchange||!$('fx-panel'))return
-    observer.disconnect()
-    mount()
-  }
-  const observer=watch(panel,ready,['inert','hidden'])
-  ready()
+  if(!panel||new URLSearchParams(location.search).get('view')==='body'||$('travessia-world'))return
+  const ready=()=>{if(panel.workspacePort)mount(panel.workspacePort)}
+  if(panel.workspacePort)ready()
+  else panel.addEventListener('workspace-ready',()=>queueMicrotask(()=>queueMicrotask(ready)),{once:true})
 }
 if(document.readyState==='loading')addEventListener('DOMContentLoaded',start,{once:true})
 else start()
