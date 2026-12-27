@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "id": "stone-impact",
+  "seed": 77231,
+  "parameters": { "stone": "#a99d89", "dust": "#b8a28a" },
+  "components": [
+    { "id": "chips", "type": "fragments", "blend": "alpha", "color": "$stone", "gradient": ["#d5c8ac", "#968670", "#6d655b"], "position": [0, 0.055, 0], "duration": 0.07, "burst": 18, "rate": 0, "limit": 18, "shape": "disc", "radius": 0.06, "spread": 1.25, "speed": 2.8, "gravity": -7.8, "life": 0.48, "size": 0.046, "aspect": 0.7, "opacity": 0.94, "spin": 2.4, "sizeCurve": [1, 0.92, 0.65, 0.12] },
+    { "id": "grit", "type": "particles", "blend": "alpha", "color": "#d1bf9f", "position": [0, 0.05, 0], "duration": 0.055, "burst": 9, "rate": 0, "limit": 9, "shape": "disc", "radius": 0.09, "spread": 1.42, "speed": 2.15, "gravity": -7, "life": 0.35, "size": 0.016, "stretch": 0.02, "opacity": 0.68 },
+    { "id": "powder", "type": "dust", "color": "$dust", "position": [0, 0.045, 0], "duration": 0.17, "burst": 12, "rate": 0, "limit": 12, "radius": 0.12, "speed": 0.95, "spread": 1.33, "gravity": -0.25, "life": 0.72, "size": 0.15, "opacity": 0.25, "sizeCurve": [0.6, 0.95, 1.35], "opacityCurve": [0.3, 0.83, 0.58, 0] }
+  ]
+}
