@@ -74,7 +74,9 @@ surface comparison. No replacement surface callback or default art change.
 `characterWorld.step(body,dt,{onSupport})` reports a read-only outward native
 support normal or null. Grounded downhill snap may have no computed collision:
 the optional observer queries the final capsule, same native world, down within
-snap + controller offset; no movement, collider mutation or height derivative.
+snap + controller offset; if its initial overlapping-edge normal is not
+walkable, fall back to an actual upward collision already accepted by the
+KCC (preferring the same collider). No movement, collider mutation or height derivative.
 It runs only when requested, never for NPCs automatically. The host must clear
 its observation on map/controller replacement and not use it for authority.
 

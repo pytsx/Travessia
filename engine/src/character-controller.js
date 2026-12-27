@@ -151,9 +151,23 @@ export function characterWorld(field, {
         {x:body.x,y:feet+m.y+height/2+offset,z:body.z},
         {x:0,y:0,z:0,w:1},{x:0,y:-1,z:0},probe.shape,
         0,snap+offset*2,false,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,probe)
-      const n=hit?.normal1
-      onSupport(n&&[n.x,n.y,n.z].every(Number.isFinite)&&n.y>=Math.SQRT1_2-1e-4
-        ?{x:n.x,y:n.y,z:n.z}:null)
+      const walkable=n=>n&&[n.x,n.y,n.z].every(Number.isFinite)&&n.y>=Math.SQRT1_2-1e-4
+      let n=hit?.normal1
+      // Initial overlap with an edge can yield a different cast normal
+      // than the support already accepted by the KCC. In that case use
+      // its actual walkable collision, preferring the same collider.
+      if(body.grounded&&!walkable(n)){
+        n=null
+        let same=null
+        for(let i=0;i<controller.numComputedCollisions();i++){
+          const c=controller.computedCollision(i)
+          if(!walkable(c?.normal1))continue
+          n=c.normal1
+          if(hit&&c.collider?.handle===hit.collider?.handle)same=n
+        }
+        n=same??n
+      }
+      onSupport(walkable(n)?{x:n.x,y:n.y,z:n.z}:null)
     }
     if (body.grounded || (deltaY > 0 && m.y < deltaY - 0.001)) body.vy = 0
     const relative = feet + m.y - field.height(body.x, body.z)

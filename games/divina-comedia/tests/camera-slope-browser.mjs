@@ -142,6 +142,12 @@ try{
     assert.equal(x.phase,y.phase);assert.equal(x.material,y.material);assert.deepEqual(x.impact,y.impact);assert.deepEqual(x.composed,y.composed)
   }
   const peak=Math.max(...b.map(r=>Math.hypot(r.pose.pitch,r.pose.roll)))*180/Math.PI
+  if(route.name==='steep-up'){
+    // Stationary at the native edge observed in the first rollout. The
+    // capsule cast initially overlaps an edge but the KCC accepts support.
+    assert(b.slice(0,5).every(r=>r.actor[4]&&r.actor[7]<.01&&r.support&&r.support.y>=Math.SQRT1_2-1e-4))
+    assert(b[4].pose.pitch>.1)
+  }
   if(route.name==='steep-impact'){
     const hit=b[10]
     assert(hit.actor[7]>4.75&&hit.actor[9]<100&&hit.support&&Math.hypot(hit.pose.pitch,hit.pose.roll)>.1,JSON.stringify(hit))
