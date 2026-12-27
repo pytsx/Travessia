@@ -18,6 +18,7 @@ const fields = [
   'radius',
   'speed',
   'width',
+  'power',
   'energy',
   'bend',
   'noise',
@@ -142,7 +143,7 @@ export function lowerVfxGraph(doc, overrides, compile) {
     raw = [],
     ids = new Set()
   const extensions =
-    'id to control bind gradient energy frequency spin bend noise taper steps strands turbulence attraction aspect normal'.split(
+    'id to control bind gradient energy power surface frequency spin bend noise taper steps strands turbulence attraction aspect normal'.split(
       ' ',
     )
   function expand(nodes, prefix = '', depth = 0) {
@@ -178,6 +179,8 @@ export function lowerVfxGraph(doc, overrides, compile) {
       ;(extensions.includes(k) ? custom : base)[k] = value(v)
     }
     base.type = vfxOperators[op] ?? op
+    if (custom.surface !== undefined) check(op === 'ring' || op === 'wave', 'surface operator')
+    if (custom.power !== undefined) check(['core', 'halo', 'sphere'].includes(op), 'light operator')
     const link = op === 'filament' || op === 'flow'
     if (base.socket !== undefined) name(base.socket)
     if (link) name(custom.to)
@@ -221,6 +224,8 @@ export function lowerVfxGraph(doc, overrides, compile) {
         normal: custom.normal,
         gradient:
           custom.gradient === undefined ? null : list(custom.gradient, 8, 2).map((x) => tint(value(x))),
+        power: num(custom.power ?? 0, 0, 32),
+        surface: custom.surface === undefined ? undefined : num(custom.surface, -2, 2),
         energy: num(custom.energy ?? 1, 0, 4),
         frequency: num(custom.frequency ?? 1, -40, 40),
         spin: num(custom.spin ?? 0, -40, 40),
