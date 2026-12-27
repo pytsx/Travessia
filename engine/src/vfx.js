@@ -1,4 +1,7 @@
 import { Vector3 } from 'three'
+import { graphState, prepareLayer, sampleGraph, colour } from './vfx-bindings.js'
+export { vfxHands } from './vfx-bindings.js'
+export { vfxProperties, vfxOperators } from './vfx-graph.js'
 import { random } from './physics.js'
 import { isVfxRecipe } from './vfx-recipe.js'
 import { vfxBatches } from './vfx-batches.js'
@@ -17,7 +20,8 @@ function envelope(c, t) {
   const outgoing = c.fadeOut ? (c.duration - t) / c.fadeOut : 1
   return Math.max(0, Math.min(1, incoming, outgoing))
 }
-function sample(layer) {
+function sample(layer, dt=0) {
+  if (layer.owner.graph) return sampleGraph(layer,dt,curve)
   const { target, at, c } = layer
   if (target.isObject3D) target.getWorldPosition(at)
   else at.copy(target)
@@ -52,6 +56,7 @@ function initParticle(p, l, t, age, opacity, scratch) {
     p.base.addScaledVector(c.u, r * Math.cos(a)).addScaledVector(c.v, r * Math.sin(a))
   }
   spread(p.velocity,c,rng,c.spread).multiplyScalar(c.speed * (.65 + rng() * .7))
+  if (c.turbulence) p.phase = rng()*Math.PI*2
   p.variation = .65 + rng() * .7
 }
 function capacity(n, max) {
@@ -62,15 +67,17 @@ function capacity(n, max) {
 // The host supplies elapsed presentation time and world-space bindings.
 // Nothing here advances an actor, camera, contact, projectile or game clock.
 export function createVfx(scene, {
-  particles = 512, effects = 16, segments = 1024, spheres = 32, near = 14, far = 60,
+  particles = 512, effects = 16, segments = 1024, spheres = 32, instances = 128, near = 14, far = 60,
 } = {}) {
   capacity(particles, 8192)
   capacity(effects, 128)
   capacity(segments, 16384)
   capacity(spheres, 256)
+  capacity(instances, 2048)
   if (!Number.isFinite(far) || !Number.isFinite(near) || near <= 0 || far <= near)
     throw RangeError('VFX LOD')
   const stats = {
+    instances:0, droppedInstances:0, lostAnchors:0, clamped:0, duplicates:0,
     particles:0, peakParticles:0, effects:0, emitted:0, lodSkipped:0,
     droppedParticles:0, droppedEffects:0, droppedSegments:0, droppedSpheres:0,
     drawCalls:0, segments:0, spheres:0, rngAllocations:0, uploadRanges:0,
@@ -86,7 +93,7 @@ export function createVfx(scene, {
     particleSlots:pool.length, effectSlots:slots.length, layerSlots:effects * 16,
     vectors:particles * 3 + effects * 49 + 2,
   })
-  const batches = vfxBatches(scene, segments, spheres, stats)
+  const batches = vfxBatches(scene, segments, spheres, stats, instances)
   const point = vec(), tail = vec()
   let serial = 0, frozen = false, disposed = false
   function lodAt(p, eye) {
@@ -97,8 +104,9 @@ export function createVfx(scene, {
   function release(slot) {
     for (let i = 0; i < slot.count; i++) {
       const l = slot.layers[i]
-      l.target = l.c = l.rng = null
+      l.target = l.c = l.base = l.to = l.control = l.rng = null
     }
+    slot.graph = slot.event = null
     slot.id = 0
     stats.effects--
   }
@@ -109,20 +117,28 @@ export function createVfx(scene, {
     pool[i] = pool[--stats.particles]
     pool[stats.particles] = p
   }
-  function play(recipe, {position = origin, follow, sockets, seed = recipe?.seed} = {}) {
+  function play(recipe, {position = origin, follow, sockets, values, event, seed = recipe?.seed} = {}) {
     if (disposed || frozen) return 0
     if (!isVfxRecipe(recipe) || !valid(position) || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
       throw RangeError('Invalid VFX playback')
+    if (event !== undefined) {
+      if (typeof event !== 'string' || !event.length || event.length>96) throw RangeError('VFX event')
+      for (const item of slots) if (item.id && item.event===event) { stats.duplicates++; return item.id }
+    }
     let slot
     for (const item of slots) if (!item.id) { slot = item; break }
     if (!slot) { stats.droppedEffects++; return 0 }
     slot.point.copy(position)
     const items = recipe.components
+    const graph = recipe.version === 2 ? graphState(recipe,sockets,values,stats,seed) : null
     for (const c of items) {
+      if (graph && c.socket) continue
       const target = c.socket ? sockets?.[c.socket] : follow ?? slot.point
       if (!(target?.isObject3D && typeof target.getWorldPosition === 'function') && !valid(target))
         throw RangeError('Missing VFX binding ' + (c.socket || 'follow'))
     }
+    slot.graph = graph
+    slot.event = event
     slot.id = ++serial
     slot.count = items.length
     slot.time = 0
@@ -130,8 +146,9 @@ export function createVfx(scene, {
     for (let i = 0; i < items.length; i++) {
       const c = items[i], l = slot.layers[i]
       l.owner = slot
-      l.c = c
-      l.target = c.socket ? sockets[c.socket] : follow ?? slot.point
+      if (graph) prepareLayer(l,c)
+      else l.c = c
+      l.target = c.socket && !graph ? sockets[c.socket] : follow ?? slot.point
       l.live = l.remainder = l.lod = 0
       l.started = false
       l.valid = sample(l)
@@ -179,6 +196,7 @@ export function createVfx(scene, {
       if (!slot.id) continue
       let active = false
       slot.time += dt
+      slot.graph?.update(dt)
       for (let i = 0; i < slot.count; i++) {
         const l = slot.layers[i], c = l.c
         const now = slot.time - c.start, before = now - dt
@@ -189,7 +207,7 @@ export function createVfx(scene, {
         }
         l.previous.copy(l.at)
         const wasValid = l.valid
-        l.valid = sample(l)
+        l.valid = sample(l,dt)
         l.lod = l.valid ? lodAt(l.at, observer) : 0
         if (!wasValid || now < 0 || !l.lod) {
           l.previous.copy(l.at)
@@ -212,20 +230,30 @@ export function createVfx(scene, {
         const l = slot.layers[i], c = l.c, t = slot.time - c.start
         if (!l.lod || c.emits || t < 0 || t >= c.duration) continue
         const u = t / c.duration
-        batches.submit(c,l.at,c.size * curve(c.sizeCurve,u),c.opacity * envelope(c,t) * curve(c.opacityCurve,u),l.lod)
+        batches.submit(c,l.at,c.size * curve(c.sizeCurve,u),c.opacity * envelope(c,t) * curve(c.opacityCurve,u),l.lod,undefined,l,t)
       }
     }
     for (let i = 0; i < stats.particles; i++) {
       const p = pool[i], l = p.layer, c = l.c, t = p.age
       if (!l.lod) continue
       point.copy(p.base).addScaledVector(p.velocity,t).addScaledVector(c.acceleration,.5*t*t)
+      if (l.owner.graph) {
+        const u = t/c.life
+        colour(l,u)
+        if (c.turbulence) {
+          const m = c.turbulence * Math.sin(Math.PI*u)
+          point.x += m*Math.sin(p.phase+t*7)
+          point.z += m*Math.cos(p.phase+t*5)
+        }
+        if (c.attraction) point.lerp(l.to ?? l.at,c.attraction*u*u)
+      }
       let end
       if (c.type === 'trail') end = p.end
       else if (c.stretch) end = tail.copy(point).addScaledVector(p.velocity,-c.stretch)
         .addScaledVector(c.acceleration,-t*c.stretch)
       const size = c.size * p.variation * curve(c.sizeCurve,t/c.life)
       const fade = c.burst ? envelope(c, t * c.duration / c.life) : 1
-      batches.submit(c,point,size,c.opacity * p.opacity * fade * curve(c.opacityCurve,t/c.life),l.lod,end)
+      batches.submit(c,point,size,c.opacity * p.opacity * fade * curve(c.opacityCurve,t/c.life),l.lod,end,l,t,p.velocity)
     }
     batches.end()
   }
@@ -239,6 +267,10 @@ export function createVfx(scene, {
   }
   return {
     stats, allocations, play, reset,
+    inspect(id) {
+      const slot = slots.find(s=>s.id && s.id===id)
+      return slot ? { time:slot.time, missing:slot.graph?.missing ?? null, paused:frozen } : null
+    },
     freeze(value = true) { frozen = !!value },
     update(dt, observer) {
       if (disposed || frozen) return
@@ -264,6 +296,7 @@ export function createVfx(scene, {
       if (disposed) return
       if (!valid(delta)) throw RangeError('VFX rebase')
       for (const slot of slots) if (slot.id) {
+        slot.graph?.rebase(delta)
         slot.point.add(delta)
         for (let i = 0; i < slot.count; i++) {
           const l = slot.layers[i]

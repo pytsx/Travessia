@@ -65,7 +65,7 @@ export function nativeActions({ model = 'man', effects = {}, cues = [], ports = 
     Object.entries(effects).map(([key, v]) => {
       const effect = compileVfx(v)
       check(
-        effect.components.every((c) => !c.socket),
+        effect.version === 2 || effect.components.every((c) => !c.socket),
         'use action socket',
       )
       return [key, effect]
@@ -251,6 +251,7 @@ export function nativeActions({ model = 'man', effects = {}, cues = [], ports = 
               if (tick === t.start) {
                 const key = slot.fx.play(visuals.get(name(t)), {
                   follow: slot.sockets[t.params.socket],
+                  ...(visuals.get(name(t)).version === 2 ? { sockets: slot.sockets, values: slot.vfxValues } : {}),
                   seed: recipe.seed,
                 })
                 if (!key) return false

@@ -2,6 +2,7 @@ import {
   AdditiveBlending, NormalBlending, DynamicDrawUsage, InstancedBufferAttribute,
   InstancedMesh, Matrix4, MeshBasicMaterial, SphereGeometry, Vector3,
 } from 'three'
+import { vfxGeometry, strands } from './vfx-geometry.js'
 import { streakBatch } from './streaks.js'
 
 // A real depth-tested shell with per-instance RGBA. Ordinary Three materials
@@ -34,7 +35,8 @@ function shells(capacity, mode) {
   }
 }
 
-export function vfxBatches(scene, segments, spheres, stats) {
+export function vfxBatches(scene, segments, spheres, stats, instances) {
+  const geometry = vfxGeometry(scene, instances, stats), path = strands()
   const a = new Vector3(), b = new Vector3()
   const batches = { additive: streakBatch(segments), alpha: streakBatch(segments, {mode:'alpha'}) }
   const solids = { additive: shells(spheres, 'additive'), alpha: shells(spheres, 'alpha') }
@@ -54,11 +56,14 @@ export function vfxBatches(scene, segments, spheres, stats) {
     stats.segments += n
     return true
   }
-  function submit(c, p, size, opacity, lod, tail) {
+  function submit(c, p, size, opacity, lod, tail, layer, time, velocity) {
     if (size <= 0 || opacity <= 0) return
     opacity = Math.min(1, opacity)
     const batch = batches[c.blend]
-    if (c.type === 'sphere') {
+    if (c.op === 'flow' || c.op === 'filament') path(layer,time,size,opacity,batch,reserve)
+    else if (c.op === 'shard' || c.op === 'fragments' || c.op === 'decal' || c.op === 'sprite')
+      geometry.push(c,p,size,opacity,velocity)
+    else if (c.type === 'sphere') {
       if (stats.spheres >= spheres) { stats.droppedSpheres++; return }
       solids[c.blend].push(p, size, c.color, opacity)
       stats.spheres++
@@ -81,6 +86,7 @@ export function vfxBatches(scene, segments, spheres, stats) {
   return {
     submit,
     begin() {
+      geometry.begin()
       stats.drawCalls = stats.segments = stats.spheres = 0
       for (const mode of modes) {
         batches[mode].begin()
@@ -88,6 +94,7 @@ export function vfxBatches(scene, segments, spheres, stats) {
       }
     },
     end() {
+      geometry.end()
       for (const mode of modes) {
         const batch = batches[mode], solid = solids[mode]
         batch.end()
@@ -99,6 +106,7 @@ export function vfxBatches(scene, segments, spheres, stats) {
       }
     },
     dispose() {
+      geometry.dispose()
       for (const mesh of all) {
         mesh.removeFromParent()
         mesh.geometry.dispose()
