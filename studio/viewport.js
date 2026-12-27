@@ -3,7 +3,9 @@ import { actorOutfit, studioActorArchetype } from './wardrobe-catalog.js'
 import { applyStudioOutfit } from './wardrobe.js'
 import { ActorPool, releasePresentationResources, retainedPresentationResources } from '@travessia/engine'
 import * as T from '@travessia/engine/three'
-import { Display, streakBatch, followCamera, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
+import { finishSteps, clamp } from '@travessia/engine'
+import { loadTerrainTexturePack } from '@travessia/engine/terrain-textures'
+import { Display, streakBatch, followCamera, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, terrainSurfaceSteps, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
 import {
   actors,
   clipMixer,
@@ -85,7 +87,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     }),
   )
   const labMaterial=terrain.material
-  let outdoor, environmentKey, climateState
+  let outdoor, environmentKey, climateState, terrainTextures, terrainTexturePending
   scene.add(terrain)
   const objects = new T.Group()
   scene.add(objects)
@@ -235,7 +237,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     Object.defineProperty(canvas,'__studioActorPoolTest',{value:()=>({stats:actorPool.stats(),disposedResources:actorDisposals,actors:[...visuals].filter(([,v])=>v.bind).map(([id,v])=>({id,uuid:v.root.uuid,x:entities.get(id).x,action:entities.get(id).action,model:entities.get(id).model,outfit:actorOutfit(entities.get(id)),panel:v.root.getObjectByName('Studio utility vest')?.geometry.attributes.position.count??0,socket:v.root.getObjectByName('Studio utility clip')?.parent.name??null}))})})
     Object.defineProperty(canvas,'__studioEnvironmentTest',{value:()=>({
       outdoor:!!outdoor, hdr:display.postprocessing,
-      material:terrain.material.type, sky:!!scene.getObjectByName('Sky'),
+      material:terrain.material.type, surface:environmentKey?JSON.parse(environmentKey).surface:'plain', texture:!!terrain.material.map?.isTexture, bump:terrain.material.bumpScale??null, sky:!!scene.getObjectByName('Sky'),
       rain:!!scene.getObjectByName('Rain')?.visible, time:climateState?.time??null,
       fog:climateState?.fog??null,
     })})
@@ -339,6 +341,9 @@ export function viewport(canvas, assets, onTransform = {}) {
   new ResizeObserver(resize).observe(canvas)
 
   return {
+    async prepareTerrain(){
+      if(!terrainTextures){terrainTexturePending??=loadTerrainTexturePack().catch(error=>{terrainTexturePending=undefined;throw error});terrainTextures=await terrainTexturePending}
+    },
     resetEnvironment(seed) { outdoor?.reset(seed); outdoor?.invalidate() },
     async prepareActor() {
       if (!actorData) actorData = await actors()
@@ -425,7 +430,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         scene.remove(sun,hemi)
         display.setPostprocessing(values.mode==='outdoor'&&values.hdr)
         if(values.mode==='outdoor'){
-          outdoor=createOutdoorEnvironment(scene,studioSpec,doc)
+          outdoor=createOutdoorEnvironment(scene,studioSpec,doc,terrainTextures)
           terrain.material=outdoor.material
           scene.background=new T.Color(0xa1bdce)
         }else{
@@ -438,12 +443,24 @@ export function viewport(canvas, assets, onTransform = {}) {
       }
       outdoor?.reset(doc.seed)
       terrain.geometry.dispose()
-      const geo = new T.PlaneGeometry(extent * 2, extent * 2, field.resolution, field.resolution)
-      geo.rotateX(-Math.PI / 2)
-      const positions = geo.attributes.position
-      for (let i = 0; i < positions.count; i++)
-        positions.setY(i, field.height(positions.getX(i), positions.getZ(i)))
-      geo.computeVertexNormals()
+      let geo
+      if(outdoor&&values.surface!=='plain'){
+        geo=finishSteps(terrainSurfaceSteps({field,extent,uvScale:values.surfaceScale,
+          // Neutral slope blend. Game path, river bank and biome policy stay
+          // outside the engine; this Lab uses just the authored field.
+          maskAt:(x,z,normalY,sample)=>{
+            sample[0]=clamp((.977-normalY)*3.5,0,1)
+            sample[1]=1
+            sample[2]=.96+.04*Math.cos(z*.41+x*.38)
+          },
+        }))
+      }else{
+        geo=new T.PlaneGeometry(extent*2,extent*2,field.resolution,field.resolution)
+        geo.rotateX(-Math.PI/2)
+        const positions=geo.attributes.position
+        for(let i=0;i<positions.count;i++)positions.setY(i,field.height(positions.getX(i),positions.getZ(i)))
+        geo.computeVertexNormals()
+      }
       terrain.receiveShadow=!!outdoor
       terrain.geometry = geo
       labMaterial.uniforms.contour.value = Number(doc.relief === 'hills')
