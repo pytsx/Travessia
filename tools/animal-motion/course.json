@@ -1,0 +1,24 @@
+{
+  "version":1,
+  "sequence":[
+    {"label":"Alerta", "ticks":42, "posture":"alert", "gaze":-0.63},
+    {"label":"Passo lento", "ticks":88,"z":-0.46,"speed":0.32},
+    {"label":"Caminhada", "ticks":112,"z":0.92,"speed":0.76},
+    {"label":"Recuo", "ticks":194,"z":-0.92,"speed":0.65,"gaze":-0.56},
+    {"label":"Trote", "ticks":108,"z":0.92,"speed":1.39},
+    {"label":"Giro", "ticks":122,"turn":3.141592653589793,"gaze":0.5},
+    {"label":"Transferência", "ticks":39,"shift":0.92},
+    {"label":"Corrida", "ticks":74,"z":-0.92,"speed":2.34},
+    {"label":"Equilíbrio", "ticks":22,"imbalance":-1},
+    {"label":"Recuperação", "ticks":44},
+    {"label":"Lateral", "ticks":72,"x":-0.35,"speed":0.33},
+    {"label":"Lateral", "ticks":85,"x":0,"speed":0.33},
+    {"label":"Giro", "ticks":122,"turn":-3.141592653589793,"gaze":-0.42},
+    {"label":"Aceleração", "ticks":52,"z":0.92,"from":0,"speed":1.42},
+    {"label":"Salto e pouso", "ticks":40,"z":0.92,"speed":1.42,"jump":true},
+    {"label":"Frenagem", "ticks":42,"z":0.92,"from":0.9,"speed":0},
+    {"label":"Descanso", "ticks":96,"posture":"rest","gaze":-0.25},
+    {"label":"Retomada", "ticks":32},
+    {"label":"Retorno", "ticks":214,"z":-0.92,"speed":0.61}
+  ]
+}

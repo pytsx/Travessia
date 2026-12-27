@@ -6,6 +6,19 @@ function check(condition, field) {
 }
 function validate(p, legs, gaits, height, pad) {
   check(p?.version === 1, 'version')
+  if (p.sole !== undefined) {
+    check(Array.isArray(p.sole) && p.sole.length >= 3 && p.sole.length <= 48, 'sole vertices')
+    for (const point of p.sole) {
+      check(
+        Array.isArray(point) &&
+          point.length === 2 &&
+          point.every(Number.isFinite) &&
+          Math.abs(point[0]) <= pad.width / 2 &&
+          Math.abs(point[1]) <= pad.length / 2,
+        'sole outline',
+      )
+    }
+  }
   const track = Math.min(...legs.map((l) => Math.abs(l.x)))
   const number = (v, min, max, key) => check(Number.isFinite(v) && v >= min && v <= max, key)
   for (const l of legs) {
@@ -161,6 +174,13 @@ export function motionProfile(profile, { legs, profiles }, recipe, height) {
     state.loadShift = support * b.transfer
   }
   function sole(l, terrain, y) {
+    if (p.sole) {
+      for (const point of p.sole) {
+        offset.set(point[0], 0, point[1]).applyQuaternion(l.rotation)
+        y = Math.max(y, terrain(l.contact.x + offset.x, l.contact.z + offset.z) - offset.y)
+      }
+      return y
+    }
     // Additional probes along the footprint for a change of triangle within
     // the pad. Use the local tangent normal already computed by #205.
     for (let i = -2; i <= 2; i++)

@@ -3,6 +3,7 @@
   "slow": { "maxSpeed": 0.37, "stride": 0.38, "lift": 0.041, "stance": 0.8 },
   "reverse": { "maxSpeed": 0.75, "stride": 0.41, "lift": 0.055, "stance": 0.73 },
   "lateral": { "maxSpeed": 0.4, "stride": 0.19, "lift": 0.036, "stance": 0.63 },
+  "sole": [[0.0, -0.05712], [0.02146, -0.048267], [0.03717, -0.02408], [0.04292, 0.00896], [0.03717, 0.042], [0.02146, 0.066187], [0.0, 0.07504], [-0.02146, 0.066187], [-0.03717, 0.042], [-0.04292, 0.00896], [-0.03717, -0.02408], [-0.02146, -0.048267]],
   "timing": { "pairLead": 0.019, "frontPhase": 0.47, "gallopLead": 0.064, "turnStride": 0.166 },
   "body": { "response": 6, "sway": 0.043, "twist": 0.032, "transfer": 0.18, "brakePitch": 0.071 },
   "limits": { "ankle": 0.46, "head": 0.85, "speed": 2.45, "maxLift": 0.144, "jump": 0.26 }
