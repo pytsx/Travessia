@@ -32,7 +32,7 @@ try{
  await page.waitForFunction(n=>lab.monitor.stats.frames>=n+8,afterToggle)
  const download=page.waitForEvent('download');await page.keyboard.press('F9');const file=await download
  const report=JSON.parse(await readFile(await file.path(),'utf8'))
- assert.equal(report.game,'divina-comedia');assert.equal(report.version,2);assert.equal(report.revision,3);assert.equal(report.detailed,true)
+ assert.equal(report.game,'divina-comedia');assert.equal(report.version,2);assert.equal(report.revision,4);assert.deepEqual(report.gpuPasses,{});assert.equal(report.detailed,true)
  assert.ok(report.frames>=16);assert.equal(report.renderGroups.reduce((n,g)=>n+g.frames,0),report.frames)
  assert.equal(report.renderGroups.reduce((n,g)=>n+g.missed,0),report.missed)
  assert.equal(report.budget.denominator,report.frames);assert.equal(report.budget.targets[1].above,report.missed)

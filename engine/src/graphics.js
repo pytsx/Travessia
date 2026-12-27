@@ -54,7 +54,7 @@ export class Display {
     this.probesEnabled = flags.get('gi') === '1'
     if (flags.get('fps') === '1') this.panel = framePanel(canvas)
     if (flags.get('profile') === '1' || flags.get('fps') === '1')
-      this.profile = profiler(this.gl.getContext())
+      this.profile = profiler(this.gl.getContext(),monitor,{passes:flags.get('gpuPasses')==='1'})
     this.scale = 1
     this.adapt = resolution()
     this.gl.autoClear = false
@@ -244,13 +244,15 @@ export class Display {
           optical,
           this.opticalPrefs.paused,
           semantic,
+          this.profile?.stages,
         )
       }
       monitor.mark('render: óptica')
-      renderWorld(scene, this.gl, camera, this.quality)
+      const gpu=this.profile?.stages
+      renderWorld(scene,this.gl,camera,this.quality,undefined,gpu)
       if (overlay) {
         this.gl.clearDepth()
-        this.gl.render(overlay, overlayCam)
+        if(gpu)gpu.pass('hands',()=>this.gl.render(overlay,overlayCam));else this.gl.render(overlay, overlayCam)
       }
     } finally {
       if(!this.post)monitor.mark('sobreposição')

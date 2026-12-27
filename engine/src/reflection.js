@@ -83,6 +83,7 @@ export function mirror(scene, mesh, uniforms, plane) {
     input.far = eye.far
     camera.near = eye.near
     uniforms.mirrorActive.value = 0
+    const beforeCapture=mesh.userData.captures
     const old = gl.getRenderTarget(),
       alpha = gl.getClearAlpha(),
       xr = gl.xr.enabled,
@@ -108,6 +109,7 @@ export function mirror(scene, mesh, uniforms, plane) {
       gl.shadowMap.autoUpdate = shadow
       gl.xr.enabled = xr
     }
+    return mesh.userData.captures>beforeCapture
   }
   // Reflector owns the target switch, depth mask and oblique projection.
   // Intercept only its draw to select instance lists for the reflected eye.
@@ -167,7 +169,7 @@ export function mirror(scene, mesh, uniforms, plane) {
 }
 // Both cameras sample a single simulation pose. Three normally walks the
 // whole scene again on each render, including skeletons and hidden children.
-export function renderWorld(scene, gl, camera, quality, mainView) {
+export function renderWorld(scene, gl, camera, quality, mainView, gpu) {
   const entries = mirrors.get(scene),
     light = daylightFor(scene)
   const auto = scene.matrixWorldAutoUpdate
@@ -183,9 +185,12 @@ export function renderWorld(scene, gl, camera, quality, mainView) {
       // Only the CPU tree call belongs here, not HDR allocation/GL binding.
       monitor.mark('matrizes')
       monitor.event('matrizes: árvore atualizada',auto)
-      light?.prepare(gl, camera)
+      if(light){if(gpu)gpu.pass('lighting',()=>light.prepare(gl,camera));else light.prepare(gl,camera)}
       monitor.mark('iluminação')
-      if (entries) for (const draw of entries) draw(gl, camera, quality)
+      if (entries?.size) {
+        if(gpu)gpu.pass('reflection',()=>{let captured=false;for(const draw of entries)captured=draw(gl,camera,quality)||captured;return captured},Boolean)
+        else for(const draw of entries)draw(gl,camera,quality)
+      }
       monitor.mark('reflexos')
       light?.main(gl)
     }
@@ -195,7 +200,7 @@ export function renderWorld(scene, gl, camera, quality, mainView) {
     monitor.mark('visibilidade: restante')
     if (mainView) mainView()
     else {
-      gl.render(scene, camera)
+      if(gpu)gpu.pass('world',()=>gl.render(scene,camera));else gl.render(scene, camera)
       if (monitor.active && gl.info?.autoReset) {
         monitor.event('triângulosCena', gl.info.render.triangles)
         monitor.event('desenhosCena', gl.info.render.calls)

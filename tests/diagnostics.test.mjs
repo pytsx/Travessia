@@ -47,7 +47,7 @@ test('whole-run counters, bounded recent windows and configuration denominators 
  for(let i=0;i<8;i++)frame([10,40,60,120][i%4],{mode:'play',map:i<4?0:1,camera:i%2?'3p':'1p',quality:1,post:i>=4,width:800,height:600,internalWidth:600,internalHeight:450,scale:.75,rain:i>=4},i===5?{programsDelta:2,hdrResized:true}:{})
  m.begin(t,false,t)
  const r=m.report()
- assert.equal(r.version,2);assert.equal(r.revision,3)
+ assert.equal(r.version,2);assert.equal(r.revision,4)
  assert.equal(r.frames,8);assert.equal(r.elapsedMs,460);assert.equal(r.meanFrameMs,57.5)
  assert.equal(r.missed,6);assert.equal(r.over16Ms,6);assert.equal(r.over50Ms,4);assert.equal(r.over100Ms,2)
  assert.equal(r.budget.targets[0].fraction,.75);assert.equal(r.budget.targets[1].fraction,.75)
@@ -165,4 +165,13 @@ test('F9 snapshot excludes subsequent frames and probe overhead; visibility disc
  assert.equal(m.report().frames,2)
  m.begin(t,true,t);const owner=m.active;m.end();m.suspend()
  assert.equal(m.gpuSample(owner,5),false)
+})
+
+test('GPU stage receipts keep original configuration and separate plan/submitted/skipped/invalid denominators',()=>{
+ let t=0;const m=recorder(()=>t,16,{detailed:true});const start=(map,time)=>{t=time;m.begin(time,true,time,{map});return m.active};const end=()=>{t+=1;m.end()}
+ const first=start(0,0);assert.ok(m.gpuPassPlan(first,'world'));assert.ok(m.gpuPassSubmitted(first,'world'));end()
+ const second=start(2,16);assert.ok(m.gpuPassPlan(second,'reflection'));assert.ok(m.gpuPassSubmitted(second,'reflection'));assert.ok(m.gpuPassSkipped(second,'reflection'));end()
+ const third=start(2,32);assert.ok(m.gpuPassPlan(third,'world'));assert.ok(m.gpuPassSubmitted(third,'world'));assert.ok(m.gpuPassInvalid(third,'world'));end()
+ const fourth=start(2,48);assert.ok(m.gpuSample(fourth,5));end();assert.ok(m.gpuPassSample(first,'world',3));assert.equal(m.gpuPassSample(first,'world',4),false);start(2,64)
+ const r=m.report();assert.equal(r.gpu.count,1);assert.equal(r.gpu.mean,5);assert.deepEqual([r.gpuPasses.world.planned,r.gpuPasses.world.submitted,r.gpuPasses.world.invalid,r.gpuPasses.world.count,r.gpuPasses.world.mean],[2,2,1,1,3]);assert.equal(r.gpuPasses.reflection.skipped,1);assert.equal(r.gpuPasses.reflection.mean,null);assert.equal(r.gpuPasses.reflection.pending,0);assert.equal(r.renderGroups.find(g=>g.context.map===0).gpuPasses.world.mean,3);assert.equal(r.renderGroups.find(g=>g.context.map===2).gpuPasses.world.count,0);m.reset();assert.equal(m.gpuPassSample(first,'world',4),false);assert.deepEqual(m.report().gpuPasses,{})
 })
