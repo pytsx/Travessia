@@ -42,6 +42,21 @@ try {
       assert(fog.max <= 1, JSON.stringify(fog))
     }
   }
+  const receivers=await page.evaluate(()=>fixture.receiverPlaneProbe())
+  console.log(JSON.stringify(receivers))
+  for(const view of receivers) {
+    // From the back view the projected shadow falls behind the cube; the
+    // opposite angle exposes it in the measured lower-screen ground region.
+    if(view.face==='left')assert(view.shadowPixels>1000,'Projected cube shadow absent: '+JSON.stringify(view))
+    assert.equal(view.staleCapture,view.priorCapture)
+    assert(view.freshCapture>view.staleCapture)
+    for(const face of view.faces) {
+      assert(face.fresh.count>20,'Insufficient native face pixels: '+JSON.stringify(view))
+      assert(face.fresh.ratio<=.025,'Receiver-plane acne: '+JSON.stringify(view))
+      // A moving receiver is also compared against the preceding dynamic map.
+      assert(face.stale.ratio<=.04,'Stale depth receiver acne: '+JSON.stringify(view))
+    }
+  }
   assert.deepEqual(errors, [])
   console.log(
     'Composição estática/dinâmica sem consultas UNPACK, cobertura alfa e PCF equivalentes nas três qualidades',

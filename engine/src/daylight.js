@@ -25,16 +25,60 @@ export function aimLight(light, focus, direction, size) {
 const shadow = `
 uniform highp sampler2DShadow solarDepth;
 uniform float solarBias;
+// Reconstruct the local surface plane in light texture space. Hardware PCF
+// compares every neighbouring texel against one depth, which aliases slopes
+// back into the receiver itself. Compare each texel at its own plane depth
+// when the slope exceeds the usual bias. Never increase the global bias.
+#ifdef RECEIVER_PLANE
+vec2 solarSlope(vec3 p,vec2 size){
+  vec3 dx=dFdx(p),dy=dFdy(p);
+  float det=dx.x*dy.y-dx.y*dy.x;
+  if(abs(det)<1e-12)return vec2(0.);
+  vec2 slope=vec2(dx.z*dy.y-dy.z*dx.y,dx.x*dy.z-dx.z*dy.x)/det/size;
+  // Edge-on or degenerate geometry has no stable projected receiver plane.
+  // Bound the correction to a finite local texel neighbourhood.
+  float limit=4./min(size.x,size.y);
+  return clamp(slope,vec2(-limit),vec2(limit));
+}
+float solarCompare(vec3 p,vec2 offset,vec2 slope,vec2 size){
+  vec2 uv=p.xy+offset/size;
+  if(abs(slope.x)+abs(slope.y)<solarBias/(1.+max(abs(offset.x),abs(offset.y))))
+    return texture(solarDepth,vec3(uv,p.z));
+  vec2 texel=uv*size-.5;
+  vec2 cell=floor(texel),blend=fract(texel),origin=cell+.5-p.xy*size;
+  vec2 a=(cell+.5)/size,b=a+1./size;
+  // The four lookups are at texel centres, hence each comparison contributes
+  // exactly its own bit; mix using the original hardware PCF weights.
+  float z=p.z+dot(slope,origin);
+  float lo=mix(texture(solarDepth,vec3(a,z)),
+               texture(solarDepth,vec3(b.x,a.y,z+slope.x)),blend.x);
+  float hi=mix(texture(solarDepth,vec3(a.x,b.y,z+slope.y)),
+               texture(solarDepth,vec3(b,z+slope.x+slope.y)),blend.x);
+  return mix(lo,hi,blend.y);
+}
+#endif
 float sunlight(vec3 p){
+  #ifdef RECEIVER_PLANE
+    vec2 size=vec2(textureSize(solarDepth,0));
+    vec2 slope=solarSlope(p,size);
+  #endif
   vec2 edge = abs(p.xy-.5);
   float fade = smoothstep(.41,.5,max(edge.x,edge.y));
   if(fade>=1.||p.z<=0.||p.z>=1.)return 1.;
   p.z-=solarBias;
-  float v=texture(solarDepth,p);
-  #ifdef SOFT_SUN
-    vec2 stepUV=vec2(.68)/vec2(textureSize(solarDepth,0));
-    v=.2*(v+texture(solarDepth,p+vec3(stepUV,0.))+texture(solarDepth,p-vec3(stepUV,0.))
-       +texture(solarDepth,p+vec3(stepUV.x,-stepUV.y,0.))+texture(solarDepth,p+vec3(-stepUV.x,stepUV.y,0.)));
+  #ifdef RECEIVER_PLANE
+    float v=solarCompare(p,vec2(0.),slope,size);
+    #ifdef SOFT_SUN
+      v=.2*(v+solarCompare(p,vec2(.68),slope,size)+solarCompare(p,vec2(-.68),slope,size)
+        +solarCompare(p,vec2(.68,-.68),slope,size)+solarCompare(p,vec2(-.68,.68),slope,size));
+    #endif
+  #else
+    float v=texture(solarDepth,p);
+    #ifdef SOFT_SUN
+      vec2 stepUV=vec2(.68)/vec2(textureSize(solarDepth,0));
+      v=.2*(v+texture(solarDepth,p+vec3(stepUV,0.))+texture(solarDepth,p-vec3(stepUV,0.))
+         +texture(solarDepth,p+vec3(stepUV.x,-stepUV.y,0.))+texture(solarDepth,p+vec3(-stepUV.x,stepUV.y,0.)));
+    #endif
   #endif
   return mix(v,1.,fade);
 }`
@@ -161,6 +205,7 @@ function hook(mat, uniforms, high, beam, identity) {
       shader.vertexShader.replace(at, at + '\nsunP=(solarVP*vec4(' + pos + ',1.)).xyz;')
     shader.fragmentShader =
       (high ? '#define SOFT_SUN\n' : '') +
+      '#define RECEIVER_PLANE\n' +
       shadow +
       aerial +
       '\nvarying vec3 sunP;\n' +
