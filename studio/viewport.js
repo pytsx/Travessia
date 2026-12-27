@@ -1,3 +1,4 @@
+import {mountRiverCrossing} from '@travessia/engine/river-crossing'
 import {createStudioCameraProfile} from './play-profile.js'
 import { navigationOverlay } from './navigation-overlay.js'
 import {setStudioVisibility} from './scene-transition.js'
@@ -102,8 +103,9 @@ export function viewport(canvas, assets, onTransform = {}) {
   const labMaterial=terrain.material
   let sectorPhysics, residentTerrain, terrainPorts, activeExtent=extent,activeDoc
   function disposeSectors(){residentTerrain?.dispose();terrainPorts?.dispose();sectorPhysics?.dispose();residentTerrain=sectorPhysics=terrainPorts=undefined}
-  let outdoor, environmentKey, climateState, terrainTextures, terrainTexturePending, climate, basin, water, ripples
-  function disposeWater(){water?.dispose();water=undefined;ripples?.dispose();ripples=undefined}
+  let outdoor, environmentKey, climateState, terrainTextures, terrainTexturePending, climate, basin, water, ripples, river, riverPhysics
+  function disposeRiver(){if(!river)return;river.dispose();river=riverPhysics=undefined;ripples?.dispose();ripples=undefined}
+  function disposeWater(){disposeRiver();water?.dispose();water=undefined;ripples?.dispose();ripples=undefined}
   scene.add(terrain)
   const objects = new T.Group()
   scene.add(objects)
@@ -376,7 +378,10 @@ export function viewport(canvas, assets, onTransform = {}) {
       quaternion:{x:cam.quaternion.x,y:cam.quaternion.y,z:cam.quaternion.z,w:cam.quaternion.w}}},
     get sectorPhysics(){return sectorPhysics},
     get sectorTerrain(){return residentTerrain},
-    releaseTerrain:disposeSectors,
+    get riverPhysics(){return riverPhysics},
+    get riverActive(){return river?.active===true},
+    riverDiagnostics(){const u=river?.water.mesh.material.uniforms;return river?.active?{active:true,crossing:worldField.crossing,depthVertices:river.water.mesh.geometry.getAttribute('depth').count,reflection:u.mirrorActive.value,clock:u.clock.value,current:u.current.value.toArray(),pulses:u.count.value}:null},
+    releaseTerrain(){disposeSectors();disposeRiver()},
     prepareSectors(sim,body){if(residentTerrain)sim.prepareSectorBodies(body??orbit.target,residentTerrain)},
     resetEnvironment(terrain) {
       markerLayer.clear()
@@ -473,7 +478,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     turnCamera() {
       if (player) player.third = !player.third
     },
-    rebuild(doc, { field, foundations, water:authoredWater, climate:clock },sim) {
+    rebuild(doc, { field, foundations, water:authoredWater, river:authoredRiver, climate:clock },sim) {
       markerLayer.clear()
       cancelTransform()
       gizmo.detach()
@@ -506,7 +511,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         residentTerrain=createTerrainResidency({field,scene,material:terrain.material,physics:terrainPorts??sectorPhysics,uvScale:values.surfaceScale,
           maskAt:(x,z,normalY,sample)=>{sample[0]=clamp((.977-normalY)*3.5,0,1);sample[1]=1;sample[2]=.96+.04*Math.cos(z*.41+x*.38)}})
         geo=new T.BufferGeometry()
-      }else if(outdoor&&values.surface!=='plain'){
+      }else if(authoredRiver||outdoor&&values.surface!=='plain'){
         geo=finishSteps(terrainSurfaceSteps({field,extent:renderExtent,uvScale:values.surfaceScale,
           // Neutral slope blend. Game path, river bank and biome policy stay
           // outside the engine; this Lab uses just the authored field.
@@ -572,6 +577,23 @@ export function viewport(canvas, assets, onTransform = {}) {
       if(basin){
         ripples=waveTexture()
         water=shallowWaterSurface(scene,basin,{sky:outdoor.sky,ripples})
+      }
+      if(authoredRiver){
+        ripples=waveTexture()
+        try{river=mountRiverCrossing(scene,field,authoredRiver,{sky:outdoor.sky,ripples,activatePhysics:(native,{collision})=>{
+          // Terrain geometry is the actual visible bed; crossing triangles
+          // come from the actual instanced support plan, not heightfield steps.
+          const bed={vertices:geo.attributes.position.array,indices:geo.index.array}
+          let controller,releaseRigid
+          try{
+            controller=characterController(studioSpec,native,{extent:renderExtent,streamedTerrain:true,splitSupport:false})
+            controller.addTerrain('river-bed',bed.vertices,bed.indices)
+            controller.addTerrain('river-crossing',collision.vertices,collision.indices)
+            releaseRigid=sim.attachRiverTerrain(bed,collision)
+            controller.sync(sim.colliders());riverPhysics=controller
+            return ()=>{releaseRigid();controller.dispose();riverPhysics=undefined}
+          }catch(error){releaseRigid?.();controller?.dispose();throw error}
+        }})}catch(error){ripples.dispose();ripples=undefined;throw error}
       }
       enableLayeredAtmosphere(scene)
       outdoor?.invalidate()
@@ -716,6 +738,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         cam.updateMatrixWorld()
         water.cull(cam);water.update(time,null,contacts)
       }
+      if(river?.active){const depth=body?worldField.riverWater.submerged(body,time,climateState.swell):0;const contacts=depth>.01&&body.moving>.02?[{x:body.x,z:body.z,strength:Math.min(1.42,.18+body.moving*.27)}]:[];cam.updateMatrixWorld();river.cull(cam);river.update(time,contacts)}
       display.present(scene)
       if (typeof __TEST__ !== 'undefined' && __TEST__) testFrame++
     },

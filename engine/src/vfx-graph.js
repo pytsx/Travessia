@@ -1,0 +1,263 @@
+import { Color, Vector3 } from 'three'
+
+// Lower the extension to the existing v1 palette. No expression language.
+// All fan-out, including unused declarations, is checked at edit time.
+export const vfxOperators = Object.freeze({
+  filament: 'core',
+  flow: 'core',
+  shard: 'sphere',
+  fragments: 'sparks',
+  decal: 'core',
+  sprite: 'core',
+})
+const inputs = ['age', 'time', 'distance', 'speed']
+const fields = [
+  'size',
+  'opacity',
+  'rate',
+  'radius',
+  'speed',
+  'width',
+  'energy',
+  'bend',
+  'noise',
+  'frequency',
+  'spin',
+]
+export const vfxProperties = Object.freeze({
+  fields: Object.freeze(fields),
+  derived: Object.freeze(inputs),
+  operators: vfxOperators,
+  layers: 16,
+  anchors: 32,
+  channels: 16,
+  gradientStops: 8,
+})
+function check(ok, key) {
+  if (!ok) throw RangeError('VFX graph: ' + key)
+}
+function name(v) {
+  check(typeof v === 'string' && /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(v) && !(v in Object.prototype), 'id')
+  return v
+}
+function object(o, allowed) {
+  check(o && Object.getPrototypeOf(o) === Object.prototype, 'object')
+  if (allowed) for (const k of Object.keys(o)) check(allowed.includes(k), k)
+  return o
+}
+function list(a, max, min = 0) {
+  check(Array.isArray(a) && a.length <= max && a.length >= min, 'list')
+  return a
+}
+function num(v, min, max) {
+  check(Number.isFinite(v) && v >= min && v <= max, 'number ' + min + '..' + max)
+  return v
+}
+function vec(a) {
+  list(a, 3, 3)
+  for (const x of a) num(x, -500, 500)
+  return new Vector3().fromArray(a)
+}
+function tint(v) {
+  check(typeof v === 'string' && /^#[a-f0-9]{6}$/i.test(v), 'color')
+  return new Color(v)
+}
+function entries(o, max) {
+  const pairs = Object.entries(object(o))
+  check(pairs.length <= max, 'capacity')
+  for (const [k] of pairs) name(k)
+  return pairs
+}
+
+export function lowerVfxGraph(doc, overrides, compile) {
+  object(doc, [
+    'version',
+    'id',
+    'seed',
+    'parameters',
+    'channels',
+    'anchors',
+    'markers',
+    'presets',
+    'components',
+  ])
+  name(doc.id)
+  const params = doc.parameters ?? {}
+  entries(params, 32)
+  object(overrides, Object.keys(params))
+  const values = { ...params, ...overrides }
+  function value(v) {
+    if (typeof v !== 'string' || !v.startsWith('$')) return v
+    const k = name(v.slice(1))
+    check(Object.hasOwn(values, k), 'parameter ' + k)
+    return values[k]
+  }
+  for (const [k, v] of entries(params, 32)) {
+    for (const item of [v, values[k]]) typeof v === 'string' ? tint(item) : num(item, -10000, 10000)
+  }
+  const channels = {}
+  for (const [k, d] of entries(doc.channels ?? {}, 16)) {
+    object(d, ['min', 'max', 'default'])
+    check(!inputs.includes(k) && num(d.min, -10000, 10000) < num(d.max, -10000, 10000), 'channel ' + k)
+    channels[k] = { min: d.min, max: d.max, default: num(d.default, d.min, d.max) }
+  }
+  const anchors = [],
+    seen = new Set()
+  for (const a of list(doc.anchors ?? [], 32)) {
+    object(a, ['id', 'from', 'to', 'mix', 'offset', 'space', 'smooth'])
+    check(!seen.has(name(a.id)), 'duplicate anchor')
+    check(a.space === undefined || ['world', 'local'].includes(a.space), 'space')
+    anchors.push({
+      id: a.id,
+      from: name(a.from),
+      to: a.to === undefined ? null : name(a.to),
+      mix: num(value(a.mix ?? 0.5), 0, 1),
+      offset: vec(a.offset ?? [0, 0, 0]),
+      local: a.space === 'local',
+      smooth: num(a.smooth ?? 0, 0, 2),
+    })
+    seen.add(a.id)
+  }
+  const external = new Set(),
+    sorted = [],
+    active = new Set(),
+    done = new Set()
+  function visit(k) {
+    if (!k || done.has(k)) return
+    if (!seen.has(k)) {
+      external.add(k)
+      return
+    }
+    check(!active.has(k), 'cycle ' + k)
+    active.add(k)
+    const a = anchors.find((a) => a.id === k)
+    visit(a.from)
+    visit(a.to)
+    active.delete(k)
+    done.add(k)
+    sorted.push(a)
+  }
+  for (const a of anchors) visit(a.id)
+  const presets = doc.presets ?? {},
+    raw = [],
+    ids = new Set()
+  const extensions =
+    'id to control bind gradient energy frequency spin bend noise taper steps strands turbulence attraction aspect normal'.split(
+      ' ',
+    )
+  function expand(nodes, prefix = '', depth = 0) {
+    check(depth <= 4, 'depth')
+    for (const n of list(nodes, 16, 1)) {
+      object(n)
+      const id = prefix + name(n.id)
+      check(!ids.has(id) && ids.size < 64, 'duplicate or excessive nodes ' + id)
+      ids.add(id)
+      if (n.children) {
+        object(n, ['id', 'children'])
+        expand(n.children, id + '/', depth + 1)
+      } else {
+        let layer = n
+        if (n.use !== undefined) {
+          object(n, ['id', 'use', 'override'])
+          check(Object.hasOwn(presets, name(n.use)), 'preset')
+          const replace = object(n.override ?? {})
+          check(!['id', 'type', 'use', 'children'].some((k) => Object.hasOwn(replace, k)), 'override')
+          layer = { ...presets[n.use], ...replace }
+        }
+        check(raw.length < 16, 'layers')
+        raw.push({ ...layer, id })
+      }
+    }
+  }
+  function lower(layer) {
+    const op = name(layer.type),
+      base = {},
+      custom = {}
+    for (const [k, v] of Object.entries(layer)) {
+      check(k !== '__proto__', 'key')
+      ;(extensions.includes(k) ? custom : base)[k] = value(v)
+    }
+    base.type = vfxOperators[op] ?? op
+    const link = op === 'filament' || op === 'flow'
+    if (base.socket !== undefined) name(base.socket)
+    if (link) name(custom.to)
+    if (custom.to !== undefined) name(custom.to)
+    if (custom.control !== undefined) {
+      check(link, 'control')
+      name(custom.control)
+    }
+    if (custom.normal !== undefined) name(custom.normal)
+    const bind = list(custom.bind ?? [], 12).map((b) => {
+      object(b, ['field', 'input', 'range', 'curve', 'ease', 'when'])
+      check(fields.includes(b.field), 'field')
+      check(inputs.includes(b.input) || Object.hasOwn(channels, name(b.input)), 'input ' + b.input)
+      const { min = 0, max = 1 } = channels[b.input] ?? {}
+      const [lo, hi] = list(b.range ?? [min, max], 2, 2)
+      check(num(lo, -10000, 10000) < num(hi, -10000, 10000), 'range')
+      const ease = b.ease ?? 'linear'
+      check(['linear', 'smooth', 'step'].includes(ease), 'ease')
+      const when = b.when ?? [0, 1]
+      list(when, 2, 2)
+      check(num(when[0], 0, 1) <= num(when[1], 0, 1), 'condition')
+      const curve = list(b.curve, 16, 2).map((k) => num(value(k), 0, 8))
+      return { field: b.field, input: b.input, lo, hi, ease, curve, when: [...when] }
+    })
+    const steps = num(custom.steps ?? 16, 2, 64),
+      strands = num(custom.strands ?? 1, 1, 32)
+    check(
+      Number.isInteger(steps) &&
+        Number.isInteger(strands) &&
+        (!link || op === 'flow' || steps * strands <= 384),
+      'tessellation',
+    )
+    return {
+      base,
+      extra: {
+        id: layer.id,
+        op,
+        bind,
+        to: custom.to,
+        control: custom.control,
+        normal: custom.normal,
+        gradient:
+          custom.gradient === undefined ? null : list(custom.gradient, 8, 2).map((x) => tint(value(x))),
+        energy: num(custom.energy ?? 1, 0, 4),
+        frequency: num(custom.frequency ?? 1, -40, 40),
+        spin: num(custom.spin ?? 0, -40, 40),
+        bend: num(custom.bend ?? 0, -10, 10),
+        noise: num(custom.noise ?? 0, 0, 10),
+        steps,
+        strands,
+        taper: num(custom.taper ?? 0.15, 0, 2),
+        aspect: num(custom.aspect ?? 1, 0.01, 50),
+        turbulence: num(custom.turbulence ?? 0, 0, 20),
+        attraction: num(custom.attraction ?? 0, -2, 2),
+      },
+    }
+  }
+  const header = { version: 1, markers: doc.markers, seed: doc.seed }
+  for (const [, p] of entries(presets, 16)) {
+    object(p)
+    check(!Object.hasOwn(p, 'id'), 'preset id')
+    compile({ ...header, components: [lower(p).base] })
+  }
+  expand(doc.components)
+  const layers = raw.map(lower)
+  const root = compile({ ...header, components: layers.map((l) => l.base) })
+  const components = root.components.map((c, i) => {
+    const x = layers[i].extra
+    for (const k of [c.socket, x.to, x.control, x.normal]) visit(k)
+    for (const b of x.bind) check(Number.isFinite(c[b.field] ?? x[b.field]), 'unsupported field ' + b.field)
+    return { ...c, ...x }
+  })
+  return {
+    version: 2,
+    id: doc.id,
+    seed: root.seed,
+    duration: root.duration,
+    components,
+    channels,
+    anchors: sorted,
+    external: [...external],
+  }
+}

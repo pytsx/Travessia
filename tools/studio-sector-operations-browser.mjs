@@ -21,7 +21,26 @@ const interaction=p=>p.locator('#lab-player-interaction').evaluate(o=>({...o.dat
 const progress=(p,n)=>p.waitForFunction(n=>document.querySelector('#ops-runtime')?.textContent.includes(n+' / 3'),n,{polling:100})
 const ready=(p,id)=>p.waitForFunction(id=>document.querySelector('#lab-player-interaction').dataset.target===String(id),id)
 const idle=p=>p.waitForFunction(()=>{const s=document.querySelector('#lab-player-motion').dataset;return s.mode==='idle'||Number(s.waterDepth)>.1&&Number(s.speed)<.25}) // physical basin current persists after input release
-async function walk(p,key,axis,goal,greater=true){await p.keyboard.down(key);try{await p.waitForFunction(({axis,goal,greater})=>{const n=Number(document.querySelector('#lab-player-motion').dataset[axis]);return greater?n>=goal:n<=goal},{axis,goal,greater},{polling:50})}finally{await p.keyboard.up(key)}}
+// Real input only. A repeat inside the default 250ms gesture window is
+// a real dash, not a small placement nudge. Preserve the action profile.
+const releases=new WeakMap()
+async function directionDown(p,key){const elapsed=Date.now()-(releases.get(p)?.get(key)??0);if(elapsed<300)await p.waitForTimeout(300-elapsed);await p.keyboard.down(key)}
+async function directionUp(p,key){await p.keyboard.up(key);if(!releases.has(p))releases.set(p,new Map());releases.get(p).set(key,Date.now())}
+async function walk(p,key,axis,goal,greater=true){await directionDown(p,key);try{await p.waitForFunction(({axis,goal,greater})=>{const n=Number(document.querySelector('#lab-player-motion').dataset[axis]);return greater?n>=goal:n<=goal},{axis,goal,greater},{polling:50})}finally{await directionUp(p,key)}}
+// Course corrections are bounded, based on the public live HUD, no teleport,
+// synthetic facts, changes to current or retries of accepted E.
+async function acquire(p,id,x,z){
+ for(let i=0;i<24;i++){
+  const s=await pose(p),dx=x-Number(s.x),dz=z-Number(s.z)
+  if((await interaction(p)).target===String(id)&&Math.abs(dx)<.45&&Math.abs(dz)<.45)return
+  const axis=Math.abs(dx)>=Math.abs(dz)?'x':'z',diff=axis==='x'?dx:dz,key=axis==='x'?(diff>0?'KeyD':'KeyA'):(diff>0?'KeyS':'KeyW')
+  await directionDown(p,key);try{const t=Number((await pose(p)).tick);await p.waitForFunction(t=>Number(document.querySelector('#lab-player-motion').dataset.tick)>=t,t+Math.max(2,Math.min(8,Math.ceil(Math.abs(diff)*10))),{polling:50})}finally{await directionUp(p,key)}
+  await idle(p)
+ }
+ const final=await pose(p),target=await interaction(p)
+ if(target.target===String(id)&&Math.abs(x-Number(final.x))<.45&&Math.abs(z-Number(final.z))<.45)return
+ assert.fail('Real target acquisition failed: '+JSON.stringify({id,goal:{x,z},pose:final,interaction:target}))
+}
 async function audioEnable(p){await p.locator('#lab-audio-enable').focus();await p.keyboard.press('Enter');await p.waitForFunction(()=>document.querySelector('#lab-audio-runtime').dataset.enabled==='true');await p.locator('#lab-canvas').focus()}
 const audio=p=>p.locator('#lab-audio-runtime').evaluate(o=>({...o.dataset}))
 async function play(p,{cancel=false,label='play'}={}){
@@ -29,9 +48,9 @@ async function play(p,{cancel=false,label='play'}={}){
  await p.waitForFunction(()=>/1 corpos ativos \/ 1 suspensos/.test(document.querySelector('#lab-player-position').value))
  stage=label+':approach';console.log(stage);
  // Reach the actual submerged dynamic crate using real input, then release.
- await p.keyboard.down('KeyW');try{await ready(p,1)}finally{await p.keyboard.up('KeyW')};await idle(p);await ready(p,1)
+ await walk(p,'KeyW','z',1.75,false);await idle(p);await acquire(p,1,-.12,1.55)
  stage=label+':push';console.log(stage);const before=await pose(p);assert.ok(Number(before.z)>0)
- if(cancel){await p.keyboard.down('KeyE');await p.keyboard.press('Tab');await p.keyboard.up('KeyE');await p.waitForTimeout(350);assert.equal(Number((await interaction(p)).committed),0);assert.equal((await audio(p)).emitted,'0');await p.locator('#lab-canvas').focus();await ready(p,1)}
+ if(cancel){await p.keyboard.down('KeyE');await p.keyboard.press('Tab');await p.keyboard.up('KeyE');await p.waitForTimeout(350);assert.equal(Number((await interaction(p)).committed),0);assert.equal((await audio(p)).emitted,'0');await p.locator('#lab-canvas').focus();await acquire(p,1,-.12,1.55)}
  await p.keyboard.down('KeyE');await p.keyboard.down('KeyE');try{await progress(p,1)}finally{await p.keyboard.up('KeyE')}
  await p.waitForFunction(()=>Number(document.querySelector('#lab-player-interaction').dataset.z)<0)
  const pushed=await interaction(p);assert.equal(Number(pushed.committed),1);assert.ok(Number(pushed.z)<0)
@@ -44,11 +63,8 @@ async function play(p,{cancel=false,label='play'}={}){
  await p.keyboard.press('KeyE');await p.waitForTimeout(300);assert.equal(Number((await interaction(p)).committed),1);assert.equal((await interaction(p)).checkpoints,'')
  const denied=await pose(p)
  await walk(p,'KeyD','x',3.05);await walk(p,'KeyW','z',6.9,false);await idle(p)
- for(let i=0;i<12&&(await interaction(p)).target!=='2';i++){
-   const s=await pose(p),dx=3.65-Number(s.x),dz=6.55-Number(s.z),key=Math.abs(dx)>=Math.abs(dz)?dx>0?'KeyD':'KeyA':dz>0?'KeyS':'KeyW'
-   await p.keyboard.down(key);await p.waitForTimeout(65);await p.keyboard.up(key);await idle(p)
- }
- stage=label+':switch';console.log(stage);await ready(p,2);await p.keyboard.down('KeyE');await p.keyboard.down('KeyE');try{await progress(p,2)}finally{await p.keyboard.up('KeyE')}
+ await acquire(p,2,3.65,6.55)
+ stage=label+':switch';console.log(stage);assert.equal(Number((await pose(p)).dashCount),0,'harness must not trigger a movement gesture');await ready(p,2);await p.keyboard.down('KeyE');await p.keyboard.down('KeyE');try{await progress(p,2)}finally{await p.keyboard.up('KeyE')}
  assert.equal(Number((await interaction(p)).committed),2);assert.equal((await interaction(p)).checkpoints,'2')
  await p.keyboard.press('KeyE');await p.waitForTimeout(200);assert.equal(Number((await interaction(p)).committed),2);assert.equal((await audio(p)).emitted,'1')
  stage=label+':marker';console.log(stage);
@@ -60,7 +76,7 @@ async function play(p,{cancel=false,label='play'}={}){
  await p.keyboard.press('KeyV');await p.screenshot({path:resolve(out,label+'.png')})
  let native
  if(!release){native=await p.locator('#lab-canvas').evaluate(c=>({dynamic:c.__studioRigidResidenceTest(),water:c.__studioEnvironmentTest()}));assert.equal(native.dynamic.terrain.render,native.dynamic.rigidTerrain);assert.ok(native.dynamic.terrain.peak<=12);assert.equal(native.water.water.reflection,1);assert.ok(native.water.water.pulses>0);assert.equal(native.dynamic.states.find(s=>s.id===4).active,false)}
- stage=label+':return';console.log(stage);await walk(p,'KeyS','z',.75);const returned=await pose(p);assert.ok(Number(returned.z)>0);assert.equal(Number((await interaction(p)).committed),2)
+ stage=label+':return';console.log(stage);await walk(p,'KeyS','z',.75);const returned=await pose(p);assert.ok(Number(returned.z)>0);assert.equal(Number((await interaction(p)).committed),2);assert.equal(Number((await pose(p)).dashCount),0,'no unintended dash from harness')
  await p.keyboard.press('Escape');await p.getByText('Modo de edição.').waitFor();return {before,pushed,denied,crossed,returned,acceptedAudio,native}
 }
 try{

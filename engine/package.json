@@ -3,6 +3,8 @@
   "version": "1.9.0",
   "exports": {
     ".": "./src/index.js",
+    "./presentation-controls": "./src/presentation-controls.js",
+    "./hand-stage": "./src/hand-stage.js",
     "./actions": "./src/actions/public.js",
     "./assets": "./src/assets.js",
     "./architecture": "./src/architecture.js",
@@ -24,6 +26,7 @@
     "./spell-hands": "./src/spell-hands.js",
     "./scene-transition": "./src/scene-transition.js",
     "./ribbon-surface": "./src/ribbon-surface.js",
+    "./river-crossing": "./src/river-crossing.js",
     "./hand-poses": "./src/hand-poses.js",
     "./world-interaction": "./src/world-interaction.js",
     "./camera-effects": "./src/camera-effects.js",

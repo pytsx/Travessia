@@ -181,6 +181,7 @@ export class Game {
     }
     this.footfall = footfallEvents()
     this.footMaterial=null
+    this.cameraSupport=null
     this.arrival = this.time
     this.star.taken = s.stars.includes(i)
     this.items.forEach((it) => (it.taken = level.taken.includes(it.id)))
@@ -1369,7 +1370,8 @@ export class Game {
     this.syncMotion()
     p.x=startX
     p.z=startZ
-    this.character.step(p, dt, { dx: mx+fromX-startX+advance.dx, dz: mz+fromZ-startZ+advance.dz })
+    this.character.step(p, dt, { dx: mx+fromX-startX+advance.dx, dz: mz+fromZ-startZ+advance.dz,
+      onSupport:this.cameraSlopeEnabled?normal=>{this.cameraSupport=normal}:undefined })
     p.cycle += Math.min(p.moving, 7) * dt * 2.36
     const contact = this.footfall(p, dt, sprint, (x, z) =>
       ground(this.field, x, z) + this.field.submerged({ x, z }, this.time, this.climate.state.swell))

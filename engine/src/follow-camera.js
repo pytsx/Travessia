@@ -11,18 +11,21 @@ export function followCamera(camera, profile) {
   const offset = new T.Vector3(), target = new T.Vector3(), aimAnchor = new T.Vector3()
   const impactVector = new T.Vector3(), localImpact = new T.Vector3()
   const impactRotation = new T.Quaternion(), impactEuler = new T.Euler(0, 0, 0, 'YXZ')
-  const inverse = new T.Quaternion()
+  const inverse = new T.Quaternion(), slopeAim = new T.Vector3()
+  let presentationAim=null
   let fraction = 1, eyeHeight
   function reset() {
     fraction = 1
     eyeHeight = undefined
+    presentationAim=null
   }
   function update(dt, {
     body, eye, third, yaw = body.yaw, pitch = body.pitch ?? 0, roll = 0,
     distance = profile.distance, shoulder = profile.shoulder ?? 0, elevation = 0,
     horizontal = false, aimDistance, forward = 0, height = level, obstacles = empty,
-    occupied, frame, seat, hit = 0, impact, tension, gait, motion = true, zoom = 0, fov = profile.fov,
+    occupied, frame, seat, hit = 0, impact, tension, gait, slope, motion = true, zoom = 0, fov = profile.fov,
   }) {
+    presentationAim=null
     const elapsed = Math.max(0, dt)
     const speed = body.moving ?? 0
     const sway = motion && !(gait && !third) && profile.sway && !(body.y >= 0.01)
@@ -139,13 +142,31 @@ export function followCamera(camera, profile) {
       camera.lookAt(aimAnchor)
       if(motion&&aimingRoll)camera.quaternion.multiply(impactRotation.setFromEuler(impactEuler.set(0,0,aimingRoll,'YXZ')))
     }else if(tensionOn&&aimingRoll)camera.quaternion.multiply(impactRotation.setFromEuler(impactEuler.set(0,0,aimingRoll,'YXZ')))
+    // Last, pure visual orientation: does not change boom placement or
+    // existing impact/tension sweeps. The host may project the authoritative
+    // aim point into the tilted presentation instead of lying with a centered
+    // reticle. First-person only; never alter vehicle seats or free orbit.
+    const tiltOn=motion&&!third&&!frame&&slope&&
+      [slope.pitch,slope.roll].every(Number.isFinite)&&
+      Math.abs(slope.pitch)<=Math.PI/4&&Math.abs(slope.roll)<=Math.PI/4&&
+      (Math.abs(slope.pitch)>0||Math.abs(slope.roll)>0)
+    if(tiltOn){
+      camera.quaternion.multiply(impactRotation.setFromEuler(impactEuler.set(slope.pitch,0,slope.roll,'YXZ')))
+      if(aimDistance!=null)slopeAim.set(Math.sin(yaw)*Math.cos(angle),Math.sin(angle),-Math.cos(yaw)*Math.cos(angle))
+        .multiplyScalar(aimDistance).add(target.set(body.x,eye,body.z))
+    }
     const desired = clamp(fov - zoom * (profile.zoom ?? 0), 1, 179)
     if (Math.abs(camera.fov - desired) > 0.01) {
       camera.fov += clamp(elapsed * 10, 0, 1) * (desired - camera.fov)
       camera.updateProjectionMatrix()
     }
     camera.updateMatrixWorld()
+    if(tiltOn&&aimDistance!=null){
+      slopeAim.project(camera)
+      if([slopeAim.x,slopeAim.y,slopeAim.z].every(Number.isFinite)&&slopeAim.z>=-1&&slopeAim.z<=1)
+        presentationAim={x:slopeAim.x,y:slopeAim.y}
+    }
     return external
   }
-  return { update, reset }
+  return { update, reset, get presentationAim(){return presentationAim} }
 }
