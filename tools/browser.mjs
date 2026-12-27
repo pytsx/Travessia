@@ -17,6 +17,7 @@ if (games.includes('divina-comedia') && games.includes('titanic')) {
   await import('./studio-vegetation-browser.mjs')
   await import('./studio-vegetation-catalogue-browser.mjs')
   await import('./studio-movement-browser.mjs')
+  await import('./studio-play-profile-browser.mjs')
   await import('./studio-interaction-browser.mjs')
   await import('./studio-authored-operations-browser.mjs')
   await import('./studio-transition-browser.mjs')
