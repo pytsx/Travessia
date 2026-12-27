@@ -1,4 +1,5 @@
 import { castDisc, defineGame, generateWorld } from '@travessia/engine'
+import { validateEnvironment } from './environment.js'
 import { rigidStep, rigidWorld } from '@travessia/engine/rigid-bodies'
 
 export const extent = 32
@@ -51,6 +52,7 @@ export const blank = () => ({
 })
 const number = (n, min, max) => typeof n === 'number' && n >= min && n <= max
 export function validate(doc) {
+  validateEnvironment(doc?.environment)
   if (
     doc?.version !== 1 ||
     doc.world !== 'travessia-studio' ||
