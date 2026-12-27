@@ -1,0 +1,670 @@
+{
+  "os": "win32",
+  "node": "v24.16.0",
+  "cpu": "Intel(R) Core(TM) Ultra 9 285H",
+  "profiles": [
+    {
+      "style": "classic",
+      "support": false,
+      "ticks": 1926,
+      "p50": 0.0657,
+      "p95": 0.1296,
+      "heapDelta": 10585192,
+      "rssDelta": -1040384,
+      "samplingInterval": 4096,
+      "estimatedBytesPerTick": 16887.688474
+    },
+    {
+      "style": "observed",
+      "support": false,
+      "ticks": 1926,
+      "p50": 0.0891,
+      "p95": 0.1932,
+      "heapDelta": 4047112,
+      "rssDelta": 69632,
+      "samplingInterval": 4096,
+      "estimatedBytesPerTick": 17370.454829
+    },
+    {
+      "style": "classic",
+      "support": true,
+      "ticks": 1926,
+      "p50": 0.2905,
+      "p95": 1.381,
+      "heapDelta": 17525792,
+      "rssDelta": 5292032,
+      "samplingInterval": 4096,
+      "estimatedBytesPerTick": 78422.654206
+    },
+    {
+      "style": "observed",
+      "support": true,
+      "ticks": 1926,
+      "p50": 0.2824,
+      "p95": 0.6242,
+      "heapDelta": 29072944,
+      "rssDelta": -245760,
+      "samplingInterval": 4096,
+      "estimatedBytesPerTick": 76703.563863
+    }
+  ],
+  "social": [
+    {
+      "model": "man",
+      "side": "r",
+      "intensity": 1,
+      "observed": false,
+      "peak": 26.216352,
+      "worst": [
+        "hand_r",
+        99
+      ],
+      "acceleration": 507.535952,
+      "depth": null,
+      "base": null,
+      "drift": 0.000006,
+      "unloaded": null,
+      "width": 0.00781,
+      "wave": 0.300309,
+      "beckon": 0,
+      "up": -0.437508,
+      "down": 0.35588,
+      "index": 0.99651,
+      "fingers": 1.824436,
+      "nod": 0.015818,
+      "lowest": 0.907263
+    },
+    {
+      "model": "man",
+      "side": "r",
+      "intensity": 0.55,
+      "observed": true,
+      "peak": 12.270624,
+      "worst": [
+        "hand_r",
+        92
+      ],
+      "acceleration": 136.260445,
+      "depth": 0,
+      "base": 0.040555,
+      "drift": 0.000004,
+      "unloaded": 0,
+      "width": 0.045435,
+      "wave": 0.943598,
+      "beckon": 0.201252,
+      "up": 0.892665,
+      "down": 0.9956,
+      "index": 0.973446,
+      "fingers": 0.73928,
+      "nod": 0.021945,
+      "lowest": 1.1601
+    },
+    {
+      "model": "man",
+      "side": "r",
+      "intensity": 1,
+      "observed": true,
+      "peak": 13.846138,
+      "worst": [
+        "hand_r",
+        312
+      ],
+      "acceleration": 146.157825,
+      "depth": 0,
+      "base": 0.036291,
+      "drift": 0.000004,
+      "unloaded": 0,
+      "width": 0.076171,
+      "wave": 0.995023,
+      "beckon": 0.241485,
+      "up": 0.914288,
+      "down": 0.993953,
+      "index": 0.999913,
+      "fingers": 0.852796,
+      "nod": 0.048453,
+      "lowest": 1.18843
+    },
+    {
+      "model": "man",
+      "side": "l",
+      "intensity": 1,
+      "observed": false,
+      "peak": 27.657896,
+      "worst": [
+        "lowerarm_l",
+        99
+      ],
+      "acceleration": 557.924616,
+      "depth": null,
+      "base": null,
+      "drift": 0.000006,
+      "unloaded": null,
+      "width": 0.00781,
+      "wave": 0.413086,
+      "beckon": 0,
+      "up": -0.394194,
+      "down": 0.366659,
+      "index": 0.951239,
+      "fingers": 1.768415,
+      "nod": 0.015818,
+      "lowest": 0.882766
+    },
+    {
+      "model": "man",
+      "side": "l",
+      "intensity": 0.55,
+      "observed": true,
+      "peak": 12.516156,
+      "worst": [
+        "lowerarm_l",
+        92
+      ],
+      "acceleration": 211.706684,
+      "depth": 0,
+      "base": 0.03929,
+      "drift": 0.000004,
+      "unloaded": 0,
+      "width": 0.033207,
+      "wave": 0.949692,
+      "beckon": 0.346507,
+      "up": 0.904315,
+      "down": 0.994764,
+      "index": 0.943234,
+      "fingers": 1.026155,
+      "nod": 0.022725,
+      "lowest": 1.142639
+    },
+    {
+      "model": "man",
+      "side": "l",
+      "intensity": 1,
+      "observed": true,
+      "peak": 13.507031,
+      "worst": [
+        "lowerarm_l",
+        92
+      ],
+      "acceleration": 177.468435,
+      "depth": 0,
+      "base": 0.031548,
+      "drift": 0.000004,
+      "unloaded": 0,
+      "width": 0.056304,
+      "wave": 0.99369,
+      "beckon": 0.414075,
+      "up": 0.902459,
+      "down": 0.981081,
+      "index": 0.963999,
+      "fingers": 1.190182,
+      "nod": 0.050239,
+      "lowest": 1.165685
+    },
+    {
+      "model": "woman",
+      "side": "r",
+      "intensity": 1,
+      "observed": false,
+      "peak": 26.06139,
+      "worst": [
+        "hand_r",
+        99
+      ],
+      "acceleration": 493.053892,
+      "depth": null,
+      "base": null,
+      "drift": 0.000006,
+      "unloaded": null,
+      "width": 0.00781,
+      "wave": 0.206811,
+      "beckon": 0,
+      "up": -0.360335,
+      "down": 0.297082,
+      "index": 0.997633,
+      "fingers": 1.82546,
+      "nod": 0.014764,
+      "lowest": 0.893787
+    },
+    {
+      "model": "woman",
+      "side": "r",
+      "intensity": 0.55,
+      "observed": true,
+      "peak": 12.327337,
+      "worst": [
+        "hand_r",
+        92
+      ],
+      "acceleration": 136.141131,
+      "depth": 0,
+      "base": 0.036987,
+      "drift": 0.000004,
+      "unloaded": 0,
+      "width": 0.044999,
+      "wave": 0.950708,
+      "beckon": 0.201769,
+      "up": 0.894897,
+      "down": 0.996681,
+      "index": 0.978431,
+      "fingers": 0.74145,
+      "nod": 0.020831,
+      "lowest": 1.134763
+    },
+    {
+      "model": "woman",
+      "side": "r",
+      "intensity": 1,
+      "observed": true,
+      "peak": 13.447677,
+      "worst": [
+        "hand_r",
+        92
+      ],
+      "acceleration": 146.163852,
+      "depth": 0,
+      "base": 0.032754,
+      "drift": 0.000004,
+      "unloaded": 0,
+      "width": 0.075148,
+      "wave": 0.9954,
+      "beckon": 0.241726,
+      "up": 0.909257,
+      "down": 0.992818,
+      "index": 0.999992,
+      "fingers": 0.853271,
+      "nod": 0.045068,
+      "lowest": 1.166028
+    },
+    {
+      "model": "woman",
+      "side": "l",
+      "intensity": 1,
+      "observed": false,
+      "peak": 26.037544,
+      "worst": [
+        "lowerarm_l",
+        99
+      ],
+      "acceleration": 518.95666,
+      "depth": null,
+      "base": null,
+      "drift": 0.000006,
+      "unloaded": null,
+      "width": 0.00781,
+      "wave": 0.24523,
+      "beckon": 0,
+      "up": -0.333975,
+      "down": 0.335849,
+      "index": 0.984015,
+      "fingers": 1.769439,
+      "nod": 0.014764,
+      "lowest": 0.87349
+    },
+    {
+      "model": "woman",
+      "side": "l",
+      "intensity": 0.55,
+      "observed": true,
+      "peak": 12.294112,
+      "worst": [
+        "hand_l",
+        92
+      ],
+      "acceleration": 144.364926,
+      "depth": 0,
+      "base": 0.035897,
+      "drift": 0.000004,
+      "unloaded": 0,
+      "width": 0.031909,
+      "wave": 0.952503,
+      "beckon": 0.346298,
+      "up": 0.920063,
+      "down": 0.99302,
+      "index": 0.949891,
+      "fingers": 1.028568,
+      "nod": 0.021589,
+      "lowest": 1.127398
+    },
+    {
+      "model": "woman",
+      "side": "l",
+      "intensity": 1,
+      "observed": true,
+      "peak": 13.303265,
+      "worst": [
+        "hand_l",
+        92
+      ],
+      "acceleration": 190.438246,
+      "depth": 0,
+      "base": 0.028106,
+      "drift": 0.000004,
+      "unloaded": 0,
+      "width": 0.054468,
+      "wave": 0.994285,
+      "beckon": 0.413733,
+      "up": 0.915387,
+      "down": 0.987574,
+      "index": 0.972519,
+      "fingers": 1.190929,
+      "nod": 0.046759,
+      "lowest": 1.153827
+    }
+  ],
+  "fall": [
+    {
+      "model": "man",
+      "sign": 1,
+      "observed": false,
+      "strength": 1,
+      "transitions": [
+        [
+          36,
+          "stepping"
+        ],
+        [
+          54,
+          "balancing"
+        ],
+        [
+          57,
+          "falling"
+        ],
+        [
+          152,
+          "resting"
+        ],
+        [
+          176,
+          "rising"
+        ],
+        [
+          264,
+          "controlled"
+        ],
+        [
+          265,
+          "supported"
+        ]
+      ],
+      "contact": {
+        "hand": 89,
+        "head": 89,
+        "trunk": 89,
+        "knee": 85
+      },
+      "spin": 26.514043,
+      "depth": 0.052363,
+      "gap": 0.0047,
+      "fallDepth": 0.052363,
+      "peakResponse": 0,
+      "deepest": [
+        89,
+        "pelvis"
+      ],
+      "maxSelfContacts": 0
+    },
+    {
+      "model": "man",
+      "sign": 1,
+      "observed": true,
+      "strength": 1,
+      "transitions": [
+        [
+          36,
+          "stepping"
+        ],
+        [
+          54,
+          "balancing"
+        ],
+        [
+          63,
+          "falling"
+        ],
+        [
+          250,
+          "resting"
+        ],
+        [
+          274,
+          "rising"
+        ],
+        [
+          386,
+          "controlled"
+        ],
+        [
+          387,
+          "supported"
+        ]
+      ],
+      "contact": {
+        "hand": 84,
+        "forearm": 227,
+        "head": 113,
+        "trunk": 123,
+        "knee": 63
+      },
+      "spin": 14.956153,
+      "depth": 0.02246,
+      "gap": 0.000817,
+      "fallDepth": 0.021379,
+      "peakResponse": 1,
+      "deepest": [
+        349,
+        "foot_l"
+      ],
+      "maxSelfContacts": 1
+    },
+    {
+      "model": "man",
+      "sign": -1,
+      "observed": true,
+      "strength": 1,
+      "transitions": [
+        [
+          36,
+          "stepping"
+        ],
+        [
+          54,
+          "balancing"
+        ],
+        [
+          57,
+          "falling"
+        ],
+        [
+          180,
+          "resting"
+        ],
+        [
+          204,
+          "rising"
+        ],
+        [
+          314,
+          "controlled"
+        ],
+        [
+          315,
+          "supported"
+        ]
+      ],
+      "contact": {
+        "hand": 86,
+        "forearm": 85,
+        "head": 94,
+        "trunk": 89,
+        "knee": 87
+      },
+      "spin": 16.084362,
+      "depth": 0.037525,
+      "gap": 0.000929,
+      "fallDepth": 0.037525,
+      "peakResponse": 0,
+      "deepest": [
+        89,
+        "thigh_l"
+      ],
+      "maxSelfContacts": 1
+    },
+    {
+      "model": "woman",
+      "sign": 1,
+      "observed": false,
+      "strength": 1,
+      "transitions": [
+        [
+          36,
+          "stepping"
+        ],
+        [
+          54,
+          "balancing"
+        ],
+        [
+          57,
+          "falling"
+        ],
+        [
+          213,
+          "resting"
+        ],
+        [
+          237,
+          "rising"
+        ],
+        [
+          318,
+          "controlled"
+        ],
+        [
+          319,
+          "supported"
+        ]
+      ],
+      "contact": {
+        "hand": 90,
+        "head": 89,
+        "trunk": 89,
+        "knee": 87
+      },
+      "spin": 29.495869,
+      "depth": 0.063484,
+      "gap": 0.005312,
+      "fallDepth": 0.063484,
+      "peakResponse": 0,
+      "deepest": [
+        89,
+        "pelvis"
+      ],
+      "maxSelfContacts": 2
+    },
+    {
+      "model": "woman",
+      "sign": 1,
+      "observed": true,
+      "strength": 1,
+      "transitions": [
+        [
+          36,
+          "stepping"
+        ],
+        [
+          54,
+          "balancing"
+        ],
+        [
+          64,
+          "falling"
+        ],
+        [
+          287,
+          "resting"
+        ],
+        [
+          311,
+          "rising"
+        ],
+        [
+          416,
+          "controlled"
+        ],
+        [
+          417,
+          "supported"
+        ]
+      ],
+      "contact": {
+        "hand": 87,
+        "forearm": 160,
+        "head": 115,
+        "knee": 64
+      },
+      "spin": 17.155305,
+      "depth": 0.032188,
+      "gap": 0.000869,
+      "fallDepth": 0.032188,
+      "peakResponse": 1,
+      "deepest": [
+        87,
+        "hand_l"
+      ],
+      "maxSelfContacts": 2
+    },
+    {
+      "model": "woman",
+      "sign": -1,
+      "observed": true,
+      "strength": 1,
+      "transitions": [
+        [
+          36,
+          "stepping"
+        ],
+        [
+          54,
+          "balancing"
+        ],
+        [
+          57,
+          "falling"
+        ],
+        [
+          277,
+          "resting"
+        ],
+        [
+          301,
+          "rising"
+        ],
+        [
+          413,
+          "controlled"
+        ],
+        [
+          414,
+          "supported"
+        ]
+      ],
+      "contact": {
+        "hand": 86,
+        "forearm": 87,
+        "head": 93,
+        "trunk": 89,
+        "knee": 93
+      },
+      "spin": 15.488269,
+      "depth": 0.044589,
+      "gap": 0.001006,
+      "fallDepth": 0.044589,
+      "peakResponse": 0,
+      "deepest": [
+        89,
+        "thigh_l"
+      ],
+      "maxSelfContacts": 3
+    }
+  ]
+}
