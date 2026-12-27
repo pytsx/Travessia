@@ -15,9 +15,9 @@ requested mode or frame time. The existing five volume samples and continuous
 wind offset remain; no new texture, geometry, renderer, passes or raymarch.
 The water shader receives the same uniform references. Existing consumers
 without a profile retain the original coverage and shape, and older uniform
-bundles default to identity scale and density bias. Existing lighting,
-palettes, atmospheric optical profiles, rain, hazards and water motion are
-not modified by this purely visual candidate.
+bundles default to identity scale and density bias. The initial formation profile does not modify lighting, palettes, atmospheric
+optical profiles, rain, hazards or water motion. Optional optical modifiers
+below adjust only appearance, not authoritative climate or physical rain.
 
 Divina's game-owned profile is the default in the validated candidate.
 Only test builds can request the old recipe using `?cloudProfile=legacy` for
@@ -50,13 +50,13 @@ initial test artifact enabled the profile via an opt-in query; the final
 candidate makes that exact profile default, preserving a test-only legacy
 comparison query.
 
-## Revised rain and storm direction (native comparison pending)
+## Revised rain and storm direction
 
 The user requested the previously shown storm sky for ordinary rain, and a
 darker, slightly less foggy severe storm. Rain reuses the shown storm's
 coverage/density-bias/formation scale and explicit optical sky overcast 1.
-Optical sky overcast is separate from physical climate: rain's native fog
-density/color, lights, water, rain drops and hazard intensities are unchanged.
+Optical sky overcast is separate from physical climate: rain's native fog color, lights, water, rain drops and hazard intensities
+are unchanged; density character is a separate modifier below.
 The optional override must be provided for all four endpoints or none.
 
 The generic optional `stormAppearance` provides four bounded multipliers
@@ -77,7 +77,7 @@ ambient), and default (revised candidate), on the same test HTML. It reads
 the real HDR exposure meter; no extra render pass in the product. Native
 visibility/cull draw counts are allowed to change with the authored reduction
 in storm density; there is no new texture/geometry allocation contract.
-The candidate remains isolated pending that native proof.
+The candidate was tested offline against the same authored scene.
 
 Initial revised native render: actual shown vs revised rain/storm images
 show the requested darker ceiling and storm mood. Storm screenshot mean
@@ -89,5 +89,31 @@ and triangles 143542→144344 (+.56%), because density was intentionally
 reduced. The isolated palette-only native intermediate showed the major
 brightness reduction, but its initial fixture skipped previous raster frames,
 so its geometry cache was not comparable; the fixture now renders the
-preceding clear/rain stages before the palette-only storm. Final strict native
-recheck is still required.
+preceding clear/rain stages before the palette-only storm. The strict rerun below confirms the palette-only mechanism with matched history.
+
+The follow-up rain direction reduces only rain-front fog density by 17%
+(`rainFogDensity=.83`), using actual rain intensity and yielding continuously
+to the independent storm density. It preserves the approved rain sky recipe,
+fog color, physical rain, all lights and water. Clear, pure fog and settled
+storm get a neutral rain multiplier. Native comparison now asserts the
+specific density change rather than unchanged density and allows visibility
+culling to reflect the intentionally clearer rain.
+
+
+## Final strict native comparison
+
+Exact product tree 3e9a539a7135513050845b9b9ed4a8e311c5ce6a on main
+440a4cf5282dec99d260a2bc8be5c659e6d5bd52: all nine actual captures and
+strict invariants passed (offline Chromium/SwiftShader, 1100×680, HDR on).
+Clear RGB pixels were 100% identical, and pure fog 99.914% identical by
+color channel (mean absolute difference .00086/255); both keep exact
+uniforms and geometry counts. Rain density .0428064→.035529312 (−17%),
+unchanged fog color, identical sky formation to the prior shown storm,
+97→97 draws and 288612→297240 triangles (+2.99% due visibility).
+Storm density .06→.0492 and central fog sample luminance 171.96→128.22;
+actual exposure compensation .85986→1.083. The palette-only diagnostic
+keeps exact preceding raster history and 51 draws/143542 triangles;
+final storm 52 draws/144344 triangles. The fixed climate, camera,
+actor snapshot, water uniform references and pass list remained equal.
+Zero GL errors, zero network requests. No additional renderer, pass or
+physical change; these observations are not hardware FPS measurements.

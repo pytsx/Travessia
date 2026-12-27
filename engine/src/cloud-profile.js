@@ -60,3 +60,16 @@ export function sampleStormAppearance(profile,storm,out={}){
   for(const key of appearanceKeys)out[key]=profile?mix(1,profile[key],strength):1
   return out
 }
+
+// Optional rain-only optical density coefficient. Severe storms retain their
+// independent authored density; clear/fog without rain remain neutral.
+export function defineRainFogDensity(value){
+  if(!bounded(value,.6,1.2))throw new RangeError('Invalid rain fog density')
+  return value
+}
+export function sampleRainFogDensity(value,state){
+  if(value===undefined)return 1
+  defineRainFogDensity(value)
+  if(!bounded(state?.rain,0,1)||!bounded(state?.storm,0,1))throw new RangeError('Expected bounded rain climate')
+  return mix(1,value,ease(state.rain/.58)*(1-ease(state.storm)))
+}

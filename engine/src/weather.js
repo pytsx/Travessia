@@ -1,4 +1,4 @@
-import {sampleCloudProfile,sampleStormAppearance} from './cloud-profile.js'
+import {sampleCloudProfile,sampleStormAppearance,sampleRainFogDensity} from './cloud-profile.js'
 import * as T from 'three'
 import { random } from './physics.js'
 import {updateSceneAtmosphere} from './atmosphere-runtime.js'
@@ -202,7 +202,7 @@ export function weather(
       .lerp(amber, warmth * 0.56)
     grey.copy(haze).multiplyScalar(0.18 + 0.64 * day)
     scene.fog.color.lerp(grey, cloud).multiplyScalar(stormOptics.fogLight).add(lightning.multiplyScalar(0.46))
-    updateSceneAtmosphere(scene,{density:density*(1+fog*2.25+s.rain*.42)*stormOptics.fogDensity,time:s.windTravel})
+    updateSceneAtmosphere(scene,{density:density*(1+fog*2.25+s.rain*.42)*stormOptics.fogDensity*sampleRainFogDensity(sky.rainFogDensity,s),time:s.windTravel})
     u.horizon.value.lerp(scene.fog.color, Math.min(1, fog + 0.68 * s.rain))
     u.pole.value.lerp(scene.fog.color, 0.67 * fog)
     u.cloudLight.value.lerp(scene.fog.color, 0.75 * fog)

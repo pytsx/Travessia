@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from '@travessia/engine/three'
 import {climate,waves} from '@travessia/engine'
-import {atmosphereDome,volume,weather,daylight,waterSurface,dispose,defineCloudProfile,sampleCloudProfile,defineStormAppearance,sampleStormAppearance} from '@travessia/engine/graphics'
-import {divinaCloudProfile,shownDivinaCloudProfile,divinaStormAppearance} from '../games/divina-comedia/src/cloud-profile.js'
+import {atmosphereDome,volume,weather,daylight,waterSurface,dispose,defineCloudProfile,sampleCloudProfile,defineStormAppearance,sampleStormAppearance,defineRainFogDensity,sampleRainFogDensity} from '@travessia/engine/graphics'
+import {divinaCloudProfile,shownDivinaCloudProfile,divinaStormAppearance,divinaRainFogDensity} from '../games/divina-comedia/src/cloud-profile.js'
 import {skyDome} from '../games/divina-comedia/src/ceu.js'
 const profile=defineCloudProfile(shownDivinaCloudProfile),finalProfile=defineCloudProfile(divinaCloudProfile)
 const close=(a,b)=>Math.abs(a-b)<1e-10
@@ -115,7 +115,7 @@ test('actual Divina sky builder declares the authored profile by default; generi
  const scene=new T.Scene(),tex=volume()
  const sky=skyDome(scene,tex,{region:{sky:0},i:0,seed:234890},0x071321,0x223e49)
  try{
-  assert.deepEqual(sky.cloudProfile,finalProfile);assert.deepEqual(sky.stormAppearance,divinaStormAppearance)
+  assert.deepEqual(sky.cloudProfile,finalProfile);assert.deepEqual(sky.stormAppearance,divinaStormAppearance);assert.equal(sky.rainFogDensity,.83)
   assert.equal(sky.uniforms.cloudCover.value,.78)
   assert.equal(sky.uniforms.cloudDensityBias.value,-.045)
   assert.equal(sky.uniforms.cloudFormationScale.value,1.12)
@@ -130,13 +130,13 @@ test('authored rain inherits shown storm sky; darker storm optics are independen
  assert.throws(()=>sampleStormAppearance(storm,NaN),RangeError)
  assert.deepEqual(sampleStormAppearance(storm,0),{skyLight:1,fogLight:1,fogDensity:1,ambientLight:1})
  assert.deepEqual(sampleStormAppearance(storm,1),storm)
- const make=(cloudProfile,stormAppearance)=>{
+ const make=(cloudProfile,stormAppearance,rainFogDensity)=>{
   const scene=new T.Scene();scene.fog=new T.FogExp2(0x426679,.024)
-  const sky=atmosphereDome(scene,{clouds:volume(),pole:0x071321,horizon:0x426679,glow:0xa5dfff,cloudDark:0x061120,cloudLight:0x50879b,starDir:[-.35,.55,-1],offset:.3,speed:.00092,cloudProfile,stormAppearance})
+  const sky=atmosphereDome(scene,{clouds:volume(),pole:0x071321,horizon:0x426679,glow:0xa5dfff,cloudDark:0x061120,cloudLight:0x50879b,starDir:[-.35,.55,-1],offset:.3,speed:.00092,cloudProfile,stormAppearance,rainFogDensity})
   const rig=daylight(scene,{sky:sky.uniforms,quality:0}),apply=weather(scene,{sky,rig,quality:0,nightPalette:true})
   return {scene,sky,rig,apply}
  }
- const shown=make(profile),revised=make(finalProfile,storm),palette=make(finalProfile,defineStormAppearance({...storm,fogDensity:1,ambientLight:1}))
+ const shown=make(profile),revised=make(finalProfile,storm,divinaRainFogDensity),palette=make(finalProfile,defineStormAppearance({...storm,fogDensity:1,ambientLight:1}),divinaRainFogDensity)
  const all=[shown,revised,palette]
  const snapshot=v=>({fog:v.scene.fog.color.toArray(),density:v.scene.fog.density,hemi:v.rig.hemisphere.intensity,sun:v.rig.sun.intensity,
   horizon:v.sky.uniforms.horizon.value.toArray(),cloudDark:v.sky.uniforms.cloudDark.value.toArray(),cloudLight:v.sky.uniforms.cloudLight.value.toArray(),
@@ -152,7 +152,7 @@ test('authored rain inherits shown storm sky; darker storm optics are independen
    if(mode==='clear'||mode==='fog')assert.deepEqual(a,b)
    if(mode==='rain'){
     assert.deepEqual(b.shape,[1,.045,.74,1]);assert.deepEqual(a.fog,b.fog)
-    assert.equal(a.density,b.density);assert.equal(a.hemi,b.hemi)
+    assert(close(b.density/a.density,.83));assert.equal(a.hemi,b.hemi)
     assert.notDeepEqual(a.cloudDark,b.cloudDark)
    }
    if(mode==='storm'){
@@ -170,4 +170,15 @@ test('authored rain inherits shown storm sky; darker storm optics are independen
    }
   }
  }finally{for(const v of all)dispose(v.scene)}
+})
+
+test('rain density adjustment is opt-in, bounded and yields continuously to severe storm',()=>{
+ assert.equal(defineRainFogDensity(.83),.83)
+ for(const value of [.59,1.21,NaN,null])assert.throws(()=>defineRainFogDensity(value),RangeError)
+ for(const s of [{rain:0,storm:0},{rain:1,storm:1},{rain:0,storm:.4}])assert.equal(sampleRainFogDensity(.83,s),1)
+ assert.equal(sampleRainFogDensity(.83,{rain:.58,storm:0}),.83)
+ assert.equal(sampleRainFogDensity(undefined,{rain:.58,storm:0}),1)
+ let last=sampleRainFogDensity(.83,{rain:.58,storm:0})
+ for(let i=1;i<=180;i++){const v=sampleRainFogDensity(.83,{rain:.58+.42*i/180,storm:i/180});assert(v>=last&&v-last<.01);last=v}
+ assert.equal(last,1)
 })

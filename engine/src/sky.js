@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { random } from './physics.js'
-import { defineCloudProfile,defineStormAppearance } from './cloud-profile.js'
+import { defineCloudProfile,defineStormAppearance,defineRainFogDensity } from './cloud-profile.js'
 import {registerAtmosphereUniforms} from './atmosphere-visibility.js'
 // The river and sky sample the same continuous direction field. No longitude,
 // UV seam or pole. The periodic noise volume is shared across all chapters.
@@ -63,10 +63,12 @@ export function atmosphereDome(
     cover = 1,
     cloudProfile,
     stormAppearance,
+    rainFogDensity,
   },
 ) {
   const profile=cloudProfile===undefined?undefined:defineCloudProfile(cloudProfile)
   const stormProfile=stormAppearance===undefined?undefined:defineStormAppearance(stormAppearance)
+  const rainDensity=rainFogDensity===undefined?undefined:defineRainFogDensity(rainFogDensity)
   const color = (value) => ({ value: new T.Color(value) })
   const uniforms = {
     clouds: { value: clouds },
@@ -127,6 +129,7 @@ export function atmosphereDome(
     uniforms,
     cloudProfile:profile,
     stormAppearance:stormProfile,
+    rainFogDensity:rainDensity,
     dispose(){unregister();scene.remove(sky);sky.geometry.dispose();sky.material.dispose()},
     animate(t) {
       uniforms.drift.value = offset + t * speed

@@ -15,3 +15,5 @@ export const divinaCloudProfile = Object.freeze({
   fog:Object.freeze({...shownDivinaCloudProfile.fog,skyOvercast:.48}),
 })
 export const divinaStormAppearance=Object.freeze({skyLight:.55,fogLight:.46,fogDensity:.82,ambientLight:.72})
+
+export const divinaRainFogDensity=.83
