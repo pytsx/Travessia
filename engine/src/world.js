@@ -1,7 +1,8 @@
 import { noise, random } from './physics.js'
-import { terrainGrid } from './terrain.js'
+import { terrainGridSteps } from './terrain.js'
+import {finishSteps} from './preparation.js'
 import { waves } from './waves.js'
-import { riverValley } from './river.js'
+import { riverValleySteps } from './river.js'
 import { climate } from './climate.js'
 
 export function validateWorld(spec) {
@@ -71,12 +72,13 @@ function onPath(x, z, { from: [a,b], to: [c,d], width }) {
 }
 
 // A scene may supply authored collision heights. It never allocates a terrain grid.
-export function generateWorld(spec, options = {}) {
+export function generateWorld(spec, options = {}) {return finishSteps(generateWorldSteps(spec,options))}
+export function* generateWorldSteps(spec,options={}){
   validateWorld(spec)
-  return spec.valley ? riverValley(spec, generateField) : generateField(spec, options)
+  return spec.valley ? yield* riverValleySteps(spec,generateFieldSteps) : yield* generateFieldSteps(spec,options)
 }
 
-function generateField(spec, { sample, height = () => 0 }) {
+function* generateFieldSteps(spec, { sample, height = () => 0 }) {
   const { seed, size, resolution, relief = [], paths = [] } = spec
   const bounds = { x: size[0] / 2, z: size[1] / 2 }
   const n = noise(seed)
@@ -88,7 +90,7 @@ function generateField(spec, { sample, height = () => 0 }) {
     return y
   }
   const field = spec.generator === 'terrain'
-    ? terrainGrid(Math.max(bounds.x, bounds.z) + (spec.margin ?? 0), resolution, sample ?? layers)
+    ? yield* terrainGridSteps(Math.max(bounds.x, bounds.z) + (spec.margin ?? 0), resolution, sample ?? layers)
     : { height }
   if (spec.districts) Object.assign(field, districts({ ...field, seed, bounds }, spec.districts))
   const water = spec.water ? waves(spec.water.components, spec.water.sharpness) : null
@@ -96,6 +98,7 @@ function generateField(spec, { sample, height = () => 0 }) {
   const vegetation = []
   const rng = random(seed ^ 0x51ff32)
   for (let i = 0; i < (spec.vegetation?.count ?? 0); i++) {
+    if(i>0&&i%256===0)yield
     const x = (rng() - 0.5) * size[0], z = (rng() - 0.5) * size[1]
     const y = field.height(x, z)
     if (field.occupied?.(x,z,1) || paths.some(path => onPath(x,z,path)) || (water && y < (spec.water.level ?? 0)) ||

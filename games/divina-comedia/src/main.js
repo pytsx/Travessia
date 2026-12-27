@@ -807,8 +807,20 @@ function dispatch(type, data) {
     connectionIntro={chapter:game.i,line:following,at:game.time+recordings[line][2]}
     // Prepare the following link on the actual resident destination world.
     // The dual mouth already exists in this terrain; no view.build/reset.
-    const prepared=connectionRuntime?.prepareCampaignLink(game)
-    if(prepared)view.campaignBridge=connectionRuntime.attachCampaignLink(view,game,prepared)
+    const previousBridge=view.campaignBridge,owner=game,ownerView=view
+    if(previousBridge?.committed&&connectionRuntime){
+      previousBridge.lifecycle.add('next-link',(function*(){
+        if(game!==owner||view!==ownerView)return
+        while(previousBridge.lifecycle.pending.includes('prepare-upcoming')||previousBridge.lifecycle.pending.includes('release-source'))yield
+        const prepared=yield* connectionRuntime.prepareCampaignLinkSteps(owner,previousBridge.upcoming)
+        if(!prepared)return
+        prepared.progressive=true
+        yield
+        const next=yield* connectionRuntime.attachCampaignLinkSteps(ownerView,owner,prepared)
+        if(game===owner&&view===ownerView&&ownerView.campaignBridge===previousBridge)ownerView.campaignBridge=next
+        else next.dispose()
+      })())
+    }
     return
   }
   if (type === 'finish') {

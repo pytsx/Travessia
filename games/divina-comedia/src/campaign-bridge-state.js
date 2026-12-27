@@ -1,9 +1,9 @@
-import {indexObstacles} from '@travessia/engine'
+import {indexObstacles,finishSteps} from '@travessia/engine'
 import {Game} from './jogo.js'
-import {campaignBridgeLayout,FIRST_LINK,campaignLinkFor} from './campaign-bridge-layout.js'
+import {campaignBridgeLayoutSteps,FIRST_LINK,campaignLinkFor} from './campaign-bridge-layout.js'
 import {newSeed} from './relevo.js'
 import {progression} from './dons.js'
-import {custom,campaign,layout} from './mundo.js'
+import {custom,campaign,layoutSteps} from './mundo.js'
 export function readCampaignLink(data) {
   const link=campaignLinkFor(data.chapter),c=data.connection
   if(!link||data.free)return null
@@ -47,17 +47,29 @@ export function completeCampaignFarewell(g,link=campaignLinkFor(g.i)){
 export function campaignEntryAllowed(g,link=campaignLinkFor(g.i)){
   return campaignApproachAllowed(g,link)&&!campaignFarewellPending(g,link)
 }
-export function prepareCampaignLink(game){
-  const link=campaignLinkFor(game.i)
+// Plan from the already prepared destination without mutating its live
+// scenery/field or the current visit's save. Adoption validates the seeds.
+export function planCampaignLink(game,from=game.i){return finishSteps(planCampaignLinkSteps(game,from))}
+export function* planCampaignLinkSteps(game, from=game.i){
+  const link=campaignLinkFor(from)
   if(!link||game.data.free||custom||campaign)return null
-  game.data.seeds[link.to]??=newSeed()
   const data=structuredClone(game.data)
   data.chapter=link.to;delete data.connection
-  const next=new Game(data,()=>{},{physicalBrasa:game.physicalBrasa,defeatMastery:game.defeatMastery})
-  const connectionLayout=campaignBridgeLayout(layout(link.from,game.seed).field,layout(link.to,next.seed).field,link)
-  adaptMouth(game,connectionLayout.source)
+  data.seeds[link.to]??=newSeed()
+  const source=yield* layoutSteps(link.from,data.seeds[link.from]),destination=yield* layoutSteps(link.to,data.seeds[link.to])
+  const next=new Game(data,()=>{},{physicalBrasa:game.physicalBrasa,defeatMastery:game.defeatMastery});yield
+  const connectionLayout=yield* campaignBridgeLayoutSteps(source.field,destination.field,link)
   adaptMouth(next,connectionLayout.destination)
-  return {next,layout:connectionLayout,link}
+  return {next,layout:connectionLayout,link,sourceSeed:data.seeds[link.from]}
+}
+export function prepareCampaignLink(game,plan=null){return finishSteps(prepareCampaignLinkSteps(game,plan))}
+export function* prepareCampaignLinkSteps(game,plan=null){
+  const link=campaignLinkFor(game.i)
+  if(!link||game.data.free||custom||campaign)return null
+  if(!plan||plan.link!==link||plan.sourceSeed!==game.seed||(game.data.seeds[link.to]!=null&&game.data.seeds[link.to]!==plan.next.seed))plan=yield* planCampaignLinkSteps(game)
+  game.data.seeds[link.to]=plan.next.seed
+  adaptMouth(game,plan.layout.source)
+  return plan
 }
 // Atomic gameplay adoption of the prepared actual next chapter. Preserve the
 // living pilgrim, camera, and private ability token registry across all links.

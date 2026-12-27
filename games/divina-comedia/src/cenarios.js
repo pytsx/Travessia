@@ -12,7 +12,7 @@ import {
 import { braziers, skyline } from './luminares.js'
 import { skyDome } from './ceu.js'
 import { flora } from './flora.js'
-import { landscape } from './paisagem.js'
+import { landscapeSteps } from './paisagem.js'
 import * as T from '@travessia/engine/three'
 import { PI, group } from './arte.js'
 import { ground, random, exit } from './mundo.js'
@@ -30,6 +30,11 @@ const colors = [
   [0xecd9b7, 0xe3eeff, 0xffefc8, 0x716280, 0x305389],
 ]
 export function makeLevel(scene, a, game, quality) {
+  const jobs=makeLevelSteps(scene,a,game,quality);let result;do result=jobs.next();while(!result.done);return result.value
+}
+// The synchronous loading path and the progressive detached-scene builder
+// share exactly the same geometry, RNG order and authored materials.
+export function* makeLevelSteps(scene, a, game, quality) {
   const high = quality === 2
   const i = game.i,
     rng = random(game.seed ^ 78145),
@@ -45,6 +50,7 @@ export function makeLevel(scene, a, game, quality) {
     fire = bright ? '!#fff6c6' : '!#ffad43',
     flame = i === 3 ? '#5adcff' : bright ? '#ffe79a' : '#ff6f1c'
   const sky = skyDome(scene, a.tex.sky, game, top, fog)
+  yield
   const { rig: sunRig, applyWeather } = sceneLighting(scene, {
     ...gameSpec.visuals,
     fog: { color: fog, density: [0.024, 0.021, 0.022, 0.019, 0.016, 0.019, 0.016, 0.014][i],layer:gameSpec.visuals.atmosphereWeather },
@@ -59,7 +65,9 @@ export function makeLevel(scene, a, game, quality) {
     wings = [],
     rings = []
   const volumes = pointLightVolumes(scene)
-  const water = landscape(scene, env, a, game, sky.uniforms, volumes)
+  yield
+  const water = yield* landscapeSteps(scene, env, a, game, sky.uniforms, volumes)
+  yield
   const mesh = a.mesh.bind(a),
     beam = a.beam.bind(a)
   function col(p, h, r) {
@@ -112,7 +120,10 @@ export function makeLevel(scene, a, game, quality) {
     }
   }
   const vegetation = flora(scene, a.tex.plants, game, high, volumes)
+  yield
+  let sceneryBudget=0
   for (const o of game.scenery) {
+    if(++sceneryBudget%12===0)yield
     const { x, y, z, r, h, kind } = o
     if (['rock', 'tree', 'cypress'].includes(kind)) continue
     const p = group(env, x, y, z)
@@ -145,6 +156,7 @@ export function makeLevel(scene, a, game, quality) {
       fires.push({ x, y: y + 2.2, z, halo })
     }
   }
+  yield
   const flicker = braziers(scene, fires, flame)
   skyline(scene, game, fog, flame)
   const door = group(env, 0, ground(game.field, 0, exit.z), exit.z)
@@ -197,6 +209,7 @@ export function makeLevel(scene, a, game, quality) {
       mesh(f, 'rod', '@#54b0cb', 0, 0.2, 0, 1.37, 0.04, 1.37)
       mesh(f, 'band', brass, 0, 0.24, 0, 1.5).rotation.x = PI / 2
     }
+  yield
   const doorGlow = a.glow(scene, flame, 0, ground(game.field, 0, exit.z) + 2.65, exit.z, 10, 0.64)
   for (let j = 0; j < 3; j++) {
     const r = 2.48 - j * 0.21
@@ -230,6 +243,7 @@ export function makeLevel(scene, a, game, quality) {
   }
   if (i === 0 || i === 5 || i === 4) {
     for (let k = 0; k < 1900; k++) {
+      if(k%100===0)yield
       const z = rng() * 108 - 54,
         x = (1.8 + rng() * 53) * (k % 2 ? 1 : -1)
       if (game.field.bank(x, z) < 0.1 || Math.abs(x - game.field.path(z)) < 1.5) continue
@@ -240,6 +254,7 @@ export function makeLevel(scene, a, game, quality) {
       }
     }
   }
+  yield
   let moored = null
   if (i === 1) {
     const boat = (moored = group(scene, -14, game.field.surface(-14) - 0.74, game.field.river(-14)))
@@ -365,6 +380,7 @@ export function makeLevel(scene, a, game, quality) {
     mesh(orb, 'ball', '!#fff3be', 0, 0, 0, 3.4)
     a.glow(orb, '#ffde91', 0, 0, 3, 38, 1)
   }
+  yield
   const pickups = game.items.map((it) => {
     const { x, z } = it,
       y = ground(game.field, x, z)
@@ -463,6 +479,7 @@ export function makeLevel(scene, a, game, quality) {
   particles.frustumCulled = false
   particles.userData.excludeReflection = true
   scene.add(particles)
+  yield
   const marks = surfaceEffects(scene, (x, z) => game.field.height(x, z))
   const crate = group(scene),
     boxFire = group(crate, 0, 0.87, 0)
