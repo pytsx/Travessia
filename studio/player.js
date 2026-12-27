@@ -82,8 +82,8 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       if(ownsPhysics)physics?.dispose()
       ownsPhysics=!sectors;residency=sectors?.residency
       physics = sectors?.physics??characterController(studioSpec, field, { splitSupport: false })
-      const obstacles = sim.colliders()
-      physics.sync(obstacles)
+      const obstacles = sim.colliders(true)
+      physics.sync(sim.colliders())
       body = Object.assign(spawnCharacter(studioSpec, { z: 7 }), { pitch: -0.04 })
       let restored=false
       if(saved){

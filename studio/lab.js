@@ -77,6 +77,7 @@ export async function laboratory(published) {
     active = false,
     busy = false,
     transforming = false
+  if(typeof __TEST__!=='undefined'&&__TEST__)Object.defineProperty(canvas,'__studioRigidResidenceTest',{value:()=>({bodies:sim?.sectorBodies,states:doc?.entities.filter(e=>e.kind==='ball'||e.dynamic===true).map(e=>({id:e.id,...sim.sectorBodyState(e.id)})),terrain:view.sectorTerrain?.stats,rigidTerrain:sim?.sectorPort?.terrainCount})})
   const player = studioPlayer(canvas, {
     fire: () => safely(fire),
     leave: leavePlayer,
@@ -284,7 +285,7 @@ export async function laboratory(published) {
     $('solid').disabled=entity?.kind==='vegetation'
     $('vegetation-info').hidden=entity?.kind!=='vegetation'
     $('dynamic-field').hidden = entity?.kind !== 'block'
-    $('dynamic').disabled = entity?.kind !== 'block'||isSectorWorld(doc)
+    $('dynamic').disabled = entity?.kind !== 'block'
     $('wind-field').hidden=entity?.kind!=='glb'
     $('wind').disabled=entity?.kind!=='glb'
     $('wind').checked=!!entity?.wind
@@ -295,8 +296,8 @@ export async function laboratory(published) {
     $('redo').disabled = !edits.canRedo
     $('world-size').value=String(doc.worldSize??64)
     $('transition-preview').disabled=isSectorWorld(doc)
-    document.querySelector('[data-add=ball]').disabled=isSectorWorld(doc)
-    $('water-enabled').disabled=isSectorWorld(doc)
+    document.querySelector('[data-add=ball]').disabled=false
+    for(const key of ['x','z']){$('water-'+key).min=String(8-worldExtent(doc));$('water-'+key).max=String(worldExtent(doc)-8)}
     for(const key of ['x','z']){$(key).min=String(4-worldExtent(doc));$(key).max=String(worldExtent(doc)-4)}
     $('relief').value = doc.relief
     $('seed').value = doc.seed
@@ -361,12 +362,14 @@ export async function laboratory(published) {
     const terrain = makeWorld(doc)
     field = terrain.field
     climate=terrain.climate
+    sim?.releaseSectorBodies?.()
+    view.releaseTerrain()
     sim?.dispose?.()
     sim = simulate(doc, terrain, assets)
     time = fired = 0
     setRunning(false)
     audioPanel.invalidate()
-    if (rebuild||isSectorWorld(doc)) view.rebuild(doc, terrain)
+    if (rebuild||isSectorWorld(doc)) view.rebuild(doc, terrain,sim)
     else view.resetEnvironment(terrain)
     inspect()
     metrics()
@@ -433,6 +436,7 @@ export async function laboratory(published) {
     if(posePreview.blocked)return
     const next=time+dt
     climate?.advance(next)
+    view.prepareSectors(sim,player.body)
     player.step(dt, sim, field, field.shallowWater?{time:next,swell:climate.state.swell}:undefined)
     if(transition&&player.body)transition.update(player.body.z,player.body)
     sim.step(dt)
@@ -471,7 +475,7 @@ export async function laboratory(published) {
       if (player.body) {
         const { x, y, z } = player.body
         $('player-position').value =
-          'X ' + x.toFixed(2) + ' · Altura ' + y.toFixed(2) + ' · Z ' + z.toFixed(2) + (view.sectorTerrain?' · '+view.sectorTerrain.stats.render+' setores residentes':'')
+          'X ' + x.toFixed(2) + ' · Altura ' + y.toFixed(2) + ' · Z ' + z.toFixed(2) + (view.sectorTerrain?' · '+view.sectorTerrain.stats.render+' setores residentes'+(sim.sectorBodies?' · '+sim.sectorBodies.active+' corpos ativos / '+sim.sectorBodies.suspended+' suspensos':''):'')
       }
       if(transition&&player.body){
         const diagnostic=typeof __TEST__!=='undefined'&&__TEST__,state=transition.state(diagnostic),output=$('player-transition')
@@ -514,7 +518,7 @@ export async function laboratory(published) {
     view.draw(sim, time, player.body,player.cameraImpact,player.hardware)
     audio.update(view.audioListener(),time)
     const sectors=view.sectorTerrain
-    if(sectors){const st=sectors.stats;$('world-sectors').value=`${st.render} setores visuais · ${st.physics} colisores de terreno · ${sectors.backlog} pendentes`;if(sectors.failed)status(sectors.failed.error.message,true)}else $('world-sectors').value=''
+    if(sectors){const st=sectors.stats,bodies=sim.sectorBodies;$('world-sectors').value=`${st.render} setores visuais · ${st.physics} colisores de terreno · ${sectors.backlog} pendentes`+(bodies?` · ${bodies.active} corpos ativos / ${bodies.suspended} suspensos`:'');if(sectors.failed)status(sectors.failed.error.message,true)}else $('world-sectors').value=''
     if(finishAfterDraw)endPosePreview(false)
     frame = requestAnimationFrame(tick)
   }
