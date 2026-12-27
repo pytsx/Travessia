@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "preset": "metal",
+  "seed": 913,
+  "color": "#906135",
+  "accent": "#ecd09a",
+  "roughness": 0.45,
+  "metalness": 0.65,
+  "relief": 0.28,
+  "normal": 0.95,
+  "scale": 1.35,
+  "variation": 0.74,
+  "dirt": 0.13,
+  "wear": 0.38,
+  "detail": {
+    "version": 1,
+    "meters": 1.1,
+    "macro": 0.75,
+    "meso": 1.15,
+    "micro": 0.82,
+    "contrast": 1.12,
+    "chips": 0.25,
+    "deposits": 0.17,
+    "stains": 0.2
+  }
+}

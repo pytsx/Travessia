@@ -159,10 +159,11 @@ export function createQuadruped({ recipe, floor, profile }) {
       .normalize()
     l.rotation.setFromUnitVectors(up, normal).multiply(q.setFromAxisAngle(up, l.heading))
     let y = terrain(x, z)
-    for (let i = 0; i < 4; i++) {
-      temp.set(i & 1 ? e : -e, 0, (i & 2 ? 0.5 : -0.5) * pad.length).applyQuaternion(l.rotation)
-      y = Math.max(y, terrain(x + temp.x, z + temp.z) - temp.y)
-    }
+    if (!catalog?.p.sole)
+      for (let i = 0; i < 4; i++) {
+        temp.set(i & 1 ? e : -e, 0, (i & 2 ? 0.5 : -0.5) * pad.length).applyQuaternion(l.rotation)
+        y = Math.max(y, terrain(x + temp.x, z + temp.z) - temp.y)
+      }
     if (catalog) y = catalog.sole(l, terrain, y)
     l.contact.y = y + l.lift + 0.0003
   }
