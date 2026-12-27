@@ -72,7 +72,7 @@ const between = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi
 const fields = ['action', 'at', 'duration', 'intensity', 'transition', 'side', 'priority', 'target']
 const compiled = new WeakSet()
 export function compileBodyRecipe(doc) {
-  if (!keys(doc, ['version', 'steps']) || doc.version !== bodyCatalog.version ||
+  if (!keys(doc, ['version', 'steps','style']) || (doc.style!==undefined && doc.style!=='observed') || doc.version !== bodyCatalog.version ||
     !Array.isArray(doc.steps) || !doc.steps.length || doc.steps.length > 64) throw TypeError('Invalid body recipe')
   let duration = 0
   const steps = []
@@ -104,7 +104,7 @@ export function compileBodyRecipe(doc) {
     }
   }
   const ordered = steps.slice().sort((a,b) => b.priority - a.priority)
-  const recipe = freeze({ version: doc.version, duration, steps, ordered })
+  const recipe = freeze({ version: doc.version, ...(doc.style?{style:doc.style}:{}), duration, steps, ordered })
   compiled.add(recipe)
   return recipe
 }
