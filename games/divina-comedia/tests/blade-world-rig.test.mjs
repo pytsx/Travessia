@@ -6,6 +6,7 @@ import {pathToFileURL} from 'node:url'
 import {join} from 'node:path'
 import * as T from '@travessia/engine/three'
 import {strictBladeContacts} from '@travessia/engine'
+import {sweptToolContacts,cylinderToolQuery} from '@travessia/engine/tool-sweep'
 import {gameSpec} from '../game.js'
 
 test('original mounted world blade calibrates contact window; literal strict sample differs from gameplay reach',async()=>{
@@ -48,6 +49,49 @@ test('original mounted world blade calibrates contact window; literal strict sam
   const hit=new Set()
   for(let i=1;i<active.length;i++)for(const h of strictBladeContacts(active[i-1],active[i],[tall,low,far],{slab:p=>p}))hit.add(h.body.name)
   assert.deepEqual([...hit],['standing'])
+  // Native Rapier query against the same world blade samples and cylinder
+  // hurtboxes. The required scale calculation holds the existing hand/hilt
+  // position fixed and extends ONLY the blade axis (diagnostic, not an edit).
+  // The low and standing targets deliberately occupy the same coordinates.
+  // Test each independently, so a first-hit query cannot mask the lower one.
+  const edge={name:'authored-edge',x:0,z:-3.27,r:.43,min:0,max:2.2}
+  const nativeHits=(poses,targets=[tall,low,far])=>targets.filter(target=>{
+    const query=cylinderToolQuery([{...target,id:target.name}])
+    return poses.slice(1).some((p,i)=>sweptToolContacts(poses[i],p,query,{radius:.04}).contacts.length)
+  }).map(t=>t.name)
+  assert.deepEqual(nativeHits(active),['standing'])
+  const extendedScale=Math.min(...active.map(({base,tip})=>{
+    const dx=tip.x-base.x,dz=tip.z-base.z,a=dx*dx+dz*dz,b=2*(base.x*dx+base.z*dz)
+    const c=base.x*base.x+base.z*base.z-gameSpec.strike.reach**2
+    return (-b+Math.sqrt(b*b-4*a*c))/(2*a)
+  }))
+  const extended=active.map(p=>({...p,tip:p.base.clone().addScaledVector(p.tip.clone().sub(p.base),extendedScale)}))
+  const extendedReach=Math.max(...extended.map(p=>Math.hypot(p.tip.x,p.tip.z)))
+  assert.ok(Math.abs(extendedReach-gameSpec.strike.reach)<1e-8)
+  const extendedHits=nativeHits(extended)
+  const heights=poses=>[Math.min(...poses.map(p=>p.tip.y)),Math.max(...poses.map(p=>p.tip.y))]
+  // Illustrative only: preserve the hilt and world azimuth, vary the
+  // tool's overall length and physical pitch. This is not an animation
+  // edit, merely a native geometry feasibility measurement.
+  const alternatives=[],fullReachAlternatives=[]
+  for(const pitchDegrees of [-30,-20,-15,-10,0]){
+    const pitch=pitchDegrees*Math.PI/180
+    for(const scale of [1,1.5,2,2.5,extendedScale,3,3.5]){
+      const poses=active.map(p=>{
+        const d=p.tip.clone().sub(p.base),horizontal=Math.hypot(d.x,d.z),length=d.length()*scale
+        const tip=p.base.clone().add(new T.Vector3(d.x/horizontal*Math.cos(pitch)*length,Math.sin(pitch)*length,d.z/horizontal*Math.cos(pitch)*length))
+        return {...p,tip}
+      })
+      const hits=nativeHits(poses)
+      const reach=Math.max(...poses.map(p=>Math.hypot(p.tip.x,p.tip.z)))
+      if(hits.length===3&&!alternatives.some(a=>a.pitchDegrees===pitchDegrees))alternatives.push({pitchDegrees,scale,reach,height:heights(poses)})
+      if(hits.length===3&&reach>=gameSpec.strike.reach&&nativeHits(poses,[edge]).length){fullReachAlternatives.push({pitchDegrees,scale,reach,height:heights(poses)});break}
+    }
+  }
+  console.log('Native literal blade tradeoff',{hiltFixedMultiplier:extendedScale,actualReach:max,
+    originalHeight:heights(active),extendedHeight:heights(extended),extendedReach,
+    originalHits:nativeHits(active),extendedHits,illustrativeAllTargets:alternatives,fullReachAlternatives})
+  assert.ok(extendedScale>1.5&&extendedScale<4)
   // Evidence of the balance tradeoff. The strict path is an optional
   // engine primitive, NOT the enabled player strike rule.
   console.log('World blade measured:',{activeTipReach:Number(max.toFixed(3)),authoredEnvelope:gameSpec.strike.reach,strict:[...hit]})

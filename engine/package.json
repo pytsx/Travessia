@@ -20,7 +20,8 @@
     "./ribbon-surface": "./src/ribbon-surface.js",
     "./hand-poses": "./src/hand-poses.js",
     "./world-interaction": "./src/world-interaction.js",
-    "./camera-effects": "./src/camera-effects.js"
+    "./camera-effects": "./src/camera-effects.js",
+    "./tool-sweep": "./src/tool-sweep.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.3",

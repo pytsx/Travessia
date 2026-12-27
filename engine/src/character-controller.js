@@ -160,7 +160,20 @@ export function characterWorld(field, {
     return !world.castRay(ray,1,true,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,probe,undefined,
       collider=>contacts.has(collider.handle)&&contacts.get(collider.handle)!==except)
   }
-  return { sync, step, clearSegment, addTerrain, removeTerrain, get terrainCount(){return terrainParts.size}, dispose() {
+  // Optional thick native scenery query for tools; no movement or tick.
+  function toolOcclusion(from,to,radius,except=null){
+    if(disposed||![from?.x,from?.y,from?.z,to?.x,to?.y,to?.z,radius].every(Number.isFinite)||radius<.01||radius>.5)
+      throw new TypeError('Invalid native tool sample')
+    const velocity={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z}
+    const hit=world.castShape(from,{x:0,y:0,z:0,w:1},velocity,new R.Ball(radius),0,1,true,
+      R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,probe,undefined,
+      collider=>!contacts.has(collider.handle)||contacts.get(collider.handle)!==except)
+    if(!hit)return null
+    // Scenery IDs may be live objects; keep them out of generic diagnostics.
+    const id=contacts.get(hit.collider.handle)
+    return {id:typeof id==='string'||Number.isSafeInteger(id)?id:null,fraction:hit.time_of_impact,blocking:true}
+  }
+  return { sync, step, clearSegment, toolOcclusion, addTerrain, removeTerrain, get terrainCount(){return terrainParts.size}, dispose() {
     if (disposed) return
     disposed = true
     world.removeCharacterController(controller)

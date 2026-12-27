@@ -1,3 +1,4 @@
+import { beginToolSweep } from '@travessia/engine/tool-sweep'
 import { castDisc, combatEffects, defineGame, generateWorld } from '@travessia/engine'
 import { validateEnvironment } from './environment.js'
 import { rigidStep, rigidWorld } from '@travessia/engine/rigid-bodies'
@@ -266,6 +267,13 @@ export function simulate(doc, { field, foundations }, assets) {
       const at = position(item), dx = at.x - source.x, dz = at.z - source.z
       const length = Math.hypot(dx, dz)
       return length > 1e-6 && physics.impulse(id, dx / length * 3, dz / length * 3)
+    },
+    // Read-only tool sweep diagnostic uses the current native collider world.
+    // No damage, physical impulse, impact counter or authored state mutation.
+    inspectToolSweep(previous,current,{targetIds,radius=.04,window=[0,1]}={}){
+      live()
+      const query=physics.toolQuery(targetIds)
+      return beginToolSweep({radius,window},0,previous).advance(1,current,query)
     },
     get stats() { return { hits, contacts, lastHit } },
     impulse(id, x = 6, z = 0) {

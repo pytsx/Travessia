@@ -645,7 +645,7 @@ export async function laboratory(published) {
         case '':
         case 'help':
           status(
-            'add block|ball|target|platform|actor X Z · remove · flat · hills SEED · run · pause · step · reset · fire · impulse X Z',
+            'add block|ball|target|platform|actor X Z · remove · flat · hills SEED · run · pause · step · reset · fire · impulse X Z · probe X Y Z X Y Z [altura] [raio]',
           )
           break
         case 'add':
@@ -668,6 +668,18 @@ export async function laboratory(published) {
               })
           } else place(args[0], n[1], n[2])
           break
+        case 'probe': {
+          if(selected==null||n.length<6||n.length>8||!n.every(Number.isFinite))
+            throw Error('Selecione um objeto e use probe X Y Z X Y Z [altura] [raio].')
+          const [x,y,z,xx,yy,zz,height=.8,radius=.05]=n
+          if(height<0||height>4)throw Error('Altura da ferramenta inválida.')
+          const previous={base:{x,y,z},tip:{x,y:y+height,z}},current={base:{x:xx,y:yy,z:zz},tip:{x:xx,y:yy+height,z:zz}}
+          const result=sim.inspectToolSweep(previous,current,{targetIds:[selected],radius})
+          const hit=result.contacts[0],block=result.obstruction
+          status(block?'Varredura: obstrução '+(block.id==null?'no cenário':'#'+block.id)+' em '+(100*block.fraction).toFixed(1)+'%'+(hit?' · contato anterior #'+hit.id:''):
+            hit?'Varredura: contato #'+hit.id+' em '+(100*hit.fraction).toFixed(1)+'%':'Varredura: nenhum contato.')
+          break
+        }
         case 'remove':
           remove()
           break

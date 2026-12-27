@@ -155,8 +155,32 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     for (const trigger of triggers) onTrigger(trigger)
     return contacts
   }
+  // Query existing live colliders only. Rapier's broadphase is built by a
+  // real simulation step, never secretly advanced for a diagnostic.
+  function toolQuery(targets){
+    live()
+    if(!steps)throw new Error('Execute um passo real da simulação antes da consulta.')
+    if(!Array.isArray(targets)||targets.length>limit||
+      targets.some(id=>!Number.isSafeInteger(id)||!objects.get(id)?.solid||objects.get(id)?.sensor))
+      throw new TypeError('Invalid tool target IDs')
+    const eligible=new Set(targets)
+    const solid=c=>{const id=ids.get(c.handle);return id==null||objects.get(id)?.solid===true}
+    return (from,to,radius)=>{
+      live()
+      if(![from?.x,from?.y,from?.z,to?.x,to?.y,to?.z,radius].every(Number.isFinite)||radius<.01||radius>.5)
+        throw new TypeError('Invalid native tool sample')
+      const velocity={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z},sphere=new R.Ball(radius)
+      const cast=predicate=>world.castShape(from,rotation(0),velocity,sphere,0,1,true,
+        R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,undefined,undefined,predicate)
+      const target=cast(c=>solid(c)&&eligible.has(ids.get(c.handle)))
+      const wall=cast(c=>solid(c)&&!eligible.has(ids.get(c.handle)))
+      const blocking=!!wall&&(!target||wall.time_of_impact<=target.time_of_impact+1e-7)
+      const hit=blocking?wall:target
+      return hit?{id:ids.get(hit.collider.handle)??null,fraction:hit.time_of_impact,blocking}:null
+    }
+  }
   return {
-    add, pose, supported, impulse, force, step,
+    add, pose, supported, impulse, force, step, toolQuery,
     get size() { return objects.size },
     dispose() {
       if (disposed) return
