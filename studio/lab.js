@@ -1046,10 +1046,10 @@ export async function laboratory(published) {
         change(d=>saveRecipe(d,'hands',key,data))
       },
     })
-    const animationProject=Object.freeze({vfx:view.vfx.panel,save(kind,key,data){if(!['body','face'].includes(kind)||active||busy||player.body||transforming||pending)throw Error('Conclua a edição da cena.');change(d=>saveRecipe(d,kind,key,data))}})
+    const animationProject=Object.freeze({vfx:view.vfx.panel,capabilities:Object.freeze([...actorSpec.actions]),save(kind,key,data){if(!['body','face','behavior'].includes(kind)||active||busy||player.body||transforming||pending)throw Error('Conclua a edição da cena.');change(d=>saveRecipe(d,kind,key,data))}})
     Object.defineProperty($('panel'),'animationProject',{value:animationProject})
     Object.defineProperty($('panel'),'handProject',{value:hands})
-    project=authoringPanels(root,{world:()=>doc,selected:()=>selected,fx:view.vfx.panel,hands,body,face:item=>$('panel').workspaceRoutes.face(item),openEffect:item=>$('panel').workspaceRoutes.vfx(item),capabilities:actorSpec.actions,
+    project=authoringPanels(root,{world:()=>doc,selected:()=>selected,fx:view.vfx.panel,hands,body,face:item=>$('panel').workspaceRoutes.face(item),openEffect:item=>$('panel').workspaceRoutes.vfx(item),openBehavior:item=>$('panel').workspaceRoutes.behavior(item),capabilities:actorSpec.actions,
       commit:fn=>{if(!editAllowed())throw Error('Pare a simulação e conclua a edição.');change(fn)},
     })
     project.sync()
@@ -1078,7 +1078,7 @@ export async function laboratory(published) {
       snap:guard(()=>{$('gizmo-snap').checked=!$('gizmo-snap').checked;view.cancelTransform();syncTransform()}),
       insert:guard(type=>{if(type==='import')$('glb').click();else if(Object.hasOwn(vegetationCatalogue,type))return armPlacement('vegetation',type);else if(catalogue.some(e=>e.type===type))return armPlacement(type)}),
       body:guard(body),
-      openDocument:key=>{const item=doc.studioRecipes?.items.find(r=>r.key===key);if(item&&!busy&&!player.body&&!transforming&&!pending){if(item.kind==='hands')hands.open(item);else if(['body','face','vfx'].includes(item.kind))$('panel').workspaceRoutes[item.kind](structuredClone(item))}},
+      openDocument:key=>{const item=doc.studioRecipes?.items.find(r=>r.key===key);if(item&&!busy&&!player.body&&!transforming&&!pending){if(item.kind==='hands')hands.open(item);else if(['body','face','vfx','behavior'].includes(item.kind))$('panel').workspaceRoutes[item.kind](structuredClone(item))}},
       load:guard(importWorld),remove:guard(remove),undo:guard(()=>takeHistory('undo')),redo:guard(()=>takeHistory('redo')),
       save:guard(saveWorld),publish:guard(publishWorld),play:guard(enterPlayer),
       pause:()=>{if(active&&!busy&&!posePreview.blocked)safely(()=>setRunning(!running))},

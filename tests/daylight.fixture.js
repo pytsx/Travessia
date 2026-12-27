@@ -178,3 +178,90 @@ export function probe() {
   }
   return report
 }
+
+// A low sun moves the native BoxGeometry receiver/caster through the shadow
+// texel grid, reproducing the regular stripes of an otherwise unoccluded
+// plane. Disabling receive is only an oracle; the actual render keeps both
+// cast and receive enabled, and the projected ground shadow is mandatory.
+export function receiverPlaneProbe() {
+  const results=[]
+  for (const quality of [0,1,2]) {
+    const display=new Display(document.createElement('canvas'),{quality,fov:58})
+    display.adapt=()=>1
+    const gl=display.gl,ctx=gl.getContext(),cam=display.cam
+    const scene=new T.Scene()
+    scene.background=new T.Color(0xb6c8d2)
+    scene.fog=new T.FogExp2(0xa1bdce,.016)
+    const dir=new T.Vector3(-.1330957325590431,.3884199415980395,-.9118198697898328)
+    const rig=daylight(scene,{sky:{starDir:{value:dir},rain:{value:0}},quality,
+      span:48,range:34,color:0xffebc8,intensity:2.7,fill:0xbad8fa,ground:0x50514a,ambient:1.15})
+    const floor=new T.Mesh(new T.PlaneGeometry(60,60).rotateX(-Math.PI/2),
+      new T.MeshStandardMaterial({color:0x89908a,roughness:.92}))
+    floor.castShadow=floor.receiveShadow=floor.userData.staticShadow=true
+    scene.add(floor)
+    const cube=new T.Mesh(new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial({color:0x8aa6b9,roughness:.76}))
+    cube.scale.setScalar(1.08);cube.position.set(0,.54,0);cube.castShadow=cube.receiveShadow=true;scene.add(cube)
+    function render(t) {
+      rig.update(t);display.present(scene)
+      const width=ctx.drawingBufferWidth,height=ctx.drawingBufferHeight,rgba=new Uint8Array(width*height*4)
+      ctx.readPixels(0,0,width,height,ctx.RGBA,ctx.UNSIGNED_BYTE,rgba)
+      if (ctx.getError()!==0)throw Error('Receiver-plane GL error '+quality)
+      return {width,height,rgba}
+    }
+    const faceCorners={
+      top:[[-.5,.5,-.5],[.5,.5,-.5],[.5,.5,.5],[-.5,.5,.5]],
+      back:[[.5,-.5,-.5],[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5]],
+      left:[[-.5,.5,-.5],[-.5,-.5,-.5],[-.5,-.5,.5],[-.5,.5,.5]],
+    }
+    function polygon(face,width,height,inset=1) {
+      const points=faceCorners[face].map(p=>new T.Vector3(...p).applyMatrix4(cube.matrixWorld).project(cam))
+        .map(p=>[(p.x*.5+.5)*width,(p.y*.5+.5)*height])
+      const center=points.reduce((v,p)=>[v[0]+p[0]/4,v[1]+p[1]/4],[0,0])
+      return points.map(p=>p.map((v,i)=>center[i]+(v-center[i])*inset))
+    }
+    function contains(poly,x,y) {
+      let pos=false,neg=false
+      for(let i=0;i<poly.length;i++) {
+        const a=poly[i],b=poly[(i+1)%poly.length],d=(b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0])
+        pos||=d>0;neg||=d<0
+      }
+      return !(pos&&neg)
+    }
+    function metric(actual,oracle,poly) {
+      let count=0,marked=0,mean=0
+      for(let y=0;y<actual.height;y++)for(let x=0;x<actual.width;x++) {
+        if(!contains(poly,x+.5,y+.5))continue
+        const n=(y*actual.width+x)*4,d=(oracle.rgba[n]+oracle.rgba[n+1]+oracle.rgba[n+2]-
+          actual.rgba[n]-actual.rgba[n+1]-actual.rgba[n+2])/3
+        count++;marked+=Number(d>5);mean+=d
+      }
+      return {count,marked,ratio:marked/Math.max(1,count),mean:mean/Math.max(1,count)}
+    }
+    for(const {position,face} of [{position:[-2.8,2.4,3.7],face:'left'},{position:[-2.8,2.4,-3.7],face:'back'}]) {
+      cam.position.fromArray(position);cam.lookAt(0,.45,0);cam.updateMatrixWorld(true)
+      cube.position.set(0,.54,0);cube.castShadow=cube.receiveShadow=true;rig.invalidate()
+      render(0)
+      const priorCapture=rig.captures
+      cube.position.set(dir.x*.12,.54,dir.z*.12)
+      const stale=render(1/120),staleCapture=rig.captures,fresh=render(.1),freshCapture=rig.captures
+      cube.receiveShadow=false
+      const oracle=render(.1)
+      const faces=['top',face].map(name=>({
+        name,stale:metric(stale,oracle,polygon(name,fresh.width,fresh.height,.65)),
+        fresh:metric(fresh,oracle,polygon(name,fresh.width,fresh.height,.65))
+      }))
+      cube.castShadow=false
+      const castOff=render(.2)
+      let shadowPixels=0
+      for(let y=0;y<fresh.height*.42;y++)for(let x=0;x<fresh.width;x++) {
+        const n=(y*fresh.width+x)*4
+        const difference=(castOff.rgba[n]+castOff.rgba[n+1]+castOff.rgba[n+2]-
+          oracle.rgba[n]-oracle.rgba[n+1]-oracle.rgba[n+2])/3
+        shadowPixels+=Number(difference>10)
+      }
+      results.push({quality,face,faces,shadowPixels,priorCapture,staleCapture,freshCapture})
+    }
+    dispose(scene);display.dispose()
+  }
+  return results
+}

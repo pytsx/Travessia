@@ -1,4 +1,4 @@
-import {behaviorBatch,compileBehavior,createBehavior} from '@travessia/engine/behavior'
+import {behaviorBatch,compileBehavior,createBehavior,observationFields} from '@travessia/engine/behavior'
 
 // The stationary host can present a pose, but has no authority to move a collider.
 export function postureRecipe({range,halfAngle,memory,hold,priority,rest,alert}){
@@ -11,18 +11,26 @@ export function postureRecipe({range,halfAngle,memory,hold,priority,rest,alert})
       {id:'lost',from:'alert',to:'rest',priority:1,when:[{fact:'mode',op:'eq',value:'idle'}]},
     ]}
 }
+// The engine validates graph semantics; the Studio host validates only its actual ports.
+// No movement/request is accepted until this host has native locomotion/authority wiring.
+export const studioBehaviorKinds=Object.freeze(['rest','wait','observe','alert','abandon'])
+export const studioBehaviorFacts=Object.freeze(Object.fromEntries(Object.entries(observationFields).filter(([key])=>key!=='status')))
+export const studioBehaviorValues=Object.freeze({mode:Object.freeze(['idle','track','investigate']),kind:Object.freeze(['none','sight'])})
 export function compilePosture(doc,capabilities){
   const plan=compileBehavior(doc)
-  const {states,senses,transitions}=plan.recipe
-  const [rest,alert]=states.map(s=>s.action.capabilities?.[0])
-  const expected=postureRecipe({...senses,rest,alert,hold:states[1]?.hold,priority:transitions[0]?.priority})
-  const same=(a,b)=>a===b||!!a&&!!b&&typeof a==='object'&&typeof b==='object'&&
-    Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&same(a[k],b[k]))
-  if(!same(doc,expected)||![rest,alert].every(k=>capabilities.includes(k)))throw Error('Perfil incompatível com as posturas disponíveis.')
+  if(plan.recipe.inputs.length)throw Error('Entradas externas ainda não disponíveis neste host.')
+  for(const e of plan.recipe.transitions)for(const condition of e.when){
+    if(!Object.hasOwn(studioBehaviorFacts,condition.fact)||studioBehaviorValues[condition.fact]&&!studioBehaviorValues[condition.fact].includes(condition.value))
+      throw Error('Fato ou valor não disponível neste host: '+condition.fact+'.')
+  }
+  for(const {action} of plan.recipe.states){
+    if(!studioBehaviorKinds.includes(action.kind))throw Error('Ação de comportamento não disponível no Studio: '+action.kind+'. Use posturas estacionárias.')
+    if(action.capabilities?.some(k=>!capabilities.includes(k)))throw Error('Perfil incompatível com as posturas disponíveis.')
+  }
   return plan
 }
 export function observers(library,doc,sim,field,capabilities){
-  const rows=[],batch=behaviorBatch({budget:8}),intents=new Map()
+  const rows=[],batch=behaviorBatch({budget:8}),intents=new Map(),transitions=new Map()
   const point={id:'player',x:0,y:0,z:0}
   for(const link of library?.bindings??[]){
     if(link.kind!=='behavior')continue
@@ -35,12 +43,17 @@ export function observers(library,doc,sim,field,capabilities){
   return {
     step(body){
       point.x=body.x;point.z=body.z;point.y=field.height(body.x,body.z)+body.y+1.5
-      batch.step(rows).forEach((intent,i)=>intents.set(rows[i].id,intent))
+      batch.step(rows).forEach((intent,i)=>{
+        const id=rows[i].id
+        if(!intent)return
+        intents.set(id,intent)
+        if(intent.transition)transitions.set(id,{edge:intent.transition,tick:intent.tick})
+      })
     },
     intents,
     describe(){
-      return [...intents].slice(0,3).map(([id,i])=>'#'+id+' · '+i.state+' / '+i.mode+' → '+(i.capability??'—')).join(' · ')
+      return [...intents].slice(0,3).map(([id,i])=>{const t=transitions.get(id);return '#'+id+' · '+i.state+' / '+i.mode+' → '+(i.capability??'—')+(t?' · '+t.edge+' @'+t.tick:'')}).join(' · ')
     },
-    dispose(){for(const row of rows)row.behavior.dispose();intents.clear()},
+    dispose(){for(const row of rows)row.behavior.dispose();intents.clear();transitions.clear()},
   }
 }

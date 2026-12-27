@@ -247,6 +247,12 @@ if (new URLSearchParams(location.search).get('profile') === '1')
 mount({
   apiVersion: gameSpec.apiVersion,
   monitor,
+  diagnosticContext:()=>({
+    mode:status,map:'voyage',camera:third?'3p':'1p',quality:sea.display.quality,
+    post:sea.display.postprocessing,weather:game?.climate.state.mode??null,
+    rain:(game?.climate.state.rain??0)>.005,
+    recordPresentation:!document.hidden&&(status==='menu'||status==='play'||draw),
+  }),
   sampleFrame: (now, playing) => sea.display.panel?.sample(now, playing),
   prepare(dt) {
     pad.sample()

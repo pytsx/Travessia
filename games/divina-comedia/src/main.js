@@ -1340,6 +1340,14 @@ let input, visible
 const application = {
   apiVersion: gameSpec.apiVersion,
   monitor,
+  diagnosticContext:()=>({
+    mode:rankSequence.blocked?'rank-vignette':film?'cinematic':game?.mode??(menu?'menu':'idle'),
+    map:game?.i??null,camera:rankSequence.blocked?'1p':settings.third?'3p':'1p',
+    quality:settings.quality,post:view?.display.postprocessing??null,
+    depthOfField:settings.depthOfField,motionBlur:settings.motionBlur,
+    weather:game?.climate.state.mode??null,rain:(game?.climate.state.rain??0)>.005,
+    recordPresentation:!!(visible&&game&&!building&&!document.hidden&&!paused),
+  }),
   sampleFrame: (now, playing) => view?.display.panel?.sample(now, playing),
   resize: () => view?.resize(),
   prepare(dt, now) {
@@ -1454,6 +1462,7 @@ const application = {
 }
 if (__TEST__)
   window.lab = {
+    monitor,
     get game() {
       return game
     },

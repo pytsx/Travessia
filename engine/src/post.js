@@ -3,6 +3,7 @@ import {layerFogUniforms} from './layered-fog.js'
 import { withCutoutAOTarget } from './cutout-ao.js'
 import { opticsMeter, opticsFinish } from './camera-optics-glsl.js'
 import { opticalShutter } from './camera-optics.js'
+import { monitor } from './diagnostics.js'
 
 // Pixel offsets from an eight-sample sequence based on Halton (2,3). Only the final view
 // moves. The culling, shadow and water cameras retain stable projections.
@@ -323,15 +324,20 @@ function drawView(renderer, scene, camera, dx, dy, overlay, overlayCam) {
   try {
     if (overlay) context.depthRange(split, 1)
     draw(scene, camera)
+    monitor.mark('HDR: desenho mundo')
     if (overlay) {
       context.depthRange(0, split)
       draw(overlay, overlayCam)
+      monitor.mark('HDR: desenho mãos')
     }
   } finally {
     if (overlay) context.depthRange(0, 1)
   }
   return split
 }
+
+const hdrStage=Object.freeze({obscurance:'HDR: oclusão',meter:'HDR: exposição/foco',highlight:'HDR: destaques',
+  blur:'HDR: bloom',temporal:'HDR: temporal',finish:'HDR: óptica/tonemap'})
 
 export class PostProcess {
   constructor() {
@@ -416,24 +422,33 @@ export class PostProcess {
       h === this.world.height &&
       quality === this.quality
     )
-      return
+      return 0
     this.reset()
     this.quality = quality
+    let resized=0
+    function resizeTarget(t,width,height){
+      if(t.width!==width||t.height!==height)resized++
+      t.setSize(width,height)
+    }
     function size(t, ratio) {
-      t.setSize(Math.max(1, Math.ceil(w / ratio)), Math.max(1, Math.ceil(h / ratio)))
+      resizeTarget(t,Math.max(1, Math.ceil(w / ratio)), Math.max(1, Math.ceil(h / ratio)))
     }
     size(this.world, 1)
-    for (const t of this.history) t.setSize(outW, outH)
+    for (const t of this.history) resizeTarget(t,outW,outH)
     size(this.ao, quality === 0 ? 3 : 2)
     size(this.bright, 4)
     size(this.near, 8)
     size(this.far, 16)
     this.u.pixel.value.set(1 / w, 1 / h)
     this.u.taps.value = [5, 8, 12][quality]
+    return resized
   }
   present(gl, scene, cam, quality, overlay, overlayCam, drawWorld, scale = 1, optical = null, paused = false, semantic = null) {
     if (!gl.domElement.width || !gl.domElement.height) return
-    this.resize(gl.domElement.width, gl.domElement.height, quality, scale)
+    const resized=this.resize(gl.domElement.width, gl.domElement.height, quality, scale)
+    monitor.mark('HDR: redimensionar alvos')
+    const row=monitor.active
+    if(row){row.hdrResized=resized>0;row.hdrTargetsResized=resized;row.hdrPasses=0}
     const { width: w, height: h } = this.world
     const output = gl.getRenderTarget(),
       u = this.u,
@@ -447,12 +462,18 @@ export class PostProcess {
       exposure = this.meters[index]
     const pass = (name, dest, src) => {
       u.frame.value = src.texture
+      monitor.mark('HDR: preparar passe')
       gl.setRenderTarget(dest)
+      monitor.mark('HDR: vincular alvos')
       this.triangle.material = this.passes[name]
       gl.render(this.triangle, cam)
+      monitor.mark(hdrStage[name])
+      if(row)row.hdrPasses++
     }
+    monitor.mark('HDR: preparar frame')
     try {
       gl.setRenderTarget(this.world)
+      monitor.mark('HDR: vincular mundo')
       drawWorld(scene, gl, cam, quality, () => {
         this.viewProjection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
         u.divide.value = withCutoutAOTarget(this.world, scene, () =>
@@ -508,6 +529,7 @@ export class PostProcess {
       throw err
     } finally {
       gl.setRenderTarget(output)
+      monitor.mark('pós-processamento')
     }
   }
   dispose() {

@@ -3,6 +3,7 @@ import {layerFogUniforms} from './layered-fog.js'
 import { createIndirectLighting } from './indirect.js'
 export { createIndirectLighting }
 import { monitor } from './diagnostics.js'
+import { rendererResourceEstimate } from './diagnostic-resources.js'
 import { profiler, framePanel } from './performance.js'
 import { resolution } from './resolution.js'
 import { PostProcess, postSupported } from './post.js'
@@ -207,6 +208,9 @@ export class Display {
   presentScene(scene, overlay, overlayCam, camera) {
     monitor.mark('preparação visual')
     this.profile?.begin()
+    monitor.mark('GPU: consulta anterior')
+    const row=monitor.active
+    const beforePrograms=row?this.gl.info.programs.length:0
     try {
       const next = this.adapt?.(performance.now())
       if (next !== this.scale) {
@@ -214,6 +218,7 @@ export class Display {
         this.scale = next
         if (!this.post) this.resize()
       }
+      monitor.mark('render: resolução')
       // Direct rendering has no HDR optics. Preserve its minimal renderer
       // contract and do not run gaze/ramp work when the feature is absent.
       const targetSource=this.opticalTargets
@@ -226,6 +231,7 @@ export class Display {
           ?this.opticalTargetResolver.sample(camera,targetSource.targets,now*.001,{clearSegment:targetSource.visibility})
           :null
         if(!targetSource)this.opticalTargetResolver.reset()
+        monitor.mark('render: óptica')
         return this.post.present(
           this.gl,
           scene,
@@ -240,20 +246,39 @@ export class Display {
           semantic,
         )
       }
+      monitor.mark('render: óptica')
       renderWorld(scene, this.gl, camera, this.quality)
       if (overlay) {
         this.gl.clearDepth()
         this.gl.render(overlay, overlayCam)
       }
     } finally {
+      if(!this.post)monitor.mark('sobreposição')
       this.profile?.end()
+      monitor.mark('GPU: fechar consulta')
       if (monitor.active) {
         const row = monitor.active
         row.width = this.gl.domElement.width
         row.height = this.gl.domElement.height
         row.post = !!this.post
+        row.quality = this.quality
+        row.internalWidth = this.post ? this.post.world.width : row.width
+        row.internalHeight = this.post ? this.post.world.height : row.height
+        row.scale = this.scale
+        row.backend = this.backend
+        row.depthOfField = !!(this.post && this.opticalPrefs.depthOfField)
+        row.motionBlur = !!(this.post && this.opticalPrefs.motionBlur)
         row.programs = this.gl.info.programs.length
-        monitor.mark(this.post ? 'pós-processamento' : 'sobreposição')
+        // Cache size delta is a clue, not timing of compilation or a GPU query.
+        row.programsBefore = beforePrograms
+        row.programsDelta = row.programs-beforePrograms
+        row.geometries = this.gl.info.memory.geometries
+        row.textures = this.gl.info.memory.textures
+        if(monitor.wantsResources){
+          try{monitor.resources(rendererResourceEstimate(this.gl,scene,{post:this.post,overlay}))}
+          catch{monitor.resources({status:'unavailable'})}
+          finally{monitor.mark('diagnóstico: recursos')}
+        }
       }
     }
   }
