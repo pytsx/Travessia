@@ -136,7 +136,7 @@ uniform sampler2D past,aoMap;
 uniform mat4 reprojection;
 uniform float historyWeight,upscale;
 uniform vec4 layerFogShape;
-uniform vec2 layerFogBase;
+uniform vec4 layerFogBase;
 uniform vec2 jitter;
 // The native grid lands exactly on texel centres. Avoid filtering four
 // half floats per tap unless reconstruction actually needs interpolation.

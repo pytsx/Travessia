@@ -1,3 +1,4 @@
+import {checkSceneAtmosphere} from '../../../tools/check-scene-atmosphere.mjs'
 import { checkSwordContact } from './sword-contact-browser.mjs'
 import { checkDiagnostics } from '../../../tools/check-diagnostics.mjs'
 import { checkLookTurn } from '../../../tools/check-look.mjs'
@@ -67,6 +68,7 @@ try {
   assert.ok(Math.abs(state[0]) < 0.2, 'Câmera desviou ao capturar cursor')
   assert.ok(state[1] > 1, 'Sem fala dinâmica')
   await checkGL(page, 'view', 'Cena e nome')
+  await checkSceneAtmosphere(page,'#world','divina-weather')
   console.log('Cena e nome sintetizado', state)
   assert.equal(await page.evaluate(() => lab.audio.current.buffer.sampleRate), 22050)
   const checkLook = async () =>

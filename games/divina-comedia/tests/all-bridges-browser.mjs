@@ -1,3 +1,4 @@
+import {checkSceneAtmosphere} from '../../../tools/check-scene-atmosphere.mjs'
 // Actual original campaign, independent valid saved missions for every link.
 // Run after `node tools/build.mjs --test divina-comedia`; BRIDGE_CASES=all
 // (default), or 0,1,...,6 to select exact cases. No position/HP/victory mutation.
@@ -194,6 +195,9 @@ async function run(c){
     const clearedSave=await saved();assert.equal(clearedSave.chapter,c.from);assert.equal(clearedSave.connection.checkpoint,'cleared')
     assert.deepEqual(clearedSave.connection.defeated.sort((a,b)=>a-b),c.encounterIds)
     await snap('03-cleared')
+    const optics=await checkSceneAtmosphere(page,'#world',c.id+'-bridge',{out,frozen:true,minimum:.7})
+    assert.ok(optics.far<30,'bridge envelope preserves severe local obscuration')
+    assert.equal(optics.worldOffset[2],last.origin,'optical noise uses the same absolute source/target world origin')
     const arrivalTicks=await drive('arrival',false,4400)
     assert.equal(last.chapter,c.to);assert.equal(last.committed,true);assert(last.rebases>=1)
     assert(last.kills>=initial.killCount+c.encounterIds.length)
@@ -232,6 +236,8 @@ async function run(c){
       return {loading:p.loading||!document.querySelector('#loading').hidden,actor:g.p===p.actor,camera:v.cam===p.camera,book:g.book===p.book,chapter:g.i}})
     assert(after.actor&&after.camera&&after.book&&!after.loading);assert.equal(after.chapter,c.to)
     await snap('04-destination')
+    const arrivedOptics=await checkSceneAtmosphere(page,'#world',c.id+'-arrival',{out,frozen:true})
+    assert.equal(arrivedOptics.worldOffset[2],last.origin,'optical origin persists into destination fade')
     assert.deepEqual(errors,[])
     const proof={id:c.id,from:c.from,to:c.to,seed:initial.seed,destinationSeed:arrived.seed,entryTicks,fightTicks,arrivalTicks,
       encounters:last.checkpoint.defeated,ranksPreserved:true,guide:arrived.guide,departureFilm:farewell,

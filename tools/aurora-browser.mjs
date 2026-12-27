@@ -1,3 +1,4 @@
+import {checkSceneAtmosphere} from './check-scene-atmosphere.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
@@ -21,6 +22,10 @@ try {
   })
   await page.goto(pathToFileURL('dist/test-aurora.html').href + '?seed=17836')
   await page.waitForFunction(() => window.aurora?.v.cells === 25)
+  const dry=await checkSceneAtmosphere(page,'#world','aurora-clear')
+  await page.keyboard.press('g');await page.waitForFunction(()=>aurora.s.rain)
+  const wet=await checkSceneAtmosphere(page,'#world','aurora-rain');assert.ok(wet.weather.far<dry.weather.far)
+  await page.keyboard.press('g');await page.waitForFunction(()=>!aurora.s.rain)
   console.log(
     'Abertura até 25 setores',
     await page.evaluate(() => ({

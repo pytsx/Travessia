@@ -12,7 +12,7 @@ export const gameSpec = defineGame({
   actions: ['idle', 'walk', 'run', 'drive', 'interact'],
   camera: { fov: 68, distance: 4.8, response: 8, vehicleDistance: 8, elevation: 0.34, tilt: 0.37 },
   visuals: { quality: 0, far: 260, exposure: 1, span: 78, range: 50,
-    fog: { color: 0xffdfb9, near: 60, far: 195 },
+    fog: { color: 0xffdfb9, near: 60, far: 195,layer:{height:95,variation:.10,frequency:.025,strength:.65} },
     sunlight: { color: 0xffdfb0, fill: 0xc2e1ff, ground: 0xffbb99 } },
   assets: { courier: { kind: 'outfit', face: 0, coat: 0xed9529, trousers: 0x283c57, skin: 0xc58960, hair: 0x34251e } },
   budgets: { voices: 12, particles: 256 },

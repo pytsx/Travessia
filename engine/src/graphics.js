@@ -1,3 +1,5 @@
+import {renderSceneAtmosphere} from './atmosphere-runtime.js'
+import {layerFogUniforms} from './layered-fog.js'
 import { createIndirectLighting } from './indirect.js'
 export { createIndirectLighting }
 import { monitor } from './diagnostics.js'
@@ -16,6 +18,7 @@ export { instanceStream, passFilter } from './instances.js'
 export * from './meshes.js'
 export * from './sky.js'
 export * from './atmosphere-visibility.js'
+export * from './atmosphere-runtime.js'
 export { daylight } from './daylight.js'
 export * from './water.js'
 export class Display {
@@ -51,6 +54,14 @@ export class Display {
     canvas.addEventListener('webglcontextrestored', this.onRestore)
     this.setPostprocessing(postprocessing)
     this.resize()
+    if(typeof __TEST__!=='undefined'&&__TEST__){
+      // Capture the next real application frame; no extra draw or override
+      // is present in a release build. Test-only native fallback for A/B.
+      Object.defineProperty(canvas,'__atmosphereProof',{configurable:true,value:Object.freeze({capture:(native=false)=>new Promise((resolve,reject)=>{
+        if(this.atmosphereProof)reject(Error('Atmosphere capture already pending'))
+        else this.atmosphereProof={native,resolve,reject}
+      })})})
+    }
   }
   resize(quality = this.quality, ...extra) {
     if (!Number.isInteger(quality) || quality < 0 || quality > 2) throw new RangeError('quality')
@@ -155,6 +166,19 @@ export class Display {
     this.resize(profile)
   }
   present(scene, overlay, overlayCam, camera = this.cam) {
+    if(typeof __TEST__!=='undefined'&&__TEST__&&this.atmosphereProof){
+      const request=this.atmosphereProof;this.atmosphereProof=null
+      const weather=()=>({density:scene.fog?.density??null,near:scene.fog?.near??null,far:scene.fog?.far??null,color:scene.fog?.color.toArray()??null})
+      const before=weather();let optical
+      const draw=()=>{optical={shape:layerFogUniforms.layerFogShape.value.toArray(),field:layerFogUniforms.layerFogField.value.toArray(),base:layerFogUniforms.layerFogBase.value.toArray(),offset:layerFogUniforms.layerFogOffset.value.toArray()};Display.prototype.presentScene.call(this,scene,overlay,overlayCam,camera)}
+      try{this.post?.reset();if(request.native)draw();else renderSceneAtmosphere(scene,draw)
+        request.resolve({before,after:weather(),optical,png:this.gl.domElement.toDataURL('image/png'),glError:this.gl.getContext().getError()})
+      }catch(error){request.reject(error);throw error}finally{this.post?.reset()}
+      return
+    }
+    return renderSceneAtmosphere(scene,()=>Display.prototype.presentScene.call(this,scene,overlay,overlayCam,camera))
+  }
+  presentScene(scene, overlay, overlayCam, camera) {
     monitor.mark('preparação visual')
     this.profile?.begin()
     try {

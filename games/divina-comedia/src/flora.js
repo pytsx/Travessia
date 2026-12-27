@@ -4,6 +4,7 @@ import {
   splitInstances,
   instanceStream,
   passFilter,
+  sceneAtmosphereDensity,
 } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 import pack from '../assets/flora.gz'
@@ -313,7 +314,7 @@ export function flora(scene, assets, game, high, volumes) {
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     // Keep near silhouettes intact. Where fog absorbs over 70% of the
     // light, switch to the distant mesh. Bucket changes to avoid reuploads.
-    const fogRange = Math.ceil(1.1 / scene.fog.density / 2) * 2
+    const fogRange = Math.ceil(1.1 / Math.max(.0001,sceneAtmosphereDensity(scene)) / 2) * 2
     cover?.update(camera.position)
     if (!changed && lastRevision === cover?.revision && vp.equals(last) && lastFog === fogRange)
       return
