@@ -1,7 +1,7 @@
-import { gameSystems, keyboardDoubleTap, browserShortcut } from '@travessia/engine'
+import { gameSystems, createControlSession, browserShortcut, validatedPreferences, preferenceRecord, activateViewport } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { monitor } from '@travessia/engine'
-import { prepare, mount, lookInput, capture, controller } from '@travessia/engine'
+import { prepare, mount, lookInput, controller } from '@travessia/engine'
 import { chart } from './carta.js'
 import { newSeed } from './relevo.js'
 import cover from '../assets/capa.webp'
@@ -13,10 +13,10 @@ import { tactics } from './sombras.js'
 import { Game } from './jogo.js'
 import { woundOpacity } from './player-impact.js'
 import { custom, campaign, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
-import { fresh, clean, key, remember, save, memory, count } from './memoria.js'
+import { fresh, clean, key, remember, save, saveSettings, memory, count } from './memoria.js'
 import { recordings } from './falas.js'
 import { AudioDirector } from './audio.js'
-import { createRankSequence, rankChange, rankFrame, createRankInputGate, createRankPresentationClock } from './rank-vignette.js'
+import { createRankSequence, rankChange, rankFrame } from './rank-vignette.js'
 import { postprocessingPreference, setPostprocessingPreference } from './settings.js'
 
 const $ = (id) => document.getElementById(id)
@@ -38,7 +38,7 @@ const testChapter = $('travessia-studio-start')?.textContent
 const studioChapter = testChapter == null ? -1 : Number(testChapter)
 const studioTest = Number.isInteger(studioChapter) && studioChapter >= 0 && studioChapter < regions.length
 const storedSettings = remember('comedia.settings')
-const settings = Object.assign(
+const settings = validatedPreferences(
   {
     vol: 0.78,
     music: 0.55,
@@ -49,9 +49,10 @@ const settings = Object.assign(
     quality: gameSpec.visuals.quality,
     voices: true,
     hints: true,
+    postprocessing: postprocessingPreference(storedSettings,gameSpec.visuals),
   },
   storedSettings,
-  { postprocessing: postprocessingPreference(storedSettings, gameSpec.visuals) },
+  {quality:{min:0,max:2,integer:true},fov:{min:58,max:92},sensitivity:{min:.25,max:2.5},vol:{min:0,max:1},music:{min:0,max:1}},
 )
 const audio = new AudioDirector(settings),
   images = atlas()
@@ -61,24 +62,23 @@ let game = null,
   menu = false,
   previous = null,
   paused = false,
-  skipUntil = 0,
-  lockOK = false
+  skipUntil = 0
 let connectionIntro=null,connectionRuntime=null
 let caption = null,
   notice = 0,
   levelStart = 0,
   saved = true,
   building = false
-let keys = {},
-  left = false,
+let left = false,
   right = false
 const canvas = $('world'),
   panel = $('panel')
 const pad = controller()
 const rankSequence = createRankSequence()
-const rankPresentationClock=createRankPresentationClock(),rankPadGate=createRankInputGate()
-const rankHeldKeys=new Set(),rankHeldMouse=new Set()
-const taps=keyboardDoubleTap(gameSpec.input.doubleTap)
+const session=createControlSession({doubleTap:gameSpec.input.doubleTap,
+ bindings:{KeyA:'left',KeyD:'right',KeyW:'forward',KeyS:'back',KeyZ:'aim',KeyL:'free',KeyT:'walk',
+   ShiftLeft:'run',ShiftRight:'run',ArrowRight:'look-right',ArrowLeft:'look-left',ArrowUp:'look-up',ArrowDown:'look-down',KeyE:'use',Space:'jump'},
+ padButtons:[0,1,2,4,5,6,7,8,10,11,14,15]})
 const dashKeys=Object.keys(gameSpec.input.doubleTap.bindings).map(code=>code.slice(-1))
 const dashHelp='2× '+dashKeys.join('/')
 const look = lookInput(canvas, canPlay, (dx, dy) => {
@@ -86,7 +86,7 @@ const look = lookInput(canvas, canPlay, (dx, dy) => {
 })
 function storeSettings() {
   try {
-    localStorage.setItem('comedia.settings', JSON.stringify(settings))
+    saveSettings(preferenceRecord(storedSettings,settings))
   } catch {}
   audio.volume()
   $('sound').innerHTML = icon(settings.vol ? 'sound' : 'mute')
@@ -131,8 +131,7 @@ function paragraph(text, cls = '') {
   return p
 }
 function clearControls() {
-  keys = {}
-  taps.reset()
+  session.suspend()
   left = right = false
   game?.loadout?.reset()
   if (game?.p) game.p.charge = 0
@@ -140,42 +139,38 @@ function clearControls() {
   canvas.style.cursor = ''
 }
 function clearRankInput(){
-  for(const [key,held] of Object.entries(keys))if(held)rankHeldKeys.add(key)
-  if(left)rankHeldMouse.add(0);if(right)rankHeldMouse.add(2)
-  keys={};taps.reset();left=right=false;look.reset()
+  session.suspend();left=right=false;look.reset()
 }
 function cancelRank(){
-  rankPresentationClock.reset()
-  if(rankSequence.blocked)rankPadGate.block()
+  if(rankSequence.blocked)session.blockPad()
   rankSequence.cancel();game?.discardRankReleases();view?.endRankVignette();show('rankup',false)
 }
 function startRank(now){
-  if(!rankSequence.begin())return false
-  rankPresentationClock.reset(now)
-  clearRankInput();rankPadGate.block();audio.suspend(true)
+  if(!rankSequence.begin(now))return false
+  clearRankInput();session.blockPad();audio.suspend(true)
   const frame=rankFrame(rankSequence.sample())
   label($('rankName'),frame.name);label($('rankLevels'),`Nível ${frame.from}  →  Nível ${frame.to}`)
   $('rankup').style.setProperty('--rank-color',frame.color||'var(--gold)')
   $('rankup').style.setProperty('--rank-dark','0')
   $('rankup').style.setProperty('--rank-cut','1')
   show('hud',false);show('sub',false);show('rankup')
-  game.beginRankEntry(frame.id,frame.to)
+  if(rankSequence.takeMarker('lift'))game.beginRankEntry(frame.id,frame.to)
   view.beginRankVignette()
   return true
 }
 function finishRank(){
-  const earned=rankSequence.sample()?.value
-  if(!rankSequence.finish())return false
+  if(!rankSequence.done)return false
+  const earned=rankSequence.sample()?.value,land=rankSequence.takeMarker('land'),releaseMarker=rankSequence.takeMarker('release')
+  if(!rankSequence.complete())return false
   game?.finishRankEntry()
-  if(earned){game?.beginRankEntry(earned.id,earned.to,'land');game?.finishRankEntry()}
-  rankPresentationClock.reset()
+  if(land&&earned){game?.beginRankEntry(earned.id,earned.to,'land');game?.finishRankEntry()}
   view.endRankVignette();show('rankup',false)
   // Reveal the authoritative world and emit once at this same frame;
   // no black return overlay may hide the actual launch.
   const reveal=game&&!menu&&!building&&!film&&game.mode==='play'
-  clearControls();rankPadGate.block();skipUntil=performance.now()+160
+  clearControls();session.blockPad();skipUntil=performance.now()+160
   if(reveal)audio.suspend(false)
-  if(earned&&reveal)game.releaseRank(earned.id,earned.to)
+  if(releaseMarker&&earned&&reveal)game.releaseRank(earned.id,earned.to)
   if(reveal)view.draw(0,null,audio.speaking?audio.speaker:-1,audio.jaw())
   if(!rankSequence.blocked&&game&&!menu&&!building&&!film&&game.mode==='play'){
     audio.suspend(false);show('hud');if(caption)show('sub')
@@ -189,14 +184,14 @@ function interruptRank(){
   return true
 }
 function release() {
-  lockOK = false
+  session.releasePointer()
   clearControls()
   if (document.pointerLockElement === canvas) document.exitPointerLock()
 }
 function lock() {
   canvas.style.cursor = 'none'
   look.reset()
-  capture(canvas)
+  activateViewport(canvas)
 }
 function modal(title, overline, back, css = '') {
   menu = true
@@ -1163,16 +1158,16 @@ addEventListener('keydown', (e) => {
   const k = e.code
   // Ctrl/Meta/Alt chords belong to the browser, including Ctrl+W. Do not
   // consume their keydown or arm a gesture from them.
-  if (browserShortcut(e) || document.querySelector('dialog[open]')) { taps.reset(); return }
+  if (browserShortcut(e) || document.querySelector('dialog[open]')) { session.resetGestures();if(!browserShortcut(e))session.blockKey(e,true);return }
   if(rankSequence.blocked&&!menu){
     e.preventDefault()
     if(k==='Escape'&&!e.repeat){interruptRank();return}
-    rankHeldKeys.add(k)
+    session.blockKey(e)
     clearRankInput();return
   }
   // A key physically held through the cinematic cannot re-arm a movement
   // or directional double tap from OS repeats. Release it first.
-  if(rankHeldKeys.has(k)){e.preventDefault();return}
+  if(session.keyLatched(k)){e.preventDefault();return}
   if (k === 'F2' && !e.repeat) {
     e.preventDefault()
     if (game && !menu && !building) pause()
@@ -1180,6 +1175,7 @@ addEventListener('keydown', (e) => {
     return
   }
   if (menu) {
+    session.blockKey(e,true)
     if (k === 'Escape' && !e.repeat) {
       e.preventDefault()
       previous?.()
@@ -1187,6 +1183,7 @@ addEventListener('keydown', (e) => {
     return
   }
   if (!game) {
+    session.blockKey(e,true)
     if (k === 'ArrowDown' || k === 'ArrowUp') {
       const now = $('menu').querySelector('.active')
       ;(k === 'ArrowUp'
@@ -1197,19 +1194,20 @@ addEventListener('keydown', (e) => {
       $('menu').querySelector('.active').click()
     return
   }
-  if (building) return
+  if (building) {session.blockKey(e,true);return}
   if ((k === 'Escape' || k === 'KeyP') && !e.repeat) {
     pause()
     return
   }
   if (film) {
+    session.blockKey(e,true)
     if (k === 'Space' || k === 'Enter') {
       e.preventDefault()
       if (!e.repeat) endFilm()
     }
     return
   }
-  if (!canPlay()) { taps.reset(); return }
+  if (!canPlay()) { session.resetGestures();session.blockKey(e,true);return }
   if (/^(Digit|Numpad)[1-9]$/.test(k)) {
     if (!e.repeat) selectSlot(Number(k.at(-1)))
     return
@@ -1269,26 +1267,25 @@ addEventListener('keydown', (e) => {
     return
   }
   if (k.startsWith('Arrow') || actions[k]) e.preventDefault()
-  keys[k] = true
-  if (performance.now() <= skipUntil) { taps.reset(); return }
-  const gesture=taps.keydown(e)
-  if(gesture)game.action(gesture.action,gesture.direction)
-  else if (!e.repeat && actions[k]) game.action(actions[k])
+  session.setActive(true)
+  const skipping=performance.now()<=skipUntil,control=session.keyDown(e,{gestures:!skipping})
+  if(skipping)return
+  if(control.gesture)game.action(control.gesture.action,control.gesture.direction)
+  else if(control.first&&actions[k])game.action(actions[k])
 })
 addEventListener('keyup', (e) => {
-  rankHeldKeys.delete(e.code)
-  keys[e.code] = false
-  taps.keyup(e)
+  session.keyUp(e)
 })
 canvas.oncontextmenu = (e) => e.preventDefault()
 canvas.onmousedown = (e) => {
-  if(rankSequence.blocked){clearRankInput();rankHeldMouse.add(e.button);e.preventDefault();return}
-  if(rankHeldMouse.has(e.button))return
+  if(rankSequence.blocked){clearRankInput();session.blockPointer(e.button);e.preventDefault();return}
+  if(session.pointerLatched(e.button))return
   if (film && !menu && !building && e.button === 0) {
     endFilm()
     return
   }
-  if (!canPlay()) return
+  if (!canPlay()){session.blockPointer(e.button);return}
+  session.setActive(true);if(!session.pointerDown(e.button))return
   if (document.pointerLockElement !== canvas) lock()
   if (e.button === 0 && !right) {
     left = true
@@ -1303,7 +1300,7 @@ canvas.onmousedown = (e) => {
   }
 }
 addEventListener('mouseup', (e) => {
-  rankHeldMouse.delete(e.button)
+  session.pointerUp(e.button)
   if (!e.button) left = false
   if (e.button === 2) {
     right = false
@@ -1314,27 +1311,19 @@ addEventListener('mouseup', (e) => {
   }
 })
 document.onpointerlockchange = () => {
-  if (document.pointerLockElement === canvas) {
-    if (menu || (!game && !building)) {
-      release()
-      return
-    }
-    look.reset()
-    lockOK = true
-  } else if(lockOK&&rankSequence.blocked){
-    lockOK=false;interruptRank()
-  } else if (lockOK && canPlay()) {
-    lockOK = false
-    pause()
-  }
+  const change=session.pointerLock(document.pointerLockElement===canvas,!menu&&!!(game||building))
+  if(change==='reject'){release();return}
+  if(change==='acquired')look.reset()
+  else if(change==='lost'&&rankSequence.blocked)interruptRank()
+  else if(change==='lost'&&canPlay())pause()
 }
 addEventListener('blur', () => {
-  rankHeldKeys.clear();rankHeldMouse.clear()
+  session.focusLost()
   if(interruptRank())return
   clearControls()
   if (game && !menu && !building) pause()
 })
-document.addEventListener('visibilitychange',()=>{audio.setHidden(document.hidden);if(document.hidden){rankHeldKeys.clear();rankHeldMouse.clear();if(!interruptRank())clearControls()}})
+document.addEventListener('visibilitychange',()=>{audio.setHidden(document.hidden);if(document.hidden){session.focusLost();if(!interruptRank())clearControls()}})
 addEventListener('pagehide', () => game?.save())
 let input, visible
 const application = {
@@ -1344,17 +1333,20 @@ const application = {
   resize: () => view?.resize(),
   prepare(dt, now) {
     pad.sample()
-    const rankPad=rankPadGate.sample(pad.down(7),pad.down(4),Math.hypot(pad.x,pad.z))
+    if(document.hidden){session.setActive(false);if(rankSequence.blocked)rankSequence.frame(now,{visible:false});visible=false;return false}
     if (document.querySelector('dialog[open]')) {
+      session.setActive(false)
       visible = false
       return false
     }
+    session.setActive(canPlay())
+    const playPad=session.gamepad(pad)
     if(rankSequence.blocked&&game&&!building&&!menu&&!film&&game.mode==='play'){
-      if(document.hidden){rankPresentationClock.reset();visible=false;return false}
+      if(document.hidden){rankSequence.frame(now,{visible:false});visible=false;return false}
       visible=true
       if(!rankSequence.active)startRank(now)
       else if(pad.pressed(9)){interruptRank();visible=false}
-      else rankSequence.advance(rankPresentationClock.sample(now))
+      else rankSequence.frame(now)
       return false
     }
     if ((menu || !game) && !building) pad.menu()
@@ -1362,45 +1354,45 @@ const application = {
       if (pad.pressed(9)) pause()
       else if (film && pad.pressed(0)) endFilm()
       else if (canPlay()) {
-        if (pad.pressed(8)) {
+        if (playPad.pressed(8)) {
           settings.third = !settings.third
           storeSettings()
         }
-        if (pad.pressed(14) || pad.pressed(15)) selectSlot(0, pad.pressed(14) ? -1 : 1)
-        if (!rankPad.blocked && pad.pressed(7) && !rankPad.secondary) game.action('primary')
-        if (pad.pressed(5)) game.view.side *= -1
+        if (playPad.pressed(14) || playPad.pressed(15)) selectSlot(0, playPad.pressed(14) ? -1 : 1)
+        if (playPad.pressed(7) && !playPad.down(4)) game.action('primary')
+        if (playPad.pressed(5)) game.view.side *= -1
         for (const [i, cmd] of [
           [0, 'jump'],
           [1, 'dash'],
           [2, 'use'],
         ]) {
-          if (!rankPad.blocked && pad.pressed(i) && canPlay()) game.action(cmd)
+          if (playPad.pressed(i) && canPlay()) game.action(cmd)
         }
       }
     }
     visible = game && !paused && !building && (!menu || game.mode === 'talk')
-    if (!visible) { taps.reset(); return false }
+    if (!visible) { session.resetGestures(); return false }
     if (caption && (caption.left -= dt) <= 0 && !audio.speaking) {
       caption = null
       show('sub', false)
     }
-    if (film) { taps.reset(); updateFilm(Math.min(0.35, Math.max(dt, (now - film.last) * 0.001))) }
+    if (film) { session.resetGestures(); updateFilm(Math.min(0.35, Math.max(dt, (now - film.last) * 0.001))) }
     else if (canPlay()) {
       input = {
-        aim: keys.KeyZ || pad.down(6),
-        free: (keys.KeyL || pad.down(11)) && !left && !pad.down(7),
-        walk: keys.KeyT,
-        x: (rankPad.blocked?0:pad.x) + (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0),
-        z: (rankPad.blocked?0:pad.z) + (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0),
-        run: pad.down(10) || keys.ShiftLeft || keys.ShiftRight,
-        primary: game.p.equipped === 'sword' && (rankPad.primary || left),
-        secondary: rankPad.secondary || right,
-        look: pad.look + (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0),
-        tilt: pad.tilt + (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0),
+        aim: session.down('aim') || playPad.down(6),
+        free: (session.down('free') || playPad.down(11)) && !left && !playPad.down(7),
+        walk: session.down('walk'),
+        x: playPad.x + Number(session.down('right')) - Number(session.down('left')),
+        z: playPad.z + Number(session.down('forward')) - Number(session.down('back')),
+        run: playPad.down(10) || session.down('run'),
+        primary: game.p.equipped === 'sword' && (playPad.down(7) || left),
+        secondary: playPad.down(4) || right,
+        look: playPad.look + Number(session.down('look-right')) - Number(session.down('look-left')),
+        tilt: playPad.tilt + Number(session.down('look-up')) - Number(session.down('look-down')),
       }
       return true
     }
-    taps.reset()
+    session.resetGestures()
     return false
   },
   systems: gameSystems(gameSpec, {
@@ -1428,7 +1420,7 @@ const application = {
         $('rankup').style.setProperty('--rank-dark',String(frame.darkness))
         $('rankup').style.setProperty('--rank-cut',String(frame.fade))
         if(frame.landElapsed>0){
-          game.beginRankEntry(frame.id,frame.to,'land')
+          if(rankSequence.takeMarker('land'))game.beginRankEntry(frame.id,frame.to,'land')
           game.advanceRankEntry(frame.landElapsed)
         }else game.advanceRankEntry(frame.elapsed)
         view.drawRankVignette(frame)

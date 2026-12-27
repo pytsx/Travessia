@@ -86,3 +86,121 @@ export function sceneTaskQueue({budget=3, maxSteps=12, now=()=>performance.now()
     get pending(){return [...jobs.keys()]},get metrics(){const sorted=[...samples].sort((a,b)=>a-b);return {...metrics,p95StepMs:sorted.length?sorted[Math.ceil(sorted.length*.95)-1]:0}},
   }
 }
+
+// One host-owned transition over the existing streaming/scene task queues.
+// The engine owns lifecycle, coordinate conversion and shared leases; the
+// host owns actual scene, physics, camera, audio, gates and saved facts.
+export function sceneTransitionSession({id, origin={x:0,y:0,z:0},
+  readCheckpoint=()=>null, writeCheckpoint=()=>{}, rollback=()=>{},
+  acquire=()=>{}, release=()=>{}, ownerCapacity=256, resourceCapacity=4096}={}) {
+  const position=p=>p&&[p.x,p.y,p.z].every(Number.isFinite)
+  const copy=p=>Object.freeze({x:p.x,y:p.y,z:p.z})
+  if(typeof id!=='string'||!id||id.length>128||!position(origin)||
+    ![readCheckpoint,writeCheckpoint,rollback,acquire,release].every(f=>typeof f==='function')||
+    ![ownerCapacity,resourceCapacity].every(n=>Number.isSafeInteger(n)&&n>0&&n<=4096))
+    throw new TypeError('Invalid scene transition session')
+  let phase='preparing', at=copy(origin), busy=false, disposed=false, stream
+  const owners=new Map(), refs=new Map()
+  const assertOpen=()=>{if(disposed||phase==='aborted')throw Error('Transition is closed')}
+  const assertIdle=()=>{assertOpen();if(busy)throw Error('Recursive transition mutation')}
+  function releaseOwner(owner){
+    const resources=owners.get(owner)
+    if(!resources)return false
+    owners.delete(owner)
+    const errors=[]
+    for(const resource of resources){
+      const count=refs.get(resource)-1
+      if(count)refs.set(resource,count)
+      else {refs.delete(resource);try{release(resource)}catch(e){errors.push(e)}}
+    }
+    if(errors.length)throw new AggregateError(errors,'Transition resource release failed')
+    return true
+  }
+  function clear(){
+    const errors=[]
+    try{stream?.dispose()}catch(e){errors.push(e)}
+    for(const owner of [...owners.keys()])try{releaseOwner(owner)}catch(e){errors.push(e)}
+    if(errors.length)throw new AggregateError(errors,'Transition cleanup failed')
+  }
+  function abort(reason='aborted'){
+    if(disposed||phase==='aborted'||phase==='committed')return false
+    if(busy)throw Error('Recursive transition mutation')
+    phase='aborted'
+    try{clear()}finally{rollback(reason)}
+    return true
+  }
+  function failed(error){
+    // A host transaction must either be atomic or have a real rollback port.
+    // Fail closed, consume the attempt and never resume a partial activation.
+    phase='aborted'
+    const errors=[error]
+    try{clear()}catch(cleanup){errors.push(cleanup)}
+    try{rollback(error)}catch(cleanup){errors.push(cleanup)}
+    if(errors.length>1)throw new AggregateError(errors,'Transition failed: '+error.message)
+    throw error
+  }
+  function mutate(next,apply){
+    if(typeof apply!=='function')throw new TypeError('Transition host operation required')
+    phase=next;busy=true
+    try{apply();return true}catch(error){return failed(error)}finally{busy=false}
+  }
+  return Object.freeze({
+    id,
+    get phase(){return phase},
+    get active(){return phase==='active'},
+    get committed(){return phase==='committed'},
+    get origin(){return at},
+    global(p){if(!position(p))throw new TypeError('Invalid local point');return {x:p.x+at.x,y:p.y+at.y,z:p.z+at.z}},
+    local(p){if(!position(p))throw new TypeError('Invalid global point');return {x:p.x-at.x,y:p.y-at.y,z:p.z-at.z}},
+    prepare(apply){assertIdle();if(phase!=='preparing')return false;return mutate('staged',apply)},
+    activate(apply){assertIdle();if(phase!=='staged')return false;return mutate('active',apply)},
+    rebase(next,apply){
+      assertIdle();if(phase!=='active')return false
+      if(!position(next)||typeof apply!=='function')throw new TypeError('Invalid transition origin')
+      const before=at,after=copy(next),offset=copy({x:before.x-after.x,y:before.y-after.y,z:before.z-after.z})
+      if(!offset.x&&!offset.y&&!offset.z)return false
+      busy=true;at=after
+      try{apply(Object.freeze({before,after,offset}));return true}
+      catch(error){at=before;return failed(error)}finally{busy=false}
+    },
+    commit(apply){assertIdle();if(phase!=='active')return false;return mutate('committed',apply)},
+    abort,
+    readCheckpoint(){assertOpen();return structuredClone(readCheckpoint())},
+    writeCheckpoint(value){assertOpen();writeCheckpoint(structuredClone(value))},
+    stream(zones,ports){
+      assertOpen();if(phase!=='active'||stream)throw Error('Transition stream is not available')
+      stream=continuousScenes(zones,ports);return stream
+    },
+    // Leases are by stable owner and resource identity, not scene-local
+    // numeric actor index. The last owner alone can release a resource.
+    retain(owner,resources){
+      assertOpen()
+      if(owners.has(owner))return false
+      if(owner==null||owners.size>=ownerCapacity||!Array.isArray(resources)||resources.length>resourceCapacity)
+        throw new RangeError('Invalid transition resource owner')
+      const set=new Set(resources)
+      if([...set].some(r=>r==null)||refs.size+[...set].filter(r=>!refs.has(r)).length>resourceCapacity)
+        throw new RangeError('Transition resource capacity')
+      const held=new Set();owners.set(owner,held)
+      try{
+        for(const resource of set){
+          const count=refs.get(resource)??0
+          if(!count)acquire(resource)
+          refs.set(resource,count+1);held.add(resource)
+        }
+      }catch(error){releaseOwner(owner);throw error}
+      return true
+    },
+    release:releaseOwner,
+    references(resource){return refs.get(resource)??0},
+    get resources(){return refs.size},
+    dispose(){
+      if(disposed)return
+      if(busy&&phase!=='aborted')throw Error('Recursive transition mutation')
+      try{
+        if(phase==='preparing'||phase==='staged'||phase==='active')abort('disposed')
+        else clear()
+      }finally{disposed=true}
+    }
+  })
+}

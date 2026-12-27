@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
+import { blank } from '../studio/world.js'
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN })
 try {
@@ -28,7 +29,9 @@ try {
   await page.waitForFunction(() =>
     document.querySelector('#lab-metrics').textContent.includes('impacto em Alvo'),
   )
+  assert.match(await page.locator('#lab-metrics').textContent(), /0 em voo · 1\/1 impactos/)
   await page.click('#lab-reset')
+  assert.match(await page.locator('#lab-metrics').textContent(), /0 em voo · 0\/0 impactos/)
   await page.fill('#lab-x', '-2')
   await page.press('#lab-x', 'Tab')
   await page.click('#lab-remove')
@@ -48,6 +51,8 @@ try {
 
   await page.selectOption('#lab-actor-model', 'woman')
   await page.selectOption('#lab-actor-action', 'dance')
+  await page.selectOption('#lab-actor-outfit','utility')
+  await page.waitForFunction(()=>document.querySelector('#lab-canvas').__studioActorPoolTest().actors.some(a=>a.outfit==='utility'&&a.panel>0&&a.socket==='spine_03'))
   await page.selectOption('#lab-mannequin', 'woman')
   await page.click('#lab-step')
   // A self-contained GLB with one triangle and one embedded buffer.
@@ -98,7 +103,7 @@ try {
   assert.equal(world.seed, 173)
   assert.equal(world.model, 'woman')
   const npc = world.entities.find(e => e.kind === 'actor')
-  assert.deepEqual([npc.model, npc.action], ['woman', 'dance'])
+  assert.deepEqual([npc.model,npc.action,npc.outfit], ['woman','dance','utility'])
   assert.equal(world.entities.length, 5)
   assert.equal(Object.keys(world.models).length, 1)
   const [published] = await Promise.all([page.waitForEvent('download'), page.click('#lab-publish')])
@@ -119,11 +124,13 @@ try {
   await standalone.getByText('Modo de edição.').waitFor()
   assert.equal(await standalone.inputValue('#lab-mannequin'), 'woman')
   assert.equal(await standalone.inputValue('#lab-seed'), '173')
+  await standalone.waitForFunction(()=>document.querySelector('#lab-canvas').__studioActorPoolTest().actors.some(a=>a.outfit==='utility'&&a.panel>0))
   await standalone.close()
   await command('flat')
   await page.setInputFiles('#lab-file', file)
   await page.getByText('Mundo carregado.').waitFor()
   assert.equal(await page.inputValue('#lab-relief'), 'hills')
+  await page.waitForFunction(()=>document.querySelector('#lab-canvas').__studioActorPoolTest().actors.some(a=>a.outfit==='utility'&&a.panel>0))
   await page.click('#lab-play')
   await page.getByText('Controle o jogador da Travessia dentro deste mundo.').waitFor()
   await page.keyboard.down('KeyW')
@@ -142,6 +149,37 @@ try {
   await page.locator('#game').waitFor()
   await page.click('#studio-lab')
   assert.equal(await page.locator('#lab-selection option').count(), 6)
+  // Real authored actors, not a surrogate: same rig survives transform/action
+  // edits, a compatible deleted rig is reused, and unused capacity is retired.
+  const poolState=()=>page.locator('#lab-canvas').evaluate(c=>c.__studioActorPoolTest())
+  const entity=(id,model='woman')=>({id,kind:'actor',model,action:'idle',x:id%10,z:2,y:0,yaw:0,scale:1,solid:true})
+  const load=async(entities)=>{
+    await page.setInputFiles('#lab-file',{name:'actors.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...blank(),entities}))})
+    await page.getByText('Mundo carregado.',{exact:true}).waitFor()
+    await page.waitForFunction(expected=>{
+      const actual=document.querySelector('#lab-canvas').__studioActorPoolTest().actors
+      return actual.length===expected.length&&expected.every(e=>actual.some(a=>a.id===e.id&&a.x===e.x&&a.action===e.action&&a.model===e.model))
+    },entities)
+  }
+  await load([entity(1),entity(2),entity(3,'man')])
+  const prepared=await poolState()
+  await load([{...entity(1),x:4,action:'dance'},entity(2),entity(3,'man')])
+  const edited=await poolState()
+  assert.deepEqual(edited.actors.map(a=>[a.id,a.uuid]),prepared.actors.map(a=>[a.id,a.uuid]))
+  assert.equal(edited.stats.creates,prepared.stats.creates)
+  await load([entity(1),entity(3,'man')])
+  assert.equal((await poolState()).stats.free,1)
+  await load([entity(1),entity(4),entity(3,'man')])
+  const reissued=await poolState()
+  assert.equal(reissued.actors.find(a=>a.id===4).uuid,prepared.actors.find(a=>a.id===2).uuid)
+  assert.equal(reissued.stats.creates,prepared.stats.creates)
+  assert.equal(reissued.stats.reuses,prepared.stats.reuses+1)
+  await load([])
+  const empty=await poolState()
+  assert.equal(empty.stats.capacity,0)
+  assert.equal(empty.stats.creates,empty.stats.retires)
+  assert.ok(empty.disposedResources>0)
+  console.log('Studio actor pool actual rebind/reuse/retirement PASS',JSON.stringify({prepared:prepared.stats,reissued:reissued.stats,empty:empty.stats}))
   assert.deepEqual(errors, [])
   if (process.env.STUDIO_SCREENSHOT) await page.screenshot({ path: process.env.STUDIO_SCREENSHOT })
   console.log('Studio 3D: edição, projétil, física, relevo, GLB e recuperação offline OK')

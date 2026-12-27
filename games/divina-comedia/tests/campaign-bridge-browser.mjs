@@ -1,3 +1,4 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from '../../../tools/native-browser-audio.mjs'
 // Real campaign checkpoint -> actual mission exit -> native bridge combat ->
 // actual Aqueronte. This fixture starts from a legitimate completed Selva
 // checkpoint; it does not claim to replay the Selva boss itself here.
@@ -6,8 +7,8 @@ import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
-const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
-const page=await browser.newPage({viewport:{width:1024,height:640},offline:true})
+const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
+const page=await newNativeAudioPage(browser,{viewport:{width:1024,height:640},offline:true})
 const errors=[]
 page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
 page.on('console',m=>{if(m.type()==='error'){errors.push(m.text().slice(0,500));console.error(m.text().slice(0,500))}})

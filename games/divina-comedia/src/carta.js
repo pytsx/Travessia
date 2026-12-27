@@ -1,5 +1,8 @@
-import { limit } from './relevo.js'
+import { mapProjection, mapMarkers, mapLayerCache } from '@travessia/engine'
 import { exit, clamp } from './mundo.js'
+
+const staticTerrain=mapLayerCache()
+const projection=mapProjection({width:560,height:560,scale:5})
 
 // The compass is always north-up. Sample the same elevation field as movement.
 export function chart(g) {
@@ -8,24 +11,26 @@ export function chart(g) {
   map.setAttribute('aria-label', 'Mapa topográfico com sua posição, ponte, passagem e objetivo')
   const c = map.getContext('2d'),
     f = g.field
-  const image = c.createImageData(560, 560)
-  for (let j = 0; j < 560; j++)
-    for (let k = 0; k < 560; k++) {
-      const x = k / 5 - limit,
-        z = j / 5 - limit,
-        y = f.bed(x, z)
-      const light = clamp(0.75 + (y - f.bed(x - 0.5, z - 0.5)) * 0.56 + 0.008 * y, 0.3, 1.28)
-      const contour = Math.abs(y / 2 - Math.round(y / 2)) < 0.027 ? 0.72 : 1
-      const wet = f.depth(x, z) > 0
-      const value = wet ? [49, 117, 139] : [174, 148, 102]
-      const index = (j * 560 + k) * 4
-      for (let b = 0; b < 3; b++) image.data[index + b] = value[b] * light * (wet ? 1 : contour)
-      image.data[index + 3] = 255
-    }
+  const image = staticTerrain.get(f,()=>{
+    const image = c.createImageData(560, 560)
+    for (let j = 0; j < 560; j++)
+      for (let k = 0; k < 560; k++) {
+        const x = projection.sampleX(k),
+          z = projection.sampleZ(j),
+          y = f.bed(x, z)
+        const light = clamp(0.75 + (y - f.bed(x - 0.5, z - 0.5)) * 0.56 + 0.008 * y, 0.3, 1.28)
+        const contour = Math.abs(y / 2 - Math.round(y / 2)) < 0.027 ? 0.72 : 1
+        const wet = f.depth(x, z) > 0
+        const value = wet ? [49, 117, 139] : [174, 148, 102]
+        const index = (j * 560 + k) * 4
+        for (let b = 0; b < 3; b++) image.data[index + b] = value[b] * light * (wet ? 1 : contour)
+        image.data[index + 3] = 255
+      }
+    return image
+  })
   c.putImageData(image, 0, 0)
   c.save()
-  c.translate(280, 280)
-  c.scale(5, 5)
+  projection.transform(c)
   c.fillStyle = '#24251e85'
   for (const o of g.obstacles) {
     c.beginPath()
@@ -45,16 +50,16 @@ export function chart(g) {
   c.fillRect(-1.6, f.crossing - 8, 3.2, 16)
   c.lineWidth = 0.45
   c.strokeStyle = '#181a1e'
-  function dot(p, fill, size) {
+  function dot(x,z,fill,size) {
     c.beginPath()
-    c.arc(p.x, p.z, size, 0, 2 * Math.PI)
+    c.arc(x,z, size, 0, 2 * Math.PI)
     c.fillStyle = fill
     c.fill()
     c.stroke()
   }
-  dot(exit, '#f9f4de', 1.5)
-  for (const p of g.items) if (!p.taken) dot(p, '#f4cf6a', 0.98)
-  for (const m of g.friends) dot(m, '#88f4d7', 1)
+  dot(exit.x,exit.z, '#f9f4de', 1.5)
+  mapMarkers(g.items,'objective',(_,id,x,z)=>dot(x,z,'#f4cf6a',0.98),{visible:p=>!p.taken})
+  mapMarkers(g.friends,'ally',(_,id,x,z)=>dot(x,z,'#88f4d7',1))
   const goal = g.target
   if (goal) {
     c.beginPath()

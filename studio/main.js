@@ -352,11 +352,27 @@ $('scene-game').onclick = showGame
 open(forest.game)
 
 let showLab, openingLab, labWanted = false
-function tab(lab) {
+let showHands, loadingHands
+function tab(lab, hands = false) {
+  const panel = $('hand-panel')
+  panel.hidden = !hands
+  $('studio-hands').setAttribute('aria-pressed', String(hands))
+  if (hands && !showHands && !loadingHands) {
+    panel.inert = true
+    loadingHands = import('./hands.js').then(({handEditor})=>handEditor(panel)).then(show=>{
+      showHands = show
+      panel.inert = false
+      show(!panel.hidden)
+    }).catch(error=>{
+      $('hand-status').textContent = 'Prévia indisponível. Confira o suporte a WebGL 2.'
+      console.error(error)
+    }).finally(()=>{loadingHands=undefined})
+  }
+  showHands?.(hands)
   labWanted = lab
   $('studio-lab').setAttribute('aria-pressed', String(lab))
-  $('studio-scenes').setAttribute('aria-pressed', String(!lab))
-  $('scene-editor').hidden = lab
+  $('studio-scenes').setAttribute('aria-pressed', String(!lab && !hands))
+  $('scene-editor').hidden = lab || hands
   $('lab-panel').hidden = !lab
   if (lab && !showLab && !openingLab) {
     $('lab-panel').inert = true
@@ -371,7 +387,7 @@ function tab(lab) {
   }
   showLab?.(lab)
   $('lab-menu').hidden = !lab
-  if (lab && url) {
+  if ((lab || hands) && url) {
     frame.src = 'about:blank'
     URL.revokeObjectURL(url)
     url = loadedRevision = null
@@ -381,4 +397,6 @@ function tab(lab) {
 }
 $('studio-lab').onclick = () => tab(true)
 $('studio-scenes').onclick = () => tab(false)
-tab(new URLSearchParams(location.search).get('view') !== 'scenes')
+$('studio-hands').onclick = () => tab(false, true)
+const viewMode = new URLSearchParams(location.search).get('view')
+tab(!['scenes','hands'].includes(viewMode), viewMode === 'hands')

@@ -49,7 +49,15 @@ export async function checkSwordContact(page) {
       const g=lab.game,target=g.mobs.find(m=>m.id===targetId)
       if(!target||target.kind!=='arauto')throw Error('Sword proof lost reserved target')
       const prior=g.onCombatEffect
-      const probe={target,prior,start:null,immediate:null,events:[],blades:g.data.blades,clicks:0}
+      const probe={target,prior,start:null,immediate:null,events:[],rendered:[],blades:g.data.blades,clicks:0}
+      // Observe the actual particle adapter, never substitute it. The
+      // semantic envelope must be the same instance supplied by authority.
+      const magic=lab.view.magic,originalSparks=magic.sparks
+      magic.sparks=function(field,data){
+        if(data.contact?.target===target&&data.contact?.action==='sword')
+          probe.rendered.push({contact:data.contact,at:data.at,n:data.n})
+        return originalSparks.call(this,field,data)
+      }
       const el=document.querySelector('#world')
       const record=e=>{
         if(e.button!==0||!e.isTrusted)return
@@ -68,11 +76,14 @@ export async function checkSwordContact(page) {
         el.removeEventListener('mousedown',record,true)
         el.removeEventListener('mousedown',immediate)
         g.onCombatEffect=prior
+        magic.sparks=originalSparks
       }
       g.onCombatEffect=e=>{
         prior?.(e)
         if(e.type==='effect'&&e.action==='sword'&&e.command==='damage'&&e.target===target){
-          probe.events.push({elapsed:e.time-probe.start,actionId:e.actionId,hp:target.hp})
+          const presented=probe.rendered.filter(r=>r.contact===e.contact&&r.at===target&&r.n===10)
+          probe.events.push({elapsed:e.time-probe.start,actionId:e.actionId,hp:target.hp,
+            shared:presented.length===1&&Object.isFrozen(e.contact)&&e.contact.source===g.p})
         }
       }
       window.__swordContactProof=probe
@@ -99,7 +110,7 @@ export async function checkSwordContact(page) {
       result=await page.evaluate(()=>{
         const probe=window.__swordContactProof
         return {clicks:probe.clicks,before:probe.before,immediate:probe.immediate,
-          started:probe.actionStarted,hp:probe.target.hp,events:probe.events}
+          started:probe.actionStarted,hp:probe.target.hp,events:probe.events,rendered:probe.rendered.length}
       })
       assert.deepEqual(errors,[],'render loop must remain alive through contact')
     }catch(error){
@@ -125,8 +136,10 @@ export async function checkSwordContact(page) {
     assert.equal(result.started,true)
     assert.equal(result.hp,walled?500:466)
     assert.equal(result.events.length,walled?0:1)
+    assert.equal(result.rendered,walled?0:1,'one native rendered contact per accepted hit')
     if(!walled){
-      const [{elapsed,hp}]=result.events
+      const [{elapsed,hp,shared}]=result.events
+      assert.equal(shared,true,'native particle adapter consumes the authority contact envelope')
       assert.equal(hp,466)
       assert.ok(elapsed>=.39*9/24-1e-8&&elapsed<=.39*15/24+1e-8,'damage inside measured cutting window')
       traces.push(elapsed)

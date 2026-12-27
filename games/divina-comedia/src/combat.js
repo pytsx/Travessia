@@ -64,7 +64,7 @@ export function createCombat(g, spec) {
     },
     resources:{energy:{get:a=>a.energy,set:(a,v)=>{a.energy=Math.min(100,v)}}},
     tags:target=>target.boss?['anchored']:[],
-    damage:(target,amount,channel,context,source)=>{const before=target.hp;g.damage(target,amount,channel,context.combo);if(target.hp>0&&target.hp<before)recordNpcDamage(g,target,source)},
+    damage:(target,amount,channel,context,source,contact)=>{const before=target.hp;g.damage(target,amount,channel,context.combo,contact);if(target.hp>0&&target.hp<before)recordNpcDamage(g,target,source)},
     impactBody:(target,now)=>{
       const kind=target.boss?'guardian':target.kind==='onça'?'feline':target.kind==='leão'?'heavy':target.kind==='loba'?'light':'ordinary'
       return {...spec.impactBodies[kind],guarded:target.aegis>now || !!target.shield,

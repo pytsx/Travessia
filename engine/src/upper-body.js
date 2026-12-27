@@ -74,12 +74,26 @@ export function upperBody(bones) {
     bone.quaternion.premultiply(parent.copy(rotation).multiply(delta).multiply(rotation.invert()))
   }
   return {
+    reset() {yaw=pitch=chest=nod=0},
     restore() {
       if (saved) for (const { bone, value } of pose) bone.quaternion.copy(value)
     },
     save() {
       for (const { bone, value } of pose) value.copy(bone.quaternion)
       saved = true
+    },
+    // Directional source captures include a person looking over their
+    // shoulder; that filmed gaze is not the caller's intent. Remove only
+    // this yaw from the native locomotion pose before explicit look/aim.
+    // Keep its pitch, torso/leg articulation and arm/weapon overlays.
+    centerLocomotion(weight) {
+      const gain=clamp(weight,0,1)
+      if(gain<.001)return
+      root.getWorldQuaternion(model)
+      actual.copy(forward).applyQuaternion(bones.Head.getWorldQuaternion(parent)).applyQuaternion(rotation.copy(model).invert())
+      const correction=clamp(-Math.atan2(actual.x,actual.z),-1.75,1.75)*gain*.94
+      rotate(spine[2],0,correction*.43,0)
+      rotate(spine[3],0,correction*.57,0)
     },
     // Local yaw toward +X, pitch up. Fade at the blind spot instead of
     // flipping from one anatomical limit to the opposite one.

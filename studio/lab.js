@@ -1,6 +1,12 @@
+import { actorOutfit, studioActorOutfits } from './wardrobe-catalog.js'
 import { environmentValues } from './environment.js'
+import { createReleaseLatch } from '@travessia/engine'
+import { createPosePreview, previewPoseProgress } from './pose-preview.js'
+import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { studioPlayer } from './player.js'
+import { studioTransition } from './scene-transition.js'
+import { studioSessionCheckpoint } from './session-checkpoint.js'
 import { history } from './history.js'
 import { actorSpec, studioSpec, blank, kinds, makeWorld, simulate, validate, defaultMovementProfile, movementProfile } from './world.js'
 import { loadModel, viewport } from './viewport.js'
@@ -34,6 +40,7 @@ export async function laboratory(published) {
   const assets = new Map()
   const canvas = $('canvas')
   const view = viewport(canvas, assets, {
+    editor: published == null,
     start() { transforming = true; status('Arraste o eixo para editar. Esc cancela.') },
     preview(next) { for (const key of ['x','y','z','yaw','scale']) $(key).value = next[key] },
     commit(id, next) {
@@ -51,6 +58,8 @@ export async function laboratory(published) {
     last,
     accumulator = 0,
     metricAt = 0
+  const posePreview=createPosePreview(),previewHeld=createReleaseLatch()
+  let previewWasRunning=false,previewMarkers=0
   let assetId = 0,
     assetBytes = 0
   let selected,
@@ -66,6 +75,9 @@ export async function laboratory(published) {
     camera: () => view.turnCamera(),
   })
   function leavePlayer() {
+    transition?.dispose();transition=undefined
+    $('player-transition').hidden=true
+    delete $('player-transition').dataset.state
     player.exit()
     view.endPlayer()
     $('tools').hidden = false
@@ -84,7 +96,7 @@ export async function laboratory(published) {
   const editControls = $('controls').textContent
   $('exit-player').onclick = leavePlayer
   $('play').onclick = async () => {
-    if (busy) return
+    if (busy||posePreview.blocked) return
     setBusy(true)
     try {
       await Promise.all([view.prepareActor(), player.prepare()])
@@ -92,7 +104,17 @@ export async function laboratory(published) {
       pending = undefined
       view.beginPlayer(field, $('mannequin').value)
       const profileId=doc.movementProfile??defaultMovementProfile
-      player.enter(sim,field,profileId)
+      const preview=$('transition-preview').checked
+      const sandbox=preview&&$('transition-checkpoint').checked?studioSessionCheckpoint(doc,assets):null
+      const saved=sandbox?.entry.status==='ok'?sandbox.entry.value:null
+      const restored=player.enter(sim,field,profileId,saved)
+      if(saved&&!restored)sandbox.denyRestore()
+      if (preview) {
+        transition=studioTransition(doc,view,sandbox)
+        await transition.start(player.body.z,player.body)
+        if(!active||!player.body)return
+        $('player-transition').hidden=false
+      }
       setRunning(true)
       $('tools').hidden = true
       $('exit-player').hidden = false
@@ -105,11 +127,13 @@ export async function laboratory(published) {
         'WASD move · Shift corre · '+(movementProfile(profileId).dash?'Toque duplo WASD esquiva · ':'')+'Espaço pula · E interage · V troca a câmera · Clique para capturar o mouse e disparar · Esc edita'
       status('Controle o jogador da Travessia dentro deste mundo.')
     } catch (error) {
+      if(transition)leavePlayer()
       status(error.message, true)
     } finally {
       setBusy(false)
     }
   }
+  let transition
   let fired = 0,
     fps = 0
   function status(message, error = false) {
@@ -125,7 +149,7 @@ export async function laboratory(published) {
     }
   }
   function syncTransform() {
-    const enabled = active && !running && time === 0 && !player.body && !pending && !busy && !!selected
+    const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
   }
@@ -136,10 +160,11 @@ export async function laboratory(published) {
     busy = value
     if (busy) view.cancelTransform()
     syncTransform()
+    if(busy&&posePreview.blocked)endPosePreview(true)
   }
   function inspect() {
     $('selection').replaceChildren(new Option('Nenhum objeto', ''))
-    for (const e of doc.entities) $('selection').add(new Option(kinds[e.kind] + ' #' + e.id, e.id))
+    for (const e of doc.entities) $('selection').add(new Option((e.kind==='vegetation'?vegetationCatalogue[e.asset].label:kinds[e.kind]) + ' #' + e.id, e.id))
     const entity = doc.entities.find((e) => e.id === selected)
     if (!entity) selected = undefined
     $('selection').value = selected ?? ''
@@ -154,10 +179,19 @@ export async function laboratory(published) {
     if (entity?.kind === 'actor') {
       $('actor-model').value = entity.model ?? (entity.id % 2 ? 'man' : 'woman')
       $('actor-action').value = entity.action ?? 'idle'
+      $('actor-outfit').value = actorOutfit(entity)
     }
     $('yaw').disabled = entity?.kind === 'platform'
+    $('solid').disabled=entity?.kind==='vegetation'
+    $('vegetation-info').hidden=entity?.kind!=='vegetation'
     $('dynamic-field').hidden = entity?.kind !== 'block'
     $('dynamic').disabled = entity?.kind !== 'block'
+    $('wind-field').hidden=entity?.kind!=='glb'
+    $('wind').disabled=entity?.kind!=='glb'
+    $('wind').checked=!!entity?.wind
+    $('wind-status').hidden=!entity?.wind||entity.kind!=='glb'
+    const weighted=view.vegetationMeshes(entity?.id)
+    $('wind-status').textContent=weighted?weighted+' malha(s) com peso de vento.':'Sem pesos _BEND válidos: modelo permanece estático.'
     $('undo').disabled = !edits.canUndo
     $('redo').disabled = !edits.canRedo
     $('relief').value = doc.relief
@@ -171,6 +205,10 @@ export async function laboratory(published) {
     $('env-hour').value=environment.hour
     $('env-ground').value='#'+environment.ground.toString(16).padStart(6,'0')
     $('env-hdr').checked=environment.hdr
+    $('env-surface').value=environment.surface
+    $('env-surfaceScale').value=environment.surfaceScale
+    $('env-surfaceBump').value=environment.surfaceBump
+    $('env-surfaceScale').disabled=$('env-surfaceBump').disabled=environment.surface==='plain'
     view.select(selected)
     syncTransform()
   }
@@ -195,12 +233,17 @@ export async function laboratory(published) {
     running = run
     accumulator = 0
     $('run').textContent = running ? 'Pausar' : 'Executar'
-    $('step').disabled = running
+    $('step').disabled = running||posePreview.blocked
+    $('run').disabled=posePreview.blocked
+    $('kick').disabled=posePreview.blocked
+    $('fire').disabled=posePreview.blocked
     syncTransform()
   }
   function refresh(rebuild = true) {
+    if(posePreview.blocked)endPosePreview(true)
     view.cancelTransform()
     if (player.body) leavePlayer()
+    view.vfx?.stop()
     doc = edits.document
     const terrain = makeWorld(doc)
     field = terrain.field
@@ -214,6 +257,7 @@ export async function laboratory(published) {
     metrics()
   }
   function change(fn, id = selected) {
+    if(posePreview.blocked)endPosePreview(true)
     if (transforming) throw Error('Conclua ou cancele a transformação primeiro.')
     edits.edit(fn)
     selected = id
@@ -221,6 +265,7 @@ export async function laboratory(published) {
     status('Mundo editado. Simulação pronta para repetir o teste.')
   }
   function select(id) {
+    if(posePreview.blocked&&id!==selected)endPosePreview(true)
     selected = id
     inspect()
   }
@@ -238,7 +283,7 @@ export async function laboratory(published) {
           z,
           yaw: 0,
           scale: 1,
-          solid: true,
+          solid: kind!=='vegetation',
           ...(asset ? { asset } : {}),
         }),
       id,
@@ -249,6 +294,7 @@ export async function laboratory(published) {
     setBusy(true)
     try {
       if (kind === 'actor') await view.prepareActor()
+      if(kind==='vegetation')await view.prepareVegetation()
       pending = { kind, asset }
       syncTransform()
       status('Clique no terreno para inserir ' + kinds[kind].toLowerCase() + '. Esc cancela.')
@@ -259,6 +305,7 @@ export async function laboratory(published) {
     }
   }
   function fire() {
+    if(posePreview.blocked)return
     const speed = $('speed').valueAsNumber
     if (!(speed >= 1 && speed <= 250)) throw Error('A velocidade precisa estar entre 1 e 250 m/s.')
     const { point, direction } = view.aim()
@@ -268,15 +315,29 @@ export async function laboratory(published) {
     metrics()
   }
   function step() {
+    if(posePreview.blocked)return
     player.step(dt, sim, field)
+    if(transition&&player.body)transition.update(player.body.z,player.body)
     sim.step(dt)
     time += dt
   }
   function tick(now) {
     const elapsed = Math.min(0.1, (now - (last ?? now)) / 1000)
+    view.vfx?.elapsed(elapsed)
     last = now
     if (elapsed) fps += (1 / elapsed - fps) * 0.1
-    if (running) {
+    let finishAfterDraw=false
+    if(posePreview.blocked){
+      accumulator=0
+      const sample=posePreview.frame(now,{visible:!document.hidden})
+      if(sample){
+        const delta=view.samplePosePreview(previewPoseProgress(sample.elapsed)),output=$('pose-status')
+        if(posePreview.takeMarker('event'))previewMarkers++
+        output.value=previewMarkers?'Marcador da ação atingido · prévia sem execução':'Prévia da pose'
+        Object.assign(output.dataset,{state:'active',progress:String(sample.progress),markers:String(previewMarkers),tick:String(Math.round(time/dt)),poseDelta:String(delta)})
+        finishAfterDraw=sample.done
+      }
+    }else if (running) {
       accumulator += elapsed
       while (accumulator >= dt) {
         step()
@@ -289,6 +350,13 @@ export async function laboratory(published) {
         const { x, y, z } = player.body
         $('player-position').value =
           'X ' + x.toFixed(2) + ' · Altura ' + y.toFixed(2) + ' · Z ' + z.toFixed(2)
+      }
+      if(transition&&player.body){
+        const diagnostic=typeof __TEST__!=='undefined'&&__TEST__,state=transition.state(diagnostic),output=$('player-transition')
+        output.value=state.failed?'Prévia interrompida · Mundo restaurado':'Segmento '+(state.current==='negative'?'Norte':'Sul')+' · '+state.active.length+' ativos · '+state.shared+' compartilhados'+(state.checkpointStatus?' · Checkpoint '+({ok:'salvo',missing:'novo',blocked:'bloqueado',corrupt:'ilegível',unsupported:'incompatível',unavailable:'indisponível',conflict:'conflito',invalid:'inválido'}[state.checkpointStatus]??state.checkpointStatus):'')
+        // Read-only resource identity and existing render membership, not
+        // expected positions or a mock transition counter.
+        if(diagnostic)output.dataset.state=JSON.stringify(state)
       }
       metricAt = now + 250
     }
@@ -307,7 +375,8 @@ export async function laboratory(published) {
         cancelled:String(interaction.cancelled),lastTarget:String(interaction.lastTarget??''),
         x:String(interaction.position?.x??''),z:String(interaction.position?.z??'')})
     }
-    view.draw(sim, time, player.body)
+    view.draw(sim, time, player.body,player.cameraImpact)
+    if(finishAfterDraw)endPosePreview(false)
     frame = requestAnimationFrame(tick)
   }
   function takeHistory(key) {
@@ -321,10 +390,37 @@ export async function laboratory(published) {
   }
   for (const button of document.querySelectorAll('[data-add]'))
     button.onclick = () => armPlacement(button.dataset.add)
+  for(const [id,entry] of Object.entries(vegetationCatalogue))$('vegetation-species').add(new Option(entry.label,id))
+  $('add-vegetation').onclick=()=>armPlacement('vegetation',$('vegetation-species').value)
   const labels = { idle: 'Repouso', talk: 'Conversar', interact: 'Interagir', pickup: 'Pegar',
     push: 'Empurrar', 'sit-idle': 'Sentar', dance: 'Dançar' }
   for (const key of actorSpec.actions) $('actor-action').add(new Option(labels[key], key))
-  for (const key of ['model', 'action']) {
+  for(const key of actorSpec.actions)$('preview-action').add(new Option(labels[key],key))
+  $('preview-action').value='interact'
+  function startPosePreview(){
+    if(busy||player.body||pending||transforming)return
+    const id=selected,action=$('preview-action').value
+    if(!view.startPosePreview(id,action))return
+    previewWasRunning=running;previewMarkers=0;view.cancelTransform()
+    posePreview.enqueue(Object.freeze({id,action}));posePreview.begin(performance.now());posePreview.takeMarker('pose')
+    setRunning(false);$('pose-preview').textContent='Cancelar prévia'
+    $('pose-status').value='Prévia da pose';Object.assign($('pose-status').dataset,{state:'active',progress:'0',markers:'0',tick:String(Math.round(time/dt)),poseDelta:'0',restoreError:''})
+  }
+  function endPosePreview(cancelled){
+    if(!posePreview.blocked)return
+    if(cancelled)posePreview.cancel()
+    else {posePreview.takeMarker('restore');posePreview.complete()}
+    const error=view.endPosePreview();$('pose-preview').textContent='Prévia cinematográfica'
+    const output=$('pose-status');output.value=cancelled?'Prévia cancelada.':'Prévia concluída; documento inalterado.'
+    Object.assign(output.dataset,{state:cancelled?'cancelled':'done',tick:String(Math.round(time/dt)),restoreError:String(error)})
+    setRunning(previewWasRunning)
+  }
+  $('pose-preview').onclick=()=>safely(()=>posePreview.blocked?endPosePreview(true):startPosePreview())
+  window.addEventListener('keyup',e=>previewHeld.release(e.code))
+  window.addEventListener('blur',()=>{if(active&&posePreview.blocked)endPosePreview(true);previewHeld.clear()})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&posePreview.blocked){endPosePreview(true);previewHeld.clear()}})
+  for(const [id,label] of Object.entries(studioActorOutfits))$('actor-outfit').add(new Option(label,id))
+  for (const key of ['model', 'action', 'outfit']) {
     const input = $('actor-' + key)
     input.onchange = () => safely(() => change(world => {
       world.entities.find(e => e.id === selected)[key] = input.value
@@ -339,11 +435,19 @@ export async function laboratory(published) {
           world[key] = key === 'relief' ? $(key).value : $(key).valueAsNumber
         }),
       )
-  for(const key of ['mode','weather','hour','ground','hdr']){
+  for(const key of ['mode','weather','hour','ground','hdr','surface','surfaceScale','surfaceBump']){
     const element=$('env-'+key)
-    element.onchange=()=>safely(()=>change(world=>{
-      world.environment={...environmentValues(world),[key]:key==='hour'?element.valueAsNumber:key==='ground'?parseInt(element.value.slice(1),16):key==='hdr'?element.checked:element.value}
-    }))
+    element.onchange=async()=>{
+      if(busy){inspect();return}
+      const before=doc, value=['hour','surfaceScale','surfaceBump'].includes(key)?element.valueAsNumber:
+        key==='ground'?parseInt(element.value.slice(1),16):key==='hdr'?element.checked:element.value
+      const environment={...environmentValues(doc),[key]:value}
+      try{
+        if(environment.surface!=='plain'){setBusy(true);try{await view.prepareTerrain()}finally{setBusy(false)}}
+        if(doc!==before){inspect();return}
+        safely(()=>change(world=>{world.environment=environment}))
+      }catch(error){inspect();status(error.message,true)}
+    }
   }
   for (const key of transforms)
     $(key).onchange = () =>
@@ -353,6 +457,7 @@ export async function laboratory(published) {
             (key === 'solid' || key === 'dynamic') ? $(key).checked : $(key).valueAsNumber
         }),
       )
+  $('wind').onchange=()=>safely(()=>change(world=>{const entity=world.entities.find(e=>e.id===selected);if(entity?.kind==='glb')entity.wind=$('wind').checked}))
   for (const key of ['undo', 'redo']) $(key).onclick = () => takeHistory(key)
 
   $('gizmo-mode').onchange = () => { view.cancelTransform(); syncTransform() }
@@ -369,12 +474,14 @@ export async function laboratory(published) {
   }
   $('remove').onclick = remove
   $('move').onclick = () => {
+    if(posePreview.blocked)return
     pending = { move: selected }
     syncTransform()
     status('Clique no terreno para mover o objeto. Esc cancela.')
   }
-  $('run').onclick = () => setRunning(!running)
+  $('run').onclick = () => {if(!posePreview.blocked)setRunning(!running)}
   $('step').onclick = () => {
+    if(posePreview.blocked)return
     step()
     syncTransform()
     metrics()
@@ -386,17 +493,18 @@ export async function laboratory(published) {
   $('fire').onclick = () => safely(fire)
   $('kick').onclick = () =>
     safely(() => {
+      if(posePreview.blocked)return
       sim.impulse(selected)
       setRunning(true)
     })
   canvas.addEventListener('pointerdown', (event) => {
-    if (player.body || view.transformGesture()) { pointer = null; return }
+    if (player.body || posePreview.blocked || view.transformGesture()) { pointer = null; return }
     pointer = event.button === 0 ? { x: event.clientX, y: event.clientY } : null
   })
   canvas.addEventListener('pointercancel', () => (pointer = null))
   canvas.addEventListener('pointerup', (event) =>
     safely(() => {
-      if (player.body || view.transformGesture()) { pointer = null; return }
+      if (player.body || posePreview.blocked || view.transformGesture()) { pointer = null; return }
       const click = pointer && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < 5
       pointer = null
       if (!click || event.button !== 0) return
@@ -431,6 +539,8 @@ export async function laboratory(published) {
   }
   $('menu').onclick = toggleMenu
   window.addEventListener('keydown', (event) => {
+    if(active&&posePreview.blocked){previewHeld.hold(event.code);if(event.code==='Escape')endPosePreview(true);event.preventDefault();return}
+    if(active&&previewHeld.held(event.code)){event.preventDefault();return}
     if (
       !active ||
       player.body ||
@@ -518,6 +628,7 @@ export async function laboratory(published) {
     const incoming = new Map()
     const { models, ...world } = JSON.parse(text)
     validate(world)
+    if(environmentValues(world).surface!=='plain')await view.prepareTerrain()
     let total = assetBytes
     for (const e of world.entities) {
       if (e.kind !== 'glb' || incoming.has(e.asset)) continue
@@ -531,6 +642,7 @@ export async function laboratory(published) {
       incoming.set(e.asset, { id: 'glb-' + ++assetId, model: await loadModel(bytes.buffer), bytes })
     }
     if (world.entities.some((e) => e.kind === 'actor')) await view.prepareActor()
+    if (world.entities.some(e=>e.kind==='vegetation'))await view.prepareVegetation()
     edits.edit((draft) => {
       for (const e of world.entities) if (e.kind === 'glb') e.asset = incoming.get(e.asset).id
       delete draft.model
@@ -563,6 +675,7 @@ export async function laboratory(published) {
   $('command').onsubmit = (event) => {
     event.preventDefault()
     safely(() => {
+      if(posePreview.blocked)throw Error('Conclua ou cancele a prévia.')
       if (busy) throw Error('Aguarde o carregamento do asset.')
       const [name, ...args] = $('command-line').value.trim().toLowerCase().split(/\s+/)
       const n = args.map(Number)
@@ -570,13 +683,13 @@ export async function laboratory(published) {
         case '':
         case 'help':
           status(
-            'add block|ball|target|platform|actor X Z · remove · flat · hills SEED · run · pause · step · reset · fire · impulse X Z',
+            'add block|ball|target|platform|actor X Z · remove · flat · hills SEED · run · pause · step · reset · fire · impulse X Z · marker X Z R [carga] · marker-clear',
           )
           break
         case 'add':
           if (
             !Object.hasOwn(kinds, args[0]) ||
-            args[0] === 'glb' ||
+            ['glb','vegetation'].includes(args[0]) ||
             args.length !== 3 ||
             !Number.isFinite(n[1]) ||
             !Number.isFinite(n[2])
@@ -627,6 +740,18 @@ export async function laboratory(published) {
         case 'fire':
           fire()
           break
+        case 'marker': {
+          if(![3,4].includes(n.length)||!n.every(Number.isFinite)||Math.abs(n[0])>28||Math.abs(n[1])>28||n[2]<.1||n[2]>12||(n[3]!=null&&(n[3]<0||n[3]>1)))
+            throw Error('Use marker X Z R [carga 0–1].')
+          const [x,z,radius,progress=.5]=n
+          view.previewAreaMarker({x,z,radius,color:0x59cdd0},progress)
+          status('Prévia visual · círculo projetado · '+Math.round(progress*100)+'% · sem efeito físico.')
+          break
+        }
+        case 'marker-clear':
+          view.clearAreaMarker()
+          status('Prévia visual removida.')
+          break
         case 'impulse':
           if (args.length !== 2 || !n.every((v) => Math.abs(v) <= 100))
             throw Error('Use impulse X Z, com componentes entre -100 e 100.')
@@ -653,8 +778,10 @@ export async function laboratory(published) {
       last = undefined
       frame = requestAnimationFrame(tick)
     } else {
+      if(posePreview.blocked)endPosePreview(true)
       view.cancelTransform()
       if (player.body) leavePlayer()
+      view.vfx?.stop()
       cancelAnimationFrame(frame)
       setRunning(false)
     }

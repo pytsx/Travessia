@@ -1,3 +1,4 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from '../../../tools/native-browser-audio.mjs'
 // Official default proof against the real game entrypoint and legacy save key.
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
@@ -5,9 +6,9 @@ import {mkdirSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {fresh} from '../src/memoria.js'
 const out=process.env.MASTERY_PROOF_DIR??'dist/mastery-proof';mkdirSync(out,{recursive:true})
-const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-webgl','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
+const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-webgl','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
 try{
- const page=await browser.newPage({viewport:{width:860,height:520},offline:true});page.setDefaultTimeout(120000)
+ const page=await newNativeAudioPage(browser,{viewport:{width:860,height:520},offline:true});page.setDefaultTimeout(120000)
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
  await page.goto(pathToFileURL('dist/test-index.html').href,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.lab)
  const name='Defeat mastery native',key='comedia.1.livre.defeat mastery native',otherKey='comedia.1.livre.outro perfil'
@@ -15,7 +16,12 @@ try{
  const other=JSON.stringify(fresh('Outro perfil',true))
  await page.evaluate(({key,old,otherKey,other})=>{localStorage.setItem(key,JSON.stringify(old));localStorage.setItem(otherKey,other);localStorage.setItem('comedia.names',JSON.stringify([old.name,'Outro perfil']))},{key,old,otherKey,other})
  async function enter(){await page.waitForFunction(()=>window.lab);await page.evaluate(()=>{lab.settings.quality=0;document.querySelector('#world').requestPointerLock=undefined});await page.getByRole('button',{name:'Modo livre',exact:true}).click();await page.locator('#name').fill(name);await page.getByRole('button',{name:'Abrir atlas de '+name,exact:true}).click();await page.locator('.card').nth(0).click();await page.waitForFunction(()=>lab.game?.i===0&&lab.game.mode==='play'&&document.querySelector('#loading').hidden)}
+ const assertNativeSink=async()=>{
+  const sink=await page.evaluate(()=>({native:lab.audio.ctx instanceof AudioContext,silent:lab.audio.ctx?.sinkId?.type==='none'}))
+  assert.deepEqual(sink,{native:true,silent:true})
+ }
  await enter()
+ await assertNativeSink()
  const legacy=await page.evaluate(()=>({fire:lab.game.book.rank('fire'),ice:lab.game.book.progress('ice'),rewards:lab.game.book.profile.rewards,queued:lab.rankQueued}));assert.equal(legacy.fire,2);assert.equal(legacy.ice.legacyCredit,7);assert.equal(legacy.ice.defeats,0);assert.ok(legacy.rewards.includes('old-reward'));assert.equal(legacy.queued,false)
  const setup=async(sublevel)=>page.evaluate(sublevel=>{
   const g=lab.game,p=g.p;if(!g.defeatMastery||!g.book.mastery)throw Error('pilot missing')
@@ -41,7 +47,7 @@ try{
  assert.equal(first.rank,1);assert.equal(first.rankQueued,false);assert.equal(first.events[0].type,'abilitySublevelChanged');assert.equal(first.kills,one.kills+1);assert.equal(first.spells,one.spells+1);assert.equal(first.hp,0);assert.match(first.toast,/Geada · I\.2/);assert.ok(first.toastVisible)
  await page.screenshot({path:out+'/01-sublevel.png'});console.log('Native sublevel',first)
  const saved=await page.evaluate(({key,otherKey})=>({profile:JSON.parse(localStorage.getItem(key)),other:localStorage.getItem(otherKey)}),{key,otherKey});assert.equal(saved.profile.gifts.mastery.ice.sublevel,2);assert.equal(saved.profile.gifts.ranks.fire,2);assert.equal(saved.other,other)
- await page.reload({waitUntil:'domcontentloaded'});await enter();const reload=await page.evaluate(()=>({rank:lab.game.book.rank('ice'),sublevel:lab.game.book.sublevel('ice'),progress:lab.game.book.progress('ice'),queued:lab.rankQueued,toast:document.querySelector('#toast').textContent}));assert.equal(reload.rank,1);assert.equal(reload.sublevel,2);assert.equal(reload.progress.legacyCredit,0);assert.equal(reload.queued,false);assert.doesNotMatch(reload.toast,/Proficiência aumentou/);console.log('Native migrated reload',reload)
+ await page.reload({waitUntil:'domcontentloaded'});await enter();await assertNativeSink();const reload=await page.evaluate(()=>({rank:lab.game.book.rank('ice'),sublevel:lab.game.book.sublevel('ice'),progress:lab.game.book.progress('ice'),queued:lab.rankQueued,toast:document.querySelector('#toast').textContent}));assert.equal(reload.rank,1);assert.equal(reload.sublevel,2);assert.equal(reload.progress.legacyCredit,0);assert.equal(reload.queued,false);assert.doesNotMatch(reload.toast,/Proficiência aumentou/);console.log('Native migrated reload',reload)
  const two=await setup(3);await page.mouse.click(430,260)
  await page.waitForFunction(()=>lab.rankVignette?.elapsed>.3&&lab.game.book.rank('ice')===2)
  const before=await page.evaluate(()=>({time:lab.game.time,rank:lab.game.book.rank('ice'),sublevel:lab.game.book.sublevel('ice'),events:__masteryNative.events.slice(),kills:lab.game.data.kills,spells:lab.game.data.spells,hp:__masteryNative.target.hp,visible:!document.querySelector('#rankup').hidden}))
