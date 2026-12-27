@@ -38,3 +38,28 @@ Todos os módulos abaixo usam o prefixo público `@travessia/engine`. O índice 
 A #250 entrou na main em a49f463. Agora existem `behavior` e `behavior/navigation`. O Studio deve consumir
 `behaviorSchema`, `compileBehavior`, `createBehavior` e `behaviorBatch`. O estado de cada visita pertence ao runtime.
 A #253 altera o acompanhamento da câmera e os mesmos arquivos de host. Validar as duas ordens de integração.
+
+## Resultado desta fatia de autoria
+
+Integração cumulativa sobre `59afdc6`, incluindo o suporte físico da câmera (#253) e os perfis de céu (#251).
+As linhas acima registram a auditoria de entrada. O [roteiro de uso](README.md) reproduz a cena pelo editor.
+Os testes de [contrato](../../tests/studio-authoring.test.mjs) e [navegador](authoring-browser.mjs) verificam comportamentos distintos.
+
+| Área | Documento e consumidor entregues | Prova implementada | Limite atual e próximo contrato |
+|---|---|---|---|
+| Receitas | `studioRecipes` é um índice opcional do projeto v1. O Studio guarda entradas, vínculos e chaves. Cada motor compila seus próprios dados ao carregar. | Histórico, duplicação, bloqueio de referência ausente e comparação integral do JSON reaberto e exportado. | Máximo de 48 entradas e 48 vínculos. Os rascunhos ficam locais até salvar. Para descoberta automática de novos tipos, os módulos precisam publicar descritores de entradas, versão e encaixe no host. |
+| VFX | `compileVfx` v1/v2, paleta pública, camadas, parâmetros, emissividade, curvas por entrada, gradiente, timeline, A/B, seek a partir da semente. `createVfx` e `vfxHands` no player. | Brasa e Poeira, operadores v2, primeira amostra de curva editada na UI, continuidade da instância até o contato, suspensão, repetição e descarte. | O seek recompõe o efeito para a pose atual. Uma receita pode usar vários sockets de um rig, e vincular-se a vários objetos. Falta um contrato de resolução simultânea entre rigs distintos e texturas externas. |
+| Mãos e corpo | Sampler no jogador e em atores. Corpo inteiro dentro do workspace para sequências sem adereços. | Editar, salvar e reabrir o gesto. Salvar postura e vincular ao mesmo humano. | Ações com assento, objeto ou deslocamento exigem portas de ocupação e apoio. Faltam timeline comum com áudio e arma, editor de rig e IK de criaturas. |
+| Ações e atributos | `compileAction` gera preparação, saída e marcador. A sessão de atributos autoriza gasto e modificador. A ferramenta chama o impulso físico e áudio de empurrão aceito. | Soltar antes do marco não custa. Verificar lançamento único, saldo, recarga e expiração. No jogo, Q gasta sete unidades e F modifica a velocidade para 24 m/s. | Dois modelos, um recurso, uma força e um modificador. Não há editor livre de subações, estados e combate com espada. |
+| Comportamento | `behaviorBatch` resolve repouso e alerta de atores estacionários por visão, visibilidade, memória e prioridade. | Dois atores com a mesma receita e decisões independentes. O HUD do jogo exibe estado, modo e capacidade. | A próxima etapa requer ligação entre navegação, locomoção física e ações de criaturas. Patrulha, perseguição e múltiplas anatomias continuam abertas. |
+| Mundo e PBR | Conjuntos de entidades, grade, cópias, encaixes, materiais compartilhados do pool, construção via `planArchitecture` e `buildArchitecture`. | Copiar e desfazer, conferir casco e encaixe, vincular pedra à parede e ao bloco. | Instâncias mantêm transformações próprias. O host usa disco e faixa de altura para a consulta de projéteis contra caixas. Falta edição coletiva pelo gizmo e propagação estrutural de prefabs. |
+| Câmera e ambiente | Câmera jogável da main. Perfis opcionais de nuvem, luz, névoa e descarga física com raios de cobertura, aviso, VFX e consumo autorizado. | Relevo, FOV, tempestade e escala das nuvens na UI. Cobertura e consumo em teste de sessão. [Prova de encosta](../../tools/studio-camera-slope-browser.mjs) separada. | Sem controle experimental de foco, abertura ou motion blur. O evento atinge o recurso do jogador. Múltiplos alvos, áudio dedicado e dano de combate continuam abertos. |
+| Assets e narrativa | Permanecem os importadores, áudio espacial, operações, regiões e checkpoints nativos. | A regressão do workspace testa recusa de ativo ausente e retorno dos editores. | Ainda faltam proveniência comum para IA e importados, versões de assets, catálogo autorizado de clipes, diálogos e campanha genérica entre capítulos. |
+
+O cenário de navegador começa com três entidades de referência em um documento v1. Todas as alterações de receitas, clima, construção, terreno, custo e câmera passam pela interface. A prova abre o HTML publicado em outro contexto offline. Verifica fatos do player, ausência de rede, erros de página e integridade do documento. A equivalência de resultados físicos não garante igualdade de pixels ou contagens transitórias de partículas em instantes diferentes.
+
+### Revisão que continua necessária
+
+- Avaliar visualmente as capturas do jogador, o contraste, foco por teclado, rótulos e redução de movimento nas telas especializadas.
+- Medir tempo de quadro e memória em GPU real com diversos atores e chuva. O contador de descartes expõe saturação do pool. O teste de software local não estabelece orçamento de GPU.
+- Executar o build completo e a regressão da Divina. A prova local do Studio usa a entrada real com modelos e física, sem embutir campanhas e falas. A execução automática de produção deve usar o empacotador normal.
