@@ -4,6 +4,7 @@
   "exports": {
     ".": "./src/index.js",
     "./assets": "./src/assets.js",
+    "./facial": "./src/facial.js",
     "./graphics": "./src/graphics.js",
     "./vfx": "./src/vfx.js",
     "./three": "./src/three.js",
