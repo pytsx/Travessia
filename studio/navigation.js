@@ -1,14 +1,14 @@
 // Neutral authoring contract for a diagnostic on one existing Studio world.
 // The Lab host supplies its own field, collider snapshot and live sight query;
 // this adapter never creates a physics world or advances an actor.
-import { navigationGeometry, createNavigationMesh } from '@travessia/engine/navigation'
+import { navigationGeometry, createNavigationMesh, createTiledNavigationMesh, navigationTileGeometry } from '@travessia/engine/navigation'
 import { createAgentBrain } from '@travessia/engine'
 
 const bounded = (n,min,max) => Number.isFinite(n)&&n>=min&&n<=max
 const fields = (value,allowed) => value && typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(k=>allowed.includes(k))
 const point = (value,extent) => fields(value,['x','z'])&&bounded(value.x,-extent+1,extent-1)&&bounded(value.z,-extent+1,extent-1)
 export function validateNavigationProbe(value,extent=32){
-  if(!bounded(extent,8,32)||!fields(value,['version','start','end','observer'])||value.version!==1||
+  if(!(bounded(extent,8,32)||extent===128)||!fields(value,['version','start','end','observer'])||value.version!==1||
      !point(value.start,extent)||!point(value.end,extent)||
      !fields(value.observer,['yaw','range','halfAngle','memory'])||
      !bounded(value.observer.yaw,-Math.PI,Math.PI)||!bounded(value.observer.range,1,32)||
@@ -40,8 +40,23 @@ export async function createStudioNavigationProbe(config,{field,entities,collide
     throw new TypeError('O diagnóstico requer os ports reais do mundo.')
   const solids=staticNavigationSolids(entities,colliders)
   const spacing=.5
-  const geometry=navigationGeometry(field,solids,{extent,spacing})
-  const mesh=geometry.indices.length?await createNavigationMesh({...geometry,cellSize:.25,cellHeight:.15,radius,height,maxStep:.28,maxSlope:45}):null
+  let mesh,triangles=0
+  if(extent===128){
+    let minY=Infinity,maxY=-Infinity
+    for(const h of field.heights){minY=Math.min(minY,h);maxY=Math.max(maxY,h)}
+    const cfg={originX:-extent,originZ:-extent,minY:minY-2,maxY:maxY+3,columns:4,rows:4,tileSize:64,radius,height}
+    mesh=await createTiledNavigationMesh(cfg)
+    try{for(let z=0;z<4;z++)for(let x=0;x<4;x++){
+      const geometry=navigationTileGeometry(field,solids,{...cfg,tileX:x,tileZ:z,spacing,border:2})
+      triangles+=geometry.indices.length/3;mesh.add(x,z,geometry)
+      // Keep the author UI responsive between indivisible native tile builds.
+      await new Promise(resolve=>setTimeout(resolve,0))
+    }}catch(error){mesh.dispose();throw error}
+  }else{
+    const geometry=navigationGeometry(field,solids,{extent,spacing})
+    triangles=geometry.indices.length/3
+    mesh=geometry.indices.length?await createNavigationMesh({...geometry,cellSize:.25,cellHeight:.15,radius,height,maxStep:.28,maxSlope:45}):null
+  }
   const brain=createAgentBrain(authored.observer)
   let disposed=false,queries=0
   const ensure=()=>{if(disposed)throw new Error('Diagnóstico encerrado.')}
@@ -61,6 +76,6 @@ export async function createStudioNavigationProbe(config,{field,entities,collide
     return brain.observe(time,{...self,yaw:authored.observer.yaw},target,{sourceId:'probe-target',
       clear:(a,b)=>clearSegment(at(a,height*.85),at(b,height*.85))})
   }
-  return {route,observe,memory(time){ensure();return brain.snapshot(time)},stats(){return {queries,staticSolids:solids.length,triangles:geometry.indices.length/3}},
+  return {route,observe,memory(time){ensure();return brain.snapshot(time)},stats(){return {queries,staticSolids:solids.length,triangles}},
     dispose(){if(disposed)return;disposed=true;mesh?.dispose()}}
 }

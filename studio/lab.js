@@ -9,7 +9,7 @@ import { studioPlayer } from './player.js'
 import { studioTransition } from './scene-transition.js'
 import { studioSessionCheckpoint } from './session-checkpoint.js'
 import { history } from './history.js'
-import { actorSpec, studioSpec, blank, kinds, makeWorld, simulate, validate, defaultMovementProfile, movementProfile, defaultBasin } from './world.js'
+import { actorSpec, studioSpec, blank, kinds, makeWorld, simulate, validate, defaultMovementProfile, movementProfile, defaultBasin, worldExtent, isSectorWorld } from './world.js'
 import { loadModel, viewport } from './viewport.js'
 
 const $ = (id) => document.getElementById('lab-' + id)
@@ -81,7 +81,7 @@ export async function laboratory(published) {
     edit:fn=>change(fn),
     ports:()=>{
       const current=sim
-      return {field,entities:doc.entities,colliders:current.colliders(),clearSegment:current.clearSegment}
+      return {field,entities:doc.entities,colliders:current.colliders(),clearSegment:current.clearSegment,extent:worldExtent(doc)}
     },
     observe:()=>({time,self:doc.navigation.start,target:doc.navigation.end}),
     show:view.navigation.show,clear:view.navigation.clear,
@@ -125,10 +125,10 @@ export async function laboratory(published) {
       pending = undefined
       view.beginPlayer(field, $('mannequin').value)
       const profileId=doc.movementProfile??defaultMovementProfile
-      const preview=$('transition-preview').checked
+      const preview=!isSectorWorld(doc)&&$('transition-preview').checked
       const sandbox=preview&&$('transition-checkpoint').checked?studioSessionCheckpoint(doc,assets):null
       const saved=sandbox?.entry.status==='ok'?sandbox.entry.value:null
-      const restored=player.enter(sim,field,profileId,saved)
+      const restored=player.enter(sim,field,profileId,saved,view.sectorTerrain?{physics:view.sectorPhysics,residency:view.sectorTerrain}:null)
       if(saved&&!restored)sandbox.denyRestore()
       if (preview) {
         transition=studioTransition(doc,view,sandbox)
@@ -213,7 +213,7 @@ export async function laboratory(published) {
     $('solid').disabled=entity?.kind==='vegetation'
     $('vegetation-info').hidden=entity?.kind!=='vegetation'
     $('dynamic-field').hidden = entity?.kind !== 'block'
-    $('dynamic').disabled = entity?.kind !== 'block'
+    $('dynamic').disabled = entity?.kind !== 'block'||isSectorWorld(doc)
     $('wind-field').hidden=entity?.kind!=='glb'
     $('wind').disabled=entity?.kind!=='glb'
     $('wind').checked=!!entity?.wind
@@ -222,6 +222,11 @@ export async function laboratory(published) {
     $('wind-status').textContent=weighted?weighted+' malha(s) com peso de vento.':'Sem pesos _BEND válidos: modelo permanece estático.'
     $('undo').disabled = !edits.canUndo
     $('redo').disabled = !edits.canRedo
+    $('world-size').value=String(doc.worldSize??64)
+    $('transition-preview').disabled=isSectorWorld(doc)
+    document.querySelector('[data-add=ball]').disabled=isSectorWorld(doc)
+    $('water-enabled').disabled=isSectorWorld(doc)
+    for(const key of ['x','z']){$(key).min=String(4-worldExtent(doc));$(key).max=String(worldExtent(doc)-4)}
     $('relief').value = doc.relief
     $('seed').value = doc.seed
     $('amplitude').value = doc.amplitude
@@ -285,7 +290,7 @@ export async function laboratory(published) {
     sim = simulate(doc, terrain, assets)
     time = fired = 0
     setRunning(false)
-    if (rebuild) view.rebuild(doc, terrain)
+    if (rebuild||isSectorWorld(doc)) view.rebuild(doc, terrain)
     else view.resetEnvironment(terrain)
     inspect()
     metrics()
@@ -389,7 +394,7 @@ export async function laboratory(published) {
       if (player.body) {
         const { x, y, z } = player.body
         $('player-position').value =
-          'X ' + x.toFixed(2) + ' · Altura ' + y.toFixed(2) + ' · Z ' + z.toFixed(2)
+          'X ' + x.toFixed(2) + ' · Altura ' + y.toFixed(2) + ' · Z ' + z.toFixed(2) + (view.sectorTerrain?' · '+view.sectorTerrain.stats.render+' setores residentes':'')
       }
       if(transition&&player.body){
         const diagnostic=typeof __TEST__!=='undefined'&&__TEST__,state=transition.state(diagnostic),output=$('player-transition')
@@ -418,6 +423,8 @@ export async function laboratory(published) {
         x:String(interaction.position?.x??''),z:String(interaction.position?.z??'')})
     }
     view.draw(sim, time, player.body,player.cameraImpact)
+    const sectors=view.sectorTerrain
+    if(sectors){const st=sectors.stats;$('world-sectors').value=`${st.render} setores visuais · ${st.physics} colisores de terreno · ${sectors.backlog} pendentes`;if(sectors.failed)status(sectors.failed.error.message,true)}else $('world-sectors').value=''
     if(finishAfterDraw)endPosePreview(false)
     frame = requestAnimationFrame(tick)
   }
@@ -470,6 +477,7 @@ export async function laboratory(published) {
   }
   $('mannequin').onchange = () => safely(() => change(world => { world.model = $('mannequin').value }))
   $('movement-profile').onchange=()=>safely(()=>change(world=>{world.movementProfile=$('movement-profile').value}))
+  $('world-size').onchange=()=>{safely(()=>change(world=>{if($('world-size').value==='256')world.worldSize=256;else delete world.worldSize}));inspect()}
   for (const key of ['relief', 'seed', 'amplitude'])
     $(key).onchange = () =>
       safely(() =>
@@ -560,7 +568,7 @@ export async function laboratory(published) {
       if (!pending) return select(view.pick(event, 'object'))
       const point = view.pick(event, 'ground')
       if (!point) return
-      const snap = (v) => Math.max(-28, Math.min(28, Math.round(4 * v) / 4))
+      const snap = (v) => Math.max(4-worldExtent(doc), Math.min(worldExtent(doc)-4, Math.round(4 * v) / 4))
       const [x, z] = [snap(point.x), snap(point.z)]
       if (pending.move != null) {
         const id = pending.move
@@ -699,6 +707,7 @@ export async function laboratory(published) {
       delete draft.environment
       delete draft.water
       delete draft.navigation
+      delete draft.worldSize
       Object.assign(draft, world)
     })
     for (const asset of incoming.values()) assets.set(asset.id, asset)
@@ -792,7 +801,7 @@ export async function laboratory(published) {
           fire()
           break
         case 'marker': {
-          if(![3,4].includes(n.length)||!n.every(Number.isFinite)||Math.abs(n[0])>28||Math.abs(n[1])>28||n[2]<.1||n[2]>12||(n[3]!=null&&(n[3]<0||n[3]>1)))
+          if(![3,4].includes(n.length)||!n.every(Number.isFinite)||Math.abs(n[0])>worldExtent(doc)-4||Math.abs(n[1])>worldExtent(doc)-4||n[2]<.1||n[2]>12||(n[3]!=null&&(n[3]<0||n[3]>1)))
             throw Error('Use marker X Z R [carga 0–1].')
           const [x,z,radius,progress=.5]=n
           view.previewAreaMarker({x,z,radius,color:0x59cdd0},progress)
