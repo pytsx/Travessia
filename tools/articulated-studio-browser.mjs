@@ -11,6 +11,7 @@ try {
   const page=await browser.newPage({offline:true,viewport:{width:1400,height:850}})
   const errors=[]
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
+  page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|CONTEXT_LOST_WEBGL/.test(m.text()))errors.push(m.text())})
   await page.goto(pathToFileURL('dist/test-studio.html').href+'?view=body')
   const canvas=page.locator('#screen')
   await page.waitForFunction(()=>document.querySelector('#screen')?.proof)
@@ -57,5 +58,15 @@ try {
   assert.ok(recovery.some(f=>f.state==='resting'))
   assert.ok(recovery.some(f=>f.state==='rising'))
   assert.equal(recovery.at(-1).state,'supported')
+  await page.selectOption('#body-segment','neck_01')
+  await page.fill('#body-mass','6')
+  await page.click('#body-apply')
+  const edited=JSON.parse(await page.inputValue('#json'))
+  assert.equal(edited.articulation.segments[1].mass,6)
+  assert.ok(Math.abs(await canvas.evaluate(el=>el.proof.articulation.mass)-recovery[0].mass-1)<1e-5)
+  await page.fill('#body-min','2')
+  await page.click('#body-apply')
+  assert.match(await page.textContent('#message'),/joint/)
+  assert.deepEqual(JSON.parse(await page.inputValue('#json')),edited)
   assert.deepEqual(errors,[])
 } finally {await browser.close()}

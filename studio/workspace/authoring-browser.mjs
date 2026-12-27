@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import {blank} from '../world.js'
+import {traceFramebuffers,framebufferCheckpoint} from './framebuffer-trace.mjs'
 
 const dir=await mkdtemp(join(tmpdir(),'studio-authoring-'))
 const errors=[],requests=[]
@@ -14,6 +15,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,timeo
 async function open(file){
   const page=await browser.newPage({offline:true,acceptDownloads:true,viewport:{width:1440,height:900}})
   page.setDefaultTimeout(120000)
+  await traceFramebuffers(page,file==='dist/studio.html'?'workspace':'offline')
   page.on('pageerror',e=>{errors.push(e.message);console.error(e)})
   page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|CONTEXT_LOST_WEBGL/.test(m.text()))errors.push(m.text())})
   page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())})
@@ -30,6 +32,7 @@ async function exercise(page,name){
   await page.keyboard.down('q')
   await page.waitForFunction(()=>document.querySelector('#lab-performance').value.includes('saldo 93'))
   await page.keyboard.up('q')
+  await framebufferCheckpoint(page,name)
   await page.screenshot({path:'dist/authoring-'+name+'.png'})
   await page.waitForFunction(()=>document.querySelector('#lab-performance').value.includes('recarga 0')&&
     document.querySelector('#lab-performance').value.includes('Pronto'))
@@ -117,6 +120,7 @@ try{
   await page.waitForSelector('#body-space #tracks button')
   await page.selectOption('#body-space #preset','posture')
   await page.click('#body-space #body-store')
+  await framebufferCheckpoint(page,'body')
   await page.click('#body-space #back')
   await page.waitForSelector('#body-space',{state:'detached'})
   await select('recipe-key','postura')
@@ -184,6 +188,7 @@ try{
   console.log('material, behavior, action, invalid reference and reload OK')
   const file=join(dir,'game.html')
   await (await download('lab-publish')).saveAs(file)
+  await framebufferCheckpoint(page,'publish')
   await click('lab-play')
   await exercise(page,'preview')
   await page.waitForSelector('#ws:not([data-play])')

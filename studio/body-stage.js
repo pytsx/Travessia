@@ -165,6 +165,8 @@ export function bodyStage(canvas,library) {
       renderer.render(scene,camera)
     }
     const articulation=frame?{state:frame.state??frame.mode,height:frame.center.y,contacts:frame.contacts.length,
+      mass:frame.mass,depth:frame.penetration??frame.self?.after.max??0,
+      axes:frame.joints?.reduce((n,j)=>n+(j.axes?.length??1),0)??0,
       gap:frame.gap??Math.max(0,...frame.contacts.map(c=>c.error)),spin:frame.spin??0}:undefined
     return {elapsed,rows,articulation,done:sim.frame.done,body:sim.body,object:sim.object,held:sim.held,
       commits:sim.commits,draws:renderer.info.render.calls,camera:near.matrixWorld.elements}

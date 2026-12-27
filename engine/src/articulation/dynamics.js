@@ -4,6 +4,7 @@ import { clamp } from '../physics.js'
 import { validateBody } from './recipe.js'
 import { segmentFrame, supportBase } from './support.js'
 import { sphericalDrives, driveAxis } from './motors.js'
+import { captureNativeRigidBody, restoreNativeRigidBody, rigidSupportFootprint, terrainFootprintKeys } from '../rigid-residency.js'
 import { surfaceQueries } from './surface.js'
 
 const V=()=>new Vector3(), Q=()=>new Quaternion()
@@ -21,7 +22,7 @@ const twist=(q,axis)=> {
 // One pool per host. No private World, timers, integration or impact solver.
 // Rapier handles adjacency via joint flags, explicit exclusions via hooks.
 export function bodyPool(world, capacity, ready) {
-  const leases=new Set(), members=new Map(), rigs=new Set()
+  const leases=new Set(), members=new Map(), rigs=new Set(), identities=new Map()
   const surfaces=surfaceQueries(world,ready,id=>members.has(id))
   const hooks={
     filterContactPair(a,b) {
@@ -31,8 +32,9 @@ export function bodyPool(world, capacity, ready) {
     },
     filterIntersectionPair(){return true},
   }
-  function attach({rig,recipe,velocity={x:0,y:0,z:0},locked=false}) {
+  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false}) {
     if (locked || rigs.has(rig) || !valid(velocity)) throw Error('Invalid body lease')
+    if(id!==undefined && (!Number.isSafeInteger(id)||id<1||identities.has(id)))throw Error('Invalid body identity')
     const r=validateBody(structuredClone(recipe),rig)
     if (members.size+r.segments.length>capacity) throw RangeError('Body pool capacity')
     rig.root.updateWorldMatrix(true,true)
@@ -50,6 +52,7 @@ export function bodyPool(world, capacity, ready) {
         if(p.collider)members.delete(p.collider.handle)
         world.removeRigidBody(p.body)
       }
+      if(id!==undefined)identities.delete(id)
       rigs.delete(rig)
       leases.delete(api)
     }
@@ -80,6 +83,7 @@ export function bodyPool(world, capacity, ready) {
         .setLinvel(velocity.x,velocity.y,velocity.z).setAngularDamping(s.damping).setAdditionalSolverIterations(6)
         .setLinearDamping(.32).setCcdEnabled(true))
       const p={owner:parts,body,s,bone,pad,center,a,b,exclude:new Set(),
+        radius, length, orientation,
         local:V().subVectors(a,center).applyQuaternion(inv),
         bind:inv.clone().multiply(bone.getWorldQuaternion(Q()))}
       parts.push(p)
@@ -111,7 +115,7 @@ export function bodyPool(world, capacity, ready) {
         p.joint.configureMotorModel(R.MotorModel.ForceBased)
         p.min=j.min-p.rest
         p.max=j.max-p.rest
-        p.configureMotor=(...args)=>p.joint.configureMotor(...args)
+        p.configureMotor=(t,v,k,d)=>p.joint.configureMotor(t,v,k,d)
       }
       p.effort=0
       p.target=0
@@ -187,6 +191,14 @@ export function bodyPool(world, capacity, ready) {
       push.y=lift*g
       root.applyImpulse(push.multiplyScalar(power*mass*t),true)
     }
+    const qParent=Q(), qLocal=Q(), tmpAxis=V(), tmpOmega=V(), anchor=V(), normal=V()
+    const tmpOrientation=Q()
+    let distance=0
+    function setDistance(value){
+      check()
+      if(!Number.isFinite(value)||value<0)throw RangeError('Invalid body distance')
+      distance=value
+    }
     function drive() {
       // Only the contact island negotiating a transfer needs extra iterations.
       const high=state==='stepping'||state==='balancing'
@@ -222,7 +234,7 @@ export function bodyPool(world, capacity, ready) {
           continue
         }
         p.passive=false
-        const parent=rotation(p.parent.body)
+        const parent=qParent.copy(p.parent.body.rotation())
         if(p.axes){
           const local=relative(parent,rotation(p.body))
           const omega=V().copy(p.body.angvel()).sub(p.parent.body.angvel()).applyQuaternion(parent)
@@ -230,9 +242,9 @@ export function bodyPool(world, capacity, ready) {
           for(const m of p.axes)p.effort+=driveAxis(m,j,motorGoal(m),twist(local,m.axis),omega.dot(m.axis),r.control,j.torque/3)
           continue
         }
-        const axis=p.axis.clone().applyQuaternion(parent)
-        const speed=V().copy(p.body.angvel()).sub(p.parent.body.angvel()).dot(axis)
-        const angle=twist(relative(parent,rotation(p.body)),p.axis)
+        const axis=tmpAxis.copy(p.axis).applyQuaternion(parent)
+        const speed=tmpOmega.copy(p.body.angvel()).sub(p.parent.body.angvel()).dot(axis)
+        const angle=twist(relative(parent,qLocal.copy(p.body.rotation())),p.axis)
         let target=motorGoal(p)
         if(step) {
           const swing=Math.sin(Math.PI*phase/18)
@@ -279,35 +291,40 @@ export function bodyPool(world, capacity, ready) {
     function finish() {
       if(state==='resting'&&parts.every(p=>p.body.isSleeping()))return
       const center=V(), velocity=V(), contacts=[], joints=[], volumes=[]
+      const detail=distance<=r.lod.near || state!=='controlled'
       let mass=0, spin=0, gap=0, penetration=0, selfPairs=0
       let deepest=null
       for(const p of parts) {
-        const {body,bone,collider}=p, q=rotation(body), at=position(body)
+        const {body,bone,collider}=p, q=tmpOrientation.copy(body.rotation()), at=position(body)
         const start=p.local.clone().applyQuaternion(q).add(at)
         const weight=body.mass()
         mass+=weight
         center.addScaledVector(body.worldCom(),weight)
         velocity.addScaledVector(body.linvel(),weight)
-        spin=Math.max(spin,V().copy(body.angvel()).length())
+        spin=Math.max(spin,tmpOmega.copy(body.angvel()).length())
         if(p.joint){
-          const parent=rotation(p.parent.body)
-          const anchor=p.anchor.clone().applyQuaternion(parent).add(p.parent.body.translation())
+          const parent=qParent.copy(p.parent.body.rotation())
+          anchor.copy(p.anchor).applyQuaternion(parent).add(p.parent.body.translation())
           const local=relative(parent,q)
           const angle=p.rest+twist(local,p.axis)
-          joints.push({id:p.s.id,angle,error:anchor.distanceTo(start),point:start,
+          if(detail)joints.push({id:p.s.id,angle,error:anchor.distanceTo(start),point:start,
             min:p.s.joint.min,max:p.s.joint.max,effort:p.effort,
             axes:p.axes?.map(m=>({angle:twist(local,m.axis),min:m.min,max:m.max,target:m.target}))})
           gap=Math.max(gap,anchor.distanceTo(start))
-        } else bone.position.copy(bone.parent.worldToLocal(start.clone()))
+        } else bone.position.copy(bone.parent.worldToLocal(start))
         // Keep lengths from the asset. Report any native anchor drift.
-        bone.quaternion.copy(bone.parent.getWorldQuaternion(Q()).invert().multiply(q).multiply(p.bind))
-        bone.updateWorldMatrix(false,true)
-        volumes.push({id:p.s.id,center:at,radius:p.s.radius*scale})
+        bone.quaternion.copy(bone.parent.getWorldQuaternion(qLocal).invert().multiply(q).multiply(p.bind))
+        // Parent before child. Refresh unowned descendants once after
+        // applying all segments, instead of walking each subtree per bone.
+        bone.updateWorldMatrix(false,false)
+        if(detail)volumes.push({id:p.s.id,center:at,radius:p.radius,
+          axis:up.clone().applyQuaternion(p.orientation).applyQuaternion(q),
+          half:p.pad||p.s.shape==='ball'?0:Math.max(0,p.length/2-p.radius),mass:weight})
         world.contactPairsWith(collider,other=>{
           if(other.isSensor())return
           const own=members.get(other.handle)?.owner===parts
           world.contactPair(collider,other,(m,flipped)=>{
-            const normal=V().copy(m.normal()).multiplyScalar(flipped?1:-1)
+            normal.copy(m.normal()).multiplyScalar(flipped?1:-1)
             if(own && collider.handle<other.handle && m.numSolverContacts())selfPairs++
             for(let i=0;i<m.numSolverContacts();i++){
               const distance=m.solverContactDist(i)
@@ -317,11 +334,12 @@ export function bodyPool(world, capacity, ready) {
               }
               if(own||normal.y<.55||distance>.006)continue
               contacts.push({id:p.s.id,pad:!!p.pad,point:V().copy(m.solverContactPoint(i)),
-                normal,signed:distance,radius:p.s.radius*scale})
+                normal:normal.clone(),signed:distance,radius:p.s.radius*scale})
             }
           })
         })
       }
+      rig.root.updateWorldMatrix(false,true)
       center.divideScalar(mass)
       velocity.divideScalar(mass)
       // One patch per supporting limb. A box can contribute many solver
@@ -359,8 +377,9 @@ export function bodyPool(world, capacity, ready) {
         stable=contacts.length && spin<.18 && velocity.length()<.045?stable+1:0
         if(stable>=24)state='resting'
       }
-      const sockets=Object.fromEntries(r.sockets.map(s=>[s.id,vec(s.point).applyMatrix4(rig.bones[s.bone].matrixWorld)]))
-      frame={state,center,velocity,mass,spin,tilt,contacts,joints,volumes,sockets,base,margin,gap,penetration,selfPairs,
+      const sockets={}
+      for(const s of r.sockets)sockets[s.id]=vec(s.point).applyMatrix4(rig.bones[s.bone].matrixWorld)
+      frame={id,lod:detail?'near':distance>=r.lod.far?'far':'reduced',state,center,velocity,mass,spin,tilt,contacts,joints,volumes,sockets,base,margin,gap,penetration,selfPairs,
         deepest,displacement:rig.bones[r.root].getWorldPosition(V()).sub(origin)}
     }
     function impact(id,impulse,point) {
@@ -374,6 +393,36 @@ export function bodyPool(world, capacity, ready) {
       stable=phase=0
       step=null
     }
+    // Called only at a host sector barrier, alongside the shift of the
+    // KCC and terrain. Keep the same lease, handles, joint frames and sleep.
+    function rebase(delta){
+      check()
+      if(!valid(delta))throw RangeError('Invalid body rebase')
+      const states=parts.map(p=>captureNativeRigidBody(p.body))
+      for(const [i,p] of parts.entries()){
+        const s=states[i]
+        restoreNativeRigidBody(p.body,{...s,translation:V().copy(s.translation).add(delta)})
+        p.center.add(delta)
+      }
+      floorY+=delta.y
+      origin.add(delta)
+      if(frame){
+        for(const v of [frame.center,frame.base.pressure,...Object.values(frame.sockets)])v.add(delta)
+        for(const c of frame.contacts)c.point.add(delta)
+        for(const v of frame.volumes)v.center.add(delta)
+        for(const j of frame.joints)j.point.add(delta)
+      }
+    }
+    function sectors(bounds){
+      check()
+      const keys=new Set()
+      for(const p of parts){
+        const radius=p.length+p.radius+(p.pad?.radius??0)*scale
+        const sweep=rigidSupportFootprint(captureNativeRigidBody(p.body),radius,world.timestep)
+        for(const key of terrainFootprintKeys(sweep,bounds))keys.add(key)
+      }
+      return [...keys]
+    }
     const api={drive,finish,release,impact,intent,get frame(){return frame}}
     try {
       for(const s of r.segments)build(s)
@@ -385,7 +434,8 @@ export function bodyPool(world, capacity, ready) {
       for(const [a,b] of r.ignore){byId.get(a).exclude.add(b);byId.get(b).exclude.add(a)}
       leases.add(api)
       rigs.add(rig)
-      return {impact,intent,recover,get frame(){return frame},dispose:release,
+      if(id!==undefined)identities.set(id,api)
+      return {id,impact,intent,recover,setDistance,rebase,sectors,get frame(){return frame},dispose:release,
         handoff(){
           check()
           if(state!=='controlled')return false

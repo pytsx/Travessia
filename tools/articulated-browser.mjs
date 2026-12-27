@@ -74,6 +74,56 @@ try {
     assert.ok(actions.sword.every(s=>s.tip<.001&&s.base<.001))
     assert.ok(actions.palms.every(s=>s.span>.01&&Number.isFinite(s.span)))
     await writeFile(dir+'/route.json',JSON.stringify(route,null,2))
+    const animal=await page.evaluate(()=>{
+      const {game:g,view:v}=lab
+      const m=g.alive.find(m=>m.creatureVisualKey&&!m.boss)
+      const slot=v.cast.pool.get(m)??v.cast.pool.acquire(m)
+      const original=[m.x,m.z,m.hp,m.postureDistance]
+      const snapshots=[]
+      const pictures={}
+      for(const [label,x,z] of [['slope',13.5,14.5],['bank',-3.6,8.8],['clearing',0,43]]){
+        const actor={...m,x,z,y:0,vy:0,grounded:true,wind:0,hurt:0,stun:0,swing:0,deck:0,support:0}
+        for(let i=0;i<6;i++)g.character.step(actor,1/60,{dx:0,dz:0})
+        const camera=v.cam.clone(),frames=[]
+        camera.position.set(actor.x+1.95,g.field.height(actor.x,actor.z)+1.35,actor.z+1.75)
+        camera.lookAt(actor.x,g.field.height(actor.x,actor.z)+.65,actor.z)
+        camera.updateMatrixWorld(true)
+        v.animateLevel(v.age,0,camera)
+        let tick=0
+        slot.run.reset()
+        for(const state of ['seated','alert','patrol','chase'])for(let i=0;i<30;i++){
+          actor.postureFrame={state,elapsed:i/60}
+          actor.postureDistance=i*.03
+          actor.moving=state==='chase'?3:0
+          actor.yaw=Math.PI+.8+i*.012
+          v.cast.show(slot,m,v.age+1+(++tick)/60,true,false,0,actor)
+          const contact=slot.group.getObjectByName(m.kind).userData.creatureContacts
+          const f=contact.body
+          if(!f)throw Error('Missing native support '+state)
+          frames.push({state,tick,mode:f.mode,planted:f.contacts.filter(c=>c.planted).length,
+            pads:f.contacts.map(c=>[c.id,c.signed,c.error]),skin:f.contacts.filter(c=>c.planted).map(c=>c.skin),margin:f.base.margin,
+            pair:f.self?.pair,shift:f.shift.toArray(),depth:f.self?.after.max,raw:f.self?.before.max})
+          if(i===29 && label==='clearing'){
+            v.cast.updateBatches()
+            v.display.present(v.scene,undefined,undefined,camera)
+            pictures[state]=v.gl.domElement.toDataURL('image/jpeg',.9)
+          }
+        }
+        snapshots.push({label,position:[actor.x,actor.z],frames})
+      }
+      return {kind:m.kind,original,after:[m.x,m.z,m.hp,m.postureDistance],snapshots,pictures}
+    })
+    for(const [key,url] of Object.entries(animal.pictures))
+      await writeFile(dir+'/native-'+key+'.jpg',Buffer.from(url.split(',')[1],'base64'))
+    delete animal.pictures
+    await writeFile(dir+'/creature.json',JSON.stringify(animal))
+    assert.deepEqual(animal.original,animal.after)
+    for(const s of animal.snapshots){
+      assert.equal(s.frames.length,120)
+      assert.ok(s.frames.some(f=>f.planted===4))
+      assert.ok(s.frames.every(f=>f.depth<.015 && f.skin.every(n=>Math.abs(n)<.003)))
+      assert.ok(s.frames.filter(f=>f.state==='seated'||f.state==='patrol').every(f=>f.planted===4))
+    }
     const impact=await page.evaluate(()=>window.auditAcceptedImpact())
     await writeFile(dir+'/accepted.json',JSON.stringify(impact,null,2))
     console.log(impact)

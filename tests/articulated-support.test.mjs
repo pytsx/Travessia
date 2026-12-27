@@ -94,7 +94,7 @@ test('long-arm native crouch, alert, turn and gallop consume real contact slots'
   const contacts=createArticulatedContacts({rig,mesh})
   const pose=createQuadrupedPresentation({rig,mesh,floor,selfContact:false,profile:{...extendedCreatureProfile,restCrouch},
     sampleCrouched:clip('crouch-idle'),sampleSeated:clip('sit-idle')})
-  const service=createBodySupport({rig,recipe:humanoidBody(rig,{hands:true}),surfaces:w.surfaces,contacts})
+  const service=createBodySupport({rig,recipe:humanoidBody(rig,{hands:true}),surfaces:w.surfaces,contacts,skinClearance:pose.skinClearance})
   const vertices=[]
   const {skinIndex,skinWeight,position}=mesh.geometry.attributes
   for(let i=0;i<position.count;i++)for(let k=0;k<4;k++){
@@ -114,7 +114,7 @@ test('long-arm native crouch, alert, turn and gallop consume real contact slots'
     }
     return depth
   }
-  let skinIn=0,skinOut=0, max=0, initial=0, residual=0, totalBefore=0, totalAfter=0
+  let minSkin=Infinity,maxSkin=-Infinity,skinIn=0,skinOut=0, max=0, initial=0, residual=0, totalBefore=0, totalAfter=0
   for(const state of ['seated','alert','walk','gallop'])for(let i=0;i<12;i++) {
     parent.rotation.y=i*.025
     parent.updateMatrixWorld(true)
@@ -124,6 +124,10 @@ test('long-arm native crouch, alert, turn and gallop consume real contact slots'
     const frame=service.sample({loads})
     skinOut=Math.max(skinOut,skinDepth())
     if(state==='seated'||state==='walk')assert.equal(frame.contacts.filter(c=>c.planted).length,4)
+    for(const c of frame.contacts)if(c.planted){
+      minSkin=Math.min(minSkin,c.skin)
+      maxSkin=Math.max(maxSkin,c.skin)
+    }
     if(state==='alert')assert.ok(frame.self)
     if(frame.self) {
       const {before,after}=frame.self
@@ -137,8 +141,9 @@ test('long-arm native crouch, alert, turn and gallop consume real contact slots'
     assert.equal(parent.position.length(),0)
   }
   assert.equal(max,4)
-  console.log({initial,residual,totalBefore,totalAfter,skinIn,skinOut})
+  console.log({initial,residual,totalBefore,totalAfter,skinIn,skinOut,minSkin,maxSkin})
   assert.ok(residual<.001 && skinOut<skinIn)
+  assert.ok(minSkin>=0 && maxSkin<.002)
   assert.ok(totalBefore>0 && totalAfter<totalBefore)
   pose.dispose()
   w.dispose()

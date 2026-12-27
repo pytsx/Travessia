@@ -176,11 +176,11 @@ export function createArticulatedContacts({rig,mesh,profile=humanoidContactProfi
   }
   let history=false
   function reset(){history=false;for(const c of chains)c.previous=c.lastSwing=0}
-  function resolve({maxChange=null,freeTips}={}){
+  function resolve({maxChange=null,freeTips,preview=false}={}){
     if(maxChange!==null&&!finite(maxChange,0,Math.PI))throw new RangeError('Invalid contact correction rate')
     read();const before=scan(),bounded=maxChange!==null&&history,margin=maxChange===null?.002:0
     if(before.active===0&&(!bounded||chains.every(c=>Math.abs(c.previous)+Math.abs(c.lastSwing??0)<1e-8))){
-      if(maxChange!==null){history=true;for(const c of chains)c.previous=0}
+      if(!preview&&maxChange!==null){history=true;for(const c of chains)c.previous=c.lastSwing=0}
       return {before,after:before,changed:0}
     }
     for(const c of chains){
@@ -233,11 +233,37 @@ export function createArticulatedContacts({rig,mesh,profile=humanoidContactProfi
       }
       if(!improved||score(pairs,margin)<1e-7)break
     }
+    // A deep pair may require two bends to move together before either
+    // coordinate improves. Reuse the same score, bounds and scratch pose.
+    // Limit the refinement to the worst coupled pair, once per sample.
+    if(freeTips && scan().maxModel>.001){
+      const worst=pairs.reduce((a,b)=>b.depth>a.depth?b:a)
+      const a=chains.find(c=>c.affected.includes(worst.a))
+      const b=chains.find(c=>c.affected.includes(worst.b))
+      if(a&&b&&a!==b){
+        const cost=(x,y)=>score(pairs,margin)+regularizer*(x*x+y*y)
+        let x=a.angle,y=b.angle,best=cost(x,y)
+        for(let i=0;i<=8;i++){
+          const u=a.lo+(a.hi-a.lo)*i/8
+          place(a,u)
+          for(let k=0;k<=8;k++){
+            const v=b.lo+(b.hi-b.lo)*k/8
+            place(b,v)
+            const value=cost(u,v)
+            if(value<best-1e-10){x=u;y=v;best=value}
+          }
+        }
+        a.angle=x;b.angle=y
+        place(a,x);place(b,y)
+      }
+    }
+    if(preview)return {before,after:scan(),changed:0}
     let changed=0
     for(const c of chains){if(Math.abs(c.angle)+Math.abs(c.swing)>1e-8){commit(c);changed++}}
     read();const after=scan()
     if(maxChange!==null){history=true;for(const c of chains){c.previous=c.angle;c.lastSwing=c.swing}}
-    return {before,after,changed}
+    const worst=after.active?pairs.reduce((a,b)=>b.depth>a.depth?b:a):null
+    return {before,after,changed,...(worst?{pair:[worst.a.id,worst.b.id]}:null)}
   }
   return {resolve,reset,measure(){read();const summary=scan();return {...summary,contacts:pairs.filter(p=>p.depth>1e-5*scale).map(p=>({a:p.a.id,b:p.b.id,depth:p.depth}))}},
     get shapes(){return segments.map(s=>({id:s.id,radius:s.radius,from:s.from,to:s.to,trim:s.trim}))}}

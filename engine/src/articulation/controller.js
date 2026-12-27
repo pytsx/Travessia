@@ -38,9 +38,9 @@ function poseBuffer(rig) {
   }
 }
 
-export function createArticulatedBody({rig,recipe,surfaces,physics,contacts}) {
+export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,skinClearance}) {
   const config=structuredClone(recipe)
-  const support=createBodySupport({rig,recipe:config,surfaces,contacts})
+  const support=createBodySupport({rig,recipe:config,surfaces,contacts,skinClearance})
   const source=poseBuffer(rig), physical=poseBuffer(rig)
   let lease=null, blend=0, frame=null, sampled=false, disposed=false
   function reset(){
@@ -60,7 +60,10 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts}) {
       sampleIntent()
       return null
     }
-    if(lease)physical.capture()
+    if(lease){
+      lease.setDistance(options.distance??0)
+      physical.capture()
+    }
     if(sampled)source.apply()
     const loads=sampleIntent()
     source.capture()
@@ -82,12 +85,12 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts}) {
     frame=support.sample({...options,loads:options.loads??loads})
     return frame
   }
-  function impact(id,impulse,point) {
+  function impact(segment,impulse,point) {
     if(disposed || !physics || !sampled || (!lease && !frame?.contacts.some(p=>p.planted)))return false
-    if(lease)lease.impact(id,impulse,point)
+    if(lease)lease.impact(segment,impulse,point)
     else {
-      const next=physics.attachBody({rig,recipe:config})
-      try{next.impact(id,impulse,point)}catch(e){next.dispose();throw e}
+      const next=physics.attachBody({rig,recipe:config,id})
+      try{next.impact(segment,impulse,point)}catch(e){next.dispose();throw e}
       lease=next
     }
     return true
@@ -112,6 +115,13 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts}) {
   function recover(allowed){
     return lease?.recover(allowed)??false
   }
-  return {sample,impact,recover,handoff,reset,get dynamic(){return !!lease},get frame(){return lease?.frame??frame},
+  return {id,sample,impact,recover,handoff,reset,
+    sectors:bounds=>lease?.sectors(bounds)??[],
+    rebase(delta){
+      if(lease)lease.rebase(delta)
+      // KCC anchors are collider-local. The host moves the rig parent,
+      // terrain and authority together and resamples static support.
+      frame=null
+    },get dynamic(){return !!lease},get frame(){return lease?.frame??frame},
     dispose(){if(!disposed){reset();disposed=true}}}
 }
