@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {layerFogUniforms} from './layered-fog.js'
 import { withCutoutAOTarget } from './cutout-ao.js'
+import { opticsMeter, opticsFinish } from './camera-optics-glsl.js'
+import { opticalShutter } from './camera-optics.js'
 
 // Pixel offsets from an eight-sample sequence based on Halton (2,3). Only the final view
 // moves. The culling, shadow and water cameras retain stable projections.
@@ -85,10 +87,11 @@ void main(){
 
 // A small log-average meter lives on the GPU. Weight the centre, cap
 // specular outliers and adapt more slowly when entering a dark area.
-const meter = `
+const meter = depth + `
 uniform sampler2D lastMeter;
 uniform float dt;
 uniform bool reset;
+` + opticsMeter + `
 void main(){
   float sum=0.,weight=0.;
   for(int y=0;y<9;y++)for(int x=0;x<16;x++){
@@ -101,7 +104,8 @@ void main(){
   float target=clamp(exp2((-2.52-sum/weight)*.36),.86,1.47);
   float old=texture2D(lastMeter,vec2(.5)).r;
   float a=1.-exp(-dt*(target>old?1.12:2.4));
-  gl_FragColor=vec4(reset?target:mix(old,target,a),0.,0.,1.);
+  float previous=optics.x>0.?texture2D(lastMeter,vec2(.5)).g:0.;
+  gl_FragColor=vec4(reset?target:mix(old,target,a),adaptFocus(previous),0.,1.);
 }`
 
 // Prefilter before downsampling so small highlights survive. A soft
@@ -241,10 +245,11 @@ void main(){
 // once, after all lighting and spatial filters have run in linear space.
 const finish = `
 uniform sampler2D lightNear,lightFar,exposure;
+` + opticsFinish + `
 void main(){
   vec2 uv=uvScreen;
   vec3 glow=texture2D(lightNear,uv).rgb*.115+texture2D(lightFar,uv).rgb*.15;
-  vec3 c=max(vec3(0.),texelFetch(frame,ivec2(gl_FragCoord.xy),0).rgb+glow)*texelFetch(exposure,ivec2(0),0).r;
+  vec3 c=max(vec3(0.),opticalColor(uv)+glow)*texelFetch(exposure,ivec2(0),0).r;
   float y=luma(c);
   c*=mix(vec3(.94,.995,1.06),vec3(1.045,1.012,.965),smoothstep(.025,.56,y));
   c=mix(vec3(luma(c)),c,1.045);
@@ -350,6 +355,8 @@ export class PostProcess {
       phase: uniform(0),
       jitter: uniform(new T.Vector2()),
       upscale: uniform(0),
+      optics: uniform(new T.Vector4()),
+      manualFocus: uniform(0),
     }
     this.passes = {}
     for (const [name, body] of Object.entries({
@@ -413,7 +420,7 @@ export class PostProcess {
     this.u.pixel.value.set(1 / w, 1 / h)
     this.u.taps.value = [5, 8, 12][quality]
   }
-  present(gl, scene, cam, quality, overlay, overlayCam, drawWorld, scale = 1) {
+  present(gl, scene, cam, quality, overlay, overlayCam, drawWorld, scale = 1, optical = null, paused = false) {
     if (!gl.domElement.width || !gl.domElement.height) return
     this.resize(gl.domElement.width, gl.domElement.height, quality, scale)
     const { width: w, height: h } = this.world
@@ -453,6 +460,10 @@ export class PostProcess {
       else u.jitter.value.set(0, 0)
       pass('obscurance', this.ao, this.world)
       u.dt.value = Math.min(0.12, Math.max(0, now - (prev.time ?? now)))
+      const aperture=optical?.enabled?optical.aperture:0
+      const shutter=optical?.enabled?opticalShutter(optical,now-(prev.time??now),cut,paused):0
+      u.optics.value.set(aperture,optical?.maxBlur??0,shutter,optical?.maxMotion??0)
+      u.manualFocus.value=optical?.focus?1/optical.focus:0
       u.lastMeter.value = this.meters[1 - index].texture
       pass('meter', exposure, this.world)
       pass('highlight', this.bright, this.world)

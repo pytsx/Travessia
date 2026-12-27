@@ -8,6 +8,7 @@ import { humanMotionCatalog } from './action-catalog.js'
 import { humanoidBody } from './mobility.js'
 import { API_VERSION } from './runtime.js'
 import { validateWorld } from './world.js'
+import { opticalProfile } from './camera-optics.js'
 
 const identifier = value => typeof value === 'string' && /^[a-z][a-z0-9-]*$/.test(value)
 function requireField(valid, path) {
@@ -72,6 +73,7 @@ export function defineGame(data) {
   requireField(visuals && Number.isInteger(visuals.quality) && visuals.quality >= 0 && visuals.quality <= 2 &&
     Number.isFinite(visuals.far) && visuals.far > 1 && Number.isFinite(visuals.exposure) && visuals.exposure > 0 &&
     (visuals.postprocessing === undefined || typeof visuals.postprocessing === 'boolean'), 'visuals')
+  if (visuals.opticalProfile !== undefined) opticalProfile(visuals.opticalProfile)
   requireField(budgets && ['voices','particles'].every(key => Number.isSafeInteger(budgets[key]) && budgets[key] > 0), 'budgets')
   requireField(rules && Object.getPrototypeOf(rules) === Object.prototype, 'rules')
   if (rules.walk != null || rules.sprint != null) {

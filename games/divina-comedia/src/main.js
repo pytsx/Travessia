@@ -46,6 +46,8 @@ const settings = validatedPreferences(
     fov: gameSpec.camera.fov,
     third: false,
     motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+    depthOfField: false,
+    motionBlur: false,
     quality: gameSpec.visuals.quality,
     voices: true,
     hints: true,
@@ -485,6 +487,8 @@ function options(back) {
   for (const [id, name, min, max, step] of [
     ['quality', 'Gráficos'],
     ['postprocessing', 'Pós-processamento HDR (quando disponível)'],
+    ['depthOfField', 'Profundidade de campo dinâmica (HDR)'],
+    ['motionBlur', 'Desfoque de movimento da câmera (HDR)'],
     ['fov', 'Campo de visão', 58, 92, 1],
     ['sensitivity', 'Sensibilidade', 0.25, 2.5, 0.05],
     ['vol', 'Volume geral', 0, 1, 0.05],
@@ -517,6 +521,7 @@ function options(back) {
       }
       settings[id] = input.type === 'checkbox' ? input.checked : Number(input.value)
       storeSettings()
+      if (['motion','depthOfField','motionBlur'].includes(id)) view?.display.setOpticalPreferences({depthOfField:settings.depthOfField,motionBlur:settings.motionBlur,reducedMotion:!settings.motion||matchMedia('(prefers-reduced-motion: reduce)').matches})
       if (id === 'quality' && view && game) {
         view.resize()
         view.build(game)
@@ -1420,6 +1425,7 @@ const application = {
     },
   }),
   render(dt, now) {
+    view?.display.setOpticalPreferences({paused:paused||building||document.hidden,reducedMotion:!settings.motion||matchMedia('(prefers-reduced-motion: reduce)').matches})
     if(rankSequence.blocked&&!menu){
       if(visible&&rankSequence.active&&!document.hidden){
         const frame=rankFrame(rankSequence.sample())
