@@ -4,7 +4,7 @@
 - O controlador Rapier usa cápsula, heightfield, gravidade, degraus, limite de inclinação, aderência ao piso e contato. A altura representa o pé do personagem acima do relevo; com `splitSupport`, o apoio de obstáculos usa `body.support` e a altura de voo usa `body.y`.
 - A presença de Quaternius CC0 e CMU mocap no pacote não exige download durante a partida. As malhas nativas são preservadas. Sete clipes derivados de captura (andar, correr, recuar, passos laterais, salto e aterrissagem) são compactados e retargetados ao esqueleto compartilhado; as duas câmeras usam a mesma locomoção, e Titanic mantém animações aquáticas.
 - A síntese locomotora aplica correções limitadas de IK e fases distintas de salto/aterrissagem; as pernas não devem executar a passada terrestre durante o voo. A primeira pessoa não deve projetar a cabeça do próprio personagem na câmera.
-- Studio testa diretamente o corpo completo com vestimenta, olhos e cabelo 3D; os jogos podem montar os próprios rostos e figurinos. Jogadores e NPCs móveis terrestres de Divina e Aurora usam Rapier. Os atores estáticos do Studio são posicionados pelo editor. Titanic usa busca de pose nas transições aquáticas e preserva a flutuação marítima. Não é um ragdoll completo, nem uma biblioteca integral de mocap direcional/combate e variantes fenotípicas.
+- Studio testa diretamente o corpo completo com vestimenta, olhos e cabelo 3D; os jogos podem montar os próprios rostos e figurinos. Jogadores e NPCs móveis terrestres da Divina usam Rapier. Os atores estáticos do Studio são posicionados pelo editor. Titanic usa busca de pose nas transições aquáticas e preserva a flutuação marítima. Não é um ragdoll completo, nem uma biblioteca integral de mocap direcional/combate e variantes fenotípicas.
 
 ## Construção e licenças
 
@@ -12,7 +12,7 @@ Os arquivos de runtime são versionados, não é necessário instalar as ferrame
 
 ## Validação
 
-`npm test` cobre pele, clipes, contato, salto, degraus e colisores. `npm run e2e` valida os três jogos offline e o Studio. Desempenho de GPU e qualidade visual requerem homologação em hardware real; o Chrome headless por software não avalia a meta de 30 FPS.
+`npm test` cobre pele, clipes, contato, salto, degraus e colisores. `npm run e2e` valida os dois jogos offline e o Studio. Desempenho de GPU e qualidade visual requerem homologação em hardware real; o Chrome headless por software não avalia a meta de 30 FPS.
 
 
 ## Busca de movimento
@@ -21,7 +21,7 @@ A base compartilhada indexa quadros de cinco passadas. Cada consulta compara dir
 
 A tomada CMU 41_02 fornece recuo e deslocamento lateral. A direção lateral oposta usa reflexão e troca dos membros. A rotação do quadril preserva a orientação anatômica. Não há gravações distintas de corrida lateral, diagonais ou virada parada. No Titanic a busca de entrada compara 24 amostras da ação aquática com as orientações do esqueleto atual.
 
-Os pedestres distantes de Aurora interpolam o segmento varrido pelo Rapier em até dez atualizações (máximo 180 ms). Perto da câmera, em alerta ou em voo, o controlador consulta a cada atualização. A colisão com veículos que cruzem o segmento entre consultas distantes pode sofrer atraso.
+A API de deslocamento em lotes permite aos agentes distantes interpolar o segmento varrido pelo Rapier em até dez atualizações (máximo 180 ms). Perto da câmera, em alerta ou em voo, o controlador consulta a cada atualização. A colisão com veículos que cruzem o segmento entre consultas distantes pode sofrer atraso.
 
 ## Revisão visual no Studio
 
@@ -36,7 +36,7 @@ Com CHROME_BIN apontando para o Chrome, rode `node tools/character-review.mjs`. 
 A partir deste controlador comum, cada rig usa `humanMotion` para amostrar
 clipes, restaurar e salvar a pose-base antes/depois da mistura, avançar a
 passada por distância e contato, e resolver a anatomia. Os estilos
-`landMotion` (Aurora e Studio), `groundActionMotion` (Divina Comédia) e
+`landMotion` (Studio), `groundActionMotion` (Divina Comédia) e
 `aquaticMotion` (Titanic) são adaptadores **na engine**, não implementações
 paralelas nos jogos. A aplicação fornece estado físico, ação/intenção,
 progresso normalizado, olhar, apoio e alvos de contato. Não fornece rotação

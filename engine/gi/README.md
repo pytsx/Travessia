@@ -67,11 +67,10 @@ O primeiro desenho com leitura de pixels levou 490 ms em A e 618 ms em B. C reut
 | Jogo | Sondas | Atlas em bytes | Capturas acumuladas em ms | Maior fatia em ms | Até publicar em ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Divina Comédia | 8 | 1.792 | 5.154 | 5.039 | 6.651 |
-| Aurora | 8 | 1.792 | 582 | 503 | 624 |
 | Titanic | 18 | 3.360 | 518 | 296 | 22.163 |
 
-A publicação inclui o intervalo entre fatias. No Titanic, o menu animado continuou a desenhar nesse intervalo. Os três testes offline detectaram uma grade ativa, zero erros WebGL e nenhuma nova captura nos cinco quadros observados após a publicação. O custo das fatias excedeu 2 ms em todos os jogos. Por isso o jogo ativo não recebe trabalho de captura.
+A publicação inclui o intervalo entre fatias. No Titanic, o menu animado continuou a desenhar nesse intervalo. Os dois testes offline detectaram uma grade ativa, zero erros WebGL e nenhuma nova captura nos cinco quadros observados após a publicação. O custo das fatias excedeu 2 ms em todos os jogos. Por isso o jogo ativo não recebe trabalho de captura.
 
 ### Decisão
 
-Manter desligado por padrão. Falta repetir A/B/C na GPU de referência, sem carga concorrente, com três amostras aquecidas de cinco minutos por rota e câmera, seed, clima e resolução fixos. Conferir p95 de C até 1,10 × B e nenhuma nova queda acima de 33,33 ms nas rotas aprovadas. Incluir combate, reforços e chuva na floresta, convés, tempestade e amanhecer no mar, ruas, setores, condução e cargas de 20/8, 100/32 e 500/90 pedestres/veículos em Aurora. Revisar visualmente as transições e a luz em paredes finas e medir a memória em ciclos prolongados antes de habilitar para todos.
+Manter desligado por padrão. Falta repetir A/B/C na GPU de referência, sem carga concorrente, com três amostras aquecidas de cinco minutos por rota e câmera, seed, clima e resolução fixos. Conferir p95 de C até 1,10 × B e nenhuma nova queda acima de 33,33 ms nas rotas aprovadas. Incluir combate, reforços e chuva na floresta, convés, tempestade e amanhecer no mar. Revisar visualmente as transições e a luz em paredes finas e medir a memória em ciclos prolongados antes de habilitar para todos.

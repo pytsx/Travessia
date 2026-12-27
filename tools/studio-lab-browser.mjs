@@ -113,7 +113,7 @@ try {
   })
   assert.equal(await standalone.textContent('#lab-status'), 'Controle o jogador da Travessia dentro deste mundo.')
   assert.equal(await standalone.locator('#lab-selection option').count(), 6)
-  assert.equal(await standalone.locator('#titanic, #aurora, #divina-comedia').count(), 0)
+  assert.equal(await standalone.locator('#titanic, #divina-comedia').count(), 0)
   await standalone.keyboard.press('KeyV')
   await standalone.keyboard.press('Escape')
   await standalone.getByText('Modo de edição.').waitFor()
