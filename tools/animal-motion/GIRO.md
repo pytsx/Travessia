@@ -24,7 +24,7 @@ No percurso do laboratório anterior, os ticks 545 a 666 correspondem à primeir
 | B sem transferência, sem torção ou com planta antiga, em ensaios separados | 9,07 | 36 | 90 |
 | C | 2,72 | 10 | 9 |
 
-O perfil leve trocava o divisor de arco de 0,403 m para 0,121 m. Isso triplicava a frequência das ondas de tronco e de troca de apoio. Usar as diagonais do passo lateral também sincronizava membros no pivô. Isoladamente, restaurar a cadência deixava as patas cruzarem. C usa as janelas de quatro tempos da #205 e abre a passada pelo lado que libera espaço em cada eixo. A distância projetada considera 75 ms de rotação medida. Somente o alvo em balanço recebe a correção. A previsão em curva segue a tangente do deslocamento resolvido. O olhar e os ombros conduzem a rotação, com atraso amortecido na pelve. A raiz segue o ator sem alterar velocidade ou posição.
+O perfil leve trocava o divisor de arco de 0,403 m para 0,121 m. Isso triplicava a frequência das ondas de tronco e de troca de apoio. Usar as diagonais do passo lateral também sincronizava membros no pivô. Isoladamente, restaurar a cadência deixava as patas cruzarem. C usa as janelas de quatro tempos da #205 e abre a passada pelo lado que libera espaço em cada eixo. A distância projetada considera 75 ms de rotação medida. Somente o alvo em balanço recebe a correção. A previsão em curva segue a tangente do deslocamento resolvido. O olhar e os ombros conduzem a rotação, com atraso amortecido na pelve. Um segundo amortecimento distribui a antecipação visual entre pescoço e cabeça. A raiz segue o ator sem alterar velocidade ou posição.
 
 ## Reprodução na raiz
 

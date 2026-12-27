@@ -76,6 +76,7 @@ export function motionProfile(profile, { legs, profiles }, recipe, height) {
   const offset = new Vector3()
   let lag,
     bend,
+    lookAhead,
     bank,
     previousYaw,
     yawStep,
@@ -102,7 +103,7 @@ export function motionProfile(profile, { legs, profiles }, recipe, height) {
       sideways: 0,
     })
     previousSpeed = weight = pitch = lateral = lift = impact = brake = support = 0
-    lag = bend = bank = previousYaw = yawStep = 0
+    lag = bend = lookAhead = bank = previousYaw = yawStep = 0
     wasAir = false
     for (const l of legs) l.mountZ = l.z
   }
@@ -121,6 +122,9 @@ export function motionProfile(profile, { legs, profiles }, recipe, height) {
     yawStep = dyaw
     lag = clamp((lag + dyaw) * (1 - k), -0.15, 0.15)
     bend += (clamp(dyaw / dt, -2.8, 2.8) * 0.079 - bend) * k
+    // A second response stage avoids snapping the head on the first and
+    // last frame of a constant-rate turn, independently of commanded gaze.
+    lookAhead += (0.55 * bend + lag - lookAhead) * response
     bank += (clamp((forward * dyaw) / dt, -5, 5) * 0.018 - bank) * k
     state.turnBlend += (Math.min(1, Math.abs(dyaw / dt) * 1.5) - state.turnBlend) * k
 
@@ -197,7 +201,9 @@ export function motionProfile(profile, { legs, profiles }, recipe, height) {
     if (yawStep * lag > 0 && (relative - previousYaw + yawStep) * yawStep < 0)
       relative = previousYaw - yawStep
     body.rotation.y = previousYaw = relative
-    head.rotation.y += clamp(bend + lag, -limits.head - state.gaze, limits.head - state.gaze)
+    const lead = clamp(lookAhead, -limits.head - state.gaze, limits.head - state.gaze)
+    head.parent.rotation.y += lead * 0.37
+    head.rotation.y += lead * 0.63
     // Opposed shoulder/hip excursions around the two girdles. Only the
     // sockets move, never the lengths of the three limb segments.
     for (const l of legs) {
