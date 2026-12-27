@@ -11,13 +11,13 @@ export function followCamera(camera, profile) {
   const offset = new T.Vector3(), target = new T.Vector3(), aimAnchor = new T.Vector3()
   const impactVector = new T.Vector3(), localImpact = new T.Vector3()
   const impactRotation = new T.Quaternion(), impactEuler = new T.Euler(0, 0, 0, 'YXZ')
-  const inverse = new T.Quaternion(), slopeAim = new T.Vector3()
-  let presentationAim=null
+  const inverse = new T.Quaternion(), slopeAim = new T.Vector3(), preTiltDirection=new T.Vector3()
+  let presentationAim=null,presentationDirection=null
   let fraction = 1, eyeHeight
   function reset() {
     fraction = 1
     eyeHeight = undefined
-    presentationAim=null
+    presentationAim=presentationDirection=null
   }
   function update(dt, {
     body, eye, third, yaw = body.yaw, pitch = body.pitch ?? 0, roll = 0,
@@ -25,7 +25,7 @@ export function followCamera(camera, profile) {
     horizontal = false, aimDistance, forward = 0, height = level, obstacles = empty,
     occupied, frame, seat, hit = 0, impact, tension, gait, slope, motion = true, zoom = 0, fov = profile.fov,
   }) {
-    presentationAim=null
+    presentationAim=presentationDirection=null
     const elapsed = Math.max(0, dt)
     const speed = body.moving ?? 0
     const sway = motion && !(gait && !third) && profile.sway && !(body.y >= 0.01)
@@ -151,6 +151,10 @@ export function followCamera(camera, profile) {
       Math.abs(slope.pitch)<=Math.PI/4&&Math.abs(slope.roll)<=Math.PI/4&&
       (Math.abs(slope.pitch)>0||Math.abs(slope.roll)>0)
     if(tiltOn){
+      // Read the exact camera direction before presentation-only terrain tilt.
+      // Consumers that fire along the rendered camera ray may preserve their
+      // prior authority without duplicating the camera rotation math.
+      presentationDirection=preTiltDirection.set(0,0,-1).applyQuaternion(camera.quaternion)
       camera.quaternion.multiply(impactRotation.setFromEuler(impactEuler.set(slope.pitch,0,slope.roll,'YXZ')))
       if(aimDistance!=null)slopeAim.set(Math.sin(yaw)*Math.cos(angle),Math.sin(angle),-Math.cos(yaw)*Math.cos(angle))
         .multiplyScalar(aimDistance).add(target.set(body.x,eye,body.z))
@@ -168,5 +172,5 @@ export function followCamera(camera, profile) {
     }
     return external
   }
-  return { update, reset, get presentationAim(){return presentationAim} }
+  return { update, reset, get presentationAim(){return presentationAim}, get presentationDirection(){return presentationDirection} }
 }
