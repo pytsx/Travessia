@@ -115,18 +115,24 @@ export function createArticulatedContacts({rig,mesh,profile=humanoidContactProfi
   function depth(p,margin=0){return Math.max(0,(p.a.radius+p.b.radius+margin)*scale-Math.sqrt(segmentDistanceSquared(p.a.lo,p.a.hi,p.b.lo,p.b.hi)))}
   function score(list,margin=0){let sum=0;for(const p of list){const d=depth(p,margin)/scale;sum+=d*d}return sum}
   function scan(){let max=0,sum=0,active=0;for(const p of pairs){p.depth=depth(p);if(p.depth>1e-5*scale){active++;max=Math.max(max,p.depth);sum+=p.depth*p.depth}}return {max,maxModel:max/scale,active,sum}}
+  const vertical=new T.Vector3(0,1,0),swingRotation=Q()
   function place(c,angle){
     c.m.copy(c.base).sub(c.a).applyAxisAngle(c.axis,angle).add(c.a)
+    if(c.free){
+      swingRotation.setFromAxisAngle(vertical,c.swing)
+      c.m.sub(c.a).applyQuaternion(swingRotation).add(c.a)
+      c.b.copy(c.unloaded).sub(c.a).applyQuaternion(swingRotation).add(c.a)
+    }
     for(const s of c.affected)refresh(s)
   }
   function commit(c){
-    if(Math.abs(c.angle)<1e-8)return
+    if(Math.abs(c.angle)+Math.abs(c.swing)<1e-8)return
     // Exact axis rotation of the existing two-bone chain preserves the
     // distal endpoint and lengths; keep the original world tip orientation.
     c.tip.getWorldQuaternion(orientation).normalize()
     c.upper.parent.getWorldQuaternion(parent).normalize()
     c.tip.parent.getWorldQuaternion(tipParent).normalize()
-    rot.setFromAxisAngle(c.axis,c.angle)
+    rot.setFromAxisAngle(c.axis,c.angle).premultiply(swingRotation.setFromAxisAngle(vertical,c.swing))
     // Conjugate a pure world delta into the existing local quaternion;
     // do not decompose/rebuild the animated orientation or normalize away
     // tiny imported quaternion errors, which would move fixed endpoints.
@@ -169,16 +175,26 @@ export function createArticulatedContacts({rig,mesh,profile=humanoidContactProfi
     c.upper.updateWorldMatrix(false,true)
   }
   let history=false
-  function reset(){history=false;for(const c of chains)c.previous=0}
-  function resolve({maxChange=null}={}){
+  function reset(){history=false;for(const c of chains)c.previous=c.lastSwing=0}
+  function resolve({maxChange=null,freeTips,preview=false}={}){
     if(maxChange!==null&&!finite(maxChange,0,Math.PI))throw new RangeError('Invalid contact correction rate')
     read();const before=scan(),bounded=maxChange!==null&&history,margin=maxChange===null?.002:0
-    if(before.active===0&&(!bounded||chains.every(c=>Math.abs(c.previous)<1e-8))){
-      if(maxChange!==null){history=true;for(const c of chains)c.previous=0}
+    if(before.active===0&&(!bounded||chains.every(c=>Math.abs(c.previous)+Math.abs(c.lastSwing??0)<1e-8))){
+      if(!preview&&maxChange!==null){history=true;for(const c of chains)c.previous=c.lastSwing=0}
       return {before,after:before,changed:0}
     }
     for(const c of chains){
       c.base.copy(c.m);c.axis.subVectors(c.b,c.a).normalize()
+      c.free=freeTips?.has(c.tip.name)
+      c.swing=0
+      if(c.free){
+        c.unloaded??=V()
+        c.unloaded.copy(c.b)
+        const limit=Math.min(.32,c.def.limit),rate=bounded?maxChange*.38:limit
+        c.left=Math.max(-limit,(c.lastSwing??0)-rate)
+        c.right=Math.min(limit,(c.lastSwing??0)+rate)
+        c.swing=clamp(0,c.left,c.right)
+      }
       c.lo=bounded?Math.max(-c.def.limit,c.previous-maxChange):-c.def.limit
       c.hi=bounded?Math.min(c.def.limit,c.previous+maxChange):c.def.limit
       c.angle=clamp(0,c.lo,c.hi);place(c,c.angle)
@@ -191,27 +207,63 @@ export function createArticulatedContacts({rig,mesh,profile=humanoidContactProfi
       let improved=false
       for(const c of chains){
         if(c.axis.lengthSq()<.5||c.def.limit===0||!c.pairs.length)continue
-        const from=c.angle,base=score(c.pairs,margin)+regularizer*from*from
-        let winner=from,best=base
+        const from=c.angle,base=score(c.pairs,margin)+regularizer*(from*from+3*c.swing*c.swing)
+        let winner=from,best=base,yaw=c.swing
         const tryAngle=a=>{
           place(c,a)
-          const value=score(c.pairs,margin)+regularizer*a*a
-          if(value<best-1e-10){best=value;winner=a}
+          const value=score(c.pairs,margin)+regularizer*(a*a+3*c.swing*c.swing)
+          if(value<best-1e-10){best=value;winner=a;yaw=c.swing}
         }
         // Broad search only while deep contact exists; fine steps avoid
         // discontinuous coarse jumps when animation passes contact onset.
         const n=12
         for(let i=0;i<=n;i++)tryAngle(c.lo+(c.hi-c.lo)*i/n)
+        // Only an explicitly unloaded tip can swing around gravity. This
+        // preserves height, joint flexion and both lengths. Loaded tips
+        // retain the original one-axis, fixed-endpoint solve.
+        if(c.free && (best>1e-7 || Math.abs(c.swing)>1e-6)){
+          for(let k=0;k<=6;k++){
+            c.swing=c.left+(c.right-c.left)*k/6
+            for(let i=0;i<=6;i++)tryAngle(c.lo+(c.hi-c.lo)*i/6)
+          }
+          c.swing=yaw
+        }
         for(let n=0;n<3;n++){const center=winner,step=c.def.limit/(12*3**n);tryAngle(clamp(center-step,c.lo,c.hi));tryAngle(clamp(center+step,c.lo,c.hi))}
         c.angle=winner;place(c,winner);if(best<base-1e-9)improved=true
       }
       if(!improved||score(pairs,margin)<1e-7)break
     }
+    // A deep pair may require two bends to move together before either
+    // coordinate improves. Reuse the same score, bounds and scratch pose.
+    // Limit the refinement to the worst coupled pair, once per sample.
+    if(freeTips && scan().maxModel>.001){
+      const worst=pairs.reduce((a,b)=>b.depth>a.depth?b:a)
+      const a=chains.find(c=>c.affected.includes(worst.a))
+      const b=chains.find(c=>c.affected.includes(worst.b))
+      if(a&&b&&a!==b){
+        const cost=(x,y)=>score(pairs,margin)+regularizer*(x*x+y*y)
+        let x=a.angle,y=b.angle,best=cost(x,y)
+        for(let i=0;i<=8;i++){
+          const u=a.lo+(a.hi-a.lo)*i/8
+          place(a,u)
+          for(let k=0;k<=8;k++){
+            const v=b.lo+(b.hi-b.lo)*k/8
+            place(b,v)
+            const value=cost(u,v)
+            if(value<best-1e-10){x=u;y=v;best=value}
+          }
+        }
+        a.angle=x;b.angle=y
+        place(a,x);place(b,y)
+      }
+    }
+    if(preview)return {before,after:scan(),changed:0}
     let changed=0
-    for(const c of chains){if(Math.abs(c.angle)>1e-8){commit(c);changed++}}
+    for(const c of chains){if(Math.abs(c.angle)+Math.abs(c.swing)>1e-8){commit(c);changed++}}
     read();const after=scan()
-    if(maxChange!==null){history=true;for(const c of chains)c.previous=c.angle}
-    return {before,after,changed}
+    if(maxChange!==null){history=true;for(const c of chains){c.previous=c.angle;c.lastSwing=c.swing}}
+    const worst=after.active?pairs.reduce((a,b)=>b.depth>a.depth?b:a):null
+    return {before,after,changed,...(worst?{pair:[worst.a.id,worst.b.id]}:null)}
   }
   return {resolve,reset,measure(){read();const summary=scan();return {...summary,contacts:pairs.filter(p=>p.depth>1e-5*scale).map(p=>({a:p.a.id,b:p.b.id,depth:p.depth}))}},
     get shapes(){return segments.map(s=>({id:s.id,radius:s.radius,from:s.from,to:s.to,trim:s.trim}))}}

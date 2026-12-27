@@ -1,0 +1,451 @@
+import R from '@dimforge/rapier3d-compat'
+import { Quaternion, Vector3 } from 'three'
+import { clamp } from '../physics.js'
+import { validateBody } from './recipe.js'
+import { segmentFrame, supportBase } from './support.js'
+import { sphericalDrives, driveAxis } from './motors.js'
+import { captureNativeRigidBody, restoreNativeRigidBody, rigidSupportFootprint, terrainFootprintKeys } from '../rigid-residency.js'
+import { surfaceQueries } from './surface.js'
+
+const V=()=>new Vector3(), Q=()=>new Quaternion()
+const vec=a=>V().fromArray(a)
+const up=V().set(0,1,0)
+const valid=p=>[p?.x,p?.y,p?.z].every(v=>Number.isFinite(v)&&Math.abs(v)<1e5)
+const rotation=b=>Q().copy(b.rotation())
+const position=b=>V().copy(b.translation())
+const relative=(a,b)=>a.invert().multiply(b)
+const twist=(q,axis)=> {
+  const t=2*Math.atan2(q.x*axis.x+q.y*axis.y+q.z*axis.z,q.w)
+  return Math.atan2(Math.sin(t),Math.cos(t))
+}
+
+// One pool per host. No private World, timers, integration or impact solver.
+// Rapier handles adjacency via joint flags, explicit exclusions via hooks.
+export function bodyPool(world, capacity, ready) {
+  const leases=new Set(), members=new Map(), rigs=new Set(), identities=new Map()
+  const surfaces=surfaceQueries(world,ready,id=>members.has(id))
+  const hooks={
+    filterContactPair(a,b) {
+      const x=members.get(a),y=members.get(b)
+      return x && y && x.owner===y.owner && x.exclude.has(y.s.id)
+        ? null : R.SolverFlags.COMPUTE_IMPULSE
+    },
+    filterIntersectionPair(){return true},
+  }
+  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false}) {
+    if (locked || rigs.has(rig) || !valid(velocity)) throw Error('Invalid body lease')
+    if(id!==undefined && (!Number.isSafeInteger(id)||id<1||identities.has(id)))throw Error('Invalid body identity')
+    const r=validateBody(structuredClone(recipe),rig)
+    if (members.size+r.segments.length>capacity) throw RangeError('Body pool capacity')
+    rig.root.updateWorldMatrix(true,true)
+    const basis=rig.root.getWorldQuaternion(Q()), inv=basis.clone().invert()
+    const scale=rig.root.getWorldScale(V()).y
+    const parts=[], byId=new Map(), byBone=new Map()
+    const pads=new Map(r.supports.map(p=>[p.bones[2],p]))
+    const origin=rig.bones[r.root].getWorldPosition(V())
+    let live=true, state='balancing', phase=0, stable=0, missed=0, frame=null, step=null
+    const check=()=>{if(!live)throw Error('Released body')}
+    function release() {
+      if(!live)return
+      live=false
+      for(const p of parts) {
+        if(p.collider)members.delete(p.collider.handle)
+        world.removeRigidBody(p.body)
+      }
+      if(id!==undefined)identities.delete(id)
+      rigs.delete(rig)
+      leases.delete(api)
+    }
+    function build(s) {
+      const {a,b,center,bone}=segmentFrame(rig,s)
+      const length=a.distanceTo(b), pad=pads.get(s.from)
+      if(!valid(center)||length<1e-5||!(scale>0))throw RangeError('Degenerate segment '+s.id)
+      const radius=s.radius*scale
+      const axis=V().subVectors(b,a).normalize().applyQuaternion(inv)
+      const orientation=Q().setFromUnitVectors(up,axis)
+      const desc=s.shape==='ball'||length<=2*radius ? R.ColliderDesc.ball(radius)
+        : R.ColliderDesc.capsule(length/2-radius,radius).setRotation(orientation)
+      if(pad) {
+        // The distal collision sphere is tangent at the declared sole.
+        center.copy(vec(pad.point).applyMatrix4(bone.matrixWorld))
+          .addScaledVector(vec(pad.normal).transformDirection(bone.matrixWorld),radius)
+      }
+      // A sole needs a finite pressure patch. A ball under a loaded
+      // ankle permits rolling even with static friction.
+      const shape=pad?R.ColliderDesc.cuboid(pad.radius*scale,radius,pad.radius*scale*1.65)
+        .setRotation(Q().setFromUnitVectors(up,vec(pad.normal).transformDirection(bone.matrixWorld).applyQuaternion(inv))):desc
+      shape.setFriction(s.friction).setRestitution(0).setCollisionGroups((2<<16)|3)
+        .setActiveHooks(R.ActiveHooks.FILTER_CONTACT_PAIRS)
+      if(s.inertia)shape.setMassProperties(s.mass,vec(s.com),vec(s.inertia),Q())
+      else shape.setMass(s.mass)
+      const body=world.createRigidBody(R.RigidBodyDesc.dynamic()
+        .setTranslation(center.x,center.y,center.z).setRotation(basis)
+        .setLinvel(velocity.x,velocity.y,velocity.z).setAngularDamping(s.damping).setAdditionalSolverIterations(6)
+        .setLinearDamping(.32).setCcdEnabled(true))
+      const p={owner:parts,body,s,bone,pad,center,a,b,exclude:new Set(),
+        radius, length, orientation,
+        local:V().subVectors(a,center).applyQuaternion(inv),
+        bind:inv.clone().multiply(bone.getWorldQuaternion(Q()))}
+      parts.push(p)
+      p.collider=world.createCollider(shape,body)
+      members.set(p.collider.handle,p)
+      byId.set(s.id,p)
+      byBone.set(s.from,p)
+      if (!s.parent)return
+      const parent=p.parent=byId.get(s.parent)
+      const j=s.joint
+      p.axis=vec(j.axis)
+      // A two-link flexion joint starts at its measured bend, not at
+      // artificial zero. Its hinge is perpendicular to the sampled plane.
+      const chain=r.supports.find(d=>d.bones[1]===s.from)
+      p.rest=0
+      if(chain){
+        const upper=V().subVectors(a,parent.a).normalize(),lower=V().subVectors(b,a).normalize()
+        p.rest=upper.angleTo(lower)
+        const hinge=V().crossVectors(upper,lower)
+        if(hinge.lengthSq()>1e-6)p.axis.copy(hinge.normalize().applyQuaternion(inv))
+      }
+      p.anchor=V().subVectors(a,parent.center).applyQuaternion(inv)
+      const descriptor=j.swing?R.JointData.spherical(p.anchor,p.local):R.JointData.revolute(p.anchor,p.local,p.axis)
+      p.joint=world.createImpulseJoint(descriptor,parent.body,body,true)
+      p.joint.setContactsEnabled(false)
+      if(j.swing)p.axes=sphericalDrives(world,p.joint,j)
+      else {
+        p.joint.setLimits(j.min-p.rest,j.max-p.rest)
+        p.joint.configureMotorModel(R.MotorModel.ForceBased)
+        p.min=j.min-p.rest
+        p.max=j.max-p.rest
+        p.configureMotor=(t,v,k,d)=>p.joint.configureMotor(t,v,k,d)
+      }
+      p.effort=0
+      p.target=0
+    }
+    let rising=0, floorY=0, height=0, boosted=false
+    function clearance(){
+      const h=surfaces.sample(frame.center,2*scale,.15*scale)
+      if(!h || h.normal.y<r.recovery.slope)return false
+      floorY=h.point.y
+      const target=frame.center.clone().setY(floorY+height)
+      const radius=parts[0].s.radius*scale
+      // A free final pose alone does not imply room for the trunk to rise.
+      const start=frame.center.clone().setY(Math.max(frame.center.y,floorY+radius+.012))
+      const sweep=target.clone().sub(start)
+      if(sweep.y>0 && world.castShape(start,basis,sweep,new R.Ball(radius),0,1,true,
+        R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,undefined,undefined,
+        c=>members.get(c.handle)?.owner!==parts && c.handle!==h.handle))return false
+      // Test the actual upright shapes with their bind rotations.
+      // Support patches are allowed to touch their own terrain.
+      for(const p of parts){
+        const at=p.center.clone().sub(parts[0].center).add(target)
+        const rotation=p.collider.rotationWrtParent()
+        const hit=world.intersectionWithShape(at,rotation?basis.clone().multiply(rotation):basis,p.collider.shape,
+          R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,undefined,undefined,
+          c=>members.get(c.handle)?.owner!==parts && !(p.pad&&c.handle===h.handle))
+        if(hit)return false
+      }
+      return true
+    }
+    function recover(allowed){
+      check()
+      if(allowed===false && state==='rising'){state='falling';stable=0}
+      if(allowed!==true||state!=='resting'||!r.recovery?.strength||!r.control||!frame.contacts.length)return false
+      if(!clearance())return false
+      stable=missed=phase=rising=0
+      state='rising'
+      for(const p of parts){
+        p.body.wakeUp()
+        if(!p.parent)continue
+        const local=relative(rotation(p.parent.body),rotation(p.body))
+        for(const m of p.axes??[p]){
+          m.start=twist(local,m.axis)
+          m.target=0
+        }
+      }
+      return true
+    }
+    function motorGoal(m){
+      if(state!=='rising')return m.target
+      const t=Math.min(1,rising*world.timestep/Math.min(.7,r.recovery.seconds*.4))
+      return m.start+(m.target-m.start)*t*t*(3-2*t)
+    }
+    function assist(){
+      const root=parts[0].body, c=r.recovery
+      rising++
+      if(rising*world.timestep>c.seconds || (rising%12===0&&!clearance()) || missed>24){
+        state='falling'
+        stable=0
+        return
+      }
+      if(!frame.contacts.length)return
+      const t=world.timestep, mass=frame.mass, g=Math.abs(world.gravity.y)
+      const power=c.strength*r.control*Math.min(1,rising*t*3)
+      const error=basis.clone().multiply(rotation(root).invert())
+      const axis=V().set(error.x,error.y,error.z)
+      const angle=2*Math.atan2(axis.length(),Math.abs(error.w))
+      const limit=Math.min(parts.reduce((n,p)=>n+(p.s.joint?.torque??0),0),mass*g*height*1.8)
+      const torque=axis.normalize().multiplyScalar((error.w<0?-1:1)*angle*mass*height*32)
+        .addScaledVector(root.angvel(),-mass*height*4).clampLength(0,limit)
+      root.applyTorqueImpulse(torque.multiplyScalar(power*t),true)
+      const lift=clamp((floorY+height-root.translation().y)*4-frame.velocity.y*.55,0,1.2)
+      const push=V().copy(frame.velocity).setY(0).multiplyScalar(-3).clampLength(0,g*.35)
+      push.y=lift*g
+      root.applyImpulse(push.multiplyScalar(power*mass*t),true)
+    }
+    const qParent=Q(), qLocal=Q(), tmpAxis=V(), tmpOmega=V(), anchor=V(), normal=V()
+    const tmpOrientation=Q()
+    let distance=0
+    function setDistance(value){
+      check()
+      if(!Number.isFinite(value)||value<0)throw RangeError('Invalid body distance')
+      distance=value
+    }
+    function drive() {
+      // Only the contact island negotiating a transfer needs extra iterations.
+      const high=state==='stepping'||state==='balancing'
+      if(high!==boosted){parts[0].body.setAdditionalSolverIterations(high?20:6);boosted=high}
+      if(state==='resting'&&parts.every(p=>p.body.isSleeping()))return
+      if(state==='rising')assist()
+      // Stance controller. Bound the requested ground moment by the
+      // loaded footprint and the declared actuator budget. Only grounded
+      // pads can contribute, and no stabilisation acts in free fall.
+      if(frame && frame.margin!==null && state!=='falling' && state!=='resting' && r.control) {
+        const loaded=parts.filter(p=>p.pad && frame.contacts.some(c=>c.id===p.s.id))
+        const centroid=V()
+        for(const p of loaded)centroid.addScaledVector(p.body.translation(),1/loaded.length)
+        const correction=frame.center.clone().sub(centroid.lerp(frame.base.pressure,.45))
+          .addScaledVector(frame.velocity,.42).setY(0)
+        const limit=loaded.reduce((sum,p)=>sum+p.s.joint.torque,0)
+        const lever=Math.max(...loaded.map(p=>p.pad.radius))*scale
+        const weight=frame.mass*Math.abs(world.gravity.y)
+        const torque=V().crossVectors(correction,up).multiplyScalar(weight*3.5)
+          .addScaledVector(V().copy(parts[0].body.angvel()).setY(0),-frame.mass*.55)
+          .clampLength(0,Math.min(limit,weight*lever*1.7))
+        parts[0].body.applyTorqueImpulse(torque.multiplyScalar(world.timestep*r.control),true)
+      }
+      for(const p of parts)if(p.joint) {
+        const j=p.s.joint
+        if(state==='falling'||state==='resting'||!r.control) {
+          if(!p.passive){
+            if(p.axes)for(const m of p.axes)m.configureMotor(0,0,0,0)
+            else p.joint.configureMotor(0,0,0,0)
+          }
+          p.effort=0
+          p.passive=true
+          continue
+        }
+        p.passive=false
+        const parent=qParent.copy(p.parent.body.rotation())
+        if(p.axes){
+          const local=relative(parent,rotation(p.body))
+          const omega=V().copy(p.body.angvel()).sub(p.parent.body.angvel()).applyQuaternion(parent)
+          p.effort=0
+          for(const m of p.axes)p.effort+=driveAxis(m,j,motorGoal(m),twist(local,m.axis),omega.dot(m.axis),r.control,j.torque/3)
+          continue
+        }
+        const axis=tmpAxis.copy(p.axis).applyQuaternion(parent)
+        const speed=tmpOmega.copy(p.body.angvel()).sub(p.parent.body.angvel()).dot(axis)
+        const angle=twist(relative(parent,qLocal.copy(p.body.rotation())),p.axis)
+        let target=motorGoal(p)
+        if(step) {
+          const swing=Math.sin(Math.PI*phase/18)
+          if(p===step.hip)target+=step.stride*swing
+          if(p===step.knee)target+=.42*swing
+        }
+        target=clamp(target,j.min-p.rest,j.max-p.rest)
+        // No setMotorMaxForce in JS 0.19.3. Bound the requested PD effort
+        // by scaling both gains; this is not a hard solver torque ceiling.
+        p.effort=driveAxis(p,j,target,angle,speed,r.control,j.torque)
+      }
+    }
+    function intent(source) {
+      check()
+      if(state==='falling'||state==='resting'||state==='rising')return false
+      source.root.updateWorldMatrix(true,true)
+      const targets=[]
+      for(const p of parts)if(p.joint) {
+        // Under load the planted chain owns its sampled stance. A fresh
+        // uncorrected walking clip may only drive the free joints.
+        if(r.supports.some(s=>s.bones.includes(p.s.from)))continue
+        const target=b=>source.bones[b.s.from].getWorldQuaternion(Q()).multiply(b.bind.clone().invert())
+        const q=relative(target(p.parent),target(p))
+        if(p.axes)for(const m of p.axes)targets.push([m,twist(q,m.axis)])
+        else targets.push([p,twist(q,p.axis)])
+      }
+      if(targets.some(([,v])=>!Number.isFinite(v)))throw RangeError('Invalid motor intent')
+      for(const [p,v] of targets)p.target=v
+      return true
+    }
+    function tryStep(delta) {
+      if(step||phase>0||Math.abs(delta.dot(V().set(0,0,1).applyQuaternion(basis)))<.035*scale)return
+      for(const pad of r.supports) {
+        const [hip,knee,tip]=pad.bones.map(id=>byBone.get(id))
+        const goal=position(tip.body).add(delta.clone().clampLength(0,.2*scale))
+        const hit=surfaces.sample(goal,.24*scale)
+        if(!hit || hit.normal.y<.78)continue
+        const direction=V().crossVectors(hip.axis.clone().applyQuaternion(basis),V().set(0,-1,0))
+        step={hip,knee,stride:Math.sign(direction.dot(delta))*.31}
+        state='stepping'
+        return
+      }
+    }
+    function finish() {
+      if(state==='resting'&&parts.every(p=>p.body.isSleeping()))return
+      const center=V(), velocity=V(), contacts=[], joints=[], volumes=[]
+      const detail=distance<=r.lod.near || state!=='controlled'
+      let mass=0, spin=0, gap=0, penetration=0, selfPairs=0
+      let deepest=null
+      for(const p of parts) {
+        const {body,bone,collider}=p, q=tmpOrientation.copy(body.rotation()), at=position(body)
+        const start=p.local.clone().applyQuaternion(q).add(at)
+        const weight=body.mass()
+        mass+=weight
+        center.addScaledVector(body.worldCom(),weight)
+        velocity.addScaledVector(body.linvel(),weight)
+        spin=Math.max(spin,tmpOmega.copy(body.angvel()).length())
+        if(p.joint){
+          const parent=qParent.copy(p.parent.body.rotation())
+          anchor.copy(p.anchor).applyQuaternion(parent).add(p.parent.body.translation())
+          const local=relative(parent,q)
+          const angle=p.rest+twist(local,p.axis)
+          if(detail)joints.push({id:p.s.id,angle,error:anchor.distanceTo(start),point:start,
+            min:p.s.joint.min,max:p.s.joint.max,effort:p.effort,
+            axes:p.axes?.map(m=>({angle:twist(local,m.axis),min:m.min,max:m.max,target:m.target}))})
+          gap=Math.max(gap,anchor.distanceTo(start))
+        } else bone.position.copy(bone.parent.worldToLocal(start))
+        // Keep lengths from the asset. Report any native anchor drift.
+        bone.quaternion.copy(bone.parent.getWorldQuaternion(qLocal).invert().multiply(q).multiply(p.bind))
+        // Parent before child. Refresh unowned descendants once after
+        // applying all segments, instead of walking each subtree per bone.
+        bone.updateWorldMatrix(false,false)
+        if(detail)volumes.push({id:p.s.id,center:at,radius:p.radius,
+          axis:up.clone().applyQuaternion(p.orientation).applyQuaternion(q),
+          half:p.pad||p.s.shape==='ball'?0:Math.max(0,p.length/2-p.radius),mass:weight})
+        world.contactPairsWith(collider,other=>{
+          if(other.isSensor())return
+          const own=members.get(other.handle)?.owner===parts
+          world.contactPair(collider,other,(m,flipped)=>{
+            normal.copy(m.normal()).multiplyScalar(flipped?1:-1)
+            if(own && collider.handle<other.handle && m.numSolverContacts())selfPairs++
+            for(let i=0;i<m.numSolverContacts();i++){
+              const distance=m.solverContactDist(i)
+              if(-distance>penetration){
+                penetration=-distance
+                deepest={a:p.s.id,b:members.get(other.handle)?.s.id??null,own,signed:distance}
+              }
+              if(own||normal.y<.55||distance>.006)continue
+              contacts.push({id:p.s.id,pad:!!p.pad,point:V().copy(m.solverContactPoint(i)),
+                normal:normal.clone(),signed:distance,radius:p.s.radius*scale})
+            }
+          })
+        })
+      }
+      rig.root.updateWorldMatrix(false,true)
+      center.divideScalar(mass)
+      velocity.divideScalar(mass)
+      // One patch per supporting limb. A box can contribute many solver
+      // contacts on a heightfield, never let it crowd out the other feet.
+      const feet=[]
+      for(const p of parts)if(p.pad && contacts.some(c=>c.id===p.s.id)) {
+        const point=position(p.body).addScaledVector(up,-p.s.radius*scale)
+        feet.push({point,radius:p.pad.radius*scale})
+      }
+      const base=supportBase(center,feet)
+      const capture=center.clone().addScaledVector(velocity,Math.sqrt(Math.max(0,center.y-base.pressure.y)/9.81))
+      const margin=supportBase(capture,feet).margin
+      const tilt=up.angleTo(up.clone().applyQuaternion(inv).applyQuaternion(rotation(parts[0].body)))
+      const grounded=feet.length>0
+      missed=grounded?0:missed+1
+      if(state==='rising'){
+        const balanced=grounded && margin>=-.02*scale && tilt<.18 && velocity.length()<.16 && spin<2.5
+        stable=balanced?stable+1:0
+        if(stable>=12)state='controlled'
+      } else if(state!=='falling'&&state!=='resting') {
+        if(tilt>1 || missed>24 || (margin!=null && margin<-.55*scale)) {
+          state='falling';step=null
+        } else if(step) {
+          if(++phase>=18){step=null;state='balancing'}
+        } else if(grounded && margin<-.08*scale) {
+          state='balancing'
+          tryStep(capture.clone().sub(base.pressure).setY(0))
+        }
+        const recovered=grounded && margin>=-.012*scale && tilt<.3 && velocity.length()<.12 &&
+          V().copy(parts[0].body.angvel()).length()<.35 && spin<2.5
+        stable=recovered?stable+1:0
+        if(stable>=12 && !step)state='controlled'
+        else if(!recovered && state==='controlled')state='balancing'
+      } else {
+        stable=contacts.length && spin<.18 && velocity.length()<.045?stable+1:0
+        if(stable>=24)state='resting'
+      }
+      const sockets={}
+      for(const s of r.sockets)sockets[s.id]=vec(s.point).applyMatrix4(rig.bones[s.bone].matrixWorld)
+      frame={id,lod:detail?'near':distance>=r.lod.far?'far':'reduced',state,center,velocity,mass,spin,tilt,contacts,joints,volumes,sockets,base,margin,gap,penetration,selfPairs,
+        deepest,displacement:rig.bones[r.root].getWorldPosition(V()).sub(origin)}
+    }
+    function impact(id,impulse,point) {
+      check()
+      const p=byId.get(id)
+      if(!p||!valid(impulse)||(point!==undefined&&!valid(point)))throw RangeError('Invalid body impulse')
+      if(point)p.body.applyImpulseAtPoint(impulse,point,true)
+      else p.body.applyImpulse(impulse,true)
+      if(state!=='falling'&&state!=='resting')state='balancing'
+      else state='falling'
+      stable=phase=0
+      step=null
+    }
+    // Called only at a host sector barrier, alongside the shift of the
+    // KCC and terrain. Keep the same lease, handles, joint frames and sleep.
+    function rebase(delta){
+      check()
+      if(!valid(delta))throw RangeError('Invalid body rebase')
+      const states=parts.map(p=>captureNativeRigidBody(p.body))
+      for(const [i,p] of parts.entries()){
+        const s=states[i]
+        restoreNativeRigidBody(p.body,{...s,translation:V().copy(s.translation).add(delta)})
+        p.center.add(delta)
+      }
+      floorY+=delta.y
+      origin.add(delta)
+      if(frame){
+        for(const v of [frame.center,frame.base.pressure,...Object.values(frame.sockets)])v.add(delta)
+        for(const c of frame.contacts)c.point.add(delta)
+        for(const v of frame.volumes)v.center.add(delta)
+        for(const j of frame.joints)j.point.add(delta)
+      }
+    }
+    function sectors(bounds){
+      check()
+      const keys=new Set()
+      for(const p of parts){
+        const radius=p.length+p.radius+(p.pad?.radius??0)*scale
+        const sweep=rigidSupportFootprint(captureNativeRigidBody(p.body),radius,world.timestep)
+        for(const key of terrainFootprintKeys(sweep,bounds))keys.add(key)
+      }
+      return [...keys]
+    }
+    const api={drive,finish,release,impact,intent,get frame(){return frame}}
+    try {
+      for(const s of r.segments)build(s)
+      if(r.recovery){
+        const soles=parts.filter(p=>p.pad).map(p=>p.center.y-p.s.radius*scale)
+        height=parts[0].center.y-Math.min(...soles)
+        if(!soles.length || height<.05)throw RangeError('Missing recovery stance')
+      }
+      for(const [a,b] of r.ignore){byId.get(a).exclude.add(b);byId.get(b).exclude.add(a)}
+      leases.add(api)
+      rigs.add(rig)
+      if(id!==undefined)identities.set(id,api)
+      return {id,impact,intent,recover,setDistance,rebase,sectors,get frame(){return frame},dispose:release,
+        handoff(){
+          check()
+          if(state!=='controlled')return false
+          release()
+          return true
+        }}
+    } catch(error){release();throw error}
+  }
+  return {attach,hooks,owns:id=>members.has(id),get count(){return members.size},
+    before(){for(const b of leases)b.drive()},
+    after(){for(const b of leases)b.finish()},
+    dispose(){for(const b of leases)b.release()}}
+}

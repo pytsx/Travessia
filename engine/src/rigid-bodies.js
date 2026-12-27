@@ -4,6 +4,7 @@
 import R from '@dimforge/rapier3d-compat'
 export { planarWorld } from './planar.js'
 import { rapierTerrain } from './character-controller.js'
+import { bodyPool } from './articulation/dynamics.js'
 import {captureNativeRigidBody,restoreNativeRigidBody,validateRigidResidenceState} from './rigid-residency.js'
 export {createRigidResidence,planRigidResidence,rigidSupportFootprint,terrainFootprintKeys,createTerrainPortGroup} from './rigid-residency.js'
 
@@ -20,6 +21,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
   const events = new R.EventQueue(true)
   const objects = new Map(), ids = new Map(),terrainParts=new Map()
   let disposed = false, steps = 0
+  let articulated
   const live = () => { if (disposed) throw new Error('Rigid world disposed') }
   const material = (desc, friction, restitution, collisionGroups) => desc
     .setFriction(friction).setRestitution(restitution)
@@ -171,12 +173,17 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
   }
   function step(onTrigger) {
     live()
-    world.step(events)
+    articulated?.before()
+    world.step(events, articulated?.hooks)
     steps++
+    articulated?.after()
     let contacts = 0
     const triggers = []
     events.drainCollisionEvents((a, b, started) => {
       const first = ids.get(a), second = ids.get(b)
+      // A jointed lease has no authored gameplay ID. Never emit a trigger
+      // with an undefined target or count a lease as an authored object.
+      if (articulated?.owns(a) || articulated?.owns(b)) return
       const sensor = objects.get(first)?.sensor ? first : objects.get(second)?.sensor ? second : null
       if (sensor != null) {
         if (onTrigger) triggers.push({ sensor, body: first === sensor ? second : first, entered: started })
@@ -203,11 +210,19 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
   }
   return {
     add, pose, supported, impulse, force, step, clearSegment,
+    attachBody(options) {
+      live()
+      if(staticOnly)throw Error('Static host cannot own a dynamic body')
+      articulated ??= bodyPool(world, 120, () => !disposed && steps>0)
+      return articulated.attach(options)
+    },
+    get articulatedCount() { return articulated?.count ?? 0 },
     addTerrain,removeTerrain,capture,removeDynamic,predictImpulseState,get terrainCount(){return terrainParts.size},
     get size() { return objects.size },
     dispose() {
       if (disposed) return
       disposed = true
+      articulated?.dispose()
       objects.clear()
       ids.clear();terrainParts.clear()
       events.free()

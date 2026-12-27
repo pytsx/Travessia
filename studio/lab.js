@@ -589,7 +589,7 @@ export async function laboratory(published) {
       const output=$('performance')
       output.hidden=false
       const text=stats.gestures+(stats.gestures===1?' gesto':' gestos')+' · '+stats.effects+' VFX · '+
-        stats.particles+' partículas · '+stats.materials+(stats.materials===1?' material':' materiais')+
+        stats.particles+' partículas · '+(stats.faces?stats.faces+(stats.faces===1?' expressão · ':' expressões · '):'')+stats.materials+(stats.materials===1?' material':' materiais')+
         (stats.flights?' · VFX em voo '+stats.flights:'')+
         (stats.drops?' · '+stats.drops+' descartes':'')+
         (storm?.status?' · '+storm.status:'')+
@@ -1035,8 +1035,8 @@ export async function laboratory(published) {
     root.id='lab-recipes'
     $('tools').append(root)
     const body=async item=>{
-      const {bodyDialog}=await import('./body.js')
-      if(editAllowed())bodyDialog(project,item)
+      const dock=document.getElementById('hand-panel').animationDock
+      if(editAllowed()){if(dock)$('panel').workspaceRoutes.body(item);else{const {bodyDialog}=await import('./body.js');bodyDialog(project,item)}}
       else status('Pare a simulação antes de abrir Corpo inteiro.',true)
     }
     const hands=Object.freeze({
@@ -1046,8 +1046,10 @@ export async function laboratory(published) {
         change(d=>saveRecipe(d,'hands',key,data))
       },
     })
+    const animationProject=Object.freeze({vfx:view.vfx.panel,save(kind,key,data){if(!['body','face'].includes(kind)||active||busy||player.body||transforming||pending)throw Error('Conclua a edição da cena.');change(d=>saveRecipe(d,kind,key,data))}})
+    Object.defineProperty($('panel'),'animationProject',{value:animationProject})
     Object.defineProperty($('panel'),'handProject',{value:hands})
-    project=authoringPanels(root,{world:()=>doc,selected:()=>selected,fx:view.vfx.panel,hands,body,capabilities:actorSpec.actions,
+    project=authoringPanels(root,{world:()=>doc,selected:()=>selected,fx:view.vfx.panel,hands,body,face:item=>$('panel').workspaceRoutes.face(item),openEffect:item=>$('panel').workspaceRoutes.vfx(item),capabilities:actorSpec.actions,
       commit:fn=>{if(!editAllowed())throw Error('Pare a simulação e conclua a edição.');change(fn)},
     })
     project.sync()
@@ -1063,7 +1065,7 @@ export async function laboratory(published) {
       objects:doc.entities.map(e=>({id:String(e.id),type:e.kind==='vegetation'?e.asset:e.kind,
         name:e.kind==='vegetation'?vegetationCatalogue[e.asset].label:kinds[e.kind],
         asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
-      catalogue,playing:!!player.body,running,posing:posePreview.blocked,busy,active,
+      catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body,running,posing:posePreview.blocked,busy,active,
       elapsed:time,canEdit:available()&&!running&&!pending,
       canUndo:edits.canUndo,canRedo:edits.canRedo,
       profile:doc.terrainProfile!==undefined,extent:worldExtent(doc)*2,
@@ -1076,6 +1078,7 @@ export async function laboratory(published) {
       snap:guard(()=>{$('gizmo-snap').checked=!$('gizmo-snap').checked;view.cancelTransform();syncTransform()}),
       insert:guard(type=>{if(type==='import')$('glb').click();else if(Object.hasOwn(vegetationCatalogue,type))return armPlacement('vegetation',type);else if(catalogue.some(e=>e.type===type))return armPlacement(type)}),
       body:guard(body),
+      openDocument:key=>{const item=doc.studioRecipes?.items.find(r=>r.key===key);if(item&&!busy&&!player.body&&!transforming&&!pending){if(item.kind==='hands')hands.open(item);else if(['body','face','vfx'].includes(item.kind))$('panel').workspaceRoutes[item.kind](structuredClone(item))}},
       load:guard(importWorld),remove:guard(remove),undo:guard(()=>takeHistory('undo')),redo:guard(()=>takeHistory('redo')),
       save:guard(saveWorld),publish:guard(publishWorld),play:guard(enterPlayer),
       pause:()=>{if(active&&!busy&&!posePreview.blocked)safely(()=>setRunning(!running))},
@@ -1085,6 +1088,7 @@ export async function laboratory(published) {
       select:[id=>typeof id==='string'&&(id===''||/^[1-9]\d*$/.test(id))],
       mode:[mode=>['translate','rotate','scale'].includes(mode)],
       insert:[type=>catalogue.some(entry=>entry.type===type)],
+      openDocument:[key=>typeof key==='string'&&/^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(key)],
       load:[file=>file instanceof File]
     })
     publishWorkspace=notify

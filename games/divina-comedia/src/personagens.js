@@ -1,3 +1,4 @@
+import { createBodySupport, humanoidBody } from '@travessia/engine/articulated-body'
 import { effigy } from './efigies.js'
 import { followHeading,posturePresentation,createQuadrupedPresentation,extendedCreatureProfile,proportionHumanoid,creatureArmProportion,createQuadrupedRisePresentation,createTerminalSidePose } from '@travessia/engine'
 import { humanRig,bodyMesh,fixedClipPose } from '@travessia/engine/humans'
@@ -293,19 +294,30 @@ function creatureModel(a,parent,m,field) {
   const sampleCrouched=fixedClipPose(rig,crouch,crouch.duration*.25)
   const profile=m.boss?extendedCreatureProfile:{...extendedCreatureProfile,restCrouch:{hipHeight:.36,hipForward:-.06,handX:.28,handZ:.48,footX:.19,footZ:.16,enterSeconds:.38,leaveSeconds:.24}}
   const native=createQuadrupedPresentation({rig,mesh,floor,profile,sampleSeated,sampleCrouched})
+  const pilot=typeof __TEST__!=='undefined' && __TEST__ &&
+    new URLSearchParams(globalThis.location?.search).get('articulated')==='1'
+  let support, surfaces
   let last=0,lastId=null,lastState=null,entered=0,wasRise=false,hasLivingPose=false
   const upright=createQuadrupedRisePresentation({rig,mesh,floor,quadruped:native,clips:a.tex.actors.clips})
   const terminal=createTerminalSidePose({rig,mesh,floor,sampleCrouched:fixedClipPose(rig,crouch,crouch.duration*.25),sampleFoldedArms:fixedClipPose(rig,fold,fold.duration*.25)})
   const presentation=posturePresentation({create:()=>({sample:frame=>{
     const rising=['rise','cast','return'].includes(frame.state)
     if(!rising&&wasRise)upright.reset()
-    let result=rising?upright.apply({...frame,progress:frame.progress??0,marker:frame.actionMarker??.5}):native.apply({...frame,progress:frame.progress??0})
+    const eligible=pilot && frame.dt>0 && !rising && !m.hurt && !m.wind && !m.swing && !m.deck &&
+      !m.stun && ['seated','alert','patrol','chase'].includes(frame.state)
+    if(eligible && field.surfaces!==surfaces){
+      surfaces=field.surfaces
+      support=surfaces?createBodySupport({rig,recipe:humanoidBody(rig,{hands:true}),
+        surfaces,contacts:native.contacts,skinClearance:native.skinClearance}):null
+    }
+    if(!eligible)support?.reset()
+    let result=rising?upright.apply({...frame,progress:frame.progress??0,marker:frame.actionMarker??.5}):native.apply({...frame,progress:frame.progress??0},eligible?support:null)
     if(!result.available)result=native.apply({state:'patrol',distance:frame.distance,speed:0,progress:0})
     wasRise=rising;parent.userData.creatureContacts=result
   },dispose:()=>{terminal.dispose();upright.dispose();native.dispose()}})},rig)
   const animate=t=>{
     const dt=Math.max(0,Math.min(.12,t-last));last=t
-    if(m.id!==lastId){terminal.reset();upright.reset();native.reset();lastState=null;lastId=m.id;wasRise=false;hasLivingPose=false}
+    if(m.id!==lastId){support?.reset();terminal.reset();upright.reset();native.reset();lastState=null;lastId=m.id;wasRise=false;hasLivingPose=false}
     // The existing Guardian owns telegraphs, hits, dash and stages; only its
     // presentation maps that authoritative state onto the new body.
     let frame=m.postureFrame
@@ -325,7 +337,7 @@ function creatureModel(a,parent,m,field) {
     }
     if(frame){presentation.sample(frame,{dt,speed:Math.max(0,m.moving||0),distance:m.postureDistance||0});hasLivingPose=true}
   }
-  animate.reset=()=>{terminal.reset();upright.reset();native.reset();last=0;lastId=null;lastState=null;wasRise=false;entered=0;hasLivingPose=false}
+  animate.reset=()=>{support?.reset();terminal.reset();upright.reset();native.reset();last=0;lastId=null;lastState=null;wasRise=false;entered=0;hasLivingPose=false}
   animate.dispose=()=>presentation.dispose()
   return animate
 }

@@ -17,7 +17,7 @@ const numeric = ['duration','fadeIn','fadeOut','priority','intensity','attention
 const axes = ['x','y','z']
 const makeLayer = emotion => structuredClone(facialRecipe({version:1,layers:[{emotion}]}).layers[0])
 
-function portrait(display, library, model, whole) {
+export function portrait(display, library, model, whole, angleValue=()=>Number($('angle').value)) {
   const scene = new T.Scene()
   scene.background = new T.Color(0x24313e)
   const light = new T.DirectionalLight(0xffefdb,2.1)
@@ -43,7 +43,7 @@ function portrait(display, library, model, whole) {
         cam.aspect = w/h
         cam.updateProjectionMatrix()
       }
-      const angle = Number($('angle').value)*Math.PI/180, distance = .69/Math.min(1,cam.aspect)
+      const angle = angleValue()*Math.PI/180, distance = .69/Math.min(1,cam.aspect)
       cam.position.set(Math.sin(angle)*distance,y+.018,Math.cos(angle)*distance)
       cam.lookAt(0,y,0)
       gl.clear()

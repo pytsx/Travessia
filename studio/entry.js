@@ -10,7 +10,7 @@ if (published) {
     status.textContent = error.message
     status.setAttribute('data-error', '')
   })
-} else if (new URLSearchParams(location.search).get('view') === 'body') {
+} else if (__TEST__ && new URLSearchParams(location.search).get('view') === 'body') {
   import('./body.js').then(({bodyEditor})=>bodyEditor(document.body))
 } else {
   import('./main.js')

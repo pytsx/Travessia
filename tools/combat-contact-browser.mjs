@@ -21,7 +21,7 @@ try{
   if(!process.argv.includes('--studio-only')){
     const p=await offlinePage({width:860,height:520})
     await installNativeSilentSink(p)
-    await p.goto(pathToFileURL('dist/test-index.html').href)
+    await p.goto(pathToFileURL('dist/test-index.html').href+(process.argv.includes('--articulated')?'?articulated=1':''))
     await p.waitForFunction(()=>window.lab)
     await p.evaluate(()=>{lab.settings.quality=0;lab.settings.motion=true;lab.settings.vol=0;lab.settings.music=0;lab.settings.voices=false;document.querySelector('#world').requestPointerLock=undefined})
     await p.getByRole('button',{name:'Modo livre',exact:true}).click()

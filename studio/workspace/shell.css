@@ -230,3 +230,66 @@ body.ws-ready #studio-bar a[href="?view=body"] {display:none}
 #ws .recipe-phases span {background:var(--tint);color:var(--accent);padding:6px;border-radius:4px}
 #ws .recipe-phases span+span {background:#1d3733;color:#97decd}
 #ws #fx-seek {padding:0;accent-color:var(--accent)}
+
+/* Common document slots: use the existing Studio splitters, viewport and drawer. */
+#ws-top {min-width:0}
+#ws-documents{display:flex;align-items:center;gap:2px;height:30px;flex:none;background:var(--bar);border-bottom:1px solid var(--line);overflow-x:auto}
+#ws .ws-doc-tab{display:flex;align-items:center;flex:none;border-right:1px solid var(--line)}
+#ws .ws-doc-tab button[aria-selected=true]{background:var(--tint);color:var(--accent)}
+#ws-project-tree{flex:none;max-height:28%;overflow:auto;border-bottom:1px solid var(--line)}
+#ws-project-tree .ws-heading{height:30px;font-size:12px}
+#ws-project-files{display:grid;gap:1px;padding:5px 10px}
+#ws-project-files button{justify-content:flex-start}
+#hand-panel[data-embedded]{display:contents}
+#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-bar,#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-tabs,#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-mode,#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-hud,#ws:is([data-document=hands],[data-document=body],[data-document=face]) #lab-canvas,#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-left>.ws-heading,#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-left>.ws-search,#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-list,#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-left>.ws-foot,#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-right-tabs,#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-inspector-page,#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-world-page,#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-timeline-page,#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-history,#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-transport,#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-files{display:none!important}
+#ws:is([data-document=hands],[data-document=body],[data-document=face]) .ws-top{display:flex;gap:8px;overflow:hidden}
+#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-animation-tools{flex:1;overflow-x:auto}
+#ws:is([data-document=hands],[data-document=body],[data-document=face]) .hs-bar{border:0;padding:0;flex-wrap:nowrap}
+#ws-animation-catalog{flex:1;min-height:0;overflow:hidden}
+#ws-animation-catalog .hs-shelf{height:100%}
+#ws-animation-view{height:100%;width:100%}
+#ws-animation-view .hs-center{height:100%}
+#ws-animation-timeline .hs-bottom{padding:0;border:0}
+#ws-animation-inspector{height:100%}
+#ws-animation-inspector aside{height:100%;border:0}
+#ws-animation-view .hs-views{top:50px}
+#ws-animation-inspector select,#ws-animation-inspector input{width:100%}
+#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-drawer{display:block;height:min(var(--ws-bottom),45vh)}
+#ws:is([data-document=hands],[data-document=body],[data-document=face]) #ws-hints{visibility:hidden}
+
+#ws [data-editor-type][hidden]{display:none!important}
+#ws .channel-screen{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden;background:#23323a}
+#ws .channel-screen canvas{display:block;width:100%;height:100%;object-fit:contain;max-height:100%}
+#ws .channel-list{overflow:auto;flex:1;min-height:0}
+#ws .channel-list button{display:flex;justify-content:start;width:100%;white-space:normal}
+#ws .channel-inspector textarea{width:100%;max-width:100%;resize:vertical}
+#ws .channel-inspector output[data-error]{color:#ffa99b}
+#ws .channel-inspector label:has(input[type=checkbox]){display:inline-flex;align-items:center;gap:4px;margin:4px}
+#ws:is([data-document=vfx],[data-document=game]) #ws-bar,#ws:is([data-document=vfx],[data-document=game]) #ws-tabs,#ws:is([data-document=vfx],[data-document=game]) #ws-mode,#ws:is([data-document=vfx],[data-document=game]) #ws-hud,#ws:is([data-document=vfx],[data-document=game]) #ws-left>.ws-heading,#ws:is([data-document=vfx],[data-document=game]) #ws-left>.ws-search,#ws:is([data-document=vfx],[data-document=game]) #ws-list,#ws:is([data-document=vfx],[data-document=game]) #ws-left>.ws-foot,#ws:is([data-document=vfx],[data-document=game]) #ws-right-tabs,#ws:is([data-document=vfx],[data-document=game]) #ws-inspector-page,#ws:is([data-document=vfx],[data-document=game]) #ws-world-page,#ws:is([data-document=vfx],[data-document=game]) #ws-timeline-page,#ws:is([data-document=vfx],[data-document=game]) #ws-history,#ws:is([data-document=vfx],[data-document=game]) #ws-transport,#ws:is([data-document=vfx],[data-document=game]) #ws-files{display:none!important}
+#ws[data-document=game] #lab-canvas,#ws[data-document=vfx] #ws-animation-view{display:none!important}
+#ws:is([data-document=vfx],[data-document=game]) .ws-top{display:flex;gap:8px;overflow:hidden}
+#ws:is([data-document=vfx],[data-document=game]) #ws-animation-tools{flex:1;overflow-x:auto}
+#ws:is([data-document=vfx],[data-document=game]) #ws-drawer{display:block;height:min(var(--ws-bottom),45vh)}
+#ws[data-document=game] #ws-drawer{height:auto;min-height:38px}
+#ws [data-editor-type=game] {padding:12px}
+#ws [data-editor-type=game] label,#ws .ws-vfx-catalog label{display:grid;gap:5px;margin:8px 0;padding:0 4px}
+#ws #scene-stage{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;overflow:hidden}
+#ws #scene-stage #map{max-width:100%;max-height:calc(100% - 35px);height:auto;flex:1;min-height:0}
+#ws #scene-stage #game-frame:not([hidden]){width:100%;height:100%;flex:1;min-height:0;border:0}
+#ws .ws-vfx-timeline{display:grid;gap:5px;padding:10px}
+#ws .ws-vfx-catalog {padding:10px}
+#ws #fx-panel[data-editor-type=vfx]{margin:0;padding:10px}
+
+#ws .ws-vfx-timeline .studio-actions{display:flex;gap:6px;align-items:center;justify-content:flex-start;flex-wrap:wrap}
+#ws .ws-vfx-timeline .studio-actions button{flex:none;min-width:75px}
+#ws .ws-vfx-timeline>label{display:flex;align-items:center;gap:6px;margin:0}
+#ws .ws-vfx-timeline #fx-seek{flex:1}
+#ws .ws-vfx-timeline #fx-tracks{margin:2px 0}
+#ws [data-editor-type=vfx].ws-inline label{display:flex;align-items:center;gap:5px;margin:0}
+#ws [data-editor-type=vfx].ws-inline label input{width:130px}
+#ws [data-editor-type=body] .hs-views{top:49px}
+#ws [data-editor-type=face] .channel-inspector label:has(input[type=checkbox]){font-size:11px}
+
+#ws #scene-stage #map[hidden],#ws #scene-stage #game-frame[hidden]{display:none!important}
+#ws[data-document=vfx] #ws-bar{display:flex!important}
+#ws[data-document=vfx] #ws-bar :is(#ws-translate,#ws-rotate,#ws-scale,#ws-snap,#ws-step,i){display:none}

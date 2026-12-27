@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import {blank} from '../world.js'
+import {traceFramebuffers,framebufferCheckpoint} from './framebuffer-trace.mjs'
 
 const dir=await mkdtemp(join(tmpdir(),'studio-authoring-'))
 const errors=[],requests=[]
@@ -14,6 +15,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,timeo
 async function open(file){
   const page=await browser.newPage({offline:true,acceptDownloads:true,viewport:{width:1440,height:900}})
   page.setDefaultTimeout(120000)
+  await traceFramebuffers(page,file==='dist/studio.html'?'workspace':'offline')
   page.on('pageerror',e=>{errors.push(e.message);console.error(e)})
   page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|CONTEXT_LOST_WEBGL/.test(m.text()))errors.push(m.text())})
   page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())})
@@ -30,6 +32,7 @@ async function exercise(page,name){
   await page.keyboard.down('q')
   await page.waitForFunction(()=>document.querySelector('#lab-performance').value.includes('saldo 93'))
   await page.keyboard.up('q')
+  await framebufferCheckpoint(page,name)
   await page.screenshot({path:'dist/authoring-'+name+'.png'})
   await page.waitForFunction(()=>document.querySelector('#lab-performance').value.includes('recarga 0')&&
     document.querySelector('#lab-performance').value.includes('Pronto'))
@@ -86,9 +89,11 @@ try{
   await click('fx-compare')
   await click('fx-stop')
   await click('fx-store')
+  await page.click('[data-document=scene] [role=tab]')
   await select('recipe-target','1')
   await select('recipe-anchor','focus')
   await click('recipe-bind')
+  await page.click('#ws-documents [data-document^="vfx:"] [role=tab]')
   await select('fx-recipe','dust')
   // A second family shares the same particle pool with the charging actor.
   for(const [i,burst] of [10,4,5].entries()){
@@ -97,6 +102,7 @@ try{
     await change('fx-rate','6')
   }
   await click('fx-store')
+  await page.click('[data-document=scene] [role=tab]')
   await click('lab-undo')
   assert.equal((await save()).studioRecipes.items.length,1)
   await click('lab-redo')
@@ -114,11 +120,12 @@ try{
   await click('hand-return')
   console.log('VFX, A/B, gestures, history and project library OK')
   await click('ws-body')
-  await page.waitForSelector('#body-space #tracks button')
-  await page.selectOption('#body-space #preset','posture')
-  await page.click('#body-space #body-store')
-  await page.click('#body-space #back')
-  await page.waitForSelector('#body-space',{state:'detached'})
+  await page.waitForSelector('#ws[data-document=body] #body-timeline .hs-clip')
+  await page.selectOption('#body-editor-preset','posture')
+  await page.click('#body-editor-store')
+  await framebufferCheckpoint(page,'body')
+  await page.click('#body-editor-return')
+  await page.waitForSelector('#ws:not([data-document])')
   await select('recipe-key','postura')
   await select('recipe-target','1')
   await click('recipe-bind')
@@ -184,6 +191,7 @@ try{
   console.log('material, behavior, action, invalid reference and reload OK')
   const file=join(dir,'game.html')
   await (await download('lab-publish')).saveAs(file)
+  await framebufferCheckpoint(page,'publish')
   await click('lab-play')
   await exercise(page,'preview')
   await page.waitForSelector('#ws:not([data-play])')

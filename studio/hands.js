@@ -30,7 +30,10 @@ function readLibrary(){
 export async function handEditor(panel){
   panel.innerHTML='<style>'+style+'</style>'+markup
   const ui=Object.fromEntries([...panel.querySelectorAll('[id]')].map(el=>[el.id.slice(5),el]))
-  const edits=history(example,codec)
+  let edits=history(example,codec)
+  const dock=panel.animationDock, drafts=new Map()
+  let tabId,baseline,root=panel
+  if(dock)root=dock.mount(panel)
   const data=await actors()
   let stage, model, plan, frame, drawHead, world, first, anchor, doc, store
   let savedSelection, selected='indicadores', reference=false, marker, joints, message=''
@@ -93,6 +96,7 @@ export async function handEditor(panel){
     renderTimeline()
     transport.load(plan??{duration:1},plan?at/doc.speed:0)
     status(message||(reference?'Referência A':current()?clipTitle(current()):'Nova composição'))
+    if(tabId)dock.change(tabId,{dirty:JSON.stringify(edits.document)!==baseline})
     message=''
   }
   function edit(command,at=time()){
@@ -320,6 +324,8 @@ export async function handEditor(panel){
     try{
       const port=document.getElementById('lab-panel').handProject
       port.save(ui.key.value,codec.load(doc))
+      baseline=JSON.stringify(edits.document)
+      if(tabId)dock.change(tabId,{title:ui.key.value,key:ui.key.value,dirty:false})
       status('Salva no projeto · '+ui.key.value)
     }catch(error){status(error.message,true)}
   }
@@ -341,8 +347,8 @@ export async function handEditor(panel){
       if(!panel.hidden) open(value)
     }catch{status('Arquivo incompatível. A edição foi preservada.',true)}
   }
-  panel.onkeydown=e=>{
-    if(panel.querySelector('dialog[open]'))return
+  root.addEventListener('keydown',e=>{
+    if(panel.hidden||root.querySelector('dialog[open]'))return
     if(e.key==='Escape')transport.cancel()
     if(e.target.matches('input,select'))return
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
@@ -350,15 +356,26 @@ export async function handEditor(panel){
       ;(e.shiftKey?ui.redo:ui.undo).click()
     }
     if(e.key==='Delete')ui.remove.click()
-  }
+  })
   window.addEventListener('resize',draw)
-  return (visible,item)=>{
+  function retain(){
+    if(tabId)drafts.set(tabId,{edits,selected,anchor,reference,savedSelection,baseline,at:doc?time():0,key:ui.key.value})
+  }
+  dock?.closed('hands',id=>{drafts.delete(id);if(tabId===id){tabId=undefined;baseline=undefined}})
+  return (visible,item,nextId)=>{
     if(visible){
       const connected=!!document.getElementById('lab-panel').handProject
       ui.project.hidden=ui.destination.hidden=!connected
-      refresh(doc?time():5.38)
-      if(item){ui.key.value=item.key;open(item.data)}
-    }
-    else {transport.stop();stage?.dispose();stage=null}
+      if(nextId&&tabId!==nextId){
+        retain();transport.stop();tabId=nextId
+        const draft=drafts.get(tabId)
+        if(draft){({edits,selected,anchor,reference,savedSelection,baseline}=draft);ui.key.value=draft.key;refresh(draft.at)}
+        else {edits=history(item?.data??example,codec);selected=edits.document.clips[0]?.id;reference=false;anchor=undefined;savedSelection=undefined;
+          ui.key.value=item?.key??'gesto';baseline=JSON.stringify(edits.document);refresh(item?0:5.38)}
+      }else{
+        refresh(doc?time():5.38)
+        if(item&&!nextId){ui.key.value=item.key;open(item.data)}
+      }
+    }else {retain();transport.stop();stage?.dispose();stage=null}
   }
 }
