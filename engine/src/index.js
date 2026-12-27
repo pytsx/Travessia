@@ -30,3 +30,5 @@ export * from './keyboard-input.js'
 export * from './timed-sequence.js'
 export * from './posture-controller.js'
 export * from './periodic-effects.js'
+
+export {createQuadrupedPresentation,quadrupedGait} from "./quadruped-presentation.js"

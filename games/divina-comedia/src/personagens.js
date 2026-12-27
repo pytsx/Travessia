@@ -1,6 +1,6 @@
 import { effigy } from './efigies.js'
-import { followHeading,posturePresentation } from '@travessia/engine'
-import { humanRig,bodyMesh } from '@travessia/engine/humans'
+import { followHeading,posturePresentation,createQuadrupedPresentation } from '@travessia/engine'
+import { humanRig,bodyMesh,clipMixer } from '@travessia/engine/humans'
 import { pilgrimSword } from './ourivesaria.js'
 import { outfit } from './corpo.js'
 import { gameSpec } from '../game.js'
@@ -57,71 +57,6 @@ function sword(a, p) {
   mesh('diamond', gilded, 0, 0.023, 0.012, 0.081, 0.115, 0.036)
   mesh('diamond', '!#f96824', 0, 0.025, 0.05, 0.03, 0.044, 0.018)
   return root
-}
-function beast(a, root, m) {
-  const coat = m.kind === 'leão' ? '#8e4625' : m.kind === 'loba' ? '#525466' : '#83573b'
-  const mesh = a.mesh.bind(a),
-    legs = []
-  const body = group(root, 0, 0.78, 0)
-  mesh(body, 'ball', coat, 0, 0, 0, 0.39, 0.448, 0.81)
-  mesh(body, 'ball', coat, 0, 0.13, 0.47, 0.44, 0.51, 0.52)
-  const head = group(body, 0, 0.35, 0.82)
-  mesh(head, 'ball', coat, 0, 0, 0, 0.34, 0.33, 0.36)
-  if (m.kind === 'leão')
-    for (let j = 0; j < 14; j++) {
-      const t = (j * PI) / 7
-      mesh(
-        head,
-        'rock',
-        '#46201b',
-        Math.sin(t) * 0.33,
-        Math.cos(t) * 0.37,
-        -0.16,
-        0.19,
-        0.27,
-        0.19,
-      ).rotation.z = -t
-    }
-  mesh(head, 'ball', coat, 0, -0.09, 0.284, 0.204, 0.15, 0.248)
-  mesh(head, 'ball', ink, 0, -0.066, 0.478, 0.109, 0.073, 0.072)
-  const jaw = mesh(head, 'ball', '#301c1b', 0, -0.236, 0.252, 0.167, 0.076, 0.224)
-  for (const s of [-1, 1]) {
-    mesh(head, 'spike', coat, s * 0.19, 0.31, 0, 0.136, 0.33, 0.117).rotation.z = -s * 0.3
-    mesh(head, 'small', '!#ff8429', s * 0.154, 0.045, 0.287, 0.073, 0.042, 0.036).rotation.z =
-      s * 0.23
-    a.glow(head, '#ff4817', s * 0.154, 0.045, 0.344, 0.51)
-    mesh(head, 'spike', '#fff0c8', s * 0.137, -0.225, 0.367, 0.037, 0.17, 0.03).rotation.x = PI
-    for (const z of [-0.48, 0.51]) {
-      const leg = group(body, 0.228 * s, -0.02, z)
-      mesh(leg, 'ball', coat, 0, -0.114, 0, 0.17, 0.28, 0.19)
-      a.beam(leg, [0, -0.26, 0], [0, -0.7, 0.06], 0.117, ink)
-      mesh(leg, 'ball', ink, 0, -0.69, 0.113, 0.13, 0.094, 0.186)
-      legs.push(leg)
-    }
-    if (m.kind === 'onça')
-      for (let j = 0; j < 12; j++)
-        mesh(
-          body,
-          'small',
-          ink,
-          0.36 * s,
-          Math.sin(j * 2) * 0.14,
-          (j - 5) * 0.083,
-          0.026,
-          0.045,
-          0.048,
-        )
-  }
-  const tail = group(body, 0, 0.02, -0.63)
-  a.beam(tail, [0, 0, 0], [0, 0.32, -0.94], 0.077, coat)
-  return (t, swing, step) => {
-    legs.forEach((l, j) => (l.rotation.x = step * (j === 0 || j === 3 ? 1 : -1)))
-    tail.rotation.y = Math.sin(t * 3) * 0.5
-    head.rotation.x = Math.sin(t * 2) * 0.08 + swing * 0.5
-    jaw.position.y = -0.25 - swing * 0.13
-    body.position.y = 0.8 + Math.abs(step) * 0.08 + (m.wind > 0 ? -0.15 : 0)
-    body.position.z = swing * 0.4
-  }
 }
 function face(a, head, id, robe, trim) {
   const hair = ['#33221c', '#673918', '#a59482', '#311b18', '#dbccab'][id]
@@ -341,16 +276,34 @@ function humanoid(a, root, m, region) {
   animate.viewmodel = viewmodel
   return animate
 }
-// An explicit provider mounts the existing native model. No provider asset is
-// registered or fetched by the normal game and no alternative clip is embedded.
-function creatureModel(a,parent,m) {
+// Native original humanoid creature, shared by the four selected archetypes.
+function creatureModel(a,parent,m,field) {
+  parent.name=m.kind
   const source=a.tex.actors.man,rig=humanRig(parent,source)
-  const skinColor=new T.Color('#89918c'),cloth=new T.Color('#3b3743')
-  const mesh=bodyMesh(rig.root,rig.skeleton,source,{fullHead:true,color:(x,y,z)=>y>1.52||Math.abs(x)>.67?skinColor:cloth})
-  const presentation=posturePresentation(m.creatureProvider,{...rig,source,mesh,clips:a.tex.actors.clips})
-  let last=0
-  const animate=t=>{const dt=Math.max(0,Math.min(.25,t-last));last=t;presentation.sample(m.postureFrame,{dt,speed:Math.max(0,m.moving||0),distance:m.postureDistance||0})}
-  animate.dispose=()=>presentation.dispose()
+  const palette={'onça':['#555866','#2e3038','#e6a24c'],'leão':['#635449','#332d2b','#e8bd68'],'loba':['#4f626d','#303b46','#a7d2d9'],'Fome da Loba':['#424a52','#241e20','#ff8b35']}[m.kind]
+  const skinColor=new T.Color(palette[0]),cloth=new T.Color(palette[1])
+  const mesh=bodyMesh(rig.root,rig.skeleton,source,{fullHead:true,color:(x,y,z)=>y>1.35||Math.abs(x)>.46||y<.11?skinColor:cloth})
+  for(const eye of source.eyes){const socket=rig.mount('Head',...eye);a.mesh(socket,'small','!'+palette[2],0,0,.004,.029,.012,.018)}
+  const seatedClip=a.tex.actors.clips['sit-idle'],seatedMixer=seatedClip?clipMixer(rig.root,{'sit-idle':seatedClip}):null
+  const native=createQuadrupedPresentation({rig,mesh,floor:(x,z)=>ground(field,x,z)+(m.support||0)+(m.deck||0),sampleSeated:seatedMixer?()=>seatedMixer.pose({'sit-idle':1},0,null,{'sit-idle':seatedClip.duration*.25}):undefined})
+  let last=0,lastId=null,lastState=null,entered=0
+  const presentation=posturePresentation({create:()=>({sample:frame=>{const result=native.apply({...frame,progress:frame.progress??0});parent.userData.creatureContacts=result},dispose:()=>native.dispose()})},rig)
+  const animate=t=>{
+    const dt=Math.max(0,Math.min(.12,t-last));last=t
+    if(m.id!==lastId){native.reset();lastState=null;lastId=m.id}
+    // The existing Guardian owns telegraphs, hits, dash and stages; only its
+    // presentation maps that authoritative state onto the new body.
+    let frame=m.postureFrame
+    if(m.boss){
+      const state=m.hp<=0||m.hurt>0||m.stun>0?'recover':m.duel.run?'chase':m.duel.cast?'alert':m.wind>0||m.swing>0?'attack':m.moving>1.25?'chase':'patrol'
+      if(state!==lastState){entered=t;lastState=state}
+      const progress=m.duel.cast?clamp(1-(m.duel.cast.at-field.time)/1.35,0,1):state==='attack'?clamp((t-entered)/.78,0,1):0
+      frame={state,elapsed:Math.max(0,t-entered),progress}
+    }
+    if(m.hp<=0){native.reset();rig.root.rotation.x=Math.PI*.49;rig.root.position.y=.12;return}
+    if(frame)presentation.sample(frame,{dt,speed:Math.max(0,m.moving||0),distance:m.postureDistance||0})
+  }
+  animate.dispose=()=>{presentation.dispose();seatedMixer?.mixer.stopAllAction()}
   return animate
 }
 export function model(scene, a, m, i) {
@@ -358,12 +311,10 @@ export function model(scene, a, m, i) {
     body = group(root)
   const size = m.boss ? 2.03 : m.kind === 'leão' ? 1.24 : 1
   body.scale.setScalar(size)
-  const animate = m.duel?.spec
-    ? effigy(a, body, m)
-    : m.creatureProvider
-      ? creatureModel(a,body,m)
-      : m.beast
-      ? beast(a, body, m)
+  const animate = m.creatureVisualKey
+    ? creatureModel(a,body,m,i)
+    : m.duel?.spec
+      ? effigy(a, body, m)
       : humanoid(a, body, m, i)
   const shadow = a.mesh(
     root,
@@ -416,12 +367,13 @@ export function model(scene, a, m, i) {
     } else body.rotation.y = target
     body.userData.ready = true
     body.userData.time = t
-    const tilt = m.beast && m.hp <= 0 ? clamp(1 - m.fall, 0, 1) : 0
-    body.rotation.x = tilt * 1.48 - Math.max(0, m.hurt) * 0.62
+    const tilt = !m.creatureVisualKey && m.beast && m.hp <= 0 ? clamp(1 - m.fall, 0, 1) : 0
+    body.rotation.x = tilt * 1.48 - (m.creatureVisualKey ? 0 : Math.max(0, m.hurt) * 0.62)
     body.position.y = (m.y || 0) + (m.support || 0) + (m.deck || 0) - tilt * tilt * 1.4
+    if(m.creatureVisualKey)root.updateMatrixWorld(true)
     const step = Math.sin(m.cycle) * Math.min(0.55, m.moving * 0.21)
     animate(t, Math.sin(PI * clamp(m.swing / 0.48, 0, 1)), step, speaking, talking, !full)
-    if (signal) signal.visible = m.wind > 0 || m.hurt > 0
+    if (signal) signal.visible = m.wind > 0 || m.hurt > 0 || !!(m.creatureVisualKey && m.duel?.cast)
     frost.visible = m.stun > 0
   }
   run.viewmodel = animate.viewmodel

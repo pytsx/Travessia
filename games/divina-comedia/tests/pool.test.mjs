@@ -53,6 +53,9 @@ test('Guardas, arautos e seis guardiões articulados usam recursos preparados', 
           if(!slot?.group.getObjectByName(boss.kind))return false
           const matrices=slot.parts.map(({o})=>o.matrixWorld.clone())
           boss.duel.plan(world,boss)
+          // The new humanoid guardian telegraph is sampled from the
+          // authoritative duel clock, not the presentation wall clock.
+          if(boss.kind==='Fome da Loba')world.time+=.5
           models.draw(1.5,cam,true,-1,0)
           if(!slot.parts.some(({o},i)=>!o.matrixWorld.equals(matrices[i])))return false
           if(slot.parts.some(({o})=>!o.matrixWorld.elements.every(Number.isFinite)))return false

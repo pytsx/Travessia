@@ -34,54 +34,6 @@ export function effigy(a, body, m) {
   }
   let play
   switch (m.kind) {
-    case 'Fome da Loba': {
-      const chest = group(rig, 0, 0.72, 0),
-        head = group(chest, 0, 0.32, 0.58)
-      mesh(chest, 'ball', black, 0, 0, 0, 0.346, 0.39, 0.78)
-      mesh(chest, 'ball', black, 0, 0.16, 0.38, 0.39, 0.48, 0.45)
-      mesh(head, 'rock', black, 0, 0, 0, 0.32, 0.31, 0.35)
-      mesh(head, 'ball', black, 0, -0.065, 0.32, 0.17, 0.124, 0.26)
-      const jaw = group(head, 0, -0.15, 0.15)
-      mesh(jaw, 'ball', black, 0, -0.025, 0.17, 0.159, 0.07, 0.215)
-      mesh(jaw, 'ball', flame, 0, 0.03, 0.16, 0.136, 0.023, 0.18)
-      for (const s of signs) {
-        mesh(head, 'spike', black, s * 0.2, 0.31, 0, 0.116, 0.39, 0.1).rotation.z = -s * 0.34
-        mesh(head, 'small', flame, s * 0.146, 0.046, 0.28, 0.086, 0.025, 0.043).rotation.z =
-          s * 0.36
-        beam(head, [s * 0.12, -0.115, 0.44], [s * 0.115, -0.286, 0.45], 0.039, bone, 'spike')
-        for (let j = 0; j < 7; j++) {
-          const z = 0.43 - j * 0.144
-          beam(
-            chest,
-            [s * 0.21, 0.23, z],
-            [s * 0.37, 0.8 - j * 0.061, z - 0.34],
-            0.11,
-            j % 3 ? black : bronze,
-            'spike',
-          )
-          if (s === 1)
-            mesh(chest, 'band', j % 2 ? bronze : flame, 0, 0, z, 0.34, 0.394, 0.25).rotation.y =
-              0.08 * j
-        }
-        for (const z of [-0.47, 0.43]) {
-          const leg = group(chest, s * 0.237, 0, z)
-          links.push(leg)
-          mesh(leg, 'ball', black, 0, -0.14, 0, 0.147, 0.31, 0.18)
-          beam(leg, [0, -0.29, 0], [0, -0.62, 0.04], 0.085, bronze)
-          mesh(leg, 'rock', black, 0, -0.64, 0.107, 0.124, 0.095, 0.177)
-        }
-      }
-      const tail = group(chest, 0, 0, -0.56)
-      beam(tail, [0, 0, 0], [0, 0.34, -0.88], 0.167, black, 'spike')
-      play = (t, k, hit, step) => {
-        chest.position.y = 0.72 - 0.23 * k + Math.abs(step) * 0.12
-        head.rotation.x = 0.47 * k - 0.38 * hit
-        jaw.rotation.x = 0.1 + 0.52 * k + 0.3 * hit
-        tail.rotation.y = 0.49 * Math.sin(t * 4)
-        links.forEach((leg, j) => (leg.rotation.x = step * (j === 0 || j === 3 ? 1 : -1)))
-      }
-      break
-    }
     case 'Remo de Caronte': {
       const hull = group(rig, 0, 0.46, 0),
         oar = group(hull, 0, 0.44, 0.38)
