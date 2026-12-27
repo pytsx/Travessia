@@ -172,6 +172,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     step(body,dt,input){body.z+=origin;try{world.step(body,dt,input)}finally{body.z-=origin}},
     sync(){sync()},
     clearSegment(a,b,except){return world.clearSegment({...a,z:a.z+origin},{...b,z:b.z+origin},except)},
+    toolOcclusion(a,b,radius,except){return world.toolOcclusion({...a,z:a.z+origin},{...b,z:b.z+origin},radius,except)},
     get terrainCount(){return world.terrainCount},
     dispose(){world?.dispose();world=null},
   }
@@ -196,6 +197,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
       a.brain?.translate(0,offset)
       if(Number.isFinite(a.mark?.z))a.mark.z+=offset
     }
+    g.pendingStrike?.sweep.rebase({x:0,y:0,z:offset})
     origin=nextOrigin; bridgeRoot.position.z=-origin
     animate.atmosphereOrigin=atmosphereBase+origin
     view.cam.position.z+=offset;view.cam.updateMatrixWorld(true)
@@ -272,6 +274,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     refreshEntrance()
     original.obstacles=g.obstacles.filter(o=>!entranceSet.has(o));sourceSolids=sourceCollision()
     checkpoint=(saved?session.readCheckpoint()??saved:null)??{id:link.id,version:1,seeds:[g.data.seeds[link.from],g.data.seeds[link.to]],checkpoint:'entry',defeated:[]}
+    if(g.p.swordAction){g.cancelStrike();g.p.swing=0}
     bridgeStart=g.time-g.arrival;g.climate=bridgeClimate
     stage('liberar física fonte',()=>g.disposeMotion())
     g.character=proxy;g.field=layout.fieldAt(origin);g.waves=null;g.trial=null
@@ -347,6 +350,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     stage('adotar capítulo',()=>adoptCampaignLink(g,next,link))
     g.climate={...arrivalClimate,update:t=>arrivalClimate.update(t+bridgeElapsed)}
     stage('liberar física ponte',()=>{stream.dispose();bridgeRoot.removeFromParent();world.dispose();world=null})
+    if(g.p.swordAction){g.cancelStrike();g.p.swing=0}
     g.field=layout.destination;g.obstacles=next.obstacles;indexObstacles(g.obstacles)
     // Retain the exact nearest section as the background silhouette. The
     // now unreachable source is released, and distant span geometry is

@@ -29,6 +29,8 @@
     "./camera-effects": "./src/camera-effects.js",
     "./attributes": "./src/attributes/public.js",
     "./projectiles": "./src/projectile-runtime.js",
+    "./tool-sweep": "./src/tool-sweep.js",
+    "./tool-actions": "./src/tool-actions.js",
     "./vegetation-catalogue": "./src/vegetation-catalogue.js",
     "./vegetation-pack": "./assets/vegetation.gz"
   },
