@@ -1,10 +1,10 @@
-import { objectives } from '@travessia/engine'
+import { createObjectiveRun, createEncounterScheduler, sampleEncounterPosition } from '@travessia/engine'
 import { signalNpc } from './npc-memory.js'
 import { gameSpec } from '../game.js'
 import { names, exit, dist, angle, random, blocked } from './mundo.js'
 import { limit } from './relevo.js'
 export const waveCapacity = 7
-const advance = objectives(gameSpec, {
+const conditions = Object.freeze({
   collect: state => state.itemsDone,
   decision: state => !state.remaining.some(step => step.type === 'choice'),
   guardian: state => !state.remaining.some(step => step.type === 'boss'),
@@ -14,6 +14,7 @@ const advance = objectives(gameSpec, {
 // One stage per landmark, followed by the chapter's decision or boss when applicable.
 // Only persisted interactions participate in progression.
 export class Mission {
+  #objectiveRun
   constructor(game) {
     const { region, items, questNPC, level } = game
     this.game = game
@@ -37,12 +38,14 @@ export class Mission {
     this.remaining = this.steps.filter((step) => !step.done())
     this.completed = this.steps.length - this.remaining.length
     this.itemsDone = !this.remaining.some((step) => step.type === 'item')
-    this.stage = gameSpec.quests[0].id
-    for (let i = 0; i < gameSpec.quests.length; i++) {
-      const next = advance(this.stage, this)
-      if (next === this.stage || next == null) break
-      this.stage = next
-    }
+    // The save facts are authoritative, not an additional irreversible run.
+    // Rebuild the accepted prefix on every refresh, including a rollback or
+    // restored/custom chapter. No transitions/rewards are replayed to the game.
+    this.#objectiveRun = createObjectiveRun(gameSpec, conditions, {
+      visit: 'chapter-' + this.game.i + '-' + this.game.seed,
+    })
+    while (this.#objectiveRun.step(this)) {}
+    this.stage = this.#objectiveRun.current ?? this.#objectiveRun.lastCompleted
     this.duel = this.stage === 'guardian'
     this.finished = this.stage === 'exit'
     const progress = this.completed / (this.steps.length - 1)
@@ -54,6 +57,7 @@ export class Mission {
           interval: 12 - 8 * progress,
         }
   }
+  get objectiveState() { return this.#objectiveRun.snapshot() }
   get target() {
     const g = this.game
     if (this.finished) return exit
@@ -89,12 +93,14 @@ export class Mission {
 }
 
 export class Waves {
+  #scheduler
   constructor(g) {
     this.rng = random(g.seed ^ 0x413d72)
-    this.delay = 3
-    this.serial = 0
+    this.#scheduler = createEncounterScheduler({ initialDelay: 3, saturatedDelay: 0.75, retryDelay: 1 })
     this.ensureBoss(g)
   }
+  get delay() { return this.#scheduler.delay }
+  get serial() { return this.#scheduler.serial }
   ensureBoss(g) {
     if (!g.mission.duel || g.boss) return
     const id = g.mission.bossId
@@ -112,54 +118,44 @@ export class Waves {
       g.shots.length = 0
       g.warnings.length = 0
       g.send('toast', 'Passagem aberta · ' + g.region.exit)
-    } else this.delay = Math.min(this.delay, 1.25)
+    } else this.#scheduler.advanceSoon(1.25)
   }
   tick(g, dt) {
-    const pressure = g.mission.pressure
-    if (!pressure) return
-    for (let i = g.mobs.length - 1; i >= 0; i--) {
-      const m = g.mobs[i]
-      if ((m.hp <= 0 && m.fall <= 0) || (!m.boss && dist(g.p, m) > 39)) g.mobs.splice(i, 1)
-    }
-    this.delay -= dt
-    if (this.delay > 0) return
-    const count = Math.min(pressure.wave, pressure.cap - g.mobs.length)
-    if (count <= 0) {
-      this.delay = 0.75
-      return
-    }
-    let spawned = 0
-    for (let j = 0; j < count; j++) {
-      const types = g.region.threats
-      const type = types[this.serial % types.length]
-      const spot = this.location(g, false)
-      if (!spot) break
-      const m = g.enemy(type, spot.x, spot.z, 100 + this.serial++)
-      signalNpc(m,g.time,g.p)
-      m.wait = 1.35
-      m.yaw = angle(m, g.p)
-      g.mobs.push(m)
-      g.sparks(m, 'fire', 16)
-      spawned++
-    }
-    this.delay = spawned ? pressure.interval : 1
+    this.#scheduler.tick(dt, g.mission.pressure, {
+      actors: g.mobs,
+      expired: m => (m.hp <= 0 && m.fall <= 0) || (!m.boss && dist(g.p, m) > 39),
+      remove: i => g.mobs.splice(i, 1),
+      create: serial => {
+        const types = g.region.threats
+        const type = types[serial % types.length]
+        const spot = this.location(g, false)
+        if (!spot) return false
+        const m = g.enemy(type, spot.x, spot.z, 100 + serial)
+        signalNpc(m,g.time,g.p)
+        m.wait = 1.35
+        m.yaw = angle(m, g.p)
+        g.mobs.push(m)
+        g.sparks(m, 'fire', 16)
+        return true
+      },
+    })
   }
   location(g, boss) {
     const { field, p, obstacles } = g
     const toward = boss ? p.yaw : angle(p, g.target)
-    for (let k = 0; k < 36; k++) {
+    return sampleEncounterPosition(36, k => {
       const a = toward + (this.rng() - 0.5) * (k < 12 ? 2.1 : 2 * Math.PI)
       const distance = (boss ? 11 : 9) + this.rng() * 5
-      const x = p.x + Math.sin(a) * distance,
-        z = p.z - Math.cos(a) * distance
+      return { x: p.x + Math.sin(a) * distance, z: p.z - Math.cos(a) * distance }
+    }, point => {
+      const { x, z } = point
       if (
         Math.max(Math.abs(x), Math.abs(z)) > limit - 2 ||
         field.depth(x, z) > 0.08 ||
         field.bridge(x, z)
       )
-        continue
-      const point = { x, z }
-      if (boss && blocked(obstacles, p, point, 0.6)) continue
+        return false
+      if (boss && blocked(obstacles, p, point, 0.6)) return false
       if (
         blocked(obstacles, point, point, 1.2) ||
         g.friends.some((m) => dist(point, m) < 3) ||
@@ -167,13 +163,13 @@ export class Waves {
         g.items.some((m) => dist(point, m) < 2.5) ||
         dist(point, exit) < 4
       )
-        continue
+        return false
       if (
         Math.abs(field.height(x - 1, z) - field.height(x + 1, z)) > 1.4 ||
         Math.abs(field.height(x, z - 1) - field.height(x, z + 1)) > 1.4
       )
-        continue
-      return point
-    }
+        return false
+      return true
+    })
   }
 }
