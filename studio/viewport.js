@@ -2,6 +2,7 @@ import * as T from '@travessia/engine/three'
 import { Display, streakBatch, followCamera, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere } from '@travessia/engine/graphics'
 import {
   actors,
+  clipMixer,
   fittedOutfit,
   humanCharacter,
 } from '@travessia/engine/humans'
@@ -94,7 +95,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   const tail = new T.Vector3()
   scene.add(projectiles.mesh)
   const visuals = new Map()
-  let actorData, selected, player
+  let actorData, selected, player, posePreview
   let entities = new Map(), worldField, mode = 'translate', snapping = true
   let transformEnabled = false, gesture = false, drag = null
   const snapshot = () => ({
@@ -190,6 +191,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     gizmo.addEventListener('objectChange', () => { if (drag) testPreviews++ })
     Object.defineProperty(window, '__studioTransformTest', { value: Object.freeze({
       ...geometry,
+      segmentObjects:()=>[...visuals].map(([id,{root}])=>({id,identity:root.uuid,visible:root.visible,position:root.position.toArray()})),
       state: () => ({
         frame: testFrame, previews: testPreviews, enabled: gizmo.enabled,
         axis: gizmo.axis, mode:gizmo.mode, dragging:gizmo.dragging,
@@ -225,10 +227,11 @@ export function viewport(canvas, assets, onTransform = {}) {
   function put(e, foundation, field) {
     const root = new T.Group()
     const owned = []
-    let animate
+    let animate, poseRig
     if (e.kind === 'actor') {
       const model = e.model ?? (e.id % 2 ? 'man' : 'woman')
       const rig = humanCharacter(root, actorData, actorSpec, { model })
+      poseRig=rig
       dressed(rig, owned, false, rig.source)
       const face = rig.face({ owned })
       const pose = rig.motion({ floor: (x,z) => field.height(x,z) + e.y, scale: e.scale, clock: e.id * 0.37 })
@@ -261,7 +264,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     root.scale.setScalar(e.scale)
     root.rotation.y = T.MathUtils.degToRad(e.kind === 'platform' ? 0 : e.yaw)
     objects.add(root)
-    visuals.set(e.id, { root, owned, animate })
+    visuals.set(e.id, { root, owned, animate, poseRig })
   }
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
@@ -278,6 +281,14 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (!actorData) actorData = await actors()
     },
     resize,
+    segmentVisibility(id,visible) {
+      const root=visuals.get(id)?.root
+      if(root)root.visible=visible
+    },
+    segmentObject(id) {
+      const root=visuals.get(id)?.root
+      return root ? {visible:root.visible,identity:root.uuid,position:root.position.toArray()} : null
+    },
     transform(modeValue, snapValue, enabled) {
       if (modeValue !== mode || snapValue !== snapping || !enabled) cancelTransform()
       mode = modeValue
@@ -398,6 +409,29 @@ export function viewport(canvas, assets, onTransform = {}) {
       while (obj && obj.parent !== objects) obj = obj.parent
       return obj?.userData.id
     },
+    startPosePreview(id,action){
+      this.endPosePreview()
+      const rig=visuals.get(id)?.poseRig,clip=actorData?.clips?.[action]
+      if(!rig||!clip||!actorSpec.actions.includes(action))return false
+      const nodes=[rig.root,...Object.values(rig.bones)]
+      const saved=nodes.map(n=>[n.position.clone(),n.quaternion.clone(),n.scale.clone()])
+      const mixer=clipMixer(rig.root,{preview:clip})
+      posePreview={id,nodes,saved,mixer,clip}
+      return true
+    },
+    samplePosePreview(progress){
+      if(!posePreview)return 0
+      const {nodes,saved,mixer,clip}=posePreview
+      mixer.pose({preview:1},0,null,{preview:Math.max(0,Math.min(1,progress))*clip.duration})
+      return Math.max(...nodes.map((n,i)=>n.position.distanceTo(saved[i][0])+n.quaternion.angleTo(saved[i][1])+n.scale.distanceTo(saved[i][2])))
+    },
+    endPosePreview(){
+      if(!posePreview)return null
+      const {nodes,saved,mixer}=posePreview;posePreview=null
+      mixer.mixer.stopAllAction();mixer.mixer.uncacheRoot(nodes[0])
+      nodes.forEach((n,i)=>{n.position.copy(saved[i][0]);n.quaternion.copy(saved[i][1]);n.scale.copy(saved[i][2])})
+      return Math.max(...nodes.map((n,i)=>Math.max(...[n.position,n.quaternion,n.scale].flatMap((v,j)=>v.toArray().map((x,k)=>Math.abs(x-saved[i][j].toArray()[k]))))))
+    },
     focus(id) {
       const visual = visuals.get(id)
       const target = visual
@@ -444,7 +478,7 @@ export function viewport(canvas, assets, onTransform = {}) {
           visual.root.position.set(x, y, z)
           visual.root.rotation.y = T.MathUtils.degToRad(entity.kind==='platform'?0:entity.yaw)
           visual.root.scale.setScalar(entity.scale)
-          visual.animate?.(time)
+          if(posePreview?.id!==id)visual.animate?.(time)
         }
       }
       const visual = visuals.get(selected)
