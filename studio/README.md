@@ -116,3 +116,11 @@ O recorte de superfícies acrescenta material de terreno florestal/rochoso, esca
 
 ### Bacia de água rasa (recorte #140)
 No modo **Exterior natural**, abra Ambiente e iluminação e marque Bacia de água rasa. O autor define centro, lado (4–16 m, alinhado ao grid), profundidade (0,10–0,50 m) e corrente máxima de 1 m/s. A engine escava o campo de alturas autoritativo preservando uma borda fechada; rejeita uma margem rompida, terreno já fundo ou orçamento de onda incompatível. O mesmo campo é usado pela cápsula Rapier, malha de terreno e superfície de água nativa com reflexão, ondulação, neblina e círculos de contato. Relógio único do host em 60 Hz; pausa/congelamento e reset não avançam a água pelo tempo de render. A corrente e a redução de passo usam as rotinas existentes no solver, sem fluxo em ar ou apoio elevado. Não é piloto de natação, gelo ou corpos flutuantes. Salvar/reabrir/exportar guarda só a bacia autorada; documento antigo permanece seco.
+
+### Expressões
+
+Abra **Expressões** na barra do Studio. Escolha um dos dois manequins e um perfil de cabeça. A prévia usa um retrato isolado, com a malha Quaternius e a API de [expressão da engine](../engine/FACIAL.md). O ângulo move a câmera de inspeção. O alvo em metros atua somente sobre os olhos. **Adicionar** combina até oito camadas. Edite a expressão, duração total, entrada, saída, intensidade, mistura, prioridade e máscara de cada camada. **Pré-visualizar** reinicia a composição. **Neutralizar** cancela a fala e libera a pose.
+
+**Ouvir com pose** usa o mixer da engine e duas gravações já contidas no jogo offline. O build indexa os bytes existentes. Os marcadores temporais manuais em `preview-speech.mjs` são aproximações. O medidor mostra a abertura da mandíbula e o rótulo indica o visema solicitado. A cabeça inteira não articula a mandíbula. Os dois modelos não articulam os lábios. A legenda continua disponível, o áudio só começa por solicitação e o painel respeita movimento reduzido do sistema. Fechar a janela interrompe a reprodução.
+
+**Salvar JSON** e **Abrir JSON** trabalham apenas com a receita v1, sem áudio, estado de jogo ou metadados da cena. Para validar offline depois do build de teste do Studio, execute `node tools/studio-facial-browser.mjs` com `CHROME_BIN` definido.

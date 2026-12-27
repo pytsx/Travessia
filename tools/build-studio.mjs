@@ -5,6 +5,7 @@ import { build } from 'esbuild'
 import { gameSpec } from '../games/divina-comedia/game.js'
 import { layout, regions } from '../games/divina-comedia/src/mundo.js'
 import { schema } from '../games/divina-comedia/schema.js'
+import { previewSpeech } from '../games/divina-comedia/tools/preview-speech.mjs'
 import { actorMeshes } from './optimize-actors.mjs'
 const testing = process.argv.includes('--test')
 const prefix = 'dist/' + (testing ? 'test-' : '')
@@ -66,10 +67,14 @@ const licenses = [
 ].map(path => readFileSync(path, 'utf8')).join('\n\n')
 const licenseNotice = '<script type="text/plain" id="studio-dependency-licenses">' +
   (licenses + '\n\n' + humanCredits).replace(/<\/script/gi, '<\\/script') + '</script>'
+const speech = JSON.stringify(previewSpeech(readFileSync(prefix+'index.html','utf8'))).replaceAll('<','\\u003c')
 const html =
   readFileSync('studio/index.html', 'utf8')
     .split('</body>')[0]
     .replace('/* LAB STYLES */', () => readFileSync('studio/lab.css', 'utf8'))
+    .replace('/* FACE STYLES */', () => readFileSync('studio/facial.css', 'utf8'))
+    .replace('<!-- FACE -->', () => readFileSync('studio/facial.html', 'utf8') +
+      '<script id="studio-speech" type="application/json">'+speech+'</script>')
     .replace('<!-- LAB -->', () => readFileSync('studio/lab.html', 'utf8')) +
   '<script id="chapter-templates" type="application/json">' +
   chapterData +
