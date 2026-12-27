@@ -1,3 +1,4 @@
+import {setStudioVisibility} from './scene-transition.js'
 import * as T from '@travessia/engine/three'
 import { Display, streakBatch, followCamera, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
 import {
@@ -208,6 +209,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     gizmo.addEventListener('objectChange', () => { if (drag) testPreviews++ })
     Object.defineProperty(window, '__studioTransformTest', { value: Object.freeze({
       ...geometry,
+      segmentObjects:()=>[...visuals].map(([id,{root}])=>({id,identity:root.uuid,visible:root.visible,position:root.position.toArray()})),
       state: () => ({
         frame: testFrame, previews: testPreviews, enabled: gizmo.enabled,
         axis: gizmo.axis, mode:gizmo.mode, dragging:gizmo.dragging,
@@ -310,6 +312,14 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (!actorData) actorData = await actors()
     },
     resize,
+    segmentVisibility(id,visible) {
+      const visual=visuals.get(id)
+      if(visual)setStudioVisibility(visual,{segment:visible})
+    },
+    segmentObject(id) {
+      const root=visuals.get(id)?.root
+      return root ? {visible:root.visible,identity:root.uuid,position:root.position.toArray()} : null
+    },
     vegetationMeshes:id=>visuals.get(id)?.wind?.weighted??0,
     transform(modeValue, snapValue, enabled) {
       if (modeValue !== mode || snapValue !== snapping || !enabled) cancelTransform()
@@ -533,7 +543,7 @@ export function viewport(canvas, assets, onTransform = {}) {
           item.x=item.bounds.center.x;item.z=item.bounds.center.z
           // An imported asset without alternatives has one real LOD. No
           // synthetic decimation or replacement art: use identical policy.
-          v.root.visible=windPolicy.lod(item,cam.position,windFrustum,1)>=0
+          setStudioVisibility(v,{lod:windPolicy.lod(item,cam.position,windFrustum,1)>=0})
         }
       }
       display.present(scene)
