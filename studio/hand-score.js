@@ -51,8 +51,12 @@ export function score(doc) {
     if(!mask.includes('wrist'))tracks.push({id:'support-'+side,priority:-2,
       segments:[{gesture:'present-'+side,duration:total}]})
     if(!handChannels.digits.every(j=>mask.includes(j))){
-      const rest = primary.startsWith('extend-')||primary==='raise-indices'?'fist':'relaxed'
-      tracks.push({id:'rest-'+side,priority:-1,segments:[{gesture:rest+'-'+side,duration:total}]})
+      const rest = (primary.startsWith('extend-')&&!primary.startsWith('extend-thumb'))||primary==='raise-indices'?'fist':'relaxed'
+      // For isolated curls, support the resting thumb outside the index path.
+      const gesture=primary.startsWith('curl-index-')?{
+        hands:[side],phases:[0,1].map(at=>({at,hands:{[side]:{pose:'flat'}}})),
+      }:rest+'-'+side
+      tracks.push({id:'rest-'+side,priority:-1,segments:[{gesture,duration:total}]})
     }
   }
   const focus=sides.size===2?0:sides.has('l')?.155:-.155

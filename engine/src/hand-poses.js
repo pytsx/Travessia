@@ -150,7 +150,13 @@ export const standardHandCatalog=createHandPoseCatalog({version:'1.0.0',poses:st
     'palms-apart':pairedPalms(.19),'palms-approach':pairedPalms(.065)}})
 // Explicitly opt into the expanded data. Keep 1.x entries and references intact.
 export function createNativeHandCatalog(model){
-  return extendHandPoseCatalog(standardHandCatalog,handLibrary(model))
+  const {version,poses,gestures}=handLibrary(model)
+  // Rebind only the opt-in profile's two legacy closed shapes. The 1.0
+  // registry, its extensions and the original mixer clips are untouched.
+  return createHandPoseCatalog({version,
+    poses:{...standardHandCatalog.poses,...poses,grasp:poses.grip,point:poses.tip},
+    gestures:{...standardHandCatalog.gestures,...gestures},
+  })
 }
 function resolveGesture(catalog,reference){
   if(typeof reference==='string'){
