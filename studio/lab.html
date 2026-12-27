@@ -22,6 +22,16 @@
       <label
         >Amplitude (m)<input id="lab-amplitude" type="number" min="0" max="8" step="0.1"
       /></label>
+      <details>
+        <summary>Ambiente e iluminação</summary>
+        <label>Visual<select id="lab-env-mode"><option value="lab">Grade de laboratório</option><option value="outdoor">Exterior natural</option></select></label>
+        <fieldset id="lab-env-fields">
+          <label>Clima<select id="lab-env-weather"><option value="clear">Limpo</option><option value="auto">Automático</option><option value="rain">Chuva</option><option value="storm">Tempestade</option><option value="fog">Neblina</option></select></label>
+          <label>Hora<input id="lab-env-hour" type="number" min="0" max="23.9" step=".1" /></label>
+          <label>Cor do solo<input id="lab-env-ground" type="color" /></label>
+          <label class="studio-inline"><input id="lab-env-hdr" type="checkbox" /> Pós-processamento HDR</label>
+        </fieldset>
+      </details>
       <div class="studio-actions">
         <button id="lab-undo">Desfazer</button><button id="lab-redo">Refazer</button>
         <button id="lab-open">Abrir mundo</button><button id="lab-save">Salvar mundo</button>
@@ -75,6 +85,7 @@
           <option value="explore">Exploração · corrida</option>
         </select>
       </label>
+      <label class="studio-inline"><input id="lab-transition-preview" type="checkbox" /> Prévia de segmentos contínuos</label>
       <div class="studio-actions">
         <button class="primary" id="lab-play">Jogar no mundo</button>
         <button id="lab-run">Executar</button><button id="lab-step">Um passo</button>
@@ -105,6 +116,7 @@
     <output id="lab-player-position" hidden></output>
     <output id="lab-player-motion" aria-label="Movimento do jogador" hidden></output>
     <output id="lab-player-interaction" aria-label="Interação contextual" hidden></output>
+    <output id="lab-player-transition" aria-label="Travessia de segmentos" hidden></output>
     <small id="lab-controls"
       >Clique para selecionar · Arraste para orbitar · Botão direito para deslocar · Roda para zoom
       · M para fechar o menu</small

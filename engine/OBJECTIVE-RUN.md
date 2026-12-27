@@ -39,8 +39,8 @@ const snapshot = run.snapshot()
   Starting a new visit is an explicit new runtime; no shared global state.
 - Script predicates and content remain in their owning application, not
   JSON or engine. The first supported graph is the existing deterministic
-  single-successor model; branching choices, adaptive waves, spawn budgets,
-  placement predicates, and actor-pool integration belong to later increments.
+  single-successor model; general branching and actor-pool ownership remain
+  separate from the objective runtime.
 
 ## First real consumer: Titanic
 
@@ -59,5 +59,36 @@ isolation. The engine tests cover restoration, monotonic transitions,
 duplicate refresh, invalid/foreign saves, graph cycles, and predicate
 failure. The compiled Titanic browser suite also drives the same route with
 fixed-tick helm/power/assist inputs, no teleport, checks the eighth/ninth
-rescue prefixes and native win panel. Divina's `Mission`/adaptive encounters remain unchanged; migration
-with mission, wave budgets, and campaign parity is a separate increment.
+rescue prefixes and native win panel.
+
+
+## Second real consumer: Divina
+
+`Mission.refresh` rebuilds the objective run's accepted prefix from the
+actual saved landmark, choice and guardian facts. Unlike Titanic's single
+monotonic visit, it deliberately re-evaluates the prefix on each refresh:
+a restored or rolled-back fact must close the passage again. The projection
+does not send transitions, grant rewards, change the save format or replace
+story/target/pressure rules.
+
+`createEncounterScheduler({ initialDelay, saturatedDelay, retryDelay,
+maxBurst })` owns bounded delay, accepted serial and quota. The host supplies
+its actor array, a read-only `expired(actor)` predicate, synchronous
+`remove(index, actor)` and `create(serial)` callbacks. Remove must release
+one actor through its existing owning system; accepted factory must append
+exactly one actor, denied factory none. The engine never performs a spawn or
+release independently. Return value is the accepted count and `lastBatch`
+is an immutable latest result (reason, first serial, attempts, accepted
+count, delay), not a replayable gameplay event. Null pressure pauses all
+work; `advanceSoon` only shortens the current delay. The actual game owns
+cleanup of projectiles/guardian completion and the renderer's existing
+resource pools.
+
+`sampleEncounterPosition(maxAttempts, sample, allowed)` preserves the host's
+seeded order and returns the first accepted position or undefined; it never
+creates a fallback. The Divina supplies exactly the existing 36 candidates,
+terrain depth/bridge/slope, obstacle and separation, and guardian visibility
+tests, and preserves the original authored guardian fallback. The scheduler
+uses the original 3-second initial delay, 0.75-second saturated retry,
+1-second unavailable retry, progress acceleration and chapter pressure.
+It does not change reinforcement kinds, IDs, distances, values or saves.

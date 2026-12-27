@@ -1,6 +1,7 @@
 // Catalogs and compositions contain data only. The game supplies the action
 // phase; nothing here starts a timer, owns an item, authorizes a hit or casts.
-import { MathUtils, Quaternion, Vector3 } from 'three'
+import { handLibrary } from './hand-library.js'
+import { Euler, MathUtils, Quaternion, Vector3 } from 'three'
 import { upperBody } from './upper-body.js'
 
 const digits=Object.freeze(['index','middle','ring','pinky','thumb'])
@@ -12,17 +13,34 @@ const validId=id=>typeof id==='string'&&/^[a-z][a-z0-9-]{0,63}$/.test(id)
 const object=value=>value&&typeof value==='object'&&!Array.isArray(value)
 const exact=(value,keys)=>object(value)&&Object.keys(value).every(key=>keys.includes(key))
 const fraction=value=>Number.isFinite(value)&&value>=0&&value<=1
-function sample(raw){
-  if(!exact(raw,['clip','phase','rotation'])||!validId(raw.clip)||!fraction(raw.phase))throw new TypeError('Invalid authored digit sample')
+// Authored neighbourhood, in radians. Positive flexion closes either hand.
+// Only proximal joints can spread. The thumb has more axial opposition.
+export function handJointLimits(channel){
+  if(!digitChannels.includes(channel))throw new RangeError('Unknown digit joint')
+  const base=channel.endsWith('-1'),thumb=channel.startsWith('thumb-')
+  return Object.freeze({flex:base?.14:.10,roll:base?(thumb?.12:.06):.025,spread:base?.12:0})
+}
+function sample(raw,channel){
+  if(!exact(raw,['clip','phase','rotation','adjust','fromSide'])||!validId(raw.clip)||!fraction(raw.phase))throw new TypeError('Invalid authored digit sample')
   // Custom joint rotation is relative to the reviewed reference's local
   // frame. The runtime rejects large departures; no arbitrary bend axis
   // or synthetic motion is hidden behind the data contract.
+  if(raw.fromSide!==undefined&&!sides.includes(raw.fromSide))throw new TypeError('Invalid source hand')
   let rotation
   if(raw.rotation!=null){
+    if(raw.fromSide)throw new TypeError('Cannot reflect raw rotation')
     rotation=vector(raw.rotation,4,1)
     if(Math.abs(Math.hypot(...rotation)-1)>1e-3)throw new TypeError('Joint rotation must be unit')
   }
-  return Object.freeze({clip:raw.clip,phase:raw.phase,...(rotation?{rotation}:{})})
+  let adjust
+  if(raw.adjust!=null){
+    const limits=handJointLimits(channel)
+    if(rotation||!exact(raw.adjust,Object.keys(limits))||Object.entries(raw.adjust).some(
+      ([key,n])=>!Number.isFinite(n)||Math.abs(n)>limits[key])||
+      Math.hypot(...Object.values(raw.adjust))>.19)throw new RangeError('Joint adjustment exceeds limits')
+    adjust=Object.freeze({...raw.adjust})
+  }
+  return Object.freeze({clip:raw.clip,phase:raw.phase,...(raw.fromSide?{fromSide:raw.fromSide}:{}),...(rotation?{rotation}:{}),...(adjust?{adjust}:{})})
 }
 // A pose uses one known clip sample, optionally overriding entire fingers
 // with separate authored samples. No arbitrary Euler offsets or new bones.
@@ -34,7 +52,7 @@ export function defineDigitalPose(raw){
     throw new TypeError('Invalid digital joint override')
   return Object.freeze({source:sample(raw.source),fingers:Object.freeze(Object.fromEntries(
     Object.entries(raw.fingers??{}).map(([name,ref])=>[name,sample(ref)]))),
-    joints:Object.freeze(Object.fromEntries(Object.entries(raw.joints??{}).map(([name,ref])=>[name,sample(ref)])))})
+    joints:Object.freeze(Object.fromEntries(Object.entries(raw.joints??{}).map(([name,ref])=>[name,sample(ref,name)])))})
 }
 const source=(clip,phase)=>({clip,phase})
 const open=source('prepare',1),closed=source('idle',0),curved=source('prepare',.25)
@@ -130,6 +148,16 @@ const pairedPalms=distance=>defineHandGesture({hands:sides,phases:[0,1].map(at=>
 export const standardHandCatalog=createHandPoseCatalog({version:'1.0.0',poses:standardDigitalPoses,
   gestures:{...Object.fromEntries(sides.flatMap(side=>Object.keys(standardDigitalPoses).map(name=>[name+'-'+side,single(side,name)]))),
     'palms-apart':pairedPalms(.19),'palms-approach':pairedPalms(.065)}})
+// Explicitly opt into the expanded data. Keep 1.x entries and references intact.
+export function createNativeHandCatalog(model){
+  const {version,poses,gestures}=handLibrary(model)
+  // Rebind only the opt-in profile's two legacy closed shapes. The 1.0
+  // registry, its extensions and the original mixer clips are untouched.
+  return createHandPoseCatalog({version,
+    poses:{...standardHandCatalog.poses,...poses,grasp:poses.grip,point:poses.tip},
+    gestures:{...standardHandCatalog.gestures,...gestures},
+  })
+}
 function resolveGesture(catalog,reference){
   if(typeof reference==='string'){
     if(!Object.hasOwn(catalog.gestures,reference))throw new RangeError('Unknown gesture: '+reference)
@@ -174,11 +202,22 @@ export function createHandGestureSampler(bones,clips,catalog,reference,{resolveS
     const name=digit+'_0'+j+'_'+side,bone=bones[name]
     if(!bone?.isBone)throw new RangeError('Missing authored digit joint: '+name)
     const frames=gesture.phases.map(f=>{
-      const p=resolvePose(catalog,f.hands[side].pose),s=p.joints[digit+'-'+j]??p.fingers[digit]??p.source,k=s.clip+':'+name+':'+s.phase+':'+(s.rotation?.join(',')??'')
+      const p=resolvePose(catalog,f.hands[side].pose),s=p.joints[digit+'-'+j]??p.fingers[digit]??p.source,k=name+':'+JSON.stringify(s)
       if(!cache.has(k)){
-        const clip=clips[s.clip],track=clip?.tracks.find(t=>t.name===name+'.quaternion')
+        const sampledName=digit+'_0'+j+'_'+(s.fromSide??side)
+        const clip=Object.hasOwn(clips,s.clip)?clips[s.clip]:null
+        const track=clip?.tracks.find(t=>t.name===sampledName+'.quaternion')
         if(!track)throw new RangeError('Missing authored digit track: '+k)
         const reference=new Quaternion().fromArray(track.createInterpolant().evaluate(clip.duration*s.phase)).normalize()
+        // Both native digit hierarchies are reflected across local X.
+        if(s.fromSide && s.fromSide!==side){
+          reference.y*=-1
+          reference.z*=-1
+        }
+        if(s.adjust){
+          const {flex=0,roll=0,spread=0}=s.adjust,sign=side==='l'?1:-1
+          reference.multiply(new Quaternion().setFromEuler(new Euler(flex,sign*roll,sign*spread)))
+        }
         if(s.rotation){
           const custom=new Quaternion().fromArray(s.rotation).normalize()
           if(reference.angleTo(custom)>.20)throw new RangeError('Custom joint rotation exceeds authored neighborhood: '+name)
@@ -258,7 +297,7 @@ export function createHandGestureLayers(bones,clips,catalog,layers,options={}){
       !exact(phases,ordered.map(l=>l.id))||Object.values(phases).some(p=>!fraction(p))||
       !exact(gains,ordered.map(l=>l.id))||Object.values(gains).some(g=>!fraction(g)))
       throw new TypeError('Invalid external layer phase')
-    return ordered.map(l=>({id:l.id,...l.apply(phases[l.id]??phase,{gain:gain*(gains[l.id]??1),occupied})}))
+    return ordered.map(l=>({id:l.id,...l.apply(Object.hasOwn(phases,l.id)?phases[l.id]:phase,{gain:gain*(Object.hasOwn(gains,l.id)?gains[l.id]:1),occupied})}))
   }
 }
 
@@ -285,4 +324,48 @@ export function mirrorHandGesture(raw,{sockets={},catalog=standardHandCatalog}={
     phases:g.phases.map(f=>({at:f.at,hands:Object.fromEntries(g.hands.map(s=>[opposite(s),{
       pose:mirroredPose(f.hands[s].pose),target:mirroredTarget(f.hands[s].target),
     }]))}))})
+}
+
+// Pure mapping from the host clock to existing sequence/layer samplers.
+// Scrubbing, looping and marker dispatch remain responsibilities of the host.
+export function createHandPerformance(bones, clips, catalog, config, options = {}) {
+  if (!exact(config, ['tracks','speed','amplitude']) || !Array.isArray(config.tracks) ||
+      !config.tracks.length || config.tracks.length > 16) throw new TypeError('Invalid hand performance')
+  const { speed = 1, amplitude = 1 } = config
+  if (!Number.isFinite(speed) || speed < .1 || speed > 4 || !fraction(amplitude))
+    throw new RangeError('Invalid speed or amplitude')
+  const markers = []
+  const tracks = config.tracks.map(track => {
+    if (!exact(track, ['id','priority','segments','offset','amplitude','fadeIn','fadeOut']))
+      throw new TypeError('Invalid hand track')
+    const { id, priority, offset = 0, amplitude = 1, fadeIn = 0, fadeOut = 0 } = track
+    const { duration, gesture } = composeHandGestures(catalog, track.segments)
+    if (![offset,fadeIn,fadeOut].every(t => Number.isFinite(t) && t >= 0 && t <= 60) ||
+        !fraction(amplitude) || fadeIn + fadeOut > duration)
+      throw new RangeError('Invalid hand envelope')
+    for (const [name,phase] of Object.entries(gesture.markers))
+      markers.push(Object.freeze({ track:id, name, time:(offset + phase * duration) / speed }))
+    return { id, priority, offset, amplitude, fadeIn, fadeOut, duration, gesture }
+  })
+  const apply = createHandGestureLayers(bones, clips, catalog,
+    tracks.map(({id,priority,gesture}) => ({id,priority,gesture})), options)
+  const duration = Math.max(...tracks.map(t => t.offset + t.duration)) / speed
+  const phases = Object.create(null), gains = Object.create(null)
+  function sample(time, { occupied = [], cancelAt = null, release = .18 } = {}) {
+    if (!Number.isFinite(time) || time < 0 || !Number.isFinite(release) || release <= 0 ||
+        (cancelAt !== null && (!Number.isFinite(cancelAt) || cancelAt < 0)))
+      throw new RangeError('Invalid hand playback time')
+    const frozen = cancelAt !== null && time >= cancelAt
+    const elapsed = (frozen ? cancelAt : time) * speed
+    const gain = amplitude * (frozen ? 1 - MathUtils.smoothstep(time - cancelAt, 0, release) : 1)
+    for (const t of tracks) {
+      const local = elapsed - t.offset
+      phases[t.id] = MathUtils.clamp(local / t.duration, 0, 1)
+      const enter = t.fadeIn ? MathUtils.smoothstep(local,0,t.fadeIn) : 1
+      const exit = t.fadeOut ? MathUtils.smoothstep(t.duration-local,0,t.fadeOut) : 1
+      gains[t.id] = local < 0 || local > t.duration ? 0 : t.amplitude * enter * exit
+    }
+    return apply(0, { phases, gains, gain, occupied })
+  }
+  return Object.freeze({ duration, markers:Object.freeze(markers.sort((a,b) => a.time-b.time)), sample })
 }

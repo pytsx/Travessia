@@ -17,6 +17,34 @@ Abra `dist/studio.html` depois de `npm run build`. O Studio inicia com um plano 
 
 Em **Cenas dos jogos**, selecione o capítulo da Divina Comédia. Edite o catálogo da cena pelo mapa ou pelo inspetor. **Abrir jogo 3D** abre o jogo embutido e **Jogar capítulo** inicia o capítulo selecionado para teste. Depois de editar, **Aplicar alterações** recarrega a prévia na nova revisão. Use **Salvar projeto** para guardar as alterações dos oito capítulos e **Exportar jogo** para gerar o HTML offline com o menu de campanha, os confrontos e a progressão. O painel também abre e exporta cenas do Titanic. A URL `studio.html?view=scenes` abre essa aba diretamente.
 
+## Gestos
+
+Em **Gestos** ou `studio.html?view=hands`, selecione o corpo, o gesto e
+um próximo gesto com a mesma máscara. Os sufixos E e D identificam os
+lados. Duração e transição usam segundos antes do fator de velocidade.
+A camada opcional tem prioridade superior à base, início fracionário
+e máscara integral ou restrita a uma junta. Para estudar uma composição,
+experimente **Entrelaçar dedos** com **Elevar indicadores entrelaçados**
+como camada a partir de 0,5. Revise o contato sempre que mudar uma camada.
+
+**Guardar como A** fixa a configuração atual. Faça alterações em B e
+alterne entre elas no mesmo instante normalizado. Arraste a linha do tempo
+ou clique em um marcador. As duas câmeras usam o mesmo tempo e a pose
+de repouso nativa. A inclinação opcional de 1P enquadra os dedos mantendo
+o FOV nativo e só existe na prévia. O ângulo e o detalhe mudam apenas 3P.
+Gestos de dedos recebem apoio de punho explícito para ficarem visíveis.
+**Cancelar** devolve a pose ao mixer. Sair da aba libera os recursos WebGL.
+
+**Salvar JSON** grava a versão do catálogo, a edição e a configuração
+`performance` para `createHandPerformance`. **Abrir JSON** revalida o
+campo `editor` e recompõe a configuração localmente. A referência A, a
+câmera e a fase não fazem parte do arquivo. A aba não edita os mundos, os
+jogos ou seus saves. Veja os exemplos e limites em
+[HAND-POSES.md](../engine/HAND-POSES.md).
+
+Após os builds de teste dos jogos e do Studio, rode
+`node tools/studio-hands-browser.mjs` com `CHROME_BIN` configurado.
+
 ## Piloto de corpos dinâmicos (limites e autoridade)
 
 - O documento v1 continua compatível: bloco sem `dynamic` é fixo; `dynamic: true` habilita um corpo de translação livre, mas com rotação bloqueada no yaw editado. Não é um piloto de tombamento, malhas convexas arbitrárias, juntas, veículos nem uma migração da física dos jogos. Esfera dinâmica continua sendo definida pelo tipo `ball`.
@@ -79,3 +107,7 @@ Primeira rodada compartilhando CPU com outros testes, p95 / máximo em ms antes 
 `node --import ./tools/test-physics.mjs --test tests/studio-movement.test.mjs` mede a corrida e a esquiva nativas, limites e contato com NPC sólido. Compile os jogos de teste e o Studio com `node tools/build.mjs --test` e `node tools/build-studio.mjs --test`; `node tools/studio-movement-browser.mjs` (CHROME_BIN se necessário) usa o menu real, teclas Chrome confiáveis, Shift, quatro esquivas, desfoque e retorno à edição, verificando que o documento autorado permanece idêntico. Os NPCs atuais do laboratório são manequins com poses/ações selecionáveis: este perfil não declara IA, feitiços ou vinhetas específicas de um jogo.
 
 - No Play do laboratório, **E** executa a interação contextual apresentada (empurrar bloco/esfera dinâmica sólida apoiada). A engine verifica alvo, alcance, cone, linha de visão e confirmação única no tick; o impulso usa o Rapier existente. No editor, E continua a girar o gizmo. Nenhuma transformação simulada é gravada no documento. Esta entrega não inclui agarrar objetos nem portas articuladas.
+
+### Ambiente externo (piloto #140)
+
+Abra **Ambiente e iluminação** no Laboratório. O perfil **Exterior natural** substitui a grade pela superfície com material iluminado, céu nativo, luz solar e atmosfera da engine. Configure clima, hora inicial, cor do solo e HDR opcional. O relógio climático avança apenas com a simulação; edição/reinício recuperam a configuração inicial. O material do solo usa a mesma geometria autorada/colisão; não adiciona textura de biome, chuva física, áudio climático ou água. Documentos v1 antigos sem ambiente continuam com grade. Autoria, histórico, JSON, reabertura e HTML local usam o mesmo perfil. Consulte [matriz de paridade](PARITY.md).

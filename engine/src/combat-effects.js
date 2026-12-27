@@ -3,15 +3,18 @@ const id = v => typeof v === 'string' && /^[a-z][a-z0-9-]*$/.test(v)
 const number = v => Number.isFinite(v) && v >= 0
 const record = v => v && Object.getPrototypeOf(v) === Object.prototype
 const assert = (ok, path) => { if (!ok) throw new TypeError('Invalid combat effect: ' + path) }
-const value = v => number(v) || (record(v) && Object.keys(v).length === 1 && id(v.param))
-const resolve = (v, params) => {
+const parameter = v => record(v) && Object.keys(v).length === 1 && id(v.param)
+const value = v => number(v) || parameter(v)
+const signedValue = v => Number.isFinite(v) || parameter(v)
+const resolve = (v, params, valid = number) => {
   const result = record(v) ? (Object.hasOwn(params, v.param) ? params[v.param] : undefined) : v
-  assert(number(result), 'numeric parameter')
+  assert(valid(result), 'numeric parameter')
   return result
 }
 const fields = {
   damage: ['amount', 'channel'], heal: ['amount'], status: ['status', 'amount', 'merge'],
   clear: ['status'], impulse: ['distance', 'duration', 'maxSpeed'], resource: ['resource', 'amount'], impact: ['profile'],
+  'physical-impulse': ['x','z','maxMagnitude'],
 }
 // A compact authored contact policy, not a second integration of physics.
 // Mass/resistance describe a kinematic actor's response; the existing host
@@ -71,6 +74,10 @@ export function validateCombatEffects(spec) {
       if (c.op === 'status') assert(['set','max'].includes(c.merge), name + '.merge')
       if (c.op === 'resource') assert(spec.resources.includes(c.resource), name + '.resource')
       if (c.op === 'impulse') assert(value(c.distance) && value(c.duration) && number(c.maxSpeed) && c.maxSpeed>0, name + '.impulse')
+      // A native dynamic body's impulse is momentum, not a kinematic
+      // displacement. The host rigid solver remains the authority.
+      if (c.op === 'physical-impulse') assert(signedValue(c.x) && signedValue(c.z) &&
+        number(c.maxMagnitude) && c.maxMagnitude>0 && c.maxMagnitude<=1000, name+'.physical-impulse')
     }
   }
   for (const [name, c] of Object.entries(spec.combinations)) {
@@ -85,14 +92,17 @@ export function changeHealth(target, amount, healing = false) {
   target.hp = healing ? Math.min(target.max, before + amount) : Math.max(0, before - amount)
   return healing ? target.hp - before : before - target.hp
 }
-export function combatEffects(definition, {statuses, resources, damage, impulse, impactBody, tags = () => [], event = () => {}}) {
+export function combatEffects(definition, {statuses = {}, resources = {}, damage, impulse, impactBody, physicalImpulse, tags = () => [], event = () => {}, onContact = () => {}}) {
   const spec = validateCombatEffects(structuredClone(definition))
   let serial = 0
   const registered = (table, names) => names.every(name => Object.hasOwn(table, name) &&
     typeof table[name].get === 'function' && typeof table[name].set === 'function')
+  const uses = op => Object.values(spec.actions).some(a=>a.commands.some(c=>c.op===op))
   assert(registered(statuses, spec.statuses) && registered(resources, spec.resources) &&
-    typeof damage === 'function' && typeof impulse === 'function' && typeof tags === 'function' && typeof event === 'function', 'host ports')
-  assert(!Object.values(spec.actions).some(a=>a.commands.some(c=>c.op==='impact')) || typeof impactBody==='function','impact body port')
+    (!uses('damage') || typeof damage === 'function') && (!(uses('impulse') || uses('impact')) || typeof impulse === 'function') &&
+    (!uses('physical-impulse') || typeof physicalImpulse === 'function') &&
+    typeof tags === 'function' && typeof event === 'function' && typeof onContact === 'function', 'host ports')
+  assert(!uses('impact') || typeof impactBody==='function','impact body port')
   function status(target, name, now) {
     assert(spec.statuses.includes(name) && number(now), 'status lookup')
     return statuses[name].get(target, now) > 0
@@ -125,6 +135,11 @@ export function combatEffects(definition, {statuses, resources, damage, impulse,
           const resolved = {...c}
           if ('amount' in c) resolved.amount = resolve(c.amount, params)
           if (c.op === 'impact') resolved.response = resolveImpactImpulse(spec.impactProfiles[c.profile], impactBody(target,now,context), context.direction)
+          if (c.op === 'physical-impulse') {
+            resolved.x = resolve(c.x,params,Number.isFinite)
+            resolved.z = resolve(c.z,params,Number.isFinite)
+            assert(Math.hypot(resolved.x,resolved.z)<=c.maxMagnitude+1e-9,'physical impulse magnitude')
+          }
           if (c.op === 'impulse') {
             resolved.distance = resolve(c.distance, params)
             resolved.duration = resolve(c.duration, params)
@@ -133,11 +148,15 @@ export function combatEffects(definition, {statuses, resources, damage, impulse,
           return resolved
         })
         hit.add(target)
+        // One immutable semantic contact envelope per accepted target,
+        // independent of the number of effect commands. Ports can present
+        // it synchronously at the existing authored point; no second clock.
+        const contact=Object.freeze({type:'contact',action:name,actionId,target,source,time:now})
         let acceptedDamage = false
         for (const c of commands) {
           if (c.op === 'damage') {
             const before = target.hp
-            damage(target, c.amount, c.channel, context, source)
+            damage(target, c.amount, c.channel, context, source, contact)
             acceptedDamage ||= Number.isFinite(before) && Number.isFinite(target.hp) && target.hp < before
           }
           else if (c.op === 'heal') changeHealth(target, c.amount, true)
@@ -147,17 +166,24 @@ export function combatEffects(definition, {statuses, resources, damage, impulse,
           } else if (c.op === 'clear') statuses[c.status].set(target, 0, now)
           else if (c.op === 'resource') resources[c.resource].set(target, c.amount, now)
           else if (c.op === 'impulse') impulse(target, source, c.distance, c.duration, context)
+          else if (c.op === 'physical-impulse') {
+            if(physicalImpulse(target,c.x,c.z,context,contact)!==true){
+              event({type:'resisted', action:name, actionId, command:c.op, target, source, time:now, contact})
+              continue
+            }
+          }
           else if (c.op === 'impact') {
             // Damage remains authoritative for immunity/ward/death. Being
             // anchored or guarded resists recoil, not the existing damage.
             if (!acceptedDamage || !(target.hp > 0) || !c.response) {
-              event({type:'resisted', action:name, actionId, command:'impact', target, source, time:now})
+              event({type:'resisted', action:name, actionId, command:'impact', target, source, time:now, contact})
               continue
             }
             impulse(target, source, c.response.distance, c.response.duration, {...context, impactDirection:c.response.direction})
           }
-          event({type:'effect', action:name, actionId, command:c.op, target, source, time:now, detail:c})
+          event({type:'effect', action:name, actionId, command:c.op, target, source, time:now, detail:c, contact})
         }
+        onContact(contact,context)
         return true
       },
     }
