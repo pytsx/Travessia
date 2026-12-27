@@ -106,6 +106,10 @@ export function cutoutProbe() {
   box.position.set(.60,0,-2.92);scene.add(box)
   const leaf=new T.Mesh(new T.PlaneGeometry(1.6,1.4),cutout)
   leaf.position.set(-.55,0,-2.5);scene.add(leaf)
+  // Native relief on the opaque half provides an actual local AO contact
+  // whose shading is reduced on the authored cutout, not on the relief.
+  const leafRelief=new T.Mesh(new T.BoxGeometry(.30,.46,.16),new T.MeshBasicMaterial({color:0x536674}))
+  leafRelief.position.set(-.96,0,-2.42);scene.add(leafRelief)
   // Real normally blended and additive elements over part of the leaf;
   // neither may be marked or perturb RGB when the metadata is enabled.
   const glass=new T.Mesh(new T.PlaneGeometry(.30,.55),new T.MeshBasicMaterial({color:0xad4433,transparent:true,opacity:.35,depthWrite:false}))
@@ -162,7 +166,7 @@ export function cutoutProbe() {
   for(let i=3;i<restored.world.length;i+=4)if(restored.world[i]<0)restoredMarked++
   const error=ctx.getError()
   detach();d.dispose()
-  for(const o of [wall,box,leaf,glass,glow,hand]){o.geometry.dispose();if(o.material!==cutout)o.material.dispose()}
+  for(const o of [wall,box,leaf,leafRelief,glass,glow,hand]){o.geometry.dispose();if(o.material!==cutout)o.material.dispose()}
   cutout.dispose();texture.dispose()
   return {rgbDelta,aoDelta,rawMin,marked,positiveWorld,overlayMarked,overlayPixels,improved,ordinaryHistoryDelta,externalMin,resizedMarked,restoredMarked,size,error}
 }

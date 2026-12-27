@@ -40,3 +40,13 @@ Validation:
 
 Software-rendered diagnostics establish image/pipeline behavior, not FPS on
 the user's hardware.
+
+Native production-candidate evidence (same 1100×680 scene, seed and optical
+state): canopy luminance high-pass RMS 3.536 → 2.760 (−21.9%); selected near-ground
+ROI 100% RGB-identical; trunk/contact ROI 97.09% RGB-identical, maximum changed
+channel 2/255. Raw AO texture statistics were exactly unchanged (min 0.5200,
+mean 0.9427 in the comparison ROI), and each HDR frame retained 73 draw calls
+and 136,338 triangles. The native mixed-material test observed zero HDR RGB
+or raw AO delta, all 1,312 overlay pixels free of confidence metadata, 844
+cutout pixels positively affected by the resolve, unchanged ordinary history
+pixels, and zero GL errors after resize, external render and HDR toggle.

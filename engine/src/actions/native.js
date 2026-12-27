@@ -189,6 +189,10 @@ export function nativeActions({ model = 'man', effects = {}, cues = [], ports = 
         slot.release()
         throw e
       }
+      // A reserved opposite hand also prevents trunk compensation in the body solver.
+      // Only anatomical sides belong in the native gesture and body APIs.
+      const sides = (lane) => lane === 'l' || lane === 'r'
+      const held = meta.occupied.filter(sides)
       const handles = new Map(),
         expressions = new Map(),
         voices = new Map()
@@ -225,8 +229,9 @@ export function nativeActions({ model = 'man', effects = {}, cues = [], ports = 
         },
         sample({ tick, dt: delta, fade, cancelled, tail }) {
           const elapsed = seconds(tick)
-          const occupied = slot.occupied?.() ?? []
-          if (occupied.some((l) => meta.lanes.includes(l))) return false
+          const current = slot.occupied?.()
+          if (current?.some((l) => meta.lanes.includes(l))) return false
+          const occupied = current?.length ? [...new Set([...held, ...current.filter(sides)])] : held
           if (posture)
             slot.pose(delta, slot.body, posture, elapsed, { fade, occupied, resolve: slot.resolve })
           else slot.base?.(delta, slot.body)
