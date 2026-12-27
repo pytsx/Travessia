@@ -1,3 +1,5 @@
+import {terrainDocumentBounds} from './terrain-profile.js'
+const profileOperationBounds=doc=>{const p=terrainDocumentBounds(doc).playable;return {minX:-p,maxX:p,minZ:-p,maxZ:p}}
 // Studio owns the allowed harmless actions and authoring policy. V1 operations
 // use the current bounded authored world and actual host authority.
 import {defineInteractionActions,validateAuthoredOperations} from '@travessia/engine'
@@ -15,7 +17,7 @@ export function entityOperationActions(doc,entity){
   if((entity.kind==='block'||entity.kind==='target')&&entity.dynamic!==true)return ['checkpoint-switch']
   return []
 }
-export const operationConfig=doc=>({actions:studioOperationActions,entities:doc.entities.map(e=>e.id),bounds:doc.worldSize===256?{minX:-128,maxX:128,minZ:-128,maxZ:128}:operationBounds})
+export const operationConfig=doc=>({actions:studioOperationActions,entities:doc.entities.filter(e=>doc.terrainProfile===undefined||Math.abs(e.x)<=terrainDocumentBounds(doc).playable&&Math.abs(e.z)<=terrainDocumentBounds(doc).playable).map(e=>e.id),bounds:doc.terrainProfile===undefined?(doc.worldSize===256?{minX:-128,maxX:128,minZ:-128,maxZ:128}:operationBounds):profileOperationBounds(doc)})
 export function validateStudioOperations(doc,recipe=doc.operations){
   if(recipe===undefined)return undefined
   if(!supportsOperations(doc))throw Error('Dimensão de mundo inválida para operações autoradas.')

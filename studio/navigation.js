@@ -8,7 +8,7 @@ const bounded = (n,min,max) => Number.isFinite(n)&&n>=min&&n<=max
 const fields = (value,allowed) => value && typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(k=>allowed.includes(k))
 const point = (value,extent) => fields(value,['x','z'])&&bounded(value.x,-extent+1,extent-1)&&bounded(value.z,-extent+1,extent-1)
 export function validateNavigationProbe(value,extent=32){
-  if(!(bounded(extent,8,32)||extent===128)||!fields(value,['version','start','end','observer'])||value.version!==1||
+  if(!(bounded(extent,8,56)||extent===128)||!fields(value,['version','start','end','observer'])||value.version!==1||
      !point(value.start,extent)||!point(value.end,extent)||
      !fields(value.observer,['yaw','range','halfAngle','memory'])||
      !bounded(value.observer.yaw,-Math.PI,Math.PI)||!bounded(value.observer.range,1,32)||

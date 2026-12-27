@@ -23,7 +23,8 @@ import { transformTestGeometry } from './transform-test.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { instantiateModel } from '@travessia/engine/assets'
 import {createTerrainPortGroup} from '@travessia/engine/rigid-bodies'
-import { extent, isSectorWorld, worldExtent, actorSpec, studioSpec } from './world.js'
+import {terrainEntityLimit} from "./terrain-profile.js"
+import { extent, isSectorWorld, worldExtent, physicalTerrainExtent, actorSpec, studioSpec } from './world.js'
 import { characterController } from '@travessia/engine/character-controller'
 import { createOutdoorEnvironment, environmentValues } from './environment.js'
 
@@ -99,7 +100,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     }),
   )
   const labMaterial=terrain.material
-  let sectorPhysics, residentTerrain, terrainPorts, activeExtent=extent
+  let sectorPhysics, residentTerrain, terrainPorts, activeExtent=extent,activeDoc
   function disposeSectors(){residentTerrain?.dispose();terrainPorts?.dispose();sectorPhysics?.dispose();residentTerrain=sectorPhysics=terrainPorts=undefined}
   let outdoor, environmentKey, climateState, terrainTextures, terrainTexturePending, climate, basin, water, ripples
   function disposeWater(){water?.dispose();water=undefined;ripples?.dispose();ripples=undefined}
@@ -216,7 +217,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   })
   gizmo.addEventListener('objectChange', () => {
     if (!drag) return
-    drag.next = projectTransform(drag.entity, drag.mode, drag.start, snapshot(), snapping,activeExtent-4)
+    drag.next = projectTransform(drag.entity, drag.mode, drag.start, snapshot(), snapping,terrainEntityLimit(activeDoc,drag.entity))
     if (drag.next) onTransform.preview?.(drag.next)
   })
   gizmo.addEventListener('mouseUp', () => {
@@ -478,7 +479,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       gizmo.detach()
       entities = new Map(doc.entities.map(e => [e.id,e]))
       worldField = field
-      disposeSectors();activeExtent=worldExtent(doc);terrain.visible=!isSectorWorld(doc);orbit.maxDistance=activeExtent===128?120:60
+      disposeSectors();activeDoc=doc;activeExtent=worldExtent(doc);const renderExtent=physicalTerrainExtent(doc);terrain.visible=!isSectorWorld(doc);orbit.maxDistance=doc.terrainProfile===undefined?(activeExtent===128?120:60):Math.max(60,renderExtent*.94)
       climate=clock;basin=authoredWater;disposeWater()
       const values=environmentValues(doc), key=JSON.stringify(values)
       if(key!==environmentKey){
@@ -506,7 +507,7 @@ export function viewport(canvas, assets, onTransform = {}) {
           maskAt:(x,z,normalY,sample)=>{sample[0]=clamp((.977-normalY)*3.5,0,1);sample[1]=1;sample[2]=.96+.04*Math.cos(z*.41+x*.38)}})
         geo=new T.BufferGeometry()
       }else if(outdoor&&values.surface!=='plain'){
-        geo=finishSteps(terrainSurfaceSteps({field,extent,uvScale:values.surfaceScale,
+        geo=finishSteps(terrainSurfaceSteps({field,extent:renderExtent,uvScale:values.surfaceScale,
           // Neutral slope blend. Game path, river bank and biome policy stay
           // outside the engine; this Lab uses just the authored field.
           maskAt:(x,z,normalY,sample)=>{
@@ -516,7 +517,7 @@ export function viewport(canvas, assets, onTransform = {}) {
           },
         }))
       }else{
-        geo=new T.PlaneGeometry(extent*2,extent*2,field.resolution,field.resolution)
+        geo=new T.PlaneGeometry(renderExtent*2,renderExtent*2,field.resolution,field.resolution)
         geo.rotateX(-Math.PI/2)
         const positions=geo.attributes.position
         for(let i=0;i<positions.count;i++)positions.setY(i,field.height(positions.getX(i),positions.getZ(i)))
