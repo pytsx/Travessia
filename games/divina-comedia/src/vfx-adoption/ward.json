@@ -1,0 +1,523 @@
+{
+  "format": "travessia.vfx-set",
+  "version": 1,
+  "recipes": {
+    "charge": {
+      "version": 2,
+      "id": "current",
+      "seed": 741,
+      "components": [
+        {
+          "id": "glow",
+          "type": "core",
+          "socket": "r",
+          "color": "#c281ff",
+          "size": 0.092,
+          "opacity": 0.66,
+          "duration": 3,
+          "bind": [
+            {
+              "field": "opacity",
+              "input": "gain",
+              "curve": [
+                0,
+                1
+              ],
+              "ease": "smooth"
+            },
+            {
+              "field": "size",
+              "input": "charge",
+              "curve": [
+                0.608,
+                1
+              ],
+              "ease": "smooth"
+            }
+          ],
+          "power": 0.04
+        },
+        {
+          "id": "seed",
+          "type": "core",
+          "socket": "r",
+          "color": "#edfaff",
+          "size": 0.024,
+          "opacity": 0.9,
+          "duration": 3,
+          "bind": [
+            {
+              "field": "opacity",
+              "input": "gain",
+              "curve": [
+                0,
+                1
+              ],
+              "ease": "smooth"
+            },
+            {
+              "field": "size",
+              "input": "charge",
+              "curve": [
+                0.608,
+                1
+              ],
+              "ease": "smooth"
+            }
+          ]
+        },
+        {
+          "id": "corona",
+          "type": "filament",
+          "socket": "r",
+          "to": "crown",
+          "color": "#c281ff",
+          "size": 0.006,
+          "steps": 18,
+          "duration": 3,
+          "strands": 3,
+          "bend": 0.052,
+          "frequency": 1.44,
+          "spin": 6,
+          "noise": 0,
+          "bind": [
+            {
+              "field": "opacity",
+              "input": "gain",
+              "curve": [
+                0,
+                1
+              ],
+              "ease": "smooth"
+            },
+            {
+              "field": "size",
+              "input": "charge",
+              "curve": [
+                0.608,
+                1
+              ],
+              "ease": "smooth"
+            }
+          ]
+        },
+        {
+          "id": "fork",
+          "type": "filament",
+          "socket": "r",
+          "to": "l",
+          "color": "#aabfff",
+          "size": 0.004,
+          "steps": 18,
+          "duration": 3,
+          "strands": 2,
+          "frequency": 2,
+          "spin": 22,
+          "noise": 0.056,
+          "opacity": 0,
+          "bind": [
+            {
+              "field": "opacity",
+              "input": "gain",
+              "curve": [
+                0,
+                1
+              ],
+              "ease": "smooth"
+            }
+          ]
+        }
+      ],
+      "channels": {
+        "charge": {
+          "min": 0,
+          "max": 1,
+          "default": 1
+        },
+        "gain": {
+          "min": 0,
+          "max": 1,
+          "default": 1
+        },
+        "phase": {
+          "min": 0,
+          "max": 1,
+          "default": 1
+        },
+        "level": {
+          "min": 1,
+          "max": 1.9,
+          "default": 1
+        },
+        "heavy": {
+          "min": 0,
+          "max": 1,
+          "default": 1
+        }
+      },
+      "anchors": [
+        {
+          "id": "crown",
+          "from": "r",
+          "offset": [
+            0,
+            0.069,
+            0
+          ]
+        }
+      ]
+    },
+    "shield": {
+      "version": 2,
+      "id": "veil",
+      "seed": 741,
+      "components": [
+        {
+          "type": "ring",
+          "id": "shell0",
+          "position": [
+            0,
+            -0.57,
+            0
+          ],
+          "direction": [
+            0,
+            1,
+            0
+          ],
+          "size": 1.42,
+          "duration": 5,
+          "width": 0.036,
+          "opacity": 0.62,
+          "color": "#c281ff"
+        },
+        {
+          "type": "ring",
+          "id": "shell1",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            1,
+            0
+          ],
+          "size": 1.42,
+          "duration": 5,
+          "width": 0.036,
+          "opacity": 0.62,
+          "color": "#c281ff"
+        },
+        {
+          "type": "ring",
+          "id": "shell2",
+          "position": [
+            0,
+            0.57,
+            0
+          ],
+          "direction": [
+            0,
+            1,
+            0
+          ],
+          "size": 1.42,
+          "duration": 5,
+          "width": 0.036,
+          "opacity": 0.62,
+          "color": "#c281ff"
+        },
+        {
+          "type": "sphere",
+          "id": "dome",
+          "size": 1.5,
+          "color": "#8c7cff",
+          "duration": 5,
+          "opacity": 0.125,
+          "fadeIn": 0.3
+        },
+        {
+          "type": "particles",
+          "id": "curtain",
+          "shape": "ring",
+          "radius": 1.4,
+          "rate": 54,
+          "speed": 1.4,
+          "life": 1.25,
+          "spread": 0.13,
+          "position": [
+            0,
+            -1,
+            0
+          ],
+          "duration": 5,
+          "stretch": 0.11,
+          "size": 0.02,
+          "color": "#b596ff"
+        }
+      ],
+      "channels": {
+        "charge": {
+          "min": 0,
+          "max": 1,
+          "default": 1
+        },
+        "gain": {
+          "min": 0,
+          "max": 1,
+          "default": 1
+        },
+        "phase": {
+          "min": 0,
+          "max": 1,
+          "default": 1
+        },
+        "level": {
+          "min": 1,
+          "max": 1.9,
+          "default": 1
+        },
+        "heavy": {
+          "min": 0,
+          "max": 1,
+          "default": 1
+        }
+      }
+    },
+    "burst": {
+      "version": 2,
+      "id": "release",
+      "seed": 741,
+      "components": [
+        {
+          "id": "sparks",
+          "type": "sparks",
+          "burst": 46,
+          "life": 0.57,
+          "gravity": -9,
+          "speed": 4.3,
+          "spread": 1.78,
+          "size": 0.022,
+          "stretch": 0.026,
+          "color": "#c281ff",
+          "duration": 0.05
+        },
+        {
+          "id": "flash",
+          "type": "core",
+          "color": "#c281ff",
+          "size": 1.48,
+          "opacity": 0.68,
+          "duration": 0.29,
+          "sizeCurve": [
+            1,
+            0.01
+          ],
+          "opacityCurve": [
+            1,
+            0
+          ],
+          "power": 15
+        }
+      ],
+      "channels": {
+        "charge": {
+          "min": 0,
+          "max": 1,
+          "default": 1
+        },
+        "gain": {
+          "min": 0,
+          "max": 1,
+          "default": 1
+        },
+        "phase": {
+          "min": 0,
+          "max": 1,
+          "default": 1
+        },
+        "level": {
+          "min": 1,
+          "max": 1.9,
+          "default": 1
+        },
+        "heavy": {
+          "min": 0,
+          "max": 1,
+          "default": 1
+        }
+      }
+    },
+    "impact": {
+      "version": 2,
+      "id": "impact",
+      "seed": 741,
+      "components": [
+        {
+          "id": "flash",
+          "type": "core",
+          "color": "#c281ff",
+          "size": 1.48,
+          "opacity": 0.89,
+          "duration": 0.29,
+          "sizeCurve": [
+            1,
+            0.01
+          ],
+          "opacityCurve": [
+            1,
+            0
+          ],
+          "power": 19
+        },
+        {
+          "id": "core",
+          "type": "core",
+          "color": "#fff0c2",
+          "size": 0.51,
+          "opacity": 1,
+          "duration": 0.29,
+          "sizeCurve": [
+            1,
+            0.01
+          ],
+          "opacityCurve": [
+            1,
+            0
+          ]
+        },
+        {
+          "type": "wave",
+          "id": "shock",
+          "size": 1.21,
+          "width": 0.064,
+          "color": "#c281ff",
+          "direction": [
+            0,
+            0,
+            1
+          ],
+          "duration": 0.29,
+          "sizeCurve": [
+            0.12,
+            0.73,
+            1
+          ],
+          "opacityCurve": [
+            1,
+            0
+          ]
+        },
+        {
+          "type": "sparks",
+          "id": "debris",
+          "burst": 60,
+          "speed": 4.7,
+          "life": 0.61,
+          "gravity": -9,
+          "spread": 1.79,
+          "color": "#c281ff",
+          "stretch": 0.029,
+          "size": 0.024,
+          "duration": 0.05
+        },
+        {
+          "type": "fragments",
+          "id": "chips",
+          "burst": 22,
+          "life": 0.63,
+          "speed": 5,
+          "spread": 1.75,
+          "aspect": 3,
+          "gravity": -9,
+          "gradient": [
+            "#fff0c2",
+            "#c281ff"
+          ],
+          "size": 0.029,
+          "duration": 0.05
+        },
+        {
+          "type": "smoke",
+          "id": "plume",
+          "size": 0.82,
+          "rate": 32,
+          "color": "#63535e",
+          "duration": 0.28,
+          "turbulence": 0.14,
+          "fadeOut": 0.24,
+          "life": 0.68
+        },
+        {
+          "type": "wave",
+          "id": "front",
+          "size": 1.9,
+          "width": 0.09,
+          "surface": 0.075,
+          "color": "#c281ff",
+          "duration": 0.44,
+          "opacity": 0.82
+        },
+        {
+          "type": "particles",
+          "id": "fountain",
+          "shape": "disc",
+          "radius": 0.32,
+          "rate": 92,
+          "life": 0.51,
+          "gravity": -8,
+          "speed": 4.1,
+          "spread": 0.68,
+          "stretch": 0.062,
+          "gradient": [
+            "#fff0c2",
+            "#c281ff",
+            "#d93104"
+          ],
+          "size": 0.046,
+          "duration": 0.24
+        },
+        {
+          "type": "decal",
+          "id": "scorch",
+          "socket": "ground",
+          "color": "#311414",
+          "blend": "alpha",
+          "size": 0.72,
+          "duration": 0.95,
+          "opacity": 0.48,
+          "fadeOut": 0.56
+        }
+      ],
+      "channels": {
+        "charge": {
+          "min": 0,
+          "max": 1,
+          "default": 1
+        },
+        "gain": {
+          "min": 0,
+          "max": 1,
+          "default": 1
+        },
+        "phase": {
+          "min": 0,
+          "max": 1,
+          "default": 1
+        },
+        "level": {
+          "min": 1,
+          "max": 1.9,
+          "default": 1
+        },
+        "heavy": {
+          "min": 0,
+          "max": 1,
+          "default": 1
+        }
+      }
+    }
+  }
+}

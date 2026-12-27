@@ -1,4 +1,5 @@
 import { alloy } from '@travessia/engine/graphics'
+import {createVfxHalo} from '@travessia/engine/vfx'
 import { waveTexture, volume, canvas, group, dynamic, instance } from '@travessia/engine/graphics'
 export { canvas, group, dispose } from '@travessia/engine/graphics'
 import { plants } from './flora.js'
@@ -140,19 +141,7 @@ export class Art {
     return o
   }
   glow(p, color, x, y, z, size, opacity = 0.7) {
-    const m = new T.SpriteMaterial({
-      map: this.tex.light,
-      color,
-      blending: T.AdditiveBlending,
-      depthWrite: false,
-      opacity,
-      transparent: true,
-    })
-    const o = new T.Sprite(m)
-    p.add(o)
-    o.position.set(x, y, z)
-    o.scale.set(size, size, 1)
-    return o
+    return createVfxHalo(p,{texture:this.tex.light,color,position:{x,y,z},size,opacity})
   }
   panel(p, points, c) {
     const geo = new T.BufferGeometry()

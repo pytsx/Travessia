@@ -1,0 +1,29 @@
+{
+  "version": 2,
+  "id": "accepted-mounted-contact",
+  "seed": 391,
+  "components": [
+    {
+      "id": "embers",
+      "type": "sparks",
+      "shape": "point",
+      "burst": 10,
+      "rate": 0,
+      "limit": 10,
+      "duration": 0.48,
+      "life": 0.48,
+      "speed": 3.6,
+      "spread": 1.45,
+      "gravity": -9,
+      "size": 0.022,
+      "stretch": 0.026,
+      "color": "#ff6222",
+      "opacity": 0.92,
+      "opacityCurve": [
+        1,
+        0.7,
+        0
+      ]
+    }
+  ]
+}

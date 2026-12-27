@@ -58,6 +58,10 @@ export function vfxGeometry(scene, capacity, stats) {
     return m
   }
   return {
+    prepare(components){
+      for(const c of components)if(['shard','fragments','decal','sprite'].includes(c.op))batch(c.op==='fragments'?'shard':c.op,c.blend).visible=false
+      return groups.size
+    },
     begin() {
       stats.instances = 0
       for (const m of groups.values()) m.count = 0

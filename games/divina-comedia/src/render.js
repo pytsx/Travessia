@@ -98,7 +98,7 @@ export class View {
     this.cast = new Cast(scene, art, g)
     this.age = 0
     this.warnings = createAreaMarkerLayer(()=>this.scene)
-    this.magic = magicEffects(scene, this.cast.hero.group, this.settings.quality, this.cast.hero.run.viewmodel)
+    this.magic = magicEffects(scene, this.cast.hero.group, this.settings.quality, this.cast.hero.run.viewmodel,{game:g})
     const jobs = this.cast.preparation()
     jobs.push(() => {
       this.cast.warm(this.display)
@@ -111,7 +111,7 @@ export class View {
     if (data.kind === 'blood' && !this.settings.motion) return
     // Accepted semantic contact selects the existing world-space target.
     // Legacy direct presentation events still use their authored position.
-    this.magic.sparks(this.game.field, data.contact ? {...data,at:data.contact.target} : data)
+    this.magic.sparks(this.game.field, data)
   }
   burst(p) {
     this.magic.burst(p)

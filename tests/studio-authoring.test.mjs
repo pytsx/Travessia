@@ -11,7 +11,8 @@ import {observers,postureRecipe} from '../studio/authoring/behavior.js'
 import {playback} from '../studio/authoring/playback.js'
 import {performanceDraft,playerActions} from '../studio/authoring/performance.js'
 import {addLayer,removeLayer} from '../studio/vfx/layers.js'
-import {compileVfx,vfxOperators,createVfx} from '@travessia/engine/vfx'
+import {compileStudioVfx,studioVfxPalette,studioVfxUnavailable} from '../studio/vfx/capabilities.js'
+import {compileVfx,vfxOperators,vfxCatalog,createVfx} from '@travessia/engine/vfx'
 import {Scene,Vector3,Group} from '@travessia/engine/three'
 import hands from '../engine/examples/hand-sequence.json' with {type:'json'}
 import ember from '../studio/vfx/ember.json' with {type:'json'}
@@ -54,11 +55,23 @@ test('project edits stay atomic across save, reload, undo, and dangling referenc
   edits.redo();assert.deepEqual(edits.document,next)
 })
 test('production factory, v2 palette, seed replay and cleanup',()=>{
+  // Account for every public operator: either it is genuinely playable
+  // through the Studio host, or explicitly resource-blocked (not silently ignored).
+  assert.deepEqual(studioVfxPalette,Object.keys({...vfxCatalog,...vfxOperators}).filter(op=>!(op in studioVfxUnavailable)))
+  assert.deepEqual(Object.keys(studioVfxUnavailable),['textureHalo'])
   for(const op of Object.keys(vfxOperators)){
-    const doc=structuredClone(dust),at=addLayer(doc,op)
-    assert.equal(compileVfx(doc).components[at].op,op)
+    const doc=structuredClone(dust)
+    if(op in studioVfxUnavailable){
+      assert.ok(!studioVfxPalette.includes(op))
+      assert.throws(()=>addLayer(doc,op),/registro de texturas confiável/)
+      assert.deepEqual(doc,dust)
+      continue
+    }
+    assert.ok(studioVfxPalette.includes(op))
+    const at=addLayer(doc,op)
+    assert.equal(compileStudioVfx(doc).components[at].op,op)
     removeLayer(doc,at)
-    assert.equal(compileVfx(doc).components.length,dust.components.length)
+    assert.equal(compileStudioVfx(doc).components.length,dust.components.length)
   }
   const scene=new Scene(),fx=createVfx(scene,{particles:100,effects:4,segments:192,spheres:8})
   function run(doc){
@@ -74,6 +87,21 @@ test('production factory, v2 palette, seed replay and cleanup',()=>{
   assert.deepEqual(a,run(ember))
   fx.dispose()
   assert.equal(scene.children.length,0)
+})
+test('texture-backed recipes stay valid in the engine but cannot enter a Studio project without a registry',()=>{
+  const halo={version:2,id:'halo',components:[{id:'light',type:'textureHalo',texture:'light',size:.5,duration:1}]}
+  assert.equal(compileVfx(halo).components[0].texture,'light')
+  assert.throws(()=>compileStudioVfx(halo),/registro de texturas confiável/)
+  const doc=scene(),edits=history(doc,{load:validate,validate})
+  assert.throws(()=>edits.edit(d=>saveRecipe(d,'vfx','halo',halo)),/registro de texturas confiável/)
+  assert.deepEqual(edits.document,doc)
+  const imported=structuredClone(doc);saveRecipe(imported,'vfx','halo',halo)
+  assert.throws(()=>validate(JSON.parse(JSON.stringify(imported))),/registro de texturas confiável/)
+  for(const recipe of [dust,ember]){
+    const d=structuredClone(doc);saveRecipe(d,'vfx','newfx',recipe);bindRecipe(d,'newfx','floor')
+    assert.deepEqual(validate(JSON.parse(JSON.stringify(d))),d)
+    assert.deepEqual(compileLibrary(d,actorSpec.actions).byKey.get('newfx').plan,compileVfx(recipe))
+  }
 })
 test('real markers authorize one shot, early release costs nothing, tool boost expires',()=>{
   const doc=scene(),config=compileLibrary(doc,actorSpec.actions).performance

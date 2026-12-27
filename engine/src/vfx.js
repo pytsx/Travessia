@@ -5,6 +5,9 @@ export { vfxProperties, vfxOperators } from './vfx-graph.js'
 import { random } from './physics.js'
 import { isVfxRecipe } from './vfx-recipe.js'
 import { vfxBatches } from './vfx-batches.js'
+import {validateVfxTextures} from './vfx-halos.js'
+export {createVfxHalo} from './vfx-halos.js'
+export {createVfxMotes,createVfxFlames} from './vfx-ambient.js'
 export { compileVfx, vfxCatalog } from './vfx-recipe.js'
 
 const vec = () => new Vector3()
@@ -67,18 +70,20 @@ function capacity(n, max) {
 // The host supplies elapsed presentation time and world-space bindings.
 // Nothing here advances an actor, camera, contact, projectile or game clock.
 export function createVfx(scene, {
-  particles = 512, effects = 16, segments = 1024, spheres = 32, instances = 128, light, height, coverage = 32, near = 14, far = 60,
+  particles = 512, effects = 16, segments = 1024, spheres = 32, instances = 128, light, height, coverage = 32, near = 14, far = 60, halos=0, textures={},
 } = {}) {
   capacity(particles, 8192)
   capacity(effects, 128)
   capacity(segments, 16384)
   capacity(spheres, 256)
   capacity(instances, 2048)
+  if(!Number.isInteger(halos)||halos<0||halos>512)throw RangeError('VFX halo budget')
+  textures=validateVfxTextures(textures)
   if (!Number.isFinite(coverage) || coverage <= 0 || coverage > 1000) throw RangeError('VFX coverage')
   if (!Number.isFinite(far) || !Number.isFinite(near) || near <= 0 || far <= near)
     throw RangeError('VFX LOD')
   const stats = {
-    coverage:0, droppedCoverage:0,
+    coverage:0, droppedCoverage:0, halos:0, droppedHalos:0,
     instances:0, droppedInstances:0, lostAnchors:0, clamped:0, duplicates:0,
     particles:0, peakParticles:0, effects:0, emitted:0, lodSkipped:0,
     droppedParticles:0, droppedEffects:0, droppedSegments:0, droppedSpheres:0,
@@ -95,7 +100,7 @@ export function createVfx(scene, {
     particleSlots:pool.length, effectSlots:slots.length, layerSlots:effects * 16,
     vectors:particles * 3 + effects * 49 + 2,
   })
-  const batches = vfxBatches(scene, segments, spheres, stats, instances, height, coverage)
+  const batches = vfxBatches(scene, segments, spheres, stats, instances, height, coverage,halos,textures)
   const point = vec(), tail = vec()
   let serial = 0, frozen = false, disposed = false
   function lodAt(p, eye) {
@@ -133,6 +138,7 @@ export function createVfx(scene, {
     slot.point.copy(position)
     const items = recipe.components
     if(recipe.version===2 && !height && items.some(c=>c.surface!==undefined))throw RangeError('Missing VFX surface')
+    if(recipe.version===2&&items.some(c=>c.texture!==undefined&&(!halos||!Object.hasOwn(textures,c.texture))))throw RangeError('Missing VFX texture/budget')
     const graph = recipe.version === 2 ? graphState(recipe,sockets,values,stats,seed) : null
     for (const c of items) {
       if (graph && c.socket) continue
@@ -286,6 +292,19 @@ export function createVfx(scene, {
   }
   return {
     stats, allocations, play, reset,
+    // Optional explicit scene preparation. Preallocate only resource types
+    // used by these validated plans (deduplicated by operator/blend), before
+    // any gameplay event can trigger Three UUID/geometry allocation. No
+    // effects, particles, random simulation draws or clock are advanced.
+    prepare(recipes){
+      if(disposed||serial!==0||!Array.isArray(recipes)||recipes.length>64||recipes.some(r=>!isVfxRecipe(r)))throw RangeError('VFX prepare before playback')
+      const components=recipes.flatMap(r=>r.components)
+      for(const c of components){
+        if(c.surface!==undefined&&!height)throw RangeError('Missing VFX surface')
+        if(c.op==='textureHalo'&&(!halos||!textures[c.texture]))throw RangeError('Missing VFX halo resource')
+      }
+      return batches.prepare(components)
+    },
     inspect(id) {
       const slot = slots.find(s=>s.id && s.id===id)
       return slot ? { time:slot.time, missing:slot.graph?.missing ?? null, paused:frozen } : null
