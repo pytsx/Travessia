@@ -1,3 +1,4 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from '../../../tools/native-browser-audio.mjs'
 // Native game + DOM composition. Optional pre-change HTML for real A/B:
 // WOUND_BASELINE_HTML=/path/to/test-index.html CHROME_BIN=... node .../player-wound-browser.mjs
 import {chromium} from 'playwright-core'
@@ -8,11 +9,11 @@ import assert from 'node:assert/strict'
 import {fresh} from '../src/memoria.js'
 const out=process.env.SNAP_DIR??'wound-proof'
 mkdirSync(out,{recursive:true})
-const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
+const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
 try{
   for(const [label,html] of [['before',process.env.WOUND_BASELINE_HTML],['after','dist/test-index.html']]){
     if(!html)continue
-    const page=await browser.newPage({viewport:{width:860,height:520},offline:true})
+    const page=await newNativeAudioPage(browser,{viewport:{width:860,height:520},offline:true})
     const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(120000)
     await page.addInitScript(()=>{const raw=requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>raw(function next(t){if(window.freezeWoundFixture)raw(next);else fn(t)})})
     await page.goto(pathToFileURL(resolve(html)).href,{waitUntil:'domcontentloaded'})

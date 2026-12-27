@@ -1,3 +1,4 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from '../../../tools/native-browser-audio.mjs'
 // Exact former test HTML supplied independently; compare actual game and
 // renderer under one accepted 24 HP hit, not a synthetic camera animation.
 // Fixed 60 Hz simulation, frames at 15 Hz. This is not a hardware FPS test.
@@ -9,12 +10,12 @@ import assert from 'node:assert/strict'
 import {fresh} from '../src/memoria.js'
 const out=process.env.SNAP_DIR??'strong-hit-proof'
 mkdirSync(out,{recursive:true})
-const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
+const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
 const results=[]
 try{
   for(const [label,html] of [['old',process.env.BASELINE_HTML],['new','dist/test-index.html']]){
     if(!html)continue
-    const page=await browser.newPage({viewport:{width:860,height:520},offline:true})
+    const page=await newNativeAudioPage(browser,{viewport:{width:860,height:520},offline:true})
     const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(120000)
     await page.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>raf(t=>{if(!window.strongHitFrozen)fn(t)})})
     await page.goto(pathToFileURL(resolve(html)).href,{waitUntil:'domcontentloaded'})

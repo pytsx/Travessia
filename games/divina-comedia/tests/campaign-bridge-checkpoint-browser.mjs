@@ -1,3 +1,4 @@
+import { launchNativeAudioBrowser, newNativeAudioPage } from '../../../tools/native-browser-audio.mjs'
 // Actual persisted bridge entry -> real enemy death -> native retry UI ->
 // combat victory -> persisted cleared checkpoint -> browser reload -> arrival.
 import assert from 'node:assert/strict'
@@ -6,8 +7,8 @@ import {pathToFileURL} from 'node:url'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {bridgeCases,completedCampaignFixture} from './campaign-link-fixtures.mjs'
-const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
-const page=await browser.newPage({viewport:{width:1024,height:640},offline:true})
+const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
+const page=await newNativeAudioPage(browser,{viewport:{width:1024,height:640},offline:true})
 const errors=[]
 page.on('pageerror',e=>errors.push(e.message))
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,500))})
