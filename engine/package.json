@@ -14,7 +14,8 @@
     "./rigid-bodies": "./src/rigid-bodies.js",
     "./spell-hands": "./src/spell-hands.js",
     "./scene-transition": "./src/scene-transition.js",
-    "./ribbon-surface": "./src/ribbon-surface.js"
+    "./ribbon-surface": "./src/ribbon-surface.js",
+    "./hand-poses": "./src/hand-poses.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.3",
