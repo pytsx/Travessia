@@ -7,7 +7,7 @@ import { createBodySupport, humanoidBody, validateBody, quadrupedBody } from '..
 import { createQuadruped } from '../engine/src/creatures/quadruped.js'
 import { createQuadrupedPresentation, extendedCreatureProfile } from '../engine/src/quadruped-presentation.js'
 import { proportionHumanoid, creatureArmProportion } from '../engine/src/humanoid-proportion.js'
-import { createArticulatedContacts } from '../engine/src/articulated-contacts.js'
+import { createArticulatedContacts, segmentDistanceSquared } from '../engine/src/articulated-contacts.js'
 import anatomy from '../tools/creatures/fox.json' with {type:'json'}
 
 const dt=1/60, at=b=>b.getWorldPosition(new Vector3())
@@ -95,13 +95,36 @@ test('long-arm native crouch, alert, turn and gallop consume real contact slots'
   const pose=createQuadrupedPresentation({rig,mesh,floor,selfContact:false,profile:{...extendedCreatureProfile,restCrouch},
     sampleCrouched:clip('crouch-idle'),sampleSeated:clip('sit-idle')})
   const service=createBodySupport({rig,recipe:humanoidBody(rig,{hands:true}),surfaces:w.surfaces,contacts})
-  let max=0, initial=0, residual=0, totalBefore=0, totalAfter=0
+  const vertices=[]
+  const {skinIndex,skinWeight,position}=mesh.geometry.attributes
+  for(let i=0;i<position.count;i++)for(let k=0;k<4;k++){
+    const name=mesh.skeleton.bones[skinIndex.array[i*4+k]].name
+    if(skinWeight.array[i*4+k]>.75 && /arm|^hand/.test(name))vertices.push(i)
+  }
+  const point=new Vector3(),skinDepth=()=>{
+    mesh.skeleton.update()
+    const shapes=contacts.shapes.filter(s=>/thigh|calf/.test(s.id)).map(s=>{
+      const a=at(rig.bones[s.from]), b=at(rig.bones[s.to])
+      return {lo:a.clone().lerp(b,s.trim),hi:b.clone().lerp(a,s.trim),radius:s.radius}
+    })
+    let depth=0
+    for(const i of vertices){
+      mesh.getVertexPosition(i,point).applyMatrix4(mesh.matrixWorld)
+      for(const s of shapes)depth=Math.max(depth,s.radius-Math.sqrt(segmentDistanceSquared(point,point,s.lo,s.hi)))
+    }
+    return depth
+  }
+  let skinIn=0,skinOut=0, max=0, initial=0, residual=0, totalBefore=0, totalAfter=0
   for(const state of ['seated','alert','walk','gallop'])for(let i=0;i<12;i++) {
     parent.rotation.y=i*.025
     parent.updateMatrixWorld(true)
     const result=pose.apply({state,distance:i*.03,elapsed:i*dt,dt,speed:state==='gallop'?3:0})
     const loads=Object.fromEntries(Object.entries(result.slots).map(([k,v])=>[k,Number(v.planted)]))
+    skinIn=Math.max(skinIn,skinDepth())
     const frame=service.sample({loads})
+    skinOut=Math.max(skinOut,skinDepth())
+    if(state==='seated'||state==='walk')assert.equal(frame.contacts.filter(c=>c.planted).length,4)
+    if(state==='alert')assert.ok(frame.self)
     if(frame.self) {
       const {before,after}=frame.self
       initial=Math.max(initial,before.max)
@@ -114,7 +137,8 @@ test('long-arm native crouch, alert, turn and gallop consume real contact slots'
     assert.equal(parent.position.length(),0)
   }
   assert.equal(max,4)
-  console.log({initial,residual,totalBefore,totalAfter})
+  console.log({initial,residual,totalBefore,totalAfter,skinIn,skinOut})
+  assert.ok(residual<.001 && skinOut<skinIn)
   assert.ok(totalBefore>0 && totalAfter<totalBefore)
   pose.dispose()
   w.dispose()

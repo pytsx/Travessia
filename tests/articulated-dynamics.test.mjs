@@ -54,6 +54,7 @@ test('Rapier fixed tick: small disturbance, recovery step, loss of support, rest
   assert.equal(light.state,'controlled')
   assert.ok(medium.states.includes('stepping'))
   assert.ok(medium.states.includes('controlled'))
+  assert.ok(medium.maxDepth<.023)
   assert.ok(heavy.states.includes('falling'))
   assert.equal(heavy.state,'resting')
   assert.ok(heavy.self>0)

@@ -69,6 +69,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts}) {
   const mass=r.segments.reduce((n,s)=>n+s.mass,0)
   const actorRotation=Q(), shift=V()
   let fresh=true, last=null
+  const freeTips=new Set()
   function measure(detail=false,includeSockets=false) {
     const center=V(), volumes=[]
     for(const s of r.segments) {
@@ -151,17 +152,25 @@ export function createBodySupport({rig,recipe,surfaces,contacts}) {
     rig.root.getWorldQuaternion(actorRotation)
     const scale=rig.root.getWorldScale(V()).y
     const active=[]
+    freeTips.clear()
     for(const source of pads) {
       const p=inspect?{...source,anchor:null}:source
       const load=loads[p.id]??1
       if (!Number.isFinite(load)||load<0||load>1) throw RangeError('Invalid support load')
       const hit=probe(p,load,scale)
+      if(load<.15 && !hit)freeTips.add(p.id)
       if(hit)active.push(hit)
     }
     const detail=distance<=r.lod.near
     if(inspect) return report(active,true)
     const bearing=active.filter(a=>a.load>=.15)
-    if (!bearing.length) {reset();return last=report(active,detail)}
+    const resolve=()=>contacts?.resolve({maxChange:Math.min(.45,dt*24),freeTips})
+    if (!bearing.length) {
+      fresh=true
+      shift.setScalar(0)
+      const self=resolve()
+      return last={...report(active,detail),self}
+    }
     const {center}=measure()
     const base=supportBase(center,bearing)
     const lateral=base.pressure.clone().sub(center).setY(0).clampLength(0,.105*scale)
@@ -187,7 +196,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts}) {
     }
     // Incompatible intervals are a failed contact. Do not stretch a bone
     // or move the KCC to make it look reachable.
-    if (lo>hi) {reset();return last={...report(active,detail),mode:'unreachable'}}
+    if (lo>hi) {reset();const self=resolve();return last={...report(active,detail),self,mode:'unreachable'}}
     shift.y=clamp(shift.y*(1-k),lo,hi)
     fresh=false
     root.position.copy(root.parent.worldToLocal(pos(root).add(shift)))
@@ -199,7 +208,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts}) {
       p.a.updateWorldMatrix(true,true)
     }
     // Same bounded rate as the shared moving-quadruped contact owner.
-    const self=contacts?.resolve({maxChange:Math.min(.45,dt*24)})
+    const self=resolve()
     rig.root.updateWorldMatrix(true,true)
     last=report(active,detail)
     last.lod=detail?'near':distance<r.lod.far?'reduced':'far'

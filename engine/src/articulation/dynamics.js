@@ -108,7 +108,11 @@ export function bodyPool(world, capacity, ready) {
       p.joint.configureMotorModel(R.MotorModel.ForceBased)
       p.target=0
     }
+    let boosted=false
     function drive() {
+      // Only the contact island negotiating a transfer needs extra iterations.
+      const high=state==='stepping'||state==='balancing'
+      if(high!==boosted){parts[0].body.setAdditionalSolverIterations(high?20:6);boosted=high}
       if(state==='resting'&&parts.every(p=>p.body.isSleeping()))return
       // Stance controller. Bound the requested ground moment by the
       // loaded footprint and the declared actuator budget. Only grounded
@@ -187,6 +191,7 @@ export function bodyPool(world, capacity, ready) {
       if(state==='resting'&&parts.every(p=>p.body.isSleeping()))return
       const center=V(), velocity=V(), contacts=[], joints=[], volumes=[]
       let mass=0, spin=0, gap=0, penetration=0, selfPairs=0
+      let deepest=null
       for(const p of parts) {
         const {body,bone,collider}=p, q=rotation(body), at=position(body)
         const start=p.local.clone().applyQuaternion(q).add(at)
@@ -214,7 +219,10 @@ export function bodyPool(world, capacity, ready) {
             if(own && collider.handle<other.handle && m.numSolverContacts())selfPairs++
             for(let i=0;i<m.numSolverContacts();i++){
               const distance=m.solverContactDist(i)
-              penetration=Math.max(penetration,-distance)
+              if(-distance>penetration){
+                penetration=-distance
+                deepest={a:p.s.id,b:members.get(other.handle)?.s.id??null,own,signed:distance}
+              }
               if(own||normal.y<.55||distance>.006)continue
               contacts.push({id:p.s.id,pad:!!p.pad,point:V().copy(m.solverContactPoint(i)),
                 normal,signed:distance,radius:p.s.radius*scale})
@@ -257,7 +265,7 @@ export function bodyPool(world, capacity, ready) {
       }
       const sockets=Object.fromEntries(r.sockets.map(s=>[s.id,vec(s.point).applyMatrix4(rig.bones[s.bone].matrixWorld)]))
       frame={state,center,velocity,mass,spin,tilt,contacts,joints,volumes,sockets,base,margin,gap,penetration,selfPairs,
-        displacement:rig.bones[r.root].getWorldPosition(V()).sub(origin)}
+        deepest,displacement:rig.bones[r.root].getWorldPosition(V()).sub(origin)}
     }
     function impact(id,impulse,point) {
       check()
