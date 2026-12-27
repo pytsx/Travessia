@@ -5,7 +5,7 @@ import { ActorPool, releasePresentationResources, retainedPresentationResources 
 import * as T from '@travessia/engine/three'
 import { finishSteps, clamp } from '@travessia/engine'
 import { loadTerrainTexturePack } from '@travessia/engine/terrain-textures'
-import { Display, streakBatch, followCamera, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, terrainSurfaceSteps, shallowWaterSurface, waveTexture, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
+import { Display, streakBatch, followCamera, projectedAreaMarker, createAreaMarkerLayer, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, terrainSurfaceSteps, shallowWaterSurface, waveTexture, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
 import vegetationPack from '@travessia/engine/vegetation-pack'
 import {decodeVegetationPack,createVegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import {
@@ -250,6 +250,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         geometry:water.mesh.geometry.getAttribute('depth').count}:null,
     })})
   }
+  const markerLayer = createAreaMarkerLayer(scene)
   const follow = followCamera(cam, studioSpec.camera)
   const playerEye = new T.Vector3()
   const editPosition = new T.Vector3()
@@ -359,8 +360,15 @@ export function viewport(canvas, assets, onTransform = {}) {
       if(!terrainTextures){terrainTexturePending??=loadTerrainTexturePack().catch(error=>{terrainTexturePending=undefined;throw error});terrainTextures=await terrainTexturePending}
     },
     resetEnvironment(terrain) {
+      markerLayer.clear()
       worldField=terrain.field;climate=terrain.climate;basin=terrain.water
       water?.update(0,null,[]);outdoor?.invalidate()
+    },
+    clearAreaMarker(){markerLayer.clear()},
+    previewAreaMarker(profile,progress){
+      markerLayer.clear()
+      markerLayer.sync([profile],{create:item=>projectedAreaMarker(worldField,item),progress:()=>progress})
+      return markerLayer.get(profile)
     },
     async prepareVegetation(){
       if(catalogue)return
@@ -391,6 +399,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     transformGesture: () => gesture || !!drag,
     cancelTransform,
     beginPlayer(field, model = 'man') {
+      markerLayer.clear()
       const source = actorData[model]
       if (player) this.endPlayer()
       follow.reset()
@@ -442,6 +451,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (player) player.third = !player.third
     },
     rebuild(doc, { field, foundations, water:authoredWater, climate:clock }) {
+      markerLayer.clear()
       cancelTransform()
       gizmo.detach()
       entities = new Map(doc.entities.map(e => [e.id,e]))

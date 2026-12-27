@@ -6,6 +6,7 @@ import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { studioPlayer } from './player.js'
 import { studioTransition } from './scene-transition.js'
+import { studioSessionCheckpoint } from './session-checkpoint.js'
 import { history } from './history.js'
 import { actorSpec, studioSpec, blank, kinds, makeWorld, simulate, validate, defaultMovementProfile, movementProfile, defaultBasin } from './world.js'
 import { loadModel, viewport } from './viewport.js'
@@ -104,10 +105,14 @@ export async function laboratory(published) {
       pending = undefined
       view.beginPlayer(field, $('mannequin').value)
       const profileId=doc.movementProfile??defaultMovementProfile
-      player.enter(sim,field,profileId)
-      if ($('transition-preview').checked) {
-        transition=studioTransition(doc,view)
-        await transition.start(player.body.z)
+      const preview=$('transition-preview').checked
+      const sandbox=preview&&$('transition-checkpoint').checked?studioSessionCheckpoint(doc,assets):null
+      const saved=sandbox?.entry.status==='ok'?sandbox.entry.value:null
+      const restored=player.enter(sim,field,profileId,saved)
+      if(saved&&!restored)sandbox.denyRestore()
+      if (preview) {
+        transition=studioTransition(doc,view,sandbox)
+        await transition.start(player.body.z,player.body)
         if(!active||!player.body)return
         $('player-transition').hidden=false
       }
@@ -319,7 +324,7 @@ export async function laboratory(published) {
     const next=time+dt
     climate?.advance(next)
     player.step(dt, sim, field, field.shallowWater?{time:next,swell:climate.state.swell}:undefined)
-    if(transition&&player.body)transition.update(player.body.z)
+    if(transition&&player.body)transition.update(player.body.z,player.body)
     sim.step(dt)
     time=next
   }
@@ -355,7 +360,7 @@ export async function laboratory(published) {
       }
       if(transition&&player.body){
         const diagnostic=typeof __TEST__!=='undefined'&&__TEST__,state=transition.state(diagnostic),output=$('player-transition')
-        output.value=state.failed?'Prévia interrompida · Mundo restaurado':'Segmento '+(state.current==='negative'?'Norte':'Sul')+' · '+state.active.length+' ativos · '+state.shared+' compartilhados'
+        output.value=state.failed?'Prévia interrompida · Mundo restaurado':'Segmento '+(state.current==='negative'?'Norte':'Sul')+' · '+state.active.length+' ativos · '+state.shared+' compartilhados'+(state.checkpointStatus?' · Checkpoint '+({ok:'salvo',missing:'novo',blocked:'bloqueado',corrupt:'ilegível',unsupported:'incompatível',unavailable:'indisponível',conflict:'conflito',invalid:'inválido'}[state.checkpointStatus]??state.checkpointStatus):'')
         // Read-only resource identity and existing render membership, not
         // expected positions or a mock transition counter.
         if(diagnostic)output.dataset.state=JSON.stringify(state)
@@ -695,7 +700,7 @@ export async function laboratory(published) {
         case '':
         case 'help':
           status(
-            'add block|ball|target|platform|actor X Z · remove · flat · hills SEED · run · pause · step · reset · fire · impulse X Z',
+            'add block|ball|target|platform|actor X Z · remove · flat · hills SEED · run · pause · step · reset · fire · impulse X Z · marker X Z R [carga] · marker-clear',
           )
           break
         case 'add':
@@ -751,6 +756,18 @@ export async function laboratory(published) {
           break
         case 'fire':
           fire()
+          break
+        case 'marker': {
+          if(![3,4].includes(n.length)||!n.every(Number.isFinite)||Math.abs(n[0])>28||Math.abs(n[1])>28||n[2]<.1||n[2]>12||(n[3]!=null&&(n[3]<0||n[3]>1)))
+            throw Error('Use marker X Z R [carga 0–1].')
+          const [x,z,radius,progress=.5]=n
+          view.previewAreaMarker({x,z,radius,color:0x59cdd0},progress)
+          status('Prévia visual · círculo projetado · '+Math.round(progress*100)+'% · sem efeito físico.')
+          break
+        }
+        case 'marker-clear':
+          view.clearAreaMarker()
+          status('Prévia visual removida.')
           break
         case 'impulse':
           if (args.length !== 2 || !n.every((v) => Math.abs(v) <= 100))

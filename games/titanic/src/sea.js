@@ -180,6 +180,7 @@ export class Sea {
     this.lean = 0
     this.lastDraw = 0
     this.ready = false
+    this.reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
     this.loaded = passengers(scene, a, game).then((update) => {
       this.passengers = update
       // Use a nearby swimmer to exercise the detailed rig before the first rescue.
@@ -313,7 +314,7 @@ export class Sea {
     monitor.event('chuva', climate.rain)
     monitor.event('aBordo', g.people)
     monitor.mark('navio e lancha')
-    const contacts = this.passengers?.(g, t, this.boat, menu) ?? []
+    const contacts = this.passengers?.(g, t, this.boat, menu, this.reduceMotion?.matches) ?? []
     monitor.mark('personagens')
     for (let i = 0; i < g.debris.length; i++) {
       const item = g.debris[i],
@@ -388,6 +389,7 @@ export class Sea {
   dispose() {
     this.sky.uniforms.clouds.value.dispose()
     this.water.mesh.material.uniforms.ripples.value.dispose()
+    this.passengers?.clearFaces()
     dispose(this.scene)
     this.display.dispose()
   }

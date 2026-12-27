@@ -83,7 +83,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
     get cameraImpact(){return contactCameraEnabled()?cameraContacts.sample():undefined},
     get interaction(){return interactions?.status},
     async prepare() { await prepareCharacters() },
-    enter(sim, field, profileId) {
+    enter(sim, field, profileId, saved = null) {
       clear()
       motion=studioMotion(movementProfile(profileId))
       physics?.dispose()
@@ -91,6 +91,11 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       const obstacles = sim.colliders()
       physics.sync(obstacles)
       body = Object.assign(spawnCharacter(studioSpec, { z: 7 }), { pitch: -0.04 })
+      let restored=false
+      if(saved){
+        const candidate=Object.assign(spawnCharacter(studioSpec,{x:saved.x,z:saved.z,yaw:saved.yaw}),{pitch:saved.pitch})
+        if(!blocked(obstacles,candidate,candidate,candidate.r)){body=candidate;restored=true}
+      }
       // The outer strip is clear of authored objects, even in a crowded test.
       if (blocked(obstacles, body, body, body.r)) body.z = 31.5
       interactions?.dispose()
@@ -100,6 +105,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
         clearSegment: (from, to, id) => physics.clearSegment(from, to, id)
       })
       canvas.focus()
+      return restored
     },
     exit() {
       physics?.dispose()

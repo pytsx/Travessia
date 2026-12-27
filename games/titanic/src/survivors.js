@@ -1,4 +1,5 @@
 import { gameSpec } from '../game.js'
+import { createFacialPresentation } from '@travessia/engine/facial'
 import { handhold } from './handholds.js'
 import * as T from '@travessia/engine/three'
 import {
@@ -61,7 +62,9 @@ function passenger(scene, yard, data, id) {
     color: (x, y) =>
       y < 0.96 ? trousers : y > 1.5 || Math.abs(x) > (female ? 0.59 : 0.67) ? skin : coat,
   })
-  const { head, animate } = rig.face({ hair, headScale: outfit.headScale })
+  const features = rig.face({ hair, headScale: outfit.headScale })
+  const { head, animate } = features
+  let presentation
   const cap = [0x6e2119, 0x152131, 0x423425, 0x18414c][id % 4]
   piece(head, sphere, cap, 0, 0.116, -0.008, 0.14, 0.098, 0.154)
   piece(head, band, cap, 0, 0.084, -0.006, 0.139, 0.046, 0.155)
@@ -100,7 +103,7 @@ function passenger(scene, yard, data, id) {
   let last = 0
   const destination = new T.Vector3(),
     base = new T.Vector3()
-  return (g, t, boat, menu) => {
+  function draw(g, t, boat, menu, reducedMotion) {
     const p = g.survivors[id],
       seated = p.seat >= 0
     const distance = dist(p, g.boat)
@@ -108,7 +111,8 @@ function passenger(scene, yard, data, id) {
     const phase = t + id * 1.17
     const u = seated ? clamp((t - p.boarded) * 1.8, 0, 1) : 0
     const lift = u * u * (3 - 2 * u)
-    const dt = clamp(t - last, 0, 0.12)
+    const elapsed = Math.max(0, t - last)
+    const dt = clamp(elapsed, 0, 0.12)
     const response = 1 - Math.exp(-8 * Math.max(0, t - last))
     last = t
     const swim = seated ? 0 : 0.55 * Math.sin(Math.PI * pull)
@@ -118,7 +122,7 @@ function passenger(scene, yard, data, id) {
     if (near) {
       const next=seated?'sit':swim>0.001?'swim':'tread'
       motion.sample({ sit: lift, swim, tread: 1 - swim - lift }, phase, next)
-      animate(phase, 0.18 + 0.12 * Math.sin(phase * 4))
+      if (!presentation) animate(phase, 0.18 + 0.12 * Math.sin(phase * 4))
     }
     person.visible = !seated || !menu
     beacon.visible = !seated
@@ -157,19 +161,39 @@ function passenger(scene, yard, data, id) {
         }
       },
     })
+    // Resolve world targets only after the aquatic pose and head look.
+    if (presentation) presentation.step(elapsed, {
+      time: phase, reducedMotion,
+      lod: !near || !person.visible ? 'hidden' : distance > 12 && !seated ? 'far' : 'near',
+    })
     if (!seated && near) return { x, z, strength: 0.73 + swim * 0.86 }
   }
+  draw.present = (emotion, target, duration) => {
+    presentation ??= createFacialPresentation(features)
+    const face = presentation
+    const handle = face.express(emotion, target, duration)
+    return { capabilities: face.capabilities, cancel: () => face.cancel(handle) }
+  }
+  draw.clear = () => {
+    presentation?.dispose()
+    presentation = undefined
+  }
+  return draw
 }
 export async function passengers(scene, yard, game) {
   const data = await aquaticActors()
   const contacts = []
   const people = game.survivors.map((p) => passenger(scene, yard, data, p.id))
-  return (g, t, boat, menu) => {
+  function draw(g, t, boat, menu, reducedMotion = false) {
     contacts.length = 0
     for (const update of people) {
-      const active = update(g, t, boat, menu)
+      const active = update(g, t, boat, menu, reducedMotion)
       if (active) contacts.push(active)
     }
     return contacts
   }
+  // Explicit direction only. No state, emotion or timestamp enters saves.
+  draw.express = (id, emotion, target, duration) => people[id]?.present(emotion, target, duration)
+  draw.clearFaces = () => { for (const person of people) person.clear() }
+  return draw
 }
