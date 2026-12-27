@@ -185,8 +185,9 @@ export async function laboratory(published) {
   // operation ends and the current document is again eligible.
   function setBusy(value) {
     busy = value
-    if (busy) {view.cancelTransform();navigation.invalidate()}
+    if (busy) view.cancelTransform()
     syncTransform()
+    if (busy) navigation.invalidate()
     if(busy&&posePreview.blocked)endPosePreview(true)
   }
   function inspect() {
