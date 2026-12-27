@@ -245,7 +245,7 @@ export class View {
     const pulseAge=frame.landElapsed>0?frame.landElapsed:frame.elapsed
     const wave=pulseAge<.32?{radius:3,remaining:.52*(1-pulseAge/.32),
       color:(this.scene.fog?.color?.clone()??new T.Color(0x8da6b5)).lerp(new T.Color(0xe8f3f4),.75)}:null
-    this.magic.draw(g,camera,this.age,0,this.settings.motion,wave)
+    this.magic.draw(g,camera,this.age,0,this.settings.motion,wave,true)
     const actor=rankPreviewActor(p,frame)
     this.cast.rankPreview(actor,this.age,frame.sourceTime,camera,false)
     const hands=this.cast.hero.run.viewmodel
@@ -283,6 +283,7 @@ export class View {
     const {light}=this.rankView
     light.removeFromParent();light.dispose()
     this.cast?.endRankPreview()
+    this.magic?.endRankPreview()
     this.rankView=null
     this.display.post?.reset()
   }

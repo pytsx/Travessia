@@ -12,7 +12,7 @@ const fixture=()=>{
   scene.updateMatrixWorld(true);hands.updateMatrixWorld(true)
   const magic=magicEffects(scene,hero,0,{scene:hands,root,camera,active:true})
   const mesh=hands.children.find(o=>o.isMesh)
-  return {magic,mesh,root,hands,camera}
+  return {magic,mesh,root,hands,camera,scene}
 }
 test('native normal charged hand effect is the only visual shown in black, all eight gifts use the same renderer',()=>{
  const f=fixture()
@@ -21,14 +21,33 @@ test('native normal charged hand effect is the only visual shown in black, all e
    const source=.68
    const a=f.magic.previewHands(actor,source)
    assert.ok(a.count>0,id);assert.equal(a.dropped,0)
-   const positions=f.mesh.geometry.getAttribute('startRadius').array.slice(0,a.count*4)
-   const count=a.count
-   // Compare the same sockets/actor/time against the actual gameplay
-   // draw entry point, not a second fabricated preview implementation.
-   f.magic.draw({p:actor,time:0,links:[],mobs:[],shots:[],field:{height:()=>0}},f.camera,source,0)
-   assert.equal(f.mesh.geometry.instanceCount,count,id)
-   assert.deepEqual(f.mesh.geometry.getAttribute('startRadius').array.slice(0,count*4),positions,id)
-   for(const n of positions)assert.ok(Number.isFinite(n))
+   const sample={p:actor,time:0,links:[],mobs:[],shots:[],field:{height:()=>0}}
+   if(id==='fire'){
+     // The Brasa renderer is now the same native declarative graph in two
+     // scene/clock scopes. Compare every actually submitted Float32 attribute
+     // instead of demanding the historical capsule batch remain active.
+     const records=parent=>{
+       const group=parent.getObjectByName('Brasa · VFX declarativo'),rows=[]
+       group.traverse(o=>{const attr=o.geometry?.getAttribute('startRadius');if(attr&&o.geometry.instanceCount>0)rows.push([...attr.array.slice(0,o.geometry.instanceCount*12)])})
+       return rows
+     }
+     assert.equal(a.graph,true);assert.equal(f.mesh.geometry.instanceCount,0)
+     const before=f.magic.inspectBrasaPreview(),positions=records(f.hands)
+     assert.ok(before&&positions.length>0);assert.equal(positions.flat().length,a.count*12)
+     f.magic.draw(sample,f.camera,source,0)
+     const live=f.magic.inspectBrasaCharge();assert.ok(live);assert.equal(f.magic.inspectBrasaPreview(),null)
+     assert.equal(f.mesh.geometry.instanceCount,0,'no duplicate historical hand batch')
+     assert.deepEqual(records(f.scene),positions,'same actual native graph and all emitted buffer attributes')
+     assert.deepEqual(live.launch,before.launch);assert.equal(live.headScale,before.headScale)
+     assert.ok(positions.flat().every(Number.isFinite))
+   }else{
+     const positions=f.mesh.geometry.getAttribute('startRadius').array.slice(0,a.count*4),count=a.count
+     // All other families retain exact previous native buffer equality.
+     f.magic.draw(sample,f.camera,source,0)
+     assert.equal(f.mesh.geometry.instanceCount,count,id)
+     assert.deepEqual(f.mesh.geometry.getAttribute('startRadius').array.slice(0,count*4),positions,id)
+     for(const n of positions)assert.ok(Number.isFinite(n))
+   }
  }
  f.magic.dispose()
 })
