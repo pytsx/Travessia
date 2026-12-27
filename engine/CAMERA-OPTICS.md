@@ -15,8 +15,9 @@ Profile: `enabled`, `focus` (null for autofocus, manual .2–200m),
 caps both blur radii at 3/5/8 pixels. Display preferences independently gate
 DoF and blur; reduced-motion disables both even during narrative intents.
 Pause disables motion gathering. By default the engine is off; Divina declares a conservative authored
-optical profile enabled by default on supported HDR, with independent saved
-DoF/motion preferences and the reduced-motion hard cap.
+optical profile on supported HDR, but automatic DoF is opt-in (disabled by
+default; previous automatic-on saves require a new explicit choice). Motion
+blur retains its independent preference and reduced-motion hard cap.
 
 The existing HDR exposure meter stores temporally adapted reciprocal
 subject distance in its unused G channel, semantic activation in B and

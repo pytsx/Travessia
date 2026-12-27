@@ -17,7 +17,7 @@ import { fresh, clean, key, remember, save, saveSettings, memory, count } from '
 import { recordings } from './falas.js'
 import { AudioDirector } from './audio.js'
 import { createRankSequence, rankChange, rankFrame } from './rank-vignette.js'
-import { postprocessingPreference, setPostprocessingPreference, opticalPreferences } from './settings.js'
+import { postprocessingPreference, setPostprocessingPreference, opticalPreferences, applyOpticalPreferences } from './settings.js'
 
 const $ = (id) => document.getElementById(id)
 const show = (id, on = true) => {
@@ -55,6 +55,7 @@ const settings = validatedPreferences(
   storedSettings,
   {quality:{min:0,max:2,integer:true},fov:{min:58,max:92},sensitivity:{min:.25,max:2.5},vol:{min:0,max:1},music:{min:0,max:1}},
 )
+applyOpticalPreferences(settings,storedSettings,gameSpec.visuals)
 const audio = new AudioDirector(settings),
   images = atlas()
 let game = null,
