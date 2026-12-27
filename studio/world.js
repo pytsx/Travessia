@@ -1,3 +1,4 @@
+import {studioAudioBindings,validateStudioAudioBindings} from './audio-panel.js'
 import {validateStudioOperations} from './operations-authoring.js'
 import { validateNavigationProbe } from './navigation.js'
 import { studioActorOutfits } from './wardrobe-catalog.js'
@@ -127,6 +128,7 @@ export function validate(doc) {
     ids.add(e.id)
   }
   validateStudioOperations(doc)
+  if(doc.audio!==undefined)validateStudioAudioBindings(doc.audio,studioAudioBindings(doc))
   if(doc.water!==undefined)makeWorld(doc) // reject actual deep/breached terrain before history commit
   return doc
 }
@@ -186,6 +188,18 @@ export function simulate(doc, { field, foundations }, assets) {
     throw error
   }
   const shots = [], impacts = []
+  const audioFacts=[]
+  const audioTargets=new Set((doc.audio?.emitters??[]).filter(e=>['push','contact'].includes(e.trigger)).map(e=>e.trigger+':'+e.target))
+  let audioSerial=0
+  function acceptAudio(trigger,item,at,point){
+    const target=String(item.entity.id)
+    if(!audioTargets.has(trigger+':'+target))return
+    // Actual committed push or projectile contact only; never queue a frame
+    // effect. At most a fixed step's bounded 100 projectiles plus one push.
+    if(audioFacts.length>=128)return
+    audioFacts.push(Object.freeze({id:'studio:'+ ++audioSerial,trigger,target,at,
+      position:Object.freeze({x:point.x,y:point.y,z:point.z})}))
+  }
   let hits = 0, contacts = 0, lastHit = '', time = 0
   const groundContact=Object.freeze({}),shotActions=new WeakMap()
   const projectiles=projectileRuntime(isSectorWorld(doc)?{lab:{...studioSpec.projectiles.lab,extent:worldExtent(doc)}}:studioSpec.projectiles)
@@ -196,6 +210,7 @@ export function simulate(doc, { field, foundations }, assets) {
       if (impacts.length < studioSpec.budgets.particles) impacts.push({...point,life:.24})
       const item=contact.target
       lastHit=item===groundContact?'Terreno':kinds[item.entity.kind]+' #'+item.entity.id
+      if(item!==groundContact)acceptAudio('contact',item,time,point)
     }
   })
   const position = item => item.dynamic ? physics.pose(item.entity.id) :
@@ -245,6 +260,13 @@ export function simulate(doc, { field, foundations }, assets) {
   }
   return {
     shots, impacts, positions,
+    drainAudioFacts(){return audioFacts.splice(0)},
+    acceptedPushAudio(id){
+      const item=bodies.get(id)
+      if(!item||!audioTargets.has('push:'+id))return
+      const at=position(item)
+      acceptAudio('push',item,time+rigidStep,{x:at.x,y:at.y+item.height/2,z:at.z})
+    },
     clearSegment:physics.clearSegment,
     colliders() {
       live()

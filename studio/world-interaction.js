@@ -36,6 +36,7 @@ export function studioInteractions(sim, { actor, clearSegment, document, canReac
     for (const event of interactions.drainEvents()) {
       if (event.phase === 'committed') {
         committed++; lastTarget = entity(event.targetId)
+        if(event.actionId==='push')sim.acceptedPushAudio?.(lastTarget)
         if(authoring){accepted.push(event);if(accepted.length>20)accepted.shift()}
       } else if (event.phase === 'cancelled') cancelled++
     }

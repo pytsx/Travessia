@@ -1,3 +1,6 @@
+import {mountStudioAudioPanel} from './audio-panel-ui.js'
+import {studioAudioBindings} from './audio-panel.js'
+import {studioAudioHost} from './audio-host.js'
 import {mountOperationsPanel,mountOperationsTrace} from './operations-panel.js'
 import {operationActionLabels} from './operations-authoring.js'
 import { mountNavigationPanel } from './navigation-panel-ui.js'
@@ -78,6 +81,41 @@ export async function laboratory(published) {
     leave: leavePlayer,
     camera: () => view.turnCamera(),
   })
+  const audio=studioAudioHost({
+    listener:()=>({pose:view.audioListener(),time:time??0}),
+    blocked:(a,b)=>sim&&!sim.clearSegment(a,b)
+  })
+  const audioPanel=mountStudioAudioPanel($('audio-mount'),{
+    document:()=>edits.document,edit:fn=>change(fn),
+    bindings:()=>studioAudioBindings(edits.document),
+    position:()=>{
+      const p=view.audioListener().position
+      const limit=worldExtent(edits.document)
+      return {...p,x:Math.max(-limit,Math.min(limit,p.x)),z:Math.max(-limit,Math.min(limit,p.z))}
+    },
+    listen:request=>audio.activate(request),preview:request=>audio.activate(request),stop:()=>audio.stop(),
+    mute:value=>audio.mute(value),diagnostics:audio.diagnostics,
+    canEdit:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
+  })
+  function audioStatus(){
+    const d=audio.diagnostics(),output=$('audio-runtime')
+    const present=!!doc?.audio?.emitters.length
+    $('audio-enable').hidden=output.hidden=!present
+    $('audio-enable').textContent=d.enabled?(d.isMuted?'Restaurar sons':'Silenciar sons'):'Ativar sons'
+    output.value=d.enabled?'Áudio '+(d.isMuted?'silenciado':d.suspended?'suspenso':'ativo')+' · '+(d.active??0)+' vozes':'Áudio não iniciado'
+    Object.assign(output.dataset,{state:d.contextState,enabled:String(d.enabled),muted:String(d.isMuted),suspended:String(d.suspended),
+      active:String(d.active??0),emitted:String(d.emitted??0),peak:String(d.peak)})
+    audioPanel.diagnostics()
+  }
+  $('audio-enable').onclick=async event=>{
+    if(!event.isTrusted||!doc?.audio?.emitters.length)return
+    try{
+      const d=audio.diagnostics()
+      if(d.enabled)audio.mute(!d.isMuted)
+      else {audio.mute(false);await audio.activate({recipe:doc.audio})}
+    }catch(error){status(error.message,true)}
+    audioStatus()
+  }
   const operationsPanel=mountOperationsPanel({mount:$('operations-mount'),readDocument:()=>edits.document,
     commit:recipe=>{
       if(!active||busy||posePreview.blocked||player.body||transforming||pending)throw Error('Conclua a edição ou prévia atual.')
@@ -119,6 +157,7 @@ export async function laboratory(published) {
   })
   let nextNavObservation=0
   function leavePlayer() {
+    audioPanel.invalidate();audioStatus()
     clearOperations()
     navigation.invalidate();$('player-navigation').hidden=true
     transition?.dispose();transition=undefined
@@ -273,6 +312,7 @@ export async function laboratory(published) {
     view.select(selected)
     navigation.sync()
     operationsPanel.refresh()
+    audioPanel.sync();audioStatus()
     syncTransform()
   }
   function metrics() {
@@ -294,6 +334,7 @@ export async function laboratory(published) {
   }
   function setRunning(run) {
     running = run
+    audio.suspend(!run)
     accumulator = 0
     $('run').textContent = running ? 'Pausar' : 'Executar'
     $('step').disabled = running||posePreview.blocked
@@ -316,6 +357,7 @@ export async function laboratory(published) {
     sim = simulate(doc, terrain, assets)
     time = fired = 0
     setRunning(false)
+    audioPanel.invalidate()
     if (rebuild||isSectorWorld(doc)) view.rebuild(doc, terrain)
     else view.resetEnvironment(terrain)
     inspect()
@@ -386,6 +428,7 @@ export async function laboratory(published) {
     player.step(dt, sim, field, field.shallowWater?{time:next,swell:climate.state.swell}:undefined)
     if(transition&&player.body)transition.update(player.body.z,player.body)
     sim.step(dt)
+    for(const fact of sim.drainAudioFacts())audio.accepted(fact)
     time=next
     if(player.body&&navigation.ready&&time>=nextNavObservation){
       nextNavObservation=time+.125
@@ -429,6 +472,7 @@ export async function laboratory(published) {
         // expected positions or a mock transition counter.
         if(diagnostic)output.dataset.state=JSON.stringify(state)
       }
+      audioStatus()
       metricAt = now + 250
     }
     if(player.body){
@@ -460,6 +504,7 @@ export async function laboratory(published) {
         x:String(interaction.position?.x??''),z:String(interaction.position?.z??'')})
     }
     view.draw(sim, time, player.body,player.cameraImpact)
+    audio.update(view.audioListener(),time)
     const sectors=view.sectorTerrain
     if(sectors){const st=sectors.stats;$('world-sectors').value=`${st.render} setores visuais · ${st.physics} colisores de terreno · ${sectors.backlog} pendentes`;if(sectors.failed)status(sectors.failed.error.message,true)}else $('world-sectors').value=''
     if(finishAfterDraw)endPosePreview(false)
@@ -503,8 +548,9 @@ export async function laboratory(published) {
   }
   $('pose-preview').onclick=()=>safely(()=>posePreview.blocked?endPosePreview(true):startPosePreview())
   window.addEventListener('keyup',e=>previewHeld.release(e.code))
-  window.addEventListener('blur',()=>{if(active&&posePreview.blocked)endPosePreview(true);previewHeld.clear()})
-  document.addEventListener('visibilitychange',()=>{if(document.hidden&&posePreview.blocked){endPosePreview(true);previewHeld.clear()}})
+  window.addEventListener('blur',()=>{audio.suspend(true);if(active&&posePreview.blocked)endPosePreview(true);previewHeld.clear()})
+  window.addEventListener('focus',()=>{if(active&&running&&!document.hidden)audio.suspend(false)})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)audio.suspend(true);else if(active&&running)audio.suspend(false);if(document.hidden&&posePreview.blocked){endPosePreview(true);previewHeld.clear()}})
   for(const [id,label] of Object.entries(studioActorOutfits))$('actor-outfit').add(new Option(label,id))
   for (const key of ['model', 'action', 'outfit']) {
     const input = $('actor-' + key)
@@ -745,6 +791,8 @@ export async function laboratory(published) {
       delete draft.water
       delete draft.navigation
       delete draft.worldSize
+      delete draft.audio
+      delete draft.operations
       Object.assign(draft, world)
     })
     for (const asset of incoming.values()) assets.set(asset.id, asset)
@@ -880,6 +928,7 @@ export async function laboratory(published) {
       navigation.invalidate()
       if (player.body) leavePlayer()
       view.vfx?.stop()
+      audio.dispose();audioStatus()
       cancelAnimationFrame(frame)
       setRunning(false)
     }
