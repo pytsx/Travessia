@@ -287,6 +287,7 @@ function builtGame(id) {
   }
   return payloads.get(id)
 }
+facialPanel(builtGame)
 function revision() {
   return JSON.stringify([schema.game, chapter, schema === forest ? project(true) : edits.document])
 }
@@ -381,5 +382,3 @@ function tab(lab) {
 $('studio-lab').onclick = () => tab(true)
 $('studio-scenes').onclick = () => tab(false)
 tab(new URLSearchParams(location.search).get('view') !== 'scenes')
-
-facialPanel(builtGame)
