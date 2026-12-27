@@ -369,6 +369,8 @@ export function viewport(canvas, assets, onTransform = {}) {
     async prepareTerrain(){
       if(!terrainTextures){terrainTexturePending??=loadTerrainTexturePack().catch(error=>{terrainTexturePending=undefined;throw error});terrainTextures=await terrainTexturePending}
     },
+    audioListener(){return {position:{x:cam.position.x,y:cam.position.y,z:cam.position.z},
+      quaternion:{x:cam.quaternion.x,y:cam.quaternion.y,z:cam.quaternion.z,w:cam.quaternion.w}}},
     get sectorPhysics(){return sectorPhysics},
     get sectorTerrain(){return residentTerrain},
     resetEnvironment(terrain) {
