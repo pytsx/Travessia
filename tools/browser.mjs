@@ -14,6 +14,7 @@ if (games.includes('divina-comedia') && games.includes('titanic')) {
   await import('./studio-movement-browser.mjs')
   await import('./studio-interaction-browser.mjs')
   await import('./studio-browser.mjs')
+  await import('./studio-hands-browser.mjs')
 }
 await import('./post-browser.mjs')
 await import('./daylight-browser.mjs')
