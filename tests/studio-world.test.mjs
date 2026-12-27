@@ -164,3 +164,11 @@ test('Apoio exige normal de contato para cima; teto não libera impulso manual',
     physics.dispose()
   }
 })
+
+test('Studio only accepts an explicit optional vegetation wind flag on imported GLB entities',()=>{
+ const original=object(1,'glb',{asset:'glb-1'})
+ assert.equal(validate({...blank(),entities:[original]}).entities[0].wind,undefined)
+ assert.equal(validate({...blank(),entities:[{...original,wind:true}]}).entities[0].wind,true)
+ assert.equal(validate({...blank(),entities:[{...original,wind:false}]}).entities[0].wind,false)
+ for(const e of [{...original,wind:'yes'},object(2,'block',{wind:true})])assert.throws(()=>validate({...blank(),entities:[e]}),/Objeto inválido/)
+})
