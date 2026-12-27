@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from '@travessia/engine/three'
-import { Display } from '@travessia/engine/graphics'
+import { Display, createCameraOptics, createOpticalTargetResolver } from '@travessia/engine/graphics'
 
 function fixture(supported = true) {
   const cam = new T.PerspectiveCamera(70, 1, 0.05, 360)
@@ -33,7 +33,12 @@ function fixture(supported = true) {
         assert.notEqual(u.lastMeter.value, target.texture)
     },
   }
-  const display = Object.assign(Object.create(Display.prototype), { gl, cam, quality: 1 })
+  // The mock bypasses WebGLRenderer construction, but initializes the
+  // actual public optical controller exactly as a neutral Display does.
+  const display = Object.assign(Object.create(Display.prototype), { gl, cam, quality: 1,
+    optics:createCameraOptics(),opticalTargetResolver:createOpticalTargetResolver(),
+    opticalPrefs:{depthOfField:false,motionBlur:false,reducedMotion:false,paused:false},
+    opticalTime:performance.now() })
   display.setPostprocessing(true)
   return { display, gl, scene, cam, output, views, passes, ranges }
 }
@@ -55,6 +60,7 @@ test('HDR linear, pirâmide de bloom e dois históricos sem leitura do próprio 
     [801, 401, 201, 101, 51],
   )
   assert.equal(p.u.taps.value, 8)
+  assert.equal(p.u.optics.value.x,0);assert.equal(p.u.optics.value.z,0)
   assert.equal(p.u.historyWeight.value, 0)
   assert.equal(p.u.reset.value, true)
   for (let i = 1; i < 8; i++) display.present(scene)
