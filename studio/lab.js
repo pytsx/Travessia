@@ -34,6 +34,7 @@ export async function laboratory(published) {
   const assets = new Map()
   const canvas = $('canvas')
   const view = viewport(canvas, assets, {
+    editor: published == null,
     start() { transforming = true; status('Arraste o eixo para editar. Esc cancela.') },
     preview(next) { for (const key of ['x','y','z','yaw','scale']) $(key).value = next[key] },
     commit(id, next) {
@@ -201,6 +202,7 @@ export async function laboratory(published) {
   function refresh(rebuild = true) {
     view.cancelTransform()
     if (player.body) leavePlayer()
+    view.vfx?.stop()
     doc = edits.document
     const terrain = makeWorld(doc)
     field = terrain.field
@@ -274,6 +276,7 @@ export async function laboratory(published) {
   }
   function tick(now) {
     const elapsed = Math.min(0.1, (now - (last ?? now)) / 1000)
+    view.vfx?.elapsed(elapsed)
     last = now
     if (elapsed) fps += (1 / elapsed - fps) * 0.1
     if (running) {
@@ -655,6 +658,7 @@ export async function laboratory(published) {
     } else {
       view.cancelTransform()
       if (player.body) leavePlayer()
+      view.vfx?.stop()
       cancelAnimationFrame(frame)
       setRunning(false)
     }
