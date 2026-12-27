@@ -1,11 +1,11 @@
 import { createQueries } from './rapier.mjs'
-import { inspectBody } from './body.mjs'
+import { inspectBody, auditBodyActions, auditAcceptedImpact } from './body.mjs'
 import { ccdSolver } from './ccd.mjs'
 import { composerTrial } from './composer.mjs'
 import { setContactSolver } from '../../engine/src/locomotion.js'
 import { moveBody, sweepCamera, bindQueries } from '../../engine/src/index.js'
 const mode = new URLSearchParams(location.search).get('trial')
-if (mode === 'body') window.inspectBody = inspectBody
+if (mode === 'body') Object.assign(window,{inspectBody,auditBodyActions,auditAcceptedImpact})
 if (mode === 'ccd') setContactSolver(ccdSolver)
 window.trial = async (game, display) => {
   if (mode === 'composer') {

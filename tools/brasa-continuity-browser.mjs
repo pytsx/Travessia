@@ -47,7 +47,9 @@ async function run(mode){
   }
   window.__brasaPending=()=>pending.size
  },{fps})
- const url=pathToFileURL(resolve(mode==='catalog'?'dist/test-index.html':'dist/stock-charge.html')).href
+ const body=process.argv.includes('--articulated')
+ const url=pathToFileURL(resolve(body||mode==='catalog'?'dist/test-index.html':'dist/stock-charge.html')).href+
+   (body&&mode==='catalog'?'?articulated=1':'')
  await page.goto(url);await page.waitForFunction(()=>window.lab)
  await page.evaluate(()=>{lab.settings.quality=1;lab.settings.postprocessing=true;lab.settings.third=false;lab.settings.music=0;lab.settings.vol=0;lab.settings.motion=true})
  await page.getByRole('button',{name:'Modo livre',exact:true}).click()

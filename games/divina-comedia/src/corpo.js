@@ -90,7 +90,7 @@ function motion(rig, m, region, shadows) {
       controller=surfaces?bindHumanoidBody(rig,surfaces):null
     }
     if(controller){
-      const locked=!grounded || viewmodel?.active || m.swordFrame || active || wind || m.shield ||
+      const locked=!grounded || viewmodel?.active || m.swordFrame || m.swordAction || m.aim || m.firing || active || wind || m.shield ||
         m.charge>0 || m.switchTime>0 || m.hurt>0 || !['idle','walk','run'].includes(key) || !(dt>0)
       root.userData.bodyFrame=controller.sample(()=>{
         sample()
