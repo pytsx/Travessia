@@ -88,6 +88,7 @@ export function adoptCampaignLink(g,next,link=campaignLinkFor(g.i)){
   g.mission.game=g;g.trial.g=g;g.mission.refresh()
   const prog=progression(g.data,null,g.defeatMastery);g.book=book;if(g.book.mastery){g.book.mastery.resetVisit();g.book.practices=new WeakMap()}g.order=prog.order
   loadout.available=id=>id==='sword'||!!g.book.rank(id);g.loadout=loadout;g.p=p;g.guide=guide;g.view=viewState
+  for(const a of [...g.mobs,...g.friends.filter(a=>a!==guide)])g.send('audio-stop-emitter',a.id!=null?`actor:${a.id}`:`friend:${a.face}`)
   g.friends=[guide,...next.friends.slice(1)]
   g.mobs=next.mobs;g.arrival=g.time;g.entered=0;g.quiet=0;g.mode='play'
 }
