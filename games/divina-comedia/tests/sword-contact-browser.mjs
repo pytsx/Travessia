@@ -37,8 +37,8 @@ export async function checkSwordContact(page) {
   await page.mouse.move(x,y)
   await page.keyboard.press('1')
   await page.waitForFunction(()=>lab.game.p.equipped==='sword'&&!lab.film)
-  const traces=[]
-  for(const [serial,third,walled] of [[0,false,false],[1,true,false],[2,true,true]]){
+  const traces={diagonal:[],low:[]}
+  for(const [serial,third,walled] of [[0,false,false],[1,false,false],[2,true,false],[3,true,false],[4,true,true],[5,true,true]]){
     if(await page.evaluate(()=>lab.settings.third)!==third)await page.keyboard.press('v')
     await page.waitForFunction(wanted=>lab.view.outside===wanted&&!lab.film,third)
     const targetId=await page.evaluate(prepareContactArena,{walled})
@@ -69,6 +69,7 @@ export async function checkSwordContact(page) {
         if(e.button!==0||!e.isTrusted)return
         probe.immediate=target.hp
         probe.actionStarted=!!g.pendingStrike
+        probe.variant=g.p.swordAction?.variant
       }
       el.addEventListener('mousedown',record,true)
       el.addEventListener('mousedown',immediate)
@@ -110,7 +111,7 @@ export async function checkSwordContact(page) {
       result=await page.evaluate(()=>{
         const probe=window.__swordContactProof
         return {clicks:probe.clicks,before:probe.before,immediate:probe.immediate,
-          started:probe.actionStarted,hp:probe.target.hp,events:probe.events,rendered:probe.rendered.length}
+          started:probe.actionStarted,variant:probe.variant,hp:probe.target.hp,events:probe.events,rendered:probe.rendered.length}
       })
       assert.deepEqual(errors,[],'render loop must remain alive through contact')
     }catch(error){
@@ -142,12 +143,12 @@ export async function checkSwordContact(page) {
       assert.equal(shared,true,'native particle adapter consumes the authority contact envelope')
       assert.equal(hp,466)
       assert.ok(elapsed>=.39*9/24-1e-8&&elapsed<=.39*15/24+1e-8,'damage inside measured cutting window')
-      traces.push(elapsed)
+      assert(['diagonal','low'].includes(result.variant));traces[result.variant].push(elapsed)
     }
-    console.log('Native sword contact:',{third,walled,damage:500-result.hp,events:result.events.length,
+    console.log('Native sword contact:',{third,walled,variant:result.variant,damage:500-result.hp,events:result.events.length,
       impactMs:result.events.map(e=>Math.round(e.elapsed*1000))})
   }
   // Different displayed cameras must not change the contact result. Allow one
   // fixed tick for discrete sampling, not a wall-clock/render FPS comparison.
-  assert.ok(Math.abs(traces[0]-traces[1])<=1/60+1e-8)
+  for(const variant of ['diagonal','low']){assert.equal(traces[variant].length,2);assert.ok(Math.abs(traces[variant][0]-traces[variant][1])<=1/60+1e-8)}
 }

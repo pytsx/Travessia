@@ -320,6 +320,7 @@ function entry(free) {
   )
 }
 function showMap(back = resume) {
+  if(game.p.swordAction){game.cancelStrike();game.p.swing=0}
   paused = true
   audio.suspend(true)
   game.save()
@@ -666,6 +667,7 @@ function stats(s) {
 }
 function pause() {
   if (!game || menu || building || rankSequence.blocked) return
+  if(game.p.swordAction){game.cancelStrike();game.p.swing=0}
   paused = true
   audio.suspend(true)
   game.save()
@@ -706,6 +708,7 @@ function resume() {
 }
 function openAtlas() {
   if (game.mode !== 'play' || menu) return
+  if(game.p.swordAction){game.cancelStrike();game.p.swing=0}
   paused = true
   audio.suspend(true)
   game.save()
@@ -1323,7 +1326,7 @@ addEventListener('blur', () => {
   clearControls()
   if (game && !menu && !building) pause()
 })
-document.addEventListener('visibilitychange',()=>{audio.setHidden(document.hidden);if(document.hidden){session.focusLost();if(!interruptRank())clearControls()}})
+document.addEventListener('visibilitychange',()=>{audio.setHidden(document.hidden);if(document.hidden){session.focusLost();if(game?.p.swordAction){game.cancelStrike();game.p.swing=0}if(!interruptRank())clearControls()}})
 addEventListener('pagehide', () => game?.save())
 let input, visible
 const application = {
