@@ -7,7 +7,7 @@ https://polyhaven.com/a/forest_ground_04
 https://polyhaven.com/a/rocky_terrain_02
 https://polyhaven.com/a/mossy_rock
 
-Modelos glTF 1K da Poly Haven (CC0), adaptados em assets/flora.gz.
+Modelos glTF 1K da Poly Haven (CC0), adaptados em engine/assets/vegetation.gz.
 https://polyhaven.com/a/tree_small_02
 https://polyhaven.com/a/grass_bermuda_01
 https://polyhaven.com/a/shrub_02

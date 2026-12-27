@@ -58,6 +58,7 @@ const chapterData = JSON.stringify(chapters).replaceAll('<', '\\u003c')
 const licenses = [
   'node_modules/three/LICENSE',
   'engine/licenses/Meshoptimizer.txt',
+  'engine/licenses/Vegetation-PolyHaven.txt',
   'engine/licenses/Rapier.txt',
   'engine/licenses/PolyHaven-Terrain.txt',
 ].map(path => readFileSync(path, 'utf8')).join('\n\n')

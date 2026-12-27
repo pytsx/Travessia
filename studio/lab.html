@@ -11,6 +11,8 @@
         <button data-add="actor">Humano</button><button id="lab-import">Importar glTF / GLB</button>
         <input id="lab-glb" type="file" accept=".glb,.gltf" hidden />
       </div>
+      <label>Catálogo de vegetação (Poly Haven · CC0)<select id="lab-vegetation-species"></select></label>
+      <button id="lab-add-vegetation">Inserir vegetação / rocha</button>
       <h3>Terreno</h3>
       <label
         >Relevo<select id="lab-relief">
@@ -61,6 +63,7 @@
           <label>Escala<input id="lab-scale" type="number" step="0.1" min=".25" max="3" /></label>
         </div>
         <label class="studio-inline"><input id="lab-solid" type="checkbox" /> Colisão</label>
+        <small id="lab-vegetation-info" hidden>Decoração sem colisão · Modelo original, LODs e vento automáticos.</small>
         <div id="lab-actor-fields" hidden>
           <label>Modelo do NPC<select id="lab-actor-model">
             <option value="man">Masculino</option><option value="woman">Feminino</option>

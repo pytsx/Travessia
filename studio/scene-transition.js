@@ -1,7 +1,7 @@
 import { sceneTransitionSession } from '@travessia/engine/scene-transition'
 
 // Opt-in scene lab, not a second world or renderer. The authored positions
-// define two Z regions; crossing/dynamic/GLB entities are shared conservatively.
+// define two Z regions; crossing/dynamic/imported or catalogue vegetation entities are shared conservatively.
 // The single existing Rapier world retains every collider for safe traversal;
 // only render membership is activated/released by the streaming lease.
 const zones=Object.freeze([{id:'negative',start:-32,end:0},{id:'positive',start:0,end:32}])
@@ -10,7 +10,7 @@ export function studioTransition(doc,view,sandbox=null){
   const membership=new Map(zones.map(z=>[z.id,[]]))
   const shared=[]
   for(const e of doc.entities){
-    const common=e.kind==='ball'||e.dynamic===true||e.kind==='glb'||Math.abs(e.z)<=3*e.scale
+    const common=e.kind==='ball'||e.dynamic===true||['glb','vegetation'].includes(e.kind)||Math.abs(e.z)<=3*e.scale
     if(common){shared.push(e.id);for(const ids of membership.values())ids.push(e.id)}
     else membership.get(e.z<0?'negative':'positive').push(e.id)
   }

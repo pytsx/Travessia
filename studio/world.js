@@ -1,6 +1,7 @@
 import { studioActorOutfits } from './wardrobe-catalog.js'
 import { combatEffects, defineGame, generateWorld } from '@travessia/engine'
 import { validateEnvironment } from './environment.js'
+import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import { rigidStep, rigidWorld } from '@travessia/engine/rigid-bodies'
 import { projectileRuntime } from '@travessia/engine/projectiles'
 
@@ -53,6 +54,7 @@ export const kinds = {
   platform: 'Plataforma com fundação',
   actor: 'Humano articulado',
   glb: 'Modelo GLB',
+  vegetation: 'Vegetação / rocha',
 }
 export const blank = () => ({
   version: 1,
@@ -97,7 +99,8 @@ export function validate(doc) {
       (e.outfit !== undefined && (e.kind !== 'actor' || typeof e.outfit !== 'string' || !Object.hasOwn(studioActorOutfits,e.outfit))) ||
       (e.dynamic !== undefined && (e.kind !== 'block' || typeof e.dynamic !== 'boolean')) ||
       (e.wind !== undefined && (e.kind !== 'glb' || typeof e.wind !== 'boolean')) ||
-      (e.kind === 'glb' && (typeof e.asset !== 'string' || !/^glb-\d+$/.test(e.asset)))
+      (e.kind === 'glb' && (typeof e.asset !== 'string' || !/^glb-\d+$/.test(e.asset))) ||
+      (e.kind === 'vegetation' && (typeof e.asset!=='string'||!Object.hasOwn(vegetationCatalogue,e.asset)||e.solid))
     )
       throw Error('Objeto inválido. Confira posição, escala, rotação e colisão.')
     ids.add(e.id)

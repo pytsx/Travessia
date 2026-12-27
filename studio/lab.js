@@ -2,6 +2,7 @@ import { actorOutfit, studioActorOutfits } from './wardrobe-catalog.js'
 import { environmentValues } from './environment.js'
 import { createReleaseLatch } from '@travessia/engine'
 import { createPosePreview, previewPoseProgress } from './pose-preview.js'
+import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { studioPlayer } from './player.js'
 import { studioTransition } from './scene-transition.js'
@@ -163,7 +164,7 @@ export async function laboratory(published) {
   }
   function inspect() {
     $('selection').replaceChildren(new Option('Nenhum objeto', ''))
-    for (const e of doc.entities) $('selection').add(new Option(kinds[e.kind] + ' #' + e.id, e.id))
+    for (const e of doc.entities) $('selection').add(new Option((e.kind==='vegetation'?vegetationCatalogue[e.asset].label:kinds[e.kind]) + ' #' + e.id, e.id))
     const entity = doc.entities.find((e) => e.id === selected)
     if (!entity) selected = undefined
     $('selection').value = selected ?? ''
@@ -181,6 +182,8 @@ export async function laboratory(published) {
       $('actor-outfit').value = actorOutfit(entity)
     }
     $('yaw').disabled = entity?.kind === 'platform'
+    $('solid').disabled=entity?.kind==='vegetation'
+    $('vegetation-info').hidden=entity?.kind!=='vegetation'
     $('dynamic-field').hidden = entity?.kind !== 'block'
     $('dynamic').disabled = entity?.kind !== 'block'
     $('wind-field').hidden=entity?.kind!=='glb'
@@ -280,7 +283,7 @@ export async function laboratory(published) {
           z,
           yaw: 0,
           scale: 1,
-          solid: true,
+          solid: kind!=='vegetation',
           ...(asset ? { asset } : {}),
         }),
       id,
@@ -291,6 +294,7 @@ export async function laboratory(published) {
     setBusy(true)
     try {
       if (kind === 'actor') await view.prepareActor()
+      if(kind==='vegetation')await view.prepareVegetation()
       pending = { kind, asset }
       syncTransform()
       status('Clique no terreno para inserir ' + kinds[kind].toLowerCase() + '. Esc cancela.')
@@ -386,6 +390,8 @@ export async function laboratory(published) {
   }
   for (const button of document.querySelectorAll('[data-add]'))
     button.onclick = () => armPlacement(button.dataset.add)
+  for(const [id,entry] of Object.entries(vegetationCatalogue))$('vegetation-species').add(new Option(entry.label,id))
+  $('add-vegetation').onclick=()=>armPlacement('vegetation',$('vegetation-species').value)
   const labels = { idle: 'Repouso', talk: 'Conversar', interact: 'Interagir', pickup: 'Pegar',
     push: 'Empurrar', 'sit-idle': 'Sentar', dance: 'Dançar' }
   for (const key of actorSpec.actions) $('actor-action').add(new Option(labels[key], key))
@@ -636,6 +642,7 @@ export async function laboratory(published) {
       incoming.set(e.asset, { id: 'glb-' + ++assetId, model: await loadModel(bytes.buffer), bytes })
     }
     if (world.entities.some((e) => e.kind === 'actor')) await view.prepareActor()
+    if (world.entities.some(e=>e.kind==='vegetation'))await view.prepareVegetation()
     edits.edit((draft) => {
       for (const e of world.entities) if (e.kind === 'glb') e.asset = incoming.get(e.asset).id
       delete draft.model
@@ -682,7 +689,7 @@ export async function laboratory(published) {
         case 'add':
           if (
             !Object.hasOwn(kinds, args[0]) ||
-            args[0] === 'glb' ||
+            ['glb','vegetation'].includes(args[0]) ||
             args.length !== 3 ||
             !Number.isFinite(n[1]) ||
             !Number.isFinite(n[2])

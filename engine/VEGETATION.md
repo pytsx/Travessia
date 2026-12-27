@@ -92,3 +92,23 @@ independent reflection view, real directional shadow response and world-offset
 rebase. Studio also proves actual authoring/import/preview/save/culling with
 weighted and ordinary static GLBs. The default browser suite runs the common
 native probe; the full two-game suite also runs the Studio authoring proof.
+
+### Authored built-in catalogue (version 1)
+
+`@travessia/engine/vegetation-catalogue` supplies stable asset IDs and a
+shared decoder/renderer for the original CC0 Poly Haven data: `tree_small_02`
+(trunk and leaves), `shrub_02`, `grass_bermuda_01`, `rock_07`.
+`@travessia/engine/vegetation-pack` is the exact gzip asset, bundled offline.
+No game code is imported. The game continues to own tint, distribution,
+instancing, static shadow silhouettes, physics and weather; the decoder,
+geometry and Lambert materials are the same code as Studio's authored
+individual prefabs. The editor stores only a stable catalogue ID and ordinary
+transform, and each placed root shares each part/LOD's geometry and material.
+Use `decodeVegetationPack(pack)` then
+`createVegetationCatalogue(assets, clock).instantiate(id)`, select the
+authored LOD with `instance.select(lod)` using `vegetationPolicy`, and retain
+the catalogue for the lifetime of its roots. Dispose the catalogue only after
+removing all roots. Source texture and geometry bytes are unchanged.
+Studio uses optional individual decorative placement (no invented collider),
+not automatic forest distribution. Catalogue instances share render-segment membership conservatively like imported GLBs, retaining independent LOD culling; massive forests should use the existing
+instanced/cell streaming facilities. Credits: `engine/licenses/Vegetation-PolyHaven.txt`.
