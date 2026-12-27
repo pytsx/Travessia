@@ -81,6 +81,7 @@ export class Game {
     this.defeatMastery=defeatMastery===true
     this.data = data
     this.send = dispatch
+    this.audioSequence = 0
     this.time = 0
     this.load(data.chapter)
   }
@@ -431,17 +432,12 @@ export class Game {
     this.send('say', { line, face })
   }
   fx(sound, scale = 1, rate = 1, at = this.p, material) {
-    this.send('sound', [
-      sound,
-      scale,
-      rate,
-      {
-        x: at.x,
-        y: ground(this.field, at.x, at.z) + (at === this.p && sound !== 'step' ? 1.5 : 0.25),
-        z: at.z,
-      },
-      material,
-    ])
+    // Accepted simulation feedback, never playback or render cadence. Copy
+    // coordinates now: moving actors and bridge rebases cannot mutate it.
+    const emitter=at===this.p||sound==='step'?'player':at.id!=null?`actor:${at.id}`:at.kind==='friend'?`friend:${at.face}`:at.from?.id!=null?`actor:${at.from.id}`:'world'
+    this.send('sound',Object.freeze({id:`game:${++this.audioSequence}`,emitter,cue:sound,at:this.time,
+      gain:scale,rate,position:Object.freeze({x:at.x,y:ground(this.field,at.x,at.z)+(at===this.p&&sound!=='step'?1.5:.25),z:at.z}),
+      ...(material?{material}:{})}))
   }
   sparks(at, kind = 'fire', n = 13) {
     this.send('sparks', { at, kind, n })
