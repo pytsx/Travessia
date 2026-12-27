@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Travessia · Materiais</title>
+<style>
+*{box-sizing:border-box}body{background:#101212;color:#efefea;font:14px system-ui,sans-serif;margin:0;--lime:#d6ee91;--line:#343737;--dim:#acb4b4}
+main{max-width:1500px;margin:auto;padding:20px 3vw}
+header,.line,nav,label,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.line,footer{justify-content:space-between}
+header{padding-bottom:17px;border-bottom:1px solid var(--line)}
+header strong{letter-spacing:.16em;font-size:13px}header span{color:var(--dim);font-weight:400;margin-left:12px;letter-spacing:.01em}
+button,select,input{font:inherit;font-size:13px;color:inherit;background:#242727;border:1px solid #414544;border-radius:7px;padding:8px 11px;min-width:0}
+button,select,input[type=range],input[type=color]{cursor:pointer}
+button:hover,select:hover{border-color:#a6adac}button[aria-pressed=true]{color:var(--lime);border-color:var(--lime)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--lime)}
+.primary{background:var(--lime);color:#171813;font-weight:650}
+article{display:grid;grid-template-columns:minmax(0,1fr) 315px;gap:28px;margin:22px 0}
+section{min-width:0}
+aside{background:#1a1d1d;border:1px solid var(--line);border-radius:13px;padding:18px;display:flex;flex-direction:column;gap:12px}
+h1,h2,p{margin:0}h1{font-weight:550;font-size:29px;letter-spacing:-.035em}
+h2{font-size:17px;font-weight:550}
+small,.eyebrow,output,footer{color:var(--dim);font-size:12px}small{line-height:1.5}
+.eyebrow{text-transform:uppercase;letter-spacing:.13em;font:11px monospace}
+figure{position:relative;overflow:hidden;border-radius:12px;margin:16px 0 11px;background:#232527}
+canvas{display:block;width:100%;aspect-ratio:2.12}
+figure span{position:absolute;top:14px;left:2%;background:#111416bf;border-radius:6px;padding:6px 10px;color:#eee;font-size:12px}
+figure span+span{left:52%}figure:after{content:"";position:absolute;inset:0 auto 0 50%;border-left:1px solid #eee3}
+#stats{font:12px monospace;line-height:1.7;color:#bcc4c1;display:flex;gap:6px 20px;flex-wrap:wrap}
+#stats b{color:var(--lime);font-weight:500}
+#catalog{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;margin-top:12px}
+#catalog button{padding:5px 5px 7px;text-align:left;background:#1b1d1d;overflow:hidden}
+#catalog img{width:100%;height:clamp(42px,5vw,77px);object-fit:cover;display:block;border-radius:4px;margin-bottom:5px}
+#catalog span{padding-left:3px}
+.divider{border-top:1px solid var(--line);padding-top:14px}
+#parameters{display:grid;gap:11px}
+#parameters label{display:grid;grid-template-columns:89px 1fr 34px;font-size:13px;gap:8px}
+input[type=range]{width:100%;margin:0;padding:0;accent-color:var(--lime)}
+input[type=color]{padding:2px;width:48px;height:28px}
+output{font-family:monospace;text-align:right}
+input[type=number]{width:116px}
+#status{font-size:13px;color:var(--lime);min-height:17px}
+#status[data-error]{color:#ffa994}
+details{white-space:pre-wrap;max-width:100%;overflow-wrap:anywhere}summary{cursor:pointer}
+@media(max-width:990px){article{grid-template-columns:1fr}aside{max-width:100%}}
+@media(max-width:610px){main{padding:13px}#catalog{grid-template-columns:repeat(3,1fr)}nav{gap:5px}button,select{padding:7px;font-size:12px}figure span{top:4px;padding:3px;font-size:10px}header span{display:none}h1{font-size:23px}}
+</style>
+<main>
+<header><strong>TRAVESSIA <span>Laboratório de materiais</span></strong>
+<nav><select id="quality" aria-label="Qualidade"><option value="0">Leve · 128</option><option value="1" selected>Média · 256</option><option value="2">Alta · 512</option></select>
+<button id="import">Abrir JSON</button><input id="file" type="file" accept=".json,application/json" hidden><button id="export" class="primary">Salvar JSON ↓</button></nav></header>
+<article>
+<section>
+<div class="line"><h1 id="title">Madeira</h1><nav id="lights" aria-label="Iluminação"><button>Dia</button><button>Entardecer</button><button>Luz fria</button></nav></div>
+<figure><canvas id="view" aria-label="Esferas e placas com material de referência e variação"></canvas><span>A　Original</span><span>B　Variação</span></figure>
+<div id="stats"></div>
+<div class="line divider" style="margin-top:19px"><strong class="eyebrow">Catálogo　/　10 superfícies</strong><small>Selecione uma base para comparar</small></div>
+<div id="catalog"></div>
+</section>
+<aside>
+<div class="line"><h2>Variação B</h2><button id="reset">Restaurar</button></div>
+<label class="line">Misturar com<select id="blend"><option value="">Sem mistura</option></select></label>
+<div class="line"><label>Base <input id="color" type="color"></label><label>Detalhe <input id="accent" type="color"></label></div>
+<div class="divider" id="parameters"></div>
+<div class="line divider"><label>Seed <input type="number" id="seed" min="0" max="4294967295" step="1"></label><button id="next">Próxima</button></div>
+<small id="note">Os controles alteram apenas B. A mantém o preset original e a mesma seed.</small>
+<p id="status" role="status"></p>
+</aside>
+</article>
+<footer class="divider"><span>Mapas A+B incluem mipmaps. Chamadas e recursos ativos incluem a cena e o pós-processamento.</span><details><summary>Licença Three.js</summary><!--license--></details></footer>
+</main>
+<script>/*bundle*/</script></html>
