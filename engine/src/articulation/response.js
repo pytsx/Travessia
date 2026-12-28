@@ -10,7 +10,7 @@ const hipPitch=(hip,knee,bend)=>-Math.atan2(knee.length*Math.sin(bend),hip.lengt
 
 // A policy on top of the same joint motors, active only for the opted-in
 // protective anatomy. Use anatomical responsibilities, not bone names.
-export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
+export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pilot){
   const guard=r.protection
   const root=parts[0],chest=parts.find(p=>p.s.id===guard.counterpart)
   const weight=parts.reduce((w,p)=>w+p.s.mass,0)*gravity
@@ -338,8 +338,8 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     const torque=diff.multiplyScalar(weight*height*3).addScaledVector(ang,-weight*.35)
       .clampLength(0,Math.min(limit,weight*height*((stand>0||stage==='extend') ? .40:.45))).multiplyScalar(progress*dt*r.control*r.recovery.strength)
     assistNm=torque.length()/dt
-    chest.body.applyTorqueImpulse(torque.clone().multiplyScalar(.45),true)
-    root.body.applyTorqueImpulse(torque.multiplyScalar(.55),true)
+    send('rise-trunk',chest.body,torque.clone().multiplyScalar(.45))
+    send('rise-root',root.body,torque.multiplyScalar(.55))
   }
   function goals(p,m,i){
     let goal=0,gain=1
@@ -449,7 +449,8 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     t.stiffness=Math.min(j.stiffness,stiff)
     t.damping=Math.min(j.damping,damp)
     const gain=r.control*(state==='rising'?r.recovery.strength:1)
-    const effort=driveAxis(m,t,aim,angle,speed,gain,budget/(p.axes?3:1))
+    const cap=budget/(p.axes?3:1)
+    const effort=pilot?pilot.issue(p,m,i,t,aim,angle,speed,gain,cap):driveAxis(m,t,aim,angle,speed,gain,cap)
     if(i===0){p.k=m.k;p.d=m.d}
     return effort
   }

@@ -1,5 +1,7 @@
 # Corpo procedural · guia de continuidade
 
+**Estudo isolado após a #341** · [Atuação, arbitragem e resultados negativos](handoff/ATUACAO.md). O modo normal continua como referência. As revisões abaixo são históricas.
+
 **Ponto de partida em 28/12/2026** · Um humanoide optativo no Studio. A simulação de jogo continua experimental. Para executar desde um checkout limpo, siga a [ficha de reprodução com as 46 tomadas](handoff/REPRODUCAO.md). Comece por M1, M2 e M3, depois compare a transferência no jogo. Guarde a saída por revisão fora da árvore de fontes.
 
 **Última revisão do controlador** · [8ec2f02](https://github.com/pytsx/Travessia/commit/8ec2f025ebc40edcece65855566d54f6818c619c) acrescenta recolhimento ventral quando a primeira estratégia esgota o apoio. Leia [combate, medições e reprodução na #300](handoff/COMBATE.md) antes de interpretar os registros históricos. O host experimental continua fora desta branch.

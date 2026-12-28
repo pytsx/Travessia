@@ -1,0 +1,108 @@
+import {actors,humanRig,fittedOutfit,humanFeatures,groundActionMotion} from '@travessia/engine/humans'
+import {Group,Color,Scene,HemisphereLight,PerspectiveCamera,WebGLRenderer} from '@travessia/engine/three'
+import {rigidWorld} from '@travessia/engine/rigid-bodies'
+import {prepareCharacters} from '@travessia/engine/character-controller'
+import {bodyClips,createBodyActions} from '@travessia/engine/body-actions'
+import {motorStudy} from '../../engine/src/articulation/cooperation.js'
+import {bindProfile} from '../../studio/body-stage.js'
+import {npcDocument,compileNpc,driveNpc} from '../../studio/body-npc.js'
+import {previewHost} from '../../studio/body-preview.js'
+await prepareCharacters()
+const library=await actors(),dt=1/60
+const stats=times=>[.5,.95,.99].map(p=>times.slice().sort((a,b)=>a-b)[Math.ceil(p*times.length)-1])
+function character(group){
+  const s=library.man,rig=humanRig(group,s)
+  const mesh=fittedOutfit(rig,s,{coat:new Color(0x277989),trousers:new Color(0x233046),skin:new Color(0xc08763),shoes:new Color(0x201e25)})
+  humanFeatures(rig,s,[])
+  return {mesh,rig}
+}
+function free(root){
+  root.traverse(p=>{p.geometry?.dispose();p.material?.dispose();p.skeleton?.dispose()})
+}
+// Snapshot the approved pre-acquisition pose once. Give each lane a distinct
+// rig and body identity before attachment. No per-tick copying or reposing.
+function acquire(){
+  const group=new Group(),{mesh,rig}=character(group)
+  const doc=npcDocument(bindProfile(library,'man'),{action:'free',terrain:'flat'})
+  doc.commands=[{tick:40,move:0,turn:0,force:48,angle:-45}]
+  const spec=compileNpc(doc),sim=previewHost(spec)
+  const motion=groundActionMotion(rig,library.clips,{contextual:bodyClips,floor:sim.floor})
+  const pose=createBodyActions(rig,library.clips,motion)
+  const {apply,model}=driveNpc({rig,mesh,sim,person:group,spec,resetMotion:motion.reset,
+    sample(b,time,resolve,delta){pose(delta,b,spec.recipe,time,{resolve})}})
+  let snapshot
+  const attach=sim.physics.attachBody
+  sim.physics.attachBody=args=>{
+    const transforms=[group,rig.root,...rig.skeleton.bones].map(o=>[o.position.clone(),o.quaternion.clone(),o.scale.clone()])
+    snapshot={args,transforms}
+    return attach(args)
+  }
+  try{
+    for(let t=0;t<=40;t++)sim.advance(dt,apply)
+    if(!snapshot)throw Error('Missing physical pose')
+    return snapshot
+  }finally{model.dispose();sim.dispose();free(group)}
+}
+const seed=acquire()
+const renderer=new WebGLRenderer({antialias:true})
+renderer.setSize(1280,720)
+const camera=new PerspectiveCamera(40,1280/720,.03,100)
+const canvas=renderer.domElement
+document.body.append(canvas)
+async function run(count,mode,draw){
+  const scene=new Scene()
+  scene.add(new HemisphereLight(0xffffff,0xd4e0e4,2))
+  const world=rigidWorld({step:1,resolution:64,height:()=>0},{contactHz:120})
+  const leases=[],times=[],submit=[],states={},groups=[]
+  const warm=24,duration=240
+  let release=false
+  try{
+    for(let i=0;i<20;i++)world.step()
+    camera.position.set(0,2.1,Math.max(5,count*3.5))
+    camera.lookAt(0,.85,0)
+    for(let i=0;i<count;i++){
+      const group=new Group(),{rig}=character(group)
+      const nodes=[group,rig.root,...rig.skeleton.bones]
+      seed.transforms.forEach(([p,q,s],idx)=>{
+        nodes[idx].position.copy(p);nodes[idx].quaternion.copy(q);nodes[idx].scale.copy(s)
+      })
+      group.position.x+=4*(i-(count-1)/2)
+      group.updateMatrixWorld(true);scene.add(group)
+      const study=mode==='plain'?undefined:motorStudy({mode})
+      const lease=world.attachBody({...seed.args,rig,id:i+1,motorStudy:study})
+      leases.push({lease,rig,rest:0})
+      groups.push(group)
+    }
+    if(world.articulatedCount!==count*15||world.articulatedJoints!==count*14||count===8&&world.canAttachBody(15))
+      throw Error('Capacity invariant')
+    for(let tick=-warm;tick<duration;tick++){
+      const start=performance.now()
+      for(const b of leases){
+        if(tick===0)b.lease.impact(seed.args.recipe.segments[0].id,{x:-48*Math.SQRT1_2,y:0,z:48*Math.SQRT1_2})
+        b.rest=b.lease.frame?.state==='resting'?b.rest+1:0
+        if(b.rest===24)b.lease.recover(true)
+      }
+      world.step()
+      scene.updateMatrixWorld(true)
+      for(const b of leases)b.rig.skeleton.update()
+      const physics=performance.now()-start
+      if(draw)renderer.render(scene,camera)
+      const total=performance.now()-start
+      if(tick>=0){
+        times.push(physics);submit.push(total)
+        for(const b of leases)states[b.lease.frame.state]=(states[b.lease.frame.state]??0)+1
+      }
+      if(draw&&tick%8===0)await new Promise(ok=>setTimeout(ok,0))
+    }
+    if(renderer.getContext().isContextLost())throw Error('GL context')
+  }finally{
+    leases.forEach(b=>b.lease.dispose())
+    release=!world.articulatedCount&&!world.articulatedJoints
+    world.dispose()
+    groups.forEach(free)
+  }
+  if(!release)throw Error('Lease leak')
+  return {mode,count,draw,warm,duration,states,release,ms:stats(times),msPerActor:stats(times.map(x=>x/count)),
+    submit:stats(submit),times,submission:submit}
+}
+window.run=run
