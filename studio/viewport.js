@@ -4,6 +4,8 @@ import {compileLibrary} from './authoring/library.js'
 import {playback} from './authoring/playback.js'
 import {surfacePool} from '@travessia/engine/pbr-surfaces'
 import {mountRiverCrossing} from '@travessia/engine/river-crossing'
+import {createLocalLights} from '@travessia/engine/local-lights'
+import {compileStudioLocalLights} from './local-light-authoring.js'
 import {createStudioCameraProfile} from './play-profile.js'
 import { navigationOverlay } from './navigation-overlay.js'
 import {setStudioVisibility} from './scene-transition.js'
@@ -135,6 +137,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   const tail = new T.Vector3()
   scene.add(projectiles.mesh)
   const visuals = new Map()
+  const localLights=createLocalLights(scene,{resolveAnchor:id=>visuals.get(Number(id))?.root})
   // Studio owns this explicitly selected authored-GLB profile and preview
   // climate. No Divina species, asset pack or rules are imported.
   const windClock=createVegetationWindClock(),windProfile=defineVegetationWind({amplitude:.16,space:'world',attribute:'_bend'})
@@ -419,6 +422,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     resetEnvironment(terrain) {
       markerLayer.clear();clearBoundaryPreview()
       worldField=terrain.field;climate=terrain.climate;basin=terrain.water
+      localLights.sync(compileStudioLocalLights(activeDoc,worldExtent(activeDoc),worldField))
       water?.update(0,null,[]);outdoor?.invalidate()
     },
     clearAreaMarker(){markerLayer.clear()},
@@ -546,6 +550,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     },
     rebuild(doc, { field, foundations, water:authoredWater, river:authoredRiver, climate:clock },sim) {
       markerLayer.clear();clearBoundaryPreview()
+      localLights.detach() // retain native slots, detach before visual roots retire
       cancelTransform()
       gizmo.detach()
       library=compileLibrary(doc,actorSpec.actions)
@@ -626,6 +631,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         }else put(e,foundations.get(e.id),field)
         visuals.get(e.id).root.position.set(e.x,(foundations.get(e.id)?.level??field.height(e.x,e.z))+(e.kind==='platform'?0:e.y),e.z)
       }
+      localLights.sync(compileStudioLocalLights(doc,activeExtent,field))
       // No indefinite cache for deleted authoring entities: retain at most
       // one free slot per currently used archetype, dispose all others.
       const keys=new Set(doc.entities.filter(e=>e.kind==='actor').map(actorKey))

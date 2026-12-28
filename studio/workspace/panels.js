@@ -130,7 +130,7 @@ export function panels(root,values){
   const transform=lab('transform'),coords=Array.from(transform.querySelectorAll(':scope > .studio-coordinate'))
   const hint=document.createElement('small')
   hint.id='ws-rule'
-  const solid=group('Física','cube',true,label('solid'),lab('dynamic-field'),lab('vegetation-info'))
+  const solid=group('Física','cube',true,label('solid'),lab('dynamic-field'),lab('rigid-properties-mount'),lab('vegetation-info'))
   const move=use('move','target','Mover no plano','Posicionar'), remove=use('remove','trash','Remover objeto','Apagar')
   const actions=document.createElement('div')
   actions.className='ws-inline ws-actions'
@@ -159,9 +159,9 @@ export function panels(root,values){
   hintNode.hidden=true
   transform.replaceChildren(mode,snap,hintNode,all,solid,actor,lab('wind-field'),lab('wind-status'),actions)
   node('ws-fields',transform)
-  node('ws-components',lab('recipes'),$('fx-panel'),lab('operations-mount'),lab('hud-mount'),lab('audio-mount'))
+  node('ws-components',lab('recipes'),$('fx-panel'),lab('operations-mount'),lab('hud-mount'),lab('session-menu-mount'),lab('audio-mount'))
   node('ws-world-page',group('Terreno','hill',true,domain,label('world-size'),label('relief'),label('seed'),label('amplitude'),note),
-    lab('terrain-profile-mount'),lab('river-crossing-mount'),lab('boundary-mount'),lab('segment-mount'),lab('player-spawn-mount'),env,
+    lab('terrain-profile-mount'),lab('river-crossing-mount'),lab('boundary-mount'),lab('segment-mount'),lab('player-spawn-mount'),env,lab('local-lights-mount'),
     group('Jogador','actor',false,label('mannequin'),label('movement-profile'),label('transition-preview'),label('transition-checkpoint')),
     lab('play-profile-mount'),lab('nav-mount'),group('Teste de física','play',false,
       lab('run'),lab('step'),lab('reset'),lab('kick'),lab('speed').closest('.studio-coordinate'),lab('fire')))

@@ -7,10 +7,14 @@ import {validateRiverCrossing} from '@travessia/engine/river-crossing'
 import {validateStudioBoundaryTopology} from './boundary-authoring.js'
 import {terrainDocumentBounds,terrainEntityLimit,terrainProfileField} from './terrain-profile.js'
 import {validatePlayerSpawn} from './player-spawn.js'
+import {validateStudioLocalLights} from './local-light-authoring.js'
+import {validateRigidProperties,compileRigidProperties} from './rigid-properties.js'
 import {validatePlayProfile} from './play-profile.js'
 import {validateStudioHud} from './hud-profile.js'
+import {validateStudioSessionMenu} from './session-menu-profile.js'
 import {studioAudioBindings,validateStudioAudioBindings} from './audio-panel.js'
 import {validateStudioOperations} from './operations-authoring.js'
+import {createOperationAssetResolver,canActivateCheckpoint,requireOperationModelBindings} from './operation-model-capabilities.js'
 import { validateNavigationProbe } from './navigation.js'
 import { studioActorOutfits } from './wardrobe-catalog.js'
 import { combatEffects, defineGame, generateWorld, shallowBasin } from '@travessia/engine'
@@ -100,6 +104,7 @@ export function validate(doc) {
   validatePlayProfile(doc?.playProfile)
   validateStudioSegments(doc)
   validateStudioHud(doc?.hud)
+  validateStudioSessionMenu(doc?.sessionMenu)
   validateEnvironment(doc?.environment)
   if(doc?.boundaryTopology!==undefined)validateStudioBoundaryTopology(doc.boundaryTopology,{extent:worldExtent(doc),sector:isSectorWorld(doc),outdoor:environmentValues(doc).mode==='outdoor',radius:studioSpec.character.radius})
   if(doc?.worldSize!==undefined&&![64,256].includes(doc.worldSize))throw Error('Dimensão de mundo inválida.')
@@ -147,8 +152,10 @@ export function validate(doc) {
       (e.kind === 'vegetation' && (typeof e.asset!=='string'||!Object.hasOwn(vegetationCatalogue,e.asset)||e.solid))
     )
       throw Error('Objeto inválido. Confira posição, escala, rotação e colisão.')
+    validateRigidProperties(e)
     ids.add(e.id)
   }
+  validateStudioLocalLights(doc,worldExtent(doc))
   const library=compileLibrary(doc,actorSpec.actions)
   compileStorm(doc,library,worldExtent(doc))
   constructionPlan(doc,worldExtent(doc))
@@ -193,6 +200,8 @@ export function makeWorld(doc) {
 // A new Play/reset simulation copies authored transforms into one Rapier
 // world. No simulation writes back to the document, including impulses.
 export function simulate(doc, { field, foundations, river }, assets) {
+  const operationAssets=createOperationAssetResolver(id=>assets?.get(id))
+  requireOperationModelBindings(doc,operationAssets)
   const structure=constructionPlan(doc,worldExtent(doc))
   const staticParts=structure?.colliders.map(c=>({...c,r:Math.hypot(c.halfX,c.halfZ),walkable:true,yaw:0}))??[]
   const sectorDynamic=isSectorWorld(doc)&&doc.entities.some(e=>e.kind==='ball'||e.dynamic===true)
@@ -255,7 +264,7 @@ export function simulate(doc, { field, foundations, river }, assets) {
       const yaw = (kind === 'platform' ? 0 : entity.yaw) * Math.PI / 180
       const shape = collider?.shape ?? (kind === 'ball' ? 'ball' : kind === 'block' || kind === 'platform' ? 'box' : 'cylinder')
       const collisionBottom = foundation ? bottom - foundation.height : bottom
-      const definition={id,shape,x,y:collisionBottom,z,r,halfX,halfZ,height:bottom+height-collisionBottom,yaw,dynamic,solid,mass:kind==='block'?scale**3:1}
+      const definition={id,shape,x,y:collisionBottom,z,r,halfX,halfZ,height:bottom+height-collisionBottom,yaw,dynamic,solid,mass:kind==='block'?scale**3:1,...compileRigidProperties(entity)}
       definitions.set(id,definition)
       bodies.set(id,{entity,dynamic,r,shape,halfX,halfZ,height,bottom,yaw,foundation})
       if(residence&&dynamic)residence.register(id,{version:1,translation:{x,y:collisionBottom+definition.height/2,z},rotation:{x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)},linear:{x:0,y:0,z:0},angular:{x:0,y:0,z:0},sleeping:false})
@@ -413,8 +422,8 @@ export function simulate(doc, { field, foundations, river }, assets) {
       const canActivate=id=>{
         live()
         const item=bodies.get(id)
-        return !closed&&!!item&&!item.dynamic&&item.entity.solid&&
-          ['block','target'].includes(item.entity.kind)&&!activated.has(id)
+        return !closed&&!!item&&!item.dynamic&&active(item)&&
+          canActivateCheckpoint(item.entity,operationAssets)&&!activated.has(id)
       }
       return Object.freeze({
         canActivate,

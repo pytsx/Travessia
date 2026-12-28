@@ -8,7 +8,8 @@ if(npc){
 } else if (published) {
   laboratory(published.textContent).then(show => {
     show(true)
-    document.getElementById('lab-play').click()
+    if(show.startPublished)show.startPublished()
+    else document.getElementById('lab-play').click()
   }).catch(error => {
     const status = document.getElementById('lab-status')
     status.textContent = error.message
