@@ -161,7 +161,7 @@ export function panels(root,values){
   node('ws-fields',transform)
   node('ws-components',lab('recipes'),$('fx-panel'),lab('operations-mount'),lab('hud-mount'),lab('audio-mount'))
   node('ws-world-page',group('Terreno','hill',true,domain,label('world-size'),label('relief'),label('seed'),label('amplitude'),note),
-    lab('terrain-profile-mount'),lab('river-crossing-mount'),lab('boundary-mount'),lab('player-spawn-mount'),env,
+    lab('terrain-profile-mount'),lab('river-crossing-mount'),lab('boundary-mount'),lab('player-spawn-mount'),env,lab('local-lights-mount'),
     group('Jogador','actor',false,label('mannequin'),label('movement-profile'),label('transition-preview'),label('transition-checkpoint')),
     lab('play-profile-mount'),lab('nav-mount'),group('Teste de física','play',false,
       lab('run'),lab('step'),lab('reset'),lab('kick'),lab('speed').closest('.studio-coordinate'),lab('fire')))

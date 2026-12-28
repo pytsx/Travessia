@@ -10,6 +10,7 @@ import {mountBoundaryPanel} from './boundary-panel.js'
 import {mountTerrainProfilePanel} from './terrain-profile-panel.js'
 import {terrainEntityLimit,terrainDocumentBounds} from './terrain-profile.js'
 import {mountPlayerSpawnPanel} from './player-spawn-panel.js'
+import {mountLocalLightPanel} from './local-light-panel.js'
 import {mountRigidPropertyPanel} from './rigid-properties-panel.js'
 import {mountPlayProfilePanel} from './play-profile-panel.js'
 import {mountStudioHudPanel} from './hud-panel.js'
@@ -108,6 +109,7 @@ export async function laboratory(published) {
   })
   const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
   const rigidPropertyPanel=mountRigidPropertyPanel($('rigid-properties-mount'),{document:()=>edits.document,selection:()=>selected,edit:fn=>change(fn),canEdit:editAllowed})
+  const localLightPanel=mountLocalLightPanel($('local-lights-mount'),{document:()=>edits.document,extent:()=>worldExtent(edits.document),edit:fn=>change(fn),canEdit:editAllowed})
   const authoredHud=studioHudRuntime($('authored-hud'))
   const hudPanel=mountStudioHudPanel($('hud-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
   const terrainPanel=mountTerrainProfilePanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),legacyProfile:legacyTerrainProfile,canEdit:editAllowed,canDiagnose:editAllowed})
@@ -309,7 +311,7 @@ export async function laboratory(published) {
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
-    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();boundaryPanel.sync();spawnPanel.sync();hudPanel.sync();rigidPropertyPanel.sync();publishWorkspace()
+    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();boundaryPanel.sync();spawnPanel.sync();hudPanel.sync();rigidPropertyPanel.sync();localLightPanel.sync();publishWorkspace()
   }
   // Every async operation enters the same edit interlock before its first
   // await. Cancel a live preview, hide the gizmo and restore it only when the

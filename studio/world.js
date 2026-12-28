@@ -6,6 +6,7 @@ import {validateRiverCrossing} from '@travessia/engine/river-crossing'
 import {validateStudioBoundaryTopology} from './boundary-authoring.js'
 import {terrainDocumentBounds,terrainEntityLimit,terrainProfileField} from './terrain-profile.js'
 import {validatePlayerSpawn} from './player-spawn.js'
+import {validateStudioLocalLights} from './local-light-authoring.js'
 import {validateRigidProperties,compileRigidProperties} from './rigid-properties.js'
 import {validatePlayProfile} from './play-profile.js'
 import {validateStudioHud} from './hud-profile.js'
@@ -149,6 +150,7 @@ export function validate(doc) {
     validateRigidProperties(e)
     ids.add(e.id)
   }
+  validateStudioLocalLights(doc,worldExtent(doc))
   const library=compileLibrary(doc,actorSpec.actions)
   compileStorm(doc,library,worldExtent(doc))
   constructionPlan(doc,worldExtent(doc))
