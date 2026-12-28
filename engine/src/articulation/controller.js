@@ -38,7 +38,9 @@ function poseBuffer(rig) {
   }
 }
 
-export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,skinClearance,explicitHandoff=false}) {
+export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,skinClearance,explicitHandoff=false,fluidProfile,aquaticRecovery=false}) {
+  if((aquaticRecovery||fluidProfile!==undefined)&&(!aquaticRecovery||!explicitHandoff||!fluidProfile))
+    throw RangeError('Aquatic controller requires explicit handoff and gated fluid profile')
   const config=structuredClone(recipe)
   const loadShapes=new Map()
   if(explicitHandoff&&config.recovery?.contactTransfer&&contacts?.shapes){
@@ -112,7 +114,7 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
     if(disposed || !physics || !sampled || (!lease && !frame?.contacts.some(p=>p.planted)))return false
     if(lease)lease.impact(segment,impulse,point)
     else {
-      const next=physics.attachBody({rig,recipe:config,id,velocity,predictContacts:explicitHandoff,loadShapes})
+      const next=physics.attachBody({rig,recipe:config,id,velocity,predictContacts:explicitHandoff,loadShapes,...(fluidProfile===undefined?{}:{fluidProfile,aquaticRecovery})})
       try{next.impact(segment,impulse,point)}catch(e){next.dispose();throw e}
       lease=next
     }
@@ -122,14 +124,23 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
   // move and preserve the physical root in world space across the reparent.
   function handoff(adopt){
     if(!lease || lease.frame?.state!=='controlled'||typeof adopt!=='function')return false
+    const ticket=lease.prepareHandoff?.()
+    if(lease.prepareHandoff&&!ticket)return false // Before host #313 probe.
     const root=rig.bones[config.root]
     const at=root.getWorldPosition(root.position.clone())
     const rotation=root.getWorldQuaternion(root.quaternion.clone())
-    if(adopt(lease.frame.displacement.clone())!==true)return false
+    if(ticket){
+      let accepted=false
+      try{accepted=adopt(lease.frame.displacement.clone())===true}
+      finally{if(!accepted)lease.cancelHandoff(ticket)}
+      if(!accepted)return false
+    }else if(adopt(lease.frame.displacement.clone())!==true)return false
     root.position.copy(root.parent.worldToLocal(at))
     root.quaternion.copy(root.parent.getWorldQuaternion(rotation.clone()).invert().multiply(rotation))
     physical.capture()
-    lease.handoff()
+    if(ticket){
+      if(!lease.handoff(ticket))throw Error('Native handoff lost its pre-adopt permission')
+    }else lease.handoff()
     lease=null
     blend=1
     support.reset(steerable)
@@ -146,6 +157,6 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
       // KCC anchors are collider-local. The host moves the rig parent,
       // terrain and authority together and resamples static support.
       frame=null
-    },get dynamic(){return !!lease},get transferring(){return blend>0},get frame(){return lease?.frame??frame},
+    },get dynamic(){return !!lease},get transferring(){return blend>0},get frame(){return lease?.frame??frame},get aquaticReceipt(){return lease?.aquaticReceipt??null},
     dispose(){if(!disposed){reset();disposed=true}}}
 }
