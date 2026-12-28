@@ -4,6 +4,7 @@ import * as T from 'three'
 import {materialCatalogue} from './material-catalogue.js'
 import {surfacePool} from './pbr-surfaces.js'
 import {worldStream} from './stream.js'
+import {voxelHeightfieldSource,compileVoxelHeightfieldSource} from './voxel-heightfield-source.js'
 import {createPhysicalMaterialCatalogue,materialEditWork} from './physical-materials.js'
 const CHUNK=8,MAX_CHUNKS=12,MAX_DELTAS=4096,MAX_REVISION=1000000
 const own=(o,k)=>Object.hasOwn(o,k)
@@ -30,9 +31,9 @@ function relief(seed,x,z){
   return (left*(1-b)+right*b)*2-1
 }
 export function voxelRecipe(input){
-  const mechanical=plain(input)&&own(input,'mechanics'),zoned=plain(input)&&own(input,'materialZones'),streamed=plain(input)&&own(input,'residency')
+  const mechanical=plain(input)&&own(input,'mechanics'),zoned=plain(input)&&own(input,'materialZones'),streamed=plain(input)&&own(input,'residency'),sourced=plain(input)&&own(input,'heightfieldSource')
   const fields=['version','seed','chunks','cellSize','ground','relief','cave','materials']
-  if(!exact(input,[...fields,...(mechanical?['mechanics']:[]),...(zoned?['materialZones']:[]),...(streamed?['residency']:[])])||
+  if(!exact(input,[...fields,...(mechanical?['mechanics']:[]),...(zoned?['materialZones']:[]),...(streamed?['residency']:[]),...(sourced?['heightfieldSource']:[])])||
     input.version!==1||!integer(input.seed,0,4294967295)||!vec(input.chunks,n=>integer(n,1,streamed?voxelResidencyBudget.maxAxisChunks:3))||
     input.chunks.reduce((a,b)=>a*b,1)>(streamed?voxelResidencyBudget.maxWorldChunks:MAX_CHUNKS)||!number(input.cellSize,.5,2)||
     !number(input.ground,2,input.chunks[1]*CHUNK-2)||!number(input.relief,0,2)||
@@ -75,6 +76,12 @@ export function voxelRecipe(input){
     if(!exact(input.residency,['version','mode'])||input.residency.version!==1||input.residency.mode!=='streamed')throw RangeError('Invalid voxel residency mode')
     canonical.residency=Object.freeze({version:1,mode:'streamed'})
   }
+  if(sourced){
+    const source=voxelHeightfieldSource(input.heightfieldSource)
+    if(cave!==null||input.relief!==0||zoned||source.cellSize!==input.cellSize||source.paletteSize!==input.materials.length||
+      source.chunks.some((n,i)=>n!==input.chunks[i]))throw RangeError('Incompatible voxel heightfield source')
+    canonical.heightfieldSource=source
+  }
   return Object.freeze(canonical)
 }
 export function createVoxelField(input,stored=null){
@@ -86,9 +93,11 @@ export function createVoxelField(input,stored=null){
   const coords=id=>[id%stride,Math.floor(id/stride)%(ny+1),Math.floor(id/plane)]
   const position=(x,y,z)=>[(x-nx/2)*recipe.cellSize,y*recipe.cellSize,(z-nz/2)*recipe.cellSize]
   const lattice=(x,y,z)=>{if(![x,y,z].every(Number.isFinite))throw RangeError('Invalid voxel world position');return [Math.round(x/recipe.cellSize+nx/2),Math.round(y/recipe.cellSize),Math.round(z/recipe.cellSize+nz/2)]}
+  const imported=recipe.heightfieldSource?compileVoxelHeightfieldSource(recipe.heightfieldSource):null
   const ground=(x,z)=>recipe.ground+recipe.relief*relief(recipe.seed,x,z)
   function base(x,y,z){
     if(!editable(x,y,z))return [-256,0] // protected enclosing negative skirt, no open world edge
+    if(imported)return imported.sample(x,y,z) // immutable sampled base; sparse edits remain separate
     const g=ground(x,z)
     let density=g-y
     if(recipe.cave)density=Math.min(density,Math.hypot(y-recipe.cave.y,z-recipe.cave.z)-recipe.cave.radius)
