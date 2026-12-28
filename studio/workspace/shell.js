@@ -4,6 +4,7 @@ import {outliner,library} from './content.js'
 import {layout} from './layout.js'
 import {icon} from './icons.js'
 import {mountEditorTabs} from './editor-tabs.js'
+import {mountBehaviorTrace} from './behavior-trace.js'
 
 const {snapSteps,empty}=__CATALOG__
 const examples=JSON.parse($('ws-examples').textContent)
@@ -34,8 +35,11 @@ function mount(port,routes){
   behaviorButton.hidden=true;behaviorButton.setAttribute('aria-expanded','false')
   $('ws-transport').append(behaviorButton)
   let behaviorInspect=false
+  const behaviorTrace=mountBehaviorTrace($('ws-console-page'),()=>({
+    actorIds:()=>api.state.behaviorIds??[],inspect:id=>api.command('inspectBehavior',id)
+  }))
   behaviorButton.onclick=()=>{
-    if(!api.playing||api.running||!api.state.behaviorCount)return
+    if(!api.playing||api.running||!api.state.behaviorIds?.length)return
     behaviorInspect=!behaviorInspect
     ui.inspect(behaviorInspect);$('ws-drawer').inert=!behaviorInspect
     behaviorButton.setAttribute('aria-expanded',String(behaviorInspect))
@@ -176,13 +180,14 @@ function mount(port,routes){
     lab('play').disabled=active
     for(const id of ['ws-left','ws-right','ws-files','ws-history','ws-bar','ws-tabs','ws-drawer','ws-file'])
       $(id).inert=playing||posing
-    const inspectAvailable=playing&&!running&&!posing&&api.state.behaviorCount>0
-    behaviorButton.hidden=!playing||!api.state.behaviorCount
+    const inspectAvailable=playing&&!running&&!posing&&api.state.behaviorIds?.length>0
+    behaviorButton.hidden=!playing||!api.state.behaviorIds?.length
     behaviorButton.disabled=!inspectAvailable
     behaviorButton.title=inspectAvailable?'Inspecionar o NPC no passo pausado':'Pause o jogo para inspecionar o NPC'
     if(!inspectAvailable&&behaviorInspect){behaviorInspect=false;ui.inspect(false)}
     behaviorButton.setAttribute('aria-expanded',String(behaviorInspect))
     if(behaviorInspect)$('ws-drawer').inert=false
+    behaviorTrace.sync()
     if(playing)$('ws-hints').textContent='WASD mover · E interagir · V câmera · Esc sair'
     else $('ws-hints').textContent='Arraste para orbitar · Botão direito desloca · Roda aproxima'
     if(!playing&&!posing)tools()
@@ -202,7 +207,7 @@ function mount(port,routes){
       next.transform.mode!==previous.transform.mode||next.transform.snap!==previous.transform.snap)
       refresh()
     if(next.playing!==previous.playing||next.running!==previous.running||
-      next.posing!==previous.posing||next.behaviorCount!==previous.behaviorCount||(next.elapsed===0)!==(previous.elapsed===0)||next.active!==previous.active)
+      next.posing!==previous.posing||(next.behaviorIds??[]).join(',')!==(previous.behaviorIds??[]).join(',')||(next.elapsed===0)!==(previous.elapsed===0)||next.active!==previous.active)
       transport()
     $('ws-fps').textContent=next.fps+' FPS'
     if(next.message.sequence!==previous.message.sequence)showError(next)

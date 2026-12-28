@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {actorSpec,blank,makeWorld,simulate,validate} from '../studio/world.js'
 import {saveRecipe,bindRecipe,compileLibrary} from '../studio/authoring/library.js'
 import {observers,postureRecipe} from '../studio/authoring/behavior.js'
-import {behaviorTraceRows} from '../studio/authoring/behavior-trace.js'
+import {behaviorTraceRows} from '../studio/workspace/behavior-trace.js'
 
 function fixture(blocked=false){
   const doc=blank()
