@@ -6,7 +6,7 @@ import {stormSession} from './authoring/storm.js'
 import {observers} from './authoring/behavior.js'
 import {authoringPanels} from './authoring/panels.js'
 import {checkModels,saveRecipe} from './authoring/library.js'
-import {playerActions} from './authoring/performance.js'
+import {playerActions,commitPerformanceToolPush} from './authoring/performance.js'
 import {workspacePort} from './workspace-port.js'
 import {studioMaterialAssets,materialAsset,materialThumbnails} from './material-library.js'
 import {mountRiverCrossingPanel} from './river-crossing-panel.js'
@@ -17,7 +17,13 @@ import {mountVoxelTerrainPanel} from './voxel-terrain-panel.js'
 import {mountTerrainProfilePanel} from './terrain-profile-panel.js'
 import {terrainEntityLimit,terrainDocumentBounds} from './terrain-profile.js'
 import {mountPlayerSpawnPanel} from './player-spawn-panel.js'
+import {mountLocalLightPanel} from './local-light-panel.js'
+import {mountRigidPropertyPanel} from './rigid-properties-panel.js'
 import {mountPlayProfilePanel} from './play-profile-panel.js'
+import {mountStudioSessionMenuPanel} from './session-menu-panel.js'
+import {mountStudioPublicationPanel} from './publication-panel.js'
+import {studioPublicationPresentation} from './publication-profile.js'
+import {publishedSessionMenu} from './session-menu-runtime.js'
 import {mountStudioHudPanel} from './hud-panel.js'
 import {studioHudRuntime} from './hud-runtime.js'
 import {mountStudioAudioPanel} from './audio-panel-ui.js'
@@ -25,6 +31,8 @@ import {studioAudioBindings} from './audio-panel.js'
 import {studioAudioHost} from './audio-host.js'
 import {mountOperationsPanel,mountOperationsTrace} from './operations-panel.js'
 import {operationActionLabels} from './operations-authoring.js'
+import {createOperationAssetResolver,requireOperationModelBindings} from './operation-model-capabilities.js'
+import {dispose as disposeScene} from '@travessia/engine/graphics'
 import { mountNavigationPanel } from './navigation-panel-ui.js'
 import { actorOutfit, studioActorOutfits } from './wardrobe-catalog.js'
 import { environmentValues } from './environment.js'
@@ -66,6 +74,7 @@ export async function laboratory(published) {
   template.inert = template.hidden = false
   await prepareCharacters()
   const assets = new Map()
+  const operationAssets=createOperationAssetResolver(id=>assets.get(id))
   const canvas = $('canvas')
   const view = viewport(canvas, assets, {
     editor: published == null,
@@ -107,13 +116,19 @@ export async function laboratory(published) {
     fire: () => safely(fire),
     leave: leavePlayer,
     camera: () => view.turnCamera(),
+    operationPresentation: receipt => view.operationCue(receipt),
   })
   const playProfilePanel=mountPlayProfilePanel($('play-profile-mount'),{
-    document:()=>edits.document,edit:fn=>change(fn),hardware:()=>player.hardware,
+    document:()=>edits.document,edit:fn=>change(fn),hardware:()=>({...player.hardware,hdrActive:view.opticalAvailable}),
     canEdit:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
   })
   const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
+  const rigidPropertyPanel=mountRigidPropertyPanel($('rigid-properties-mount'),{document:()=>edits.document,selection:()=>selected,edit:fn=>change(fn),canEdit:editAllowed})
+  const localLightPanel=mountLocalLightPanel($('local-lights-mount'),{document:()=>edits.document,extent:()=>worldExtent(edits.document),edit:fn=>change(fn),canEdit:editAllowed})
   const authoredHud=studioHudRuntime($('authored-hud'))
+  let authoredSessionMenu=null,publishedStarted=false,publicationPolicy
+  const sessionMenuPanel=published==null?mountStudioSessionMenuPanel($('session-menu-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed}):null
+  const publicationPanel=published==null?mountStudioPublicationPanel($('publication-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed}):null
   const hudPanel=mountStudioHudPanel($('hud-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
   const terrainPanel=mountTerrainProfilePanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),legacyProfile:legacyTerrainProfile,canEdit:()=>editAllowed()&&!edits.document.voxelTerrain,canDiagnose:()=>editAllowed()&&!edits.document.voxelTerrain})
   const voxelPanel=mountVoxelTerrainPanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed,diagnostics:()=>view.voxelPreview?.stats,editVolume:applyVoxelEdit})
@@ -174,7 +189,7 @@ export async function laboratory(published) {
     }catch(error){status(error.message,true)}
     audioStatus()
   }
-  const operationsPanel=mountOperationsPanel({mount:$('operations-mount'),readDocument:()=>edits.document,
+  const operationsPanel=mountOperationsPanel({mount:$('operations-mount'),readDocument:()=>edits.document,resolveAsset:operationAssets,
     commit:recipe=>{
       if(!active||busy||posePreview.blocked||player.body||transforming||pending)throw Error('Conclua a edição ou prévia atual.')
       change(world=>{if(recipe===undefined)delete world.operations;else world.operations=recipe})
@@ -188,7 +203,7 @@ export async function laboratory(published) {
   }
   function updateOperations(operations){
     if(!operations){clearOperations();return}
-    operationsTrace.update(operations.authoring,operations.state,operations.accepted)
+    operationsTrace.update(operations.authoring,operations.state,operations.accepted,{diagnostics:publicationPolicy?.allows('diagnostics')!==false})
     const marker=operations.state.marker,id=marker?.id??null
     if(id!==operationMarkerId){
       if(marker)view.previewAreaMarker({x:marker.x,z:marker.z,radius:marker.radius,color:0x59cdd0},1)
@@ -240,6 +255,15 @@ export async function laboratory(published) {
     $('controls').textContent = editControls
     syncTransform()
     status('Modo de edição.')
+    if(authoredSessionMenu&&publishedStarted&&!authoredSessionMenu.visible)showPublishedMenu(true)
+  }
+  function showPublishedMenu(replay){
+    // Published authored menus are not an editing surface. Keep the
+    // ordinary native editor and its keyboard commands inaccessible.
+    $('tools').hidden=$('command').hidden=$('menu').hidden=$('controls').hidden=true
+    canvas.inert=true
+    $('status').closest('.studio-bottom').inert=true
+    authoredSessionMenu.show(replay)
   }
   const editControls = $('controls').textContent
   $('exit-player').onclick = leavePlayer
@@ -250,6 +274,7 @@ export async function laboratory(published) {
     try {
       await Promise.all([view.prepareActor(), player.prepare()])
       if (!active) return
+      requireOperationModelBindings(doc,operationAssets)
       if(doc.riverCrossing&&!view.riverActive)throw Error('Travessia física e visual indisponível.')
       pending = undefined
       const profileId=doc.movementProfile??defaultMovementProfile
@@ -271,15 +296,8 @@ export async function laboratory(published) {
           fired++
           return sim.shots.at(-1)
         },
-        push(id){
-          const at=sim.interactionSocket(id),body=player.body
-          if(!at||!body||!sim.canPush(id))return false
-          const source={x:body.x,y:field.height(body.x,body.z)+body.y+1,z:body.z}
-          if(Math.hypot(source.x-at.x,source.z-at.z,source.y-at.y)>2.5||!sim.clearSegment(source,at,id))return false
-          if(!sim.contextualPush(id,source))return false
-          sim.acceptedPushAudio(id)
-          return true
-        },
+        push:id=>commitPerformanceToolPush(sim,field,player.body,id),
+        targetPresent:id=>sim.interactionSocket(id)!==null,
       })
       storm=stormSession(doc,{field,sim,signal:view.signal,actions})
       if (preview) {
@@ -334,7 +352,7 @@ export async function laboratory(published) {
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
-    playProfilePanel.sync();terrainPanel.sync();voxelPanel.sync();riverPanel.sync();boundaryPanel.sync();segmentPanel.sync();collectionPanel.sync();spawnPanel.sync();hudPanel.sync();publishWorkspace()
+    playProfilePanel.sync();terrainPanel.sync();voxelPanel.sync();riverPanel.sync();boundaryPanel.sync();segmentPanel.sync();collectionPanel.sync();spawnPanel.sync();hudPanel.sync();rigidPropertyPanel.sync();sessionMenuPanel?.sync();publicationPanel?.sync();localLightPanel.sync();publishWorkspace()
   }
   // Every async operation enters the same edit interlock before its first
   // await. Cancel a live preview, hide the gizmo and restore it only when the
@@ -487,6 +505,7 @@ export async function laboratory(published) {
     if (transforming) throw Error('Conclua ou cancele a transformação primeiro.')
     edits.edit(draft=>{
       fn(draft)
+      requireOperationModelBindings(draft,operationAssets)
       if(draft.studioRecipes&&draft.entities.some(e=>e.kind==='glb')){
         validate(draft)
         checkModels(draft,id=>assets.get(id)?.model)
@@ -617,9 +636,12 @@ export async function laboratory(published) {
       // Diagnostics are measured native capsule state, not desired velocity.
       Object.assign(output.dataset,{mode,speed:String(body.moving),tick:String(Math.round(time/dt)),x:String(body.x),z:String(body.z),grounded:String(!!body.grounded),groundHeight:String(field.height(body.x,body.z)),feetHeight:String(field.height(body.x,body.z)+body.y),dashCount:String(dashCount),dashX:String(lastDash?.x??0),dashZ:String(lastDash?.z??0),dashSteps:String(lastDash?.steps??0)})
       const interaction=player.interaction, hint=$('player-interaction')
+      // Clean publication retains native interaction intent/acceptance; only
+      // the raw internal entity ID is omitted from player-facing text.
+      const diagnosticIds=publicationPolicy?.allows('diagnostics')!==false
       authoredHud.update({body,operations:interaction?.operations})
-      // Voxel exploration has no interaction host (the scene is empty).
-      writeStudioInteractionHint(hint,interaction,updateOperations,operationActionLabels)
+      // Voxel exploration has no interaction host; clean publication suppresses IDs.
+      writeStudioInteractionHint(hint,interaction,updateOperations,operationActionLabels,diagnosticIds)
     }
     view.draw(sim, time, player.body,player.cameraImpact,player.hardware,player.cameraSupport,player.boundary)
     audio.update(view.audioListener(),time)
@@ -638,7 +660,8 @@ export async function laboratory(published) {
         (storm?.status?' · '+storm.status:'')+
         (agents?' · '+agents.describe():'')+
         (stats.missing?' · '+stats.missing+' vínculos ausentes':'')+
-        (a?' · Q carregar / F ferramenta · '+a.phase+' · saldo '+a.resource+' · '+a.speed+' m/s · recarga '+a.remaining:'')
+        (a?' · Q carregar / F ferramenta · '+a.phase+' · saldo '+a.resource+' · '+a.speed+' m/s · recarga '+a.remaining:'')+
+        (a?.target?' · alvo #'+a.target.id+' · '+a.target.attribute+' '+a.target.current+' '+a.target.unit:a?.targetUnavailable?' · alvo #'+a.targetUnavailable+' indisponível':'')
       if(output.value!==text)output.value=text
     }
     frame = requestAnimationFrame(tick)
@@ -813,6 +836,7 @@ export async function laboratory(published) {
   }
   $('menu').onclick = toggleMenu
   window.addEventListener('keydown', (event) => {
+    if(authoredSessionMenu?.visible)return
     if(active&&posePreview.blocked){previewHeld.hold(event.code);if(event.code==='Escape')endPosePreview(true);event.preventDefault();return}
     if(active&&previewHeld.held(event.code)){event.preventDefault();return}
     if (
@@ -876,6 +900,7 @@ export async function laboratory(published) {
     }
   }
   function serializeWorld() {
+    requireOperationModelBindings(doc,operationAssets)
     const used = new Set(doc.entities.filter(e => e.kind === 'glb').map(e => e.asset))
     return JSON.stringify({
       ...validate(doc),
@@ -904,7 +929,9 @@ export async function laboratory(published) {
   $('save').onclick=saveWorld
   $('publish').onclick=publishWorld
   async function loadWorld(text) {
-    const incoming = new Map()
+    const incoming = new Map(),startAssetId=assetId
+    let admitted=false
+    try {
     const { models, ...world } = JSON.parse(text)
     validate(world)
     if(['forest','rocky'].includes(environmentValues(world).surface))await view.prepareTerrain()
@@ -921,10 +948,14 @@ export async function laboratory(published) {
       incoming.set(e.asset, { id: 'glb-' + ++assetId, model: await loadModel(bytes.buffer), bytes })
     }
     checkModels(world,id=>incoming.get(id)?.model)
+    requireOperationModelBindings(world,createOperationAssetResolver(id=>incoming.get(id)))
+    const remappedAssets=new Map([...incoming.values()].map(entry=>[entry.id,entry]))
+    const remappedOperations=createOperationAssetResolver(id=>remappedAssets.get(id))
     if (world.entities.some((e) => e.kind === 'actor')) await view.prepareActor()
     if (world.entities.some(e=>e.kind==='vegetation'))await view.prepareVegetation()
     edits.edit((draft) => {
       for (const e of world.entities) if (e.kind === 'glb') e.asset = incoming.get(e.asset).id
+      requireOperationModelBindings(world,remappedOperations)
       delete draft.model
       delete draft.movementProfile
       delete draft.playProfile
@@ -941,6 +972,9 @@ export async function laboratory(published) {
       delete draft.audio
       delete draft.operations
       delete draft.hud
+      delete draft.sessionMenu
+      delete draft.localLights
+      delete draft.publicationProfile
       delete draft.studioRecipes
       delete draft.building
       delete draft.prefabs
@@ -949,9 +983,17 @@ export async function laboratory(published) {
     })
     for (const asset of incoming.values()) assets.set(asset.id, asset)
     assetBytes = total
+    admitted=true
     revision++
     pending = selected = undefined
     refresh()
+    } catch(error) {
+      if(!admitted){
+        // These decoded resources never reached the live registry/history.
+        try{for(const entry of incoming.values())disposeScene(entry.model)}finally{assetId=startAssetId}
+      }
+      throw error
+    }
   }
   async function importWorld(file) {
     if (!file || busy) return
@@ -1075,8 +1117,41 @@ export async function laboratory(published) {
     }
   })
   window.addEventListener('keyup',event=>{if(event.code==='KeyQ')actions?.release()})
-  if (published != null) await loadWorld(published)
-  else {
+  if (published != null) {
+    await loadWorld(published)
+    publicationPolicy=studioPublicationPresentation(doc.publicationProfile)
+    if(publicationPolicy){
+      // Titles are assigned as literal text, never markup. The published
+      // browser tab/header and menu headline may be independently authored.
+      const title=publicationPolicy.profile.title
+      document.title=title
+      document.querySelector('#studio-bar strong').textContent=title
+      $('panel').dataset.publicationMode=publicationPolicy.profile.mode
+      $('panel').dataset.publicationControls=publicationPolicy.allows('controls')?'show':'hide'
+    }
+    if(doc.sessionMenu){
+      if(!publicationPolicy)document.title=doc.sessionMenu.title
+      authoredSessionMenu=publishedSessionMenu($('authored-session-menu'),{profile:doc.sessionMenu,start:async()=>{
+        canvas.inert=false
+        $('status').closest('.studio-bottom').inert=false
+        try{
+          // A replay resets the real scenario; no retained-state resume is
+          // claimed when the native player has been torn down.
+          if(publishedStarted)refresh()
+          await enterPlayer()
+          if(!player.body||!running)throw Error($('status').value||$('status').textContent||'Falha ao iniciar o mundo.')
+          publishedStarted=true
+          $('controls').hidden=false
+          return true
+        }catch(error){
+          canvas.inert=true
+          $('status').closest('.studio-bottom').inert=true
+          $('tools').hidden=$('command').hidden=$('menu').hidden=$('controls').hidden=true
+          throw error
+        }
+      }})
+    }
+  } else {
     refresh()
     status('Plano de 64 × 64 m. Escolha um asset no mod menu para começar.')
   }
@@ -1117,7 +1192,7 @@ export async function laboratory(published) {
       objects:doc.entities.map(e=>({id:String(e.id),type:e.kind==='vegetation'?e.asset:e.kind,
         name:e.kind==='vegetation'?vegetationCatalogue[e.asset].label:kinds[e.kind],
         asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
-      catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body,running,posing:posePreview.blocked,busy,active,
+      catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body,running,posing:posePreview.blocked,busy,active,behaviorIds:agents?.actorIds()??[],
       elapsed:time,canEdit:available()&&!running&&!pending,
       canUndo:edits.canUndo,canRedo:edits.canRedo,
       profile:doc.terrainProfile!==undefined||doc.voxelTerrain!==undefined,voxelAuthoringOnly:!!doc.voxelTerrain&&!voxelPlayReady,voxelWorld:!!doc.voxelTerrain,extent:worldExtent(doc)*2,
@@ -1137,8 +1212,10 @@ export async function laboratory(published) {
       save:guard(saveWorld),publish:guard(publishWorld),play:guard(enterPlayer),
       pause:()=>{if(active&&!busy&&!posePreview.blocked)safely(()=>setRunning(!running))},
       stop:()=>{if(!active||busy)return;if(player.body){leavePlayer();return}if(posePreview.blocked)endPosePreview(true);else resetSimulation()},
-      restore:guard(resetSimulation)
+      restore:guard(resetSimulation),
+      inspectBehavior:id=>player.body&&!running&&!busy?agents?.inspect(id)??null:null
     },{
+      inspectBehavior:[id=>Number.isSafeInteger(id)&&id>0],
       select:[id=>typeof id==='string'&&(id===''||/^[1-9]\d*$/.test(id))],
       mode:[mode=>['translate','rotate','scale'].includes(mode)],
       insert:[type=>catalogue.some(entry=>entry.type===type&&!entry.material)],
@@ -1151,7 +1228,7 @@ export async function laboratory(published) {
     Object.defineProperty($('panel'),'workspacePort',{value:port})
     $('panel').dispatchEvent(new Event('workspace-ready'))
   }
-  return (visible) => {
+  const show=(visible) => {
     if (active === visible) return
     active = visible
     if (active) {
@@ -1170,4 +1247,6 @@ export async function laboratory(published) {
       setRunning(false)
     }
   }
+  if(authoredSessionMenu)Object.defineProperty(show,'startPublished',{value:()=>showPublishedMenu(false)})
+  return show
 }
