@@ -91,3 +91,28 @@ verified. A raw pass is insufficient: next test the unmodified full production
 Studio routes, AA, offline behavior and visual parity on the exact candidate
 using the genuinely independent backend. No existing gate or product is
 modified by this diagnostic follow-up.
+
+The first official backend matrix (run 52217712203; Windows installed Chrome
+159.0.8154.59; ANGLE 2.1.29420, hash 2ec7b6db14f2) completed 24 cases.
+SwiftShader: eight passed, 596 observed frames, AA4, all eight PNG hashes
+identical. Explicit WARP: eight passed, 485 frames, AA4, all eight PNG hashes
+identical; actual Microsoft Basic Render Driver confirmed. The ordinary
+selection was also WARP in all actual contexts (even though initial CDP
+featureStatus was unavailable_software); its alpha true/false captures were
+not byte-identical, so the existing strict matrix correctly failed overall.
+No GL or JS error occurred in this short run, including the historical
+SwiftShader control. Thus this sample does not prove WARP statistically more
+stable. Raw captured opaque triangle: 793×424 pixels, SwiftShader versus
+explicit WARP mean absolute RGB error 0.011/255, 0.0402% of pixels differ
+by more than 10 levels in any channel, 0.00744% more than 30; center and
+background match exactly. Differences at subpixel edges are expected.
+
+The next test independently checks the exact cumulative product candidate
+53f287f47560def5fd30a1754a2e19704a80c464 on the two supported explicit
+software backends, with six existing production Studio scripts and their
+assertions unchanged. An isolated Node preload requests only the alternative
+ANGLE backend and records actual CDP backend at open and close; production
+source is not modified. Both diagnostic jobs run the same tests in full,
+retain all failures, and keep screenshots for visual comparison. This is
+not a required-gate replacement and still cannot establish statistical
+stability from one full pass.

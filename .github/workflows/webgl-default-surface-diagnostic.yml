@@ -39,3 +39,62 @@ jobs:
           name: WebGL-default-surface-diagnostic
           path: dist/webgl-default-surface-diagnostic/
           if-no-files-found: warn
+
+  exact-studio-backend:
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [swiftshader, warp]
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: diagnostic
+      - uses: actions/checkout@v4
+        with:
+          ref: 53f287f47560def5fd30a1754a2e19704a80c464
+          path: candidate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: candidate/package-lock.json
+      - name: Build exact candidate unchanged
+        working-directory: candidate
+        run: |
+          git rev-parse HEAD
+          git rev-parse 'HEAD^{tree}'
+          npm ci
+          npm run build
+      - name: All six existing native Studio routes, unchanged assertions
+        shell: pwsh
+        working-directory: candidate
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          $env:WEBGL_DIAGNOSTIC_BACKEND = '${{ matrix.backend }}'
+          $env:STUDIO_SLOPE_RELEASE = '1'
+          $preload = '../diagnostic/tools/webgl-studio-backend-preload.mjs'
+          $failed = $false
+          $PSNativeCommandUseErrorActionPreference = $false
+          foreach ($script in @('studio/workspace/gl-lifecycle-browser.mjs','studio/workspace/authoring-browser.mjs','studio/workspace/browser.mjs','studio/workspace/editor-tabs-browser.mjs','studio/workspace/behavior-browser.mjs','tools/studio-camera-slope-browser.mjs')) {
+            Write-Host "Exact native test: $script"
+            node --import $preload $script
+            $status = $LASTEXITCODE
+            Write-Host "Exact native test result: $script exit=$status"
+            if ($status -ne 0) { $failed = $true }
+          }
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ($failed) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: Studio-diagnostic-${{ matrix.backend }}
+          path: |
+            candidate/dist/authoring-*.png
+            candidate/dist/editor-tabs-*.png
+            candidate/dist/behavior-authoring-*.png
+            candidate/dist/studio-gl-lifecycle/*.png
+            candidate/dist/studio-gl-lifecycle/report.json
+          if-no-files-found: warn
