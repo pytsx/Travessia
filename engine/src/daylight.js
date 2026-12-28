@@ -193,6 +193,7 @@ function uniformBinding(mat, uniforms) {
 
 function hook(mat, uniforms, high, beam) {
   const prior = mat.onBeforeCompile,
+    beforeRender = mat.onBeforeRender,
     oldKey = mat.customProgramCacheKey,
     key = oldKey.call(mat)
   const interpolate = mat.userData.vertexDaylight && !high
@@ -202,6 +203,23 @@ function hook(mat, uniforms, high, beam) {
   // remain untouched; all rig-specific values are uniforms.
   const variant = [high,!!beam,!!interpolate,!!mat.userData.water,!!mat.userData.sky,!!mat.userData.transitionMist].map(Number).join('')
   mat.customProgramCacheKey = () => key + '-daylight-v2-' + variant
+  // Three r186 caches shader programs by key but keeps a single uniform
+  // table per material. Prewarming a native-only variant can replace it.
+  // Returning to an already compiled daylight program then skips
+  // onBeforeCompile; native map samplers can alias the stale solarDepth
+  // sampler (incompatible 2D/shadow types -> INVALID_OPERATION).
+  // Material's render callback runs before setProgram. Reattach the stable
+  // wrappers only when the actual table has lost them, and invalidate only
+  // its uniform-list view. Do not invalidate the shader or change its key.
+  mat.onBeforeRender = function (renderer, ...args) {
+    beforeRender.call(this, renderer, ...args)
+    const properties = renderer.properties?.get(this)
+    const table = properties?.uniforms
+    if (table && table.solarDepth !== linked.exposed.solarDepth) {
+      Object.assign(table, linked.exposed)
+      properties.uniformsList = null
+    }
+  }
   mat.onBeforeCompile = function (shader, renderer) {
     prior.call(this, shader, renderer)
     Object.assign(shader.uniforms, linked.exposed)
@@ -318,6 +336,7 @@ function hook(mat, uniforms, high, beam) {
   mat.needsUpdate = true
   return () => {
     mat.onBeforeCompile = prior
+    mat.onBeforeRender = beforeRender
     mat.customProgramCacheKey = oldKey
     if(linked.source===uniforms)linked.source=null
     mat.needsUpdate = true
