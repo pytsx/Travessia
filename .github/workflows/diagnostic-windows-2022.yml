@@ -1,0 +1,153 @@
+name: Diagnostic only - Windows 2022 strict gates
+# DO NOT MERGE. Disposable standard GitHub-hosted VM; no dedicated hardware.
+# This branch changes no production workflow or test source.
+on:
+  push:
+    branches: [diagnostic/windows-2022-strict-gates]
+permissions:
+  contents: read
+jobs:
+  common:
+    name: Windows · três jogos e Studio offline
+    runs-on: windows-2022
+    # Keep the legacy check name for branch protection, and the time budget. The full suite remains
+    # available on explicit workflow_dispatch; assertions/timeouts unchanged.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 182620d310f5d50357598761a14ba61ad9b0f2ce
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Engine e Divina Comédia — testes
+        if: ${{ inputs.full_suite != true }}
+        run: npm run test:divina
+      - name: Divina Comédia — build offline
+        if: ${{ inputs.full_suite != true }}
+        run: npm run build:divina
+      - name: Divina Comédia e provas comuns — Chrome local do Windows
+        if: ${{ inputs.full_suite != true }}
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          npm run e2e:divina
+      - name: Suíte completa — testes dos dois jogos e motor
+        if: ${{ inputs.full_suite == true }}
+        run: npm test
+      - name: Suíte completa — build dos dois jogos e Studio
+        if: ${{ inputs.full_suite == true }}
+        run: npm run build
+      - name: Suíte completa — Chrome local do Windows
+        if: ${{ inputs.full_suite == true }}
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: rank-vignette-proof
+          path: dist/rank-vignette/*.png
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Divina-Comedia
+          path: dist/index.html
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.full_suite == true }}
+        with:
+          name: Titanic
+          path: dist/titanic.html
+          if-no-files-found: error
+      - name: Identify exact runner Chrome and source after the unchanged gate
+        if: ${{ always() }}
+        shell: pwsh
+        run: |
+          git rev-parse HEAD
+          $chrome = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          (Get-Item $chrome).VersionInfo.ProductVersion
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version
+  authoring:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2bd9060a293875e5a3d811b5bc255979cfe79d62
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --import ./tools/test-physics.mjs --test tests/studio-authoring.test.mjs tests/studio-editor-tabs.test.mjs tests/studio-behavior-authoring.test.mjs tests/studio-workspace-port.test.mjs tests/cloud-profile.test.mjs tests/studio-camera-slope.test.mjs tests/studio-canvas-size.test.mjs studio/workspace/model.test.mjs tests/studio-operation-presentation.test.mjs tests/studio-audio.test.mjs tests/studio-audio-panel.test.mjs tests/studio-audio-host.test.mjs tests/studio-operation-vfx.test.mjs
+      - run: npm run build
+      - name: Ciclo de vida WebGL e backing store no Chrome
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          node studio/workspace/gl-lifecycle-browser.mjs
+      - name: Autoria e jogo offline no Chrome
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          node studio/workspace/authoring-browser.mjs
+      - name: Cue de operação real e áudio offline
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          node studio/workspace/operation-audio-browser.mjs
+      - name: Efeito real de operação aceita no Studio e exportado
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          node studio/workspace/operation-vfx-browser.mjs
+      - name: Regressões do workspace de produção
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          node studio/workspace/browser.mjs
+      - name: Documentos na mesma interface e capítulo jogável
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          node studio/workspace/editor-tabs-browser.mjs
+      - name: Autoria de estados e comportamento real offline
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          node studio/workspace/behavior-browser.mjs
+      - name: Câmera reativa na encosta e no exportado
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          $env:STUDIO_SLOPE_RELEASE = '1'
+          node tools/studio-camera-slope-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: Studio-autoria
+          path: |
+            dist/authoring-*.png
+            dist/editor-tabs-*.png
+            dist/behavior-authoring-*.png
+            dist/operation-audio-*.png
+            dist/operation-audio-proof.json
+            dist/operation-vfx-*.png
+            dist/operation-vfx-proof.json
+            dist/studio-gl-lifecycle/*.png
+            dist/studio-gl-lifecycle/report.json
+          if-no-files-found: warn
+      - name: Identify exact runner Chrome and source after the unchanged gate
+        if: ${{ always() }}
+        shell: pwsh
+        run: |
+          git rev-parse HEAD
+          $chrome = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          (Get-Item $chrome).VersionInfo.ProductVersion
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version
