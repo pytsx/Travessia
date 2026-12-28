@@ -1,0 +1,124 @@
+name: Diagnostic only - full original Studio authoring 345 Chromium 141
+on:
+  push:
+    branches:
+      - diagnostic/studio-gl-full-345-chromium141
+
+permissions:
+  contents: read
+
+jobs:
+  workspace:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Verify exact original product and suite
+        shell: pwsh
+        run: |
+          $base = '653cbefb284c2200b92887e2b716bdf1f5f7a559'
+          $baseTree = 'f6ce31e65e905d7204d3f05d6bbddfa342a512ec'
+          if ((git rev-parse 'HEAD^') -ne $base -or (git rev-parse "$base^{tree}") -ne $baseTree) { throw 'Unexpected exact base' }
+          $allowed = @('.github/workflows/studio-gl-full-345-chromium141-diagnostic.yml','tools/studio-gl-full-345-chromium141-observer.mjs')
+          $changed = @(git diff --name-only $base HEAD)
+          if ($changed.Count -ne $allowed.Count -or @(Compare-Object $allowed $changed).Count -ne 0) { throw 'Unexpected source changes' }
+          Write-Host "Runner: $env:ImageOS / $env:ImageVersion"
+          if ($env:ImageOS -ne 'win25-vs2026' -or $env:ImageVersion -ne '20261213.340.1') { throw 'INCONCLUSIVE: affected runner image revision changed; no native trial' }
+          git rev-parse HEAD
+      - run: npm ci
+      - run: node --import ./tools/test-physics.mjs --test tests/studio-authoring.test.mjs tests/studio-editor-tabs.test.mjs tests/studio-behavior-authoring.test.mjs tests/studio-workspace-port.test.mjs tests/cloud-profile.test.mjs tests/studio-camera-slope.test.mjs tests/studio-canvas-size.test.mjs studio/workspace/model.test.mjs tests/studio-operation-presentation.test.mjs tests/studio-audio.test.mjs tests/studio-audio-panel.test.mjs tests/studio-audio-host.test.mjs tests/studio-operation-vfx.test.mjs
+      - run: npm run build
+      - name: Download and verify exact prior Playwright Chromium 141, native preflight
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'playwright-chromium-1194-345'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $zip = Join-Path $dir 'chrome.zip'
+          $url = 'https://playwright.download.prss.microsoft.com/dbazure/download/playwright/builds/chromium/1194/chromium-win64.zip'
+          curl.exe --fail --location --max-time 180 $url --output $zip
+          if ($LASTEXITCODE -ne 0) { throw 'Browser download failed' }
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne 'bc65aed7bded748e267bd4d5d21f19459fa6e47464370a923fb6d87ebb22d7fb' -or (Get-Item $zip).Length -ne 156153766) { throw 'Browser archive integrity mismatch' }
+          Write-Host "Archive SHA256 $actual bytes $((Get-Item $zip).Length)"
+          Expand-Archive $zip -DestinationPath $dir
+          $exe = Join-Path $dir 'chrome-win/chrome.exe'
+          if (!(Test-Path $exe)) { throw 'Pinned executable missing' }
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne '153106834fb06976c587c39aaef0e8c0d1b1339a575e8d7b87f187058663a094') { throw 'Pinned executable integrity mismatch' }
+          Get-FileHash $exe -Algorithm SHA256
+          Get-FileHash dist/studio.html -Algorithm SHA256
+          $env:CHROME_BIN = $exe
+          node tools/studio-gl-full-345-chromium141-observer.mjs --probe
+          if ($LASTEXITCODE -ne 0) { throw 'Native preflight failed' }
+          "CHROME_BIN=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Ciclo de vida WebGL e backing store no Chrome
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--import=./tools/studio-gl-full-345-chromium141-observer.mjs'
+        run: |
+          node studio/workspace/gl-lifecycle-browser.mjs
+      - name: Autoria e jogo offline no Chrome
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--import=./tools/studio-gl-full-345-chromium141-observer.mjs'
+        run: |
+          node studio/workspace/authoring-browser.mjs
+      - name: Cue de operação real e áudio offline
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--import=./tools/studio-gl-full-345-chromium141-observer.mjs'
+        run: |
+          node studio/workspace/operation-audio-browser.mjs
+      - name: Efeito real de operação aceita no Studio e exportado
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--import=./tools/studio-gl-full-345-chromium141-observer.mjs'
+        run: |
+          node studio/workspace/operation-vfx-browser.mjs
+      - name: Regressões do workspace de produção
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--import=./tools/studio-gl-full-345-chromium141-observer.mjs'
+        run: |
+          node studio/workspace/browser.mjs
+      - name: Documentos na mesma interface e capítulo jogável
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--import=./tools/studio-gl-full-345-chromium141-observer.mjs'
+        run: |
+          node studio/workspace/editor-tabs-browser.mjs
+      - name: Autoria de estados e comportamento real offline
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--import=./tools/studio-gl-full-345-chromium141-observer.mjs'
+        run: |
+          node studio/workspace/behavior-browser.mjs
+      - name: Câmera reativa na encosta e no exportado
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--import=./tools/studio-gl-full-345-chromium141-observer.mjs'
+        run: |
+          $env:STUDIO_SLOPE_RELEASE = '1'
+          node tools/studio-camera-slope-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: Studio-autoria-345-Chromium1411194-diagnostic
+          path: |
+            dist/authoring-*.png
+            dist/editor-tabs-*.png
+            dist/behavior-authoring-*.png
+            dist/operation-audio-*.png
+            dist/operation-audio-proof.json
+            dist/operation-vfx-*.png
+            dist/operation-vfx-proof.json
+            dist/studio-gl-lifecycle/*.png
+            dist/studio-gl-lifecycle/report.json
+            dist/gl-full-345-chromium141-witness/*.json
+          retention-days: 1
+          if-no-files-found: warn
