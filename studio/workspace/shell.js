@@ -50,6 +50,7 @@ function mount(port,routes){
   $('ws-games').onclick=()=>routes.game(routes.gameDocuments?.()[0])
   $('ws-face').onclick=routes.face
   $('ws-body').onclick=()=>api.command('body')
+  $('ws-npc').onclick=()=>routes.body({title:'NPC físico',trial:true})
   $('ws-hands').onclick=()=>routes.hands()
   $('ws-fx').onclick=()=>routes.vfx()
   function busy(value){

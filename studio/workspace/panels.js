@@ -125,7 +125,7 @@ export function panels(root,values){
   node('ws-console-page',lab('command'),lab('metrics'),lab('world-sectors'),lab('river-crossing-runtime'),lab('controls'))
   node('ws-projects',lab('open'),toolButton('new','plus','Novo mundo de 64 m','Novo mundo'),toolButton('games','group','Cenas dos jogos','Cenas dos jogos'))
   node('ws-editors',toolButton('hands','actor','Gestos','Gestos'),toolButton('face','actor','Expressões','Expressões'),
-    toolButton('body','actor','Corpo inteiro','Corpo inteiro'),toolButton('fx','fx','Autoria de efeitos','Efeitos'))
+    toolButton('body','actor','Corpo inteiro','Corpo inteiro'),toolButton('npc','actor','Testar NPC físico','NPC físico'),toolButton('fx','fx','Autoria de efeitos','Efeitos'))
 
   const transform=lab('transform'),coords=Array.from(transform.querySelectorAll(':scope > .studio-coordinate'))
   const hint=document.createElement('small')

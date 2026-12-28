@@ -146,3 +146,34 @@ test('streamed atmospheric veil uses the identical fog color and suppresses extr
     assert.equal(shader.uniforms.transitionTint,sky.uniforms.transitionTint)
   }finally{rig.dispose();material.dispose();scene.children[0].geometry.dispose()}
 })
+
+test('returning from a native-only cached material program restores daylight sampler wrappers before draw, without new shader key',()=>{
+  const make=()=>daylight(new T.Scene(),{quality:1,sky:{starDir:{value:new T.Vector3(0,1,0)}},color:0xffffff,fill:0x909090,ground:0x404040})
+  const source=make(),destination=make(),mat=new T.MeshPhongMaterial()
+  let callbacks=0
+  mat.onBeforeRender=()=>{callbacks++}
+  const original=mat.onBeforeRender
+  const props={uniforms:{map:{value:null}},uniformsList:[]},renderer={properties:{get:()=>props}}
+  const shader={uniforms:{},vertexShader:'#include <worldpos_vertex>',fragmentShader:'#include <colorspace_fragment>'}
+  try{
+    source.bindMaterial(mat);mat.onBeforeCompile(shader,null)
+    const key=mat.customProgramCacheKey(),version=mat.version
+    // Three's native program cache is keyed by GLSL but material properties
+    // retain the most recently compiled uniform table across program variants.
+    mat.onBeforeRender(renderer)
+    assert.equal(props.uniforms.solarDepth,shader.uniforms.solarDepth)
+    assert.equal(props.uniforms.solarDepth.value,source.map.depthTexture)
+    assert.equal(props.uniformsList,null)
+    const cachedList=[];props.uniformsList=cachedList
+    mat.onBeforeRender(renderer);assert.equal(props.uniformsList,cachedList)
+    assert.equal(mat.version,version);assert.equal(mat.customProgramCacheKey(),key)
+    destination.bindMaterial(mat)
+    props.uniforms={map:{value:null}};props.uniformsList=[]
+    mat.onBeforeRender(renderer)
+    assert.equal(props.uniforms.solarDepth,shader.uniforms.solarDepth)
+    assert.equal(props.uniforms.solarDepth.value,destination.map.depthTexture)
+    assert.equal(props.uniformsList,null);assert.equal(mat.customProgramCacheKey(),key)
+    source.dispose();assert.equal(props.uniforms.solarDepth.value,destination.map.depthTexture)
+    destination.dispose();assert.equal(mat.onBeforeRender,original);assert.equal(callbacks,3)
+  }finally{source.dispose();destination.dispose();mat.dispose()}
+})

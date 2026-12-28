@@ -114,6 +114,6 @@ export function presentationControls(root, {render,onMarker=()=>{},prefix='previ
   ui.phase.oninput=()=>seek(ui.phase.valueAsNumber*spec.duration)
   ui.reset.onclick=()=>seek(0)
   ui.cancel.onclick=cancel
-  return {load,seek,play,pause,cancel,stop,get elapsed(){return last?.elapsed??0},
+  return {load,seek,play,pause,cancel,stop,get playing(){return !!director?.active&&!director.paused},get elapsed(){return last?.elapsed??0},
     dispose(){stop();document.removeEventListener('visibilitychange',visibility);root.replaceChildren()}}
 }

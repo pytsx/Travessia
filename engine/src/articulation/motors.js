@@ -25,6 +25,8 @@ export function driveAxis(motor,j,target,angle,speed,control,budget){
   target=clamp(target,motor.min,motor.max)
   const demand=Math.abs((target-angle)*j.stiffness-speed*j.damping)
   const gain=control*Math.min(1,budget/Math.max(1e-6,demand))
-  motor.configureMotor(target,0,j.stiffness*gain,j.damping*gain)
+  motor.k=j.stiffness*gain
+  motor.d=j.damping*gain
+  motor.configureMotor(target,0,motor.k,motor.d)
   return demand*gain
 }

@@ -278,8 +278,24 @@ export function streamingMaterialProbe(){
   clouds.format=T.RedFormat;clouds.needsUpdate=true
   const ripples=new T.DataTexture(new Uint8Array(16).fill(128),2,2)
   ripples.needsUpdate=true
-  const material=()=>new T.MeshStandardMaterial({color:0x91a3b0,roughness:.75})
+  const pixels=new Uint8Array([177,142,114,255,110,190,146,255,83,117,191,255,224,163,78,255])
+  const colorMap=new T.DataTexture(pixels,2,2);colorMap.needsUpdate=true
+  const material=()=>new T.MeshStandardMaterial({color:0x91a3b0,roughness:.75,map:colorMap})
   const shared=material()
+  const base={compile:shared.onBeforeCompile,render:shared.onBeforeRender,key:shared.customProgramCacheKey}
+  // The very same material is used by the native-only preparation path
+  // before it returns to its cached daylight shader. This is an actual
+  // WebGL compile/render, not fabricated uniforms or a second renderer.
+  const plain=new T.Scene(),plainMesh=new T.Mesh(new T.BoxGeometry(1.7,2.6,1.5),shared)
+  plainMesh.position.y=1.3;plain.add(plainMesh)
+  function primeNative(){
+    const prior={compile:shared.onBeforeCompile,render:shared.onBeforeRender,key:shared.customProgramCacheKey}
+    shared.onBeforeCompile=base.compile;shared.onBeforeRender=base.render;shared.customProgramCacheKey=base.key;shared.needsUpdate=true
+    try{gl.render(plain,camera)}finally{
+      shared.onBeforeCompile=prior.compile;shared.onBeforeRender=prior.render;shared.customProgramCacheKey=prior.key;shared.needsUpdate=true
+    }
+    if(ctx.getError()!==0)throw Error('Native-only preparation draw failed')
+  }
   function world(variant,mat){
     const scene=new T.Scene(),cold=variant===1
     scene.background=new T.Color(cold?0x355183:0x986d47)
@@ -322,14 +338,19 @@ export function streamingMaterialProbe(){
   }
   const compare=(a,b)=>({color:diff(a.color,b.color),reflection:diff(a.reflection,b.reflection),fog:diff(a.fog,b.fog),programs:a.programs,error:a.error})
   try{
-    const oracle=reference.map(capture),initial=oracle[1].programs
-    const a=capture(stream[0]),b=capture(stream[1]),again=capture(stream[0]),back=capture(stream[1])
+    const oracle=reference.map(capture)
+    // Warm both native-only and daylight variants before counting cache size.
+    capture(stream[0]);primeNative();const initial=gl.info.programs.length
+    if(gl.properties.get(shared).uniforms?.solarDepth)throw Error('Native-only variant did not replace the daylight uniform table')
+    const a=capture(stream[0]),b=capture(stream[1])
+    primeNative()
+    const again=capture(stream[0]),back=capture(stream[1])
     stream[0].rig.dispose()
     const afterRelease=capture(stream[1])
     return {initial,variation:compare(oracle[0],oracle[1]),samples:[compare(a,oracle[0]),compare(b,oracle[1]),compare(again,oracle[0]),compare(back,oracle[1]),compare(afterRelease,oracle[1])]}
   }finally{
     gl.setRenderTarget=oldBind
     for(const w of [...reference,...stream])dispose(w.scene)
-    clouds.dispose();ripples.dispose();display.dispose()
+    plainMesh.geometry.dispose();colorMap.dispose();clouds.dispose();ripples.dispose();display.dispose()
   }
 }
