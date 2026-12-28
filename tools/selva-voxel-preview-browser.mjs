@@ -52,7 +52,7 @@ for(const mode of modes){
    for(let i=0;i<12;i++){
     const p=await snap(),dyaw=Math.PI-Number(p.yaw),dpitch=-.26-Number(p.pitch)
     if(Math.abs(dyaw)<.035&&Math.abs(dpitch)<.025)break
-    await touchMove(Math.max(-220,Math.min(220,dyaw/.004)),Math.max(-45,Math.min(45,-dpitch/.004)),3)
+    await touchMove(Math.max(-140,Math.min(140,dyaw/.004)),Math.max(-45,Math.min(45,-dpitch/.004)),3)
     await page.waitForTimeout(150)
    }
   }else{

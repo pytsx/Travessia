@@ -5,10 +5,12 @@ import {bakeVoxelHeightfieldSource,voxelSourceTransform} from '@travessia/engine
 import {prototypePhysicalMaterials} from '@travessia/engine/physical-materials'
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
 export const selvaVoxelCrop=Object.freeze({seed:234890,origin:Object.freeze([-12,-2,31]),chunks:Object.freeze([3,1,3]),cellSize:1})
+export const selvaVoxelFineCrop=Object.freeze({seed:234890,origin:Object.freeze([-6,-2,37]),chunks:Object.freeze([3,1,3]),cellSize:.5})
 const palette=Object.freeze(['dry-loam','fractured-scree'])
-export function bakeSelvaVoxelProof(){
- const original=layout(0,selvaVoxelCrop.seed),field=original.field
- const {origin,chunks,cellSize}=selvaVoxelCrop,upper=[origin[0]+chunks[0]*8*cellSize,origin[2]+chunks[2]*8*cellSize]
+export function bakeSelvaVoxelProof({fine=false,natural=false}={}){
+ if(natural&&!fine)throw RangeError('Natural Selva requires fine grid')
+ const crop=fine?selvaVoxelFineCrop:selvaVoxelCrop,original=layout(0,crop.seed),field=original.field
+ const {origin,chunks,cellSize}=crop,upper=[origin[0]+chunks[0]*8*cellSize,origin[2]+chunks[2]*8*cellSize]
  // Match original trail/rock mask inputs. It is a discrete approximation
  // of the continuous optical blend, not a copy of the original ground maps.
  function materialAt(x,z){
@@ -29,6 +31,6 @@ export function bakeSelvaVoxelProof(){
  }))
  const start=transform.toVoxel([0,field.height(0,43),43])
  const mechanics=Object.freeze({version:1,profiles:Object.freeze(Object.fromEntries(palette.map(id=>[id,prototypePhysicalMaterials[id]])))})
- const recipe=Object.freeze({version:1,seed:selvaVoxelCrop.seed,chunks,cellSize,ground:4,relief:0,cave:null,materials:palette,mechanics,heightfieldSource:source})
+ const recipe=Object.freeze({version:1,seed:crop.seed,chunks,cellSize,ground:4,relief:0,cave:null,materials:palette,mechanics,heightfieldSource:source,...(natural?{brush:Object.freeze({version:1,mode:'signed-sphere'})}:{})})
  return Object.freeze({source,recipe,objects,start,transform,original})
 }
