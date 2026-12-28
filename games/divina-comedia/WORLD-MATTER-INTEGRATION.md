@@ -1,0 +1,22 @@
+# Mundo e matéria — integração da Selva experimental
+
+Base auditada: main 77144ce, depois das integrações #349 (células canônicas), #344 (cobertura distante), #328 e #342 (transição óptica e exportação). A opção existente de 12m permanece intacta. A nova entrada explícita de 24m no menu comum reutiliza a mesma prévia de margem seca, com 0,5m por amostra, esfera física de 1m,72 regiões lógicas, no máximo 12 residentes nativas, e cobertura visual distante calculada em worker. Somente as regiões nativas participam da colisão, suporte, consultas e navegação; as outras usam a mesma geometria de campo/revisão com LOD conservador, sem colisores. A opção de materiais integrados 12m continua separada: não há peso óptico com vizinhança incompleta no modo streamed. A água/ponte continuam no terreno procedural tradicional e no Studio; o recorte voxel é margem seca protegida. Não há migração do mapa inteiro, física estrutural, volume parcial ou material colapsável.
+
+A URL normal e o menu dedicado 24m usam o mesmo worker offline incorporado; o worker só é criado ao entrar na visita Far. As prévias dedicadas não relacionadas mantêm fonte vazia. O jogo normal, os Dízimos, a opção Selva 12m e os saves permanecem independentes. O save permanece no próprio key do recorte 24m.
+
+A prévia não cria mais a fonte luminosa permanente laranja presa à câmera. Luz do céu, rig, névoa e os braseiros originais residentes continuam; o ensaio nativo de CPU verifica que cada PointLight visível/ativo corresponde a uma tocha residente, na âncora original, enquanto se atravessam regiões. Não há substituição global de luz/material ou alteração de física.
+
+Ensaios separados:
+- Campo canônico #349 + far: mover uma unidade de matéria através da fronteira de chunk, recusar ticket gasto, retirar/retornar e recarregar com o mesmo registro conservado; a unidade de contabilidade discreta não é volume geométrico da malha nem transporte físico de um corpo.
+- Selva 24m: geometria e física nativa, PBR, vegetação/tochas com leases originais, escavação signed-sphere, cobertura distante, retirada/retorno e save isolado.
+- Água/ponte: ensaio nativo centro/lateral/percurso real, construção de geometria visível e collider comuns, corrente e reflexão. Não significa água voxel editável.
+- Benchmarks de CPU devem ser executados explicitamente via `node tools/world-matter-native-benchmark.mjs`; incluem somente chamadas de edição nativa/streaming controladas, sem FPS ou performance de telefone físico. Sem alteração de save do usuário.
+
+## Prova no produto (candidato; não alterou main)
+
+Fonte executada: 9f62c304c833bfa9e8a401912f28b6f987343dd1, árvore 5de9368eccd26d3009242f2c980a102b18e85f77. HTML normal `dist/index.html`, 51.963.825 bytes, SHA256 `401fb929cb49fb6a32ebf4f85cbf784d154a02a76762b6c2bf5b92732119d681`. Build normal com modelo autorizado já local e hash validado. Chromium desktop + touch simulado, offline, duas jornadas de cada tipo sem retry:
+
+- Far, menu normal, revisão 1 aceita por input real; movimento de ida/volta z −8,2712→−0,2777 / −8,6463→+0,5045m, grounded, 28/38 retiradas nativas, 17/36 inputs confiáveis, snapshot independente reaberto byte-exato. 72 regiões cobertas (60/12 na partida), zero duplicata/stale visível, zero erro JS/GL/rede, nenhuma escrita campanha.
+- Dízimos Aqueronte (movimento >2,5m e restart real) → Selva natural 12m → Selva 24m (real 60 far +12 native, rev0) → modo livre ordinary. Desktop + touch passam, zero JS/GL/rede, somente chaves da visita normal no final. Todos os controles e exclusividade de perfis existentes preservados.
+- Comparação visual real: capturas anteriores #344 e atual na partida com x/z=0, pés3.4493, yaw0, pitch−0.13, 4 objetos sólidos, cobertura60+12, revisão0. Animação e oscilação da chama não congeladas; diferença visual sutil, fontes naturais visíveis. A borda externa segue visível e o orçamento pode retirar props quando a ferramenta exige regiões. Não é uma prova de escala planetária nem de melhoria artística integral.
+- CPU focado 32/32; nova inspeção de âncoras de iluminação 2/2. Benchmark CPU controlado serial AMD EPYC 9V74, Node24.24.0: 100 retiradas e 100 depósitos de células, p95/p99 69,8/89,6ms e 70,0/168,7ms; 250 updates de residência com mudança 20,8/39,2ms. Selva signed sphere 100 escavações e 100 preenchimentos, p95/p99 93,8/124,6ms e 90,0/133,8ms; 500 updates com mudança 30,9/50,0ms. Inclui espera do loop do processo até a etapa nativa; não é FPS, custo de GPU, benchmark em telefone ou garantia de latência. P99 alto permanece lacuna importante.

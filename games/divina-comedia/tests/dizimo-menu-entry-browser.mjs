@@ -37,7 +37,7 @@ for(const mode of (process.env.DIZIMO_MENU_MODES??'desktop,mobile').split(',')){
   page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
   await page.addInitScript(()=>{window.menuProofInputs=[];for(const type of ['pointerdown','pointermove','pointercancel','keydown','keyup'])document.addEventListener(type,e=>{if(e.isTrusted&&window.menuProofInputs.length<256)window.menuProofInputs.push({type,key:e.code??null,pointer:e.pointerType??null,pad:e.target?.closest?.('[data-pad]')?.dataset.pad??null,at:e.timeStamp})},true)})
   await page.goto(pathToFileURL(file).href,{waitUntil:'domcontentloaded'})
-  const menu=['Campanha','Modo livre','Selva voxel (experimental)','Guardas Dízimos (Max · experimental)','Opções','Créditos']
+  const menu=['Campanha','Modo livre','Selva voxel (experimental)','Selva voxel · 24 m (experimental)','Guardas Dízimos (Max · experimental)','Opções','Créditos']
   assert.deepEqual(await page.locator('#menu button').allTextContents(),menu)
   assert(await page.evaluate(()=>!location.search&&typeof window.lab==='undefined'))
   stage='actual ordinary experimental Aqueronte entry'
@@ -70,7 +70,15 @@ for(const mode of (process.env.DIZIMO_MENU_MODES??'desktop,mobile').split(',')){
   if(mobile){const labels=await page.locator('.travessia-touch button').allTextContents();assert(labels.includes('Escavar')&&!labels.includes('Atacar'))}
   const voxel=await page.locator('#selvaVoxelHud').evaluate(n=>({...n.dataset}))
   assert.deepEqual(await keys(),[]);await home()
-  stage='ordinary no-query free mode unchanged after both visits'
+  stage='new explicit 24m far visit after 12m; same ordinary menu and independent state'
+  await click('Selva voxel · 24 m (experimental)');await waitPlay()
+  await wait(()=>{const d=document.getElementById('selvaVoxelHud').dataset;return d.farStatus==='ready'&&d.world==='72'&&Number(d.farCovered)+Number(d.resident)===72&&d.farDuplicate==='0'&&d.farStale==='0'&&d.grounded==='true'})
+  const farVoxel=await page.locator('#selvaVoxelHud').evaluate(n=>({...n.dataset}))
+  assert.equal(await page.locator('#dizimoPreviewHud').isVisible(),false)
+  assert.equal(farVoxel.revision,'0');assert.ok(Number(farVoxel.resident)<=12)
+  assert.deepEqual(await keys(),[]);await home()
+  assert.equal(await page.locator('#selvaVoxelHud').isVisible(),false)
+  stage='ordinary no-query free mode unchanged after all visits'
   assert.deepEqual(await page.locator('#menu button').allTextContents(),menu)
   await click('Modo livre')
   await page.locator('#name').fill('Prova visita')
@@ -86,7 +94,7 @@ for(const mode of (process.env.DIZIMO_MENU_MODES??'desktop,mobile').split(',')){
   const inputs=await page.evaluate(()=>window.menuProofInputs)
   assert(inputs.some(e=>mobile?e.pointer==='touch':e.key==='KeyW'))
   assert.deepEqual(errors,[]);assert.deepEqual(network,[])
-  await writeFile(join(out,mode+'-receipt.json'),JSON.stringify({mode,initial,moved,restarted,voxel,campaignKeys,inputs,errors,network},null,2))
+  await writeFile(join(out,mode+'-receipt.json'),JSON.stringify({mode,initial,moved,restarted,voxel,farVoxel,campaignKeys,inputs,errors,network},null,2))
   console.log('PASS actual no-query Dízimo menu → restart → Selva voxel → ordinary fallback',mode,{resident:moved.stats.resident,campaignKeys,errors,network})
  }catch(error){
   const actual=await page?.evaluate(()=>({place:document.getElementById('place')?.textContent,body:{...document.getElementById('dizimoPreviewHud')?.dataset},voxel:{...document.getElementById('selvaVoxelHud')?.dataset}})).catch(()=>null)

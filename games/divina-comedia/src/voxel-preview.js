@@ -8,7 +8,6 @@ import {prototypePhysicalMaterials} from '@travessia/engine/physical-materials'
 import {createVoxelEditAdmission} from '@travessia/engine/voxel-edit-admission'
 import {gameSpec} from '../game.js'
 import {skyDome} from './ceu.js'
-import * as T from '@travessia/engine/three'
 import {createSelvaResidency} from './selva-voxel-residency.js'
 import {streamedPreviewRecipe,createStreamedPreviewGuard} from './voxel-streamed-preview.js'
 import {bakeSelvaVoxelProof} from './selva-voxel-source.js'
@@ -66,12 +65,10 @@ export function prepareVoxelGame(game,entry='surface'){
   if(game.voxelSelva){const [x,y,z]=game.selvaVoxelSource.start;Object.assign(game.p,{x,y:y+.15,z,yaw:0,pitch:-.13})}
 }
 export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
-  // Existing Divina skyline and player light; actual distant geometry,
-  // not a painted cover across the volumetric opening.
+  // Existing Divina skyline; actual distant geometry, not a painted
+  // cover across the volumetric opening. No permanent light follows the player.
   const palette=game.voxelSelva?authoredRegionSky(0):{top:0x314b64,fog:0x778789}
   const sky=skyDome(scene,art.tex.sky,game,palette.top,palette.fog)
-  const glow=new T.PointLight(0xffbf74,4.3,5)
-  scene.add(glow)
   const {rig,applyWeather}=sceneLighting(scene,game.voxelSelva?authoredRegionLighting(0):{
     ...gameSpec.visuals,fog:{color:0x778789,density:.012,layer:gameSpec.visuals.atmosphereWeather},
     sunlight:{color:0xffe2b5,intensity:3.12,fill:0xd3e2f3,ground:0x6d5136,ambient:1.12,strength:.145},
@@ -85,7 +82,6 @@ export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
     }}
     const animate=(t,dt,camera)=>{
       applyWeather(game.climate.state);sky.tint(game.climate.state);rig.update(t)
-      glow.position.copy(camera.position);glow.position.y-=.42
       for(const ridge of sky.ridges)if(ridge.visible)ridge.userData.cull(camera)
       updateSceneAtmosphere(scene,{heightOrigin:game.p.y+(game.p.support||0),time:game.climate.state.windTravel})
     }
@@ -178,7 +174,6 @@ get tool(){return tools[tool]},get lastResult(){return lastResult},
   let farFrame=0
   const animate=(t,dt,camera)=>{
     applyWeather(game.climate.state);sky.tint(game.climate.state);rig.update(t)
-    glow.position.copy(camera.position);glow.position.y-=.42
     for(const ridge of sky.ridges)if(ridge.visible)ridge.userData.cull(camera)
     updateSceneAtmosphere(scene,{heightOrigin:game.p.y+(game.p.support||0),time:game.climate.state.windTravel})
     if(game.voxelSelvaFar&&game.voxelPreview?.voxel===voxel)voxel.presentFar(farFrame++,camera.position)

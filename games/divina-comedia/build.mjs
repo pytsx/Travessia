@@ -1,7 +1,10 @@
 import { humanCredits } from '@travessia/engine/credits'
 import { readFileSync as read, readdirSync } from 'node:fs'
 export const output = 'index.html'
-// Existing inline text mechanism, explicit far-worker preview only.
+// Offline worker is embedded for ordinary and explicit far visits. Other
+// dedicated previews retain the empty source and never instantiate it.
+const isolatedPreviewFlags=['--dizimo-preview','--voxel-suite','--material-playground','--voxel-preview','--voxel-streamed-preview','--voxel-selva-preview','--voxel-selva-fine-preview','--voxel-selva-natural-preview','--voxel-selva-streamed-natural-preview','--voxel-selva-blend-preview','--voxel-selva-blend-persistence-preview']
+export const embedsVoxelFarWorker=args=>args.includes('--voxel-selva-streamed-far-preview')||!isolatedPreviewFlags.some(flag=>args.includes(flag))
 export async function voxelFarEmbedding(bundle,enabled){
   const source=enabled?await bundle('engine/src/voxel-far.worker.js',{format:'iife',platform:'browser'}):''
   return {name:'voxel-far-worker',setup(b){
@@ -38,7 +41,7 @@ export async function configure({ bundle, root }) {
     ],
     external: ['module', 'worker_threads', 'fs', 'path', 'crypto', 'url', 'node:*'],
   })
-  const farWorker=await voxelFarEmbedding(bundle,process.argv.includes('--voxel-selva-streamed-far-preview'))
+  const farWorker=await voxelFarEmbedding(bundle,embedsVoxelFarWorker(process.argv))
   const notes = readdirSync(root + '/docs/licencas')
     .map((file) => read(root + '/docs/licencas/' + file, 'utf8'))
     .join('\n\n')
