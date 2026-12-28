@@ -943,6 +943,7 @@ export async function laboratory(published) {
       delete draft.operations
       delete draft.hud
       delete draft.sessionMenu
+      delete draft.localLights
       delete draft.studioRecipes
       delete draft.building
       delete draft.prefabs

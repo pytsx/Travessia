@@ -17,3 +17,17 @@ test('actual Studio history rejects removing a referenced static visual or enabl
  assert.throws(()=>h.edit(next=>{next.entities=next.entities.filter(e=>e.id!==2)}));assert.throws(()=>h.edit(next=>{next.entities[1].dynamic=true}));assert.deepEqual(h.document,d);assert.equal(h.canRedo,true);h.redo();assert.equal(h.document.localLights.lights[0].intensity,12)
  h.edit(next=>{delete next.localLights;next.entities=next.entities.filter(e=>e.id!==2)});assert.equal(h.document.localLights,undefined);assert.equal(h.document.entities.length,1)
 })
+
+test('legacy world replacement clears free and anchored lights and undo restores the exact previous document',()=>{
+ const legacy={...blank(),entities:[crate]};assert.deepEqual(validate(legacy),legacy)
+ for(const light of [recipe.lights[0],{...recipe.lights[0],anchor:undefined}]){
+  const item=structuredClone(light);if(item.anchor===undefined)delete item.anchor
+  const lit={...source,localLights:{version:1,lights:[item]}}
+  const h=history(lit,{load:validate,validate})
+  // Mirrors the optional-field cleanup in the native import transaction;
+  // the production browser test separately drives the actual load handler.
+  h.edit(draft=>{delete draft.localLights;Object.assign(draft,legacy)})
+  assert.deepEqual(h.document,legacy);assert.equal(compileStudioLocalLights(h.document,32,makeWorld(h.document).field),undefined)
+  h.undo();assert.deepEqual(h.document,lit);h.redo();assert.deepEqual(h.document,legacy)
+ }
+})
