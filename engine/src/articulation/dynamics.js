@@ -7,6 +7,8 @@ import { segmentFrame, supportBase } from './support.js'
 import { sphericalDrives, driveAxis } from './motors.js'
 import { captureNativeRigidBody, restoreNativeRigidBody, rigidSupportFootprint, terrainFootprintKeys } from '../rigid-residency.js'
 import { surfaceQueries } from './surface.js'
+import {createFluidSegment,prepareFluidBatch,ArticulatedFluidStepFault} from './fluid.js'
+import {createAquaticRecoveryEligibility} from './aquatic-recovery.js'
 
 const V=()=>new Vector3(), Q=()=>new Quaternion()
 const vec=a=>V().fromArray(a)
@@ -22,8 +24,9 @@ const twist=(q,axis)=> {
 
 // One pool per host. No private World, timers, integration or impact solver.
 // Rapier handles adjacency via joint flags, explicit exclusions via hooks.
-export function bodyPool(world, capacity, ready, jointLimit=115) {
-  const leases=new Set(), members=new Map(), rigs=new Set(), identities=new Map()
+export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
+  const leases=new Set(), members=new Map(), rigs=new Set(), identities=new Map(),fluidParts=new Set()
+  let lastFluidTime=-Infinity
   const surfaces=surfaceQueries(world,ready,id=>members.has(id))
   const hooks={
     filterContactPair(a,b) {
@@ -33,15 +36,33 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
     },
     filterIntersectionPair(){return true},
   }
-  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,predictContacts=false,loadShapes}) {
+  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,predictContacts=false,loadShapes,fluidProfile,aquaticRecovery=false}) {
     if (locked || rigs.has(rig) || !valid(velocity)) throw Error('Invalid body lease')
     if(id!==undefined && (!Number.isSafeInteger(id)||id<1||identities.has(id)))throw Error('Invalid body identity')
     const r=validateBody(structuredClone(recipe),rig)
+    // A fluid-enabled lease needs an explicit calibrated volume for every
+    // segment. No proxy-volume summation or magic/game-specific default.
+    const calibrated=fluidProfile===undefined?null:structuredClone(fluidProfile)
+    const profile=calibrated?.segments??null
+    if(fluidProfile!==undefined&&(!fluid||!calibrated||Object.getPrototypeOf(calibrated)!==Object.prototype||
+      Object.keys(calibrated).length!==3||calibrated.version!==1||!Number.isFinite(calibrated.scale)||calibrated.scale<=0||
+      !profile||Object.getPrototypeOf(profile)!==Object.prototype||Object.keys(profile).length!==r.segments.length||r.segments.some(s=>{
+        const p=profile[s.id];return !p||Object.getPrototypeOf(p)!==Object.prototype||Object.keys(p).length!==2||
+          !Number.isFinite(p.displacedVolume)||p.displacedVolume<=0||!Number.isFinite(p.dragCoefficient)||p.dragCoefficient<0||p.dragCoefficient>3
+      })))throw RangeError('Invalid articulated fluid profile')
+    if(typeof aquaticRecovery!=='boolean'||aquaticRecovery&&(!profile||!r.recovery?.contactTransfer))
+      throw RangeError('Aquatic recovery requires opt-in fluid and native loaded-response witness')
+    const aquaticGate=aquaticRecovery?createAquaticRecoveryEligibility():null
     if (members.size+r.segments.length>capacity ||
         members.size-leases.size+r.segments.length-1>jointLimit) throw RangeError('Body pool capacity')
     rig.root.updateWorldMatrix(true,true)
     const basis=rig.root.getWorldQuaternion(Q()), inv=basis.clone().invert()
     const scale=rig.root.getWorldScale(V()).y
+    if(calibrated){
+      const nativeScale=rig.root.getWorldScale(V())
+      if([nativeScale.x,nativeScale.y,nativeScale.z].some(s=>Math.abs(s-calibrated.scale)>1e-6*calibrated.scale))
+        throw RangeError('Articulated fluid calibration scale mismatch')
+    }
     const parts=[], byId=new Map(), byBone=new Map()
     const pads=new Map(r.supports.map(p=>[p.bones[2],p]))
     const origin=rig.bones[r.root].getWorldPosition(V())
@@ -51,6 +72,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
       if(!live)return
       live=false
       for(const p of parts) {
+        fluidParts.delete(p)
         if(p.collider)members.delete(p.collider.handle)
         world.removeRigidBody(p.body)
       }
@@ -106,6 +128,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
         bind:inv.clone().multiply(bone.getWorldQuaternion(Q()))}
       parts.push(p)
       p.collider=world.createCollider(shape,body)
+      if(profile){p.fluid=createFluidSegment({body,collider:p.collider,...profile[s.id],step:world.timestep,gravity:Math.abs(world.gravity.y)});p.leaseId=id;fluidParts.add(p)}
       members.set(p.collider.handle,p)
       byId.set(s.id,p)
       byBone.set(s.from,p)
@@ -219,6 +242,11 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
       check()
       if(allowed===false && state==='rising'){restoreDamping();state='falling';stable=0}
       if(allowed!==true||state!=='resting'||!r.recovery?.strength||!r.control||!frame.contacts.length)return false
+      // Experimental admission only: the measured wet support may allow one
+      // original recovery request, not a success claim. Spend that request
+      // before ordinary clearance, just like existing intent's attempt edge.
+      const eligibility=aquaticGate?.current
+      if(eligibility&&eligibility.decision!=='legacy'&&!aquaticGate.reserve(eligibility.generation))return false
       if(!clearance())return false
       stable=missed=phase=rising=0
       state='rising'
@@ -563,6 +591,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
     }
     function impact(id,impulse,point) {
       check()
+      handoffTicket=null
       const p=byId.get(id)
       if(!p||!valid(impulse)||(point!==undefined&&!valid(point)))throw RangeError('Invalid body impulse')
       if(state==='rising')restoreDamping()
@@ -578,6 +607,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
     // KCC and terrain. Keep the same lease, handles, joint frames and sleep.
     function rebase(delta){
       check()
+      handoffTicket=null
       if(!valid(delta))throw RangeError('Invalid body rebase')
       const states=parts.map(p=>captureNativeRigidBody(p.body))
       for(const [i,p] of parts.entries()){
@@ -604,7 +634,50 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
       }
       return [...keys]
     }
-    const api={drive,finish,release,impact,intent,get frame(){return frame}}
+    function observeAquatic(tick){
+      if(!aquaticGate||!frame)return
+      // Receipt was applied during this exact integration; reactions and
+      // contacts are actual solver readback from that same native step.
+      const loaded=new Set((frame.reactions??[]).filter(r=>r.ns>0).map(r=>r.id))
+      const reachableFloor=frame.contacts.some(c=>loaded.has(c.id)&&c.signed<=.002&&c.normal.y>=r.recovery.slope)
+      aquaticGate.observe({tick,mass:frame.mass,fluid:parts.map(p=>p.fluidReceipt),contacts:frame.contacts,
+        reactions:frame.reactions??[],supports:parts.filter(p=>p.pad).map(p=>p.s.id),phase:state,
+        restReady:state==='resting',reachableFloor,recoverAllowed:true})
+    }
+    let handoffTicket=null
+    function prepareHandoff(){
+      check()
+      handoffTicket=null
+      const evidence=aquaticGate?.current
+      if(!evidence||state!=='controlled'||evidence.adoptionDecision==='defer')return null
+      // Wet-supported re-entry still needs the actual existing standing
+      // clearance query before any host KCC adoption. Restore its local
+      // witness field after probing: this permission cannot move anything.
+      if(evidence.adoptionDecision==='existing-probe-required'){
+        const before=floorY
+        let clear
+        try{clear=clearance()}finally{floorY=before}
+        if(!clear)return null
+      }
+      handoffTicket={frame,evidence,token:Object.freeze({})}
+      return handoffTicket.token
+    }
+    function cancelHandoff(token){if(handoffTicket?.token===token)handoffTicket=null}
+    function handoff(token){
+      check()
+      if(state!=='controlled')return false
+      if(aquaticGate){
+        // A never-wet direct lease keeps its legacy behavior; a wet-history
+        // lease cannot bypass the pre-adopt permission or reuse stale frame.
+        if(aquaticGate.current?.adoptionDecision!=='legacy'||token!==undefined){
+          if(!handoffTicket||handoffTicket.token!==token||handoffTicket.frame!==frame||handoffTicket.evidence!==aquaticGate.current)return false
+        }
+        handoffTicket=null
+      }
+      release()
+      return true
+    }
+    const api={drive,finish,release,impact,intent,...(aquaticGate?{observeAquatic}:{}),get frame(){return frame}}
     try {
       for(const s of r.segments)build(s)
       if(r.recovery?.contactTransfer)response=contactResponse(r,parts,basis,world.timestep,scale,Math.abs(world.gravity.y),surfaces)
@@ -617,18 +690,42 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
       leases.add(api)
       rigs.add(rig)
       if(id!==undefined)identities.set(id,api)
-      return {id,impact,intent,recover,setDistance,rebase,sectors,get frame(){return frame},dispose:release,
-        handoff(){
-          check()
-          if(state!=='controlled')return false
-          release()
-          return true
-        }}
+      return {id,impact,intent,recover,setDistance,rebase,sectors,get frame(){return frame},get aquaticReceipt(){return aquaticGate?.current??null},dispose:release,
+        handoff,...(aquaticGate?{prepareHandoff,cancelHandoff}:{})}
     } catch(error){release();throw error}
   }
   return {attach,hooks,owns:id=>members.has(id),get count(){return members.size},
     get joints(){return members.size-leases.size},
-    before(){for(const b of leases)b.drive()},
-    after(){for(const b of leases)b.finish()},
+    before(tick,clock){
+      if(!fluidParts.size){for(const b of leases)b.drive();return null}
+      if(!clock||!Number.isFinite(clock.time)||clock.time<0||clock.time<lastFluidTime||!Number.isFinite(clock.swell)||clock.swell<0)
+        throw RangeError('Missing articulated fluid clock')
+      const parts=[...fluidParts],segments=parts.map(p=>p.fluid)
+      const prior=fluid.audit?parts.map(p=>({force:V().copy(p.body.userForce()),torque:V().copy(p.body.userTorque())})):null
+      const batch=prepareFluidBatch(segments,{tick,time:clock.time,swell:clock.swell,sample:fluid.sample})
+      let staged=false
+      try{
+        batch.stage();staged=true
+        const receipts=batch.commit()
+        for(let i=0;i<parts.length;i++)parts[i].fluidReceipt=receipts[i]
+        // Native drag is bounded relative to the pre-drive water velocity.
+        // Subsequent physical motors may add their own independently bounded
+        // energy; no drag, motor or world integration is repeated.
+        for(const b of leases)b.drive()
+        lastFluidTime=clock.time
+        const rows=receipts.map((r,i)=>({body:parts[i].leaseId??null,segment:parts[i].s.id,...r}))
+        return {batch,receipts:rows,verifyCleanup:prior?()=>{
+          for(let i=0;i<parts.length;i++){
+            rows[i].forceResidual=V().copy(parts[i].body.userForce()).sub(prior[i].force).length()
+            rows[i].torqueResidual=V().copy(parts[i].body.userTorque()).sub(prior[i].torque).length()
+          }
+        }:undefined}
+      }catch(error){
+        let cause=error
+        if(staged)try{batch.finish()}catch(cleanup){cause=new AggregateError([error,cleanup],'Native fluid stage cleanup failed')}
+        throw new ArticulatedFluidStepFault(cause)
+      }
+    },
+    after(tick){for(const b of leases){b.finish();b.observeAquatic?.(tick)}},
     dispose(){for(const b of leases)b.release()}}
 }
