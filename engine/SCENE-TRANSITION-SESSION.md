@@ -176,3 +176,78 @@ returns no continuous plan/preparation and leaves the live field/save
 unchanged. Bidirectional *physical* passage inside each bridge remains
 the existing native KCC layout proof; the reference index never authorizes
 a reverse chapter transition merely because a bridge can be walked back.
+
+### Studio collection authoring module (isolated, not mounted yet)
+
+`studio/scene-collection-authoring.js` defines a separate v1
+`travessia-scene-collection` project document, rather than embedding a
+second scene manager in world v1. The document has a stable serial for
+new IDs, topology and entry, scene→document references, actual validated
+neutral world snapshots, named anchors using the existing versioned
+player-spawn coordinate shape, and directed transition references.
+The shared engine reference index is compiled from the actual anchor IDs;
+missing documents/anchors, out-of-bounds coordinates, duplicate or
+unreachable references and malformed data fail atomically. Eight worlds,
+16 anchors per world, 32 links and 2 MiB author JSON are bounded. GLB
+snapshots requiring a separate asset byte registry are explicitly refused
+in this initial slice; no asset is silently dropped. Anchor position
+validation is a descriptor check, not a native collider/occupancy receipt.
+
+`studio/scene-collection-panel.js` is a modular typed panel with owner
+ports for current world snapshot, committed collection/history and JSON
+save. It supports title/anchor changes, directed origin/destination links,
+entry, sequence/graph mode, validated JSON import/export and a visible
+route preview. Incomplete drafts remain local until the entire valid
+collection commits; no history mutation or export from a broken graph.
+Removing a linked scene/anchor requires unlinking first. The host
+remains responsible for the actual world document, history and UI lifecycle.
+The module has no Play or playable multi-map HTML export; the continuous
+or discrete labels denote requested mode only, not implemented traversal.
+
+Focused `studio-scene-collection-authoring.test.mjs` covers real existing
+Studio world documents/snapshots, stable ID serial, actual engine codec,
+undo/reopen, atomic malformed/reference/asset denials and typed panel
+operations using a bounded DOM port. The current isolated module has not
+been mounted in the unified production workspace; it does not replace
+legacy Divina campaign snapshots or their existing game export. Native
+workspace integration and physical cross-map preflight remain separate
+future work, with no second runtime or unsupported asset claims.
+
+### Native endpoint feasibility (not a transition gate)
+
+The isolated authoring resolver now returns the actual saved document and
+anchor for a selected link ID. `studio/scene-collection-preflight.js`
+can audit that pair in an offline author validation: the existing
+`makeWorld`/`simulate` and native `characterController` create one
+endpoint's validation worlds at a time, query the existing spawn policy,
+actual Rapier support footprint/occupancy and grounded zero-motion step,
+then dispose them before the second endpoint. No live gameplay state is
+modified. Tests use real saved neutral scenes, confirm clear grounded
+supports, deny a real blocked and a submerged destination, and explicitly
+refuse a 256m/terrain-profile endpoint until its actual residency host is
+available. Imported GLB dependencies remain refused by the codec.
+
+A successful result is only `anchors-supported` with `traversable:false`:
+actual co-resident scene resources, live actor lease handoff, render-origin
+continuity and host authority remain unproven. A CPU capability test shows
+the existing `sceneTransitionSession` can retain one actual Three root
+across source/destination leases and preserve one actor/global coordinates
+through a host-applied rebase, with final release exactly once. This is
+not a native rendered cross-world transition or a playable export. The
+real host must preflight its actual live worlds/resources and prove both
+visual and physical continuity before offering continuous passage.
+
+### Studio collection authoring integration
+
+The existing World workspace contains one collection-reference panel. Its
+registry is a separate validated project document with the existing atomic
+history implementation (undo/redo in the collection panel); old individual
+world files, their history, and their ordinary single-world publication remain
+unchanged. The editor can snapshot its current world or reopen a committed
+snapshot through the existing world loader. Draft disconnected references do
+not affect the committed registry. JSON save/reopen is explicit; neither
+collection commit nor endpoint checks activates a scene. Native diagnostics
+check endpoint worlds sequentially, always report nontraversable, and do not
+create a second live gameplay world or promise multi-map HTML export. GLB
+collection packaging and sector/native terrain endpoint preflight remain
+explicitly unsupported in this initial authoring slice.
