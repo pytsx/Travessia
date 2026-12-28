@@ -1,0 +1,13 @@
+# Selva Escura — escavação refinada (opcional)
+
+Prévia opcional dedicada de 12×12m da mesma margem seca original, seed234890, origem x−6…6,z37…49,y−2. Grade 0,5m, 9 chunks/LOD0, não substitui a prévia anterior de 24m nem a campanha. Duas tochas e uma árvore originais, mesma autoria e renderer, solo procedural discreto, sem rio/ponte. Menor recorte e fronteira visível: não é fidelidade total da Selva. A ferramenta continua raio físico 1m (célula1/radius1→célula.5/radius2), admissão real da trilha, mesma mecânica, volume/energia contabilizados de verdade. A margem física de segurança permanece 1,5 células (0,75m), a casca limite continua protegida. Save isolado `travessia.voxel-selva-fine-crop.v1`.
+
+CPU prova host: 3 props originais em suportes native (delta máximo .005781m), mesma tocha bloqueia KCC em x−3.819, ação legítima do Game em ângulo de vista −.45 roda dig radius2 e grava rev1/23 deltas/2 dirty/2.813493m³/101285.74J; restante íntegro. 9 colliders e 12.348 triângulos após edição, 1.333.584B geometry. 11/11 focados incluindo fonte/legacy/streaming/suite e ambos os hosts.
+
+Estudo independente controlado de CX: centro físico [0,3,4] igual, raio 1m e energia1MJ iguais; volume real 4.917→2.581m³, 6→23 amostras, erro médio absoluto de 25 sondas da seção nativa vs esfera nominal .353→.216m (39% redução). Triângulos/bytes +18% no menor recorte, materiais iguais; apoio/rigid, ocupação negada, zero-budget negado, snapshot/reopen/route exatos. A cratera ainda é aproximação por tetraedros; não prometemos esfera perfeita ou solução óptica final. Protocolo normal browser `tools/selva-voxel-fine-preview-browser.mjs` foi utilizado na prova nativa abaixo.
+
+Build explícito `node tools/build.mjs --voxel-selva-fine-preview divina-comedia` → `dist/voxel-selva-fine-preview.html`. O HTML anterior permanece congelado em sua revisão e não recebe esta ativação.
+
+### Native normal HTML final
+
+Produto isolado `0f3271e0178719c7ffa8b5d4dc95cb4f9e62684d`, tree `18a83430d727ead246fe733caaec6ccc64f4a9ab`; build normal 51.560.056B sha256 `1903bc6d444882dfce9a46fc887e4b46ab11a3839ad75cd9aaf4408de17ddf6e`. Desktop e toque emulado Chromium real PASS: navegação, virar, ferramenta, escavar, revisão1, reabrir snapshot exato/grounded, 3 props, 17/33 entradas confiáveis, zero GL/JS/rede e nenhuma chave de campanha. Fotos do estado real, não A/B de câmera idêntica: cratera menos angular mas ainda facetada em trechos e com mudanças discretas de material, recorte menor deixa o horizonte/limite muito visível. Não equivale à forma natural ideal; o ganho quantitativo é prova controlada independente de seção física. Mantém ambos os experimentos anteriores sem sobreposição de save. Nenhuma ativação padrão.

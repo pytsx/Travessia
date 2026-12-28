@@ -40,8 +40,10 @@ $('sigil').innerHTML = icon('soul')
 const voxelSuiteMode=typeof __VOXEL_SUITE__!=='undefined'&&__VOXEL_SUITE__
 const materialPlaygroundMode=(typeof __MATERIAL_PLAYGROUND__!=='undefined'&&__MATERIAL_PLAYGROUND__)||new URLSearchParams(location.search).get('materialPlayground')==='1'
 const streamedVoxelMode=(typeof __VOXEL_STREAMED_PREVIEW__!=='undefined'&&__VOXEL_STREAMED_PREVIEW__)||new URLSearchParams(location.search).get('voxelStreamed')==='1'
+const selvaNaturalVoxelMode=(typeof __VOXEL_SELVA_NATURAL_PREVIEW__!=='undefined'&&__VOXEL_SELVA_NATURAL_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaNatural')==='1'
+const selvaFineVoxelMode=(typeof __VOXEL_SELVA_FINE_PREVIEW__!=='undefined'&&__VOXEL_SELVA_FINE_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaFine')==='1'
 const selvaVoxelMode=(typeof __VOXEL_SELVA_PREVIEW__!=='undefined'&&__VOXEL_SELVA_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelva')==='1'
-const voxelMode=voxelSuiteMode||materialPlaygroundMode||streamedVoxelMode||selvaVoxelMode||(typeof __VOXEL_PREVIEW__!=='undefined'&&__VOXEL_PREVIEW__)||voxelPreviewRequested(location.search)
+const voxelMode=voxelSuiteMode||materialPlaygroundMode||streamedVoxelMode||selvaVoxelMode||selvaFineVoxelMode||selvaNaturalVoxelMode||(typeof __VOXEL_PREVIEW__!=='undefined'&&__VOXEL_PREVIEW__)||voxelPreviewRequested(location.search)
 const bridgeMode = __TEST__ && new URLSearchParams(location.search).get('bridgePrototype') === '1'
 const testChapter = $('travessia-studio-start')?.textContent
 const studioChapter = testChapter == null ? -1 : Number(testChapter)
@@ -610,7 +612,7 @@ const items = [
   ['Opções', 'tune', () => options(home)],
   ['Créditos', 'book', credits],
 ]
-if(voxelMode)items.splice(0,2,...voxelMenuEntries({suite:voxelSuiteMode,playground:materialPlaygroundMode,streamed:streamedVoxelMode,selva:selvaVoxelMode,voxel:voxelMode}).map(({entry,label})=>[label,'compass',()=>begin(fresh('Dante · '+(entry==='playground'?'materiais':'voxel'),true),entry)]))
+if(voxelMode)items.splice(0,2,...voxelMenuEntries({suite:voxelSuiteMode,playground:materialPlaygroundMode,streamed:streamedVoxelMode,selva:selvaVoxelMode,fineSelva:selvaFineVoxelMode,naturalSelva:selvaNaturalVoxelMode,voxel:voxelMode}).map(({entry,label})=>[label,'compass',()=>begin(fresh('Dante · '+(entry==='playground'?'materiais':'voxel'),true),entry)]))
 if (bridgeMode) items.splice(0,2,['Prévia · ponte contínua','compass',()=>begin(fresh('Dante · piloto',true))])
 if (studioTest) items.unshift(['Jogar capítulo', 'sword', () => {
   const data = fresh('Dante')
@@ -1171,7 +1173,7 @@ function hud(dt, now) {
   if(g.voxelSelva){
     const props=g.voxelPreview?.selvaProps?.()??[]
     show('spells',false);show('tip',false)
-    label($('selvaVoxelStatus'),'Selva Escura · terreno volumétrico · margem seca 24 × 24 m')
+    label($('selvaVoxelStatus'),g.voxelSelvaNatural?'Selva Escura · escavação natural · 12 × 12 m · esfera 1 m':g.voxelSelvaFine?'Selva Escura · escavação refinada · 12 × 12 m · célula 0,5 m':'Selva Escura · terreno volumétrico · margem seca 24 × 24 m')
     label($('selvaVoxelCounts'),props.length+' objetos sólidos originais · Edição '+(g.voxelPreview?.voxel.revision??0)+' · trilha livre para editar')
     const stats=$('selvaVoxelHud').dataset
     Object.assign(stats,{x:g.p.x.toFixed(4),z:g.p.z.toFixed(4),feet:(g.p.y+(g.p.support||0)).toFixed(4),grounded:String(!!g.p.grounded),yaw:g.p.yaw.toFixed(4),pitch:g.p.pitch.toFixed(4),props:String(props.length),revision:String(g.voxelPreview?.voxel.revision??0)})

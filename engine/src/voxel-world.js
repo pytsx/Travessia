@@ -31,9 +31,9 @@ function relief(seed,x,z){
   return (left*(1-b)+right*b)*2-1
 }
 export function voxelRecipe(input){
-  const mechanical=plain(input)&&own(input,'mechanics'),zoned=plain(input)&&own(input,'materialZones'),streamed=plain(input)&&own(input,'residency'),sourced=plain(input)&&own(input,'heightfieldSource')
+  const mechanical=plain(input)&&own(input,'mechanics'),zoned=plain(input)&&own(input,'materialZones'),streamed=plain(input)&&own(input,'residency'),sourced=plain(input)&&own(input,'heightfieldSource'),signedBrush=plain(input)&&own(input,'brush')
   const fields=['version','seed','chunks','cellSize','ground','relief','cave','materials']
-  if(!exact(input,[...fields,...(mechanical?['mechanics']:[]),...(zoned?['materialZones']:[]),...(streamed?['residency']:[]),...(sourced?['heightfieldSource']:[])])||
+  if(!exact(input,[...fields,...(mechanical?['mechanics']:[]),...(zoned?['materialZones']:[]),...(streamed?['residency']:[]),...(sourced?['heightfieldSource']:[]),...(signedBrush?['brush']:[])])||
     input.version!==1||!integer(input.seed,0,4294967295)||!vec(input.chunks,n=>integer(n,1,streamed?voxelResidencyBudget.maxAxisChunks:3))||
     input.chunks.reduce((a,b)=>a*b,1)>(streamed?voxelResidencyBudget.maxWorldChunks:MAX_CHUNKS)||!number(input.cellSize,.5,2)||
     !number(input.ground,2,input.chunks[1]*CHUNK-2)||!number(input.relief,0,2)||
@@ -81,6 +81,10 @@ export function voxelRecipe(input){
     if(cave!==null||input.relief!==0||zoned||source.cellSize!==input.cellSize||source.paletteSize!==input.materials.length||
       source.chunks.some((n,i)=>n!==input.chunks[i]))throw RangeError('Incompatible voxel heightfield source')
     canonical.heightfieldSource=source
+  }
+  if(signedBrush){
+    if(!mechanical||!exact(input.brush,['version','mode'])||input.brush.version!==1||input.brush.mode!=='signed-sphere')throw RangeError('Invalid voxel brush')
+    canonical.brush=Object.freeze({version:1,mode:'signed-sphere'})
   }
   return Object.freeze(canonical)
 }
@@ -144,17 +148,27 @@ export function createVoxelField(input,stored=null){
       !integer(request.radius,1,3)||!integer(request.material,0,recipe.materials.length-1)||
       mechanical&&!number(request.workBudget,0,1e13))throw RangeError('Invalid or stale voxel edit')
     const next=new Map(delta),changed=new Set(),dirty=new Set(),[cx,cy,cz]=request.center,r=request.radius
-    for(let z=cz-r;z<=cz+r;z++)for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){
-      if((x-cx)**2+(y-cy)**2+(z-cz)**2>r*r||!editable(x,y,z))continue
+    // The optional CSG field also evaluates one cube-diagonal of surrounding
+    // samples. This provides the outside signed values for interpolating the
+    // same physical sphere on every lattice edge, not a render-only smoothing.
+    const signed=!!recipe.brush,reach=signed?r+Math.sqrt(3):r,extent=Math.floor(reach)
+    for(let z=cz-extent;z<=cz+extent;z++)for(let y=cy-extent;y<=cy+extent;y++)for(let x=cx-extent;x<=cx+extent;x++){
+      const distance2=(x-cx)**2+(y-cy)**2+(z-cz)**2
+      if(distance2>reach*reach||!editable(x,y,z))continue
       const id=index(x,y,z),old=sampleFrom(delta,x,y,z),b=base(x,y,z)
       const sign=request.mode==='dig'?-1:1
       // Opt-in mechanics edits occupancy only. Existing material cannot be
       // repainted by filling a solid or digging air; no work-free conversion.
-      if(mechanical&&(sign<0?old[0]<0:old[0]>0))continue
+      if(!signed&&mechanical&&(sign<0?old[0]<0:old[0]>0))continue
       // Set a bounded signed margin for interpolation; preserve deeper solid
       // or air if already on requested side, but allow fill material painting.
-      const density=sign<0?Math.min(old[0],-256):Math.max(old[0],256)
-      const mat=sign<0?b[1]:request.material
+      // Exact zero crossings at lattice vertices produce needle triangles.
+      // Retain the sampled sign with a minimum 1/8 lattice unit margin
+      // (<=6.25cm for the .5m pilot), before native and visible meshing.
+      const q=signed?(Math.round(sign*(r-Math.sqrt(distance2))*256)||sign):sign*256
+      const margin=signed?Math.sign(q)*Math.max(Math.abs(q),32):q
+      const density=sign<0?Math.min(old[0],margin):Math.max(old[0],margin)
+      const mat=signed?(sign>0&&old[0]<0&&density>0?request.material:old[1]):sign<0?b[1]:request.material
       if(old[0]===density&&old[1]===mat)continue
       if(density===b[0]&&mat===b[1])next.delete(id);else next.set(id,Object.freeze([density,mat]))
       changed.add(id)
@@ -167,12 +181,23 @@ export function createVoxelField(input,stored=null){
     const effort=mechanical?editEffort({changed,coords,dims,recipe,mode:request.mode,material:request.material,
       before:(...p)=>sampleFrom(delta,...p),after:(...p)=>sampleFrom(next,...p)}):null
     const from=revision
+    // A field-only change with no actual signed solid volume is not a paid
+    // edit. Keep the exact old sparse state including material ownership.
+    if(signed&&effort.volumeM3===0){changed.clear();dirty.clear();next.clear();for(const [id,row] of delta)next.set(id,row)}
     if(effort&&effort.requiredJ>request.workBudget)return Object.freeze({from,target:from,changed:0,keys:Object.freeze([]),
       denied:true,effort,commit(){throw Error('Insufficient voxel edit work')}})
     if(next.size>MAX_DELTAS)throw RangeError('Voxel delta budget')
     const dirtyKeys=Object.freeze(keys.filter(k=>dirty.has(k))),target=from+Number(changed.size>0)
+    // Exact changed sample AABB plus one interpolating cell, conservative
+    // native occupancy and streamed readiness, including signed halo.
+    let bounds
+    if(signed&&changed.size){
+      const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity]
+      for(const id of changed)coords(id).forEach((v,i)=>{lo[i]=Math.min(lo[i],v-1);hi[i]=Math.max(hi[i],v+1)})
+      bounds=Object.freeze({min:freezeVec(position(...lo)),max:freezeVec(position(...hi))})
+    }
     let used=false
-    return Object.freeze({from,target,changed:changed.size,keys:dirtyKeys,...(effort?{effort}:{}),
+    return Object.freeze({from,target,changed:changed.size,keys:dirtyKeys,...(bounds?{bounds}:{}),...(effort?{effort}:{}),
       mesh:key=>meshChunk(chunk(key),(...p)=>sampleFrom(next,...p),position,dims,recipe.materials.length),
       commit(){if(used||revision!==from)throw Error('Stale voxel proposal');used=true;delta=next;revision=target;return snapshot()}})
   }
@@ -430,7 +455,7 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
       if(!proposal.changed)return {status:'unchanged',revision:field.revision,dirty:[],...(proposal.effort?{effort:proposal.effort}:{})}
       // Admission is host-owned. Never auto-fill through an actor/rigid body.
       // Caller receives exact affected world AABB including interpolation halo.
-      const bounds={min:field.position(...request.center.map(v=>v-request.radius-1)),max:field.position(...request.center.map(v=>v+request.radius+1))}
+      const bounds=proposal.bounds??{min:field.position(...request.center.map(v=>v-request.radius-1)),max:field.position(...request.center.map(v=>v+request.radius+1))}
       if(streamed&&!footprintReady(bounds))return {status:'denied',reason:'unresident-footprint',revision:field.revision,dirty:[],...(proposal.effort?{effort:proposal.effort}:{})}
       if(admitEdit(Object.freeze({mode:request.mode,bounds:Object.freeze({min:freezeVec(bounds.min),max:freezeVec(bounds.max)}),revision:proposal.from,...(proposal.effort?{effort:proposal.effort}:{})}))!==true)
         return {status:'denied',revision:field.revision,dirty:[],...(proposal.effort?{reason:'occupied-or-host-denied',effort:proposal.effort}:{})}

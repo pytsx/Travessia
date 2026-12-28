@@ -15,7 +15,7 @@ export function anchorSelvaVoxelProps(proof,character){
 }
 export function selvaVoxelPlacement(proof,character,anchored){
  const field=proof.original.field,bySource=new Map(anchored.map(o=>[o.source.x+','+o.source.z,o]))
- const min=proof.source.origin,maxX=min[0]+24,maxZ=min[2]+24
+ const min=proof.source.origin,maxX=min[0]+proof.recipe.chunks[0]*8*proof.recipe.cellSize,maxZ=min[2]+proof.recipe.chunks[2]*8*proof.recipe.cellSize
  function inCrop(x,z){return x>=min[0]&&x<=maxX&&z>=min[2]&&z<=maxZ}
  const bare=(x,z)=>Math.abs(x-field.path(z))<=selvaEditLane
  // Called before registration of the native props, so samples see actual

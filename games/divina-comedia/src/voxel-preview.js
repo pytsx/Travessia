@@ -27,8 +27,8 @@ function persistPreview(snapshot,key=storageKey){
   try{globalThis.localStorage?.setItem(key,JSON.stringify(snapshot));return true}catch{return false}
 }
 export function previewField(recipe=previewRecipe){
-  const half=recipe.chunks[0]*4*recipe.cellSize
-  return {i:0,spec:gameSpec.world,resolution:16,bounds:{x:half-1.5,z:half-1.5},
+  const half=recipe.chunks[0]*4*recipe.cellSize,margin=recipe.heightfieldSource&&recipe.cellSize===.5?.75:1.5
+  return {i:0,spec:gameSpec.world,resolution:16,bounds:{x:half-margin,z:half-margin},
     height:zero,cameraHeight:zero,pace:()=>1,drift:()=>({dx:0,dz:0}),submerged:zero,depth:zero,
     bridge:()=>false,bed:zero,bank:()=>4,path:zero}
 }
@@ -41,10 +41,10 @@ export function resetPreviewActor(p,entry='surface'){
 }
 export function prepareVoxelGame(game,entry='surface'){
   game.disposeMotion()
-  game.voxelMode=true;game.materialPlayground=entry==='playground';game.voxelStreamed=entry==='streamed';game.voxelSelva=entry==='selva'
-  game.selvaVoxelSource=game.voxelSelva?bakeSelvaVoxelProof():null
-  game.voxelEntry=game.voxelSelva?'selva':game.voxelStreamed?'streamed':game.materialPlayground?'playground':entry==='cave'?'cave':'surface'
-  game.voxelStorageKey=game.voxelSelva?'travessia.voxel-selva-crop.v1':game.voxelStreamed?'travessia.voxel-streamed-preview.v1':storageKey
+  game.voxelMode=true;game.materialPlayground=entry==='playground';game.voxelStreamed=entry==='streamed';game.voxelSelvaNatural=entry==='selva-natural';game.voxelSelvaFine=entry==='selva-fine'||game.voxelSelvaNatural;game.voxelSelva=entry==='selva'||game.voxelSelvaFine
+  game.selvaVoxelSource=game.voxelSelva?bakeSelvaVoxelProof({fine:game.voxelSelvaFine,natural:game.voxelSelvaNatural}):null
+  game.voxelEntry=game.voxelSelvaNatural?'selva-natural':game.voxelSelvaFine?'selva-fine':game.voxelSelva?'selva':game.voxelStreamed?'streamed':game.materialPlayground?'playground':entry==='cave'?'cave':'surface'
+  game.voxelStorageKey=game.voxelSelvaNatural?'travessia.voxel-selva-sphere-crop.v1':game.voxelSelvaFine?'travessia.voxel-selva-fine-crop.v1':game.voxelSelva?'travessia.voxel-selva-crop.v1':game.voxelStreamed?'travessia.voxel-streamed-preview.v1':storageKey
   game.voxelSnapshot=game.materialPlayground?null:storedPreview(game.voxelStorageKey)
   game.field=previewField(game.voxelSelva?game.selvaVoxelSource.recipe:game.voxelStreamed?streamedPreviewRecipe:game.materialPlayground?materialPlaygroundRecipe:previewRecipe)
   if(game.voxelSelva){game.seed=game.selvaVoxelSource.recipe.seed;game.climate=worldClimate(game.selvaVoxelSource.original.field.spec)}
@@ -53,7 +53,7 @@ export function prepareVoxelGame(game,entry='surface'){
   game.crate=null;game.mount=null;game.riverLoop=null;game.connection=null
   game.scenery=[];game.items=[];game.star.taken=true;game.mobs=[];game.friends=[]
   game.shots=[];game.warnings=[];game.waves=null;game.trial=null
-  game.region={...game.region,name:game.voxelSelva?'Selva Escura · margem seca':game.voxelStreamed?'Terreno volumétrico · regiões carregadas':game.materialPlayground?'Atrito dos materiais':'Materiais do terreno',cantica:'Prévia',threats:[],boss:null}
+  game.region={...game.region,name:game.voxelSelvaNatural?'Selva Escura · escavação natural':game.voxelSelvaFine?'Selva Escura · escavação refinada':game.voxelSelva?'Selva Escura · margem seca':game.voxelStreamed?'Terreno volumétrico · regiões carregadas':game.materialPlayground?'Atrito dos materiais':'Materiais do terreno',cantica:'Prévia',threats:[],boss:null}
   game.mode='play';game.entered=1
   resetPreviewActor(game.p,game.voxelEntry)
   if(game.voxelSelva){const [x,y,z]=game.selvaVoxelSource.start;Object.assign(game.p,{x,y:y+.15,z,yaw:0,pitch:-.13})}
@@ -151,7 +151,7 @@ get tool(){return tools[tool]},get lastResult(){return lastResult},
       }
       if(center.some((v,i)=>v<=0||v>=recipe.chunks[i]*8)){game.send('toast','Limite protegido da prévia');return}
       let answer
-      try{answer=voxel.edit({revision:voxel.revision,mode,center,radius:1,material:1,workBudget})}
+      try{answer=voxel.edit({revision:voxel.revision,mode,center,radius:game.voxelSelvaFine?2:1,material:1,workBudget})}
       catch(error){
         if(error instanceof RangeError&&!voxel.failed){game.send('toast','Limite de edição da prévia atingido');return}
         fail()
