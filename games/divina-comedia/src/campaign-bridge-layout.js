@@ -2,23 +2,35 @@
 // intact except for a bounded road cut through their otherwise steep rims.
 import { terrainGridSteps,finishSteps } from '@travessia/engine'
 import { ribbonSurface } from '@travessia/engine/ribbon-surface'
+import { sceneCollection } from '@travessia/engine/scene-transition'
 import { extent } from './relevo.js'
 
 // Campaign-owned declarative connection catalogue. The engine has no chapter knowledge.
+const chapterIds=Object.freeze(['selva','aqueronte','vendaval','cocito','sete-marcas','eden','esferas','empireo'])
 const connectionSpecs=[
-  ['selva-aqueronte','guarda','arauto'],
-  ['aqueronte-vendaval','guarda','arauto'],
-  ['vendaval-cocito','arauto','guarda'],
-  ['cocito-sete-marcas','guarda','arauto'],
-  ['sete-marcas-eden','guarda','loba'],
-  ['eden-esferas','loba','onça'],
-  ['esferas-empireo','arauto','guarda'],
+  ['selva-aqueronte','selva','aqueronte','guarda','arauto'],
+  ['aqueronte-vendaval','aqueronte','vendaval','guarda','arauto'],
+  ['vendaval-cocito','vendaval','cocito','arauto','guarda'],
+  ['cocito-sete-marcas','cocito','sete-marcas','guarda','arauto'],
+  ['sete-marcas-eden','sete-marcas','eden','guarda','loba'],
+  ['eden-esferas','eden','esferas','loba','onça'],
+  ['esferas-empireo','esferas','empireo','arauto','guarda'],
 ]
-export const CAMPAIGN_LINKS=Object.freeze(connectionSpecs.map(([id,a,b],from)=>Object.freeze({
-  id,from,to:from+1,offsetZ:-260,mouth:extent,entry:-43,arrival:43,width:6.4,
-  farewell:from===4?'v10':null,
-  encounter:Object.freeze([{id:8001+10*from,kind:a,fraction:.31},{id:8002+10*from,kind:b,fraction:.47}].map(Object.freeze)),
-})))
+// IDs and anchor references are neutral data. The host alone owns chapter
+// seeds, terrain anchors, encounter/quest rules and actual bridge geometry.
+export const CAMPAIGN_COLLECTION=sceneCollection({version:1,topology:'sequence',entry:chapterIds[0],
+  scenes:chapterIds.map((id,i)=>({id,document:'chapter-'+i,anchors:['entrance','exit']})),
+  transitions:connectionSpecs.map(([id,from,to])=>({id,from:{scene:from,anchor:'exit'},to:{scene:to,anchor:'entrance'},mode:'continuous'}))})
+const actorsByLink=new Map(connectionSpecs.map(([id,,,a,b])=>[id,[a,b]]))
+const chapterIndex=new Map(chapterIds.map((id,i)=>[id,i]))
+export const CAMPAIGN_LINKS=Object.freeze(CAMPAIGN_COLLECTION.definition.transitions.map(reference=>{
+  const {id}=reference,from=chapterIndex.get(reference.from.scene),to=chapterIndex.get(reference.to.scene),[a,b]=actorsByLink.get(id)
+  return Object.freeze({id,from,to,offsetZ:-260,mouth:extent,entry:-43,arrival:43,width:6.4,
+    farewell:from===4?'v10':null,
+    encounter:Object.freeze([{id:8001+10*from,kind:a,fraction:.31},{id:8002+10*from,kind:b,fraction:.47}].map(Object.freeze)),
+  })
+}))
+const linksById=new Map(CAMPAIGN_LINKS.map(link=>[link.id,link]))
 // The campaign authors its route windows; native station indices remain the
 // physical/visual chunk authority. The engine profile sees only route space.
 export const CAMPAIGN_STREAMING=Object.freeze({cuts:Object.freeze([.33,.66]),ahead:44,behind:32,retention:2,milestones:Object.freeze({prepare:.50,forward:.64,return:.51})})
@@ -28,7 +40,7 @@ export function campaignRoutePlan(route){
   return {chunks,profile:{version:1,zones:chunks.map(({id,start,end})=>({id,start,end})),ahead:CAMPAIGN_STREAMING.ahead,behind:CAMPAIGN_STREAMING.behind,retention:CAMPAIGN_STREAMING.retention,milestones:CAMPAIGN_STREAMING.milestones}}
 }
 export const FIRST_LINK=CAMPAIGN_LINKS[0]
-export const campaignLinkFor=chapter=>Number.isInteger(chapter)?CAMPAIGN_LINKS[chapter]??null:null
+export const campaignLinkFor=chapter=>Number.isInteger(chapter)?linksById.get(CAMPAIGN_COLLECTION.successor(chapterIds[chapter])?.id)??null:null
 const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
 // Same source terrain and side must keep identity on normal chapter retry.
 // Weak ownership follows the existing bounded map cache.
