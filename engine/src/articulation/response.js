@@ -66,7 +66,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
   let direction=0,lateral=0,stage='balance',held=0,progress=0,face=1
   const support=new Set()
   function impact(impulse){
-    age=shock=recruit=bend=held=progress=tuck=stand=loadToe=0
+    age=shock=recruit=bend=held=progress=tuck=stand=loadToe=replant=0
     face=1
     touch=land=-1
     stage='balance'
@@ -76,11 +76,11 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     loss=false
   }
   let riseSide=side,riseForward=forward
-  let lost=0,restarts=0,pressStart=0
+  let lost=0,restarts=0,pressStart=0,replant=0
   function begin(prone,retry=false){
     if(!retry)restarts=0
     balance=recenter=edge=lost=0
-    loadToe=tuck=0
+    loadToe=tuck=replant=0
     stage='brace'
     if(!retry)held=0
     pressStart=held
@@ -148,6 +148,9 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     stage=current==='resting'?'rest':land>=0?'settle':touch>=0?'yield':'protect'
   }
   let balance=0,recenter=0,edge=0,loadToe=0,tuck=0,travel=0,fold=0,recoil=0,stand=0,stageTime=0
+  // The two ways of gathering the feet share the existing anatomical
+  // release and recruitment rate. Neither changes the recovery budget.
+  const seekDelay=.28, foldTime=.78, tuckTime=.68, hipRelease=.38
   function transition(next){stage=next;stageTime=0}
   function rise(f,height){
     held+=dt
@@ -157,7 +160,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     const feet=groups.sole.filter(p=>p.loaded).length
     // Let the unloaded leg reach for a second patch before committing.
     for(const p of groups.sole){
-      const seek=stage==='transfer'&&feet===1&&!p.loaded&&stageTime>.28
+      const seek=stage==='transfer'&&feet===1&&!p.loaded&&stageTime>seekDelay
       p.parent.lower=clamp((p.parent.lower??0)+(seek?dt:-dt)*2.5,0,1)
     }
     const active=parts.filter(p=>p.loaded&&['palm','elbow','knee','sole'].includes(p.role))
@@ -187,7 +190,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     // tuck the heels under the knees and free the hip to pitch over them.
     // Nothing resets the recovery clock or supplies translational force.
     if(face<0&&stage==='transfer'&&stageTime>.46&&trailAtLoad>reach){
-      tuck=Math.min(1,tuck+dt/.68)
+      tuck=Math.min(1,tuck+dt/tuckTime)
     }
     // In prone recovery from a straighter stance the body can instead
     // outrun the toes. Flex hip and ankle to draw the base underneath it.
@@ -197,6 +200,15 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       if(loadToe>=1&&feet===2)recenter=Math.min(1,recenter+dt/.7)
       loadToe=Math.min(1,loadToe+dt/.38)
     }
+    // A prone fold can bottom out on the hip and arm without a foot,
+    // or both toes can stay loaded beyond the reach of the trunk.
+    // Give the ordinary fold and the free knee time to find ground first.
+    // Then shorten the shank lever while opening the hip and unrolling
+    // the ankle. No new clock, support credit or external moment.
+    const stranded=stage==='gather'&&fold===1&&stageTime>foldTime+seekDelay&&!feet&&(hands||low)
+    const overrun=stage==='transfer'&&trailAtLoad < -reach&&
+      (recenter===1||(feet===1&&loadToe===1))
+    if(face>0&&(stranded||overrun||replant>0))replant=Math.min(1,replant+dt/tuckTime)
     if(stage==='brace'&&held-pressStart>=(face<0 ? .32:.15)&&(hands||(!upper&&low)))transition('press')
     if(stage==='press'){
       travel=smooth(stageTime/.66)
@@ -204,7 +216,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     }
     if(stage==='gather'){
       travel=Math.max(travel,smooth((stageTime+.35)/.66))
-      fold=smooth(stageTime/.78)
+      fold=smooth(stageTime/foldTime)
       if(stageTime>=.52&&feet&&!upper)transition('transfer')
     }
     if(stage==='transfer'){
@@ -213,7 +225,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       const high=feet&&f.base.pressure.y>root.body.translation().y-root.radius+reach*.5
       if(face<0&&high&&trailAtLoad>reach)edge=Math.min(1,edge+dt*3)
       travel=1
-      fold=Math.max(fold,smooth((stageTime+.52)/.78))
+      fold=Math.max(fold,smooth((stageTime+.52)/foldTime))
       recoil=smooth((stageTime-(face<0 ? .55:0))/.63)
       if(trailAtLoad*face>-reach&&stageTime>=.69&&feet===2&&!low&&f.tilt<1.05&&f.velocity.length()<.8*scale)transition('extend')
     }
@@ -248,7 +260,8 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     const lean=Math.atan2(clamp(trail,0,.35*height),height)
     // Brake forward pitch as the capture point crosses a split stance.
     const braking=split&&face<0&&feet===2&&(stage==='transfer'||stage==='extend')?clamp(1-trail/(2*reach),0,1):0
-    const pitch=(face===1?mix(1.03,.69-.69*smooth(recenter),fold):mix(-.38,.69+lean-.45*braking,fold))*(1-smooth(stand))
+    const unfold=smooth(Math.max(recenter,replant))
+    const pitch=(face===1?mix(1.03,.69-.69*unfold,fold):mix(-.38,.69+lean-.45*braking,fold))*(1-smooth(stand))
     const facing=side.clone().applyQuaternion(basis.clone().invert()).applyQuaternion(root.body.rotation()).setY(0).normalize()
     const aim=normal.clone().applyAxisAngle(riseSide,pitch)
     if((stand>0||braking>0)&&feet){
@@ -301,6 +314,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       const nominal={hip:-.75,knee:1.25,sole:-.44}[p.role]
       if(nominal!=null)goal=(goal+p.rest)*(p.s.joint.gather/nominal)-p.rest
     }
+    const gathered=goal
     if(loadToe>0&&(p.role==='hip'||p.role==='sole'))goal=mix(goal,p.s.joint.min,smooth(loadToe))
     if(tuck>0){
       // Release the deeper fold in the first third of extension.
@@ -308,13 +322,19 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       const weight=smooth(tuck)*(1-smooth(stand*3))
       if(p.role==='knee')goal=mix(goal,p.s.joint.max-p.rest,weight)
       if(p.role==='hip'){
-        goal+=.38*weight
+        goal+=hipRelease*weight
         gain*=1-(.76+0.2*edge)*weight
       }
       if(p.role==='sole')goal=mix(goal,mix(p.s.joint.min,0,smooth((stageTime-1.1+0.6*edge)/.6)),weight)
     }
     if(p.home&&p.role==='hip')goal+=p.home
     if(p.lower)goal-=.55*smooth(p.lower)
+    if(replant){
+      const weight=smooth(replant)*(1-smooth(stand))
+      if(p.role==='knee')goal=mix(goal,p.s.joint.max-p.rest,weight)
+      if(p.role==='hip')goal=mix(goal,gathered+hipRelease+(p.home??0),weight)
+      if(p.role==='sole')goal=mix(goal,p.home??0,weight)
+    }
     goal=mix(m.start,mix(goal,p.home??0,smooth(stand)),progress)
     return [goal,gain*(.08+.92*progress)]
   }
@@ -377,5 +397,5 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     return effort
   }
   return {impact,begin,update,drive,get committed(){return loss},get settled(){return land>=0&&age-land>.55},
-    get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,tuck,stand,loadToe,restarts,split,recenter,edge,balance,load:[...support]})}
+    get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,tuck,stand,loadToe,restarts,split,replant,recenter,edge,balance,load:[...support]})}
 }
