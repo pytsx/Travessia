@@ -67,6 +67,18 @@ try{
   receipt.other=await inspect(page,2);assert.match(receipt.other.rows,/sem pista/);assert.doesNotMatch(receipt.other.rows,/Memória ·/)
   await inspect(page,1)
   await page.screenshot({path:join(dir,'trace-track.png')})
+  if(process.env.TRACE_SCREENSHOT_ONLY==='1'){
+    const bounds=await page.locator('#lab-behavior-trace-rows').evaluate(rows=>{
+      const drawer=document.querySelector('#ws-drawer').getBoundingClientRect()
+      return [...rows.querySelectorAll('dd')].slice(0,3).map(e=>{const r=e.getBoundingClientRect();return {text:e.textContent,within:r.top>=drawer.top&&r.bottom<=drawer.bottom}})
+    })
+    assert.ok(bounds.every(b=>b.within),'state/perception/evidence must fit the default drawer')
+    receipt.visibleDefaultDrawer=bounds
+    await page.locator('#lab-behavior-trace-rows dd').filter({hasText:'idade'}).scrollIntoViewIfNeeded()
+    await page.screenshot({path:join(dir,'trace-evidence.png')})
+    await page.close()
+  }else{
+
   await resume(page)
   await page.keyboard.down('KeyS')
   try{await mode(page,'#1 · alert / investigate')}finally{await page.keyboard.up('KeyS')}
@@ -99,6 +111,8 @@ try{
   await offline.close()
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
   receipt.exportHasInspector=false;receipt.authoredUnchanged=true;receipt.layoutRestored=true
+  }
+  assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
   await writeFile(join(dir,'receipt.json'),JSON.stringify({...receipt,errors,requests},null,2)+'\n')
-  console.log('Native paused inspector, exact repeated tick, two independent actors, actual LOS memory expiry, layout/save/reopen and offline no inspector PASS',receipt)
+  console.log(process.env.TRACE_SCREENSHOT_ONLY==='1'?'Native paused inspector compact presentation and visible default drawer PASS':'Native paused inspector, exact repeated tick, two independent actors, actual LOS memory expiry, layout/save/reopen and offline no inspector PASS',receipt)
 }finally{console.log({errors,requests});await browser.close()}

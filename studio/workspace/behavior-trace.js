@@ -7,11 +7,11 @@ export function behaviorTraceRows(s){
   if(!s)return []
   const i=s.intent
   return [
-    ['Passo / tempo',s.tick+' · '+n(s.time)+' s'],
     ['Estado / decisão',s.state+' · '+s.status+' · '+s.reason],
     ['Percepção',i?modes[i.mode]??i.mode:'Sem passo executado'],
-    ['Comando / capacidade',i?i.kind+' · '+(i.capability??'—'):'—'],
     ['Evidência / fonte',i?.evidence?i.evidence+' · '+(i.source??'—'):'—'],
+    ['Passo / tempo',s.tick+' · '+n(s.time)+' s'],
+    ['Comando / capacidade',i?i.kind+' · '+(i.capability??'—'):'—'],
     ['Meta solicitada',i?.goal?'X '+n(i.goal.x)+' / Z '+n(i.goal.z):'—'],
     ...s.memory.map(m=>['Memória · '+m.kind+' / '+m.sourceId,
       'X '+n(m.position.x)+' / Z '+n(m.position.z)+' · idade '+n(Math.max(0,s.time-m.observedAt))+' s · expira em '+n(Math.max(0,m.expires-s.time))+' s']),
@@ -24,16 +24,18 @@ export function mountBehaviorTrace(container,read){
   const section=element(container,'details')
   section.id='lab-behavior-trace'
   element(section,'summary','Inspeção de comportamento · NPC')
-  element(section,'small','Somente leitura da visita jogável. Capture o passo atual; nenhum novo teste de visão ou comando é executado.')
-  const label=element(section,'label','Ator ')
+  const controls=element(section,'div')
+  controls.className='behavior-trace-controls'
+  const label=element(controls,'label','Ator ')
   const select=element(label,'select')
   select.id='lab-behavior-trace-actor'
-  const capture=element(section,'button','Capturar estado atual')
+  const capture=element(controls,'button','Capturar estado atual')
   capture.type='button';capture.id='lab-behavior-trace-capture'
-  const status=element(section,'output')
+  const status=element(controls,'output')
   status.id='lab-behavior-trace-status';status.setAttribute('aria-live','polite')
   const rows=element(section,'dl')
   rows.id='lab-behavior-trace-rows'
+  element(section,'small','Somente leitura da visita jogável. Capture o passo atual; nenhum novo teste de visão ou comando é executado.')
   function clear(message){rows.replaceChildren();status.value=message}
   function sync(){
     const ids=read()?.actorIds()??[],old=select.value
