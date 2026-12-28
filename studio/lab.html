@@ -1,6 +1,7 @@
 <div id="lab-panel">
   <canvas id="lab-canvas" aria-label="Mundo 3D do Studio" tabindex="0"></canvas>
   <div class="studio-crosshair" aria-hidden="true">+</div>
+  <div id="lab-authored-hud" aria-label="HUD do jogador" hidden></div>
   <div id="lab-tools">
     <aside class="studio-panel">
       <h2>Mod menu</h2>
@@ -16,6 +17,7 @@
       <h3>Terreno</h3>
       <div id="lab-terrain-profile-mount"></div>
       <div id="lab-river-crossing-mount"></div>
+      <div id="lab-boundary-mount"></div>
       <output id="lab-river-crossing-runtime" hidden></output>
       <label>Dimensão legada<select id="lab-world-size"><option value="64">64 × 64 m (todos os recursos)</option><option value="256">256 × 256 m (setores, corpos e água)</option></select></label>
       <output id="lab-world-sectors" aria-live="polite"></output>
@@ -133,6 +135,7 @@
       <div id="lab-play-profile-mount"></div>
       <div id="lab-player-spawn-mount"></div>
       <div id="lab-operations-mount"></div>
+      <div id="lab-hud-mount"></div>
       <div id="lab-audio-mount"></div>
       <div id="lab-nav-mount"></div>
     </aside>

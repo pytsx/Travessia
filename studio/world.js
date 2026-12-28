@@ -3,9 +3,11 @@ import {validatePrefabs} from './authoring/assemblies.js'
 import {constructionPlan} from './authoring/construction.js'
 import {compileLibrary} from './authoring/library.js'
 import {validateRiverCrossing} from '@travessia/engine/river-crossing'
+import {validateStudioBoundaryTopology} from './boundary-authoring.js'
 import {terrainDocumentBounds,terrainEntityLimit,terrainProfileField} from './terrain-profile.js'
 import {validatePlayerSpawn} from './player-spawn.js'
 import {validatePlayProfile} from './play-profile.js'
+import {validateStudioHud} from './hud-profile.js'
 import {studioAudioBindings,validateStudioAudioBindings} from './audio-panel.js'
 import {validateStudioOperations} from './operations-authoring.js'
 import { validateNavigationProbe } from './navigation.js'
@@ -95,7 +97,9 @@ function validateBasinDocument(doc){
 const number = (n, min, max) => typeof n === 'number' && n >= min && n <= max
 export function validate(doc) {
   validatePlayProfile(doc?.playProfile)
+  validateStudioHud(doc?.hud)
   validateEnvironment(doc?.environment)
+  if(doc?.boundaryTopology!==undefined)validateStudioBoundaryTopology(doc.boundaryTopology,{extent:worldExtent(doc),sector:isSectorWorld(doc),outdoor:environmentValues(doc).mode==='outdoor',radius:studioSpec.character.radius})
   if(doc?.worldSize!==undefined&&![64,256].includes(doc.worldSize))throw Error('Dimensão de mundo inválida.')
   if(doc?.navigation!==undefined)validateNavigationProbe(doc.navigation,worldExtent(doc))
   validateBasinDocument(doc??{})
