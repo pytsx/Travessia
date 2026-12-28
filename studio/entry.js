@@ -1,7 +1,11 @@
 import { laboratory } from './lab.js'
 
 const published = document.getElementById('travessia-world')
-if (published) {
+const npc=document.getElementById('travessia-npc')
+if(npc){
+  import('./body-player.js').then(({playNpc})=>playNpc(npc.textContent))
+    .catch(error=>{document.getElementById('state').textContent=error.message})
+} else if (published) {
   laboratory(published.textContent).then(show => {
     show(true)
     document.getElementById('lab-play').click()

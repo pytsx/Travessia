@@ -14,7 +14,10 @@ const groups = (member, filter) => (member << 16) | filter
 const rotation = yaw => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
 const finite = (...values) => values.every(Number.isFinite)
 
-export function rigidWorld(field, { extent = field.step * field.resolution / 2, terrainExtent = extent, limit = 120, staticOnly = false, streamedTerrain = false } = {}) {
+export function rigidWorld(field, { extent = field.step * field.resolution / 2, terrainExtent = extent, limit = 120, staticOnly = false, streamedTerrain = false, bodyLimit = 120, jointLimit = 115, contactHz } = {}) {
+  if(contactHz!==undefined && (!Number.isFinite(contactHz)||contactHz<1||contactHz>240))throw RangeError('Invalid contact frequency')
+  if(!Number.isSafeInteger(bodyLimit)||bodyLimit<0||bodyLimit>120||
+    !Number.isSafeInteger(jointLimit)||jointLimit<0||jointLimit>115)throw RangeError('Invalid articulation budget')
   if (!Number.isFinite(extent) || extent <= 0 || !Number.isFinite(terrainExtent) || terrainExtent < extent || (streamedTerrain&&terrainExtent!==extent) || !Number.isSafeInteger(limit) || limit < 1 || limit > 120 || typeof staticOnly!=='boolean'||typeof streamedTerrain!=='boolean'||(staticOnly&&streamedTerrain))
     throw new RangeError('Invalid rigid world bounds')
   const world = new R.World({ x: 0, y: -9.81, z: 0 })
@@ -31,6 +34,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     .setCollisionGroups(collisionGroups)
   try {
     world.timestep = rigidStep
+    if(contactHz!==undefined)world.integrationParameters.contact_natural_frequency=contactHz
     world.integrationParameters.numSolverIterations = 8
     world.integrationParameters.maxCcdSubsteps = 2
     const boundary = groups(GROUND, SOLID | GHOST)
@@ -213,9 +217,14 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     attachBody(options) {
       live()
       if(staticOnly)throw Error('Static host cannot own a dynamic body')
-      articulated ??= bodyPool(world, 120, () => !disposed && steps>0)
+      articulated ??= bodyPool(world, bodyLimit, () => !disposed && steps>0, jointLimit)
       return articulated.attach(options)
     },
+    canAttachBody(count){
+      return !disposed&&!staticOnly&&Number.isInteger(count)&&count>0&&count<=24&&
+        (articulated?.count??0)+count<=bodyLimit&&(articulated?.joints??0)+count-1<=jointLimit
+    },
+    get articulatedJoints(){return articulated?.joints ?? 0},
     get articulatedCount() { return articulated?.count ?? 0 },
     addTerrain,removeTerrain,capture,removeDynamic,predictImpulseState,get terrainCount(){return terrainParts.size},
     get size() { return objects.size },
