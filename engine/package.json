@@ -29,6 +29,8 @@
     "./spell-hands": "./src/spell-hands.js",
     "./scene-transition": "./src/scene-transition.js",
     "./ribbon-surface": "./src/ribbon-surface.js",
+    "./river-loop": "./src/river-loop.js",
+    "./river-continuation": "./src/river-continuation.js",
     "./river-crossing": "./src/river-crossing.js",
     "./hand-poses": "./src/hand-poses.js",
     "./world-interaction": "./src/world-interaction.js",

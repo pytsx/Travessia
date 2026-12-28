@@ -1,23 +1,27 @@
 import { wetFinish, sectors, terrainSurfaceSteps, terrainBlendMaterial } from '@travessia/engine/graphics'
 import { waterSurface } from '@travessia/engine/graphics'
+import {riverContinuation,riverContinuationLand,riverContinuationWater} from '@travessia/engine/river-continuation'
 import * as T from '@travessia/engine/three'
 import { extent, resolution } from './relevo.js'
 import {finishSteps} from '@travessia/engine'
 import { clamp } from './mundo.js'
 
+// Opt-in visual experiment only; chapter 0 uses the native river profile.
+// Never feed these presentation strips to physics/collision or bridge logic.
+const extentProof=game=>typeof __TEST__!=='undefined'&&__TEST__&&game.i===0&&['riverContinuation','riverLoop'].some(key=>new URLSearchParams(globalThis.location?.search).get(key)==='1')
+export const continuationFor=game=>extentProof(game)?riverContinuation(game.field,{version:1,length:60,columns:24,waterColumns:30,bend:[-22,22]}):null
 export function* soilSteps(scene, a, game, lights) {
   const { field: f, i } = game,
     n = resolution
-  const geo=yield* terrainSurfaceSteps({field:f,extent,resolution:n,obstacles:game.obstacles,
-    maskAt:(x,z,normalY,sample)=>{
-      const bank = f.bank(x, z), path = Math.abs(x - f.path(z))
+  const maskAt=(x,z,normalY,sample,bank=f.bank(x,z))=>{
+      const path = Math.abs(x - f.path(z))
       const trail = 1 - clamp((path - 1.14 + 0.23 * Math.sin(x * 4.2 + z * 1.6)) * 0.83, 0, 1)
       const cliff = clamp((0.977 - normalY) * 3.5, 0, 1)
       sample[0]=Math.max(cliff, 1 - clamp((bank - 0.5) / 2.8, 0, 1), trail * 0.76)
       sample[1]=clamp((bank + 0.3) * 0.85, 0, 1)
       sample[2]=0.86 + 0.25 * trail + 0.1 * Math.cos(z * 0.41 + x * 0.38)
-    },
-  })
+    }
+  const geo=yield* terrainSurfaceSteps({field:f,extent,resolution:n,obstacles:game.obstacles,maskAt:(x,z,normalY,sample)=>maskAt(x,z,normalY,sample)})
   const tile = a.tex.tiles[[6, 4, 4, 1, 4, 6, 3, 3][i]]
   const proof=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('terrainFinish'):null
   const detail=['normal','rough','both'].includes(proof)?{normal:proof!=='rough',roughness:proof!=='normal'}:null
@@ -29,11 +33,24 @@ export function* soilSteps(scene, a, game, lights) {
   surface.castShadow = false
   yield
   const cull = sectors(surface, n, n, 6, 6, false, 0, lights)
+  const continuation=continuationFor(game),extraCulls=[]
+  if(continuation){
+    const strips=riverContinuationLand(geo,continuation,(x,z,normalY,sample)=>maskAt(x,z,normalY,sample,Math.abs(z-continuation.river(x))-f.radius(x)))
+    for(const strip of strips){
+      // Same existing daylight/fog and terrain layer material; distant strip
+      // needs no extra point-light shader or shadow caster.
+      const mesh=a.mesh(scene,strip,Array.isArray(surface.material)?surface.material[1]:surface.material,0,0,0)
+      mesh.castShadow=false;mesh.name='Visual river bank continuation'
+      extraCulls.push(sectors(mesh,continuation.recipe.columns,n,6,12))
+      yield
+    }
+  }
   yield
   const wet = wetFinish(...[surface.material].flat())
   return (...args) => {
     wet(game.environment.wet)
     cull(...args)
+    for(const update of extraCulls)update(...args)
   }
 }
 function current(scene, a, game, sky) {
@@ -48,9 +65,12 @@ function current(scene, a, game, sky) {
     depth.push(Math.max(0, f.surface(x) - f.bed(x, z)))
   }
   geo.setAttribute('depth', new T.Float32BufferAttribute(depth, 1))
+  const continuation=continuationFor(game)
+  const extended=continuation?riverContinuationWater(geo,f,continuation,{columns:396,rows:48}):null
+  if(extended)geo.dispose()
   const surface = waterSurface(scene, {
-    geometry: geo,
-    grid: { columns: 396, rows: 48, padding: 0.25 },
+    geometry: extended?.geometry??geo,
+    grid: extended?.grid??{ columns: 396, rows: 48, padding: 0.25 },
     sky,
     ripples: a.tex.water,
     plane: new T.Plane(new T.Vector3(0.012, 1, 0).normalize(), 0),
