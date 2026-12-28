@@ -12,7 +12,7 @@ mkdirSync(out,{recursive:true})
 const modes=process.env.VOXEL_SUITE_CASES?.split(',')??['desktop','mobile']
 for(const mode of modes){
  const mobile=mode==='mobile'
- const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
+ const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN,ignoreDefaultArgs:['--disable-dev-shm-usage'],args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']})
  let page
  const errors=[],network=[],progress=[]
  try{
