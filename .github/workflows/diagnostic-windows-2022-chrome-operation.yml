@@ -1,0 +1,106 @@
+name: Diagnostic only - Windows 2022 native Chrome operation A-B
+# Never merge. One standard disposable hosted Windows VM, unchanged product tests.
+on:
+  push:
+    branches: [diagnostic/windows-2022-chrome-operation-ab]
+permissions:
+  contents: read
+jobs:
+  native-operation-browser-ab:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2bd9060a293875e5a3d811b5bc255979cfe79d62
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Verify and build exact public operation source once
+        shell: pwsh
+        run: |
+          $actual = git rev-parse HEAD
+          if ($actual -ne '2bd9060a293875e5a3d811b5bc255979cfe79d62') { throw "Unexpected source $actual" }
+          git rev-parse 'HEAD^{tree}'
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-FileHash dist/studio.html -Algorithm SHA256
+      - name: Verify installed Chrome and exact official Chrome for Testing archive
+        shell: pwsh
+        run: |
+          $installed = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          $installedVersion = (Get-Item $installed).VersionInfo.ProductVersion
+          if ($installedVersion -ne '159.0.8154.59') { throw "Installed Chrome differs from baseline: $installedVersion" }
+          $version = '159.0.8154.112'
+          $manifest = Invoke-RestMethod 'https://googlechromelabs.github.io/chrome-for-testing/known-good-versions-with-downloads.json'
+          $entry = @($manifest.versions | Where-Object version -eq $version)
+          if ($entry.Count -ne 1) { throw 'Exact official Chrome version unavailable' }
+          $urls = @($entry[0].downloads.chrome | Where-Object platform -eq 'win64' | ForEach-Object url)
+          $expected = "https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-win64.zip"
+          if ($urls.Count -ne 1 -or $urls[0] -cne $expected) { throw 'Exact official Win64 Chrome URL mismatch' }
+          $zip = Join-Path $env:RUNNER_TEMP 'chrome-operation-diagnostic.zip'
+          Invoke-WebRequest -Uri $expected -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+          Write-Host "Official archive SHA256 $hash"
+          # Independently observed official archive hash in previous job 161529828951.
+          # Not represented as a publisher-signed digest.
+          if ($hash -cne '15213AFBF51B58D415731AD42D53FAC7E2151B534C4325C2B14C5899E9CA9F31') { throw 'Exact prior official archive digest mismatch' }
+          $destination = Join-Path $env:RUNNER_TEMP 'chrome-operation-diagnostic'
+          Expand-Archive -Path $zip -DestinationPath $destination
+          $updated = Join-Path $destination 'chrome-win64/chrome.exe'
+          $actual = (Get-Item $updated).VersionInfo.ProductVersion
+          if ($actual -ne $version) { throw "Unexpected official Chrome binary version: $actual" }
+          Get-AuthenticodeSignature $updated | Select-Object Status,StatusMessage
+          "DIAGNOSTIC_CHROME_BASELINE=$installed" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "DIAGNOSTIC_CHROME_UPDATED=$updated" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host "Verified installed Chrome $installedVersion and official Chrome for Testing $actual"
+      - name: Exact native audio then VFX in each independent browser arm
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $failed = $false
+          $results = @()
+          $out = Join-Path (Get-Location) 'dist/chrome-operation-diagnostic'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $arms = @(
+            @{ name = 'installed-59'; path = $env:DIAGNOSTIC_CHROME_BASELINE; version = '159.0.8154.59' },
+            @{ name = 'official-cft-112'; path = $env:DIAGNOSTIC_CHROME_UPDATED; version = '159.0.8154.112' }
+          )
+          foreach ($arm in $arms) {
+            $env:CHROME_BIN = $arm.path
+            $armOut = Join-Path $out $arm.name
+            New-Item -ItemType Directory -Path $armOut | Out-Null
+            foreach ($route in @('operation-audio','operation-vfx')) {
+              $before = (Get-Item $env:CHROME_BIN).VersionInfo.ProductVersion
+              if ($before -ne $arm.version) { throw "Unexpected browser version before route: $before" }
+              # Each preceding arm moved only its own generated receipts.
+              $prior = @(Get-ChildItem dist -File | Where-Object { $_.Name -like "$($route)-*.png" -or $_.Name -eq "$($route)-proof.json" })
+              if ($prior.Count -ne 0) { throw "Unexpected stale diagnostic route files: $route" }
+              Write-Host "=== $($arm.name) / $route / exact source / Chrome $before ==="
+              node "studio/workspace/$($route)-browser.mjs"
+              $status = $LASTEXITCODE
+              $after = (Get-Item $env:CHROME_BIN).VersionInfo.ProductVersion
+              $results += [pscustomobject]@{ arm = $arm.name; route = $route; before = $before; after = $after; exit = $status }
+              Write-Host "=== $($arm.name) / $route / exit=$status / Chrome $after ==="
+              $results | ConvertTo-Json -Depth 4 | Out-File (Join-Path $out 'route-status.json') -Encoding utf8
+              foreach ($file in @(Get-ChildItem dist -File | Where-Object { $_.Name -like "$($route)-*.png" -or $_.Name -eq "$($route)-proof.json" })) {
+                Move-Item -LiteralPath $file.FullName -Destination $armOut
+              }
+              if ($after -ne $arm.version) { throw "Browser version changed during route: $after" }
+              if ($status -ne 0) { $failed = $true }
+            }
+          }
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ($failed -or $results.Count -ne 4) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: Chromium-operation-strict-A-B
+          path: dist/chrome-operation-diagnostic/
+          if-no-files-found: warn
