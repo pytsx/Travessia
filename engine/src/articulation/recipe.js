@@ -11,20 +11,40 @@ function check(condition, path) {
 }
 
 export function validateBody(recipe, rig) {
-  const bone = id => name(id) && rig?.bones?.[id]?.isBone
+  check(rig?.bones,'rig')
+  return validateBodyDefinition(recipe,rig)
+}
+
+// Portable project validation precedes asset loading. Attachment still
+// requires validateBody, including the real bone names and ancestry.
+export function validateBodyDefinition(recipe,rig) {
+  const bone = id => name(id) && (!rig||rig.bones[id]?.isBone)
   const r = recipe
   check(r?.version === 1 && bone(r.root) && bone(r.trunk),'version/rig')
   check(Array.isArray(r.segments) && r.segments.length>0 && r.segments.length<=24,'segments')
   check(valid(r.control,0,1) && valid(r.lod?.near,0,1000) && valid(r.lod.far,r.lod.near,10000),'control/lod')
   if(r.recovery!==undefined){
     const c=r.recovery
-    check(valid(c?.seconds,.5,12)&&valid(c.strength,0,1)&&valid(c.slope,.55,1),'recovery')
+    check(c?.contactTransfer===undefined||typeof c.contactTransfer==='boolean','contactTransfer')
+    check(valid(c?.seconds,.5,12)&&valid(c.strength,0,1)&&valid(c.slope,.55,1)&&
+      (c.ramp===undefined||valid(c.ramp,.3,Math.min(3,c.seconds))),'recovery')
+  }
+  if(r.protection){
+    const p=r.protection
+    check((!p.counterpart||r.segments.some(s=>s.id===p.counterpart))&&unit(p.direction)&&valid(p.latency,.05,.7)&&valid(p.rise,.05,.8)&&
+      valid(p.release,.04,.8)&&valid(p.timeout,p.latency+p.rise,3),'protection')
+    check(Array.isArray(p.contact)&&p.contact.length>0&&p.contact.every(id=>r.segments.some(s=>s.id===id)),'protection contacts')
   }
   const ids=new Set(), owners=new Set()
   for (const [i,s] of r.segments.entries()) {
     const path='segments['+i+']'
     check(name(s?.id) && !ids.has(s.id) && bone(s.from) && !owners.has(s.from) &&
       (s.to ? bone(s.to) && s.to!==s.from : vector(s.end) && v(s.end).length()>.001),path+'.bones')
+    if(s.ballCenter!==undefined){
+      const c=s.ballCenter
+      check(s.shape==='ball'&&bone(c?.bone)&&vector(c.point)&&
+        (!rig||rig.bones[s.from].getObjectByName(c.bone)===rig.bones[c.bone]),path+'.ballCenter')
+    }
     check(valid(s.mass,.01,2000) && valid(s.radius,.002,2) && valid(s.friction,0,4) &&
       valid(s.damping,0,30) && ['ball','capsule'].includes(s.shape),path+'.volume')
     if (s.com!==undefined || s.inertia!==undefined)
@@ -32,6 +52,7 @@ export function validateBody(recipe, rig) {
     if (!i) check(s.from===r.root && s.parent===null,path+'.root')
     else {
       const j=s.joint
+      if(j?.gather!==undefined)check(!j.swing&&valid(j.gather,j.min,j.max),path+'.gather')
       check(ids.has(s.parent) && unit(j?.axis) && valid(j.min,-3.14,3.14) &&
         valid(j.max,j.min,3.14) && j.min<j.max && valid(j.torque,0,5000) &&
         valid(j.stiffness,0,5000) && valid(j.damping,0,500),path+'.joint')
@@ -40,8 +61,16 @@ export function validateBody(recipe, rig) {
           Array.isArray(j.swing)&&j.swing.length===2&&j.swing.every(pair=>Array.isArray(pair)&&
           pair.length===2&&valid(pair[0],-1.5,0)&&valid(pair[1],0,1.5)&&pair[0]<pair[1]),path+'.swing')
       }
-      const ancestor=rig.bones[r.segments.find(p=>p.id===s.parent).from]
-      check(ancestor.getObjectByName(s.from)===rig.bones[s.from],path+'.hierarchy')
+      if(j.response){
+        const c=j.response
+        const target=a=>j.swing?vector(a,-3.14,3.14):valid(a,-3.14,3.14)
+        check(r.protection && valid(c.stiffness,0,5000)&&valid(c.damping,0,500)&&
+          valid(c.torque,0,j.torque)&&target(c.start)&&target(c.yieldTo),path+'.response')
+      }
+      if(rig){
+        const ancestor=rig.bones[r.segments.find(p=>p.id===s.parent).from]
+        check(ancestor.getObjectByName(s.from)===rig.bones[s.from],path+'.hierarchy')
+      }
     }
     owners.add(s.from)
     ids.add(s.id)
@@ -55,12 +84,33 @@ export function validateBody(recipe, rig) {
   for (const [i,s] of r.supports.entries()) {
     const [a,b,c]=s?.bones??[]
     check(s?.bones?.length===3 && [a,b,c].every(k=>owners.has(k)) && !tips.has(c) &&
-      rig.bones[b].parent===rig.bones[a] && rig.bones[c].parent===rig.bones[b] &&
+      (!rig||(rig.bones[b].parent===rig.bones[a] && rig.bones[c].parent===rig.bones[b])) &&
       unit(s.pole) && unit(s.normal) && vector(s.point) && valid(s.radius,.003,.5) &&
+      (s.halfLength===undefined || valid(s.halfLength,.003,.5)) &&
+      (s.rocker===undefined || Array.isArray(s.rocker)&&s.rocker.length===13&&s.rocker.every(v=>valid(v,0,.5))) &&
       valid(s.plane,0,1.4) && valid(s.reach,.01,2) && valid(s.minBend,.005,2) &&
       valid(s.maxBend,s.minBend,3.1),'supports['+i+']')
     check(!r.segments.find(p=>p.from===b).joint?.swing,'support hinge')
     tips.add(c)
+  }
+  if(r.recovery?.contactTransfer){
+    const get=id=>r.segments.find(s=>s.id===id)
+    const root=r.segments[0],chest=get(r.protection?.counterpart)
+    check(chest?.parent===root.id&&r.supports.length===2,'contact transfer trunk')
+    const owned=new Set([root,chest])
+    function chain(tip,parent){
+      const mid=get(tip?.parent),base=get(mid?.parent)
+      check(base?.parent===parent.id,'contact transfer chain')
+      for(const s of [tip,mid,base]){
+        check(!owned.has(s),'contact transfer overlap')
+        owned.add(s)
+      }
+    }
+    for(const s of r.supports)chain(r.segments.find(p=>p.from===s.bones[2]),root)
+    const tips=r.protection.contact.filter(id=>r.protection.contact.includes(get(id).parent))
+    check(tips.length===2,'contact transfer pair')
+    for(const tip of tips)chain(get(tip),chest)
+    check(r.segments.every(s=>owned.has(s)||s.parent===chest.id),'contact transfer accessory')
   }
   check(Array.isArray(r.sockets) && r.sockets.length<=32 &&
     new Set(r.sockets.map(s=>s?.id)).size===r.sockets.length &&
@@ -150,4 +200,44 @@ export function quadrupedBody(rig,anatomy) {
     r.sockets.push({id:slot,bone:d,point:[0,0,0]})
   }
   return validateBody(r,rig)
+}
+
+// Optional human anatomical mapping for the same v1 controller. The lease
+// owns this derivative. Keep the author's dimensions and total mass.
+export function protectiveBody(recipe){
+  const r=structuredClone(recipe)
+  const byBone=name=>r.segments.find(s=>s.from===name)
+  const hip=byBone('pelvis'), neck=byBone('neck_01')
+  if(!hip||hip.to!=='neck_01'||!neck||byBone('spine_02'))throw Error('Incompatible trunk mapping')
+  const split=hip.mass*.56
+  hip.mass-=split
+  hip.to='spine_02'
+  const chest=segment(r,'spine_02','neck_01',hip.id,split,hip.radius,[1,0,0],-.28,.52)
+  r.segments.splice(1,0,r.segments.pop())
+  neck.parent=chest.id
+  r.protection={counterpart:chest.id,direction:[0,0,1],latency:.108,rise:.245,release:.24,timeout:1.35,contact:[]}
+  // Muscle recruitment changes the motor targets only. After contact the
+  // protective chain yields, then loses drive as load transfers to the ground.
+  const reflex=(part,start,yieldTo,k,d,limit)=>{
+    if(part.joint.swing && typeof start==='number'){start=[start,0,0];yieldTo=[yieldTo,0,0]}
+    part.joint.response={start,yieldTo,stiffness:k,damping:d,torque:Math.min(limit,part.joint.torque)}
+  }
+  reflex(chest,.26,.32,350,34,78)
+  reflex(neck,-.24,.14,65,6,14)
+  for(const side of ['l','r']){
+    const limb=name=>byBone(name+'_'+side)
+    const arm=limb('upperarm'), fore=limb('lowerarm'),hand=limb('hand')
+    const sign=side==='l'?1:-1
+    arm.parent=chest.id
+    arm.joint.swing=[[-.72,.72],[-.78,.78]]
+    fore.joint.min=-1.56
+    fore.joint.max=.48
+    reflex(arm,[-1.55,sign*.04,sign*.21],[-.83,sign*.12,sign*.33],185,13,142)
+    reflex(fore,-.34,-1.08,48,4,21)
+    reflex(hand,-.43,-.54,9,.85,4)
+    reflex(limb('thigh'),-.2,-.42,165,14,55)
+    reflex(limb('calf'),.37,.75,110,9,36)
+    r.protection.contact.push(hand.id,fore.id)
+  }
+  return r
 }

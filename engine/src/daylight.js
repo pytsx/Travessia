@@ -174,17 +174,55 @@ function medium(uniforms, quality, beam) {
 // Material hooks follow the active daylight rig, not the scene that first
 // rendered an actor. A resident actor can cross between streaming stages.
 const materialDaylight = new WeakMap()
-let daylightIdentity = 0
+// Per-material holders are stable across region visits. Three caches the
+// compiled program AND its material uniform wrappers; retarget the wrapper's
+// source on ownership changes, not the shader cache key.
+const daylightUniformBindings = new WeakMap()
+function uniformBinding(mat, uniforms) {
+  let binding = daylightUniformBindings.get(mat)
+  if (!binding) {
+    binding = { source: null, exposed: {} }
+    daylightUniformBindings.set(mat, binding)
+  }
+  binding.source = uniforms
+  for (const name of Object.keys(uniforms)) if (!Object.hasOwn(binding.exposed, name)) {
+    binding.exposed[name] = {get value(){return binding.source?.[name]?.value}}
+  }
+  return binding
+}
 
-function hook(mat, uniforms, high, beam, identity) {
+function hook(mat, uniforms, high, beam) {
   const prior = mat.onBeforeCompile,
+    beforeRender = mat.onBeforeRender,
     oldKey = mat.customProgramCacheKey,
     key = oldKey.call(mat)
   const interpolate = mat.userData.vertexDaylight && !high
-  mat.customProgramCacheKey = () => key + '-daylight-' + identity + '-' + high + !!beam + !!interpolate
+  const linked = uniformBinding(mat, uniforms)
+  // Only choices which actually change generated GLSL belong in this key.
+  // The base shader key and Three's native material/lights/target parameters
+  // remain untouched; all rig-specific values are uniforms.
+  const variant = [high,!!beam,!!interpolate,!!mat.userData.water,!!mat.userData.sky,!!mat.userData.transitionMist].map(Number).join('')
+  mat.customProgramCacheKey = () => key + '-daylight-v2-' + variant
+  // Three r186 caches shader programs by key but keeps a single uniform
+  // table per material. Prewarming a native-only variant can replace it.
+  // Returning to an already compiled daylight program then skips
+  // onBeforeCompile; native map samplers can alias the stale solarDepth
+  // sampler (incompatible 2D/shadow types -> INVALID_OPERATION).
+  // Material's render callback runs before setProgram. Reattach the stable
+  // wrappers only when the actual table has lost them, and invalidate only
+  // its uniform-list view. Do not invalidate the shader or change its key.
+  mat.onBeforeRender = function (renderer, ...args) {
+    beforeRender.call(this, renderer, ...args)
+    const properties = renderer.properties?.get(this)
+    const table = properties?.uniforms
+    if (table && table.solarDepth !== linked.exposed.solarDepth) {
+      Object.assign(table, linked.exposed)
+      properties.uniformsList = null
+    }
+  }
   mat.onBeforeCompile = function (shader, renderer) {
     prior.call(this, shader, renderer)
-    Object.assign(shader.uniforms, uniforms)
+    Object.assign(shader.uniforms, linked.exposed)
     const water = mat.userData.water,
       sky = mat.userData.sky
     if (sky) {
@@ -298,7 +336,9 @@ function hook(mat, uniforms, high, beam, identity) {
   mat.needsUpdate = true
   return () => {
     mat.onBeforeCompile = prior
+    mat.onBeforeRender = beforeRender
     mat.customProgramCacheKey = oldKey
+    if(linked.source===uniforms)linked.source=null
     mat.needsUpdate = true
   }
 }
@@ -433,7 +473,6 @@ export function daylight(
       beamSpread: { value: beam.spread },
       beamPower: { value: beam.power },
     })
-  const identity=++daylightIdentity
   const quad = medium(uniforms, quality, beam)
   const patched = new Map(),
     masked = new Map(),
@@ -458,7 +497,7 @@ export function daylight(
     ) {
       materialDaylight.get(mat)?.()
       bindLayeredAtmosphere(scene,mat)
-      const restore = hook(mat, uniforms, quality === 2, beam, identity)
+      const restore = hook(mat, uniforms, quality === 2, beam)
       const release = () => {
         mat.removeEventListener('dispose', release)
         if(materialDaylight.get(mat)===release)materialDaylight.delete(mat)

@@ -51,3 +51,58 @@ test('native flame field extraction preserves exact shader strings, instance tra
  }finally{next.dispose();next.dispose();a.children[0].geometry.dispose();a.children[0].material.dispose()}
  assert.equal(b.children.length,0)
 })
+
+test('adjustable organic flames share original flow/color/fog, follow local anchors and have bounded presentation',()=>{
+ const scene=new Scene(),other=new Scene(),parent=new Group()
+ scene.add(parent)
+ const torch=createVfxFlames(scene,[{x:0,y:2,z:0}],'#ff6f1c')
+ const fire=createVfxFlames(parent,[{x:0,y:0,z:0}],'#ff6f1c',{
+   dimensions:{width:1.05,height:1.14,baseOffset:0}
+ })
+ try{
+  const m=fire.mesh,mat=m.material,old=torch.mesh.material
+  assert.equal(mat.vertexShader.replace('uniform vec2 flameSize;\n','').replace(
+   'vec2(position.x*flameSize.x,(position.y+.5)*flameSize.y)','vec2(position.x*1.15,(position.y+.5)*1.36)'),old.vertexShader)
+  assert.equal(mat.fragmentShader.replace('uniform float flameOpacity;\n','').replace(
+   'alpha*flameOpacity*exp(-mist*mist)','alpha*exp(-mist*mist)'),old.fragmentShader)
+  assert.equal(mat.blending,AdditiveBlending);assert.equal(mat.depthWrite,false)
+  assert.equal(m.count,1);assert.equal(m.geometry.index.count,6)
+  const matrix=new Matrix4();m.getMatrixAt(0,matrix);assert.equal(matrix.elements[13],0)
+  parent.position.set(4,.87,9);parent.updateMatrixWorld(true)
+  assert.deepEqual(m.matrixWorld.elements.slice(12,15),[4,.87,9])
+  fire(2,.15,{widthScale:.85,heightScale:.5,opacity:.3})
+  assert.deepEqual(mat.uniforms.flameSize.value.toArray(),[1.05*.85,1.14*.5])
+  assert.equal(mat.uniforms.flameOpacity.value,.3)
+  assert.equal(mat.uniforms.transitionDensity.value,.15)
+  const before=[mat.uniforms.time.value,...mat.uniforms.flameSize.value.toArray(),mat.uniforms.flameOpacity.value]
+  for(const sample of [{widthScale:-1},{heightScale:3},{opacity:1.1},{opacity:NaN},{unknown:1},null])
+   assert.throws(()=>fire(4,0,sample),RangeError)
+  assert.deepEqual([mat.uniforms.time.value,...mat.uniforms.flameSize.value.toArray(),mat.uniforms.flameOpacity.value],before)
+  assert.throws(()=>torch(3,0,{opacity:.5}),RangeError)
+  fire(3,0,{heightScale:0,opacity:0});assert.equal(m.visible,false)
+  const uuid=m.uuid,geo=m.geometry.uuid
+  for(let i=0;i<200;i++)fire(i,0,{heightScale:i%2?1:0,opacity:i%2?1:0})
+  assert.equal(m.uuid,uuid);assert.equal(m.geometry.uuid,geo);assert.equal(parent.children.length,1)
+  other.add(parent);assert.equal(m.parent,parent)
+  let freed=0
+  for(const resource of [m,m.geometry,mat])resource.addEventListener('dispose',()=>freed++)
+  fire.dispose();fire.dispose();fire(500,0,{opacity:1})
+  assert.equal(parent.children.length,0);assert.equal(freed,3)
+ }finally{fire.dispose();torch.dispose()}
+ for(const dimensions of [{width:0,height:1},{width:1,height:11},{width:1,height:1,baseOffset:20},{width:1,height:1,foo:1},null])
+  assert.throws(()=>createVfxFlames(scene,[{x:0,y:0,z:0}],0xffffff,{dimensions}),RangeError)
+})
+
+test('partial external material release still permits one explicit branch cleanup',()=>{
+ const scene=new Scene(),fire=createVfxFlames(scene,[{x:0,y:0,z:0}],0xffaa00)
+ let material=0,geometry=0,mesh=0
+ fire.mesh.material.addEventListener('dispose',()=>material++)
+ fire.mesh.geometry.addEventListener('dispose',()=>geometry++)
+ fire.mesh.addEventListener('dispose',()=>mesh++)
+ fire.mesh.material.dispose()
+ fire(9)
+ assert.equal(fire.mesh.material.uniforms.time.value,0,'disposed field cannot resume')
+ fire.dispose();fire.dispose()
+ assert.deepEqual([material,geometry,mesh],[1,1,1])
+ assert.equal(scene.children.length,0)
+})

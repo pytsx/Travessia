@@ -1,4 +1,4 @@
-import { daylight, dispose, Display } from '@travessia/engine/graphics'
+import { daylight, dispose, Display, atmosphereDome, waterSurface } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 
 export function probe() {
@@ -264,4 +264,93 @@ export function receiverPlaneProbe() {
     dispose(scene);display.dispose()
   }
   return results
+}
+
+// Actual sequential scene consumers share one material, but not light data.
+// Separate materials provide a native visual oracle. The mirror and color
+// passes must be identical through A->B->A, even after the former rig releases.
+export function streamingMaterialProbe(){
+  const display=new Display(document.createElement('canvas'),{quality:1,fov:58})
+  display.adapt=()=>1
+  const gl=display.gl,ctx=gl.getContext(),camera=display.cam
+  camera.position.set(4,5,8);camera.lookAt(0,.6,0)
+  const clouds=new T.Data3DTexture(new Uint8Array(8).fill(128),2,2,2)
+  clouds.format=T.RedFormat;clouds.needsUpdate=true
+  const ripples=new T.DataTexture(new Uint8Array(16).fill(128),2,2)
+  ripples.needsUpdate=true
+  const pixels=new Uint8Array([177,142,114,255,110,190,146,255,83,117,191,255,224,163,78,255])
+  const colorMap=new T.DataTexture(pixels,2,2);colorMap.needsUpdate=true
+  const material=()=>new T.MeshStandardMaterial({color:0x91a3b0,roughness:.75,map:colorMap})
+  const shared=material()
+  const base={compile:shared.onBeforeCompile,render:shared.onBeforeRender,key:shared.customProgramCacheKey}
+  // The very same material is used by the native-only preparation path
+  // before it returns to its cached daylight shader. This is an actual
+  // WebGL compile/render, not fabricated uniforms or a second renderer.
+  const plain=new T.Scene(),plainMesh=new T.Mesh(new T.BoxGeometry(1.7,2.6,1.5),shared)
+  plainMesh.position.y=1.3;plain.add(plainMesh)
+  function primeNative(){
+    const prior={compile:shared.onBeforeCompile,render:shared.onBeforeRender,key:shared.customProgramCacheKey}
+    shared.onBeforeCompile=base.compile;shared.onBeforeRender=base.render;shared.customProgramCacheKey=base.key;shared.needsUpdate=true
+    try{gl.render(plain,camera)}finally{
+      shared.onBeforeCompile=prior.compile;shared.onBeforeRender=prior.render;shared.customProgramCacheKey=prior.key;shared.needsUpdate=true
+    }
+    if(ctx.getError()!==0)throw Error('Native-only preparation draw failed')
+  }
+  function world(variant,mat){
+    const scene=new T.Scene(),cold=variant===1
+    scene.background=new T.Color(cold?0x355183:0x986d47)
+    scene.fog=new T.FogExp2(cold?0x607aaf:0xb89173,.022)
+    const sky=atmosphereDome(scene,{clouds,pole:cold?0x355183:0x986d47,horizon:cold?0x607aaf:0xb89173,
+      glow:0xffdcb0,cloudDark:0x343b50,cloudLight:0xeeeeee,starDir:cold?[-.6,1,.5]:[.6,1,.5]})
+    const rig=daylight(scene,{sky:sky.uniforms,quality:1,span:18,range:22,
+      color:cold?0x8ba8ff:0xffd39b,fill:cold?0xa0b8ff:0xf9bb84,ground:0x414249})
+    const floor=new T.Mesh(new T.PlaneGeometry(20,20).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:0x756b55,roughness:.95}))
+    floor.position.y=-.25;floor.receiveShadow=true;scene.add(floor)
+    const box=new T.Mesh(new T.BoxGeometry(1.7,2.6,1.5),mat)
+    box.position.set(0,1.3,0);box.castShadow=box.receiveShadow=true;scene.add(box)
+    const waterGeo=new T.PlaneGeometry(20,20).rotateX(-Math.PI/2)
+    waterGeo.setAttribute('depth',new T.BufferAttribute(new Float32Array(4).fill(1),1))
+    const water=waterSurface(scene,{geometry:waterGeo,sky:sky.uniforms,ripples,deep:0x1d3948,shallow:0x557684})
+    return {scene,rig,box,water}
+  }
+  const reference=[world(0,material()),world(1,material())],stream=[world(0,shared),world(1,shared)]
+  let mirrorTarget=null
+  const oldBind=gl.setRenderTarget
+  gl.setRenderTarget=function(target,...args){if(target?.texture?.name==='Water reflection')mirrorTarget=target;return oldBind.call(this,target,...args)}
+  function capture(w){
+    mirrorTarget=null;w.rig.invalidate();w.rig.update(1);w.water.update(1)
+    w.water.mesh.material.uniforms.mirrorActive.value=0
+    display.present(w.scene)
+    const color=new Uint8Array(ctx.drawingBufferWidth*ctx.drawingBufferHeight*4)
+    ctx.readPixels(0,0,ctx.drawingBufferWidth,ctx.drawingBufferHeight,ctx.RGBA,ctx.UNSIGNED_BYTE,color)
+    if(!mirrorTarget)throw Error('native water reflection did not draw')
+    const reflection=new Uint8Array(mirrorTarget.width*mirrorTarget.height*4)
+    gl.readRenderTargetPixels(mirrorTarget,0,0,mirrorTarget.width,mirrorTarget.height,reflection)
+    const fog=new Uint8Array(w.rig.fog.width*w.rig.fog.height*4)
+    gl.readRenderTargetPixels(w.rig.fog,0,0,w.rig.fog.width,w.rig.fog.height,fog)
+    return {color,reflection,fog,programs:gl.info.programs.length,error:ctx.getError()}
+  }
+  function diff(a,b){
+    if(a.length!==b.length)throw Error('different image shape')
+    let max=0,sum=0,changed=0
+    for(let k=0;k<a.length;k++){const d=Math.abs(a[k]-b[k]);max=Math.max(max,d);sum+=d;changed+=Number(d!==0)}
+    return {max,mean:sum/a.length,changed,channels:a.length}
+  }
+  const compare=(a,b)=>({color:diff(a.color,b.color),reflection:diff(a.reflection,b.reflection),fog:diff(a.fog,b.fog),programs:a.programs,error:a.error})
+  try{
+    const oracle=reference.map(capture)
+    // Warm both native-only and daylight variants before counting cache size.
+    capture(stream[0]);primeNative();const initial=gl.info.programs.length
+    if(gl.properties.get(shared).uniforms?.solarDepth)throw Error('Native-only variant did not replace the daylight uniform table')
+    const a=capture(stream[0]),b=capture(stream[1])
+    primeNative()
+    const again=capture(stream[0]),back=capture(stream[1])
+    stream[0].rig.dispose()
+    const afterRelease=capture(stream[1])
+    return {initial,variation:compare(oracle[0],oracle[1]),samples:[compare(a,oracle[0]),compare(b,oracle[1]),compare(again,oracle[0]),compare(back,oracle[1]),compare(afterRelease,oracle[1])]}
+  }finally{
+    gl.setRenderTarget=oldBind
+    for(const w of [...reference,...stream])dispose(w.scene)
+    plainMesh.geometry.dispose();colorMap.dispose();clouds.dispose();ripples.dispose();display.dispose()
+  }
 }

@@ -25,11 +25,14 @@ test('shared terrain follows authoritative height grid, UV, mutable mask port, r
 })
 test('Studio surface options are strictly authored, old #163 documents preserved, same collision grid',()=>{
  const legacy={...blank(),environment:{mode:'outdoor',weather:'clear',hour:10,ground:0x657949,hdr:false}}
- assert.deepEqual(validate(legacy),legacy);assert.equal(environmentValues(legacy).surface,'plain')
+ assert.deepEqual(validate(legacy),legacy);assert.equal(environmentValues(legacy).surface,'plain');assert.equal(environmentValues(legacy).surfaceFinish,'legacy')
  const doc={...legacy,environment:{...environmentDefaults,mode:'outdoor',surface:'forest',surfaceScale:3,surfaceBump:.11}}
  assert.deepEqual(validate(JSON.parse(JSON.stringify(doc))),doc)
- for(const bad of [{surface:'private'},{surfaceScale:0},{surfaceScale:13},{surfaceBump:-.1},{surfaceBump:1}])
+ for(const bad of [{surface:'private'},{surfaceScale:0},{surfaceScale:13},{surfaceBump:-.1},{surfaceBump:1},{surfaceFinish:'private'}])
    assert.throws(()=>validate({...doc,environment:{...doc.environment,...bad}}),/Ambiente inválido/)
+ const mapped={...doc,environment:{...doc.environment,surfaceFinish:'mapped'}}
+ assert.deepEqual(validate(JSON.parse(JSON.stringify(mapped))),mapped)
+ assert.deepEqual(makeWorld(mapped).field.heights,makeWorld(doc).field.heights)
  assert.deepEqual(makeWorld(doc).field.heights,makeWorld(legacy).field.heights)
  const textures={forest:new T.Texture(),rocky:new T.Texture(),moss:new T.Texture()}
  const scene=new T.Scene(),env=createOutdoorEnvironment(scene,studioSpec,doc,textures)

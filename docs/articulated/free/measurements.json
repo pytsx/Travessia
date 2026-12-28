@@ -1,0 +1,3335 @@
+[
+  {
+    "terrain": "flat",
+    "referenceOnly": true,
+    "options": {},
+    "walk": {
+      "ticks": 120,
+      "planted": null,
+      "within12": 80,
+      "minSole": -10.444,
+      "maxLowerSole": 62.035,
+      "maxPelvisY": 5.226,
+      "maxFootDelta": 84.948,
+      "maxSelf": null
+    },
+    "stop": {
+      "ticks": 120,
+      "planted": null,
+      "within12": 120,
+      "minSole": -4.281,
+      "maxLowerSole": -4.259,
+      "maxPelvisY": 1.939,
+      "maxFootDelta": 5.416,
+      "maxSelf": null
+    },
+    "states": {
+      "reference": 285
+    },
+    "minHead": 1471.274,
+    "peakContact": 0,
+    "beyond20": 0,
+    "maxReturnDelta": 0,
+    "peakGap": 0,
+    "peakEffort": 0,
+    "transferred": null,
+    "events": 0,
+    "returns": 0
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {},
+    "walk": {
+      "ticks": 120,
+      "planted": 120,
+      "within12": 120,
+      "minSole": 0.997,
+      "maxLowerSole": 3.603,
+      "maxPelvisY": 16.144,
+      "maxFootDelta": 66.759,
+      "maxSelf": 6.789
+    },
+    "stop": {
+      "ticks": 120,
+      "planted": 120,
+      "within12": 120,
+      "minSole": 1,
+      "maxLowerSole": 1,
+      "maxPelvisY": 1.916,
+      "maxFootDelta": 14.526,
+      "maxSelf": 13.331
+    },
+    "states": {
+      "supported": 325,
+      "unbalanced": 109,
+      "balancing": 1,
+      "stepping": 15,
+      "falling": 96,
+      "resting": 24,
+      "rising": 189,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 13.195,
+    "peakContact": 13.69,
+    "beyond20": 0,
+    "maxReturnDelta": 1.378,
+    "peakGap": 0.67,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1,
+    "firstContact": {
+      "leftHand": 330,
+      "rightHand": 333,
+      "head": 346
+    },
+    "deepest": [
+      292,
+      "foot_l"
+    ],
+    "peakSpin": 20.226,
+    "maxSelf": 19.004,
+    "airTicksDuringRise": 0,
+    "minFoot": -9.234,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        35,
+        "unbalanced"
+      ],
+      [
+        59,
+        "supported"
+      ],
+      [
+        63,
+        "unbalanced"
+      ],
+      [
+        87,
+        "supported"
+      ],
+      [
+        91,
+        "unbalanced"
+      ],
+      [
+        115,
+        "supported"
+      ],
+      [
+        119,
+        "unbalanced"
+      ],
+      [
+        143,
+        "supported"
+      ],
+      [
+        148,
+        "unbalanced"
+      ],
+      [
+        161,
+        "supported"
+      ],
+      [
+        291,
+        "balancing"
+      ],
+      [
+        292,
+        "stepping"
+      ],
+      [
+        307,
+        "falling"
+      ],
+      [
+        403,
+        "resting"
+      ],
+      [
+        427,
+        "rising"
+      ],
+      [
+        616,
+        "controlled"
+      ],
+      [
+        617,
+        "handoff"
+      ],
+      [
+        637,
+        "supported"
+      ]
+    ],
+    "peakAssistNm": 256.9768057941473,
+    "stages": [
+      [
+        291,
+        "balance"
+      ],
+      [
+        293,
+        "protect"
+      ],
+      [
+        331,
+        "yield"
+      ],
+      [
+        347,
+        "settle"
+      ],
+      [
+        404,
+        "rest"
+      ],
+      [
+        427,
+        "brace"
+      ],
+      [
+        435,
+        "press"
+      ],
+      [
+        456,
+        "gather"
+      ],
+      [
+        488,
+        "transfer"
+      ],
+      [
+        543,
+        "extend"
+      ],
+      [
+        608,
+        "settle-up"
+      ]
+    ]
+  },
+  {
+    "terrain": "slope",
+    "referenceOnly": true,
+    "options": {},
+    "walk": {
+      "ticks": 120,
+      "planted": null,
+      "within12": 85,
+      "minSole": -11.691,
+      "maxLowerSole": 50.214,
+      "maxPelvisY": 5.369,
+      "maxFootDelta": 84.947,
+      "maxSelf": null
+    },
+    "stop": {
+      "ticks": 120,
+      "planted": null,
+      "within12": 120,
+      "minSole": -10.423,
+      "maxLowerSole": -10.415,
+      "maxPelvisY": 1.858,
+      "maxFootDelta": 5.711,
+      "maxSelf": null
+    },
+    "states": {
+      "reference": 285
+    },
+    "minHead": 1484.759,
+    "peakContact": 0,
+    "beyond20": 0,
+    "maxReturnDelta": 0,
+    "peakGap": 0,
+    "peakEffort": 0,
+    "transferred": null,
+    "events": 0,
+    "returns": 0
+  },
+  {
+    "terrain": "slope",
+    "referenceOnly": false,
+    "options": {},
+    "walk": {
+      "ticks": 120,
+      "planted": 120,
+      "within12": 120,
+      "minSole": 1.011,
+      "maxLowerSole": 3.626,
+      "maxPelvisY": 16.338,
+      "maxFootDelta": 66.763,
+      "maxSelf": 6.604
+    },
+    "stop": {
+      "ticks": 120,
+      "planted": 120,
+      "within12": 120,
+      "minSole": 1.015,
+      "maxLowerSole": 1.015,
+      "maxPelvisY": 1.717,
+      "maxFootDelta": 14.859,
+      "maxSelf": 12.523
+    },
+    "states": {
+      "supported": 281,
+      "unbalanced": 109,
+      "stepping": 18,
+      "balancing": 1,
+      "falling": 137,
+      "resting": 24,
+      "rising": 189,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 15.564,
+    "peakContact": 5.08,
+    "beyond20": 0,
+    "maxReturnDelta": 1.378,
+    "peakGap": 1.093,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1,
+    "firstContact": {
+      "leftHand": 332,
+      "rightHand": 335,
+      "head": 346
+    },
+    "deepest": [
+      588,
+      "foot_l"
+    ],
+    "peakSpin": 15.265,
+    "maxSelf": 18.597,
+    "airTicksDuringRise": 0,
+    "minFoot": -1.181,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        35,
+        "unbalanced"
+      ],
+      [
+        59,
+        "supported"
+      ],
+      [
+        63,
+        "unbalanced"
+      ],
+      [
+        87,
+        "supported"
+      ],
+      [
+        91,
+        "unbalanced"
+      ],
+      [
+        115,
+        "supported"
+      ],
+      [
+        119,
+        "unbalanced"
+      ],
+      [
+        143,
+        "supported"
+      ],
+      [
+        148,
+        "unbalanced"
+      ],
+      [
+        161,
+        "supported"
+      ],
+      [
+        291,
+        "stepping"
+      ],
+      [
+        309,
+        "balancing"
+      ],
+      [
+        310,
+        "falling"
+      ],
+      [
+        447,
+        "resting"
+      ],
+      [
+        471,
+        "rising"
+      ],
+      [
+        660,
+        "controlled"
+      ],
+      [
+        661,
+        "handoff"
+      ],
+      [
+        681,
+        "supported"
+      ]
+    ],
+    "peakAssistNm": 264.27475951299624,
+    "stages": [
+      [
+        291,
+        "balance"
+      ],
+      [
+        292,
+        "protect"
+      ],
+      [
+        333,
+        "yield"
+      ],
+      [
+        347,
+        "settle"
+      ],
+      [
+        448,
+        "rest"
+      ],
+      [
+        471,
+        "brace"
+      ],
+      [
+        479,
+        "press"
+      ],
+      [
+        500,
+        "gather"
+      ],
+      [
+        532,
+        "transfer"
+      ],
+      [
+        588,
+        "extend"
+      ],
+      [
+        653,
+        "settle-up"
+      ]
+    ]
+  },
+  {
+    "terrain": "steps",
+    "referenceOnly": true,
+    "options": {},
+    "walk": {
+      "ticks": 120,
+      "planted": null,
+      "within12": 66,
+      "minSole": -34.188,
+      "maxLowerSole": 132.089,
+      "maxPelvisY": 20.433,
+      "maxFootDelta": 77.136,
+      "maxSelf": null
+    },
+    "stop": {
+      "ticks": 120,
+      "planted": null,
+      "within12": 120,
+      "minSole": -4.259,
+      "maxLowerSole": -4.256,
+      "maxPelvisY": 1.84,
+      "maxFootDelta": 2.611,
+      "maxSelf": null
+    },
+    "states": {
+      "reference": 285
+    },
+    "minHead": 1471.21,
+    "peakContact": 0,
+    "beyond20": 0,
+    "maxReturnDelta": 0,
+    "peakGap": 0,
+    "peakEffort": 0,
+    "transferred": null,
+    "events": 0,
+    "returns": 0
+  },
+  {
+    "terrain": "steps",
+    "referenceOnly": false,
+    "options": {},
+    "walk": {
+      "ticks": 120,
+      "planted": 120,
+      "within12": 120,
+      "minSole": 0.998,
+      "maxLowerSole": 4.644,
+      "maxPelvisY": 12.301,
+      "maxFootDelta": 70.983,
+      "maxSelf": 6.789
+    },
+    "stop": {
+      "ticks": 120,
+      "planted": 120,
+      "within12": 120,
+      "minSole": 1,
+      "maxLowerSole": 1,
+      "maxPelvisY": 1.775,
+      "maxFootDelta": 0,
+      "maxSelf": 13.023
+    },
+    "states": {
+      "supported": 330,
+      "unbalanced": 96,
+      "balancing": 1,
+      "stepping": 16,
+      "falling": 94,
+      "resting": 24,
+      "rising": 198,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 12.585,
+    "peakContact": 13.489,
+    "beyond20": 0,
+    "maxReturnDelta": 1.066,
+    "peakGap": 0.854,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1,
+    "firstContact": {
+      "leftHand": 330,
+      "rightHand": 332,
+      "head": 345
+    },
+    "deepest": [
+      292,
+      "foot_l"
+    ],
+    "peakSpin": 21.922,
+    "maxSelf": 19,
+    "airTicksDuringRise": 0,
+    "minFoot": -9.049,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        35,
+        "unbalanced"
+      ],
+      [
+        59,
+        "supported"
+      ],
+      [
+        63,
+        "unbalanced"
+      ],
+      [
+        87,
+        "supported"
+      ],
+      [
+        91,
+        "unbalanced"
+      ],
+      [
+        115,
+        "supported"
+      ],
+      [
+        119,
+        "unbalanced"
+      ],
+      [
+        143,
+        "supported"
+      ],
+      [
+        291,
+        "balancing"
+      ],
+      [
+        292,
+        "stepping"
+      ],
+      [
+        308,
+        "falling"
+      ],
+      [
+        402,
+        "resting"
+      ],
+      [
+        426,
+        "rising"
+      ],
+      [
+        624,
+        "controlled"
+      ],
+      [
+        625,
+        "handoff"
+      ],
+      [
+        645,
+        "supported"
+      ]
+    ],
+    "peakAssistNm": 256.9747439417551,
+    "stages": [
+      [
+        291,
+        "balance"
+      ],
+      [
+        293,
+        "protect"
+      ],
+      [
+        331,
+        "yield"
+      ],
+      [
+        346,
+        "settle"
+      ],
+      [
+        403,
+        "rest"
+      ],
+      [
+        426,
+        "brace"
+      ],
+      [
+        434,
+        "press"
+      ],
+      [
+        455,
+        "gather"
+      ],
+      [
+        487,
+        "transfer"
+      ],
+      [
+        548,
+        "extend"
+      ],
+      [
+        613,
+        "settle-up"
+      ]
+    ]
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "push",
+      "direction": "forward",
+      "strength": 6
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 859,
+      "balancing": 20,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 1449.634,
+    "peakContact": 3.548,
+    "beyond20": 0,
+    "maxReturnDelta": 3.493,
+    "peakGap": 0.072,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1,
+    "firstContact": {
+      "leftHand": null,
+      "rightHand": null,
+      "head": null
+    },
+    "deepest": [
+      47,
+      "foot_r"
+    ],
+    "peakSpin": 8.418,
+    "maxSelf": 20.893,
+    "airTicksDuringRise": 0,
+    "minFoot": -1.805,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        36,
+        "balancing"
+      ],
+      [
+        56,
+        "controlled"
+      ],
+      [
+        57,
+        "handoff"
+      ],
+      [
+        77,
+        "supported"
+      ]
+    ],
+    "peakAssistNm": 0,
+    "stages": [
+      [
+        36,
+        "balance"
+      ]
+    ]
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "push",
+      "direction": "forward",
+      "strength": 100
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 548,
+      "balancing": 1,
+      "stepping": 15,
+      "falling": 97,
+      "resting": 24,
+      "rising": 194,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 11.47,
+    "peakContact": 13.116,
+    "beyond20": 0,
+    "maxReturnDelta": 1.792,
+    "peakGap": 1.058,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1,
+    "firstContact": {
+      "leftHand": 75,
+      "rightHand": 78,
+      "head": 92
+    },
+    "deepest": [
+      37,
+      "foot_l"
+    ],
+    "peakSpin": 18.249,
+    "maxSelf": 20.89,
+    "airTicksDuringRise": 0,
+    "minFoot": -8.641,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        36,
+        "balancing"
+      ],
+      [
+        37,
+        "stepping"
+      ],
+      [
+        52,
+        "falling"
+      ],
+      [
+        149,
+        "resting"
+      ],
+      [
+        173,
+        "rising"
+      ],
+      [
+        367,
+        "controlled"
+      ],
+      [
+        368,
+        "handoff"
+      ],
+      [
+        388,
+        "supported"
+      ]
+    ],
+    "peakAssistNm": 255.09392578030108,
+    "stages": [
+      [
+        36,
+        "balance"
+      ],
+      [
+        38,
+        "protect"
+      ],
+      [
+        76,
+        "yield"
+      ],
+      [
+        93,
+        "settle"
+      ],
+      [
+        150,
+        "rest"
+      ],
+      [
+        173,
+        "brace"
+      ],
+      [
+        181,
+        "press"
+      ],
+      [
+        202,
+        "gather"
+      ],
+      [
+        234,
+        "transfer"
+      ],
+      [
+        291,
+        "extend"
+      ],
+      [
+        356,
+        "settle-up"
+      ]
+    ]
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "push",
+      "direction": "back",
+      "strength": 6
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 859,
+      "balancing": 20,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 1449.354,
+    "peakContact": 3.746,
+    "beyond20": 0,
+    "maxReturnDelta": 3.398,
+    "peakGap": 0.074,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1,
+    "firstContact": {
+      "leftHand": null,
+      "rightHand": null,
+      "head": null
+    },
+    "deepest": [
+      46,
+      "foot_r"
+    ],
+    "peakSpin": 8.38,
+    "maxSelf": 20.863,
+    "airTicksDuringRise": 0,
+    "minFoot": -1.779,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        36,
+        "balancing"
+      ],
+      [
+        56,
+        "controlled"
+      ],
+      [
+        57,
+        "handoff"
+      ],
+      [
+        77,
+        "supported"
+      ]
+    ],
+    "peakAssistNm": 0,
+    "stages": [
+      [
+        36,
+        "balance"
+      ]
+    ]
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "push",
+      "direction": "back",
+      "strength": 100
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 474,
+      "balancing": 1,
+      "stepping": 15,
+      "falling": 126,
+      "resting": 24,
+      "rising": 239,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 10.967,
+    "peakContact": 8.32,
+    "beyond20": 0,
+    "maxReturnDelta": 1.757,
+    "peakGap": 1.485,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1,
+    "firstContact": {
+      "leftHand": 84,
+      "rightHand": 81,
+      "head": 119
+    },
+    "deepest": [
+      84,
+      "foot_l"
+    ],
+    "peakSpin": 18.753,
+    "maxSelf": 20.809,
+    "airTicksDuringRise": 0,
+    "minFoot": -3.561,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        36,
+        "balancing"
+      ],
+      [
+        37,
+        "stepping"
+      ],
+      [
+        52,
+        "falling"
+      ],
+      [
+        178,
+        "resting"
+      ],
+      [
+        202,
+        "rising"
+      ],
+      [
+        441,
+        "controlled"
+      ],
+      [
+        442,
+        "handoff"
+      ],
+      [
+        462,
+        "supported"
+      ]
+    ],
+    "peakAssistNm": 226.7501562491565,
+    "stages": [
+      [
+        36,
+        "balance"
+      ],
+      [
+        38,
+        "protect"
+      ],
+      [
+        82,
+        "yield"
+      ],
+      [
+        85,
+        "settle"
+      ],
+      [
+        179,
+        "rest"
+      ],
+      [
+        202,
+        "brace"
+      ],
+      [
+        221,
+        "press"
+      ],
+      [
+        242,
+        "gather"
+      ],
+      [
+        274,
+        "transfer"
+      ],
+      [
+        316,
+        "extend"
+      ],
+      [
+        381,
+        "settle-up"
+      ]
+    ]
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "push",
+      "direction": "left",
+      "strength": 6
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 860,
+      "balancing": 19,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 1451.871,
+    "peakContact": 3.66,
+    "beyond20": 0,
+    "maxReturnDelta": 3.337,
+    "peakGap": 0.073,
+    "peakEffort": 128.039,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1,
+    "firstContact": {
+      "leftHand": null,
+      "rightHand": null,
+      "head": null
+    },
+    "deepest": [
+      43,
+      "foot_r"
+    ],
+    "peakSpin": 8.438,
+    "maxSelf": 20.773,
+    "airTicksDuringRise": 0,
+    "minFoot": -1.688,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        36,
+        "balancing"
+      ],
+      [
+        55,
+        "controlled"
+      ],
+      [
+        56,
+        "handoff"
+      ],
+      [
+        76,
+        "supported"
+      ]
+    ],
+    "peakAssistNm": 0,
+    "stages": [
+      [
+        36,
+        "balance"
+      ]
+    ]
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "push",
+      "direction": "left",
+      "strength": 100
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 426,
+      "balancing": 11,
+      "stepping": 18,
+      "falling": 155,
+      "resting": 24,
+      "rising": 245,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 19.647,
+    "peakContact": 8.166,
+    "beyond20": 0,
+    "maxReturnDelta": 1.665,
+    "peakGap": 0.607,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1,
+    "firstContact": {
+      "leftHand": 86,
+      "rightHand": null,
+      "head": 195
+    },
+    "deepest": [
+      315,
+      "foot_r"
+    ],
+    "peakSpin": 18.189,
+    "maxSelf": 20.86,
+    "airTicksDuringRise": 0,
+    "minFoot": -2.859,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        36,
+        "balancing"
+      ],
+      [
+        45,
+        "stepping"
+      ],
+      [
+        63,
+        "balancing"
+      ],
+      [
+        65,
+        "falling"
+      ],
+      [
+        220,
+        "resting"
+      ],
+      [
+        244,
+        "rising"
+      ],
+      [
+        489,
+        "controlled"
+      ],
+      [
+        490,
+        "handoff"
+      ],
+      [
+        510,
+        "supported"
+      ]
+    ],
+    "peakAssistNm": 226.7501562491565,
+    "stages": [
+      [
+        36,
+        "balance"
+      ],
+      [
+        38,
+        "protect"
+      ],
+      [
+        87,
+        "yield"
+      ],
+      [
+        104,
+        "settle"
+      ],
+      [
+        221,
+        "rest"
+      ],
+      [
+        244,
+        "brace"
+      ],
+      [
+        263,
+        "press"
+      ],
+      [
+        284,
+        "gather"
+      ],
+      [
+        316,
+        "transfer"
+      ],
+      [
+        413,
+        "extend"
+      ],
+      [
+        478,
+        "settle-up"
+      ]
+    ]
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "push",
+      "direction": "right",
+      "strength": 6
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 860,
+      "balancing": 19,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 1449.769,
+    "peakContact": 3.696,
+    "beyond20": 0,
+    "maxReturnDelta": 3.435,
+    "peakGap": 0.098,
+    "peakEffort": 154.782,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1,
+    "firstContact": {
+      "leftHand": null,
+      "rightHand": null,
+      "head": null
+    },
+    "deepest": [
+      44,
+      "foot_r"
+    ],
+    "peakSpin": 8.325,
+    "maxSelf": 20.785,
+    "airTicksDuringRise": 0,
+    "minFoot": -1.824,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        36,
+        "balancing"
+      ],
+      [
+        55,
+        "controlled"
+      ],
+      [
+        56,
+        "handoff"
+      ],
+      [
+        76,
+        "supported"
+      ]
+    ],
+    "peakAssistNm": 0,
+    "stages": [
+      [
+        36,
+        "balance"
+      ]
+    ]
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "push",
+      "direction": "right",
+      "strength": 100
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 536,
+      "balancing": 12,
+      "stepping": 18,
+      "falling": 100,
+      "resting": 24,
+      "rising": 189,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 14.36,
+    "peakContact": 6.002,
+    "beyond20": 0,
+    "maxReturnDelta": 1.543,
+    "peakGap": 0.424,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1,
+    "firstContact": {
+      "leftHand": 126,
+      "rightHand": 78,
+      "head": 84
+    },
+    "deepest": [
+      37,
+      "foot_r"
+    ],
+    "peakSpin": 12.727,
+    "maxSelf": 20.86,
+    "airTicksDuringRise": 0,
+    "minFoot": -4.759,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        36,
+        "balancing"
+      ],
+      [
+        42,
+        "stepping"
+      ],
+      [
+        60,
+        "balancing"
+      ],
+      [
+        66,
+        "falling"
+      ],
+      [
+        166,
+        "resting"
+      ],
+      [
+        190,
+        "rising"
+      ],
+      [
+        379,
+        "controlled"
+      ],
+      [
+        380,
+        "handoff"
+      ],
+      [
+        400,
+        "supported"
+      ]
+    ],
+    "peakAssistNm": 255.09392578030108,
+    "stages": [
+      [
+        36,
+        "balance"
+      ],
+      [
+        38,
+        "protect"
+      ],
+      [
+        79,
+        "yield"
+      ],
+      [
+        85,
+        "settle"
+      ],
+      [
+        167,
+        "rest"
+      ],
+      [
+        190,
+        "brace"
+      ],
+      [
+        198,
+        "press"
+      ],
+      [
+        219,
+        "gather"
+      ],
+      [
+        251,
+        "transfer"
+      ],
+      [
+        305,
+        "extend"
+      ],
+      [
+        370,
+        "settle-up"
+      ]
+    ]
+  },
+  {
+    "terrain": "steps",
+    "referenceOnly": false,
+    "options": {
+      "action": "free"
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 153,
+      "unbalanced": 365,
+      "unreachable": 6
+    },
+    "minHead": 1415.084,
+    "peakContact": 0,
+    "beyond20": 0,
+    "maxReturnDelta": 0,
+    "peakGap": 0,
+    "peakEffort": 0,
+    "transferred": null,
+    "events": 0,
+    "returns": 0,
+    "firstContact": {
+      "leftHand": null,
+      "rightHand": null,
+      "head": null
+    },
+    "deepest": [
+      0,
+      null
+    ],
+    "peakSpin": 0,
+    "maxSelf": 34.585,
+    "airTicksDuringRise": 0,
+    "minFoot": 0.75,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        17,
+        "unbalanced"
+      ],
+      [
+        41,
+        "supported"
+      ],
+      [
+        45,
+        "unbalanced"
+      ],
+      [
+        69,
+        "supported"
+      ],
+      [
+        73,
+        "unbalanced"
+      ],
+      [
+        97,
+        "supported"
+      ],
+      [
+        101,
+        "unbalanced"
+      ],
+      [
+        125,
+        "supported"
+      ],
+      [
+        129,
+        "unbalanced"
+      ],
+      [
+        156,
+        "supported"
+      ],
+      [
+        158,
+        "unbalanced"
+      ],
+      [
+        171,
+        "supported"
+      ],
+      [
+        180,
+        "unbalanced"
+      ],
+      [
+        193,
+        "supported"
+      ],
+      [
+        198,
+        "unbalanced"
+      ],
+      [
+        213,
+        "supported"
+      ],
+      [
+        216,
+        "unbalanced"
+      ],
+      [
+        233,
+        "supported"
+      ],
+      [
+        234,
+        "unbalanced"
+      ],
+      [
+        248,
+        "supported"
+      ],
+      [
+        253,
+        "unbalanced"
+      ],
+      [
+        266,
+        "supported"
+      ],
+      [
+        271,
+        "unbalanced"
+      ],
+      [
+        284,
+        "supported"
+      ],
+      [
+        306,
+        "unbalanced"
+      ],
+      [
+        330,
+        "supported"
+      ],
+      [
+        334,
+        "unbalanced"
+      ],
+      [
+        358,
+        "unreachable"
+      ],
+      [
+        360,
+        "supported"
+      ],
+      [
+        362,
+        "unbalanced"
+      ],
+      [
+        386,
+        "unreachable"
+      ],
+      [
+        390,
+        "unbalanced"
+      ],
+      [
+        414,
+        "supported"
+      ],
+      [
+        418,
+        "unbalanced"
+      ],
+      [
+        442,
+        "supported"
+      ],
+      [
+        446,
+        "unbalanced"
+      ],
+      [
+        470,
+        "supported"
+      ]
+    ],
+    "take": {
+      "name": "turn",
+      "terrain": "steps",
+      "ticks": 524,
+      "commands": [
+        {
+          "tick": 15,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 172,
+          "move": 0,
+          "turn": 1
+        },
+        {
+          "tick": 262,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 304,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 450,
+          "move": 0,
+          "turn": 0
+        }
+      ]
+    },
+    "eventsAtTick": [],
+    "stance": {
+      "ticks": 524,
+      "planted": 524,
+      "within12": 524,
+      "minSole": 0.75,
+      "maxLowerSole": 1.579,
+      "maxPelvisY": 17.5,
+      "maxFootDelta": 78.877,
+      "maxSelf": 34.585
+    },
+    "last": "supported",
+    "recovery": null,
+    "discontinuities": 0
+  },
+  {
+    "terrain": "steps",
+    "referenceOnly": false,
+    "options": {
+      "action": "free"
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 128,
+      "unbalanced": 318,
+      "unreachable": 2
+    },
+    "minHead": 1422.997,
+    "peakContact": 0,
+    "beyond20": 0,
+    "maxReturnDelta": 0,
+    "peakGap": 0,
+    "peakEffort": 0,
+    "transferred": null,
+    "events": 0,
+    "returns": 0,
+    "firstContact": {
+      "leftHand": null,
+      "rightHand": null,
+      "head": null
+    },
+    "deepest": [
+      0,
+      null
+    ],
+    "peakSpin": 0,
+    "maxSelf": 13.886,
+    "airTicksDuringRise": 0,
+    "minFoot": 0.752,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        18,
+        "unbalanced"
+      ],
+      [
+        42,
+        "supported"
+      ],
+      [
+        46,
+        "unbalanced"
+      ],
+      [
+        70,
+        "supported"
+      ],
+      [
+        74,
+        "unbalanced"
+      ],
+      [
+        98,
+        "supported"
+      ],
+      [
+        102,
+        "unbalanced"
+      ],
+      [
+        126,
+        "supported"
+      ],
+      [
+        130,
+        "unbalanced"
+      ],
+      [
+        157,
+        "supported"
+      ],
+      [
+        159,
+        "unbalanced"
+      ],
+      [
+        172,
+        "supported"
+      ],
+      [
+        192,
+        "unbalanced"
+      ],
+      [
+        221,
+        "supported"
+      ],
+      [
+        224,
+        "unbalanced"
+      ],
+      [
+        251,
+        "supported"
+      ],
+      [
+        256,
+        "unbalanced"
+      ],
+      [
+        283,
+        "unreachable"
+      ],
+      [
+        284,
+        "supported"
+      ],
+      [
+        288,
+        "unbalanced"
+      ],
+      [
+        315,
+        "unreachable"
+      ],
+      [
+        316,
+        "supported"
+      ],
+      [
+        320,
+        "unbalanced"
+      ],
+      [
+        347,
+        "supported"
+      ],
+      [
+        352,
+        "unbalanced"
+      ],
+      [
+        397,
+        "supported"
+      ]
+    ],
+    "take": {
+      "name": "reverse",
+      "terrain": "steps",
+      "ticks": 448,
+      "commands": [
+        {
+          "tick": 16,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 141,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 190,
+          "move": -1,
+          "turn": 0
+        },
+        {
+          "tick": 371,
+          "move": 0,
+          "turn": 0
+        }
+      ]
+    },
+    "eventsAtTick": [],
+    "stance": {
+      "ticks": 448,
+      "planted": 448,
+      "within12": 448,
+      "minSole": 0.752,
+      "maxLowerSole": 1.253,
+      "maxPelvisY": 17.5,
+      "maxFootDelta": 78.878,
+      "maxSelf": 13.886
+    },
+    "last": "supported",
+    "recovery": null,
+    "discontinuities": 0
+  },
+  {
+    "terrain": "slope",
+    "referenceOnly": false,
+    "options": {
+      "action": "free"
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 121,
+      "unbalanced": 392,
+      "unreachable": 7
+    },
+    "minHead": 1424.26,
+    "peakContact": 0,
+    "beyond20": 0,
+    "maxReturnDelta": 0,
+    "peakGap": 0,
+    "peakEffort": 0,
+    "transferred": null,
+    "events": 0,
+    "returns": 0,
+    "firstContact": {
+      "leftHand": null,
+      "rightHand": null,
+      "head": null
+    },
+    "deepest": [
+      0,
+      null
+    ],
+    "peakSpin": 0,
+    "maxSelf": 21.34,
+    "airTicksDuringRise": 0,
+    "minFoot": 0.173,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        13,
+        "unbalanced"
+      ],
+      [
+        29,
+        "supported"
+      ],
+      [
+        31,
+        "unbalanced"
+      ],
+      [
+        44,
+        "supported"
+      ],
+      [
+        49,
+        "unbalanced"
+      ],
+      [
+        62,
+        "supported"
+      ],
+      [
+        67,
+        "unbalanced"
+      ],
+      [
+        80,
+        "supported"
+      ],
+      [
+        84,
+        "unbalanced"
+      ],
+      [
+        108,
+        "supported"
+      ],
+      [
+        112,
+        "unbalanced"
+      ],
+      [
+        136,
+        "supported"
+      ],
+      [
+        140,
+        "unbalanced"
+      ],
+      [
+        164,
+        "supported"
+      ],
+      [
+        168,
+        "unbalanced"
+      ],
+      [
+        192,
+        "supported"
+      ],
+      [
+        197,
+        "unbalanced"
+      ],
+      [
+        234,
+        "supported"
+      ],
+      [
+        239,
+        "unbalanced"
+      ],
+      [
+        270,
+        "supported"
+      ],
+      [
+        275,
+        "unbalanced"
+      ],
+      [
+        288,
+        "supported"
+      ],
+      [
+        293,
+        "unbalanced"
+      ],
+      [
+        307,
+        "supported"
+      ],
+      [
+        312,
+        "unbalanced"
+      ],
+      [
+        325,
+        "supported"
+      ],
+      [
+        330,
+        "unbalanced"
+      ],
+      [
+        343,
+        "supported"
+      ],
+      [
+        347,
+        "unbalanced"
+      ],
+      [
+        371,
+        "supported"
+      ],
+      [
+        375,
+        "unbalanced"
+      ],
+      [
+        399,
+        "unreachable"
+      ],
+      [
+        402,
+        "supported"
+      ],
+      [
+        403,
+        "unbalanced"
+      ],
+      [
+        427,
+        "unreachable"
+      ],
+      [
+        429,
+        "supported"
+      ],
+      [
+        431,
+        "unbalanced"
+      ],
+      [
+        455,
+        "unreachable"
+      ],
+      [
+        457,
+        "supported"
+      ],
+      [
+        459,
+        "unbalanced"
+      ],
+      [
+        483,
+        "supported"
+      ]
+    ],
+    "take": {
+      "name": "grade",
+      "terrain": "slope",
+      "ticks": 520,
+      "commands": [
+        {
+          "tick": 5,
+          "move": 0,
+          "turn": 1
+        },
+        {
+          "tick": 50,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 76,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 188,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 218,
+          "move": 0,
+          "turn": -1
+        },
+        {
+          "tick": 308,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 341,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 462,
+          "move": 0,
+          "turn": 0
+        }
+      ]
+    },
+    "eventsAtTick": [],
+    "stance": {
+      "ticks": 520,
+      "planted": 520,
+      "within12": 520,
+      "minSole": 0.173,
+      "maxLowerSole": 1.271,
+      "maxPelvisY": 17.5,
+      "maxFootDelta": 93.281,
+      "maxSelf": 21.34
+    },
+    "last": "supported",
+    "recovery": null,
+    "discontinuities": 0
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "free"
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 121,
+      "unbalanced": 319
+    },
+    "minHead": 1480.33,
+    "peakContact": 0,
+    "beyond20": 0,
+    "maxReturnDelta": 0,
+    "peakGap": 0,
+    "peakEffort": 0,
+    "transferred": null,
+    "events": 0,
+    "returns": 0,
+    "firstContact": {
+      "leftHand": null,
+      "rightHand": null,
+      "head": null
+    },
+    "deepest": [
+      0,
+      null
+    ],
+    "peakSpin": 0,
+    "maxSelf": 137.71,
+    "airTicksDuringRise": 0,
+    "minFoot": 0.751,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        12,
+        "unbalanced"
+      ],
+      [
+        71,
+        "supported"
+      ],
+      [
+        76,
+        "unbalanced"
+      ],
+      [
+        85,
+        "supported"
+      ],
+      [
+        92,
+        "unbalanced"
+      ],
+      [
+        103,
+        "supported"
+      ],
+      [
+        108,
+        "unbalanced"
+      ],
+      [
+        167,
+        "supported"
+      ],
+      [
+        172,
+        "unbalanced"
+      ],
+      [
+        182,
+        "supported"
+      ],
+      [
+        189,
+        "unbalanced"
+      ],
+      [
+        199,
+        "supported"
+      ],
+      [
+        206,
+        "unbalanced"
+      ],
+      [
+        233,
+        "supported"
+      ],
+      [
+        238,
+        "unbalanced"
+      ],
+      [
+        239,
+        "supported"
+      ],
+      [
+        251,
+        "unbalanced"
+      ],
+      [
+        265,
+        "supported"
+      ],
+      [
+        270,
+        "unbalanced"
+      ],
+      [
+        329,
+        "supported"
+      ],
+      [
+        334,
+        "unbalanced"
+      ],
+      [
+        342,
+        "supported"
+      ],
+      [
+        354,
+        "unbalanced"
+      ],
+      [
+        361,
+        "supported"
+      ],
+      [
+        366,
+        "unbalanced"
+      ],
+      [
+        411,
+        "supported"
+      ]
+    ],
+    "take": {
+      "name": "switch",
+      "terrain": "flat",
+      "ticks": 440,
+      "commands": [
+        {
+          "tick": 10,
+          "move": 1,
+          "turn": 1
+        },
+        {
+          "tick": 80,
+          "move": 1,
+          "turn": -1
+        },
+        {
+          "tick": 191,
+          "move": -1,
+          "turn": 1
+        },
+        {
+          "tick": 240,
+          "move": -1,
+          "turn": -1
+        },
+        {
+          "tick": 370,
+          "move": 0,
+          "turn": 0
+        }
+      ]
+    },
+    "eventsAtTick": [],
+    "stance": {
+      "ticks": 440,
+      "planted": 440,
+      "within12": 440,
+      "minSole": 0.751,
+      "maxLowerSole": 1.295,
+      "maxPelvisY": 13.866,
+      "maxFootDelta": 110.501,
+      "maxSelf": 137.71
+    },
+    "last": "supported",
+    "recovery": null,
+    "discontinuities": 0
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "free"
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 218,
+      "unbalanced": 229,
+      "balancing": 1,
+      "stepping": 18,
+      "falling": 104,
+      "resting": 24,
+      "rising": 195,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 18.27,
+    "peakContact": 13.537,
+    "beyond20": 0,
+    "maxReturnDelta": 1.575,
+    "peakGap": 1.014,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1,
+    "firstContact": {
+      "leftHand": 381,
+      "rightHand": 388,
+      "head": 389
+    },
+    "deepest": [
+      341,
+      "foot_l"
+    ],
+    "peakSpin": 25.329,
+    "maxSelf": 95.571,
+    "airTicksDuringRise": 0,
+    "minFoot": -8.636,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        22,
+        "unbalanced"
+      ],
+      [
+        46,
+        "supported"
+      ],
+      [
+        50,
+        "unbalanced"
+      ],
+      [
+        74,
+        "supported"
+      ],
+      [
+        78,
+        "unbalanced"
+      ],
+      [
+        95,
+        "supported"
+      ],
+      [
+        100,
+        "unbalanced"
+      ],
+      [
+        105,
+        "supported"
+      ],
+      [
+        109,
+        "unbalanced"
+      ],
+      [
+        137,
+        "supported"
+      ],
+      [
+        142,
+        "unbalanced"
+      ],
+      [
+        152,
+        "supported"
+      ],
+      [
+        160,
+        "unbalanced"
+      ],
+      [
+        169,
+        "supported"
+      ],
+      [
+        171,
+        "unbalanced"
+      ],
+      [
+        201,
+        "supported"
+      ],
+      [
+        206,
+        "unbalanced"
+      ],
+      [
+        214,
+        "supported"
+      ],
+      [
+        218,
+        "unbalanced"
+      ],
+      [
+        233,
+        "supported"
+      ],
+      [
+        237,
+        "unbalanced"
+      ],
+      [
+        247,
+        "supported"
+      ],
+      [
+        249,
+        "unbalanced"
+      ],
+      [
+        261,
+        "supported"
+      ],
+      [
+        265,
+        "unbalanced"
+      ],
+      [
+        289,
+        "supported"
+      ],
+      [
+        294,
+        "unbalanced"
+      ],
+      [
+        307,
+        "supported"
+      ],
+      [
+        340,
+        "balancing"
+      ],
+      [
+        341,
+        "stepping"
+      ],
+      [
+        359,
+        "falling"
+      ],
+      [
+        463,
+        "resting"
+      ],
+      [
+        487,
+        "rising"
+      ],
+      [
+        682,
+        "controlled"
+      ],
+      [
+        683,
+        "handoff"
+      ],
+      [
+        703,
+        "supported"
+      ]
+    ],
+    "peakAssistNm": 255.12653343059975,
+    "stages": [
+      [
+        340,
+        "balance"
+      ],
+      [
+        342,
+        "protect"
+      ],
+      [
+        382,
+        "yield"
+      ],
+      [
+        390,
+        "settle"
+      ],
+      [
+        464,
+        "rest"
+      ],
+      [
+        487,
+        "brace"
+      ],
+      [
+        495,
+        "press"
+      ],
+      [
+        516,
+        "gather"
+      ],
+      [
+        548,
+        "transfer"
+      ],
+      [
+        606,
+        "extend"
+      ],
+      [
+        671,
+        "settle-up"
+      ]
+    ],
+    "take": {
+      "name": "curve",
+      "terrain": "flat",
+      "ticks": 810,
+      "commands": [
+        {
+          "tick": 20,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 77,
+          "move": 1,
+          "turn": 1
+        },
+        {
+          "tick": 201,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 274,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 340,
+          "move": 0,
+          "turn": 0,
+          "force": 95,
+          "angle": 22
+        }
+      ]
+    },
+    "eventsAtTick": [
+      [
+        340,
+        "accepted"
+      ]
+    ],
+    "stance": {
+      "ticks": 467,
+      "planted": 467,
+      "within12": 467,
+      "minSole": -1.218,
+      "maxLowerSole": 1.29,
+      "maxPelvisY": 15.176,
+      "maxFootDelta": 85.362,
+      "maxSelf": 95.571
+    },
+    "last": "supported",
+    "recovery": "returned",
+    "discontinuities": 0
+  },
+  {
+    "terrain": "steps",
+    "referenceOnly": false,
+    "options": {
+      "action": "free"
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 178,
+      "unbalanced": 109,
+      "balancing": 10,
+      "stepping": 18,
+      "falling": 194,
+      "resting": 24,
+      "rising": 266,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 32.837,
+    "peakContact": 5.446,
+    "beyond20": 0,
+    "maxReturnDelta": 18.2,
+    "peakGap": 2.655,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 2,
+    "returns": 1,
+    "firstContact": {
+      "leftHand": 144,
+      "rightHand": 297,
+      "head": 286
+    },
+    "deepest": [
+      151,
+      "lowerarm_l"
+    ],
+    "peakSpin": 23.965,
+    "maxSelf": 14.317,
+    "airTicksDuringRise": 0,
+    "minFoot": -2.643,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        23,
+        "unbalanced"
+      ],
+      [
+        47,
+        "supported"
+      ],
+      [
+        51,
+        "unbalanced"
+      ],
+      [
+        75,
+        "supported"
+      ],
+      [
+        79,
+        "unbalanced"
+      ],
+      [
+        98,
+        "balancing"
+      ],
+      [
+        99,
+        "stepping"
+      ],
+      [
+        117,
+        "balancing"
+      ],
+      [
+        126,
+        "falling"
+      ],
+      [
+        320,
+        "resting"
+      ],
+      [
+        344,
+        "rising"
+      ],
+      [
+        610,
+        "controlled"
+      ],
+      [
+        611,
+        "handoff"
+      ],
+      [
+        631,
+        "unbalanced"
+      ],
+      [
+        635,
+        "supported"
+      ],
+      [
+        636,
+        "unbalanced"
+      ],
+      [
+        661,
+        "supported"
+      ],
+      [
+        665,
+        "unbalanced"
+      ],
+      [
+        678,
+        "supported"
+      ]
+    ],
+    "peakAssistNm": 275.52523041577655,
+    "stages": [
+      [
+        98,
+        "balance"
+      ],
+      [
+        100,
+        "protect"
+      ],
+      [
+        145,
+        "yield"
+      ],
+      [
+        251,
+        "settle"
+      ],
+      [
+        321,
+        "rest"
+      ],
+      [
+        344,
+        "brace"
+      ],
+      [
+        352,
+        "press"
+      ],
+      [
+        373,
+        "gather"
+      ],
+      [
+        405,
+        "transfer"
+      ],
+      [
+        447,
+        "extend"
+      ],
+      [
+        521,
+        "settle-up"
+      ]
+    ],
+    "take": {
+      "name": "interrupted",
+      "terrain": "steps",
+      "ticks": 820,
+      "commands": [
+        {
+          "tick": 21,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 98,
+          "move": 1,
+          "turn": 0,
+          "force": 91,
+          "angle": -14
+        },
+        {
+          "tick": 103,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 170,
+          "move": 0,
+          "turn": 0,
+          "force": 22,
+          "angle": 72
+        },
+        {
+          "tick": 572,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 646,
+          "move": 0,
+          "turn": 0
+        }
+      ]
+    },
+    "eventsAtTick": [
+      [
+        98,
+        "accepted"
+      ],
+      [
+        170,
+        "accepted"
+      ]
+    ],
+    "stance": {
+      "ticks": 307,
+      "planted": 307,
+      "within12": 307,
+      "minSole": -1.271,
+      "maxLowerSole": 1.2,
+      "maxPelvisY": 17.5,
+      "maxFootDelta": 62.181,
+      "maxSelf": 14.317
+    },
+    "last": "supported",
+    "recovery": "returned",
+    "discontinuities": 0
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "free"
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 186,
+      "unbalanced": 67,
+      "balancing": 61,
+      "stepping": 35,
+      "controlled": 1,
+      "handoff": 20,
+      "falling": 235,
+      "resting": 356,
+      "rising": 479
+    },
+    "minHead": 45.249,
+    "peakContact": 11.87,
+    "beyond20": 0,
+    "maxReturnDelta": 2.78,
+    "peakGap": 0.31,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 3,
+    "returns": 1,
+    "firstContact": {
+      "leftHand": 445,
+      "rightHand": 393,
+      "head": null
+    },
+    "deepest": [
+      353,
+      "thigh_r"
+    ],
+    "peakSpin": 22.602,
+    "maxSelf": 20.734,
+    "airTicksDuringRise": 0,
+    "minFoot": -0.946,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        22,
+        "unbalanced"
+      ],
+      [
+        46,
+        "supported"
+      ],
+      [
+        50,
+        "unbalanced"
+      ],
+      [
+        74,
+        "supported"
+      ],
+      [
+        78,
+        "unbalanced"
+      ],
+      [
+        97,
+        "supported"
+      ],
+      [
+        223,
+        "balancing"
+      ],
+      [
+        224,
+        "stepping"
+      ],
+      [
+        242,
+        "balancing"
+      ],
+      [
+        301,
+        "controlled"
+      ],
+      [
+        302,
+        "handoff"
+      ],
+      [
+        322,
+        "supported"
+      ],
+      [
+        352,
+        "balancing"
+      ],
+      [
+        353,
+        "stepping"
+      ],
+      [
+        370,
+        "falling"
+      ],
+      [
+        491,
+        "resting"
+      ],
+      [
+        515,
+        "rising"
+      ],
+      [
+        994,
+        "falling"
+      ],
+      [
+        1108,
+        "resting"
+      ]
+    ],
+    "peakAssistNm": 212.43189448193706,
+    "stages": [
+      [
+        223,
+        "balance"
+      ],
+      [
+        352,
+        "balance"
+      ],
+      [
+        354,
+        "protect"
+      ],
+      [
+        394,
+        "yield"
+      ],
+      [
+        404,
+        "settle"
+      ],
+      [
+        492,
+        "rest"
+      ],
+      [
+        515,
+        "brace"
+      ],
+      [
+        534,
+        "press"
+      ],
+      [
+        555,
+        "gather"
+      ],
+      [
+        587,
+        "transfer"
+      ],
+      [
+        994,
+        "settle"
+      ],
+      [
+        1109,
+        "rest"
+      ]
+    ],
+    "take": {
+      "name": "series",
+      "terrain": "flat",
+      "ticks": 1440,
+      "commands": [
+        {
+          "tick": 20,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 68,
+          "move": 1,
+          "turn": 0,
+          "force": 8,
+          "angle": 76
+        },
+        {
+          "tick": 78,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 223,
+          "move": 0,
+          "turn": 0,
+          "force": 36,
+          "angle": 130
+        },
+        {
+          "tick": 352,
+          "move": 0,
+          "turn": 0,
+          "force": 112,
+          "angle": -118
+        }
+      ]
+    },
+    "eventsAtTick": [
+      [
+        68,
+        "stride"
+      ],
+      [
+        223,
+        "accepted"
+      ],
+      [
+        352,
+        "accepted"
+      ]
+    ],
+    "stance": {
+      "ticks": 273,
+      "planted": 273,
+      "within12": 273,
+      "minSole": -0.85,
+      "maxLowerSole": 1.2,
+      "maxPelvisY": 12.937,
+      "maxFootDelta": 66.759,
+      "maxSelf": 20.734
+    },
+    "last": "resting",
+    "recovery": "blocked",
+    "discontinuities": 0
+  },
+  {
+    "terrain": "slope",
+    "referenceOnly": false,
+    "options": {
+      "action": "free"
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 177,
+      "unbalanced": 67,
+      "stepping": 36,
+      "balancing": 74,
+      "controlled": 1,
+      "handoff": 20,
+      "falling": 293,
+      "resting": 293,
+      "rising": 479
+    },
+    "minHead": 46.625,
+    "peakContact": 13.708,
+    "beyond20": 0,
+    "maxReturnDelta": 3.141,
+    "peakGap": 2.017,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 3,
+    "returns": 1,
+    "firstContact": {
+      "leftHand": 569,
+      "rightHand": 404,
+      "head": null
+    },
+    "deepest": [
+      353,
+      "thigh_r"
+    ],
+    "peakSpin": 24.283,
+    "maxSelf": 20.689,
+    "airTicksDuringRise": 0,
+    "minFoot": -0.414,
+    "phaseChanges": [
+      [
+        0,
+        "supported"
+      ],
+      [
+        22,
+        "unbalanced"
+      ],
+      [
+        46,
+        "supported"
+      ],
+      [
+        50,
+        "unbalanced"
+      ],
+      [
+        74,
+        "supported"
+      ],
+      [
+        78,
+        "unbalanced"
+      ],
+      [
+        97,
+        "supported"
+      ],
+      [
+        223,
+        "stepping"
+      ],
+      [
+        241,
+        "balancing"
+      ],
+      [
+        310,
+        "controlled"
+      ],
+      [
+        311,
+        "handoff"
+      ],
+      [
+        331,
+        "supported"
+      ],
+      [
+        352,
+        "stepping"
+      ],
+      [
+        370,
+        "balancing"
+      ],
+      [
+        375,
+        "falling"
+      ],
+      [
+        576,
+        "resting"
+      ],
+      [
+        600,
+        "rising"
+      ],
+      [
+        1079,
+        "falling"
+      ],
+      [
+        1171,
+        "resting"
+      ]
+    ],
+    "peakAssistNm": 225.06431345249374,
+    "stages": [
+      [
+        223,
+        "balance"
+      ],
+      [
+        352,
+        "balance"
+      ],
+      [
+        353,
+        "protect"
+      ],
+      [
+        405,
+        "yield"
+      ],
+      [
+        486,
+        "settle"
+      ],
+      [
+        577,
+        "rest"
+      ],
+      [
+        600,
+        "brace"
+      ],
+      [
+        619,
+        "press"
+      ],
+      [
+        640,
+        "gather"
+      ],
+      [
+        672,
+        "transfer"
+      ],
+      [
+        1079,
+        "settle"
+      ],
+      [
+        1172,
+        "rest"
+      ]
+    ],
+    "take": {
+      "name": "series",
+      "terrain": "slope",
+      "ticks": 1440,
+      "commands": [
+        {
+          "tick": 20,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 68,
+          "move": 1,
+          "turn": 0,
+          "force": 8,
+          "angle": 76
+        },
+        {
+          "tick": 78,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 223,
+          "move": 0,
+          "turn": 0,
+          "force": 36,
+          "angle": 130
+        },
+        {
+          "tick": 352,
+          "move": 0,
+          "turn": 0,
+          "force": 112,
+          "angle": -118
+        }
+      ]
+    },
+    "eventsAtTick": [
+      [
+        68,
+        "stride"
+      ],
+      [
+        223,
+        "accepted"
+      ],
+      [
+        352,
+        "accepted"
+      ]
+    ],
+    "stance": {
+      "ticks": 264,
+      "planted": 264,
+      "within12": 264,
+      "minSole": -0.373,
+      "maxLowerSole": 1.221,
+      "maxPelvisY": 11.221,
+      "maxFootDelta": 66.775,
+      "maxSelf": 20.689
+    },
+    "last": "resting",
+    "recovery": "blocked",
+    "discontinuities": 0
+  }
+]

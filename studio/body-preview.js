@@ -3,6 +3,7 @@ import { clamp, TimedSequence, worldInteractions, defineInteractionActions } fro
 import { characterWorld } from '@travessia/engine/character-controller'
 import { rigidWorld, rigidStep } from '@travessia/engine/rigid-bodies'
 import { bodyFrame, compileBodyRecipe } from '@travessia/engine/body-catalog'
+import { compileNpc, npcGround } from './body-npc.js'
 
 const seat = {target:'seat'}, load = {target:'case'}
 const doc = (steps,walk=[]) => ({version:'1.0.0',steps,walk})
@@ -20,10 +21,15 @@ export const examples = {
     {action:'stumble'}, {action:'recover'}, {action:'rest',duration:.7},
   ],[[1.34,3.8,1.05]]),
   posture:doc(['rest','crouch','rest','kneel','kneeling','rise-knee','rest'].map(action=>({action}))),
+  // Two graded squats reuse the existing posture clips, including the same
+  // authored stance. No attack, locomotion or new body action is implied.
+  sport:doc([{action:'rest',duration:.6},{action:'crouch',duration:2,intensity:.68},
+    {action:'rest',duration:.45},{action:'crouch',duration:2.35},{action:'rest',duration:.6}]),
   social:doc(['wave','beckon','point','greet'].map(action=>({action}))),
   force:doc(['brace','push','pull'].map(action=>({action,...load}))),
 }
 export function previewRecipe(input) {
+  if(input?.npc!==undefined)return compileNpc(input)
   const {walk=[],impulse,articulation,stand=false,...doc}=input
   if(typeof stand!=='boolean'||(stand&&!impulse))throw Error('Retomada inválida')
   if(impulse!==undefined && (!Array.isArray(impulse)||impulse.length!==3||
@@ -35,26 +41,29 @@ export function previewRecipe(input) {
       span[1]>recipe.duration+1e-8||span[2]<0||span[2]>3))throw Error('Intervalo de caminhada inválido')
   return {recipe,walk:walk.map(s=>s.slice()),impulse,articulation,stand}
 }
-const field={step:1,resolution:16,height:()=>0}
+const flat={step:1,resolution:16,height:()=>0}
 const source='preview', prop=1
 const tick=t=>Math.round(t/rigidStep)
 const support={x:0,y:.54,z:-.33}
 export const chair={id:'seat',x:0,z:-.42,bottom:0,top:.415,halfX:.34,halfZ:.17}
 export const plinths=[.33,1.28].map((z,i)=>({id:'stand-'+i,x:-.34,z,bottom:0,top:1.01,halfX:.115,halfZ:.135}))
 const grasp=p=>({x:p.x,y:p.y+.16,z:p.z})
-export function previewHost({recipe,walk}) {
+export function previewHost({recipe,walk,npc}) {
+  const ground=npc&&npcGround(npc.terrain)
+  const field=ground?.field??flat
   const clock=new TimedSequence({duration:recipe.duration,capacity:1})
   clock.enqueue(recipe)
   clock.begin()
   const body={x:0,y:0,z:0,r:.21,yaw:Math.PI,grounded:true,moving:0,vy:0}
   const character=characterWorld(field,{splitSupport:true})
-  const physics=rigidWorld(field)
+  const physics=rigidWorld(field,npc?{contactHz:120}:undefined)
   const contacts=recipe.steps.filter(s=>s.def.target==='required')
   const item=recipe.steps.find(s=>s.target==='case'), hasSeat=recipe.steps.some(s=>s.target==='seat')
   const sign=item?.side==='l'?1:-1
   const stands=item?plinths.map(s=>({...s,x:sign*Math.abs(s.x)})):[]
-  const solids=[...(hasSeat?[chair]:[]),...stands]
+  const solids=ground?.solids??[...(hasSeat?[chair]:[]),...stands]
   character.sync(solids)
+  if(ground)for(const s of solids)physics.add({...s,shape:'box',height:s.top,y:0,restitution:0})
   if(item){
     for(const [i,s] of stands.entries()) physics.add({...s,id:i+2,shape:'box',height:s.top,y:0})
     physics.add({id:prop,shape:'box',dynamic:true,mass:1,height:.19,halfX:.085,halfZ:.075,
@@ -115,7 +124,7 @@ export function previewHost({recipe,walk}) {
   function update(sample) {
     const t=ticks*rigidStep
     const speed=walk.find(([start,end])=>t>=start&&t<end)?.[2]??0
-    character.step(body,rigidStep,{dx:0,dz:speed*rigidStep})
+    if(!npc)character.step(body,rigidStep,{dx:0,dz:speed*rigidStep})
     if(item)advanceProp()
     if(interactions){
       const step=bodyFrame(recipe,t+1e-9).find(f=>f.step.def.target==='required')?.step
@@ -132,7 +141,12 @@ export function previewHost({recipe,walk}) {
     ticks++
   }
   return {
-    body,solids,commits,resolve,physics,surfaces:character.surfaces,
+    body,solids,commits,resolve,physics,surfaces:character.surfaces,character,field,ground,
+    floor(x,z){
+      let y=field.height(x,z)
+      if(ground)for(const s of solids)if(Math.abs(x-s.x)<=s.halfX&&Math.abs(z-s.z)<=s.halfZ)y=Math.max(y,s.top)
+      return y
+    },
     adopt(delta){
       const next={...body}
       character.step(next,rigidStep,{dx:delta.x,dz:delta.z})
@@ -140,7 +154,8 @@ export function previewHost({recipe,walk}) {
       Object.assign(body,next,{moving:0})
       return true
     },
-    get held(){return held},get object(){return physics.pose(prop)},
+    get held(){return held},get object(){return item?physics.pose(prop):undefined},
+    get ticks(){return ticks},
     get frame(){return clock.sample()},
     advance(dt,sample) {
       const frame=clock.advance(dt)

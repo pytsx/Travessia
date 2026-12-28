@@ -38,11 +38,11 @@ function poseBuffer(rig) {
   }
 }
 
-export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,skinClearance}) {
+export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,skinClearance,explicitHandoff=false}) {
   const config=structuredClone(recipe)
   const support=createBodySupport({rig,recipe:config,surfaces,contacts,skinClearance})
   const source=poseBuffer(rig), physical=poseBuffer(rig)
-  let lease=null, blend=0, frame=null, sampled=false, disposed=false
+  let steerable=false, lease=null, blend=0, frame=null, sampled=false, disposed=false
   function reset(){
     if(sampled)source.apply()
     sampled=false
@@ -65,11 +65,12 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
       physical.capture()
     }
     if(sampled)source.apply()
+    steerable=options.travel?.turnRate!==undefined
     const loads=sampleIntent()
     source.capture()
     sampled=true
     if(lease) {
-      if(lease.frame?.state==='controlled' && lease.frame.displacement.length()<.14 && lease.handoff()){
+      if(!explicitHandoff && lease.frame?.state==='controlled' && lease.frame.displacement.length()<.14 && lease.handoff()){
         lease=null
         blend=1
       } else {
@@ -78,18 +79,31 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
         return lease.frame
       }
     }
-    if(blend>0) {
+    if(blend>0 && !explicitHandoff) {
       physical.apply(blend)
       blend=Math.max(0,blend-(options.dt??1/60)/.28)
     }
-    frame=support.sample({...options,loads:options.loads??loads})
+    // A steering actor may have landed mid-stride. Interpolate the
+    // intent first, then solve the actual loaded shoes. Local quaternion
+    // interpolation after IK can sweep a split stance through the floor.
+    const steering=explicitHandoff&&blend>0&&steerable
+    if(steering)physical.apply(blend*blend*(3-2*blend))
+    frame=support.sample({...options,loads:options.loads??loads,inspect:steering&&blend===1||options.inspect})
+    // Host adoption already preserved the world pose. Ease *from* that
+    // pose to a fitted reference. Never refit the captured physical pose
+    // in the handoff tick (a second IK pass would move the pelvis).
+    if(blend>0 && explicitHandoff){
+      if(!steering)physical.apply(blend*blend*(3-2*blend))
+      blend=Math.max(0,blend-(options.dt??1/60)/.32)
+      if(frame)frame={...frame,mode:'handoff',remaining:blend}
+    }
     return frame
   }
-  function impact(segment,impulse,point) {
+  function impact(segment,impulse,point,velocity) {
     if(disposed || !physics || !sampled || (!lease && !frame?.contacts.some(p=>p.planted)))return false
     if(lease)lease.impact(segment,impulse,point)
     else {
-      const next=physics.attachBody({rig,recipe:config,id})
+      const next=physics.attachBody({rig,recipe:config,id,velocity,predictContacts:explicitHandoff})
       try{next.impact(segment,impulse,point)}catch(e){next.dispose();throw e}
       lease=next
     }
@@ -109,7 +123,7 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
     lease.handoff()
     lease=null
     blend=1
-    support.reset()
+    support.reset(steerable)
     return true
   }
   function recover(allowed){
@@ -119,9 +133,10 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
     sectors:bounds=>lease?.sectors(bounds)??[],
     rebase(delta){
       if(lease)lease.rebase(delta)
+      if(explicitHandoff)support.reset()
       // KCC anchors are collider-local. The host moves the rig parent,
       // terrain and authority together and resamples static support.
       frame=null
-    },get dynamic(){return !!lease},get frame(){return lease?.frame??frame},
+    },get dynamic(){return !!lease},get transferring(){return blend>0},get frame(){return lease?.frame??frame},
     dispose(){if(!disposed){reset();disposed=true}}}
 }

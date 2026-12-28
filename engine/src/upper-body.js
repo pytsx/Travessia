@@ -157,9 +157,9 @@ export function upperBody(bones) {
     },
     // Gesture-only anatomical contact. Equipment/physical contacts retain
     // the existing solver; this keeps the authored hand interaction stable.
-    articulate(side, point, quaternion, gain = 1) {
+    articulate(side, point, quaternion, gain = 1, options) {
       const { arm, elbow, hand } = arms[side === 'l' ? 0 : 1]
-      ;(armContact ??= handContactSolver())(root, side, arm, elbow, hand, point, quaternion, gain)
+      ;(armContact ??= handContactSolver())(root, side, arm, elbow, hand, point, quaternion, gain, options)
     },
     hold(side, point, quaternion, gain = 1) {
       this.reach(side, point, quaternion, gain)
@@ -198,7 +198,7 @@ function handContactSolver() {
   const model=q(),armWorld=q(),elbowWorld=q(),handWorld=q(),parent=q(),local=q(),twist=q(),swing=q(),restArm=q(),restElbow=q(),restHand=q()
   const basis=new T.Matrix4(),up=new T.Vector3(0,1,0),bendAxis=new T.Vector3(1,0,0)
   const limit=T.MathUtils.clamp
-  return (root,side,arm,elbow,hand,point,orientation,gain)=>{
+  return (root,side,arm,elbow,hand,point,orientation,gain,options)=>{
     if(gain<=0)return
     arm.getWorldPosition(shoulder)
     elbow.getWorldPosition(hinge);hand.getWorldPosition(end)
@@ -212,14 +212,15 @@ function handContactSolver() {
     handWorld.copy(orientation)
     // Refine contact after wrist constraint, rather than displacing the
     // authored palm center when the hand orientation changes.
-    for(let iteration=0;iteration<4;iteration++){
-      target.copy(point).sub(offset.copy(palmOffset(side)).applyQuaternion(handWorld).multiplyScalar(scale))
+    for(let iteration=0;iteration<(options?.wrist?1:4);iteration++){
+      target.copy(point)
+      if(!options?.wrist)target.sub(offset.copy(palmOffset(side)).applyQuaternion(handWorld).multiplyScalar(scale))
       axis.subVectors(target,shoulder)
       const requested=axis.length()
       if(requested<1e-4)axis.set(0,0,1).applyQuaternion(model)
-      const distance=limit(requested,Math.max(Math.abs(a-b)+1e-4,(a+b)*.45),(a+b)*.9)
+      const distance=limit(requested,Math.max(Math.abs(a-b)+1e-4,(a+b)*.45),(a+b)*(options?.wrist ? .986 : .9))
       axis.normalize()
-      pole.set(side==='l'?1:-1,-.85,-.2).applyQuaternion(model).projectOnPlane(axis)
+      pole.set((side==='l'?1:-1)*(options?.pole??1),-.85,options?.wrist?-.56:-.2).applyQuaternion(model).projectOnPlane(axis)
       if(pole.lengthSq()<.01)pole.set(0,-1,0).applyQuaternion(model).projectOnPlane(axis)
       pole.normalize()
       const along=(a*a+distance*distance-b*b)/(2*distance)
@@ -238,10 +239,11 @@ function handContactSolver() {
       local.copy(elbowWorld).invert().multiply(orientation).normalize()
       twist.set(0,local.y,0,local.w).normalize()
       // A bounded continuous axial response avoids the +/-pi branch cut.
-      const roll=1.35*2*twist.y*twist.w
+      const roll=options?.wrist?limit(2*Math.atan2(twist.y*Math.sign(twist.w),Math.abs(twist.w)),-1.62,1.62)
+        :1.35*2*twist.y*twist.w
       twist.setFromAxisAngle(up,roll);elbowWorld.multiply(twist)
       swing.copy(elbowWorld).invert().multiply(orientation).normalize()
-      const wristMax=.95,angle=swing.angleTo(local.identity())
+      const wristMax=options?.wrist ? .78 : .95,angle=swing.angleTo(local.identity())
       handWorld.copy(elbowWorld).multiply(local.identity().slerp(swing,Math.min(1,wristMax/Math.max(angle,1e-6))))
     }
     arm.quaternion.copy(restArm).slerp(arm.parent.getWorldQuaternion(parent).invert().multiply(armWorld),gain)
