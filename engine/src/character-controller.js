@@ -105,7 +105,7 @@ export function characterWorld(field, {
       dirty = false
     }
   }
-  function step(body, dt, { dx = body.vx * dt, dz = body.vz * dt, jump = false, onContact, onSupport } = {}) {
+  function step(body, dt, { dx = body.vx * dt, dz = body.vz * dt, jump = false, descent = 0, ramp = false, onContact, onSupport } = {}) {
     if (disposed || !(dt > 0)) return
     if(dirty){world.step();dirty=false}
     const x = body.x, z = body.z
@@ -117,11 +117,20 @@ export function characterWorld(field, {
     }
     const wasGrounded = body.grounded ?? body.y === 0
     if (jump && wasGrounded) body.vy = jumpSpeed
-    const deltaY = ((body.vy || 0) - acceleration * dt / 2) * dt
+    // A grounded re-entry may cross a descending tread. Include
+    // the observed drop in this same sweep, subject to normal step limits.
+    const drop=wasGrounded&&!jump&&Number.isFinite(descent)?clamp(descent,0,ramp?Math.hypot(dx,dz):maxStep):0
+    const deltaY = ((body.vy || 0) - acceleration * dt / 2) * dt - drop
     body.vy = (body.vy || 0) - acceleration * dt
     probe.setTranslation({ x, y: feet + height / 2 + offset, z })
-    controller.computeColliderMovement(probe, { x: dx, y: deltaY, z: dz }, R.QueryFilterFlags.EXCLUDE_SENSORS)
+    // Resolve a down-step in two swept segments. A diagonal motion
+    // can stick on the lip even if the path above the tread is clear.
+    const clear=drop>0&&!world.castShape(probe.translation(),probe.rotation(),
+      {x:dx,y:0,z:dz},probe.shape,0,1,false,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,probe)
+    if(clear)probe.setTranslation({x:x+dx,y:feet+height/2+offset,z:z+dz})
+    controller.computeColliderMovement(probe,{x:clear?0:dx,y:deltaY,z:clear?0:dz},R.QueryFilterFlags.EXCLUDE_SENSORS)
     const m = controller.computedMovement()
+    if(clear){m.x+=dx;m.z+=dz}
     if (onContact) {
       const hit = new Set()
       for (let i = 0; i < controller.numComputedCollisions(); i++) {

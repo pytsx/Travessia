@@ -417,3 +417,73 @@ test('oblique supine recovery redirects the transfer without a longer lease',()=
     }finally{f.close()}
   }
 })
+
+test('a hit in mid-stride reacquires both feet before extending on a bank or level ground',()=>{
+  for(const terrain of ['flat','slope'])for(const angle of [180,150,-150]){
+    const commands=[{tick:1,move:1,turn:0,speed:1.55},{tick:40,move:0,turn:0,force:110.56,angle}]
+    const f=fixture({action:'free',terrain},null,commands,{slopeDegrees:19.615133305549055})
+    try{
+      let first,extended=false,previous
+      for(let i=0;i<1000;i++){
+        f.advance()
+        const {state,frame}=f.model
+        assert.equal(state.impacts,Number(i>=40))
+        assert.equal(f.sim.physics.articulatedJoints,state.owner==='rapier'?14:0)
+        if(frame.state==='rising'){
+          first??=i
+          assert.ok(frame.control.split)
+          if(frame.control.stage==='extend'&&!extended){
+            const loaded=previous.contacts.filter(c=>c.pad&&c.signed<=.002&&previous.reactions.some(r=>r.id===c.id&&r.ns>0))
+            assert.equal(new Set(loaded.map(c=>c.id)).size,2)
+            extended=true
+          }
+        }
+        if(state.returns){
+          assert.equal(state.owner,'kcc')
+          assert.ok(extended&&i-first<=481)
+          assert.equal(previous.state,'controlled')
+          assert.ok(previous.margin>=-.02&&previous.tilt<.18)
+          break
+        }
+        previous=frame
+      }
+      assert.equal(f.model.state.returns,1,terrain+' '+angle)
+    }finally{f.close()}
+  }
+})
+
+test('on stairs, press through loaded hands, transfer and descend with one KCC handoff',()=>{
+  for(const [stop,angle,force] of [[0,0,100],[0,0,145],[52,180,100],[95,180,100],
+    [132,180,100],[140,0,100],[92,0,100],[88,90,100]]){
+    const commands=stop?[{tick:10,move:1,turn:0},{tick:stop,move:0,turn:0}]:[]
+    commands.push({tick:stop+45,move:0,turn:0,force,angle})
+    const f=fixture({action:'free',terrain:'steps'},null,commands)
+    try{
+      let first,returned,loaded=0,behind=0
+      for(let i=0;i<1000;i++){
+        f.advance()
+        const {state,frame:v}=f.model
+        if(v.state==='rising'){
+          first??=i
+          for(const r of v.reactions){
+            if(!r.id.startsWith('hand_')||r.ns/dt<10)continue
+            const hit=v.contacts.find(c=>c.id===r.id&&c.signed<=.002)
+            if(!hit)continue
+            loaded++
+            if(hit.point.z<v.center.z&&v.control.face<0)behind++
+          }
+        }
+        if(state.returns){
+          returned??=i
+          assert.equal(state.owner,'kcc')
+          assert.equal(f.sim.physics.articulatedCount,0)
+          if(i-returned>=30)break
+        }
+      }
+      assert.equal(f.model.state.impacts,1)
+      assert.equal(f.model.state.returns,1,'stop '+stop)
+      assert.ok(returned-first<=481)
+      if(angle===180)assert.ok(loaded>10&&behind>10,'rear palm pressure at '+stop)
+    }finally{f.close()}
+  }
+})

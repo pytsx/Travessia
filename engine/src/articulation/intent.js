@@ -23,7 +23,21 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
     recovery:null,velocity,acceptedNs:0}
   function adopt(delta){
     const next={...body}
-    character.step(next,dt,{dx:delta.x,dz:delta.z})
+    let descent=0,ramp=false
+    const frame=model.frame
+    if(frame?.control&&delta.y<0&&character.surfaces?.sample){
+      const from=character.surfaces.sample({x:body.x,y:frame.center.y,z:body.z},2,.15)
+      const to=character.surfaces.sample({x:body.x+delta.x,y:frame.center.y,z:body.z+delta.z},2,.15)
+      if(from&&to){
+        descent=Math.max(0,from.point.y-to.point.y)
+        // A continuous slope can span more height than one stair.
+        const n=from.normal
+        ramp=from.handle===to.handle&&n.y>=Math.SQRT1_2&&
+          Math.abs(n.x*delta.x+n.z*delta.z-n.y*descent)<.002&&
+          n.x*to.normal.x+n.y*to.normal.y+n.z*to.normal.z>.999
+      }
+    }
+    character.step(next,dt,{dx:delta.x,dz:delta.z,descent,ramp})
     if(!next.grounded||Math.hypot(next.x-body.x-delta.x,next.z-body.z-delta.z)>.012)return false
     Object.assign(body,next,{moving:0,vy:0})
     place(body)
