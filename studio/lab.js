@@ -6,6 +6,7 @@ import {playerActions} from './authoring/performance.js'
 import {workspacePort} from './workspace-port.js'
 import {studioMaterialAssets,materialAsset,materialThumbnails} from './material-library.js'
 import {mountRiverCrossingPanel} from './river-crossing-panel.js'
+import {mountBoundaryPanel} from './boundary-panel.js'
 import {mountTerrainProfilePanel} from './terrain-profile-panel.js'
 import {terrainEntityLimit,terrainDocumentBounds} from './terrain-profile.js'
 import {mountPlayerSpawnPanel} from './player-spawn-panel.js'
@@ -105,6 +106,10 @@ export async function laboratory(published) {
   const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
   const terrainPanel=mountTerrainProfilePanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),legacyProfile:legacyTerrainProfile,canEdit:editAllowed,canDiagnose:editAllowed})
   const riverPanel=mountRiverCrossingPanel($('river-crossing-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
+  const boundaryPanel=mountBoundaryPanel($('boundary-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed,
+    context:()=>({extent:worldExtent(edits.document),sector:isSectorWorld(edits.document),outdoor:environmentValues(edits.document).mode==='outdoor',radius:studioSpec.character.radius}),
+    preview:items=>view.previewBoundaryGates(items),clear:()=>view.clearBoundaryGates()
+  })
   const spawnPanel=mountPlayerSpawnPanel($('player-spawn-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
   globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',playProfilePanel.syncHardware)
   const audio=studioAudioHost({
@@ -296,7 +301,7 @@ export async function laboratory(published) {
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
-    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();spawnPanel.sync();publishWorkspace()
+    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();boundaryPanel.sync();spawnPanel.sync();publishWorkspace()
   }
   // Every async operation enters the same edit interlock before its first
   // await. Cancel a live preview, hide the gizmo and restore it only when the
@@ -581,7 +586,7 @@ export async function laboratory(published) {
         cancelled:String(interaction.cancelled),lastTarget:String(interaction.lastTarget??''),
         x:String(interaction.position?.x??''),z:String(interaction.position?.z??'')})
     }
-    view.draw(sim, time, player.body,player.cameraImpact,player.hardware,player.cameraSupport)
+    view.draw(sim, time, player.body,player.cameraImpact,player.hardware,player.cameraSupport,player.boundary)
     audio.update(view.audioListener(),time)
     const sectors=view.sectorTerrain
     if(sectors){const st=sectors.stats,bodies=sim.sectorBodies;$('world-sectors').value=`${st.render} setores visuais · ${st.physics} colisores de terreno · ${sectors.backlog} pendentes`+(bodies?` · ${bodies.active} corpos ativos / ${bodies.suspended} suspensos`:'');if(sectors.failed)status(sectors.failed.error.message,true)}else $('world-sectors').value=doc.terrainProfile!==undefined?('Perfil autorado · '+terrainDocumentBounds(doc).width+' m físicos · '+worldExtent(doc)*2+' m jogáveis · '+(view.riverActive?'rio e ponte ativos':'terreno sem ponte/água de vale')):''
@@ -889,6 +894,7 @@ export async function laboratory(published) {
       delete draft.water
       delete draft.navigation
       delete draft.riverCrossing
+      delete draft.boundaryTopology
       delete draft.terrainProfile
       delete draft.playerSpawn
       delete draft.worldSize

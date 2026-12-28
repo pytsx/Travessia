@@ -3,6 +3,7 @@ import {resolvePlayerSpawn} from "./player-spawn.js"
 import { studioSpec, movementProfile, physicalTerrainExtent, worldExtent } from './world.js'
 import { createContactCameraImpact } from '@travessia/engine/camera-effects'
 import { studioMotion } from './player-motion.js'
+import {createStudioBoundaryTopology,resolveStudioBoundaryStep} from './boundary-authoring.js'
 import { studioInteractions } from './world-interaction.js'
 import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
 import {
@@ -17,7 +18,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
   const contactCameraRequested=new URLSearchParams(globalThis.location?.search).get('contactCamera')!=='0'
   const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
   const hardware=()=>({contactCameraRequested,reducedMotion:reducedMotion?.matches===true})
-  let profile=validatePlayProfile(undefined),control,body,physics,motion,interactions,residency,support=null,ownsPhysics=true,running=false,dragging=false
+  let profile=validatePlayProfile(undefined),control,body,physics,motion,interactions,residency,topology,support=null,ownsPhysics=true,running=false,dragging=false
   const contactCameraEnabled=()=>resolvePlayFeedback(profile,hardware()).contact
   const neutralize=()=>{motion?.clear(body);cameraContacts.reset();interactions?.cancel();dragging=false}
   const clear=(focusLost=false)=>{control?.suspend({focusLost});neutralize()}
@@ -73,6 +74,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
     get stats(){return motion?.stats},
     get cameraImpact(){return contactCameraEnabled()?cameraContacts.sample():undefined},
     get cameraSupport(){return support},
+    get boundary(){return topology?{revision:topology.revision,mist:topology.mist(body),last:topology.last}:null},
     get interaction(){return interactions?.status},
     async prepare() { await prepareCharacters() },
     enter(sim, field, profileId, saved = null, sectors=null, document=null) {
@@ -82,6 +84,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       const movement=movementProfile(profileId)
       control=createStudioControlProfile(profile,{dashEnabled:!!movement.dash})
       motion=studioMotion(movement)
+      topology=createStudioBoundaryTopology(document?.boundaryTopology,field)
       const obstacles=sim.colliders(true)
       const spawn=resolvePlayerSpawn(document?.playerSpawn,{field,obstacles,radius:studioSpec.character.radius,maxStep:studioSpec.character.maxStep})
       if(ownsPhysics)physics?.dispose()
@@ -113,7 +116,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       physics = residency = undefined;ownsPhysics=true;support=null
       clear()
       interactions?.dispose()
-      interactions = body = motion = control = undefined
+      interactions = body = motion = control = topology = undefined
       if (document.pointerLockElement === canvas) document.exitPointerLock()
     },
     step(dt, sim, field, waterClock) {
@@ -124,9 +127,18 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       if(residency&&!residency.ready(body,body,body.r))return
       // Only the actual physics port resolves movement. If the swept
       // footprint is not resident, retain support and defer displacement.
-      const motionPhysics=residency?{step(actor,interval,options={}){
-        const to={x:actor.x+(options.dx??actor.vx*interval),z:actor.z+(options.dz??actor.vz*interval)}
-        return physics.step(actor,interval,residency.ready(actor,to,actor.r)?options:{...options,dx:0,dz:0,jump:false})
+      const motionPhysics=residency||topology?{step(actor,interval,options={}){
+        const previous={x:actor.x,z:actor.z},delta={x:options.dx??actor.vx*interval,z:options.dz??actor.vz*interval}
+        const to={x:actor.x+delta.x,z:actor.z+delta.z},ready=!residency||residency.ready(actor,to,actor.r)
+        const result=physics.step(actor,interval,ready?options:{...options,dx:0,dz:0,jump:false})
+        // Resident authoring is explicit; no topology is valid on a sector
+        // world with a potentially unloaded destination. Resolve only after
+        // the one existing native step, never a new physics simulation.
+        if(topology&&ready){
+          const event=resolveStudioBoundaryStep(topology,actor,{previous,delta,eligible:!options.jump&&!actor.dash,physics,height:studioSpec.character.height})
+          if(event){support=event.normal;cameraContacts.reset()}
+        }
+        return result
       }}:physics
       const {x,z,fast,jump,use,dash}=control.consumeTick()
       if(dash)motion.request(dash)
