@@ -1,0 +1,43 @@
+name: Diagnóstico independente WebGL MSAA explícito (não obrigatório)
+on:
+  push:
+    branches: [diagnostic/explicit-msaa-win25-159112]
+    paths:
+      - '.github/workflows/diagnostic-explicit-msaa-win25.yml'
+      - 'tools/diagnostics/explicit-msaa/**'
+permissions:
+  contents: read
+jobs:
+  raw-explicit-msaa-win25:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Chrome for Testing oficial, patch fixo para diagnóstico
+        shell: pwsh
+        run: |
+          Write-Host "ImageOS=$env:ImageOS ImageVersion=$env:ImageVersion"
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber | Format-List
+          $version = '159.0.8154.112'
+          $zip = Join-Path $env:RUNNER_TEMP 'chrome-msaa-diag.zip'
+          $folder = Join-Path $env:RUNNER_TEMP 'chrome-msaa-diag'
+          Invoke-WebRequest -Uri "https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-win64.zip" -OutFile $zip
+          Expand-Archive -LiteralPath $zip -DestinationPath $folder
+          $chrome = Join-Path $folder 'chrome-win64/chrome.exe'
+          if ((Get-Item -LiteralPath $chrome).VersionInfo.ProductVersion -ne $version) { throw 'Chrome for Testing version mismatch' }
+          "CHROME_BIN=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Comparação nativa estrita, sem produto
+        shell: pwsh
+        run: |
+          $env:MSAA_PROOF = Join-Path $PWD 'dist/explicit-msaa-diagnostic'
+          node tools/diagnostics/explicit-msaa/explicit-msaa-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: raw-explicit-msaa-win25
+          path: dist/explicit-msaa-diagnostic/
+          if-no-files-found: warn

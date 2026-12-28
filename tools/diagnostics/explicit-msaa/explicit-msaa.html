@@ -1,0 +1,98 @@
+<!doctype html><meta charset="utf-8"><title>Explicit MSAA diagnostic only</title>
+<style>html,body{margin:0;background:#303030;color:white}canvas{display:block;width:320px;height:200px;background:repeating-conic-gradient(#4a4a4a 0% 25%,#777 0% 50%) 0/20px 20px}canvas[hidden]{display:none}</style>
+<canvas id="surface" width="320" height="200"></canvas>
+<script type="module">
+const canvas=document.querySelector('canvas'),params=new URLSearchParams(location.search)
+const mode=params.get('mode'),alpha=params.get('alpha')==='1',hdr=params.get('hdr')==='1'
+const explicit=mode==='explicit'
+if(!['default','explicit'].includes(mode))throw Error('Choose a diagnostic arm')
+const gl=canvas.getContext('webgl2',{antialias:!explicit,alpha,preserveDrawingBuffer:false,premultipliedAlpha:true,depth:true})
+const errors=[],events=[],check=stage=>{const e=gl.getError();if(e!==gl.NO_ERROR)errors.push({stage,error:e})}
+if(!gl)throw Error('WebGL2 unavailable')
+const attrs=gl.getContextAttributes()
+if(attrs.antialias===explicit||attrs.alpha!==alpha||!attrs.depth)throw Error('Requested context contract unavailable')
+const shader=(type,source)=>{const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
+function program(v,f){const p=gl.createProgram(),vs=shader(gl.VERTEX_SHADER,v),fs=shader(gl.FRAGMENT_SHADER,f);gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p}
+const geom=program(`#version 300 es
+layout(location=0) in vec3 p;void main(){gl_Position=vec4(p,1.);}`,`#version 300 es
+precision highp float;uniform vec4 tint;uniform bool hdr;out vec4 outColor;
+void main(){vec3 c=tint.rgb;if(!hdr)c=pow(clamp(c,0.,1.),vec3(1./2.2));outColor=vec4(c,tint.a);}`)
+const full=program(`#version 300 es
+void main(){gl_Position=vec4(gl_VertexID==0?-1.:gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}`,`#version 300 es
+precision highp float;uniform sampler2D sourceTex;uniform bool tone;out vec4 outColor;
+void main(){vec4 s=texelFetch(sourceTex,ivec2(gl_FragCoord.xy),0);if(tone){vec3 rgb=s.a>0.?s.rgb/s.a:vec3(0);rgb=pow(rgb/(1.+rgb),vec3(1./2.2));s.rgb=rgb*s.a;}outColor=s;}`)
+const vao=gl.createVertexArray(),vbo=gl.createBuffer();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo)
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([
+ -.79,-.72,.25, .71,-.43,.25, -.16,.77,.25, // opaque triangle, slant edges
+ -.54,-.24,-.35, .91,-.04,-.35, .18,.88,-.35, // nearer translucent triangle
+ -.92,.52,.65, .75,.73,.65, .66,-.84,.65 // behind opaque, depth-tested
+]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0)
+const fullscreenVAO=gl.createVertexArray(),ctxInfo={attrs,renderer:gl.getParameter(gl.RENDERER),version:gl.getParameter(gl.VERSION),maxSamples:gl.getParameter(gl.MAX_SAMPLES),defaultSamples:gl.getParameter(gl.SAMPLES)}
+if(!explicit&&ctxInfo.defaultSamples!==4)throw Error('Baseline default context does not actually provide 4 samples')
+if(explicit&&ctxInfo.defaultSamples!==0)throw Error('Explicit-arm presentation must be single sample')
+let buffers=null
+function complete(label){if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Incomplete '+label)}
+function tex(w,h,format){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,format,w,h);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);return t}
+function rb(w,h,format,samples){const r=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,r);if(samples){const supported=Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER,format,gl.SAMPLES));if(!supported.includes(samples))throw Error('4x MSAA unavailable for attachment '+format);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,samples,format,w,h);if(gl.getRenderbufferParameter(gl.RENDERBUFFER,gl.RENDERBUFFER_SAMPLES)!==samples)throw Error('Actual renderbuffer samples differ')}else gl.renderbufferStorage(gl.RENDERBUFFER,format,w,h);return r}
+function target(w,h,colorFormat,samples,depth){
+ const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f)
+ const color=samples?rb(w,h,colorFormat,samples):tex(w,h,colorFormat)
+ if(samples)gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,color)
+ else gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,color,0)
+ const d=depth?rb(w,h,gl.DEPTH_COMPONENT24,samples):null
+ if(d)gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,d)
+ complete('color/depth target')
+ const actual=gl.getParameter(gl.SAMPLES);if(actual!==samples)throw Error('Framebuffer sample mismatch '+actual)
+ return {f,color,d,samples}
+}
+function drop(t){if(!t)return;gl.deleteFramebuffer(t.f);if(t.samples)gl.deleteRenderbuffer(t.color);else gl.deleteTexture(t.color);if(t.d)gl.deleteRenderbuffer(t.d)}
+function resize(){
+ const w=canvas.width,h=canvas.height
+ if(buffers&&buffers.w===w&&buffers.h===h)return
+ if(buffers){drop(buffers.ms);drop(buffers.resolve);drop(buffers.hdr)}
+ // HDR source is identical single-sample float+depth in both arms, not an
+ // attempt to change Travessia's current HDR history/depth encoding.
+ if(hdr&&!gl.getExtension('EXT_color_buffer_float'))throw Error('Native float HDR target unavailable')
+ buffers={w,h,ms:explicit?target(w,h,gl.RGBA8,4,true):null,resolve:explicit?target(w,h,gl.RGBA8,0,false):null,hdr:hdr?target(w,h,gl.RGBA16F,0,true):null}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);check('resize')
+}
+function drawGeometry(f,w,h){
+ gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.SCISSOR_TEST)
+ gl.viewport(0,0,w,h);gl.clearColor(0,0,0,alpha?0:1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+ gl.useProgram(geom);gl.bindVertexArray(vao);gl.uniform1i(gl.getUniformLocation(geom,'hdr'),Number(hdr))
+ gl.enable(gl.SCISSOR_TEST)
+ for(let i=0;i<2;i++){
+  const left=Math.floor(w*i/2),right=Math.floor(w*(i+1)/2),width=right-left;gl.viewport(left,0,width,h);gl.scissor(left,0,width,h)
+  const tint=(r,g,b,a)=>gl.uniform4f(gl.getUniformLocation(geom,'tint'),r,g,b,a)
+  gl.depthMask(true);gl.disable(gl.BLEND)
+  tint(.12,.45,hdr?3.4:.9,1);gl.drawArrays(gl.TRIANGLES,0,3)
+  tint(.58,.18,.09,1);gl.drawArrays(gl.TRIANGLES,6,3)
+  gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
+  gl.depthMask(false);tint(hdr?2.8:.9,.08,.3,.46);gl.drawArrays(gl.TRIANGLES,3,3)
+ }
+ gl.depthMask(true);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);check('geometry')
+}
+function fullscreen(tex,target,tone,w,h){
+ gl.bindFramebuffer(gl.FRAMEBUFFER,target);gl.viewport(0,0,w,h);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.BLEND)
+ gl.useProgram(full);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(gl.getUniformLocation(full,'sourceTex'),0);gl.uniform1i(gl.getUniformLocation(full,'tone'),Number(tone));gl.bindVertexArray(fullscreenVAO);gl.drawArrays(gl.TRIANGLES,0,3);gl.depthMask(true)
+}
+function draw(){
+ resize();const {w,h,ms,resolve,hdr:linear}=buffers,output=ms?.f??null,start=performance.now()
+ if(linear){drawGeometry(linear.f,w,h);fullscreen(linear.color,output,true,w,h)}else drawGeometry(output,w,h)
+ if(explicit){
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,ms.f);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,resolve.f)
+  const read=gl.getParameter(gl.READ_FRAMEBUFFER_BINDING),dest=gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING)
+  if(read!==ms.f||dest!==resolve.f||read===dest)throw Error('Explicit resolve aliases attachment')
+  gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST);check('explicit distinct resolve')
+  fullscreen(resolve.color,null,false,w,h)
+ }
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);check('present');gl.finish();const wallMs=performance.now()-start
+ // Readback happens after measured synchronized render, before compositor can
+ // discard buffer. Any GL flag is recorded, never treated as a green result.
+ const rgba=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,rgba);check('readPixels')
+ const partialAlpha=rgba.reduce((n,v,i)=>n+Number(i%4===3&&v>0&&v<255),0)
+ return {w,h,wallMs,partialAlpha,rgba:Array.from(rgba),errors:[...errors],explicitSamples:ms?.samples??null}
+}
+canvas.addEventListener('webglcontextlost',e=>events.push({event:'lost',status:e.statusMessage}))
+window.proof={info:ctxInfo,draw,errors,events,resize(w,h){canvas.width=w;canvas.height=h;canvas.style.width=w+'px';canvas.style.height=h+'px'},hidden(v){canvas.hidden=v},close(){if(buffers){drop(buffers.ms);drop(buffers.resolve);drop(buffers.hdr);buffers=null}gl.deleteBuffer(vbo);gl.deleteVertexArray(vao);gl.deleteVertexArray(fullscreenVAO);gl.deleteProgram(geom);gl.deleteProgram(full);check('dispose')}}
+</script>
