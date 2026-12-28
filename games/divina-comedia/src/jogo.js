@@ -108,6 +108,7 @@ export class Game {
     this.syncMotion()
   }
   disposeMotion() {
+    this.dizimoPilot?.dispose()
     this.character?.dispose()
     this.character = this.motionSolids = undefined
   }
@@ -1036,7 +1037,7 @@ export class Game {
           // cannot damage or recoil the target again in this filter.
           b.life = 0
           terminal=runtime.finish(frame,'consume',{reason:'actor',contact:true})
-          const physical = this.physicalBrasa && b.kind === 'fire' && b.from === this.p
+          const physical = (this.physicalBrasa || this.dizimoPilot?.acceptsImpact(victim)) && b.kind === 'fire' && b.from === this.p
           const rupture = b.kind === 'fire' && this.effects.combine('rupture', victim, this.time)
           if (rupture) {
             this.sparks(victim, 'ice', 34,undefined,undefined,Object.freeze({kind:'rupture',terminal}))
@@ -1092,6 +1093,7 @@ export class Game {
   ai(dt) {
     if (!this.character) this.createMotion()
     this.syncMotion()
+    this.dizimoPilot?.before()
     const agents = this.friends.concat(this.mobs)
     for (const a of agents) {
       a.startX = a.x
@@ -1099,13 +1101,17 @@ export class Game {
     }
     this.intentions(dt)
     for (const a of agents) {
-      if (a.hp <= 0) continue
+      if (a.hp <= 0) {
+        this.dizimoPilot?.step(a,0,0,dt)
+        continue
+      }
       const dx = a.x - a.startX, dz = a.z - a.startZ
       // A guide recalled across the map teleports, never sweeps through walls.
       const recall = a.kind === 'friend' && Math.hypot(dx,dz)>8
       if (!recall) { a.x = a.startX; a.z = a.startZ }
       else { a.y = a.vy = a.support = 0 }
-      this.character.step(a, dt, { dx: recall?0:dx, dz: recall?0:dz })
+      if(!this.dizimoPilot?.step(a,recall?0:dx,recall?0:dz,dt))
+        this.character.step(a, dt, { dx: recall?0:dx, dz: recall?0:dz })
       if(a.creatureVisualKey)a.postureDistance+=a.moving*dt
     }
     stepGuide(this)
@@ -1127,12 +1133,16 @@ export class Game {
         a.fall -= dt
         continue
       }
+      if(this.dizimoPilot?.dynamic(a)){
+        this.dizimoPilot.takePush(a)
+        continue
+      }
       a.duel?.tick(this, a, dt)
       const flow = this.field.drift(a, this.time, dt, this.climate.state.swell)
       a.x += flow.dx
       a.z += flow.dz
       const recoiling = a.push?.impact === true
-      if (a.push) shove(this, a, dt)
+      if (a.push && !this.dizimoPilot?.takePush(a)) shove(this, a, dt)
       // During the opt-in physical impact the contact owns displacement.
       // AI timers still advance; do not let a fresh walking intent cancel
       // the short visible recoil before Rapier resolves its capsule sweep.

@@ -342,5 +342,5 @@ export function outfit(a, parent, m, id, robe, trim, region) {
     run(dt,talk,viewmodel)
   }
   animate.reset=run.reset
-  return {createViewmodel:()=>viewmodel??=rig.viewmodel(),run:animate,head,back,bones,hands,animateFace:features?.animate}
+  return {createViewmodel:()=>viewmodel??=rig.viewmodel(),run:animate,head,back,bones,hands,animateFace:features?.animate,rig,source}
 }
