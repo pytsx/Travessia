@@ -14,8 +14,13 @@ export function wetFinish(...materials) {
     last = wet
     for (const { m, color, shine, spec } of finishes) {
       m.color.copy(color).multiplyScalar(1 - 0.23 * wet)
-      m.specular.copy(spec).multiplyScalar(1 + wet * 1.8)
-      m.shininess = shine + wet * 44
+      if(m.userData.terrainWet){
+        m.userData.terrainWet.value=wet
+        m.specular.copy(spec).multiplyScalar(1+wet*.45)
+      }else{
+        m.specular.copy(spec).multiplyScalar(1 + wet * 1.8)
+        m.shininess = shine + wet * 44
+      }
     }
   }
 }
