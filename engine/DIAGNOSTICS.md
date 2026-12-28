@@ -136,3 +136,47 @@ the export-induced work is not included in that snapshot.
 ## GPU phase probe evidence
 
 `node --test tests/gpu-pass-profiler.test.mjs tests/diagnostics.test.mjs tests/post.test.mjs tests/reflection.test.mjs` verifies query ownership, absent/skipped/disjoint stages, one live query, exact rendering plan and unchanged whole-frame receipts. `node tools/gpu-pass-profiler-browser.mjs` exercises actual WebGL2 asynchronous queries with exact matching RGBA. `node tools/build.mjs --test divina-comedia && node games/divina-comedia/tests/gpu-passes-browser.mjs` opens native offline Vendaval, uses actual F9 and verifies every HDR phase receipt plus whole-frame compatibility. The local SwiftShader proof obtained 12 whole-frame receipts and at least one valid actual receipt for each of eight phases (one reflection capture skipped), with zero GL or JS errors. A same-state frozen render comparison was exact; its chosen frame happened to have a pending query, while the separate small WebGL proof exercised active timer scopes. These are attribution checks, not representative hardware performance measurements or a causal diagnosis of a player's run.
+
+## Optional native draw-category receipts
+
+Use `?fps=1&gpuPasses=1&drawCategories=1` for a diagnostic run, then F9.
+The extra flag is independent of the rotating GPU elapsed query. The ordinary
+renderer (including F9 without this explicit flag) has no draw hook, scene
+scan, extra pass, or category aggregation.
+
+At most one actual `renderWorld` frame every two seconds is sampled. A
+temporary native Three `renderBufferDirect` wrapper is restored in
+`finally`, including on errors or nested capture. The existing renderer's
+own call/triangle/point/line counters determine which submissions actually
+draw; empty draw ranges are not counted as successful submissions. The
+same world, reflected camera, shadow preparation and actual 1P overlay
+camera are used. An absent or skipped reflection can have scope calls but
+zero actual draw calls; this does not mean zero GPU milliseconds.
+
+F9 remains schema version 2/revision 4. The opt-in **drawSubmissions** field
+and corresponding render-group summary contain only bounded numerical
+counts of native primitive/material/alpha/resource categories. Known
+native water/sky flags and mapped-plane flags are descriptive resource
+classification, not game/entity names. No object/material/asset IDs,
+positions, URLs or names are exported. `instanceCopies` counts submitted
+multiplicity for known instanced draws; unknown multi-draw multiplicity
+is explicitly counted. `uniqueObjects` sums per sampled phase (not unique
+across frames); `repeatTuples` is a cue for inspection, not proof of wasted
+draws (e.g. transparent double-side passes are intentional). The aggregate
+has a maximum of 64 category buckets per phase, including overflow;
+one sample stops recording after 4096 direct submissions and is marked
+truncated rather than forcing an extra render. Unsupported/partial samples
+are labelled; raw samples are not retained in stall records.
+
+These are **submission receipts**, not category GPU timing, VRAM, visible
+pixel count or a performance improvement. Pair the existing per-stage
+elapsed queries with the draw-category counts and a controlled same-scene
+A/B before changing any production quality or rendering strategy.
+
+`node --test tests/render-submissions.test.mjs tests/diagnostics.test.mjs
+tests/gpu-pass-profiler.test.mjs tests/reflection.test.mjs tests/post.test.mjs`
+checks counters, zero-draw case, scope restoration, reentrancy, privacy,
+bounded cadence and unchanged existing rendering plans. After building both
+test HTMLs, `node tools/draw-submissions-browser.mjs` checks the two actual
+offline native consumers, F9 category receipts and a synchronous
+nonblank same-state sampled/unwrapped raster comparison.

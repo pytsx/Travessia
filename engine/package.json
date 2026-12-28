@@ -3,6 +3,7 @@
   "version": "1.9.0",
   "exports": {
     ".": "./src/index.js",
+    "./session-menu": "./src/session-menu.js",
     "./presentation-controls": "./src/presentation-controls.js",
     "./hud-bindings": "./src/hud-bindings.js",
     "./hand-stage": "./src/hand-stage.js",
@@ -27,6 +28,7 @@
     "./scene": "./src/scene.js",
     "./character-controller": "./src/character-controller.js",
     "./articulated-body": "./src/articulation/public.js",
+    "./pose-clock": "./src/pose-clock.js",
     "./navigation": "./src/navigation.js",
     "./rigid-bodies": "./src/rigid-bodies.js",
     "./spell-hands": "./src/spell-hands.js",

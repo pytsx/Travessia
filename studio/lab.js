@@ -1,3 +1,6 @@
+import {mountSceneCollectionPanel} from './scene-collection-panel.js'
+import {sceneCollectionRegistry} from './scene-collection-registry.js'
+import {preflightStudioCollectionLink} from './scene-collection-preflight.js'
 import { mountSegmentPanel } from './segment-panel.js'
 import {stormSession} from './authoring/storm.js'
 import {observers} from './authoring/behavior.js'
@@ -38,11 +41,11 @@ const limit = 12 * 1024 * 1024
 const dt = 1 / 60
 const transforms = ['x', 'y', 'z', 'yaw', 'scale', 'solid', 'dynamic']
 
-function downloadWorld(parts, type, extension) {
+function downloadWorld(parts, type, extension, name='mundo-studio') {
   const url = URL.createObjectURL(new Blob(parts, { type }))
   const link = document.createElement('a')
   link.href = url
-  link.download = 'mundo-studio.' + extension
+  link.download = name + '.' + extension
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
@@ -116,6 +119,14 @@ export async function laboratory(published) {
     preview:items=>view.previewBoundaryGates(items),clear:()=>view.clearBoundaryGates()
   })
   const segmentPanel=mountSegmentPanel($('segment-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
+  const collections=sceneCollectionRegistry()
+  const collectionPanel=mountSceneCollectionPanel($('collection-mount'),{
+    read:()=>collections.document,revision:()=>collections.revision,commit:document=>collections.commit(document),currentWorld:()=>edits.document,
+    canEdit:()=>published==null&&editAllowed(),canUndo:()=>collections.canUndo,canRedo:()=>collections.canRedo,
+    undo:()=>collections.undo(),redo:()=>collections.redo(),preflight:preflightStudioCollectionLink,
+    saveJson:json=>downloadWorld([json],'application/json','json','colecao-studio'),
+    openWorld:async world=>{if(!editAllowed())throw Error('Pause antes de abrir a cena.');setBusy(true);try{await loadWorld(JSON.stringify(world));status('Cena da coleção aberta no editor.')}finally{setBusy(false)}}
+  })
   const spawnPanel=mountPlayerSpawnPanel($('player-spawn-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
   globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',playProfilePanel.syncHardware)
   const audio=studioAudioHost({
@@ -309,7 +320,7 @@ export async function laboratory(published) {
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
-    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();boundaryPanel.sync();segmentPanel.sync();spawnPanel.sync();hudPanel.sync();publishWorkspace()
+    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();boundaryPanel.sync();segmentPanel.sync();collectionPanel.sync();spawnPanel.sync();hudPanel.sync();publishWorkspace()
   }
   // Every async operation enters the same edit interlock before its first
   // await. Cancel a live preview, hide the gizmo and restore it only when the
