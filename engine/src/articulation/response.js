@@ -49,7 +49,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
   let direction=0,lateral=0,stage='balance',held=0,progress=0,face=1
   const support=new Set()
   function impact(impulse){
-    age=shock=recruit=bend=held=progress=tuck=stand=0
+    age=shock=recruit=bend=held=progress=tuck=stand=loadToe=0
     face=1
     touch=land=-1
     stage='balance'
@@ -58,12 +58,28 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     lateral=v.dot(side)/Math.max(.01,v.length())
     loss=false
   }
+  let riseSide=side,riseForward=forward
   function begin(prone){
-    tuck=0
+    loadToe=tuck=0
     stage='brace'
     held=progress=fold=stand=travel=recoil=0
     stageTime=0
     face=V().copy(forward).applyQuaternion(basis.clone().invert()).applyQuaternion(prone).y<0?1:-1
+    riseSide=side
+    riseForward=forward
+    // Supine recovery after an oblique fall. If the initial heading
+    // would exhaust both knee cones, use the pelvis' resting transverse
+    // axis for the press. Leave one cone of rotation toward the host.
+    if(face<0){
+      const horizontal=side.clone().applyQuaternion(basis.clone().invert()).applyQuaternion(prone).setY(0).normalize()
+      const angle=side.angleTo(horizontal)
+      const cone=r.supports.reduce((sum,p)=>sum+p.plane,0)
+      if(horizontal.lengthSq()>.99&&angle>cone){
+        horizontal.applyAxisAngle(V().set(0,1,0),Math.sign(horizontal.dot(forward))*cone*.5)
+        riseSide=horizontal
+        riseForward=V().crossVectors(horizontal,V().set(0,1,0))
+      }
+    }
   }
   function update(f,current,height){
     assistNm=0
@@ -105,7 +121,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     shock=land<0?0:smooth((age-land)/.6)
     stage=current==='resting'?'rest':land>=0?'settle':touch>=0?'yield':'protect'
   }
-  let tuck=0,travel=0,fold=0,recoil=0,stand=0,stageTime=0
+  let loadToe=0,tuck=0,travel=0,fold=0,recoil=0,stand=0,stageTime=0
   function transition(next){stage=next;stageTime=0}
   function rise(f,height){
     held+=dt
@@ -117,16 +133,21 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     const feet=groups.sole.filter(p=>p.loaded).length
     const low=support.has('root')||support.has('hip')||support.has('knee')
     const upper=support.has('head')||support.has('trunk')
-    // Rear edge of the actual loaded base. As in the host's capture
+    // Edge of the actual loaded base. As in the host's capture
     // margin, project velocity over one inverted-pendulum time constant.
     // A temporary loss of hip contact is not yet permission to extend.
-    const trailAtLoad=face<0&&feet?f.base.pressure.clone().sub(f.center)
-      .addScaledVector(f.velocity,-Math.sqrt(Math.max(0,f.center.y-f.base.pressure.y)/gravity)).dot(forward):0
+    const trailAtLoad=feet?f.base.pressure.clone().sub(f.center)
+      .addScaledVector(f.velocity,-Math.sqrt(Math.max(0,f.center.y-f.base.pressure.y)/gravity)).dot(riseForward):0
     // Still seated after two transfer intervals? Shorten the lever,
     // tuck the heels under the knees and free the hip to pitch over them.
     // Nothing resets the recovery clock or supplies translational force.
-    if(stage==='transfer'&&stageTime>1.4&&trailAtLoad>reach){
+    if(face<0&&stage==='transfer'&&stageTime>1.4&&trailAtLoad>reach){
       tuck=Math.min(1,tuck+dt/.48)
+    }
+    // In prone recovery from a straighter stance the body can instead
+    // outrun the toes. Flex hip and ankle to draw the base underneath it.
+    if(stage==='transfer'&&face>0&&stageTime>=.69&&feet&&trailAtLoad < -reach){
+      loadToe=Math.min(1,loadToe+dt/.38)
     }
     if(stage==='brace'&&held>=(face<0 ? .32:.15)&&(hands||(!upper&&low)))transition('press')
     if(stage==='press'){
@@ -142,7 +163,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       travel=1
       fold=Math.max(fold,smooth((stageTime+.52)/.78))
       recoil=smooth(stageTime/.65)
-      if(trailAtLoad<reach&&stageTime>=.69&&feet===2&&!low&&f.tilt<1.05&&f.velocity.length()<.8*scale)transition('extend')
+      if(trailAtLoad*face>-reach&&stageTime>=.69&&feet===2&&!low&&f.tilt<1.05&&f.velocity.length()<.8*scale)transition('extend')
     }
     if(stage==='extend'){
       recoil=1
@@ -154,11 +175,11 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     // A seated subject must bring the mass over the feet before
     // straightening. Bias forward only while the capture point trails.
     const trail=face<0&&feet?f.base.pressure.clone().sub(f.center)
-      .addScaledVector(f.velocity,-.22).dot(forward):0
+      .addScaledVector(f.velocity,-.22).dot(riseForward):0
     const lean=Math.atan2(clamp(trail,0,.35*height),height)
     const pitch=(face===1?mix(1.03,.69,fold):mix(-.38,.69+lean,fold))*(1-smooth(stand))
     const facing=side.clone().applyQuaternion(basis.clone().invert()).applyQuaternion(root.body.rotation()).setY(0).normalize()
-    const aim=normal.clone().applyAxisAngle(side,pitch)
+    const aim=normal.clone().applyAxisAngle(riseSide,pitch)
     if(stand>0&&feet){
       const center=V()
       for(const p of groups.sole)if(p.loaded)center.add(p.body.translation())
@@ -172,7 +193,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     const diff=V().crossVectors(cur,aim)
     const ang=V().copy(root.body.angvel()).lerp(chest.body.angvel(),.35).projectOnPlane(cur)
     // Resist axial spin while the subject has a real contact lever.
-    const yaw=V().crossVectors(facing,side).y
+    const yaw=V().crossVectors(facing,riseSide).y
     ang.y=root.body.angvel().y
     diff.y=yaw*.32
     const budget=active.reduce((sum,p)=>sum+p.parent.s.joint.torque,0)
@@ -209,8 +230,11 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       const nominal={hip:-.75,knee:1.25,sole:-.44}[p.role]
       if(nominal!=null)goal=(goal+p.rest)*(p.s.joint.gather/nominal)-p.rest
     }
+    if(loadToe>0&&(p.role==='hip'||p.role==='sole'))goal=mix(goal,p.s.joint.min,smooth(loadToe))
     if(tuck>0){
-      const weight=smooth(tuck)
+      // Release the deeper fold in the first third of extension.
+      // Holding it into late stance pushes the mass beyond the toes.
+      const weight=smooth(tuck)*(1-smooth(stand*3))
       if(p.role==='knee')goal=mix(goal,p.s.joint.max-p.rest,weight)
       if(p.role==='hip')goal+=.38*weight
       if(p.role==='sole')goal=mix(goal,p.s.joint.min,weight)
@@ -277,5 +301,5 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     return effort
   }
   return {impact,begin,update,drive,get committed(){return loss},get settled(){return land>=0&&age-land>.55},
-    get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,tuck,stand,load:[...support]})}
+    get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,tuck,stand,loadToe,load:[...support]})}
 }
