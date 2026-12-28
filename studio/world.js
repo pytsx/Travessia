@@ -10,6 +10,7 @@ import {validatePlayProfile} from './play-profile.js'
 import {validateStudioHud} from './hud-profile.js'
 import {studioAudioBindings,validateStudioAudioBindings} from './audio-panel.js'
 import {validateStudioOperations} from './operations-authoring.js'
+import {createOperationAssetResolver,canActivateCheckpoint,requireOperationModelBindings} from './operation-model-capabilities.js'
 import { validateNavigationProbe } from './navigation.js'
 import { studioActorOutfits } from './wardrobe-catalog.js'
 import { combatEffects, defineGame, generateWorld, shallowBasin } from '@travessia/engine'
@@ -191,6 +192,8 @@ export function makeWorld(doc) {
 // A new Play/reset simulation copies authored transforms into one Rapier
 // world. No simulation writes back to the document, including impulses.
 export function simulate(doc, { field, foundations, river }, assets) {
+  const operationAssets=createOperationAssetResolver(id=>assets?.get(id))
+  requireOperationModelBindings(doc,operationAssets)
   const structure=constructionPlan(doc,worldExtent(doc))
   const staticParts=structure?.colliders.map(c=>({...c,r:Math.hypot(c.halfX,c.halfZ),walkable:true,yaw:0}))??[]
   const sectorDynamic=isSectorWorld(doc)&&doc.entities.some(e=>e.kind==='ball'||e.dynamic===true)
@@ -411,8 +414,8 @@ export function simulate(doc, { field, foundations, river }, assets) {
       const canActivate=id=>{
         live()
         const item=bodies.get(id)
-        return !closed&&!!item&&!item.dynamic&&item.entity.solid&&
-          ['block','target'].includes(item.entity.kind)&&!activated.has(id)
+        return !closed&&!!item&&!item.dynamic&&active(item)&&
+          canActivateCheckpoint(item.entity,operationAssets)&&!activated.has(id)
       }
       return Object.freeze({
         canActivate,
