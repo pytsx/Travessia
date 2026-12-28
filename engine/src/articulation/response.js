@@ -35,6 +35,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     }
   }
   for(const p of parts)if(!p.role)role(p,'head')
+  const reach=Math.min(...groups.sole.map(p=>p.pad.halfLength??p.pad.radius))*scale
   // Nominal K and D at engagement (N m/rad, N m s/rad). Authored
   // joint gains and demand budgets are hard ceilings on these requests.
   const phase={hip:[640,48],knee:[460,34],sole:[160,12],trunk:[620,48],head:[95,7],
@@ -48,7 +49,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
   let direction=0,lateral=0,stage='balance',held=0,progress=0,face=1
   const support=new Set()
   function impact(impulse){
-    age=shock=recruit=bend=held=progress=0
+    age=shock=recruit=bend=held=progress=tuck=stand=0
     face=1
     touch=land=-1
     stage='balance'
@@ -58,6 +59,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     loss=false
   }
   function begin(prone){
+    tuck=0
     stage='brace'
     held=progress=fold=stand=travel=recoil=0
     stageTime=0
@@ -103,7 +105,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     shock=land<0?0:smooth((age-land)/.6)
     stage=current==='resting'?'rest':land>=0?'settle':touch>=0?'yield':'protect'
   }
-  let travel=0,fold=0,recoil=0,stand=0,stageTime=0
+  let tuck=0,travel=0,fold=0,recoil=0,stand=0,stageTime=0
   function transition(next){stage=next;stageTime=0}
   function rise(f,height){
     held+=dt
@@ -115,6 +117,17 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     const feet=groups.sole.filter(p=>p.loaded).length
     const low=support.has('root')||support.has('hip')||support.has('knee')
     const upper=support.has('head')||support.has('trunk')
+    // Rear edge of the actual loaded base. As in the host's capture
+    // margin, project velocity over one inverted-pendulum time constant.
+    // A temporary loss of hip contact is not yet permission to extend.
+    const trailAtLoad=face<0&&feet?f.base.pressure.clone().sub(f.center)
+      .addScaledVector(f.velocity,-Math.sqrt(Math.max(0,f.center.y-f.base.pressure.y)/gravity)).dot(forward):0
+    // Still seated after two transfer intervals? Shorten the lever,
+    // tuck the heels under the knees and free the hip to pitch over them.
+    // Nothing resets the recovery clock or supplies translational force.
+    if(stage==='transfer'&&stageTime>1.4&&trailAtLoad>reach){
+      tuck=Math.min(1,tuck+dt/.48)
+    }
     if(stage==='brace'&&held>=(face<0 ? .32:.15)&&(hands||(!upper&&low)))transition('press')
     if(stage==='press'){
       travel=smooth(stageTime/.66)
@@ -129,7 +142,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       travel=1
       fold=Math.max(fold,smooth((stageTime+.52)/.78))
       recoil=smooth(stageTime/.65)
-      if(stageTime>=.69&&feet===2&&!low&&f.tilt<1.05&&f.velocity.length()<.8*scale)transition('extend')
+      if(trailAtLoad<reach&&stageTime>=.69&&feet===2&&!low&&f.tilt<1.05&&f.velocity.length()<.8*scale)transition('extend')
     }
     if(stage==='extend'){
       recoil=1
@@ -196,6 +209,12 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       const nominal={hip:-.75,knee:1.25,sole:-.44}[p.role]
       if(nominal!=null)goal=(goal+p.rest)*(p.s.joint.gather/nominal)-p.rest
     }
+    if(tuck>0){
+      const weight=smooth(tuck)
+      if(p.role==='knee')goal=mix(goal,p.s.joint.max-p.rest,weight)
+      if(p.role==='hip')goal+=.38*weight
+      if(p.role==='sole')goal=mix(goal,p.s.joint.min,weight)
+    }
     goal=mix(m.start,mix(goal,0,smooth(stand)),progress)
     return [goal,gain*(.08+.92*progress)]
   }
@@ -258,5 +277,5 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     return effort
   }
   return {impact,begin,update,drive,get committed(){return loss},get settled(){return land>=0&&age-land>.55},
-    get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,load:[...support]})}
+    get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,tuck,stand,load:[...support]})}
 }

@@ -243,3 +243,62 @@ test('a small cross impulse during a stride changes velocity without creating a 
     assert.equal(f.sim.physics.articulatedCount,0)
   }finally{f.close()}
 })
+
+test('supine transfer waits for capture over the loaded heels, without changing the recovery budget',()=>{
+  for(const terrain of ['flat','slope'])for(const angle of [0,180])for(const forces of [[100,35],[172.75,107.96875]]){
+    const commands=forces.map((force,i)=>({tick:i?140:40,angle,force,move:0,turn:0}))
+    const f=fixture({action:'free',terrain},null,commands)
+    try{
+      let last,entry,stable=0,transfer,peak=0
+      for(let i=0;i<1000;i++){
+        f.advance()
+        const v=f.model.frame,stage=v.control?.stage
+        assert.equal(f.model.state.impacts,Number(i>=40)+Number(i>=140))
+        assert.equal(f.sim.physics.articulatedCount,f.model.dynamic?15:0)
+        if(v.state==='rising'){
+          entry??=i
+          if(stage==='extend')peak=Math.max(peak,v.control.assistNm)
+          if(stage==='extend'&&!transfer){
+            transfer=i
+            assert.equal(new Set(last.contacts.filter(c=>c.pad&&c.signed<=.002).map(c=>c.id)).size,2)
+            if(angle===180){
+              const t=Math.sqrt(Math.max(0,last.center.y-last.base.pressure.y)/9.81)
+              assert.ok(last.base.pressure.z-last.center.z-last.velocity.z*t<=f.spec.articulation.supports[0].halfLength)
+            }
+          }
+        }
+        if(v.state==='controlled'){
+          assert.ok(v.tilt<.18&&v.margin>=-.02&&v.velocity.length()<.16&&v.spin<2.5)
+          stable++
+        }
+        if(f.model.state.returns)break
+        last=v
+      }
+      assert.equal(f.spec.articulation.recovery.seconds,8)
+      assert.ok(transfer>entry&&f.sim.ticks-entry<=8*60+1)
+      assert.ok(peak>0&&peak<235)
+      assert.equal(stable,1)
+      assert.equal(f.model.state.returns,1)
+      assert.equal(f.model.state.owner,'kcc')
+    }finally{f.close()}
+  }
+})
+
+test('stalled seated transfer can gather the heels again within the original lease',()=>{
+  for(const forces of [[100,35],[172.75,107.96875]]){
+    const commands=forces.map((force,i)=>({tick:i?11:1,angle:180,force,move:0,turn:0}))
+    const f=fixture({action:'free'},null,commands)
+    try{
+      let folded=false,start
+      for(let i=0;i<680&&!f.model.state.returns;i++){
+        f.advance()
+        const v=f.model.frame
+        if(v.state==='rising')start??=i
+        if(v.control?.tuck>0&&v.control.stage==='transfer')folded=true
+      }
+      assert.ok(folded&&f.sim.ticks-start<=8*60+1)
+      assert.equal(f.model.state.returns,1)
+      assert.equal(f.model.state.impacts,2)
+    }finally{f.close()}
+  }
+})
