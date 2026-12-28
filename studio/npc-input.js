@@ -1,17 +1,19 @@
-import { commandLimit } from './body-npc.js'
+import { commandLimit,impactSites,walkSpeed } from './body-npc.js'
 
 // A live take edits only the unplayed suffix. At most one accepted edge
 // per tick. A key-up on the same tick must not erase a pending push.
-export function recordCommand(commands,tick,move,turn,push){
+export function recordCommand(commands,tick,move,turn,push,speed){
   const at=commands.findIndex(c=>c.tick>=tick)
   const next=commands.slice(0,at<0?commands.length:at)
   const pending=commands[at]
   if(pending?.tick===tick&&pending.force){
     if(push)throw Error('Um impulso por passo')
-    push={force:pending.force,angle:pending.angle}
+    push={force:pending.force,angle:pending.angle,...(pending.site?{site:pending.site}:{})}
   }
   if(next.length>=commandLimit-Number(!!(move||turn)))throw Error('Limite da tomada · volte ao início')
-  next.push({tick,move,turn,...push})
+  const prior=next.findLast(c=>c.speed!=null)?.speed??walkSpeed
+  const pace=speed??(pending?.tick===tick?pending.speed:undefined)
+  next.push({tick,move,turn,...(pace!=null&&pace!==prior?{speed:pace}:{}),...push})
   return next
 }
 
@@ -35,6 +37,8 @@ export function npcInput(parent,clock,{ticks,save,active}){
   </style>
   <button data-hold="front" title="Avançar">W ↑</button><button data-hold="back" title="Recuar">S ↓</button>
   <button data-hold="left" title="Virar à esquerda">A ↶</button><button data-hold="right" title="Virar à direita">D ↷</button>
+  <label>Ritmo <input id="npc-speed" type="range" min="0.55" max="1.55" step="0.01"><output></output></label>
+  <label>Alvo <select id="npc-site">${Object.entries(impactSites).map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('')}</select></label>
   <button id="npc-push" title="Aplicar agora · Espaço">Impulso</button>
   <button id="npc-surprise" title="Sortear força e ângulo agora e gravar os valores">Surpresa</button>
   <label>Força <input id="npc-force" type="range" min="1" max="180"><output></output></label>
@@ -43,12 +47,15 @@ export function npcInput(parent,clock,{ticks,save,active}){
   parent.append(box)
   const get=id=>box.querySelector('#npc-'+id)
   const holds=[...box.querySelectorAll('[data-hold]')]
+  const speed=get('speed'),site=get('site')
   const force=get('force'),angle=get('angle'),take=get('take')
   const value=()=>{
+    speed.nextElementSibling.value=Number(speed.value).toFixed(2).replace('.',',')+' m/s'
     force.nextElementSibling.value=force.value+' N·s'
     angle.nextElementSibling.value=angle.value+'°'
   }
-  force.oninput=angle.oninput=value
+  force.oninput=angle.oninput=speed.oninput=value
+  speed.onchange=()=>{if(down.size)write(undefined,false)}
   let spec,message='',cursor=0
   const down=new Set()
   function paint(keys=down){
@@ -63,7 +70,8 @@ export function npcInput(parent,clock,{ticks,save,active}){
         if(!start)return
         clock.seek(0)
       }
-      const next=recordCommand(spec.commands,ticks(),move,turn,push)
+      if(push&&site.value!=='pelvis')push.site=site.value
+      const next=recordCommand(spec.commands,Math.max(1,ticks()),move,turn,push,+speed.value)
       save?.(next)
       spec.commands.splice(0,spec.commands.length,...next)
       message=''
@@ -121,6 +129,8 @@ export function npcInput(parent,clock,{ticks,save,active}){
       cursor=0
       if(box.hidden)return
       const last=spec.commands.findLast(c=>c.force)
+      speed.value=spec.commands.findLast(c=>c.speed!=null)?.speed??walkSpeed
+      site.value=last?.site??'pelvis'
       force.value=last?.force??(spec.npc.strength||1)
       angle.value=last?.angle??({forward:0,back:180,left:90,right:-90})[spec.npc.direction]
       value()
@@ -135,7 +145,7 @@ export function npcInput(parent,clock,{ticks,save,active}){
         paint(new Set([held?.move>0?'front':held?.move<0?'back':'',held?.turn>0?'left':held?.turn<0?'right':'']))
       }
       const push=spec.commands.findLast(c=>c.tick<t&&c.force)
-      const info=push?' · '+push.force+' N·s / '+push.angle+'°'+(reasons[frame?.event]?' · '+reasons[frame.event]:''):''
+      const info=push?' · '+impactSites[push.site??'pelvis']+' · '+push.force+' N·s / '+push.angle+'°'+(reasons[frame?.event]?' · '+reasons[frame.event]:''):''
       take.textContent=message||('Passo '+t+' · '+spec.commands.length+' comandos'+info)
     },
   }

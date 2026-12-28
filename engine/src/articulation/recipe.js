@@ -87,6 +87,7 @@ export function validateBodyDefinition(recipe,rig) {
       (!rig||(rig.bones[b].parent===rig.bones[a] && rig.bones[c].parent===rig.bones[b])) &&
       unit(s.pole) && unit(s.normal) && vector(s.point) && valid(s.radius,.003,.5) &&
       (s.halfLength===undefined || valid(s.halfLength,.003,.5)) &&
+      (s.heel===undefined || Array.isArray(s.heel)&&s.heel.length===5&&s.heel.every(v=>valid(v,0,.5))) &&
       (s.rocker===undefined || Array.isArray(s.rocker)&&s.rocker.length===13&&s.rocker.every(v=>valid(v,0,.5))) &&
       valid(s.plane,0,1.4) && valid(s.reach,.01,2) && valid(s.minBend,.005,2) &&
       valid(s.maxBend,s.minBend,3.1),'supports['+i+']')

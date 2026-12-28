@@ -43,7 +43,8 @@ export class Gait {
     const length = this.length
     const airborne = body.grounded === false || (body.grounded == null && body.y > 0.01)
     const step = reset || airborne ? 0 : distance
-    if (step) this.phase = (this.phase + 1 + step / (this.matchedLength || length)) % 1
+    if (Number.isFinite(body.plantPhase) && !airborne) this.phase = body.plantPhase
+    else if (step) this.phase = (this.phase + 1 + step / (this.matchedLength || length)) % 1
     const accel = dt > 0 ? (this.speed - old) / dt : 0
     const angular = reset || !dt ? 0 : turn(this.heading, heading) / dt
     // Release the idle anchors progressively when turning in place so
@@ -151,6 +152,7 @@ export function limbSolver() {
         const longitudinal = pole.dot(front)
         pole.addScaledVector(front, -longitudinal)
           .clampLength(0, longitudinal * Math.tan(jointState.plane))
+          .multiplyScalar(jointState.poleWeight??1)
           .addScaledVector(front, longitudinal)
       }
     }
