@@ -21,8 +21,8 @@ function run({name,terrain,ticks,commands,slopeDegrees}){
   doc.commands=commands
   const spec=compileNpc(doc)
   const observer=createArticulatedContacts({rig,mesh})
-  function overlap(){
-    return Math.max(0,...observer.measure().contacts.filter(c=>[c.a,c.b].every(id=>/^(thigh|calf)_/.test(id))).map(c=>mm(c.depth)))
+  function overlap(contacts=observer.measure().contacts){
+    return Math.max(0,...contacts.filter(c=>[c.a,c.b].every(id=>/^(thigh|calf)_/.test(id))).map(c=>mm(c.depth)))
   }
   let raw
   const sim=previewHost(spec,{slopeDegrees})
@@ -38,6 +38,7 @@ function run({name,terrain,ticks,commands,slopeDegrees}){
   }
   const at=index=>mesh.getVertexPosition(index,v).applyMatrix4(mesh.matrixWorld)
   const last={},slip=[]
+  let missedHandoff=0,afterReturn=0,crossed=0
   let misses=0,loadedError=0,low=Infinity,high=-Infinity,plane=0,peak=0,both=0,phase=0,opposed=0
   const records=[]
   const up=new Vector3(0,1,0)
@@ -52,16 +53,27 @@ function run({name,terrain,ticks,commands,slopeDegrees}){
       rig.skeleton.update()
       const f=model.frame,owner=model.state.owner
       const load=f.contacts.filter(c=>c.planted??c.signed<=.002)
+      const pairs=observer.measure().contacts
+      const reactions=f.reactions?.filter(p=>load.some(c=>c.id===p.id))
+      const arms=reactions?.filter(c=>/^(hand|lowerarm)_/.test(c.id))
       const row={tick,owner,state:f.state??f.mode,stage:f.control?.stage,
         com:f.center.toArray().map(mm),velocity:f.velocity?.toArray().map(round),
         margin:f.margin===null?null:mm(f.margin??f.base.margin),
-        support:load.map(c=>[c.id,...c.point.toArray().map(mm)]),legs:overlap(),
+        support:load.map(c=>[c.id,...c.point.toArray().map(mm)]),legs:overlap(pairs),
+        other:Math.max(0,...pairs.filter(c=>![c.a,c.b].every(id=>/^(thigh|calf)_/.test(id))).map(c=>mm(c.depth))),
+        reactions,armN:arms&&round(arms.reduce((s,c)=>s+c.ns/dt,0)),deepest:f.deepest,
+        control:f.control,
         assistNm:round(f.control?.assistNm??0),depth:mm(f.penetration??0),events:model.state.impacts,
         drives:f.joints?.map(j=>[j.id,round(j.stiffness),round(j.damping),round(j.effort)])}
       records.push(row)
       if(owner!=='kcc'){last.foot_l=last.foot_r=null;continue}
       peak=Math.max(peak,raw)
-      if(!load.length)misses++
+      if(!load.length){
+        misses++
+        if(f.mode==='handoff')missedHandoff++
+        else if(model.state.returns)afterReturn++
+      }
+      if(model.state.returns&&f.mode!=='handoff'&&row.legs>.01)crossed++
       if(load.length===2)both++
       if(name==='straight'&&tick>=60&&tick<215&&Math.abs(lead('foot'))>.2){
         phase++
@@ -107,10 +119,18 @@ function run({name,terrain,ticks,commands,slopeDegrees}){
       }
       return {ticks:n,legPeakMm:peak,inside,longestTicks:consecutive}
     }
+    const rising=records.filter(r=>r.state==='rising')
+    const loaded=rising.filter(r=>r.armN>10)
+    const transferred=loaded.filter(r=>r.stage==='transfer')
+    const other=records.filter(r=>r.owner==='rapier'&&r.other>.01)
     slip.sort((a,b)=>a-b)
     const pct=q=>slip[Math.ceil(q*slip.length)-1]
     return {name,terrain,slopeDegrees,commands,kcc:stats('kcc'),rapier:stats('rapier'),maxRawLegMm:peak,
-      misses,both,loadedError,skinRangeMm:[mm(low),mm(high)],maxPole:round(plane),
+      upperOverlap:{maxMm:Math.max(0,...other.map(r=>r.other)),ticks:other.length},
+      rise:{ticks:rising.length,armTicks:loaded.length,transferTicks:transferred.length,
+        armNs:rising.every(r=>r.armN!=null)?round(rising.reduce((s,r)=>s+r.armN*dt,0)):null,
+        peakAssistNm:Math.max(0,...rising.map(r=>r.assistNm))},
+      misses,missedHandoff,afterReturn,crossed,both,loadedError,skinRangeMm:[mm(low),mm(high)],maxPole:round(plane),
       slip:{n:slip.length,p95:pct(.95),p99:pct(.99),max:pct(1)},phase,opposed,
       peakContact:Math.max(...records.map(r=>r.depth)),events:model.state.impacts,returns:model.state.returns,
       returnTick:records.find((r,i)=>r.owner==='kcc'&&records[i-1]?.owner==='rapier')?.tick}
@@ -162,11 +182,32 @@ if(!process.argv.includes('--base')){
   take('shoulder','flat',[[22,0,0,8,0,'shoulder_r'],[49,1],[103,1,0,12,-76,'shoulder_l'],[172]],260)
   take('cascade','flat',[[40,0,0,95,0],[68,0,0,22,64,'shoulder_r'],[78,0,0,18,-54,'shoulder_l']],900)
 }
+if(process.argv.includes('--support')){
+  for(const terrain of ['flat','slope'])for(const angle of [180,150,-150]){
+    take('stride-'+terrain+'-'+angle,terrain,[[1,1,0,null,null,null,1.55],[40,0,0,110.56,angle]],1000)
+    cases.at(-1).slopeDegrees=19.615133305549055
+  }
+  for(const [stop,angle,force] of [[0,0,100],[0,0,145],[52,180,100],[95,180,100],
+    [132,180,100],[140,0,100],[92,0,100],[88,90,100]]){
+    const walk=stop?[[10,1],[stop]]:[]
+    take(['ledge',stop,angle,force].join('-'),'steps',[...walk,[stop+45,0,0,force,angle]],1000)
+  }
+}
 const reports=cases.map(run)
 if(!process.argv.includes('--base')){
   for(const m of reports){
     assert.equal(m.events,m.commands.filter(c=>c.force).length,m.name)
     if(m.commands.filter(c=>c.force).length>=2&&m.name!=='shoulder')assert.equal(m.returns,1,m.name)
+    if(/^(stride|ledge)-/.test(m.name)){
+      // Include the acquisition tick (a read-only witness) in misses.
+      // Distinguish the short blend from a persistent crossed stance.
+      assert.equal(m.returns,1,m.name)
+      assert.equal(m.afterReturn,0,m.name)
+      assert.equal(m.crossed,0,m.name)
+      assert.ok(m.missedHandoff<.32/dt,m.name)
+      assert.ok(m.misses-m.missedHandoff<=2,m.name)
+      continue
+    }
     if(m.commands.some(c=>c.move||c.turn)){
       assert.equal(m.misses,0,m.name)
       assert.equal(m.kcc.inside,0,m.name)

@@ -40,7 +40,9 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
     character.step(next,dt,{dx:delta.x,dz:delta.z,descent,ramp})
     if(!next.grounded||Math.hypot(next.x-body.x-delta.x,next.z-body.z-delta.z)>.012)return false
     Object.assign(body,next,{moving:0,vy:0})
-    place(body)
+    // Optional yaw correction for a steering host. The lease is still
+    // authoritative until this host has accepted the whole movement.
+    place(body,frame?.headingDelta)
     state.returns++
     return true
   }

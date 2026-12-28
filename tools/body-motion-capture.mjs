@@ -7,6 +7,11 @@ import { chromium } from 'playwright-core'
 import { actorMeshes } from './optimize-actors.mjs'
 const backward=(a,b,view)=>({view,strength:a,commands:[a,b].map((force,i)=>({tick:i?140:40,move:0,turn:0,force,angle:180}))})
 const review={
+  'flat-strike':{view:'strike',commands:[{tick:1,move:1,turn:0,speed:1.55},{tick:40,move:0,turn:0,force:110.56,angle:180}]},
+  'steps-brace':{view:'brace',commands:[{tick:45,force:100,angle:0,move:0,turn:0}]},
+  'steps-back':{view:'ledge',commands:[{tick:10,move:1,turn:0},{tick:95,move:0,turn:0},{tick:140,move:0,turn:0,force:100,angle:180}]},
+  'flat-press':{view:'press',commands:[{tick:40,move:0,turn:0,force:172.75,angle:Math.atan2(-.65844452,-.75262927)*180/Math.PI},
+    {tick:140,move:0,turn:0,force:107.96875,angle:Math.atan2(-.66487436,-.74695521)*180/Math.PI}]},
   'flat-sit':backward(100,35,'side'),
   'flat-oblique':{view:'oblique',strength:172.75,commands:[
     {tick:40,move:0,turn:0,force:172.75,angle:Math.atan2(-.65844452,-.75262927)*180/Math.PI},
@@ -27,6 +32,17 @@ const adapter={
       if(path.endsWith('motors.js'))contents=contents.replace('  motor.configureMotor(target,0,','  motor.reviewK=j.stiffness*gain; motor.reviewD=j.damping*gain; motor.configureMotor(target,0,')
       if(path.endsWith('dynamics.js'))contents=contents.replace('joints.push({id:p.s.id,angle,',
         'joints.push({id:p.s.id,angle,reviewK:p.passive?0:(p.axes?.[0]??p).reviewK,reviewD:p.passive?0:(p.axes?.[0]??p).reviewD,')
+      // Read the same geometric impulses in the unmodified #291 solver.
+      if(path.endsWith('dynamics.js')&&contents.includes('control:response.status()}')){
+        contents=contents.replace('contacts=[], joints=[]','contacts=[], reactions=[], joints=[]')
+          .replace('if(own && collider.handle<',`if(response&&!own&&normal.y>=.55){
+              let ns=0
+              for(let i=0;i<m.numContacts();i++)if(m.contactDist(i)<=.002)ns+=Math.max(0,m.contactImpulse(i))*normal.y
+              if(ns>0)reactions.push({id:p.s.id,ns})
+            }
+            if(own && collider.handle<`)
+          .replace('control:response.status()}','control:response.status(),reactions}')
+      }
       if(path.endsWith('body-stage.js')){
         contents=contents.replace('npc=driveNpc','canvas.observe(rig,mesh);npc=driveNpc')
         contents=contents.replace('far.lookAt(target)','far.lookAt(target); canvas.lens(far,elapsed,sim)')
@@ -59,6 +75,14 @@ globalThis.start=async()=>{
   }
   canvas.lens=(cam,t,sim)=>{
     if(setup.view){
+      if(['brace','ledge','press','strike'].includes(setup.view)){
+        const press=setup.view==='press',ledge=setup.view==='ledge'
+        const at=setup.view==='strike'?new Vector3(0,.88,1.13):press?new Vector3(-.80,.76,-.93):new Vector3(0,.88,ledge?.72:.81)
+        const eye=setup.view==='strike'?new Vector3(4.22,.64,-.72):press?new Vector3(2.9,.68,-2.5):new Vector3(3.72,.64,ledge?-.51:.41)
+        cam.position.copy(at).add(eye)
+        cam.lookAt(at)
+        return
+      }
       if(setup.view==='oblique'){
         const at=new Vector3(-.62,.79,-.8)
         cam.position.copy(at).add(new Vector3(3.37,.98,-1.65))
@@ -92,10 +116,14 @@ globalThis.start=async()=>{
     const project=p=>{const q=p.clone().project(cam);return [(1+q.x)*.5,(1-q.y)*.5]}
     const joints=frame?.joints??[]
     const owner=frame?.state?'rapier':'kcc'
-    const legs=setup.view&&observer?observer.measure().contacts.filter(c=>[c.a,c.b].every(id=>/^(thigh|calf)_/.test(id))):[]
-    row={owner,step:sim.ticks-1,legs:Math.max(0,...legs.map(c=>c.depth)),assist:frame?.control?.assistNm,
+    const overlaps=setup.view&&observer?observer.measure().contacts:[]
+    const arms=overlaps.filter(c=>[c.a,c.b].some(id=>/arm_/.test(id)))
+    const hands=(frame?.contacts??[]).filter(c=>/^(hand|lowerarm)_/.test(c.id)&&c.signed<=.002)
+    const legs=setup.view&&observer?overlaps.filter(c=>[c.a,c.b].every(id=>/^(thigh|calf)_/.test(id))):[]
+    const loaded=frame?.reactions?.filter(r=>hands.some(c=>c.id===r.id))
+    row={owner,arms:Math.max(0,...arms.map(c=>c.depth)),armNs:loaded?.reduce((s,c)=>s+c.ns,0)??hands.reduce((s,c)=>s+c.impulse*c.normal.y,0),step:sim.ticks-1,legs:Math.max(0,...legs.map(c=>c.depth)),assist:frame?.control?.assistNm,
       effort:joints.find(j=>j.id==='calf_l')?.effort,phase:frame?.control?.stage??frame?.state??frame?.mode,center:frame?.center&&project(frame.center),
-      contacts:(frame?.contacts??[]).filter(c=>c.planted??c.signed<=.002).map(c=>[c.id,...project(c.point)]),
+      contacts:(frame?.contacts??[]).filter(c=>c.planted??(c.signed<=.002&&(!frame.reactions||frame.reactions.some(r=>c.id===r.id)))).map(c=>[c.id,...project(c.point)]),
       k:['upperarm_l','lowerarm_l','calf_l'].map(id=>{const p=joints.find(j=>j.id===id);return p?[p.stiffness??p.reviewK??0,p.damping??p.reviewD??0]:null}),
       margin:frame?.margin??frame?.base.margin,spin:frame?.spin,depth:frame?.penetration,view:cam.matrixWorld.elements.slice()}
   }

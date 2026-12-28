@@ -127,7 +127,16 @@ export function npcGround(terrain,slopeDegrees=10){
 
 export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceOnly=false}){
   const {npc,articulation,walk,event,at,commands}=spec
-  const place=b=>person.position.set(b.x,sim.field.height(b.x,b.z)+b.y+b.support,b.z)
+  const place=(b,headingDelta)=>{
+    person.position.set(b.x,sim.field.height(b.x,b.z)+b.y+b.support,b.z)
+    // Adopt the solved heading before the handoff preserves the root.
+    // Otherwise a sideways landing can bind each foot to the opposite lane.
+    if(commands&&headingDelta!=null){
+      heading+=headingDelta
+      person.rotation.y+=headingDelta
+      b.yaw=Math.PI-person.rotation.y
+    }
+  }
   const contacts=createArticulatedContacts({rig,mesh})
   const profile=protectiveBody(articulation)
   profile.recovery.contactTransfer=true

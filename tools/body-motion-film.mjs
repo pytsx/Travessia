@@ -14,9 +14,10 @@ try{
   const page=await browser.newPage({offline:true})
   await page.setContent('<canvas width="1600" height="900"></canvas>')
   const control=process.argv.includes('--control')
+  const arms=process.argv.includes('--arms')
   const oblique=process.argv.includes('--oblique')
-  const gait=process.argv.includes('--gait'),rise=process.argv.includes('--rise')||oblique
-  await page.evaluate(({control})=>{
+  const gait=process.argv.includes('--gait'),rise=arms||process.argv.includes('--rise')||oblique
+  await page.evaluate(({control,arms})=>{
     const canvas=document.querySelector('canvas'),g=canvas.getContext('2d',{alpha:false})
     const milk='#f3f7fc',dim='#b3c3d0',mint='#7ef5d3',gold='#ffd17e',ink='#111d27'
     const label=(t,x,y,size,color=milk,weight=500,align='left')=>{
@@ -55,7 +56,7 @@ try{
         const x=800*i
         const color=i?mint:gold
         g.drawImage(images[i],x,top,800,H)
-        label(gait||rise?(i?'B    Revisão':'A    Referência #287'):control?(i?'B    Consolidação':'A    Referência #284'):(i?'B    Controle por contato':'A    Piloto #275'),x+32,84,23,color,600)
+        label(arms?(i?'B    Apoio ativo':'A    Referência #291'):gait||rise?(i?'B    Revisão':'A    Referência #287'):control?(i?'B    Consolidação':'A    Referência #284'):(i?'B    Controle por contato':'A    Piloto #275'),x+32,84,23,color,600)
         label(phases[row.phase]??'Em apoio',x+768,84,22,milk,500,'right')
         if(gait||rise){
           label(row.owner==='rapier'?'Rapier':'KCC',x+32,top+35,20,mint,600)
@@ -72,7 +73,7 @@ try{
           const val=(n,d=0)=>n==null?'—':n.toFixed(d).replace('.',',')
           const metrics=rise?[
             ['Margem (mm)',val(row.margin!=null?row.margin*1000:null)],
-            ['K joelho E (N·m/rad)',val(row.k[2]?.[0],1)],
+            arms?['Carga nos braços (N)',val(row.armNs*60)]:['K joelho E (N·m/rad)',val(row.k[2]?.[0],1)],
             ['Assistência (N·m)',val(row.assist,1)]
           ]:[['Apoio',[...new Set(foot)].join(' + ')||'—'],['Margem (mm)',val(row.margin!=null?row.margin*1000:null)],['Invasão das pernas (mm)',val(row.legs*1000,2)]]
           for(const [j,[title,value]] of metrics.entries()){
@@ -115,7 +116,7 @@ try{
           dot(256,805,5,mint);label('Contato com o piso',273,812,18)
         }
         label('Passo '+tick,800,812,18,milk,600,'center')
-        label(rise?'Margem de captura no Rapier   ·   K é o ganho de flexão':'Apoio da sola   ·   E esquerda   /   D direita',1568,812,18,dim,500,'right')
+        label(arms?'Carga vertical nas mãos e nos antebraços':rise?'Margem de captura no Rapier   ·   K é o ganho de flexão':'Apoio da sola   ·   E esquerda   /   D direita',1568,812,18,dim,500,'right')
       }else if(slow){
         box(0,789,1600,34,'#1d2d38')
         dot(42,805,6,gold);label('Centro de massa',60,812,18)
@@ -124,7 +125,7 @@ try{
       }
       return canvas.toDataURL('image/jpeg',.96).split(',')[1]
     }
-  },{control})
+  },{control,arms})
   async function film(name,speed,parts){
     const ff=spawn('ffmpeg',['-y','-v','error','-framerate','30','-f','image2pipe','-c:v','mjpeg','-i','pipe:0',
       '-an','-c:v','libx264','-threads','4','-preset','fast','-crf','17','-pix_fmt','yuv420p','-movflags','+faststart',out+'/'+name+'.mp4'],
@@ -134,7 +135,7 @@ try{
       for(const [scene,last,chapter,subtitle,first=0,slow=speed] of parts){
         // Select the overlay per take even when rendering all films together.
         const walk=gait&&['flat-side','flat-front','flat-turn','steps-side'].includes(scene)
-        const recovery=rise&&['flat-sit','flat-heavy','flat-oblique'].includes(scene)
+        const recovery=arms||rise&&['flat-sit','flat-heavy','flat-oblique'].includes(scene)
         const dirs=[left,right].map(base=>base+'/'+scene)
         const [a,b]=await Promise.all(dirs.map(d=>json(d+'/doc.json')))
         assert.deepEqual(a,b,'different authored actor or inputs')
@@ -150,6 +151,15 @@ try{
       }
     }finally{ff.stdin.end()}
     assert.equal((await closed)[0],0)
+  }
+  if(arms){
+    await film('Travessia-Apoios-AB',false,[
+      ['flat-strike',680,'Impacto durante a passada','1,55 m/s    ·    110,56 N·s'],
+      ['flat-press',570,'Queda oblíqua e apoio das mãos','Plano'],
+      ['flat-press',399,'Da palma aos pés','Plano',210,true],
+      ['steps-brace',464,'Queda de frente no degrau','100 N·s'],
+      ['steps-brace',362,'Apoio em alturas diferentes','Degraus',170,true],
+      ['steps-back',790,'De costas, com os pés acima da pelve','100 N·s',72]])
   }
   if(oblique){
     await film('Travessia-Obliqua-AB',false,[

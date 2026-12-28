@@ -443,6 +443,12 @@ test('a hit in mid-stride reacquires both feet before extending on a bank or lev
           assert.ok(extended&&i-first<=481)
           assert.equal(previous.state,'controlled')
           assert.ok(previous.margin>=-.02&&previous.tilt<.18)
+          const witness=createArticulatedContacts({rig:f.rig,mesh:f.mesh})
+          for(let j=0;j<60;j++){
+            f.advance()
+            const legs=witness.measure().contacts.filter(c=>[c.a,c.b].every(id=>/^(thigh|calf)_/.test(id)))
+            assert.ok(legs.every(c=>c.depth<=.00001),terrain+' '+angle+' after handoff')
+          }
           break
         }
         previous=frame
