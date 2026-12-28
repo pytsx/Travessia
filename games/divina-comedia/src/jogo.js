@@ -116,7 +116,7 @@ export class Game {
     if(this.materialPlayground&&this.voxelPreview?.syncMotion){this.voxelPreview.syncMotion();return}
     if (this.motionSolids === this.obstacles) return
     this.character.sync(this.obstacles.map(o => {
-      const bottom = this.field.height(o.x, o.z)
+      const bottom = this.voxelSelva?o.y:this.field.height(o.x, o.z)
       return { id: o, x: o.x, z: o.z, r: o.r, bottom,
         top: bottom + (o.stepHeight || o.h || 1.2) }
     }))

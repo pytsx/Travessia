@@ -6,8 +6,8 @@ const entries=Object.freeze([
   Object.freeze({entry:'playground',label:'Laboratório · atrito dos materiais'}),
   Object.freeze({entry:'streamed',label:'Prévia · terreno volumétrico extenso'})
 ])
-export function voxelMenuEntries({suite=false,playground=false,streamed=false,voxel=false}={}){
-  return suite?entries:streamed?entries.slice(3,4):playground?entries.slice(2,3):voxel?entries.slice(0,2):[]
+export function voxelMenuEntries({suite=false,playground=false,streamed=false,selva=false,voxel=false}={}){
+  return selva?Object.freeze([Object.freeze({entry:'selva',label:'Prévia · Selva Escura volumétrica'})]):suite?entries:streamed?entries.slice(3,4):playground?entries.slice(2,3):voxel?entries.slice(0,2):[]
 }
 export function voxelTouchProfile({voxel=false,playground=false}={}){
   return [

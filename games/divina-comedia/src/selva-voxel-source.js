@@ -30,5 +30,5 @@ export function bakeSelvaVoxelProof(){
  const start=transform.toVoxel([0,field.height(0,43),43])
  const mechanics=Object.freeze({version:1,profiles:Object.freeze(Object.fromEntries(palette.map(id=>[id,prototypePhysicalMaterials[id]])))})
  const recipe=Object.freeze({version:1,seed:selvaVoxelCrop.seed,chunks,cellSize,ground:4,relief:0,cave:null,materials:palette,mechanics,heightfieldSource:source})
- return Object.freeze({source,recipe,objects,start,transform})
+ return Object.freeze({source,recipe,objects,start,transform,original})
 }
