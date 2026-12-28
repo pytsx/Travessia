@@ -6,7 +6,7 @@ import {stormSession} from './authoring/storm.js'
 import {observers} from './authoring/behavior.js'
 import {authoringPanels} from './authoring/panels.js'
 import {checkModels,saveRecipe} from './authoring/library.js'
-import {playerActions} from './authoring/performance.js'
+import {playerActions,commitPerformanceToolPush} from './authoring/performance.js'
 import {workspacePort} from './workspace-port.js'
 import {studioMaterialAssets,materialAsset,materialThumbnails} from './material-library.js'
 import {mountRiverCrossingPanel} from './river-crossing-panel.js'
@@ -263,15 +263,8 @@ export async function laboratory(published) {
           fired++
           return sim.shots.at(-1)
         },
-        push(id){
-          const at=sim.interactionSocket(id),body=player.body
-          if(!at||!body||!sim.canPush(id))return false
-          const source={x:body.x,y:field.height(body.x,body.z)+body.y+1,z:body.z}
-          if(Math.hypot(source.x-at.x,source.z-at.z,source.y-at.y)>2.5||!sim.clearSegment(source,at,id))return false
-          if(!sim.contextualPush(id,source))return false
-          sim.acceptedPushAudio(id)
-          return true
-        },
+        push:id=>commitPerformanceToolPush(sim,field,player.body,id),
+        targetPresent:id=>sim.interactionSocket(id)!==null,
       })
       storm=stormSession(doc,{field,sim,signal:view.signal,actions})
       if (preview) {
@@ -630,7 +623,8 @@ export async function laboratory(published) {
         (storm?.status?' · '+storm.status:'')+
         (agents?' · '+agents.describe():'')+
         (stats.missing?' · '+stats.missing+' vínculos ausentes':'')+
-        (a?' · Q carregar / F ferramenta · '+a.phase+' · saldo '+a.resource+' · '+a.speed+' m/s · recarga '+a.remaining:'')
+        (a?' · Q carregar / F ferramenta · '+a.phase+' · saldo '+a.resource+' · '+a.speed+' m/s · recarga '+a.remaining:'')+
+        (a?.target?' · alvo #'+a.target.id+' · '+a.target.attribute+' '+a.target.current+' '+a.target.unit:a?.targetUnavailable?' · alvo #'+a.targetUnavailable+' indisponível':'')
       if(output.value!==text)output.value=text
     }
     frame = requestAnimationFrame(tick)
