@@ -444,8 +444,6 @@ export function* makeLevelSteps(scene, a, game, quality) {
     scene.add(l)
     return l
   })
-  const glow = new T.PointLight(0xffbf74, 4.3, 5)
-  scene.add(glow)
   const arr = new Float32Array((high ? 1250 : 570) * 3)
   for (let k = 0; k < arr.length; k += 3) {
     arr[k] = rng() * 112 - 56
@@ -528,8 +526,6 @@ export function* makeLevelSteps(scene, a, game, quality) {
       moored.rotation.z = pose.pitch - 0.012
       moored.rotation.x = -pose.roll
     }
-    glow.position.copy(camera.position)
-    glow.position.y -= 0.42
     flicker(t)
     for (const f of fires) {
       f.dist = (camera.position.x - f.x) ** 2 + (camera.position.z - f.z) ** 2
