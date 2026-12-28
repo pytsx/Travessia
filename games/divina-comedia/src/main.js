@@ -1,6 +1,6 @@
 import { createHudBindings } from '@travessia/engine/hud-bindings'
 import { createSessionMenu } from '@travessia/engine/session-menu'
-import { gameSystems, createControlSession, browserShortcut, validatedPreferences, preferenceRecord, activateViewport } from '@travessia/engine'
+import { gameSystems, createControlSession, browserShortcut, validatedPreferences, preferenceRecord, activateViewport, mountTouchController, mergeTouchController, touchAvailable } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { monitor } from '@travessia/engine'
 import { prepare, mount, lookInput, controller } from '@travessia/engine'
@@ -13,6 +13,7 @@ import { View } from './render.js'
 import { unlockChapters, gifts, starters } from './dons.js'
 import { tactics } from './sombras.js'
 import { Game } from './jogo.js'
+import {voxelPreviewRequested,prepareVoxelGame} from './voxel-preview.js'
 import { woundOpacity } from './player-impact.js'
 import { custom, campaign, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
 import { fresh, clean, key, remember, save, saveSettings, memory, count } from './memoria.js'
@@ -35,6 +36,7 @@ for (const [k, src] of Object.entries({ cover, sky: skyURI, cast: castURI }))
 $('crest').innerHTML = crest
 $('expand').innerHTML = icon('expand')
 $('sigil').innerHTML = icon('soul')
+const voxelMode=(typeof __VOXEL_PREVIEW__!=='undefined'&&__VOXEL_PREVIEW__)||voxelPreviewRequested(location.search)
 const bridgeMode = __TEST__ && new URLSearchParams(location.search).get('bridgePrototype') === '1'
 const testChapter = $('travessia-studio-start')?.textContent
 const studioChapter = testChapter == null ? -1 : Number(testChapter)
@@ -77,7 +79,7 @@ let left = false,
   right = false
 const canvas = $('world'),
   panel = $('panel')
-const pad = controller()
+const physicalPad = controller()
 const rankSequence = createRankSequence()
 const session=createControlSession({doubleTap:gameSpec.input.doubleTap,
  bindings:{KeyA:'left',KeyD:'right',KeyW:'forward',KeyS:'back',KeyZ:'aim',KeyL:'free',KeyT:'walk',
@@ -88,6 +90,18 @@ const dashHelp='2× '+dashKeys.join('/')
 const look = lookInput(canvas, canPlay, (dx, dy) => {
   game.view.look(game.p, dx * settings.sensitivity, dy * settings.sensitivity)
 })
+const touch=mountTouchController(canvas,{
+  enabled:voxelMode?touchAvailable({search:'?mobile=1'}):undefined,
+  canPlay:()=>!!canPlay()&&performance.now()>skipUntil&&!document.querySelector('dialog[open]'),
+  rotate:(dx,dy)=>game.view.look(game.p,dx*settings.sensitivity,dy*settings.sensitivity),
+  buttons:[
+    {button:7,label:voxelMode?'Escavar':'Atacar',mode:'edge'},...(!voxelMode?[{button:4,label:'Carregar',mode:'hold'}]:[]),
+    {button:0,label:'Pular',mode:'edge'},{button:2,label:voxelMode?'Preencher':'Interagir',mode:'edge'},
+    {button:1,label:'Esquivar',mode:'edge'},{button:10,label:'Correr',mode:'hold'},
+    {button:15,label:voxelMode?'Ferramenta':'Próximo dom',mode:'edge'},{button:9,label:'Pausa',mode:'edge'}
+  ]
+})
+const pad=mergeTouchController(physicalPad,touch)
 function storeSettings() {
   try {
     saveSettings(preferenceRecord(storedSettings,settings))
@@ -135,6 +149,7 @@ function paragraph(text, cls = '') {
   return p
 }
 function clearControls() {
+  game?.voxelPreview?.clear();touch?.cancel()
   session.suspend()
   left = right = false
   game?.loadout?.reset()
@@ -143,7 +158,7 @@ function clearControls() {
   canvas.style.cursor = ''
 }
 function clearRankInput(){
-  session.suspend();left=right=false;look.reset()
+  touch?.cancel();session.suspend();left=right=false;look.reset()
 }
 function cancelRank(){
   if(rankSequence.blocked)session.blockPad()
@@ -192,10 +207,10 @@ function release() {
   clearControls()
   if (document.pointerLockElement === canvas) document.exitPointerLock()
 }
-function lock() {
+function lock(pointerLock=!touch) {
   canvas.style.cursor = 'none'
   look.reset()
-  activateViewport(canvas)
+  activateViewport(canvas,{pointerLock})
 }
 const pausePresentation=createSessionMenu({
   resume:()=>resume(),gifts:()=>grimoire(pauseMenu),map:()=>showMap(pauseMenu),
@@ -580,6 +595,9 @@ const items = [
   ['Opções', 'tune', () => options(home)],
   ['Créditos', 'book', credits],
 ]
+if (voxelMode) items.splice(0,2,
+  ['Prévia · superfície de areia','compass',()=>begin(fresh('Dante · voxel',true),'surface')],
+  ['Prévia · caverna de pedra','compass',()=>begin(fresh('Dante · voxel',true),'cave')])
 if (bridgeMode) items.splice(0,2,['Prévia · ponte contínua','compass',()=>begin(fresh('Dante · piloto',true))])
 if (studioTest) items.unshift(['Jogar capítulo', 'sword', () => {
   const data = fresh('Dante')
@@ -688,9 +706,9 @@ function pause() {
   paused = true
   audio.suspend(true)
   game.save()
-  const actions=[['resume','Continuar',true],...(!film?[
+  const actions=[['resume','Continuar',true],...(!film&&!voxelMode?[
     ['gifts','Livro dos dons',false],['map','Carta da região',false]
-  ]:[]),['atlas','Atlas',false],['controls','Controles',false],['settings','Opções',false],
+  ]:[]),...(!voxelMode?[['atlas','Atlas',false]]:[]),['controls','Controles',false],['settings','Opções',false],
     ['diagnostics','Exportar diagnóstico',false],['home','Voltar ao menu',false]]
   const presentation=modal({version:1,id:'pause',title:'Pausa',
     subtitle:game.region.cantica+' · '+game.region.name,
@@ -698,7 +716,7 @@ function pause() {
   stats(game.data)
   for(const action of presentation.actions)button(action.label,action.activate,action.primary)
   paragraph(
-    custom || studioTest
+    voxelMode?'Prévia descartável · sem salvamento da campanha.':custom || studioTest
       ? 'Cena do Studio · sem salvamento automático.'
       : saved
         ? 'Progresso salvo neste dispositivo.'
@@ -782,6 +800,7 @@ function toast(text, seconds = 2.6) {
   show('toast')
 }
 function dispatch(type, data) {
+  if(type==='voxel-error'){modal('Prévia interrompida','Terreno volumétrico',null);paragraph(data);button('Voltar ao menu',home,true);return}
   if(type==='abilitySublevelChanged'){
     const gift=gifts[data.id]
     if(gift){
@@ -808,7 +827,7 @@ function dispatch(type, data) {
     )
   }
   if (type === 'nova') view.burst(data)
-  if (type === 'save') saved = custom || studioTest || bridgeMode ? true : save(data)
+  if (type === 'save') saved = custom || studioTest || bridgeMode || voxelMode ? true : save(data)
   if (type === 'toast') toast(data)
   if (type === 'say') say(data.line, data.face)
   if (type === 'dialog') dialogue(data)
@@ -896,7 +915,7 @@ function dispatch(type, data) {
     button('Menu principal', home)
   }
 }
-async function begin(data) {
+async function begin(data,voxelEntry='surface') {
   if (building) return
   cancelRank()
   building = true
@@ -914,6 +933,7 @@ async function begin(data) {
     game = null
     monitor.reset('divina-comedia')
     game = new Game(data, dispatch, { physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1' })
+    if(voxelMode)prepareVoxelGame(game,voxelEntry)
     game.save()
     await buildLevel()
   } catch (e) {
@@ -1120,6 +1140,7 @@ function hud(dt, now) {
     el.style.opacity = !sword && p.mana < g.book.current(id).cost ? '.5' : '1'
     label(el.lastElementChild, sword ? k : k + ' · ' + acts[rank - 1] + (g.defeatMastery?'.'+g.book.sublevel(id):''))
   }
+  if(voxelMode){show('spells',false);show('tip',false);label($('handName'),(g.voxelPreview?.tool.label??'Ferramenta leve')+' · '+Math.round((g.voxelPreview?.tool.workBudget??30000)/1000)+' kJ'+(touch?'':' | R trocar'));show('toast',(notice-=dt)>0);show('help',!touch);label($('help'),'WASD mover · Mouse olhar · Clique escavar · E preencher · R trocar ferramenta');return receipt}
   const equipped = gifts[p.equipped]
   label(
     $('handName'),
@@ -1237,9 +1258,12 @@ addEventListener('keydown', (e) => {
   }
   if (!canPlay()) { session.resetGestures();session.blockKey(e,true);return }
   if (/^(Digit|Numpad)[1-9]$/.test(k)) {
+    if(voxelMode)return
     if (!e.repeat) selectSlot(Number(k.at(-1)))
     return
   }
+  if(voxelMode&&k==='KeyR'){e.preventDefault();if(!e.repeat)game.voxelPreview?.selectTool();return}
+  if (voxelMode && ['KeyU','KeyM','Tab','KeyV','KeyL'].includes(k)){e.preventDefault();return}
   if (k === 'KeyU') {
     if (!e.repeat) grimoire()
     return
@@ -1306,6 +1330,7 @@ addEventListener('keyup', (e) => {
 })
 canvas.oncontextmenu = (e) => e.preventDefault()
 canvas.onmousedown = (e) => {
+  if(touch&&canPlay()&&e.sourceCapabilities?.firesTouchEvents)return
   if(rankSequence.blocked){clearRankInput();session.blockPointer(e.button);e.preventDefault();return}
   if(session.pointerLatched(e.button))return
   if (film && !menu && !building && e.button === 0) {
@@ -1314,7 +1339,7 @@ canvas.onmousedown = (e) => {
   }
   if (!canPlay()){session.blockPointer(e.button);return}
   session.setActive(true);if(!session.pointerDown(e.button))return
-  if (document.pointerLockElement !== canvas) lock()
+  if (document.pointerLockElement !== canvas) lock(true)
   if (e.button === 0 && !right) {
     left = true
     game.action('primary')
@@ -1368,7 +1393,7 @@ const application = {
   sampleFrame: (now, playing) => view?.display.panel?.sample(now, playing),
   resize: () => view?.resize(),
   prepare(dt, now) {
-    pad.sample()
+    touch?.sync();pad.sample()
     if(document.hidden){session.setActive(false);if(rankSequence.blocked)rankSequence.frame(now,{visible:false});visible=false;return false}
     if (document.querySelector('dialog[open]')) {
       session.setActive(false)
@@ -1394,7 +1419,8 @@ const application = {
           settings.third = !settings.third
           storeSettings()
         }
-        if (playPad.pressed(14) || playPad.pressed(15)) selectSlot(0, playPad.pressed(14) ? -1 : 1)
+        if(voxelMode&&playPad.pressed(15))game.voxelPreview?.selectTool()
+        if (!voxelMode&&(playPad.pressed(14) || playPad.pressed(15))) selectSlot(0, playPad.pressed(14) ? -1 : 1)
         if (playPad.pressed(7) && !playPad.down(4)) game.action('primary')
         if (playPad.pressed(5)) game.view.side *= -1
         for (const [i, cmd] of [
@@ -1416,13 +1442,13 @@ const application = {
     else if (canPlay()) {
       input = {
         aim: session.down('aim') || playPad.down(6),
-        free: (session.down('free') || playPad.down(11)) && !left && !playPad.down(7),
+        free: !voxelMode&&(session.down('free') || playPad.down(11)) && !left && !playPad.down(7),
         walk: session.down('walk'),
         x: playPad.x + Number(session.down('right')) - Number(session.down('left')),
         z: playPad.z + Number(session.down('forward')) - Number(session.down('back')),
         run: playPad.down(10) || session.down('run'),
-        primary: game.p.equipped === 'sword' && (playPad.down(7) || left),
-        secondary: playPad.down(4) || right,
+        primary: !voxelMode && game.p.equipped === 'sword' && (playPad.down(7) || left),
+        secondary: !voxelMode&&(playPad.down(4) || right),
         look: playPad.look + Number(session.down('look-right')) - Number(session.down('look-left')),
         tilt: playPad.tilt + Number(session.down('look-up')) - Number(session.down('look-down')),
       }

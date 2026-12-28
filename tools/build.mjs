@@ -42,7 +42,7 @@ for (const id of wanted.length ? wanted : games) {
   }
   const { head = '', notes = '', ...options } = await configure({ bundle, root })
   const js = await bundle(root + '/src/main.js', {
-    define: { __TEST__: String(testing) },
+    define: { __TEST__: String(testing), __VOXEL_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-preview')) },
     ...options,
   })
   const css = await bundle(root + '/src/game.css', {

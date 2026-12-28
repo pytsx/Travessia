@@ -48,7 +48,10 @@
     "./tool-actions": "./src/tool-actions.js",
     "./procedural-trees": "./src/procedural-trees.js",
     "./vegetation-catalogue": "./src/vegetation-catalogue.js",
-    "./vegetation-pack": "./assets/vegetation.gz"
+    "./vegetation-pack": "./assets/vegetation.gz",
+    "./voxel-world": "./src/voxel-world.js",
+    "./voxel-edit-admission": "./src/voxel-edit-admission.js",
+    "./physical-materials": "./src/physical-materials.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.3",

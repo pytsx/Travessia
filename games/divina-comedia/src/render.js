@@ -8,6 +8,7 @@ import { createPlayerCameraImpact } from './player-camera-impact.js'
 import * as T from '@travessia/engine/three'
 import { Art, dispose } from './arte.js'
 import { makeLevel } from './cenarios.js'
+import {makeVoxelPreview} from './voxel-preview.js'
 import { Cast } from './elenco.js'
 import { angle, ground, clamp, turn } from './mundo.js'
 import { magicEffects } from './magia.js'
@@ -84,6 +85,7 @@ export class View {
       ...Object.values(this.tex.plants).map((a) => a.tex),
       ...this.tex.armor,
     ])
+    if(g.voxelPreview){g.voxelPreview.dispose();g.voxelPreview=null}
     if (this.scene) {
       this.warnings?.clear()
       this.magic.dispose()
@@ -93,7 +95,7 @@ export class View {
     this.game = g
     const scene = (this.scene = new T.Scene()),
       art = (this.art = new Art(this.tex))
-    this.animateLevel = makeLevel(scene, art, g, this.settings.quality)
+    this.animateLevel = (g.voxelMode?makeVoxelPreview:makeLevel)(scene, art, g, this.settings.quality)
     enableLayeredAtmosphere(scene)
     this.follow.reset()
     this.cast = new Cast(scene, art, g)
@@ -180,7 +182,7 @@ export class View {
     } else {
       const rig = g.view
       const pitch = clamp(effective.pitch + rig.pitch, -1.49, 1.49)
-      const third = this.settings.third || rig.free || Math.abs(rig.yaw) > 0.03 || Math.abs(rig.pitch) > 0.03
+      const third = !g.voxelMode&&(this.settings.third || rig.free || Math.abs(rig.yaw) > 0.03 || Math.abs(rig.pitch) > 0.03)
       const gait = this.cameraGait.update(dt,p,{yaw:p.yaw+rig.yaw,phase:g.footfall?.phase??p.cycle,material:g.footMaterial,
         enabled:this.cinematicGait && this.settings.motion && !third})
       const slope=this.cameraSlope.update(dt,p,{support:g.cameraSupport,yaw:effective.yaw+rig.yaw,

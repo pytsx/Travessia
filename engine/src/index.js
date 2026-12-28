@@ -50,3 +50,5 @@ export { shallowBasin } from './shallow-water.js'
 export * from './authored-operations.js'
 
 export {createArticulatedContacts,humanoidContactProfile,segmentDistanceSquared} from "./articulated-contacts.js"
+
+export * from './touch-controller.js'

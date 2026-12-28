@@ -89,7 +89,7 @@ export function createControlSession({bindings={},doubleTap,padButtons=[]}={}){
  }
  function keyUp(event){keyLatch.release(event.code);keys.delete(event.code);taps?.keyup(event)}
  function gamepad(pad){
-  const sample=gate.sample(buttons.map(i=>pad.down(i)),Math.max(Math.hypot(pad.x,pad.z),Math.hypot(pad.look,pad.tilt)))
+  const sample=gate.sample(buttons.map(i=>pad.down(i)),Math.max(Math.hypot(pad.x,pad.z),Math.hypot(pad.look,pad.tilt),pad.releaseMagnitude??0))
   const blocked=!active||sample.blocked
   return {blocked,x:blocked?0:pad.x,z:blocked?0:pad.z,look:blocked?0:pad.look,tilt:blocked?0:pad.tilt,
    down:i=>!blocked&&pad.down(i),pressed:i=>!blocked&&pad.pressed(i)}
@@ -109,8 +109,8 @@ export function createControlSession({bindings={},doubleTap,padButtons=[]}={}){
 }
 // Programmatic focus does not add a new tab stop or commandeer browser
 // shortcuts. Pointer capture remains the existing optional platform path.
-export function activateViewport(canvas){
+export function activateViewport(canvas,{pointerLock=true}={}){
  if(!canvas.hasAttribute('tabindex'))canvas.tabIndex=-1
  canvas.focus?.({preventScroll:true})
- return capture(canvas)
+ if(pointerLock)return capture(canvas)
 }

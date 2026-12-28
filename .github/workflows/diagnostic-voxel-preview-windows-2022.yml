@@ -1,0 +1,103 @@
+name: Diagnostic only - Divina material preview normal standalone
+# Never merge. Experimental opt-in build only; no campaign defaults migrated.
+on:
+  push:
+    branches: [diagnostic/voxel-material-preview-windows-2022]
+permissions:
+  contents: read
+jobs:
+  normal-standalone-smoke:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Verify exact audited voxel and mobile source objects
+        shell: pwsh
+        run: |
+          $source = git rev-parse HEAD
+          if ($source -ne $env:GITHUB_SHA) { throw 'Unexpected checkout' }
+          $expected = @{
+            'docs/mobile-pilot.md' = '7fe8f6d2774550969c6b7f13af88a8bf9a112960'
+            'engine/package.json' = 'c47f6d38edef5eb186db872653dfcf6eadb418b1'
+            'engine/src/character-controller.js' = '1ed98ca76098e1206162814c92abb79ff2ca01f7'
+            'engine/src/index.js' = 'fdf9e7882d11067f734496995a6977c159ac085f'
+            'engine/src/keyboard-input.js' = 'a6cd285292f7941bbc68854b6f484e6f4ac729dd'
+            'engine/src/physical-materials.js' = '5b23836b2724aec179620c8746b8a2a6cf844289'
+            'engine/src/touch-controller.js' = '579ae7ff10d6c867b0734f18117b6e436f1dfd95'
+            'engine/src/voxel-edit-admission.js' = 'bcd209ce90d9eb9fb5d1478c19eef1db58f82ae1'
+            'engine/src/voxel-world.js' = '704bcc48ae7790b35469007d73fc5102d4529fec'
+            'games/divina-comedia/src/game.css' = '92912eb87ea57cd18ab27d53fb5112180f8acd69'
+            'games/divina-comedia/src/jogo.js' = 'a3b14c7bd5ae2df3f4ec316e12503fa890338be9'
+            'games/divina-comedia/src/main.js' = 'b791fa7f2eab189994bf096bdaef0c97944fe44e'
+            'games/divina-comedia/src/render.js' = '7b73b3410fcec775a4fe3a05263d82865dfde694'
+            'games/divina-comedia/src/voxel-preview.js' = '32d3a24f0d84e71cf00930a22f937b9166762967'
+            'games/divina-comedia/tests/voxel-material-preview-browser.mjs' = '092ad5ec3e45cff4a5530138b9b8883bba539d3c'
+            'games/divina-comedia/tests/voxel-material-preview-production-browser.mjs' = '1a7b3c9e02b6870a090414350b83f21872fe0958'
+            'games/divina-comedia/tests/voxel-material-preview.test.mjs' = 'ebca5c3ae07bb5a640ef03a52fb1b93413d72452'
+            'games/titanic/src/game.css' = 'af0092068099ee1f602e9bbd585a6341118edb68'
+            'games/titanic/src/main.js' = '155595eed2bd83ecd304cdcc4f6440cbccdb7ffe'
+            'tests/touch-controller.test.mjs' = 'a2050d3db6b8a7729751f68e19e64ceb36f94dfe'
+            'tools/build.mjs' = '471b5664eb59f852c299a70e6e73169ca68ce4f0'
+            'tools/mobile-pilot-browser.mjs' = 'b459d03fe1b1d6a2c255bc28f527cc59e3aea6c4'
+          }
+          foreach ($path in $expected.Keys) {
+            $actual = git rev-parse "HEAD:$path"
+            if ($actual -ne $expected[$path]) { throw "Source identity mismatch: $path" }
+          }
+          git rev-parse 'HEAD^{tree}'
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - run: npm ci
+      - name: Exact Game, Rapier and touch controller focused proofs
+        run: node --import ./tools/test-physics.mjs --test games/divina-comedia/tests/voxel-material-preview.test.mjs tests/touch-controller.test.mjs
+      - name: Build actual normal explicit material preview (no test hooks)
+        run: node tools/build.mjs divina-comedia --voxel-preview
+      - name: Strict desktop and touch normal standalone smoke
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          (Get-Item $env:CHROME_BIN).VersionInfo.ProductVersion
+          $env:VOXEL_PROOF = 'dist/voxel-preview-proof'
+          $html = (Resolve-Path dist/index.html).Path
+          $before = (Get-FileHash $html -Algorithm SHA256).Hash
+          Write-Host "Normal preview before browser SHA256 $before"
+          node games/divina-comedia/tests/voxel-material-preview-production-browser.mjs $html
+          $status = $LASTEXITCODE
+          $after = (Get-FileHash $html -Algorithm SHA256).Hash
+          Write-Host "Normal preview after browser SHA256 $after"
+          if ($before -ne $after) { throw 'Normal artifact changed during smoke' }
+          if ($status -ne 0) { exit $status }
+          $receipts = @(Get-Content dist/voxel-preview-proof/production-receipts.json -Raw | ConvertFrom-Json)
+          if ($receipts.Count -ne 2 -or $receipts[0].mobile -ne $false -or $receipts[1].mobile -ne $true) { throw 'Missing distinct desktop/touch smoke receipts' }
+          foreach ($r in $receipts) {
+            if (-not ($r.noQuery -and $r.noLab -and $r.visibleToolHUD -and $r.actualInputPauseResume -and $r.bothEntries) -or $r.errors.Count -ne 0 -or $r.network.Count -ne 0) { throw 'Strict normal receipt incomplete' }
+          }
+          "$after  index.html" | Out-File dist/preview-sha256.txt -Encoding utf8
+          git rev-parse HEAD | Out-File dist/preview-source.txt -Encoding utf8
+          git rev-parse 'HEAD^{tree}' | Out-File dist/preview-tree.txt -Encoding utf8
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: normal-standalone-voxel-proof
+          path: dist/voxel-preview-proof/
+          if-no-files-found: warn
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Divina-Comedia-Materiais-Fisicos-verified
+          path: |
+            dist/index.html
+            dist/preview-sha256.txt
+            dist/preview-source.txt
+            dist/preview-tree.txt
+          if-no-files-found: error
+          retention-days: 1
