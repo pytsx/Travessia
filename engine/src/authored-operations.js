@@ -1,6 +1,7 @@
 // Declarative world-operation authoring. Host-owned native actions and
 // authoritative facts; no scripts, gameplay effects, renderer or clock here.
 import {createObjectiveRun} from './game.js'
+import {Channel} from './abilities.js'
 import {defineInteractionActions,worldInteractions} from './world-interaction.js'
 
 const finite=Number.isFinite
@@ -17,7 +18,7 @@ export function validateAuthoredOperations(recipe,{actions,entities,bounds}){
   assert(actions&&Array.isArray(entities)&&entities.every(entityId)&&new Set(entities).size===entities.length&&entities.length<=256,'host entity IDs')
   const hostActions=defineInteractionActions(Object.values(actions))
   assert(exact(bounds,['minX','maxX','minZ','maxZ'])&&Object.values(bounds).every(finite)&&bounds.minX<bounds.maxX&&bounds.minZ<bounds.maxZ,'world bounds')
-  assert(exact(recipe,['version','id','targets','markers','objectives','initial'])&&recipe.version===1&&identifier(recipe.id),'version/id/fields')
+  assert(exact(recipe,['version','id','targets','markers','objectives','initial'])&&[1,2].includes(recipe.version)&&identifier(recipe.id),'version/id/fields')
   const {targets,markers,objectives,initial}=recipe
   assert(Array.isArray(targets)&&targets.length<=128&&Array.isArray(markers)&&markers.length<=128&&Array.isArray(objectives)&&objectives.length>0&&objectives.length<=128,'capacities')
   const ids=new Set(entities),usedEntities=new Set(),usedIds=new Set()
@@ -33,18 +34,20 @@ export function validateAuthoredOperations(recipe,{actions,entities,bounds}){
   }
   const targetIds=new Set(targets.map(t=>t.id)),objectiveIds=new Set()
   for(const o of objectives){
-    const interaction=o?.kind==='interaction'
-    assert(exact(o,['id','kind',interaction?'targetId':'markerId','next'])&&identifier(o.id)&&!objectiveIds.has(o.id)&&
-      (interaction?targetIds.has(o.targetId):o.kind==='reach'&&markerIds.has(o.markerId))&&(o.next===null||identifier(o.next)),'objective/reference')
+    const interaction=o?.kind==='interaction',hold=o?.kind==='hold'
+    assert(exact(o,['id','kind',interaction?'targetId':'markerId','next',...(hold?['durationTicks']:[])])&&identifier(o.id)&&!objectiveIds.has(o.id)&&
+      (interaction?targetIds.has(o.targetId):(o.kind==='reach'||hold)&&markerIds.has(o.markerId))&&(o.next===null||identifier(o.next)),'objective/reference')
+    if(hold)assert(recipe.version===2&&Number.isSafeInteger(o.durationTicks)&&o.durationTicks>=1&&o.durationTicks<=36000,'hold duration/version')
     objectiveIds.add(o.id)
   }
+  assert(recipe.version===1||objectives.some(o=>o.kind==='hold'),'v2 requires hold objective')
   assert(objectiveIds.has(initial)&&objectives.every(o=>o.next===null||objectiveIds.has(o.next)),'initial/successor')
   const graph=index(objectives),visited=new Set()
   for(let node=initial;node!==null;node=graph.get(node).next){assert(!visited.has(node),'cycle');visited.add(node)}
   assert(visited.size===objectives.length,'unreachable objective')
   // Copy only the verified plain-data fields; callers cannot change a live
   // runtime through references to the authored JSON.
-  return Object.freeze({version:1,id:recipe.id,targets:frozenList(targets),markers:frozenList(markers),
+  return Object.freeze({version:recipe.version,id:recipe.id,targets:frozenList(targets),markers:frozenList(markers),
     objectives:frozenList(objectives),initial})
 }
 
@@ -54,10 +57,14 @@ export function authoredOperations(recipe,{actions,entities,bounds,visit,sourceI
   const targets=index(authoring.targets),markers=index(authoring.markers),objectives=index(authoring.objectives)
   const capacity=new Map(),facts=new Map()
   for(const o of authoring.objectives)if(o.kind==='interaction')capacity.set(o.targetId,(capacity.get(o.targetId)??0)+1)
+  const channel=new Channel() // Same continuous-target accumulator used by game trials.
   const handlers=Object.fromEntries(authoring.objectives.map(o=>[o.id,()=>{
     if(o.kind==='interaction')return (facts.get(o.targetId)??0)>0
     const actor=host.actor(sourceId),m=markers.get(o.markerId)
-    return !!actor&&finite(actor.x)&&finite(actor.z)&&Math.hypot(actor.x-m.x,actor.z-m.z)<=m.radius&&host.canReach(sourceId,actor,m)===true
+    const eligible=!!actor&&finite(actor.x)&&finite(actor.z)&&Math.hypot(actor.x-m.x,actor.z-m.z)<=m.radius&&host.canReach(sourceId,actor,m)===true
+    // step() already enforces one native fixed tick; integral units avoid
+    // rounding at an authored tick boundary. Loss of eligibility resets.
+    return o.kind==='hold'?channel.update(eligible?o.id:null,1,o.durationTicks)>=1:eligible
   }]))
   const objective=createObjectiveRun({id:authoring.id,quests:authoring.objectives},handlers,{visit,initial:authoring.initial})
   // Existing interaction authority provides focus/LOS/claims/revalidation and
@@ -114,8 +121,10 @@ export function authoredOperations(recipe,{actions,entities,bounds,visit,sourceI
       available()
       const current=objective.current,goal=current===null?null:objectives.get(current)
       return Object.freeze({objective:objective.snapshot(),goal,
-        marker:goal?.kind==='reach'?markers.get(goal.markerId):null,
-        interaction:interactions.action(sourceId)})
+        marker:goal?.kind==='reach'||goal?.kind==='hold'?markers.get(goal.markerId):null,
+        interaction:interactions.action(sourceId),
+        ...(goal?.kind==='hold'?{hold:Object.freeze({elapsedTicks:channel.target===goal.id?channel.elapsed:0,
+          durationTicks:goal.durationTicks,fraction:channel.target===goal.id?Math.min(1,channel.elapsed/goal.durationTicks):0})}:{})})
     },
     drainEvents(){available();return interactions.drainEvents()},
     dispose(){if(disposed)return;available();interactions.dispose();facts.clear();disposed=true}

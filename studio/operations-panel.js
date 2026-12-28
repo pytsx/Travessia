@@ -1,3 +1,4 @@
+import {fixedStep} from '@travessia/engine'
 import {supportsOperations,entityOperationActions,operationActionLabels,operationSteps,editStudioOperations,operationTrace} from './operations-authoring.js'
 
 // Autonomous panel, mounted by the Studio host on its existing inspector.
@@ -15,6 +16,7 @@ const markup=`
     <label>Tipo<select id="ops-kind">
       <option value="interaction">Interação com objeto</option>
       <option value="reach">Alcançar marcador</option>
+      <option value="hold">Permanecer na área</option>
     </select></label>
     <label id="ops-entity-row">Objeto<select id="ops-entity"></select></label>
     <label id="ops-action-row">Ação<select id="ops-action"></select></label>
@@ -24,6 +26,8 @@ const markup=`
         <label>Z (m)<input type="number" id="ops-z" step=".5" min="-31.75" max="31.75" value="0"/></label>
       </div>
       <label>Raio (m)<input type="number" id="ops-radius" step=".25" min=".25" max="16" value="1"/></label>
+      <label id="ops-duration-row" hidden>Duração (s)<input type="number" id="ops-duration" step="any" min=".016666" max="600" value="2"/></label>
+      <small id="ops-hold-help" hidden>Tempo de simulação, arredondado ao tick mais próximo. Sair ou perder apoio reinicia.</small>
     </div>
     <label>Rótulo<input id="ops-label" maxlength="80" autocomplete="off" value="Ativar checkpoint"/></label>
     <div class="studio-actions">
@@ -53,6 +57,8 @@ export function mountOperationsPanel({mount,readDocument,commit}){
     const interaction=el('kind').value==='interaction'
     el('entity-row').hidden=el('action-row').hidden=!interaction
     el('marker-row').hidden=interaction
+    const hold=el('kind').value==='hold'
+    el('duration-row').hidden=el('hold-help').hidden=!hold
     el('add').disabled=length>=128||interaction&&!el('entity').value
     el('update').disabled=!selected||selectedKind!==el('kind').value||(interaction&&!el('entity').value)
   }
@@ -73,14 +79,21 @@ export function mountOperationsPanel({mount,readDocument,commit}){
     if(step&&!preserveDraft){
       el('kind').value=step.kind;el('label').value=(step.target??step.marker).label
       if(step.marker){el('x').value=step.marker.x;el('z').value=step.marker.z;el('radius').value=step.marker.radius}
+      if(step.kind==='hold')el('duration').value=String(Number((step.durationTicks*fixedStep).toFixed(6)))
     }
     layout()
   }
+  const durationTicks=()=>{
+    const seconds=el('duration').valueAsNumber
+    if(!Number.isFinite(seconds)||seconds<fixedStep||seconds>36000*fixedStep)throw Error('Duração deve estar entre um tick (1/60 s) e 600 s.')
+    return Math.round(seconds/fixedStep)
+  }
   const draft=()=>el('kind').value==='interaction'?{kind:'interaction',entityId:Number(el('entity').value),actionId:el('action').value,label:el('label').value.trim()}:
-    {kind:'reach',x:el('x').valueAsNumber,z:el('z').valueAsNumber,radius:el('radius').valueAsNumber,label:el('label').value.trim()}
+    {kind:el('kind').value,x:el('x').valueAsNumber,z:el('z').valueAsNumber,radius:el('radius').valueAsNumber,label:el('label').value.trim(),
+      ...(el('kind').value==='hold'?{durationTicks:durationTicks()}:{})}
   function command(type,direction){
     try{
-      const next=editStudioOperations(readDocument(),{type,id:selected,direction,step:draft()})
+      const next=editStudioOperations(readDocument(),{type,id:selected,direction,step:type==='add'||type==='update'?draft():undefined})
       // The editor host commits via its existing validated history, not this
       // panel. If it rejects, selection/fields remain as they were.
       if(commit(next.recipe)===false)throw Error('O documento recusou a edição.')
@@ -91,7 +104,7 @@ export function mountOperationsPanel({mount,readDocument,commit}){
   }
   el('step').onchange=()=>{selected=el('step').value;show()}
   el('kind').onchange=()=>{
-    el('label').value=el('kind').value==='reach'?'Chegar ao marco':operationActionLabels[el('action').value]??'Interagir'
+    el('label').value=el('kind').value==='reach'?'Chegar ao marco':el('kind').value==='hold'?'Permanecer na área':operationActionLabels[el('action').value]??'Interagir'
     show(readDocument(),true)
   }
   el('entity').onchange=()=>{choices(readDocument(),Number(el('entity').value));layout()}
@@ -110,19 +123,27 @@ export function mountOperationsPanel({mount,readDocument,commit}){
 export function mountOperationsTrace(mount){
   const dom=mount.ownerDocument,output=dom.createElement('output')
   output.id='ops-runtime';output.setAttribute('aria-label','Objetivo autorado');output.hidden=true
-  mount.append(output)
+  const holdProgress=dom.createElement('progress')
+  holdProgress.id='ops-hold-progress';holdProgress.hidden=true
+  holdProgress.setAttribute('aria-label','Permanência contínua na área')
+  mount.append(output,holdProgress)
   let lastText='',lastTitle=''
   return Object.freeze({
     update(authoring,state,accepted){
       const trace=operationTrace(authoring,state,accepted)
       output.hidden=!state
+      holdProgress.hidden=!trace.hold
+      if(trace.hold){
+        holdProgress.max=trace.hold.durationTicks;holdProgress.value=trace.hold.elapsedTicks
+      }
       const title=trace.trace.map(e=>'Tick '+e.tick+' · '+e.text).join('\n')
       const text=trace.title+(trace.progress?' · '+trace.progress:'')+
+        (trace.hold?' · '+(trace.hold.elapsedTicks*fixedStep).toFixed(1)+' / '+(trace.hold.durationTicks*fixedStep).toFixed(1)+' s':'')+
         (trace.trace.length?' · '+trace.trace.at(-1).text+' (tick '+trace.trace.at(-1).tick+')':'')
       if(title!==lastTitle){output.title=lastTitle=title}
       if(text!==lastText){output.textContent=lastText=text}
     },
-    clear(){output.hidden=true;output.textContent=lastText='';output.title=lastTitle=''},
-    dispose(){output.remove()}
+    clear(){output.hidden=holdProgress.hidden=true;holdProgress.value=0;output.textContent=lastText='';output.title=lastTitle=''},
+    dispose(){output.remove();holdProgress.remove()}
   })
 }

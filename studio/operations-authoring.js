@@ -40,7 +40,7 @@ export function operationSteps(doc){
   if(!r)return []
   const targets=new Map(r.targets.map(t=>[t.id,t])),markers=new Map(r.markers.map(m=>[m.id,m]))
   return ordered(r).map(o=>Object.freeze({id:o.id,kind:o.kind,
-    ...(o.kind==='interaction'?{target:targets.get(o.targetId)}:{marker:markers.get(o.markerId)})}))
+    ...(o.kind==='interaction'?{target:targets.get(o.targetId)}:{marker:markers.get(o.markerId),...(o.kind==='hold'?{durationTicks:o.durationTicks}:{})})}))
 }
 const nextId=(prefix,rows)=>{
   const existing=new Set(rows.map(r=>r.id))
@@ -67,10 +67,10 @@ export function editStudioOperations(doc,command){
       const targetId=nextId('target',r.targets)
       r.targets.push({id:targetId,...interactionFields(draft)})
       path.push({id,kind:'interaction',targetId,next:null})
-    }else if(draft.kind==='reach'){
+    }else if(draft.kind==='reach'||draft.kind==='hold'){
       const markerId=nextId('marker',r.markers)
       r.markers.push({id:markerId,...markerFields(draft)})
-      path.push({id,kind:'reach',markerId,next:null})
+      path.push({id,kind:draft.kind,markerId,next:null,...(draft.kind==='hold'?{durationTicks:draft.durationTicks}:{})})
     }else throw Error('Tipo de etapa inválido.')
     selection=id
   }else{
@@ -82,7 +82,10 @@ export function editStudioOperations(doc,command){
       if(o.kind==='interaction'){
         const t=r.targets.find(t=>t.id===o.targetId)
         Object.assign(t,interactionFields(d))
-      }else Object.assign(r.markers.find(m=>m.id===o.markerId),markerFields(d))
+      }else{
+        Object.assign(r.markers.find(m=>m.id===o.markerId),markerFields(d))
+        if(o.kind==='hold')o.durationTicks=d.durationTicks
+      }
     }else if(command.type==='move'){
       if(![-1,1].includes(command.direction))throw Error('Direção inválida.')
       const to=at+command.direction
@@ -90,11 +93,12 @@ export function editStudioOperations(doc,command){
     }else if(command.type==='remove'){
       path.splice(at,1)
       if(o.kind==='interaction'&&!path.some(n=>n.kind==='interaction'&&n.targetId===o.targetId))r.targets=r.targets.filter(t=>t.id!==o.targetId)
-      if(o.kind==='reach'&&!path.some(n=>n.kind==='reach'&&n.markerId===o.markerId))r.markers=r.markers.filter(m=>m.id!==o.markerId)
+      if(o.kind!=='interaction'&&!path.some(n=>n.kind!=='interaction'&&n.markerId===o.markerId))r.markers=r.markers.filter(m=>m.id!==o.markerId)
       selection=path[Math.min(at,path.length-1)]?.id??null
     }else throw Error('Edição inválida.')
   }
   if(!path.length)return Object.freeze({recipe:undefined,selection:null})
+  r.version=path.some(o=>o.kind==='hold')?2:1
   r.initial=path[0].id
   r.objectives=path.map((o,i)=>({...o,next:path[i+1]?.id??null}))
   return Object.freeze({recipe:validateStudioOperations(doc,r),selection})
@@ -105,7 +109,7 @@ export function editStudioOperations(doc,command){
 export function operationTrace(authoring,state,accepted=[]){
   if(!authoring||!state)return Object.freeze({title:'Nenhum objetivo ativo',progress:'',trace:[]})
   const current=state.objective.current,goal=state.goal
-  const descriptor=goal?.kind==='interaction'?authoring.targets.find(t=>t.id===goal.targetId):goal?.kind==='reach'?state.marker:null
+  const descriptor=goal?.kind==='interaction'?authoring.targets.find(t=>t.id===goal.targetId):(goal?.kind==='reach'||goal?.kind==='hold')?state.marker:null
   const title=current===null?'Objetivos concluídos':descriptor?.label??'Objetivo indisponível'
   const trace=[]
   for(const event of accepted.slice(-20)){
@@ -114,5 +118,5 @@ export function operationTrace(authoring,state,accepted=[]){
     if(target)trace.push(Object.freeze({tick:event.tick,text:target.label+' · '+operationActionLabels[target.actionId]}))
   }
   return Object.freeze({title,progress:state.objective.completed.length+' / '+authoring.objectives.length,
-    trace:Object.freeze(trace)})
+    trace:Object.freeze(trace),...(state.hold?{hold:state.hold}:{})})
 }
