@@ -18,7 +18,8 @@ export const plants=()=>decodeVegetationPack(pack)
 const winds=Object.freeze(Object.fromEntries(Object.entries(vegetationParts).filter(([,part])=>part.amplitude!==undefined).map(([kind,part])=>[
   kind,defineVegetationWind({amplitude:part.amplitude,flutter:part.flutter,space:'batch'}),
 ])))
-export function flora(scene, assets, game, high, volumes, {placement, sampleTerrain} = {}) {
+export function flora(scene, assets, game, high, volumes, {placement, sampleTerrain,resident} = {}) {
+  if(resident&&(!Number.isFinite(resident.padding)||resident.padding<0||resident.padding>2||typeof resident.resolve!=='function'))throw TypeError('Invalid flora residency')
   const { field: f, i } = game,
     rand = random(game.seed ^ 927489),
     windClock=createVegetationWindClock()
@@ -182,7 +183,10 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       caster.userData.shadowCull = (frustum) => {
         caster.count = 0
         for (const { o, box } of shadowsByObject) {
-          if (frustum.intersectsSphere(o.bounds) && frustum.intersectsBox(box)) shadows.push(o.m)
+          const live=resident?resident.resolve(o):o
+          if(!live)continue
+          const shadowBox=resident?lod.geometry.boundingBox.clone().applyMatrix4(live.m).expandByScalar(.001):box
+          if (frustum.intersectsSphere(live.bounds) && frustum.intersectsBox(shadowBox)) shadows.push(live.m)
         }
         shadows.finish()
       }
@@ -202,6 +206,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       : null
     // A single distance check drops entire 8 m cells of ground cover.
     const cells=vegetationCells(objects)
+    if(resident)for(const cell of cells.values()){cell.box.min.y-=resident.padding;cell.box.max.y+=resident.padding}
     const all = groups ? meshes.concat(groups.map((p) => p.outside)) : meshes
     for (const m of all) {
       m.renderOrder = meshes[0].renderOrder
@@ -220,7 +225,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const frustum = new T.Frustum(),
     vp = new T.Matrix4(),
     last = new T.Matrix4()
-  let lastFog, lastRevision
+  let lastFog, lastRevision,lastResidentRevision
   return (camera, changed) => {
     windClock.update(game.climate.state.windTravel,game.climate.state.wind)
     camera.updateMatrixWorld()
@@ -229,9 +234,10 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     // light, switch to the distant mesh. Bucket changes to avoid reuploads.
     const fogRange = vegetationFogRange(sceneAtmosphereDensity(scene))
     cover?.update(camera.position)
-    if (!changed && lastRevision === cover?.revision && vp.equals(last) && lastFog === fogRange)
+    if (!changed && lastRevision === cover?.revision && lastResidentRevision===resident?.revision && vp.equals(last) && lastFog === fogRange)
       return
     lastRevision = cover?.revision
+    lastResidentRevision=resident?.revision
     lastFog = fogRange
     last.copy(vp)
     frustum.setFromProjectionMatrix(vp)
@@ -240,7 +246,9 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       for(const m of all)m.count=0
       for(const cell of cells.values()){
         if(!policy.cellVisible(cell,camera.position,frustum))continue
-        for(const o of cell.items){
+        for(const authored of cell.items){
+          const o=resident?resident.resolve(authored):authored
+          if(!o)continue
           const lod=policy.lod(o,camera.position,frustum,meshes.length)
           if(lod<0)continue
           const m = groups ? groups[lod].select(o.m) : meshes[lod]

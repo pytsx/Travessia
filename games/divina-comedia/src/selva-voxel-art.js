@@ -7,17 +7,20 @@ import {flora} from './flora.js'
 import {mountAuthoredTorch} from './cenarios.js'
 import {selvaTorchMaterial} from './torch-material.js'
 import {braziers} from './luminares.js'
+import {residentPropVisuals,mountTorchLeases} from './selva-voxel-art-leases.js'
 import {selvaVoxelPlacement} from './selva-voxel-native.js'
-export function mountSelvaVoxelArt({scene,art:a,game,quality,proof,props,sunRig}){
+export function mountSelvaVoxelArt({scene,art:a,game,quality,proof,props,sunRig,streamed=false}){
  const env=group(scene),fires=[],volumes=pointLightVolumes(scene),flame='#ff6f1c'
  const dark=new T.MeshPhongMaterial({color:0x504b49,map:a.tex.tiles[1]})
  const torchBrass=selvaTorchMaterial(scene,0,quality,true)??'@#ba8951'
  if(torchBrass?.isMaterial)sunRig.bindMaterial(torchBrass)
- const map=selvaVoxelPlacement(proof,game.character,props)
+ const resident=streamed?residentPropVisuals(proof):null
+ const map=resident?{place:resident.position}:selvaVoxelPlacement(proof,game.character,props)
  // Retain all original scenery when consuming original RNG/leaf sequence,
  // then transform/filter only at the explicit placement boundary.
  const sourceGame={field:proof.original.field,i:0,seed:proof.original.seed,scenery:proof.original.scenery,p:game.p,climate:game.climate}
- const vegetation=flora(scene,a.tex.plants,sourceGame,quality===2,volumes,{placement:map.place,sampleTerrain:map.sampleTerrain})
+ const vegetation=flora(scene,a.tex.plants,sourceGame,quality===2,volumes,{placement:map.place,sampleTerrain:map.sampleTerrain,...(resident?{resident}:{})})
+ if(resident){const torch=mountTorchLeases({scene,art:a,proof,mountAuthoredTorch,braziers,registerOpticalObject,dark,brass:torchBrass});const draw=(t,camera)=>{torch.update(t);vegetation(camera,volumes.update())};draw.sync=next=>{resident.sync(next);torch.sync(next)};return draw}
  for(const o of props.filter(o=>o.kind==='torch')){
   const p=group(env,o.x,o.y,o.z);p.rotation.y=o.spin
   mountAuthoredTorch({scene,a,p,o,dark,torchBrass,flame,fires})

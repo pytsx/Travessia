@@ -8,6 +8,7 @@ import {createVoxelEditAdmission} from '@travessia/engine/voxel-edit-admission'
 import {gameSpec} from '../game.js'
 import {skyDome} from './ceu.js'
 import * as T from '@travessia/engine/three'
+import {createSelvaResidency} from './selva-voxel-residency.js'
 import {streamedPreviewRecipe,createStreamedPreviewGuard} from './voxel-streamed-preview.js'
 import {bakeSelvaVoxelProof} from './selva-voxel-source.js'
 import {anchorSelvaVoxelProps,attachSelvaVoxelSolids,selvaVoxelEditAdmission} from './selva-voxel-native.js'
@@ -41,10 +42,10 @@ export function resetPreviewActor(p,entry='surface'){
 }
 export function prepareVoxelGame(game,entry='surface'){
   game.disposeMotion()
-  game.voxelMode=true;game.materialPlayground=entry==='playground';game.voxelStreamed=entry==='streamed';game.voxelSelvaNatural=entry==='selva-natural';game.voxelSelvaFine=entry==='selva-fine'||game.voxelSelvaNatural;game.voxelSelva=entry==='selva'||game.voxelSelvaFine
-  game.selvaVoxelSource=game.voxelSelva?bakeSelvaVoxelProof({fine:game.voxelSelvaFine,natural:game.voxelSelvaNatural}):null
-  game.voxelEntry=game.voxelSelvaNatural?'selva-natural':game.voxelSelvaFine?'selva-fine':game.voxelSelva?'selva':game.voxelStreamed?'streamed':game.materialPlayground?'playground':entry==='cave'?'cave':'surface'
-  game.voxelStorageKey=game.voxelSelvaNatural?'travessia.voxel-selva-sphere-crop.v1':game.voxelSelvaFine?'travessia.voxel-selva-fine-crop.v1':game.voxelSelva?'travessia.voxel-selva-crop.v1':game.voxelStreamed?'travessia.voxel-streamed-preview.v1':storageKey
+  game.voxelMode=true;game.materialPlayground=entry==='playground';game.voxelSelvaFar=entry==='selva-natural-streamed-far';game.voxelSelvaNaturalStreamed=entry==='selva-natural-streamed'||game.voxelSelvaFar;game.voxelStreamed=entry==='streamed'||game.voxelSelvaNaturalStreamed;game.voxelSelvaNatural=entry==='selva-natural'||game.voxelSelvaNaturalStreamed;game.voxelSelvaFine=entry==='selva-fine'||game.voxelSelvaNatural;game.voxelSelva=entry==='selva'||game.voxelSelvaFine
+  game.selvaVoxelSource=game.voxelSelva?bakeSelvaVoxelProof({fine:game.voxelSelvaFine,natural:game.voxelSelvaNatural,streamed:game.voxelSelvaNaturalStreamed}):null
+  game.voxelEntry=game.voxelSelvaFar?'selva-natural-streamed-far':game.voxelSelvaNaturalStreamed?'selva-natural-streamed':game.voxelSelvaNatural?'selva-natural':game.voxelSelvaFine?'selva-fine':game.voxelSelva?'selva':game.voxelStreamed?'streamed':game.materialPlayground?'playground':entry==='cave'?'cave':'surface'
+  game.voxelStorageKey=game.voxelSelvaFar?'travessia.voxel-selva-streamed-far-crop.v1':game.voxelSelvaNaturalStreamed?'travessia.voxel-selva-streamed-sphere-crop.v1':game.voxelSelvaNatural?'travessia.voxel-selva-sphere-crop.v1':game.voxelSelvaFine?'travessia.voxel-selva-fine-crop.v1':game.voxelSelva?'travessia.voxel-selva-crop.v1':game.voxelStreamed?'travessia.voxel-streamed-preview.v1':storageKey
   game.voxelSnapshot=game.materialPlayground?null:storedPreview(game.voxelStorageKey)
   game.field=previewField(game.voxelSelva?game.selvaVoxelSource.recipe:game.voxelStreamed?streamedPreviewRecipe:game.materialPlayground?materialPlaygroundRecipe:previewRecipe)
   if(game.voxelSelva){game.seed=game.selvaVoxelSource.recipe.seed;game.climate=worldClimate(game.selvaVoxelSource.original.field.spec)}
@@ -93,23 +94,25 @@ export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
 
   const proof=game.selvaVoxelSource,recipe=proof?proof.recipe:game.voxelStreamed?streamedPreviewRecipe:previewRecipe
   let props=[],selvaArt=null
-  const options={recipe,scene,physics:game.character,
-    quality:Math.min(quality,1),admitEdit:proof?selvaVoxelEditAdmission({proof,game,props:()=>props}):createVoxelEditAdmission({actors:()=>[{x:game.p.x,y:game.p.y+(game.p.support||0),z:game.p.z,r:game.p.r,height:gameSpec.character.height}],rigidWorld:null})}
+  const options={recipe,scene,physics:game.character,...(game.voxelSelvaFar?{farVisual:true,farWorkerFactory:game.voxelFarWorkerFactory??null}:{}),
+    quality:Math.min(quality,1),admitEdit:proof?selvaVoxelEditAdmission({proof,game,props:()=>game.voxelSelvaNaturalStreamed?proof.objects:props}):createVoxelEditAdmission({actors:()=>[{x:game.p.x,y:game.p.y+(game.p.support||0),z:game.p.z,r:game.p.r,height:gameSpec.character.height}],rigidWorld:null})}
   if(game.voxelSnapshot)try{createVoxelField(recipe,game.voxelSnapshot)}
   catch(error){if(!(error instanceof RangeError))throw error;game.voxelSnapshot=null;game.send('toast','Prévia anterior incompatível · novo terreno')}
   const voxel=createVoxelScene({...options,snapshot:game.voxelSnapshot??null})
   if(proof){
     try{
-      props=anchorSelvaVoxelProps(proof,game.character)
+      if(!game.voxelSelvaNaturalStreamed)props=anchorSelvaVoxelProps(proof,game.character)
       // Production View supplies the existing renderer's authored art; CPU
       // native host tests may omit this presentation-only port.
-      if(mountSelvaArt)selvaArt=mountSelvaArt({scene,art,game,quality,proof,props,sunRig:rig})
-      attachSelvaVoxelSolids(game,props)
+      if(mountSelvaArt)selvaArt=mountSelvaArt({scene,art,game,quality,proof,props,sunRig:rig,streamed:game.voxelSelvaNaturalStreamed})
+      if(!game.voxelSelvaNaturalStreamed)attachSelvaVoxelSolids(game,props)
     }catch(error){voxel.dispose();throw error}
   }
-  const guard=game.voxelStreamed?createStreamedPreviewGuard(voxel):null
+  const guard=game.voxelSelvaNaturalStreamed?createSelvaResidency({voxel,proof,game,onProps:next=>{props=next;selvaArt?.sync?.(next);rig.invalidate()}}):game.voxelStreamed?createStreamedPreviewGuard(voxel):null
+  function toolRay(){const p=game.p,{yaw,pitch}=game.effectiveAim(),from={x:p.x,y:game.eye(p),z:p.z},dir={x:Math.sin(yaw)*Math.cos(pitch),y:Math.sin(pitch),z:-Math.cos(yaw)*Math.cos(pitch)},reach=8;return {from,dir,reach,to:{x:from.x+dir.x*reach,y:from.y+dir.y*reach,z:from.z+dir.z*reach}}}
   function fail(message='A edição foi interrompida. Reabra a prévia para recuperar o terreno salvo.'){
     game.mode='voxel-error'
+    if(game.voxelSelvaNaturalStreamed)try{selvaArt?.sync?.([])}catch{}
     try{voxel.dispose()}catch{}
     game.voxelPreview=null
     game.character?.dispose();game.character=null
@@ -118,7 +121,7 @@ export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
   game.voxelPreview={voxel,
     ...(proof?{selvaProps:()=>props.map(o=>({id:o.id,kind:o.kind,x:o.x,y:o.y,z:o.z,nativeDelta:o.nativeDelta,solid:o.solid}))}:{}),
     ...(guard?{residency:guard.inspect,beforeTick(dt){
-      try{const ready=guard.plan(game.p,dt);if(!ready)pending=null;return ready}
+      try{const ready=guard.plan(game.p,dt,game.voxelSelvaNaturalStreamed&&game.effectiveAim().pitch<-.3?toolRay():undefined);if(!ready)pending=null;return ready}
       catch(error){fail('A prévia foi interrompida. Reabra para recuperar o terreno salvo.');return false}
     },permitsMovement(dt,dx,dz){return guard.permits(game.p,dt,dx,dz)}}:{}),
 get tool(){return tools[tool]},get lastResult(){return lastResult},
@@ -128,9 +131,7 @@ get tool(){return tools[tool]},get lastResult(){return lastResult},
       if(!guard&&!proof&&game.p.y+(game.p.support||0)<.5){resetPreviewActor(game.p,game.voxelEntry);game.send('toast','Retornou à área de prática')}
       if(!pending)return
       const {mode,workBudget}=pending;pending=null
-      const p=game.p,{yaw,pitch}=game.effectiveAim(),from={x:p.x,y:game.eye(p),z:p.z}
-      const dir={x:Math.sin(yaw)*Math.cos(pitch),y:Math.sin(pitch),z:-Math.cos(yaw)*Math.cos(pitch)}
-      const reach=8,to={x:from.x+dir.x*reach,y:from.y+dir.y*reach,z:from.z+dir.z*reach}
+      const {from,dir,reach,to}=toolRay()
       if(guard&&!guard.permitsTool(from,to)){game.send('toast','Terreno fora da região carregada · aproxime-se');return}
       const hit=game.character.toolOcclusion(from,to,.02)
       let center
@@ -164,11 +165,13 @@ get tool(){return tools[tool]},get lastResult(){return lastResult},
         answer.reason==='insufficient-work'?'Material resistente':answer.reason==='occupied-or-host-denied'?(proof?'Fora da trilha livre ou espaço ocupado':'Espaço ocupado'):answer.reason==='unresident-footprint'?'Terreno fora da região carregada':'Sem mudança'
       game.send('toast',work?result+' · '+work.materials.map(m=>materialNames[m.id]??m.id).join('+')+' · '+format(work.requiredJ)+' / '+format(workBudget)+' disponíveis':result)
     },dispose(){pending=null;voxel.dispose()}}
+  let farFrame=0
   const animate=(t,dt,camera)=>{
     applyWeather(game.climate.state);sky.tint(game.climate.state);rig.update(t)
     glow.position.copy(camera.position);glow.position.y-=.42
     for(const ridge of sky.ridges)if(ridge.visible)ridge.userData.cull(camera)
     updateSceneAtmosphere(scene,{heightOrigin:game.p.y+(game.p.support||0),time:game.climate.state.windTravel})
+    if(game.voxelSelvaFar&&game.voxelPreview?.voxel===voxel)voxel.presentFar(farFrame++,camera.position)
     selvaArt?.(t,camera)
   }
   animate.daylight=rig
