@@ -7,6 +7,7 @@ const cueNumbers=[
   ['reference','Distância de referência (m)',.5,32,.5],['cutoff','Filtro passa-baixas (Hz)',100,16000,100],
   ['offset','Início do trecho (s)',0,8,.01],['duration','Duração do trecho (s)',.03,8,.01]
 ]
+const acceptedLabels=Object.freeze({push:'Empurrão aceito',contact:'Contato aceito',operation:'Operação autorada aceita'})
 const statuses={played:'Som emitido.',updated:'Zona ativa.',muted:'Áudio silenciado.',suspended:'Áudio suspenso.',
   missing:'Som indisponível.',failed:'Falha no áudio.',budget:'Limite de vozes atingido.',duplicate:'Evento já consumido.',
   stale:'Evento antigo descartado.',disposed:'Áudio encerrado.',ready:'Escuta ativa.',stopped:'Escuta interrompida.'}
@@ -78,13 +79,13 @@ export function mountStudioAudioPanel(container,{document:readDocument,edit,bind
     addCue.disabled=addZoneCue.disabled=lock||data.cues.length>=24
     addEmitter.disabled=lock||!c||data.emitters.length>=48
     options(emitterSelect,data.emitters.map(e=>[e.id,e.id+' · '+e.cue]),emitterId)
-    const allowed=ports.staticOnly?[]:['push','contact'].filter(k=>ports.targets?.some(t=>t.triggers.includes(k)))
-    const possible=e?.trigger==='zone'?[['zone','Zona']]:[['manual','Manual'],...allowed.map(k=>[k,k==='push'?'Empurrão aceito':'Contato aceito'])]
+    const allowed=Object.keys(acceptedLabels).filter(k=>(!ports.staticOnly||k==='operation')&&ports.targets?.some(t=>t.triggers.includes(k)))
+    const possible=e?.trigger==='zone'?[['zone','Zona']]:[['manual','Manual'],...allowed.map(k=>[k,acceptedLabels[k]])]
     options(trigger,possible,e?.trigger)
     const targets=(ports.targets??[]).filter(t=>t.triggers.includes(e?.trigger)).map(t=>[String(t.id),t.label??String(t.id)])
     options(target,targets,e?.target)
     trigger.disabled=lock||!e||e.trigger==='zone'
-    target.disabled=lock||!e||!['push','contact'].includes(e.trigger)
+    target.disabled=lock||!e||!Object.hasOwn(acceptedLabels,e.trigger)
     radius.value=e?.radius??'';radius.disabled=lock||e?.trigger!=='zone'
     for(const [k,input] of xyz){input.value=e?.position[k]??'';input.disabled=lock||!e}
     removeEmitter.disabled=lock||!e

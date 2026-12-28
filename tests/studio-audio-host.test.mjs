@@ -46,3 +46,58 @@ test('invalid audio target/unsupported scene rejected before history, old doc si
   assert.doesNotThrow(()=>validate({...blank(),worldSize:256,audio:staticRecipe}))
   assert.throws(()=>validate({...blank(),audio:staticRecipe}),/fora/)
 })
+
+test('operation cue document history refuses removing linked operation, preserves v1 and roundtrips stable target',()=>{
+  const old={...blank(),worldSize:256,entities:[e(1,0,5.4)]}
+  const operations=editStudioOperations(old,{type:'add',step:{kind:'interaction',entityId:1,actionId:'checkpoint-switch',label:'Marco'}}).recipe
+  const audio={version:1,cues:[cue],emitters:[{id:'confirm',cue:'sound',trigger:'operation',target:'target-1',position:pos}]}
+  const d=validate({...old,operations,audio}),h=history(d,{load:validate,validate})
+  assert.deepEqual(validate(JSON.parse(JSON.stringify(d))),d)
+  assert.throws(()=>h.edit(next=>{delete next.operations}),/alvo/)
+  assert.equal(h.canUndo,false);assert.deepEqual(h.document,d)
+  assert.throws(()=>h.edit(next=>{next.operations.targets[0].id='target-2';next.operations.objectives[0].targetId='target-2'}),/alvo/)
+  assert.equal(h.canUndo,false);assert.deepEqual(h.document,d)
+  h.edit(next=>{next.audio.emitters[0].trigger='manual';delete next.audio.emitters[0].target;delete next.operations})
+  assert.equal(h.canUndo,true);assert.equal(h.document.operations,undefined)
+  h.undo();assert.deepEqual(h.document,d)
+  h.redo();assert.equal(h.document.operations,undefined)
+})
+
+test('production Studio KCC commits actual operation audio once: wall, cancel, held/repeat and fresh visit',()=>{
+  const plain={...blank(),entities:[e(1,0,5.4)]}
+  const operations=editStudioOperations(plain,{type:'add',step:{kind:'interaction',entityId:1,actionId:'checkpoint-switch',label:'Marco'}}).recipe
+  const audio={version:1,cues:[cue],emitters:[{id:'confirm',cue:'sound',trigger:'operation',target:'target-1',position:{x:88,y:0,z:88}}]}
+  // Emitter authored point must be valid, but not used for accepted event.
+  audio.emitters[0].position={x:20,y:0,z:20}
+  const d=validate({...plain,operations,audio}),snapshot=structuredClone(d)
+  function native(doc){
+    const terrain=makeWorld(doc),sim=simulate(doc,terrain),physics=characterController(studioSpec,terrain.field,{splitSupport:false}),body=spawnCharacter(studioSpec,{z:7})
+    const actor=()=>({...body,y:terrain.field.height(body.x,body.z)+body.y+.9})
+    const make=()=>studioInteractions(sim,{actor,clearSegment:(a,b,id)=>physics.clearSegment(a,b,id),document:doc,canReach:()=>body.grounded===true})
+    let r=make()
+    function tick(intent=false){physics.sync(sim.colliders());physics.step(body,1/60,{dx:0,dz:0});r.step(intent);sim.step(1/60)}
+    return {sim,tick,get status(){return r.status},cancel(){r.cancel()},reset(){r.dispose();r=make()},dispose(){r.dispose();physics.dispose();sim.dispose()}}
+  }
+  const blocked=native(validate({...d,entities:[...d.entities,e(2,0,6.1)]}))
+  try{blocked.tick();assert.equal(blocked.status.target,undefined);blocked.tick(true);for(let i=0;i<12;i++)blocked.tick();assert.deepEqual(blocked.sim.drainAudioFacts(),[]);assert.equal(blocked.status.committed,0)}
+  finally{blocked.dispose()}
+  const f=native(d)
+  try{
+    f.tick();assert.equal(f.status.target,1)
+    f.tick(true);f.cancel();for(let i=0;i<12;i++)f.tick()
+    assert.deepEqual(f.sim.drainAudioFacts(),[]);assert.equal(f.status.committed,0)
+    f.tick(true);for(let i=0;i<2;i++){f.tick(true);assert.deepEqual(f.sim.drainAudioFacts(),[])}
+    f.tick(true)
+    const facts=f.sim.drainAudioFacts();assert.equal(facts.length,1)
+    assert.equal(facts[0].trigger,'operation');assert.equal(facts[0].target,'target-1')
+    assert.deepEqual(facts[0].position,f.status.operations.accepted.at(-1).position)
+    assert.equal(facts[0].position.z,5.4);assert.notDeepEqual(facts[0].position,audio.emitters[0].position)
+    assert.equal(f.status.committed,1);assert.deepEqual(f.status.operations.switches,[1])
+    for(let i=0;i<12;i++)f.tick(true)
+    assert.deepEqual(f.sim.drainAudioFacts(),[])
+    // A fresh visit is allowed, but the same sim assigns a new fact ID/time.
+    f.reset();f.tick();f.tick(true);for(let i=0;i<3;i++)f.tick()
+    const fresh=f.sim.drainAudioFacts();assert.equal(fresh.length,1);assert.notEqual(fresh[0].id,facts[0].id);assert.ok(fresh[0].at>facts[0].at)
+    assert.deepEqual(d,snapshot)
+  }finally{f.dispose()}
+})

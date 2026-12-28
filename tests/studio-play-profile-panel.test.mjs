@@ -65,3 +65,20 @@ test('modular panel controls sync with host undo/load; hardware only status, inv
   s.editMode(true);panel.sync();reset.onclick();assert.equal(s.h.document.playProfile,undefined);assert.equal(fov.value,'60')
   panel.dispose();assert.equal(container.children.length,0)
 })
+test('manual focus author field reports true HDR availability and motion blocks; absent value is zero',()=>{
+  const s=setup();let hdrActive=false,reducedMotion=false
+  const dom={createElement:tag=>new Element(tag,dom)},container=dom.createElement('div')
+  const panel=mountPlayProfilePanel(container,{...s.ports,hardware:()=>({hdrActive,reducedMotion})})
+  function find(id,node=container){return node.id===id?node:node.children.map(el=>find(id,el)).find(Boolean)}
+  const focus=find('lab-play-profile-focusDistance'),device=find('lab-play-profile-device'),error=find('lab-play-profile-error')
+  assert.equal(focus.value,'0');assert.equal(s.calls,0)
+  focus.onchange();assert.equal(s.calls,0)
+  focus.value='.1';focus.onchange();assert.equal(s.calls,0);assert.equal(focus.value,'0');assert.match(error.value,/Perfil/)
+  focus.value='4';focus.onchange();assert.equal(s.calls,1);assert.equal(s.h.document.playProfile.feedback.focusDistance,4)
+  assert.match(device.value,/foco indisponível sem HDR ativo/)
+  hdrActive=true;panel.syncHardware();assert.match(device.value,/foco disponível ao jogar/)
+  reducedMotion=true;panel.syncHardware();assert.match(device.value,/foco bloqueado por redução de movimento/)
+  assert.equal(s.calls,1);s.h.undo();panel.sync();assert.equal(focus.value,'0')
+  s.h.redo();panel.sync();assert.equal(focus.value,'4')
+  panel.dispose()
+})
