@@ -6,7 +6,9 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import {resolve,join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {launchNativeAudioBrowser,newNativeAudioPage} from './native-browser-audio.mjs'
-const file=resolve(process.env.SELVA_NATURAL_VOXEL_HTML||'dist/voxel-selva-natural-preview.html')
+const ordinary=process.env.SELVA_NATURAL_ORDINARY_MENU==='1'
+const file=resolve(process.env.SELVA_NATURAL_VOXEL_HTML||(ordinary?'dist/index.html':'dist/voxel-selva-natural-preview.html'))
+const menuEntry=ordinary?/Selva voxel \(experimental\)/:/Prévia · Selva Escura — escavação natural/
 const out=resolve(process.env.SNAP_DIR||'/dev/shm/travessia-selva-natural-voxel-proof');mkdirSync(out,{recursive:true})
 const modes=process.env.SELVA_NATURAL_VOXEL_CASES?.split(',')??['desktop','mobile']
 for(const mode of modes){
@@ -21,7 +23,12 @@ for(const mode of modes){
    for(const type of ['keydown','keyup','pointerdown','pointerup','pointermove','pointercancel'])document.addEventListener(type,e=>{if(e.isTrusted)window.proofInputs.push({type,key:e.code??null,pointer:e.pointerType??null})},true)
   },{mobile})
   await page.goto(pathToFileURL(file).href)
-  const entry=page.getByRole('button',{name:/Prévia · Selva Escura — escavação natural/})
+  if(ordinary){
+   assert.equal(await page.getByRole('button',{name:/^Campanha$/}).count(),1)
+   assert.equal(await page.getByRole('button',{name:/^Modo livre$/}).count(),1)
+   await page.screenshot({path:join(out,mode+'-ordinary-menu.png')})
+  }
+  const entry=page.getByRole('button',{name:menuEntry})
   if(mobile)await entry.tap();else await entry.click()
   const snap=()=>page.locator('#selvaVoxelHud').evaluate(el=>({...el.dataset}))
   await page.waitForFunction(()=>{const d=document.getElementById('selvaVoxelHud')?.dataset;return d?.props==='3'&&d.grounded==='true'})
@@ -77,11 +84,33 @@ for(const mode of modes){
   await page.screenshot({path:join(out,mode+'-selva-natural-detail.png')})
   const receipt=await page.evaluate(()=>({production:!window.lab,touch:!!document.querySelector('.travessia-touch:not([hidden])'),inputs:window.proofInputs.length,campaignKeys:Object.keys(localStorage).filter(k=>k.startsWith('comedia.1.')),terrainKeys:Object.keys(localStorage).filter(k=>k.startsWith('travessia.voxel'))}))
   assert.equal(receipt.production,true);assert.equal(receipt.touch,mobile);assert.deepEqual(receipt.campaignKeys,[]);assert.deepEqual(receipt.terrainKeys,['travessia.voxel-selva-sphere-crop.v1'])
-  await page.reload()
-  const reopen=page.getByRole('button',{name:/Prévia · Selva Escura — escavação natural/});if(mobile)await reopen.tap();else await reopen.click()
+  if(ordinary){
+   if(mobile)await page.getByRole('button',{name:'Pausa',exact:true}).tap();else await page.keyboard.press('Escape')
+   await page.getByRole('button',{name:'Voltar ao menu'}).click()
+   await page.locator('#home').waitFor({state:'visible'})
+   assert.equal(await page.locator('.travessia-touch').count(),0,'normal no-query touch mode restored')
+   assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('comedia.1.'))),[])
+  }else await page.reload()
+  const reopen=page.getByRole('button',{name:menuEntry});if(mobile)await reopen.tap();else await reopen.click()
   await page.waitForFunction(()=>{const d=document.getElementById('selvaVoxelHud')?.dataset;return d?.revision==='1'&&d.props==='3'&&d.grounded==='true'})
   assert.equal(await page.evaluate(()=>localStorage.getItem('travessia.voxel-selva-sphere-crop.v1')),saved)
   const restored=await snap()
+  if(ordinary){
+   if(mobile)await page.getByRole('button',{name:'Pausa',exact:true}).tap();else await page.keyboard.press('Escape')
+   await page.getByRole('button',{name:'Voltar ao menu'}).click()
+   await page.locator('#home').waitFor({state:'visible'})
+   await page.getByRole('button',{name:/^Modo livre$/}).click()
+   await page.locator('#name').fill('Verificação normal')
+   await page.getByRole('button',{name:'Escolher destino'}).click()
+   await page.locator('.card').filter({hasText:'Selva Escura'}).click()
+   await page.locator('#hud').waitFor({state:'visible'})
+   assert.equal(await page.locator('#selvaVoxelHud').isVisible(),false)
+   assert.equal(await page.locator('#voxelStreamHud').isVisible(),false)
+   assert.equal(await page.locator('.travessia-touch').count(),0)
+   assert.equal(await page.evaluate(()=>localStorage.getItem('travessia.voxel-selva-sphere-crop.v1')),saved)
+   assert.ok(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('comedia.1.livre.'))))
+   await page.screenshot({path:join(out,mode+'-ordinary-return.png')})
+  }
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
   writeFileSync(join(out,mode+'-selva-natural-proof.json'),JSON.stringify({mode,start,aim,restored,saved,receipt,errors,requests},null,2))
   console.log('Native Selva voxel preview',JSON.stringify({mode,start,aim,restored,receipt,errors,requests}))

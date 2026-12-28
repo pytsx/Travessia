@@ -5,7 +5,7 @@ import {createControlSession,createTouchState,mergeTouchController} from '@trave
 import {Game} from '../src/jogo.js'
 import {fresh} from '../src/memoria.js'
 import {prepareVoxelGame,makeVoxelPreview} from '../src/voxel-preview.js'
-import {voxelMenuEntries,voxelTouchProfile} from '../src/voxel-suite.js'
+import {voxelMenuEntries,voxelTouchProfile,ordinaryVoxelEntry,voxelVisitMode} from '../src/voxel-suite.js'
 
 test('one dedicated menu lists four explicit real modes; standalone and campaign profiles unchanged',()=>{
  assert.deepEqual(voxelMenuEntries(),[])
@@ -17,6 +17,17 @@ test('one dedicated menu lists four explicit real modes; standalone and campaign
  assert.deepEqual(ordinary.map(x=>x.button),[7,4,0,2,1,10,15,9])
  assert.deepEqual(editing.map(x=>x.label),['Escavar','Pular','Preencher','Esquivar','Correr','Ferramenta','Pausa'])
  assert.deepEqual(comparison.map(x=>x.label),['Impulso','Pular','Esquivar','Correr','Pausa'])
+})
+test('ordinary voxel option changes only the selected visit, never subsequent campaign or free visits',()=>{
+ assert.deepEqual(ordinaryVoxelEntry,{entry:'selva-natural',label:'Selva voxel (experimental)'})
+ assert.equal(voxelVisitMode(false,null),false)
+ assert.equal(voxelVisitMode(false,'surface'),false)
+ assert.equal(voxelVisitMode(false,ordinaryVoxelEntry.entry),true)
+ assert.equal(voxelVisitMode(false,'surface'),false)
+ for(const entry of [null,'surface','cave','playground','streamed','selva','selva-fine','selva-natural'])assert.equal(voxelVisitMode(true,entry),true)
+ const physicalLabels=voxelTouchProfile({voxel:voxelVisitMode(false,'surface')}).map(b=>b.label)
+ assert.deepEqual(physicalLabels,voxelTouchProfile().map(b=>b.label))
+ assert.equal(voxelTouchProfile({voxel:voxelVisitMode(false,ordinaryVoxelEntry.entry)})[0].label,'Escavar')
 })
 test('existing control release gate blocks held physical, touch, key across profile switch',()=>{
  let held=false
