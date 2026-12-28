@@ -116,3 +116,28 @@ source is not modified. Both diagnostic jobs run the same tests in full,
 retain all failures, and keep screenshots for visual comparison. This is
 not a required-gate replacement and still cannot establish statistical
 stability from one full pass.
+
+Second official run 52218303593 confirmed raw SwiftShader intermittent native
+feedback even on alpha:true, while explicit WARP again passed all eight
+cases. Full SwiftShader exact candidate passed five of six native routes;
+editor-tabs reached live game and failed the 30-second screenshot deadline
+with no GL/JS errors or network requests. WARP lifecycle passed, including
+AA and exact dock sizing, but its authoring route consumed the remaining
+25-minute job budget and was cancelled, not fail-fast. Its first world-to-hands
+phase alone took 11 minutes. No full-route equivalence or superior stability
+has been established. Four lifecycle PNGs with equal capture dimensions show
+WARP versus SwiftShader RGB mean absolute error (0–255): scene 0.816, face
+0.104, hands 0.136, body 0.257. Scene captures used different valid adaptive
+internal resolutions; this is visual evidence, not same-resolution parity.
+
+The next diagnostic separates each WARP route into an independent job,
+fail-fast false, preserving original test deadlines and the same 25-minute
+job budget. This avoids one stalled route preventing execution of the other
+original scripts; it is not a change to production CI. In parallel compare
+the newer official same-major Chrome for Testing 159.0.8154.112 (verified
+against the published Google Chrome for Testing manifest; exact product
+version verified; archive SHA-256 recorded) using the unchanged SwiftShader
+raw/lifecycle/editor-tabs probes. This is only a counterfactual, not a
+version pin for product CI. Neither the previous failure nor screenshot
+assertion is hidden, skipped or relaxed; if the newer build is unavailable
+or fails, the diagnostic fails. No product gates are changed.

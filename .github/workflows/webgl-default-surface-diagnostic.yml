@@ -40,11 +40,23 @@ jobs:
           path: dist/webgl-default-surface-diagnostic/
           if-no-files-found: warn
 
-  exact-studio-backend:
+  exact-studio-warp:
     strategy:
       fail-fast: false
       matrix:
-        backend: [swiftshader, warp]
+        include:
+          - name: lifecycle
+            script: studio/workspace/gl-lifecycle-browser.mjs
+          - name: authoring
+            script: studio/workspace/authoring-browser.mjs
+          - name: workspace
+            script: studio/workspace/browser.mjs
+          - name: editor-tabs
+            script: studio/workspace/editor-tabs-browser.mjs
+          - name: behavior
+            script: studio/workspace/behavior-browser.mjs
+          - name: slope
+            script: tools/studio-camera-slope-browser.mjs
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -67,19 +79,83 @@ jobs:
           git rev-parse 'HEAD^{tree}'
           npm ci
           npm run build
-      - name: All six existing native Studio routes, unchanged assertions
+      - name: Exact original Studio route, independent WARP job
         shell: pwsh
         working-directory: candidate
         run: |
           $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
-          $env:WEBGL_DIAGNOSTIC_BACKEND = '${{ matrix.backend }}'
+          $env:WEBGL_DIAGNOSTIC_BACKEND = 'warp'
           $env:STUDIO_SLOPE_RELEASE = '1'
-          $preload = '../diagnostic/tools/webgl-studio-backend-preload.mjs'
+          node --import ../diagnostic/tools/webgl-studio-backend-preload.mjs '${{ matrix.script }}'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: Studio-WARP-${{ matrix.name }}
+          path: |
+            candidate/dist/authoring-*.png
+            candidate/dist/editor-tabs-*.png
+            candidate/dist/behavior-authoring-*.png
+            candidate/dist/studio-gl-lifecycle/*.png
+            candidate/dist/studio-gl-lifecycle/report.json
+          if-no-files-found: warn
+  exact-studio-updated-chrome:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: diagnostic
+      - uses: actions/checkout@v4
+        with:
+          ref: 53f287f47560def5fd30a1754a2e19704a80c464
+          path: candidate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: candidate/package-lock.json
+      - name: Fetch and verify official same-major newer Chrome for Testing
+        shell: pwsh
+        run: |
+          $version = '159.0.8154.112'
+          $manifest = Invoke-RestMethod 'https://googlechromelabs.github.io/chrome-for-testing/known-good-versions-with-downloads.json'
+          $entry = $manifest.versions | Where-Object version -eq $version
+          $url = ($entry.downloads.chrome | Where-Object platform -eq 'win64').url
+          $expected = "https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-win64.zip"
+          if ($url -ne $expected) { throw 'Exact newer official Chrome archive unavailable' }
+          $zip = Join-Path $env:RUNNER_TEMP 'chrome-updated.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          Get-FileHash $zip -Algorithm SHA256
+          $destination = Join-Path $env:RUNNER_TEMP 'chrome-updated'
+          Expand-Archive -Path $zip -DestinationPath $destination
+          $chrome = Join-Path $destination 'chrome-win64/chrome.exe'
+          $actual = (Get-Item $chrome).VersionInfo.ProductVersion
+          if ($actual -ne $version) { throw "Unexpected browser version: $actual" }
+          Get-AuthenticodeSignature $chrome | Select-Object Status,StatusMessage
+          "CHROME_BIN=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host "Official Chrome comparison version $actual"
+      - name: Build exact candidate unchanged
+        working-directory: candidate
+        run: |
+          git rev-parse HEAD
+          git rev-parse 'HEAD^{tree}'
+          npm ci
+          npm run build
+      - name: Strict raw and historical failing Studio routes, same SwiftShader
+        shell: pwsh
+        working-directory: candidate
+        run: |
+          $env:WEBGL_DIAGNOSTIC_BACKEND = 'swiftshader'
+          $env:WEBGL_DIAGNOSTIC_OUT = 'dist/webgl-updated-chrome'
           $failed = $false
           $PSNativeCommandUseErrorActionPreference = $false
-          foreach ($script in @('studio/workspace/gl-lifecycle-browser.mjs','studio/workspace/authoring-browser.mjs','studio/workspace/browser.mjs','studio/workspace/editor-tabs-browser.mjs','studio/workspace/behavior-browser.mjs','tools/studio-camera-slope-browser.mjs')) {
+          node ../diagnostic/tools/webgl-default-surface-browser.mjs
+          if ($LASTEXITCODE -ne 0) { $failed = $true }
+          foreach ($script in @('studio/workspace/gl-lifecycle-browser.mjs','studio/workspace/editor-tabs-browser.mjs')) {
             Write-Host "Exact native test: $script"
-            node --import $preload $script
+            node --import ../diagnostic/tools/webgl-studio-backend-preload.mjs $script
             $status = $LASTEXITCODE
             Write-Host "Exact native test result: $script exit=$status"
             if ($status -ne 0) { $failed = $true }
@@ -90,11 +166,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
-          name: Studio-diagnostic-${{ matrix.backend }}
+          name: Studio-updated-Chrome
           path: |
-            candidate/dist/authoring-*.png
+            candidate/dist/webgl-updated-chrome/
             candidate/dist/editor-tabs-*.png
-            candidate/dist/behavior-authoring-*.png
             candidate/dist/studio-gl-lifecycle/*.png
             candidate/dist/studio-gl-lifecycle/report.json
           if-no-files-found: warn
