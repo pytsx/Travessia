@@ -32,6 +32,7 @@
     "./scene-transition": "./src/scene-transition.js",
     "./ribbon-surface": "./src/ribbon-surface.js",
     "./river-loop": "./src/river-loop.js",
+    "./boundary-topology": "./src/boundary-topology.js",
     "./river-continuation": "./src/river-continuation.js",
     "./river-crossing": "./src/river-crossing.js",
     "./hand-poses": "./src/hand-poses.js",

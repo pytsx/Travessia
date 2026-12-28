@@ -10,7 +10,7 @@ import { terrainPresentation } from './terrain-presentation.js'
 import {regionalTerrainProfile} from './terrain-regional-profiles.js'
 import { riverMode } from './river-loop.js'
 
-// The approved native Selva presentation shares the loop mode; legacy
+// The native authored river presentation shares the loop mode; legacy
 // opt-out disables both. These strips never enter physical collision/bridge.
 export const continuationFor=game=>riverMode(game)!=='legacy'?riverContinuation(game.field,{version:1,length:60,columns:24,waterColumns:30,bend:[-22,22]}):null
 export function* soilSteps(scene, a, game, lights, quality=1) {
