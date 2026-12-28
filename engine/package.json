@@ -3,7 +3,9 @@
   "version": "1.9.0",
   "exports": {
     ".": "./src/index.js",
+    "./publication-presentation": "./src/publication-presentation.js",
     "./session-menu": "./src/session-menu.js",
+    "./host-session-lifecycle": "./src/host-session-lifecycle.js",
     "./presentation-controls": "./src/presentation-controls.js",
     "./hud-bindings": "./src/hud-bindings.js",
     "./hand-stage": "./src/hand-stage.js",

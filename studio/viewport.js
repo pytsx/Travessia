@@ -476,6 +476,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     },
     vfx,navigation,resetPlayback,
     signal(key,position){performanceView?.signal(key,position)},
+    operationCue(receipt){performanceView?.operationCue(receipt)},
     get performance(){return library?.performance},
     get recipes(){return library},
     presentationStats(){return {...performanceView?.inspect(),materials:materials.stats.materials}},

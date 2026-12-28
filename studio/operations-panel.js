@@ -1,4 +1,5 @@
 import {fixedStep} from '@travessia/engine'
+import {publicationObjectiveText} from './publication-objective.js'
 import {supportsOperations,entityOperationActions,operationActionLabels,operationSteps,editStudioOperations,operationTrace} from './operations-authoring.js'
 
 // Autonomous panel, mounted by the Studio host on its existing inspector.
@@ -129,17 +130,14 @@ export function mountOperationsTrace(mount){
   mount.append(output,holdProgress)
   let lastText='',lastTitle=''
   return Object.freeze({
-    update(authoring,state,accepted){
+    update(authoring,state,accepted,{diagnostics=true}={}){
       const trace=operationTrace(authoring,state,accepted)
       output.hidden=!state
       holdProgress.hidden=!trace.hold
       if(trace.hold){
         holdProgress.max=trace.hold.durationTicks;holdProgress.value=trace.hold.elapsedTicks
       }
-      const title=trace.trace.map(e=>'Tick '+e.tick+' · '+e.text).join('\n')
-      const text=trace.title+(trace.progress?' · '+trace.progress:'')+
-        (trace.hold?' · '+(trace.hold.elapsedTicks*fixedStep).toFixed(1)+' / '+(trace.hold.durationTicks*fixedStep).toFixed(1)+' s':'')+
-        (trace.trace.length?' · '+trace.trace.at(-1).text+' (tick '+trace.trace.at(-1).tick+')':'')
+      const {title,text}=publicationObjectiveText(trace,{diagnostics,fixedStep})
       if(title!==lastTitle){output.title=lastTitle=title}
       if(text!==lastText){output.textContent=lastText=text}
     },
