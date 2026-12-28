@@ -38,6 +38,7 @@
     "./projectiles": "./src/projectile-runtime.js",
     "./tool-sweep": "./src/tool-sweep.js",
     "./tool-actions": "./src/tool-actions.js",
+    "./procedural-trees": "./src/procedural-trees.js",
     "./vegetation-catalogue": "./src/vegetation-catalogue.js",
     "./vegetation-pack": "./assets/vegetation.gz"
   },

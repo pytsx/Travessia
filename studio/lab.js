@@ -1056,7 +1056,7 @@ export async function laboratory(published) {
     project.sync()
     const catalogue=[
       ...Object.entries(kinds).filter(([kind])=>!['vegetation','glb'].includes(kind)).map(([type,name])=>({type,name,source:'Nativo'})),
-      ...Object.entries(vegetationCatalogue).map(([type,entry])=>({type,name:entry.label,source:'Poly Haven · CC0'})),
+      ...Object.entries(vegetationCatalogue).map(([type,entry])=>({type,name:entry.label,source:entry.procedural?'Procedural · atlas CC0':'Poly Haven · CC0'})),
       {type:'import',name:'Importar GLB',source:'glTF / GLB · até 12 MiB'}
     ]
     const available=()=>active&&!busy&&!player.body&&!posePreview.blocked&&!transforming
