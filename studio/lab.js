@@ -1186,7 +1186,7 @@ export async function laboratory(published) {
       objects:doc.entities.map(e=>({id:String(e.id),type:e.kind==='vegetation'?e.asset:e.kind,
         name:e.kind==='vegetation'?vegetationCatalogue[e.asset].label:kinds[e.kind],
         asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
-      catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body,running,posing:posePreview.blocked,busy,active,
+      catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body,running,posing:posePreview.blocked,busy,active,behaviorIds:agents?.actorIds()??[],
       elapsed:time,canEdit:available()&&!running&&!pending,
       canUndo:edits.canUndo,canRedo:edits.canRedo,
       profile:doc.terrainProfile!==undefined,extent:worldExtent(doc)*2,
@@ -1206,8 +1206,10 @@ export async function laboratory(published) {
       save:guard(saveWorld),publish:guard(publishWorld),play:guard(enterPlayer),
       pause:()=>{if(active&&!busy&&!posePreview.blocked)safely(()=>setRunning(!running))},
       stop:()=>{if(!active||busy)return;if(player.body){leavePlayer();return}if(posePreview.blocked)endPosePreview(true);else resetSimulation()},
-      restore:guard(resetSimulation)
+      restore:guard(resetSimulation),
+      inspectBehavior:id=>player.body&&!running&&!busy?agents?.inspect(id)??null:null
     },{
+      inspectBehavior:[id=>Number.isSafeInteger(id)&&id>0],
       select:[id=>typeof id==='string'&&(id===''||/^[1-9]\d*$/.test(id))],
       mode:[mode=>['translate','rotate','scale'].includes(mode)],
       insert:[type=>catalogue.some(entry=>entry.type===type&&!entry.material)],
