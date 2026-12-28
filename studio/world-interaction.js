@@ -8,14 +8,15 @@ import {operationPresentation} from './operation-presentation.js'
 const sourceId = 'player'
 const actions=Object.freeze({push:studioOperationActions.push})
 
-export function studioInteractions(sim, { actor, clearSegment, document, canReach }) {
+export function studioInteractions(sim, { actor, clearSegment, document, canReach, onOperationPresentation }) {
   let sequence = 0, focus = null, committed = 0, cancelled = 0, lastTarget = null
   const authoring=document?.operations?validateStudioOperations(document):null
   // Optional authored recipe is an explicit capability, not a replacement
   // for ordinary E/push in every existing document.
   const hostSession=authoring?sim.openOperationSession():null
   const descriptors=authoring?new Map(authoring.targets.map(t=>[t.id,t])):null
-  const presentation=authoring&&document.audio?.emitters.some(e=>e.trigger==='operation')?operationPresentation(authoring,{sourceId}):null
+  const audioOperation=authoring&&document.audio?.emitters.some(e=>e.trigger==='operation')
+  const presentation=authoring&&(audioOperation||onOperationPresentation)?operationPresentation(authoring,{sourceId}):null
   const authored=authoring?authoredOperations(authoring,{...operationConfig(document),visit:'studio-preview',sourceId,
     host:{
       actor,
@@ -40,7 +41,10 @@ export function studioInteractions(sim, { actor, clearSegment, document, canReac
         committed++; lastTarget = entity(event.targetId)
         if(event.actionId==='push')sim.acceptedPushAudio?.(lastTarget)
         const cue=presentation?.accept(event)
-        if(cue)sim.acceptedOperationAudio?.(cue)
+        if(cue){
+          if(audioOperation)sim.acceptedOperationAudio?.(cue)
+          onOperationPresentation?.(cue)
+        }
         if(authoring){accepted.push(event);if(accepted.length>20)accepted.shift()}
       } else if (event.phase === 'cancelled') cancelled++
     }

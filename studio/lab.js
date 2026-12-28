@@ -101,6 +101,7 @@ export async function laboratory(published) {
     fire: () => safely(fire),
     leave: leavePlayer,
     camera: () => view.turnCamera(),
+    operationPresentation: receipt => view.operationCue(receipt),
   })
   const playProfilePanel=mountPlayProfilePanel($('play-profile-mount'),{
     document:()=>edits.document,edit:fn=>change(fn),hardware:()=>player.hardware,

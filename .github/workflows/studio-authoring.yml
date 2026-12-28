@@ -25,7 +25,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: node --import ./tools/test-physics.mjs --test tests/studio-authoring.test.mjs tests/studio-editor-tabs.test.mjs tests/studio-behavior-authoring.test.mjs tests/studio-workspace-port.test.mjs tests/cloud-profile.test.mjs tests/studio-camera-slope.test.mjs tests/studio-canvas-size.test.mjs studio/workspace/model.test.mjs tests/studio-operation-presentation.test.mjs tests/studio-audio.test.mjs tests/studio-audio-panel.test.mjs tests/studio-audio-host.test.mjs
+      - run: node --import ./tools/test-physics.mjs --test tests/studio-authoring.test.mjs tests/studio-editor-tabs.test.mjs tests/studio-behavior-authoring.test.mjs tests/studio-workspace-port.test.mjs tests/cloud-profile.test.mjs tests/studio-camera-slope.test.mjs tests/studio-canvas-size.test.mjs studio/workspace/model.test.mjs tests/studio-operation-presentation.test.mjs tests/studio-audio.test.mjs tests/studio-audio-panel.test.mjs tests/studio-audio-host.test.mjs tests/studio-operation-vfx.test.mjs
       - run: npm run build
       - name: Ciclo de vida WebGL e backing store no Chrome
         shell: pwsh
@@ -42,6 +42,11 @@ jobs:
         run: |
           $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
           node studio/workspace/operation-audio-browser.mjs
+      - name: Efeito real de operação aceita no Studio e exportado
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          node studio/workspace/operation-vfx-browser.mjs
       - name: Regressões do workspace de produção
         shell: pwsh
         run: |
@@ -73,6 +78,8 @@ jobs:
             dist/behavior-authoring-*.png
             dist/operation-audio-*.png
             dist/operation-audio-proof.json
+            dist/operation-vfx-*.png
+            dist/operation-vfx-proof.json
             dist/studio-gl-lifecycle/*.png
             dist/studio-gl-lifecycle/report.json
           if-no-files-found: warn
