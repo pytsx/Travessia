@@ -5,3 +5,5 @@ export { bodyDebug } from './debug.js'
 export { createIntentBody } from './intent.js'
 export { createArticulatedContacts } from '../articulated-contacts.js'
 export { validateBodyDefinition } from './recipe.js'
+
+export { fitHumanoidIntentProfile, prepareHumanoidIntentProfile } from './intent-profile.js'

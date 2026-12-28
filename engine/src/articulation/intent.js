@@ -10,9 +10,10 @@ const vector=(v,limit)=>v&&[v.x,v.y,v.z].every(x=>finite(x,limit))
 // One call per fixed host tick, before the sole shared rigidWorld.step.
 // Reference supplies native gait loads by tip name, never a second root.
 // Only already-authorized events enter this port. A denied edge is spent.
-export function createIntentBody({id,rig,recipe,physics,character,body,place,contacts,skinClearance,planSteps=false,walkingResponse=false,loadGait=false,freeHands=false}){
+export function createIntentBody({id,rig,recipe,physics,character,body,place,contacts,skinClearance,planSteps=false,walkingResponse=false,loadGait=false,freeHands=false,resolveMove,impactFirst=false}){
   if(!Number.isSafeInteger(id)||id<1||!physics?.canAttachBody||!character?.surfaces||
-    typeof place!=='function'||!body)throw TypeError('Invalid body host')
+    typeof place!=='function'||!body||(resolveMove!==undefined&&typeof resolveMove!=='function')||
+    (resolveMove&&walkingResponse)||typeof impactFirst!=='boolean'||(impactFirst&&!resolveMove))throw TypeError('Invalid body host')
   const profile=validateBody(structuredClone(recipe),rig)
   const model=createArticulatedBody({id,rig,recipe:profile,physics,surfaces:character.surfaces,
     contacts,skinClearance,explicitHandoff:true})
@@ -46,7 +47,16 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
     state.returns++
     return true
   }
-  function move(x,z){
+  function move(x,z,impactDisposition){
+    if(resolveMove){
+      const a=body.x,b=body.z
+      resolveMove(body,{x,z,dt,impactDisposition})
+      velocity.x=speedX=(body.x-a)/dt
+      velocity.z=speedZ=(body.z-b)/dt
+      velocity.y=body.vy??0
+      place(body)
+      return
+    }
     const dx=x-speedX,dz=z-speedZ
     const gain=Math.min(1,dt*3.4/Math.max(1e-8,Math.hypot(dx,dz)))
     speedX+=dx*gain
@@ -102,6 +112,31 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
     speedZ=vz
     return true
   }
+  function attemptImpact(impact,x,z,at){
+    const {segment,impulse}=impact
+    // Resolve the point *after* reference/IK or the active lease has
+    // supplied this tick's pose. World coordinates are never replayed.
+    const point=at?(at.id===segment?segmentFrame(rig,at).center:
+      rig.bones[at.from].getWorldPosition(new Vector3())):impact.point
+    if(walkingResponse&&absorb({segment,impulse,point},x,z,at)){
+      state.impacts++
+      state.acceptedNs=Math.hypot(impulse.x,impulse.z)
+      state.event='stride'
+    }else if(!model.dynamic&&!physics.canAttachBody(profile.segments.length))state.event='capacity'
+    else if(!model.impact(segment,impulse,point,velocity))state.event='unsupported'
+    else{
+      state.impacts++
+      state.acceptedNs=Math.hypot(impulse.x,impulse.y,impulse.z)
+      state.event='accepted'
+      attempted=false
+      yields.length=0
+      coordinated=false
+      rest=speedX=speedZ=0
+      body.moving=0
+      state.recovery=null
+    }
+    return state.event
+  }
   function step({x=0,z=0,turnRate,impact,recover=false,distance=0,important=false,locked=false,action='stand'},reference){
     if(disposed)throw Error('Disposed body')
     if((turnRate!==undefined&&!finite(turnRate,8))||!finite(x,8)||!finite(z,8)||!finite(distance,1e6)||distance<0||typeof reference!=='function'||
@@ -130,6 +165,10 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
       speedX=speedZ=0
       return state
     }
+    // An authorized host impact may start from the prior physical witness.
+    // If refused, tell that tick's sole native movement invocation.
+    const early=!!(impactFirst&&edge&&!locked)
+    const disposition=early?(far&&!model.dynamic?(state.event='distance'):attemptImpact(impact,x,z,at)):undefined
     if(model.dynamic){
       const phase=model.frame?.state
       if(phase==='falling'&&state.recovery==='assisted')state.recovery='blocked'
@@ -145,7 +184,7 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
       }
     }else{
       if(model.transferring&&turnRate!==undefined)x=z=0
-      move(x,z)
+      move(x,z,disposition)
     }
     if(!model.dynamic&&far){
       // Use the host's inexpensive reference at distance. No native
@@ -167,29 +206,8 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
       if(y.age*y.frequency>8)yields.splice(i,1)
     }
     model.sample(()=>reference(body,dt),{dt,distance,grounded:body.grounded,continuous:true,travel,yields})
-    if(edge&&!locked){
-      const {segment,impulse}=impact
-      // Resolve the point *after* reference/IK or the active lease has
-      // supplied this tick's pose. World coordinates are never replayed.
-      const point=at?(at.id===segment?segmentFrame(rig,at).center:
-        rig.bones[at.from].getWorldPosition(new Vector3())):impact.point
-      if(walkingResponse&&absorb({segment,impulse,point},x,z,at)){
-        state.impacts++
-        state.acceptedNs=Math.hypot(impulse.x,impulse.z)
-        state.event='stride'
-      }else if(!model.dynamic&&!physics.canAttachBody(profile.segments.length))state.event='capacity'
-      else if(!model.impact(segment,impulse,point,velocity))state.event='unsupported'
-      else{
-        state.impacts++
-        state.acceptedNs=Math.hypot(impulse.x,impulse.y,impulse.z)
-        state.event='accepted'
-        attempted=false
-        yields.length=0
-        coordinated=false
-        rest=speedX=speedZ=0
-        body.moving=0
-        state.recovery=null
-      }
+    if(edge&&!locked&&!early){
+      attemptImpact(impact,x,z,at)
     }
     state.owner=model.dynamic?'rapier':'kcc'
     return state

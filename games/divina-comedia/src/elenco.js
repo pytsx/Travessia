@@ -2,6 +2,7 @@ import { supportHeight, ActorPool, actorPoseInterval } from '@travessia/engine'
 import * as T from '@travessia/engine/three'
 import { guideIntent } from './guide-behavior.js'
 import { model } from './personagens.js'
+import { createDizimoPilot } from './dizimo-pilot.js'
 import { waveCapacity } from './missao.js'
 import {rankReleaseActor,rankPulseActor} from './rank-vignette.js'
 
@@ -42,6 +43,9 @@ export class Cast {
     this.bounds = new T.Sphere()
     this.hero = this.create(g.p)
     this.friends = g.friends.map((m) => this.create(m))
+    if(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('dizimo-body')==='1'){
+      this.dizimoPilot=createDizimoPilot(this);g.dizimoPilot=this.dizimoPilot
+    }
   }
   get slots(){return this.pool.slots}
   // The campaign may leave seven survivors of one type. Free play has a
@@ -144,6 +148,8 @@ export class Cast {
     return slot
   }
   restore() {
+    this.dizimoPilot?.dispose()
+    if(this.game.dizimoPilot===this.dizimoPilot)delete this.game.dizimoPilot
     // Restore detached actors before disposing shared level resources.
     this.hero.run.viewmodel?.dispose()
     for (const s of this.slots) {
@@ -275,7 +281,7 @@ export class Cast {
       )
     }
     if(cinematicActor!==m)slot.rankPulseElapsed=cinematicElapsed
-    slot.run(t+(slot.visualOffset||0)+(slot.rankPulseElapsed||0), speaking ? jaw : 0, speaking, full)
+    if(!this.dizimoPilot?.owns(m))slot.run(t+(slot.visualOffset||0)+(slot.rankPulseElapsed||0), speaking ? jaw : 0, speaking, full)
     slot.group.updateMatrixWorld(true)
     slot.last = t
   }
