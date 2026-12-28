@@ -1,0 +1,43 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {createVoxelField,createVoxelScene} from '../engine/src/voxel-world.js'
+import {prepareCharacters,characterWorld} from '../engine/src/character-controller.js'
+import {reduceVoxelFarMesh} from '../engine/src/voxel-far-lod.js'
+import {createBrowserVoxelFarFactory} from '../engine/src/voxel-far-worker-browser.js'
+import {bakeSelvaVoxelProof} from '../games/divina-comedia/src/selva-voxel-source.js'
+import {fakeEnv} from './helpers/voxel-far-fake-browser.mjs'
+const recipe=bakeSelvaVoxelProof({fine:true,natural:true,streamed:true}).recipe
+const p=(d,i)=>[...d.vertices.subarray(i*3,i*3+3)],name=(d,i)=>p(d,i).join(','),edge=(a,b)=>[a,b].sort().join('|'),bytes=d=>d.vertices.byteLength+d.normals.byteLength+d.uv.byteLength+d.indices.byteLength
+function bounds(field,key){const k=key.split(',').map(Number);return {min:field.position(...k.map(x=>x*8)),max:field.position(...k.map(x=>x*8+8)),cellSize:field.recipe.cellSize}}
+function topology(d,b){const v=new Set(),e=new Map(),fs=new Set(),seam=new Map(),boundary=new Map(),component=new Map(),add=(map,k)=>map.set(k,(map.get(k)??0)+1)
+ function root(k){if(!component.has(k))component.set(k,k);let a=k;while(component.get(a)!==a)a=component.get(a);return a}function union(a,b){a=root(a);b=root(b);if(a!==b)component.set(b,a)}
+ for(let i=0;i<d.indices.length;i+=3){const ids=Array.from(d.indices.subarray(i,i+3)),names=ids.map(j=>name(d,j)),f=[...names].sort().join('|');assert.equal(new Set(names).size,3);assert.ok(!fs.has(f));fs.add(f);for(const n of names)v.add(n);union(names[0],names[1]);union(names[1],names[2]);const material=d.groups.find(g=>i>=g.start&&i<g.start+g.count).materialIndex;for(let j=0;j<3;j++){const lo=ids[j],hi=ids[(j+1)%3],a=p(d,lo),c=p(d,hi);add(e,edge(names[j],names[(j+1)%3]));for(let axis=0;axis<3;axis++)for(const fixed of [b.min[axis],b.max[axis]])if(Math.abs(a[axis]-fixed)<1e-6&&Math.abs(c[axis]-fixed)<1e-6){const attr=q=>[...p(d,q),...d.normals.subarray(q*3,q*3+3),...d.uv.subarray(q*2,q*2+2),material].join(',');add(seam,axis+':'+fixed+':'+edge(attr(lo),attr(hi)))}}}
+ for(const [k,count] of e)if(count!==2)boundary.set(k,count);return {euler:v.size-e.size+fs.size,seam,boundary,components:new Set([...v].map(root)).size}}
+const reduced=(f,key)=>reduceVoxelFarMesh(f.mesh(key),bounds(f,key))
+const data=m=>({vertices:m.geometry.attributes.position.array,normals:m.geometry.attributes.normal.array,uv:m.geometry.attributes.uv.array,indices:m.geometry.index.array,groups:m.geometry.groups.map(({start,count,materialIndex})=>({start,count,materialIndex})),triangles:m.geometry.index.count/3})
+const compare=(m,d)=>{const {stats,...expected}=d;assert.deepEqual(data(m),expected)}
+const turn=()=>new Promise(setImmediate),pos={x:0,y:3.4,z:0},meshKey=m=>m.name.split(' ').at(-1)
+await prepareCharacters()
+function fixture(snapshot=null){const scene=new T.Scene(),native=characterWorld({height:()=>0,step:1,resolution:24},{extent:12,streamedTerrain:true,terrainOcclusion:true}),rows=new Map(),fake=fakeEnv();let refuse=0,frame=0
+ const physics={addTerrain(id,v,i){if(refuse&&!--refuse)throw Error('test refused native stage');assert.ok(!rows.has(id));native.addTerrain(id,v,i);rows.set(id,{v,i})},removeTerrain(id){assert.ok(rows.has(id));assert.equal(native.removeTerrain(id),true);rows.delete(id);return true}}
+ const world=createVoxelScene({recipe,snapshot,scene,physics,admitEdit:()=>true,farVisual:true,farWorkerFactory:createBrowserVoxelFarFactory('worker fixture',fake.env)}),near=()=>scene.getObjectByName('VoxelWorld').children,far=()=>scene.getObjectByName('VoxelFarVisual').children
+ function invariant(){const n=near(),f=far(),s=world.stats.farVisual;assert.equal(n.length,rows.size);assert.equal(native.terrainCount,n.length);assert.ok(world.stats.residency.attached<=12&&s.cacheTriangles<=40000&&s.geometryBytes<=4194304&&s.workerInFlight+s.workerPrepared<=1);for(const [id,r] of rows){const m=n.find(m=>meshKey(m)===id.split(':')[1]);assert.equal(m.geometry.attributes.position.array,r.v);assert.equal(m.geometry.index.array,r.i)}for(const m of f)if(m.visible)assert.ok(!n.some(k=>meshKey(k)===meshKey(m)));assert.equal(s.duplicateVisible,0);assert.equal(s.staleVisible,0)}
+ function present(position=pos){world.presentFar(frame,position);assert.equal(world.presentFar(frame,position),false);frame++;if(fake.jobs.length){const before=world.stats.farVisual.visibleMeshes;fake.flush();assert.equal(world.stats.farVisual.visibleMeshes,before)}invariant()}
+ function cover(position=pos){for(let i=0;i<150;i++){present(position);const s=world.stats.farVisual;if(s.coveredAbsent===72-world.stats.residency.attached&&!s.workerPrepared&&!s.workerInFlight)break}assert.equal(world.stats.farVisual.coveredAbsent,72-world.stats.residency.attached);assert.equal(world.stats.farVisual.workerStatus,'ready')}
+ async function load(pins,position=pos){for(let i=0;i<30;i++){const old=world.stats.residency.loads;world.updateResidency(position,pins);await turn();assert.ok(world.stats.residency.loads-old<=2);invariant();if(!world.stats.residency.backlog)break}native.sync([]);assert.equal(world.stats.residency.ready,pins.length)}
+ function dispose(){world.dispose();assert.equal(native.terrainCount,0);assert.equal(scene.getObjectByName('VoxelFarVisual'),undefined);assert.equal(scene.getObjectByName('VoxelWorld'),undefined);native.dispose()}
+ return {world,native,near,far,rows,cover,load,dispose,refuse(n){refuse=n}}
+}
+test('actual reconstructed Selva native field far worker: all seam attributes/topology, budget/exact near, rollback, dirty/revisited/reopened cache',async()=>{
+ const field=createVoxelField(recipe);assert.equal(field.keys.length,72);const f=fixture(),{world,native}=f;let reopened
+ try{let sourceTri=0,farTri=0,sourceBytes=0,farBytes=0;for(const k of field.keys){const src=field.mesh(k),d=reduced(field,k);assert.deepEqual(topology(src,bounds(field,k)),topology(d,bounds(field,k)));sourceTri+=src.triangles;farTri+=d.triangles;sourceBytes+=bytes(src);farBytes+=bytes(d);assert.ok(d.stats.maxDisplacement<=.225)}assert.ok(farTri<sourceTri&&farBytes<sourceBytes);console.log('Reconstructed far reduction',{sourceTri,farTri,sourceBytes,farBytes})
+  assert.equal(world.navigationInput().indices.length,0);f.cover();assert.equal(native.terrainCount,0);assert.equal(world.stats.farVisual.cached,72);assert.equal(native.clearSegment({x:0,y:7,z:4},{x:0,y:0,z:4}),true)
+  for(const m of f.far())compare(m,reduced(field,meshKey(m)))
+  const request={revision:0,mode:'dig',center:field.lattice(0,3,4),radius:2,material:1,workBudget:1e6},proposal=field.prepare(request),pins=world.keysForBounds(proposal.bounds);assert.equal(proposal.keys.length,8);await f.load(pins);assert.equal(world.ready(proposal.bounds),true);assert.equal(native.clearSegment({x:0,y:7,z:4},{x:0,y:0,z:4}),false)
+  const nearBefore=world.navigationInput(),old=world.snapshot(),farBefore=f.far().map(m=>({m,key:meshKey(m),visible:m.visible}));f.refuse(2);assert.throws(()=>world.edit(request),/refused native stage/);assert.deepEqual(world.snapshot(),old);assert.deepEqual(world.navigationInput(),nearBefore);assert.deepEqual(f.far().map(m=>({m,key:meshKey(m),visible:m.visible})),farBefore)
+  const accepted=world.edit(request);assert.equal(accepted.status,'committed');assert.equal(world.stats.farVisual.editBuilds,0);const saved=world.snapshot();proposal.commit();assert.deepEqual(saved,field.snapshot());assert.equal(world.stats.farVisual.invalidations,8);for(const k of accepted.dirty)assert.ok(!f.far().some(m=>meshKey(m)===k))
+  await f.load(['0,0,0','0,1,0'],{x:-10,y:3,z:-10});assert.equal(world.ready(proposal.bounds),false);f.cover({x:-10,y:3,z:-10});for(const m of f.far())compare(m,reduced(field,meshKey(m)));await f.load(pins);const after=world.navigationInput();const body={x:0,y:3.8,z:4,r:.36,vx:0,vy:0,vz:0,grounded:false};for(let i=0;i<60;i++)native.step(body,1/60,{dx:0,dz:0});assert.ok(body.grounded)
+  reopened=fixture(saved);reopened.cover();await reopened.load(pins);assert.deepEqual(reopened.world.navigationInput().positions,after.positions);assert.deepEqual(reopened.world.navigationInput().indices,after.indices);const q={x:0,y:3.8,z:4,r:.36,vx:0,vy:0,vz:0,grounded:false};for(let i=0;i<60;i++)reopened.native.step(q,1/60,{dx:0,dz:0});assert.deepEqual(q,body);for(const m of reopened.far())compare(m,reduced(field,meshKey(m)));console.log('Reconstructed native far lifecycle',JSON.stringify({stats:world.stats.farVisual,near:world.stats.residency,accepted:accepted.changed,support:body.y}))
+ }finally{reopened?.dispose();f.dispose()}
+})

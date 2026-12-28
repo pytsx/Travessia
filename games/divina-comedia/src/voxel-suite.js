@@ -12,8 +12,8 @@ export const ordinaryVoxelEntry=Object.freeze({entry:'selva-natural',label:'Selv
 export function voxelVisitMode(dedicated,entry){
   return dedicated===true||entry===ordinaryVoxelEntry.entry
 }
-export function voxelMenuEntries({suite=false,playground=false,streamed=false,selva=false,fineSelva=false,naturalSelva=false,voxel=false}={}){
-  return naturalSelva?Object.freeze([Object.freeze({entry:'selva-natural',label:'Prévia · Selva Escura — escavação natural'})]):fineSelva?Object.freeze([Object.freeze({entry:'selva-fine',label:'Prévia · Selva Escura — escavação refinada'})]):selva?Object.freeze([Object.freeze({entry:'selva',label:'Prévia · Selva Escura volumétrica'})]):suite?entries:streamed?entries.slice(3,4):playground?entries.slice(2,3):voxel?entries.slice(0,2):[]
+export function voxelMenuEntries({suite=false,playground=false,streamed=false,selva=false,fineSelva=false,naturalSelva=false,streamedNaturalSelva=false,farSelva=false,voxel=false}={}){
+  return farSelva?Object.freeze([Object.freeze({entry:'selva-natural-streamed-far',label:'Prévia · Selva Escura — cobertura distante 24 m'})]):streamedNaturalSelva?Object.freeze([Object.freeze({entry:'selva-natural-streamed',label:'Prévia · Selva Escura — escavação natural 24 m'})]):naturalSelva?Object.freeze([Object.freeze({entry:'selva-natural',label:'Prévia · Selva Escura — escavação natural'})]):fineSelva?Object.freeze([Object.freeze({entry:'selva-fine',label:'Prévia · Selva Escura — escavação refinada'})]):selva?Object.freeze([Object.freeze({entry:'selva',label:'Prévia · Selva Escura volumétrica'})]):suite?entries:streamed?entries.slice(3,4):playground?entries.slice(2,3):voxel?entries.slice(0,2):[]
 }
 export function voxelTouchProfile({voxel=false,playground=false}={}){
   return [
