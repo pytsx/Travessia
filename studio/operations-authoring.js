@@ -3,6 +3,7 @@ const profileOperationBounds=doc=>{const p=terrainDocumentBounds(doc).playable;r
 // Studio owns the allowed harmless actions and authoring policy. V1 operations
 // use the current bounded authored world and actual host authority.
 import {defineInteractionActions,validateAuthoredOperations} from '@travessia/engine'
+import {declaredOperationActions,resolvedOperationActions,requireOperationModelBindings} from './operation-model-capabilities.js'
 
 export const studioOperationActions=defineInteractionActions([
   {id:'push',range:2.25,height:1.15,halfAngle:Math.PI/3,durationTicks:18,commitTick:9},
@@ -11,11 +12,8 @@ export const studioOperationActions=defineInteractionActions([
 export const operationActionLabels=Object.freeze({push:'Empurrar','checkpoint-switch':'Ativar checkpoint'})
 export const operationBounds=Object.freeze({minX:-32,maxX:32,minZ:-32,maxZ:32})
 export const supportsOperations=doc=>doc?.worldSize===undefined||[64,256].includes(doc.worldSize)
-export function entityOperationActions(doc,entity){
-  if(!supportsOperations(doc)||!entity?.solid)return []
-  if(entity.kind==='ball'||entity.kind==='block'&&entity.dynamic===true)return ['push']
-  if((entity.kind==='block'||entity.kind==='target')&&entity.dynamic!==true)return ['checkpoint-switch']
-  return []
+export function entityOperationActions(doc,entity,resolveAsset){
+  return supportsOperations(doc)?resolvedOperationActions(entity,resolveAsset):[]
 }
 export const operationConfig=doc=>({actions:studioOperationActions,entities:doc.entities.filter(e=>doc.terrainProfile===undefined||Math.abs(e.x)<=terrainDocumentBounds(doc).playable&&Math.abs(e.z)<=terrainDocumentBounds(doc).playable).map(e=>e.id),bounds:doc.terrainProfile===undefined?(doc.worldSize===256?{minX:-128,maxX:128,minZ:-128,maxZ:128}:operationBounds):profileOperationBounds(doc)})
 export function validateStudioOperations(doc,recipe=doc.operations){
@@ -24,7 +22,7 @@ export function validateStudioOperations(doc,recipe=doc.operations){
   const validated=validateAuthoredOperations(recipe,operationConfig(doc))
   for(const target of validated.targets){
     const entity=doc.entities.find(e=>e.id===target.entityId)
-    if(!entityOperationActions(doc,entity).includes(target.actionId))
+    if(!declaredOperationActions(entity).includes(target.actionId))
       throw Error('A entidade #'+target.entityId+' não suporta '+(operationActionLabels[target.actionId]??target.actionId)+'.')
   }
   return validated
@@ -56,7 +54,7 @@ const markerFields=d=>({x:d.x,z:d.z,radius:d.radius,label:d.label})
 // Edit the ordered objective path without changing IDs of existing steps.
 // Validate the entire proposed recipe before returning; the caller can only
 // enter it in the existing document history after this succeeds.
-export function editStudioOperations(doc,command){
+export function editStudioOperations(doc,command,resolveAsset){
   const r=structuredClone(validateStudioOperations(doc)??blank())
   const path=ordered(r)
   const at=path.findIndex(o=>o.id===command.id)
@@ -101,7 +99,9 @@ export function editStudioOperations(doc,command){
   r.version=path.some(o=>o.kind==='hold')?2:1
   r.initial=path[0].id
   r.objectives=path.map((o,i)=>({...o,next:path[i+1]?.id??null}))
-  return Object.freeze({recipe:validateStudioOperations(doc,r),selection})
+  const recipe=validateStudioOperations(doc,r)
+  requireOperationModelBindings({...doc,operations:recipe},resolveAsset)
+  return Object.freeze({recipe,selection})
 }
 
 // UI trace is a projection of the actual runtime status and commit records

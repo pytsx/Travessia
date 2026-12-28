@@ -266,3 +266,5 @@ export function sceneTransitionSession({id, origin={x:0,y:0,z:0},
     }
   })
 }
+
+export {sceneCollection} from "./scene-collection.js"

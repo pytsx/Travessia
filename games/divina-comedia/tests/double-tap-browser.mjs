@@ -1,36 +1,10 @@
 import assert from 'node:assert/strict'
-import {setTimeout as sleep} from 'node:timers/promises'
+import {createNativeInputWorker} from './native-input-worker.mjs'
 import {gameSpec} from '../game.js'
 
 const windowMs=250
-// The physical input producer is this test process. Timestamp each native
-// CDP key at the measured monotonic instant of issuance, never at the planned
-// deadline or the later renderer handler. This is CDP's documented epoch
-// time of event occurrence, so a stalled browser does not invent a different
-// physical gesture. Host and DOM clocks are both verified below; a missed
-// delivery or host deadline remains a failing test, not a retry/pass.
-async function nativePair(client,letter,{late=false,heldRepeat=false}={}){
-  const base={code:'Key'+letter,key:letter.toLowerCase(),windowsVirtualKeyCode:letter.charCodeAt(0)}
-  const second=late?350:110
-  const sequence=[{type:'rawKeyDown',at:0},...(heldRepeat?[{type:'rawKeyDown',autoRepeat:true,at:15}]:[]),
-    {type:'keyUp',at:30},{type:'rawKeyDown',at:second},{type:'keyUp',at:second+30}]
-  const start=performance.now(),sent=[],pending=[]
-  for(const {at,...event} of sequence){
-    const remaining=start+at-performance.now()
-    if(remaining>0)await sleep(remaining)
-    // Measure AFTER the scheduler wakes; do not backdate a late host event.
-    const issued=performance.now()
-    const timestamp=(performance.timeOrigin+issued)/1000
-    const row={type:event.type,repeat:!!event.autoRepeat,issued:issued-start,timestamp}
-    sent.push(row)
-    pending.push(client.send('Input.dispatchKeyEvent',{...base,...event,timestamp}).then(()=>{
-      row.ack=performance.now()-start
-    }))
-  }
-  await Promise.all(pending)
-  return sent
-}
-
+// The dedicated worker owns actual native CDP issuance. The original strict
+// host/DOM timing and gameplay oracle below remain unchanged.
 function assertNativeTiming(letter,events,sent,late){
   const downs=events.filter(e=>e.type==='keydown'&&!e.repeat)
   const issued=sent.filter(e=>e.type==='rawKeyDown'&&!e.repeat)
@@ -51,7 +25,7 @@ function assertNativeTiming(letter,events,sent,late){
 // Native CDP events stay trusted and exercise the real game listener. The
 // deliberately late physical pair proves the production rejection boundary;
 // the four accepted pairs keep the original direction, repeat and cost gates.
-export async function checkDoubleTapDash(page) {
+export async function checkDoubleTapDash(page,inputOptions) {
   assert.equal(gameSpec.input.doubleTap.windowMs,windowMs)
   await page.waitForFunction(()=>lab.game.data.free&&lab.game.mode==='play'&&lab.game.entered>.45&&!lab.film)
   const initial=await page.evaluate(()=>{
@@ -59,7 +33,7 @@ export async function checkDoubleTapDash(page) {
     const fields=['x','z','y','vx','vz','vy','yaw','pitch','support','grounded','energy','dash','dashCD','dx','dz']
     return Object.fromEntries(fields.map(k=>[k,p[k]]))
   })
-  const client=await page.context().newCDPSession(page)
+  const input=await createNativeInputWorker(page,inputOptions)
   try{
     const reserved=await page.evaluate(()=>{
       const p=lab.game.p,before=[p.energy,p.dashCD]
@@ -107,7 +81,7 @@ export async function checkDoubleTapDash(page) {
       },{initial,letter})
       let events,sent
       try{
-        sent=await nativePair(client,letter,{late,heldRepeat:letter==='W'})
+        sent=await input.pair(letter,{late,heldRepeat:letter==='W'})
         events=await page.evaluate(()=>window.__doubleTapProbe.events)
       }finally{
         await page.evaluate(()=>{window.__doubleTapProbe?.cleanup();delete window.__doubleTapProbe})
@@ -137,7 +111,6 @@ export async function checkDoubleTapDash(page) {
       }
     }
   }finally{
-    await client.detach()
-    await page.evaluate(initial=>Object.assign(lab.game.p,initial),initial)
+    try{await input.close()}finally{await page.evaluate(initial=>Object.assign(lab.game.p,initial),initial)}
   }
 }

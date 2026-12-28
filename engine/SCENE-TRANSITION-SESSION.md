@@ -115,3 +115,64 @@ The initial actual editor reopen exposed a missing optional-field clear;
 fixed specifically in ordinary `loadWorld` and the same strict production
 fixture passed after correction. No claim of unloading physics, multi-map
 terrain compilation or an FPS improvement.
+
+## Scene collection references (candidate, separate from resident segments)
+
+The public `sceneCollection` contract from `@travessia/engine/scene-transition`
+resolves a plain v1 manifest of stable scene IDs, host document references,
+anchor IDs, and explicitly directed link references. It has no document
+loader, physics, terrain compilation, story/mission state, world adoption,
+rendering, or movement authority. `mode` labels a continuous or discrete
+host capability; a label is not proof that a host implements it.
+
+```json
+{"version":1,"topology":"sequence","entry":"forest","scenes":[
+  {"id":"forest","document":"map-forest","anchors":["exit"]},
+  {"id":"river","document":"map-river","anchors":["entry"]}],
+ "transitions":[{"id":"crossing","from":{"scene":"forest","anchor":"exit"},
+ "to":{"scene":"river","anchor":"entry"},"mode":"continuous"}]}
+```
+
+Sequences must form one complete directed path; invalid cycles, duplicate
+references, missing anchors or disconnected scenes reject the whole
+manifest before exposing any resolver. Explicit graphs can branch or
+return between different scene identities, but an ambiguous successor is
+never inferred. Same-scene circulation remains the existing boundary
+or segment capability. Document references are stable local host keys,
+not URLs or executable code. The output is immutable and round-trips the
+original JSON without mutation.
+
+The Divina adapter constructs its existing ordered eight-scene collection
+and resolves the seven official links through the neutral references. The
+seven game-authored link records remain byte-equivalent in data, ordered
+progression, offsets/width, farewell/encounter IDs and fractions. Focused
+native layout tests compare all seven route vertices/indices, stations and
+profiles with the prior literal catalogue; the existing real campaign
+state tests continue to prove native gate, checkpoint and story authority.
+The old `readCampaign` authored chapter snapshot and revision scope remain
+unchanged. In particular, existing imported `travessia-campaign` disables
+the official native bridge path; no arbitrary authored graph is silently
+activated or advertised as continuous in this slice.
+
+A resident `sceneSegments` profile (the previous Studio slice) only
+partitions visual membership within one native scene. A multi-scene
+collection is a reference index, not a second world runtime. Future
+Studio authorship can use these references to bind concrete scene records
+and validated spatial anchors, but the real exporter/host must first
+preflight actual compatible geometry, collider readiness, actor identity,
+leases and checkpoint authority for every transition. No Studio panel or
+multi-map export is shipped with this contract-only change.
+
+Additional CPU authority proof in `campaign-scene-collection.test.mjs`: one
+actual living campaign traverses all seven official successor references
+through the existing staged host/adoption calls, preserving player/book/
+loadout/view/footfall identity, resources, aim, cooldown and chapter state.
+Future planning leaves current field, scenery, resident actors, save and
+event count untouched; incomplete mission, talk, ridden vehicle, invalid
+checkpoint, repeat/reverse old link, free mode and terminal chapter deny.
+Two separate Node module graphs load the actual embedded `travessia-scene`
+and `travessia-campaign` documents: their established fallback mode still
+returns no continuous plan/preparation and leaves the live field/save
+unchanged. Bidirectional *physical* passage inside each bridge remains
+the existing native KCC layout proof; the reference index never authorizes
+a reverse chapter transition merely because a bridge can be walked back.
