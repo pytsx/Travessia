@@ -5,3 +5,7 @@ export { bodyDebug } from './debug.js'
 export { createIntentBody } from './intent.js'
 export { createArticulatedContacts } from '../articulated-contacts.js'
 export { validateBodyDefinition } from './recipe.js'
+
+// Optional native fluid environment and measured aquatic admission policy.
+export {fieldFluidSampler} from './fluid.js'
+export {classifyAquaticSupport,createAquaticRecoveryEligibility} from './aquatic-recovery.js'
