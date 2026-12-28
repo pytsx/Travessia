@@ -6,10 +6,13 @@ import {playerActions} from './authoring/performance.js'
 import {workspacePort} from './workspace-port.js'
 import {studioMaterialAssets,materialAsset,materialThumbnails} from './material-library.js'
 import {mountRiverCrossingPanel} from './river-crossing-panel.js'
+import {mountBoundaryPanel} from './boundary-panel.js'
 import {mountTerrainProfilePanel} from './terrain-profile-panel.js'
 import {terrainEntityLimit,terrainDocumentBounds} from './terrain-profile.js'
 import {mountPlayerSpawnPanel} from './player-spawn-panel.js'
 import {mountPlayProfilePanel} from './play-profile-panel.js'
+import {mountStudioHudPanel} from './hud-panel.js'
+import {studioHudRuntime} from './hud-runtime.js'
 import {mountStudioAudioPanel} from './audio-panel-ui.js'
 import {studioAudioBindings} from './audio-panel.js'
 import {studioAudioHost} from './audio-host.js'
@@ -103,8 +106,14 @@ export async function laboratory(published) {
     canEdit:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
   })
   const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
+  const authoredHud=studioHudRuntime($('authored-hud'))
+  const hudPanel=mountStudioHudPanel($('hud-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
   const terrainPanel=mountTerrainProfilePanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),legacyProfile:legacyTerrainProfile,canEdit:editAllowed,canDiagnose:editAllowed})
   const riverPanel=mountRiverCrossingPanel($('river-crossing-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
+  const boundaryPanel=mountBoundaryPanel($('boundary-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed,
+    context:()=>({extent:worldExtent(edits.document),sector:isSectorWorld(edits.document),outdoor:environmentValues(edits.document).mode==='outdoor',radius:studioSpec.character.radius}),
+    preview:items=>view.previewBoundaryGates(items),clear:()=>view.clearBoundaryGates()
+  })
   const spawnPanel=mountPlayerSpawnPanel($('player-spawn-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
   globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',playProfilePanel.syncHardware)
   const audio=studioAudioHost({
@@ -183,6 +192,7 @@ export async function laboratory(published) {
   })
   let nextNavObservation=0
   function leavePlayer() {
+    authoredHud.setActive(false)
     storm?.dispose();storm=undefined
     agents?.dispose();agents=undefined
     actions?.dispose();actions=undefined
@@ -258,6 +268,7 @@ export async function laboratory(published) {
         nextNavObservation=time
       }
       setRunning(true)
+      authoredHud.setActive(true)
       $('tools').hidden = true
       $('exit-player').hidden = false
       $('player-position').hidden = false
@@ -296,7 +307,7 @@ export async function laboratory(published) {
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
-    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();spawnPanel.sync();publishWorkspace()
+    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();boundaryPanel.sync();spawnPanel.sync();hudPanel.sync();publishWorkspace()
   }
   // Every async operation enters the same edit interlock before its first
   // await. Cancel a live preview, hide the gizmo and restore it only when the
@@ -414,6 +425,7 @@ export async function laboratory(published) {
     view.vfx?.stop()
     navigation.invalidate()
     doc = edits.document
+    authoredHud.setDocument(doc.hud)
     const terrain = makeWorld(doc)
     field = terrain.field
     climate=terrain.climate
@@ -562,6 +574,7 @@ export async function laboratory(published) {
       // Diagnostics are measured native capsule state, not desired velocity.
       Object.assign(output.dataset,{mode,speed:String(body.moving),tick:String(Math.round(time/dt)),x:String(body.x),z:String(body.z),grounded:String(!!body.grounded),groundHeight:String(field.height(body.x,body.z)),feetHeight:String(field.height(body.x,body.z)+body.y),dashCount:String(dashCount),dashX:String(lastDash?.x??0),dashZ:String(lastDash?.z??0),dashSteps:String(lastDash?.steps??0)})
       const interaction=player.interaction, hint=$('player-interaction')
+      authoredHud.update({body,operations:interaction?.operations})
       if(interaction.operations){
         const action=interaction.active?.actionId??interaction.targetAction
         const name=operationActionLabels[action]??'Interagir'
@@ -581,7 +594,7 @@ export async function laboratory(published) {
         cancelled:String(interaction.cancelled),lastTarget:String(interaction.lastTarget??''),
         x:String(interaction.position?.x??''),z:String(interaction.position?.z??'')})
     }
-    view.draw(sim, time, player.body,player.cameraImpact,player.hardware,player.cameraSupport)
+    view.draw(sim, time, player.body,player.cameraImpact,player.hardware,player.cameraSupport,player.boundary)
     audio.update(view.audioListener(),time)
     const sectors=view.sectorTerrain
     if(sectors){const st=sectors.stats,bodies=sim.sectorBodies;$('world-sectors').value=`${st.render} setores visuais · ${st.physics} colisores de terreno · ${sectors.backlog} pendentes`+(bodies?` · ${bodies.active} corpos ativos / ${bodies.suspended} suspensos`:'');if(sectors.failed)status(sectors.failed.error.message,true)}else $('world-sectors').value=doc.terrainProfile!==undefined?('Perfil autorado · '+terrainDocumentBounds(doc).width+' m físicos · '+worldExtent(doc)*2+' m jogáveis · '+(view.riverActive?'rio e ponte ativos':'terreno sem ponte/água de vale')):''
@@ -889,11 +902,13 @@ export async function laboratory(published) {
       delete draft.water
       delete draft.navigation
       delete draft.riverCrossing
+      delete draft.boundaryTopology
       delete draft.terrainProfile
       delete draft.playerSpawn
       delete draft.worldSize
       delete draft.audio
       delete draft.operations
+      delete draft.hud
       delete draft.studioRecipes
       delete draft.building
       delete draft.prefabs

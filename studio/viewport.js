@@ -13,7 +13,7 @@ import { ActorPool, releasePresentationResources, retainedPresentationResources 
 import * as T from '@travessia/engine/three'
 import { finishSteps, clamp } from '@travessia/engine'
 import { loadTerrainTexturePack } from '@travessia/engine/terrain-textures'
-import { Display, createTerrainResidency, streakBatch, projectedAreaMarker, createAreaMarkerLayer, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, terrainSurfaceSteps, shallowWaterSurface, waveTexture, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange } from '@travessia/engine/graphics'
+import { Display, createTerrainResidency, streakBatch, projectedAreaMarker, createAreaMarkerLayer, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, terrainSurfaceSteps, shallowWaterSurface, waveTexture, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange, atmosphereVisibilityProfile, withAtmosphereVisibility } from '@travessia/engine/graphics'
 import vegetationPack from '@travessia/engine/vegetation-pack'
 import {decodeVegetationPack,createVegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import {
@@ -289,6 +289,15 @@ export function viewport(canvas, assets, onTransform = {}) {
     })})
   }
   const markerLayer = createAreaMarkerLayer(scene)
+  const boundaryLayer = createAreaMarkerLayer(scene)
+  let boundaryPreviewView=null
+  function clearBoundaryPreview(){
+    boundaryLayer.clear()
+    if(!boundaryPreviewView)return
+    const saved=boundaryPreviewView;boundaryPreviewView=null
+    cam.position.copy(saved.position);orbit.target.copy(saved.target);orbit.update()
+  }
+  const boundaryFog=atmosphereVisibilityProfile({distance:1.75,transmittance:.008,color:0x788892,horizon:1,layer:{near:.08,height:4.5,variation:.08,frequency:.45,far:3.1}})
   const playerEye = new T.Vector3()
   const editPosition = new T.Vector3()
   let editFov
@@ -405,14 +414,32 @@ export function viewport(canvas, assets, onTransform = {}) {
     get riverPhysics(){return riverPhysics},
     get riverActive(){return river?.active===true},
     riverDiagnostics(){const u=river?.water.mesh.material.uniforms;return river?.active?{active:true,crossing:worldField.crossing,depthVertices:river.water.mesh.geometry.getAttribute('depth').count,reflection:u.mirrorActive.value,clock:u.clock.value,current:u.current.value.toArray(),pulses:u.count.value}:null},
-    releaseTerrain(){disposeSectors();disposeRiver()},
+    releaseTerrain(){clearBoundaryPreview();disposeSectors();disposeRiver()},
     prepareSectors(sim,body){if(residentTerrain)sim.prepareSectorBodies(body??orbit.target,residentTerrain)},
     resetEnvironment(terrain) {
-      markerLayer.clear()
+      markerLayer.clear();clearBoundaryPreview()
       worldField=terrain.field;climate=terrain.climate;basin=terrain.water
       water?.update(0,null,[]);outdoor?.invalidate()
     },
     clearAreaMarker(){markerLayer.clear()},
+    clearBoundaryGates(){clearBoundaryPreview()},
+    previewBoundaryGates(items){
+      boundaryLayer.clear();boundaryLayer.sync(items,{create:item=>projectedAreaMarker(worldField,item),progress:()=>1})
+      // Explicit author preview only: frame both real aperture spans with the
+      // existing orbit camera, without altering gameplay or projection.
+      if(!player&&items.length){
+        boundaryPreviewView??={position:cam.position.clone(),target:orbit.target.clone()}
+        const minX=Math.min(...items.map(p=>p.x-p.radius)),maxX=Math.max(...items.map(p=>p.x+p.radius)),
+          minZ=Math.min(...items.map(p=>p.z-p.radius)),maxZ=Math.max(...items.map(p=>p.z+p.radius)),
+          cx=(minX+maxX)*.5,cz=(minZ+maxZ)*.5,cy=worldField.height(cx,cz),
+          aspect=Math.max(.2,cam.aspect),xHorizontal=((maxX-minX)>=(maxZ-minZ))===(aspect>=1),
+          horizontal=xHorizontal?maxX-minX:maxZ-minZ,vertical=xHorizontal?maxZ-minZ:maxX-minX,
+          half=Math.tan(cam.fov*Math.PI/360),distance=Math.min(orbit.maxDistance,Math.max(12,1.24*Math.max(horizontal/(2*half*aspect),vertical/(2*half))))
+        orbit.target.set(cx,cy,cz)
+        cam.position.set(cx+(xHorizontal?0:.16*distance),cy+.987*distance,cz+(xHorizontal ? .16*distance : 0))
+        orbit.update()
+      }
+    },
     previewAreaMarker(profile,progress){
       markerLayer.clear()
       markerLayer.sync([profile],{create:item=>projectedAreaMarker(worldField,item),progress:()=>progress})
@@ -458,7 +485,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     transformGesture: () => gesture || !!drag,
     cancelTransform,
     beginPlayer(field, model = 'man', definition, walkSpeed) {
-      markerLayer.clear()
+      markerLayer.clear();clearBoundaryPreview()
       const source = actorData[model]
       if (player) this.endPlayer()
       const follow=createStudioCameraProfile(cam,definition,{walkSpeed})
@@ -492,7 +519,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         animation: rig.motion({ floor }),
         third: follow.initialThird,
         follow,
-        lastTime: 0,
+        lastTime: 0, boundaryRevision:0,
       }
       resetPlayback()
       enableLayeredAtmosphere(scene)
@@ -508,7 +535,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       player = undefined
       resetPlayback()
       projectReticle(null)
-      delete canvas.dataset.playCamera
+      delete canvas.dataset.playCamera;delete canvas.dataset.playBoundary
       cam.position.copy(editPosition)
       if(cam.fov!==editFov){cam.fov=editFov;cam.updateProjectionMatrix()}
       updateGizmo()
@@ -518,7 +545,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (player) player.third = !player.third
     },
     rebuild(doc, { field, foundations, water:authoredWater, river:authoredRiver, climate:clock },sim) {
-      markerLayer.clear()
+      markerLayer.clear();clearBoundaryPreview()
       cancelTransform()
       gizmo.detach()
       library=compileLibrary(doc,actorSpec.actions)
@@ -696,8 +723,9 @@ export function viewport(canvas, assets, onTransform = {}) {
       const point = (player ? playerEye : cam.position).clone().addScaledVector(direction, 0.5)
       return { point, direction }
     },
-    draw(sim, time, body, impact, hardware, support) {
+    draw(sim, time, body, impact, hardware, support,boundary) {
       if (player && body) {
+        if(boundary&&boundary.revision!==player.boundaryRevision){player.boundaryRevision=boundary.revision;player.follow.reset();display.post?.reset();display.opticalTargetResolver?.reset()}
         const { root, showArms, animation, field, third } = player
         const ground = field.height(body.x, body.z)
         root.position.set(body.x, ground + body.y, body.z)
@@ -713,6 +741,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         },hardware)
         projectReticle(player.follow.presentationAim)
         if(typeof __TEST__!=='undefined'&&__TEST__){
+          canvas.dataset.playBoundary=JSON.stringify(boundary??null)
           canvas.dataset.playCamera=JSON.stringify({third,external,fov:cam.fov,position:cam.position.toArray(),quaternion:cam.quaternion.toArray(),yaw:body.yaw,pitch:body.pitch,support,slope:player.follow.slope,aim:this.aim().direction.toArray(),reticle:player.follow.presentationAim})
         }
         showArms(!external)
@@ -784,7 +813,8 @@ export function viewport(canvas, assets, onTransform = {}) {
         water.cull(cam);water.update(time,null,contacts)
       }
       if(river?.active){const depth=body?worldField.riverWater.submerged(body,time,climateState.swell):0;const contacts=depth>.01&&body.moving>.02?[{x:body.x,z:body.z,strength:Math.min(1.42,.18+body.moving*.27)}]:[];cam.updateMatrixWorld();river.cull(cam);river.update(time,contacts)}
-      display.present(scene)
+      if(outdoor&&body&&boundary?.mist>0)withAtmosphereVisibility(scene,boundaryFog,boundary.mist,()=>display.present(scene),{keepFogColor:true,heightOrigin:playerEye.y-1.5,time})
+      else display.present(scene)
       if (typeof __TEST__ !== 'undefined' && __TEST__) testFrame++
     },
   }

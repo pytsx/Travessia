@@ -4,6 +4,7 @@ import {campaignBridgeLayoutSteps,FIRST_LINK,campaignLinkFor} from './campaign-b
 import {newSeed} from './relevo.js'
 import {progression} from './dons.js'
 import {custom,campaign,layoutSteps} from './mundo.js'
+import {gameRiverLoop} from './river-loop.js'
 export function readCampaignLink(data) {
   const link=campaignLinkFor(data.chapter),c=data.connection
   if(!link||data.free)return null
@@ -18,7 +19,9 @@ export function readCampaignLink(data) {
   return {id:c.id,version:1,seeds:[...c.seeds],checkpoint:c.checkpoint,defeated:[...new Set(c.defeated)],player}
 }
 function adaptMouth(g,field){
+  const changed=g.field!==field
   g.field=field
+  if(changed||!g.riverLoop)g.riverLoop=gameRiverLoop(g)
   g.connectionMouth=campaignLinkFor(g.i)?-1:1
   const sides=[...(g.i>0?[1]:[]),...(campaignLinkFor(g.i)?[-1]:[])]
   const inCut=o=>Math.abs(o.x)<5 && sides.some(side=>side*o.z>49)
@@ -82,7 +85,7 @@ export function adoptCampaignLink(g,next,link=campaignLinkFor(g.i)){
   // like the ability book and camera. The height callback reads the current
   // field each tick; importing the prepared world's zero phase would snap
   // first-person gait and footstep cadence at the seamless arrival.
-  for(const key of ['region','seed','items','star','spawns','stranger','scenery','environment','crate','level','mission','trial','waves','mount','arrival','quiet','entered'])g[key]=next[key]
+  for(const key of ['region','seed','items','star','spawns','stranger','scenery','environment','crate','level','mission','trial','waves','mount','arrival','quiet','entered','riverLoop'])g[key]=next[key]
   g.data.chapter=g.i=link.to;g.data.levels[link.to]=g.level
   g.data.seeds[link.to]=next.seed
   g.mission.game=g;g.trial.g=g;g.mission.refresh()

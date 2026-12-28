@@ -4,6 +4,7 @@
   "exports": {
     ".": "./src/index.js",
     "./presentation-controls": "./src/presentation-controls.js",
+    "./hud-bindings": "./src/hud-bindings.js",
     "./hand-stage": "./src/hand-stage.js",
     "./actions": "./src/actions/public.js",
     "./behavior": "./src/behavior/public.js",
@@ -32,6 +33,7 @@
     "./scene-transition": "./src/scene-transition.js",
     "./ribbon-surface": "./src/ribbon-surface.js",
     "./river-loop": "./src/river-loop.js",
+    "./boundary-topology": "./src/boundary-topology.js",
     "./river-continuation": "./src/river-continuation.js",
     "./river-crossing": "./src/river-crossing.js",
     "./hand-poses": "./src/hand-poses.js",

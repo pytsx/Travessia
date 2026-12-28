@@ -113,7 +113,7 @@ export function panels(root,values){
       <div id="ws-projects" hidden></div>
     </dialog>`
   // The world export template is already captured by laboratory() at this point.
-  node('ws-view',lab('canvas'),document.querySelector('.studio-crosshair'))
+  node('ws-view',lab('canvas'),document.querySelector('.studio-crosshair'),lab('authored-hud'))
   node('ws-history',use('undo','undo','Desfazer · Ctrl+Z'),use('redo','redo','Refazer · Ctrl+Shift+Z'))
   node('ws-transport',use('play','play','Jogar no mundo','Jogar'),
     toolButton('pause','pause','Pausar ou continuar'),toolButton('stop','stop','Parar e voltar à edição'))
@@ -159,9 +159,9 @@ export function panels(root,values){
   hintNode.hidden=true
   transform.replaceChildren(mode,snap,hintNode,all,solid,actor,lab('wind-field'),lab('wind-status'),actions)
   node('ws-fields',transform)
-  node('ws-components',lab('recipes'),$('fx-panel'),lab('operations-mount'),lab('audio-mount'))
+  node('ws-components',lab('recipes'),$('fx-panel'),lab('operations-mount'),lab('hud-mount'),lab('audio-mount'))
   node('ws-world-page',group('Terreno','hill',true,domain,label('world-size'),label('relief'),label('seed'),label('amplitude'),note),
-    lab('terrain-profile-mount'),lab('river-crossing-mount'),lab('player-spawn-mount'),env,
+    lab('terrain-profile-mount'),lab('river-crossing-mount'),lab('boundary-mount'),lab('player-spawn-mount'),env,
     group('Jogador','actor',false,label('mannequin'),label('movement-profile'),label('transition-preview'),label('transition-checkpoint')),
     lab('play-profile-mount'),lab('nav-mount'),group('Teste de física','play',false,
       lab('run'),lab('step'),lab('reset'),lab('kick'),lab('speed').closest('.studio-coordinate'),lab('fire')))

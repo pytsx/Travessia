@@ -244,10 +244,13 @@ export function* makeLevelSteps(scene, a, game, quality) {
       const site=continuation?riverFlankSilhouette(game.field,continuation,{x,z,halfX:6,halfZ:7}):{x,z,y:game.field.bed(x,z)-3}
       mesh(env, 'rock', dark, site.x, site.y, site.z, 6, h, 7)
       if (i === 1 || i === 2) {
-        mesh(env, 'box', dark, x, h * 0.48, z, 3, h, 3)
-        mesh(env, 'spike', dark, x, h + 4, z, 2.11, 9, 2.11)
+        // Distant ornaments are one local visual cluster, never independent
+        // collision/mission props. Retain the base-relative pose and RNG.
+        const lift=continuation?site.y-(game.field.bed(x,z)-3):0
+        mesh(env, 'box', dark, site.x, h * 0.48+lift, site.z, 3, h, 3)
+        mesh(env, 'spike', dark, site.x, h + 4+lift, site.z, 2.11, 9, 2.11)
         for (let n = 0; n < 4; n++)
-          mesh(env, 'box', fire, x - Math.sign(x) * 1.51, h - n * 2 - 1, z, 0.04, 1, 0.25)
+          mesh(env, 'box', fire, site.x - Math.sign(x) * 1.51, h - n * 2 - 1+lift, site.z, 0.04, 1, 0.25)
       }
     }
   }

@@ -103,3 +103,15 @@ GL or network errors. Native unit checks also verify blocked/dry gates,
 native support, bidirectional traversal and one-event hysteresis.
 No additional mesh, texture, pass, or collider beyond the visual
 continuation pilot. No hardware timing or perfectly seamless claim.
+
+## Current rollout (supersedes pilot-only activation above)
+
+All eight native Divina chapter fields contain this river/ice channel.
+After regional CPU and actual browser proof, ordinary official chapters
+enable the same circular topology; frozen Cócito has its own actual
+walkable-ice support policy. `?riverLoop=0` preserves the original limit
+and visual scene; `?riverContinuation=1` remains visual-only. Imported
+custom chapters are not implicitly activated. The old Selva event shape,
+mapping and optical equations are preserved by the generic public
+boundary topology adapter. See BOUNDARY-TOPOLOGY.md for the contract,
+individual native evidence and bridge adoption semantics.
