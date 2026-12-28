@@ -1,0 +1,142 @@
+// Optional bounded exploration pilot, not a campaign chapter. Real volumetric
+// triangles own both rendering and movement; the height API is only a datum.
+import {environment,indexObstacles} from '@travessia/engine'
+import {sceneLighting,updateSceneAtmosphere} from '@travessia/engine/graphics'
+import {createVoxelScene,createVoxelField,voxelRecipe} from '@travessia/engine/voxel-world'
+import {prototypePhysicalMaterials} from '@travessia/engine/physical-materials'
+import {createVoxelEditAdmission} from '@travessia/engine/voxel-edit-admission'
+import {gameSpec} from '../game.js'
+import {skyDome} from './ceu.js'
+import * as T from '@travessia/engine/three'
+import {materialPlaygroundRecipe,mountMaterialPlayground} from './material-playground.js'
+
+export const previewRecipe=voxelRecipe({version:1,seed:318726,chunks:[3,1,3],cellSize:1.5,
+  ground:5.9,relief:.25,cave:{y:2.8,z:12,radius:1.8},materials:['river-sand','dry-loam','fractured-scree'],
+  mechanics:{version:1,profiles:prototypePhysicalMaterials}})
+export const voxelPreviewRequested=search=>new URLSearchParams(search).get('voxelWorld')==='1'
+const zero=()=>0
+const storageKey='travessia.voxel-material-preview.v1'
+function storedPreview(){
+  try{return JSON.parse(globalThis.localStorage?.getItem(storageKey)||'null')}catch{return null}
+}
+function persistPreview(snapshot){
+  try{globalThis.localStorage?.setItem(storageKey,JSON.stringify(snapshot));return true}catch{return false}
+}
+export function previewField(recipe=previewRecipe){
+  const half=recipe.chunks[0]*4*recipe.cellSize
+  return {i:0,spec:gameSpec.world,resolution:16,bounds:{x:half-1.5,z:half-1.5},
+    height:zero,cameraHeight:zero,pace:()=>1,drift:()=>({dx:0,dz:0}),submerged:zero,depth:zero,
+    bridge:()=>false,bed:zero,bank:()=>4,path:zero}
+}
+// Two explicit spawn entries on the SAME saved terrain. No hidden teleport
+// while playing; the preview does not yet author a sloped cave portal.
+export function resetPreviewActor(p,entry='surface'){
+  const pose=entry==='playground'?{x:-3,z:-3,y:6.4,yaw:-Math.PI/4,pitch:-.07}:entry==='cave'?{x:-6,z:0,y:2.7,yaw:Math.PI/2,pitch:0}:{x:0,z:7.5,y:10.6,yaw:0,pitch:-.26}
+  Object.assign(p,{...pose,support:0,vx:0,vz:0,vy:0,grounded:false,
+    moving:0,dash:0,dashCD:0,cast:0,swing:0,shield:false})
+}
+export function prepareVoxelGame(game,entry='surface'){
+  game.disposeMotion()
+  game.voxelMode=true;game.materialPlayground=entry==='playground';game.voxelEntry=game.materialPlayground?'playground':entry==='cave'?'cave':'surface';game.voxelSnapshot=game.materialPlayground?null:storedPreview()
+  game.field=previewField(game.materialPlayground?materialPlaygroundRecipe:previewRecipe)
+  game.obstacles=[];indexObstacles(game.obstacles)
+  game.environment=environment({surface:()=>'soil'})
+  game.crate=null;game.mount=null;game.riverLoop=null;game.connection=null
+  game.scenery=[];game.items=[];game.star.taken=true;game.mobs=[];game.friends=[]
+  game.shots=[];game.warnings=[];game.waves=null;game.trial=null
+  game.region={...game.region,name:game.materialPlayground?'Atrito dos materiais':'Materiais do terreno',cantica:'Prévia',threats:[],boss:null}
+  game.mode='play';game.entered=1
+  resetPreviewActor(game.p,game.voxelEntry)
+}
+export function makeVoxelPreview(scene,art,game,quality){
+  // Existing Divina skyline and player light; actual distant geometry,
+  // not a painted cover across the volumetric opening.
+  const sky=skyDome(scene,art.tex.sky,game,0x314b64,0x778789)
+  const glow=new T.PointLight(0xffbf74,4.3,5)
+  scene.add(glow)
+  const {rig,applyWeather}=sceneLighting(scene,{
+    ...gameSpec.visuals,fog:{color:0x778789,density:.012,layer:gameSpec.visuals.atmosphereWeather},
+    sunlight:{color:0xffe2b5,intensity:3.12,fill:0xd3e2f3,ground:0x6d5136,ambient:1.12,strength:.145},
+    rim:{color:0xffca9d,intensity:.36,position:[5,4,16]},nightPalette:false
+  },{sky,quality})
+  if(game.materialPlayground){
+    const playground=mountMaterialPlayground({scene,character:game.character,quality})
+    game.voxelPreview={...playground,selectTool(){},step(){
+      if(game.p.y+(game.p.support||0)<.5)resetPreviewActor(game.p,'playground')
+      playground.step()
+    }}
+    const animate=(t,dt,camera)=>{
+      applyWeather(game.climate.state);sky.tint(game.climate.state);rig.update(t)
+      glow.position.copy(camera.position);glow.position.y-=.42
+      for(const ridge of sky.ridges)if(ridge.visible)ridge.userData.cull(camera)
+      updateSceneAtmosphere(scene,{heightOrigin:game.p.y+(game.p.support||0),time:game.climate.state.windTravel})
+    }
+    animate.daylight=rig;return animate
+  }
+  let pending=null,lastDig=null,tool=0,lastResult=null
+  // Authored game-tool capability, not a real-world human force. A single
+  // discrete strike is offered at the same budget to every material.
+  const tools=Object.freeze([{label:'Ferramenta leve',workBudget:30000},{label:'Ferramenta forte',workBudget:1000000}])
+  const format=j=>Math.round(j/1000)+' kJ'
+  const materialNames={'river-sand':'Areia','dry-loam':'Terra','fractured-scree':'Pedra'}
+
+  const options={recipe:previewRecipe,scene,physics:game.character,
+    quality:Math.min(quality,1),admitEdit:createVoxelEditAdmission({actors:()=>[{x:game.p.x,y:game.p.y+(game.p.support||0),z:game.p.z,r:game.p.r,height:gameSpec.character.height}],rigidWorld:null})}
+  if(game.voxelSnapshot)try{createVoxelField(previewRecipe,game.voxelSnapshot)}
+  catch(error){if(!(error instanceof RangeError))throw error;game.voxelSnapshot=null;game.send('toast','Prévia anterior incompatível · novo terreno')}
+  const voxel=createVoxelScene({...options,snapshot:game.voxelSnapshot??null})
+  game.voxelPreview={voxel,get tool(){return tools[tool]},get lastResult(){return lastResult},
+    selectTool(){if(pending)return;tool=(tool+1)%tools.length;game.send('toast',tools[tool].label+' · '+format(tools[tool].workBudget))},
+    queue(mode){if(!pending)pending={mode,workBudget:tools[tool].workBudget}},clear(){pending=null},
+    step(){
+      if(game.p.y+(game.p.support||0)<.5){resetPreviewActor(game.p,game.voxelEntry);game.send('toast','Retornou à área de prática')}
+      if(!pending)return
+      const {mode,workBudget}=pending;pending=null
+      const p=game.p,{yaw,pitch}=game.effectiveAim(),from={x:p.x,y:game.eye(p),z:p.z}
+      const dir={x:Math.sin(yaw)*Math.cos(pitch),y:Math.sin(pitch),z:-Math.cos(yaw)*Math.cos(pitch)}
+      const reach=8,to={x:from.x+dir.x*reach,y:from.y+dir.y*reach,z:from.z+dir.z*reach}
+      const hit=game.character.toolOcclusion(from,to,.02)
+      let center
+      // A freshly excavated cavity can contain only air. Allow fill on the
+      // last actual dig cell when the same live ray still points into it,
+      // and no nearer solid blocks the tool. No invisible through-wall edit.
+      if(mode==='fill'&&lastDig){
+        const target=voxel.position(...lastDig),rel=target.map((v,i)=>v-[from.x,from.y,from.z][i])
+        const t=rel[0]*dir.x+rel[1]*dir.y+rel[2]*dir.z
+        const off=Math.hypot(rel[0]-dir.x*t,rel[1]-dir.y*t,rel[2]-dir.z*t)
+        if(t>0&&t<=reach&&off<=previewRecipe.cellSize&&(!hit||hit.fraction*reach>=t-previewRecipe.cellSize))center=lastDig
+      }
+      if(!center){
+        if(!hit){game.send('toast','Aponte para o solo, até 8 m');return}
+        const d=hit.fraction*reach+(mode==='dig'?.45:-.45)
+        const at=[from.x+dir.x*d,from.y+dir.y*d,from.z+dir.z*d]
+        center=voxel.lattice(...at)
+      }
+      if(center.some((v,i)=>v<=0||v>=previewRecipe.chunks[i]*8)){game.send('toast','Limite protegido da prévia');return}
+      let answer
+      try{answer=voxel.edit({revision:voxel.revision,mode,center,radius:1,material:1,workBudget})}
+      catch(error){
+        if(error instanceof RangeError&&!voxel.failed){game.send('toast','Limite de edição da prévia atingido');return}
+        game.mode='voxel-error'
+        try{voxel.dispose()}catch{}
+        game.voxelPreview=null
+        game.character?.dispose();game.character=null
+        game.send('voxel-error','A edição foi interrompida. Reabra a prévia para recuperar o terreno salvo.')
+        return
+      }
+      lastResult={...answer,workBudget,center:[...center],mode}
+      const work=answer.effort
+      if(answer.status==='committed'){rig.invalidate();lastDig=mode==='dig'?center:null;game.voxelSnapshot=voxel.snapshot();persistPreview(game.voxelSnapshot)}
+      const result=answer.status==='committed'?(mode==='dig'?'Escavado':'Preenchido'):
+        answer.reason==='insufficient-work'?'Material resistente':answer.reason==='occupied-or-host-denied'?'Espaço ocupado':'Sem mudança'
+      game.send('toast',work?result+' · '+work.materials.map(m=>materialNames[m.id]??m.id).join('+')+' · '+format(work.requiredJ)+' / '+format(workBudget)+' disponíveis':result)
+    },dispose(){pending=null;voxel.dispose()}}
+  const animate=(t,dt,camera)=>{
+    applyWeather(game.climate.state);sky.tint(game.climate.state);rig.update(t)
+    glow.position.copy(camera.position);glow.position.y-=.42
+    for(const ridge of sky.ridges)if(ridge.visible)ridge.userData.cull(camera)
+    updateSceneAtmosphere(scene,{heightOrigin:game.p.y+(game.p.support||0),time:game.climate.state.windTravel})
+  }
+  animate.daylight=rig
+  return animate
+}

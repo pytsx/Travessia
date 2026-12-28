@@ -1,5 +1,6 @@
 // Lifecycle and bounded support bookkeeping for the existing rigid solver.
 // No pose integration, contact logic, frame clock, or new Rapier World.
+import {physicalMaterialProfile} from './physical-materials.js'
 const finite=v=>Number.isFinite(v)
 function vector(v){if(!v||![v.x,v.y,v.z].every(finite))throw new TypeError('Invalid native rigid vector');return Object.freeze({x:v.x,y:v.y,z:v.z})}
 function quaternion(v){if(!v||![v.x,v.y,v.z,v.w].every(finite)||Math.abs(Math.hypot(v.x,v.y,v.z,v.w)-1)>1e-3)throw new TypeError('Invalid native rigid rotation');return Object.freeze({x:v.x,y:v.y,z:v.z,w:v.w})}
@@ -58,10 +59,13 @@ export function createTerrainPortGroup(ports){
     if(!entry.ports.size)registrations.delete(id)
     return errors
   }
-  function addTerrain(id,vertices,indices){
+  function addTerrain(id,vertices,indices,mechanical){
     safe();if(registrations.has(id))throw Error('Duplicate native terrain registration')
+    // Validate before any native registration, then forward the same frozen
+    // optional homogeneous material description to every existing port.
+    const profile=mechanical===undefined?undefined:physicalMaterialProfile(mechanical)
     const entry={ports:new Set(),ready:false};registrations.set(id,entry)
-    try{for(const port of ports){if(port.addTerrain(id,vertices,indices)===false)throw Error('Native terrain port rejected');entry.ports.add(port)};entry.ready=true}
+    try{for(const port of ports){if((profile===undefined?port.addTerrain(id,vertices,indices):port.addTerrain(id,vertices,indices,profile))===false)throw Error('Native terrain port rejected');entry.ports.add(port)};entry.ready=true}
     catch(error){const rollback=removeRegistered(id,entry);if(rollback.length){failure=new AggregateError([error,...rollback],'Native terrain rollback failed');throw failure}throw error}
   }
   function removeTerrain(id){

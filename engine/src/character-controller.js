@@ -32,7 +32,9 @@ export function characterWorld(field, {
   acceleration = 9.81, jumpSpeed = 5.2,
   splitSupport = false,
   streamedTerrain = false,
+  terrainOcclusion = false,
 } = {}) {
+  if(typeof terrainOcclusion!=='boolean'||terrainOcclusion&&!streamedTerrain)throw RangeError('Terrain occlusion requires streamed terrain')
   const world = new R.World({ x: 0, y: -acceleration, z: 0 })
   if(!streamedTerrain) world.createCollider(rapierTerrain(field, extent, resolution))
   const terrainParts=new Map()
@@ -213,6 +215,17 @@ export function characterWorld(field, {
     const direction={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z}
     if(Math.hypot(direction.x,direction.y,direction.z)<1e-8)return true
     const ray=new R.Ray(from,direction)
+    // Opt-in volume terrain may include walls and ceilings. The existing
+    // solid visibility behavior remains unchanged for heightfield hosts.
+    // Direct native collider queries see the committed surface immediately,
+    // without refitting the broadphase or spending a hidden simulation tick.
+    if(terrainOcclusion){
+      if(![direction.x,direction.y,direction.z].every(Number.isFinite))return false
+      for(const collider of terrainParts.values()){
+        const hit=collider.castRay(ray,1,true)
+        if(hit>=0&&hit<=1)return false
+      }
+    }
     return !world.castRay(ray,1,true,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,probe,undefined,
       collider=>contacts.has(collider.handle)&&contacts.get(collider.handle)!==except)
   }

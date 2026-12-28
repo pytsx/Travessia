@@ -295,3 +295,17 @@ strong {
     display: none;
   }
 }
+
+/* Optional touchscreen profile; no desktop/gameplay-authority changes. */
+.travessia-touch-playing #readout {top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));font-size:clamp(10px,2vmin,14px)}
+.travessia-touch-playing #target {top:calc(8px + env(safe-area-inset-top));font-size:clamp(10px,2vmin,14px)}
+.travessia-touch-playing #radar {right:calc(78px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top))}
+.travessia-touch-playing #instruments {left:calc(12px + env(safe-area-inset-left));bottom:calc(clamp(88px,22vmin,124px) + 18px + env(safe-area-inset-bottom));font-size:12px}
+.travessia-touch-playing #hints {display:none}
+.travessia-touch-playing #radio,.travessia-touch-playing #prompt {font-size:clamp(11px,2.5vmin,14px);padding:.3em .6em;max-width:45vw;bottom:calc(110px + env(safe-area-inset-bottom))}
+.travessia-touch-playing #prompt {bottom:calc(155px + env(safe-area-inset-bottom))}
+
+@media(max-width:550px){
+  .travessia-touch-playing #radio {bottom:calc(170px + env(safe-area-inset-bottom));max-width:75vw}
+  .travessia-touch-playing #prompt {bottom:calc(220px + env(safe-area-inset-bottom));max-width:75vw}
+}

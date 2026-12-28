@@ -4,7 +4,7 @@ import { prepareCharacters } from '@travessia/engine/character-controller'
 import { gameSystems } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { monitor } from '@travessia/engine'
-import { mount, activateViewport, createControlSession, browserShortcut, applyBooleanPreference, controller, lookInput, rotateView, turn } from '@travessia/engine'
+import { mount, activateViewport, createControlSession, browserShortcut, applyBooleanPreference, controller, lookInput, rotateView, turn, mountTouchController, mergeTouchController } from '@travessia/engine'
 import { Voyage, limit, obstacles } from './voyage.js'
 import { Sea } from './sea.js'
 import { Sound } from './sound.js'
@@ -15,7 +15,7 @@ const canvas = $('sea')
 const sound = new Sound()
 const title = $('intro').textContent
 const mode = $('eyebrow').textContent
-const pad = controller()
+const physicalPad = controller()
 const camera = { yaw: 0, pitch: 0 }
 let status = 'menu',
   game = new Voyage(),
@@ -27,7 +27,7 @@ const preferences={postprocessing:sea.display.postprocessing===true}
 const session=createControlSession({bindings:{KeyW:'forward',KeyS:'back',KeyD:'right',KeyA:'left',
  ArrowRight:'look-right',ArrowLeft:'look-left',ArrowUp:'look-up',ArrowDown:'look-down',Space:'brake',KeyE:'assist',
  KeyP:'pause',Escape:'pause',KeyG:'weather',KeyH:'hour',KeyB:'hdr',KeyV:'camera',KeyC:'center',KeyM:'sound',Tab:'target'},padButtons:[1,2,3,8,11]})
-let playPad=session.gamepad(pad)
+let playPad=session.gamepad(physicalPad)
 $('primary').disabled = $('secondary').disabled = true
 $('primary').textContent = 'Preparando a tripulação…'
 Promise.all([sea.loaded, prepareCharacters()])
@@ -47,6 +47,16 @@ const look = lookInput(
     rotateView(camera, dx, dy, -0.69, 0.9)
   },
 )
+const touch=mountTouchController(canvas,{
+  canPlay:()=>status==='play'&&!document.querySelector('dialog[open]'),
+  rotate:(dx,dy)=>rotateView(camera,dx,dy,-0.69,.9),
+  buttons:[
+    {button:1,label:'Frear',mode:'hold'},{button:2,label:'Resgatar',mode:'hold'},
+    {button:3,label:'Destino',mode:'edge'},{button:8,label:'Câmera',mode:'edge'},
+    {button:11,label:'Centralizar',mode:'edge'},{button:9,label:'Pausa',mode:'edge'}
+  ]
+})
+const pad=mergeTouchController(physicalPad,touch)
 function center() {
   camera.yaw = camera.pitch = 0
   look.reset()
@@ -60,13 +70,13 @@ function play(fresh = false, training = false) {
     third = false
     center()
   }
-  session.suspend()
+  touch?.cancel();session.suspend()
   $('panel').hidden = true
   $('hud').hidden = false
   status = 'play'
   session.setActive(true)
   canvas.style.cursor = 'none'
-  activateViewport(canvas)
+  activateViewport(canvas,{pointerLock:!touch})
   sound.start(game)
 }
 const menuPresentation=createSessionMenu({
@@ -101,7 +111,7 @@ function panel(next) {
   }
   $('diagnostic').hidden = next === 'menu'
   status = next
-  session.suspend()
+  touch?.cancel();session.suspend()
   session.releasePointer()
   look.reset()
   if (document.pointerLockElement === canvas) document.exitPointerLock()
@@ -141,8 +151,8 @@ $('back').onclick = () => {
   $('help').hidden = true
   $('primary').focus()
 }
-canvas.onclick = () => {
-  if (status === 'play') activateViewport(canvas)
+canvas.onclick = event => {
+  if (status === 'play') activateViewport(canvas,{pointerLock:!touch||(event.pointerType==='mouse'&&!event.sourceCapabilities?.firesTouchEvents)})
 }
 window.addEventListener('keydown', (e) => {
   if(browserShortcut(e)){session.resetGestures();return}
@@ -281,7 +291,7 @@ mount({
   }),
   sampleFrame: (now, playing) => sea.display.panel?.sample(now, playing),
   prepare(dt) {
-    pad.sample()
+    touch?.sync();pad.sample()
     if(document.hidden||document.querySelector('dialog[open]')){session.setActive(false);return false}
     session.setActive(status==='play');playPad=session.gamepad(pad)
     if (status !== 'play') pad.menu()
@@ -355,6 +365,7 @@ mount({
     game.physics.dispose()
     sea.dispose()
     sound.dispose()
+    touch?.dispose()
     look.dispose()
   },
 })
