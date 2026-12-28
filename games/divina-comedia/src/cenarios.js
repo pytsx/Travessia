@@ -12,6 +12,7 @@ import {
 } from '@travessia/engine/graphics'
 import { braziers, skyline } from './luminares.js'
 import {selvaTorchMaterial} from './torch-material.js'
+import {createCrateFire} from './crate-fire.js'
 import { skyDome } from './ceu.js'
 import { flora } from './flora.js'
 import { landscapeSteps } from './paisagem.js'
@@ -463,19 +464,32 @@ export function* makeLevelSteps(scene, a, game, quality) {
   const marks = surfaceEffects(scene, (x, z) => game.field.height(x, z))
   const crate = group(scene),
     boxFire = group(crate, 0, 0.87, 0)
+  crate.name='Caixa de madeira'
+  const organicFire=createCrateFire(boxFire,a)
+  // Test-only reconstruction of the exact previous geometry for one-scene
+  // A/B. Direct compile-time guard removes this entire branch in production.
+  let oldFire=null,showOld=false
+  if(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('crateFireComparison')==='1'){
+    oldFire=group(crate,0,.87,0)
+    for (const j of [-1,0,1])
+      mesh(oldFire,'spike',j ? '!#ff6817' : '!#ffda67', j*.18,.24,0,.19,j ? .7 : 1,.21)
+    a.glow(oldFire,'#ff7722',0,.22,0,3.5)
+    oldFire.visible=false
+  }
   mesh(crate, 'box', '#894c2d', 0, 0.44, 0, 0.9, 0.88, 0.9)
   for (const x of [-0.3, 0.3]) mesh(crate, 'box', '#38271f', x, 0.45, 0, 0.065, 0.93, 0.932)
-  for (const j of [-1, 0, 1])
-    mesh(boxFire, 'spike', j ? '!#ff6817' : '!#ffda67', j * 0.18, 0.24, 0, 0.19, j ? 0.7 : 1, 0.21)
-  a.glow(boxFire, '#ff7722', 0, 0.22, 0, 3.5)
   const animate = (t, dt, camera) => {
     marks(game.environment)
     const box = game.crate
     crate.visible = !!box?.strength
     if (crate.visible) {
       crate.position.set(box.x, ground(game.field, box.x, box.z), box.z)
-      boxFire.visible = box.heat > 0
-      if (boxFire.visible) boxFire.scale.y = box.heat * (1 + 0.19 * Math.sin(t * 21))
+    }
+    const heat=crate.visible?box.heat:0
+    organicFire.update(t,showOld?0:heat)
+    if(typeof __TEST__!=='undefined'&&__TEST__&&oldFire){
+      oldFire.visible=showOld&&heat>0
+      if(oldFire.visible)oldFire.scale.y=heat*(1+.19*Math.sin(t*21))
     }
     relic.visible = !game.star.taken
     relic.rotation.y = t * 1.48
@@ -559,5 +573,6 @@ export function* makeLevelSteps(scene, a, game, quality) {
     }
   }
   animate.daylight = sunRig
+  if(typeof __TEST__!=='undefined'&&__TEST__&&oldFire)animate.crateFireComparison={useLegacy(value){showOld=!!value},crate,boxFire,oldFire,organicFire}
   return animate
 }
