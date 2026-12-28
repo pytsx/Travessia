@@ -2,7 +2,9 @@
 
 **Ponto de partida em 28/12/2026** · Um humanoide optativo no Studio. A simulação de jogo continua experimental. Para executar desde um checkout limpo, siga a [ficha de reprodução com as 46 tomadas](handoff/REPRODUCAO.md). Comece por M1, M2 e M3, depois compare a transferência no jogo. Guarde a saída por revisão fora da árvore de fontes.
 
-**Última revisão do controlador** · [8ec2f02](https://github.com/pytsx/Travessia/commit/8ec2f025ebc40edcece65855566d54f6818c619c) acrescenta recolhimento ventral quando a primeira estratégia esgota o apoio. Leia [combate, medições e reprodução na #300](handoff/COMBATE.md) antes de interpretar os registros históricos. O host experimental continua fora desta branch.
+**Equilíbrio optativo sobre a #341** · Leia [a ficha do piloto](handoff/EQUILIBRIO.md) para os sinais medidos e estimados, passo corretivo, tração pelo cursor, ensaios A/B e pendências de validação. Os SHAs a seguir identificam as respectivas provas históricas.
+
+**Revisão histórica da recuperação** · [8ec2f02](https://github.com/pytsx/Travessia/commit/8ec2f025ebc40edcece65855566d54f6818c619c) acrescenta recolhimento ventral quando a primeira estratégia esgota o apoio. Leia [combate, medições e reprodução na #300](handoff/COMBATE.md) antes de interpretar os registros históricos. O host experimental continua fora desta branch.
 
 ## Identidade das versões
 
