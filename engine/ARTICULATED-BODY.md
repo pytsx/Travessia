@@ -2,6 +2,8 @@
 
 See the [opt-in extension and measurements](../docs/articulated/continuity/README.md) for three-axis control, recovery, residency and current limits.
 
+See the [Studio contact response pilot](../docs/articulated/response/README.md) for the single-actor control policy, joint gains, A/B films, cost and known failures.
+
 Authority is leased, never blended between two writers.
 
 * characterWorld.step owns gameplay x/y/z, support, travel, velocity and
