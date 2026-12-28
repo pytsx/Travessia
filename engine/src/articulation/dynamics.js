@@ -33,7 +33,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
     },
     filterIntersectionPair(){return true},
   }
-  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,predictContacts=false}) {
+  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,predictContacts=false,loadShapes}) {
     if (locked || rigs.has(rig) || !valid(velocity)) throw Error('Invalid body lease')
     if(id!==undefined && (!Number.isSafeInteger(id)||id<1||identities.has(id)))throw Error('Invalid body identity')
     const r=validateBody(structuredClone(recipe),rig)
@@ -62,11 +62,15 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
       const {a,b,center,bone}=segmentFrame(rig,s)
       const length=a.distanceTo(b), pad=pads.get(s.from)
       if(!valid(center)||length<1e-5||!(scale>0))throw RangeError('Degenerate segment '+s.id)
-      const radius=s.radius*scale
+      // Use the same inner skin capsules as #258 on load-bearing chains.
+      // A capsule trimmed by its radius misses both ends near a bent knee.
+      const fit=loadShapes?.get(s.from)
+      const radius=Math.max(s.radius,fit?.radius??0)*scale
+      const half=fit?length*(.5-fit.trim):length/2-radius
       const axis=V().subVectors(b,a).normalize().applyQuaternion(inv)
       const orientation=Q().setFromUnitVectors(up,axis)
       const desc=s.shape==='ball'||length<=2*radius ? R.ColliderDesc.ball(radius)
-        : R.ColliderDesc.capsule(length/2-radius,radius).setRotation(orientation)
+        : R.ColliderDesc.capsule(half,radius).setRotation(orientation)
       if(pad) {
         // The distal collision sphere is tangent at the declared sole.
         center.copy(vec(pad.point).applyMatrix4(bone.matrixWorld))
@@ -97,7 +101,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
         .setLinearDamping(.32).setCcdEnabled(true))
       if(predictContacts)body.setSoftCcdPrediction(Math.min(.1*scale,radius))
       const p={owner:parts,body,s,bone,pad,center,a,b,exclude:new Set(),
-        radius, length, orientation,
+        radius, length, half, orientation,
         local:V().subVectors(a,center).applyQuaternion(inv),
         bind:inv.clone().multiply(bone.getWorldQuaternion(Q()))}
       parts.push(p)
@@ -113,6 +117,13 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
         // Hinge perpendicular to the shank and the foot at acquisition.
         const hinge=V().subVectors(parent.a,a).cross(V().subVectors(b,a)).applyQuaternion(inv)
         if(hinge.lengthSq()>1e-6)p.axis.copy(hinge.normalize().multiplyScalar(hinge.dot(p.axis)<0?-1:1))
+      }
+      // Open toward the limb's own side under flexion. Use only part
+      // of the authored plane cone, leaving the knee its own hinge.
+      const hip=fit&&r.supports.find(d=>d.bones[0]===s.from)
+      if(hip&&!j.swing){
+        const sign=Math.sign(V().subVectors(a,origin).applyQuaternion(inv).dot(p.axis))
+        p.axis.applyAxisAngle(up,sign*hip.plane*.25)
       }
       // A two-link flexion joint starts at its measured bend, not at
       // artificial zero. Its hinge is perpendicular to the sampled plane.
@@ -141,10 +152,27 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
     }
     let rising=0, floorY=0, height=0, boosted=false, prone
     function clearance(){
-      const h=surfaces.sample(frame.center,2*scale,.15*scale)
+      // The COM can still be over a riser while both feet are on
+      // another tread. Test the entire swept envelope at the loaded
+      // base as well, without moving any body or skipping obstacles.
+      if(standingAt(frame.center))return true
+      if(!response)return false
+      const feet=parts.filter(p=>p.pad&&frame.reactions.some(a=>a.id===p.s.id)&&frame.contacts.some(c=>c.id===p.s.id&&c.signed<=.002))
+      if(!feet.length)return false
+      const mid=V()
+      for(const p of feet)mid.addScaledVector(p.body.translation(),1/feet.length)
+      mid.y=frame.center.y
+      if(mid.distanceTo(frame.center)<height&&standingAt(mid))return true
+      return feet.length>1&&feet.some(p=>{
+        const over=position(p.body).setY(frame.center.y)
+        return over.distanceTo(frame.center)<height&&standingAt(over)
+      })
+    }
+    function standingAt(goal){
+      const h=surfaces.sample(goal,2*scale,.15*scale)
       if(!h || h.normal.y<r.recovery.slope)return false
       floorY=h.point.y
-      const target=frame.center.clone().setY(floorY+height)
+      const target=goal.clone().setY(floorY+height)
       const radius=parts[0].s.radius*scale
       // A free final pose alone does not imply room for the trunk to rise.
       const start=frame.center.clone().setY(Math.max(frame.center.y,floorY+radius+.012))
@@ -426,6 +454,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
       const detail=distance<=r.lod.near || state!=='controlled'
       let motion=0, mass=0, spin=0, gap=0, penetration=0, selfPairs=0
       let deepest=null
+      const reactions=[]
       for(const p of parts) {
         const {body,bone,collider}=p, q=tmpOrientation.copy(body.rotation()), at=position(body)
         const start=p.local.clone().applyQuaternion(q).add(at)
@@ -457,12 +486,19 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
         bone.updateWorldMatrix(false,false)
         if(detail)volumes.push({id:p.s.id,center:at,radius:p.radius,
           axis:up.clone().applyQuaternion(p.orientation).applyQuaternion(q),
-          half:p.pad||p.s.shape==='ball'?0:Math.max(0,p.length/2-p.radius),mass:weight})
+          half:p.pad||p.s.shape==='ball'?0:Math.max(0,p.half),mass:weight})
         world.contactPairsWith(collider,other=>{
           if(other.isSensor())return
           const own=members.get(other.handle)?.owner===parts
           world.contactPair(collider,other,(m,flipped)=>{
             normal.copy(m.normal()).multiplyScalar(flipped?1:-1)
+            // Solver points are not indexed like geometric contacts.
+            // Sum the external upward impulse once per manifold.
+            if(response&&!own&&normal.y>=.55){
+              let ns=0
+              for(let i=0;i<m.numContacts();i++)if(m.contactDist(i)<=.002)ns+=Math.max(0,m.contactImpulse(i))*normal.y
+              if(ns>0)reactions.push({id:p.s.id,ns})
+            }
             if(own && collider.handle<other.handle && m.numSolverContacts())selfPairs++
             for(let i=0;i<m.numSolverContacts();i++){
               const distance=m.solverContactDist(i)
@@ -484,6 +520,8 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
       // contacts on a heightfield, never let it crowd out the other feet.
       const feet=[]
       for(const p of parts)if(p.pad && contacts.some(c=>c.id===p.s.id)) {
+        if(response&&state==='rising'&&(!reactions.some(a=>a.id===p.s.id)||
+          !contacts.some(c=>c.id===p.s.id&&c.signed<=.002)))continue
         const point=position(p.body).addScaledVector(up,-p.s.radius*scale)
         feet.push({point,radius:p.pad.radius*scale})
       }
@@ -519,7 +557,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
       const sockets={}
       for(const s of r.sockets)sockets[s.id]=vec(s.point).applyMatrix4(rig.bones[s.bone].matrixWorld)
       frame={id,lod:detail?'near':distance>=r.lod.far?'far':'reduced',state,center,velocity,mass,spin,tilt,contacts,joints,volumes,sockets,base,margin,gap,penetration,selfPairs,
-        ...(response?{control:response.status()}:{}),
+        ...(response?{control:response.status(),reactions,...(state==='controlled'?{headingDelta:twist(inv.clone().multiply(rotation(parts[0].body)),up)}:{})}:{}),
         ...(guard?{protection:response?.strength??strength,braced:contacts.some(c=>guard.contact.includes(c.id))}:{}),
         deepest,displacement:rig.bones[r.root].getWorldPosition(V()).sub(origin)}
     }

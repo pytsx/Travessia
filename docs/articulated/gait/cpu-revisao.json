@@ -1,0 +1,88 @@
+{
+  "node": "v24.16.0",
+  "processor": "Intel(R) Core(TM) Ultra 9 285H",
+  "units": "ms per simulation tick, CPU only",
+  "rounds": 3,
+  "warmup": 1,
+  "stalls": [],
+  "maxBodies": 15,
+  "maxJoints": 14,
+  "disposals": 24,
+  "residualBodies": 0,
+  "residualJoints": 0,
+  "cpu": {
+    "all": {
+      "ticks": 19326,
+      "p50": 0.6018,
+      "p95": 1.2511,
+      "p99": 1.6938,
+      "max": 6.135,
+      "overBudget": 0
+    },
+    "idle": {
+      "ticks": 4032,
+      "p50": 0.4334,
+      "p95": 0.9862,
+      "p99": 1.4486,
+      "max": 2.9768,
+      "overBudget": 0
+    },
+    "walk": {
+      "ticks": 5643,
+      "p50": 0.4727,
+      "p95": 0.8727,
+      "p99": 1.2976,
+      "max": 4.8447,
+      "overBudget": 0
+    },
+    "balance": {
+      "ticks": 585,
+      "p50": 0.9237,
+      "p95": 1.4992,
+      "p99": 3.0553,
+      "max": 3.5134,
+      "overBudget": 0
+    },
+    "falling": {
+      "ticks": 2025,
+      "p50": 0.9333,
+      "p95": 1.4679,
+      "p99": 1.9895,
+      "max": 4.089,
+      "overBudget": 0
+    },
+    "resting": {
+      "ticks": 2730,
+      "p50": 0.6644,
+      "p95": 1.1103,
+      "p99": 1.4448,
+      "max": 6.135,
+      "overBudget": 0
+    },
+    "rising": {
+      "ticks": 4191,
+      "p50": 0.9052,
+      "p95": 1.404,
+      "p99": 1.8076,
+      "max": 5.4725,
+      "overBudget": 0
+    },
+    "handoff": {
+      "ticks": 120,
+      "p50": 0.2366,
+      "p95": 0.6779,
+      "p99": 0.8761,
+      "max": 1.0764,
+      "overBudget": 0
+    }
+  },
+  "recorderIncludingInstrumentation": {
+    "samples": 19326,
+    "capacity": 32768,
+    "basis": "recent rolling samples",
+    "p50": 0.609799999999268,
+    "p95": 1.2674000000006345,
+    "p99": 1.7168000000001484,
+    "max": 6.164800000000469
+  }
+}
