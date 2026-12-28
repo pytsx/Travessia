@@ -1,4 +1,5 @@
 import { createHudBindings } from '@travessia/engine/hud-bindings'
+import { createSessionMenu } from '@travessia/engine/session-menu'
 import { gameSystems, createControlSession, browserShortcut, validatedPreferences, preferenceRecord, activateViewport } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { monitor } from '@travessia/engine'
@@ -196,7 +197,15 @@ function lock() {
   look.reset()
   activateViewport(canvas)
 }
+const pausePresentation=createSessionMenu({
+  resume:()=>resume(),gifts:()=>grimoire(pauseMenu),map:()=>showMap(pauseMenu),
+  atlas:()=>atlasMenu(game.data,pauseMenu),controls:()=>controls(pauseMenu),
+  settings:()=>options(pauseMenu),diagnostics:()=>monitor.download(),home:()=>home()
+})
 function modal(title, overline, back, css = '') {
+  const presentation=typeof title==='object'?pausePresentation.present(title):null
+  if(presentation){title=presentation.title;overline=presentation.subtitle}
+  else pausePresentation.clear()
   menu = true
   previous = back
   release()
@@ -211,8 +220,10 @@ function modal(title, overline, back, css = '') {
   panel.querySelector('.eyebrow').textContent = overline
   panel.querySelector('h2').textContent = title
   panel.scrollTop = 0
+  return presentation
 }
 function close() {
+  pausePresentation.clear()
   menu = false
   previous = null
   show('overlay', false)
@@ -677,16 +688,15 @@ function pause() {
   paused = true
   audio.suspend(true)
   game.save()
-  modal('Pausa', game.region.cantica + ' · ' + game.region.name, resume)
+  const actions=[['resume','Continuar',true],...(!film?[
+    ['gifts','Livro dos dons',false],['map','Carta da região',false]
+  ]:[]),['atlas','Atlas',false],['controls','Controles',false],['settings','Opções',false],
+    ['diagnostics','Exportar diagnóstico',false],['home','Voltar ao menu',false]]
+  const presentation=modal({version:1,id:'pause',title:'Pausa',
+    subtitle:game.region.cantica+' · '+game.region.name,
+    actions:actions.map(([id,label,primary])=>({id,label,capability:id,primary}))},null,resume)
   stats(game.data)
-  button('Continuar', resume, true)
-  if (!film) button('Livro dos dons', () => grimoire(pauseMenu))
-  if (!film) button('Carta da região', () => showMap(pauseMenu))
-  button('Atlas', () => atlasMenu(game.data, pauseMenu))
-  button('Controles', () => controls(pauseMenu))
-  button('Opções', () => options(pauseMenu))
-  button('Exportar diagnóstico', monitor.download)
-  button('Voltar ao menu', home)
+  for(const action of presentation.actions)button(action.label,action.activate,action.primary)
   paragraph(
     custom || studioTest
       ? 'Cena do Studio · sem salvamento automático.'
