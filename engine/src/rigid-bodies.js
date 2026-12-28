@@ -5,6 +5,7 @@ import R from '@dimforge/rapier3d-compat'
 export { planarWorld } from './planar.js'
 import { rapierTerrain } from './character-controller.js'
 import { bodyPool } from './articulation/dynamics.js'
+import {ArticulatedFluidStepFault} from './articulation/fluid.js'
 import {captureNativeRigidBody,restoreNativeRigidBody,validateRigidResidenceState} from './rigid-residency.js'
 export {createRigidResidence,planRigidResidence,rigidSupportFootprint,terrainFootprintKeys,createTerrainPortGroup} from './rigid-residency.js'
 
@@ -14,7 +15,8 @@ const groups = (member, filter) => (member << 16) | filter
 const rotation = yaw => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
 const finite = (...values) => values.every(Number.isFinite)
 
-export function rigidWorld(field, { extent = field.step * field.resolution / 2, terrainExtent = extent, limit = 120, staticOnly = false, streamedTerrain = false, bodyLimit = 120, jointLimit = 115, contactHz } = {}) {
+export function rigidWorld(field, { extent = field.step * field.resolution / 2, terrainExtent = extent, limit = 120, staticOnly = false, streamedTerrain = false, bodyLimit = 120, jointLimit = 115, contactHz, articulatedFluid } = {}) {
+  if(articulatedFluid!==undefined&&(!articulatedFluid||typeof articulatedFluid.sample!=='function'||articulatedFluid.audit!==undefined&&typeof articulatedFluid.audit!=='boolean'))throw RangeError('Invalid articulated fluid environment')
   if(contactHz!==undefined && (!Number.isFinite(contactHz)||contactHz<1||contactHz>240))throw RangeError('Invalid contact frequency')
   if(!Number.isSafeInteger(bodyLimit)||bodyLimit<0||bodyLimit>120||
     !Number.isSafeInteger(jointLimit)||jointLimit<0||jointLimit>115)throw RangeError('Invalid articulation budget')
@@ -23,9 +25,9 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
   const world = new R.World({ x: 0, y: -9.81, z: 0 })
   const events = new R.EventQueue(true)
   const objects = new Map(), ids = new Map(),terrainParts=new Map()
-  let disposed = false, steps = 0
+  let disposed = false, steps = 0, fluidFault=null
   let articulated
-  const live = () => { if (disposed) throw new Error('Rigid world disposed') }
+  const live = () => { if (disposed) throw new Error('Rigid world disposed');if(fluidFault)throw new ArticulatedFluidStepFault(fluidFault) }
   const material = (desc, friction, restitution, collisionGroups) => desc
     .setFriction(friction).setRestitution(restitution)
     // No artificial bounce from the terrain. Body/body and boundary contacts
@@ -175,12 +177,24 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     item.body.applyImpulse({ x: x * rigidStep, y: y * rigidStep, z: z * rigidStep }, true)
     return true
   }
-  function step(onTrigger) {
+  const emptyFluid=Object.freeze([])
+  let lastFluid=emptyFluid
+  function step(onTrigger,fluidClock) {
     live()
-    articulated?.before()
-    world.step(events, articulated?.hooks)
+    let fluid
+    try{fluid=articulated?.before(steps,fluidClock)}
+    catch(error){if(error instanceof ArticulatedFluidStepFault)fluidFault=error;throw error}
+    if(fluid){
+      let failure
+      try{world.step(events, articulated?.hooks)}catch(error){failure=error}
+      try{fluid.batch.finish();fluid.verifyCleanup?.()}catch(error){
+        failure=failure?new AggregateError([failure,error],'Native fluid step and cleanup failed'):error
+      }
+      if(failure){fluidFault=failure;throw new ArticulatedFluidStepFault(failure)}
+    }else world.step(events, articulated?.hooks)
+    lastFluid=fluid?.receipts??emptyFluid
     steps++
-    articulated?.after()
+    articulated?.after(steps-1)
     let contacts = 0
     const triggers = []
     events.drainCollisionEvents((a, b, started) => {
@@ -217,13 +231,14 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     attachBody(options) {
       live()
       if(staticOnly)throw Error('Static host cannot own a dynamic body')
-      articulated ??= bodyPool(world, bodyLimit, () => !disposed && steps>0, jointLimit)
+      articulated ??= bodyPool(world, bodyLimit, () => !disposed && steps>0, jointLimit, articulatedFluid)
       return articulated.attach(options)
     },
     canAttachBody(count){
-      return !disposed&&!staticOnly&&Number.isInteger(count)&&count>0&&count<=24&&
+      return !disposed&&!fluidFault&&!staticOnly&&Number.isInteger(count)&&count>0&&count<=24&&
         (articulated?.count??0)+count<=bodyLimit&&(articulated?.joints??0)+count-1<=jointLimit
     },
+    get articulatedFluidReceipt(){return structuredClone(lastFluid)},
     get articulatedJoints(){return articulated?.joints ?? 0},
     get articulatedCount() { return articulated?.count ?? 0 },
     addTerrain,removeTerrain,capture,removeDynamic,predictImpulseState,get terrainCount(){return terrainParts.size},

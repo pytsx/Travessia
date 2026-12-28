@@ -10,12 +10,12 @@ const vector=(v,limit)=>v&&[v.x,v.y,v.z].every(x=>finite(x,limit))
 // One call per fixed host tick, before the sole shared rigidWorld.step.
 // Reference supplies native gait loads by tip name, never a second root.
 // Only already-authorized events enter this port. A denied edge is spent.
-export function createIntentBody({id,rig,recipe,physics,character,body,place,contacts,skinClearance,planSteps=false,walkingResponse=false,loadGait=false,freeHands=false}){
+export function createIntentBody({id,rig,recipe,physics,character,body,place,contacts,skinClearance,planSteps=false,walkingResponse=false,loadGait=false,freeHands=false,fluidProfile,aquaticRecovery=false}){
   if(!Number.isSafeInteger(id)||id<1||!physics?.canAttachBody||!character?.surfaces||
     typeof place!=='function'||!body)throw TypeError('Invalid body host')
   const profile=validateBody(structuredClone(recipe),rig)
   const model=createArticulatedBody({id,rig,recipe:profile,physics,surfaces:character.surfaces,
-    contacts,skinClearance,explicitHandoff:true})
+    contacts,skinClearance,explicitHandoff:true,fluidProfile,aquaticRecovery})
   const yields=[]
   const velocity={x:0,y:0,z:0}
   let coordinated=false,speedX=0,speedZ=0,serial=0,rest=0,attempted=false,disposed=false
@@ -195,7 +195,7 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
     state.owner=model.dynamic?'rapier':'kcc'
     return state
   }
-  return {step,state,get frame(){return model.frame},get dynamic(){return model.dynamic},
+  return {step,state,get frame(){return model.frame},get dynamic(){return model.dynamic},get aquaticReceipt(){return model.aquaticReceipt},
     sectors:model.sectors,rebase:model.rebase,
     dispose(){if(!disposed){disposed=true;model.dispose()}}}
 }
