@@ -1,6 +1,7 @@
 // Periodic value noise. No state, canvas, external textures or render loop.
 import { tau, fract, clamp, ramp, mix, hash, noise } from './pbr-fields.js'
 import { detailPixel } from './pbr-detail.js'
+import {encodeHeightNormals} from './normal-map.js'
 function field(id, u, v, s, cloud, grain, fine, out) {
   let tone = grain,
     h = grain,
@@ -156,17 +157,7 @@ export function paint(r, n) {
       orm[k + 2] = byte(r.metalness * (1 - 0.84 * dirt) * (1 - 0.76 * scar) * (1 - joint))
       color[k + 3] = orm[k + 3] = normal[k + 3] = 255
     }
-  // Central differences in UV units. Wrap each axis independently.
-  const slope = n * r.relief * 0.022
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      const i = 4 * (y * n + x)
-      const dx = (heights[y * n + ((x + n - 1) % n)] - heights[y * n + ((x + 1) % n)]) * slope
-      const dy = (heights[((y + n - 1) % n) * n + x] - heights[((y + 1) % n) * n + x]) * slope
-      const inv = 1 / Math.sqrt(1 + dx * dx + dy * dy)
-      normal[i] = byte(0.5 + 0.5 * dx * inv)
-      normal[i + 1] = byte(0.5 + 0.5 * dy * inv)
-      normal[i + 2] = byte(0.5 + 0.5 * inv)
-    }
+  // Same periodic UV central differences; shared by other authored surfaces.
+  encodeHeightNormals(heights,n,n*r.relief*.022,normal)
   return [color, normal, orm]
 }

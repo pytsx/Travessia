@@ -1,9 +1,9 @@
 import * as T from '@travessia/engine/three'
 import { worldClimate } from '@travessia/engine'
-import { atmosphereDome, volume, sceneLighting, terrainBlendMaterial, defineCloudProfile, defineStormAppearance, defineRainFogDensity } from '@travessia/engine/graphics'
+import { atmosphereDome, volume, sceneLighting, terrainBlendMaterial, wetFinish, defineCloudProfile, defineStormAppearance, defineRainFogDensity } from '@travessia/engine/graphics'
 
 // Authored data only; old v1 documents retain the lab grid.
-export const environmentDefaults=Object.freeze({mode:'lab',weather:'clear',hour:10,ground:0x657949,hdr:false,surface:'plain',surfaceScale:5,surfaceBump:.19})
+export const environmentDefaults=Object.freeze({mode:'lab',weather:'clear',hour:10,ground:0x657949,hdr:false,surface:'plain',surfaceScale:5,surfaceBump:.19,surfaceFinish:'legacy'})
 export const environmentModes=Object.freeze(['lab','outdoor'])
 export const weatherModes=Object.freeze(['auto','clear','rain','storm','fog'])
 export function validateEnvironment(value){
@@ -15,6 +15,7 @@ export function validateEnvironment(value){
     !Number.isInteger(value.ground)||value.ground<0||value.ground>0xffffff||
     typeof value.hdr!=='boolean'||
     (value.surface!==undefined&&!['plain','forest','rocky'].includes(value.surface))||
+    (value.surfaceFinish!==undefined&&!['legacy','mapped'].includes(value.surfaceFinish))||
     (value.surfaceScale!==undefined&&(!Number.isFinite(value.surfaceScale)||value.surfaceScale<1||value.surfaceScale>12))||
     (value.surfaceBump!==undefined&&(!Number.isFinite(value.surfaceBump)||value.surfaceBump<0||value.surfaceBump>.3)))throw Error('Ambiente inválido. Confira clima, hora, material e HDR.')
   try{
@@ -48,14 +49,17 @@ export function createOutdoorEnvironment(scene,spec,doc,textures){
   const {rig,applyWeather}=sceneLighting(scene,outdoorProfile,{sky,quality:spec.visuals.quality})
   // Owned additions only; never dispose authored scene objects.
   const owned=scene.children.filter(o=>!previousChildren.has(o)&&o!==rig.sun&&o!==rig.hemisphere)
+  const mapped=values.surface!=='plain'&&values.surfaceFinish==='mapped'
   const material=values.surface==='plain'?new T.MeshStandardMaterial({color:values.ground,roughness:.92}):
     terrainBlendMaterial({tile:textures?.[values.surface],rock:textures?.moss,trail:textures?.rocky,
-      bumpScale:values.surfaceBump,color:values.ground})
+      bumpScale:values.surfaceBump,color:values.ground,detail:mapped?{normal:true,roughness:true}:null})
+  const wet=mapped?wetFinish(material):null
   return {
     material, sky:sky.uniforms,
     update(time,state){
       if(!state)throw Error('Missing Studio simulation climate')
       applyWeather(state)
+      wet?.(state.rain)
       rig.update(time)
       return state
     },
