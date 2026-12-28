@@ -275,7 +275,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     Object.defineProperty(canvas,'__studioActorPoolTest',{value:()=>({stats:actorPool.stats(),disposedResources:actorDisposals,actors:[...visuals].filter(([,v])=>v.bind).map(([id,v])=>({id,uuid:v.root.uuid,x:entities.get(id).x,action:entities.get(id).action,model:entities.get(id).model,outfit:actorOutfit(entities.get(id)),panel:v.root.getObjectByName('Studio utility vest')?.geometry.attributes.position.count??0,socket:v.root.getObjectByName('Studio utility clip')?.parent.name??null}))})})
     Object.defineProperty(canvas,'__studioEnvironmentTest',{value:()=>({
       outdoor:!!outdoor, hdr:display.postprocessing,
-      material:terrain.material.type, surface:environmentKey?JSON.parse(environmentKey).surface:'plain', texture:!!terrain.material.map?.isTexture, bump:terrain.material.bumpScale??null, sky:!!scene.getObjectByName('Sky'),
+      material:terrain.material.type, surface:environmentKey?JSON.parse(environmentKey).surface:'plain', texture:!!terrain.material.map?.isTexture, bump:terrain.material.bumpScale??(outdoor?.procedural?terrain.material.normalScale.x/5:null), procedural:outdoor?.procedural??null, sky:!!scene.getObjectByName('Sky'),
       rain:!!scene.getObjectByName('Rain')?.visible, time:climateState?.time??null,
       fog:climateState?.fog??null,swell:climateState?.swell??null,
       water:water?{level:basin.level,columns:basin.columns,rows:basin.rows,
@@ -529,7 +529,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       worldField = field
       disposeSectors();activeDoc=doc;activeExtent=worldExtent(doc);const renderExtent=physicalTerrainExtent(doc);terrain.visible=!isSectorWorld(doc);orbit.maxDistance=doc.terrainProfile===undefined?(activeExtent===128?120:60):Math.max(60,renderExtent*.94)
       climate=clock;basin=authoredWater;disposeWater()
-      const values=environmentValues(doc), key=JSON.stringify(values)
+      const values=environmentValues(doc), key=JSON.stringify(values.surface==='procedural'?{...values,proceduralSeed:doc.terrainProfile?.seed??doc.seed}:values)
       if(key!==environmentKey){
         outdoor?.dispose();outdoor=undefined
         scene.remove(sun,hemi)

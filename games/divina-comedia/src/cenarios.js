@@ -68,7 +68,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
     rings = []
   const volumes = pointLightVolumes(scene)
   yield
-  const water = yield* landscapeSteps(scene, env, a, game, sky.uniforms, volumes)
+  const water = yield* landscapeSteps(scene, env, a, game, sky.uniforms, volumes,quality)
   yield
   const mesh = a.mesh.bind(a),
     beam = a.beam.bind(a)

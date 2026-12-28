@@ -14,6 +14,7 @@
     "./graphics": "./src/graphics.js",
     "./vfx": "./src/vfx.js",
     "./terrain-textures": "./src/terrain-textures.js",
+    "./procedural-terrain": "./src/terrain-procedural.js",
     "./pbr-surfaces": "./src/pbr-surfaces.js",
     "./three": "./src/three.js",
     "./credits": "./credits.mjs",

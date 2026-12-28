@@ -1,11 +1,12 @@
-import { wetFinish, sectors, terrainSurfaceSteps, terrainBlendMaterial } from '@travessia/engine/graphics'
+import { wetFinish, sectors, terrainSurfaceSteps, terrainBlendMaterial, ownSceneLease } from '@travessia/engine/graphics'
+import {proceduralTerrainMaterial} from '@travessia/engine/procedural-terrain'
 import { waterSurface } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 import { extent, resolution } from './relevo.js'
 import {finishSteps} from '@travessia/engine'
 import { clamp } from './mundo.js'
 
-export function* soilSteps(scene, a, game, lights) {
+export function* soilSteps(scene, a, game, lights, quality=1) {
   const { field: f, i } = game,
     n = resolution
   const geo=yield* terrainSurfaceSteps({field:f,extent,resolution:n,obstacles:game.obstacles,
@@ -19,7 +20,15 @@ export function* soilSteps(scene, a, game, lights) {
     },
   })
   const tile = a.tex.tiles[[6, 4, 4, 1, 4, 6, 3, 3][i]]
-  const material=terrainBlendMaterial({tile,rock:a.tex.tiles[i === 3 ? 1 : 5],trail:a.tex.tiles[i >= 6 ? 3 : 4],
+  // Explicit Selva-only visual pilot. Other chapters and ordinary starts
+  // retain the original textured terrain, even when traversing from Selva.
+  const procedural=i===0&&new URLSearchParams(globalThis.location?.search).get('proceduralTerrain')==='1'
+    ?proceduralTerrainMaterial({recipe:{seed:game.seed>>>0},quality,color:0xe6c2a8}):null
+  if(procedural){
+    try{ownSceneLease(scene,[procedural.material,...procedural.maps],procedural.release)}
+    catch(error){procedural.release();throw error}
+  }
+  const material=procedural?.material??terrainBlendMaterial({tile,rock:a.tex.tiles[i === 3 ? 1 : 5],trail:a.tex.tiles[i >= 6 ? 3 : 4],
     bumpScale:i === 3 ? 0.055 : 0.19,
     color:[0xe6c2a8, 0xfba887, 0xe5a49a, 0x9ccaea, 0xffe0bf, 0xfffacc, 0x8f9ad8, 0xfff4e7][i],
     shininess:i === 3 ? 75 : 10,specular:i === 3 ? 0x44729b : 0x191914})
@@ -28,7 +37,7 @@ export function* soilSteps(scene, a, game, lights) {
   yield
   const cull = sectors(surface, n, n, 6, 6, false, 0, lights)
   yield
-  const wet = wetFinish(...[surface.material].flat())
+  const wet = procedural ? value=>procedural.setWetness(value) : wetFinish(...[surface.material].flat())
   return (...args) => {
     wet(game.environment.wet)
     cull(...args)
@@ -127,9 +136,9 @@ function crossing(env, a, game) {
     }
   }
 }
-export function landscape(scene,env,a,game,sky,lights){return finishSteps(landscapeSteps(scene,env,a,game,sky,lights))}
-export function* landscapeSteps(scene, env, a, game, sky, lights) {
-  const cull = yield* soilSteps(scene, a, game, lights)
+export function landscape(scene,env,a,game,sky,lights,quality=1){return finishSteps(landscapeSteps(scene,env,a,game,sky,lights,quality))}
+export function* landscapeSteps(scene, env, a, game, sky, lights,quality=1) {
+  const cull = yield* soilSteps(scene, a, game, lights,quality)
   crossing(env, a, game);yield
   const water = current(scene, a, game, sky);yield
   return (t, camera) => {

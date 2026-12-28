@@ -1,4 +1,5 @@
 import * as T from '@travessia/engine/three'
+import {proceduralTerrainMaterial} from '@travessia/engine/procedural-terrain'
 import { worldClimate } from '@travessia/engine'
 import { atmosphereDome, volume, sceneLighting, terrainBlendMaterial, defineCloudProfile, defineStormAppearance, defineRainFogDensity } from '@travessia/engine/graphics'
 
@@ -14,7 +15,7 @@ export function validateEnvironment(value){
     !Number.isFinite(value.hour)||value.hour<0||value.hour>=24||
     !Number.isInteger(value.ground)||value.ground<0||value.ground>0xffffff||
     typeof value.hdr!=='boolean'||
-    (value.surface!==undefined&&!['plain','forest','rocky'].includes(value.surface))||
+    (value.surface!==undefined&&!['plain','forest','rocky','procedural'].includes(value.surface))||
     (value.surfaceScale!==undefined&&(!Number.isFinite(value.surfaceScale)||value.surfaceScale<1||value.surfaceScale>12))||
     (value.surfaceBump!==undefined&&(!Number.isFinite(value.surfaceBump)||value.surfaceBump<0||value.surfaceBump>.3)))throw Error('Ambiente inválido. Confira clima, hora, material e HDR.')
   try{
@@ -48,14 +49,19 @@ export function createOutdoorEnvironment(scene,spec,doc,textures){
   const {rig,applyWeather}=sceneLighting(scene,outdoorProfile,{sky,quality:spec.visuals.quality})
   // Owned additions only; never dispose authored scene objects.
   const owned=scene.children.filter(o=>!previousChildren.has(o)&&o!==rig.sun&&o!==rig.hemisphere)
-  const material=values.surface==='plain'?new T.MeshStandardMaterial({color:values.ground,roughness:.92}):
+  const procedural=values.surface==='procedural'?proceduralTerrainMaterial({
+    recipe:{seed:(doc.terrainProfile?.seed??doc.seed)>>>0},quality:spec.visuals.quality,
+    color:values.ground,bumpScale:values.surfaceBump}):null
+  const material=procedural?.material??(values.surface==='plain'?new T.MeshStandardMaterial({color:values.ground,roughness:.92}):
     terrainBlendMaterial({tile:textures?.[values.surface],rock:textures?.moss,trail:textures?.rocky,
-      bumpScale:values.surfaceBump,color:values.ground})
+      bumpScale:values.surfaceBump,color:values.ground}))
   return {
     material, sky:sky.uniforms,
+    get procedural(){return procedural?{maps:procedural.maps.length,bytes:procedural.bytes,wetness:procedural.wetness}:null},
     update(time,state){
       if(!state)throw Error('Missing Studio simulation climate')
       applyWeather(state)
+      if(procedural)procedural.setWetness(state.rain)
       rig.update(time)
       return state
     },
@@ -65,7 +71,7 @@ export function createOutdoorEnvironment(scene,spec,doc,textures){
       sky.dispose()
       clouds.dispose()
       for(const o of owned){scene.remove(o);o.geometry?.dispose();o.material?.dispose();o.dispose?.()}
-      material.dispose()
+      if(procedural)procedural.release();else material.dispose()
     },
   }
 }

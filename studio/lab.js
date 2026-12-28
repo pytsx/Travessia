@@ -668,7 +668,7 @@ export async function laboratory(published) {
         key==='ground'?parseInt(element.value.slice(1),16):key==='hdr'?element.checked:element.value
       const environment={...environmentValues(doc),[key]:value}
       try{
-        if(environment.surface!=='plain'){setBusy(true);try{await view.prepareTerrain()}finally{setBusy(false)}}
+        if(['forest','rocky'].includes(environment.surface)){setBusy(true);try{await view.prepareTerrain()}finally{setBusy(false)}}
         if(doc!==before){inspect();return}
         safely(()=>change(world=>{world.environment=environment}))
       }catch(error){inspect();status(error.message,true)}
@@ -861,7 +861,7 @@ export async function laboratory(published) {
     const incoming = new Map()
     const { models, ...world } = JSON.parse(text)
     validate(world)
-    if(environmentValues(world).surface!=='plain')await view.prepareTerrain()
+    if(['forest','rocky'].includes(environmentValues(world).surface))await view.prepareTerrain()
     let total = assetBytes
     for (const e of world.entities) {
       if (e.kind !== 'glb' || incoming.has(e.asset)) continue

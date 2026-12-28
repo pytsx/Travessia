@@ -33,7 +33,7 @@ function detailRecipe(d) {
     !d ||
     Array.isArray(d) ||
     d.version !== 1 ||
-    Object.keys(d).some((k) => k !== 'version' && !Object.hasOwn(defaults, k))
+    Object.keys(d).some((k) => k !== 'version' && k !== 'gravel' && !Object.hasOwn(defaults, k))
   )
     throw RangeError('Detalhe v1 inválido')
   const out = { version: 1 }
@@ -49,6 +49,8 @@ function detailRecipe(d) {
             : 1
     out[k] = requireRange(value, k === 'meters' ? 0.25 : k === 'direction' ? -360 : 0, hi, k)
   }
+  // Optional terrain morphology; omit when absent to preserve v1 identities.
+  if (Object.hasOwn(d,'gravel')) out.gravel=requireRange(d.gravel,0,1,'gravel')
   return Object.freeze(out)
 }
 
@@ -91,7 +93,11 @@ export function surfaceRecipe(input) {
         k,
       )
   }
-  if (Object.hasOwn(input, 'detail')) out.detail = detailRecipe(input.detail)
+  if (Object.hasOwn(input, 'detail')) {
+    out.detail = detailRecipe(input.detail)
+    if(out.detail.gravel>0&&(!['soil','stone'].includes(preset)||(blend!==null&&!['soil','stone'].includes(blend))))
+      throw RangeError('Cascalho exige superfície mineral')
+  }
   return Object.freeze(out)
 }
 
