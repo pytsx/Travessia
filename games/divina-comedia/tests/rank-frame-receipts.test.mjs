@@ -33,3 +33,12 @@ test('late rendered stages after the original deadline remain diagnostic and can
  assert.ok(d.timings.every((t,i,a)=>i===0||t.ms>=a[i-1].ms),'monotonic diagnostic clock')
  assert.match(d.failure,/stalled before 01-lift/)
 })
+
+test('small captured marker may release input but its PNG must arrive by the same original stage deadline',async()=>{
+ const r=createRankFrameReceipts('ice',names,{timeoutMs:5})
+ const lift=r.waitForStage(names[0]);r.observe('rank-preview-stage:ice:01-lift:0.24');await lift
+ await new Promise(resolve=>setTimeout(resolve,15))
+ r.recordWrite(names[0])
+ assert.throws(()=>r.assertWritten(names.slice(0,1)),/stalled before 01-lift PNG/)
+ assert.match(r.diagnostics().failure,/PNG/)
+})
