@@ -15,7 +15,10 @@ import { unlockChapters, gifts, starters } from './dons.js'
 import { tactics } from './sombras.js'
 import { Game } from './jogo.js'
 import {voxelPreviewRequested,prepareVoxelGame} from './voxel-preview.js'
-import {voxelMenuEntries,voxelTouchProfile} from './voxel-suite.js'
+import {createBrowserVoxelFarFactory} from '@travessia/engine/voxel-far-worker'
+import voxelFarWorkerSource from 'voxel-far-worker-local'
+import {voxelMenuEntries,voxelTouchProfile,ordinaryVoxelEntry,voxelVisitMode} from './voxel-suite.js'
+import {dizimoPreviewCases,dizimoPreviewData,dizimoOrdinaryData,dizimoVisitProfile,ordinaryDizimoEntry,prepareDizimoPreview} from './dizimo-preview.js'
 import { woundOpacity } from './player-impact.js'
 import { custom, campaign, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
 import { fresh, clean, key, remember, save, saveSettings, memory, count } from './memoria.js'
@@ -38,14 +41,26 @@ for (const [k, src] of Object.entries({ cover, sky: skyURI, cast: castURI }))
 $('crest').innerHTML = crest
 $('expand').innerHTML = icon('expand')
 $('sigil').innerHTML = icon('soul')
+const dedicatedDizimoMode=typeof __DIZIMO_PREVIEW__!=='undefined'&&__DIZIMO_PREVIEW__
+const dizimoBodyQuery=new URLSearchParams(location.search).get('dizimo-body')==='1'
+let dizimoVisit=dizimoVisitProfile({dedicated:dedicatedDizimoMode,query:dizimoBodyQuery})
+let dizimoPreviewMode=dizimoVisit.curated,dizimoBodyRequested=dizimoVisit.body
+function configureDizimoVisit(entry=null,voxel=false){
+  dizimoVisit=dizimoVisitProfile({dedicated:dedicatedDizimoMode,query:dizimoBodyQuery,entry,voxel})
+  dizimoPreviewMode=dizimoVisit.curated
+  dizimoBodyRequested=dizimoVisit.body
+}
 const voxelSuiteMode=typeof __VOXEL_SUITE__!=='undefined'&&__VOXEL_SUITE__
 const materialPlaygroundMode=(typeof __MATERIAL_PLAYGROUND__!=='undefined'&&__MATERIAL_PLAYGROUND__)||new URLSearchParams(location.search).get('materialPlayground')==='1'
 const streamedVoxelMode=(typeof __VOXEL_STREAMED_PREVIEW__!=='undefined'&&__VOXEL_STREAMED_PREVIEW__)||new URLSearchParams(location.search).get('voxelStreamed')==='1'
 const selvaBlendVoxelMode=(typeof __VOXEL_SELVA_BLEND_PREVIEW__!=='undefined'&&__VOXEL_SELVA_BLEND_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaBlend')==='1'
+const selvaFarVoxelMode=(typeof __VOXEL_SELVA_STREAMED_FAR_PREVIEW__!=='undefined'&&__VOXEL_SELVA_STREAMED_FAR_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaFar')==='1'
+const selvaStreamedNaturalVoxelMode=(typeof __VOXEL_SELVA_STREAMED_NATURAL_PREVIEW__!=='undefined'&&__VOXEL_SELVA_STREAMED_NATURAL_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaStreamedNatural')==='1'
 const selvaNaturalVoxelMode=(typeof __VOXEL_SELVA_NATURAL_PREVIEW__!=='undefined'&&__VOXEL_SELVA_NATURAL_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaNatural')==='1'
 const selvaFineVoxelMode=(typeof __VOXEL_SELVA_FINE_PREVIEW__!=='undefined'&&__VOXEL_SELVA_FINE_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaFine')==='1'
 const selvaVoxelMode=(typeof __VOXEL_SELVA_PREVIEW__!=='undefined'&&__VOXEL_SELVA_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelva')==='1'
-const voxelMode=voxelSuiteMode||materialPlaygroundMode||streamedVoxelMode||selvaVoxelMode||selvaFineVoxelMode||selvaNaturalVoxelMode||selvaBlendVoxelMode||(typeof __VOXEL_PREVIEW__!=='undefined'&&__VOXEL_PREVIEW__)||voxelPreviewRequested(location.search)
+const dedicatedVoxelMode=voxelSuiteMode||materialPlaygroundMode||streamedVoxelMode||selvaVoxelMode||selvaFineVoxelMode||selvaNaturalVoxelMode||selvaStreamedNaturalVoxelMode||selvaFarVoxelMode||selvaBlendVoxelMode||(typeof __VOXEL_PREVIEW__!=='undefined'&&__VOXEL_PREVIEW__)||voxelPreviewRequested(location.search)
+let voxelMode=dedicatedVoxelMode
 const bridgeMode = __TEST__ && new URLSearchParams(location.search).get('bridgePrototype') === '1'
 const testChapter = $('travessia-studio-start')?.textContent
 const studioChapter = testChapter == null ? -1 : Number(testChapter)
@@ -99,26 +114,30 @@ const dashHelp='2× '+dashKeys.join('/')
 const look = lookInput(canvas, canPlay, (dx, dy) => {
   game.view.look(game.p, dx * settings.sensitivity, dy * settings.sensitivity)
 })
-const touchEnabled=voxelMode?touchAvailable({search:'?mobile=1'}):touchAvailable()
-function mountTouch(playground){
+function touchConfiguration(entry,voxel){
+  return {enabled:voxel||dizimoVisit.visit?touchAvailable({search:'?mobile=1'}):touchAvailable(),
+    voxel,playground:voxel&&entry==='playground'}
+}
+function mountTouch({enabled,voxel,playground}){
   return mountTouchController(canvas,{
-    enabled:touchEnabled,
+    enabled,
     canPlay:()=>!!canPlay()&&performance.now()>skipUntil&&!document.querySelector('dialog[open]'),
     rotate:(dx,dy)=>game.view.look(game.p,dx*settings.sensitivity,dy*settings.sensitivity),
-    buttons:voxelTouchProfile({voxel:voxelMode,playground})
+    buttons:voxelTouchProfile({voxel,playground})
   })
 }
-let touchPlayground=materialPlaygroundMode&&!voxelSuiteMode
-let touch=mountTouch(touchPlayground),pad=mergeTouchController(physicalPad,touch)
+let touchConfig=touchConfiguration(materialPlaygroundMode&&!voxelSuiteMode?'playground':null,voxelMode)
+let touch=mountTouch(touchConfig),pad=mergeTouchController(physicalPad,touch)
 function rebindVoxelTouch(entry){
-  if(!voxelSuiteMode||!touchEnabled)return
-  const playground=entry==='playground'
-  if(playground===touchPlayground)return
+  const next=touchConfiguration(entry,voxelMode)
+  if(next.enabled===touchConfig.enabled&&next.voxel===touchConfig.voxel&&next.playground===touchConfig.playground)return
+  // No remount or pad block on unchanged desktop-only adapters.
+  if(!next.enabled&&!touchConfig.enabled){touchConfig=next;return}
   // Same long-lived control session retains physical release latches.
   // The old DOM/profile owns no contacts after disposal; the fresh merged
   // sample must pass the existing neutral gate before accepting any edge.
   session.suspend();touch?.cancel();touch?.dispose()
-  touchPlayground=playground;touch=mountTouch(playground)
+  touchConfig=next;touch=mountTouch(next)
   pad=mergeTouchController(physicalPad,touch);session.blockPad()
 }
 function storeSettings() {
@@ -271,6 +290,9 @@ function home() {
   paused = false
   caption = null
   release()
+  if(!dedicatedVoxelMode)voxelMode=false
+  configureDizimoVisit(null,voxelMode)
+  rebindVoxelTouch(null)
   close()
   audio.silence()
   audio.resetScene()
@@ -279,7 +301,7 @@ function home() {
   audio.suspend(false)
   show('home')
   show('top')
-  for (const el of ['movie', 'hud', 'sub', 'loading','materialPlaygroundHud','voxelStreamHud','selvaVoxelHud']) show(el, false)
+  for (const el of ['movie', 'hud', 'sub', 'loading','materialPlaygroundHud','voxelStreamHud','selvaVoxelHud','dizimoPreviewHud']) show(el, false)
 }
 function entry(free) {
   audio.start()
@@ -401,7 +423,7 @@ function showMap(back = resume) {
     aside.append(line)
   }
   button('Retomar', resume, true, aside)
-  if (game.data.free)
+  if (game.data.free&&!dizimoVisit.visit)
     button('Gerar outro terreno', () => seedMenu(game.data, () => showMap(back)), false, aside)
 }
 function seedMenu(data, back) {
@@ -614,7 +636,22 @@ const items = [
   ['Opções', 'tune', () => options(home)],
   ['Créditos', 'book', credits],
 ]
-if(voxelMode)items.splice(0,2,...voxelMenuEntries({suite:voxelSuiteMode,playground:materialPlaygroundMode,streamed:streamedVoxelMode,selva:selvaVoxelMode,fineSelva:selvaFineVoxelMode,naturalSelva:selvaNaturalVoxelMode,blendSelva:selvaBlendVoxelMode,voxel:voxelMode}).map(({entry,label})=>[label,'compass',()=>begin(fresh('Dante · '+(entry==='playground'?'materiais':'voxel'),true),entry)]))
+if(dedicatedVoxelMode)items.splice(0,2,...voxelMenuEntries({suite:voxelSuiteMode,playground:materialPlaygroundMode,streamed:streamedVoxelMode,selva:selvaVoxelMode,fineSelva:selvaFineVoxelMode,naturalSelva:selvaNaturalVoxelMode,streamedNaturalSelva:selvaStreamedNaturalVoxelMode,farSelva:selvaFarVoxelMode,blendSelva:selvaBlendVoxelMode,voxel:voxelMode}).map(({entry,label})=>[label,'compass',()=>begin(fresh('Dante · '+(entry==='playground'?'materiais':'voxel'),true),entry)]))
+if(dedicatedDizimoMode)items.splice(0,2,...Object.entries(dizimoPreviewCases).reverse().map(([id,recipe])=>[recipe.label,'sword',()=>begin(dizimoPreviewData(id),'surface',id)]))
+if (!dedicatedVoxelMode&&!dedicatedDizimoMode&&!bridgeMode&&!studioTest&&!custom&&!campaign)items.splice(2,0,
+  [ordinaryVoxelEntry.label,'compass',()=>begin(fresh('Dante · voxel',true),ordinaryVoxelEntry.entry)],
+  [ordinaryDizimoEntry,'sword',dizimoMenu])
+function dizimoMenu(){
+  modal('Guardas Dízimos · Max','Visita experimental sem salvamento',home)
+  paragraph('Jogue Aqueronte inteira com todos os Dízimos elegíveis ao controlador corporal. A recuperação em água ainda não foi validada.')
+  button('Aqueronte · exploração livre',()=>begin(dizimoOrdinaryData(),'surface','ordinary'),true)
+  for(const [id,recipe] of Object.entries(dizimoPreviewCases).reverse())button(recipe.label,()=>begin(dizimoPreviewData(id),'surface',id))
+  button('Voltar',home)
+}
+function restartDizimoVisit(){
+  if(dizimoVisit.entry==='ordinary')return begin(dizimoOrdinaryData(game.seed),'surface','ordinary')
+  return begin(dizimoPreviewData(game.data.dizimoCase),'surface',game.data.dizimoCase)
+}
 if (bridgeMode) items.splice(0,2,['Prévia · ponte contínua','compass',()=>begin(fresh('Dante · piloto',true))])
 if (studioTest) items.unshift(['Jogar capítulo', 'sword', () => {
   const data = fresh('Dante')
@@ -730,18 +767,19 @@ function pause() {
   paused = true
   audio.suspend(true)
   game.save()
-  const actions=[['resume','Continuar',true],...(!film&&!voxelMode?[
+  const actions=[['resume','Continuar',true],...(!film&&!voxelMode&&!dizimoPreviewMode?[
     ['gifts','Livro dos dons',false],['map','Carta da região',false]
-  ]:[]),...(!voxelMode?[['atlas','Atlas',false]]:[]),['controls','Controles',false],['settings','Opções',false],
+  ]:[]),...(!voxelMode&&!dizimoVisit.visit?[['atlas','Atlas',false]]:[]),['controls','Controles',false],['settings','Opções',false],
     ['diagnostics','Exportar diagnóstico',false],...(game.voxelSelvaBlend?[['voxelSnapshot','Exportar terreno JSON',false]]:[]),['home','Voltar ao menu',false]]
   const presentation=modal({version:1,id:'pause',title:'Pausa',
     subtitle:game.region.cantica+' · '+game.region.name,
     actions:actions.map(([id,label,primary])=>({id,label,capability:id,primary}))},null,resume)
   stats(game.data)
   for(const action of presentation.actions)button(action.label,action.activate,action.primary)
+  if(dizimoVisit.visit)button(dizimoPreviewMode?'Reiniciar encontro seco':'Reiniciar visita experimental',restartDizimoVisit)
   if(game.voxelSelvaBlend){paragraph(voxelPersistenceLabel(game.voxelPersistenceStatus),'muted');const status=paragraph('O JSON é uma cópia validada, separada do salvamento local. Importação ainda não disponível nesta prévia.','muted');status.id='voxelSnapshotExportStatus';status.setAttribute('role','status')}
   paragraph(
-    voxelMode?'Prévia descartável · sem salvamento da campanha.':custom || studioTest
+    (voxelMode||dizimoBodyRequested)?'Prévia descartável · sem salvamento da campanha.':custom || studioTest
       ? 'Cena do Studio · sem salvamento automático.'
       : saved
         ? 'Progresso salvo neste dispositivo.'
@@ -766,6 +804,7 @@ function resume() {
   skipUntil = performance.now() + 160
 }
 function openAtlas() {
+  if(dizimoVisit.visit)return
   if (game.mode !== 'play' || menu) return
   if(game.p.swordAction){game.cancelStrike();game.p.swing=0}
   paused = true
@@ -852,7 +891,7 @@ function dispatch(type, data) {
     )
   }
   if (type === 'nova') view.burst(data)
-  if (type === 'save') saved = custom || studioTest || bridgeMode || voxelMode ? true : save(data)
+  if (type === 'save') saved = custom || studioTest || bridgeMode || voxelMode || dizimoBodyRequested ? true : save(data)
   if (type === 'toast') toast(data)
   if (type === 'say') say(data.line, data.face)
   if (type === 'dialog') dialogue(data)
@@ -896,12 +935,13 @@ function dispatch(type, data) {
     caption = null
     modal('Você caiu', game.region.name, null)
     paragraph(
-      'As marcas e vitórias desta travessia foram guardadas. O que restou do Eco ainda espera por você.',
+      dizimoBodyRequested?'Encontro experimental sem salvamento. Reinicie para repetir.':'As marcas e vitórias desta travessia foram guardadas. O que restou do Eco ainda espera por você.',
     )
     stats(game.data)
     button(
       'Retomar o capítulo',
       () => {
+        if(dizimoVisit.visit){restartDizimoVisit();return}
         if(bridgeMode) {view.bridgePrototype.restore().then(()=>{close();show('hud');lock()}).catch(loadError)}
         else {view?.campaignBridge?.dispose();if(view)view.campaignBridge=null;game.load(game.i);game.save()}
       },
@@ -940,12 +980,14 @@ function dispatch(type, data) {
     button('Menu principal', home)
   }
 }
-async function begin(data,voxelEntry='surface') {
+async function begin(data,voxelEntry='surface',dizimoEntry=null) {
   if (building) return
   cancelRank()
   building = true
   close()
   clearControls()
+  voxelMode=voxelVisitMode(dedicatedVoxelMode,voxelEntry)
+  configureDizimoVisit(dizimoEntry,voxelMode)
   rebindVoxelTouch(voxelEntry)
   lock()
   audio.start()
@@ -958,8 +1000,9 @@ async function begin(data,voxelEntry='surface') {
     game?.disposeMotion()
     game = null
     monitor.reset('divina-comedia')
-    game = new Game(data, dispatch, { physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1' })
-    if(voxelMode)prepareVoxelGame(game,voxelEntry)
+    game = new Game(data, dispatch, { physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1',dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode })
+    if(dizimoPreviewMode)prepareDizimoPreview(game)
+    if(voxelMode){prepareVoxelGame(game,voxelEntry);if(game.voxelSelvaFar)game.voxelFarWorkerFactory=createBrowserVoxelFarFactory(voxelFarWorkerSource)}
     game.save()
     await buildLevel()
   } catch (e) {
@@ -1079,7 +1122,7 @@ function hud(dt, now) {
   const p = game.p,
     g = game
   const receipt=statusHud.apply({
-    place:acts[g.i]+'  ·  '+g.region.name,task:g.goal,
+    place:acts[g.i]+'  ·  '+g.region.name,task:dizimoPreviewMode?'Prévia experimental · derrube um guarda com Brasa e observe a recuperação':g.goal,
     poison:!!g.creaturePoison?.active(p,'poison'),
     hit:p.hit>0,precision:!!g.view.aim,health:p.hp/p.max*100,mana:p.mana/100*100,energy:p.energy/100*100
   })
@@ -1166,8 +1209,22 @@ function hud(dt, now) {
     el.style.opacity = !sword && p.mana < g.book.current(id).cost ? '.5' : '1'
     label(el.lastElementChild, sword ? k : k + ' · ' + acts[rank - 1] + (g.defeatMastery?'.'+g.book.sublevel(id):''))
   }
+  show('dizimoPreviewHud',dizimoBodyRequested&&g.i===1&&!voxelMode)
+  if(dizimoBodyRequested&&g.i===1&&!voxelMode){
+    const guards=g.mobs.filter(a=>a.kind==='guarda'&&!a.boss),native=g.dizimoPilot?.receipts??[],stats=g.dizimoPilot?.stats
+    const rows=guards.map(a=>{const r=native.find(r=>r.id===a.id);return {id:a.id,hp:a.hp,x:a.x,z:a.z,depth:g.field.depth(a.x,a.z),moving:a.moving,
+      body:r?{owner:r.owner,phase:r.phase,recovery:r.recovery,event:r.event,joints:r.joints,impacts:r.impacts,returns:r.returns,
+        headRiseTicks:r.headRiseTicks,peakRecoveryPenetration:r.peakRecoveryPenetration,stage:r.control?.stage,load:r.control?.load}:null}})
+    const focus=rows.find(r=>r.id===0)??rows[0],dynamic=rows.filter(r=>r.body?.owner==='rapier')
+    const wet=dynamic.some(r=>r.depth>.08)
+    const status=wet?'Água · recuperação ainda não validada':dynamic.length?'Corpos físicos · queda / recuperação':rows.some(r=>r.body?.returns)?'Apoio retomado · locomoção nativa':'Controlador ativo · observe a reação'
+    label($('dizimoPreviewState'),status)
+    label($('dizimoPreviewCounts'),rows.length+' Dízimos · '+(stats?.resident??0)+' residentes · '+(stats?.worlds??0)+' mundo físico · '+(stats?.joints??0)+' juntas')
+    label($('dizimoPreviewDetail'),stats?.blocked.length?'Admissão pendente: '+stats.blocked.map(b=>b.id+' '+b.reason).join(' · '):'Brasa: clique / Atacar · aguarde a recuperação · Esc / Pausa reinicia. Água não validada.')
+    Object.assign($('dizimoPreviewHud').dataset,{rows:JSON.stringify(rows),stats:JSON.stringify(stats??{}),mana:String(g.p.mana),playerX:String(g.p.x),playerZ:String(g.p.z),tick:String(Math.round(g.time*60)),guardHp:String(focus?.hp??0),owner:String(focus?.body?.owner??'ordinary'),impacts:String(focus?.body?.impacts??0),returns:String(focus?.body?.returns??0),joints:String(focus?.body?.joints??0),depth:String(focus?.depth??0),moving:String(focus?.moving??0)})
+  }
   show('materialPlaygroundHud',!!g.materialPlayground)
-  show('voxelStreamHud',!!g.voxelStreamed)
+  show('voxelStreamHud',!!g.voxelStreamed&&!g.voxelSelvaNaturalStreamed)
   show('selvaVoxelHud',!!g.voxelSelva)
   if(g.materialPlayground){
     const report=g.voxelPreview?.inspect()
@@ -1183,11 +1240,12 @@ function hud(dt, now) {
   if(g.voxelSelva){
     const props=g.voxelPreview?.selvaProps?.()??[]
     show('spells',false);show('tip',false)
-    label($('selvaVoxelStatus'),g.voxelSelvaBlend?'Selva Escura · escavação natural · materiais integrados · 12 × 12 m':g.voxelSelvaNatural?'Selva Escura · escavação natural · 12 × 12 m · esfera 1 m':g.voxelSelvaFine?'Selva Escura · escavação refinada · 12 × 12 m · célula 0,5 m':'Selva Escura · terreno volumétrico · margem seca 24 × 24 m')
-    label($('selvaVoxelCounts'),props.length+' objetos sólidos originais · Edição '+(g.voxelPreview?.voxel.revision??0)+' · trilha livre para editar')
+    label($('selvaVoxelStatus'),g.voxelSelvaBlend?'Selva Escura · escavação natural · materiais integrados · 12 × 12 m':g.voxelSelvaFar?'Selva Escura · 24 × 24 m · cobertura distante':g.voxelSelvaNaturalStreamed?'Selva Escura · escavação natural · 24 × 24 m · LOD0':g.voxelSelvaNatural?'Selva Escura · escavação natural · 12 × 12 m · esfera 1 m':g.voxelSelvaFine?'Selva Escura · escavação refinada · 12 × 12 m · célula 0,5 m':'Selva Escura · terreno volumétrico · margem seca 24 × 24 m')
+    const residency=g.voxelSelvaNaturalStreamed?g.voxelPreview?.residency():null,far=g.voxelSelvaFar?g.voxelPreview?.voxel.stats.farVisual:null
+    label($('selvaVoxelCounts'),(residency?residency.attached+'/72 regiões carregadas · '+(residency.status==='ready'?'apoio pronto':'aguardando apoio')+' · ':'')+props.length+' objetos sólidos originais · Edição '+(g.voxelPreview?.voxel.revision??0)+' · trilha livre para editar'+(far?' · visual distante '+far.coveredAbsent+'/'+(far.worldChunks-(residency?.attached??0))+(far.workerStatus==='unavailable'||far.workerStatus==='failed'?' indisponível':''):''))
     show('selvaVoxelSaveStatus',!!g.voxelSelvaBlend);if(g.voxelSelvaBlend)label($('selvaVoxelSaveStatus'),voxelPersistenceLabel(g.voxelPersistenceStatus))
     const stats=$('selvaVoxelHud').dataset
-    Object.assign(stats,{x:g.p.x.toFixed(4),z:g.p.z.toFixed(4),feet:(g.p.y+(g.p.support||0)).toFixed(4),grounded:String(!!g.p.grounded),yaw:g.p.yaw.toFixed(4),pitch:g.p.pitch.toFixed(4),props:String(props.length),revision:String(g.voxelPreview?.voxel.revision??0)})
+    Object.assign(stats,{x:g.p.x.toFixed(4),z:g.p.z.toFixed(4),feet:(g.p.y+(g.p.support||0)).toFixed(4),grounded:String(!!g.p.grounded),yaw:g.p.yaw.toFixed(4),pitch:g.p.pitch.toFixed(4),props:String(props.length),...(residency?{resident:String(residency.attached),world:String(residency.worldChunks),ready:String(residency.status==='ready'),toolReady:String(residency.toolReady),retired:String(residency.retires),loaded:String(residency.loads)}:{}),revision:String(g.voxelPreview?.voxel.revision??0),...(far?{farStatus:far.workerStatus,farCovered:String(far.coveredAbsent),farPending:String(far.pending),farInFlight:String(far.workerInFlight),farRequests:String(far.workerRequests),farBytes:String(far.geometryBytes),farTriangles:String(far.cacheTriangles),farVisible:String(far.visibleMeshes),farDuplicate:String(far.duplicateVisible),farStale:String(far.staleVisible),farDiscarded:String(far.workerStale),farSnapshots:String(far.snapshotSends)}:{})})
     label($('handName'),(g.voxelPreview?.tool.label??'Ferramenta leve')+' · '+Math.round((g.voxelPreview?.tool.workBudget??30000)/1000)+' kJ')
     show('toast',(notice-=dt)>0);show('help',!touch);label($('help'),'WASD mover · Mouse olhar · Clique escavar na trilha livre · E preencher · R trocar ferramenta');return receipt
   }
@@ -1373,6 +1431,7 @@ addEventListener('keydown', (e) => {
     }
     return
   }
+  if((dizimoPreviewMode&&k==='Tab'||dizimoVisit.visit&&k==='KeyM')){e.preventDefault();return}
   if (k === 'Tab') {
     e.preventDefault()
     if (!e.repeat) showMap()

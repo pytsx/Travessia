@@ -1,4 +1,5 @@
 import { createBodySupport, humanoidBody } from '@travessia/engine/articulated-body'
+import { createPoseClock } from '@travessia/engine/pose-clock'
 import { effigy } from './efigies.js'
 import { followHeading,posturePresentation,createQuadrupedPresentation,extendedCreatureProfile,proportionHumanoid,creatureArmProportion,createQuadrupedRisePresentation,createTerminalSidePose } from '@travessia/engine'
 import { humanRig,bodyMesh,fixedClipPose } from '@travessia/engine/humans'
@@ -145,7 +146,7 @@ function humanoid(a, root, m, region) {
   const frost = m.kind === 'Carcereiro'
   const glow = m.boss ? (frost ? '!#78eaff' : '!#edabff') : '!#ff742b'
   const trim = m.boss ? (frost ? '@#95dfff' : gilded) : enemy ? '@#8c603f' : gilded
-  const { head, back, bones, hands, run, animateFace, createViewmodel } = outfit(a, root, m, id, robe, trim, region)
+  const { head, back, bones, hands, run, animateFace, createViewmodel,rig,source } = outfit(a, root, m, id, robe, trim, region)
   const mesh = a.mesh.bind(a)
   if (!enemy && !player && !m.still) {
     const staff = group(back, 0.025, -0.411, -0.139)
@@ -275,6 +276,13 @@ function humanoid(a, root, m, region) {
     cloth.computeVertexNormals()
   }
   animate.viewmodel = viewmodel
+  // The host uses this existing rig only for the explicitly selected pilot.
+  animate.articulated={rig,source,get poseClock(){return last},get mesh(){
+    let skin
+    rig.root.traverse(o=>{if(o.isSkinnedMesh&&o.skeleton===rig.skeleton&&
+      (!skin||o.geometry.attributes.position.count>skin.geometry.attributes.position.count))skin=o})
+    return skin
+  }}
   animate.reset=()=>{last=0;flow=0;run.reset?.()}
   return animate
 }
@@ -375,12 +383,21 @@ export function model(scene, a, m, i) {
   if (signal) signal.name = 'Sinal de combate'
   const frost = a.glow(root, '#60cdff', 0, size, 0, 3.5 * size)
   if (m.kind === 'player') root.name = 'Peregrino'
-  const run = (t, speaking, talking, full = true) => {
+  let sharedPoseClock=null
+  const run = (t, speaking, talking, full = true, frozenRoot=false, physicalSampling=false) => {
     if (m.hp <= 0 && m.fall <= 0) {
       root.visible = false
       animate.viewmodel?.setActive(false)
       return
     }
+    // The fixed owner starts from the actual last pose sample, which can
+    // be newer than the renderer's slot timestamp. Reusing the same rig
+    // during a new lease must not rewind its gait or animation clock.
+    if(physicalSampling){
+      sharedPoseClock??=createPoseClock(animate.articulated.poseClock)
+      t=sharedPoseClock.fixed(t)
+    }else if(sharedPoseClock)t=sharedPoseClock.presentation(t)
+    if(!frozenRoot){
     root.position.set(m.x, ground(i, m.x, m.z), m.z)
     const heading =
       m.kind === 'player'
@@ -409,7 +426,8 @@ export function model(scene, a, m, i) {
     const tilt = !m.creatureVisualKey && m.beast && m.hp <= 0 ? clamp(1 - m.fall, 0, 1) : 0
     body.rotation.x = tilt * 1.48 - (m.creatureVisualKey ? 0 : Math.max(0, m.hurt) * 0.62)
     body.position.y = (m.y || 0) + (m.support || 0) + (m.deck || 0) - tilt * tilt * 1.4
-    if(m.creatureVisualKey)root.updateMatrixWorld(true)
+    }
+    if(m.creatureVisualKey||physicalSampling)root.updateMatrixWorld(true)
     const step = Math.sin(m.cycle) * Math.min(0.55, m.moving * 0.21)
     animate(t, Math.sin(PI * clamp(m.swing / 0.48, 0, 1)), step, speaking, talking, !full)
     // The new upright cast is telegraphed by its pose, not a body-sized
@@ -417,8 +435,20 @@ export function model(scene, a, m, i) {
     if (signal) signal.visible = (m.wind > 0 && !['rise','cast','return'].includes(m.postureFrame?.state)) || m.hurt > 0 || !!(m.creatureVisualKey && m.duel?.cast)
     frost.visible = m.stun > 0
   }
+  if(animate.articulated)run.articulated={rig:animate.articulated.rig,source:animate.articulated.source,get poseClock(){return animate.articulated.poseClock},get mesh(){return animate.articulated.mesh},sampleFixed(dt,speaking,talking,full=true,frozenRoot=false){
+    return run(dt,speaking,talking,full,frozenRoot,true)
+  },place(actor,headingDelta){
+    // The generic articulated handoff supplies the solved world heading.
+    if(headingDelta!=null){
+      body.rotation.y+=headingDelta
+      actor.yaw=PI-body.rotation.y
+    }
+    root.position.set(actor.x,ground(i,actor.x,actor.z),actor.z)
+    body.position.y=actor.y+(actor.support||0)+(actor.deck||0)
+    root.updateMatrixWorld(true)
+  }}
   run.viewmodel = animate.viewmodel
   run.dispose = animate.dispose
-  run.reset=()=>{root.visible=true;body.userData.ready=false;animate.reset?.()}
+  run.reset=()=>{root.visible=true;body.userData.ready=false;sharedPoseClock=null;animate.reset?.()}
   return run
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createVoxelField,voxelRecipe} from '@travessia/engine/voxel-world'
+import {createVoxelField,voxelRecipe,voxelCellRecipe} from '@travessia/engine/voxel-world'
 import {createVoxelSnapshotPersistence,voxelSnapshotTextLimit} from '../engine/src/voxel-snapshot-persistence.js'
 const recipe=voxelRecipe({version:1,seed:1,chunks:[1,1,1],cellSize:1,ground:5,relief:0,cave:null,materials:['dry-loam','fractured-scree']})
 const initial=createVoxelField(recipe).snapshot()
@@ -63,4 +63,16 @@ test('persistence bundles through the production application dependency boundari
  const {build}=await import('esbuild');const {boundaries}=await import('../tools/boundaries.mjs')
  const result=await build({entryPoints:['engine/src/voxel-snapshot-persistence.js'],bundle:true,write:false,format:'esm',platform:'browser',plugins:[boundaries('divina-comedia')],logLevel:'silent'})
  assert.equal(result.errors.length,0);assert.equal(result.outputFiles.length,1);assert.ok(result.outputFiles[0].contents.length>0)
+})
+
+// Reversible matter has a distinct authoritative recipe/ticket ledger.
+// V1 SDF persistence must refuse both the cell contract and its snapshot.
+test('canonical cell snapshot and recipe are never silently treated as SDF persistence',()=>{
+ const mechanical=voxelRecipe({...recipe,mechanics:{version:1,profiles:{
+  'dry-loam':{version:1,densityKgM3:1550,friction:.68,restitution:.05,excavationJPerM3:4200,placementJPerM3:1300},
+  'fractured-scree':{version:1,densityKgM3:2200,friction:.82,restitution:.28,excavationJPerM3:36000,placementJPerM3:4200}}}})
+ const canonical=voxelCellRecipe(mechanical),field=createVoxelField(canonical),p=storage()
+ assert.throws(()=>createVoxelSnapshotPersistence({recipe:canonical,key,storage:()=>p}))
+ const save=createVoxelSnapshotPersistence({recipe:mechanical,key,storage:()=>p})
+ assert.equal(save.read().status,'empty');assert.equal(save.write(field.snapshot()).status,'invalid');assert.equal(save.import(JSON.stringify(field.snapshot())).status,'invalid');assert.equal(p.writes,0)
 })

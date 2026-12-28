@@ -4,7 +4,7 @@ import * as T from '@travessia/engine/three'
 import {Game} from '../src/jogo.js'
 import {fresh} from '../src/memoria.js'
 import {prepareVoxelGame,makeVoxelPreview} from '../src/voxel-preview.js'
-import {voxelMenuEntries} from '../src/voxel-suite.js'
+import {voxelMenuEntries,ordinaryVoxelEntry,voxelVisitMode} from '../src/voxel-suite.js'
 const tick=(g,n,input={})=>{for(let i=0;i<n;i++)g.tick(1/60,input)}
 test('dedicated blended natural Selva crop host mounts native volume and three original solid props, clear-lane edit and source save isolation',async()=>{
  const storage=new Map(),last=globalThis.localStorage
@@ -13,13 +13,16 @@ test('dedicated blended natural Selva crop host mounts native volume and three o
  try{
   assert.deepEqual(voxelMenuEntries({suite:true}).map(e=>e.entry),['surface','cave','playground','streamed'])
   assert.deepEqual(voxelMenuEntries({blendSelva:true,voxel:true}).map(e=>e.entry),['selva-natural-blend'])
+  assert.equal(ordinaryVoxelEntry.entry,'selva-natural');assert.equal(voxelVisitMode(false,'selva-natural-blend'),false);assert.equal(voxelVisitMode(true,'selva-natural-blend'),true)
+  assert.deepEqual(voxelMenuEntries({farSelva:true,blendSelva:true,voxel:true}).map(e=>e.entry),['selva-natural-streamed-far'])
+  assert.deepEqual(voxelMenuEntries({streamedNaturalSelva:true,blendSelva:true,voxel:true}).map(e=>e.entry),['selva-natural-streamed'])
   prepareVoxelGame(game,'selva-natural-blend');await game.prepareMotion();makeVoxelPreview(scene,{tex:{sky}},game,0)
   tick(game,70)
   const props=game.voxelPreview.selvaProps();assert.equal(props.length,3)
   assert.equal(game.voxelPreview.voxel.stats.render,9);assert.equal(game.character.terrainCount,9)
   assert.equal(game.obstacles.length,3);assert.ok(game.p.grounded)
   assert.ok(Math.abs(game.p.y+game.p.support-3.45)<.03,JSON.stringify(game.p))
-  assert.equal(game.seed,234890)
+  assert.equal(game.seed,234890);assert.equal(game.voxelSelvaFar,false);assert.equal(game.voxelStreamed,false);assert.equal(game.voxelSelvaNaturalStreamed,false);assert.equal(game.voxelPreview.voxel.cells,undefined);assert.equal(game.voxelPreview.voxel.stats.farVisual,undefined)
   const torch=game.obstacles.find(o=>o.kind==='torch'&&o.x<0)
   const from={x:torch.x-1.2,y:torch.y+1,z:torch.z},to={x:torch.x+1.2,y:torch.y+1,z:torch.z}
   assert.equal(game.character.clearSegment(from,to),false);assert.equal(game.character.clearSegment(from,to,torch),true)

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {createVoxelScene} from '../engine/src/voxel-world.js'
+import {createVoxelScene,voxelCellRecipe} from '../engine/src/voxel-world.js'
 import {characterWorld,prepareCharacters} from '../engine/src/character-controller.js'
 import {materialCatalogue} from '../engine/src/material-catalogue.js'
 import {surfacePool} from '../engine/src/pbr-surfaces.js'
@@ -46,8 +46,9 @@ test('prospective changed adjacent triangle updates unchanged neighbor weight on
  const a=make([0,0,0,1,0,0,0,0,1],0),b=make([1,0,0,0,0,0,0,0,-1],1),b2=make([1,0,0,0,0,0,0,0,-3],1),owner=createVoxelMaterialTransition(materials)
  try{owner.prepare([a,b]).commit();const attr=a.geometry.getAttribute('voxelOpticalMix');assert.equal(attr.array[0],.5);assert.equal(attr.array[1],.5);assert.equal(attr.array[2],0);const pending=owner.prepare([a,b2]);assert.equal(attr.array[0],.5);assert.ok(!b2.geometry.hasAttribute('voxelOpticalMix'));pending.commit();assert.equal(a.geometry.getAttribute('voxelOpticalMix'),attr);assert.equal(attr.array[0],.75);assert.equal(attr.array[1],.75);assert.equal(attr.array[2],0);assert.equal(owner.stats.changedNeighborBuffers,1);assert.equal(b2.geometry.getAttribute('voxelOpticalMix').array[0],.75);assert.equal(owner.stats.newBuffers,1)}finally{for(const m of [a,b,b2])m.geometry.dispose();owner.dispose();for(const l of leases)l.release();pool.dispose()}
 })
-test('unsupported streamed/coarse transition rejected before allocation; legacy absent stats exact',()=>{
+test('unsupported streamed/coarse/canonical-cell transition rejected before allocation; legacy absent stats exact',()=>{
  const scene=new T.Scene(),pool=surfacePool(),physics={addTerrain(){throw Error('unexpected native stage')},removeTerrain(){throw Error('unexpected native retire')}}
- for(const bad of [bakeSelvaVoxelProof().recipe,{...recipe,residency:{version:1,mode:'streamed'}}])assert.throws(()=>createVoxelScene({recipe:bad,scene,pool,physics,admitEdit:()=>true,materialTransition:true}),/all-active fine/)
+ for(const bad of [bakeSelvaVoxelProof().recipe,{...recipe,residency:{version:1,mode:'streamed'}},voxelCellRecipe(recipe)])assert.throws(()=>createVoxelScene({recipe:bad,scene,pool,physics,admitEdit:()=>true,materialTransition:true}),/all-active fine/)
+ assert.throws(()=>createVoxelScene({recipe:{...recipe,residency:{version:1,mode:'streamed'}},scene,pool,physics,admitEdit:()=>true,materialTransition:true,farVisual:true}),/all-active fine/)
  assert.equal(pool.stats.materials,0);assert.equal(scene.children.length,0);pool.dispose()
 })

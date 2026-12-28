@@ -1,11 +1,13 @@
 // Bounded optional volumetric field, not a replacement for the terrain API.
 // Coordinates are integer lattice samples; the serialized delta is sparse.
 import * as T from 'three'
+import {createVoxelFarVisual,voxelFarBudget} from './voxel-far-residency.js'
 import {materialCatalogue} from './material-catalogue.js'
 import {surfacePool} from './pbr-surfaces.js'
 import {worldStream} from './stream.js'
 import {voxelHeightfieldSource,compileVoxelHeightfieldSource} from './voxel-heightfield-source.js'
 import {createPhysicalMaterialCatalogue,materialEditWork} from './physical-materials.js'
+import {cellRecipe,cellField} from './voxel-cells.js'
 import {createVoxelMaterialTransition} from './pbr-material-transition.js'
 const CHUNK=8,MAX_CHUNKS=12,MAX_DELTAS=4096,MAX_REVISION=1000000
 const own=(o,k)=>Object.hasOwn(o,k)
@@ -89,7 +91,15 @@ export function voxelRecipe(input){
   }
   return Object.freeze(canonical)
 }
+// Explicit new contract. The v1 source still owns generation and import.
+export function voxelCellRecipe(terrain,profiles){
+  return cellRecipe(voxelRecipe(terrain),profiles)
+}
 export function createVoxelField(input,stored=null){
+  if(Object.getOwnPropertyDescriptor(input??{},'kind')?.value==='voxel-cells'){
+    const source=createVoxelField(voxelRecipe(input.terrain))
+    return cellField(input,stored,source,meshChunk,voxelBudget,MAX_REVISION)
+  }
   const recipe=voxelRecipe(input),recipeKey=JSON.stringify(recipe),dims=recipe.chunks.map(n=>n*CHUNK)
   const [nx,ny,nz]=dims,stride=nx+1,plane=stride*(ny+1)
   const inside=(x,y,z)=>[x,y,z].every((n,i)=>integer(n,0,dims[i]))
@@ -272,7 +282,7 @@ function editEffort({changed,coords,dims,recipe,mode,material,before,after}){
   return Object.freeze({volumeM3:materials.reduce((n,m)=>n+m.volumeM3,0),
     requiredJ:materials.reduce((n,m)=>n+m.workJ,0),spentJ:0,materials})
 }
-function meshChunk(chunk,sample,position,dims,materialCount=2){
+function meshChunk(chunk,sample,position,dims,materialCount=2,refine=null){
   // Out-of-domain gradients use the same fixed air skirt; no chunk-local
   // derivatives, no terrain height lookup over caves/overhangs.
   const density=(x,y,z)=>x<0||y<0||z<0||x>dims[0]||y>dims[1]||z>dims[2]?-256:sample(x,y,z)[0]
@@ -307,7 +317,7 @@ function meshChunk(chunk,sample,position,dims,materialCount=2){
   }
   for(let z=start[2];z<start[2]+CHUNK;z++)for(let y=start[1];y<start[1]+CHUNK;y++)for(let x=start[0];x<start[0]+CHUNK;x++){
     const rows=corners.map(c=>corner([x+c[0],y+c[1],z+c[2]]))
-    for(const tet of tets){
+    for(const tet of refine?refine(rows,tets):tets){
       const solid=tet.map(i=>rows[i]).filter(r=>r.d>0),air=tet.map(i=>rows[i]).filter(r=>r.d<0)
       if(!solid.length||!air.length)continue
       const center=r=>r.reduce((a,b)=>a.map((v,i)=>v+b.p[i]/r.length),[0,0,0])
@@ -349,17 +359,18 @@ export function voxelGeometry(mesh){
 // geometry/material/native ownership and synchronous edit transaction. No
 // extra renderer, physics, offscreen ticks or LOD. Edit callback is synchronous;
 // host must prohibit edits during physics/render and validate live occupants.
-export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,quality=0,admitEdit,homogeneousTerrainMaterials=false,materialTransition=false}={}){
+export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,quality=0,admitEdit,homogeneousTerrainMaterials=false,farVisual=false,farWorkerFactory=null,materialTransition=false}={}){
   if(!scene?.isScene||typeof physics?.addTerrain!=='function'||typeof physics?.removeTerrain!=='function'||
-    !integer(quality,0,2)||typeof admitEdit!=='function'||typeof homogeneousTerrainMaterials!=='boolean'||typeof materialTransition!=='boolean')throw TypeError('Invalid voxel scene host')
+    !integer(quality,0,2)||typeof admitEdit!=='function'||typeof homogeneousTerrainMaterials!=='boolean'||typeof farVisual!=='boolean'||typeof materialTransition!=='boolean'||farWorkerFactory!==null&&typeof farWorkerFactory!=='function'||!farVisual&&farWorkerFactory!==null)throw TypeError('Invalid voxel scene host')
   const field=createVoxelField(recipe,snapshot)
+  if(farVisual&&(!field.recipe.residency||!field.recipe.heightfieldSource||field.keys.length>voxelFarBudget.maxWorldChunks))throw RangeError('Far visual requires bounded streamed sampled source')
   if(homogeneousTerrainMaterials&&!field.recipe.mechanics)throw RangeError('Homogeneous terrain materials require mechanical profiles')
-  if(materialTransition&&(field.recipe.residency||!field.recipe.heightfieldSource||field.recipe.cellSize!==.5||field.recipe.materials.length!==2))throw RangeError('Optical material transition requires an all-active fine heightfield and two materials')
+  if(materialTransition&&(field.cells||farVisual||field.recipe.residency||!field.recipe.heightfieldSource||field.recipe.cellSize!==.5||field.recipe.materials.length!==2))throw RangeError('Optical material transition requires an all-active fine SDF heightfield and two materials')
   const ownedPool=pool??surfacePool(),leases=[]
   const group=new T.Group();group.name='VoxelWorld'
   const rows=new Map(),orphans=new Set(),slots=new Map(),streamed=!!field.recipe.residency
   const keys=new Set(field.keys),chunkSize=CHUNK*field.recipe.cellSize,origin=field.position(0,0,0),edge=field.position(...field.dims)
-  let closed=false,failure=null,busy=false,serial=0,remeshes=0,stream=null,loads=0,retires=0,peakResident=0,transition=null
+  let closed=false,failure=null,busy=false,serial=0,remeshes=0,stream=null,loads=0,retires=0,peakResident=0,far=null,transition=null
   function release(row){
     if(row.released)return
     if(row.id!==null){if(physics.removeTerrain(row.id)===false)throw Error('Voxel native remove refused');row.id=null}
@@ -387,7 +398,7 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
     if(errors.length>1){failure=new AggregateError(errors,'Voxel native rollback failed');throw failure}
     throw error
   }
-  function attach(row){rows.set(row.key,row);orphans.delete(row);if(row.data.triangles)group.add(row.mesh)}
+  function attach(row){far?.setNear(row.key,true);rows.set(row.key,row);orphans.delete(row);if(row.data.triangles)group.add(row.mesh)}
   // worldStream owns stable slot identity. Edits swap slot.row, not the
   // scheduler's lease; a later retire always releases the current mesh.
   function loadChunk(key,{signal}){
@@ -406,7 +417,7 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
     if(!slot||closed&&slot.row.released)return
     if(slots.get(key)!==slot||rows.get(key)!==slot.row)throw Error('Voxel residency identity mismatch')
     const wasBusy=busy;busy=true
-    try{release(slot.row);rows.delete(key);slots.delete(key);retires++}
+    try{release(slot.row);rows.delete(key);slots.delete(key);far?.setNear(key,false);retires++}
     catch(error){failure=error;throw error}
     finally{busy=wasBusy}
   }
@@ -441,6 +452,7 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
   }
   try{
     for(const key of field.recipe.materials)leases.push(ownedPool.acquire(materialCatalogue[key].recipe,quality))
+    if(farVisual)far=createVoxelFarVisual({field,scene,materials:leases.map(l=>l.material),geometryFor:voxelGeometry,workerFactory:farWorkerFactory})
     if(materialTransition)transition=createVoxelMaterialTransition(leases.map(l=>l.material))
     if(streamed)stream=worldStream({dimensions:3,size:chunkSize,radius:0,budget:voxelResidencyBudget.maxInFlight,
       seed:field.recipe.seed,lodFor:()=>0,loadSector:loadChunk,unloadSector:retireChunk,onError:error=>{failure=error}})
@@ -448,7 +460,7 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
     if(transition)transition.prepare([...rows.values()].map(r=>r.mesh)).commit()
     scene.add(group)
   }catch(error){
-    try{rollback([...rows.values()],error)}finally{transition?.dispose();for(const l of leases)l.release();if(!pool)ownedPool.dispose()}
+    try{rollback([...rows.values()],error)}finally{far?.dispose();transition?.dispose();for(const l of leases)l.release();if(!pool)ownedPool.dispose()}
   }
   function edit(request){
     if(closed||failure||busy)throw Error('Voxel scene unavailable')
@@ -467,20 +479,20 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
       // attached dirty halo chunks need native/render replacement. Absent
       // neighbors are generated from the newest field when they load.
       const residentDirty=streamed?proposal.keys.filter(k=>rows.has(k)):proposal.keys
-      const staged=[];let opticalPlan=null
+      const staged=[],farEdit=far?.prepareEdit(proposal);let opticalPlan=null
       try{for(const key of residentDirty)staged.push(stage(key,proposal.mesh(key)))
         if(transition){const replacement=new Map(staged.map(r=>[r.key,r]));opticalPlan=transition.prepare([...rows.values()].map(r=>(replacement.get(r.key)??r).mesh))}
       }
-      catch(error){rollback(staged,error)}
+      catch(error){farEdit?.discard();rollback(staged,error)}
       // Both old and staged registrations exist only during this synchronous
       // transaction, without a native tick or render. Commit new visual and
       // physics together. A removal fault cannot be guaranteed reversible:
       // surface access faults closed; caller must stop and dispose/reload.
       try{for(const key of residentDirty)release(rows.get(key))}
-      catch(error){failure=error;for(const row of staged)try{release(row)}catch{};throw error}
+      catch(error){farEdit?.discard();failure=error;for(const row of staged)try{release(row)}catch{};throw error}
       for(const row of staged){attach(row);if(streamed)slots.get(row.key).row=row}
       if(opticalPlan)try{opticalPlan.commit()}catch(error){failure=error;throw error}
-      proposal.commit();remeshes+=staged.length
+      proposal.commit();farEdit?.commit();remeshes+=staged.length
       return {status:'committed',revision:field.revision,changed:proposal.changed,dirty:[...proposal.keys],...(streamed?{residentDirty:[...residentDirty]}:{}),...(proposal.effort?{effort:{...proposal.effort,spentJ:proposal.effort.requiredJ}}:{})}
     }finally{busy=false}
   }
@@ -492,11 +504,12 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
     for(const {data} of values){const offset=vertices.length/3;for(const v of data.vertices)vertices.push(v);for(const i of data.indices)indices.push(i+offset)}
     return {revision:field.revision,...(streamed?{residencyRevision:stream.revision}:{}),positions:Float32Array.from(vertices),indices:Uint32Array.from(indices)}
   }
-  return {edit,snapshot:field.snapshot,navigationInput,lattice:field.lattice,position:field.position,...(streamed?{updateResidency,keysForBounds,ready}:{}),get revision(){return field.revision},get failed(){return failure},
+  return {edit,snapshot:field.snapshot,navigationInput,lattice:field.lattice,position:field.position,...(streamed?{updateResidency,keysForBounds,ready}:{}),...(far?{presentFar(frame,position){if(closed||failure||busy)return false;return far.present(frame,position)}}:{}),get revision(){return field.revision},get failed(){return failure},
     get stats(){const data=[...rows.values()].map(r=>r.data);return {chunks:rows.size,render:group.children.length,triangles:data.reduce((n,d)=>n+d.triangles,0),
-      geometryBytes:data.reduce((n,d)=>n+d.vertices.byteLength+d.normals.byteLength+d.uv.byteLength+d.indices.byteLength,0),remeshes,materials:ownedPool.stats,
+      geometryBytes:data.reduce((n,d)=>n+d.vertices.byteLength+d.normals.byteLength+d.uv.byteLength+d.indices.byteLength,0),remeshes,materials:ownedPool.stats,...(far?{farVisual:far.stats()}:{}),
       ...(transition?{opticalTransition:transition.stats}:{}),
       ...(streamed?{residency:{worldChunks:field.keys.length,ready:stream.count,attached:rows.size,backlog:stream.backlog,revision:stream.revision,peakResident,loads,retires,maxResident:voxelResidencyBudget.maxResident,maxInFlight:voxelResidencyBudget.maxInFlight}}:{})}},
+    ...(field.cells?{cells:field.cells}:{}),
     dispose(){if(closed)return;closed=true;const errors=[]
       if(stream){
         try{stream.dispose()}catch(e){errors.push(e)}
@@ -506,6 +519,6 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
         for(const [key,slot] of [...slots])try{retireChunk(key,slot)}catch(e){errors.push(e)}
       }
       for(const row of new Set([...rows.values(),...orphans]))try{release(row)}catch(e){errors.push(e)}
-      group.removeFromParent();transition?.dispose();for(const l of leases)l.release();if(!pool)ownedPool.dispose();rows.clear();slots.clear()
+      far?.dispose();group.removeFromParent();transition?.dispose();for(const l of leases)l.release();if(!pool)ownedPool.dispose();rows.clear();slots.clear()
       if(errors.length)throw new AggregateError(errors,'Voxel disposal incomplete')}}
 }

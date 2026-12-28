@@ -1,0 +1,803 @@
+{
+  "node": "v24.24.0",
+  "platform": "linux",
+  "rounds": 100,
+  "edits": {
+    "dig": [
+      16,
+      8,
+      8
+    ],
+    "fill": [
+      13,
+      8,
+      8
+    ]
+  },
+  "textureBytes": 786420,
+  "selva": {
+    "points": 3969,
+    "meanM": 0.002023067469826944,
+    "maxM": 0.025646934252298692,
+    "percentileMm": {
+      "p50": 0.781,
+      "p95": 7.774,
+      "p99": 14.125
+    },
+    "legacy": "2f6eee1e177ca9b89b1fc922c39080b18738a74524223d51692ca72f1bfe8a37",
+    "adopted": "2f6eee1e177ca9b89b1fc922c39080b18738a74524223d51692ca72f1bfe8a37"
+  },
+  "original": {
+    "triangles": 13692,
+    "vertices": 6846,
+    "volumeM3": 318.0947270042029,
+    "degenerate": 0,
+    "repeated": 0,
+    "inconsistentNormals": 0,
+    "boundary": 0,
+    "nonManifold": 0,
+    "unbalanced": 0,
+    "euler": 0,
+    "materials": [
+      0,
+      1,
+      2
+    ],
+    "terrainM3": 302.625,
+    "carriedM3": 0,
+    "errorPct": 5.111847006758508,
+    "inventory": {
+      "materials": {
+        "fractured-scree": {
+          "count": 1425,
+          "massKg": 391875,
+          "volumeM3": 178.125
+        },
+        "river-sand": {
+          "count": 478,
+          "massKg": 95600,
+          "volumeM3": 59.75
+        },
+        "dry-loam": {
+          "count": 518,
+          "massKg": 100362.5,
+          "volumeM3": 64.75
+        }
+      },
+      "identity": "7bff9c85d1c878ab4960b41b4c7c9fbfa7247eef19d3b87ca52a25793e9cfe50"
+    },
+    "physical": "498fec11aa0ff31085e26283479e2c4d5f9126970757c81db484260e7203f4f2",
+    "mesh": "32595148c2a737fb365fdb6c35d02218cd71ad6b108dd8a17ac5047cbe29fd75",
+    "collision": "e58f3086f82d241d7598e573f12f351f7157665e7fd59363aff09f8524775eba",
+    "snapshotBytes": 1313
+  },
+  "cut": {
+    "triangles": 13936,
+    "vertices": 6968,
+    "volumeM3": 317.9675507682425,
+    "degenerate": 0,
+    "repeated": 0,
+    "inconsistentNormals": 0,
+    "boundary": 0,
+    "nonManifold": 0,
+    "unbalanced": 0,
+    "euler": 0,
+    "materials": [
+      0,
+      1,
+      2
+    ],
+    "terrainM3": 302.5,
+    "carriedM3": 0.125,
+    "errorPct": 5.113239923385948,
+    "inventory": {
+      "materials": {
+        "fractured-scree": {
+          "count": 1425,
+          "massKg": 391875,
+          "volumeM3": 178.125
+        },
+        "river-sand": {
+          "count": 478,
+          "massKg": 95600,
+          "volumeM3": 59.75
+        },
+        "dry-loam": {
+          "count": 518,
+          "massKg": 100362.5,
+          "volumeM3": 64.75
+        }
+      },
+      "identity": "7bff9c85d1c878ab4960b41b4c7c9fbfa7247eef19d3b87ca52a25793e9cfe50"
+    },
+    "physical": "ca443e31c9a9e5a86e1f3ce0e10c3e632d48596f76d9069e639dd071af00d79b",
+    "mesh": "8818a807c54e2843aa3e4e596b6a5418d1516f3a3ddca72aba3fafa9e1b83106",
+    "collision": "19abb2055a57f1f652bfe05caf07666a66279ad91d1307e7efa6bda664f1bf87",
+    "snapshotBytes": 1337
+  },
+  "back": {
+    "triangles": 13692,
+    "vertices": 6846,
+    "volumeM3": 318.0947270042029,
+    "degenerate": 0,
+    "repeated": 0,
+    "inconsistentNormals": 0,
+    "boundary": 0,
+    "nonManifold": 0,
+    "unbalanced": 0,
+    "euler": 0,
+    "materials": [
+      0,
+      1,
+      2
+    ],
+    "terrainM3": 302.625,
+    "carriedM3": 0,
+    "errorPct": 5.111847006758508,
+    "inventory": {
+      "materials": {
+        "fractured-scree": {
+          "count": 1425,
+          "massKg": 391875,
+          "volumeM3": 178.125
+        },
+        "river-sand": {
+          "count": 478,
+          "massKg": 95600,
+          "volumeM3": 59.75
+        },
+        "dry-loam": {
+          "count": 518,
+          "massKg": 100362.5,
+          "volumeM3": 64.75
+        }
+      },
+      "identity": "7bff9c85d1c878ab4960b41b4c7c9fbfa7247eef19d3b87ca52a25793e9cfe50"
+    },
+    "physical": "498fec11aa0ff31085e26283479e2c4d5f9126970757c81db484260e7203f4f2",
+    "mesh": "32595148c2a737fb365fdb6c35d02218cd71ad6b108dd8a17ac5047cbe29fd75",
+    "collision": "e58f3086f82d241d7598e573f12f351f7157665e7fd59363aff09f8524775eba",
+    "snapshotBytes": 1313
+  },
+  "moved": {
+    "triangles": 14154,
+    "vertices": 7077,
+    "volumeM3": 318.06077278513334,
+    "degenerate": 0,
+    "repeated": 0,
+    "inconsistentNormals": 0,
+    "boundary": 0,
+    "nonManifold": 0,
+    "unbalanced": 0,
+    "euler": 0,
+    "materials": [
+      0,
+      1,
+      2
+    ],
+    "terrainM3": 302.625,
+    "carriedM3": 0,
+    "errorPct": 5.100627107850753,
+    "inventory": {
+      "materials": {
+        "fractured-scree": {
+          "count": 1425,
+          "massKg": 391875,
+          "volumeM3": 178.125
+        },
+        "river-sand": {
+          "count": 478,
+          "massKg": 95600,
+          "volumeM3": 59.75
+        },
+        "dry-loam": {
+          "count": 518,
+          "massKg": 100362.5,
+          "volumeM3": 64.75
+        }
+      },
+      "identity": "7bff9c85d1c878ab4960b41b4c7c9fbfa7247eef19d3b87ca52a25793e9cfe50"
+    },
+    "physical": "2c3ec3fba540e45f993f38380da86e689cd5a53e704f064f326a86ed16bedc90",
+    "mesh": "ec26d6fd76b75f2558e17e3fbbedb537882d79263ee7fd1cad25b1df9258fa61",
+    "collision": "478fd9dbd37f3e85ec924e8c3d1d29e360f9ef4167ca587f548ee2b03a805c19",
+    "snapshotBytes": 1336
+  },
+  "study": {
+    "tetra": {
+      "triangles": 13692,
+      "vertices": 6846,
+      "volumeM3": 318.0947270042029,
+      "degenerate": 0,
+      "repeated": 0,
+      "inconsistentNormals": 0,
+      "boundary": 0,
+      "nonManifold": 0,
+      "unbalanced": 0,
+      "euler": 0,
+      "materials": [
+        0,
+        1,
+        2
+      ],
+      "edgesAbove45": 476,
+      "adjacent": 20538,
+      "points": 3969,
+      "maxHeightErrorM": 0,
+      "meanHeightErrorM": 0,
+      "positionIndexBytes": 657216,
+      "checkerboard": {
+        "triangles": 14014,
+        "vertices": 7009,
+        "volumeM3": 317.926530419085,
+        "degenerate": 0,
+        "repeated": 0,
+        "inconsistentNormals": 0,
+        "boundary": 0,
+        "nonManifold": 0,
+        "unbalanced": 0,
+        "euler": 2,
+        "materials": [
+          0,
+          1,
+          2
+        ]
+      },
+      "moved": {
+        "triangles": 14154,
+        "vertices": 7077,
+        "volumeM3": 318.06077278513334,
+        "degenerate": 0,
+        "repeated": 0,
+        "inconsistentNormals": 0,
+        "boundary": 0,
+        "nonManifold": 0,
+        "unbalanced": 0,
+        "euler": 0,
+        "materials": [
+          0,
+          1,
+          2
+        ]
+      },
+      "cpuMs": {
+        "p50": 67.969,
+        "p95": 87.083,
+        "p99": 124.778
+      }
+    },
+    "surfaceNets": {
+      "triangles": 3840,
+      "vertices": 1920,
+      "volumeM3": 313.3613092482475,
+      "degenerate": 0,
+      "repeated": 0,
+      "inconsistentNormals": 0,
+      "boundary": 0,
+      "nonManifold": 0,
+      "unbalanced": 0,
+      "euler": 0,
+      "materials": [
+        0,
+        1,
+        2
+      ],
+      "edgesAbove45": 130,
+      "adjacent": 5760,
+      "points": 3969,
+      "maxHeightErrorM": 0.24611856989830194,
+      "meanHeightErrorM": 0.01746724466086534,
+      "positionIndexBytes": 69120,
+      "checkerboard": {
+        "triangles": 3864,
+        "vertices": 1934,
+        "volumeM3": 313.33415135535995,
+        "degenerate": 0,
+        "repeated": 0,
+        "inconsistentNormals": 0,
+        "boundary": 0,
+        "nonManifold": 1,
+        "unbalanced": 0,
+        "euler": 3,
+        "materials": [
+          0,
+          1,
+          2
+        ]
+      },
+      "moved": {
+        "triangles": 3844,
+        "vertices": 1922,
+        "volumeM3": 313.281435203141,
+        "degenerate": 0,
+        "repeated": 0,
+        "inconsistentNormals": 0,
+        "boundary": 0,
+        "nonManifold": 0,
+        "unbalanced": 0,
+        "euler": 0,
+        "materials": [
+          0,
+          1,
+          2
+        ]
+      },
+      "cpuMs": {
+        "p50": 26.518,
+        "p95": 36.474,
+        "p99": 64.139
+      }
+    },
+    "dualQef": {
+      "triangles": 3840,
+      "vertices": 1920,
+      "volumeM3": 316.0405233317871,
+      "degenerate": 0,
+      "repeated": 0,
+      "inconsistentNormals": 0,
+      "boundary": 0,
+      "nonManifold": 0,
+      "unbalanced": 0,
+      "euler": 0,
+      "materials": [
+        0,
+        1,
+        2
+      ],
+      "edgesAbove45": 308,
+      "adjacent": 5760,
+      "points": 3969,
+      "maxHeightErrorM": 0.16694421664837744,
+      "meanHeightErrorM": 0.015310959186325713,
+      "positionIndexBytes": 69120,
+      "checkerboard": {
+        "triangles": 3864,
+        "vertices": 1934,
+        "volumeM3": 315.86808066216406,
+        "degenerate": 0,
+        "repeated": 0,
+        "inconsistentNormals": 0,
+        "boundary": 0,
+        "nonManifold": 1,
+        "unbalanced": 0,
+        "euler": 3,
+        "materials": [
+          0,
+          1,
+          2
+        ]
+      },
+      "moved": {
+        "triangles": 3844,
+        "vertices": 1922,
+        "volumeM3": 315.8795168974658,
+        "degenerate": 0,
+        "repeated": 0,
+        "inconsistentNormals": 0,
+        "boundary": 0,
+        "nonManifold": 0,
+        "unbalanced": 0,
+        "euler": 0,
+        "materials": [
+          0,
+          1,
+          2
+        ]
+      },
+      "cpuMs": {
+        "p50": 26.806,
+        "p95": 37.994,
+        "p99": 71.123
+      }
+    }
+  },
+  "native": {
+    "A": {
+      "mount": {
+        "p50": 94.201,
+        "p95": 175.305,
+        "p99": 297.032
+      },
+      "dig": {
+        "p50": 61.568,
+        "p95": 78.257,
+        "p99": 84.114
+      },
+      "fill": {
+        "p50": 29.377,
+        "p95": 48.983,
+        "p99": 227.762
+      },
+      "initial": {
+        "triangles": 13692,
+        "geometryBytes": 1478736,
+        "colliders": 12,
+        "groups": 29,
+        "snapshotBytes": 787
+      },
+      "afterDig": {
+        "triangles": 13776,
+        "geometryBytes": 1487808,
+        "colliders": 12,
+        "groups": 29,
+        "snapshotBytes": 1021
+      },
+      "afterFill": {
+        "triangles": 13784,
+        "geometryBytes": 1488672,
+        "colliders": 12,
+        "groups": 29,
+        "snapshotBytes": 1292
+      },
+      "dirty": [
+        8,
+        4
+      ],
+      "changed": [
+        18,
+        20
+      ]
+    },
+    "B": {
+      "mount": {
+        "p50": 88.241,
+        "p95": 125.711,
+        "p99": 241.468
+      },
+      "dig": {
+        "p50": 73.649,
+        "p95": 95.211,
+        "p99": 216.012
+      },
+      "fill": {
+        "p50": 36.525,
+        "p95": 50.036,
+        "p99": 65.384
+      },
+      "initial": {
+        "triangles": 13692,
+        "geometryBytes": 1478736,
+        "colliders": 12,
+        "groups": 29,
+        "snapshotBytes": 1313
+      },
+      "afterDig": {
+        "triangles": 13936,
+        "geometryBytes": 1505088,
+        "colliders": 12,
+        "groups": 29,
+        "snapshotBytes": 1337
+      },
+      "afterFill": {
+        "triangles": 14154,
+        "geometryBytes": 1528632,
+        "colliders": 12,
+        "groups": 29,
+        "snapshotBytes": 1336
+      },
+      "dirty": [
+        8,
+        4
+      ],
+      "changed": [
+        1,
+        1
+      ]
+    }
+  },
+  "browser": {
+    "chromium": "141.0.7390.37",
+    "desktop": {
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "events": 20,
+      "errors": [],
+      "network": [],
+      "states": [
+        [
+          "Inicio",
+          "B",
+          0,
+          13692,
+          27,
+          12,
+          0,
+          0
+        ],
+        [
+          "Escolha",
+          "B",
+          0,
+          13692,
+          15,
+          12,
+          0,
+          0
+        ],
+        [
+          "Fronteira",
+          "B",
+          0,
+          13692,
+          15,
+          12,
+          0,
+          0
+        ],
+        [
+          "Retirada",
+          "B",
+          1,
+          13936,
+          27,
+          12,
+          193.75,
+          1
+        ],
+        [
+          "Reaberto",
+          "B",
+          1,
+          13936,
+          27,
+          12,
+          193.75,
+          1
+        ],
+        [
+          "Restituicao",
+          "B",
+          2,
+          13692,
+          27,
+          12,
+          0,
+          0
+        ],
+        [
+          "Destino",
+          "B",
+          3,
+          13936,
+          15,
+          12,
+          193.75,
+          1
+        ],
+        [
+          "Transporte",
+          "B",
+          4,
+          14154,
+          27,
+          12,
+          0,
+          2
+        ],
+        [
+          "Abertura",
+          "B",
+          5,
+          14328,
+          27,
+          12,
+          193.75,
+          3
+        ],
+        [
+          "Retomada",
+          "B",
+          4,
+          14154,
+          27,
+          12,
+          0,
+          2
+        ],
+        [
+          "Campo",
+          "A",
+          0,
+          13692,
+          27,
+          12,
+          0,
+          0
+        ],
+        [
+          "Esfera",
+          "A",
+          1,
+          13776,
+          27,
+          12,
+          0,
+          18
+        ],
+        [
+          "Independencia",
+          "B",
+          4,
+          14154,
+          27,
+          12,
+          0,
+          2
+        ],
+        [
+          "Caverna",
+          "B",
+          4,
+          14154,
+          11,
+          12,
+          0,
+          2
+        ]
+      ]
+    },
+    "touch": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "events": 20,
+      "errors": [],
+      "network": [],
+      "states": [
+        [
+          "Inicio",
+          "B",
+          0,
+          13692,
+          27,
+          12,
+          0,
+          0
+        ],
+        [
+          "Escolha",
+          "B",
+          0,
+          13692,
+          15,
+          12,
+          0,
+          0
+        ],
+        [
+          "Fronteira",
+          "B",
+          0,
+          13692,
+          13,
+          12,
+          0,
+          0
+        ],
+        [
+          "Retirada",
+          "B",
+          1,
+          13936,
+          25,
+          12,
+          193.75,
+          1
+        ],
+        [
+          "Reaberto",
+          "B",
+          1,
+          13936,
+          27,
+          12,
+          193.75,
+          1
+        ],
+        [
+          "Restituicao",
+          "B",
+          2,
+          13692,
+          25,
+          12,
+          0,
+          0
+        ],
+        [
+          "Destino",
+          "B",
+          3,
+          13936,
+          13,
+          12,
+          193.75,
+          1
+        ],
+        [
+          "Transporte",
+          "B",
+          4,
+          14154,
+          25,
+          12,
+          0,
+          2
+        ],
+        [
+          "Abertura",
+          "B",
+          5,
+          14328,
+          25,
+          12,
+          193.75,
+          3
+        ],
+        [
+          "Retomada",
+          "B",
+          4,
+          14154,
+          23,
+          12,
+          0,
+          2
+        ],
+        [
+          "Campo",
+          "A",
+          0,
+          13692,
+          27,
+          12,
+          0,
+          0
+        ],
+        [
+          "Esfera",
+          "A",
+          1,
+          13776,
+          27,
+          12,
+          0,
+          18
+        ],
+        [
+          "Independencia",
+          "B",
+          4,
+          14154,
+          27,
+          12,
+          0,
+          2
+        ],
+        [
+          "Caverna",
+          "B",
+          4,
+          14154,
+          11,
+          12,
+          0,
+          2
+        ]
+      ]
+    },
+    "columns": [
+      "state",
+      "mode",
+      "revision",
+      "triangles",
+      "drawCalls",
+      "colliders",
+      "carriedKg",
+      "deltas"
+    ]
+  }
+}

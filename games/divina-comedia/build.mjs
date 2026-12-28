@@ -1,6 +1,14 @@
 import { humanCredits } from '@travessia/engine/credits'
 import { readFileSync as read, readdirSync } from 'node:fs'
 export const output = 'index.html'
+// Existing inline text mechanism, explicit far-worker preview only.
+export async function voxelFarEmbedding(bundle,enabled){
+  const source=enabled?await bundle('engine/src/voxel-far.worker.js',{format:'iife',platform:'browser'}):''
+  return {name:'voxel-far-worker',setup(b){
+    b.onResolve({filter:/^voxel-far-worker-local$/},()=>({path:'worker',namespace:'voxel-far-embedded'}))
+    b.onLoad({filter:/.*/,namespace:'voxel-far-embedded'},()=>({contents:source,loader:'text'}))
+  }}
+}
 export async function configure({ bundle, root }) {
   // Only an explicit test build may replace neural inference. The normal
   // production and ordinary --test artifact retain the exact real model.
@@ -30,6 +38,7 @@ export async function configure({ bundle, root }) {
     ],
     external: ['module', 'worker_threads', 'fs', 'path', 'crypto', 'url', 'node:*'],
   })
+  const farWorker=await voxelFarEmbedding(bundle,process.argv.includes('--voxel-selva-streamed-far-preview'))
   const notes = readdirSync(root + '/docs/licencas')
     .map((file) => read(root + '/docs/licencas/' + file, 'utf8'))
     .join('\n\n')
@@ -40,6 +49,7 @@ export async function configure({ bundle, root }) {
     loader: { '.gz': 'binary', '.mp3': 'dataurl', '.webp': 'dataurl' },
 
     plugins: [
+      farWorker,
       {
         name: 'voice',
         setup(b) {

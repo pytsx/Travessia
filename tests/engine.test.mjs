@@ -8,6 +8,7 @@ import { boundaries } from '../tools/boundaries.mjs'
 import { resolve } from 'node:path'
 import { build } from 'esbuild'
 import { readFileSync } from 'node:fs'
+import { voxelFarEmbedding } from '../games/divina-comedia/build.mjs'
 
 test('Contrato de execução recusa versões incompatíveis e pausa sem acumular tempo', () => {
   assert.throws(() => createLoop({ apiVersion: 2 }), /API/)
@@ -126,6 +127,9 @@ for (const id of ['titanic', 'divina-comedia']) {
       loader: { '.gz': 'binary', '.mp3': 'dataurl', '.webp': 'dataurl' },
       external: ['voz-local'],
       plugins: [
+        // Match the ordinary production bundle's explicit, disabled worker
+        // embedding. Do not relax the shared application boundaries.
+        ...(id === 'divina-comedia' ? [await voxelFarEmbedding(() => assert.fail('Ordinary build bundled the far worker'), false)] : []),
         {
           name: 'test-voice',
           setup(b) {
@@ -136,6 +140,10 @@ for (const id of ['titanic', 'divina-comedia']) {
       ],
     })
     const inputs = Object.keys(metafile.inputs)
+    if (id === 'divina-comedia') {
+      assert.ok(inputs.includes('voxel-far-embedded:worker'))
+      assert.ok(!inputs.includes('engine/src/voxel-far.worker.js'))
+    }
     for (const part of [
       'post',
       'stream',

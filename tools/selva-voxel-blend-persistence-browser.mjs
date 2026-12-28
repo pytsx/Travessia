@@ -19,7 +19,7 @@ for(const mode of modes){
    if(!mobile)Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true})
    if(quota){const old=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='travessia.voxel-selva-blend-crop.v1')throw new DOMException('fixture quota','QuotaExceededError');return old.call(this,key,value)}}
    window.proofInputs=[]
-   for(const type of ['keydown','keyup','pointerdown','pointerup','pointermove','pointercancel'])document.addEventListener(type,e=>{if(e.isTrusted)window.proofInputs.push({type,key:e.code??null,pointer:e.pointerType??null})},true)
+   for(const type of ['keydown','keyup','pointerdown','pointerup','pointermove','pointercancel'])document.addEventListener(type,e=>{if(e.isTrusted)window.proofInputs.push({type,key:e.code??null,pointer:e.pointerType??null,x:e.clientX??null,y:e.clientY??null})},true)
   },{mobile,quota})
   await page.goto(pathToFileURL(file).href)
   const entry=page.getByRole('button',{name:/Prévia · Selva Escura — materiais integrados/})
@@ -67,6 +67,37 @@ for(const mode of modes){
    }
    await page.keyboard.down('ArrowDown')
    try{await page.waitForFunction(()=>Number(document.getElementById('selvaVoxelHud')?.dataset.pitch)<-.425)}finally{await page.keyboard.up('ArrowDown')}
+  }
+  // Quota fixture only: keyboard coarse input is fixed-tick, so
+  // wall-time pulses can overshoot under software rendering. Use the actual
+  // pointer-lock fallback, no mouse button, with the visible HUD as feedback.
+  // The same final aim guard and accepted edit evidence remain mandatory.
+  if(quota){
+   const point=await page.evaluate(()=>{
+    const canvas=document.getElementById('world'),rect=canvas.getBoundingClientRect()
+    const last=[...window.proofInputs].reverse().find(e=>e.pointer==='mouse'&&Number.isFinite(e.x)&&Number.isFinite(e.y))
+    const safe=(x,y)=>x>=rect.left+125&&x<=rect.right-125&&y>=rect.top+125&&y<=rect.bottom-125&&document.elementFromPoint(x,y)===canvas
+    if(last&&safe(last.x,last.y))return {x:last.x,y:last.y,move:false}
+    for(const a of [.5,.4,.6])for(const b of [.5,.4,.6]){const x=rect.left+rect.width*a,y=rect.top+rect.height*b;if(safe(x,y))return {x,y,move:true}}
+    throw Error('No trusted canvas aim area')
+   })
+   let {x,y}=point
+   if(point.move){await page.mouse.move(x,y);await page.evaluate(async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame)})}
+   for(let i=0;i<3;i++){
+    const before=await snap(),yaw=Number(before.yaw),pitch=Number(before.pitch),dYaw=Math.PI-yaw,dPitch=-.45-pitch
+    if(Math.abs(dYaw)<.035&&Math.abs(dPitch)<.025)break
+    const dx=Math.abs(dYaw)<.035?0:Math.max(-120,Math.min(120,Math.round(dYaw/.0023)))
+    const dy=Math.abs(dPitch)<.025?0:Math.max(-120,Math.min(120,Math.round(-dPitch/.0023)))
+    const target={x:x+dx,y:y+dy}
+    assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)===document.getElementById('world'),target),true,'trusted pointer target must be actual world canvas')
+    await page.mouse.move(target.x,target.y)
+    await page.waitForFunction(({yaw,pitch,dx,dy})=>{
+     const p=document.getElementById('selvaVoxelHud').dataset
+     return (!dx||Math.sign(+p.yaw-yaw)===Math.sign(dx))&&(!dy||Math.sign(+p.pitch-pitch)===-Math.sign(dy))
+    },{yaw,pitch,dx,dy})
+    x=target.x;y=target.y
+    console.log('Quota trusted mouse aim correction',i+1,JSON.stringify({before,dx,dy,after:await snap()}))
+   }
   }
   const aim=await snap();assert.ok(Math.abs(+aim.yaw-Math.PI)<.13&&Math.abs(+aim.pitch+.45)<.10,JSON.stringify(aim))
   if(mobile){await page.getByRole('button',{name:'Ferramenta',exact:true}).tap();await page.getByRole('button',{name:'Escavar',exact:true}).tap()}
