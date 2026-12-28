@@ -19,7 +19,9 @@ export function* soilSteps(scene, a, game, lights) {
     },
   })
   const tile = a.tex.tiles[[6, 4, 4, 1, 4, 6, 3, 3][i]]
-  const material=terrainBlendMaterial({tile,rock:a.tex.tiles[i === 3 ? 1 : 5],trail:a.tex.tiles[i >= 6 ? 3 : 4],
+  const proof=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('terrainFinish'):null
+  const detail=['normal','rough','both'].includes(proof)?{normal:proof!=='rough',roughness:proof!=='normal'}:null
+  const material=terrainBlendMaterial({detail,tile,rock:a.tex.tiles[i === 3 ? 1 : 5],trail:a.tex.tiles[i >= 6 ? 3 : 4],
     bumpScale:i === 3 ? 0.055 : 0.19,
     color:[0xe6c2a8, 0xfba887, 0xe5a49a, 0x9ccaea, 0xffe0bf, 0xfffacc, 0x8f9ad8, 0xfff4e7][i],
     shininess:i === 3 ? 75 : 10,specular:i === 3 ? 0x44729b : 0x191914})
