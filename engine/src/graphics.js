@@ -13,6 +13,8 @@ export { createOpticalTargetResolver, registerOpticalObject, registeredOpticalOb
 export { createCameraOptics, opticalProfile } from './camera-optics.js'
 import { renderWorld } from './reflection.js'
 import * as T from 'three'
+import {canvasBackbuffer} from './canvas-size.js'
+export {canvasBackbuffer} from './canvas-size.js'
 export * from './sectors.js'
 export { followCamera } from './follow-camera.js'
 export { createCameraImpact, projectileRecoil } from './camera-impact.js'
@@ -41,14 +43,17 @@ export class Display {
   }
   constructor(
     canvas,
-    { fov = 70, near = 0.045, far = 365, quality = 1, postprocessing = false, opticalProfile = {}, depthOfField = false, motionBlur = false, motion = true } = {},
+    { fov = 70, near = 0.045, far = 365, quality = 1, postprocessing = false, opticalProfile = {}, depthOfField = false, motionBlur = false, motion = true, surfaceSize } = {},
   ) {
+    if(surfaceSize!==undefined&&typeof surfaceSize!=='function')throw TypeError('surfaceSize')
+    this.surfaceSize=surfaceSize
     this.gl = new T.WebGLRenderer({
       canvas,
       antialias: true,
       alpha: false,
       powerPreference: 'high-performance',
     })
+    if(surfaceSize)this.resizeBackbuffer=canvasBackbuffer(this.gl)
     this.backend = 'webgl2'
     const flags = new URLSearchParams(globalThis.location?.search)
     this.probesEnabled = flags.get('gi') === '1'
@@ -86,17 +91,25 @@ export class Display {
       this.scale = 1
     }
     this.quality = quality
-    const w = innerWidth,
-      h = innerHeight,
-      budget = [0.65, 1.35, 2.55][quality] * 1e6
-    this.gl.setDrawingBufferSize(
-      w,
-      h,
-      (this.post ? 1 : this.scale) * Math.min(devicePixelRatio, Math.sqrt(budget / (w * h))),
-    )
+    // A docked host supplies CSS logical extent and its unscaled pixel ratio.
+    // The same owner handles host reactivation, ResizeObserver and adaptation.
+    // A hidden surface is temporarily unavailable, never a full-window fallback.
+    const surface=this.surfaceSize?.()
+    if(this.surfaceSize&&!surface)return
+    let w,h,resized=true
+    if(surface){
+      const {width,height,pixelRatio}=surface
+      if(![width,height,pixelRatio].every(n=>Number.isFinite(n)&&n>0))throw RangeError('surfaceSize')
+      w=width;h=height
+      resized=this.resizeBackbuffer(w,h,(this.post?1:this.scale)*pixelRatio)
+    }else{
+      // Existing fullscreen game budget and backing behavior unchanged.
+      w=innerWidth;h=innerHeight
+      const budget=[0.65,1.35,2.55][quality]*1e6
+      this.gl.setDrawingBufferSize(w,h,(this.post?1:this.scale)*Math.min(devicePixelRatio,Math.sqrt(budget/(w*h))))
+    }
     for (const cam of [this.cam, ...extra]) {
-      cam.aspect = w / h
-      cam.updateProjectionMatrix()
+      if(!surface||resized||cam.aspect!==w/h){cam.aspect=w/h;cam.updateProjectionMatrix()}
     }
   }
   get postprocessing() {
@@ -213,7 +226,7 @@ export class Display {
     const beforePrograms=row?this.gl.info.programs.length:0
     try {
       const next = this.adapt?.(performance.now())
-      if (next !== this.scale) {
+      if (next !== undefined && next !== this.scale) {
         monitor.event('escala', next)
         this.scale = next
         if (!this.post) this.resize()
