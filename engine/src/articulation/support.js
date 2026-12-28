@@ -69,17 +69,28 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
   const r=validateBody(structuredClone(recipe),rig)
   if (!surfaces?.sample) throw TypeError('Missing native surfaces')
   const root=rig.bones[r.root], trunk=rig.bones[r.trunk], solve=limbSolver()
+  const shapes=contacts?.shapes??[]
   const pads=r.supports.map(s=>{
     const [a,b,c]=s.bones.map(id=>rig.bones[id])
     const bind=rig.skeleton?.boneInverses?.[rig.skeleton.bones.indexOf(c)]
     const along=bind?from(s.pole).transformDirection(bind):from(s.pole)
-    return {...s,a,b,c,along,id:c.name,local:from(s.point),up:from(s.normal),forward:from(s.pole),anchor:null}
+    const shank=shapes.find(v=>v.from===b.name&&v.to===c.name)?.radius??s.radius
+    return {...s,a,b,c,along,shank,id:c.name,local:from(s.point),up:from(s.normal),forward:from(s.pole),anchor:null}
   })
   const stride=pads.length===2?strideContacts(pads,surfaces):null
   const mass=r.segments.reduce((n,s)=>n+s.mass,0)
-  const actorRotation=Q(), shift=V()
+  const actorRotation=Q(), shift=V(),drift=V()
+  let lastCenter,twist=0,drop=0
+  function rotate(bone,axis,angle){
+    const parent=bone.parent.getWorldQuaternion(Q())
+    const delta=Q().setFromAxisAngle(axis,angle)
+    bone.quaternion.premultiply(parent.clone().invert().multiply(delta).multiply(parent))
+    bone.updateWorldMatrix(true,true)
+  }
   let fresh=true, last=null, previousY
   const freeTips=new Set()
+  const poleLimits=new Map(),releaseAxes=new Map()
+  const unloaded=r.sockets.filter(s=>!pads.some(p=>p.id===s.bone)).map(s=>s.bone)
   function measure(detail=false,includeSockets=false) {
     const center=V(), volumes=[], scale=detail?rig.root.getWorldScale(V()).y:1
     for(const s of r.segments) {
@@ -93,8 +104,11 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
   }
   function reset(resume=false) {
     stride?.reset(resume)
+    lastCenter=undefined
+    twist=drop=0
+    drift.setScalar(0)
     previousY=resume?pos(root).y:undefined
-    for(const p of pads) {p.anchor=null;p.flexion=undefined;p.lastTip=undefined;p.lastOrientation=undefined}
+    for(const p of pads) {p.anchor=p.lock=null;p.flexion=undefined;p.lastTip=undefined;p.lastOrientation=undefined}
     shift.setScalar(0)
     fresh=!resume
     contacts?.reset()
@@ -195,13 +209,26 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     const mode=!planted.length?'unsupported':base.margin<-.005?'unbalanced':'supported'
     return {center,volumes:detail?volumes:[],sockets,contacts:rows,base,mode,mass,shift:shift.clone()}
   }
-  function sample({loads={},grounded=true,locked=false,dt=1/60,distance=0,inspect=false,continuous=false,travel=null}={}) {
+  function sample({loads={},grounded=true,locked=false,dt=1/60,distance=0,inspect=false,continuous=false,travel=null,yields}={}) {
     if (!Number.isFinite(dt)||dt<=0||dt>.25||!Number.isFinite(distance)||distance<0) throw RangeError('Invalid body sample')
     if (locked || !grounded) {reset();return last=null}
     rig.root.updateWorldMatrix(true,true)
     rig.root.getWorldQuaternion(actorRotation)
+    if(yields?.length&&!inspect){
+      // Repeated small hits share one angular envelope at each mount.
+      const response=new Map()
+      for(const y of yields)if(y.age>0){
+        const entry=response.get(y.bone)??{vector:V(),cap:y.cap}
+        entry.vector.addScaledVector(y.axis,y.rate*y.age*Math.exp(-y.frequency*y.age))
+        response.set(y.bone,entry)
+      }
+      for(const [bone,{vector,cap}] of response){
+        const angle=Math.min(cap,vector.length())
+        if(angle)rotate(bone,vector.normalize(),angle)
+      }
+    }
     const scale=rig.root.getWorldScale(V()).y
-    const planned=travel&&stride&&!inspect?stride.plan({...travel,origin:rig.root.parent.getWorldPosition(V())},actorRotation,scale,dt):null
+    const planned=travel&&stride&&!inspect?stride.plan({...travel,drift,origin:rig.root.parent.getWorldPosition(V())},actorRotation,scale,dt):null
     const active=planned??[]
     freeTips.clear()
     if(planned){
@@ -217,7 +244,24 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     const detail=distance<=r.lod.near
     if(inspect) return report(active,true)
     const bearing=active.filter(a=>a.load>=.15)
-    const resolve=(preview=false)=>contacts?.resolve({maxChange:Math.min(.45,dt*24),freeTips,preview})
+    const steering=planned&&travel.coordinated
+    const constrained=steering||planned&&travel.returning
+    poleLimits.clear()
+    releaseAxes.clear()
+    if(constrained){
+      // A planned swing already has its own collision corridor. Keep
+      // the feet on those targets. Unconstrained hands may yield instead.
+      freeTips.clear()
+      if(travel.freeHands){
+        const axis=V().set(0,0,1).applyQuaternion(actorRotation)
+        for(const id of unloaded){
+          freeTips.add(id)
+          releaseAxes.set(id,axis)
+        }
+      }
+      for(const p of pads)poleLimits.set(p.id,p.plane-Math.atan(Math.tan(p.plane)*.16))
+    }
+    const resolve=(preview=false)=>contacts?.resolve({maxChange:Math.min(.45,dt*24),freeTips,preview,poleLimits,releaseAxes})
     // Bound world-space presentation speed even when the capsule climbs
     // a riser in a single tick. IK may release a pad, never lengthen a limb.
     function mount(point){
@@ -245,6 +289,44 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     if(planned){
       const forward=V().set(0,0,1).applyQuaternion(actorRotation)
       lateral.addScaledVector(forward,-lateral.dot(forward)*.86)
+    }
+    if(steering){
+      const forward=V().set(0,0,1).applyQuaternion(actorRotation)
+      const side=V().crossVectors(up,forward)
+      const width=pos(active[0].p.a).sub(pos(active[1].p.a))
+      const sign=Math.sign(width.dot(side))
+      const lead=active[0].target.clone().sub(active[1].target).dot(forward)*sign
+      const flight=active.find(a=>!a.load)
+      const height=Math.max(.1,center.y-base.pressure.y)
+      const pendulum=Math.sqrt(height/9.81)
+      const speed=Math.hypot(travel.x,travel.z)
+      const walk=clamp(speed/scale,0,1)
+      const k=1-Math.exp(-dt*16)
+      // Estimate motion *relative* to the host. Feed only the residual
+      // lean and velocity to the next plant, never back into KCC velocity.
+      if(lastCenter){
+        const v=last.center.clone().sub(lastCenter).setY(0).divideScalar(dt)
+        const error=v.sub(V().set(travel.x,0,travel.z))
+        drift.lerp(error.multiplyScalar(pendulum).clampLength(0,width.length()*.35),k*.35)
+      }
+      lastCenter=last?.center
+      // Do not chase the entire pressure displacement with the pelvis.
+      // Underway the COM travels between contacts, with the largest load
+      // over midstance. Share that displacement with the native weight shift.
+      lateral.addScaledVector(side,-lateral.dot(side)*(.48+.28*walk))
+      lateral.addScaledVector(side,-drift.dot(side)*.16)
+      const yaw=Math.atan2(-width.dot(forward)*sign,Math.abs(width.dot(side)))
+      const oblique=Math.atan2(width.y*sign,width.length())
+      const weight=flight?Math.sign(pos(flight.p.a).sub(center).dot(side)):0
+      const rotation=clamp(-lead/(height*5),-.14,.14)
+      twist+=(walk*(rotation-yaw)-twist)*k
+      drop+=((-weight*.055-oblique)*walk-drop)*k
+      rotate(root,up,twist)
+      rotate(root,forward,drop)
+      // Remove inherited pelvic rotation at the lumbar mount first.
+      // The residual shoulder counter-rotation follows actual leg lead.
+      rotate(trunk,forward,-drop)
+      rotate(trunk,up,-twist-rotation*walk*.55)
     }
     const previous=shift.clone(),initial=fresh
     const k=fresh?1:1-Math.exp(-dt*(planned?8:15))
@@ -307,7 +389,15 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
       const self=resolve()
       return last={...report(active,detail),self,mode:'unreachable'}
     }
-    shift.y=clamp(shift.y*(1-k),lo,hi)
+    // The reference may be a wide crouch. Recompute height for the
+    // *actual* foot span. Keep some knee travel for weight acceptance.
+    if(steering){
+      const weight=bearing.length>1?Math.min(1,Math.hypot(travel.x,travel.z)/scale):0
+      const reserve=scale*(.009+.012*weight)
+      let desired=hi-reserve
+      for(const h of active)if(h.ceiling!=null)desired=Math.min(desired,h.ceiling-pos(h.p.a).y)
+      shift.y=clamp(desired,lo,hi)
+    }else shift.y=clamp(shift.y*(1-k),lo,hi)
     fresh=false
     const original=pos(root)
     // Four fixed tips still leave a small pelvis workspace. If the
@@ -355,7 +445,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     }
     mount(original.add(shift))
     const split=continuous&&active.some(a=>a.edgeHit||a.handle!==active[0].handle)
-    for(const {p,target,orientation,calibrated,planeAt,load} of active) {
+    for(const {p,target,orientation,calibrated,planeAt,load,normal,handle} of active) {
       if(!planned && continuous && load<.15){
         const tip=pos(p.c),sole=p.local.clone().applyMatrix4(p.c.matrixWorld)
         const height=target.y+p.local.clone().applyQuaternion(orientation).y
@@ -385,9 +475,33 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
         orientation.copy(p.lastOrientation.clone().rotateTowards(orientation,dt*15))
       }
       const front=p.forward.clone().applyQuaternion(actorRotation)
+      // Near extension the clip pole becomes ill-conditioned. Bias it
+      // towards the anatomical plane before the same bounded #258 solve.
+      p.poleWeight=constrained?.16:1
       p.flexion=undefined // exact feasible length, no second per-leg rate clamp
       solve(p.a,p.b,p.c,target.clone(),orientation,front,p,dt)
       p.a.updateWorldMatrix(true,true)
+      if(steering&&load&&contacts?.soleVertex){
+        // Hold the same patch of skin tangentially until another vertex
+        // takes over. Fit the ankle again with native IK, never translate a
+        // bone. Clear the lock at landing even if the handle is unchanged.
+        const lock=p.lock,now=V()
+        for(let pass=0;pass<2&&lock&&lock.handle===handle;pass++){
+          contacts.soleVertex(p.id,normal,now,lock.index)
+          const slip=lock.point.clone().sub(now).projectOnPlane(normal)
+          if(slip.lengthSq()<1e-12)break
+          const trim=lock.trim.clone().add(slip).clampLength(0,p.radius*scale*.25)
+          if(trim.distanceToSquared(lock.trim)<1e-12)break
+          target.add(trim).sub(lock.trim)
+          lock.trim.copy(trim)
+          p.poleWeight=1 // keep the plane selected in the first pass
+          p.flexion=undefined
+          solve(p.a,p.b,p.c,target.clone(),orientation,front,p,dt)
+          p.a.updateWorldMatrix(true,true)
+        }
+        const index=contacts.soleVertex(p.id,normal,now)
+        if(index!=null)p.lock={index,point:now,handle,trim:lock?.trim??V()}
+      }
       if(calibrated){
         // Mixed skin weights move the contact vertex as the limb bends.
         // Reuse the same constrained IK for one bounded refinement.
@@ -412,6 +526,7 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     last=report(active,detail)
     last.lod=detail?'near':distance<r.lod.far?'reduced':'far'
     last.self=self
+    if(steering)last.plantPhase=stride.phase
     const failed=c=>c.error>.008 && !freeTips.has(c.id)
     if(last.contacts.some(failed)) {
       for(const c of last.contacts) if(failed(c))pads.find(p=>p.id===c.id).anchor=null
