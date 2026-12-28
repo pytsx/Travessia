@@ -4,6 +4,7 @@
   "exports": {
     ".": "./src/index.js",
     "./presentation-controls": "./src/presentation-controls.js",
+    "./hud-bindings": "./src/hud-bindings.js",
     "./hand-stage": "./src/hand-stage.js",
     "./actions": "./src/actions/public.js",
     "./behavior": "./src/behavior/public.js",
