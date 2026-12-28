@@ -62,3 +62,56 @@ Browser proofs cross both ways through actual player controls, verify
 shared roots and body position, camera attachment, release/restoration,
 fresh Play and unchanged authored save. The existing bridge harness
 continues to validate actual physical arrival with no loading/teleport.
+
+## Versioned route plan and accepted visitor (next authoring slice)
+
+`sceneTransitionPlan({version:1,zones,ahead,behind,retention,milestones?})`
+validates small contiguous ordered intervals in the host's existing route
+coordinate, with explicit bounded prefetch/retention windows. A profile is
+plain JSON and contains no physics function, scripts, encounter data, or
+movement authority. `sceneTransitionProgress` uses the same existing
+`continuousScenes` stream: `advance(stream, acceptedProgress)` updates
+residency and reports exactly one new visit only after the actual zone is
+ready. A raw sample outside the authored range may prewarm the endpoints,
+but never reports an accepted visit. `regionsFor` maps a static occupied
+interval to existing zone IDs; `retains` tests a native actor's projected
+route coordinate with the authored margin. Optional ordered fractional
+milestones produce *advisory* preparation/forward-return rebase intents:
+prepare inclusive, forward and return strict. The host still authorizes
+and executes the actual `sceneTransitionSession` operations; no story
+condition, actor transform, checkpoint grant or physics state is inferred.
+
+Divina's authored `campaignRoutePlan` preserves the exact rounded station
+cuts (.33, .66), 44m ahead, 32m behind, 2m actor retention, .50 preparation,
+.64 forward and .51 return thresholds. All seven actual seeded layouts
+produce the exact earlier station indices, vertex/index arrays, threshold
+truth table and forward/reverse active/release/revision trace. Host retains
+all actual collider creation, mission/farewell/encounter gates, rebase,
+resource eviction, checkpoint and arrival authority unchanged.
+
+Studio's existing resident preview now uses the same profile, interval
+membership and ready-zone visitor, with the same default negative/positive
+Z regions, 6m windows, shared object IDs, checkpoint format and one existing
+physics world. The real **Mundo → Segmentos contínuos · residência visual**
+authoring panel accepts a versioned X or Z axis and one to seven ordered
+cuts (minimum region length 4m), bounded lookahead/behind windows, and a
+normal saved world profile `sceneSegments`. The resulting profile enables
+the same resident preview in Play and in ordinary exported offline HTML;
+legacy preview remains opt-in. Author-defined checkpoint IDs are validated
+against the actual axial position and document revision; no save grants.
+Incompatible 256m and native terrain-profile documents fail closed.
+
+Production Chrome 141, exact 55.81 MiB Studio build: actual UI authored
+X cuts −8m/+8m, ahead/behind 2m; malformed reversed cut rejected without
+changing the document. Trusted W/S crossed three zones in both directions,
+5 ready visits, one active region at each observation and two shared IDs,
+all grounded. Editor positions −20, −3.891, 13.287, 3.946, −13.232m;
+ordinary offline HTML −20, −3.653, 13.049, 3.867, −13.311m. Exact JSON
+roundtrip, legacy reopen clears the profile, exported authored document
+matches; zero JS/GL/network errors. CPU three-zone tests assert stable
+shared object identities and actual lease counts, disposal/restoration;
+optional test-workspace native UUID diagnostics remain a separate proof.
+The initial actual editor reopen exposed a missing optional-field clear;
+fixed specifically in ordinary `loadWorld` and the same strict production
+fixture passed after correction. No claim of unloading physics, multi-map
+terrain compilation or an FPS improvement.

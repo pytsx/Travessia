@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {layout} from '../src/mundo.js'
-import {campaignBridgeLayout,bridgeTerrainMesh,FIRST_LINK,CAMPAIGN_LINKS} from '../src/campaign-bridge-layout.js'
+import {campaignBridgeLayout,bridgeTerrainMesh,FIRST_LINK,CAMPAIGN_LINKS,campaignRoutePlan} from '../src/campaign-bridge-layout.js'
 import {prepareCharacters,characterWorld} from '../../../engine/src/character-controller.js'
 
 test('real seeded mouths retain actual landmarks/terrain and native capsule traverses both directions',async()=>{
@@ -36,4 +36,29 @@ test('real seeded mouths retain actual landmarks/terrain and native capsule trav
     try{walk(path);assert.ok(Math.abs(p.z-(l.shift+43))<.13);walk([...path].reverse());assert.ok(Math.abs(p.z+43)<.13);assert.ok(maxStep<.12);console.log({link:link.id,seed,tiled,ticks,maxStep})}
     finally{world.dispose()}
   }
+})
+
+import {continuousScenes,sceneTransitionProgress} from '../../../engine/src/scene-transition.js'
+test('all seven actual corridor station cuts and accepted progress lease traces exactly preserve former host constants',async()=>{
+ for(const link of CAMPAIGN_LINKS){
+  const a=layout(link.from,234890+link.from),b=layout(link.to,234891+link.from),{route}=campaignBridgeLayout(a.field,b.field,link)
+  const cut=[0,Math.round(route.count*.33),Math.round(route.count*.66),route.count]
+  const old=cut.slice(0,-1).map((first,i)=>({id:'span-'+i,first,last:cut[i+1],start:route.stations[first].s,end:route.stations[cut[i+1]].s}))
+  const {chunks,profile}=campaignRoutePlan(route);assert.deepEqual(chunks,old);assert.equal(profile.ahead,44);assert.equal(profile.behind,32);assert.equal(profile.retention,2)
+  assert.equal(route.stations[0].s,0);assert.equal(route.stations[route.count].s,route.length)
+  const intents=sceneTransitionProgress(profile);for(const s of [-1,0,route.length*.50-1e-8,route.length*.50,route.length*.51-1e-8,route.length*.51,route.length*.64,route.length*.64+1e-8,route.length+1])for(const side of ['source','destination'])assert.deepEqual(intents.intents(s,side),{prepare:s>=route.length*.50,rebase:side==='source'&&s>route.length*.64?'destination':side==='destination'&&s<route.length*.51?'source':null})
+  for(const [i,chunk] of chunks.entries()){
+   const original=route.section(old[i].first,old[i].last),candidate=route.section(chunk.first,chunk.last)
+   assert.deepEqual(candidate.vertices,original.vertices);assert.deepEqual(candidate.indices,original.indices)
+  }
+  const positions=[-10,...Array.from({length:31},(_,i)=>route.length*i/30),route.length+10];positions.push(...positions.slice().reverse())
+  const trace=async candidate=>{
+   const rows=[],cursor=sceneTransitionProgress(profile),zones=candidate?cursor.plan.zones:old
+   const retained=route.length*.31
+   const stream=continuousScenes(zones,{ahead:candidate?cursor.plan.ahead:44,behind:candidate?cursor.plan.behind:32,retain:z=>candidate?cursor.retains(z,retained):retained>=z.start-2&&retained<=z.end+2,prepare:z=>z.id,activate:z=>rows.push(['activate',z.id]),release:z=>rows.push(['release',z.id])})
+   for(const s of positions){if(candidate)cursor.advance(stream,s);else stream.update(Math.max(0,Math.min(route.length,s)));await stream.settle();if(candidate)cursor.advance(stream,s);else stream.update(Math.max(0,Math.min(route.length,s)));rows.push([stream.current,stream.active,stream.revision])}
+   stream.dispose();return rows
+  }
+  assert.deepEqual(await trace(true),await trace(false),link.id)
+ }
 })
