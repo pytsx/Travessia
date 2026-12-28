@@ -2,6 +2,8 @@
 
 **Ponto de partida em 28/12/2026** · Um humanoide optativo no Studio. A simulação de jogo continua experimental. Para executar desde um checkout limpo, siga a [ficha de reprodução com as 46 tomadas](handoff/REPRODUCAO.md). Comece por M1, M2 e M3, depois compare a transferência no jogo. Guarde a saída por revisão fora da árvore de fontes.
 
+**Última revisão do controlador** · [8ec2f02](https://github.com/pytsx/Travessia/commit/8ec2f025ebc40edcece65855566d54f6818c619c) acrescenta recolhimento ventral quando a primeira estratégia esgota o apoio. Leia [combate, medições e reprodução na #300](handoff/COMBATE.md) antes de interpretar os registros históricos. O host experimental continua fora desta branch.
+
 ## Identidade das versões
 
 | Referência | Commit publicado | Como usar |
@@ -80,7 +82,7 @@ Aqueronte livre, id 0 em (−7,2, 8,8), observador deslocado de (+3,5, −4) em 
 
 ## Fila e publicação
 
-1. **Primeira tarefa** · comparar os dois casos secos do host com M5. Registrar por passo intenção, orientação na aquisição, ângulos e cargas de cada perna, mãos e cotovelos, velocidade e margem, assistência e dono. Testar se a flexão esgotada sobre um apoio pede nova organização. A velocidade isolada não está provada como causa. Exigir retomada seca 2/2, M1 8/8, M2 6/6 e M3 8/8, mesmos limites e vídeo normal/lento com câmera igual. Não tratar água como piso seco. Faltam política ambiental, empuxo e arrasto.
+1. **Primeira tarefa** · repetir o [protocolo de combate](handoff/COMBATE.md) na máquina da integração. A primeira trajetória da seed 234891 variou entre execuções em ambientes diferentes. Identificar a primeira divergência por passo antes de mexer nos ganhos. Exigir 2/2 secos com marcha posterior, M1 8/8, M2 6/6 e M3 8/8. Separar a varredura de adoção recusada em água de uma mudança efetiva de dono. Faltam política ambiental, empuxo e arrasto.
 2. **Interpenetração** · [medidas](support/medidas.json). Na #298 persistem 15,186 mm de pico de pernas no Rapier em repouso inicial e dois passos acima de 0,01 mm após o blend em `slope-0-100`. A dupla precoce piorou no solver de 6,043 para 14,235 mm. O envelope fora das pernas chegou a 69,635 mm em marcha. Identificar o par e medir pele indexada antes de tocar nos volumes. Evitar ampliar rigidez para esconder contato.
 3. **Desempenho** · [CPU](support/cpu.json), `node tools/body-response-cost.mjs --free`. Um ator por vez, ABBA #291/#298, 19.326 passos por execução. Na #298 p50 0,946/0,999 ms, p95 2,138/2,190, p99 3,103/3,045. Subindo, p95 2,615/2,771 contra 2,295/2,620. Sete e oito passos acima de 16,67 ms, 24 descartes por execução, zero recursos restantes. Medir 1/4/8 perfis protetores no host com diagnóstico #266 e GPU real. Node e SwiftShader não medem FPS do usuário.
 4. **Entrega** · criar branch pequena da base verificada, manter #300 em checkout separado, transportar só a mudança compartilhada para prova no jogo. Rodar a ficha, `npm test`, revisar `git diff --check`, `git status --short` e os arquivos do commit. Abrir PR com SHAs de A/B, comandos, dados e falhas. Não publicar builds experimentais como produto. Faltam revisão visual do editor e HTML em máquina alvo, combate longo, ponte, morte, streaming e outra anatomia. `quadrupedBody` e as [provas de continuidade](continuity/README.md) não homologam a estratégia de subida do humanoide.
