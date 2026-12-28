@@ -144,6 +144,34 @@ function gravelField(u,v,seed,amount,out){
   out[0]=cover;out[1]=cap;out[2]=clamp(tone);out[3]=clamp(rough)
 }
 
+// Analytic periodic ornaments, not image-derived artwork. The common line
+// coverage contributes to mineral color, a shallow scored edge, and roughness.
+// All paths remain inside the tile; corner medallions wrap continuously.
+function inlayCoverage(u,v,p){
+  const x=u-.5,y=v-.5,r=Math.hypot(x,y),theta=Math.atan2(y,x)
+  let distance=Math.min(Math.abs(r-.365),Math.abs(r-.397))
+  if(p.pattern==='orbit'){
+    distance=Math.min(distance,Math.abs(r-.058))
+    for(let i=0;i<3;i++){
+      const a=i*Math.PI/3,c=Math.cos(a),s=Math.sin(a)
+      const ex=(x*c+y*s)/.325,ey=(-x*s+y*c)/.16
+      distance=Math.min(distance,Math.abs(Math.hypot(ex,ey)-1)*.16)
+    }
+    // Eight small terminal cabochons, balanced around the outer orbit.
+    const radial=Math.hypot(r-.335,.335*Math.sin(theta*4))-.018
+    distance=Math.min(distance,Math.max(0,radial))
+  }else{
+    // Doubled petal contour and central rosette, not a copied image motif.
+    const petal=.205+.122*Math.cos(theta*8)
+    distance=Math.min(distance,Math.abs(r-petal),Math.abs(r-petal-.026),Math.abs(r-.07))
+    const bead=Math.hypot(r-.345,.345*Math.sin(theta*4))-.012
+    distance=Math.min(distance,Math.max(0,bead))
+  }
+  const corner=Math.hypot(Math.min(u,1-u),Math.min(v,1-v))
+  distance=Math.min(distance,Math.abs(corner-.075))
+  return p.strength*(1-ramp(p.width*.45,p.width*1.18,distance))
+}
+
 const oxide = [139, 64, 29],
   sediment = [201, 181, 141],
   dust = [48, 37, 26],
@@ -220,6 +248,16 @@ export function detailPixel(r, u, v, a, b, dark, light, color, orm, heights, i) 
       heights[i]+=cap
       orm[k+1]=Math.round(mix(orm[k+1],255*stoneRough,cover))
       orm[k+2]=Math.round(orm[k+2]*(1-cover))
+    }
+  }
+  if(d.inlay){
+    const p=d.inlay,cover=inlayCoverage(u,v,p)
+    if(cover>0){
+      const rgb=parseInt(p.color.slice(1),16),tone=.88+.20*(.5+mid+grain*.25)
+      for(let c=0;c<3;c++)color[k+c]=Math.round(mix(color[k+c],clamp(((rgb>>(16-c*8))&255)*tone/255)*255,cover))
+      // Mineral insertion is opaque and near-flush, never fake metal glow.
+      heights[i]-=p.depth*cover
+      orm[k+1]=Math.round(mix(orm[k+1],255*p.roughness,cover))
     }
   }
 }

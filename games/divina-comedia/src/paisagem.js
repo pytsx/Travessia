@@ -6,6 +6,7 @@ import { extent, resolution } from './relevo.js'
 import {finishSteps} from '@travessia/engine'
 import { clamp } from './mundo.js'
 import { terrainPresentation } from './terrain-presentation.js'
+import {regionalTerrainProfile} from './terrain-regional-profiles.js'
 
 export function* soilSteps(scene, a, game, lights, quality=1) {
   const { field: f, i } = game,
@@ -24,7 +25,7 @@ export function* soilSteps(scene, a, game, lights, quality=1) {
   const params=new URLSearchParams(globalThis.location?.search)
   const {generated,detail}=terrainPresentation(i,{procedural:params.get('proceduralTerrain'),
     photoDiagnostic:typeof __TEST__!=='undefined'&&__TEST__?params.get('terrainFinish'):null})
-  const procedural=generated?proceduralTerrainMaterial({recipe:{seed:game.seed>>>0},quality,color:0xe6c2a8}):null
+  const procedural=generated?proceduralTerrainMaterial({...regionalTerrainProfile(i,game.seed>>>0),quality}):null
   if(procedural){
     try{ownSceneLease(scene,[procedural.material,...procedural.maps],procedural.release)}
     catch(error){procedural.release();throw error}

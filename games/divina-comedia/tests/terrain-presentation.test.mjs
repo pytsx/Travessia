@@ -9,5 +9,5 @@ test('approved generated surface is the Selva default only; explicit legacy fall
   assert.deepEqual(terrainPresentation(0,{photoDiagnostic:'rough'}),{generated:false,detail:{normal:false,roughness:true}})
   assert.deepEqual(terrainPresentation(0,{photoDiagnostic:'both'}),{generated:false,detail:{normal:true,roughness:true}})
   assert.deepEqual(terrainPresentation(0,{procedural:'1',photoDiagnostic:'both'}),{generated:true,detail:null})
-  for(let i=1;i<8;i++)for(const procedural of [null,'0','1'])assert.deepEqual(terrainPresentation(i,{procedural}),{generated:false,detail:null})
+  for(let i=1;i<8;i++){for(const procedural of [null,'0'])assert.deepEqual(terrainPresentation(i,{procedural}),{generated:false,detail:null});assert.deepEqual(terrainPresentation(i,{procedural:'1'}),{generated:true,detail:null})}
 })
