@@ -5,6 +5,7 @@ import * as T from '@travessia/engine/three'
 import { extent, resolution } from './relevo.js'
 import {finishSteps} from '@travessia/engine'
 import { clamp } from './mundo.js'
+import { terrainPresentation } from './terrain-presentation.js'
 
 export function* soilSteps(scene, a, game, lights, quality=1) {
   const { field: f, i } = game,
@@ -20,12 +21,10 @@ export function* soilSteps(scene, a, game, lights, quality=1) {
     },
   })
   const tile = a.tex.tiles[[6, 4, 4, 1, 4, 6, 3, 3][i]]
-  const proof=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('terrainFinish'):null
-  const detail=['normal','rough','both'].includes(proof)?{normal:proof!=='rough',roughness:proof!=='normal'}:null
-  // Explicit Selva-only visual pilot. It takes precedence over the
-  // orthogonal, image-based test finish; other chapters retain legacy.
-  const procedural=i===0&&new URLSearchParams(globalThis.location?.search).get('proceduralTerrain')==='1'
-    ?proceduralTerrainMaterial({recipe:{seed:game.seed>>>0},quality,color:0xe6c2a8}):null
+  const params=new URLSearchParams(globalThis.location?.search)
+  const {generated,detail}=terrainPresentation(i,{procedural:params.get('proceduralTerrain'),
+    photoDiagnostic:typeof __TEST__!=='undefined'&&__TEST__?params.get('terrainFinish'):null})
+  const procedural=generated?proceduralTerrainMaterial({recipe:{seed:game.seed>>>0},quality,color:0xe6c2a8}):null
   if(procedural){
     try{ownSceneLease(scene,[procedural.material,...procedural.maps],procedural.release)}
     catch(error){procedural.release();throw error}

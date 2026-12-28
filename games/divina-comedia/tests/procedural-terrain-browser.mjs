@@ -11,7 +11,7 @@ mkdirSync(out,{recursive:true})
 const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
 const results=[]
 try{
- for(const mode of (process.env.TERRAIN_MODES??'legacy,mapped,procedural').split(',')){
+ for(const mode of (process.env.TERRAIN_MODES??'legacy,mapped,default').split(',')){
   const page=await newNativeAudioPage(browser,{viewport:{width:768,height:512},offline:true})
   page.setDefaultTimeout(150000)
   const errors=[],network=[]
@@ -20,7 +20,8 @@ try{
   page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
   await page.addInitScript(()=>{let s=0x6f4d2c1;Math.random=()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return (s>>>0)/4294967296};const raf=requestAnimationFrame.bind(window);window.requestAnimationFrame=f=>raf(t=>{if(!window.terrainFixtureFrozen)f(t)})})
   const url=new URL(pathToFileURL('dist/test-index.html'))
-  if(mode==='procedural')url.search='proceduralTerrain=1&terrainFinish=both'
+  if(mode==='legacy')url.search='proceduralTerrain=0'
+  else if(mode==='procedural')url.search='proceduralTerrain=1&terrainFinish=both'
   else if(mode==='mapped')url.search='terrainFinish=both'
   await page.goto(url.href)
   await page.getByRole('button',{name:'Modo livre',exact:true}).click()
@@ -38,7 +39,7 @@ try{
     v.scene.traverse(o=>{if(o.isMesh&&o.geometry.attributes.position?.count===193**2&&o.geometry.attributes.color)terrain=o})
     if(!terrain)throw Error('Actual terrain missing')
     const mat=Array.isArray(terrain.material)?terrain.material[0]:terrain.material
-    if((mat.name==='Procedural terrain · mineral layers')!==(mode==='procedural'))throw Error('Incorrect material')
+    if((mat.name==='Procedural terrain · mineral layers')!==(['procedural','default'].includes(mode)))throw Error('Incorrect material')
     if(!!mat.userData.terrainWet!==(mode==='mapped'))throw Error('Photo finish must be exclusive to mapped mode')
     const geometry=terrain.geometry,hash=a=>{let h=2166136261;const bytes=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);for(const x of bytes)h=Math.imul(h^x,16777619);return h>>>0}
     const geometryHashes=[geometry.attributes.position,geometry.attributes.normal,geometry.attributes.uv,geometry.attributes.color].map(a=>hash(a.array))

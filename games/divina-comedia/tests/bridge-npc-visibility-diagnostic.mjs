@@ -33,6 +33,18 @@ try{
   })
   try { await page.waitForFunction(()=>lab.view?.campaignBridge&&document.querySelector('#loading').hidden) } catch(error) {console.error('bridge startup',await page.evaluate(()=>({chapter:lab.game?.i,mode:lab.game?.mode,view:!!lab.view,bridge:!!lab.view?.campaignBridge,mouth:lab.game?.connectionMouth,loading:document.querySelector('#loading').hidden,panel:document.querySelector('#panel').textContent.slice(0,300)})).catch(()=>null),errors);throw error}
   await page.evaluate(()=>{lab.endFilm();window.bridgeFixtureFrozen=true;window.proof={actor:lab.game.p,camera:lab.view.cam,game:lab.game,step:0,cam:0,loading:false}})
+  if(process.env.EXPECT_SELVA_PROCEDURAL==='1'){
+    const source=await page.evaluate(()=>{
+      const scene=lab.view.scene;let terrain
+      scene.traverse(o=>{if(o.isMesh&&o.geometry.attributes.position?.count===193**2&&o.geometry.attributes.color)terrain=o})
+      if(!terrain)throw Error('Selva terrain absent')
+      const m=Array.isArray(terrain.material)?terrain.material[0]:terrain.material
+      window.terrainReleased=0;m.addEventListener('dispose',()=>window.terrainReleased++)
+      return {name:m.name,type:m.type,color:!!m.map?.isDataTexture,normal:!!m.normalMap?.isDataTexture,rough:!!m.roughnessMap?.isDataTexture}
+    })
+    assert.deepEqual(source,{name:'Procedural terrain · mineral layers',type:'MeshStandardMaterial',color:true,normal:true,rough:true})
+    console.log('Selva default source',source)
+  }
   await snap('01-real-selva')
   async function drive(goal,bridge=false,third=false){
     const result=await page.evaluate(async({goal,bridge,third,record})=>{
@@ -90,6 +102,11 @@ try{
   async function inspect(label){
     const result=await page.evaluate(async()=>{
       const g=lab.game,v=lab.view,d=v.display,gl=d.gl,ctx=gl.getContext(),b=v.campaignBridge
+      let terrain
+      v.scene.traverse(o=>{if(o.isMesh&&o.geometry.attributes.position?.count===193**2&&o.geometry.attributes.color)terrain=o})
+      if(!terrain)throw Error('Destination terrain absent')
+      const groundMaterial=Array.isArray(terrain.material)?terrain.material[0]:terrain.material
+      const terrainInfo={name:groundMaterial.name,type:groundMaterial.type,dataTexture:!!groundMaterial.map?.isDataTexture}
       // Use native wave scheduler, no artificial NPC. Keep normal game pose
       // and compare actual main-pass contribution with its skin hidden.
       g.climate.set('rain')
@@ -148,10 +165,15 @@ try{
       // Inspect skin geometry on CPU, actual program and uniforms after draw.
       const after=skin.map(o=>{const prop=gl.properties.get(o.material),tex=o.skeleton.boneTexture;return {boneTexture:!!tex,boneImageFinite:tex&&[...tex.image.data].every(Number.isFinite),boneTextureGpu:tex&&!!gl.properties.get(tex).__webglTexture,skinProgram:prop.skinning,program:prop.currentProgram?.id,solar:{vp:prop.uniforms?.solarVP?.value?.elements,air:prop.uniforms?.airColor?.value?.toArray?.()}}})
       for(const [i,o] of skin.entries())o.onBeforeRender=prior[i]
-      return {actor:{kind:actor.kind,id:actor.id,x:actor.x,y:actor.y,z:actor.z,yaw:actor.yaw},weather:g.climate.state.rain,seed:g.seed,desc,rig:rig.length,actualReceipts,after,normal:normal.png,hidden:hidden.png,recompiled:recompiled.png,restored:restored.png,contribution:diff(normal,hidden),recompileDiff:diff(normal,recompiled),recompiledContribution:diff(recompiled,hidden),restoredDiff:diff(normal,restored),same:facts()===before,error:ctx.getError(),initialPrograms,warmedPrograms,normalTrace,hiddenTrace,recompiledTrace,restoredTrace}
+      return {terrainInfo,terrainReleased:window.terrainReleased??null,actor:{kind:actor.kind,id:actor.id,x:actor.x,y:actor.y,z:actor.z,yaw:actor.yaw},weather:g.climate.state.rain,seed:g.seed,desc,rig:rig.length,actualReceipts,after,normal:normal.png,hidden:hidden.png,recompiled:recompiled.png,restored:restored.png,contribution:diff(normal,hidden),recompileDiff:diff(normal,recompiled),recompiledContribution:diff(recompiled,hidden),restoredDiff:diff(normal,restored),same:facts()===before,error:ctx.getError(),initialPrograms,warmedPrograms,normalTrace,hiddenTrace,recompiledTrace,restoredTrace}
     })
     for(const k of ['normal','hidden','recompiled','restored']){writeFileSync(join(out,label+'-'+k+'.png'),Buffer.from(result[k].split(',')[1],'base64'));delete result[k]}
     writeFileSync(join(out,label+'.json'),JSON.stringify(result,null,2));console.log(label,result.contribution,result.recompileDiff,result.recompiledContribution,result.restoredDiff, 'skin',result.desc.length,'receipts',result.actualReceipts.length)
+    if(process.env.EXPECT_SELVA_PROCEDURAL==='1'){
+      assert.equal(result.terrainInfo.type,'MeshPhongMaterial');assert.equal(result.terrainInfo.dataTexture,false);
+      if(label==='crossed')assert.equal(result.terrainReleased,1,'source procedural material released exactly once')
+      console.log('Aqueronte original',label,result.terrainInfo,result.terrainReleased)
+    }
     assert.ok(result.same);console.log('GL trace',label,result.normalTrace.length,result.hiddenTrace.length,result.recompiledTrace.length,result.restoredTrace.length,'error',result.error,'programs',result.initialPrograms,result.warmedPrograms)
     if(process.env.EXPECT_BROKEN==='1'&&label==='crossed'){
       assert.equal(result.contribution.pixels,0);assert.ok(result.normalTrace.some(e=>e.err===1282));assert.ok(result.recompiledContribution.large>1000)
