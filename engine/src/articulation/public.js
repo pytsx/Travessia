@@ -9,3 +9,4 @@ export { validateBodyDefinition } from './recipe.js'
 // Optional native fluid environment and measured aquatic admission policy.
 export {fieldFluidSampler} from './fluid.js'
 export {classifyAquaticSupport,createAquaticRecoveryEligibility} from './aquatic-recovery.js'
+export { fitHumanoidIntentProfile, prepareHumanoidIntentProfile } from './intent-profile.js'

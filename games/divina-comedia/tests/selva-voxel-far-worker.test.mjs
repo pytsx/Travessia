@@ -13,6 +13,8 @@ import {Game} from '../src/jogo.js'
 import {fresh} from '../src/memoria.js'
 import {prepareVoxelGame,makeVoxelPreview} from '../src/voxel-preview.js'
 import {ordinaryVoxelEntry,voxelVisitMode,voxelMenuEntries} from '../src/voxel-suite.js'
+import {dizimoVisitProfile} from '../src/dizimo-preview.js'
+import {spawnSync} from 'node:child_process'
 const hooks=registerHooks({load(url,context,next){if(/\.(gz|webp)$/.test(url)){const data=readFileSync(new URL(url)).toString('base64'),source=url.endsWith('.gz')?`export default Uint8Array.from(Buffer.from('${data}','base64'))`:`export default 'data:image/webp;base64,${data}'`;return {format:'module',source,shortCircuit:true}}return next(url,context)}})
 const {mountSelvaVoxelArt}=await import('../src/selva-voxel-art.js'),{Art}=await import('../src/arte.js');hooks.deregister()
 const dt=1/60,turn=()=>new Promise(setImmediate),pose=g=>({x:g.p.x,y:g.p.y,z:g.p.z,support:g.p.support,vy:g.p.vy,grounded:g.p.grounded,time:g.time}),meshKey=m=>m.name.split(' ').at(-1)
@@ -53,4 +55,14 @@ test('far coverage is an explicit dedicated menu; ordinary natural entry never a
  for(const entry of [far,stream]){ assert.equal(voxelVisitMode(false,entry),false);assert.equal(voxelVisitMode(true,entry),true) }
  assert.equal(voxelVisitMode(false,ordinaryVoxelEntry.entry),true)
  assert.equal(voxelVisitMode(false,'surface'),false)
+ // The #350 body opt-in is mutually exclusive with the entire voxel visit,
+ // including each new dedicated far/streamed entry and an explicit body query.
+ for(const entry of [far,stream,ordinaryVoxelEntry.entry]){
+  const voxel=voxelVisitMode(entry!==ordinaryVoxelEntry.entry,entry)
+  assert.deepEqual(dizimoVisitProfile({voxel,query:true}),{entry:null,visit:false,curated:false,body:false})
+  assert.throws(()=>dizimoVisitProfile({voxel,entry:'ordinary'}),/incompatíveis/)
+ }
+ const guard=spawnSync(process.execPath,['tools/build.mjs','--dizimo-preview','--voxel-selva-streamed-far-preview','divina-comedia'],{encoding:'utf8'})
+ assert.equal(guard.status,1)
+ assert.match(guard.stderr,/Use uma única prévia dedicada/)
 })

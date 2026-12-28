@@ -7,6 +7,7 @@ import {surfacePool} from './pbr-surfaces.js'
 import {worldStream} from './stream.js'
 import {voxelHeightfieldSource,compileVoxelHeightfieldSource} from './voxel-heightfield-source.js'
 import {createPhysicalMaterialCatalogue,materialEditWork} from './physical-materials.js'
+import {cellRecipe,cellField} from './voxel-cells.js'
 const CHUNK=8,MAX_CHUNKS=12,MAX_DELTAS=4096,MAX_REVISION=1000000
 const own=(o,k)=>Object.hasOwn(o,k)
 const plain=o=>!!o&&Object.getPrototypeOf(o)===Object.prototype
@@ -89,7 +90,15 @@ export function voxelRecipe(input){
   }
   return Object.freeze(canonical)
 }
+// Explicit new contract. The v1 source still owns generation and import.
+export function voxelCellRecipe(terrain,profiles){
+  return cellRecipe(voxelRecipe(terrain),profiles)
+}
 export function createVoxelField(input,stored=null){
+  if(Object.getOwnPropertyDescriptor(input??{},'kind')?.value==='voxel-cells'){
+    const source=createVoxelField(voxelRecipe(input.terrain))
+    return cellField(input,stored,source,meshChunk,voxelBudget,MAX_REVISION)
+  }
   const recipe=voxelRecipe(input),recipeKey=JSON.stringify(recipe),dims=recipe.chunks.map(n=>n*CHUNK)
   const [nx,ny,nz]=dims,stride=nx+1,plane=stride*(ny+1)
   const inside=(x,y,z)=>[x,y,z].every((n,i)=>integer(n,0,dims[i]))
@@ -272,7 +281,7 @@ function editEffort({changed,coords,dims,recipe,mode,material,before,after}){
   return Object.freeze({volumeM3:materials.reduce((n,m)=>n+m.volumeM3,0),
     requiredJ:materials.reduce((n,m)=>n+m.workJ,0),spentJ:0,materials})
 }
-function meshChunk(chunk,sample,position,dims,materialCount=2){
+function meshChunk(chunk,sample,position,dims,materialCount=2,refine=null){
   // Out-of-domain gradients use the same fixed air skirt; no chunk-local
   // derivatives, no terrain height lookup over caves/overhangs.
   const density=(x,y,z)=>x<0||y<0||z<0||x>dims[0]||y>dims[1]||z>dims[2]?-256:sample(x,y,z)[0]
@@ -307,7 +316,7 @@ function meshChunk(chunk,sample,position,dims,materialCount=2){
   }
   for(let z=start[2];z<start[2]+CHUNK;z++)for(let y=start[1];y<start[1]+CHUNK;y++)for(let x=start[0];x<start[0]+CHUNK;x++){
     const rows=corners.map(c=>corner([x+c[0],y+c[1],z+c[2]]))
-    for(const tet of tets){
+    for(const tet of refine?refine(rows,tets):tets){
       const solid=tet.map(i=>rows[i]).filter(r=>r.d>0),air=tet.map(i=>rows[i]).filter(r=>r.d<0)
       if(!solid.length||!air.length)continue
       const center=r=>r.reduce((a,b)=>a.map((v,i)=>v+b.p[i]/r.length),[0,0,0])
@@ -492,6 +501,7 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
     get stats(){const data=[...rows.values()].map(r=>r.data);return {chunks:rows.size,render:group.children.length,triangles:data.reduce((n,d)=>n+d.triangles,0),
       geometryBytes:data.reduce((n,d)=>n+d.vertices.byteLength+d.normals.byteLength+d.uv.byteLength+d.indices.byteLength,0),remeshes,materials:ownedPool.stats,...(far?{farVisual:far.stats()}:{}),
       ...(streamed?{residency:{worldChunks:field.keys.length,ready:stream.count,attached:rows.size,backlog:stream.backlog,revision:stream.revision,peakResident,loads,retires,maxResident:voxelResidencyBudget.maxResident,maxInFlight:voxelResidencyBudget.maxInFlight}}:{})}},
+    ...(field.cells?{cells:field.cells}:{}),
     dispose(){if(closed)return;closed=true;const errors=[]
       if(stream){
         try{stream.dispose()}catch(e){errors.push(e)}

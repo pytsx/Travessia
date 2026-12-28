@@ -28,7 +28,7 @@ export function createVoxelFarVisual({field,scene,materials,geometryFor,workerFa
   const distance=b=>(b.center[0]-position.x)**2+(b.center[1]-position.y)**2+(b.center[2]-position.z)**2
   const nearest=[...boxes].filter(([k])=>!rows.has(k)&&!rejected.has(k)&&!near.has(k)).sort((a,b)=>distance(a[1])-distance(b[1])||(a[0]<b[0]?-1:a[0]>b[0]?1:0))[0];if(!nearest)return false
   const key=nearest[0],revision=field.revision,first=sentRevision<0,snapshot=first||revision!==sentRevision?field.snapshot():null,recipeKey=snapshot?snapshot.recipeKey:sourceRecipeKey,ticket={generation,id:++serial,revision,keyRevision:versions.get(key),nearEpoch:epochs.get(key),key,recipeKey}
-  active=ticket;workerRequests++;if(snapshot){sentRevision=revision;sourceRecipeKey=recipeKey;snapshotSends++}try{transport.send({version:1,ticket:{...ticket},...(first?{recipe:field.recipe}:{}),...(snapshot?{snapshot}:{})})}catch(error){failWorker('worker-send')}return false
+  active=ticket;workerRequests++;if(snapshot){sentRevision=revision;sourceRecipeKey=recipeKey;snapshotSends++}try{transport.send({version:1,ticket:{...ticket},...(first?{recipe:field.cells?.contract??field.recipe}:{}),...(snapshot?{snapshot}:{})})}catch(error){failWorker('worker-send')}return false
  }
  function invalidate(proposal){for(const key of proposal.keys){if(rows.has(key)||rejected.has(key))invalidations++;drop(key);rejected.delete(key);versions.set(key,proposal.target)}}
  function prepareEdit(proposal){let used=false;return {discard(){used=true},commit(){if(used)throw Error('Far edit transaction consumed');used=true;invalidate(proposal)}}}
