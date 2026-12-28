@@ -267,13 +267,13 @@ export function simulate(doc, { field, foundations, river }, assets) {
   }
   const shots = [], impacts = []
   const audioFacts=[]
-  const audioTargets=new Set((doc.audio?.emitters??[]).filter(e=>['push','contact'].includes(e.trigger)).map(e=>e.trigger+':'+e.target))
+  const audioTargets=new Set((doc.audio?.emitters??[]).filter(e=>['push','contact','operation'].includes(e.trigger)).map(e=>e.trigger+':'+e.target))
   let audioSerial=0
-  function acceptAudio(trigger,item,at,point){
-    const target=String(item.entity.id)
+  function acceptAudio(trigger,target,at,point){
     if(!audioTargets.has(trigger+':'+target))return
-    // Actual committed push or projectile contact only; never queue a frame
-    // effect. At most a fixed step's bounded 100 projectiles plus one push.
+    // Actual committed operation/push or projectile contact only; no frame
+    // effects. A separately authored push cue may coexist with operation cue.
+    // The same queue, simulation serial and voice budget bound both.
     if(audioFacts.length>=128)return
     audioFacts.push(Object.freeze({id:'studio:'+ ++audioSerial,trigger,target,at,
       position:Object.freeze({x:point.x,y:point.y,z:point.z})}))
@@ -288,7 +288,7 @@ export function simulate(doc, { field, foundations, river }, assets) {
       if (impacts.length < studioSpec.budgets.particles) impacts.push({...point,life:.24})
       const item=contact.target
       lastHit=item===groundContact?'Terreno':(kinds[item.entity.kind]??'Construção')+' #'+item.entity.id
-      if(item!==groundContact)acceptAudio('contact',item,time,point)
+      if(item!==groundContact)acceptAudio('contact',String(item.entity.id),time,point)
     }
   })
   const position = item => {
@@ -360,7 +360,13 @@ export function simulate(doc, { field, foundations, river }, assets) {
       const item=bodies.get(id)
       if(!item||!active(item)||!audioTargets.has('push:'+id))return
       const at=position(item)
-      acceptAudio('push',item,time+rigidStep,{x:at.x,y:at.y+item.height/2,z:at.z})
+      acceptAudio('push',String(item.entity.id),time+rigidStep,{x:at.x,y:at.y+item.height/2,z:at.z})
+    },
+    acceptedOperationAudio(receipt){
+      // Private player interaction host passes the once-per-visit projection
+      // of an actual committed engine event. This is presentation only.
+      if(receipt?.trigger!=='operation'||!audioTargets.has('operation:'+receipt.target))return
+      acceptAudio('operation',receipt.target,time+rigidStep,receipt.position)
     },
     clearSegment:physics.clearSegment,
     colliders(includeSuspended=false) {

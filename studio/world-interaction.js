@@ -3,6 +3,7 @@
 // the actual supported player pose, not a presentation event.
 import { worldInteractions,authoredOperations } from '@travessia/engine'
 import {studioOperationActions,operationConfig,validateStudioOperations} from './operations-authoring.js'
+import {operationPresentation} from './operation-presentation.js'
 
 const sourceId = 'player'
 const actions=Object.freeze({push:studioOperationActions.push})
@@ -14,6 +15,7 @@ export function studioInteractions(sim, { actor, clearSegment, document, canReac
   // for ordinary E/push in every existing document.
   const hostSession=authoring?sim.openOperationSession():null
   const descriptors=authoring?new Map(authoring.targets.map(t=>[t.id,t])):null
+  const presentation=authoring&&document.audio?.emitters.some(e=>e.trigger==='operation')?operationPresentation(authoring,{sourceId}):null
   const authored=authoring?authoredOperations(authoring,{...operationConfig(document),visit:'studio-preview',sourceId,
     host:{
       actor,
@@ -37,6 +39,8 @@ export function studioInteractions(sim, { actor, clearSegment, document, canReac
       if (event.phase === 'committed') {
         committed++; lastTarget = entity(event.targetId)
         if(event.actionId==='push')sim.acceptedPushAudio?.(lastTarget)
+        const cue=presentation?.accept(event)
+        if(cue)sim.acceptedOperationAudio?.(cue)
         if(authoring){accepted.push(event);if(accepted.length>20)accepted.shift()}
       } else if (event.phase === 'cancelled') cancelled++
     }
