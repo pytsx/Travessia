@@ -1,4 +1,5 @@
 import { monitor } from './diagnostics.js'
+import {captureNativeDrawSubmissions} from './render-submissions.js'
 import { selectScenery, hasScenery } from './scenery.js'
 import { daylightFor } from './daylight.js'
 import * as T from 'three'
@@ -169,7 +170,7 @@ export function mirror(scene, mesh, uniforms, plane) {
 }
 // Both cameras sample a single simulation pose. Three normally walks the
 // whole scene again on each render, including skeletons and hidden children.
-export function renderWorld(scene, gl, camera, quality, mainView, gpu) {
+function renderWorldNative(scene, gl, camera, quality, mainView, gpu) {
   const entries = mirrors.get(scene),
     light = daylightFor(scene)
   const auto = scene.matrixWorldAutoUpdate
@@ -211,3 +212,19 @@ export function renderWorld(scene, gl, camera, quality, mainView, gpu) {
     scene.matrixWorldAutoUpdate = auto
   }
 }
+
+// Install no hooks and perform no sampling checks in the default renderer.
+function renderWorldMeasured(scene,gl,camera,quality,mainView,gpu){
+  if(!monitor.wantsDrawSubmissions)return renderWorldNative(scene,gl,camera,quality,mainView,gpu)
+  const {result,sample}=captureNativeDrawSubmissions(gl,camera,scope=>{
+    // Compose the existing timed stages. The HDR mainView also draws the
+    // native viewmodel camera: the sampler distinguishes it by camera identity.
+    const stages={pass:(name,draw,didDraw)=>scope(name,()=>gpu?gpu.pass(name,draw,didDraw):draw())}
+    return renderWorldNative(scene,gl,camera,quality,
+      mainView?()=>scope('world',mainView):undefined,stages)
+  })
+  if(sample)monitor.recordDrawSubmissions(sample)
+  monitor.mark('diagnóstico: recibos de desenho')
+  return result
+}
+export const renderWorld=monitor.drawCategories?renderWorldMeasured:renderWorldNative
