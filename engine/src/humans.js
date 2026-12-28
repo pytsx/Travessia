@@ -790,7 +790,7 @@ export function groundActionMotion(rig, clips, { floor, scale = 1, player = fals
       }
       if (sole.length) root.position.y = clamp(-Math.min(bottom, 0.16 - 0.14 * gait.run) + drop - 0.038, -0.19, 0.16)
       if (grounded && feet) {
-        feet.place(floor, gait, { scale, clearance: 0.005, dt })
+        if(!body.plannedSupport)feet.place(floor, gait, { scale, clearance: 0.005, dt })
         if (walking) {
           const travel = body.travel ?? body.yaw ?? 0
           const ahead = floor(body.x + 0.55 * Math.sin(travel), body.z - 0.55 * Math.cos(travel))

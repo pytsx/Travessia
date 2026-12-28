@@ -119,7 +119,7 @@ export function createArticulatedContacts({rig,mesh,profile=humanoidContactProfi
   function place(c,angle){
     c.m.copy(c.base).sub(c.a).applyAxisAngle(c.axis,angle).add(c.a)
     if(c.free){
-      swingRotation.setFromAxisAngle(vertical,c.swing)
+      swingRotation.setFromAxisAngle(c.releaseAxis,c.swing)
       c.m.sub(c.a).applyQuaternion(swingRotation).add(c.a)
       c.b.copy(c.unloaded).sub(c.a).applyQuaternion(swingRotation).add(c.a)
     }
@@ -132,7 +132,7 @@ export function createArticulatedContacts({rig,mesh,profile=humanoidContactProfi
     c.tip.getWorldQuaternion(orientation).normalize()
     c.upper.parent.getWorldQuaternion(parent).normalize()
     c.tip.parent.getWorldQuaternion(tipParent).normalize()
-    rot.setFromAxisAngle(c.axis,c.angle).premultiply(swingRotation.setFromAxisAngle(vertical,c.swing))
+    rot.setFromAxisAngle(c.axis,c.angle).premultiply(swingRotation.setFromAxisAngle(c.releaseAxis,c.swing))
     // Conjugate a pure world delta into the existing local quaternion;
     // do not decompose/rebuild the animated orientation or normalize away
     // tiny imported quaternion errors, which would move fixed endpoints.
@@ -176,7 +176,7 @@ export function createArticulatedContacts({rig,mesh,profile=humanoidContactProfi
   }
   let history=false
   function reset(){history=false;for(const c of chains)c.previous=c.lastSwing=0}
-  function resolve({maxChange=null,freeTips,preview=false}={}){
+  function resolve({maxChange=null,freeTips,preview=false,poleLimits,releaseAxes}={}){
     if(maxChange!==null&&!finite(maxChange,0,Math.PI))throw new RangeError('Invalid contact correction rate')
     read();const before=scan(),bounded=maxChange!==null&&history,margin=maxChange===null?.002:0
     if(before.active===0&&(!bounded||chains.every(c=>Math.abs(c.previous)+Math.abs(c.lastSwing??0)<1e-8))){
@@ -186,6 +186,7 @@ export function createArticulatedContacts({rig,mesh,profile=humanoidContactProfi
     for(const c of chains){
       c.base.copy(c.m);c.axis.subVectors(c.b,c.a).normalize()
       c.free=freeTips?.has(c.tip.name)
+      c.releaseAxis=releaseAxes?.get(c.tip.name)??vertical
       c.swing=0
       if(c.free){
         c.unloaded??=V()
@@ -195,14 +196,20 @@ export function createArticulatedContacts({rig,mesh,profile=humanoidContactProfi
         c.right=Math.min(limit,(c.lastSwing??0)+rate)
         c.swing=clamp(0,c.left,c.right)
       }
-      c.lo=bounded?Math.max(-c.def.limit,c.previous-maxChange):-c.def.limit
-      c.hi=bounded?Math.min(c.def.limit,c.previous+maxChange):c.def.limit
+      // A prepared plant has already used a portion of its anatomical
+      // cone. Spend only the remaining pole excursion about the fixed tip.
+      const limit=Math.min(c.def.limit,poleLimits?.get(c.tip.name)??c.def.limit)
+      c.lo=bounded?clamp(c.previous-maxChange,-limit,limit):-limit
+      c.hi=bounded?clamp(c.previous+maxChange,-limit,limit):limit
       c.angle=clamp(0,c.lo,c.hi);place(c,c.angle)
     }
     // Bounded deterministic coordinate minimization of all unmasked
     // overlaps; keep every fixed endpoint and favor minimal bend-plane
     // corrections. Rejected candidates alter only scratch coordinates.
-    const regularizer=.00001
+    // When the pole interval is already narrow, refine the residual
+    // quadratically before accepting a compromised pair.
+    const constrained=poleLimits?.size>0
+    const regularizer=constrained?2e-7:.00001
     for(let pass=0;pass<3;pass++){
       let improved=false
       for(const c of chains){
@@ -218,7 +225,8 @@ export function createArticulatedContacts({rig,mesh,profile=humanoidContactProfi
         // discontinuous coarse jumps when animation passes contact onset.
         const n=12
         for(let i=0;i<=n;i++)tryAngle(c.lo+(c.hi-c.lo)*i/n)
-        // Only an explicitly unloaded tip can swing around gravity. This
+        // Only an explicitly unloaded tip may swing. Use gravity by
+        // default or a declared anatomical release axis. This
         // preserves height, joint flexion and both lengths. Loaded tips
         // retain the original one-axis, fixed-endpoint solve.
         if(c.free && (best>1e-7 || Math.abs(c.swing)>1e-6)){
@@ -228,7 +236,7 @@ export function createArticulatedContacts({rig,mesh,profile=humanoidContactProfi
           }
           c.swing=yaw
         }
-        for(let n=0;n<3;n++){const center=winner,step=c.def.limit/(12*3**n);tryAngle(clamp(center-step,c.lo,c.hi));tryAngle(clamp(center+step,c.lo,c.hi))}
+        for(let n=0;n<(constrained?7:3);n++){const center=winner,step=c.def.limit/(12*3**n);tryAngle(clamp(center-step,c.lo,c.hi));tryAngle(clamp(center+step,c.lo,c.hi))}
         c.angle=winner;place(c,winner);if(best<base-1e-9)improved=true
       }
       if(!improved||score(pairs,margin)<1e-7)break

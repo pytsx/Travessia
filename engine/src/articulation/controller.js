@@ -40,6 +40,15 @@ function poseBuffer(rig) {
 
 export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,skinClearance,explicitHandoff=false}) {
   const config=structuredClone(recipe)
+  const loadShapes=new Map()
+  if(explicitHandoff&&config.recovery?.contactTransfer&&contacts?.shapes){
+    const shapes=contacts.shapes
+    for(const {bones} of config.supports)for(let i=0;i<2;i++){
+      const shape=shapes.find(s=>s.from===bones[i]&&s.to===bones[i+1])
+      if(shape&&Number.isFinite(shape.radius)&&shape.radius>0&&shape.radius<=2&&
+        Number.isFinite(shape.trim)&&shape.trim>=0&&shape.trim<=.3)loadShapes.set(shape.from,shape)
+    }
+  }
   const support=createBodySupport({rig,recipe:config,surfaces,contacts,skinClearance})
   const source=poseBuffer(rig), physical=poseBuffer(rig)
   let steerable=false, lease=null, blend=0, frame=null, sampled=false, disposed=false
@@ -103,7 +112,7 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
     if(disposed || !physics || !sampled || (!lease && !frame?.contacts.some(p=>p.planted)))return false
     if(lease)lease.impact(segment,impulse,point)
     else {
-      const next=physics.attachBody({rig,recipe:config,id,velocity,predictContacts:explicitHandoff})
+      const next=physics.attachBody({rig,recipe:config,id,velocity,predictContacts:explicitHandoff,loadShapes})
       try{next.impact(segment,impulse,point)}catch(e){next.dispose();throw e}
       lease=next
     }

@@ -1,0 +1,3220 @@
+{
+  "base": "3d248f5056d179b5bbb7260b8f4a0f805408a613",
+  "step": "1/60 s",
+  "studio": [
+    {
+      "side": "A",
+      "scene": "flat-strike",
+      "stride": 2,
+      "firstHandoffSample": null,
+      "armNs": null,
+      "transferSamples": 39
+    },
+    {
+      "side": "A",
+      "scene": "flat-press",
+      "stride": 1,
+      "firstHandoffSample": 550,
+      "armNs": 82.774,
+      "transferSamples": 6
+    },
+    {
+      "side": "A",
+      "scene": "steps-brace",
+      "stride": 1,
+      "firstHandoffSample": null,
+      "armNs": 90.399,
+      "transferSamples": 0
+    },
+    {
+      "side": "A",
+      "scene": "steps-back",
+      "stride": 2,
+      "firstHandoffSample": null,
+      "armNs": null,
+      "transferSamples": 0
+    },
+    {
+      "side": "B",
+      "scene": "flat-strike",
+      "stride": 2,
+      "firstHandoffSample": 540,
+      "armNs": null,
+      "transferSamples": 16
+    },
+    {
+      "side": "B",
+      "scene": "flat-press",
+      "stride": 1,
+      "firstHandoffSample": 482,
+      "armNs": 310.902,
+      "transferSamples": 64
+    },
+    {
+      "side": "B",
+      "scene": "steps-brace",
+      "stride": 1,
+      "firstHandoffSample": 366,
+      "armNs": 87.227,
+      "transferSamples": 10
+    },
+    {
+      "side": "B",
+      "scene": "steps-back",
+      "stride": 2,
+      "firstHandoffSample": 658,
+      "armNs": null,
+      "transferSamples": 26
+    }
+  ],
+  "node": {
+    "A": {
+      "rest": [
+        {
+          "terrain": "flat",
+          "angle": 0,
+          "strengths": [
+            100,
+            35
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "balancing",
+              null
+            ],
+            [
+              41,
+              "stepping",
+              null
+            ],
+            [
+              56,
+              "falling",
+              null
+            ],
+            [
+              196,
+              "resting",
+              null
+            ],
+            [
+              220,
+              "rising",
+              "assisted"
+            ],
+            [
+              413,
+              "controlled",
+              "assisted"
+            ],
+            [
+              414,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 177.79166763240946,
+          "minMargin": -0.09027924840209395,
+          "firstReturn": 414,
+          "impacts": 2,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "flat",
+          "angle": 0,
+          "strengths": [
+            172.75,
+            107.96875
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "balancing",
+              null
+            ],
+            [
+              41,
+              "falling",
+              null
+            ],
+            [
+              129,
+              "resting",
+              null
+            ],
+            [
+              140,
+              "falling",
+              null
+            ],
+            [
+              196,
+              "resting",
+              null
+            ],
+            [
+              220,
+              "rising",
+              "assisted"
+            ],
+            [
+              407,
+              "controlled",
+              "assisted"
+            ],
+            [
+              408,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 179.83606499264906,
+          "minMargin": -0.09299242721501133,
+          "firstReturn": 408,
+          "impacts": 2,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "flat",
+          "angle": 180,
+          "strengths": [
+            100,
+            35
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "balancing",
+              null
+            ],
+            [
+              41,
+              "stepping",
+              null
+            ],
+            [
+              56,
+              "falling",
+              null
+            ],
+            [
+              232,
+              "resting",
+              null
+            ],
+            [
+              256,
+              "rising",
+              "assisted"
+            ],
+            [
+              524,
+              "controlled",
+              "assisted"
+            ],
+            [
+              525,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 226.78085721408468,
+          "minMargin": -0.2897651447635377,
+          "firstReturn": 525,
+          "impacts": 2,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "flat",
+          "angle": 180,
+          "strengths": [
+            172.75,
+            107.96875
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "balancing",
+              null
+            ],
+            [
+              41,
+              "falling",
+              null
+            ],
+            [
+              198,
+              "resting",
+              null
+            ],
+            [
+              222,
+              "rising",
+              "assisted"
+            ],
+            [
+              482,
+              "controlled",
+              "assisted"
+            ],
+            [
+              483,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 226.7808572140847,
+          "minMargin": -0.2937365826765042,
+          "firstReturn": 483,
+          "impacts": 2,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "slope",
+          "angle": 0,
+          "strengths": [
+            100,
+            35
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "stepping",
+              null
+            ],
+            [
+              58,
+              "falling",
+              null
+            ],
+            [
+              248,
+              "resting",
+              null
+            ],
+            [
+              272,
+              "rising",
+              "assisted"
+            ],
+            [
+              460,
+              "controlled",
+              "assisted"
+            ],
+            [
+              461,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 182.83794991008986,
+          "minMargin": -0.08494729418208653,
+          "firstReturn": 461,
+          "impacts": 2,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "slope",
+          "angle": 0,
+          "strengths": [
+            172.75,
+            107.96875
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "falling",
+              null
+            ],
+            [
+              209,
+              "resting",
+              null
+            ],
+            [
+              233,
+              "rising",
+              "assisted"
+            ],
+            [
+              418,
+              "controlled",
+              "assisted"
+            ],
+            [
+              419,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 181.4280300131546,
+          "minMargin": -0.09293118535355194,
+          "firstReturn": 419,
+          "impacts": 2,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "slope",
+          "angle": 180,
+          "strengths": [
+            100,
+            35
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "stepping",
+              null
+            ],
+            [
+              58,
+              "falling",
+              null
+            ],
+            [
+              221,
+              "resting",
+              null
+            ],
+            [
+              245,
+              "rising",
+              "assisted"
+            ],
+            [
+              480,
+              "controlled",
+              "assisted"
+            ],
+            [
+              481,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 233.36024741054592,
+          "minMargin": -0.2787374784726857,
+          "firstReturn": 481,
+          "impacts": 2,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "slope",
+          "angle": 180,
+          "strengths": [
+            172.75,
+            107.96875
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "falling",
+              null
+            ],
+            [
+              233,
+              "resting",
+              null
+            ],
+            [
+              257,
+              "rising",
+              "assisted"
+            ],
+            [
+              491,
+              "controlled",
+              "assisted"
+            ],
+            [
+              492,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 233.3602474105459,
+          "minMargin": -0.27350249582672803,
+          "firstReturn": 492,
+          "impacts": 2,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        }
+      ],
+      "walk": [
+        {
+          "terrain": "flat",
+          "slopeDegrees": 0,
+          "pace": 1.55,
+          "angle": 180,
+          "strengths": [
+            110.56
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "balancing",
+              null
+            ],
+            [
+              53,
+              "stepping",
+              null
+            ],
+            [
+              71,
+              "balancing",
+              null
+            ],
+            [
+              125,
+              "falling",
+              null
+            ],
+            [
+              315,
+              "resting",
+              null
+            ],
+            [
+              339,
+              "rising",
+              "assisted"
+            ],
+            [
+              818,
+              "falling",
+              "assisted"
+            ],
+            [
+              931,
+              "resting",
+              "blocked"
+            ]
+          ],
+          "maxAssist": 241.40171958610742,
+          "minMargin": -0.2816286392537266,
+          "firstReturn": null,
+          "impacts": 1,
+          "returns": 0,
+          "event": "accepted",
+          "recovery": "blocked"
+        },
+        {
+          "terrain": "flat",
+          "slopeDegrees": 0,
+          "pace": 1.55,
+          "angle": 150,
+          "strengths": [
+            110.56
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "balancing",
+              null
+            ],
+            [
+              41,
+              "stepping",
+              null
+            ],
+            [
+              59,
+              "balancing",
+              null
+            ],
+            [
+              87,
+              "falling",
+              null
+            ],
+            [
+              233,
+              "resting",
+              null
+            ],
+            [
+              257,
+              "rising",
+              "assisted"
+            ],
+            [
+              736,
+              "falling",
+              "assisted"
+            ],
+            [
+              836,
+              "resting",
+              "blocked"
+            ]
+          ],
+          "maxAssist": 271.5769345343709,
+          "minMargin": -0.5898452191409951,
+          "firstReturn": null,
+          "impacts": 1,
+          "returns": 0,
+          "event": "accepted",
+          "recovery": "blocked"
+        },
+        {
+          "terrain": "flat",
+          "slopeDegrees": 0,
+          "pace": 1.55,
+          "angle": -150,
+          "strengths": [
+            110.56
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "balancing",
+              null
+            ],
+            [
+              41,
+              "stepping",
+              null
+            ],
+            [
+              59,
+              "balancing",
+              null
+            ],
+            [
+              99,
+              "falling",
+              null
+            ],
+            [
+              241,
+              "resting",
+              null
+            ],
+            [
+              265,
+              "rising",
+              "assisted"
+            ],
+            [
+              744,
+              "falling",
+              "assisted"
+            ],
+            [
+              831,
+              "resting",
+              "blocked"
+            ]
+          ],
+          "maxAssist": 0,
+          "minMargin": null,
+          "firstReturn": null,
+          "impacts": 1,
+          "returns": 0,
+          "event": "accepted",
+          "recovery": "blocked"
+        },
+        {
+          "terrain": "slope",
+          "slopeDegrees": 19.615133305549055,
+          "pace": 1.55,
+          "angle": 180,
+          "strengths": [
+            110.56
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "balancing",
+              null
+            ],
+            [
+              49,
+              "stepping",
+              null
+            ],
+            [
+              67,
+              "balancing",
+              null
+            ],
+            [
+              132,
+              "falling",
+              null
+            ],
+            [
+              266,
+              "resting",
+              null
+            ],
+            [
+              290,
+              "rising",
+              "assisted"
+            ],
+            [
+              769,
+              "falling",
+              "assisted"
+            ],
+            [
+              877,
+              "resting",
+              "blocked"
+            ]
+          ],
+          "maxAssist": 0,
+          "minMargin": null,
+          "firstReturn": null,
+          "impacts": 1,
+          "returns": 0,
+          "event": "accepted",
+          "recovery": "blocked"
+        },
+        {
+          "terrain": "slope",
+          "slopeDegrees": 19.615133305549055,
+          "pace": 1.55,
+          "angle": 150,
+          "strengths": [
+            110.56
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "stepping",
+              null
+            ],
+            [
+              58,
+              "balancing",
+              null
+            ],
+            [
+              81,
+              "falling",
+              null
+            ],
+            [
+              256,
+              "resting",
+              null
+            ],
+            [
+              280,
+              "rising",
+              "assisted"
+            ],
+            [
+              759,
+              "falling",
+              "assisted"
+            ]
+          ],
+          "maxAssist": 272.4290568886699,
+          "minMargin": -0.6084737416898234,
+          "firstReturn": null,
+          "impacts": 1,
+          "returns": 0,
+          "event": "accepted",
+          "recovery": "blocked"
+        },
+        {
+          "terrain": "slope",
+          "slopeDegrees": 19.615133305549055,
+          "pace": 1.55,
+          "angle": -150,
+          "strengths": [
+            110.56
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "stepping",
+              null
+            ],
+            [
+              58,
+              "balancing",
+              null
+            ],
+            [
+              105,
+              "falling",
+              null
+            ],
+            [
+              232,
+              "resting",
+              null
+            ],
+            [
+              256,
+              "rising",
+              "assisted"
+            ],
+            [
+              735,
+              "falling",
+              "assisted"
+            ],
+            [
+              828,
+              "resting",
+              "blocked"
+            ]
+          ],
+          "maxAssist": 0,
+          "minMargin": null,
+          "firstReturn": null,
+          "impacts": 1,
+          "returns": 0,
+          "event": "accepted",
+          "recovery": "blocked"
+        }
+      ],
+      "bank": [
+        {
+          "seed": 234891,
+          "side": -1,
+          "impulse": [
+            -0.263715,
+            0.32173
+          ],
+          "shot": {
+            "tick": 50,
+            "x": -6.430587296769954,
+            "z": 7.914803464617581,
+            "height": 0.5506305605888097,
+            "depth": 0,
+            "degrees": 3.850356573735305,
+            "speed": 2.4321556394684856
+          },
+          "events": 1,
+          "peakDepth": 0,
+          "maxSlope": 3.9695077749251233,
+          "firstWet": null,
+          "blocked": 747,
+          "returned": 0,
+          "phases": [
+            [
+              50,
+              "balance",
+              0
+            ],
+            [
+              51,
+              "protect",
+              0
+            ],
+            [
+              137,
+              "yield",
+              0
+            ],
+            [
+              157,
+              "settle",
+              0
+            ],
+            [
+              244,
+              "rest",
+              0
+            ],
+            [
+              267,
+              "brace",
+              0
+            ],
+            [
+              275,
+              "press",
+              0
+            ],
+            [
+              296,
+              "gather",
+              0
+            ],
+            [
+              363,
+              "transfer",
+              0
+            ],
+            [
+              729,
+              "extend",
+              0
+            ],
+            [
+              746,
+              "settle",
+              0
+            ],
+            [
+              878,
+              "rest",
+              0
+            ]
+          ]
+        },
+        {
+          "seed": 234891,
+          "side": -1,
+          "impulse": [
+            -0.6585411173009724,
+            0.7525447473898063
+          ],
+          "shot": {
+            "tick": 50,
+            "x": -6.430587296769954,
+            "z": 7.914803464617581,
+            "height": 0.5506305605888097,
+            "depth": 0,
+            "degrees": 3.850356573735305,
+            "speed": 2.4321556394684856
+          },
+          "events": 1,
+          "peakDepth": 0,
+          "maxSlope": 12.446439841294792,
+          "firstWet": null,
+          "blocked": 774,
+          "returned": 0,
+          "phases": [
+            [
+              50,
+              "balance",
+              0
+            ],
+            [
+              51,
+              "protect",
+              0
+            ],
+            [
+              147,
+              "yield",
+              0
+            ],
+            [
+              175,
+              "settle",
+              0
+            ],
+            [
+              271,
+              "rest",
+              0
+            ],
+            [
+              294,
+              "brace",
+              0
+            ],
+            [
+              302,
+              "press",
+              0
+            ],
+            [
+              323,
+              "gather",
+              0
+            ],
+            [
+              355,
+              "transfer",
+              0
+            ],
+            [
+              773,
+              "settle",
+              0
+            ],
+            [
+              844,
+              "rest",
+              0
+            ]
+          ]
+        },
+        {
+          "seed": 234898,
+          "side": 1,
+          "impulse": [
+            -0.6585411173009724,
+            -0.7525447473898063
+          ],
+          "shot": {
+            "tick": 50,
+            "x": -6.426849744017701,
+            "z": 9.690169076510905,
+            "height": 0.8162886836616741,
+            "depth": 0,
+            "degrees": 6.08736275457443,
+            "speed": 2.449683404961023
+          },
+          "events": 1,
+          "peakDepth": 0,
+          "maxSlope": 10.826023783264455,
+          "firstWet": null,
+          "blocked": 749,
+          "returned": 0,
+          "phases": [
+            [
+              50,
+              "balance",
+              0
+            ],
+            [
+              52,
+              "protect",
+              0
+            ],
+            [
+              141,
+              "yield",
+              0
+            ],
+            [
+              153,
+              "settle",
+              0
+            ],
+            [
+              246,
+              "rest",
+              0
+            ],
+            [
+              269,
+              "brace",
+              0
+            ],
+            [
+              277,
+              "press",
+              0
+            ],
+            [
+              301,
+              "gather",
+              0
+            ],
+            [
+              384,
+              "transfer",
+              0
+            ],
+            [
+              748,
+              "settle",
+              0
+            ],
+            [
+              816,
+              "rest",
+              0
+            ]
+          ]
+        },
+        {
+          "seed": 234891,
+          "side": 1,
+          "impulse": [
+            -0.6585411173009724,
+            -0.7525447473898063
+          ],
+          "shot": {
+            "tick": 50,
+            "x": -6.428670353619667,
+            "z": 9.688938878447441,
+            "height": 0.41367994470751573,
+            "depth": 0,
+            "degrees": 11.169027488895773,
+            "speed": 2.4326042859880697
+          },
+          "events": 1,
+          "peakDepth": 0.709799726264089,
+          "maxSlope": 35.371549581043205,
+          "firstWet": 351,
+          "blocked": 388,
+          "returned": 0,
+          "phases": [
+            [
+              50,
+              "balance",
+              0
+            ],
+            [
+              51,
+              "protect",
+              0
+            ],
+            [
+              96,
+              "yield",
+              0
+            ],
+            [
+              147,
+              "settle",
+              0
+            ],
+            [
+              257,
+              "rest",
+              0
+            ],
+            [
+              280,
+              "brace",
+              0
+            ],
+            [
+              299,
+              "press",
+              0
+            ],
+            [
+              320,
+              "gather",
+              0
+            ],
+            [
+              352,
+              "transfer",
+              0.0985951092605231
+            ],
+            [
+              387,
+              "settle",
+              0.5312202184191009
+            ],
+            [
+              452,
+              "rest",
+              0.7072145515590337
+            ]
+          ]
+        }
+      ],
+      "stats": [
+        {
+          "name": "flat-0-100",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 414,
+          "legPeakMm": 12.054,
+          "longestTicks": 81,
+          "inside": 212,
+          "nativeMm": 13.2,
+          "otherMm": 68.17,
+          "missed": 0,
+          "loadedError": 3.374,
+          "slipP99": 0,
+          "riseTicks": 193,
+          "peakAssistNm": 255.128
+        },
+        {
+          "name": "flat-0-172.75",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 408,
+          "legPeakMm": 11.966,
+          "longestTicks": 158,
+          "inside": 286,
+          "nativeMm": 20.462,
+          "otherMm": 72.107,
+          "missed": 0,
+          "loadedError": 3.43,
+          "slipP99": 0,
+          "riseTicks": 187,
+          "peakAssistNm": 255.128
+        },
+        {
+          "name": "flat-180-100",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 525,
+          "legPeakMm": 11.609,
+          "longestTicks": 267,
+          "inside": 410,
+          "nativeMm": 10.083,
+          "otherMm": 63.452,
+          "missed": 0,
+          "loadedError": 5.216,
+          "slipP99": 0,
+          "riseTicks": 268,
+          "peakAssistNm": 226.781
+        },
+        {
+          "name": "flat-180-172.75",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 483,
+          "legPeakMm": 11.481,
+          "longestTicks": 245,
+          "inside": 409,
+          "nativeMm": 17.146,
+          "otherMm": 64.367,
+          "missed": 0,
+          "loadedError": 4.319,
+          "slipP99": 0,
+          "riseTicks": 260,
+          "peakAssistNm": 226.781
+        },
+        {
+          "name": "slope-0-100",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 461,
+          "legPeakMm": 23.937,
+          "longestTicks": 141,
+          "inside": 206,
+          "nativeMm": 5.363,
+          "otherMm": 81.802,
+          "missed": 0,
+          "loadedError": 3.724,
+          "slipP99": 0,
+          "riseTicks": 188,
+          "peakAssistNm": 262.53
+        },
+        {
+          "name": "slope-0-172.75",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 419,
+          "legPeakMm": 24.948,
+          "longestTicks": 137,
+          "inside": 228,
+          "nativeMm": 4.462,
+          "otherMm": 81.649,
+          "missed": 0,
+          "loadedError": 3.892,
+          "slipP99": 0,
+          "riseTicks": 185,
+          "peakAssistNm": 262.53
+        },
+        {
+          "name": "slope-180-100",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 481,
+          "legPeakMm": 29.514,
+          "longestTicks": 238,
+          "inside": 349,
+          "nativeMm": 5.086,
+          "otherMm": 63.536,
+          "missed": 0,
+          "loadedError": 6.65,
+          "slipP99": 0,
+          "riseTicks": 235,
+          "peakAssistNm": 233.36
+        },
+        {
+          "name": "slope-180-172.75",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 492,
+          "legPeakMm": 29.41,
+          "longestTicks": 239,
+          "inside": 350,
+          "nativeMm": 5.327,
+          "otherMm": 63.551,
+          "missed": 0,
+          "loadedError": 7.424,
+          "slipP99": 0,
+          "riseTicks": 234,
+          "peakAssistNm": 233.36
+        },
+        {
+          "name": "flat-oblique",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 550,
+          "legPeakMm": 13.443,
+          "longestTicks": 280,
+          "inside": 380,
+          "nativeMm": 14.869,
+          "otherMm": 63.468,
+          "missed": 0,
+          "loadedError": 4.087,
+          "slipP99": 0,
+          "riseTicks": 326,
+          "peakAssistNm": 226.781
+        },
+        {
+          "name": "slope-oblique",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 522,
+          "legPeakMm": 29.468,
+          "longestTicks": 347,
+          "inside": 455,
+          "nativeMm": 8.709,
+          "otherMm": 63.379,
+          "missed": 0,
+          "loadedError": 3.705,
+          "slipP99": 0,
+          "riseTicks": 269,
+          "peakAssistNm": 233.36
+        },
+        {
+          "name": "early",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 584,
+          "legPeakMm": 39.486,
+          "longestTicks": 97,
+          "inside": 141,
+          "nativeMm": 6.043,
+          "otherMm": 67.684,
+          "missed": 0,
+          "loadedError": 2.954,
+          "slipP99": 0,
+          "riseTicks": 404,
+          "peakAssistNm": 228.766
+        },
+        {
+          "name": "stride-flat-180",
+          "events": 1,
+          "returns": 0,
+          "returnTick": null,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 11.663,
+          "otherMm": 61.911,
+          "missed": 0,
+          "loadedError": 0.001,
+          "slipP99": 0.014,
+          "riseTicks": 479,
+          "peakAssistNm": 241.402
+        },
+        {
+          "name": "stride-flat-150",
+          "events": 1,
+          "returns": 0,
+          "returnTick": null,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 16.841,
+          "otherMm": 51.416,
+          "missed": 0,
+          "loadedError": 0.001,
+          "slipP99": 0.014,
+          "riseTicks": 479,
+          "peakAssistNm": 271.577
+        },
+        {
+          "name": "stride-flat--150",
+          "events": 1,
+          "returns": 0,
+          "returnTick": null,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 11.421,
+          "otherMm": 99.579,
+          "missed": 0,
+          "loadedError": 0.001,
+          "slipP99": 0.014,
+          "riseTicks": 479,
+          "peakAssistNm": 271.577
+        },
+        {
+          "name": "stride-slope-180",
+          "events": 1,
+          "returns": 0,
+          "returnTick": null,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 4.498,
+          "otherMm": 59.751,
+          "missed": 0,
+          "loadedError": 0.001,
+          "slipP99": 0.001,
+          "riseTicks": 479,
+          "peakAssistNm": 242.159
+        },
+        {
+          "name": "stride-slope-150",
+          "events": 1,
+          "returns": 0,
+          "returnTick": null,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 5.348,
+          "otherMm": 70.118,
+          "missed": 0,
+          "loadedError": 0.001,
+          "slipP99": 0.001,
+          "riseTicks": 479,
+          "peakAssistNm": 272.429
+        },
+        {
+          "name": "stride-slope--150",
+          "events": 1,
+          "returns": 0,
+          "returnTick": null,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 6.563,
+          "otherMm": 57.38,
+          "missed": 0,
+          "loadedError": 0.001,
+          "slipP99": 0.001,
+          "riseTicks": 479,
+          "peakAssistNm": 272.429
+        },
+        {
+          "name": "ledge-0-0-100",
+          "events": 1,
+          "returns": 0,
+          "returnTick": null,
+          "legPeakMm": 12.78,
+          "longestTicks": 907,
+          "inside": 907,
+          "nativeMm": 13.265,
+          "otherMm": 40.12,
+          "missed": 0,
+          "loadedError": 0.001,
+          "slipP99": 0.001,
+          "riseTicks": 71,
+          "peakAssistNm": 255.345
+        },
+        {
+          "name": "ledge-0-0-145",
+          "events": 1,
+          "returns": 0,
+          "returnTick": null,
+          "legPeakMm": 9.298,
+          "longestTicks": 150,
+          "inside": 251,
+          "nativeMm": 17.995,
+          "otherMm": 59.918,
+          "missed": 0,
+          "loadedError": 0.001,
+          "slipP99": 0.001,
+          "riseTicks": 47,
+          "peakAssistNm": 255.345
+        },
+        {
+          "name": "ledge-52-180-100",
+          "events": 1,
+          "returns": 0,
+          "returnTick": null,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 5.807,
+          "otherMm": 43.842,
+          "missed": 0,
+          "loadedError": 0.001,
+          "slipP99": 0.008,
+          "riseTicks": 479,
+          "peakAssistNm": 245.887
+        },
+        {
+          "name": "ledge-95-180-100",
+          "events": 1,
+          "returns": 0,
+          "returnTick": null,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 9.508,
+          "otherMm": 42.601,
+          "missed": 0,
+          "loadedError": 2.085,
+          "slipP99": 0.008,
+          "riseTicks": 479,
+          "peakAssistNm": 245.751
+        },
+        {
+          "name": "ledge-132-180-100",
+          "events": 1,
+          "returns": 0,
+          "returnTick": null,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 14.475,
+          "otherMm": 57.773,
+          "missed": 0,
+          "loadedError": 0.001,
+          "slipP99": 0.008,
+          "riseTicks": 479,
+          "peakAssistNm": 245.906
+        },
+        {
+          "name": "ledge-140-0-100",
+          "events": 1,
+          "returns": 1,
+          "returnTick": 618,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 13.715,
+          "otherMm": 32.369,
+          "missed": 0,
+          "loadedError": 3.076,
+          "slipP99": 0.004,
+          "riseTicks": 294,
+          "peakAssistNm": 276.553
+        },
+        {
+          "name": "ledge-92-0-100",
+          "events": 1,
+          "returns": 1,
+          "returnTick": 546,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 13.731,
+          "otherMm": 44.629,
+          "missed": 2,
+          "loadedError": 3.695,
+          "slipP99": 0.003,
+          "riseTicks": 268,
+          "peakAssistNm": 276.356
+        },
+        {
+          "name": "ledge-88-90-100",
+          "events": 1,
+          "returns": 0,
+          "returnTick": null,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 6.376,
+          "otherMm": 76.407,
+          "missed": 0,
+          "loadedError": 0.002,
+          "slipP99": 0.008,
+          "riseTicks": 95,
+          "peakAssistNm": 225.838
+        }
+      ]
+    },
+    "B": {
+      "rest": [
+        {
+          "terrain": "flat",
+          "angle": 0,
+          "strengths": [
+            100,
+            35
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "balancing",
+              null
+            ],
+            [
+              41,
+              "stepping",
+              null
+            ],
+            [
+              56,
+              "falling",
+              null
+            ],
+            [
+              196,
+              "resting",
+              null
+            ],
+            [
+              220,
+              "rising",
+              "assisted"
+            ],
+            [
+              399,
+              "controlled",
+              "assisted"
+            ],
+            [
+              400,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 175.0601437584676,
+          "minMargin": -0.05963202041655431,
+          "firstReturn": 400,
+          "impacts": 2,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "flat",
+          "angle": 0,
+          "strengths": [
+            172.75,
+            107.96875
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "balancing",
+              null
+            ],
+            [
+              41,
+              "falling",
+              null
+            ],
+            [
+              129,
+              "resting",
+              null
+            ],
+            [
+              140,
+              "falling",
+              null
+            ],
+            [
+              196,
+              "resting",
+              null
+            ],
+            [
+              220,
+              "rising",
+              "assisted"
+            ],
+            [
+              422,
+              "controlled",
+              "assisted"
+            ],
+            [
+              423,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 152.57670748801175,
+          "minMargin": -0.005742050763249518,
+          "firstReturn": 423,
+          "impacts": 2,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "flat",
+          "angle": 180,
+          "strengths": [
+            100,
+            35
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "balancing",
+              null
+            ],
+            [
+              41,
+              "stepping",
+              null
+            ],
+            [
+              56,
+              "falling",
+              null
+            ],
+            [
+              212,
+              "resting",
+              null
+            ],
+            [
+              236,
+              "rising",
+              "assisted"
+            ],
+            [
+              484,
+              "controlled",
+              "assisted"
+            ],
+            [
+              485,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 226.78085721408468,
+          "minMargin": -0.2741401499006866,
+          "firstReturn": 485,
+          "impacts": 2,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "flat",
+          "angle": 180,
+          "strengths": [
+            172.75,
+            107.96875
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "balancing",
+              null
+            ],
+            [
+              41,
+              "falling",
+              null
+            ],
+            [
+              205,
+              "resting",
+              null
+            ],
+            [
+              229,
+              "rising",
+              "assisted"
+            ],
+            [
+              484,
+              "controlled",
+              "assisted"
+            ],
+            [
+              485,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 226.78085721408465,
+          "minMargin": -0.33835398418276236,
+          "firstReturn": 485,
+          "impacts": 2,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "slope",
+          "angle": 0,
+          "strengths": [
+            100,
+            35
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "stepping",
+              null
+            ],
+            [
+              58,
+              "falling",
+              null
+            ],
+            [
+              215,
+              "resting",
+              null
+            ],
+            [
+              239,
+              "rising",
+              "assisted"
+            ],
+            [
+              451,
+              "controlled",
+              "assisted"
+            ],
+            [
+              452,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 233.3602474105459,
+          "minMargin": -0.43289236136434045,
+          "firstReturn": 452,
+          "impacts": 2,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "slope",
+          "angle": 0,
+          "strengths": [
+            172.75,
+            107.96875
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "falling",
+              null
+            ],
+            [
+              139,
+              "resting",
+              null
+            ],
+            [
+              140,
+              "falling",
+              null
+            ],
+            [
+              211,
+              "resting",
+              null
+            ],
+            [
+              235,
+              "rising",
+              "assisted"
+            ],
+            [
+              442,
+              "controlled",
+              "assisted"
+            ],
+            [
+              443,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 233.36024741054592,
+          "minMargin": -0.21871568076877201,
+          "firstReturn": 443,
+          "impacts": 2,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "slope",
+          "angle": 180,
+          "strengths": [
+            100,
+            35
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "stepping",
+              null
+            ],
+            [
+              56,
+              "falling",
+              null
+            ],
+            [
+              229,
+              "resting",
+              null
+            ],
+            [
+              253,
+              "rising",
+              "assisted"
+            ],
+            [
+              494,
+              "controlled",
+              "assisted"
+            ],
+            [
+              495,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 233.36024741054592,
+          "minMargin": -0.22263857053658287,
+          "firstReturn": 495,
+          "impacts": 2,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "slope",
+          "angle": 180,
+          "strengths": [
+            172.75,
+            107.96875
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "falling",
+              null
+            ],
+            [
+              199,
+              "resting",
+              null
+            ],
+            [
+              223,
+              "rising",
+              "assisted"
+            ],
+            [
+              449,
+              "controlled",
+              "assisted"
+            ],
+            [
+              450,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 233.36024741054595,
+          "minMargin": -0.22848267149075957,
+          "firstReturn": 450,
+          "impacts": 2,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        }
+      ],
+      "walk": [
+        {
+          "terrain": "flat",
+          "slopeDegrees": 0,
+          "pace": 1.55,
+          "angle": 180,
+          "strengths": [
+            110.56
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "balancing",
+              null
+            ],
+            [
+              53,
+              "stepping",
+              null
+            ],
+            [
+              71,
+              "balancing",
+              null
+            ],
+            [
+              116,
+              "falling",
+              null
+            ],
+            [
+              282,
+              "resting",
+              null
+            ],
+            [
+              306,
+              "rising",
+              "assisted"
+            ],
+            [
+              538,
+              "controlled",
+              "assisted"
+            ],
+            [
+              539,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 241.40171958610736,
+          "minMargin": -0.0654176967584539,
+          "firstReturn": 539,
+          "impacts": 1,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "flat",
+          "slopeDegrees": 0,
+          "pace": 1.55,
+          "angle": 150,
+          "strengths": [
+            110.56
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "balancing",
+              null
+            ],
+            [
+              41,
+              "stepping",
+              null
+            ],
+            [
+              59,
+              "balancing",
+              null
+            ],
+            [
+              89,
+              "falling",
+              null
+            ],
+            [
+              236,
+              "resting",
+              null
+            ],
+            [
+              260,
+              "rising",
+              "assisted"
+            ],
+            [
+              448,
+              "controlled",
+              "assisted"
+            ],
+            [
+              449,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 171.70608852472552,
+          "minMargin": -0.056812436855990606,
+          "firstReturn": 449,
+          "impacts": 1,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "flat",
+          "slopeDegrees": 0,
+          "pace": 1.55,
+          "angle": -150,
+          "strengths": [
+            110.56
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "balancing",
+              null
+            ],
+            [
+              41,
+              "stepping",
+              null
+            ],
+            [
+              59,
+              "balancing",
+              null
+            ],
+            [
+              98,
+              "falling",
+              null
+            ],
+            [
+              195,
+              "resting",
+              null
+            ],
+            [
+              219,
+              "rising",
+              "assisted"
+            ],
+            [
+              405,
+              "controlled",
+              "assisted"
+            ],
+            [
+              406,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 214.128593242981,
+          "minMargin": -0.11686338639441642,
+          "firstReturn": 406,
+          "impacts": 1,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "slope",
+          "slopeDegrees": 19.615133305549055,
+          "pace": 1.55,
+          "angle": 180,
+          "strengths": [
+            110.56
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "balancing",
+              null
+            ],
+            [
+              49,
+              "stepping",
+              null
+            ],
+            [
+              67,
+              "balancing",
+              null
+            ],
+            [
+              112,
+              "falling",
+              null
+            ],
+            [
+              248,
+              "resting",
+              null
+            ],
+            [
+              272,
+              "rising",
+              "assisted"
+            ],
+            [
+              570,
+              "controlled",
+              "assisted"
+            ],
+            [
+              571,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 242.15916167881764,
+          "minMargin": -0.30451465628277263,
+          "firstReturn": 571,
+          "impacts": 1,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "slope",
+          "slopeDegrees": 19.615133305549055,
+          "pace": 1.55,
+          "angle": 150,
+          "strengths": [
+            110.56
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "stepping",
+              null
+            ],
+            [
+              58,
+              "balancing",
+              null
+            ],
+            [
+              82,
+              "falling",
+              null
+            ],
+            [
+              270,
+              "resting",
+              null
+            ],
+            [
+              294,
+              "rising",
+              "assisted"
+            ],
+            [
+              541,
+              "controlled",
+              "assisted"
+            ],
+            [
+              542,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 242.15916167881758,
+          "minMargin": -0.11346499363256177,
+          "firstReturn": 542,
+          "impacts": 1,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        },
+        {
+          "terrain": "slope",
+          "slopeDegrees": 19.615133305549055,
+          "pace": 1.55,
+          "angle": -150,
+          "strengths": [
+            110.56
+          ],
+          "phases": [
+            [
+              0,
+              null,
+              null
+            ],
+            [
+              40,
+              "stepping",
+              null
+            ],
+            [
+              58,
+              "balancing",
+              null
+            ],
+            [
+              103,
+              "falling",
+              null
+            ],
+            [
+              215,
+              "resting",
+              null
+            ],
+            [
+              239,
+              "rising",
+              "assisted"
+            ],
+            [
+              433,
+              "controlled",
+              "assisted"
+            ],
+            [
+              434,
+              null,
+              "returned"
+            ]
+          ],
+          "maxAssist": 242.15916167881758,
+          "minMargin": -0.08238074778883946,
+          "firstReturn": 434,
+          "impacts": 1,
+          "returns": 1,
+          "event": "accepted",
+          "recovery": "returned"
+        }
+      ],
+      "bank": [
+        {
+          "seed": 234891,
+          "side": -1,
+          "impulse": [
+            -0.263715,
+            0.32173
+          ],
+          "shot": {
+            "tick": 50,
+            "x": -6.430587296769954,
+            "z": 7.914803464617581,
+            "height": 0.5506305605888097,
+            "depth": 0,
+            "degrees": 3.850356573735305,
+            "speed": 2.4321556394684856
+          },
+          "events": 1,
+          "peakDepth": 0,
+          "maxSlope": 3.9695077749251233,
+          "firstWet": null,
+          "blocked": null,
+          "returned": 1,
+          "phases": [
+            [
+              50,
+              "balance",
+              0
+            ],
+            [
+              51,
+              "protect",
+              0
+            ],
+            [
+              137,
+              "yield",
+              0
+            ],
+            [
+              158,
+              "settle",
+              0
+            ],
+            [
+              233,
+              "rest",
+              0
+            ],
+            [
+              256,
+              "brace",
+              0
+            ],
+            [
+              264,
+              "press",
+              0
+            ],
+            [
+              287,
+              "gather",
+              0
+            ],
+            [
+              341,
+              "transfer",
+              0
+            ],
+            [
+              398,
+              "extend",
+              0
+            ],
+            [
+              463,
+              "settle-up",
+              0
+            ],
+            [
+              505,
+              "kcc",
+              0
+            ]
+          ]
+        },
+        {
+          "seed": 234891,
+          "side": -1,
+          "impulse": [
+            -0.6585411173009724,
+            0.7525447473898063
+          ],
+          "shot": {
+            "tick": 50,
+            "x": -6.430587296769954,
+            "z": 7.914803464617581,
+            "height": 0.5506305605888097,
+            "depth": 0,
+            "degrees": 3.850356573735305,
+            "speed": 2.4321556394684856
+          },
+          "events": 1,
+          "peakDepth": 0,
+          "maxSlope": 3.9695077749251233,
+          "firstWet": null,
+          "blocked": null,
+          "returned": 1,
+          "phases": [
+            [
+              50,
+              "balance",
+              0
+            ],
+            [
+              51,
+              "protect",
+              0
+            ],
+            [
+              143,
+              "yield",
+              0
+            ],
+            [
+              173,
+              "settle",
+              0
+            ],
+            [
+              270,
+              "rest",
+              0
+            ],
+            [
+              293,
+              "brace",
+              0
+            ],
+            [
+              301,
+              "press",
+              0
+            ],
+            [
+              322,
+              "gather",
+              0
+            ],
+            [
+              376,
+              "transfer",
+              0
+            ],
+            [
+              435,
+              "extend",
+              0
+            ],
+            [
+              500,
+              "settle-up",
+              0
+            ],
+            [
+              555,
+              "kcc",
+              0
+            ]
+          ]
+        },
+        {
+          "seed": 234898,
+          "side": 1,
+          "impulse": [
+            -0.6585411173009724,
+            -0.7525447473898063
+          ],
+          "shot": {
+            "tick": 50,
+            "x": -6.426849744017701,
+            "z": 9.690169076510905,
+            "height": 0.8162886836616741,
+            "depth": 0,
+            "degrees": 6.08736275457443,
+            "speed": 2.449683404961023
+          },
+          "events": 1,
+          "peakDepth": 0,
+          "maxSlope": 10.826023783264455,
+          "firstWet": null,
+          "blocked": null,
+          "returned": 1,
+          "phases": [
+            [
+              50,
+              "balance",
+              0
+            ],
+            [
+              52,
+              "protect",
+              0
+            ],
+            [
+              143,
+              "yield",
+              0
+            ],
+            [
+              155,
+              "settle",
+              0
+            ],
+            [
+              261,
+              "rest",
+              0
+            ],
+            [
+              284,
+              "brace",
+              0
+            ],
+            [
+              292,
+              "press",
+              0
+            ],
+            [
+              314,
+              "gather",
+              0
+            ],
+            [
+              371,
+              "transfer",
+              0
+            ],
+            [
+              492,
+              "extend",
+              0
+            ],
+            [
+              557,
+              "settle-up",
+              0
+            ],
+            [
+              581,
+              "kcc",
+              0
+            ]
+          ]
+        },
+        {
+          "seed": 234891,
+          "side": 1,
+          "impulse": [
+            -0.6585411173009724,
+            -0.7525447473898063
+          ],
+          "shot": {
+            "tick": 50,
+            "x": -6.428670353619667,
+            "z": 9.688938878447441,
+            "height": 0.41367994470751573,
+            "depth": 0,
+            "degrees": 11.169027488895773,
+            "speed": 2.4326042859880697
+          },
+          "events": 1,
+          "peakDepth": 0.7234940474931562,
+          "maxSlope": 37.01753242206557,
+          "firstWet": 335,
+          "blocked": 372,
+          "returned": 0,
+          "phases": [
+            [
+              50,
+              "balance",
+              0
+            ],
+            [
+              51,
+              "protect",
+              0
+            ],
+            [
+              98,
+              "yield",
+              0
+            ],
+            [
+              155,
+              "settle",
+              0
+            ],
+            [
+              253,
+              "rest",
+              0
+            ],
+            [
+              276,
+              "brace",
+              0
+            ],
+            [
+              295,
+              "press",
+              0
+            ],
+            [
+              316,
+              "gather",
+              0
+            ],
+            [
+              348,
+              "transfer",
+              0.20505553155617298
+            ],
+            [
+              371,
+              "settle",
+              0.4813496077171429
+            ],
+            [
+              482,
+              "rest",
+              0.7201922001643342
+            ]
+          ]
+        }
+      ],
+      "stats": [
+        {
+          "name": "flat-0-100",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 400,
+          "legPeakMm": 1.609,
+          "longestTicks": 56,
+          "inside": 70,
+          "nativeMm": 12.977,
+          "otherMm": 25.16,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 3.507,
+          "slipP99": 0,
+          "riseTicks": 179,
+          "peakAssistNm": 255.128
+        },
+        {
+          "name": "flat-0-172.75",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 423,
+          "legPeakMm": 2.882,
+          "longestTicks": 192,
+          "inside": 222,
+          "nativeMm": 20.194,
+          "otherMm": 18.579,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 4.958,
+          "slipP99": 0,
+          "riseTicks": 202,
+          "peakAssistNm": 255.128
+        },
+        {
+          "name": "flat-180-100",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 485,
+          "legPeakMm": 4.606,
+          "longestTicks": 216,
+          "inside": 253,
+          "nativeMm": 8.107,
+          "otherMm": 30.93,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 4.441,
+          "slipP99": 0,
+          "riseTicks": 248,
+          "peakAssistNm": 226.781
+        },
+        {
+          "name": "flat-180-172.75",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 485,
+          "legPeakMm": 4.445,
+          "longestTicks": 211,
+          "inside": 246,
+          "nativeMm": 9.7,
+          "otherMm": 32.246,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 6.963,
+          "slipP99": 0,
+          "riseTicks": 255,
+          "peakAssistNm": 226.781
+        },
+        {
+          "name": "slope-0-100",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 452,
+          "legPeakMm": 15.186,
+          "longestTicks": 154,
+          "inside": 217,
+          "nativeMm": 13.682,
+          "otherMm": 52.897,
+          "missed": 1,
+          "missedHandoff": 1,
+          "afterReturn": 0,
+          "crossed": 2,
+          "loadedError": 0.001,
+          "slipP99": 0,
+          "riseTicks": 212,
+          "peakAssistNm": 262.53
+        },
+        {
+          "name": "slope-0-172.75",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 443,
+          "legPeakMm": 3.209,
+          "longestTicks": 95,
+          "inside": 203,
+          "nativeMm": 7.162,
+          "otherMm": 21.04,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 4.633,
+          "slipP99": 0,
+          "riseTicks": 207,
+          "peakAssistNm": 262.53
+        },
+        {
+          "name": "slope-180-100",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 495,
+          "legPeakMm": 8.812,
+          "longestTicks": 235,
+          "inside": 436,
+          "nativeMm": 7.996,
+          "otherMm": 17.329,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 5.016,
+          "slipP99": 0,
+          "riseTicks": 241,
+          "peakAssistNm": 233.36
+        },
+        {
+          "name": "slope-180-172.75",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 450,
+          "legPeakMm": 5.573,
+          "longestTicks": 114,
+          "inside": 339,
+          "nativeMm": 6.567,
+          "otherMm": 23.235,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 2.497,
+          "slipP99": 0,
+          "riseTicks": 226,
+          "peakAssistNm": 233.36
+        },
+        {
+          "name": "flat-oblique",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 482,
+          "legPeakMm": 4.771,
+          "longestTicks": 209,
+          "inside": 277,
+          "nativeMm": 10.811,
+          "otherMm": 31.484,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 3.79,
+          "slipP99": 0,
+          "riseTicks": 254,
+          "peakAssistNm": 226.781
+        },
+        {
+          "name": "slope-oblique",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 521,
+          "legPeakMm": 9.552,
+          "longestTicks": 255,
+          "inside": 445,
+          "nativeMm": 8.646,
+          "otherMm": 26.078,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 5.747,
+          "slipP99": 0,
+          "riseTicks": 289,
+          "peakAssistNm": 233.36
+        },
+        {
+          "name": "early",
+          "events": 2,
+          "returns": 1,
+          "returnTick": 550,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 14.235,
+          "otherMm": 15.74,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 3.785,
+          "slipP99": 0,
+          "riseTicks": 387,
+          "peakAssistNm": 257.361
+        },
+        {
+          "name": "stride-flat-180",
+          "events": 1,
+          "returns": 1,
+          "returnTick": 539,
+          "legPeakMm": 1.397,
+          "longestTicks": 103,
+          "inside": 112,
+          "nativeMm": 11.598,
+          "otherMm": 69.635,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 3.153,
+          "slipP99": 0.001,
+          "riseTicks": 232,
+          "peakAssistNm": 241.402
+        },
+        {
+          "name": "stride-flat-150",
+          "events": 1,
+          "returns": 1,
+          "returnTick": 449,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 10.053,
+          "otherMm": 37.424,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 4.752,
+          "slipP99": 0.001,
+          "riseTicks": 188,
+          "peakAssistNm": 271.577
+        },
+        {
+          "name": "stride-flat--150",
+          "events": 1,
+          "returns": 1,
+          "returnTick": 406,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 11.454,
+          "otherMm": 38.22,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 4.11,
+          "slipP99": 0.001,
+          "riseTicks": 186,
+          "peakAssistNm": 271.577
+        },
+        {
+          "name": "stride-slope-180",
+          "events": 1,
+          "returns": 1,
+          "returnTick": 571,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 4.589,
+          "otherMm": 27.005,
+          "missed": 1,
+          "missedHandoff": 1,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 0.001,
+          "slipP99": 0,
+          "riseTicks": 298,
+          "peakAssistNm": 242.159
+        },
+        {
+          "name": "stride-slope-150",
+          "events": 1,
+          "returns": 1,
+          "returnTick": 542,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 5.4,
+          "otherMm": 26.322,
+          "missed": 1,
+          "missedHandoff": 1,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 0.001,
+          "slipP99": 0,
+          "riseTicks": 247,
+          "peakAssistNm": 242.159
+        },
+        {
+          "name": "stride-slope--150",
+          "events": 1,
+          "returns": 1,
+          "returnTick": 434,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 6.217,
+          "otherMm": 58.768,
+          "missed": 1,
+          "missedHandoff": 1,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 0.001,
+          "slipP99": 0,
+          "riseTicks": 194,
+          "peakAssistNm": 272.429
+        },
+        {
+          "name": "ledge-0-0-100",
+          "events": 1,
+          "returns": 1,
+          "returnTick": 366,
+          "legPeakMm": 1.944,
+          "longestTicks": 110,
+          "inside": 127,
+          "nativeMm": 12.982,
+          "otherMm": 24.873,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 3.827,
+          "slipP99": 0,
+          "riseTicks": 177,
+          "peakAssistNm": 255.345
+        },
+        {
+          "name": "ledge-0-0-145",
+          "events": 1,
+          "returns": 1,
+          "returnTick": 353,
+          "legPeakMm": 2.218,
+          "longestTicks": 47,
+          "inside": 75,
+          "nativeMm": 17.686,
+          "otherMm": 20.906,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 3.731,
+          "slipP99": 0,
+          "riseTicks": 177,
+          "peakAssistNm": 255.345
+        },
+        {
+          "name": "ledge-52-180-100",
+          "events": 1,
+          "returns": 1,
+          "returnTick": 551,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 8.263,
+          "otherMm": 9.175,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 2.123,
+          "slipP99": 0.003,
+          "riseTicks": 279,
+          "peakAssistNm": 245.887
+        },
+        {
+          "name": "ledge-95-180-100",
+          "events": 1,
+          "returns": 1,
+          "returnTick": 639,
+          "legPeakMm": 2.595,
+          "longestTicks": 27,
+          "inside": 27,
+          "nativeMm": 5.49,
+          "otherMm": 6.866,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 3.853,
+          "slipP99": 0.004,
+          "riseTicks": 336,
+          "peakAssistNm": 245.751
+        },
+        {
+          "name": "ledge-132-180-100",
+          "events": 1,
+          "returns": 1,
+          "returnTick": 762,
+          "legPeakMm": 1.915,
+          "longestTicks": 66,
+          "inside": 66,
+          "nativeMm": 7.986,
+          "otherMm": 11.961,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 3.394,
+          "slipP99": 0.004,
+          "riseTicks": 443,
+          "peakAssistNm": 245.906
+        },
+        {
+          "name": "ledge-140-0-100",
+          "events": 1,
+          "returns": 1,
+          "returnTick": 527,
+          "legPeakMm": 0.914,
+          "longestTicks": 17,
+          "inside": 22,
+          "nativeMm": 13.353,
+          "otherMm": 42.225,
+          "missed": 0,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 3.366,
+          "slipP99": 0.003,
+          "riseTicks": 204,
+          "peakAssistNm": 276.553
+        },
+        {
+          "name": "ledge-92-0-100",
+          "events": 1,
+          "returns": 1,
+          "returnTick": 482,
+          "legPeakMm": 0.95,
+          "longestTicks": 8,
+          "inside": 12,
+          "nativeMm": 13.263,
+          "otherMm": 52.998,
+          "missed": 2,
+          "missedHandoff": 0,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 4.665,
+          "slipP99": 0.003,
+          "riseTicks": 208,
+          "peakAssistNm": 276.356
+        },
+        {
+          "name": "ledge-88-90-100",
+          "events": 1,
+          "returns": 1,
+          "returnTick": 754,
+          "legPeakMm": 0,
+          "longestTicks": 0,
+          "inside": 0,
+          "nativeMm": 6.495,
+          "otherMm": 50.009,
+          "missed": 4,
+          "missedHandoff": 4,
+          "afterReturn": 0,
+          "crossed": 0,
+          "loadedError": 6.118,
+          "slipP99": 0.004,
+          "riseTicks": 291,
+          "peakAssistNm": 245.709
+        }
+      ]
+    }
+  }
+}
