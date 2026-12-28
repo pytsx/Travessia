@@ -161,6 +161,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     // Let the unloaded leg reach for a second patch before committing.
     for(const p of groups.sole){
       const seek=stage==='transfer'&&feet===1&&!p.loaded&&stageTime>seekDelay
+      p.parent.seekActive=seek
       p.parent.lower=clamp((p.parent.lower??0)+(seek?dt:-dt)*2.5,0,1)
     }
     const active=parts.filter(p=>p.loaded&&['palm','elbow','knee','sole'].includes(p.role))
@@ -335,6 +336,11 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       if(p.role==='hip')goal=mix(goal,gathered+hipRelease+(p.home??0),weight)
       if(p.role==='sole')goal=mix(goal,p.home??0,weight)
     }
+    // Restore only the fraction of the existing unloaded-sole knee seek
+    // erased by replant. Same bounded amplitude; loaded limbs, other stages
+    // and the native transfer criteria keep their original behavior.
+    if(p.role==='knee'&&p.seekActive&&p.lower&&replant)
+      goal-=.55*smooth(p.lower)*smooth(replant)*(1-smooth(stand))
     goal=mix(m.start,mix(goal,p.home??0,smooth(stand)),progress)
     return [goal,gain*(.08+.92*progress)]
   }
