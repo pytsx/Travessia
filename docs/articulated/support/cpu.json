@@ -1,0 +1,727 @@
+[
+  {
+    "revision": "A",
+    "node": "v24.16.0",
+    "processor": "Intel(R) Core(TM) Ultra 9 285H",
+    "units": "ms per simulation tick, CPU only",
+    "rounds": 3,
+    "warmup": 1,
+    "stalls": [
+      {
+        "round": 1,
+        "terrain": "slope",
+        "i": 636,
+        "name": "rising",
+        "t": 25082.8587,
+        "elapsed": 22.425199999997858,
+        "threadMs": 16,
+        "overlappingGc": []
+      },
+      {
+        "round": 1,
+        "terrain": "slope",
+        "i": 637,
+        "name": "rising",
+        "t": 25105.7882,
+        "elapsed": 50.3621000000021,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 1,
+        "terrain": "slope",
+        "i": 638,
+        "name": "rising",
+        "t": 25156.4954,
+        "elapsed": 60.55159999999887,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 1,
+        "terrain": "slope",
+        "i": 640,
+        "name": "rising",
+        "t": 25227.4676,
+        "elapsed": 18.177299999999377,
+        "threadMs": 31,
+        "overlappingGc": []
+      },
+      {
+        "round": 1,
+        "terrain": "slope",
+        "i": 642,
+        "name": "rising",
+        "t": 25276.9367,
+        "elapsed": 29.50040000000081,
+        "threadMs": 16,
+        "overlappingGc": []
+      },
+      {
+        "round": 1,
+        "terrain": "slope",
+        "i": 644,
+        "name": "rising",
+        "t": 25322.6921,
+        "elapsed": 27.180599999999686,
+        "threadMs": 16,
+        "overlappingGc": []
+      },
+      {
+        "round": 1,
+        "terrain": "slope",
+        "i": 670,
+        "name": "rising",
+        "t": 25489.8432,
+        "elapsed": 26.072400000000926,
+        "threadMs": 16,
+        "overlappingGc": []
+      },
+      {
+        "round": 1,
+        "terrain": "slope",
+        "i": 678,
+        "name": "rising",
+        "t": 25559.0763,
+        "elapsed": 16.79780000000028,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 2,
+        "terrain": "slope",
+        "i": 24,
+        "name": "idle",
+        "t": 27762.2811,
+        "elapsed": 21.35020000000077,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 2,
+        "terrain": "slope",
+        "i": 25,
+        "name": "idle",
+        "t": 27783.7643,
+        "elapsed": 33.04449999999997,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 2,
+        "terrain": "slope",
+        "i": 27,
+        "name": "idle",
+        "t": 27820.4467,
+        "elapsed": 21.449899999999616,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 2,
+        "terrain": "slope",
+        "i": 36,
+        "name": "idle",
+        "t": 27898.7393,
+        "elapsed": 16.99120000000039,
+        "threadMs": 16,
+        "overlappingGc": []
+      },
+      {
+        "round": 2,
+        "terrain": "slope",
+        "i": 38,
+        "name": "idle",
+        "t": 27918.113,
+        "elapsed": 29.486799999998766,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 2,
+        "terrain": "slope",
+        "i": 41,
+        "name": "idle",
+        "t": 27958.7408,
+        "elapsed": 25.65100000000166,
+        "threadMs": 0,
+        "overlappingGc": []
+      }
+    ],
+    "maxBodies": 15,
+    "maxJoints": 14,
+    "disposals": 24,
+    "residualBodies": 0,
+    "residualJoints": 0,
+    "cpu": {
+      "all": {
+        "ticks": 19326,
+        "p50": 1.1473,
+        "p95": 1.9861,
+        "p99": 3.0372,
+        "max": 60.5516,
+        "overBudget": 14
+      },
+      "idle": {
+        "ticks": 4032,
+        "p50": 0.9543,
+        "p95": 1.6604,
+        "p99": 2.8615,
+        "max": 33.0445,
+        "overBudget": 6
+      },
+      "walk": {
+        "ticks": 5643,
+        "p50": 0.8519,
+        "p95": 1.5603,
+        "p99": 2.7248,
+        "max": 9.5926,
+        "overBudget": 0
+      },
+      "balance": {
+        "ticks": 585,
+        "p50": 1.4076,
+        "p95": 2.1273,
+        "p99": 4.318,
+        "max": 6.6302,
+        "overBudget": 0
+      },
+      "falling": {
+        "ticks": 2025,
+        "p50": 1.4609,
+        "p95": 2.1652,
+        "p99": 2.8908,
+        "max": 8.386,
+        "overBudget": 0
+      },
+      "resting": {
+        "ticks": 2730,
+        "p50": 1.0755,
+        "p95": 1.7101,
+        "p99": 2.3897,
+        "max": 9.4908,
+        "overBudget": 0
+      },
+      "rising": {
+        "ticks": 4191,
+        "p50": 1.4878,
+        "p95": 2.2952,
+        "p99": 4.8254,
+        "max": 60.5516,
+        "overBudget": 8
+      },
+      "handoff": {
+        "ticks": 120,
+        "p50": 0.5931,
+        "p95": 1.2107,
+        "p99": 1.7007,
+        "max": 2.4513,
+        "overBudget": 0
+      }
+    },
+    "recorderIncludingInstrumentation": {
+      "samples": 19326,
+      "capacity": 32768,
+      "basis": "recent rolling samples",
+      "p50": 1.1687999999994645,
+      "p95": 2.022900000003574,
+      "p99": 3.084000000002561,
+      "max": 60.63060000000041
+    }
+  },
+  {
+    "revision": "B",
+    "node": "v24.16.0",
+    "processor": "Intel(R) Core(TM) Ultra 9 285H",
+    "units": "ms per simulation tick, CPU only",
+    "rounds": 3,
+    "warmup": 1,
+    "stalls": [
+      {
+        "round": 1,
+        "terrain": "steps",
+        "i": 433,
+        "name": "rising",
+        "t": 19840.43,
+        "elapsed": 97.25249999999869,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 1,
+        "terrain": "steps",
+        "i": 437,
+        "name": "rising",
+        "t": 19959.262,
+        "elapsed": 72.83140000000276,
+        "threadMs": 15,
+        "overlappingGc": []
+      },
+      {
+        "round": 1,
+        "terrain": "steps",
+        "i": 438,
+        "name": "rising",
+        "t": 20032.2871,
+        "elapsed": 23.899499999999534,
+        "threadMs": 16,
+        "overlappingGc": []
+      },
+      {
+        "round": 1,
+        "terrain": "steps",
+        "i": 439,
+        "name": "rising",
+        "t": 20056.3555,
+        "elapsed": 26.021099999998114,
+        "threadMs": 16,
+        "overlappingGc": []
+      },
+      {
+        "round": 2,
+        "terrain": "slope",
+        "i": 322,
+        "name": "falling",
+        "t": 30052.1838,
+        "elapsed": 17.206600000001345,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 2,
+        "terrain": "slope",
+        "i": 324,
+        "name": "falling",
+        "t": 30072.1635,
+        "elapsed": 19.54780000000028,
+        "threadMs": 15,
+        "overlappingGc": []
+      },
+      {
+        "round": 2,
+        "terrain": "slope",
+        "i": 327,
+        "name": "falling",
+        "t": 30104.1642,
+        "elapsed": 20.127199999998993,
+        "threadMs": 0,
+        "overlappingGc": []
+      }
+    ],
+    "maxBodies": 15,
+    "maxJoints": 14,
+    "disposals": 24,
+    "residualBodies": 0,
+    "residualJoints": 0,
+    "cpu": {
+      "all": {
+        "ticks": 19326,
+        "p50": 0.946,
+        "p95": 2.1384,
+        "p99": 3.1033,
+        "max": 97.2525,
+        "overBudget": 7
+      },
+      "idle": {
+        "ticks": 8364,
+        "p50": 0.6673,
+        "p95": 1.5828,
+        "p99": 2.5013,
+        "max": 10.6859,
+        "overBudget": 0
+      },
+      "walk": {
+        "ticks": 5643,
+        "p50": 0.8549,
+        "p95": 1.5527,
+        "p99": 2.3566,
+        "max": 15.2682,
+        "overBudget": 0
+      },
+      "balance": {
+        "ticks": 621,
+        "p50": 1.5424,
+        "p95": 2.5829,
+        "p99": 4.9053,
+        "max": 9.8111,
+        "overBudget": 0
+      },
+      "falling": {
+        "ticks": 1482,
+        "p50": 1.6718,
+        "p95": 2.6424,
+        "p99": 4.3888,
+        "max": 20.1272,
+        "overBudget": 3
+      },
+      "resting": {
+        "ticks": 288,
+        "p50": 1.2831,
+        "p95": 2.3583,
+        "p99": 3.709,
+        "max": 4.5415,
+        "overBudget": 0
+      },
+      "rising": {
+        "ticks": 2688,
+        "p50": 1.6642,
+        "p95": 2.6154,
+        "p99": 3.706,
+        "max": 97.2525,
+        "overBudget": 4
+      },
+      "handoff": {
+        "ticks": 240,
+        "p50": 0.5555,
+        "p95": 1.5414,
+        "p99": 8.1931,
+        "max": 10.6286,
+        "overBudget": 0
+      }
+    },
+    "recorderIncludingInstrumentation": {
+      "samples": 19326,
+      "capacity": 32768,
+      "basis": "recent rolling samples",
+      "p50": 0.9660000000003492,
+      "p95": 2.1705999999976484,
+      "p99": 3.1481000000021595,
+      "max": 98.04509999999937
+    }
+  },
+  {
+    "revision": "B",
+    "node": "v24.16.0",
+    "processor": "Intel(R) Core(TM) Ultra 9 285H",
+    "units": "ms per simulation tick, CPU only",
+    "rounds": 3,
+    "warmup": 1,
+    "stalls": [
+      {
+        "round": 0,
+        "terrain": "steps",
+        "i": 427,
+        "name": "rising",
+        "t": 13121.3071,
+        "elapsed": 20.98199999999997,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 0,
+        "terrain": "steps",
+        "i": 428,
+        "name": "rising",
+        "t": 13142.9009,
+        "elapsed": 22.306300000000192,
+        "threadMs": 16,
+        "overlappingGc": []
+      },
+      {
+        "round": 0,
+        "terrain": "steps",
+        "i": 429,
+        "name": "rising",
+        "t": 13165.3506,
+        "elapsed": 16.806000000000495,
+        "threadMs": 15,
+        "overlappingGc": [
+          [
+            13179.1242,
+            13181.771199835968
+          ]
+        ]
+      },
+      {
+        "round": 0,
+        "terrain": "steps",
+        "i": 430,
+        "name": "rising",
+        "t": 13182.2541,
+        "elapsed": 28.722999999999956,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 0,
+        "terrain": "steps",
+        "i": 431,
+        "name": "rising",
+        "t": 13211.1308,
+        "elapsed": 38.80749999999898,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 0,
+        "terrain": "steps",
+        "i": 440,
+        "name": "rising",
+        "t": 13308.687,
+        "elapsed": 49.48160000000098,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 1,
+        "terrain": "flat",
+        "i": 671,
+        "name": "rising",
+        "t": 20304.1677,
+        "elapsed": 18.062799999999697,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 1,
+        "terrain": "flat",
+        "i": 672,
+        "name": "rising",
+        "t": 20322.3787,
+        "elapsed": 110.7586999999985,
+        "threadMs": 0,
+        "overlappingGc": []
+      }
+    ],
+    "maxBodies": 15,
+    "maxJoints": 14,
+    "disposals": 24,
+    "residualBodies": 0,
+    "residualJoints": 0,
+    "cpu": {
+      "all": {
+        "ticks": 19326,
+        "p50": 0.9987,
+        "p95": 2.1903,
+        "p99": 3.0449,
+        "max": 110.7587,
+        "overBudget": 8
+      },
+      "idle": {
+        "ticks": 8364,
+        "p50": 0.7177,
+        "p95": 1.6108,
+        "p99": 2.3268,
+        "max": 4.9502,
+        "overBudget": 0
+      },
+      "walk": {
+        "ticks": 5643,
+        "p50": 0.8954,
+        "p95": 1.6872,
+        "p99": 2.5051,
+        "max": 4.8059,
+        "overBudget": 0
+      },
+      "balance": {
+        "ticks": 621,
+        "p50": 1.5709,
+        "p95": 2.5763,
+        "p99": 4.9025,
+        "max": 6.0734,
+        "overBudget": 0
+      },
+      "falling": {
+        "ticks": 1482,
+        "p50": 1.6802,
+        "p95": 2.608,
+        "p99": 3.3838,
+        "max": 10.6452,
+        "overBudget": 0
+      },
+      "resting": {
+        "ticks": 288,
+        "p50": 1.2363,
+        "p95": 2.0458,
+        "p99": 2.5891,
+        "max": 3.4216,
+        "overBudget": 0
+      },
+      "rising": {
+        "ticks": 2688,
+        "p50": 1.7382,
+        "p95": 2.7713,
+        "p99": 5.8284,
+        "max": 110.7587,
+        "overBudget": 8
+      },
+      "handoff": {
+        "ticks": 240,
+        "p50": 0.6049,
+        "p95": 2.3023,
+        "p99": 3.7347,
+        "max": 4.8627,
+        "overBudget": 0
+      }
+    },
+    "recorderIncludingInstrumentation": {
+      "samples": 19326,
+      "capacity": 32768,
+      "basis": "recent rolling samples",
+      "p50": 1.0200000000004366,
+      "p95": 2.219099999998434,
+      "p99": 3.1023999999997613,
+      "max": 110.81940000000031
+    }
+  },
+  {
+    "revision": "A",
+    "node": "v24.16.0",
+    "processor": "Intel(R) Core(TM) Ultra 9 285H",
+    "units": "ms per simulation tick, CPU only",
+    "rounds": 3,
+    "warmup": 1,
+    "stalls": [
+      {
+        "round": 0,
+        "terrain": "slope",
+        "i": 589,
+        "name": "rising",
+        "t": 18018.2161,
+        "elapsed": 48.131900000000314,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 0,
+        "terrain": "slope",
+        "i": 591,
+        "name": "rising",
+        "t": 18092.9423,
+        "elapsed": 23.79650000000038,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 0,
+        "terrain": "slope",
+        "i": 598,
+        "name": "rising",
+        "t": 18165.6589,
+        "elapsed": 17.69430000000284,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 1,
+        "terrain": "steps",
+        "i": 378,
+        "name": "walk",
+        "t": 20588.505,
+        "elapsed": 44.62459999999919,
+        "threadMs": 16,
+        "overlappingGc": []
+      },
+      {
+        "round": 1,
+        "terrain": "steps",
+        "i": 379,
+        "name": "walk",
+        "t": 20633.4428,
+        "elapsed": 25.522000000000844,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 1,
+        "terrain": "steps",
+        "i": 389,
+        "name": "idle",
+        "t": 20682.1716,
+        "elapsed": 17.199899999999616,
+        "threadMs": 0,
+        "overlappingGc": []
+      },
+      {
+        "round": 1,
+        "terrain": "steps",
+        "i": 394,
+        "name": "idle",
+        "t": 20743.4922,
+        "elapsed": 18.212400000000343,
+        "threadMs": 0,
+        "overlappingGc": []
+      }
+    ],
+    "maxBodies": 15,
+    "maxJoints": 14,
+    "disposals": 24,
+    "residualBodies": 0,
+    "residualJoints": 0,
+    "cpu": {
+      "all": {
+        "ticks": 19326,
+        "p50": 1.239,
+        "p95": 2.2969,
+        "p99": 3.2505,
+        "max": 48.1319,
+        "overBudget": 7
+      },
+      "idle": {
+        "ticks": 4032,
+        "p50": 1.024,
+        "p95": 1.9574,
+        "p99": 3.5706,
+        "max": 18.2124,
+        "overBudget": 2
+      },
+      "walk": {
+        "ticks": 5643,
+        "p50": 0.8927,
+        "p95": 1.6644,
+        "p99": 2.5813,
+        "max": 44.6246,
+        "overBudget": 2
+      },
+      "balance": {
+        "ticks": 585,
+        "p50": 1.5901,
+        "p95": 2.643,
+        "p99": 4.8999,
+        "max": 6.5825,
+        "overBudget": 0
+      },
+      "falling": {
+        "ticks": 2025,
+        "p50": 1.6255,
+        "p95": 2.5506,
+        "p99": 3.2347,
+        "max": 6.4557,
+        "overBudget": 0
+      },
+      "resting": {
+        "ticks": 2730,
+        "p50": 1.1711,
+        "p95": 2.0448,
+        "p99": 2.8273,
+        "max": 8.0086,
+        "overBudget": 0
+      },
+      "rising": {
+        "ticks": 4191,
+        "p50": 1.6309,
+        "p95": 2.6199,
+        "p99": 3.8608,
+        "max": 48.1319,
+        "overBudget": 3
+      },
+      "handoff": {
+        "ticks": 120,
+        "p50": 0.6635,
+        "p95": 1.3158,
+        "p99": 1.5906,
+        "max": 2.3115,
+        "overBudget": 0
+      }
+    },
+    "recorderIncludingInstrumentation": {
+      "samples": 19326,
+      "capacity": 32768,
+      "basis": "recent rolling samples",
+      "p50": 1.260099999999511,
+      "p95": 2.3395999999993364,
+      "p99": 3.2972000000008848,
+      "max": 48.83490000000165
+    }
+  }
+]

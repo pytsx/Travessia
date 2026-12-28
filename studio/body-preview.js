@@ -48,8 +48,8 @@ const support={x:0,y:.54,z:-.33}
 export const chair={id:'seat',x:0,z:-.42,bottom:0,top:.415,halfX:.34,halfZ:.17}
 export const plinths=[.33,1.28].map((z,i)=>({id:'stand-'+i,x:-.34,z,bottom:0,top:1.01,halfX:.115,halfZ:.135}))
 const grasp=p=>({x:p.x,y:p.y+.16,z:p.z})
-export function previewHost({recipe,walk,npc}) {
-  const ground=npc&&npcGround(npc.terrain)
+export function previewHost({recipe,walk,npc},{slopeDegrees}={}) {
+  const ground=npc&&npcGround(npc.terrain,slopeDegrees)
   const field=ground?.field??flat
   const clock=new TimedSequence({duration:recipe.duration,capacity:1})
   clock.enqueue(recipe)

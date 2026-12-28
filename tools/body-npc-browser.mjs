@@ -77,6 +77,8 @@ try{
   if(process.argv.includes('--live')){
     await page.selectOption('#npc-action','free')
     await page.selectOption('#npc-terrain','steps')
+    await page.selectOption('#npc-site','shoulder_r')
+    await page.fill('#npc-speed','0.75')
     await page.click('#body-screen canvas')
     await page.keyboard.down('w')
     await page.waitForFunction(()=>document.querySelector('#body-editor-phase').valueAsNumber>.025)
@@ -94,6 +96,8 @@ try{
     assert.equal(live.commands.at(-1).move,0)
     assert.equal(live.commands.at(-1).turn,0)
     assert.ok(live.commands.at(-1).force>=5)
+    assert.equal(live.commands[0].speed,.75)
+    assert.equal(live.commands.at(-1).site,'shoulder_r')
     await page.screenshot({path:dir+'/live.png'})
     await writeFile(dir+'/surpresa.json',JSON.stringify(live,null,2))
     const time=live.commands.at(-1).tick+15
@@ -113,8 +117,10 @@ try{
       else await page.keyboard.up(key)
     }
     await seek(page,484)
+    await page.selectOption('#npc-site','shoulder_l')
     await page.click('#npc-push')
     const scripted=await doc()
+    assert.equal(scripted.commands.at(-1).site,'shoulder_l')
     assert.deepEqual(scripted.commands.map(c=>c.tick),[15,140,172,262,304,450,484])
     await writeFile(dir+'/degraus.json',JSON.stringify(scripted,null,2))
     await page.fill('#body-editor-key','npc-degraus')

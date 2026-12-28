@@ -57,6 +57,8 @@ export function npcDocument(articulation,options={}){
 }
 
 export const commandLimit=192
+export const impactSites={pelvis:'Pelve',chest:'Tórax',shoulder_r:'Ombro direito',shoulder_l:'Ombro esquerdo'}
+export const walkSpeed=1.12
 
 // Only changes in held intent and discrete impulse edges are portable.
 // Timeline gestures keep their existing composition and priority rules.
@@ -70,7 +72,10 @@ function commandsFor(doc,duration){
   let previous=0
   for(const c of commands){
     const push=c&&Object.hasOwn(c,'force')
-    if(!c||Array.isArray(c)||Object.keys(c).length!==(push?5:3)||
+    if(!c||Array.isArray(c)||Object.keys(c).some(k=>!['tick','move','turn','force','angle','speed','site'].includes(k))||
+      Object.hasOwn(c,'angle')!==push||
+      (Object.hasOwn(c,'speed')&&(!Number.isFinite(c.speed)||c.speed<.55||c.speed>1.55))||
+      (Object.hasOwn(c,'site')&&(!push||typeof c.site!=='string'||!Object.hasOwn(impactSites,c.site)))||
       !Number.isInteger(c.tick)||c.tick<=previous||c.tick>=Math.round(duration*60)||
       ![c.move,c.turn].every(n=>Number.isInteger(n)&&Math.abs(n)<=1)||
       (push&&(!Number.isFinite(c.force)||c.force<=0||c.force>180||!Number.isFinite(c.angle)||Math.abs(c.angle)>180)))
@@ -109,8 +114,9 @@ export function compileNpc(doc){
 
 // All three consumers (renderer, character probes, rigid host) share this
 // geometry. The last tread is wide enough for a normal stopping stride.
-export function npcGround(terrain){
-  const grade=terrain==='slope'?Math.tan(Math.PI/18):0
+export function npcGround(terrain,slopeDegrees=10){
+  if(!Number.isFinite(slopeDegrees)||Math.abs(slopeDegrees)>=90)throw RangeError('Inclinação inválida')
+  const grade=terrain==='slope'?Math.tan(slopeDegrees*Math.PI/180):0
   const field={step:1,resolution:16,height:x=>x*grade}
   const solids=terrain==='steps'?
     [[.56,1.16,.1],[1.16,4.8,.2]].map(([a,b,top],i)=>({
@@ -121,7 +127,16 @@ export function npcGround(terrain){
 
 export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceOnly=false}){
   const {npc,articulation,walk,event,at,commands}=spec
-  const place=b=>person.position.set(b.x,sim.field.height(b.x,b.z)+b.y+b.support,b.z)
+  const place=(b,headingDelta)=>{
+    person.position.set(b.x,sim.field.height(b.x,b.z)+b.y+b.support,b.z)
+    // Adopt the solved heading before the handoff preserves the root.
+    // Otherwise a sideways landing can bind each foot to the opposite lane.
+    if(commands&&headingDelta!=null){
+      heading+=headingDelta
+      person.rotation.y+=headingDelta
+      b.yaw=Math.PI-person.rotation.y
+    }
+  }
   const contacts=createArticulatedContacts({rig,mesh})
   const profile=protectiveBody(articulation)
   profile.recovery.contactTransfer=true
@@ -152,7 +167,7 @@ export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceO
   // Lateral centre of the weighted shoe, in the sole's own frame.
   // Existing documents measured only the sagittal centre.
   const {position,skinWeight,skinIndex}=mesh.geometry.attributes
-  const v=new Vector3()
+  const v=new Vector3(),rims=new Map()
   for(const pad of profile.supports){
     const foot=pad.bones[2],tip=foot.replace('foot','ball')
     const lateral=new Vector3().fromArray(pad.normal).cross(new Vector3()
@@ -160,7 +175,8 @@ export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceO
     const pivot=new Vector3().fromArray(pad.point)
     const normal=new Vector3().fromArray(pad.normal)
     const along=lateral.clone().cross(normal)
-    const arc=Array(13).fill(0)
+    const rim=[]
+    const arc=Array(13).fill(0),heel=Array(5).fill(0)
     let lo=Infinity,hi=-Infinity
     for(let i=0;i<skinWeight.array.length;i++){
       if(skinWeight.array[i]<.6)continue
@@ -171,15 +187,37 @@ export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceO
       // lowest point for 0..0.6 rad in 0.05 rad increments once per rig.
       if(commands){
         const h=v.dot(normal),z=v.dot(along)
+        if(h<=pad.radius)rim.push(Math.floor(i/4))
         for(let k=1;k<arc.length;k++)arc[k]=Math.max(arc[k],z-h/Math.tan(.05*k))
+        for(let k=1;k<heel.length;k++)heel[k]=Math.max(heel[k],-z-h/Math.tan(.05*k))
       }
       lo=Math.min(lo,x)
       hi=Math.max(hi,x)
     }
-    if(commands)pad.rocker=arc
+    if(commands){
+      pad.rocker=arc
+      pad.heel=heel
+      rims.set(foot,rim)
+    }
     if(lo<hi)pad.point=pivot.addScaledVector(lateral,(hi+lo)/2).toArray()
   }
-  const model=createIntentBody({id:1,rig,recipe:profile,planSteps:true,walkingResponse:!!commands,character:sim.character,physics:sim.physics,
+  // The posterior rim contains mixed shank/foot weights. The lowest
+  // material vertex can move even with an exactly stationary ankle.
+  if(commands)contacts.soleVertex=(id,normal,out,index)=>{
+    // Refresh the skinned mesh's bind inverse in the same host frame.
+    // Updating bones alone leaves the previous KCC displacement in it.
+    mesh.updateMatrixWorld(true)
+    const read=i=>mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld)
+    if(index!=null){out.copy(read(index));return index}
+    let low=Infinity
+    for(const i of rims.get(id)){
+      const y=read(i).dot(normal)
+      if(y<low){low=y;index=i;out.copy(v)}
+    }
+    return index
+  }
+  const model=createIntentBody({id:1,rig,recipe:profile,planSteps:true,walkingResponse:!!commands,loadGait:!!commands,
+    freeHands:!!commands&&spec.recipe.steps.every(s=>s.action==='rest'),character:sim.character,physics:sim.physics,
     body:sim.body,place,contacts})
   const toes=articulation.supports.map(({bones})=>{
     const foot=rig.bones[bones[2]],toe=rig.bones[foot.name.replace('foot','ball')]
@@ -188,13 +226,13 @@ export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceO
     return {toe,q:new Quaternion().setFromRotationMatrix(local.extractRotation(local))}
   })
   const loads={}
-  let stance=0,returned=0,move=0,turn=0,heading=0,rate=0,index=0
+  let pace=walkSpeed,stance=0,returned=0,move=0,turn=0,heading=0,rate=0,index=0
   function apply(body,t,resolve,dt){
     let x=0,z=walk.find(([a,b])=>t>=a&&t<b)?.[2]??0
     let impact=t>=at?event:undefined
     if(commands){
       const c=commands[index],edge=c?.tick===sim.ticks
-      if(edge){move=c.move;turn=c.turn;index++}
+      if(edge){move=c.move;turn=c.turn;pace=c.speed??pace;index++}
       if(!model.dynamic&&model.frame?.mode!=='handoff'){
         // Only steer the host while it owns the actor. Releasing the
         // direction keys decelerates through the same KCC intent path.
@@ -203,7 +241,7 @@ export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceO
         person.rotation.y=heading
         body.yaw=Math.PI-heading
         // Limit arc speed so the outside foot can complete its swing.
-        const speed=(move>0?1.12:move*.75)/(1+.28*Math.abs(rate))
+        const speed=(move>0?pace:move*.75*pace/walkSpeed)/(1+.28*Math.abs(rate))
         // Leave braking and impact space inside the preview heightfield.
         const bounded=(v,p)=>v*p>0?Math.sign(v)*Math.min(Math.abs(v),Math.sqrt(6.8*Math.max(0,5.5-Math.abs(p)))):v
         x=bounded(speed*Math.sin(heading),body.x)
@@ -211,7 +249,10 @@ export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceO
       }else rate=0
       if(edge&&c.force){
         const a=heading+c.angle*Math.PI/180
-        impact={serial:c.tick,segment:articulation.segments[0].id,
+        const torso=profile.protection.counterpart
+        const anchor=c.site==='chest'?torso:c.site?.startsWith('shoulder_')?
+          profile.segments.find(s=>s.from==='upperarm_'+c.site.at(-1)).id:undefined
+        impact={serial:c.tick,segment:anchor?torso:articulation.segments[0].id,anchor,
           impulse:{x:Math.sin(a)*c.force,y:0,z:Math.cos(a)*c.force}}
       }
     }
@@ -220,6 +261,10 @@ export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceO
       if(returned!==model.state.returns){
         returned=model.state.returns
         resetMotion?.(t)
+      }
+      if(commands){
+        body.plannedSupport=!model.dynamic&&!referenceOnly&&!!(move||turn||model.frame?.plantPhase!=null)
+        body.plantPhase=model.frame?.plantPhase
       }
       sample(body,t,resolve,dt)
       // The new support owner rolls the whole sole. Suppress the
