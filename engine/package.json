@@ -13,6 +13,7 @@
     "./assets": "./src/assets.js",
     "./architecture": "./src/architecture.js",
     "./facial": "./src/facial.js",
+    "./local-lights": "./src/local-lights.js",
     "./graphics": "./src/graphics.js",
     "./vfx": "./src/vfx.js",
     "./terrain-textures": "./src/terrain-textures.js",
