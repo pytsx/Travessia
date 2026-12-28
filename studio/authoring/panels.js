@@ -229,6 +229,12 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
   options(operator,[['add','Somar'],['multiply','Multiplicar']])
   const stack=field(attr,'stack','Repetição','select')
   options(stack,[['renew','Renovar'],['replace','Substituir']])
+  const targetCharge=field(attr,'target-charge','Consumir recurso do objeto ao aceitar ferramenta','checkbox',false)
+  const targetInitial=field(attr,'target-initial','Saldo inicial do objeto')
+  const targetCost=field(attr,'target-cost','Consumo por contato aceito')
+  function syncTargetCharge(){targetInitial.disabled=targetCost.disabled=!targetCharge.checked}
+  targetCharge.onchange=syncTargetCharge
+  element('small',attr,'Opcional: o alvo dinâmico possui saldo independente do jogador, na mesma unidade. F só aplica o impulso se houver saldo e o contato físico for aceito.')
   element('small',action,'Segure Q até a saída para lançar. Solte antes para cancelar. F usa a ferramenta em um corpo próximo e apoiado. O impulso aceito ativa o modificador.')
   const buttons=row(action)
   button(buttons,'apply','Aplicar ação',safe(()=>{
@@ -240,6 +246,9 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
     s.id=power.value;s.base=controls.speed.valueAsNumber
     m.stack=stack.value;m.duration=controls.duration.valueAsNumber;m.delay=controls.delay.valueAsNumber
     m.modifier={op:operator.value,value:controls.value.valueAsNumber,attribute:s.id}
+    if(targetCharge.checked){p.version=2;p.toolCharge={initial:targetInitial.valueAsNumber,cost:targetCost.valueAsNumber}}
+    else {p.version=1;delete p.toolCharge}
+
     commit(d=>{(d.studioRecipes??=emptyLibrary()).performance=p})
     status('Ação vinculada ao jogador.')
   }))
@@ -326,6 +335,11 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
     if(changed){
       const [r,s]=p.attributes.attributes,[m]=p.attributes.effects
       resource.value=r.id;power.value=s.id;operator.value=m.modifier.op;stack.value=m.stack
+      targetCharge.checked=p.version===2
+      targetInitial.value=p.toolCharge?.initial??r.current
+      targetCost.value=p.toolCharge?.cost??p.cost
+      syncTargetCharge()
+
       const values={...p,initial:r.current,max:r.max,speed:s.base,value:m.modifier.value,duration:m.duration,delay:m.delay}
       for(const [key,input] of Object.entries(controls))input.value=values[key]
       previous=JSON.stringify(p)
