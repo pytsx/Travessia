@@ -1,3 +1,4 @@
+import {createStudioPlayerViewBinding} from './player-scene-binding.js'
 import {bodyClips,createBodyActions} from '@travessia/engine/body-actions'
 import {mountConstruction} from './authoring/construction.js'
 import {compileLibrary} from './authoring/library.js'
@@ -42,13 +43,6 @@ const geometries = {
   ball: new T.SphereGeometry(0.5, 24, 16),
   target: new T.CylinderGeometry(0.5, 0.5, 1, 24),
   platform: new T.BoxGeometry(2, 0.18, 2),
-}
-
-function insideSupport(o, x, z) {
-  const dx = x - o.x, dz = z - o.z
-  if (!o.halfX) return Math.hypot(dx, dz) < o.r
-  const c = Math.cos(o.yaw || 0), s = Math.sin(o.yaw || 0)
-  return Math.abs(dx*c - dz*s) <= o.halfX && Math.abs(dx*s + dz*c) <= o.halfZ
 }
 
 export { loadModel } from '@travessia/engine/assets'
@@ -502,26 +496,15 @@ export function viewport(canvas, assets, onTransform = {}) {
       dressed(rig, owned, true, source)
       rig.face({ owned })
       if(outdoor)root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}})
-      const floor = (x, z) => {
-        let y = field.height(x, z)
-        for (const o of player.supports)
-          if (
-            o.walkable &&
-            o.top <= player.root.position.y + 0.025 &&
-            insideSupport(o, x, z)
-          )
-            y = Math.max(y, o.top)
-        return y
-      }
+      const sceneBinding=createStudioPlayerViewBinding(field,root)
       player = {
         root,
         poseRig:rig,
-        supports: [],
+        sceneBinding,
         eyeHeight: source.eyes[0][1],
         owned,
-        field,
         showArms: rig.perspective(),
-        animation: rig.motion({ floor }),
+        animation: rig.motion({floor:sceneBinding.floor}),
         third: follow.initialThird,
         follow,
         lastTime: 0, boundaryRevision:0,
@@ -733,18 +716,19 @@ export function viewport(canvas, assets, onTransform = {}) {
     draw(sim, time, body, impact, hardware, support,boundary) {
       if (player && body) {
         if(boundary&&boundary.revision!==player.boundaryRevision){player.boundaryRevision=boundary.revision;player.follow.reset();display.post?.reset();display.opticalTargetResolver?.reset()}
-        const { root, showArms, animation, field, third } = player
+        const {root,showArms,animation,sceneBinding,third}=player
+        const {field}=sceneBinding
         const ground = field.height(body.x, body.z)
         root.position.set(body.x, ground + body.y, body.z)
         const dt = Math.max(0, time - player.lastTime)
-        player.supports = sim.colliders()
+        sceneBinding.supports = sim.colliders()
         labMaterial.uniforms.contact.value.set(body.x, body.z, 0.65 / (1 + Math.max(0, body.y) * 3))
         body.facing = body.yaw
         root.rotation.y = Math.PI - body.facing
         playerEye.set(body.x, ground + body.y + player.eyeHeight, body.z)
         const external = player.follow.update(dt, {
           body, eye: playerEye.y, third, impact, support,
-          obstacles: player.supports, height: field.height,
+          obstacles: sceneBinding.supports, height: field.height,
         },hardware)
         projectReticle(player.follow.presentationAim)
         if(typeof __TEST__!=='undefined'&&__TEST__){
