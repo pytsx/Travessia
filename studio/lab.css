@@ -293,3 +293,32 @@ body {
 #lab-authored-session-menu button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
 #lab-authored-session-menu button.primary{background:#eed196;color:#182028;font-weight:650;border-color:#eed196}
 #lab-authored-session-menu output{min-height:1.4em;margin-top:12px;color:#eed196;overflow-wrap:anywhere}
+
+/* Publication display policy, set only by a validated opt-in standalone
+   document. Existing diagnostics remain available to editor/native tests.
+   Gameplay information and errors are never hidden by the clean policy. */
+#lab-panel[data-publication-controls="hide"] #lab-controls{
+  display:none !important
+}
+#lab-panel[data-publication-mode="clean"] #lab-player-position,
+#lab-panel[data-publication-mode="clean"] #lab-player-motion,
+#lab-panel[data-publication-mode="clean"] #lab-performance,
+#lab-panel[data-publication-mode="clean"] #lab-player-transition,
+#lab-panel[data-publication-mode="clean"] #lab-player-navigation,
+#lab-panel[data-publication-mode="clean"] #lab-audio-runtime,
+#lab-panel[data-publication-mode="clean"] #lab-status:not([data-error]){
+  display:none !important
+}
+#lab-panel[data-publication-mode="clean"] .studio-bottom{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;
+  left:50%;right:auto;transform:translateX(-50%);width:max-content;
+  max-width:calc(100% - 28px);box-sizing:border-box;padding:9px 14px;
+  border-radius:12px;background:#141d24dd
+}
+#lab-panel[data-publication-mode="clean"] #lab-status[data-error]{min-height:0}
+#lab-panel[data-publication-mode="clean"] #lab-player-interaction{font-size:13px}
+#lab-panel[data-publication-mode="clean"] #lab-operations-trace-mount{display:flex;gap:8px;align-items:center}
+#lab-panel[data-publication-mode="clean"] #lab-controls{font-size:11px}
+#lab-panel[data-publication-mode="clean"]:has(#lab-authored-session-menu:not([hidden])) .studio-bottom:not(:has(#lab-status[data-error])){
+  display:none
+}

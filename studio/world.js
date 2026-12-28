@@ -9,6 +9,7 @@ import {validatePlayerSpawn} from './player-spawn.js'
 import {validatePlayProfile} from './play-profile.js'
 import {validateStudioHud} from './hud-profile.js'
 import {validateStudioSessionMenu} from './session-menu-profile.js'
+import {validateStudioPublicationProfile} from './publication-profile.js'
 import {studioAudioBindings,validateStudioAudioBindings} from './audio-panel.js'
 import {validateStudioOperations} from './operations-authoring.js'
 import { validateNavigationProbe } from './navigation.js'
@@ -100,6 +101,7 @@ export function validate(doc) {
   validatePlayProfile(doc?.playProfile)
   validateStudioHud(doc?.hud)
   validateStudioSessionMenu(doc?.sessionMenu)
+  validateStudioPublicationProfile(doc?.publicationProfile)
   validateEnvironment(doc?.environment)
   if(doc?.boundaryTopology!==undefined)validateStudioBoundaryTopology(doc.boundaryTopology,{extent:worldExtent(doc),sector:isSectorWorld(doc),outdoor:environmentValues(doc).mode==='outdoor',radius:studioSpec.character.radius})
   if(doc?.worldSize!==undefined&&![64,256].includes(doc.worldSize))throw Error('Dimensão de mundo inválida.')

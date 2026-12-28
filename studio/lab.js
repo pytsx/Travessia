@@ -12,6 +12,8 @@ import {terrainEntityLimit,terrainDocumentBounds} from './terrain-profile.js'
 import {mountPlayerSpawnPanel} from './player-spawn-panel.js'
 import {mountPlayProfilePanel} from './play-profile-panel.js'
 import {mountStudioSessionMenuPanel} from './session-menu-panel.js'
+import {mountStudioPublicationPanel} from './publication-panel.js'
+import {studioPublicationPresentation} from './publication-profile.js'
 import {publishedSessionMenu} from './session-menu-runtime.js'
 import {mountStudioHudPanel} from './hud-panel.js'
 import {studioHudRuntime} from './hud-runtime.js'
@@ -109,8 +111,9 @@ export async function laboratory(published) {
   })
   const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
   const authoredHud=studioHudRuntime($('authored-hud'))
-  let authoredSessionMenu=null,publishedStarted=false
+  let authoredSessionMenu=null,publishedStarted=false,publicationPolicy
   const sessionMenuPanel=published==null?mountStudioSessionMenuPanel($('session-menu-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed}):null
+  const publicationPanel=published==null?mountStudioPublicationPanel($('publication-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed}):null
   const hudPanel=mountStudioHudPanel($('hud-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
   const terrainPanel=mountTerrainProfilePanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),legacyProfile:legacyTerrainProfile,canEdit:editAllowed,canDiagnose:editAllowed})
   const riverPanel=mountRiverCrossingPanel($('river-crossing-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
@@ -169,7 +172,7 @@ export async function laboratory(published) {
   }
   function updateOperations(operations){
     if(!operations){clearOperations();return}
-    operationsTrace.update(operations.authoring,operations.state,operations.accepted)
+    operationsTrace.update(operations.authoring,operations.state,operations.accepted,{diagnostics:publicationPolicy?.allows('diagnostics')!==false})
     const marker=operations.state.marker,id=marker?.id??null
     if(id!==operationMarkerId){
       if(marker)view.previewAreaMarker({x:marker.x,z:marker.z,radius:marker.radius,color:0x59cdd0},1)
@@ -320,7 +323,7 @@ export async function laboratory(published) {
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
-    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();boundaryPanel.sync();spawnPanel.sync();hudPanel.sync();sessionMenuPanel?.sync();publishWorkspace()
+    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();boundaryPanel.sync();spawnPanel.sync();hudPanel.sync();sessionMenuPanel?.sync();publicationPanel?.sync();publishWorkspace()
   }
   // Every async operation enters the same edit interlock before its first
   // await. Cancel a live preview, hide the gizmo and restore it only when the
@@ -587,19 +590,22 @@ export async function laboratory(published) {
       // Diagnostics are measured native capsule state, not desired velocity.
       Object.assign(output.dataset,{mode,speed:String(body.moving),tick:String(Math.round(time/dt)),x:String(body.x),z:String(body.z),grounded:String(!!body.grounded),groundHeight:String(field.height(body.x,body.z)),feetHeight:String(field.height(body.x,body.z)+body.y),dashCount:String(dashCount),dashX:String(lastDash?.x??0),dashZ:String(lastDash?.z??0),dashSteps:String(lastDash?.steps??0)})
       const interaction=player.interaction, hint=$('player-interaction')
+      // Clean publication retains native interaction intent/acceptance; only
+      // the raw internal entity ID is omitted from player-facing text.
+      const diagnosticIds=publicationPolicy?.allows('diagnostics')!==false
       authoredHud.update({body,operations:interaction?.operations})
       if(interaction.operations){
         const action=interaction.active?.actionId??interaction.targetAction
         const name=operationActionLabels[action]??'Interagir'
         hint.value=interaction.active
-          ? (interaction.active.committed?'Ação aceita':'Executando')+' · '+name+' · #'+interaction.active.entityId
-          : interaction.target!=null?'E · '+name+' · #'+interaction.target:'Nenhuma interação ao alcance'
+          ? (interaction.active.committed?'Ação aceita':'Executando')+' · '+name+(diagnosticIds?' · #'+interaction.active.entityId:'')
+          : interaction.target!=null?'E · '+name+(diagnosticIds?' · #'+interaction.target:''):'Nenhuma interação ao alcance'
         updateOperations(interaction.operations)
         hint.dataset.checkpoints=interaction.operations.switches.join(',')
       }else{
         hint.value=interaction.active
-          ? (interaction.active.committed ? 'Objeto empurrado' : 'Empurrando')+' · #'+interaction.active.targetId
-          : interaction.target!=null ? 'E · Empurrar objeto #'+interaction.target : 'Nenhuma interação ao alcance'
+          ? (interaction.active.committed ? 'Objeto empurrado' : 'Empurrando')+(diagnosticIds?' · #'+interaction.active.targetId:'')
+          : interaction.target!=null ? 'E · Empurrar objeto'+(diagnosticIds?' #'+interaction.target:'') : 'Nenhuma interação ao alcance'
         delete hint.dataset.checkpoints
       }
       // Native diagnostics report the actual body position, never intended motion.
@@ -924,6 +930,7 @@ export async function laboratory(published) {
       delete draft.operations
       delete draft.hud
       delete draft.sessionMenu
+      delete draft.publicationProfile
       delete draft.studioRecipes
       delete draft.building
       delete draft.prefabs
@@ -1060,8 +1067,18 @@ export async function laboratory(published) {
   window.addEventListener('keyup',event=>{if(event.code==='KeyQ')actions?.release()})
   if (published != null) {
     await loadWorld(published)
+    publicationPolicy=studioPublicationPresentation(doc.publicationProfile)
+    if(publicationPolicy){
+      // Titles are assigned as literal text, never markup. The published
+      // browser tab/header and menu headline may be independently authored.
+      const title=publicationPolicy.profile.title
+      document.title=title
+      document.querySelector('#studio-bar strong').textContent=title
+      $('panel').dataset.publicationMode=publicationPolicy.profile.mode
+      $('panel').dataset.publicationControls=publicationPolicy.allows('controls')?'show':'hide'
+    }
     if(doc.sessionMenu){
-      document.title=doc.sessionMenu.title
+      if(!publicationPolicy)document.title=doc.sessionMenu.title
       authoredSessionMenu=publishedSessionMenu($('authored-session-menu'),{profile:doc.sessionMenu,start:async()=>{
         canvas.inert=false
         $('status').closest('.studio-bottom').inert=false
