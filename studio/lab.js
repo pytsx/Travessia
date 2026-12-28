@@ -14,7 +14,13 @@ import {mountBoundaryPanel} from './boundary-panel.js'
 import {mountTerrainProfilePanel} from './terrain-profile-panel.js'
 import {terrainEntityLimit,terrainDocumentBounds} from './terrain-profile.js'
 import {mountPlayerSpawnPanel} from './player-spawn-panel.js'
+import {mountLocalLightPanel} from './local-light-panel.js'
+import {mountRigidPropertyPanel} from './rigid-properties-panel.js'
 import {mountPlayProfilePanel} from './play-profile-panel.js'
+import {mountStudioSessionMenuPanel} from './session-menu-panel.js'
+import {mountStudioPublicationPanel} from './publication-panel.js'
+import {studioPublicationPresentation} from './publication-profile.js'
+import {publishedSessionMenu} from './session-menu-runtime.js'
 import {mountStudioHudPanel} from './hud-panel.js'
 import {studioHudRuntime} from './hud-runtime.js'
 import {mountStudioAudioPanel} from './audio-panel-ui.js'
@@ -22,6 +28,8 @@ import {studioAudioBindings} from './audio-panel.js'
 import {studioAudioHost} from './audio-host.js'
 import {mountOperationsPanel,mountOperationsTrace} from './operations-panel.js'
 import {operationActionLabels} from './operations-authoring.js'
+import {createOperationAssetResolver,requireOperationModelBindings} from './operation-model-capabilities.js'
+import {dispose as disposeScene} from '@travessia/engine/graphics'
 import { mountNavigationPanel } from './navigation-panel-ui.js'
 import { actorOutfit, studioActorOutfits } from './wardrobe-catalog.js'
 import { environmentValues } from './environment.js'
@@ -63,6 +71,7 @@ export async function laboratory(published) {
   template.inert = template.hidden = false
   await prepareCharacters()
   const assets = new Map()
+  const operationAssets=createOperationAssetResolver(id=>assets.get(id))
   const canvas = $('canvas')
   const view = viewport(canvas, assets, {
     editor: published == null,
@@ -104,13 +113,19 @@ export async function laboratory(published) {
     fire: () => safely(fire),
     leave: leavePlayer,
     camera: () => view.turnCamera(),
+    operationPresentation: receipt => view.operationCue(receipt),
   })
   const playProfilePanel=mountPlayProfilePanel($('play-profile-mount'),{
     document:()=>edits.document,edit:fn=>change(fn),hardware:()=>player.hardware,
     canEdit:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
   })
   const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
+  const rigidPropertyPanel=mountRigidPropertyPanel($('rigid-properties-mount'),{document:()=>edits.document,selection:()=>selected,edit:fn=>change(fn),canEdit:editAllowed})
+  const localLightPanel=mountLocalLightPanel($('local-lights-mount'),{document:()=>edits.document,extent:()=>worldExtent(edits.document),edit:fn=>change(fn),canEdit:editAllowed})
   const authoredHud=studioHudRuntime($('authored-hud'))
+  let authoredSessionMenu=null,publishedStarted=false,publicationPolicy
+  const sessionMenuPanel=published==null?mountStudioSessionMenuPanel($('session-menu-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed}):null
+  const publicationPanel=published==null?mountStudioPublicationPanel($('publication-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed}):null
   const hudPanel=mountStudioHudPanel($('hud-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
   const terrainPanel=mountTerrainProfilePanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),legacyProfile:legacyTerrainProfile,canEdit:editAllowed,canDiagnose:editAllowed})
   const riverPanel=mountRiverCrossingPanel($('river-crossing-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
@@ -170,7 +185,7 @@ export async function laboratory(published) {
     }catch(error){status(error.message,true)}
     audioStatus()
   }
-  const operationsPanel=mountOperationsPanel({mount:$('operations-mount'),readDocument:()=>edits.document,
+  const operationsPanel=mountOperationsPanel({mount:$('operations-mount'),readDocument:()=>edits.document,resolveAsset:operationAssets,
     commit:recipe=>{
       if(!active||busy||posePreview.blocked||player.body||transforming||pending)throw Error('Conclua a edição ou prévia atual.')
       change(world=>{if(recipe===undefined)delete world.operations;else world.operations=recipe})
@@ -184,7 +199,7 @@ export async function laboratory(published) {
   }
   function updateOperations(operations){
     if(!operations){clearOperations();return}
-    operationsTrace.update(operations.authoring,operations.state,operations.accepted)
+    operationsTrace.update(operations.authoring,operations.state,operations.accepted,{diagnostics:publicationPolicy?.allows('diagnostics')!==false})
     const marker=operations.state.marker,id=marker?.id??null
     if(id!==operationMarkerId){
       if(marker)view.previewAreaMarker({x:marker.x,z:marker.z,radius:marker.radius,color:0x59cdd0},1)
@@ -236,6 +251,15 @@ export async function laboratory(published) {
     $('controls').textContent = editControls
     syncTransform()
     status('Modo de edição.')
+    if(authoredSessionMenu&&publishedStarted&&!authoredSessionMenu.visible)showPublishedMenu(true)
+  }
+  function showPublishedMenu(replay){
+    // Published authored menus are not an editing surface. Keep the
+    // ordinary native editor and its keyboard commands inaccessible.
+    $('tools').hidden=$('command').hidden=$('menu').hidden=$('controls').hidden=true
+    canvas.inert=true
+    $('status').closest('.studio-bottom').inert=true
+    authoredSessionMenu.show(replay)
   }
   const editControls = $('controls').textContent
   $('exit-player').onclick = leavePlayer
@@ -245,6 +269,7 @@ export async function laboratory(published) {
     try {
       await Promise.all([view.prepareActor(), player.prepare()])
       if (!active) return
+      requireOperationModelBindings(doc,operationAssets)
       if(doc.riverCrossing&&!view.riverActive)throw Error('Travessia física e visual indisponível.')
       pending = undefined
       const profileId=doc.movementProfile??defaultMovementProfile
@@ -326,7 +351,7 @@ export async function laboratory(published) {
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
-    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();boundaryPanel.sync();segmentPanel.sync();collectionPanel.sync();spawnPanel.sync();hudPanel.sync();publishWorkspace()
+    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();boundaryPanel.sync();segmentPanel.sync();collectionPanel.sync();spawnPanel.sync();hudPanel.sync();rigidPropertyPanel.sync();sessionMenuPanel?.sync();publicationPanel?.sync();localLightPanel.sync();publishWorkspace()
   }
   // Every async operation enters the same edit interlock before its first
   // await. Cancel a live preview, hide the gizmo and restore it only when the
@@ -466,6 +491,7 @@ export async function laboratory(published) {
     if (transforming) throw Error('Conclua ou cancele a transformação primeiro.')
     edits.edit(draft=>{
       fn(draft)
+      requireOperationModelBindings(draft,operationAssets)
       if(draft.studioRecipes&&draft.entities.some(e=>e.kind==='glb')){
         validate(draft)
         checkModels(draft,id=>assets.get(id)?.model)
@@ -593,19 +619,22 @@ export async function laboratory(published) {
       // Diagnostics are measured native capsule state, not desired velocity.
       Object.assign(output.dataset,{mode,speed:String(body.moving),tick:String(Math.round(time/dt)),x:String(body.x),z:String(body.z),grounded:String(!!body.grounded),groundHeight:String(field.height(body.x,body.z)),feetHeight:String(field.height(body.x,body.z)+body.y),dashCount:String(dashCount),dashX:String(lastDash?.x??0),dashZ:String(lastDash?.z??0),dashSteps:String(lastDash?.steps??0)})
       const interaction=player.interaction, hint=$('player-interaction')
+      // Clean publication retains native interaction intent/acceptance; only
+      // the raw internal entity ID is omitted from player-facing text.
+      const diagnosticIds=publicationPolicy?.allows('diagnostics')!==false
       authoredHud.update({body,operations:interaction?.operations})
       if(interaction.operations){
         const action=interaction.active?.actionId??interaction.targetAction
         const name=operationActionLabels[action]??'Interagir'
         hint.value=interaction.active
-          ? (interaction.active.committed?'Ação aceita':'Executando')+' · '+name+' · #'+interaction.active.entityId
-          : interaction.target!=null?'E · '+name+' · #'+interaction.target:'Nenhuma interação ao alcance'
+          ? (interaction.active.committed?'Ação aceita':'Executando')+' · '+name+(diagnosticIds?' · #'+interaction.active.entityId:'')
+          : interaction.target!=null?'E · '+name+(diagnosticIds?' · #'+interaction.target:''):'Nenhuma interação ao alcance'
         updateOperations(interaction.operations)
         hint.dataset.checkpoints=interaction.operations.switches.join(',')
       }else{
         hint.value=interaction.active
-          ? (interaction.active.committed ? 'Objeto empurrado' : 'Empurrando')+' · #'+interaction.active.targetId
-          : interaction.target!=null ? 'E · Empurrar objeto #'+interaction.target : 'Nenhuma interação ao alcance'
+          ? (interaction.active.committed ? 'Objeto empurrado' : 'Empurrando')+(diagnosticIds?' · #'+interaction.active.targetId:'')
+          : interaction.target!=null ? 'E · Empurrar objeto'+(diagnosticIds?' #'+interaction.target:'') : 'Nenhuma interação ao alcance'
         delete hint.dataset.checkpoints
       }
       // Native diagnostics report the actual body position, never intended motion.
@@ -805,6 +834,7 @@ export async function laboratory(published) {
   }
   $('menu').onclick = toggleMenu
   window.addEventListener('keydown', (event) => {
+    if(authoredSessionMenu?.visible)return
     if(active&&posePreview.blocked){previewHeld.hold(event.code);if(event.code==='Escape')endPosePreview(true);event.preventDefault();return}
     if(active&&previewHeld.held(event.code)){event.preventDefault();return}
     if (
@@ -866,6 +896,7 @@ export async function laboratory(published) {
     }
   }
   function serializeWorld() {
+    requireOperationModelBindings(doc,operationAssets)
     const used = new Set(doc.entities.filter(e => e.kind === 'glb').map(e => e.asset))
     return JSON.stringify({
       ...validate(doc),
@@ -893,7 +924,9 @@ export async function laboratory(published) {
   $('save').onclick=saveWorld
   $('publish').onclick=publishWorld
   async function loadWorld(text) {
-    const incoming = new Map()
+    const incoming = new Map(),startAssetId=assetId
+    let admitted=false
+    try {
     const { models, ...world } = JSON.parse(text)
     validate(world)
     if(['forest','rocky'].includes(environmentValues(world).surface))await view.prepareTerrain()
@@ -910,10 +943,14 @@ export async function laboratory(published) {
       incoming.set(e.asset, { id: 'glb-' + ++assetId, model: await loadModel(bytes.buffer), bytes })
     }
     checkModels(world,id=>incoming.get(id)?.model)
+    requireOperationModelBindings(world,createOperationAssetResolver(id=>incoming.get(id)))
+    const remappedAssets=new Map([...incoming.values()].map(entry=>[entry.id,entry]))
+    const remappedOperations=createOperationAssetResolver(id=>remappedAssets.get(id))
     if (world.entities.some((e) => e.kind === 'actor')) await view.prepareActor()
     if (world.entities.some(e=>e.kind==='vegetation'))await view.prepareVegetation()
     edits.edit((draft) => {
       for (const e of world.entities) if (e.kind === 'glb') e.asset = incoming.get(e.asset).id
+      requireOperationModelBindings(world,remappedOperations)
       delete draft.model
       delete draft.movementProfile
       delete draft.playProfile
@@ -929,6 +966,9 @@ export async function laboratory(published) {
       delete draft.audio
       delete draft.operations
       delete draft.hud
+      delete draft.sessionMenu
+      delete draft.localLights
+      delete draft.publicationProfile
       delete draft.studioRecipes
       delete draft.building
       delete draft.prefabs
@@ -937,9 +977,17 @@ export async function laboratory(published) {
     })
     for (const asset of incoming.values()) assets.set(asset.id, asset)
     assetBytes = total
+    admitted=true
     revision++
     pending = selected = undefined
     refresh()
+    } catch(error) {
+      if(!admitted){
+        // These decoded resources never reached the live registry/history.
+        try{for(const entry of incoming.values())disposeScene(entry.model)}finally{assetId=startAssetId}
+      }
+      throw error
+    }
   }
   async function importWorld(file) {
     if (!file || busy) return
@@ -1063,8 +1111,41 @@ export async function laboratory(published) {
     }
   })
   window.addEventListener('keyup',event=>{if(event.code==='KeyQ')actions?.release()})
-  if (published != null) await loadWorld(published)
-  else {
+  if (published != null) {
+    await loadWorld(published)
+    publicationPolicy=studioPublicationPresentation(doc.publicationProfile)
+    if(publicationPolicy){
+      // Titles are assigned as literal text, never markup. The published
+      // browser tab/header and menu headline may be independently authored.
+      const title=publicationPolicy.profile.title
+      document.title=title
+      document.querySelector('#studio-bar strong').textContent=title
+      $('panel').dataset.publicationMode=publicationPolicy.profile.mode
+      $('panel').dataset.publicationControls=publicationPolicy.allows('controls')?'show':'hide'
+    }
+    if(doc.sessionMenu){
+      if(!publicationPolicy)document.title=doc.sessionMenu.title
+      authoredSessionMenu=publishedSessionMenu($('authored-session-menu'),{profile:doc.sessionMenu,start:async()=>{
+        canvas.inert=false
+        $('status').closest('.studio-bottom').inert=false
+        try{
+          // A replay resets the real scenario; no retained-state resume is
+          // claimed when the native player has been torn down.
+          if(publishedStarted)refresh()
+          await enterPlayer()
+          if(!player.body||!running)throw Error($('status').value||$('status').textContent||'Falha ao iniciar o mundo.')
+          publishedStarted=true
+          $('controls').hidden=false
+          return true
+        }catch(error){
+          canvas.inert=true
+          $('status').closest('.studio-bottom').inert=true
+          $('tools').hidden=$('command').hidden=$('menu').hidden=$('controls').hidden=true
+          throw error
+        }
+      }})
+    }
+  } else {
     refresh()
     status('Plano de 64 × 64 m. Escolha um asset no mod menu para começar.')
   }
@@ -1139,7 +1220,7 @@ export async function laboratory(published) {
     Object.defineProperty($('panel'),'workspacePort',{value:port})
     $('panel').dispatchEvent(new Event('workspace-ready'))
   }
-  return (visible) => {
+  const show=(visible) => {
     if (active === visible) return
     active = visible
     if (active) {
@@ -1158,4 +1239,6 @@ export async function laboratory(published) {
       setRunning(false)
     }
   }
+  if(authoredSessionMenu)Object.defineProperty(show,'startPublished',{value:()=>showPublishedMenu(false)})
+  return show
 }

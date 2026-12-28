@@ -5,6 +5,7 @@ import { createContactCameraImpact } from '@travessia/engine/camera-effects'
 import { studioMotion } from './player-motion.js'
 import {createStudioBoundaryTopology,resolveStudioBoundaryStep} from './boundary-authoring.js'
 import { studioInteractions } from './world-interaction.js'
+import {operationVfxTarget} from './operation-vfx.js'
 import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
 import {
   blocked,
@@ -13,7 +14,7 @@ import {
   activateViewport,
 } from '@travessia/engine'
 
-export function studioPlayer(canvas, { fire, leave, camera }) {
+export function studioPlayer(canvas, { fire, leave, camera, operationPresentation }) {
   const cameraContacts = createContactCameraImpact({profile:{maxTranslation:.10,maxRotation:0}})
   const contactCameraRequested=new URLSearchParams(globalThis.location?.search).get('contactCamera')!=='0'
   const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
@@ -105,7 +106,8 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
         actor: () => body && ({ x: body.x, y: field.height(body.x,body.z) + body.y + .9,
           z: body.z, yaw: body.yaw }),
         clearSegment: (from, to, id) => physics.clearSegment(from, to, id),
-        document,canReach:()=>body?.grounded===true&&Math.abs(body.y)<=.45
+        document,canReach:()=>body?.grounded===true&&Math.abs(body.y)<=.45,
+        onOperationPresentation:document?.studioRecipes?.links.some(l=>operationVfxTarget(l.target)!==undefined)?operationPresentation:undefined
       })
       canvas.focus()
       context()

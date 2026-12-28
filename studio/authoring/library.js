@@ -7,6 +7,7 @@ import {surfaceRecipe} from '@travessia/engine/pbr-surfaces'
 import {compilePosture} from './behavior.js'
 import {facialScore} from '../animation-score.js'
 import {compilePerformance} from './performance.js'
+import {operationVfxTarget,operationVfxBinding} from '../operation-vfx.js'
 
 // Only portable inputs belong to history. Compiled plans, rigs and leases live per visit.
 export const kinds=Object.freeze({
@@ -55,7 +56,7 @@ export function compileLibrary(doc,capabilities=[]){
   check(fields(lib,lib?.performance===undefined?['version','items','links']:['version','items','links','performance'])&&
     lib.version===1&&Array.isArray(lib.items)&&lib.items.length<=48&&Array.isArray(lib.links)&&
     lib.links.length<=48&&JSON.stringify(lib).length<=524288,'Biblioteca inválida ou acima do limite de 48 receitas e 512 Ki caracteres.')
-  const byKey=new Map(),bindings=[],occupied=new Set()
+  const byKey=new Map(),bindings=[],operationBindings=[],occupied=new Set()
   let effects=0,materials=new Set()
   for(const item of lib.items){
     check(fields(item,['kind','key','data'])&&typeof item.key==='string'&&/^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(item.key)&&
@@ -73,6 +74,13 @@ export function compileLibrary(doc,capabilities=[]){
     const slot=kind+':'+target+':'+(kind==='vfx'?link.key:'')
     check(!occupied.has(slot),'Já existe um vínculo para este alvo.')
     occupied.add(slot)
+    const operationTarget=operationVfxTarget(target)
+    if(operationTarget!==undefined){
+      check(++effects<=8,'Use até oito efeitos na cena.')
+      operationBindings.push(operationVfxBinding(link,item,doc,socketsOf))
+      // Event-only links never enter the normal playback slots (autoplay).
+      continue
+    }
     if(kind==='surface'){
       materials.add(link.key)
       check(surfaces.includes(entity?.kind)&&anchor==='root'&&!link.loop&&materials.size<=12,'Use até 12 materiais em objetos geométricos.')
@@ -94,7 +102,7 @@ export function compileLibrary(doc,capabilities=[]){
     bindings.push({...link,...item})
   }
   const performance=lib.performance===undefined?null:compilePerformance(lib.performance,byKey,doc)
-  return {bindings,byKey,performance}
+  return {bindings,byKey,performance,...(operationBindings.length?{operationBindings:Object.freeze(operationBindings)}:{})}
 }
 export function checkModels(doc,modelFor){
   for(const link of doc.studioRecipes?.links??[]){
@@ -118,5 +126,5 @@ export function bindRecipe(world,key,target,anchor='root',loop=true){
   check(item,'Salve uma receita antes de vincular.')
   lib.links=lib.links.filter(l=>l.target!==target||(item.kind==='vfx'?l.key!==key:
     lib.items.find(i=>i.key===l.key)?.kind!==item.kind))
-  lib.links.push({key,target,anchor,loop:['surface','behavior'].includes(item.kind)||target==='impact'?false:loop})
+  lib.links.push({key,target,anchor,loop:['surface','behavior'].includes(item.kind)||target==='impact'||operationVfxTarget(target)!==undefined?false:loop})
 }

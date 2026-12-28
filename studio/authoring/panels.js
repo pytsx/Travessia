@@ -3,7 +3,9 @@ import {worldPanels} from './world-panels.js'
 import {behaviorSchema} from '@travessia/engine/behavior'
 import {postureRecipe} from './behavior.js'
 import {surfacePresets,surfaceRecipe} from '@travessia/engine/pbr-surfaces'
-import {bindRecipe,emptyLibrary,kinds,saveRecipe,surfaces,check} from './library.js'
+import {bindRecipe,emptyLibrary,kinds,saveRecipe,surfaces,check,socketsOf} from './library.js'
+import {operationVfxTarget,operationVfxTargets} from '../operation-vfx.js'
+import {compileStudioVfx} from '../vfx/capabilities.js'
 import {performanceDraft} from './performance.js'
 import {materialDraftKey,applySurfaceSelection} from '../material-library.js'
 
@@ -60,6 +62,12 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
   const status=(text,error=false)=>{note.textContent=text;note.toggleAttribute('data-error',error)}
   const safe=fn=>()=>{try{fn()}catch(error){status(error.message,true)}}
   const library=()=>world().studioRecipes??emptyLibrary()
+  const worldPointEffects=new WeakMap()
+  function worldPointEffect(r){
+    if(r.kind!=='vfx')return false
+    if(!worldPointEffects.has(r))worldPointEffects.set(r,!socketsOf(compileStudioVfx(r.data)).length)
+    return worldPointEffects.get(r)
+  }
   const item=()=>library().items.find(i=>i.key===current.value)
   const open=box=>{box.open=true;box.querySelector('summary').focus()}
   function save(kind,key,data){
@@ -111,7 +119,7 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
     const effect=item()?.kind==='vfx'
     options(anchor,[['root','Origem'],...human&&effect?[['hand_l','Mão esquerda'],['hand_r','Mão direita'],['focus','Entre as mãos']]:[]])
     anchor.parentElement.hidden=!human||!effect
-    loop.parentElement.hidden=['behavior','surface'].includes(item()?.kind)||target.value==='impact'
+    loop.parentElement.hidden=['behavior','surface'].includes(item()?.kind)||target.value==='impact'||operationVfxTarget(target.value)!==undefined
   }
   function refreshLinks(){
     const r=item(),lib=library()
@@ -119,14 +127,17 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
     if(!r){anchor.parentElement.hidden=loop.parentElement.hidden=true;return}
     const choices=world().entities.filter(e=>r.kind==='vfx'||(['behavior','hands','body','face'].includes(r.kind)?e.kind==='actor':surfaces.includes(e.kind)))
     const special=['behavior','surface','body','face'].includes(r.kind)?[]:r.kind==='hands'?['player']:['player','floor','impact']
-    options(target,[...special.map(id=>[id,targetName(id)]),...choices.map(e=>[e.id,title(e)])],selected()??target.value)
+    const operationChoices=worldPointEffect(r)?operationVfxTargets(world()):[]
+    const preferred=operationVfxTarget(target.value)!==undefined?target.value:selected()??target.value
+    options(target,[...special.map(id=>[id,targetName(id)]),...choices.map(e=>[e.id,title(e)]),...operationChoices.map(c=>[c.target,c.label])],preferred)
     attach.disabled=!target.value
     refreshAnchors()
     links.replaceChildren()
     element('small',links,'Contrato v'+r.data.version+(r.kind==='hands'?' · revisão '+r.data.revision:''))
     for(const link of lib.links.filter(l=>l.key===r.key)){
       const line=row(links)
-      element('span',line,targetName(link.target)+' · '+link.anchor)
+      const label=operationChoices.find(c=>c.target===link.target)?.label??targetName(link.target)
+      element('span',line,label+' · '+link.anchor)
       button(line,null,'Desvincular',safe(()=>{
         commit(d=>{d.studioRecipes.links=d.studioRecipes.links.filter(l=>l.key!==link.key||l.target!==link.target)})
         status('Vínculo removido.')
