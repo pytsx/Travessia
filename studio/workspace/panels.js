@@ -130,7 +130,7 @@ export function panels(root,values){
   const transform=lab('transform'),coords=Array.from(transform.querySelectorAll(':scope > .studio-coordinate'))
   const hint=document.createElement('small')
   hint.id='ws-rule'
-  const solid=group('Física','cube',true,label('solid'),lab('dynamic-field'),lab('vegetation-info'))
+  const solid=group('Física','cube',true,label('solid'),lab('dynamic-field'),lab('rigid-properties-mount'),lab('vegetation-info'))
   const move=use('move','target','Mover no plano','Posicionar'), remove=use('remove','trash','Remover objeto','Apagar')
   const actions=document.createElement('div')
   actions.className='ws-inline ws-actions'
