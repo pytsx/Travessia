@@ -3,6 +3,7 @@
 import {environment,indexObstacles,worldClimate} from '@travessia/engine'
 import {sceneLighting,updateSceneAtmosphere} from '@travessia/engine/graphics'
 import {createVoxelScene,createVoxelField,voxelRecipe} from '@travessia/engine/voxel-world'
+import {createVoxelSnapshotPersistence} from '@travessia/engine/voxel-snapshot-persistence'
 import {prototypePhysicalMaterials} from '@travessia/engine/physical-materials'
 import {createVoxelEditAdmission} from '@travessia/engine/voxel-edit-admission'
 import {gameSpec} from '../game.js'
@@ -42,11 +43,16 @@ export function resetPreviewActor(p,entry='surface'){
 }
 export function prepareVoxelGame(game,entry='surface'){
   game.disposeMotion()
-  game.voxelMode=true;game.materialPlayground=entry==='playground';game.voxelSelvaFar=entry==='selva-natural-streamed-far';game.voxelSelvaNaturalStreamed=entry==='selva-natural-streamed'||game.voxelSelvaFar;game.voxelStreamed=entry==='streamed'||game.voxelSelvaNaturalStreamed;game.voxelSelvaNatural=entry==='selva-natural'||game.voxelSelvaNaturalStreamed;game.voxelSelvaFine=entry==='selva-fine'||game.voxelSelvaNatural;game.voxelSelva=entry==='selva'||game.voxelSelvaFine
+  game.voxelMode=true;game.materialPlayground=entry==='playground';game.voxelSelvaFar=entry==='selva-natural-streamed-far';game.voxelSelvaNaturalStreamed=entry==='selva-natural-streamed'||game.voxelSelvaFar;game.voxelStreamed=entry==='streamed'||game.voxelSelvaNaturalStreamed;game.voxelSelvaBlend=entry==='selva-natural-blend';game.voxelSelvaNatural=entry==='selva-natural'||game.voxelSelvaNaturalStreamed||game.voxelSelvaBlend;game.voxelSelvaFine=entry==='selva-fine'||game.voxelSelvaNatural;game.voxelSelva=entry==='selva'||game.voxelSelvaFine
   game.selvaVoxelSource=game.voxelSelva?bakeSelvaVoxelProof({fine:game.voxelSelvaFine,natural:game.voxelSelvaNatural,streamed:game.voxelSelvaNaturalStreamed}):null
-  game.voxelEntry=game.voxelSelvaFar?'selva-natural-streamed-far':game.voxelSelvaNaturalStreamed?'selva-natural-streamed':game.voxelSelvaNatural?'selva-natural':game.voxelSelvaFine?'selva-fine':game.voxelSelva?'selva':game.voxelStreamed?'streamed':game.materialPlayground?'playground':entry==='cave'?'cave':'surface'
-  game.voxelStorageKey=game.voxelSelvaFar?'travessia.voxel-selva-streamed-far-crop.v1':game.voxelSelvaNaturalStreamed?'travessia.voxel-selva-streamed-sphere-crop.v1':game.voxelSelvaNatural?'travessia.voxel-selva-sphere-crop.v1':game.voxelSelvaFine?'travessia.voxel-selva-fine-crop.v1':game.voxelSelva?'travessia.voxel-selva-crop.v1':game.voxelStreamed?'travessia.voxel-streamed-preview.v1':storageKey
-  game.voxelSnapshot=game.materialPlayground?null:storedPreview(game.voxelStorageKey)
+  game.voxelEntry=game.voxelSelvaBlend?'selva-natural-blend':game.voxelSelvaFar?'selva-natural-streamed-far':game.voxelSelvaNaturalStreamed?'selva-natural-streamed':game.voxelSelvaNatural?'selva-natural':game.voxelSelvaFine?'selva-fine':game.voxelSelva?'selva':game.voxelStreamed?'streamed':game.materialPlayground?'playground':entry==='cave'?'cave':'surface'
+  game.voxelStorageKey=game.voxelSelvaBlend?'travessia.voxel-selva-blend-crop.v1':game.voxelSelvaFar?'travessia.voxel-selva-streamed-far-crop.v1':game.voxelSelvaNaturalStreamed?'travessia.voxel-selva-streamed-sphere-crop.v1':game.voxelSelvaNatural?'travessia.voxel-selva-sphere-crop.v1':game.voxelSelvaFine?'travessia.voxel-selva-fine-crop.v1':game.voxelSelva?'travessia.voxel-selva-crop.v1':game.voxelStreamed?'travessia.voxel-streamed-preview.v1':storageKey
+  game.voxelPersistence=null;game.voxelPersistenceStatus=null
+  if(game.voxelSelvaBlend){
+    game.voxelPersistence=createVoxelSnapshotPersistence({recipe:game.selvaVoxelSource.recipe,key:game.voxelStorageKey})
+    const read=game.voxelPersistence.read();game.voxelPersistenceStatus={status:read.status,revision:read.revision,phase:'read'}
+    game.voxelSnapshot=read.status==='loaded'?read.snapshot:null
+  }else game.voxelSnapshot=game.materialPlayground?null:storedPreview(game.voxelStorageKey)
   game.field=previewField(game.voxelSelva?game.selvaVoxelSource.recipe:game.voxelStreamed?streamedPreviewRecipe:game.materialPlayground?materialPlaygroundRecipe:previewRecipe)
   if(game.voxelSelva){game.seed=game.selvaVoxelSource.recipe.seed;game.climate=worldClimate(game.selvaVoxelSource.original.field.spec)}
   game.obstacles=[];indexObstacles(game.obstacles)
@@ -54,7 +60,7 @@ export function prepareVoxelGame(game,entry='surface'){
   game.crate=null;game.mount=null;game.riverLoop=null;game.connection=null
   game.scenery=[];game.items=[];game.star.taken=true;game.mobs=[];game.friends=[]
   game.shots=[];game.warnings=[];game.waves=null;game.trial=null
-  game.region={...game.region,name:game.voxelSelvaNatural?'Selva Escura · escavação natural':game.voxelSelvaFine?'Selva Escura · escavação refinada':game.voxelSelva?'Selva Escura · margem seca':game.voxelStreamed?'Terreno volumétrico · regiões carregadas':game.materialPlayground?'Atrito dos materiais':'Materiais do terreno',cantica:'Prévia',threats:[],boss:null}
+  game.region={...game.region,name:game.voxelSelvaBlend?'Selva Escura · materiais integrados':game.voxelSelvaNatural?'Selva Escura · escavação natural':game.voxelSelvaFine?'Selva Escura · escavação refinada':game.voxelSelva?'Selva Escura · margem seca':game.voxelStreamed?'Terreno volumétrico · regiões carregadas':game.materialPlayground?'Atrito dos materiais':'Materiais do terreno',cantica:'Prévia',threats:[],boss:null}
   game.mode='play';game.entered=1
   resetPreviewActor(game.p,game.voxelEntry)
   if(game.voxelSelva){const [x,y,z]=game.selvaVoxelSource.start;Object.assign(game.p,{x,y:y+.15,z,yaw:0,pitch:-.13})}
@@ -94,7 +100,7 @@ export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
 
   const proof=game.selvaVoxelSource,recipe=proof?proof.recipe:game.voxelStreamed?streamedPreviewRecipe:previewRecipe
   let props=[],selvaArt=null
-  const options={recipe,scene,physics:game.character,...(game.voxelSelvaFar?{farVisual:true,farWorkerFactory:game.voxelFarWorkerFactory??null}:{}),
+  const options={recipe,scene,physics:game.character,...(game.voxelSelvaFar?{farVisual:true,farWorkerFactory:game.voxelFarWorkerFactory??null}:{}),...(game.voxelSelvaBlend?{materialTransition:true}:{}),
     quality:Math.min(quality,1),admitEdit:proof?selvaVoxelEditAdmission({proof,game,props:()=>game.voxelSelvaNaturalStreamed?proof.objects:props}):createVoxelEditAdmission({actors:()=>[{x:game.p.x,y:game.p.y+(game.p.support||0),z:game.p.z,r:game.p.r,height:gameSpec.character.height}],rigidWorld:null})}
   if(game.voxelSnapshot)try{createVoxelField(recipe,game.voxelSnapshot)}
   catch(error){if(!(error instanceof RangeError))throw error;game.voxelSnapshot=null;game.send('toast','Prévia anterior incompatível · novo terreno')}
@@ -160,7 +166,11 @@ get tool(){return tools[tool]},get lastResult(){return lastResult},
       }
       lastResult={...answer,workBudget,center:[...center],mode}
       const work=answer.effort
-      if(answer.status==='committed'){rig.invalidate();lastDig=mode==='dig'?center:null;game.voxelSnapshot=voxel.snapshot();persistPreview(game.voxelSnapshot,game.voxelStorageKey)}
+      if(answer.status==='committed'){
+        rig.invalidate();lastDig=mode==='dig'?center:null;game.voxelSnapshot=voxel.snapshot()
+        if(game.voxelPersistence){const stored=game.voxelPersistence.write(game.voxelSnapshot);game.voxelPersistenceStatus={...stored,revision:voxel.revision,phase:'write'}}
+        else persistPreview(game.voxelSnapshot,game.voxelStorageKey)
+      }
       const result=answer.status==='committed'?(mode==='dig'?'Escavado':'Preenchido'):
         answer.reason==='insufficient-work'?'Material resistente':answer.reason==='occupied-or-host-denied'?(proof?'Fora da trilha livre ou espaço ocupado':'Espaço ocupado'):answer.reason==='unresident-footprint'?'Terreno fora da região carregada':'Sem mudança'
       game.send('toast',work?result+' · '+work.materials.map(m=>materialNames[m.id]??m.id).join('+')+' · '+format(work.requiredJ)+' / '+format(workBudget)+' disponíveis':result)

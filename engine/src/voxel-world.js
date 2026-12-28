@@ -8,6 +8,7 @@ import {worldStream} from './stream.js'
 import {voxelHeightfieldSource,compileVoxelHeightfieldSource} from './voxel-heightfield-source.js'
 import {createPhysicalMaterialCatalogue,materialEditWork} from './physical-materials.js'
 import {cellRecipe,cellField} from './voxel-cells.js'
+import {createVoxelMaterialTransition} from './pbr-material-transition.js'
 const CHUNK=8,MAX_CHUNKS=12,MAX_DELTAS=4096,MAX_REVISION=1000000
 const own=(o,k)=>Object.hasOwn(o,k)
 const plain=o=>!!o&&Object.getPrototypeOf(o)===Object.prototype
@@ -358,17 +359,18 @@ export function voxelGeometry(mesh){
 // geometry/material/native ownership and synchronous edit transaction. No
 // extra renderer, physics, offscreen ticks or LOD. Edit callback is synchronous;
 // host must prohibit edits during physics/render and validate live occupants.
-export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,quality=0,admitEdit,homogeneousTerrainMaterials=false,farVisual=false,farWorkerFactory=null}={}){
+export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,quality=0,admitEdit,homogeneousTerrainMaterials=false,farVisual=false,farWorkerFactory=null,materialTransition=false}={}){
   if(!scene?.isScene||typeof physics?.addTerrain!=='function'||typeof physics?.removeTerrain!=='function'||
-    !integer(quality,0,2)||typeof admitEdit!=='function'||typeof homogeneousTerrainMaterials!=='boolean'||typeof farVisual!=='boolean'||farWorkerFactory!==null&&typeof farWorkerFactory!=='function'||!farVisual&&farWorkerFactory!==null)throw TypeError('Invalid voxel scene host')
+    !integer(quality,0,2)||typeof admitEdit!=='function'||typeof homogeneousTerrainMaterials!=='boolean'||typeof farVisual!=='boolean'||typeof materialTransition!=='boolean'||farWorkerFactory!==null&&typeof farWorkerFactory!=='function'||!farVisual&&farWorkerFactory!==null)throw TypeError('Invalid voxel scene host')
   const field=createVoxelField(recipe,snapshot)
   if(farVisual&&(!field.recipe.residency||!field.recipe.heightfieldSource||field.keys.length>voxelFarBudget.maxWorldChunks))throw RangeError('Far visual requires bounded streamed sampled source')
   if(homogeneousTerrainMaterials&&!field.recipe.mechanics)throw RangeError('Homogeneous terrain materials require mechanical profiles')
+  if(materialTransition&&(field.cells||farVisual||field.recipe.residency||!field.recipe.heightfieldSource||field.recipe.cellSize!==.5||field.recipe.materials.length!==2))throw RangeError('Optical material transition requires an all-active fine SDF heightfield and two materials')
   const ownedPool=pool??surfacePool(),leases=[]
   const group=new T.Group();group.name='VoxelWorld'
   const rows=new Map(),orphans=new Set(),slots=new Map(),streamed=!!field.recipe.residency
   const keys=new Set(field.keys),chunkSize=CHUNK*field.recipe.cellSize,origin=field.position(0,0,0),edge=field.position(...field.dims)
-  let closed=false,failure=null,busy=false,serial=0,remeshes=0,stream=null,loads=0,retires=0,peakResident=0,far=null
+  let closed=false,failure=null,busy=false,serial=0,remeshes=0,stream=null,loads=0,retires=0,peakResident=0,far=null,transition=null
   function release(row){
     if(row.released)return
     if(row.id!==null){if(physics.removeTerrain(row.id)===false)throw Error('Voxel native remove refused');row.id=null}
@@ -451,12 +453,14 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
   try{
     for(const key of field.recipe.materials)leases.push(ownedPool.acquire(materialCatalogue[key].recipe,quality))
     if(farVisual)far=createVoxelFarVisual({field,scene,materials:leases.map(l=>l.material),geometryFor:voxelGeometry,workerFactory:farWorkerFactory})
+    if(materialTransition)transition=createVoxelMaterialTransition(leases.map(l=>l.material))
     if(streamed)stream=worldStream({dimensions:3,size:chunkSize,radius:0,budget:voxelResidencyBudget.maxInFlight,
       seed:field.recipe.seed,lodFor:()=>0,loadSector:loadChunk,unloadSector:retireChunk,onError:error=>{failure=error}})
     else for(const key of field.keys)attach(stage(key,field.mesh(key)))
+    if(transition)transition.prepare([...rows.values()].map(r=>r.mesh)).commit()
     scene.add(group)
   }catch(error){
-    try{rollback([...rows.values()],error)}finally{far?.dispose();for(const l of leases)l.release();if(!pool)ownedPool.dispose()}
+    try{rollback([...rows.values()],error)}finally{far?.dispose();transition?.dispose();for(const l of leases)l.release();if(!pool)ownedPool.dispose()}
   }
   function edit(request){
     if(closed||failure||busy)throw Error('Voxel scene unavailable')
@@ -475,8 +479,10 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
       // attached dirty halo chunks need native/render replacement. Absent
       // neighbors are generated from the newest field when they load.
       const residentDirty=streamed?proposal.keys.filter(k=>rows.has(k)):proposal.keys
-      const staged=[],farEdit=far?.prepareEdit(proposal)
-      try{for(const key of residentDirty)staged.push(stage(key,proposal.mesh(key)))}
+      const staged=[],farEdit=far?.prepareEdit(proposal);let opticalPlan=null
+      try{for(const key of residentDirty)staged.push(stage(key,proposal.mesh(key)))
+        if(transition){const replacement=new Map(staged.map(r=>[r.key,r]));opticalPlan=transition.prepare([...rows.values()].map(r=>(replacement.get(r.key)??r).mesh))}
+      }
       catch(error){farEdit?.discard();rollback(staged,error)}
       // Both old and staged registrations exist only during this synchronous
       // transaction, without a native tick or render. Commit new visual and
@@ -485,6 +491,7 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
       try{for(const key of residentDirty)release(rows.get(key))}
       catch(error){farEdit?.discard();failure=error;for(const row of staged)try{release(row)}catch{};throw error}
       for(const row of staged){attach(row);if(streamed)slots.get(row.key).row=row}
+      if(opticalPlan)try{opticalPlan.commit()}catch(error){failure=error;throw error}
       proposal.commit();farEdit?.commit();remeshes+=staged.length
       return {status:'committed',revision:field.revision,changed:proposal.changed,dirty:[...proposal.keys],...(streamed?{residentDirty:[...residentDirty]}:{}),...(proposal.effort?{effort:{...proposal.effort,spentJ:proposal.effort.requiredJ}}:{})}
     }finally{busy=false}
@@ -500,6 +507,7 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
   return {edit,snapshot:field.snapshot,navigationInput,lattice:field.lattice,position:field.position,...(streamed?{updateResidency,keysForBounds,ready}:{}),...(far?{presentFar(frame,position){if(closed||failure||busy)return false;return far.present(frame,position)}}:{}),get revision(){return field.revision},get failed(){return failure},
     get stats(){const data=[...rows.values()].map(r=>r.data);return {chunks:rows.size,render:group.children.length,triangles:data.reduce((n,d)=>n+d.triangles,0),
       geometryBytes:data.reduce((n,d)=>n+d.vertices.byteLength+d.normals.byteLength+d.uv.byteLength+d.indices.byteLength,0),remeshes,materials:ownedPool.stats,...(far?{farVisual:far.stats()}:{}),
+      ...(transition?{opticalTransition:transition.stats}:{}),
       ...(streamed?{residency:{worldChunks:field.keys.length,ready:stream.count,attached:rows.size,backlog:stream.backlog,revision:stream.revision,peakResident,loads,retires,maxResident:voxelResidencyBudget.maxResident,maxInFlight:voxelResidencyBudget.maxInFlight}}:{})}},
     ...(field.cells?{cells:field.cells}:{}),
     dispose(){if(closed)return;closed=true;const errors=[]
@@ -511,6 +519,6 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
         for(const [key,slot] of [...slots])try{retireChunk(key,slot)}catch(e){errors.push(e)}
       }
       for(const row of new Set([...rows.values(),...orphans]))try{release(row)}catch(e){errors.push(e)}
-      far?.dispose();group.removeFromParent();for(const l of leases)l.release();if(!pool)ownedPool.dispose();rows.clear();slots.clear()
+      far?.dispose();group.removeFromParent();transition?.dispose();for(const l of leases)l.release();if(!pool)ownedPool.dispose();rows.clear();slots.clear()
       if(errors.length)throw new AggregateError(errors,'Voxel disposal incomplete')}}
 }

@@ -1,4 +1,5 @@
 import { createHudBindings } from '@travessia/engine/hud-bindings'
+import {voxelPersistenceLabel,requestVoxelTerrainDownload} from './voxel-persistence-ui.js'
 import { createSessionMenu } from '@travessia/engine/session-menu'
 import { gameSystems, createControlSession, browserShortcut, validatedPreferences, preferenceRecord, activateViewport, mountTouchController, mergeTouchController, touchAvailable } from '@travessia/engine'
 import { gameSpec } from '../game.js'
@@ -52,12 +53,13 @@ function configureDizimoVisit(entry=null,voxel=false){
 const voxelSuiteMode=typeof __VOXEL_SUITE__!=='undefined'&&__VOXEL_SUITE__
 const materialPlaygroundMode=(typeof __MATERIAL_PLAYGROUND__!=='undefined'&&__MATERIAL_PLAYGROUND__)||new URLSearchParams(location.search).get('materialPlayground')==='1'
 const streamedVoxelMode=(typeof __VOXEL_STREAMED_PREVIEW__!=='undefined'&&__VOXEL_STREAMED_PREVIEW__)||new URLSearchParams(location.search).get('voxelStreamed')==='1'
+const selvaBlendVoxelMode=(typeof __VOXEL_SELVA_BLEND_PREVIEW__!=='undefined'&&__VOXEL_SELVA_BLEND_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaBlend')==='1'
 const selvaFarVoxelMode=(typeof __VOXEL_SELVA_STREAMED_FAR_PREVIEW__!=='undefined'&&__VOXEL_SELVA_STREAMED_FAR_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaFar')==='1'
 const selvaStreamedNaturalVoxelMode=(typeof __VOXEL_SELVA_STREAMED_NATURAL_PREVIEW__!=='undefined'&&__VOXEL_SELVA_STREAMED_NATURAL_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaStreamedNatural')==='1'
 const selvaNaturalVoxelMode=(typeof __VOXEL_SELVA_NATURAL_PREVIEW__!=='undefined'&&__VOXEL_SELVA_NATURAL_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaNatural')==='1'
 const selvaFineVoxelMode=(typeof __VOXEL_SELVA_FINE_PREVIEW__!=='undefined'&&__VOXEL_SELVA_FINE_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaFine')==='1'
 const selvaVoxelMode=(typeof __VOXEL_SELVA_PREVIEW__!=='undefined'&&__VOXEL_SELVA_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelva')==='1'
-const dedicatedVoxelMode=voxelSuiteMode||materialPlaygroundMode||streamedVoxelMode||selvaVoxelMode||selvaFineVoxelMode||selvaNaturalVoxelMode||selvaStreamedNaturalVoxelMode||selvaFarVoxelMode||(typeof __VOXEL_PREVIEW__!=='undefined'&&__VOXEL_PREVIEW__)||voxelPreviewRequested(location.search)
+const dedicatedVoxelMode=voxelSuiteMode||materialPlaygroundMode||streamedVoxelMode||selvaVoxelMode||selvaFineVoxelMode||selvaNaturalVoxelMode||selvaStreamedNaturalVoxelMode||selvaFarVoxelMode||selvaBlendVoxelMode||(typeof __VOXEL_PREVIEW__!=='undefined'&&__VOXEL_PREVIEW__)||voxelPreviewRequested(location.search)
 let voxelMode=dedicatedVoxelMode
 const bridgeMode = __TEST__ && new URLSearchParams(location.search).get('bridgePrototype') === '1'
 const testChapter = $('travessia-studio-start')?.textContent
@@ -251,7 +253,7 @@ function lock(pointerLock=!touch) {
 const pausePresentation=createSessionMenu({
   resume:()=>resume(),gifts:()=>grimoire(pauseMenu),map:()=>showMap(pauseMenu),
   atlas:()=>atlasMenu(game.data,pauseMenu),controls:()=>controls(pauseMenu),
-  settings:()=>options(pauseMenu),diagnostics:()=>monitor.download(),home:()=>home()
+  settings:()=>options(pauseMenu),diagnostics:()=>monitor.download(),voxelSnapshot:()=>exportVoxelTerrainFromPause(),home:()=>home()
 })
 function modal(title, overline, back, css = '') {
   const presentation=typeof title==='object'?pausePresentation.present(title):null
@@ -634,7 +636,7 @@ const items = [
   ['Opções', 'tune', () => options(home)],
   ['Créditos', 'book', credits],
 ]
-if(dedicatedVoxelMode)items.splice(0,2,...voxelMenuEntries({suite:voxelSuiteMode,playground:materialPlaygroundMode,streamed:streamedVoxelMode,selva:selvaVoxelMode,fineSelva:selvaFineVoxelMode,naturalSelva:selvaNaturalVoxelMode,streamedNaturalSelva:selvaStreamedNaturalVoxelMode,farSelva:selvaFarVoxelMode,voxel:voxelMode}).map(({entry,label})=>[label,'compass',()=>begin(fresh('Dante · '+(entry==='playground'?'materiais':'voxel'),true),entry)]))
+if(dedicatedVoxelMode)items.splice(0,2,...voxelMenuEntries({suite:voxelSuiteMode,playground:materialPlaygroundMode,streamed:streamedVoxelMode,selva:selvaVoxelMode,fineSelva:selvaFineVoxelMode,naturalSelva:selvaNaturalVoxelMode,streamedNaturalSelva:selvaStreamedNaturalVoxelMode,farSelva:selvaFarVoxelMode,blendSelva:selvaBlendVoxelMode,voxel:voxelMode}).map(({entry,label})=>[label,'compass',()=>begin(fresh('Dante · '+(entry==='playground'?'materiais':'voxel'),true),entry)]))
 if(dedicatedDizimoMode)items.splice(0,2,...Object.entries(dizimoPreviewCases).reverse().map(([id,recipe])=>[recipe.label,'sword',()=>begin(dizimoPreviewData(id),'surface',id)]))
 if (!dedicatedVoxelMode&&!dedicatedDizimoMode&&!bridgeMode&&!studioTest&&!custom&&!campaign)items.splice(2,0,
   [ordinaryVoxelEntry.label,'compass',()=>begin(fresh('Dante · voxel',true),ordinaryVoxelEntry.entry)],
@@ -752,6 +754,13 @@ function stats(s) {
     'muted',
   )
 }
+function exportVoxelTerrainFromPause(){
+  if(!paused||!menu||!game?.voxelSelvaBlend||!game.voxelPreview?.voxel)return
+  const status=$('voxelSnapshotExportStatus')
+  if(!status)return
+  try{const receipt=requestVoxelTerrainDownload({persistence:game.voxelPersistence,snapshot:game.voxelPreview.voxel.snapshot()});label(status,`Download solicitado · edição ${receipt.revision}. A cópia JSON é separada do salvamento local.`)}
+  catch{label(status,'Não foi possível iniciar o download do terreno.')}
+}
 function pause() {
   if (!game || menu || building || rankSequence.blocked) return
   if(game.p.swordAction){game.cancelStrike();game.p.swing=0}
@@ -761,13 +770,14 @@ function pause() {
   const actions=[['resume','Continuar',true],...(!film&&!voxelMode&&!dizimoPreviewMode?[
     ['gifts','Livro dos dons',false],['map','Carta da região',false]
   ]:[]),...(!voxelMode&&!dizimoVisit.visit?[['atlas','Atlas',false]]:[]),['controls','Controles',false],['settings','Opções',false],
-    ['diagnostics','Exportar diagnóstico',false],['home','Voltar ao menu',false]]
+    ['diagnostics','Exportar diagnóstico',false],...(game.voxelSelvaBlend?[['voxelSnapshot','Exportar terreno JSON',false]]:[]),['home','Voltar ao menu',false]]
   const presentation=modal({version:1,id:'pause',title:'Pausa',
     subtitle:game.region.cantica+' · '+game.region.name,
     actions:actions.map(([id,label,primary])=>({id,label,capability:id,primary}))},null,resume)
   stats(game.data)
   for(const action of presentation.actions)button(action.label,action.activate,action.primary)
   if(dizimoVisit.visit)button(dizimoPreviewMode?'Reiniciar encontro seco':'Reiniciar visita experimental',restartDizimoVisit)
+  if(game.voxelSelvaBlend){paragraph(voxelPersistenceLabel(game.voxelPersistenceStatus),'muted');const status=paragraph('O JSON é uma cópia validada, separada do salvamento local. Importação ainda não disponível nesta prévia.','muted');status.id='voxelSnapshotExportStatus';status.setAttribute('role','status')}
   paragraph(
     (voxelMode||dizimoBodyRequested)?'Prévia descartável · sem salvamento da campanha.':custom || studioTest
       ? 'Cena do Studio · sem salvamento automático.'
@@ -1230,9 +1240,10 @@ function hud(dt, now) {
   if(g.voxelSelva){
     const props=g.voxelPreview?.selvaProps?.()??[]
     show('spells',false);show('tip',false)
-    label($('selvaVoxelStatus'),g.voxelSelvaFar?'Selva Escura · 24 × 24 m · cobertura distante':g.voxelSelvaNaturalStreamed?'Selva Escura · escavação natural · 24 × 24 m · LOD0':g.voxelSelvaNatural?'Selva Escura · escavação natural · 12 × 12 m · esfera 1 m':g.voxelSelvaFine?'Selva Escura · escavação refinada · 12 × 12 m · célula 0,5 m':'Selva Escura · terreno volumétrico · margem seca 24 × 24 m')
+    label($('selvaVoxelStatus'),g.voxelSelvaBlend?'Selva Escura · escavação natural · materiais integrados · 12 × 12 m':g.voxelSelvaFar?'Selva Escura · 24 × 24 m · cobertura distante':g.voxelSelvaNaturalStreamed?'Selva Escura · escavação natural · 24 × 24 m · LOD0':g.voxelSelvaNatural?'Selva Escura · escavação natural · 12 × 12 m · esfera 1 m':g.voxelSelvaFine?'Selva Escura · escavação refinada · 12 × 12 m · célula 0,5 m':'Selva Escura · terreno volumétrico · margem seca 24 × 24 m')
     const residency=g.voxelSelvaNaturalStreamed?g.voxelPreview?.residency():null,far=g.voxelSelvaFar?g.voxelPreview?.voxel.stats.farVisual:null
     label($('selvaVoxelCounts'),(residency?residency.attached+'/72 regiões carregadas · '+(residency.status==='ready'?'apoio pronto':'aguardando apoio')+' · ':'')+props.length+' objetos sólidos originais · Edição '+(g.voxelPreview?.voxel.revision??0)+' · trilha livre para editar'+(far?' · visual distante '+far.coveredAbsent+'/'+(far.worldChunks-(residency?.attached??0))+(far.workerStatus==='unavailable'||far.workerStatus==='failed'?' indisponível':''):''))
+    show('selvaVoxelSaveStatus',!!g.voxelSelvaBlend);if(g.voxelSelvaBlend)label($('selvaVoxelSaveStatus'),voxelPersistenceLabel(g.voxelPersistenceStatus))
     const stats=$('selvaVoxelHud').dataset
     Object.assign(stats,{x:g.p.x.toFixed(4),z:g.p.z.toFixed(4),feet:(g.p.y+(g.p.support||0)).toFixed(4),grounded:String(!!g.p.grounded),yaw:g.p.yaw.toFixed(4),pitch:g.p.pitch.toFixed(4),props:String(props.length),...(residency?{resident:String(residency.attached),world:String(residency.worldChunks),ready:String(residency.status==='ready'),toolReady:String(residency.toolReady),retired:String(residency.retires),loaded:String(residency.loads)}:{}),revision:String(g.voxelPreview?.voxel.revision??0),...(far?{farStatus:far.workerStatus,farCovered:String(far.coveredAbsent),farPending:String(far.pending),farInFlight:String(far.workerInFlight),farRequests:String(far.workerRequests),farBytes:String(far.geometryBytes),farTriangles:String(far.cacheTriangles),farVisible:String(far.visibleMeshes),farDuplicate:String(far.duplicateVisible),farStale:String(far.staleVisible),farDiscarded:String(far.workerStale),farSnapshots:String(far.snapshotSends)}:{})})
     label($('handName'),(g.voxelPreview?.tool.label??'Ferramenta leve')+' · '+Math.round((g.voxelPreview?.tool.workBudget??30000)/1000)+' kJ')

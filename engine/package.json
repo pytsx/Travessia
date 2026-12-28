@@ -20,6 +20,7 @@
     "./pbr-surfaces": "./src/pbr-surfaces.js",
     "./voxel-world": "./src/voxel-world.js",
     "./voxel-far-worker": "./src/voxel-far-worker-browser.js",
+    "./voxel-snapshot-persistence": "./src/voxel-snapshot-persistence.js",
     "./voxel-heightfield-source": "./src/voxel-heightfield-source.js",
     "./physical-materials": "./src/physical-materials.js",
     "./material-catalogue": "./src/material-catalogue.js",
