@@ -6,6 +6,7 @@ on:
       - 'studio/operations-authoring.js'
       - 'studio/operations-panel.js'
       - 'studio/workspace/objective-progression-browser.mjs'
+      - 'studio/workspace/hold-reset-browser.mjs'
       - 'tests/studio-objective-progression.test.mjs'
       - '.github/workflows/studio-objective-progression.yml'
   workflow_dispatch:

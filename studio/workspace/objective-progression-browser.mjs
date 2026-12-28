@@ -7,6 +7,7 @@ import {readFile,mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {traceFramebuffers,framebufferCheckpoint} from './framebuffer-trace.mjs'
+import {observeTrustedJumpReset} from './hold-reset-browser.mjs'
 
 const temp=await mkdtemp(join(tmpdir(),'travessia-hold-objective-'))
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,timeout:180000,
@@ -58,11 +59,7 @@ async function play(p,{interrupt=false}={}){
     await walkX(p,'KeyA',.2,false)
     assert.ok(Math.abs(Number((await motion(p)).x))<.75)
     await waitHold(p,8)
-    await p.keyboard.press('Space')
-    await waitMotion(p,'air')
-    assert.equal((await holdValue(p)).value,0)
-    await p.waitForFunction(()=>document.querySelector('#lab-player-motion').dataset.mode!=='air',{},{polling:25})
-    await waitHold(p,8)
+    await observeTrustedJumpReset(p,{x:0,z:7,radius:.75,max:240})
   }
   stage='native continuous completion'
   await p.screenshot({path:'dist/objective-progression-active.png'})

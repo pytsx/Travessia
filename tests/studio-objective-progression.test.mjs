@@ -6,6 +6,7 @@ import {blank,makeWorld,simulate,studioSpec,validate} from '../studio/world.js'
 import {studioInteractions} from '../studio/world-interaction.js'
 import {editStudioOperations,operationConfig,operationSteps,operationTrace} from '../studio/operations-authoring.js'
 import {history} from '../studio/history.js'
+import {assertJumpReceipt} from '../studio/workspace/hold-reset-browser.mjs'
 
 const add=(doc,step)=>editStudioOperations(doc,{type:'add',step})
 const hold=(extra={})=>({kind:'hold',x:0,z:7,radius:1,label:'Manter posição',durationTicks:120,...extra})
@@ -120,4 +121,28 @@ test('native Studio KCC and same interaction host: checkpoint then hold resets a
     step();assert.deepEqual(state().objective.completed,['objective-1','objective-2'])
     assert.equal(r.status.committed,1);assert.equal(JSON.stringify(doc),before)
   }finally{r.dispose();physics.dispose();sim.dispose()}
+})
+
+
+test('atomic jump receipt rejects positive airborne hold, fake/absent input, leaving zone or missing reaccumulation',()=>{
+  const frame={tick:20,mode:'idle',grounded:true,x:0,z:7,value:14,max:240,hidden:false}
+  const receipt={trusted:true,overflow:false,before:frame,frames:[
+    {...frame,tick:21,mode:'air',grounded:false,value:0},
+    {...frame,tick:25,mode:'air',grounded:false,value:0},
+    {...frame,tick:42,value:8}
+  ]}
+  const marker={x:0,z:7,radius:.75,max:240}
+  assert.equal(assertJumpReceipt(receipt,marker).airFrames,2)
+  for(const mutate of [
+    r=>r.trusted=false,
+    r=>r.overflow=true,
+    r=>r.before.value=0,
+    r=>r.frames[1].value=1,
+    r=>r.frames[0].x=2,
+    r=>r.frames.splice(2),
+    r=>r.frames.splice(0,2)
+  ]){
+    const bad=structuredClone(receipt);mutate(bad)
+    assert.throws(()=>assertJumpReceipt(bad,marker))
+  }
 })
