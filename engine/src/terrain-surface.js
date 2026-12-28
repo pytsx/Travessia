@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {terrainDetailTexture} from './terrain-detail.js'
 
 // Same authoritative square height field and budgeted mesh construction used
 // by the game. The application supplies the vertex mask (blend, shade,
@@ -46,24 +47,28 @@ export function* terrainSurfaceSteps({field,extent,resolution=field?.resolution,
 
 // Texture identities and biome mask policy belong to the caller; this is the
 // reusable physical terrain material (existing fragment sampling, no extra pass).
-export function terrainBlendMaterial({tile,rock,trail,bumpScale=.19,color=0xffffff,shininess=10,specular=0x191914}){
+export function terrainBlendMaterial({tile,rock,trail,bumpScale=.19,color=0xffffff,shininess=10,specular=0x191914,detail=null}){
   if(!tile?.isTexture||!rock?.isTexture||!trail?.isTexture||!Number.isFinite(bumpScale)||bumpScale<0||
     !Number.isFinite(shininess)||shininess<0)throw new TypeError('Invalid terrain texture material')
+  if(detail!==null&&(!detail||Object.keys(detail).some(k=>!['normal','roughness'].includes(k))||typeof detail.normal!=='boolean'||typeof detail.roughness!=='boolean'))throw TypeError('Invalid terrain detail profile')
+  const enhanced=detail&&(detail.normal||detail.roughness),maps=enhanced?[tile,rock,trail].map(terrainDetailTexture):null
+  const wet={value:0}
   const material = new T.MeshPhongMaterial({
     map: tile,
-    bumpMap: tile,
     bumpScale,
+    ...(detail?.normal?{normalMap:maps[0],normalScale:new T.Vector2(bumpScale*4,bumpScale*4)}:{bumpMap:tile}),
     vertexColors: true,
     color,
     shininess,
     specular,
   })
+  if(detail?.roughness)material.userData.terrainWet=wet
   material.onBeforeCompile = (shader) => {
     shader.uniforms.rockTex = { value: rock }
     shader.uniforms.trailTex = { value: trail }
     // Reuse the sampled height across a 2×2 fragment quad. The tile and
     // bump map have identical coordinates, so no additional taps are needed.
-    shader.fragmentShader = shader.fragmentShader.replace(
+    if(!detail?.normal)shader.fragmentShader = shader.fragmentShader.replace(
       '#include <normal_fragment_maps>',
       T.ShaderChunk.normal_fragment_maps.replace(
         'dHdxy_fwd()',
@@ -89,6 +94,32 @@ export function terrainBlendMaterial({tile,rock,trail,bumpScale=.19,color=0xffff
  diffuseColor.rgb*=vColor.b*mix(vec3(.33,.46,.45),vec3(1.),vColor.g);
  `,
       )
+    if(enhanced){
+      shader.uniforms.terrainTileDetail={value:maps[0]};shader.uniforms.terrainRockDetail={value:maps[1]};shader.uniforms.terrainTrailDetail={value:maps[2]};shader.uniforms.terrainWet=wet
+      shader.fragmentShader=`uniform sampler2D terrainTileDetail,terrainRockDetail,terrainTrailDetail;
+      uniform float terrainWet;
+      vec2 mirrorDirection(vec2 uv){return 1.-2.*mod(floor(uv),2.);}
+      `+shader.fragmentShader
+      // Same UVs and masks as the existing diffuse layers; the transformed
+      // rock UV axes and mirrored repeat need corresponding tangent signs.
+      shader.fragmentShader=shader.fragmentShader.replace('diffuseColor.rgb*=vColor.b*mix(vec3(.33,.46,.45),vec3(1.),vColor.g);',`diffuseColor.rgb*=vColor.b*mix(vec3(.33,.46,.45),vec3(1.),vColor.g);
+        vec2 baseUV=vMapUv,rockUV=vMapUv.yx*.67,trailUV=vMapUv*1.26;
+        float rockBlend=smoothstep(.74,1.,vColor.r);
+        vec3 baseDetail=vec3(.5,.5,.8),rockDetail=baseDetail,trailDetail=baseDetail;
+        // Only sample participating layers. Explicit gradients preserve mip
+        // selection when neighbouring pixels choose different material masks.
+        if(edge<1.)baseDetail=textureGrad(terrainTileDetail,baseUV,dx,dy).rgb;
+        if(edge>0.&&rockBlend>0.)rockDetail=textureGrad(terrainRockDetail,rockUV,dx.yx*.67,dy.yx*.67).rgb;
+        if(edge>0.&&rockBlend<1.)trailDetail=textureGrad(terrainTrailDetail,trailUV,dx*1.26,dy*1.26).rgb;
+        vec2 terrainNormal=mix((baseDetail.rg*2.-1.)*mirrorDirection(baseUV),mix((trailDetail.rg*2.-1.)*mirrorDirection(trailUV),((rockDetail.rg*2.-1.)*mirrorDirection(rockUV)).yx,rockBlend),edge);
+        float terrainRoughness=mix(baseDetail.b,mix(trailDetail.b,rockDetail.b,rockBlend),edge);
+      `)
+      if(detail.normal)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN=vec3(terrainNormal,sqrt(max(.002,1.-dot(terrainNormal,terrainNormal))));'))
+      if(detail.roughness)shader.fragmentShader=shader.fragmentShader.replace('#include <lights_phong_fragment>',T.ShaderChunk.lights_phong_fragment.replace('material.specularShininess = shininess;',`float r=mix(terrainRoughness,max(.38,terrainRoughness*.68),terrainWet);
+        material.specularShininess=clamp(2./pow(r,4.)-2.,3.,64.);`))
+    }
   }
+  // Different material feature sets must never reuse a legacy cached program.
+  if(enhanced)material.customProgramCacheKey=()=>`terrain-detail-v1-${+detail.normal}-${+detail.roughness}`
   return material
 }
