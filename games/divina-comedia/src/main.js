@@ -14,7 +14,7 @@ import { unlockChapters, gifts, starters } from './dons.js'
 import { tactics } from './sombras.js'
 import { Game } from './jogo.js'
 import {voxelPreviewRequested,prepareVoxelGame} from './voxel-preview.js'
-import {voxelMenuEntries,voxelTouchProfile} from './voxel-suite.js'
+import {voxelMenuEntries,voxelTouchProfile,ordinaryVoxelEntry,voxelVisitMode} from './voxel-suite.js'
 import { woundOpacity } from './player-impact.js'
 import { custom, campaign, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
 import { fresh, clean, key, remember, save, saveSettings, memory, count } from './memoria.js'
@@ -43,7 +43,8 @@ const streamedVoxelMode=(typeof __VOXEL_STREAMED_PREVIEW__!=='undefined'&&__VOXE
 const selvaNaturalVoxelMode=(typeof __VOXEL_SELVA_NATURAL_PREVIEW__!=='undefined'&&__VOXEL_SELVA_NATURAL_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaNatural')==='1'
 const selvaFineVoxelMode=(typeof __VOXEL_SELVA_FINE_PREVIEW__!=='undefined'&&__VOXEL_SELVA_FINE_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaFine')==='1'
 const selvaVoxelMode=(typeof __VOXEL_SELVA_PREVIEW__!=='undefined'&&__VOXEL_SELVA_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelva')==='1'
-const voxelMode=voxelSuiteMode||materialPlaygroundMode||streamedVoxelMode||selvaVoxelMode||selvaFineVoxelMode||selvaNaturalVoxelMode||(typeof __VOXEL_PREVIEW__!=='undefined'&&__VOXEL_PREVIEW__)||voxelPreviewRequested(location.search)
+const dedicatedVoxelMode=voxelSuiteMode||materialPlaygroundMode||streamedVoxelMode||selvaVoxelMode||selvaFineVoxelMode||selvaNaturalVoxelMode||(typeof __VOXEL_PREVIEW__!=='undefined'&&__VOXEL_PREVIEW__)||voxelPreviewRequested(location.search)
+let voxelMode=dedicatedVoxelMode
 const bridgeMode = __TEST__ && new URLSearchParams(location.search).get('bridgePrototype') === '1'
 const testChapter = $('travessia-studio-start')?.textContent
 const studioChapter = testChapter == null ? -1 : Number(testChapter)
@@ -97,26 +98,30 @@ const dashHelp='2× '+dashKeys.join('/')
 const look = lookInput(canvas, canPlay, (dx, dy) => {
   game.view.look(game.p, dx * settings.sensitivity, dy * settings.sensitivity)
 })
-const touchEnabled=voxelMode?touchAvailable({search:'?mobile=1'}):touchAvailable()
-function mountTouch(playground){
+function touchConfiguration(entry,voxel){
+  return {enabled:voxel?touchAvailable({search:'?mobile=1'}):touchAvailable(),
+    voxel,playground:voxel&&entry==='playground'}
+}
+function mountTouch({enabled,voxel,playground}){
   return mountTouchController(canvas,{
-    enabled:touchEnabled,
+    enabled,
     canPlay:()=>!!canPlay()&&performance.now()>skipUntil&&!document.querySelector('dialog[open]'),
     rotate:(dx,dy)=>game.view.look(game.p,dx*settings.sensitivity,dy*settings.sensitivity),
-    buttons:voxelTouchProfile({voxel:voxelMode,playground})
+    buttons:voxelTouchProfile({voxel,playground})
   })
 }
-let touchPlayground=materialPlaygroundMode&&!voxelSuiteMode
-let touch=mountTouch(touchPlayground),pad=mergeTouchController(physicalPad,touch)
+let touchConfig=touchConfiguration(materialPlaygroundMode&&!voxelSuiteMode?'playground':null,voxelMode)
+let touch=mountTouch(touchConfig),pad=mergeTouchController(physicalPad,touch)
 function rebindVoxelTouch(entry){
-  if(!voxelSuiteMode||!touchEnabled)return
-  const playground=entry==='playground'
-  if(playground===touchPlayground)return
+  const next=touchConfiguration(entry,voxelMode)
+  if(next.enabled===touchConfig.enabled&&next.voxel===touchConfig.voxel&&next.playground===touchConfig.playground)return
+  // No remount or pad block on unchanged desktop-only adapters.
+  if(!next.enabled&&!touchConfig.enabled){touchConfig=next;return}
   // Same long-lived control session retains physical release latches.
   // The old DOM/profile owns no contacts after disposal; the fresh merged
   // sample must pass the existing neutral gate before accepting any edge.
   session.suspend();touch?.cancel();touch?.dispose()
-  touchPlayground=playground;touch=mountTouch(playground)
+  touchConfig=next;touch=mountTouch(next)
   pad=mergeTouchController(physicalPad,touch);session.blockPad()
 }
 function storeSettings() {
@@ -269,6 +274,7 @@ function home() {
   paused = false
   caption = null
   release()
+  if(!dedicatedVoxelMode){voxelMode=false;rebindVoxelTouch(null)}
   close()
   audio.silence()
   audio.resetScene()
@@ -612,7 +618,8 @@ const items = [
   ['Opções', 'tune', () => options(home)],
   ['Créditos', 'book', credits],
 ]
-if(voxelMode)items.splice(0,2,...voxelMenuEntries({suite:voxelSuiteMode,playground:materialPlaygroundMode,streamed:streamedVoxelMode,selva:selvaVoxelMode,fineSelva:selvaFineVoxelMode,naturalSelva:selvaNaturalVoxelMode,voxel:voxelMode}).map(({entry,label})=>[label,'compass',()=>begin(fresh('Dante · '+(entry==='playground'?'materiais':'voxel'),true),entry)]))
+if(dedicatedVoxelMode)items.splice(0,2,...voxelMenuEntries({suite:voxelSuiteMode,playground:materialPlaygroundMode,streamed:streamedVoxelMode,selva:selvaVoxelMode,fineSelva:selvaFineVoxelMode,naturalSelva:selvaNaturalVoxelMode,voxel:voxelMode}).map(({entry,label})=>[label,'compass',()=>begin(fresh('Dante · '+(entry==='playground'?'materiais':'voxel'),true),entry)]))
+if (!dedicatedVoxelMode&&!bridgeMode&&!studioTest&&!custom&&!campaign)items.splice(2,0,[ordinaryVoxelEntry.label,'compass',()=>begin(fresh('Dante · voxel',true),ordinaryVoxelEntry.entry)])
 if (bridgeMode) items.splice(0,2,['Prévia · ponte contínua','compass',()=>begin(fresh('Dante · piloto',true))])
 if (studioTest) items.unshift(['Jogar capítulo', 'sword', () => {
   const data = fresh('Dante')
@@ -936,6 +943,7 @@ async function begin(data,voxelEntry='surface') {
   building = true
   close()
   clearControls()
+  voxelMode=voxelVisitMode(dedicatedVoxelMode,voxelEntry)
   rebindVoxelTouch(voxelEntry)
   lock()
   audio.start()
