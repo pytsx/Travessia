@@ -6,14 +6,17 @@ import { humanoidBody,validateBodyDefinition,protectiveBody } from '@travessia/e
 import { createBodyActions,bodyClips } from '@travessia/engine/body-actions'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { compileBodyRecipe } from '@travessia/engine/body-catalog'
+import { recordCommand } from '../studio/npc-input.js'
+import { takes } from '../tools/body-npc-takes.mjs'
 import { previewHost } from '../studio/body-preview.js'
 import { compileNpc,npcDocument,driveNpc,fitNpcProfile } from '../studio/body-npc.js'
 await prepareCharacters()
 const dt=1/60
-function fixture(options,observe){
+function fixture(options,observe,commands){
   const {rig,parent,clips}=actor(),s=data.man
   const mesh=humans.skin(rig.root,rig.skeleton,s.points,s.joints,s.weights,s.indices,null,new MeshBasicMaterial())
   const document=npcDocument(fitNpcProfile(humanoidBody(rig),rig,s),options)
+  if(commands)document.commands=commands
   const spec=compileNpc(document)
   const sim=previewHost(spec)
   const motion=humans.groundActionMotion(rig,clips,{contextual:bodyClips,floor:sim.floor})
@@ -155,5 +158,88 @@ test('no permission to get up leaves a supported body at rest without lift or dr
     assert.equal(f.model.frame.control.assistNm,0)
     assert.equal(f.model.state.returns,0)
     assert.ok(f.model.frame.joints.every(j=>j.stiffness===0))
+  }finally{f.close()}
+})
+
+test('portable steering stores edge values, coalesces held keys and cuts only the unplayed suffix',()=>{
+  const f=fixture({action:'free'})
+  try{
+    const push={force:34.5,angle:-73}
+    let commands=recordCommand([],1,1,0)
+    commands=recordCommand(commands,7,1,1,push)
+    assert.throws(()=>recordCommand(commands,7,1,1,push))
+    commands=recordCommand(commands,7,0,0)
+    assert.deepEqual(commands[1],{tick:7,move:0,turn:0,...push})
+    const branch=recordCommand(commands,4,-1,0)
+    assert.deepEqual(branch,[commands[0],{tick:4,move:-1,turn:0}])
+    const load=commands=>compileNpc({...f.document,commands})
+    assert.deepEqual(load(commands).commands,commands)
+    for(const row of [{tick:0},{tick:1800},{move:.1},{force:1},{angle:0},{force:181,angle:0},
+      {force:20,angle:181},{force:10,angle:NaN},{turn:2},{unknown:true}]){
+      assert.throws(()=>load([{tick:1,move:0,turn:0,...row}]))
+    }
+    assert.throws(()=>load(commands.slice().reverse()))
+    assert.throws(()=>load([...commands,commands[1]]))
+    assert.throws(()=>load(Array.from({length:193},(_,i)=>({tick:i+1,move:0,turn:0}))))
+    assert.throws(()=>load(null))
+    assert.throws(()=>compileNpc({...npcDocument(f.document.articulation),commands}))
+  }finally{f.close()}
+})
+
+test('free control climbs two real treads, turns on planted feet, descends and replays identically',()=>{
+  const take=takes.find(x=>x.name==='turn')
+  function run(commands){
+    const f=fixture({action:'free',terrain:take.terrain},null,commands)
+    try{
+      const path=[]
+      for(let i=0;i<take.ticks;i++){
+        f.advance()
+        const {x,z,support,yaw}=f.sim.body
+        if(i%16===0)path.push([x,z,support,yaw])
+        assert.ok(f.model.frame.contacts.some(c=>c.planted))
+        assert.equal(f.sim.physics.articulatedCount,0)
+        assert.equal(f.model.state.owner,'kcc')
+      }
+      assert.ok(path.some(p=>p[2]>.19)&&path.at(-1)[2]<.01)
+      assert.ok(Math.abs(path.at(-1)[3])<.025&&path.at(-1)[1]<0)
+      return path
+    }finally{f.close()}
+  }
+  assert.deepEqual(run(take.commands),run(JSON.parse(JSON.stringify(take.commands))))
+})
+
+test('a second impact spends one edge on the same lease and a split stance returns continuously',()=>{
+  const take=takes.find(x=>x.name==='interrupted')
+  const f=fixture({action:'free',terrain:take.terrain},null,take.commands)
+  try{
+    let previous,seen=false
+    for(let i=0;i<take.ticks;i++){
+      f.advance()
+      const p=f.rig.bones.pelvis.getWorldPosition(new Vector3())
+      if(f.model.frame.mode==='handoff'){
+        assert.ok(p.distanceTo(previous)<(seen?.024:.00001))
+        seen=true
+      }
+      assert.equal(f.sim.physics.articulatedCount,f.model.dynamic?15:0)
+      assert.equal(f.sim.physics.articulatedJoints,f.model.dynamic?14:0)
+      assert.equal(f.model.state.impacts,i<98?0:i<170?1:2)
+      if(i===170)assert.ok(Math.abs(f.model.state.acceptedNs-22)<1e-9)
+      previous=p
+    }
+    assert.ok(seen)
+    assert.equal(f.model.state.returns,1)
+    assert.equal(f.model.state.owner,'kcc')
+  }finally{f.close()}
+})
+
+test('a small cross impulse during a stride changes velocity without creating a second owner',()=>{
+  const take=takes.find(x=>x.name==='series')
+  const f=fixture({action:'free'},null,take.commands)
+  try{
+    for(let i=0;i<=69;i++)f.advance()
+    assert.equal(f.model.state.event,'stride')
+    assert.equal(f.model.state.impacts,1)
+    assert.ok(f.model.state.velocity.x>.03)
+    assert.equal(f.sim.physics.articulatedCount,0)
   }finally{f.close()}
 })

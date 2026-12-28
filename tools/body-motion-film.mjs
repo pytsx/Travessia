@@ -13,7 +13,8 @@ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN})
 try{
   const page=await browser.newPage({offline:true})
   await page.setContent('<canvas width="1600" height="900"></canvas>')
-  await page.evaluate(()=>{
+  const control=process.argv.includes('--control')
+  await page.evaluate(control=>{
     const canvas=document.querySelector('canvas'),g=canvas.getContext('2d',{alpha:false})
     const milk='#f3f7fc',dim='#b3c3d0',mint='#7ef5d3',gold='#ffd17e',ink='#111d27'
     const label=(t,x,y,size,color=milk,weight=500,align='left')=>{
@@ -52,7 +53,7 @@ try{
         const x=800*i
         const color=i?mint:gold
         g.drawImage(images[i],x,top,800,H)
-        label(i?'B    Controle por contato':'A    Piloto #275',x+32,84,23,color,600)
+        label(control?(i?'B    Consolidação':'A    Referência #284'):(i?'B    Controle por contato':'A    Piloto #275'),x+32,84,23,color,600)
         label(phases[row.phase]??'Em apoio',x+768,84,22,milk,500,'right')
         if(slow){
           for(const [,a,b] of row.contacts)dot(x+800*a,top+H*b,4.3,mint)
@@ -90,7 +91,7 @@ try{
       }
       return canvas.toDataURL('image/jpeg',.96).split(',')[1]
     }
-  })
+  },control)
   async function film(name,slow,parts){
     const ff=spawn('ffmpeg',['-y','-v','error','-framerate','30','-f','image2pipe','-c:v','mjpeg','-i','pipe:0',
       '-an','-c:v','libx264','-threads','4','-preset','fast','-crf','17','-pix_fmt','yuv420p','-movflags','+faststart',out+'/'+name+'.mp4'],
@@ -114,9 +115,18 @@ try{
     }finally{ff.stdin.end()}
     assert.equal((await closed)[0],0)
   }
-  if(!process.argv.includes('--normal-only'))await film('Travessia-Queda-Contatos',true,[
+  if(control){
+    await film('Travessia-Livre-AB',false,[
+      ['flat-forward-100',406,'Proteção frontal','Plano    ·    100 N·s'],
+      ['flat-left-100',460,'Apoio lateral da bota','Esquerda    ·    100 N·s'],
+      ['slope',704,'Marcha, aceno e queda na rampa','Inclinação de 10°    ·    100 N·s'],
+      ['flat-back-100',454,'Retomada de costas','Plano    ·    100 N·s']])
+    await film('Travessia-Livre-Lenta',true,[
+      ['flat-back-100',455,'Apoio e rotação de costas','Plano    ·    100 N·s']])
+  }
+  if(!control&&!process.argv.includes('--normal-only'))await film('Travessia-Queda-Contatos',true,[
     ['flat-forward-100',406,'Proteção frontal e retomada','Plano    ·    100 N·s']])
-  if(!process.argv.includes('--slow-only'))await film('Travessia-Corpo-AB',false,[
+  if(!control&&!process.argv.includes('--slow-only'))await film('Travessia-Corpo-AB',false,[
     ['steps',778,'Degraus de 10 cm','Frente    ·    100 N·s'],
     ['slope',278,'Inclinação lateral de 10°','Marcha e aceno'],
     ['flat',278,'Plano','Marcha e aceno'],

@@ -17,24 +17,27 @@ const observer=new PerformanceObserver(events=>{
   for(const e of events.getEntries())gc.push([e.startTime,e.startTime+e.duration])
 })
 observer.observe({entryTypes:['gc']})
-const record=recorder(()=>performance.now(),16384)
+const free=process.argv.includes('--free')
+const record=recorder(()=>performance.now(),free?32768:16384)
 record.reset('npc')
-const rounds=5
+const rounds=free?3:5
 let maxBodies=0,maxJoints=0,disposals=0
-function run(terrain,round){
+function run(terrain,round,take){
   const measure=round>=0
   const {rig,parent,clips}=actor()
   const source=data.man
   const mesh=humans.skin(rig.root,rig.skeleton,source.points,source.joints,source.weights,source.indices,null,new MeshBasicMaterial())
   const profile=fitNpcProfile(humanoidBody(rig),rig,source)
-  const spec=compileNpc(npcDocument(profile,{terrain}))
+  const doc=npcDocument(profile,take?{terrain,action:'free'}:{terrain})
+  if(take)doc.commands=take.commands
+  const spec=compileNpc(doc)
   const sim=previewHost(spec)
   const motion=humans.groundActionMotion(rig,clips,{contextual:bodyClips,floor:sim.floor})
   const pose=createBodyActions(rig,clips,motion)
   const {apply,model}=driveNpc({rig,mesh,sim,person:parent,spec,resetMotion:motion.reset,
     sample:(b,t,resolve,dt)=>pose(dt,b,spec.recipe,t,{resolve})})
   try{
-    for(let i=0;i<780;i++){
+    for(let i=0;i<(take?.ticks??780);i++){
       const before=performance.now()
       if(measure)record.begin(before,true,before)
       const thread=measure&&process.threadCpuUsage?.()
@@ -44,7 +47,7 @@ function run(terrain,round){
       if(!measure)continue
       const state=model.frame?.state
       const name=state==='falling'||state==='resting'||state==='rising'?state:state?'balance':
-        model.frame?.mode==='handoff'?'handoff':i<33||i>=252?'idle':i<153?'walk':'gesture'
+        model.frame?.mode==='handoff'?'handoff':take?(sim.body.moving>.02?'walk':'idle'):i<33||i>=252?'idle':i<153?'walk':'gesture'
       if(elapsed>1000/60){
         const cpu=thread&&process.threadCpuUsage(thread)
         stalls.push({round,terrain,i,name,t,elapsed,threadMs:cpu?(cpu.user+cpu.system)/1000:null})
@@ -60,8 +63,8 @@ function run(terrain,round){
       maxBodies=Math.max(maxBodies,sim.physics.articulatedCount)
       maxJoints=Math.max(maxJoints,sim.physics.articulatedJoints)
     }
-    assert.equal(model.state.impacts,1)
-    assert.equal(model.state.returns,1)
+    assert.equal(model.state.impacts,take?take.commands.filter(c=>c.force).length:1)
+    if(!take)assert.equal(model.state.returns,1)
   }finally{
     model.dispose()
     assert.equal(sim.physics.articulatedCount,0)
@@ -73,7 +76,8 @@ function run(terrain,round){
     if(measure)disposals++
   }
 }
-for(let i=-1;i<rounds;i++)for(const terrain of ['flat','slope','steps'])run(terrain,i)
+const scenes=free?(await import('./body-npc-takes.mjs')).takes:['flat','slope','steps']
+for(let i=-1;i<rounds;i++)for(const scene of scenes)run(free?scene.terrain:scene,i,free?scene:null)
 await new Promise(resolve=>setImmediate(resolve))
 await new Promise(resolve=>setImmediate(resolve))
 observer.disconnect()

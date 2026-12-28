@@ -12,12 +12,14 @@ await prepareCharacters()
 const dt=1/60
 const round=n=>Math.round(n*1000)/1000
 const mm=n=>round(n*1000)
-function run(terrain,referenceOnly,options={}){
+function run(terrain,referenceOnly,options={},take){
   const {rig,parent,clips}=actor()
   const source=data.man
   const mesh=humans.skin(rig.root,rig.skeleton,source.points,source.joints,source.weights,source.indices,null,new MeshBasicMaterial())
   const profile=fitNpcProfile(humanoidBody(rig),rig,source)
-  const spec=compileNpc(npcDocument(profile,{terrain,...options}))
+  const doc=npcDocument(profile,{terrain,...options})
+  if(take)doc.commands=take.commands
+  const spec=compileNpc(doc)
   const sim=previewHost(spec)
   const motion=humans.groundActionMotion(rig,clips,{contextual:bodyClips,floor:sim.floor})
   const pose=createBodyActions(rig,clips,motion)
@@ -44,7 +46,7 @@ function run(terrain,referenceOnly,options={}){
   let previous,prior,transferred=null,priorFeet,prevHead,states={}
   const rows=[]
   try{
-    for(let i=0;i<(referenceOnly?285:spec.duration*60);i++){
+    for(let i=0;i<(take?.ticks??(referenceOnly?285:spec.duration*60));i++){
       sim.advance(dt,apply)
       parent.updateMatrixWorld(true)
       rig.skeleton.update()
@@ -74,6 +76,7 @@ function run(terrain,referenceOnly,options={}){
       row.k=f?.joints?.filter(j=>j.role).map(j=>[j.id,round(j.stiffness),round(j.damping)])
       row.centerMm=f?.center.toArray().map(mm)
       row.solesMm=feet.map(p=>p.toArray().map(mm))
+      if(take)row.event=model.state.event
       rows.push(row)
       priorFeet=feet;previous=root;prior=owner;prevHead=head
     }
@@ -104,6 +107,23 @@ function run(terrain,referenceOnly,options={}){
       })
       if(rows.some(r=>r.stage))Object.assign(report,{peakAssistNm:max(rows,'assistNm'),
         stages:rows.flatMap((r,i)=>!r.stage||r.stage===rows[i-1]?.stage?[]:[[r.i,r.stage]])})
+      if(take){
+        const stance=rows.filter(r=>r.owner==='kcc')
+        const edges=take.commands.filter(c=>c.force)
+        report.take=take
+        report.eventsAtTick=edges.map(c=>[c.tick,rows[c.tick].event])
+        report.stance=summary(stance)
+        report.last=rows.at(-1).phase
+        report.recovery=model.state.recovery
+        report.discontinuities=rows.filter((r,i)=>r.owner==='kcc'&&rows[i-1]?.owner==='rapier'&&r.delta>.01).length
+        assert.equal(report.discontinuities,0)
+        assert.equal(report.events,edges.length)
+        assert.equal(report.stance.within12,stance.length)
+        assert.ok(report.minHead>0&&report.minFoot>=-12&&report.peakContact<20)
+        assert.ok(report.maxReturnDelta<24)
+        if(take.name!=='series')assert.equal(report.last,'supported')
+        return report
+      }
       assert.equal(report.events,1)
       assert.equal(report.returns,1)
       assert.ok(transferred!==null&&transferred<.01)
@@ -149,5 +169,9 @@ const reports=[]
 for(const terrain of ['flat','slope','steps'])for(const base of [true,false])reports.push(run(terrain,base))
 if(process.argv.includes('--push'))for(const direction of ['forward','back','left','right']){
   for(const strength of [6,100])reports.push(run('flat',false,{action:'push',direction,strength}))
+}
+if(process.argv.includes('--free')){
+  const {takes}=await import('./body-npc-takes.mjs')
+  for(const take of takes)reports.push(run(take.terrain,false,{action:'free'},take))
 }
 console.log(JSON.stringify(reports,null,2))

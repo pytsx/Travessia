@@ -3,7 +3,7 @@ import { mkdir,readFile,writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 
-const dir='dist/npc'
+const dir=process.argv.includes('--live')?'dist/live':'dist/npc'
 await mkdir(dir,{recursive:true})
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,timeout:180000,
   args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-audio-output']})
@@ -24,6 +24,14 @@ async function open(file){
 async function download(page,selector,name){
   const [d]=await Promise.all([page.waitForEvent('download'),page.click(selector)])
   await d.saveAs(dir+'/'+name)
+}
+async function seek(page,tick,player=false){
+  return page.evaluate(({tick,player})=>{
+    const slider=document.querySelector(player?'#npc-phase':'#body-editor-phase')
+    slider.value=String(tick/1800)
+    slider.dispatchEvent(new Event('input',{bubbles:true}))
+    return [document.querySelector('#npc-take').textContent,document.querySelector(player?'#state':'#body-editor-support').textContent]
+  },{tick,player})
 }
 async function sample(page,t,player=false){
   return page.evaluate(({t,player})=>{
@@ -46,6 +54,85 @@ try{
   await page.waitForFunction(()=>document.querySelector('#body-editor-phase')?.valueAsNumber>.01)
   await page.click('#body-editor-play')
   const doc=async()=>JSON.parse(await page.inputValue('#body-editor-json'))
+  if(process.argv.includes('--live')){
+    await page.selectOption('#npc-action','free')
+    await page.selectOption('#npc-terrain','steps')
+    await page.click('#body-screen canvas')
+    await page.keyboard.down('w')
+    await page.waitForFunction(()=>document.querySelector('#body-editor-phase').valueAsNumber>.025)
+    await page.keyboard.up('w')
+    await page.keyboard.down('a')
+    const held=await page.inputValue('#body-editor-phase')
+    await page.waitForFunction(held=>document.querySelector('#body-editor-phase').valueAsNumber>+held+.01,held)
+    await page.keyboard.up('a')
+    await page.click('#npc-surprise')
+    await page.waitForFunction(()=>document.querySelector('#npc-take').textContent.includes('N·s'))
+    await page.click('#body-editor-play')
+    const live=await doc()
+    console.log(live.commands)
+    assert.ok(live.commands.some(c=>c.move===1)&&live.commands.some(c=>c.turn===1))
+    assert.equal(live.commands.at(-1).move,0)
+    assert.equal(live.commands.at(-1).turn,0)
+    assert.ok(live.commands.at(-1).force>=5)
+    await page.screenshot({path:dir+'/live.png'})
+    await writeFile(dir+'/surpresa.json',JSON.stringify(live,null,2))
+    const time=live.commands.at(-1).tick+15
+    await seek(page,1)
+    const snap=await seek(page,time)
+    await page.fill('#body-editor-key','npc-surpresa')
+    await page.click('#body-editor-store')
+    await page.click('#npc-clear')
+    assert.equal((await doc()).commands,undefined)
+    await page.click('#body-editor-undo')
+    assert.deepEqual((await doc()).commands,live.commands)
+    // Author precise, repeatable inputs using the same editor controls.
+    await page.click('#npc-clear')
+    for(const [t,key,down] of [[15,'w',1],[140,'w',0],[172,'a',1],[262,'a',0],[304,'w',1],[450,'w',0]]){
+      await seek(page,t)
+      if(down)await page.keyboard.down(key)
+      else await page.keyboard.up(key)
+    }
+    await seek(page,484)
+    await page.click('#npc-push')
+    const scripted=await doc()
+    assert.deepEqual(scripted.commands.map(c=>c.tick),[15,140,172,262,304,450,484])
+    await writeFile(dir+'/degraus.json',JSON.stringify(scripted,null,2))
+    await page.fill('#body-editor-key','npc-degraus')
+    await page.click('#body-editor-store')
+    await page.click('#body-editor-return')
+    await download(page,'#lab-save','projeto.json')
+    await page.close()
+    page=await open('dist/studio.html')
+    await page.waitForSelector('#ws:not([inert])')
+    await page.setInputFiles('#lab-file',dir+'/projeto.json')
+    await page.click('#ws-timeline')
+    await page.locator('#ws-project-files button',{hasText:'npc-surpresa'}).click()
+    await page.waitForSelector('#npc-force')
+    assert.deepEqual(await doc(),live)
+    assert.deepEqual(await seek(page,time),snap)
+    await page.locator('#ws-project-files button',{hasText:'npc-degraus'}).click()
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#body-editor-json').value)?.commands?.length===7)
+    assert.deepEqual(await doc(),scripted)
+    const ticks=[88,160,222,346,520,555,735,1000]
+    const samples=[]
+    for(const t of ticks){
+      samples.push(await seek(page,t))
+      if(t===88||t===520||t===555)await page.screenshot({path:dir+'/editor-'+t+'.png'})
+    }
+    console.log(samples)
+    await download(page,'#npc-export','Travessia-NPC-Livre.html')
+    await page.close()
+    page=await open(dir+'/Travessia-NPC-Livre.html')
+    await page.waitForSelector('#npc-phase')
+    for(const [i,tick] of ticks.entries())assert.deepEqual(await seek(page,tick,true),samples[i])
+    await seek(page,1,true)
+    await page.click('canvas')
+    await page.keyboard.press('Space')
+    await page.waitForFunction(()=>document.querySelector('#state').textContent.includes('RAPIER'))
+    await page.screenshot({path:dir+'/player.png'})
+    assert.deepEqual(issues,[])
+    console.log('Offline live roundtrip OK')
+  }else{
   const initial=await doc()
   await writeFile(dir+'/npc.json',JSON.stringify(initial,null,2))
   await download(page,'#npc-export','NPC-fisico.html')
@@ -128,6 +215,7 @@ try{
   }
   assert.deepEqual(issues,[])
   console.log('Offline roundtrip OK')
+  }
 } catch(error){
   if(page&&!page.isClosed())await page.screenshot({path:dir+'/failure.png',timeout:10000}).catch(()=>{})
   throw error
