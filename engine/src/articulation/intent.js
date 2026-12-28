@@ -2,6 +2,7 @@ import { createArticulatedBody } from './controller.js'
 import { Vector3 } from 'three'
 import { segmentFrame } from './support.js'
 import { validateBody } from './recipe.js'
+import {createAquaticHostEdges} from './aquatic-host-edges.js'
 
 const dt=1/60
 const finite=(n,limit)=>Number.isFinite(n)&&Math.abs(n)<=limit
@@ -16,6 +17,7 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
   const profile=validateBody(structuredClone(recipe),rig)
   const model=createArticulatedBody({id,rig,recipe:profile,physics,surfaces:character.surfaces,
     contacts,skinClearance,explicitHandoff:true,fluidProfile,aquaticRecovery})
+  let shore=aquaticRecovery?createAquaticHostEdges():null
   const yields=[]
   const velocity={x:0,y:0,z:0}
   let coordinated=false,speedX=0,speedZ=0,serial=0,rest=0,attempted=false,disposed=false
@@ -116,6 +118,7 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
       (at.id!==profile.protection?.counterpart&&at.parent!==profile.protection?.counterpart)||
       impact.segment!==profile.protection?.counterpart))throw RangeError('Invalid impact anchor')
     const edge=impact&&impact.serial>serial
+    const wasDynamic=model.dynamic
     if(edge)serial=impact.serial
     state.intent=action
     const far=distance>=profile.lod.far&&!important
@@ -135,14 +138,26 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
       const phase=model.frame?.state
       if(phase==='falling'&&state.recovery==='assisted')state.recovery='blocked'
       rest=phase==='resting'?rest+1:0
+      const evidence=model.aquaticReceipt
+      shore?.observe(evidence)
+      const wetHistory=shore&&evidence&&evidence.decision!=='legacy'
       if(!recover||locked){
         if(phase==='rising'){model.recover(false);state.recovery='revoked'}
+      }else if(wetHistory){
+        const result=shore.recover(()=>model.recover(true))
+        if(result!=='defer')state.recovery=result
       }else if(!attempted&&rest>=24){
         attempted=true
         state.recovery=model.recover(true)?'assisted':'blocked'
       }
       if(phase==='controlled'&&!edge){
-        state.recovery=model.handoff(adopt)?'returned':'blocked'
+        if(wetHistory){
+          if(shore.mayProbe())state.recovery=model.handoff(delta=>shore.probe(()=>adopt(delta)))?'returned':'blocked'
+        }else{
+          const returned=model.handoff(adopt)
+          if(!returned)shore?.noteLegacyDenial()
+          state.recovery=returned?'returned':'blocked'
+        }
       }
     }else{
       if(model.transferring&&turnRate!==undefined)x=z=0
@@ -184,6 +199,7 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
         state.impacts++
         state.acceptedNs=Math.hypot(impulse.x,impulse.y,impulse.z)
         state.event='accepted'
+        if(shore&&!wasDynamic)shore=createAquaticHostEdges()
         attempted=false
         yields.length=0
         coordinated=false
