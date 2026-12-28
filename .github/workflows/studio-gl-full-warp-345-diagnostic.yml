@@ -1,0 +1,121 @@
+name: Diagnostic only - full original Studio authoring 345 WARP
+on:
+  push:
+    branches:
+      - diagnostic/studio-gl-full-warp-345
+
+permissions:
+  contents: read
+
+jobs:
+  workspace:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Verify exact original product and suite
+        shell: pwsh
+        run: |
+          $base = '1686438b95e40106ac5a9afcb3fe55ea4c87a8db'
+          $baseTree = '2689f2545a8d25cb753a3196124071689bbe3b92'
+          if ((git rev-parse 'HEAD^') -ne $base -or (git rev-parse "$base^{tree}") -ne $baseTree) { throw 'Unexpected exact base' }
+          $allowed = @('.github/workflows/studio-gl-full-warp-345-diagnostic.yml','tools/studio-gl-full-warp-345-observer.mjs')
+          $changed = @(git diff --name-only $base HEAD)
+          if ($changed.Count -ne $allowed.Count -or @(Compare-Object $allowed $changed).Count -ne 0) { throw 'Unexpected source changes' }
+          Write-Host "Runner: $env:ImageOS / $env:ImageVersion"
+          git rev-parse HEAD
+      - run: npm ci
+      - run: node --import ./tools/test-physics.mjs --test tests/studio-authoring.test.mjs tests/studio-editor-tabs.test.mjs tests/studio-behavior-authoring.test.mjs tests/studio-workspace-port.test.mjs tests/cloud-profile.test.mjs tests/studio-camera-slope.test.mjs tests/studio-canvas-size.test.mjs studio/workspace/model.test.mjs tests/studio-operation-presentation.test.mjs tests/studio-audio.test.mjs tests/studio-audio-panel.test.mjs tests/studio-audio-host.test.mjs tests/studio-operation-vfx.test.mjs
+      - run: npm run build
+      - name: Download and verify current Chrome for Testing, native preflight
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'cft-159112-345'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $zip = Join-Path $dir 'chrome.zip'
+          $url = 'https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/win64/chrome-win64.zip'
+          curl.exe --fail --location --max-time 180 $url --output $zip
+          if ($LASTEXITCODE -ne 0) { throw 'Browser download failed' }
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne '15213afbf51b58d415731ad42d53fac7e2151b534c4325c2b14c5899e9ca9f31' -or (Get-Item $zip).Length -ne 218390088) { throw 'Browser archive integrity mismatch' }
+          Expand-Archive $zip -DestinationPath $dir
+          $exe = Join-Path $dir 'chrome-win64/chrome.exe'
+          if (!(Test-Path $exe)) { throw 'Pinned executable missing' }
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne '4b1329067f1aff5e187ddee67383f26281951f6435569cd5129659b7b429d521') { throw 'Pinned executable integrity mismatch' }
+          Get-FileHash dist/studio.html -Algorithm SHA256
+          $env:CHROME_BIN = $exe
+          node tools/studio-gl-full-warp-345-observer.mjs --probe
+          if ($LASTEXITCODE -ne 0) { throw 'Native preflight failed' }
+          "CHROME_BIN=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Ciclo de vida WebGL e backing store no Chrome
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--import=./tools/studio-gl-full-warp-345-observer.mjs'
+        run: |
+          node studio/workspace/gl-lifecycle-browser.mjs
+      - name: Autoria e jogo offline no Chrome
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--import=./tools/studio-gl-full-warp-345-observer.mjs'
+        run: |
+          node studio/workspace/authoring-browser.mjs
+      - name: Cue de operação real e áudio offline
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--import=./tools/studio-gl-full-warp-345-observer.mjs'
+        run: |
+          node studio/workspace/operation-audio-browser.mjs
+      - name: Efeito real de operação aceita no Studio e exportado
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--import=./tools/studio-gl-full-warp-345-observer.mjs'
+        run: |
+          node studio/workspace/operation-vfx-browser.mjs
+      - name: Regressões do workspace de produção
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--import=./tools/studio-gl-full-warp-345-observer.mjs'
+        run: |
+          node studio/workspace/browser.mjs
+      - name: Documentos na mesma interface e capítulo jogável
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--import=./tools/studio-gl-full-warp-345-observer.mjs'
+        run: |
+          node studio/workspace/editor-tabs-browser.mjs
+      - name: Autoria de estados e comportamento real offline
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--import=./tools/studio-gl-full-warp-345-observer.mjs'
+        run: |
+          node studio/workspace/behavior-browser.mjs
+      - name: Câmera reativa na encosta e no exportado
+        shell: pwsh
+        env:
+          NODE_OPTIONS: '--import=./tools/studio-gl-full-warp-345-observer.mjs'
+        run: |
+          $env:STUDIO_SLOPE_RELEASE = '1'
+          node tools/studio-camera-slope-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: Studio-autoria-345-CfT159112-WARP-diagnostic
+          path: |
+            dist/authoring-*.png
+            dist/editor-tabs-*.png
+            dist/behavior-authoring-*.png
+            dist/operation-audio-*.png
+            dist/operation-audio-proof.json
+            dist/operation-vfx-*.png
+            dist/operation-vfx-proof.json
+            dist/studio-gl-lifecycle/*.png
+            dist/studio-gl-lifecycle/report.json
+            dist/gl-full-345-witness/*.json
+          retention-days: 1
+          if-no-files-found: warn
