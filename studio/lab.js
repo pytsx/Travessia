@@ -119,13 +119,19 @@ export async function laboratory(published) {
     preview:items=>view.previewBoundaryGates(items),clear:()=>view.clearBoundaryGates()
   })
   const segmentPanel=mountSegmentPanel($('segment-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
+  async function collectionOperation(operation){
+    if(!editAllowed())throw Error('Pause antes de editar ou verificar a coleção.')
+    setBusy(true)
+    try{return await operation()}finally{setBusy(false)}
+  }
   const collections=sceneCollectionRegistry()
   const collectionPanel=mountSceneCollectionPanel($('collection-mount'),{
     read:()=>collections.document,revision:()=>collections.revision,commit:document=>collections.commit(document),currentWorld:()=>edits.document,
     canEdit:()=>published==null&&editAllowed(),canUndo:()=>collections.canUndo,canRedo:()=>collections.canRedo,
-    undo:()=>collections.undo(),redo:()=>collections.redo(),preflight:preflightStudioCollectionLink,
+    undo:()=>collections.undo(),redo:()=>collections.redo(),
+    preflight:(document,id)=>collectionOperation(()=>preflightStudioCollectionLink(document,id)),
     saveJson:json=>downloadWorld([json],'application/json','json','colecao-studio'),
-    openWorld:async world=>{if(!editAllowed())throw Error('Pause antes de abrir a cena.');setBusy(true);try{await loadWorld(JSON.stringify(world));status('Cena da coleção aberta no editor.')}finally{setBusy(false)}}
+    openWorld:world=>collectionOperation(async()=>{await loadWorld(JSON.stringify(world));status('Cena da coleção aberta no editor.')})
   })
   const spawnPanel=mountPlayerSpawnPanel($('player-spawn-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
   globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',playProfilePanel.syncHardware)

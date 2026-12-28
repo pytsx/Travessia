@@ -43,11 +43,35 @@ test('many preview samples leave document unchanged; one accepted transform is o
 test('all asynchronous Studio asset operations share the gizmo interlock',()=>{
   const source=readFileSync(new URL('../studio/lab.js',import.meta.url),'utf8')
   assert.match(source,/function setBusy\(value\) \{\s*busy = value\s*if \(busy\) view.cancelTransform\(\)\s*syncTransform\(\)/)
-  // Initial state declaration is the only literal assignment. Every
-  // async path (play, placement, GLB, world open, command actor, terrain pack) must use it.
+  // Enumerate every lock owner and the actual work it protects. Also reject
+  // an extra lock outside this inventory, rather than widening a count alone.
+  const operations=[
+    ['collectionOperation','async function collectionOperation(operation)','return await operation()','const collections='],
+    ['enterPlayer','const enterPlayer=async () =>','await Promise.all([view.prepareActor(), player.prepare()])',"$('play').onclick=enterPlayer"],
+    ['placement','async function armPlacement(kind, asset)','await view.prepareActor()','function fire()'],
+    ['environment terrain pack',"if(['forest','rocky'].includes(environment.surface))",'await view.prepareTerrain()',"if(doc!==before)"],
+    ['GLB import',"$('glb').onchange = async () =>",'await loadModel(buffer)','function serializeWorld()'],
+    ['world open','async function importWorld(file)','await loadWorld(await file.text())',"$('file').onchange"],
+    ['command actor placement',"if (args[0] === 'actor')",'.prepareActor()',"} else place(args[0]"],
+  ]
+  const counts=text=>[(text.match(/setBusy\(true\)/g)||[]).length,(text.match(/setBusy\(false\)/g)||[]).length]
   assert.equal((source.match(/busy = (true|false)/g)||[]).length,1)
-  assert.equal((source.match(/setBusy\(true\)/g)||[]).length,6)
-  assert.equal((source.match(/setBusy\(false\)/g)||[]).length,6)
-  assert.match(source,/setBusy\(true\);try\{await view.prepareTerrain\(\)\}finally\{setBusy\(false\)\}/)
+  for(const [name,begin,work,end] of operations){
+    const at=source.indexOf(begin);assert.ok(at>=0,name+' missing');const stop=source.indexOf(end,at+begin.length);assert.ok(stop>at,name+' end missing');const body=source.slice(at,stop)
+    assert.deepEqual(counts(body),[1,1],name+' interlock pair');const lock=body.indexOf('setBusy(true)'),operation=body.indexOf(work),finallyAt=body.indexOf('finally'),unlock=body.indexOf('setBusy(false)');assert.ok(lock<operation&&operation<finallyAt&&finallyAt<unlock,name+' must release in finally, including failure')
+  }
+  assert.deepEqual(counts(source),[operations.length,operations.length]);assert.match(source,/collectionOperation\(operation\)\{\s*if\(!editAllowed\(\)\)throw/)
+  assert.match(source,/preflight:\(document,id\)=>collectionOperation\(\(\)=>preflightStudioCollectionLink\(document,id\)\)/)
+  assert.match(source,/openWorld:world=>collectionOperation\(async\(\)=>\{await loadWorld\(JSON.stringify\(world\)\)/)
   assert.match(source,/const enabled = .* !busy .*selected/)
+})
+
+test('collection async host operation denies concurrent admission and always unlocks on actual success or rejection',async()=>{
+ const source=readFileSync(new URL('../studio/lab.js',import.meta.url),'utf8'),start=source.indexOf('  async function collectionOperation(operation){'),end=source.indexOf('  const collections=',start)
+ assert.ok(start>=0&&end>start);let busy=false,changes=[]
+ // Execute precisely the existing host closure with an unresolved operation,
+ // not another implementation of the interlock or a fake runtime.
+ const operation=new Function('editAllowed','setBusy','return '+source.slice(start,end))(()=>!busy,value=>{busy=value;changes.push(value)})
+ let resolve;const pending=operation(()=>new Promise(r=>{resolve=r}));assert.equal(busy,true);await assert.rejects(operation(()=>assert.fail('busy operation admitted')),/Pause/);assert.deepEqual(changes,[true]);resolve(42);assert.equal(await pending,42);assert.equal(busy,false);assert.deepEqual(changes,[true,false])
+ await assert.rejects(operation(async()=>{assert.equal(busy,true);throw Error('actual async failure')}),/actual async failure/);assert.equal(busy,false);assert.deepEqual(changes,[true,false,true,false])
 })
