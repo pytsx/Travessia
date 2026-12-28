@@ -43,10 +43,19 @@ export function createVfxMotes(parent,{positions,texture,color,size=.079,
 
 // Existing native instanced flame sheet implementation, extracted from the
 // host. No weather, physical heat, lighting or gameplay ownership.
-export function createVfxFlames(scene,fires,color,{name='VFX flames'}={}){
+export function createVfxFlames(scene,fires,color,{name='VFX flames',dimensions}={}){
+  // Optional local billboard dimensions in meters. The default retains the
+  // original fixed brazier shader and transforms byte-for-byte.
+  const adjustable=dimensions!==undefined
+  if(adjustable&&(!dimensions||Object.getPrototypeOf(dimensions)!==Object.prototype||
+      Object.keys(dimensions).some(k=>!['width','height','baseOffset'].includes(k))||
+      !inRange(dimensions.width,.01,10)||!inRange(dimensions.height,.01,10)||
+      !inRange(dimensions.baseOffset??0,-10,10)))throw RangeError('VFX flame dimensions')
+  const width=dimensions?.width??1.15,height=dimensions?.height??1.36,
+    baseOffset=adjustable?(dimensions.baseOffset??0):.26
   if(!scene?.isObject3D||!Array.isArray(fires)||fires.length>2048||
       fires.some(p=>!p||![p.x,p.y,p.z].every(Number.isFinite))||!validColor(color)||typeof name!=='string'||name.length>96)throw RangeError('VFX flame field')
-  const time = { value: 0 },transitionDensity={value:0}
+  const time = { value: 0 },transitionDensity={value:0},flameSize={value:new T.Vector2(width,height)},flameOpacity={value:1}
   const mat = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -90,22 +99,49 @@ export function createVfxFlames(scene,fires,color,{name='VFX flames'}={}){
         #include <colorspace_fragment>
       }`,
   })
+  if(adjustable){
+    mat.uniforms.flameSize=flameSize
+    mat.uniforms.flameOpacity=flameOpacity
+    // The noise, flow, color and fog math stays exactly the torch path.
+    mat.vertexShader='uniform vec2 flameSize;\n'+mat.vertexShader.replace(
+      'vec2(position.x*1.15,(position.y+.5)*1.36)',
+      'vec2(position.x*flameSize.x,(position.y+.5)*flameSize.y)')
+    mat.fragmentShader='uniform float flameOpacity;\n'+mat.fragmentShader.replace(
+      'alpha*exp(-mist*mist)','alpha*flameOpacity*exp(-mist*mist)')
+  }
   const mesh = new T.InstancedMesh(new T.PlaneGeometry(), mat, fires.length)
   const matrix = new T.Matrix4()
-  fires.forEach(({ x, y, z }, i) => mesh.setMatrixAt(i, matrix.makeTranslation(x, y - 0.26, z)))
+  fires.forEach(({ x, y, z }, i) => mesh.setMatrixAt(i, matrix.makeTranslation(x, y - baseOffset, z)))
   mesh.frustumCulled = false
   mesh.name = name
   scene.add(mesh)
   const detach=registerAtmosphereUniforms(scene,{density:transitionDensity})
-  mat.addEventListener('dispose',detach)
-  let closed=false
-  const update=(t,density=0) => {
-    if(closed)return
+  let closed=false,materialReleased=false,geometryReleased=false,meshReleased=false
+  mat.addEventListener('dispose',()=>{detach();materialReleased=true})
+  mesh.geometry.addEventListener('dispose',()=>{geometryReleased=true})
+  mesh.addEventListener('dispose',()=>{meshReleased=true})
+  const update=(t,density=0,presentation) => {
+    if(closed||materialReleased||geometryReleased||meshReleased)return
     if(!Number.isFinite(t)||!Number.isFinite(density)||density<0)throw RangeError('VFX flame sample')
+    if(presentation!==undefined&&(!adjustable||!presentation||Object.getPrototypeOf(presentation)!==Object.prototype||
+      Object.keys(presentation).some(k=>!['widthScale','heightScale','opacity'].includes(k))))throw RangeError('VFX flame presentation')
+    if(adjustable){
+      const {widthScale=1,heightScale=1,opacity=1}=presentation??{}
+      if(!inRange(widthScale,0,2)||!inRange(heightScale,0,2)||!inRange(opacity,0,1))throw RangeError('VFX flame presentation')
+      flameSize.value.set(width*widthScale,height*heightScale)
+      flameOpacity.value=opacity
+      mesh.visible=widthScale>0&&heightScale>0&&opacity>0
+    }
     time.value = t
     transitionDensity.value=density
   }
   update.mesh=mesh
-  update.dispose=()=>{if(closed)return;closed=true;mesh.removeFromParent();mesh.geometry.dispose();mat.dispose();mesh.dispose()}
+  update.dispose=()=>{
+    if(closed)return
+    closed=true;mesh.removeFromParent()
+    if(!geometryReleased)mesh.geometry.dispose()
+    if(!materialReleased)mat.dispose()
+    if(!meshReleased)mesh.dispose()
+  }
   return update
 }
