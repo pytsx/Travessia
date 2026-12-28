@@ -106,3 +106,38 @@ player or add listeners/physics. Native browser/editor/export proof is run separ
 
 Focused modular tests:
 `node --test tests/studio-play-profile-panel.test.mjs`.
+
+## Optional manual depth of field
+
+`feedback.focusDistance` is an optional existing-optics authoring extension
+to version 1. Its absence preserves the old record and exact unblurred
+default. Value 0 disables focus effect, or choose a finite .2–200 m distance
+validated by the engine's existing `opticalProfile`. This is manual distance
+focus only (not semantic gaze autofocus): Studio has no semantic optical
+target resolver input today. The existing real HDR post shader already
+reads `manualFocus=1/focus`, native depth and bounded circle of confusion;
+reuses aperture .7, maxBlur4 px (quality cap3/4/4), shutter0. No new effect,
+no motion blur, no forced HDR, no changed quality or camera aim/state.
+
+Authoring panel exposes zero/valid distance through the same validated
+history. Device status explicitly distinguishes off, unavailable without
+actual HDR, blocked by authored/OS motion reduction, and available in play.
+The viewport applies the existing Display optical parameters only during an
+authored eligible play frame; no effect while editing or with unsupported
+HDR/blocked motion. Rechecks motion preference on actual frames, zeroes
+effect and restores neutral preferences on exit or opt-out, and resets
+existing post history on actual optical transitions only. No default
+document fields are materialized on opening the panel. Existing world JSON
+save/reopen and HTML embedding retain authored focus via unchanged validator
+and serializer, not a second format.
+
+CPU gate: actual engine optics profile (uniform-driving parameters),
+legacy no-op, real world validator/history, JSON save/reopen/export
+envelope and panel state/undo covered by `tests/studio-manual-focus.test.mjs`
+and existing play-profile, panel, optics and camera-slope tests. This does
+not establish native pixel quality or actual browser export execution:
+next proof is same outdoor HDR scene with near/mid/far objects, exact
+camera/terrain/quality and focus 0/4/12 m, HDR-disabled and reduced-motion
+negative controls, editor/leave neutral restoration; actual normal
+save/reopen/export without instrumented product. Preserve all visual and
+gameplay defaults.

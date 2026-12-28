@@ -4,7 +4,7 @@ import {compileLibrary} from './authoring/library.js'
 import {playback} from './authoring/playback.js'
 import {surfacePool} from '@travessia/engine/pbr-surfaces'
 import {mountRiverCrossing} from '@travessia/engine/river-crossing'
-import {createStudioCameraProfile} from './play-profile.js'
+import {createStudioCameraProfile,createStudioOpticsProfile} from './play-profile.js'
 import { navigationOverlay } from './navigation-overlay.js'
 import {setStudioVisibility} from './scene-transition.js'
 import { actorOutfit, studioActorArchetype } from './wardrobe-catalog.js'
@@ -454,6 +454,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (!actorData) actorData = await actors()
     },
     resize,
+    get opticalAvailable(){return display.postprocessing},
     segmentVisibility(id,visible) {
       const visual=visuals.get(id)
       if(visual)setStudioVisibility(visual,{segment:visible})
@@ -518,7 +519,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         showArms: rig.perspective(),
         animation: rig.motion({ floor }),
         third: follow.initialThird,
-        follow,
+        follow,optics:createStudioOpticsProfile(display,definition),
         lastTime: 0, boundaryRevision:0,
       }
       resetPlayback()
@@ -531,6 +532,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (!player) return
       scene.remove(player.root)
       for (const disposable of player.owned) disposable.dispose()
+      player.optics?.dispose()
       labMaterial.uniforms.contact.value.z = 0
       player = undefined
       resetPlayback()
@@ -725,6 +727,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     },
     draw(sim, time, body, impact, hardware, support,boundary) {
       if (player && body) {
+        player.optics?.update(hardware)
         if(boundary&&boundary.revision!==player.boundaryRevision){player.boundaryRevision=boundary.revision;player.follow.reset();display.post?.reset();display.opticalTargetResolver?.reset()}
         const { root, showArms, animation, field, third } = player
         const ground = field.height(body.x, body.z)

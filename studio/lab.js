@@ -106,7 +106,7 @@ export async function laboratory(published) {
     camera: () => view.turnCamera(),
   })
   const playProfilePanel=mountPlayProfilePanel($('play-profile-mount'),{
-    document:()=>edits.document,edit:fn=>change(fn),hardware:()=>player.hardware,
+    document:()=>edits.document,edit:fn=>change(fn),hardware:()=>({...player.hardware,hdrActive:view.opticalAvailable}),
     canEdit:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
   })
   const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
