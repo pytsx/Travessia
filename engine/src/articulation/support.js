@@ -71,7 +71,9 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
   const root=rig.bones[r.root], trunk=rig.bones[r.trunk], solve=limbSolver()
   const pads=r.supports.map(s=>{
     const [a,b,c]=s.bones.map(id=>rig.bones[id])
-    return {...s,a,b,c,id:c.name,local:from(s.point),up:from(s.normal),forward:from(s.pole),anchor:null}
+    const bind=rig.skeleton?.boneInverses?.[rig.skeleton.bones.indexOf(c)]
+    const along=bind?from(s.pole).transformDirection(bind):from(s.pole)
+    return {...s,a,b,c,along,id:c.name,local:from(s.point),up:from(s.normal),forward:from(s.pole),anchor:null}
   })
   const stride=pads.length===2?strideContacts(pads,surfaces):null
   const mass=r.segments.reduce((n,s)=>n+s.mass,0)
@@ -89,12 +91,12 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     const sockets=includeSockets?Object.fromEntries(r.sockets.map(s=>[s.id,from(s.point).applyMatrix4(rig.bones[s.bone].matrixWorld)])):null
     return {center,volumes,sockets}
   }
-  function reset() {
-    stride?.reset()
-    previousY=undefined
+  function reset(resume=false) {
+    stride?.reset(resume)
+    previousY=resume?pos(root).y:undefined
     for(const p of pads) {p.anchor=null;p.flexion=undefined;p.lastTip=undefined;p.lastOrientation=undefined}
     shift.setScalar(0)
-    fresh=true
+    fresh=!resume
     contacts?.reset()
   }
   function probe(p,load,scale,continuous) {

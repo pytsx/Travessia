@@ -323,7 +323,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115) {
       if(guard&&!response)react()
       // Only the contact island negotiating a transfer needs extra iterations.
       const high=state==='stepping'||state==='balancing'||(guard && state!=='resting')
-      if(high!==boosted){parts[0].body.setAdditionalSolverIterations(high?20:6);boosted=high}
+      if(high!==boosted){parts[0].body.setAdditionalSolverIterations(high?(response?24:20):6);boosted=high}
       if(state==='resting'&&parts.every(p=>p.body.isSleeping()))return
       if(state==='rising')assist()
       if(response)response.update(frame,state,height)

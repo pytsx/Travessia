@@ -48,7 +48,8 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
   let direction=0,lateral=0,stage='balance',held=0,progress=0,face=1
   const support=new Set()
   function impact(impulse){
-    age=shock=recruit=bend=0
+    age=shock=recruit=bend=held=progress=0
+    face=1
     touch=land=-1
     stage='balance'
     const v=V().copy(impulse)
@@ -81,10 +82,21 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     for(const p of groups.palm){
       const closing=-p.body.linvel().y
       const floor=closing>0&&!p.loaded&&land<0?surfaces.sample(p.body.translation(),Math.min(10,p.radius+closing*guard.latency),.05*scale):null
+      // Sweep at least one tick of approach. Fast hands cross more
+      // than a radius between samples. Speculation adds no collision skin.
+      const sweep=floor?clamp(closing*dt,p.radius,Math.max(p.radius,p.length)):p.radius
+      if(sweep!==(p.sweep??p.radius)){
+        p.body.setSoftCcdPrediction(sweep)
+        p.sweep=sweep
+      }
       p.arrival=floor?(floor.gap-p.radius)/closing:Infinity
     }
     if(touch<0&&(support.has('palm')||support.has('elbow')))touch=age
     if(land<0&&(support.has('root')||support.has('trunk')||support.has('head')))land=age
+    // A sprawled body can come to rest across a ledge on the shoulder
+    // and thigh without the chest touching. Require sustained real load.
+    if(land<0&&touch>=0&&age-touch>guard.timeout&&support.has('shoulder')&&
+      (support.has('hip')||support.has('knee')))land=age
     const yieldAt=touch<0?guard.timeout:Math.min(guard.timeout,touch)
     bend=smooth((age-yieldAt)/guard.release)
     recruit=smooth((age-guard.latency)/guard.rise)
@@ -97,7 +109,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     held+=dt
     stageTime+=dt
     const ramp=(r.recovery.ramp??.75)/.75
-    progress=smooth(held/((face<0 ? .78:.42)*ramp))
+    progress=smooth(held/((face<0 ? 1.2:.42)*ramp))
     const active=parts.filter(p=>p.loaded&&['palm','elbow','knee','sole'].includes(p.role))
     const hands=support.has('palm')||support.has('elbow')
     const feet=groups.sole.filter(p=>p.loaded).length
@@ -126,7 +138,12 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     }
     if(!active.length)return
     const normal=V().set(0,1,0)
-    const pitch=(face===1?mix(1.03,.69,fold):mix(-.38,.69,fold))*(1-smooth(stand))
+    // A seated subject must bring the mass over the feet before
+    // straightening. Bias forward only while the capture point trails.
+    const trail=face<0&&feet?f.base.pressure.clone().sub(f.center)
+      .addScaledVector(f.velocity,-.22).dot(forward):0
+    const lean=Math.atan2(clamp(trail,0,.35*height),height)
+    const pitch=(face===1?mix(1.03,.69,fold):mix(-.38,.69+lean,fold))*(1-smooth(stand))
     const facing=side.clone().applyQuaternion(basis.clone().invert()).applyQuaternion(root.body.rotation()).setY(0).normalize()
     const aim=normal.clone().applyAxisAngle(side,pitch)
     if(stand>0&&feet){
@@ -147,8 +164,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     diff.y=yaw*.32
     const budget=active.reduce((sum,p)=>sum+p.parent.s.joint.torque,0)
     // Use the shorter lever of a seated torso until the feet take load.
-    const limit=face<0&&['brace','press','gather'].includes(stage)
-      ?Math.min(budget,weight*height*.40):budget
+    const limit=face<0?Math.min(budget,weight*height*mix(.32,.40,recoil)):budget
     // A second bound on the external balancing moment, independent of
     // how many contacts a compound limb can report. Even with all four
     // limbs loaded, allow at most 45% of weight times root height.

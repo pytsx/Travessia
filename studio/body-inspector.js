@@ -7,7 +7,12 @@ export const npcFields=`<div class="npc-panel" hidden>
   <div class="npc-impact">
     <label>Direção do impulso<select id="npc-direction"></select></label>
     <label>Impulso <output id="npc-value"></output><input id="npc-strength" type="range" min="0" max="180" step="1"></label>
-    <label><input id="npc-recover" type="checkbox"> Tentar levantar</label>
+  </div>
+  <label><input id="npc-recover" type="checkbox"> Tentar levantar</label>
+  <div id="npc-free" hidden>
+    <p>Segure W / S para andar e A / D para virar. Espaço aplica o impulso. O ângulo acompanha o corpo.</p>
+    <p>Ao voltar no tempo, o próximo comando substitui os seguintes. Salvar preserva a tomada.</p>
+    <button id="npc-clear">Limpar comandos</button>
   </div>
   <label><input id="npc-overlay" type="checkbox"> Mostrar apoios e volumes</label>
   <div id="npc-live" style="font:12px/1.5 system-ui;white-space:pre-line;font-variant-numeric:tabular-nums" hidden></div>
@@ -24,8 +29,13 @@ export function npcInspector(panel,{edit,redraw,exportNpc}){
   for(const key of [...Object.keys(fields),'strength','recover']){
     const el=get(key)
     el.onchange=()=>edit(d=>{
+      if(key==='terrain')el.blur()
       d.npc[key]=key==='recover'?el.checked:key==='strength'?el.valueAsNumber:el.value
-      if(key==='action')d.steps=npcDocument(d.articulation,d.npc).steps
+      if(key==='action'){
+        delete d.commands
+        d.steps=npcDocument(d.articulation,d.npc).steps
+        el.blur()
+      }
     },0)
   }
   const value=()=>{get('value').value=get('strength').value+' N·s'}
@@ -33,6 +43,7 @@ export function npcInspector(panel,{edit,redraw,exportNpc}){
   get('overlay').onchange=()=>redraw(false)
   get('base').onchange=()=>redraw(true)
   get('export').onclick=exportNpc
+  get('clear').onclick=()=>edit(d=>{delete d.commands},0)
   return {
     telemetry(row){
       const output=get('live')
@@ -60,6 +71,9 @@ export function npcInspector(panel,{edit,redraw,exportNpc}){
         else get(key).value=npc[key]
       }
       panel.querySelector('.npc-impact').hidden=!['route','push'].includes(npc.action)
+      get('recover').parentElement.hidden=!['route','push','free'].includes(npc.action)
+      get('free').hidden=npc.action!=='free'
+      get('clear').disabled=readonly
       value()
     },
   }
@@ -91,7 +105,7 @@ export function physicalSummary(physical){
           rising:'Levantando',handoff:'Retomando'}
         const margin=physical.margin==null?'sem base':(1000*physical.margin).toFixed(0)+' mm de margem'
         return [labels[physical.state]??physical.state,physical.pads+(physical.pads===1?' apoio':' apoios'),margin,physical.mass.toFixed(1)+' kg',
-          physical.acceptedNs+' N·s',physical.recovery==='blocked'?'Retomada bloqueada':physical.owner.toUpperCase()].join(' · ')
+          Number(physical.acceptedNs.toFixed(1))+' N·s',physical.owner.toUpperCase()+(physical.recovery==='blocked'?' · Retomada bloqueada':'')].join(' · ')
       }
       const states={supported:'Apoiado',balancing:'Equilibrando',stepping:'Passo de recuperação',controlled:'Estável',falling:'Queda',resting:'Repouso',rising:'Levantando'}
       parts.push(states[physical.state]??physical.state,physical.contacts+' contatos',

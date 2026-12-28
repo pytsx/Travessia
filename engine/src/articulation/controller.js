@@ -42,7 +42,7 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
   const config=structuredClone(recipe)
   const support=createBodySupport({rig,recipe:config,surfaces,contacts,skinClearance})
   const source=poseBuffer(rig), physical=poseBuffer(rig)
-  let lease=null, blend=0, frame=null, sampled=false, disposed=false
+  let steerable=false, lease=null, blend=0, frame=null, sampled=false, disposed=false
   function reset(){
     if(sampled)source.apply()
     sampled=false
@@ -65,6 +65,7 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
       physical.capture()
     }
     if(sampled)source.apply()
+    steerable=options.travel?.turnRate!==undefined
     const loads=sampleIntent()
     source.capture()
     sampled=true
@@ -82,12 +83,17 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
       physical.apply(blend)
       blend=Math.max(0,blend-(options.dt??1/60)/.28)
     }
-    frame=support.sample({...options,loads:options.loads??loads})
+    // A steering actor may have landed mid-stride. Interpolate the
+    // intent first, then solve the actual loaded shoes. Local quaternion
+    // interpolation after IK can sweep a split stance through the floor.
+    const steering=explicitHandoff&&blend>0&&steerable
+    if(steering)physical.apply(blend*blend*(3-2*blend))
+    frame=support.sample({...options,loads:options.loads??loads,inspect:steering&&blend===1||options.inspect})
     // Host adoption already preserved the world pose. Ease *from* that
     // pose to a fitted reference. Never refit the captured physical pose
     // in the handoff tick (a second IK pass would move the pelvis).
     if(blend>0 && explicitHandoff){
-      physical.apply(blend*blend*(3-2*blend))
+      if(!steering)physical.apply(blend*blend*(3-2*blend))
       blend=Math.max(0,blend-(options.dt??1/60)/.32)
       if(frame)frame={...frame,mode:'handoff',remaining:blend}
     }
@@ -117,7 +123,7 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
     lease.handoff()
     lease=null
     blend=1
-    support.reset()
+    support.reset(steerable)
     return true
   }
   function recover(allowed){
@@ -131,6 +137,6 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
       // KCC anchors are collider-local. The host moves the rig parent,
       // terrain and authority together and resamples static support.
       frame=null
-    },get dynamic(){return !!lease},get frame(){return lease?.frame??frame},
+    },get dynamic(){return !!lease},get transferring(){return blend>0},get frame(){return lease?.frame??frame},
     dispose(){if(!disposed){reset();disposed=true}}}
 }

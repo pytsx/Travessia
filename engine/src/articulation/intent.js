@@ -8,7 +8,7 @@ const vector=(v,limit)=>v&&[v.x,v.y,v.z].every(x=>finite(x,limit))
 // One call per fixed host tick, before the sole shared rigidWorld.step.
 // Reference supplies native gait loads by tip name, never a second root.
 // Only already-authorized events enter this port. A denied edge is spent.
-export function createIntentBody({id,rig,recipe,physics,character,body,place,contacts,skinClearance,planSteps=false}){
+export function createIntentBody({id,rig,recipe,physics,character,body,place,contacts,skinClearance,planSteps=false,walkingResponse=false}){
   if(!Number.isSafeInteger(id)||id<1||!physics?.canAttachBody||!character?.surfaces||
     typeof place!=='function'||!body)throw TypeError('Invalid body host')
   const profile=validateBody(structuredClone(recipe),rig)
@@ -39,9 +39,27 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
     velocity.y=body.vy??0
     place(body)
   }
-  function step({x=0,z=0,impact,recover=false,distance=0,important=false,locked=false,action='stand'},reference){
+  // The capture point of a *walking* actor already lies in front of
+  // the stance foot. Test the additional displacement due to the impulse
+  // against the next reachable plant, not the standing support polygon.
+  function absorb({point,segment,impulse},x,z){
+    const f=model.frame
+    if(!planSteps||model.dynamic||point||impulse.y||segment!==profile.segments[0].id||
+      !body.grounded||body.moving<.12||!f?.contacts.some(c=>c.planted))return false
+    const pad=f.contacts.find(c=>c.planted)
+    const time=Math.sqrt(Math.max(0,f.center.y-pad.point.y)/9.81)
+    const vx=velocity.x+impulse.x/f.mass,vz=velocity.z+impulse.z/f.mass
+    const delta=Math.hypot(vx-x,vz-z)*time
+    if(!time||delta>Math.min(...profile.supports.map(p=>p.halfLength??p.radius)))return false
+    // Spend this edge once as a velocity change. Keep the ordinary
+    // acceleration limit, the KCC sweep and the existing step planner.
+    speedX=vx
+    speedZ=vz
+    return true
+  }
+  function step({x=0,z=0,turnRate,impact,recover=false,distance=0,important=false,locked=false,action='stand'},reference){
     if(disposed)throw Error('Disposed body')
-    if(!finite(x,8)||!finite(z,8)||!finite(distance,1e6)||distance<0||typeof reference!=='function'||
+    if((turnRate!==undefined&&!finite(turnRate,8))||!finite(x,8)||!finite(z,8)||!finite(distance,1e6)||distance<0||typeof reference!=='function'||
       typeof action!=='string'||action.length>64||[recover,important,locked].some(v=>typeof v!=='boolean'))
       throw RangeError('Invalid body intent')
     if(impact&&(!Number.isSafeInteger(impact.serial)||impact.serial<1||!vector(impact.impulse,250)||
@@ -63,6 +81,7 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
     }
     if(model.dynamic){
       const phase=model.frame?.state
+      if(phase==='falling'&&state.recovery==='assisted')state.recovery='blocked'
       rest=phase==='resting'?rest+1:0
       if(!recover||locked){
         if(phase==='rising'){model.recover(false);state.recovery='revoked'}
@@ -73,7 +92,10 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
       if(phase==='controlled'&&!edge){
         state.recovery=model.handoff(adopt)?'returned':'blocked'
       }
-    }else move(x,z)
+    }else{
+      if(model.transferring&&turnRate!==undefined)x=z=0
+      move(x,z)
+    }
     if(!model.dynamic&&far){
       // Use the host's inexpensive reference at distance. No native
       // segments, detailed IK, reads of skin vertices or delayed impulses.
@@ -83,11 +105,17 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
       if(edge)state.event='distance'
       return state
     }
-    const travel=planSteps?{x:speedX,z:speedZ,stopping:x===0&&z===0,cruise:Math.hypot(x,z),acceleration:3.4}:null
+    // Brake the previous stride before committing weight in reverse.
+    const stopping=(x===0&&z===0)||(turnRate!==undefined&&x*speedX+z*speedZ<0)
+    const travel=planSteps?{x:speedX,z:speedZ,turnRate,stopping,cruise:Math.hypot(x,z),acceleration:3.4}:null
     model.sample(()=>reference(body,dt),{dt,distance,grounded:body.grounded,continuous:true,travel})
     if(edge&&!locked){
       const {segment,impulse,point}=impact
-      if(!model.dynamic&&!physics.canAttachBody(profile.segments.length))state.event='capacity'
+      if(walkingResponse&&absorb(impact,x,z)){
+        state.impacts++
+        state.acceptedNs=Math.hypot(impulse.x,impulse.z)
+        state.event='stride'
+      }else if(!model.dynamic&&!physics.canAttachBody(profile.segments.length))state.event='capacity'
       else if(!model.impact(segment,impulse,point,velocity))state.event='unsupported'
       else{
         state.impacts++

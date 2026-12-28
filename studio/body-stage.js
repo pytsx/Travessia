@@ -262,7 +262,7 @@ export function bodyStage(canvas,library) {
         articulation.drives=frame.joints.filter(j=>['upperarm_l','lowerarm_l','calf_l'].includes(j.id))
       }
       Object.assign(articulation,{pads:new Set(pads.map(c=>c.id)).size,margin:frame.margin??frame.base.margin,
-        owner:physical.state.owner,impacts:physical.state.impacts,recovery:physical.state.recovery,
+        event:physical.state.event,heading:npc.heading,owner:physical.state.owner,impacts:physical.state.impacts,recovery:physical.state.recovery,
         acceptedNs:physical.state.acceptedNs,returns:physical.state.returns})
     }
     return {elapsed,rows,articulation,done:sim.frame.done,body:sim.body,object:sim.object,held:sim.held,
@@ -274,6 +274,6 @@ export function bodyStage(canvas,library) {
     try{return validateBody(recipe??humanoidBody(bind),bind)}
     finally{bind.skeleton.dispose()}
   }
-  return {reset,advance,render,anatomy,showContacts(value){overlay=value},
+  return {reset,advance,render,anatomy,get ticks(){return sim.ticks},showContacts(value){overlay=value},
     advanceTo(t){advance(Math.max(0,t-elapsed))},dispose(){clear();renderer.dispose()}}
 }

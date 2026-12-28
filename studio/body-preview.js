@@ -155,6 +155,7 @@ export function previewHost({recipe,walk,npc}) {
       return true
     },
     get held(){return held},get object(){return item?physics.pose(prop):undefined},
+    get ticks(){return ticks},
     get frame(){return clock.sample()},
     advance(dt,sample) {
       const frame=clock.advance(dt)

@@ -1,3 +1,4 @@
+import {npcInput} from './npc-input.js'
 import {npcDocument} from './body-npc.js'
 import {exportNpcPlayer} from './body-player.js'
 import {npcFields,npcInspector,physicalFields,physicalSummary,physicalInspector,fitAnatomy} from './body-inspector.js'
@@ -41,7 +42,7 @@ export function animationEditor(type,dock,project,builtGame){
   if(body)root.querySelector('.channel-inspector').insertAdjacentHTML('afterbegin',npcFields)
   const views=root.querySelector('.hs-views')
   const npc=body&&npcInspector(root.querySelector('.npc-panel'),{
-    edit,redraw(reset){if(reset)stage.reset();clock.seek(clock.elapsed)},
+    edit,redraw(reset){if(reset){input.bind(compare||npc.base?null:plan);stage.reset()}clock.seek(clock.elapsed)},
     exportNpc(){exportNpcPlayer(read())},
   })
   dock.mount(root,type)
@@ -57,7 +58,7 @@ export function animationEditor(type,dock,project,builtGame){
     closeStage();model=ui.model.value
     if(body){
       const native=bodyStage(screen.querySelector('canvas'),library)
-      stage={anatomy:native.anatomy,reset(){
+      stage={anatomy:native.anatomy,get ticks(){return native.ticks},reset(){
         model=plan.npc?.model??ui.model.value
         native.reset(plan,model,!!plan.npc&&npc.base)
         last=0
@@ -68,7 +69,7 @@ export function animationEditor(type,dock,project,builtGame){
         last=t
         native.showContacts(npc.overlay)
         const row=native.render()
-        if(plan.npc)npc.telemetry(row.articulation)
+        if(plan.npc){npc.telemetry(row.articulation);input.show(row.articulation)}
         ui.support.textContent=physicalSummary(row.articulation)||row.rows?.map(r=>r.action+(r.fallback?' · '+r.fallback:'')).join(' / ')||'Repouso'
       },dispose:()=>native.dispose()}
     }
@@ -77,6 +78,20 @@ export function animationEditor(type,dock,project,builtGame){
     stage.reset()
   }
   const clock=presentationControls(ui.transport,{prefix:type+'-editor',render(state){frame=state;drawHead?.(state.progress);if(visible&&stage){if(state.cancelled){stage.reset();stage.sample(0);status('Cancelado')}else stage.sample(state.elapsed)}}})
+  const input=body&&npcInput(screen.parentElement,clock,{
+    ticks:()=>stage.ticks,active:()=>visible&&!!stage&&!compare&&!npc.base,
+    save(commands){
+      // Commit through normal validation and history, without retiring
+      // a live Rapier lease or seeking back through the take on key-up.
+      edits.edit(d=>{d.commands=commands})
+      doc=edits.document
+      ui.json.value=JSON.stringify(doc,null,2)
+      ui.undo.disabled=!edits.canUndo
+      ui.redo.disabled=!edits.canRedo
+      renderTimeline()
+      dock.change(id,{dirty:JSON.stringify(doc)!==baseline})
+    },
+  })
   function normalize(d){if(body){const compiled=previewRecipe(d);d.steps=compiled.recipe.steps.map(s=>Object.fromEntries(['action','at','duration','intensity','transition','priority','side','target'].filter(k=>s[k]!==undefined).map(k=>[k,s[k]])))}return d}
   function refresh(at=clock.elapsed){
     doc=read();plan=body?previewRecipe(doc):facialScore(doc);ui.json.value=JSON.stringify(doc,null,2)
@@ -93,6 +108,7 @@ export function animationEditor(type,dock,project,builtGame){
     }
     if(body){
       npc.refresh(plan.npc,compare)
+      input.bind(compare||npc.base?null:plan)
       if(plan.npc){
         ui.model.value=plan.npc.model
         ui.preset.value='npc'
@@ -119,7 +135,12 @@ export function animationEditor(type,dock,project,builtGame){
     for(const [key,label] of Object.entries(fields)){const l=make(ui.fields,'label',label);const select=key==='side'||key==='blend',input=make(l,select?'select':'input');input.id=type+'-field-'+key;if(select)for(const value of (key==='side'?['l','r']:['mix','add']))input.add(new Option(value,value));else{input.type='number';input.step='any'}input.value=key==='start'?(body?s.at:doc.cues[index].at):s[key];input.disabled=compare;input.onchange=()=>update(key,select?input.value:input.valueAsNumber)}
     if(!body){const m=make(ui.extra,'div');make(m,'strong','Máscara');for(const key of faceLayer('neutral').mask){const l=make(m,'label',faceChannels[key]??key),c=make(l,'input');c.type='checkbox';c.checked=s.mask.includes(key);c.disabled=compare;c.onchange=()=>update('mask',Array.from(m.querySelectorAll('input:checked')).map(n=>n.dataset.channel));c.dataset.channel=key}}
   }
-  function renderTimeline(){const d={clips:clips(),markers:[]};drawHead=timeline(ruler,{doc:d,zoom:+ui.zoom.value,title:c=>names[c.action],selected:String(index),select:c=>{index=+c.id;inspect();renderTimeline();clock.seek(c.start+c.duration*.5)},seek:t=>clock.seek(t),move:(c,key,value)=>{index=+c.id;update(key,value)},readonly:compare,lanes:{names:{[type]:body?'Corpo':'Rosto'},keys:()=>[type]}});const head=ruler.querySelector('#hand-head');if(head)head.id=type+'-head';if(frame)drawHead(frame.progress)}
+  function renderTimeline(){
+    const free=body&&plan.commands
+    const markers=free?plan.commands.filter(c=>c.force).map(c=>({at:c.tick/60,id:c.force+' N·s'})):[]
+    const d={clips:clips(),markers}
+    drawHead=timeline(ruler,{doc:d,zoom:+ui.zoom.value,mark:m=>clock.seek(m.at),
+      title:c=>free&&c.action==='rest'?'Controle livre':names[c.action],selected:String(index),select:c=>{index=+c.id;inspect();renderTimeline();clock.seek(c.start+c.duration*.5)},seek:t=>clock.seek(t),move:(c,key,value)=>{index=+c.id;update(key,value)},readonly:compare,lanes:{names:{[type]:body?'Corpo':'Rosto'},keys:()=>[type]}});const head=ruler.querySelector('#hand-head');if(head)head.id=type+'-head';if(frame)drawHead(frame.progress)}
   ui.search.oninput=catalog;ui.zoom.oninput=renderTimeline;ui.model.onchange=()=>{
     if(body&&plan.npc)edit(d=>{
       d.npc.model=ui.model.value
@@ -166,5 +187,5 @@ export function animationEditor(type,dock,project,builtGame){
       if(body&&item?.data?.npc)bindProfile(library,item.data.npc.model,item.data.articulation)
       if(id!==next){retain();id=next;const d=drafts.get(id);if(d){({edits,baseline,index,reference,compare}=d);ui.key.value=d.key;ui.model.value=d.model}else{edits=history(item?.data??source(),codec);baseline=JSON.stringify(edits.document);index=0;reference=undefined;compare=false;ui.key.value=item?.key??(item?.trial?'npc-fisico':body?'postura':'expressao')}}
       refresh(drafts.get(id)?.at??0);makeStage();clock.seek(drafts.get(id)?.at??0)
-      if(item?.trial&&!drafts.has(id))clock.play()},hide(){++generation;retain();visible=false;clock.stop();closeStage()},close(tab){drafts.delete(tab);if(id===tab)id=undefined}}
+      if(item?.trial&&!drafts.has(id))clock.play()},hide(){if(body)input.release();++generation;retain();visible=false;clock.stop();closeStage()},close(tab){drafts.delete(tab);if(id===tab)id=undefined}}
 }

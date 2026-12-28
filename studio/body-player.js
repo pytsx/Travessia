@@ -1,3 +1,4 @@
+import { npcInput } from './npc-input.js'
 import { actors } from '@travessia/engine/humans'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { presentationControls } from '@travessia/engine/presentation-controls'
@@ -45,9 +46,12 @@ export async function playNpc(data){
     stage.advanceTo(elapsed)
     last=elapsed
     const result=stage.render()
+    input.show(result.articulation)
     document.getElementById('state').textContent=physicalSummary(result.articulation)
   }})
+  const input=npcInput(document.querySelector('footer'),controls,{ticks:()=>stage.ticks,active:()=>true})
+  input.bind(spec)
   controls.load({duration:spec.duration})
   controls.play()
-  addEventListener('pagehide',()=>{controls.dispose();stage.dispose()},{once:true})
+  addEventListener('pagehide',()=>{input.dispose();controls.dispose();stage.dispose()},{once:true})
 }
