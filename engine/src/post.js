@@ -303,7 +303,7 @@ function cameraCut(previous, scene, camera, overlay) {
 
 // Reserve the front 1/16th of depth for first-person objects. No extra colour
 // buffer or destructive depth clear. Restore all camera and GL state on errors.
-function drawView(renderer, scene, camera, dx, dy, overlay, overlayCam) {
+function drawView(renderer, scene, camera, dx, dy, overlay, overlayCam, gpu) {
   const context = renderer.getContext()
   const split = overlay ? 1 / 16 : 0
   function draw(root, eye) {
@@ -323,11 +323,13 @@ function drawView(renderer, scene, camera, dx, dy, overlay, overlayCam) {
   }
   try {
     if (overlay) context.depthRange(split, 1)
-    draw(scene, camera)
+    if(gpu)gpu.pass('world',()=>draw(scene,camera));else draw(scene,camera)
+    if(monitor.detailed&&monitor.active&&renderer.info?.autoReset){monitor.event('triângulosCena',renderer.info.render.triangles);monitor.event('desenhosCena',renderer.info.render.calls)}
     monitor.mark('HDR: desenho mundo')
     if (overlay) {
       context.depthRange(0, split)
-      draw(overlay, overlayCam)
+      if(gpu)gpu.pass('hands',()=>draw(overlay,overlayCam));else draw(overlay,overlayCam)
+      if(monitor.detailed&&monitor.active&&renderer.info?.autoReset){monitor.event('triângulosMãos',renderer.info.render.triangles);monitor.event('desenhosMãos',renderer.info.render.calls)}
       monitor.mark('HDR: desenho mãos')
     }
   } finally {
@@ -338,6 +340,15 @@ function drawView(renderer, scene, camera, dx, dy, overlay, overlayCam) {
 
 const hdrStage=Object.freeze({obscurance:'HDR: oclusão',meter:'HDR: exposição/foco',highlight:'HDR: destaques',
   blur:'HDR: bloom',temporal:'HDR: temporal',finish:'HDR: óptica/tonemap'})
+
+function drawMeterBloom(post,pass,exposure){
+  pass('meter',exposure,post.world)
+  pass('highlight',post.bright,post.world)
+  post.u.stepSize.value.set(1.1/post.bright.width,1.1/post.bright.height)
+  pass('blur',post.near,post.bright)
+  post.u.stepSize.value.set(1.45/post.near.width,1.45/post.near.height)
+  pass('blur',post.far,post.near)
+}
 
 export class PostProcess {
   constructor() {
@@ -443,7 +454,7 @@ export class PostProcess {
     this.u.taps.value = [5, 8, 12][quality]
     return resized
   }
-  present(gl, scene, cam, quality, overlay, overlayCam, drawWorld, scale = 1, optical = null, paused = false, semantic = null) {
+  present(gl, scene, cam, quality, overlay, overlayCam, drawWorld, scale = 1, optical = null, paused = false, semantic = null, gpu) {
     if (!gl.domElement.width || !gl.domElement.height) return
     const resized=this.resize(gl.domElement.width, gl.domElement.height, quality, scale)
     monitor.mark('HDR: redimensionar alvos')
@@ -477,8 +488,8 @@ export class PostProcess {
       drawWorld(scene, gl, cam, quality, () => {
         this.viewProjection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
         u.divide.value = withCutoutAOTarget(this.world, scene, () =>
-          drawView(gl, scene, cam, (2 * x) / w, (2 * y) / h, overlay, overlayCam))
-      })
+          drawView(gl, scene, cam, (2 * x) / w, (2 * y) / h, overlay, overlayCam,gpu))
+      },gpu)
       u.zBuffer.value = this.world.depthTexture
       u.clip.value.set(cam.near, 1 - cam.near / cam.far)
       u.invFocal.value.set(
@@ -490,7 +501,7 @@ export class PostProcess {
       u.upscale.value = (1 - scale) * 1.6
       if (scale < 1) u.jitter.value.set(x / w, y / h)
       else u.jitter.value.set(0, 0)
-      pass('obscurance', this.ao, this.world)
+      if(gpu)gpu.pass('hdrAO',()=>pass('obscurance',this.ao,this.world));else pass('obscurance', this.ao, this.world)
       u.dt.value = Math.min(0.12, Math.max(0, now - (prev.time ?? now)))
       const aperture=optical?.enabled?optical.aperture:0
       const shutter=optical?.enabled?opticalShutter(optical,now-(prev.time??now),cut,paused):0
@@ -499,22 +510,17 @@ export class PostProcess {
       u.semanticFocus.value.set(semantic?.distance??0,semantic?.tolerance??0,semantic?.uv?.[0]??.5,semantic?.uv?.[1]??.5)
       u.semanticHostile.value=semantic?.relation==='hostile'?1:0
       u.lastMeter.value = this.meters[1 - index].texture
-      pass('meter', exposure, this.world)
-      pass('highlight', this.bright, this.world)
-      u.stepSize.value.set(1.1 / this.bright.width, 1.1 / this.bright.height)
-      pass('blur', this.near, this.bright)
-      u.stepSize.value.set(1.45 / this.near.width, 1.45 / this.near.height)
-      pass('blur', this.far, this.near)
+      if(gpu)gpu.pass('hdrMeterBloom',()=>drawMeterBloom(this,pass,exposure));else drawMeterBloom(this,pass,exposure)
       u.reprojection.value.copy(this.viewProjection).invert().premultiply(prev.vp)
       u.aoMap.value = this.ao.texture
       u.past.value = this.history[1 - index].texture
       u.historyWeight.value = Math.min(0.84, this.samples / (this.samples + 1))
-      pass('temporal', history, this.world)
+      if(gpu)gpu.pass('hdrTemporal',()=>pass('temporal',history,this.world));else pass('temporal', history, this.world)
       u.lightNear.value = this.near.texture
       u.lightFar.value = this.far.texture
       u.exposure.value = exposure.texture
       u.opticalSource.value=this.world.texture
-      pass('finish', output, history)
+      if(gpu)gpu.pass('hdrFinish',()=>pass('finish',output,history));else pass('finish',output,history)
       prev.position.copy(cam.position)
       prev.rotation.copy(cam.quaternion)
       prev.fov = cam.fov

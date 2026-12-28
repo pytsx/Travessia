@@ -7,7 +7,7 @@ export async function checkDiagnostics(page, game) {
   const file = await download
   const report = JSON.parse(await readFile(await file.path(), 'utf8'))
   assert.equal(report.game, game)
-  assert.equal(report.version,2);assert.equal(report.revision,3)
+  assert.equal(report.version,2);assert.equal(report.revision,4);assert.deepEqual(report.gpuPasses,{})
   assert.ok(report.detailed)
   assert.ok(report.quantiles.samples>0&&report.quantiles.samples<=report.quantiles.capacity)
   assert.ok(report.p50FrameMs<=report.p95FrameMs&&report.p95FrameMs<=report.p99FrameMs)

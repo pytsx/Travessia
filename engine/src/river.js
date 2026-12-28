@@ -129,6 +129,9 @@ export function* riverValleySteps(spec, generate) {
   }
   return {
     ...world,
+    // Presentation-only analytic extension. Physics and authored terrain still
+    // read the immutable sampled bed, including clamped bounds.
+    visualSample: sample,
     crossing,
     river,
     radius,

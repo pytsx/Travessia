@@ -7,7 +7,8 @@ intervals. `?diagnostics=0` explicitly disables the recorder (useful for
 controlled overhead comparison; no frame collection and no diagnostic GPU
 query). No network, external telemetry, account, URL or asset-content collection.
 
-The schema remains `version:2` for existing readers; `revision:3` adds
+The schema remains `version:2` for existing readers; `revision:4` adds optional GPU stage receipts while preserving all prior
+fields. Earlier `revision:3` adds
 fields. A closed frame's rAF interval belongs to the previous callback.
 Visibility suspension drops the open interval rather than creating a false
 stall after returning to the tab. Basic recording covers actual playing
@@ -38,6 +39,23 @@ clearly separate. Existing `frames`, `elapsedMs`, `meanFps`, `missed`,
   is not the number of recorded frames. The report includes capability
   status, submitted/completed/pending/disjoint/other counters and recent
   quantiles; late valid receipts attach to their original frame/group.
+- **Optional GPU stage timing:** `?fps=1&gpuPasses=1` (or `?profile=1&gpuPasses=1`)
+  alternates complete GPU-frame samples with one existing renderer phase at a
+  time. The normal detailed mode still samples whole frames only. No nested
+  or synchronous queries, extra draws, render targets or quality changes.
+  `gpuPasses` (also per configuration group) has `planned`, `submitted`,
+  `skipped`, `invalid`, `pending`, `count`, `mean`, p50/p95/p99 and max.
+  Conditional phases with no actual draw (e.g. reused/reflection outside the
+  frustum, absent hands or HDR) are skipped, never reported as zero. A submitted
+  query may be discarded if the selected reflection did not capture. Whole
+  and phase results come from different frames; do not sum phase percentiles.
+  `lighting` covers the existing shadow/light/volumetry preparation;
+  `reflection` all actual mirror captures that frame; `world` and `hands` the
+  separate native draws; `hdrAO`, `hdrMeterBloom`, `hdrTemporal`, `hdrFinish`
+  the existing AO, meter/highlight/bloom, temporal and final optics/tonemap
+  draws respectively. A slow `hdrFinish` can motivate a matched motion-blur A/B
+  rather than assuming that a map's moving camera caused the regression.
+  Non-opt-in exports have empty `gpuPasses`; missing/invalid samples remain null.
 - **Configuration denominators:** `renderGroups` aggregates recorded
   frames by mode, map, camera, quality, actual output/internal dimensions,
   resolution scale, HDR/DoF/motion-blur settings, backend, weather/rain.
@@ -65,7 +83,8 @@ clearly separate. Existing `frames`, `elapsedMs`, `meanFps`, `missed`,
 The default retains at most 8192 recent frame durations and 1024 full recent
 slow-frame records; all-time counts and totals are exact. At most 64 distinct
 configuration groups plus one explicit overflow, with 256 recent duration/GPU
-samples per group; 16 resource snapshots (at most one per 2 seconds, capped
+samples per group (only up to eight additional GPU phase series when explicitly
+requested); 16 resource snapshots (at most one per 2 seconds, capped
 scene traversal) and 256 long-task samples. System/event names and values are
 bounded. No report sorting or JSON serialization in the frame loop.
 The basic recorder retains existing CPU labels; new detailed resource/GPU/
@@ -113,3 +132,7 @@ each, disabled median 4.45 ms (mean 7.22), detailed median 7.0 ms (mean
 driver/software rendering forbid a precise causal native overhead claim.
 F9 captures counters before the asynchronous optional memory measurement;
 the export-induced work is not included in that snapshot.
+
+## GPU phase probe evidence
+
+`node --test tests/gpu-pass-profiler.test.mjs tests/diagnostics.test.mjs tests/post.test.mjs tests/reflection.test.mjs` verifies query ownership, absent/skipped/disjoint stages, one live query, exact rendering plan and unchanged whole-frame receipts. `node tools/gpu-pass-profiler-browser.mjs` exercises actual WebGL2 asynchronous queries with exact matching RGBA. `node tools/build.mjs --test divina-comedia && node games/divina-comedia/tests/gpu-passes-browser.mjs` opens native offline Vendaval, uses actual F9 and verifies every HDR phase receipt plus whole-frame compatibility. The local SwiftShader proof obtained 12 whole-frame receipts and at least one valid actual receipt for each of eight phases (one reflection capture skipped), with zero GL or JS errors. A same-state frozen render comparison was exact; its chosen frame happened to have a pending query, while the separate small WebGL proof exercised active timer scopes. These are attribution checks, not representative hardware performance measurements or a causal diagnosis of a player's run.

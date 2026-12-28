@@ -30,7 +30,7 @@ function mount(port,routes){
   const modal=$('ws-modal'),body=$('ws-modal-body')
   let wasPlaying=false,wasPosing=false,loading=false,previousId='',lastField,returnFocus
   const syncList=outliner(api,()=>ui.select('inspector',false))
-  library(api,ui.prefs,ui.save,()=>{ui.open('');lab('canvas').focus()})
+  library(api,ui.prefs,ui.save,()=>{ui.open('');lab('canvas').focus()},()=>ui.select('inspector'))
   function dialog(title,content,project=false){
     $('ws-title').textContent=title
     $('ws-projects').hidden=!project

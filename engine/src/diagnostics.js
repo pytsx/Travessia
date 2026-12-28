@@ -4,6 +4,7 @@ const BUDGET=1000/30, BUDGET_60=1000/60
 const MAX_LABELS = 96, MAX_EVENTS = 64, MAX_GROUPS = 64, GROUP_WINDOW = 256
 const STALL_WINDOW = 1024, RESOURCE_WINDOW = 16, RESOURCE_INTERVAL = 2000, TASK_WINDOW = 256
 const EPOCH=Symbol('recorder session'),GROUP=Symbol('recorder group'),GPU=Symbol('gpu receipt'),SIZE=Symbol('bounded keys')
+export const GPU_STAGES=Object.freeze(['lighting','reflection','world','hands','hdrAO','hdrMeterBloom','hdrTemporal','hdrFinish'])
 const finite = Number.isFinite
 const scalar = value => typeof value === 'boolean' || value === null ||
   typeof value === 'number' && finite(value) || typeof value === 'string' && value.length <= 96
@@ -22,6 +23,9 @@ function ringValues(items,count,capacity){
 }
 function newSeries(capacity){return {count:0,total:0,max:0,values:new Float64Array(capacity)}}
 function recordSeries(series,ms){series.values[series.count++%series.values.length]=ms;series.total+=ms;series.max=Math.max(series.max,ms)}
+function passSeries(map,name){let s=map.get(name);if(!s){s={planned:0,submitted:0,skipped:0,invalid:0,samples:newSeries(GROUP_WINDOW)};map.set(name,s)}return s}
+function summarizePasses(map){return Object.fromEntries(GPU_STAGES.filter(n=>map.has(n)).map(n=>{const {samples,...counts}=map.get(n);return [n,{...counts,...summarizeSeries(samples),pending:Math.max(0,counts.planned-counts.skipped-counts.invalid-samples.count)}]}))}
+function receiptPass(map,pass){const s=passSeries(map,pass.name);s.planned++;if(pass.issued)s.submitted++;if(pass.status==='skipped')s.skipped++;if(pass.status==='invalid')s.invalid++;if(pass.status==='completed')recordSeries(s.samples,pass.ms)}
 function summarizeSeries(series){return {...sampleQuantiles(series.values,series.count),count:series.count,mean:series.count?series.total/series.count:null,allTimeMax:series.count?series.max:null}}
 function eventValue(value,depth=0){
   if(scalar(value))return value
@@ -54,7 +58,7 @@ function wallBudget(frames,quantiles,over16,missed,over50,over100){
 function groupKey(context){return JSON.stringify(contextKeys.map(k=>context[k]))}
 function newGroup(context){
   return {context,frames:0,elapsedMs:0,callbackMs:0,unattributedMs:0,missed:0,over16:0,over50:0,over100:0,resizeFrames:0,targetResizes:0,programChangeFrames:0,hdrPassDraws:0,
-    durations:new Float64Array(GROUP_WINDOW),gpu:newSeries(GROUP_WINDOW),totalsMs:counters()}
+    durations:new Float64Array(GROUP_WINDOW),gpu:newSeries(GROUP_WINDOW),gpuPasses:new Map(),totalsMs:counters()}
 }
 function groupReceipt(group,row){
   group.durations[group.frames++%GROUP_WINDOW]=row.ms
@@ -70,10 +74,10 @@ function groupReceipt(group,row){
   for(const k in row.systemsMs)add(group.totalsMs,k,row.systemsMs[k])
 }
 function summarizeGroup(group){
-  const {durations,gpu,...summary}=group
+  const {durations,gpu,gpuPasses,...summary}=group
   const quantiles=sampleQuantiles(durations,summary.frames)
   return {...summary,totalsMs:{...summary.totalsMs},meanFps:summary.elapsedMs?1000*summary.frames/summary.elapsedMs:null,
-    quantiles,budget:wallBudget(summary.frames,quantiles,summary.over16,summary.missed,summary.over50,summary.over100),gpu:summarizeSeries(gpu)}
+    quantiles,budget:wallBudget(summary.frames,quantiles,summary.over16,summary.missed,summary.over50,summary.over100),gpu:summarizeSeries(gpu),gpuPasses:summarizePasses(gpuPasses)}
 }
 function localMemory(perf){
   const m=perf?.memory
@@ -88,7 +92,7 @@ export function recorder(clock=()=>performance.now(),limit=8192,{enabled=true,de
   if(!bound(limit)||limit>65536)throw RangeError('Invalid diagnostic capacity')
   const durations=new Float64Array(limit),stallCapacity=Math.min(limit,STALL_WINDOW)
   let game,origin,current,pending,last,slow,frames,elapsed,peak,totals,discarded,over16,over50,over100,callbackTotal,unattributedTotal,epoch=0,stamp
-  let groups,overflow,lastContext,lastGroup,resourceFrames,resourceCount,nextResourceAt,gpu,gpuCounters,gpuCapability
+  let groups,overflow,lastContext,lastGroup,resourceFrames,resourceCount,nextResourceAt,gpu,gpuCounters,gpuCapability,gpuPasses
   let observer,longTasks,longTaskCount,longTaskMax,longTaskStatus,uaMemory,uaPending,nextMemoryAt
   function stopObserver(){observer?.disconnect();observer=null}
   function startObserver(){
@@ -112,7 +116,7 @@ export function recorder(clock=()=>performance.now(),limit=8192,{enabled=true,de
     current=pending=last=peak=null;slow=[];frames=elapsed=discarded=over16=over50=over100=callbackTotal=unattributedTotal=0;totals=counters()
     groups=new Map();overflow=lastContext=lastGroup=null
     resourceFrames=[];resourceCount=0;nextResourceAt=origin
-    gpu=newSeries(Math.min(limit,1024));gpuCounters=counters();gpuCapability='not-requested'
+    gpu=newSeries(Math.min(limit,1024));gpuCounters=counters();gpuCapability='not-requested';gpuPasses=new Map()
     longTasks=[];longTaskCount=longTaskMax=0
     uaMemory={status:'not-requested',bytes:null,sampledAtMs:null};nextMemoryAt=origin
     startObserver()
@@ -140,6 +144,7 @@ export function recorder(clock=()=>performance.now(),limit=8192,{enabled=true,de
     }
     lastContext=context;lastGroup=group
     row.context=context;row[GROUP]=group;groupReceipt(group,row)
+    if(row.gpuPass)receiptPass(group.gpuPasses,row.gpuPass)
     if(!peak||dt>peak.ms)peak=row
     last=row
     if(dt>BUDGET){
@@ -164,11 +169,26 @@ export function recorder(clock=()=>performance.now(),limit=8192,{enabled=true,de
     if(row[GROUP])recordSeries(row[GROUP].gpu,ms)
     return true
   }
+  // One stage receipt belongs to the original presentation, never to the
+  // frame that later polls its asynchronous result. Missing stages are not 0ms.
+  function gpuPassPlan(row,name){
+    if(!enabled||!detailed||row?.[EPOCH]!==epoch||row.gpuPass||!GPU_STAGES.includes(name))return false
+    row.gpuPass={name,status:'planned',issued:false,ms:null};passSeries(gpuPasses,name).planned++;return true
+  }
+  function gpuPassUpdate(row,name,status,ms=null){
+    const p=row?.gpuPass
+    if(!enabled||!detailed||row?.[EPOCH]!==epoch||p?.name!==name||!['planned','submitted'].includes(p.status))return false
+    const maps=[gpuPasses,...(row[GROUP]?[row[GROUP].gpuPasses]:[])]
+    if(status==='submitted'){if(p.issued)return false;p.issued=true;for(const m of maps)passSeries(m,name).submitted++}
+    if(status==='completed'){if(!p.issued||!finite(ms)||ms<0)return false;p.ms=ms;for(const m of maps)recordSeries(passSeries(m,name).samples,ms)}
+    if(status==='skipped'||status==='invalid')for(const m of maps)passSeries(m,name)[status]++
+    p.status=status;return true
+  }
   function report(){
     const quantiles=sampleQuantiles(durations,frames),heap=localMemory(environment.performance)
     const renderGroups=[...groups.values(),...(overflow?[overflow]:[])].map(summarizeGroup)
     return {
-      version:2,revision:3,game,startedAtMs:origin,budgetMs:BUDGET,enabled,detailed,
+      version:2,revision:4,game,startedAtMs:origin,budgetMs:BUDGET,enabled,detailed,
       frames,elapsedMs:elapsed,heapBytes:heap.usedBytes,p50FrameMs:quantiles.p50,p95FrameMs:quantiles.p95,p99FrameMs:quantiles.p99,
       meanFrameMs:frames?elapsed/frames:null,meanFps:elapsed?1000*frames/elapsed:null,missed:discarded,
       over16Ms:over16,over50Ms:over50,over100Ms:over100,budget:wallBudget(frames,quantiles,over16,discarded,over50,over100),dropped:Math.max(0,discarded-stallCapacity),stallCapacity,quantiles,
@@ -176,11 +196,12 @@ export function recorder(clock=()=>performance.now(),limit=8192,{enabled=true,de
       worst:peak,last,unfinished:pending,
       renderGroups,groupLimit:MAX_GROUPS,groupOverflowFrames:overflow?.frames??0,
       gpu:{capability:gpuCapability,...summarizeSeries(gpu),counters:{...gpuCounters}},
+      gpuPasses:summarizePasses(gpuPasses),
       memory:{jsHeap:heap,userAgentSpecific:{...uaMemory}},
       resources:{status:resourceCount?(resourceFrames.some(s=>s?.estimate?.status!=='unavailable')?'sampled':'unavailable'):detailed?'not-yet-sampled':'not-requested',sampleIntervalMs:RESOURCE_INTERVAL,
         count:resourceCount,dropped:Math.max(0,resourceCount-RESOURCE_WINDOW),samples:ringValues(resourceFrames,resourceCount,RESOURCE_WINDOW)},
       longTasks:{status:longTaskStatus,count:longTaskCount,maxMs:longTaskCount?longTaskMax:null,dropped:Math.max(0,longTaskCount-TASK_WINDOW),samples:ringValues(longTasks,longTaskCount,TASK_WINDOW)},
-      notes:'Tempos CPU incluem espera durante chamadas do driver; GPU assíncrona em paralelo, nula quando indisponível. Maior parcela não prova causalidade. Intervalo sem atribuição pode incluir espera, navegador e GPU. Percentis usam janela recente; contagens e totais cobrem toda a sessão. Grupos são denominadores agregados por configuração observada; overflow não atribuído. Memória JS e estimativas gráficas não representam RAM total nem VRAM. Long tasks não provam causa e não contêm URL/attribution.',
+      notes:'Tempos CPU incluem espera durante chamadas do driver; GPU assíncrona em paralelo, nula quando indisponível. Maior parcela não prova causalidade. Intervalo sem atribuição pode incluir espera, navegador e GPU. Percentis usam janela recente; contagens e totais cobrem toda a sessão. GPU por fase opt-in alterna com consultas de quadro inteiro; amostras de quadros diferentes não se somam. Lighting inclui sombras/volumetria; fases ausentes ou capturas puladas não são 0 ms. Grupos são denominadores agregados por configuração observada; overflow não atribuído. Memória JS e estimativas gráficas não representam RAM total nem VRAM. Long tasks não provam causa e não contêm URL/attribution.',
       stalls:ringValues(slow,discarded,stallCapacity),
     }
   }
@@ -251,7 +272,11 @@ export function recorder(clock=()=>performance.now(),limit=8192,{enabled=true,de
     },
     gpuCapability(value){if(enabled&&['available','unsupported','context-lost','unavailable'].includes(value))gpuCapability=value},
     gpuEvent(key){if(enabled&&['submitted','disjoint','contextLost','pending','busy','failed','discarded'].includes(key))add(gpuCounters,key,1)},
-    gpuSample,requestMemory,
+    gpuSample,requestMemory,gpuPassPlan,
+    gpuPassSubmitted:(row,name)=>gpuPassUpdate(row,name,'submitted'),
+    gpuPassSkipped:(row,name)=>gpuPassUpdate(row,name,'skipped'),
+    gpuPassInvalid:(row,name)=>gpuPassUpdate(row,name,'invalid'),
+    gpuPassSample:(row,name,ms)=>gpuPassUpdate(row,name,'completed',ms),
     end(){
       if(!current)return
       mark('restante');current.callbackMs=Math.max(0,stamp-current.started)

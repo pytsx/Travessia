@@ -5,6 +5,7 @@ import {postureRecipe} from './behavior.js'
 import {surfacePresets,surfaceRecipe} from '@travessia/engine/pbr-surfaces'
 import {bindRecipe,emptyLibrary,kinds,saveRecipe,surfaces,check} from './library.js'
 import {performanceDraft} from './performance.js'
+import {materialDraftKey,applySurfaceSelection} from '../material-library.js'
 
 function element(tag,parent,text){
   const node=document.createElement(tag)
@@ -140,6 +141,9 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
   current.onchange=refreshLinks
 
   const surface=section(root,'surface','Material procedural')
+  const sample=element('div',surface);sample.className='studio-material-sample';sample.hidden=true
+  const sampleImage=element('img',sample);sampleImage.alt='Amostra de albedo'
+  const sampleLabel=element('small',sample)
   const surfaceName=field(surface,'material','Nome no projeto','text','pedra')
   const preset=field(surface,'preset','Família','select')
   options(preset,Object.keys(surfacePresets).map(id=>[id,id]),'stone')
@@ -153,6 +157,7 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
     contrast:'Contraste',cut:'Corte',stains:'Manchas',oxidation:'Oxidação',chips:'Lascas',deposits:'Depósitos'}))
     detail[key]=field(more,key,label)
   function paint(data){
+    sample.hidden=true
     const raw=surfaceRecipe({...data,detail:data.detail??{version:1}})
     preset.value=raw.preset;useDetail.checked=!!data.detail
     for(const key of Object.keys(attrs))attrs[key].value=raw[key]
@@ -160,13 +165,30 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
   }
   preset.onchange=()=>paint({version:1,preset:preset.value,detail:{version:1}})
   preset.onchange()
-  button(surface,'save-surface','Salvar material',safe(()=>{
+  function surfaceData(){
     const data={version:1,preset:preset.value}
     for(const [key,f] of Object.entries(attrs))data[key]=f.type==='color'?f.value:f.valueAsNumber
     if(useDetail.checked)data.detail={version:1,...Object.fromEntries(Object.entries(detail).map(([k,f])=>[k,f.valueAsNumber]))}
-    save('surface',surfaceName.value,data)
+    return data
+  }
+  const surfaceActions=row(surface)
+  button(surfaceActions,'save-surface','Salvar material',safe(()=>save('surface',surfaceName.value,surfaceData())))
+  const applySurface=button(surfaceActions,'apply-surface','Aplicar à seleção',safe(()=>{
+    const key=surfaceName.value,id=selected(),data=surfaceData()
+    commit(d=>applySurfaceSelection(d,key,data,id))
+    current.value=key;catalog.open=true;refreshLinks()
+    status('Material aplicado · '+key+' · #'+id+'. Desfazer recupera o anterior.')
   }))
-  element('small',surface,'Vincule a um bloco, uma esfera, uma plataforma ou um alvo. O objeto na cena é a amostra.')
+  applySurface.disabled=true
+  element('small',surface,'Vincule a um bloco, esfera, plataforma ou alvo. Salve para usar também nos acabamentos de construção. O objeto na cena mostra o PBR real; a miniatura mostra apenas albedo.')
+  function openMaterial(entry,thumbnail){
+    surfaceName.value=materialDraftKey(world(),entry)
+    paint(entry.recipe)
+    sampleImage.src=thumbnail;sampleLabel.textContent=entry.label+' · '+entry.collectionLabel+' · Albedo original';sample.hidden=false
+    applySurface.disabled=!surfaces.includes(world().entities.find(e=>e.id===selected())?.kind)
+    open(surface);surface.scrollIntoView({block:'nearest'})
+    status('Material da engine · '+entry.label+'. A cena ainda não foi alterada.')
+  }
 
   const action=section(root,'action','Ação e atributos')
   const gesture=field(action,'hands','Gesto','select')
@@ -279,6 +301,7 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
   function sync(){
     syncSky()
     syncWorld()
+    applySurface.disabled=!surfaces.includes(world().entities.find(e=>e.id===selected())?.kind)
     const lib=library(),p=lib.performance??performanceDraft()
     options(current,lib.items.length?lib.items.map(i=>[i.key,kinds[i.kind].label+' · '+i.key]):[['','Nenhuma receita salva']])
     refreshLinks()
@@ -298,5 +321,5 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
       timeline()
     }
   }
-  return {sync,save}
+  return {sync,save,openMaterial}
 }

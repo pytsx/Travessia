@@ -1,5 +1,6 @@
 import { acceptedImpactEvent } from '@travessia/engine/camera-effects'
 import { gameSpec } from '../game.js'
+import {gameRiverLoop,resolveGameRiverLoop} from './river-loop.js'
 import { beginSwordLunge,swordFrame,swordVariant } from './sword-lunge.js'
 import { divinaInteractions } from './world-interactions.js'
 import { createCombat } from './combat.js'
@@ -158,6 +159,7 @@ export class Game {
     const level = (this.level = s.levels[i] ??= { taken: [], dead: [], heard: false })
     const map = layout(i, s.seeds[i])
     Object.assign(this, map)
+    this.riverLoop=gameRiverLoop(this)
     this.canSee = (a, b) => !blocked(this.obstacles, a, b)
     this.obstructed = (a, b, r) => blocked(this.obstacles, a, b, r)
     this.view = new PlayerView()
@@ -1390,6 +1392,7 @@ export class Game {
     p.z=startZ
     this.character.step(p, dt, { dx: mx+fromX-startX+advance.dx, dz: mz+fromZ-startZ+advance.dz,
       onSupport:this.cameraSlopeEnabled?normal=>{this.cameraSupport=normal}:undefined })
+    if(this.riverLoop)resolveGameRiverLoop(this,{x:startX,z:startZ},mx+fromX-startX+advance.dx)
     p.cycle += Math.min(p.moving, 7) * dt * 2.36
     const contact = this.footfall(p, dt, sprint, (x, z) =>
       ground(this.field, x, z) + this.field.submerged({ x, z }, this.time, this.climate.state.swell))

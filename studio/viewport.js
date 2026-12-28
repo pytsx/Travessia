@@ -33,6 +33,7 @@ import {terrainEntityLimit} from "./terrain-profile.js"
 import { extent, isSectorWorld, worldExtent, physicalTerrainExtent, actorSpec, studioSpec } from './world.js'
 import { characterController } from '@travessia/engine/character-controller'
 import { createOutdoorEnvironment, environmentValues } from './environment.js'
+import {canvasBackbuffer} from './canvas-size.js'
 
 const colors = { block: 0x8aa6b9, ball: 0xf6bd66, target: 0xf0745c, platform: 0x7d9e9a }
 const geometries = {
@@ -54,6 +55,7 @@ export { loadModel } from '@travessia/engine/assets'
 export function viewport(canvas, assets, onTransform = {}) {
   const display = Display.forGame(canvas, studioSpec)
   const { gl, cam } = display
+  const resizeBuffer=canvasBackbuffer(gl)
   const crosshair=canvas.parentElement.querySelector('.studio-crosshair')
   function projectReticle(point){
     if(!crosshair)return
@@ -275,7 +277,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     Object.defineProperty(canvas,'__studioActorPoolTest',{value:()=>({stats:actorPool.stats(),disposedResources:actorDisposals,actors:[...visuals].filter(([,v])=>v.bind).map(([id,v])=>({id,uuid:v.root.uuid,x:entities.get(id).x,action:entities.get(id).action,model:entities.get(id).model,outfit:actorOutfit(entities.get(id)),panel:v.root.getObjectByName('Studio utility vest')?.geometry.attributes.position.count??0,socket:v.root.getObjectByName('Studio utility clip')?.parent.name??null}))})})
     Object.defineProperty(canvas,'__studioEnvironmentTest',{value:()=>({
       outdoor:!!outdoor, hdr:display.postprocessing,
-      material:terrain.material.type, surface:environmentKey?JSON.parse(environmentKey).surface:'plain', texture:!!terrain.material.map?.isTexture, mappedNormal:!!terrain.material.normalMap, mappedRoughness:!!terrain.material.userData.terrainWet, bump:terrain.material.bumpScale??null, sky:!!scene.getObjectByName('Sky'),
+      material:terrain.material.type, surface:environmentKey?JSON.parse(environmentKey).surface:'plain', texture:!!terrain.material.map?.isTexture, mappedNormal:!!terrain.material.normalMap, mappedRoughness:!!terrain.material.userData.terrainWet, bump:terrain.material.bumpScale??(outdoor?.procedural?terrain.material.normalScale.x/5:null), procedural:outdoor?.procedural??null, sky:!!scene.getObjectByName('Sky'),
       rain:!!scene.getObjectByName('Rain')?.visible, time:climateState?.time??null,
       fog:climateState?.fog??null,swell:climateState?.swell??null,
       water:water?{level:basin.level,columns:basin.columns,rows:basin.rows,
@@ -390,9 +392,8 @@ export function viewport(canvas, assets, onTransform = {}) {
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas
     if (!w || !h) return
-    gl.setDrawingBufferSize(w, h, Math.min(devicePixelRatio, 1.5, Math.sqrt(1.7e6 / (w * h))))
-    cam.aspect = w / h
-    cam.updateProjectionMatrix()
+    const resized=resizeBuffer(w,h,Math.min(devicePixelRatio,1.5,Math.sqrt(1.7e6/(w*h))))
+    if(resized||cam.aspect!==w/h){cam.aspect=w/h;cam.updateProjectionMatrix()}
   }
   new ResizeObserver(resize).observe(canvas)
 
@@ -529,7 +530,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       worldField = field
       disposeSectors();activeDoc=doc;activeExtent=worldExtent(doc);const renderExtent=physicalTerrainExtent(doc);terrain.visible=!isSectorWorld(doc);orbit.maxDistance=doc.terrainProfile===undefined?(activeExtent===128?120:60):Math.max(60,renderExtent*.94)
       climate=clock;basin=authoredWater;disposeWater()
-      const values=environmentValues(doc), key=JSON.stringify(values)
+      const values=environmentValues(doc), key=JSON.stringify(values.surface==='procedural'?{...values,proceduralSeed:doc.terrainProfile?.seed??doc.seed}:values)
       if(key!==environmentKey){
         outdoor?.dispose();outdoor=undefined
         scene.remove(sun,hemi)

@@ -39,7 +39,7 @@ test('shared canonical offline pack and authored variants preserve exact source'
     assert.equal(mesh2.geometry,original)
     if(first.levels>1)assert.notEqual(mesh1.geometry,original)
     assert.equal(first.root.children[0].children.length,vegetationCatalogue[id].parts.length)
-    assert.equal(first.weighted,id==='rock_07'?0:id==='tree_small_02'?2:1)
+    assert.equal(first.weighted,vegetationCatalogue[id].parts.filter(kind=>vegetationParts[kind].amplitude!==undefined).length)
   }
   assert.throws(()=>catalogue.instantiate('__proto__'))
   let dispose=0; assets.wood.tex.addEventListener('dispose',()=>dispose++)
