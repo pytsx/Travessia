@@ -33,7 +33,6 @@ import {terrainEntityLimit} from "./terrain-profile.js"
 import { extent, isSectorWorld, worldExtent, physicalTerrainExtent, actorSpec, studioSpec } from './world.js'
 import { characterController } from '@travessia/engine/character-controller'
 import { createOutdoorEnvironment, environmentValues } from './environment.js'
-import {canvasBackbuffer} from './canvas-size.js'
 
 const colors = { block: 0x8aa6b9, ball: 0xf6bd66, target: 0xf0745c, platform: 0x7d9e9a }
 const geometries = {
@@ -53,9 +52,12 @@ function insideSupport(o, x, z) {
 export { loadModel } from '@travessia/engine/assets'
 
 export function viewport(canvas, assets, onTransform = {}) {
-  const display = Display.forGame(canvas, studioSpec)
+  const display = Display.forGame(canvas,studioSpec,{surfaceSize:()=>{
+    const {clientWidth:width,clientHeight:height}=canvas
+    if(!width||!height)return null
+    return {width,height,pixelRatio:Math.min(devicePixelRatio,1.5,Math.sqrt(1.7e6/(width*height)))}
+  }})
   const { gl, cam } = display
-  const resizeBuffer=canvasBackbuffer(gl)
   const crosshair=canvas.parentElement.querySelector('.studio-crosshair')
   function projectReticle(point){
     if(!crosshair)return
@@ -389,12 +391,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     selection: () => visuals.get(selected)?.root,
     height: (x=0,z=0) => worldField.height(x,z),
   }) : null
-  function resize() {
-    const { clientWidth: w, clientHeight: h } = canvas
-    if (!w || !h) return
-    const resized=resizeBuffer(w,h,Math.min(devicePixelRatio,1.5,Math.sqrt(1.7e6/(w*h))))
-    if(resized||cam.aspect!==w/h){cam.aspect=w/h;cam.updateProjectionMatrix()}
-  }
+  function resize(){display.resize()}
   new ResizeObserver(resize).observe(canvas)
 
   return {
