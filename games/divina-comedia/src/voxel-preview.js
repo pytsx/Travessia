@@ -8,6 +8,7 @@ import {createVoxelEditAdmission} from '@travessia/engine/voxel-edit-admission'
 import {gameSpec} from '../game.js'
 import {skyDome} from './ceu.js'
 import * as T from '@travessia/engine/three'
+import {streamedPreviewRecipe,createStreamedPreviewGuard} from './voxel-streamed-preview.js'
 import {materialPlaygroundRecipe,mountMaterialPlayground} from './material-playground.js'
 
 export const previewRecipe=voxelRecipe({version:1,seed:318726,chunks:[3,1,3],cellSize:1.5,
@@ -16,11 +17,11 @@ export const previewRecipe=voxelRecipe({version:1,seed:318726,chunks:[3,1,3],cel
 export const voxelPreviewRequested=search=>new URLSearchParams(search).get('voxelWorld')==='1'
 const zero=()=>0
 const storageKey='travessia.voxel-material-preview.v1'
-function storedPreview(){
-  try{return JSON.parse(globalThis.localStorage?.getItem(storageKey)||'null')}catch{return null}
+function storedPreview(key=storageKey){
+  try{return JSON.parse(globalThis.localStorage?.getItem(key)||'null')}catch{return null}
 }
-function persistPreview(snapshot){
-  try{globalThis.localStorage?.setItem(storageKey,JSON.stringify(snapshot));return true}catch{return false}
+function persistPreview(snapshot,key=storageKey){
+  try{globalThis.localStorage?.setItem(key,JSON.stringify(snapshot));return true}catch{return false}
 }
 export function previewField(recipe=previewRecipe){
   const half=recipe.chunks[0]*4*recipe.cellSize
@@ -31,20 +32,23 @@ export function previewField(recipe=previewRecipe){
 // Two explicit spawn entries on the SAME saved terrain. No hidden teleport
 // while playing; the preview does not yet author a sloped cave portal.
 export function resetPreviewActor(p,entry='surface'){
-  const pose=entry==='playground'?{x:-3,z:-3,y:6.4,yaw:-Math.PI/4,pitch:-.07}:entry==='cave'?{x:-6,z:0,y:2.7,yaw:Math.PI/2,pitch:0}:{x:0,z:7.5,y:10.6,yaw:0,pitch:-.26}
+  const pose=entry==='streamed'?{x:-23,z:-8,y:15.8,yaw:Math.PI/2,pitch:-.12}:entry==='playground'?{x:-3,z:-3,y:6.4,yaw:-Math.PI/4,pitch:-.07}:entry==='cave'?{x:-6,z:0,y:2.7,yaw:Math.PI/2,pitch:0}:{x:0,z:7.5,y:10.6,yaw:0,pitch:-.26}
   Object.assign(p,{...pose,support:0,vx:0,vz:0,vy:0,grounded:false,
     moving:0,dash:0,dashCD:0,cast:0,swing:0,shield:false})
 }
 export function prepareVoxelGame(game,entry='surface'){
   game.disposeMotion()
-  game.voxelMode=true;game.materialPlayground=entry==='playground';game.voxelEntry=game.materialPlayground?'playground':entry==='cave'?'cave':'surface';game.voxelSnapshot=game.materialPlayground?null:storedPreview()
-  game.field=previewField(game.materialPlayground?materialPlaygroundRecipe:previewRecipe)
+  game.voxelMode=true;game.materialPlayground=entry==='playground';game.voxelStreamed=entry==='streamed'
+  game.voxelEntry=game.voxelStreamed?'streamed':game.materialPlayground?'playground':entry==='cave'?'cave':'surface'
+  game.voxelStorageKey=game.voxelStreamed?'travessia.voxel-streamed-preview.v1':storageKey
+  game.voxelSnapshot=game.materialPlayground?null:storedPreview(game.voxelStorageKey)
+  game.field=previewField(game.voxelStreamed?streamedPreviewRecipe:game.materialPlayground?materialPlaygroundRecipe:previewRecipe)
   game.obstacles=[];indexObstacles(game.obstacles)
   game.environment=environment({surface:()=>'soil'})
   game.crate=null;game.mount=null;game.riverLoop=null;game.connection=null
   game.scenery=[];game.items=[];game.star.taken=true;game.mobs=[];game.friends=[]
   game.shots=[];game.warnings=[];game.waves=null;game.trial=null
-  game.region={...game.region,name:game.materialPlayground?'Atrito dos materiais':'Materiais do terreno',cantica:'Prévia',threats:[],boss:null}
+  game.region={...game.region,name:game.voxelStreamed?'Terreno volumétrico · regiões carregadas':game.materialPlayground?'Atrito dos materiais':'Materiais do terreno',cantica:'Prévia',threats:[],boss:null}
   game.mode='play';game.entered=1
   resetPreviewActor(game.p,game.voxelEntry)
 }
@@ -80,21 +84,36 @@ export function makeVoxelPreview(scene,art,game,quality){
   const format=j=>Math.round(j/1000)+' kJ'
   const materialNames={'river-sand':'Areia','dry-loam':'Terra','fractured-scree':'Pedra'}
 
-  const options={recipe:previewRecipe,scene,physics:game.character,
+  const recipe=game.voxelStreamed?streamedPreviewRecipe:previewRecipe
+  const options={recipe,scene,physics:game.character,
     quality:Math.min(quality,1),admitEdit:createVoxelEditAdmission({actors:()=>[{x:game.p.x,y:game.p.y+(game.p.support||0),z:game.p.z,r:game.p.r,height:gameSpec.character.height}],rigidWorld:null})}
-  if(game.voxelSnapshot)try{createVoxelField(previewRecipe,game.voxelSnapshot)}
+  if(game.voxelSnapshot)try{createVoxelField(recipe,game.voxelSnapshot)}
   catch(error){if(!(error instanceof RangeError))throw error;game.voxelSnapshot=null;game.send('toast','Prévia anterior incompatível · novo terreno')}
   const voxel=createVoxelScene({...options,snapshot:game.voxelSnapshot??null})
-  game.voxelPreview={voxel,get tool(){return tools[tool]},get lastResult(){return lastResult},
+  const guard=game.voxelStreamed?createStreamedPreviewGuard(voxel):null
+  function fail(message='A edição foi interrompida. Reabra a prévia para recuperar o terreno salvo.'){
+    game.mode='voxel-error'
+    try{voxel.dispose()}catch{}
+    game.voxelPreview=null
+    game.character?.dispose();game.character=null
+    game.send('voxel-error',message)
+  }
+  game.voxelPreview={voxel,
+    ...(guard?{residency:guard.inspect,beforeTick(dt){
+      try{const ready=guard.plan(game.p,dt);if(!ready)pending=null;return ready}
+      catch(error){fail('A prévia foi interrompida. Reabra para recuperar o terreno salvo.');return false}
+    },permitsMovement(dt,dx,dz){return guard.permits(game.p,dt,dx,dz)}}:{}),
+get tool(){return tools[tool]},get lastResult(){return lastResult},
     selectTool(){if(pending)return;tool=(tool+1)%tools.length;game.send('toast',tools[tool].label+' · '+format(tools[tool].workBudget))},
     queue(mode){if(!pending)pending={mode,workBudget:tools[tool].workBudget}},clear(){pending=null},
     step(){
-      if(game.p.y+(game.p.support||0)<.5){resetPreviewActor(game.p,game.voxelEntry);game.send('toast','Retornou à área de prática')}
+      if(!guard&&game.p.y+(game.p.support||0)<.5){resetPreviewActor(game.p,game.voxelEntry);game.send('toast','Retornou à área de prática')}
       if(!pending)return
       const {mode,workBudget}=pending;pending=null
       const p=game.p,{yaw,pitch}=game.effectiveAim(),from={x:p.x,y:game.eye(p),z:p.z}
       const dir={x:Math.sin(yaw)*Math.cos(pitch),y:Math.sin(pitch),z:-Math.cos(yaw)*Math.cos(pitch)}
       const reach=8,to={x:from.x+dir.x*reach,y:from.y+dir.y*reach,z:from.z+dir.z*reach}
+      if(guard&&!guard.permitsTool(from,to)){game.send('toast','Terreno fora da região carregada · aproxime-se');return}
       const hit=game.character.toolOcclusion(from,to,.02)
       let center
       // A freshly excavated cavity can contain only air. Allow fill on the
@@ -104,7 +123,7 @@ export function makeVoxelPreview(scene,art,game,quality){
         const target=voxel.position(...lastDig),rel=target.map((v,i)=>v-[from.x,from.y,from.z][i])
         const t=rel[0]*dir.x+rel[1]*dir.y+rel[2]*dir.z
         const off=Math.hypot(rel[0]-dir.x*t,rel[1]-dir.y*t,rel[2]-dir.z*t)
-        if(t>0&&t<=reach&&off<=previewRecipe.cellSize&&(!hit||hit.fraction*reach>=t-previewRecipe.cellSize))center=lastDig
+        if(t>0&&t<=reach&&off<=recipe.cellSize&&(!hit||hit.fraction*reach>=t-recipe.cellSize))center=lastDig
       }
       if(!center){
         if(!hit){game.send('toast','Aponte para o solo, até 8 m');return}
@@ -112,23 +131,19 @@ export function makeVoxelPreview(scene,art,game,quality){
         const at=[from.x+dir.x*d,from.y+dir.y*d,from.z+dir.z*d]
         center=voxel.lattice(...at)
       }
-      if(center.some((v,i)=>v<=0||v>=previewRecipe.chunks[i]*8)){game.send('toast','Limite protegido da prévia');return}
+      if(center.some((v,i)=>v<=0||v>=recipe.chunks[i]*8)){game.send('toast','Limite protegido da prévia');return}
       let answer
       try{answer=voxel.edit({revision:voxel.revision,mode,center,radius:1,material:1,workBudget})}
       catch(error){
         if(error instanceof RangeError&&!voxel.failed){game.send('toast','Limite de edição da prévia atingido');return}
-        game.mode='voxel-error'
-        try{voxel.dispose()}catch{}
-        game.voxelPreview=null
-        game.character?.dispose();game.character=null
-        game.send('voxel-error','A edição foi interrompida. Reabra a prévia para recuperar o terreno salvo.')
+        fail()
         return
       }
       lastResult={...answer,workBudget,center:[...center],mode}
       const work=answer.effort
-      if(answer.status==='committed'){rig.invalidate();lastDig=mode==='dig'?center:null;game.voxelSnapshot=voxel.snapshot();persistPreview(game.voxelSnapshot)}
+      if(answer.status==='committed'){rig.invalidate();lastDig=mode==='dig'?center:null;game.voxelSnapshot=voxel.snapshot();persistPreview(game.voxelSnapshot,game.voxelStorageKey)}
       const result=answer.status==='committed'?(mode==='dig'?'Escavado':'Preenchido'):
-        answer.reason==='insufficient-work'?'Material resistente':answer.reason==='occupied-or-host-denied'?'Espaço ocupado':'Sem mudança'
+        answer.reason==='insufficient-work'?'Material resistente':answer.reason==='occupied-or-host-denied'?'Espaço ocupado':answer.reason==='unresident-footprint'?'Terreno fora da região carregada':'Sem mudança'
       game.send('toast',work?result+' · '+work.materials.map(m=>materialNames[m.id]??m.id).join('+')+' · '+format(work.requiredJ)+' / '+format(workBudget)+' disponíveis':result)
     },dispose(){pending=null;voxel.dispose()}}
   const animate=(t,dt,camera)=>{

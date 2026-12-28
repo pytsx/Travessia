@@ -3,6 +3,7 @@
 import * as T from 'three'
 import {materialCatalogue} from './material-catalogue.js'
 import {surfacePool} from './pbr-surfaces.js'
+import {worldStream} from './stream.js'
 import {createPhysicalMaterialCatalogue,materialEditWork} from './physical-materials.js'
 const CHUNK=8,MAX_CHUNKS=12,MAX_DELTAS=4096,MAX_REVISION=1000000
 const own=(o,k)=>Object.hasOwn(o,k)
@@ -14,6 +15,7 @@ const vec=(v,p)=>Array.isArray(v)&&v.length===3&&v.every(p)
 const freezeVec=v=>Object.freeze([...v])
 const bound=(x,a,b)=>Math.max(a,Math.min(x,b))
 export const voxelBudget=Object.freeze({chunkCells:CHUNK,maxChunks:MAX_CHUNKS,maxDeltas:MAX_DELTAS,maxEditRadius:3,maxTrianglesPerChunk:CHUNK**3*12})
+export const voxelResidencyBudget=Object.freeze({maxAxisChunks:8,maxWorldChunks:512,maxResident:12,maxInFlight:2})
 // Pure coordinate hash, independent of traversal, residency and edit order.
 function hash(seed,x,z){
   let h=(seed^Math.imul(x,0x1f123bb5)^Math.imul(z,0x5f356495))>>>0
@@ -28,11 +30,11 @@ function relief(seed,x,z){
   return (left*(1-b)+right*b)*2-1
 }
 export function voxelRecipe(input){
-  const mechanical=plain(input)&&own(input,'mechanics'),zoned=plain(input)&&own(input,'materialZones')
+  const mechanical=plain(input)&&own(input,'mechanics'),zoned=plain(input)&&own(input,'materialZones'),streamed=plain(input)&&own(input,'residency')
   const fields=['version','seed','chunks','cellSize','ground','relief','cave','materials']
-  if(!exact(input,[...fields,...(mechanical?['mechanics']:[]),...(zoned?['materialZones']:[])])||
-    input.version!==1||!integer(input.seed,0,4294967295)||!vec(input.chunks,n=>integer(n,1,3))||
-    input.chunks.reduce((a,b)=>a*b,1)>MAX_CHUNKS||!number(input.cellSize,.5,2)||
+  if(!exact(input,[...fields,...(mechanical?['mechanics']:[]),...(zoned?['materialZones']:[]),...(streamed?['residency']:[])])||
+    input.version!==1||!integer(input.seed,0,4294967295)||!vec(input.chunks,n=>integer(n,1,streamed?voxelResidencyBudget.maxAxisChunks:3))||
+    input.chunks.reduce((a,b)=>a*b,1)>(streamed?voxelResidencyBudget.maxWorldChunks:MAX_CHUNKS)||!number(input.cellSize,.5,2)||
     !number(input.ground,2,input.chunks[1]*CHUNK-2)||!number(input.relief,0,2)||
     input.ground+input.relief>input.chunks[1]*CHUNK-1||input.ground-input.relief<1||
     !Array.isArray(input.materials)||!integer(input.materials.length,2,mechanical?4:2)||new Set(input.materials).size!==input.materials.length||
@@ -68,6 +70,10 @@ export function voxelRecipe(input){
       if(zones[i].min.every((n,k)=>n<=zones[j].max[k]&&zones[j].min[k]<=zones[i].max[k]))throw RangeError('Overlapping voxel material zones')
     canonical.materialZones=Object.freeze(zones.map(z=>Object.freeze({min:freezeVec(z.min),max:freezeVec(z.max),material:z.material}))
       .sort((a,b)=>a.min[0]-b.min[0]||a.min[1]-b.min[1]||a.max[0]-b.max[0]||a.max[1]-b.max[1]))
+  }
+  if(streamed){
+    if(!exact(input.residency,['version','mode'])||input.residency.version!==1||input.residency.mode!=='streamed')throw RangeError('Invalid voxel residency mode')
+    canonical.residency=Object.freeze({version:1,mode:'streamed'})
   }
   return Object.freeze(canonical)
 }
@@ -304,8 +310,9 @@ export function voxelGeometry(mesh){
   return geo
 }
 // The host owns one existing scene, native terrain port group and fixed tick.
-// All initial chunks are resident (<=12). No extra renderer, physics world,
-// background ticking, or 3D streaming claim. Edit callback is synchronous;
+// Legacy all-active <=12 chunks or explicit 3D bounded residency. Same
+// geometry/material/native ownership and synchronous edit transaction. No
+// extra renderer, physics, offscreen ticks or LOD. Edit callback is synchronous;
 // host must prohibit edits during physics/render and validate live occupants.
 export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,quality=0,admitEdit,homogeneousTerrainMaterials=false}={}){
   if(!scene?.isScene||typeof physics?.addTerrain!=='function'||typeof physics?.removeTerrain!=='function'||
@@ -314,8 +321,9 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
   if(homogeneousTerrainMaterials&&!field.recipe.mechanics)throw RangeError('Homogeneous terrain materials require mechanical profiles')
   const ownedPool=pool??surfacePool(),leases=[]
   const group=new T.Group();group.name='VoxelWorld'
-  const rows=new Map(),orphans=new Set()
-  let closed=false,failure=null,busy=false,serial=0,remeshes=0
+  const rows=new Map(),orphans=new Set(),slots=new Map(),streamed=!!field.recipe.residency
+  const keys=new Set(field.keys),chunkSize=CHUNK*field.recipe.cellSize,origin=field.position(0,0,0),edge=field.position(...field.dims)
+  let closed=false,failure=null,busy=false,serial=0,remeshes=0,stream=null,loads=0,retires=0,peakResident=0
   function release(row){
     if(row.released)return
     if(row.id!==null){if(physics.removeTerrain(row.id)===false)throw Error('Voxel native remove refused');row.id=null}
@@ -343,9 +351,63 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
     if(errors.length>1){failure=new AggregateError(errors,'Voxel native rollback failed');throw failure}
     throw error
   }
+  function attach(row){rows.set(row.key,row);orphans.delete(row);if(row.data.triangles)group.add(row.mesh)}
+  // worldStream owns stable slot identity. Edits swap slot.row, not the
+  // scheduler's lease; a later retire always releases the current mesh.
+  function loadChunk(key,{signal}){
+    if(closed||signal.aborted)return null
+    if(failure)throw failure
+    if(!keys.has(key)||slots.has(key)||rows.size>=voxelResidencyBudget.maxResident)throw Error('Invalid voxel residency load')
+    const wasBusy=busy;busy=true
+    try{
+      const row=stage(key,field.mesh(key)),slot={key,row}
+      try{attach(row);slots.set(key,slot);loads++;peakResident=Math.max(peakResident,rows.size)}
+      catch(error){rollback([row],error)}
+      return slot
+    }finally{busy=wasBusy}
+  }
+  function retireChunk(key,slot){
+    if(!slot||closed&&slot.row.released)return
+    if(slots.get(key)!==slot||rows.get(key)!==slot.row)throw Error('Voxel residency identity mismatch')
+    const wasBusy=busy;busy=true
+    try{release(slot.row);rows.delete(key);slots.delete(key);retires++}
+    catch(error){failure=error;throw error}
+    finally{busy=wasBusy}
+  }
+  function keysForBounds(bounds){
+    if(!bounds||!vec(bounds.min,Number.isFinite)||!vec(bounds.max,Number.isFinite)||bounds.min.some((n,i)=>n>bounds.max[i]||n<origin[i]||bounds.max[i]>edge[i]))throw RangeError('Voxel bounds outside world')
+    // The closed native footprint includes every touching chunk even when
+    // exactly on its seam. No field-height or synthetic support query.
+    const lo=bounds.min.map((v,i)=>Math.max(0,Math.floor((v-origin[i]-1e-8)/chunkSize)))
+    const hi=bounds.max.map((v,i)=>Math.min(field.recipe.chunks[i]-1,Math.floor((v-origin[i]+1e-8)/chunkSize)))
+    const out=[]
+    for(let z=lo[2];z<=hi[2];z++)for(let y=lo[1];y<=hi[1];y++)for(let x=lo[0];x<=hi[0];x++)out.push(x+','+y+','+z)
+    return out
+  }
+  function footprintReady(bounds){
+    if(closed||failure)return false
+    let wanted
+    try{wanted=keysForBounds(bounds)}catch{return false}
+    const active=new Set([...stream.values()].map(s=>s.key))
+    return wanted.every(k=>active.has(k)&&slots.has(k)&&!slots.get(k).row.released)
+  }
+  function ready(bounds){return !busy&&footprintReady(bounds)}
+  function updateResidency(position,wanted){
+    if(closed||failure||busy)throw Error('Voxel scene unavailable')
+    if(![position?.x,position?.y,position?.z].every(Number.isFinite)||!Array.isArray(wanted)||
+      wanted.length>voxelResidencyBudget.maxResident||new Set(wanted).size!==wanted.length||wanted.some(k=>!keys.has(k)))throw RangeError('Invalid voxel residency pins')
+    // The field's centered XZ coordinates are translated to its nonnegative
+    // global lattice chunk keys. Explicit pins include all live footprints.
+    busy=true
+    try{stream.update({x:position.x-origin[0],y:position.y-origin[1],z:position.z-origin[2]},wanted)}
+    catch(error){failure=error;throw error}
+    finally{busy=false}
+  }
   try{
     for(const key of field.recipe.materials)leases.push(ownedPool.acquire(materialCatalogue[key].recipe,quality))
-    for(const key of field.keys){const row=stage(key,field.mesh(key));rows.set(key,row);orphans.delete(row);if(row.data.triangles)group.add(row.mesh)}
+    if(streamed)stream=worldStream({dimensions:3,size:chunkSize,radius:0,budget:voxelResidencyBudget.maxInFlight,
+      seed:field.recipe.seed,lodFor:()=>0,loadSector:loadChunk,unloadSector:retireChunk,onError:error=>{failure=error}})
+    else for(const key of field.keys)attach(stage(key,field.mesh(key)))
     scene.add(group)
   }catch(error){
     try{rollback([...rows.values()],error)}finally{for(const l of leases)l.release();if(!pool)ownedPool.dispose()}
@@ -360,32 +422,48 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
       // Admission is host-owned. Never auto-fill through an actor/rigid body.
       // Caller receives exact affected world AABB including interpolation halo.
       const bounds={min:field.position(...request.center.map(v=>v-request.radius-1)),max:field.position(...request.center.map(v=>v+request.radius+1))}
+      if(streamed&&!footprintReady(bounds))return {status:'denied',reason:'unresident-footprint',revision:field.revision,dirty:[],...(proposal.effort?{effort:proposal.effort}:{})}
       if(admitEdit(Object.freeze({mode:request.mode,bounds:Object.freeze({min:freezeVec(bounds.min),max:freezeVec(bounds.max)}),revision:proposal.from,...(proposal.effort?{effort:proposal.effort}:{})}))!==true)
         return {status:'denied',revision:field.revision,dirty:[],...(proposal.effort?{reason:'occupied-or-host-denied',effort:proposal.effort}:{})}
+      // The global field records every changed sample; only currently
+      // attached dirty halo chunks need native/render replacement. Absent
+      // neighbors are generated from the newest field when they load.
+      const residentDirty=streamed?proposal.keys.filter(k=>rows.has(k)):proposal.keys
       const staged=[]
-      try{for(const key of proposal.keys)staged.push(stage(key,proposal.mesh(key)))}
+      try{for(const key of residentDirty)staged.push(stage(key,proposal.mesh(key)))}
       catch(error){rollback(staged,error)}
       // Both old and staged registrations exist only during this synchronous
       // transaction, without a native tick or render. Commit new visual and
       // physics together. A removal fault cannot be guaranteed reversible:
       // surface access faults closed; caller must stop and dispose/reload.
-      try{for(const key of proposal.keys)release(rows.get(key))}
+      try{for(const key of residentDirty)release(rows.get(key))}
       catch(error){failure=error;for(const row of staged)try{release(row)}catch{};throw error}
-      for(const row of staged){rows.set(row.key,row);orphans.delete(row);if(row.data.triangles)group.add(row.mesh)}
+      for(const row of staged){attach(row);if(streamed)slots.get(row.key).row=row}
       proposal.commit();remeshes+=staged.length
-      return {status:'committed',revision:field.revision,changed:proposal.changed,dirty:[...proposal.keys],...(proposal.effort?{effort:{...proposal.effort,spentJ:proposal.effort.requiredJ}}:{})}
+      return {status:'committed',revision:field.revision,changed:proposal.changed,dirty:[...proposal.keys],...(streamed?{residentDirty:[...residentDirty]}:{}),...(proposal.effort?{effort:{...proposal.effort,spentJ:proposal.effort.requiredJ}}:{})}
     }finally{busy=false}
   }
   function navigationInput(){
     if(closed||failure||busy)throw Error('Voxel scene unavailable')
+    if(streamed&&stream.backlog)throw Error('Voxel navigation residency incomplete')
     const vertices=[],indices=[]
-    for(const {data} of rows.values()){const offset=vertices.length/3;for(const v of data.vertices)vertices.push(v);for(const i of data.indices)indices.push(i+offset)}
-    return {revision:field.revision,positions:Float32Array.from(vertices),indices:Uint32Array.from(indices)}
+    const values=streamed?[...rows.keys()].sort().map(k=>rows.get(k)):rows.values()
+    for(const {data} of values){const offset=vertices.length/3;for(const v of data.vertices)vertices.push(v);for(const i of data.indices)indices.push(i+offset)}
+    return {revision:field.revision,...(streamed?{residencyRevision:stream.revision}:{}),positions:Float32Array.from(vertices),indices:Uint32Array.from(indices)}
   }
-  return {edit,snapshot:field.snapshot,navigationInput,lattice:field.lattice,position:field.position,get revision(){return field.revision},get failed(){return failure},
+  return {edit,snapshot:field.snapshot,navigationInput,lattice:field.lattice,position:field.position,...(streamed?{updateResidency,keysForBounds,ready}:{}),get revision(){return field.revision},get failed(){return failure},
     get stats(){const data=[...rows.values()].map(r=>r.data);return {chunks:rows.size,render:group.children.length,triangles:data.reduce((n,d)=>n+d.triangles,0),
-      geometryBytes:data.reduce((n,d)=>n+d.vertices.byteLength+d.normals.byteLength+d.uv.byteLength+d.indices.byteLength,0),remeshes,materials:ownedPool.stats}},
-    dispose(){if(closed)return;closed=true;const errors=[];for(const row of new Set([...rows.values(),...orphans]))try{release(row)}catch(e){errors.push(e)}
-      group.removeFromParent();for(const l of leases)l.release();if(!pool)ownedPool.dispose();rows.clear()
+      geometryBytes:data.reduce((n,d)=>n+d.vertices.byteLength+d.normals.byteLength+d.uv.byteLength+d.indices.byteLength,0),remeshes,materials:ownedPool.stats,
+      ...(streamed?{residency:{worldChunks:field.keys.length,ready:stream.count,attached:rows.size,backlog:stream.backlog,revision:stream.revision,peakResident,loads,retires,maxResident:voxelResidencyBudget.maxResident,maxInFlight:voxelResidencyBudget.maxInFlight}}:{})}},
+    dispose(){if(closed)return;closed=true;const errors=[]
+      if(stream){
+        try{stream.dispose()}catch(e){errors.push(e)}
+        // A synchronous load may be attached before worldStream publishes
+        // its active lease. Dispose that stable slot now; its aborted late
+        // scheduler callback sees the already released row and does nothing.
+        for(const [key,slot] of [...slots])try{retireChunk(key,slot)}catch(e){errors.push(e)}
+      }
+      for(const row of new Set([...rows.values(),...orphans]))try{release(row)}catch(e){errors.push(e)}
+      group.removeFromParent();for(const l of leases)l.release();if(!pool)ownedPool.dispose();rows.clear();slots.clear()
       if(errors.length)throw new AggregateError(errors,'Voxel disposal incomplete')}}
 }

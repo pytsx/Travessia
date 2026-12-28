@@ -28,7 +28,7 @@ for(const mode of modes){
    for(const type of ['keydown','keyup','pointerdown','pointerup','pointercancel'])document.addEventListener(type,e=>{if(e.isTrusted)window.suiteInputs.push({type,key:e.code??null,pointer:e.pointerType??null,target:e.target?.getAttribute?.('data-pad')??null})},true)
   },{mobile})
   await page.goto(pathToFileURL(file).href)
-  assert.deepEqual(await page.locator('#menu button').allTextContents(),['Prévia · superfície de areia','Prévia · caverna de pedra','Laboratório · atrito dos materiais','Opções','Créditos'])
+  assert.deepEqual(await page.locator('#menu button').allTextContents(),['Prévia · superfície de areia','Prévia · caverna de pedra','Laboratório · atrito dos materiais','Prévia · terreno volumétrico extenso','Opções','Créditos'])
   const cdp=mobile?await page.context().newCDPSession(page):null
   const touch=(type,points=[])=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points})
   const save=()=>page.evaluate(()=>localStorage.getItem('travessia.voxel-material-preview.v1'))
@@ -43,7 +43,7 @@ for(const mode of modes){
      document.getElementById('handName').textContent.includes(expect),expect,{timeout:60000})
    assert.equal(await page.evaluate(()=>typeof window.lab),'undefined')
   }
-  async function checkProfile(playground){
+  async function checkProfile(playground,streamed=false){
    assert.equal(await page.locator('.travessia-touch').count(),mobile?1:0)
    if(mobile){
     const actual=await page.locator('.travessia-touch button').allTextContents()
@@ -51,6 +51,7 @@ for(const mode of modes){
     assert.equal(await page.locator('.travessia-touch:not([hidden])').count(),1)
    }
    assert.equal(await page.locator('#materialPlaygroundHud').isVisible(),playground)
+   assert.equal(await page.locator('#voxelStreamHud').isVisible(),streamed)
   }
   async function action(name){
    if(mobile)await page.getByRole('button',{name,exact:true}).tap()
@@ -129,6 +130,17 @@ for(const mode of modes){
   await page.waitForFunction(()=>document.getElementById('materialPlaygroundState')?.textContent.includes('Pressione'),{},{timeout:60000})
   assert.match(await rows.textContent(),/Areia\s+0\.00 m/);assert.equal(await save(),edited)
   await photo('friction-restart');progress.push({restart:await rows.textContent()})
+  // Fourth real menu entry: preserve existing hardness snapshot and switch
+  // back from the protected comparison to the existing editing touch profile.
+  await home();await entry('Prévia · terreno volumétrico extenso','Ferramenta leve');await checkProfile(false,true)
+  await page.waitForFunction(()=>{const d=document.getElementById('voxelStreamHud')?.dataset;return d?.grounded==='true'&&Number(d?.ready)>=2})
+  const streamed=await page.locator('#voxelStreamHud').evaluate(el=>({...el.dataset}))
+  assert.equal(streamed.world,'48');assert.ok(Number(streamed.resident)<=12);assert.equal(streamed.revision,'0')
+  assert.equal(await save(),edited)
+  await photo('streamed-start');progress.push({streamed})
+  await home();assert.equal(await page.locator('#voxelStreamHud').isVisible(),false);assert.equal(await page.locator('#materialPlaygroundHud').isVisible(),false)
+  await entry('Prévia · superfície de areia','Ferramenta leve');await checkProfile(false)
+  assert.equal(await save(),edited)
   const receipt=await page.evaluate(()=>({production:!window.lab,noQuery:!location.search,inputs:window.suiteInputs,campaignKeys:Object.keys(localStorage).filter(k=>k.startsWith('comedia.1.')),terrainKeys:Object.keys(localStorage).filter(k=>k.startsWith('travessia.voxel'))}))
   assert(receipt.production&&receipt.noQuery);assert.deepEqual(receipt.campaignKeys,[])
   assert.deepEqual(receipt.terrainKeys,['travessia.voxel-material-preview.v1'])

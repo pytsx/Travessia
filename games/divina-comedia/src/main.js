@@ -39,7 +39,8 @@ $('expand').innerHTML = icon('expand')
 $('sigil').innerHTML = icon('soul')
 const voxelSuiteMode=typeof __VOXEL_SUITE__!=='undefined'&&__VOXEL_SUITE__
 const materialPlaygroundMode=(typeof __MATERIAL_PLAYGROUND__!=='undefined'&&__MATERIAL_PLAYGROUND__)||new URLSearchParams(location.search).get('materialPlayground')==='1'
-const voxelMode=voxelSuiteMode||materialPlaygroundMode||(typeof __VOXEL_PREVIEW__!=='undefined'&&__VOXEL_PREVIEW__)||voxelPreviewRequested(location.search)
+const streamedVoxelMode=(typeof __VOXEL_STREAMED_PREVIEW__!=='undefined'&&__VOXEL_STREAMED_PREVIEW__)||new URLSearchParams(location.search).get('voxelStreamed')==='1'
+const voxelMode=voxelSuiteMode||materialPlaygroundMode||streamedVoxelMode||(typeof __VOXEL_PREVIEW__!=='undefined'&&__VOXEL_PREVIEW__)||voxelPreviewRequested(location.search)
 const bridgeMode = __TEST__ && new URLSearchParams(location.search).get('bridgePrototype') === '1'
 const testChapter = $('travessia-studio-start')?.textContent
 const studioChapter = testChapter == null ? -1 : Number(testChapter)
@@ -273,7 +274,7 @@ function home() {
   audio.suspend(false)
   show('home')
   show('top')
-  for (const el of ['movie', 'hud', 'sub', 'loading','materialPlaygroundHud']) show(el, false)
+  for (const el of ['movie', 'hud', 'sub', 'loading','materialPlaygroundHud','voxelStreamHud']) show(el, false)
 }
 function entry(free) {
   audio.start()
@@ -608,7 +609,7 @@ const items = [
   ['Opções', 'tune', () => options(home)],
   ['Créditos', 'book', credits],
 ]
-if(voxelMode)items.splice(0,2,...voxelMenuEntries({suite:voxelSuiteMode,playground:materialPlaygroundMode,voxel:voxelMode}).map(({entry,label})=>[label,'compass',()=>begin(fresh('Dante · '+(entry==='playground'?'materiais':'voxel'),true),entry)]))
+if(voxelMode)items.splice(0,2,...voxelMenuEntries({suite:voxelSuiteMode,playground:materialPlaygroundMode,streamed:streamedVoxelMode,voxel:voxelMode}).map(({entry,label})=>[label,'compass',()=>begin(fresh('Dante · '+(entry==='playground'?'materiais':'voxel'),true),entry)]))
 if (bridgeMode) items.splice(0,2,['Prévia · ponte contínua','compass',()=>begin(fresh('Dante · piloto',true))])
 if (studioTest) items.unshift(['Jogar capítulo', 'sword', () => {
   const data = fresh('Dante')
@@ -1153,6 +1154,7 @@ function hud(dt, now) {
     label(el.lastElementChild, sword ? k : k + ' · ' + acts[rank - 1] + (g.defeatMastery?'.'+g.book.sublevel(id):''))
   }
   show('materialPlaygroundHud',!!g.materialPlayground)
+  show('voxelStreamHud',!!g.voxelStreamed)
   if(g.materialPlayground){
     const report=g.voxelPreview?.inspect()
     show('spells',false);show('tip',false)
@@ -1163,6 +1165,19 @@ function hud(dt, now) {
     label($('handName'),'Atrito · comparação de materiais')
     show('toast',(notice-=dt)>0);show('help',!touch);label($('help'),'WASD mover · Espaço pular · E ou clique inicia uma única prova · pistas protegidas')
     return receipt
+  }
+  if(g.voxelStreamed){
+    const info=g.voxelPreview?.residency?.(),progress=info?info.ready+'/'+info.worldChunks+' regiões · '+info.attached+' residentes · limite '+info.maxResident:'Preparando'
+    show('spells',false);show('tip',false);show('voxelStreamHud',true)
+    const viewStatus=info?.status==='ready'?'Explore · terreno LOD0':info?.status==='bounds'?'Limite protegido · reabra a prévia':'Carregando apoio físico'
+    label($('voxelStreamStatus'),viewStatus+' · '+progress)
+    label($('voxelStreamCounts'),'Entraram '+(info?.loads??0)+' · Saíram '+(info?.retires??0)+' · Edição '+(g.voxelPreview?.voxel.revision??0))
+    label($('voxelStreamPose'),'X '+g.p.x.toFixed(1)+' · Z '+g.p.z.toFixed(1)+' · Alt '+(g.p.y+(g.p.support||0)).toFixed(1)+(g.p.grounded?' · apoio físico':' · no ar'))
+    const stats=$('voxelStreamHud').dataset
+    Object.assign(stats,{x:g.p.x.toFixed(4),z:g.p.z.toFixed(4),feet:(g.p.y+(g.p.support||0)).toFixed(4),grounded:String(!!g.p.grounded),
+      ready:String(info?.ready??0),resident:String(info?.attached??0),world:String(info?.worldChunks??48),retired:String(info?.retires??0),loaded:String(info?.loads??0),revision:String(g.voxelPreview?.voxel.revision??0)})
+    label($('handName'),(g.voxelPreview?.tool.label??'Ferramenta leve')+' · '+Math.round((g.voxelPreview?.tool.workBudget??30000)/1000)+' kJ')
+    show('toast',(notice-=dt)>0);show('help',!touch);label($('help'),'WASD mover · Mouse olhar · Espaço pular · E preencher · R trocar ferramenta');return receipt
   }
   if(voxelMode){show('spells',false);show('tip',false);label($('handName'),(g.voxelPreview?.tool.label??'Ferramenta leve')+' · '+Math.round((g.voxelPreview?.tool.workBudget??30000)/1000)+' kJ'+(touch?'':' | R trocar'));show('toast',(notice-=dt)>0);show('help',!touch);label($('help'),'WASD mover · Mouse olhar · Clique escavar · E preencher · R trocar ferramenta');return receipt}
   const equipped = gifts[p.equipped]

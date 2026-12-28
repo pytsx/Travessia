@@ -1296,6 +1296,7 @@ export class Game {
   }
   tick(dt, input = {}) {
     if (this.mode !== 'play') return
+    if(this.voxelStreamed&&(!this.voxelPreview?.beforeTick?.(dt)))return
     this.time += dt
     this.hitFocus.update(dt)
     this.creaturePoison?.tick(this.time)
@@ -1394,7 +1395,9 @@ export class Game {
     this.syncMotion()
     p.x=startX
     p.z=startZ
-    this.character.step(p, dt, { dx: mx+fromX-startX+advance.dx, dz: mz+fromZ-startZ+advance.dz,
+    const nativeDx=mx+fromX-startX+advance.dx,nativeDz=mz+fromZ-startZ+advance.dz
+    if(this.voxelStreamed&&!this.voxelPreview?.permitsMovement?.(dt,nativeDx,nativeDz))return
+    this.character.step(p, dt, { dx:nativeDx, dz:nativeDz,
       onSupport:this.cameraSlopeEnabled?normal=>{this.cameraSupport=normal}:undefined })
     if(this.riverLoop)resolveGameRiverLoop(this,{x:startX,z:startZ},mx+fromX-startX+advance.dx)
     p.cycle += Math.min(p.moving, 7) * dt * 2.36

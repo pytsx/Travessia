@@ -42,7 +42,7 @@ for (const id of wanted.length ? wanted : games) {
   }
   const { head = '', notes = '', ...options } = await configure({ bundle, root })
   const js = await bundle(root + '/src/main.js', {
-    define: { __TEST__: String(testing), __VOXEL_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-preview')), __MATERIAL_PLAYGROUND__:String(id==='divina-comedia'&&process.argv.includes('--material-playground')), __VOXEL_SUITE__:String(id==='divina-comedia'&&process.argv.includes('--voxel-suite')) },
+    define: { __TEST__: String(testing), __VOXEL_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-preview')), __MATERIAL_PLAYGROUND__:String(id==='divina-comedia'&&process.argv.includes('--material-playground')), __VOXEL_SUITE__:String(id==='divina-comedia'&&process.argv.includes('--voxel-suite')), __VOXEL_STREAMED_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-streamed-preview')) },
     ...options,
   })
   const css = await bundle(root + '/src/game.css', {
@@ -53,7 +53,7 @@ for (const id of wanted.length ? wanted : games) {
     .replace('/* STYLES */', () => css)
     .replace('/* GAME */', () => js.replace(/<\/script/gi, '<\\/script'))
     .replace('<!-- CREDITS -->', () => notes.replaceAll('&', '&amp;').replaceAll('<', '&lt;'))
-  const path = 'dist/' + (testing ? 'test-' : '') + (id==='divina-comedia'&&process.argv.includes('--voxel-suite')?'voxel-suite.html':id==='divina-comedia'&&process.argv.includes('--material-playground')?'material-playground.html':output)
+  const path = 'dist/' + (testing ? 'test-' : '') + (id==='divina-comedia'&&process.argv.includes('--voxel-suite')?'voxel-suite.html':id==='divina-comedia'&&process.argv.includes('--material-playground')?'material-playground.html':id==='divina-comedia'&&process.argv.includes('--voxel-streamed-preview')?'voxel-streamed-preview.html':output)
   write(path, html)
   console.log(path, (Buffer.byteLength(html) / 1048576).toFixed(2), 'MiB')
 }

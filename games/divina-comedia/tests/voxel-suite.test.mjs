@@ -7,11 +7,12 @@ import {fresh} from '../src/memoria.js'
 import {prepareVoxelGame,makeVoxelPreview} from '../src/voxel-preview.js'
 import {voxelMenuEntries,voxelTouchProfile} from '../src/voxel-suite.js'
 
-test('one dedicated menu lists only three real modes; standalone and campaign profiles unchanged',()=>{
+test('one dedicated menu lists four explicit real modes; standalone and campaign profiles unchanged',()=>{
  assert.deepEqual(voxelMenuEntries(),[])
  assert.deepEqual(voxelMenuEntries({voxel:true}).map(x=>x.entry),['surface','cave'])
  assert.deepEqual(voxelMenuEntries({voxel:true,playground:true}).map(x=>x.entry),['playground'])
- assert.deepEqual(voxelMenuEntries({suite:true,playground:true,voxel:true}).map(x=>x.entry),['surface','cave','playground'])
+ assert.deepEqual(voxelMenuEntries({voxel:true,streamed:true}).map(x=>x.entry),['streamed'])
+ assert.deepEqual(voxelMenuEntries({suite:true,playground:true,streamed:true,voxel:true}).map(x=>x.entry),['surface','cave','playground','streamed'])
  const ordinary=voxelTouchProfile(),editing=voxelTouchProfile({voxel:true}),comparison=voxelTouchProfile({voxel:true,playground:true})
  assert.deepEqual(ordinary.map(x=>x.button),[7,4,0,2,1,10,15,9])
  assert.deepEqual(editing.map(x=>x.label),['Escavar','Pular','Preencher','Esquivar','Correr','Ferramenta','Pausa'])
@@ -42,8 +43,20 @@ test('existing control release gate blocks held physical, touch, key across prof
  assert.equal(session.gamepad(pad.sample()).pressed(7),false)
  newTouch.end(2,{cancelled:true})
  assert.equal(session.gamepad(pad.sample()).down(7),false)
+ // Return from comparison to the streamed editing profile. The same
+ // physical release/keyboard latch and touch cancellation survive remount.
+ assert(newTouch.begin(3,'button',0,0,7));assert(session.gamepad(pad.sample()).pressed(7))
+ held=true;session.suspend();newTouch.cancel();newTouch.setActive(false)
+ const streamTouch=createTouchState({buttons:voxelTouchProfile({voxel:true,playground:false})})
+ streamTouch.setActive(true);pad=mergeTouchController(physical,streamTouch);session.blockPad();session.setActive(true)
+ assert.equal(newTouch.down(7),false);assert.equal(session.gamepad(pad.sample()).blocked,true)
+ assert.equal(session.keyDown({code:'KeyE',repeat:true}).accepted,false)
+ held=false;assert.equal(session.gamepad(pad.sample()).blocked,false)
+ session.keyUp({code:'KeyE'});assert(session.keyDown({code:'KeyE',repeat:false}).first)
+ assert(streamTouch.begin(4,'button',0,0,7));assert(session.gamepad(pad.sample()).pressed(7));assert.equal(session.gamepad(pad.sample()).pressed(7),false)
+ streamTouch.end(4,{cancelled:true});assert.equal(session.gamepad(pad.sample()).down(7),false)
 })
-test('actual Game surface edit → playground native trial → cave preserved edit → playground restart',async()=>{
+test('actual Game surface edit → playground native trial → cave preserved edit → streamed independent edit → all reopen',async()=>{
  const saved=new Map(),events=[],texture=new T.Texture()
  globalThis.localStorage={getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)}
  let active
@@ -52,7 +65,8 @@ test('actual Game surface edit → playground native trial → cave preserved ed
   if(active){active.game.disposeMotion();assert.equal(active.scene.getObjectByName('VoxelWorld'),undefined);assert.equal(active.scene.getObjectByName('MaterialPlayground'),undefined)}
   const game=new Game(fresh('Voxel suite',true),(...a)=>events.push(a)),scene=new T.Scene()
   prepareVoxelGame(game,entry);await game.prepareMotion();makeVoxelPreview(scene,{tex:{sky:texture}},game,0)
-  active={game,scene};ticks(game,120)
+  active={game,scene}
+  if(entry==='streamed'){for(let i=0;i<120;i++){game.tick(1/60,{});await new Promise(setImmediate)}}else ticks(game,120)
   assert(game.p.grounded);assert.equal(scene.children.filter(o=>o.name==='VoxelWorld').length,1)
   return game
  }
@@ -77,6 +91,17 @@ test('actual Game surface edit → playground native trial → cave preserved ed
   assert.deepEqual(d.voxelPreview.inspect().rows.map(x=>x.displacement),[0,0,0])
   assert.equal(saved.get('travessia.voxel-material-preview.v1'),JSON.stringify(final))
   assert.deepEqual([...saved.keys()],['travessia.voxel-material-preview.v1'])
+  const e=await open('streamed')
+  assert(!e.materialPlayground&&e.voxelStreamed);assert.equal(e.voxelPreview.voxel.revision,0)
+  assert.equal(e.voxelPreview.residency().worldChunks,48)
+  e.voxelPreview.selectTool();e.view.look(e.p,0,-.14);e.action('primary');ticks(e,1)
+  assert.equal(e.voxelPreview.lastResult.status,'committed',JSON.stringify(e.voxelPreview.lastResult))
+  const streamed=e.voxelPreview.voxel.snapshot()
+  assert.deepEqual([...saved.keys()].sort(),['travessia.voxel-material-preview.v1','travessia.voxel-streamed-preview.v1'])
+  assert.equal(saved.get('travessia.voxel-material-preview.v1'),JSON.stringify(final))
+  const old=await open('surface');assert(!old.voxelStreamed&&!old.materialPlayground);assert.deepEqual(old.voxelPreview.voxel.snapshot(),final)
+  const reopened=await open('streamed');assert.deepEqual(reopened.voxelPreview.voxel.snapshot(),streamed)
+  assert.equal(reopened.voxelPreview.residency().worldChunks,48)
   assert(!events.some(e=>e[0]==='save'))
  }finally{active?.game.disposeMotion();texture.dispose();delete globalThis.localStorage}
 })
