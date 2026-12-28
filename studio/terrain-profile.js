@@ -1,4 +1,5 @@
 import { generateWorld, generateWorldSteps, validateWorld } from '@travessia/engine'
+import {voxelDocumentBounds} from './voxel-terrain.js'
 
 // Neutral authored profile: the engine remains the only terrain producer.
 // Playable bounds and the sampled/render/collision domain are not aliases.
@@ -66,6 +67,7 @@ export function* terrainProfileSteps(profile){return yield* generateWorldSteps(t
 // One authority for host domains. Legacy authoring controls remain fallback
 // values only when an optional profile is present.
 export function terrainDocumentBounds(doc){
+ if(doc?.voxelTerrain!==undefined)return voxelDocumentBounds(doc.voxelTerrain)
  const profile=doc?.terrainProfile
  if(profile!==undefined)return terrainProfileBounds(profile)
  const playable=doc?.worldSize===256?128:32
@@ -73,6 +75,7 @@ export function terrainDocumentBounds(doc){
 }
 export function terrainEntityLimit(doc,entity){
  const {playable,extent}=terrainDocumentBounds(doc)
+ if(doc.voxelTerrain!==undefined)return playable
  if(doc.terrainProfile===undefined)return playable-4
  return !entity?.solid&&entity?.kind!=='ball'&&!entity?.dynamic&&entity?.kind!=='platform'?extent:playable
 }

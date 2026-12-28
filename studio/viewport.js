@@ -28,6 +28,7 @@ import { changedTransform, projectTransform, snapSteps } from './transform.js'
 import { transformTestGeometry } from './transform-test.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { instantiateModel } from '@travessia/engine/assets'
+import {mountStudioVoxelPreview} from './voxel-preview.js'
 import {createTerrainPortGroup} from '@travessia/engine/rigid-bodies'
 import {terrainEntityLimit} from "./terrain-profile.js"
 import { extent, isSectorWorld, worldExtent, physicalTerrainExtent, actorSpec, studioSpec } from './world.js'
@@ -116,8 +117,8 @@ export function viewport(canvas, assets, onTransform = {}) {
     }),
   )
   const labMaterial=terrain.material
-  let sectorPhysics, residentTerrain, terrainPorts, activeExtent=extent,activeDoc
-  function disposeSectors(){residentTerrain?.dispose();terrainPorts?.dispose();sectorPhysics?.dispose();residentTerrain=sectorPhysics=terrainPorts=undefined}
+  let sectorPhysics, residentTerrain, terrainPorts, voxelPreview, voxelEditView, activeExtent=extent,activeDoc
+  function disposeSectors(){voxelPreview?.dispose();voxelPreview=undefined;residentTerrain?.dispose();terrainPorts?.dispose();sectorPhysics?.dispose();residentTerrain=sectorPhysics=terrainPorts=undefined}
   let outdoor, environmentKey, climateState, terrainTextures, terrainTexturePending, climate, basin, water, ripples, river, riverPhysics
   function disposeRiver(){if(!river)return;river.dispose();river=riverPhysics=undefined;ripples?.dispose();ripples=undefined}
   function disposeWater(){disposeRiver();water?.dispose();water=undefined;ripples?.dispose();ripples=undefined}
@@ -415,6 +416,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     get riverActive(){return river?.active===true},
     riverDiagnostics(){const u=river?.water.mesh.material.uniforms;return river?.active?{active:true,crossing:worldField.crossing,depthVertices:river.water.mesh.geometry.getAttribute('depth').count,reflection:u.mirrorActive.value,clock:u.clock.value,current:u.current.value.toArray(),pulses:u.count.value}:null},
     releaseTerrain(){clearBoundaryPreview();disposeSectors();disposeRiver()},
+    get voxelPreview(){return voxelPreview},
     prepareSectors(sim,body){if(residentTerrain)sim.prepareSectorBodies(body??orbit.target,residentTerrain)},
     resetEnvironment(terrain) {
       markerLayer.clear();clearBoundaryPreview()
@@ -498,6 +500,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       rig.face({ owned })
       if(outdoor)root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}})
       const floor = (x, z) => {
+        if(voxelPreview){const feet=root.position.y;return voxelPreview.sampleFoot(x,z,feet)??feet}
         let y = field.height(x, z)
         for (const o of player.supports)
           if (
@@ -528,6 +531,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       orbit.enabled = false
     },
     endPlayer() {
+      voxelPreview?.endPlay()
       if (!player) return
       scene.remove(player.root)
       for (const disposable of player.owned) disposable.dispose()
@@ -542,17 +546,18 @@ export function viewport(canvas, assets, onTransform = {}) {
       orbit.update()
     },
     turnCamera() {
-      if (player) player.third = !player.third
+      if (player&&!voxelPreview) player.third = !player.third
     },
-    rebuild(doc, { field, foundations, water:authoredWater, river:authoredRiver, climate:clock },sim) {
+    rebuild(doc, { field, foundations, water:authoredWater, river:authoredRiver, voxel:authoredVoxel, climate:clock },sim) {
       markerLayer.clear();clearBoundaryPreview()
+      if(!authoredVoxel&&voxelEditView){cam.position.copy(voxelEditView.position);orbit.target.copy(voxelEditView.target);orbit.update();voxelEditView=undefined}
       cancelTransform()
       gizmo.detach()
       library=compileLibrary(doc,actorSpec.actions)
       entities = new Map(doc.entities.map(e => [e.id,e]))
       for(const link of library?.bindings??[])if(link.kind==='body')bodySequences.set(entities.get(link.target),link)
       worldField = field
-      disposeSectors();activeDoc=doc;activeExtent=worldExtent(doc);const renderExtent=physicalTerrainExtent(doc);terrain.visible=!isSectorWorld(doc);orbit.maxDistance=doc.terrainProfile===undefined?(activeExtent===128?120:60):Math.max(60,renderExtent*.94)
+      disposeSectors();activeDoc=doc;activeExtent=worldExtent(doc);const renderExtent=physicalTerrainExtent(doc);terrain.visible=!authoredVoxel&&!isSectorWorld(doc);orbit.maxDistance=doc.terrainProfile===undefined?(activeExtent===128?120:60):Math.max(60,renderExtent*.94)
       climate=clock;basin=authoredWater;disposeWater()
       const values=environmentValues(doc), key=JSON.stringify(values.surface==='procedural'?{...values,proceduralSeed:doc.terrainProfile?.seed??doc.seed}:values)
       if(key!==environmentKey){
@@ -573,7 +578,9 @@ export function viewport(canvas, assets, onTransform = {}) {
       }
       terrain.geometry.dispose()
       let geo
-      if(isSectorWorld(doc)){
+      if(authoredVoxel){
+        voxelPreview=mountStudioVoxelPreview({scene,document:authoredVoxel,spec:studioSpec,field,rigidPort:sim.voxelPort,quality:studioSpec.visuals.quality});geo=new T.BufferGeometry();if(!voxelEditView){voxelEditView={position:cam.position.clone(),target:orbit.target.clone()};const bounds=new T.Box3().setFromObject(voxelPreview.root),center=bounds.getCenter(new T.Vector3()),span=bounds.getSize(new T.Vector3()).length();orbit.target.copy(center);cam.position.set(center.x+span*.65,bounds.max.y+span*.48,center.z+span*.7);orbit.update()}
+      }else if(isSectorWorld(doc)){
         sectorPhysics=characterController(studioSpec,field,{extent:activeExtent,streamedTerrain:true,splitSupport:false})
         terrainPorts=sim?.sectorPort?createTerrainPortGroup([sectorPhysics,sim.sectorPort]):undefined
         residentTerrain=createTerrainResidency({field,scene,material:terrain.material,physics:terrainPorts??sectorPhysics,uvScale:values.surfaceScale,
@@ -681,7 +688,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         1 - (2 * (event.clientY - box.top)) / box.height,
       )
       ray.setFromCamera(mouse, cam)
-      if (mode === 'ground') return ray.intersectObject(residentTerrain?scene.getObjectByName('ResidentTerrain'):terrain, !!residentTerrain)[0]?.point
+      if (mode === 'ground') return ray.intersectObject(voxelPreview?.root??(residentTerrain?scene.getObjectByName('ResidentTerrain'):terrain), !!(voxelPreview||residentTerrain))[0]?.point
       let obj = ray.intersectObject(objects, true)[0]?.object
       while (obj && obj.parent !== objects) obj = obj.parent
       return obj?.userData.id
@@ -737,7 +744,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         playerEye.set(body.x, ground + body.y + player.eyeHeight, body.z)
         const external = player.follow.update(dt, {
           body, eye: playerEye.y, third, impact, support,
-          obstacles: player.supports, height: field.height,
+          obstacles: player.supports, height: voxelPreview?(x,z)=>voxelPreview.sampleFoot(x,z,root.position.y)??root.position.y:field.height,
         },hardware)
         projectReticle(player.follow.presentationAim)
         if(typeof __TEST__!=='undefined'&&__TEST__){

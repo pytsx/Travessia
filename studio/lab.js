@@ -11,6 +11,9 @@ import {workspacePort} from './workspace-port.js'
 import {studioMaterialAssets,materialAsset,materialThumbnails} from './material-library.js'
 import {mountRiverCrossingPanel} from './river-crossing-panel.js'
 import {mountBoundaryPanel} from './boundary-panel.js'
+import {writeStudioInteractionHint} from './interaction-hint.js'
+import {commitVoxelAuthorEdit} from './voxel-terrain.js'
+import {mountVoxelTerrainPanel} from './voxel-terrain-panel.js'
 import {mountTerrainProfilePanel} from './terrain-profile-panel.js'
 import {terrainEntityLimit,terrainDocumentBounds} from './terrain-profile.js'
 import {mountPlayerSpawnPanel} from './player-spawn-panel.js'
@@ -98,7 +101,7 @@ export async function laboratory(published) {
     running = false,
     active = false,
     busy = false,
-    transforming = false
+    transforming = false,voxelPlayReady=false
   if(typeof __TEST__!=='undefined'&&__TEST__)Object.defineProperty(canvas,'__studioRigidResidenceTest',{value:()=>({bodies:sim?.sectorBodies,states:doc?.entities.filter(e=>e.kind==='ball'||e.dynamic===true).map(e=>({id:e.id,...sim.sectorBodyState(e.id)})),terrain:view.sectorTerrain?.stats,rigidTerrain:sim?.sectorPort?.terrainCount})})
   const player = studioPlayer(canvas, {
     fire: () => safely(fire),
@@ -112,7 +115,8 @@ export async function laboratory(published) {
   const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
   const authoredHud=studioHudRuntime($('authored-hud'))
   const hudPanel=mountStudioHudPanel($('hud-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
-  const terrainPanel=mountTerrainProfilePanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),legacyProfile:legacyTerrainProfile,canEdit:editAllowed,canDiagnose:editAllowed})
+  const terrainPanel=mountTerrainProfilePanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),legacyProfile:legacyTerrainProfile,canEdit:()=>editAllowed()&&!edits.document.voxelTerrain,canDiagnose:()=>editAllowed()&&!edits.document.voxelTerrain})
+  const voxelPanel=mountVoxelTerrainPanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed,diagnostics:()=>view.voxelPreview?.stats,editVolume:applyVoxelEdit})
   const riverPanel=mountRiverCrossingPanel($('river-crossing-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
   const boundaryPanel=mountBoundaryPanel($('boundary-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed,
     context:()=>({extent:worldExtent(edits.document),sector:isSectorWorld(edits.document),outdoor:environmentValues(edits.document).mode==='outdoor',radius:studioSpec.character.radius}),
@@ -223,7 +227,7 @@ export async function laboratory(published) {
     $('player-transition').hidden=true
     delete $('player-transition').dataset.state
     player.exit()
-    view.endPlayer()
+    sim?.endVoxelPlay?.();view.endPlayer()
     $('tools').hidden = false
     $('exit-player').hidden = true
     $('player-position').hidden = true
@@ -241,6 +245,7 @@ export async function laboratory(published) {
   $('exit-player').onclick = leavePlayer
   const enterPlayer=async () => {
     if (busy||posePreview.blocked) return
+    if(doc?.voxelTerrain&&!voxelPlayReady){status('Ponto inicial volumétrico sem apoio nativo; revise a posição.',true);return}
     setBusy(true)
     try {
       await Promise.all([view.prepareActor(), player.prepare()])
@@ -248,11 +253,14 @@ export async function laboratory(published) {
       if(doc.riverCrossing&&!view.riverActive)throw Error('Travessia física e visual indisponível.')
       pending = undefined
       const profileId=doc.movementProfile??defaultMovementProfile
+      const voxel=doc.voxelTerrain?view.voxelPreview:null
+      const voxelSpawn=voxel?.beginPlay(doc.playerSpawn)
+      if(voxel)sim.beginVoxelPlay()
       view.beginPlayer(field, $('mannequin').value,doc.playProfile,movementProfile(profileId).walk)
-      const preview=doc.sceneSegments!==undefined||doc.terrainProfile===undefined&&!isSectorWorld(doc)&&$('transition-preview').checked
+      const preview=!voxel&&(doc.sceneSegments!==undefined||doc.terrainProfile===undefined&&!isSectorWorld(doc)&&$('transition-preview').checked)
       const sandbox=preview&&$('transition-checkpoint').checked?studioSessionCheckpoint(doc,assets):null
       const saved=sandbox?.entry.status==='ok'?sandbox.entry.value:null
-      const restored=player.enter(sim,field,profileId,saved,view.sectorTerrain?{physics:view.sectorPhysics,residency:view.sectorTerrain}:view.riverPhysics?{physics:view.riverPhysics}:null,doc)
+      const restored=player.enter(sim,field,profileId,saved,voxel?{physics:voxel.physics,voxelSpawn}:view.sectorTerrain?{physics:view.sectorPhysics,residency:view.sectorTerrain}:view.riverPhysics?{physics:view.riverPhysics}:null,doc)
       if(saved&&!restored)sandbox.denyRestore()
       agents=observers(view.recipes,doc,sim,field,actorSpec.actions)
       if(view.performance)actions=playerActions(view.performance,{
@@ -295,11 +303,11 @@ export async function laboratory(published) {
       $('player-interaction').hidden=false
       $('command').hidden = true
       $('menu').hidden = true
-      $('controls').textContent =
+      $('controls').textContent = voxel?'WASD move · Shift corre · Espaço pula · Mouse olha · Esc edita · exploração em primeira pessoa':
         'WASD move · Shift corre · '+(movementProfile(profileId).dash?'Toque duplo WASD esquiva · ':'')+'Espaço pula · E interage · V troca a câmera · Clique para capturar o mouse e disparar · Esc edita'
       status('Controle o jogador da Travessia dentro deste mundo.')
     } catch (error) {
-      if(transition||player.body)leavePlayer();else view.endPlayer()
+      if(transition||player.body)leavePlayer();else{sim?.endVoxelPlay?.();view.endPlayer()}
       status(error.message, true)
     } finally {
       setBusy(false)
@@ -326,7 +334,7 @@ export async function laboratory(published) {
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
-    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();boundaryPanel.sync();segmentPanel.sync();collectionPanel.sync();spawnPanel.sync();hudPanel.sync();publishWorkspace()
+    playProfilePanel.sync();terrainPanel.sync();voxelPanel.sync();riverPanel.sync();boundaryPanel.sync();segmentPanel.sync();collectionPanel.sync();spawnPanel.sync();hudPanel.sync();publishWorkspace()
   }
   // Every async operation enters the same edit interlock before its first
   // await. Cancel a live preview, hide the gizmo and restore it only when the
@@ -371,17 +379,22 @@ export async function laboratory(published) {
     $('undo').disabled = !edits.canUndo
     $('redo').disabled = !edits.canRedo
     $('world-size').value=String(doc.worldSize??64)
-    $('transition-preview').disabled=doc.sceneSegments!==undefined||isSectorWorld(doc)||doc.terrainProfile!==undefined
-    $('world-size').disabled=$('relief').disabled=$('seed').disabled=doc.terrainProfile!==undefined
-    document.querySelector('[data-add=ball]').disabled=false
+    $('transition-preview').disabled=doc.sceneSegments!==undefined||isSectorWorld(doc)||doc.terrainProfile!==undefined||doc.voxelTerrain!==undefined
+    $('world-size').disabled=$('relief').disabled=$('seed').disabled=doc.terrainProfile!==undefined||doc.voxelTerrain!==undefined
+    for(const button of document.querySelectorAll('[data-add]'))button.disabled=!!doc.voxelTerrain
+    $('add-vegetation').disabled=$('import').disabled=!!doc.voxelTerrain
+    voxelPlayReady=false
+    if(doc.voxelTerrain&&view.voxelPreview)try{view.voxelPreview.resolveSpawn(doc.playerSpawn);voxelPlayReady=true}catch{}
+    $('play').disabled=$('publish').disabled=!!doc.voxelTerrain&&!voxelPlayReady
     for(const key of ['x','z']){$('water-'+key).min=String(8-worldExtent(doc));$('water-'+key).max=String(worldExtent(doc)-8)}
     for(const key of ['x','z']){$(key).min=String(-terrainEntityLimit(doc,entity));$(key).max=String(terrainEntityLimit(doc,entity))}
     $('relief').value = doc.relief
     $('seed').value = doc.seed
     $('amplitude').value = doc.amplitude
-    $('amplitude').disabled = doc.terrainProfile!==undefined||doc.relief === 'flat'
+    $('amplitude').disabled = doc.terrainProfile!==undefined||doc.voxelTerrain!==undefined||doc.relief === 'flat'
     const environment=environmentValues(doc)
     $('env-mode').value=environment.mode
+    $('env-mode').disabled=$('env-surface').disabled=!!doc.voxelTerrain
     $('env-fields').disabled=environment.mode==='lab'
     $('env-weather').value=environment.weather
     $('env-hour').value=environment.hour
@@ -394,7 +407,7 @@ export async function laboratory(published) {
     $('env-surfaceFinish').disabled=!['forest','rocky'].includes(environment.surface)
     $('env-surfaceScale').disabled=$('env-surfaceBump').disabled=environment.surface==='plain'
     $('water-enabled').checked=!!doc.water
-    $('water-enabled').disabled=!!doc.terrainProfile?.valley
+    $('water-enabled').disabled=!!doc.terrainProfile?.valley||!!doc.voxelTerrain
     $('water-fields').disabled=!doc.water
     for(const key of Object.keys(defaultBasin))$('water-'+key).value=(doc.water??defaultBasin)[key]
     view.select(selected)
@@ -424,6 +437,7 @@ export async function laboratory(published) {
     publishWorkspace()
   }
   function setRunning(run) {
+    if(run&&doc?.voxelTerrain&&!player.body)throw Error('Inicie Jogar para explorar o terreno volumétrico.')
     if(run&&doc?.riverCrossing&&!view.riverActive)throw Error('Travessia física e visual indisponível.')
     running = run
     if(!run)actions?.cancel()
@@ -431,10 +445,10 @@ export async function laboratory(published) {
     audio.suspend(!run)
     accumulator = 0
     $('run').textContent = running ? 'Pausar' : 'Executar'
-    $('step').disabled = running||posePreview.blocked
-    $('run').disabled=posePreview.blocked
-    $('kick').disabled=posePreview.blocked
-    $('fire').disabled=posePreview.blocked
+    $('step').disabled = running||posePreview.blocked||!!doc?.voxelTerrain
+    $('run').disabled=posePreview.blocked||!!doc?.voxelTerrain
+    $('kick').disabled=posePreview.blocked||!!doc?.voxelTerrain
+    $('fire').disabled=posePreview.blocked||!!doc?.voxelTerrain
     syncTransform()
   }
   function refresh(rebuild = true) {
@@ -455,11 +469,18 @@ export async function laboratory(published) {
     time = fired = 0
     setRunning(false)
     audioPanel.invalidate()
-    if (rebuild||isSectorWorld(doc)||doc.riverCrossing) view.rebuild(doc, terrain,sim)
+    if (rebuild||isSectorWorld(doc)||doc.riverCrossing||doc.voxelTerrain) view.rebuild(doc, terrain,sim)
     else view.resetEnvironment(terrain)
     view.resetPlayback()
     inspect()
     metrics()
+  }
+  function applyVoxelEdit(request){
+    const native=view.voxelPreview
+    if(!native)throw Error('Monte a prévia volumétrica primeiro.')
+    const result=commitVoxelAuthorEdit({document:()=>edits.document,edit:fn=>edits.edit(fn),nativeEdit:r=>native.editAuthor(r),restore:()=>refresh(),canEdit:editAllowed},request)
+    if(result?.status==='committed'){doc=edits.document;revision++;inspect();metrics();status('Volume autorado editado; desfazer restaura a revisão anterior.')}
+    return result
   }
   function change(fn, id = selected) {
     if(posePreview.blocked)endPosePreview(true)
@@ -502,6 +523,7 @@ export async function laboratory(published) {
     )
   }
   async function armPlacement(kind, asset) {
+    if(doc?.voxelTerrain){status('Objetos volumétricos ainda indisponíveis.',true);return}
     if (busy) return
     setBusy(true)
     try {
@@ -517,6 +539,7 @@ export async function laboratory(published) {
     }
   }
   function fire() {
+    if(doc?.voxelTerrain)return
     if(posePreview.blocked)return
     const speed = $('speed').valueAsNumber
     if (!(speed >= 1 && speed <= 250)) throw Error('A velocidade precisa estar entre 1 e 250 m/s.')
@@ -527,6 +550,7 @@ export async function laboratory(published) {
     metrics()
   }
   function step() {
+    if(doc?.voxelTerrain&&!player.body)throw Error('Inicie Jogar para explorar o terreno volumétrico.')
     if(posePreview.blocked)return
     const next=time+dt
     climate?.advance(next)
@@ -594,24 +618,8 @@ export async function laboratory(published) {
       Object.assign(output.dataset,{mode,speed:String(body.moving),tick:String(Math.round(time/dt)),x:String(body.x),z:String(body.z),grounded:String(!!body.grounded),groundHeight:String(field.height(body.x,body.z)),feetHeight:String(field.height(body.x,body.z)+body.y),dashCount:String(dashCount),dashX:String(lastDash?.x??0),dashZ:String(lastDash?.z??0),dashSteps:String(lastDash?.steps??0)})
       const interaction=player.interaction, hint=$('player-interaction')
       authoredHud.update({body,operations:interaction?.operations})
-      if(interaction.operations){
-        const action=interaction.active?.actionId??interaction.targetAction
-        const name=operationActionLabels[action]??'Interagir'
-        hint.value=interaction.active
-          ? (interaction.active.committed?'Ação aceita':'Executando')+' · '+name+' · #'+interaction.active.entityId
-          : interaction.target!=null?'E · '+name+' · #'+interaction.target:'Nenhuma interação ao alcance'
-        updateOperations(interaction.operations)
-        hint.dataset.checkpoints=interaction.operations.switches.join(',')
-      }else{
-        hint.value=interaction.active
-          ? (interaction.active.committed ? 'Objeto empurrado' : 'Empurrando')+' · #'+interaction.active.targetId
-          : interaction.target!=null ? 'E · Empurrar objeto #'+interaction.target : 'Nenhuma interação ao alcance'
-        delete hint.dataset.checkpoints
-      }
-      // Native diagnostics report the actual body position, never intended motion.
-      Object.assign(hint.dataset,{target:String(interaction.target??''),committed:String(interaction.committed),
-        cancelled:String(interaction.cancelled),lastTarget:String(interaction.lastTarget??''),
-        x:String(interaction.position?.x??''),z:String(interaction.position?.z??'')})
+      // Voxel exploration has no interaction host (the scene is empty).
+      writeStudioInteractionHint(hint,interaction,updateOperations,operationActionLabels)
     }
     view.draw(sim, time, player.body,player.cameraImpact,player.hardware,player.cameraSupport,player.boundary)
     audio.update(view.audioListener(),time)
@@ -837,16 +845,18 @@ export async function laboratory(published) {
     if (key === 'delete') remove()
     if (key === ' ' && !event.target.matches('button')) {
       event.preventDefault()
+      if(doc?.voxelTerrain)return
       setRunning(!running)
     }
   })
 
   $('open').onclick = () => $('file').click()
-  $('import').onclick = () => $('glb').click()
+  $('import').onclick = () => {if(doc?.voxelTerrain){status('Importação de objetos volumétricos ainda indisponível.',true);return}$('glb').click()}
   $('glb').onchange = async () => {
     const file = $('glb').files[0]
     $('glb').value = ''
     if (!file || busy) return
+    if(doc?.voxelTerrain){status('Importação de objetos volumétricos ainda indisponível.',true);return}
     setBusy(true)
     try {
       if (file.size > limit || assetBytes + file.size > limit * 3)
@@ -877,6 +887,7 @@ export async function laboratory(published) {
     status('Mundo salvo em JSON.')
   })
   const publishWorld = () => safely(() => {
+    if(doc.voxelTerrain&&!voxelPlayReady)throw Error('Exportação volumétrica requer ponto inicial nativo válido.')
     const data = serializeWorld().replaceAll('<', '\\u003c')
     const styles = Array.from(document.head.querySelectorAll('style'), node => node.outerHTML)
     downloadWorld([
@@ -924,6 +935,7 @@ export async function laboratory(published) {
       delete draft.boundaryTopology
       delete draft.sceneSegments
       delete draft.terrainProfile
+      delete draft.voxelTerrain
       delete draft.playerSpawn
       delete draft.worldSize
       delete draft.audio
@@ -1108,7 +1120,7 @@ export async function laboratory(published) {
       catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body,running,posing:posePreview.blocked,busy,active,
       elapsed:time,canEdit:available()&&!running&&!pending,
       canUndo:edits.canUndo,canRedo:edits.canRedo,
-      profile:doc.terrainProfile!==undefined,extent:worldExtent(doc)*2,
+      profile:doc.terrainProfile!==undefined||doc.voxelTerrain!==undefined,voxelAuthoringOnly:!!doc.voxelTerrain&&!voxelPlayReady,voxelWorld:!!doc.voxelTerrain,extent:worldExtent(doc)*2,
       transform:{mode:$('gizmo-mode').value,snap:$('gizmo-snap').checked,selected:!!selected,rotate:doc.entities.find(e=>e.id===selected)?.kind!=='platform'},
       fps:Math.round(fps),message
     }),{
@@ -1116,7 +1128,7 @@ export async function laboratory(published) {
       focus:guard(()=>view.focus(selected)),
       mode:guard(value=>{if(['translate','rotate','scale'].includes(value)){ $('gizmo-mode').value=value;view.cancelTransform();syncTransform() }}),
       snap:guard(()=>{$('gizmo-snap').checked=!$('gizmo-snap').checked;view.cancelTransform();syncTransform()}),
-      insert:guard(type=>{if(type==='import')$('glb').click();else if(Object.hasOwn(vegetationCatalogue,type))return armPlacement('vegetation',type);else if(catalogue.some(e=>e.type===type&&!e.material))return armPlacement(type)}),
+      insert:guard(type=>{if(doc.voxelTerrain){status('Objetos volumétricos ainda indisponíveis.',true);return}if(type==='import')$('glb').click();else if(Object.hasOwn(vegetationCatalogue,type))return armPlacement('vegetation',type);else if(catalogue.some(e=>e.type===type&&!e.material))return armPlacement(type)}),
       material:key=>safely(()=>{if(!editAllowed())throw Error('Pare a simulação e conclua a edição.');const entry=materialAsset(key);project.openMaterial(entry,thumbnailFor(key))}),
       materialThumbnail:thumbnailFor,
       body:guard(body),
