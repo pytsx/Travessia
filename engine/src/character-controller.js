@@ -37,13 +37,18 @@ export function characterWorld(field, {
   if(!streamedTerrain) world.createCollider(rapierTerrain(field, extent, resolution))
   const terrainParts=new Map()
   const offset = 0.015
-  const controller = world.createCharacterController(offset)
-  controller.enableAutostep(maxStep, 0.15, false)
-  controller.enableSnapToGround(snap)
-  controller.setMaxSlopeClimbAngle(Math.PI / 4)
-  controller.setMinSlopeSlideAngle(Math.PI / 4)
-  const radius = Math.min(0.36, height * 0.49)
-  const probe = world.createCollider(R.ColliderDesc.capsule(height / 2 - radius, radius).setSensor(true))
+  function sweepContext(){
+    const controller=world.createCharacterController(offset)
+    controller.enableAutostep(maxStep,0.15,false)
+    controller.enableSnapToGround(snap)
+    controller.setMaxSlopeClimbAngle(Math.PI/4)
+    controller.setMinSlopeSlideAngle(Math.PI/4)
+    const radius=Math.min(0.36,height*0.49)
+    const probe=world.createCollider(R.ColliderDesc.capsule(height/2-radius,radius).setSensor(true))
+    return {controller,probe}
+  }
+  const movement=sweepContext(),adoption=sweepContext()
+  const {probe}=movement
   const objects = new Map(), contacts = new Map()
   let dirty = true, disposed = false
   function addTerrain(id, vertices, indices) {
@@ -105,9 +110,7 @@ export function characterWorld(field, {
       dirty = false
     }
   }
-  function step(body, dt, { dx = body.vx * dt, dz = body.vz * dt, jump = false, descent = 0, ramp = false, onContact, onSupport } = {}) {
-    if (disposed || !(dt > 0)) return
-    if(dirty){world.step();dirty=false}
+  function resolveMovement({controller,probe},body,dt,{dx=body.vx*dt,dz=body.vz*dt,jump=false,descent=0,ramp=false,onContact,onSupport}={}){
     const x = body.x, z = body.z
     const feet = field.height(x, z) + body.y + (splitSupport ? body.support || 0 : 0)
     const r = Math.min(height * 0.49, body.r)
@@ -186,6 +189,22 @@ export function characterWorld(field, {
     body.moving = Math.hypot(body.x - x, body.z - z) / dt
     if (body.moving > 0.01) body.travel = Math.atan2(body.x - x, z - body.z)
   }
+  function step(body,dt,options){
+    if(disposed||!(dt>0))return
+    if(dirty){world.step();dirty=false}
+    resolveMovement(movement,body,dt,options)
+  }
+  // A recovering body is still owned by its rigid lease. Use the identical
+  // native sweep on dedicated scratch state, never the ordinary movement
+  // controller/sensor, events, or actual actor. Do not advance a dirty world.
+  // The caller may synchronously adopt the returned candidate only after its
+  // documented contract validates support and displacement.
+  function probeAdoption(body,dt,{dx,dz,descent=0,ramp=false}={}){
+    if(disposed||dirty||!(dt>0)||![dt,dx,dz,descent].every(Number.isFinite))return null
+    const next={...body}
+    resolveMovement(adoption,next,dt,{dx,dz,descent,ramp})
+    return next.grounded&&Math.hypot(next.x-body.x-dx,next.z-body.z-dz)<=.012?next:null
+  }
   // Query the same static native colliders used for character movement. Only
   // registered solids are tested; the terrain/locomotion probe do not become
   // artificial melee targets. The host may exclude the intended breakable.
@@ -211,10 +230,11 @@ export function characterWorld(field, {
     return {id:typeof id==='string'||Number.isSafeInteger(id)?id:null,fraction:hit.time_of_impact,blocking:true}
   }
   const surfaces = surfaceQueries(world, () => !dirty && !disposed)
-  return { sync, step, clearSegment, toolOcclusion, addTerrain, removeTerrain, surfaces, get terrainCount(){return terrainParts.size}, dispose() {
+  return { sync, step, probeAdoption, clearSegment, toolOcclusion, addTerrain, removeTerrain, surfaces, get terrainCount(){return terrainParts.size}, dispose() {
     if (disposed) return
     disposed = true
-    world.removeCharacterController(controller)
+    world.removeCharacterController(movement.controller)
+    world.removeCharacterController(adoption.controller)
     world.free()
   } }
 }

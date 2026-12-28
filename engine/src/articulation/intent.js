@@ -22,7 +22,6 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
   const state={id,intent:'stand',owner:'kcc',lod:'near',event:null,impacts:0,returns:0,
     recovery:null,velocity,acceptedNs:0}
   function adopt(delta){
-    const next={...body}
     let descent=0,ramp=false
     const frame=model.frame
     if(frame?.control&&delta.y<0&&character.surfaces?.sample){
@@ -37,8 +36,10 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
           n.x*to.normal.x+n.y*to.normal.y+n.z*to.normal.z>.999
       }
     }
-    character.step(next,dt,{dx:delta.x,dz:delta.z,descent,ramp})
-    if(!next.grounded||Math.hypot(next.x-body.x-delta.x,next.z-body.z-delta.z)>.012)return false
+    // A custom host without the read-only native port cannot authorize a
+    // handoff; never disguise an ordinary movement as a denied query.
+    const next=character.probeAdoption?.(body,dt,{dx:delta.x,dz:delta.z,descent,ramp})
+    if(!next||!next.grounded||Math.hypot(next.x-body.x-delta.x,next.z-body.z-delta.z)>.012)return false
     Object.assign(body,next,{moving:0,vy:0})
     // Optional yaw correction for a steering host. The lease is still
     // authoritative until this host has accepted the whole movement.
