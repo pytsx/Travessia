@@ -25,3 +25,14 @@ test('Studio session checkpoint only opt-in; same authored revision reloads and 
   const broken=studioSessionCheckpoint(doc,new Map(),()=>port);assert.equal(broken.entry.status,'corrupt')
   broken.write('positive',{...body,z:7});assert.equal(port.getItem(key),'corrupt')
 })
+
+test('authored axis/cuts checkpoint accepts only its real zone, retains world revision isolation',async()=>{
+ const doc={...document(),sceneSegments:{version:1,axis:'x',cuts:[-8,8],ahead:2,behind:2}}, {entries,port}=memory(),storage=()=>port
+ const checkpoint=studioSessionCheckpoint(doc,new Map(),storage)
+ checkpoint.write('segment-2',{x:-20,z:20,yaw:0,pitch:0});assert.equal(checkpoint.status,'invalid');assert.equal(entries.size,0)
+ const good=studioSessionCheckpoint(doc,new Map(),storage)
+ good.write('segment-2',{x:20,z:-20,yaw:.4,pitch:-.1});assert.equal(good.status,'ok')
+ assert.deepEqual(studioSessionCheckpoint(doc,new Map(),storage).entry.value,{zone:'segment-2',x:20,z:-20,yaw:.4,pitch:-.1})
+ const changed={...doc,sceneSegments:{...doc.sceneSegments,cuts:[-8,24]}}
+ assert.equal(studioSessionCheckpoint(changed,new Map(),storage).entry.status,'missing')
+})

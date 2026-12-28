@@ -1,3 +1,4 @@
+import {validateStudioSegments} from './scene-transition.js'
 import {compileStorm} from './authoring/storm.js'
 import {validatePrefabs} from './authoring/assemblies.js'
 import {constructionPlan} from './authoring/construction.js'
@@ -97,6 +98,7 @@ function validateBasinDocument(doc){
 const number = (n, min, max) => typeof n === 'number' && n >= min && n <= max
 export function validate(doc) {
   validatePlayProfile(doc?.playProfile)
+  validateStudioSegments(doc)
   validateStudioHud(doc?.hud)
   validateEnvironment(doc?.environment)
   if(doc?.boundaryTopology!==undefined)validateStudioBoundaryTopology(doc.boundaryTopology,{extent:worldExtent(doc),sector:isSectorWorld(doc),outdoor:environmentValues(doc).mode==='outdoor',radius:studioSpec.character.radius})

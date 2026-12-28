@@ -1,33 +1,52 @@
-import { sceneTransitionSession } from '@travessia/engine/scene-transition'
+import { sceneTransitionSession,sceneTransitionProgress } from '@travessia/engine/scene-transition'
 
-// Opt-in scene lab, not a second world or renderer. The authored positions
-// define two Z regions; crossing/dynamic/imported or catalogue vegetation entities are shared conservatively.
-// The single existing Rapier world retains every collider for safe traversal;
-// only render membership is activated/released by the streaming lease.
-const zones=Object.freeze([{id:'negative',start:-32,end:0},{id:'positive',start:0,end:32}])
-export function studioTransition(doc,view,sandbox=null){
-  let checkpoint=null,lastZone=null,visited=0,disposed=false,failure=null
-  const membership=new Map(zones.map(z=>[z.id,[]]))
-  const shared=[]
+// Opt-in resident corridor, not a second world or renderer. Legacy preview
+// keeps precisely the two original Z halves; a future author document may
+// supply a bounded axis/partition profile. No collider is unloaded here.
+const legacySegments=Object.freeze({version:1,axis:'z',cuts:Object.freeze([0]),ahead:6,behind:6})
+export function studioSegmentPlan(value){
+  const authored=value!==undefined,raw=value===undefined?legacySegments:value
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>!['version','axis','cuts','ahead','behind'].includes(k))||
+     raw.version!==1||!['x','z'].includes(raw.axis)||!Array.isArray(raw.cuts)||raw.cuts.length<1||raw.cuts.length>7||
+     !Number.isFinite(raw.ahead)||raw.ahead<1||raw.ahead>32||!Number.isFinite(raw.behind)||raw.behind<0||raw.behind>32)
+    throw Error('Plano de segmentos inválido.')
+  const limits=[-32,...raw.cuts,32]
+  if(limits.some((x,i)=>!Number.isFinite(x)||(i>0&&x-limits[i-1]<4)))throw Error('Segmentos residentes precisam de pelo menos 4 m, em ordem.')
+  const zones=limits.slice(0,-1).map((start,i)=>({id:authored?'segment-'+i:(i?'positive':'negative'),start,end:limits[i+1]}))
+  return {axis:raw.axis,profile:{version:1,zones,ahead:raw.ahead,behind:raw.behind,retention:0}}
+}
+export function validateStudioSegments(doc){
+  if(doc?.sceneSegments===undefined)return undefined
+  if(doc.worldSize===256||doc.terrainProfile!==undefined)throw Error('Segmentos autorados requerem o mundo residente de 64 m.')
+  studioSegmentPlan(doc.sceneSegments)
+  return doc.sceneSegments
+}
+export function studioTransition(doc,view,sandbox=null,definition=undefined){
+  const {axis,profile}=studioSegmentPlan(definition),progress=sceneTransitionProgress(profile),zones=progress.plan.zones
+  let checkpoint=null,disposed=false,failure=null
+  const membership=new Map(zones.map(z=>[z.id,[]])),shared=[]
   for(const e of doc.entities){
-    const common=e.kind==='ball'||e.dynamic===true||['glb','vegetation'].includes(e.kind)||Math.abs(e.z)<=3*e.scale
-    if(common){shared.push(e.id);for(const ids of membership.values())ids.push(e.id)}
-    else membership.get(e.z<0?'negative':'positive').push(e.id)
+    const common=e.kind==='ball'||e.dynamic===true||['glb','vegetation'].includes(e.kind)
+    const location=e[axis],radius=3*e.scale
+    const member=common?zones:progress.regionsFor(location-radius,location+radius)
+    if(member.length>1)shared.push(e.id)
+    for(const zone of member)membership.get(zone.id).push(e.id)
   }
   const restore=()=>{for(const e of doc.entities)view.segmentVisibility(e.id,true)}
   const session=sceneTransitionSession({id:'studio-authored-z-segments',
     readCheckpoint:()=>checkpoint,writeCheckpoint:next=>{checkpoint=next},rollback:restore,
     acquire:id=>view.segmentVisibility(id,true),release:id=>view.segmentVisibility(id,false),
-    ownerCapacity:2,resourceCapacity:120})
+    ownerCapacity:zones.length,resourceCapacity:120})
   let stream
+  const coordinate=(z,body)=>axis==='z'?z:body?.x
   const update=(z,body)=>{
     if(disposed||failure)return
-    stream.update(z)
-    const current=stream.current
-    if(stream.ready(z)&&current!==lastZone){
-      lastZone=current;visited++
-      session.writeCheckpoint({zone:current,z})
-      if(body)sandbox?.write(current,body)
+    const accepted=coordinate(z,body)
+    if(!Number.isFinite(accepted))throw Error('Posição autoritativa do segmento indisponível.')
+    const visit=progress.advance(stream,accepted)
+    if(visit){
+      session.writeCheckpoint({zone:visit.zone,z})
+      if(body)sandbox?.write(visit.zone,body)
     }
   }
   return Object.freeze({
@@ -36,20 +55,20 @@ export function studioTransition(doc,view,sandbox=null){
         session.prepare(()=>{for(const e of doc.entities)if(!view.segmentObject(e.id))throw Error("Objeto autorado ausente.")})
         session.activate(()=>{
           for(const e of doc.entities)view.segmentVisibility(e.id,false)
-          stream=session.stream(zones,{ahead:6,behind:6,prepare:zone=>membership.get(zone.id),
+          stream=session.stream(zones,{ahead:progress.plan.ahead,behind:progress.plan.behind,prepare:zone=>membership.get(zone.id),
             activate:(zone,ids)=>session.retain(zone.id,ids),
             release:zone=>session.release(zone.id),onError:(_,error)=>{failure=error;session.abort(error)}})
           update(z,body)
         })
         await stream.settle()
         if(disposed)return false
-        if(failure||!stream.ready(z))throw Error('Segmento inicial indisponível.')
+        if(failure||!stream.ready(coordinate(z,body)))throw Error('Segmento inicial indisponível.')
         update(z,body);return true
       }catch(error){session.abort(error);restore();throw error}
     },
     update,
     state(diagnostics=false){
-      return Object.freeze({current:lastZone,active:stream?.active??[],visited,failed:!!failure,
+      return Object.freeze({current:progress.current,active:stream?.active??[],visited:progress.visited,axis,failed:!!failure,
         shared:shared.length,resources:session.resources,checkpointStatus:sandbox?.status,
         ...(diagnostics?{checkpoint:failure?checkpoint:session.readCheckpoint(),
           objects:doc.entities.map(e=>({id:e.id,references:session.references(e.id),...view.segmentObject(e.id)})),

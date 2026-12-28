@@ -1,14 +1,15 @@
+import {studioSegmentPlan} from './scene-transition.js'
+import {sceneTransitionProgress} from '@travessia/engine/scene-transition'
 import {checkpointJSON,checkpointChecksum,checkpointStorage} from '@travessia/engine'
 import {validate} from './world.js'
 
 // Session only, explicitly selected. World revision includes authored data
 // and referenced GLB bytes, but not runtime actors, undo history or viewport.
-const valid=value=>!!value&&typeof value==='object'&&
-  ['negative','positive'].includes(value.zone)&&Number.isFinite(value.z)&&Math.abs(value.z)<=31.5&&
-  Number.isFinite(value.x)&&Math.abs(value.x)<=31.5&&
-  Number.isFinite(value.yaw)&&Number.isFinite(value.pitch)&&Math.abs(value.pitch)<=1.5&&
-  (value.z<0?value.zone==='negative':value.zone==='positive')
 export function studioSessionCheckpoint(doc,assets,storage=()=>globalThis.sessionStorage){
+  const {axis,profile}=studioSegmentPlan(doc.sceneSegments),route=sceneTransitionProgress(profile)
+  const valid=value=>!!value&&typeof value==='object'&&Number.isFinite(value.z)&&Math.abs(value.z)<=31.5&&
+    Number.isFinite(value.x)&&Math.abs(value.x)<=31.5&&Number.isFinite(value.yaw)&&Number.isFinite(value.pitch)&&Math.abs(value.pitch)<=1.5&&
+    route.zoneAt(value[axis])?.id===value.zone
   const models=[...new Set(doc.entities.filter(e=>e.kind==='glb').map(e=>e.asset))].sort().map(id=>{
     const bytes=assets.get(id)?.bytes
     if(!(bytes instanceof Uint8Array))throw Error('Modelo do checkpoint indisponível.')

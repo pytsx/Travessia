@@ -1,4 +1,5 @@
 import { createHudBindings } from '@travessia/engine/hud-bindings'
+import { createSessionMenu } from '@travessia/engine/session-menu'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { gameSystems } from '@travessia/engine'
 import { gameSpec } from '../game.js'
@@ -51,6 +52,7 @@ function center() {
   look.reset()
 }
 function play(fresh = false, training = false) {
+  menuPresentation.clear()
   if (fresh) {
     monitor.reset('titanic')
     game.physics.dispose()
@@ -67,6 +69,31 @@ function play(fresh = false, training = false) {
   activateViewport(canvas)
   sound.start(game)
 }
+const menuPresentation=createSessionMenu({
+  start:()=>play(true,false),training:()=>play(true,true),
+  resume:()=>play(false,game.training),restart:()=>play(true,game.training),
+  home:()=>panel('menu')
+})
+const menuLabels=Object.freeze({
+  menu:'Titanic',pause:'Em pausa',won:'Porto seguro',wreck:'Casco rompido',timeout:'Tempo esgotado'
+})
+function presentPanel(next,{paint=true}={}){
+  const ended=next!=='pause'&&next!=='menu'
+  const menu=menuPresentation.present({version:1,id:next,title:menuLabels[next],
+    subtitle:next==='menu'?mode:game.training?'Treinamento':'Vigília no Atlântico',
+    actions:[
+      {id:'primary',label:next==='menu'?'Iniciar resgate':ended?'Jogar novamente':'Continuar',
+        capability:next==='menu'?'start':ended?'restart':'resume',primary:true},
+      {id:'secondary',label:next==='menu'?'Treinar sem limite de tempo':'Voltar ao início',
+        capability:next==='menu'?'training':'home',primary:false}
+    ]})
+  if(paint){$('title').textContent=menu.title;$('eyebrow').textContent=menu.subtitle}
+  for(const action of menu.actions){
+    const element=$(action.id)
+    if(paint)element.textContent=action.label
+    element.onclick=action.activate
+  }
+}
 function panel(next) {
   if (next === 'menu') {
     game.physics.dispose()
@@ -82,17 +109,8 @@ function panel(next) {
   sound.suspend(game)
   $('panel').hidden = false
   $('hud').hidden = true
-  const ended = next !== 'pause' && next !== 'menu'
   $('title').classList.toggle('end', next !== 'menu')
-  $('title').textContent = {
-    menu: 'Titanic',
-    pause: 'Em pausa',
-    won: 'Porto seguro',
-    wreck: 'Casco rompido',
-    timeout: 'Tempo esgotado',
-  }[next]
-  $('eyebrow').textContent =
-    next === 'menu' ? mode : game.training ? 'Treinamento' : 'Vigília no Atlântico'
+  presentPanel(next)
   $('intro').textContent =
     next === 'menu'
       ? title
@@ -110,15 +128,11 @@ function panel(next) {
             (next === 'wreck'
               ? 'Reduza a velocidade ao se aproximar do gelo.'
               : 'Faltou chegar ao navio de apoio a tempo.')
-  $('primary').textContent =
-    next === 'menu' ? 'Iniciar resgate' : ended ? 'Jogar novamente' : 'Continuar'
-  $('secondary').textContent = next === 'menu' ? 'Treinar sem limite de tempo' : 'Voltar ao início'
   draw = true
   $('primary').focus({preventScroll:true})
 }
 $('diagnostic').onclick = monitor.download
-$('primary').onclick = () => play(status !== 'pause', status !== 'menu' && game.training)
-$('secondary').onclick = () => (status === 'menu' ? play(true, true) : panel('menu'))
+presentPanel('menu',{paint:false})
 $('instructions').onclick = () => {
   $('help').hidden = false
   $('back').focus()

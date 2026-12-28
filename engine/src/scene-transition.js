@@ -1,3 +1,65 @@
+// Versioned author data for an ordered route measured in host coordinates.
+// The existing scene stream still owns loading/releasing actual resources.
+// No logical route may open a gameplay gate, move an actor or manufacture
+// a native support; the host supplies the accepted position each tick.
+const routeKeys=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>keys.includes(k))
+const routeNumber=(v,lo,hi)=>Number.isFinite(v)&&v>=lo&&v<=hi
+const zoneAtProgress=(zones,s)=>zones.find(z=>s>=z.start&&s<z.end)??(s===zones.at(-1).end?zones.at(-1):null)
+export function sceneTransitionPlan(input){
+  if(!routeKeys(input,['version','zones','ahead','behind','retention','milestones'])||input.version!==1||
+     !Array.isArray(input.zones)||input.zones.length<2||input.zones.length>32||
+     !routeNumber(input.ahead,.001,10000)||!routeNumber(input.behind,0,10000)||!routeNumber(input.retention,0,1000))
+    throw new TypeError('Invalid scene transition plan')
+  const ids=new Set(),zones=input.zones.map((z,i)=>{
+    if(!routeKeys(z,['id','start','end'])||typeof z.id!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(z.id)||ids.has(z.id)||
+       !routeNumber(z.start,-1e6,1e6)||!routeNumber(z.end,-1e6,1e6)||z.end<=z.start||
+       (i>0&&z.start!==input.zones[i-1].end))throw new TypeError('Invalid ordered transition zone')
+    ids.add(z.id);return Object.freeze({id:z.id,start:z.start,end:z.end})
+  })
+  const m=input.milestones
+  if(m!==undefined&&(!routeKeys(m,['prepare','forward','return'])||![m.prepare,m.forward,m.return].every(v=>routeNumber(v,0,1))||m.prepare>m.return||m.return>=m.forward))
+    throw new TypeError('Invalid transition milestones')
+  return Object.freeze({version:1,zones:Object.freeze(zones),ahead:input.ahead,behind:input.behind,retention:input.retention,
+    ...(m?{milestones:Object.freeze({...m})}:{})})
+}
+
+// A route-space visitor layered directly on continuousScenes: only accepted
+// host progress is sampled, and an entry is reported after that zone's real
+// activation succeeds. Returning to a previously visited zone counts again.
+export function sceneTransitionProgress(input){
+  const plan=sceneTransitionPlan(input),zones=plan.zones,start=zones[0].start,end=zones.at(-1).end
+  let current=null,visited=0
+  const clamp=s=>Math.max(start,Math.min(end,s))
+  const inRange=(zone,lo,hi,margin=0)=>zone.end+margin>=lo&&zone.start-margin<=hi
+  return Object.freeze({
+    plan,
+    zoneAt(s){return Number.isFinite(s)?zoneAtProgress(zones,s):null},
+    regionsFor(lo,hi){if(!Number.isFinite(lo)||!Number.isFinite(hi)||hi<lo)throw new RangeError('Invalid route footprint');return zones.filter(z=>inRange(z,lo,hi))},
+    retains(zone,s){return Number.isFinite(s)&&inRange(zone,s,s,plan.retention)},
+    // Advisory only. The host must authorize the actual prepare/rebase and
+    // use its existing session transaction. Strict forward/return boundaries
+    // and the inclusive preparation milestone avoid rebase oscillation.
+    intents(accepted,side){
+      if(!Number.isFinite(accepted)||!['source','destination'].includes(side))throw new RangeError('Invalid route milestone sample')
+      const m=plan.milestones
+      if(!m)return {prepare:false,rebase:null}
+      const at=f=>start+(end-start)*f
+      return {prepare:accepted>=at(m.prepare),rebase:side==='source'&&accepted>at(m.forward)?'destination':side==='destination'&&accepted<at(m.return)?'source':null}
+    },
+    advance(stream,accepted){
+      if(!Number.isFinite(accepted))throw new RangeError('Invalid accepted route progress')
+      const s=clamp(accepted);stream.update(s)
+      const next=stream.current
+      // Preserve raw endpoint eligibility: clamping aids residency but must
+      // not fabricate arrival when a host is outside the authored route.
+      if(!stream.ready(accepted)||next===current)return null
+      current=next;visited++
+      return Object.freeze({zone:current,progress:accepted,visit:visited})
+    },
+    get current(){return current},get visited(){return visited}
+  })
+}
+
 // Generic continuous scene streaming in a stable world coordinate frame.
 // The host supplies an ordered progress coordinate and resource ports. It
 // never changes the actor, camera, physics clock or game progress on a seam.
@@ -8,7 +70,7 @@ export function continuousScenes(zones, { ahead=28, behind=18, prepare, activate
     throw new RangeError('Invalid continuous scene sequence')
   const entries=new Map()
   let disposed=false, position=zones[0].start, revision=0
-  const zoneAt=s=>zones.find(z=>s>=z.start && s<z.end)??(s===zones.at(-1).end?zones.at(-1):null)
+  const zoneAt=s=>zoneAtProgress(zones,s)
   function drop(id) {
     const entry=entries.get(id)
     if(!entry)return

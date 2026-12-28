@@ -1,9 +1,11 @@
+import {mergeDrawSubmissionSummary} from './render-submissions.js'
 // Local-only diagnostics. The previous rAF interval belongs to the work
 // submitted by the PREVIOUS callback. No synchronous GPU/heap readback.
 const BUDGET=1000/30, BUDGET_60=1000/60
 const MAX_LABELS = 96, MAX_EVENTS = 64, MAX_GROUPS = 64, GROUP_WINDOW = 256
 const STALL_WINDOW = 1024, RESOURCE_WINDOW = 16, RESOURCE_INTERVAL = 2000, TASK_WINDOW = 256
-const EPOCH=Symbol('recorder session'),GROUP=Symbol('recorder group'),GPU=Symbol('gpu receipt'),SIZE=Symbol('bounded keys')
+const DRAW_SUBMISSION_INTERVAL=2000
+const EPOCH=Symbol('recorder session'),GROUP=Symbol('recorder group'),GPU=Symbol('gpu receipt'),DRAW=Symbol('draw receipt'),SIZE=Symbol('bounded keys')
 export const GPU_STAGES=Object.freeze(['lighting','reflection','world','hands','hdrAO','hdrMeterBloom','hdrTemporal','hdrFinish'])
 const finite = Number.isFinite
 const scalar = value => typeof value === 'boolean' || value === null ||
@@ -88,12 +90,13 @@ function localMemory(perf){
 }
 // Options are deliberately bounded; the old recorder(clock,limit) API and
 // v2 fields remain compatible. Detailed capabilities are opt-in on the host.
-export function recorder(clock=()=>performance.now(),limit=8192,{enabled=true,detailed=false,environment=globalThis}={}){
+export function recorder(clock=()=>performance.now(),limit=8192,{enabled=true,detailed=false,drawCategories=false,environment=globalThis}={}){
+  drawCategories=drawCategories===true&&detailed===true
   if(!bound(limit)||limit>65536)throw RangeError('Invalid diagnostic capacity')
   const durations=new Float64Array(limit),stallCapacity=Math.min(limit,STALL_WINDOW)
   let game,origin,current,pending,last,slow,frames,elapsed,peak,totals,discarded,over16,over50,over100,callbackTotal,unattributedTotal,epoch=0,stamp
   let groups,overflow,lastContext,lastGroup,resourceFrames,resourceCount,nextResourceAt,gpu,gpuCounters,gpuCapability,gpuPasses
-  let observer,longTasks,longTaskCount,longTaskMax,longTaskStatus,uaMemory,uaPending,nextMemoryAt
+  let observer,longTasks,longTaskCount,longTaskMax,longTaskStatus,uaMemory,uaPending,nextMemoryAt,drawTotals,nextDrawAt
   function stopObserver(){observer?.disconnect();observer=null}
   function startObserver(){
     stopObserver()
@@ -117,6 +120,7 @@ export function recorder(clock=()=>performance.now(),limit=8192,{enabled=true,de
     groups=new Map();overflow=lastContext=lastGroup=null
     resourceFrames=[];resourceCount=0;nextResourceAt=origin
     gpu=newSeries(Math.min(limit,1024));gpuCounters=counters();gpuCapability='not-requested';gpuPasses=new Map()
+    drawTotals=null;nextDrawAt=origin
     longTasks=[];longTaskCount=longTaskMax=0
     uaMemory={status:'not-requested',bytes:null,sampledAtMs:null};nextMemoryAt=origin
     startObserver()
@@ -145,6 +149,13 @@ export function recorder(clock=()=>performance.now(),limit=8192,{enabled=true,de
     lastContext=context;lastGroup=group
     row.context=context;row[GROUP]=group;groupReceipt(group,row)
     if(row.gpuPass)receiptPass(group.gpuPasses,row.gpuPass)
+    if(row[DRAW]){
+      drawTotals=mergeDrawSubmissionSummary(drawTotals,row[DRAW])
+      group.drawSubmissions=mergeDrawSubmissionSummary(group.drawSubmissions,row[DRAW])
+      // Bounded summaries own the data; never retain per-frame object counts
+      // in the long stall ring.
+      delete row[DRAW]
+    }
     if(!peak||dt>peak.ms)peak=row
     last=row
     if(dt>BUDGET){
@@ -197,6 +208,7 @@ export function recorder(clock=()=>performance.now(),limit=8192,{enabled=true,de
       renderGroups,groupLimit:MAX_GROUPS,groupOverflowFrames:overflow?.frames??0,
       gpu:{capability:gpuCapability,...summarizeSeries(gpu),counters:{...gpuCounters}},
       gpuPasses:summarizePasses(gpuPasses),
+      ...(drawCategories?{drawSubmissions:{sampleIntervalMs:DRAW_SUBMISSION_INTERVAL,basis:'native CPU draw submission receipts, not GPU time, pixel cost or unique objects across frames',sampledFrames:0,...drawTotals}}:{}),
       memory:{jsHeap:heap,userAgentSpecific:{...uaMemory}},
       resources:{status:resourceCount?(resourceFrames.some(s=>s?.estimate?.status!=='unavailable')?'sampled':'unavailable'):detailed?'not-yet-sampled':'not-requested',sampleIntervalMs:RESOURCE_INTERVAL,
         count:resourceCount,dropped:Math.max(0,resourceCount-RESOURCE_WINDOW),samples:ringValues(resourceFrames,resourceCount,RESOURCE_WINDOW)},
@@ -237,7 +249,7 @@ export function recorder(clock=()=>performance.now(),limit=8192,{enabled=true,de
   }
   return {
     reset,report,exportReport,
-    get enabled(){return enabled},get detailed(){return detailed},
+    get enabled(){return enabled},get detailed(){return detailed},get drawCategories(){return drawCategories},
     setEnabled(value){if(typeof value!=='boolean')throw TypeError('diagnostic enabled');if(value===enabled)return;enabled=value;epoch++;current=pending=null;uaMemory={status:'not-requested',bytes:null,sampledAtMs:null};if(enabled)startObserver();else{stopObserver();longTaskStatus='not-requested'}},
     get worst(){return peak},get stats(){return {frames,elapsed,missed:discarded,last,heapBytes:localMemory(environment.performance).usedBytes}},
     mark,
@@ -261,7 +273,12 @@ export function recorder(clock=()=>performance.now(),limit=8192,{enabled=true,de
         else if(events[SIZE]<MAX_EVENTS){events[key]=eventValue(value);events[SIZE]++}
       }
     },
-    get active(){return current},get wantsResources(){return !!(enabled&&detailed&&current&&clock()>=nextResourceAt)},
+    get active(){return current},get wantsDrawSubmissions(){return !!(drawCategories&&enabled&&current&&!current[DRAW]&&clock()>=nextDrawAt)},
+    recordDrawSubmissions(sample){
+      if(!(drawCategories&&enabled&&current&&!current[DRAW]&&clock()>=nextDrawAt)||!sample||!['complete','partial','truncated','unsupported'].includes(sample.status))return false
+      current[DRAW]=sample;nextDrawAt=clock()+DRAW_SUBMISSION_INTERVAL;return true
+    },
+    get wantsResources(){return !!(enabled&&detailed&&current&&clock()>=nextResourceAt)},
     resources(snapshot){
       if(!current||!enabled||!detailed||clock()<nextResourceAt||!snapshot)return false
       // The renderer helper is bounded and data-only. Keep only latest 16.
@@ -293,4 +310,4 @@ export function recorder(clock=()=>performance.now(),limit=8192,{enabled=true,de
   }
 }
 const flags=new URLSearchParams(globalThis.location?.search)
-export const monitor=recorder(()=>performance.now(),8192,{enabled:flags.get('diagnostics')!=='0',detailed:flags.get('fps')==='1'||flags.get('profile')==='1'})
+export const monitor=recorder(()=>performance.now(),8192,{enabled:flags.get('diagnostics')!=='0',detailed:flags.get('fps')==='1'||flags.get('profile')==='1',drawCategories:flags.get('drawCategories')==='1'})
