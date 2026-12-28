@@ -1,0 +1,71 @@
+// Authoring only. The host supplies existing document/history/extent and
+// selection; this panel does not own a scene, renderer, simulation or clock.
+import {validateStudioLocalLights} from './local-light-authoring.js'
+import {localLightBudget} from '../engine/src/local-lights.js'
+const empty=Object.freeze({version:1,lights:Object.freeze([])})
+const anchorable=e=>['block','glb','platform'].includes(e.kind)&&e.dynamic!==true
+const fields=Object.freeze([
+ ['intensity','Intensidade (cd)',0,50],['range','Alcance (m)',.5,12],
+ ['position.x','X (m)',-128,128],['position.y','Altura (m)',-12,16],['position.z','Z (m)',-128,128],
+ ['spot.yaw','Direção (°)',-360,360],['spot.pitch','Inclinação (°)',-90,90],['spot.halfAngle','Meio-ângulo (°)',5,75],['spot.penumbra','Penumbra',0,1],
+].map(Object.freeze))
+export function createLocalLightAuthor({document:readDocument,extent,edit,canEdit=()=>true}){
+ if(![readDocument,extent,edit,canEdit].every(f=>typeof f==='function'))throw TypeError('Invalid local light authoring ports')
+ function read(){return validateStudioLocalLights(readDocument(),extent())??empty}
+ const anchors=()=>readDocument().entities.filter(anchorable).map(e=>({id:String(e.id),label:e.kind+' #'+e.id}))
+ function commit(lights){
+  if(!canEdit())throw Error('Saia do modo de jogo antes de editar a luz.')
+  const value=lights.length?{version:1,lights}:undefined
+  const normalized=validateStudioLocalLights({...readDocument(),localLights:value},extent())
+  if(JSON.stringify(readDocument().localLights)===JSON.stringify(normalized))return false
+  edit(doc=>{if(normalized===undefined)delete doc.localLights;else doc.localLights=structuredClone(normalized)})
+  return true
+ }
+ function add(kind){
+  if(!['point','spot'].includes(kind))throw Error('Tipo de luz desconhecido.')
+  const before=read().lights,ids=new Set(before.map(l=>l.id));let n=1;while(ids.has('light-'+n))n++
+  const item={id:'light-'+n,kind,color:0xffad52,intensity:8,range:4,position:{x:0,y:1.5,z:0},...(kind==='spot'?{spot:{yaw:0,pitch:-45,halfAngle:30,penumbra:.3}}:{})}
+  commit([...before,item]);return item.id
+ }
+ function set(id,key,value){
+  const before=read().lights,item=before.find(l=>l.id===id);if(!item)throw Error('Luz não encontrada.')
+  if(!fields.some(([name])=>name===key)&&!['color','anchor'].includes(key))throw Error('Campo de luz desconhecido.')
+  const next=structuredClone(item)
+  if(key==='anchor'){if(value==='')delete next.anchor;else next.anchor=value}
+  else if(key.includes('.')){const [group,field]=key.split('.');if(!next[group])throw Error('Campo incompatível com o tipo de luz.');next[group][field]=value}
+  else next[key]=value
+  return commit(before.map(l=>l.id===id?next:l))
+ }
+ function remove(id){const before=read().lights;if(!before.some(l=>l.id===id))return false;return commit(before.filter(l=>l.id!==id))}
+ return {read,anchors,add,set,remove}
+}
+export function mountLocalLightPanel(container,ports){
+ if(!container?.ownerDocument)throw TypeError('Invalid local light panel')
+ const author=createLocalLightAuthor(ports),dom=container.ownerDocument,node=(tag,text)=>{const el=dom.createElement(tag);if(text)el.textContent=text;return el}
+ const details=node('details'),summary=node('summary','Luzes locais'),selector=node('select'),field=node('fieldset'),error=node('output'),status=node('output'),anchor=node('select'),color=node('input')
+ selector.id='lab-light-select';anchor.id='lab-light-anchor';color.id='lab-light-color';color.type='color';error.id='lab-light-error';error.setAttribute('aria-live','polite');status.id='lab-light-status'
+ const button=(id,text)=>{const el=node('button',text);el.id='lab-light-'+id;el.type='button';return el}
+ const addPoint=button('add-point','Adicionar ponto de luz'),addSpot=button('add-spot','Adicionar foco'),remove=button('remove','Remover luz')
+ const label=(text,input)=>{const el=node('label',text);el.append(input);return el}
+ details.append(summary,addPoint,addSpot,label('Luz',selector),field,remove,status,error,node('small','A luz é direta. Sem sombras locais; a grade técnica não recebe iluminação. Exterior e materiais iluminados recebem a luz. Posição livre é relativa ao terreno; ancorada é local ao objeto.'))
+ field.append(label('Âncora visual (posição local, se selecionada)',anchor),label('Cor',color))
+ const inputs=new Map(),labels=new Map();let selected='',disposed=false
+ for(const [key,text,min,max] of fields){const input=node('input');input.type='number';input.min=String(min);input.max=String(max);input.step='any';input.id='lab-light-'+key.replace('.','-');const el=label(text,input);field.append(el);inputs.set(key,input);labels.set(key,el);input.onchange=()=>attempt(()=>author.set(selected,key,input.valueAsNumber))}
+ addPoint.onclick=()=>attempt(()=>{selected=author.add('point')});addSpot.onclick=()=>attempt(()=>{selected=author.add('spot')});remove.onclick=()=>attempt(()=>author.remove(selected))
+ selector.onchange=()=>{selected=selector.value;sync()};anchor.onchange=()=>attempt(()=>author.set(selected,'anchor',anchor.value));color.onchange=()=>attempt(()=>author.set(selected,'color',Number.parseInt(color.value.slice(1),16)))
+ function options(select,items,value){select.replaceChildren(...items.map(({id,label})=>{const el=node('option',label);el.value=id;return el}));select.value=value}
+ function sync(){
+  if(disposed)return
+  const profile=author.read(),editable=ports.canEdit?.()??true,lights=profile.lights
+  if(!lights.some(l=>l.id===selected))selected=lights[0]?.id??''
+  const light=lights.find(l=>l.id===selected),bound=!!light?.anchor,extent=ports.extent()
+  options(selector,lights.map(l=>({id:l.id,label:(l.kind==='point'?'Ponto':'Foco')+' · '+l.id})),selected)
+  options(anchor,[{id:'',label:'Mundo (relativo ao terreno)'},...author.anchors()],light?.anchor??'')
+  field.disabled=!editable||!light;field.hidden=!light;remove.disabled=!editable||!light;selector.disabled=!light;addPoint.disabled=addSpot.disabled=!editable||lights.length>=localLightBudget
+  color.value='#'+(light?.color??0xffad52).toString(16).padStart(6,'0')
+  for(const [key,input] of inputs){const [group,prop]=key.split('.'),v=prop?light?.[group]?.[prop]:light?.[key];input.value=v===undefined?'':String(v);labels.get(key).hidden=group==='spot'&&light?.kind!=='spot';if(group==='position'){input.min=String(bound?-12:prop==='y'?0:-extent);input.max=String(bound?12:prop==='y'?16:extent)}}
+  status.value=lights.length+' / '+localLightBudget+' luzes autoradas'
+ }
+ function attempt(action){if(disposed)return;try{action();error.value=''}catch(e){error.value=e.message}sync()}
+ container.append(details);sync();return {element:details,sync,dispose(){if(disposed)return;disposed=true;details.remove()}}
+}
