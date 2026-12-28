@@ -20,7 +20,7 @@ export function followCamera(camera, profile) {
     presentationAim=presentationDirection=null
   }
   function update(dt, {
-    body, eye, third, yaw = body.yaw, pitch = body.pitch ?? 0, roll = 0,
+    body, eye, eyeTarget=eye, third, yaw = body.yaw, pitch = body.pitch ?? 0, roll = 0,
     distance = profile.distance, shoulder = profile.shoulder ?? 0, elevation = 0,
     horizontal = false, aimDistance, forward = 0, height = level, obstacles = empty,
     occupied, frame, seat, hit = 0, impact, tension, gait, slope, motion = true, zoom = 0, fov = profile.fov,
@@ -31,8 +31,9 @@ export function followCamera(camera, profile) {
     const sway = motion && !(gait && !third) && profile.sway && !(body.y >= 0.01)
       ? Math.min(0.038, speed * profile.sway) * Math.sin(body.cycle ?? 0) : 0
     const smoothing = profile.eyeResponse
+    if(!Number.isFinite(eyeTarget))eyeTarget=eye
     eyeHeight = !smoothing || eyeHeight == null || Math.abs(eyeHeight - eye) > 0.7 || body.y > 0
-      ? eye : eye + (eyeHeight - eye) * Math.exp(-elapsed * smoothing)
+      ? eye : eyeTarget + (eyeHeight - eyeTarget) * Math.exp(-elapsed * smoothing)
     const angle = clamp(pitch, -1.49, 1.49) + hit
     camera.position.set(body.x, eyeHeight + sway + hit, body.z)
     camera.rotation.set(angle, -yaw, roll + hit + sway * 0.12, 'YXZ')

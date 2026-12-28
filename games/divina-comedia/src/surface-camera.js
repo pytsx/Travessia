@@ -11,3 +11,8 @@ export const surfaceCameraProfiles=Object.freeze({
 // axis, including the saturated range. Pitch, response and other layers
 // retain the engine defaults.
 export const terrainSlopeCameraProfile=Object.freeze({rollGain:.4,maxRoll:Math.PI/16})
+
+// Approved first-person grounded terrain response; no game mechanics.
+// Divina owns activation; the shared engine remains opt-in for other games.
+export const terrainStabilityRequested=(search='')=>new URLSearchParams(search).get('cameraStability')!=='0'
+export const terrainStabilityProfile=Object.freeze({eyeResponse:10,maxEyeCorrection:.08,normalResponse:18,groundedHold:.05})
