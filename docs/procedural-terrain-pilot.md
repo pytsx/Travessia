@@ -16,7 +16,7 @@ their existing textures.
   `?proceduralTerrain=1`; the normal URL and all other chapters retain the
   current photo-based ground. No campaign/progression changes.
 - Studio: Ambiente e iluminação → outdoor → Terreno mineral procedural.
-  Save, reopen, edit scale/bump/tint as normal, and export offline. The saved
+  Original and Normal + rugosidade remain available for photo-based forest/rocky surfaces. The photo finish selector is disabled for procedural, which already has its own PBR maps; its prior preference is preserved when switching back. Save, reopen, edit scale/bump/tint as normal, and export offline. The saved
   surface choice determines the player's material independent of a URL.
 - Engine: `@travessia/engine/procedural-terrain` exports
   `proceduralTerrainRecipe` and `proceduralTerrainMaterial`. The material

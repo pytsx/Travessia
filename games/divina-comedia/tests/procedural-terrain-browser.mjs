@@ -11,7 +11,7 @@ mkdirSync(out,{recursive:true})
 const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
 const results=[]
 try{
- for(const mode of (process.env.TERRAIN_MODES??'legacy,procedural').split(',')){
+ for(const mode of (process.env.TERRAIN_MODES??'legacy,mapped,procedural').split(',')){
   const page=await newNativeAudioPage(browser,{viewport:{width:768,height:512},offline:true})
   page.setDefaultTimeout(150000)
   const errors=[],network=[]
@@ -20,7 +20,8 @@ try{
   page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
   await page.addInitScript(()=>{let s=0x6f4d2c1;Math.random=()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return (s>>>0)/4294967296};const raf=requestAnimationFrame.bind(window);window.requestAnimationFrame=f=>raf(t=>{if(!window.terrainFixtureFrozen)f(t)})})
   const url=new URL(pathToFileURL('dist/test-index.html'))
-  if(mode==='procedural')url.search='proceduralTerrain=1'
+  if(mode==='procedural')url.search='proceduralTerrain=1&terrainFinish=both'
+  else if(mode==='mapped')url.search='terrainFinish=both'
   await page.goto(url.href)
   await page.getByRole('button',{name:'Modo livre',exact:true}).click()
   const loaded=performance.now()
@@ -38,6 +39,7 @@ try{
     if(!terrain)throw Error('Actual terrain missing')
     const mat=Array.isArray(terrain.material)?terrain.material[0]:terrain.material
     if((mat.name==='Procedural terrain · mineral layers')!==(mode==='procedural'))throw Error('Incorrect material')
+    if(!!mat.userData.terrainWet!==(mode==='mapped'))throw Error('Photo finish must be exclusive to mapped mode')
     const geometry=terrain.geometry,hash=a=>{let h=2166136261;const bytes=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);for(const x of bytes)h=Math.imul(h^x,16777619);return h>>>0}
     const geometryHashes=[geometry.attributes.position,geometry.attributes.normal,geometry.attributes.uv,geometry.attributes.color].map(a=>hash(a.array))
     const facts=()=>JSON.stringify([g.seed,g.p.x,g.p.y,g.p.z,g.p.hp,g.p.mana,g.data.kills,g.mobs.map(m=>[m.id,m.x,m.z,m.hp])])
@@ -92,8 +94,8 @@ try{
   console.log(mode,frames.map(({weather,label,cpu,gpu,textureCount})=>({weather,label,cpu,gpu,textureCount})))
   await page.close()
  }
- if(results.length===2)for(let i=0;i<results[0].frames.length;i++){
-  const a=results[0].frames[i],b=results[1].frames[i]
+ if(results.length>1)for(const {frames} of results.slice(1))for(let i=0;i<results[0].frames.length;i++){
+  const a=results[0].frames[i],b=frames[i]
   for(const key of ['camera','geometryHashes','weatherState','light'])assert.deepEqual(a[key],b[key],key)
   assert.deepEqual(a.draws.map(x=>[x.calls,x.triangles]),b.draws.map(x=>[x.calls,x.triangles]))
  }

@@ -36,12 +36,38 @@ try{
   const section=p.locator('summary').filter({hasText:'Ambiente e iluminação'})
   if(await section.count()&&!(await p.locator('#lab-env-mode').isVisible()))await section.click()
   await p.selectOption('#lab-env-mode','outdoor');await p.selectOption('#lab-env-weather','clear')
+  // Original and mapped photo-based modes remain separate from the generated
+  // mineral material. Their preference remains in the authored document
+  // when switching surface, but is disabled and has no effect in procedural.
+  await p.selectOption('#lab-env-surface','forest')
+  await p.waitForFunction(()=>document.querySelector('#lab-canvas').__studioEnvironmentTest().surface==='forest')
+  const original=await capture(p,'studio-photo-original');assert.equal(original.procedural,null);assert.equal(original.mappedNormal,false)
+  const savedOriginal=await save(p);assert.equal(savedOriginal.environment.surfaceFinish,'legacy')
+  await p.selectOption('#lab-env-surfaceFinish','mapped')
+  await p.waitForFunction(()=>document.querySelector('#lab-canvas').__studioEnvironmentTest().mappedRoughness)
+  const mapped=await capture(p,'studio-photo-mapped');assert.equal(mapped.procedural,null);assert.equal(mapped.mappedNormal,true)
+  const savedMapped=await save(p);assert.equal(savedMapped.environment.surfaceFinish,'mapped')
+  for(const [label,doc] of [['original',savedOriginal],['mapped',savedMapped]]){
+    await p.locator('#lab-file').setInputFiles({name:label+'.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))})
+    await p.getByText('Mundo carregado.',{exact:true}).waitFor()
+    assert.deepEqual(await save(p),doc)
+    const [download]=await Promise.all([p.waitForEvent('download'),p.click('#lab-publish')])
+    const destination=resolve(out,'Photo-'+label+'.html');await download.saveAs(destination)
+    const player=await pageFor(destination)
+    await player.getByText('Controle o jogador da Travessia dentro deste mundo.').waitFor()
+    await player.waitForFunction(()=>document.querySelector('#lab-player-motion').dataset.tick!==undefined)
+    const receipt=await capture(player,'studio-photo-'+label+'-export')
+    assert.equal(receipt.procedural,null);assert.equal(receipt.mappedNormal,label==='mapped')
+    await player.keyboard.press('Escape');await player.getByText('Modo de edição.').waitFor();assert.deepEqual(await save(player),doc)
+    await player.close()
+  }
   await p.selectOption('#lab-env-surface','procedural')
+  assert.equal(await p.locator('#lab-env-surfaceFinish').isDisabled(),true)
   await p.waitForFunction(()=>document.querySelector('#lab-canvas').__studioEnvironmentTest().procedural?.maps===9)
-  const clear=await capture(p,'studio-procedural-clear');assert.equal(clear.procedural.wetness,0)
+  const clear=await capture(p,'studio-procedural-clear');assert.equal(clear.procedural.wetness,0);assert.equal(clear.mappedRoughness,false)
   await p.selectOption('#lab-env-weather','rain');await p.locator('#lab-env-hdr').check()
   const wet=await capture(p,'studio-procedural-rain');assert.ok(wet.procedural.wetness>0);assert.equal(wet.hdr,true)
-  const authored=await save(p);assert.equal(authored.environment.surface,'procedural')
+  const authored=await save(p);assert.equal(authored.environment.surface,'procedural');assert.equal(authored.environment.surfaceFinish,'mapped')
   await p.locator('#lab-file').setInputFiles({name:'saved-world.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(authored))})
   await p.getByText('Mundo carregado.',{exact:true}).waitFor()
   assert.equal(await p.inputValue('#lab-env-surface'),'procedural');assert.deepEqual(await save(p),authored)
@@ -58,6 +84,6 @@ try{
   finally{await play.keyboard.up('KeyD')}
   await play.keyboard.press('Escape');await play.getByText('Modo de edição.').waitFor()
   assert.deepEqual(await save(play),authored);assert.deepEqual(errors,[]);assert.deepEqual(network,[])
-  await writeFile(resolve(out,'proof.json'),JSON.stringify({clear,wet,exported,authored:authored.environment,offline:true},null,2))
+  await writeFile(resolve(out,'proof.json'),JSON.stringify({original,mapped,clear,wet,exported,authored:authored.environment,offline:true},null,2))
   console.log('Procedural terrain Studio actual authoring/save/reopen/offline export/play PASS')
 }finally{await browser.close()}

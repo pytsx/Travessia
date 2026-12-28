@@ -357,8 +357,10 @@ export async function laboratory(published) {
     $('env-ground').value='#'+environment.ground.toString(16).padStart(6,'0')
     $('env-hdr').checked=environment.hdr
     $('env-surface').value=environment.surface
+    $('env-surfaceFinish').value=environment.surfaceFinish
     $('env-surfaceScale').value=environment.surfaceScale
     $('env-surfaceBump').value=environment.surfaceBump
+    $('env-surfaceFinish').disabled=!['forest','rocky'].includes(environment.surface)
     $('env-surfaceScale').disabled=$('env-surfaceBump').disabled=environment.surface==='plain'
     $('water-enabled').checked=!!doc.water
     $('water-enabled').disabled=!!doc.terrainProfile?.valley
@@ -660,7 +662,7 @@ export async function laboratory(published) {
           world[key] = key === 'relief' ? $(key).value : $(key).valueAsNumber
         }),
       )
-  for(const key of ['mode','weather','hour','ground','hdr','surface','surfaceScale','surfaceBump']){
+  for(const key of ['mode','weather','hour','ground','hdr','surface','surfaceFinish','surfaceScale','surfaceBump']){
     const element=$('env-'+key)
     element.onchange=async()=>{
       if(busy){inspect();return}
