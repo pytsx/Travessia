@@ -174,17 +174,37 @@ function medium(uniforms, quality, beam) {
 // Material hooks follow the active daylight rig, not the scene that first
 // rendered an actor. A resident actor can cross between streaming stages.
 const materialDaylight = new WeakMap()
-let daylightIdentity = 0
+// Per-material holders are stable across region visits. Three caches the
+// compiled program AND its material uniform wrappers; retarget the wrapper's
+// source on ownership changes, not the shader cache key.
+const daylightUniformBindings = new WeakMap()
+function uniformBinding(mat, uniforms) {
+  let binding = daylightUniformBindings.get(mat)
+  if (!binding) {
+    binding = { source: null, exposed: {} }
+    daylightUniformBindings.set(mat, binding)
+  }
+  binding.source = uniforms
+  for (const name of Object.keys(uniforms)) if (!Object.hasOwn(binding.exposed, name)) {
+    binding.exposed[name] = {get value(){return binding.source?.[name]?.value}}
+  }
+  return binding
+}
 
-function hook(mat, uniforms, high, beam, identity) {
+function hook(mat, uniforms, high, beam) {
   const prior = mat.onBeforeCompile,
     oldKey = mat.customProgramCacheKey,
     key = oldKey.call(mat)
   const interpolate = mat.userData.vertexDaylight && !high
-  mat.customProgramCacheKey = () => key + '-daylight-' + identity + '-' + high + !!beam + !!interpolate
+  const linked = uniformBinding(mat, uniforms)
+  // Only choices which actually change generated GLSL belong in this key.
+  // The base shader key and Three's native material/lights/target parameters
+  // remain untouched; all rig-specific values are uniforms.
+  const variant = [high,!!beam,!!interpolate,!!mat.userData.water,!!mat.userData.sky,!!mat.userData.transitionMist].map(Number).join('')
+  mat.customProgramCacheKey = () => key + '-daylight-v2-' + variant
   mat.onBeforeCompile = function (shader, renderer) {
     prior.call(this, shader, renderer)
-    Object.assign(shader.uniforms, uniforms)
+    Object.assign(shader.uniforms, linked.exposed)
     const water = mat.userData.water,
       sky = mat.userData.sky
     if (sky) {
@@ -299,6 +319,7 @@ function hook(mat, uniforms, high, beam, identity) {
   return () => {
     mat.onBeforeCompile = prior
     mat.customProgramCacheKey = oldKey
+    if(linked.source===uniforms)linked.source=null
     mat.needsUpdate = true
   }
 }
@@ -348,6 +369,9 @@ export function daylight(
     ground,
     ambient = 1.1,
     beam,
+    // Relative bound for solar-orbit invalidations only. Hosts with slower
+    // authored clocks can trade saved captures for smaller visible steps.
+    shadowOrbitTolerance = 1,
     depthComposition = new URLSearchParams(globalThis.location?.search).get('shadowBlit') === '1'
       ? 'blit'
       : 'draw',
@@ -356,6 +380,7 @@ export function daylight(
   if (
     ![0, 1, 2].includes(quality) ||
     !['draw', 'blit'].includes(depthComposition) ||
+    !(Number.isFinite(shadowOrbitTolerance) && shadowOrbitTolerance >= 0.25 && shadowOrbitTolerance <= 1) ||
     !(span > 0 && range > 0 && Number.isFinite(span + range)) ||
     !sky?.starDir?.value?.isVector3 ||
     !(Math.abs(sky.starDir.value.lengthSq() - 1) <= 0.001) ||
@@ -433,7 +458,6 @@ export function daylight(
       beamSpread: { value: beam.spread },
       beamPower: { value: beam.power },
     })
-  const identity=++daylightIdentity
   const quad = medium(uniforms, quality, beam)
   const patched = new Map(),
     masked = new Map(),
@@ -458,7 +482,7 @@ export function daylight(
     ) {
       materialDaylight.get(mat)?.()
       bindLayeredAtmosphere(scene,mat)
-      const restore = hook(mat, uniforms, quality === 2, beam, identity)
+      const restore = hook(mat, uniforms, quality === 2, beam)
       const release = () => {
         mat.removeEventListener('dispose', release)
         if(materialDaylight.get(mat)===release)materialDaylight.delete(mat)
@@ -483,11 +507,11 @@ export function daylight(
   // The visible sun tracks continuously. Limit angular error on the
   // cached depth camera so a slow orbit doesn't redraw all scenery each tick.
   const bakedDirection = new T.Vector3()
-  const angularTolerance = [0.014, 0.009, 0.0045][quality]
+  const angularTolerance = [0.014, 0.009, 0.0045][quality] * shadowOrbitTolerance
   // A vertical caster projects to xz / y on flat ground. Compare the
   // projected tip of a 3 m caster in texels. Low sun needs more frequent
   // updates, especially near the horizon. Never hold a large rotation.
-  const tipTolerance = ((span / size) * 1.8) / 3
+  const tipTolerance = ((span / size) * 1.8 * shadowOrbitTolerance) / 3
   function orbitChanged() {
     const angle2 = dir.distanceToSquared(bakedDirection)
     if (!baked || dir.y < 0.25 || bakedDirection.y < 0.25) return angle2 > angularTolerance ** 2
