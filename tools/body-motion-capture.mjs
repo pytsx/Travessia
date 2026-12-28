@@ -5,6 +5,18 @@ import { readFile,writeFile,mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 import { actorMeshes } from './optimize-actors.mjs'
+const backward=(a,b,view)=>({view,strength:a,commands:[a,b].map((force,i)=>({tick:i?140:40,move:0,turn:0,force,angle:180}))})
+const review={
+  'flat-sit':backward(100,35,'side'),
+  'flat-oblique':{view:'oblique',strength:172.75,commands:[
+    {tick:40,move:0,turn:0,force:172.75,angle:Math.atan2(-.65844452,-.75262927)*180/Math.PI},
+    {tick:140,move:0,turn:0,force:107.96875,angle:Math.atan2(-.66487436,-.74695521)*180/Math.PI}]},
+  'flat-heavy':backward(172.75,107.96875,'front'),
+  'flat-side':{view:'walk-side',strength:100,commands:[{tick:10,move:1,turn:0},{tick:159,move:0,turn:0}]},
+  'flat-front':{view:'walk-front',strength:100,commands:[{tick:10,move:1,turn:0},{tick:159,move:0,turn:0}]},
+  'flat-turn':{view:'walk-front',strength:100,commands:[{tick:1,move:1,turn:1},{tick:295,move:0,turn:0}]},
+  'steps-side':{view:'walk-side',strength:100,commands:[{tick:16,move:1,turn:0},{tick:141,move:0,turn:0},{tick:190,move:-1,turn:0},{tick:371,move:0,turn:0}]},
+}
 const root=resolve(process.argv[2]||'.'),out=resolve(process.argv[3]||'dist/review')
 await mkdir(out,{recursive:true})
 const adapter={
@@ -16,7 +28,8 @@ const adapter={
       if(path.endsWith('dynamics.js'))contents=contents.replace('joints.push({id:p.s.id,angle,',
         'joints.push({id:p.s.id,angle,reviewK:p.passive?0:(p.axes?.[0]??p).reviewK,reviewD:p.passive?0:(p.axes?.[0]??p).reviewD,')
       if(path.endsWith('body-stage.js')){
-        contents=contents.replace('far.lookAt(target)','far.lookAt(target); canvas.lens(far,elapsed)')
+        contents=contents.replace('npc=driveNpc','canvas.observe(rig,mesh);npc=driveNpc')
+        contents=contents.replace('far.lookAt(target)','far.lookAt(target); canvas.lens(far,elapsed,sim)')
         contents=contents.replace('renderer.render(scene,far)','renderer.render(scene,far); canvas.receipt(frame,far,rig,sim)')
       }
       return {contents,loader:'js'}
@@ -28,19 +41,39 @@ import { bodyStage,bindProfile } from './studio/body-stage.js'
 import { actors } from '@travessia/engine/humans'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { npcDocument,compileNpc } from './studio/body-npc.js'
+import { createArticulatedContacts } from '@travessia/engine/articulated-body'
 import { Vector3 } from '@travessia/engine/three'
 globalThis.start=async()=>{
   await prepareCharacters()
   const lib=await actors(),canvas=document.querySelector('canvas')
   const native=bodyStage(canvas,lib)
-  let setup,row
+  let setup,row,observer
+  canvas.observe=(rig,mesh)=>{observer=createArticulatedContacts({rig,mesh})}
   globalThis.trial=options=>{
     setup=options
-    const spec=npcDocument(bindProfile(lib,'man'),options)
+    const {commands,view,...npc}=options
+    const spec=npcDocument(bindProfile(lib,'man'),npc)
+    if(commands)spec.commands=commands
     native.reset(compileNpc(spec),'man',false)
     return spec
   }
-  canvas.lens=(cam,t)=>{
+  canvas.lens=(cam,t,sim)=>{
+    if(setup.view){
+      if(setup.view==='oblique'){
+        const at=new Vector3(-.62,.79,-.8)
+        cam.position.copy(at).add(new Vector3(3.37,.98,-1.65))
+        cam.lookAt(at)
+        return
+      }
+      const walking=setup.view.startsWith('walk')
+      const z=walking?sim.body.z:-Math.min(1,Math.max(0,(t-2/3)/.95))*(setup.strength>120?1.15:1.04)
+      const target=new Vector3(walking?sim.body.x:0,walking?.88+sim.field.height(sim.body.x,z)+sim.body.support:.80,z)
+      const eye=setup.view.endsWith('front')?new Vector3(.04,.52,3.34):new Vector3(3.21,.52,.36)
+      if(!walking)eye.multiplyScalar(setup.strength>120?1.24:1.17)
+      cam.position.copy(target).add(eye)
+      cam.lookAt(target)
+      return
+    }
     const {action,terrain,direction}=setup
     const sign=direction==='back'?-1:1
     const lateral=['left','right'].includes(direction)
@@ -59,7 +92,9 @@ globalThis.start=async()=>{
     const project=p=>{const q=p.clone().project(cam);return [(1+q.x)*.5,(1-q.y)*.5]}
     const joints=frame?.joints??[]
     const owner=frame?.state?'rapier':'kcc'
-    row={owner,phase:frame?.control?.stage??frame?.state??frame?.mode,center:frame?.center&&project(frame.center),
+    const legs=setup.view&&observer?observer.measure().contacts.filter(c=>[c.a,c.b].every(id=>/^(thigh|calf)_/.test(id))):[]
+    row={owner,step:sim.ticks-1,legs:Math.max(0,...legs.map(c=>c.depth)),assist:frame?.control?.assistNm,
+      effort:joints.find(j=>j.id==='calf_l')?.effort,phase:frame?.control?.stage??frame?.state??frame?.mode,center:frame?.center&&project(frame.center),
       contacts:(frame?.contacts??[]).filter(c=>c.planted??c.signed<=.002).map(c=>[c.id,...project(c.point)]),
       k:['upperarm_l','lowerarm_l','calf_l'].map(id=>{const p=joints.find(j=>j.id===id);return p?[p.stiffness??p.reviewK??0,p.damping??p.reviewD??0]:null}),
       margin:frame?.margin??frame?.base.margin,spin:frame?.spin,depth:frame?.penetration,view:cam.matrixWorld.elements.slice()}
@@ -86,6 +121,7 @@ try{
    const [name,from,to,stride]=arg.split(':')
    const [terrain,direction,amount]=name.split('-')
    const options={terrain,action:direction?'push':'route',direction:direction??'forward',strength:Number(amount??100)}
+   if(review[name])Object.assign(options,review[name],{action:'free',direction:'forward'})
    const spec=await page.evaluate(x=>trial(x),options)
    const dir=resolve(out,name)
    await mkdir(dir,{recursive:true})
@@ -93,6 +129,7 @@ try{
    const rows={}
    for(let i=+from;i<=+to;i+=+stride){
      const {image,row}=await page.evaluate(i=>snap(i),i)
+     if(review[name]&&row.step!==i)throw Error('Capture tick mismatch '+i+' / '+row.step)
      rows[i]=row
      await writeFile(dir+'/'+i+'.jpg',Buffer.from(image,'base64'))
      if((i-from)%(+stride*60)===0)console.log(name,i,row.phase)
