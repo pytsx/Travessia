@@ -1,0 +1,7923 @@
+{
+  "studio": [
+    {
+      "name": "quiet",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        1.425475e-8,
+        8.449944e-8,
+        7.655574e-7
+      ],
+      "skinN": [
+        0,
+        1998
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "quiet",
+      "mode": "native",
+      "fall": null,
+      "returned": 59,
+      "owner": "kcc",
+      "native": 19,
+      "land": null,
+      "slipSkin": [
+        0.7135426,
+        1.027016,
+        1.027274
+      ],
+      "slipKcc": [
+        3.285071e-10,
+        1.137803e-8,
+        5.422781e-7
+      ],
+      "skinN": [
+        21,
+        1958
+      ],
+      "peakMm": 4.180367,
+      "legMm": 1.291458,
+      "aux": [
+        4.08463,
+        0
+      ],
+      "net": [
+        -3.303788,
+        0,
+        -1.330158
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "quiet",
+      "mode": "off",
+      "fall": null,
+      "returned": 59,
+      "owner": "kcc",
+      "native": 19,
+      "land": null,
+      "slipSkin": [
+        0.6374049,
+        1.044731,
+        1.067558
+      ],
+      "slipKcc": [
+        8.959991e-10,
+        2.571671e-8,
+        0.000001648421
+      ],
+      "skinN": [
+        21,
+        1958
+      ],
+      "peakMm": 4.296974,
+      "legMm": 1.299442,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-0-18",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        6.618001e-9,
+        9.697008e-8,
+        7.829435e-7
+      ],
+      "skinN": [
+        0,
+        1984
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-0-18",
+      "mode": "native",
+      "fall": null,
+      "returned": 120,
+      "owner": "kcc",
+      "native": 80,
+      "land": null,
+      "slipSkin": [
+        0.006679613,
+        1.187991,
+        1.57122
+      ],
+      "slipKcc": [
+        4.950428e-10,
+        1.59711e-8,
+        0.000001362605
+      ],
+      "skinN": [
+        82,
+        1835
+      ],
+      "peakMm": 3.838829,
+      "legMm": 1.278553,
+      "aux": [
+        70.03594,
+        0
+      ],
+      "net": [
+        -67.4718,
+        0,
+        -17.01434
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-0-18",
+      "mode": "off",
+      "fall": 85,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.3455497,
+        2.760337,
+        2.834631
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        45,
+        78
+      ],
+      "peakMm": 19.87726,
+      "legMm": 1.894995,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-0-37",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": 56,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        9.379999e-9,
+        1.222632e-7,
+        0.000001809506
+      ],
+      "skinN": [
+        0,
+        1968
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-0-37",
+      "mode": "native",
+      "fall": 87,
+      "returned": 384,
+      "owner": "kcc",
+      "native": 344,
+      "land": null,
+      "slipSkin": [
+        0.3574372,
+        2.130095,
+        2.695959
+      ],
+      "slipKcc": [
+        9.51423e-10,
+        5.764451e-8,
+        0.000001546803
+      ],
+      "skinN": [
+        90,
+        1308
+      ],
+      "peakMm": 5.414515,
+      "legMm": 1.328199,
+      "aux": [
+        287.7411,
+        201.631
+      ],
+      "net": [
+        -438.355,
+        -20.44605,
+        -98.36701
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-0-37",
+      "mode": "off",
+      "fall": 71,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.1934539,
+        1.09169,
+        1.681053
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        40,
+        78
+      ],
+      "peakMm": 5.414515,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-0-48",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": 58,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        8.31665e-9,
+        1.299571e-7,
+        0.000002064561
+      ],
+      "skinN": [
+        0,
+        1952
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-0-48",
+      "mode": "native",
+      "fall": 78,
+      "returned": 412,
+      "owner": "kcc",
+      "native": 372,
+      "land": null,
+      "slipSkin": [
+        0.2517003,
+        2.456313,
+        4.673639
+      ],
+      "slipKcc": [
+        1.070663e-9,
+        7.401221e-8,
+        0.000003490549
+      ],
+      "skinN": [
+        74,
+        1252
+      ],
+      "peakMm": 6.822724,
+      "legMm": 1.325477,
+      "aux": [
+        301.7921,
+        219.7391
+      ],
+      "net": [
+        -432.428,
+        2.317662,
+        -117.7481
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-0-48",
+      "mode": "off",
+      "fall": 66,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.1082639,
+        0.5962218,
+        0.8763503
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        34,
+        78
+      ],
+      "peakMm": 6.822724,
+      "legMm": 0.9310782,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-0-95",
+      "mode": "current",
+      "fall": 57,
+      "returned": 357,
+      "owner": "kcc",
+      "native": 317,
+      "land": null,
+      "slipSkin": [
+        0.3815596,
+        2.301641,
+        2.582428
+      ],
+      "slipKcc": [
+        4.56665e-11,
+        3.716731e-8,
+        9.234368e-7
+      ],
+      "skinN": [
+        63,
+        1362
+      ],
+      "peakMm": 12.42104,
+      "legMm": 1.815853,
+      "aux": [
+        263.6781,
+        203.9824
+      ],
+      "net": [
+        -418.6841,
+        -21.34015,
+        -84.08961
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-0-95",
+      "mode": "native",
+      "fall": 57,
+      "returned": 357,
+      "owner": "kcc",
+      "native": 317,
+      "land": null,
+      "slipSkin": [
+        0.3815596,
+        2.301641,
+        2.582428
+      ],
+      "slipKcc": [
+        4.56665e-11,
+        3.716731e-8,
+        9.234368e-7
+      ],
+      "skinN": [
+        63,
+        1362
+      ],
+      "peakMm": 12.42104,
+      "legMm": 1.815853,
+      "aux": [
+        263.6781,
+        203.9824
+      ],
+      "net": [
+        -418.6841,
+        -21.34015,
+        -84.08961
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-0-95",
+      "mode": "off",
+      "fall": 55,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.4352753,
+        0.4614121,
+        0.4614121
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        2,
+        78
+      ],
+      "peakMm": 12.42104,
+      "legMm": 1.694795,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-90-18",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        7.387464e-9,
+        8.06349e-8,
+        9.345819e-7
+      ],
+      "skinN": [
+        0,
+        1984
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-90-18",
+      "mode": "native",
+      "fall": null,
+      "returned": 64,
+      "owner": "kcc",
+      "native": 24,
+      "land": null,
+      "slipSkin": [
+        0.02153934,
+        0.7288436,
+        1.404914
+      ],
+      "slipKcc": [
+        5.324788e-10,
+        1.515793e-8,
+        9.36789e-7
+      ],
+      "skinN": [
+        37,
+        1947
+      ],
+      "peakMm": 3.023811,
+      "legMm": 1.225891,
+      "aux": [
+        11.55024,
+        0
+      ],
+      "net": [
+        -3.152828,
+        0,
+        10.75702
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-90-18",
+      "mode": "off",
+      "fall": null,
+      "returned": 70,
+      "owner": "kcc",
+      "native": 30,
+      "land": null,
+      "slipSkin": [
+        0.02918671,
+        0.535183,
+        0.6405883
+      ],
+      "slipKcc": [
+        3.406474e-10,
+        1.268531e-8,
+        5.598699e-7
+      ],
+      "skinN": [
+        35,
+        1921
+      ],
+      "peakMm": 3.023811,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-90-37",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        8.357742e-9,
+        9.44909e-8,
+        9.234368e-7
+      ],
+      "skinN": [
+        0,
+        1984
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-90-37",
+      "mode": "native",
+      "fall": null,
+      "returned": 69,
+      "owner": "kcc",
+      "native": 29,
+      "land": null,
+      "slipSkin": [
+        0.09047808,
+        0.3124016,
+        0.6146481
+      ],
+      "slipKcc": [
+        8.797393e-10,
+        7.698576e-9,
+        5.114787e-7
+      ],
+      "skinN": [
+        29,
+        1922
+      ],
+      "peakMm": 3.023811,
+      "legMm": 23.90157,
+      "aux": [
+        17.67234,
+        0
+      ],
+      "net": [
+        -3.552709,
+        0,
+        16.9018
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-90-37",
+      "mode": "off",
+      "fall": 130,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.1228472,
+        0.4738497,
+        0.4738497
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        12,
+        78
+      ],
+      "peakMm": 9.713979,
+      "legMm": 1.611683,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-90-48",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": 56,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        8.120145e-9,
+        1.934118e-7,
+        9.861389e-7
+      ],
+      "skinN": [
+        0,
+        1954
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-90-48",
+      "mode": "native",
+      "fall": null,
+      "returned": 75,
+      "owner": "kcc",
+      "native": 35,
+      "land": null,
+      "slipSkin": [
+        0.05357823,
+        0.05357823,
+        0.05357823
+      ],
+      "slipKcc": [
+        4.29015e-10,
+        7.748839e-9,
+        0.000001096532
+      ],
+      "skinN": [
+        1,
+        1897
+      ],
+      "peakMm": 3.023811,
+      "legMm": 0.7687898,
+      "aux": [
+        26.06777,
+        0
+      ],
+      "net": [
+        -3.949215,
+        0,
+        25.49313
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-90-48",
+      "mode": "off",
+      "fall": 100,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.02893115,
+        0.02893115,
+        0.02893115
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        1,
+        78
+      ],
+      "peakMm": 3.30478,
+      "legMm": 1.547021,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-90-95",
+      "mode": "current",
+      "fall": 73,
+      "returned": 498,
+      "owner": "kcc",
+      "native": 458,
+      "land": null,
+      "slipSkin": [
+        0.6391214,
+        4.045487,
+        5.768102
+      ],
+      "slipKcc": [
+        3.391965e-9,
+        9.091159e-8,
+        0.000002832191
+      ],
+      "skinN": [
+        116,
+        1080
+      ],
+      "peakMm": 10.67398,
+      "legMm": 2.762828,
+      "aux": [
+        368.5875,
+        278.0631
+      ],
+      "net": [
+        13.06746,
+        -61.27316,
+        284.0333
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-90-95",
+      "mode": "native",
+      "fall": 73,
+      "returned": 498,
+      "owner": "kcc",
+      "native": 458,
+      "land": null,
+      "slipSkin": [
+        0.6391214,
+        4.045487,
+        5.768102
+      ],
+      "slipKcc": [
+        3.391965e-9,
+        9.091159e-8,
+        0.000002832191
+      ],
+      "skinN": [
+        116,
+        1080
+      ],
+      "peakMm": 10.67398,
+      "legMm": 2.762828,
+      "aux": [
+        368.5875,
+        278.0631
+      ],
+      "net": [
+        13.06746,
+        -61.27316,
+        284.0333
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-90-95",
+      "mode": "off",
+      "fall": 65,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        0,
+        78
+      ],
+      "peakMm": 10.67398,
+      "legMm": 2.140563,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-180-18",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        8.889547e-9,
+        9.244658e-8,
+        9.36789e-7
+      ],
+      "skinN": [
+        0,
+        1984
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-180-18",
+      "mode": "native",
+      "fall": null,
+      "returned": 66,
+      "owner": "kcc",
+      "native": 26,
+      "land": null,
+      "slipSkin": [
+        0.02659676,
+        0.5102515,
+        2.265353
+      ],
+      "slipKcc": [
+        4.862826e-10,
+        1.381758e-8,
+        9.234368e-7
+      ],
+      "skinN": [
+        43,
+        1944
+      ],
+      "peakMm": 3.723848,
+      "legMm": 1.515046,
+      "aux": [
+        13.74589,
+        0
+      ],
+      "net": [
+        12.34716,
+        0,
+        -1.903132
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-180-18",
+      "mode": "off",
+      "fall": 128,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.05968093,
+        2.976235,
+        3.998731
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        114,
+        78
+      ],
+      "peakMm": 4.635473,
+      "legMm": 1.919707,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-180-37",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": 57,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        9.363958e-9,
+        1.10349e-7,
+        8.802502e-7
+      ],
+      "skinN": [
+        0,
+        1967
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-180-37",
+      "mode": "native",
+      "fall": 194,
+      "returned": 593,
+      "owner": "kcc",
+      "native": 553,
+      "land": null,
+      "slipSkin": [
+        0.2220069,
+        3.779464,
+        6.50212
+      ],
+      "slipKcc": [
+        2.009543e-9,
+        1.423489e-7,
+        0.000004134458
+      ],
+      "skinN": [
+        203,
+        890
+      ],
+      "peakMm": 7.700196,
+      "legMm": 1.960748,
+      "aux": [
+        476.9248,
+        277.8109
+      ],
+      "net": [
+        339.4351,
+        -93.82548,
+        -79.547
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-180-37",
+      "mode": "off",
+      "fall": 86,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        2.763029,
+        3.915581,
+        4.201564
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        32,
+        78
+      ],
+      "peakMm": 5.543396,
+      "legMm": 1.94045,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-180-48",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": 59,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        8.059726e-9,
+        1.308086e-7,
+        9.4079e-7
+      ],
+      "skinN": [
+        0,
+        1950
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-180-48",
+      "mode": "native",
+      "fall": 100,
+      "returned": 479,
+      "owner": "kcc",
+      "native": 439,
+      "land": null,
+      "slipSkin": [
+        0.6739369,
+        4.629335,
+        8.883816
+      ],
+      "slipKcc": [
+        1.182011e-9,
+        1.283249e-7,
+        0.000003480696
+      ],
+      "skinN": [
+        156,
+        1118
+      ],
+      "peakMm": 7.202349,
+      "legMm": 1.711586,
+      "aux": [
+        386.7631,
+        273.0986
+      ],
+      "net": [
+        257.9305,
+        -76.92989,
+        -40.81824
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-180-48",
+      "mode": "off",
+      "fall": 78,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        3.06954,
+        7.321713,
+        7.721693
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        28,
+        78
+      ],
+      "peakMm": 7.425703,
+      "legMm": 1.993922,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-180-95",
+      "mode": "current",
+      "fall": 58,
+      "returned": 440,
+      "owner": "kcc",
+      "native": 400,
+      "land": null,
+      "slipSkin": [
+        1.22731,
+        5.307811,
+        10.22303
+      ],
+      "slipKcc": [
+        1.61076e-9,
+        7.702449e-8,
+        0.00000428937
+      ],
+      "skinN": [
+        71,
+        1196
+      ],
+      "peakMm": 7.208575,
+      "legMm": 4.335268,
+      "aux": [
+        343.147,
+        268.2677
+      ],
+      "net": [
+        231.8171,
+        -54.98174,
+        -46.95424
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-180-95",
+      "mode": "native",
+      "fall": 58,
+      "returned": 440,
+      "owner": "kcc",
+      "native": 400,
+      "land": null,
+      "slipSkin": [
+        1.22731,
+        5.307811,
+        10.22303
+      ],
+      "slipKcc": [
+        1.61076e-9,
+        7.702449e-8,
+        0.00000428937
+      ],
+      "skinN": [
+        71,
+        1196
+      ],
+      "peakMm": 7.208575,
+      "legMm": 4.335268,
+      "aux": [
+        343.147,
+        268.2677
+      ],
+      "net": [
+        231.8171,
+        -54.98174,
+        -46.95424
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push-180-95",
+      "mode": "off",
+      "fall": 56,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        0,
+        78
+      ],
+      "peakMm": 6.84914,
+      "legMm": 2.653426,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push--45-18",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        6.547187e-9,
+        1.013501e-7,
+        8.632957e-7
+      ],
+      "skinN": [
+        0,
+        1984
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push--45-18",
+      "mode": "native",
+      "fall": null,
+      "returned": 87,
+      "owner": "kcc",
+      "native": 47,
+      "land": null,
+      "slipSkin": [
+        0.03347318,
+        1.591938,
+        2.057524
+      ],
+      "slipKcc": [
+        4.382646e-10,
+        1.461974e-8,
+        8.662036e-7
+      ],
+      "skinN": [
+        71,
+        1901
+      ],
+      "peakMm": 3.969095,
+      "legMm": 1.392775,
+      "aux": [
+        40.15044,
+        0
+      ],
+      "net": [
+        -35.1145,
+        0,
+        -18.81942
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push--45-18",
+      "mode": "off",
+      "fall": 87,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.6300115,
+        2.483992,
+        3.028983
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        60,
+        78
+      ],
+      "peakMm": 5.496385,
+      "legMm": 2.742112,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push--45-37",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": 57,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        7.895707e-9,
+        1.334673e-7,
+        9.586963e-7
+      ],
+      "skinN": [
+        0,
+        1953
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push--45-37",
+      "mode": "native",
+      "fall": 90,
+      "returned": 405,
+      "owner": "kcc",
+      "native": 365,
+      "land": null,
+      "slipSkin": [
+        0.3737416,
+        5.351834,
+        5.984014
+      ],
+      "slipKcc": [
+        1.304287e-9,
+        3.716731e-8,
+        0.000001051826
+      ],
+      "skinN": [
+        57,
+        1237
+      ],
+      "peakMm": 7.739074,
+      "legMm": 2.49093,
+      "aux": [
+        408.3749,
+        298.1274
+      ],
+      "net": [
+        -474.0489,
+        64.22708,
+        -178.5804
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push--45-37",
+      "mode": "off",
+      "fall": 72,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.02181176,
+        1.998616,
+        2.093136
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        51,
+        78
+      ],
+      "peakMm": 19.09793,
+      "legMm": 2.663242,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push--45-48",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": 59,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        8.207368e-9,
+        1.81653e-7,
+        9.4079e-7
+      ],
+      "skinN": [
+        0,
+        1950
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push--45-48",
+      "mode": "native",
+      "fall": 78,
+      "returned": 365,
+      "owner": "kcc",
+      "native": 325,
+      "land": null,
+      "slipSkin": [
+        0.3586109,
+        2.166512,
+        6.186119
+      ],
+      "slipKcc": [
+        7.987683e-10,
+        5.581396e-8,
+        0.000001582936
+      ],
+      "skinN": [
+        104,
+        1346
+      ],
+      "peakMm": 6.64918,
+      "legMm": 2.879229,
+      "aux": [
+        311.1574,
+        227.4015
+      ],
+      "net": [
+        -427.4702,
+        -1.05888,
+        -160.9087
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push--45-48",
+      "mode": "off",
+      "fall": 67,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.05018997,
+        2.182675,
+        2.362893
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        41,
+        78
+      ],
+      "peakMm": 5.189143,
+      "legMm": 2.721492,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push--45-95",
+      "mode": "current",
+      "fall": 59,
+      "returned": 348,
+      "owner": "kcc",
+      "native": 308,
+      "land": null,
+      "slipSkin": [
+        0.2072092,
+        2.413595,
+        8.611057
+      ],
+      "slipKcc": [
+        4.81493e-10,
+        4.238356e-8,
+        0.000002054305
+      ],
+      "skinN": [
+        71,
+        1380
+      ],
+      "peakMm": 9.034019,
+      "legMm": 2.54965,
+      "aux": [
+        274.8212,
+        211.6302
+      ],
+      "net": [
+        -398.2669,
+        10.40146,
+        -180.8721
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push--45-95",
+      "mode": "native",
+      "fall": 59,
+      "returned": 348,
+      "owner": "kcc",
+      "native": 308,
+      "land": null,
+      "slipSkin": [
+        0.2072092,
+        2.413595,
+        8.611057
+      ],
+      "slipKcc": [
+        4.81493e-10,
+        4.238356e-8,
+        0.000002054305
+      ],
+      "skinN": [
+        71,
+        1380
+      ],
+      "peakMm": 9.034019,
+      "legMm": 2.54965,
+      "aux": [
+        274.8212,
+        211.6302
+      ],
+      "net": [
+        -398.2669,
+        10.40146,
+        -180.8721
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "push--45-95",
+      "mode": "off",
+      "fall": 56,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.03301229,
+        7.63304,
+        7.63304
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        17,
+        78
+      ],
+      "peakMm": 9.034019,
+      "legMm": 2.649606,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "flat-grip-0.15",
+      "mode": "current",
+      "fall": 80,
+      "returned": 410,
+      "owner": "kcc",
+      "native": 370,
+      "land": null,
+      "slipSkin": [
+        0.2314551,
+        2.115192,
+        5.479219
+      ],
+      "slipKcc": [
+        7.762648e-10,
+        7.12615e-8,
+        0.000002683807
+      ],
+      "skinN": [
+        80,
+        1256
+      ],
+      "peakMm": 6.739923,
+      "legMm": 1.043835,
+      "aux": [
+        284.644,
+        204.2395
+      ],
+      "net": [
+        -432.9043,
+        0.2449091,
+        -124.0966
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "flat-grip-0.15",
+      "mode": "native",
+      "fall": 80,
+      "returned": 410,
+      "owner": "kcc",
+      "native": 370,
+      "land": null,
+      "slipSkin": [
+        0.2314551,
+        2.115192,
+        5.479219
+      ],
+      "slipKcc": [
+        7.762648e-10,
+        7.12615e-8,
+        0.000002683807
+      ],
+      "skinN": [
+        80,
+        1256
+      ],
+      "peakMm": 6.739923,
+      "legMm": 1.043835,
+      "aux": [
+        284.644,
+        204.2395
+      ],
+      "net": [
+        -432.9043,
+        0.2449091,
+        -124.0966
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "flat-grip-0.15",
+      "mode": "off",
+      "fall": 68,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.2270272,
+        2.956732,
+        3.242207
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        36,
+        78
+      ],
+      "peakMm": 6.739923,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "flat-grip-0.95",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": 58,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        8.31665e-9,
+        1.299571e-7,
+        0.000002064561
+      ],
+      "skinN": [
+        0,
+        1952
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "flat-grip-0.95",
+      "mode": "native",
+      "fall": 78,
+      "returned": 412,
+      "owner": "kcc",
+      "native": 372,
+      "land": null,
+      "slipSkin": [
+        0.2517003,
+        2.456313,
+        4.673639
+      ],
+      "slipKcc": [
+        1.070663e-9,
+        7.401221e-8,
+        0.000003490549
+      ],
+      "skinN": [
+        74,
+        1252
+      ],
+      "peakMm": 6.822724,
+      "legMm": 1.325477,
+      "aux": [
+        301.7921,
+        219.7391
+      ],
+      "net": [
+        -432.428,
+        2.317662,
+        -117.7481
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "flat-grip-0.95",
+      "mode": "off",
+      "fall": 66,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.1082639,
+        0.5962218,
+        0.8763503
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        34,
+        78
+      ],
+      "peakMm": 6.822724,
+      "legMm": 0.9310782,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "slope-grip-0.15",
+      "mode": "current",
+      "fall": 86,
+      "returned": 408,
+      "owner": "kcc",
+      "native": 368,
+      "land": null,
+      "slipSkin": [
+        0.7557381,
+        4.639833,
+        4.741246
+      ],
+      "slipKcc": [
+        8.091129e-10,
+        3.132725e-8,
+        0.000004157047
+      ],
+      "skinN": [
+        117,
+        1260
+      ],
+      "peakMm": 4.399608,
+      "legMm": 3.008538,
+      "aux": [
+        318.9362,
+        227.1542
+      ],
+      "net": [
+        -486.7842,
+        13.10419,
+        -114.395
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "slope-grip-0.15",
+      "mode": "native",
+      "fall": 86,
+      "returned": 408,
+      "owner": "kcc",
+      "native": 368,
+      "land": null,
+      "slipSkin": [
+        0.7557381,
+        4.639833,
+        4.741246
+      ],
+      "slipKcc": [
+        8.091129e-10,
+        3.132725e-8,
+        0.000004157047
+      ],
+      "skinN": [
+        117,
+        1260
+      ],
+      "peakMm": 4.399608,
+      "legMm": 3.008538,
+      "aux": [
+        318.9362,
+        227.1542
+      ],
+      "net": [
+        -486.7842,
+        13.10419,
+        -114.395
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "slope-grip-0.15",
+      "mode": "off",
+      "fall": 71,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.9272877,
+        7.22036,
+        9.044293
+      ],
+      "slipKcc": [
+        7.621525e-9,
+        0.000004344511,
+        0.001328597
+      ],
+      "skinN": [
+        36,
+        78
+      ],
+      "peakMm": 3.903053,
+      "legMm": 1.873567,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "slope-grip-0.95",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": 58,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        6.133642e-9,
+        1.397852e-7,
+        0.00000189596
+      ],
+      "skinN": [
+        0,
+        1952
+      ],
+      "peakMm": 0,
+      "legMm": 0.3362346,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "slope-grip-0.95",
+      "mode": "native",
+      "fall": 78,
+      "returned": 415,
+      "owner": "kcc",
+      "native": 375,
+      "land": null,
+      "slipSkin": [
+        0.1640447,
+        1.833328,
+        3.383975
+      ],
+      "slipKcc": [
+        9.556427e-10,
+        3.527112e-8,
+        0.000002992464
+      ],
+      "skinN": [
+        93,
+        1246
+      ],
+      "peakMm": 5.08755,
+      "legMm": 2.646533,
+      "aux": [
+        336.9643,
+        247.7816
+      ],
+      "net": [
+        -440.139,
+        16.38614,
+        -211.2483
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "slope-grip-0.95",
+      "mode": "off",
+      "fall": 68,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.2217723,
+        1.466079,
+        1.798345
+      ],
+      "slipKcc": [
+        7.621525e-9,
+        0.000004344511,
+        0.001328597
+      ],
+      "skinN": [
+        37,
+        78
+      ],
+      "peakMm": 4.351246,
+      "legMm": 1.772619,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "steps-grip-0.15",
+      "mode": "current",
+      "fall": 144,
+      "returned": 476,
+      "owner": "kcc",
+      "native": 379,
+      "land": null,
+      "slipSkin": [
+        0.09538898,
+        2.664901,
+        6.950605
+      ],
+      "slipKcc": [
+        3.252765e-12,
+        0.000001235862,
+        0.001917797
+      ],
+      "skinN": [
+        201,
+        1176
+      ],
+      "peakMm": 7.718284,
+      "legMm": 0,
+      "aux": [
+        329.9879,
+        236.1966
+      ],
+      "net": [
+        -435.6465,
+        -3.76918,
+        -117.2207
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "steps-grip-0.15",
+      "mode": "native",
+      "fall": 144,
+      "returned": 476,
+      "owner": "kcc",
+      "native": 379,
+      "land": null,
+      "slipSkin": [
+        0.09538898,
+        2.664901,
+        6.950605
+      ],
+      "slipKcc": [
+        3.252765e-12,
+        0.000001235862,
+        0.001917797
+      ],
+      "skinN": [
+        201,
+        1176
+      ],
+      "peakMm": 7.718284,
+      "legMm": 0,
+      "aux": [
+        329.9879,
+        236.1966
+      ],
+      "net": [
+        -435.6465,
+        -3.76918,
+        -117.2207
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "steps-grip-0.15",
+      "mode": "off",
+      "fall": 130,
+      "returned": null,
+      "owner": "rapier",
+      "native": 903,
+      "land": null,
+      "slipSkin": [
+        0.08068993,
+        2.657465,
+        5.379635
+      ],
+      "slipKcc": [
+        4.797159e-7,
+        0.002787343,
+        0.006990073
+      ],
+      "skinN": [
+        80,
+        130
+      ],
+      "peakMm": 7.718284,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "steps-grip-0.95",
+      "mode": "current",
+      "fall": 141,
+      "returned": 638,
+      "owner": "kcc",
+      "native": 541,
+      "land": null,
+      "slipSkin": [
+        0.1150219,
+        1.469519,
+        3.105413
+      ],
+      "slipKcc": [
+        1.002706e-10,
+        0.00001868478,
+        0.002499897
+      ],
+      "skinN": [
+        133,
+        837
+      ],
+      "peakMm": 7.718284,
+      "legMm": 0,
+      "aux": [
+        548.3233,
+        417.0386
+      ],
+      "net": [
+        -263.5285,
+        -2.759516,
+        -176.1746
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "steps-grip-0.95",
+      "mode": "native",
+      "fall": 141,
+      "returned": 638,
+      "owner": "kcc",
+      "native": 541,
+      "land": null,
+      "slipSkin": [
+        0.1150219,
+        1.469519,
+        3.105413
+      ],
+      "slipKcc": [
+        1.002706e-10,
+        0.00001868478,
+        0.002499897
+      ],
+      "skinN": [
+        133,
+        837
+      ],
+      "peakMm": 7.718284,
+      "legMm": 0,
+      "aux": [
+        548.3233,
+        417.0386
+      ],
+      "net": [
+        -263.5285,
+        -2.759516,
+        -176.1746
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "steps-grip-0.95",
+      "mode": "off",
+      "fall": 129,
+      "returned": null,
+      "owner": "rapier",
+      "native": 903,
+      "land": null,
+      "slipSkin": [
+        0.04097658,
+        1.302437,
+        2.116565
+      ],
+      "slipKcc": [
+        4.797159e-7,
+        0.002787343,
+        0.006990073
+      ],
+      "skinN": [
+        78,
+        130
+      ],
+      "peakMm": 7.718284,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-20",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        6.558383e-9,
+        1.008505e-7,
+        8.014449e-7
+      ],
+      "skinN": [
+        0,
+        1984
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-20",
+      "mode": "native",
+      "fall": 167,
+      "returned": 497,
+      "owner": "kcc",
+      "native": 457,
+      "land": null,
+      "slipSkin": [
+        0.02480708,
+        2.033677,
+        3.883272
+      ],
+      "slipKcc": [
+        1.03626e-9,
+        7.627603e-8,
+        0.000001096532
+      ],
+      "skinN": [
+        145,
+        1082
+      ],
+      "peakMm": 5.506996,
+      "legMm": 1.430489,
+      "aux": [
+        380.4348,
+        218.6999
+      ],
+      "net": [
+        -508.2571,
+        -5.228217,
+        -137.5934
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-20",
+      "mode": "off",
+      "fall": 83,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.3442893,
+        2.735667,
+        2.843509
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        43,
+        78
+      ],
+      "peakMm": 4.400616,
+      "legMm": 1.890631,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-25",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        6.713173e-9,
+        1.114475e-7,
+        9.714004e-7
+      ],
+      "skinN": [
+        0,
+        1984
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-25",
+      "mode": "native",
+      "fall": 126,
+      "returned": 430,
+      "owner": "kcc",
+      "native": 390,
+      "land": null,
+      "slipSkin": [
+        0.1338573,
+        2.643823,
+        2.957825
+      ],
+      "slipKcc": [
+        1.717754e-9,
+        7.330692e-8,
+        0.000002847681
+      ],
+      "skinN": [
+        107,
+        1216
+      ],
+      "peakMm": 5.338168,
+      "legMm": 1.442682,
+      "aux": [
+        339.0253,
+        214.9397
+      ],
+      "net": [
+        -475.2554,
+        -19.50806,
+        -115.8787
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-25",
+      "mode": "off",
+      "fall": 79,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.4047459,
+        2.169644,
+        2.294356
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        44,
+        78
+      ],
+      "peakMm": 4.356848,
+      "legMm": 1.80322,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-30",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": 55,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        7.983872e-9,
+        1.180324e-7,
+        0.000001096532
+      ],
+      "skinN": [
+        0,
+        1969
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-30",
+      "mode": "native",
+      "fall": 109,
+      "returned": 405,
+      "owner": "kcc",
+      "native": 365,
+      "land": null,
+      "slipSkin": [
+        0.5212963,
+        2.984546,
+        5.030507
+      ],
+      "slipKcc": [
+        7.461419e-11,
+        7.12615e-8,
+        0.000003087567
+      ],
+      "skinN": [
+        75,
+        1266
+      ],
+      "peakMm": 7.103084,
+      "legMm": 1.409527,
+      "aux": [
+        331.0773,
+        220.9257
+      ],
+      "net": [
+        -472.6985,
+        -16.46806,
+        -103.0101
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-30",
+      "mode": "off",
+      "fall": 75,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.3335136,
+        1.135247,
+        1.295388
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        48,
+        78
+      ],
+      "peakMm": 9.761337,
+      "legMm": 1.481844,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-35",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": 56,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        9.270534e-9,
+        1.222682e-7,
+        0.000001809506
+      ],
+      "skinN": [
+        0,
+        1968
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-35",
+      "mode": "native",
+      "fall": 92,
+      "returned": 430,
+      "owner": "kcc",
+      "native": 390,
+      "land": null,
+      "slipSkin": [
+        0.4627034,
+        2.828765,
+        4.999041
+      ],
+      "slipKcc": [
+        5.436445e-10,
+        7.081746e-8,
+        0.000001809506
+      ],
+      "skinN": [
+        76,
+        1216
+      ],
+      "peakMm": 5.366505,
+      "legMm": 1.39473,
+      "aux": [
+        317.7613,
+        222.5198
+      ],
+      "net": [
+        -454.211,
+        -18.32783,
+        -118.5656
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-35",
+      "mode": "off",
+      "fall": 72,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.2213738,
+        1.107772,
+        1.474248
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        41,
+        78
+      ],
+      "peakMm": 12.2322,
+      "legMm": 1.189867,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-40",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": 56,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        9.772679e-9,
+        1.233431e-7,
+        0.000002061914
+      ],
+      "skinN": [
+        0,
+        1968
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-40",
+      "mode": "native",
+      "fall": 84,
+      "returned": 423,
+      "owner": "kcc",
+      "native": 383,
+      "land": null,
+      "slipSkin": [
+        0.3660437,
+        2.597465,
+        3.406077
+      ],
+      "slipKcc": [
+        1.194311e-9,
+        4.285356e-8,
+        0.000003394161
+      ],
+      "skinN": [
+        81,
+        1230
+      ],
+      "peakMm": 5.802113,
+      "legMm": 1.301359,
+      "aux": [
+        304.1272,
+        217.2417
+      ],
+      "net": [
+        -433.3448,
+        -8.117603,
+        -121.7194
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-40",
+      "mode": "off",
+      "fall": 70,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.1466833,
+        1.007783,
+        1.087898
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        38,
+        78
+      ],
+      "peakMm": 8.856416,
+      "legMm": 1.231029,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-45",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": 57,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        8.31641e-9,
+        1.317925e-7,
+        0.000002064561
+      ],
+      "skinN": [
+        0,
+        1953
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-45",
+      "mode": "native",
+      "fall": 80,
+      "returned": 377,
+      "owner": "kcc",
+      "native": 337,
+      "land": null,
+      "slipSkin": [
+        0.3716722,
+        2.123544,
+        2.433401
+      ],
+      "slipKcc": [
+        5.793205e-11,
+        5.594367e-8,
+        0.000001242709
+      ],
+      "skinN": [
+        84,
+        1322
+      ],
+      "peakMm": 6.442349,
+      "legMm": 1.300697,
+      "aux": [
+        283.68,
+        203.4507
+      ],
+      "net": [
+        -432.3575,
+        -11.34518,
+        -105.8104
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-45",
+      "mode": "off",
+      "fall": 68,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.1066574,
+        0.6753313,
+        0.8975697
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        36,
+        78
+      ],
+      "peakMm": 7.530883,
+      "legMm": 1.175598,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-50",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": 58,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        8.33184e-9,
+        1.271682e-7,
+        0.000003265049
+      ],
+      "skinN": [
+        0,
+        1952
+      ],
+      "peakMm": 0,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-50",
+      "mode": "native",
+      "fall": 76,
+      "returned": 375,
+      "owner": "kcc",
+      "native": 335,
+      "land": null,
+      "slipSkin": [
+        0.3326469,
+        2.047116,
+        2.45707
+      ],
+      "slipKcc": [
+        1.07225e-9,
+        6.048085e-8,
+        0.000002198773
+      ],
+      "skinN": [
+        85,
+        1326
+      ],
+      "peakMm": 7.074828,
+      "legMm": 1.359446,
+      "aux": [
+        280.1827,
+        203.5279
+      ],
+      "net": [
+        -430.5788,
+        -18.86325,
+        -104.4697
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "sweep-50",
+      "mode": "off",
+      "fall": 66,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.1004212,
+        0.5361026,
+        0.8884917
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        33,
+        78
+      ],
+      "peakMm": 7.074828,
+      "legMm": 1.351601,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "walk",
+      "mode": "current",
+      "fall": 116,
+      "returned": 539,
+      "owner": "kcc",
+      "native": 499,
+      "land": null,
+      "slipSkin": [
+        0.08559429,
+        3.060555,
+        7.398997
+      ],
+      "slipKcc": [
+        1.658065e-11,
+        9.034191e-7,
+        0.001100836
+      ],
+      "skinN": [
+        258,
+        965
+      ],
+      "peakMm": 11.59802,
+      "legMm": 1.397164,
+      "aux": [
+        366.4768,
+        252.7709
+      ],
+      "net": [
+        392.7743,
+        -29.01243,
+        -21.86559
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "walk",
+      "mode": "native",
+      "fall": 116,
+      "returned": 539,
+      "owner": "kcc",
+      "native": 499,
+      "land": null,
+      "slipSkin": [
+        0.08559429,
+        3.060555,
+        7.398997
+      ],
+      "slipKcc": [
+        1.658065e-11,
+        9.034191e-7,
+        0.001100836
+      ],
+      "skinN": [
+        258,
+        965
+      ],
+      "peakMm": 11.59802,
+      "legMm": 1.397164,
+      "aux": [
+        366.4768,
+        252.7709
+      ],
+      "net": [
+        392.7743,
+        -29.01243,
+        -21.86559
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "walk",
+      "mode": "off",
+      "fall": 126,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.009918927,
+        1.67212,
+        2.315383
+      ],
+      "slipKcc": [
+        0.00001306985,
+        0.00314887,
+        0.01403608
+      ],
+      "skinN": [
+        61,
+        45
+      ],
+      "peakMm": 11.59802,
+      "legMm": 1.126958,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "oblique",
+      "mode": "current",
+      "fall": 88,
+      "returned": 556,
+      "owner": "kcc",
+      "native": 516,
+      "land": null,
+      "slipSkin": [
+        0.1042369,
+        0.8961618,
+        8.058372
+      ],
+      "slipKcc": [
+        3.004912e-10,
+        5.594417e-7,
+        0.0009419011
+      ],
+      "skinN": [
+        147,
+        915
+      ],
+      "peakMm": 5.640212,
+      "legMm": 0,
+      "aux": [
+        473.3655,
+        352.0362
+      ],
+      "net": [
+        -61.61117,
+        -20.46103,
+        317.644
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "oblique",
+      "mode": "native",
+      "fall": 88,
+      "returned": 556,
+      "owner": "kcc",
+      "native": 516,
+      "land": null,
+      "slipSkin": [
+        0.1042369,
+        0.8961618,
+        8.058372
+      ],
+      "slipKcc": [
+        3.004912e-10,
+        5.594417e-7,
+        0.0009419011
+      ],
+      "skinN": [
+        147,
+        915
+      ],
+      "peakMm": 5.640212,
+      "legMm": 0,
+      "aux": [
+        473.3655,
+        352.0362
+      ],
+      "net": [
+        -61.61117,
+        -20.46103,
+        317.644
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "oblique",
+      "mode": "off",
+      "fall": 81,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.02238481,
+        0.0558037,
+        0.0558037
+      ],
+      "slipKcc": [
+        0.000006856943,
+        0.002946431,
+        0.01339195
+      ],
+      "skinN": [
+        14,
+        44
+      ],
+      "peakMm": 5.633777,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "riser",
+      "mode": "current",
+      "fall": 111,
+      "returned": 530,
+      "owner": "kcc",
+      "native": 433,
+      "land": null,
+      "slipSkin": [
+        0.1966313,
+        2.079728,
+        2.383403
+      ],
+      "slipKcc": [
+        7.473323e-11,
+        0.000003609302,
+        0.001992794
+      ],
+      "skinN": [
+        171,
+        1068
+      ],
+      "peakMm": 12.51816,
+      "legMm": 0,
+      "aux": [
+        327.1273,
+        258.0992
+      ],
+      "net": [
+        452.704,
+        -39.05171,
+        -21.50898
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "riser",
+      "mode": "native",
+      "fall": 111,
+      "returned": 530,
+      "owner": "kcc",
+      "native": 433,
+      "land": null,
+      "slipSkin": [
+        0.1966313,
+        2.079728,
+        2.383403
+      ],
+      "slipKcc": [
+        7.473323e-11,
+        0.000003609302,
+        0.001992794
+      ],
+      "skinN": [
+        171,
+        1068
+      ],
+      "peakMm": 12.51816,
+      "legMm": 0,
+      "aux": [
+        327.1273,
+        258.0992
+      ],
+      "net": [
+        452.704,
+        -39.05171,
+        -21.50898
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "riser",
+      "mode": "off",
+      "fall": 113,
+      "returned": null,
+      "owner": "rapier",
+      "native": 903,
+      "land": null,
+      "slipSkin": [
+        0.002128299,
+        14.22128,
+        22.58002
+      ],
+      "slipKcc": [
+        4.797159e-7,
+        0.002787343,
+        0.006990073
+      ],
+      "skinN": [
+        26,
+        130
+      ],
+      "peakMm": 14.61595,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "asymmetric",
+      "mode": "current",
+      "fall": null,
+      "returned": null,
+      "owner": "kcc",
+      "native": 0,
+      "land": 113,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        8.005691e-9,
+        3.092206e-7,
+        0.0008314196
+      ],
+      "skinN": [
+        0,
+        1906
+      ],
+      "peakMm": 0,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "asymmetric",
+      "mode": "native",
+      "fall": 162,
+      "returned": null,
+      "owner": "rapier",
+      "native": 903,
+      "land": null,
+      "slipSkin": [
+        0.3848871,
+        2.131043,
+        2.835205
+      ],
+      "slipKcc": [
+        4.797159e-7,
+        0.002787343,
+        0.006990073
+      ],
+      "skinN": [
+        166,
+        130
+      ],
+      "peakMm": 6.74352,
+      "legMm": 0,
+      "aux": [
+        802.3448,
+        609.4468
+      ],
+      "net": [
+        109.498,
+        63.35063,
+        -16.12135
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "asymmetric",
+      "mode": "off",
+      "fall": 135,
+      "returned": null,
+      "owner": "rapier",
+      "native": 903,
+      "land": null,
+      "slipSkin": [
+        0.02588738,
+        0.9520979,
+        1.860487
+      ],
+      "slipKcc": [
+        4.797159e-7,
+        0.002787343,
+        0.006990073
+      ],
+      "skinN": [
+        76,
+        130
+      ],
+      "peakMm": 16.67156,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 0,
+      "step": null
+    },
+    {
+      "name": "quiet",
+      "mode": "qp",
+      "fall": null,
+      "returned": 59,
+      "owner": "kcc",
+      "native": 19,
+      "land": null,
+      "slipSkin": [
+        0.02573402,
+        0.5583675,
+        2.238324
+      ],
+      "slipKcc": [
+        5.615097e-10,
+        1.773447e-8,
+        9.4079e-7
+      ],
+      "skinN": [
+        26,
+        1958
+      ],
+      "peakMm": 4.7707,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 17,
+      "step": null
+    },
+    {
+      "name": "push-0-18",
+      "mode": "qp",
+      "fall": null,
+      "returned": 63,
+      "owner": "kcc",
+      "native": 23,
+      "land": null,
+      "slipSkin": [
+        0.005902834,
+        0.09291772,
+        0.1032169
+      ],
+      "slipKcc": [
+        1.065922e-9,
+        3.233548e-8,
+        0.000001309039
+      ],
+      "skinN": [
+        42,
+        1950
+      ],
+      "peakMm": 3.119435,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 21,
+      "step": null
+    },
+    {
+      "name": "push-0-37",
+      "mode": "qp",
+      "fall": null,
+      "returned": 96,
+      "owner": "kcc",
+      "native": 56,
+      "land": null,
+      "slipSkin": [
+        0.03017183,
+        3.981516,
+        8.29195
+      ],
+      "slipKcc": [
+        4.977691e-11,
+        1.01304e-8,
+        0.000001124409
+      ],
+      "skinN": [
+        49,
+        1883
+      ],
+      "peakMm": 5.414515,
+      "legMm": 1.436768,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 54,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 1,
+        "held": true,
+        "advance": 0.1573595,
+        "success": false
+      }
+    },
+    {
+      "name": "push-0-48",
+      "mode": "qp",
+      "fall": 71,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.02809415,
+        6.331895,
+        12.11793
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        39,
+        78
+      ],
+      "peakMm": 6.822724,
+      "legMm": 1.279678,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 30,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 0,
+        "held": true,
+        "advance": 0.1875317,
+        "success": false
+      }
+    },
+    {
+      "name": "push-0-95",
+      "mode": "qp",
+      "fall": 62,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        0,
+        78
+      ],
+      "peakMm": 15.20409,
+      "legMm": 1.272787,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 21,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 11,
+        "held": true,
+        "advance": 0.3326997,
+        "success": false
+      }
+    },
+    {
+      "name": "push-90-18",
+      "mode": "qp",
+      "fall": null,
+      "returned": 61,
+      "owner": "kcc",
+      "native": 21,
+      "land": null,
+      "slipSkin": [
+        0.03904009,
+        0.2986479,
+        0.6795433
+      ],
+      "slipKcc": [
+        9.411146e-10,
+        2.737896e-8,
+        0.000001531748
+      ],
+      "skinN": [
+        36,
+        1954
+      ],
+      "peakMm": 3.023811,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 19,
+      "step": null
+    },
+    {
+      "name": "push-90-37",
+      "mode": "qp",
+      "fall": 86,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.412209,
+        0.412209,
+        0.412209
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        1,
+        78
+      ],
+      "peakMm": 6.361976,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 45,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 11,
+        "held": false,
+        "advance": 0.07520232,
+        "success": false
+      }
+    },
+    {
+      "name": "push-90-48",
+      "mode": "qp",
+      "fall": 94,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        0,
+        78
+      ],
+      "peakMm": 6.509271,
+      "legMm": 1.248317,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 53,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 20,
+        "held": false,
+        "advance": 0.4114466,
+        "success": false
+      }
+    },
+    {
+      "name": "push-90-95",
+      "mode": "qp",
+      "fall": 68,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        0,
+        78
+      ],
+      "peakMm": 10.67398,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 27,
+      "step": null
+    },
+    {
+      "name": "push-180-18",
+      "mode": "qp",
+      "fall": 87,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.01430754,
+        3.877637,
+        3.877637
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        8,
+        78
+      ],
+      "peakMm": 27.27695,
+      "legMm": 1.510489,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 46,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 5,
+        "held": true,
+        "advance": 0.2034493,
+        "success": false
+      }
+    },
+    {
+      "name": "push-180-37",
+      "mode": "qp",
+      "fall": null,
+      "returned": 88,
+      "owner": "kcc",
+      "native": 48,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        2.070207e-9,
+        5.594367e-8,
+        0.000001012934
+      ],
+      "skinN": [
+        0,
+        1885
+      ],
+      "peakMm": 6.035253,
+      "legMm": 2.338125,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 46,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 14,
+        "held": true,
+        "advance": 0.2826744,
+        "success": true
+      }
+    },
+    {
+      "name": "push-180-48",
+      "mode": "qp",
+      "fall": 135,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.7441323,
+        1.667642,
+        1.667642
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        7,
+        78
+      ],
+      "peakMm": 6.710335,
+      "legMm": 4.657856,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 94,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 21,
+        "held": true,
+        "advance": 0.3555528,
+        "success": false
+      }
+    },
+    {
+      "name": "push-180-95",
+      "mode": "qp",
+      "fall": 59,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        0,
+        78
+      ],
+      "peakMm": 17.2149,
+      "legMm": 5.456981,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 18,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 17,
+        "held": false,
+        "advance": 0.3734398,
+        "success": false
+      }
+    },
+    {
+      "name": "push--45-18",
+      "mode": "qp",
+      "fall": null,
+      "returned": 61,
+      "owner": "kcc",
+      "native": 21,
+      "land": null,
+      "slipSkin": [
+        0.003085281,
+        0.2528117,
+        2.328569
+      ],
+      "slipKcc": [
+        1.012644e-9,
+        3.070823e-8,
+        0.000001664418
+      ],
+      "skinN": [
+        38,
+        1954
+      ],
+      "peakMm": 3.023811,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 19,
+      "step": null
+    },
+    {
+      "name": "push--45-37",
+      "mode": "qp",
+      "fall": 76,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        3.605209,
+        19.59531,
+        19.59531
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        18,
+        78
+      ],
+      "peakMm": 5.640365,
+      "legMm": 3.410436,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 35,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 5,
+        "held": false,
+        "advance": 0.2409507,
+        "success": false
+      }
+    },
+    {
+      "name": "push--45-48",
+      "mode": "qp",
+      "fall": 68,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.04906373,
+        5.604327,
+        5.604327
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        9,
+        78
+      ],
+      "peakMm": 101.9661,
+      "legMm": 59.32732,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 26,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 3,
+        "held": true,
+        "advance": 0.09859532,
+        "success": false
+      }
+    },
+    {
+      "name": "push--45-95",
+      "mode": "qp",
+      "fall": 52,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        9.042344,
+        26.36161,
+        26.36161
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        13,
+        78
+      ],
+      "peakMm": 9.034019,
+      "legMm": 1.588244,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 11,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 1,
+        "held": true,
+        "advance": 0.1774838,
+        "success": false
+      }
+    },
+    {
+      "name": "flat-grip-0.15",
+      "mode": "qp",
+      "fall": 69,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.03830662,
+        13.42598,
+        18.77595
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        39,
+        78
+      ],
+      "peakMm": 7.73807,
+      "legMm": 1.137954,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 28,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 1,
+        "held": true,
+        "advance": 0.1942634,
+        "success": false
+      }
+    },
+    {
+      "name": "flat-grip-0.95",
+      "mode": "qp",
+      "fall": 71,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.02809415,
+        6.331895,
+        12.11793
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        39,
+        78
+      ],
+      "peakMm": 6.822724,
+      "legMm": 1.279678,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 30,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 0,
+        "held": true,
+        "advance": 0.1875317,
+        "success": false
+      }
+    },
+    {
+      "name": "slope-grip-0.15",
+      "mode": "qp",
+      "fall": 88,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        3.210098,
+        20.01236,
+        20.01236
+      ],
+      "slipKcc": [
+        7.621525e-9,
+        0.000004344511,
+        0.001328597
+      ],
+      "skinN": [
+        9,
+        78
+      ],
+      "peakMm": 9.380355,
+      "legMm": 2.157142,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 48,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 0,
+        "held": true,
+        "advance": 0.3439371,
+        "success": false
+      }
+    },
+    {
+      "name": "slope-grip-0.95",
+      "mode": "qp",
+      "fall": null,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.005936249,
+        0.01196056,
+        0.03778366
+      ],
+      "slipKcc": [
+        7.621525e-9,
+        0.000004344511,
+        0.001328597
+      ],
+      "skinN": [
+        856,
+        78
+      ],
+      "peakMm": 5.290152,
+      "legMm": 1.178326,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 959,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 1,
+        "held": true,
+        "advance": 0.1424865,
+        "success": false
+      }
+    },
+    {
+      "name": "steps-grip-0.15",
+      "mode": "qp",
+      "fall": 185,
+      "returned": null,
+      "owner": "rapier",
+      "native": 903,
+      "land": null,
+      "slipSkin": [
+        0.8475209,
+        20.15105,
+        21.31087
+      ],
+      "slipKcc": [
+        4.797159e-7,
+        0.002787343,
+        0.006990073
+      ],
+      "skinN": [
+        118,
+        130
+      ],
+      "peakMm": 7.718284,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 87,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 0,
+        "held": true,
+        "advance": 0.01149854,
+        "success": false
+      }
+    },
+    {
+      "name": "steps-grip-0.95",
+      "mode": "qp",
+      "fall": 137,
+      "returned": null,
+      "owner": "rapier",
+      "native": 903,
+      "land": null,
+      "slipSkin": [
+        0.01583719,
+        8.496256,
+        9.605572
+      ],
+      "slipKcc": [
+        4.797159e-7,
+        0.002787343,
+        0.006990073
+      ],
+      "skinN": [
+        419,
+        130
+      ],
+      "peakMm": 15.29517,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 39,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 5,
+        "held": false,
+        "advance": 0.1878988,
+        "success": false
+      }
+    },
+    {
+      "name": "sweep-20",
+      "mode": "qp",
+      "fall": null,
+      "returned": 63,
+      "owner": "kcc",
+      "native": 23,
+      "land": null,
+      "slipSkin": [
+        0.003837912,
+        0.06834844,
+        0.1029472
+      ],
+      "slipKcc": [
+        1.171399e-9,
+        3.571036e-8,
+        0.000002101607
+      ],
+      "skinN": [
+        42,
+        1950
+      ],
+      "peakMm": 3.225563,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 21,
+      "step": null
+    },
+    {
+      "name": "sweep-25",
+      "mode": "qp",
+      "fall": 86,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        3.194671,
+        16.07995,
+        16.58041
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        24,
+        78
+      ],
+      "peakMm": 50.75876,
+      "legMm": 3.604838,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 45,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 8,
+        "held": true,
+        "advance": 0.2246115,
+        "success": false
+      }
+    },
+    {
+      "name": "sweep-30",
+      "mode": "qp",
+      "fall": 85,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        3.808177,
+        18.40293,
+        18.66505
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        20,
+        78
+      ],
+      "peakMm": 9.081133,
+      "legMm": 3.649323,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 44,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 7,
+        "held": true,
+        "advance": 0.2559722,
+        "success": false
+      }
+    },
+    {
+      "name": "sweep-35",
+      "mode": "qp",
+      "fall": 89,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        3.560119,
+        19.43727,
+        19.43727
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        17,
+        78
+      ],
+      "peakMm": 76.92366,
+      "legMm": 1.745933,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 48,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 1,
+        "held": false,
+        "advance": 0.1805036,
+        "success": false
+      }
+    },
+    {
+      "name": "sweep-40",
+      "mode": "qp",
+      "fall": 142,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.03329437,
+        4.928366,
+        6.356568
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        26,
+        78
+      ],
+      "peakMm": 72.84602,
+      "legMm": 2.346486,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 101,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 2,
+        "held": false,
+        "advance": 0.1747713,
+        "success": false
+      }
+    },
+    {
+      "name": "sweep-45",
+      "mode": "qp",
+      "fall": 71,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        2.764123,
+        7.365383,
+        7.365383
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        7,
+        78
+      ],
+      "peakMm": 12.12918,
+      "legMm": 1.052974,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 30,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 1,
+        "held": true,
+        "advance": 0.08781968,
+        "success": false
+      }
+    },
+    {
+      "name": "sweep-50",
+      "mode": "qp",
+      "fall": 70,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.02177078,
+        6.607026,
+        16.78384
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        40,
+        78
+      ],
+      "peakMm": 7.074828,
+      "legMm": 1.618129,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 29,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 0,
+        "held": false,
+        "advance": 0.1989887,
+        "success": false
+      }
+    },
+    {
+      "name": "walk",
+      "mode": "qp",
+      "fall": 100,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.009348975,
+        0.05734806,
+        0.0620206
+      ],
+      "slipKcc": [
+        0.00001306985,
+        0.00314887,
+        0.01403608
+      ],
+      "skinN": [
+        29,
+        45
+      ],
+      "peakMm": 11.59802,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 59,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 14,
+        "held": true,
+        "advance": 0.2549425,
+        "success": false
+      }
+    },
+    {
+      "name": "oblique",
+      "mode": "qp",
+      "fall": 82,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.03443921,
+        0.7241805,
+        0.7241805
+      ],
+      "slipKcc": [
+        0.000006856943,
+        0.002946431,
+        0.01339195
+      ],
+      "skinN": [
+        8,
+        44
+      ],
+      "peakMm": 6.316908,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 41,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 4,
+        "held": true,
+        "advance": 0.01918877,
+        "success": false
+      }
+    },
+    {
+      "name": "riser",
+      "mode": "qp",
+      "fall": 113,
+      "returned": null,
+      "owner": "rapier",
+      "native": 903,
+      "land": null,
+      "slipSkin": [
+        0.1297543,
+        0.2324303,
+        0.2324303
+      ],
+      "slipKcc": [
+        4.797159e-7,
+        0.002787343,
+        0.006990073
+      ],
+      "skinN": [
+        5,
+        130
+      ],
+      "peakMm": 4.417509,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 15,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 1,
+        "held": true,
+        "advance": 0.003233982,
+        "success": false
+      }
+    },
+    {
+      "name": "asymmetric",
+      "mode": "qp",
+      "fall": 147,
+      "returned": null,
+      "owner": "rapier",
+      "native": 903,
+      "land": null,
+      "slipSkin": [
+        0.3828415,
+        19.56528,
+        28.14022
+      ],
+      "slipKcc": [
+        4.797159e-7,
+        0.002787343,
+        0.006990073
+      ],
+      "skinN": [
+        67,
+        130
+      ],
+      "peakMm": 6.12713,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 49,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 1,
+        "held": true,
+        "advance": 0.1910087,
+        "success": false
+      }
+    },
+    {
+      "name": "quiet",
+      "mode": "lift",
+      "fall": null,
+      "returned": 59,
+      "owner": "kcc",
+      "native": 19,
+      "land": null,
+      "slipSkin": [
+        0.02573402,
+        0.5583675,
+        2.238324
+      ],
+      "slipKcc": [
+        5.615097e-10,
+        1.773447e-8,
+        9.4079e-7
+      ],
+      "skinN": [
+        26,
+        1958
+      ],
+      "peakMm": 4.7707,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 17,
+      "step": null
+    },
+    {
+      "name": "push-0-18",
+      "mode": "lift",
+      "fall": null,
+      "returned": 63,
+      "owner": "kcc",
+      "native": 23,
+      "land": null,
+      "slipSkin": [
+        0.005902834,
+        0.09291772,
+        0.1032169
+      ],
+      "slipKcc": [
+        1.065922e-9,
+        3.233548e-8,
+        0.000001309039
+      ],
+      "skinN": [
+        42,
+        1950
+      ],
+      "peakMm": 3.119435,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 21,
+      "step": null
+    },
+    {
+      "name": "push-0-37",
+      "mode": "lift",
+      "fall": 79,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        4.316397,
+        8.069111,
+        8.069111
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        9,
+        78
+      ],
+      "peakMm": 8.496337,
+      "legMm": 3.112085,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 38,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 5,
+        "held": false,
+        "advance": 0.292971,
+        "success": false
+      }
+    },
+    {
+      "name": "push-0-48",
+      "mode": "lift",
+      "fall": 71,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.04541669,
+        3.332273,
+        4.569597
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        37,
+        78
+      ],
+      "peakMm": 6.838887,
+      "legMm": 1.136335,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 30,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 6,
+        "held": true,
+        "advance": 0.1827937,
+        "success": false
+      }
+    },
+    {
+      "name": "push-0-95",
+      "mode": "lift",
+      "fall": 61,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        0,
+        78
+      ],
+      "peakMm": 24.95786,
+      "legMm": 1.270618,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 20,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 10,
+        "held": true,
+        "advance": 0.3059566,
+        "success": false
+      }
+    },
+    {
+      "name": "push-90-18",
+      "mode": "lift",
+      "fall": null,
+      "returned": 61,
+      "owner": "kcc",
+      "native": 21,
+      "land": null,
+      "slipSkin": [
+        0.03904009,
+        0.2986479,
+        0.6795433
+      ],
+      "slipKcc": [
+        9.411146e-10,
+        2.737896e-8,
+        0.000001531748
+      ],
+      "skinN": [
+        36,
+        1954
+      ],
+      "peakMm": 3.023811,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 19,
+      "step": null
+    },
+    {
+      "name": "push-90-37",
+      "mode": "lift",
+      "fall": 85,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.412209,
+        0.412209,
+        0.412209
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        1,
+        78
+      ],
+      "peakMm": 6.361976,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 44,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 16,
+        "held": false,
+        "advance": 0.1330562,
+        "success": false
+      }
+    },
+    {
+      "name": "push-90-48",
+      "mode": "lift",
+      "fall": 94,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        0,
+        78
+      ],
+      "peakMm": 6.509271,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 53,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 19,
+        "held": false,
+        "advance": 0.4117861,
+        "success": false
+      }
+    },
+    {
+      "name": "push-90-95",
+      "mode": "lift",
+      "fall": 68,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        0,
+        78
+      ],
+      "peakMm": 10.67398,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 27,
+      "step": null
+    },
+    {
+      "name": "push-180-18",
+      "mode": "lift",
+      "fall": 87,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.005661707,
+        3.847284,
+        3.847284
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        4,
+        78
+      ],
+      "peakMm": 6.140978,
+      "legMm": 1.400549,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 46,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 9,
+        "held": true,
+        "advance": 0.2034131,
+        "success": false
+      }
+    },
+    {
+      "name": "push-180-37",
+      "mode": "lift",
+      "fall": null,
+      "returned": 88,
+      "owner": "kcc",
+      "native": 48,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        4.227209e-9,
+        7.21192e-8,
+        0.000001224215
+      ],
+      "skinN": [
+        0,
+        1885
+      ],
+      "peakMm": 6.216574,
+      "legMm": 2.29524,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 46,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 13,
+        "held": true,
+        "advance": 0.2750478,
+        "success": true
+      }
+    },
+    {
+      "name": "push-180-48",
+      "mode": "lift",
+      "fall": 137,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        1.897331,
+        2.994518,
+        2.994518
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        15,
+        78
+      ],
+      "peakMm": 11.54883,
+      "legMm": 4.734436,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 96,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 21,
+        "held": true,
+        "advance": 0.354014,
+        "success": false
+      }
+    },
+    {
+      "name": "push-180-95",
+      "mode": "lift",
+      "fall": 59,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        null,
+        null,
+        null
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        0,
+        78
+      ],
+      "peakMm": 7.268131,
+      "legMm": 5.57221,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 18,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 17,
+        "held": false,
+        "advance": 0.3753322,
+        "success": false
+      }
+    },
+    {
+      "name": "push--45-18",
+      "mode": "lift",
+      "fall": null,
+      "returned": 61,
+      "owner": "kcc",
+      "native": 21,
+      "land": null,
+      "slipSkin": [
+        0.003085281,
+        0.2528117,
+        2.328569
+      ],
+      "slipKcc": [
+        1.012644e-9,
+        3.070823e-8,
+        0.000001664418
+      ],
+      "skinN": [
+        38,
+        1954
+      ],
+      "peakMm": 3.023811,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 19,
+      "step": null
+    },
+    {
+      "name": "push--45-37",
+      "mode": "lift",
+      "fall": 75,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.05102789,
+        5.96452,
+        5.96452
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        6,
+        78
+      ],
+      "peakMm": 5.837068,
+      "legMm": 1.43112,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 34,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 4,
+        "held": true,
+        "advance": 0.117044,
+        "success": false
+      }
+    },
+    {
+      "name": "push--45-48",
+      "mode": "lift",
+      "fall": 72,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.04446271,
+        5.758414,
+        5.758414
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        8,
+        78
+      ],
+      "peakMm": 24.24198,
+      "legMm": 0.7957761,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 31,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 5,
+        "held": true,
+        "advance": 0.1611878,
+        "success": false
+      }
+    },
+    {
+      "name": "push--45-95",
+      "mode": "lift",
+      "fall": 61,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.07906176,
+        9.063742,
+        9.063742
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        4,
+        78
+      ],
+      "peakMm": 9.034019,
+      "legMm": 3.263193,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 20,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 7,
+        "held": true,
+        "advance": 0.2218921,
+        "success": false
+      }
+    },
+    {
+      "name": "flat-grip-0.15",
+      "mode": "lift",
+      "fall": 62,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.04119839,
+        4.235857,
+        4.235857
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        16,
+        78
+      ],
+      "peakMm": 12.29358,
+      "legMm": 3.018105,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 21,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 6,
+        "held": true,
+        "advance": 0.1338302,
+        "success": false
+      }
+    },
+    {
+      "name": "flat-grip-0.95",
+      "mode": "lift",
+      "fall": 71,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.04541669,
+        3.332273,
+        4.569597
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        37,
+        78
+      ],
+      "peakMm": 6.838887,
+      "legMm": 1.136335,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 30,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 6,
+        "held": true,
+        "advance": 0.1827937,
+        "success": false
+      }
+    },
+    {
+      "name": "slope-grip-0.15",
+      "mode": "lift",
+      "fall": 76,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.0724914,
+        3.212628,
+        3.212628
+      ],
+      "slipKcc": [
+        7.621525e-9,
+        0.000004344511,
+        0.001328597
+      ],
+      "skinN": [
+        4,
+        78
+      ],
+      "peakMm": 5.618268,
+      "legMm": 1.788075,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 36,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 0,
+        "held": true,
+        "advance": 0.1047658,
+        "success": false
+      }
+    },
+    {
+      "name": "slope-grip-0.95",
+      "mode": "lift",
+      "fall": null,
+      "returned": 110,
+      "owner": "kcc",
+      "native": 70,
+      "land": null,
+      "slipSkin": [
+        0.03769544,
+        3.466055,
+        3.466055
+      ],
+      "slipKcc": [
+        1.061254e-9,
+        2.720802e-8,
+        0.000001828791
+      ],
+      "skinN": [
+        5,
+        1841
+      ],
+      "peakMm": 5.357399,
+      "legMm": 5.940221,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 69,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 1,
+        "held": true,
+        "advance": 0.2207025,
+        "success": false
+      }
+    },
+    {
+      "name": "steps-grip-0.15",
+      "mode": "lift",
+      "fall": 135,
+      "returned": null,
+      "owner": "rapier",
+      "native": 903,
+      "land": null,
+      "slipSkin": [
+        0.01556712,
+        7.885726,
+        8.308958
+      ],
+      "slipKcc": [
+        4.797159e-7,
+        0.002787343,
+        0.006990073
+      ],
+      "skinN": [
+        26,
+        130
+      ],
+      "peakMm": 7.718284,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 37,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 8,
+        "held": false,
+        "advance": 0.1980559,
+        "success": false
+      }
+    },
+    {
+      "name": "steps-grip-0.95",
+      "mode": "lift",
+      "fall": 136,
+      "returned": null,
+      "owner": "rapier",
+      "native": 903,
+      "land": null,
+      "slipSkin": [
+        0.01294393,
+        1.15027,
+        6.07561
+      ],
+      "slipKcc": [
+        4.797159e-7,
+        0.002787343,
+        0.006990073
+      ],
+      "skinN": [
+        27,
+        130
+      ],
+      "peakMm": 7.718284,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 38,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 10,
+        "held": false,
+        "advance": 0.201433,
+        "success": false
+      }
+    },
+    {
+      "name": "sweep-20",
+      "mode": "lift",
+      "fall": null,
+      "returned": 63,
+      "owner": "kcc",
+      "native": 23,
+      "land": null,
+      "slipSkin": [
+        0.003837912,
+        0.06834844,
+        0.1029472
+      ],
+      "slipKcc": [
+        1.171399e-9,
+        3.571036e-8,
+        0.000002101607
+      ],
+      "skinN": [
+        42,
+        1950
+      ],
+      "peakMm": 3.225563,
+      "legMm": 0.7687898,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 21,
+      "step": null
+    },
+    {
+      "name": "sweep-25",
+      "mode": "lift",
+      "fall": 86,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        1.004861,
+        9.381563,
+        9.381563
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        15,
+        78
+      ],
+      "peakMm": 15.56236,
+      "legMm": 4.189003,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 45,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 7,
+        "held": true,
+        "advance": 0.2206454,
+        "success": false
+      }
+    },
+    {
+      "name": "sweep-30",
+      "mode": "lift",
+      "fall": 87,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        2.504863,
+        8.993563,
+        8.993563
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        10,
+        78
+      ],
+      "peakMm": 5.87897,
+      "legMm": 3.930986,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 46,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 5,
+        "held": true,
+        "advance": 0.2557188,
+        "success": false
+      }
+    },
+    {
+      "name": "sweep-35",
+      "mode": "lift",
+      "fall": 84,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.09314261,
+        4.237885,
+        4.237885
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        8,
+        78
+      ],
+      "peakMm": 5.328787,
+      "legMm": 1.109891,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 43,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 5,
+        "held": true,
+        "advance": 0.1452295,
+        "success": false
+      }
+    },
+    {
+      "name": "sweep-40",
+      "mode": "lift",
+      "fall": 85,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        4.437625,
+        8.026583,
+        8.026583
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        7,
+        78
+      ],
+      "peakMm": 12.47308,
+      "legMm": 3.100361,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 44,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 6,
+        "held": true,
+        "advance": 0.3091427,
+        "success": false
+      }
+    },
+    {
+      "name": "sweep-45",
+      "mode": "lift",
+      "fall": 73,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.03362925,
+        4.777631,
+        4.777631
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        4,
+        78
+      ],
+      "peakMm": 8.117125,
+      "legMm": 1.124653,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 32,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 5,
+        "held": true,
+        "advance": 0.1555083,
+        "success": false
+      }
+    },
+    {
+      "name": "sweep-50",
+      "mode": "lift",
+      "fall": 62,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.04840796,
+        3.213093,
+        3.213093
+      ],
+      "slipKcc": [
+        4.238356e-8,
+        0.000008581455,
+        0.001413734
+      ],
+      "skinN": [
+        15,
+        78
+      ],
+      "peakMm": 7.074828,
+      "legMm": 2.076895,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 21,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 7,
+        "held": true,
+        "advance": 0.152629,
+        "success": false
+      }
+    },
+    {
+      "name": "walk",
+      "mode": "lift",
+      "fall": 96,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.01089724,
+        0.06428957,
+        0.09285232
+      ],
+      "slipKcc": [
+        0.00001306985,
+        0.00314887,
+        0.01403608
+      ],
+      "skinN": [
+        29,
+        45
+      ],
+      "peakMm": 11.59802,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 55,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 16,
+        "held": true,
+        "advance": 0.270237,
+        "success": false
+      }
+    },
+    {
+      "name": "oblique",
+      "mode": "lift",
+      "fall": 75,
+      "returned": null,
+      "owner": "rapier",
+      "native": 960,
+      "land": null,
+      "slipSkin": [
+        0.02194602,
+        0.1234305,
+        0.1234305
+      ],
+      "slipKcc": [
+        0.000006856943,
+        0.002946431,
+        0.01339195
+      ],
+      "skinN": [
+        12,
+        44
+      ],
+      "peakMm": 5.574978,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 35,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 11,
+        "held": true,
+        "advance": 0.164351,
+        "success": false
+      }
+    },
+    {
+      "name": "riser",
+      "mode": "lift",
+      "fall": 113,
+      "returned": null,
+      "owner": "rapier",
+      "native": 903,
+      "land": null,
+      "slipSkin": [
+        0.1002608,
+        19.53989,
+        19.53989
+      ],
+      "slipKcc": [
+        4.797159e-7,
+        0.002787343,
+        0.006990073
+      ],
+      "skinN": [
+        12,
+        130
+      ],
+      "peakMm": 10.69874,
+      "legMm": 0,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 15,
+      "step": {
+        "swing": "foot_l",
+        "peakClear": 1,
+        "held": true,
+        "advance": 0.002116356,
+        "success": false
+      }
+    },
+    {
+      "name": "asymmetric",
+      "mode": "lift",
+      "fall": 165,
+      "returned": null,
+      "owner": "rapier",
+      "native": 903,
+      "land": null,
+      "slipSkin": [
+        0.01048099,
+        0.2005275,
+        1.481105
+      ],
+      "slipKcc": [
+        4.797159e-7,
+        0.002787343,
+        0.006990073
+      ],
+      "skinN": [
+        572,
+        130
+      ],
+      "peakMm": 6.11328,
+      "legMm": 1.00804,
+      "aux": [
+        0,
+        0
+      ],
+      "net": [
+        0,
+        0,
+        0
+      ],
+      "qp": 67,
+      "step": {
+        "swing": "foot_r",
+        "peakClear": 9,
+        "held": true,
+        "advance": 0.1848602,
+        "success": false
+      }
+    }
+  ],
+  "game": [
+    {
+      "test": "drySame",
+      "mode": "current",
+      "seed": 234891,
+      "entered": 12,
+      "fall": 29,
+      "rise": 171,
+      "back": 357,
+      "resumed": true,
+      "aux": [
+        317.1439,
+        247.7271
+      ],
+      "qp": 0,
+      "prefix": 345,
+      "peakPenMm": 6.344036,
+      "peakGapMm": 1.447923,
+      "tangentialMps": 0.05112051
+    },
+    {
+      "test": "drySame",
+      "mode": "riseOff",
+      "seed": 234891,
+      "entered": 12,
+      "fall": 29,
+      "rise": 171,
+      "back": null,
+      "resumed": false,
+      "aux": [
+        14.36635,
+        0
+      ],
+      "qp": 0,
+      "prefix": 159,
+      "peakPenMm": 6.344036,
+      "peakGapMm": 1.447923,
+      "tangentialMps": 0.0292855
+    },
+    {
+      "test": "drySame",
+      "mode": "off",
+      "seed": 234891,
+      "entered": 12,
+      "fall": 26,
+      "rise": 165,
+      "back": null,
+      "resumed": false,
+      "aux": [
+        0,
+        0
+      ],
+      "qp": 0,
+      "prefix": 2,
+      "peakPenMm": 6.285273,
+      "peakGapMm": 0.8654127,
+      "tangentialMps": 0.02772897
+    },
+    {
+      "test": "drySame",
+      "mode": "qp",
+      "seed": 234891,
+      "entered": 12,
+      "fall": 24,
+      "rise": 186,
+      "back": null,
+      "resumed": false,
+      "aux": [
+        0,
+        0
+      ],
+      "qp": 11,
+      "prefix": 2,
+      "peakPenMm": 38.45733,
+      "peakGapMm": 0.9193388,
+      "tangentialMps": 0.07446176
+    },
+    {
+      "test": "drySame",
+      "mode": "lift",
+      "seed": 234891,
+      "entered": 12,
+      "fall": 24,
+      "rise": 178,
+      "back": null,
+      "resumed": false,
+      "aux": [
+        0,
+        0
+      ],
+      "qp": 11,
+      "prefix": 2,
+      "peakPenMm": 23.77072,
+      "peakGapMm": 0.4278311,
+      "tangentialMps": 0.02521074
+    },
+    {
+      "test": "drySeed",
+      "mode": "current",
+      "seed": 234898,
+      "entered": 9,
+      "fall": 26,
+      "rise": 169,
+      "back": 461,
+      "resumed": true,
+      "aux": [
+        482.7935,
+        382.524
+      ],
+      "qp": 0,
+      "prefix": 452,
+      "peakPenMm": 6.637373,
+      "peakGapMm": 0.5668724,
+      "tangentialMps": 0.1155407
+    },
+    {
+      "test": "drySeed",
+      "mode": "riseOff",
+      "seed": 234898,
+      "entered": 9,
+      "fall": 26,
+      "rise": 169,
+      "back": null,
+      "resumed": false,
+      "aux": [
+        15.26424,
+        0
+      ],
+      "qp": 0,
+      "prefix": 160,
+      "peakPenMm": 3.301197,
+      "peakGapMm": 0.7035252,
+      "tangentialMps": 0.04417788
+    },
+    {
+      "test": "drySeed",
+      "mode": "off",
+      "seed": 234898,
+      "entered": 9,
+      "fall": 19,
+      "rise": 212,
+      "back": null,
+      "resumed": false,
+      "aux": [
+        0,
+        0
+      ],
+      "qp": 0,
+      "prefix": 1,
+      "peakPenMm": 2.841399,
+      "peakGapMm": 0.2854847,
+      "tangentialMps": 0.1859953
+    },
+    {
+      "test": "drySeed",
+      "mode": "qp",
+      "seed": 234898,
+      "entered": 9,
+      "fall": 23,
+      "rise": 140,
+      "back": null,
+      "resumed": false,
+      "aux": [
+        0,
+        0
+      ],
+      "qp": 14,
+      "prefix": 1,
+      "peakPenMm": 4.313476,
+      "peakGapMm": 0.9417619,
+      "tangentialMps": 0.0666129
+    },
+    {
+      "test": "drySeed",
+      "mode": "lift",
+      "seed": 234898,
+      "entered": 9,
+      "fall": 25,
+      "rise": 140,
+      "back": null,
+      "resumed": false,
+      "aux": [
+        0,
+        0
+      ],
+      "qp": 16,
+      "prefix": 1,
+      "peakPenMm": 4.638384,
+      "peakGapMm": 0.3815734,
+      "tangentialMps": 0.0861263
+    }
+  ],
+  "examples": {
+    "stairs": {
+      "calf_l": {
+        "normalN": 0,
+        "verticalN": 0,
+        "height": null,
+        "tangentSpeed": null
+      },
+      "foot_l": {
+        "normalN": 639.5091,
+        "verticalN": 639.4449,
+        "height": 0.196512,
+        "tangentSpeed": 0.007334248
+      },
+      "lowerarm_l": {
+        "normalN": 0,
+        "verticalN": 0,
+        "height": null,
+        "tangentSpeed": null
+      },
+      "hand_l": {
+        "normalN": 0,
+        "verticalN": 0,
+        "height": null,
+        "tangentSpeed": null
+      },
+      "calf_r": {
+        "normalN": 0,
+        "verticalN": 0,
+        "height": null,
+        "tangentSpeed": null
+      },
+      "foot_r": {
+        "normalN": 137.7778,
+        "verticalN": 137.7778,
+        "height": 0.09891844,
+        "tangentSpeed": 0.126897
+      },
+      "lowerarm_r": {
+        "normalN": 0,
+        "verticalN": 0,
+        "height": null,
+        "tangentSpeed": null
+      },
+      "hand_r": {
+        "normalN": 0,
+        "verticalN": 0,
+        "height": null,
+        "tangentSpeed": null
+      }
+    },
+    "step": [
+      [
+        40,
+        -0.1386454,
+        0.04332073,
+        -0.0580295,
+        0,
+        0,
+        null
+      ],
+      [
+        41,
+        -0.1385927,
+        0.04434373,
+        -0.0584526,
+        199.0226,
+        225.2047,
+        -0.09742735
+      ],
+      [
+        42,
+        -0.1392095,
+        0.04543335,
+        -0.05730419,
+        747.1801,
+        90.50634,
+        -0.09922379
+      ],
+      [
+        43,
+        -0.140672,
+        0.04638908,
+        -0.05328888,
+        777.5854,
+        24.67702,
+        -0.09352432
+      ],
+      [
+        44,
+        -0.1405868,
+        0.04692937,
+        -0.0492451,
+        810.2644,
+        20.53782,
+        -0.09098357
+      ],
+      [
+        45,
+        -0.1414148,
+        0.04831276,
+        -0.04124957,
+        802.8224,
+        1.229636,
+        -0.08763625
+      ],
+      [
+        46,
+        -0.142458,
+        0.05076991,
+        -0.02762625,
+        792.8439,
+        0,
+        -0.08248453
+      ],
+      [
+        47,
+        -0.1430845,
+        0.0526465,
+        -0.009876396,
+        670.5164,
+        19.88466,
+        -0.07571347
+      ],
+      [
+        48,
+        -0.1429855,
+        0.0532865,
+        0.008958669,
+        676.8774,
+        29.05251,
+        -0.0679311
+      ],
+      [
+        49,
+        -0.1424436,
+        0.05288832,
+        0.02856276,
+        674.4173,
+        28.35269,
+        -0.05848459
+      ],
+      [
+        50,
+        -0.141258,
+        0.05162656,
+        0.04837482,
+        683.5642,
+        31.17793,
+        -0.04736929
+      ],
+      [
+        51,
+        -0.1397537,
+        0.04970364,
+        0.06778738,
+        688.1333,
+        39.06344,
+        -0.0344408
+      ],
+      [
+        52,
+        -0.1380891,
+        0.04738627,
+        0.08494851,
+        702.0337,
+        31.72911,
+        -0.0203999
+      ],
+      [
+        53,
+        -0.1362725,
+        0.04478895,
+        0.1000279,
+        706.7646,
+        67.48623,
+        -0.004484426
+      ],
+      [
+        54,
+        -0.1360802,
+        0.04420507,
+        0.1024759,
+        115.826,
+        466.4482,
+        0.01393952
+      ],
+      [
+        55,
+        -0.1360526,
+        0.04384678,
+        0.1028008,
+        30.67262,
+        744.8256,
+        0.009523226
+      ],
+      [
+        56,
+        -0.1359609,
+        0.04323379,
+        0.1027261,
+        29.75247,
+        774.7788,
+        0.01137953
+      ],
+      [
+        57,
+        -0.1358919,
+        0.04317239,
+        0.1028439,
+        97.99555,
+        693,
+        0.0100202
+      ],
+      [
+        58,
+        -0.1358704,
+        0.04307875,
+        0.1028526,
+        8.675272,
+        863.3231,
+        0.01378656
+      ]
+    ],
+    "protection": {
+      "qp": {
+        "joules": 42406.49,
+        "anchorMm": 713.024,
+        "penetrationMm": 101.9661,
+        "solves": 26
+      },
+      "defer": {
+        "joules": 278.4071,
+        "anchorMm": 0.4101643,
+        "penetrationMm": 7.836165,
+        "solves": 1
+      }
+    },
+    "lift": [
+      [
+        40,
+        0.1398648,
+        0.04576407,
+        0.05829064,
+        0,
+        0,
+        null,
+        null
+      ],
+      [
+        41,
+        0.1404692,
+        0.04632394,
+        0.05776328,
+        329.7339,
+        493.1578,
+        -0.1089764,
+        0.004163348
+      ],
+      [
+        42,
+        0.1419767,
+        0.04876816,
+        0.05416521,
+        19.26678,
+        681.4384,
+        -0.1071979,
+        0.006458672
+      ],
+      [
+        43,
+        0.1406435,
+        0.0527495,
+        0.04574504,
+        0,
+        719.8543,
+        -0.1299233,
+        null
+      ],
+      [
+        44,
+        0.1400848,
+        0.05804542,
+        0.03155529,
+        0,
+        763.3982,
+        -0.1318458,
+        null
+      ],
+      [
+        45,
+        0.1385427,
+        0.06392737,
+        0.01152341,
+        0,
+        818.0537,
+        -0.1336383,
+        null
+      ],
+      [
+        46,
+        0.1356412,
+        0.07147405,
+        -0.01297056,
+        0,
+        1111.472,
+        -0.1286781,
+        null
+      ],
+      [
+        47,
+        0.1305267,
+        0.0806092,
+        -0.04030854,
+        0,
+        1066.233,
+        -0.1269032,
+        null
+      ],
+      [
+        48,
+        0.1254278,
+        0.0909491,
+        -0.07031569,
+        0,
+        985.1862,
+        -0.124383,
+        null
+      ],
+      [
+        49,
+        0.118742,
+        0.1022481,
+        -0.1004141,
+        0,
+        884.526,
+        -0.1236132,
+        null
+      ],
+      [
+        50,
+        0.1130537,
+        0.1131625,
+        -0.128273,
+        0,
+        787.8254,
+        -0.1259209,
+        null
+      ],
+      [
+        51,
+        0.1076533,
+        0.1225795,
+        -0.1528089,
+        0,
+        700.5224,
+        -0.128187,
+        null
+      ],
+      [
+        52,
+        0.1031595,
+        0.1296581,
+        -0.1739026,
+        0,
+        690.3585,
+        -0.1296998,
+        null
+      ],
+      [
+        53,
+        0.09906888,
+        0.1340287,
+        -0.1915989,
+        0,
+        648.797,
+        -0.1323658,
+        null
+      ],
+      [
+        54,
+        0.09469605,
+        0.1366652,
+        -0.2046474,
+        0,
+        487.0804,
+        -0.1387662,
+        null
+      ],
+      [
+        55,
+        0.09277269,
+        0.1364579,
+        -0.2145827,
+        0,
+        416.9282,
+        -0.1466641,
+        null
+      ],
+      [
+        56,
+        0.09267053,
+        0.1369538,
+        -0.2164271,
+        85.3523,
+        520.2136,
+        0.02809372,
+        0.02377693
+      ],
+      [
+        57,
+        0.09337231,
+        0.1369537,
+        -0.2155038,
+        569.016,
+        174.8287,
+        0.02388107,
+        0.02342915
+      ],
+      [
+        58,
+        0.09386413,
+        0.1372925,
+        -0.21488,
+        476.2403,
+        52.09912,
+        0.02895907,
+        0.02353873
+      ],
+      [
+        59,
+        0.09453607,
+        0.1375112,
+        -0.2143477,
+        540.6103,
+        0.9963292,
+        0.03313046,
+        0.02353894
+      ],
+      [
+        60,
+        0.09493916,
+        0.1376022,
+        -0.2152241,
+        238.76,
+        217.775,
+        0.04136954,
+        0.02405288
+      ],
+      [
+        61,
+        0.09527636,
+        0.1371596,
+        -0.2156194,
+        546.1002,
+        231.7451,
+        0.03779218,
+        0.02374845
+      ],
+      [
+        62,
+        0.09563214,
+        0.1371113,
+        -0.2154132,
+        579.6779,
+        113.1248,
+        0.03770511,
+        0.02364878
+      ],
+      [
+        63,
+        0.09573115,
+        0.1370912,
+        -0.2154827,
+        536.6952,
+        79.96686,
+        0.04153082,
+        0.0236836
+      ],
+      [
+        64,
+        0.09586167,
+        0.1370402,
+        -0.2155689,
+        554.9306,
+        126.5125,
+        0.0421126,
+        0.02367845
+      ],
+      [
+        65,
+        0.09595881,
+        0.1370478,
+        -0.2155576,
+        544.7872,
+        128.4416,
+        0.04371439,
+        0.02370379
+      ],
+      [
+        66,
+        0.09599023,
+        0.1370553,
+        -0.215594,
+        529.5594,
+        141.5555,
+        0.04547057,
+        0.02374306
+      ],
+      [
+        67,
+        0.09599512,
+        0.1370552,
+        -0.2156562,
+        516.6761,
+        172.6624,
+        0.04658706,
+        0.02378191
+      ],
+      [
+        68,
+        0.09599426,
+        0.1370746,
+        -0.2156889,
+        502.603,
+        194.9666,
+        0.04745385,
+        0.02382466
+      ],
+      [
+        69,
+        0.09599523,
+        0.1371159,
+        -0.215677,
+        490.4888,
+        212.2644,
+        0.04821064,
+        0.02386769
+      ],
+      [
+        70,
+        0.09599064,
+        0.1371736,
+        -0.2156316,
+        479.1254,
+        225.632,
+        0.04894618,
+        0.02391138
+      ],
+      [
+        71,
+        0.09597585,
+        0.1372354,
+        -0.2155688,
+        468.375,
+        237.8223,
+        0.04965921,
+        0.02395091
+      ],
+      [
+        72,
+        0.09595415,
+        0.1372995,
+        -0.2154972,
+        458.4209,
+        249.7952,
+        0.05032001,
+        0.02398831
+      ],
+      [
+        73,
+        0.09593031,
+        0.1373655,
+        -0.2154173,
+        449.259,
+        260.9628,
+        0.05092497,
+        0.0240231
+      ],
+      [
+        74,
+        0.09590624,
+        0.1374328,
+        -0.2153305,
+        440.7734,
+        270.8483,
+        0.05148942,
+        0.02405604
+      ],
+      [
+        75,
+        0.09588148,
+        0.1374993,
+        -0.215241,
+        432.9513,
+        279.6288,
+        0.05202588,
+        0.02408667
+      ],
+      [
+        76,
+        0.09585554,
+        0.1375629,
+        -0.2151538,
+        425.6664,
+        287.5499,
+        0.05253521,
+        0.02411501
+      ],
+      [
+        77,
+        0.09582858,
+        0.1376218,
+        -0.2150722,
+        418.8802,
+        294.8741,
+        0.05301647,
+        0.02414066
+      ],
+      [
+        78,
+        0.09580108,
+        0.1376753,
+        -0.214998,
+        412.6409,
+        301.6144,
+        0.05346645,
+        0.02416392
+      ],
+      [
+        79,
+        0.09577315,
+        0.1377229,
+        -0.2149322,
+        406.8437,
+        307.7839,
+        0.05388459,
+        0.02418404
+      ],
+      [
+        80,
+        0.09574386,
+        0.1377684,
+        -0.2148678,
+        401.3336,
+        318.1073,
+        0.05421502,
+        0.02420152
+      ],
+      [
+        81,
+        0.0957056,
+        0.1378041,
+        -0.2148027,
+        400.5371,
+        315.0926,
+        0.05478401,
+        0.02420857
+      ],
+      [
+        82,
+        0.0956651,
+        0.1378285,
+        -0.2147655,
+        396.3635,
+        318.1414,
+        0.05465288,
+        0.02421442
+      ],
+      [
+        83,
+        0.09563071,
+        0.1378468,
+        -0.2147433,
+        391.7672,
+        323.4086,
+        0.05418392,
+        0.02421882
+      ],
+      [
+        84,
+        0.09559477,
+        0.1378577,
+        -0.2147389,
+        386.5251,
+        327.6261,
+        0.0537468,
+        0.02422301
+      ],
+      [
+        85,
+        0.09555263,
+        0.1378575,
+        -0.214756,
+        381.4134,
+        332.4492,
+        0.05337186,
+        0.0242245
+      ],
+      [
+        86,
+        0.09550691,
+        0.1378478,
+        -0.2147911,
+        376.4081,
+        337.2448,
+        0.05306676,
+        0.02422321
+      ],
+      [
+        87,
+        0.0954599,
+        0.1378309,
+        -0.2148389,
+        371.663,
+        341.3916,
+        0.05281395,
+        0.02421849
+      ]
+    ],
+    "game": {
+      "calf_l": {
+        "normalN": 0,
+        "verticalN": 0,
+        "height": null,
+        "tangentSpeed": null
+      },
+      "foot_l": {
+        "normalN": 24.35915,
+        "verticalN": 24.23638,
+        "height": 0.494206,
+        "tangentSpeed": 0.001584008
+      },
+      "lowerarm_l": {
+        "normalN": 0,
+        "verticalN": 0,
+        "height": null,
+        "tangentSpeed": null
+      },
+      "hand_l": {
+        "normalN": 21.22205,
+        "verticalN": 21.17771,
+        "height": 0.4732145,
+        "tangentSpeed": 0.00008316989
+      },
+      "calf_r": {
+        "normalN": 0,
+        "verticalN": 0,
+        "height": null,
+        "tangentSpeed": null
+      },
+      "foot_r": {
+        "normalN": 108.8732,
+        "verticalN": 108.6716,
+        "height": 0.5115694,
+        "tangentSpeed": 0.01094624
+      },
+      "lowerarm_r": {
+        "normalN": 0,
+        "verticalN": 0,
+        "height": null,
+        "tangentSpeed": null
+      },
+      "hand_r": {
+        "normalN": 20.16617,
+        "verticalN": 20.09792,
+        "height": 0.5367709,
+        "tangentSpeed": 0.00005254517
+      },
+      "pelvis": {
+        "normalN": 146.98,
+        "verticalN": 146.2738,
+        "height": 0.5113741,
+        "tangentSpeed": 0.00004802616
+      },
+      "spine_02": {
+        "normalN": 187.4308,
+        "verticalN": 186.4884,
+        "height": 0.5209025,
+        "tangentSpeed": 0.000135783
+      },
+      "neck_01": {
+        "normalN": 35.51693,
+        "verticalN": 35.2465,
+        "height": 0.5509976,
+        "tangentSpeed": 0.0001515593
+      },
+      "thigh_l": {
+        "normalN": 95.41434,
+        "verticalN": 94.99284,
+        "height": 0.4933203,
+        "tangentSpeed": 0.002269536
+      },
+      "upperarm_l": {
+        "normalN": 84.66535,
+        "verticalN": 84.0207,
+        "height": 0.5106139,
+        "tangentSpeed": 0.003893376
+      }
+    }
+  },
+  "validation": {
+    "checks": [
+      3.662053e-15,
+      1.184419e-15,
+      0.000001673077,
+      0.0001990358
+    ],
+    "solves": 3541,
+    "maxTau": 190,
+    "residual": 2.156734e-11,
+    "rates": {
+      "0": 3541,
+      "unloaded": 66
+    },
+    "calibration": [
+      {
+        "extra": 0,
+        "reportedN": 762.6049,
+        "expected": 677.871,
+        "ratio": 1.125,
+        "impact": {
+          "tick": 3,
+          "reportedN": 2714.377,
+          "expected": 2714.378,
+          "ratio": 1
+        }
+      },
+      {
+        "extra": 6,
+        "reportedN": 726.2904,
+        "expected": 677.871,
+        "ratio": 1.071429,
+        "impact": {
+          "tick": 3,
+          "reportedN": 2713.667,
+          "expected": 2713.667,
+          "ratio": 1
+        }
+      },
+      {
+        "extra": 24,
+        "reportedN": 699.0545,
+        "expected": 677.871,
+        "ratio": 1.03125,
+        "impact": {
+          "tick": 3,
+          "reportedN": 2712.887,
+          "expected": 2712.887,
+          "ratio": 1
+        }
+      }
+    ]
+  },
+  "scaling": {
+    "native": [
+      {
+        "mode": "native",
+        "count": 1,
+        "warm": 24,
+        "duration": 240,
+        "fall": null,
+        "solves": 0,
+        "aux": 142.2864,
+        "loadRatio": 1.03469,
+        "ms": [
+          0.6284,
+          1.2503,
+          1.9834
+        ],
+        "averagePerActor": [
+          0.6284,
+          1.2503,
+          1.9834
+        ],
+        "hq": [
+          null,
+          null,
+          null
+        ],
+        "model": [
+          null,
+          null,
+          null
+        ],
+        "released": true
+      },
+      {
+        "mode": "native",
+        "count": 4,
+        "warm": 24,
+        "duration": 240,
+        "fall": null,
+        "solves": 0,
+        "aux": 569.5597,
+        "loadRatio": 1.034853,
+        "ms": [
+          2.1184,
+          4.4364,
+          4.9853
+        ],
+        "averagePerActor": [
+          0.5296,
+          1.1091,
+          1.246325
+        ],
+        "hq": [
+          null,
+          null,
+          null
+        ],
+        "model": [
+          null,
+          null,
+          null
+        ],
+        "released": true
+      },
+      {
+        "mode": "native",
+        "count": 8,
+        "warm": 24,
+        "duration": 240,
+        "fall": null,
+        "solves": 0,
+        "aux": 1139.243,
+        "loadRatio": 1.034858,
+        "ms": [
+          4.9505,
+          8.6086,
+          9.4225
+        ],
+        "averagePerActor": [
+          0.6188125,
+          1.076075,
+          1.177812
+        ],
+        "hq": [
+          null,
+          null,
+          null
+        ],
+        "model": [
+          null,
+          null,
+          null
+        ],
+        "released": true
+      }
+    ],
+    "off": [
+      {
+        "mode": "off",
+        "count": 1,
+        "warm": 24,
+        "duration": 240,
+        "fall": 76,
+        "solves": 0,
+        "aux": 0,
+        "loadRatio": 0.9918222,
+        "ms": [
+          0.6369,
+          1.3725,
+          2.1014
+        ],
+        "averagePerActor": [
+          0.6369,
+          1.3725,
+          2.1014
+        ],
+        "hq": [
+          null,
+          null,
+          null
+        ],
+        "model": [
+          null,
+          null,
+          null
+        ],
+        "released": true
+      },
+      {
+        "mode": "off",
+        "count": 4,
+        "warm": 24,
+        "duration": 240,
+        "fall": 76,
+        "solves": 0,
+        "aux": 0,
+        "loadRatio": 0.9946799,
+        "ms": [
+          2.2611,
+          3.7811,
+          4.5765
+        ],
+        "averagePerActor": [
+          0.565275,
+          0.945275,
+          1.144125
+        ],
+        "hq": [
+          null,
+          null,
+          null
+        ],
+        "model": [
+          null,
+          null,
+          null
+        ],
+        "released": true
+      },
+      {
+        "mode": "off",
+        "count": 8,
+        "warm": 24,
+        "duration": 240,
+        "fall": 76,
+        "solves": 0,
+        "aux": 0,
+        "loadRatio": 0.9976198,
+        "ms": [
+          4.5682,
+          8.5711,
+          9.346
+        ],
+        "averagePerActor": [
+          0.571025,
+          1.071388,
+          1.16825
+        ],
+        "hq": [
+          null,
+          null,
+          null
+        ],
+        "model": [
+          null,
+          null,
+          null
+        ],
+        "released": true
+      }
+    ],
+    "qp": [
+      {
+        "mode": "qp",
+        "count": 1,
+        "warm": 24,
+        "duration": 240,
+        "fall": null,
+        "solves": 262,
+        "aux": 0,
+        "loadRatio": 1.030293,
+        "ms": [
+          6.4657,
+          8.0686,
+          8.4296
+        ],
+        "averagePerActor": [
+          6.4657,
+          8.0686,
+          8.4296
+        ],
+        "hq": [
+          0.3005,
+          0.4584,
+          0.5553
+        ],
+        "model": [
+          3.3915,
+          4.4932,
+          4.7847
+        ],
+        "released": true
+      },
+      {
+        "mode": "qp",
+        "count": 4,
+        "warm": 24,
+        "duration": 240,
+        "fall": null,
+        "solves": 1048,
+        "aux": 0,
+        "loadRatio": 1.030287,
+        "ms": [
+          25.4922,
+          29.7108,
+          30.3636
+        ],
+        "averagePerActor": [
+          6.37305,
+          7.4277,
+          7.5909
+        ],
+        "hq": [
+          0.3344,
+          0.4759,
+          0.5989
+        ],
+        "model": [
+          3.7817,
+          4.5245,
+          4.9605
+        ],
+        "released": true
+      },
+      {
+        "mode": "qp",
+        "count": 8,
+        "warm": 24,
+        "duration": 240,
+        "fall": null,
+        "solves": 2096,
+        "aux": 0,
+        "loadRatio": 1.030286,
+        "ms": [
+          40.024,
+          56.8543,
+          59.6716
+        ],
+        "averagePerActor": [
+          5.003,
+          7.106787,
+          7.45895
+        ],
+        "hq": [
+          0.2629,
+          0.4779,
+          0.5675
+        ],
+        "model": [
+          2.8415,
+          4.4946,
+          4.8896
+        ],
+        "released": true
+      }
+    ]
+  },
+  "defer": [
+    {
+      "name": "push-0-18",
+      "fall": null,
+      "returned": 63,
+      "peakMm": 3.119435,
+      "legMm": 0.7687898,
+      "qp": 21
+    },
+    {
+      "name": "push-0-37",
+      "fall": null,
+      "returned": 96,
+      "peakMm": 5.414515,
+      "legMm": 1.436768,
+      "qp": 54
+    },
+    {
+      "name": "push-0-48",
+      "fall": 67,
+      "returned": null,
+      "peakMm": 6.822724,
+      "legMm": 1.403352,
+      "qp": 1
+    },
+    {
+      "name": "push-0-95",
+      "fall": 55,
+      "returned": null,
+      "peakMm": 12.42104,
+      "legMm": 1.572336,
+      "qp": 1
+    },
+    {
+      "name": "push-90-18",
+      "fall": null,
+      "returned": 61,
+      "peakMm": 3.023811,
+      "legMm": 0.7687898,
+      "qp": 19
+    },
+    {
+      "name": "push-90-37",
+      "fall": 81,
+      "returned": null,
+      "peakMm": 6.361976,
+      "legMm": 0.7687898,
+      "qp": 25
+    },
+    {
+      "name": "push-90-48",
+      "fall": 91,
+      "returned": null,
+      "peakMm": 19.11784,
+      "legMm": 0.7687898,
+      "qp": 30
+    },
+    {
+      "name": "push-90-95",
+      "fall": 65,
+      "returned": null,
+      "peakMm": 10.67398,
+      "legMm": 1.465746,
+      "qp": 1
+    },
+    {
+      "name": "push-180-18",
+      "fall": 93,
+      "returned": null,
+      "peakMm": 7.373136,
+      "legMm": 1.510489,
+      "qp": 29
+    },
+    {
+      "name": "push-180-37",
+      "fall": 89,
+      "returned": null,
+      "peakMm": 6.042063,
+      "legMm": 3.199028,
+      "qp": 3
+    },
+    {
+      "name": "push-180-48",
+      "fall": 78,
+      "returned": null,
+      "peakMm": 5.075315,
+      "legMm": 2.405157,
+      "qp": 1
+    },
+    {
+      "name": "push-180-95",
+      "fall": 55,
+      "returned": null,
+      "peakMm": 6.653492,
+      "legMm": 3.263488,
+      "qp": 1
+    },
+    {
+      "name": "push--45-18",
+      "fall": null,
+      "returned": 61,
+      "peakMm": 3.023811,
+      "legMm": 0.7687898,
+      "qp": 19
+    },
+    {
+      "name": "push--45-37",
+      "fall": 87,
+      "returned": null,
+      "peakMm": 9.302191,
+      "legMm": 1.817105,
+      "qp": 14
+    },
+    {
+      "name": "push--45-48",
+      "fall": 68,
+      "returned": null,
+      "peakMm": 7.836165,
+      "legMm": 2.619605,
+      "qp": 1
+    },
+    {
+      "name": "push--45-95",
+      "fall": 56,
+      "returned": null,
+      "peakMm": 9.034019,
+      "legMm": 2.555453,
+      "qp": 1
+    }
+  ]
+}
