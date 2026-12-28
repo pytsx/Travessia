@@ -1070,3 +1070,5 @@ pre {
 /* Only explicit streamed preview exposes its real residency counters. */
 #voxelStreamHud,#selvaVoxelHud{position:absolute;top:12%;left:50%;transform:translateX(-50%);width:max-content;max-width:92vw;text-align:center;padding:7px 12px;border:1px solid #adc5c680;background:#152329d9;color:#f1f2ec;border-radius:7px;pointer-events:none;font-size:clamp(12px,1.2vw,17px);line-height:1.4;box-sizing:border-box;font-variant-numeric:tabular-nums}
 #voxelStreamHud[hidden],#selvaVoxelHud[hidden]{display:none}#voxelStreamCounts,#voxelStreamPose,#selvaVoxelCounts{color:#cde3df}
+
+#selvaVoxelSaveStatus{display:block;margin-top:3px;max-width:70ch;color:#e5d6ad;font-size:.82em;line-height:1.3}#selvaVoxelSaveStatus[hidden]{display:none}
