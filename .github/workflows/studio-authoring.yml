@@ -25,8 +25,13 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: node --import ./tools/test-physics.mjs --test tests/studio-authoring.test.mjs tests/studio-editor-tabs.test.mjs tests/studio-behavior-authoring.test.mjs tests/studio-workspace-port.test.mjs tests/cloud-profile.test.mjs tests/studio-camera-slope.test.mjs studio/workspace/model.test.mjs
+      - run: node --import ./tools/test-physics.mjs --test tests/studio-authoring.test.mjs tests/studio-editor-tabs.test.mjs tests/studio-behavior-authoring.test.mjs tests/studio-workspace-port.test.mjs tests/cloud-profile.test.mjs tests/studio-camera-slope.test.mjs tests/studio-canvas-size.test.mjs studio/workspace/model.test.mjs
       - run: npm run build
+      - name: Ciclo de vida WebGL e backing store no Chrome
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          node studio/workspace/gl-lifecycle-browser.mjs
       - name: Autoria e jogo offline no Chrome
         shell: pwsh
         run: |
@@ -61,4 +66,6 @@ jobs:
             dist/authoring-*.png
             dist/editor-tabs-*.png
             dist/behavior-authoring-*.png
+            dist/studio-gl-lifecycle/*.png
+            dist/studio-gl-lifecycle/report.json
           if-no-files-found: warn

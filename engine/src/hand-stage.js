@@ -27,9 +27,11 @@ export function handStage(screen, source) {
   view.scene.background = new T.Color(0x192832)
   const camera = new T.PerspectiveCamera(38,1,.03,10)
   const size = new T.Vector2()
+  let disposed=false
   return {
     world:rig.bones, first:view.bones,
     render(apply, {focus=0, detail=false, angle=0,lookDown=false}={}) {
+      if(disposed)return
       const width = Math.max(320,Math.min(1920,Math.floor(screen.clientWidth/2)*2))
       const height = Math.max(160,Math.floor(width*.46))
       renderer.getSize(size)
@@ -55,6 +57,11 @@ export function handStage(screen, source) {
       renderer.render(scene,camera)
     },
     dispose() {
+      if(disposed)return
+      disposed=true
+      // This renderer owns a transient canvas. Retire it from the compositor
+      // before releasing resources and intentionally losing its context.
+      renderer.domElement.remove()
       view.dispose()
       scene.traverse(node=>{
         if(!node.isMesh)return
@@ -64,7 +71,6 @@ export function handStage(screen, source) {
       rig.skeleton.dispose()
       renderer.dispose()
       renderer.forceContextLoss()
-      renderer.domElement.remove()
     },
   }
 }

@@ -4,6 +4,7 @@ import { actors, humanCharacter, fittedOutfit } from '@travessia/engine/humans'
 import { createFacialPresentation, facialCatalog, facialRecipe } from '@travessia/engine/facial'
 import { actorSpec } from './world.js'
 import { previewVoice } from './facial-speech.js'
+import {canvasBackbuffer} from './canvas-size.js'
 
 const $ = id => document.getElementById('face-'+id)
 const labels = {neutral:'Neutro',blink:'Piscar',squint:'Semicerrar',raise:'Erguer sobrancelhas',
@@ -33,16 +34,14 @@ export function portrait(display, library, model, whole, angleValue=()=>Number($
   const face = createFacialPresentation(features,{autoBlink:false})
   const y = rig.source.eyes[0][1]-.012
   const {gl,cam} = display
+  const resizeBuffer=canvasBackbuffer(gl)
   return {
     face,
     render() {
       const w = gl.domElement.clientWidth, h = gl.domElement.clientHeight
       if (!w || !h) return
-      if (w !== gl.domElement.width || h !== gl.domElement.height || cam.aspect !== w/h) {
-        gl.setSize(w,h,false)
-        cam.aspect = w/h
-        cam.updateProjectionMatrix()
-      }
+      const resized=resizeBuffer(w,h)
+      if(resized||cam.aspect!==w/h){cam.aspect=w/h;cam.updateProjectionMatrix()}
       const angle = angleValue()*Math.PI/180, distance = .69/Math.min(1,cam.aspect)
       cam.position.set(Math.sin(angle)*distance,y+.018,Math.cos(angle)*distance)
       cam.lookAt(0,y,0)
