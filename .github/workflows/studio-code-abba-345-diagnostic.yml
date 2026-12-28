@@ -1,0 +1,111 @@
+name: Diagnostic only - Studio baseline vs 345 ABBA
+on:
+  push:
+    branches: [diagnostic/studio-code-abba-345]
+permissions:
+  contents: read
+jobs:
+  paired-original-strict-lifecycle:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: diagnostic
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: b1d82ff32bb71abc3eb5ba355e0aa6a7b4e90237
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1686438b95e40106ac5a9afcb3fe55ea4c87a8db
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify immutable code trees, shared original strict fixture and dependency lock
+        shell: pwsh
+        run: |
+          $expected = @{
+            baseline = @('b1d82ff32bb71abc3eb5ba355e0aa6a7b4e90237','35d16813b6a6f38f5dfa398ef319df2a1ec83d8c')
+            candidate = @('1686438b95e40106ac5a9afcb3fe55ea4c87a8db','2689f2545a8d25cb753a3196124071689bbe3b92')
+          }
+          foreach ($arm in @('baseline','candidate')) {
+            if ((git -C $arm rev-parse HEAD) -ne $expected[$arm][0] -or (git -C $arm rev-parse 'HEAD^{tree}') -ne $expected[$arm][1]) { throw "Wrong immutable code: $arm" }
+            if ((git -C $arm rev-parse 'HEAD:studio/workspace/gl-lifecycle-browser.mjs') -ne '227c8b36ea61dd537bc25cd73771df6487394b75' -or (git -C $arm rev-parse 'HEAD:studio/workspace/framebuffer-trace.mjs') -ne '1d5698da527d445b6b729c77dc838aa2419bfe25' -or (git -C $arm rev-parse 'HEAD:package-lock.json') -ne '6d45fb5fe85a9d1732faefa7b5ab2d4fc6e9e1f0') { throw "Strict fixture/lock mismatch: $arm" }
+          }
+          if ((git -C diagnostic hash-object tools/studio-code-abba-preload.mjs) -ne '0e0d4a37da811419dd82095fd6830ee62621f81a') { throw 'Preflight differs from independently reviewed diagnostic' }
+          $os = Get-CimInstance Win32_OperatingSystem
+          Write-Host "Runner: $env:ImageOS / $env:ImageVersion / $($os.Caption) / $($os.BuildNumber)"
+          if ($env:ImageVersion -ne '20261213.340.1' -or $os.Caption -notmatch 'Windows Server 2025' -or $os.BuildNumber -ne '26100') { throw 'Historical authoring runner image no longer matches; paired result would not answer this comparison' }
+          node --version
+      - name: Obtain exact diagnostic-only CfT browser
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'studio-abba-browser'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $zip = Join-Path $dir 'browser.zip'
+          curl.exe --fail --location --max-time 180 'https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/win64/chrome-win64.zip' --output $zip
+          if ($LASTEXITCODE -ne 0) { throw 'Browser download failed' }
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '15213afbf51b58d415731ad42d53fac7e2151b534c4325c2b14c5899e9ca9f31' -or (Get-Item $zip).Length -ne 218390088) { throw 'Browser archive integrity mismatch' }
+          Expand-Archive $zip -DestinationPath $dir
+          $exe = Join-Path $dir 'chrome-win64/chrome.exe'
+          if (!(Test-Path $exe)) { throw 'Pinned executable missing' }
+          "CHROME_BIN=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Get-FileHash $exe -Algorithm SHA256
+      - name: Build both exact sources separately using the ordinary product build
+        shell: pwsh
+        run: |
+          $proof = Join-Path $env:GITHUB_WORKSPACE 'proof'
+          New-Item -ItemType Directory -Force $proof | Out-Null
+          foreach ($arm in @('baseline','candidate')) {
+            Push-Location $arm
+            try {
+              npm ci
+              if ($LASTEXITCODE -ne 0) { throw "npm ci failed: $arm" }
+              npm run build
+              if ($LASTEXITCODE -ne 0) { throw "Normal build failed: $arm" }
+              $hash = (Get-FileHash dist/studio.html -Algorithm SHA256).Hash.ToLowerInvariant()
+              $row = @{arm=$arm;commit=(git rev-parse HEAD);tree=(git rev-parse 'HEAD^{tree}');htmlSha256=$hash;htmlBytes=(Get-Item dist/studio.html).Length}
+              $row | ConvertTo-Json | Set-Content (Join-Path $proof "build-$arm.json")
+              Write-Host ($row | ConvertTo-Json -Compress)
+              if (git diff --name-only) { throw "Build modified tracked source: $arm" }
+            } finally { Pop-Location }
+          }
+      - name: Same VM sequential ABBA, independent processes, strict original fixture
+        shell: pwsh
+        env:
+          WEBGL_DIAGNOSTIC_CHROME: 159.0.8154.112
+          WEBGL_DIAGNOSTIC_BACKEND: swiftshader
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $proof = Join-Path $env:GITHUB_WORKSPACE 'proof'
+          $preloadPath = Join-Path $env:GITHUB_WORKSPACE 'diagnostic/tools/studio-code-abba-preload.mjs'
+          $preload = ([System.Uri]$preloadPath).AbsoluteUri
+          $results = @()
+          foreach ($case in @(@{label='A1';arm='baseline'},@{label='B2';arm='candidate'},@{label='B3';arm='candidate'},@{label='A4';arm='baseline'})) {
+            $out = Join-Path $proof $case.label
+            New-Item -ItemType Directory -Force $out | Out-Null
+            $env:STUDIO_GL_PROOF_DIR = $out
+            Push-Location $case.arm
+            try {
+              # The real preload verifies exact Chrome, native renderer,
+              # antialias samples and actual HDR float value in a separate
+              # probe process, then re-verifies GPU on actual strict teardown.
+              node --import $preload studio/workspace/gl-lifecycle-browser.mjs 2>&1 | Tee-Object -FilePath (Join-Path $out 'native.log')
+              $exit = $LASTEXITCODE
+              $results += @{label=$case.label;arm=$case.arm;exit=$exit}
+            } finally { Pop-Location }
+            ConvertTo-Json -InputObject $results | Set-Content (Join-Path $proof 'results.json')
+          }
+          if ($results.Count -ne 4 -or @($results | Where-Object {$_.exit -ne 0}).Count) { throw 'At least one original strict native arm failed; evidence retained, not a gate waiver' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Studio-345-paired-code-abba-strict
+          path: proof
+          retention-days: 1
+          if-no-files-found: error
