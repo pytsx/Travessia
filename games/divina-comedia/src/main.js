@@ -1,3 +1,4 @@
+import { createHudBindings } from '@travessia/engine/hud-bindings'
 import { gameSystems, createControlSession, browserShortcut, validatedPreferences, preferenceRecord, activateViewport } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { monitor } from '@travessia/engine'
@@ -1007,11 +1008,25 @@ function updateFilm(dt) {
   }
 }
 $('skip').onclick = endFilm
+// Stable HUD elements are owned by the game's existing accessible markup.
+const statusHud=createHudBindings($('hud'),{version:1,bindings:[
+  {id:'place',selector:'#place',kind:'text'},
+  {id:'task',selector:'#task',kind:'text'},
+  {id:'poison',selector:'#poisoned',kind:'visible'},
+  {id:'hit',selector:'#cross',kind:'class',className:'hit'},
+  {id:'precision',selector:'#cross',kind:'class',className:'precision'},
+  {id:'health',selector:'#hp > i',kind:'percent'},
+  {id:'mana',selector:'#mp > i',kind:'percent'},
+  {id:'energy',selector:'#ep > i',kind:'percent'}
+]})
 function hud(dt, now) {
   const p = game.p,
     g = game
-  label($('place'), acts[g.i] + '  ·  ' + g.region.name)
-  label($('task'), g.goal)
+  const receipt=statusHud.apply({
+    place:acts[g.i]+'  ·  '+g.region.name,task:g.goal,
+    poison:!!g.creaturePoison?.active(p,'poison'),
+    hit:p.hit>0,precision:!!g.view.aim,health:p.hp/p.max*100,mana:p.mana/100*100,energy:p.energy/100*100
+  })
   const pressure = g.mission.pressure
   show('threat', !g.data.free && pressure)
   if (!g.data.free && pressure) {
@@ -1022,19 +1037,10 @@ function hud(dt, now) {
     label($('threat'), next + '　·　' + pressure.wave + ' por onda')
   }
   $('wound').style.opacity = woundOpacity(p.hurt, g.playerWound, settings.motion)
-  show('poisoned',!!g.creaturePoison?.active(p,'poison'))
-  $('cross').classList.toggle('hit', p.hit > 0)
-  $('cross').classList.toggle('precision', g.view.aim)
   $('cross').style.visibility = g.view.free || g.mount?.rider ? 'hidden' : ''
   const aimProjection=view.follow.presentationAim
   $('cross').style.left=aimProjection?`${50+aimProjection.x*50}%`:''
   $('cross').style.top=aimProjection?`${50-aimProjection.y*50}%`:''
-  for (const [id, value] of [
-    ['hp', p.hp / p.max],
-    ['mp', p.mana / 100],
-    ['ep', p.energy / 100],
-  ])
-    $(id).firstElementChild.style.width = value * 100 + '%'
   const target = g.target
   show('pointer', !!target)
   if (target) {
@@ -1130,6 +1136,7 @@ function hud(dt, now) {
             : ''
   show('help', !!text && settings.hints && (g.i === 0 || g.data.free))
   label($('help'), text)
+  return receipt
 }
 const actions = {
   KeyE: 'use',
@@ -1479,6 +1486,7 @@ if (__TEST__)
     settings,
     dispatch,
     endFilm,
+    hudBindingProbe:()=>hud(0,performance.now()),
   }
 if (new URLSearchParams(location.search).get('profile') === '1')
   window.travessiaStats = () => view?.display.profile?.snapshot()

@@ -25,6 +25,7 @@ The historical inventory began at main `a99874ac1b885357688e3300a5fcfe4d2725e06a
 | timed sequence, body/hand/face pose recipes, markers | ~ | ✓ | ~ | ~ | — | Existing Gestos score/JSON editor and native Lab actor cinematic pose preview, marker/freeze/restore; no complete world-authored multitrack pose/facial timeline. |
 | quest graph/objective run/visit snapshots | — | — | — | — | — | generic host conditions named, needs neutral facts/accepted interactions, no private game rules. |
 | continuousScenes, sceneTransitionSession, sceneTaskQueue | ~ | ✓ | ~ | ~ | ~ | Studio opt-in two Z regions toggles render membership, all colliders retained; not memory-bounded terrain streaming. |
+| boundaryTopology v1, paired native limits | ~ | ✓ | ~ | ✓ | ✓ | Candidate neutral Studio outdoor resident single pair: editable apertures and explicit direction transform, grounded preview markers, native accepted KCC step and destination support/clearance, exact document and offline Play. 256m sector warp not enabled; needs destination residency/prewarm. |
 | worldStream 2D sectors, stable keys/seed/LOD/budget/state | — | — | C | — | — | Pure integration fixture below; real tiled meshes, no global route planning or streamed terrain authoring. |
 | mapProjection/mapMarkers/mapLayerCache | — | — | — | — | — | generic #191 shared chart/radar; neutral editor orbit not map. |
 | scene codec/embedded document/history, runtime checkpoint | ~ | ✓ | ~ | ✓ | ✓ | document history/HTML; #192 merged opt-in segmented preview checkpoint by revision/asset identity and safe pose restoration. No complete execution/quest/AI snapshot. |
@@ -56,3 +57,40 @@ Proposed data contract (versioned authoring, not yet runtime schema): a 4×4 reg
 - Dynamic rigid bodies: real shared Rapier solver and same terrain mesh registration with separate existing KCC query world. Active24/terrain12 cap, actual native state/velocity/sleep suspend & restore stable IDs; no out-of-range physics or suspended collision/interaction. Static authored object and global field/nav residency limitations remain.
 - Water: existing bounded shallow basin, authored far x64, native wet seam/return and reflection/wave inputs, exact production export/legacy64 restore; no rigid buoyancy claim.
 - Ops/audio: real resident E impulse, wall LOS denial, one switch and real wet reach marker 3/3, one accepted native Web Audio event and no held-repeat duplication; same production offline visit/save/reopen. Existing camera/body/face panels retained. Runtime checkpoint in large mode and full open-world entity/AI persistence remain partial. Vigília prior 64m artifact is not replaced by a test fixture.
+
+### Paired native boundary authoring (2026-12-28, candidate)
+
+In **Mundo → Limites pareados · topologia**, author one pair of real
+outer boundaries in an exterior resident field (64–112 m). Select each
+axis/side, transverse centre and width, preserve direction or explicitly
+rotate on arrival, rearm/inset and fog proximity. The dedicated preview
+uses the existing orbit camera and native projected marker layer:
+A cyan, B gold, centre and both ends. It does not alter geometry or
+collisions. Apply saves the versioned pair into the ordinary world
+document, with undo/reopen/export using the existing project flow.
+
+A normal production Studio authoring fixture created A east and B west
+with B centre 1.5m and width 5m. Explicit preview frames both gate spans;
+Apply, close or entering Play restores the saved editor orbit. Final
+actual canvas before/after means (absolute RGB /255) were
+0.058 / 0.065 / 0.090 at 880×597, no framing drift. Actual trusted W/S in
+ordinary production Studio reached west x−30.071/z1.5 then east
+x30.296/z≈0; exact offline export reached west x−29.913/z1.5 then east
+x30.374/z≈0, all grounded. Authored document stayed exact after Play,
+reopened with its pair, and opening an unpaired document cleared it.
+Zero JS/GL/network errors. A previous actual export stopped at its native
+boundary despite trusted input: the destination point-ray missed a real
+f32 triangle seam at z1.49999914558. The optional native footprint
+witness now requires four diagonal ±2mm rays on the same collider,
+consistent heights/normals and walkability, only when the centre ray
+misses; exact target occupancy is still queried. Exact seam, unsupported
+edge, blocked destination and actual next-tick grounded regressions pass.
+Existing point-ray callers (including Divina rivers) are unchanged.
+Combined product builds
+Divina/Titanic/Studio passed. No separate terrain geometry generator,
+physics, game rule or renderer. Legacy documents unchanged, indoor
+and 256m sector teleport explicitly rejected; no claim of streamed
+destination safety or automatic visual continuity for arbitrary
+geography. The real public topology engine supports multiple pairs,
+but the first Studio visual editor exposes one, never silently drops
+additional pairs.

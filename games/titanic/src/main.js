@@ -1,3 +1,4 @@
+import { createHudBindings } from '@travessia/engine/hud-bindings'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { gameSystems } from '@travessia/engine'
 import { gameSpec } from '../game.js'
@@ -215,21 +216,31 @@ document.addEventListener('pointerlockchange', () => {
 })
 const format = (t) =>
   String(Math.floor(t / 60)).padStart(2, '0') + '∶' + String(Math.floor(t % 60)).padStart(2, '0')
+const voyageHud=createHudBindings($('hud'),{version:1,bindings:[
+  {id:'mission',selector:'#mission',kind:'text'},
+  {id:'count',selector:'#count',kind:'text'},
+  {id:'clock',selector:'#clock',kind:'text'},
+  {id:'integrity',selector:'#life',kind:'percent'},
+  {id:'speed',selector:'#speed',kind:'text'},
+  {id:'destination',selector:'#destination',kind:'text'},
+  {id:'range',selector:'#range',kind:'text'},
+  {id:'radio',selector:'#radio',kind:'text'},
+  {id:'radioVisible',selector:'#radio',kind:'visible'},
+  {id:'promptVisible',selector:'#prompt',kind:'visible'}
+]})
 function hud() {
   const g = game,
     b = g.boat
-  $('mission').textContent = g.training ? 'TREINO' : g.pending.length ? 'RESGATE' : 'DESEMBARQUE'
-  $('count').textContent = g.people + ' / 9 a bordo'
-  $('clock').textContent = g.training ? 'Tempo livre' : format(Math.ceil(limit - g.time))
+  const receipt=voyageHud.apply({
+    mission:g.training?'TREINO':g.pending.length?'RESGATE':'DESEMBARQUE',
+    count:g.people+' / 9 a bordo',clock:g.training?'Tempo livre':format(Math.ceil(limit-g.time)),
+    integrity:g.integrity,speed:b.speed.toFixed(1).replace('.',',')+' m/s',
+    destination:g.target.name,range:Math.round(g.range)+' m',radio:g.message,
+    radioVisible:!(g.time>g.until||(g.range<14&&!(g.time<g.weatherUntil))),
+    promptVisible:!(g.range>=19)
+  })
   $('clock').style.color = !g.training && g.time > limit - 40 ? '#ff8666' : ''
-  $('life').style.width = g.integrity + '%'
-  $('speed').textContent = b.speed.toFixed(1).replace('.', ',') + ' m/s'
-  $('destination').textContent = g.target.name
-  $('range').textContent = Math.round(g.range) + ' m'
   $('arrow').style.transform = 'rotate(' + turn(b.yaw, g.bearing) + 'rad)'
-  $('radio').hidden = g.time > g.until || (g.range < 14 && !(g.time < g.weatherUntil))
-  $('radio').textContent = g.message
-  $('prompt').hidden = g.range >= 19
   $('prompt').firstElementChild.textContent = g.docking
     ? 'Segure E para ' + (g.pending.length ? 'resgatar ' + g.target.name : 'desembarcar')
     : Math.abs(b.speed) > 2
@@ -240,6 +251,7 @@ function hud() {
   $('prompt').lastElementChild.hidden = !g.docking
   $('prompt').querySelector('i').style.width = g.transfer * 100 + '%'
   drawRadar($('radar').getContext('2d'),g)
+  return receipt
 }
 const held = id=>Number(session.down(id))
 if (new URLSearchParams(location.search).get('profile') === '1')
@@ -344,6 +356,7 @@ if (__TEST__)
     },
     sea,
     camera,
+    hudBindingProbe:hud,
     get third() {
       return third
     },

@@ -9,8 +9,7 @@ const valid = p => [p?.x,p?.y,p?.z].every(Number.isFinite)
 export function surfaceQueries(world, ready, exclude = () => false) {
   const ray = new R.Ray({x:0,y:0,z:0}, down)
   const eligible = c => !exclude(c.handle)
-  return {
-    sample(point, reach, rise = reach) {
+  function query(point, reach, rise) {
       if (!valid(point) || ![reach,rise].every(x => x > 0 && x <= 10))
         throw RangeError('Invalid support probe')
       if (!ready()) return null
@@ -19,10 +18,33 @@ export function surfaceQueries(world, ready, exclude = () => false) {
       ray.origin.z = point.z
       const hit = world.castRayAndGetNormal(ray, rise + reach, false, flags,
         undefined, undefined, undefined, eligible)
-      if (!hit || hit.normal.y < .01) return null
+      if (!hit) return null
       const { collider, normal, timeOfImpact } = hit
       return { handle: collider.handle, point: ray.pointAt(timeOfImpact), normal,
         gap: timeOfImpact - rise, position: collider.translation(), rotation: collider.rotation() }
+  }
+  const port = {
+    sample(point, reach, rise = reach) {
+      const hit=query(point,reach,rise)
+      return hit&&hit.normal.y>=.01?hit:null
+    },
+    // Optional footprint witness for a point-ray miss at f32 heightfield
+    // triangle seams. Four native supports tightly straddle the exact centre;
+    // a missing/divergent collider, step or nonwalkable normal stays denied.
+    // Existing point-ray clients and exact occupancy tests are unchanged.
+    sampleFootprint(point, reach, rise = reach) {
+      const centre=query(point,reach,rise)
+      if(centre)return centre.normal.y>=.01?centre:null
+      const hits=[]
+      for(const x of [-.002,.002])for(const z of [-.002,.002]){
+        const h=port.sample({...point,x:point.x+x,z:point.z+z},reach,rise)
+        if(!h||h.normal.y<.7||hits.some(other=>other.handle!==h.handle||
+          Math.abs(other.point.y-h.point.y)>.004||
+          other.normal.x*h.normal.x+other.normal.y*h.normal.y+other.normal.z*h.normal.z<.999))return null
+        hits.push(h)
+      }
+      const y=hits.reduce((sum,h)=>sum+h.point.y,0)/hits.length
+      return {...hits[0],point:{x:point.x,y,z:point.z},gap:point.y-y}
     },
     frame(handle) {
       if (!ready()) return null
@@ -59,4 +81,5 @@ export function surfaceQueries(world, ready, exclude = () => false) {
       return c.contactShape(new R.Ball(radius), center, {x:0,y:0,z:0,w:1}, prediction)?.distance ?? null
     },
   }
+  return port
 }

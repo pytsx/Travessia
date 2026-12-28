@@ -57,13 +57,13 @@ test('actual Game tick action and one river-loop receipt per accepted passage pr
  }finally{g.disposeMotion()}
 })
 
-test('default only native Selva; query mode is one shared explicit legacy/visual/topology choice',async()=>{
+test('default all eight actual native river/ice channels; query mode is one shared explicit legacy/visual/topology choice',async()=>{
  const {riverMode,gameRiverLoop}=await import('../games/divina-comedia/src/river-loop.js')
  const {continuationFor}=await import('../games/divina-comedia/src/paisagem.js')
  const g={i:0,field:relief(0,234890)}
  assert.equal(riverMode(g,''),'loop');assert.ok(gameRiverLoop(g));assert.ok(continuationFor(g))
  for(const search of ['?riverLoop=0','?riverContinuation=0','?riverLoop=0&riverContinuation=1'])assert.equal(riverMode(g,search),'legacy')
  assert.equal(riverMode(g,'?riverContinuation=1'),'visual');assert.equal(riverMode(g,'?riverLoop=1'),'loop')
- for(let i=1;i<8;i++){const other={i,field:relief(i,234890)};assert.equal(riverMode(other,'?riverLoop=1'),'legacy');assert.equal(gameRiverLoop(other),null);assert.equal(continuationFor(other),null)}
+ for(let i=1;i<8;i++){const other={i,field:relief(i,234890)};assert.equal(riverMode(other,'?riverLoop=1'),'loop');assert.ok(gameRiverLoop(other));assert.ok(continuationFor(other))}
  assert.equal(gameRiverLoop({...g,connection:{active:true}}),null)
 })

@@ -305,7 +305,7 @@ export class View {
       g.shots.reduce((n, b) => n + Number(b.kind === 'enemy'), 0),
     )
     monitor.event('avisosAtaque', g.warnings.length)
-    const riverLoop=g.i===0&&!g.connection?g.riverLoop:null
+    const riverLoop=!g.connection?g.riverLoop:null
     if(riverLoop?.revision!==this.lastRiverLoopRevision){if(riverLoop?.revision>0){this.follow.reset();this.display.post?.reset();this.display.opticalTargetResolver?.reset()}this.lastRiverLoopRevision=riverLoop?.revision}
     this.camera(dt, film)
     monitor.mark('câmera')

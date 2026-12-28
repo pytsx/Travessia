@@ -1,0 +1,40 @@
+name: Progressão de objetivos do Studio
+on:
+  pull_request:
+    paths:
+      - 'engine/src/authored-operations.js'
+      - 'studio/operations-authoring.js'
+      - 'studio/operations-panel.js'
+      - 'studio/workspace/objective-progression-browser.mjs'
+      - 'studio/workspace/hold-reset-browser.mjs'
+      - 'tests/studio-objective-progression.test.mjs'
+      - '.github/workflows/studio-objective-progression.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  continuous-objective:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --import ./tools/test-physics.mjs --test tests/studio-objective-progression.test.mjs tests/authored-operations.test.mjs tests/studio-operations-authoring.test.mjs tests/studio-authored-operation-host.test.mjs tests/objective-run.test.mjs tests/abilities.test.mjs
+      - run: npm run build
+      - name: Autoria e progressão contínua no jogo exportado
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          node studio/workspace/objective-progression-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: Studio-objetivo-continuo
+          path: dist/objective-progression-*.png
+          if-no-files-found: warn
