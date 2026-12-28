@@ -6,6 +6,7 @@ import {validateRiverCrossing} from '@travessia/engine/river-crossing'
 import {validateStudioBoundaryTopology} from './boundary-authoring.js'
 import {terrainDocumentBounds,terrainEntityLimit,terrainProfileField} from './terrain-profile.js'
 import {validatePlayerSpawn} from './player-spawn.js'
+import {validateRigidProperties,compileRigidProperties} from './rigid-properties.js'
 import {validatePlayProfile} from './play-profile.js'
 import {validateStudioHud} from './hud-profile.js'
 import {studioAudioBindings,validateStudioAudioBindings} from './audio-panel.js'
@@ -145,6 +146,7 @@ export function validate(doc) {
       (e.kind === 'vegetation' && (typeof e.asset!=='string'||!Object.hasOwn(vegetationCatalogue,e.asset)||e.solid))
     )
       throw Error('Objeto inválido. Confira posição, escala, rotação e colisão.')
+    validateRigidProperties(e)
     ids.add(e.id)
   }
   const library=compileLibrary(doc,actorSpec.actions)
@@ -253,7 +255,7 @@ export function simulate(doc, { field, foundations, river }, assets) {
       const yaw = (kind === 'platform' ? 0 : entity.yaw) * Math.PI / 180
       const shape = collider?.shape ?? (kind === 'ball' ? 'ball' : kind === 'block' || kind === 'platform' ? 'box' : 'cylinder')
       const collisionBottom = foundation ? bottom - foundation.height : bottom
-      const definition={id,shape,x,y:collisionBottom,z,r,halfX,halfZ,height:bottom+height-collisionBottom,yaw,dynamic,solid,mass:kind==='block'?scale**3:1}
+      const definition={id,shape,x,y:collisionBottom,z,r,halfX,halfZ,height:bottom+height-collisionBottom,yaw,dynamic,solid,mass:kind==='block'?scale**3:1,...compileRigidProperties(entity)}
       definitions.set(id,definition)
       bodies.set(id,{entity,dynamic,r,shape,halfX,halfZ,height,bottom,yaw,foundation})
       if(residence&&dynamic)residence.register(id,{version:1,translation:{x,y:collisionBottom+definition.height/2,z},rotation:{x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)},linear:{x:0,y:0,z:0},angular:{x:0,y:0,z:0},sleeping:false})
