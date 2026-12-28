@@ -4,6 +4,7 @@
   "exports": {
     ".": "./src/index.js",
     "./session-menu": "./src/session-menu.js",
+    "./host-session-lifecycle": "./src/host-session-lifecycle.js",
     "./presentation-controls": "./src/presentation-controls.js",
     "./hud-bindings": "./src/hud-bindings.js",
     "./hand-stage": "./src/hand-stage.js",
