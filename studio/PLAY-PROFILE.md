@@ -141,3 +141,33 @@ camera/terrain/quality and focus 0/4/12 m, HDR-disabled and reduced-motion
 negative controls, editor/leave neutral restoration; actual normal
 save/reopen/export without instrumented product. Preserve all visual and
 gameplay defaults.
+
+### Actual production/native manual focus evidence
+
+Product f5ca9da (Studio build 55.89 MiB) native fixture
+`studio/workspace/manual-focus-browser.mjs` passed normal production editor
+author/undo/redo/invalid input/reopen, actual stationary Play focus 0/4/12m,
+dynamic OS reduced-motion disable/restore, HDR-off (no post draws, no forced
+HDR), editor/leave neutral and actual ordinary exported offline HTML.
+No GL/JS/network errors. The test observes native WebGL uniforms and
+framebuffer dimensions; it never overrides renderer size/quality or mutates
+the canvas. Two native stone-material boxes (actual authored geometry) have
+front faces near 4m and 12m. Initial run's adaptive world sizes differed
+(1200×700, 1050×613, 900×525), so those three initial pixel samples are not
+an exact controlled raster comparison.
+
+Separate matched run (`FOCUS_RASTER_ONLY=1`) warmed the existing adaptive
+policy to .75 naturally, never disabled it, and captured each normal
+play visit with **900×525 native world / 1200×700 output**. Native camera
+view matrix max absolute difference <.000001, observed projection matrix
+identical; actual grounded player X0/Z7. Native uniforms manualFocus
+0/.25/.083333, aperture0/.7/.7, shutter0. Fixed interior textured-face ROIs
+near (280,290)-(445,450), far (735,275)-(855,385) exclude silhouette
+depth edges, use grayscale Laplacian RMS normalized by local contrast:
+0m near .8664/far .8047; 4m near .8639/far .3971; 12m near .3792/far .8054.
+Thus the plane selected by actual camera optics stays sharp while the other
+softens. Existing TAA and environment clock remain active; the stationary
+visits were at native ticks46/58/46, not an assertion of globally identical
+pixels. Accessibility 12m→reduce→restore (all same world size900×525):
+near .3788→.8583→.3752, far .7935→.7988→.7949. Editor orbit view restored
+exactly; optical uniforms neutral on exit. No physical GPU benchmark claim.
