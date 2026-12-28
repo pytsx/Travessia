@@ -5,6 +5,10 @@ on:
       - 'engine/src/authored-operations.js'
       - 'studio/operations-authoring.js'
       - 'studio/operations-panel.js'
+      - 'studio/operation-model-capabilities.js'
+      - 'studio/workspace/glb-operation-browser.mjs'
+      - 'tests/studio-operation-model-capabilities.test.mjs'
+      - 'tests/fixtures/studio-operation-model.mjs'
       - 'studio/workspace/objective-progression-browser.mjs'
       - 'studio/workspace/hold-reset-browser.mjs'
       - 'tests/studio-objective-progression.test.mjs'
@@ -25,16 +29,23 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: node --import ./tools/test-physics.mjs --test tests/studio-objective-progression.test.mjs tests/authored-operations.test.mjs tests/studio-operations-authoring.test.mjs tests/studio-authored-operation-host.test.mjs tests/objective-run.test.mjs tests/abilities.test.mjs
+      - run: node --import ./tools/test-physics.mjs --test tests/studio-objective-progression.test.mjs tests/authored-operations.test.mjs tests/studio-operations-authoring.test.mjs tests/studio-authored-operation-host.test.mjs tests/objective-run.test.mjs tests/abilities.test.mjs tests/studio-operation-model-capabilities.test.mjs tests/studio-glb.test.mjs
       - run: npm run build
       - name: Autoria e progressão contínua no jogo exportado
         shell: pwsh
         run: |
           $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
           node studio/workspace/objective-progression-browser.mjs
+      - name: Autoria de GLB interativo e física real offline
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          node studio/workspace/glb-operation-browser.mjs
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
           name: Studio-objetivo-continuo
-          path: dist/objective-progression-*.png
+          path: |
+            dist/objective-progression-*.png
+            dist/glb-operation-*.png
           if-no-files-found: warn
