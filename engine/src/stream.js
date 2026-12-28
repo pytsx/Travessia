@@ -4,6 +4,7 @@ export function worldStream({
   radius,
   seed = 0,
   budget = 4,
+  dimensions = 2,
   lodFor = (distance,radius)=>Number(radius>0&&distance===radius),
   loadSector,
   unloadSector = () => {},
@@ -18,13 +19,17 @@ export function worldStream({
     radius < 0 ||
     !Number.isInteger(budget) ||
     budget < 1 ||
+    ![2,3].includes(dimensions) ||
+    (dimensions===3&&(radius>2||budget>16)) ||
     typeof loadSector !== 'function' || typeof lodFor !== 'function'
   )
     throw new TypeError('sector options')
-  const active = new Map(),
+  const spatial=dimensions===3,
+    active = new Map(),
     pending = new Map()
   let queue = [],
     cx,
+    cy,
     cz,
     requestKey,
     closed = false,
@@ -50,7 +55,7 @@ export function worldStream({
         ...cell,
         signal: controller.signal,
         state: state.get(key),
-        seed: (seed ^ Math.imul(x, 73856093) ^ Math.imul(z, 19349663)) >>> 0,
+        seed: (seed ^ Math.imul(x, 73856093) ^ Math.imul(z, 19349663) ^ (spatial?Math.imul(cell.y,83492791):0)) >>> 0,
       })
       if (controller.signal.aborted) {
         unloadSector(key, value)
@@ -69,33 +74,48 @@ export function worldStream({
       if (pending.get(key)?.controller === controller) pending.delete(key)
     }
   }
-  function update({ x, z }, explicitKeys=null) {
+  function update(observer, explicitKeys=null) {
+    const {x,z}=observer
     if (closed) return
     const a = Math.floor(x / size),
       b = Math.floor(z / size)
-    if (!Number.isFinite(a) || !Number.isFinite(b)) throw new TypeError('observer')
+    const c=spatial?Math.floor(observer.y/size):undefined
+    if (!Number.isFinite(a) || !Number.isFinite(b) || spatial&&![a,b,c].every(n=>Number.isSafeInteger(n)&&Number.isSafeInteger(n-radius)&&Number.isSafeInteger(n+radius))) throw new TypeError('observer')
     let explicit=null
     if(explicitKeys!==null){
       if(!Array.isArray(explicitKeys)||explicitKeys.length>64||new Set(explicitKeys).size!==explicitKeys.length)throw RangeError('Invalid explicit sector keys')
-      explicit=explicitKeys.map(key=>{if(typeof key!=='string'||!/^(-?\d+),(-?\d+)$/.test(key))throw RangeError('Invalid explicit sector key');const [x,z]=key.split(',').map(Number);if(!Number.isSafeInteger(x)||!Number.isSafeInteger(z)||key!==x+','+z)throw RangeError('Invalid explicit sector key');return {key,x,z}})
+      explicit=explicitKeys.map(key=>{
+        if(typeof key!=='string'||!(spatial?/^(-?\d+),(-?\d+),(-?\d+)$/:/^(-?\d+),(-?\d+)$/).test(key))throw RangeError('Invalid explicit sector key')
+        const coords=key.split(',').map(Number)
+        if(!coords.every(Number.isSafeInteger)||key!==coords.join(','))throw RangeError('Invalid explicit sector key')
+        return spatial?{key,x:coords[0],y:coords[1],z:coords[2]}:{key,x:coords[0],z:coords[1]}
+      })
     }
     const signature=explicit?explicit.map(c=>c.key).sort().join(';'):null
-    if (cx !== a || cz !== b || requestKey!==signature) {
-      cx = a
-      cz = b
-      requestKey=signature
-      const wanted = new Map()
-      queue = []
-      const cells=explicit??Array.from({length:(radius*2+1)**2},(_,index)=>{
-        const x=a+Math.floor(index/(radius*2+1))-radius,z=b+index%(radius*2+1)-radius;return {key:x+','+z,x,z}
+    if (cx !== a || cz !== b || spatial&&cy!==c || requestKey!==signature) {
+      const wanted = new Map(),nextQueue=[]
+      // Preserve the legacy scheduler's 2D state/queue update sequence.
+      if(!spatial){cx=a;cz=b;requestKey=signature;queue=nextQueue}
+      const width=radius*2+1
+      // Preserve legacy XZ enumeration and order. The spatial option adds a
+      // bounded Y axis to the same desired/pending/active/retire scheduler.
+      const cells=explicit??Array.from({length:width**dimensions},(_,index)=>{
+        if(spatial){
+          const x=a+Math.floor(index/(width*width))-radius,y=c+Math.floor(index/width)%width-radius,z=b+index%width-radius
+          return {key:x+','+y+','+z,x,y,z}
+        }
+        const x=a+Math.floor(index/width)-radius,z=b+index%width-radius;return {key:x+','+z,x,z}
       })
       for(const cell of cells){
-          const {key,x,z}=cell,d=Math.max(Math.abs(x-a),Math.abs(z-b)),lod=lodFor(d,radius)
+          const {key,x,z}=cell,d=Math.max(Math.abs(x-a),Math.abs(z-b),spatial?Math.abs(cell.y-c):0),lod=lodFor(d,radius)
           if(!Number.isSafeInteger(lod)||lod<0)throw RangeError('Invalid sector LOD')
           wanted.set(key, lod)
           if (active.get(key)?.lod !== lod && pending.get(key)?.lod !== lod)
-            queue.push({ key, x, z, lod, d })
+            nextQueue.push(spatial?{key,x,y:cell.y,z,lod,d}:{key,x,z,lod,d})
         }
+      // New spatial mode validates the complete desired set before updating
+      // its observer signature or mutating any active/pending lease.
+      if(spatial){cx=a;cy=c;cz=b;requestKey=signature;queue=nextQueue}
       queue.sort((a, b) => a.d - b.d)
       for (const [key, p] of pending)
         if (wanted.get(key) !== p.lod) {

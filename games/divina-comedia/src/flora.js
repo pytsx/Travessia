@@ -18,7 +18,7 @@ export const plants=()=>decodeVegetationPack(pack)
 const winds=Object.freeze(Object.fromEntries(Object.entries(vegetationParts).filter(([,part])=>part.amplitude!==undefined).map(([kind,part])=>[
   kind,defineVegetationWind({amplitude:part.amplitude,flutter:part.flutter,space:'batch'}),
 ])))
-export function flora(scene, assets, game, high, volumes) {
+export function flora(scene, assets, game, high, volumes, {placement, sampleTerrain} = {}) {
   const { field: f, i } = game,
     rand = random(game.seed ^ 927489),
     windClock=createVegetationWindClock()
@@ -32,21 +32,27 @@ export function flora(scene, assets, game, high, volumes) {
     descriptor=vegetationDescriptor()
   const patches = new Map()
   function plant(kind, x, y, z, sx, sy, sz, angle, r) {
+    if(placement){
+      const at=placement(kind,x,y,z)
+      if(!at)return null
+      ;[x,y,z]=at
+    }
     if (kind === 'grass') {
       const key = Math.floor(x / 8) + ',' + Math.floor(z / 8)
       if (!patches.has(key)) patches.set(key, [])
       patches.get(key).push(x, y, z, sx, sy, angle, r)
       return
     }
-    sets[kind].push(descriptor(x, y, z, sx, sy, sz, angle, r))
+    const item=descriptor(x, y, z, sx, sy, sz, angle, r)
+    sets[kind].push(item);return item
   }
   for (const { x, y, z, r, h, kind, spin } of game.scenery) {
     if (kind === 'rock')
       plant('stone', x, y - 0.27 * h, z, 10 * r, 8 * h, 6.7 * r, spin, Math.max(r, h) * 1.6)
     if (kind === 'tree' || kind === 'cypress') {
       const w = ((0.54 + r * 0.56) * h) / 4.5
-      plant('wood', x, y - 0.28, z, w, h / 4.5, w, spin, h * 0.86)
-      if (i === 5 || rand() < 0.76) sets.leaf.push(sets.wood.at(-1))
+      const wood=plant('wood', x, y - 0.28, z, w, h / 4.5, w, spin, h * 0.86)
+      if (i === 5 || rand() < 0.76) {if(wood)sets.leaf.push(wood)}
     }
   }
   const gravel = random(game.seed ^ 24831)
@@ -99,7 +105,7 @@ export function flora(scene, assets, game, high, volumes) {
         radius,
         budget: 10,
         seed: game.seed,
-        sampleTerrain: (x, z) => f.bed(x, z),
+        sampleTerrain: sampleTerrain??((x, z) => f.bed(x, z)),
         loadSector(key, { x, z, lod, seed }) {
           const data = patches.get(key),
             items = []

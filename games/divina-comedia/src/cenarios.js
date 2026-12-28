@@ -1,4 +1,5 @@
 import { gameSpec } from '../game.js'
+import {colors,authoredRegionLighting} from './regional-lighting.js'
 import {createVfxMotes} from '@travessia/engine/vfx'
 import { monitor } from '@travessia/engine'
 import {
@@ -23,16 +24,23 @@ import { ground, random, exit } from './mundo.js'
 
 // Fog, sky light, rim, ground and zenith colors are in sRGB.
 const bridgeFog=atmosphereVisibilityProfile(gameSpec.visuals.atmosphereProfiles.bridge)
-const colors = [
-  [0x223e49, 0xc8e5ff, 0xa2dafa, 0x2c211b, 0x071321],
-  [0x963223, 0xffbf8a, 0xff8a4b, 0x5f1b11, 0x200f17],
-  [0x783544, 0xd5caff, 0xf28f6a, 0x451322, 0x190d23],
-  [0x466a8b, 0xc9e8ff, 0x8bd4ff, 0x354367, 0x101e34],
-  [0xdcc1a6, 0xffecd2, 0xffdfa2, 0x786757, 0x526fa0],
-  [0xc8d6b0, 0xfff9d5, 0xffdb8b, 0x52664a, 0x4879ae],
-  [0x405589, 0xc5dfff, 0xffdc96, 0x343460, 0x071129],
-  [0xecd9b7, 0xe3eeff, 0xffefc8, 0x716280, 0x305389],
-]
+// Original authored torch geometry, shared unchanged with the dry Selva crop.
+export function mountAuthoredTorch({scene,a,p,o,dark,torchBrass,flame,fires,mesh=a.mesh.bind(a),beam=a.beam.bind(a)}){
+  const {x,y,z}=o
+  mesh(p, 'rod', dark, 0, 0.9, 0, 0.14, 1.8, 0.14)
+  mesh(p, 'limb', torchBrass, 0, 1.78, 0, 0.46, 0.48, 0.46).rotation.z = PI
+  mesh(p, 'rod', torchBrass, 0, 0.18, 0, 0.45, 0.36, 0.45)
+  for (const y of [1.54, 1.94, 2])
+    mesh(p, 'rod', torchBrass, 0, y, 0, y < 1.7 ? 0.32 : 0.465, 0.033, y < 1.7 ? 0.32 : 0.465)
+  for (let j = 0; j < 8; j++) {
+    const angle = (j * PI) / 4
+    const x = Math.cos(angle),
+      z = Math.sin(angle)
+    beam(p, [x * 0.3, 1.57, z * 0.3], [x * 0.54, 2.17, z * 0.54], 0.048, torchBrass, 'spike')
+  }
+  const halo = a.glow(scene, flame, x, y + 2.34, z, 4.2, 0.85)
+  fires.push({ x, y: y + 2.2, z, halo })
+}
 export function makeLevel(scene, a, game, quality) {
   const jobs=makeLevelSteps(scene,a,game,quality);let result;do result=jobs.next();while(!result.done);return result.value
 }
@@ -55,14 +63,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
     flame = i === 3 ? '#5adcff' : bright ? '#ffe79a' : '#ff6f1c'
   const sky = skyDome(scene, a.tex.sky, game, top, fog)
   yield
-  const { rig: sunRig, applyWeather } = sceneLighting(scene, {
-    ...gameSpec.visuals,
-    fog: { color: fog, density: [0.024, 0.021, 0.022, 0.019, 0.016, 0.019, 0.016, 0.014][i],layer:gameSpec.visuals.atmosphereWeather,hdrFogComposition:gameSpec.visuals.atmosphereHDRComposition },
-    sunlight: { color: sun, intensity: bright ? 3.85 : 3.12, fill: light, ground: earth,
-      ambient: bright ? 1.18 : 1.12, strength: bright ? 0.235 : 0.145 },
-    rim: { color: 0xffca9d, intensity: bright ? 0.36 : 0.55, position: [5, 4, 16] },
-    nightPalette: [0, 3, 6].includes(i),
-  }, { sky, quality })
+  const { rig: sunRig, applyWeather } = sceneLighting(scene, authoredRegionLighting(i), { sky, quality })
 
   const env = group(scene),
     fires = [],
@@ -148,19 +149,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
     } else if (kind === 'ice') {
       mesh(p, 'diamond', '@#6faac6', 0, 0.19, 0, r, h * 1.5, r).rotation.z = rng() * 0.47
     } else if (kind === 'torch') {
-      mesh(p, 'rod', dark, 0, 0.9, 0, 0.14, 1.8, 0.14)
-      mesh(p, 'limb', torchBrass, 0, 1.78, 0, 0.46, 0.48, 0.46).rotation.z = PI
-      mesh(p, 'rod', torchBrass, 0, 0.18, 0, 0.45, 0.36, 0.45)
-      for (const y of [1.54, 1.94, 2])
-        mesh(p, 'rod', torchBrass, 0, y, 0, y < 1.7 ? 0.32 : 0.465, 0.033, y < 1.7 ? 0.32 : 0.465)
-      for (let j = 0; j < 8; j++) {
-        const angle = (j * PI) / 4
-        const x = Math.cos(angle),
-          z = Math.sin(angle)
-        beam(p, [x * 0.3, 1.57, z * 0.3], [x * 0.54, 2.17, z * 0.54], 0.048, torchBrass, 'spike')
-      }
-      const halo = a.glow(scene, flame, x, y + 2.34, z, 4.2, 0.85)
-      fires.push({ x, y: y + 2.2, z, halo })
+      mountAuthoredTorch({scene,a,p,o,dark,torchBrass,flame,fires,mesh,beam})
     }
     registerOpticalObject(scene,p,{id:o,object:o,batched:true})
   }

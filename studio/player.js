@@ -18,7 +18,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
   const contactCameraRequested=new URLSearchParams(globalThis.location?.search).get('contactCamera')!=='0'
   const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
   const hardware=()=>({contactCameraRequested,reducedMotion:reducedMotion?.matches===true})
-  let profile=validatePlayProfile(undefined),control,body,physics,motion,interactions,residency,topology,support=null,ownsPhysics=true,running=false,dragging=false
+  let profile=validatePlayProfile(undefined),control,body,physics,motion,interactions,residency,topology,support=null,ownsPhysics=true,running=false,dragging=false,voxelMode=false,voxelSpawn=null
   const contactCameraEnabled=()=>resolvePlayFeedback(profile,hardware()).contact
   const neutralize=()=>{motion?.clear(body);cameraContacts.reset();interactions?.cancel();dragging=false}
   const clear=(focusLost=false)=>{control?.suspend({focusLost});neutralize()}
@@ -86,12 +86,15 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       motion=studioMotion(movement)
       topology=createStudioBoundaryTopology(document?.boundaryTopology,field)
       const obstacles=sim.colliders(true)
-      const spawn=resolvePlayerSpawn(document?.playerSpawn,{field,obstacles,radius:studioSpec.character.radius,maxStep:studioSpec.character.maxStep})
+      voxelMode=!!document?.voxelTerrain
+      if(voxelMode&&(!sectors?.physics||!sectors.voxelSpawn||saved||profile.camera.startPOV!=='first'))throw Error('A exploração volumétrica exige cápsula nativa e primeira pessoa.')
+      voxelSpawn=voxelMode?sectors.voxelSpawn:null
+      const spawn=voxelMode?{position:voxelSpawn,legacy:false}:resolvePlayerSpawn(document?.playerSpawn,{field,obstacles,radius:studioSpec.character.radius,maxStep:studioSpec.character.maxStep})
       if(ownsPhysics)physics?.dispose()
       ownsPhysics=!sectors;residency=sectors?.residency
       physics = sectors?.physics??characterController(studioSpec, field, {extent:physicalTerrainExtent(document),splitSupport:false})
       physics.sync(sim.colliders())
-      body = Object.assign(spawnCharacter(studioSpec, spawn.position), { pitch: -0.04 })
+      body = Object.assign(spawnCharacter(studioSpec, spawn.position), { pitch: -0.04 },voxelMode?{grounded:true,support:voxelSpawn.support}:{})
       let restored=false
       if(saved){
         const candidate=Object.assign(spawnCharacter(studioSpec,{x:saved.x,z:saved.z,yaw:saved.yaw}),{pitch:saved.pitch})
@@ -101,7 +104,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       if(spawn.legacy&&blocked(obstacles,body,body,body.r))body.z=document?.terrainProfile===undefined?31.5:worldExtent(document)-.5
       interactions?.dispose()
       interactions=undefined
-      interactions = studioInteractions(sim, {
+      if(!voxelMode)interactions = studioInteractions(sim, {
         actor: () => body && ({ x: body.x, y: field.height(body.x,body.z) + body.y + .9,
           z: body.z, yaw: body.yaw }),
         clearSegment: (from, to, id) => physics.clearSegment(from, to, id),
@@ -116,7 +119,7 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
       physics = residency = undefined;ownsPhysics=true;support=null
       clear()
       interactions?.dispose()
-      interactions = body = motion = control = topology = undefined
+      interactions = body = motion = control = topology = undefined;voxelMode=false;voxelSpawn=null
       if (document.pointerLockElement === canvas) document.exitPointerLock()
     },
     step(dt, sim, field, waterClock) {
@@ -148,7 +151,8 @@ export function studioPlayer(canvas, { fire, leave, camera }) {
         if(contactCameraEnabled())cameraContacts.contact(id,vx,vz,{x:body.x,y:field.height(body.x,body.z)+body.y,z:body.z,yaw:body.yaw,pitch:body.pitch,kind:'feet'})
       },waterClock,resolvePlayFeedback(profile,hardware()).motion?normal=>{support=normal}:undefined)
       cameraContacts.end(dt,contactCameraEnabled())
-      interactions.step(use)
+      interactions?.step(use)
+      if(voxelMode&&body.y<-.5){Object.assign(body,spawnCharacter(studioSpec,voxelSpawn),{pitch:-.04,grounded:true,support:voxelSpawn.support});motion.clear(body);cameraContacts.reset()}
     },
   }
 }

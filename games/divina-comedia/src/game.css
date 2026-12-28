@@ -1046,3 +1046,27 @@ pre {
 /* Quiet textual status; no flash or camera reaction for periodic damage. */
 #poisoned { color: #a7dea0; font-size: 11px; letter-spacing: .04em; }
 #poisoned[hidden] { display: none; }
+
+/* Optional touchscreen profile only: keep the actual HUD clear of thumb controls. */
+.travessia-touch-playing #mission {top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));max-width:64vw;font-size:.82rem}
+.travessia-touch-playing #status {left:calc(12px + env(safe-area-inset-left));bottom:calc(clamp(88px,22vmin,124px) + 22px + env(safe-area-inset-bottom))}
+.travessia-touch-playing #status > div:last-child {width:clamp(65px,15vw,150px)}
+.travessia-touch-playing #spells {right:calc(18px + env(safe-area-inset-right));bottom:calc(155px + env(safe-area-inset-bottom));font-size:12px;gap:0}
+.travessia-touch-playing #spells .ability:not(.selected) {display:none}
+.travessia-touch-playing #handName {right:calc(65px + env(safe-area-inset-right));bottom:calc(172px + env(safe-area-inset-bottom));font-size:11px;max-width:min(38vw,225px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.travessia-touch-playing #tip,.travessia-touch-playing #help {display:none}
+.travessia-touch-playing #sub {bottom:calc(70px + env(safe-area-inset-bottom));width:min(40vw,600px);font-size:clamp(12px,2.5vmin,16px);padding:.3em .6em}
+.travessia-touch-playing #sub .eyebrow {margin:.25em 0}
+@media(max-width:550px){
+  .travessia-touch-playing #spells{bottom:calc(205px + env(safe-area-inset-bottom))}
+  .travessia-touch-playing #handName{bottom:calc(222px + env(safe-area-inset-bottom));max-width:56vw}
+  .travessia-touch-playing #sub{bottom:calc(275px + env(safe-area-inset-bottom));width:calc(100vw - 40px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+}
+
+/* Optional material physics comparison uses the existing HUD, not another UI. */
+#materialPlaygroundHud{position:absolute;top:12%;left:50%;transform:translateX(-50%);width:max-content;max-width:92vw;text-align:center;padding:9px 14px;border:1px solid #b3d0cc80;background:#132127d9;color:#f1f2ec;border-radius:7px;pointer-events:none;font-size:clamp(12px,1.3vw,18px);line-height:1.45;box-sizing:border-box}
+#materialPlaygroundHud[hidden]{display:none}#materialPlaygroundRows{margin-top:3px;color:#cde3df;font-variant-numeric:tabular-nums;white-space:normal}
+
+/* Only explicit streamed preview exposes its real residency counters. */
+#voxelStreamHud,#selvaVoxelHud{position:absolute;top:12%;left:50%;transform:translateX(-50%);width:max-content;max-width:92vw;text-align:center;padding:7px 12px;border:1px solid #adc5c680;background:#152329d9;color:#f1f2ec;border-radius:7px;pointer-events:none;font-size:clamp(12px,1.2vw,17px);line-height:1.4;box-sizing:border-box;font-variant-numeric:tabular-nums}
+#voxelStreamHud[hidden],#selvaVoxelHud[hidden]{display:none}#voxelStreamCounts,#voxelStreamPose,#selvaVoxelCounts{color:#cde3df}

@@ -104,17 +104,19 @@ export class Game {
     this.createMotion()
   }
   createMotion() {
-    this.character = characterController(gameSpec, this.field, { resolution: gameSpec.rules.collisionResolution })
+    this.character = characterController(gameSpec, this.field, { resolution: gameSpec.rules.collisionResolution, ...(this.voxelMode?{streamedTerrain:true,terrainOcclusion:true}:{}) })
     this.syncMotion()
   }
   disposeMotion() {
+    this.voxelPreview?.dispose();this.voxelPreview=null
     this.character?.dispose()
     this.character = this.motionSolids = undefined
   }
   syncMotion() {
+    if(this.materialPlayground&&this.voxelPreview?.syncMotion){this.voxelPreview.syncMotion();return}
     if (this.motionSolids === this.obstacles) return
     this.character.sync(this.obstacles.map(o => {
-      const bottom = this.field.height(o.x, o.z)
+      const bottom = this.voxelSelva?o.y:this.field.height(o.x, o.z)
       return { id: o, x: o.x, z: o.z, r: o.r, bottom,
         top: bottom + (o.stepHeight || o.h || 1.2) }
     }))
@@ -310,7 +312,7 @@ export class Game {
     return this.connection?.active ? this.connection.target : this.data.free ? null : this.mission.target
   }
   get goal() {
-    return this.connection?.active ? this.connection.goal : this.connectionMouth===-1 && this.mission.finished ? 'Atravesse o arco · '+regions[this.i+1].name : this.data.free ? 'Exploração livre' : this.mission.label
+    return this.connection?.active ? this.connection.goal : this.connectionMouth===-1 && this.mission.finished ? 'Atravesse o arco · '+regions[this.i+1].name : this.data.free ? (this.materialPlayground?'Compare o atrito dos materiais':this.voxelMode?'Explore e modifique o terreno':'Exploração livre') : this.mission.label
   }
   improve(id) {
     if (!this.book.improve(id)) return false
@@ -491,6 +493,7 @@ export class Game {
     this.storeProps()
   }
   save() {
+    if(this.voxelMode)return
     saveStormHazard(this)
     this.connection?.recordCheckpoint()
     this.storeProps()
@@ -504,7 +507,7 @@ export class Game {
     }
     return this.#interactions
   }
-  interact() { return this.#interactionHost().prompt() }
+  interact() { return this.voxelMode?null:this.#interactionHost().prompt() }
   interactionPrompt(o) {
     const t = this.target
     if (this.mount?.rider) return { o, text: 'Desembarcar' }
@@ -695,6 +698,7 @@ export class Game {
   action(cmd, direction) {
     if (this.mode !== 'play') return
     const p = this.p
+    if(this.voxelMode && (cmd==='use'||cmd==='primary')){this.voxelPreview?.queue(cmd==='use'?'fill':'dig');return}
     if (cmd === 'use') {
       this.use()
       if(this.pendingStrike&&(this.mode!=='play'||this.mount?.rider)){this.cancelStrike();p.swing=0}
@@ -1292,6 +1296,7 @@ export class Game {
   }
   tick(dt, input = {}) {
     if (this.mode !== 'play') return
+    if(this.voxelStreamed&&(!this.voxelPreview?.beforeTick?.(dt)))return
     this.time += dt
     this.hitFocus.update(dt)
     this.creaturePoison?.tick(this.time)
@@ -1390,24 +1395,27 @@ export class Game {
     this.syncMotion()
     p.x=startX
     p.z=startZ
-    this.character.step(p, dt, { dx: mx+fromX-startX+advance.dx, dz: mz+fromZ-startZ+advance.dz,
+    const nativeDx=mx+fromX-startX+advance.dx,nativeDz=mz+fromZ-startZ+advance.dz
+    if(this.voxelStreamed&&!this.voxelPreview?.permitsMovement?.(dt,nativeDx,nativeDz))return
+    this.character.step(p, dt, { dx:nativeDx, dz:nativeDz,
       onSupport:this.cameraSlopeEnabled?normal=>{this.cameraSupport=normal}:undefined })
     if(this.riverLoop)resolveGameRiverLoop(this,{x:startX,z:startZ},mx+fromX-startX+advance.dx)
     p.cycle += Math.min(p.moving, 7) * dt * 2.36
     const contact = this.footfall(p, dt, sprint, (x, z) =>
-      ground(this.field, x, z) + this.field.submerged({ x, z }, this.time, this.climate.state.swell))
+      (this.voxelMode?p.y+(p.support||0):ground(this.field, x, z)) + this.field.submerged({ x, z }, this.time, this.climate.state.swell))
     if (contact) {
       const material = this.environment.react(contact)
       this.footMaterial=material
       this.fx('step', 0.49, 0.95 + Math.random() * 0.15, contact.at, material)
     }
     this.trial?.tick(dt)
-    if (input.primary && !input.secondary) this.action('primary')
+    if (!this.voxelMode && input.primary && !input.secondary) this.action('primary')
     if(p.swordAction)p.swordFrame=p.swing>0?swordFrame(p,this.time,p.swingDuration,this.effectiveAim().yaw):null
     if(p.swing<=0)p.swordAction=null
     this.swordContact()
     monitor.mark('movimento e combate')
-    this.ai(dt)
+    if(this.voxelMode)this.voxelPreview?.step()
+    else this.ai(dt)
     monitor.mark('IA')
     this.projectiles(dt)
     updateStormHazard(this,dt)

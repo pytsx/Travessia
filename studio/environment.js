@@ -37,7 +37,7 @@ const outdoorProfile=Object.freeze({
 export function studioClimate(doc,spec){
   const values=environmentValues(doc)
   if(values.mode!=='outdoor')return undefined
-  const clock=worldClimate({...spec.world,seed:doc.terrainProfile?.seed??doc.seed,hour:values.hour,weather:values.weather,daySeconds:3600})
+  const clock=worldClimate({...spec.world,seed:doc.voxelTerrain?.recipe.seed??doc.terrainProfile?.seed??doc.seed,hour:values.hour,weather:values.weather,daySeconds:3600})
   clock.update(2.4)
   return {get state(){return clock.state},advance(time){return clock.update(time+2.4)}}
 }

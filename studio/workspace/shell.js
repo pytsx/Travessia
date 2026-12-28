@@ -160,10 +160,11 @@ function mount(port,routes){
     $('ws-mode').querySelector('span').textContent=posing?'Prévia de pose':playing?(running?'Jogo':'Jogo pausado'):
       running?'Simulação':$('ws-stop').disabled?'Edição':'Simulação pausada'
     $('ws-mode').classList.toggle('active',active)
-    lab('play').disabled=active
+    lab('play').disabled=active||api.state.voxelAuthoringOnly===true
+    lab('publish').disabled=api.state.voxelAuthoringOnly===true
     for(const id of ['ws-left','ws-right','ws-files','ws-history','ws-bar','ws-tabs','ws-drawer','ws-file'])
       $(id).inert=playing||posing
-    if(playing)$('ws-hints').textContent='WASD mover · E interagir · V câmera · Esc sair'
+    if(playing)$('ws-hints').textContent=api.state.voxelWorld?'WASD mover · Espaço pular · primeira pessoa · Esc sair':'WASD mover · E interagir · V câmera · Esc sair'
     else $('ws-hints').textContent='Arraste para orbitar · Botão direito desloca · Roda aproxima'
     if(!playing&&!posing)tools()
   }
@@ -182,7 +183,7 @@ function mount(port,routes){
       next.transform.mode!==previous.transform.mode||next.transform.snap!==previous.transform.snap)
       refresh()
     if(next.playing!==previous.playing||next.running!==previous.running||
-      next.posing!==previous.posing||(next.elapsed===0)!==(previous.elapsed===0)||next.active!==previous.active)
+      next.posing!==previous.posing||(next.elapsed===0)!==(previous.elapsed===0)||next.active!==previous.active||next.voxelAuthoringOnly!==previous.voxelAuthoringOnly)
       transport()
     $('ws-fps').textContent=next.fps+' FPS'
     if(next.message.sequence!==previous.message.sequence)showError(next)

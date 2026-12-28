@@ -43,7 +43,7 @@ export function studioMotion(profile) {
         mode='dash'
       }else{
         const sprint=fast&&!!(x||z)
-        locomotion(body,x,z,(sprint?profile.sprint:profile.walk)*pace*terrainPace(body,field,x,z),dt,{air:body.grounded===false})
+        locomotion(body,x,z,(sprint?profile.sprint:profile.walk)*pace*(field.voxelDatum?1:terrainPace(body,field,x,z)),dt,{air:body.grounded===false})
         physics.step(body,dt,{jump,onContact,onSupport,...(basin?{dx:body.vx*dt+dx,dz:body.vz*dt+dz}:{})})
         mode=body.grounded===false?'air':body.moving>.05?(sprint?'run':'walk'):'idle'
       }

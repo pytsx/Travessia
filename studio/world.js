@@ -1,3 +1,4 @@
+import {validateStudioVoxelDocument,voxelPreviewDatum} from './voxel-terrain.js'
 import {validateStudioSegments} from './scene-transition.js'
 import {compileStorm} from './authoring/storm.js'
 import {validatePrefabs} from './authoring/assemblies.js'
@@ -22,7 +23,7 @@ import { projectileRuntime } from '@travessia/engine/projectiles'
 export const extent = 32
 export const worldExtent=doc=>terrainDocumentBounds(doc).playable
 export const physicalTerrainExtent=doc=>terrainDocumentBounds(doc).extent
-export const isSectorWorld=doc=>doc?.terrainProfile===undefined&&doc?.worldSize===256
+export const isSectorWorld=doc=>doc?.voxelTerrain===undefined&&doc?.terrainProfile===undefined&&doc?.worldSize===256
 export function legacyTerrainProfile(doc){return {version:1,size:[doc.worldSize??64,doc.worldSize??64],margin:0,resolution:doc.worldSize===256?512:128,seed:doc.seed,biome:studioSpec.world.biome,weather:studioSpec.world.weather,hour:studioSpec.world.hour,relief:doc.relief==="flat"?[]:[{amplitude:doc.amplitude*.8,frequency:.085},{amplitude:doc.amplitude*.2,frequency:.19}]}}
 // Profiles are authored data, not abilities from any registered game.
 export const studioMovementProfiles=Object.freeze({
@@ -97,6 +98,7 @@ function validateBasinDocument(doc){
 }
 const number = (n, min, max) => typeof n === 'number' && n >= min && n <= max
 export function validate(doc) {
+  const voxel=validateStudioVoxelDocument(doc)
   validatePlayProfile(doc?.playProfile)
   validateStudioSegments(doc)
   validateStudioHud(doc?.hud)
@@ -156,10 +158,13 @@ export function validate(doc) {
   validateStudioOperations(doc)
   if(doc.audio!==undefined)validateStudioAudioBindings(doc.audio,studioAudioBindings(doc))
   if(doc.water!==undefined)makeWorld(doc) // reject actual deep/breached terrain before history commit
+  if(voxel)doc.voxelTerrain=voxel
   return doc
 }
 
 export function makeWorld(doc) {
+  const voxel=validateStudioVoxelDocument(doc)
+  if(voxel)return {field:voxelPreviewDatum(voxel),foundations:new Map(),voxel,climate:studioClimate(doc,studioSpec)}
   const native=doc.terrainProfile===undefined?null:terrainProfileField(doc.terrainProfile)
   const river=validateRiverCrossing(doc.riverCrossing)
   if(river&&!native?.spec.valley)throw Error('Travessia requer campo de vale nativo.')
@@ -192,12 +197,12 @@ export function makeWorld(doc) {
 
 // A new Play/reset simulation copies authored transforms into one Rapier
 // world. No simulation writes back to the document, including impulses.
-export function simulate(doc, { field, foundations, river }, assets) {
+export function simulate(doc, { field, foundations, river, voxel }, assets) {
   const structure=constructionPlan(doc,worldExtent(doc))
   const staticParts=structure?.colliders.map(c=>({...c,r:Math.hypot(c.halfX,c.halfZ),walkable:true,yaw:0}))??[]
   const sectorDynamic=isSectorWorld(doc)&&doc.entities.some(e=>e.kind==='ball'||e.dynamic===true)
-  const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,terrainExtent:river?physicalBounds.extent:physicalTerrainExtent(doc),staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic||!!river})
-  let riverActive=false
+  const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,terrainExtent:(river||voxel)?physicalBounds.extent:physicalTerrainExtent(doc),staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic||!!river||!!voxel})
+  let riverActive=false,voxelPlaying=false
   const requireRiver=()=>{if(river&&!riverActive)throw Error('Aguarde a ativação física e visual da travessia.')}
   const bodies = new Map(),definitions=new Map()
   const residence=sectorDynamic?createRigidResidence({capacity:24,capture:physics.capture,remove:physics.removeDynamic,
@@ -344,7 +349,9 @@ export function simulate(doc, { field, foundations, river }, assets) {
   }
   return {
     shots, impacts, positions,
-    sectorPort:residence?physics:null,prepareSectorBodies,
+    sectorPort:residence?physics:null,voxelPort:voxel?physics:null,prepareSectorBodies,
+    beginVoxelPlay(){if(!voxel||voxelPlaying)throw Error('Sessão volumétrica inválida.');voxelPlaying=true},
+    endVoxelPlay(){voxelPlaying=false},
     attachRiverTerrain(bed,crossing){
       if(!river||riverActive)throw Error('Travessia física inválida.')
       try{physics.addTerrain('river-bed',bed.vertices,bed.indices);physics.addTerrain('river-crossing',crossing.vertices,crossing.indices);riverActive=true}
@@ -442,11 +449,13 @@ export function simulate(doc, { field, foundations, river }, assets) {
     get stats() { return { hits, contacts, lastHit } },
     impulse(id, x = 6, z = 0) {
       live();requireRiver()
+      if(voxel)throw Error('Prévia volumétrica apenas para autoria; simulação ainda indisponível.')
       if (!physics.supported(id)) throw Error('Selecione um corpo dinâmico com colisão apoiado.')
       if(!applyImpulse(bodies.get(id),x,z))throw Error('Corpo sem terreno residente para o impulso.')
     },
     fire(start, direction, speed, acceleration) {
       live();requireRiver()
+      if(voxel)throw Error('Prévia volumétrica apenas para autoria; simulação ainda indisponível.')
       if (shots.length >= 100) throw Error('Limite de 100 projéteis em voo.')
       const shot={ ...start, vx: direction.x * speed, vy: direction.y * speed,
         vz: direction.z * speed, acceleration, age: 0 }
@@ -462,6 +471,7 @@ export function simulate(doc, { field, foundations, river }, assets) {
     },
     step(dt) {
       live();requireRiver()
+      if(voxel&&!voxelPlaying)throw Error('Prévia volumétrica apenas para autoria; inicie a exploração nativa.')
       if (!Number.isFinite(dt) || dt < 0) throw new RangeError('Passo de simulação inválido.')
       // Fixed 60 Hz for body, contact and projectile state. At most eight
       // catch-up steps; longer wall-clock stalls discard excess deliberately.

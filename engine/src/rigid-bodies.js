@@ -7,6 +7,7 @@ import { rapierTerrain } from './character-controller.js'
 import { bodyPool } from './articulation/dynamics.js'
 import {ArticulatedFluidStepFault} from './articulation/fluid.js'
 import {captureNativeRigidBody,restoreNativeRigidBody,validateRigidResidenceState} from './rigid-residency.js'
+import {physicalMaterialProfile} from './physical-materials.js'
 export {createRigidResidence,planRigidResidence,rigidSupportFootprint,terrainFootprintKeys,createTerrainPortGroup} from './rigid-residency.js'
 
 export const rigidStep = 1 / 60
@@ -15,7 +16,8 @@ const groups = (member, filter) => (member << 16) | filter
 const rotation = yaw => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
 const finite = (...values) => values.every(Number.isFinite)
 
-export function rigidWorld(field, { extent = field.step * field.resolution / 2, terrainExtent = extent, limit = 120, staticOnly = false, streamedTerrain = false, bodyLimit = 120, jointLimit = 115, contactHz, articulatedFluid } = {}) {
+export function rigidWorld(field, { extent = field.step * field.resolution / 2, terrainExtent = extent, limit = 120, staticOnly = false, streamedTerrain = false, terrainOcclusion = false, bodyLimit = 120, jointLimit = 115, contactHz, articulatedFluid } = {}) {
+  if(typeof terrainOcclusion!=='boolean'||terrainOcclusion&&!streamedTerrain)throw RangeError('Terrain occlusion requires streamed terrain')
   if(articulatedFluid!==undefined&&(!articulatedFluid||typeof articulatedFluid.sample!=='function'||articulatedFluid.audit!==undefined&&typeof articulatedFluid.audit!=='boolean'))throw RangeError('Invalid articulated fluid environment')
   if(contactHz!==undefined && (!Number.isFinite(contactHz)||contactHz<1||contactHz>240))throw RangeError('Invalid contact frequency')
   if(!Number.isSafeInteger(bodyLimit)||bodyLimit<0||bodyLimit>120||
@@ -24,7 +26,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     throw new RangeError('Invalid rigid world bounds')
   const world = new R.World({ x: 0, y: -9.81, z: 0 })
   const events = new R.EventQueue(true)
-  const objects = new Map(), ids = new Map(),terrainParts=new Map()
+  const objects = new Map(), ids = new Map(),terrainParts=new Map(),terrainMechanicalProfiles=new Map()
   let disposed = false, steps = 0, fluidFault=null
   let articulated
   const live = () => { if (disposed) throw new Error('Rigid world disposed');if(fluidFault)throw new ArticulatedFluidStepFault(fluidFault) }
@@ -103,16 +105,27 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     ids.set(collider.handle, id)
     objects.set(id, { pose, height, dynamic, solid, body, collider, sensor })
   }
-  function addTerrain(id,vertices,indices){
+  function addTerrain(id,vertices,indices,mechanical){
     live();if(!streamedTerrain||terrainParts.has(id))throw Error('Invalid streamed rigid terrain add')
+    // Static homogeneous terrain has no authored mass; density and work
+    // values belong to other material consumers. Preserve original defaults.
+    const profile=mechanical===undefined?null:physicalMaterialProfile(mechanical)
     // Native 0.19.3 internal-edge manifold treatment prevents artificial
     // bumps from flat triangle joins while retaining the exact mesh surface.
-    const collider=world.createCollider(material(R.ColliderDesc.trimesh(vertices,indices,R.TriMeshFlags.FIX_INTERNAL_EDGES),.65,0,groups(GROUND,SOLID|GHOST)))
+    const collider=world.createCollider(material(R.ColliderDesc.trimesh(vertices,indices,R.TriMeshFlags.FIX_INTERNAL_EDGES),profile?.friction??.65,profile?.restitution??0,groups(GROUND,SOLID|GHOST)))
     terrainParts.set(id,collider)
+    if(profile)terrainMechanicalProfiles.set(id,profile)
+  }
+  // Read the coefficients from the actual native collider, not from a visual
+  // recipe or predicted contact result. Null denotes an unregistered ID.
+  function terrainMaterial(id){
+    live();const collider=terrainParts.get(id);if(!collider)return null
+    const profile=terrainMechanicalProfiles.get(id)??null
+    return Object.freeze({mode:profile?'mechanical':'uniform-fallback',profile,friction:collider.friction(),restitution:collider.restitution()})
   }
   function removeTerrain(id){
     live();const collider=terrainParts.get(id);if(!collider)return false
-    world.removeCollider(collider,false);terrainParts.delete(id);return true
+    world.removeCollider(collider,false);terrainParts.delete(id);terrainMechanicalProfiles.delete(id);return true
   }
   function capture(id){live();const item=objects.get(id);return item?.body?captureNativeRigidBody(item.body):null}
   function removeDynamic(id){
@@ -219,6 +232,10 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     if(!finite(direction.x,direction.y,direction.z))return false
     if(Math.hypot(direction.x,direction.y,direction.z)<1e-8)return true
     const ray=new R.Ray(from,direction)
+    if(terrainOcclusion)for(const collider of terrainParts.values()){
+      const hit=collider.castRay(ray,1,true)
+      if(hit>=0&&hit<=1)return false
+    }
     for(const [id,item] of objects){
       if(id===except||!item.solid||item.sensor||!item.collider)continue
       const hit=item.collider.castRay(ray,1,true)
@@ -226,8 +243,25 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     }
     return true
   }
+  // Strict, direct native occupancy query for rectangular edit bounds.
+  // Articulated leases are deliberately not implied by authored object IDs:
+  // reject an edit conservatively when any such unenumerated lease is live.
+  function occupiesBounds({min,max}={}){
+    live()
+    if(!Array.isArray(min)||!Array.isArray(max)||min.length!==3||max.length!==3||
+      !finite(...min,...max)||min.some((v,i)=>v>=max[i]))throw RangeError('Invalid native occupancy bounds')
+    if(articulated?.count)return true
+    const h=min.map((v,i)=>(max[i]-v)/2),m=min.map((v,i)=>v+h[i])
+    if(!finite(...h,...m))throw RangeError('Invalid native occupancy bounds')
+    const shape=new R.Cuboid(...h),point={x:m[0],y:m[1],z:m[2]},q={x:0,y:0,z:0,w:1}
+    for(const item of objects.values()){
+      if(item.sensor||!item.collider||!item.solid&&!item.dynamic)continue
+      if(item.collider.intersectsShape(shape,point,q))return true
+    }
+    return false
+  }
   return {
-    add, pose, supported, impulse, force, step, clearSegment,
+    add, pose, supported, impulse, force, step, clearSegment, occupiesBounds,
     attachBody(options) {
       live()
       if(staticOnly)throw Error('Static host cannot own a dynamic body')
@@ -241,14 +275,14 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     get articulatedFluidReceipt(){return structuredClone(lastFluid)},
     get articulatedJoints(){return articulated?.joints ?? 0},
     get articulatedCount() { return articulated?.count ?? 0 },
-    addTerrain,removeTerrain,capture,removeDynamic,predictImpulseState,get terrainCount(){return terrainParts.size},
+    addTerrain,removeTerrain,terrainMaterial,capture,removeDynamic,predictImpulseState,get terrainCount(){return terrainParts.size},
     get size() { return objects.size },
     dispose() {
       if (disposed) return
       disposed = true
       articulated?.dispose()
       objects.clear()
-      ids.clear();terrainParts.clear()
+      ids.clear();terrainParts.clear();terrainMechanicalProfiles.clear()
       events.free()
       world.free()
     },
