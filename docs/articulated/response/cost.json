@@ -1,0 +1,632 @@
+{
+  "initial": {
+    "A": {
+      "node": "v24.16.0",
+      "cpu": {
+        "all": {
+          "ticks": 11700,
+          "p50": 0.6166,
+          "p95": 1.4484,
+          "p99": 2.4969,
+          "max": 7.7663,
+          "overBudget": 0
+        },
+        "idle": {
+          "ticks": 2875,
+          "p50": 0.6358,
+          "p95": 1.4442,
+          "p99": 2.4969,
+          "max": 6.711,
+          "overBudget": 0
+        },
+        "walk": {
+          "ticks": 1800,
+          "p50": 0.3923,
+          "p95": 1.0435,
+          "p99": 1.5864,
+          "max": 5.0565,
+          "overBudget": 0
+        },
+        "gesture": {
+          "ticks": 1485,
+          "p50": 0.4143,
+          "p95": 1.0446,
+          "p99": 2.2795,
+          "max": 5.0235,
+          "overBudget": 0
+        },
+        "balance": {
+          "ticks": 255,
+          "p50": 1.184,
+          "p95": 2.9705,
+          "p99": 5.3299,
+          "max": 6.4907,
+          "overBudget": 0
+        },
+        "falling": {
+          "ticks": 3460,
+          "p50": 0.6957,
+          "p95": 1.3607,
+          "p99": 2.1633,
+          "max": 7.509,
+          "overBudget": 0
+        },
+        "resting": {
+          "ticks": 360,
+          "p50": 0.1261,
+          "p95": 0.3293,
+          "p99": 0.8085,
+          "max": 1.6557,
+          "overBudget": 0
+        },
+        "rising": {
+          "ticks": 1165,
+          "p50": 0.903,
+          "p95": 1.854,
+          "p99": 3.3253,
+          "max": 7.7663,
+          "overBudget": 0
+        },
+        "handoff": {
+          "ticks": 300,
+          "p50": 0.7732,
+          "p95": 1.8213,
+          "p99": 2.4898,
+          "max": 5.5223,
+          "overBudget": 0
+        }
+      },
+      "units": "ms per simulation tick, CPU only",
+      "rounds": 5,
+      "warmup": 1,
+      "maxBodies": 14,
+      "maxJoints": 13,
+      "disposals": 15,
+      "residualBodies": 0,
+      "residualJoints": 0,
+      "recorderIncludingInstrumentation": {
+        "samples": 11700,
+        "capacity": 16384,
+        "basis": "recent rolling samples",
+        "p50": 0.6244999999998981,
+        "p95": 1.4673999999999978,
+        "p99": 2.5156999999999243,
+        "max": 7.781799999999748
+      }
+    },
+    "B": {
+      "node": "v24.16.0",
+      "cpu": {
+        "all": {
+          "ticks": 11700,
+          "p50": 0.6163,
+          "p95": 1.8298,
+          "p99": 2.923,
+          "max": 64.5892,
+          "overBudget": 5
+        },
+        "idle": {
+          "ticks": 3060,
+          "p50": 0.4901,
+          "p95": 1.3196,
+          "p99": 2.089,
+          "max": 9.026,
+          "overBudget": 0
+        },
+        "walk": {
+          "ticks": 1800,
+          "p50": 0.3084,
+          "p95": 1.0397,
+          "p99": 1.7055,
+          "max": 4.3765,
+          "overBudget": 0
+        },
+        "gesture": {
+          "ticks": 1485,
+          "p50": 0.3411,
+          "p95": 0.8188,
+          "p99": 1.465,
+          "max": 3.8843,
+          "overBudget": 0
+        },
+        "balance": {
+          "ticks": 270,
+          "p50": 1.1421,
+          "p95": 3.0302,
+          "p99": 5.0477,
+          "max": 6.1977,
+          "overBudget": 0
+        },
+        "falling": {
+          "ticks": 1550,
+          "p50": 1.1275,
+          "p95": 2.1287,
+          "p99": 3.1733,
+          "max": 7.0025,
+          "overBudget": 0
+        },
+        "resting": {
+          "ticks": 360,
+          "p50": 0.8395,
+          "p95": 1.6708,
+          "p99": 2.3314,
+          "max": 3.7022,
+          "overBudget": 0
+        },
+        "rising": {
+          "ticks": 2875,
+          "p50": 1.159,
+          "p95": 2.181,
+          "p99": 3.6699,
+          "max": 64.5892,
+          "overBudget": 5
+        },
+        "handoff": {
+          "ticks": 300,
+          "p50": 0.6459,
+          "p95": 1.6794,
+          "p99": 2.3564,
+          "max": 3.2928,
+          "overBudget": 0
+        }
+      },
+      "units": "ms per simulation tick, CPU only",
+      "rounds": 5,
+      "warmup": 1,
+      "maxBodies": 15,
+      "maxJoints": 14,
+      "disposals": 15,
+      "residualBodies": 0,
+      "residualJoints": 0,
+      "recorderIncludingInstrumentation": {
+        "samples": 11700,
+        "capacity": 16384,
+        "basis": "recent rolling samples",
+        "p50": 0.6239000000005035,
+        "p95": 1.847700000000259,
+        "p99": 2.949899999999616,
+        "max": 64.6264000000001
+      }
+    }
+  },
+  "tracked": {
+    "A": {
+      "node": "v24.16.0",
+      "cpu": {
+        "all": {
+          "ticks": 11700,
+          "p50": 0.6187,
+          "p95": 1.3456,
+          "p99": 2.4234,
+          "max": 8.2678,
+          "overBudget": 0
+        },
+        "idle": {
+          "ticks": 2875,
+          "p50": 0.6287,
+          "p95": 1.2861,
+          "p99": 2.2188,
+          "max": 8.2678,
+          "overBudget": 0
+        },
+        "walk": {
+          "ticks": 1800,
+          "p50": 0.4233,
+          "p95": 1.0205,
+          "p99": 1.913,
+          "max": 4.4857,
+          "overBudget": 0
+        },
+        "gesture": {
+          "ticks": 1485,
+          "p50": 0.4223,
+          "p95": 0.9763,
+          "p99": 1.8388,
+          "max": 4.9271,
+          "overBudget": 0
+        },
+        "balance": {
+          "ticks": 255,
+          "p50": 1.1352,
+          "p95": 2.8843,
+          "p99": 4.2562,
+          "max": 5.2319,
+          "overBudget": 0
+        },
+        "falling": {
+          "ticks": 3460,
+          "p50": 0.6769,
+          "p95": 1.2376,
+          "p99": 2.0929,
+          "max": 4.2501,
+          "overBudget": 0
+        },
+        "resting": {
+          "ticks": 360,
+          "p50": 0.122,
+          "p95": 0.3502,
+          "p99": 0.7861,
+          "max": 2.8404,
+          "overBudget": 0
+        },
+        "rising": {
+          "ticks": 1165,
+          "p50": 0.8739,
+          "p95": 1.8491,
+          "p99": 2.7814,
+          "max": 8.2225,
+          "overBudget": 0
+        },
+        "handoff": {
+          "ticks": 300,
+          "p50": 0.7813,
+          "p95": 1.665,
+          "p99": 3.3344,
+          "max": 5.9813,
+          "overBudget": 0
+        }
+      },
+      "units": "ms per simulation tick, CPU only",
+      "rounds": 5,
+      "warmup": 1,
+      "stalls": [],
+      "maxBodies": 14,
+      "maxJoints": 13,
+      "disposals": 15,
+      "residualBodies": 0,
+      "residualJoints": 0,
+      "recorderIncludingInstrumentation": {
+        "samples": 11700,
+        "capacity": 16384,
+        "basis": "recent rolling samples",
+        "p50": 0.6298999999999069,
+        "p95": 1.3752999999996973,
+        "p99": 2.4844999999995707,
+        "max": 8.309799999999996
+      }
+    },
+    "B": {
+      "node": "v24.16.0",
+      "cpu": {
+        "all": {
+          "ticks": 11700,
+          "p50": 0.8665,
+          "p95": 1.9394,
+          "p99": 3.2528,
+          "max": 44.2978,
+          "overBudget": 5
+        },
+        "idle": {
+          "ticks": 3060,
+          "p50": 0.6063,
+          "p95": 1.3036,
+          "p99": 2.4201,
+          "max": 4.6074,
+          "overBudget": 0
+        },
+        "walk": {
+          "ticks": 1800,
+          "p50": 0.3679,
+          "p95": 1.1087,
+          "p99": 1.8023,
+          "max": 3.5434,
+          "overBudget": 0
+        },
+        "gesture": {
+          "ticks": 1485,
+          "p50": 0.3872,
+          "p95": 1.079,
+          "p99": 2.7861,
+          "max": 6.1768,
+          "overBudget": 0
+        },
+        "balance": {
+          "ticks": 270,
+          "p50": 1.2916,
+          "p95": 3.6461,
+          "p99": 5.3026,
+          "max": 7.0802,
+          "overBudget": 0
+        },
+        "falling": {
+          "ticks": 1550,
+          "p50": 1.2781,
+          "p95": 2.2884,
+          "p99": 3.5754,
+          "max": 17.2963,
+          "overBudget": 1
+        },
+        "resting": {
+          "ticks": 360,
+          "p50": 0.9866,
+          "p95": 1.8584,
+          "p99": 3.8978,
+          "max": 4.6873,
+          "overBudget": 0
+        },
+        "rising": {
+          "ticks": 2875,
+          "p50": 1.2811,
+          "p95": 2.2526,
+          "p99": 4.2547,
+          "max": 44.2978,
+          "overBudget": 4
+        },
+        "handoff": {
+          "ticks": 300,
+          "p50": 0.693,
+          "p95": 1.7345,
+          "p99": 3.0373,
+          "max": 3.4181,
+          "overBudget": 0
+        }
+      },
+      "units": "ms per simulation tick, CPU only",
+      "rounds": 5,
+      "warmup": 1,
+      "stalls": [
+        {
+          "round": 0,
+          "terrain": "slope",
+          "i": 345,
+          "name": "falling",
+          "t": 3917.9568,
+          "elapsed": 17.296299999999974,
+          "threadMs": 16,
+          "overlappingGc": [
+            [
+              3920.1407,
+              3930.742799895477
+            ]
+          ]
+        },
+        {
+          "round": 2,
+          "terrain": "flat",
+          "i": 520,
+          "name": "rising",
+          "t": 8078.1634,
+          "elapsed": 32.93369999999959,
+          "threadMs": 0,
+          "overlappingGc": []
+        },
+        {
+          "round": 2,
+          "terrain": "flat",
+          "i": 529,
+          "name": "rising",
+          "t": 8119.8632,
+          "elapsed": 44.29780000000028,
+          "threadMs": 0,
+          "overlappingGc": []
+        },
+        {
+          "round": 2,
+          "terrain": "flat",
+          "i": 530,
+          "name": "rising",
+          "t": 8164.5781,
+          "elapsed": 20.008100000000013,
+          "threadMs": 0,
+          "overlappingGc": []
+        },
+        {
+          "round": 2,
+          "terrain": "flat",
+          "i": 558,
+          "name": "rising",
+          "t": 8231.1465,
+          "elapsed": 17.174699999999575,
+          "threadMs": 0,
+          "overlappingGc": []
+        }
+      ],
+      "maxBodies": 15,
+      "maxJoints": 14,
+      "disposals": 15,
+      "residualBodies": 0,
+      "residualJoints": 0,
+      "recorderIncludingInstrumentation": {
+        "samples": 11700,
+        "capacity": 16384,
+        "basis": "recent rolling samples",
+        "p50": 0.8831000000000131,
+        "p95": 1.9670999999998457,
+        "p99": 3.28440000000046,
+        "max": 44.46929999999975
+      }
+    }
+  },
+  "reverse": {
+    "A": {
+      "node": "v24.16.0",
+      "cpu": {
+        "all": {
+          "ticks": 11700,
+          "p50": 0.6233,
+          "p95": 1.2802,
+          "p99": 2.3425,
+          "max": 11.374,
+          "overBudget": 0
+        },
+        "idle": {
+          "ticks": 2875,
+          "p50": 0.6507,
+          "p95": 1.2489,
+          "p99": 2.2682,
+          "max": 4.2808,
+          "overBudget": 0
+        },
+        "walk": {
+          "ticks": 1800,
+          "p50": 0.4279,
+          "p95": 1.0564,
+          "p99": 1.8993,
+          "max": 5.6667,
+          "overBudget": 0
+        },
+        "gesture": {
+          "ticks": 1485,
+          "p50": 0.4041,
+          "p95": 0.9005,
+          "p99": 1.9045,
+          "max": 3.2235,
+          "overBudget": 0
+        },
+        "balance": {
+          "ticks": 255,
+          "p50": 1.064,
+          "p95": 2.8436,
+          "p99": 3.896,
+          "max": 4.5262,
+          "overBudget": 0
+        },
+        "falling": {
+          "ticks": 3460,
+          "p50": 0.6609,
+          "p95": 1.1677,
+          "p99": 1.9395,
+          "max": 11.374,
+          "overBudget": 0
+        },
+        "resting": {
+          "ticks": 360,
+          "p50": 0.1249,
+          "p95": 0.3421,
+          "p99": 0.5715,
+          "max": 1.0283,
+          "overBudget": 0
+        },
+        "rising": {
+          "ticks": 1165,
+          "p50": 0.8693,
+          "p95": 1.7028,
+          "p99": 2.6094,
+          "max": 4.4889,
+          "overBudget": 0
+        },
+        "handoff": {
+          "ticks": 300,
+          "p50": 0.781,
+          "p95": 1.6488,
+          "p99": 2.8697,
+          "max": 4.3665,
+          "overBudget": 0
+        }
+      },
+      "units": "ms per simulation tick, CPU only",
+      "rounds": 5,
+      "warmup": 1,
+      "stalls": [],
+      "maxBodies": 14,
+      "maxJoints": 13,
+      "disposals": 15,
+      "residualBodies": 0,
+      "residualJoints": 0,
+      "recorderIncludingInstrumentation": {
+        "samples": 11700,
+        "capacity": 16384,
+        "basis": "recent rolling samples",
+        "p50": 0.6358000000000175,
+        "p95": 1.3104000000002998,
+        "p99": 2.4401000000007116,
+        "max": 11.407900000000154
+      }
+    },
+    "B": {
+      "node": "v24.16.0",
+      "cpu": {
+        "all": {
+          "ticks": 11700,
+          "p50": 0.8207,
+          "p95": 1.88,
+          "p99": 3.0577,
+          "max": 15.2989,
+          "overBudget": 0
+        },
+        "idle": {
+          "ticks": 3060,
+          "p50": 0.5929,
+          "p95": 1.1793,
+          "p99": 2.3705,
+          "max": 3.8917,
+          "overBudget": 0
+        },
+        "walk": {
+          "ticks": 1800,
+          "p50": 0.3534,
+          "p95": 1.1442,
+          "p99": 2.0704,
+          "max": 15.2989,
+          "overBudget": 0
+        },
+        "gesture": {
+          "ticks": 1485,
+          "p50": 0.4005,
+          "p95": 0.9932,
+          "p99": 2.2017,
+          "max": 4.1586,
+          "overBudget": 0
+        },
+        "balance": {
+          "ticks": 270,
+          "p50": 1.3816,
+          "p95": 4.1704,
+          "p99": 5.2621,
+          "max": 5.7495,
+          "overBudget": 0
+        },
+        "falling": {
+          "ticks": 1550,
+          "p50": 1.276,
+          "p95": 2.2091,
+          "p99": 3.593,
+          "max": 7.3868,
+          "overBudget": 0
+        },
+        "resting": {
+          "ticks": 360,
+          "p50": 0.9664,
+          "p95": 1.7343,
+          "p99": 3.031,
+          "max": 5.051,
+          "overBudget": 0
+        },
+        "rising": {
+          "ticks": 2875,
+          "p50": 1.2871,
+          "p95": 2.125,
+          "p99": 3.3669,
+          "max": 8.8448,
+          "overBudget": 0
+        },
+        "handoff": {
+          "ticks": 300,
+          "p50": 0.7242,
+          "p95": 1.6137,
+          "p99": 2.9866,
+          "max": 4.04,
+          "overBudget": 0
+        }
+      },
+      "units": "ms per simulation tick, CPU only",
+      "rounds": 5,
+      "warmup": 1,
+      "stalls": [],
+      "maxBodies": 15,
+      "maxJoints": 14,
+      "disposals": 15,
+      "residualBodies": 0,
+      "residualJoints": 0,
+      "recorderIncludingInstrumentation": {
+        "samples": 11700,
+        "capacity": 16384,
+        "basis": "recent rolling samples",
+        "p50": 0.8386000000009517,
+        "p95": 1.9070999999994456,
+        "p99": 3.096099999999751,
+        "max": 15.339800000000196
+      }
+    }
+  }
+}

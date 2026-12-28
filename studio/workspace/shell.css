@@ -325,3 +325,16 @@ body.ws-ready #studio-bar a[href="?view=body"] {display:none}
 #ws #behavior-json{width:100%;resize:vertical}
 #ws[data-document=behavior] #ws-drawer{display:block;height:min(var(--ws-bottom),45vh)}
 #ws[data-document=behavior] #ws-hints{visibility:hidden}
+#ws .npc-panel{padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid #424851}
+#ws .npc-panel[hidden],#ws .npc-panel [hidden],#ws .hs-views[hidden]{display:none!important}
+#ws .npc-panel label,#ws #body-physical label{display:block;margin:8px 0;font-size:12px}
+#ws .npc-panel label:has(input[type=checkbox]){display:flex;gap:7px;align-items:center}
+#ws .npc-panel input[type=checkbox]{width:auto;margin:0}
+#ws .npc-panel output{float:right;color:#eac37c;font-variant-numeric:tabular-nums}
+#ws .npc-panel button{width:100%}
+#ws .npc-screen{position:relative}
+#ws .npc-screen canvas{position:absolute;inset:0}
+#ws .npc-screen~.hs-note{flex-wrap:wrap;font-variant-numeric:tabular-nums}
+#ws .npc-screen~.hs-note small{white-space:normal;color:#c0dbe1}
+#ws #body-physical .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#ws #body-physical label[hidden]{display:none}

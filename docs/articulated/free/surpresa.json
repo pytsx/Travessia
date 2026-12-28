@@ -1,0 +1,545 @@
+{
+  "version": "1.0.0",
+  "npc": {
+    "version": 1,
+    "model": "man",
+    "action": "free",
+    "terrain": "steps",
+    "strength": 100,
+    "direction": "forward",
+    "recover": true
+  },
+  "steps": [
+    {
+      "action": "rest",
+      "at": 0,
+      "duration": 30,
+      "intensity": 1,
+      "transition": 0.18,
+      "priority": 0,
+      "side": "r"
+    }
+  ],
+  "articulation": {
+    "version": 1,
+    "root": "pelvis",
+    "trunk": "spine_01",
+    "control": 0.85,
+    "lod": {
+      "near": 12,
+      "far": 36
+    },
+    "segments": [
+      {
+        "id": "pelvis",
+        "from": "pelvis",
+        "parent": null,
+        "mass": 30,
+        "radius": 0.16,
+        "shape": "capsule",
+        "friction": 0.95,
+        "damping": 1.25,
+        "to": "neck_01"
+      },
+      {
+        "id": "neck_01",
+        "from": "neck_01",
+        "parent": "pelvis",
+        "mass": 5,
+        "radius": 0.12609539999999994,
+        "shape": "ball",
+        "friction": 0.95,
+        "damping": 1.25,
+        "end": [
+          0,
+          0.35745529172027934,
+          -0.012212006757857385
+        ],
+        "joint": {
+          "axis": [
+            1,
+            0,
+            0
+          ],
+          "min": -0.58,
+          "max": 0.58,
+          "stiffness": 2450,
+          "damping": 120,
+          "torque": 190,
+          "swing": [
+            [
+              -0.45,
+              0.45
+            ],
+            [
+              -0.4,
+              0.4
+            ]
+          ]
+        }
+      },
+      {
+        "id": "thigh_l",
+        "from": "thigh_l",
+        "parent": "pelvis",
+        "mass": 7,
+        "radius": 0.076,
+        "shape": "capsule",
+        "friction": 0.95,
+        "damping": 1.25,
+        "to": "calf_l",
+        "joint": {
+          "axis": [
+            1,
+            0,
+            0
+          ],
+          "min": -2,
+          "max": 2,
+          "stiffness": 2450,
+          "damping": 120,
+          "torque": 190,
+          "gather": -0.75
+        }
+      },
+      {
+        "id": "calf_l",
+        "from": "calf_l",
+        "parent": "thigh_l",
+        "mass": 4,
+        "radius": 0.056,
+        "shape": "capsule",
+        "friction": 0.95,
+        "damping": 1.25,
+        "to": "foot_l",
+        "joint": {
+          "axis": [
+            1,
+            0,
+            0
+          ],
+          "min": 0.01,
+          "max": 2.65,
+          "stiffness": 2450,
+          "damping": 120,
+          "torque": 190,
+          "gather": 1.25
+        }
+      },
+      {
+        "id": "foot_l",
+        "from": "foot_l",
+        "parent": "calf_l",
+        "mass": 1.15,
+        "radius": 0.044,
+        "shape": "capsule",
+        "friction": 0.95,
+        "damping": 1.25,
+        "to": "ball_l",
+        "joint": {
+          "axis": [
+            1,
+            0,
+            0
+          ],
+          "min": -0.85,
+          "max": 0.85,
+          "stiffness": 2450,
+          "damping": 120,
+          "torque": 190,
+          "gather": -0.44
+        }
+      },
+      {
+        "id": "upperarm_l",
+        "from": "upperarm_l",
+        "parent": "pelvis",
+        "mass": 2.5,
+        "radius": 0.046,
+        "shape": "capsule",
+        "friction": 0.95,
+        "damping": 1.25,
+        "to": "lowerarm_l",
+        "joint": {
+          "axis": [
+            1,
+            0,
+            0
+          ],
+          "min": -2,
+          "max": 2,
+          "stiffness": 2450,
+          "damping": 120,
+          "torque": 190
+        }
+      },
+      {
+        "id": "lowerarm_l",
+        "from": "lowerarm_l",
+        "parent": "upperarm_l",
+        "mass": 1.7,
+        "radius": 0.04,
+        "shape": "capsule",
+        "friction": 0.95,
+        "damping": 1.25,
+        "to": "hand_l",
+        "joint": {
+          "axis": [
+            -1,
+            0,
+            0
+          ],
+          "min": -0.4,
+          "max": 2.65,
+          "stiffness": 2450,
+          "damping": 120,
+          "torque": 190
+        }
+      },
+      {
+        "id": "hand_l",
+        "from": "hand_l",
+        "parent": "lowerarm_l",
+        "mass": 0.7,
+        "radius": 0.036,
+        "shape": "capsule",
+        "friction": 0.95,
+        "damping": 1.25,
+        "to": "middle_01_l",
+        "joint": {
+          "axis": [
+            1,
+            0,
+            0
+          ],
+          "min": -0.85,
+          "max": 0.85,
+          "stiffness": 2450,
+          "damping": 120,
+          "torque": 190
+        }
+      },
+      {
+        "id": "thigh_r",
+        "from": "thigh_r",
+        "parent": "pelvis",
+        "mass": 7,
+        "radius": 0.076,
+        "shape": "capsule",
+        "friction": 0.95,
+        "damping": 1.25,
+        "to": "calf_r",
+        "joint": {
+          "axis": [
+            1,
+            0,
+            0
+          ],
+          "min": -2,
+          "max": 2,
+          "stiffness": 2450,
+          "damping": 120,
+          "torque": 190,
+          "gather": -0.75
+        }
+      },
+      {
+        "id": "calf_r",
+        "from": "calf_r",
+        "parent": "thigh_r",
+        "mass": 4,
+        "radius": 0.056,
+        "shape": "capsule",
+        "friction": 0.95,
+        "damping": 1.25,
+        "to": "foot_r",
+        "joint": {
+          "axis": [
+            1,
+            0,
+            0
+          ],
+          "min": 0.01,
+          "max": 2.65,
+          "stiffness": 2450,
+          "damping": 120,
+          "torque": 190,
+          "gather": 1.25
+        }
+      },
+      {
+        "id": "foot_r",
+        "from": "foot_r",
+        "parent": "calf_r",
+        "mass": 1.15,
+        "radius": 0.044,
+        "shape": "capsule",
+        "friction": 0.95,
+        "damping": 1.25,
+        "to": "ball_r",
+        "joint": {
+          "axis": [
+            1,
+            0,
+            0
+          ],
+          "min": -0.85,
+          "max": 0.85,
+          "stiffness": 2450,
+          "damping": 120,
+          "torque": 190,
+          "gather": -0.44
+        }
+      },
+      {
+        "id": "upperarm_r",
+        "from": "upperarm_r",
+        "parent": "pelvis",
+        "mass": 2.5,
+        "radius": 0.046,
+        "shape": "capsule",
+        "friction": 0.95,
+        "damping": 1.25,
+        "to": "lowerarm_r",
+        "joint": {
+          "axis": [
+            1,
+            0,
+            0
+          ],
+          "min": -2,
+          "max": 2,
+          "stiffness": 2450,
+          "damping": 120,
+          "torque": 190
+        }
+      },
+      {
+        "id": "lowerarm_r",
+        "from": "lowerarm_r",
+        "parent": "upperarm_r",
+        "mass": 1.7,
+        "radius": 0.04,
+        "shape": "capsule",
+        "friction": 0.95,
+        "damping": 1.25,
+        "to": "hand_r",
+        "joint": {
+          "axis": [
+            -1,
+            0,
+            0
+          ],
+          "min": -0.4,
+          "max": 2.65,
+          "stiffness": 2450,
+          "damping": 120,
+          "torque": 190
+        }
+      },
+      {
+        "id": "hand_r",
+        "from": "hand_r",
+        "parent": "lowerarm_r",
+        "mass": 0.7,
+        "radius": 0.036,
+        "shape": "capsule",
+        "friction": 0.95,
+        "damping": 1.25,
+        "to": "middle_01_r",
+        "joint": {
+          "axis": [
+            1,
+            0,
+            0
+          ],
+          "min": -0.85,
+          "max": 0.85,
+          "stiffness": 2450,
+          "damping": 120,
+          "torque": 190
+        }
+      }
+    ],
+    "supports": [
+      {
+        "bones": [
+          "thigh_l",
+          "calf_l",
+          "foot_l"
+        ],
+        "point": [
+          0,
+          0.11518791872153909,
+          0.049647829825937545
+        ],
+        "normal": [
+          0,
+          -0.448215112386218,
+          -0.893925731271122
+        ],
+        "pole": [
+          0,
+          0,
+          1
+        ],
+        "plane": 0.22,
+        "radius": 0.055,
+        "reach": 0.38,
+        "minBend": 0.075,
+        "maxBend": 2.55,
+        "halfLength": 0.1402076
+      },
+      {
+        "bones": [
+          "thigh_r",
+          "calf_r",
+          "foot_r"
+        ],
+        "point": [
+          0,
+          0.11518791872153909,
+          0.049647829825937545
+        ],
+        "normal": [
+          0,
+          -0.448215112386218,
+          -0.893925731271122
+        ],
+        "pole": [
+          0,
+          0,
+          1
+        ],
+        "plane": 0.22,
+        "radius": 0.055,
+        "reach": 0.38,
+        "minBend": 0.075,
+        "maxBend": 2.55,
+        "halfLength": 0.1402076
+      }
+    ],
+    "sockets": [
+      {
+        "id": "foot_l",
+        "bone": "foot_l",
+        "point": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "hand_l",
+        "bone": "hand_l",
+        "point": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "foot_r",
+        "bone": "foot_r",
+        "point": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "hand_r",
+        "bone": "hand_r",
+        "point": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "groups": {
+      "core": [
+        "pelvis"
+      ],
+      "limbs": [
+        "neck_01",
+        "thigh_l",
+        "calf_l",
+        "foot_l",
+        "upperarm_l",
+        "lowerarm_l",
+        "hand_l",
+        "thigh_r",
+        "calf_r",
+        "foot_r",
+        "upperarm_r",
+        "lowerarm_r",
+        "hand_r"
+      ]
+    },
+    "ignore": [
+      [
+        "upperarm_l",
+        "lowerarm_l"
+      ],
+      [
+        "thigh_l",
+        "calf_l"
+      ],
+      [
+        "upperarm_r",
+        "lowerarm_r"
+      ],
+      [
+        "thigh_r",
+        "calf_r"
+      ],
+      [
+        "upperarm_l",
+        "pelvis"
+      ],
+      [
+        "thigh_l",
+        "pelvis"
+      ],
+      [
+        "upperarm_r",
+        "pelvis"
+      ],
+      [
+        "thigh_r",
+        "pelvis"
+      ]
+    ],
+    "recovery": {
+      "strength": 1,
+      "seconds": 8,
+      "slope": 0.8,
+      "ramp": 0.75
+    }
+  },
+  "commands": [
+    {
+      "tick": 1,
+      "move": 1,
+      "turn": 0
+    },
+    {
+      "tick": 47,
+      "move": 0,
+      "turn": 1
+    },
+    {
+      "tick": 70,
+      "move": 0,
+      "turn": 0
+    },
+    {
+      "tick": 76,
+      "move": 0,
+      "turn": 0,
+      "force": 52,
+      "angle": -179
+    }
+  ]
+}

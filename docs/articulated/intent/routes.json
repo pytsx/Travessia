@@ -1,0 +1,474 @@
+[
+  {
+    "terrain": "flat",
+    "referenceOnly": true,
+    "options": {},
+    "walk": {
+      "ticks": 120,
+      "planted": null,
+      "within12": 80,
+      "minSole": -10.444,
+      "maxLowerSole": 62.035,
+      "maxPelvisY": 10.534,
+      "maxFootDelta": 84.948,
+      "maxSelf": null
+    },
+    "stop": {
+      "ticks": 120,
+      "planted": null,
+      "within12": 120,
+      "minSole": -4.264,
+      "maxLowerSole": -4.259,
+      "maxPelvisY": 0.729,
+      "maxFootDelta": 2.313,
+      "maxSelf": null
+    },
+    "states": {
+      "reference": 285
+    },
+    "minHead": 1481.74,
+    "peakContact": 0,
+    "beyond20": 0,
+    "maxReturnDelta": 0,
+    "peakGap": 0,
+    "peakEffort": 0,
+    "transferred": null,
+    "events": 0,
+    "returns": 0
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {},
+    "walk": {
+      "ticks": 120,
+      "planted": 120,
+      "within12": 120,
+      "minSole": -8.731,
+      "maxLowerSole": 1.693,
+      "maxPelvisY": 17.5,
+      "maxFootDelta": 80.197,
+      "maxSelf": 9.676
+    },
+    "stop": {
+      "ticks": 120,
+      "planted": 120,
+      "within12": 120,
+      "minSole": 1.234,
+      "maxLowerSole": 1.242,
+      "maxPelvisY": 0.38,
+      "maxFootDelta": 0,
+      "maxSelf": 7.827
+    },
+    "states": {
+      "supported": 339,
+      "unbalanced": 80,
+      "unreachable": 5,
+      "balancing": 1,
+      "stepping": 14,
+      "falling": 227,
+      "resting": 24,
+      "rising": 69,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": -3.393,
+    "peakContact": 22.103,
+    "beyond20": 5,
+    "maxReturnDelta": 8.739,
+    "peakGap": 3.857,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1
+  },
+  {
+    "terrain": "slope",
+    "referenceOnly": true,
+    "options": {},
+    "walk": {
+      "ticks": 120,
+      "planted": null,
+      "within12": 85,
+      "minSole": -11.691,
+      "maxLowerSole": 50.214,
+      "maxPelvisY": 10.683,
+      "maxFootDelta": 84.947,
+      "maxSelf": null
+    },
+    "stop": {
+      "ticks": 120,
+      "planted": null,
+      "within12": 120,
+      "minSole": -10.419,
+      "maxLowerSole": -10.407,
+      "maxPelvisY": 0.742,
+      "maxFootDelta": 2.429,
+      "maxSelf": null
+    },
+    "states": {
+      "reference": 285
+    },
+    "minHead": 1491.411,
+    "peakContact": 0,
+    "beyond20": 0,
+    "maxReturnDelta": 0,
+    "peakGap": 0,
+    "peakEffort": 0,
+    "transferred": null,
+    "events": 0,
+    "returns": 0
+  },
+  {
+    "terrain": "slope",
+    "referenceOnly": false,
+    "options": {},
+    "walk": {
+      "ticks": 120,
+      "planted": 120,
+      "within12": 120,
+      "minSole": -8.858,
+      "maxLowerSole": 4.735,
+      "maxPelvisY": 17.5,
+      "maxFootDelta": 81.132,
+      "maxSelf": 12.192
+    },
+    "stop": {
+      "ticks": 120,
+      "planted": 120,
+      "within12": 120,
+      "minSole": 1.238,
+      "maxLowerSole": 1.246,
+      "maxPelvisY": 0.389,
+      "maxFootDelta": 0,
+      "maxSelf": 8.673
+    },
+    "states": {
+      "supported": 294,
+      "unbalanced": 74,
+      "unreachable": 10,
+      "stepping": 14,
+      "falling": 248,
+      "resting": 24,
+      "rising": 95,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 7.368,
+    "peakContact": 21.421,
+    "beyond20": 10,
+    "maxReturnDelta": 8.574,
+    "peakGap": 4.037,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1
+  },
+  {
+    "terrain": "steps",
+    "referenceOnly": true,
+    "options": {},
+    "walk": {
+      "ticks": 120,
+      "planted": null,
+      "within12": 66,
+      "minSole": -34.188,
+      "maxLowerSole": 132.089,
+      "maxPelvisY": 20.433,
+      "maxFootDelta": 77.136,
+      "maxSelf": null
+    },
+    "stop": {
+      "ticks": 120,
+      "planted": null,
+      "within12": 120,
+      "minSole": -4.26,
+      "maxLowerSole": -4.259,
+      "maxPelvisY": 0.717,
+      "maxFootDelta": 2.264,
+      "maxSelf": null
+    },
+    "states": {
+      "reference": 285
+    },
+    "minHead": 1481.625,
+    "peakContact": 0,
+    "beyond20": 0,
+    "maxReturnDelta": 0,
+    "peakGap": 0,
+    "peakEffort": 0,
+    "transferred": null,
+    "events": 0,
+    "returns": 0
+  },
+  {
+    "terrain": "steps",
+    "referenceOnly": false,
+    "options": {},
+    "walk": {
+      "ticks": 120,
+      "planted": 120,
+      "within12": 120,
+      "minSole": -7.144,
+      "maxLowerSole": 7.317,
+      "maxPelvisY": 17.5,
+      "maxFootDelta": 106.064,
+      "maxSelf": 9.676
+    },
+    "stop": {
+      "ticks": 120,
+      "planted": 120,
+      "within12": 120,
+      "minSole": 1.242,
+      "maxLowerSole": 1.247,
+      "maxPelvisY": 0.555,
+      "maxFootDelta": 0,
+      "maxSelf": 4.646
+    },
+    "states": {
+      "supported": 350,
+      "unbalanced": 70,
+      "unreachable": 10,
+      "balancing": 1,
+      "stepping": 18,
+      "falling": 217,
+      "resting": 24,
+      "rising": 69,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 4.633,
+    "peakContact": 35.021,
+    "beyond20": 39,
+    "maxReturnDelta": 6.597,
+    "peakGap": 4.363,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "push",
+      "direction": "forward",
+      "strength": 6
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 862,
+      "balancing": 17,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 1464.436,
+    "peakContact": 13.841,
+    "beyond20": 0,
+    "maxReturnDelta": 2.199,
+    "peakGap": 0.069,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "push",
+      "direction": "forward",
+      "strength": 100
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 602,
+      "balancing": 1,
+      "stepping": 18,
+      "falling": 131,
+      "resting": 24,
+      "rising": 103,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 20.82,
+    "peakContact": 40.772,
+    "beyond20": 45,
+    "maxReturnDelta": 3.243,
+    "peakGap": 2.944,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "push",
+      "direction": "back",
+      "strength": 6
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 862,
+      "balancing": 17,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 1466.158,
+    "peakContact": 18.471,
+    "beyond20": 0,
+    "maxReturnDelta": 2.275,
+    "peakGap": 0.085,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "push",
+      "direction": "back",
+      "strength": 100
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 534,
+      "balancing": 1,
+      "stepping": 18,
+      "falling": 204,
+      "resting": 24,
+      "rising": 98,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 27.038,
+    "peakContact": 45.245,
+    "beyond20": 39,
+    "maxReturnDelta": 1.694,
+    "peakGap": 3.005,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "push",
+      "direction": "left",
+      "strength": 6
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 863,
+      "balancing": 16,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 1466.112,
+    "peakContact": 15.419,
+    "beyond20": 0,
+    "maxReturnDelta": 2.281,
+    "peakGap": 0.079,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "push",
+      "direction": "left",
+      "strength": 100
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 497,
+      "balancing": 1,
+      "stepping": 17,
+      "falling": 232,
+      "resting": 24,
+      "rising": 108,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 26.859,
+    "peakContact": 37.845,
+    "beyond20": 83,
+    "maxReturnDelta": 3.382,
+    "peakGap": 7.555,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "push",
+      "direction": "right",
+      "strength": 6
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 862,
+      "balancing": 17,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 1464.883,
+    "peakContact": 15.913,
+    "beyond20": 0,
+    "maxReturnDelta": 2.251,
+    "peakGap": 0.075,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1
+  },
+  {
+    "terrain": "flat",
+    "referenceOnly": false,
+    "options": {
+      "action": "push",
+      "direction": "right",
+      "strength": 100
+    },
+    "walk": null,
+    "stop": null,
+    "states": {
+      "supported": 644,
+      "balancing": 1,
+      "stepping": 15,
+      "falling": 121,
+      "resting": 24,
+      "rising": 74,
+      "controlled": 1,
+      "handoff": 20
+    },
+    "minHead": 20.805,
+    "peakContact": 34.832,
+    "beyond20": 53,
+    "maxReturnDelta": 2.325,
+    "peakGap": 2.735,
+    "peakEffort": 161.5,
+    "transferred": 0,
+    "events": 1,
+    "returns": 1
+  }
+]

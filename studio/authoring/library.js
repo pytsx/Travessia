@@ -1,6 +1,7 @@
 import {vfxHands} from '@travessia/engine/vfx'
 import {compileStudioVfx} from '../vfx/capabilities.js'
 import {compileBodyRecipe} from '@travessia/engine/body-catalog'
+import {compileNpc} from '../body-npc.js'
 import {compileHandSequence} from '@travessia/engine/hand-poses'
 import {surfaceRecipe} from '@travessia/engine/pbr-surfaces'
 import {compilePosture} from './behavior.js'
@@ -12,6 +13,7 @@ export const kinds=Object.freeze({
   vfx:{label:'Efeito',compile:compileStudioVfx},
   hands:{label:'Gesto',compile:compileHandSequence},
   body:{label:'Corpo',compile(data){
+    if(data?.npc!==undefined)return compileNpc(data)
     const {walk=[],...recipe}=data
     check(Array.isArray(walk)&&!walk.length&&!recipe.steps?.some(s=>s.target),
       'A cena aceita posturas e gestos sem caminhada, assento ou objeto de ensaio. Use Gestos sociais ou Posturas.')
@@ -77,6 +79,7 @@ export function compileLibrary(doc,capabilities=[]){
     }else if(kind==='face'){
       check(entity?.kind==='actor'&&anchor==='root','A expressão requer um humano.')
     }else if(kind==='body'){
+      check(!plan.npc,'O NPC físico tem seu próprio controle. Abra o documento para executar ou exportar.')
       check(entity?.kind==='actor'&&anchor==='root','A sequência corporal requer um humano.')
     }else if(kind==='behavior'){
       check(entity?.kind==='actor'&&anchor==='root'&&!link.loop,'O comportamento requer um humano.')

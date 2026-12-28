@@ -2,6 +2,8 @@
 
 See the [opt-in extension and measurements](../docs/articulated/continuity/README.md) for three-axis control, recovery, residency and current limits.
 
+See the [Studio contact response pilot](../docs/articulated/response/README.md) for the single-actor control policy, joint gains, A/B films, cost and known failures.
+
 Authority is leased, never blended between two writers.
 
 * characterWorld.step owns gameplay x/y/z, support, travel, velocity and
@@ -79,3 +81,7 @@ its displacement to the owner. The pilot has no gameplay authority to
 write that displacement into a campaign character. The host must decline
 handoff if the root cannot rejoin the intended grounded pose. See
 [measurements, scope and repro commands](../docs/articulated/README.md).
+
+For the opt-in intent port, explicit KCC handoff, fixed-step host example,
+Studio authoring, measurements and films, see the
+[physical NPC pilot](../docs/articulated/intent/README.md).
