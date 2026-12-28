@@ -1,0 +1,31 @@
+name: Diagnóstico WebGL · ordem de resize e composição
+on:
+  pull_request:
+    paths:
+      - 'tools/webgl-resize-order-browser.mjs'
+      - '.github/workflows/webgl-resize-order-diagnostic.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  raw-native-compose-order:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Same native AA · independent resize-order controls
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          node tools/webgl-resize-order-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: WebGL-resize-order-diagnostic
+          path: dist/webgl-resize-order-diagnostic/
+          if-no-files-found: warn
