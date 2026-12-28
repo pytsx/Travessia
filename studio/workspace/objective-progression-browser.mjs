@@ -7,7 +7,7 @@ import {readFile,mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {traceFramebuffers,framebufferCheckpoint} from './framebuffer-trace.mjs'
-import {observeTrustedJumpReset} from './hold-reset-browser.mjs'
+import {armTrustedJumpReset} from './hold-reset-browser.mjs'
 import {walkActualX} from './position-pulse-browser.mjs'
 
 const temp=await mkdtemp(join(tmpdir(),'travessia-hold-objective-'))
@@ -51,11 +51,13 @@ async function play(p,{interrupt=false}={}){
     assert.deepEqual(await holdValue(p),{value:0,max:240,hidden:false})
     await p.screenshot({path:'dist/objective-progression-reset.png'})
     stage='native re-entry and jump reset'
-    const returned=await walkActualX(p,0)
-    assert.ok(Math.abs(returned.settled.x)<=.25)
-    assert.ok(Math.hypot(returned.settled.x,returned.settled.z-7)<.75)
-    await waitHold(p,8)
-    await observeTrustedJumpReset(p,{x:0,z:7,radius:.75,max:240})
+    const jump=await armTrustedJumpReset(p,{x:0,z:7,radius:.75,max:240})
+    try{
+      const returned=await walkActualX(p,0)
+      assert.ok(Math.abs(returned.settled.x)<=.25)
+      assert.ok(Math.hypot(returned.settled.x,returned.settled.z-7)<.75)
+      await jump.observe()
+    }finally{await jump.dispose()}
   }
   stage='native continuous completion'
   await p.screenshot({path:'dist/objective-progression-active.png'})
