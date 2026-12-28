@@ -8,27 +8,31 @@ import {pathToFileURL} from 'node:url'
 import {chromium} from 'playwright-core'
 import {launchNativeAudioBrowser,newNativeAudioPage} from '../../../tools/native-browser-audio.mjs'
 import {fresh} from '../src/memoria.js'
+import * as T from '@travessia/engine/three'
 const out=process.env.SNAP_DIR??'dist/camera-slope-proof'
 mkdirSync(out,{recursive:true})
 const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,
   args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
 const traces={}
+const baseline=process.env.CAMERA_SLOPE_BASELINE
+const variants=[{id:0,enabled:!!baseline,html:baseline??'dist/test-index.html'},
+  {id:1,enabled:true,html:'dist/test-index.html'}]
 let routes
 try{
- for(const enabled of [false,true]){
+ for(const {id,enabled,html} of variants){
   const page=await newNativeAudioPage(browser,{viewport:{width:768,height:432},offline:true})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
   page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('Unexpected network')})
   page.setDefaultTimeout(120000)
   await page.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>raf(t=>{if(!window.slopeFixtureFrozen)fn(t)})})
-  await page.goto(pathToFileURL(resolve('dist/test-index.html')).href+(enabled?'':'?cameraSlope=0'))
+  await page.goto(pathToFileURL(resolve(html)).href+(enabled?'':'?cameraSlope=0'))
   await page.waitForFunction(()=>window.lab)
   await page.evaluate(()=>{lab.settings.quality=0;lab.settings.third=false;lab.settings.motion=true;lab.settings.vol=0;lab.settings.music=0;lab.settings.voices=false;document.querySelector('#world').requestPointerLock=undefined})
   await page.getByRole('button',{name:'Modo livre',exact:true}).click()
   await page.evaluate(data=>void lab.begin(data),{...fresh('Camera slope proof',true),chapter:0,seeds:{0:234890}})
   await page.waitForFunction(()=>lab.game?.i===0&&lab.game.mode==='play'&&document.querySelector('#loading').hidden)
-  routes=await page.evaluate(({enabled,routes})=>{
+  routes=await page.evaluate(({enabled,routes,halfComparison})=>{
     window.slopeFixtureFrozen=true
     const g=lab.game,v=lab.view,p=g.p,dt=1/60
     if(v.cameraSlopeEnabled!==enabled)throw Error('wrong option')
@@ -47,10 +51,11 @@ try{
       }
       const specs=[['flat',0,'up'],['gentle-up',11,'up'],['steep-up',28,'up'],['steep-down',28,'down'],
          ['steep-left',28,'left'],['steep-right',28,'right'],['steep-run',28,'down'],['steep-impact',28,'down']]
+      if(halfComparison)specs.push(['steep-diagonal',28,'diagonal'])
       routes=specs.map(([name,target,dir])=>{
         const sorted=candidates.slice().sort((a,b)=>Math.abs(a.angle-target)-Math.abs(b.angle-target))
         for(const c of sorted.slice(0,900)){
-          const yaw=Math.atan2(c.gx,-c.gz)+(dir==='down'?Math.PI:dir==='left'?Math.PI/2:dir==='right'?-Math.PI/2:0)
+          const yaw=Math.atan2(c.gx,-c.gz)+(dir==='down'?Math.PI:dir==='left'?Math.PI/2:dir==='right'?-Math.PI/2:dir==='diagonal'?Math.PI/4:0)
           const sign=dir==='left'?1:dir==='right'?-1:0
           // Sideways input goes DOWN the slope on both opposite views.
           const x=sign,z=sign?0:1
@@ -86,7 +91,7 @@ try{
       v.follow.reset();v.cameraGait.reset();v.cameraSlope.reset();v.playerImpact.reset()
       slopeProof.route=route
     }
-    slopeProof.frame=index=>{
+    slopeProof.frame=({index,capture})=>{
       const route=slopeProof.route
       const input=index<5?{}:index<13?{...route.input,run:route.name==='steep-run'||route.name==='steep-impact'}:{}
       for(let i=0;i<4;i++)g.tick(dt,input)
@@ -105,7 +110,7 @@ try{
       return {record:{actor:before,aim:aimBefore,support:g.cameraSupport,pose,
         impact:g.hitFocus.sample(),composed:v.playerImpact.sample(),phase:g.footfall.phase,material:g.footMaterial,position:v.cam.position.toArray(),quaternion:v.cam.quaternion.toArray(),
         projection:v.follow.presentationAim,glError:gl.getError(),contextLost:gl.isContextLost(),firstPerson:!v.outside},
-        png:document.querySelector('#world').toDataURL('image/png')}
+        png:capture?document.querySelector('#world').toDataURL('image/png'):null}
     }
     slopeProof.finish=()=>{
       v.settings.motion=false;v.draw(dt,null);const reduced=pose
@@ -114,21 +119,21 @@ try{
       return {reduced,third}
     }
     return routes
-  },{enabled,routes})
+  },{enabled,routes,halfComparison:!!baseline})
   console.log('routes',routes)
-  traces[Number(enabled)]={}
+  traces[id]={}
   for(const route of routes.filter(r=>!process.env.CAMERA_SLOPE_CASES||process.env.CAMERA_SLOPE_CASES.split(',').includes(r.name))){
     await page.evaluate(route=>slopeProof.begin(route),route)
     const records=[]
     for(let index=0;index<21;index++){
-      const {record,png}=await page.evaluate(i=>slopeProof.frame(i),index)
+      const {record,png}=await page.evaluate(args=>slopeProof.frame(args),{index,capture:!process.env.CAMERA_SLOPE_COMPACT||[4,10,12,20].includes(index)})
       assert(record.firstPerson&&!record.contextLost);assert.equal(record.glError,0)
       records.push(record)
-      writeFileSync(join(out,route.name+'-'+Number(enabled)+'-'+String(index).padStart(3,'0')+'.png'),Buffer.from(png.split(',')[1],'base64'))
+      if(png)writeFileSync(join(out,route.name+'-'+id+'-'+String(index).padStart(3,'0')+'.png'),Buffer.from(png.split(',')[1],'base64'))
     }
     const finish=await page.evaluate(()=>slopeProof.finish())
     assert.deepEqual(finish,{reduced:{pitch:0,roll:0},third:{pitch:0,roll:0}})
-    traces[Number(enabled)][route.name]={records,finish}
+    traces[id][route.name]={records,finish}
     console.log(route.name,enabled,{support:records.filter(r=>r.support).length,peak:Math.max(...records.map(r=>Math.hypot(r.pose.pitch,r.pose.roll)))*180/Math.PI})
   }
   assert.deepEqual(errors,[])
@@ -140,6 +145,14 @@ try{
     const x=a[i],y=b[i]
     assert.deepEqual(x.actor,y.actor);assert.deepEqual(x.aim,y.aim);assert.deepEqual(x.position,y.position)
     assert.equal(x.phase,y.phase);assert.equal(x.material,y.material);assert.deepEqual(x.impact,y.impact);assert.deepEqual(x.composed,y.composed)
+    if(baseline){
+      assert.deepEqual(x.support,y.support)
+      assert.ok(Math.abs(y.pose.pitch-x.pose.pitch)<1e-12,'terrain pitch altered')
+      const tolerance=(!x.pose.roll||!y.pose.roll)?1e-7:1e-12
+      assert.ok(Math.abs(y.pose.roll-x.pose.roll*.5)<tolerance,'terrain roll not half')
+      const direction=r=>new T.Vector3(0,0,-1).applyQuaternion(new T.Quaternion(...r.quaternion))
+      assert.ok(direction(x).distanceTo(direction(y))<1e-12,'terrain roll altered the camera forward ray')
+    }
   }
   const peak=Math.max(...b.map(r=>Math.hypot(r.pose.pitch,r.pose.roll)))*180/Math.PI
   if(route.name==='steep-up'){
@@ -155,6 +168,7 @@ try{
     assert(hit.projection&&Number.isFinite(hit.projection.x)&&Number.isFinite(hit.projection.y))
     assert.equal(a[10].actor[9],hit.actor[9])
   }
+  if(baseline&&route.name==='steep-diagonal')assert(b.some(r=>Math.abs(r.pose.pitch)>.05&&Math.abs(r.pose.roll)>.025),'native diagonal should combine both axes')
   if(route.target===0)assert(peak<5)
   else assert(peak>3,JSON.stringify({route,peak}))
  }

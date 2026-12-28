@@ -9,6 +9,7 @@ import {
 } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 import pack from '@travessia/engine/vegetation-pack'
+import {generateProceduralTree,proceduralTreeVariants} from '@travessia/engine/procedural-trees'
 import {decodeVegetationPack,vegetationPartGeometry,vegetationPartMaterial,vegetationParts} from '@travessia/engine/vegetation-catalogue'
 import { random } from './mundo.js'
 
@@ -21,6 +22,11 @@ export function flora(scene, assets, game, high, volumes) {
   const { field: f, i } = game,
     rand = random(game.seed ^ 927489),
     windClock=createVegetationWindClock()
+  // Visual proof only. Existing content, collision, batch count and default
+  // tree pack stay intact; one authored variant normalized to native height.
+  const key=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('proceduralTree'):null
+  const variant=Object.hasOwn(proceduralTreeVariants,key)?generateProceduralTree(proceduralTreeVariants[key]):null
+  if(variant)for(const kind of ['wood','leaf'])for(const [data] of variant[kind])for(let j=0;j<data.length;j+=5){data[j]*=4.5/variant.height;data[j+1]*=4.5/variant.height;data[j+2]*=4.5/variant.height}
   const streams = new Map()
   const sets = { wood: [], leaf: [], stone: [], grass: [], bush: [] },
     descriptor=vegetationDescriptor()
@@ -130,7 +136,7 @@ export function flora(scene, assets, game, high, volumes) {
             ? 0xffcf79
             : 0xe5ffb8
     const mat=vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch'})
-    const meshes = asset.lods.map((lod, k) => {
+    const meshes = (variant?.[kind]??asset.lods).map((lod, k) => {
       const mesh = new T.InstancedMesh(vegetationPartGeometry(kind,lod), mat, grass ? capacity : objects.length)
       mesh.frustumCulled = false
       mesh.userData.excludeReflection = grass

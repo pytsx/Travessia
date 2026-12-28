@@ -47,6 +47,9 @@ export const gameSpec = defineGame({
   actions: ['idle', 'talk', 'attack', 'guard', 'cast', 'prepare', 'death', 'hit'],
   camera: { fov: 73, distance: 3.36, response: 6, shoulder: 0.64, zoom: 16, sway: 0.005, eyeResponse: 20 },
   visuals: { quality: 1, far: 365, exposure: 1, span: 46, range: 32, postprocessing: true,
+    // A slower day permits a finer solar-depth step without returning to the
+    // previous capture rate. Other shadow invalidations are unchanged.
+    shadowOrbitTolerance: .4,
     opticalProfile:{enabled:true,aperture:.30,maxBlur:2.5,shutter:.18,maxMotion:5,blend:.35},
     atmosphereHDRComposition:'display',
     atmosphereWeather:{height:36,variation:.11,frequency:.065,strength:.70,clear:.35},

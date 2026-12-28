@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {generateProceduralTree,proceduralTreeVariants} from './procedural-trees.js'
 import {attachCutoutAOConfidence} from './cutout-ao.js'
 import {vegetationGeometry,defineVegetationWind,applyVegetationWind,vegetationWindPadding,inspectVegetationBend} from './vegetation.js'
 
@@ -18,6 +19,7 @@ export const vegetationCatalogue=Object.freeze(Object.fromEntries(Object.entries
   shrub_02:{label:'Arbusto · Shrub 02',parts:['bush'],scale:[1,1,1],near:6,mid:15,range:45},
   grass_bermuda_01:{label:'Capim · Grass Bermuda 01',parts:['grass'],scale:[6,6,6],near:18,mid:18,range:26},
   rock_07:{label:'Rocha · Rock 07',parts:['stone'],scale:[6,6,6],near:20,mid:43,range:115},
+  ...Object.fromEntries(Object.entries(proceduralTreeVariants).map(([id,recipe])=>[id,{label:recipe.label+' · Árvore procedural',parts:['wood','leaf'],scale:[1,1,1],near:15,mid:32,range:100,procedural:recipe}])),
 }).map(([id,entry])=>[id,Object.freeze({...entry,parts:Object.freeze(entry.parts),scale:Object.freeze(entry.scale)})])))
 
 // Assets are supplied by the application/bundle. No requests or private game
@@ -66,7 +68,7 @@ export function vegetationPartMaterial(kind,texture,clock,{tint=vegetationParts[
 // The caller owns the returned catalogue and its decoded textures. Instance
 // roots have no disposable GPU resources and can be removed/rebuilt freely.
 export function createVegetationCatalogue(assets,clock){
-  const templates=new Map()
+  const templates=new Map(),procedural=new Map()
   let disposed=false
   function template(kind){
     if(disposed)throw Error('Vegetation catalogue disposed')
@@ -80,13 +82,25 @@ export function createVegetationCatalogue(assets,clock){
     templates.set(kind,data)
     return data
   }
+  function generated(id,definition){
+    if(procedural.has(id))return procedural.get(id)
+    const model=generateProceduralTree(definition.procedural)
+    const parts={}
+    for(const kind of ['wood','leaf']){
+      const base=template(kind),geometry=model[kind].map(lod=>vegetationPartGeometry(kind,lod))
+      const padding=Math.max(...geometry.map(g=>vegetationWindPadding(inspectVegetationBend(g),vegetationParts[kind])))
+      parts[kind]={...base,geometry,padding}
+    }
+    procedural.set(id,parts);return parts
+  }
   return Object.freeze({
     instantiate(id){
       if(!Object.hasOwn(vegetationCatalogue,id))throw TypeError('Unknown vegetation asset')
       const definition=vegetationCatalogue[id],root=new T.Group(),container=new T.Group()
       container.scale.fromArray(definition.scale); root.add(container)
+      const newParts=definition.procedural?generated(id,definition):null
       const parts=definition.parts.map(kind=>{
-        const t=template(kind),mesh=new T.Mesh(t.geometry[0],t.material)
+        const t=newParts?.[kind]??template(kind),mesh=new T.Mesh(t.geometry[0],t.material)
         mesh.frustumCulled=false
         mesh.receiveShadow=true
         if(t.depth){mesh.castShadow=true;mesh.customDepthMaterial=t.depth}
@@ -110,6 +124,8 @@ export function createVegetationCatalogue(assets,clock){
     },
     dispose(){
       if(disposed)return;disposed=true
+      for(const parts of procedural.values())for(const t of Object.values(parts))t.geometry.forEach(g=>g.dispose())
+      procedural.clear()
       for(const t of templates.values()){
         t.geometry.forEach(g=>g.dispose());t.material.dispose();t.depth?.dispose()
       }

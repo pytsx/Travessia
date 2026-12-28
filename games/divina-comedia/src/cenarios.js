@@ -15,7 +15,8 @@ import {selvaTorchMaterial} from './torch-material.js'
 import {createCrateFire} from './crate-fire.js'
 import { skyDome } from './ceu.js'
 import { flora } from './flora.js'
-import { landscapeSteps } from './paisagem.js'
+import { landscapeSteps,continuationFor } from './paisagem.js'
+import {riverFlankSilhouette} from '@travessia/engine/river-continuation'
 import * as T from '@travessia/engine/three'
 import { PI, group } from './arte.js'
 import { ground, random, exit } from './mundo.js'
@@ -69,7 +70,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
     rings = []
   const volumes = pointLightVolumes(scene)
   yield
-  const water = yield* landscapeSteps(scene, env, a, game, sky.uniforms, volumes)
+  const water = yield* landscapeSteps(scene, env, a, game, sky.uniforms, volumes,quality)
   yield
   const mesh = a.mesh.bind(a),
     beam = a.beam.bind(a)
@@ -235,11 +236,13 @@ export function* makeLevelSteps(scene, a, game, quality) {
     else hoop.visible = false
   }
   if ([0, 1, 2, 4, 5].includes(i)) {
+    const continuation=continuationFor(game)
     for (let k = 0; k < 40; k++) {
       const x = (65 + rng() * 11) * (k % 2 ? 1 : -1),
         z = rng() * 132 - 66,
         h = rng() * 16 + 2
-      mesh(env, 'rock', dark, x, game.field.bed(x, z) - 3, z, 6, h, 7)
+      const site=continuation?riverFlankSilhouette(game.field,continuation,{x,z,halfX:6,halfZ:7}):{x,z,y:game.field.bed(x,z)-3}
+      mesh(env, 'rock', dark, site.x, site.y, site.z, 6, h, 7)
       if (i === 1 || i === 2) {
         mesh(env, 'box', dark, x, h * 0.48, z, 3, h, 3)
         mesh(env, 'spike', dark, x, h + 4, z, 2.11, 9, 2.11)

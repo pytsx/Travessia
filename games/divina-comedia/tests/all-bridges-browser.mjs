@@ -12,6 +12,8 @@ import { bridgeCases, completedCampaignFixture, selectBridgeCases } from './camp
 
 const url=pathToFileURL(process.env.BRIDGE_TEST_HTML||'dist/test-index.html').href
 const profile=process.env.BRIDGE_PROFILE==='1'
+// Normal activation must exercise real lease ownership; historical fixtures may explicitly opt out.
+const terrainProof=process.env.BRIDGE_PROCEDURAL!=='0'
 const out=process.env.SNAP_DIR
 const cases=selectBridgeCases(process.env.BRIDGE_CASES)
 if(out)mkdirSync(out,{recursive:true})
@@ -151,6 +153,30 @@ async function run(c){
     assert.deepEqual([initial.id,initial.from,initial.to],[c.id,c.from,c.to]);assert.deepEqual(initial.encounterIds,c.encounterIds)
     assert.equal(initial.seed,data.seeds[c.from]);assert.equal(initial.active,false);assert.equal(initial.committed,false)
     assert.equal(initial.equipped,'sword');assert.equal(initial.ranks[initial.next],0)
+    if(terrainProof){
+      const source=await page.evaluate(()=>{
+        const v=lab.view,p=window.bridgeProof
+        const inspect=()=>{
+          let ground
+          v.scene.traverse(o=>{if(o.isMesh&&o.geometry.attributes.position?.count===193**2&&o.geometry.attributes.color)ground=o})
+          if(!ground)throw Error('Native chapter terrain absent')
+          const mat=Array.isArray(ground.material)?ground.material[0]:ground.material
+          const uniforms=v.display.gl.properties.get(mat).uniforms
+          const maps=[mat.map,mat.normalMap,mat.roughnessMap,...['terrainTrailColor','terrainRockColor','terrainTrailNormal','terrainRockNormal','terrainTrailRoughness','terrainRockRoughness'].map(k=>uniforms?.[k]?.value)]
+          if(mat.name!=='Procedural terrain · mineral layers'||maps.some(m=>!m?.isDataTexture)||new Set(maps).size!==9)throw Error('Native material or its nine maps missing')
+          let signature=2166136261
+          for(const map of maps)for(const byte of map.image.data)signature=Math.imul(signature^byte,16777619)>>>0
+          return {mat,maps,signature}
+        }
+        p.inspectTerrain=inspect
+        v.draw(.016,null)
+        const {mat,maps,signature}=inspect(),disposed=Array(10).fill(0)
+        p.terrainSource={mat,maps,signature,disposed}
+        ;[mat,...maps].forEach((resource,i)=>resource.addEventListener('dispose',()=>disposed[i]++))
+        return {maps:maps.length,disposed,glError:v.display.gl.getContext().getError()}
+      })
+      assert.deepEqual(source,{maps:9,disposed:Array(10).fill(0),glError:0})
+    }
     assert(Math.abs(initial.x)<2&&initial.z>40,'actual central spawn, not exit teleport')
     const persisted=await saved();assert.equal(persisted.chapter,c.from);assert.equal(persisted.connection,undefined)
     await snap('01-source')
@@ -213,17 +239,36 @@ async function run(c){
     const optics=await checkSceneAtmosphere(page,'#world',c.id+'-bridge',{out,frozen:true,minimum:.7})
     assert.ok(optics.far<30,'bridge envelope preserves severe local obscuration')
     assert.equal(optics.worldOffset[2],last.origin,'optical noise uses the same absolute source/target world origin')
+    async function proveCoResident(){
+      const state=await page.evaluate(()=>{
+        const p=window.bridgeProof
+        lab.view.draw(.016,null)
+        const {mat,maps,signature}=p.inspectTerrain(),old=p.terrainSource
+        return {destinationMaps:maps.length,separate:mat!==old.mat&&maps.every(m=>!old.maps.includes(m)),
+          distinct:signature!==old.signature,sourceDisposed:old.disposed,glError:lab.view.display.gl.getContext().getError()}
+      })
+      assert.deepEqual(state,{destinationMaps:9,separate:true,distinct:true,sourceDisposed:Array(10).fill(0),glError:0},'co-resident native destination must differ while source material lease stays intact')
+      console.log('REGIONAL TERRAIN CO-RESIDENCE',c.id,state)
+    }
     // Selva's source scene is actually evicted while away. Reverse through
     // the same physical bridge and render the old scene again before final
     // arrival; no teleport, no state replacement, no phantom second win.
     if(c.from===0&&!profile&&await page.evaluate(()=>!!lab.view.campaignBridge.lifecycle)){
       await drive('rebaseAhead',true,1800)
+      if(terrainProof)await proveCoResident()
       await page.evaluate(()=>{window.bridgeFixtureFrozen=false})
       await page.waitForFunction(()=>window.bridgeProof.bridge.sourceEvicted>0,null,{polling:100})
       await page.evaluate(()=>{window.bridgeFixtureFrozen=true})
       await drive('reverse',true,1800)
       assert.equal(last.origin,0);assert(last.rebases>=2);assert.equal(last.committed,false)
       assert.equal(await page.evaluate(()=>window.bridgeProof.bridge.returnable),true)
+      if(terrainProof)assert.deepEqual(await page.evaluate(()=>{
+        const p=window.bridgeProof,{mat,maps}=p.inspectTerrain()
+        return {same:mat===p.terrainSource.mat&&maps.every((m,i)=>m===p.terrainSource.maps[i]),disposed:p.terrainSource.disposed}
+      }),{same:true,disposed:Array(10).fill(0)},'reverse keeps source material/maps leased')
+    }else if(terrainProof&&!profile){
+      await drive('rebaseAhead',true,1800)
+      await proveCoResident()
     }
     let arrivalTicks
     if(profile){
@@ -272,12 +317,23 @@ async function run(c){
       return {loading:p.loading||!document.querySelector('#loading').hidden,actor:g.p===p.actor,camera:v.cam===p.camera,book:g.book===p.book,chapter:g.i}})
     assert(after.actor&&after.camera&&after.book&&!after.loading);assert.equal(after.chapter,c.to)
     await snap('04-destination')
+    let terrain
+    if(terrainProof){
+      terrain=await page.evaluate(()=>{
+        const p=window.bridgeProof
+        lab.view.draw(.016,null)
+        const {mat,maps,signature}=p.inspectTerrain(),old=p.terrainSource
+        return {destinationMaps:maps.length,separate:mat!==old.mat&&maps.every(m=>!old.maps.includes(m)),distinct:signature!==old.signature,sourceDisposed:old.disposed,glError:lab.view.display.gl.getContext().getError()}
+      })
+      assert.deepEqual(terrain,{destinationMaps:9,separate:true,distinct:true,sourceDisposed:Array(10).fill(1),glError:0},'committed destination owns independent maps; source lease releases each resource exactly once')
+      console.log('REGIONAL TERRAIN LEASE',c.id,terrain)
+    }
     const arrivedOptics=await checkSceneAtmosphere(page,'#world',c.id+'-arrival',{out,frozen:true})
     assert.equal(arrivedOptics.worldOffset[2],last.origin,'optical origin persists into destination fade')
     assert.deepEqual(errors,[])
     const proof={id:c.id,from:c.from,to:c.to,seed:initial.seed,destinationSeed:arrived.seed,entryTicks,fightTicks,arrivalTicks,
       encounters:last.checkpoint.defeated,ranksPreserved:true,guide:arrived.guide,departureFilm:farewell,
-      maxStep:last.maxStep,cameraOriginDelta:last.cameraOriginDelta,rebases:last.rebases,jumps:await page.evaluate(()=>window.bridgeProof.jumps),health:last.hp,loading:false,arrivals:1}
+      maxStep:last.maxStep,cameraOriginDelta:last.cameraOriginDelta,rebases:last.rebases,jumps:await page.evaluate(()=>window.bridgeProof.jumps),health:last.hp,loading:false,arrivals:1,...(terrain?{terrain}:{})}
     if(out)writeFileSync(join(out,c.id+'.json'),JSON.stringify(proof,null,2))
     console.log('Native campaign link:',proof)
     return proof

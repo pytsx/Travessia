@@ -1,6 +1,6 @@
 import { monitor, sweepCamera, createCameraChargeTension } from '@travessia/engine'
 import {chargeCameraProfiles,chargeCameraState} from './charge-camera.js'
-import {surfaceCameraProfiles} from './surface-camera.js'
+import {surfaceCameraProfiles,terrainSlopeCameraProfile} from './surface-camera.js'
 import { Display, followCamera, createCameraGait, createCameraSlope, projectedAreaMarker, createAreaMarkerLayer, withAtmosphereVisibility, enableLayeredAtmosphere } from '@travessia/engine/graphics'
 import { gameSpec } from '../game.js'
 import { isDamageImpact } from './player-impact.js'
@@ -14,6 +14,7 @@ import { magicEffects } from './magia.js'
 import { createStormVisuals } from './storm-visuals.js'
 import { opticalTargets } from './optical-targets.js'
 import { rankPreviewActor,rankFogProfile } from './rank-vignette.js'
+import {riverLoopFog} from './river-loop.js'
 const smooth = (x) => x * x * (3 - 2 * x)
 // Project the warning footprint once. Scaling it as the attack charges
 // would lift the outer edge off slopes and submerge it on river banks.
@@ -47,7 +48,7 @@ export class View {
     this.cameraGait = createCameraGait({walkSpeed:gameSpec.rules.walk,runSpeed:gameSpec.rules.sprint,
       surfaceProfiles:this.surfaceCameraEnabled?surfaceCameraProfiles:undefined})
     this.cameraSlopeEnabled=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('cameraSlope')==='0')
-    this.cameraSlope=createCameraSlope({walkSpeed:gameSpec.rules.walk})
+    this.cameraSlope=createCameraSlope({walkSpeed:gameSpec.rules.walk,...terrainSlopeCameraProfile})
     this.resize()
   }
   resize() {
@@ -304,6 +305,8 @@ export class View {
       g.shots.reduce((n, b) => n + Number(b.kind === 'enemy'), 0),
     )
     monitor.event('avisosAtaque', g.warnings.length)
+    const riverLoop=g.i===0&&!g.connection?g.riverLoop:null
+    if(riverLoop?.revision!==this.lastRiverLoopRevision){if(riverLoop?.revision>0){this.follow.reset();this.display.post?.reset();this.display.opticalTargetResolver?.reset()}this.lastRiverLoopRevision=riverLoop?.revision}
     this.camera(dt, film)
     monitor.mark('câmera')
     this.cast.draw(t, this.cam, this.outside, speakFace, jaw)
@@ -315,7 +318,9 @@ export class View {
     monitor.mark('cenário')
     const hands = this.cast.hero.run.viewmodel
     if(this.settings.depthOfField&&this.display.postprocessing&&!film)this.display.setOpticalTargets(opticalTargets(g,this.cast,this.scene,this.cam,g.interact()?.o),(a,b,target)=>g.character?.clearSegment(a,b,target.object)??true)
-    this.display.present(this.scene, hands?.active ? hands.scene : undefined, hands?.camera)
+    const mouthMist=!film&&!g.connection?(riverLoop?.mist(g.p)??0):0
+    if(mouthMist>0)withAtmosphereVisibility(this.scene,riverLoopFog,mouthMist,()=>this.display.present(this.scene,hands?.active?hands.scene:undefined,hands?.camera),{keepFogColor:true,heightOrigin:g.eye(g.p)-1.5,time:g.time})
+    else this.display.present(this.scene,hands?.active?hands.scene:undefined,hands?.camera)
     if (this.display.probesEnabled) {
       const { x, z } = g.p
       this.display.updateProbes(
