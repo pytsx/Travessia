@@ -11,6 +11,8 @@ import {mountTerrainProfilePanel} from './terrain-profile-panel.js'
 import {terrainEntityLimit,terrainDocumentBounds} from './terrain-profile.js'
 import {mountPlayerSpawnPanel} from './player-spawn-panel.js'
 import {mountPlayProfilePanel} from './play-profile-panel.js'
+import {mountStudioSessionMenuPanel} from './session-menu-panel.js'
+import {publishedSessionMenu} from './session-menu-runtime.js'
 import {mountStudioHudPanel} from './hud-panel.js'
 import {studioHudRuntime} from './hud-runtime.js'
 import {mountStudioAudioPanel} from './audio-panel-ui.js'
@@ -107,6 +109,8 @@ export async function laboratory(published) {
   })
   const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
   const authoredHud=studioHudRuntime($('authored-hud'))
+  let authoredSessionMenu=null,publishedStarted=false
+  const sessionMenuPanel=published==null?mountStudioSessionMenuPanel($('session-menu-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed}):null
   const hudPanel=mountStudioHudPanel($('hud-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
   const terrainPanel=mountTerrainProfilePanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),legacyProfile:legacyTerrainProfile,canEdit:editAllowed,canDiagnose:editAllowed})
   const riverPanel=mountRiverCrossingPanel($('river-crossing-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
@@ -217,6 +221,15 @@ export async function laboratory(published) {
     $('controls').textContent = editControls
     syncTransform()
     status('Modo de edição.')
+    if(authoredSessionMenu&&publishedStarted&&!authoredSessionMenu.visible)showPublishedMenu(true)
+  }
+  function showPublishedMenu(replay){
+    // Published authored menus are not an editing surface. Keep the
+    // ordinary native editor and its keyboard commands inaccessible.
+    $('tools').hidden=$('command').hidden=$('menu').hidden=$('controls').hidden=true
+    canvas.inert=true
+    $('status').closest('.studio-bottom').inert=true
+    authoredSessionMenu.show(replay)
   }
   const editControls = $('controls').textContent
   $('exit-player').onclick = leavePlayer
@@ -307,7 +320,7 @@ export async function laboratory(published) {
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
-    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();boundaryPanel.sync();spawnPanel.sync();hudPanel.sync();publishWorkspace()
+    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();boundaryPanel.sync();spawnPanel.sync();hudPanel.sync();sessionMenuPanel?.sync();publishWorkspace()
   }
   // Every async operation enters the same edit interlock before its first
   // await. Cancel a live preview, hide the gizmo and restore it only when the
@@ -786,6 +799,7 @@ export async function laboratory(published) {
   }
   $('menu').onclick = toggleMenu
   window.addEventListener('keydown', (event) => {
+    if(authoredSessionMenu?.visible)return
     if(active&&posePreview.blocked){previewHeld.hold(event.code);if(event.code==='Escape')endPosePreview(true);event.preventDefault();return}
     if(active&&previewHeld.held(event.code)){event.preventDefault();return}
     if (
@@ -909,6 +923,7 @@ export async function laboratory(published) {
       delete draft.audio
       delete draft.operations
       delete draft.hud
+      delete draft.sessionMenu
       delete draft.studioRecipes
       delete draft.building
       delete draft.prefabs
@@ -1043,8 +1058,31 @@ export async function laboratory(published) {
     }
   })
   window.addEventListener('keyup',event=>{if(event.code==='KeyQ')actions?.release()})
-  if (published != null) await loadWorld(published)
-  else {
+  if (published != null) {
+    await loadWorld(published)
+    if(doc.sessionMenu){
+      document.title=doc.sessionMenu.title
+      authoredSessionMenu=publishedSessionMenu($('authored-session-menu'),{profile:doc.sessionMenu,start:async()=>{
+        canvas.inert=false
+        $('status').closest('.studio-bottom').inert=false
+        try{
+          // A replay resets the real scenario; no retained-state resume is
+          // claimed when the native player has been torn down.
+          if(publishedStarted)refresh()
+          await enterPlayer()
+          if(!player.body||!running)throw Error($('status').value||$('status').textContent||'Falha ao iniciar o mundo.')
+          publishedStarted=true
+          $('controls').hidden=false
+          return true
+        }catch(error){
+          canvas.inert=true
+          $('status').closest('.studio-bottom').inert=true
+          $('tools').hidden=$('command').hidden=$('menu').hidden=$('controls').hidden=true
+          throw error
+        }
+      }})
+    }
+  } else {
     refresh()
     status('Plano de 64 × 64 m. Escolha um asset no mod menu para começar.')
   }
@@ -1119,7 +1157,7 @@ export async function laboratory(published) {
     Object.defineProperty($('panel'),'workspacePort',{value:port})
     $('panel').dispatchEvent(new Event('workspace-ready'))
   }
-  return (visible) => {
+  const show=(visible) => {
     if (active === visible) return
     active = visible
     if (active) {
@@ -1138,4 +1176,6 @@ export async function laboratory(published) {
       setRunning(false)
     }
   }
+  if(authoredSessionMenu)Object.defineProperty(show,'startPublished',{value:()=>showPublishedMenu(false)})
+  return show
 }
