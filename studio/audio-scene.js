@@ -2,6 +2,7 @@
 // accepted fixed events trigger gameplay cues; configuration contains no assets,
 // URLs, code or gameplay commands. All coordinates are in the host's world frame.
 import { createAudioCues, spatialAudio } from '@travessia/engine'
+import {operationPresentationId} from './operation-presentation.js'
 
 const finite=Number.isFinite
 const bounded=(v,min,max)=>finite(v)&&v>=min&&v<=max
@@ -11,7 +12,8 @@ const strict=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&
 const vec=v=>strict(v,['x','y','z'])&&['x','y','z'].every(k=>bounded(v[k],-100000,100000))
 const point=v=>({x:v.x,y:v.y,z:v.z})
 const categories=['effects','ambience','signal']
-const triggers=['manual','push','contact']
+const acceptedTriggers=['push','contact','operation']
+const triggers=['manual',...acceptedTriggers]
 const factKey=v=>typeof v==='string'&&/^[a-zA-Z0-9:_-]{1,64}$/.test(v)
 const require=(condition,description)=>{if(!condition)throw RangeError('Studio audio: '+description)}
 export const studioAudioAssetIds=Object.freeze(['noise','bell'])
@@ -57,7 +59,7 @@ export function validateStudioAudio(input=emptyStudioAudio,assetIds=studioAudioA
     require(id(e.id)&&!emitters.has(e.id)&&cues.has(e.cue)&&vec(e.position),'emitter values')
     const cue=cues.get(e.cue)
     require(cue.loop?(e.trigger==='zone'&&bounded(e.radius,.5,64)):(triggers.includes(e.trigger)&&e.radius===undefined),'trigger')
-    require(['push','contact'].includes(e.trigger)?factKey(e.target):e.target===undefined,'accepted event target')
+    require(e.trigger==='operation'?operationPresentationId(e.target):acceptedTriggers.includes(e.trigger)?factKey(e.target):e.target===undefined,'accepted event target')
     emitters.add(e.id)
     return {id:e.id,cue:e.cue,trigger:e.trigger,position:point(e.position),...(cue.loop?{radius:e.radius}:{}),...(e.target!==undefined?{target:e.target}:{})}
   })
@@ -109,8 +111,9 @@ export function createStudioAudioScene(output,recipe,{buffers,blocked=()=>false,
   function accepted({id:factId,trigger,target,at,position}={}){
     if(disposed)return []
     require(factKey(factId)&&factKey(target)&&
-      ['push','contact'].includes(trigger)&&finite(at)&&vec(position),'accepted fact')
-    // Host supplies the actual contact point; emitter's authored position is
+      acceptedTriggers.includes(trigger)&&finite(at)&&vec(position)&&
+      (trigger!=='operation'||operationPresentationId(target)&&at>=0),'accepted fact')
+    // Host supplies the actual accepted event point; emitter's authored position is
     // only used for manual preview/zone. No event or target is invented here.
     return [...emitters.values()].filter(e=>e.trigger===trigger&&e.target===target).map(e=>
       audio.emit({id:'fact:'+factId+':'+e.id,cue:e.cue,emitter:e.id,at,position}))

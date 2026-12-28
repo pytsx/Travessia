@@ -11,8 +11,12 @@ import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({
+  // Pinned Playwright 1.56.1 supports an ephemeral CDP port; only the
+  // double-tap worker opens a second local native target transport.
+  cdpPort: 0,
   executablePath: process.env.CHROME_BIN || undefined,
   args: [
+    '--remote-debugging-address=127.0.0.1',
     '--use-gl=angle',
     '--use-angle=swiftshader',
     '--enable-webgl',

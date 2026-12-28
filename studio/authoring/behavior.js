@@ -40,7 +40,18 @@ export function observers(library,doc,sim,field,capabilities){
     rows.push({id:e.id,behavior,frame:{self,target:point,capabilities,clear:()=>sim.clearSegment(self,point,e.id)}})
   }
   if(!rows.length)return
+  let disposed=false
   return {
+    actorIds(){return disposed?[]:rows.map(row=>row.id)},
+    inspect(id){
+      if(disposed)return null
+      const row=rows.find(row=>row.id===id)
+      if(!row)return null
+      // Native inspection at the current accepted fixed tick. No extra sample,
+      // raycast, input, feedback or advance. Detach all values from the runtime.
+      const snapshot=row.behavior.inspect()
+      return structuredClone({...snapshot,time:row.behavior.now})
+    },
     step(body){
       point.x=body.x;point.z=body.z;point.y=field.height(body.x,body.z)+body.y+1.5
       batch.step(rows).forEach((intent,i)=>{
@@ -54,6 +65,6 @@ export function observers(library,doc,sim,field,capabilities){
     describe(){
       return [...intents].slice(0,3).map(([id,i])=>{const t=transitions.get(id);return '#'+id+' · '+i.state+' / '+i.mode+' → '+(i.capability??'—')+(t?' · '+t.edge+' @'+t.tick:'')}).join(' · ')
     },
-    dispose(){for(const row of rows)row.behavior.dispose();intents.clear();transitions.clear()},
+    dispose(){if(disposed)return;disposed=true;for(const row of rows)row.behavior.dispose();intents.clear();transitions.clear()},
   }
 }

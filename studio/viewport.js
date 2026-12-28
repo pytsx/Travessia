@@ -1,10 +1,13 @@
+import {createStudioPlayerViewBinding} from './player-scene-binding.js'
 import {bodyClips,createBodyActions} from '@travessia/engine/body-actions'
 import {mountConstruction} from './authoring/construction.js'
 import {compileLibrary} from './authoring/library.js'
 import {playback} from './authoring/playback.js'
 import {surfacePool} from '@travessia/engine/pbr-surfaces'
 import {mountRiverCrossing} from '@travessia/engine/river-crossing'
-import {createStudioCameraProfile} from './play-profile.js'
+import {createLocalLights} from '@travessia/engine/local-lights'
+import {compileStudioLocalLights} from './local-light-authoring.js'
+import {createStudioCameraProfile,createStudioOpticsProfile} from './play-profile.js'
 import { navigationOverlay } from './navigation-overlay.js'
 import {setStudioVisibility} from './scene-transition.js'
 import { actorOutfit, studioActorArchetype } from './wardrobe-catalog.js'
@@ -40,13 +43,6 @@ const geometries = {
   ball: new T.SphereGeometry(0.5, 24, 16),
   target: new T.CylinderGeometry(0.5, 0.5, 1, 24),
   platform: new T.BoxGeometry(2, 0.18, 2),
-}
-
-function insideSupport(o, x, z) {
-  const dx = x - o.x, dz = z - o.z
-  if (!o.halfX) return Math.hypot(dx, dz) < o.r
-  const c = Math.cos(o.yaw || 0), s = Math.sin(o.yaw || 0)
-  return Math.abs(dx*c - dz*s) <= o.halfX && Math.abs(dx*s + dz*c) <= o.halfZ
 }
 
 export { loadModel } from '@travessia/engine/assets'
@@ -135,6 +131,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   const tail = new T.Vector3()
   scene.add(projectiles.mesh)
   const visuals = new Map()
+  const localLights=createLocalLights(scene,{resolveAnchor:id=>visuals.get(Number(id))?.root})
   // Studio owns this explicitly selected authored-GLB profile and preview
   // climate. No Divina species, asset pack or rules are imported.
   const windClock=createVegetationWindClock(),windProfile=defineVegetationWind({amplitude:.16,space:'world',attribute:'_bend'})
@@ -419,6 +416,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     resetEnvironment(terrain) {
       markerLayer.clear();clearBoundaryPreview()
       worldField=terrain.field;climate=terrain.climate;basin=terrain.water
+      localLights.sync(compileStudioLocalLights(activeDoc,worldExtent(activeDoc),worldField))
       water?.update(0,null,[]);outdoor?.invalidate()
     },
     clearAreaMarker(){markerLayer.clear()},
@@ -454,6 +452,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (!actorData) actorData = await actors()
     },
     resize,
+    get opticalAvailable(){return display.postprocessing},
     segmentVisibility(id,visible) {
       const visual=visuals.get(id)
       if(visual)setStudioVisibility(visual,{segment:visible})
@@ -472,6 +471,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     },
     vfx,navigation,resetPlayback,
     signal(key,position){performanceView?.signal(key,position)},
+    operationCue(receipt){performanceView?.operationCue(receipt)},
     get performance(){return library?.performance},
     get recipes(){return library},
     presentationStats(){return {...performanceView?.inspect(),materials:materials.stats.materials}},
@@ -497,28 +497,17 @@ export function viewport(canvas, assets, onTransform = {}) {
       dressed(rig, owned, true, source)
       rig.face({ owned })
       if(outdoor)root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}})
-      const floor = (x, z) => {
-        let y = field.height(x, z)
-        for (const o of player.supports)
-          if (
-            o.walkable &&
-            o.top <= player.root.position.y + 0.025 &&
-            insideSupport(o, x, z)
-          )
-            y = Math.max(y, o.top)
-        return y
-      }
+      const sceneBinding=createStudioPlayerViewBinding(field,root)
       player = {
         root,
         poseRig:rig,
-        supports: [],
+        sceneBinding,
         eyeHeight: source.eyes[0][1],
         owned,
-        field,
         showArms: rig.perspective(),
-        animation: rig.motion({ floor }),
+        animation: rig.motion({floor:sceneBinding.floor}),
         third: follow.initialThird,
-        follow,
+        follow,optics:createStudioOpticsProfile(display,definition),
         lastTime: 0, boundaryRevision:0,
       }
       resetPlayback()
@@ -531,6 +520,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (!player) return
       scene.remove(player.root)
       for (const disposable of player.owned) disposable.dispose()
+      player.optics?.dispose()
       labMaterial.uniforms.contact.value.z = 0
       player = undefined
       resetPlayback()
@@ -546,6 +536,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     },
     rebuild(doc, { field, foundations, water:authoredWater, river:authoredRiver, climate:clock },sim) {
       markerLayer.clear();clearBoundaryPreview()
+      localLights.detach() // retain native slots, detach before visual roots retire
       cancelTransform()
       gizmo.detach()
       library=compileLibrary(doc,actorSpec.actions)
@@ -626,6 +617,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         }else put(e,foundations.get(e.id),field)
         visuals.get(e.id).root.position.set(e.x,(foundations.get(e.id)?.level??field.height(e.x,e.z))+(e.kind==='platform'?0:e.y),e.z)
       }
+      localLights.sync(compileStudioLocalLights(doc,activeExtent,field))
       // No indefinite cache for deleted authoring entities: retain at most
       // one free slot per currently used archetype, dispose all others.
       const keys=new Set(doc.entities.filter(e=>e.kind==='actor').map(actorKey))
@@ -725,19 +717,21 @@ export function viewport(canvas, assets, onTransform = {}) {
     },
     draw(sim, time, body, impact, hardware, support,boundary) {
       if (player && body) {
+        player.optics?.update(hardware)
         if(boundary&&boundary.revision!==player.boundaryRevision){player.boundaryRevision=boundary.revision;player.follow.reset();display.post?.reset();display.opticalTargetResolver?.reset()}
-        const { root, showArms, animation, field, third } = player
+        const {root,showArms,animation,sceneBinding,third}=player
+        const {field}=sceneBinding
         const ground = field.height(body.x, body.z)
         root.position.set(body.x, ground + body.y, body.z)
         const dt = Math.max(0, time - player.lastTime)
-        player.supports = sim.colliders()
+        sceneBinding.supports = sim.colliders()
         labMaterial.uniforms.contact.value.set(body.x, body.z, 0.65 / (1 + Math.max(0, body.y) * 3))
         body.facing = body.yaw
         root.rotation.y = Math.PI - body.facing
         playerEye.set(body.x, ground + body.y + player.eyeHeight, body.z)
         const external = player.follow.update(dt, {
           body, eye: playerEye.y, third, impact, support,
-          obstacles: player.supports, height: field.height,
+          obstacles: sceneBinding.supports, height: field.height,
         },hardware)
         projectReticle(player.follow.presentationAim)
         if(typeof __TEST__!=='undefined'&&__TEST__){

@@ -10,9 +10,10 @@ import { relief } from '../games/divina-comedia/src/relevo.js'
 // This exercises the physical lease through controlled. Only the game can
 // prove that the host actually adopts it and resumes native locomotion.
 const input=JSON.parse(readFileSync(new URL('./fixtures/impact-stance.json',import.meta.url),'utf8'))
+const campaign=JSON.parse(readFileSync(new URL('./fixtures/impact-stance-campaign.json',import.meta.url),'utf8'))
 await prepareCharacters()
 
-for(const take of input.takes)test('recover physical support after running impact on dry terrain '+take.seed,()=>{
+for(const take of [...input.takes,campaign])test('recover physical support after running impact on dry terrain '+(take.case??take.seed),()=>{
   const {rig,parent}=actor()
   const {extent,resolution,recipe,loadShapes,bones}=input
   const field=relief(1,take.seed)
@@ -32,7 +33,7 @@ for(const take of input.takes)test('recover physical support after running impac
   try{
     for(const [i,solid] of take.solids.entries())physics.add({id:i+1,shape:'cylinder',...solid,y:field.height(solid.x,solid.z)})
     sample(take.frames[0])
-    for(let tick=0;tick<20+take.tick;tick++)physics.step()
+    for(let tick=0;tick<(take.warmup??20+take.tick);tick++)physics.step()
     lease=physics.attachBody({id:1,rig,recipe,velocity:take.velocity,predictContacts:true,loadShapes:new Map(loadShapes)})
     lease.impact(...take.hit)
     let rest=0,start,first,extend,controlled

@@ -1,5 +1,6 @@
 import { createHudBindings } from '@travessia/engine/hud-bindings'
 import { createSessionMenu } from '@travessia/engine/session-menu'
+import { createHostSessionLifecycle } from '@travessia/engine/host-session-lifecycle'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { gameSystems } from '@travessia/engine'
 import { gameSpec } from '../game.js'
@@ -51,7 +52,7 @@ function center() {
   camera.yaw = camera.pitch = 0
   look.reset()
 }
-function play(fresh = false, training = false) {
+function preparePlay(fresh,training) {
   menuPresentation.clear()
   if (fresh) {
     monitor.reset('titanic')
@@ -60,14 +61,38 @@ function play(fresh = false, training = false) {
     third = false
     center()
   }
-  session.suspend()
-  $('panel').hidden = true
-  $('hud').hidden = false
-  status = 'play'
-  session.setActive(true)
-  canvas.style.cursor = 'none'
-  activateViewport(canvas)
-  sound.start(game)
+}
+const sessionPhase=()=>status==='menu'?'idle':status==='play'?'active':status==='pause'?'paused':'ended'
+const playingSteps=['prepare','neutral','present','commit','activate','focus','audio']
+const panelSteps=['prepare','commit','neutral','release','audio','present','focus']
+const lifecycle=createHostSessionLifecycle({
+  readPhase:sessionPhase,
+  capabilities:{
+    prepare:({action,context})=>action==='exit'||action==='pause'?preparePanel(context.next):preparePlay(context.fresh,context.training),
+    neutral:()=>session.suspend(),
+    present:({action,context})=>{
+      if(action==='exit'||action==='pause')presentNativePanel(context.next)
+      else {$('panel').hidden=true;$('hud').hidden=false}
+    },
+    commit:({action,context})=>{
+      if(action==='exit'||action==='pause')commitPanel(context.next)
+      else status='play'
+    },
+    activate:()=>session.setActive(true),
+    release:()=>releasePanel(),
+    focus:({action})=>{if(action==='exit'||action==='pause')$('primary').focus({preventScroll:true});else{canvas.style.cursor='none';activateViewport(canvas)}},
+    audio:({action})=>action==='exit'||action==='pause'?sound.suspend(game):sound.start(game)
+  },
+  transitions:{
+    start:{steps:playingSteps,allow:()=>true},
+    resume:{steps:playingSteps,allow:()=>true},
+    restart:{steps:playingSteps,allow:()=>true},
+    pause:{steps:panelSteps,allow:()=>true},
+    exit:{steps:panelSteps,allow:()=>true}
+  }
+})
+function play(fresh = false, training = false) {
+  lifecycle.dispatch(fresh?(status==='menu'?'start':'restart'):'resume',{fresh,training})
 }
 const menuPresentation=createSessionMenu({
   start:()=>play(true,false),training:()=>play(true,true),
@@ -94,19 +119,36 @@ function presentPanel(next,{paint=true}={}){
     element.onclick=action.activate
   }
 }
-function panel(next) {
+function preparePanel(next) {
   if (next === 'menu') {
     game.physics.dispose()
     game = new Voyage()
   }
+}
+function commitPanel(next) {
   $('diagnostic').hidden = next === 'menu'
   status = next
-  session.suspend()
+}
+function releasePanel() {
   session.releasePointer()
   look.reset()
   if (document.pointerLockElement === canvas) document.exitPointerLock()
   canvas.style.cursor = ''
+}
+function panel(next) {
+  if(next==='pause'){lifecycle.dispatch('pause',{next});return}
+  if(next==='menu'&&sessionPhase()!=='idle'){lifecycle.dispatch('exit',{next});return}
+  // The Voyage owns terminal outcomes; repainting an already-idle title is
+  // likewise not a lifecycle transition.
+  preparePanel(next)
+  commitPanel(next)
+  session.suspend()
+  releasePanel()
   sound.suspend(game)
+  presentNativePanel(next)
+  $('primary').focus({preventScroll:true})
+}
+function presentNativePanel(next) {
   $('panel').hidden = false
   $('hud').hidden = true
   $('title').classList.toggle('end', next !== 'menu')
@@ -129,7 +171,6 @@ function panel(next) {
               ? 'Reduza a velocidade ao se aproximar do gelo.'
               : 'Faltou chegar ao navio de apoio a tempo.')
   draw = true
-  $('primary').focus({preventScroll:true})
 }
 $('diagnostic').onclick = monitor.download
 presentPanel('menu',{paint:false})
