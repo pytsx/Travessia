@@ -19,6 +19,14 @@ export const CAMPAIGN_LINKS=Object.freeze(connectionSpecs.map(([id,a,b],from)=>O
   farewell:from===4?'v10':null,
   encounter:Object.freeze([{id:8001+10*from,kind:a,fraction:.31},{id:8002+10*from,kind:b,fraction:.47}].map(Object.freeze)),
 })))
+// The campaign authors its route windows; native station indices remain the
+// physical/visual chunk authority. The engine profile sees only route space.
+export const CAMPAIGN_STREAMING=Object.freeze({cuts:Object.freeze([.33,.66]),ahead:44,behind:32,retention:2,milestones:Object.freeze({prepare:.50,forward:.64,return:.51})})
+export function campaignRoutePlan(route){
+  const cut=[0,...CAMPAIGN_STREAMING.cuts.map(f=>Math.round(route.count*f)),route.count]
+  const chunks=cut.slice(0,-1).map((first,i)=>({id:'span-'+i,first,last:cut[i+1],start:route.stations[first].s,end:route.stations[cut[i+1]].s}))
+  return {chunks,profile:{version:1,zones:chunks.map(({id,start,end})=>({id,start,end})),ahead:CAMPAIGN_STREAMING.ahead,behind:CAMPAIGN_STREAMING.behind,retention:CAMPAIGN_STREAMING.retention,milestones:CAMPAIGN_STREAMING.milestones}}
+}
 export const FIRST_LINK=CAMPAIGN_LINKS[0]
 export const campaignLinkFor=chapter=>Number.isInteger(chapter)?CAMPAIGN_LINKS[chapter]??null:null
 const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}

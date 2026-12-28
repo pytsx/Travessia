@@ -3,7 +3,7 @@ import { retainedPresentationResources } from '@travessia/engine'
 // the renderer changes regional origins only inside the fully mist-covered span.
 import * as T from '@travessia/engine/three'
 import {characterWorld} from '@travessia/engine/character-controller'
-import {sceneTransitionSession,sceneTaskQueue} from '@travessia/engine/scene-transition'
+import {sceneTransitionSession,sceneTaskQueue,sceneTransitionProgress} from '@travessia/engine/scene-transition'
 import {indexObstacles,monitor} from '@travessia/engine'
 import {signalNpc} from './npc-memory.js'
 import {instance,dispose,disposeSteps} from '@travessia/engine/graphics'
@@ -11,7 +11,7 @@ import {gameSpec} from '../game.js'
 import {Art} from './arte.js'
 import {makeLevelSteps} from './cenarios.js'
 import {pieces} from './bridge-prototype.js'
-import {bridgeTerrainMesh,campaignLinkFor} from './campaign-bridge-layout.js'
+import {bridgeTerrainMesh,campaignLinkFor,campaignRoutePlan} from './campaign-bridge-layout.js'
 
 import {readCampaignLink as readSavedCampaignLink,planCampaignLinkSteps,adoptCampaignLink,campaignEntryAllowed,campaignFarewellApproach,campaignFarewellPending,campaignEntranceSolids} from './campaign-bridge-state.js'
 import {regions} from './mundo.js'
@@ -100,8 +100,9 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   // CPU-stage the next world. Do not prime an entire second reflective
   // renderer alongside the active region (measured software GPU memory crash).
   const bridgeRoot=stagingBridgeRoot=new T.Group();bridgeRoot.name='Ponte entre os reinos'
-  const cut=[0,Math.round(route.count*.33),Math.round(route.count*.66),route.count]
-  const chunks=cut.slice(0,-1).map((first,i)=>({id:'span-'+i,first,last:cut[i+1],start:route.stations[first].s,end:route.stations[cut[i+1]].s}))
+  const {chunks,profile}=campaignRoutePlan(route)
+  const routeProgress=sceneTransitionProgress(profile)
+  const chunksById=new Map(chunks.map(chunk=>[chunk.id,chunk]))
   const values=new Map()
   for(const zone of chunks) {
     const value=pieces(route,zone.first,zone.last,bridgeArt,{...zone,id:'bridge'})
@@ -287,12 +288,12 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     g.mode='play'
     monsters=link.encounter.map(e=>{const p=route.stationAt(route.length*e.fraction).point,m=g.enemy(e.kind,p.x,p.z,e.id);m.awake=true;m.wait=1;if(checkpoint.defeated.includes(e.id))m.hp=0;return m})
     gateArt.visible=checkpoint.checkpoint!=='cleared'
-    stream=session.stream(chunks,{ahead:44,behind:32,
-      retain(z){return [g.guide,...g.mobs].some(a=>{const global=a.z+origin;if(a.hp<=0||global>=-72||global<=layout.far)return false;const s=route.project(a.x,global).s;return s>=z.start-2&&s<=z.end+2})},
+    stream=session.stream(routeProgress.plan.zones,{ahead:routeProgress.plan.ahead,behind:routeProgress.plan.behind,
+      retain(z){return [g.guide,...g.mobs].some(a=>{const global=a.z+origin;if(a.hp<=0||global>=-72||global<=layout.far)return false;const s=route.project(a.x,global).s;return routeProgress.retains(z,s)})},
       prepare:z=>({value:values.get(z.id)}),
       activate(z,prepared){
         const v=prepared.value
-        const m=route.section(z.first,z.last);world.addTerrain(z.id,m.vertices,m.indices);loaded.add(z.id);activeChunks.set(z.id,prepared)
+        const chunk=chunksById.get(z.id),m=route.section(chunk.first,chunk.last);world.addTerrain(z.id,m.vertices,m.indices);loaded.add(z.id);activeChunks.set(z.id,prepared)
         session.retain(z.id,[v.root]);if(session.references(v.root)===1)bridgeRoot.add(v.root)
         for(const [i,enemy] of monsters.entries()){
           const s=route.length*link.encounter[i].fraction
@@ -330,7 +331,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     if(g.mode==='play'&&z<-72&&z>layout.far&&layout.height(g.p.x,z)+g.p.y+g.p.support<-15){g.hurt(g.p,10000,true);return}
     progress=z>=-72?-(z+72):z<=layout.far?route.length+(layout.far-z):route.project(g.p.x,z).s
     climateBlend=ease(progress/route.length)
-    stream.update(T.MathUtils.clamp(progress,0,route.length))
+    routeProgress.advance(stream,progress)
     for(const m of monsters)if(m.hp<=0&&!checkpoint.defeated.includes(m.id)){checkpoint.defeated.push(m.id);saveCheckpoint()}
     if(checkpoint.checkpoint!=='cleared'&&IDS.every(id=>checkpoint.defeated.includes(id))){
       checkpoint.checkpoint='cleared';gateArt.visible=false;sync();saveCheckpoint();events.push(['cleared',progress])
@@ -338,9 +339,10 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     if(!allowEntry||g.mode!=='play')return
     // Rebase only deep in the mist. Both directions before final arrival are
     // supported; geometry and physics still have identical absolute poses.
-    if(progress>=route.length*.50&&!upcoming&&!next.character)lifecycle.add('prepare-upcoming',prepareUpcoming())
-    if(origin===0&&progress>route.length*.64){stage('rebase destino',()=>moveScene(shift));evicted.clear();lifecycle.add('evict-source',evictSource())}
-    if(origin===shift&&progress<route.length*.51){lifecycle.cancel('evict-source');stage('rebase retorno',()=>moveScene(0))}
+    const intents=routeProgress.intents(progress,origin===0?'source':'destination')
+    if(intents.prepare&&!upcoming&&!next.character)lifecycle.add('prepare-upcoming',prepareUpcoming())
+    if(intents.rebase==='destination'){stage('rebase destino',()=>moveScene(shift));evicted.clear();lifecycle.add('evict-source',evictSource())}
+    if(intents.rebase==='source'){lifecycle.cancel('evict-source');stage('rebase retorno',()=>moveScene(0))}
     if(checkpoint.checkpoint==='cleared'&&origin===shift&&g.p.z<=link.arrival+.3)arrive()
   }
   function arrive(){

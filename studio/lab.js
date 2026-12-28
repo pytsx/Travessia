@@ -1,3 +1,4 @@
+import { mountSegmentPanel } from './segment-panel.js'
 import {stormSession} from './authoring/storm.js'
 import {observers} from './authoring/behavior.js'
 import {authoringPanels} from './authoring/panels.js'
@@ -114,6 +115,7 @@ export async function laboratory(published) {
     context:()=>({extent:worldExtent(edits.document),sector:isSectorWorld(edits.document),outdoor:environmentValues(edits.document).mode==='outdoor',radius:studioSpec.character.radius}),
     preview:items=>view.previewBoundaryGates(items),clear:()=>view.clearBoundaryGates()
   })
+  const segmentPanel=mountSegmentPanel($('segment-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
   const spawnPanel=mountPlayerSpawnPanel($('player-spawn-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed})
   globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',playProfilePanel.syncHardware)
   const audio=studioAudioHost({
@@ -230,7 +232,7 @@ export async function laboratory(published) {
       pending = undefined
       const profileId=doc.movementProfile??defaultMovementProfile
       view.beginPlayer(field, $('mannequin').value,doc.playProfile,movementProfile(profileId).walk)
-      const preview=doc.terrainProfile===undefined&&!isSectorWorld(doc)&&$('transition-preview').checked
+      const preview=doc.sceneSegments!==undefined||doc.terrainProfile===undefined&&!isSectorWorld(doc)&&$('transition-preview').checked
       const sandbox=preview&&$('transition-checkpoint').checked?studioSessionCheckpoint(doc,assets):null
       const saved=sandbox?.entry.status==='ok'?sandbox.entry.value:null
       const restored=player.enter(sim,field,profileId,saved,view.sectorTerrain?{physics:view.sectorPhysics,residency:view.sectorTerrain}:view.riverPhysics?{physics:view.riverPhysics}:null,doc)
@@ -256,7 +258,7 @@ export async function laboratory(published) {
       })
       storm=stormSession(doc,{field,sim,signal:view.signal,actions})
       if (preview) {
-        transition=studioTransition(doc,view,sandbox)
+        transition=studioTransition(doc,view,sandbox,doc.sceneSegments)
         await transition.start(player.body.z,player.body)
         if(!active||!player.body)return
         $('player-transition').hidden=false
@@ -307,7 +309,7 @@ export async function laboratory(published) {
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
-    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();boundaryPanel.sync();spawnPanel.sync();hudPanel.sync();publishWorkspace()
+    playProfilePanel.sync();terrainPanel.sync();riverPanel.sync();boundaryPanel.sync();segmentPanel.sync();spawnPanel.sync();hudPanel.sync();publishWorkspace()
   }
   // Every async operation enters the same edit interlock before its first
   // await. Cancel a live preview, hide the gizmo and restore it only when the
@@ -352,7 +354,7 @@ export async function laboratory(published) {
     $('undo').disabled = !edits.canUndo
     $('redo').disabled = !edits.canRedo
     $('world-size').value=String(doc.worldSize??64)
-    $('transition-preview').disabled=isSectorWorld(doc)||doc.terrainProfile!==undefined
+    $('transition-preview').disabled=doc.sceneSegments!==undefined||isSectorWorld(doc)||doc.terrainProfile!==undefined
     $('world-size').disabled=$('relief').disabled=$('seed').disabled=doc.terrainProfile!==undefined
     document.querySelector('[data-add=ball]').disabled=false
     for(const key of ['x','z']){$('water-'+key).min=String(8-worldExtent(doc));$('water-'+key).max=String(worldExtent(doc)-8)}
@@ -557,7 +559,7 @@ export async function laboratory(published) {
       }
       if(transition&&player.body){
         const diagnostic=typeof __TEST__!=='undefined'&&__TEST__,state=transition.state(diagnostic),output=$('player-transition')
-        output.value=state.failed?'Prévia interrompida · Mundo restaurado':'Segmento '+(state.current==='negative'?'Norte':'Sul')+' · '+state.active.length+' ativos · '+state.shared+' compartilhados'+(state.checkpointStatus?' · Checkpoint '+({ok:'salvo',missing:'novo',blocked:'bloqueado',corrupt:'ilegível',unsupported:'incompatível',unavailable:'indisponível',conflict:'conflito',invalid:'inválido'}[state.checkpointStatus]??state.checkpointStatus):'')
+        output.value=state.failed?'Prévia interrompida · Mundo restaurado':'Segmento '+(state.current==='negative'?'Norte':state.current==='positive'?'Sul':state.current?.startsWith('segment-')?Number(state.current.slice(8))+1:'Preparando')+' · '+state.active.length+' ativos · '+state.shared+' compartilhados · '+state.visited+' visitas'+(state.checkpointStatus?' · Checkpoint '+({ok:'salvo',missing:'novo',blocked:'bloqueado',corrupt:'ilegível',unsupported:'incompatível',unavailable:'indisponível',conflict:'conflito',invalid:'inválido'}[state.checkpointStatus]??state.checkpointStatus):'')
         // Read-only resource identity and existing render membership, not
         // expected positions or a mock transition counter.
         if(diagnostic)output.dataset.state=JSON.stringify(state)
@@ -903,6 +905,7 @@ export async function laboratory(published) {
       delete draft.navigation
       delete draft.riverCrossing
       delete draft.boundaryTopology
+      delete draft.sceneSegments
       delete draft.terrainProfile
       delete draft.playerSpawn
       delete draft.worldSize

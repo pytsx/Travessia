@@ -1,0 +1,493 @@
+{
+  "title": "Vigília — O Marco da Madrugada",
+  "studio": [
+    {
+      "label": "studio-01-trilha",
+      "motion": {
+        "waterDepth": "0",
+        "mode": "idle",
+        "speed": "0",
+        "tick": "80",
+        "x": 0,
+        "z": 18,
+        "grounded": "true",
+        "groundHeight": "0.07928504049777985",
+        "feetHeight": "0.07950151077238843",
+        "dashCount": "0",
+        "dashX": "0",
+        "dashZ": "0",
+        "dashSteps": "0"
+      },
+      "interaction": {
+        "checkpoints": "",
+        "target": "",
+        "committed": "0",
+        "cancelled": "0",
+        "lastTarget": "",
+        "x": "",
+        "z": ""
+      },
+      "objective": "Reative o marco de vigília (E) · 0 / 3",
+      "audio": {
+        "state": "running",
+        "enabled": "true",
+        "muted": "false",
+        "suspended": "false",
+        "active": "1",
+        "emitted": "1",
+        "peak": "0.001714594895303662"
+      },
+      "behavior": "0 gestos · 0 VFX · 0 partículas · 3 materiais · #2 · rest / idle → idle"
+    },
+    {
+      "label": "studio-02-marco",
+      "motion": {
+        "waterDepth": "0",
+        "mode": "idle",
+        "speed": "0",
+        "tick": "231",
+        "x": -5.2138635565579516e-05,
+        "z": 15.718297031523159,
+        "grounded": "true",
+        "groundHeight": "0.0501952373185099",
+        "feetHeight": "0.050324148789513856",
+        "dashCount": "0",
+        "dashX": "0",
+        "dashZ": "0",
+        "dashSteps": "0"
+      },
+      "interaction": {
+        "checkpoints": "1",
+        "target": "",
+        "committed": "1",
+        "cancelled": "0",
+        "lastTarget": "1",
+        "x": "1.15",
+        "z": "14.5"
+      },
+      "objective": "Permaneça no marco de observação por 2 s · 1 / 3 · 0.0 / 2.0 s · Reative o marco de vigília (E) · Ativar checkpoint (tick 167)",
+      "audio": {
+        "state": "running",
+        "enabled": "true",
+        "muted": "false",
+        "suspended": "false",
+        "active": "1",
+        "emitted": "1",
+        "peak": "0.0022881447893202483"
+      },
+      "behavior": "0 gestos · 0 VFX · 0 partículas · 3 materiais · #2 · rest / idle → idle"
+    },
+    {
+      "label": "studio-03-vigia",
+      "motion": {
+        "waterDepth": "0",
+        "mode": "idle",
+        "speed": "0",
+        "tick": "559",
+        "x": -0.0003318793213493154,
+        "z": 4.3200936549953255,
+        "grounded": "true",
+        "groundHeight": "-0.005735881037006961",
+        "feetHeight": "-0.005448721844913962",
+        "dashCount": "0",
+        "dashX": "0",
+        "dashZ": "0",
+        "dashSteps": "0"
+      },
+      "interaction": {
+        "checkpoints": "1",
+        "target": "",
+        "committed": "1",
+        "cancelled": "0",
+        "lastTarget": "1",
+        "x": "1.15",
+        "z": "14.5"
+      },
+      "objective": "Permaneça no marco de observação por 2 s · 1 / 3 · 1.0 / 2.0 s · Reative o marco de vigília (E) · Ativar checkpoint (tick 167)",
+      "audio": {
+        "state": "running",
+        "enabled": "true",
+        "muted": "false",
+        "suspended": "false",
+        "active": "1",
+        "emitted": "1",
+        "peak": "0.003911175218621649"
+      },
+      "behavior": "0 gestos · 0 VFX · 0 partículas · 3 materiais · #2 · observe / track → interact · seen @277",
+      "jump": {
+        "before": {
+          "tick": 434,
+          "mode": "idle",
+          "grounded": true,
+          "x": -0.0003318793213493154,
+          "z": 4.3200936549953255,
+          "value": 45,
+          "max": 120,
+          "hidden": false
+        },
+        "air": {
+          "tick": 439,
+          "mode": "air",
+          "grounded": false,
+          "x": -0.0003318793213493154,
+          "z": 4.3200936549953255,
+          "value": 0,
+          "max": 120,
+          "hidden": false
+        },
+        "resumed": {
+          "tick": 505,
+          "mode": "idle",
+          "grounded": true,
+          "x": -0.0003318793213493154,
+          "z": 4.3200936549953255,
+          "value": 8,
+          "max": 120,
+          "hidden": false
+        },
+        "airFrames": 10
+      }
+    },
+    {
+      "label": "studio-04-arco",
+      "motion": {
+        "waterDepth": "0",
+        "mode": "idle",
+        "speed": "0",
+        "tick": "803",
+        "x": -0.0012801923960578665,
+        "z": -4.410514826149454,
+        "grounded": "true",
+        "groundHeight": "-0.007931652284113496",
+        "feetHeight": "-0.007679732793803851",
+        "dashCount": "0",
+        "dashX": "0",
+        "dashZ": "0",
+        "dashSteps": "0"
+      },
+      "interaction": {
+        "checkpoints": "1",
+        "target": "",
+        "committed": "1",
+        "cancelled": "0",
+        "lastTarget": "1",
+        "x": "1.15",
+        "z": "14.5"
+      },
+      "objective": "Atravesse o arco e alcance a saída · 2 / 3 · Reative o marco de vigília (E) · Ativar checkpoint (tick 167)",
+      "audio": {
+        "state": "running",
+        "enabled": "true",
+        "muted": "false",
+        "suspended": "false",
+        "active": "1",
+        "emitted": "1",
+        "peak": "0.003911175218621649"
+      },
+      "behavior": "0 gestos · 0 VFX · 0 partículas · 3 materiais · #2 · rest / idle → idle · gone @793"
+    },
+    {
+      "label": "studio-05-saida",
+      "motion": {
+        "waterDepth": "0",
+        "mode": "idle",
+        "speed": "0",
+        "tick": "997",
+        "x": -0.0011091848692787454,
+        "z": -12.659612042083193,
+        "grounded": "true",
+        "groundHeight": "0.05562226751821682",
+        "feetHeight": "0.055756359021870594",
+        "dashCount": "0",
+        "dashX": "0",
+        "dashZ": "0",
+        "dashSteps": "0"
+      },
+      "interaction": {
+        "checkpoints": "1",
+        "target": "",
+        "committed": "1",
+        "cancelled": "0",
+        "lastTarget": "1",
+        "x": "1.15",
+        "z": "14.5"
+      },
+      "objective": "Objetivos concluídos · 3 / 3 · Reative o marco de vigília (E) · Ativar checkpoint (tick 167)",
+      "audio": {
+        "state": "running",
+        "enabled": "true",
+        "muted": "false",
+        "suspended": "false",
+        "active": "1",
+        "emitted": "1",
+        "peak": "0.003911175218621649"
+      },
+      "behavior": "0 gestos · 0 VFX · 0 partículas · 3 materiais · #2 · rest / idle → idle · gone @793"
+    }
+  ],
+  "offline": [
+    {
+      "label": "offline-01-trilha",
+      "motion": {
+        "waterDepth": "0",
+        "mode": "idle",
+        "speed": "0",
+        "tick": "66",
+        "x": 0,
+        "z": 18,
+        "grounded": "true",
+        "groundHeight": "0.07928504049777985",
+        "feetHeight": "0.07950149844691623",
+        "dashCount": "0",
+        "dashX": "0",
+        "dashZ": "0",
+        "dashSteps": "0"
+      },
+      "interaction": {
+        "checkpoints": "",
+        "target": "",
+        "committed": "0",
+        "cancelled": "0",
+        "lastTarget": "",
+        "x": "",
+        "z": ""
+      },
+      "objective": "Reative o marco de vigília (E) · 0 / 3",
+      "audio": {
+        "state": "running",
+        "enabled": "true",
+        "muted": "false",
+        "suspended": "false",
+        "active": "1",
+        "emitted": "1",
+        "peak": "0.0015272925067535928"
+      },
+      "behavior": "0 gestos · 0 VFX · 0 partículas · 3 materiais · #2 · rest / idle → idle"
+    },
+    {
+      "label": "offline-02-marco",
+      "motion": {
+        "waterDepth": "0",
+        "mode": "idle",
+        "speed": "0",
+        "tick": "221",
+        "x": -7.597372657280888e-05,
+        "z": 15.67917642191519,
+        "grounded": "true",
+        "groundHeight": "0.05037521369090656",
+        "feetHeight": "0.05039832073816797",
+        "dashCount": "0",
+        "dashX": "0",
+        "dashZ": "0",
+        "dashSteps": "0"
+      },
+      "interaction": {
+        "checkpoints": "1",
+        "target": "",
+        "committed": "1",
+        "cancelled": "0",
+        "lastTarget": "1",
+        "x": "1.15",
+        "z": "14.5"
+      },
+      "objective": "Permaneça no marco de observação por 2 s · 1 / 3 · 0.0 / 2.0 s · Reative o marco de vigília (E) · Ativar checkpoint (tick 154)",
+      "audio": {
+        "state": "running",
+        "enabled": "true",
+        "muted": "false",
+        "suspended": "false",
+        "active": "1",
+        "emitted": "1",
+        "peak": "0.0018858818131337511"
+      },
+      "behavior": "0 gestos · 0 VFX · 0 partículas · 3 materiais · #2 · rest / idle → idle"
+    },
+    {
+      "label": "offline-03-vigia",
+      "motion": {
+        "waterDepth": "0",
+        "mode": "idle",
+        "speed": "0",
+        "tick": "550",
+        "x": -0.00030814607047952025,
+        "z": 4.49808762963054,
+        "grounded": "true",
+        "groundHeight": "-0.0005709152857866061",
+        "feetHeight": "-0.00034128272000089055",
+        "dashCount": "0",
+        "dashX": "0",
+        "dashZ": "0",
+        "dashSteps": "0"
+      },
+      "interaction": {
+        "checkpoints": "1",
+        "target": "",
+        "committed": "1",
+        "cancelled": "0",
+        "lastTarget": "1",
+        "x": "1.15",
+        "z": "14.5"
+      },
+      "objective": "Permaneça no marco de observação por 2 s · 1 / 3 · 1.0 / 2.0 s · Reative o marco de vigília (E) · Ativar checkpoint (tick 154)",
+      "audio": {
+        "state": "running",
+        "enabled": "true",
+        "muted": "false",
+        "suspended": "false",
+        "active": "1",
+        "emitted": "1",
+        "peak": "0.003791137883917258"
+      },
+      "behavior": "0 gestos · 0 VFX · 0 partículas · 3 materiais · #2 · observe / track → interact · seen @277",
+      "jump": {
+        "before": {
+          "tick": 429,
+          "mode": "idle",
+          "grounded": true,
+          "x": -0.00030814607047952025,
+          "z": 4.49808762963054,
+          "value": 40,
+          "max": 120,
+          "hidden": false
+        },
+        "air": {
+          "tick": 435,
+          "mode": "air",
+          "grounded": false,
+          "x": -0.00030814607047952025,
+          "z": 4.49808762963054,
+          "value": 0,
+          "max": 120,
+          "hidden": false
+        },
+        "resumed": {
+          "tick": 501,
+          "mode": "idle",
+          "grounded": true,
+          "x": -0.00030814607047952025,
+          "z": 4.49808762963054,
+          "value": 9,
+          "max": 120,
+          "hidden": false
+        },
+        "airFrames": 10
+      }
+    },
+    {
+      "label": "offline-04-arco",
+      "motion": {
+        "waterDepth": "0",
+        "mode": "idle",
+        "speed": "0",
+        "tick": "806",
+        "x": -0.0011118780134172224,
+        "z": -4.41434075280089,
+        "grounded": "true",
+        "groundHeight": "-0.007825585965857222",
+        "feetHeight": "-0.007572365392661595",
+        "dashCount": "0",
+        "dashX": "0",
+        "dashZ": "0",
+        "dashSteps": "0"
+      },
+      "interaction": {
+        "checkpoints": "1",
+        "target": "",
+        "committed": "1",
+        "cancelled": "0",
+        "lastTarget": "1",
+        "x": "1.15",
+        "z": "14.5"
+      },
+      "objective": "Atravesse o arco e alcance a saída · 2 / 3 · Reative o marco de vigília (E) · Ativar checkpoint (tick 154)",
+      "audio": {
+        "state": "running",
+        "enabled": "true",
+        "muted": "false",
+        "suspended": "false",
+        "active": "1",
+        "emitted": "1",
+        "peak": "0.003975955983145399"
+      },
+      "behavior": "0 gestos · 0 VFX · 0 partículas · 3 materiais · #2 · rest / idle → idle · gone @791"
+    },
+    {
+      "label": "offline-05-saida",
+      "motion": {
+        "waterDepth": "0",
+        "mode": "idle",
+        "speed": "0",
+        "tick": "1004",
+        "x": -0.0008239481107271129,
+        "z": -12.663479985515322,
+        "grounded": "true",
+        "groundHeight": "0.055589590750210104",
+        "feetHeight": "0.05572195279455627",
+        "dashCount": "0",
+        "dashX": "0",
+        "dashZ": "0",
+        "dashSteps": "0"
+      },
+      "interaction": {
+        "checkpoints": "1",
+        "target": "",
+        "committed": "1",
+        "cancelled": "0",
+        "lastTarget": "1",
+        "x": "1.15",
+        "z": "14.5"
+      },
+      "objective": "Objetivos concluídos · 3 / 3 · Reative o marco de vigília (E) · Ativar checkpoint (tick 154)",
+      "audio": {
+        "state": "running",
+        "enabled": "true",
+        "muted": "false",
+        "suspended": "false",
+        "active": "1",
+        "emitted": "1",
+        "peak": "0.003975955983145399"
+      },
+      "behavior": "0 gestos · 0 VFX · 0 partículas · 3 materiais · #2 · rest / idle → idle · gone @791"
+    }
+  ],
+  "issues": [],
+  "network": [],
+  "source": "Production Studio import/save/reopen/play/export with native inputs and audio sink",
+  "provenance": {
+    "testedStudioSha256": "65a2d1f5178577fa98d7965c4e2200239f522345a3f9e1fbf3ae15d4402374a9",
+    "testedStudioBytes": 58514518,
+    "testedSource": "local cumulative #309 authoring candidate before final #306 sync (product source same as 7a9152b/cc2ba9c; documentation-only difference between those two)",
+    "sourceCandidateTree": "2ce6cbe57a23a13832fe5f08eabd59249f1c2bc8",
+    "mainWhenPublished": "28ceb351fc32f22aff7336d2f0df474f0323ebe9",
+    "mainTree": "76d2822c92e304ed5bd7f2067e7220a64f3cc9ad",
+    "notExactMainBinary": true,
+    "mainDelta": "final Max articulated source and proofs; authoring/world/ops/HUD/terrain/architecture/assets paths reviewed exact; ordinary Studio host does not use articulated pilot intent or descent/plantPhase/plannedSupport",
+    "browser": "Chromium 141.0.7390.37 SwiftShader; native silent WebAudio sink (not physical device)",
+    "exportedHtml": {
+      "bytes": 7017966,
+      "sha256": "4376d1fbb5279093286e76b6fc8530fd2ac823f17944a1ab041483cc39749cc8"
+    },
+    "editableJson": {
+      "bytes": 67949,
+      "sha256": "bfbbcc6b22f4ea518adf1e0d21755cd51634f7e25097b8fb2bde080657810fa8"
+    },
+    "authoredSourceSha256": "a4d3c1ec982eb3a63970c010fba936225858b9049a2b75ed69c858689f1f7cf2",
+    "screenshots": {
+      "offline-01-trilha.png": "4fb45cba392fdf10832206fbbc3fa2646cd53149cb2d77696385b759d9e083c6",
+      "offline-02-marco.png": "26eea21b7727c7f37dbe71915e57894cebf08605ece6cdf2e9450a85a077c59e",
+      "offline-03-vigia.png": "70eb8b67123070684f0fb75b4bcb3785b297ad979a4ecccdd2f786a14a5bd9e1",
+      "offline-04-arco.png": "26e81b1463ee1dd84a3e5052c2418eb671fc7086fab469c4344b40c58ba30907",
+      "offline-05-saida.png": "67c497ebcb3b6f27c3064ecd5d1c94f965122f48278a0ebbe288ca4dc3e4a19c",
+      "studio-01-trilha.png": "2a5634c36fbfd0b3df750621e5b7fd776bf01a026f8df31b49cb6052219f17cf",
+      "studio-02-marco.png": "ba423f04c6a258bde0d8994fd5a4831e788098407ab9a1cbe86289cf87c9c969",
+      "studio-03-vigia.png": "47e5143cf2e3357a7be5c769b5b4d0b3c91fa9e1afed56235709174ddff4bdf2",
+      "studio-04-arco.png": "40907fce008ef7e69445d7d1a5e12bece412e9c49ad704519b2ca5d6713341e9",
+      "studio-05-saida.png": "386ba49952788bc6de8a66eaa578310fb3accaf2ddc3218133d408dd1c741fe7",
+      "studio-projeto.png": "747735c1d8b15fa69609e4abaf2c017b4260f7d522164944101df670220eb94f"
+    },
+    "nativeCpu": {
+      "directTicks": 935,
+      "motionTicks": 704
+    }
+  }
+}
