@@ -1,0 +1,35 @@
+name: Isolated Studio framebuffer timing diagnosis
+on:
+  push:
+    branches: [diagnostic/studio-framebuffer-timing-339]
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify exact Chrome version and standard runner
+        shell: pwsh
+        run: |
+          $chrome = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          $version = (Get-Item $chrome).VersionInfo.ProductVersion
+          Write-Host "Runner image=$env:ImageOS version=$env:ImageVersion Chrome=$version (historical failure Chrome 159.0.8154.59 on windows-latest)"
+          if ($version -ne '159.0.8154.59') {
+            Write-Error 'INCONCLUSIVE: exact affected Chrome version is unavailable on this standard Windows2022 runner. No trial executed.'
+            exit 1
+          }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --test studio/workspace/framebuffer-timing-study.test.mjs
+      - run: npm run build
+      - name: One controlled ABAB native diagnosis (not a required gate)
+        shell: pwsh
+        run: |
+          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          $env:STUDIO_GL_TIMING_EXPECT_BROWSER = '159.0.8154.59'
+          node studio/workspace/framebuffer-timing-browser.study.mjs
