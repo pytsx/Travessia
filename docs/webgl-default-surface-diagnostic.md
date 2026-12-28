@@ -57,3 +57,37 @@ or CDP errors, zero JS blits and all eight actual compositor PNGs had the same
 SHA-256 `e72fd6f9dacb3d302131421971add5ee77e706ac5d422b0def8ee300108251de`.
 That browser is not the affected hosted Windows Chrome 159, so no cause was
 isolated by the local pass and no change to production is justified.
+
+## Backend isolation (diagnostic follow-up; not a gate replacement)
+
+The Chrome 159 Windows runner reproduced the native feedback warning in raw
+WebGL with no JavaScript blit or application code. Keep all existing Windows
+production tests and their native error assertions intact. This follow-up runs
+three independent Chrome processes on the same hosted Windows runner, using
+the installed Chrome executable without an upgrade, downgrade or version pin:
+
+- control: existing explicit ANGLE SwiftShader arguments;
+- counterfactual: ANGLE D3D11 WARP software rasterization;
+- ordinary browser selection: no forced GL backend.
+
+Each arm executes the same eight-case matrix, same antialiasing and sample
+assertions, same real UI actions, and same intra-arm opaque RGB image equality.
+CDP SystemInfo reports actual graphics implementation; each sampled WebGL
+context records its unmasked renderer. The counterfactual must actually report
+Microsoft Basic Render/WARP; a failed creation, unavailable AA, backend fallback
+or any GL/JS error is not a pass. Ordinary selection is independent only if its
+actual backend differs. Each arm completes without retries and the overall
+diagnostic job fails if ANY arm fails; artifacts retain all completed traces.
+Cross-backend PNGs are retained for offline pixel comparison (different edge
+coverage may be valid; do not infer parity solely from passing semantic tests).
+
+Chromium sources document D3D11 WARP as a supported software renderer and a
+fix to honor its explicit flag independently of fallback policy:
+https://chromium.googlesource.com/chromium/src.git/+/cb1b55a689b912032d11b6c4b20fa29c6db38b2d
+The current backend selection source distinguishes SwiftShader and WARP:
+https://chromium.googlesource.com/chromium/src/+/refs/heads/main/ui/gl/gl_implementation.cc
+No specific upstream bugfix for this observed feedback warning has been
+verified. A raw pass is insufficient: next test the unmodified full production
+Studio routes, AA, offline behavior and visual parity on the exact candidate
+using the genuinely independent backend. No existing gate or product is
+modified by this diagnostic follow-up.

@@ -10,7 +10,7 @@ permissions:
 jobs:
   native-default-surface:
     runs-on: windows-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,7 +22,17 @@ jobs:
         shell: pwsh
         run: |
           $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
-          node tools/webgl-default-surface-browser.mjs
+          $failed = $false
+          $PSNativeCommandUseErrorActionPreference = $false
+          # Sequential independent browser processes on the very same runner image.
+          # Native failures remain failures; complete all controls without retries.
+          foreach ($backend in @('swiftshader','warp','default')) {
+            $env:WEBGL_DIAGNOSTIC_BACKEND = $backend
+            $env:WEBGL_DIAGNOSTIC_OUT = "dist/webgl-default-surface-diagnostic/$backend"
+            node tools/webgl-default-surface-browser.mjs
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          }
+          if ($failed) { exit 1 }
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:

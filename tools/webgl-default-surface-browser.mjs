@@ -7,13 +7,21 @@ import {mkdir,writeFile,readFile} from 'node:fs/promises'
 import {createHash} from 'node:crypto'
 const {chromium}=createRequire(join(process.cwd(),'package.json'))('playwright-core')
 const out=process.env.WEBGL_DIAGNOSTIC_OUT??'dist/webgl-default-surface-diagnostic'
-const flags=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-audio-output']
+const backend=process.env.WEBGL_DIAGNOSTIC_BACKEND??'swiftshader'
+const backends={swiftshader:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'],warp:['--use-gl=angle','--use-angle=d3d11-warp'],default:[]}
+assert.ok(Object.hasOwn(backends,backend),'unknown backend')
+const flags=[...backends[backend],'--disable-dev-shm-usage','--disable-audio-output']
 await mkdir(out,{recursive:true})
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,timeout:180000,args:flags})
 const results=[];let failed=false
+const browserCdp=await browser.newBrowserCDPSession()
+const system=await browserCdp.send('SystemInfo.getInfo')
+// Only record graphics capability information (never command-line paths or machine IDs).
+const gpu={devices:system.gpu.devices.map(d=>({vendorString:d.vendorString,deviceString:d.deviceString,driverVendor:d.driverVendor,driverVersion:d.driverVersion})),aux:{glVendor:system.gpu.auxAttributes?.glVendor,glRenderer:system.gpu.auxAttributes?.glRenderer,glVersion:system.gpu.auxAttributes?.glVersion,glImplementationParts:system.gpu.auxAttributes?.glImplementationParts,displayType:system.gpu.auxAttributes?.displayType},featureStatus:system.gpu.featureStatus}
+console.log('Native GPU identity',JSON.stringify({backend,gpu}))
 const cases=[false,true].flatMap(capture=>[true,false].flatMap(alpha=>[false,true].map(preserve=>({alpha,preserve,capture}))))
 const html=`<!doctype html><meta charset=utf-8><style>body{margin:0;background:#23323a;color:white;font:16px sans-serif}#canvas{display:block;width:634px;height:339px}#surface.wide #canvas{width:674px}#surface.hidden{display:none}</style><button id=resize>Resize</button><button id=visibility>Switch tab</button><button id=save>Save JSON</button><div id=surface><canvas id=canvas></canvas></div>`
-const report=()=>writeFile(join(out,'report.json'),JSON.stringify({browser:browser.version(),platform:process.platform,flags,results},null,2))
+const report=()=>writeFile(join(out,'report.json'),JSON.stringify({browser:browser.version(),platform:process.platform,backend,flags,gpu,results},null,2))
 try{
  for(const spec of cases){
   const id=`alpha-${+spec.alpha}-preserve-${+spec.preserve}-capture-${+spec.capture}`
@@ -48,9 +56,11 @@ try{
     document.getElementById('resize').onclick=()=>surface.classList.toggle('wide')
     document.getElementById('visibility').onclick=()=>{active=surface.classList.contains('hidden');surface.classList.toggle('hidden')}
     document.getElementById('save').onclick=()=>{const url=URL.createObjectURL(new Blob(['{"valid":true}'],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='raw-world.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-    window.snapshot=()=>({frames,writes,jsBlits,lost,active,css:[canvas.clientWidth,canvas.clientHeight],backing:[canvas.width,canvas.height],drawing:[gl.drawingBufferWidth,gl.drawingBufferHeight],attributes:gl.getContextAttributes(),samples:gl.getParameter(gl.SAMPLES),readDefault:gl.getParameter(gl.READ_FRAMEBUFFER_BINDING)===null,drawDefault:gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING)===null})
+    const debug=gl.getExtension('WEBGL_debug_renderer_info')
+    const renderer=debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER)
+    window.snapshot=()=>({renderer,frames,writes,jsBlits,lost,active,css:[canvas.clientWidth,canvas.clientHeight],backing:[canvas.width,canvas.height],drawing:[gl.drawingBufferWidth,gl.drawingBufferHeight],attributes:gl.getContextAttributes(),samples:gl.getParameter(gl.SAMPLES),readDefault:gl.getParameter(gl.READ_FRAMEBUFFER_BINDING)===null,drawDefault:gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING)===null})
    },spec)
-   async function checkpoint(name){phase=name;const state=await page.evaluate(()=>snapshot());row.checkpoints.push({name,state});assert.equal(state.jsBlits,0);assert.equal(state.lost,0);assert.equal(state.attributes.antialias,true);assert.equal(state.attributes.alpha,spec.alpha);assert.equal(state.attributes.preserveDrawingBuffer,spec.preserve);assert.ok(state.samples>0);assert.ok(state.readDefault&&state.drawDefault);return state}
+   async function checkpoint(name){phase=name;const state=await page.evaluate(()=>snapshot());row.checkpoints.push({name,state});assert.equal(state.jsBlits,0);assert.equal(state.lost,0);assert.equal(state.attributes.antialias,true);assert.equal(state.attributes.alpha,spec.alpha);assert.equal(state.attributes.preserveDrawingBuffer,spec.preserve);assert.ok(state.samples>0);assert.ok(state.renderer);if(backend==='warp')assert.match(state.renderer,/Microsoft Basic Render|WARP/i,'must actually exercise independent D3D11 software rasterizer');if(backend==='swiftshader')assert.match(state.renderer,/SwiftShader/i,'must actually exercise control backend');assert.ok(state.readDefault&&state.drawDefault);return state}
    async function advance(n=6){const start=await page.evaluate(()=>snapshot().frames);await page.waitForFunction(({start,n})=>snapshot().frames>=start+n,{start,n})}
    async function screenshot(name){phase=name;const png=await page.locator('#canvas').screenshot({path:join(out,id+'-'+name+'.png')});row.images.push({name,sha256:createHash('sha256').update(png).digest('hex'),width:png.readUInt32BE(16),height:png.readUInt32BE(20)})}
    await advance(12);const initial=await checkpoint('initial')
