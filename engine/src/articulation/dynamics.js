@@ -1,3 +1,4 @@
+import { loadedPatch, readBalance } from './centroidal.js'
 import { contactResponse } from './response.js'
 import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
@@ -36,12 +37,15 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
     },
     filterIntersectionPair(){return true},
   }
-  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,predictContacts=false,loadShapes,fluidProfile,aquaticRecovery=false}) {
+  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,preventive=false,predictContacts=false,loadShapes,fluidProfile,aquaticRecovery=false}) {
     if (locked || rigs.has(rig) || !valid(velocity)) throw Error('Invalid body lease')
     if(id!==undefined && (!Number.isSafeInteger(id)||id<1||identities.has(id)))throw Error('Invalid body identity')
     const r=validateBody(structuredClone(recipe),rig)
     // A fluid-enabled lease needs an explicit calibrated volume for every
     // segment. No proxy-volume summation or magic/game-specific default.
+    if(![false,true,'observe'].includes(preventive)||preventive&&(!r.recovery?.contactTransfer||fluidProfile))
+      throw RangeError('Balance pilot requires a dry contact profile')
+    const pilot=preventive===true
     const calibrated=fluidProfile===undefined?null:structuredClone(fluidProfile)
     const profile=calibrated?.segments??null
     if(fluidProfile!==undefined&&(!fluid||!calibrated||Object.getPrototypeOf(calibrated)!==Object.prototype||
@@ -234,7 +238,40 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       }
       return true
     }
-    let response
+    let response,stanceNm=0,abort=null,pull=null,pullN=0
+    function grip(input){
+      check()
+      if(!preventive)throw Error('Inactive balance pilot')
+      if(!input){pull=null;return}
+      const {segment,point,target,limit}=input
+      const p=byId.get(segment)
+      if(!p||!valid(target)||!Number.isFinite(limit)||limit<=0||limit>300)throw RangeError('Invalid pull')
+      if(point!==undefined){
+        if(!valid(point))throw RangeError('Invalid pull point')
+        const local=V().copy(point).sub(p.body.translation()).applyQuaternion(rotation(p.body).invert())
+        if(local.length()>p.length+p.radius)throw RangeError('Pull outside segment')
+        pull={p,local,target:V(),limit,fresh:true}
+      }
+      if(pull?.p!==p)throw RangeError('Missing grip')
+      pull.target.copy(target)
+      pull.limit=limit
+    }
+    function exert(){
+      pullN=0
+      if(!pull)return
+      const {p,local,target,limit}=pull
+      const point=local.clone().applyQuaternion(rotation(p.body)).add(p.body.translation())
+      const stiffness=480
+      const force=V().subVectors(target,point).multiplyScalar(stiffness)
+        .addScaledVector(p.body.velocityAtPoint(point),-2*Math.sqrt(stiffness*p.body.mass()))
+        .clampLength(0,limit)
+      pullN=force.length()
+      if(!pullN)return
+      if(pull.fresh){
+        impact(p.s.id,force.multiplyScalar(world.timestep),point)
+        pull.fresh=false
+      }else p.body.applyImpulseAtPoint(force.multiplyScalar(world.timestep),point,true)
+    }
     function restoreDamping(){
       if(guard)for(const p of parts)p.body.setAngularDamping(p.s.damping)
     }
@@ -284,7 +321,9 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
     function assist(){
       const root=parts[0].body, c=r.recovery
       rising++
-      if(rising*world.timestep>c.seconds || (rising%12===0&&!clearance()) || (!response&&missed>24)){
+      const expired=rising*world.timestep>c.seconds
+      if(expired || (rising%12===0&&!clearance()) || (!response&&missed>24)){
+        abort=expired?'timeout':missed>24&&!response?'support':'clearance'
         restoreDamping()
         state='falling'
         stable=0
@@ -376,13 +415,16 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       return driveAxis(m,config,target,angle,speed,strength*r.control,budget)
     }
     function drive() {
+      if(preventive){abort=null;stanceNm=0;exert()}
       if(guard&&!response)react()
       // Only the contact island negotiating a transfer needs extra iterations.
       const high=state==='stepping'||state==='balancing'||(guard && state!=='resting')
       if(high!==boosted){parts[0].body.setAdditionalSolverIterations(high?(response?24:20):6);boosted=high}
       if(state==='resting'&&parts.every(p=>p.body.isSleeping()))return
       if(state==='rising')assist()
-      if(response)response.update(frame,state,height)
+      const feedback=pilot&&(!!pull||state==='balancing'&&!response.committed&&
+        frame?.balance?.reserve>0&&frame.margin!=null&&frame.margin>=0)
+      if(response)response.update(frame,state,height,feedback)
       // Stance controller. Bound the requested ground moment by the
       // loaded footprint and the declared actuator budget. Only grounded
       // pads can contribute, and no stabilisation acts in free fall.
@@ -401,6 +443,8 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
         const transfer=state==='rising'?partner():null
         if(transfer&&frame.tilt<.35)torque.multiplyScalar(.15)
         torque.multiplyScalar(world.timestep*r.control*(transfer ? .5 : 1))
+        if(feedback)response.relinquish(torque,frame.balance)
+        if(preventive)stanceNm=torque.length()/world.timestep
         if(transfer)transfer.applyTorqueImpulse(torque,true)
         parts[0].body.applyTorqueImpulse(torque,true)
       }
@@ -464,7 +508,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       return true
     }
     function tryStep(delta) {
-      if(step||phase>0||Math.abs(delta.dot(V().set(0,0,1).applyQuaternion(basis)))<.035*scale)return
+      if((pilot&&pull)||step||phase>0||Math.abs(delta.dot(V().set(0,0,1).applyQuaternion(basis)))<.035*scale)return
       for(const pad of r.supports) {
         const [hip,knee,tip]=pad.bones.map(id=>byBone.get(id))
         const goal=position(tip.body).add(delta.clone().clampLength(0,.2*scale))
@@ -482,7 +526,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       const detail=distance<=r.lod.near || state!=='controlled'
       let motion=0, mass=0, spin=0, gap=0, penetration=0, selfPairs=0
       let deepest=null
-      const reactions=[]
+      const reactions=[],patches=preventive?[]:null
       for(const p of parts) {
         const {body,bone,collider}=p, q=tmpOrientation.copy(body.rotation()), at=position(body)
         const start=p.local.clone().applyQuaternion(q).add(at)
@@ -522,6 +566,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
             normal.copy(m.normal()).multiplyScalar(flipped?1:-1)
             // Solver points are not indexed like geometric contacts.
             // Sum the external upward impulse once per manifold.
+            if(patches&&!own)loadedPatch(patches,p,m,flipped,normal,world.timestep)
             if(response&&!own&&normal.y>=.55){
               let ns=0
               for(let i=0;i<m.numContacts();i++)if(m.contactDist(i)<=.002)ns+=Math.max(0,m.contactImpulse(i))*normal.y
@@ -557,6 +602,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       const capture=center.clone().addScaledVector(velocity,Math.sqrt(Math.max(0,center.y-base.pressure.y)/9.81))
       const margin=supportBase(capture,feet).margin
       const tilt=up.angleTo(up.clone().applyQuaternion(inv).applyQuaternion(rotation(parts[0].body)))
+      const balance=patches&&readBalance(parts,patches,center,velocity,mass,Math.abs(world.gravity.y),height,r.control)
       const grounded=feet.length>0
       missed=grounded?0:missed+1
       if(state==='rising'){
@@ -586,6 +632,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       for(const s of r.sockets)sockets[s.id]=vec(s.point).applyMatrix4(rig.bones[s.bone].matrixWorld)
       frame={id,lod:detail?'near':distance>=r.lod.far?'far':'reduced',state,center,velocity,mass,spin,tilt,contacts,joints,volumes,sockets,base,margin,gap,penetration,selfPairs,
         ...(response?{control:response.status(),reactions,...(state==='controlled'?{headingDelta:twist(inv.clone().multiply(rotation(parts[0].body)),up)}:{})}:{}),
+        ...(balance?{balance:{...balance,stanceNm,pullN,abort}}:{}),
         ...(guard?{protection:response?.strength??strength,braced:contacts.some(c=>guard.contact.includes(c.id))}:{}),
         deepest,displacement:rig.bones[r.root].getWorldPosition(V()).sub(origin)}
     }
@@ -614,6 +661,12 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
         const s=states[i]
         restoreNativeRigidBody(p.body,{...s,translation:V().copy(s.translation).add(delta)})
         p.center.add(delta)
+      }
+      pull?.target.add(delta)
+      if(frame?.balance){
+        frame.balance.pressure?.add(delta)
+        frame.balance.capture?.add(delta)
+        for(const p of frame.balance.patches)p.point.add(delta)
       }
       floorY+=delta.y
       origin.add(delta)
@@ -680,7 +733,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
     const api={drive,finish,release,impact,intent,...(aquaticGate?{observeAquatic}:{}),get frame(){return frame}}
     try {
       for(const s of r.segments)build(s)
-      if(r.recovery?.contactTransfer)response=contactResponse(r,parts,basis,world.timestep,scale,Math.abs(world.gravity.y),surfaces)
+      if(r.recovery?.contactTransfer)response=contactResponse(r,parts,basis,world.timestep,scale,Math.abs(world.gravity.y),surfaces,pilot)
       if(r.recovery){
         const soles=parts.filter(p=>p.pad).map(p=>p.center.y-p.s.radius*scale)
         height=parts[0].center.y-Math.min(...soles)
@@ -690,7 +743,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       leases.add(api)
       rigs.add(rig)
       if(id!==undefined)identities.set(id,api)
-      return {id,impact,intent,recover,setDistance,rebase,sectors,get frame(){return frame},get aquaticReceipt(){return aquaticGate?.current??null},dispose:release,
+      return {id,impact,intent,...(preventive?{grip}:{}),recover,setDistance,rebase,sectors,get frame(){return frame},get aquaticReceipt(){return aquaticGate?.current??null},dispose:release,
         handoff,...(aquaticGate?{prepareHandoff,cancelHandoff}:{})}
     } catch(error){release();throw error}
   }

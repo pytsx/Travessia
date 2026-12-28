@@ -1,6 +1,7 @@
 // A short-horizon contact planner for a declared pair of alternating supports.
 // The KCC remains the sole root trajectory. No clip or timed list of treads.
 import { Vector3, Quaternion } from 'three'
+import { captureStep } from './capture.js'
 import { clamp } from '../physics.js'
 const V=()=>new Vector3(), Q=()=>new Quaternion()
 const up=V().set(0,1,0)
@@ -44,6 +45,18 @@ export function strideContacts(pads,surfaces){
       return {point:V().copy(h.point),normal:n,handle:h.handle}
     }
     return null
+  }
+  function catchBalance(input){
+    if(flight||!feet||transfer>0)return
+    const offer=captureStep({feet,land,...input})
+    if(offer?.strategy==='step'){
+      turn=offer.i
+      const f=feet[turn]
+      const {end,duration}=offer
+      end.dir=flat(V().set(0,0,1).applyQuaternion(input.rotation)).normalize()
+      flight={t:0,duration,end,release:f.roll??0,catching:true}
+    }
+    return offer
   }
   function plan(move,rotation,scale,dt){
     const origin=move.origin
@@ -93,6 +106,20 @@ export function strideContacts(pads,surfaces){
     if(closing&&!flight&&speed<.12&&(!move.coordinated||Math.abs(move.turnRate??0)<.18)){
       const error=a=>flat(origin.clone().addScaledVector(right,a.side).addScaledVector(heading,a.offset).sub(a.patch.point)).length()
       if(error(f)<f.p.radius*scale*1.7&&twist(f)<.32&&(error(feet[1-turn])>error(f)||twist(feet[1-turn])>.32)){
+        turn=1-turn
+        f=feet[turn]
+      }
+    }
+    if(move.preventive&&move.returning&&closing&&!flight&&transfer<=0){
+      // After a lateral handoff the nominal trail foot may have to
+      // cross the fixed shank to get home. Clear that lane first.
+      const space=a=>{
+        const fixed=feet.find(b=>b!==a)
+        const ankle=origin.clone().addScaledVector(right,a.side).addScaledVector(heading,a.offset)
+          .sub(a.p.local.clone().applyQuaternion(a.basis).multiplyScalar(scale))
+        return Math.sign(a.side)*ankle.sub(pos(fixed.p.c)).dot(right)-(a.p.shank+fixed.p.shank)*scale
+      }
+      if(space(f)<0&&space(feet[1-turn])>=0){
         turn=1-turn
         f=feet[turn]
       }
@@ -158,7 +185,7 @@ export function strideContacts(pads,surfaces){
     if(transfer>0)transfer=Math.max(0,transfer-dt)
     let swing=null,touched=false
     if(flight){
-      if(closing&&!flight.braking&&!pivoting){
+      if(!flight.catching&&closing&&!flight.braking&&!pivoting){
         flight.braking=true
         const stop=patch()
         if(stop){
@@ -169,7 +196,7 @@ export function strideContacts(pads,surfaces){
       const start=f.patch, {end,duration}=flight
       // Aim a released foot at the new arc after a reversal. Stop
       // tracking before heel strike and never drag a loaded ankle.
-      if(move.coordinated&&!closing&&!flight.braking&&flight.t<duration*.78){
+      if(!flight.catching&&move.coordinated&&!closing&&!flight.braking&&flight.t<duration*.78){
         const update=patch()
         if(update&&update.handle===end.handle){
           const gain=1-Math.exp(-dt*22)
@@ -315,5 +342,5 @@ export function strideContacts(pads,surfaces){
     }
     return targets
   }
-  return {plan,reset,get phase(){return phase}}
+  return {plan,reset,catchBalance,get phase(){return phase}}
 }

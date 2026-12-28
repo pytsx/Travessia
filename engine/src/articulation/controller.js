@@ -38,7 +38,7 @@ function poseBuffer(rig) {
   }
 }
 
-export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,skinClearance,explicitHandoff=false,fluidProfile,aquaticRecovery=false}) {
+export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,skinClearance,explicitHandoff=false,preventive=false,fluidProfile,aquaticRecovery=false}) {
   if((aquaticRecovery||fluidProfile!==undefined)&&(!aquaticRecovery||!explicitHandoff||!fluidProfile))
     throw RangeError('Aquatic controller requires explicit handoff and gated fluid profile')
   const config=structuredClone(recipe)
@@ -110,15 +110,22 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
     }
     return frame
   }
-  function impact(segment,impulse,point,velocity) {
+  function acquire(velocity,apply) {
     if(disposed || !physics || !sampled || (!lease && !frame?.contacts.some(p=>p.planted)))return false
-    if(lease)lease.impact(segment,impulse,point)
+    if(lease)apply(lease)
     else {
-      const next=physics.attachBody({rig,recipe:config,id,velocity,predictContacts:explicitHandoff,loadShapes,...(fluidProfile===undefined?{}:{fluidProfile,aquaticRecovery})})
-      try{next.impact(segment,impulse,point)}catch(e){next.dispose();throw e}
+      const next=physics.attachBody({rig,recipe:config,id,velocity,preventive,predictContacts:explicitHandoff,loadShapes,...(fluidProfile===undefined?{}:{fluidProfile,aquaticRecovery})})
+      try{apply(next)}catch(e){next.dispose();throw e}
       lease=next
     }
     return true
+  }
+  function impact(segment,impulse,point,velocity){
+    return acquire(velocity,l=>l.impact(segment,impulse,point))
+  }
+  function grip(input,velocity){
+    if(!input){lease?.grip(null);return}
+    return acquire(velocity,l=>l.grip(input))
   }
   // The host owns the authority transfer. Accept only a confirmed KCC
   // move and preserve the physical root in world space across the reparent.
@@ -149,7 +156,7 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
   function recover(allowed){
     return lease?.recover(allowed)??false
   }
-  return {id,sample,impact,recover,handoff,reset,
+  return {id,sample,catchBalance:support.catchBalance,grip,impact,recover,handoff,reset,
     sectors:bounds=>lease?.sectors(bounds)??[],
     rebase(delta){
       if(lease)lease.rebase(delta)

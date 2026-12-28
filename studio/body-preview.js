@@ -48,7 +48,7 @@ const support={x:0,y:.54,z:-.33}
 export const chair={id:'seat',x:0,z:-.42,bottom:0,top:.415,halfX:.34,halfZ:.17}
 export const plinths=[.33,1.28].map((z,i)=>({id:'stand-'+i,x:-.34,z,bottom:0,top:1.01,halfX:.115,halfZ:.135}))
 const grasp=p=>({x:p.x,y:p.y+.16,z:p.z})
-export function previewHost({recipe,walk,npc},{slopeDegrees}={}) {
+export function previewHost({recipe,walk,npc},{slopeDegrees,treadMaterials}={}) {
   const ground=npc&&npcGround(npc.terrain,slopeDegrees)
   const field=ground?.field??flat
   const clock=new TimedSequence({duration:recipe.duration,capacity:1})
@@ -63,7 +63,10 @@ export function previewHost({recipe,walk,npc},{slopeDegrees}={}) {
   const stands=item?plinths.map(s=>({...s,x:sign*Math.abs(s.x)})):[]
   const solids=ground?.solids??[...(hasSeat?[chair]:[]),...stands]
   character.sync(solids)
-  if(ground)for(const s of solids)physics.add({...s,shape:'box',height:s.top,y:0,restitution:0})
+  if(ground)for(const [i,s] of solids.entries()){
+    const material=treadMaterials?.[i]
+    physics.add({...s,shape:'box',height:s.top,y:0,friction:material?.friction,restitution:material?.restitution??0})
+  }
   if(item){
     for(const [i,s] of stands.entries()) physics.add({...s,id:i+2,shape:'box',height:s.top,y:0})
     physics.add({id:prop,shape:'box',dynamic:true,mass:1,height:.19,halfX:.085,halfZ:.075,
@@ -141,6 +144,10 @@ export function previewHost({recipe,walk,npc},{slopeDegrees}={}) {
     ticks++
   }
   return {
+    grip(point){
+      const i=solids.findIndex(s=>Math.abs(point.x-s.x)<=s.halfX&&Math.abs(point.z-s.z)<=s.halfZ)
+      return i<0?.65:treadMaterials?.[i]?.friction??.6
+    },
     body,solids,commits,resolve,physics,surfaces:character.surfaces,character,field,ground,
     floor(x,z){
       let y=field.height(x,z)

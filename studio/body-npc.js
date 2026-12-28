@@ -87,7 +87,8 @@ function commandsFor(doc,duration){
 
 export function compileNpc(doc){
   const {npc,version,steps,articulation}=doc
-  if(Object.keys(doc).some(k=>!['npc','version','steps','articulation','commands'].includes(k))||
+  if(Object.keys(doc).some(k=>!['npc','version','steps','articulation','commands','preventive'].includes(k))||
+    (Object.hasOwn(doc,'preventive')&&typeof doc.preventive!=='boolean')||
     !npc||npc.version!==1||Object.keys(npc).length!==7||!['man','woman'].includes(npc.model)||
     !Object.hasOwn(actions,npc.action)||!Object.hasOwn(terrains,npc.terrain)||!Object.hasOwn(directions,npc.direction)||
     ![npc.action,npc.terrain,npc.direction].every(k=>typeof k==='string')||
@@ -109,7 +110,7 @@ export function compileNpc(doc){
   const [x,z]=vectors[npc.direction]
   const event=at!=null&&npc.strength>0?{serial:1,segment:articulation.segments[0].id,
     impulse:{x:x*npc.strength,y:0,z:z*npc.strength}}:undefined
-  return {recipe,walk,npc,articulation,event,at,commands:commandsFor(doc,recipe.duration),duration:recipe.duration}
+  return {recipe,walk,npc,articulation,event,at,...(doc.preventive?{preventive:true}:{}),commands:commandsFor(doc,recipe.duration),duration:recipe.duration}
 }
 
 // All three consumers (renderer, character probes, rigid host) share this
@@ -216,7 +217,10 @@ export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceO
     }
     return index
   }
-  const model=createIntentBody({id:1,rig,recipe:profile,planSteps:true,walkingResponse:!!commands,loadGait:!!commands,
+  // Conservative dry grip for the reduced planner. Native contacts
+  // read the actual combined coefficient from Rapier.
+  const model=createIntentBody({id:1,rig,recipe:profile,planSteps:true,preventive:spec.preventive,grip:sim.grip,
+    walkingResponse:!!commands,loadGait:!!commands,
     freeHands:!!commands&&spec.recipe.steps.every(s=>s.action==='rest'),character:sim.character,physics:sim.physics,
     body:sim.body,place,contacts})
   const toes=articulation.supports.map(({bones})=>{

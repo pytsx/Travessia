@@ -80,6 +80,7 @@ export function animationEditor(type,dock,project,builtGame){
   const clock=presentationControls(ui.transport,{prefix:type+'-editor',render(state){frame=state;drawHead?.(state.progress);if(visible&&stage){if(state.cancelled){stage.reset();stage.sample(0);status('Cancelado')}else stage.sample(state.elapsed)}}})
   const input=body&&npcInput(screen.parentElement,clock,{
     ticks:()=>stage.ticks,active:()=>visible&&!!stage&&!compare&&!npc.base,
+    balance(on){edit(d=>{if(on)d.preventive=true;else delete d.preventive},0)},
     save(commands){
       // Commit through normal validation and history, without retiring
       // a live Rapier lease or seeking back through the take on key-up.

@@ -1,3 +1,4 @@
+import { bodyPull } from './body-pull.js'
 import { driveNpc, fitNpcProfile } from './body-npc.js'
 import * as T from '@travessia/engine/three'
 import { humanRig, fittedOutfit, humanFeatures, groundActionMotion, firstPersonArms } from '@travessia/engine/humans'
@@ -80,6 +81,7 @@ export function bindProfile(library,model,recipe){
 
 // One rig, one simulation. 1P draws the native arm range from the same pose.
 export function bodyStage(canvas,library) {
+  let releasePull
   const renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true})
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
@@ -90,6 +92,8 @@ export function bodyStage(canvas,library) {
   let physical,debug,npc,overlay=false,look,lookTime
   function clear(){
     if(!scene)return
+    releasePull?.()
+    releasePull=undefined
     physical?.dispose()
     debug?.dispose()
     physical=debug=npc=null
@@ -131,6 +135,7 @@ export function bodyStage(canvas,library) {
           started=true
         }})
       physical=npc.model
+      if(spec.preventive&&!baseOnly)releasePull=bodyPull(canvas,far,mesh,physical,spec)
       apply=npc.apply
       debug=bodyDebug()
       scene.add(debug.lines)
@@ -261,6 +266,8 @@ export function bodyStage(canvas,library) {
         articulation.control=frame.control
         articulation.drives=frame.joints.filter(j=>['upperarm_l','lowerarm_l','calf_l'].includes(j.id))
       }
+      if(frame.balance)articulation.balance=frame.balance
+      if(physical.state.correction)articulation.correction=physical.state.correction
       Object.assign(articulation,{pads:new Set(pads.map(c=>c.id)).size,margin:frame.margin??frame.base.margin,
         event:physical.state.event,heading:npc.heading,owner:physical.state.owner,impacts:physical.state.impacts,recovery:physical.state.recovery,
         acceptedNs:physical.state.acceptedNs,returns:physical.state.returns})

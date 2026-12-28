@@ -20,6 +20,7 @@ function run({name,terrain,ticks,commands,slopeDegrees}){
   const doc=npcDocument(profile,{terrain,action:'free'})
   doc.commands=commands
   const spec=compileNpc(doc)
+  if(process.argv.includes('--preventive'))spec.preventive=true
   const observer=createArticulatedContacts({rig,mesh})
   function overlap(contacts=observer.measure().contacts){
     return Math.max(0,...contacts.filter(c=>[c.a,c.b].every(id=>/^(thigh|calf)_/.test(id))).map(c=>mm(c.depth)))

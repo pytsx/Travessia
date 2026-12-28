@@ -49,7 +49,13 @@ export async function playNpc(data){
     input.show(result.articulation)
     document.getElementById('state').textContent=physicalSummary(result.articulation)
   }})
-  const input=npcInput(document.querySelector('footer'),controls,{ticks:()=>stage.ticks,active:()=>true})
+  const input=npcInput(document.querySelector('footer'),controls,{ticks:()=>stage.ticks,active:()=>true,
+    balance(on){
+      spec.preventive=on
+      input.bind(spec)
+      last=-1
+      controls.seek(0)
+    }})
   input.bind(spec)
   controls.load({duration:spec.duration})
   controls.play()

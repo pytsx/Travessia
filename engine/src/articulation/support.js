@@ -209,6 +209,10 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     const mode=!planted.length?'unsupported':base.margin<-.005?'unbalanced':'supported'
     return {center,volumes:detail?volumes:[],sockets,contacts:rows,base,mode,mass,shift:shift.clone()}
   }
+  function catchBalance(input){
+    if(!last||!r.protection)return
+    return stride?.catchBalance({...input,recipe:r,frame:last,rotation:actorRotation,scale:rig.root.getWorldScale(V()).y})
+  }
   function sample({loads={},grounded=true,locked=false,dt=1/60,distance=0,inspect=false,continuous=false,travel=null,yields}={}) {
     if (!Number.isFinite(dt)||dt<=0||dt>.25||!Number.isFinite(distance)||distance<0) throw RangeError('Invalid body sample')
     if (locked || !grounded) {reset();return last=null}
@@ -327,6 +331,21 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
       // The residual shoulder counter-rotation follows actual leg lead.
       rotate(trunk,forward,-drop)
       rotate(trunk,up,-twist-rotation*walk*.55)
+    }
+    if(travel?.correction){
+      // Counter-rotate the free upper body while the loaded chain
+      // takes the weight. The ankle and knee are still solved once below.
+      const {velocity,tau,arms}=travel.correction
+      const error=V().copy(velocity).setY(0).multiplyScalar(tau)
+      const height=Math.max(scale*.1,center.y-base.pressure.y)
+      const axis=V().crossVectors(up,error).normalize()
+      const lean=Math.atan2(error.length(),height)
+      const lever=Math.min(...pads.map(p=>p.radius))*scale
+      lateral.add(error.clampLength(0,lever))
+      if(lean>0){
+        rotate(trunk,axis,-lean*.5)
+        if(travel.freeHands)for(const arm of arms)rotate(arm,axis,lean)
+      }
     }
     const previous=shift.clone(),initial=fresh
     const k=fresh?1:1-Math.exp(-dt*(planned?8:15))
@@ -535,5 +554,5 @@ export function createBodySupport({rig,recipe,surfaces,contacts,skinClearance}) 
     if(distance>=r.lod.far)last.self=undefined
     return last
   }
-  return {sample,reset,get frame(){return last}}
+  return {sample,reset,catchBalance,get frame(){return last}}
 }

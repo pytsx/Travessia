@@ -22,7 +22,7 @@ const reasons={stride:'ajuste de passada',unsupported:'sem apoio',capacity:'sem 
 
 // The editor and the offline player use the same input adapter. Neither
 // advances time or changes a pose. Playback consumes recorded values only.
-export function npcInput(parent,clock,{ticks,save,active}){
+export function npcInput(parent,clock,{ticks,save,active,balance}){
   const box=document.createElement('div')
   box.className='npc-drive'
   box.hidden=true
@@ -43,6 +43,9 @@ export function npcInput(parent,clock,{ticks,save,active}){
   <button id="npc-surprise" title="Sortear força e ângulo agora e gravar os valores">Surpresa</button>
   <label>Força <input id="npc-force" type="range" min="1" max="180"><output></output></label>
   <label title="0° para a frente · positivo vira à esquerda">Ângulo <input id="npc-angle" type="range" min="-180" max="180"><output></output></label>
+  <label><input id="npc-balance" type="checkbox">Equilíbrio experimental</label>
+  <label id="npc-pull-label" title="Arraste o corpo durante a reprodução. O puxão é ao vivo e não fica gravado.">Puxar no corpo
+    <input id="npc-pull" type="range" min="20" max="300" step="10" value="160"><output>160 N</output></label>
   <small id="npc-take" role="status"></small>`
   parent.append(box)
   const get=id=>box.querySelector('#npc-'+id)
@@ -56,6 +59,15 @@ export function npcInput(parent,clock,{ticks,save,active}){
   }
   force.oninput=angle.oninput=speed.oninput=value
   speed.onchange=()=>{if(down.size)write(undefined,false)}
+  const check=get('balance'),pull=get('pull')
+  check.onchange=()=>{
+    if(!active()||!spec)return
+    balance?.(check.checked)
+  }
+  pull.oninput=()=>{
+    pull.nextElementSibling.value=pull.value+' N'
+    if(spec)spec.pullLimit=+pull.value
+  }
   let spec,message='',cursor=0
   const down=new Set()
   function paint(keys=down){
@@ -128,6 +140,10 @@ export function npcInput(parent,clock,{ticks,save,active}){
       message=''
       cursor=0
       if(box.hidden)return
+      check.checked=!!spec.preventive
+      check.parentElement.hidden=!balance
+      get('pull-label').style.display=check.checked?'':'none'
+      pull.oninput()
       const last=spec.commands.findLast(c=>c.force)
       speed.value=spec.commands.findLast(c=>c.speed!=null)?.speed??walkSpeed
       site.value=last?.site??'pelvis'
@@ -146,7 +162,11 @@ export function npcInput(parent,clock,{ticks,save,active}){
       }
       const push=spec.commands.findLast(c=>c.tick<t&&c.force)
       const info=push?' · '+impactSites[push.site??'pelvis']+' · '+push.force+' N·s / '+push.angle+'°'+(reasons[frame?.event]?' · '+reasons[frame.event]:''):''
-      take.textContent=message||('Passo '+t+' · '+spec.commands.length+' comandos'+info)
+      const live=frame?.balance
+      const response=live?' · '+(live.pullN?'puxão '+Math.round(live.pullN)+' N · ':'')+
+        'reação vertical normal '+Math.round(live.load)+' N':
+        frame?.correction?.strategy==='step'?' · '+(frame.correction.landed?'passo apoiado':'buscando apoio'):''
+      take.textContent=message||('Passo '+t+' · '+spec.commands.length+' comandos'+info+response)
     },
   }
 }

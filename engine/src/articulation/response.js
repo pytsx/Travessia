@@ -10,7 +10,7 @@ const hipPitch=(hip,knee,bend)=>-Math.atan2(knee.length*Math.sin(bend),hip.lengt
 
 // A policy on top of the same joint motors, active only for the opted-in
 // protective anatomy. Use anatomical responsibilities, not bone names.
-export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
+export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,pilot=false){
   const guard=r.protection
   const root=parts[0],chest=parts.find(p=>p.s.id===guard.counterpart)
   const weight=parts.reduce((w,p)=>w+p.s.mass,0)*gravity
@@ -76,6 +76,56 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       foot.home=-Math.atan2(normal.dot(forward),normal.y)-hip.home-knee.home
     }
   }
+  // A reachable balance correction uses the same budget and drives as
+  // protection. Compare the predicted load with the last normal reaction.
+  let sagittal=0,frontal=0,engaged=0,sharing=0
+  function feedback(f,height){
+    const b=f.balance
+    const onFeet=b.patches.some(p=>p.role==='sole'&&p.normal.y>0)
+    const gain=1-Math.exp(-dt/guard.latency)
+    const supported=b.pressure&&onFeet
+    const error=supported?b.capture.clone().sub(b.pressure).setY(0):V()
+    // Rotating about a contact adds angular momentum about the COM.
+    if(supported)error.addScaledVector(b.angular.clone().cross(V().set(0,1,0)),1/(weight*b.tau))
+    const pitch=Math.atan2(error.dot(forward),height)
+    const roll=Math.atan2(error.dot(side),height)
+    sagittal+=gain*(pitch-sagittal)
+    frontal+=gain*(roll-frontal)
+    const authority=supported?b.delivery:0
+    engaged+=gain*(authority-engaged)
+    for(const p of groups.sole){
+      let normal=0,request=0
+      for(const c of b.patches)if(c.id===p.s.id){
+        normal+=c.normalN*c.normal.y
+        request+=c.request?.y??0
+      }
+      const relief=clamp((normal-request)/weight,-1,1)
+      p.parent.relief=mix(p.parent.relief??0,relief,gain)
+    }
+    const bilateral=groups.sole.every(p=>p.loaded)
+    const share=state==='rising'?(bilateral&&b.reserve>0?smooth(stand)*authority*clamp(b.reserve/reach,0,1):0):authority
+    sharing=mix(sharing,share,gain)
+  }
+  function relinquish(torque,b){
+    if(!sharing||!b?.pressure||!torque.lengthSq())return
+    // Relinquish only moment projected along the command. Good vertical
+    // support by itself says little about resisting a lateral pull.
+    const moment=b.angular.clone().multiplyScalar(-1/b.tau).sub(b.residual)
+    const capacity=moment.dot(torque.clone().normalize())
+    const transferable=clamp(capacity*dt,0,torque.length())
+    if(transferable)torque.multiplyScalar(1-sharing*transferable/torque.length())
+  }
+  function correction(p,i){
+    switch(p.role){
+      case 'sole':return sagittal
+      case 'hip':return sagittal*.5
+      case 'knee':return (p.relief??0)*reach/heightRef
+      case 'trunk':return -sagittal
+      case 'shoulder':return i===0?sagittal*2:i===2?-frontal*2:0
+      default:return 0
+    }
+  }
+  const heightRef=Math.max(...groups.sole.map(p=>p.parent.length+p.parent.parent.length))
   let assistNm=0,state,age=0,loss=false,bend=0,recruit=0,shock=0,touch=-1,land=-1
   let direction=0,lateral=0,stage='balance',held=0,progress=0,face=1
   const support=new Set()
@@ -123,7 +173,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       }
     }
   }
-  function update(f,current,height){
+  function update(f,current,height,balancing){
     assistNm=0
     age+=dt
     state=current
@@ -139,6 +189,10 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       if(!p||c.signed>.002||(current==='rising'&&!p.normal))continue
       support.add(p.role)
       p.loaded=true
+    }
+    if(pilot){
+      if(current==='rising'||balancing)feedback(f,height)
+      else engaged=sharing=sagittal=frontal=0
     }
     if(current==='rising'){rise(f,height);return}
     if(!loss&&(f.margin<-.115*scale||f.tilt>.36||current==='falling'))loss=true
@@ -208,6 +262,24 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     // A roll can change the press axis, not the acquisition geometry.
     if(initialPose){
       split=staggered||face>0&&trailing&&low
+      if(pilot){
+        // A foot below a shelf needs to unroll before the centre
+        // reaches the lip. Infer pitch from the vertical separation
+        // and shank lever, per sole. A ray never confers load.
+        const high=surfaces.sample(root.body.translation(),height,reach)
+        for(const foot of groups.sole){
+          const patch=surfaces.sample(foot.body.translation(),height,reach)
+          const drop=high&&patch&&patch.handle!==high.handle?
+            V().copy(high.point).sub(patch.point).dot(high.normal):0
+          // A compressed shank pitched by alpha demands shear/normal
+          // of tan(alpha). Stay within both the authored shoe grip and
+          // the coefficient of any current contacts on that foot.
+          let grip=foot.s.friction
+          for(const patch of f.balance.patches)if(patch.id===foot.s.id)grip=Math.min(grip,patch.mu)
+          const lever=foot.parent.length
+          foot.shelf=drop>foot.radius&&drop<=lever*grip?Math.atan2(drop,lever):0
+        }
+      }
       orient(initialPose)
       initialPose=null
     }
@@ -337,6 +409,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     // limbs loaded, allow at most 45% of weight times root height.
     const torque=diff.multiplyScalar(weight*height*3).addScaledVector(ang,-weight*.35)
       .clampLength(0,Math.min(limit,weight*height*((stand>0||stage==='extend') ? .40:.45))).multiplyScalar(progress*dt*r.control*r.recovery.strength)
+    if(pilot)relinquish(torque,f.balance)
     assistNm=torque.length()/dt
     chest.body.applyTorqueImpulse(torque.clone().multiplyScalar(.45),true)
     root.body.applyTorqueImpulse(torque.multiplyScalar(.55),true)
@@ -376,6 +449,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       }
       if(p.role==='sole')goal=mix(goal,mix(p.s.joint.min,0,smooth((stageTime-1.1+0.6*edge)/.6)),weight)
     }
+    if(p.shelf&&face>0)goal+=p.shelf*fold*(1-stand)
     if(home&&p.role==='hip')goal+=home
     if(p.lower)goal-=seekAngle*smooth(p.lower)
     if(replant){
@@ -446,6 +520,10 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       }
       if(state==='resting')stiff=0
     }
+    if(pilot&&(!loss||state==='rising')){
+      const share=state==='rising'?sharing:engaged
+      aim+=share*correction(p,i)
+    }
     t.stiffness=Math.min(j.stiffness,stiff)
     t.damping=Math.min(j.damping,damp)
     const gain=r.control*(state==='rising'?r.recovery.strength:1)
@@ -453,6 +531,6 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     if(i===0){p.k=m.k;p.d=m.d}
     return effort
   }
-  return {impact,begin,update,drive,get committed(){return loss},get settled(){return land>=0&&age-land>.55},
-    get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,tuck,stand,loadToe,restarts,split,replant,recenter,edge,balance,load:[...support]})}
+  return {impact,begin,update,drive,relinquish,get committed(){return loss},get settled(){return land>=0&&age-land>.55},
+    get strength(){return recruit*(1-bend)},status:()=>({...(pilot?{sharing}:{}),stage,held,face,progress,assistNm,tuck,stand,loadToe,restarts,split,replant,recenter,edge,balance,load:[...support]})}
 }
