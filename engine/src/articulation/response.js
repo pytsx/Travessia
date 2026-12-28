@@ -6,6 +6,7 @@ const V=()=>new Vector3()
 const Q=()=>new Quaternion()
 const smooth=x=>(x=clamp(x,0,1),x*x*(3-2*x))
 const mix=(a,b,t)=>a+(b-a)*t
+const hipPitch=(hip,knee,bend)=>-Math.atan2(knee.length*Math.sin(bend),hip.length+knee.length*Math.cos(bend))
 
 // A policy on top of the same joint motors, active only for the opted-in
 // protective anatomy. Use anatomical responsibilities, not bone names.
@@ -48,14 +49,27 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
   // A stride is an acquisition pose, not a stance to restore. Keep
   // the native anchors and limits. Recompute a supported squat from
   // link lengths, the sampled knee bend and the actual sole normals.
-  const split=groups.sole.some(foot=>groups.sole.some(other=>Math.abs(foot.center.clone().sub(other.center).dot(forward))>reach))
-  if(split){
+  // At mid-stride both feet can trail the mass together, even with very
+  // little separation. Test the sagittal footprint at acquisition too.
+  const massCenter=V()
+  let total=0
+  for(const p of parts){
+    const mass=p.body.mass()
+    total+=mass
+    massCenter.addScaledVector(p.body.worldCom(),mass)
+  }
+  massCenter.divideScalar(total)
+  const offsets=groups.sole.map(p=>p.center.clone().sub(massCenter).dot(forward))
+  const staggered=Math.max(...offsets)-Math.min(...offsets)>reach
+  const trailing=groups.sole.every((p,i)=>offsets[i] < -(p.pad.halfLength??p.pad.radius)*scale)
+  let split=staggered
+  if(staggered||trailing){
     const bend=Math.max(...groups.knee.map(k=>k.rest))
     for(const foot of groups.sole){
       const knee=foot.parent,hip=knee.parent
       const thigh=hip.b.clone().sub(hip.a)
       const pitch=Math.atan2(-thigh.dot(forward),-thigh.y)
-      const vertical=-Math.atan2(knee.length*Math.sin(bend),hip.length+knee.length*Math.cos(bend))
+      const vertical=hipPitch(hip,knee,bend)
       const normal=V().fromArray(foot.pad.normal).transformDirection(foot.bone.matrixWorld)
       hip.home=vertical-pitch
       knee.home=bend-knee.rest
@@ -75,18 +89,24 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     lateral=v.dot(side)/Math.max(.01,v.length())
     loss=false
   }
-  let riseSide=side,riseForward=forward
-  let lost=0,restarts=0,pressStart=0,replant=0
+  let riseSide=side,riseForward=forward,initialPose
+  let lost=0,restarts=0,pressStart=0,replant=0,suspended=0,unroll=0
   function begin(prone,retry=false){
     if(!retry)restarts=0
     balance=recenter=edge=lost=0
-    loadToe=tuck=replant=0
+    loadToe=tuck=replant=suspended=unroll=0
+    for(const p of parts)p.reachAngle=0
+    for(const knee of groups.knee)knee.lower=0
     stage='brace'
     if(!retry)held=0
     pressStart=held
     progress=fold=stand=travel=recoil=0
     stageTime=0
     face=V().copy(forward).applyQuaternion(basis.clone().invert()).applyQuaternion(prone).y<0?1:-1
+    if(retry)orient(prone)
+    else initialPose=prone
+  }
+  function orient(prone){
     riseSide=side
     riseForward=forward
     // Supine recovery after an oblique fall. If the initial heading
@@ -150,7 +170,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
   let balance=0,recenter=0,edge=0,loadToe=0,tuck=0,travel=0,fold=0,recoil=0,stand=0,stageTime=0
   // The two ways of gathering the feet share the existing anatomical
   // release and recruitment rate. Neither changes the recovery budget.
-  const seekDelay=.28, foldTime=.78, tuckTime=.68, hipRelease=.38
+  const seekAngle=.55, seekDelay=.28, foldTime=.78, tuckTime=.68, hipRelease=.38
   function transition(next){stage=next;stageTime=0}
   function rise(f,height){
     held+=dt
@@ -161,12 +181,36 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     // Let the unloaded leg reach for a second patch before committing.
     for(const p of groups.sole){
       const seek=stage==='transfer'&&feet===1&&!p.loaded&&stageTime>seekDelay
-      p.parent.lower=clamp((p.parent.lower??0)+(seek?dt:-dt)*2.5,0,1)
+      p.parent.seekActive=seek
+      const knee=p.parent,hip=knee.parent
+      // Only follow through on a bilateral search. A brief load change
+      // on a normal step or during the original transfer is not a stall.
+      const settling=suspended>=tuckTime&&stage==='settle-up'&&stageTime>.5
+      const lower=settling&&feet===1&&!p.loaded
+      if(!settling||lower)knee.lower=clamp((knee.lower??0)+(seek||lower?dt:-dt)*2.5,0,1)
+      // Lengthen the free leg underneath the hip, preserving sole pitch.
+      // Hold the correction on contact instead of retracting on each hit.
+      if(lower){
+        const bend=knee.rest+(split?knee.home:0)
+        const open=clamp(seekAngle*smooth(knee.lower),0,Math.max(0,bend-knee.s.joint.min))
+        hip.reachAngle=hipPitch(hip,knee,bend-open)-hipPitch(hip,knee,bend)
+        knee.reachAngle=-open
+        p.reachAngle=open-hip.reachAngle
+      }
     }
     const active=parts.filter(p=>p.loaded&&['palm','elbow','knee','sole'].includes(p.role))
     const hands=support.has('palm')||support.has('elbow')
     const low=support.has('root')||support.has('hip')||support.has('knee')
     const upper=support.has('head')||support.has('trunk')
+    // Choose the stance once, from the measured supports at brace onset.
+    // A prone push off the pelvis or legs needs a new squat when both
+    // soles trailed the mass. A supine start gathers the heels instead.
+    // A roll can change the press axis, not the acquisition geometry.
+    if(initialPose){
+      split=staggered||face>0&&trailing&&low
+      orient(initialPose)
+      initialPose=null
+    }
     // If the body rolls back after losing the feet, remeasure the
     // posture instead of driving the old squat into a new support plane.
     lost=(upper||low&&(!feet||stand>.5&&f.tilt>1))&&['transfer','extend','settle-up'].includes(stage)?lost+dt:0
@@ -175,7 +219,6 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
         const current=f.joints.find(j=>j.id===p.s.id)
         if(p.axes)p.axes.forEach((m,i)=>{m.start=current.axes[i].angle})
         else p.start=current.angle-p.rest
-        p.lower=0
       }
       restarts++
       begin(Q().copy(root.body.rotation()),true)
@@ -209,6 +252,12 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     const overrun=stage==='transfer'&&trailAtLoad < -reach&&
       (recenter===1||(feet===1&&loadToe===1))
     if(face>0&&(stranded||overrun||replant>0))replant=Math.min(1,replant+dt/tuckTime)
+    // After a complete replant and one more tuck interval without
+    // either sole, flexion itself can hold the shanks off the ground.
+    // Ease both knees and roll the ankles toward the gathered angle.
+    // Relinquish the same seek as soon as the feet take load.
+    if(stranded&&replant===1)suspended+=dt
+    if(suspended>=tuckTime)unroll=clamp(unroll+(stage==='gather'?dt:-dt)/tuckTime,0,1)
     if(stage==='brace'&&held-pressStart>=(face<0 ? .32:.15)&&(hands||(!upper&&low)))transition('press')
     if(stage==='press'){
       travel=smooth(stageTime/.66)
@@ -294,7 +343,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
   }
   function goals(p,m,i){
     let goal=0,gain=1
-    const supine=face<0
+    const supine=face<0,home=split?(p.home??0):0
     switch(p.role){
       case 'head':goal=supine ? .42:-.32;break
       case 'trunk':goal=supine ? .48:mix(-.25,.12,fold);gain=2;break
@@ -327,15 +376,23 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       }
       if(p.role==='sole')goal=mix(goal,mix(p.s.joint.min,0,smooth((stageTime-1.1+0.6*edge)/.6)),weight)
     }
-    if(p.home&&p.role==='hip')goal+=p.home
-    if(p.lower)goal-=.55*smooth(p.lower)
+    if(home&&p.role==='hip')goal+=home
+    if(p.lower)goal-=seekAngle*smooth(p.lower)
     if(replant){
       const weight=smooth(replant)*(1-smooth(stand))
       if(p.role==='knee')goal=mix(goal,p.s.joint.max-p.rest,weight)
-      if(p.role==='hip')goal=mix(goal,gathered+hipRelease+(p.home??0),weight)
-      if(p.role==='sole')goal=mix(goal,p.home??0,weight)
+      if(p.role==='hip')goal=mix(goal,gathered+hipRelease+home,weight)
+      if(p.role==='sole'){
+        goal=mix(goal,home,weight)
+        if(unroll)goal=mix(goal,gathered,smooth(unroll))
+      }
     }
-    goal=mix(m.start,mix(goal,p.home??0,smooth(stand)),progress)
+    // Restore the portion erased by replant. The two searches
+    // share a single angular allowance even as support changes.
+    if(p.role==='knee'&&replant&&(p.seekActive||unroll))
+      goal-=seekAngle*Math.max(p.seekActive?smooth(p.lower):0,smooth(unroll))*smooth(replant)*(1-smooth(stand))
+    goal=mix(m.start,mix(goal,home,smooth(stand)),progress)
+    if(p.reachAngle)goal+=p.reachAngle
     return [goal,gain*(.08+.92*progress)]
   }
   function drive(p,m,i,angle,speed,value){
