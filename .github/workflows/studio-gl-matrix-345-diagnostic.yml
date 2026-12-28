@@ -1,0 +1,83 @@
+name: Diagnostic only - Studio GL version and backend 345
+on:
+  push:
+    branches:
+      - diagnostic/studio-gl-matrix-345
+permissions:
+  contents: read
+jobs:
+  strict-native-lifecycle:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        chrome: ['159.0.8154.112', '141.0.7390.37']
+        backend: [swiftshader, warp]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Verify exact original product and strict fixture
+        shell: pwsh
+        run: |
+          $base = '1686438b95e40106ac5a9afcb3fe55ea4c87a8db'
+          $baseTree = '2689f2545a8d25cb753a3196124071689bbe3b92'
+          if ((git rev-parse 'HEAD^') -ne $base -or (git rev-parse "$base^{tree}") -ne $baseTree) { throw 'Unexpected exact base' }
+          $allowed = @('.github/workflows/studio-gl-matrix-345-diagnostic.yml','tools/studio-gl-matrix-345-preload.mjs')
+          $changed = @(git diff --name-only $base HEAD)
+          if ($changed.Count -ne $allowed.Count -or @(Compare-Object $allowed $changed).Count -ne 0) { throw 'Unexpected source changes' }
+          if ((git rev-parse 'HEAD:studio/workspace/gl-lifecycle-browser.mjs') -ne (git rev-parse "${base}:studio/workspace/gl-lifecycle-browser.mjs")) { throw 'Original strict fixture changed' }
+          Write-Host "Runner: $env:ImageOS / $env:ImageVersion"
+          git rev-parse HEAD
+      - run: npm ci
+      - run: npm run build
+      - name: Download verified diagnostic-only browser
+        shell: pwsh
+        env:
+          EXPECTED_CHROME: ${{ matrix.chrome }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'browser-345'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $zip = Join-Path $dir 'browser.zip'
+          if ($env:EXPECTED_CHROME -eq '159.0.8154.112') {
+            $url = 'https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/win64/chrome-win64.zip'
+            $sha = '15213afbf51b58d415731ad42d53fac7e2151b534c4325c2b14c5899e9ca9f31'
+            $bytes = 218390088
+            $exe = Join-Path $dir 'chrome-win64/chrome.exe'
+          } elseif ($env:EXPECTED_CHROME -eq '141.0.7390.37') {
+            $url = 'https://playwright.download.prss.microsoft.com/dbazure/download/playwright/builds/chromium/1194/chromium-win64.zip'
+            $sha = 'bc65aed7bded748e267bd4d5d21f19459fa6e47464370a923fb6d87ebb22d7fb'
+            $bytes = 156153766
+            $exe = Join-Path $dir 'chrome-win/chrome.exe'
+          } else { throw 'Unknown diagnostic browser' }
+          curl.exe --fail --location --max-time 180 $url --output $zip
+          if ($LASTEXITCODE -ne 0) { throw 'Browser download failed' }
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $sha -or (Get-Item $zip).Length -ne $bytes) { throw 'Browser archive integrity mismatch' }
+          Write-Host "Archive SHA256 $actual bytes $bytes"
+          Expand-Archive $zip -DestinationPath $dir
+          if (!(Test-Path $exe)) { throw 'Pinned executable missing' }
+          "CHROME_BIN=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Get-FileHash $exe -Algorithm SHA256
+          Get-FileHash dist/studio.html -Algorithm SHA256
+      - name: Actual strict lifecycle with native renderer and AA/HDR capability preflight
+        shell: pwsh
+        env:
+          WEBGL_DIAGNOSTIC_CHROME: ${{ matrix.chrome }}
+          WEBGL_DIAGNOSTIC_BACKEND: ${{ matrix.backend }}
+          STUDIO_GL_PROOF_DIR: dist/gl-matrix-345
+        run: |
+          node --import ./tools/studio-gl-matrix-345-preload.mjs studio/workspace/gl-lifecycle-browser.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Strict original native lifecycle failed or capability preflight unavailable' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GL345-${{ matrix.chrome }}-${{ matrix.backend }}
+          path: dist/gl-matrix-345
+          retention-days: 1
+          if-no-files-found: warn
