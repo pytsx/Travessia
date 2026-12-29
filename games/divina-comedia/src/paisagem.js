@@ -14,6 +14,19 @@ import {campaignWaterBedOptics} from './water-presentation.js'
 // The native authored river presentation shares the loop mode; legacy
 // opt-out disables both. These strips never enter physical collision/bridge.
 export const continuationFor=game=>riverMode(game)!=='legacy'?riverContinuation(game.field,{version:1,length:60,columns:24,waterColumns:30,bend:[-22,22]}):null
+// Native terrain UVs are region-local x/z divided by this exact scale; river
+// continuations inherit that UV basis. A scene captures its own world region
+// descriptor, not the mutable player's current region during bridge rebases.
+const soilUvMeters=5
+export function regionalTerrainMoistureBinding(game,{extent,continuation}={}){
+  const region=game.materialRegion,source=region?.coordinator?.moisture
+  if(game.voxelMode||game.data.free||!game.climate.state.spatial||!region||typeof source?.sampleAt!=='function')return null
+  const x=Math.max(extent,continuation?.limit??0),z=extent
+  const {originX,originZ}=region
+  return {projection:{bounds:{minX:originX-x,maxX:originX+x,minZ:originZ-z,maxZ:originZ+z},
+    originX,originZ,uvMeters:soilUvMeters,baseline:.12},
+    source:()=>region.coordinator?.moisture}
+}
 export function* soilSteps(scene, a, game, lights, quality=1) {
   const { field: f, i } = game,
     n = resolution
@@ -25,12 +38,15 @@ export function* soilSteps(scene, a, game, lights, quality=1) {
       sample[1]=clamp((bank + 0.3) * 0.85, 0, 1)
       sample[2]=0.86 + 0.25 * trail + 0.1 * Math.cos(z * 0.41 + x * 0.38)
     }
-  const geo=yield* terrainSurfaceSteps({field:f,extent,resolution:n,obstacles:game.obstacles,maskAt:(x,z,normalY,sample)=>maskAt(x,z,normalY,sample)})
+  const geo=yield* terrainSurfaceSteps({field:f,extent,resolution:n,uvScale:soilUvMeters,obstacles:game.obstacles,maskAt:(x,z,normalY,sample)=>maskAt(x,z,normalY,sample)})
   const tile = a.tex.tiles[[6, 4, 4, 1, 4, 6, 3, 3][i]]
   const params=new URLSearchParams(globalThis.location?.search)
   const {generated,detail}=terrainPresentation(i,{procedural:params.get('proceduralTerrain'),
     photoDiagnostic:typeof __TEST__!=='undefined'&&__TEST__?params.get('terrainFinish'):null})
-  const procedural=generated?proceduralTerrainMaterial({...regionalTerrainProfile(i,game.seed>>>0),quality}):null
+  const continuation=continuationFor(game)
+  const binding=generated?regionalTerrainMoistureBinding(game,{extent,continuation}):null
+  const procedural=generated?proceduralTerrainMaterial({...regionalTerrainProfile(i,game.seed>>>0),quality,
+    ...(binding?{regionalWetness:binding.projection}: {})}):null
   if(procedural){
     try{ownSceneLease(scene,[procedural.material,...procedural.maps],procedural.release)}
     catch(error){procedural.release();throw error}
@@ -43,7 +59,7 @@ export function* soilSteps(scene, a, game, lights, quality=1) {
   surface.castShadow = false
   yield
   const cull = sectors(surface, n, n, 6, 6, false, 0, lights)
-  const continuation=continuationFor(game),extraCulls=[]
+  const extraCulls=[]
   if(continuation){
     const strips=riverContinuationLand(geo,continuation,(x,z,normalY,sample)=>maskAt(x,z,normalY,sample,Math.abs(z-continuation.river(x))-f.radius(x)))
     for(const strip of strips){
@@ -58,7 +74,9 @@ export function* soilSteps(scene, a, game, lights, quality=1) {
   yield
   const wet = procedural ? value=>procedural.setWetness(value) : wetFinish(...[surface.material].flat())
   return (...args) => {
-    wet(game.environment.wet)
+    // No scalar camera/local-player rain enters the enabled regional path.
+    // A missing/invalid port uses the old exact scalar material response.
+    if(!binding||!procedural.setRegionalMoisture(binding.source()))wet(game.environment.wet)
     cull(...args)
     for(const update of extraCulls)update(...args)
   }
