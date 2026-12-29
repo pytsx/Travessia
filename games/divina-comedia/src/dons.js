@@ -1,5 +1,6 @@
 import { AbilityBook } from '@travessia/engine'
 import { castCameraImpulse } from './cast-camera.js'
+import {vegetationAreaVisibility} from './vegetation-area-visibility.js'
 import { angle, turn, dist, ground } from './mundo.js'
 
 import { gameSpec } from '../game.js'
@@ -257,6 +258,20 @@ function castGiftEffect(g,id,heavy){
   if (id === 'ice') p.iceCD = spec.cooldown
   if (id === 'heal') p.healCD = spec.cooldown
   g.data.spells++
+  // Paid cast only. No ritual, earned/granted release, no rejected target,
+  // no preview/voxel/bridge or scene-owned fallback. One visit-owned packet.
+  const area=gifts[id]?.areaStimulus?.[heavy?'hold':'tap'],reaction=g.vegetationResponse
+  if(area&&!outcome.ritual&&g.i===0&&!g.data.free&&!g.voxelMode&&!g.connection&&g.forestVisit?.reaction===reaction&&g.forestVisit.matches(g)&&!reaction.state.disposed){
+    const {halfAngleRad,heightM,...authored}=area,aim=g.effectiveAim?.()??p,
+      positionM=[p.x,g.eye(p)-.3,p.z],direction=[Math.sin(aim.yaw),0,-Math.cos(aim.yaw)]
+    reaction.queueArea({...authored,version:1,sourceId:reaction.sourceId,eventId:'area:'+g.data.spells,tick:reaction.state.tick+1,positionM,direction,shape:'sphere'},
+      {halfAngleRad,heightM,visibility:()=>vegetationAreaVisibility(g,positionM,authored.radiusM)})
+  }
+  // Independent generic thermal area receiver, same accepted paid edge.
+  // It is not a wind packet, combat effect, ignition command or VFX.
+  const areaHeat=gifts[id]?.thermalStimulus?.[heavy?'hold':'tap']
+  if(!projectile&&!outcome.ritual&&areaHeat?.mode==='thermal-extraction')
+    g.materialState?.extractArea(g,areaHeat,g.data.spells)
   giftFeedback(g,id,heavy,presentation,projectile)
   // Paid cast only; the earned rank release has no camera impulse.
   if(projectile)cameraTravel={x:projectile.vx,y:projectile.vy,z:projectile.vz}

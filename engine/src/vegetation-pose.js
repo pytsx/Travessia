@@ -24,7 +24,7 @@ export function vegetationPoseSnapshot({tick,time,strength,origin=[0,0],field=nu
 }
 
 function validateFrame(snapshot,{amplitude,flutter=true,space='world',instanceMatrix=null,modelMatrix=null,batchingMatrix=null,limbAmplitude=0,limbResponseMax=0}){
- if(!snapshot||!Number.isFinite(amplitude)||amplitude<0||amplitude>2||!['batch','world'].includes(space)||typeof flutter!=='boolean'||!Number.isFinite(limbAmplitude)||limbAmplitude<0||limbAmplitude>.1||!Number.isFinite(limbResponseMax)||limbResponseMax<0||limbResponseMax>.2||[instanceMatrix,modelMatrix,batchingMatrix].some(m=>m&&(!finite(m,16)||m[3]!==0||m[7]!==0||m[11]!==0||m[15]!==1)))throw new TypeError('Invalid vegetation vertex pose')
+ if(!snapshot||!Number.isFinite(amplitude)||amplitude<0||amplitude>2||!['batch','world'].includes(space)||typeof flutter!=='boolean'||!Number.isFinite(limbAmplitude)||limbAmplitude<0||limbAmplitude>.1||!Number.isFinite(limbResponseMax)||limbResponseMax<0||limbResponseMax>.65||[instanceMatrix,modelMatrix,batchingMatrix].some(m=>m&&(!finite(m,16)||m[3]!==0||m[7]!==0||m[11]!==0||m[15]!==1)))throw new TypeError('Invalid vegetation vertex pose')
 }
 export function prepareVegetationPoseFrame(snapshot,options){
  validateFrame(snapshot,options)

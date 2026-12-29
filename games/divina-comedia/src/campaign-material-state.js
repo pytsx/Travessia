@@ -2,7 +2,7 @@
 // optional engine capability. No render observer advances the physical clock.
 import {createRegionalMaterialState,regionalClimateSource,regionalMaterialCell} from '@travessia/engine/regional-material-state'
 import {createThermalMaterialState,thermalMaterialProfile} from '@travessia/engine/thermal-material-state'
-import {contactStimulus} from '@travessia/engine/physical-stimuli'
+import {contactStimulus,physicalStimulus} from '@travessia/engine/physical-stimuli'
 
 const crateProfile=Object.freeze({version:1,heatCapacityJPerK:120,coolingHalfLifeSeconds:12,maxRiseK:80,rainCooling:4,windCooling:1})
 export function campaignMaterialState(data){
@@ -21,6 +21,9 @@ export function campaignMaterialState(data){
   if(thermal.tick>Math.round(fieldTime*60)||moisture.tick>thermal.tick)return null
  }catch{return null}
  let regions=[],source=null,sourceId=null,receipts=[],extra=[]
+ // The paid cast counter is already durable. Start after its saved value,
+ // so a consumed area edge cannot be replayed or retargeted after reopen.
+ let lastAreaSerial=Number.isSafeInteger(data.spells)&&data.spells>=0?data.spells:0
  function activate(list,corridor=[]){
   if(!list.length||list.some(r=>!r?.climate?.state.spatial))return false
   source=regionalClimateSource(list[0].climate,list.slice(1).map(r=>r.climate))
@@ -63,7 +66,36 @@ export function campaignMaterialState(data){
   receipts=[...receipts.slice(-31),receipt]
   return {receipt,region:r}
  }
- const api={activate,visit,step,impact,weather,moisture,thermal,get sourceId(){return sourceId},
+ // Current normal campaign has one authored thermal receiver per region.
+ // The pilot intentionally has no bridge/voxel or experimental visit authority;
+ // it neither scans staged regions nor grants new casts.
+ function extractArea(game,packet,castSerial){
+  // The caller is the existing paid cast path, not a VFX event. Consume
+  // that edge even if no receiver is admitted: it cannot later retarget.
+  if(game.data!==data||packet?.mode!=='thermal-extraction'||!Number.isSafeInteger(castSerial)||
+     castSerial<=lastAreaSerial||castSerial!==data.spells)return
+  lastAreaSerial=castSerial
+  const r=game.materialRegion
+  if(!r||!regions.includes(r)||game.connection?.active||game.voxelMode||game.dizimoBodyEnabled||
+     !r.crate?.strength||r.crate!==game.crate||!game.character?.toolOcclusion||!sourceId||thermal.tick<1||
+     thermal.tick!==Math.round(game.climate?.fieldTime*60))return
+  const from={x:game.p.x,y:game.eye(game.p),z:game.p.z},solid=game.motionSolid(r.crate)
+  const to={x:r.crate.x,y:(solid.bottom+solid.top)/2,z:r.crate.z}
+  const delta=[to.x-from.x,to.y-from.y,to.z-from.z],distance=Math.hypot(...delta)
+  if(!Number.isFinite(distance)||distance>packet.radiusM)return
+  game.syncMotion()
+  // Use the same native terrain/solid query as tools. Exclude the actual
+  // receiver, not other boxes or blockers. Centre admission is conservative.
+  if(distance>1e-8&&game.character.toolOcclusion(from,to,.01,r.crate))return
+  const stimulus=physicalStimulus({...packet,version:1,sourceId:'dante-thermal-area',eventId:'cast-extraction:'+castSerial,tick:thermal.tick,
+   positionM:[from.x+r.originX,from.y,from.z+r.originZ],direction:distance>1e-8?delta.map(v=>v/distance):[0,1,0],shape:'sphere'})
+  const receipt=thermal.receive(r.receiverId,stimulus)
+  receipts=[...receipts.slice(-31),receipt]
+  // Combustion is a distinct authored legacy state, not stored thermal J.
+  // No implicit extinguish/freeze/damage here.
+  return receipt
+ }
+ const api={activate,visit,step,impact,extractArea,weather,moisture,thermal,get sourceId(){return sourceId},
   get receipts(){return receipts.slice()},get regions(){return regions.slice()},
   checkpoint(){return {version:1,seed,moisture:moisture.checkpoint(),thermal:thermal.checkpoint()}}}
  return api

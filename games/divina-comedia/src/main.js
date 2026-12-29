@@ -1,3 +1,4 @@
+import {DEFAULT_CLOUD_PREFERENCE} from '@travessia/engine/spatial-sky'
 import {sweepSolidContact} from '@travessia/engine/character-controller'
 import { createHudBindings } from '@travessia/engine/hud-bindings'
 import {voxelPersistenceLabel,requestVoxelTerrainDownload} from './voxel-persistence-ui.js'
@@ -18,6 +19,8 @@ import { tactics } from './sombras.js'
 import { Game } from './jogo.js'
 import {voxelPreviewRequested,prepareVoxelGame} from './voxel-preview.js'
 import {createBrowserVoxelFarFactory} from '@travessia/engine/voxel-far-worker'
+import {createBrowserPbrWorkerFactory} from '@travessia/engine/pbr-worker'
+import pbrWorkerSource from 'pbr-worker-local'
 import voxelFarWorkerSource from 'voxel-far-worker-local'
 import {voxelMenuEntries,voxelTouchProfile,ordinaryVoxelEntry,ordinaryFarVoxelEntry,voxelVisitMode} from './voxel-suite.js'
 import {dizimoPreviewCases,dizimoPreviewData,dizimoOrdinaryData,dizimoVisitProfile,ordinaryDizimoEntry,prepareDizimoPreview} from './dizimo-preview.js'
@@ -78,7 +81,7 @@ const settings = validatedPreferences(
     motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
     ...opticalPreferences(storedSettings,gameSpec.visuals),
     quality: gameSpec.visuals.quality,
-    cloudDetail: 2,
+    cloudDetail: DEFAULT_CLOUD_PREFERENCE,
     voices: true,
     hints: true,
     postprocessing: postprocessingPreference(storedSettings,gameSpec.visuals),
@@ -600,6 +603,13 @@ function controls(back) {
 }
 function options(back) {
   modal('Opções', 'Imagem e som', back)
+  let cloudPending
+  const updateCloudPending=()=>{
+    if(!cloudPending)return
+    const pending=!!(game?.connection?.active&&view?.builtCloudDetail!==settings.cloudDetail)
+    cloudPending.hidden=!pending
+    cloudPending.textContent=pending?'Mudança salva. Será aplicada na primeira pausa fora da travessia.':''
+  }
   for (const [id, name, min, max, step] of [
     ['quality', 'Gráficos'],
     ['cloudDetail', 'Detalhe das nuvens'],
@@ -647,7 +657,11 @@ function options(back) {
       settings[id] = input.type === 'checkbox' ? input.checked : id==='focusMode'?input.value:Number(input.value)
       storeSettings()
       if (['motion','depthOfField','focusMode','motionBlur'].includes(id)) view?.display.setOpticalPreferences({depthOfField:settings.depthOfField,focusMode:settings.focusMode,motionBlur:settings.motionBlur,reducedMotion:!settings.motion||matchMedia('(prefers-reduced-motion: reduce)').matches})
-      if (['quality','cloudDetail'].includes(id) && view && game) {
+      if(id==='cloudDetail'&&view&&game){
+        if(view.applyCloudPreference())view.draw(0.016,film)
+        updateCloudPending()
+      }
+      if (id==='quality' && view && game) {
         view.resize()
         // The active bridge owns its streamed scenes. Apply render quality
         // to the display now; defer scene reconstruction to a safe visit.
@@ -657,6 +671,7 @@ function options(back) {
     }
     row.append(input)
     panel.append(row)
+    if(id==='cloudDetail'){cloudPending=paragraph('','muted');cloudPending.setAttribute('role','status');updateCloudPending()}
   }
   button('Controles', () => controls(() => options(back)))
   button('Voltar', back, true)
@@ -825,6 +840,9 @@ function pausePrepare() {
   if(game.p.swordAction){game.cancelStrike();game.p.swing=0}
 }
 function pausePresent() {
+  // A pending cloud request is applied exactly once at this real safe pause;
+  // no automatic world reconstruction or rendering work at bridge arrival.
+  if(view?.applyCloudPreference())view.draw(0.016,film)
   const actions=[['resume','Continuar',true],...(!film&&!voxelMode&&!dizimoPreviewMode?[
     ['gifts','Livro dos dons',false],['map','Carta da região',false]
   ]:[]),...(!voxelMode&&!dizimoVisit.visit?[['atlas','Atlas',false]]:[]),['controls','Controles',false],['settings','Opções',false],
@@ -1052,7 +1070,7 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null) {
   show('top', false)
   show('loading')
   try {
-    if (!view) view = new View(canvas, await images, settings)
+    if (!view) {view = new View(canvas, await images, settings);view.pbrWorkerFactory=createBrowserPbrWorkerFactory(pbrWorkerSource)}
     view.resize()
     game?.disposeForestVisit()
     game?.disposeMotion()

@@ -70,7 +70,7 @@ export function createVegetationWindClock({spatial=false,branches=null}={}){
   }})
 }
 export function defineVegetationWind({amplitude,flutter=true,space='world',attribute='bend',limbAmplitude=0,limbResponseMax=0}){
-  if(!Number.isFinite(limbResponseMax)||limbResponseMax<0||limbResponseMax>.2||!Number.isFinite(limbAmplitude)||limbAmplitude<0||limbAmplitude>.1||!Number.isFinite(amplitude)||amplitude<0||amplitude>2||typeof flutter!=='boolean'||!['world','batch'].includes(space)||
+  if(!Number.isFinite(limbResponseMax)||limbResponseMax<0||limbResponseMax>.65||!Number.isFinite(limbAmplitude)||limbAmplitude<0||limbAmplitude>.1||!Number.isFinite(amplitude)||amplitude<0||amplitude>2||typeof flutter!=='boolean'||!['world','batch'].includes(space)||
      typeof attribute!=='string'||!/^[_a-zA-Z][_a-zA-Z0-9]*$/.test(attribute)||/^(gl_|__|position$|normal$|uv[0-9]*$|color$|skinIndex$|skinWeight$|instanceMatrix$|instanceColor$)/.test(attribute))throw new TypeError('Invalid vegetation wind profile')
   return Object.freeze({amplitude,flutter,space,attribute,...(limbAmplitude?{limbAmplitude}:{}),...(limbResponseMax?{limbResponseMax}:{})})
 }

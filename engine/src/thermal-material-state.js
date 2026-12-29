@@ -127,19 +127,34 @@ export function createThermalMaterialState({receiverLimit=L.receivers,receiptLim
  // another raycast. One explicit packet can heat only one chosen receiver.
  // A host supplying multiple receivers must issue separately budgeted
  // packets with distinct event IDs. Rejected packets do not change state.
+ // An admitted extraction consumes its receipt even when the recipient is
+ // already cold: no delayed extraction after an unrelated later heat input.
  function receive(id,input){
   check(!busy&&validId(id),'receiver id')
   const s=physicalStimulus(input),key=s.sourceId+'/'+s.eventId
-  const r=receivers.get(id),before=r?.heatJ??0,inputJ=s.mode==='thermal'?s.heatJ:0
-  const deny=reason=>Object.freeze({status:'denied',reason,key,id,tick,inputJ,retainedJ:0,rejectedJ:inputJ,dissipatedJ:0,storedBeforeJ:before,storedAfterJ:before})
-  if(s.mode!=='thermal')return deny('not-thermal')
+  const extraction=s.mode==='thermal-extraction'
+  const r=receivers.get(id),before=r?.heatJ??0,inputJ=s.mode==='thermal'||extraction?s.heatJ:0
+  const deny=reason=>Object.freeze({status:'denied',reason,key,id,tick,inputJ,retainedJ:0,...(extraction?{extractedJ:0}:{}),rejectedJ:inputJ,dissipatedJ:0,storedBeforeJ:before,storedAfterJ:before})
+  if(s.mode!=='thermal'&&!extraction)return deny('not-thermal')
   if(s.durationTicks!==0)return deny('unsupported-duration')
   if(s.tick!==tick)return deny('wrong-tick')
   if(seen.has(key))return deny('duplicate')
   if(!r)return deny('unsupported')
   if(seen.size>=receiptLimit)return deny('quota')
   if(inputJ===0)return deny('empty')
-  const cooling=cooled(r,tick),room=Math.max(0,cap(r.profile)-cooling.heatJ)
+  const cooling=cooled(r,tick)
+  if(extraction){
+   // Heat extraction is a nonnegative requested sink, not negative heat
+   // input. Never infer an absolute ambient temperature or create cold debt.
+   const requested=Math.min(inputJ,cooling.heatJ),after=Math.max(0,cooling.heatJ-requested)
+   const extractedJ=after<cooling.heatJ?requested:0,rejectedJ=inputJ-extractedJ
+   const tolerance=8*Number.EPSILON*Math.max(1,before,inputJ,after)
+   check(extractedJ<=inputJ&&extractedJ<=cooling.heatJ&&Math.abs(before-after-cooling.dissipatedJ-extractedJ)<=tolerance&&
+     Math.abs(inputJ-extractedJ-rejectedJ)<=tolerance,'extraction energy balance')
+   receivers.set(id,state(id,r.profile,after,tick,r.coolingScale));seen.add(key)
+   return Object.freeze({status:'committed',...(extractedJ===0?{reason:cooling.heatJ===0?'cold':'precision'}:{}),key,id,tick,inputJ,retainedJ:0,extractedJ,rejectedJ,dissipatedJ:cooling.dissipatedJ,storedBeforeJ:before,storedAfterJ:after,temperatureRiseK:after/r.profile.heatCapacityJPerK})
+  }
+  const room=Math.max(0,cap(r.profile)-cooling.heatJ)
   const retainedJ=Math.min(inputJ,room),after=Math.min(cap(r.profile),cooling.heatJ+retainedJ)
   if(!(after>cooling.heatJ))return deny(room>0?'precision':'capacity')
   const rejectedJ=inputJ-retainedJ,tolerance=8*Number.EPSILON*Math.max(1,before,inputJ,after)

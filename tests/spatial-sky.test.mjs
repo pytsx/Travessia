@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from '@travessia/engine/three'
 import {meteorology,climate,spatialClimate} from '@travessia/engine'
-import {defineSpatialSky,resolveCloudDetail,sampleCloudComposition,sampleDirectionalWeather,projectCloudRay,blendSkyFields,createSpatialSkyMap} from '../engine/src/spatial-sky.js'
+import {defineSpatialSky,resolveCloudDetail,DEFAULT_CLOUD_PREFERENCE,setSceneCloudDetail,sampleCloudComposition,sampleDirectionalWeather,projectCloudRay,blendSkyFields,createSpatialSkyMap} from '../engine/src/spatial-sky.js'
 const profile={version:1,layers:[{height:34,speed:1},{height:64,speed:.55}],edgeCells:2}
 const near=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} != ${b}`)
 const channels=['rain','fog','storm','cloud']
@@ -160,7 +160,9 @@ test('ordered cumulus transmission stays continuous at a tangent and shares one 
 })
 
 test('cloud detail is an authored graphics preference independent of climate and supports legacy off',()=>{
+ assert.equal(DEFAULT_CLOUD_PREFERENCE,1)
  for(let quality=0;quality<=2;quality++){
+  assert.equal(resolveCloudDetail(quality),1)
   assert.equal(resolveCloudDetail(quality,0),0);assert.equal(resolveCloudDetail(quality,1),1)
   assert.equal(resolveCloudDetail(quality,2),quality+1);assert.equal(resolveCloudDetail(quality,3),3)
  }
@@ -200,4 +202,26 @@ test('all cloud tiers share composition/quality with water while explicit off co
    assert.equal(sky.uniforms.spatialSkyComposition.value,detail?1:0)
   }finally{sky.dispose();dispose(scene)}
  }
+})
+
+test('safe scene cloud tier changes shared sky and V2 water without reconstruction, recompiles only crossing OFF',async()=>{
+ const {atmosphereDome,waterSurface,dispose}=await import('@travessia/engine/graphics'),{waves}=await import('@travessia/engine')
+ const {campaignWaterBedOptics}=await import('../games/divina-comedia/src/water-presentation.js')
+ const scene=new T.Scene(),sky=atmosphereDome(scene,{clouds:new T.Data3DTexture(),pole:0x071321,horizon:0x426679,glow:0xa5dfff,cloudDark:0x061120,cloudLight:0x50879b,starDir:[-.35,.55,-1],spatialWeather:{...profile,cumulus:true,composition:true},cloudDetail:0})
+ try{
+  const geo=new T.PlaneGeometry(30,30).rotateX(-Math.PI/2);geo.setAttribute('depth',new T.BufferAttribute(new Float32Array(4).fill(1),1))
+  const water=waterSurface(scene,{geometry:geo,field:waves([[1,0,2,.25]]),sky:sky.uniforms,ripples:new T.Texture(),bedOptics:campaignWaterBedOptics(0)}),m=scene.children.find(o=>o.material?.userData.sky).material,w=water.mesh.material
+  const versions=()=>[m.version,w.version],start=versions(),children=scene.children.slice(),texture=sky.uniforms.spatialSkyField.value,material=w,geometry=water.mesh.geometry
+  let disposed=0;for(const owner of [m,w,geometry,texture])owner.addEventListener('dispose',()=>disposed++)
+  assert.equal(setSceneCloudDetail(scene,0),false);assert.deepEqual(versions(),start)
+  assert.equal(setSceneCloudDetail(scene,1),true);assert.deepEqual(versions(),start.map(x=>x+1))
+  for(const tier of [2,3,1]){assert.equal(setSceneCloudDetail(scene,tier),true);assert.deepEqual(versions(),start.map(x=>x+1));assert.equal(m.uniforms.spatialSkyCumulusDetail.value,tier);assert.equal(w.uniforms.spatialSkyCumulusDetail,m.uniforms.spatialSkyCumulusDetail)}
+  assert.equal(setSceneCloudDetail(scene,1),false)
+  assert.equal(setSceneCloudDetail(scene,0),true);assert.deepEqual(versions(),start.map(x=>x+2))
+  assert.equal(setSceneCloudDetail(scene,0),false);assert.deepEqual(versions(),start.map(x=>x+2))
+  assert.deepEqual(scene.children,children);assert.equal(water.mesh.geometry,geometry);assert.equal(water.mesh.material,material);assert.equal(sky.uniforms.spatialSkyField.value,texture);assert.equal(disposed,0)
+  assert.equal(w.defines.WATER_BED_OPTICS,1);assert.equal(w.defines.WATER_DEPTH_OPTICS,1);assert.equal(w.uniforms.bodyExtinction.value,2.15);assert.ok(w.transparent&&w.depthWrite&&w.depthTest)
+  for(const key of ['SPATIAL_SKY_CUMULUS','SPATIAL_SKY_CUMULUS_REFLECT','SPATIAL_SKY_COMPOSITION'])assert.equal(w.defines[key],undefined)
+  assert.throws(()=>setSceneCloudDetail(scene,4),RangeError)
+ }finally{sky.dispose();dispose(scene)}
 })

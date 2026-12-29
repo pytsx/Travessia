@@ -2,7 +2,7 @@ import * as T from 'three'
 import { random } from './physics.js'
 import { defineCloudProfile,defineStormAppearance,defineRainFogDensity } from './cloud-profile.js'
 import {registerAtmosphereUniforms} from './atmosphere-visibility.js'
-import {defineSpatialSky,createSpatialSkyMap} from './spatial-sky.js'
+import {defineSpatialSky,createSpatialSkyMap,DEFAULT_CLOUD_PREFERENCE} from './spatial-sky.js'
 import {spatialSkyGLSL} from './spatial-sky-glsl.js'
 import {ownSceneLease} from './meshes.js'
 // The river and sky sample the same continuous direction field. No longitude,
@@ -72,7 +72,7 @@ export function atmosphereDome(
     stormAppearance,
     rainFogDensity,
     spatialWeather,
-    cloudDetail=3,
+    cloudDetail=DEFAULT_CLOUD_PREFERENCE,
   },
 ) {
   const profile=cloudProfile===undefined?undefined:defineCloudProfile(cloudProfile)
@@ -142,6 +142,7 @@ export function atmosphereDome(
     }),
   )
   sky.material.userData.sky = true
+  if(spatialProfile?.cumulus)sky.material.userData.spatialSkyCloudCapability={composition:!!spatialProfile.composition}
   sky.material.userData.transitionMist = true
   sky.name = name
   sky.userData.excludeReflection = true

@@ -23,6 +23,7 @@
     "./terrain-textures": "./src/terrain-textures.js",
     "./procedural-terrain": "./src/terrain-procedural.js",
     "./pbr-surfaces": "./src/pbr-surfaces.js",
+    "./pbr-worker": "./src/pbr-worker-browser.js",
     "./voxel-world": "./src/voxel-world.js",
     "./voxel-far-worker": "./src/voxel-far-worker-browser.js",
     "./voxel-snapshot-persistence": "./src/voxel-snapshot-persistence.js",

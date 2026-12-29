@@ -2,11 +2,11 @@ import { atmosphereDome, sectors, registerAtmosphereHorizon } from '@travessia/e
 import { noise } from './relevo.js'
 import { divinaCloudProfile,shownDivinaCloudProfile,divinaStormAppearance,divinaRainFogDensity } from './cloud-profile.js'
 import * as T from '@travessia/engine/three'
-import {resolveCloudDetail} from '@travessia/engine/spatial-sky'
+import {resolveCloudDetail,DEFAULT_CLOUD_PREFERENCE} from '@travessia/engine/spatial-sky'
 import { random } from './mundo.js'
 
 const campaignCloudLayers=Object.freeze({version:1,layers:Object.freeze([Object.freeze({height:34,speed:1}),Object.freeze({height:64,speed:.55})]),edgeCells:2,cumulus:true,composition:true})
-export function skyDome(scene, tex, game, zenith, fog, quality=1, cloudPreference=2) {
+export function skyDome(scene, tex, game, zenith, fog, quality=1, cloudPreference=DEFAULT_CLOUD_PREFERENCE) {
   const id = game.region.sky
   const proof=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('cloudProfile'):null
   const pick = (colors) => colors[id]
