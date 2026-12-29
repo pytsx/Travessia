@@ -279,3 +279,18 @@ test('Rigid attachments batch per material and respect animated parents and disp
   assert(parts.every(p => p.layers.mask === 1))
   assert.equal(parts[1].visible, false)
 })
+
+test('Oblique plane rejects a parallel slender batch behind it and keeps a displaced tip',()=>{
+  const mesh = new T.InstancedMesh(new T.BoxGeometry(6,.1,.1),new T.MeshBasicMaterial(),1)
+  mesh.setMatrixAt(0,new T.Matrix4().makeRotationZ(-Math.PI/4))
+  mesh.position.set(-.1,-.1,0)
+  mesh.updateMatrixWorld()
+  const frustum = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().makeScale(.1,.1,.1))
+  frustum.planes[0].set(new T.Vector3(1,1,0).normalize(),0)
+  const restore = passFilter(mesh)(frustum)
+  assert.equal(mesh.count,0)
+  restore()
+  assert.equal(mesh.count,1)
+  passFilter(mesh,.15)(frustum)
+  assert.equal(mesh.count,1)
+})

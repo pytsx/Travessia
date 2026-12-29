@@ -108,8 +108,9 @@ function mountains(scene, game, fog, horizon, tint) {
     ridge.name = 'Cordilheira'
     scene.add(ridge)
     registerAtmosphereHorizon(scene,ridge)
-    const cull = sectors(ridge, n, rows, 16, rows, true)
+    const cull = sectors(ridge, n, rows, 4, rows, true, .4)
     ridge.userData.cull = cull
+    ridge.userData.mirrorSectors = cull.reflected
     ranges.push(ridge)
   }
   return ranges

@@ -103,12 +103,13 @@ void main(){
     weight+=w;
   }
   float target=clamp(exp2((-2.52-sum/weight)*.36),.86,1.47);
-  float old=texture2D(lastMeter,vec2(.5)).r;
+  vec4 meterHistory=texture2D(lastMeter,vec2(.5));
+  float old=meterHistory.r;
   float a=1.-exp(-dt*(target>old?1.12:2.4));
-  float previous=optics.x>0.?texture2D(lastMeter,vec2(.5)).g:0.;
+  float previous=optics.x>0.?meterHistory.g:0.;
   float gaze=optics.x>0.&&semanticFocus.x>0.?gazeFocus(semanticFocus.zw):-1.;
   float confidence=semanticConfidence(gaze);
-  vec2 oldConfidence=optics.x>0.?texture2D(lastMeter,vec2(.5)).ba:vec2(0.);
+  vec2 oldConfidence=optics.x>0.?meterHistory.ba:vec2(0.);
   float rate=confidence>0.?5.5:8.;
   vec2 weights=reset?vec2(confidence,confidence*semanticHostile):mix(oldConfidence,vec2(confidence,confidence*semanticHostile),1.-exp(-dt*rate));
   if(weights.x<.018)weights=vec2(0.);
@@ -303,10 +304,11 @@ function cameraCut(previous, scene, camera, overlay) {
 
 // Reserve the front 1/16th of depth for first-person objects. No extra colour
 // buffer or destructive depth clear. Restore all camera and GL state on errors.
-function drawView(renderer, scene, camera, dx, dy, overlay, overlayCam, gpu) {
+function drawView(renderer, scene, camera, dx, dy, overlay, overlayCam, gpu, inverse) {
   const context = renderer.getContext()
   const split = overlay ? 1 / 16 : 0
   function draw(root, eye) {
+    inverse.copy(eye.projectionMatrixInverse)
     const p = eye.projectionMatrix.elements
     const x = p[8],
       y = p[9]
@@ -318,7 +320,7 @@ function drawView(renderer, scene, camera, dx, dy, overlay, overlayCam, gpu) {
     } finally {
       p[8] = x
       p[9] = y
-      eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert()
+      eye.projectionMatrixInverse.copy(inverse)
     }
   }
   try {
@@ -357,6 +359,7 @@ export class PostProcess {
       'position',
       new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3),
     )
+    this.savedInverse = new T.Matrix4()
     this.u = {
       ...layerFogUniforms,
       frame: texture(),
@@ -489,7 +492,7 @@ export class PostProcess {
       drawWorld(scene, gl, cam, quality, () => {
         this.viewProjection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
         u.divide.value = withCutoutAOTarget(this.world, scene, () =>
-          drawView(gl, scene, cam, (2 * x) / w, (2 * y) / h, overlay, overlayCam,gpu))
+          drawView(gl, scene, cam, (2 * x) / w, (2 * y) / h, overlay, overlayCam,gpu,this.savedInverse))
       },gpu)
       u.zBuffer.value = this.world.depthTexture
       u.clip.value.set(cam.near, 1 - cam.near / cam.far)
@@ -536,7 +539,7 @@ export class PostProcess {
       this.reset()
       throw err
     } finally {
-      gl.setRenderTarget(output)
+      if (gl.getRenderTarget() !== output) gl.setRenderTarget(output)
       monitor.mark('pós-processamento')
     }
   }

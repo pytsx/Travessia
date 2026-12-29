@@ -109,9 +109,11 @@ function planarCapture(plane, clip) {
       monitor.mark('reflexos: preparação e limpeza')
       selectScenery(scene, camera, target, 'reflexos')
       frustum.setFromProjectionMatrix(matrix)
-      for (const o of scene.children)
-        if (o.visible && o.count && o.userData.mirrorCull)
-          restores.push(o.userData.mirrorCull(frustum))
+      for (const o of scene.children) {
+        if (!o.visible) continue
+        if (o.count && o.userData.mirrorCull) restores.push(o.userData.mirrorCull(frustum))
+        if (o.userData.mirrorSectors) restores.push(o.userData.mirrorSectors(frustum))
+      }
       gl.render(scene, camera)
       captured = true
       monitor.event('reflexo')

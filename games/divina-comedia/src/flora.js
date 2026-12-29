@@ -146,8 +146,8 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
         },
       })
     : null
-  // Repacking on every capture is experimental for large foliage batches.
-  const mirrorCull = new URLSearchParams(globalThis.location?.search).get('mirrorCull') === '1'
+  // Compact only during an issued oblique pass. Keep an explicit diagnostic bypass.
+  const mirrorCull = new URLSearchParams(globalThis.location?.search).get('mirrorCull') !== '0'
   const bendPlant = brushTransform(),reactionSample=new Float64Array(3),bendMatrix=new T.Matrix4()
   const batches = [],materials=new Map()
   const parts=Object.entries(sets).map(([kind,objects])=>({kind,objects,lods:variant?.[kind]}))
@@ -272,7 +272,11 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     if(detail)all.push(...detail.filter(Boolean))
     for (const m of all) {
       m.renderOrder = meshes[0].renderOrder
-      if (mirrorCull && (rock || (sectors&&!m.userData.excludeReflection))) m.userData.mirrorCull = passFilter(m)
+      if (mirrorCull && (rock || (sectors && !m.userData.excludeReflection))) {
+        const padding = rock ? 0 : vegetationWindPadding(inspectVegetationBend(m.geometry), winds[kind]) +
+          (reaction ? vegetationProfiles.tree.maxDeflectionM : 0)
+        m.userData.mirrorCull = passFilter(m, padding)
+      }
       streams.set(m, instanceStream(m))
     }
     batches.push({

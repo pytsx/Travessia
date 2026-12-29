@@ -193,3 +193,21 @@ test('opt-in phase scopes preserve the exact native HDR draw plan and separate h
   const stages=[];display.profile={begin(){},end(){},stages:{pass(name,draw){stages.push(name);return draw()}}}
   display.present(scene,hands,eye);assert.deepEqual(stages,['world','hands','hdrAO','hdrMeterBloom','hdrTemporal','hdrFinish']);assert.deepEqual(passes.map(([name])=>name),['obscurance','meter','highlight','blur','blur','temporal','finish']);assert.equal(views.length,2);assert.deepEqual(ranges,[[1/16,1],[0,1/16],[0,1]]);assert.equal(display.cam,cam)
 })
+
+test('HDR binds the final destination once and restores both exact projection inverses', () => {
+  const { display, gl, scene, cam, output } = fixture()
+  const hands = cam.clone()
+  const expected = [cam, hands].map(c => c.projectionMatrixInverse.clone())
+  let binds = 0
+  const set = gl.setRenderTarget
+  gl.setRenderTarget = t => {
+    if (t === output) binds++
+    set(t)
+  }
+  display.present(scene, new T.Scene(), hands)
+  assert.equal(binds, 1)
+  assert.equal(gl.getRenderTarget(), output)
+  for (const [i,c] of [cam, hands].entries()) assert(c.projectionMatrixInverse.equals(expected[i]))
+  assert.equal(display.post.passes.meter.fragmentShader.match(/texture2D\(lastMeter/g).length, 1)
+  display.post.dispose()
+})
