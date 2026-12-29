@@ -61,10 +61,29 @@ export function vegetationPartGeometry(kind,lod,shared){
     return geometry
   }
   const geometry=vegetationGeometry(lod,{bendHeight:part.bendHeight})
+  if(kind==='wood'&&lod[2]?.barkExposure){
+    const exposure=lod[2].barkExposure
+    if(exposure.length!==geometry.attributes.position.count||!exposure.every(x=>Number.isFinite(x)&&x>=0&&x<=1))throw TypeError('Invalid bark exposure')
+    geometry.setAttribute('barkExposure',new T.Float32BufferAttribute(exposure,1))
+  }
   if(kind==='wood'&&lod[2]?.seams){
     // The texture seam retains separate UVs but has one lighting normal.
     const n=geometry.getAttribute('normal'),a=new T.Vector3(),b=new T.Vector3(),seams=lod[2].seams
-    for(let i=0;i<seams.length;i+=2){
+    if(lod[2].graftUVSeams?.length){
+      const pairs=[...seams,...lod[2].graftUVSeams],groups=new Map(),parent=new Map()
+      function find(x){if(!parent.has(x))parent.set(x,x);const p=parent.get(x);if(p!==x)parent.set(x,find(p));return parent.get(x)}
+      for(let k=0;k<pairs.length;k+=2)parent.set(find(pairs[k]),find(pairs[k+1]))
+      for(const x of parent.keys()){const p=find(x);if(!groups.has(p))groups.set(p,[]);groups.get(p).push(x)}
+      // Weighted geometric normals avoid averaging an arbitrary number of
+      // UV-only vertex copies as if each represented equally sized faces.
+      const pos=geometry.attributes.position,index=geometry.index,weights=new Map(),u=new T.Vector3(),v=new T.Vector3(),q=new T.Vector3()
+      for(const id of parent.keys())weights.set(id,new T.Vector3())
+      for(let k=0;k<index.count;k+=3){const i=index.getX(k),j=index.getX(k+1),l=index.getX(k+2);if(!weights.has(i)&&!weights.has(j)&&!weights.has(l))continue
+        a.fromBufferAttribute(pos,i);u.fromBufferAttribute(pos,j).sub(a);v.fromBufferAttribute(pos,l).sub(a);q.crossVectors(u,v)
+        for(const id of [i,j,l])weights.get(id)?.add(q)
+      }
+      for(const ids of groups.values()){a.set(0,0,0);for(const id of ids)a.add(weights.get(id));if(a.lengthSq()<1e-18)for(const id of ids)a.add(b.fromBufferAttribute(n,id));a.normalize();for(const id of ids)n.setXYZ(id,a.x,a.y,a.z)}
+    }else for(let i=0;i<seams.length;i+=2){
       const one=seams[i],two=seams[i+1]
       a.fromBufferAttribute(n,one).add(b.fromBufferAttribute(n,two)).normalize()
       n.setXYZ(one,a.x,a.y,a.z);n.setXYZ(two,a.x,a.y,a.z)

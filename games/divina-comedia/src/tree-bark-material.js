@@ -5,6 +5,23 @@ import {surfacePool,surfaceBytes,surfaceRecipe} from '@travessia/engine/pbr-surf
 import {barkMorphologyProfile} from '@travessia/engine/bark-morphology'
 
 export const campaignBarkRecipe=materialCatalogue['forest-bark'].recipe
+const exposedWoodRecipe=surfaceRecipe({...campaignBarkRecipe,color:'#59412a',accent:'#bfa076',roughness:.77,relief:.70,normal:1.15,variation:.85,dirt:.09,wear:.08,detail:{...campaignBarkRecipe.detail,bark:0,contrast:1.27,macro:1.05,meso:1.17,micro:1.4,chips:.07,stains:.16,deposits:.03}})
+function applyBarkExposure(material,wood){
+ const prior=material.onBeforeCompile,key=material.customProgramCacheKey.call(material)
+ material.customProgramCacheKey=()=>key+'-weathered-bark-v2'
+ material.onBeforeCompile=function(shader,renderer){prior.call(this,shader,renderer)
+  shader.uniforms.exposedWoodMap={value:wood.map};shader.uniforms.exposedWoodNormal={value:wood.normalMap};shader.uniforms.exposedWoodRoughness={value:wood.roughnessMap}
+  if(!shader.vertexShader.includes('#include <begin_vertex>'))throw Error('Weathered wood vertex hook missing')
+  shader.vertexShader='attribute float barkExposure; varying float vBarkExposure;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvBarkExposure=barkExposure;')
+  const map=T.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )','mix(texture2D(map,vMapUv),texture2D(exposedWoodMap,woodUV(vMapUv)),woodWear(vMapUv))')
+  const rough=T.ShaderChunk.roughnessmap_fragment.replace('texture2D( roughnessMap, vRoughnessMapUv )','mix(texture2D(roughnessMap,vRoughnessMapUv),texture2D(exposedWoodRoughness,woodUV(vRoughnessMapUv)),woodWear(vRoughnessMapUv))')
+  const normal=T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0','mix(texture2D(normalMap,vNormalMapUv).xyz*2.0-1.0,woodNormal(vNormalMapUv),woodWear(vNormalMapUv))')
+  const prefix='varying float vBarkExposure;uniform sampler2D exposedWoodMap,exposedWoodNormal,exposedWoodRoughness;\nfloat woodWear(vec2 p){float m=smoothstep(.38,.75,vBarkExposure);float fibre=.55*sin(194.7787445*p.x+2.1*sin(p.y*8.7))+.30*sin(420.9734156*p.x-p.y*13.1)+.15*sin(81.681409*p.x+p.y*24.3);return smoothstep(.06,.94,clamp(m+.20*fibre*(4.*m*(1.-m)),0.,1.));}\nvec2 woodUV(vec2 p){return vec2(p.y*1.65,1.-p.x*2.);}\nvec3 woodNormal(vec2 p){vec3 n=texture2D(exposedWoodNormal,woodUV(p)).xyz*2.-1.;return normalize(vec3(-n.y*1.20,n.x*1.20,n.z));}\n'
+  if(map===T.ShaderChunk.map_fragment||rough===T.ShaderChunk.roughnessmap_fragment||normal===T.ShaderChunk.normal_fragment_maps)throw Error('Weathered wood shader chunk changed')
+  shader.fragmentShader=prefix+shader.fragmentShader.replace('#include <map_fragment>',map).replace('#include <roughnessmap_fragment>',rough).replace('#include <normal_fragment_maps>',normal)
+ }
+ material.needsUpdate=true
+}
 
 export function campaignBarkRecipeFor(input={}){
   const {seed,macro,meso,micro,density}=barkMorphologyProfile(input)
@@ -17,12 +34,18 @@ const scenes=new WeakMap()
 // One small pool per scene; at most two optical profiles (shared tree
 // variants). The generator supplies identical seed/density/warp parameters
 // to its plate geometry and this material. Never acquire per tree/LOD.
-export function campaignBarkMaterial(scene,clock,wind,input={}){
+export function campaignBarkMaterial(scene,clock,wind,input={},weathered=false){
   const quality=1,recipe=campaignBarkRecipeFor(input),key=JSON.stringify(recipe)
   let state=scenes.get(scene)
-  if(!state){state={clock,wind,pool:surfacePool({budgetBytes:2*surfaceBytes(quality)}),materials:new Map()};scenes.set(scene,state)}
-  if(state.clock!==clock||state.wind!==wind)throw TypeError('Bark material scene wind mismatch')
+  if(!state){state={clock,wind,weathered,pool:surfacePool({budgetBytes:(weathered?3:2)*surfaceBytes(quality)}),materials:new Map(),exposed:null};scenes.set(scene,state)}
+  if(state.clock!==clock||state.wind!==wind||state.weathered!==weathered)throw TypeError('Bark material scene wind mismatch')
   if(state.materials.has(key))return state.materials.get(key)
+  function maybeDispose(){if(!state.materials.size&&!state.exposed){state.pool.dispose();scenes.delete(scene)}}
+  if(weathered&&!state.exposed){
+    state.exposed=state.pool.acquire(exposedWoodRecipe,quality)
+    const raw=state.exposed.material
+    ownSceneLease(scene,[raw,raw.map,raw.normalMap,raw.roughnessMap],()=>{state.exposed.release();state.exposed=null;maybeDispose()})
+  }
   const lease=state.pool.acquire(recipe,quality),source=lease.material
   const material=source.clone()
   material.name='PBR / forest-bark'
@@ -32,10 +55,10 @@ export function campaignBarkMaterial(scene,clock,wind,input={}){
     material.dispose()
     lease.release()
     state.materials.delete(key)
-    if(!state.materials.size){state.pool.dispose();scenes.delete(scene)}
+    maybeDispose()
   }
   try{
-    applyVegetationWind(material,wind,clock)
+    applyVegetationWind(material,wind,clock);if(weathered)applyBarkExposure(material,state.exposed.material)
     ownSceneLease(scene,[material,source,source.map,source.normalMap,source.roughnessMap],release)
     state.materials.set(key,material)
     return material

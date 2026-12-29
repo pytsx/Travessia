@@ -44,3 +44,24 @@ test('two species profiles share their own maps and match the geometry recipe wi
   dispose(scene)
   for(const count of events.values())assert.equal(count,1)
 })
+
+test('weathered trees share one exposed wood factory material, retain shader under point-light split and dispose once',async()=>{
+ const {barkMorphology}=await import('@travessia/engine/bark-morphology')
+ const scene=new T.Scene(),clock=createVegetationWindClock({spatial:true}),wind=defineVegetationWind({amplitude:.09,flutter:false,space:'batch'})
+ const a=campaignBarkMaterial(scene,clock,wind,barkMorphology({density:1.15}).profile,true),b=campaignBarkMaterial(scene,clock,wind,barkMorphology({density:.85}).profile,true)
+ const shader=m=>{const s={vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader,uniforms:{}};m.onBeforeCompile(s);return s}
+ const x=shader(a),y=shader(b)
+ for(const key of ['exposedWoodMap','exposedWoodNormal','exposedWoodRoughness'])assert.equal(x.uniforms[key].value,y.uniforms[key].value)
+ assert.notEqual(a.map,b.map)
+ assert.match(x.vertexShader,/vBarkExposure=barkExposure/);assert.match(x.fragmentShader,/woodWear\(vMapUv\)/);assert.match(x.fragmentShader,/woodNormal\(vNormalMapUv\)/)
+ const g=new T.CylinderGeometry(.2,.25,2,8),mesh=new T.InstancedMesh(g,a,2),other=new T.InstancedMesh(g,b,3),{outside}=splitInstances(mesh,{overlaps:()=>false})
+ scene.add(mesh,other,outside);const z=shader(outside.material)
+ for(const key of ['exposedWoodMap','exposedWoodNormal','exposedWoodRoughness'])assert.equal(z.uniforms[key].value,x.uniforms[key].value)
+ assert.match(outside.material.customProgramCacheKey(),/weathered-bark-v2.*outside-point-lights$/)
+ assert.throws(()=>campaignBarkMaterial(scene,clock,wind,{density:1},false),/mismatch/)
+ assert.throws(()=>campaignBarkMaterial(scene,clock,wind,{density:1},true),/Orçamento/)
+ const maps=[a.map,a.normalMap,a.roughnessMap,b.map,b.normalMap,b.roughnessMap,...['exposedWoodMap','exposedWoodNormal','exposedWoodRoughness'].map(k=>x.uniforms[k].value)],events=new Map()
+ for(const obj of maps){events.set(obj,0);obj.addEventListener('dispose',()=>events.set(obj,events.get(obj)+1))}
+ dispose(scene);for(const count of events.values())assert.equal(count,1)
+ clock.field.texture.value.dispose()
+})
