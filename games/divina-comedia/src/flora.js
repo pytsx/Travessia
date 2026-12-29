@@ -12,7 +12,8 @@ import * as T from '@travessia/engine/three'
 import pack from '@travessia/engine/vegetation-pack'
 import {generateProceduralTree,proceduralTreeVariants,canopyLod,canopyMask} from '@travessia/engine/procedural-trees'
 import {decodeVegetationPack,vegetationPartGeometry,vegetationPartMaterial,vegetationParts,attachCanopyMaterial} from '@travessia/engine/vegetation-catalogue'
-import { random } from './mundo.js'
+import { random,chapterEdit } from './mundo.js'
+import {authorForestCover,campaignForestManifest} from './campaign-forest.js'
 import {campaignVegetationResponse,grassReactionId,reactionMatrix,vegetationTreeObstacles,reactionLocalHeight,bindReactionDescriptor} from './vegetation-response.js'
 import {vegetationProfiles} from '@travessia/engine/vegetation-reaction'
 import {campaignBarkMaterial} from './tree-bark-material.js'
@@ -37,6 +38,9 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const woodKey=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('proceduralWood'):null
   const barkOriginal=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('proceduralBarkMaterial')==='original'
   const woodStyle=woodKey==='legacy'||woodKey==='rounded'||woodKey==='plated'?woodKey:campaignWoodStyle
+  const manifest=!placement&&!resident&&i===0&&!game.data?.free&&!chapterEdit(i)&&mode==='campaign'&&canopy===campaignCanopy&&woodStyle===campaignWoodStyle&&Number.isInteger(game.seed)&&game.seed>=0&&game.seed<=0xffffffff
+    ?campaignForestManifest({field:f,seed:game.seed,chapter:i,scenery:game.scenery,obstacles:game.obstacles}):null
+  const authoredTrees=manifest&&new Map(manifest.trees.map(r=>[r.index,r]))
   const near=high?20:13,mid=high?43:32
   const leafRanges=new T.Vector3(near,mid,near*.71)
   const variant=Object.hasOwn(proceduralTreeVariants,mode)?generateProceduralTree(proceduralTreeVariants[mode]):null
@@ -45,7 +49,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const sets = { wood: [], leaf: [], stone: [], grass: [], bush: [] },
     descriptor=vegetationDescriptor()
   const patches = new Map(), treeSets=new Map(), reactiveTrees=[]
-  const reactive=!placement&&!resident&&[0,4,5].includes(i),nativeTree=reactive?vegetationTreeObstacles(game.obstacles):null
+  const reactive=!placement&&!resident&&[0,4,5].includes(i),nativeTree=reactive&&!manifest?vegetationTreeObstacles(game.obstacles):null
   const grassHeight=reactive?reactionLocalHeight(assets.grass.lods):0,bushHeight=reactive?reactionLocalHeight(assets.bush.lods):0,
     legacyHeight=reactive?reactionLocalHeight(variant?.wood??assets.wood.lods,variant?.leaf??assets.leaf.lods):0
   const modelHeights=new Map()
@@ -73,15 +77,15 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     }
     if (kind === 'tree' || kind === 'cypress') {
       if(mode==='campaign'){
-        const id=campaignTreeVariant(game.seed,{x,z}),model=campaignTreeModel(id,canopy,woodStyle)
+        const authored=authoredTrees?.get(sceneryIndex),id=authored?.variant??campaignTreeVariant(game.seed,{x,z}),model=campaignTreeModel(id,canopy,woodStyle)
         if(!treeSets.has(id))treeSets.set(id,{model,wood:[],leaf:[]})
         const batch=treeSets.get(id),[sx,sy,sz]=campaignTreeScale(model,{r,h})
         const wood=campaignTreeBounds(model,descriptor(x,y,z,sx,sy,sz,spin,h*.86))
-        if(reactive){if(!modelHeights.has(id))modelHeights.set(id,reactionLocalHeight(model.wood,model.leaf,model.sectors));bindReactionDescriptor(wood,'t:'+sceneryIndex,'tree',modelHeights.get(id));const obstacle=nativeTree(source);if(obstacle)reactiveTrees.push({source:obstacle,descriptor:wood})}
+        if(reactive){if(!modelHeights.has(id))modelHeights.set(id,reactionLocalHeight(model.wood,model.leaf,model.sectors));bindReactionDescriptor(wood,authored?.id??'t:'+sceneryIndex,'tree',modelHeights.get(id));const obstacle=authored?authored.obstacle:nativeTree(source);if(obstacle)reactiveTrees.push({source:obstacle,descriptor:wood})}
         batch.wood.push(wood)
         // Preserve the original RNG consumption, including bare trees and
         // every later shrub/grass placement in the native campaign.
-        if(i===5||rand()<.76)batch.leaf.push(wood)
+        if(authored?authored.leaf:i===5||rand()<.76)batch.leaf.push(wood)
       }else{
         const w = ((0.54 + r * 0.56) * h) / 4.5
         const wood=plant('wood', x, y - 0.28, z, w, h / 4.5, w, spin, h * 0.86)
@@ -102,37 +106,14 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       plant('stone', x, f.bed(x, z) - 0.13 * r, z, 10 * r, 4 * r, 7 * r, gravel() * 6.28, 1.42 * r)
     }
   }
-  if ([0, 4, 5].includes(i)) {
-    for (let k = 0; k < 24000; k++) {
-      const x = rand() * 114 - 57,
-        z = rand() * 114 - 57,
-        bank = f.bank(x, z)
-      if (
-        bank < 0.26 ||
-        Math.abs(x - f.path(z)) < 1.85 ||
-        (Math.abs(x) < 5 && Math.abs(z - f.crossing) < 10)
-      )
-        continue
-      const y = f.bed(x, z)
-      if (k < 580 && Math.abs(x) > 4 && Math.abs(z) < 54) {
-        const s = (0.49 + rand() * 0.76) * (i === 4 ? 0.72 : 1)
-        plant('bush', x, y - 0.14 * s, z, s, s, s, rand() * 6.28, s * 1.7)
-      } else if (Math.sin(x * 0.9 + z * 0.42) + Math.cos(z * 1.64) > -0.54 || bank < 2) {
-        const s = 4.4 + rand() * 4
-        plant('grass', x, y - 0.045, z, s, s, s, rand() * 6.28, 0.66)
-        if (bank < 2.4 || rand() < 0.29)
-          for (let j = 0; j < 3; j++) {
-            const u = x + rand() * 0.64 - 0.32,
-              v = z + rand() * 0.64 - 0.32
-            plant('grass', u, f.bed(u, v) - 0.04, v, s, s * 0.84, s, rand() * 6.28, 0.7)
-          }
-      }
-    }
-  }
+  if(manifest){
+    for(const b of manifest.bushes)plant('bush',...b.args)
+    for(const [key,data] of manifest.patches)patches.set(key,data)
+  }else authorForestCover(f,i,rand,plant)
   // Enclose the same spheres used by the fine test, including streamed
   // grass. A rejected cell can skip every distance, LOD and light test.
   const radius=high?4:3
-  for(const [key,items] of patches)patches.set(key,new Float32Array(items))
+  for(const [key,items] of patches)if(!(items instanceof Float32Array))patches.set(key,new Float32Array(items))
   const reaction=reactive?campaignVegetationResponse(patches,sets.bush,reactiveTrees,'dante-veg-'+i+'-'+game.seed):null
   if(reaction){game.vegetationResponse=reaction;ownSceneLease(scene,[reaction.state],()=>{if(game.vegetationResponse===reaction)game.vegetationResponse=null;reaction.state.dispose()})}
   const capacity=packedVegetationCapacity(patches,radius,7)
