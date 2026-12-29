@@ -231,7 +231,13 @@ function castGiftEffect(g,id,heavy){
   p.rankReleaseVisual=null
   const {spec,token} = action
   let {useful,projectile,ward,cameraTravel}=outcome
-  if(projectile){projectile.practiceToken=token;projectile.sublevel=sublevel}
+  if(projectile){
+    projectile.practiceToken=token;projectile.sublevel=sublevel
+    // Accepted paid cast, not a VFX or an extra terrain action. The host
+    // only consumes this payload where it exposes an editable capability.
+    const stimulus=gifts[id]?.physicalStimulus?.[heavy?'hold':'tap']
+    if(stimulus&&g.voxelSelvaFar&&g.voxelPreview?.magicSource)projectile.physicalStimulus=Object.freeze({...stimulus,sourceId:g.voxelPreview.magicSource})
+  }
   if(ward){p.wardPractice=token;p.wardBonus=false}
   useful = finishGiftEffect(g,id) || useful
   p.mana = Math.max(0, p.mana - spec.cost)

@@ -54,8 +54,9 @@ export function physicalStimulus(input) {
 
 // Use only the committed projectile envelope or an equivalent authoritative
 // contact. Never raycast again or infer mass from an artist's scale.
-export function contactStimulus({ contactId, point }, emission) {
-  return physicalStimulus({ ...emission, eventId: contactId, positionM: [point.x, point.y, point.z] })
+export function contactStimulus({ contactId, point, contactPoint }, emission) {
+  const at=contactPoint??point
+  return physicalStimulus({ ...emission, eventId: contactId, positionM: [at.x, at.y, at.z] })
 }
 
 // One batch per fixed step. Reject ambiguous duplicate payloads before dispatch.

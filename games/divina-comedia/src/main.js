@@ -117,21 +117,21 @@ const look = lookInput(canvas, canPlay, (dx, dy) => {
 })
 function touchConfiguration(entry,voxel){
   return {enabled:voxel||dizimoVisit.visit?touchAvailable({search:'?mobile=1'}):touchAvailable(),
-    voxel,playground:voxel&&entry==='playground'}
+    voxel,playground:voxel&&entry==='playground',farSpells:voxel&&entry==='selva-natural-streamed-far'}
 }
-function mountTouch({enabled,voxel,playground}){
+function mountTouch({enabled,voxel,playground,farSpells}){
   return mountTouchController(canvas,{
     enabled,
     canPlay:()=>!!canPlay()&&performance.now()>skipUntil&&!document.querySelector('dialog[open]'),
     rotate:(dx,dy)=>game.view.look(game.p,dx*settings.sensitivity,dy*settings.sensitivity),
-    buttons:voxelTouchProfile({voxel,playground})
+    buttons:voxelTouchProfile({voxel,playground,farSpells})
   })
 }
 let touchConfig=touchConfiguration(materialPlaygroundMode&&!voxelSuiteMode?'playground':null,voxelMode)
 let touch=mountTouch(touchConfig),pad=mergeTouchController(physicalPad,touch)
 function rebindVoxelTouch(entry){
   const next=touchConfiguration(entry,voxelMode)
-  if(next.enabled===touchConfig.enabled&&next.voxel===touchConfig.voxel&&next.playground===touchConfig.playground)return
+  if(next.enabled===touchConfig.enabled&&next.voxel===touchConfig.voxel&&next.playground===touchConfig.playground&&next.farSpells===touchConfig.farSpells)return
   // No remount or pad block on unchanged desktop-only adapters.
   if(!next.enabled&&!touchConfig.enabled){touchConfig=next;return}
   // Same long-lived control session retains physical release latches.
@@ -1285,8 +1285,9 @@ function hud(dt, now) {
     return receipt
   }
   if(g.voxelSelva){
-    const props=g.voxelPreview?.selvaProps?.()??[]
-    show('spells',false);show('tip',false)
+    const props=g.voxelPreview?.selvaProps?.()??[],spell=g.voxelSelvaFar&&g.voxelPreview?.tool.spell
+    show('spells',!!spell);show('tip',false)
+    if(spell)for(let j=0;j<abilities.length;j++)$('spells').children[j].hidden=abilities[j][0]!==spell
     label($('selvaVoxelStatus'),g.voxelSelvaBlend?'Selva Escura · escavação natural · materiais integrados · 12 × 12 m':g.voxelSelvaFar?'Selva Escura · 24 × 24 m · cobertura distante':g.voxelSelvaNaturalStreamed?'Selva Escura · escavação natural · 24 × 24 m · LOD0':g.voxelSelvaNatural?'Selva Escura · escavação natural · 12 × 12 m · esfera 1 m':g.voxelSelvaFine?'Selva Escura · escavação refinada · 12 × 12 m · célula 0,5 m':'Selva Escura · terreno volumétrico · margem seca 24 × 24 m')
     const residency=g.voxelSelvaNaturalStreamed?g.voxelPreview?.residency():null,far=g.voxelSelvaFar?g.voxelPreview?.voxel.stats.farVisual:null
     const visualProps=far?.workerStatus==='ready'?g.voxelPreview?.selvaVisualProps?.().length??props.length:props.length
@@ -1294,8 +1295,17 @@ function hud(dt, now) {
     show('selvaVoxelSaveStatus',!!g.voxelSelvaBlend);if(g.voxelSelvaBlend)label($('selvaVoxelSaveStatus'),voxelPersistenceLabel(g.voxelPersistenceStatus))
     const stats=$('selvaVoxelHud').dataset
     Object.assign(stats,{x:g.p.x.toFixed(4),z:g.p.z.toFixed(4),feet:(g.p.y+(g.p.support||0)).toFixed(4),grounded:String(!!g.p.grounded),yaw:g.p.yaw.toFixed(4),pitch:g.p.pitch.toFixed(4),props:String(props.length),...(far?{visualProps:String(visualProps)}:{}),...(residency?{resident:String(residency.attached),world:String(residency.worldChunks),ready:String(residency.status==='ready'),toolReady:String(residency.toolReady),retired:String(residency.retires),loaded:String(residency.loads)}:{}),revision:String(g.voxelPreview?.voxel.revision??0),...(far?{farStatus:far.workerStatus,farCovered:String(far.coveredAbsent),farPending:String(far.pending),farInFlight:String(far.workerInFlight),farRequests:String(far.workerRequests),farBytes:String(far.geometryBytes),farTriangles:String(far.cacheTriangles),farVisible:String(far.visibleMeshes),farDuplicate:String(far.duplicateVisible),farStale:String(far.staleVisible),farDiscarded:String(far.workerStale),farSnapshots:String(far.snapshotSends)}:{})})
-    label($('handName'),(g.voxelPreview?.tool.label??'Ferramenta leve')+' · '+Math.round((g.voxelPreview?.tool.workBudget??30000)/1000)+' kJ')
-    show('toast',(notice-=dt)>0);show('help',!touch);label($('help'),'WASD mover · Mouse olhar · Clique escavar na trilha livre · E preencher · R trocar ferramenta');return receipt
+    if(g.voxelSelvaFar){
+      const magic=g.voxelPreview?.lastMagic
+      Object.assign(stats,{magicReceipt:JSON.stringify(magic??null),magicMana:String(p.mana),magicCharge:String(p.charge),magicCasts:String(g.data.spells),magicMode:spell??''})
+      if(touch){
+        const primary=document.querySelector('.travessia-touch button[data-pad="7"]')
+        const name=spell?'Brasa':'Escavar'
+        if(primary&&primary.textContent!==name){primary.textContent=name;primary.setAttribute('aria-label',name)}
+      }
+    }
+    label($('handName'),spell?'Brasa · Meteoro '+Math.ceil(g.book.current(spell).cost*1.6)+' MP':(g.voxelPreview?.tool.label??'Ferramenta leve')+' · '+Math.round((g.voxelPreview?.tool.workBudget??30000)/1000)+' kJ')
+    show('toast',(notice-=dt)>0);show('help',!touch);label($('help'),spell?'WASD mover · Mouse olhar · Clique Brasa · Direito segurar Meteoro · R ferramenta':'WASD mover · Mouse olhar · Clique escavar na trilha livre · E preencher · R trocar ferramenta'+(g.voxelSelvaFar?' · 2 Brasa':''));return receipt
   }
   if(g.voxelStreamed){
     const info=g.voxelPreview?.residency?.(),progress=info?info.ready+'/'+info.worldChunks+' regiões · '+info.attached+' residentes · limite '+info.maxResident:'Preparando'
@@ -1428,11 +1438,14 @@ addEventListener('keydown', (e) => {
   }
   if (!canPlay()) { session.resetGestures();session.blockKey(e,true);return }
   if (/^(Digit|Numpad)[1-9]$/.test(k)) {
-    if(voxelMode)return
+    if(voxelMode){
+      if(game.voxelSelvaFar&&!e.repeat&&k.at(-1)==='2'&&game.voxelPreview?.selectSpell())left=right=false
+      return
+    }
     if (!e.repeat) selectSlot(Number(k.at(-1)))
     return
   }
-  if(voxelMode&&k==='KeyR'){e.preventDefault();if(!e.repeat&&!game.materialPlayground)game.voxelPreview?.selectTool();return}
+  if(voxelMode&&k==='KeyR'){e.preventDefault();if(!e.repeat&&!game.materialPlayground&&game.voxelPreview?.selectTool())left=right=false;return}
   if (voxelMode && ['KeyU','KeyM','Tab','KeyV','KeyL'].includes(k)){e.preventDefault();return}
   if (k === 'KeyU') {
     if (!e.repeat) grimoire()
@@ -1619,7 +1632,7 @@ const application = {
         z: playPad.z + Number(session.down('forward')) - Number(session.down('back')),
         run: playPad.down(10) || session.down('run'),
         primary: !voxelMode && game.p.equipped === 'sword' && (playPad.down(7) || left),
-        secondary: !voxelMode&&(playPad.down(4) || right),
+        secondary: (!voxelMode||game.voxelSelvaFar&&game.voxelPreview?.tool.spell==='fire')&&(playPad.down(4) || right),
         look: playPad.look + Number(session.down('look-right')) - Number(session.down('look-left')),
         tilt: playPad.tilt + Number(session.down('look-up')) - Number(session.down('look-down')),
       }

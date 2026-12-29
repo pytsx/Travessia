@@ -79,3 +79,20 @@ test('authored disc volume retains order, strict edge and live eligibility/LOS',
   })){results.push(target);b.hp=0}
   assert.deepEqual(results,[a])
 })
+
+test('only winning native contact supplies immutable terrain witness; centre remains projectile position',()=>{
+  const r=projectileRuntime(config),s=shot(),pass=r.beginPass(),f=r.begin(s,'first',.2,pass)
+  const real={body:{kind:'terrain',id:'surface'},fraction:.4,x:0,y:1,z:.8,contactPoint:{x:0,y:.92,z:.8}}
+  const behind={body:{kind:'actor'},fraction:.6,x:0,y:1,z:1.2,contactPoint:{x:0,y:1,z:1.1}}
+  const q=r.sweep(f,{wall:{targets:[],query:()=>real},actor:{targets:[],query:()=>behind}})
+  r.commitPosition(f,q.point);r.advanceClock(f)
+  const contact=r.finish(f,'consume',{reason:'terrain',contact:true})
+  assert.deepEqual(contact.point,{x:0,y:1,z:.8});assert.deepEqual(contact.contactPoint,{x:0,y:.92,z:.8})
+  assert(Object.isFrozen(contact.contactPoint));assert.equal(s.y,1)
+  real.contactPoint.y=100;assert.equal(contact.contactPoint.y,.92)
+  const t=shot(),g=r.begin(t,'first',.2,r.beginPass())
+  const nearer={body:{id:'prop'},fraction:.1,x:0,y:1,z:.2}
+  const p=r.sweep(g,{wall:{targets:[],query:()=>nearer},actor:{targets:[],query:()=>behind}})
+  r.commitPosition(g,p.point);r.advanceClock(g)
+  assert.equal(r.finish(g,'consume',{reason:'wall',contact:true}).contactPoint,undefined)
+})
