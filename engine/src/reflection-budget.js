@@ -197,7 +197,12 @@ function createRegistry(scene, createPass) {
     const steady = !g.valid || (move < .01 && turn > .99999)
     const base = periods[quality] + (steady && u.rain.value > .5 ? 1 : 0)
     const travel = !g.valid ? 0 : Math.max(Math.sqrt(move)/.44, Math.sqrt(Math.max(0, 1-turn)/.002))
-    const factor = g.sharp ? 1 : 1 + (policy.reuse-1)*fade((travel-.45)/.55)
+    // A short walk near a river can move a reflected lamp several texels
+    // before the rotation threshold is reached. Use the same representative
+    // ray as the Fresnel estimate. Recover native cadence at five texels.
+    const focal = .5 * w * Math.abs(eye.projectionMatrix.elements[0])
+    const parallax = g.valid ? Math.sqrt(move) * focal / g.depth : 0
+    const factor = g.sharp || parallax >= 5 ? 1 : 1 + (policy.reuse-1)*fade((travel-.45)/.55)
     g.period = Math.round(base * factor)
     g.age = frame - g.last
     const elapsed = g.valid ? u.clock.value - g.time : 0
@@ -213,7 +218,7 @@ function createRegistry(scene, createPass) {
       fade((Math.sqrt(move)-.5)/1.5), fade((1-turn-.002)/.01), fade((weather-.08)/.24))
     g.due = urgent || g.age >= g.period
     g.reason = changed ? 'invalid' : weather > .065 ? 'light' : travel > 1 ? 'motion' :
-      elapsed > .14 ? 'time' : g.due ? 'age' : 'cached'
+      elapsed > .14 ? 'time' : g.due ? (parallax >= 5 ? 'parallax' : 'age') : 'cached'
     // Bounded salience + unbounded waiting prevents starvation.
     g.score = g.priority + g.area*.25 + (urgent ? .8 : 0) + Math.min(1, travel)*.25 +
       Math.min(1,g.age/g.period)*.2 + g.wait*.5
@@ -286,6 +291,7 @@ function createRegistry(scene, createPass) {
       g.leader = null
       g.area = 0
       g.sharp = false
+      g.depth = Infinity
     }
     let visible = 0, distant = 0
     for (const e of entries) {
@@ -331,6 +337,7 @@ function createRegistry(scene, createPass) {
         continue
       }
       if (u.ice.value || roughness < .22) g.sharp = true
+      g.depth = Math.min(g.depth, depth)
       g.visible++
       g.area = Math.min(1, g.area + s.coverage)
       if (!g.leader || importance > g.priority) {

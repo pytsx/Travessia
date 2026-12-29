@@ -284,3 +284,21 @@ test('explicit warm-up invalidation refreshes one shared image without breaking 
   assert.equal(a.u.mirrorMap.value,b.u.mirrorMap.value)
   assert.equal(draw(),0)
 })
+
+test('the same short stride restores native cadence near the bank but not for a distant reflection',()=>{
+  for(const height of [1,4]){
+    const {add,draw,eye}=garden()
+    eye.position.set(0,height,4)
+    eye.lookAt(0,height-2,-4)
+    const a=add({size:36})
+    assert.equal(draw(),1)
+    const vp=a.u.mirrorVP.value.clone()
+    eye.position.x+=.063
+    assert.equal(draw(),0)
+    assert.ok(a.u.mirrorVP.value.equals(vp))
+    eye.position.x+=.063
+    assert.equal(draw(),height===1?1:0)
+    assert.equal(a.stats.reason,height===1?'parallax':'cached')
+    assert.equal(a.u.mirrorActive.value,1)
+  }
+})
