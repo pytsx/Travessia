@@ -22,7 +22,6 @@
     "./terrain-textures": "./src/terrain-textures.js",
     "./procedural-terrain": "./src/terrain-procedural.js",
     "./pbr-surfaces": "./src/pbr-surfaces.js",
-    "./bark-morphology": "./src/bark-morphology.js",
     "./voxel-world": "./src/voxel-world.js",
     "./voxel-far-worker": "./src/voxel-far-worker-browser.js",
     "./voxel-snapshot-persistence": "./src/voxel-snapshot-persistence.js",
@@ -61,7 +60,10 @@
     "./procedural-trees": "./src/procedural-trees.js",
     "./vegetation-contact": "./src/vegetation-contact.js",
     "./vegetation-catalogue": "./src/vegetation-catalogue.js",
-    "./vegetation-pack": "./assets/vegetation.gz"
+    "./vegetation-pack": "./assets/vegetation.gz",
+    "./bark-morphology": "./src/bark-morphology.js",
+    "./elastic-response": "./src/elastic-response.js",
+    "./vegetation-reaction": "./src/vegetation-reaction.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.3",

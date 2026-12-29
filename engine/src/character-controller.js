@@ -121,7 +121,7 @@ export function characterWorld(field, {
     controller.setMinSlopeSlideAngle(Math.PI/4)
     const radius=Math.min(0.36,height*0.49)
     const probe=world.createCollider(R.ColliderDesc.capsule(height/2-radius,radius).setSensor(true))
-    return {controller,probe}
+    return {controller,probe,contactSeen:new Set()}
   }
   const movement=sweepContext(),adoption=sweepContext()
   const {probe}=movement
@@ -181,7 +181,7 @@ export function characterWorld(field, {
       dirty = false
     }
   }
-  function resolveMovement({controller,probe},body,dt,{dx=body.vx*dt,dz=body.vz*dt,jump=false,descent=0,ramp=false,onContact,onSupport,exceptId}={}){
+  function resolveMovement({controller,probe,contactSeen},body,dt,{dx=body.vx*dt,dz=body.vz*dt,jump=false,descent=0,ramp=false,onContact,onSupport,exceptId}={}){
     // A registered moving character may exclude only its own known collider.
     // Legacy callers omit the option and preserve the original native query.
     const except=exceptId===undefined?undefined:objects.get(exceptId)?.collider
@@ -211,7 +211,7 @@ export function characterWorld(field, {
     const m = controller.computedMovement()
     if(clear){m.x+=dx;m.z+=dz}
     if (onContact) {
-      const hit = new Set()
+      const hit = contactSeen;hit.clear()
       for (let i = 0; i < controller.numComputedCollisions(); i++) {
         const c = controller.computedCollision(i), id = contacts.get(c.collider?.handle)
         if (id == null || hit.has(id)) continue

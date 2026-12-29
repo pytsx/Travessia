@@ -131,20 +131,42 @@ test('daylight cache signatures distinguish generated variants while each materi
 })
 
 import {atmosphereDome} from '../engine/src/sky.js'
+import {atmosphereVisibilityProfile,withAtmosphereVisibility} from '../engine/src/atmosphere-visibility.js'
 test('streamed atmospheric veil uses the identical fog color and suppresses extra sky scattering at full opacity',()=>{
-  const scene=new T.Scene()
-  const sky=atmosphereDome(scene,{clouds:null,pole:0x112233,horizon:0x445566,glow:0xffffff,cloudDark:0x223344,cloudLight:0x667788,starDir:[0,1,0]})
-  const material=scene.children[0].material
-  assert.equal(sky.uniforms.transitionMist.value,0)
-  assert.match(material.fragmentShader,/mix\(heavens\(normalize\(ray\)\),transitionTint,transitionMist\)/)
-  const rig=daylight(scene,{quality:0,sky:sky.uniforms,color:0xffffff,fill:0x888888,ground:0x333333})
-  try{
-    rig.bindMaterial(material)
-    const shader={uniforms:{...sky.uniforms},vertexShader:material.vertexShader,fragmentShader:material.fragmentShader}
-    material.onBeforeCompile(shader,null)
-    assert.match(shader.fragmentShader,/\(1\.-transitionMist\)\*airlight\(solarRange\)/)
-    assert.equal(shader.uniforms.transitionTint,sky.uniforms.transitionTint)
-  }finally{rig.dispose();material.dispose();scene.children[0].geometry.dispose()}
+  for(const spatial of [false,true]){
+    const scene=new T.Scene()
+    scene.fog=new T.FogExp2(0x445566,.024)
+    const sky=atmosphereDome(scene,{clouds:null,pole:0x112233,horizon:0x445566,glow:0xffffff,cloudDark:0x223344,cloudLight:0x667788,starDir:[0,1,0],
+      ...(spatial?{spatialWeather:{version:1,layers:[{height:34,speed:1},{height:64,speed:.55}],edgeCells:2}}:{})})
+    const material=scene.children[0].material
+    assert.equal(sky.uniforms.transitionMist.value,0)
+    // The added world origin feeds the directional cloud projection only; the
+    // same outer mix must still replace all sky radiance at an opaque veil.
+    assert.match(material.fragmentShader,/mix\(heavens\(normalize\(ray\),cameraPosition\),transitionTint,transitionMist\)/)
+    assert.equal(material.defines?.SPATIAL_SKY,spatial?1:undefined)
+    const rig=daylight(scene,{quality:0,sky:sky.uniforms,color:0xffffff,fill:0x888888,ground:0x333333})
+    try{
+      rig.bindMaterial(material)
+      const shader={uniforms:{...sky.uniforms},vertexShader:material.vertexShader,fragmentShader:material.fragmentShader}
+      material.onBeforeCompile(shader,null)
+      assert.match(shader.fragmentShader,/\(1\.-transitionMist\)\*airlight\(solarRange\)/)
+      assert.equal(shader.uniforms.transitionTint,sky.uniforms.transitionTint)
+      assert.equal(shader.uniforms.transitionMist,sky.uniforms.transitionMist)
+      const profile=atmosphereVisibilityProfile({distance:12,color:0x123456,horizon:1})
+      const originalTint=sky.uniforms.transitionTint.value.clone(),originalFog=scene.fog.color.clone(),originalDensity=scene.fog.density
+      withAtmosphereVisibility(scene,profile,1,state=>{
+        assert.equal(state.horizon,1)
+        assert.equal(shader.uniforms.transitionMist.value,1)
+        assert.equal(1-shader.uniforms.transitionMist.value,0,'no extra sky scattering through opaque veil')
+        assert.deepEqual(shader.uniforms.transitionTint.value.toArray(),scene.fog.color.toArray())
+        assert.equal(scene.fog.color.getHex(),profile.color)
+      })
+      assert.equal(shader.uniforms.transitionMist.value,0,'veil restored after render scope')
+      assert.deepEqual(shader.uniforms.transitionTint.value.toArray(),originalTint.toArray())
+      assert.deepEqual(scene.fog.color.toArray(),originalFog.toArray())
+      assert.equal(scene.fog.density,originalDensity)
+    }finally{rig.dispose();sky.dispose()}
+  }
 })
 
 test('returning from a native-only cached material program restores daylight sampler wrappers before draw, without new shader key',()=>{

@@ -1,3 +1,4 @@
+import { advanceOverdampedAxis } from './elastic-response.js'
 // Presentation only: a world-space impulse accumulator with a fast attack and
 // slower, non-oscillatory recovery. Both roots are real and negative, so a
 // single impact never overshoots. Exact integration is independent of frame rate.
@@ -39,10 +40,7 @@ export function createCameraImpact({
     if (!Number.isFinite(dt) || dt <= 0) return sample()
     const a = Math.exp(-attackRate * dt), b = Math.exp(-recoveryRate * dt)
     for (let i = 0; i < 3; i++) {
-      const slow = (v[i] + attackRate * x[i]) / (attackRate - recoveryRate)
-      const fast = x[i] - slow
-      x[i] = slow * b + fast * a
-      v[i] = -recoveryRate * slow * b - attackRate * fast * a
+      advanceOverdampedAxis(x, v, i, attackRate, recoveryRate, a, b)
     }
     if (Math.hypot(...x) + Math.hypot(...v) / impulseVelocity < 1e-6) reset()
     return sample()

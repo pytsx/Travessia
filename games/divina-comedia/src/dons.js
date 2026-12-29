@@ -236,7 +236,8 @@ function castGiftEffect(g,id,heavy){
     // Accepted paid cast, not a VFX or an extra terrain action. The host
     // only consumes this payload where it exposes an editable capability.
     const stimulus=gifts[id]?.physicalStimulus?.[heavy?'hold':'tap']
-    if(stimulus&&g.voxelSelvaFar&&g.voxelPreview?.magicSource)projectile.physicalStimulus=Object.freeze({...stimulus,sourceId:g.voxelPreview.magicSource})
+    const stimulusSource=g.voxelSelvaFar?g.voxelPreview?.magicSource:!g.voxelMode?g.vegetationResponse?.sourceId:null
+    if(stimulus&&stimulusSource)projectile.physicalStimulus=Object.freeze({...stimulus,sourceId:stimulusSource})
   }
   if(ward){p.wardPractice=token;p.wardBonus=false}
   useful = finishGiftEffect(g,id) || useful
