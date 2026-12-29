@@ -7,8 +7,8 @@ const scenes = new WeakMap()
 
 // Static meshes may also cache depth. For a rigid assembly only the instance
 // matrices are constant: its parent can translate, scale and rotate every frame.
-export function staticScenery(scene, root) {
-  register(scene, root, true)
+export function staticScenery(scene, root, { immutableColors = false } = {}) {
+  register(scene, root, true, immutableColors)
 }
 export function rigidScenery(scene, root) {
   register(scene, root, false)
@@ -54,6 +54,11 @@ function selector(o) {
     }
   }
   o.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  // Per-instance RGB is another immutable source stream. Keep it aligned
+  // with the matrix after every change of camera, including a full restore.
+  const color = o.instanceColor
+  const rgb = color?.array.slice(0, o.count * 3)
+  if (color) color.setUsage(T.DynamicDrawUsage)
   const selected = Int32Array.from(leaves, (_, i) => i)
   const clip = new T.Matrix4()
   const previous = new T.Frustum(), transform = new T.Matrix4()
@@ -77,6 +82,7 @@ function selector(o) {
           if (hiz?.hidden(leaves[i], clip)) continue
           if (selected[n] !== i) {
             o.setMatrixAt(n, local.fromArray(all, i * 16))
+            if (rgb) color.setXYZ(n, rgb[i*3], rgb[i*3+1], rgb[i*3+2])
             selected[n] = i
             first = Math.min(first, n)
             last = n + 1
@@ -87,6 +93,7 @@ function selector(o) {
     }
     o.count = n
     uploadInstances(o.instanceMatrix, first, last)
+    if (color) uploadInstances(color, first, last)
     if (frustum && !hiz) {
       previous.copy(frustum)
       transform.copy(o.matrixWorld)
@@ -97,7 +104,7 @@ function selector(o) {
   }
 }
 
-function register(scene, root, fixed) {
+function register(scene, root, fixed, immutableColors) {
   let registry = scenes.get(scene)
   if (!registry) scenes.set(scene, (registry = new Map()))
   if (registry.has(root)) throw new Error('Static scenery already registered')
@@ -110,7 +117,8 @@ function register(scene, root, fixed) {
       !o.isInstancedMesh ||
       o.material.transparent ||
       o.count < 2 ||
-      o.instanceColor ||
+      (o.instanceColor && (!immutableColors || o.instanceColor.itemSize !== 3 || o.instanceColor.count < o.count ||
+          o.instanceColor.normalized || !o.instanceColor.isInstancedBufferAttribute || o.instanceColor.meshPerAttribute !== 1)) ||
       o.morphTexture
     )
       return
