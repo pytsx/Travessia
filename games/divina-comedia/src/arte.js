@@ -140,8 +140,8 @@ export class Art {
     o.quaternion.setFromUnitVectors(Y, d.normalize())
     return o
   }
-  glow(p, color, x, y, z, size, opacity = 0.7) {
-    return createVfxHalo(p,{texture:this.tex.light,color,position:{x,y,z},size,opacity})
+  glow(p, color, x, y, z, size, opacity = 0.7, depthEnvelope = 0) {
+    return createVfxHalo(p,{texture:this.tex.light,color,position:{x,y,z},size,opacity,depthEnvelope})
   }
   panel(p, points, c) {
     const geo = new T.BufferGeometry()
