@@ -1,3 +1,4 @@
+import {rockVegetationContact,rockVegetationContactOverhang} from '@travessia/engine/vegetation-contact'
 import { acceptedImpactEvent } from '@travessia/engine/camera-effects'
 import { gameSpec } from '../game.js'
 import {gameRiverLoop,resolveGameRiverLoop} from './river-loop.js'
@@ -10,7 +11,7 @@ import {attachCreature,creatureIntent,createCreaturePoison} from './creatures.js
 import { playerImpact, woundStrength, playerBlood, playerHitProfile, isDamageImpact, hitAim } from './player-impact.js'
 import { changeHealth, worldInputDirection, createCameraImpact } from '@travessia/engine'
 import { bindGuide, stepGuide } from './guide-behavior.js'
-import { characterController, prepareCharacters, sweepSolidContact } from '@travessia/engine/character-controller'
+import { characterController, prepareCharacters, sweepSolidContact, staticSolidContactCache } from '@travessia/engine/character-controller'
 import { projectileRuntime } from '@travessia/engine/projectiles'
 import { Guardian, guardians } from './guardioes.js'
 import { Duel } from './duelo.js'
@@ -114,11 +115,15 @@ export class Game {
     this.dizimoPilot?.dispose()
     this.voxelPreview?.dispose();this.voxelPreview=null
     this.character?.dispose()
+    this.projectileContactCache?.dispose();this.projectileContactCache=null;this.projectileContactObstacles=undefined
     this.character = this.motionSolids = undefined
   }
   motionSolid(o) {
     const bottom=this.voxelSelva?o.y:this.field.height(o.x,o.z)
     return {id:o,x:o.x,z:o.z,r:o.r,bottom,top:bottom+(o.stepHeight||o.h||1.2)}
+  }
+  projectileSolid(o) {
+    return o.kind==='rock'&&!this.voxelSelva ? rockVegetationContact(o)??this.motionSolid(o):this.motionSolid(o)
   }
   syncMotion() {
     if(this.materialPlayground&&this.voxelPreview?.syncMotion){this.voxelPreview.syncMotion();return}
@@ -978,6 +983,11 @@ export class Game {
   }
   projectiles(dt) {
     const runtime=this.projectileMotion,pass=runtime.beginPass()
+    if(this.shots.length&&(!this.projectileContactCache||this.projectileContactObstacles!==this.obstacles)){
+      this.projectileContactCache?.dispose();this.projectileContactCache=staticSolidContactCache()
+      this.projectileContactObstacles=this.obstacles
+      this.projectileRockMargin=this.obstacles.reduce((margin,o)=>o.kind==='rock'?Math.max(margin,rockVegetationContactOverhang(o.r)):margin,0)
+    }
     this.shots = this.shots.filter((b) => this.withDefeatResolution(()=>{
       if (b.life <= 0) return false
       const hostile=b.kind==='enemy',profile=hostile?'hostile':'friendly'
@@ -986,7 +996,7 @@ export class Game {
       const end=frame.end
       const range=gameSpec.projectiles[profile].sweeps[0].radius+Math.max(Math.abs(end.x-b.x),Math.abs(end.z-b.z))
       const {hits:{wall,actor},hit}=runtime.sweep(frame,{
-        wall:{targets:nearby(this.obstacles,b,range),query:(from,to,targets,radius)=>sweepSolidContact(from,to,targets,radius,o=>this.motionSolid(o))},
+        wall:{targets:nearby(this.obstacles,b,range+(this.projectileRockMargin||0)),query:(from,to,targets,radius)=>sweepSolidContact(from,to,targets,radius,o=>this.projectileSolid(o),this.projectileContactCache)},
         actor:{targets:hostile?[this.p]:this.mobs,slab:victim=>{
           if(victim.hp<=0)return null
           const eye=this.eye(victim)
