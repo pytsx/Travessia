@@ -7,6 +7,7 @@ import {surfacePool} from './pbr-surfaces.js'
 import {worldStream} from './stream.js'
 import {voxelHeightfieldSource,compileVoxelHeightfieldSource} from './voxel-heightfield-source.js'
 import {createPhysicalMaterialCatalogue,materialEditWork} from './physical-materials.js'
+import {planSdfImpact} from './voxel-impact.js'
 import {cellRecipe,cellField} from './voxel-cells.js'
 import {createVoxelMaterialTransition} from './pbr-material-transition.js'
 const CHUNK=8,MAX_CHUNKS=12,MAX_DELTAS=4096,MAX_REVISION=1000000
@@ -158,15 +159,22 @@ export function createVoxelField(input,stored=null){
       !vec(request.center,(n,i)=>Number.isSafeInteger(n))||!editable(...request.center)||
       !integer(request.radius,1,3)||!integer(request.material,0,recipe.materials.length-1)||
       mechanical&&!number(request.workBudget,0,1e13))throw RangeError('Invalid or stale voxel edit')
-    const next=new Map(delta),changed=new Set(),dirty=new Set(),[cx,cy,cz]=request.center,r=request.radius
+    const {next,changed,effort}=brush(delta,request)
+    if(recipe.brush&&effort.volumeM3===0)return finish(delta,new Set(),effort)
+    if(effort&&effort.requiredJ>request.workBudget)return Object.freeze({from:revision,target:revision,changed:0,keys:Object.freeze([]),
+      denied:true,effort,commit(){throw Error('Insufficient voxel edit work')}})
+    return finish(next,changed,effort)
+  }
+  function brush(values,request){
+    const next=new Map(values),changed=new Set(),mechanical=!!recipe.mechanics,[cx,cy,cz]=request.center,r=request.radius
     // The optional CSG field also evaluates one cube-diagonal of surrounding
     // samples. This provides the outside signed values for interpolating the
     // same physical sphere on every lattice edge, not a render-only smoothing.
-    const signed=!!recipe.brush,reach=signed?r+Math.sqrt(3):r,extent=Math.floor(reach)
-    for(let z=cz-extent;z<=cz+extent;z++)for(let y=cy-extent;y<=cy+extent;y++)for(let x=cx-extent;x<=cx+extent;x++){
+    const signed=!!recipe.brush,reach=signed?r+Math.sqrt(3):r,extent=Math.ceil(reach)
+    for(let z=Math.ceil(cz-extent);z<=cz+extent;z++)for(let y=Math.ceil(cy-extent);y<=cy+extent;y++)for(let x=Math.ceil(cx-extent);x<=cx+extent;x++){
       const distance2=(x-cx)**2+(y-cy)**2+(z-cz)**2
       if(distance2>reach*reach||!editable(x,y,z))continue
-      const id=index(x,y,z),old=sampleFrom(delta,x,y,z),b=base(x,y,z)
+      const id=index(x,y,z),old=sampleFrom(values,x,y,z),b=base(x,y,z)
       const sign=request.mode==='dig'?-1:1
       // Opt-in mechanics edits occupancy only. Existing material cannot be
       // repainted by filling a solid or digging air; no work-free conversion.
@@ -183,36 +191,63 @@ export function createVoxelField(input,stored=null){
       if(old[0]===density&&old[1]===mat)continue
       if(density===b[0]&&mat===b[1])next.delete(id);else next.set(id,Object.freeze([density,mat]))
       changed.add(id)
+    }
+    const effort=mechanical?measure(values,next,changed,request.mode,request.material):null
+    return {next,changed,effort}
+  }
+  function measure(start,end,changed,mode,material){
+    return editEffort({changed,coords,dims,recipe,mode,material,
+      before:(...p)=>sampleFrom(start,...p),after:(...p)=>sampleFrom(end,...p)})
+  }
+  function boundsFor(ids){
+    const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity]
+    for(const id of ids)coords(id).forEach((v,i)=>{lo[i]=Math.min(lo[i],v-1);hi[i]=Math.max(hi[i],v+1)})
+    return Object.freeze({min:freezeVec(position(...lo)),max:freezeVec(position(...hi))})
+  }
+  function finish(next,changed,effort,extra={},onCommit){
+    if(next.size>MAX_DELTAS)throw RangeError('Voxel delta budget')
+    const from=revision,dirty=new Set()
+    for(const id of changed){
+      const [x,y,z]=coords(id)
       for(let k=Math.floor((z-2)/CHUNK);k<=Math.floor((z+1)/CHUNK);k++)
         for(let j=Math.floor((y-2)/CHUNK);j<=Math.floor((y+1)/CHUNK);j++)
           for(let i=Math.floor((x-2)/CHUNK);i<=Math.floor((x+1)/CHUNK);i++){
             const key=i+','+j+','+k;if(keySet.has(key))dirty.add(key)
           }
     }
-    const effort=mechanical?editEffort({changed,coords,dims,recipe,mode:request.mode,material:request.material,
-      before:(...p)=>sampleFrom(delta,...p),after:(...p)=>sampleFrom(next,...p)}):null
-    const from=revision
-    // A field-only change with no actual signed solid volume is not a paid
-    // edit. Keep the exact old sparse state including material ownership.
-    if(signed&&effort.volumeM3===0){changed.clear();dirty.clear();next.clear();for(const [id,row] of delta)next.set(id,row)}
-    if(effort&&effort.requiredJ>request.workBudget)return Object.freeze({from,target:from,changed:0,keys:Object.freeze([]),
-      denied:true,effort,commit(){throw Error('Insufficient voxel edit work')}})
-    if(next.size>MAX_DELTAS)throw RangeError('Voxel delta budget')
     const dirtyKeys=Object.freeze(keys.filter(k=>dirty.has(k))),target=from+Number(changed.size>0)
     // Exact changed sample AABB plus one interpolating cell, conservative
     // native occupancy and streamed readiness, including signed halo.
-    let bounds
-    if(signed&&changed.size){
-      const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity]
-      for(const id of changed)coords(id).forEach((v,i)=>{lo[i]=Math.min(lo[i],v-1);hi[i]=Math.max(hi[i],v+1)})
-      bounds=Object.freeze({min:freezeVec(position(...lo)),max:freezeVec(position(...hi))})
-    }
+    const bounds=recipe.brush&&changed.size?boundsFor(changed):null
     let used=false
-    return Object.freeze({from,target,changed:changed.size,keys:dirtyKeys,...(bounds?{bounds}:{}),...(effort?{effort}:{}),
+    return Object.freeze({...extra,from,target,changed:changed.size,keys:dirtyKeys,...(bounds?{bounds}:{}),...(effort?{effort}:{}),
       mesh:key=>meshChunk(chunk(key),(...p)=>sampleFrom(next,...p),position,dims,recipe.materials.length),
-      commit(){if(used||revision!==from)throw Error('Stale voxel proposal');used=true;delta=next;revision=target;return snapshot()}})
+      commit(){if(used||revision!==from)throw Error('Stale voxel proposal');used=true;delta=next;revision=target;if(changed.size){previous=null;onCommit?.()}return snapshot()}})
+  }
+  let previous=null
+  const seen=new Set()
+  function denied(reason){return {denied:true,reason,from:revision,target:revision,keys:[],changed:0}}
+  function impact(request){
+    if(request.revision!==revision||revision===MAX_REVISION)return denied('stale')
+    const plan=planSdfImpact({request,recipe,dims,values:delta,brush,boundsFor,seen})
+    if(plan.denied)return plan
+    const {key,next,changed,effort,ledger,regions}=plan
+    const before=new Map([...changed].map(id=>[id,delta.get(id)]))
+    return finish(next,changed,effort,{ledger,regions},()=>{
+      seen.add(key)
+      if(regions.length===1)previous={key,before,ledger}
+    })
+  }
+  function restore({revision:expected,owner}){
+    if(expected!==revision||revision===MAX_REVISION||!previous||previous.key!==owner)return denied('stale-owner')
+    const next=new Map(delta),changed=new Set(previous.before.keys())
+    for(const [id,row] of previous.before)if(row)next.set(id,row);else next.delete(id)
+    const {material,removedM3,removedKg}=previous.ledger
+    const ledger=Object.freeze({version:1,owner,material,fromSinkM3:removedM3,fromSinkKg:removedKg,depositedM3:removedM3,depositedKg:removedKg})
+    return finish(next,changed,null,{ledger,regions:[{mode:'fill',bounds:boundsFor(changed)}]})
   }
   return Object.freeze({recipe,keys:Object.freeze(keys),dims:freezeVec(dims),sample,position,lattice,snapshot,prepare,
+    ...(recipe.brush?{impact,restore}:{}),
     get revision(){return revision},
     mesh:key=>meshChunk(chunk(key),(...p)=>sampleFrom(delta,...p),position,dims,recipe.materials.length)})
 }
@@ -387,10 +422,14 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
     const g=data.groups.length===1?data.groups[0]:null
     const profile=homogeneousTerrainMaterials&&g&&g.start===0&&g.count===data.indices.length
       ?field.recipe.mechanics.profiles[field.recipe.materials[g.materialIndex]]:undefined
-    try{if(row.id!==null&&(profile===undefined?physics.addTerrain(row.id,data.vertices,data.indices)
-      :physics.addTerrain(row.id,data.vertices,data.indices,profile))===false)throw Error('Voxel native add refused')}
+    row.profile=profile
+    try{register(row)}
     catch(error){geometry.dispose();throw error}
     orphans.add(row);return row
+  }
+  function register({id,data,profile}){
+    if(id!==null&&(profile===undefined?physics.addTerrain(id,data.vertices,data.indices)
+      :physics.addTerrain(id,data.vertices,data.indices,profile))===false)throw Error('Voxel native add refused')
   }
   function rollback(staged,error){
     const errors=[error]
@@ -462,19 +501,22 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
   }catch(error){
     try{rollback([...rows.values()],error)}finally{far?.dispose();transition?.dispose();for(const l of leases)l.release();if(!pool)ownedPool.dispose()}
   }
-  function edit(request){
+  function edit(request,prepare=field.prepare){
     if(closed||failure||busy)throw Error('Voxel scene unavailable')
     busy=true
     try{
-      const proposal=field.prepare(request)
-      if(proposal.denied)return {status:'denied',reason:'insufficient-work',revision:field.revision,dirty:[],effort:proposal.effort}
+      const proposal=prepare(request)
+      if(proposal.denied)return {status:'denied',reason:proposal.reason??'insufficient-work',revision:field.revision,dirty:[],...(proposal.effort?{effort:proposal.effort}:{})}
       if(!proposal.changed)return {status:'unchanged',revision:field.revision,dirty:[],...(proposal.effort?{effort:proposal.effort}:{})}
       // Admission is host-owned. Never auto-fill through an actor/rigid body.
       // Caller receives exact affected world AABB including interpolation halo.
       const bounds=proposal.bounds??{min:field.position(...request.center.map(v=>v-request.radius-1)),max:field.position(...request.center.map(v=>v+request.radius+1))}
-      if(streamed&&!footprintReady(bounds))return {status:'denied',reason:'unresident-footprint',revision:field.revision,dirty:[],...(proposal.effort?{effort:proposal.effort}:{})}
-      if(admitEdit(Object.freeze({mode:request.mode,bounds:Object.freeze({min:freezeVec(bounds.min),max:freezeVec(bounds.max)}),revision:proposal.from,...(proposal.effort?{effort:proposal.effort}:{})}))!==true)
-        return {status:'denied',revision:field.revision,dirty:[],...(proposal.effort?{reason:'occupied-or-host-denied',effort:proposal.effort}:{})}
+      for(const region of proposal.regions??[{mode:request.mode,bounds}]){
+        const {bounds,mode}=region
+        if(streamed&&!footprintReady(bounds))return {status:'denied',reason:'unresident-footprint',revision:field.revision,dirty:[],...(proposal.effort?{effort:proposal.effort}:{})}
+        if(admitEdit(Object.freeze({mode,bounds:Object.freeze({min:freezeVec(bounds.min),max:freezeVec(bounds.max)}),revision:proposal.from,...(proposal.effort?{effort:proposal.effort}:{})}))!==true)
+          return {status:'denied',revision:field.revision,dirty:[],...(proposal.effort||proposal.regions?{reason:'occupied-or-host-denied'}:{}),...(proposal.effort?{effort:proposal.effort}:{})}
+      }
       // The global field records every changed sample; only currently
       // attached dirty halo chunks need native/render replacement. Absent
       // neighbors are generated from the newest field when they load.
@@ -486,14 +528,29 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
       catch(error){farEdit?.discard();rollback(staged,error)}
       // Both old and staged registrations exist only during this synchronous
       // transaction, without a native tick or render. Commit new visual and
-      // physics together. A removal fault cannot be guaranteed reversible:
-      // surface access faults closed; caller must stop and dispose/reload.
-      try{for(const key of residentDirty)release(rows.get(key))}
-      catch(error){farEdit?.discard();failure=error;for(const row of staged)try{release(row)}catch{};throw error}
+      // physics together. Keep all prior CPU buffers and meshes intact until
+      // every removal succeeds. A refusal leaves that registration unchanged.
+      const detached=[]
+      try{
+        for(const key of residentDirty){
+          const old=rows.get(key)
+          if(old.id===null)continue
+          if(physics.removeTerrain(old.id)===false)throw Error('Voxel native remove refused')
+          detached.push(old)
+        }
+      }catch(error){
+        farEdit?.discard()
+        try{for(const old of detached)register(old)}
+        catch(restoreError){failure=new AggregateError([error,restoreError],'Voxel native restore failed')}
+        if(physics.failed)failure=physics.failed
+        if(failure)group.visible=false
+        rollback(staged,failure??error)
+      }
+      for(const key of residentDirty){const old=rows.get(key);old.id=null;release(old)}
       for(const row of staged){attach(row);if(streamed)slots.get(row.key).row=row}
       if(opticalPlan)try{opticalPlan.commit()}catch(error){failure=error;throw error}
       proposal.commit();farEdit?.commit();remeshes+=staged.length
-      return {status:'committed',revision:field.revision,changed:proposal.changed,dirty:[...proposal.keys],...(streamed?{residentDirty:[...residentDirty]}:{}),...(proposal.effort?{effort:{...proposal.effort,spentJ:proposal.effort.requiredJ}}:{})}
+      return {status:'committed',...(proposal.ledger?{ledger:proposal.ledger}:{}),revision:field.revision,changed:proposal.changed,dirty:[...proposal.keys],...(streamed?{residentDirty:[...residentDirty]}:{}),...(proposal.effort?{effort:{...proposal.effort,spentJ:proposal.effort.requiredJ}}:{})}
     }finally{busy=false}
   }
   function navigationInput(){
@@ -504,7 +561,7 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
     for(const {data} of values){const offset=vertices.length/3;for(const v of data.vertices)vertices.push(v);for(const i of data.indices)indices.push(i+offset)}
     return {revision:field.revision,...(streamed?{residencyRevision:stream.revision}:{}),positions:Float32Array.from(vertices),indices:Uint32Array.from(indices)}
   }
-  return {edit,snapshot:field.snapshot,navigationInput,lattice:field.lattice,position:field.position,...(streamed?{updateResidency,keysForBounds,ready}:{}),...(far?{presentFar(frame,position){if(closed||failure||busy)return false;return far.present(frame,position)}}:{}),get revision(){return field.revision},get failed(){return failure},
+  return {edit:request=>edit(request),...(field.impact?{impact:request=>edit(request,field.impact),restore:request=>edit(request,field.restore)}:{}),snapshot:field.snapshot,navigationInput,lattice:field.lattice,position:field.position,...(streamed?{updateResidency,keysForBounds,ready}:{}),...(far?{presentFar(frame,position){if(closed||failure||busy)return false;return far.present(frame,position)}}:{}),get revision(){return field.revision},get failed(){return failure},
     get stats(){const data=[...rows.values()].map(r=>r.data);return {chunks:rows.size,render:group.children.length,triangles:data.reduce((n,d)=>n+d.triangles,0),
       geometryBytes:data.reduce((n,d)=>n+d.vertices.byteLength+d.normals.byteLength+d.uv.byteLength+d.indices.byteLength,0),remeshes,materials:ownedPool.stats,...(far?{farVisual:far.stats()}:{}),
       ...(transition?{opticalTransition:transition.stats}:{}),

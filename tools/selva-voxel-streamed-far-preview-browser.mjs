@@ -7,6 +7,7 @@ import {resolve,join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {launchNativeAudioBrowser,newNativeAudioPage} from './native-browser-audio.mjs'
 const stableProps=process.env.SELVA_STABLE_VISUAL_PROPS==='1'
+const physical=process.env.SELVA_SDF_IMPACT==='1'
 const ordinary=process.env.SELVA_STREAMED_FAR_ORDINARY==='1'
 const file=resolve(process.env.SELVA_STREAMED_FAR_VOXEL_HTML||(ordinary?'dist/index.html':'dist/voxel-selva-streamed-far-preview.html'))
 const entryName=ordinary?'Selva voxel · 24 m (experimental)':'Prévia · Selva Escura — cobertura distante 24 m'
@@ -71,9 +72,18 @@ for(const mode of modes){
   await full()
   const aim=await snap();assert.ok(Math.abs(+aim.yaw-Math.PI)<.13&&Math.abs(+aim.pitch+.45)<.10,JSON.stringify(aim));assert.ok(Math.hypot(+aim.x,+aim.z)<.08)
   await page.waitForFunction(()=>{const d=document.getElementById('selvaVoxelHud')?.dataset;return d?.toolReady==='true'&&d.resident==='12'&&d.ready==='true'})
+  if(physical){
+   if(mobile)await page.getByRole('button',{name:'Ferramenta',exact:true}).tap()
+   else await page.keyboard.press('KeyR')
+   await page.screenshot({path:join(out,mode+'-before-impact.png')})
+  }
   if(mobile){await page.getByRole('button',{name:'Ferramenta',exact:true}).tap();await page.getByRole('button',{name:'Escavar',exact:true}).tap()}
   else{await page.keyboard.press('KeyR');await page.mouse.down();await page.mouse.up()}
   await page.waitForFunction(()=>document.getElementById('selvaVoxelHud')?.dataset.revision==='1')
+  if(physical){
+   assert.match(await page.locator('#handName').textContent(),/Impacto/)
+   await page.screenshot({path:join(out,mode+'-impact.png')})
+  }
   await full()
   const saved=await page.evaluate(()=>localStorage.getItem('travessia.voxel-selva-streamed-far-crop.v1'));assert.equal(JSON.parse(saved).revision,1)
   await page.screenshot({path:join(out,mode+'-selva-streamed-far-edit.png')})

@@ -79,6 +79,6 @@ export function materialResponse(input,profile,resistance,local){
  const workJ=Math.min(volumeM3*unitJ,Math.max(0,delivered-thresholdJ))
  const onsetJ=volumeM3>0?thresholdJ:0
  return Object.freeze({version:1,kind:volumeM3===0?'none':fracture?'remove':'deform',
-   volumeM3,massKg:p.densityKgM3*volumeM3,inputJ:s.energyJ,onsetJ,workJ,
+   volumeM3,massKg:p.densityKgM3*volumeM3,inputJ:s.energyJ,deliveredJ:delivered,onsetJ,workJ,
    remainingJ:Math.max(0,s.energyJ-onsetJ-workJ),yieldJ,ruptureJ})
 }

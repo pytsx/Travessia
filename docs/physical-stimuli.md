@@ -30,3 +30,20 @@ physical-materials associa prototypeResistance aos mesmos IDs da paleta mecânic
 | fractured-scree | 2200 | 0 | 0 |
 
 Sem capacidade térmica calibrada, um pacote de calor permanece sem consumo. Deformação subcrítica é só proposta, sem colapso estrutural. A execução deve medir o volume aceito antes de debitar trabalho. Prova com `node --import ./tools/test-physics.mjs --test tests/material-response.test.mjs tests/voxel-mechanics.test.mjs`, incluindo saturação, monotonia, unidades inválidas, origem, limiar e zero.
+
+## 3. Transação de campo assinado
+
+O caminho experimental Selva 24 m usa a fonte amostrada, 6 × 2 × 6 chunks de 8³ células de 0,5 m e brush signed-sphere. O caminho clássico usa altura. A experiência voxel-cells tem custódia discreta própria. Na base desta entrega o núcleo de edição do SDF é createVoxelField.prepare → createVoxelScene.edit e admitEdit, sem um módulo separado chamado editCore.
+
+Na cena com brush assinado, chamar `impact({revision, stimulus, destinationM?})` após o contato, em coordenadas métricas do mundo voxel. A origem e o destino admitem centros fracionários e passam separadamente pela residência e ocupação. O planejador mede pelo mesmo recorte de seis tetraedros por célula incidente. Limita o raio a três células e testa até dez raios por perna, aceitando somente o que couber no orçamento. Recusa transferência sem depósito, sobreposição das regiões de transporte, remoção cobrada em múltiplos materiais e resposta sem ruptura. Usa a regra mecânica existente do material mais resistente por tetraedro no contato entre camadas. O ledger contabiliza a saída explícita de resíduos da quantização para um ralo externo. Não há estoque infinito nem crédito de preenchimento pelo impacto.
+
+Uma remoção isolada pode voltar imediatamente por `restore({revision, owner: result.ledger.owner})`. O recibo guarda somente as amostras anteriores alteradas e vale até a próxima edição na mesma visita. Não executa a esfera oposta. A transferência publica as duas pernas juntas e não gera esse recibo.
+
+Somente os chunks afetados e o halo das normais são preparados, sem simular ou renderizar no meio da troca. O teto é de 12 residentes e duas cargas simultâneas. O cache distante invalida só as chaves sujas e descarta tickets obsoletos. A proposta e as geometrias anteriores sobrevivem à falha de preparação ou recusa de retirada. Se o próprio backend perder a capacidade de restaurar, a cena se fecha para recarga. O save v1 preserva a geometria. A propriedade duradoura entra na etapa 4.
+
+No jogo normal, escolher **Selva voxel · 24 m (experimental)**, mirar no trecho livre ao sul, pressionar R duas vezes e clicar. A ferramenta Impacto usa o raycast real. A campanha, os feitiços e as duas ferramentas anteriores continuam disponíveis como antes.
+
+Provas desta etapa na seed 234890
+
+- `node --import ./tools/test-physics.mjs --test tests/voxel*.test.mjs tests/physical-stimuli.test.mjs tests/material-response.test.mjs games/divina-comedia/tests/*voxel*.test.mjs games/divina-comedia/tests/selva-sdf-impact.test.mjs` passou em 82 testes. A prova subcelular retirou 0,111135 m³ em quatro chunks e recuperou o hash dos triângulos e a altura do Rapier. Transporte de 177,815801 kg com depósito de 177,080739 kg e ralo de 0,735062 kg. Na Selva o apoio nativo foi de 3,328125 m a 2,575108 m e persistiu na volta e reabertura.
+- `npm run build:divina` e `CHROME_BIN=/caminho/chrome SELVA_STREAMED_FAR_ORDINARY=1 SELVA_STABLE_VISUAL_PROPS=1 SELVA_STREAMED_FAR_VOXEL_CASES=desktop SELVA_SDF_IMPACT=1 SNAP_DIR=./temp/impact node tools/selva-voxel-streamed-far-preview-browser.mjs`. Chrome 159 com SwiftShader, entrada por teclado, edição, saída, volta e recarga com worker novo. Sem objetos distantes duplicados ou obsoletos e sem escrita no save da campanha.

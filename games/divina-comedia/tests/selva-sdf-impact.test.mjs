@@ -1,0 +1,75 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from '@travessia/engine/three'
+import {Game} from '../src/jogo.js'
+import {fresh} from '../src/memoria.js'
+import {prepareVoxelGame,makeVoxelPreview} from '../src/voxel-preview.js'
+import {terrainHash} from '../../../tests/helpers/sdf-impact.mjs'
+
+const dt=1/60
+async function open(){
+  const game=new Game(fresh('Selva 24 m',true)),scene=new T.Scene(),sky=new T.Texture()
+  prepareVoxelGame(game,'selva-natural-streamed-far')
+  await game.prepareMotion()
+  makeVoxelPreview(scene,{tex:{sky}},game,0)
+  const preview=game.voxelPreview,world=preview.voxel
+  async function steps(n,input={}){
+    for(let i=0;i<n;i++){game.tick(dt,input);await new Promise(setImmediate)}
+    assert.equal(game.character.terrainCount,world.stats.render)
+    assert.ok(world.stats.chunks<=12)
+  }
+  await steps(75)
+  game.view.look(game.p,Math.PI-game.p.yaw,-.45-game.p.pitch)
+  await steps(24)
+  assert.ok(game.p.grounded)
+  function height(x=0,z=3.5){
+    game.character.sync(game.obstacles)
+    return game.character.surfaces.sampleFootprint({x,y:3.5,z},2,2)?.point.y
+  }
+  function dispose(){
+    game.disposeMotion()
+    scene.traverse(o=>{o.geometry?.dispose();for(const m of [].concat(o.material??[]))m.dispose()})
+    sky.dispose()
+  }
+  return {game,preview,world,steps,height,dispose}
+}
+function storage(t){
+  const rows=new Map(),old=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+    getItem:k=>rows.get(k)??null,setItem:(k,v)=>rows.set(k,String(v)),removeItem:k=>rows.delete(k)}})
+  t.after(()=>{if(old)Object.defineProperty(globalThis,'localStorage',old);else delete globalThis.localStorage})
+  return rows
+}
+test('real Game 24 m tool, native surface, streaming, leaving and returning and reopening',async t=>{
+  const saves=storage(t)
+  let f=await open()
+  try{
+    const {game,preview,world,steps,height}=f
+    const before=terrainHash(world),h=height()
+    preview.selectTool();preview.selectTool()
+    game.action('primary');await steps(1)
+    const r=preview.lastResult
+    assert.equal(r.status,'committed',JSON.stringify(r))
+    assert.ok(r.ledger.removedM3>0&&r.dirty.length>1&&r.dirty.length<12)
+    const saved=world.snapshot(),lower=height()
+    assert.ok(lower<h-.05,JSON.stringify({h,lower,r}))
+    assert.notEqual(terrainHash(world),before)
+    assert.deepEqual([...saves.keys()],[game.voxelStorageKey])
+    game.view.look(game.p,-game.p.yaw,-.13-game.p.pitch)
+    for(let i=0;i<600&&game.p.z>-8;i++)await steps(1,{z:1})
+    assert.ok(game.p.z<=-8&&world.stats.residency.retires>0)
+    assert.equal(world.impact({revision:1,stimulus:{version:1,sourceId:'test',eventId:'away',tick:1000,
+      positionM:[0,3.5,7],direction:[0,-1,0],shape:'sphere',radiusM:.65,durationTicks:0,
+      mode:'impact',energyJ:1e5}}).reason,'unresident-footprint')
+    for(let i=0;i<600&&game.p.z<-.1;i++)await steps(1,{z:-1})
+    game.view.look(game.p,Math.PI-game.p.yaw,-.45-game.p.pitch)
+    await steps(24)
+    assert.equal(height(),lower)
+    assert.deepEqual(world.snapshot(),saved)
+    console.log('Selva SDF',JSON.stringify({h,lower,r,stats:world.stats}))
+    f.dispose()
+    f=await open()
+    assert.deepEqual(f.world.snapshot(),saved)
+    assert.equal(f.height(),lower)
+  }finally{f.dispose()}
+})

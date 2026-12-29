@@ -91,7 +91,9 @@ export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
   let pending=null,lastDig=null,tool=0,lastResult=null
   // Authored game-tool capability, not a real-world human force. A single
   // discrete strike is offered at the same budget to every material.
-  const tools=Object.freeze([{label:'Ferramenta leve',workBudget:30000},{label:'Ferramenta forte',workBudget:1000000}])
+  const tools=Object.freeze([{label:'Ferramenta leve',workBudget:30000},{label:'Ferramenta forte',workBudget:1000000},
+    ...(game.voxelSelvaFar?[{label:'Impacto',workBudget:100000,radiusM:.78}]:[])])
+  let simulationTick=0
   const format=j=>Math.round(j/1000)+' kJ'
   const materialNames={'river-sand':'Areia','dry-loam':'Terra','fractured-scree':'Pedra'}
 
@@ -133,6 +135,7 @@ get tool(){return tools[tool]},get lastResult(){return lastResult},
     selectTool(){if(pending)return;tool=(tool+1)%tools.length;game.send('toast',tools[tool].label+' · '+format(tools[tool].workBudget))},
     queue(mode){if(!pending)pending={mode,workBudget:tools[tool].workBudget}},clear(){pending=null},
     step(){
+      simulationTick++
       if(!guard&&!proof&&game.p.y+(game.p.support||0)<.5){resetPreviewActor(game.p,game.voxelEntry);game.send('toast','Retornou à área de prática')}
       if(!pending)return
       const {mode,workBudget}=pending;pending=null
@@ -157,7 +160,19 @@ get tool(){return tools[tool]},get lastResult(){return lastResult},
       }
       if(center.some((v,i)=>v<=0||v>=recipe.chunks[i]*8)){game.send('toast','Limite protegido da prévia');return}
       let answer
-      try{answer=voxel.edit({revision:voxel.revision,mode,center,radius:game.voxelSelvaFine?2:1,material:1,workBudget})}
+      try{
+        const selected=tools[tool]
+        if(selected.radiusM&&mode==='dig'){
+          const distance=hit.fraction*reach
+          // The tool uses the existing native ray. Only the field chooses
+          // which material was actually hit and how much can be mobilised.
+          answer=voxel.impact({revision:voxel.revision,stimulus:{
+            version:1,sourceId:'trail-tool',eventId:'strike-'+voxel.revision,tick:simulationTick,
+            positionM:[from.x+dir.x*distance,from.y+dir.y*distance,from.z+dir.z*distance],
+            direction:[dir.x,dir.y,dir.z],shape:'sphere',radiusM:selected.radiusM,
+            mode:'impact',energyJ:workBudget,durationTicks:0}})
+        }else answer=voxel.edit({revision:voxel.revision,mode,center,radius:game.voxelSelvaFine?2:1,material:1,workBudget})
+      }
       catch(error){
         if(error instanceof RangeError&&!voxel.failed){game.send('toast','Limite de edição da prévia atingido');return}
         fail()
