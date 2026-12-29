@@ -160,14 +160,32 @@ test('ordered cumulus transmission stays continuous at a tangent and shares one 
 })
 
 test('cloud detail is an authored graphics preference independent of climate and supports legacy off',()=>{
- assert.equal(DEFAULT_CLOUD_PREFERENCE,1)
+ assert.equal(DEFAULT_CLOUD_PREFERENCE,0)
  for(let quality=0;quality<=2;quality++){
-  assert.equal(resolveCloudDetail(quality),1)
+  assert.equal(resolveCloudDetail(quality),0)
   assert.equal(resolveCloudDetail(quality,0),0);assert.equal(resolveCloudDetail(quality,1),1)
   assert.equal(resolveCloudDetail(quality,2),quality+1);assert.equal(resolveCloudDetail(quality,3),3)
  }
  for(const bad of [-1,4,.5,'auto'])assert.throws(()=>resolveCloudDetail(1,bad))
 })
+test('missing cloud preference defaults off without overwriting any valid stored choice',async()=>{
+ const {validatedPreferences,preferenceRecord}=await import('@travessia/engine')
+ const defaults={quality:1,cloudDetail:DEFAULT_CLOUD_PREFERENCE},ranges={quality:{min:0,max:2,integer:true},cloudDetail:{min:0,max:3,integer:true}}
+ for(const saved of [null,undefined,{}, {quality:2},{cloudDetail:null},{cloudDetail:'1'},{cloudDetail:1.5},{cloudDetail:-1},{cloudDetail:4}]){
+  const resolved=validatedPreferences(defaults,saved,ranges);assert.equal(resolved.cloudDetail,0)
+  assert.equal(preferenceRecord(saved,resolved).cloudDetail,0)
+ }
+ // A persisted economical value may have been implicit or an explicit
+ // choice: no historical marker can distinguish them. Preserve it exactly.
+ for(const choice of [0,1,2,3])for(const quality of [0,1,2]){
+  const saved={quality,cloudDetail:choice,otherFuturePreference:true},resolved=validatedPreferences(defaults,saved,ranges)
+  assert.equal(resolved.cloudDetail,choice);assert.equal(resolved.quality,quality)
+  const persisted=preferenceRecord(saved,resolved);assert.deepEqual(persisted,saved)
+  assert.equal(validatedPreferences(defaults,JSON.parse(JSON.stringify(persisted)),ranges).cloudDetail,choice)
+  assert.equal(resolveCloudDetail(quality,resolved.cloudDetail),choice===2?quality+1:choice)
+ }
+})
+
 test('composition is continuous in real region humidity/cloud/rain, preserves stratus in storm and admits scattered cumulus',()=>{
  const dry={rain:0,storm:0},wet={rain:1,storm:1}
  const a=sampleCloudComposition(.1,.1,dry),b=sampleCloudComposition(.9,.9,dry),c=sampleCloudComposition(.9,.9,wet)
