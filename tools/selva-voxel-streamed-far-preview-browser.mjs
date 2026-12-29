@@ -6,6 +6,7 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import {resolve,join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {launchNativeAudioBrowser,newNativeAudioPage} from './native-browser-audio.mjs'
+const stableProps=process.env.SELVA_STABLE_VISUAL_PROPS==='1'
 const ordinary=process.env.SELVA_STREAMED_FAR_ORDINARY==='1'
 const file=resolve(process.env.SELVA_STREAMED_FAR_VOXEL_HTML||(ordinary?'dist/index.html':'dist/voxel-selva-streamed-far-preview.html'))
 const entryName=ordinary?'Selva voxel · 24 m (experimental)':'Prévia · Selva Escura — cobertura distante 24 m'
@@ -27,10 +28,10 @@ for(const mode of modes){
   if(mobile)await entry.tap();else await entry.click()
   const snap=()=>page.locator('#selvaVoxelHud').evaluate(el=>({...el.dataset}))
   const full=()=>page.waitForFunction(()=>{const d=document.getElementById('selvaVoxelHud')?.dataset;return d?.farStatus==='ready'&&d.world==='72'&&Number(d.farCovered)+Number(d.resident)===72&&Number(d.resident)<=12&&Number(d.farTriangles)<=40000&&Number(d.farBytes)<=4194304&&Number(d.farVisible)>0&&d.farInFlight==='0'&&d.farDuplicate==='0'&&d.farStale==='0'})
-  await page.evaluate(()=>{const hud=document.getElementById('selvaVoxelHud');window.farGateFailures=[];const observer=new MutationObserver(()=>{const d=hud.dataset;if(d.farDuplicate!=='0'||d.farStale!=='0'||Number(d.resident)>12||Number(d.farInFlight)>1||Number(d.farTriangles)>40000||Number(d.farBytes)>4194304)if(d.farStatus)window.farGateFailures.push({...d})});observer.observe(hud,{attributes:true})})
+  await page.evaluate(stableProps=>{const hud=document.getElementById('selvaVoxelHud');window.farGateFailures=[];const observer=new MutationObserver(()=>{const d=hud.dataset;if((stableProps&&d.farStatus==='ready'&&d.visualProps!=='10')||d.farDuplicate!=='0'||d.farStale!=='0'||Number(d.resident)>12||Number(d.farInFlight)>1||Number(d.farTriangles)>40000||Number(d.farBytes)>4194304)if(d.farStatus)window.farGateFailures.push({...d})});observer.observe(hud,{attributes:true})},stableProps)
   await page.waitForFunction(()=>{const d=document.getElementById('selvaVoxelHud')?.dataset;return Number(d?.props)>=2&&d.grounded==='true'&&d.world==='72'&&d.resident==='12'&&d.ready==='true'})
   await full()
-  const start=await snap();assert.ok(+start.props>=2);assert.equal(start.farSnapshots,'1');assert.equal(start.world,'72');assert.equal(start.resident,'12');assert.ok(Math.abs(+start.feet-3.45)<.05)
+  const start=await snap();if(stableProps)assert.equal(start.visualProps,'10');assert.ok(+start.props>=2);assert.equal(start.farSnapshots,'1');assert.equal(start.world,'72');assert.equal(start.resident,'12');assert.ok(Math.abs(+start.feet-3.45)<.05)
   await page.screenshot({path:join(out,mode+'-selva-streamed-far-start.png')})
   const cdp=mobile?await page.context().newCDPSession(page):null
   async function touchMove(dx,dy,id=1){
@@ -83,12 +84,12 @@ for(const mode of modes){
   let release=await walk(false)
   try{await page.waitForFunction(()=>{const d=document.getElementById('selvaVoxelHud')?.dataset;return Number(d?.z)<-7.8&&d.grounded==='true'})}finally{await release()}
   await full()
-  const far=await snap();assert.ok(+far.retired>+afterDig.retired&&+far.loaded>+afterDig.loaded&&+far.resident<=12&&+far.props>=1,JSON.stringify(far))
+  const far=await snap();if(stableProps)assert.equal(far.visualProps,'10');assert.ok(+far.retired>+afterDig.retired&&+far.loaded>+afterDig.loaded&&+far.resident<=12&&+far.props>=1,JSON.stringify(far))
   await page.screenshot({path:join(out,mode+'-selva-streamed-far-torches.png')})
   release=await walk(true)
   try{await page.waitForFunction(()=>{const d=document.getElementById('selvaVoxelHud')?.dataset;return Number(d?.z)>-.3&&d.grounded==='true'})}finally{await release()}
   await full()
-  const back=await snap();assert.ok(+back.retired>+far.retired&&+back.resident<=12&&back.revision==='1',JSON.stringify(back))
+  const back=await snap();if(stableProps)assert.equal(back.visualProps,'10');assert.ok(+back.retired>+far.retired&&+back.resident<=12&&back.revision==='1',JSON.stringify(back))
   assert.equal(await page.evaluate(()=>localStorage.getItem('travessia.voxel-selva-streamed-far-crop.v1')),saved)
   await page.screenshot({path:join(out,mode+'-selva-streamed-far-return.png')})
   assert.deepEqual(await page.evaluate(()=>window.farGateFailures),[])
@@ -99,7 +100,7 @@ for(const mode of modes){
   await page.waitForFunction(()=>{const d=document.getElementById('selvaVoxelHud')?.dataset;return d?.revision==='1'&&Number(d.props)>=2&&d.grounded==='true'&&d.world==='72'&&d.resident==='12'&&d.ready==='true'})
   assert.equal(await page.evaluate(()=>localStorage.getItem('travessia.voxel-selva-streamed-far-crop.v1')),saved)
   await full()
-  const restored=await snap();assert.equal(restored.farSnapshots,'1')
+  const restored=await snap();if(stableProps)assert.equal(restored.visualProps,'10');assert.equal(restored.farSnapshots,'1')
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
   writeFileSync(join(out,mode+'-selva-streamed-far-proof.json'),JSON.stringify({mode,ordinary,start,aim,afterDig,far,back,restored,saved,receipt,errors,requests},null,2))
   console.log('Native Selva voxel preview',JSON.stringify({mode,start,aim,far,back,restored,receipt,errors,requests}))
