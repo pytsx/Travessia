@@ -63,3 +63,21 @@ test('actual extracted player visit forwards only eligible accepted operation cu
   open('accepted');input.keyDown();tick(5);input.keyUp();assert.equal(player.interaction.committed,1);assert.equal(receipts.length,2,'new native binding has fresh presentation lease');assert.equal(sim.drainAudioFacts().length,1);assert.equal(shown.inspect().effects,1)
  }finally{if(sim)end();input.dispose()}
 })
+
+// Native physics/control negative control for audio-button focus changes: an
+// E edge before a fresh interaction resolve must not act on a stale prompt.
+test('focus reacquisition requires an actual fixed-tick target before a new interaction edge',()=>{
+ const input=eventInput(),doc=documentFor('accepted'),terrain=makeWorld(doc),field=terrain.field,sim=simulate(doc,terrain)
+ const player=studioPlayer(input.canvas,{fire(){},leave(){},camera(){},operationPresentation(){}})
+ const tick=(count=1)=>{for(let i=0;i<count;i++){player.step(dt,sim,field);sim.step(dt)}}
+ try{
+  player.enter(sim,field,doc.movementProfile,null,null,doc);player.setRunning(true);tick(3)
+  assert.equal(player.interaction.target,1)
+  input.blur();assert.equal(player.interaction.target,undefined)
+  input.focus();input.keyDown();input.keyUp();tick(12)
+  assert.equal(player.interaction.committed,0,'early edge cannot use stale focus');assert.equal(player.interaction.target,1)
+  input.blur();input.focus();tick(1);assert.equal(player.interaction.target,1)
+  input.keyDown();input.keyUp();tick(12)
+  assert.equal(player.interaction.committed,1,'fresh target and real action edge accept exactly once')
+ }finally{player.exit();sim.dispose();input.dispose()}
+})

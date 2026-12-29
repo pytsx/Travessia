@@ -36,9 +36,9 @@ export function publishedSessionMenu(root,{profile,start}){
     }catch(error){feedback.value=error.message||'Não foi possível iniciar o mundo.'}
     finally{pending=false;root.setAttribute('aria-busy','false');if(shown)paint()}
   }
-  function show(replay=false){
-    if(typeof replay!=='boolean')throw TypeError('Invalid session menu replay')
-    played=replay;helpOpen=false;shown=true;root.hidden=false;feedback.value='';paint()
+  function show(replay=false,message=''){
+    if(typeof replay!=='boolean'||typeof message!=='string')throw TypeError('Invalid session menu replay')
+    played=replay;helpOpen=false;shown=true;root.hidden=false;feedback.value=message;paint()
   }
   return Object.freeze({show,get visible(){return shown},get starting(){return pending}})
 }

@@ -231,7 +231,6 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 }
 
 #ws #lab-recipes select[multiple] {height:108px}
-body.ws-ready #studio-bar a[href="?view=body"] {display:none}
 #body-space {width:95vw;max-width:1700px;height:92dvh;max-height:92dvh;background:#16181c;color:#e3e6eb;border:1px solid #454953;border-radius:12px;padding:0}
 #body-space::backdrop {background:#090b10ad}
 #ws #lab-recipes:empty {display:none}

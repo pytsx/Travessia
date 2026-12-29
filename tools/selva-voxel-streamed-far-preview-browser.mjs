@@ -6,7 +6,9 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import {resolve,join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {launchNativeAudioBrowser,newNativeAudioPage} from './native-browser-audio.mjs'
-const file=resolve(process.env.SELVA_STREAMED_FAR_VOXEL_HTML||'dist/voxel-selva-streamed-far-preview.html')
+const ordinary=process.env.SELVA_STREAMED_FAR_ORDINARY==='1'
+const file=resolve(process.env.SELVA_STREAMED_FAR_VOXEL_HTML||(ordinary?'dist/index.html':'dist/voxel-selva-streamed-far-preview.html'))
+const entryName=ordinary?'Selva voxel · 24 m (experimental)':'Prévia · Selva Escura — cobertura distante 24 m'
 const out=resolve(process.env.SNAP_DIR||'/dev/shm/travessia-selva-streamed-far-voxel-proof');mkdirSync(out,{recursive:true})
 const modes=process.env.SELVA_STREAMED_FAR_VOXEL_CASES?.split(',')??['desktop','mobile']
 for(const mode of modes){
@@ -21,7 +23,7 @@ for(const mode of modes){
    for(const type of ['keydown','keyup','pointerdown','pointerup','pointermove','pointercancel'])document.addEventListener(type,e=>{if(e.isTrusted)window.proofInputs.push({type,key:e.code??null,pointer:e.pointerType??null})},true)
   },{mobile})
   await page.goto(pathToFileURL(file).href)
-  const entry=page.getByRole('button',{name:/Prévia · Selva Escura — cobertura distante 24 m/})
+  const entry=page.getByRole('button',{name:entryName,exact:true})
   if(mobile)await entry.tap();else await entry.click()
   const snap=()=>page.locator('#selvaVoxelHud').evaluate(el=>({...el.dataset}))
   const full=()=>page.waitForFunction(()=>{const d=document.getElementById('selvaVoxelHud')?.dataset;return d?.farStatus==='ready'&&d.world==='72'&&Number(d.farCovered)+Number(d.resident)===72&&Number(d.resident)<=12&&Number(d.farTriangles)<=40000&&Number(d.farBytes)<=4194304&&Number(d.farVisible)>0&&d.farInFlight==='0'&&d.farDuplicate==='0'&&d.farStale==='0'})
@@ -93,13 +95,13 @@ for(const mode of modes){
   const receipt=await page.evaluate(()=>({production:!window.lab,touch:!!document.querySelector('.travessia-touch:not([hidden])'),inputs:window.proofInputs.length,campaignKeys:Object.keys(localStorage).filter(k=>k.startsWith('comedia.1.')),terrainKeys:Object.keys(localStorage).filter(k=>k.startsWith('travessia.voxel'))}))
   assert.equal(receipt.production,true);assert.equal(receipt.touch,mobile);assert.deepEqual(receipt.campaignKeys,[]);assert.deepEqual(receipt.terrainKeys,['travessia.voxel-selva-streamed-far-crop.v1'])
   await page.reload()
-  const reopen=page.getByRole('button',{name:/Prévia · Selva Escura — cobertura distante 24 m/});if(mobile)await reopen.tap();else await reopen.click()
+  const reopen=page.getByRole('button',{name:entryName,exact:true});if(mobile)await reopen.tap();else await reopen.click()
   await page.waitForFunction(()=>{const d=document.getElementById('selvaVoxelHud')?.dataset;return d?.revision==='1'&&Number(d.props)>=2&&d.grounded==='true'&&d.world==='72'&&d.resident==='12'&&d.ready==='true'})
   assert.equal(await page.evaluate(()=>localStorage.getItem('travessia.voxel-selva-streamed-far-crop.v1')),saved)
   await full()
   const restored=await snap();assert.equal(restored.farSnapshots,'1')
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
-  writeFileSync(join(out,mode+'-selva-streamed-far-proof.json'),JSON.stringify({mode,start,aim,afterDig,far,back,restored,saved,receipt,errors,requests},null,2))
+  writeFileSync(join(out,mode+'-selva-streamed-far-proof.json'),JSON.stringify({mode,ordinary,start,aim,afterDig,far,back,restored,saved,receipt,errors,requests},null,2))
   console.log('Native Selva voxel preview',JSON.stringify({mode,start,aim,far,back,restored,receipt,errors,requests}))
  }finally{await browser.close()}
 }

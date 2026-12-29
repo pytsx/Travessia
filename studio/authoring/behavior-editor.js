@@ -105,7 +105,7 @@ export function behaviorEditor(dock,project){
   ui.open.onclick=()=>ui.file.click();ui.file.onchange=async()=>{const f=ui.file.files[0];ui.file.value='';if(!f)return;try{if(f.size>65536)throw Error('Limite de 64 KiB.');load(JSON.parse(await f.text()))}catch(e){status(errorText(e),true)}}
   ui.save.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(doc(),null,2)],{type:'application/json'}));a.download='comportamento.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
   ui.store.onclick=()=>{try{project.save('behavior',ui.key.value,doc());baseline=JSON.stringify(doc());dock.change(id,{title:ui.key.value,key:ui.key.value,dirty:false});status('Salva no projeto · '+ui.key.value)}catch(e){status(errorText(e),true)}}
-  ui.return.onclick=()=>document.getElementById('studio-lab').click()
+  ui.return.onclick=()=>document.getElementById('lab-panel').workspaceRoutes.scene()
   function retain(){if(id&&edits)drafts.set(id,{edits,baseline,selected,key:ui.key.value})}
   return {async show(item,next){visible=true;if(id!==next){retain();id=next;const d=drafts.get(id);if(d){({edits,baseline,selected}=d);ui.key.value=d.key}else{edits=history(item?.data??initialBehavior(),codec);baseline=JSON.stringify(doc());selected={type:'state',id:doc().initial};ui.key.value=item?.key??'comportamento'}}refresh();status('Perfil nativo validado.')},hide(){if(visible)retain();visible=false},close(tab){drafts.delete(tab);if(id===tab)id=undefined}}
 }

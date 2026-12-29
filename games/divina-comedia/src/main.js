@@ -18,7 +18,7 @@ import { Game } from './jogo.js'
 import {voxelPreviewRequested,prepareVoxelGame} from './voxel-preview.js'
 import {createBrowserVoxelFarFactory} from '@travessia/engine/voxel-far-worker'
 import voxelFarWorkerSource from 'voxel-far-worker-local'
-import {voxelMenuEntries,voxelTouchProfile,ordinaryVoxelEntry,voxelVisitMode} from './voxel-suite.js'
+import {voxelMenuEntries,voxelTouchProfile,ordinaryVoxelEntry,ordinaryFarVoxelEntry,voxelVisitMode} from './voxel-suite.js'
 import {dizimoPreviewCases,dizimoPreviewData,dizimoOrdinaryData,dizimoVisitProfile,ordinaryDizimoEntry,prepareDizimoPreview} from './dizimo-preview.js'
 import { woundOpacity } from './player-impact.js'
 import { custom, campaign, dist, stars, regions, acts, names, clamp, exit } from './mundo.js'
@@ -686,6 +686,7 @@ if(dedicatedVoxelMode)items.splice(0,2,...voxelMenuEntries({suite:voxelSuiteMode
 if(dedicatedDizimoMode)items.splice(0,2,...Object.entries(dizimoPreviewCases).reverse().map(([id,recipe])=>[recipe.label,'sword',()=>begin(dizimoPreviewData(id),'surface',id)]))
 if (!dedicatedVoxelMode&&!dedicatedDizimoMode&&!bridgeMode&&!studioTest&&!custom&&!campaign)items.splice(2,0,
   [ordinaryVoxelEntry.label,'compass',()=>begin(fresh('Dante · voxel',true),ordinaryVoxelEntry.entry)],
+  [ordinaryFarVoxelEntry.label,'compass',()=>begin(fresh('Dante · voxel',true),ordinaryFarVoxelEntry.entry)],
   [ordinaryDizimoEntry,'sword',dizimoMenu])
 function dizimoMenu(){
   modal('Guardas Dízimos · Max','Visita experimental sem salvamento',home)

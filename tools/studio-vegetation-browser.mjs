@@ -1,3 +1,4 @@
+import {openStudioWorkspace,studioDrawer,studioPane,studioControl,studioChoose,studioCommand,studioTerrainClick,studioInsert,studioGameDocument,studioSceneDocument} from './studio-workspace-test.mjs'
 // Actual editor import/place/enable/run/save/undo, not a fake consumer.
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
@@ -26,13 +27,13 @@ function plant(weighted){
 try{
  const page=await browser.newPage({offline:true,viewport:{width:1280,height:800}}),errors=[]
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
- await page.goto(pathToFileURL('dist/test-studio.html').href)
+ await openStudioWorkspace(page)
  await page.locator('#lab-status').getByText(/Plano de 64/).waitFor()
  const snapshot=()=>page.evaluate(()=>__studioVegetationTest.snapshot())
  for(const [i,weighted] of [true,false].entries()){
    await page.setInputFiles('#lab-glb',{name:weighted?'weighted-plant.glb':'static-plant.glb',mimeType:'model/gltf-binary',buffer:plant(weighted)})
    await page.getByText('Clique no terreno para inserir o modelo. Esc cancela.').waitFor()
-   await page.locator('#lab-canvas').click({position:{x:600+i*55,y:370}})
+   await studioTerrainClick(page,.47+i*.043,.5)
    await page.getByRole('checkbox',{name:/Vento de vegetação/}).check()
    await page.locator('#lab-wind-status').getByText(weighted?/1 malha/:/permanece estático/).waitFor()
    const s=await snapshot();assert.equal(s.objects.at(-1).weighted,weighted?1:0);assert.equal(s.gl,0)
@@ -40,9 +41,9 @@ try{
  // Both real GLBs occupy authored scene positions. Turn simulation preview
  // on, verify the actual bounded clock and framebuffer, keep no physics edit.
  const before=await snapshot()
- await page.click('#lab-run')
+ await (await studioControl(page,'#lab-run','world')).click()
  await page.waitForFunction(t=>__studioVegetationTest.snapshot().time>t+1.0,before.time)
- await page.click('#lab-run')
+ await (await studioControl(page,'#lab-run','world')).click()
  const after=await snapshot()
  assert.ok(after.time>before.time);assert.equal(after.objects.filter(v=>v.weighted===1).length,1)
  assert.equal(after.objects.filter(v=>v.weighted===0).length,1);assert.ok(after.objects.every(v=>v.visible));assert.equal(after.gl,0)
@@ -51,10 +52,10 @@ try{
  const doc=JSON.parse(await readFile(await download.path(),'utf8'));assert.equal(doc.entities.length,2);assert.ok(doc.entities.every(e=>e.kind==='glb'&&e.wind===true))
  // The weighted plant alone consumes the real shared range policy.
  const weightedId=String(after.objects.find(v=>v.weighted===1).id)
- await page.selectOption('#lab-selection',weightedId)
+ await studioChoose(page,weightedId)
  for(const axis of ['x','z']){await page.fill('#lab-'+axis,'-28');await page.press('#lab-'+axis,'Tab')}
  await page.waitForFunction(id=>!__studioVegetationTest.snapshot().objects.find(v=>String(v.id)===id).visible,weightedId)
- await page.locator('#lab-selection').dblclick()
+ await page.click('#ws-focus')
  await page.waitForFunction(id=>__studioVegetationTest.snapshot().objects.find(v=>String(v.id)===id).visible,weightedId)
  await page.click('#lab-undo')
  assert.equal((await snapshot()).objects.find(v=>String(v.id)===weightedId).weighted,1)

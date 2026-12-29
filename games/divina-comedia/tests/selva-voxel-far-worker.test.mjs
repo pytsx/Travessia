@@ -12,7 +12,7 @@ import {fakeEnv} from '../../../tests/helpers/voxel-far-fake-browser.mjs'
 import {Game} from '../src/jogo.js'
 import {fresh} from '../src/memoria.js'
 import {prepareVoxelGame,makeVoxelPreview} from '../src/voxel-preview.js'
-import {ordinaryVoxelEntry,voxelVisitMode,voxelMenuEntries} from '../src/voxel-suite.js'
+import {ordinaryVoxelEntry,ordinaryFarVoxelEntry,voxelVisitMode,voxelMenuEntries} from '../src/voxel-suite.js'
 import {dizimoVisitProfile} from '../src/dizimo-preview.js'
 import {spawnSync} from 'node:child_process'
 const hooks=registerHooks({load(url,context,next){if(/\.(gz|webp)$/.test(url)){const data=readFileSync(new URL(url)).toString('base64'),source=url.endsWith('.gz')?`export default Uint8Array.from(Buffer.from('${data}','base64'))`:`export default 'data:image/webp;base64,${data}'`;return {format:'module',source,shortCircuit:true}}return next(url,context)}})
@@ -23,7 +23,7 @@ async function setup(factory){const game=new Game(fresh('Far worker Selva proof'
  let nativeSteps=0;const step=game.character.step;game.character.step=(...args)=>{nativeSteps++;return step(...args)}
  const near=()=>scene.getObjectByName('VoxelWorld').children,far=()=>scene.getObjectByName('VoxelFarVisual').children
  function invariant(){const n=near(),f=far(),s=world.stats.farVisual;assert.equal(game.character.terrainCount,n.length);for(const m of f)if(m.visible)assert.ok(!n.some(k=>meshKey(k)===meshKey(m)));assert.ok(world.stats.residency.attached<=12&&s.cached<=72&&s.cacheTriangles<=40000&&s.geometryBytes<=4194304&&s.workerInFlight+s.workerPrepared<=1);assert.equal(s.visibleMeshes,f.filter(m=>m.visible).length);assert.equal(s.duplicateVisible,0);assert.equal(s.staleVisible,0)
-  const props=game.voxelPreview.selvaProps(),torches=props.filter(o=>o.kind==='torch');assert.deepEqual(game.obstacles.map(o=>o.id),props.filter(o=>o.solid).map(o=>o.id));assert.equal(flame.count,torches.length);assert.deepEqual(registeredOpticalObjects(scene).map(o=>o.id).sort(),torches.map(o=>o.id).sort());for(const t of torches){const o=game.obstacles.find(o=>o.id===t.id),from={x:o.x-o.r-.8,y:o.y+.7,z:o.z},to={x:o.x+o.r+.8,y:o.y+.7,z:o.z};assert.equal(game.character.clearSegment(from,to),false);assert.equal(game.character.clearSegment(from,to,o),true)}}
+  const props=game.voxelPreview.selvaProps(),torches=props.filter(o=>o.kind==='torch');assert.deepEqual(game.obstacles.map(o=>o.id),props.filter(o=>o.solid).map(o=>o.id));assert.equal(flame.count,torches.length);assert.deepEqual(registeredOpticalObjects(scene).map(o=>o.id).sort(),torches.map(o=>o.id).sort());const lights=scene.children.filter(o=>o.isPointLight&&o.visible&&o.intensity>0);assert.equal(lights.length,torches.length,'only resident authored torches emit point lights');for(const l of lights)assert.ok(torches.some(o=>Math.abs(l.position.x-o.x)<1e-8&&Math.abs(l.position.y-o.y-2.2)<1e-8&&Math.abs(l.position.z-o.z)<1e-8),'native authored torch anchor');for(const t of torches){const o=game.obstacles.find(o=>o.id===t.id),from={x:o.x-o.r-.8,y:o.y+.7,z:o.z},to={x:o.x+o.r+.8,y:o.y+.7,z:o.z};assert.equal(game.character.clearSegment(from,to),false);assert.equal(game.character.clearSegment(from,to,o),true)}}
  async function tick(input={}){const before=pose(game),steps=nativeSteps;game.tick(dt,input);if(nativeSteps===steps)assert.deepEqual(pose(game),before);await turn();invariant()}
  function present(){const before=pose(game),steps=nativeSteps,requests=world.stats.farVisual.workerRequests;camera.position.set(game.p.x,game.eye(game.p),game.p.z);draw(game.time,dt,camera);assert.deepEqual(pose(game),before);assert.equal(nativeSteps,steps);assert.ok(world.stats.farVisual.workerRequests-requests<=1);invariant()}
  function dispose(){game.disposeMotion();assert.equal(scene.getObjectByName('VoxelFarVisual'),undefined);scene.traverse(o=>{o.geometry?.dispose();if(o.material)for(const m of [].concat(o.material))m.dispose()});sky.dispose();for(const a of Object.values(plants))a.tex.dispose()}
@@ -46,13 +46,15 @@ test('reconstructed actual fine Game, native prop leases and production browser-
  }finally{unsupported?.dispose();reopened?.dispose();if(game.voxelPreview)f.dispose();if(previous===undefined)delete globalThis.localStorage;else Object.defineProperty(globalThis,'localStorage',{configurable:true,value:previous})}
 })
 
-test('far coverage is an explicit dedicated menu; ordinary natural entry never activates it',()=>{
+test('far coverage is an explicit ordinary or dedicated entry; ordinary natural remains independent',()=>{
  const far='selva-natural-streamed-far',stream='selva-natural-streamed'
  assert.equal(ordinaryVoxelEntry.entry,'selva-natural')
  assert.deepEqual(voxelMenuEntries(),[])
  assert.deepEqual(voxelMenuEntries({farSelva:true,naturalSelva:true,voxel:true}).map(x=>x.entry),[far])
  assert.deepEqual(voxelMenuEntries({streamedNaturalSelva:true,voxel:true}).map(x=>x.entry),[stream])
- for(const entry of [far,stream]){ assert.equal(voxelVisitMode(false,entry),false);assert.equal(voxelVisitMode(true,entry),true) }
+ assert.equal(ordinaryFarVoxelEntry.entry,far)
+ assert.equal(voxelVisitMode(false,far),true);assert.equal(voxelVisitMode(false,stream),false)
+ for(const entry of [far,stream])assert.equal(voxelVisitMode(true,entry),true)
  assert.equal(voxelVisitMode(false,ordinaryVoxelEntry.entry),true)
  assert.equal(voxelVisitMode(false,'surface'),false)
  // The #350 body opt-in is mutually exclusive with the entire voxel visit,

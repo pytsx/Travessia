@@ -1,10 +1,12 @@
+import {publishedSnapshot,leaveStudioOrPublished} from './studio-published-test.mjs'
+import {studioPane,studioControl,studioDrawer,studioChoose} from './studio-workspace-test.mjs'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {readFile,mkdir,writeFile} from 'node:fs/promises'
 import {existsSync} from 'node:fs'
 import {resolve} from 'node:path'
-const release=process.env.STUDIO_SECTOR_RELEASE==='1'||!existsSync('dist/test-studio.html')
+const release=process.env.STUDIO_SECTOR_RELEASE==='1'||!existsSync('dist/test-workspace.html')
 const output=resolve('dist/studio-sector-document-proof');await mkdir(output,{recursive:true})
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-audio-output']})
 const errors=[],network=[]
@@ -33,10 +35,10 @@ async function walk(p){
  return {pose,returned}
 }
 try{
- let p=await page(release?'dist/studio.html':'dist/test-studio.html');await p.getByText(/Plano de 64/).waitFor()
+ let p=await page(release?'dist/studio.html':'dist/test-workspace.html');await p.waitForSelector('#ws:not([inert])');await studioPane(p,'world')
  await p.selectOption('#lab-world-size','256');await p.waitForFunction(()=>/colisores de terreno/.test(document.querySelector('#lab-world-sectors').value))
  assert.equal(await p.locator('[data-add=ball]').isDisabled(),false)
- for(const [x,z]of [[0,0],[100,80]]){await p.fill('#lab-command-line',`add block ${x} ${z}`);await p.press('#lab-command-line','Enter');await p.fill('#lab-scale','3');await p.press('#lab-scale','Tab')}
+ for(const [x,z]of [[0,0],[100,80]]){await studioDrawer(p,'console');await p.fill('#lab-command-line',`add block ${x} ${z}`);await p.press('#lab-command-line','Enter');await p.fill('#lab-scale','3');await p.press('#lab-scale','Tab')}
  await p.getByText('Navegação e percepção',{exact:true}).click();await p.check('#lab-nav-enabled')
  for(const [id,v]of Object.entries({'start-x':-108,'start-z':-100,'end-x':105,'end-z':101})){await p.fill('#lab-nav-'+id,String(v));await p.press('#lab-nav-'+id,'Tab')}
  const result=await route(p);assert.ok(Number(result.distance)>280);assert.equal(result.staticSolids,'2')
@@ -45,11 +47,12 @@ try{
  await p.screenshot({path:resolve(output,'01-author.png')})
  // Real default Play and movement, crossing the central 64m native seam.
  await p.click('#lab-play');await p.getByText('Controle o jogador da Travessia dentro deste mundo.').waitFor();const first=await walk(p)
- await p.keyboard.press('KeyV');await p.screenshot({path:resolve(output,'02-play.png')});await p.keyboard.press('Escape');await p.getByText('Modo de edição.').waitFor();assert.deepEqual(await save(p),authored)
+ await p.keyboard.press('KeyV');await p.screenshot({path:resolve(output,'02-play.png')});await p.keyboard.press('Escape');await (async()=>{if(await p.locator('#ws').count())await p.waitForSelector('#ws:not([data-play])');else await p.getByText('Modo de edição.').waitFor()})();assert.deepEqual(await save(p),authored)
  const[d]=await Promise.all([p.waitForEvent('download'),p.click('#lab-publish')]);const html=resolve(output,'sector-world-release.html');await d.saveAs(html);await p.close()
- p=await page(html);await p.getByText('Controle o jogador da Travessia dentro deste mundo.').waitFor();const reopened=await walk(p)
+ p=await page(html);await p.getByText('Controle o jogador da Travessia dentro deste mundo.').waitFor();const embedded=await publishedSnapshot(p,authored);const reopened=await walk(p)
  assert.equal(await p.locator('#lab-canvas').evaluate(c=>typeof c.__studioNavigationTest),release?'undefined':'function')
- await p.keyboard.press('Escape');await p.getByText('Modo de edição.').waitFor();assert.deepEqual(await save(p),authored)
+ await leaveStudioOrPublished(p);await publishedSnapshot(p,authored,embedded);await p.close()
+ p=await page(release?'dist/studio.html':'dist/test-workspace.html');await p.waitForSelector('#ws:not([inert])');await studioPane(p,'world');await load(p,authored);assert.deepEqual(await save(p),authored)
  // Loading an old document must remove the optional sector profile.
  const old={...authored,worldSize:undefined,navigation:undefined,entities:[]};await load(p,old);assert.equal(await p.locator('#lab-world-size').inputValue(),'64');assert.equal((await save(p)).worldSize,undefined)
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])

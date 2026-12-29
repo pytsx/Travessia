@@ -6,11 +6,12 @@ const entries=Object.freeze([
   Object.freeze({entry:'playground',label:'Laboratório · atrito dos materiais'}),
   Object.freeze({entry:'streamed',label:'Prévia · terreno volumétrico extenso'})
 ])
-// Ordinary Divina exposes only the already-proven natural Selva crop.
+// Ordinary Divina exposes two explicit, already-proven independent Selva crops.
 // Dedicated preview builds retain their original menu and visit behavior.
 export const ordinaryVoxelEntry=Object.freeze({entry:'selva-natural',label:'Selva voxel (experimental)'})
+export const ordinaryFarVoxelEntry=Object.freeze({entry:'selva-natural-streamed-far',label:'Selva voxel · 24 m (experimental)'})
 export function voxelVisitMode(dedicated,entry){
-  return dedicated===true||entry===ordinaryVoxelEntry.entry
+  return dedicated===true||entry===ordinaryVoxelEntry.entry||entry===ordinaryFarVoxelEntry.entry
 }
 export function voxelMenuEntries({suite=false,playground=false,streamed=false,selva=false,fineSelva=false,naturalSelva=false,streamedNaturalSelva=false,farSelva=false,blendSelva=false,voxel=false}={}){
   return farSelva?Object.freeze([Object.freeze({entry:'selva-natural-streamed-far',label:'Prévia · Selva Escura — cobertura distante 24 m'})]):streamedNaturalSelva?Object.freeze([Object.freeze({entry:'selva-natural-streamed',label:'Prévia · Selva Escura — escavação natural 24 m'})]):blendSelva?Object.freeze([Object.freeze({entry:'selva-natural-blend',label:'Prévia · Selva Escura — materiais integrados'})]):naturalSelva?Object.freeze([Object.freeze({entry:'selva-natural',label:'Prévia · Selva Escura — escavação natural'})]):fineSelva?Object.freeze([Object.freeze({entry:'selva-fine',label:'Prévia · Selva Escura — escavação refinada'})]):selva?Object.freeze([Object.freeze({entry:'selva',label:'Prévia · Selva Escura volumétrica'})]):suite?entries:streamed?entries.slice(3,4):playground?entries.slice(2,3):voxel?entries.slice(0,2):[]

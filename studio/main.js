@@ -3,7 +3,6 @@ import { schema as forest } from '../games/divina-comedia/schema.js'
 import { schema as sea } from '../games/titanic/schema.js'
 import { readCampaign } from '../games/divina-comedia/campaign.js'
 import { history } from './history.js'
-import { facialPanel } from './facial.js'
 import { laboratory } from './lab.js'
 const $ = (id) => document.getElementById(id)
 const schemas = [forest, sea],
@@ -291,7 +290,6 @@ function builtGame(id) {
   }
   return payloads.get(id)
 }
-const openFace=facialPanel(builtGame)
 function revision() {
   return JSON.stringify([schema.game, chapter, schema === forest ? project(true) : edits.document])
 }
@@ -388,7 +386,6 @@ function tab(lab, hands = false, item, tabId, kind=hands?'hands':null) {
   }
   const panel = $('hand-panel')
   panel.hidden = !hands
-  $('studio-hands').setAttribute('aria-pressed', String(hands))
   if (hands && !showHands && !loadingHands) {
     panel.inert = true
     loadingHands = import('./hands.js').then(({handEditor})=>handEditor(panel)).then(show=>{
@@ -402,8 +399,6 @@ function tab(lab, hands = false, item, tabId, kind=hands?'hands':null) {
   }
   showHands?.(hands,requestedHands,requestedTab)
   labWanted = lab
-  $('studio-lab').setAttribute('aria-pressed', String(lab))
-  $('studio-scenes').setAttribute('aria-pressed', String(!lab && !hands))
   $('scene-editor').hidden = lab || !!kind
   $('lab-panel').hidden = !lab && !(kind&&dock)
   if (lab && !showLab && !openingLab) {
@@ -427,17 +422,11 @@ function tab(lab, hands = false, item, tabId, kind=hands?'hands':null) {
     showMap()
   }
 }
-$('studio-lab').onclick = () => tab(true)
-$('studio-scenes').onclick = () => tab(false)
-$('studio-hands').onclick = () => tab(false, true)
 Object.defineProperty($('lab-panel'),'workspaceRoutes',{value:Object.freeze({
-  version:1,scene:()=>tab(true),scenes:()=>tab(false),gameDocuments:()=>[...templates.map((d,chapter)=>({game:forest.game,chapter,key:'divina-'+chapter,title:d.title})),{game:sea.game,key:sea.game,title:'Titanic'}],hands:(item,id)=>tab(false,true,item,id),
-  body:(item,id)=>tab(false,false,item,id,'body'),face:(item,id)=>$('hand-panel').animationDock?tab(false,false,item,id,'face'):openFace(),
+  version:1,scene:()=>tab(true),gameDocuments:()=>[...templates.map((d,chapter)=>({game:forest.game,chapter,key:'divina-'+chapter,title:d.title})),{game:sea.game,key:sea.game,title:'Titanic'}],hands:(item,id)=>tab(false,true,item,id),
+  body:(item,id)=>tab(false,false,item,id,'body'),face:(item,id)=>tab(false,false,item,id,'face'),
   vfx:(item,id)=>tab(false,false,item,id,'vfx'),behavior:(item,id)=>tab(false,false,item,id,'behavior'),game:(item,id)=>tab(false,false,item??(id?undefined:{game:forest.game,chapter:0,key:'divina-0',title:templates[0].title}),id,'game')
 })})
 const viewMode = new URLSearchParams(location.search).get('view')
-if(__TEST__)tab(!['scenes','hands'].includes(viewMode),viewMode==='hands')
-else {
-  if(['scenes','hands','body','face','vfx','behavior'].includes(viewMode))$('hand-panel').addEventListener('studio-documents-ready',()=>{const routes=$('lab-panel').workspaceRoutes;routes[viewMode==='scenes'?'game':viewMode]()},{once:true})
-  tab(true)
-}
+if(['scenes','hands','body','face','vfx','behavior'].includes(viewMode))$('hand-panel').addEventListener('studio-documents-ready',()=>{const routes=$('lab-panel').workspaceRoutes;routes[viewMode==='scenes'?'game':viewMode]()},{once:true})
+tab(true)

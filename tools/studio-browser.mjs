@@ -1,3 +1,4 @@
+import {openStudioWorkspace,studioGameDocument,studioSceneDocument} from './studio-workspace-test.mjs'
 import { launchNativeAudioBrowser, newNativeAudioPage } from './native-browser-audio.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
@@ -21,7 +22,7 @@ try {
   const page = await newNativeAudioPage(browser,{ offline: true, viewport: { width: 1100, height: 800 } })
   page.on('pageerror', (err) => errors.push(err.message))
   page.setDefaultTimeout(90000)
-  await page.goto(pathToFileURL('dist/test-studio.html').href + '?view=scenes')
+  await openStudioWorkspace(page)
   async function save(button, name) {
     const file = join(dir, name)
     const [download] = await Promise.all([page.waitForEvent('download'), page.click(button)])
@@ -30,7 +31,8 @@ try {
   }
   for (const game of ['divina-comedia', 'titanic']) {
     const sea = game === 'titanic'
-    await page.selectOption('#game', game)
+    await studioGameDocument(page,sea?'Titanic':'Selva Escura')
+    assert.equal(await page.inputValue('#game'),game)
     await page.fill('#title', 'Cena </script><script>window.unsafe=true</script>')
     await page.fill('#seed', '78314')
     await page.press('#seed', 'Tab')
@@ -55,7 +57,7 @@ try {
     assert.equal(readFileSync(await save('#save', 'again.json'), 'utf8'), original)
     await page.click('#preview')
     await page
-      .frameLocator('iframe')
+      .frameLocator('#game-frame')
       .locator(sea ? '#primary' : '#menu button')
       .first()
       .waitFor({ state: 'attached' })
