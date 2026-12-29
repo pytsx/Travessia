@@ -152,20 +152,31 @@ function nightLightingSample(profile,day,altitude,out){
 // Sun/moon direction, local lights, weather clock and additive flashes are
 // independent. Daylight scales radiance, precipitation scales fog density.
 const precipitationChannels=['direct','ambient','fill','sky','fog','water','fogDensity']
+const precipitationRadiance=precipitationChannels.filter(k=>k!=='fogDensity')
 export function definePrecipitationLighting(profile){
   if(profile===undefined)return undefined
   const strict=(v,keys)=>v&&Object.getPrototypeOf(v)===Object.prototype&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k))
-  if(!strict(profile,['version','rain','storm'])||profile.version!==1||
-    ![profile.rain,profile.storm].every(p=>strict(p,precipitationChannels)&&precipitationChannels.every(k=>Number.isFinite(p[k])&&(k==='fogDensity'?p[k]>=1&&p[k]<=1.5:p[k]>=0&&p[k]<=1)))||
-    precipitationChannels.some(k=>k==='fogDensity'?profile.storm[k]<profile.rain[k]:profile.storm[k]>profile.rain[k]))throw RangeError('Invalid precipitation lighting profile')
-  return Object.freeze({version:1,rain:Object.freeze({...profile.rain}),storm:Object.freeze({...profile.storm})})
+  const hasNight=!!profile&&Object.hasOwn(profile,'night')
+  const pair=(value,channels)=>strict(value,['rain','storm'])&&
+    [value.rain,value.storm].every(p=>strict(p,channels)&&channels.every(k=>Number.isFinite(p[k])&&(k==='fogDensity'?p[k]>=1&&p[k]<=1.5:p[k]>=0&&p[k]<=1)))&&
+    !channels.some(k=>k==='fogDensity'?value.storm[k]<value.rain[k]:value.storm[k]>value.rain[k])
+  if(!strict(profile,hasNight?['version','rain','storm','night']:['version','rain','storm'])||profile.version!==1||
+    !pair({rain:profile.rain,storm:profile.storm},precipitationChannels)||
+    (hasNight&&!pair(profile.night,precipitationRadiance)))throw RangeError('Invalid precipitation lighting profile')
+  const freezePair=value=>Object.freeze({rain:Object.freeze({...value.rain}),storm:Object.freeze({...value.storm})})
+  return Object.freeze({version:1,...freezePair(profile),...(hasNight?{night:freezePair(profile.night)}:{})})
 }
 function precipitationLightingSample(profile,s,out){
   const rain=T.MathUtils.smoothstep(s.rain,0,.58)
   const storm=T.MathUtils.smoothstep(Math.max(s.storm,(s.rain-.58)/.42),0,1)
+  const sample=(p,k)=>p?T.MathUtils.lerp(T.MathUtils.lerp(1,p.rain[k],rain),p.storm[k],storm):1
   for(const key of precipitationChannels){
-    const strength=profile?T.MathUtils.lerp(T.MathUtils.lerp(1,profile.rain[key],rain),profile.storm[key],storm):1
-    out[key]=key==='fogDensity'?strength:T.MathUtils.lerp(1,strength,s.day)
+    const daylight=sample(profile,key)
+    // Clouds already hide the native moon disk and modulate solar
+    // visibility. An optional night grade removes residual diffuse/sky
+    // radiance under actual precipitation, independently of fog density.
+    // The original day-only profile and completely dry moon are neutral.
+    out[key]=key==='fogDensity'?daylight:T.MathUtils.lerp(sample(profile?.night,key),daylight,s.day)
   }
   return out
 }

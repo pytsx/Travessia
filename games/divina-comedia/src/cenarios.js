@@ -72,7 +72,8 @@ export function* makeLevelSteps(scene, a, game, quality) {
   const previousLight=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('solarLighting')==='original'
   const previousShade=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('canopyShade')==='original'
   const previousPrecipitation=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('precipitationLighting')==='original'
-  const { rig: sunRig, applyWeather } = sceneLighting(scene, authoredRegionLighting(i,{campaign:!previousLight,canopy:!previousShade&&!previousLight,precipitation:!previousPrecipitation}), { sky, quality })
+  const previousNightPrecipitation=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('nightPrecipitationLighting')==='original'
+  const { rig: sunRig, applyWeather } = sceneLighting(scene, authoredRegionLighting(i,{campaign:!previousLight,canopy:!previousShade&&!previousLight,precipitation:!previousPrecipitation,nightPrecipitation:!previousNightPrecipitation}), { sky, quality })
 
   const env = group(scene),
     fires = [],

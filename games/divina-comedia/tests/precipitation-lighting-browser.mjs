@@ -9,12 +9,15 @@ import {resolve,join} from 'node:path'
 import {fresh} from '../src/memoria.js'
 const out=resolve(process.env.RAIN_LIGHT_PROOF_DIR??'dist/rain-light-proof');mkdirSync(out,{recursive:true})
 const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
-const results=[],magnitude=v=>Math.hypot(...v)
+const nightGrade=process.argv.includes("--night-grade"),results=[],magnitude=v=>Math.hypot(...v)
 try{for(const mode of ['original','default']){
  const p=await newNativeAudioPage(browser,{viewport:{width:780,height:500},offline:true}),errors=[],network=[];p.setDefaultTimeout(120000)
  p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|feedback loop|VALIDATE_STATUS false/i.test(m.text()))errors.push(m.text())});p.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
  await p.addInitScript(()=>{const raf=requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>raf(function tick(t){if(window.rainLightFixtureFrozen)raf(tick);else fn(t)});Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true})})
- const url=new URL(pathToFileURL(resolve('dist/test-index.html')));if(mode==='original')url.search='precipitationLighting=original';await p.goto(url.href)
+ const url=new URL(pathToFileURL(resolve('dist/test-index.html')))
+ if(!nightGrade||mode==='original')url.searchParams.set('nightPrecipitationLighting','original')
+ if(!nightGrade&&mode==='original')url.searchParams.set('precipitationLighting','original')
+ await p.goto(url.href)
  await p.getByRole('button',{name:'Modo livre',exact:true}).click();await p.evaluate(data=>{Object.assign(lab.settings,{quality:1,postprocessing:true,third:false,vol:0,music:0,voices:false});void lab.begin(data)},{...fresh('Luz na chuva',true),chapter:0,seeds:{0:234890}})
  await p.waitForFunction(()=>lab.game?.mode==='play'&&document.querySelector('#loading').hidden)
  let frames
@@ -52,8 +55,14 @@ try{for(const mode of ['original','default']){
  const [old,next]=results.map(r=>r.frames)
  for(const [i,b] of next.entries()){
   const a=old[i];for(const k of ['period','label','time','hour','day','weather','camera','dimensions','dir','pointLights','targets','rainVisible','rainVertices'])assert.deepEqual(a[k],b[k],k)
-  if(b.label==='clear')for(const k of ['direct','ambient','fill','sky','fog','water','density','glow','shaft'])assert.deepEqual(a[k],b[k],k)
-  else{
+  if(b.label==='clear'||(nightGrade&&b.period==='day'))for(const k of ['direct','ambient','fill','sky','fog','water','density','glow','shaft'])assert.deepEqual(a[k],b[k],k)
+  else if(nightGrade){
+   assert.equal(a.density,b.density)
+   if(b.label!=='flash'){
+    for(const k of ['direct','ambient','fill','water'])assert.ok(b[k]<a[k],k)
+    for(const k of ['sky','fog','shaft','glow'])assert.ok(magnitude(b[k])<magnitude(a[k]),k)
+   }
+  }else{
    assert.ok(b.density>a.density)
    if(b.period==='day'&&b.label!=='flash')for(const k of ['direct','ambient','fill','water'])assert.ok(b[k]<a[k],k)
    if(b.period==='day'&&b.label!=='flash')for(const k of ['sky','fog','shaft'])assert.ok(magnitude(b[k])<magnitude(a[k]),k)
@@ -65,5 +74,5 @@ try{for(const mode of ['original','default']){
   const f=next.filter(x=>x.period===period&&x.label!=='flash')
   for(let i=1;i<f.length;i++)assert.ok(f[i].density>f[i-1].density)
  }
- console.log('Actual daylight rain and fog sequence',JSON.stringify(next.map(f=>({period:f.period,label:f.label,weather:f.weather,direct:f.direct,ambient:f.ambient,density:f.density}))))
+ console.log(nightGrade?'Actual nocturnal precipitation sequence':'Actual daylight rain and fog sequence',JSON.stringify(next.map(f=>({period:f.period,label:f.label,weather:f.weather,direct:f.direct,ambient:f.ambient,density:f.density}))))
 }finally{await browser.close()}

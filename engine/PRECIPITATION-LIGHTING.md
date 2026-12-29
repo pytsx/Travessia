@@ -26,3 +26,21 @@ authored regional scenes opt in; voxel preview and other consumers are not
 changed. Independent solar tests disable this profile so they continue
 to test the original night calibration; precipitation tests exercise
 native day and night, local weather, density, and actual lightning.
+
+### Optional nocturnal radiance
+
+A v1 recipe may additionally supply `night:{rain,storm}` with the six
+radiance channels (not fogDensity). With no night profile the previous
+daylight-only grade is exact. The native continuous daylight factor blends
+night and day responses; completely dry moonlight and every daytime
+coefficient remain identical. Actual rain and storm attenuate the residual
+moon, diffuse sky, fog color, and reflected water at night while native
+cloud cover already masks the lunar disk. Fog density does not change from
+the separately authored precipitation response. Local lights and additive
+lightning remain independent.
+
+The existing native daytime comparator preserves its original scope by
+disabling the optional nocturnal grade on both sides. The same actual
+Selva weather and natural flash fixture can compare the nocturnal profile
+alone with `--night-grade`, requiring identical approved daytime values
+and fog density and lower nighttime radiance.
