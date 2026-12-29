@@ -17,7 +17,11 @@ export const divinePrecipitationLighting=Object.freeze({version:1,
   rain:Object.freeze({direct:.72,ambient:.46,fill:.60,sky:.64,fog:.62,water:.75,fogDensity:1.18}),
   storm:Object.freeze({direct:.45,ambient:.31,fill:.36,sky:.45,fog:.42,water:.62,fogDensity:1.28}),
 })
-export function authoredRegionLighting(i,{campaign=false,canopy=false,precipitation=campaign}={}){
+export const divineNightPrecipitationLighting=Object.freeze({...divinePrecipitationLighting,night:Object.freeze({
+  rain:Object.freeze({direct:.20,ambient:.30,fill:.30,sky:.45,fog:.40,water:.40}),
+  storm:Object.freeze({direct:.05,ambient:.10,fill:.10,sky:.20,fog:.18,water:.20}),
+})})
+export function authoredRegionLighting(i,{campaign=false,canopy=false,precipitation=campaign,nightPrecipitation=true}={}){
   const [fog, light, sun, earth]=colors[i],bright=i>=4
   return {
     ...gameSpec.visuals,
@@ -28,6 +32,6 @@ export function authoredRegionLighting(i,{campaign=false,canopy=false,precipitat
     nightPalette: [0, 3, 6].includes(i),
     ...(campaign&&i===0?{nightLighting:selvaNightLighting}:{}),
     ...(canopy&&i===0?{shadowShade:selvaShadowShade}:{}),
-    ...(precipitation?{precipitationLighting:divinePrecipitationLighting}:{}),
+    ...(precipitation?{precipitationLighting:nightPrecipitation?divineNightPrecipitationLighting:divinePrecipitationLighting}:{}),
   }
 }
