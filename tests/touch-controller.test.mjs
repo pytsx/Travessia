@@ -3,10 +3,13 @@ import assert from 'node:assert/strict'
 import {createTouchState,mergeTouchController,touchAvailable} from '../engine/src/touch-controller.js'
 import {createControlSession} from '../engine/src/keyboard-input.js'
 const buttons=[{button:0,label:'Jump',mode:'edge'},{button:4,label:'Charge',mode:'hold'},{button:7,label:'Attack',mode:'edge'}]
-test('private explicit pilot requires actual PointerEvent and touch capability',()=>{
-  const p={search:'?mobile=1',pointers:function(){},maxTouchPoints:2,coarse:false}
+test('automatic touch detection, explicit override and desktop keyboard/mouse compatibility',()=>{
+  const p={search:'?mobile=1',pointers:function(){},maxTouchPoints:2,coarse:false,noHover:false}
   assert.equal(touchAvailable(p),true)
-  assert.equal(touchAvailable({...p,search:''}),false)
+  assert.equal(touchAvailable({...p,search:''}),false) // hybrid laptop
+  assert.equal(touchAvailable({...p,search:'',coarse:true}),true) // phone
+  assert.equal(touchAvailable({...p,search:'',noHover:true}),true) // touch-only fallback
+  assert.equal(touchAvailable({...p,search:'?mobile=0',coarse:true,noHover:true}),false)
   assert.equal(touchAvailable({...p,maxTouchPoints:0}),false)
   assert.equal(touchAvailable({...p,pointers:null}),false)
   assert.equal(touchAvailable({...p,maxTouchPoints:0,coarse:true}),true)

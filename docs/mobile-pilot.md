@@ -10,3 +10,7 @@ Retained initial failures: /tmp disk full interrupted voice download, exact exis
 
 ## Pending compact HUD follow-up
 Only opt-in CSS changed: Divina shows active gift icon plus current gift name (existing Next Gift remains), condensed subtitle outside thumb strips; Titanic moves portrait radio/prompt above action grid. Ordinary no-query CSS paths unchanged. No additional native visual approval yet; screenshots above are earlier tested MVP, not this follow-up.
+
+## Automatic mobile activation
+
+Ordinary campaign, free mode and Titanic now select the existing touch adapter when PointerEvent and a touch-like primary pointer (coarse), or touch points with no hover, are available. No query parameter is required on a phone. `?mobile=1` remains a supported explicit override for touch-capable hybrid devices; `?mobile=0` disables touch controls. A fine-pointer/hover touchscreen laptop keeps normal desktop input by default. The engine still does not infer a mobile renderer or change quality presets from this detection. Verify real device behavior separately from Chromium emulation.
