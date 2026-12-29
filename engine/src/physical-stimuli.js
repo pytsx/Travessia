@@ -20,7 +20,7 @@ export function physicalStimulus(input) {
   if (canonical.has(input)) return input
   const s = data(input, 32)
   const motion = Object.hasOwn(s, 'massKg')
-  const thermal = s.mode === 'thermal'
+  const thermal = s.mode === 'thermal' || s.mode === 'thermal-extraction'
   const source = thermal ? ['heatJ'] : motion ?
     ['massKg', Object.hasOwn(s, 'speedMps') ? 'speedMps' : 'impulseNs'] : ['energyJ']
   fields(s, 'stimulus', ['version', 'sourceId', 'eventId', 'tick', 'positionM', 'direction',

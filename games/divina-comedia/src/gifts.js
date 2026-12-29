@@ -44,6 +44,12 @@ export const gifts = {
     alt: 'Nevasca · congela uma área maior',
     color: '#8de4ff',
     desc: 'Congele os inimigos em volta. Interrompe ataques.',
+    // Explicit heat sink budget, independent of actor damage/visual size.
+    // Removes stored excess heat only; not ice formation or ambient Kelvin.
+    thermalStimulus:{
+      tap:{mode:'thermal-extraction',heatJ:450,radiusM:7,durationTicks:0},
+      hold:{mode:'thermal-extraction',heatJ:1800,radiusM:11,durationTicks:0},
+    },
     ranks: [
       { cost: 29, cooldown: 4, radius: 7, damage: 34, tip: 'Raio de 7 m' },
       { cost: 26, cooldown: 3.6, radius: 8, damage: 38, tip: 'Raio de 8 m e custo menor' },
