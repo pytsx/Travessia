@@ -9,6 +9,7 @@ import {
   surfaceEffects,
   rigidScenery,
   sceneLighting,
+  invalidateReflections,
   followCamera,
   atmosphereDome,
   volume,
@@ -143,7 +144,8 @@ export class Sea {
       spread: 0.06,
       power: 2.45,
     })
-    const lighting = sceneLighting(scene, gameSpec.visuals, { sky: this.sky, beam })
+    const lighting = sceneLighting(scene, gameSpec.visuals, { sky: this.sky, beam,
+      reflections: { version: 1, maxCaptures: 1, reuse: 2, specular: true } })
     this.moon = lighting.rig
     this.applyWeather = lighting.applyWeather
     this.ship = a.ship()
@@ -192,7 +194,7 @@ export class Sea {
       update({ ...game, boat: { ...game.boat, x: p.x, z: p.z + 9 } }, 0, this.boat, false)
       this.drift(game.boat, 0, game.climate.state.swell)
       this.display.prime(scene, eye)
-      this.water.mesh.material.uniforms.mirrorActive.value = 0
+      invalidateReflections(scene)
       this.moon.invalidate()
       this.ready = true
     })

@@ -8,7 +8,7 @@ import {sceneTransitionSession,sceneTaskQueue,sceneTransitionProgress} from '@tr
 import {indexObstacles,monitor} from '@travessia/engine'
 import {blendSkyFields} from '@travessia/engine/spatial-sky'
 import {signalNpc} from './npc-memory.js'
-import {instance,dispose,disposeSteps} from '@travessia/engine/graphics'
+import {instance,dispose,disposeSteps,invalidateReflections} from '@travessia/engine/graphics'
 import {gameSpec} from '../game.js'
 import {Art} from './arte.js'
 import {makeLevelSteps} from './cenarios.js'
@@ -199,6 +199,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     return session.rebase({x:0,y:0,z:nextOrigin},change=>{
     const offset=change.offset.z, old=currentScene
     currentScene=nextOrigin?targetScene:original.scene
+    invalidateReflections(currentScene)
     // Move only live render actors/VFX into the new render stage. Regional
     // sky, reflections, lights and scenery stay registered in their scene.
     const fixed=origin?targetFixed:fixedSourceChildren
