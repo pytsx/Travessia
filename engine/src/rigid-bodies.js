@@ -57,12 +57,13 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     throw error
   }
   function add({ id, shape, x, y, z, r, height, halfX, halfZ, yaw = 0, dynamic = false, solid = true, mass = 1,
-    sensor = false, friction = shape === 'ball' ? 0.25 : 0.6,
+    sensor = false, kinematic = false, friction = shape === 'ball' ? 0.25 : 0.6,
     restitution = shape === 'box' && dynamic ? 0.05 : 0.55, state }) {
     live()
     if (objects.size >= limit || !Number.isSafeInteger(id) || id < 1 || objects.has(id) ||
         !finite(friction, restitution) || friction < 0 || restitution < 0 || restitution > 1 ||
         typeof sensor !== 'boolean' || (sensor && (dynamic || !solid)) ||
+        typeof kinematic !== 'boolean' || (kinematic && (dynamic || !solid || sensor || staticOnly || streamedTerrain)) ||
         !finite(x, y, z, height, yaw, mass) || height <= 0 || mass <= 0 ||
         Math.abs(x) > extent || Math.abs(z) > extent ||
         !['ball', 'box', 'cylinder'].includes(shape) || (shape !== 'box' && (!finite(r) || r <= 0)) ||
@@ -103,7 +104,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
       }
     } else collider = world.createCollider(colliderDesc.setTranslation(x, y + half, z).setRotation(q))
     ids.set(collider.handle, id)
-    objects.set(id, { pose, height, dynamic, solid, body, collider, sensor })
+    objects.set(id, { pose, height, dynamic, solid, body, collider, sensor, kinematic, yaw, lease:null })
   }
   function addTerrain(id,vertices,indices,mechanical){
     live();if(!streamedTerrain||terrainParts.has(id))throw Error('Invalid streamed rigid terrain add')
@@ -139,6 +140,30 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     if (!item.body || !steps) return { ...item.pose }
     const { x, y, z } = item.body.translation()
     return { x, y: y - item.height / 2, z }
+  }
+  // A host that has explicitly registered a kinematic proxy can bind one
+  // movement owner at a time. Rapier receives the authoritative accepted
+  // character pose; dynamic bodies/ordinary static scenery cannot be moved.
+  function claimKinematic(id){
+    live()
+    const item=objects.get(id)
+    if(!item?.kinematic||item.lease)throw Error('Kinematic collider unavailable')
+    const token={},initial={...item.pose,yaw:item.yaw}
+    item.lease=token
+    const set=({x,y,z,yaw})=>{
+      if(!finite(x,y,z,yaw)||Math.abs(x)>extent||Math.abs(z)>extent)throw RangeError('Invalid kinematic pose')
+      item.collider.setTranslation({x,y:y+item.height/2,z})
+      item.collider.setRotation(rotation(yaw))
+      item.pose={x,y,z};item.yaw=yaw
+    }
+    return Object.freeze({
+      move(p){live();if(item.lease!==token)throw Error('Kinematic lease closed');set(p)},
+      read(){live();if(item.lease!==token)throw Error('Kinematic lease closed')
+        const {x,y,z}=item.collider.translation()
+        return {x,y:y-item.height/2,z,yaw:item.yaw}
+      },
+      dispose(){if(disposed||item.lease!==token)return;set(initial);item.lease=null},
+    })
   }
   function supported(id) {
     live()
@@ -261,7 +286,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     return false
   }
   return {
-    add, pose, supported, impulse, force, step, clearSegment, occupiesBounds,
+    add, pose, claimKinematic, supported, impulse, force, step, clearSegment, occupiesBounds,
     attachBody(options) {
       live()
       if(staticOnly)throw Error('Static host cannot own a dynamic body')

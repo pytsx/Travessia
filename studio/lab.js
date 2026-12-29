@@ -1,3 +1,4 @@
+import {createNpcPatrolSession} from './authoring/moving-npc.js'
 import {stormSession} from './authoring/storm.js'
 import {observers} from './authoring/behavior.js'
 import {checkModels,saveRecipe} from './authoring/library.js'
@@ -52,7 +53,7 @@ export async function laboratory(published) {
   const editor = typeof __PUBLISHED_RUNTIME__==='undefined'||!__PUBLISHED_RUNTIME__
   if(editor !== (published==null))throw Error('Entrada de mundo incompatível.')
   const authorPorts=(typeof __PUBLISHED_RUNTIME__==='undefined'||!__PUBLISHED_RUNTIME__)?await import('./lab-editor-ports.js'):{}
-  const {mountSceneCollectionPanel,sceneCollectionRegistry,preflightStudioCollectionLink,mountSegmentPanel,authoringPanels,workspacePort,studioMaterialAssets,materialAsset,materialThumbnails,mountRiverCrossingPanel,mountBoundaryPanel,commitVoxelAuthorEdit,mountVoxelTerrainPanel,mountTerrainProfilePanel,mountPlayerSpawnPanel,mountLocalLightPanel,mountRigidPropertyPanel,mountPlayProfilePanel,mountStudioSessionMenuPanel,mountStudioPublicationPanel,mountStudioHudPanel,mountStudioAudioPanel,mountNavigationPanel,history,mountOperationsPanel}=authorPorts
+  const {mountSceneCollectionPanel,sceneCollectionRegistry,preflightStudioCollectionLink,mountSegmentPanel,authoringPanels,workspacePort,studioMaterialAssets,materialAsset,materialThumbnails,mountRiverCrossingPanel,mountBoundaryPanel,commitVoxelAuthorEdit,mountVoxelTerrainPanel,mountTerrainProfilePanel,mountPlayerSpawnPanel,mountLocalLightPanel,mountRigidPropertyPanel,mountNpcPatrolPanel,mountPlayProfilePanel,mountStudioSessionMenuPanel,mountStudioPublicationPanel,mountStudioHudPanel,mountStudioAudioPanel,mountNavigationPanel,history,mountOperationsPanel}=authorPorts
   await prepareCharacters()
   const assets = new Map()
   const operationAssets=createOperationAssetResolver(id=>assets.get(id))
@@ -69,7 +70,7 @@ export async function laboratory(published) {
     },
     cancel() { transforming = false; inspect(); status('Transformação cancelada.') }}:{})
   })
-  let project,actions,agents,storm
+  let project,actions,agents,storm,patrols
   let edits = editor ? history(blank(), { load: validate, validate }) : null
   let publishedDocument
   let revision=0, message={text:"",error:false,sequence:0}, publishWorkspace=()=>{}
@@ -105,6 +106,7 @@ export async function laboratory(published) {
     canEdit:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
   }):null
   const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
+  const npcPatrolPanel=editor?mountNpcPatrolPanel($('actor-fields'),{document:()=>edits.document,selection:()=>selected,extent:worldExtent,edit:fn=>change(fn),canEdit:editAllowed}):null
   const rigidPropertyPanel=editor?mountRigidPropertyPanel($('rigid-properties-mount'),{document:()=>edits.document,selection:()=>selected,edit:fn=>change(fn),canEdit:editAllowed}):null
   const localLightPanel=editor?mountLocalLightPanel($('local-lights-mount'),{document:()=>edits.document,extent:()=>worldExtent(edits.document),edit:fn=>change(fn),canEdit:editAllowed}):null
   const authoredHud=studioHudRuntime($('authored-hud'))
@@ -228,6 +230,7 @@ export async function laboratory(published) {
     authoredHud.setActive(false)
     storm?.dispose();storm=undefined
     agents?.dispose();agents=undefined
+    patrols?.dispose();patrols=undefined
     actions?.dispose();actions=undefined
     $('performance').hidden=true
     if(audioPanel)audioPanel.invalidate();else audio.stop();audioStatus()
@@ -283,6 +286,12 @@ export async function laboratory(published) {
       const restored=player.enter(sim,field,profileId,saved,voxel?{physics:voxel.physics,voxelSpawn}:view.sectorTerrain?{physics:view.sectorPhysics,residency:view.sectorTerrain}:view.riverPhysics?{physics:view.riverPhysics}:null,doc)
       if(saved&&!restored)sandbox.denyRestore()
       agents=observers(view.recipes,doc,sim,field,actorSpec.actions)
+      if(doc.npcPatrols){
+        const visit=player.body
+        const next=await createNpcPatrolSession(doc,{sim,field,physics:player.patrolPhysics,extent:worldExtent(doc)})
+        if(!active||player.body!==visit){next?.dispose();return}
+        patrols=next
+      }
       if(view.performance)actions=playerActions(view.performance,{
         canFire:()=>sim.shots.length<100,
         fire(speed){
@@ -348,7 +357,7 @@ export async function laboratory(published) {
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
-    playProfilePanel.sync();terrainPanel.sync();voxelPanel.sync();riverPanel.sync();boundaryPanel.sync();segmentPanel.sync();collectionPanel.sync();spawnPanel.sync();hudPanel.sync();rigidPropertyPanel.sync();sessionMenuPanel?.sync();publicationPanel?.sync();localLightPanel.sync();publishWorkspace()
+    playProfilePanel.sync();terrainPanel.sync();voxelPanel.sync();riverPanel.sync();boundaryPanel.sync();segmentPanel.sync();collectionPanel.sync();spawnPanel.sync();hudPanel.sync();rigidPropertyPanel.sync();npcPatrolPanel?.sync();sessionMenuPanel?.sync();publicationPanel?.sync();localLightPanel.sync();publishWorkspace()
   }
   // Every async operation enters the same edit interlock before its first
   // await. Cancel a live preview, hide the gizmo and restore it only when the
@@ -581,6 +590,7 @@ export async function laboratory(published) {
     if(transition&&player.body)transition.update(player.body.z,player.body)
     storm?.step(player.body,climate?.state.storm??0)
     agents?.step(player.body)
+    patrols?.step(player.body)
     actions?.step()
     sim.step(dt)
     for(const fact of sim.drainAudioFacts())audio.accepted(fact)
@@ -661,11 +671,14 @@ export async function laboratory(published) {
         (stats.flights?' · VFX em voo '+stats.flights:'')+
         (stats.drops?' · '+stats.drops+' descartes':'')+
         (storm?.status?' · '+storm.status:'')+
-        (agents?' · '+agents.describe():'')+
+        (agents?' · '+agents.describe():'')+(patrols?' · '+patrols.describe():'')+
         (stats.missing?' · '+stats.missing+' vínculos ausentes':'')+
         (a?' · Q carregar / F ferramenta · '+a.phase+' · saldo '+a.resource+' · '+a.speed+' m/s · recarga '+a.remaining:'')+
         (a?.target?' · alvo #'+a.target.id+' · '+a.target.attribute+' '+a.target.current+' '+a.target.unit:a?.targetUnavailable?' · alvo #'+a.targetUnavailable+' indisponível':'')
       if(output.value!==text)output.value=text
+    }else if(player.body&&patrols){
+      const output=$('performance');output.hidden=false
+      const text='Patrulhas · '+patrols.describe();if(output.value!==text)output.value=text
     }
     frame = requestAnimationFrame(tick)
   }
@@ -960,6 +973,7 @@ export async function laboratory(published) {
       delete draft.environment
       delete draft.water
       delete draft.navigation
+      delete draft.npcPatrols
       delete draft.riverCrossing
       delete draft.boundaryTopology
       delete draft.sceneSegments
@@ -1195,7 +1209,7 @@ export async function laboratory(published) {
       objects:doc.entities.map(e=>({id:String(e.id),type:e.kind==='vegetation'?e.asset:e.kind,
         name:e.kind==='vegetation'?vegetationCatalogue[e.asset].label:kinds[e.kind],
         asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
-      catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body,running,posing:posePreview.blocked,busy,active,behaviorIds:agents?.actorIds()??[],
+      catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body,running,posing:posePreview.blocked,busy,active,behaviorIds:[...(agents?.actorIds()??[]),...(patrols?.actorIds()??[])],
       elapsed:time,canEdit:available()&&!running&&!pending,
       canUndo:edits.canUndo,canRedo:edits.canRedo,
       profile:doc.terrainProfile!==undefined||doc.voxelTerrain!==undefined,voxelAuthoringOnly:!!doc.voxelTerrain&&!voxelPlayReady,voxelWorld:!!doc.voxelTerrain,extent:worldExtent(doc)*2,
@@ -1216,7 +1230,7 @@ export async function laboratory(published) {
       pause:()=>{if(active&&!busy&&!posePreview.blocked)safely(()=>setRunning(!running))},
       stop:()=>{if(!active||busy)return;if(player.body){leavePlayer();return}if(editor&&posePreview.blocked)endPosePreview(true);else resetSimulation()},
       restore:guard(resetSimulation),
-      inspectBehavior:id=>player.body&&!running&&!busy?agents?.inspect(id)??null:null
+      inspectBehavior:id=>player.body&&!running&&!busy?(agents?.inspect(id)??patrols?.inspectActor(id)??null):null
     },{
       inspectBehavior:[id=>Number.isSafeInteger(id)&&id>0],
       select:[id=>typeof id==='string'&&(id===''||/^[1-9]\d*$/.test(id))],

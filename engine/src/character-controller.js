@@ -112,7 +112,12 @@ export function characterWorld(field, {
       dirty = false
     }
   }
-  function resolveMovement({controller,probe},body,dt,{dx=body.vx*dt,dz=body.vz*dt,jump=false,descent=0,ramp=false,onContact,onSupport}={}){
+  function resolveMovement({controller,probe},body,dt,{dx=body.vx*dt,dz=body.vz*dt,jump=false,descent=0,ramp=false,onContact,onSupport,exceptId}={}){
+    // A registered moving character may exclude only its own known collider.
+    // Legacy callers omit the option and preserve the original native query.
+    const except=exceptId===undefined?undefined:objects.get(exceptId)?.collider
+    if(exceptId!==undefined&&!except)throw Error('Unknown movement collider')
+    const filter=except?collider=>collider.handle!==except.handle:undefined
     const x = body.x, z = body.z
     const feet = field.height(x, z) + body.y + (splitSupport ? body.support || 0 : 0)
     const r = Math.min(height * 0.49, body.r)
@@ -131,9 +136,9 @@ export function characterWorld(field, {
     // Resolve a down-step in two swept segments. A diagonal motion
     // can stick on the lip even if the path above the tread is clear.
     const clear=drop>0&&!world.castShape(probe.translation(),probe.rotation(),
-      {x:dx,y:0,z:dz},probe.shape,0,1,false,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,probe)
+      {x:dx,y:0,z:dz},probe.shape,0,1,false,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,probe,undefined,filter)
     if(clear)probe.setTranslation({x:x+dx,y:feet+height/2+offset,z:z+dz})
-    controller.computeColliderMovement(probe,{x:clear?0:dx,y:deltaY,z:clear?0:dz},R.QueryFilterFlags.EXCLUDE_SENSORS)
+    controller.computeColliderMovement(probe,{x:clear?0:dx,y:deltaY,z:clear?0:dz},R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,filter)
     const m = controller.computedMovement()
     if(clear){m.x+=dx;m.z+=dz}
     if (onContact) {
@@ -165,7 +170,7 @@ export function characterWorld(field, {
       const hit=body.grounded&&world.castShape(
         {x:body.x,y:feet+m.y+height/2+offset,z:body.z},
         {x:0,y:0,z:0,w:1},{x:0,y:-1,z:0},probe.shape,
-        0,snap+offset*2,false,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,probe)
+        0,snap+offset*2,false,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,probe,undefined,filter)
       const walkable=n=>n&&[n.x,n.y,n.z].every(Number.isFinite)&&n.y>=Math.SQRT1_2-1e-4
       let n=hit?.normal1
       // Initial overlap with an edge can yield a different cast normal
