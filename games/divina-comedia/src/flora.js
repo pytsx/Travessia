@@ -12,7 +12,7 @@ import pack from '@travessia/engine/vegetation-pack'
 import {generateProceduralTree,proceduralTreeVariants,canopyLod,canopyMask} from '@travessia/engine/procedural-trees'
 import {decodeVegetationPack,vegetationPartGeometry,vegetationPartMaterial,vegetationParts,attachCanopyMaterial} from '@travessia/engine/vegetation-catalogue'
 import { random } from './mundo.js'
-import {campaignTreeVariant,campaignTreeMode,campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy} from './campaign-tree-visual.js'
+import {campaignTreeVariant,campaignTreeMode,campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy,campaignWoodStyle} from './campaign-tree-visual.js'
 
 export const plants=()=>decodeVegetationPack(pack)
 
@@ -30,6 +30,8 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const key=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('proceduralTree'):null
   const mode=campaignTreeMode(key,!!(placement||resident))
   const canopy=key==='directional'||key==='classic'?key:campaignCanopy
+  const woodKey=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('proceduralWood'):null
+  const woodStyle=woodKey==='legacy'||woodKey==='rounded'?woodKey:campaignWoodStyle
   const near=high?20:13,mid=high?43:32
   const leafRanges=new T.Vector3(near,mid,near*.71)
   const variant=Object.hasOwn(proceduralTreeVariants,mode)?generateProceduralTree(proceduralTreeVariants[mode]):null
@@ -58,7 +60,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       plant('stone', x, y - 0.27 * h, z, 10 * r, 8 * h, 6.7 * r, spin, Math.max(r, h) * 1.6)
     if (kind === 'tree' || kind === 'cypress') {
       if(mode==='campaign'){
-        const id=campaignTreeVariant(game.seed,{x,z}),model=campaignTreeModel(id,canopy)
+        const id=campaignTreeVariant(game.seed,{x,z}),model=campaignTreeModel(id,canopy,woodStyle)
         if(!treeSets.has(id))treeSets.set(id,{model,wood:[],leaf:[]})
         const batch=treeSets.get(id),[sx,sy,sz]=campaignTreeScale(model,{r,h})
         const wood=campaignTreeBounds(model,descriptor(x,y,z,sx,sy,sz,spin,h*.86))

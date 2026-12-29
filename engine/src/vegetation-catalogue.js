@@ -61,6 +61,15 @@ export function vegetationPartGeometry(kind,lod,shared){
     return geometry
   }
   const geometry=vegetationGeometry(lod,{bendHeight:part.bendHeight})
+  if(kind==='wood'&&lod[2]?.seams){
+    // The texture seam retains separate UVs but has one lighting normal.
+    const n=geometry.getAttribute('normal'),a=new T.Vector3(),b=new T.Vector3(),seams=lod[2].seams
+    for(let i=0;i<seams.length;i+=2){
+      const one=seams[i],two=seams[i+1]
+      a.fromBufferAttribute(n,one).add(b.fromBufferAttribute(n,two)).normalize()
+      n.setXYZ(one,a.x,a.y,a.z);n.setXYZ(two,a.x,a.y,a.z)
+    }
+  }
   return kind==='leaf'&&lod[2]?canopyAttributes(geometry,lod[2]):geometry
 }
 export function vegetationPartMaterial(kind,texture,clock,{tint=vegetationParts[kind]?.tint,space='world'}={}){

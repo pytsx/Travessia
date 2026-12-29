@@ -32,7 +32,7 @@ async function visit(chapter,quality,mode){
   })
   const file=mode==='A'?process.env.CANOPY_BASE:process.env.CANOPY_REVIEW
   const url=pathToFileURL(file||'dist/test-index.html')
-  if(!file)url.search='proceduralTree='+(mode==='A'?'classic':'directional')
+  if(!file)url.search='proceduralTree='+(mode==='A'?'classic':'directional')+'&proceduralWood=legacy'
   await page.goto(url.href)
   await page.getByRole('button',{name:'Modo livre',exact:true}).click()
   await page.evaluate(({data,quality})=>{
