@@ -10,7 +10,7 @@ import {attachCreature,creatureIntent,createCreaturePoison} from './creatures.js
 import { playerImpact, woundStrength, playerBlood, playerHitProfile, isDamageImpact, hitAim } from './player-impact.js'
 import { changeHealth, worldInputDirection, createCameraImpact } from '@travessia/engine'
 import { bindGuide, stepGuide } from './guide-behavior.js'
-import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
+import { characterController, prepareCharacters, sweepSolidContact } from '@travessia/engine/character-controller'
 import { projectileRuntime } from '@travessia/engine/projectiles'
 import { Guardian, guardians } from './guardioes.js'
 import { Duel } from './duelo.js'
@@ -116,14 +116,14 @@ export class Game {
     this.character?.dispose()
     this.character = this.motionSolids = undefined
   }
+  motionSolid(o) {
+    const bottom=this.voxelSelva?o.y:this.field.height(o.x,o.z)
+    return {id:o,x:o.x,z:o.z,r:o.r,bottom,top:bottom+(o.stepHeight||o.h||1.2)}
+  }
   syncMotion() {
     if(this.materialPlayground&&this.voxelPreview?.syncMotion){this.voxelPreview.syncMotion();return}
     if (this.motionSolids === this.obstacles) return
-    this.character.sync(this.obstacles.map(o => {
-      const bottom = this.voxelSelva?o.y:this.field.height(o.x, o.z)
-      return { id: o, x: o.x, z: o.z, r: o.r, bottom,
-        top: bottom + (o.stepHeight || o.h || 1.2) }
-    }))
+    this.character.sync(this.obstacles.map(o=>this.motionSolid(o)))
     this.motionSolids = this.obstacles
   }
   load(i) {
@@ -986,7 +986,7 @@ export class Game {
       const end=frame.end
       const range=gameSpec.projectiles[profile].sweeps[0].radius+Math.max(Math.abs(end.x-b.x),Math.abs(end.z-b.z))
       const {hits:{wall,actor},hit}=runtime.sweep(frame,{
-        wall:{targets:nearby(this.obstacles,b,range)},
+        wall:{targets:nearby(this.obstacles,b,range),query:(from,to,targets,radius)=>sweepSolidContact(from,to,targets,radius,o=>this.motionSolid(o))},
         actor:{targets:hostile?[this.p]:this.mobs,slab:victim=>{
           if(victim.hp<=0)return null
           const eye=this.eye(victim)

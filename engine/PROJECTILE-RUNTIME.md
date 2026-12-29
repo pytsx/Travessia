@@ -94,3 +94,15 @@ authored document. Native proof `tools/area-marker-browser.mjs` uses an
 actual Minos boss plan then the existing Game projectile/warning tick and
 the real Studio command. Visual effects remain strictly downstream from
 authority; no new public spell, art profile or particle runtime.
+
+### Sólidos finitos
+
+Um grupo de contato pode fornecer `query(start,end,targets,radius)`, retornando o
+mesmo recibo `{body,fraction,x,y,z}` (ou `null`) de `castDisc`. A Divina usa
+`sweepSolidContact` do controlador nativo para a cobertura: a mesma descrição
+`bottom/top/r` (ou caixa orientada/esfera em outros consumidores) e construtor de
+forma Rapier usados pelo KCC, sem criar um segundo mundo, collider ou tick. A
+consulta contínua da esfera do projétil não estende a cobertura verticalmente;
+recorta só o intervalo de pesquisa a uma caixa conservadora antes da forma
+nativa. Ordem do grupo, identidade do alvo, relógio, reflexão, terreno e dano
+continuam sob os contratos anteriores. Grupos sem `query` preservam `castDisc`.
