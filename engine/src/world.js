@@ -24,10 +24,11 @@ export function validateWorld(spec) {
   if (spec.margin != null && (!Number.isFinite(spec.margin) || spec.margin < 0)) throw new RangeError('Invalid margin')
   if (spec.valley != null) {
     const { variant = 0, amplitude, radius, grade = 0, ridges = 'none', crossingOffset = 17,
-      pathEnd = 43, start = 42, end = -43, frozen = false, ridgeRoundness = 0 } = spec.valley
+      pathEnd = 43, start = 42, end = -43, frozen = false, ridgeRoundness = 0, rockRelief=0, earthRelief=0, reliefPatchSize=6 } = spec.valley
     if (!spec.water || spec.generator !== 'terrain' || !Number.isInteger(variant) || typeof frozen !== 'boolean' ||
         ![radius, amplitude, grade, crossingOffset, pathEnd, start, end].every(Number.isFinite) ||
         radius <= 0 || amplitude < 0 || !Number.isFinite(ridgeRoundness) || ridgeRoundness < 0 || ridgeRoundness > .25 ||
+        ![rockRelief,earthRelief].every(v=>Number.isFinite(v)&&v>=0&&v<=.25)||!Number.isFinite(reliefPatchSize)||reliefPatchSize<3||reliefPatchSize>20||
         !['none', 'rings', 'waves', 'radial'].includes(ridges))
       throw new RangeError('Invalid river valley')
   }
@@ -80,7 +81,7 @@ export function* generateWorldSteps(spec,options={}){
   return spec.valley ? yield* riverValleySteps(spec,generateFieldSteps) : yield* generateFieldSteps(spec,options)
 }
 
-function* generateFieldSteps(spec, { sample, height = () => 0 }) {
+function* generateFieldSteps(spec, { sample, height = () => 0, prepareField }) {
   const { seed, size, resolution, relief = [], paths = [] } = spec
   const bounds = { x: size[0] / 2, z: size[1] / 2 }
   const n = noise(seed)
@@ -94,6 +95,7 @@ function* generateFieldSteps(spec, { sample, height = () => 0 }) {
   const field = spec.generator === 'terrain'
     ? yield* terrainGridSteps(Math.max(bounds.x, bounds.z) + (spec.margin ?? 0), resolution, sample ?? layers)
     : { height }
+  if(prepareField)yield* prepareField(field)
   if (spec.districts) Object.assign(field, districts({ ...field, seed, bounds }, spec.districts))
   const water = spec.water ? waves(spec.water.components, spec.water.sharpness) : null
   const structures = (spec.structures ?? []).map(o => ({ ...o, y: o.y ?? field.height(o.x, o.z) }))

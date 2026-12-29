@@ -23,7 +23,8 @@ export function* terrainSurfaceSteps({field,extent,resolution=field?.resolution,
       z = p.getZ(k)
     uv.setXY(k, x / uvScale, z / uvScale)
     maskAt(x,z,normal.getY(k),sample,k)
-    mask[3*k]=sample[0]
+    const substrate=field.materialBlendAtVertex?.(k)??-1
+    mask[3*k]=substrate>=0?substrate:sample[0]
     mask[3*k+1]=sample[1]
     mask[3*k+2]=sample[2]
   }

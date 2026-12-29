@@ -9,7 +9,9 @@ import {resolve,join} from 'node:path'
 import {generateWorld} from '@travessia/engine'
 import {gameSpec} from '../game.js'
 import {fresh} from '../src/memoria.js'
-const baseline=generateWorld({...gameSpec.world,valley:{...gameSpec.world.valley,ridgeRoundness:0}})
+// The independent ridge A/B deliberately disables later material relief in
+// both source builds. It measures rounding, not the coupled new deposits.
+const baseline=generateWorld({...gameSpec.world,valley:{...gameSpec.world.valley,ridgeRoundness:0,rockRelief:0,earthRelief:0}})
 const frames=[
  {id:'crest-walk',x:30.75,z:46.5,targetX:30.75,targetZ:40.5,eye:1.67},
  {id:'crest-oblique',x:25.5,z:47.5,targetX:30.75,targetZ:43.5,eye:4.0},
@@ -39,7 +41,7 @@ try{
    const g=lab.game,v=lab.view,d=v.display
    d.adapt=()=>1;d.scale=1;d.resize(1)
    g.climate.advance();g.climate.advance();g.climate.set('clear');g.climate.update(4.5)
-   const summary={seed:g.seed,chapter:g.i,roundness:g.field.spec.valley.ridgeRoundness??0,resolution:g.field.resolution,
+   const summary={seed:g.seed,chapter:g.i,roundness:g.field.spec.valley.ridgeRoundness??0,materialRelief:(g.field.spec.valley.rockRelief??0)+(g.field.spec.valley.earthRelief??0),resolution:g.field.resolution,
     weather:{...g.climate.state},scenery:g.scenery.map(({kind,x,z,r,h,spin})=>({kind,x,z,r,h,spin})),
     items:g.items.map(({kind,x,z,id})=>({kind,x,z,id})),star:{x:g.star.x,z:g.star.z},crossing:g.field.crossing,
     hdr:d.postprocessing,actor:[g.p.x,g.p.z,g.p.hp,g.p.mana]}
@@ -55,7 +57,7 @@ try{
    }
    return summary
   })
-  assert.equal(scene.roundness,roundness);assert.equal(scene.seed,234890);assert.equal(scene.resolution,192);assert(scene.hdr)
+  assert.equal(scene.roundness,roundness);assert.equal(scene.materialRelief,0,'Disable material relief in both independent ridge comparison builds');assert.equal(scene.seed,234890);assert.equal(scene.resolution,192);assert(scene.hdr)
   const views=[]
   for(const frame of frames){
    const {png,...meta}=await page.evaluate(f=>terrainRender(f),frame)

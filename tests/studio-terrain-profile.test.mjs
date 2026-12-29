@@ -52,7 +52,7 @@ test('bounded typed scene profile roundtrip, legacy absence; rejects unsupported
 })
 
 test('optional ridge roundness preserves old v1 profiles and authors bounded native shape',()=>{
- const {ridgeRoundness,...valley}=selva.valley
+ const {ridgeRoundness,rockRelief,earthRelief,reliefPatchSize,...valley}=selva.valley
  const legacy={...selva,valley},zero={...legacy,valley:{...valley,ridgeRoundness:0}}
  assert.deepEqual(validateTerrainProfile(legacy),legacy)
  parity(terrainProfileField(legacy),terrainProfileField(zero))

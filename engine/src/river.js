@@ -1,6 +1,7 @@
 import { noise } from './physics.js'
 import {finishSteps} from './preparation.js'
 import { wade } from './waves.js'
+import { terrainMaterialReliefSteps } from './terrain.js'
 
 const mix = (a, b, t) => a + (b - a) * t
 function ease(t) {
@@ -20,7 +21,8 @@ export function riverValley(spec,generate){return finishSteps(riverValleySteps(s
 export function* riverValleySteps(spec, generate) {
   const { seed, valley, size } = spec
   const { variant: i = 0, amplitude, radius: width, frozen = false, grade: slope = 0,
-    ridges = 'none', crossingOffset = 17, pathEnd = 43, start = 42, end = -43, ridgeRoundness = 0 } = valley
+    ridges = 'none', crossingOffset = 17, pathEnd = 43, start = 42, end = -43, ridgeRoundness = 0,
+    rockRelief=0,earthRelief=0,reliefPatchSize=6 } = valley
   const n = noise(seed ^ Math.imul(i, 0x9e3779b9)),
     a = (seed % 65536) * 0.000096 + i * 1.3,
     b = (seed >>> 16) * 0.000096 + i * 2.3
@@ -92,7 +94,29 @@ export function* riverValleySteps(spec, generate) {
     return mix(rampHeight, Math.min(rampHeight,0.89+distance*0.69),
       1-ease((Math.abs(x)-4)/8))
   }
-  const world = yield* generate(spec, { sample })
+  const geology=noise(seed^0xa51e1d)
+  // Stable substrate mask from the *unmodified* grid, plus broad geological
+  // outcrops. Feather the effect outside authored routes, crossing, water and
+  // entrance/exit neighborhoods. No physical sand layer is implied here.
+  function classify(x,z,normalY,out,slopeSafety){
+    const distance=Math.abs(x-path(z)),r=bank(x,z)
+    const route=ease((distance-4)/4)*ease((Math.abs(x)-4)/4)
+    const coast=ease((r-6)/4.5)
+    const abutment=ease((Math.max(Math.abs(x)-7,Math.abs(z-crossing)-12))/4)
+    const entrance=ease((Math.max(Math.abs(x),Math.abs(z-start))-14.5)/5)
+    const exit=ease((Math.max(Math.abs(x),Math.abs(z-end))-8)/5)
+    const rim=ease((size[0]/2-Math.abs(x)-3)/6)*ease((size[1]/2-Math.abs(z)-3)/6)
+    const strength=route*coast*abutment*entrance*exit*rim
+    const trail=1-Math.min(1,Math.max(0,(distance-1.14+.23*Math.sin(x*4.2+z*1.6))*.83))
+    const cliff=Math.min(1,Math.max(0,(.977-normalY)*3.5))
+    const old=Math.max(cliff,1-Math.min(1,Math.max(0,(r-.5)/2.8)),trail*.76)
+    const patch=ease((geology(x/reliefPatchSize,z/reliefPatchSize)-.04)/.48)
+    // Broad patches reveal the same substrate that displaces the native mesh.
+    // Preserve already steep exposed rock; graphics still supplies its detail.
+    out[0]=Math.max(old,patch*strength*slopeSafety);out[1]=strength
+  }
+  const world = yield* generate(spec, { sample,
+    ...(!frozen&&(rockRelief>0||earthRelief>0)?{prepareField:field=>terrainMaterialReliefSteps(field,{rockRelief,earthRelief,classify,alignment:field.resolution%2===0?2:1})}:{}) })
   const { height: bed, water: swell } = world
   function depth(x, z) {
     return bank(x, z) < 2 ? Math.max(0, surface(x) - bed(x, z)) : 0
