@@ -101,7 +101,7 @@ for(const group of ['transfer','transfer-pilot'])for(const name of ['light','slo
     split:split.length,firstSplit:split[0]?.t,roles,cycles:['foot_l','foot_r','hand_l','hand_r'].flatMap(id=>cycles(segments,id))}
 }
 const cost=[]
-for(const path of ['physics','render']){
+for(const path of ['physics','render','render-repeat']){
   const {browser,results}=read('actuation/'+path)
   for(const count of [1,4,8])for(const mode of ['plain','integrated']){
     const r=results.filter(s=>s.mode===mode&&s.count===count)
@@ -110,7 +110,7 @@ for(const path of ['physics','render']){
     const stat=a=>[.5,.95,.99].map(p=>pct(a,p))
     const simulation=r.flatMap(s=>s.times)
     cost.push({path,browser,count,mode,simulation:stat(simulation),perActor:stat(simulation.map(x=>x/count)),
-      submitted:path==='render'?stat(r.flatMap(s=>s.submission)):null,perPass99:r.map(s=>s.submit[2])})
+      submitted:path.startsWith('render')?stat(r.flatMap(s=>s.submission)):null,perPass99:r.map(s=>s.submit[2])})
   }
 }
 const evidence={...read('brief'),total,changed,trials,support,poses,cost}

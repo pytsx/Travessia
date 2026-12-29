@@ -21,6 +21,6 @@ try{
     const r=await page.evaluate(list=>run(...list),[n,mode,draw])
     results.push({...r,pass})
     console.log(mode,n,r.ms,r.submit,r.states)
-    writeFileSync('dist/actuation/'+(draw?'render':'physics')+'.json',JSON.stringify({browser:b.version(),results}))
+    writeFileSync('dist/actuation/'+(draw?(process.argv.includes('--repeat')?'render-repeat':'render'):'physics')+'.json',JSON.stringify({browser:b.version(),results}))
   }
 }finally{await b.close()}

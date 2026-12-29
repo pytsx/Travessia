@@ -77,8 +77,9 @@ A instrumentação do jogo existe somente no bundle de teste. Cada comparação 
 ~~~sh
 node "$T/cost.mjs"
 node "$T/cost.mjs" --draw
+node "$T/cost.mjs" --draw --repeat
 node "$T/report.mjs"
 node "$T/evidence.mjs"
 ~~~
 
-Execute os custos sem builds concorrentes. Três passagens alternam a ordem, com 24 ticks de aquecimento e 240 medidos por passagem. O p99 agregado é o elemento de ordem 713 nas 720 observações. O custo por ator é a divisão do lote pelo número de personagens. Os registros individuais ficam em `dist/actuation/{physics,render}.json`. O pacote de fechamentos usa `dist/report.json` com vetores e magnitudes por origem e `dist/evidence.json` com comparações e cargas. O verificador falha em caso de divergência das 46, perda de retorno nas 21, erro de autoridade, captura parcial de custo ou discrepância do par exportado. Não emite aprovação artística.
+Execute os custos sem builds concorrentes. Três passagens alternam a ordem, com 24 ticks de aquecimento e 240 medidos por passagem. O p99 agregado é o elemento de ordem 713 nas 720 observações. O custo por ator é a divisão do lote pelo número de personagens. Os registros individuais ficam em `dist/actuation/{physics,render,render-repeat}.json`. O pacote de fechamentos usa `dist/report.json` com vetores e magnitudes por origem e `dist/evidence.json` com comparações e cargas. O verificador falha em caso de divergência das 46, perda de retorno nas 21, erro de autoridade, captura parcial de custo ou discrepância do par exportado. Não emite aprovação artística.

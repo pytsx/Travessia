@@ -1,5 +1,7 @@
 # Corpo procedural · guia de continuidade
 
+**Piloto de proteção lateral sobre a #341** · Leia [Apoios, alcance e limites](handoff/APOIOS.md) e o [roteiro de reprodução](../../tools/actuation/README.md). Só o documento que pede `npc.adaptiveReach` ativa o alcance no Studio. As referências datadas abaixo descrevem as respectivas revisões.
+
 **Ponto de partida em 28/12/2026** · Um humanoide optativo no Studio. A simulação de jogo continua experimental. Para executar desde um checkout limpo, siga a [ficha de reprodução com as 46 tomadas](handoff/REPRODUCAO.md). Comece por M1, M2 e M3, depois compare a transferência no jogo. Guarde a saída por revisão fora da árvore de fontes.
 
 **Última revisão do controlador** · [8ec2f02](https://github.com/pytsx/Travessia/commit/8ec2f025ebc40edcece65855566d54f6818c619c) acrescenta recolhimento ventral quando a primeira estratégia esgota o apoio. Leia [combate, medições e reprodução na #300](handoff/COMBATE.md) antes de interpretar os registros históricos. O host experimental continua fora desta branch.
