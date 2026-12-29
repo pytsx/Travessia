@@ -267,6 +267,11 @@ function castGiftEffect(g,id,heavy){
     reaction.queueArea({...authored,version:1,sourceId:reaction.sourceId,eventId:'area:'+g.data.spells,tick:reaction.state.tick+1,positionM,direction,shape:'sphere'},
       {halfAngleRad,heightM,visibility:()=>vegetationAreaVisibility(g,positionM,authored.radiusM)})
   }
+  // Independent generic thermal area receiver, same accepted paid edge.
+  // It is not a wind packet, combat effect, ignition command or VFX.
+  const areaHeat=gifts[id]?.thermalStimulus?.[heavy?'hold':'tap']
+  if(!projectile&&!outcome.ritual&&areaHeat?.mode==='thermal-extraction')
+    g.materialState?.extractArea(g,areaHeat,g.data.spells)
   giftFeedback(g,id,heavy,presentation,projectile)
   // Paid cast only; the earned rank release has no camera impulse.
   if(projectile)cameraTravel={x:projectile.vx,y:projectile.vy,z:projectile.vz}
