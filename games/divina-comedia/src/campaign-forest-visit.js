@@ -1,6 +1,7 @@
+import {createVegetationBranchTable,branchResponseProfile} from '@travessia/engine/vegetation-branch-response'
 import {vegetationDescriptor} from '@travessia/engine/graphics'
 import {campaignForestManifest} from './campaign-forest.js'
-import {campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy,campaignWoodStyle} from './campaign-tree-visual.js'
+import {campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy,campaignWoodStyle,campaignArticulated,campaignBranchImpact} from './campaign-tree-visual.js'
 import {campaignVegetationResponse,reactionLocalHeight,bindReactionDescriptor} from './vegetation-response.js'
 
 // Game owns one visit's simulation rows/state. Scene objects borrow copies
@@ -9,16 +10,16 @@ import {campaignVegetationResponse,reactionLocalHeight,bindReactionDescriptor} f
 // until its last presentation lease is released.
 export function createCampaignForestVisit(game){
  const {field,seed,i:chapter,scenery,obstacles}=game
- const manifest=campaignForestManifest({field,seed,chapter,scenery,obstacles}),make=vegetationDescriptor(),heights=new Map(),trees=new Map(),reactiveTrees=[],bushes=[]
+ const manifest=campaignForestManifest({field,seed,chapter,scenery,obstacles}),make=vegetationDescriptor(),heights=new Map(),trees=new Map(),reactiveTrees=[],bushes=[],branchRows=[]
  for(const row of manifest.trees){
-  const model=campaignTreeModel(row.variant,campaignCanopy,campaignWoodStyle),[sx,sy,sz]=campaignTreeScale(model,row.source),{x,y,z,h,spin}=row.source
+  const model=campaignTreeModel(row.variant,campaignCanopy,campaignWoodStyle,campaignArticulated),[sx,sy,sz]=campaignTreeScale(model,row.source),{x,y,z,h,spin}=row.source
   const d=campaignTreeBounds(model,make(x,y,z,sx,sy,sz,spin,h*.86))
   if(!heights.has(row.variant))heights.set(row.variant,reactionLocalHeight(model.wood,model.leaf,model.sectors))
   bindReactionDescriptor(d,row.id,'tree',heights.get(row.variant));trees.set(row.index,{row,model,descriptor:d})
-  if(row.obstacle)reactiveTrees.push({source:row.obstacle,descriptor:d,variant:row.variant})
+  if(row.obstacle)reactiveTrees.push({source:row.obstacle,descriptor:d,variant:row.variant});if(campaignBranchImpact&&model.articulation)branchRows.push({id:d.reactionId,x:d.m.elements[12],z:d.m.elements[14],groups:model.articulation.map(r=>({...r,reactionId:d.reactionId+':l:'+r.id,profile:branchResponseProfile(r,d.m.elements).profile}))})
  }
  for(const b of manifest.bushes)bushes.push(bindReactionDescriptor(make(...b.args),b.id,'bush',0))
- const reaction=campaignVegetationResponse(manifest.patches,bushes,reactiveTrees,'dante-veg-'+chapter+'-'+seed)
+ const branchPose=campaignBranchImpact?createVegetationBranchTable(branchRows):null,reaction=campaignVegetationResponse(manifest.patches,bushes,reactiveTrees,'dante-veg-'+chapter+'-'+seed,branchPose)
  let retired=false,borrows=0
  const release=()=>{if(retired&&borrows===0)reaction.state.dispose()}
  const copy=d=>({...d,m:d.m.clone(),bounds:d.bounds.clone()})

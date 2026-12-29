@@ -111,7 +111,7 @@ test('classified surface receipt belongs exclusively to the winning native conta
  assert.deepEqual(event.surfaceContact,{status:'surface',materialId:'bark',plateId:'0:0:34:0',triangle:17});assert(Object.isFrozen(event.surfaceContact));assert.deepEqual(event.contactPoint,real.contactPoint)
  assert.equal(run(real,{body:body(),fraction:.2,x:0,y:1,z:.4}).surfaceContact,undefined)
  assert.equal(run(real,null,false).surfaceContact,undefined)
- const unknown={body:real.body,fraction:.4,x:0,y:1,z:.8,surface:{status:'unknown'}}
+ const guided={...real,surface:{...real.surface,articulation:{group:3,lever:.7}}};const receipt=run(guided,null);assert.deepEqual(receipt.surfaceContact.articulation,{group:3,lever:.7});assert(Object.isFrozen(receipt.surfaceContact.articulation));assert.equal(run(guided,{body:body(),fraction:.2,x:0,y:1,z:.4}).surfaceContact,undefined);assert.throws(()=>run({...real,surface:{...real.surface,articulation:{group:0,lever:1}}},null),/contact result/);const unknown={body:real.body,fraction:.4,x:0,y:1,z:.8,surface:{status:'unknown'}}
  const u=run(unknown,null);assert.deepEqual(u.surfaceContact,{status:'unknown'});assert.equal(u.contactPoint,undefined)
  assert.throws(()=>run({...unknown,contactPoint:real.contactPoint},null),/contact result/)
  assert.throws(()=>run({...real,surface:{...real.surface,point:{x:0,y:99,z:0}}},null),/contact result/)

@@ -1,3 +1,4 @@
+import {branchResponseMax} from '@travessia/engine/vegetation-branch-response'
 import {rockVegetationPose} from '@travessia/engine/vegetation-contact'
 import { worldStream } from '@travessia/engine'
 import {
@@ -6,7 +7,7 @@ import {
   instanceStream,
   passFilter,
   sceneAtmosphereDensity,
-  inspectVegetationBend,createVegetationWindClock,defineVegetationWind,vegetationWindPadding,vegetationDescriptor,vegetationCellBounds,vegetationCells,packedVegetationCapacity,vegetationFogRange,vegetationPolicy,
+  inspectVegetationBend,createVegetationWindClock,createVegetationBranchView,defineVegetationWind,vegetationWindPadding,vegetationDescriptor,vegetationCellBounds,vegetationCells,packedVegetationCapacity,vegetationFogRange,vegetationPolicy,
 } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 import pack from '@travessia/engine/vegetation-pack'
@@ -17,19 +18,19 @@ import {authorForestCover,campaignForestManifest} from './campaign-forest.js'
 import {campaignVegetationResponse,grassReactionId,reactionMatrix,vegetationTreeObstacles,reactionLocalHeight,bindReactionDescriptor} from './vegetation-response.js'
 import {vegetationProfiles} from '@travessia/engine/vegetation-reaction'
 import {campaignBarkMaterial} from './tree-bark-material.js'
-import {campaignTreeVariant,campaignTreeMode,campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy,campaignWoodStyle} from './campaign-tree-visual.js'
+import {campaignTreeVariant,campaignTreeMode,campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy,campaignWoodStyle,campaignLimbAmplitude} from './campaign-tree-visual.js'
 
 export const plants=()=>decodeVegetationPack(pack)
 
 const winds=Object.freeze(Object.fromEntries(Object.entries(vegetationParts).filter(([,part])=>part.amplitude!==undefined).map(([kind,part])=>[
   kind,defineVegetationWind({amplitude:part.amplitude,flutter:part.flutter,space:'batch'}),
 ])))
+const impactWinds=Object.freeze(Object.fromEntries(['wood','leaf'].map(kind=>[kind,defineVegetationWind({...winds[kind],limbAmplitude:campaignLimbAmplitude,limbResponseMax:branchResponseMax})])))
+const articulatedWinds=Object.freeze(Object.fromEntries(['wood','leaf'].map(kind=>[kind,defineVegetationWind({...winds[kind],limbAmplitude:campaignLimbAmplitude})])))
 export function flora(scene, assets, game, high, volumes, {placement, sampleTerrain,resident} = {}) {
   if(resident&&(!Number.isFinite(resident.padding)||resident.padding<0||resident.padding>2||typeof resident.resolve!=='function'))throw TypeError('Invalid flora residency')
   const { field: f, i } = game,
-    rand = random(game.seed ^ 927489),
-    windClock=createVegetationWindClock({spatial:!!game.climate.state.spatial})
-  if(windClock.field)ownSceneLease(scene,[windClock.field.texture.value],()=>windClock.field.texture.value.dispose())
+    rand = random(game.seed ^ 927489)
   // Campaign defaults to two seeded procedural tree shapes. Test-only
   // original/named A/B remains available; voxel host placement is unchanged.
   const key=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('proceduralTree'):null
@@ -40,6 +41,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const woodStyle=['legacy','rounded','plated','weathered'].includes(woodKey)?woodKey:campaignWoodStyle
   const normalCandidate=!placement&&!resident&&i===0&&!game.data?.free&&!chapterEdit(i)&&mode==='campaign'&&canopy===campaignCanopy&&woodStyle===campaignWoodStyle&&Number.isInteger(game.seed)&&game.seed>=0&&game.seed<=0xffffffff
   const visit=normalCandidate&&game.forestVisit?.matches(game)?game.forestVisit:null
+  const branchView=visit?.reaction.branchPose?createVegetationBranchView(visit.reaction.branchPose):null,windClock=createVegetationWindClock({spatial:!!game.climate.state.spatial,branches:branchView});if(windClock.field)ownSceneLease(scene,[windClock.field.texture.value],()=>windClock.field.texture.value.dispose());if(branchView)ownSceneLease(scene,branchView.textures,()=>branchView.dispose())
   if(normalCandidate&&game.forestOwnership===true&&!visit)throw Error('Game must prepare forest visit before rendering')
   const manifest=normalCandidate?(visit?.manifest??campaignForestManifest({field:f,seed:game.seed,chapter:i,scenery:game.scenery,obstacles:game.obstacles})):null
   const authoredTrees=manifest&&new Map(manifest.trees.map(r=>[r.index,r]))
@@ -151,8 +153,8 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const bendPlant = brushTransform(),reactionSample=new Float64Array(3),bendMatrix=new T.Matrix4()
   const batches = [],materials=new Map()
   const parts=Object.entries(sets).map(([kind,objects])=>({kind,objects,lods:variant?.[kind]}))
-  for(const [id,{model,wood,leaf}] of treeSets)for(const [kind,objects] of [['wood',wood],['leaf',leaf]])parts.push({kind,objects,lods:model[kind],id,barkProfile:kind==='wood'?model.wood[0][2]?.bark?.morphology:null,sectors:kind==='leaf'?model.sectors:null})
-  for (const {kind,objects,lods,id,barkProfile,sectors} of parts) {
+  for(const [id,{model,wood,leaf}] of treeSets)for(const [kind,objects] of [['wood',wood],['leaf',leaf]])parts.push({kind,objects,lods:model[kind],id,articulated:!!model.articulation,barkProfile:kind==='wood'?model.wood[0][2]?.bark?.morphology:null,sectors:kind==='leaf'?model.sectors:null})
+  for (const {kind,objects,lods,id,barkProfile,sectors,articulated} of parts) {
     if (!objects.length && !(kind === 'grass' && cover)) continue
     const rock = kind === 'stone',
       wood = kind === 'wood',
@@ -173,9 +175,9 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
             : 0xe5ffb8
     // Procedural campaign wood borrows one authored PBR set across both
     // tree variants and all LODs. Original atlas geometry is untouched.
-    const bark=wood&&!!id&&!barkOriginal,materialKey=bark?'procedural-wood:'+JSON.stringify(barkProfile??{}):kind
+    const windProfile=articulated?(branchView?impactWinds[kind]:articulatedWinds[kind]):winds[kind],bark=wood&&!!id&&!barkOriginal,materialKey=(bark?'procedural-wood:'+JSON.stringify(barkProfile??{}):kind)+(articulated?(branchView?':articulated-impact':':articulated'):'')
     if(!materials.has(materialKey)){
-      const source=bark?campaignBarkMaterial(scene,windClock,winds.wood,barkProfile??{},woodStyle==='weathered'):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch'})
+      const source=bark?campaignBarkMaterial(scene,windClock,windProfile,barkProfile??{},woodStyle==='weathered'):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch',windProfile})
       materials.set(materialKey,sectors?attachCanopyMaterial(source,leafRanges):source)
     }
     const mat=materials.get(materialKey)
@@ -255,7 +257,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       ? meshes.map((mesh) => {
           const peak=inspectVegetationBend(mesh.geometry)
           const profile=grass?'grass':kind==='bush'?'bush':'tree'
-          const padding=vegetationWindPadding(peak,winds[kind])+(reaction?vegetationProfiles[profile].maxDeflectionM:0)
+          const padding=vegetationWindPadding(peak,windProfile)+(reaction?vegetationProfiles[profile].maxDeflectionM:0)
           const pair=splitInstances(mesh,volumes,padding)
           if(id){pair.outside.name=mesh.name+' outside local lights';pair.outside.userData.campaignTree=mesh.userData.campaignTree}
           if (mirrorCull && !grass)
@@ -296,7 +298,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const animate=(camera, changed) => {
     const climate=game.climate
     windClock.update(climate.state.windTravel,climate.state.windScale??climate.state.wind)
-    windClock.updateField(climate.fieldFor?.(i)??(climate.fieldChapter===i?climate.field:null))
+    windClock.updateField(climate.fieldFor?.(i)??(climate.fieldChapter===i?climate.field:null));branchView?.update(reaction?.branchPose)
     camera.updateMatrixWorld()
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     // Keep near silhouettes intact. Where fog absorbs over 70% of the
@@ -342,7 +344,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     }
   }
   if(visit)animate.rebindForest=next=>{
-    if(!activeLease||!borrowedVisit.samePresentation(next))return false
+    if(!activeLease||!borrowedVisit.samePresentation(next)||!!branchView!==!!next.reaction.branchPose)return false
     const replacement=next.borrow();activeLease.dispose();activeLease=replacement
     borrowedVisit=next;reaction=next.reaction;lastReactionRevision=undefined
     return true

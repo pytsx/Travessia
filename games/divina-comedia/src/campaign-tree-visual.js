@@ -3,12 +3,16 @@
 // bound draw groups; the shared generator owns all branches and foliage.
 import * as T from '@travessia/engine/three'
 import {generateProceduralTree,proceduralTreeVariants} from '@travessia/engine/procedural-trees'
+import {branchResponseMax} from '@travessia/engine/vegetation-branch-response'
 import {vegetationWindPadding} from '@travessia/engine/graphics'
 import {vegetationParts} from '@travessia/engine/vegetation-catalogue'
 export const campaignTreeVariants=Object.freeze(['forest_oak_young','forest_oak_mature'])
 // Approved campaign default. Explicit classic/directional test selectors remain.
 export const campaignCanopy='directional'
 export const campaignWoodStyle='weathered'
+export const campaignArticulated=true
+export const campaignLimbAmplitude=.045
+export const campaignBranchImpact=true
 export function campaignTreeVariant(seed,{x,z}){
   let n=(seed^Math.imul(Math.round(x*1024),0x9e3779b1)^Math.imul(Math.round(z*1024),0x85ebca6b))>>>0
   n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b)
@@ -21,13 +25,13 @@ export function campaignTreeMode(testKey,experimentalPlacement=false){
 // Raw model data has no GPU resources. One copy per selected catalogue key
 // across chapter visits; the existing scene owns/disposes native geometry.
 const models=new Map()
-export function campaignTreeModel(key,canopy=campaignCanopy,woodStyle=campaignWoodStyle){
+export function campaignTreeModel(key,canopy=campaignCanopy,woodStyle=campaignWoodStyle,articulated=false){
   if(!campaignTreeVariants.includes(key))throw TypeError('Invalid campaign tree variant')
   if(canopy!=='classic'&&canopy!=='directional')throw TypeError('Invalid campaign canopy')
   if(!['legacy','rounded','plated','weathered'].includes(woodStyle))throw TypeError('Invalid campaign wood style')
-  const cacheKey=key+':'+canopy+':'+woodStyle
+  const cacheKey=key+':'+canopy+':'+woodStyle+':'+Number(articulated)
   if(models.has(cacheKey))return models.get(cacheKey)
-  const model=generateProceduralTree(proceduralTreeVariants[key],{directional:canopy==='directional',woodStyle}),factor=4.5/model.height
+  const model=generateProceduralTree(proceduralTreeVariants[key],{directional:canopy==='directional',woodStyle,articulated}),factor=4.5/model.height
   const box=new T.Box3(),point=new T.Vector3();let padding=0,radial2=0
   const foliage=model.sectors?[model.leaf[0],...model.sectors]:model.leaf
   for(const [kind,lods] of [['wood',model.wood],['leaf',foliage]])for(const [data,,profile] of lods){
@@ -35,11 +39,12 @@ export function campaignTreeModel(key,canopy=campaignCanopy,woodStyle=campaignWo
       data[i]*=factor;data[i+1]*=factor;data[i+2]*=factor
       point.set(data[i],data[i+1],data[i+2]);box.expandByPoint(point)
       if(model.sectors)radial2=Math.max(radial2,point.x*point.x+point.z*point.z)
-      padding=Math.max(padding,vegetationWindPadding((Math.max(0,point.y)/vegetationParts[kind].bendHeight)**2,vegetationParts[kind]))
+      padding=Math.max(padding,vegetationWindPadding((Math.max(0,point.y)/vegetationParts[kind].bendHeight)**2,{...vegetationParts[kind],limbAmplitude:articulated?campaignLimbAmplitude:0,limbResponseMax:articulated&&campaignBranchImpact?branchResponseMax:0}))
     }
     if(profile?.lobes)for(let i=0;i<profile.lobes.length;i++)if(i%4!==3)profile.lobes[i]*=factor
+    if(profile?.limbFlex)for(let i=0;i<profile.limbFlex.length;i+=4){const a=profile.limbFlex,g=Math.hypot(a[i],a[i+1],a[i+2]);if(g>0){const scale=Math.max(.02,Math.min(20,g/factor))/g;a[i]*=scale;a[i+1]*=scale;a[i+2]*=scale}}
   }
-  const result={wood:model.wood,leaf:model.leaf,sectors:model.sectors,radial:Math.sqrt(radial2),baseRadius:model.radius*factor,box,padding,stats:model.stats}
+  const result={...(model.articulation?{articulation:Object.freeze(model.articulation.map(r=>Object.freeze({...r,length:r.length*factor,radius:r.radius*factor,gain:Math.max(.02,Math.min(20,r.gain/factor))})))}:{}),wood:model.wood,leaf:model.leaf,sectors:model.sectors,radial:Math.sqrt(radial2),baseRadius:model.radius*factor,box,padding,stats:model.stats}
   models.set(cacheKey,result);return result
 }
 export function campaignTreeScale(model,{r,h}){
