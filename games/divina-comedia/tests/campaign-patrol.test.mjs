@@ -38,6 +38,20 @@ test('actual Aqueronte story first existing guard patrols visibly, tracks actual
   finally{again.disposeMotion()}
  }finally{g.disposeMotion()}
 })
+test('active arrival preserves the existing encounter dispatch and typed route ownership',()=>{
+ const g=new Game({...fresh('Travessia Aqueronte'),chapter:1,seeds:{1:234891}})
+ try{
+  g.mode='play'
+  for(let i=0;i<240&&!sentry(g);i++)step(g,1,{z:1})
+  const a=sentry(g)
+  assert.ok(a&&g.p.moving>2,'native running arrival reaches first wave')
+  assert.equal(a.kind,'guarda');assert.equal(a.hp,90)
+  assert.ok(campaignPatrolState(a),'same typed route remains available on loss of contact')
+  step(g,1,{z:1})
+  assert.notEqual(a.senses.mode,'idle')
+  assert.equal(campaignPatrolState(a).intent.state,'alert')
+ }finally{g.disposeMotion()}
+})
 test('the typed route uses existing obstacle steering and native KCC, retaining one physical body',()=>{
  const g=make()
  try{

@@ -132,11 +132,13 @@ export class Waves {
         const spot = this.location(g, false)
         if (!spot) return false
         const m = g.enemy(type, spot.x, spot.z, 100 + serial)
-        // Keep the normal wave quota and ID. One Aqueronte sentry patrols
-        // until actual perception; every other reinforcement uses the
-        // original encounter alert and combat response.
+        // Retain the encounter dispatch for an active/noisy arrival. An
+        // observing or sneaking player can see the first Aqueronte sentry
+        // patrol before perception, and it resumes its route after contact.
+        // Other reinforcement quotas, alerts and combat remain unchanged.
         const stationed=serial===0&&bindCampaignPatrol(g,m)
-        if(!stationed){signalNpc(m,g.time,g.p);m.yaw=angle(m,g.p)}
+        const activeArrival=g.p.moving>2||g.p.cast>0||g.p.swing>0||g.p.dash>0
+        if(!stationed||activeArrival){signalNpc(m,g.time,g.p);m.yaw=angle(m,g.p)}
         m.wait = 1.35
         g.mobs.push(m)
         g.sparks(m, 'fire', 16)
