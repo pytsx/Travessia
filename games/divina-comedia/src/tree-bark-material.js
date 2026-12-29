@@ -35,32 +35,38 @@ const scenes=new WeakMap()
 // variants). The generator supplies identical seed/density/warp parameters
 // to its plate geometry and this material. Never acquire per tree/LOD.
 export function campaignBarkMaterial(scene,clock,wind,input={},weathered=false){
-  const quality=1,recipe=campaignBarkRecipeFor(input),key=JSON.stringify(recipe)
+  const quality=1,recipe=campaignBarkRecipeFor(input),recipeKey=JSON.stringify(recipe),key=recipeKey+(wind.coherentTree?'|wind:'+JSON.stringify(wind):'')
   let state=scenes.get(scene)
-  if(!state){state={clock,wind,weathered,pool:surfacePool({budgetBytes:(weathered?3:2)*surfaceBytes(quality)}),materials:new Map(),exposed:null};scenes.set(scene,state)}
-  if(state.clock!==clock||state.wind!==wind||state.weathered!==weathered)throw TypeError('Bark material scene wind mismatch')
+  if(!state){state={clock,wind,weathered,pool:surfacePool({budgetBytes:(weathered?3:2)*surfaceBytes(quality)}),materials:new Map(),sources:new Map(),exposed:null};scenes.set(scene,state)}
+  if(state.clock!==clock||state.weathered!==weathered||(!state.wind.coherentTree||!wind.coherentTree)&&state.wind!==wind)throw TypeError('Bark material scene wind mismatch')
   if(state.materials.has(key))return state.materials.get(key)
-  function maybeDispose(){if(!state.materials.size&&!state.exposed){state.pool.dispose();scenes.delete(scene)}}
+  function maybeDispose(){if(!state.materials.size&&!state.sources.size&&!state.exposed){state.pool.dispose();scenes.delete(scene)}}
   if(weathered&&!state.exposed){
     state.exposed=state.pool.acquire(exposedWoodRecipe,quality)
     const raw=state.exposed.material
     ownSceneLease(scene,[raw,raw.map,raw.normalMap,raw.roughnessMap],()=>{state.exposed.release();state.exposed=null;maybeDispose()})
   }
-  const lease=state.pool.acquire(recipe,quality),source=lease.material
-  const material=source.clone()
+  // One raw lease per normalized PBR recipe, one presentation clone per
+  // wind uniform variant. Scene resources must never be registered twice.
+  let entry=state.sources.get(recipeKey),newSource=!entry
+  if(newSource){const lease=state.pool.acquire(recipe,quality);entry={lease,source:lease.material}}
+  const {lease,source}=entry,material=source.clone()
   material.name='PBR / forest-bark'
   material.side=T.DoubleSide
   material.userData.vertexDaylight=true
   function release(){
     material.dispose()
-    lease.release()
     state.materials.delete(key)
     maybeDispose()
   }
   try{
     applyVegetationWind(material,wind,clock);if(weathered)applyBarkExposure(material,state.exposed.material)
-    ownSceneLease(scene,[material,source,source.map,source.normalMap,source.roughnessMap],release)
+    if(newSource){
+      ownSceneLease(scene,[source,source.map,source.normalMap,source.roughnessMap],()=>{lease.release();state.sources.delete(recipeKey);maybeDispose()})
+      state.sources.set(recipeKey,entry)
+    }
+    ownSceneLease(scene,[material],release)
     state.materials.set(key,material)
     return material
-  }catch(error){release();throw error}
+  }catch(error){if(newSource&&!state.sources.has(recipeKey))lease.release();release();throw error}
 }

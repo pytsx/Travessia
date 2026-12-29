@@ -23,16 +23,36 @@ export function vegetationPoseSnapshot({tick,time,strength,origin=[0,0],field=nu
  return Object.freeze({tick,time:t,strength:s,origin:o,revision,field:fieldInfo,copyWindImage,sampleWind:sample})
 }
 
-function validateFrame(snapshot,{amplitude,flutter=true,space='world',instanceMatrix=null,modelMatrix=null,batchingMatrix=null,limbAmplitude=0,limbResponseMax=0}){
+// Optional woody profile expressed in the same local units as geometry.
+export function coherentTreeProfile(input){
+ if(!input||typeof input!=='object'||!['radius','radial','maxHeight'].every(k=>Number.isFinite(input[k])&&input[k]>0&&input[k]<=100)||input.radial<input.radius||Object.keys(input).length!==3)throw TypeError('Invalid coherent tree wind profile')
+ return Object.freeze({radius:input.radius,radial:input.radial,maxHeight:input.maxHeight})
+}
+function validateFrame(snapshot,{amplitude,flutter=true,space='world',instanceMatrix=null,modelMatrix=null,batchingMatrix=null,limbAmplitude=0,limbResponseMax=0,coherentTree=null}){
  if(!snapshot||!Number.isFinite(amplitude)||amplitude<0||amplitude>2||!['batch','world'].includes(space)||typeof flutter!=='boolean'||!Number.isFinite(limbAmplitude)||limbAmplitude<0||limbAmplitude>.1||!Number.isFinite(limbResponseMax)||limbResponseMax<0||limbResponseMax>.65||[instanceMatrix,modelMatrix,batchingMatrix].some(m=>m&&(!finite(m,16)||m[3]!==0||m[7]!==0||m[11]!==0||m[15]!==1)))throw new TypeError('Invalid vegetation vertex pose')
+ if(coherentTree){coherentTreeProfile(coherentTree);if(space!=='batch'||!instanceMatrix||batchingMatrix)throw TypeError('Coherent tree wind requires a batch-space instance')}
 }
 export function prepareVegetationPoseFrame(snapshot,options){
  validateFrame(snapshot,options)
- const {amplitude,flutter=true,space='world',instanceMatrix:im=null,modelMatrix:mm=null,batchingMatrix:bm=null,limbAmplitude=0,limbResponseMax=0}=options,world=space==='world',t=snapshot.time,strength=snapshot.strength,ox=snapshot.origin[0],oz=snapshot.origin[1]
+ const {amplitude,flutter=true,space='world',instanceMatrix:im=null,modelMatrix:mm=null,batchingMatrix:bm=null,limbAmplitude=0,limbResponseMax=0,coherentTree=null}=options,world=space==='world',t=snapshot.time,strength=snapshot.strength,ox=snapshot.origin[0],oz=snapshot.origin[1]
  // All inputs are immutable for this canonical frame. The field sample at
  // instance origin and the structural volume determinant do not depend on vertex.
  const wind=(wx,wz)=>{const mag=Math.max(Math.hypot(wx,wz),C.minMagnitude);return [wx/mag,wz/mag,Math.min(mag,C.maxStrength/Math.max(strength,C.minMagnitude))]}
  const fixedWind=im&&snapshot.sampleWind?wind(...snapshot.sampleWind(im[12]+ox,im[14]+oz)):null
+ let tree=null
+ if(coherentTree){
+  // Root-phase forcing shared by every wood/leaf/plate vertex. Authored
+  // beam size is scaled by actual instance columns (not artist wind color).
+  const r=f(coherentTree.radius),radial=f(coherentTree.radial),height=f(coherentTree.maxHeight),
+    sx=Math.hypot(im[0],im[1],im[2]),sz=Math.hypot(im[8],im[9],im[10]),
+    h=4.5*Math.hypot(im[4],im[5],im[6]),radius=Math.max(.001,r*Math.sqrt(sx*sz)),
+    gain=Math.min(1e6,Math.min(100,h/8)**3*Math.min(100,.5/radius)**4),stiff=.2+.2*gain/(1+gain),
+    bound=Math.max(.001,radial*Math.max(sx,sz)+height*Math.hypot(im[4],im[6])),
+    rootX=im[12],rootY=im[13],rootZ=im[14],x=rootX+ox,z=rootZ+oz,
+    gust=C.gustBase+C.gustAmplitude*Math.sin(x*C.gustX+z*C.gustZ-t*C.gustTime),
+    wave=Math.sin(x*C.waveX+z*C.waveZ-t*C.waveTime)+C.wave2*Math.sin(x*C.wave2X-t*C.wave2Time)
+  tree={stiff,bound,rootX,rootY,rootZ,gust,wave}
+ }
  let det2=1
  if(limbAmplitude){const tx=p=>{const q=directionTransform(directionTransform(p,bm),im);return world?directionTransform(q,mm):q},det=dot(tx([1,0,0]),cross(tx([0,1,0]),tx([0,0,1])));det2=Math.max(.000001,det*det)}
  // Internal canonical array kernel. Geometry and response arrays were validated
@@ -43,10 +63,20 @@ export function prepareVegetationPoseFrame(snapshot,options){
   if(im){x=im[0]*px+im[4]*py+im[8]*pz+im[12];y=im[1]*px+im[5]*py+im[9]*pz+im[13];z=im[2]*px+im[6]*py+im[10]*pz+im[14];px=x;py=y;pz=z}
   if(world&&mm){x=mm[0]*px+mm[4]*py+mm[8]*pz+mm[12];y=mm[1]*px+mm[5]*py+mm[9]*pz+mm[13];z=mm[2]*px+mm[6]*py+mm[10]*pz+mm[14];px=x;py=y;pz=z}
   x=px+ox;z=pz+oz
-  const gust=C.gustBase+C.gustAmplitude*Math.sin(x*C.gustX+z*C.gustZ-t*C.gustTime),wave=Math.sin(x*C.waveX+z*C.waveZ-t*C.waveTime)+C.wave2*Math.sin(x*C.wave2X-t*C.wave2Time),fl=flutter?Math.sin(x*C.flutterX+z*C.flutterZ-t*C.flutterTime)*C.flutterAmplitude:0
-  let sway=amplitude*f(bend)*strength*gust*(C.swayBase+wave+fl),dx=1,dz=C.legacyZ,windScale=1
+  const gust=tree?.gust??(C.gustBase+C.gustAmplitude*Math.sin(x*C.gustX+z*C.gustZ-t*C.gustTime)),wave=tree?.wave??(Math.sin(x*C.waveX+z*C.waveZ-t*C.waveTime)+C.wave2*Math.sin(x*C.wave2X-t*C.wave2Time)),fl=flutter?Math.sin(x*C.flutterX+z*C.flutterZ-t*C.flutterTime)*C.flutterAmplitude:0
+  let sway=amplitude*f(bend)*strength*gust*(C.swayBase+wave+(tree?0:fl)),dx=1,dz=C.legacyZ,windScale=1
   if(snapshot.sampleWind){const w=fixedWind??wind(...snapshot.sampleWind(x,z));dx=w[0];dz=w[1];windScale=w[2];sway*=windScale}
-  px+=sway*dx;py-=Math.abs(sway)*C.down;pz+=sway*dz
+  if(tree){
+   // Continuous small-angle section rotation around the rooted axis.
+   // All vertices at a section share the same curvature; bound lateral
+   // lever by the actual geometry radius so existing wind AABBs stay safe.
+   if(!snapshot.sampleWind){const d=Math.hypot(dx,dz);dx/=d;dz/=d}
+   const d=sway*tree.stiff,localY=Math.max(.001,py-tree.rootY),
+     slope=2*d/localY,rotation=Math.max(-Math.abs(d)/tree.bound,Math.min(Math.abs(d)/tree.bound,slope/Math.sqrt(1+slope*slope))),
+     c=Math.sqrt(Math.max(0,1-rotation*rotation)),q=(px-tree.rootX)*dx+(pz-tree.rootZ)*dz,
+     offset=d+q*(c-1),flutterOffset=amplitude*f(bend)*strength*gust*fl*windScale
+   px+=(offset+flutterOffset)*dx;py-=q*rotation;pz+=(offset+flutterOffset)*dz
+  }else{px+=sway*dx;py-=Math.abs(sway)*C.down;pz+=sway*dz}
   const w=limbFlex?f(limbFlex[li+3]):0
   if(limbAmplitude&&w){
    const lx=f(limbFlex[li]),ly=f(limbFlex[li+1]),lz=f(limbFlex[li+2]),gain=Math.hypot(lx,ly,lz)
