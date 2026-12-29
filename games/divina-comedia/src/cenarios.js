@@ -46,12 +46,12 @@ export function mountAuthoredTorch({scene,a,p,o,dark,torchBrass,flame,fires,mesh
   // The fuel grate is also the base of the existing instanced flame (2.2−.26).
   fires.push({ x, y: y + 2.2, z, halo, combustionY: y + 1.94 })
 }
-export function makeLevel(scene, a, game, quality) {
-  const jobs=makeLevelSteps(scene,a,game,quality);let result;do result=jobs.next();while(!result.done);return result.value
+export function makeLevel(scene, a, game, quality, cloudPreference=2) {
+  const jobs=makeLevelSteps(scene,a,game,quality,cloudPreference);let result;do result=jobs.next();while(!result.done);return result.value
 }
 // The synchronous loading path and the progressive detached-scene builder
 // share exactly the same geometry, RNG order and authored materials.
-export function* makeLevelSteps(scene, a, game, quality) {
+export function* makeLevelSteps(scene, a, game, quality, cloudPreference=2) {
   const high = quality === 2
   const i = game.i,
     rng = random(game.seed ^ 78145),
@@ -66,7 +66,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
   const brass = '@#ba8951',
     fire = bright ? '!#fff6c6' : '!#ffad43',
     flame = i === 3 ? '#5adcff' : bright ? '#ffe79a' : '#ff6f1c'
-  const sky = skyDome(scene, a.tex.sky, game, top, fog)
+  const sky = skyDome(scene, a.tex.sky, game, top, fog,quality,cloudPreference)
   yield
   // The public campaign uses the authored solar profile. Native test A/B
   // may request the prior illumination; production has no query override.

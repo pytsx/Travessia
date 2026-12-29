@@ -78,7 +78,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     original.animate.daylight?.invalidate()
   }
   refreshEntrance();yield
-  const scenario=makeLevelSteps(targetScene,targetArt,staging,view.settings.quality);let scenarioStep
+  const scenario=makeLevelSteps(targetScene,targetArt,staging,view.settings.quality,view.settings.cloudDetail??2);let scenarioStep
   do {scenarioStep=stage('montar destino',()=>scenario.next());if(!scenarioStep.done)yield}while(!scenarioStep.done)
   const targetAnimate=scenarioStep.value
   const fixedSourceChildren=new Set(original.scene.children)

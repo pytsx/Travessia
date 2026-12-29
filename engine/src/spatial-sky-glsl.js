@@ -1,3 +1,4 @@
+import {cumulusGLSL} from './cumulus-glsl.js'
 // Only compiled by an explicitly spatial sky. Two 2D weather taps (one per
 // actual cloud plane) and five existing 3D volume taps (3 low + 2 high).
 // Same atlas/profile/solar palette, world anchored, no added pass/renderer.
@@ -32,7 +33,24 @@ vec4 spatialFormation(vec4 climate){
  shape.x=min(1.,shape.x+regional);shape.w=min(1.,shape.w+regional);
  return shape;
 }
-struct CloudLayer {vec4 shape;float storm;float rain;vec3 detail;vec3 depthStep;float visibility;};
+#ifdef SPATIAL_SKY_COMPOSITION
+uniform float spatialSkyComposition;
+// Presentation proxy for convective cloud morphology, not a second
+// meteorological solver. Both local values and field edge authority use
+// exactly the same weather image/envelope as the existing sky.
+float spatialConvection(vec2 raw,vec4 weather,float edge){
+ float humid=smoothstep(.25,.80,raw.x),cell=smoothstep(.18,.82,raw.y);
+ float regional=mix(.38,.12+.70*humid*cell,edge);
+ return clamp(regional+.48*weather.z+.20*weather.x,0.,1.);
+}
+float stratusShare(float convection,float rain,float storm){
+ // Widespread stratiform cloud persists in a precipitating air mass,
+ // while local convective cells grow above/below it without global fade.
+ float scattered=1.-smoothstep(.20,.96,convection);
+ return mix(.18+.68*scattered,.74,smoothstep(0.,1.,max(storm,rain*.72)));
+}
+#endif
+struct CloudLayer {vec4 shape;float storm;float rain;vec3 detail;vec3 depthStep;float visibility;float convection;};
 vec3 cloudCoordinates(vec3 p){
  return vec3(p.x*.866-p.z*.5,p.x*.25+p.z*.433+p.y*.4,p.x*.433+p.z*.75-p.y*.23);
 }
@@ -68,7 +86,11 @@ CloudLayer spatialLayer(vec3 ray,vec3 origin,float height,float speed,float scal
  // Travel along the same real ray, not a zoomed/warped plane or random
  // screen offset. The layer midpoint is still the one weather-map tap.
  vec3 depthStep=cloudCoordinates(ray*(halfThickness/max(.006,ray.y)))*scale;
- return CloudLayer(spatialFormation(weather),weather.z,weather.x,detail,depthStep,visibility);
+ float convection=0.;
+ #ifdef SPATIAL_SKY_COMPOSITION
+ if(spatialSkyComposition>.5)convection=spatialConvection(raw,weather,edge);
+ #endif
+ return CloudLayer(spatialFormation(weather),weather.z,weather.x,detail,depthStep,visibility,convection);
 }
 vec3 spatialColor(int index,float overcast,float storm,float rain){
  vec3 color=mix(spatialSkyBaseColors[index],spatialSkyWarmColors[index],spatialSkySolar.y*(1.-overcast)*.9);
@@ -83,6 +105,23 @@ vec3 spatialColor(int index,float overcast,float storm,float rain){
  if(index==4)color*=spatialSkySolar.z*(1.-overcast*.93);
  return color;
 }
+// Exact previous stratus appearance, reused by both legacy and composite
+// paths. Do not swap detail methods at a near-cloud silhouette.
+vec4 spatialStratus(CloudLayer low,float path,float mu,vec3 glowColor){
+ vec3 lo=low.detail;
+ float lowSoftness=.14*low.shape.z,lowBias=low.shape.y+.26*low.shape.w;
+  float lowBody=mistNoise(lo-low.depthStep*.50);
+  float lowDetail=mistNoise(lo*2.13+vec3(.19,.07,.31));
+  float lowEdge=mistNoise((lo+low.depthStep*.50)*4.5+vec3(.31,.23,.11));
+  float lowStructure=lowBody*.58+lowDetail*.28+lowEdge*.14;
+  float lowDensity=smoothstep(.49-lowSoftness,.49+lowSoftness,lowStructure+lowBias);
+  float lowCover=1.-exp(-lowDensity*mix(1.6,3.0,low.shape.w)*path);
+  float lowRim=smoothstep(.06,.35,lowDensity)*(1.-smoothstep(.35,.75,lowDensity));
+  vec3 lowLight=mix(spatialColor(3,low.shape.w,low.storm,low.rain),spatialColor(2,low.shape.w,low.storm,low.rain),smoothstep(.30,.78,lowStructure+.08*low.shape.w));
+  lowLight*=mix(.74,1.22,smoothstep(.23,.76,lowStructure));lowLight+=glowColor*lowRim*(.12+pow(mu,4.)*.83);
+ return vec4(lowLight,lowCover);
+}
+${cumulusGLSL}
 vec3 spatialHeavens(vec3 d,vec3 origin){
  if(d.y<=-.04)return horizon;
  float h=max(0.,d.y),mu=max(0.,dot(d,starDir));
@@ -96,7 +135,11 @@ vec3 spatialHeavens(vec3 d,vec3 origin){
  vec3 sky=mix(horizonColor,poleColor,1.-exp(-h*3.1));
  sky+=glowColor*(.28*pow(mu,7.)+.76*pow(mu,70.));
  float disk=smoothstep(.99855,.99883,mu);
- if(disk>0.)sky+=disk*glowColor*(1.55+.7*mistNoise(d*2.9));
+ float diskVisibility=1.;
+ #ifdef SPATIAL_SKY_CUMULUS
+ if(spatialSkyCumulus>.5)diskVisibility=1.-smoothstep(.28,.86,overcast);
+ #endif
+ if(disk>0.&&diskVisibility>0.)sky+=disk*diskVisibility*glowColor*(1.55+.7*mistNoise(d*2.9));
  // Multiscale body plus detail at distinct slab depths. Each layer's
  // broad density is world anchored; higher octaves restore irregular
  // cauliflower edges instead of contour ribbons from single-scale noise.
@@ -104,36 +147,85 @@ vec3 spatialHeavens(vec3 d,vec3 origin){
  vec3 lo=low.detail,hi=high.detail;
  float lowSoftness=.14*low.shape.z,highSoftness=.15*high.shape.z;
  float lowBias=low.shape.y+.26*low.shape.w,highBias=high.shape.y+.23*high.shape.w;
- float lowBody=mistNoise(lo-low.depthStep*.50);
- float lowDetail=mistNoise(lo*2.13+vec3(.19,.07,.31));
- float lowEdge=mistNoise((lo+low.depthStep*.50)*4.5+vec3(.31,.23,.11));
  float highBody=mistNoise(hi-high.depthStep*.45);
  float highEdge=mistNoise((hi+high.depthStep*.45)*3.26+vec3(.17,.29,.41));
- float lowStructure=lowBody*.58+lowDetail*.28+lowEdge*.14;
  float highStructure=highBody*.71+highEdge*.29;
- float lowDensity=smoothstep(.49-lowSoftness,.49+lowSoftness,lowStructure+lowBias);
  float highDensity=smoothstep(.52-highSoftness,.52+highSoftness,highStructure+highBias);
- // Beer-Lambert transmission along a bounded optical path. Dense cores
- // attenuate light, while edges retain backlit scattering. A physical
- // grazing plane cannot become infinitely opaque at the horizon.
  float path=min(2.2,1./max(h,.16));
- float lowCover=1.-exp(-lowDensity*mix(1.6,3.0,low.shape.w)*path),highCover=1.-exp(-highDensity*1.15*path);
- float lowRim=smoothstep(.06,.35,lowDensity)*(1.-smoothstep(.35,.75,lowDensity));
+ float highCover=1.-exp(-highDensity*1.15*path);
  float highRim=smoothstep(.04,.32,highDensity)*(1.-smoothstep(.32,.72,highDensity));
- vec3 lowLight=mix(spatialColor(3,low.shape.w,low.storm,low.rain),spatialColor(2,low.shape.w,low.storm,low.rain),smoothstep(.30,.78,lowStructure+.08*low.shape.w));
  vec3 highLight=mix(spatialColor(3,high.shape.w,high.storm,high.rain),spatialColor(2,high.shape.w,high.storm,high.rain),smoothstep(.30,.78,highStructure+.08*high.shape.w));
- // Extinction may saturate in a storm. Lighting structure must not;
- // the same multiscale density samples still modulate the cloudy surface
- // instead of turning a heavy rain front into a flat grey slab.
- lowLight*=mix(.74,1.22,smoothstep(.23,.76,lowStructure));
  highLight*=mix(.80,1.14,smoothstep(.23,.76,highStructure));
- lowLight+=glowColor*lowRim*(.12+pow(mu,4.)*.83);highLight+=glowColor*highRim*(.12+pow(mu,4.)*.83);
+ highLight+=glowColor*highRim*(.12+pow(mu,4.)*.83);
+ float lowCover=0.;vec3 lowLight=vec3(0.);
+ #ifdef SPATIAL_SKY_CUMULUS
+ if(spatialSkyCumulus>.5){
+  if(low.visibility>0.){
+   CumulusPair hit=cumulusFind(d,origin,spatialSkyHeights.x,spatialSkySpeeds.x);
+   if(hit.front.interval.y>hit.front.interval.x){
+    #ifdef SPATIAL_SKY_CUMULUS_REFLECT
+    int budget=2;vec4 body=cumulusApproximation(hit.front,d,starDir,budget);
+    #else
+    int steps=spatialSkyCumulusDetail<2.5?4:8;
+    int budget=steps;
+    vec4 body=cumulusRender(hit.front,d,starDir,budget,steps);
+    #endif
+    CumulusGroup G=hit.front.group;
+    vec3 frontColor=mix(spatialColor(2,G.shape.w,G.climate.z,G.climate.x),spatialColor(3,G.shape.w,G.climate.z,G.climate.x),body.y);
+    frontColor+=glowColor*pow(mu,6.)*smoothstep(.02,.35,body.x)*(1.-smoothstep(.38,.85,body.x))*.18;
+    vec3 premultiplied=frontColor*body.x;lowCover=body.x;
+    // Two ordered intersections, one shared eight-tap optical budget.
+    // Only reveal a farther mass where near material transmits light.
+    if(body.x<.99&&budget>0&&hit.back.interval.y>hit.back.interval.x){
+     #ifdef SPATIAL_SKY_CUMULUS_REFLECT
+     vec4 back=cumulusApproximation(hit.back,d,starDir,budget);
+     #else
+     vec4 back=cumulusRender(hit.back,d,starDir,budget,steps);
+     #endif
+     CumulusGroup B=hit.back.group;
+     vec3 backColor=mix(spatialColor(2,B.shape.w,B.climate.z,B.climate.x),spatialColor(3,B.shape.w,B.climate.z,B.climate.x),back.y);
+     float weight=(1.-body.x)*back.x;premultiplied+=backColor*weight;lowCover+=weight;
+    }
+    lowLight=premultiplied/max(lowCover,.0001);
+   }
+  }
+  #ifdef SPATIAL_SKY_COMPOSITION
+  if(spatialSkyComposition>.5){
+   float stratusWeight=stratusShare(low.convection,low.rain,low.storm)*low.shape.x;
+   // No full old-deck sample when opaque volume hides it or its regional
+   // weight is zero. Else identical stratus appearance; no quality switch
+   // at a cloud tangent. Premultiplied transmission preserves both layers.
+   if(lowCover<.995&&stratusWeight>0.&&low.visibility>0.){
+    vec4 stratus=spatialStratus(low,path,mu,glowColor);
+    float weight=(1.-lowCover)*stratus.a*stratusWeight;
+    lowLight=(lowLight*lowCover+stratus.rgb*weight)/max(lowCover+weight,.0001);
+    lowCover+=weight;
+   }
+  }
+  #endif
+ }else
+ #endif
+ {
+  vec4 stratus=spatialStratus(low,path,mu,glowColor);
+  lowLight=stratus.rgb;lowCover=stratus.a;
+ }
  float stars=(1.-spatialSkySolar.x)*(1.-overcast);
  if(stars>0.)sky+=vec3(.72,.88,1.)*smoothstep(.891,.994,mistNoise(d*3.7))*stars;
  // High wisps behind the denser low deck; same five volume taps as before.
  float transmission=.95-.38*disk;
- sky=mix(sky,highLight,high.shape.x*highCover*.48*transmission*high.visibility);
- sky=mix(sky,lowLight,low.shape.x*lowCover*transmission*low.visibility);
+ float highCoverage=.48;
+ #ifdef SPATIAL_SKY_CUMULUS
+ if(spatialSkyCumulus>.5)highCoverage=mix(.25,.23,low.shape.w);
+ #ifdef SPATIAL_SKY_COMPOSITION
+ if(spatialSkyComposition>.5)highCoverage=mix(.44,.28,low.convection);
+ #endif
+ #endif
+ sky=mix(sky,highLight,high.shape.x*highCover*highCoverage*transmission*high.visibility);
+ float lowCoverage=low.shape.x;
+ #ifdef SPATIAL_SKY_CUMULUS
+ if(spatialSkyCumulus>.5)lowCoverage=1.;
+ #endif
+ sky=mix(sky,lowLight,lowCoverage*lowCover*transmission*low.visibility);
  return mix(horizonColor,sky,smoothstep(-.04,.23,d.y));
 }
 #endif

@@ -78,12 +78,13 @@ const settings = validatedPreferences(
     motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
     ...opticalPreferences(storedSettings,gameSpec.visuals),
     quality: gameSpec.visuals.quality,
+    cloudDetail: 2,
     voices: true,
     hints: true,
     postprocessing: postprocessingPreference(storedSettings,gameSpec.visuals),
   },
   storedSettings,
-  {quality:{min:0,max:2,integer:true},fov:{min:58,max:92},sensitivity:{min:.25,max:2.5},vol:{min:0,max:1},music:{min:0,max:1}},
+  {quality:{min:0,max:2,integer:true},cloudDetail:{min:0,max:3,integer:true},fov:{min:58,max:92},sensitivity:{min:.25,max:2.5},vol:{min:0,max:1},music:{min:0,max:1}},
 )
 applyOpticalPreferences(settings,storedSettings,gameSpec.visuals)
 const audio = new AudioDirector(settings),
@@ -601,6 +602,7 @@ function options(back) {
   modal('Opções', 'Imagem e som', back)
   for (const [id, name, min, max, step] of [
     ['quality', 'Gráficos'],
+    ['cloudDetail', 'Detalhe das nuvens'],
     ['postprocessing', 'Pós-processamento HDR (quando disponível)'],
     ['depthOfField', 'Profundidade de campo (HDR)'],
     ['focusMode', 'Modo de profundidade de campo'],
@@ -617,12 +619,15 @@ function options(back) {
     const row = document.createElement('label')
     row.className = 'row'
     row.textContent = name
-    const input = document.createElement(['quality','focusMode'].includes(id) ? 'select' : 'input')
+    const input = document.createElement(['quality','focusMode','cloudDetail'].includes(id) ? 'select' : 'input')
     if (id === 'quality') {
       ;['Leve', 'Equilibrado', 'Alto · sombras'].forEach((name, i) =>
         input.add(new Option(name, String(i))),
       )
       input.value = settings[id]
+    } else if(id==='cloudDetail'){
+      ;['Céu anterior · desligado','Econômico','Automático · qualidade gráfica','Detalhado · volume'].forEach((name,i)=>input.add(new Option(name,String(i))))
+      input.value=settings.cloudDetail
     } else if(id==='focusMode'){
       input.add(new Option('Fixa · 24 m','fixed'))
       input.add(new Option('Dinâmica · alvo','dynamic'))
@@ -642,7 +647,7 @@ function options(back) {
       settings[id] = input.type === 'checkbox' ? input.checked : id==='focusMode'?input.value:Number(input.value)
       storeSettings()
       if (['motion','depthOfField','focusMode','motionBlur'].includes(id)) view?.display.setOpticalPreferences({depthOfField:settings.depthOfField,focusMode:settings.focusMode,motionBlur:settings.motionBlur,reducedMotion:!settings.motion||matchMedia('(prefers-reduced-motion: reduce)').matches})
-      if (id === 'quality' && view && game) {
+      if (['quality','cloudDetail'].includes(id) && view && game) {
         view.resize()
         // The active bridge owns its streamed scenes. Apply render quality
         // to the display now; defer scene reconstruction to a safe visit.

@@ -111,7 +111,7 @@ export function waterSurface(
     tints: { value: lights.map((l) => l.color) },
   }
   const material = new T.ShaderMaterial({
-    defines: { SOURCE_COUNT: lights.length, SHORE_COUNT: shore.length,...(optical?{WATER_BED_OPTICS:1}:{}),...(physicalDepth?{WATER_DEPTH_OPTICS:1}:{}),...(sky.spatialSkyField?{SPATIAL_SKY:1}:{}) },
+    defines: { SOURCE_COUNT: lights.length, SHORE_COUNT: shore.length,...(optical?{WATER_BED_OPTICS:1}:{}),...(physicalDepth?{WATER_DEPTH_OPTICS:1}:{}),...(sky.spatialSkyField?{SPATIAL_SKY:1}:{}),...(sky.spatialSkyCumulus?.value?{SPATIAL_SKY_CUMULUS:1,SPATIAL_SKY_CUMULUS_REFLECT:1}:{}),...(sky.spatialSkyComposition?.value?{SPATIAL_SKY_COMPOSITION:1}:{}) },
     // Opaque scene (including native terrain) is resolved first. Keep depth
     // writes on so water still occludes later transparent world effects.
     transparent: !!optical,

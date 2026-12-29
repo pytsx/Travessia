@@ -74,6 +74,7 @@ export class View {
       this.game === g &&
       this.builtField === g.field &&
       this.builtQuality === this.settings.quality &&
+      this.builtCloudDetail === (this.settings.cloudDetail??2) &&
       ((this.builtForestVisit??null)===(g.forestVisit??null)||!!(g.forestVisit&&this.animateLevel?.rebindForest?.(g.forestVisit)))
     ) {
       invalidateReflections(this.scene)
@@ -88,6 +89,7 @@ export class View {
     this.builtField = g.field
     this.builtForestVisit = g.forestVisit??null
     this.builtQuality = this.settings.quality
+    this.builtCloudDetail = this.settings.cloudDetail??2
     const shared = new Set([
       this.tex.sky,
       this.tex.light,
@@ -106,7 +108,7 @@ export class View {
     this.game = g
     const scene = (this.scene = new T.Scene()),
       art = (this.art = new Art(this.tex))
-    this.animateLevel = g.voxelMode?makeVoxelPreview(scene, art, g, this.settings.quality, {mountSelvaArt:mountSelvaVoxelArt}):makeLevel(scene, art, g, this.settings.quality)
+    this.animateLevel = g.voxelMode?makeVoxelPreview(scene, art, g, this.settings.quality, {mountSelvaArt:mountSelvaVoxelArt}):makeLevel(scene, art, g, this.settings.quality,this.settings.cloudDetail??2)
     enableLayeredAtmosphere(scene)
     this.follow.reset()
     this.cast = new Cast(scene, art, g)

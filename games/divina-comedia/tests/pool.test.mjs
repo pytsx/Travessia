@@ -63,7 +63,7 @@ test('Guardas, arautos e seis guardiões articulados usam recursos preparados', 
         const tilted=cameraSlope.update(1,{grounded:true,moving:4.75,yaw:0},{support:{x:.6,y:.8,z:0}})
         if(!tilted.roll)return false
         g.cameraSupport={x:.6,y:.8,z:0}
-        const stub={game:g,builtField:oldField,builtQuality:1,settings:{quality:1},cast,cameraSlope,cameraSlopeEnabled:true,
+        const stub={game:g,builtField:oldField,builtQuality:1,builtCloudDetail:2,settings:{quality:1,cloudDetail:2},cast,cameraSlope,cameraSlopeEnabled:true,
           endRankVignette(){},playerImpact:{reset(){}},chargeTension:{reset(){}},cameraGait:{reset(){}},
           magic:{reset(){}},follow:{reset(){}}}
         // Invoke the production resident scene path, not a simulated rebind.

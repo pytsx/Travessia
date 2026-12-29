@@ -72,6 +72,7 @@ export function atmosphereDome(
     stormAppearance,
     rainFogDensity,
     spatialWeather,
+    cloudDetail=3,
   },
 ) {
   const profile=cloudProfile===undefined?undefined:defineCloudProfile(cloudProfile)
@@ -79,6 +80,8 @@ export function atmosphereDome(
   const rainDensity=rainFogDensity===undefined?undefined:defineRainFogDensity(rainFogDensity)
   const spatialProfile=spatialWeather===undefined?undefined:defineSpatialSky(spatialWeather)
   const spatial=spatialProfile?createSpatialSkyMap(32):null
+  if(!Number.isInteger(cloudDetail)||cloudDetail<0||cloudDetail>3)throw RangeError('Invalid cloud detail')
+  const cumulusActive=spatialProfile?.cumulus&&cloudDetail>0,compositionActive=spatialProfile?.composition&&cumulusActive
   const color = (value) => ({ value: new T.Color(value) })
   const uniforms = {
     clouds: { value: clouds },
@@ -104,7 +107,7 @@ export function atmosphereDome(
     const values=mode=>{const p=profile?.[mode];return new T.Vector4(p?.coverage??cover,p?.densityBias??0,p?.formationScale??1,p?.skyOvercast??0)}
     Object.assign(uniforms,spatial.uniforms,{
       spatialSkyHeights:{value:new T.Vector2(...spatialProfile.layers.map(l=>l.height))},spatialSkySpeeds:{value:new T.Vector2(...spatialProfile.layers.map(l=>l.speed))},
-      spatialSkyEdgeCells:{value:spatialProfile.edgeCells},spatialSkyRecipe:{value:profile?1:0},spatialSkyRecipeOvercast:{value:profile&&Object.hasOwn(profile.clear,'skyOvercast')?1:0},spatialSkyCover:{value:cover},
+      spatialSkyCumulus:{value:cumulusActive?1:0},spatialSkyComposition:{value:compositionActive?1:0},spatialSkyCumulusDetail:{value:cloudDetail},spatialSkyEdgeCells:{value:spatialProfile.edgeCells},spatialSkyRecipe:{value:profile?1:0},spatialSkyRecipeOvercast:{value:profile&&Object.hasOwn(profile.clear,'skyOvercast')?1:0},spatialSkyCover:{value:cover},
       spatialSkyClear:{value:values('clear')},spatialSkyFog:{value:values('fog')},spatialSkyRain:{value:values('rain')},spatialSkyStorm:{value:values('storm')},
       spatialSkyBaseColors:{value:Array.from({length:5},()=>new T.Color())},spatialSkyWarmColors:{value:Array.from({length:5},()=>new T.Color())},spatialSkyGreyColors:{value:Array.from({length:5},()=>new T.Color())},spatialSkyLightning:{value:new T.Color(0)},spatialSkySolar:{value:new T.Vector4(1,0,1,1)},spatialSkyStormLight:{value:stormProfile?.skyLight??1},
       spatialSkyPrecipitationRain:{value:new T.Vector2(1,1)},spatialSkyPrecipitationStorm:{value:new T.Vector2(1,1)},
@@ -120,7 +123,7 @@ export function atmosphereDome(
     ),
     new T.ShaderMaterial({
       uniforms,
-      ...(spatial?{defines:{SPATIAL_SKY:1}}:{}),
+      ...(spatial?{defines:{SPATIAL_SKY:1,...(cumulusActive?{SPATIAL_SKY_CUMULUS:1}:{}) ,...(compositionActive?{SPATIAL_SKY_COMPOSITION:1}:{})}}:{}),
       depthWrite: false,
       vertexShader: `varying vec3 ray;
  void main(){
