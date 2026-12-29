@@ -22,7 +22,7 @@ test('campaign tree variants are bounded deterministic and preserve all chapter 
 })
 test('real generated model cache fixes native root/trunk radius and contains all LODs and wind',()=>{
  for(const key of campaignTreeVariants){
-  const model=campaignTreeModel(key,'classic');assert.equal(campaignTreeModel(key,'classic'),model)
+  const model=campaignTreeModel(key,'classic','legacy');assert.equal(campaignTreeModel(key,'classic','legacy'),model)
   assert.ok(model.stats.triangles[0]<=4211&&model.stats.triangles[1]<=1800&&model.stats.triangles[2]<=520)
   for(const {r,h} of [{r:.25,h:19},{r:.79,h:6},{r:.5,h:12}]){
    const [sx,sy,sz]=campaignTreeScale(model,{r,h}),descriptor=vegetationDescriptor()(9,3,8,sx,sy,sz,1.42,h*.86),native=descriptor.bounds.clone()
