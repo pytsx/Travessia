@@ -48,10 +48,10 @@ async function run(kind){
   const step=async(n=1,capture=null)=>{const png=await p.evaluate(({n,capture})=>{for(let i=0;i<n;i++)window.areaStep();return capture?document.querySelector('#world').toDataURL('image/png'):null},{n,capture});const s=await sample();if(png){assert.ok(png.startsWith('data:image/png;base64,'));const b=Buffer.from(png.split(',')[1],'base64');assert.ok(b.length>2048,'empty capture');writeFileSync(join(out,label+'-'+capture+'.png'),b)}return s}
   const initial=await sample();assert(initial.mode==='play'&&!initial.free&&initial.chapter===0&&initial.rank===1&&initial.spells===0)
   await p.mouse.move(W/2,H/2);await p.keyboard.press('Digit8')
-  if(kind==='negative'){
+  if(kind==='environment-only'){
    let s=await step(40);assert.equal(s.equipped,'gust');assert.equal(s.enemies.length,0);assert.equal(s.switchTime,0)
    await p.mouse.down();await p.mouse.up();s=await step()
-   assert.equal(s.spells,0);assert.equal(s.receipt,null);assert.equal(s.applied,0);assert.deepEqual(errors,[]);assert.deepEqual(network,[]);assert.equal(s.gl,0)
+   assert.equal(s.spells,1);assert.equal(s.enemies.length,0);assert(s.receipt?.status==='committed'&&s.receipt.appliedJ>0);assert.equal(s.receipt.energyJ,240);assert.equal(s.kills,0);assert.deepEqual(errors,[]);assert.deepEqual(network,[]);assert.equal(s.gl,0)
    writeFileSync(join(out,label+'.json'),JSON.stringify({initial,end:s,errors,network},null,2));return
   }
   // Follow actual normal wave. Fixed W and yaw controls mirror CPU route;
@@ -94,5 +94,5 @@ async function run(kind){
  }catch(e){const debug=await p.evaluate(()=>({raf:window.areaDebug(),mode:window.lab?.game?.mode,film:!!window.lab?.film,tick:window.lab?.game?.vegetationResponse?.state.tick})).catch(()=>null);writeFileSync(join(out,label+'-failure.json'),JSON.stringify({debug,message:e.message,errors,network},null,2));throw e}
  finally{await p.close()}
 }
-try{for(const kind of ['tap','hold','negative'])await run(kind);writeFileSync(join(out,'summary.json'),JSON.stringify(results.map(({frames,durations,...r})=>r),null,2))}
+try{for(const kind of ['tap','hold','environment-only'])await run(kind);writeFileSync(join(out,'summary.json'),JSON.stringify(results.map(({frames,durations,...r})=>r),null,2))}
 finally{await browser.close()}
