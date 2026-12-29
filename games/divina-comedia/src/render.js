@@ -1,7 +1,7 @@
 import { monitor, sweepCamera, createCameraChargeTension } from '@travessia/engine'
 import {chargeCameraProfiles,chargeCameraState} from './charge-camera.js'
 import {surfaceCameraProfiles,terrainSlopeCameraProfile,terrainStabilityProfile,terrainStabilityRequested} from './surface-camera.js'
-import { Display, followCamera, createCameraGait, createCameraSlope, createCameraTerrainStability, projectedAreaMarker, createAreaMarkerLayer, withAtmosphereVisibility, enableLayeredAtmosphere } from '@travessia/engine/graphics'
+import { Display, invalidateReflections, followCamera, createCameraGait, createCameraSlope, createCameraTerrainStability, projectedAreaMarker, createAreaMarkerLayer, withAtmosphereVisibility, enableLayeredAtmosphere } from '@travessia/engine/graphics'
 import { gameSpec } from '../game.js'
 import { isDamageImpact } from './player-impact.js'
 import { createPlayerCameraImpact } from './player-camera-impact.js'
@@ -76,6 +76,7 @@ export class View {
       this.builtQuality === this.settings.quality &&
       ((this.builtForestVisit??null)===(g.forestVisit??null)||!!(g.forestVisit&&this.animateLevel?.rebindForest?.(g.forestVisit)))
     ) {
+      invalidateReflections(this.scene)
       this.builtForestVisit=g.forestVisit??null
       this.cast.pool.rebind(this.cast.hero, g.p)
       this.cast.friends.forEach((slot, i) => this.cast.pool.rebind(slot, g.friends[i]))
@@ -321,7 +322,7 @@ export class View {
     )
     monitor.event('avisosAtaque', g.warnings.length)
     const riverLoop=!g.connection?g.riverLoop:null
-    if(riverLoop?.revision!==this.lastRiverLoopRevision){if(riverLoop?.revision>0){this.follow.reset();this.display.post?.reset();this.display.opticalTargetResolver?.reset()}this.lastRiverLoopRevision=riverLoop?.revision}
+    if(riverLoop?.revision!==this.lastRiverLoopRevision){if(riverLoop?.revision>0){invalidateReflections(this.scene);this.follow.reset();this.display.post?.reset();this.display.opticalTargetResolver?.reset()}this.lastRiverLoopRevision=riverLoop?.revision}
     this.camera(dt, film)
     monitor.mark('câmera')
     this.cast.draw(t, this.cam, this.outside, speakFace, jaw)

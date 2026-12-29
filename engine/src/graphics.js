@@ -35,6 +35,7 @@ export * from './atmosphere-visibility.js'
 export * from './atmosphere-runtime.js'
 export { daylight } from './daylight.js'
 export * from './water.js'
+export {configureReflections, invalidateReflections} from './reflection-budget.js'
 export class Display {
   static forGame(canvas, spec, settings = {}) {
     const display = new Display(canvas, { ...spec.visuals, fov: spec.camera.fov, ...settings })

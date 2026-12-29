@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { sectors } from './sectors.js'
+import { localSpecularGLSL } from './specular-environment.js'
 import { mirror } from './reflection.js'
 import { atmosphere } from './sky.js'
 import { waves } from './waves.js'
@@ -48,6 +49,7 @@ export function waterSurface(
     current = [0.96, 0],
     lights = [],
     plane = new T.Plane(new T.Vector3(0, 1, 0), 0),
+    reflectionClip = .025,
     follow = false,
     grid,
     shore = [],
@@ -55,6 +57,9 @@ export function waterSurface(
 ) {
   if (!geometry.getAttribute('depth') || !sky?.clouds || !ripples?.isTexture)
     throw new TypeError('Expected depth, sky and ripple texture')
+  if (!Number.isFinite(reflectionClip) || reflectionClip < 0 || reflectionClip > .25 ||
+      (plane && (!plane.isPlane || !Number.isFinite(plane.constant) ||
+       !(Math.abs(plane.normal.lengthSq()-1) < 1e-5)))) throw RangeError('Water reflection plane or clip')
   const opticalProfile=defineWaterBedOptics(bedOptics), optical=!frozen&&opticalProfile&&opticalProfile.clarity>0
   if (lights.length > 8) throw new RangeError('At most eight water lights')
   if (
@@ -160,6 +165,7 @@ export function waterSurface(
     fragmentShader:
       atmosphere +
       `
+  ${localSpecularGLSL}
   uniform sampler2D ripples,mirrorMap;
   uniform mat4 mirrorVP;
   uniform float mirrorActive;
@@ -233,12 +239,12 @@ export function waterSurface(
     float f=1.-clamp(-dot(normal,dir),0.,1.);
     float fresnel=(f*f)*(f*f);
     float occlusion=0.;
-    if(mirrorActive>.5){
+    if(mirrorActive>0.){
       vec4 coord=mirrorVP*vec4(world,1.);
       vec2 uv=.5+.5*coord.xy/max(.001,coord.w);
       uv+=vec2(slope.x,-slope.y)*vec2(.051,.126)*mix(1.,.45,smoothstep(0.,80.,dist));
       vec2 edge=min(uv,1.-uv);
-      float fade=smoothstep(.0,.046,min(edge.x,edge.y))*step(.001,coord.w);
+      float fade=mirrorActive*smoothstep(.0,.046,min(edge.x,edge.y))*step(.001,coord.w);
       vec4 reflected=texture2D(mirrorMap,uv);
       occlusion=reflected.a*fade;
       refl=reflected.rgb*fade;
@@ -246,6 +252,9 @@ export function waterSurface(
     // Only transparent/edge texels can contain sky. Do not integrate clouds
     // a second time behind opaque reflected geometry.
     if(occlusion<1.)refl+=mix(heavens(r,world),presentationTint,presentationMist)*(1.-occlusion);
+    #ifdef LOCAL_SPECULAR
+    if(mirrorActive<1.)refl+=localSpecular(world,r,roughness)*(1.-mirrorActive)*(1.-presentationMist);
+    #endif
     vec3 bed=mix(shallow,deep,smoothstep(.01,.91,d+.19*q.x));
     float scatter=smoothstep(.12,.64,crest)*max(0.,dot(-dir,starDir));
     vec3 c=mix((bed*(.68+.39*q.y)+shallow*scatter*.27)*waterLight,refl,.135+.79*fresnel);
@@ -327,8 +336,9 @@ export function waterSurface(
   geometry.computeBoundingBox()
   geometry.boundingBox.expandByScalar(Math.max(1.5, grid?.padding ?? 0))
   if (follow) mesh.frustumCulled = false
-  if (plane) mirror(scene, mesh, params, plane)
-  const visible = grid && sectors(mesh, grid.columns, grid.rows, 6, 6, false, grid.padding ?? 1.5)
+  const bounds = grid && plane ? new T.Box3() : null
+  if (plane) mirror(scene, mesh, params, plane, reflectionClip, bounds)
+  const visible = grid && sectors(mesh, grid.columns, grid.rows, 6, 6, false, grid.padding ?? 1.5, null, bounds)
   const pulses = []
   let last = -Infinity,
     next = 0
