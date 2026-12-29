@@ -129,7 +129,8 @@ export function characterWorld(field, {
 } = {}) {
   if(typeof terrainOcclusion!=='boolean'||terrainOcclusion&&!streamedTerrain)throw RangeError('Terrain occlusion requires streamed terrain')
   const world = new R.World({ x: 0, y: -acceleration, z: 0 })
-  if(!streamedTerrain) world.createCollider(rapierTerrain(field, extent, resolution))
+  const heightfieldCollider=streamedTerrain?null:world.createCollider(rapierTerrain(field,extent,resolution))
+  const heightfieldBody=heightfieldCollider?Object.freeze({kind:'terrain',id:'heightfield'}):null
   const terrainParts=new Map()
   const offset = 0.015
   function sweepContext(){
@@ -359,8 +360,31 @@ export function characterWorld(field, {
     }
     return result
   }
+  // Opt-in classic projectile surface query against the *same* KCC
+  // heightfield. No second world, broadphase refit, or terrain mutation.
+  // Start-overlap is a contact, but exact witness/normal is not claimed.
+  function sweepHeightfieldContact(from,to,radius,{materialAt}={}){
+    if(disposed||!heightfieldCollider||![from?.x,from?.y,from?.z,to?.x,to?.y,to?.z,radius].every(Number.isFinite)||radius<=0||radius>4||
+      materialAt!==undefined&&typeof materialAt!=='function')throw new TypeError('Invalid native heightfield contact')
+    const velocity={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z},zero={x:0,y:0,z:0},rotation={x:0,y:0,z:0,w:1}
+    const hit=heightfieldCollider.castShape(zero,new R.Ball(radius),from,rotation,velocity,0,1,true),fraction=hit?.time_of_impact
+    if(!Number.isFinite(fraction)||fraction<0||fraction>1)return null
+    const result={body:heightfieldBody,fraction,x:from.x+velocity.x*fraction,y:from.y+velocity.y*fraction,z:from.z+velocity.z*fraction}
+    if(fraction<=1e-6)return result
+    const witness=hit.witness1,normal=hit.normal1
+    if(![witness?.x,witness?.y,witness?.z,normal?.x,normal?.y,normal?.z].every(Number.isFinite)||
+      Math.abs(Math.hypot(normal.x,normal.y,normal.z)-1)>1e-3)throw Error('Invalid native heightfield witness')
+    const point={x:witness.x,y:witness.y,z:witness.z},contactNormal={x:normal.x,y:normal.y,z:normal.z}
+    result.contactPoint=point;result.contactNormal=contactNormal
+    const materialId=materialAt?.(point)
+    if(materialId!==undefined){
+      if(typeof materialId!=='string'||!/^[a-z][a-z0-9-]*$/.test(materialId))throw TypeError('Invalid native heightfield material')
+      result.surface={status:'surface',materialId,triangle:null,point}
+    }
+    return result
+  }
   const surfaces = surfaceQueries(world, () => !dirty && !disposed)
-  return { sync, step, probeAdoption, clearSegment, toolOcclusion, sweepTerrainContact, addTerrain, removeTerrain, surfaces, get terrainCount(){return terrainParts.size}, dispose() {
+  return { sync, step, probeAdoption, clearSegment, toolOcclusion, sweepTerrainContact, sweepHeightfieldContact, addTerrain, removeTerrain, surfaces, get terrainCount(){return terrainParts.size}, dispose() {
     if (disposed) return
     disposed = true
     world.removeCharacterController(movement.controller)

@@ -9,6 +9,7 @@ const assert=(condition,detail)=>{if(!condition)throw new TypeError('Invalid pro
 const ranged=(v,min,max)=>finite(v)&&v>=min&&v<=max
 const pair=(v,min,max)=>Array.isArray(v)&&v.length===2&&v[0]<=v[1]&&v.every(n=>ranged(n,min,max))
 const point=p=>p&&[p.x,p.y,p.z].every(finite)
+const normal=n=>point(n)&&Math.abs(Math.hypot(n.x,n.y,n.z)-1)<=1e-3
 const samePoint=(a,b)=>point(a)&&point(b)&&a.x===b.x&&a.y===b.y&&a.z===b.z
 const limbReceipt=a=>record(a)&&Object.keys(a).length===2&&Number.isInteger(a.group)&&ranged(a.group,1,31)&&ranged(a.lever,0,1)
 const surfaceReceipt=(surface,witness)=>surface==null||
@@ -118,7 +119,7 @@ export function projectileRuntime(definition,{event=()=>{}}={}){
         (input.query==null||typeof input.query==='function'&&input.slab==null),'contact group')
       const next=input.query?input.query(f.shot,frame.end,input.targets,policy.radius):castDisc(f.shot,frame.end,input.targets,policy.radius,input.slab??null)
       assert(next==null||point(next)&&next.body!=null&&ranged(next.fraction,0,1)&&
-        (next.contactPoint==null||point(next.contactPoint))&&surfaceReceipt(next.surface,next.contactPoint),'contact result')
+        (next.contactPoint==null||point(next.contactPoint))&&(next.contactNormal==null||next.contactPoint!=null&&normal(next.contactNormal))&&surfaceReceipt(next.surface,next.contactPoint),'contact result')
       hits[policy.id]=next
       // Earlier authored group wins exact fraction ties.
       if(next&&(!hit||next.fraction<hit.fraction)){hit=next;group=policy.id}
@@ -164,6 +165,7 @@ export function projectileRuntime(definition,{event=()=>{}}={}){
     const at=contact?f.result.point:f.shot
     const witness=contact&&!f.result.terrain?f.result.hit?.contactPoint:null
     const surface=contact&&!f.result.terrain?f.result.hit?.surface:null
+    const contactNormal=contact&&!f.result.terrain?f.result.hit?.contactNormal:null
     // Only the native winning contact may name a surface or plate. The
     // unknown receipt carries no invented location or material identity.
     const surfaceContact=surface?(surface.status==='unknown'?Object.freeze({status:'unknown',...(surface.articulation?{articulation:Object.freeze({...surface.articulation})}:{})}):Object.freeze({status:'surface',materialId:surface.materialId,...(surface.plateId===undefined?{}:{plateId:surface.plateId}),triangle:surface.triangle,...(surface.articulation?{articulation:Object.freeze({...surface.articulation})}:{})})):null
@@ -172,7 +174,7 @@ export function projectileRuntime(definition,{event=()=>{}}={}){
       faction:f.p.group,nextFaction:next?.group??null,group:contact?(f.result.terrain?'surface':f.result.group):null,
       target:contact&&!f.result.terrain?f.result.hit.body:null,
       point:Object.freeze({x:at.x,y:at.y,z:at.z}),
-      ...(witness?{contactPoint:Object.freeze({x:witness.x,y:witness.y,z:witness.z})}:{}),...(surfaceContact?{surfaceContact}:{} )})
+      ...(witness?{contactPoint:Object.freeze({x:witness.x,y:witness.y,z:witness.z})}:{}),...(contactNormal?{contactNormal:Object.freeze({x:contactNormal.x,y:contactNormal.y,z:contactNormal.z})}:{}),...(surfaceContact?{surfaceContact}:{} )})
     event(envelope)
     return envelope
   }
