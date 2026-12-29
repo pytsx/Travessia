@@ -1,3 +1,5 @@
+import {publishedSnapshot,leaveStudioOrPublished} from './studio-published-test.mjs'
+import {studioPane,studioControl,studioDrawer,studioChoose} from './studio-workspace-test.mjs'
 // Native production authoring/save/open/play/export; test build additionally
 // reads actual camera transform. No injected input timestamp or player state.
 import assert from 'node:assert/strict'
@@ -7,7 +9,7 @@ import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 const release=process.env.STUDIO_PROFILE_RELEASE==='1'
-const source=resolve(release?'dist/studio.html':'dist/test-studio.html')
+const source=resolve(release?'dist/studio.html':'dist/test-workspace.html')
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-audio-output']})
 const temp=await mkdtemp(join(tmpdir(),'play-profile-')),errors=[],network=[],summary=[]
 const base={version:1,world:'travessia-studio',relief:'flat',seed:42,amplitude:3,entities:[]}
@@ -16,7 +18,7 @@ const save=async p=>{const[d]=await Promise.all([p.waitForEvent('download'),p.cl
 const load=async(p,doc)=>{await p.locator('#lab-file').setInputFiles({name:'world.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});await p.getByText('Mundo carregado.',{exact:true}).waitFor()}
 const field=(p,key)=>p.locator('#lab-play-profile-'+key)
 const number=async(p,key,value)=>{await field(p,key).fill(String(value));await field(p,key).press('Tab')}
-const openPanel=async p=>{const s=p.getByText('Perfil de jogador e câmera',{exact:true});if(!await s.evaluate(n=>n.parentNode.open))await s.click()}
+const openPanel=async p=>{await studioPane(p,'world');const s=p.getByText('Perfil de jogador e câmera',{exact:true});if(!await s.evaluate(n=>n.parentNode.open))await s.click()}
 const enter=async(p,auto=false)=>{if(!auto)await p.click('#lab-play');await p.getByText('Controle o jogador da Travessia dentro deste mundo.').waitFor();await p.waitForFunction(()=>!!document.querySelector('#lab-player-motion').dataset.tick)}
 const pose=p=>p.locator('#lab-canvas').evaluate(c=>c.dataset.playCamera?JSON.parse(c.dataset.playCamera):null)
 const motion=p=>p.locator('#lab-player-motion').evaluate(o=>({...o.dataset}))
@@ -49,13 +51,13 @@ async function play(p,auto=false){
  await p.locator('#lab-canvas').focus();const stopped=await motion(p);await tick(p,Number(stopped.tick)+8)
  const after=await motion(p);assert.ok(Math.hypot(Number(after.x)-Number(stopped.x),Number(after.z)-Number(stopped.z))<.03)
  await p.keyboard.up('KeyW')
- await p.keyboard.press('Escape');await p.getByText('Modo de edição.').waitFor()
+ await leaveStudioOrPublished(p)
  assert.equal(await pose(p),null)
  return {reserved,stopped,after}
 }
 try{
  for(const size of (release?[64,256]:[64])){
-  let p=await page(source);await p.getByText(/Plano de 64/).waitFor()
+  let p=await page(source);await p.waitForSelector('#ws:not([inert])');await studioPane(p,'world')
   const legacy=await save(p);assert.equal(legacy.playProfile,undefined)
   if(size===256)await p.selectOption('#lab-world-size','256')
   await openPanel(p)
@@ -74,7 +76,8 @@ try{
   await p.emulateMedia({reducedMotion:'no-preference'})
   const first=await play(p);assert.deepEqual(await save(p),authored)
   const[d]=await Promise.all([p.waitForEvent('download'),p.click('#lab-publish')]),file=join(temp,'profile'+size+'.html');await d.saveAs(file);await p.close()
-  p=await page(file);const replay=await play(p,true);assert.deepEqual(await save(p),authored)
+  p=await page(file);const embedded=await publishedSnapshot(p,authored);const replay=await play(p,true);await publishedSnapshot(p,authored,embedded);await p.close()
+  p=await page(source);await p.waitForSelector('#ws:not([inert])');await load(p,authored);assert.deepEqual(await save(p),authored)
   await load(p,base);assert.equal((await save(p)).playProfile,undefined)
   await p.close();summary.push({size,first,replay,profile:authored.playProfile})
   console.log('Actual offline play profile',size,release?'production':'test',JSON.stringify(summary.at(-1)))

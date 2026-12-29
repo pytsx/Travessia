@@ -1,3 +1,4 @@
+import {openStudioWorkspace,studioDrawer,studioPane,studioControl,studioChoose,studioCommand,studioTerrainClick,studioInsert,studioGameDocument,studioSceneDocument} from './studio-workspace-test.mjs'
 import {checkSceneAtmosphere} from './check-scene-atmosphere.mjs'
 // Genuine Studio UI and trusted browser key input. State assertions read the
 // native capsule's measured motion diagnostics, never write player positions.
@@ -11,11 +12,12 @@ try {
   const page=await browser.newPage({offline:true,viewport:{width:1024,height:700}}),errors=[]
   page.setDefaultTimeout(120000)
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,400))})
-  await page.goto(pathToFileURL('dist/test-studio.html').href,{waitUntil:'domcontentloaded'})
+  await openStudioWorkspace(page)
   await page.getByText(/Plano de 64/).waitFor()
-  const command=async text=>{await page.fill('#lab-command-line',text);await page.press('#lab-command-line','Enter')}
+  const command=text=>studioCommand(page,text)
   await command('add actor 4 1')
   await page.locator('#lab-selection option:checked').getByText(/Humano/).waitFor({state:'attached'})
+  await studioPane(page,'inspector')
   await page.selectOption('#lab-actor-model','woman')
   await page.selectOption('#lab-actor-action','dance')
   assert.equal(await page.inputValue('#lab-movement-profile'),'action')
@@ -73,7 +75,7 @@ try {
   assert.equal(await page.locator('#lab-player-motion').isVisible(),false)
   assert.equal(await page.textContent('#lab-run'),'Executar')
   assert.deepEqual(await save(),authored,'playtest must not write into authored NPC/world')
-  await page.selectOption('#lab-movement-profile','explore');assert.equal((await save()).movementProfile,'explore')
+  await (await studioControl(page,'#lab-movement-profile','world')).selectOption('explore');assert.equal((await save()).movementProfile,'explore')
   await enter();assert.doesNotMatch(await page.textContent('#lab-controls'),/Toque duplo/)
   await pair('D');const start=await metrics();await waitTick(start.tick+20)
   assert.equal((await metrics()).dashCount,0,'exploration capability disables dash')

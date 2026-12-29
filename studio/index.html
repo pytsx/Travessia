@@ -166,18 +166,12 @@
       }
     </style>
     <style>
-      /* FACE STYLES */
       /* LAB STYLES */
     </style>
   </head>
   <body>
     <header id="studio-bar">
       <strong>Travessia <span>Studio</span></strong>
-      <button id="studio-lab" aria-pressed="true">Workspace 3D</button>
-      <button id="studio-hands" aria-pressed="false">Gestos</button>
-      <button id="studio-scenes" aria-pressed="false">Cenas dos jogos</button>
-      <button id="studio-facial" aria-haspopup="dialog">Expressões</button>
-      <a href="?view=body" target="_blank" rel="noopener" style="color:var(--gold);padding:8px">Corpo inteiro</a>
       <button id="lab-exit-player" hidden>Sair do jogador · Esc</button>
       <button id="lab-menu" aria-controls="lab-tools" aria-expanded="true">Mod menu · M</button>
     </header>
@@ -185,7 +179,7 @@
       <span id="hand-status" role="status">Preparando manequins…</span>
     </div>
     <!-- LAB -->
-    <!-- FACE -->
+    <!-- SPEECH -->
     <div id="scene-editor" hidden>
       <header>
         <strong>Travessia <span>Studio</span></strong> <button id="open">Abrir JSON</button
@@ -224,6 +218,7 @@
           <iframe
             id="game-frame"
             title="Jogo no Studio"
+            sandbox="allow-scripts allow-pointer-lock allow-downloads"
             hidden
           ></iframe>
           <svg id="map" viewBox="0 0 600 600" aria-label="Mapa de posições">

@@ -1,3 +1,4 @@
+import {studioPane,studioControl,studioDrawer,studioChoose} from './studio-workspace-test.mjs'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {readFile,writeFile,mkdir,mkdtemp,rm} from 'node:fs/promises'
@@ -8,7 +9,7 @@ import {blank} from '../studio/world.js'
 import {environmentDefaults} from '../studio/environment.js'
 import {defaultRiverCrossing} from '../engine/src/river-crossing.js'
 import {terrainProfileField} from '../studio/terrain-profile.js'
-const production=process.env.STUDIO_RIVER_RELEASE==='1',target=production?'dist/studio.html':'dist/test-studio.html'
+const production=process.env.STUDIO_RIVER_RELEASE==='1',target=production?'dist/studio.html':'dist/test-workspace.html'
 const profile=JSON.parse(await readFile('tests/fixtures/selva-terrain-profile-v1.json','utf8'))
 const out=process.env.STUDIO_RIVER_OUTPUT?resolve(process.env.STUDIO_RIVER_OUTPUT):await mkdtemp(resolve(tmpdir(),'travessia-river-browser-'));await mkdir(out,{recursive:true})
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-audio-output']})
@@ -24,12 +25,12 @@ async function hold(p,key,condition,arg){await p.keyboard.down(key);try{await p.
 const zBelow=(z)=>Number(document.querySelector('#lab-player-motion').dataset.z)<z
 const xBelow=(x)=>Number(document.querySelector('#lab-player-motion').dataset.x)<x
 async function tickAfter(p,n){const t=(await motion(p)).tick;await p.waitForFunction(t=>Number(document.querySelector('#lab-player-motion').dataset.tick)>=t,t+n)}
-async function escape(p){await p.keyboard.press('Escape');await p.getByText('Modo de edição.').waitFor()}
+async function escape(p){await p.keyboard.press('Escape');if(await p.locator('#ws').count())await p.waitForSelector('#ws:not([data-play])');else await p.getByText('Modo de edição.').waitFor()}
 async function screenshot(p,name){if(process.env.STUDIO_RIVER_OUTPUT)await p.screenshot({path:resolve(out,name+'.png')})}
 async function publish(p,name){const[d]=await Promise.all([p.waitForEvent('download'),p.click('#lab-publish')]);const file=resolve(out,name+'.html');await d.saveAs(file);return file}
 const fixture={...blank(),environment:{...environmentDefaults,mode:'outdoor',weather:'clear',hour:11,hdr:false},terrainProfile:profile,playerSpawn:{version:1,x:0,z:24.5,yaw:0},entities:[{id:1,kind:'block',x:0,z:5.5,y:0,yaw:0,scale:.8,solid:true}]}
 try{
- const p=await page();await p.locator('#lab-save').waitFor();await load(p,fixture)
+ const p=await page();await p.waitForSelector('#ws:not([inert])');await studioPane(p,'world');await p.locator('#lab-save').waitFor();await load(p,fixture)
  await p.locator('#lab-river-crossing-mount summary').click();await p.fill('#lab-river-crossing-columns','128');await p.fill('#lab-river-crossing-rows','24');await p.click('#lab-river-crossing-apply');await p.waitForFunction(()=>document.querySelector('#lab-river-crossing-runtime').dataset.active==='true');const recipe={...defaultRiverCrossing,columns:128,rows:24};assert.deepEqual((await save(p)).riverCrossing,recipe)
  await p.fill('#lab-river-crossing-rows','0');await p.click('#lab-river-crossing-apply');assert.ok((await p.locator('#lab-river-crossing-error').inputValue().catch(()=>p.locator('#lab-river-crossing-error').innerText())).length>0);assert.deepEqual((await save(p)).riverCrossing,recipe)
  await p.locator('#lab-river-crossing-mount summary').click();await p.click('#lab-undo');await p.waitForFunction(()=>!document.querySelector('#lab-river-crossing-runtime').dataset.active);await p.click('#lab-redo');await p.waitForFunction(()=>document.querySelector('#lab-river-crossing-runtime').dataset.active==='true');const authored=await save(p);assert.deepEqual(authored.riverCrossing,recipe)

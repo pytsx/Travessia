@@ -164,3 +164,21 @@ test('absent interaction host never throws in native tick; clears stale hint, le
  assert.equal(hint.value,'E · Empurrar · #3');assert.equal(hint.dataset.checkpoints,'a,b');assert.deepEqual(seen,[operations])
  writeStudioInteractionHint(hint,undefined,update,{});assert.deepEqual(hint.dataset,{})
 })
+
+test('clean publication and absent voxel interaction compose without hiding accepted facts',()=>{
+ const hint={value:'',dataset:{}},operations={switches:['one']},seen=[]
+ const update=o=>seen.push(o),labels={push:'Empurrar'}
+ const legacy={target:3,committed:1,cancelled:0,lastTarget:3,position:{x:1,z:2}}
+ writeStudioInteractionHint(hint,legacy,update,labels,false)
+ assert.equal(hint.value,'E · Empurrar objeto')
+ assert.equal(hint.dataset.target,'3')
+ writeStudioInteractionHint(hint,{...legacy,operations,targetAction:'push',active:{actionId:'push',entityId:3,committed:true}},update,labels,false)
+ assert.equal(hint.value,'Ação aceita · Empurrar')
+ assert.equal(hint.dataset.checkpoints,'one')
+ assert.equal(hint.dataset.committed,'1')
+ assert.deepEqual(seen,[operations])
+ writeStudioInteractionHint(hint,undefined,update,labels,false)
+ assert.equal(hint.value,'Sem interações neste modo')
+ assert.deepEqual(hint.dataset,{})
+ assert.deepEqual(seen,[operations])
+})

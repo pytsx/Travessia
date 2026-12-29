@@ -1,3 +1,4 @@
+import {publishedSnapshot,leaveStudioOrPublished} from './studio-published-test.mjs'
 // Real authored terrain and trusted input in the default Studio workspace
 // and independently exported offline Play runtime; no injected body/normal.
 import assert from 'node:assert/strict'
@@ -29,6 +30,7 @@ const centered=()=>{const n=document.querySelector('.studio-crosshair');return !
 const motion=p=>p.locator('#lab-player-motion').evaluate(n=>({...n.dataset}))
 const pose=p=>p.locator('#lab-canvas').evaluate(n=>n.dataset.playCamera?JSON.parse(n.dataset.playCamera):null)
 async function verifyPlay(p,auto=false){
+  const embedded=auto?await publishedSnapshot(p,doc):null
   if(!auto)await p.click('#lab-play')
   await p.locator('#lab-player-motion').waitFor({state:'visible'})
   await p.waitForFunction(shifted)
@@ -58,11 +60,9 @@ async function verifyPlay(p,auto=false){
   const walked=await motion(p)
   console.log('trusted walk PASS',auto?'offline':'Studio',walked)
   assert.ok(Number(walked.z)<-16)
-  await p.keyboard.press('Escape')
-  if(auto)await p.getByText('Modo de edição.',{exact:true}).waitFor()
-  else await p.waitForSelector('#ws:not([data-play])')
+  await leaveStudioOrPublished(p)
   assert.deepEqual(await reticle(p),{left:'',top:''})
-  assert.deepEqual(await save(p),doc)
+  if(auto)await publishedSnapshot(p,doc,embedded);else assert.deepEqual(await save(p),doc)
   console.log('exit/save PASS',auto?'offline':'Studio')
   return {standing,start,walked,cam}
 }

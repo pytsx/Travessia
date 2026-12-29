@@ -1,5 +1,5 @@
 import {fixedStep} from '@travessia/engine'
-import {supportsOperations,entityOperationActions,operationActionLabels,operationSteps,editStudioOperations,operationTrace} from './operations-authoring.js'
+import {supportsOperations,entityOperationActions,operationActionLabels,operationSteps,editStudioOperations} from './operations-authoring.js'
 
 // Autonomous panel, mounted by the Studio host on its existing inspector.
 // No global selectors, history instance, runtime, world renderer, or storage.
@@ -38,18 +38,18 @@ const markup=`
   <output id="ops-status" role="status"></output>
 `
 const option=(doc,label,value)=>{const o=doc.createElement('option');o.textContent=label;o.value=String(value);return o}
-export function mountOperationsPanel({mount,readDocument,commit}){
+export function mountOperationsPanel({mount,readDocument,commit,resolveAsset}){
   const dom=mount.ownerDocument,panel=dom.createElement('details')
   panel.id='ops-panel';panel.innerHTML=markup;mount.append(panel)
   const el=id=>panel.querySelector('#ops-'+id)
   let selected=null,selectedKind=null,length=0
   const status=message=>{el('status').textContent=message}
   function choices(doc,entityId,actionId){
-    const entities=doc.entities.filter(e=>entityOperationActions(doc,e).length)
+    const entities=doc.entities.filter(e=>entityOperationActions(doc,e,resolveAsset).length)
     el('entity').replaceChildren(...entities.map(e=>option(dom,'#'+e.id+' · '+e.kind,e.id)))
     if(entities.some(e=>e.id===entityId))el('entity').value=String(entityId)
     const entity=entities.find(e=>e.id===Number(el('entity').value))
-    const actions=entityOperationActions(doc,entity)
+    const actions=entityOperationActions(doc,entity,resolveAsset)
     el('action').replaceChildren(...actions.map(a=>option(dom,operationActionLabels[a],a)))
     if(actions.includes(actionId))el('action').value=actionId
   }
@@ -93,7 +93,7 @@ export function mountOperationsPanel({mount,readDocument,commit}){
       ...(el('kind').value==='hold'?{durationTicks:durationTicks()}:{})}
   function command(type,direction){
     try{
-      const next=editStudioOperations(readDocument(),{type,id:selected,direction,step:type==='add'||type==='update'?draft():undefined})
+      const next=editStudioOperations(readDocument(),{type,id:selected,direction,step:type==='add'||type==='update'?draft():undefined},resolveAsset)
       // The editor host commits via its existing validated history, not this
       // panel. If it rejects, selection/fields remain as they were.
       if(commit(next.recipe)===false)throw Error('O documento recusou a edição.')
@@ -118,32 +118,4 @@ export function mountOperationsPanel({mount,readDocument,commit}){
   return Object.freeze({refresh(){try{show()}catch(error){status(error.message)}},dispose(){panel.remove()}})
 }
 
-// Mount in the existing play HUD, separate from editor controls. The host
-// supplies its actual accepted trace (never inferred from animation/focus).
-export function mountOperationsTrace(mount){
-  const dom=mount.ownerDocument,output=dom.createElement('output')
-  output.id='ops-runtime';output.setAttribute('aria-label','Objetivo autorado');output.hidden=true
-  const holdProgress=dom.createElement('progress')
-  holdProgress.id='ops-hold-progress';holdProgress.hidden=true
-  holdProgress.setAttribute('aria-label','Permanência contínua na área')
-  mount.append(output,holdProgress)
-  let lastText='',lastTitle=''
-  return Object.freeze({
-    update(authoring,state,accepted){
-      const trace=operationTrace(authoring,state,accepted)
-      output.hidden=!state
-      holdProgress.hidden=!trace.hold
-      if(trace.hold){
-        holdProgress.max=trace.hold.durationTicks;holdProgress.value=trace.hold.elapsedTicks
-      }
-      const title=trace.trace.map(e=>'Tick '+e.tick+' · '+e.text).join('\n')
-      const text=trace.title+(trace.progress?' · '+trace.progress:'')+
-        (trace.hold?' · '+(trace.hold.elapsedTicks*fixedStep).toFixed(1)+' / '+(trace.hold.durationTicks*fixedStep).toFixed(1)+' s':'')+
-        (trace.trace.length?' · '+trace.trace.at(-1).text+' (tick '+trace.trace.at(-1).tick+')':'')
-      if(title!==lastTitle){output.title=lastTitle=title}
-      if(text!==lastText){output.textContent=lastText=text}
-    },
-    clear(){output.hidden=holdProgress.hidden=true;holdProgress.value=0;output.textContent=lastText='';output.title=lastTitle=''},
-    dispose(){output.remove();holdProgress.remove()}
-  })
-}
+export {mountOperationsTrace} from './operations-trace.js'

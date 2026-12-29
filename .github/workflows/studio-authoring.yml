@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   workspace:
-    runs-on: windows-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -25,38 +25,53 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: node --import ./tools/test-physics.mjs --test tests/studio-authoring.test.mjs tests/studio-editor-tabs.test.mjs tests/studio-behavior-authoring.test.mjs tests/studio-workspace-port.test.mjs tests/cloud-profile.test.mjs tests/studio-camera-slope.test.mjs tests/studio-canvas-size.test.mjs studio/workspace/model.test.mjs
+      - name: Chromium oficial fixado pelo lock do Playwright
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p "require('./node_modules/playwright-core/package.json').version")" = '1.56.1'
+          node -e 'const b=require("./node_modules/playwright-core/browsers.json").browsers.find(x=>x.name==="chromium");if(b.revision!=="1194"||b.browserVersion!=="141.0.7390.37")process.exit(1)'
+          ./node_modules/.bin/playwright-core install --with-deps --no-shell chromium
+          export CHROME_BIN="$(node -e 'process.stdout.write(require("playwright-core").chromium.executablePath())')"
+          test -x "$CHROME_BIN"
+          "$CHROME_BIN" --version
+          "$CHROME_BIN" --version | grep -F '141.0.7390.37'
+          sha256sum "$CHROME_BIN" package-lock.json
+          printf 'CHROME_BIN=%s\n' "$CHROME_BIN" >> "$GITHUB_ENV"
+      - run: node --import ./tools/test-physics.mjs --test tests/studio-authoring.test.mjs tests/studio-editor-tabs.test.mjs tests/studio-behavior-authoring.test.mjs tests/studio-workspace-port.test.mjs tests/cloud-profile.test.mjs tests/studio-camera-slope.test.mjs tests/studio-canvas-size.test.mjs studio/workspace/model.test.mjs tests/studio-operation-presentation.test.mjs tests/studio-audio.test.mjs tests/studio-audio-panel.test.mjs tests/studio-audio-host.test.mjs tests/studio-operation-vfx.test.mjs
       - run: npm run build
       - name: Ciclo de vida WebGL e backing store no Chrome
-        shell: pwsh
+        shell: bash
         run: |
-          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
           node studio/workspace/gl-lifecycle-browser.mjs
       - name: Autoria e jogo offline no Chrome
-        shell: pwsh
+        shell: bash
         run: |
-          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
           node studio/workspace/authoring-browser.mjs
-      - name: Regressões do workspace de produção
-        shell: pwsh
+      - name: Cue de operação real e áudio offline
+        shell: bash
         run: |
-          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          node studio/workspace/operation-audio-browser.mjs
+      - name: Efeito real de operação aceita no Studio e exportado
+        shell: bash
+        run: |
+          node studio/workspace/operation-vfx-browser.mjs
+      - name: Regressões do workspace de produção
+        shell: bash
+        run: |
           node studio/workspace/browser.mjs
       - name: Documentos na mesma interface e capítulo jogável
-        shell: pwsh
+        shell: bash
         run: |
-          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
           node studio/workspace/editor-tabs-browser.mjs
       - name: Autoria de estados e comportamento real offline
-        shell: pwsh
+        shell: bash
         run: |
-          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
           node studio/workspace/behavior-browser.mjs
       - name: Câmera reativa na encosta e no exportado
-        shell: pwsh
+        shell: bash
         run: |
-          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
-          $env:STUDIO_SLOPE_RELEASE = '1'
+          export STUDIO_SLOPE_RELEASE=1
           node tools/studio-camera-slope-browser.mjs
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
@@ -66,6 +81,10 @@ jobs:
             dist/authoring-*.png
             dist/editor-tabs-*.png
             dist/behavior-authoring-*.png
+            dist/operation-audio-*.png
+            dist/operation-audio-proof.json
+            dist/operation-vfx-*.png
+            dist/operation-vfx-proof.json
             dist/studio-gl-lifecycle/*.png
             dist/studio-gl-lifecycle/report.json
           if-no-files-found: warn

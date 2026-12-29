@@ -1,3 +1,4 @@
+import {studioPane,studioControl,studioDrawer,studioChoose} from './studio-workspace-test.mjs'
 // Exercise actual editor controls and native keyboard in the same offline
 // bundle a player receives. No __TEST__ hooks or game-state mutations.
 import assert from 'node:assert/strict'
@@ -28,8 +29,8 @@ try{
     const [file]=await Promise.all([page.waitForEvent('download'),page.click('#lab-save')])
     return JSON.parse(await readFile(await file.path(),'utf8'))
   }
-  await page.goto(pathToFileURL(process.env.STUDIO_OPERATIONS_HTML??'dist/test-studio.html').href,{waitUntil:'domcontentloaded'})
-  await page.getByText(/Plano de 64/).waitFor()
+  await page.goto(pathToFileURL(process.env.STUDIO_OPERATIONS_HTML??'dist/test-workspace.html').href,{waitUntil:'domcontentloaded'})
+  await page.waitForSelector('#ws:not([inert])');await studioPane(page,'world')
   await open(original)
   await page.locator('#ops-panel summary').click()
   const field=(id)=>page.locator('#ops-'+id)
@@ -50,7 +51,7 @@ try{
   await open(authored)
   assert.equal(await field('step').locator('option').count(),3)
   // The actual editor's history must reject deleting an authored target.
-  await page.locator('#lab-selection').selectOption('2')
+  await studioChoose(page,2)
   await page.locator('#lab-remove').click()
   await page.locator('#lab-status[data-error]').waitFor()
   assert.deepEqual(await save(),authored)
@@ -111,7 +112,7 @@ try{
   }
   await page.click('#lab-play')
   await play(page,{cancel:true})
-  await page.keyboard.press('Escape');await page.getByText('Modo de edição.').waitFor()
+  await page.keyboard.press('Escape');await (async()=>{if(await page.locator('#ws').count())await page.waitForSelector('#ws:not([data-play])');else await page.getByText('Modo de edição.').waitFor()})()
   assert.deepEqual(await save(),authored,'runtime state never modifies authored JSON')
   const [file]=await Promise.all([page.waitForEvent('download'),page.click('#lab-publish')])
   const path=join(temp,'operations-world.html');await file.saveAs(path)

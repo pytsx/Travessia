@@ -146,6 +146,17 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 #ws #ws-tabs {height:35px;border-top:1px solid var(--line);border-bottom:0}
 #ws-drawer {background:var(--panel);overflow:auto;height:min(var(--ws-bottom),45vh);flex:none}
 #ws-drawer>div:not(.ws-split) {padding:8px 13px}
+/* Compact paused NPC trace within the existing, resizable Console drawer. */
+#ws #lab-behavior-trace>summary {min-height:23px;padding:0}
+#ws #lab-behavior-trace .behavior-trace-controls {display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+#ws #lab-behavior-trace label {display:flex;align-items:center;gap:6px;margin:0}
+#ws #lab-behavior-trace select {width:auto;min-width:64px;padding:3px 6px}
+#ws #lab-behavior-trace button {padding:4px 8px}
+#ws #lab-behavior-trace-rows {display:grid;grid-template-columns:minmax(120px, max-content) minmax(0,1fr);gap:2px 12px;line-height:16px;margin:4px 0}
+#ws #lab-behavior-trace-rows dt {color:var(--muted);overflow-wrap:anywhere}
+#ws #lab-behavior-trace-rows dd {margin:0;overflow-wrap:anywhere}
+#ws #lab-behavior-trace-rows dd:nth-of-type(-n+3) {font-weight:550;color:var(--fg)}
+
 #ws .ws-inline .ws-search {margin:0 5px 0 0;flex:1;max-width:300px}
 #ws-assets {display:flex;gap:6px;overflow:auto;margin:8px 0}
 #ws-assets .ws-item {background:#24282e;flex:1 0 83px;max-width:130px;position:relative;border-radius:6px}
@@ -220,7 +231,6 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 }
 
 #ws #lab-recipes select[multiple] {height:108px}
-body.ws-ready #studio-bar a[href="?view=body"] {display:none}
 #body-space {width:95vw;max-width:1700px;height:92dvh;max-height:92dvh;background:#16181c;color:#e3e6eb;border:1px solid #454953;border-radius:12px;padding:0}
 #body-space::backdrop {background:#090b10ad}
 #ws #lab-recipes:empty {display:none}

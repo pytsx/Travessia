@@ -1,6 +1,6 @@
 // Authoring only. The host owns document/history and actual player lifetime.
 // All values use the same strict schema as the actual camera/input adapters.
-import {validatePlayProfile,resolvePlayFeedback} from './play-profile.js'
+import {validatePlayProfile,resolvePlayFeedback,resolvePlayOptics} from './play-profile.js'
 
 export const playProfileFields=Object.freeze([
   ['camera','startPOV','Perspectiva inicial','select',Object.freeze([['first','Primeira pessoa'],['third','Terceira pessoa']].map(Object.freeze))],
@@ -10,6 +10,7 @@ export const playProfileFields=Object.freeze([
   ['camera','response','Resposta da câmera','number',1,30,'any'],
   ['feedback','motion','Movimento da câmera','checkbox'],
   ['feedback','contact','Reação a contato','checkbox'],
+  ['feedback','focusDistance','Distância de foco (m; 0 desativa)','number',0,200,'any'],
   ['input','lookSensitivity','Sensibilidade do olhar','number',.0005,.01,'any'],
   ['input','doubleTapMs','Janela de toque duplo (ms)','number',120,500,1],
 ].map(Object.freeze))
@@ -24,7 +25,7 @@ export function createPlayProfileAuthor({document:readDocument,edit,canEdit=()=>
     if(!playProfileFields.some(([g,k])=>g===group&&k===key))throw RangeError('Campo de perfil desconhecido.')
     const before=read()
     const next=validatePlayProfile({...before,[group]:{...before[group],[key]:value}})
-    if(Object.is(before[group][key],next[group][key]))return false
+    if(Object.is(key==='focusDistance'?before[group][key]??0:before[group][key],next[group][key]))return false
     // Validate before entering existing history; use a plain transferable record.
     edit(doc=>{doc.playProfile=structuredClone(next)})
     return true
@@ -67,14 +68,14 @@ export function mountPlayProfilePanel(container,{document:readDocument,edit,canE
   }
   const reset=node('button','Restaurar padrão');reset.type='button';reset.id='lab-play-profile-reset'
   reset.onclick=()=>attempt(author.reset)
-  const note=node('small','Configuração do mundo. A tecla V muda a perspectiva apenas durante o jogo. Preferências do dispositivo não são salvas aqui.')
+  const note=node('small','Configuração do mundo. V muda a perspectiva somente no jogo. Foco manual exige ambiente exterior com HDR suportado (0 desativa; 0,2–200 m). Preferências do dispositivo não são salvas.')
   details.append(reset,note,device,error);container.append(details)
   let disposed=false
   function sync(){
     if(disposed)return
     const profile=author.read(),editable=canEdit()
     for(const [group,key,,type] of playProfileFields){
-      const input=fields.get(key),value=profile[group][key]
+      const input=fields.get(key),value=key==='focusDistance'?profile[group][key]??0:profile[group][key]
       if(type==='checkbox')input.checked=value;else input.value=String(value)
     }
     for(const fs of groups.values())fs.disabled=!editable
@@ -84,8 +85,10 @@ export function mountPlayProfilePanel(container,{document:readDocument,edit,canE
   }
   function syncHardware(){
     if(disposed)return
-    const resolved=resolvePlayFeedback(author.read(),hardware())
-    device.value='Dispositivo · movimento '+(resolved.motion?'ativo':'reduzido')+' · reação a contato '+(resolved.contact?'ativa':'desativada')
+    const profile=author.read(),deviceState=hardware()
+    const resolved=resolvePlayFeedback(profile,deviceState),optics=resolvePlayOptics(profile,deviceState)
+    const focus={off:'desativado',hdr:'indisponível sem HDR ativo',motion:'bloqueado por redução de movimento',active:'disponível ao jogar'}[optics.reason]
+    device.value='Dispositivo · movimento '+(resolved.motion?'ativo':'reduzido')+' · reação a contato '+(resolved.contact?'ativa':'desativada')+' · foco '+focus
   }
   function attempt(action){
     if(disposed)return

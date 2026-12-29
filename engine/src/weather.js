@@ -18,9 +18,9 @@ export function rainfall(scene, quality) {
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.BufferAttribute(points, 3))
   const u = {
-    travel: { value: 0 },
+    travelXZ: { value: new T.Vector2() },
     time: { value: 0 },
-    wind: { value: 1 },
+    windXZ: { value: new T.Vector2(1.9,.817) },
     tint: { value: new T.Color() },
     amount: { value: 0 },
   }
@@ -31,13 +31,15 @@ export function rainfall(scene, quality) {
       depthWrite: false,
       uniforms: u,
       vertexShader: `
-   uniform float travel,time,wind,amount;
+   uniform float time,amount;
+   uniform vec2 travelXZ,windXZ;
    varying float opacity;
    void main(){
     float rate=.81+.015*position.z;
-    vec3 speed=vec3(1.9,-13.,.817)*rate;
+    vec3 travel=vec3(travelXZ.x,-13.*time,travelXZ.y)*rate;
+    vec3 speed=vec3(windXZ.x,-13.,windXZ.y)*rate;
     vec3 span=vec3(24.,16.,24.);
-    vec3 p=mod(position+speed*vec3(travel,time,travel)-cameraPosition,span)-.5*span;
+    vec3 p=mod(position+travel-cameraPosition,span)-.5*span;
     float end=float(gl_VertexID & 1);
     // Both endpoints share p. Outside the fade they contribute exactly
     // zero, so clip the complete line before rasterization and blending.
@@ -49,7 +51,7 @@ export function rainfall(scene, quality) {
     }
     float d=sqrt(d2);
     opacity=amount*(.12+.32*end)*smoothstep(.65,2.5,d)*(1.-smoothstep(5.,12.,d))*(1.-smoothstep(6.,8.,abs(p.y)));
-    p+=speed*vec3(wind,1.,wind)*(.019*end);
+    p+=speed*(.019*end);
     gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*p,1.);
    }`,
       fragmentShader: `
@@ -70,8 +72,13 @@ export function rainfall(scene, quality) {
     drops.visible = s.rain > 0.005
     if (!drops.visible) return
     u.time.value = s.time
-    u.travel.value = s.windTravel
-    u.wind.value = s.wind
+    if(s.spatial){
+      u.travelXZ.value.set(s.windTravelX*2.068,s.windTravelZ*2.068)
+      u.windXZ.value.set(s.windX*2.068,s.windZ*2.068)
+    }else{
+      u.travelXZ.value.set(s.windTravel*1.9,s.windTravel*.817)
+      u.windXZ.value.set(s.wind*1.9,s.wind*.817)
+    }
     u.amount.value = Math.sqrt(s.rain)
     u.tint.value.setRGB(0.52, 0.72, 0.9).multiplyScalar(0.52 + 0.45 * s.day + flash)
     geo.setDrawRange(0, 2 * Math.ceil(count * u.amount.value))
@@ -162,10 +169,12 @@ export function weather(
   return (s) => {
     const { day, twilight, storm, fog } = s
     const flash = flashes ? s.flash : 0
-    const cloud = Math.min(1, s.rain * 0.69 + fog * 0.48 + storm * 0.15)
+    const baseCloud = Math.min(1, s.rain * 0.69 + fog * 0.48 + storm * 0.15)
+    const cloud = s.spatial ? s.cloud : baseCloud
+    const regionalCloud=Math.max(0,cloud-baseCloud)
     const warmth = twilight * (1 - cloud)
     if(cloudProfile)sampleCloudProfile(cloudProfile,s,formation)
-    const skyCloud=cloudProfile?formation.skyOvercast:cloud
+    const skyCloud=cloudProfile?Math.min(1,formation.skyOvercast+regionalCloud):cloud
     const skyWarmth=twilight*(1-skyCloud)
     sampleStormAppearance(stormAppearance,storm,stormOptics)
     const angle = axis + s.azimuth * 0.98
@@ -174,7 +183,7 @@ export function weather(
     u.starDir.value.set(Math.sin(angle), height, -Math.cos(angle)).normalize()
     u.night.value = (1 - day) * (1 - skyCloud)
     if(cloudProfile){
-      u.cloudCover.value=formation.coverage
+      u.cloudCover.value=Math.min(1,formation.coverage+regionalCloud)
       u.cloudDensityBias.value=formation.densityBias
       u.cloudFormationScale.value=formation.formationScale
     }else u.cloudCover.value = baseCover + (1 - baseCover) * cloud

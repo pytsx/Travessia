@@ -135,8 +135,20 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   const sourceClimate=g.climate,arrivalClimate=next.climate
   let bridgeStart=0,bridgeElapsed=0,climateBlend=0
   const blendedState={...sourceClimate.state}
-  const bridgeClimate={state:blendedState,update(t){
-    const a=sourceClimate.update(t),b=arrivalClimate.update(Math.max(0,t-bridgeStart));bridgeElapsed=Math.max(0,t-bridgeStart)
+  const bridgeClimate={state:blendedState,checkpoint:()=>sourceClimate.checkpoint?.(),
+    fieldFor(chapter){return chapter===link.from?sourceClimate.field:chapter===link.to?arrivalClimate.field:null},
+    update(t,x=g.p.x,z=g.p.z,worldTime=g.weatherEpoch+g.time){
+    const absoluteZ=z+origin
+    // The overlapping lattices describe the same global weather. Resolve
+    // one spatial sample at the real point on the bridge, never a blend of
+    // two clamped edge cells. Only the existing authored clocks are blended.
+    const sourceField=sourceClimate.field,arrivalField=arrivalClimate.field
+    sourceField?.update(worldTime);arrivalField?.update(worldTime)
+    const nearSource=absoluteZ>=shift*.5
+    const sampleField=nearSource?sourceField:arrivalField
+    const a=sourceClimate.update(t,x,absoluteZ,worldTime,sampleField,nearSource?0:-shift),
+      b=arrivalClimate.update(Math.max(0,t-bridgeStart),x,absoluteZ-shift,worldTime,sampleField,nearSource?shift:0)
+    bridgeElapsed=Math.max(0,t-bridgeStart)
     for(const [key,value] of Object.entries(a))blendedState[key]=typeof value==='number'&&Number.isFinite(b[key])?T.MathUtils.lerp(value,b[key],climateBlend):value
     return blendedState
   },set(mode){sourceClimate.set(mode);arrivalClimate.set(mode)},next(){const mode=sourceClimate.next();arrivalClimate.set(mode);return mode},advance(){sourceClimate.advance();return arrivalClimate.advance()}}
@@ -353,7 +365,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     return session.commit(()=>{
     lifecycle.cancel('evict-source');returnable=false
     stage('adotar capítulo',()=>adoptCampaignLink(g,next,link))
-    g.climate={...arrivalClimate,update:t=>arrivalClimate.update(t+bridgeElapsed)}
+    g.climate={...arrivalClimate,update:(t,x,z,worldTime,sampleField,zOffset)=>arrivalClimate.update(t+bridgeElapsed,x,z,worldTime,sampleField,zOffset)}
     stage('liberar física ponte',()=>{stream.dispose();bridgeRoot.removeFromParent();world.dispose();world=null})
     if(g.p.swordAction){g.cancelStrike();g.p.swing=0}
     g.field=layout.destination;g.obstacles=next.obstacles;indexObstacles(g.obstacles)

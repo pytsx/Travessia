@@ -1,6 +1,7 @@
 import { createHudBindings } from '@travessia/engine/hud-bindings'
 import {voxelPersistenceLabel,requestVoxelTerrainDownload} from './voxel-persistence-ui.js'
 import { createSessionMenu } from '@travessia/engine/session-menu'
+import { createHostSessionLifecycle } from '@travessia/engine/host-session-lifecycle'
 import { gameSystems, createControlSession, browserShortcut, validatedPreferences, preferenceRecord, activateViewport, mountTouchController, mergeTouchController, touchAvailable } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { monitor } from '@travessia/engine'
@@ -282,26 +283,71 @@ function close() {
   show('overlay', false)
   clearControls()
 }
-function home() {
+function homePrepare() {
   cancelRank()
   if (game) { game.save(); view?.campaignBridge?.dispose();if(view)view.campaignBridge=null; if(view?.bridgePrototype){view.bridgePrototype.dispose();view.bridgePrototype=null;view.scene=null};game.disposeMotion() }
+}
+function homeCommit() {
   game = null
   film = null
   paused = false
   caption = null
+}
+function homeRelease() {
   release()
   if(!dedicatedVoxelMode)voxelMode=false
   configureDizimoVisit(null,voxelMode)
   rebindVoxelTouch(null)
   close()
+}
+function homeAudio() {
   audio.silence()
   audio.resetScene()
   audio.soundtrack(0)
   audio.weather?.(null)
   audio.suspend(false)
+}
+function homePresent() {
   show('home')
   show('top')
   for (const el of ['movie', 'hud', 'sub', 'loading','materialPlaygroundHud','voxelStreamHud','selvaVoxelHud','dizimoPreviewHud']) show(el, false)
+}
+// Loading is not an admitted session. A visible game modal is a suspended
+// presentation, including dialogue; its story/film state remains in Game.
+const sessionPhase=()=>building||!game?'idle':menu?'paused':'active'
+const lifecycle=createHostSessionLifecycle({
+  readPhase:sessionPhase,
+  capabilities:{
+    prepare:({action})=>action==='exit'?homePrepare():pausePrepare(),
+    neutral:()=>close(),
+    release:()=>homeRelease(),
+    commit:({action})=>{
+      if(action==='exit')homeCommit()
+      else if(action==='pause')paused=true
+      else if(action==='resume')paused=false
+      else building=false
+    },
+    audio:({action})=>action==='exit'?homeAudio():audio.suspend(action==='pause'),
+    present:({action})=>{
+      if(action==='exit')homePresent()
+      else if(action==='pause')pausePresent()
+      else if(action==='resume')resumePresent()
+      else admitPresent()
+    },
+    focus:({action})=>{if(action==='resume'||!film)lock()},
+    finish:({action})=>action==='pause'?game.save():resumeFinish()
+  },
+  transitions:{
+    start:{steps:['commit','present','focus'],allow:()=>building&&!!game},
+    pause:{steps:['prepare','commit','audio','finish','present'],allow:()=>!!game&&!menu&&!building&&!rankSequence.blocked},
+    resume:{steps:['neutral','commit','audio','present','focus','finish'],allow:()=>!!game&&!building},
+    exit:{steps:['prepare','commit','release','audio','present'],allow:()=>!!game&&!building}
+  }
+})
+function home() {
+  // Title/submenu repaint is not a session transition.
+  if(sessionPhase()==='idle'){homePrepare();homeCommit();homeRelease();homeAudio();homePresent();return}
+  lifecycle.dispatch('exit')
 }
 function entry(free) {
   audio.start()
@@ -762,12 +808,11 @@ function exportVoxelTerrainFromPause(){
   try{const receipt=requestVoxelTerrainDownload({persistence:game.voxelPersistence,snapshot:game.voxelPreview.voxel.snapshot()});label(status,`Download solicitado · edição ${receipt.revision}. A cópia JSON é separada do salvamento local.`)}
   catch{label(status,'Não foi possível iniciar o download do terreno.')}
 }
-function pause() {
-  if (!game || menu || building || rankSequence.blocked) return
+function pause() { lifecycle.dispatch('pause') }
+function pausePrepare() {
   if(game.p.swordAction){game.cancelStrike();game.p.swing=0}
-  paused = true
-  audio.suspend(true)
-  game.save()
+}
+function pausePresent() {
   const actions=[['resume','Continuar',true],...(!film&&!voxelMode&&!dizimoPreviewMode?[
     ['gifts','Livro dos dons',false],['map','Carta da região',false]
   ]:[]),...(!voxelMode&&!dizimoVisit.visit?[['atlas','Atlas',false]]:[]),['controls','Controles',false],['settings','Opções',false],
@@ -792,15 +837,14 @@ function pauseMenu() {
   close()
   pause()
 }
-function resume() {
-  close()
-  paused = false
-  audio.suspend(false)
+function resume() { lifecycle.dispatch('resume') }
+function resumePresent() {
   if (!film) game.mode = 'play'
   else film.last = performance.now()
   show('hud', !film)
   show('movie', !!film)
-  lock()
+}
+function resumeFinish() {
   if (caption) show('sub')
   skipUntil = performance.now() + 160
 }
@@ -1050,15 +1094,12 @@ async function buildLevel() {
   }
   view.draw(0.016, film)
   if (view.display.probesEnabled) await view.display.loadProbes()
-  requestAnimationFrame(() => {
-    building = false
-    show('loading', false)
-    levelStart = performance.now()
-    if (!film) {
-      show('hud')
-      lock()
-    }
-  })
+  requestAnimationFrame(() => lifecycle.dispatch('start'))
+}
+function admitPresent() {
+  show('loading', false)
+  levelStart = performance.now()
+  if (!film) show('hud')
 }
 function cinema(exit = false,purpose=null) {
   clearControls()

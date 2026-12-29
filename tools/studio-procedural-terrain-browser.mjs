@@ -1,3 +1,4 @@
+import {publishedSnapshot,leaveStudioOrPublished} from './studio-published-test.mjs'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
@@ -56,9 +57,10 @@ try{
     const player=await pageFor(destination)
     await player.getByText('Controle o jogador da Travessia dentro deste mundo.').waitFor()
     await player.waitForFunction(()=>document.querySelector('#lab-player-motion').dataset.tick!==undefined)
+    const embedded=await publishedSnapshot(player,doc)
     const receipt=await capture(player,'studio-photo-'+label+'-export')
     assert.equal(receipt.procedural,null);assert.equal(receipt.mappedNormal,label==='mapped')
-    await player.keyboard.press('Escape');await player.getByText('Modo de edição.').waitFor();assert.deepEqual(await save(player),doc)
+    await leaveStudioOrPublished(player);await publishedSnapshot(player,doc,embedded)
     await player.close()
   }
   await p.selectOption('#lab-env-surface','procedural')
@@ -77,13 +79,14 @@ try{
   const play=await pageFor(destination)
   await play.getByText('Controle o jogador da Travessia dentro deste mundo.').waitFor()
   await play.waitForFunction(()=>document.querySelector('#lab-player-motion').dataset.tick!==undefined)
+  const embedded=await publishedSnapshot(play,authored)
   const exported=await capture(play,'studio-procedural-export');assert.equal(exported.procedural.maps,9)
   const start=await play.locator('#lab-player-motion').evaluate(o=>Number(o.dataset.x))
   await play.keyboard.down('KeyD')
   try{await play.waitForFunction(x=>Number(document.querySelector('#lab-player-motion').dataset.x)>x+.35,start)}
   finally{await play.keyboard.up('KeyD')}
-  await play.keyboard.press('Escape');await play.getByText('Modo de edição.').waitFor()
-  assert.deepEqual(await save(play),authored);assert.deepEqual(errors,[]);assert.deepEqual(network,[])
+  await leaveStudioOrPublished(play)
+  await publishedSnapshot(play,authored,embedded);assert.deepEqual(errors,[]);assert.deepEqual(network,[])
   await writeFile(resolve(out,'proof.json'),JSON.stringify({original,mapped,clear,wet,exported,authored:authored.environment,offline:true},null,2))
   console.log('Procedural terrain Studio actual authoring/save/reopen/offline export/play PASS')
 }finally{await browser.close()}

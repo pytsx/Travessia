@@ -1,7 +1,7 @@
 // Optional authored configuration only. No DOM, storage, game-specific
 // powers, second camera solver or second physical controller in this module.
 import {createControlSession} from '@travessia/engine'
-import {followCamera,createCameraSlope} from '@travessia/engine/graphics'
+import {followCamera,createCameraSlope,opticalProfile} from '@travessia/engine/graphics'
 
 const record=value=>value!==null&&typeof value==='object'&&Object.getPrototypeOf(value)===Object.prototype
 const exact=(value,keys)=>record(value)&&Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k))
@@ -24,7 +24,12 @@ export function validatePlayProfile(value){
   if(!exact(camera,['distance','response','fov','shoulder','startPOV'])||
     !bounded(camera.distance,.6,12)||!bounded(camera.response,1,30)||!bounded(camera.fov,35,105)||
     !bounded(camera.shoulder,-1.2,1.2)||!['first','third'].includes(camera.startPOV))error('câmera')
-  if(!exact(feedback,['motion','contact'])||typeof feedback.motion!=='boolean'||typeof feedback.contact!=='boolean')error('feedback')
+  if(!record(feedback)||!exact(feedback,['motion','contact',...(Object.hasOwn(feedback,'focusDistance')?['focusDistance']:[])])||
+    typeof feedback.motion!=='boolean'||typeof feedback.contact!=='boolean')error('feedback')
+  if(Object.hasOwn(feedback,'focusDistance')&&feedback.focusDistance!==0){
+    // The real engine's manual focus range is the authority.
+    try{if(feedback.focusDistance==null)error('distância de foco');opticalProfile({focus:feedback.focusDistance})}catch{error('distância de foco')}
+  }
   if(!exact(input,['lookSensitivity','doubleTapMs'])||!bounded(input.lookSensitivity,.0005,.01)||
     !Number.isInteger(input.doubleTapMs)||!bounded(input.doubleTapMs,120,500))error('entrada')
   return freeze({version:1,camera:freeze({...camera}),feedback:freeze({...feedback}),input:freeze({...input})})
@@ -37,6 +42,40 @@ function feedbackFor(authored,hardware={}){
 }
 export function resolvePlayFeedback(profile,hardware){
   return feedbackFor(validatePlayProfile(profile).feedback,hardware)
+}
+// Optional manual DOF; old v1 records retain their original shape. Zero
+// is the neutral editor control value, not an optical focus distance.
+export function resolvePlayOptics(profile,hardware={}){
+  const definition=validatePlayProfile(profile),focus=definition.feedback.focusDistance??0
+  const reason=!focus?'off':hardware.hdrActive!==true?'hdr':!feedbackFor(definition.feedback,hardware).motion?'motion':'active'
+  return freeze({focus,enabled:reason==='active',reason})
+}
+// The existing Display owns the one real HDR optical compositor. No effect
+// in edit mode or on unsupported/non-HDR views, no enabling HDR here.
+export function createStudioOpticsProfile(display,definition){
+  const profile=validatePlayProfile(definition),focus=profile.feedback.focusDistance??0
+  if(!focus||!display.postprocessing)return null
+  let previous=null,disposed=false
+  function deactivate(){
+    if(previous===null)return
+    display.optics.setProfile({enabled:false,blend:0})
+    display.setOpticalPreferences(previous)
+    display.post?.reset()
+    previous=null
+  }
+  return {
+    update(hardware){
+      if(disposed)return
+      const enabled=resolvePlayOptics(profile,{...hardware,hdrActive:display.postprocessing}).enabled
+      if(!enabled){deactivate();return}
+      if(previous!==null)return
+      previous={...display.opticalPrefs} // Studio's neutral baseline.
+      display.optics.setProfile(opticalProfile({enabled:true,focus,aperture:.7,maxBlur:4,shutter:0,blend:0}))
+      display.setOpticalPreferences({depthOfField:true,motionBlur:false,reducedMotion:false})
+      display.post?.reset()
+    },
+    dispose(){if(disposed)return;disposed=true;deactivate()}
+  }
 }
 export const studioCameraElevation=-.32
 // The host supplies actual body/eye/support/terrain and its current POV.

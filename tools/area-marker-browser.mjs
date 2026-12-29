@@ -1,3 +1,4 @@
+import {studioPane,studioDrawer,studioControl,studioInsert} from './studio-workspace-test.mjs'
 // Standalone native offline proof of existing authorized attack markers and
 // neutral Studio preview. Requires test Divina and Studio bundles.
 import assert from 'node:assert/strict'
@@ -62,8 +63,8 @@ try{
  await writeFile(join(out,'divina.png'),Buffer.from(result.png.split(',')[1],'base64'))
  await p.close()
  const s=await browser.newPage({viewport:{width:1000,height:700},offline:true});observe(s)
- await s.goto(pathToFileURL(resolve('dist/test-studio.html')).href)
- await s.locator('#lab-status').getByText(/Plano de 64/).waitFor()
+ await s.goto(pathToFileURL(resolve('dist/test-workspace.html')).href)
+ await s.waitForSelector('#ws:not([inert])');await studioDrawer(s,'console')
  const command=async text=>{await s.fill('#lab-command-line',text);await s.press('#lab-command-line','Enter')}
  const save=async()=>{const [d]=await Promise.all([s.waitForEvent('download'),s.click('#lab-save')]);const doc=JSON.parse(await readFile(await d.path(),'utf8'));await d.delete();return doc}
  await command('hills 173')

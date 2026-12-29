@@ -5,6 +5,10 @@ on:
       - 'engine/src/authored-operations.js'
       - 'studio/operations-authoring.js'
       - 'studio/operations-panel.js'
+      - 'studio/operation-model-capabilities.js'
+      - 'studio/workspace/glb-operation-browser.mjs'
+      - 'tests/studio-operation-model-capabilities.test.mjs'
+      - 'tests/fixtures/studio-operation-model.mjs'
       - 'studio/workspace/objective-progression-browser.mjs'
       - 'studio/workspace/hold-reset-browser.mjs'
       - 'tests/studio-objective-progression.test.mjs'
@@ -16,7 +20,7 @@ permissions:
 
 jobs:
   continuous-objective:
-    runs-on: windows-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -25,16 +29,34 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: node --import ./tools/test-physics.mjs --test tests/studio-objective-progression.test.mjs tests/authored-operations.test.mjs tests/studio-operations-authoring.test.mjs tests/studio-authored-operation-host.test.mjs tests/objective-run.test.mjs tests/abilities.test.mjs
+      - name: Chromium oficial fixado pelo lock do Playwright
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p "require('./node_modules/playwright-core/package.json').version")" = '1.56.1'
+          node -e 'const b=require("./node_modules/playwright-core/browsers.json").browsers.find(x=>x.name==="chromium");if(b.revision!=="1194"||b.browserVersion!=="141.0.7390.37")process.exit(1)'
+          ./node_modules/.bin/playwright-core install --with-deps --no-shell chromium
+          export CHROME_BIN="$(node -e 'process.stdout.write(require("playwright-core").chromium.executablePath())')"
+          test -x "$CHROME_BIN"
+          "$CHROME_BIN" --version
+          "$CHROME_BIN" --version | grep -F '141.0.7390.37'
+          sha256sum "$CHROME_BIN" package-lock.json
+          printf 'CHROME_BIN=%s\n' "$CHROME_BIN" >> "$GITHUB_ENV"
+      - run: node --import ./tools/test-physics.mjs --test tests/studio-objective-progression.test.mjs tests/authored-operations.test.mjs tests/studio-operations-authoring.test.mjs tests/studio-authored-operation-host.test.mjs tests/objective-run.test.mjs tests/abilities.test.mjs tests/studio-operation-model-capabilities.test.mjs tests/studio-glb.test.mjs
       - run: npm run build
       - name: Autoria e progressão contínua no jogo exportado
-        shell: pwsh
+        shell: bash
         run: |
-          $env:CHROME_BIN = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
           node studio/workspace/objective-progression-browser.mjs
+      - name: Autoria de GLB interativo e física real offline
+        shell: bash
+        run: |
+          node studio/workspace/glb-operation-browser.mjs
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
           name: Studio-objetivo-continuo
-          path: dist/objective-progression-*.png
+          path: |
+            dist/objective-progression-*.png
+            dist/glb-operation-*.png
           if-no-files-found: warn
