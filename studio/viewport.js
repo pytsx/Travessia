@@ -338,12 +338,13 @@ export function viewport(canvas, assets, onTransform = {}) {
         current=next
         Object.assign(actor,{x:next.x,z:next.z,yaw:next.yaw*Math.PI/180})
         root.userData.id=next.id
-      },animate(time,posture){
+      },animate(time,posture,native){
         if(time<previous){pose.reset(current.id*.37);previous=0}
         const dt=Math.min(.1,Math.max(0,time-previous)),sequence=bodySequences.get(current)
-        if(sequence&&(!posture||(posture.kind==='rest'&&posture.capability==='idle'))&&(sequence.loop||time<sequence.plan.duration))
+        if(native) {Object.assign(actor,native);pose(dt,actor,{walking:native.moving>.01,grounded:native.grounded,loop:true})}
+        else if(sequence&&(!posture||(posture.kind==='rest'&&posture.capability==='idle'))&&(sequence.loop||time<sequence.plan.duration))
           bodyPose(dt,actor,sequence.plan,time%sequence.plan.duration)
-        else pose(dt,actor,{action:posture?.capability??current.action,loop:true})
+        else {Object.assign(actor,{x:current.x,z:current.z,yaw:current.yaw*Math.PI/180,moving:0,grounded:true});pose(dt,actor,{action:posture?.capability??current.action,loop:true})}
         face.animate(time)
         previous=time
       }}
@@ -750,7 +751,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         animation.pose(dt, time, body)
         player.lastTime = time
       }
-      for (const { id, x, y, z, resident } of sim.positions()) {
+      for (const { id, x, y, z, resident,yaw,moving,grounded,travel } of sim.positions()) {
         const visual = visuals.get(id)
         if(resident!==undefined)setStudioVisibility(visual,{segment:!player||resident})
         if (drag?.entity.id === id && drag.next) {
@@ -761,9 +762,9 @@ export function viewport(canvas, assets, onTransform = {}) {
         } else {
           const entity=entities.get(id)
           visual.root.position.set(x, y, z)
-          visual.root.rotation.y = T.MathUtils.degToRad(entity.kind==='platform'?0:entity.yaw)
+          visual.root.rotation.y = yaw??T.MathUtils.degToRad(entity.kind==='platform'?0:entity.yaw)
           visual.root.scale.setScalar(entity.scale)
-          if(posePreview?.id!==id)visual.animate?.(time,onTransform.intents?.get(id))
+          if(posePreview?.id!==id)visual.animate?.(time,onTransform.intents?.get(id),moving===undefined?undefined:{x,z,yaw,moving,grounded,travel})
         }
       }
       const visual = visuals.get(selected)

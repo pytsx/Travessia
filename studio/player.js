@@ -69,6 +69,7 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
   return {
     get hardware(){return hardware()},
     setRunning(value){running=value===true;if(!running)clear();else if(body)context()},
+    get patrolPhysics(){return binding?.physics},
     get body() {
       return body
     },

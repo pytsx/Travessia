@@ -1,3 +1,4 @@
+import {validateNpcPatrols} from './authoring/moving-npc.js'
 import {validateStudioVoxelDocument,voxelPreviewDatum} from './voxel-terrain.js'
 import {validateStudioSegments} from './scene-transition.js'
 import {compileStorm} from './authoring/storm.js'
@@ -159,6 +160,7 @@ export function validate(doc) {
     validateRigidProperties(e)
     ids.add(e.id)
   }
+  validateNpcPatrols(doc,worldExtent(doc))
   validateStudioLocalLights(doc,worldExtent(doc))
   const library=compileLibrary(doc,actorSpec.actions)
   compileStorm(doc,library,worldExtent(doc))
@@ -209,13 +211,14 @@ export function makeWorld(doc) {
 export function simulate(doc, { field, foundations, river, voxel }, assets) {
   const operationAssets=createOperationAssetResolver(id=>assets?.get(id))
   requireOperationModelBindings(doc,operationAssets)
+  const patrolIds=new Set(validateNpcPatrols(doc,worldExtent(doc)).map(p=>p.actorId))
   const structure=constructionPlan(doc,worldExtent(doc))
   const staticParts=structure?.colliders.map(c=>({...c,r:Math.hypot(c.halfX,c.halfZ),walkable:true,yaw:0}))??[]
   const sectorDynamic=isSectorWorld(doc)&&doc.entities.some(e=>e.kind==='ball'||e.dynamic===true)
   const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,terrainExtent:(river||voxel)?physicalBounds.extent:physicalTerrainExtent(doc),staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic||!!river||!!voxel})
   let riverActive=false,voxelPlaying=false
   const requireRiver=()=>{if(river&&!riverActive)throw Error('Aguarde a ativação física e visual da travessia.')}
-  const bodies = new Map(),definitions=new Map()
+  const bodies = new Map(),definitions=new Map(),npcPoses=new Map()
   const residence=sectorDynamic?createRigidResidence({capacity:24,capture:physics.capture,remove:physics.removeDynamic,
     restore(id,state){physics.add({...definitions.get(id),state});return true}}):null
   let terrainResidence,terrainFocus,residencePlan
@@ -262,16 +265,16 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
       const dynamic = kind === 'ball' || (kind === 'block' && entity.dynamic === true)
       const collider = kind === 'glb' ? assets?.get(entity.asset)?.model.userData.collider : null
       const radius = collider?.shape === 'box' ? Math.hypot(collider.halfX, collider.halfZ) : collider?.radius
-      const r = scale * (radius ?? (kind === 'actor' ? 0.32 : kind === 'platform' ? 1 : 0.5))
+      const r = scale * (radius ?? (kind === 'actor' ? (patrolIds.has(id)?studioSpec.character.radius:.32) : kind === 'platform' ? 1 : 0.5))
       const halfX = collider?.halfX ? collider.halfX * scale : r
       const halfZ = collider?.halfZ ? collider.halfZ * scale : r
       const foundation = foundations.get(id)
       const bottom = foundation?.level ?? field.height(x, z) + y
-      const height = (collider?.height ?? (kind === 'actor' ? 1.7 : kind === 'platform' ? 0.18 : 1)) * scale
+      const height = (collider?.height ?? (kind === 'actor' ? (patrolIds.has(id)?studioSpec.character.height:1.7) : kind === 'platform' ? 0.18 : 1)) * scale
       const yaw = (kind === 'platform' ? 0 : entity.yaw) * Math.PI / 180
       const shape = collider?.shape ?? (kind === 'ball' ? 'ball' : kind === 'block' || kind === 'platform' ? 'box' : 'cylinder')
       const collisionBottom = foundation ? bottom - foundation.height : bottom
-      const definition={id,shape,x,y:collisionBottom,z,r,halfX,halfZ,height:bottom+height-collisionBottom,yaw,dynamic,solid,mass:kind==='block'?scale**3:1,...compileRigidProperties(entity)}
+      const definition={id,shape,x,y:collisionBottom,z,r,halfX,halfZ,height:bottom+height-collisionBottom,yaw,dynamic,solid,...(patrolIds.has(id)?{kinematic:true}:{}),mass:kind==='block'?scale**3:1,...compileRigidProperties(entity)}
       definitions.set(id,definition)
       bodies.set(id,{entity,dynamic,r,shape,halfX,halfZ,height,bottom,yaw,foundation})
       if(residence&&dynamic)residence.register(id,{version:1,translation:{x,y:collisionBottom+definition.height/2,z},rotation:{x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)},linear:{x:0,y:0,z:0},angular:{x:0,y:0,z:0},sleeping:false})
@@ -308,13 +311,14 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
     }
   })
   const position = item => {
+    if(npcPoses.has(item.entity.id))return physics.pose(item.entity.id)
     if(!item.dynamic)return {x:item.entity.x,y:item.bottom,z:item.entity.z}
     if(active(item))return physics.pose(item.entity.id)
     const {translation:p}=residence.state(item.entity.id);return {x:p.x,y:p.y-definitions.get(item.entity.id).height/2,z:p.z}
   }
   const positions = () => {
     live()
-    return [...bodies.values()].map(item => ({ id: item.entity.id, ...position(item),...(residence?{resident:active(item)}:{}) }))
+    return [...bodies.values()].map(item => ({ id: item.entity.id, ...position(item),...(npcPoses.get(item.entity.id)??{}),...(residence?{resident:active(item)}:{}) }))
   }
   function advance() {
     const dt = rigidStep
@@ -360,6 +364,21 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
   }
   return {
     shots, impacts, positions,
+    claimNpcPose(id){
+      live()
+      if(!patrolIds.has(id)||npcPoses.has(id))throw Error('Patrulha não autorizada.')
+      const lease=physics.claimKinematic(id)
+      npcPoses.set(id,{})
+      let closed=false
+      return Object.freeze({
+        move(p){live();if(closed||!Number.isFinite(p.moving)||p.moving<0||typeof p.grounded!=='boolean'||!Number.isFinite(p.travel))throw Error('Pose de patrulha inválida.')
+          lease.move(p)
+          npcPoses.set(id,{yaw:p.yaw,moving:p.moving,grounded:p.grounded,travel:p.travel})
+        },
+        read(){return lease.read()},
+        dispose(){if(closed)return;closed=true;lease.dispose();npcPoses.delete(id)},
+      })
+    },
     sectorPort:residence?physics:null,voxelPort:voxel?physics:null,prepareSectorBodies,
     beginVoxelPlay(){if(!voxel||voxelPlaying)throw Error('Sessão volumétrica inválida.');voxelPlaying=true},
     endVoxelPlay(){voxelPlaying=false},
@@ -394,7 +413,7 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
         const { x, y, z } = position(item)
         return {
           id: entity.id, shape: entity.kind === 'ball' ? 'ball' : undefined,
-          ...(item.shape === 'box' ? { halfX: item.halfX, halfZ: item.halfZ, yaw } : {}),
+          ...(item.shape === 'box' ? { halfX: item.halfX, halfZ: item.halfZ, yaw } : npcPoses.has(entity.id)?{yaw:npcPoses.get(entity.id).yaw??yaw}:{}),
           walkable: item.shape === 'box', x, z, r,
           bottom: foundation ? y - foundation.height : y, top: y + height,
         }
@@ -501,7 +520,7 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
       if (disposed) return
       residence?.dispose();disposed = true
       physics.dispose()
-      bodies.clear()
+      bodies.clear();npcPoses.clear()
       shots.length = impacts.length = 0
     },
   }
