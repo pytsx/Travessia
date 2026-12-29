@@ -1,5 +1,6 @@
 import { Vector3, Quaternion } from 'three'
 import { clamp } from '../physics.js'
+import { shoulderIntent } from './arm-reach.js'
 import { driveAxis } from './motors.js'
 
 const V=()=>new Vector3()
@@ -450,11 +451,12 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
     t.damping=Math.min(j.damping,damp)
     const gain=r.control*(state==='rising'?r.recovery.strength:1)
     const cap=budget/(p.axes?3:1)
+    if(p.share>0)({aim,angle}=shoulderIntent(p,m,aim))
     const effort=driveAxis(m,t,aim,angle,speed,gain,cap)
     probe?.issue(p,m,i,aim,angle,speed,effort,cap)
     if(i===0){p.k=m.k;p.d=m.d}
     return effort
   }
-  return {impact,begin,update,drive,get committed(){return loss},get settled(){return land>=0&&age-land>.55},
+  return {impact,begin,update,drive,get stage(){return stage},get committed(){return loss},get settled(){return land>=0&&age-land>.55},
     get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,tuck,stand,loadToe,restarts,split,replant,recenter,edge,balance,load:[...support]})}
 }

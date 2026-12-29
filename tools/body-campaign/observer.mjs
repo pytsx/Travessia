@@ -1,7 +1,8 @@
 // Test instrumentation after the only native motor command.
 import {Quaternion,Vector3} from 'three'
 import {clamp} from '../../engine/src/physics.js'
-import {loadedPatch,momentum} from './centroidal.js'
+import {loadedPatch} from './centroidal.js'
+import {momentum} from '../../engine/src/articulation/centroidal.js'
 
 const V=()=>new Vector3(),Q=()=>new Quaternion()
 const vec=p=>V().copy(p)
@@ -100,7 +101,7 @@ export function observer(record){
         prior=skin
         if(record){
           const {angular,linear,kinetic,potential}=momentum(parts,frame.center,frame.velocity,g)
-          record({tick,stage,state:frame.state,axes:axes.splice(0),impulses:impulses.splice(0),patches,
+          record({tick,stage,plan:frame.armPlan,active:frame.armActive,state:frame.state,axes:axes.splice(0),impulses:impulses.splice(0),patches,
             skin:Object.fromEntries(skin),support,stance:1,kinetic,potential,angular,linear,velocity:frame.velocity,
             head:parts.filter(p=>p.role==='head').map(p=>[vec(p.body.worldCom()),vec(p.body.linvel())]),
             center:frame.center,tilt:frame.tilt,margin:frame.margin,gap:frame.gap,pen:frame.penetration,

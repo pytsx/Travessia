@@ -82,7 +82,7 @@ function take([name,force,angle,site='pelvis',terrain='flat',walk=false],mode){
     if(!process.env.REFERENCE)assert.equal(origins.impact?.count??0,trace.length?1:0)
     const peak=trace.find(f=>f.tilt>=Math.PI/3)
     const slip=trace.flatMap(f=>Object.values(f.skin).flatMap(s=>s?.slip==null?[]:[s.slip*1000])).sort((a,b)=>a-b)
-    const result={name,mode,commands:doc.commands,terrain,changes,n:trace.length,
+    const result={name,mode,plan:trace.find(f=>f.plan)?.plan,active:trace.filter(f=>f.active).length,commands:doc.commands,terrain,changes,n:trace.length,
       fall:trace.find(r=>r.state==='falling')?.t??null,back:changes.find(a=>a[4])?.[0]??null,
       lean:peak?Math.atan2(peak.facing.x,peak.facing.z)*180/Math.PI:null,
       hand:trace.find(f=>f.patches.some(p=>p.role==='palm'))?.t??null,

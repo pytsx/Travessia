@@ -1,3 +1,4 @@
+import { armReach } from './arm-reach.js'
 import { supportSensor } from './support-sensor.js'
 import { contactResponse } from './response.js'
 import R from '@dimforge/rapier3d-compat'
@@ -37,7 +38,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
     },
     filterIntersectionPair(){return true},
   }
-  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,predictContacts=false,loadShapes,fluidProfile,aquaticRecovery=false,auditSupport=false,observeBody}) {
+  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,predictContacts=false,loadShapes,fluidProfile,aquaticRecovery=false,auditSupport=false,adaptiveReach=false,observeBody}) {
     if (locked || rigs.has(rig) || !valid(velocity)) throw Error('Invalid body lease')
     if(id!==undefined && (!Number.isSafeInteger(id)||id<1||identities.has(id)))throw Error('Invalid body identity')
     const r=validateBody(structuredClone(recipe),rig)
@@ -235,7 +236,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       }
       return true
     }
-    let response,probe,sensor
+    let response,probe,sensor,protection
     function send(origin,body,vector,point){
       const angular=origin!=='impact'&&origin!=='legacy-lift'
       if(probe)probe.impulse(origin,body,vector,point,angular)
@@ -391,6 +392,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       if(state==='resting'&&parts.every(p=>p.body.isSleeping()))return
       if(state==='rising')assist()
       if(response)response.update(frame,state,height)
+      protection?.prepare(frame,response.stage)
       probe?.prepare(frame,state,response?.status())
       // Stance controller. Bound the requested ground moment by the
       // loaded footprint and the declared actuator budget. Only grounded
@@ -598,7 +600,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       const sockets={}
       for(const s of r.sockets)sockets[s.id]=vec(s.point).applyMatrix4(rig.bones[s.bone].matrixWorld)
       frame={id,...(sensor?{supportAudit:sensor.finish()}:{}),lod:detail?'near':distance>=r.lod.far?'far':'reduced',state,center,velocity,mass,spin,tilt,contacts,joints,volumes,sockets,base,margin,gap,penetration,selfPairs,
-        ...(response?{control:response.status(),reactions,...(state==='controlled'?{headingDelta:twist(inv.clone().multiply(rotation(parts[0].body)),up)}:{})}:{}),
+        ...(response?{control:response.status(),reactions,...(protection?{armPlan:protection.plan,armActive:protection.active}:{}),...(state==='controlled'?{headingDelta:twist(inv.clone().multiply(rotation(parts[0].body)),up)}:{})}:{}),
         ...(guard?{protection:response?.strength??strength,braced:contacts.some(c=>guard.contact.includes(c.id))}:{}),
         deepest,displacement:rig.bones[r.root].getWorldPosition(V()).sub(origin)}
       probe?.observe(frame)
@@ -610,6 +612,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       if(!p||!valid(impulse)||(point!==undefined&&!valid(point)))throw RangeError('Invalid body impulse')
       if(state==='rising')restoreDamping()
       response?.impact(impulse)
+      protection?.impact(impulse)
       send('impact',p.body,impulse,point)
       if(state!=='falling'&&state!=='resting')state='balancing'
       else state='falling'
@@ -695,6 +698,8 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       for(const s of r.segments)build(s)
       if(observeBody)probe=observeBody(r,parts,basis,world.timestep,Math.abs(world.gravity.y),surfaces,rig)
       if(r.recovery?.contactTransfer)response=contactResponse(r,parts,basis,world.timestep,scale,Math.abs(world.gravity.y),surfaces,send,probe)
+      if(adaptiveReach===true&&response)
+        protection=armReach(r,parts,basis,world.timestep,Math.abs(world.gravity.y),surfaces,scale)
       if(auditSupport===true&&response)sensor=supportSensor(rig,parts,world.timestep)
       if(r.recovery){
         const soles=parts.filter(p=>p.pad).map(p=>p.center.y-p.s.radius*scale)

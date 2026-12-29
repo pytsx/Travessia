@@ -11,13 +11,13 @@ const vector=(v,limit)=>v&&[v.x,v.y,v.z].every(x=>finite(x,limit))
 // One call per fixed host tick, before the sole shared rigidWorld.step.
 // Reference supplies native gait loads by tip name, never a second root.
 // Only already-authorized events enter this port. A denied edge is spent.
-export function createIntentBody({id,rig,recipe,physics,character,body,place,contacts,skinClearance,planSteps=false,walkingResponse=false,loadGait=false,freeHands=false,fluidProfile,aquaticRecovery=false,resolveMove,impactFirst=false}){
+export function createIntentBody({id,rig,recipe,physics,character,body,place,contacts,skinClearance,planSteps=false,walkingResponse=false,loadGait=false,freeHands=false,adaptiveReach=false,fluidProfile,aquaticRecovery=false,resolveMove,impactFirst=false}){
   if(!Number.isSafeInteger(id)||id<1||!physics?.canAttachBody||!character?.surfaces||
     typeof place!=='function'||!body||(resolveMove!==undefined&&typeof resolveMove!=='function')||
     (resolveMove&&walkingResponse)||typeof impactFirst!=='boolean'||(impactFirst&&!resolveMove))throw TypeError('Invalid body host')
   const profile=validateBody(structuredClone(recipe),rig)
   const model=createArticulatedBody({id,rig,recipe:profile,physics,surfaces:character.surfaces,
-    contacts,skinClearance,explicitHandoff:true,fluidProfile,aquaticRecovery})
+    contacts,skinClearance,explicitHandoff:true,adaptiveReach,fluidProfile,aquaticRecovery})
   let shore=aquaticRecovery?createAquaticHostEdges():null
   const yields=[]
   const velocity={x:0,y:0,z:0}
