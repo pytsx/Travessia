@@ -42,7 +42,7 @@ export function sectors(
   const origin = new T.Matrix4(),
     moved = new T.Box3(),
     shift = new T.Vector3()
-  function select(camera, offsetXZ) {
+  function select(camera, offsetXZ, hidden) {
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     // Evaluate the frustum in the coordinates of the untranslated grid.
     if (offsetXZ) {
@@ -50,12 +50,13 @@ export function sectors(
       vp.multiply(origin.makeTranslation(shift.x, 0, shift.z))
     }
     frustum.setFromProjectionMatrix(vp)
-    choose(frustum, offsetXZ, false)
+    // A world-space horizon cannot classify a translated or reflected grid.
+    choose(frustum, offsetXZ, false, offsetXZ ? null : hidden)
   }
-  function choose(view, offsetXZ, temporary) {
+  function choose(view, offsetXZ, temporary, hidden) {
     let changed = false
     for (const tile of tiles) {
-      const visible = !view.intersectsBox(tile.bounds)
+      const visible = !view.intersectsBox(tile.bounds) || hidden?.(tile.bounds)
         ? 0
         : lights &&
             !lights.intersectsBox(offsetXZ ? moved.copy(tile.bounds).translate(shift) : tile.bounds)
