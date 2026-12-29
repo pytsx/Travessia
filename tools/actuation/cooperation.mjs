@@ -1,65 +1,15 @@
-// Test-only ablations and telemetry. No body ownership, scene mutation or world step here.
-// The contact-transfer lease supplies one snapshot before its next drive.
+// Historical ablations. No normal game imports this module.
+import {motorObserver} from '../../engine/src/articulation/motor-observer.js'
 import {Quaternion,Vector3} from 'three'
 import {clamp} from '../../engine/src/physics.js'
 import {reach} from '../../engine/src/articulation/arm-reach.js'
-import {driveAxis} from '../../engine/src/articulation/motors.js'
-import {coordinate,recruit} from '../../engine/src/articulation/recruitment.js'
-import {loadedPatch,momentum} from '../../engine/src/articulation/centroidal.js'
+import {coordinate} from '../../engine/src/articulation/recruitment.js'
+import {momentum} from '../../engine/src/articulation/centroidal.js'
 
 const V=()=>new Vector3(),Q=()=>new Quaternion()
 const vec=p=>V().copy(p)
 const rotation=p=>Q().copy(p.body.rotation())
 const pivot=p=>p.local.clone().applyQuaternion(rotation(p)).add(p.body.translation())
-
-// Visible (indexed), dominantly weighted points, not the whole shoe AABB.
-// Contacting a corner of the box is not sufficient evidence of a planted toe.
-function skinMesh(rig){
-  let mesh
-  rig.root.traverse(o=>{
-    if(o.isSkinnedMesh&&o.skeleton===rig.skeleton&&(!mesh||
-      o.geometry.attributes.position.count>mesh.geometry.attributes.position.count))mesh=o
-  })
-  return mesh
-}
-function rimIndices(mesh,rig,s){
-  const {position,skinWeight,skinIndex}=mesh.geometry.attributes
-  const indices=new Set(mesh.geometry.index?.array??Array.from({length:position.count},(_,i)=>i))
-  const names=[s.from,s.to],rim=[]
-  for(const i of indices)for(let j=0;j<4;j++){
-    const k=4*i+j
-    if(skinWeight.array[k]>=.6&&names.includes(rig.skeleton.bones[skinIndex.array[k]].name)){
-      rim.push(i)
-      break
-    }
-  }
-  return rim
-}
-function soleProbe(rig,parts){
-  const mesh=skinMesh(rig)
-  if(!mesh)return ()=>null
-  const rims=new Map()
-  for(const p of parts)if(p.pad)rims.set(p.s.id,rimIndices(mesh,rig,p.s))
-  const v=V()
-  return (patch,before)=>{
-    const rim=rims.get(patch.id)
-    if(!rim?.length)return null
-    let gap=Infinity,index
-    const point=V()
-    for(const i of rim){
-      mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld)
-      const d=v.dot(patch.normal)-patch.point.dot(patch.normal)
-      if(d<gap){gap=d;index=i;point.copy(v)}
-    }
-    let slip=null
-    if(before&&Math.abs(before.gap)<.004){
-      mesh.getVertexPosition(before.index,v).applyMatrix4(mesh.matrixWorld)
-      if(Math.abs(v.dot(patch.normal)-patch.point.dot(patch.normal))<.004)
-        slip=v.sub(before.point).projectOnPlane(patch.normal).length()
-    }
-    return {gap,index,point,slip}
-  }
-}
 
 // Estimate a reduced inertia about the pivot. Axial projection + parallel
 // axis is a local proxy, not the articulated inverse mass matrix.
@@ -75,16 +25,12 @@ function leverInertia(p,m){
   return 1/(1/inertia(p)+1/inertia(p.parent))
 }
 
-// The optional observer receives plain SI readings. The policy itself keeps
-// only the preceding supports and one continuous weight per arm.
 export function motorStudy({mode='observe',record}={}){
-  if(!['observe','reach','catch','recruit','adaptive','muscle','reserve','confirmed'].includes(mode))throw Error('Unknown motor study')
-  const attach=(r,parts,basis,dt,g,surfaces,rig)=>{
-    if(mode!=='observe'&&!r.recovery?.contactTransfer)throw Error('Protective anatomy required')
-    const probe=record?soleProbe(rig,parts):()=>null,weight=g*parts.reduce((s,p)=>s+p.body.mass(),0)
-    const members=new Map(parts.map(p=>[p.body,p]))
-    const impulses=[],axes=[],issued=new Set()
-    let stage,patches=[],prior=new Map(),support=0,tick=0,urgency=null
+  if(mode==='observe')return motorObserver({record})
+  if(!['reach','catch','recruit','adaptive','muscle','reserve','confirmed'].includes(mode))throw Error('Unknown motor study')
+  return motorObserver({record,variant(r,parts,basis,dt,g,surfaces){
+    if(!r.recovery?.contactTransfer)throw Error('Protective anatomy required')
+    let urgency=null
     const useReach=mode!=='observe'&&mode!=='recruit'
     const reserve=mode==='reserve'||mode==='confirmed'
     let confirm=false
@@ -118,20 +64,7 @@ export function motorStudy({mode='observe',record}={}){
     const rate=-Math.expm1(-dt/(r.protection?.latency??dt))
     return {
       experimental:useReach,
-      impulse(origin,body,value,point,angular){
-        if(!record)return
-        const p=members.get(body)
-        const center=V()
-        for(const {body:b} of parts)center.addScaledVector(b.worldCom(),b.mass()*g/weight)
-        const at=vec(point??body.worldCom())
-        impulses.push({origin,id:p.s.id,linear:angular?[0,0,0]:vec(value).toArray(),
-          direct:angular?vec(value).toArray():[0,0,0],at:at.toArray(),
-          angular:(angular?vec(value):at.sub(center).cross(value)).toArray()})
-      },
-      contact(p,m,flip,n){loadedPatch(patches,p,m,flip,n,dt)},
-      prepare(frame,state,status){
-        stage=status?.stage
-        issued.clear()
+      prepare(frame,stage){
         if(stage!=='protect'){urgency=null;confirm=false}
         else if(urgency===null){
           urgency=predict(frame)??-1
@@ -159,48 +92,15 @@ export function motorStudy({mode='observe',record}={}){
           arm.share=active?(arm.share??0)*(1-rate)+rate*desired:0
         }
       },
-      issue(p,m,i,profile,aim,angle,speed,gain,cap){
-        if(issued.has(m))throw Error('Two commands on the same motor axis')
-        issued.add(m)
-        const sourceAim=aim
+      issue(p,m,aim,angle,stage){
         if(useReach&&p.seek&&p.share>0){
           const desired=coordinate(p.seek.rotation,m.axis)
           aim+=p.share*(clamp(desired,m.min,m.max)-aim)
           angle=coordinate(rotation(p.parent).invert().multiply(rotation(p)),m.axis)
         }
         const act=useSpring&&stage==='protect'&&p.role==='shoulder'
-        const request=act?recruit(m,profile,aim,angle,speed,gain,cap,leverInertia(p,m),dt)
-          :driveAxis(m,profile,aim,angle,speed,gain,cap)
-        if(record)axes.push({id:p.s.id,role:p.role,i,sourceAim,aim:clamp(aim,m.min,m.max),angle,speed,
-          share:p.share??0,act,urgency,k:m.k,d:m.d,request,cap})
-        return request
-      },
-      observe(frame){
-        const skin=new Map()
-        support=0
-        for(const p of patches)if(p.role==='sole'&&p.normal.y>0){
-          // A single foot can straddle a tread and an edge. Never let the
-          // first plane vouch for another contact. Track slip only once
-          // per foot, using the first positive vertical reaction.
-          const first=!skin.has(p.id)
-          const witness=probe(p,first?prior.get(p.id):null)
-          if(first)skin.set(p.id,witness)
-          p.skinGap=witness?.gap??null
-          if(witness&&Math.abs(witness.gap)<.004)support+=p.normalN*p.normal.y
-        }
-        prior=skin
-        if(record){
-          const {angular,linear,kinetic,potential}=momentum(parts,frame.center,frame.velocity,g)
-          record({tick,stage,state:frame.state,axes:axes.splice(0),impulses:impulses.splice(0),patches,
-            skin:Object.fromEntries(skin),support,stance:1,kinetic,potential,angular,linear,velocity:frame.velocity,
-            head:parts.filter(p=>p.role==='head').map(p=>[vec(p.body.worldCom()),vec(p.body.linvel())]),
-            center:frame.center,tilt:frame.tilt,margin:frame.margin,gap:frame.gap,pen:frame.penetration,
-            facing:vec({x:0,y:1,z:0}).applyQuaternion(basis.clone().invert()).applyQuaternion(rotation(parts[0]))})
-        }
-        tick++
-        patches=[]
+        return {aim,angle,act,urgency,reflected:act?leverInertia(p,m):null}
       }
     }
-  }
-  return attach
+  }})
 }
