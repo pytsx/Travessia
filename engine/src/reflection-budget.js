@@ -17,7 +17,7 @@ export function configureReflections(scene, profile) {
       !Number.isFinite(policy.reuse) || policy.reuse < 1 || policy.reuse > 3 ||
       typeof policy.specular !== 'boolean') throw RangeError('Reflection budget')
   policies.set(scene, Object.freeze(policy))
-  invalidateReflections(scene)
+  registries.get(scene)?.configure(policy)
 }
 
 export function invalidateReflections(scene) {
@@ -93,6 +93,20 @@ function visibleIn(scene, mesh, eye) {
   return false
 }
 
+// Subpixel lens easing is common after a cinematic. A change of identity,
+// off-axis projection, near/far or a larger zoom still requires a new draw.
+// Never change the projection paired with already captured texels.
+function compatibleProjection(a, b, w, h) {
+  if (a.equals(b)) return true
+  for (let i=0; i<16; i++) {
+    const x = a.elements[i], y = b.elements[i]
+    if (x === y) continue
+    if (i !== 0 && i !== 5) return false
+    if (Math.abs(x-y) * (i === 0 ? w : h) > 2*Math.abs(x)) return false
+  }
+  return true
+}
+
 function createRegistry(scene, createPass) {
   const groups = new Set(), entries = new Set()
   const matrix = new T.Matrix4(), frustum = new T.Frustum(), origin = new T.Vector3()
@@ -103,7 +117,10 @@ function createRegistry(scene, createPass) {
   function reset() {
     environment?.reset()
     for (const g of groups) g.valid = false
-    for (const e of entries) e.uniforms.mirrorActive.value = 0
+    for (const e of entries) {
+      e.uniforms.mirrorActive.value = 0
+      e.recovering = false
+    }
   }
   function attach(e) {
     let group
@@ -119,6 +136,7 @@ function createRegistry(scene, createPass) {
       }
       groups.add(group)
     }
+    e.published = -1
     group.refs++
     e.group = group
     e.uniforms.mirrorMap.value = group.pass.target.texture
@@ -128,19 +146,32 @@ function createRegistry(scene, createPass) {
     const g = e.group
     e.uniforms.mirrorActive.value = 0
     e.uniforms.mirrorMap.value = null
+    if (g.leader === e) g.leader = null
     if (--g.refs === 0) {
       groups.delete(g)
       g.pass.dispose()
     }
   }
-  function add(mesh, uniforms, plane, clip, bounds) {
-    if (policies.get(scene)?.specular) {
+  function bindEnvironment(material, enabled) {
+    if (enabled === !!material.defines.LOCAL_SPECULAR) return
+    if (enabled) {
       environment ??= specularEnvironment(scene)
-      Object.assign(uniforms, environment.uniforms)
-      mesh.material.defines.LOCAL_SPECULAR = 1
+      Object.assign(material.uniforms, environment.uniforms)
+      material.defines.LOCAL_SPECULAR = 1
+    } else {
+      delete material.defines.LOCAL_SPECULAR
+      for (const key of Object.keys(environment.uniforms)) delete material.uniforms[key]
     }
+    material.needsUpdate = true
+  }
+  function configure(policy) {
+    for (const e of entries) bindEnvironment(e.material, policy.specular)
+    reset()
+  }
+  function add(mesh, uniforms, plane, clip, bounds) {
+    bindEnvironment(mesh.material, !!policies.get(scene)?.specular)
     const stats = {visible:false, coverage:0, distance:0, fresnel:0, age:0, period:0, state:'hidden'}
-    const entry = {mesh, uniforms, plane, clip, bounds, stats, material: mesh.material}
+    const entry = {mesh, uniforms, plane, clip, bounds, stats, material:mesh.material, previous:0, recovering:false}
     entries.add(entry)
     attach(entry)
     mesh.userData.captures = 0
@@ -188,7 +219,9 @@ function createRegistry(scene, createPass) {
       const height = g.plane.distanceToPoint(origin)
       s.visible = false
       s.state = 'hidden'
-      s.coverage = 0
+      s.coverage = s.distance = s.fresnel = s.period = s.age = 0
+      s.calls = s.triangles = s.pixels = s.confidence = 0
+      s.cpuMs = null
       if (height < g.clip || !visibleIn(scene, mesh, eye)) {
         u.mirrorActive.value = 0
         continue
@@ -237,13 +270,13 @@ function createRegistry(scene, createPass) {
       g.period = Math.round(base * factor)
       g.age = frame - g.last
       const elapsed = g.valid ? u.clock.value - g.time : 0
-      const changed = !g.valid || g.eye !== eye || !g.projection.equals(eye.projectionMatrix) ||
+      const changed = !g.valid || g.eye !== eye || !compatibleProjection(g.projection,eye.projectionMatrix,w,h) ||
         w !== target.width || h !== target.height || g.mask !== eye.layers.mask ||
         elapsed < 0 || elapsed > .25 || move >= 4 || turn <= .988
       const weather = !g.valid ? 0 : Math.max(Math.abs(g.rain-u.rain.value), Math.abs(g.light-u.waterLight.value),
         Math.abs(g.night-u.night.value), g.sun.distanceTo(u.starDir.value),
         colorChange(g.glow,u.glow.value),colorChange(g.horizon,u.horizon.value))
-      const urgent = changed || weather > .065 || travel > 1
+      const urgent = changed || weather > .065 || travel > 1 || elapsed > .14
       const lifetime = Math.max(8, g.period+4)
       g.weight = changed ? 0 : Math.min(fade((g.age-lifetime+4)/4), fade((elapsed-.14)/.11),
         fade((Math.sqrt(move)-.5)/1.5), fade((1-turn-.002)/.01), fade((weather-.08)/.24))
@@ -268,10 +301,17 @@ function createRegistry(scene, createPass) {
       const beforeTriangles = gl.info?.autoReset ? 0 : info?.triangles
       // A cleared or failed target must never be sampled as its previous image.
       for (const e of entries) if (e.group === g) e.uniforms.mirrorActive.value = 0
+      const detail = monitor.detailed && monitor.active
+      const start = detail ? performance.now() : 0
       if (!g.pass.draw(scene, gl, eye, entries)) continue
+      const stats = g.leader.stats
+      if (detail) stats.cpuMs = performance.now()-start
+      stats.pixels = w*h
       if (info) {
-        calls += info.calls-beforeCalls
-        triangles += info.triangles-beforeTriangles
+        stats.calls = info.calls-beforeCalls
+        stats.triangles = info.triangles-beforeTriangles
+        calls += stats.calls
+        triangles += stats.triangles
       }
       g.last = frame
       g.eye = eye
@@ -301,10 +341,20 @@ function createRegistry(scene, createPass) {
       else g.wait = 0
     }
     let fallback
-    for (const {uniforms:u,group:g,stats:s,weight} of entries) {
+    for (const e of entries) {
+      const {uniforms:u,group:g,stats:s,weight} = e
       if (!s.visible || !weight) continue
-      if (g.valid) u.mirrorVP.value.copy(g.pass.matrix)
-      u.mirrorActive.value = weight*g.weight
+      if (g.valid && e.published !== g.last) {
+        u.mirrorVP.value.copy(g.pass.matrix)
+        e.published = g.last
+      }
+      // If a *previously valid* capture expired while waiting, ease back in.
+      // Never show an incompatible target to simulate a cross-fade.
+      const confidence = weight*g.weight
+      if (!confidence && e.published >= 0) e.recovering = true
+      s.confidence = e.recovering ? Math.min(confidence, e.previous+.34) : confidence
+      e.previous = u.mirrorActive.value = s.confidence
+      if (s.confidence >= 1) e.recovering = false
       if (u.mirrorActive.value < 1 && (!fallback || g.priority>fallback.priority)) fallback = g
       s.age = g.age
       s.period = g.period
@@ -331,7 +381,15 @@ function createRegistry(scene, createPass) {
     }
     return captures > 0
   }
-  return {add,plan,reset}
+  function resources() {
+    let count = 0, pixels = 0
+    for (const g of groups) if (g.last) {
+      count++
+      pixels += g.pass.target.width*g.pass.target.height
+    }
+    return {count, colorBytes:pixels*4, depthNominalBytes:pixels*4}
+  }
+  return {add,plan,reset,configure,resources}
 }
 
 function colorChange(a,b) {

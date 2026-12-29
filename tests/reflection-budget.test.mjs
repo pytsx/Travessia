@@ -243,3 +243,34 @@ test('bad policy/clip is rejected before attachment and attempts respect the sce
   add();add({level:1});add({level:2})
   assert.equal(draw(),2)
 })
+
+test('subpixel lens easing does not force a full pass, a new lens or off-axis clip does',()=>{
+  const {eye,draw,add}=garden()
+  const a=add()
+  assert.equal(draw(),1)
+  const vp=a.u.mirrorVP.value.clone()
+  eye.fov+=.03
+  eye.updateProjectionMatrix()
+  assert.equal(draw(),0)
+  assert.ok(a.u.mirrorVP.value.equals(vp))
+  eye.setViewOffset(1280,720,1,0,1280,720)
+  assert.equal(draw(),1)
+  eye.fov+=2
+  eye.updateProjectionMatrix()
+  assert.equal(draw(),1)
+})
+
+test('runtime budget changes preserve targets and enable or retire the optional probe uniforms',()=>{
+  const {draw,scene,add}=garden()
+  const a=add(),b=add()
+  draw()
+  const map=a.u.mirrorMap.value
+  configureReflections(scene,{version:1})
+  assert.equal(a.u.localProbeColor,undefined)
+  assert.equal(draw(),1)
+  assert.equal(b.u.mirrorMap.value,map)
+  configureReflections(scene,{version:1,specular:true})
+  assert.equal(a.u.localProbeColor,b.u.localProbeColor)
+  assert.equal(draw(),1)
+  assert.deepEqual(reflectionsFor(scene).resources(),{count:1,colorBytes:512*288*4,depthNominalBytes:512*288*4})
+})

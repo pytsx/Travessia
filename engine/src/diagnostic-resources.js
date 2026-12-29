@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { reflectionsFor } from './reflection-budget.js'
 
 // This is a bounded inventory of known resources, not driver VRAM or system
 // memory. No GL calls, uploads, image reads, shader compilation or disposal.
@@ -131,9 +132,10 @@ export function rendererResourceEstimate(renderer,scene,{post=null,overlay=null,
     rendererCounts:{geometries:Number.isFinite(info?.memory?.geometries)?info.memory.geometries:null,textures:Number.isFinite(info?.memory?.textures)?info.memory.textures:null,programs:Array.isArray(info?.programs)?info.programs.length:null},
     sceneSample:{nodes,maxNodes,maxResources,truncated,geometries:geometries.size,attributeBuffers:attributes.size,geometryAttributeBytes,materials:materials.size,textures:textures.size,knownTextureBytes,unknownTextureCount,sceneRenderTargetTextureCount},
     postTargets:targets,
+    reflectionTargets:reflectionsFor(scene)?.resources() ?? {count:0,colorBytes:0,depthNominalBytes:0},
     knownPostColorBytes:targets.reduce((n,t)=>n+t.colorBytes,0),
     nominalPostDepthBytes:targets.reduce((n,t)=>n+t.depthNominalBytes,0),
     nominalSeparateMultisampleBytes:targets.reduce((n,t)=>n+t.separateMultisampleNominalBytes,0),
-    notes:'Known vertex/index/instance array bytes and estimated texture storage only; excludes framebuffer/shadow/reflection/driver copies or unknown formats. Counts are renderer-reported. Not GPU VRAM, total JS heap, or process memory.',
+    notes:'Known vertex/index/instance array bytes and estimated texture storage only; includes separately estimated planar color and nominal depth, excludes framebuffer/shadow/driver copies or unknown formats. Counts are renderer-reported. Not GPU VRAM, total JS heap, or process memory.',
   }
 }

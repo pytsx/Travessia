@@ -39,8 +39,10 @@ export function specularEnvironment(scene) {
     last = frame
     next = frame+2
     slot = (slot+1)%4
-    const x = (Math.floor(eye.x/spacing)+(slot&1))*spacing
-    const z = (Math.floor(eye.z/spacing)+(slot>>1))*spacing
+    // Parity anchors every slot in world space across cell boundaries.
+    const baseX = Math.floor(eye.x/spacing), baseZ = Math.floor(eye.z/spacing)
+    const x = (baseX+((slot-baseX)&1))*spacing
+    const z = (baseZ+(((slot>>1)-baseZ)&1))*spacing
     const n = plane.normal
     centers[slot].set(x,-(plane.constant+n.x*x+n.z*z)/n.y,z)
     colors[slot].setScalar(0)
