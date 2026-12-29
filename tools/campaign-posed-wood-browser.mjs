@@ -157,7 +157,15 @@ try{
    const firstLegacy=observed.segments.findIndex(s=>s.legacy),lastLegacy=observed.segments.findLastIndex(s=>s.legacy)
    console.log('Trusted gap attempt',JSON.stringify({height,offset,firstLegacy,lastLegacy,steps:observed.segments.length,terminals:observed.terminals}))
    if(firstLegacy>=0&&lastLegacy+1<observed.segments.length&&!observed.segments.some(s=>s.actual)&&!observed.terminals.some(t=>t.watch)){
-    gap={height,offset,observed,firstLegacy,lastLegacy,paid:paid+1,impactBefore:beforeGap.stats.lastImpact,impactAfter:(await snapshot()).stats.lastImpact};break
+    const impactAfter=(await snapshot()).stats.lastImpact
+    // A ray can pass the watched tree and then strike another tree further away.
+    // Keep the stronger no-impact oracle, but select a ray that stayed clear
+    // over the full observation window, not a valid gap followed by a real hit.
+    if(JSON.stringify(beforeGap.stats.lastImpact)!==JSON.stringify(impactAfter)){
+     console.log('Trusted gap continued into a different impact; trying another paid ray',impactAfter)
+     continue
+    }
+    gap={height,offset,observed,firstLegacy,lastLegacy,paid:paid+1,impactBefore:beforeGap.stats.lastImpact,impactAfter};break
    }
   }
   assert.ok(gap,'No paid live segment crossed legacy cylinder without a native hit')

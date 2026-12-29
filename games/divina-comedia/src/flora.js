@@ -37,7 +37,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const canopy=key==='directional'||key==='classic'?key:campaignCanopy
   const woodKey=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('proceduralWood'):null
   const barkOriginal=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('proceduralBarkMaterial')==='original'
-  const woodStyle=woodKey==='legacy'||woodKey==='rounded'||woodKey==='plated'?woodKey:campaignWoodStyle
+  const woodStyle=['legacy','rounded','plated','weathered'].includes(woodKey)?woodKey:campaignWoodStyle
   const normalCandidate=!placement&&!resident&&i===0&&!game.data?.free&&!chapterEdit(i)&&mode==='campaign'&&canopy===campaignCanopy&&woodStyle===campaignWoodStyle&&Number.isInteger(game.seed)&&game.seed>=0&&game.seed<=0xffffffff
   const visit=normalCandidate&&game.forestVisit?.matches(game)?game.forestVisit:null
   if(normalCandidate&&game.forestOwnership===true&&!visit)throw Error('Game must prepare forest visit before rendering')
@@ -175,7 +175,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     // tree variants and all LODs. Original atlas geometry is untouched.
     const bark=wood&&!!id&&!barkOriginal,materialKey=bark?'procedural-wood:'+JSON.stringify(barkProfile??{}):kind
     if(!materials.has(materialKey)){
-      const source=bark?campaignBarkMaterial(scene,windClock,winds.wood,barkProfile??{}):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch'})
+      const source=bark?campaignBarkMaterial(scene,windClock,winds.wood,barkProfile??{},woodStyle==='weathered'):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch'})
       materials.set(materialKey,sectors?attachCanopyMaterial(source,leafRanges):source)
     }
     const mat=materials.get(materialKey)

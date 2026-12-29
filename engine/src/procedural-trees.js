@@ -2,9 +2,10 @@
 // architectural variation (Weber/Penn), competition for canopy space
 // (Runions/Lane/Prusinkiewicz). Original implementation, no imported algorithms.
 // Drawing, wind, atlas, LOD ownership and shadow policy remain the vegetation host.
-import { Vector3, CatmullRomCurve3 } from 'three'
+import { Ray,Vector3, CatmullRomCurve3 } from 'three'
 import { growCanopy } from './procedural-canopy.js'
-import { appendBarkShell } from './procedural-bark.js'
+import {graftPrimaryJunctions} from './procedural-grafts.js'
+import { appendBarkShell,appendBarkExposure } from './procedural-bark.js'
 export { barkPlateAtTriangle,treeBarkProfile } from './procedural-bark.js'
 export { canopyMask, canopyLod } from './procedural-canopy.js'
 const TAU=Math.PI*2,GOLDEN=Math.PI*(3-Math.sqrt(5))
@@ -87,7 +88,7 @@ function roundedGrowth(wood){
    const t=i/(list.length-1),arc=Math.sin(Math.PI*t)
    return p.clone().addScaledVector(offset,(1-t)**2).addScaledVector(side,sign*length*lateral*arc).addScaledVector(up,length*rise*arc*(1-.4*t))
   })
-  const next={...branch,points};moved.set(branch,next);result.push(next)
+  const next={...branch,points,parent};moved.set(branch,next);result.push(next)
  }
  return result
 }
@@ -95,14 +96,16 @@ function roundedGrowth(wood){
 // Keep the selected growth knots, leaf RNG and collision radius.
 // Refine only near wood rings, with a transported frame and a smooth curved
 // path. Native wind still deforms the usual shared bend attribute.
-function tube(out,branch,sides,skip,refine=0,rounded=false){
+function tube(out,branch,sides,skip,refine=0,rounded=false,children=[],organic=false){
  const original=branch.points.filter((p,i,a)=>i===0||i===a.length-1||i%skip===0)
  let points=original
  if(refine){
-  const curve=new CatmullRomCurve3(original,false,'centripetal'),insert=Math.floor((original.length-1)*.42)
-  points=original.slice();points.splice(insert+1,0,curve.getPoint((insert+.5)/(original.length-1)))
+  const curve=new CatmullRomCurve3(original,false,'centripetal');let where=(Math.floor((original.length-1)*.42)+.5)/(original.length-1)
+  if(organic&&branch.parent&&branch.level===1){const pr=mix(branch.parent.r0,branch.parent.r1,branch.attach**.8)*1.28+branch.r0*.15,axis=pointOn(branch.parent.points,branch.attach+.03).sub(pointOn(branch.parent.points,branch.attach-.03)).normalize(),origin=original[0];let previous=0;for(let k=1;k<original.length;k++){const d=original[k].clone().sub(origin),r=d.addScaledVector(axis,-d.dot(axis)).length();if(r>=pr&&r>previous){where=(k-1+clamp((pr-previous)/(r-previous),.12,.88))/(original.length-1);break}previous=r}}
+  const insert=Math.min(original.length-2,Math.floor(where*(original.length-1)))
+  points=original.slice();points.splice(insert+1,0,curve.getPoint(where))
  }
- const base=out[0].length/5,angles=Array.from({length:sides+1},(_,i)=>i*TAU/sides)
+ const firstTriangle=out[1].length/3,base=out[0].length/5,angles=Array.from({length:sides+1},(_,i)=>i*TAU/sides)
  let normal=null,travel=0
  for(let i=0;i<points.length;i++){
   const p=points[i],axis=points[Math.min(i+1,points.length-1)].clone().sub(points[Math.max(i-1,0)]).normalize()
@@ -114,38 +117,58 @@ function tube(out,branch,sides,skip,refine=0,rounded=false){
   const binormal=axis.clone().cross(normal).normalize(),t=i/(points.length-1)
   let r=mix(branch.r0,branch.r1,t**.80)
   if(rounded&&branch.level===1)r*=1+.12*Math.sin(Math.PI*t)*Math.exp(-4*t)
+  if(organic&&branch.parent&&branch.level<=2){const pr=mix(branch.parent.r0,branch.parent.r1,branch.attach**.8),width=Math.max(.025,pr*1.5),d=(travel-pr)/width;r*=1+.18*Math.exp(-d*d)}
   const ringBase=base+i*(sides+1)
   for(const [j,a] of angles.entries()){
    // Broad natural fluting, fading to zero at both attachment and tip;
    // preserves exact base radius and never moves the growth centerline.
    const f=rounded?1+Math.sin(Math.PI*t)*(.046*Math.cos(3*a+t*2.4)+.028*Math.sin(5*a-t*3.1)):1
-   const ring=p.clone().addScaledVector(normal,r*f*Math.cos(a)).addScaledVector(binormal,r*f*Math.sin(a));out[0].push(ring.x,ring.y,ring.z,j/sides,travel*.75)
+   const dir=normal.clone().multiplyScalar(Math.cos(a)).addScaledVector(binormal,Math.sin(a));let junction=0
+   if(organic)for(const child of children){if(child.level>2)continue;const d=p.distanceTo(child.points[0]),width=Math.max(.035,r*2.8,child.r0*3.4);if(d>width*2.5)continue;const axisChild=child.points[1].clone().sub(child.points[0]);axisChild.addScaledVector(axis,-axisChild.dot(axis)).normalize();junction+=Math.exp(-((d/width)**2))*Math.max(0,dir.dot(axisChild))**3*(branch.level===0?.29:.22)}
+   const ring=organic?p.clone().addScaledVector(dir,r*f*(1+Math.min(.34,junction))):p.clone().addScaledVector(normal,r*f*Math.cos(a)).addScaledVector(binormal,r*f*Math.sin(a));out[0].push(ring.x,ring.y,ring.z,j/sides,travel*.75)
   }
   if(rounded)out[2].seams.push(ringBase,ringBase+sides)
  }
  for(let i=0;i<points.length-1;i++)for(let j=0;j<sides;j++){const a=base+i*(sides+1)+j,b=a+sides+1;out[1].push(a,a+1,b,a+1,b+1,b)}
- return {base,points,sides,branch,travel:points.map((_,i)=>out[0][(base+i*(sides+1))*5+4])}
+ return {firstTriangle,base,points,sides,branch,travel:points.map((_,i)=>out[0][(base+i*(sides+1))*5+4])}
 }
 function card(out,center,size,angle,tilt){
  const side=radial(angle).multiplyScalar(size*.61),top=vec(Math.cos(angle+Math.PI/2)*Math.sin(tilt),Math.cos(tilt),Math.sin(angle+Math.PI/2)*Math.sin(tilt)).multiplyScalar(size*.52),base=out[0].length/5
  for(const [x,y,u,v] of [[-1,-1,0,1],[1,-1,1,1],[1,1,1,0],[-1,1,0,0]]){const p=center.clone().addScaledVector(side,x).addScaledVector(top,y);out[0].push(p.x,p.y,p.z,u,v)}
  out[1].push(base,base+1,base+2,base,base+2,base+3)
 }
+function seatBranchBases(w,tubes){
+ const [data,,profile]=w,byBranch=new Map(tubes.map(t=>[t.branch,t])),read=i=>new Vector3().fromArray(data,i*5),ray=new Ray(),hit=new Vector3(),seated=[];
+ for(const tube of tubes){const parent=byBranch.get(tube.branch.parent);if(!parent||tube.skipBefore)continue;
+ let axisPoint=null,best=Infinity;
+ for(let row=parent.skipBefore??0;row<parent.points.length-1;row++){const a=parent.points[row],b=parent.points[row+1],d=b.clone().sub(a),t=Math.max(.015,Math.min(.985,tube.points[0].clone().sub(a).dot(d)/Math.max(1e-12,d.lengthSq()))),p=a.clone().addScaledVector(d,t),distance=p.distanceToSquared(tube.points[0]);if(distance<best){best=distance;axisPoint=p}}
+ if(!axisPoint)continue;let moved=0,miss=0;
+ for(let j=0;j<tube.sides;j++){const i=tube.base+j,p=read(i),d=p.clone().sub(axisPoint),dist=d.length();if(dist<1e-9)continue;ray.set(axisPoint,d.normalize());let wall=Infinity;
+ for(let row=parent.skipBefore??0;row<parent.points.length-1;row++)for(let k=0;k<parent.sides;k++){if(parent.holes?.has(row*parent.sides+k))continue;const a=parent.base+row*(parent.sides+1)+k,b=a+parent.sides+1;for(const tri of [[a,a+1,b],[a+1,b+1,b]])if(ray.intersectTriangle(...tri.map(read),false,hit))wall=Math.min(wall,hit.distanceTo(axisPoint))}
+ if(!Number.isFinite(wall)){miss++;continue}if(dist>wall*.72){axisPoint.clone().addScaledVector(d,wall*.72).toArray(data,i*5);moved++}}
+ for(let k=0;k<3;k++)data[(tube.base+tube.sides)*5+k]=data[tube.base*5+k];
+ seated.push({child:tube.id,moved,miss})}
+ profile.seated=seated;
+}
+
 export function generateProceduralTree(input,{directional=false,woodStyle='legacy',barkProfile,barkThickness}={}){
- if(!['legacy','rounded','plated'].includes(woodStyle))throw TypeError('Invalid procedural wood style')
- if(woodStyle!=='plated'&&(barkProfile!==undefined||barkThickness!==undefined))throw TypeError('Bark parameters require plated wood')
+ if(!['legacy','rounded','plated','weathered'].includes(woodStyle))throw TypeError('Invalid procedural wood style')
+ if(!['plated','weathered'].includes(woodStyle)&&(barkProfile!==undefined||barkThickness!==undefined))throw TypeError('Bark parameters require plated wood')
  const recipe=treeRecipe(input),g=growth(recipe),wood=[],leaf=[]
  const canopy=directional?growCanopy(g.crowns,rng(recipe.seed^0x51db)):null
  const branches=woodStyle!=='legacy'?roundedGrowth(g.wood):g.wood
+ if(woodStyle==='weathered')for(const b of branches){if(!b.parent)continue;const pr=mix(b.parent.r0,b.parent.r1,b.attach**.8),limit=pr*.60,f=Math.min(1,limit/b.r0);b.r0*=f;b.r1*=f}
+ const children=new Map();for(const child of branches)if(child.parent){if(!children.has(child.parent))children.set(child.parent,[]);children.get(child.parent).push(child)}
  for(let lod=0;lod<3;lod++){
-  const rounded=woodStyle!=='legacy'&&lod===0,w=rounded?[[],[],{seams:[]}]:[[],[]],l=[[],[]],rand=rng(recipe.seed^0x51db),tubes=[]
+  const rounded=woodStyle!=='legacy'&&lod===0,w=rounded||woodStyle==='weathered'?[[],[],{seams:[]}]:[[],[]],l=[[],[]],rand=rng(recipe.seed^0x51db),tubes=[]
   for(const [i,branch] of branches.entries()){
    if(branch.level>3-lod)continue
    const sides=rounded&&i===0?14:rounded&&branch.level===1?8:branch.level===0?[10,7,5][lod]:Math.max(3,7-branch.level-lod)
-   const info=tube(w,branch,sides,lod===2?2:1,rounded&&(i===0||branch.level===1)?1:0,rounded)
-   if(woodStyle==='plated'&&lod===0)tubes.push({...info,id:i})
+   const info=tube(w,branch,sides,lod===2?2:1,rounded&&(i===0||branch.level===1)?1:0,rounded,children.get(branch)??[],woodStyle==='weathered'&&lod===0)
+   if(woodStyle==='weathered'||woodStyle==='plated'&&lod===0)tubes.push({...info,id:i})
   }
-  if(woodStyle==='plated'&&lod===0)appendBarkShell(w,tubes,recipe,{barkProfile,barkThickness})
+  if(woodStyle==='weathered'&&lod===0)graftPrimaryJunctions(w,tubes)
+  if(woodStyle==='weathered'){seatBranchBases(w,tubes);appendBarkExposure(w,tubes,recipe)};if(['plated','weathered'].includes(woodStyle)&&lod===0)appendBarkShell(w,tubes,recipe,{barkProfile,barkThickness,weathered:woodStyle==='weathered'})
   if(canopy){wood.push(w);leaf.push(canopy.leaf[lod]);continue}
   for(const [i,c] of g.crowns.entries()){
    const hit=rand(),phase=rand()*TAU,tilt=(rand()-.5)*1.25
