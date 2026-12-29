@@ -23,10 +23,12 @@ if(seamDir)mkdirSync(seamDir,{recursive:true})
 // software Chromium's repeated compositor mailbox crash on page.screenshot.
 const snap=async name=>{if(out){const image=await page.evaluate(()=>{lab.view.draw(0,null);return document.querySelector('#world').toDataURL('image/png')});const bytes=Buffer.from(image.split(',')[1],'base64');assert.ok(bytes.length>10000);writeFileSync(join(out,name+'.png'),bytes)}}
 try{
+  if(process.env.TRACE_LOADS)await (await import('../../../tools/body-campaign/watch.mjs')).watch(page)
   await page.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>raf(t=>{if(!window.bridgeFixtureFrozen)fn(t)})})
   console.log('open')
   await page.goto(pathToFileURL('dist/test-index.html').href+'?dizimo-body=1')
   await page.waitForFunction(()=>window.lab)
+  if(process.env.DIZIMO_REACH)await page.evaluate(()=>{lab.settings.guardProtection=true})
   assert.equal(new URL(page.url()).searchParams.get('dizimo-body'),'1')
   await page.evaluate(()=>{
     lab.settings.quality=0;document.querySelector('#world').requestPointerLock=undefined
@@ -245,6 +247,7 @@ try{
     g.onProjectileEvent=previousEvent
     return {roster,activation,selected:a.id,initialHp,paid,approach,witness,projectile:{launches,terminals,flight},samples,final: g.dizimoPilot?.receipt,chapter:g.i,physicalBrasa:g.physicalBrasa}
   },wallRadius)
+  if(out&&process.env.TRACE_LOADS)await (await import('../../../tools/body-campaign/watch.mjs')).saveLoads(page,out)
   if(out)writeFileSync(join(out,'07-dizimo-body.json'),JSON.stringify(after,null,2))
   assert.equal(after.selected,100)
   assert.ok(after.activation.length>0,'actual campaign pose clock activation witness')

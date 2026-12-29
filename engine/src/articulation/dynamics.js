@@ -612,7 +612,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       if(!p||!valid(impulse)||(point!==undefined&&!valid(point)))throw RangeError('Invalid body impulse')
       if(state==='rising')restoreDamping()
       response?.impact(impulse)
-      protection?.impact(impulse)
+      protection?.impact(impulse,point??p.body.worldCom())
       send('impact',p.body,impulse,point)
       if(state!=='falling'&&state!=='resting')state='balancing'
       else state='falling'

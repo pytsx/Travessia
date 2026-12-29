@@ -24,6 +24,7 @@ try{
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
   page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())})
+  if(process.env.TRACE_LOADS)await (await import('../../../tools/body-campaign/watch.mjs')).watch(page)
   await page.addInitScript(()=>{
    const raf=requestAnimationFrame.bind(window)
    window.requestAnimationFrame=cb=>raf(t=>{
@@ -35,6 +36,7 @@ try{
   await page.goto(pathToFileURL(resolve('dist/test-index.html')).href+(pilot?'?dizimo-body=1':'?brasa-impact=1'))
   await page.waitForFunction(()=>window.lab,null,{polling:100})
   await page.evaluate(()=>{lab.settings.quality=1;lab.settings.music=0;lab.settings.voices=false;document.querySelector('#world').requestPointerLock=undefined})
+  if(process.env.DIZIMO_REACH)await page.evaluate(()=>{lab.settings.guardProtection=true})
   await page.getByRole('button',{name:'Modo livre',exact:true}).click()
   await page.evaluate(data=>void lab.begin(data),{...fresh('Dízimo · prova Brasa',true),chapter:1,seeds:{1:scenario.seed}})
   await page.waitForFunction(()=>lab.game?.i===1&&lab.game.mode==='play'&&document.querySelector('#loading').hidden,null,{polling:100})
@@ -118,6 +120,7 @@ try{
   const proof=await page.evaluate(()=>({samples:window.dizimoProof.samples,combat:window.dizimoProof.receipts,
     final:lab.game.dizimoPilot?.receipt,stats:{kills:lab.game.data.kills,assists:lab.game.data.assists,i:lab.game.i}}))
   report[label]={scenario,intro,setup,launch,proof,errors,requests}
+  if(out&&process.env.TRACE_LOADS)await (await import('../../../tools/body-campaign/watch.mjs')).saveLoads(page,out)
   writeFileSync(join(out,'report.json'),JSON.stringify(report,null,2))
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
   assert.equal(proof.samples.at(-1).hp,intro.hp-launch.expectedDamage)

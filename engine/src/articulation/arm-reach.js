@@ -57,19 +57,24 @@ export function armReach(r,parts,basis,dt,g,surfaces,scale){
   const horizon=latency+rise,rate=-Math.expm1(-dt/latency)
   const supported=()=>feet.length>=2&&feet.every(p=>p.normal>0)
   const hit=V(),approach=V()
-  let pivotFoot,held=0
-  function impact(impulse){
+  let pivotFoot,held=0,lever=0
+  function impact(impulse,point){
     // Re-sample before *each* authorized edge. A second strike in
     // flight must not inherit the speed of the original walking pose.
     approach.set(0,0,0)
+    const center=V()
     let mass=0
     for(const {body} of parts){
       const m=body.mass()
       approach.addScaledVector(body.linvel(),m)
+      center.addScaledVector(body.worldCom(),m)
       mass+=m
     }
     approach.setY(0).divideScalar(mass)
     hit.copy(impulse).setY(0)
+    // Perpendicular moment arm about the whole-body COM. An eccentric
+    // strike spins the trunk instead of sweeping the base away.
+    lever=center.divideScalar(mass).sub(point).cross(vec(impulse).normalize()).length()
     plan=null
     pivotFoot=null
     held=0
@@ -90,7 +95,7 @@ export function armReach(r,parts,basis,dt,g,surfaces,scale){
       // retreat. Preserve the native response once travel has reversed.
       pivotFoot=feet.find(p=>p.normal>0)
       const arm=arms[0]?.parent
-      if(arm&&approach.dot(forward)<0&&approach.dot(hit)>0&&
+      if(arm&&lever<=parts[0].radius&&approach.dot(hit)>0&&
         Math.hypot(sweep.x,sweep.z)*horizon>arm.length+arm.parent.length)return 'sweep'
       // While braking, only redirect the shoulders if transverse travel
       // during reflex latency exceeds the width available on this sole.

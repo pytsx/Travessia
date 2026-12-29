@@ -5,7 +5,8 @@ import { mkdir,readFile,writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 
-const dir=process.argv.includes('--live')?'dist/live':'dist/npc'
+const reach=process.argv.includes('--reach')
+const dir=reach?'dist/live-reach':process.argv.includes('--live')?'dist/live':'dist/npc'
 await mkdir(dir,{recursive:true})
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,timeout:180000,
   args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-audio-output']})
@@ -24,6 +25,25 @@ async function open(file){
   return page
 }
 async function download(page,selector,name){
+  // Some offline hosts disable downloads. Read the actual Blob in that
+  // environment, and restore both browser methods after every export.
+  if(process.argv.includes('--blob')){
+    const bytes=await page.evaluate(async selector=>{
+      const click=HTMLAnchorElement.prototype.click
+      let stored
+      const create=URL.createObjectURL
+      URL.createObjectURL=function(blob){stored=blob;return create.call(URL,blob)}
+      HTMLAnchorElement.prototype.click=function(){}
+      try{
+        document.querySelector(selector).click()
+        for(let i=0;i<300&&!stored;i++)await new Promise(ok=>setTimeout(ok,40))
+        if(!stored)throw Error('Missing export')
+        return Array.from(new Uint8Array(await stored.arrayBuffer()))
+      }finally{URL.createObjectURL=create;HTMLAnchorElement.prototype.click=click}
+    },selector)
+    await writeFile(dir+'/'+name,Buffer.from(bytes))
+    return
+  }
   const [d]=await Promise.all([page.waitForEvent('download'),page.click(selector)])
   await d.saveAs(dir+'/'+name)
 }
@@ -119,6 +139,7 @@ try{
     await seek(page,484)
     await page.selectOption('#npc-site','shoulder_l')
     await page.click('#npc-push')
+    if(reach)await page.check('#npc-reach')
     const scripted=await doc()
     assert.equal(scripted.commands.at(-1).site,'shoulder_l')
     assert.deepEqual(scripted.commands.map(c=>c.tick),[15,140,172,262,304,450,484])
@@ -139,6 +160,7 @@ try{
     await page.locator('#ws-project-files button',{hasText:'npc-degraus'}).click()
     await page.waitForFunction(()=>JSON.parse(document.querySelector('#body-editor-json').value)?.commands?.length===7)
     assert.deepEqual(await doc(),scripted)
+    if(reach)assert.ok(scripted.npc.adaptiveReach&&await page.isChecked('#npc-reach'))
     if(process.argv.includes('--record'))await recordEditor(page)
     const ticks=[88,160,222,346,520,555,735,1000]
     const samples=[]
@@ -159,6 +181,38 @@ try{
     await page.screenshot({path:dir+'/player.png'})
     assert.deepEqual(issues,[])
     console.log('Offline live roundtrip OK')
+    if(reach){
+      await page.close()
+      page=await open('dist/studio.html')
+      await page.waitForSelector('#ws:not([inert])')
+      await page.locator('#ws-project-files button',{hasText:'NPC físico'}).click()
+      await page.waitForSelector('#body-editor-play')
+      await page.waitForFunction(()=>document.querySelector('#body-editor-phase')?.valueAsNumber>.01)
+      await page.click('#body-editor-play')
+      await page.selectOption('#npc-action','free')
+      await page.selectOption('#npc-terrain','flat')
+      await page.check('#npc-reach')
+      await page.selectOption('#npc-site','pelvis')
+      await seek(page,40)
+      await page.fill('#npc-force','48')
+      await page.fill('#npc-angle','45')
+      await page.click('#npc-push')
+      const scenario=await doc()
+      console.log(scenario.npc,scenario.commands)
+      assert.equal(!!scenario.npc.adaptiveReach,true)
+      assert.deepEqual(scenario.commands.map(c=>[c.tick,c.force,c.angle]),[[40,48,45]])
+      await writeFile(dir+'/lateral.json',JSON.stringify(scenario,null,2))
+      const pair=[80,130,300,460,555,950],proof=[]
+      for(const t of pair)proof.push(await seek(page,t))
+      await download(page,'#npc-export','Lateral.html')
+      await page.close()
+      page=await open(dir+'/Lateral.html')
+      await page.waitForSelector('#npc-phase')
+      for(const [i,t] of pair.entries())assert.deepEqual(await seek(page,t,true),proof[i])
+      await writeFile(dir+'/lateral-proof.json',JSON.stringify(proof,null,2))
+      console.log('Lateral OK',proof.at(-1))
+      assert.deepEqual(issues,[])
+    }
   }else{
     const initial=await doc()
     await writeFile(dir+'/npc.json',JSON.stringify(initial,null,2))

@@ -43,7 +43,7 @@ export class Cast {
     this.bounds = new T.Sphere()
     this.hero = this.create(g.p)
     this.friends = g.friends.map((m) => this.create(m))
-    if(g.dizimoBodyEnabled===true||(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('dizimo-body')==='1')){
+    if((g.guardProtection===true&&g.i===1)||g.dizimoBodyEnabled===true||(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('dizimo-body')==='1')){
       this.dizimoPilot=createDizimoPilot(this);g.dizimoPilot=this.dizimoPilot
     }
   }

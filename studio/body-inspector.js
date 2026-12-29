@@ -9,6 +9,7 @@ export const npcFields=`<div class="npc-panel" hidden>
     <label>Impulso <output id="npc-value"></output><input id="npc-strength" type="range" min="0" max="180" step="1"></label>
   </div>
   <label><input id="npc-recover" type="checkbox"> Tentar levantar</label>
+  <label><input id="npc-reach" type="checkbox"> Proteção lateral adaptativa · piloto</label>
   <div id="npc-free" hidden>
     <p>Segure W / S para andar e A / D para virar. Espaço aplica o impulso. O ângulo acompanha o corpo.</p>
     <p>Ao voltar no tempo, o próximo comando substitui os seguintes. Salvar preserva a tomada.</p>
@@ -38,6 +39,10 @@ export function npcInspector(panel,{edit,redraw,exportNpc}){
       }
     },0)
   }
+  get('reach').onchange=()=>edit(d=>{
+    if(get('reach').checked)d.npc.adaptiveReach=true
+    else delete d.npc.adaptiveReach
+  },0)
   const value=()=>{get('value').value=get('strength').value+' N·s'}
   get('strength').oninput=value
   get('overlay').onchange=()=>redraw(false)
@@ -72,6 +77,9 @@ export function npcInspector(panel,{edit,redraw,exportNpc}){
       }
       panel.querySelector('.npc-impact').hidden=!['route','push'].includes(npc.action)
       get('recover').parentElement.hidden=!['route','push','free'].includes(npc.action)
+      get('reach').checked=npc.adaptiveReach===true
+      get('reach').disabled=readonly
+      get('reach').parentElement.hidden=get('recover').parentElement.hidden
       get('free').hidden=npc.action!=='free'
       get('clear').disabled=readonly
       value()

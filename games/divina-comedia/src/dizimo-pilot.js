@@ -52,7 +52,7 @@ function createActorPilot(cast,shared){
         return {toe,q:new Quaternion().setFromRotationMatrix(local.extractRotation(local))}
       })
       const model=createIntentBody({id:a.id+1,rig,recipe,character,physics,body:physical,
-        place:slot.run.articulated.place,contacts,planSteps:false,impactFirst:true,
+        place:slot.run.articulated.place,contacts,planSteps:false,impactFirst:true,adaptiveReach:g.guardProtection===true,
         resolveMove:(b,{x,z,dt,impactDisposition})=>{
           let dx=x*dt,dz=z*dt
           const pending=live?.impulse
@@ -185,6 +185,7 @@ function createActorPilot(cast,shared){
     last={id:a.id,owner:model.state.owner,phase:model.frame?.state??model.frame?.mode,
       recovery:model.state.recovery,event:model.state.event,acceptedNs:model.state.acceptedNs,center:model.frame?.center?.toArray?.(),velocity:model.frame?.velocity?.toArray?.(),
       mass:model.frame?.mass,spin:model.frame?.spin,tilt:model.frame?.tilt,margin:model.frame?.margin,gap:model.frame?.gap,headingDelta:model.frame?.headingDelta,control:model.frame?.control,
+      armPlan:model.frame?.armPlan,armActive:model.frame?.armActive,
       contacts:model.frame?.contacts?.length??0,contactRows:model.frame?.contacts?.map(c=>({id:c.id,planted:c.planted,error:c.error,signed:c.signed,point:c.point?.toArray?.(),sole:c.sole?.toArray?.(),target:c.target?.toArray?.()})),impacts:track.impacts,returns:track.returns,
       headRiseTicks:track.headRiseTicks,peakRecoveryPenetration:track.peakRecoveryPenetration,joints:model.dynamic?recipe.segments.length-1:0,ticks:track.ticks,hosts:track.hosts,creationMs:live.creationMs,stepMs:performance.now()-started,x:a.x,z:a.z,
       poseClock:poseBefore===null?null:{before:poseBefore,after:poseAfter,slotLast:slot.last,loads:{...loads}}}
