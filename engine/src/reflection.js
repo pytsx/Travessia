@@ -5,12 +5,11 @@ import { daylightFor } from './daylight.js'
 import * as T from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 
-// A shared prepass for surfaces on the same scene. Use projective coordinates
-// from the last capture so a skipped refresh doesn't slide the image.
-const mirrors = new WeakMap()
-export function mirror(scene, mesh, uniforms, plane) {
+// The native pass owns the target and its exact projection. Only publish the
+// pair after an actual draw, never when the oblique projection is singular.
+function planarCapture(plane, clip) {
   // Off-scene helper. The application keeps its water material and waves.
-  const reflector = new Reflector(mesh.geometry, {
+  const reflector = new Reflector(undefined, {
     textureWidth: 1,
     textureHeight: 1,
     multisample: 0,
@@ -25,11 +24,108 @@ export function mirror(scene, mesh, uniforms, plane) {
   const target = reflector.getRenderTarget()
   target.texture.type = T.UnsignedByteType
   target.texture.name = 'Water reflection'
+
+  const hidden = [], restores = []
+  let captured = false
+  function draw(scene, gl, eye) {
+    // Move the clip plane a small distance underwater. Moving the input eye by twice
+    // that amount keeps its reflected position exactly at the physical mirror.
+    plane.coplanarPoint(reflector.position).addScaledVector(plane.normal, -clip)
+    reflector.quaternion.setFromUnitVectors(forward, plane.normal)
+    reflector.updateMatrixWorld()
+    input.matrixWorld.copy(eye.matrixWorld)
+    shiftEye.setFromMatrixPosition(eye.matrixWorld).addScaledVector(plane.normal, -2 * clip)
+    input.matrixWorld.setPosition(shiftEye)
+    input.projectionMatrix.copy(eye.projectionMatrix)
+    input.far = eye.far
+    camera.near = eye.near
+    captured = false
+    const old = gl.getRenderTarget(),
+      alpha = gl.getClearAlpha(),
+      xr = gl.xr.enabled,
+      shadow = gl.shadowMap.autoUpdate
+    gl.getClearColor(color)
+    hidden.length = 0
+    for (const o of scene.children)
+      if (o.visible && o.userData.excludeReflection) {
+        o.visible = false
+        hidden.push(o)
+      }
+    try {
+      gl.setClearColor(0, 0)
+      driver.gl = gl
+      reflector.onBeforeRender(driver, scene, input)
+    } finally {
+      driver.gl = null
+      reflector.visible = true
+      while (restores.length) restores.pop()()
+      for (const o of hidden) o.visible = true
+      gl.setClearColor(color, alpha)
+      if (gl.getRenderTarget() !== old) gl.setRenderTarget(old)
+      gl.shadowMap.autoUpdate = shadow
+      gl.xr.enabled = xr
+    }
+    return captured
+  }
+  // Reflector owns the target switch, depth mask and oblique projection.
+  // Intercept only its draw to select instance lists for the reflected eye.
+  const driver = {
+    gl: null,
+    get xr() {
+      return this.gl.xr
+    },
+    get shadowMap() {
+      return this.gl.shadowMap
+    },
+    get state() {
+      return this.gl.state
+    },
+    getRenderTarget() {
+      return this.gl.getRenderTarget()
+    },
+    setRenderTarget(value) {
+      this.gl.setRenderTarget(value)
+    },
+    autoClear: false,
+    clear() {
+      this.gl.clear()
+    },
+    render(scene, camera) {
+      const gl = this.gl
+      const p = camera.projectionMatrix.elements
+      // A singular or flipped oblique clip cannot define a valid reflection.
+      const scale = Math.hypot(p[2], p[6], p[10] - 1)
+      if (!(p[14] < 0 && scale < 200000)) return
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      // Select against the reflected eye and its oblique clipping plane.
+      monitor.mark('reflexos: preparação e limpeza')
+      selectScenery(scene, camera, target, 'reflexos')
+      frustum.setFromProjectionMatrix(matrix)
+      for (const o of scene.children)
+        if (o.visible && o.count && o.userData.mirrorCull)
+          restores.push(o.userData.mirrorCull(frustum))
+      gl.render(scene, camera)
+      captured = true
+      monitor.event('reflexo')
+    },
+  }
+  return { target, matrix, draw, dispose() {
+    reflector.dispose()
+    reflector.geometry.dispose()
+  } }
+}
+
+// A shared prepass for surfaces on the same scene. Use projective coordinates
+// from the last capture so a skipped refresh doesn't slide the image.
+const mirrors = new WeakMap()
+export function mirror(scene, mesh, uniforms, plane) {
+  const pass = planarCapture(plane, 0.025)
+  const { target } = pass
   uniforms.mirrorMap.value = target.texture
+  const matrix = new T.Matrix4(), frustum = new T.Frustum()
   const box = new T.Box3(),
-    offset = new T.Vector3(),
-    hidden = [],
-    restores = []
+    offset = new T.Vector3()
   const origin = new T.Vector3(),
     rotation = new T.Quaternion()
   let tick = 0
@@ -72,91 +168,14 @@ export function mirror(scene, mesh, uniforms, plane) {
       return
     origin.copy(eye.position)
     rotation.copy(eye.quaternion)
-    // Move the clip plane 2.5 cm underwater. Moving the input eye by twice
-    // that amount keeps its reflected position exactly at the physical mirror.
-    plane.coplanarPoint(reflector.position).addScaledVector(plane.normal, -0.025)
-    reflector.quaternion.setFromUnitVectors(forward, plane.normal)
-    reflector.updateMatrixWorld()
-    input.matrixWorld.copy(eye.matrixWorld)
-    shiftEye.setFromMatrixPosition(eye.matrixWorld).addScaledVector(plane.normal, -0.05)
-    input.matrixWorld.setPosition(shiftEye)
-    input.projectionMatrix.copy(eye.projectionMatrix)
-    input.far = eye.far
-    camera.near = eye.near
     uniforms.mirrorActive.value = 0
-    const beforeCapture=mesh.userData.captures
-    const old = gl.getRenderTarget(),
-      alpha = gl.getClearAlpha(),
-      xr = gl.xr.enabled,
-      shadow = gl.shadowMap.autoUpdate
-    gl.getClearColor(color)
-    hidden.length = 0
-    for (const o of scene.children)
-      if (o.visible && o.userData.excludeReflection) {
-        o.visible = false
-        hidden.push(o)
-      }
-    try {
-      gl.setClearColor(0, 0)
-      driver.gl = gl
-      reflector.onBeforeRender(driver, scene, input)
-    } finally {
-      driver.gl = null
-      reflector.visible = true
-      while (restores.length) restores.pop()()
-      for (const o of hidden) o.visible = true
-      gl.setClearColor(color, alpha)
-      if (gl.getRenderTarget() !== old) gl.setRenderTarget(old)
-      gl.shadowMap.autoUpdate = shadow
-      gl.xr.enabled = xr
-    }
-    return mesh.userData.captures>beforeCapture
-  }
-  // Reflector owns the target switch, depth mask and oblique projection.
-  // Intercept only its draw to select instance lists for the reflected eye.
-  const driver = {
-    gl: null,
-    get xr() {
-      return this.gl.xr
-    },
-    get shadowMap() {
-      return this.gl.shadowMap
-    },
-    get state() {
-      return this.gl.state
-    },
-    getRenderTarget() {
-      return this.gl.getRenderTarget()
-    },
-    setRenderTarget(value) {
-      this.gl.setRenderTarget(value)
-    },
-    autoClear: false,
-    clear() {
-      this.gl.clear()
-    },
-    render(scene, camera) {
-      const gl = this.gl
-      const p = camera.projectionMatrix.elements
-      // A singular or flipped oblique clip cannot define a valid reflection.
-      const scale = Math.hypot(p[2], p[6], p[10] - 1)
-      if (!(p[14] < 0 && scale < 200000)) return
-      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
-      uniforms.mirrorVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-      // Select against the reflected eye and its oblique clipping plane.
-      monitor.mark('reflexos: preparação e limpeza')
-      selectScenery(scene, camera, target, 'reflexos')
-      frustum.setFromProjectionMatrix(uniforms.mirrorVP.value)
-      for (const o of scene.children)
-        if (o.visible && o.count && o.userData.mirrorCull)
-          restores.push(o.userData.mirrorCull(frustum))
-      gl.render(scene, camera)
-      if (monitor.active && gl.info?.autoReset)
-        monitor.event('triângulosReflexo', gl.info.render.triangles)
-      uniforms.mirrorActive.value = 1
-      mesh.userData.captures++
-      monitor.event('reflexo')
-    },
+    if (!pass.draw(scene, gl, eye)) return false
+    uniforms.mirrorVP.value.copy(pass.matrix)
+    uniforms.mirrorActive.value = 1
+    mesh.userData.captures++
+    if (monitor.active && gl.info?.autoReset)
+      monitor.event('triângulosReflexo', gl.info.render.triangles)
+    return true
   }
   mesh.userData.captures = 0
   mesh.userData.excludeReflection = true
@@ -165,7 +184,7 @@ export function mirror(scene, mesh, uniforms, plane) {
   entries.add(refresh)
   mesh.material.addEventListener('dispose', () => {
     entries.delete(refresh)
-    reflector.dispose()
+    pass.dispose()
   })
 }
 // Both cameras sample a single simulation pose. Three normally walks the
