@@ -274,3 +274,13 @@ test('runtime budget changes preserve targets and enable or retire the optional 
   assert.equal(draw(),1)
   assert.deepEqual(reflectionsFor(scene).resources(),{count:1,colorBytes:512*288*4,depthNominalBytes:512*288*4})
 })
+
+test('explicit warm-up invalidation refreshes one shared image without breaking its ownership',()=>{
+  const {add,draw}=garden()
+  const a=add(),b=add()
+  assert.equal(draw(),1)
+  b.u.mirrorActive.value=0
+  assert.equal(draw(),1)
+  assert.equal(a.u.mirrorMap.value,b.u.mirrorMap.value)
+  assert.equal(draw(),0)
+})

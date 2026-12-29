@@ -118,7 +118,7 @@ function createRegistry(scene, createPass) {
     environment?.reset()
     for (const g of groups) g.valid = false
     for (const e of entries) {
-      e.uniforms.mirrorActive.value = 0
+      e.previous = e.uniforms.mirrorActive.value = 0
       e.recovering = false
     }
   }
@@ -136,6 +136,7 @@ function createRegistry(scene, createPass) {
       }
       groups.add(group)
     }
+    e.previous = 0
     e.published = -1
     e.recovering = false
     group.refs++
@@ -289,6 +290,9 @@ function createRegistry(scene, createPass) {
     let visible = 0, distant = 0
     for (const e of entries) {
       const {mesh, uniforms:u, group:g, stats:s} = e
+      // Existing warm-up and streaming hosts can explicitly invalidate the
+      // previously published image by clearing this uniform between frames.
+      if (e.previous > 0 && u.mirrorActive.value === 0) g.valid = false
       const height = g.plane.distanceToPoint(origin)
       s.visible = false
       s.reason = null
@@ -297,14 +301,14 @@ function createRegistry(scene, createPass) {
       s.calls = s.triangles = s.pixels = s.confidence = 0
       s.cpuMs = null
       if (height <= Math.max(g.clip,1e-6) || !visibleIn(scene, mesh, eye)) {
-        u.mirrorActive.value = 0
+        e.previous = u.mirrorActive.value = 0
         continue
       }
       const shift = u.offsetXZ.value
       box.copy(e.bounds && !e.bounds.isEmpty() ? e.bounds : mesh.geometry.boundingBox)
         .translate(offset.set(shift.x, 0, shift.y))
       if (!frustum.intersectsBox(box)) {
-        u.mirrorActive.value = 0
+        e.previous = u.mirrorActive.value = 0
         continue
       }
       s.visible = true
@@ -323,7 +327,7 @@ function createRegistry(scene, createPass) {
       if (e.weight === 0) {
         distant++
         s.state = 'distant'
-        u.mirrorActive.value = 0
+        e.previous = u.mirrorActive.value = 0
         continue
       }
       if (u.ice.value || roughness < .22) g.sharp = true
