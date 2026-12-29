@@ -1,3 +1,4 @@
+import { supportSensor } from './support-sensor.js'
 import { contactResponse } from './response.js'
 import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
@@ -36,7 +37,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
     },
     filterIntersectionPair(){return true},
   }
-  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,predictContacts=false,loadShapes,fluidProfile,aquaticRecovery=false,observeBody}) {
+  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,predictContacts=false,loadShapes,fluidProfile,aquaticRecovery=false,auditSupport=false,observeBody}) {
     if (locked || rigs.has(rig) || !valid(velocity)) throw Error('Invalid body lease')
     if(id!==undefined && (!Number.isSafeInteger(id)||id<1||identities.has(id)))throw Error('Invalid body identity')
     const r=validateBody(structuredClone(recipe),rig)
@@ -234,7 +235,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       }
       return true
     }
-    let response,probe
+    let response,probe,sensor
     function send(origin,body,vector,point){
       const angular=origin!=='impact'&&origin!=='legacy-lift'
       if(probe)probe.impulse(origin,body,vector,point,angular)
@@ -528,7 +529,8 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
           const own=members.get(other.handle)?.owner===parts
           world.contactPair(collider,other,(m,flipped)=>{
             normal.copy(m.normal()).multiplyScalar(flipped?1:-1)
-            if(probe&&!members.has(other.handle)){
+            if((probe||sensor)&&!members.has(other.handle)){
+              sensor?.collect(p,other,m,flipped,normal)
               probe?.contact(p,m,flipped,normal)
             }
             // Solver points are not indexed like geometric contacts.
@@ -547,7 +549,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
               }
               if(own||normal.y<.55||distance>.006)continue
               contacts.push({id:p.s.id,pad:!!p.pad,point:V().copy(m.solverContactPoint(i)),
-                normal:normal.clone(),signed:distance,radius:p.s.radius*scale,impulse:i<m.numContacts()?m.contactImpulse(i):0})
+                normal:normal.clone(),signed:distance,radius:p.s.radius*scale,impulse:m.numContacts()===1&&m.numSolverContacts()===1?m.contactImpulse(0):null})
             }
           })
         })
@@ -595,7 +597,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       }
       const sockets={}
       for(const s of r.sockets)sockets[s.id]=vec(s.point).applyMatrix4(rig.bones[s.bone].matrixWorld)
-      frame={id,lod:detail?'near':distance>=r.lod.far?'far':'reduced',state,center,velocity,mass,spin,tilt,contacts,joints,volumes,sockets,base,margin,gap,penetration,selfPairs,
+      frame={id,...(sensor?{supportAudit:sensor.finish()}:{}),lod:detail?'near':distance>=r.lod.far?'far':'reduced',state,center,velocity,mass,spin,tilt,contacts,joints,volumes,sockets,base,margin,gap,penetration,selfPairs,
         ...(response?{control:response.status(),reactions,...(state==='controlled'?{headingDelta:twist(inv.clone().multiply(rotation(parts[0].body)),up)}:{})}:{}),
         ...(guard?{protection:response?.strength??strength,braced:contacts.some(c=>guard.contact.includes(c.id))}:{}),
         deepest,displacement:rig.bones[r.root].getWorldPosition(V()).sub(origin)}
@@ -693,6 +695,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       for(const s of r.segments)build(s)
       if(observeBody)probe=observeBody(r,parts,basis,world.timestep,Math.abs(world.gravity.y),surfaces,rig)
       if(r.recovery?.contactTransfer)response=contactResponse(r,parts,basis,world.timestep,scale,Math.abs(world.gravity.y),surfaces,send,probe)
+      if(auditSupport===true&&response)sensor=supportSensor(rig,parts,world.timestep)
       if(r.recovery){
         const soles=parts.filter(p=>p.pad).map(p=>p.center.y-p.s.radius*scale)
         height=parts[0].center.y-Math.min(...soles)
