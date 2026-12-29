@@ -1,5 +1,5 @@
 // Transient marks are bounded. Games own world coordinates, collisions and saves.
-export function environment({ surface = () => 'soil', capacity = 48, saved } = {}) {
+export function environment({ surface = () => 'soil', capacity = 48, saved, regional = null } = {}) {
   if (!Number.isInteger(capacity) || capacity < 1 || capacity > 256)
     throw new RangeError('capacity')
   const effects = [],
@@ -20,13 +20,18 @@ export function environment({ surface = () => 'soil', capacity = 48, saved } = {
     objects.set(id, state)
     return state
   }
-  function sampleSurface(p) {
-    const material = surface(p)
-    return material === 'soil' && wet > 0.55 ? 'mud' : material
+  const local=(method,p,fallback)=>{
+    const value=regional?.[method]?.(p)
+    return Number.isFinite(value)&&value>=0&&value<=1?value:fallback
   }
-  function react({ type, at, object, amount = 1, yaw = 0, side = 1 }) {
+  const moistureAt=p=>local('moistureAt',p,wet)
+  function sampleSurface(p,materialOverride) {
+    const material = materialOverride??surface(p)
+    return material === 'soil' && moistureAt(p) > 0.55 ? 'mud' : material
+  }
+  function react({ type, at, object, amount = 1, yaw = 0, side = 1, materialOverride }) {
     if (type === 'step' || type === 'splash') {
-      const material = type === 'step' ? sampleSurface(at) : 'water'
+      const material = type === 'step' ? sampleSurface(at,materialOverride) : 'water'
       const splash = material === 'water'
       const mark = (effects[cursor] ??= {})
       mark.normal = null
@@ -49,7 +54,7 @@ export function environment({ surface = () => 'soil', capacity = 48, saved } = {
     if (type === 'push') {
       object.x = at.x
       object.z = at.z
-    } else if (type === 'ignite' && object.flammable && wet < 0.85) object.heat = 1
+    } else if (type === 'ignite' && object.flammable && moistureAt(object) < 0.85) object.heat = 1
     else if (type === 'extinguish') object.heat = 0
     else if (type === 'hit') {
       object.strength = Math.max(0, object.strength - Math.max(0, amount))
@@ -63,7 +68,7 @@ export function environment({ surface = () => 'soil', capacity = 48, saved } = {
     wet += (rain - wet) * -Math.expm1(-dt * (rain > wet ? 0.75 : 0.15))
     for (const o of objects.values())
       if (o.heat) {
-        if (rain > 0.7 || wet >= 0.85) o.heat = Math.max(0, o.heat - dt * 1.6)
+        if (local('rainAt',o,rain) > 0.7 || moistureAt(o) >= 0.85) o.heat = Math.max(0, o.heat - dt * 1.6)
         else react({ type: 'hit', object: o, amount: dt * 0.58 * o.heat })
       }
   }
@@ -80,6 +85,8 @@ export function environment({ surface = () => 'soil', capacity = 48, saved } = {
   }
   return {
     register,
+    moistureAt,
+    setRegional(port){regional=port},
     react,
     update,
     sampleSurface,

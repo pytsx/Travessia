@@ -100,7 +100,9 @@ export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
 
   const proof=game.selvaVoxelSource,recipe=proof?proof.recipe:game.voxelStreamed?streamedPreviewRecipe:previewRecipe
   let props=[],selvaArt=null,visual=null
-  const options={recipe,scene,physics:game.character,...(game.voxelSelvaFar?{farVisual:true,farWorkerFactory:game.voxelFarWorkerFactory??null}:{}),...(game.voxelSelvaBlend?{materialTransition:true}:{}),
+  // This extracted preview uses its own existing scalar weather clock, not
+  // the campaign regional field. Its actual fixed-step wetness is uniform.
+  const options={recipe,scene,physics:game.character,...(game.voxelSelvaFar?{materialMoistureAt:()=>game.environment.wet}:{}),...(game.voxelSelvaFar?{farVisual:true,farWorkerFactory:game.voxelFarWorkerFactory??null}:{}),...(game.voxelSelvaBlend?{materialTransition:true}:{}),
     quality:Math.min(quality,1),admitEdit:proof?selvaVoxelEditAdmission({proof,game,props:()=>game.voxelSelvaNaturalStreamed?proof.objects:props}):createVoxelEditAdmission({actors:()=>[{x:game.p.x,y:game.p.y+(game.p.support||0),z:game.p.z,r:game.p.r,height:gameSpec.character.height}],rigidWorld:null})}
   if(game.voxelSnapshot)try{createVoxelField(recipe,game.voxelSnapshot)}
   catch(error){if(!(error instanceof RangeError))throw error;game.voxelSnapshot=null;game.send('toast','Prévia anterior incompatível · novo terreno')}

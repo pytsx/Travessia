@@ -7,6 +7,7 @@ import {readFile,mkdtemp,rm,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {traceFramebuffers,framebufferCheckpoint} from './framebuffer-trace.mjs'
+import {installOperationMarkerGate,cancelClaimBeforeMarker} from './operation-marker-gate.mjs'
 
 const temp=await mkdtemp(join(tmpdir(),'travessia-operation-vfx-'))
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,timeout:180000,
@@ -15,7 +16,7 @@ const issues=[],network=[],proof={}
 let page,stage='init'
 async function open(path,label){
   const p=await browser.newPage({offline:true,acceptDownloads:true,viewport:{width:1366,height:860}})
-  page=p;p.setDefaultTimeout(120000);await traceFramebuffers(p,label)
+  page=p;p.setDefaultTimeout(120000);await traceFramebuffers(p,label);await installOperationMarkerGate(p)
   await p.addInitScript(()=>{window.operationVfxInputs=[];for(const type of ['keydown','keyup'])addEventListener(type,e=>{if(e.isTrusted&&['KeyE','Tab'].includes(e.code)){window.operationVfxInputs.push({type,code:e.code,repeat:e.repeat,target:e.target?.id,focus:document.hasFocus(),active:document.activeElement?.id,tick:document.querySelector('#lab-player-motion')?.dataset.tick});if(window.operationVfxInputs.length>60)window.operationVfxInputs.shift()}},true)})
   p.on('pageerror',e=>issues.push(e.message))
   p.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|CONTEXT_LOST_WEBGL/.test(m.text()))issues.push(m.text())})
@@ -101,12 +102,10 @@ try{
   stage='cancel actual claimed push before existing marker';console.log(stage)
   const dynamic=structuredClone(authored);dynamic.entities[0].dynamic=true;dynamic.operations.targets[0].actionId='push'
   await load(p,dynamic);await play(p);await ready(p)
-  await p.keyboard.down('KeyE')
-  try{await p.waitForFunction(()=>document.querySelector('#lab-player-interaction').value.startsWith('Executando'),{},{polling:'raf'});await p.keyboard.press('Tab')}
-  finally{await p.keyboard.up('KeyE')}
+  const cancelInput=await cancelClaimBeforeMarker(p)
   await p.waitForFunction(()=>Number(document.querySelector('#lab-player-interaction').dataset.cancelled)>0)
-  await advance(p,12);proof.cancel={interaction:await inter(p),presentation:await performance(p)}
-  assert.equal(proof.cancel.interaction.committed,'0');assert.match(proof.cancel.presentation,/ · 0 VFX · /)
+  await advance(p,12);proof.cancel={interaction:await inter(p),presentation:await performance(p),cancelInput}
+  assert.equal(proof.cancel.interaction.cancelled,'1');assert.equal(proof.cancel.interaction.committed,'0');assert.match(proof.cancel.presentation,/ · 0 VFX · /)
   await leave(p)
   stage='actual accepted scene effect, held and expired repeat';console.log(stage)
   await load(p,authored);await play(p);proof.editor=await accept(p,'editor')
@@ -120,7 +119,7 @@ try{
   await writeFile('dist/operation-vfx-proof.json',JSON.stringify({...proof,issues,network},null,2))
   console.log('Actual operation VFX author/save/reopen/wall/cancel/once/retire+offline PASS',JSON.stringify(proof))
 }catch(error){
-  console.error({stage,issues,network,ui:await page?.evaluate(()=>({status:document.querySelector('#lab-status')?.textContent,interaction:{...document.querySelector('#lab-player-interaction')?.dataset},presentation:document.querySelector('#lab-performance')?.value,inputs:window.operationVfxInputs,active:document.activeElement?.id})).catch(()=>null)})
+  console.error({stage,issues,network,ui:await page?.evaluate(()=>({status:document.querySelector('#lab-status')?.textContent,interaction:{...document.querySelector('#lab-player-interaction')?.dataset},presentation:document.querySelector('#lab-performance')?.value,inputs:window.operationVfxInputs,marker:window.operationMarkerGate?.status(),active:document.activeElement?.id})).catch(()=>null)})
   await page?.screenshot({path:'dist/operation-vfx-failure.png'}).catch(()=>{})
   throw error
 }finally{await browser.close();await rm(temp,{recursive:true,force:true})}

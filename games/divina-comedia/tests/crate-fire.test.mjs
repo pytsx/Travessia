@@ -33,6 +33,10 @@ test('native organic crate attachment follows actual accepted heat, move, exting
   withAtmosphereVisibility(scene,profile,1,()=>assert.equal(uniforms.transitionDensity.value,profile.density))
   assert.equal(uniforms.transitionDensity.value,0,'temporary optical scope restored')
   // Rain resolves real partial heat, not a render-clock timer.
+  // Local physical weather is authoritative in the normal campaign. Drive
+  // the actual forecast clock instead of supplying a contradictory player rain.
+  game.climate.set('storm');game.climate.update(8,box.x,box.z,8)
+  assert.ok(game.materialRegion.weatherAt(box).rain>.7)
   game.environment.update(.25,1);assert.ok(box.heat<1&&box.heat>0)
   const partial=state();sync(.6);assert.equal(state(),partial)
   assert.ok(uniforms.flameSize.value.y<1.14);assert.ok(fx.halo.material.opacity<.7)

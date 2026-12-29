@@ -1,3 +1,4 @@
+import {campaignMaterialState,campaignMaterialRegion} from './campaign-material-state.js'
 import {rockVegetationContact,rockVegetationContactOverhang} from '@travessia/engine/vegetation-contact'
 import { acceptedImpactEvent } from '@travessia/engine/camera-effects'
 import { gameSpec } from '../game.js'
@@ -210,6 +211,11 @@ export class Game {
       this.obstacles = [...this.obstacles, this.crate]
       indexObstacles(this.obstacles)
     }
+    if(this.climate.state.spatial){
+      if(this.materialState===undefined)this.materialState=campaignMaterialState(s)
+      this.materialRegion=this.materialState?campaignMaterialRegion(this,this.materialState):null
+      if(this.materialRegion){this.materialState.activate([this.materialRegion]);this.materialState.visit()}
+    }else this.materialRegion=null
     this.footfall = footfallEvents()
     this.footMaterial=null
     this.cameraSupport=null
@@ -513,6 +519,7 @@ export class Game {
   save() {
     if(this.voxelMode||this.dizimoBodyEnabled)return
     if(this.climate.state.spatial){
+      if(this.materialRegion&&this.materialState)this.data.regionalMaterialState=this.materialState.checkpoint()
       this.data.weatherFieldTime=this.weatherEpoch+this.time
       this.data.weatherFieldCheckpoint={chapter:this.i,seed:this.data.seeds[0],value:this.climate.checkpoint?.()}
     }
@@ -1022,7 +1029,7 @@ export class Game {
         }}
       })
       if (
-        hit?.body === this.crate &&
+        (!this.materialRegion||voxel) && hit?.body === this.crate &&
         b.kind === 'fire' &&
         hit.y <= ground(this.field, hit.x, hit.z) + 1.65
       )
@@ -1039,7 +1046,17 @@ export class Game {
           if(reason==='terrain'&&b.from===this.p&&b.physicalStimulus)contacts.push(terminal)
           else voxel.recordMiss(reason)
         }
-        if(!voxel&&reason==='wall'&&b.from===this.p)this.vegetationResponse?.impact(terminal)
+        if(!voxel&&reason==='wall'&&b.from===this.p){
+          this.vegetationResponse?.impact(terminal)
+          if(this.materialRegion&&b.thermalStimulus){
+            const frameOrigin=this.materialRegion.originZ+(this.connection?.active?this.connection.origin:0)
+            const result=this.materialState?.impact(terminal,b.thermalStimulus,frameOrigin)
+            if(result?.receipt.status==='committed'&&result.receipt.retainedJ>0){
+              if(this.connection?.active)this.connection.materialIgnite(result.region)
+              else if(result.region.crate===this.crate)this.changeCrate('ignite')
+            }
+          }
+        }
         this.sparks(terminal.projectile,b.kind,7,undefined,undefined,Object.freeze({kind:'terminal',terminal}))
         return false
       }
@@ -1073,6 +1090,7 @@ export class Game {
             b.vx = dx * speed
             b.vy = dy * speed
             b.vz = dz * speed
+            delete b.thermalStimulus
             const reflected=runtime.finish(frame,'reflect',{reason:'actor',contact:true,nextProfile:'friendly',owner:b.from})
             this.sparks(reflected.projectile, 'ice', 28,undefined,undefined,protectedNow?Object.freeze({kind:'ward-reflected',terminal:reflected}):undefined)
             return true
@@ -1368,10 +1386,14 @@ export class Game {
     this.creaturePoison?.tick(this.time)
     if(this.mode!=='play')return
     this.climate.update(this.time - this.arrival,this.p.x,this.p.z,this.weatherEpoch+this.time)
+    if(dt===1/60&&!this.voxelMode&&this.materialRegion)this.materialState.step()
     const burning = this.crate?.heat
-    this.environment.update(dt, this.climate.state.rain)
+    if(this.materialRegion&&this.connection?.active)this.connection.updateMaterialEnvironment(dt,this.climate.state.rain)
+    else{
+      this.environment.update(dt, this.climate.state.rain)
+      if (burning && !this.crate.strength) this.breakCrate()
+    }
     monitor.mark('clima e ambiente')
-    if (burning && !this.crate.strength) this.breakCrate()
     this.quiet -= dt
     this.entered += dt
     const previous = this.mobs.length
@@ -1472,7 +1494,7 @@ export class Game {
       (this.voxelMode?p.y+(p.support||0):ground(this.field, x, z)) + this.field.submerged({ x, z }, this.time, this.climate.state.swell))
     if(!this.connection)vegetation?.begin(p,ground(this.field,p.x,p.z)+p.y+(p.support||0),contact)
     if (contact) {
-      const material = this.environment.react(contact)
+      const material = this.materialRegion&&this.connection?.active?this.connection.materialFootfall(contact):this.environment.react(contact)
       this.footMaterial=material
       this.fx('step', 0.49, 0.95 + Math.random() * 0.15, contact.at, material)
     }
