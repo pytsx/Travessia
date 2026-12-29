@@ -32,9 +32,9 @@ export const gifts = {
       hold:{mode:'impact',energyJ:6000,radiusM:.35,durationTicks:0},
     },
     ranks: [
-      { cost: 12, cooldown: 0.4, damage: 36, tip: '36 de dano por disparo' },
-      { cost: 10, cooldown: 0.35, damage: 45, tip: '45 de dano e disparos mais rápidos' },
-      { cost: 9, cooldown: 0.31, damage: 52, tip: '52 de dano e explosão ao atingir' },
+      { cost: 12, cooldown: 0.4, damage: 36, reachM:{tap:24,hold:24}, tip: '36 de dano · alcance de 24 m' },
+      { cost: 10, cooldown: 0.35, damage: 45, reachM:{tap:31,hold:31}, tip: '45 de dano · alcance de 31 m' },
+      { cost: 9, cooldown: 0.31, damage: 52, reachM:{tap:38,hold:38}, tip: '52 de dano · alcance de 38 m e explosão ao atingir' },
     ],
   },
   ice: {
@@ -82,6 +82,7 @@ export const gifts = {
     alt: 'Renascença · cura e queima inimigos próximos',
     color: '#ffda86',
     desc: 'Recupere vida sem interromper a caminhada.',
+    chargedAreaM:8,
     ranks: [
       { cost: 36, cooldown: 8, hp: 42, tip: 'Recupere 42 de vida' },
       { cost: 32, cooldown: 7, hp: 55, tip: 'Recupere 55 de vida' },
@@ -95,6 +96,7 @@ export const gifts = {
     alt: 'Espelho · devolve disparos e repele sombras',
     color: '#c9acff',
     desc: 'Absorva disparos de qualquer direção e atenue rupturas.',
+    chargedAreaM:7,chargedPushM:6,
     ranks: [
       { cost: 32, cooldown: 10, seconds: 3, tip: 'Proteção por 3 s' },
       { cost: 28, cooldown: 9, seconds: 4, tip: 'Proteção por 4 s' },
@@ -107,12 +109,13 @@ export const gifts = {
     name: 'Raio',
     alt: 'Tempestade · salta entre quatro alvos',
     desc: 'Eletrocute uma sombra. Alvos presos pelo Laço conduzem a descarga.',
+    targetRangeM:22,chainHopM:8,
     color: '#83aaff',
     ranks: [28, 36, 44].map((damage, i) => ({
       damage,
       cost: 17 - i,
       cooldown: 1.25 - i * 0.12,
-      tip: damage + ' de dano elétrico',
+      tip: damage + ' de dano elétrico · alcance de 22 m',
     })),
   },
   gust: {
@@ -127,13 +130,14 @@ export const gifts = {
     },
     alt: 'Tufão · arremessa em todas as direções',
     desc: 'Afaste inimigos à frente. Quebre a Geada para causar dano extra.',
+    areaM:10,
     color: '#9cffe2',
     ranks: [5, 7, 9].map((range, i) => ({
       range,
       cost: 19 - i,
       cooldown: 2.8 - i * 0.3,
       damage: 18 + i * 5,
-      tip: 'Empurrão de até ' + range + ' m',
+      tip: 'Área de 10 m · empurrão de até ' + range + ' m',
     })),
   },
   drain: {
@@ -142,12 +146,13 @@ export const gifts = {
     name: 'Eclipse',
     alt: 'Colheita · drena as sombras ao redor',
     desc: 'Absorva parte da vida roubada de um alvo.',
+    targetRangeM:22,chargedAreaM:10,
     color: '#ff7ca9',
     ranks: [24, 32, 40].map((damage, i) => ({
       damage,
       cost: 24 - i,
       cooldown: 4 - i * 0.4,
-      tip: damage + ' de dano e até ' + damage / 2 + ' de vida',
+      tip: damage + ' de dano e até ' + damage / 2 + ' de vida · alcance de 22 m',
     })),
   },
 }

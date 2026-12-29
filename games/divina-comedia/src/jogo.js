@@ -1003,7 +1003,7 @@ export class Game {
       this.send('dead')
     }
   }
-  shoot(from, to, kind, damage, offset = 0, emission=null) {
+  shoot(from, to, kind, damage, offset = 0, emission=null,limits) {
     const heading=from===this.p?this.effectiveAim():from,origin=emission??from
     const profile=kind==='enemy'?'hostile':'friendly',policy=gameSpec.projectiles[profile]
     const a = (to ? angle(origin, to) : heading.yaw) + offset,
@@ -1022,7 +1022,7 @@ export class Game {
       vz: -speed * Math.cos(a) * Math.cos(pitch),
       vy: speed * Math.sin(pitch),
     }
-    this.shots.push(this.projectileMotion.launch(profile,shot,from))
+    this.shots.push(this.projectileMotion.launch(profile,shot,from,limits??{maxDistanceM:policy.speed[0]*policy.lifetime}))
   }
   projectiles(dt) {
     const runtime=this.projectileMotion,pass=runtime.beginPass()
@@ -1075,14 +1075,14 @@ export class Game {
       )
         this.changeCrate('ignite')
       runtime.commitPosition(frame,hit||end)
-      const expired=runtime.advanceClock(frame),below=!voxel&&!nativeGround&&!expired&&b.y<ground(this.field,b.x,b.z)
+      const clockEnded=runtime.advanceClock(frame),expired=clockEnded&&!(frame.bounded&&hit),below=!voxel&&!nativeGround&&!expired&&b.y<ground(this.field,b.x,b.z)
       if(expired||below||(wall&&hit===wall)){
         // Native terrain competes in the same wall/actor fraction race.
         // Existing exact ties prefer wall group and solid before terrain.
         // Keep semantically distinct normal ground and editable terrain.
         const terrain=voxel&&hit===wall&&wall?.contactPoint&&wall.body.kind==='terrain'
         const groundHit=nativeGround&&hit===wall&&wall?.body?.kind==='terrain'
-        const reason=expired?'expired':below||groundHit?'ground':terrain?'terrain':'wall'
+        const reason=expired?(frame.rangeExpired?'range':'expired'):below||groundHit?'ground':terrain?'terrain':'wall'
         const terminal=runtime.finish(frame,'consume',{reason,contact:reason==='wall'||reason==='terrain'||reason==='ground'&&groundHit})
         if(voxel){
           if(reason==='terrain'&&b.from===this.p&&b.physicalStimulus)contacts.push(terminal)
@@ -1133,7 +1133,7 @@ export class Game {
             b.vy = dy * speed
             b.vz = dz * speed
             delete b.thermalStimulus
-            const reflected=runtime.finish(frame,'reflect',{reason:'actor',contact:true,nextProfile:'friendly',owner:b.from})
+            const reflected=runtime.finish(frame,'reflect',{reason:'actor',contact:true,nextProfile:'friendly',owner:b.from,maxDistanceM:gameSpec.projectiles.friendly.speed[0]*gameSpec.projectiles.friendly.lifetime})
             this.sparks(reflected.projectile, 'ice', 28,undefined,undefined,protectedNow?Object.freeze({kind:'ward-reflected',terminal:reflected}):undefined)
             return true
           }

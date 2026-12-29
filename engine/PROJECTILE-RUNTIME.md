@@ -23,6 +23,18 @@ original, consultando elegibilidade e LOS do host antes de cada efeito.
 frame, na ordem escolhida pelo consumidor. `finish` diferencia
 continuação, término e reflexão. A reflexão mantém o objeto/ID,
 muda a geração, e recebe o novo perfil e proprietário do host.
+
+`launch(name, shot, owner, {maxDistanceM})` opta por orçamento de
+percurso 3D em metros. O runtime guarda apenas o restante na WeakMap;
+trunca o segmento antes do sweep e debita a distância realmente
+comprometida, inclusive trajetórias que mudam de direção. O orçamento não
+mede distância à origem e não muda durante rebase. O relógio também limita
+o segmento; contato real anterior ao limite pode vencer no último passo.
+`advanceClock` sinaliza término e `frame.rangeExpired` distingue alcance.
+O host deve consumir sem contato quando não houver vencedor; não pode
+continuar o frame se o alcance expirou. A reflexão admite novo orçamento
+explícito para a nova geração. Chamadas sem orçamento mantêm a semântica
+legada; nenhum campo adicional é persistido.
 Um contorno geométrico não autoriza dano nem ricochete por si:
 o host decide o resultado e explicita se é contato aceito ou mero
 término (expiração, limite etc.). O envelope tem ID de contato
@@ -31,9 +43,11 @@ projétil, proprietário e alvo; não é um payload persistente.
 A apresentação consome o envelope retornado sem reaplicar efeito.
 
 **Divina:** Brasa, disparos hostis, retorno e ajuda usam perfis autorais
-23/9 m/s e 3,5s, os mesmos raios e cobertura. Vida restante e
-solo no endpoint precedem ator; o caso do caixote continua antes
-disso. Aparo e Véu permanecem regras do jogo. Os volumes de 3,5/5m
+23/9 m/s e 3,5s, os mesmos raios e cobertura. A Brasa/Meteoro tem
+24/31/38 m por rank; demais projéteis reais retêm os antigos tetos
+23×3,5 ou 9×3,5 m. Os sweeps terminam no limite e contato real
+anterior vence a expiração; o caso do caixote continua dependente
+do contato vencedor. Aparo e Véu permanecem regras do jogo. Os volumes de 3,5/5m
 da Brasa preservam alcance estrito, ordem, dano e LOS. O efeito
 de término usa a referência do projétil no envelope (incluindo
 origem, altura e flags existentes); nenhuma partícula ou som extra.
