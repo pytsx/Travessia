@@ -5,7 +5,10 @@ import * as T from '@travessia/engine/three'
 import {resolveCloudDetail,DEFAULT_CLOUD_PREFERENCE} from '@travessia/engine/spatial-sky'
 import { random } from './mundo.js'
 
-const campaignCloudLayers=Object.freeze({version:1,layers:Object.freeze([Object.freeze({height:34,speed:1}),Object.freeze({height:64,speed:.55})]),edgeCells:2,cumulus:true,composition:true})
+// Keep the cloud columns at world-space altitude, not near the canopy.
+// The bounded weather image and its existing authored envelope still own
+// the directional field; no remap or extrapolated weather is introduced.
+const campaignCloudLayers=Object.freeze({version:1,layers:Object.freeze([Object.freeze({height:70,speed:1}),Object.freeze({height:116,speed:.55})]),edgeCells:2,cumulus:true,composition:true})
 export function skyDome(scene, tex, game, zenith, fog, quality=1, cloudPreference=DEFAULT_CLOUD_PREFERENCE) {
   const id = game.region.sky
   const proof=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('cloudProfile'):null
