@@ -1,5 +1,6 @@
 import { createObjectiveRun, createEncounterScheduler, sampleEncounterPosition } from '@travessia/engine'
 import { signalNpc } from './npc-memory.js'
+import {bindCampaignPatrol} from './campaign-patrol.js'
 import { gameSpec } from '../game.js'
 import { names, exit, dist, angle, random, blocked } from './mundo.js'
 import { limit } from './relevo.js'
@@ -131,9 +132,12 @@ export class Waves {
         const spot = this.location(g, false)
         if (!spot) return false
         const m = g.enemy(type, spot.x, spot.z, 100 + serial)
-        signalNpc(m,g.time,g.p)
+        // Keep the normal wave quota and ID. One Aqueronte sentry patrols
+        // until actual perception; every other reinforcement uses the
+        // original encounter alert and combat response.
+        const stationed=serial===0&&bindCampaignPatrol(g,m)
+        if(!stationed){signalNpc(m,g.time,g.p);m.yaw=angle(m,g.p)}
         m.wait = 1.35
-        m.yaw = angle(m, g.p)
         g.mobs.push(m)
         g.sparks(m, 'fire', 16)
         return true

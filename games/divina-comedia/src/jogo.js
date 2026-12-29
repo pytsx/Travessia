@@ -6,6 +6,7 @@ import { divinaInteractions } from './world-interactions.js'
 import { createCombat } from './combat.js'
 import { updateStormHazard, resetStormHazard, saveStormHazard } from './storm-hazard.js'
 import { npcBrain,npcKey,senseNpc,npcIntent } from './npc-memory.js'
+import {bindCampaignPatrol,stepCampaignPatrol} from './campaign-patrol.js'
 import {attachCreature,creatureIntent,createCreaturePoison} from './creatures.js'
 import { playerImpact, woundStrength, playerBlood, playerHitProfile, isDamageImpact, hitAim } from './player-impact.js'
 import { changeHealth, worldInputDirection, createCameraImpact } from '@travessia/engine'
@@ -262,6 +263,7 @@ export class Game {
           .map(([type, x, z], id) => this.enemy(type, x, z, id))
           .filter((m) => !level.dead.includes(m.id))
       : []
+    if(s.free)for(const a of this.mobs)bindCampaignPatrol(this,a)
     this.waves = s.free ? null : new Waves(this)
     this.shots = []
     this.projectileMotion=projectileRuntime(gameSpec.projectiles,{event:e=>this.onProjectileEvent?.(e)})
@@ -1227,6 +1229,7 @@ export class Game {
       const goal = a.senses.point
       const dir = angle(a, goal)
       const approachIntent=observation?npcIntent(observation,{committed:a.wind>0,follow:true}):null
+      if(observation&&stepCampaignPatrol(this,a,observation,dt))continue
       if (observation?approachIntent==='patrol':!a.awake) {
         const point = {
           x: a.baseX + Math.sin(this.time * 0.56 + a.id) * 2.1,
