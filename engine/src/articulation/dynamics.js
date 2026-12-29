@@ -36,7 +36,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
     },
     filterIntersectionPair(){return true},
   }
-  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,predictContacts=false,loadShapes,fluidProfile,aquaticRecovery=false}) {
+  function attach({rig,recipe,id,velocity={x:0,y:0,z:0},locked=false,predictContacts=false,loadShapes,fluidProfile,aquaticRecovery=false,observeBody}) {
     if (locked || rigs.has(rig) || !valid(velocity)) throw Error('Invalid body lease')
     if(id!==undefined && (!Number.isSafeInteger(id)||id<1||identities.has(id)))throw Error('Invalid body identity')
     const r=validateBody(structuredClone(recipe),rig)
@@ -234,7 +234,14 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       }
       return true
     }
-    let response
+    let response,probe
+    function send(origin,body,vector,point){
+      const angular=origin!=='impact'&&origin!=='legacy-lift'
+      if(probe)probe.impulse(origin,body,vector,point,angular)
+      if(angular)body.applyTorqueImpulse(vector,true)
+      else if(point)body.applyImpulseAtPoint(vector,point,true)
+      else body.applyImpulse(vector,true)
+    }
     function restoreDamping(){
       if(guard)for(const p of parts)p.body.setAngularDamping(p.s.damping)
     }
@@ -305,9 +312,9 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       const transfer=partner()
       if(transfer){
         torque.multiplyScalar(power*t*.27)
-        transfer.applyTorqueImpulse(torque,true)
-        root.applyTorqueImpulse(torque,true)
-      }else root.applyTorqueImpulse(torque.multiplyScalar(power*t),true)
+        send('legacy-turn',transfer,torque)
+        send('legacy-turn',root,torque)
+      }else send('legacy-turn',root,torque.multiplyScalar(power*t))
       const lift=clamp((floorY+height-root.translation().y)*4-frame.velocity.y*.55,0,1.2)
       const push=V().copy(frame.velocity).setY(0).multiplyScalar(-3).clampLength(0,g*.35)
       // During extension the feet may land behind the mass center. Use
@@ -331,9 +338,9 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       push.y=lift*g
       if(transfer){
         push.multiplyScalar(power*mass*t*.35)
-        transfer.applyImpulse(push,true)
-        root.applyImpulse(push,true)
-      }else root.applyImpulse(push.multiplyScalar(power*mass*t),true)
+        send('legacy-lift',transfer,push)
+        send('legacy-lift',root,push)
+      }else send('legacy-lift',root,push.multiplyScalar(power*mass*t))
     }
     const qParent=Q(), qLocal=Q(), tmpAxis=V(), tmpOmega=V(), anchor=V(), normal=V()
     const tmpOrientation=Q()
@@ -383,6 +390,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       if(state==='resting'&&parts.every(p=>p.body.isSleeping()))return
       if(state==='rising')assist()
       if(response)response.update(frame,state,height)
+      probe?.prepare(frame,state,response?.status())
       // Stance controller. Bound the requested ground moment by the
       // loaded footprint and the declared actuator budget. Only grounded
       // pads can contribute, and no stabilisation acts in free fall.
@@ -401,8 +409,8 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
         const transfer=state==='rising'?partner():null
         if(transfer&&frame.tilt<.35)torque.multiplyScalar(.15)
         torque.multiplyScalar(world.timestep*r.control*(transfer ? .5 : 1))
-        if(transfer)transfer.applyTorqueImpulse(torque,true)
-        parts[0].body.applyTorqueImpulse(torque,true)
+        if(transfer)send('stance-partner',transfer,torque)
+        send('stance-root',parts[0].body,torque)
       }
       for(const p of parts)if(p.joint) {
         const j=p.s.joint
@@ -520,6 +528,9 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
           const own=members.get(other.handle)?.owner===parts
           world.contactPair(collider,other,(m,flipped)=>{
             normal.copy(m.normal()).multiplyScalar(flipped?1:-1)
+            if(probe&&!members.has(other.handle)){
+              probe?.contact(p,m,flipped,normal)
+            }
             // Solver points are not indexed like geometric contacts.
             // Sum the external upward impulse once per manifold.
             if(response&&!own&&normal.y>=.55){
@@ -588,6 +599,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
         ...(response?{control:response.status(),reactions,...(state==='controlled'?{headingDelta:twist(inv.clone().multiply(rotation(parts[0].body)),up)}:{})}:{}),
         ...(guard?{protection:response?.strength??strength,braced:contacts.some(c=>guard.contact.includes(c.id))}:{}),
         deepest,displacement:rig.bones[r.root].getWorldPosition(V()).sub(origin)}
+      probe?.observe(frame)
     }
     function impact(id,impulse,point) {
       check()
@@ -596,8 +608,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       if(!p||!valid(impulse)||(point!==undefined&&!valid(point)))throw RangeError('Invalid body impulse')
       if(state==='rising')restoreDamping()
       response?.impact(impulse)
-      if(point)p.body.applyImpulseAtPoint(impulse,point,true)
-      else p.body.applyImpulse(impulse,true)
+      send('impact',p.body,impulse,point)
       if(state!=='falling'&&state!=='resting')state='balancing'
       else state='falling'
       stable=phase=0
@@ -680,7 +691,8 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
     const api={drive,finish,release,impact,intent,...(aquaticGate?{observeAquatic}:{}),get frame(){return frame}}
     try {
       for(const s of r.segments)build(s)
-      if(r.recovery?.contactTransfer)response=contactResponse(r,parts,basis,world.timestep,scale,Math.abs(world.gravity.y),surfaces)
+      if(observeBody)probe=observeBody(r,parts,basis,world.timestep,Math.abs(world.gravity.y),surfaces,rig)
+      if(r.recovery?.contactTransfer)response=contactResponse(r,parts,basis,world.timestep,scale,Math.abs(world.gravity.y),surfaces,send,probe)
       if(r.recovery){
         const soles=parts.filter(p=>p.pad).map(p=>p.center.y-p.s.radius*scale)
         height=parts[0].center.y-Math.min(...soles)

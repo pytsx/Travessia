@@ -101,6 +101,15 @@ try{
    if(g.dizimoPilot){
      const takePush=g.dizimoPilot.takePush.bind(g.dizimoPilot),advance=g.dizimoPilot.step.bind(g.dizimoPilot)
      let pending=null,wrappedSlot=null,sampling=false
+     // Read the receipt only after the shared world publishes all slots.
+     let readPublished
+     const publish=g.dizimoPilot.after.bind(g.dizimoPilot)
+     g.dizimoPilot.after=(...args)=>{
+       const result=publish(...args)
+       readPublished?.()
+       readPublished=null
+       return result
+     }
      const snapshot=(slot,reference=false)=>{
        const rig=slot.run.articulated.rig
        // Read actual world matrix as already sampled by the native owner.
@@ -145,10 +154,12 @@ try{
        sampling=selected&&!!(prior||witness.acquisition)
        const result=advance(actor,dx,dz,dt)
        sampling=false
+       if(prior)readPublished=()=>{
        const after=g.dizimoPilot.receipt
        if(prior&&after?.owner==='rapier'&&after.impacts>(before?.impacts??0)){
          witness.acquisition={...prior,after,poseAfter:snapshot(slot),dt,dx,dz};pending=null
        }else if(prior){pending=null;witness.reference=[]}
+       }
        return result
      }
    }
