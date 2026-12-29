@@ -18,3 +18,15 @@ impact aceita energyJ ou massKg (10⁻⁶ a 10⁶) com speedMps (0 a 10⁴) ou i
 Usar physicalStimulusSystem como sistema do mundo. collect(tick) retorna até 64 emissões. receive recebe o pacote normalizado e confirma de modo síncrono com status committed. Repetições idênticas coalescem, versões divergentes do mesmo contato invalidam o lote. Guardar checkpoint com o estado do destino após a fase. Até 4.096 operações por sessão, sem expulsar recibos. Sem capacidade não há mutação. Os emissores de campanha continuam inalterados.
 
 Prova local com `node --test tests/physical-stimuli.test.mjs`. Inclui envelope real, replay, pausa, permutação, conflito, estouro, ausência de receptor e dupla unidade. Nesta etapa não há alteração do terreno.
+
+## 2. Resposta por material
+
+physical-materials associa prototypeResistance aos mesmos IDs da paleta mecânica, fora dos mapas PBR. Mantém os perfis v1 e as chaves dos saves existentes. São parâmetros de jogo sujeitos a calibração. A restituição normal já representa a parcela elástica. O modelo isotrópico deduz rebote e amortecimento, multiplica os limiares por 1 + coesão × (1 + umidade) e desconta uma só vez o início da deformação. A ruptura muda o tipo de proposta. O custo volumétrico de escavação limita a matéria mobilizada também na faixa de deformação. O volume não supera a esfera nem o estoque local. Energia restante inclui perdas e excedentes, sem realimentação.
+
+| Perfil real | Densidade kg/m³ | Volume proposto a 500 J, raio 0,5 m | Massa kg |
+| --- | ---: | ---: | ---: |
+| river-sand | 1600 | 0,246340 m³ | 394,144 |
+| dry-loam | 1550 | 0,090861 m³ | 140,834 |
+| fractured-scree | 2200 | 0 | 0 |
+
+Sem capacidade térmica calibrada, um pacote de calor permanece sem consumo. Deformação subcrítica é só proposta, sem colapso estrutural. A execução deve medir o volume aceito antes de debitar trabalho. Prova com `node --import ./tools/test-physics.mjs --test tests/material-response.test.mjs tests/voxel-mechanics.test.mjs`, incluindo saturação, monotonia, unidades inválidas, origem, limiar e zero.
