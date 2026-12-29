@@ -293,10 +293,12 @@ function hook(mat, uniforms, high, beam) {
     }
     // r186 clamps outside a single grid. Fade to the original hemisphere at
     // its faces and replace only that fill, preserving direct and baked lights.
-    shader.fragmentShader = 'uniform float probeWeight;\n' + shader.fragmentShader
+    shader.fragmentShader = 'uniform float probeWeight; uniform vec2 solarShadeFloor;\nfloat travessiaSolarVisibility=1.;\n' + shader.fragmentShader
     const getLight = 'getDirectionalLightInfo( directionalLight, directLight );'
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin)
+      .replace('irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );', `
+        irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal )*(solarShadeFloor.y<1.?mix(solarShadeFloor.y,1.,travessiaSolarVisibility):1.);`)
       .replace('#if ( NUM_HEMI_LIGHTS > 0 )', `
         #ifdef USE_LIGHT_PROBES_GRID
           vec3 beforeHemisphere = irradiance;
@@ -321,7 +323,12 @@ function hook(mat, uniforms, high, beam) {
         getLight +
           `
         #if UNROLLED_LOOP_INDEX == 0
-        if(receiveShadow)directLight.color*=.12+.88*${interpolate ? 'canopy.a' : 'sunlight(sunP)'};
+        if(receiveShadow){
+          travessiaSolarVisibility=${interpolate ? 'canopy.a' : 'sunlight(sunP)'};
+          // One native sample drives both direct shade and optional sky
+          // fill attenuation. Preserve the exact historical direct formula.
+          directLight.color*=solarShadeFloor.x==.12?.12+.88*travessiaSolarVisibility:mix(solarShadeFloor.x,1.,travessiaSolarVisibility);
+        }
         #endif
       `,
       )
@@ -374,6 +381,15 @@ function depthSeed() {
   return mesh
 }
 
+// One existing directional shadow sample is an inexpensive proxy for
+// shaded sky, not a full hemisphere visibility estimate. Only the primary
+// directional residual and hemisphere contribution may be calibrated.
+export function defineShadowShade(profile){
+  if(profile===undefined)return Object.freeze({version:1,directResidual:.12,hemisphereFloor:1})
+  if(!profile||Object.getPrototypeOf(profile)!==Object.prototype||Object.keys(profile).length!==3||profile.version!==1||!Object.hasOwn(profile,'directResidual')||!Object.hasOwn(profile,'hemisphereFloor')||
+    !Number.isFinite(profile.directResidual)||profile.directResidual<0||profile.directResidual>.12||!Number.isFinite(profile.hemisphereFloor)||profile.hemisphereFloor<0||profile.hemisphereFloor>1)throw RangeError('Invalid shadow shade profile')
+  return Object.freeze({...profile})
+}
 export function daylight(
   scene,
   {
@@ -388,6 +404,7 @@ export function daylight(
     ground,
     ambient = 1.1,
     beam,
+    shadowShade,
     // Relative bound for solar-orbit invalidations only. Hosts with slower
     // authored clocks can trade saved captures for smaller visible steps.
     shadowOrbitTolerance = 1,
@@ -418,6 +435,7 @@ export function daylight(
       ))
   )
     throw new RangeError('Invalid volumetric beam')
+  const shade=defineShadowShade(shadowShade)
   const dir = sky.starDir.value
   const sun = new T.DirectionalLight(color, intensity)
   sun.position.copy(dir)
@@ -458,6 +476,7 @@ export function daylight(
   const pixel = new T.Vector2()
   const uniforms = {
     probeWeight: { value: 0 },
+    solarShadeFloor: { value: new T.Vector2(shade.directResidual,shade.hemisphereFloor) },
     solarVP: { value: vp },
     solarDepth: { value: depth },
     solarBias: { value: 1.1 / (size * 4) },
