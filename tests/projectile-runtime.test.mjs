@@ -96,3 +96,23 @@ test('only winning native contact supplies immutable terrain witness; centre rem
   r.commitPosition(g,p.point);r.advanceClock(g)
   assert.equal(r.finish(g,'consume',{reason:'wall',contact:true}).contactPoint,undefined)
 })
+
+test('classified surface receipt belongs exclusively to the winning native contact, unknown has no witness',()=>{
+ const runtime=projectileRuntime(config)
+ const real={body:{kind:'tree'},fraction:.4,x:0,y:1,z:.8,contactPoint:{x:0,y:.92,z:.8}}
+ real.surface={status:'surface',materialId:'bark',plateId:'0:0:34:0',triangle:17,point:real.contactPoint}
+ function run(wall,actor,contact=true){
+  const s=shot(),f=runtime.begin(s,'first',.2,runtime.beginPass())
+  const result=runtime.sweep(f,{wall:{targets:[],query:()=>wall},actor:{targets:[],query:()=>actor}})
+  runtime.commitPosition(f,result.point);runtime.advanceClock(f)
+  return runtime.finish(f,'consume',{reason:contact?'wall':'expired',contact})
+ }
+ const event=run(real,null)
+ assert.deepEqual(event.surfaceContact,{status:'surface',materialId:'bark',plateId:'0:0:34:0',triangle:17});assert(Object.isFrozen(event.surfaceContact));assert.deepEqual(event.contactPoint,real.contactPoint)
+ assert.equal(run(real,{body:body(),fraction:.2,x:0,y:1,z:.4}).surfaceContact,undefined)
+ assert.equal(run(real,null,false).surfaceContact,undefined)
+ const unknown={body:real.body,fraction:.4,x:0,y:1,z:.8,surface:{status:'unknown'}}
+ const u=run(unknown,null);assert.deepEqual(u.surfaceContact,{status:'unknown'});assert.equal(u.contactPoint,undefined)
+ assert.throws(()=>run({...unknown,contactPoint:real.contactPoint},null),/contact result/)
+ assert.throws(()=>run({...real,surface:{...real.surface,point:{x:0,y:99,z:0}}},null),/contact result/)
+})

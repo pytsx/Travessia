@@ -45,10 +45,12 @@ export function sweepSolidContact(from,to,targets,radius,describe,meshCache){
     throw new TypeError('Invalid native solid contact')
   const velocity={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z}
   const zero={x:0,y:0,z:0},rotation={x:0,y:0,z:0,w:1},ball=radius?new R.Ball(radius):null
-  let first=Infinity,body=null
+  let first=Infinity,body=null,classification=null
   for(const target of targets){
-    const solid=describe(target)
+    const solid=describe(target,{from,to,radius,maxFraction:Math.min(1,first)})
     if(!solid)continue
+    const classify=solid.mesh?.classify
+    if(classify!==undefined&&(typeof classify!=='function'||solid.transient!==true||(solid.yaw||0)!==0))throw new TypeError('Invalid transient surface classifier')
     if(![solid.x,solid.z,solid.bottom,solid.top].every(Number.isFinite)||solid.top<solid.bottom)throw new TypeError('Invalid solid bounds')
     const {position,rotation:orientation}=solidPose(solid)
     // Clip only the query interval to a conservative expanded AABB. Native
@@ -67,18 +69,35 @@ export function sweepSolidContact(from,to,targets,radius,describe,meshCache){
       lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b))
     }
     if(lo>hi)continue
-    const collider=solid.mesh&&meshCache?meshCache.collider(target,solid):null
+    const collider=solid.mesh&&meshCache&&!solid.transient?meshCache.collider(target,solid):null
     const shape=collider?null:solidShape(solid)
     const start={x:from.x+velocity.x*lo,y:from.y+velocity.y*lo,z:from.z+velocity.z*lo}
     const delta={x:velocity.x*(hi-lo),y:velocity.y*(hi-lo),z:velocity.z*(hi-lo)}
     const hit=ball?(collider?collider.castShape(zero,ball,start,rotation,delta,0,1,true):shape.castShape(position,orientation,zero,ball,start,rotation,delta,0,1,true)):null
-    const local=ball?hit?.time_of_impact:(collider?collider.castRay(new R.Ray(start,delta),1,true):shape.castRay(new R.Ray(start,delta),position,orientation,1,true))
+    const ray=ball?null:new R.Ray(start,delta)
+    const rayHit=!ball&&classify?shape.castRayAndGetNormal(ray,position,orientation,1,true):null
+    const local=ball?hit?.time_of_impact:classify?rayHit?.timeOfImpact:(collider?collider.castRay(ray,1,true):shape.castRay(ray,position,orientation,1,true))
     if(local==null||local<0||local>1)continue
     const fraction=lo+local*(hi-lo)
     if(fraction>=first)continue
     first=fraction;body=target
+    classification=classify?{classify,position,witness:hit?.witness1,featureId:rayHit?.featureId,localTOI:local}:null
   }
-  return body===null?null:{body,fraction:first,x:from.x+velocity.x*first,y:from.y+velocity.y*first,z:from.z+velocity.z*first}
+  if(body===null)return null
+  const result={body,fraction:first,x:from.x+velocity.x*first,y:from.y+velocity.y*first,z:from.z+velocity.z*first}
+  if(classification){
+    const {classify,position,witness,featureId,localTOI}=classification
+    const center={x:result.x-position.x,y:result.y-position.y,z:result.z-position.z}
+    const surface=classify({center,witness,featureId,radius,localTOI})
+    if(!surface||!['unknown','surface'].includes(surface.status))throw new TypeError('Invalid native surface classification')
+    if(surface.status==='surface'){
+      const p=surface.point
+      if(![p?.x,p?.y,p?.z].every(Number.isFinite)||typeof surface.materialId!=='string')throw new TypeError('Invalid native surface witness')
+      result.surface=Object.freeze({...surface,point:Object.freeze({x:p.x+position.x,y:p.y+position.y,z:p.z+position.z})})
+      result.contactPoint=result.surface.point
+    }else result.surface=Object.freeze({status:'unknown'})
+  }
+  return result
 }
 
 // Match terrainGrid's diagonal exactly. For application-specific surfaces

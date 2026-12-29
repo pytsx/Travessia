@@ -1,3 +1,4 @@
+import {prepareCampaignWoodContact,campaignWoodContactPass} from './campaign-wood-contact.js'
 import {createCampaignForestVisit} from './campaign-forest-visit.js'
 import {campaignMaterialState,campaignMaterialRegion} from './campaign-material-state.js'
 import {rockVegetationContact,rockVegetationContactOverhang} from '@travessia/engine/vegetation-contact'
@@ -86,11 +87,12 @@ function actor(kind, x, z, r = 0.39) {
 }
 export class Game {
   #interactions
-  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,forestOwnership=true}={}) {
+  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,forestOwnership=true,posedWoodContact=true}={}) {
     this.dizimoPreview=dizimoPreview===true
     this.dizimoBodyEnabled=this.dizimoPreview||dizimoBodyEnabled===true
     this.forestOwnership=forestOwnership===true&&!this.dizimoBodyEnabled
     this.forestVisit=null
+    this.posedWoodContact=posedWoodContact===true
     this.physicalBrasa = physicalBrasa === true
     this.stormHazardEnabled=stormHazard===true
     this.defeatMastery=defeatMastery===true
@@ -129,7 +131,7 @@ export class Game {
     // An externally supplied legacy/test receiver is not silently replaced.
     if(this.vegetationResponse)return null
     const visit=createCampaignForestVisit(this)
-    this.forestVisit=visit;this.vegetationResponse=visit.reaction;return visit
+    this.forestVisit=visit;this.vegetationResponse=visit.reaction;if(this.posedWoodContact)prepareCampaignWoodContact(visit);return visit
   }
   async prepareMotion() {
     await prepareCharacters()
@@ -1025,6 +1027,7 @@ export class Game {
   projectiles(dt) {
     const runtime=this.projectileMotion,pass=runtime.beginPass()
     const voxel=this.voxelSelvaFar?this.voxelPreview:null,contacts=[]
+    const wood=this.shots.length&&this.posedWoodContact?campaignWoodContactPass(this,dt):null
     if(this.shots.length&&(!this.projectileContactCache||this.projectileContactObstacles!==this.obstacles)){
       this.projectileContactCache?.dispose();this.projectileContactCache=staticSolidContactCache()
       this.projectileContactObstacles=this.obstacles
@@ -1044,9 +1047,10 @@ export class Game {
         return false
       }
       const range=radius+Math.max(Math.abs(end.x-b.x),Math.abs(end.z-b.z))
+      const base=nearby(this.obstacles,b,range+(this.projectileRockMargin||0))
       const {hits:{wall,actor},hit}=runtime.sweep(frame,{
-        wall:{targets:nearby(this.obstacles,b,range+(this.projectileRockMargin||0)),query:(from,to,targets,radius)=>{
-          const solid=sweepSolidContact(from,to,targets,radius,o=>this.projectileSolid(o),this.projectileContactCache)
+        wall:{targets:wood?wood.targets(base,b,end,radius):base,query:(from,to,targets,radius)=>{
+          const solid=sweepSolidContact(from,to,targets,radius,(o,q)=>wood?.describes(o)?wood.describe(o,q):this.projectileSolid(o),this.projectileContactCache)
           const terrain=voxel?this.character.sweepTerrainContact(from,to,radius):null
           return terrain&&(!solid||terrain.fraction<solid.fraction)?terrain:solid
         }},

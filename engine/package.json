@@ -65,7 +65,8 @@
     "./vegetation-pack": "./assets/vegetation.gz",
     "./bark-morphology": "./src/bark-morphology.js",
     "./elastic-response": "./src/elastic-response.js",
-    "./vegetation-reaction": "./src/vegetation-reaction.js"
+    "./vegetation-reaction": "./src/vegetation-reaction.js",
+    "./posed-vegetation-contact": "./src/posed-vegetation-contact.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.3",
