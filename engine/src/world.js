@@ -4,6 +4,7 @@ import {finishSteps} from './preparation.js'
 import { waves } from './waves.js'
 import { riverValleySteps } from './river.js'
 import { climate } from './climate.js'
+import { spatialClimate } from './spatial-climate.js'
 
 export function validateWorld(spec) {
   const validSize = Array.isArray(spec?.size) && spec.size.length === 2 &&
@@ -60,10 +61,10 @@ export function validateWorld(spec) {
     spec.vegetation.count > 100000 || !spec.vegetation.asset)) throw new RangeError('Invalid vegetation')
 }
 
-export function worldClimate(spec) {
-  const clock = climate(spec)
-  if (spec.weather !== 'auto') clock.set(spec.weather)
-  return clock
+export function worldClimate(spec, {spatial} = {}) {
+  const clock = climate(spatial?.checkpoint?.base?{...spec,checkpoint:spatial.checkpoint.base}:spec)
+  if (spec.weather !== 'auto'&&clock.state.time===0) clock.set(spec.weather)
+  return spatial ? spatialClimate(clock,spatial) : clock
 }
 
 function onPath(x, z, { from: [a,b], to: [c,d], width }) {

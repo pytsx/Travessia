@@ -92,6 +92,7 @@ export class Game {
     this.send = dispatch
     this.audioSequence = 0
     this.time = 0
+    this.weatherEpoch=Number.isFinite(data.weatherFieldTime)&&data.weatherFieldTime>=0?data.weatherFieldTime:0
     this.load(data.chapter)
   }
   // Resolve from the current visit, including seamless chapter adoption
@@ -174,7 +175,13 @@ export class Game {
       this.mount = new Mount(this.obstacles.find((o) => o.kind === 'boat'))
       indexObstacles(this.obstacles)
     }
-    this.climate = worldClimate(this.field.spec)
+    // Campaign maps share one deterministic meteorological continuum. The
+    // normal local map uses 32×32 samples, aligned on the bridge's 260m stride.
+    this.climate = worldClimate(this.field.spec, !edit&&!s.free ? {
+      spatial:{seed:s.seeds[0]??s.seeds[i],originZ:-260*i,phaseTime:this.weatherEpoch+this.time,x:0,z:start,
+        checkpoint:!this.climate&&s.weatherFieldCheckpoint?.chapter===i&&s.weatherFieldCheckpoint?.seed===s.seeds[0]?s.weatherFieldCheckpoint.value:null},
+    } : {})
+    this.climate.fieldChapter=i
     if (edit) this.climate.set(edit.terrain.weather)
     const f = this.field
     this.environment = environment({
@@ -497,6 +504,10 @@ export class Game {
   }
   save() {
     if(this.voxelMode||this.dizimoBodyEnabled)return
+    if(this.climate.state.spatial){
+      this.data.weatherFieldTime=this.weatherEpoch+this.time
+      this.data.weatherFieldCheckpoint={chapter:this.i,seed:this.data.seeds[0],value:this.climate.checkpoint?.()}
+    }
     saveStormHazard(this)
     this.connection?.recordCheckpoint()
     this.storeProps()
@@ -1314,7 +1325,7 @@ export class Game {
     this.hitFocus.update(dt)
     this.creaturePoison?.tick(this.time)
     if(this.mode!=='play')return
-    this.climate.update(this.time - this.arrival)
+    this.climate.update(this.time - this.arrival,this.p.x,this.p.z,this.weatherEpoch+this.time)
     const burning = this.crate?.heat
     this.environment.update(dt, this.climate.state.rain)
     monitor.mark('clima e ambiente')
