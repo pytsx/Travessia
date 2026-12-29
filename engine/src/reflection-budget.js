@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { specularEnvironment } from './specular-environment.js'
 import { monitor } from './diagnostics.js'
 
 const policies = new WeakMap()
@@ -97,8 +98,10 @@ function createRegistry(scene, createPass) {
   const matrix = new T.Matrix4(), frustum = new T.Frustum(), origin = new T.Vector3()
   const rotation = new T.Quaternion(), offset = new T.Vector3(), box = new T.Box3()
   const coverage = footprint()
+  let environment
   let frame = 0, renderer
   function reset() {
+    environment?.reset()
     for (const g of groups) g.valid = false
     for (const e of entries) e.uniforms.mirrorActive.value = 0
   }
@@ -131,6 +134,11 @@ function createRegistry(scene, createPass) {
     }
   }
   function add(mesh, uniforms, plane, clip, bounds) {
+    if (policies.get(scene)?.specular) {
+      environment ??= specularEnvironment(scene)
+      Object.assign(uniforms, environment.uniforms)
+      mesh.material.defines.LOCAL_SPECULAR = 1
+    }
     const stats = {visible:false, coverage:0, distance:0, fresnel:0, age:0, period:0, state:'hidden'}
     const entry = {mesh, uniforms, plane, clip, bounds, stats, material: mesh.material}
     entries.add(entry)
@@ -292,14 +300,17 @@ function createRegistry(scene, createPass) {
       if (g.due && !g.selected) { g.wait++; deferred++ }
       else g.wait = 0
     }
+    let fallback
     for (const {uniforms:u,group:g,stats:s,weight} of entries) {
       if (!s.visible || !weight) continue
       if (g.valid) u.mirrorVP.value.copy(g.pass.matrix)
       u.mirrorActive.value = weight*g.weight
+      if (u.mirrorActive.value < 1 && (!fallback || g.priority>fallback.priority)) fallback = g
       s.age = g.age
       s.period = g.period
       s.state = !g.weight ? 'fallback' : g.selected ? 'capture' : g.due ? 'deferred' : 'reuse'
     }
+    if (fallback && policy.specular) environment?.update(frame,origin,fallback.plane)
     if (monitor.active) {
       if (captures) {
         monitor.event('triângulosReflexo', triangles)

@@ -1,3 +1,4 @@
+import { configureReflections } from './reflection-budget.js'
 import * as T from 'three'
 import { daylight } from './daylight.js'
 import { weather, rainfall } from './weather.js'
@@ -5,8 +6,9 @@ import {configureSceneAtmosphere} from './atmosphere-runtime.js'
 
 // Lighting is rebuilt with the scene. The display and its post history may
 // outlive multiple maps. Indoor or simplified skies can supply just uniforms.
-export function sceneLighting(scene, profile, { sky, quality = profile.quality, beam } = {}) {
+export function sceneLighting(scene, profile, { sky, quality = profile.quality, beam, reflections } = {}) {
   const { fog, sunlight, rim, span, range, shadowOrbitTolerance, shadowShade } = profile
+  if (reflections) configureReflections(scene, reflections)
   if(fog)configureSceneAtmosphere(scene,fog)
   const rig = daylight(scene, { sky: sky.uniforms ?? sky, quality, span, range, ...sunlight, beam, shadowOrbitTolerance, shadowShade })
   if (!rim) return { rig, rain: rainfall(scene, quality) }

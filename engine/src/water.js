@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { sectors } from './sectors.js'
+import { localSpecularGLSL } from './specular-environment.js'
 import { mirror } from './reflection.js'
 import { atmosphere } from './sky.js'
 import { waves } from './waves.js'
@@ -164,6 +165,7 @@ export function waterSurface(
     fragmentShader:
       atmosphere +
       `
+  ${localSpecularGLSL}
   uniform sampler2D ripples,mirrorMap;
   uniform mat4 mirrorVP;
   uniform float mirrorActive;
@@ -250,6 +252,9 @@ export function waterSurface(
     // Only transparent/edge texels can contain sky. Do not integrate clouds
     // a second time behind opaque reflected geometry.
     if(occlusion<1.)refl+=mix(heavens(r,world),presentationTint,presentationMist)*(1.-occlusion);
+    #ifdef LOCAL_SPECULAR
+    if(mirrorActive<1.)refl+=localSpecular(world,r,roughness)*(1.-mirrorActive)*(1.-presentationMist);
+    #endif
     vec3 bed=mix(shallow,deep,smoothstep(.01,.91,d+.19*q.x));
     float scatter=smoothstep(.12,.64,crest)*max(0.,dot(-dir,starDir));
     vec3 c=mix((bed*(.68+.39*q.y)+shallow*scatter*.27)*waterLight,refl,.135+.79*fresnel);
