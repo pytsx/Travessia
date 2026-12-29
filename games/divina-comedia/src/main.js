@@ -117,7 +117,7 @@ const look = lookInput(canvas, canPlay, (dx, dy) => {
   game.view.look(game.p, dx * settings.sensitivity, dy * settings.sensitivity)
 })
 function touchConfiguration(entry,voxel){
-  return {enabled:voxel||dizimoVisit.visit?touchAvailable({search:'?mobile=1'}):touchAvailable(),
+  return {enabled:touchAvailable(),
     voxel,playground:voxel&&entry==='playground',farSpells:voxel&&entry==='selva-natural-streamed-far'}
 }
 function mountTouch({enabled,voxel,playground,farSpells}){

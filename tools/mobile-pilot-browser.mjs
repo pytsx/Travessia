@@ -8,9 +8,9 @@ import {pathToFileURL} from 'node:url'
 import {launchNativeAudioBrowser,newNativeAudioPage} from './native-browser-audio.mjs'
 import {fresh,key} from '../games/divina-comedia/src/memoria.js'
 const out=resolve(process.env.SNAP_DIR||'dist/mobile-pilot-proof');mkdirSync(out,{recursive:true})
-const modes=process.env.MOBILE_CASES?.split(',')??['divina','titanic','desktop']
+const modes=process.env.MOBILE_CASES?.split(',')??['divina','campaign','titanic','desktop']
 for(const mode of modes){
-  const mobile=mode!=='desktop',game=mode==='titanic'?'titanic':'divina'
+  const mobile=mode!=='desktop',campaign=mode==='campaign',game=mode==='titanic'?'titanic':'divina'
   const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN,
     args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
   try{
@@ -21,7 +21,7 @@ for(const mode of modes){
     page.on('pageerror',e=>errors.push(e.message))
     page.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|Feedback loop formed/.test(m.text()))errors.push(m.text())})
     page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
-    const data={...fresh('Mobile prova',true),chapter:0,seeds:{0:234890}}
+    const data={...fresh('Mobile prova',!campaign),...(campaign?{origin:'fire'}:{}),chapter:0,seeds:{0:234890}}
     await page.addInitScript(({game,data,k,mobile})=>{
       // Chromium headless-shell pointer-lock is not a physical desktop input
       // capability; exercise established fallback without claiming lock proof.
@@ -36,12 +36,19 @@ for(const mode of modes){
       },true)
     },{game,data,k:key(data.name,data.free),mobile})
     const name=game==='divina'?'test-index.html':'test-titanic.html'
-    await page.goto(pathToFileURL(resolve('dist',name)).href+(mobile?'?mobile=1':''))
+    await page.goto(pathToFileURL(resolve('dist',name)).href) // normal entry, no opt-in
     const open=async locator=>mobile?locator.tap():locator.click()
     if(game==='divina'){
-      await open(page.getByRole('button',{name:'Modo livre',exact:true}))
-      await open(page.getByRole('button',{name:'Abrir atlas de Mobile prova',exact:true}))
-      await open(page.locator('.card').first())
+      if(campaign){
+        await open(page.getByRole('button',{name:'Campanha',exact:true}))
+        await open(page.getByRole('button',{name:'Continuar · Selva Escura',exact:true}))
+        await page.waitForFunction(()=>document.querySelector('#loading').hidden)
+        if(await page.evaluate(()=>!!lab.film))await page.locator('canvas').first().tap({force:true})
+      }else{
+        await open(page.getByRole('button',{name:'Modo livre',exact:true}))
+        await open(page.getByRole('button',{name:'Abrir atlas de Mobile prova',exact:true}))
+        await open(page.locator('.card').first())
+      }
       await page.waitForFunction(()=>lab.game?.mode==='play'&&lab.game.entered>.65&&!lab.film)
     }else{
       await page.waitForFunction(()=>!document.querySelector('#secondary').disabled)

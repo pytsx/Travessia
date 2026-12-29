@@ -4,9 +4,14 @@ const validPoint=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)
 const validId=id=>Number.isSafeInteger(id)
 function bounded(x,z){const n=Math.max(1,Math.hypot(x,z));return [x/n,z/n]}
 export function touchAvailable({search=globalThis.location?.search,pointers=globalThis.PointerEvent,
-  maxTouchPoints=globalThis.navigator?.maxTouchPoints,coarse=globalThis.matchMedia?.('(pointer: coarse)').matches}={}){
-  return new URLSearchParams(search).get('mobile')==='1'&&typeof pointers==='function'&&
-    (Number(maxTouchPoints)>0||coarse===true)
+  maxTouchPoints=globalThis.navigator?.maxTouchPoints,coarse=globalThis.matchMedia?.('(pointer: coarse)').matches,
+  noHover=globalThis.matchMedia?.('(hover: none)').matches}={}){
+  const mode=new URLSearchParams(search).get('mobile'),touch=Number(maxTouchPoints)>0||coarse===true
+  if(mode==='0'||typeof pointers!=='function'||!touch)return false
+  if(mode==='1')return true
+  // Prefer the primary touch-like pointer or no-hover touch device; avoid
+  // overlaying normal mouse/keyboard play on a touchscreen laptop by default.
+  return coarse===true||(Number(maxTouchPoints)>0&&noHover===true)
 }
 export function createTouchState({buttons=[],radius=48,rotate=()=>{}}={}){
   if(!Number.isFinite(radius)||radius<16||radius>120||typeof rotate!=='function'||!Array.isArray(buttons)||
