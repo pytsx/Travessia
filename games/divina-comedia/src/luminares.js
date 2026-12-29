@@ -140,6 +140,6 @@ export function skyline(scene, game, fog, flame) {
 }
 
 // Flame sheets face the eye and share one material and clock across all fires.
-export function braziers(scene, fires, color) {
-  return createVfxFlames(scene,fires,color,{name:'Braseiros'})
+export function braziers(scene, fires, color, sourceGain=false) {
+  return createVfxFlames(scene,fires,color,{name:'Braseiros',...(sourceGain?{sourceGain:true}:{})})
 }

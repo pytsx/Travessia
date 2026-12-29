@@ -1,6 +1,6 @@
 import { gameSpec } from '../game.js'
 import {colors,authoredRegionLighting} from './regional-lighting.js'
-import {createVfxMotes} from '@travessia/engine/vfx'
+import {createVfxMotes,ambientFlameWeatherProfile,resolveAmbientFlameWeather} from '@travessia/engine/vfx'
 import { monitor } from '@travessia/engine'
 import {
   surfaceEffects,
@@ -15,6 +15,7 @@ import { braziers, skyline } from './luminares.js'
 import {selvaTorchMaterial} from './torch-material.js'
 import {createCrateFire} from './crate-fire.js'
 import {torchSmokePresenter,torchSmokeRequested} from './torch-smoke.js'
+import {authoredTorchExposure,torchExposureActive} from './torch-weather.js'
 import { skyDome } from './ceu.js'
 import { flora } from './flora.js'
 import { landscapeSteps,continuationFor } from './paisagem.js'
@@ -164,7 +165,13 @@ export function* makeLevelSteps(scene, a, game, quality) {
     registerOpticalObject(scene,p,{id:o,object:o,batched:true})
   }
   yield
-  const flicker = braziers(scene, fires, flame)
+  // The normal campaign opts in one existing exposed Selva fixture.
+  // A test-only legacy comparison cannot affect production URLs.
+  const previousTorchWeather=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('torchWeather')==='original'
+  const exposedTorch=previousTorchWeather?null:authoredTorchExposure(game,fires)
+  if(exposedTorch){exposedTorch.weatherExposure=ambientFlameWeatherProfile({version:1,exposed:true,minGain:.8});exposedTorch.weatherGain=1}
+  let exposureEnabled=!!exposedTorch,weatherRevision,sourceWeather
+  const flicker = braziers(scene, fires, flame, !!exposedTorch)
   const smoke=torchSmokeRequested()?torchSmokePresenter(scene,fires,quality):null
   skyline(scene, game, fog, flame)
   const door = group(env, 0, ground(game.field, 0, exit.z), exit.z)
@@ -544,12 +551,20 @@ export function* makeLevelSteps(scene, a, game, quality) {
       f.intensity = 0.67 + Math.sin(t * 9 + f.x) * 0.115 + Math.sin(t * 21 + f.z) * 0.082
       f.halo.material.opacity = 0.64 + 0.28 * f.intensity
     }
+    if(exposedTorch){
+      // Existing field bucket revision is the sampling cadence, not a new
+      // clock or player/camera rain. The authored flicker stays authoritative.
+      const revision=game.materialRegion?.climate?.field?.revision
+      if(revision!==weatherRevision){weatherRevision=revision;sourceWeather=game.materialRegion?.weatherAt(exposedTorch)}
+      exposedTorch.weatherGain=exposureEnabled&&torchExposureActive(exposedTorch,fires,game,mist)?resolveAmbientFlameWeather(exposedTorch.weatherExposure,sourceWeather,exposedTorch.intensity):1
+      flicker.setSourceGain(exposedTorch,exposedTorch.weatherGain)
+    }
     const sorted = fires.sort((a, b) => a.dist - b.dist)
     smoke?.update(dt,camera,game.materialRegion?(p=>game.materialRegion.weatherAt(p)):climate.wind,motion&&!game.connection?.active&&mist<.01)
     lights.forEach((l, j) => {
       const f = sorted[j]
       l.position.set(f.x, f.y, f.z)
-      l.intensity = 11 + f.intensity * 5
+      l.intensity = f===exposedTorch ? (11 + f.intensity * 5)*exposedTorch.weatherGain : 11 + f.intensity * 5
     })
     const changed = volumes.update()
     monitor.mark('cenário')
@@ -578,6 +593,10 @@ export function* makeLevelSteps(scene, a, game, quality) {
   }
   animate.daylight = sunRig
   if(smoke)animate.torchSmoke=smoke
+  if(typeof __TEST__!=='undefined'&&__TEST__&&exposedTorch)animate.ambientFlameWeather={
+    usePilot(value){exposureEnabled=!!value},
+    get receipt(){return {source: [exposedTorch.x,exposedTorch.combustionY,exposedTorch.z],instanceSlot:flicker.instanceSlot(exposedTorch),gain:exposedTorch.weatherGain,flicker:exposedTorch.intensity,weather:sourceWeather,revision:weatherRevision,smoke:smoke?.exposure??[]}},
+  }
   if(typeof __TEST__!=='undefined'&&__TEST__&&oldFire)animate.crateFireComparison={useLegacy(value){showOld=!!value},crate,boxFire,oldFire,organicFire}
   return animate
 }
