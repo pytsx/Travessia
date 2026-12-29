@@ -2,9 +2,9 @@ import * as T from 'three'
 
 // Geometry/placement are supplied by the application. Nothing here chooses a
 // species, bioma, density, texture, or modifies collision/gameplay.
-export function vegetationGeometry([data,indices],{bendHeight,bendBase=0}={}){
+export function vegetationVertexArrays([data,indices],{bendHeight,bendBase=0}={}){
   if(!Number.isFinite(bendHeight)||bendHeight<=0||!Number.isFinite(bendBase)||!data?.length||data.length%5||!indices?.length||indices.length%3)throw new TypeError('Invalid vegetation geometry profile')
-  const geometry=new T.BufferGeometry(),vertices=[],uv=[],weights=[]
+  const vertices=[],uv=[],weights=[]
   for(let k=0;k<data.length;k+=5){
     const x=data[k],y=data[k+1],z=data[k+2],u=data[k+3],v=data[k+4]
     if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z)||!Number.isFinite(u)||!Number.isFinite(v))throw new TypeError('Invalid vegetation vertex')
@@ -12,9 +12,13 @@ export function vegetationGeometry([data,indices],{bendHeight,bendBase=0}={}){
     const a=Math.max(0,(y-bendBase)/bendHeight);weights.push(a*a)
   }
   for(const i of indices)if(!Number.isInteger(i)||i<0||i>=weights.length)throw new TypeError('Invalid vegetation index')
-  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  return {positions:Float32Array.from(vertices),uv:Float32Array.from(uv),bend:Float32Array.from(weights),indices}
+}
+export function vegetationGeometry(source,options){
+  const {positions,uv,bend,indices}=vegetationVertexArrays(source,options),geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  geometry.setAttribute('bend',new T.Float32BufferAttribute(weights,1))
+  geometry.setAttribute('bend',new T.Float32BufferAttribute(bend,1))
   geometry.setIndex(indices);geometry.computeVertexNormals()
   return geometry
 }
@@ -203,3 +207,5 @@ export function attachVegetationWind(mesh,profile,clock,{maximumWeight=1,shadow=
     for(const material of materials)material.dispose()
   }})
 }
+
+export {vegetationPoseSnapshot,evaluateVegetationPose} from './vegetation-pose.js'

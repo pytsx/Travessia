@@ -1,3 +1,4 @@
+import {sweepSolidContact} from '@travessia/engine/character-controller'
 import { createHudBindings } from '@travessia/engine/hud-bindings'
 import {voxelPersistenceLabel,requestVoxelTerrainDownload} from './voxel-persistence-ui.js'
 import { createSessionMenu } from '@travessia/engine/session-menu'
@@ -1052,7 +1053,7 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null) {
     game?.disposeMotion()
     game = null
     monitor.reset('divina-comedia')
-    game = new Game(data, dispatch, { physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1',dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
+    game = new Game(data, dispatch, { physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1',dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
     if(dizimoPreviewMode)prepareDizimoPreview(game)
     if(voxelMode){prepareVoxelGame(game,voxelEntry);if(game.voxelSelvaFar)game.voxelFarWorkerFactory=createBrowserVoxelFarFactory(voxelFarWorkerSource)}
     game.save()
@@ -1710,6 +1711,7 @@ if (__TEST__)
     dispatch,
     endFilm,
     hudBindingProbe:()=>hud(0,performance.now()),
+    legacyWoodSweep:(from,to,obstacle,radius)=>sweepSolidContact(from,to,[obstacle],radius,o=>game.motionSolid(o)),
   }
 if (new URLSearchParams(location.search).get('profile') === '1')
   window.travessiaStats = () => view?.display.profile?.snapshot()
