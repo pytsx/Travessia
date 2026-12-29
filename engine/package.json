@@ -27,6 +27,8 @@
     "./voxel-heightfield-source": "./src/voxel-heightfield-source.js",
     "./physical-materials": "./src/physical-materials.js",
     "./physical-stimuli": "./src/physical-stimuli.js",
+    "./regional-material-state": "./src/regional-material-state.js",
+    "./thermal-material-state": "./src/thermal-material-state.js",
     "./material-catalogue": "./src/material-catalogue.js",
     "./three": "./src/three.js",
     "./credits": "./credits.mjs",

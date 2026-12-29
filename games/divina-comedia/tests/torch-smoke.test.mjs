@@ -35,3 +35,20 @@ test('optional torch smoke uses real visible anchor, continuous bounded shared p
  p.update(1/60,cam,1,true);assert.equal(p.stats.sources,0)
  p.dispose();assert(!scene.children.includes(root))
 })
+test('actual smoke particle centers follow opposite local wind directions, same renderer and fixed vertical buoyancy',()=>{
+ function sample(sign){
+  const scene=new T.Scene(),cam=new T.PerspectiveCamera(65,16/9,.05,300),halo=new T.Group()
+  halo.position.set(0,1,-5);scene.add(halo)
+  const p=torchSmokePresenter(scene,[{halo,x:0,y:.86,z:-5,combustionY:.6}],1)
+  try{
+   for(let frame=0;frame<180;frame++)p.update(1/60,cam,()=>({windX:sign*2.54,windZ:0}))
+   const mesh=p.root.children.find(m=>m.name==='VFX · Organic smoke'),attr=mesh.geometry.attributes.centerRadius
+   let sum=0,count=0
+   for(let i=0;i<mesh.geometry.instanceCount;i++)if(attr.getY(i)>1.35){sum+=attr.getX(i);count++}
+   assert.ok(count>5);assert.equal(p.stats.drawCalls,1);return sum/count
+  }finally{p.dispose()}
+ }
+ const left=sample(-1),right=sample(1)
+ assert.ok(left<-.05&&right>.05,JSON.stringify({left,right}))
+ console.log('Actual mean upper smoke x, opposite local winds', {left,right})
+})

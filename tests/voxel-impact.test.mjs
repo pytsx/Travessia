@@ -106,3 +106,19 @@ test('single-material physical transport cannot turn existing sand into credited
     assert.ok(retry.ledger.removedKg<=detached.ledger.depositedKg+1e-8)
   }finally{f.dispose()}
 })
+test('trusted physical terrain moisture changes actual native resistance under same packet; absent port unchanged',()=>{
+ let calls=0
+ const dry=fixture(null,recipe,()=>{calls++;return 0}),wet=fixture(null,recipe,()=>1),legacy=fixture()
+ try{
+   const p=packet('wetness')
+   const a=dry.hit(p),b=wet.hit(p),c=legacy.hit(p)
+   assert.equal(a.status,'committed');assert.equal(b.status,'committed');assert.equal(c.status,'committed')
+   assert.equal(a.ledger.material,b.ledger.material)
+   assert.equal(a.ledger.moisture,0);assert.equal(b.ledger.moisture,1);assert.equal(c.ledger.moisture,undefined)
+   assert.ok(a.ledger.onsetJ<b.ledger.onsetJ)
+   assert.equal(calls,1)
+   close(a.ledger.inputJ,a.ledger.workJ+a.ledger.remainingJ+a.ledger.onsetJ)
+   close(b.ledger.inputJ,b.ledger.workJ+b.ledger.remainingJ+b.ledger.onsetJ)
+   console.log('Actual native same-material wetness onset',a.ledger.material,a.ledger.onsetJ,b.ledger.onsetJ)
+ }finally{dry.dispose();wet.dispose();legacy.dispose()}
+})

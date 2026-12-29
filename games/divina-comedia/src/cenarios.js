@@ -544,7 +544,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
       f.halo.material.opacity = 0.64 + 0.28 * f.intensity
     }
     const sorted = fires.sort((a, b) => a.dist - b.dist)
-    smoke?.update(dt,camera,climate.wind,motion&&!game.connection?.active&&mist<.01)
+    smoke?.update(dt,camera,game.materialRegion?(p=>game.materialRegion.weatherAt(p)):climate.wind,motion&&!game.connection?.active&&mist<.01)
     lights.forEach((l, j) => {
       const f = sorted[j]
       l.position.set(f.x, f.y, f.z)

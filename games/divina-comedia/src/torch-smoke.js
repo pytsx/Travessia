@@ -4,7 +4,7 @@ import {compileVfx,createVfx} from '@travessia/engine/vfx'
 import {Group,Vector3} from '@travessia/engine/three'
 // Explicit OFF is test-only, for same-world comparison. Ordinary builds always use smoke.
 export const torchSmokeRequested=(search,test=typeof __TEST__!=='undefined'&&__TEST__)=>!test||new URLSearchParams(search??globalThis.location?.search).get('torchSmoke')!=='0'
-export const torchSmokeRecipe=compileVfx({
+const smokeRecipe={
  version:2,id:'torch-billowing-smoke',seed:35021,components:[{
    id:'billows',type:'billow',socket:'fuel',normal:'lift',
    // The visible fuel edge is 0.20 m around the authored grate.
@@ -14,7 +14,11 @@ export const torchSmokeRecipe=compileVfx({
    opacityCurve:[.48,.65,.82,.70,.30,0],spread:.30,speed:1.18,
    wind:[.13,.08,.035],turbulence:.105,
  }]
-})
+}
+export const torchSmokeRecipe=compileVfx(smokeRecipe)
+// Spatial wind sets the birth lift direction; no conflicting fixed horizontal
+// acceleration can bend it against that direction. Vertical buoyancy persists.
+export const spatialTorchSmokeRecipe=compileVfx({...smokeRecipe,id:'torch-billowing-smoke-regional',components:smokeRecipe.components.map(c=>({...c,wind:[0,.08,0]}))})
 const duration=30
 const slot=()=>({source:null,position:new Vector3(),lift:new Vector3(0,1,0),id:0,previous:0,serial:0})
 export function torchSmokePresenter(scene,fires,quality){
@@ -25,7 +29,7 @@ export function torchSmokePresenter(scene,fires,quality){
  // out of that capture, and compose smoke before existing additive fire.
  root.userData.excludeReflection=true;root.renderOrder=-1;scene.add(root)
  const world=createVfx(root,{particles:capacity*30,segments:capacity*30,effects:capacity*2,spheres:1,instances:1,near:12,far:28,coverage:.95})
- world.prepare([torchSmokeRecipe])
+ world.prepare([torchSmokeRecipe,spatialTorchSmokeRecipe])
  const slots=Array.from({length:capacity},slot),p=new Vector3(),eye=new Vector3()
  let active=false,closed=false
  function release(s){if(s.id)world.stop(s.id);if(s.previous)world.stop(s.previous);s.source=null;s.id=s.previous=0;s.serial=0}
@@ -39,12 +43,17 @@ export function torchSmokePresenter(scene,fires,quality){
    s.position.set(s.source.x,s.source.combustionY,s.source.z)
    // Weather exposes a magnitude, not a world direction. The authored
    // x/z drift is stable; its initial lean responds to actual wind.
+   const local=typeof wind==='function'?wind(s.source):null
+   s.spatial=!!(local&&Number.isFinite(local.windX)&&Number.isFinite(local.windZ))
+   if(s.spatial){
+     s.lift.set(.12*local.windX,1,.12*local.windZ).normalize();return
+   }
    const w=Number.isFinite(wind)?Math.max(.25,Math.min(3,wind)):1
    s.lift.set(.10*w,1,.045*w).normalize()
  }
  function emit(s){
    const f=s.source,seed=(Math.imul(Math.round(f.x*1000),73856093)^Math.imul(Math.round(f.z*1000),19349663)^Math.imul(++s.serial,83492791))>>>0
-   return world.play(torchSmokeRecipe,{sockets:{fuel:s.position,lift:s.lift},seed})
+   return world.play(s.spatial?spatialTorchSmokeRecipe:torchSmokeRecipe,{sockets:{fuel:s.position,lift:s.lift},seed})
  }
  function reset(){world.reset();for(const s of slots){s.source=null;s.id=s.previous=0;s.serial=0}active=false}
  function update(dt,camera,wind,enabled=true){

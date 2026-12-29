@@ -22,6 +22,11 @@ export const gifts = {
     desc: 'Dispare uma chama. Contra gelo, causa ruptura.',
     // Authored gameplay tuning, in SI units. Independent of visual size,
     // combat damage, mastery and the material encountered.
+    // Independent authored heat budget, never inferred from collision energy.
+    thermalStimulus:{
+      tap:{mode:'thermal',heatJ:600,radiusM:.20,durationTicks:0},
+      hold:{mode:'thermal',heatJ:2400,radiusM:.35,durationTicks:0},
+    },
     physicalStimulus:{
       tap:{mode:'impact',energyJ:500,radiusM:.20,durationTicks:0},
       hold:{mode:'impact',energyJ:6000,radiusM:.35,durationTicks:0},
