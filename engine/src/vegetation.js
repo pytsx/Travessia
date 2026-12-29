@@ -164,8 +164,11 @@ export function vegetationPolicy({near,mid,range,smallRadius=.65,smallRange=30,c
     },
     lod(o,camera,frustum,lodCount){
       const d=(o.x-camera.x)**2+(o.z-camera.z)**2
-      if(o.bounds.radius<smallRadius&&d>small2||d>range2||!frustum.intersectsSphere(o.bounds))return -1
-      return Math.min(lodCount-1,o.bounds.radius<smallRadius?1:d<near2?0:d<middle*middle?1:2)
+      // Culling padding for a bounded animated pose must not change authored
+      // mesh-size LOD or small-object draw range.
+      const size=o.restRadius??o.bounds.radius
+      if(size<smallRadius&&d>small2||d>range2||!frustum.intersectsSphere(o.bounds))return -1
+      return Math.min(lodCount-1,size<smallRadius?1:d<near2?0:d<middle*middle?1:2)
     },
   })
 }

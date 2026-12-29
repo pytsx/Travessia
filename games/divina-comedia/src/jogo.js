@@ -137,6 +137,7 @@ export class Game {
     this.#interactions?.dispose()
     this.#interactions = undefined
     this.disposeMotion()
+    this.vegetationResponse=null
     this.connection=null
     this.connectionMouth=null
     this.pendingStrike=null
@@ -1038,6 +1039,7 @@ export class Game {
           if(reason==='terrain'&&b.from===this.p&&b.physicalStimulus)contacts.push(terminal)
           else voxel.recordMiss(reason)
         }
+        if(!voxel&&reason==='wall'&&b.from===this.p)this.vegetationResponse?.impact(terminal)
         this.sparks(terminal.projectile,b.kind,7,undefined,undefined,Object.freeze({kind:'terminal',terminal}))
         return false
       }
@@ -1358,6 +1360,9 @@ export class Game {
   tick(dt, input = {}) {
     if (this.mode !== 'play') return
     if(this.voxelStreamed&&(!this.voxelPreview?.beforeTick?.(dt)))return
+    const vegetation=dt===1/60&&!this.voxelMode&&!this.vegetationResponse?.state.disposed?this.vegetationResponse:null
+    vegetation?.frame()
+    try {
     this.time += dt
     this.hitFocus.update(dt)
     this.creaturePoison?.tick(this.time)
@@ -1459,11 +1464,13 @@ export class Game {
     const nativeDx=mx+fromX-startX+advance.dx,nativeDz=mz+fromZ-startZ+advance.dz
     if(this.voxelStreamed&&!this.voxelPreview?.permitsMovement?.(dt,nativeDx,nativeDz))return
     this.character.step(p, dt, { dx:nativeDx, dz:nativeDz,
-      onSupport:this.cameraSlopeEnabled?normal=>{this.cameraSupport=normal}:undefined })
+      onSupport:this.cameraSlopeEnabled?normal=>{this.cameraSupport=normal}:undefined,
+      onContact:this.connection?undefined:vegetation?.wall })
     if(this.riverLoop)resolveGameRiverLoop(this,{x:startX,z:startZ},mx+fromX-startX+advance.dx)
     p.cycle += Math.min(p.moving, 7) * dt * 2.36
     const contact = this.footfall(p, dt, sprint, (x, z) =>
       (this.voxelMode?p.y+(p.support||0):ground(this.field, x, z)) + this.field.submerged({ x, z }, this.time, this.climate.state.swell))
+    if(!this.connection)vegetation?.begin(p,ground(this.field,p.x,p.z)+p.y+(p.support||0),contact)
     if (contact) {
       const material = this.environment.react(contact)
       this.footMaterial=material
@@ -1482,5 +1489,6 @@ export class Game {
     this.projectiles(dt)
     updateStormHazard(this,dt)
     monitor.mark('projéteis')
+    } finally { vegetation?.finish() }
   }
 }

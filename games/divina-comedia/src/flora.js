@@ -13,6 +13,8 @@ import pack from '@travessia/engine/vegetation-pack'
 import {generateProceduralTree,proceduralTreeVariants,canopyLod,canopyMask} from '@travessia/engine/procedural-trees'
 import {decodeVegetationPack,vegetationPartGeometry,vegetationPartMaterial,vegetationParts,attachCanopyMaterial} from '@travessia/engine/vegetation-catalogue'
 import { random } from './mundo.js'
+import {campaignVegetationResponse,grassReactionId,reactionMatrix,vegetationTreeObstacles,reactionLocalHeight,bindReactionDescriptor} from './vegetation-response.js'
+import {vegetationProfiles} from '@travessia/engine/vegetation-reaction'
 import {campaignBarkMaterial} from './tree-bark-material.js'
 import {campaignTreeVariant,campaignTreeMode,campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy,campaignWoodStyle} from './campaign-tree-visual.js'
 
@@ -42,7 +44,11 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const streams = new Map()
   const sets = { wood: [], leaf: [], stone: [], grass: [], bush: [] },
     descriptor=vegetationDescriptor()
-  const patches = new Map(), treeSets=new Map()
+  const patches = new Map(), treeSets=new Map(), reactiveTrees=[]
+  const reactive=!placement&&!resident&&[0,4,5].includes(i),nativeTree=reactive?vegetationTreeObstacles(game.obstacles):null
+  const grassHeight=reactive?reactionLocalHeight(assets.grass.lods):0,bushHeight=reactive?reactionLocalHeight(assets.bush.lods):0,
+    legacyHeight=reactive?reactionLocalHeight(variant?.wood??assets.wood.lods,variant?.leaf??assets.leaf.lods):0
+  const modelHeights=new Map()
   function plant(kind, x, y, z, sx, sy, sz, angle, r) {
     if(placement){
       const at=placement(kind,x,y,z)
@@ -56,9 +62,11 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       return
     }
     const item=descriptor(x, y, z, sx, sy, sz, angle, r)
+    if(reactive&&kind==='bush')bindReactionDescriptor(item,'b:'+sets.bush.length,'bush',bushHeight)
     sets[kind].push(item);return item
   }
-  for (const { x, y, z, r, h, kind, spin } of game.scenery) {
+  for (const [sceneryIndex,source] of game.scenery.entries()) {
+    const { x, y, z, r, h, kind, spin }=source
     if (kind === 'rock'){
       const pose=rockVegetationPose({x,y,z,r,h,spin})
       plant('stone',pose.x,pose.y,pose.z,pose.sx,pose.sy,pose.sz,pose.yaw,Math.max(r,h)*1.6)
@@ -69,6 +77,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
         if(!treeSets.has(id))treeSets.set(id,{model,wood:[],leaf:[]})
         const batch=treeSets.get(id),[sx,sy,sz]=campaignTreeScale(model,{r,h})
         const wood=campaignTreeBounds(model,descriptor(x,y,z,sx,sy,sz,spin,h*.86))
+        if(reactive){if(!modelHeights.has(id))modelHeights.set(id,reactionLocalHeight(model.wood,model.leaf,model.sectors));bindReactionDescriptor(wood,'t:'+sceneryIndex,'tree',modelHeights.get(id));const obstacle=nativeTree(source);if(obstacle)reactiveTrees.push({source:obstacle,descriptor:wood})}
         batch.wood.push(wood)
         // Preserve the original RNG consumption, including bare trees and
         // every later shrub/grass placement in the native campaign.
@@ -76,6 +85,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       }else{
         const w = ((0.54 + r * 0.56) * h) / 4.5
         const wood=plant('wood', x, y - 0.28, z, w, h / 4.5, w, spin, h * 0.86)
+        if(reactive&&wood){bindReactionDescriptor(wood,'t:'+sceneryIndex,'tree',legacyHeight);const obstacle=nativeTree(source);if(obstacle)reactiveTrees.push({source:obstacle,descriptor:wood})}
         if (i === 5 || rand() < 0.76) {if(wood)sets.leaf.push(wood)}
       }
     }
@@ -123,6 +133,8 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   // grass. A rejected cell can skip every distance, LOD and light test.
   const radius=high?4:3
   for(const [key,items] of patches)patches.set(key,new Float32Array(items))
+  const reaction=reactive?campaignVegetationResponse(patches,sets.bush,reactiveTrees,'dante-veg-'+i+'-'+game.seed):null
+  if(reaction){game.vegetationResponse=reaction;ownSceneLease(scene,[reaction.state],()=>{if(game.vegetationResponse===reaction)game.vegetationResponse=null;reaction.state.dispose()})}
   const capacity=packedVegetationCapacity(patches,radius,7)
   const cover = patches.size
     ? worldStream({
@@ -137,7 +149,9 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
           if (data)
             for (let k = lod * (seed & 1) * 7; k < data.length; k += 7 * (1 + lod)) {
               const [u, y, v, s, h, a, r] = data.subarray(k, k + 7)
-              items.push(descriptor(u, y, v, s, h, s, a, r))
+              const o=descriptor(u, y, v, s, h, s, a, r)
+              if(reaction)bindReactionDescriptor(o,grassReactionId(key,k/7),'grass',grassHeight)
+              items.push(o)
             }
           return { x: x * 8 + 4, z: z * 8 + 4, items, box: vegetationCellBounds(items) }
         },
@@ -145,7 +159,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     : null
   // Repacking on every capture is experimental for large foliage batches.
   const mirrorCull = new URLSearchParams(globalThis.location?.search).get('mirrorCull') === '1'
-  const bendPlant = brushTransform()
+  const bendPlant = brushTransform(),reactionSample=new Float64Array(3),bendMatrix=new T.Matrix4()
   const batches = [],materials=new Map()
   const parts=Object.entries(sets).map(([kind,objects])=>({kind,objects,lods:variant?.[kind]}))
   for(const [id,{model,wood,leaf}] of treeSets)for(const [kind,objects] of [['wood',wood],['leaf',leaf]])parts.push({kind,objects,lods:model[kind],id,barkProfile:kind==='wood'?model.wood[0][2]?.bark?.morphology:null,sectors:kind==='leaf'?model.sectors:null})
@@ -251,7 +265,8 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     const groups = !rock && !sectors
       ? meshes.map((mesh) => {
           const peak=inspectVegetationBend(mesh.geometry)
-          const padding=vegetationWindPadding(peak,winds[kind])
+          const profile=grass?'grass':kind==='bush'?'bush':'tree'
+          const padding=vegetationWindPadding(peak,winds[kind])+(reaction?vegetationProfiles[profile].maxDeflectionM:0)
           const pair=splitInstances(mesh,volumes,padding)
           if(id){pair.outside.name=mesh.name+' outside local lights';pair.outside.userData.campaignTree=mesh.userData.campaignTree}
           if (mirrorCull && !grass)
@@ -284,7 +299,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const frustum = new T.Frustum(),
     vp = new T.Matrix4(),
     last = new T.Matrix4()
-  let lastFog, lastRevision,lastResidentRevision
+  let lastFog, lastRevision,lastResidentRevision,lastReactionRevision
   return (camera, changed) => {
     const climate=game.climate
     windClock.update(climate.state.windTravel,climate.state.windScale??climate.state.wind)
@@ -295,8 +310,9 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     // light, switch to the distant mesh. Bucket changes to avoid reuploads.
     const fogRange = vegetationFogRange(sceneAtmosphereDensity(scene))
     cover?.update(camera.position)
-    if (!changed && lastRevision === cover?.revision && lastResidentRevision===resident?.revision && vp.equals(last) && lastFog === fogRange)
+    if (!changed && lastReactionRevision===reaction?.state.revision && lastRevision === cover?.revision && lastResidentRevision===resident?.revision && vp.equals(last) && lastFog === fogRange)
       return
+    lastReactionRevision=reaction?.state.revision
     lastRevision = cover?.revision
     lastResidentRevision=resident?.revision
     lastFog = fogRange
@@ -313,16 +329,17 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
           if(!o)continue
           let lod=policy.lod(o,camera.position,frustum,meshes.length)
           if(lod<0)continue
+          const posed=reaction?reactionMatrix(o,reaction.state,reactionSample,bendMatrix):o.m
           if(detail){
             const d2=(o.x-camera.position.x)**2+(o.z-camera.position.z)**2
             lod=o.leafLod=canopyLod(lod,o.leafLod,d2,near,leafRanges.y)
             if(lod===0&&d2<(leafRanges.z*(o.leafMask?1:.96))**2){
               const mask=o.leafMask=canopyMask(o.m,camera.position,o.leafMask)
-              for(let s=0;s<4;s++)if((mask&(1<<s))&&detail[s])streams.get(detail[s]).push(o.m)
+              for(let s=0;s<4;s++)if((mask&(1<<s))&&detail[s])streams.get(detail[s]).push(o.m,posed)
             }else o.leafMask=0
           }
           const m = groups ? groups[lod].select(o.m) : meshes[lod]
-          streams.get(m).push(o.m, flexible ? bendPlant(o.m, game.p) : o.m)
+          streams.get(m).push(o.m, reaction?posed:flexible ? bendPlant(o.m, game.p) : o.m)
         }
       }
       for (const m of all) {
