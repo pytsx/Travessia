@@ -13,20 +13,42 @@ export function setPostprocessingPreference(settings, enabled, display) {
   return applyBooleanPreference(settings,'postprocessing',enabled,display?.setPostprocessing.bind(display))
 }
 
-// The authored campaign now defaults to fixed far focus. Previous versions
-// did not express this mode; migrate to the new authored default once.
-// Every subsequent explicit off/dynamic preference survives reload.
-export const opticalFocusVersion=3
+// The campaign supports authored fixed distance or off. Older dynamic
+// preferences migrate to fixed without discarding an explicit off choice.
+export const opticalFocusVersion=4
+export const focusDistanceRange=Object.freeze({min:8,max:40,step:1})
+export const focusIntensities=Object.freeze([
+  Object.freeze({label:'Fraco',farStrength:1.2,maxBlur:2.5}),
+  Object.freeze({label:'Médio',farStrength:1.65,maxBlur:2.5}),
+  Object.freeze({label:'Forte',farStrength:2,maxBlur:5}),
+])
+const preferenceInteger=(saved,key,min,max,fallback)=>{
+  const n=saved?.[key]
+  return Number.isInteger(n)&&n>=min&&n<=max?n:fallback
+}
+export function focusConfiguration(saved){
+  return {
+    focusDistance:preferenceInteger(saved,'focusDistance',focusDistanceRange.min,focusDistanceRange.max,18),
+    focusIntensity:preferenceInteger(saved,'focusIntensity',0,focusIntensities.length-1,1),
+  }
+}
+// Reuse the existing optics controller and authored motion/shutter. These
+// are only player-selected campaign values, not a second blur algorithm.
+export function campaignOpticalProfile(visuals,settings){
+  const {focusDistance,focusIntensity}=focusConfiguration(settings)
+  const {farStrength,maxBlur}=focusIntensities[focusIntensity]
+  return {...visuals.opticalProfile,farFocus:focusDistance,farStrength,maxBlur}
+}
 export function opticalPreferences(saved,visuals){
   const enabled=visuals.opticalProfile?.enabled===true
   const fixed=enabled&&Number.isFinite(visuals.opticalProfile?.farFocus)
-  const current=saved?.opticalFocusVersion===opticalFocusVersion
-  return {depthOfField:current?booleanPreference(saved,'depthOfField',fixed):fixed,
-    focusMode:current&&['fixed','dynamic'].includes(saved.focusMode)?saved.focusMode:(fixed?'fixed':'dynamic'),
+  return {depthOfField:booleanPreference(saved,'depthOfField',fixed),
+    focusMode:'fixed',
+    ...focusConfiguration(saved),
     motionBlur:booleanPreference(saved,'motionBlur',enabled)}
 }
-// Apply AFTER general saved preference validation, so a legacy true cannot
-// overwrite the migration rule. New checkbox changes persist this version.
+// Apply after general preference validation; retain the user's independent
+// choice of motion blur and explicit depth-of-field off.
 export function applyOpticalPreferences(settings,saved,visuals){
   return Object.assign(settings,opticalPreferences(saved,visuals),{opticalFocusVersion})
 }

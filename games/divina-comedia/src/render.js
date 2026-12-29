@@ -1,3 +1,4 @@
+import {campaignOpticalProfile} from './settings.js'
 import { monitor, sweepCamera, createCameraChargeTension } from '@travessia/engine'
 import {chargeCameraProfiles,chargeCameraState} from './charge-camera.js'
 import {surfaceCameraProfiles,terrainSlopeCameraProfile,terrainStabilityProfile,terrainStabilityRequested} from './surface-camera.js'
@@ -34,7 +35,7 @@ export class View {
   constructor(canvas, tex, settings) {
     this.tex = tex
     this.settings = settings
-    this.display = Display.forGame(canvas, gameSpec, settings)
+    this.display = Display.forGame(canvas, gameSpec, {...settings,opticalProfile:campaignOpticalProfile(gameSpec.visuals,settings)})
     this.gl = this.display.gl
     this.cam = this.display.cam
     this.follow = followCamera(this.cam, gameSpec.camera)
@@ -349,7 +350,8 @@ export class View {
     this.animateLevel(t, dt, this.cam, this.settings.motion)
     monitor.mark('cenário')
     const hands = this.cast.hero.run.viewmodel
-    if(this.settings.depthOfField&&this.settings.focusMode==='dynamic'&&this.display.postprocessing&&!film)this.display.setOpticalTargets(opticalTargets(g,this.cast,this.scene,this.cam,g.interact()?.o),(a,b,target)=>g.character?.clearSegment(a,b,target.object)??true)
+    // Generic dynamic optics remain exercisable only in test builds; the normal campaign exposes fixed/off.
+    if(typeof __TEST__!=='undefined'&&__TEST__&&this.settings.depthOfField&&this.settings.focusMode==='dynamic'&&this.display.postprocessing&&!film)this.display.setOpticalTargets(opticalTargets(g,this.cast,this.scene,this.cam,g.interact()?.o),(a,b,target)=>g.character?.clearSegment(a,b,target.object)??true)
     const mouthMist=!film&&!g.connection?(riverLoop?.mist(g.p)??0):0
     if(mouthMist>0)withAtmosphereVisibility(this.scene,riverLoopFog,mouthMist,()=>this.display.present(this.scene,hands?.active?hands.scene:undefined,hands?.camera),{keepFogColor:true,heightOrigin:g.eye(g.p)-1.5,time:g.time})
     else this.display.present(this.scene,hands?.active?hands.scene:undefined,hands?.camera)
