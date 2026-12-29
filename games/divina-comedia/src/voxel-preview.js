@@ -8,6 +8,7 @@ import {prototypePhysicalMaterials} from '@travessia/engine/physical-materials'
 import {createVoxelEditAdmission} from '@travessia/engine/voxel-edit-admission'
 import {gameSpec} from '../game.js'
 import {skyDome} from './ceu.js'
+import {selvaVoxelVisualAnchors} from './selva-voxel-visual-anchors.js'
 import {createSelvaResidency} from './selva-voxel-residency.js'
 import {streamedPreviewRecipe,createStreamedPreviewGuard} from './voxel-streamed-preview.js'
 import {bakeSelvaVoxelProof} from './selva-voxel-source.js'
@@ -95,7 +96,7 @@ export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
   const materialNames={'river-sand':'Areia','dry-loam':'Terra','fractured-scree':'Pedra'}
 
   const proof=game.selvaVoxelSource,recipe=proof?proof.recipe:game.voxelStreamed?streamedPreviewRecipe:previewRecipe
-  let props=[],selvaArt=null
+  let props=[],selvaArt=null,visual=null
   const options={recipe,scene,physics:game.character,...(game.voxelSelvaFar?{farVisual:true,farWorkerFactory:game.voxelFarWorkerFactory??null}:{}),...(game.voxelSelvaBlend?{materialTransition:true}:{}),
     quality:Math.min(quality,1),admitEdit:proof?selvaVoxelEditAdmission({proof,game,props:()=>game.voxelSelvaNaturalStreamed?proof.objects:props}):createVoxelEditAdmission({actors:()=>[{x:game.p.x,y:game.p.y+(game.p.support||0),z:game.p.z,r:game.p.r,height:gameSpec.character.height}],rigidWorld:null})}
   if(game.voxelSnapshot)try{createVoxelField(recipe,game.voxelSnapshot)}
@@ -104,23 +105,25 @@ export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
   if(proof){
     try{
       if(!game.voxelSelvaNaturalStreamed)props=anchorSelvaVoxelProps(proof,game.character)
+      if(game.voxelSelvaFar&&voxel.stats.farVisual.workerStatus==='ready')visual=selvaVoxelVisualAnchors(proof,voxel,voxel.snapshot())
       // Production View supplies the existing renderer's authored art; CPU
       // native host tests may omit this presentation-only port.
-      if(mountSelvaArt)selvaArt=mountSelvaArt({scene,art,game,quality,proof,props,sunRig:rig,streamed:game.voxelSelvaNaturalStreamed})
+      if(mountSelvaArt)selvaArt=mountSelvaArt({scene,art,game,quality,proof,props,sunRig:rig,streamed:game.voxelSelvaNaturalStreamed,visualAnchors:visual?()=>voxel.stats.farVisual.workerStatus==='ready'?visual.anchors:null:null})
       if(!game.voxelSelvaNaturalStreamed)attachSelvaVoxelSolids(game,props)
     }catch(error){voxel.dispose();throw error}
   }
-  const guard=game.voxelSelvaNaturalStreamed?createSelvaResidency({voxel,proof,game,onProps:next=>{props=next;selvaArt?.sync?.(next);rig.invalidate()}}):game.voxelStreamed?createStreamedPreviewGuard(voxel):null
+  const guard=game.voxelSelvaNaturalStreamed?createSelvaResidency({voxel,proof,game,onProps:next=>{if(visual)for(const o of next)if(Math.abs(visual.anchors.find(a=>a.id===o.id).y-o.y)>.004)throw Error('Visual prop support diverged from native terrain');props=next;selvaArt?.sync?.(next);rig.invalidate()}}):game.voxelStreamed?createStreamedPreviewGuard(voxel):null
   function toolRay(){const p=game.p,{yaw,pitch}=game.effectiveAim(),from={x:p.x,y:game.eye(p),z:p.z},dir={x:Math.sin(yaw)*Math.cos(pitch),y:Math.sin(pitch),z:-Math.cos(yaw)*Math.cos(pitch)},reach=8;return {from,dir,reach,to:{x:from.x+dir.x*reach,y:from.y+dir.y*reach,z:from.z+dir.z*reach}}}
   function fail(message='A edição foi interrompida. Reabra a prévia para recuperar o terreno salvo.'){
     game.mode='voxel-error'
-    if(game.voxelSelvaNaturalStreamed)try{selvaArt?.sync?.([])}catch{}
+    if(game.voxelSelvaNaturalStreamed)try{selvaArt?.sync?.(null)}catch{}
     try{voxel.dispose()}catch{}
     game.voxelPreview=null
     game.character?.dispose();game.character=null
     game.send('voxel-error',message)
   }
   game.voxelPreview={voxel,
+    ...(visual?{selvaVisualProps:()=>visual.anchors,selvaVisualStats:visual.stats}:{}),
     ...(proof?{selvaProps:()=>props.map(o=>({id:o.id,kind:o.kind,x:o.x,y:o.y,z:o.z,nativeDelta:o.nativeDelta,solid:o.solid}))}:{}),
     ...(guard?{residency:guard.inspect,beforeTick(dt){
       try{const ready=guard.plan(game.p,dt,game.voxelSelvaNaturalStreamed&&game.effectiveAim().pitch<-.3?toolRay():undefined);if(!ready)pending=null;return ready}
