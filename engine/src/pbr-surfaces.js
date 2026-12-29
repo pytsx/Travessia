@@ -139,12 +139,18 @@ function tile(data, n, scale) {
   map.needsUpdate = true
   return map
 }
-function build(recipe, quality) {
+function build(recipe, quality, packNormalRoughness) {
   const n = sizeFor(quality)
   const maps = paint(recipe, n).map((bytes) =>
     tile(bytes, n, recipe.scale / (recipe.detail?.meters ?? 1)),
   )
   const [color, normal, orm] = maps
+  // Both linear RGBA8 chains have identical UVs, sampler state and mip
+  // generation. Populate the spare channel once, before any lease exists.
+  if (packNormalRoughness) {
+    const dst = normal.image.data, src = orm.image.data
+    for (let i = 3; i < dst.length; i += 4) dst[i] = src[i - 2]
+  }
   if (recipe.detail)
     for (const map of maps) {
       map.rotation = (recipe.detail.direction * Math.PI) / 180
@@ -175,7 +181,7 @@ function build(recipe, quality) {
 }
 
 // Explicit ownership. A caller borrows a shared immutable material until release.
-export function surfacePool({ budgetBytes = 16 * 1024 * 1024 } = {}) {
+export function surfacePool({ budgetBytes = 16 * 1024 * 1024, packNormalRoughness = false } = {}) {
   if (!Number.isSafeInteger(budgetBytes) || budgetBytes < 0) throw RangeError('Orçamento inválido')
   const live = new Map()
   let bytes = 0,
@@ -197,7 +203,7 @@ export function surfacePool({ budgetBytes = 16 * 1024 * 1024 } = {}) {
       let item = live.get(key)
       if (!item) {
         if (bytes + cost > budgetBytes) throw RangeError('Orçamento de mapas excedido')
-        item = { ...build(recipe, quality), cost, users: 0 }
+        item = { ...build(recipe, quality, packNormalRoughness), cost, users: 0 }
         live.set(key, item)
         bytes += cost
       }
