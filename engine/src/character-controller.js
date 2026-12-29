@@ -16,9 +16,31 @@ function solidPose(o){
 }
 function solidShape(o){
   const half=Math.max(.005,(o.top-o.bottom)/2)
+  if(o.mesh)return new R.TriMesh(o.mesh.vertices,o.mesh.indices)
   return o.halfX&&o.halfZ?new R.Cuboid(o.halfX,half,o.halfZ):o.shape==='ball'?new R.Ball(o.r):new R.Cylinder(half,o.r)
 }
-export function sweepSolidContact(from,to,targets,radius,describe){
+// Query-only native mesh resources. The cache owns no moving bodies, does not
+// step a simulation, and never changes the navigation/KCC world. Build each
+// static BVH once per pose; release it with the host map.
+export function staticSolidContactCache(){
+  let world
+  const entries=new Map()
+  return {
+    collider(target,solid){
+      const old=entries.get(target)
+      if(old?.solid===solid)return old.collider
+      if(old)world.removeCollider(old.collider,false)
+      const {position,rotation}=solidPose(solid)
+      const desc=new R.ColliderDesc(solidShape(solid)).setTranslation(position.x,position.y,position.z).setRotation(rotation)
+      world??=new R.World({x:0,y:0,z:0})
+      const collider=world.createCollider(desc)
+      entries.set(target,{solid,collider})
+      return collider
+    },
+    dispose(){entries.clear();world?.free();world=undefined}
+  }
+}
+export function sweepSolidContact(from,to,targets,radius,describe,meshCache){
   if(![from?.x,from?.y,from?.z,to?.x,to?.y,to?.z,radius].every(Number.isFinite)||radius<0||radius>4||!targets?.[Symbol.iterator]||typeof describe!=='function')
     throw new TypeError('Invalid native solid contact')
   const velocity={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z}
@@ -45,11 +67,12 @@ export function sweepSolidContact(from,to,targets,radius,describe){
       lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b))
     }
     if(lo>hi)continue
-    const shape=solidShape(solid)
+    const collider=solid.mesh&&meshCache?meshCache.collider(target,solid):null
+    const shape=collider?null:solidShape(solid)
     const start={x:from.x+velocity.x*lo,y:from.y+velocity.y*lo,z:from.z+velocity.z*lo}
     const delta={x:velocity.x*(hi-lo),y:velocity.y*(hi-lo),z:velocity.z*(hi-lo)}
-    const hit=ball?shape.castShape(position,orientation,zero,ball,start,rotation,delta,0,1,true):null
-    const local=ball?hit?.time_of_impact:shape.castRay(new R.Ray(start,delta),position,orientation,1,true)
+    const hit=ball?(collider?collider.castShape(zero,ball,start,rotation,delta,0,1,true):shape.castShape(position,orientation,zero,ball,start,rotation,delta,0,1,true)):null
+    const local=ball?hit?.time_of_impact:(collider?collider.castRay(new R.Ray(start,delta),1,true):shape.castRay(new R.Ray(start,delta),position,orientation,1,true))
     if(local==null||local<0||local>1)continue
     const fraction=lo+local*(hi-lo)
     if(fraction>=first)continue

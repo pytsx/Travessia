@@ -4,18 +4,19 @@ import {Game} from '../src/jogo.js'
 import {fresh} from '../src/memoria.js'
 import {prepareCampaignLink} from '../src/campaign-bridge-state.js'
 test('normal campaign defaults to regional climate, map salt overlaps bridge, saves retain phase',()=>{
-  const g=new Game({...fresh('Meteorologia'),origin:'fire',seeds:{0:234890,1:234891}})
+  const g=new Game({...fresh('Meteorologia'),origin:'fire',seeds:{0:41,1:42}})
   let next,restored
   try{
     assert.equal(g.data.free,false)
     assert.equal(g.climate.state.spatial,true)
     assert.equal(g.climate.field.size,32)
-    g.mode='play';g.time=45;g.climate.update(45,g.p.x,g.p.z,45)
+    assert.equal(g.climate.field.frontProfile,"coherent-v1")
+    g.mode='play';g.time=52;g.climate.update(52,g.p.x,g.p.z,52)
     assert.ok(g.climate.state.rain>.4)
     assert.equal(g.climate.sampleAt(0,5).rain,0)
     const link=prepareCampaignLink(g);next=link.next
     // Same world position/time regardless of which regional scene is active.
-    next.climate.update(0,0,117,45)
+    next.climate.update(0,0,117,52)
     const a=g.climate.field.sample(0,-143),b=next.climate.field.sample(0,117)
     for(const k of Object.keys(a))assert.ok(Math.abs(a[k]-b[k])<1e-6,k)
     g.save()
@@ -24,17 +25,17 @@ test('normal campaign defaults to regional climate, map salt overlaps bridge, sa
     assert.equal(restored.climate.state.time,g.climate.state.time)
     assert.equal(restored.climate.state.rain,g.climate.state.rain)
     assert.equal(restored.climate.state.windTravelX,g.climate.state.windTravelX)
-    assert.equal(restored.climate.fieldTime,45)
+    assert.equal(restored.climate.fieldTime,52)
     restored.mode='pause';restored.tick(1)
-    assert.equal(restored.climate.fieldTime,45)
+    assert.equal(restored.climate.fieldTime,52)
   }finally{restored?.disposeMotion();next?.disposeMotion();g.disposeMotion()}
 })
 
 test('native campaign KCC walks a real rainy-to-dry front without a weather switch',async()=>{
-  const g=new Game({...fresh('Meteorologia rota'),origin:'fire',difficulty:.57,seeds:{0:234890,1:234891}})
+  const g=new Game({...fresh('Meteorologia rota'),origin:'fire',difficulty:.57,seeds:{0:41,1:42}})
   let current
   try{
-    g.mode='play';g.time=45;g.climate.update(45,g.p.x,g.p.z,45);g.save()
+    g.mode='play';g.time=52;g.climate.update(52,g.p.x,g.p.z,52);g.save()
     current=new Game(structuredClone(g.data));current.mode='play'
     await current.prepareMotion()
     const start=current.climate.state.rain,z0=current.p.z
@@ -53,12 +54,12 @@ test('native campaign KCC walks a real rainy-to-dry front without a weather swit
   }finally{current?.disposeMotion();g.disposeMotion()}
 })
 
-test('ordinary rendered-speed walk crosses seed 29 front while spawn stays wet at the identical clock',async()=>{
+test('ordinary rendered-speed walk crosses seed 41 front while spawn stays wet at the identical clock',async()=>{
   for(const pace of [1,.5,.27]){
-    const source=new Game({...fresh('Meteorologia lenta'),origin:'fire',difficulty:.57,seeds:{0:29,1:30}})
+    const source=new Game({...fresh('Meteorologia lenta'),origin:'fire',difficulty:.57,seeds:{0:41,1:42}})
     let g
     try{
-      source.mode='play';source.time=28;source.climate.update(28,source.p.x,source.p.z,28);source.save()
+      source.mode='play';source.time=52;source.climate.update(52,source.p.x,source.p.z,52);source.save()
       g=new Game(structuredClone(source.data));g.mode='play';await g.prepareMotion()
       const z0=g.p.z,start=g.climate.state.rain
       let crossed=false,prev=start,step=0,ticks=0

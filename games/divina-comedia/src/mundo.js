@@ -53,6 +53,8 @@ export const regions = [
     stranger: [2, 0, -13],
     lore: 'Dois passageiros atenderam pelo seu nome. Caronte se recusa a levar um vivo antes de saber quem respondeu primeiro.',
     threats: ['guarda', 'arauto'],
+    // Resident sentry route, fitted to the visit's native dry ground.
+    guardPatrol: {speed:1.35,offsets:[[0,0],[2.3,0],[2.3,2.3],[0,2.3]]},
     objective: 'Resgate as três almas',
     items: [
       [-6, 8],

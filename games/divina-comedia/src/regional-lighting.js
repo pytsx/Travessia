@@ -12,11 +12,12 @@ export const colors = [
 ]
 export function authoredRegionSky(i){return Object.freeze({fog:colors[i][0],top:colors[i][4]})}
 export const selvaNightLighting=Object.freeze({version:1,direct:.25,ambient:.12,fill:.08,sky:.45,fog:.30,water:.20,solarElevationExponent:.65,diffuseElevation:.35})
+export const selvaShadowShade=Object.freeze({version:1,directResidual:.05,hemisphereFloor:.25})
 export const divinePrecipitationLighting=Object.freeze({version:1,
   rain:Object.freeze({direct:.72,ambient:.46,fill:.60,sky:.64,fog:.62,water:.75,fogDensity:1.18}),
   storm:Object.freeze({direct:.45,ambient:.31,fill:.36,sky:.45,fog:.42,water:.62,fogDensity:1.28}),
 })
-export function authoredRegionLighting(i,{campaign=false,precipitation=campaign}={}){
+export function authoredRegionLighting(i,{campaign=false,canopy=false,precipitation=campaign}={}){
   const [fog, light, sun, earth]=colors[i],bright=i>=4
   return {
     ...gameSpec.visuals,
@@ -26,6 +27,7 @@ export function authoredRegionLighting(i,{campaign=false,precipitation=campaign}
     rim: { color: 0xffca9d, intensity: bright ? 0.36 : 0.55, position: [5, 4, 16] },
     nightPalette: [0, 3, 6].includes(i),
     ...(campaign&&i===0?{nightLighting:selvaNightLighting}:{}),
+    ...(canopy&&i===0?{shadowShade:selvaShadowShade}:{}),
     ...(precipitation?{precipitationLighting:divinePrecipitationLighting}:{}),
   }
 }

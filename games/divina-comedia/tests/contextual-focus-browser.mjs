@@ -18,8 +18,8 @@ try{
  const result=await page.evaluate(async()=>{
   window.focusFixtureFrozen=true
   const g=lab.game,v=lab.view,d=v.display,p=g.p,cam=v.cam,gl=d.gl,ctx=gl.getContext(),cases=[]
-  d.adapt=()=>1;d.scale=1;d.resize(0);lab.settings.depthOfField=true;lab.settings.motionBlur=false
-  d.setOpticalPreferences({depthOfField:true,motionBlur:false,reducedMotion:false,paused:false})
+  d.adapt=()=>1;d.scale=1;d.resize(0);lab.settings.focusMode='dynamic';lab.settings.depthOfField=true;lab.settings.motionBlur=false
+  d.setOpticalPreferences({focusMode:'dynamic',depthOfField:true,motionBlur:false,reducedMotion:false,paused:false})
   g.climate.advance();g.climate.advance()
   const resolver=d.opticalTargetResolver,original=resolver.sample;let selected
   const realRender=gl.render,passes=[];gl.render=function(root,eye){if(root===d.post?.triangle)passes.push(root.material.name);return realRender.call(this,root,eye)}

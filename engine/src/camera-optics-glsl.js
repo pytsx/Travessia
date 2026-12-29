@@ -43,6 +43,7 @@ uniform vec4 optics; // aperture, max CoC pixels, shutter, max motion pixels
 uniform mat4 reprojection;
 uniform vec2 clip;
 uniform float manualFocus;
+uniform vec2 fixedFarFocus; // view metres, bounded strength
 uniform sampler2D opticalSource; // existing current HDR world colour/alpha
 uniform vec2 jitter;
 float foregroundEffect(vec2 uv){return step(1.025,texture2D(opticalSource,clamp(uv+jitter,vec2(0.),vec2(1.))).a);}
@@ -59,7 +60,7 @@ vec3 opticalColor(vec2 uv){
   // nearer foreground. Explicit manual narrative focus can use both sides.
   float delta=manualFocus>0.?abs(1./max(d,.2)-focus.x):max(0.,focus.x*.80-1./max(d,.2));
   float activation=manualFocus>0.?1.:focus.y;
-  float coc=min(optics.y,optics.x*activation*(1.+.18*focus.z)*size.y*.025*delta);
+  float coc=fixedFarFocus.x>0.?min(optics.y,optics.y*fixedFarFocus.y*max(0.,1.-fixedFarFocus.x/max(d,.2))):min(optics.y,optics.x*activation*(1.+.18*focus.z)*size.y*.025*delta);
   // Native additive coverage raises linear HDR alpha above ordinary opaque
   // alpha. It is existing source metadata, not a second depth/presentation
   // pass; keep visible emissive spell coverage crisp under either optic.

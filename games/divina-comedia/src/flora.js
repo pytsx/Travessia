@@ -1,3 +1,4 @@
+import {rockVegetationPose} from '@travessia/engine/vegetation-contact'
 import { worldStream } from '@travessia/engine'
 import {
   brushTransform,ownSceneLease,
@@ -54,8 +55,10 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     sets[kind].push(item);return item
   }
   for (const { x, y, z, r, h, kind, spin } of game.scenery) {
-    if (kind === 'rock')
-      plant('stone', x, y - 0.27 * h, z, 10 * r, 8 * h, 6.7 * r, spin, Math.max(r, h) * 1.6)
+    if (kind === 'rock'){
+      const pose=rockVegetationPose({x,y,z,r,h,spin})
+      plant('stone',pose.x,pose.y,pose.z,pose.sx,pose.sy,pose.sz,pose.yaw,Math.max(r,h)*1.6)
+    }
     if (kind === 'tree' || kind === 'cypress') {
       if(mode==='campaign'){
         const id=campaignTreeVariant(game.seed,{x,z}),model=campaignTreeModel(id,canopy)

@@ -68,8 +68,9 @@ export function* makeLevelSteps(scene, a, game, quality) {
   // The public campaign uses the authored solar profile. Native test A/B
   // may request the prior illumination; production has no query override.
   const previousLight=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('solarLighting')==='original'
+  const previousShade=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('canopyShade')==='original'
   const previousPrecipitation=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('precipitationLighting')==='original'
-  const { rig: sunRig, applyWeather } = sceneLighting(scene, authoredRegionLighting(i,{campaign:!previousLight,precipitation:!previousPrecipitation}), { sky, quality })
+  const { rig: sunRig, applyWeather } = sceneLighting(scene, authoredRegionLighting(i,{campaign:!previousLight,canopy:!previousShade&&!previousLight,precipitation:!previousPrecipitation}), { sky, quality })
 
   const env = group(scene),
     fires = [],

@@ -248,3 +248,15 @@ A opção `?gi=1` ativa sondas locais na Divina Comédia e no Titanic. Para comp
 ### Prática automática opcional
 
 Uma habilidade pode declarar `practice: [8, 24]` para níveis 1→2 e 2→3. O número de limiares deve corresponder aos ranks menos um, com inteiros positivos limitados. `castTracked` usa a mesma política de recursos/recarga de `cast`, devolvendo um token transitório e o snapshot do rank aceito. Apenas após um efeito real confirmado pelo host, `recordPractice(token)` consome o token uma única vez; múltiplos alvos nunca concedem múltiplos avanços. A implementação do jogo não deve contabilizar tentativas, erro ou ações rejeitadas. Retorna progresso ou transição `{id, from, to}`, para persistência e apresentação sem alterar a ação que já foi resolvida. Não infere prática a partir de contadores globais antigos. `profile.practice` é aditivo; ranks, pontos e recompensas existentes permanecem intactos. O jogo pode usar o mesmo livro sem prática automática e manter a política anterior.
+
+### Coherent regional weather fronts
+
+The optional meteorology profile `frontProfile:"coherent-v1"` makes
+two-dimensional low-pressure systems dominate a weaker, slower spatial
+wave, and correlates humidity on the same broad scale. It shares the
+existing 32×32 grid, four-Hz update, advection, wind and interpolation
+contracts. The original profile remains the generic default; the ordinary
+Divina campaign authors coherent v1. A regional front may cover much of a
+chapter or leave it dry, but actual wet and dry regions coexist where a
+front edge crosses the world. No observer-dependent weather switch, added
+texture, new simulation or changed forced weather modes.

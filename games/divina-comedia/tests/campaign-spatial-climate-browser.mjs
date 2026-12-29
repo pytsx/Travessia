@@ -16,10 +16,10 @@ const out=resolve(process.env.SNAP_DIR||'dist/campaign-spatial-climate-proof'),p
 mkdirSync(out,{recursive:true})
 // Genuine checkpoint from the normal campaign at an existing automatic
 // rainy front, not a forced manual weather setting or an authored scene.
-// Seed 29 and t=28 have a naturally traversable wet→dry front even when
+// Seed 41 and t=52 have a naturally traversable coherent wet→dry front even when
 // software rendering severely limits the effective native walking speed.
-// The controlled fixed-tick instrumented route retains its original seed.
-const seed=production?29:234890,frontTime=production?28:45
+// Both routes use the same authored coherent-front checkpoint.
+const seed=41,frontTime=52
 const data={...fresh('Clima local'),origin:'fire',difficulty:.57,seeds:{0:seed,1:seed+1}}
 const fixture=new Game(data)
 fixture.mode='play';fixture.time=frontTime;fixture.climate.update(frontTime,fixture.p.x,fixture.p.z,frontTime);fixture.save();fixture.disposeMotion()
@@ -65,7 +65,7 @@ try{
       },key(data.name,false))
       assert.ok(observed.count>10)
       const saved=observed.save
-      const clock=worldClimate({...gameSpec.world,seed:data.seeds[0]},{spatial:{seed:data.seeds[0],phaseTime:saved.weatherFieldTime,
+      const clock=worldClimate({...gameSpec.world,seed:data.seeds[0]},{spatial:{seed:data.seeds[0],phaseTime:saved.weatherFieldTime,frontProfile:"coherent-v1",
         checkpoint:saved.weatherFieldCheckpoint.value,x:observed.x,z:observed.z}})
       const origin=clock.sampleAt(frames[0]?.x??observed.x,frames[0]?.z??observed.z)
       const record={time:saved.weatherFieldTime,x:observed.x,z:observed.z,rain:clock.state.rain,wind:[clock.state.windX,clock.state.windZ],
