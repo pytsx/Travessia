@@ -1,0 +1,99 @@
+# PRIVATE diagnostic draft only. Never merge into main. Branch push trigger
+# avoids dispatch requiring workflow on default branch, no PR check names.
+name: Diagnostic only - Windows2025 strict WebGL browser comparison current
+on:
+  push:
+    branches: [diagnostic/studio-gl-pinned141-current]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: objective
+            sha: f045013f00e5543f7181cfe5ecca8f60403af506
+            tree: f921b540f68aea2c2d3af6d1e91c162a04dc35eb
+          - suite: authoring
+            sha: 12eedc2335248436fc1a715899ced6f987c42bc5
+            tree: 232819bf2b14ba42c91c70bc806d97b6c4692d23
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: diagnostic
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5f729681c03a0f122343d4d90679f2fe14c54b26
+          path: raw
+          persist-credentials: false
+          sparse-checkout: tools/webgl-default-surface-browser.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: candidate/package-lock.json
+      - name: Exact source, image and original raw proof
+        shell: pwsh
+        working-directory: candidate
+        run: |
+          if ((git rev-parse HEAD) -ne '${{ matrix.sha }}' -or (git rev-parse 'HEAD^{tree}') -ne '${{ matrix.tree }}') { throw 'Wrong source/tree' }
+          if ($env:ImageOS -ne 'win25-vs2026' -or $env:ImageVersion -ne '20261213.340.1') { throw 'INCONCLUSIVE: affected runner image revision changed; no native trial' }
+          if ((git hash-object ../raw/tools/webgl-default-surface-browser.mjs) -ne '74facc4985cd3b19bcb273e0bd937b1c2dee8021') { throw 'Raw fixture changed' }
+          Copy-Item ../raw/tools/webgl-default-surface-browser.mjs tools/webgl-default-surface-browser.mjs
+          Copy-Item ../diagnostic/tools/gl-current-observer.mjs tools/gl-current-observer.mjs
+          Copy-Item ../diagnostic/tools/run-gl-current.mjs tools/run-gl-current.mjs
+          if (git diff --name-only HEAD) { throw 'Original candidate tracked source changed' }
+      - run: npm ci
+        working-directory: candidate
+      - name: Original objective CPU gate
+        if: ${{ matrix.suite == 'objective' }}
+        working-directory: candidate
+        run: node --import ./tools/test-physics.mjs --test tests/studio-objective-progression.test.mjs tests/authored-operations.test.mjs tests/studio-operations-authoring.test.mjs tests/studio-authored-operation-host.test.mjs tests/objective-run.test.mjs tests/abilities.test.mjs tests/studio-operation-model-capabilities.test.mjs tests/studio-glb.test.mjs
+      - name: Original authoring CPU gate
+        if: ${{ matrix.suite == 'authoring' }}
+        working-directory: candidate
+        run: node --import ./tools/test-physics.mjs --test tests/studio-authoring.test.mjs tests/studio-editor-tabs.test.mjs tests/studio-behavior-authoring.test.mjs tests/studio-workspace-port.test.mjs tests/cloud-profile.test.mjs tests/studio-camera-slope.test.mjs tests/studio-canvas-size.test.mjs studio/workspace/model.test.mjs
+      - run: npm run build
+        working-directory: candidate
+      - name: Explicit isolated official browser pin and installed version
+        shell: pwsh
+        run: |
+          $installed = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          if (!(Test-Path $installed) -or (Get-Item $installed).VersionInfo.ProductVersion -ne '159.0.8154.59') { throw 'INCONCLUSIVE: installed browser changed, not matched A/B' }
+          $dir = Join-Path $env:RUNNER_TEMP 'playwright1194-current-gl'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $zip = Join-Path $dir 'browser.zip'
+          curl.exe --fail --location --max-time 180 'https://playwright.download.prss.microsoft.com/dbazure/download/playwright/builds/chromium/1194/chromium-win64.zip' --output $zip
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned browser download failed' }
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bc65aed7bded748e267bd4d5d21f19459fa6e47464370a923fb6d87ebb22d7fb' -or (Get-Item $zip).Length -ne 156153766) { throw 'Pinned archive integrity mismatch' }
+          Expand-Archive $zip -DestinationPath $dir
+          $exe = Join-Path $dir 'chrome-win/chrome.exe'
+          if (!(Test-Path $exe) -or (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne '153106834fb06976c587c39aaef0e8c0d1b1339a575e8d7b87f187058663a094') { throw 'Pinned executable integrity mismatch' }
+          "GL_INSTALLED=$installed" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "GL_PINNED=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Two strict independent arms on same VM and build bytes
+        shell: pwsh
+        working-directory: candidate
+        env:
+          GL_DIAGNOSTIC_SUITE: ${{ matrix.suite }}
+        run: |
+          node tools/run-gl-current.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: strict-current-gl-${{ matrix.suite }}
+          path: candidate/ci-gl-evidence/
+          if-no-files-found: warn
+          retention-days: 1
