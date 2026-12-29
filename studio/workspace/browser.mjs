@@ -1,3 +1,4 @@
+import {publishedSnapshot,leaveStudioOrPublished} from '../../tools/studio-published-test.mjs'
 // Offline, production HTML. No injected renderer, test hooks, or alternate world.
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
@@ -217,10 +218,9 @@ try{
   await game.waitForSelector('#lab-player-position')
   assert.equal(await game.evaluate(()=>!!document.getElementById('lab-panel').workspacePort),false)
   assert.equal(await game.locator('#ws').count(),0)
-  assert.deepEqual(await game.locator('#travessia-world').evaluate(e=>JSON.parse(e.textContent)),map)
-  await game.keyboard.press('Escape')
-  await game.waitForSelector('#lab-tools')
-  assert.deepEqual(await save(game),map)
+  const embedded=await publishedSnapshot(game,map)
+  await leaveStudioOrPublished(game)
+  await publishedSnapshot(game,map,embedded)
   await framebufferCheckpoint(game,'offline-export-return')
   await game.close()
   assert.deepEqual(errors,[])

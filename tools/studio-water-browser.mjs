@@ -1,3 +1,5 @@
+import {publishedSnapshot,leaveStudioOrPublished} from './studio-published-test.mjs'
+import {studioPane,studioControl,studioDrawer,studioChoose} from './studio-workspace-test.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
@@ -32,8 +34,8 @@ async function save(p){const [d]=await Promise.all([p.waitForEvent('download'),p
 const source={...blank(),movementProfile:'explore',entities:[{id:1,kind:'block',x:2,z:1,y:.25,yaw:0,scale:1,solid:true,dynamic:false},{id:2,kind:'ball',x:-2,z:1,y:0,yaw:0,scale:1,solid:true}]}
 try{
  const author=await page()
- await author.goto(pathToFileURL(resolve(process.env.STUDIO_HTML||'dist/test-studio.html')).href,{waitUntil:'domcontentloaded'})
- await author.getByText(/Plano de 64/).waitFor()
+ await author.goto(pathToFileURL(resolve(process.env.STUDIO_HTML||'dist/test-workspace.html')).href,{waitUntil:'domcontentloaded'})
+ await author.waitForSelector('#ws:not([inert])');await studioPane(author,'world')
  await upload(author,source)
  await author.locator('summary').filter({hasText:'Ambiente e iluminação'}).click()
  await author.selectOption('#lab-env-mode','outdoor')
@@ -43,11 +45,11 @@ try{
  const storm=await capture(author,'01-author-storm')
  assert.ok(storm.water);assert.equal(storm.water.geometry,289);assert.equal(storm.water.clock,0)
  assert.ok(storm.swell>1.36);assert.equal(storm.water.swell,storm.swell);assert.equal(storm.water.reflection,1)
- await author.click('#lab-step')
+ await studioControl(author,'#lab-step','world');await author.click('#lab-step')
  const advanced=await capture(author,'02-fixed-step')
  assert.ok(advanced.water.clock>0);assert.equal(advanced.water.swell,advanced.swell)
  assert.ok(advanced.time>storm.time)
- await author.click('#lab-reset')
+ await studioControl(author,'#lab-reset','world');await author.click('#lab-reset')
  const reset=await capture(author,'03-reset')
  assert.equal(reset.water.clock,0);assert.equal(reset.water.pulses,0);assert.equal(reset.time,storm.time)
  await author.click('#lab-undo')
@@ -66,6 +68,7 @@ try{
  const play=await page()
  await play.goto(pathToFileURL(html).href,{waitUntil:'domcontentloaded'})
  await play.getByText('Controle o jogador da Travessia dentro deste mundo.').waitFor()
+ const embedded=await publishedSnapshot(play,authored)
  const motion=()=>play.locator('#lab-player-motion').evaluate(o=>({...o.dataset,text:o.value}))
  await play.waitForFunction(()=>document.querySelector('#lab-player-motion').dataset.waterDepth!==undefined)
  assert.equal(Number((await motion()).waterDepth),0)
@@ -76,9 +79,11 @@ try{
  }finally{await play.keyboard.up('KeyW')}
  const inWater=await motion();assert.ok(Number(inWater.waterDepth)>.1)
  await play.keyboard.press('KeyV');const third=await capture(play,'06-wade-third-person');assert.ok(third.water)
- await play.keyboard.press('Escape');await play.getByText('Modo de edição.').waitFor()
- assert.deepEqual(await save(play),authored)
- await upload(play,source);const restored=await capture(play,'07-legacy-dry');assert.equal(restored.water,null);assert.equal(restored.outdoor,false)
+ await leaveStudioOrPublished(play)
+ await publishedSnapshot(play,authored,embedded);await play.close()
+ const authorAgain=await page();await authorAgain.goto(pathToFileURL(resolve(process.env.STUDIO_HTML||'dist/test-workspace.html')).href,{waitUntil:'domcontentloaded'});await authorAgain.waitForSelector('#ws:not([inert])');await studioPane(authorAgain,'world')
+ await upload(authorAgain,authored);assert.deepEqual(await save(authorAgain),authored)
+ await upload(authorAgain,source);const restored=await capture(authorAgain,'07-legacy-dry');assert.equal(restored.water,null);assert.equal(restored.outdoor,false)
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])
  await writeFile(resolve(out,'proof.json'),JSON.stringify({storm,advanced,reset,clear,inWater,third,restored,offline:true,errors,network},null,2))
  console.log('Native Studio shallow water: real reflection, climate/wave clock, wade/ripples, restore, offline export PASS')

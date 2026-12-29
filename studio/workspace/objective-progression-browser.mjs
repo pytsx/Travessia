@@ -7,7 +7,8 @@ import {readFile,mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {traceFramebuffers,framebufferCheckpoint} from './framebuffer-trace.mjs'
-import {observeTrustedJumpReset} from './hold-reset-browser.mjs'
+import {armTrustedJumpReset} from './hold-reset-browser.mjs'
+import {walkActualX} from './position-pulse-browser.mjs'
 
 const temp=await mkdtemp(join(tmpdir(),'travessia-hold-objective-'))
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,timeout:180000,
@@ -33,13 +34,6 @@ async function load(p,doc){
 const motion=p=>p.locator('#lab-player-motion').evaluate(n=>({...n.dataset}))
 const holdValue=p=>p.locator('#ops-hold-progress').evaluate(n=>({value:n.value,max:n.max,hidden:n.hidden}))
 const waitHold=(p,minimum)=>p.waitForFunction(min=>{const b=document.querySelector('#ops-hold-progress');return b&&!b.hidden&&b.value>=min},minimum,{polling:25})
-const waitMotion=(p,mode)=>p.waitForFunction(m=>document.querySelector('#lab-player-motion').dataset.mode===m,mode,{polling:25})
-async function walkX(p,key,goal,greater){
-  await p.keyboard.down(key)
-  try{await p.waitForFunction(({goal,greater})=>{const x=Number(document.querySelector('#lab-player-motion').dataset.x);return greater?x>=goal:x<=goal},{goal,greater},{polling:25})}
-  finally{await p.keyboard.up(key)}
-  await waitMotion(p,'idle')
-}
 async function play(p,{interrupt=false}={}){
   stage='play-checkpoint'
   await p.waitForFunction(()=>document.querySelector('#lab-player-interaction').dataset.target==='1')
@@ -51,15 +45,19 @@ async function play(p,{interrupt=false}={}){
   assert.equal((await holdValue(p)).max,240)
   if(interrupt){
     stage='native leave resets'
-    await walkX(p,'KeyD',1.3,true)
-    assert.ok(Math.abs(Number((await motion(p)).x))>.75)
+    const left=await walkActualX(p,1.4)
+    assert.ok(Math.hypot(left.settled.x,left.settled.z-7)>.75)
+    assert.ok(Math.abs(left.settled.x-1.4)<=.25)
     assert.deepEqual(await holdValue(p),{value:0,max:240,hidden:false})
     await p.screenshot({path:'dist/objective-progression-reset.png'})
     stage='native re-entry and jump reset'
-    await walkX(p,'KeyA',.2,false)
-    assert.ok(Math.abs(Number((await motion(p)).x))<.75)
-    await waitHold(p,8)
-    await observeTrustedJumpReset(p,{x:0,z:7,radius:.75,max:240})
+    const jump=await armTrustedJumpReset(p,{x:0,z:7,radius:.75,max:240})
+    try{
+      const returned=await walkActualX(p,0)
+      assert.ok(Math.abs(returned.settled.x)<=.25)
+      assert.ok(Math.hypot(returned.settled.x,returned.settled.z-7)<.75)
+      await jump.observe()
+    }finally{await jump.dispose()}
   }
   stage='native continuous completion'
   await p.screenshot({path:'dist/objective-progression-active.png'})

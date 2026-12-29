@@ -1,3 +1,5 @@
+import {publishedSnapshot,leaveStudioOrPublished} from './studio-published-test.mjs'
+import {openStudioWorkspace,studioDrawer,studioPane,studioControl,studioChoose,studioCommand,studioTerrainClick,studioInsert,studioGameDocument,studioSceneDocument} from './studio-workspace-test.mjs'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
@@ -12,49 +14,48 @@ try {
   page.on('console', (entry) => {
     if (entry.type() === 'error') errors.push(entry.text())
   })
-  await page.goto(pathToFileURL('dist/test-studio.html').href)
+  await openStudioWorkspace(page)
   await page
     .locator('#lab-status')
     .getByText(/Plano de 64/)
     .waitFor()
-  const command = async (text) => {
-    await page.fill('#lab-command-line', text)
-    await page.press('#lab-command-line', 'Enter')
-  }
-  const clickTerrain = () => page.locator('#lab-canvas').click({ position: { x: 640, y: 369 } })
-  await page.click('[data-add="target"]')
-  await clickTerrain()
+  const command = text => studioCommand(page,text)
+  const clickTerrain = () => studioTerrainClick(page)
+  await studioInsert(page,'target')
   assert.match(await page.locator('#lab-selection option:checked').textContent(), /Alvo/)
-  await page.click('#lab-fire')
+  await (await studioControl(page,'#lab-fire','world')).click()
   await page.waitForFunction(() =>
     document.querySelector('#lab-metrics').textContent.includes('impacto em Alvo'),
   )
   assert.match(await page.locator('#lab-metrics').textContent(), /0 em voo · 1\/1 impactos/)
-  await page.click('#lab-reset')
+  await (await studioControl(page,'#lab-reset','world')).click()
   assert.match(await page.locator('#lab-metrics').textContent(), /0 em voo · 0\/0 impactos/)
+  await studioPane(page,'inspector')
   await page.fill('#lab-x', '-2')
   await page.press('#lab-x', 'Tab')
   await page.click('#lab-remove')
+  await page.click('#ws-confirm')
   await page.click('#lab-undo')
   assert.equal(await page.locator('#lab-selection option').count(), 2)
   await command('add platform 2 1')
   await command('hills 173')
   await command('add ball 3 4')
   await command('impulse -5 -4')
-  await page.click('#lab-run')
-  await page.click('#lab-step')
+  await (await studioControl(page,'#lab-run','world')).click()
+  await (await studioControl(page,'#lab-step','world')).click()
   await command('add actor -2 1')
   await page
     .locator('#lab-selection option:checked')
     .getByText(/Humano/)
     .waitFor({ state: 'attached' })
 
+  await studioPane(page,'inspector')
   await page.selectOption('#lab-actor-model', 'woman')
   await page.selectOption('#lab-actor-action', 'dance')
   await page.selectOption('#lab-actor-outfit','utility')
   await page.waitForFunction(()=>document.querySelector('#lab-canvas').__studioActorPoolTest().actors.some(a=>a.outfit==='utility'&&a.panel>0&&a.socket==='spine_03'))
-  await page.selectOption('#lab-mannequin', 'woman')
-  await page.click('#lab-step')
+  await (await studioControl(page,'#lab-mannequin','world')).selectOption('woman')
+  await (await studioControl(page,'#lab-step','world')).click()
   // A self-contained GLB with one triangle and one embedded buffer.
   const json = Buffer.from(
     JSON.stringify({
@@ -117,13 +118,14 @@ try {
     return status?.hasAttribute('data-error') || status?.textContent.includes('Controle o jogador')
   })
   assert.equal(await standalone.textContent('#lab-status'), 'Controle o jogador da Travessia dentro deste mundo.')
-  assert.equal(await standalone.locator('#lab-selection option').count(), 6)
+  const embedded=await publishedSnapshot(standalone,world)
+  assert.equal(embedded.document.entities.length,5)
   assert.equal(await standalone.locator('#titanic, #divina-comedia').count(), 0)
   await standalone.keyboard.press('KeyV')
-  await standalone.keyboard.press('Escape')
-  await standalone.getByText('Modo de edição.').waitFor()
-  assert.equal(await standalone.inputValue('#lab-mannequin'), 'woman')
-  assert.equal(await standalone.inputValue('#lab-seed'), '173')
+  await leaveStudioOrPublished(standalone)
+  const returned=await publishedSnapshot(standalone,world,embedded)
+  assert.equal(returned.document.model,'woman')
+  assert.equal(returned.document.seed,173)
   await standalone.waitForFunction(()=>document.querySelector('#lab-canvas').__studioActorPoolTest().actors.some(a=>a.outfit==='utility'&&a.panel>0))
   await standalone.close()
   await command('flat')
@@ -145,9 +147,8 @@ try {
   if (process.env.STUDIO_PLAYER_SCREENSHOT) await page.screenshot({ path: process.env.STUDIO_PLAYER_SCREENSHOT })
   await page.keyboard.press('Escape')
   await page.getByText('Modo de edição.').waitFor()
-  await page.click('#studio-scenes')
-  await page.locator('#game').waitFor()
-  await page.click('#studio-lab')
+  await studioGameDocument(page)
+  await studioSceneDocument(page)
   assert.equal(await page.locator('#lab-selection option').count(), 6)
   // Real authored actors, not a surrogate: same rig survives transform/action
   // edits, a compatible deleted rig is reused, and unused capacity is retired.

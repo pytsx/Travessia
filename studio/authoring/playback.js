@@ -3,6 +3,7 @@ import {faceScoreSampler} from '../animation-score.js'
 import {createVfx} from '@travessia/engine/vfx'
 import {Vector3} from '@travessia/engine/three'
 import {palmPair,socketBindings} from './library.js'
+import {operationVfxRouter} from '../operation-vfx.js'
 
 // Mounted after the native host has posed and positioned all actors. No renderer or physics here.
 export function playback(library,{scene,cam,height,visuals,player,clips,particles,storm}){
@@ -15,7 +16,11 @@ export function playback(library,{scene,cam,height,visuals,player,clips,particle
   const config=player&&library.performance
   const gesture=config?config.hands.plan.bind(player.poseRig.bones,clips):null
   const effects=links.filter(l=>l.kind==='vfx')
-  const fx=effects.length||config||storm?createVfx(scene,{particles,segments:384,spheres:16,effects:12,height}):null
+  // Event-only links are admitted solely in a player visit; they never
+  // autoplay or enter the ordinary link slots in editor simulation.
+  const operationLinks=player?library.operationBindings??[]:[]
+  const routeOperation=operationVfxRouter(operationLinks)
+  const fx=effects.length||config||storm||operationLinks.length?createVfx(scene,{particles,segments:384,spheres:16,effects:12,height}):null
   const seen=new WeakSet(),floor=new Vector3(0,height(0,0)+.04,0)
   const slots=effects.map(l=>{
     const root=resolve(l.target)?.root
@@ -64,8 +69,10 @@ export function playback(library,{scene,cam,height,visuals,player,clips,particle
       handle=undefined
     }
   }
+  const signal=(key,position,event)=>fx?.play(library.byKey.get(key).plan,{position,...(event?{event}:{})})
   return {
-    signal(key,position){fx?.play(library.byKey.get(key).plan,{position})},
+    signal,
+    operationCue(receipt){for(const cue of routeOperation(receipt))signal(cue.key,cue.position,cue.event)},
     draw(sim,time,frame,posing){
       applied=0
       for(const l of hands){

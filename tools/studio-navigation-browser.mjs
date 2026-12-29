@@ -1,3 +1,5 @@
+import {publishedSnapshot,leaveStudioOrPublished} from './studio-published-test.mjs'
+import {studioPane,studioControl,studioDrawer,studioChoose} from './studio-workspace-test.mjs'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
@@ -34,11 +36,11 @@ async function move(p){
 }
 try{
  const author=await newPage()
- await author.goto(pathToFileURL(resolve('dist/test-studio.html')).href,{waitUntil:'domcontentloaded'})
- await author.getByText(/Plano de 64/).waitFor()
+ await author.goto(pathToFileURL(resolve('dist/test-workspace.html')).href,{waitUntil:'domcontentloaded'})
+ await author.waitForSelector('#ws:not([inert])');await studioPane(author,'world')
  // Four real authored obstacles via the existing Lab command and inspector.
  for(const z of [-4.5,-1.5,1.5,4.5]){
-   await author.fill('#lab-command-line','add block 0 '+z);await author.press('#lab-command-line','Enter')
+   await studioDrawer(author,'console');await author.fill('#lab-command-line','add block 0 '+z);await author.press('#lab-command-line','Enter')
    await author.fill('#lab-scale','3');await author.press('#lab-scale','Tab')
  }
  await author.getByText('Navegação e percepção',{exact:true}).click()
@@ -56,7 +58,7 @@ try{
  assert.deepEqual(JSON.parse(await author.locator('#lab-nav-observation').getAttribute('data-point')),{x:-4,z:0})
  await author.click('#lab-undo');assert.equal(await author.locator('#lab-nav-end-x').inputValue(),'8')
  assert.equal((await route(author)).blocked,'true')
- await author.click('#lab-reset');assert.equal((await scene(author)).objects,0);await route(author)
+ await studioControl(author,'#lab-reset','world');await author.click('#lab-reset');assert.equal((await scene(author)).objects,0);await route(author)
  const authored=await save(author)
  assert.equal(authored.entities.length,4);assert.ok(authored.entities.every(e=>e.kind==='block'&&e.solid&&e.scale===3))
  assert.equal(authored.navigation.version,1);assert.deepEqual(authored.navigation.end,{x:8,z:0})
@@ -66,7 +68,7 @@ try{
  assert.match(await author.locator('#lab-player-navigation').inputValue().catch(()=>author.locator('#lab-player-navigation').textContent()),/Rota 21\.90 m/)
  assert.deepEqual(await scene(author),{objects:7,points:6,gl:0})
  await move(author);await author.keyboard.press('KeyV');await author.screenshot({path:resolve(output,'02-play-route.png')})
- await author.keyboard.press('Escape');await author.getByText('Modo de edição.').waitFor()
+ await author.keyboard.press('Escape');await (async()=>{if(await author.locator('#ws').count())await author.waitForSelector('#ws:not([data-play])');else await author.getByText('Modo de edição.').waitFor()})()
  assert.equal((await scene(author)).objects,0)
  assert.deepEqual(await save(author),authored)
  const [d]=await Promise.all([author.waitForEvent('download'),author.click('#lab-publish')])
@@ -75,19 +77,21 @@ try{
  const reopened=await newPage();await reopened.goto(pathToFileURL(html).href,{waitUntil:'domcontentloaded'})
  await reopened.getByText('Controle o jogador da Travessia dentro deste mundo.').waitFor()
  await reopened.waitForFunction(()=>document.querySelector('#lab-player-navigation').dataset.state==='ready')
+ const embedded=await publishedSnapshot(reopened,authored)
  assert.deepEqual(await scene(reopened),{objects:7,points:6,gl:0})
- await move(reopened);await reopened.keyboard.press('Escape');await reopened.getByText('Modo de edição.').waitFor()
- assert.deepEqual(await save(reopened),authored);assert.equal((await scene(reopened)).objects,0)
- await reopened.getByText('Navegação e percepção',{exact:true}).click()
- await reopened.uncheck('#lab-nav-enabled');assert.equal((await save(reopened)).navigation,undefined)
- await upload(reopened,authored);assert.equal((await route(reopened)).points,'6')
- await upload(reopened,{...authored,navigation:undefined});assert.equal(await reopened.locator('#lab-nav-enabled').isChecked(),false)
- assert.equal((await scene(reopened)).objects,0)
+ await move(reopened);await leaveStudioOrPublished(reopened)
+ await publishedSnapshot(reopened,authored,embedded);assert.equal((await scene(reopened)).objects,0);await reopened.close()
+ const authorAgain=await newPage();await authorAgain.goto(pathToFileURL(resolve('dist/test-workspace.html')).href,{waitUntil:'domcontentloaded'});await authorAgain.waitForSelector('#ws:not([inert])');await studioPane(authorAgain,'world')
+ await upload(authorAgain,authored);assert.deepEqual(await save(authorAgain),authored)
+ await studioControl(authorAgain,'#lab-nav-enabled','world')
+ await authorAgain.uncheck('#lab-nav-enabled');assert.equal((await save(authorAgain)).navigation,undefined)
+ await upload(authorAgain,authored);assert.equal((await route(authorAgain)).points,'6')
+ await upload(authorAgain,{...authored,navigation:undefined});assert.equal(await authorAgain.locator('#lab-nav-enabled').isChecked(),false)
+ assert.equal((await scene(authorAgain)).objects,0);await authorAgain.close()
  // Optional local release proof from the actual uninstrumented Studio build.
  let release=null
  if(process.env.STUDIO_NAV_RELEASE==='1'){
-   await reopened.close()
-   const real=await newPage();await real.goto(pathToFileURL(resolve('dist/studio.html')).href,{waitUntil:'domcontentloaded'});await real.getByText(/Plano de 64/).waitFor()
+   const real=await newPage();await real.goto(pathToFileURL(resolve('dist/studio.html')).href,{waitUntil:'domcontentloaded'});await real.waitForSelector('#ws:not([inert])');await studioPane(real,'world')
    await upload(real,authored)
    const [rd]=await Promise.all([real.waitForEvent('download'),real.click('#lab-publish')])
    const file=resolve(output,'navigation-world-release.html');await rd.saveAs(file);await real.close()
@@ -95,9 +99,10 @@ try{
    await p.getByText('Controle o jogador da Travessia dentro deste mundo.').waitFor()
    await p.waitForFunction(()=>document.querySelector('#lab-player-navigation').dataset.state==='ready')
    assert.equal(await p.locator('#lab-canvas').evaluate(c=>typeof c.__studioNavigationTest),'undefined')
+   const releaseEmbedded=await publishedSnapshot(p,authored)
    await move(p);await p.keyboard.press('KeyV');await p.screenshot({path:resolve(output,'03-uninstrumented-play.png')})
-   await p.keyboard.press('Escape');await p.getByText('Modo de edição.').waitFor()
-   assert.deepEqual(await save(p),authored);release={file,bytes:(await readFile(file)).length,testHooks:false}
+   await leaveStudioOrPublished(p)
+   await publishedSnapshot(p,authored,releaseEmbedded);release={file,bytes:(await readFile(file)).length,testHooks:false}
  }
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])
  await writeFile(resolve(output,'proof.json'),JSON.stringify({blocked,visible,authored,release,offline:true,errors,network},null,2))

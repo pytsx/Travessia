@@ -7,7 +7,7 @@ export function layout(root) {
   try{stored=JSON.parse(localStorage.getItem(key))}catch{}
   const prefs=preferences(stored)
   const save=()=>{try{localStorage.setItem(key,JSON.stringify(prefs))}catch{}}
-  let maximized=false,drawer='',page='inspector',playing=false
+  let maximized=false,drawer='',page='inspector',playing=false,inspecting=false
   const narrow=matchMedia('(max-width: 990px)')
   let mobilePanel=''
   function sync(){
@@ -23,9 +23,11 @@ export function layout(root) {
     $('ws-inspector-page').hidden=page!=='inspector'
     $('ws-world-page').hidden=page!=='world'
     $('ws-max').setAttribute('aria-pressed',String(maximized))
-    $('ws-drawer').hidden=full||!drawer
+    // The paused actor inspector uses the real Console drawer. Its temporary
+    // visibility never overwrites the author's chosen drawer or layout prefs.
+    $('ws-drawer').hidden=!(playing&&inspecting)&&(full||!drawer)
     for(const tab of ['content','console','timeline']){
-      const open=tab===drawer&&!full
+      const open=playing&&inspecting?tab==='console':tab===drawer&&!full
       $('ws-'+tab).setAttribute('aria-expanded',String(open))
       $('ws-'+tab+'-page').hidden=!open
     }
@@ -92,5 +94,5 @@ export function layout(root) {
   }
   narrow.addEventListener('change',sync)
   sync()
-  return {prefs,save,open,select,reveal,toggle,play(value){playing=value;sync()}}
+  return {prefs,save,open,select,reveal,toggle,play(value){playing=value;if(!value)inspecting=false;sync()},inspect(value){inspecting=playing&&value;sync()}}
 }

@@ -8,10 +8,15 @@ import {validateRiverCrossing} from '@travessia/engine/river-crossing'
 import {validateStudioBoundaryTopology} from './boundary-authoring.js'
 import {terrainDocumentBounds,terrainEntityLimit,terrainProfileField} from './terrain-profile.js'
 import {validatePlayerSpawn} from './player-spawn.js'
+import {validateStudioLocalLights} from './local-light-authoring.js'
+import {validateRigidProperties,compileRigidProperties} from './rigid-properties.js'
 import {validatePlayProfile} from './play-profile.js'
 import {validateStudioHud} from './hud-profile.js'
+import {validateStudioSessionMenu} from './session-menu-profile.js'
+import {validateStudioPublicationProfile} from './publication-profile.js'
 import {studioAudioBindings,validateStudioAudioBindings} from './audio-panel.js'
 import {validateStudioOperations} from './operations-authoring.js'
+import {createOperationAssetResolver,canActivateCheckpoint,requireOperationModelBindings} from './operation-model-capabilities.js'
 import { validateNavigationProbe } from './navigation.js'
 import { studioActorOutfits } from './wardrobe-catalog.js'
 import { combatEffects, defineGame, generateWorld, shallowBasin } from '@travessia/engine'
@@ -102,6 +107,8 @@ export function validate(doc) {
   validatePlayProfile(doc?.playProfile)
   validateStudioSegments(doc)
   validateStudioHud(doc?.hud)
+  validateStudioSessionMenu(doc?.sessionMenu)
+  validateStudioPublicationProfile(doc?.publicationProfile)
   validateEnvironment(doc?.environment)
   if(doc?.boundaryTopology!==undefined)validateStudioBoundaryTopology(doc.boundaryTopology,{extent:worldExtent(doc),sector:isSectorWorld(doc),outdoor:environmentValues(doc).mode==='outdoor',radius:studioSpec.character.radius})
   if(doc?.worldSize!==undefined&&![64,256].includes(doc.worldSize))throw Error('Dimensão de mundo inválida.')
@@ -149,8 +156,10 @@ export function validate(doc) {
       (e.kind === 'vegetation' && (typeof e.asset!=='string'||!Object.hasOwn(vegetationCatalogue,e.asset)||e.solid))
     )
       throw Error('Objeto inválido. Confira posição, escala, rotação e colisão.')
+    validateRigidProperties(e)
     ids.add(e.id)
   }
+  validateStudioLocalLights(doc,worldExtent(doc))
   const library=compileLibrary(doc,actorSpec.actions)
   compileStorm(doc,library,worldExtent(doc))
   constructionPlan(doc,worldExtent(doc))
@@ -198,6 +207,8 @@ export function makeWorld(doc) {
 // A new Play/reset simulation copies authored transforms into one Rapier
 // world. No simulation writes back to the document, including impulses.
 export function simulate(doc, { field, foundations, river, voxel }, assets) {
+  const operationAssets=createOperationAssetResolver(id=>assets?.get(id))
+  requireOperationModelBindings(doc,operationAssets)
   const structure=constructionPlan(doc,worldExtent(doc))
   const staticParts=structure?.colliders.map(c=>({...c,r:Math.hypot(c.halfX,c.halfZ),walkable:true,yaw:0}))??[]
   const sectorDynamic=isSectorWorld(doc)&&doc.entities.some(e=>e.kind==='ball'||e.dynamic===true)
@@ -260,7 +271,7 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
       const yaw = (kind === 'platform' ? 0 : entity.yaw) * Math.PI / 180
       const shape = collider?.shape ?? (kind === 'ball' ? 'ball' : kind === 'block' || kind === 'platform' ? 'box' : 'cylinder')
       const collisionBottom = foundation ? bottom - foundation.height : bottom
-      const definition={id,shape,x,y:collisionBottom,z,r,halfX,halfZ,height:bottom+height-collisionBottom,yaw,dynamic,solid,mass:kind==='block'?scale**3:1}
+      const definition={id,shape,x,y:collisionBottom,z,r,halfX,halfZ,height:bottom+height-collisionBottom,yaw,dynamic,solid,mass:kind==='block'?scale**3:1,...compileRigidProperties(entity)}
       definitions.set(id,definition)
       bodies.set(id,{entity,dynamic,r,shape,halfX,halfZ,height,bottom,yaw,foundation})
       if(residence&&dynamic)residence.register(id,{version:1,translation:{x,y:collisionBottom+definition.height/2,z},rotation:{x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)},linear:{x:0,y:0,z:0},angular:{x:0,y:0,z:0},sleeping:false})
@@ -272,13 +283,13 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
   }
   const shots = [], impacts = []
   const audioFacts=[]
-  const audioTargets=new Set((doc.audio?.emitters??[]).filter(e=>['push','contact'].includes(e.trigger)).map(e=>e.trigger+':'+e.target))
+  const audioTargets=new Set((doc.audio?.emitters??[]).filter(e=>['push','contact','operation'].includes(e.trigger)).map(e=>e.trigger+':'+e.target))
   let audioSerial=0
-  function acceptAudio(trigger,item,at,point){
-    const target=String(item.entity.id)
+  function acceptAudio(trigger,target,at,point){
     if(!audioTargets.has(trigger+':'+target))return
-    // Actual committed push or projectile contact only; never queue a frame
-    // effect. At most a fixed step's bounded 100 projectiles plus one push.
+    // Actual committed operation/push or projectile contact only; no frame
+    // effects. A separately authored push cue may coexist with operation cue.
+    // The same queue, simulation serial and voice budget bound both.
     if(audioFacts.length>=128)return
     audioFacts.push(Object.freeze({id:'studio:'+ ++audioSerial,trigger,target,at,
       position:Object.freeze({x:point.x,y:point.y,z:point.z})}))
@@ -293,7 +304,7 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
       if (impacts.length < studioSpec.budgets.particles) impacts.push({...point,life:.24})
       const item=contact.target
       lastHit=item===groundContact?'Terreno':(kinds[item.entity.kind]??'Construção')+' #'+item.entity.id
-      if(item!==groundContact)acceptAudio('contact',item,time,point)
+      if(item!==groundContact)acceptAudio('contact',String(item.entity.id),time,point)
     }
   })
   const position = item => {
@@ -367,7 +378,13 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
       const item=bodies.get(id)
       if(!item||!active(item)||!audioTargets.has('push:'+id))return
       const at=position(item)
-      acceptAudio('push',item,time+rigidStep,{x:at.x,y:at.y+item.height/2,z:at.z})
+      acceptAudio('push',String(item.entity.id),time+rigidStep,{x:at.x,y:at.y+item.height/2,z:at.z})
+    },
+    acceptedOperationAudio(receipt){
+      // Private player interaction host passes the once-per-visit projection
+      // of an actual committed engine event. This is presentation only.
+      if(receipt?.trigger!=='operation'||!audioTargets.has('operation:'+receipt.target))return
+      acceptAudio('operation',receipt.target,time+rigidStep,receipt.position)
     },
     clearSegment:physics.clearSegment,
     colliders(includeSuspended=false) {
@@ -420,8 +437,8 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
       const canActivate=id=>{
         live()
         const item=bodies.get(id)
-        return !closed&&!!item&&!item.dynamic&&item.entity.solid&&
-          ['block','target'].includes(item.entity.kind)&&!activated.has(id)
+        return !closed&&!!item&&!item.dynamic&&active(item)&&
+          canActivateCheckpoint(item.entity,operationAssets)&&!activated.has(id)
       }
       return Object.freeze({
         canActivate,
