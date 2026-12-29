@@ -30,7 +30,7 @@ import { fresh, clean, key, remember, save, saveSettings, memory, count } from '
 import { recordings } from './falas.js'
 import { AudioDirector } from './audio.js'
 import { createRankSequence, rankChange, rankFrame } from './rank-vignette.js'
-import { postprocessingPreference, setPostprocessingPreference, opticalPreferences, applyOpticalPreferences } from './settings.js'
+import { postprocessingPreference, setPostprocessingPreference, opticalPreferences, applyOpticalPreferences, focusDistanceRange, focusIntensities, campaignOpticalProfile } from './settings.js'
 
 const $ = (id) => document.getElementById(id)
 const show = (id, on = true) => {
@@ -604,6 +604,8 @@ function controls(back) {
 function options(back) {
   modal('Opções', 'Imagem e som', back)
   let cloudPending
+  const focusRows=[]
+  const updateFocusRows=()=>{for(const row of focusRows)row.hidden=!settings.depthOfField}
   const updateCloudPending=()=>{
     if(!cloudPending)return
     const pending=!!(game?.connection?.active&&view?.builtCloudDetail!==settings.cloudDetail)
@@ -615,7 +617,8 @@ function options(back) {
     ['cloudDetail', 'Detalhe das nuvens'],
     ['postprocessing', 'Pós-processamento HDR (quando disponível)'],
     ['depthOfField', 'Profundidade de campo (HDR)'],
-    ['focusMode', 'Modo de profundidade de campo'],
+    ['focusDistance', 'Distância nítida', focusDistanceRange.min, focusDistanceRange.max, focusDistanceRange.step],
+    ['focusIntensity', 'Intensidade do desfoque'],
     ['motionBlur', 'Desfoque de movimento da câmera (HDR)'],
     ['fov', 'Campo de visão', 58, 92, 1],
     ['sensitivity', 'Sensibilidade', 0.25, 2.5, 0.05],
@@ -629,7 +632,7 @@ function options(back) {
     const row = document.createElement('label')
     row.className = 'row'
     row.textContent = name
-    const input = document.createElement(['quality','focusMode','cloudDetail'].includes(id) ? 'select' : 'input')
+    const input = document.createElement(['quality','depthOfField','focusIntensity','cloudDetail'].includes(id) ? 'select' : 'input')
     if (id === 'quality') {
       ;['Leve', 'Equilibrado', 'Alto · sombras'].forEach((name, i) =>
         input.add(new Option(name, String(i))),
@@ -638,25 +641,38 @@ function options(back) {
     } else if(id==='cloudDetail'){
       ;['Céu anterior · desligado','Econômico','Automático · qualidade gráfica','Detalhado · volume'].forEach((name,i)=>input.add(new Option(name,String(i))))
       input.value=settings.cloudDetail
-    } else if(id==='focusMode'){
-      input.add(new Option('Fixa · 24 m','fixed'))
-      input.add(new Option('Dinâmica · alvo','dynamic'))
-      input.value=settings.focusMode
+    } else if(id==='depthOfField'){
+      input.add(new Option('Fixo','fixed'))
+      input.add(new Option('Desligado','off'))
+      input.value=settings.depthOfField?'fixed':'off'
+    } else if(id==='focusIntensity'){
+      focusIntensities.forEach(({label},i)=>input.add(new Option(label,String(i))))
+      input.value=settings.focusIntensity
     } else if (max) {
       Object.assign(input, { type: 'range', min, max, step, value: settings[id] })
     } else {
       input.type = 'checkbox'
       input.checked = settings[id]
     }
+    let focusDistanceLabel
+    if(id==='focusDistance'){
+      input.setAttribute('aria-label',name)
+      focusDistanceLabel=document.createElement('output')
+      focusDistanceLabel.textContent=settings.focusDistance+'\u00a0m'
+    }
+    if(id==='focusDistance'||id==='focusIntensity'){focusRows.push(row);updateFocusRows()}
     input.oninput = () => {
       if (id === 'postprocessing') {
         setPostprocessingPreference(settings, input.checked, view?.display)
         storeSettings()
         return
       }
-      settings[id] = input.type === 'checkbox' ? input.checked : id==='focusMode'?input.value:Number(input.value)
+      settings[id] = input.type === 'checkbox' ? input.checked : id==='depthOfField'?input.value==='fixed':Number(input.value)
       storeSettings()
-      if (['motion','depthOfField','focusMode','motionBlur'].includes(id)) view?.display.setOpticalPreferences({depthOfField:settings.depthOfField,focusMode:settings.focusMode,motionBlur:settings.motionBlur,reducedMotion:!settings.motion||matchMedia('(prefers-reduced-motion: reduce)').matches})
+      if(id==='depthOfField')updateFocusRows()
+      if(id==='focusDistance')focusDistanceLabel.textContent=settings.focusDistance+'\u00a0m'
+      if(id==='focusDistance'||id==='focusIntensity')view?.display.optics.setProfile(campaignOpticalProfile(gameSpec.visuals,settings))
+      if (['motion','depthOfField','motionBlur'].includes(id)) view?.display.setOpticalPreferences({depthOfField:settings.depthOfField,focusMode:'fixed',motionBlur:settings.motionBlur,reducedMotion:!settings.motion||matchMedia('(prefers-reduced-motion: reduce)').matches})
       if(id==='cloudDetail'&&view&&game){
         if(view.applyCloudPreference())view.draw(0.016,film)
         updateCloudPending()
@@ -669,6 +685,7 @@ function options(back) {
       }
       if (id === 'voices' && !settings.voices) audio.silence()
     }
+    if(focusDistanceLabel)row.append(focusDistanceLabel)
     row.append(input)
     panel.append(row)
     if(id==='cloudDetail'){cloudPending=paragraph('','muted');cloudPending.setAttribute('role','status');updateCloudPending()}
