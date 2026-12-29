@@ -45,7 +45,7 @@ export function environment({ surface = () => 'soil', capacity = 48, saved, regi
         side,
         amount,
         start: time,
-        life: splash ? 0.58 : material === 'mud' ? 17 : material === 'soil' ? 10 : 3,
+        life: splash ? 0.58 : material === 'mud' ? 17 : material === 'soil' ? 10 : material === 'river-sand' ? 11 : 3,
       })
       cursor = (cursor + 1) % capacity
       return material

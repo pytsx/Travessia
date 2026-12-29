@@ -28,7 +28,7 @@ export function* terrainSectorSteps({field,x,z,cells=128,uvScale=5,maskAt=(_x,_z
     heights.set(field.heights.subarray(start,start+localStride),j*localStride)
     if((j+1)%16===0)yield
   }
-  const geometry=yield* terrainSurfaceSteps({field:{heights,resolution:cells,materialBlendAtVertex:k=>field.materialBlendAtVertex?.((top+Math.floor(k/localStride))*stride+left+k%localStride)??-1},extent:size/2,resolution:cells,uvScale,
+  const geometry=yield* terrainSurfaceSteps({field:{heights,resolution:cells,materialBlendAtVertex:k=>field.materialBlendAtVertex?.((top+Math.floor(k/localStride))*stride+left+k%localStride)??-1,...(field.terrainDeposit?{terrainDeposit:{byteAtVertex:k=>field.terrainDeposit.byteAtVertex((top+Math.floor(k/localStride))*stride+left+k%localStride)}}:{})},extent:size/2,resolution:cells,uvScale,
     maskAt:(u,v,ny,out,k)=>maskAt(u+cx,v+cz,ny,out,(top+Math.floor(k/localStride))*stride+left+k%localStride)})
   geometry.translate(cx,0,cz)
   const {position,uv,normal,color}=geometry.attributes,sample=[0,1,1],v=new T.Vector3()

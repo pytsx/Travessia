@@ -46,7 +46,8 @@ export function* soilSteps(scene, a, game, lights, quality=1) {
   const continuation=continuationFor(game)
   const binding=generated?regionalTerrainMoistureBinding(game,{extent,continuation}):null
   const procedural=generated?proceduralTerrainMaterial({...regionalTerrainProfile(i,game.seed>>>0),quality,
-    ...(binding?{regionalWetness:binding.projection}: {})}):null
+    ...(binding?{regionalWetness:binding.projection}: {}),
+    ...(f.terrainDeposit?{depositMaterial:f.terrainDeposit.material}:{})}):null
   if(procedural){
     try{ownSceneLease(scene,[procedural.material,...procedural.maps],procedural.release)}
     catch(error){procedural.release();throw error}

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {surfaceRecipe,surfacePool,surfaceBytes} from './pbr-surfaces.js'
+import {materialCatalogue} from './material-catalogue.js'
 import {terrainMoistureProjection} from './terrain-moisture-projection.js'
 export {terrainMoistureProjection} from './terrain-moisture-projection.js'
 
@@ -45,14 +46,18 @@ function layerMaps(lease){
 }
 // Use the existing PBR surface pool and standard Three lighting pipeline.
 // Wetness only changes diffuse/roughness uniforms; all maps stay immutable.
-export function proceduralTerrainMaterial({recipe,quality=1,color=0xffffff,bumpScale=.19,pool,regionalWetness}={}){
+export function proceduralTerrainMaterial({recipe,quality=1,color=0xffffff,bumpScale=.19,pool,regionalWetness,depositMaterial}={}){
   const r=proceduralTerrainRecipe(recipe)
   if(!Number.isFinite(bumpScale)||bumpScale<0||bumpScale>.3)throw RangeError('Invalid terrain relief')
-  const ownedPool=!pool,cache=pool??surfacePool({budgetBytes:surfaceBytes(quality)*3}),leases=[]
+  const authoredDeposit=depositMaterial===undefined?null:materialCatalogue[depositMaterial]?.recipe
+  if(depositMaterial!==undefined&&(!authoredDeposit||!['soil','stone'].includes(authoredDeposit.preset)||authoredDeposit.metalness!==0||authoredDeposit.opacity!==1))throw RangeError('Invalid terrain deposit material')
+  const count=authoredDeposit?4:3
+  const ownedPool=!pool,cache=pool??surfacePool({budgetBytes:surfaceBytes(quality)*count}),leases=[]
   let material,regional,closed=false
   try{
     for(const key of keys)leases.push(cache.acquire(r.layers[key],quality))
-    const [soil,trail,rock]=leases.map(layerMaps)
+    if(authoredDeposit)leases.push(cache.acquire(surfaceRecipe({...authoredDeposit,scale:1,detail:{...authoredDeposit.detail,meters:1,direction:0}}),quality))
+    const [soil,trail,rock,deposit]=leases.map(layerMaps)
     regional=regionalWetness===undefined?null:terrainMoistureProjection(regionalWetness)
     const wetness={value:0},frequencies={value:new T.Vector3(...r.frequencies)}
     material=new T.MeshStandardMaterial({color,vertexColors:true,map:soil.color,normalMap:soil.normal,
@@ -60,8 +65,25 @@ export function proceduralTerrainMaterial({recipe,quality=1,color=0xffffff,bumpS
     material.name='Procedural terrain · mineral layers'
     material.normalScale.setScalar(bumpScale*5)
     const wetExpression=regional?'terrainSurfaceWetness':'terrainWetness'
-    material.customProgramCacheKey=()=> regional?'procedural-terrain-mineral-v1:regional-moisture-v1':'procedural-terrain-mineral-v1'
-    material.onBeforeCompile=shader=>{
+    material.customProgramCacheKey=()=> 'procedural-terrain-mineral-v1'+(regional?':regional-moisture-v1':'')+(deposit?':surface-deposit-v1':'')
+    material.onBeforeCompile=(shader,renderer)=>{
+      // 3 base PBR maps + 6 layered maps + Three dfgLUT + 2 solar maps
+      // + optional regional grid + 3 deposit maps = 15 / 16. On a
+      // capability-deficient renderer retain the old surface explicitly.
+      let activeDeposit=deposit
+      const required=regional?16:15
+      if(deposit&&renderer?.capabilities?.maxTextures<required){
+        activeDeposit=null
+        if(!material.userData.terrainDepositUnavailable){
+          material.userData.terrainDepositUnavailable={required,available:renderer.capabilities.maxTextures}
+          console.warn('Terrain deposit unsupported: fragment sampler budget; using original terrain presentation',material.userData.terrainDepositUnavailable)
+        }
+      }
+      if(activeDeposit){
+        Object.assign(shader.uniforms,{terrainDepositColor:{value:deposit.color},terrainDepositNormal:{value:deposit.normal},terrainDepositRoughness:{value:deposit.roughness},terrainDepositFrequency:{value:5/authoredDeposit.detail.meters},terrainDepositNormalScale:{value:authoredDeposit.normal}})
+        shader.vertexShader='attribute float terrainDepositWeight; varying float vTerrainDepositWeight;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvTerrainDepositWeight=terrainDepositWeight;')
+        shader.fragmentShader='uniform sampler2D terrainDepositColor,terrainDepositNormal,terrainDepositRoughness; uniform float terrainDepositFrequency,terrainDepositNormalScale; varying float vTerrainDepositWeight;\n'+shader.fragmentShader
+      }
       Object.assign(shader.uniforms,{terrainTrailColor:{value:trail.color},terrainRockColor:{value:rock.color},
         terrainTrailNormal:{value:trail.normal},terrainRockNormal:{value:rock.normal},
         terrainTrailRoughness:{value:trail.roughness},terrainRockRoughness:{value:rock.roughness},
@@ -83,20 +105,24 @@ export function proceduralTerrainMaterial({recipe,quality=1,color=0xffffff,bumpS
         // broad world scale, not a fourth texture or independent noise.
         float broad=texture2D(map,vMapUv*.293).g;
         vec3 terrainColor=soilColor*terrainBlend.x+trailColor*terrainBlend.y+rockColor*terrainBlend.z;
-        diffuseColor.rgb*=terrainColor*(.84+.72*broad)*(1.-.28*${wetExpression});
+        ${activeDeposit?`float terrainDepositBlend=clamp(vTerrainDepositWeight,0.,1.);
+        vec2 terrainDepositUV=vMapUv*terrainDepositFrequency,terrainDepositDx=dFdx(terrainDepositUV),terrainDepositDy=dFdy(terrainDepositUV);
+        if(terrainDepositBlend>0.)terrainColor=mix(terrainColor,textureGrad(terrainDepositColor,terrainDepositUV,terrainDepositDx,terrainDepositDy).rgb,terrainDepositBlend);`:''}
+        diffuseColor.rgb*=terrainColor*${activeDeposit?'mix(.84+.72*broad,1.,terrainDepositBlend)':'(.84+.72*broad)'}*(1.-.28*${wetExpression});
       `).replace('#include <color_fragment>',`
         diffuseColor.rgb*=vColor.b*mix(vec3(.33,.46,.45),vec3(1.),vColor.g);
       `).replace('#include <roughnessmap_fragment>',`
         float dryRoughness=texture2D(roughnessMap,tsUV).g*terrainBlend.x+
           texture2D(terrainTrailRoughness,ttUV).g*terrainBlend.y+texture2D(terrainRockRoughness,trUV).g*terrainBlend.z;
+        ${activeDeposit?'if(terrainDepositBlend>0.)dryRoughness=mix(dryRoughness,textureGrad(terrainDepositRoughness,terrainDepositUV,terrainDepositDx,terrainDepositDy).g,terrainDepositBlend);':''}
         float roughnessFactor=roughness*mix(dryRoughness,max(.58,dryRoughness*.79),${wetExpression});
       `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace(
         'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
-        'vec3 mapN = normalize((texture2D(normalMap,tsUV).xyz*2.-1.)*terrainBlend.x+(texture2D(terrainTrailNormal,ttUV).xyz*2.-1.)*terrainBlend.y+(texture2D(terrainRockNormal,trUV).xyz*2.-1.)*terrainBlend.z);'))
+        'vec3 mapN = normalize((texture2D(normalMap,tsUV).xyz*2.-1.)*terrainBlend.x+(texture2D(terrainTrailNormal,ttUV).xyz*2.-1.)*terrainBlend.y+(texture2D(terrainRockNormal,trUV).xyz*2.-1.)*terrainBlend.z);').replace('mapN.xy *= normalScale;',activeDeposit?`mapN.xy *= normalScale;\n        if(terrainDepositBlend>0.){vec3 depositN=textureGrad(terrainDepositNormal,terrainDepositUV,terrainDepositDx,terrainDepositDy).xyz*2.-1.; depositN.xy*=terrainDepositNormalScale; mapN=normalize(mix(mapN,depositN,terrainDepositBlend));}`:'mapN.xy *= normalScale;'))
     }
-    const maps=Object.freeze([...[soil,trail,rock].flatMap(m=>Object.values(m)),...(regional?[regional.texture]:[])])
+    const maps=Object.freeze([...[soil,trail,rock,...(deposit?[deposit]:[])].flatMap(m=>Object.values(m)),...(regional?[regional.texture]:[])])
     const release=()=>{if(closed)return;closed=true;material.dispose();regional?.dispose();for(const lease of leases)lease.release();if(ownedPool)cache.dispose()}
-    return {recipe:r,material,maps,bytes:surfaceBytes(quality)*3+(regional?.bytes??0),
+    return {recipe:r,material,maps,bytes:surfaceBytes(quality)*count+(regional?.bytes??0),
       ...(regional?{setRegionalMoisture:source=>regional.update(source),regionalMoisture:regional}:{}),
       setWetness(value){if(closed)throw Error('Terrain surface released');if(!Number.isFinite(value)||value<0||value>1)throw RangeError('Invalid wetness');wetness.value=value},
       get wetness(){return wetness.value},release}

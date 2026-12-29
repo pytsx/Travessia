@@ -13,7 +13,7 @@ function renderSoil(g){
  const scene=new T.Scene(),placeholder=new T.Texture(),a={tex:{tiles:Array(7).fill(placeholder)},mesh(scene,geo,material){const m=new T.Mesh(geo,material);scene.add(m);return m}}
  const draw=finishSteps(soilSteps(scene,a,g,{intersectsBox:()=>false},0))
  const native=scene.children[0],cam=new T.PerspectiveCamera(64,1.6,.05,280);cam.position.set(0,8,12);cam.lookAt(0,0,0);cam.updateMatrixWorld()
- const shader=m=>{const s={uniforms:{},fragmentShader:'#include <map_fragment>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>'};m.onBeforeCompile(s);return s}
+ const shader=m=>{const s={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <map_fragment>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>'};m.onBeforeCompile(s);return s}
  const lit=shader(native.material[0]),outside=shader(native.material[1]),continuations=scene.children.filter(o=>o.name==='Visual river bank continuation')
  assert.equal(continuations.length,2)
  const grid=lit.uniforms.terrainMoistureGrid?.value,tr=lit.uniforms.terrainMoistureTransform?.value

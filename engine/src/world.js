@@ -5,6 +5,7 @@ import { waves } from './waves.js'
 import { riverValleySteps } from './river.js'
 import { climate } from './climate.js'
 import { spatialClimate } from './spatial-climate.js'
+import {surfaceDepositProfile} from './terrain-surface-deposit.js'
 
 export function validateWorld(spec) {
   const validSize = Array.isArray(spec?.size) && spec.size.length === 2 &&
@@ -31,6 +32,7 @@ export function validateWorld(spec) {
         ![rockRelief,earthRelief].every(v=>Number.isFinite(v)&&v>=0&&v<=.25)||!Number.isFinite(reliefPatchSize)||reliefPatchSize<3||reliefPatchSize>20||
         !['none', 'rings', 'waves', 'radial'].includes(ridges))
       throw new RangeError('Invalid river valley')
+    if(spec.valley.surfaceDeposit!==undefined){if(frozen)throw RangeError('Frozen terrain deposit unsupported');surfaceDepositProfile(spec.valley.surfaceDeposit)}
   }
   if (spec.districts) {
     const { cell, edge, splitChance, laneChance, laneWidth, floorRange } = spec.districts

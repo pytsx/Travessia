@@ -1,6 +1,7 @@
 // One local effects bus per AudioContext. Narrative voice and music stay with the game.
 export const footsteps = Object.freeze({
   soil: [0.94, 2250],
+  'river-sand': [0.90, 2850],
   stone: [1.16, 6800],
   ice: [1.34, 9400],
   wood: [0.79, 3300],

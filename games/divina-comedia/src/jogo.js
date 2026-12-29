@@ -198,7 +198,7 @@ export class Game {
         if (f.bridge(x, z)) return 'stone'
         if (i === 3) return 'ice'
         if (f.submerged({ x, z }, this.time, this.climate.state.swell) > 0.02) return 'water'
-        return [0, 4, 5].includes(i) ? 'soil' : 'stone'
+        return f.surfaceMaterialAt?.(x,z)??([0, 4, 5].includes(i) ? 'soil' : 'stone')
       },
     })
     const spawn = [3, -3, 4, -4]
