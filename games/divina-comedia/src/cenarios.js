@@ -502,7 +502,8 @@ export function* makeLevelSteps(scene, a, game, quality) {
       ground(game.field, game.star.x, game.star.z) + 1.15 + Math.sin(t * 2.4) * 0.18
     const climate = game.climate.state
     monitor.mark('cenário')
-    applyWeather(climate)
+    const skyField=game.climate.skyFor?.(i)??(game.climate.fieldChapter===i?game.climate.skyField?.():null)
+    applyWeather(climate,skyField)
     monitor.mark('chuva e clima visual')
     motes.update(t,1-climate.rain)
     sky.tint(climate)

@@ -5,6 +5,7 @@ import * as T from '@travessia/engine/three'
 import {characterWorld} from '@travessia/engine/character-controller'
 import {sceneTransitionSession,sceneTaskQueue,sceneTransitionProgress} from '@travessia/engine/scene-transition'
 import {indexObstacles,monitor} from '@travessia/engine'
+import {blendSkyFields} from '@travessia/engine/spatial-sky'
 import {signalNpc} from './npc-memory.js'
 import {instance,dispose,disposeSteps} from '@travessia/engine/graphics'
 import {gameSpec} from '../game.js'
@@ -137,6 +138,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   const blendedState={...sourceClimate.state}
   const bridgeClimate={state:blendedState,checkpoint:()=>sourceClimate.checkpoint?.(),
     fieldFor(chapter){return chapter===link.from?sourceClimate.field:chapter===link.to?arrivalClimate.field:null},
+    skyFor(chapter){return blendSkyFields(sourceClimate.skyField?.(),arrivalClimate.skyField?.(),this.fieldFor(chapter),climateBlend)},
     update(t,x=g.p.x,z=g.p.z,worldTime=g.weatherEpoch+g.time){
     const absoluteZ=z+origin
     // The overlapping lattices describe the same global weather. Resolve

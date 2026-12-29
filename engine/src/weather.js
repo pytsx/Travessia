@@ -227,7 +227,8 @@ export function weather(
     lightning = new T.Color()
   const axis = Math.atan2(u.starDir.value.x, -u.starDir.value.z)
   const fogDay = nightPalette ? color(0xa1bdce) : baseFog
-  return (s) => {
+  return (s,spatialSkySource) => {
+    sky.updateSpatialWeather?.(spatialSkySource)
     const { day, twilight, storm, fog } = s
     const flash = flashes ? s.flash : 0
     nightLightingSample(nightProfile,day,s.altitude,nightScale)
@@ -257,8 +258,27 @@ export function weather(
       (nightPalette ? 1 + day * 0.65 : 0.34 + 0.66 * day) * (1 - cloud * 0.37)*nightScale.water*precipitationScale.water + flash * 0.67
     sky.animate(s.windTravel)
     lightning.copy(white).multiplyScalar(flash * 0.46)
-    for (const p of palette) {
+    if(u.spatialSkySolar){
+      u.spatialSkySolar.value.set(day,twilight,visibility,nightScale.sky)
+      u.spatialSkyLightning.value.copy(lightning)
+      if(precipitationProfile){
+        // Solar time is global. Mix the authored day/night coefficients here,
+        // then sample rain and storm along each ray in the directional sky.
+        // This is algebraically identical to precipitationLightingSample at
+        // the same location, without extra field or volume texture reads.
+        const blendRadiance=(kind,key)=>T.MathUtils.lerp(precipitationProfile.night?.[kind][key]??1,precipitationProfile[kind][key],day)
+        u.spatialSkyPrecipitationRain.value.set(blendRadiance('rain','sky'),blendRadiance('rain','direct'))
+        u.spatialSkyPrecipitationStorm.value.set(blendRadiance('storm','sky'),blendRadiance('storm','direct'))
+      }
+    }
+    for (let index=0;index<palette.length;index++) {
+      const p=palette[index]
       grey.copy(p.grey).multiplyScalar(0.19 + 0.81 * day)
+      if(u.spatialSkyBaseColors){
+        u.spatialSkyBaseColors.value[index].copy(p.night).lerp(p.day,day)
+        u.spatialSkyWarmColors.value[index].copy(p.warm)
+        u.spatialSkyGreyColors.value[index].copy(grey)
+      }
       p.dest
         .copy(p.night)
         .lerp(p.day, day)

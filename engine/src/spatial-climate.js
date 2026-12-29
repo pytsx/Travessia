@@ -10,22 +10,21 @@ const keys=['pressure','temperature','humidity','cloud','windX','windZ','gust']
 const N=keys.length
 const roundWind=v=>Math.round(clamp(v/2*.5+.5,0,1)*255)
 
-export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval=.25,frontProfile="legacy"}={}) {
+export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval=.25,sky=false,frontProfile="legacy"}={}) {
   if(!Number.isInteger(seed)||!Number.isInteger(size)||size<4||size>64||
-    ![cell,interval,originX,originZ].every(Number.isFinite)||cell<=0||interval<=0||!["legacy","coherent-v1"].includes(frontProfile))
+    ![cell,interval,originX,originZ].every(Number.isFinite)||cell<=0||interval<=0||typeof sky!=='boolean'||!['legacy','coherent-v1'].includes(frontProfile))
     throw new RangeError('Invalid meteorology grid')
   const low=-(size-1)*cell*.5, high=-low, n=noise(seed^0x17c419), humidNoise=noise(seed^0x44fa17)
   const rng=random(seed^0x7ad921),phase=rng()*Math.PI*2,phase2=rng()*Math.PI*2,bearing=rng()*Math.PI*2
   const cx=Math.cos(bearing),cz=Math.sin(bearing),coherent=frontProfile==="coherent-v1"
   let a=new Float32Array(size*size*N),b=new Float32Array(a.length),bucket=NaN,revision=0,blend=0
-  const windImage=new Uint8Array(size*size*4)
+  const windImage=new Uint8Array(size*size*4),skyImage=sky?new Uint8Array(size*size*4):null
+  let fieldTime=0
   // Sample the same global continuum regardless of region. Adjacent grids
   // on aligned lattices have identical overlapping values and directions.
   function pressure(x,z,t){
     const u=x-t*.9*cx,v=z-t*.9*cz
-    // Legacy wave-dominant pressure creates narrow parallel rain bands.
-    // In coherent v1 a broad 2D pressure system dominates the weak
-    // longer wave. Humidity variation follows the same spatial scale.
+    // Broad coherent pressure systems retain the same global advection.
     if(coherent)return clamp(.5+.16*Math.sin(u*.018+v*.011+phase)+.46*n(u*.014,v*.014),0,1)
     return clamp(.5+.34*Math.sin(u*.051+v*.031+phase)+.16*n(u*.018,v*.018),0,1)
   }
@@ -57,9 +56,11 @@ export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval
       for(let i=0,j=0;i<a.length;i+=N,j+=4){
         windImage[j]=roundWind(a[i+4]);windImage[j+1]=roundWind(a[i+5])
         windImage[j+2]=roundWind(b[i+4]);windImage[j+3]=roundWind(b[i+5])
+        // Existing meteorological snapshots only; never a second field.
+        if(skyImage){skyImage[j]=Math.round(a[i+2]*255);skyImage[j+1]=Math.round(a[i+3]*255);skyImage[j+2]=Math.round(b[i+2]*255);skyImage[j+3]=Math.round(b[i+3]*255)}
       }
     }
-    blend=clamp(t/interval-next,0,1)
+    blend=clamp(t/interval-next,0,1);fieldTime=t
   }
   function sample(x,z,out={}){
     if(!Number.isFinite(x)||!Number.isFinite(z))throw new RangeError('Invalid field position')
@@ -75,7 +76,8 @@ export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval
   }
   update(0)
   return Object.freeze({update,sample,size,cell,min:low,max:high,originX,originZ,interval,windImage,...(coherent?{frontProfile}:{}),
-    get blend(){return blend},get revision(){return revision},get bytes(){return a.byteLength+b.byteLength+windImage.byteLength}})
+    get blend(){return blend},get revision(){return revision},get bytes(){return a.byteLength+b.byteLength+windImage.byteLength+(skyImage?.byteLength??0)},
+    ...(skyImage?{skyImage,advection:Object.freeze([cx*.9,cz*.9]),skyNoiseOffset:(seed>>>0)%4096/4096}:{}),get fieldTime(){return fieldTime}})
 }
 
 // The existing weather clock remains authoritative for solar time, authored
@@ -85,6 +87,7 @@ export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval
 // not changed by where the observer happens to stand.
 export function spatialClimate(clock,options={}){
   const field=meteorology(options),state={...clock.state,spatial:true,windTravelX:0,windTravelZ:0}
+  const skyEnvelope=new Float32Array(4),skyView=field.skyImage?Object.freeze({field,from:skyEnvelope,to:skyEnvelope,mix:0}):null
   const scratch={},local={},phaseTime=Number.isFinite(options.phaseTime)&&options.phaseTime>=0?options.phaseTime:0
   const baseOffset=clock.state.time,saved=options.checkpoint
   let x=options.x??0,z=options.z??0,lastTime=0,fieldTime=phaseTime,weight=clock.state.mode==='auto'?1:0,from=weight,target=weight,transition=-Infinity
@@ -118,6 +121,7 @@ export function spatialClimate(clock,options={}){
     x=px;z=pz;lastTime=t;fieldTime=worldTime
     weight=mix(from,target,smooth((base.time-transition)/2.4))
     field.update(worldTime)
+    if(skyView){skyEnvelope[0]=base.rain;skyEnvelope[1]=base.fog;skyEnvelope[2]=base.storm;skyEnvelope[3]=weight}
     sampleAt(x,z+sourceZOffset,local,sourceField)
     Object.assign(state,base,local)
     const stormRatio=base.storm?local.storm/base.storm:1
@@ -132,7 +136,7 @@ export function spatialClimate(clock,options={}){
   }
   const modes=['auto','rain','storm','fog','clear']
   update(0)
-  return {state,field,update,sampleAt,set,advance:()=>clock.advance(),next:()=>set(modes[(modes.indexOf(state.mode)+1)%modes.length]),
+  return {state,field,skyField:()=>skyView,update,sampleAt,set,advance:()=>clock.advance(),next:()=>set(modes[(modes.indexOf(state.mode)+1)%modes.length]),
     checkpoint:()=>({version:1,base:clock.checkpoint(),from,target,transition:Number.isFinite(transition)?transition:null,
       windTravelX:state.windTravelX,windTravelZ:state.windTravelZ}),
     get fieldTime(){return fieldTime}}

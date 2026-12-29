@@ -17,6 +17,7 @@
     "./facial": "./src/facial.js",
     "./local-lights": "./src/local-lights.js",
     "./graphics": "./src/graphics.js",
+    "./spatial-sky": "./src/spatial-sky.js",
     "./vfx": "./src/vfx.js",
     "./terrain-textures": "./src/terrain-textures.js",
     "./procedural-terrain": "./src/terrain-procedural.js",
