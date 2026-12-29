@@ -43,7 +43,8 @@ export function createVfxMotes(parent,{positions,texture,color,size=.079,
 
 // Existing native instanced flame sheet implementation, extracted from the
 // host. No weather, physical heat, lighting or gameplay ownership.
-export function createVfxFlames(scene,fires,color,{name='VFX flames',dimensions}={}){
+export function createVfxFlames(scene,fires,color,{name='VFX flames',dimensions,sourceGain=false}={}){
+  if(typeof sourceGain!=='boolean')throw RangeError('VFX flame source gain opt-in')
   // Optional local billboard dimensions in meters. The default retains the
   // original fixed brazier shader and transforms byte-for-byte.
   const adjustable=dimensions!==undefined
@@ -55,6 +56,7 @@ export function createVfxFlames(scene,fires,color,{name='VFX flames',dimensions}
     baseOffset=adjustable?(dimensions.baseOffset??0):.26
   if(!scene?.isObject3D||!Array.isArray(fires)||fires.length>2048||
       fires.some(p=>!p||![p.x,p.y,p.z].every(Number.isFinite))||!validColor(color)||typeof name!=='string'||name.length>96)throw RangeError('VFX flame field')
+  if(sourceGain&&new Set(fires).size!==fires.length)throw RangeError('Duplicate VFX flame source')
   const time = { value: 0 },transitionDensity={value:0},flameSize={value:new T.Vector2(width,height)},flameOpacity={value:1}
   const mat = new T.ShaderMaterial({
     transparent: true,
@@ -111,7 +113,20 @@ export function createVfxFlames(scene,fires,color,{name='VFX flames',dimensions}
   }
   const mesh = new T.InstancedMesh(new T.PlaneGeometry(), mat, fires.length)
   const matrix = new T.Matrix4()
-  fires.forEach(({ x, y, z }, i) => mesh.setMatrixAt(i, matrix.makeTranslation(x, y - baseOffset, z)))
+  // The host may sort source objects for its light budget each frame.
+  // Instance locations and this identity→slot map never follow that sort.
+  const instanceSlot=sourceGain?new WeakMap():null
+  const gains=sourceGain?new T.InstancedBufferAttribute(new Float32Array(fires.length).fill(1),1).setUsage(T.DynamicDrawUsage):null
+  fires.forEach((f,i)=>{
+    const {x,y,z}=f
+    mesh.setMatrixAt(i,matrix.makeTranslation(x,y-baseOffset,z))
+    instanceSlot?.set(f,i)
+  })
+  if(gains){
+    mesh.geometry.setAttribute('flameSourceGain',gains)
+    mat.vertexShader='attribute float flameSourceGain;\nvarying float sourceEmissionGain;\n'+mat.vertexShader.replace('st=uv;','st=uv;sourceEmissionGain=flameSourceGain;')
+    mat.fragmentShader='varying float sourceEmissionGain;\n'+mat.fragmentShader.replace('alpha*exp(-mist*mist)','alpha*sourceEmissionGain*exp(-mist*mist)')
+  }
   mesh.frustumCulled = false
   mesh.name = name
   scene.add(mesh)
@@ -136,6 +151,16 @@ export function createVfxFlames(scene,fires,color,{name='VFX flames',dimensions}
     transitionDensity.value=density
   }
   update.mesh=mesh
+  if(gains){
+    update.instanceSlot=f=>instanceSlot.get(f)
+    update.setSourceGain=(f,gain)=>{
+      const i=instanceSlot.get(f)
+      if(i===undefined||!inRange(gain,.8,1))throw RangeError('VFX flame source gain')
+      if(closed||materialReleased||geometryReleased||meshReleased)return
+      const value=Math.fround(gain)
+      if(gains.getX(i)!==value){gains.setX(i,value);gains.needsUpdate=true}
+    }
+  }
   update.dispose=()=>{
     if(closed)return
     closed=true;mesh.removeFromParent()

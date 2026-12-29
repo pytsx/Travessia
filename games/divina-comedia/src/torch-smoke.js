@@ -19,8 +19,12 @@ export const torchSmokeRecipe=compileVfx(smokeRecipe)
 // Spatial wind sets the birth lift direction; no conflicting fixed horizontal
 // acceleration can bend it against that direction. Vertical buoyancy persists.
 export const spatialTorchSmokeRecipe=compileVfx({...smokeRecipe,id:'torch-billowing-smoke-regional',components:smokeRecipe.components.map(c=>({...c,wind:[0,.08,0]}))})
+// Same emitter, life, trajectory, pool and cap. Only newly born billow
+// rate reads the bounded sourceGain from the actual exposed flame.
+export const exposedTorchSmokeRecipe=compileVfx({...smokeRecipe,id:'torch-billowing-smoke-exposed',
+ channels:{sourceGain:{min:.8,max:1,default:1}},components:smokeRecipe.components.map(c=>({...c,wind:[0,.08,0],bind:[{field:'rate',input:'sourceGain',curve:[.8,1]}]}))})
 const duration=30
-const slot=()=>({source:null,position:new Vector3(),lift:new Vector3(0,1,0),id:0,previous:0,serial:0})
+const slot=()=>({source:null,position:new Vector3(),lift:new Vector3(0,1,0),id:0,previous:0,serial:0,values:{sourceGain:1}})
 export function torchSmokePresenter(scene,fires,quality){
  const capacity=quality===0?0:quality===1?3:4
  if(!capacity||!fires.length)return null
@@ -29,7 +33,7 @@ export function torchSmokePresenter(scene,fires,quality){
  // out of that capture, and compose smoke before existing additive fire.
  root.userData.excludeReflection=true;root.renderOrder=-1;scene.add(root)
  const world=createVfx(root,{particles:capacity*30,segments:capacity*30,effects:capacity*2,spheres:1,instances:1,near:12,far:28,coverage:.95})
- world.prepare([torchSmokeRecipe,spatialTorchSmokeRecipe])
+ world.prepare([torchSmokeRecipe,spatialTorchSmokeRecipe,...(fires.some(f=>f.weatherExposure?.exposed)?[exposedTorchSmokeRecipe]:[])])
  const slots=Array.from({length:capacity},slot),p=new Vector3(),eye=new Vector3()
  let active=false,closed=false
  function release(s){if(s.id)world.stop(s.id);if(s.previous)world.stop(s.previous);s.source=null;s.id=s.previous=0;s.serial=0}
@@ -45,6 +49,7 @@ export function torchSmokePresenter(scene,fires,quality){
    // x/z drift is stable; its initial lean responds to actual wind.
    const local=typeof wind==='function'?wind(s.source):null
    s.spatial=!!(local&&Number.isFinite(local.windX)&&Number.isFinite(local.windZ))
+   s.values.sourceGain=s.source.weatherExposure?.exposed?s.source.weatherGain??1:1
    if(s.spatial){
      s.lift.set(.12*local.windX,1,.12*local.windZ).normalize();return
    }
@@ -53,7 +58,8 @@ export function torchSmokePresenter(scene,fires,quality){
  }
  function emit(s){
    const f=s.source,seed=(Math.imul(Math.round(f.x*1000),73856093)^Math.imul(Math.round(f.z*1000),19349663)^Math.imul(++s.serial,83492791))>>>0
-   return world.play(s.spatial?spatialTorchSmokeRecipe:torchSmokeRecipe,{sockets:{fuel:s.position,lift:s.lift},seed})
+   const exposed=s.spatial&&f.weatherExposure?.exposed
+   return world.play(exposed?exposedTorchSmokeRecipe:s.spatial?spatialTorchSmokeRecipe:torchSmokeRecipe,{sockets:{fuel:s.position,lift:s.lift},seed,...(exposed?{values:s.values}:{})})
  }
  function reset(){world.reset();for(const s of slots){s.source=null;s.id=s.previous=0;s.serial=0}active=false}
  function update(dt,camera,wind,enabled=true){
@@ -76,5 +82,5 @@ export function torchSmokePresenter(scene,fires,quality){
    }
    world.update(Math.max(0,Math.min(1,dt)),camera.position)
  }
- return {root,update,reset,get stats(){return {...world.stats,sources:slots.filter(s=>s.source).length,allocations:world.allocations}},dispose(){if(closed)return;closed=true;world.dispose();root.removeFromParent()}}
+ return {root,update,reset,get exposure(){return slots.filter(s=>s.source?.weatherExposure?.exposed).map(s=>({x:s.source.x,z:s.source.z,gain:s.values.sourceGain,spatial:s.spatial}))},get stats(){return {...world.stats,sources:slots.filter(s=>s.source).length,allocations:world.allocations}},dispose(){if(closed)return;closed=true;world.dispose();root.removeFromParent()}}
 }

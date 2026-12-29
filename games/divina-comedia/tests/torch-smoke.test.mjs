@@ -52,3 +52,22 @@ test('actual smoke particle centers follow opposite local wind directions, same 
  assert.ok(left<-.05&&right>.05,JSON.stringify({left,right}))
  console.log('Actual mean upper smoke x, opposite local winds', {left,right})
 })
+
+import {exposedTorchSmokeRecipe,spatialTorchSmokeRecipe} from '../src/torch-smoke.js'
+test('exposed torch rate uses the bounded live sourceGain in the same continuous smoke pool',()=>{
+ const binding=exposedTorchSmokeRecipe.components[0].bind[0]
+ assert.equal(binding.field,'rate');assert.equal(binding.input,'sourceGain')
+ assert.deepEqual(binding.curve,[.8,1])
+ assert.equal(exposedTorchSmokeRecipe.components[0].rate,spatialTorchSmokeRecipe.components[0].rate)
+ assert.equal(exposedTorchSmokeRecipe.components[0].limit,spatialTorchSmokeRecipe.components[0].limit)
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(65,16/9,.05,300),halo=new T.Group()
+ scene.add(halo);const f={halo,x:0,y:.86,z:-5,combustionY:.60,weatherExposure:{exposed:true},weatherGain:1}
+ const p=torchSmokePresenter(scene,[f],1),mesh=p.root.children.find(m=>m.name==='VFX · Organic smoke'),geometry=mesh.geometry,atlas=mesh.material.uniforms.atlas.value
+ const local=()=>({windX:1,windZ:2})
+ const sample=gain=>{p.reset();f.weatherGain=gain;for(let i=0;i<180;i++)p.update(1/60,cam,local);assert.equal(p.exposure[0].gain,gain);return p.stats.particles}
+ try{
+  const neutral=sample(1),wet=sample(.8);assert.ok(wet<neutral&&wet>0,JSON.stringify({wet,neutral}))
+  assert.equal(p.stats.drawCalls,1);assert.equal(mesh.geometry,geometry);assert.equal(mesh.material.uniforms.atlas.value,atlas)
+  assert.ok(p.stats.particles<=90&&p.stats.effects<=6);assert.equal(p.stats.droppedParticles,0)
+ }finally{p.dispose()}
+})
