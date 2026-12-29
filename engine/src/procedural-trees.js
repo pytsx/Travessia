@@ -3,6 +3,8 @@
 // (Runions/Lane/Prusinkiewicz). Original implementation, no imported algorithms.
 // Drawing, wind, atlas, LOD ownership and shadow policy remain the vegetation host.
 import { Vector3 } from 'three'
+import { growCanopy } from './procedural-canopy.js'
+export { canopyMask, canopyLod } from './procedural-canopy.js'
 const TAU=Math.PI*2,GOLDEN=Math.PI*(3-Math.sqrt(5))
 const up=new Vector3(0,1,0)
 const mix=(a,b,t)=>a+(b-a)*t
@@ -81,11 +83,13 @@ function card(out,center,size,angle,tilt){
  for(const [x,y,u,v] of [[-1,-1,0,1],[1,-1,1,1],[1,1,1,0],[-1,1,0,0]]){const p=center.clone().addScaledVector(side,x).addScaledVector(top,y);out[0].push(p.x,p.y,p.z,u,v)}
  out[1].push(base,base+1,base+2,base,base+2,base+3)
 }
-export function generateProceduralTree(input){
+export function generateProceduralTree(input,{directional=false}={}){
  const recipe=treeRecipe(input),g=growth(recipe),wood=[],leaf=[]
+ const canopy=directional?growCanopy(g.crowns,rng(recipe.seed^0x51db)):null
  for(let lod=0;lod<3;lod++){
   const w=[[],[]],l=[[],[]],rand=rng(recipe.seed^0x51db)
   for(const branch of g.wood){if(branch.level>3-lod)continue;tube(w,branch,branch.level===0?[10,7,5][lod]:Math.max(3,7-branch.level-lod),lod===2?2:1)}
+  if(canopy){wood.push(w);leaf.push(canopy.leaf[lod]);continue}
   for(const [i,c] of g.crowns.entries()){
    const hit=rand(),phase=rand()*TAU,tilt=(rand()-.5)*1.25
    if(lod===1&&i%2===1||lod===2&&i%4!==0)continue
@@ -95,5 +99,8 @@ export function generateProceduralTree(input){
   }
   wood.push(w);leaf.push(l)
  }
- return {recipe,height:g.h,radius:g.radius,wood,leaf,stats:{branches:g.wood.length,clumps:g.crowns.length,triangles:wood.map((w,i)=>w[1].length/3+leaf[i][1].length/3)}}
+ const triangles=wood.map((w,i)=>w[1].length/3+leaf[i][1].length/3)
+ if(canopy)triangles[0]+=canopy.peak
+ return {recipe,height:g.h,radius:g.radius,wood,leaf,...(canopy?{sectors:canopy.sectors}:{}),
+  stats:{branches:g.wood.length,clumps:g.crowns.length,triangles,...(canopy?{limbs:canopy.limbs,peakDetail:canopy.peak}:{})}}
 }

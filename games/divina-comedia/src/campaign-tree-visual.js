@@ -6,6 +6,8 @@ import {generateProceduralTree,proceduralTreeVariants} from '@travessia/engine/p
 import {vegetationWindPadding} from '@travessia/engine/graphics'
 import {vegetationParts} from '@travessia/engine/vegetation-catalogue'
 export const campaignTreeVariants=Object.freeze(['forest_oak_young','forest_oak_mature'])
+// Approved campaign default. Explicit classic/directional test selectors remain.
+export const campaignCanopy='directional'
 export function campaignTreeVariant(seed,{x,z}){
   let n=(seed^Math.imul(Math.round(x*1024),0x9e3779b1)^Math.imul(Math.round(z*1024),0x85ebca6b))>>>0
   n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b)
@@ -18,18 +20,25 @@ export function campaignTreeMode(testKey,experimentalPlacement=false){
 // Raw model data has no GPU resources. One copy per selected catalogue key
 // across chapter visits; the existing scene owns/disposes native geometry.
 const models=new Map()
-export function campaignTreeModel(key){
+export function campaignTreeModel(key,canopy=campaignCanopy){
   if(!campaignTreeVariants.includes(key))throw TypeError('Invalid campaign tree variant')
-  if(models.has(key))return models.get(key)
-  const model=generateProceduralTree(proceduralTreeVariants[key]),factor=4.5/model.height
-  const box=new T.Box3(),point=new T.Vector3();let padding=0
-  for(const kind of ['wood','leaf'])for(const [data] of model[kind])for(let i=0;i<data.length;i+=5){
-    data[i]*=factor;data[i+1]*=factor;data[i+2]*=factor
-    point.set(data[i],data[i+1],data[i+2]);box.expandByPoint(point)
-    padding=Math.max(padding,vegetationWindPadding((Math.max(0,point.y)/vegetationParts[kind].bendHeight)**2,vegetationParts[kind]))
+  if(canopy!=='classic'&&canopy!=='directional')throw TypeError('Invalid campaign canopy')
+  const cacheKey=key+':'+canopy
+  if(models.has(cacheKey))return models.get(cacheKey)
+  const model=generateProceduralTree(proceduralTreeVariants[key],{directional:canopy==='directional'}),factor=4.5/model.height
+  const box=new T.Box3(),point=new T.Vector3();let padding=0,radial2=0
+  const foliage=model.sectors?[model.leaf[0],...model.sectors]:model.leaf
+  for(const [kind,lods] of [['wood',model.wood],['leaf',foliage]])for(const [data,,profile] of lods){
+    for(let i=0;i<data.length;i+=5){
+      data[i]*=factor;data[i+1]*=factor;data[i+2]*=factor
+      point.set(data[i],data[i+1],data[i+2]);box.expandByPoint(point)
+      if(model.sectors)radial2=Math.max(radial2,point.x*point.x+point.z*point.z)
+      padding=Math.max(padding,vegetationWindPadding((Math.max(0,point.y)/vegetationParts[kind].bendHeight)**2,vegetationParts[kind]))
+    }
+    if(profile)for(let i=0;i<profile.lobes.length;i++)if(i%4!==3)profile.lobes[i]*=factor
   }
-  const result={wood:model.wood,leaf:model.leaf,baseRadius:model.radius*factor,box,padding,stats:model.stats}
-  models.set(key,result);return result
+  const result={wood:model.wood,leaf:model.leaf,sectors:model.sectors,radial:Math.sqrt(radial2),baseRadius:model.radius*factor,box,padding,stats:model.stats}
+  models.set(cacheKey,result);return result
 }
 export function campaignTreeScale(model,{r,h}){
   // Use the actual authored collision trunk radius instead of inferring it
@@ -40,6 +49,16 @@ export function campaignTreeScale(model,{r,h}){
 export function campaignTreeBounds(model,descriptor){
   // All visual LODs, with native batch-space wind allowance. Union with the
   // original culling sphere: the new canopy never clips early.
+  if(model.sectors){
+    // A rotated AABB plus a sphere over-counted invisible trees along the
+    // camera edges. Enclose the actual local cylinder once. The campaign
+    // has yaw only, with the same radial X/Z scale and a separate height.
+    const {min,max}=model.box,m=descriptor.m.elements
+    const center=new T.Vector3(0,(min.y+max.y)*.5,0).applyMatrix4(descriptor.m)
+    const radius=Math.hypot(model.radial*Math.hypot(m[0],m[2]),(max.y-min.y)*.5*m[5])
+    descriptor.bounds.union(new T.Sphere(center,radius+Math.sqrt(3)*model.padding))
+    return descriptor
+  }
   const box=model.box.clone().applyMatrix4(descriptor.m).expandByScalar(model.padding)
   descriptor.bounds.union(box.getBoundingSphere(new T.Sphere()))
   return descriptor
