@@ -329,7 +329,7 @@ export class View {
     this.animateLevel(t, dt, this.cam, this.settings.motion)
     monitor.mark('cenário')
     const hands = this.cast.hero.run.viewmodel
-    if(this.settings.depthOfField&&this.display.postprocessing&&!film)this.display.setOpticalTargets(opticalTargets(g,this.cast,this.scene,this.cam,g.interact()?.o),(a,b,target)=>g.character?.clearSegment(a,b,target.object)??true)
+    if(this.settings.depthOfField&&this.settings.focusMode==='dynamic'&&this.display.postprocessing&&!film)this.display.setOpticalTargets(opticalTargets(g,this.cast,this.scene,this.cam,g.interact()?.o),(a,b,target)=>g.character?.clearSegment(a,b,target.object)??true)
     const mouthMist=!film&&!g.connection?(riverLoop?.mist(g.p)??0):0
     if(mouthMist>0)withAtmosphereVisibility(this.scene,riverLoopFog,mouthMist,()=>this.display.present(this.scene,hands?.active?hands.scene:undefined,hands?.camera),{keepFogColor:true,heightOrigin:g.eye(g.p)-1.5,time:g.time})
     else this.display.present(this.scene,hands?.active?hands.scene:undefined,hands?.camera)

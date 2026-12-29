@@ -13,13 +13,16 @@ export function setPostprocessingPreference(settings, enabled, display) {
   return applyBooleanPreference(settings,'postprocessing',enabled,display?.setPostprocessing.bind(display))
 }
 
-// Old versions persisted the then-automatic DoF default as true. There
-// is no reliable way to distinguish that value from an explicit choice.
-// Require a new opt-in after the default changes; leave HDR/motion intact.
-export const opticalFocusVersion=2
+// The authored campaign now defaults to fixed far focus. Previous versions
+// did not express this mode; migrate to the new authored default once.
+// Every subsequent explicit off/dynamic preference survives reload.
+export const opticalFocusVersion=3
 export function opticalPreferences(saved,visuals){
   const enabled=visuals.opticalProfile?.enabled===true
-  return {depthOfField:saved?.opticalFocusVersion===opticalFocusVersion&&booleanPreference(saved,'depthOfField',false),
+  const fixed=enabled&&Number.isFinite(visuals.opticalProfile?.farFocus)
+  const current=saved?.opticalFocusVersion===opticalFocusVersion
+  return {depthOfField:current?booleanPreference(saved,'depthOfField',fixed):fixed,
+    focusMode:current&&['fixed','dynamic'].includes(saved.focusMode)?saved.focusMode:(fixed?'fixed':'dynamic'),
     motionBlur:booleanPreference(saved,'motionBlur',enabled)}
 }
 // Apply AFTER general saved preference validation, so a legacy true cannot

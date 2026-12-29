@@ -601,7 +601,8 @@ function options(back) {
   for (const [id, name, min, max, step] of [
     ['quality', 'Gráficos'],
     ['postprocessing', 'Pós-processamento HDR (quando disponível)'],
-    ['depthOfField', 'Profundidade de campo dinâmica (HDR)'],
+    ['depthOfField', 'Profundidade de campo (HDR)'],
+    ['focusMode', 'Modo de profundidade de campo'],
     ['motionBlur', 'Desfoque de movimento da câmera (HDR)'],
     ['fov', 'Campo de visão', 58, 92, 1],
     ['sensitivity', 'Sensibilidade', 0.25, 2.5, 0.05],
@@ -615,12 +616,16 @@ function options(back) {
     const row = document.createElement('label')
     row.className = 'row'
     row.textContent = name
-    const input = document.createElement(id === 'quality' ? 'select' : 'input')
+    const input = document.createElement(['quality','focusMode'].includes(id) ? 'select' : 'input')
     if (id === 'quality') {
       ;['Leve', 'Equilibrado', 'Alto · sombras'].forEach((name, i) =>
         input.add(new Option(name, String(i))),
       )
       input.value = settings[id]
+    } else if(id==='focusMode'){
+      input.add(new Option('Fixa · 24 m','fixed'))
+      input.add(new Option('Dinâmica · alvo','dynamic'))
+      input.value=settings.focusMode
     } else if (max) {
       Object.assign(input, { type: 'range', min, max, step, value: settings[id] })
     } else {
@@ -633,9 +638,9 @@ function options(back) {
         storeSettings()
         return
       }
-      settings[id] = input.type === 'checkbox' ? input.checked : Number(input.value)
+      settings[id] = input.type === 'checkbox' ? input.checked : id==='focusMode'?input.value:Number(input.value)
       storeSettings()
-      if (['motion','depthOfField','motionBlur'].includes(id)) view?.display.setOpticalPreferences({depthOfField:settings.depthOfField,motionBlur:settings.motionBlur,reducedMotion:!settings.motion||matchMedia('(prefers-reduced-motion: reduce)').matches})
+      if (['motion','depthOfField','focusMode','motionBlur'].includes(id)) view?.display.setOpticalPreferences({depthOfField:settings.depthOfField,focusMode:settings.focusMode,motionBlur:settings.motionBlur,reducedMotion:!settings.motion||matchMedia('(prefers-reduced-motion: reduce)').matches})
       if (id === 'quality' && view && game) {
         view.resize()
         view.build(game)

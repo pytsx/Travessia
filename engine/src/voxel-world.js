@@ -218,11 +218,11 @@ export function createVoxelField(input,stored=null){
       if(density===b[0]&&mat===b[1])next.delete(id);else next.set(id,Object.freeze([density,mat]))
       changed.add(id)
     }
-    const effort=mechanical?measure(values,next,changed,request.mode,request.material):null
+    const effort=mechanical?measure(values,next,changed,request.mode,request.material,request.strictMaterial):null
     return {next,changed,effort}
   }
-  function measure(start,end,changed,mode,material){
-    return editEffort({changed,coords,dims,recipe,mode,material,
+  function measure(start,end,changed,mode,material,strictMaterial=false){
+    return editEffort({changed,coords,dims,recipe,mode,material,strictMaterial,
       before:(...p)=>sampleFrom(start,...p),after:(...p)=>sampleFrom(end,...p)})
   }
   function boundsFor(ids){
@@ -310,8 +310,8 @@ export function createVoxelField(input,stored=null){
         return denied('material-conflict')
       const active=new Map(leases).set(key,lease)
       const effective=composeCuts(permanent,active,baseAt),ids=effectiveChanges(changed,delta,effective)
-      const net=measure(delta,effective,ids,'dig',0)
-      if(net.materials.some(m=>m.id!==lease.material))return denied('material-conflict')
+      const net=measure(delta,effective,ids,'dig',0,true)
+      if(net.materialConflict||net.materials.some(m=>m.id!==lease.material))return denied('material-conflict')
       const heldM3=net.volumeM3,heldKg=heldM3*recipe.mechanics.profiles[lease.material].densityKgM3
       const onsetJ=heldM3?ledger.onsetJ:0,workJ=net.requiredJ
       if(workJ+onsetJ>plan.response.deliveredJ+1e-9)return denied('insufficient-work')
@@ -393,10 +393,11 @@ export function voxelTetraSolidFraction(densities){
   // The clipped wedge is three nonoverlapping tetrahedra.
   return bound(determinant(a.p,b.p,ac,ad)+determinant(b.p,ac,ad,bd)+determinant(b.p,ac,bc,bd),0,1)
 }
-function editEffort({changed,coords,dims,recipe,mode,material,before,after}){
+function editEffort({changed,coords,dims,recipe,mode,material,strictMaterial=false,before,after}){
   // Only cells incident to changed lattice samples can change solid volume.
   // No geometry allocation, native query or hidden edit occurs here.
   const cells=new Map(),volumes=recipe.materials.map(()=>0)
+  let materialConflict=false
   for(const id of changed){
     const [x,y,z]=coords(id)
     for(let a=x-1;a<=x;a++)for(let b=y-1;b<=y;b++)for(let c=z-1;c<=z;c++)
@@ -414,6 +415,16 @@ function editEffort({changed,coords,dims,recipe,mode,material,before,after}){
       if(volume< -1e-12)throw Error('Nonmonotonic voxel material edit')
       if(volume<=0)continue
       let mat=material
+      if(strictMaterial){
+        // Hardest-material metering is a conservative *work* price, but is
+        // not mass custody: mixed tets can falsely credit already-present
+        // soft matter to a new deposit of harder matter. The single-material
+        // stimulus transaction therefore admits only homogeneous solid tets.
+        const positive=tet.map(i=>prev[i]).filter(v=>v[0]>0).map(v=>v[1])
+        if(mode==='dig')materialConflict ||= new Set(positive).size>1
+        else materialConflict ||= positive.some(m=>m!==material) ||
+          tet.map(i=>next[i]).some(v=>v[0]>0&&v[1]!==material)
+      }
       if(mode==='dig'){
         // Conservative mixed-cell rule: use hardest OLD positive sample
         // across this actual changed tetra. It cannot underprice mineral
@@ -428,7 +439,7 @@ function editEffort({changed,coords,dims,recipe,mode,material,before,after}){
   const materials=Object.freeze(recipe.materials.flatMap((id,i)=>volumes[i]>0?[Object.freeze({id,volumeM3:volumes[i],
     workJ:materialEditWork(profiles[i],mode,volumes[i])})]:[]))
   return Object.freeze({volumeM3:materials.reduce((n,m)=>n+m.volumeM3,0),
-    requiredJ:materials.reduce((n,m)=>n+m.workJ,0),spentJ:0,materials})
+    requiredJ:materials.reduce((n,m)=>n+m.workJ,0),spentJ:0,materials,...(materialConflict?{materialConflict}: {})})
 }
 function meshChunk(chunk,sample,position,dims,materialCount=2,refine=null){
   // Out-of-domain gradients use the same fixed air skirt; no chunk-local
@@ -669,11 +680,10 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
   function advance(tick){
     if(closed||failure||busy)throw Error('Voxel scene unavailable')
     const results=[]
-    for(const {owner,bounds} of field.due(tick)){
-      if(streamed&&!footprintReady(bounds)){
-        results.push({owner,status:'denied',reason:'unresident-footprint',revision:field.revision,dirty:[]})
-        continue
-      }
+    for(const {owner} of field.due(tick)){
+      // The actual reverse difference determines admission, not the full
+      // original cut. An entirely masked cut has no native restoration and
+      // can release its ownership even while the original chunk is absent.
       const answer=edit({owner},field.expire)
       results.push({owner,...answer})
     }

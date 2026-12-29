@@ -163,7 +163,7 @@ Use `staticScenery(scene, root)` uma vez por cenário após `instance(root)`, em
 Crie um controlador por partida com `climate({hour, daySeconds, seed})`. Passe segundos acumulados e crescentes de simulação para `update(t)` a cada passo fixo. O mesmo objeto `state` é atualizado no lugar. Uma pausa não avança o relógio. Crie outro controlador ao reiniciar o tempo. A semente varia a duração das frentes e o instante das rajadas e descargas.
 
 - `set(mode)` seleciona `auto`, `rain`, `storm`, `fog` ou `clear`. `next()` percorre os cinco modos. Uma troca manual interpola a partir do estado visível em 2,4 segundos. `advance()` soma seis horas só ao relógio solar em três segundos.
-- No pacote de gráficos, monte `weather(scene, {sky, rig, quality, fill, nightPalette, flashes})` uma vez, após criar `FogExp2`, a cúpula e a luz direcional. Passe a cúpula completa em `sky` e a saída de `daylight` em `rig`. A função devolvida recebe `state` antes do desenho. A paleta original serve ao meio-dia ou, com `nightPalette`, à noite. Use `flashes: false` para desativar clarões.
+- No pacote de gráficos, monte `weather(scene, {sky, rig, quality, fill, nightPalette, flashes})` uma vez, após criar `FogExp2`, a cúpula e a luz direcional. Passe a cúpula completa em `sky` e a saída de `daylight` em `rig`. A função devolvida recebe `state` antes do desenho. A paleta original serve ao meio-dia ou, com `nightPalette`, à noite. Use `flashes: false` para desativar clarões. Opcionalmente, o perfil `nightLighting` v1 calibra radiância noturna relativa ao legado (`direct`, `ambient`, `fill`, `sky`, `fog`, `water`, todos 0..1), `solarElevationExponent` (0..2, irradiância direcional ao longo da elevação solar) e `diffuseElevation` (0..1, influência suave na luz difusa). O zênite mantém os valores originais; a direção, disco lunar, sombras, clarões aditivos, luzes locais, densidade atmosférica e HDR continuam no mesmo pipeline. Sem perfil não há mudança. A Selva normal declara o perfil; demais regiões, Titanic, Studio e protótipos voxel preservam seus perfis atuais. A calibração não simula iluminação física em lux nem oclusão hemisférica da copa.
 - A luz direta acompanha a órbita a cada quadro. Com cenário estático, o motor estima quanto a sombra de uma haste de 3 m se desloca no chão. Recalcula o mapa ao ultrapassar 1,8 texel ou o limite angular da qualidade. Perto do horizonte, o critério passa a ser angular, com tolerâncias de aproximadamente 0,8°, 0,52° e 0,26°. A luz direta e o céu continuam em movimento mesmo quando a profundidade é reutilizada.
 - A chuva usa um lote de segmentos com profundidade e no máximo 1.400, 3.000 ou 5.400 gotas. Não há desenho desse lote em tempo seco. Os impactos visuais usam uma distribuição local até 17 m, independente da trajetória de cada gota. O gelo não ondula.
 - Passe `state.swell` como último argumento opcional de `at`, `float` e `buoyancy` para acompanhar a amplitude do shader. O espectro de ondas continua imutável. Vincule o vento a `state.wind` e use `state.windTravel` como fase para evitar saltos de animação.
@@ -248,3 +248,15 @@ A opção `?gi=1` ativa sondas locais na Divina Comédia e no Titanic. Para comp
 ### Prática automática opcional
 
 Uma habilidade pode declarar `practice: [8, 24]` para níveis 1→2 e 2→3. O número de limiares deve corresponder aos ranks menos um, com inteiros positivos limitados. `castTracked` usa a mesma política de recursos/recarga de `cast`, devolvendo um token transitório e o snapshot do rank aceito. Apenas após um efeito real confirmado pelo host, `recordPractice(token)` consome o token uma única vez; múltiplos alvos nunca concedem múltiplos avanços. A implementação do jogo não deve contabilizar tentativas, erro ou ações rejeitadas. Retorna progresso ou transição `{id, from, to}`, para persistência e apresentação sem alterar a ação que já foi resolvida. Não infere prática a partir de contadores globais antigos. `profile.practice` é aditivo; ranks, pontos e recompensas existentes permanecem intactos. O jogo pode usar o mesmo livro sem prática automática e manter a política anterior.
+
+### Coherent regional weather fronts
+
+The optional meteorology profile `frontProfile:"coherent-v1"` makes
+two-dimensional low-pressure systems dominate a weaker, slower spatial
+wave, and correlates humidity on the same broad scale. It shares the
+existing 32×32 grid, four-Hz update, advection, wind and interpolation
+contracts. The original profile remains the generic default; the ordinary
+Divina campaign authors coherent v1. A regional front may cover much of a
+chapter or leave it dry, but actual wet and dry regions coexist where a
+front edge crosses the world. No observer-dependent weather switch, added
+texture, new simulation or changed forced weather modes.

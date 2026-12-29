@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fixture,packet,terrainHash,volume} from './helpers/sdf-impact.mjs'
+import {fixture,packet,terrainHash,volume,recipe} from './helpers/sdf-impact.mjs'
 const close=(a,b,tolerance=1e-6)=>assert.ok(Math.abs(a-b)<tolerance,a+' vs '+b)
 test('subcell seam, exact sparse reversal, actual Rapier height and persistent receipt within a visit',()=>{
   const f=fixture(),{world}=f
@@ -76,5 +76,33 @@ test('native stage and retire rollback, stale, occupied deposit, outside, low en
     assert.throws(()=>f.hit(packet()),/remove refused/)
     intact()
     assert.equal(f.hit(packet()).status,'committed')
+  }finally{f.dispose()}
+})
+
+test('single-material physical transport cannot turn existing sand into credited rock',()=>{
+  const f=fixture(null,{...recipe,materialZones:[
+    {min:[0,0],max:[10,24],material:'river-sand'},
+    {min:[13,0],max:[24,24],material:'fractured-scree'},
+  ]}),{world}=f
+  try{
+    const before=world.snapshot(),hash=terrainHash(world),stats=world.stats
+    const {massKg,speedMps,...base}=packet('stone-move',{positionM:[3,2,-2]})
+    const s={...base,energyJ:1e6}
+    // A rock deposit intersecting old sand would let the conservative
+    // hardest-positive tetra rule miscredit previously present sand.
+    const r=f.hit(s,{destinationM:[-3,2.15,2]})
+    assert.equal(r.reason,'no-deposit',JSON.stringify(r))
+    assert.deepEqual(world.snapshot(),before)
+    assert.equal(terrainHash(world),hash)
+    assert.deepEqual(world.stats,stats)
+    // A detached deposit is still legitimate, including in another zone.
+    const detached=f.hit(s,{destinationM:[-3,2.75,2]})
+    assert.equal(detached.status,'committed',JSON.stringify(detached))
+    assert.equal(detached.ledger.material,'fractured-scree')
+    assert.ok(detached.ledger.depositedM3>0)
+    const retry=f.hit({...s,eventId:'stone-recover',positionM:[-3,2.75,2]})
+    assert.equal(retry.status,'committed',JSON.stringify(retry))
+    assert.equal(retry.ledger.material,'fractured-scree')
+    assert.ok(retry.ledger.removedKg<=detached.ledger.depositedKg+1e-8)
   }finally{f.dispose()}
 })

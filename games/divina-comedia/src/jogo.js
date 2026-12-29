@@ -1,3 +1,4 @@
+import {rockVegetationContact,rockVegetationContactOverhang} from '@travessia/engine/vegetation-contact'
 import { acceptedImpactEvent } from '@travessia/engine/camera-effects'
 import { gameSpec } from '../game.js'
 import {gameRiverLoop,resolveGameRiverLoop} from './river-loop.js'
@@ -6,11 +7,12 @@ import { divinaInteractions } from './world-interactions.js'
 import { createCombat } from './combat.js'
 import { updateStormHazard, resetStormHazard, saveStormHazard } from './storm-hazard.js'
 import { npcBrain,npcKey,senseNpc,npcIntent } from './npc-memory.js'
+import {bindCampaignPatrol,stepCampaignPatrol} from './campaign-patrol.js'
 import {attachCreature,creatureIntent,createCreaturePoison} from './creatures.js'
 import { playerImpact, woundStrength, playerBlood, playerHitProfile, isDamageImpact, hitAim } from './player-impact.js'
 import { changeHealth, worldInputDirection, createCameraImpact } from '@travessia/engine'
 import { bindGuide, stepGuide } from './guide-behavior.js'
-import { characterController, prepareCharacters } from '@travessia/engine/character-controller'
+import { characterController, prepareCharacters, sweepSolidContact, staticSolidContactCache } from '@travessia/engine/character-controller'
 import { projectileRuntime } from '@travessia/engine/projectiles'
 import { Guardian, guardians } from './guardioes.js'
 import { Duel } from './duelo.js'
@@ -114,16 +116,20 @@ export class Game {
     this.dizimoPilot?.dispose()
     this.voxelPreview?.dispose();this.voxelPreview=null
     this.character?.dispose()
+    this.projectileContactCache?.dispose();this.projectileContactCache=null;this.projectileContactObstacles=undefined
     this.character = this.motionSolids = undefined
+  }
+  motionSolid(o) {
+    const bottom=this.voxelSelva?o.y:this.field.height(o.x,o.z)
+    return {id:o,x:o.x,z:o.z,r:o.r,bottom,top:bottom+(o.stepHeight||o.h||1.2)}
+  }
+  projectileSolid(o) {
+    return o.kind==='rock'&&!this.voxelSelva ? rockVegetationContact(o)??this.motionSolid(o):this.motionSolid(o)
   }
   syncMotion() {
     if(this.materialPlayground&&this.voxelPreview?.syncMotion){this.voxelPreview.syncMotion();return}
     if (this.motionSolids === this.obstacles) return
-    this.character.sync(this.obstacles.map(o => {
-      const bottom = this.voxelSelva?o.y:this.field.height(o.x, o.z)
-      return { id: o, x: o.x, z: o.z, r: o.r, bottom,
-        top: bottom + (o.stepHeight || o.h || 1.2) }
-    }))
+    this.character.sync(this.obstacles.map(o=>this.motionSolid(o)))
     this.motionSolids = this.obstacles
   }
   load(i) {
@@ -178,7 +184,7 @@ export class Game {
     // Campaign maps share one deterministic meteorological continuum. The
     // normal local map uses 32×32 samples, aligned on the bridge's 260m stride.
     this.climate = worldClimate(this.field.spec, !edit&&!s.free ? {
-      spatial:{seed:s.seeds[0]??s.seeds[i],originZ:-260*i,phaseTime:this.weatherEpoch+this.time,x:0,z:start,
+      spatial:{seed:s.seeds[0]??s.seeds[i],originZ:-260*i,frontProfile:"coherent-v1",phaseTime:this.weatherEpoch+this.time,x:0,z:start,
         checkpoint:!this.climate&&s.weatherFieldCheckpoint?.chapter===i&&s.weatherFieldCheckpoint?.seed===s.seeds[0]?s.weatherFieldCheckpoint.value:null},
     } : {})
     this.climate.fieldChapter=i
@@ -262,6 +268,7 @@ export class Game {
           .map(([type, x, z], id) => this.enemy(type, x, z, id))
           .filter((m) => !level.dead.includes(m.id))
       : []
+    if(s.free)for(const a of this.mobs)bindCampaignPatrol(this,a)
     this.waves = s.free ? null : new Waves(this)
     this.shots = []
     this.projectileMotion=projectileRuntime(gameSpec.projectiles,{event:e=>this.onProjectileEvent?.(e)})
@@ -978,6 +985,11 @@ export class Game {
   }
   projectiles(dt) {
     const runtime=this.projectileMotion,pass=runtime.beginPass()
+    if(this.shots.length&&(!this.projectileContactCache||this.projectileContactObstacles!==this.obstacles)){
+      this.projectileContactCache?.dispose();this.projectileContactCache=staticSolidContactCache()
+      this.projectileContactObstacles=this.obstacles
+      this.projectileRockMargin=this.obstacles.reduce((margin,o)=>o.kind==='rock'?Math.max(margin,rockVegetationContactOverhang(o.r)):margin,0)
+    }
     this.shots = this.shots.filter((b) => this.withDefeatResolution(()=>{
       if (b.life <= 0) return false
       const hostile=b.kind==='enemy',profile=hostile?'hostile':'friendly'
@@ -986,7 +998,7 @@ export class Game {
       const end=frame.end
       const range=gameSpec.projectiles[profile].sweeps[0].radius+Math.max(Math.abs(end.x-b.x),Math.abs(end.z-b.z))
       const {hits:{wall,actor},hit}=runtime.sweep(frame,{
-        wall:{targets:nearby(this.obstacles,b,range)},
+        wall:{targets:nearby(this.obstacles,b,range+(this.projectileRockMargin||0)),query:(from,to,targets,radius)=>sweepSolidContact(from,to,targets,radius,o=>this.projectileSolid(o),this.projectileContactCache)},
         actor:{targets:hostile?[this.p]:this.mobs,slab:victim=>{
           if(victim.hp<=0)return null
           const eye=this.eye(victim)
@@ -1227,6 +1239,7 @@ export class Game {
       const goal = a.senses.point
       const dir = angle(a, goal)
       const approachIntent=observation?npcIntent(observation,{committed:a.wind>0,follow:true}):null
+      if(observation&&stepCampaignPatrol(this,a,observation,dt))continue
       if (observation?approachIntent==='patrol':!a.awake) {
         const point = {
           x: a.baseX + Math.sin(this.time * 0.56 + a.id) * 2.1,

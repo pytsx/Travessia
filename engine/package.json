@@ -57,6 +57,7 @@
     "./tool-sweep": "./src/tool-sweep.js",
     "./tool-actions": "./src/tool-actions.js",
     "./procedural-trees": "./src/procedural-trees.js",
+    "./vegetation-contact": "./src/vegetation-contact.js",
     "./vegetation-catalogue": "./src/vegetation-catalogue.js",
     "./vegetation-pack": "./assets/vegetation.gz"
   },

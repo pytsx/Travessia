@@ -78,3 +78,47 @@ test('fixed batch aggregates in stable order, conflicts and overflow fail before
   assert.ok(system.results.every(r=>r.reason==='unsupported'))
   assert.deepEqual(system.checkpoint().seen,[])
 })
+
+test('rejected collector ticks consume clock without mutation and the next valid tick resumes', () => {
+  const received=[]
+  const system = physicalStimulusSystem({
+    collect(tick) {
+      if (tick===2) throw Error('collector failure')
+      if (tick===3) return [{...hit,tick},{...hit,tick,massKg:6}]
+      return [{...hit,tick,eventId:'impact:'+tick}]
+    },
+    receive(s) { received.push(s.eventId); return {status:'committed'} },
+  })
+  const world=createWorld([system])
+  world.step(fixedStep)
+  assert.equal(system.results[0].status,'committed')
+  assert.throws(()=>world.step(fixedStep),/collector failure/)
+  assert.deepEqual(system.results,[])
+  assert.throws(()=>world.step(fixedStep),/Conflicting/)
+  assert.deepEqual(system.results,[])
+  assert.equal(system.checkpoint().tick,world.ticks)
+  assert.deepEqual(received,['impact:1'])
+  world.step(fixedStep)
+  assert.deepEqual(received,['impact:1','impact:4'])
+  assert.equal(system.checkpoint().tick,4)
+})
+test('receiver exception retains committed prefix receipts and resumes without replaying them', () => {
+  const calls=[]
+  const system=physicalStimulusSystem({
+    collect(tick) { return ['a','b','c'].map(eventId=>({...hit,tick,eventId})) },
+    receive(s) {
+      calls.push(s.eventId)
+      if (s.tick===1 && s.eventId==='b') throw Error('receiver failure')
+      return {status:'committed'}
+    },
+  })
+  const world=createWorld([system])
+  assert.throws(()=>world.step(fixedStep),/receiver failure/)
+  assert.deepEqual(calls,['a','b'])
+  assert.deepEqual(system.results.map(r=>[r.key,r.status]),[['body-1/a','committed'],['body-1/b','failed']])
+  assert.deepEqual(system.checkpoint(),{version:1,tick:1,seen:['body-1/a']})
+  world.step(fixedStep)
+  assert.deepEqual(calls,['a','b','b','c'])
+  assert.deepEqual(system.results.map(r=>[r.key,r.status]),[['body-1/a','denied'],['body-1/b','committed'],['body-1/c','committed']])
+  assert.deepEqual(system.checkpoint(),{version:1,tick:2,seen:['body-1/a','body-1/b','body-1/c']})
+})

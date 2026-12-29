@@ -130,3 +130,33 @@ test('real Game 24 m tool, native surface, streaming, leaving and returning and 
     assert.equal(f.height(),lower)
   }finally{f.dispose()}
 })
+
+test('fully masked lease relinquishes ownership offscreen without native edit',async t=>{
+  storage(t)
+  const f=await open()
+  try {
+    const {game,world,steps}=f
+    const initial=terrainHash(world)
+    const contact={version:1,sourceId:'mask-test',tick:world.tick,positionM:[0,3.3,3.5],
+      direction:[0,-1,0],shape:'sphere',radiusM:.65,mode:'impact',energyJ:1e5}
+    const first=world.impact({revision:world.revision,stimulus:{...contact,eventId:'first',durationTicks:400}})
+    const last=world.impact({revision:world.revision,stimulus:{...contact,eventId:'last',durationTicks:900}})
+    assert.equal(first.status,'committed',JSON.stringify(first))
+    assert.equal(last.status,'committed',JSON.stringify(last))
+    assert.notEqual(terrainHash(world),initial)
+    assert.equal(last.changed,0)
+    game.view.look(game.p,-game.p.yaw,-.13-game.p.pitch)
+    for(let i=0;i<600&&game.p.z>-8;i++)await steps(1,{z:1})
+    assert.ok(game.p.z<=-8&&world.stats.residency.retires>0)
+    assert.ok(world.tick<first.ledger.expires)
+    while(world.tick<first.ledger.expires-1)await steps(1)
+    const revision=world.revision,remeshes=world.stats.remeshes
+    await steps(1)
+    assert.equal(world.activeLeases,1)
+    assert.equal(world.revision,revision+1)
+    assert.equal(world.stats.remeshes,remeshes)
+    assert.equal(world.snapshot().timeline.leases[0].owner,'mask-test/last')
+    while(world.tick<=last.ledger.expires)await steps(1)
+    assert.equal(world.activeLeases,1,'actual offscreen restoration must still wait')
+  } finally {f.dispose()}
+})

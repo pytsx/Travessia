@@ -11,7 +11,9 @@ export const colors = [
   [0xecd9b7, 0xe3eeff, 0xffefc8, 0x716280, 0x305389],
 ]
 export function authoredRegionSky(i){return Object.freeze({fog:colors[i][0],top:colors[i][4]})}
-export function authoredRegionLighting(i){
+export const selvaNightLighting=Object.freeze({version:1,direct:.25,ambient:.12,fill:.08,sky:.45,fog:.30,water:.20,solarElevationExponent:.65,diffuseElevation:.35})
+export const selvaShadowShade=Object.freeze({version:1,directResidual:.05,hemisphereFloor:.25})
+export function authoredRegionLighting(i,{campaign=false,canopy=false}={}){
   const [fog, light, sun, earth]=colors[i],bright=i>=4
   return {
     ...gameSpec.visuals,
@@ -20,5 +22,7 @@ export function authoredRegionLighting(i){
       ambient: bright ? 1.18 : 1.12, strength: bright ? 0.235 : 0.145 },
     rim: { color: 0xffca9d, intensity: bright ? 0.36 : 0.55, position: [5, 4, 16] },
     nightPalette: [0, 3, 6].includes(i),
+    ...(campaign&&i===0?{nightLighting:selvaNightLighting}:{}),
+    ...(canopy&&i===0?{shadowShade:selvaShadowShade}:{}),
   }
 }

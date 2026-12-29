@@ -25,7 +25,7 @@ export function volume(world){
   }
   return sum
 }
-export function fixture(snapshot=null){
+export function fixture(snapshot=null,input=recipe){
   const field={height:()=>0,step:1,resolution:12},options={streamedTerrain:true,terrainOcclusion:true}
   const character=characterWorld(field,options),rigid=rigidWorld(field,options),scene=new T.Scene()
   const group=createTerrainPortGroup([character,rigid]),actors=[]
@@ -35,7 +35,7 @@ export function fixture(snapshot=null){
     removeTerrain(id){if(--remove===0)return false;return group.removeTerrain(id)},
     get failed(){return group.failed}
   }
-  const world=createVoxelScene({recipe,snapshot,scene,physics,admitEdit:createVoxelEditAdmission({actors:()=>actors,rigidWorld:rigid})})
+  const world=createVoxelScene({recipe:input,snapshot,scene,physics,admitEdit:createVoxelEditAdmission({actors:()=>actors,rigidWorld:rigid})})
   function height(x=-2,z=-2){
     character.sync([])
     return character.surfaces.sampleFootprint({x,y:2,z},2,2)?.point.y

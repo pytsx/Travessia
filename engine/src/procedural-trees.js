@@ -2,7 +2,9 @@
 // architectural variation (Weber/Penn), competition for canopy space
 // (Runions/Lane/Prusinkiewicz). Original implementation, no imported algorithms.
 // Drawing, wind, atlas, LOD ownership and shadow policy remain the vegetation host.
-import { Vector3 } from 'three'
+import { Vector3, CatmullRomCurve3 } from 'three'
+import { growCanopy } from './procedural-canopy.js'
+export { canopyMask, canopyLod } from './procedural-canopy.js'
 const TAU=Math.PI*2,GOLDEN=Math.PI*(3-Math.sqrt(5))
 const up=new Vector3(0,1,0)
 const mix=(a,b,t)=>a+(b-a)*t
@@ -40,16 +42,18 @@ function growth(recipe){
   const vigor=(.74+rand()*.48),envelope=Math.sin((t-.12)/.9*Math.PI)*.7+.38
   const length=h*.49*envelope*vigor*(.87+age*.10),r0=radius*(.44-.18*t)*vigor
   const points=branchLine(origin,angle,length,.28+rand()*.25,(rand()-.5)*.42,.13+rand()*.22,5)
-  wood.push({level:1,points,r0,r1:.014*age})
+  const limb={level:1,points,r0,r1:.014*age,parent:wood[0],attach:t}
+  wood.push(limb)
   const secondaries=3+(rand()<.35?1:0)
   for(let j=0;j<secondaries;j++){
     const q=.28+.65*(j+.30+rand()*.4)/secondaries,base=pointOn(points,q),a=angle+(j%2?1:-1)*(.48+rand()*.8),len=length*(.34+.24*rand())*(1-.33*q)
     const sub=branchLine(base,a,len,.28+rand()*.5,(rand()-.5)*.48,.2,3)
-    wood.push({level:2,points:sub,r0:r0*(.36-.08*q),r1:.006})
+    const secondary={level:2,points:sub,r0:r0*(.36-.08*q),r1:.006,parent:limb,attach:q}
+    wood.push(secondary)
     for(let k=0;k<3;k++){
       const f=.55+.2*k,twigBase=pointOn(sub,f),twAngle=a+(k%2?1:-1)*(.35+rand()*.65),twLen=len*(.28+.35*rand())
       const twig=branchLine(twigBase,twAngle,twLen,.34+rand()*.35,(rand()-.5)*.4,.1,2)
-      wood.push({level:3,points:twig,r0:r0*.095,r1:.0018})
+      wood.push({level:3,points:twig,r0:r0*.095,r1:.0018,parent:secondary,attach:f})
       crowns.push({p:twig.at(-1),angle:twAngle,size:h*(.105+rand()*.085),parent:i,secondary:j})
     }
     // Additional leaves on secondary tips fill the canopy without erasing
@@ -62,17 +66,60 @@ function growth(recipe){
  for(let j=0;j<5;j++){const a=phase+j*GOLDEN,p=pointOn(trunk,.9+j*.022).addScaledVector(radial(a),h*(.055+rand()*.10));crowns.push({p,angle:a,size:h*.12,parent:count,secondary:j})}
  return {h,radius,wood,crowns}
 }
-function tube(out,branch,sides,skip){
- const points=branch.points.filter((p,i,a)=>i===0||i===a.length-1||i%skip===0),base=out[0].length/5,angles=Array.from({length:sides+1},(_,i)=>i*TAU/sides)
+// Redistribute wood-only interior growth. The leaf-bearing endpoint of
+// every limb stays EXACTLY the existing endpoint. Descendants follow the
+// moved parent attachment, then recover toward their original terminal bud.
+// No random calls, changed canopy data, collider or animation state.
+function roundedGrowth(wood){
+ const result=[],moved=new Map()
+ for(const branch of wood){
+  if(branch.level===0){moved.set(branch,branch);result.push(branch);continue}
+  const parent=moved.get(branch.parent),origin=pointOn(parent.points,branch.attach),original=branch.points[0],offset=origin.clone().sub(original)
+  const tip=branch.points.at(-1),ax=tip.clone().sub(original),length=ax.length(),side=vec(-ax.z,0,ax.x).normalize()
+  const sign=Math.sin(original.x*31+original.y*17+original.z*23)>0?1:-1
+  const lateral=branch.level===1?.115:branch.level===2?.07:.025
+  const rise=branch.level===1?.105:branch.level===2?.06:.025
+  const points=branch.points.map((p,i,list)=>{
+   if(i===0)return origin.clone()
+   if(i===list.length-1)return p.clone()
+   const t=i/(list.length-1),arc=Math.sin(Math.PI*t)
+   return p.clone().addScaledVector(offset,(1-t)**2).addScaledVector(side,sign*length*lateral*arc).addScaledVector(up,length*rise*arc*(1-.4*t))
+  })
+  const next={...branch,points};moved.set(branch,next);result.push(next)
+ }
+ return result
+}
+
+// Keep the selected growth knots, leaf RNG and collision radius.
+// Refine only near wood rings, with a transported frame and a smooth curved
+// path. Native wind still deforms the usual shared bend attribute.
+function tube(out,branch,sides,skip,refine=0,rounded=false){
+ const original=branch.points.filter((p,i,a)=>i===0||i===a.length-1||i%skip===0)
+ let points=original
+ if(refine){
+  const curve=new CatmullRomCurve3(original,false,'centripetal'),insert=Math.floor((original.length-1)*.42)
+  points=original.slice();points.splice(insert+1,0,curve.getPoint((insert+.5)/(original.length-1)))
+ }
+ const base=out[0].length/5,angles=Array.from({length:sides+1},(_,i)=>i*TAU/sides)
  let normal=null,travel=0
  for(let i=0;i<points.length;i++){
   const p=points[i],axis=points[Math.min(i+1,points.length-1)].clone().sub(points[Math.max(i-1,0)]).normalize()
   if(i)travel+=p.distanceTo(points[i-1])
-  // Transport frame along the curve rather than reorienting every ring.
-  if(!normal)normal=vec(1,0,0)
+  // Use the least-aligned basis only at the initial ring. Transport the
+  // previous frame through every subsequent ring to prevent rolling seams.
+  if(!normal)normal=rounded&&Math.abs(axis.x)>.85?vec(0,0,1):vec(1,0,0)
   normal.addScaledVector(axis,-normal.dot(axis));if(normal.lengthSq()<1e-6)normal=vec(0,0,1).addScaledVector(axis,-axis.z);normal.normalize()
-  const binormal=axis.clone().cross(normal).normalize(),t=i/(points.length-1),r=mix(branch.r0,branch.r1,t**.80)
-  for(const [j,a] of angles.entries()){const ring=p.clone().addScaledVector(normal,r*Math.cos(a)).addScaledVector(binormal,r*Math.sin(a));out[0].push(ring.x,ring.y,ring.z,j/sides,travel*.75)}
+  const binormal=axis.clone().cross(normal).normalize(),t=i/(points.length-1)
+  let r=mix(branch.r0,branch.r1,t**.80)
+  if(rounded&&branch.level===1)r*=1+.12*Math.sin(Math.PI*t)*Math.exp(-4*t)
+  const ringBase=base+i*(sides+1)
+  for(const [j,a] of angles.entries()){
+   // Broad natural fluting, fading to zero at both attachment and tip;
+   // preserves exact base radius and never moves the growth centerline.
+   const f=rounded?1+Math.sin(Math.PI*t)*(.046*Math.cos(3*a+t*2.4)+.028*Math.sin(5*a-t*3.1)):1
+   const ring=p.clone().addScaledVector(normal,r*f*Math.cos(a)).addScaledVector(binormal,r*f*Math.sin(a));out[0].push(ring.x,ring.y,ring.z,j/sides,travel*.75)
+  }
+  if(rounded)out[2].seams.push(ringBase,ringBase+sides)
  }
  for(let i=0;i<points.length-1;i++)for(let j=0;j<sides;j++){const a=base+i*(sides+1)+j,b=a+sides+1;out[1].push(a,a+1,b,a+1,b+1,b)}
 }
@@ -81,11 +128,19 @@ function card(out,center,size,angle,tilt){
  for(const [x,y,u,v] of [[-1,-1,0,1],[1,-1,1,1],[1,1,1,0],[-1,1,0,0]]){const p=center.clone().addScaledVector(side,x).addScaledVector(top,y);out[0].push(p.x,p.y,p.z,u,v)}
  out[1].push(base,base+1,base+2,base,base+2,base+3)
 }
-export function generateProceduralTree(input){
+export function generateProceduralTree(input,{directional=false,woodStyle='legacy'}={}){
+ if(!['legacy','rounded'].includes(woodStyle))throw TypeError('Invalid procedural wood style')
  const recipe=treeRecipe(input),g=growth(recipe),wood=[],leaf=[]
+ const canopy=directional?growCanopy(g.crowns,rng(recipe.seed^0x51db)):null
+ const branches=woodStyle==='rounded'?roundedGrowth(g.wood):g.wood
  for(let lod=0;lod<3;lod++){
-  const w=[[],[]],l=[[],[]],rand=rng(recipe.seed^0x51db)
-  for(const branch of g.wood){if(branch.level>3-lod)continue;tube(w,branch,branch.level===0?[10,7,5][lod]:Math.max(3,7-branch.level-lod),lod===2?2:1)}
+  const rounded=woodStyle==='rounded'&&lod===0,w=rounded?[[],[],{seams:[]}]:[[],[]],l=[[],[]],rand=rng(recipe.seed^0x51db)
+  for(const [i,branch] of branches.entries()){
+   if(branch.level>3-lod)continue
+   const sides=rounded&&i===0?14:rounded&&branch.level===1?8:branch.level===0?[10,7,5][lod]:Math.max(3,7-branch.level-lod)
+   tube(w,branch,sides,lod===2?2:1,rounded&&(i===0||branch.level===1)?1:0,rounded)
+  }
+  if(canopy){wood.push(w);leaf.push(canopy.leaf[lod]);continue}
   for(const [i,c] of g.crowns.entries()){
    const hit=rand(),phase=rand()*TAU,tilt=(rand()-.5)*1.25
    if(lod===1&&i%2===1||lod===2&&i%4!==0)continue
@@ -95,5 +150,8 @@ export function generateProceduralTree(input){
   }
   wood.push(w);leaf.push(l)
  }
- return {recipe,height:g.h,radius:g.radius,wood,leaf,stats:{branches:g.wood.length,clumps:g.crowns.length,triangles:wood.map((w,i)=>w[1].length/3+leaf[i][1].length/3)}}
+ const triangles=wood.map((w,i)=>w[1].length/3+leaf[i][1].length/3)
+ if(canopy)triangles[0]+=canopy.peak
+ return {recipe,height:g.h,radius:g.radius,wood,leaf,...(canopy?{sectors:canopy.sectors}:{}),
+  stats:{branches:g.wood.length,clumps:g.crowns.length,triangles,...(canopy?{limbs:canopy.limbs,peakDetail:canopy.peak}:{})}}
 }

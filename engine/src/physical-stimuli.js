@@ -86,22 +86,36 @@ export function physicalStimulusSystem({ collect, receive, checkpoint = { versio
   let tick = saved.tick, clock, last = 0, busy = false, results = []
   return Object.freeze({
     step(dt, world) {
-      check(!busy && dt === fixedStep && world?.ticks === last + 1 && (!clock || world === clock))
+      check(!busy && dt === fixedStep && world?.ticks === last + 1 && (!clock || world === clock) &&
+        tick < limits.tick)
       busy = true
+      // createWorld consumes this fixed tick even when a system throws. Keep
+      // our clock aligned, and never expose the preceding tick's receipts.
+      clock = world
+      last = world.ticks
+      tick++
+      results = []
       try {
-        const batch = orderedStimuli(collect(tick + 1), tick + 1)
-        clock = world
-        last = world.ticks
-        tick++
-        results = batch.map(s => {
+        const batch = orderedStimuli(collect(tick), tick)
+        for (const s of batch) {
           const key = identity(s)
           const reason = !receive ? 'unsupported' : seen.has(key) ? 'duplicate' :
             seen.size >= limits.operations ? 'quota' : null
-          if (reason) return { key, status:'denied', reason }
-          const result = receive(s)
-          if (result?.status === 'committed') seen.add(key)
-          return { key, status:result?.status ?? 'denied', reason:result?.reason }
-        })
+          if (reason) {
+            results.push({ key, status:'denied', reason })
+            continue
+          }
+          try {
+            const result = receive(s)
+            if (result?.status === 'committed') seen.add(key)
+            results.push({ key, status:result?.status ?? 'denied', reason:result?.reason })
+          } catch (err) {
+            // Admission is atomic at each receiver. A thrown receipt cannot
+            // authorize a commit; preserve the committed prefix and stop.
+            results.push({ key, status:'failed', reason:'receiver-threw' })
+            throw err
+          }
+        }
       } finally { busy = false }
     },
     get results() { return results.map(r => ({ ...r })) },

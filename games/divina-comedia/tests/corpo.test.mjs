@@ -286,7 +286,12 @@ test('Troca de câmera antes e depois do impacto não altera custo, alvo ou dano
     target.hp=target.max=500
     target.stun=10
     g.mobs.push(target)
-    if(wall) g.obstacles.push({x:0,z:-2,r:.6})
+    // The old heightless fixture was a 1.2m cover and only appeared to
+    // block because scenery used an infinite XZ column. Keep both cases.
+    const cover=wall?{x:0,z:-2,r:.6,...(wall==='tall'?{h:2}:{})}:null
+    if(cover)g.obstacles.push(cover)
+    const terminals=[]
+    g.onProjectileEvent=e=>terminals.push({reason:e.reason,cover:e.target===cover,point:e.point})
     const presentation=actor(0,{i:0,height:()=>0},true)
     const view=presentation.createViewmodel()
     g.equip(equipped)
@@ -300,13 +305,18 @@ test('Troca de câmera antes e depois do impacto não altera custo, alvo ou dano
         g.shots.map(({x,y,z,life,damage})=>[x,y,z,life,damage])])
     }
     view.dispose()
-    return timeline
+    return {timeline,terminals}
   }
-  for(const [kind,wall] of [['sword',false],['fire',false],['fire',true]]){
+  for(const [kind,wall] of [['sword',false],['fire',false],['fire','tall'],['fire','low']]){
     const world=replay(false,kind,wall)
     assert.deepEqual(replay(true,kind,wall),world)
-    if(!wall) assert.ok(world.at(-1)[0]<500, kind+' must really hit')
-    else assert.equal(world.at(-1)[0],500,'wall must block projectile')
+    if(wall==='tall'){
+      assert.equal(world.timeline.at(-1)[0],500,'finite tall wall must block projectile')
+      assert.equal(world.terminals.length,1);assert.equal(world.terminals[0].reason,'wall');assert.equal(world.terminals[0].cover,true)
+    }else{
+      assert.ok(world.timeline.at(-1)[0]<500,kind+' must really hit')
+      if(wall==='low'){assert.equal(world.terminals.length,1);assert.equal(world.terminals[0].reason,'actor');assert.equal(world.terminals[0].cover,false)}
+    }
   }
 })
 test('Brasa no declive mantém ambos cotovelos no plano anatômico até retornar ao repouso', () => {

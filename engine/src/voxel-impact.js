@@ -44,10 +44,10 @@ export function planSdfImpact({request,stimulus:s,recipe,dims,values,brush,bound
   // Select material from actual removed tetrahedra, never a caller-supplied
   // visual ID. A mixed removal needs a multi-material transport policy.
   const dig=fit(radius,r=>{
-    const proposal=brush(values,{mode:'dig',center,radius:r,material:0})
+    const proposal=brush(values,{mode:'dig',center,radius:r,material:0,strictMaterial:true})
     if(!proposal.effort.volumeM3)return proposal
-    const {materials,volumeM3,requiredJ}=proposal.effort
-    if(materials.length!==1)return null
+    const {materials,volumeM3,requiredJ,materialConflict}=proposal.effort
+    if(materialConflict||materials.length!==1)return null
     const id=materials[0].id,profile=recipe.mechanics.profiles[id],resistance=prototypeResistance[id]
     if(!resistance)return null
     const response=materialResponse(s,profile,resistance,{availableM3:volumeM3})
@@ -61,8 +61,8 @@ export function planSdfImpact({request,stimulus:s,recipe,dims,values,brush,bound
   let depositedM3=0,workJ=dig.effort.requiredJ,final=next,materials=dig.effort.materials
   if(transfer){
     const fill=fit(radius,r=>{
-      const p=brush(next,{mode:'fill',center:destination,radius:r,material:recipe.materials.indexOf(id)})
-      if(p.effort.volumeM3>removedM3||workJ+p.effort.requiredJ>response.deliveredJ-response.onsetJ)return null
+      const p=brush(next,{mode:'fill',center:destination,radius:r,material:recipe.materials.indexOf(id),strictMaterial:true})
+      if(p.effort.materialConflict||p.effort.volumeM3>removedM3||workJ+p.effort.requiredJ>response.deliveredJ-response.onsetJ)return null
       if(p.changed.size&&overlap(sourceBounds,boundsFor(p.changed)))return null
       return p
     })
