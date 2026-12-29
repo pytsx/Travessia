@@ -9,6 +9,7 @@ import { clamp } from './mundo.js'
 import { terrainPresentation } from './terrain-presentation.js'
 import {regionalTerrainProfile} from './terrain-regional-profiles.js'
 import { riverMode } from './river-loop.js'
+import {campaignWaterBedOptics} from './water-presentation.js'
 
 // The native authored river presentation shares the loop mode; legacy
 // opt-out disables both. These strips never enter physical collision/bridge.
@@ -87,6 +88,7 @@ function current(scene, a, game, sky) {
     frozen: f.frozen,
     roughness: f.frozen ? 0.18 : 0.31,
     field: f.swell,
+    bedOptics: campaignWaterBedOptics(i),
     deep: [0x08373d, 0x530f09, 0x45132a, 0x6198bb, 0x185958, 0x087679, 0x283998, 0x65a6b7][i],
     shallow: [0x61948e, 0xf45b15, 0xc96a48, 0xd1f3ff, 0x8ac6ac, 0x65d9bc, 0x81bbeb, 0xf2edd0][i],
   })

@@ -265,7 +265,7 @@ function hook(mat, uniforms, high, beam) {
           )
       }
       shader.fragmentShader = shader.fragmentShader
-        .replace('c+=glow*pow', 'float lit=sunlight(sunP); c*=.62+.38*lit; c+=lit*glow*pow')
+        .replace('c+=glow*pow', 'float lit=sunlight(sunP); c*=.62+.38*lit; '+(shader.fragmentShader.includes('float causticShadow=1.;')?'causticShadow=lit; ':'')+'c+=lit*glow*pow')
         .replace(
           '#include <colorspace_fragment>',
           'gl_FragColor.rgb+=airlight(1./gl_FragCoord.w);\n#include <colorspace_fragment>',

@@ -6,6 +6,31 @@ import { waves } from './waves.js'
 import {registerAtmosphereUniforms} from './atmosphere-visibility.js'
 import {layerFogGLSL,layerFogUniforms} from './layered-fog.js'
 
+// Optional optical presentation for actual shallow geometry. No refraction
+// buffer or new render pass: transmit the already rendered opaque bed, keep
+// the mirror's contribution and project a small animated light pattern at
+// the estimated refracted bed position. Omitted profile = exact old surface.
+export function defineWaterBedOptics(profile) {
+  if(profile===undefined)return undefined
+  const keys=['version','clarity','absorption','rainTurbidity','caustics','causticScale']
+  if(!profile||typeof profile!=='object'||Array.isArray(profile)||Object.keys(profile).length!==keys.length||keys.some(k=>!Object.hasOwn(profile,k))||profile.version!==1)
+    throw new RangeError('Invalid water bed optics')
+  for(const [k,lo,hi] of [['clarity',0,1],['absorption',.05,4],['rainTurbidity',0,4],['caustics',0,.45],['causticScale',.025,.3]])
+    if(!Number.isFinite(profile[k])||profile[k]<lo||profile[k]>hi)throw new RangeError('Invalid water bed optics '+k)
+  return Object.freeze({...profile})
+}
+// CPU reference for the optical budget; sampled metres and normalized sky
+// inputs match the shader. Reflected energy never passes through the water.
+export function sampleWaterBedOptics(profile,{depth=0,refractedY=1,fresnel=0,rain=0,distance=0,waterLight=1,overcast=0,night=0,source=1,sunHeight=1,shadow=1}={}) {
+  const p=defineWaterBedOptics(profile),clamp=x=>Math.max(0,Math.min(1,x))
+  const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
+  const reflection=.135+.79*clamp(fresnel),travel=Math.max(0,depth)/Math.max(.3,refractedY)
+  const transmission=p.clarity*(1-reflection)*Math.exp(-travel*(p.absorption+p.rainTurbidity*clamp(rain)))*(1-.45*clamp(rain))*(1-.7*smooth(24,70,distance))
+  const light=clamp(source)*clamp(waterLight)*(1-.9*clamp(overcast))*(1-.92*clamp(rain))*(1-.88*clamp(night))*smooth(.035,.24,sunHeight)*clamp(shadow)
+  const caustics=p.caustics*transmission*smooth(.025,.13,depth)*(1-smooth(.7,1.7,travel))*(1-smooth(16,28,distance))*light
+  return {reflection,transmission,alpha:1-transmission,caustics,travel}
+}
+
 // Horizontal geometry in world space. Depth is the distance to the bed at rest.
 // The atmosphere and incident lights are supplied by the application.
 export function waterSurface(
@@ -19,6 +44,7 @@ export function waterSurface(
     field = waves([]),
     frozen = false,
     roughness = 0.18,
+    bedOptics,
     current = [0.96, 0],
     lights = [],
     plane = new T.Plane(new T.Vector3(0, 1, 0), 0),
@@ -29,6 +55,7 @@ export function waterSurface(
 ) {
   if (!geometry.getAttribute('depth') || !sky?.clouds || !ripples?.isTexture)
     throw new TypeError('Expected depth, sky and ripple texture')
+  const opticalProfile=defineWaterBedOptics(bedOptics), optical=!frozen&&opticalProfile&&opticalProfile.clarity>0
   if (lights.length > 8) throw new RangeError('At most eight water lights')
   if (
     grid &&
@@ -70,11 +97,16 @@ export function waterSurface(
     density: { value: scene.fog?.density ?? 0 },
     presentationMist:{value:0},presentationTint:{value:new T.Color()},
     ...layerFogUniforms,
+    ...(optical?{waterBedOptics:{value:new T.Vector4(opticalProfile.clarity,opticalProfile.absorption,opticalProfile.rainTurbidity,opticalProfile.caustics)},causticScale:{value:opticalProfile.causticScale}}:{}),
     sources: { value: lights.map((l) => l.position) },
     tints: { value: lights.map((l) => l.color) },
   }
   const material = new T.ShaderMaterial({
-    defines: { SOURCE_COUNT: lights.length, SHORE_COUNT: shore.length },
+    defines: { SOURCE_COUNT: lights.length, SHORE_COUNT: shore.length,...(optical?{WATER_BED_OPTICS:1}:{}) },
+    // Opaque scene (including native terrain) is resolved first. Keep depth
+    // writes on so water still occludes later transparent world effects.
+    transparent: !!optical,
+    depthWrite: true,
     uniforms: params,
     vertexShader: `attribute float depth;
   uniform vec4 spectrum[4];
@@ -136,6 +168,10 @@ export function waterSurface(
   uniform vec2 current,motion;
   uniform vec3 wake,deep,shallow,fogTint,presentationTint;
   uniform float presentationMist;
+  #ifdef WATER_BED_OPTICS
+  uniform vec4 waterBedOptics;
+  uniform float causticScale;
+  #endif
   ${layerFogGLSL}
   #if SOURCE_COUNT > 0
   uniform vec3 sources[SOURCE_COUNT],tints[SOURCE_COUNT];
@@ -213,6 +249,36 @@ export function waterSurface(
     vec3 bed=mix(shallow,deep,smoothstep(.01,.91,d+.19*q.x));
     float scatter=smoothstep(.12,.64,crest)*max(0.,dot(-dir,starDir));
     vec3 c=mix((bed*(.68+.39*q.y)+shallow*scatter*.27)*waterLight,refl,.135+.79*fresnel);
+    #ifdef WATER_BED_OPTICS
+    // Beer-Lambert extinction through the local depth and entering ray.
+    // Keep reflected energy *absolute*: remove only the transmitted
+    // portion of the water-body tint, then composite the actual opaque bed.
+    vec3 transmittedRay=refract(dir,normal,1./1.333);
+    float travel=max(0.,d)/max(.3,-transmittedRay.y);
+    float transmission=waterBedOptics.x*(1.-(.135+.79*fresnel))*exp(-travel*(waterBedOptics.y+waterBedOptics.z*rain))*(1.-.45*rain)*(1.-.7*smoothstep(24.,70.,dist));
+    c-=(bed*(.68+.39*q.y)+shallow*scatter*.27)*waterLight*transmission;
+    // Approximate the bottom intersection (not screen-space refraction).
+    // Two already-resident ripple samples form curved intersecting ridges.
+    // Project them in world metres, advect with time/current, and antialias
+    // thin light lines at distance. No new texture, geometry or capture.
+    vec2 floorXZ=world.xz+travel*transmittedRay.xz;
+    vec2 sampleXZ=floorXZ*causticScale;
+    vec2 cdx=dFdx(sampleXZ),cdy=dFdy(sampleXZ);
+    float aa=min(.1,3.5*max(length(cdx),length(cdy)));
+    float causticGate=waterBedOptics.w*transmission*smoothstep(.025,.13,d)*(1.-smoothstep(.7,1.7,travel))*(1.-smoothstep(16.,28.,dist));
+    causticGate*=clamp(max(glow.r,max(glow.g,glow.b)),0.,1.)*clamp(waterLight,0.,1.)*(1.-.9*overcast)*(1.-.92*rain)*(1.-.88*night)*smoothstep(.035,.24,starDir.y);
+    float causticRidge=0.;
+    if(causticGate>.001){
+      vec2 at=sampleXZ-clock*current*causticScale*.36;
+      vec3 a=textureGrad(ripples,at+vec2(clock*.014,-clock*.009),cdx,cdy).rgb;
+      vec3 b=textureGrad(ripples,at.yx*.79+vec2(-clock*.012,clock*.016)+(a.xy-.5)*.043,cdx.yx*.79,cdy.yx*.79).rgb;
+      float line1=1.-smoothstep(.012,.07+aa,abs((a.x-a.y)*.67+(b.y-b.z)*.33));
+      float line2=1.-smoothstep(.008,.055+aa,abs(b.x-.5+(a.z-.5)*.36));
+      causticRidge=max(line1,.64*line2)*(.55+.45*a.z)*(1.-smoothstep(.045,.1,aa));
+    }
+    #endif
+    float causticShadow=1.;
+
     float breaking=smoothstep(.49,.73,crest+dot(gradient,gradient)*.43);
     float shoreline=(1.-smoothstep(.016,.22,d+(q.x-w.z)*.42))*.71;
     float energy=max(max(shoreline,shoreFoam*.84),max(wakeMask,disturbance*.94));
@@ -231,17 +297,30 @@ export function waterSurface(
     #pragma unroll_loop_end
     #endif
     c+=drops*vec3(.115,.17,.21)*waterLight;
+    #ifdef WATER_BED_OPTICS
+    c+=mix(vec3(.95,1.,.89),clamp(glow,vec3(0.),vec3(1.)),.35)*causticRidge*causticGate*causticShadow;
+    // Foam masks both submerged bed and its light pattern, so its bright
+    // crests remain surface-local and are not made transparent.
+    transmission*=1.-clamp(foam+energy*.066,0.,.89)*(1.-ice);
+    #endif
     c=mix(c,vec3(.64,.8,.86)*(.52+grain.r*.57)*min(1.,waterLight),clamp(foam+energy*.066,0.,.89)*(1.-ice));
     c=mix(c,shallow*(.62+q.x+w.y)*waterLight,ice*.46);
     float waterMist=layerFogShape.x>0.?layeredFogFactor(world,cameraPosition,dist):1.-exp(-density*density*dist*dist);
+    #ifdef WATER_BED_OPTICS
+    // Straight alpha output for Three's normal blend. Reflection, glints
+    // and foam were calculated in premultiplied-energy units above.
+    float waterAlpha=1.-transmission;
+    gl_FragColor=vec4(mix(c/max(.08,waterAlpha),fogTint,waterMist),waterAlpha);
+    #else
     gl_FragColor=vec4(mix(c,fogTint,waterMist),1.);
+    #endif
     #include <colorspace_fragment>
   }`,
   })
   material.userData.water = true
   const mesh = new T.Mesh(geometry, material)
   // Defer expensive shading until nearer opaque geometry has populated depth.
-  mesh.renderOrder = 90
+  mesh.renderOrder = optical ? -1 : 90
   mesh.name = 'Water'
   scene.add(mesh)
   const unregisterAtmosphere=registerAtmosphereUniforms(scene,{mist:params.presentationMist,tint:params.presentationTint,density:params.density})
