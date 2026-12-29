@@ -145,7 +145,7 @@ export class Sea {
       power: 2.45,
     })
     const lighting = sceneLighting(scene, gameSpec.visuals, { sky: this.sky, beam,
-      reflections: { version: 1, maxCaptures: 1, reuse: 2, specular: true } })
+      incrementalShadows: true, reflections: { version: 1, maxCaptures: 1, reuse: 2, specular: true } })
     this.moon = lighting.rig
     this.applyWeather = lighting.applyWeather
     this.ship = a.ship()

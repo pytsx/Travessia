@@ -1,3 +1,4 @@
+import { shadowFootprint } from './shadow-footprint.js'
 import {bindLayeredAtmosphere} from './layered-fog.js'
 import { monitor } from './diagnostics.js'
 import * as T from 'three'
@@ -407,6 +408,7 @@ export function daylight(
     shadowShade,
     // Relative bound for solar-orbit invalidations only. Hosts with slower
     // authored clocks can trade saved captures for smaller visible steps.
+    incrementalShadows = false,
     shadowOrbitTolerance = 1,
     depthComposition = new URLSearchParams(globalThis.location?.search).get('shadowBlit') === '1'
       ? 'blit'
@@ -541,7 +543,14 @@ export function daylight(
   // in the generic WebGLRenderer.copyTextureToTexture path.
   // Keep the old blit available for diagnosis and side-by-side comparison.
   const seed = depthComposition === 'draw' ? depthSeed() : null
-  let baked, rebake
+  const footprint = incrementalShadows && seed ? shadowFootprint(size) : null
+  const prior = new T.Vector4()
+  // Volume depends on the combined depth and exactly these shader inputs.
+  // A host with an animated beam always integrates it, including on pause.
+  const fogRay = new T.Matrix4(), fogSun = new T.Vector3(), fogEye = new T.Vector3()
+  let fogFrame = -1, fogWidth, fogHeight, fogRange
+  let baked, rebake, canvas
+  function reset() { shadow.needsUpdate = true }
   // The visible sun tracks continuously. Limit angular error on the
   // cached depth camera so a slow orbit doesn't redraw all scenery each tick.
   const bakedDirection = new T.Vector3()
@@ -618,10 +627,18 @@ export function daylight(
     update(t) {
       time = t
     },
-    invalidate() {
-      shadow.needsUpdate = true
+    // Supply the union of old and new world bounds, or omit for global changes.
+    invalidate(bounds) {
+      if (bounds?.isBox3 && frames && !frustum.intersectsBox(bounds)) return
+      reset()
     },
     prepare(gl, eye) {
+      if (canvas !== gl.domElement) {
+        canvas?.removeEventListener?.('webglcontextrestored', reset)
+        canvas = gl.domElement
+        canvas.addEventListener?.('webglcontextrestored', reset)
+        reset()
+      }
       const old = gl.getRenderTarget()
       const w = gl.domElement.width,
         h = gl.domElement.height
@@ -660,7 +677,19 @@ export function daylight(
         monitor.mark('sombras: seleção')
         // A cached static map stays valid until a caster enters or leaves.
         // On the last exit seed once to erase its previous silhouette.
-        if (refresh && (rebake || moving.length || hadMoving)) {
+        let restoredPixels = 0, retained = false
+        if (refresh && footprint && (rebake ? still.length : baked) && (moving.length || hadMoving)) {
+          const partial = !!baked && !rebake && !gl.autoClear && !scene.background?.isColor && hadMoving
+          const dirty = footprint.update(moving, vp, solid, partial)
+          if (partial) prior.copy(footprint.rect)
+          else prior.set(0, 0, size, size)
+          retained = !dirty && !rebake && time >= last
+          if (retained) {
+            last = time
+            previous.copy(focus)
+          }
+        }
+        if (refresh && !retained && (rebake || moving.length || hadMoving)) {
           if (rebake) {
             if (still.length) {
               if (!baked)
@@ -686,12 +715,25 @@ export function daylight(
             gl.copyTextureToTexture(baked.depthTexture, depth)
             monitor.mark('sombras: cópia de profundidade')
           }
-          gl.setRenderTarget(map)
           if (baked && seed) {
             seed.material.uniforms.cachedDepth.value = baked.depthTexture
-            gl.render(seed, camera)
+            const partial = footprint && !rebake && hadMoving && prior.z * prior.w < size * size
+            if (partial) map.scissor.copy(prior)
+            map.scissorTest = !!partial
+            restoredPixels = partial ? map.scissor.z * map.scissor.w : size * size
+            try {
+              gl.setRenderTarget(map)
+              if (restoredPixels) gl.render(seed, camera)
+            } finally {
+              map.scissorTest = false
+              map.scissor.set(0, 0, size, size)
+              if (partial) gl.setRenderTarget(map)
+            }
             monitor.mark('sombras: composição GPU')
-          } else if (!baked) gl.clear(false, true, false)
+          } else {
+            gl.setRenderTarget(map)
+            if (!baked) gl.clear(false, true, false)
+          }
           if (moving.length) gl.render(scene, camera)
           hadMoving = moving.length > 0
           monitor.mark('sombras: dinâmicas')
@@ -703,7 +745,7 @@ export function daylight(
           frames++
         }
         if (monitor.detailed && monitor.active) monitor.event('sombras: plano', {
-          cause: cause ?? (refresh ? 'dynamic' : 'retained'), size, hz,
+          cause: cause ?? (refresh && !retained ? 'dynamic' : 'retained'), size, hz, restoredPixels,
           staticBatches: still.length, dynamicBatches: moving.length,
           depthLayers: baked ? 2 : 1, captures: frames,
         })
@@ -712,8 +754,22 @@ export function daylight(
         uniforms.viewToWorld.value
           .extractRotation(eye.matrixWorld)
           .multiply(eye.projectionMatrixInverse)
-        gl.setRenderTarget(fog)
-        gl.render(quad, eye)
+        if (!incrementalShadows || beam || fogFrame !== frames || fogWidth !== fog.width ||
+            fogHeight !== fog.height || fogRange !== uniforms.solarRange.value ||
+            !fogRay.equals(uniforms.viewToWorld.value) || !fogSun.equals(uniforms.solarDir.value) ||
+            !fogEye.equals(eye.position)) {
+          gl.setRenderTarget(fog)
+          gl.render(quad, eye)
+          if (incrementalShadows && !beam) {
+            fogRay.copy(uniforms.viewToWorld.value)
+            fogSun.copy(uniforms.solarDir.value)
+            fogEye.copy(eye.position)
+            fogFrame = frames
+            fogWidth = fog.width
+            fogHeight = fog.height
+            fogRange = uniforms.solarRange.value
+          }
+        }
         monitor.mark('volumetria')
       } catch (error) {
         shadow.needsUpdate = true
@@ -733,6 +789,7 @@ export function daylight(
     },
     dispose() {
       if (skies.get(scene) !== rig) return
+      canvas?.removeEventListener?.('webglcontextrestored', reset)
       rig.indirect?.dispose()
       skies.delete(scene)
       scene.remove(sun, hemisphere)
