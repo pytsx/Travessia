@@ -41,3 +41,21 @@ test('graph halo references only a borrowed texture, updates native sprite, caps
  assert.throws(()=>createVfx(scene,{textures:{light:'https://example.com/x'}}))
  assert.throws(()=>createVfx(scene,{halos:513}))
 })
+
+test('optional finite halo envelope preserves default projection, depth test and texture ownership',()=>{
+ const scene=new Scene(),tex=new Texture()
+ const erect=(depthEnvelope,size=4.2)=>createVfxHalo(scene,{texture:tex,depthEnvelope,size})
+ const plain=erect(0),envelope=erect(.6)
+ assert.equal(plain.material.userData.vfxDepthEnvelope,undefined)
+ assert.equal(envelope.material.userData.vfxDepthEnvelope,.6)
+ for(const k of ['map','depthTest','depthWrite','opacity','blendMode','fog','transparent'])assert.equal(envelope.material[k],plain.material[k],k)
+ assert.equal(envelope.material.depthTest,true);assert.equal(envelope.material.depthWrite,false)
+ assert.deepEqual(envelope.scale.toArray(),plain.scale.toArray())
+ const fake={uniforms:{},vertexShader:'#include <common>\ngl_Position = projectionMatrix * mvPosition;'}
+ envelope.material.onBeforeCompile(fake)
+ assert.equal(fake.uniforms.vfxDepthEnvelope.value,.6)
+ assert.ok(fake.vertexShader.includes('nearClip.xy=gl_Position.xy*(nearClip.w/gl_Position.w)'))
+ assert.notEqual(envelope.material.customProgramCacheKey(),plain.material.customProgramCacheKey())
+ for(const p of [NaN,-.1,3])assert.throws(()=>erect(p))
+ assert.throws(()=>erect(.6,1))
+})

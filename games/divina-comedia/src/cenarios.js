@@ -39,7 +39,9 @@ export function mountAuthoredTorch({scene,a,p,o,dark,torchBrass,flame,fires,mesh
       z = Math.sin(angle)
     beam(p, [x * 0.3, 1.57, z * 0.3], [x * 0.54, 2.17, z * 0.54], 0.048, torchBrass, 'spike')
   }
-  const halo = a.glow(scene, flame, x, y + 2.34, z, 4.2, 0.85)
+  // The outer air of the lit brazier extends to the rim (~0.6 m). A flat
+  // central slice behind the metal was cutting the visible haze at its edge.
+  const halo = a.glow(scene, flame, x, y + 2.34, z, 4.2, 0.85, 0.6)
   // The fuel grate is also the base of the existing instanced flame (2.2−.26).
   fires.push({ x, y: y + 2.2, z, halo, combustionY: y + 1.94 })
 }

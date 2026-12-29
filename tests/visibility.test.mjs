@@ -67,11 +67,13 @@ test('Luzes aditivas fixas compartilham lote sem incorporar fumaça ou sprites g
   }
   root.children[0].material.blending = T.NormalBlending
   root.children[1].material.rotation = 1
+  const finiteHalo=root.children[2];finiteHalo.material.userData.vfxDepthEnvelope=.6
   batchHalos(root)
-  assert.equal(root.children.length, 3)
-  assert.equal(root.children[2].count, 58)
-  assert.equal(root.children[2].material.map, map)
-  assert.equal(root.children[2].instanceMatrix.array[12], 2)
+  assert.equal(root.children.length, 4)
+  assert.equal(root.children[2],finiteHalo)
+  assert.equal(root.children[3].count, 57)
+  assert.equal(root.children[3].material.map, map)
+  assert.equal(root.children[3].instanceMatrix.array[12], 3)
 })
 test('Pré-aquecimento restaura o alvo anterior e libera o temporário mesmo em erro', () => {
   const previous = {},

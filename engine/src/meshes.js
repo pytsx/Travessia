@@ -180,6 +180,7 @@ export function batchHalos(parent) {
       !o.visible ||
       !m.visible ||
       !m.map ||
+      m.userData.vfxDepthEnvelope ||
       m.blending !== T.AdditiveBlending ||
       m.depthWrite ||
       m.rotation ||

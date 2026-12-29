@@ -129,3 +129,16 @@ as partículas continuam usando semente própria. A fábrica antiga ainda pode
 alocar sob demanda se um host não optar explicitamente por `prepare`.
 `tests/vfx-prepare.test.mjs` verifica somente os grupos declarados, zero nova
 alocação/draw global durante reprodução, idempotência, rejeição e disposal.
+
+### Profundidade finita de halos de cena
+
+`createVfxHalo(parent, { ..., depthEnvelope: 0.6 })` permite declarar, em metros
+do mundo, a extensão de um halo de ar luminoso à frente da origem. O padrão
+é zero (billboard plano original); valores são finitos, não negativos e
+limitados à metade da menor dimensão da placa e a 2 m. O parâmetro não move
+o objeto, não amplia o recorte projetado e não muda textura, opacidade, fog
+ou blend. O shader mantém depthTest ativo, depthWrite desativado: opacos
+mais próximos que a extensão continuam ocluindo o halo, inclusive sem HDR.
+Use apenas quando o volume de ar junto à fonte justifica a extensão; não
+use para tornar partículas visíveis através de paredes. Halos opt-in ficam
+fora de `batchHalos`, que preserva sua implementação de projeção plana.
