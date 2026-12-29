@@ -6,8 +6,8 @@ import {generateProceduralTree,proceduralTreeVariants} from '@travessia/engine/p
 import {vegetationWindPadding} from '@travessia/engine/graphics'
 import {vegetationParts} from '@travessia/engine/vegetation-catalogue'
 export const campaignTreeVariants=Object.freeze(['forest_oak_young','forest_oak_mature'])
-// The review build flips only this switch. No save key or runtime parameter.
-export const campaignCanopy='classic'
+// Approved campaign default. Explicit classic/directional test selectors remain.
+export const campaignCanopy='directional'
 export function campaignTreeVariant(seed,{x,z}){
   let n=(seed^Math.imul(Math.round(x*1024),0x9e3779b1)^Math.imul(Math.round(z*1024),0x85ebca6b))>>>0
   n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b)

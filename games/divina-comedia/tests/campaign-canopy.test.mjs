@@ -2,8 +2,19 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from '@travessia/engine/three'
 import {vegetationDescriptor} from '@travessia/engine/graphics'
-import {campaignTreeModel,campaignTreeBounds,campaignTreeScale,campaignTreeVariant,campaignTreeVariants} from '../src/campaign-tree-visual.js'
+import {campaignTreeModel,campaignTreeBounds,campaignTreeScale,campaignTreeVariant,campaignTreeVariants,campaignCanopy} from '../src/campaign-tree-visual.js'
 import {layout,random} from '../src/mundo.js'
+
+test('ordinary campaign uses only the approved directional model; classic remains explicit',()=>{
+  assert.equal(campaignCanopy,'directional')
+  for(const id of campaignTreeVariants){
+    const normal=campaignTreeModel(id)
+    assert.equal(normal,campaignTreeModel(id,'directional'))
+    assert.notEqual(normal,campaignTreeModel(id,'classic'))
+    assert.equal(normal.sectors.length,4)
+    assert.equal(campaignTreeModel(id,'classic').sectors,undefined)
+  }
+})
 
 test('changing the canopy never changes authored matrices, wood, obstacles or bare-tree RNG',()=>{
   for(const id of campaignTreeVariants){
