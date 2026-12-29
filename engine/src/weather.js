@@ -147,11 +147,34 @@ function nightLightingSample(profile,day,altitude,out){
   return out
 }
 
+// Optional precipitation radiance and aerosol response. The input is
+// the existing local continuous rain/storm state, never the requested mode.
+// Sun/moon direction, local lights, weather clock and additive flashes are
+// independent. Daylight scales radiance, precipitation scales fog density.
+const precipitationChannels=['direct','ambient','fill','sky','fog','water','fogDensity']
+export function definePrecipitationLighting(profile){
+  if(profile===undefined)return undefined
+  const strict=(v,keys)=>v&&Object.getPrototypeOf(v)===Object.prototype&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k))
+  if(!strict(profile,['version','rain','storm'])||profile.version!==1||
+    ![profile.rain,profile.storm].every(p=>strict(p,precipitationChannels)&&precipitationChannels.every(k=>Number.isFinite(p[k])&&(k==='fogDensity'?p[k]>=1&&p[k]<=1.5:p[k]>=0&&p[k]<=1)))||
+    precipitationChannels.some(k=>k==='fogDensity'?profile.storm[k]<profile.rain[k]:profile.storm[k]>profile.rain[k]))throw RangeError('Invalid precipitation lighting profile')
+  return Object.freeze({version:1,rain:Object.freeze({...profile.rain}),storm:Object.freeze({...profile.storm})})
+}
+function precipitationLightingSample(profile,s,out){
+  const rain=T.MathUtils.smoothstep(s.rain,0,.58)
+  const storm=T.MathUtils.smoothstep(Math.max(s.storm,(s.rain-.58)/.42),0,1)
+  for(const key of precipitationChannels){
+    const strength=profile?T.MathUtils.lerp(T.MathUtils.lerp(1,profile.rain[key],rain),profile.storm[key],storm):1
+    out[key]=key==='fogDensity'?strength:T.MathUtils.lerp(1,strength,s.day)
+  }
+  return out
+}
+
 // Capture the authored palette once. All consumers keep their uniform
 // references (notably the reflection, water and volumetric passes).
 export function weather(
   scene,
-  { sky, rig, quality = 1, nightPalette = false, fill, flashes = true, nightLighting },
+  { sky, rig, quality = 1, nightPalette = false, fill, flashes = true, nightLighting, precipitationLighting },
 ) {
   if (
     !scene.fog?.isFogExp2 ||
@@ -161,6 +184,7 @@ export function weather(
   )
     throw new TypeError('Expected atmosphere, daylight, exponential fog and quality 0..2')
   const nightProfile=defineNightLighting(nightLighting),nightScale={}
+  const precipitationProfile=definePrecipitationLighting(precipitationLighting),precipitationScale={}
   const u = sky.uniforms,
     sun = rig.sun,
     hemi = rig.hemisphere,
@@ -196,6 +220,7 @@ export function weather(
     const { day, twilight, storm, fog } = s
     const flash = flashes ? s.flash : 0
     nightLightingSample(nightProfile,day,s.altitude,nightScale)
+    precipitationLightingSample(precipitationProfile,s,precipitationScale)
     const baseCloud = Math.min(1, s.rain * 0.69 + fog * 0.48 + storm * 0.15)
     const cloud = s.spatial ? s.cloud : baseCloud
     const regionalCloud=Math.max(0,cloud-baseCloud)
@@ -218,7 +243,7 @@ export function weather(
     u.rain.value = s.rain
     u.swell.value = s.swell
     u.waterLight.value =
-      (nightPalette ? 1 + day * 0.65 : 0.34 + 0.66 * day) * (1 - cloud * 0.37)*nightScale.water + flash * 0.67
+      (nightPalette ? 1 + day * 0.65 : 0.34 + 0.66 * day) * (1 - cloud * 0.37)*nightScale.water*precipitationScale.water + flash * 0.67
     sky.animate(s.windTravel)
     lightning.copy(white).multiplyScalar(flash * 0.46)
     for (const p of palette) {
@@ -230,7 +255,8 @@ export function weather(
         .lerp(grey, skyCloud)
         .multiplyScalar(stormOptics.skyLight)
       // Preserve the real moon disk/halo source and lightning radiance.
-      if(p.dest!==u.glow.value)p.dest.multiplyScalar(nightScale.sky)
+      if(p.dest!==u.glow.value)p.dest.multiplyScalar(nightScale.sky*precipitationScale.sky)
+      else p.dest.multiplyScalar(precipitationScale.direct)
       p.dest.add(lightning)
     }
     u.glow.value.multiplyScalar(visibility * (1 - skyCloud * 0.93))
@@ -239,13 +265,13 @@ export function weather(
       .lerp(fogDay, day)
       .lerp(amber, warmth * 0.56)
     grey.copy(haze).multiplyScalar(0.18 + 0.64 * day)
-    scene.fog.color.lerp(grey, cloud).multiplyScalar(stormOptics.fogLight*nightScale.fog).add(lightning.multiplyScalar(0.46))
-    updateSceneAtmosphere(scene,{density:density*(1+fog*2.25+s.rain*.42)*stormOptics.fogDensity*sampleRainFogDensity(sky.rainFogDensity,s),time:s.windTravel})
+    scene.fog.color.lerp(grey, cloud).multiplyScalar(stormOptics.fogLight*nightScale.fog*precipitationScale.fog).add(lightning.multiplyScalar(0.46))
+    updateSceneAtmosphere(scene,{density:density*(1+fog*2.25+s.rain*.42)*stormOptics.fogDensity*sampleRainFogDensity(sky.rainFogDensity,s)*precipitationScale.fogDensity,time:s.windTravel})
     u.horizon.value.lerp(scene.fog.color, Math.min(1, fog + 0.68 * s.rain))
     u.pole.value.lerp(scene.fog.color, 0.67 * fog)
     u.cloudLight.value.lerp(scene.fog.color, 0.75 * fog)
     u.cloudDark.value.lerp(scene.fog.color, 0.65 * fog)
-    const light = (0.44 + 0.56 * day) * (1 - cloud * 0.78) * visibility*nightScale.direct
+    const light = (0.44 + 0.56 * day) * (1 - cloud * 0.78) * visibility*nightScale.direct*precipitationScale.direct
     sun.color
       .copy(nightPalette ? baseColor : moonlight)
       .lerp(nightPalette ? sunLight : baseColor, day)
@@ -259,9 +285,9 @@ export function weather(
       .copy(baseGround)
       .lerp(scene.fog.color, 0.09 + 0.1 * cloud)
       .multiplyScalar(1 - 0.22 * s.rain)
-    hemi.intensity = soft * ((0.66 + day * 0.34 + cloud * 0.19)*stormOptics.ambientLight*nightScale.ambient + flash * 1.35)
+    hemi.intensity = soft * ((0.66 + day * 0.34 + cloud * 0.19)*stormOptics.ambientLight*nightScale.ambient*precipitationScale.ambient + flash * 1.35)
     mist.copy(sun.color).multiplyScalar(strength * (light * (1 + 0.5 * fog) + flash * 0.24))
-    if (fill) fill.intensity = side * (0.6 + 0.4 * day) * (1 - cloud * 0.63)*nightScale.fill
+    if (fill) fill.intensity = side * (0.6 + 0.4 * day) * (1 - cloud * 0.63)*nightScale.fill*precipitationScale.fill
     rain(s, flash)
   }
 }
