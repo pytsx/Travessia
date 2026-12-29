@@ -13,22 +13,25 @@ import {layerFogGLSL,layerFogUniforms} from './layered-fog.js'
 // the estimated refracted bed position. Omitted profile = exact old surface.
 export function defineWaterBedOptics(profile) {
   if(profile===undefined)return undefined
-  const keys=['version','clarity','absorption','rainTurbidity','caustics','causticScale']
-  if(!profile||typeof profile!=='object'||Array.isArray(profile)||Object.keys(profile).length!==keys.length||keys.some(k=>!Object.hasOwn(profile,k))||profile.version!==1)
+  const keys=['version','clarity','absorption','rainTurbidity','caustics','causticScale',...(profile?.version===2?['bodyExtinction']:[])]
+  if(!profile||typeof profile!=='object'||Array.isArray(profile)||Object.keys(profile).length!==keys.length||keys.some(k=>!Object.hasOwn(profile,k))||![1,2].includes(profile.version))
     throw new RangeError('Invalid water bed optics')
   for(const [k,lo,hi] of [['clarity',0,1],['absorption',.05,4],['rainTurbidity',0,4],['caustics',0,.45],['causticScale',.025,.3]])
     if(!Number.isFinite(profile[k])||profile[k]<lo||profile[k]>hi)throw new RangeError('Invalid water bed optics '+k)
+  if(profile.version===2&&(!Number.isFinite(profile.bodyExtinction)||profile.bodyExtinction<.2||profile.bodyExtinction>5))throw RangeError('Invalid water body extinction')
   return Object.freeze({...profile})
 }
 // CPU reference for the optical budget; sampled metres and normalized sky
 // inputs match the shader. Reflected energy never passes through the water.
-export function sampleWaterBedOptics(profile,{depth=0,refractedY=1,fresnel=0,rain=0,distance=0,waterLight=1,overcast=0,night=0,source=1,sunHeight=1,shadow=1}={}) {
+export function sampleWaterBedOptics(profile,{depth=0,refractedY=1,fresnel=0,rain=0,distance=0,waterLight=1,overcast=0,night=0,source=1,sunHeight=1,shadow=1,waterOffset=0}={}) {
   const p=defineWaterBedOptics(profile),clamp=x=>Math.max(0,Math.min(1,x))
   const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
-  const reflection=.135+.79*clamp(fresnel),travel=Math.max(0,depth)/Math.max(.3,refractedY)
+  const physical=p.version===2
+  if(physical)depth=Math.max(0,depth+waterOffset)
+  const reflection=physical ? .020373+.959627*clamp(fresnel):.135+.79*clamp(fresnel),travel=Math.max(0,depth)/Math.max(.3,refractedY)
   const transmission=p.clarity*(1-reflection)*Math.exp(-travel*(p.absorption+p.rainTurbidity*clamp(rain)))*(1-.45*clamp(rain))*(1-.7*smooth(24,70,distance))
   const light=clamp(source)*clamp(waterLight)*(1-.9*clamp(overcast))*(1-.92*clamp(rain))*(1-.88*clamp(night))*smooth(.035,.24,sunHeight)*clamp(shadow)
-  const caustics=p.caustics*transmission*smooth(.025,.13,depth)*(1-smooth(.7,1.7,travel))*(1-smooth(16,28,distance))*light
+  const caustics=(physical?0:p.caustics)*transmission*smooth(.025,.13,depth)*(1-smooth(.7,1.7,travel))*(1-smooth(16,28,distance))*light
   return {reflection,transmission,alpha:1-transmission,caustics,travel}
 }
 
@@ -60,7 +63,7 @@ export function waterSurface(
   if (!Number.isFinite(reflectionClip) || reflectionClip < 0 || reflectionClip > .25 ||
       (plane && (!plane.isPlane || !Number.isFinite(plane.constant) ||
        !(Math.abs(plane.normal.lengthSq()-1) < 1e-5)))) throw RangeError('Water reflection plane or clip')
-  const opticalProfile=defineWaterBedOptics(bedOptics), optical=!frozen&&opticalProfile&&opticalProfile.clarity>0
+  const opticalProfile=defineWaterBedOptics(bedOptics), optical=!frozen&&opticalProfile&&opticalProfile.clarity>0, physicalDepth=optical&&opticalProfile.version===2
   if (lights.length > 8) throw new RangeError('At most eight water lights')
   if (
     grid &&
@@ -102,12 +105,13 @@ export function waterSurface(
     density: { value: scene.fog?.density ?? 0 },
     presentationMist:{value:0},presentationTint:{value:new T.Color()},
     ...layerFogUniforms,
+    ...(physicalDepth?{bodyExtinction:{value:opticalProfile.bodyExtinction}}:{}),
     ...(optical?{waterBedOptics:{value:new T.Vector4(opticalProfile.clarity,opticalProfile.absorption,opticalProfile.rainTurbidity,opticalProfile.caustics)},causticScale:{value:opticalProfile.causticScale}}:{}),
     sources: { value: lights.map((l) => l.position) },
     tints: { value: lights.map((l) => l.color) },
   }
   const material = new T.ShaderMaterial({
-    defines: { SOURCE_COUNT: lights.length, SHORE_COUNT: shore.length,...(optical?{WATER_BED_OPTICS:1}:{}),...(sky.spatialSkyField?{SPATIAL_SKY:1}:{}) },
+    defines: { SOURCE_COUNT: lights.length, SHORE_COUNT: shore.length,...(optical?{WATER_BED_OPTICS:1}:{}),...(physicalDepth?{WATER_DEPTH_OPTICS:1}:{}),...(sky.spatialSkyField?{SPATIAL_SKY:1}:{}) },
     // Opaque scene (including native terrain) is resolved first. Keep depth
     // writes on so water still occludes later transparent world effects.
     transparent: !!optical,
@@ -125,6 +129,9 @@ export function waterSurface(
   #endif
   varying vec3 world;
   varying float d;
+  #ifdef WATER_DEPTH_OPTICS
+  varying float opticalDepth;
+  #endif
   varying vec2 gradient;
   void main(){
     world=position;world.xz+=offsetXZ;d=depth;gradient=vec2(0.);disturbance=0.;crest=0.;shoreFoam=0.;
@@ -160,6 +167,9 @@ export function waterSurface(
       gradient+=delta/radius*cos(ring*9.)*.24*envelope;
       disturbance=max(disturbance,envelope);
     }
+    #ifdef WATER_DEPTH_OPTICS
+    opticalDepth=max(0.,d+world.y-position.y);
+    #endif
     gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
   }`,
     fragmentShader:
@@ -177,6 +187,9 @@ export function waterSurface(
   #ifdef WATER_BED_OPTICS
   uniform vec4 waterBedOptics;
   uniform float causticScale;
+  #ifdef WATER_DEPTH_OPTICS
+  uniform float bodyExtinction;
+  #endif
   #endif
   ${layerFogGLSL}
   #if SOURCE_COUNT > 0
@@ -191,6 +204,9 @@ export function waterSurface(
   #endif
   varying vec3 world;
   varying float d;
+  #ifdef WATER_DEPTH_OPTICS
+  varying float opticalDepth;
+  #endif
   varying vec2 gradient;
   void main(){
     vec2 st=world.xz-clock*current;
@@ -238,6 +254,9 @@ export function waterSurface(
     vec3 refl=vec3(0.);
     float f=1.-clamp(-dot(normal,dir),0.,1.);
     float fresnel=(f*f)*(f*f);
+    #ifdef WATER_DEPTH_OPTICS
+    float reflection=.020373+.959627*fresnel*f;
+    #endif
     float occlusion=0.;
     if(mirrorActive>0.){
       vec4 coord=mirrorVP*vec4(world,1.);
@@ -263,6 +282,12 @@ export function waterSurface(
     // Keep reflected energy *absolute*: remove only the transmitted
     // portion of the water-body tint, then composite the actual opaque bed.
     vec3 transmittedRay=refract(dir,normal,1./1.333);
+    #ifdef WATER_DEPTH_OPTICS
+    float travel=opticalDepth/max(.3,-transmittedRay.y);
+    float transmission=waterBedOptics.x*(1.-reflection)*exp(-travel*(waterBedOptics.y+waterBedOptics.z*rain))*(1.-.45*rain)*(1.-.7*smoothstep(24.,70.,dist));
+    vec3 volumeTint=mix(shallow,deep,1.-exp(-travel*bodyExtinction));
+    c=volumeTint*(.92+.16*q.y)*waterLight*max(0.,1.-reflection-transmission)+refl*reflection;
+    #else
     float travel=max(0.,d)/max(.3,-transmittedRay.y);
     float transmission=waterBedOptics.x*(1.-(.135+.79*fresnel))*exp(-travel*(waterBedOptics.y+waterBedOptics.z*rain))*(1.-.45*rain)*(1.-.7*smoothstep(24.,70.,dist));
     c-=(bed*(.68+.39*q.y)+shallow*scatter*.27)*waterLight*transmission;
@@ -286,6 +311,7 @@ export function waterSurface(
       causticRidge=max(line1,.64*line2)*(.55+.45*a.z)*(1.-smoothstep(.045,.1,aa));
     }
     #endif
+    #endif
     float causticShadow=1.;
 
     float breaking=smoothstep(.49,.73,crest+dot(gradient,gradient)*.43);
@@ -297,7 +323,14 @@ export function waterSurface(
     float bubbles=energy>.05?textureGrad(ripples,cell,dx,dy).z:.5;
     float foam=smoothstep(.66,.89,pattern+(bubbles-.5)*.6+.25*max(energy,breaking))*smoothstep(.05,.58,energy+breaking);
     // local illumination
-    c+=glow*pow(max(0.,dot(r,starDir)),285.)*1.8*(1.-occlusion);
+    float sunGloss=285.,sunGlint=1.8;
+    #ifdef WATER_DEPTH_OPTICS
+    // Surface highlight uses the same dielectric reflection energy. The
+    // legacy additive 1.8 lobe otherwise paints a broad white patch even
+    // looking down into clear water, independently of Fresnel.
+    sunGloss=440.;sunGlint*=min(1.,reflection/.135);
+    #endif
+    c+=glow*pow(max(0.,dot(r,starDir)),sunGloss)*sunGlint*(1.-occlusion);
     #if SOURCE_COUNT > 0
     #pragma unroll_loop_start
     for(int i=0;i<${lights.length};i++){
@@ -307,7 +340,9 @@ export function waterSurface(
     #endif
     c+=drops*vec3(.115,.17,.21)*waterLight;
     #ifdef WATER_BED_OPTICS
+    #ifndef WATER_DEPTH_OPTICS
     c+=mix(vec3(.95,1.,.89),clamp(glow,vec3(0.),vec3(1.)),.35)*causticRidge*causticGate*causticShadow;
+    #endif
     // Foam masks both submerged bed and its light pattern, so its bright
     // crests remain surface-local and are not made transparent.
     transmission*=1.-clamp(foam+energy*.066,0.,.89)*(1.-ice);

@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {defineWaterBedOptics,sampleWaterBedOptics,waterSurface,volume,atmosphereDome,waveTexture} from '@travessia/engine/graphics'
 import {campaignWaterBedOptics} from '../games/divina-comedia/src/water-presentation.js'
-const recipe=campaignWaterBedOptics(0)
+const recipe=defineWaterBedOptics({version:1,clarity:.93,absorption:.68,rainTurbidity:2.25,caustics:.29,causticScale:.10})
 test('versioned bounded optical profile, stable legacy and deliberate chapter adoption',()=>{
  assert.ok(Object.isFrozen(recipe));assert.equal(defineWaterBedOptics(undefined),undefined)
  assert.deepEqual(Object.keys(recipe),['version','clarity','absorption','rainTurbidity','caustics','causticScale'])
- for(const bad of [null,{},[],{...recipe,version:2},{...recipe,clarity:1.1},{...recipe,clarity:NaN},{...recipe,absorption:0},{...recipe,rainTurbidity:4.01},{...recipe,caustics:1},{...recipe,causticScale:.001},{...recipe,script:'shader'}])assert.throws(()=>defineWaterBedOptics(bad),RangeError)
+ for(const bad of [null,{},[],{...recipe,version:3},{...recipe,clarity:1.1},{...recipe,clarity:NaN},{...recipe,absorption:0},{...recipe,rainTurbidity:4.01},{...recipe,caustics:1},{...recipe,causticScale:.001},{...recipe,script:'shader'}])assert.throws(()=>defineWaterBedOptics(bad),RangeError)
  assert.ok(campaignWaterBedOptics(1).clarity<recipe.clarity)
  assert.ok(campaignWaterBedOptics(1).caustics<recipe.caustics)
  assert.ok(campaignWaterBedOptics(5).clarity>=recipe.clarity)

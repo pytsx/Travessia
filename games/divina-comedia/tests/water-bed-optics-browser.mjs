@@ -39,6 +39,16 @@ try{
    if(waters.length!==1)throw Error('Expected one native water surface, got '+waters.length)
    const w=waters[0],m=w.material,u=m.uniforms,profile=u.waterBedOptics?.value.clone(),scale=u.causticScale?.value
    if(!profile||!m.transparent||m.defines.WATER_BED_OPTICS!==1||!m.depthWrite||!d.post)throw Error('Default authored water optics or HDR unavailable')
+   // Historical v1 regression: native campaign now authors v2. Restore
+   // only the historical optical recipe and neutralize the new opaque-bed
+   // receiver in this test fixture; the v2 native proof lives separately.
+   if(m.defines.WATER_DEPTH_OPTICS===1){
+     delete m.defines.WATER_DEPTH_OPTICS;m.needsUpdate=true
+     const old=g.i===0?[.93,.68,2.25,.29]:g.i===1?[.58,1.16,2.6,.14]:[.96,.55,2.1,.31]
+     profile.set(...old);scene.traverse(o=>{if(o.geometry?.attributes?.waterBedDepth)for(const mat of [o.material].flat()){
+       const table=gl.properties.get(mat)?.uniforms;if(table?.bedLightOptics){table.bedLightOptics.value.x=0;table.bedLightOptics.value.y=0;table.bedLightStrength.value=0}
+     }})
+   }
    const uniforms=()=>({rain:u.rain.value,overcast:u.overcast.value,night:u.night.value,waterLight:u.waterLight.value,glow:u.glow.value.toArray(),starDir:u.starDir.value.toArray(),swell:u.swell.value,clock:u.clock.value,mirrorActive:u.mirrorActive.value,reflective:!!u.mirrorMap.value})
    d.adapt=()=>1;d.scale=1;d.resize(1);d.setOpticalPreferences({depthOfField:false,motionBlur:false,reducedMotion:false,paused:false})
    const hash=a=>{let h=2166136261;for(const b of new Uint8Array(a.buffer,a.byteOffset,a.byteLength))h=Math.imul(h^b,16777619);return h>>>0}
