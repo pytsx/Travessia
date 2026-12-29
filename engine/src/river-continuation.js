@@ -53,17 +53,44 @@ export function riverContinuationLand(native,profile,maskAt){
 // positions, depths and UVs bit-for-bit. The existing waterSurface receives
 // one geometry and owns its sole reflection/animation/lifecycle.
 export function riverContinuationWater(native,field,profile,{columns,rows,bankPadding=1.9}){
- const {recipe,extent,river,bed}=profile,extra=recipe.waterColumns,src=native.attributes
+ const src=native.attributes
  if(!Number.isInteger(columns)||!Number.isInteger(rows)||columns<1||rows<1||src.position.count!==(columns+1)*(rows+1)||!src.depth||native.index?.count!==columns*rows*6||!finite(bankPadding,.25,4))throw new TypeError('Expected native indexed water grid')
- const width=columns+extra*2,startX=src.position.getX(0),endX=src.position.getX(columns),gap=extra-recipe.columns
+ return expandRiverWater(field,profile,{columns,rows,bankPadding,startX:src.position.getX(0),endX:src.position.getX(columns),
+  center(pos,uv,depth,id,j,k){const old=j*(columns+1)+k;pos.setXYZ(id,src.position.getX(old),src.position.getY(old),src.position.getZ(old));depth[id]=src.depth.getX(old);uv.setXY(id,src.uv.getX(old),src.uv.getY(old))}})
+}
+
+// The immutable native valley field is pure for a given coordinate. Build
+// the same extended grid directly, without allocating the intermediate
+// native PlaneGeometry that the campaign immediately discarded. Preserve
+// the native Float32 grid samples before scaling, as Three.PlaneGeometry(1,1)
+// did, and its central UVs; depth uses the original double-precision inputs.
+export function riverContinuationNativeWater(field,profile,{columns,rows,span,bankPadding=1.9}){
+ if(!field?.spec?.valley||!['river','radius','surface','bed'].every(k=>typeof field[k]==='function')||!Number.isInteger(columns)||!Number.isInteger(rows)||columns<1||columns>512||rows<1||rows>96||(columns+1)*(rows+1)>50000||!finite(span,1,Math.min(512,2*profile?.extent))||!finite(bankPadding,.25,4))throw new TypeError('Expected native water grid')
+ const xs=new Float64Array(columns+1),rivers=new Float64Array(columns+1),radii=new Float64Array(columns+1),surfaces=new Float64Array(columns+1)
+ const dx=1/columns,dz=1/rows
+ for(let k=0;k<=columns;k++){const x=xs[k]=Math.fround(k*dx-.5)*span;rivers[k]=field.river(x);radii[k]=field.radius(x)+bankPadding;surfaces[k]=field.surface(x)}
+ return expandRiverWater(field,profile,{columns,rows,bankPadding,startX:Math.fround(xs[0]),endX:Math.fround(xs[columns]),cacheColumns:true,
+  center(pos,uv,depth,id,j,k){
+   const x=xs[k],z=rivers[k]-Math.fround(-(j*dz-.5))*radii[k]*2,h=surfaces[k]
+   pos.setXYZ(id,x,h,z);depth[id]=Math.max(0,h-field.bed(x,z));uv.setXY(id,k/columns,1-j/rows)
+  }})
+}
+function expandRiverWater(field,profile,{columns,rows,bankPadding,startX,endX,cacheColumns=false,center}){
+ const {recipe,extent,river,bed}=profile,extra=recipe.waterColumns,width=columns+extra*2,gap=extra-recipe.columns
  if(!(startX<0&&endX>0&&startX>=-extent&&endX<=extent))throw new RangeError('Native water must end inside terrain extent')
  const geo=new T.PlaneGeometry(1,1,width,rows),pos=geo.attributes.position,uv=geo.attributes.uv,depth=new Float32Array(pos.count)
+ function sampleX(middle){
+  const sign=middle<0?-1:1,q=middle<0?-middle:middle-columns,edge=sign*extent,begin=sign<0?startX:endX
+  return q<=gap?begin+(edge-begin)*q/gap:edge+sign*recipe.length*(q-gap)/recipe.columns
+ }
+ // Only the explicitly pure native-field adapter caches column samples;
+ // the general supplied-geometry API retains its original callback behavior.
+ const columnsData=cacheColumns?new Array(width+1):null
+ if(columnsData)for(let k=0;k<=width;k++){const m=k-extra;if(m>=0&&m<=columns)continue;const x=sampleX(m);columnsData[k]=[x,river(x),field.radius(x)+bankPadding,field.surface(x)]}
  for(let j=0;j<=rows;j++)for(let k=0;k<=width;k++){
   const id=j*(width+1)+k,middle=k-extra
-  if(middle>=0&&middle<=columns){const old=j*(columns+1)+middle;pos.setXYZ(id,src.position.getX(old),src.position.getY(old),src.position.getZ(old));depth[id]=src.depth.getX(old);uv.setXY(id,src.uv.getX(old),src.uv.getY(old));continue}
-  const sign=middle<0?-1:1,q=middle<0?-middle:middle-columns,edge=sign*extent,begin=sign<0?startX:endX
-  const x=q<=gap?begin+(edge-begin)*q/gap:edge+sign*recipe.length*(q-gap)/recipe.columns
-  const z=river(x)+(j/rows*2-1)*(field.radius(x)+bankPadding),y=field.surface(x)
+  if(middle>=0&&middle<=columns){center(pos,uv,depth,id,j,middle);continue}
+  const c=columnsData?.[k],x=c?c[0]:sampleX(middle),z=(c?c[1]:river(x))+(j/rows*2-1)*(c?c[2]:field.radius(x)+bankPadding),y=c?c[3]:field.surface(x)
   pos.setXYZ(id,x,y,z);depth[id]=Math.max(0,y-bed(x,z))
  }
  geo.setAttribute('depth',new T.BufferAttribute(depth,1));geo.computeVertexNormals();geo.computeBoundingBox();geo.computeBoundingSphere()

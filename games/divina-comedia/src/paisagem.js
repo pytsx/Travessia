@@ -2,7 +2,7 @@ import {observeBridgePreparation} from './bridge-preparation-probe.js'
 import { wetFinish, sectors, terrainHorizon, terrainSurfaceSteps, terrainBlendMaterial, ownSceneLease } from '@travessia/engine/graphics'
 import {proceduralTerrainMaterial,proceduralTerrainMaterialSteps} from '@travessia/engine/procedural-terrain'
 import { waterSurface } from '@travessia/engine/graphics'
-import {riverContinuation,riverContinuationLand,riverContinuationWater} from '@travessia/engine/river-continuation'
+import {riverContinuation,riverContinuationLand,riverContinuationNativeWater} from '@travessia/engine/river-continuation'
 import * as T from '@travessia/engine/three'
 import { extent, resolution } from './relevo.js'
 import {finishSteps} from '@travessia/engine'
@@ -111,24 +111,24 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null,prepa
     if(!mounted){geo.dispose();if(procedural&&!owned)procedural.release();else if(!procedural)material?.dispose()}
   }
 }
-function current(scene, a, game, sky) {
-  const { field: f, i } = game,
-    geo = new T.PlaneGeometry(1, 1, 396, 48),
-    p = geo.attributes.position
-  const depth = []
-  for (let j = 0; j < p.count; j++) {
-    const x = p.getX(j) * 138,
-      z = f.river(x) - p.getY(j) * (f.radius(x) + 1.9) * 2
-    p.setXYZ(j, x, f.surface(x), z)
-    depth.push(Math.max(0, f.surface(x) - f.bed(x, z)))
+// The normal continued campaign uses a single expanded grid. The explicit
+// legacy opt-out retains the original native PlaneGeometry sampling path.
+export function campaignWaterGeometry(game){
+  const f=game.field,columns=396,rows=48,continuation=continuationFor(game)
+  if(continuation)return riverContinuationNativeWater(f,continuation,{columns,rows,span:138})
+  const geo=new T.PlaneGeometry(1,1,columns,rows),p=geo.attributes.position,depth=[]
+  for(let j=0;j<p.count;j++){
+    const x=p.getX(j)*138,z=f.river(x)-p.getY(j)*(f.radius(x)+1.9)*2
+    p.setXYZ(j,x,f.surface(x),z)
+    depth.push(Math.max(0,f.surface(x)-f.bed(x,z)))
   }
-  geo.setAttribute('depth', new T.Float32BufferAttribute(depth, 1))
-  const continuation=continuationFor(game)
-  const extended=continuation?riverContinuationWater(geo,f,continuation,{columns:396,rows:48}):null
-  if(extended)geo.dispose()
+  geo.setAttribute('depth',new T.Float32BufferAttribute(depth,1))
+  return {geometry:geo,grid:{columns,rows,padding:.25}}
+}
+function current(scene, a, game, sky) {
+  const {field:f,i}=game,{geometry,grid}=campaignWaterGeometry(game)
   const surface = waterSurface(scene, {
-    geometry: extended?.geometry??geo,
-    grid: extended?.grid??{ columns: 396, rows: 48, padding: 0.25 },
+    geometry,grid,
     sky,
     ripples: a.tex.water,
     plane: new T.Plane(new T.Vector3(0.012, 1, 0).normalize(), 0),
