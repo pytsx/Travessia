@@ -9,7 +9,7 @@ import {selvaTorchMaterial} from './torch-material.js'
 import {braziers} from './luminares.js'
 import {residentPropVisuals,mountTorchLeases} from './selva-voxel-art-leases.js'
 import {selvaVoxelPlacement} from './selva-voxel-native.js'
-export function mountSelvaVoxelArt({scene,art:a,game,quality,proof,props,sunRig,streamed=false}){
+export function mountSelvaVoxelArt({scene,art:a,game,quality,proof,props,sunRig,streamed=false,visualAnchors=null}){
  const env=group(scene),fires=[],volumes=pointLightVolumes(scene),flame='#ff6f1c'
  const dark=new T.MeshPhongMaterial({color:0x504b49,map:a.tex.tiles[1]})
  const torchBrass=selvaTorchMaterial(scene,0,quality,true)??'@#ba8951'
@@ -20,7 +20,12 @@ export function mountSelvaVoxelArt({scene,art:a,game,quality,proof,props,sunRig,
  // then transform/filter only at the explicit placement boundary.
  const sourceGame={field:proof.original.field,i:0,seed:proof.original.seed,scenery:proof.original.scenery,p:game.p,climate:game.climate}
  const vegetation=flora(scene,a.tex.plants,sourceGame,quality===2,volumes,{placement:map.place,sampleTerrain:map.sampleTerrain,...(resident?{resident}:{})})
- if(resident){const torch=mountTorchLeases({scene,art:a,proof,mountAuthoredTorch,braziers,registerOpticalObject,dark,brass:torchBrass});const draw=(t,camera)=>{torch.update(t);vegetation(camera,volumes.update())};draw.sync=next=>{resident.sync(next);torch.sync(next)};return draw}
+ if(resident){
+  const torch=mountTorchLeases({scene,art:a,proof,mountAuthoredTorch,braziers,registerOpticalObject,dark,brass:torchBrass}),empty=[]
+  let active=empty,last=null
+  function sync(){const rows=active===null?empty:visualAnchors?.()??active;if(rows===last)return;resident.sync(rows);torch.sync(rows);last=rows}
+  const draw=(t,camera)=>{sync();torch.update(t);vegetation(camera,volumes.update())};draw.sync=next=>{active=next;sync()};sync();return draw
+ }
  for(const o of props.filter(o=>o.kind==='torch')){
   const p=group(env,o.x,o.y,o.z);p.rotation.y=o.spin
   mountAuthoredTorch({scene,a,p,o,dark,torchBrass,flame,fires})
