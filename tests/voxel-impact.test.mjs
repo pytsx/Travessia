@@ -64,6 +64,7 @@ test('native stage and retire rollback, stale, occupied deposit, outside, low en
     }
     assert.equal(f.hit(packet(),{revision:1}).reason,'stale')
     assert.equal(f.hit(packet(),{destinationM:[-2,2,-2]}).reason,'no-deposit')
+    assert.equal(f.hit(packet(),{destinationM:[2,1.5,2]}).reason,'solid-destination')
     f.actors.push({x:2,y:2,z:2,r:.4,height:1.8})
     assert.equal(f.hit(packet(),{destinationM:[2,2,2]}).reason,'occupied-or-host-denied')
     f.actors.pop()

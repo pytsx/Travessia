@@ -47,3 +47,59 @@ Provas desta etapa na seed 234890
 
 - `node --import ./tools/test-physics.mjs --test tests/voxel*.test.mjs tests/physical-stimuli.test.mjs tests/material-response.test.mjs games/divina-comedia/tests/*voxel*.test.mjs games/divina-comedia/tests/selva-sdf-impact.test.mjs` passou em 82 testes. A prova subcelular retirou 0,111135 m³ em quatro chunks e recuperou o hash dos triângulos e a altura do Rapier. Transporte de 177,815801 kg com depósito de 177,080739 kg e ralo de 0,735062 kg. Na Selva o apoio nativo foi de 3,328125 m a 2,575108 m e persistiu na volta e reabertura.
 - `npm run build:divina` e `CHROME_BIN=/caminho/chrome SELVA_STREAMED_FAR_ORDINARY=1 SELVA_STABLE_VISUAL_PROPS=1 SELVA_STREAMED_FAR_VOXEL_CASES=desktop SELVA_SDF_IMPACT=1 SNAP_DIR=./temp/impact node tools/selva-voxel-streamed-far-preview-browser.mjs`. Chrome 159 com SwiftShader, entrada por teclado, edição, saída, volta e recarga com worker novo. Sem objetos distantes duplicados ou obsoletos e sem escrita no save da campanha.
+
+## 4. Propriedade e restauração exata
+
+A cada passo efetivo da simulação chamar `scene.advance(scene.tick + 1)` antes de despachar os contatos daquele passo. O relógio pausa com o mundo. A ordem é expirar primeiro por ID e consumir emissões pela fila ordenada. Para cada novo impacto usar a revisão atual. Somente eventos confirmados recebem um recibo. Com vários emissores, passar o lote por orderedStimuli ou usar physicalStimulusSystem. Exemplo de integração com uma cena que já possui admissão nativa e materiais mecânicos
+
+```js
+import { orderedStimuli } from '@travessia/engine/physical-stimuli'
+
+function resolveContacts(scene, contacts) {
+  if (!scene.impact) return []
+  const events = orderedStimuli(contacts, scene.tick + 1)
+  const results = scene.advance(scene.tick + 1)
+  for (const stimulus of events) results.push(scene.impact({revision:scene.revision,stimulus}))
+  return results
+}
+```
+
+Uma duração positiva cria uma restrição esparsa por origem/evento. Para cada amostra vale o mínimo entre a base permanente e os limites assinados ativos. Cada corte é calculado sobre a base permanente, inclusive quando outro já esconde tudo. A composição independe da ordem de chegada. O campo efetivo alimenta a mesma malha e o mesmo Rapier. Ao expirar, somente os IDs da contribuição retirada podem mudar. Uma contribuição totalmente coberta não cobra volume duas vezes nem exige remalha. Uma edição permanente de remoção atualiza a base, inclusive sob um corte. Preenchimentos ou transferências que cruzem a região reservada são recusados. Não há transporte temporário.
+
+A matéria temporária fica retida pela união dos cortes. O ledger mede a variação marginal real de volume e massa. Uma remoção permanente pode retirar da reserva ou reter uma cunha adicional por interpolação. O balanço por material é **remoção efetiva + saída da reserva = ralo + entrada na reserva**. A liberação mede o sólido revelado. Ocupação atual de ator ou objeto, área protegida ou falta de residência adiam o retorno até uma nova tentativa segura. Sem prazo artificial de teleporte. É possível ficar pendente indefinidamente fora da região. No máximo oito leases. Base mais restrições somam até 4.096 deltas e reservam revisões para a recuperação.
+
+O snapshot v2 guarda triplas permanentes, identidade, tick inicial e de expiração, tick salvo, restrições exatas e recibos consumidos. O worker recompõe o campo com o mesmo leitor e não avança a simulação. Sem emissões mantém-se v1. A chave do slot pertence ao host. `persistence.reset()` após leitura remove apenas a chave observada se ainda coincidir, para iniciar uma nova sessão com campo novo. O armazenamento local não oferece compare-and-swap entre abas. A Selva 24 m salva ao alterar, a cada 60 ticks com efeito ativo, ao ocultar a página via pagehide e ao sair. Uma interrupção abrupta pode perder o intervalo desde o último checkpoint. O recibo imediato de desfazer uma remoção permanente não atravessa reabertura.
+
+Na mesma entrada experimental, três toques em R selecionam **Impacto temporário · 10 s**. O tempo é de 600 passos, sujeito à admissão segura. Testes de sobreposição, expiração nos dois sentidos, falha parcial, ocupação, save, worker e streaming
+
+```sh
+node --import ./tools/test-physics.mjs --test tests/voxel-impact.test.mjs tests/voxel-leases.test.mjs games/divina-comedia/tests/selva-sdf-impact.test.mjs
+npm test
+npm run build
+CHROME_BIN=/caminho/chrome SELVA_STREAMED_FAR_ORDINARY=1 SELVA_STABLE_VISUAL_PROPS=1 SELVA_STREAMED_FAR_VOXEL_CASES=temporary,desktop SELVA_SDF_IMPACT=1 SNAP_DIR=./temp/impact node tools/selva-voxel-streamed-far-preview-browser.mjs
+node tools/selva-sdf-impact-benchmark.mjs 100
+```
+
+### Medidas locais
+
+Windows, Node 24.16.0, seed 234890. Cem amostras por operação, dois aquecimentos e ordem rotativa. Cada caso monta a mesma janela nativa. A referência usa o pincel assinado já existente no mesmo build. Contato de raio 0,5 m, centro de lattice [24,7,31]. O hash dos triângulos do pincel, impacto e lease é idêntico. Medição síncrona de preparo, Rapier, troca e invalidação. Não inclui inicialização, persistência do host, desenho ou worker distante.
+
+| Operação | p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: |
+| Pincel existente | 42,984 | 51,187 | 53,898 |
+| Impacto permanente | 42,994 | 49,677 | 52,727 |
+| Impacto temporário | 43,363 | 51,502 | 52,851 |
+| Restauração | 40,406 | 46,560 | 49,436 |
+
+| Medida de CPU | Inicial | Com lease | Após expiração |
+| --- | ---: | ---: | ---: |
+| Chunks residentes / totais | 12 / 72 | 12 / 72 | 12 / 72 |
+| Triângulos próximos | 6.190 | 6.202 | 6.190 |
+| Buffers de geometria em bytes | 668.520 | 669.816 | 668.520 |
+| Snapshot UTF-8 em bytes | 17.626 | 17.979 | 17.687 |
+| Remalhas acumuladas | 0 | 8 | 16 |
+| Cargas próximas na fila ou em voo | 0 | 0 | 0 |
+
+O teste de CPU cobre 17 amostras alteradas e 8 chunks, incluindo halo. O snapshot final retém o recibo para deduplicação. A memória reportada cobre os buffers residentes, sem estimativa de heap ou VRAM. O worker distante é exercitado separadamente no Chrome real com SwiftShader e teto de uma tarefa. O teste de jogo usa o raio autoral de 0,78 m e mira por contato nativo. Verificou altura 3,328125 → 2,575108 → 3,328125 m na prova de CPU e retorno exato do hash SHA-256 `eda8af7519f837374a6b1695123698bae7f36f551994b2373047636f3def0a0a`.
+
+O custo síncrono de uma troca pode ultrapassar os 16,7 ms de um quadro a 60 Hz. Impactos frequentes precisam de medição no equipamento alvo. Os números não estimam FPS. Permanecem fora desta adoção a conversão da campanha clássica, vínculo dos feitiços, simulação térmica, deformação plástica abaixo da ruptura e destruição estrutural.

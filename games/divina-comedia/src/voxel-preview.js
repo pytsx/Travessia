@@ -48,7 +48,7 @@ export function prepareVoxelGame(game,entry='surface'){
   game.voxelEntry=game.voxelSelvaBlend?'selva-natural-blend':game.voxelSelvaFar?'selva-natural-streamed-far':game.voxelSelvaNaturalStreamed?'selva-natural-streamed':game.voxelSelvaNatural?'selva-natural':game.voxelSelvaFine?'selva-fine':game.voxelSelva?'selva':game.voxelStreamed?'streamed':game.materialPlayground?'playground':entry==='cave'?'cave':'surface'
   game.voxelStorageKey=game.voxelSelvaBlend?'travessia.voxel-selva-blend-crop.v1':game.voxelSelvaFar?'travessia.voxel-selva-streamed-far-crop.v1':game.voxelSelvaNaturalStreamed?'travessia.voxel-selva-streamed-sphere-crop.v1':game.voxelSelvaNatural?'travessia.voxel-selva-sphere-crop.v1':game.voxelSelvaFine?'travessia.voxel-selva-fine-crop.v1':game.voxelSelva?'travessia.voxel-selva-crop.v1':game.voxelStreamed?'travessia.voxel-streamed-preview.v1':storageKey
   game.voxelPersistence=null;game.voxelPersistenceStatus=null
-  if(game.voxelSelvaBlend){
+  if(game.voxelSelvaBlend||game.voxelSelvaFar){
     game.voxelPersistence=createVoxelSnapshotPersistence({recipe:game.selvaVoxelSource.recipe,key:game.voxelStorageKey})
     const read=game.voxelPersistence.read();game.voxelPersistenceStatus={status:read.status,revision:read.revision,phase:'read'}
     game.voxelSnapshot=read.status==='loaded'?read.snapshot:null
@@ -92,8 +92,8 @@ export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
   // Authored game-tool capability, not a real-world human force. A single
   // discrete strike is offered at the same budget to every material.
   const tools=Object.freeze([{label:'Ferramenta leve',workBudget:30000},{label:'Ferramenta forte',workBudget:1000000},
-    ...(game.voxelSelvaFar?[{label:'Impacto',workBudget:100000,radiusM:.78}]:[])])
-  let simulationTick=0
+    ...(game.voxelSelvaFar?[{label:'Impacto',workBudget:100000,radiusM:.78},
+      {label:'Impacto temporário · 10 s',workBudget:100000,radiusM:.78,durationTicks:600}]:[])])
   const format=j=>Math.round(j/1000)+' kJ'
   const materialNames={'river-sand':'Areia','dry-loam':'Terra','fractured-scree':'Pedra'}
 
@@ -104,6 +104,15 @@ export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
   if(game.voxelSnapshot)try{createVoxelField(recipe,game.voxelSnapshot)}
   catch(error){if(!(error instanceof RangeError))throw error;game.voxelSnapshot=null;game.send('toast','Prévia anterior incompatível · novo terreno')}
   const voxel=createVoxelScene({...options,snapshot:game.voxelSnapshot??null})
+  function saveTerrain(){
+    game.voxelSnapshot=voxel.snapshot()
+    if(game.voxelPersistence){
+      const stored=game.voxelPersistence.write(game.voxelSnapshot)
+      game.voxelPersistenceStatus={...stored,revision:voxel.revision,phase:'write'}
+      if(game.voxelSelvaFar&&stored.status!=='saved')game.send('toast','Terreno em memória · não foi possível salvar')
+    }else persistPreview(game.voxelSnapshot,game.voxelStorageKey)
+  }
+  const checkpointActive=()=>{if(voxel.activeLeases)saveTerrain()}
   if(proof){
     try{
       if(!game.voxelSelvaNaturalStreamed)props=anchorSelvaVoxelProps(proof,game.character)
@@ -117,6 +126,7 @@ export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
   const guard=game.voxelSelvaNaturalStreamed?createSelvaResidency({voxel,proof,game,onProps:next=>{if(visual)for(const o of next)if(Math.abs(visual.anchors.find(a=>a.id===o.id).y-o.y)>.004)throw Error('Visual prop support diverged from native terrain');props=next;selvaArt?.sync?.(next);rig.invalidate()}}):game.voxelStreamed?createStreamedPreviewGuard(voxel):null
   function toolRay(){const p=game.p,{yaw,pitch}=game.effectiveAim(),from={x:p.x,y:game.eye(p),z:p.z},dir={x:Math.sin(yaw)*Math.cos(pitch),y:Math.sin(pitch),z:-Math.cos(yaw)*Math.cos(pitch)},reach=8;return {from,dir,reach,to:{x:from.x+dir.x*reach,y:from.y+dir.y*reach,z:from.z+dir.z*reach}}}
   function fail(message='A edição foi interrompida. Reabra a prévia para recuperar o terreno salvo.'){
+    globalThis.removeEventListener?.('pagehide',checkpointActive)
     game.mode='voxel-error'
     if(game.voxelSelvaNaturalStreamed)try{selvaArt?.sync?.(null)}catch{}
     try{voxel.dispose()}catch{}
@@ -124,6 +134,7 @@ export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
     game.character?.dispose();game.character=null
     game.send('voxel-error',message)
   }
+  if(game.voxelSelvaFar)globalThis.addEventListener?.('pagehide',checkpointActive)
   game.voxelPreview={voxel,
     ...(visual?{selvaVisualProps:()=>visual.anchors,selvaVisualStats:visual.stats}:{}),
     ...(proof?{selvaProps:()=>props.map(o=>({id:o.id,kind:o.kind,x:o.x,y:o.y,z:o.z,nativeDelta:o.nativeDelta,solid:o.solid}))}:{}),
@@ -135,7 +146,13 @@ get tool(){return tools[tool]},get lastResult(){return lastResult},
     selectTool(){if(pending)return;tool=(tool+1)%tools.length;game.send('toast',tools[tool].label+' · '+format(tools[tool].workBudget))},
     queue(mode){if(!pending)pending={mode,workBudget:tools[tool].workBudget}},clear(){pending=null},
     step(){
-      simulationTick++
+      if(game.voxelSelvaFar){
+        try{
+          const expired=voxel.advance(voxel.tick+1)
+          if(expired.some(r=>r.status==='committed')){rig.invalidate();saveTerrain()}
+          else if(voxel.activeLeases&&voxel.tick%60===0)saveTerrain()
+        }catch{fail();return}
+      }
       if(!guard&&!proof&&game.p.y+(game.p.support||0)<.5){resetPreviewActor(game.p,game.voxelEntry);game.send('toast','Retornou à área de prática')}
       if(!pending)return
       const {mode,workBudget}=pending;pending=null
@@ -167,10 +184,10 @@ get tool(){return tools[tool]},get lastResult(){return lastResult},
           // The tool uses the existing native ray. Only the field chooses
           // which material was actually hit and how much can be mobilised.
           answer=voxel.impact({revision:voxel.revision,stimulus:{
-            version:1,sourceId:'trail-tool',eventId:'strike-'+voxel.revision,tick:simulationTick,
+            version:1,sourceId:'trail-tool',eventId:'strike-'+voxel.revision,tick:voxel.tick,
             positionM:[from.x+dir.x*distance,from.y+dir.y*distance,from.z+dir.z*distance],
             direction:[dir.x,dir.y,dir.z],shape:'sphere',radiusM:selected.radiusM,
-            mode:'impact',energyJ:workBudget,durationTicks:0}})
+            mode:'impact',energyJ:workBudget,durationTicks:selected.durationTicks??0}})
         }else answer=voxel.edit({revision:voxel.revision,mode,center,radius:game.voxelSelvaFine?2:1,material:1,workBudget})
       }
       catch(error){
@@ -181,14 +198,17 @@ get tool(){return tools[tool]},get lastResult(){return lastResult},
       lastResult={...answer,workBudget,center:[...center],mode}
       const work=answer.effort
       if(answer.status==='committed'){
-        rig.invalidate();lastDig=mode==='dig'?center:null;game.voxelSnapshot=voxel.snapshot()
-        if(game.voxelPersistence){const stored=game.voxelPersistence.write(game.voxelSnapshot);game.voxelPersistenceStatus={...stored,revision:voxel.revision,phase:'write'}}
-        else persistPreview(game.voxelSnapshot,game.voxelStorageKey)
+        rig.invalidate();lastDig=mode==='dig'?center:null;saveTerrain()
       }
       const result=answer.status==='committed'?(mode==='dig'?'Escavado':'Preenchido'):
         answer.reason==='insufficient-work'?'Material resistente':answer.reason==='occupied-or-host-denied'?(proof?'Fora da trilha livre ou espaço ocupado':'Espaço ocupado'):answer.reason==='unresident-footprint'?'Terreno fora da região carregada':'Sem mudança'
       game.send('toast',work?result+' · '+work.materials.map(m=>materialNames[m.id]??m.id).join('+')+' · '+format(work.requiredJ)+' / '+format(workBudget)+' disponíveis':result)
-    },dispose(){pending=null;voxel.dispose()}}
+    },dispose(){
+      pending=null
+      globalThis.removeEventListener?.('pagehide',checkpointActive)
+      checkpointActive()
+      voxel.dispose()
+    }}
   let farFrame=0
   const animate=(t,dt,camera)=>{
     applyWeather(game.climate.state);sky.tint(game.climate.state);rig.update(t)

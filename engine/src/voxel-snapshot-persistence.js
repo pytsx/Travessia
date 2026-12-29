@@ -1,8 +1,9 @@
 // Local, bounded optional voxel save adapter. Native edit commit stays owned
 // by the caller; persistence success never determines geometry authority.
-// Keep existing key and exact v1 snapshot payload (no migration).
+// Keep existing keys and exact v1 snapshots for worlds without SI events.
 import {createVoxelField,voxelRecipe} from './voxel-world.js'
-export const voxelSnapshotTextLimit=262144 // UTF-16 code units, not bytes/quota
+import {maxSnapshotText} from './voxel-leases.js'
+export const voxelSnapshotTextLimit=maxSnapshotText // UTF-16 code units, not bytes/quota
 const result=(status,extra={})=>Object.freeze({status,...extra})
 const validText=text=>typeof text==='string'&&text.length<=voxelSnapshotTextLimit
 const reason=error=>error?.name==='QuotaExceededError'||error?.name==='NS_ERROR_DOM_QUOTA_REACHED'?'quota':error?.name==='SecurityError'||error?.name==='NotAllowedError'?'denied':'unavailable'
@@ -55,7 +56,11 @@ export function createVoxelSnapshotPersistence({recipe,key,storage=()=>globalThi
   if(current!==observed)return result('conflict',{revision:next.revision})
   if(current!==null){
    const prior=decode(canonical,current)
-   if(next.revision<prior.revision||next.revision===prior.revision&&text!==JSON.stringify(prior))return result('conflict',{revision:next.revision})
+   // A fixed tick may pass with no mesh revision. Only the clock may
+   // advance on that revision, including while occupancy defers a return.
+   const tickOnly=prior.version===2&&next.version===2&&prior.timeline.leases.length&&
+     next.timeline.tick>prior.timeline.tick&&text===JSON.stringify({...prior,timeline:{...prior.timeline,tick:next.timeline.tick}})
+   if(next.revision<prior.revision||next.revision===prior.revision&&!tickOnly&&text!==JSON.stringify(prior))return result('conflict',{revision:next.revision})
   }
   // A different tab may still race between get/set. Web Storage offers no
   // transaction/CAS; this avoids blindly overwriting known divergent data.
@@ -65,5 +70,16 @@ export function createVoxelSnapshotPersistence({recipe,key,storage=()=>globalThi
   }catch(error){baseline=false;lastRead='unverified';return result('unverified',{reason:reason(error),revision:next.revision})}
   observed=text;return result('saved',{revision:next.revision,scope:'local-storage'})
  }
- return Object.freeze({read,write,export:snapshot=>exportVoxelSnapshot(canonical,snapshot),import:text=>importVoxelSnapshot(canonical,text)})
+ function reset(){
+  if(!baseline)return result('blocked')
+  try{
+   const p=storage()
+   if(p.getItem(key)!==observed)return result('conflict')
+   p.removeItem(key)
+   if(p.getItem(key)!==null){baseline=false;return result('unverified')}
+   observed=null
+   return result('empty')
+  }catch(error){return result(reason(error))}
+ }
+ return Object.freeze({read,write,reset,export:snapshot=>exportVoxelSnapshot(canonical,snapshot),import:text=>importVoxelSnapshot(canonical,text)})
 }

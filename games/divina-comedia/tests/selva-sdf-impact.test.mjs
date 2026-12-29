@@ -40,6 +40,63 @@ function storage(t){
   t.after(()=>{if(old)Object.defineProperty(globalThis,'localStorage',old);else delete globalThis.localStorage})
   return rows
 }
+test('real Selva temporary impact survives eviction and visit, then restores collider and exact mesh at tick 600',async t=>{
+  const saves=storage(t)
+  let f=await open()
+  try{
+    const {world,preview,game,steps}=f,base=terrainHash(world),h=f.height()
+    for(let i=0;i<3;i++)preview.selectTool()
+    game.action('primary')
+    await steps(1)
+    const result=preview.lastResult
+    assert.equal(result.status,'committed',JSON.stringify(result))
+    const expires=result.ledger.expires,lower=f.height()
+    assert.equal(expires,world.tick+600)
+    assert.ok(lower<h-.1)
+    const opened=terrainHash(world)
+    game.view.look(game.p,-game.p.yaw,-.13-game.p.pitch)
+    for(let i=0;i<600&&game.p.z>-8;i++)await steps(1,{z:1})
+    assert.ok(game.p.z<=-8&&world.stats.residency.retires>0)
+    while(world.tick<=expires)await steps(1)
+    assert.equal(world.activeLeases,1,'offscreen restoration must wait for native occupancy')
+    const tick=world.tick
+    f.dispose()
+    const stored=JSON.parse(saves.get(game.voxelStorageKey))
+    assert.equal(stored.timeline.tick,tick)
+    assert.equal(stored.timeline.leases[0].expires,expires)
+    f=await open()
+    assert.equal(f.world.activeLeases,0)
+    assert.equal(f.height(),h)
+    assert.equal(terrainHash(f.world),base)
+    assert.notEqual(base,opened)
+    assert.equal(f.world.revision,2)
+    assert.deepEqual(JSON.parse(saves.get(game.voxelStorageKey)).timeline.leases,[])
+    console.log('Selva recovery',JSON.stringify({base,opened,h,lower,expires,deferredUntil:tick,restored:f.height()}))
+  }finally{f.dispose()}
+})
+test('active Selva visit reopens before expiry and restores on the exact fixed tick',async t=>{
+  storage(t)
+  let f=await open()
+  try{
+    const h=f.height(),base=terrainHash(f.world)
+    for(let i=0;i<3;i++)f.preview.selectTool()
+    f.game.action('primary')
+    await f.steps(2)
+    const expires=f.preview.lastResult.ledger.expires,opened=terrainHash(f.world),lower=f.height()
+    f.dispose()
+    f=await open()
+    assert.equal(f.world.activeLeases,1)
+    assert.equal(f.height(),lower)
+    assert.equal(terrainHash(f.world),opened)
+    while(f.world.tick<expires-1)await f.steps(1)
+    assert.equal(f.height(),lower)
+    await f.steps(1)
+    assert.equal(f.world.tick,expires)
+    assert.equal(f.world.activeLeases,0)
+    assert.equal(f.height(),h)
+    assert.equal(terrainHash(f.world),base)
+  }finally{f.dispose()}
+})
 test('real Game 24 m tool, native surface, streaming, leaving and returning and reopening',async t=>{
   const saves=storage(t)
   let f=await open()

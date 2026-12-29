@@ -1,7 +1,7 @@
 // Bounded planning over the field's own signed brush and tetrahedral meter.
 // No new meshing, mutation, physics or inventory. Residual grains leave via
 // an explicit sink, never as rounding credit available to a second event.
-import { physicalStimulus, stimulusLimits } from './physical-stimuli.js'
+import { stimulusLimits } from './physical-stimuli.js'
 import { materialResponse, prototypeResistance } from './physical-materials.js'
 
 const denied = reason => ({denied:true,reason})
@@ -24,11 +24,11 @@ function fit(radius,attempt){
   return best
 }
 
-export function planSdfImpact({request,recipe,dims,values,brush,boundsFor,seen}){
-  const s=physicalStimulus(request.stimulus),key=s.sourceId+'/'+s.eventId
+export function planSdfImpact({request,stimulus:s,recipe,dims,values,brush,boundsFor,seen,sample}){
+  const key=s.sourceId+'/'+s.eventId
   if(seen.has(key))return denied('duplicate')
   if(seen.size>=stimulusLimits.operations)return denied('quota')
-  if(s.durationTicks||s.mode!=='impact')return denied('unsupported')
+  if(s.mode!=='impact')return denied('unsupported')
   if(!s.energyJ)return denied('insufficient-work')
   const size=recipe.cellSize,radius=s.radiusM/size
   if(radius>3)return denied('brush-budget')
@@ -40,6 +40,7 @@ export function planSdfImpact({request,recipe,dims,values,brush,boundsFor,seen})
   const center=centerAt(s.positionM),transfer=Object.hasOwn(request,'destinationM')
   const destination=transfer?centerAt(request.destinationM):null
   if(!center||transfer&&!destination)return denied('outside')
+  if(transfer&&sample(...destination.map(Math.round))[0]>0)return denied('solid-destination')
   // Select material from actual removed tetrahedra, never a caller-supplied
   // visual ID. A mixed removal needs a multi-material transport policy.
   const dig=fit(radius,r=>{
@@ -78,5 +79,5 @@ export function planSdfImpact({request,recipe,dims,values,brush,boundsFor,seen})
     depositedM3,depositedKg:depositedM3*density,sinkM3,sinkKg:sinkM3*density,
     inputJ:s.energyJ,onsetJ:response.onsetJ,workJ,remainingJ:Math.max(0,s.energyJ-response.onsetJ-workJ)})
   const effort=Object.freeze({volumeM3:removedM3+depositedM3,requiredJ:workJ,spentJ:0,materials})
-  return {key,next:final,changed,regions,effort,ledger}
+  return {key,next:final,changed,regions,effort,ledger,response}
 }

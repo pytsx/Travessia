@@ -7,6 +7,8 @@ import {surfacePool} from './pbr-surfaces.js'
 import {worldStream} from './stream.js'
 import {voxelHeightfieldSource,compileVoxelHeightfieldSource} from './voxel-heightfield-source.js'
 import {createPhysicalMaterialCatalogue,materialEditWork} from './physical-materials.js'
+import {physicalStimulus,stimulusLimits} from './physical-stimuli.js'
+import {composeCuts,effectiveChanges,intersectsCut,maxLeases,maxSnapshotText,readTimeline,timeline} from './voxel-leases.js'
 import {planSdfImpact} from './voxel-impact.js'
 import {cellRecipe,cellField} from './voxel-cells.js'
 import {createVoxelMaterialTransition} from './pbr-material-transition.js'
@@ -124,12 +126,22 @@ export function createVoxelField(input,stored=null){
     // Fixed signed lattice, avoid exact zero degeneracy at lattice samples.
     return [bound(Math.round(density*256)||-1,-32767,32767),mat]
   }
-  let delta=new Map(),revision=0
+  let delta=new Map(),revision=0,permanent=delta,previous=null
+  let seen=new Set(),leases=new Map(),clock=0,savedTick=0
+  const baseAt=id=>base(...coords(id))
+  const rowAt=(values,id)=>values.get(id)??baseAt(id)
+  const triples=values=>[...values].sort((a,b)=>a[0]-b[0]).map(([id,[d,m]])=>[id,d,m])
+  function serialize(values,version,accepted,active,tick){
+    const state={version:accepted.size?2:1,recipeKey,revision:version,deltas:triples(values)}
+    if(accepted.size)state.timeline=timeline(tick,accepted,active)
+    return state
+  }
   function sampleFrom(d,x,y,z){return d.get(index(x,y,z))??base(x,y,z)}
-  // Canonical unique sorted delta triples (id,density,material). No replay
-  // or host timeline is required after reload; grid IDs derive from recipe.
+  // Canonical permanent triples (id,density,material). V2 additionally
+  // persists sparse constraints and their simulation clock, never a replay.
   function load(snapshot){
-    if(!exact(snapshot,['version','recipeKey','revision','deltas'])||snapshot.version!==1||snapshot.recipeKey!==recipeKey||!integer(snapshot.revision,0,MAX_REVISION)||
+    const owned=Object.getOwnPropertyDescriptor(snapshot??{},'version')?.value===2
+    if(!exact(snapshot,['version','recipeKey','revision','deltas',...(owned?['timeline']:[])])||(!owned&&snapshot.version!==1)||snapshot.recipeKey!==recipeKey||!integer(snapshot.revision,0,MAX_REVISION)||
       !Array.isArray(snapshot.deltas)||snapshot.deltas.length>MAX_DELTAS||snapshot.revision===0&&snapshot.deltas.length)
       throw RangeError('Invalid voxel snapshot')
     let prev=-1
@@ -141,10 +153,18 @@ export function createVoxelField(input,stored=null){
       if(!editable(...p)||b[0]===d&&b[1]===m)throw RangeError('Noncanonical voxel delta')
       next.set(id,Object.freeze([d,m]));prev=id
     }
-    delta=next;revision=snapshot.revision
+    permanent=next;revision=snapshot.revision
+    if(owned){
+      const state=readTimeline(snapshot.timeline,{recipe,coords,editable,maxId:plane*(nz+1)-1,maxDeltas:MAX_DELTAS,revision})
+      seen=state.seen;leases=state.leases;clock=savedTick=state.tick
+      if(revision+leases.size>MAX_REVISION||permanent.size+cutCount(leases)>MAX_DELTAS)throw RangeError('Voxel recovery budget')
+      if(JSON.stringify(serialize(permanent,revision,seen,leases,clock)).length>maxSnapshotText)throw RangeError('Voxel save budget')
+    }
+    delta=composeCuts(permanent,leases,baseAt)
+    if(delta.size>MAX_DELTAS)throw RangeError('Voxel delta budget')
   }
   if(stored!==null)load(stored)
-  const snapshot=()=>({version:1,recipeKey,revision,deltas:[...delta].sort((a,b)=>a[0]-b[0]).map(([id,[d,m]])=>[id,d,m])})
+  const snapshot=()=>serialize(permanent,revision,seen,leases,leases.size?clock:savedTick)
   const keys=[]
   for(let z=0;z<recipe.chunks[2];z++)for(let y=0;y<recipe.chunks[1];y++)for(let x=0;x<recipe.chunks[0];x++)keys.push(x+','+y+','+z)
   const keySet=new Set(keys)
@@ -159,10 +179,16 @@ export function createVoxelField(input,stored=null){
       !vec(request.center,(n,i)=>Number.isSafeInteger(n))||!editable(...request.center)||
       !integer(request.radius,1,3)||!integer(request.material,0,recipe.materials.length-1)||
       mechanical&&!number(request.workBudget,0,1e13))throw RangeError('Invalid or stale voxel edit')
-    const {next,changed,effort}=brush(delta,request)
+    const {next,changed,effort}=brush(permanent,request)
     if(recipe.brush&&effort.volumeM3===0)return finish(delta,new Set(),effort)
     if(effort&&effort.requiredJ>request.workBudget)return Object.freeze({from:revision,target:revision,changed:0,keys:Object.freeze([]),
       denied:true,effort,commit(){throw Error('Insufficient voxel edit work')}})
+    if(leases.size){
+      const regions=[{mode:request.mode,bounds:boundsFor(changed)}]
+      const overlaps=intersectsCut(regions,leases,boundsFor)
+      if(overlaps&&request.mode==='fill')return denied('lease-conflict')
+      return permanentChange(next,changed,effort,{regions})
+    }
     return finish(next,changed,effort)
   }
   function brush(values,request){
@@ -204,7 +230,16 @@ export function createVoxelField(input,stored=null){
     for(const id of ids)coords(id).forEach((v,i)=>{lo[i]=Math.min(lo[i],v-1);hi[i]=Math.max(hi[i],v+1)})
     return Object.freeze({min:freezeVec(position(...lo)),max:freezeVec(position(...hi))})
   }
-  function finish(next,changed,effort,extra={},onCommit){
+  function cutCount(active){return [...active.values()].reduce((sum,l)=>sum+l.cuts.length,0)}
+  function finish(next,changed,effort,extra={},state=null){
+    const nextBase=state?.permanent??next,nextSeen=state?.seen??seen,nextLeases=state?.leases??leases
+    const nextTick=state?.tick??clock
+    const modified=changed.size>0||!!state
+    // Always reserve room and at least one future revision for every return.
+    if(nextLeases.size+revision+Number(modified)>MAX_REVISION)return denied('revision-budget')
+    if(nextSeen.size&&nextBase.size+cutCount(nextLeases)>MAX_DELTAS)return denied('delta-budget')
+    if(nextSeen.size&&JSON.stringify(serialize(nextBase,revision+1,nextSeen,nextLeases,nextTick)).length>maxSnapshotText-16)
+      return denied('save-budget')
     if(next.size>MAX_DELTAS)throw RangeError('Voxel delta budget')
     const from=revision,dirty=new Set()
     for(const id of changed){
@@ -215,28 +250,78 @@ export function createVoxelField(input,stored=null){
             const key=i+','+j+','+k;if(keySet.has(key))dirty.add(key)
           }
     }
-    const dirtyKeys=Object.freeze(keys.filter(k=>dirty.has(k))),target=from+Number(changed.size>0)
+    const dirtyKeys=Object.freeze(keys.filter(k=>dirty.has(k))),target=from+Number(modified)
     // Exact changed sample AABB plus one interpolating cell, conservative
     // native occupancy and streamed readiness, including signed halo.
     const bounds=recipe.brush&&changed.size?boundsFor(changed):null
     let used=false
-    return Object.freeze({...extra,from,target,changed:changed.size,keys:dirtyKeys,...(bounds?{bounds}:{}),...(effort?{effort}:{}),
+    const preparedAt=clock
+    return Object.freeze({...extra,from,target,modified,changed:changed.size,keys:dirtyKeys,...(bounds?{bounds}:{}),...(effort?{effort}:{}),
       mesh:key=>meshChunk(chunk(key),(...p)=>sampleFrom(next,...p),position,dims,recipe.materials.length),
-      commit(){if(used||revision!==from)throw Error('Stale voxel proposal');used=true;delta=next;revision=target;if(changed.size){previous=null;onCommit?.()}return snapshot()}})
+      commit(){
+        if(used||revision!==from||clock!==preparedAt)throw Error('Stale voxel proposal')
+        used=true
+        if(modified){
+          delta=next;permanent=nextBase;revision=target;leases=nextLeases;seen=nextSeen
+          clock=savedTick=nextTick;previous=state?.previous??null
+        }
+        return snapshot()
+      }})
   }
-  let previous=null
-  const seen=new Set()
   function denied(reason){return {denied:true,reason,from:revision,target:revision,keys:[],changed:0}}
+  // Compare the visible union with the permanent base. Permanent cuts can
+  // take custody from a lease, but cannot mint another copy of that mass.
+  function permanentChange(next,ids,effort,extra,state={}){
+    const effective=composeCuts(next,leases,baseAt),changed=effectiveChanges(ids,delta,effective)
+    if(leases.size&&extra.regions[0].mode==='dig'&&extra.regions.length===1){
+      const net=measure(delta,effective,changed,'dig',0)
+      // Interpolation of two different cuts can expose a small *additional*
+      // wedge at a material boundary. It joins custody until the last cut
+      // expires, so a negative withdrawal must never be clamped away.
+      const flow=recipe.materials.flatMap(material=>{
+        const removedM3=net.materials.find(r=>r.id===material)?.volumeM3??0
+        const sinkM3=effort.materials.find(r=>r.id===material)?.volumeM3??0
+        if(!removedM3&&!sinkM3)return []
+        const fromHeldM3=Math.max(0,sinkM3-removedM3),toHeldM3=Math.max(0,removedM3-sinkM3)
+        const density=recipe.mechanics.profiles[material].densityKgM3
+        return [Object.freeze({material,removedM3,removedKg:removedM3*density,fromHeldM3,fromHeldKg:fromHeldM3*density,
+          toHeldM3,toHeldKg:toHeldM3*density,sinkM3,sinkKg:sinkM3*density})]
+      })
+      extra.ledger=Object.freeze({...extra.ledger,version:1,...(flow.length===1?flow[0]:{}),flow:Object.freeze(flow)})
+    }
+    return finish(effective,changed,effort,extra,{...state,permanent:next})
+  }
   function impact(request){
+    if(!exact(request,['revision','stimulus',...(own(request,'destinationM')?['destinationM']:[])]))return denied('invalid-request')
     if(request.revision!==revision||revision===MAX_REVISION)return denied('stale')
-    const plan=planSdfImpact({request,recipe,dims,values:delta,brush,boundsFor,seen})
+    const s=physicalStimulus(request.stimulus)
+    if(s.tick<clock||leases.size&&s.tick!==clock)return denied('stale-tick')
+    if(s.durationTicks&&(leases.size>=maxLeases||s.tick+s.durationTicks>stimulusLimits.tick))return denied('lease-budget')
+    if(s.durationTicks&&own(request,'destinationM'))return denied('temporary-transfer')
+    const plan=planSdfImpact({request,stimulus:s,recipe,dims,values:permanent,brush,boundsFor,seen,sample})
     if(plan.denied)return plan
     const {key,next,changed,effort,ledger,regions}=plan
-    const before=new Map([...changed].map(id=>[id,delta.get(id)]))
-    return finish(next,changed,effort,{ledger,regions},()=>{
-      seen.add(key)
-      if(regions.length===1)previous={key,before,ledger}
-    })
+    const state={tick:s.tick,seen:new Set(seen).add(key)}
+    const overlapping=intersectsCut(regions,leases,boundsFor)
+    if(s.durationTicks){
+      const cuts=[...changed].sort((a,b)=>a-b).map(id=>Object.freeze([id,rowAt(next,id)[0]]))
+      const lease=Object.freeze({owner:key,start:s.tick,expires:s.tick+s.durationTicks,material:ledger.material,cuts:Object.freeze(cuts)})
+      if(overlapping&&[...leases.values()].some(l=>l.material!==lease.material&&intersectsCut(regions,[l],boundsFor)))
+        return denied('material-conflict')
+      const active=new Map(leases).set(key,lease)
+      const effective=composeCuts(permanent,active,baseAt),ids=effectiveChanges(changed,delta,effective)
+      const net=measure(delta,effective,ids,'dig',0)
+      if(net.materials.some(m=>m.id!==lease.material))return denied('material-conflict')
+      const heldM3=net.volumeM3,heldKg=heldM3*recipe.mechanics.profiles[lease.material].densityKgM3
+      const onsetJ=heldM3?ledger.onsetJ:0,workJ=net.requiredJ
+      if(workJ+onsetJ>plan.response.deliveredJ+1e-9)return denied('insufficient-work')
+      const receipt=Object.freeze({...ledger,removedM3:heldM3,removedKg:heldKg,heldM3,heldKg,sinkM3:0,sinkKg:0,
+        onsetJ,workJ,remainingJ:Math.max(0,ledger.inputJ-onsetJ-workJ),expires:lease.expires})
+      return finish(effective,ids,net,{ledger:receipt,regions},{...state,permanent,leases:active})
+    }
+    if(overlapping&&regions.length>1)return denied('lease-conflict')
+    if(!leases.size&&regions.length===1)state.previous={key,before:new Map([...changed].map(id=>[id,permanent.get(id)])),ledger}
+    return permanentChange(next,changed,effort,{ledger,regions},state)
   }
   function restore({revision:expected,owner}){
     if(expected!==revision||revision===MAX_REVISION||!previous||previous.key!==owner)return denied('stale-owner')
@@ -246,8 +331,36 @@ export function createVoxelField(input,stored=null){
     const ledger=Object.freeze({version:1,owner,material,fromSinkM3:removedM3,fromSinkKg:removedKg,depositedM3:removedM3,depositedKg:removedKg})
     return finish(next,changed,null,{ledger,regions:[{mode:'fill',bounds:boundsFor(changed)}]})
   }
+  const leaseBounds=new WeakMap()
+  function due(tick){
+    if(!integer(tick,1,stimulusLimits.tick)||tick!==clock+1)throw RangeError('Expected next voxel tick')
+    clock=tick
+    return [...leases.keys()].filter(k=>leases.get(k).expires<=tick).sort().map(owner=>{
+      const l=leases.get(owner)
+      if(!leaseBounds.has(l))leaseBounds.set(l,boundsFor(l.cuts.map(p=>p[0])))
+      return {owner,bounds:leaseBounds.get(l)}
+    })
+  }
+  function expire({owner}){
+    const layer=leases.get(owner)
+    if(!layer||layer.expires>clock||revision===MAX_REVISION)return denied('stale-owner')
+    const active=new Map(leases);active.delete(owner)
+    const next=composeCuts(permanent,active,baseAt)
+    const changed=effectiveChanges(layer.cuts.map(p=>p[0]),delta,next)
+    // Meter the reverse difference using the material in the *revealed*
+    // solid. Never approximate an inverse with a positive brush.
+    const amount=measure(next,delta,changed,'dig',0)
+    const flow=Object.freeze(amount.materials.map(({id:material,volumeM3:depositedM3})=>{
+      const depositedKg=depositedM3*recipe.mechanics.profiles[material].densityKgM3
+      return Object.freeze({material,fromHeldM3:depositedM3,fromHeldKg:depositedKg,depositedM3,depositedKg})
+    }))
+    const depositedM3=amount.volumeM3,depositedKg=flow.reduce((n,r)=>n+r.depositedKg,0)
+    const ledger=Object.freeze({version:1,owner,flow,fromHeldM3:depositedM3,fromHeldKg:depositedKg,depositedM3,depositedKg})
+    const regions=changed.size?[{mode:'fill',bounds:boundsFor(changed)}]:[]
+    return finish(next,changed,null,{ledger,regions},{permanent,leases:active})
+  }
   return Object.freeze({recipe,keys:Object.freeze(keys),dims:freezeVec(dims),sample,position,lattice,snapshot,prepare,
-    ...(recipe.brush?{impact,restore}:{}),
+    ...(recipe.brush?{impact,restore,due,expire}:{}),get tick(){return clock},get active(){return leases.size},
     get revision(){return revision},
     mesh:key=>meshChunk(chunk(key),(...p)=>sampleFrom(delta,...p),position,dims,recipe.materials.length)})
 }
@@ -507,10 +620,10 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
     try{
       const proposal=prepare(request)
       if(proposal.denied)return {status:'denied',reason:proposal.reason??'insufficient-work',revision:field.revision,dirty:[],...(proposal.effort?{effort:proposal.effort}:{})}
-      if(!proposal.changed)return {status:'unchanged',revision:field.revision,dirty:[],...(proposal.effort?{effort:proposal.effort}:{})}
+      if(!proposal.changed&&!proposal.modified)return {status:'unchanged',revision:field.revision,dirty:[],...(proposal.effort?{effort:proposal.effort}:{})}
       // Admission is host-owned. Never auto-fill through an actor/rigid body.
       // Caller receives exact affected world AABB including interpolation halo.
-      const bounds=proposal.bounds??{min:field.position(...request.center.map(v=>v-request.radius-1)),max:field.position(...request.center.map(v=>v+request.radius+1))}
+      const bounds=proposal.bounds??(proposal.regions?null:{min:field.position(...request.center.map(v=>v-request.radius-1)),max:field.position(...request.center.map(v=>v+request.radius+1))})
       for(const region of proposal.regions??[{mode:request.mode,bounds}]){
         const {bounds,mode}=region
         if(streamed&&!footprintReady(bounds))return {status:'denied',reason:'unresident-footprint',revision:field.revision,dirty:[],...(proposal.effort?{effort:proposal.effort}:{})}
@@ -553,6 +666,19 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
       return {status:'committed',...(proposal.ledger?{ledger:proposal.ledger}:{}),revision:field.revision,changed:proposal.changed,dirty:[...proposal.keys],...(streamed?{residentDirty:[...residentDirty]}:{}),...(proposal.effort?{effort:{...proposal.effort,spentJ:proposal.effort.requiredJ}}:{})}
     }finally{busy=false}
   }
+  function advance(tick){
+    if(closed||failure||busy)throw Error('Voxel scene unavailable')
+    const results=[]
+    for(const {owner,bounds} of field.due(tick)){
+      if(streamed&&!footprintReady(bounds)){
+        results.push({owner,status:'denied',reason:'unresident-footprint',revision:field.revision,dirty:[]})
+        continue
+      }
+      const answer=edit({owner},field.expire)
+      results.push({owner,...answer})
+    }
+    return results
+  }
   function navigationInput(){
     if(closed||failure||busy)throw Error('Voxel scene unavailable')
     if(streamed&&stream.backlog)throw Error('Voxel navigation residency incomplete')
@@ -561,7 +687,7 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
     for(const {data} of values){const offset=vertices.length/3;for(const v of data.vertices)vertices.push(v);for(const i of data.indices)indices.push(i+offset)}
     return {revision:field.revision,...(streamed?{residencyRevision:stream.revision}:{}),positions:Float32Array.from(vertices),indices:Uint32Array.from(indices)}
   }
-  return {edit:request=>edit(request),...(field.impact?{impact:request=>edit(request,field.impact),restore:request=>edit(request,field.restore)}:{}),snapshot:field.snapshot,navigationInput,lattice:field.lattice,position:field.position,...(streamed?{updateResidency,keysForBounds,ready}:{}),...(far?{presentFar(frame,position){if(closed||failure||busy)return false;return far.present(frame,position)}}:{}),get revision(){return field.revision},get failed(){return failure},
+  return {edit:request=>edit(request),...(field.impact?{impact:request=>edit(request,field.impact),restore:request=>edit(request,field.restore),advance}:{}),get tick(){return field.tick},get activeLeases(){return field.active},snapshot:field.snapshot,navigationInput,lattice:field.lattice,position:field.position,...(streamed?{updateResidency,keysForBounds,ready}:{}),...(far?{presentFar(frame,position){if(closed||failure||busy)return false;return far.present(frame,position)}}:{}),get revision(){return field.revision},get failed(){return failure},
     get stats(){const data=[...rows.values()].map(r=>r.data);return {chunks:rows.size,render:group.children.length,triangles:data.reduce((n,d)=>n+d.triangles,0),
       geometryBytes:data.reduce((n,d)=>n+d.vertices.byteLength+d.normals.byteLength+d.uv.byteLength+d.indices.byteLength,0),remeshes,materials:ownedPool.stats,...(far?{farVisual:far.stats()}:{}),
       ...(transition?{opticalTransition:transition.stats}:{}),

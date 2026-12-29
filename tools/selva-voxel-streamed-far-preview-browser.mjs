@@ -48,30 +48,71 @@ for(const mode of modes){
    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...center,y:center.y+(forward?-1:1)*stick.height*.36}]})
    return ()=>cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
   }
-  // Aim along the actual bare trail south of the original source spawn.
-  // Closed-loop trusted input, not an injected camera/body pose.
-  if(mobile){
-   for(let i=0;i<12;i++){
-    const p=await snap(),dyaw=Math.PI-Number(p.yaw),dpitch=-.45-Number(p.pitch)
-    if(Math.abs(dyaw)<.035&&Math.abs(dpitch)<.025)break
-    await touchMove(Math.max(-140,Math.min(140,dyaw/.004)),Math.max(-45,Math.min(45,-dpitch/.004)),3)
-    await page.waitForTimeout(150)
+  async function aimTrail(){
+   // Aim along the actual bare trail south of the original source spawn.
+   // Closed-loop trusted input, not an injected camera/body pose.
+   if(mobile){
+    for(let i=0;i<12;i++){
+     const p=await snap(),dyaw=Math.PI-Number(p.yaw),dpitch=-.45-Number(p.pitch)
+     if(Math.abs(dyaw)<.035&&Math.abs(dpitch)<.025)break
+     await touchMove(Math.max(-140,Math.min(140,dyaw/.004)),Math.max(-45,Math.min(45,-dpitch/.004)),3)
+     await page.waitForTimeout(150)
+    }
+   }else{
+    // Keyboard look is an existing normal input adapter. Correct only using
+    // trusted short directional button presses and actual HUD pose.
+    await page.keyboard.down('ArrowRight')
+    try{await page.waitForFunction(()=>Number(document.getElementById('selvaVoxelHud')?.dataset.yaw)>3.05)}finally{await page.keyboard.up('ArrowRight')}
+    for(let i=0;i<20;i++){
+     const p=await snap(),d=Math.PI-Number(p.yaw);if(Math.abs(d)<.045)break
+     const key=d>0?'ArrowRight':'ArrowLeft';await page.keyboard.down(key);await page.waitForTimeout(Math.max(17,Math.min(60,Math.abs(d)*350)));await page.keyboard.up(key)
+    }
+    await page.keyboard.down('ArrowDown')
+    try{await page.waitForFunction(()=>Number(document.getElementById('selvaVoxelHud')?.dataset.pitch)<-.425)}finally{await page.keyboard.up('ArrowDown')}
    }
-  }else{
-   // Keyboard look is an existing normal input adapter. Correct only using
-   // trusted short directional button presses and actual HUD pose.
-   await page.keyboard.down('ArrowRight')
-   try{await page.waitForFunction(()=>Number(document.getElementById('selvaVoxelHud')?.dataset.yaw)>3.05)}finally{await page.keyboard.up('ArrowRight')}
-   for(let i=0;i<20;i++){
-    const p=await snap(),d=Math.PI-Number(p.yaw);if(Math.abs(d)<.045)break
-    const key=d>0?'ArrowRight':'ArrowLeft';await page.keyboard.down(key);await page.waitForTimeout(Math.max(17,Math.min(60,Math.abs(d)*350)));await page.keyboard.up(key)
-   }
-   await page.keyboard.down('ArrowDown')
-   try{await page.waitForFunction(()=>Number(document.getElementById('selvaVoxelHud')?.dataset.pitch)<-.425)}finally{await page.keyboard.up('ArrowDown')}
+   await full()
+   const aim=await snap();assert.ok(Math.abs(+aim.yaw-Math.PI)<.13&&Math.abs(+aim.pitch+.45)<.10,JSON.stringify(aim));assert.ok(Math.hypot(+aim.x,+aim.z)<.08)
+   await page.waitForFunction(()=>{const d=document.getElementById('selvaVoxelHud')?.dataset;return d?.toolReady==='true'&&d.resident==='12'&&d.ready==='true'})
+   return aim
   }
-  await full()
-  const aim=await snap();assert.ok(Math.abs(+aim.yaw-Math.PI)<.13&&Math.abs(+aim.pitch+.45)<.10,JSON.stringify(aim));assert.ok(Math.hypot(+aim.x,+aim.z)<.08)
-  await page.waitForFunction(()=>{const d=document.getElementById('selvaVoxelHud')?.dataset;return d?.toolReady==='true'&&d.resident==='12'&&d.ready==='true'})
+  const aim=await aimTrail()
+  if(mode==='temporary'){
+    const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('travessia.voxel-selva-streamed-far-crop.v1')))
+    for(let i=0;i<3;i++)await page.keyboard.press('KeyR')
+    await page.waitForFunction(()=>document.getElementById('handName').textContent.includes('temporário'))
+    await page.screenshot({path:join(out,'lease-before.png')})
+    await page.mouse.down();await page.mouse.up()
+    await page.waitForFunction(()=>document.getElementById('selvaVoxelHud')?.dataset.revision==='1')
+    const opened=await snap(),during=await read()
+    assert.equal(during.version,2)
+    const [layer]=during.timeline.leases
+    assert.equal(layer.expires-layer.start,600)
+    assert.ok(layer.cuts.length>0)
+    await page.screenshot({path:join(out,'lease-open.png')})
+    assert.deepEqual(await page.evaluate(()=>window.farGateFailures),[])
+    await page.reload()
+    await page.getByRole('button',{name:entryName,exact:true}).click()
+    await page.waitForFunction(()=>document.getElementById('selvaVoxelHud')?.dataset.revision==='1')
+    const resumed=await read()
+    assert.deepEqual(resumed.timeline.leases,during.timeline.leases)
+    assert.ok(resumed.timeline.tick>=during.timeline.tick&&resumed.timeline.tick<layer.expires)
+    await aimTrail()
+    await page.waitForFunction(()=>document.getElementById('selvaVoxelHud')?.dataset.revision==='2')
+    await full()
+    const restored=await snap(),after=await read()
+    assert.equal(restored.farStatus,'ready')
+    assert.equal(restored.farDuplicate,'0');assert.equal(restored.farStale,'0')
+    assert.deepEqual(after.timeline.leases,[])
+    assert.deepEqual(after.deltas,[])
+    assert.equal(after.timeline.tick,layer.expires)
+    assert.equal(await page.evaluate(()=>!!window.lab),false)
+    assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
+    await page.screenshot({path:join(out,'lease-restored.png')})
+    const record={start,aim,opened,restored,layer,resumed:resumed.timeline.tick,expired:after.timeline.tick,errors,requests}
+    writeFileSync(join(out,'lease-proof.json'),JSON.stringify(record,null,2))
+    console.log('Selva temporary',JSON.stringify(record))
+    continue
+  }
   if(physical){
    if(mobile)await page.getByRole('button',{name:'Ferramenta',exact:true}).tap()
    else await page.keyboard.press('KeyR')
