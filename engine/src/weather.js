@@ -115,11 +115,36 @@ const sunLight = color(0xffebc8),
   ambient = color(0xbad8fa),
   darkFog = color(0x203751)
 
+// Optional radiance calibration, independent from climate, geometry,
+// post-processing and the legacy sky palette. All channels are relative to
+// historical night radiance; full solar altitude is exactly neutral.
+const nightChannels=['direct','ambient','fill','sky','fog','water']
+const nightKeys=['version',...nightChannels,'solarElevationExponent','diffuseElevation']
+export function defineNightLighting(profile){
+  if(profile===undefined)return undefined
+  if(!profile||Object.getPrototypeOf(profile)!==Object.prototype||Object.keys(profile).length!==nightKeys.length||nightKeys.some(k=>!Object.hasOwn(profile,k))||profile.version!==1||
+    [...nightChannels,'diffuseElevation'].some(k=>!Number.isFinite(profile[k])||profile[k]<0||profile[k]>1)||
+    !Number.isFinite(profile.solarElevationExponent)||profile.solarElevationExponent<0||profile.solarElevationExponent>2)throw RangeError('Invalid night lighting profile')
+  return Object.freeze({...profile})
+}
+function nightLightingSample(profile,day,altitude,out){
+  for(const key of nightChannels)out[key]=profile?T.MathUtils.lerp(profile[key],1,day):1
+  if(profile){
+    const elevation=Math.max(0,altitude)
+    // The directional moon already has its own visibility ramp. Solar
+    // irradiance follows positive elevation, with a tunable stylized curve.
+    if(altitude>0)out.direct*=T.MathUtils.lerp(1,elevation**profile.solarElevationExponent,day)
+    const diffuse=T.MathUtils.lerp(1,1-profile.diffuseElevation*(1-Math.sqrt(elevation)),day)
+    out.ambient*=diffuse;out.fill*=diffuse
+  }
+  return out
+}
+
 // Capture the authored palette once. All consumers keep their uniform
 // references (notably the reflection, water and volumetric passes).
 export function weather(
   scene,
-  { sky, rig, quality = 1, nightPalette = false, fill, flashes = true },
+  { sky, rig, quality = 1, nightPalette = false, fill, flashes = true, nightLighting },
 ) {
   if (
     !scene.fog?.isFogExp2 ||
@@ -128,6 +153,7 @@ export function weather(
     ![0, 1, 2].includes(quality)
   )
     throw new TypeError('Expected atmosphere, daylight, exponential fog and quality 0..2')
+  const nightProfile=defineNightLighting(nightLighting),nightScale={}
   const u = sky.uniforms,
     sun = rig.sun,
     hemi = rig.hemisphere,
@@ -162,6 +188,7 @@ export function weather(
   return (s) => {
     const { day, twilight, storm, fog } = s
     const flash = flashes ? s.flash : 0
+    nightLightingSample(nightProfile,day,s.altitude,nightScale)
     const cloud = Math.min(1, s.rain * 0.69 + fog * 0.48 + storm * 0.15)
     const warmth = twilight * (1 - cloud)
     if(cloudProfile)sampleCloudProfile(cloudProfile,s,formation)
@@ -182,7 +209,7 @@ export function weather(
     u.rain.value = s.rain
     u.swell.value = s.swell
     u.waterLight.value =
-      (nightPalette ? 1 + day * 0.65 : 0.34 + 0.66 * day) * (1 - cloud * 0.37) + flash * 0.67
+      (nightPalette ? 1 + day * 0.65 : 0.34 + 0.66 * day) * (1 - cloud * 0.37)*nightScale.water + flash * 0.67
     sky.animate(s.windTravel)
     lightning.copy(white).multiplyScalar(flash * 0.46)
     for (const p of palette) {
@@ -193,6 +220,8 @@ export function weather(
         .lerp(p.warm, skyWarmth * 0.9)
         .lerp(grey, skyCloud)
         .multiplyScalar(stormOptics.skyLight)
+      // Preserve the real moon disk/halo source and lightning radiance.
+      if(p.dest!==u.glow.value)p.dest.multiplyScalar(nightScale.sky)
       p.dest.add(lightning)
     }
     u.glow.value.multiplyScalar(visibility * (1 - skyCloud * 0.93))
@@ -201,13 +230,13 @@ export function weather(
       .lerp(fogDay, day)
       .lerp(amber, warmth * 0.56)
     grey.copy(haze).multiplyScalar(0.18 + 0.64 * day)
-    scene.fog.color.lerp(grey, cloud).multiplyScalar(stormOptics.fogLight).add(lightning.multiplyScalar(0.46))
+    scene.fog.color.lerp(grey, cloud).multiplyScalar(stormOptics.fogLight*nightScale.fog).add(lightning.multiplyScalar(0.46))
     updateSceneAtmosphere(scene,{density:density*(1+fog*2.25+s.rain*.42)*stormOptics.fogDensity*sampleRainFogDensity(sky.rainFogDensity,s),time:s.windTravel})
     u.horizon.value.lerp(scene.fog.color, Math.min(1, fog + 0.68 * s.rain))
     u.pole.value.lerp(scene.fog.color, 0.67 * fog)
     u.cloudLight.value.lerp(scene.fog.color, 0.75 * fog)
     u.cloudDark.value.lerp(scene.fog.color, 0.65 * fog)
-    const light = (0.44 + 0.56 * day) * (1 - cloud * 0.78) * visibility
+    const light = (0.44 + 0.56 * day) * (1 - cloud * 0.78) * visibility*nightScale.direct
     sun.color
       .copy(nightPalette ? baseColor : moonlight)
       .lerp(nightPalette ? sunLight : baseColor, day)
@@ -221,9 +250,9 @@ export function weather(
       .copy(baseGround)
       .lerp(scene.fog.color, 0.09 + 0.1 * cloud)
       .multiplyScalar(1 - 0.22 * s.rain)
-    hemi.intensity = soft * ((0.66 + day * 0.34 + cloud * 0.19)*stormOptics.ambientLight + flash * 1.35)
+    hemi.intensity = soft * ((0.66 + day * 0.34 + cloud * 0.19)*stormOptics.ambientLight*nightScale.ambient + flash * 1.35)
     mist.copy(sun.color).multiplyScalar(strength * (light * (1 + 0.5 * fog) + flash * 0.24))
-    if (fill) fill.intensity = side * (0.6 + 0.4 * day) * (1 - cloud * 0.63)
+    if (fill) fill.intensity = side * (0.6 + 0.4 * day) * (1 - cloud * 0.63)*nightScale.fill
     rain(s, flash)
   }
 }

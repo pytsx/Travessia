@@ -63,7 +63,10 @@ export function* makeLevelSteps(scene, a, game, quality) {
     flame = i === 3 ? '#5adcff' : bright ? '#ffe79a' : '#ff6f1c'
   const sky = skyDome(scene, a.tex.sky, game, top, fog)
   yield
-  const { rig: sunRig, applyWeather } = sceneLighting(scene, authoredRegionLighting(i), { sky, quality })
+  // The public campaign uses the authored solar profile. Native test A/B
+  // may request the prior illumination; production has no query override.
+  const previousLight=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('solarLighting')==='original'
+  const { rig: sunRig, applyWeather } = sceneLighting(scene, authoredRegionLighting(i,{campaign:!previousLight}), { sky, quality })
 
   const env = group(scene),
     fires = [],
