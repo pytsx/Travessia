@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "key": "forest-bark",
+      "label": "Casca de árvore fissurada",
+      "recipe": {
+        "version": 1, "preset": "wood", "seed": 42037,
+        "color": "#32251a", "accent": "#a68b65", "roughness": 0.76,
+        "metalness": 0, "opacity": 1, "relief": 0.82, "normal": 1.05,
+        "variation": 0.88, "dirt": 0.06, "wear": 0.04,
+        "detail": {
+          "version": 1, "meters": 1, "direction": 0, "macro": 1.12,
+          "meso": 1.18, "micro": 0.86, "contrast": 1.20,
+          "chips": 0.13, "stains": 0.07, "deposits": 0.03, "bark": 1
+        }
+      }
+    }
+  ]
+}

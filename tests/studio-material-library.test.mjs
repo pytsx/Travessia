@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import biomes from '../engine/assets/materials/biomes-v1.json' with {type:'json'}
 import finishes from '../engine/assets/materials/distinct-finishes-v1.json' with {type:'json'}
+import wood from '../engine/assets/materials/wood-bark-v1.json' with {type:'json'}
 import {materialCatalogue} from '@travessia/engine/material-catalogue'
 import {surfaceRecipe} from '@travessia/engine/pbr-surfaces'
 import {studioMaterialAssets,materialAsset,materialDraftKey,applySurfaceSelection} from '../studio/material-library.js'
@@ -9,9 +10,9 @@ import {compileLibrary,saveRecipe} from '../studio/authoring/library.js'
 import {blank,validate} from '../studio/world.js'
 import {history} from '../studio/history.js'
 const object=(id,kind='block')=>({id,kind,solid:true,x:id,y:0,z:3,yaw:0,scale:1})
-test('both exact engine recipe assets are automatically in the existing content catalogue',()=>{
- const source=[...biomes.items,...finishes.items]
- assert.equal(studioMaterialAssets.length,10);assert.equal(new Set(studioMaterialAssets.map(e=>e.type)).size,10)
+test('the original ten recipes and new bark recipe are in the existing content catalogue',()=>{
+ const source=[...biomes.items,...finishes.items,...wood.items]
+ assert.equal(studioMaterialAssets.length,11);assert.equal(new Set(studioMaterialAssets.map(e=>e.type)).size,11)
  for(const {key,label,recipe} of source){const entry=materialAsset(key);assert.equal(entry,materialCatalogue[key]);assert.equal(entry.label,label);assert.deepEqual(entry.recipe,surfaceRecipe(recipe));assert.ok(studioMaterialAssets.some(a=>a.material===key&&a.name===label));assert.ok(Object.isFrozen(entry.recipe))}
  assert.equal(materialAsset('__proto__'),null);assert.equal(materialAsset('invalid'),null)
 })
@@ -27,9 +28,20 @@ test('catalogue selection does not overwrite edited project recipes; native atom
  assert.throws(()=>applySurfaceSelection(applied,key,entry.recipe,3),/Selecione/);assert.deepEqual(applied,edits.document)
  edits.edit(d=>applySurfaceSelection(d,'smoked-glass',materialAsset('smoked-glass').recipe,1));assert.equal(edits.document.studioRecipes.links.length,1);assert.equal(compileLibrary(edits.document).bindings[0].plan.opacity,.38)
 })
-test('all ten original recipes survive native project validation and use one existing material binding per target',()=>{
+test('all eleven recipes (including original ten) survive native project validation and use one existing material binding per target',()=>{
  const doc={...blank(),entities:Object.keys(materialCatalogue).map((_,i)=>object(i+1,['block','ball','target','platform'][i%4]))}
  Object.values(materialCatalogue).forEach((entry,i)=>applySurfaceSelection(doc,entry.key,entry.recipe,i+1));validate(doc)
- const compiled=compileLibrary(JSON.parse(JSON.stringify(doc)));assert.equal(compiled.bindings.length,10)
+ const compiled=compileLibrary(JSON.parse(JSON.stringify(doc)));assert.equal(compiled.bindings.length,11)
  for(const b of compiled.bindings)assert.deepEqual(b.plan,materialCatalogue[b.key].recipe)
+})
+
+test('bark density survives the ordinary material authoring contract and catalogue remains immutable',()=>{
+ const entry=materialAsset('forest-bark'),raw={...entry.recipe,detail:{...entry.recipe.detail,barkDensity:1.15}}
+ const doc={...blank(),entities:[object(1)]}
+ applySurfaceSelection(doc,entry.key,raw,1)
+ const saved=JSON.parse(JSON.stringify(doc));validate(saved)
+ const compiled=compileLibrary(saved),plan=compiled.bindings[0].plan
+ assert.equal(plan.detail.barkDensity,1.15)
+ assert.deepEqual(plan,surfaceRecipe(raw))
+ assert.equal(Object.hasOwn(entry.recipe.detail,'barkDensity'),false)
 })

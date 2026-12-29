@@ -3,9 +3,10 @@
 // remains the only authority for the material contract.
 import biomes from '../assets/materials/biomes-v1.json' with {type:'json'}
 import finishes from '../assets/materials/distinct-finishes-v1.json' with {type:'json'}
+import wood from '../assets/materials/wood-bark-v1.json' with {type:'json'}
 import {surfaceRecipe} from './pbr-surfaces.js'
 const entries={}
-for(const [collection,label,source] of [['environment','Ambientais',biomes],['finishes','Acabamentos',finishes]]){
+for(const [collection,label,source] of [['environment','Ambientais',biomes],['finishes','Acabamentos',finishes],['wood','Vegetais',wood]]){
   if(source.version!==1||!Array.isArray(source.items))throw Error('Material catalogue version')
   for(const item of source.items){
     if(!/^[a-z][a-z0-9-]{0,47}$/.test(item.key)||Object.hasOwn(entries,item.key)||typeof item.label!=='string'||!item.label.trim())throw Error('Material catalogue entry')

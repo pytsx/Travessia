@@ -4,6 +4,8 @@
 // Drawing, wind, atlas, LOD ownership and shadow policy remain the vegetation host.
 import { Vector3, CatmullRomCurve3 } from 'three'
 import { growCanopy } from './procedural-canopy.js'
+import { appendBarkShell } from './procedural-bark.js'
+export { barkPlateAtTriangle,treeBarkProfile } from './procedural-bark.js'
 export { canopyMask, canopyLod } from './procedural-canopy.js'
 const TAU=Math.PI*2,GOLDEN=Math.PI*(3-Math.sqrt(5))
 const up=new Vector3(0,1,0)
@@ -122,24 +124,28 @@ function tube(out,branch,sides,skip,refine=0,rounded=false){
   if(rounded)out[2].seams.push(ringBase,ringBase+sides)
  }
  for(let i=0;i<points.length-1;i++)for(let j=0;j<sides;j++){const a=base+i*(sides+1)+j,b=a+sides+1;out[1].push(a,a+1,b,a+1,b+1,b)}
+ return {base,points,sides,branch,travel:points.map((_,i)=>out[0][(base+i*(sides+1))*5+4])}
 }
 function card(out,center,size,angle,tilt){
  const side=radial(angle).multiplyScalar(size*.61),top=vec(Math.cos(angle+Math.PI/2)*Math.sin(tilt),Math.cos(tilt),Math.sin(angle+Math.PI/2)*Math.sin(tilt)).multiplyScalar(size*.52),base=out[0].length/5
  for(const [x,y,u,v] of [[-1,-1,0,1],[1,-1,1,1],[1,1,1,0],[-1,1,0,0]]){const p=center.clone().addScaledVector(side,x).addScaledVector(top,y);out[0].push(p.x,p.y,p.z,u,v)}
  out[1].push(base,base+1,base+2,base,base+2,base+3)
 }
-export function generateProceduralTree(input,{directional=false,woodStyle='legacy'}={}){
- if(!['legacy','rounded'].includes(woodStyle))throw TypeError('Invalid procedural wood style')
+export function generateProceduralTree(input,{directional=false,woodStyle='legacy',barkProfile,barkThickness}={}){
+ if(!['legacy','rounded','plated'].includes(woodStyle))throw TypeError('Invalid procedural wood style')
+ if(woodStyle!=='plated'&&(barkProfile!==undefined||barkThickness!==undefined))throw TypeError('Bark parameters require plated wood')
  const recipe=treeRecipe(input),g=growth(recipe),wood=[],leaf=[]
  const canopy=directional?growCanopy(g.crowns,rng(recipe.seed^0x51db)):null
- const branches=woodStyle==='rounded'?roundedGrowth(g.wood):g.wood
+ const branches=woodStyle!=='legacy'?roundedGrowth(g.wood):g.wood
  for(let lod=0;lod<3;lod++){
-  const rounded=woodStyle==='rounded'&&lod===0,w=rounded?[[],[],{seams:[]}]:[[],[]],l=[[],[]],rand=rng(recipe.seed^0x51db)
+  const rounded=woodStyle!=='legacy'&&lod===0,w=rounded?[[],[],{seams:[]}]:[[],[]],l=[[],[]],rand=rng(recipe.seed^0x51db),tubes=[]
   for(const [i,branch] of branches.entries()){
    if(branch.level>3-lod)continue
    const sides=rounded&&i===0?14:rounded&&branch.level===1?8:branch.level===0?[10,7,5][lod]:Math.max(3,7-branch.level-lod)
-   tube(w,branch,sides,lod===2?2:1,rounded&&(i===0||branch.level===1)?1:0,rounded)
+   const info=tube(w,branch,sides,lod===2?2:1,rounded&&(i===0||branch.level===1)?1:0,rounded)
+   if(woodStyle==='plated'&&lod===0)tubes.push({...info,id:i})
   }
+  if(woodStyle==='plated'&&lod===0)appendBarkShell(w,tubes,recipe,{barkProfile,barkThickness})
   if(canopy){wood.push(w);leaf.push(canopy.leaf[lod]);continue}
   for(const [i,c] of g.crowns.entries()){
    const hit=rand(),phase=rand()*TAU,tilt=(rand()-.5)*1.25

@@ -53,3 +53,16 @@ O teste nativo usa o HTML real offline, verifica dez capturas A/B (cinco
 receitas × duas iluminações), custo de mapas, estabilidade dos recursos,
 exportação/reabertura e qualidade 128/256/512. SwiftShader valida a rasterização
 WebGL, não o desempenho em hardware físico.
+
+## Madeira natural
+
+`wood-bark-v1.json` adiciona a coleção Vegetais e a receita `forest-bark` de
+madeira com casca. É uma receita da mesma família `wood` e da fábrica PBR v1,
+com `detail.bark: 1`, mapeamento longitudinal V e período de 1 UV. Mantém
+a coleção ambiental original e o acabamento de nogueira existentes intactos.
+Fissuras, fibra, normal e rugosidade são gerados deterministicamente; novas
+sementes não requerem imagens externas. O Studio preserva esse campo opcional
+ao aplicar e salvar material. `detail.barkDensity` opcional (0,5–2) controla
+a quantidade de placas identificáveis no campo puro `barkMorphology`. A geometria
+pode traçar os mesmos contornos em UV; o relevo do mapa por si só não cria
+colisão.

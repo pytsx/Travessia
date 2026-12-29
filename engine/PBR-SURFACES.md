@@ -95,8 +95,44 @@ Sem `detail` a receita v1 segue o cálculo anterior, inclusive a transformação
 | macro, meso, micro | 0 a 2. Pesos das manchas amplas, estrutura intermediária e grão fino. Padrão 1 |
 | contrast | 0 a 2. Contraste com compressão dos extremos. Padrão 1 |
 | cut | 0 a 1. Na pedra, interpola fraturas naturais e oito fiadas de quatro blocos |
+| bark (opcional) | 0 a 1. Em madeira opaca não metálica, mistura a fibra de madeira existente com casca longitudinal irregular. Omitir preserva a identidade e bytes da receita v1; 0 preserva seus mapas. |
+| barkDensity (opcional) | 0,5 a 2, quando bark > 0. Densidade da mesma morfologia compartilhada, arredondando 15 × densidade por 5 × densidade células periódicas. O valor 1 preserva os mapas aprovados; omitir preserva a identidade da receita v1. |
 | chips, stains, deposits, oxidation | 0 a 1. Lascas, manchas, depósitos e óxido de ferro. Padrão 0. Use oxidação em metais ferrosos |
 
 A mistura usa os mesmos controles de detalhe nas duas bases. Veios, juntas, corrosão e desgaste alimentam cor, altura e acabamento. O albedo é sRGB. Normal tangente e parâmetros são lineares. R fica branco, G guarda rugosidade e B metalicidade. Não há oclusão pintada como iluminação, deslocamento geométrico ou nova física. Grão subpixel se perde com mipmaps e resoluções menores. O padrão é periódico, portanto grandes paredes podem repetir. Escolha o período e a direção pela área e varie a seed entre lotes independentes. Evite mudar a seed entre faces contínuas.
 
 Adquira durante a preparação, conserve o handle e só então instale o material. Reserve no orçamento o conjunto residente mais o custo da próxima aquisição ou lote. Uma falha por orçamento deixa as referências anteriores válidas. Desanexe antes de release. Os testes cobrem troca, rejeição, compartilhamento e descarte dos quatro objetos por material.
+
+### Casca de madeira
+
+Use `materialCatalogue['forest-bark'].recipe` da API `@travessia/engine/material-catalogue`
+como acabamento reutilizável. O motivo periódico orienta fibras e fissuras em V,
+com placas ópticas quebradas, largura e continuidade irregulares e grão multiescala.
+A mesma estrutura influencia albedo, altura (normal tangente) e rugosidade: as
+fissuras mais escuras são mais rugosas. Não é fotografia, não inclui iluminação
+pintada e não acrescenta passes. No tronco procedural, U é uma volta completa e
+V acompanha o comprimento da madeira; preserve UVs contínuos para a emenda
+periódica. Uma aquisição 256² custa 1.048.572 bytes teóricos nas três cadeias de
+mipmaps, compartilháveis pelo pool. A colisão da casca exige placas geométricas
+com seus próprios limites e espessuras: a textura nunca é a autoridade física.
+
+A geometria e os mapas podem compartilhar o mesmo contrato, sem consultar pixels:
+
+```js
+import {barkMorphology} from '@travessia/engine/bark-morphology'
+const field = barkMorphology({seed: recipe.seed, macro: recipe.detail.macro,
+  meso: recipe.detail.meso, micro: recipe.detail.micro, density: recipe.detail.barkDensity ?? 1})
+const plate = field.sample(u, v)  // ID, distância da fissura, largura e relevo óptico
+const outlines = field.outlines({resolution:256,maxPoints:10,gap:1})
+```
+
+A função é periódica em U/V e independente de câmera, renderizador ou física.
+Cada contorno vem da mesma fronteira que o albedo/normal/rugosidade, não de
+outra distribuição aleatória. Os vértices são aproximados pela tesselação de
+um contorno medido, limitados pelo orçamento explícito; a parte interna da
+fissura pode não receber placa. Cada ID pode ter componentes desconectados.
+O contorno tem orientação anti-horária, centro na placa e coordenadas
+desenroladas em relação ao centro, inclusive nas emendas. Repita/escale/
+rotacione o domínio de UV conforme a matriz da receita; `forest-bark` usa
+1 repetição por UV e direção 0. O gerador geométrico continua responsável pela
+espessura física, escala, colisão e recorte pela superfície real do objeto.

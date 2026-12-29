@@ -13,6 +13,7 @@ import pack from '@travessia/engine/vegetation-pack'
 import {generateProceduralTree,proceduralTreeVariants,canopyLod,canopyMask} from '@travessia/engine/procedural-trees'
 import {decodeVegetationPack,vegetationPartGeometry,vegetationPartMaterial,vegetationParts,attachCanopyMaterial} from '@travessia/engine/vegetation-catalogue'
 import { random } from './mundo.js'
+import {campaignBarkMaterial} from './tree-bark-material.js'
 import {campaignTreeVariant,campaignTreeMode,campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy,campaignWoodStyle} from './campaign-tree-visual.js'
 
 export const plants=()=>decodeVegetationPack(pack)
@@ -32,7 +33,8 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const mode=campaignTreeMode(key,!!(placement||resident))
   const canopy=key==='directional'||key==='classic'?key:campaignCanopy
   const woodKey=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('proceduralWood'):null
-  const woodStyle=woodKey==='legacy'||woodKey==='rounded'?woodKey:campaignWoodStyle
+  const barkOriginal=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('proceduralBarkMaterial')==='original'
+  const woodStyle=woodKey==='legacy'||woodKey==='rounded'||woodKey==='plated'?woodKey:campaignWoodStyle
   const near=high?20:13,mid=high?43:32
   const leafRanges=new T.Vector3(near,mid,near*.71)
   const variant=Object.hasOwn(proceduralTreeVariants,mode)?generateProceduralTree(proceduralTreeVariants[mode]):null
@@ -146,8 +148,8 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const bendPlant = brushTransform()
   const batches = [],materials=new Map()
   const parts=Object.entries(sets).map(([kind,objects])=>({kind,objects,lods:variant?.[kind]}))
-  for(const [id,{model,wood,leaf}] of treeSets)for(const [kind,objects] of [['wood',wood],['leaf',leaf]])parts.push({kind,objects,lods:model[kind],id,sectors:kind==='leaf'?model.sectors:null})
-  for (const {kind,objects,lods,id,sectors} of parts) {
+  for(const [id,{model,wood,leaf}] of treeSets)for(const [kind,objects] of [['wood',wood],['leaf',leaf]])parts.push({kind,objects,lods:model[kind],id,barkProfile:kind==='wood'?model.wood[0][2]?.bark?.morphology:null,sectors:kind==='leaf'?model.sectors:null})
+  for (const {kind,objects,lods,id,barkProfile,sectors} of parts) {
     if (!objects.length && !(kind === 'grass' && cover)) continue
     const rock = kind === 'stone',
       wood = kind === 'wood',
@@ -166,11 +168,14 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
           : i === 4
             ? 0xffcf79
             : 0xe5ffb8
-    if(!materials.has(kind)){
-      const source=vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch'})
-      materials.set(kind,sectors?attachCanopyMaterial(source,leafRanges):source)
+    // Procedural campaign wood borrows one authored PBR set across both
+    // tree variants and all LODs. Original atlas geometry is untouched.
+    const bark=wood&&!!id&&!barkOriginal,materialKey=bark?'procedural-wood:'+JSON.stringify(barkProfile??{}):kind
+    if(!materials.has(materialKey)){
+      const source=bark?campaignBarkMaterial(scene,windClock,winds.wood,barkProfile??{}):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch'})
+      materials.set(materialKey,sectors?attachCanopyMaterial(source,leafRanges):source)
     }
-    const mat=materials.get(kind)
+    const mat=materials.get(materialKey)
     let support
     const meshes = (lods??asset.lods).map((lod, k) => {
       const geometry=vegetationPartGeometry(kind,lod,support)
