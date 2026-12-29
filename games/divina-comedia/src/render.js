@@ -8,6 +8,7 @@ import { createPlayerCameraImpact } from './player-camera-impact.js'
 import * as T from '@travessia/engine/three'
 import { Art, dispose } from './arte.js'
 import { makeLevel } from './cenarios.js'
+import {resolveCloudDetail,setSceneCloudDetail,DEFAULT_CLOUD_PREFERENCE} from '@travessia/engine/spatial-sky'
 import {makeVoxelPreview} from './voxel-preview.js'
 import {mountSelvaVoxelArt} from './selva-voxel-art.js'
 import { Cast } from './elenco.js'
@@ -59,6 +60,18 @@ export class View {
   resize() {
     this.display.resize(this.settings.quality)
   }
+  // Only the actual pause/menu path calls this. Never reconstruct the world
+  // at a bridge handoff; both the current and staged scenes retain ownership.
+  applyCloudPreference(){
+    if(!this.scene||this.game?.connection?.active)return false
+    const preference=this.settings.cloudDetail??DEFAULT_CLOUD_PREFERENCE,tier=resolveCloudDetail(this.settings.quality,preference)
+    if(this.builtCloudDetail===preference&&this.builtCloudTier===tier)return false
+    const changed=setSceneCloudDetail(this.scene,tier)
+    this.campaignBridge?.applyCloudDetail?.(tier)
+    this.builtCloudDetail=preference
+    this.builtCloudTier=tier
+    return changed
+  }
   build(g, deferred = false) {
     this.endRankVignette()
     this.stormVisual?.dispose();this.stormVisual=null
@@ -74,6 +87,7 @@ export class View {
       this.game === g &&
       this.builtField === g.field &&
       this.builtQuality === this.settings.quality &&
+      this.builtCloudDetail === (this.settings.cloudDetail??DEFAULT_CLOUD_PREFERENCE) &&
       ((this.builtForestVisit??null)===(g.forestVisit??null)||!!(g.forestVisit&&this.animateLevel?.rebindForest?.(g.forestVisit)))
     ) {
       invalidateReflections(this.scene)
@@ -88,6 +102,8 @@ export class View {
     this.builtField = g.field
     this.builtForestVisit = g.forestVisit??null
     this.builtQuality = this.settings.quality
+    this.builtCloudDetail = this.settings.cloudDetail??DEFAULT_CLOUD_PREFERENCE
+    this.builtCloudTier = resolveCloudDetail(this.settings.quality,this.builtCloudDetail)
     const shared = new Set([
       this.tex.sky,
       this.tex.light,
@@ -106,7 +122,7 @@ export class View {
     this.game = g
     const scene = (this.scene = new T.Scene()),
       art = (this.art = new Art(this.tex))
-    this.animateLevel = g.voxelMode?makeVoxelPreview(scene, art, g, this.settings.quality, {mountSelvaArt:mountSelvaVoxelArt}):makeLevel(scene, art, g, this.settings.quality)
+    this.animateLevel = g.voxelMode?makeVoxelPreview(scene, art, g, this.settings.quality, {mountSelvaArt:mountSelvaVoxelArt}):makeLevel(scene, art, g, this.settings.quality,this.settings.cloudDetail??DEFAULT_CLOUD_PREFERENCE)
     enableLayeredAtmosphere(scene)
     this.follow.reset()
     this.cast = new Cast(scene, art, g)

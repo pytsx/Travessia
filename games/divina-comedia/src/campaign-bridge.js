@@ -6,7 +6,7 @@ import * as T from '@travessia/engine/three'
 import {characterWorld} from '@travessia/engine/character-controller'
 import {sceneTransitionSession,sceneTaskQueue,sceneTransitionProgress} from '@travessia/engine/scene-transition'
 import {indexObstacles,monitor} from '@travessia/engine'
-import {blendSkyFields} from '@travessia/engine/spatial-sky'
+import {blendSkyFields,setSceneCloudDetail,resolveCloudDetail,DEFAULT_CLOUD_PREFERENCE} from '@travessia/engine/spatial-sky'
 import {signalNpc} from './npc-memory.js'
 import {instance,dispose,disposeSteps,invalidateReflections} from '@travessia/engine/graphics'
 import {gameSpec} from '../game.js'
@@ -82,7 +82,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   // Detailed F9 only, progressive gameplay preparation only. Loading/retry
   // drains and normal F9 retain the previous scope and generator path.
   const probe=prepared.progressive&&monitor.enabled&&monitor.detailed?bridgePreparationProbe({active:()=>monitor.active,event:(key,value)=>monitor.event(key,value),link:link.id,chapter:next.i,quality:view.settings.quality}):null
-  const scenario=makeLevelSteps(targetScene,targetArt,staging,view.settings.quality,probe,prepared.progressive===true?view.pbrWorkerFactory:null);let scenarioStep
+  const scenario=makeLevelSteps(targetScene,targetArt,staging,view.settings.quality,probe,prepared.progressive===true?view.pbrWorkerFactory:null,view.settings.cloudDetail??DEFAULT_CLOUD_PREFERENCE);let scenarioStep
   try{do {scenarioStep=stage('montar destino',()=>probe?probe.step(()=>scenario.next()):scenario.next());if(!scenarioStep.done)yield}while(!scenarioStep.done)}
   finally{if(!scenarioStep?.done)scenario.return?.()}
   const targetAnimate=scenarioStep.value
@@ -437,6 +437,13 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     storeMaterialRegion(r);sync()
   }
   const api={link,begin,update,
+    applyCloudDetail(detail){
+      if(session.active)return false
+      // The current view is also one of these scenes; repeated application
+      // is idempotent. A staged destination shares its own sky/river uniforms.
+      const source=setSceneCloudDetail(original.scene,detail),destination=setSceneCloudDetail(targetScene,detail)
+      return source||destination
+    },
     materialFootfall(contact){
       const z=contact.at.z+origin
       const dest=z<=layout.far,source=z>=-72
@@ -469,6 +476,10 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   }
   session.prepare(()=>{
     if(!world||values.size!==chunks.length||!targetScene.children.length)throw Error('Incomplete staged bridge')
+    // This iterator may have yielded across a real pause. Match the tier
+    // actually applied to the source, not a request pending on an active
+    // connection. The destination has not yet been presented/rendered.
+    setSceneCloudDetail(targetScene,view.builtCloudTier??resolveCloudDetail(view.settings.quality,view.settings.cloudDetail??DEFAULT_CLOUD_PREFERENCE))
     handedOff=true
     try{refreshEntrance()}catch(error){handedOff=false;throw error}
   })

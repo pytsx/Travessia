@@ -3,11 +3,55 @@
 import * as T from 'three'
 const clamp=x=>Math.max(0,Math.min(1,x)),mix=(a,b,t)=>a+(b-a)*t
 const smooth=x=>{const t=clamp(x);return t*t*(3-2*t)}
+// Reuse the engine quality tiers (0–2); explicit cloud preference is
+// separate from physical weather: 0 legacy, 1 economical, 2 auto, 3 high.
+export const DEFAULT_CLOUD_PREFERENCE=1
+export function resolveCloudDetail(quality,preference=DEFAULT_CLOUD_PREFERENCE){
+ if(!Number.isInteger(quality)||quality<0||quality>2||!Number.isInteger(preference)||preference<0||preference>3)throw RangeError('Invalid cloud quality')
+ return preference===2?quality+1:preference
+}
+// Apply the authored tier to the existing scene, only at a host-owned safe
+// boundary. Sky and each water consumer share exactly these uniform objects.
+// Positive-tier changes are uniform-only; crossing OFF invalidates precisely
+// the existing shader variants, never the material, geometry or field lease.
+export function setSceneCloudDetail(scene,detail){
+ if(!Number.isInteger(detail)||detail<0||detail>3)throw RangeError('Invalid cloud detail')
+ if(!scene)return false
+ const skies=new Set(),waters=new Set()
+ scene.traverse(o=>{for(const m of [o.material].flat())if(m?.userData.spatialSkyCloudCapability)skies.add(m);else if(m?.userData.water)waters.add(m)})
+ const groups=[...skies].map(sky=>({sky,u:sky.uniforms,composition:detail>0&&sky.userData.spatialSkyCloudCapability.composition,consumers:[sky,...[...waters].filter(m=>m.uniforms.spatialSkyField===sky.uniforms.spatialSkyField)]}))
+ if(groups.some(({u,consumers})=>consumers.some(m=>['spatialSkyCumulus','spatialSkyComposition','spatialSkyCumulusDetail'].some(k=>m.uniforms[k]!==u[k]))))throw Error('Spatial sky consumer uniforms must be shared')
+ let changed=false
+ for(const {sky,u,composition,consumers} of groups){
+  for(const [k,v] of [['spatialSkyCumulus',detail?1:0],['spatialSkyComposition',composition?1:0],['spatialSkyCumulusDetail',detail]])if(u[k].value!==v){u[k].value=v;changed=true}
+  for(const m of consumers){
+   let recompile=false
+   for(const [k,enabled] of [['SPATIAL_SKY_CUMULUS',detail>0],['SPATIAL_SKY_CUMULUS_REFLECT',detail>0&&m!==sky],['SPATIAL_SKY_COMPOSITION',composition]]){
+    if(enabled&&m.defines[k]!==1){m.defines[k]=1;recompile=true}
+    else if(!enabled&&Object.hasOwn(m.defines,k)){delete m.defines[k];recompile=true}
+   }
+   if(recompile){m.needsUpdate=true;changed=true}
+  }
+ }
+ return changed
+}
+// CPU reference of the presentation proxy used by both cloud shaders.
+// It consumes sampled regional field values, not the observer's weather.
+export function sampleCloudComposition(humidity,cloud,weather,edge=1){
+ const [rain,storm]=[weather?.rain,weather?.storm]
+ if(![humidity,cloud,rain,storm,edge].every(x=>Number.isFinite(x)&&x>=0&&x<=1))throw RangeError('Invalid cloud composition sample')
+ const regional=mix(.38,.12+.70*smooth((humidity-.25)/.55)*smooth((cloud-.18)/.64),edge)
+ const convection=clamp(regional+.48*storm+.20*rain)
+ const scattered=1-smooth((convection-.20)/.76)
+ const stratus=mix(.18+.68*scattered,.74,smooth(Math.max(storm,rain*.72)))
+ return Object.freeze({convection,stratus,convectiveOccupancy:mix(.58,1,convection)})
+}
 export function defineSpatialSky(value){
-  if(!value||Object.getPrototypeOf(value)!==Object.prototype||Object.keys(value).length!==3||value.version!==1||
+  if(!value||Object.getPrototypeOf(value)!==Object.prototype||Object.keys(value).some(key=>!['version','layers','edgeCells','cumulus','composition'].includes(key))||
+    (Object.hasOwn(value,'cumulus')&&typeof value.cumulus!=='boolean')||(Object.hasOwn(value,'composition')&&(typeof value.composition!=='boolean'||value.cumulus!==true))||value.version!==1||
     !Array.isArray(value.layers)||value.layers.length!==2||value.layers.some(l=>!l||Object.getPrototypeOf(l)!==Object.prototype||Object.keys(l).length!==2||!Number.isFinite(l.height)||l.height<20||l.height>120||!Number.isFinite(l.speed)||l.speed<=0||l.speed>2)||value.layers[1].height-value.layers[0].height<15||
     !Number.isFinite(value.edgeCells)||value.edgeCells<1||value.edgeCells>4)throw RangeError('Invalid spatial sky profile')
-  return Object.freeze({version:1,layers:Object.freeze(value.layers.map(l=>Object.freeze({...l}))),edgeCells:value.edgeCells})
+  return Object.freeze({version:1,layers:Object.freeze(value.layers.map(l=>Object.freeze({...l}))),edgeCells:value.edgeCells,...(Object.hasOwn(value,'cumulus')?{cumulus:value.cumulus}:{}),...(Object.hasOwn(value,'composition')?{composition:value.composition}:{})})
 }
 function sampleEnvelope(humidity,cloud,envelope){
  const [rain,fog,storm,weight]=envelope,wet=smooth((humidity-.40)/.28),veil=smooth((humidity-.22)/.55)
