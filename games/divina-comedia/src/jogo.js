@@ -1,3 +1,4 @@
+import {createCampaignForestVisit} from './campaign-forest-visit.js'
 import {campaignMaterialState,campaignMaterialRegion} from './campaign-material-state.js'
 import {rockVegetationContact,rockVegetationContactOverhang} from '@travessia/engine/vegetation-contact'
 import { acceptedImpactEvent } from '@travessia/engine/camera-effects'
@@ -85,9 +86,11 @@ function actor(kind, x, z, r = 0.39) {
 }
 export class Game {
   #interactions
-  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false}={}) {
+  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,forestOwnership=true}={}) {
     this.dizimoPreview=dizimoPreview===true
     this.dizimoBodyEnabled=this.dizimoPreview||dizimoBodyEnabled===true
+    this.forestOwnership=forestOwnership===true&&!this.dizimoBodyEnabled
+    this.forestVisit=null
     this.physicalBrasa = physicalBrasa === true
     this.stormHazardEnabled=stormHazard===true
     this.defeatMastery=defeatMastery===true
@@ -103,6 +106,30 @@ export class Game {
   get stormHazardProfile() {
     return this.stormHazardEnabled && !chapterEdit(this.i)
       ? gameSpec.environmentalHazards[gameSpec.variants[this.i]?.biome] ?? null : null
+  }
+  // Finalize only after the authored map's topology is ready. The same
+  // visit survives presentation rebuilds; it is not a native-motion lease.
+  disposeForestVisit(){
+    const visit=this.forestVisit
+    if(!visit)return
+    this.forestVisit=null
+    if(this.vegetationResponse===visit.reaction)this.vegetationResponse=null
+    visit.dispose()
+  }
+  prepareForestVisit(){
+    if(this.connection?.active)return this.forestVisit
+    const eligible=this.forestOwnership&&this.i===0&&!this.data.free&&!chapterEdit(this.i)&&!this.voxelMode&&Number.isInteger(this.seed)&&this.seed>=0&&this.seed<=0xffffffff
+    if(!eligible){this.disposeForestVisit();return null}
+    const old=this.forestVisit
+    if(old?.matches(this))return old
+    if(old){
+      if(old.reaction.state.tick!==0)throw Error('Cannot reauthor active forest visit')
+      this.disposeForestVisit()
+    }
+    // An externally supplied legacy/test receiver is not silently replaced.
+    if(this.vegetationResponse)return null
+    const visit=createCampaignForestVisit(this)
+    this.forestVisit=visit;this.vegetationResponse=visit.reaction;return visit
   }
   async prepareMotion() {
     await prepareCharacters()
@@ -137,6 +164,7 @@ export class Game {
     resetStormHazard(this)
     this.#interactions?.dispose()
     this.#interactions = undefined
+    this.disposeForestVisit()
     this.disposeMotion()
     this.vegetationResponse=null
     this.connection=null
@@ -1378,6 +1406,7 @@ export class Game {
   tick(dt, input = {}) {
     if (this.mode !== 'play') return
     if(this.voxelStreamed&&(!this.voxelPreview?.beforeTick?.(dt)))return
+    if(dt===1/60&&this.forestOwnership&&this.i===0&&this.connectionMouth!==null&&!this.connection?.active&&!this.voxelMode)this.prepareForestVisit()
     const vegetation=dt===1/60&&!this.voxelMode&&!this.vegetationResponse?.state.disposed?this.vegetationResponse:null
     vegetation?.frame()
     try {

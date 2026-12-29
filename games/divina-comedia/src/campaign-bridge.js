@@ -455,7 +455,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     get goal(){return checkpoint?.checkpoint==='cleared'?'Siga para '+targetName:'Atravesse a ponte · vença as sombras'},
     get checkpoint(){return checkpoint},events,route,timing,
     get upcoming(){return upcoming},get lifecycle(){return lifecycle},get sourceEvicted(){return sourceEvicted},get returnable(){return returnable},work(){lifecycle.step()},
-    dispose(){if(retiring)return;retiring=true;if(session.committed){lifecycle.cancel('prepare-upcoming');lifecycle.cancel('next-link');lifecycle.drain('release-source');lifecycle.dispose();session.dispose();return}lifecycle.dispose();next.disposeMotion();stream?.dispose();world?.dispose();world=null;
+    dispose(){if(retiring)return;retiring=true;if(session.committed){lifecycle.cancel('prepare-upcoming');lifecycle.cancel('next-link');lifecycle.drain('release-source');lifecycle.dispose();session.dispose();return}lifecycle.dispose();next.disposeForestVisit();next.disposeMotion();stream?.dispose();world?.dispose();world=null;
       // Active traversal may have rebased to a different scene. Only an
       // ordinary pre-entry retry can reuse the original render world.
       if(session.active)view.builtField=null;
@@ -468,7 +468,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   })
   return api
   }finally{if(!handedOff){
-    session.dispose();stagingWorld?.dispose();next.disposeMotion();stagingEntrance?.removeFromParent();stagingBridgeRoot?.removeFromParent()
+    session.dispose();stagingWorld?.dispose();next.disposeForestVisit();next.disposeMotion();stagingEntrance?.removeFromParent();stagingBridgeRoot?.removeFromParent()
     const retained=sharedResources(view.scene,view.cast);if(stagingEntrance)dispose(stagingEntrance,retained);if(stagingBridgeRoot)dispose(stagingBridgeRoot,retained);for(const root of stagedRoots)dispose(root,retained);dispose(targetScene,retained);targetScene.clear();if(stagingEntranceSolids.length){const set=new Set(stagingEntranceSolids);g.obstacles=g.obstacles.filter(o=>!set.has(o));indexObstacles(g.obstacles);g.motionSolids=undefined;if(g.character)g.syncMotion()}reservations.delete(view.cast);view.builtField=null
   }}
 }

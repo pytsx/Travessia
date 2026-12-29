@@ -19,6 +19,14 @@ export function readCampaignLink(data) {
   return {id:c.id,version:1,seeds:[...c.seeds],checkpoint:c.checkpoint,defeated:[...new Set(c.defeated)],player}
 }
 function adaptMouth(g,field){
+  // The authored mouth changes field/scenery identity and source IDs. An
+  // already prepared but unstarted forest can be rebuilt; an active visit
+  // cannot be silently reauthored or have its reaction clock reset.
+  if(g.forestVisit){
+    if(g.field===field&&g.connectionMouth!==null)return
+    if(g.forestVisit.reaction.state.tick!==0)throw Error('Cannot reauthor active forest mouth')
+    g.disposeForestVisit()
+  }
   const changed=g.field!==field
   g.field=field
   if(changed||!g.riverLoop)g.riverLoop=gameRiverLoop(g)
@@ -78,6 +86,7 @@ export function* prepareCampaignLinkSteps(game,plan=null){
 // living pilgrim, camera, and private ability token registry across all links.
 export function adoptCampaignLink(g,next,link=campaignLinkFor(g.i)){
   if(!link||g.i!==link.from||next.i!==link.to||!g.mission.finished||g.data.free||g.mount?.rider||g.p.deck||campaignFarewellPending(g,link))throw new Error('Unfinished campaign link')
+  const previousForest=g.forestVisit
   const p=g.p,oldGuide=g.guide,book=g.book,loadout=g.loadout,viewState=g.view
   const guide=oldGuide.face===next.guide.face?oldGuide:next.guide
   if(guide!==oldGuide)Object.assign(guide,{x:oldGuide.x,z:oldGuide.z,y:oldGuide.y,yaw:oldGuide.yaw,vy:oldGuide.vy,support:oldGuide.support,grounded:oldGuide.grounded})
@@ -94,6 +103,8 @@ export function adoptCampaignLink(g,next,link=campaignLinkFor(g.i)){
   for(const a of [...g.mobs,...g.friends.filter(a=>a!==guide)])g.send('audio-stop-emitter',a.id!=null?`actor:${a.id}`:`friend:${a.face}`)
   g.friends=[guide,...next.friends.slice(1)]
   g.mobs=next.mobs;g.arrival=g.time;g.entered=0;g.quiet=0;g.mode='play'
+  g.forestVisit=next.forestVisit??null;next.forestVisit=null
+  if(previousForest!==g.forestVisit)previousForest?.dispose()
 }
 // Preserve the first-link validation imports as narrow compatibility aliases.
 export const readFirstLink=data=>data.chapter===0?readCampaignLink(data):null,prepareFirstLink=g=>g.i===0?prepareCampaignLink(g):null,adoptFirstLink=(g,next)=>adoptCampaignLink(g,next,FIRST_LINK)

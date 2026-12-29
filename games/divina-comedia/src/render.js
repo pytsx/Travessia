@@ -73,8 +73,10 @@ export class View {
     if (
       this.game === g &&
       this.builtField === g.field &&
-      this.builtQuality === this.settings.quality
+      this.builtQuality === this.settings.quality &&
+      ((this.builtForestVisit??null)===(g.forestVisit??null)||!!(g.forestVisit&&this.animateLevel?.rebindForest?.(g.forestVisit)))
     ) {
+      this.builtForestVisit=g.forestVisit??null
       this.cast.pool.rebind(this.cast.hero, g.p)
       this.cast.friends.forEach((slot, i) => this.cast.pool.rebind(slot, g.friends[i]))
       this.magic.reset()
@@ -83,6 +85,7 @@ export class View {
       return
     }
     this.builtField = g.field
+    this.builtForestVisit = g.forestVisit??null
     this.builtQuality = this.settings.quality
     const shared = new Set([
       this.tex.sky,
