@@ -28,20 +28,21 @@ test('fixture build requires explicit --test and does not load actual model/work
   process.argv=[...old,'--voice-fixture']
   await assert.rejects(configure({bundle:never,root:'games/divina-comedia'}),/requires --test/)
   process.argv=[...old,'--test','--voice-fixture']
-  // Ordinary Divina now embeds the independent far-terrain worker. Allow
-  // only that exact entry/options; neural inference is still forbidden.
-  const calls=[],farSource='self.onmessage=()=>{}'
-  const onlyFar=(entry,options)=>{
-   if(entry!=='engine/src/voxel-far.worker.js')return never()
-   assert.deepEqual(options,{format:'iife',platform:'browser'});calls.push(entry);return farSource
+  // Ordinary Divina embeds independent PBR and far-terrain workers. Allow
+  // only those exact entries/options; neural inference is still forbidden.
+  const calls=[],farSource='self.onmessage=()=>{}',pbrSource='self.onmessage=()=>1'
+  const onlyOffline=(entry,options)=>{
+   if(!['engine/src/voxel-far.worker.js','engine/src/pbr.worker.js'].includes(entry))return never()
+   assert.deepEqual(options,{format:'iife',platform:'browser'});calls.push(entry);return entry==='engine/src/pbr.worker.js'?pbrSource:farSource
   }
-  const config=await configure({bundle:onlyFar,root:'games/divina-comedia'})
-  assert.deepEqual(calls,['engine/src/voxel-far.worker.js'])
+  const config=await configure({bundle:onlyOffline,root:'games/divina-comedia'})
+  assert.deepEqual(calls,['engine/src/pbr.worker.js','engine/src/voxel-far.worker.js'])
   assert.equal(config.head,'<script id="neural" type="application/json">{"fixture":"deterministic-voice-v1"}</script>')
   const loaded=new Map()
   for(const plugin of config.plugins)plugin.setup({onResolve(){},onLoad(filter,load){loaded.set(plugin.name,load({path:'worker'}))}})
   assert.deepEqual(loaded.get('voice'),{contents:source,loader:'text'})
   assert.deepEqual(loaded.get('voxel-far-worker'),{contents:farSource,loader:'text'})
+  assert.deepEqual(loaded.get('pbr-worker'),{contents:pbrSource,loader:'text'})
   process.argv=[...old,'--test','--voice-fixture','--voxel-preview']
   const dedicated=await configure({bundle:never,root:'games/divina-comedia'})
   assert.equal(dedicated.head,config.head)

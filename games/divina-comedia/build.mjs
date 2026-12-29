@@ -12,6 +12,13 @@ export async function voxelFarEmbedding(bundle,enabled){
     b.onLoad({filter:/.*/,namespace:'voxel-far-embedded'},()=>({contents:source,loader:'text'}))
   }}
 }
+export async function pbrEmbedding(bundle,enabled=true){
+  const source=enabled?await bundle('engine/src/pbr.worker.js',{format:'iife',platform:'browser'}):''
+  return {name:'pbr-worker',setup(b){
+    b.onResolve({filter:/^pbr-worker-local$/},()=>({path:'worker',namespace:'pbr-embedded'}))
+    b.onLoad({filter:/.*/,namespace:'pbr-embedded'},()=>({contents:source,loader:'text'}))
+  }}
+}
 export async function configure({ bundle, root }) {
   // Only an explicit test build may replace neural inference. The normal
   // production and ordinary --test artifact retain the exact real model.
@@ -41,6 +48,7 @@ export async function configure({ bundle, root }) {
     ],
     external: ['module', 'worker_threads', 'fs', 'path', 'crypto', 'url', 'node:*'],
   })
+  const pbrWorker=await pbrEmbedding(bundle,!isolatedPreviewFlags.some(flag=>process.argv.includes(flag)))
   const farWorker=await voxelFarEmbedding(bundle,embedsVoxelFarWorker(process.argv))
   const notes = readdirSync(root + '/docs/licencas')
     .map((file) => read(root + '/docs/licencas/' + file, 'utf8'))
@@ -52,7 +60,7 @@ export async function configure({ bundle, root }) {
     loader: { '.gz': 'binary', '.mp3': 'dataurl', '.webp': 'dataurl' },
 
     plugins: [
-      farWorker,
+      farWorker,pbrWorker,
       {
         name: 'voice',
         setup(b) {

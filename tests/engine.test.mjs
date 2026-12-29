@@ -8,7 +8,7 @@ import { boundaries } from '../tools/boundaries.mjs'
 import { resolve } from 'node:path'
 import { build } from 'esbuild'
 import { readFileSync } from 'node:fs'
-import { voxelFarEmbedding, embedsVoxelFarWorker } from '../games/divina-comedia/build.mjs'
+import { pbrEmbedding, voxelFarEmbedding, embedsVoxelFarWorker } from '../games/divina-comedia/build.mjs'
 
 test('Contrato de execução recusa versões incompatíveis e pausa sem acumular tempo', () => {
   assert.throws(() => createLoop({ apiVersion: 2 }), /API/)
@@ -131,7 +131,10 @@ for (const id of ['titanic', 'divina-comedia']) {
         ...(id === 'divina-comedia' ? [await voxelFarEmbedding(async (entry,options) => {
           const result=await build({entryPoints:[entry],...options,bundle:true,write:false,minify:true,plugins:[boundaries(id)]})
           return result.outputFiles[0].text
-        }, embedsVoxelFarWorker([]))] : []),
+        }, embedsVoxelFarWorker([])),await pbrEmbedding(async (entry,options)=>{
+          const result=await build({entryPoints:[entry],...options,bundle:true,write:false,minify:true,plugins:[boundaries(id)]})
+          assert.ok(result.outputFiles[0].text.length>0);return result.outputFiles[0].text
+        })] : []),
         {
           name: 'test-voice',
           setup(b) {
@@ -145,6 +148,8 @@ for (const id of ['titanic', 'divina-comedia']) {
     if (id === 'divina-comedia') {
       assert.ok(inputs.includes('voxel-far-embedded:worker'))
       assert.ok(!inputs.includes('engine/src/voxel-far.worker.js'))
+      assert.ok(inputs.includes('pbr-embedded:worker'))
+      assert.ok(!inputs.includes('engine/src/pbr.worker.js'))
     }
     for (const part of [
       'post',

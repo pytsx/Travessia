@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { alloy } from './graphics.js'
 import catalog from './pbr-presets.json' with { type: 'json' }
-import { paint } from './pbr-texture.js'
+import {paintSteps,paintPacked,packNormalRoughnessSteps} from './pbr-texture.js'
+import {finishSteps} from './preparation.js'
 
 const base = { metalness: 0, opacity: 1, variation: 0.7, dirt: 0, wear: 0, normal: 1, scale: 1 }
 const names = Object.keys(catalog.presets)
@@ -139,90 +140,101 @@ function tile(data, n, scale) {
   map.needsUpdate = true
   return map
 }
-function build(recipe, quality, packNormalRoughness) {
-  const n = sizeFor(quality)
-  const maps = paint(recipe, n).map((bytes) =>
-    tile(bytes, n, recipe.scale / (recipe.detail?.meters ?? 1)),
-  )
-  const [color, normal, orm] = maps
-  // Both linear RGBA8 chains have identical UVs, sampler state and mip
-  // generation. Populate the spare channel once, before any lease exists.
-  if (packNormalRoughness) {
-    const dst = normal.image.data, src = orm.image.data
-    for (let i = 3; i < dst.length; i += 4) dst[i] = src[i - 2]
+function* buildSteps(recipe,quality,packNormalRoughness,{workerFactory,blocking=false}={}) {
+  const n=sizeFor(quality)
+  let data=null
+  if(workerFactory){
+    let failed=false,handle=null
+    try{
+      handle=workerFactory({recipe,n,packed:packNormalRoughness,onResult:maps=>{data=maps},onError:()=>{failed=true}})
+      if(handle){while(!data&&!failed)yield}
+    }catch{failed=true}
+    finally{handle?.cancel()}
+    // If unsupported or failed, keep the pre-worker synchronous behavior.
+    // Never replace it with hundreds of mandatory per-frame row waits.
+    if(!data)data=paintPacked(recipe,n,packNormalRoughness)
+  }else if(blocking)data=paintPacked(recipe,n,packNormalRoughness)
+  else{
+    data=yield* paintSteps(recipe,n)
+    if(packNormalRoughness)yield* packNormalRoughnessSteps(data)
+    yield
   }
-  if (recipe.detail)
-    for (const map of maps) {
-      map.rotation = (recipe.detail.direction * Math.PI) / 180
-      map.anisotropy = 4
-    }
-  color.colorSpace = T.SRGBColorSpace
-  const mat = recipe.metalness > 0 || recipe.opacity < 1 ? alloy(0xffffff) : new T.MeshStandardMaterial()
-  mat.setValues({
-    map: color,
-    normalMap: normal,
-    roughnessMap: orm,
-    metalnessMap: orm,
-    metalness: 1,
-    roughness: 1,
-    opacity: recipe.opacity,
-    transparent: recipe.opacity < 1,
-    depthWrite: recipe.opacity === 1,
-  })
-  mat.normalScale.setScalar(recipe.normal)
-  mat.name = 'PBR / ' + recipe.preset
-  return {
-    material: mat,
-    dispose() {
-      mat.dispose()
-      for (const map of [color, normal, orm]) map.dispose()
-    },
-  }
+  const maps=[];let mat,completed=false
+  try{
+    for(const bytes of data)maps.push(tile(bytes,n,recipe.scale/(recipe.detail?.meters??1)))
+    const [color,normal,orm]=maps
+    if(recipe.detail)for(const map of maps){map.rotation=(recipe.detail.direction*Math.PI)/180;map.anisotropy=4}
+    color.colorSpace=T.SRGBColorSpace
+    mat=recipe.metalness>0||recipe.opacity<1?alloy(0xffffff):new T.MeshStandardMaterial()
+    mat.setValues({map:color,normalMap:normal,roughnessMap:orm,metalnessMap:orm,metalness:1,roughness:1,opacity:recipe.opacity,transparent:recipe.opacity<1,depthWrite:recipe.opacity===1})
+    mat.normalScale.setScalar(recipe.normal);mat.name='PBR / '+recipe.preset
+    completed=true
+    return {material:mat,dispose(){mat.dispose();for(const map of maps)map.dispose()}}
+  }finally{if(!completed){mat?.dispose();for(const map of maps)map.dispose()}}
 }
 
 // Explicit ownership. A caller borrows a shared immutable material until release.
-export function surfacePool({ budgetBytes = 16 * 1024 * 1024, packNormalRoughness = false } = {}) {
-  if (!Number.isSafeInteger(budgetBytes) || budgetBytes < 0) throw RangeError('Orçamento inválido')
-  const live = new Map()
-  let bytes = 0,
-    closed = false
-  function drop(key, item) {
-    if (!live.delete(key)) return
-    bytes -= item.cost
-    item.dispose()
+export function surfacePool({budgetBytes=16*1024*1024,packNormalRoughness=false,workerFactory=null}={}){
+  if(!Number.isSafeInteger(budgetBytes)||budgetBytes<0)throw RangeError('Orçamento inválido')
+  const live=new Map(),pending=new Map();let bytes=0,reserved=0,closed=false
+  function drop(key,item){if(live.get(key)!==item)return;live.delete(key);bytes-=item.cost;item.dispose()}
+  function retirePending(key,task){
+    if(pending.get(key)!==task)return
+    pending.delete(key);reserved-=task.cost
+    task.iterator.return?.()
+  }
+  function borrow(key,item,recipe,quality){
+    item.users++;let released=false
+    return {recipe,quality,material:item.material,release(){
+      if(released)return;released=true
+      if(--item.users===0&&item.waiting===0)drop(key,item)
+    }}
+  }
+  // One reserved builder per normalized recipe. Cooperative and synchronous
+  // callers may join the same work; a waiter pins the result until it receives
+  // its lease or cancels. Nothing enters live until a complete material exists.
+  function* acquireSteps(input,quality=1,{blocking=false}={}){
+    if(closed)throw Error('Pool encerrado')
+    const recipe=surfaceRecipe(input),cost=surfaceBytes(quality),key=quality+JSON.stringify(recipe)
+    const ready=live.get(key);if(ready)return borrow(key,ready,recipe,quality)
+    let task=pending.get(key)
+    // Blocking calls cannot wait for a browser event while synchronously
+    // draining. An in-flight worker may only be joined asynchronously.
+    if(blocking&&task?.worker)throw Error('Material em preparação assíncrona')
+    if(!task){
+      if(bytes+reserved+cost>budgetBytes)throw RangeError('Orçamento de mapas excedido')
+      task={cost,worker:!blocking&&!!workerFactory,iterator:buildSteps(recipe,quality,packNormalRoughness,{workerFactory:blocking?null:workerFactory,blocking}),waiters:0,item:null,error:null}
+      pending.set(key,task);reserved+=cost
+    }
+    task.waiters++
+    try{
+      while(!task.item){
+        if(closed)throw Error('Pool encerrado')
+        if(task.error)throw task.error
+        let result
+        try{result=task.iterator.next()}catch(error){task.error=error;retirePending(key,task);throw error}
+        if(!result.done){yield result.value;continue}
+        const item={...result.value,cost,users:0,waiting:task.waiters}
+        // The synchronous iterator step cannot race with another JS caller.
+        pending.delete(key);reserved-=cost;task.item=item;live.set(key,item);bytes+=cost
+      }
+      if(closed)throw Error('Pool encerrado')
+      return borrow(key,task.item,recipe,quality)
+    }finally{
+      task.waiters--
+      if(task.item){if(--task.item.waiting===0&&task.item.users===0)drop(key,task.item)}
+      else if(task.waiters===0)retirePending(key,task)
+    }
   }
   return {
-    get stats() {
-      return { materials: live.size, textures: 3 * live.size, bytes, budgetBytes }
-    },
-    acquire(input, quality = 1) {
-      if (closed) throw Error('Pool encerrado')
-      const recipe = surfaceRecipe(input),
-        cost = surfaceBytes(quality)
-      const key = quality + JSON.stringify(recipe)
-      let item = live.get(key)
-      if (!item) {
-        if (bytes + cost > budgetBytes) throw RangeError('Orçamento de mapas excedido')
-        item = { ...build(recipe, quality, packNormalRoughness), cost, users: 0 }
-        live.set(key, item)
-        bytes += cost
-      }
-      item.users++
-      let released = false
-      return {
-        recipe,
-        quality,
-        material: item.material,
-        release() {
-          if (released) return
-          released = true
-          if (--item.users === 0) drop(key, item)
-        },
-      }
-    },
-    dispose() {
-      closed = true
-      for (const [key, item] of live) drop(key, item)
+    get stats(){return {materials:live.size,textures:3*live.size,bytes,budgetBytes}},
+    get preparationStats(){return {pending:pending.size,reservedBytes:reserved}},
+    acquire(input,quality=1){return finishSteps(acquireSteps(input,quality,{blocking:true}))},
+    acquireSteps,
+    dispose(){
+      if(closed)return;closed=true
+      for(const [key,task] of pending){task.error=Error('Pool encerrado');retirePending(key,task)}
+      for(const [key,item] of live)drop(key,item)
     },
   }
 }

@@ -1,7 +1,8 @@
 // Periodic value noise. No state, canvas, external textures or render loop.
 import { tau, fract, clamp, ramp, mix, hash, noise } from './pbr-fields.js'
 import { detailPixel } from './pbr-detail.js'
-import {encodeHeightNormals} from './normal-map.js'
+import {encodeHeightNormalsSteps} from './normal-map.js'
+import {finishSteps} from './preparation.js'
 function field(id, u, v, s, cloud, grain, fine, out) {
   let tone = grain,
     h = grain,
@@ -105,7 +106,11 @@ function rgb(hex) {
 function byte(x) {
   return Math.round(255 * clamp(x))
 }
-export function paint(r, n) {
+// One producer: blocking callers drain the identical row generator.
+// Progressive callers bound work by 512 texels (one 512-wide row).
+export function paint(r,n){return finishSteps(paintSteps(r,n,{rows:n,normalRows:n}))}
+export function* paintSteps(r,n,{rows=Math.max(1,Math.floor(512/n)),normalRows=Math.max(1,Math.floor(4096/n))}={}) {
+  if(!Number.isSafeInteger(rows)||rows<1||!Number.isSafeInteger(normalRows)||normalRows<1)throw RangeError('Invalid PBR row budget')
   const count = n * n
   const color = new Uint8Array(4 * count),
     normal = new Uint8Array(4 * count),
@@ -118,7 +123,8 @@ export function paint(r, n) {
     cement = [191, 183, 164],
     dust = [57, 43, 33],
     s = r.seed
-  for (let y = 0; y < n; y++)
+  for (let y = 0; y < n; y++) {
+    if(y>0&&y%rows===0)yield
     for (let x = 0; x < n; x++) {
       const u = (x + 0.5) / n,
         v = (y + 0.5) / n,
@@ -157,7 +163,24 @@ export function paint(r, n) {
       orm[k + 2] = byte(r.metalness * (1 - 0.84 * dirt) * (1 - 0.76 * scar) * (1 - joint))
       color[k + 3] = orm[k + 3] = normal[k + 3] = 255
     }
-  // Same periodic UV central differences; shared by other authored surfaces.
-  encodeHeightNormals(heights,n,n*r.relief*.022,normal)
+  }
+  // Same periodic UV central differences; atomically finish rows before publication.
+  yield
+  yield* encodeHeightNormalsSteps(heights,n,n*r.relief*.022,normal,{rows:normalRows})
   return [color, normal, orm]
+}
+
+// Shared byte producer for blocking/local and embedded worker paths. Packing
+// copies the ORM green channel to normal alpha, exactly as terrain sampling.
+export function* packNormalRoughnessSteps(data,{block=4096}={}){
+  const dst=data[1],src=data[2]
+  for(let i=3;i<dst.length;i+=4){
+    if(i>3&&(i-3)%(block*4)===0)yield
+    dst[i]=src[i-2]
+  }
+  return data
+}
+export function paintPacked(recipe,n,packed){
+  const data=paint(recipe,n)
+  return packed?finishSteps(packNormalRoughnessSteps(data,{block:n*n})):data
 }
