@@ -80,7 +80,8 @@ const settings = validatedPreferences(
     quality: gameSpec.visuals.quality,
     voices: true,
     hints: true,
-    guardProtection: false,
+    // A saved false remains an opt-out. Query-based diagnostics keep their own baseline.
+    guardProtection: !dizimoBodyRequested,
     postprocessing: postprocessingPreference(storedSettings,gameSpec.visuals),
   },
   storedSettings,
@@ -615,7 +616,7 @@ function options(back) {
     ['voices', 'Vozes locais'],
     ['hints', 'Dicas iniciais'],
     ...(!bridgeMode&&!dedicatedVoxelMode&&!studioTest&&!custom&&!campaign?[
-      ['guardProtection','Corpo físico dos Dízimos · próximo início no Aqueronte'],
+      ['guardProtection','Corpo físico dos Dízimos · campanha no Aqueronte'],
     ]:[]),
   ]) {
     const row = document.createElement('label')
@@ -1058,7 +1059,7 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null) {
     game = null
     monitor.reset('divina-comedia')
     game = new Game(data, dispatch, {
-      guardProtection:settings.guardProtection&&!voxelMode&&!bridgeMode&&!studioTest&&!custom&&!campaign,
+      guardProtection:settings.guardProtection&&(!data.free||dizimoBodyRequested)&&!voxelMode&&!bridgeMode&&!studioTest&&!custom&&!campaign,
       physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1',dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
     if(dizimoPreviewMode)prepareDizimoPreview(game)
     if(voxelMode){prepareVoxelGame(game,voxelEntry);if(game.voxelSelvaFar)game.voxelFarWorkerFactory=createBrowserVoxelFarFactory(voxelFarWorkerSource)}

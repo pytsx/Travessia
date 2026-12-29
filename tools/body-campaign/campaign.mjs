@@ -33,7 +33,8 @@ try{
   await page.waitForFunction(()=>window.lab,null,{polling:100})
   await page.getByRole('button',{name:'Opções',exact:true}).click()
   const option=page.locator('label').filter({hasText:'Corpo físico dos Dízimos'}).locator('input')
-  await option.check()
+  if(process.env.PREVIOUS==='396')await option.check()
+  else assert.equal(await option.isChecked(),true,'campaign must work on a clean profile')
   await page.screenshot({path:join(dir,'option.png')})
   await page.reload()
   await page.waitForFunction(()=>window.lab,null,{polling:100})
@@ -46,6 +47,7 @@ try{
   }
   await page.waitForFunction(()=>lab.game?.i===1&&lab.game.mode==='play'&&document.querySelector('#loading').hidden,null,{polling:100})
 
+  await page.mouse.move(576,364)
   const setup=await page.evaluate(({x,z,prep})=>{
     window.dizimoFrozen=true
     const g=lab.game,p=g.p,v=lab.view
@@ -77,22 +79,26 @@ try{
     const mana=p.mana,hp=a.hp,roster=g.mobs.map(m=>[m.id,m.kind])
     const camera=[p.x,p.z,p.yaw,p.pitch]
     if(!g.canSee(p,a))throw Error('No direct line of sight')
-    g.action('primary')
+    window.beforeMana=mana
     window.proof={a,steps,rows:[]}
     return {id:a.id,spawn,slope,hp,roster,camera,free:g.data.free,preview:g.dizimoBodyEnabled,
-      pilot:!!g.dizimoPilot,paid:mana-p.mana,chapter:g.i,seed:g.seed}
+      pilot:!!g.dizimoPilot,chapter:g.i,seed:g.seed}
   },{x,z,prep})
+  // Press the normal canvas control. Don't inject a projectile or a paid outcome.
+  await page.mouse.down()
+  await page.mouse.up()
+  setup.paid=await page.evaluate(()=>beforeMana-lab.game.p.mana)
   console.log(JSON.stringify(setup))
   assert.ok(!setup.preview&&setup.pilot&&setup.paid===12&&setup.free===!story)
   const stride=frames?Number(process.env.STRIDE??4):30
   for(let t=0;t<Number(process.env.TICKS??750);t+=stride){
-    const shot=await page.evaluate(({t,stride,frames})=>{
+    const shot=await page.evaluate(({t,stride,frames,withdraw})=>{
       const g=lab.game,v=lab.view,{a,steps,rows}=window.proof
       for(let j=t;j<t+stride;j++){
-        g.tick(1/60,{})
+        g.tick(1/60,withdraw&&j>=30&&j<240?{x:1,z:0,run:true}:{})
         const r=g.dizimoPilot.receipts.find(r=>r.id===a.id)
         if(!r)continue
-        rows.push({j,hp:a.hp,kcc:steps.get(g.time)??0,position:[a.x,a.z],yaw:a.yaw,
+        rows.push({j,patrol:window.readPatrol?.(a)?.intent?.kind,player:[g.p.x,g.p.z],hp:a.hp,kcc:steps.get(g.time)??0,position:[a.x,a.z],yaw:a.yaw,
           moving:a.moving,depth:g.field.depth(a.x,a.z),relative:Math.acos(Math.cos(a.yaw-g.p.yaw))*180/Math.PI,
           owner:r.owner,phase:r.phase,stage:r.control?.stage,margin:r.margin,plan:r.armPlan,
           active:r.armActive,impacts:r.impacts,returns:r.returns,joints:r.joints})
@@ -103,7 +109,7 @@ try{
         if(gl.getError()||gl.isContextLost())throw Error('context')
         return document.querySelector('#world').toDataURL('image/jpeg',.97)
       }
-    },{t,stride,frames})
+    },{t,stride,frames,withdraw:process.env.WITHDRAW==='1'})
     if(shot)writeFileSync(join(dir,String(t).padStart(4,'0')+'.jpg'),Buffer.from(shot.split(',')[1],'base64'))
   }
   const result=await page.evaluate(()=>{
@@ -129,6 +135,9 @@ try{
   const first=rows.find(r=>r.joints),back=rows.find(r=>r.returns&&r.owner==='kcc'&&!r.joints)
   const summary={first:first?.j,angle:first?.relative,hp:first?.hp,wet:Math.max(...rows.filter(r=>r.joints).map(r=>r.depth)),
     active:rows.filter(r=>r.active).length,back:back?.j,walk:rows.find(r=>r.j>back?.j&&r.moving>.1)?.j}
+  if(process.env.WITHDRAW==='1'){
+    summary.patrol=rows.find(r=>r.j>back?.j&&r.patrol==='patrol'&&r.kcc===1&&r.moving>.1)?.j
+  }
   console.log(summary)
   writeFileSync(join(dir,'game.json'),JSON.stringify({setup,summary,result,errors,requests}))
   await saveLoads(page,dir)
@@ -136,5 +145,9 @@ try{
   assert.ok(rows.length&&rows.every(r=>r.kcc<=1&&(!r.joints||r.owner==='rapier'&&!r.kcc)))
   assert.ok(first?.hp===setup.hp-36&&back&&summary.walk&&summary.wet<=.08)
   if(story)assert.ok(result.checkpoints.length,'normal campaign must persist a checkpoint')
+  if(process.env.WITHDRAW==='1'){
+    assert.ok(rows.some(r=>r.patrol==='alert'))
+    assert.ok(summary.patrol>summary.back)
+  }
   if(process.env.EXPECT_REACH)assert.ok(summary.active>0)
 }finally{await browser.close()}

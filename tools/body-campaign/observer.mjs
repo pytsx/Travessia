@@ -78,7 +78,14 @@ export function observer(record){
           direct:angular?vec(value).toArray():[0,0,0],at:at.toArray(),
           angular:(angular?vec(value):at.sub(center).cross(value)).toArray()})
       },
-      contact(p,m,flip,n){loadedPatch(patches,p,m,flip,n,dt)},
+      contact(p,m,flip,n,other){
+        const before=patches.length
+        loadedPatch(patches,p,m,flip,n,dt)
+        if(other&&patches.length>before&&other.shape.halfHeight>0){
+          const {x,y,z}=other.translation()
+          for(let i=before;i<patches.length;i++)patches[i].obstacle={x,y,z,r:other.shape.radius,h:2*other.shape.halfHeight}
+        }
+      },
       prepare(frame,state,status){
         stage=status?.stage
         issued.clear()
