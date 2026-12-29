@@ -210,3 +210,72 @@ test('Giro completo junto à parede mantém a interseção com o plano próximo'
     assert.equal(mesh.count, 2)
   }
 })
+
+test('An unchanged light can reuse the last list, but never a different eye, root or cubemap', () => {
+  const scene = new T.Scene(), root = new T.Group()
+  const batch = new T.InstancedMesh(new T.BoxGeometry(.1,.1,.1), new T.MeshBasicMaterial(), 3)
+  batch.castShadow = true
+  root.add(batch)
+  scene.add(root)
+  for (let i = 0; i < 3; i++) batch.setMatrixAt(i, new T.Matrix4().makeTranslation(i * 8, 0, 0))
+  rigidScenery(scene, root)
+  const select = batch.userData.shadowCull
+  const frustum = new T.Frustum().setFromProjectionMatrix(new T.Matrix4())
+  const x = () => batch.instanceMatrix.array[12]
+  select(frustum)
+  assert.equal(batch.count, 1)
+  const original = T.Frustum.prototype.intersectsBox
+  let calls = 0
+  try {
+    T.Frustum.prototype.intersectsBox = function (b) { calls++; return original.call(this,b) }
+    select(frustum.clone())
+    assert.equal(calls, 0)
+    root.position.x = -8
+    scene.updateMatrixWorld()
+    select(frustum)
+    assert(calls > 0)
+    assert.equal(x(), 8)
+    select(null)
+    assert.equal(batch.count, 3)
+    select(frustum)
+    assert.equal(x(), 8)
+    frustum.setFromProjectionMatrix(new T.Matrix4().makeTranslation(-8,0,0))
+    select(frustum)
+    assert.equal(x(), 16)
+  } finally {
+    T.Frustum.prototype.intersectsBox = original
+  }
+})
+
+test('Rigid attachments batch per material and respect animated parents and disposal', async () => {
+  const { dynamic } = await import('../engine/src/meshes.js')
+  const scene = new T.Scene(), rig = new T.Group(), hand = new T.Group()
+  const geo = new T.BoxGeometry(), mat = new T.MeshStandardMaterial()
+  const parts = Array.from({ length: 5 }, () => new T.Mesh(geo, mat))
+  scene.add(rig)
+  rig.add(hand, ...parts.slice(3))
+  hand.add(...parts.slice(0,3))
+  const update = dynamic(scene, [rig], o => o !== parts[4])
+  const draw = scene.children.find(o => o.isInstancedMesh)
+  let releases = 0
+  draw.addEventListener('dispose',()=>releases++)
+  update()
+  assert.equal(draw.count, 4)
+  assert.equal(parts[4].layers.mask, 1)
+  assert.equal(parts[0].layers.mask, 0)
+  hand.visible = false
+  update()
+  assert.equal(draw.count, 1)
+  hand.visible = true
+  hand.position.x = 2
+  parts[1].visible = false
+  update()
+  assert.equal(draw.count, 3)
+  assert.equal(draw.instanceMatrix.array[12], 2)
+  update.dispose()
+  update.dispose()
+  assert.equal(releases, 1)
+  assert.equal(draw.parent, null)
+  assert(parts.every(p => p.layers.mask === 1))
+  assert.equal(parts[1].visible, false)
+})

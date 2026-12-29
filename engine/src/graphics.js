@@ -338,6 +338,8 @@ outgoingLight+=env*material.specularColor*.22;
 #include <opaque_fragment>`,
     )
   }
+  // Fragment-only hook. Replacing this hook drops the batching guarantee.
+  mat.onBeforeCompile.rigidInstances = true
   return mat
 }
 
