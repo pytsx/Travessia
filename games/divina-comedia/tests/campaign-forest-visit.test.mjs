@@ -7,28 +7,41 @@ import {fresh} from '../src/memoria.js'
 import {prepareCampaignLink,adoptCampaignLink} from '../src/campaign-bridge-state.js'
 import {createCampaignForestVisit} from '../src/campaign-forest-visit.js'
 import {vegetationDescriptor} from '@travessia/engine/graphics'
-import {campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy,campaignWoodStyle,campaignArticulated} from '../src/campaign-tree-visual.js'
+import {campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy,campaignWoodStyle,campaignArticulated,campaignStructuralResponse} from '../src/campaign-tree-visual.js'
+import {createVegetationBranchTable,branchResponseProfile,structuralBranchProfile,structuralRootProfile,structuralBranchResponseMax} from '@travessia/engine/vegetation-branch-response'
+import {vegetationProfiles} from '@travessia/engine/vegetation-reaction'
 import {campaignVegetationResponse,reactionLocalHeight,bindReactionDescriptor} from '../src/vegetation-response.js'
 const pack=JSON.parse(gunzipSync(readFileSync(new URL('../../../engine/assets/vegetation.gz',import.meta.url)))),bushHeight=reactionLocalHeight(pack.bush.lods)
-for(const seed of [234890,60135])test('Game forest owner matches old visual pressure and paid impact '+seed,()=>{
+for(const seed of [234890,60135])test('Game forest owner matches independent '+(campaignStructuralResponse?'structural':'old visual')+' pressure and paid impact '+seed,()=>{
  const g=new Game({...fresh('Forest owner'),seeds:{0:seed}}),before=createCampaignForestVisit(g),prepared=prepareCampaignLink(g);assert(!before.matches(g));before.dispose()
- const visit=createCampaignForestVisit(g),make=vegetationDescriptor(),oldTrees=[],oldBush=[]
+ const visit=createCampaignForestVisit(g),make=vegetationDescriptor(),oldTrees=[],oldBush=[],structuralRoots=new Map(),expectedBranches=[]
  try{
  for(const row of visit.manifest.trees){
   const model=campaignTreeModel(row.variant,campaignCanopy,campaignWoodStyle,campaignArticulated),[sx,sy,sz]=campaignTreeScale(model,row.source),{x,y,z,h,spin}=row.source
   const d=bindReactionDescriptor(campaignTreeBounds(model,make(x,y,z,sx,sy,sz,spin,h*.86)),row.id,'tree',reactionLocalHeight(model.wood,model.leaf,model.sectors)),copy=visit.tree(row.index).descriptor
-  assert.deepEqual(copy.m.elements,d.m.elements);assert.equal(copy.reactionHeight,d.reactionHeight);assert.equal(copy.bounds.radius,d.bounds.radius);assert.deepEqual(copy.bounds.center,d.bounds.center);assert.notEqual(copy.m,visit.tree(row.index).descriptor.m)
+  // Independent recipe reconstruction from authored geometry, not the live owner.
+  if(campaignStructuralResponse&&model.articulation){
+   const root=structuralRootProfile(row.source);structuralRoots.set(row.id,root)
+   d.bounds.radius+=Math.max(0,root.response.maxDeflectionM-vegetationProfiles.tree.maxDeflectionM)
+   expectedBranches.push({id:row.id,x:d.m.elements[12],z:d.m.elements[14],groups:model.articulation.map(r=>({...r,profile:branchResponseProfile(r,d.m.elements).profile,reactionId:row.id+':l:'+r.id,structure:structuralBranchProfile(r,d.m.elements)}))})
+  }
+  assert.deepEqual(copy.m.elements,d.m.elements);assert.equal(copy.reactionHeight,d.reactionHeight);assert.equal(copy.restRadius,d.restRadius);assert.equal(copy.bounds.radius,d.bounds.radius);assert.deepEqual(copy.bounds.center,d.bounds.center);assert.notEqual(copy.m,visit.tree(row.index).descriptor.m)
   if(row.obstacle)oldTrees.push({source:row.obstacle,descriptor:d})
  }
  for(const b of visit.manifest.bushes)oldBush.push(bindReactionDescriptor(make(...b.args),b.id,'bush',bushHeight))
  const visualBush=visit.bushesForView(bushHeight);for(let i=0;i<oldBush.length;i++){assert.deepEqual(visualBush[i].m.elements,oldBush[i].m.elements);assert.equal(visualBush[i].reactionHeight,oldBush[i].reactionHeight);assert.equal(visualBush[i].bounds.radius,oldBush[i].bounds.radius)}
- const old=campaignVegetationResponse(visit.manifest.patches,oldBush,oldTrees,visit.reaction.sourceId),a=visit.reaction,b=old,tree=oldTrees[0],point=oldBush[0],samples=[new Float64Array(3),new Float64Array(3)],lease=visit.borrow()
+ const expectedPose=campaignStructuralResponse?createVegetationBranchTable(expectedBranches,{responseMax:structuralBranchResponseMax}):null
+ if(campaignStructuralResponse){assert(expectedPose);assert.notEqual(expectedPose,visit.reaction.branchPose);assert.deepEqual(visit.reaction.branchPose.keys,expectedPose.keys);for(const row of expectedBranches){const a=visit.reaction.branchPose.owner(row.id),b=expectedPose.owner(row.id);assert.deepEqual([...a.groups],[...b.groups]);assert.notEqual(a.values,b.values)}}
+ const old=campaignVegetationResponse(visit.manifest.patches,oldBush,oldTrees,visit.reaction.sourceId,expectedPose,campaignStructuralResponse?structuralRoots:null),a=visit.reaction,b=old,tree=oldTrees[0],point=oldBush[0],samples=[new Float64Array(3),new Float64Array(3)],lease=visit.borrow()
+ const limb=campaignStructuralResponse?expectedPose.owner(tree.descriptor.reactionId).groups.values().next().value:null;let sawLocalized=false
  try{for(let t=0;t<180;t++){
   const body={x:t%3===0?tree.source.x:point.x,z:t%3===0?tree.source.z:point.z,r:.38,grounded:t%11!==0},feet=t%3===0?g.field.height(body.x,body.z):point.m.elements[13]
-  for(const state of [a,b]){state.frame();state.wall(tree.source,2,0);state.begin(body,feet);if(t===20)state.impact({type:'terminated',reason:'wall',target:tree.source,projectile:{vx:5,vy:0,vz:0,physicalStimulus:{version:1,sourceId:state.sourceId,mode:'impact',energyJ:500,radiusM:.2,durationTicks:0}},point:{x:body.x,y:feet,z:body.z},contactId:'1:0'});state.finish()}
+  for(const state of [a,b]){state.frame();state.wall(tree.source,2,0);state.begin(body,feet);if(t===20)state.impact({type:'terminated',reason:'wall',target:tree.source,projectile:{vx:5,vy:0,vz:0,physicalStimulus:{version:1,sourceId:state.sourceId,mode:'impact',energyJ:500,radiusM:.2,durationTicks:0}},point:{x:body.x,y:feet,z:body.z},contactId:'1:0'});if(t===80&&limb){const receipt=state.impact({type:'terminated',reason:'wall',target:tree.source,projectile:{vx:5,vy:0,vz:0,physicalStimulus:{version:1,sourceId:state.sourceId,mode:'impact',energyJ:6000,radiusM:.2,durationTicks:0}},point:{x:body.x,y:feet,z:body.z},surfaceContact:{status:'surface',articulation:{group:limb.id,lever:.75}},contactId:'2:0'});assert.equal(receipt.id,limb.reactionId);assert.ok(receipt.appliedJ>0&&receipt.appliedJ<=receipt.allocatedJ)}state.finish()}
   assert.deepEqual(a.stats,b.stats);assert.deepEqual(a.inspectPressure(),b.inspectPressure())
-  for(const row of [tree.descriptor.reactionId,point.reactionId,...a.inspectPressure().map(r=>r.id)]){a.state.sample(row,samples[0]);b.state.sample(row,samples[1]);assert.deepEqual(samples[0],samples[1])}
+  if(limb){assert.equal(a.branchPose.active,b.branchPose.active);assert.deepEqual(a.branchPose.values,b.branchPose.values);if(a.branchPose.active)sawLocalized=true}
+  for(const row of [tree.descriptor.reactionId,point.reactionId,...(limb?[limb.reactionId]:[]),...a.inspectPressure().map(r=>r.id)]){a.state.sample(row,samples[0]);b.state.sample(row,samples[1]);assert.deepEqual(samples[0],samples[1])}
  }
+ if(limb)assert(sawLocalized);else assert.equal(a.branchPose.active,0)
  const copy=visit.tree(visit.manifest.trees[0].index).descriptor;copy.leafLod=2;assert.equal(visit.tree(visit.manifest.trees[0].index).descriptor.leafLod,undefined)
  lease.dispose();assert.equal(visit.borrows,0);assert.equal(a.state.tick,180);assert(!a.state.disposed);const lease2=visit.borrow();assert.equal(a.state.tick,180);lease2.dispose()
  }finally{old.state.dispose();lease.dispose()}

@@ -1,4 +1,4 @@
-import {branchResponseMax} from '@travessia/engine/vegetation-branch-response'
+import {branchResponseMax,structuralBranchResponseMax} from '@travessia/engine/vegetation-branch-response'
 import {rockVegetationPose} from '@travessia/engine/vegetation-contact'
 import { worldStream } from '@travessia/engine'
 import {
@@ -25,6 +25,7 @@ export const plants=()=>decodeVegetationPack(pack)
 const winds=Object.freeze(Object.fromEntries(Object.entries(vegetationParts).filter(([,part])=>part.amplitude!==undefined).map(([kind,part])=>[
   kind,defineVegetationWind({amplitude:part.amplitude,flutter:part.flutter,space:'batch'}),
 ])))
+const structuralWinds=Object.freeze(Object.fromEntries(['wood','leaf'].map(kind=>[kind,defineVegetationWind({...winds[kind],limbAmplitude:campaignLimbAmplitude,limbResponseMax:structuralBranchResponseMax})])))
 const impactWinds=Object.freeze(Object.fromEntries(['wood','leaf'].map(kind=>[kind,defineVegetationWind({...winds[kind],limbAmplitude:campaignLimbAmplitude,limbResponseMax:branchResponseMax})])))
 const articulatedWinds=Object.freeze(Object.fromEntries(['wood','leaf'].map(kind=>[kind,defineVegetationWind({...winds[kind],limbAmplitude:campaignLimbAmplitude})])))
 export function flora(scene, assets, game, high, volumes, {placement, sampleTerrain,resident} = {}) {
@@ -175,7 +176,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
             : 0xe5ffb8
     // Procedural campaign wood borrows one authored PBR set across both
     // tree variants and all LODs. Original atlas geometry is untouched.
-    const windProfile=articulated?(branchView?impactWinds[kind]:articulatedWinds[kind]):winds[kind],bark=wood&&!!id&&!barkOriginal,materialKey=(bark?'procedural-wood:'+JSON.stringify(barkProfile??{}):kind)+(articulated?(branchView?':articulated-impact':':articulated'):'')
+    const windProfile=articulated?(branchView?(reaction?.branchPose?.responseMax>branchResponseMax?structuralWinds[kind]:impactWinds[kind]):articulatedWinds[kind]):winds[kind],bark=wood&&!!id&&!barkOriginal,materialKey=(bark?'procedural-wood:'+JSON.stringify(barkProfile??{}):kind)+(articulated?(branchView?':articulated-impact':':articulated'):'')
     if(!materials.has(materialKey)){
       const source=bark?campaignBarkMaterial(scene,windClock,windProfile,barkProfile??{},woodStyle==='weathered'):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch',windProfile})
       materials.set(materialKey,sectors?attachCanopyMaterial(source,leafRanges):source)
@@ -257,7 +258,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       ? meshes.map((mesh) => {
           const peak=inspectVegetationBend(mesh.geometry)
           const profile=grass?'grass':kind==='bush'?'bush':'tree'
-          const padding=vegetationWindPadding(peak,windProfile)+(reaction?vegetationProfiles[profile].maxDeflectionM:0)
+          const padding=vegetationWindPadding(peak,windProfile)+(reaction?(profile==='tree'?reaction.rootResponseMax??vegetationProfiles.tree.maxDeflectionM:vegetationProfiles[profile].maxDeflectionM):0)
           const pair=splitInstances(mesh,volumes,padding)
           if(id){pair.outside.name=mesh.name+' outside local lights';pair.outside.userData.campaignTree=mesh.userData.campaignTree}
           if (mirrorCull && !grass)
