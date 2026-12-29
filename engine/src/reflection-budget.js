@@ -137,6 +137,7 @@ function createRegistry(scene, createPass) {
       groups.add(group)
     }
     e.published = -1
+    e.recovering = false
     group.refs++
     e.group = group
     e.uniforms.mirrorMap.value = group.pass.target.texture
@@ -189,6 +190,77 @@ function createRegistry(scene, createPass) {
     mesh.material.addEventListener('dispose', release)
   }
 
+  function assess(g, eye, quality, policy, w, h) {
+    const {uniforms:u} = g.leader, target = g.pass.target
+    const move = g.origin.distanceToSquared(origin), turn = Math.abs(g.rotation.dot(rotation))
+    const steady = !g.valid || (move < .01 && turn > .99999)
+    const base = periods[quality] + (steady && u.rain.value > .5 ? 1 : 0)
+    const travel = !g.valid ? 0 : Math.max(Math.sqrt(move)/.44, Math.sqrt(Math.max(0, 1-turn)/.002))
+    const factor = g.sharp ? 1 : 1 + (policy.reuse-1)*fade((travel-.45)/.55)
+    g.period = Math.round(base * factor)
+    g.age = frame - g.last
+    const elapsed = g.valid ? u.clock.value - g.time : 0
+    const changed = !g.valid || g.eye !== eye || !compatibleProjection(g.projection,eye.projectionMatrix,w,h) ||
+      w !== target.width || h !== target.height || g.mask !== eye.layers.mask ||
+      elapsed < 0 || elapsed > .25 || move >= 4 || turn <= .988
+    const weather = !g.valid ? 0 : Math.max(Math.abs(g.rain-u.rain.value), Math.abs(g.light-u.waterLight.value),
+      Math.abs(g.night-u.night.value), g.sun.distanceTo(u.starDir.value),
+      colorChange(g.glow,u.glow.value),colorChange(g.horizon,u.horizon.value), Math.abs(g.overcast-u.overcast.value))
+    const urgent = changed || weather > .065 || travel > 1 || elapsed > .14
+    const lifetime = Math.max(8, g.period+4)
+    g.weight = changed ? 0 : Math.min(fade((g.age-lifetime+4)/4), fade((elapsed-.14)/.11),
+      fade((Math.sqrt(move)-.5)/1.5), fade((1-turn-.002)/.01), fade((weather-.08)/.24))
+    g.due = urgent || g.age >= g.period
+    g.reason = changed ? 'invalid' : weather > .065 ? 'light' : travel > 1 ? 'motion' :
+      elapsed > .14 ? 'time' : g.due ? 'age' : 'cached'
+    // Bounded salience + unbounded waiting prevents starvation.
+    g.score = g.priority + g.area*.25 + (urgent ? .8 : 0) + Math.min(1, travel)*.25 +
+      Math.min(1,g.age/g.period)*.2 + g.wait*.5
+  }
+
+  function publish(policy) {
+    let fallback
+    for (const e of entries) {
+      const {uniforms:u,group:g,stats:s,weight} = e
+      if (!s.visible || !weight) continue
+      if (g.valid && e.published !== g.last) {
+        u.mirrorVP.value.copy(g.pass.matrix)
+        e.published = g.last
+      }
+      // If a *previously valid* capture expired while waiting, ease back in.
+      // Never show an incompatible target to simulate a cross-fade.
+      const confidence = weight*g.weight
+      if (!confidence && e.published >= 0) e.recovering = true
+      s.confidence = e.recovering ? Math.min(confidence, e.previous+.34) : confidence
+      e.previous = u.mirrorActive.value = s.confidence
+      if (s.confidence >= 1) e.recovering = false
+      if (u.mirrorActive.value < 1 && (!fallback || g.priority>fallback.priority)) fallback = g
+      s.reason = g.reason
+      s.age = g.age
+      s.period = g.period
+      s.state = !g.weight ? 'fallback' : g.selected ? (g.leader === e ? 'capture' : 'shared') : g.due ? 'deferred' : 'reuse'
+    }
+    if (fallback && policy.specular) environment?.update(frame,origin,fallback.plane)
+  }
+
+  function record(visible, distant, shared, deferred, captures, pixels, calls, triangles, w, h, policy) {
+    if (captures) {
+      monitor.event('triângulosReflexo', triangles)
+      monitor.event('desenhosReflexo', calls)
+    }
+    if (monitor.detailed) {
+      const decisions = []
+      for (const e of entries) {
+        if (decisions.length === 16) break
+        decisions.push(e.stats)
+      }
+      monitor.event('reflexos: superfícies', decisions)
+      const {colorBytes,depthNominalBytes} = resources()
+      monitor.event('reflexos', { visible, distant, shared, deferred, captures, pixels, calls, triangles,
+        width:w, height:h, nominalBytes:colorBytes+depthNominalBytes, budget:policy.maxCaptures })
+    }
+  }
+
   function plan(gl, eye, quality) {
     if (gl !== renderer) {
       renderer?.domElement?.removeEventListener?.('webglcontextrestored', reset)
@@ -212,17 +284,19 @@ function createRegistry(scene, createPass) {
       g.selected = false
       g.leader = null
       g.area = 0
+      g.sharp = false
     }
     let visible = 0, distant = 0
     for (const e of entries) {
       const {mesh, uniforms:u, group:g, stats:s} = e
       const height = g.plane.distanceToPoint(origin)
       s.visible = false
+      s.reason = null
       s.state = 'hidden'
       s.coverage = s.distance = s.fresnel = s.period = s.age = 0
       s.calls = s.triangles = s.pixels = s.confidence = 0
       s.cpuMs = null
-      if (height < g.clip || !visibleIn(scene, mesh, eye)) {
+      if (height <= Math.max(g.clip,1e-6) || !visibleIn(scene, mesh, eye)) {
         u.mirrorActive.value = 0
         continue
       }
@@ -238,7 +312,8 @@ function createRegistry(scene, createPass) {
       s.distance = Math.max(height, box.distanceToPoint(origin))
       s.coverage = coverage(box, g.plane, matrix)
       // Use the grazing contribution of a representative ray, not pixel Fresnel.
-      const depth = Math.max(s.distance, height / Math.max(.05, Math.abs(g.plane.normal.dot(offset.setFromMatrixColumn(eye.matrixWorld,2)))))
+      const angle = Math.abs(g.plane.normal.dot(offset.setFromMatrixColumn(eye.matrixWorld,2)))
+      const depth = Math.max(s.distance, height / Math.max(.05, angle))
       s.fresnel = .135 + .79 * (1 - height / depth) ** 4
       const roughness = clamp(u.roughness.value)
       const pixels = s.coverage*w*h
@@ -251,6 +326,7 @@ function createRegistry(scene, createPass) {
         u.mirrorActive.value = 0
         continue
       }
+      if (u.ice.value || roughness < .22) g.sharp = true
       g.visible++
       g.area = Math.min(1, g.area + s.coverage)
       if (!g.leader || importance > g.priority) {
@@ -260,30 +336,7 @@ function createRegistry(scene, createPass) {
     }
     for (const g of groups) {
       if (!g.leader) { g.wait = 0; continue }
-      const {uniforms:u} = g.leader, target = g.pass.target
-      const move = g.origin.distanceToSquared(origin), turn = Math.abs(g.rotation.dot(rotation))
-      const steady = move < .01 && turn > .99999
-      const base = periods[quality] + (steady && u.rain.value > .5 ? 1 : 0)
-      const smooth = u.ice.value || u.roughness.value < .22
-      const travel = !g.valid ? 0 : Math.max(Math.sqrt(move)/.44, Math.sqrt(Math.max(0, 1-turn)/.002))
-      const factor = smooth ? 1 : 1 + (policy.reuse-1)*fade((travel-.45)/.55)
-      g.period = Math.round(base * factor)
-      g.age = frame - g.last
-      const elapsed = g.valid ? u.clock.value - g.time : 0
-      const changed = !g.valid || g.eye !== eye || !compatibleProjection(g.projection,eye.projectionMatrix,w,h) ||
-        w !== target.width || h !== target.height || g.mask !== eye.layers.mask ||
-        elapsed < 0 || elapsed > .25 || move >= 4 || turn <= .988
-      const weather = !g.valid ? 0 : Math.max(Math.abs(g.rain-u.rain.value), Math.abs(g.light-u.waterLight.value),
-        Math.abs(g.night-u.night.value), g.sun.distanceTo(u.starDir.value),
-        colorChange(g.glow,u.glow.value),colorChange(g.horizon,u.horizon.value))
-      const urgent = changed || weather > .065 || travel > 1 || elapsed > .14
-      const lifetime = Math.max(8, g.period+4)
-      g.weight = changed ? 0 : Math.min(fade((g.age-lifetime+4)/4), fade((elapsed-.14)/.11),
-        fade((Math.sqrt(move)-.5)/1.5), fade((1-turn-.002)/.01), fade((weather-.08)/.24))
-      g.due = urgent || g.age >= g.period
-      // Bounded salience + unbounded waiting prevents starvation.
-      g.score = g.priority + g.area*.25 + (urgent ? .8 : 0) + Math.min(1, travel)*.25 +
-        Math.min(1,g.age/g.period)*.2 + g.wait*.5
+      assess(g, eye, quality, policy, w, h)
     }
     let captures = 0, calls = 0, triangles = 0, pixels = 0
     for (let i=0; i<policy.maxCaptures; i++) {
@@ -322,6 +375,7 @@ function createRegistry(scene, createPass) {
       g.sun.copy(u.starDir.value)
       g.glow.copy(u.glow.value)
       g.horizon.copy(u.horizon.value)
+      g.overcast = u.overcast.value
       g.rain = u.rain.value
       g.light = u.waterLight.value
       g.night = u.night.value
@@ -340,45 +394,8 @@ function createRegistry(scene, createPass) {
       if (g.due && !g.selected) { g.wait++; deferred++ }
       else g.wait = 0
     }
-    let fallback
-    for (const e of entries) {
-      const {uniforms:u,group:g,stats:s,weight} = e
-      if (!s.visible || !weight) continue
-      if (g.valid && e.published !== g.last) {
-        u.mirrorVP.value.copy(g.pass.matrix)
-        e.published = g.last
-      }
-      // If a *previously valid* capture expired while waiting, ease back in.
-      // Never show an incompatible target to simulate a cross-fade.
-      const confidence = weight*g.weight
-      if (!confidence && e.published >= 0) e.recovering = true
-      s.confidence = e.recovering ? Math.min(confidence, e.previous+.34) : confidence
-      e.previous = u.mirrorActive.value = s.confidence
-      if (s.confidence >= 1) e.recovering = false
-      if (u.mirrorActive.value < 1 && (!fallback || g.priority>fallback.priority)) fallback = g
-      s.age = g.age
-      s.period = g.period
-      s.state = !g.weight ? 'fallback' : g.selected ? 'capture' : g.due ? 'deferred' : 'reuse'
-    }
-    if (fallback && policy.specular) environment?.update(frame,origin,fallback.plane)
-    if (monitor.active) {
-      if (captures) {
-        monitor.event('triângulosReflexo', triangles)
-        monitor.event('desenhosReflexo', calls)
-      }
-      if (monitor.detailed) {
-        let bytes = 0
-        const decisions = []
-        for (const e of entries) {
-          if (decisions.length === 16) break
-          decisions.push(e.stats)
-        }
-        monitor.event('reflexos: superfícies', decisions)
-        for (const g of groups) if (g.last) bytes += g.pass.target.width*g.pass.target.height*8
-        monitor.event('reflexos', { visible, distant, shared, deferred, captures, pixels, calls, triangles,
-          width:w, height:h, nominalBytes:bytes, budget:policy.maxCaptures })
-      }
-    }
+    publish(policy)
+    if (monitor.active) record(visible, distant, shared, deferred, captures, pixels, calls, triangles, w, h, policy)
     return captures > 0
   }
   function resources() {
