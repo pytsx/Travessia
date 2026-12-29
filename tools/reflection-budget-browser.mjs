@@ -16,11 +16,16 @@ import { launchNativeAudioBrowser, newNativeAudioPage } from './native-browser-a
 // RENDER_AUDIT adds a full-renderer trajectory and per-draw shadow/optics
 // receipts. Keep the original reflection experiment as the default.
 const audit = process.env.RENDER_AUDIT === '1'
+// Turn through 360° while walking along the bank. Water can leave the view.
+// Separate from the original straight-line trajectories and their budgets.
+const turn = process.env.WORLD_TURN === '1'
+if (turn) assert.ok(audit && ['selva','jardim'].includes(process.env.SCENE))
 const [base, next = 'dist', dest = 'dist/reflections'] = process.argv.slice(2)
 assert(base, 'Pass the baseline --test dist directory')
 const width = Number(process.env.WIDTH ?? 512), height = Math.round(width * 9 / 16)
 const block = Number(process.env.BLOCK ?? 4), repeats = Number(process.env.REPEATS ?? 6)
 assert([block,repeats,width].every(n=>Number.isSafeInteger(n)&&n>0))
+if (turn) assert.ok(block*repeats >= 12)
 const out = resolve(dest), errors = []
 mkdirSync(out, {recursive:true})
 const browser = await launchNativeAudioBrowser(chromium, {
@@ -170,8 +175,8 @@ async function start(dir, chapter) {
       v.follow.reset()
       if(!sea)v.age=index/60
     }
-    window.measure=async ({motion,step,photo})=>{
-      const t=++index/60, distance=motion ? step*.055 : 0, yaw=motion ? .23*Math.sin(step*.075) : 0
+    window.measure=async ({motion,step,photo,angle})=>{
+      const t=++index/60, distance=motion ? step*.055 : 0, yaw=angle ?? (motion ? .23*Math.sin(step*.075) : 0)
       if(!sea&&!studio){
         const inland=pose==='canopy'
         const x=inland?g.field.path(28-distance):7+distance
@@ -238,7 +243,7 @@ try {
     for(const dir of [base,next])pair.push(await start(dir,chapter))
     assert.deepEqual(pair[0].meta,pair[1].meta)
     console.log(name,pair[0].meta)
-    const cases=chapter===-2?[['storm',false,'editor']]:audit ? [
+    const cases=turn ? [['clear',true,'turn']] : chapter===-2?[['storm',false,'editor']]:audit ? [
       ['clear',false,'clear'],
       ...(chapter===0?[['clear',false,'day'],['clear',true,'canopy']]:
         chapter===5?[['clear',true,'canopy']]:[]),
@@ -249,7 +254,8 @@ try {
       for(const {page} of pair)await page.evaluate(o=>scenario(o),{mode,kind})
       const take=async (j,step,keep)=>{
         const photo=keep
-        const {frame,image}=await pair[j].page.evaluate(o=>measure(o),{motion,step,photo})
+        const angle=turn ? 2*Math.PI*step/(block*repeats-1) : undefined
+        const {frame,image}=await pair[j].page.evaluate(o=>measure(o),{motion,step,photo,angle})
         if(keep)rows[j].push(frame)
         if(image)writeFileSync(join(out,key+'-'+j+'-'+String(step).padStart(3,'0')+'.png'),Buffer.from(image.split(',')[1],'base64'))
       }
@@ -265,9 +271,14 @@ try {
       console.log(key,rows.map(list=>({captures:list.filter(f=>f.passes.reflection?.draws.length).length,
         ms:Math.round(list.reduce((a,f)=>a+f.ms,0)/list.length),sky:list[0].sky.slice(0,2)})))
       for(const field of ['camera','sky','visibleIndices',...(audit?['weather','optics']:[])])for(let i=0;i<rows[0].length;i++)assert.deepEqual(rows[0][i][field],rows[1][i][field],key+' '+field)
+      if(turn)for(let i=0;i<rows[0].length;i++){
+        const [a,b]=rows.map(r=>r[i])
+        assert.equal(a.active,b.active)
+        for(const field of ['visible','coverage','state','reason','pixels'])assert.equal(a.plan[field],b.plan[field])
+      }
       for(const list of rows) {
         for(const f of list){
-          assert.equal(f.active,1,'unexpected planar fade: '+key)
+          if(!turn)assert.equal(f.active,1,'unexpected planar fade: '+key)
           assert.equal(f.memory.releases,list[0].memory.releases,key+' target churn')
           const draws=Object.values(f.passes).flatMap(p=>p.draws)
           for(const metric of ['calls','triangles'])assert.equal(draws.reduce((s,d)=>s+d[metric],0),f[metric])
