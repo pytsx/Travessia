@@ -9,6 +9,7 @@ import { clamp } from './mundo.js'
 import { terrainPresentation } from './terrain-presentation.js'
 import {regionalTerrainProfile} from './terrain-regional-profiles.js'
 import { riverMode } from './river-loop.js'
+import {waterBedDepthAttribute,waterBedLight} from '@travessia/engine/water-bed-light'
 import {campaignWaterBedOptics} from './water-presentation.js'
 
 // The native authored river presentation shares the loop mode; legacy
@@ -27,7 +28,7 @@ export function regionalTerrainMoistureBinding(game,{extent,continuation}={}){
     originX,originZ,uvMeters:soilUvMeters,baseline:.12},
     source:()=>region.coordinator?.moisture}
 }
-export function* soilSteps(scene, a, game, lights, quality=1) {
+export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null) {
   const { field: f, i } = game,
     n = resolution
   const maskAt=(x,z,normalY,sample,bank=f.bank(x,z))=>{
@@ -56,6 +57,7 @@ export function* soilSteps(scene, a, game, lights, quality=1) {
     bumpScale:i === 3 ? 0.055 : 0.19,
     color:[0xe6c2a8, 0xfba887, 0xe5a49a, 0x9ccaea, 0xffe0bf, 0xfffacc, 0x8f9ad8, 0xfff4e7][i],
     shininess:i === 3 ? 75 : 10,specular:i === 3 ? 0x44729b : 0x191914})
+  if(bedLight){waterBedDepthAttribute(geo,{surface:f.surface,bank:f.bank});bedLight.attach(material)}
   const surface = a.mesh(scene, geo, material, 0, 0, 0)
   surface.castShadow = false
   yield
@@ -65,6 +67,7 @@ export function* soilSteps(scene, a, game, lights, quality=1) {
   if(continuation){
     const strips=riverContinuationLand(geo,continuation,(x,z,normalY,sample)=>maskAt(x,z,normalY,sample,Math.abs(z-continuation.river(x))-f.radius(x)))
     for(const strip of strips){
+      if(bedLight)waterBedDepthAttribute(strip,{surface:f.surface,bank:(x,z)=>Math.abs(z-continuation.river(x))-f.radius(x)})
       // Same existing daylight/fog and terrain layer material; distant strip
       // needs no extra point-light shader or shadow caster.
       const mesh=a.mesh(scene,strip,Array.isArray(surface.material)?surface.material[1]:surface.material,0,0,0)
@@ -184,10 +187,12 @@ function crossing(env, a, game) {
 }
 export function landscape(scene,env,a,game,sky,lights,quality=1){return finishSteps(landscapeSteps(scene,env,a,game,sky,lights,quality))}
 export function* landscapeSteps(scene, env, a, game, sky, lights,quality=1) {
-  const cull = yield* soilSteps(scene, a, game, lights,quality)
+  const bedLight=waterBedLight(campaignWaterBedOptics(game.i),sky)
+  const cull = yield* soilSteps(scene, a, game, lights,quality,bedLight)
   crossing(env, a, game);yield
   const water = current(scene, a, game, sky);yield
   return (t, camera) => {
+    bedLight?.update(game.time)
     water(game.time, camera)
     cull(camera)
   }

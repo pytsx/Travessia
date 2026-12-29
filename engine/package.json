@@ -16,6 +16,7 @@
     "./architecture": "./src/architecture.js",
     "./facial": "./src/facial.js",
     "./local-lights": "./src/local-lights.js",
+    "./water-bed-light": "./src/water-bed-light.js",
     "./graphics": "./src/graphics.js",
     "./spatial-sky": "./src/spatial-sky.js",
     "./vfx": "./src/vfx.js",
