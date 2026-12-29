@@ -106,8 +106,10 @@ export function projectileRuntime(definition,{event=()=>{}}={}){
     for(const policy of f.p.sweeps){
       const input=Object.hasOwn(groups,policy.id)&&groups[policy.id]
       assert(input&&input.targets&&typeof input.targets[Symbol.iterator]==='function'&&
-        (input.slab==null||typeof input.slab==='function'),'contact group')
-      const next=castDisc(f.shot,frame.end,input.targets,policy.radius,input.slab??null)
+        (input.slab==null||typeof input.slab==='function')&&
+        (input.query==null||typeof input.query==='function'&&input.slab==null),'contact group')
+      const next=input.query?input.query(f.shot,frame.end,input.targets,policy.radius):castDisc(f.shot,frame.end,input.targets,policy.radius,input.slab??null)
+      assert(next==null||point(next)&&next.body!=null&&ranged(next.fraction,0,1),'contact result')
       hits[policy.id]=next
       // Earlier authored group wins exact fraction ties.
       if(next&&(!hit||next.fraction<hit.fraction)){hit=next;group=policy.id}

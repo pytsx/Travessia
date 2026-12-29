@@ -55,3 +55,19 @@ test('actual Brasa volume preserves charged/rank3 damage, strict edge and wall L
     }finally{g.disposeMotion()}
   }
 })
+
+test('normal Selva procedural tree finite height: real Brasa shot hits trunk, flies above canopy and retains wall identity',()=>{
+  const g=new Game({...fresh('Árvore',true),seeds:{0:234890}})
+  try{
+    const tree=g.obstacles.find(o=>o.kind==='tree'||o.kind==='cypress');assert.ok(tree)
+    const {bottom,top,r}=g.motionSolid(tree)
+    g.obstacles=[tree];g.mobs=[];g.friends=[];g.mode='play'
+    const events=[];g.onProjectileEvent=e=>events.push(e)
+    for(const [y,hit] of [[bottom+Math.min(1,tree.h/2),true],[top-.1,true],[top+.05,true],[top+.2,false]]){
+      const shot={x:tree.x-r-1,y,z:tree.z,vx:360,vy:0,vz:0,life:1,damage:10,kind:'fire',from:g.p}
+      events.length=0;g.shots=[shot];g.projectiles(dt)
+      if(hit){assert.equal(g.shots.length,0);assert.equal(events.length,1);assert.equal(events[0].reason,'wall');assert.equal(events[0].target,tree)}
+      else {assert.equal(g.shots.length,1);assert.equal(events.length,0);assert.ok(shot.x>tree.x+r)}
+    }
+  }finally{g.disposeMotion()}
+})
