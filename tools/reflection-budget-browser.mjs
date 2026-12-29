@@ -9,6 +9,9 @@ import { estimateRenderTargetStorage } from '../engine/src/diagnostic-resources.
 import { fresh } from '../games/divina-comedia/src/memoria.js'
 import { launchNativeAudioBrowser, newNativeAudioPage } from './native-browser-audio.mjs'
 
+// RENDER_AUDIT adds a full-renderer trajectory and per-draw shadow/optics
+// receipts. Keep the original reflection experiment as the default.
+const audit = process.env.RENDER_AUDIT === '1'
 const [base, next = 'dist', dest = 'dist/reflections'] = process.argv.slice(2)
 assert(base, 'Pass the baseline --test dist directory')
 const width = Number(process.env.WIDTH ?? 512), height = Math.round(width * 9 / 16)
@@ -44,21 +47,26 @@ async function start(dir, chapter) {
     await page.waitForFunction(()=>lab.sea.ready && !document.querySelector('#primary').disabled,null,{polling:100})
     await page.evaluate(()=>{ window.frozen=true; document.querySelector('#primary').click() })
   } else {
-    await page.evaluate(async data=>{
-      Object.assign(lab.settings,{quality:1,postprocessing:true,third:false,motion:false,vol:0,music:0,voices:false})
+    await page.evaluate(async ({data,audit})=>{
+      Object.assign(lab.settings,{quality:1,postprocessing:true,third:false,motion:audit,...(audit?{depthOfField:true,motionBlur:true}:{}),vol:0,music:0,voices:false})
       await lab.begin(data)
       window.frozen=true
       lab.endFilm()
-    }, {...fresh('Reflexos'),origin:'fire',seeds:{0:234890,1:234891,5:234895,6:234896},chapter})
+    }, {audit,data:{...fresh('Reflexos'),origin:'fire',seeds:{0:234890,1:234891,5:234895,6:234896},chapter}})
   }
-  const meta = await page.evaluate(({sea,chapter})=>{
+  const meta = await page.evaluate(({sea,chapter,audit})=>{
     const v=sea?lab.sea:lab.view, g=lab.game, d=v.display, r=d.gl, gl=r.getContext()
     if (!sea && (g.i!==chapter || !d.post || g.data.free)) throw Error('Expected native HDR campaign')
     d.scale=1; d.adapt=()=>1; d.resize(1)
     const water=v.scene.getObjectByName('Water'), u=water.material.uniforms
     const timer=gl.getExtension('EXT_disjoint_timer_query_webgl2'), debug=gl.getExtension('WEBGL_debug_renderer_info')
     const pixel=new Uint8Array(4), render=r.render
-    let stage, frame, index=0
+    // Freeze only the simulation/optical clock. Timings use the original
+    // monotonic clock. No synchronous read is added to a production draw.
+    const now=performance.now.bind(performance)
+    const epoch=now()
+    let stage, frame, index=0, pose=''
+    if(audit)performance.now=()=>epoch+index*1000/60
     const queries=[], targets=new Set()
     let releases=0
     function released(event) {
@@ -80,25 +88,44 @@ async function start(dir, chapter) {
         target.addEventListener('dispose',released)
       }
       const calls=info.calls, triangles=info.triangles
+      const row={name:target?.texture.name??'screen', w:target?.width??r.domElement.width,
+        h:target?.height??r.domElement.height}
+      const split=stage?.split
+      const q=split&&timer?gl.createQuery():null
+      if(q)gl.beginQuery(timer.TIME_ELAPSED_EXT,q)
+      const start=audit?now():0
       const result=render.call(r,root,eye)
-      if(stage)stage.draws.push({name:target?.texture.name??'screen',w:target?.width??r.domElement.width,
-        h:target?.height??r.domElement.height, calls:info.calls-calls, triangles:info.triangles-triangles})
+      if(audit)row.cpu=now()-start
+      if(split){
+        row.gpu=null
+        if(q){gl.endQuery(timer.TIME_ELAPSED_EXT);queries.push({q,stage:row})}
+        if(row.name==='Daylight depth pass')row.part=root.isScene?'moving':'seed'
+        else if(row.name==='Scattered light')row.part='volume'
+        else if(stage===frame.passes.lighting)row.part='static'
+        else row.part=row.name.startsWith('Exposure')?'meter':'bloom'
+        row.area=target?.scissorTest ? target.scissor.z*target.scissor.w : row.w*row.h
+      }
+      row.calls=info.calls-calls;row.triangles=info.triangles-triangles
+      if(stage)stage.draws.push(row)
       return result
     }
     // Non-overlapping native scopes, asynchronous read only after completion.
     d.profile={begin(){},end(){},stages:{pass(name,fn,issued){
       stage=frame.passes[name]={draws:[],gpu:null}
-      const q=timer?gl.createQuery():null
+      if(audit && (name==='lighting'||name==='hdrMeterBloom'))stage.split=true
+      const q=timer&&!stage.split?gl.createQuery():null
       if(q)gl.beginQuery(timer.TIME_ELAPSED_EXT,q)
-      const t=performance.now(), result=fn()
-      stage.cpu=performance.now()-t
+      const t=now(), result=fn()
+      stage.cpu=now()-t
       if(q){gl.endQuery(timer.TIME_ELAPSED_EXT);queries.push({q,stage})}
       if(issued && !issued(result))stage.skipped=true
       stage=null
       return result
     }}}
     const memory=()=>({...r.info.memory,programs:r.info.programs.length,targets:targets.size,releases})
-    window.scenario=mode=>{
+    window.scenario=({mode,kind})=>{
+      pose=kind
+      if(kind==='day' && g.climate.state.day<.6){g.climate.advance();g.climate.advance()}
       g.climate.set(mode)
       index+=180
       d.post?.reset()
@@ -108,8 +135,10 @@ async function start(dir, chapter) {
     window.measure=async ({motion,step,photo})=>{
       const t=++index/60, distance=motion ? step*.055 : 0, yaw=motion ? .23*Math.sin(step*.075) : 0
       if(!sea){
-        const x=7+distance,z=g.field.river(x)+1.25
-        Object.assign(g.p,{x,z,y:0,yaw:-.78+yaw,pitch:-.25,moving:motion?3.3:0,vy:0})
+        const inland=pose==='canopy'
+        const x=inland?g.field.path(28-distance):7+distance
+        const z=inland?28-distance:g.field.river(x)+1.25
+        Object.assign(g.p,{x,z,y:0,yaw:(inland?.1:-.78)+yaw,pitch:inland?.06:-.25,moving:motion?3.3:0,vy:0})
         g.time=t
         g.climate.update(t,x,z,t)
       }else{
@@ -118,12 +147,16 @@ async function start(dir, chapter) {
       }
       r.info.reset()
       frame={passes:{},t}
-      const begin=performance.now()
+      const begin=now()
       if(sea)v.draw(g,t,false,{yaw,pitch:.026},false)
       else v.draw(1/60,null)
-      frame.submit=performance.now()-begin
+      frame.submit=now()-begin
       gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
-      frame.ms=performance.now()-begin
+      frame.ms=now()-begin
+      if(audit){
+        frame.weather=[g.climate.state.hour,g.climate.state.day,g.climate.state.rain,g.climate.state.flash]
+        frame.optics=d.post?.u.optics.value.toArray()??null
+      }
       frame.camera=[...d.cam.matrixWorld.elements,...d.cam.projectionMatrix.elements]
       frame.sky=[u.rain.value,u.night.value,u.waterLight.value,...u.starDir.value,...u.glow.value,...u.horizon.value]
       frame.visibleIndices=water.geometry.drawRange.count
@@ -144,13 +177,18 @@ async function start(dir, chapter) {
         }
         queries.length=0
       }
+      if(audit)for(const s of Object.values(frame.passes))if(s.split){
+        // Sum the measured disjoint intervals of ONE frame, never percentiles.
+        if(s.draws.length&&s.draws.every(d=>Number.isFinite(d.gpu)))s.gpu=s.draws.reduce((n,d)=>n+d.gpu,0)
+        s.prepare=s.cpu-s.draws.reduce((n,d)=>n+d.cpu,0)
+      }
       if(gl.getError() || gl.isContextLost())throw Error('WebGL failure')
       return {frame,image}
     }
     return {renderer:debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):null,timer:!!timer,
       width:r.domElement.width,height:r.domElement.height,quality:d.quality,hdr:!!d.post,
       transparent:water.material.transparent,seed:sea?1912:g.seed}
-  },{sea,chapter})
+  },{sea,chapter,audit})
   return {page,meta}
 }
 
@@ -161,9 +199,15 @@ try {
     for(const dir of [base,next])pair.push(await start(dir,chapter))
     assert.deepEqual(pair[0].meta,pair[1].meta)
     console.log(name,pair[0].meta)
-    for(const [mode,motion] of [['clear',false],['rain',true],['storm',false]]){
-      const rows=[[],[]], key=name+'-'+mode
-      for(const {page} of pair)await page.evaluate(mode=>scenario(mode),mode)
+    const cases=audit ? [
+      ['clear',false,'clear'],
+      ...(chapter===0?[['clear',false,'day'],['clear',true,'canopy']]:
+        chapter===5?[['clear',true,'canopy']]:[]),
+      ['rain',true,'rain'],['storm',true,'storm']
+    ] : [['clear',false,'clear'],['rain',true,'rain'],['storm',false,'storm']]
+    for(const [mode,motion,kind] of cases){
+      const rows=[[],[]], key=name+'-'+kind
+      for(const {page} of pair)await page.evaluate(o=>scenario(o),{mode,kind})
       const take=async (j,step,keep)=>{
         const photo=keep
         const {frame,image}=await pair[j].page.evaluate(o=>measure(o),{motion,step,photo})
@@ -178,10 +222,10 @@ try {
         const raw=await page.evaluate(()=>storage())
         targets.push(raw.map(t=>({name:t.name,...estimateRenderTargetStorage(t)})))
       }
-      writeFileSync(join(out,key+'.json'),JSON.stringify({meta:pair[0].meta,mode,motion,block,repeats,targets,rows}))
+      writeFileSync(join(out,key+'.json'),JSON.stringify({meta:pair[0].meta,mode,kind,motion,block,repeats,targets,rows}))
       console.log(key,rows.map(list=>({captures:list.filter(f=>f.passes.reflection?.draws.length).length,
         ms:Math.round(list.reduce((a,f)=>a+f.ms,0)/list.length),sky:list[0].sky.slice(0,2)})))
-      for(const field of ['camera','sky','visibleIndices'])for(let i=0;i<rows[0].length;i++)assert.deepEqual(rows[0][i][field],rows[1][i][field],key+' '+field)
+      for(const field of ['camera','sky','visibleIndices',...(audit?['weather','optics']:[])])for(let i=0;i<rows[0].length;i++)assert.deepEqual(rows[0][i][field],rows[1][i][field],key+' '+field)
       for(const list of rows) {
         for(const f of list){
           assert.equal(f.active,1,'unexpected planar fade: '+key)

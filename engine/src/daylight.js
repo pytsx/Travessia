@@ -632,11 +632,10 @@ export function daylight(
       focus.copy(eye.position).addScaledVector(axis, span * 0.225)
       sun.position.copy(dir)
       sun.updateMatrixWorld()
-      rebake =
-        shadow.autoUpdate ||
-        shadow.needsUpdate ||
-        focus.distanceToSquared(anchor) > span * span * 0.021 ||
-        orbitChanged()
+      const cause = shadow.autoUpdate || shadow.needsUpdate ? 'invalidated'
+        : focus.distanceToSquared(anchor) > span * span * 0.021 ? 'focus'
+        : orbitChanged() ? 'orbit' : null
+      rebake = cause !== null
       // When overcast reduces direct contrast, update only the dynamic
       // depth map less often. Keep the static texel grid and camera invalidations.
       const overcast = sky.rain?.value > 0.9 && focus.distanceToSquared(previous) < 0.01
@@ -703,6 +702,11 @@ export function daylight(
           monitor.event('sombras', rebake ? 'estáticas e dinâmicas' : 'dinâmicas')
           frames++
         }
+        if (monitor.detailed && monitor.active) monitor.event('sombras: plano', {
+          cause: cause ?? (refresh ? 'dynamic' : 'retained'), size, hz,
+          staticBatches: still.length, dynamicBatches: moving.length,
+          depthLayers: baked ? 2 : 1, captures: frames,
+        })
         monitor.mark('sombras')
         uniforms.eye.value.copy(eye.position)
         uniforms.viewToWorld.value
