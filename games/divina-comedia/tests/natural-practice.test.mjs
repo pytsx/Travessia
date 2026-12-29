@@ -42,7 +42,7 @@ test('Geada and Laço credit only distinct defeated targets; empty nova or block
  assert.equal(g.book.progress('pull').earned,0);defeat(g,c);defeat(g,d);assert.equal(g.book.progress('pull').earned,2)
  const blocked=arena().g;target(blocked);blocked.obstacles=[{x:0,z:-2,r:.8}]
  cast(blocked,'pull');assert.equal(blocked.book.progress('pull').earned,0)
- assert.equal(blocked.p.mana,100)
+ assert.equal(blocked.p.mana,100-blocked.book.current('pull').cost);assert.equal(blocked.links.length,0)
 })
 test('Véu requires a real intercept, Alento needs useful healing; other effects learn only actual use',()=>{
  const {g}=arena();const m=target(g)
@@ -52,7 +52,7 @@ test('Véu requires a real intercept, Alento needs useful healing; other effects
  g.shoot(m,g.p,'enemy',10);g.projectiles(.6)
  assert.equal(g.book.progress('ward').earned,0);defeat(g,m);assert.equal(g.book.progress('ward').earned,1)
  g.time+=12;g.p.mana=100;cast(g,'heal');assert.equal(g.book.progress('heal').earned,0)
- const h=target(g);g.p.hp=40;cast(g,'heal');assert.equal(g.book.progress('heal').earned,0);defeat(g,h);assert.equal(g.book.progress('heal').earned,1)
+ const h=target(g);g.p.hp=40;g.time+=12;g.p.mana=100;cast(g,'heal');assert.equal(g.book.progress('heal').earned,0);defeat(g,h);assert.equal(g.book.progress('heal').earned,1)
  for(const id of ['bolt','gust','drain']){const victim=target(g);g.time+=12;g.p.mana=100;cast(g,id);defeat(g,victim);assert.equal(g.book.progress(id).earned,1,id)}
 })
 test('An earned Geada release uses the new charged area only once, respects walls and spends no extra practice or mana',()=>{

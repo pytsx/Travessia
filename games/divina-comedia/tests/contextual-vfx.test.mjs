@@ -52,7 +52,7 @@ function run(kind,rank,heavy,enabled,{earned=false,miss=false}={}){
     snapshot();const visual=fx?{...fx.stats}:null
     // Same fixed authoritative input/clock with and without VFX.
     for(let i=0;i<46;i++){g.tick(fixedStep,{});snapshot()}
-    if(fx){assert.equal(fx.stats.links,0);assert.ok(fx.stats.segments<=fx.stats.segmentCapacity);assert.equal(fx.stats.droppedEffects,0);if(accepted)assert.ok(visual.accepted>0);if(miss)assert.equal(visual.accepted,0)}
+    if(fx){assert.equal(fx.stats.links,0);assert.ok(fx.stats.segments<=fx.stats.segmentCapacity);assert.equal(fx.stats.droppedEffects,0);if(accepted&&(!miss||!['pull','drain'].includes(kind)))assert.ok(visual.accepted>0);if(miss&&['pull','drain'].includes(kind))assert.equal(visual.links,0)}
     return {initial,accepted,linkCount,frames,events:events.map(([t,p])=>[t,p]),visual}
   }finally{fx?.dispose();g?.disposeMotion();Math.random=originalRandom;if(storage)Object.defineProperty(globalThis,'localStorage',storage);else delete globalThis.localStorage}
 }
@@ -63,9 +63,10 @@ test('actual Game accepted four gifts: all ranks tap/hold, real events and ident
     if(['pull','drain'].includes(kind))assert.ok(a.linkCount>0)
   }
 })
-test('misses reject without visual events; earned rank-release executes once, no paid cast or resource duplication',()=>{
+test('paid misses release locally without fabricated links; earned rank-release executes once, no resource duplication',()=>{
   for(const kind of contextualKinds){
-    const miss=run(kind,1,false,true,{miss:true});assert.equal(miss.accepted,false,kind)
+    const miss=run(kind,1,false,true,{miss:true});assert.equal(miss.accepted,true,kind);assert.equal(miss.linkCount,0);assert.equal(miss.frames[0].casts,1);assert(miss.frames[0].p[1]<miss.initial.mana);assert.equal(miss.frames[0].p[0],miss.initial.hp);assert.equal(miss.events.filter(([t])=>t==='cast').length,1)
+    if(['pull','drain'].includes(kind))assert.deepEqual(miss.events.filter(([t])=>t==='sparks'),[['sparks',[kind,18,true]]])
     const a=run(kind,3,true,false,{earned:true}),b=run(kind,3,true,true,{earned:true});assert.ok(a.accepted,kind);assert.equal(a.frames[0].casts,a.initial.casts);assert.equal(a.frames[0].p[1],a.initial.mana);assert.deepEqual({...a,visual:null},{...b,visual:null})
   }
 })

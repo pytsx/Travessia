@@ -811,7 +811,7 @@ function grimoire(back = resume) {
     list.append(row)
   }
   paragraph(
-    'Segure o direito por 0,85 s para ampliar o poder. Custo e recarga aumentam em 60%. Laço + Raio encadeia descargas. Geada + Vendaval estilhaça. Geada + Brasa causa ruptura. Laço + espada fortalece o próximo corte. Aparar no instante do impacto restaura mana.',
+    'Use qualquer dom desbloqueado mesmo sem um alvo; mana e recarga são consumidas normalmente. Segure o direito por 0,85 s para ampliar o poder. Custo e recarga aumentam em 60%. Laço + Raio encadeia descargas. Geada + Vendaval estilhaça. Geada + Brasa causa ruptura. Laço + espada fortalece o próximo corte. Aparar no instante do impacto restaura mana.',
     'muted',
   )
   button('Voltar', back, true)

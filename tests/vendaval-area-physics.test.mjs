@@ -23,7 +23,20 @@ async function scenario(kind){
   const visit=g.prepareForestVisit(),reaction=visit.reaction;await g.prepareMotion();g.mode='play';g.equip('gust')
   const step=input=>g.tick(dt,input??{})
   assert.equal(g.book.rank('gust'),1);assert.equal(g.p.equipped,'gust');assert.equal(g.alive.length,0)
-  if(kind==='no-target'){for(let i=0;i<40;i++)step();const mana=g.p.mana;step({primary:true});assert.equal(g.data.spells,0);assert.equal(g.p.mana,mana);assert.equal(reaction.stats.lastArea,null);return}
+  if(kind==='no-target'){
+   for(let i=0;i<40;i++)step()
+   const mana=g.p.mana,progress=structuredClone(g.book.progress('gust'))
+   assert.equal(g.alive.length,0)
+   step({primary:true})
+   const r=reaction.stats.lastArea
+   assert.equal(g.data.spells,1);assert(g.p.mana<mana);assert.deepEqual(g.book.progress('gust'),progress)
+   assert(r?.status==='committed'&&r.appliedJ>0,'real visible vegetation without a combat target')
+   assert.equal(r.energyJ,240);assert.equal(r.eventId,'area:1');assert.equal(g.links.length,0)
+   assert.equal(g.data.kills,0)
+   const prior=structuredClone(r);step({primary:true});assert.equal(g.data.spells,1);assert.deepEqual(reaction.stats.lastArea,prior)
+   console.log('ENVIRONMENT-ONLY',JSON.stringify({position:r.positionM,appliedJ:r.appliedJ,count:r.selected.length,occluded:r.occluded}))
+   return
+  }
   let target=null
   for(let i=0;i<1000;i++){
    const near=g.nearest(g.alive);if(near){const a=Math.atan2(near.x-g.p.x,-(near.z-g.p.z)),d=wrap(a-g.p.yaw);step({look:Math.max(-1,Math.min(1,d/(dt*2.15))),z:Math.abs(d)<.2?1:0})}else step({z:1})

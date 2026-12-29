@@ -111,8 +111,14 @@ test('actual Game normal and held casts ranks I–III preserve all authority whi
   }
 })
 
-test('no target, mana, recarga, unrelated sparks, chain identity, rebase and reset never fake acceptance',()=>{
-  for(const [kind,condition] of [['bolt','empty-target'],['ice','empty-mana'],['ward','cooldown']]){
+test('empty paid release has no invented target; mana, cooldown, unrelated sparks, chain identity and reset retain authority',()=>{
+  const emptyA=setup('bolt',1,'empty-target'),emptyB=setup('bolt',1,'empty-target',true)
+  try{
+    emptyA.g.action('primary');emptyB.g.action('primary');emptyB.sample();assert.deepEqual(state(emptyA),state(emptyB))
+    assert.equal(emptyB.events.length,1);assert.equal(emptyB.g.links.length,0)
+    assert.equal(emptyB.view.inspect().counts.links,0);assert.equal(emptyB.g.book.progress('bolt').earned,0)
+  }finally{emptyA.dispose();emptyB.dispose()}
+  for(const [kind,condition] of [['ice','empty-mana'],['ward','cooldown']]){
     const a=setup(kind,1,condition),b=setup(kind,1,condition,true)
     try{
       a.g.action('primary');b.g.action('primary');b.sample();assert.deepEqual(state(a),state(b))

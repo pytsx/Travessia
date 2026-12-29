@@ -14,8 +14,9 @@ test('Um único dom, recompensa por prova, evolução durável e nenhuma duplica
   strike(g, 'fire')
   strike(g, 'ice')
   strike(g, 'pull')
-  assert.equal(g.p.mana, 100)
-  assert.equal(g.data.spells, 0)
+  assert.equal(g.p.mana, 100-g.book.current('pull').cost)
+  assert.equal(g.data.spells, 1) // unlocked Laço may release without a target
+  assert.equal(g.links.length,0);assert.equal(g.book.progress('pull').earned,0)
   perform(g)
   assert.equal(g.book.profile.points, 1)
   assert.equal(g.improve('pull'),false,'no manual spending')
@@ -80,7 +81,8 @@ test('Geada seguida de Brasa provoca ruptura, e paredes impedem o Laço', () => 
     m = g.mobs[0]
   g.obstacles.push({ x: 0, z: -3, r: 0.5 })
   strike(g, 'pull')
-  assert.equal(g.p.mana, 100)
+  assert.equal(g.p.mana, 100-g.book.current('pull').cost)
+  assert.equal(g.data.spells,1);assert.equal(m.hp,200);assert.equal(g.links.length,0)
   g.obstacles = []
   strike(g, 'ice')
   assert.ok(m.frozenUntil > 0)
@@ -88,6 +90,7 @@ test('Geada seguida de Brasa provoca ruptura, e paredes impedem o Laço', () => 
   g.projectiles(0.4)
   assert.equal(m.frozenUntil, 0)
   assert.ok(m.hp < 200 - 34 - 36)
+  g.time+=g.book.remaining('pull',g.time)+.01
   strike(g, 'pull')
   assert.ok(m.pulling > 0)
   assert.ok(m.boundUntil > 0)

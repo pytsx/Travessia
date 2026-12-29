@@ -77,16 +77,19 @@ test('o Game real emite uma vez após cada lançamento normal/carregado, sem alt
     }finally{a.g.disposeMotion();b.g.disposeMotion()}
   }
 })
-test('sem evento para dom bloqueado, alvo ausente, mana insuficiente ou carga interrompida; pressão contínua não repete',()=>{
+test('sem evento para dom bloqueado, mana insuficiente ou carga interrompida; pressão contínua não repete',()=>{
   const {g}=arena({id:'fire',target:false})
   try{
     for(let i=0;i<30;i++)g.tick(dt,{secondary:true})
     g.tick(dt,{secondary:false});assert.equal(g.playerImpacts.length,0)
     g.p.mana=0;g.action('primary');assert.equal(g.playerImpacts.length,0)
-    g.p.mana=100;g.equip('pull');g.action('primary');assert.equal(g.playerImpacts.length,0)
-    g.equip('fire');release(g,true)
-    for(let i=0;i<90;i++)g.tick(dt,{secondary:true})
-    assert.equal(g.data.spells,1);assert.equal(g.playerImpacts.filter(e=>e.type==='cast').length,1)
+    g.p.mana=100;g.equip('pull');g.action('primary');assert.equal(g.playerImpacts.filter(e=>e.type==='cast').length,1)
+    assert.equal(g.links.length,0)
+    g.equip('fire')
+    for(let i=0;i<49;i++)g.tick(dt,{secondary:true})
+    assert.equal(g.data.spells,1)
+    for(let i=0;i<92;i++)g.tick(dt,{secondary:true})
+    assert.equal(g.data.spells,2);assert.equal(g.playerImpacts.filter(e=>e.type==='cast').length,2)
     g.load(0);assert.deepEqual(g.playerImpacts,[])
   }finally{g.disposeMotion()}
   const campaign=new Game({...fresh('Bloqueado'),origin:'ice'});campaign.mode='play'
