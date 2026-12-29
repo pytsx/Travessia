@@ -1,5 +1,7 @@
 # Apoio e proteção no controlador compartilhado
 
+> Este documento descreve a primeira versão da #396 em `94b0161`. Para a opção padrão da campanha, a comparação corrigida e os comandos atuais, consulte [Recuperação em combate](RECUPERACAO.md).
+
 Base de comparação `cf1ae0fea8acf4290f3ecd857299d26d40f09e90`. As PRs continuam independentes. O ensaio usa o mesmo passo de 1/60 s. A e B preservam o mesmo rig, a mesma aquisição, o terreno e o disparo pago.
 
 | Estudo | Manter | Limite observado |

@@ -8,6 +8,9 @@ import {npcDocument,compileNpc,driveNpc} from '../../studio/body-npc.js'
 import {previewHost} from '../../studio/body-preview.js'
 await prepareCharacters()
 const library=await actors(),dt=1/60
+const stimulus=__REAR_SIDE__?{force:79,angle:-118}:{force:48,angle:-45}
+const hit=__REAR_SIDE__?{x:79*Math.sin(-118*Math.PI/180),y:0,z:79*Math.cos(-118*Math.PI/180)}:
+  {x:-48*Math.SQRT1_2,y:0,z:48*Math.SQRT1_2}
 const stats=times=>[.5,.95,.99].map(p=>times.slice().sort((a,b)=>a-b)[Math.ceil(p*times.length)-1])
 function character(group){
   const s=library.man,rig=humanRig(group,s)
@@ -23,7 +26,7 @@ function free(root){
 function acquire(){
   const group=new Group(),{mesh,rig}=character(group)
   const doc=npcDocument(bindProfile(library,'man'),{action:'free',terrain:'flat'})
-  doc.commands=[{tick:40,move:0,turn:0,force:48,angle:-45}]
+  doc.commands=[{tick:40,move:0,turn:0,...stimulus}]
   const spec=compileNpc(doc),sim=previewHost(spec)
   const motion=groundActionMotion(rig,library.clips,{contextual:bodyClips,floor:sim.floor})
   const pose=createBodyActions(rig,library.clips,motion)
@@ -54,7 +57,10 @@ async function run(count,mode,draw){
   scene.add(new HemisphereLight(0xffffff,0xd4e0e4,2))
   const world=rigidWorld({step:1,resolution:64,height:()=>0},{contactHz:120})
   const leases=[],times=[],submit=[],states={},groups=[]
-  const warm=24,duration=240
+  // The game applies the impulse on acquisition. Warming up the
+  // articulated pose here changes the loaded foot before the strike.
+  const warm=__REAR_SIDE__?0:24,duration=__REAR_SIDE__?360:240
+  let recruited=0,hipRecovery=0
   let liveHeap,resources
   let release=false
   try{
@@ -71,7 +77,7 @@ async function run(count,mode,draw){
       group.updateMatrixWorld(true);scene.add(group)
       if(mode!=='plain'&&mode!=='integrated')throw Error('Use the actual controllers')
       const lease=world.attachBody({...seed.args,rig,id:i+1,adaptiveReach:mode==='integrated'})
-      leases.push({lease,rig,rest:0})
+      leases.push({lease,rig,rest:0,acted:false})
       groups.push(group)
     }
     if(world.articulatedCount!==count*15||world.articulatedJoints!==count*14||count===8&&world.canAttachBody(15))
@@ -81,7 +87,7 @@ async function run(count,mode,draw){
     for(let tick=-warm;tick<duration;tick++){
       const start=performance.now()
       for(const b of leases){
-        if(tick===0)b.lease.impact(seed.args.recipe.segments[0].id,{x:-48*Math.SQRT1_2,y:0,z:48*Math.SQRT1_2})
+        if(tick===0)b.lease.impact(seed.args.recipe.segments[0].id,hit)
         b.rest=b.lease.frame?.state==='resting'?b.rest+1:0
         if(b.rest===24)b.lease.recover(true)
       }
@@ -93,7 +99,12 @@ async function run(count,mode,draw){
       const total=performance.now()-start
       if(tick>=0){
         times.push(physics);submit.push(total)
-        for(const b of leases)states[b.lease.frame.state]=(states[b.lease.frame.state]??0)+1
+        for(const b of leases){
+          const f=b.lease.frame
+          states[f.state]=(states[f.state]??0)+1
+          if(f.armActive){recruited++;b.acted=true}
+          if(b.acted&&f.state==='rising')hipRecovery++
+        }
       }
       if(draw&&tick%8===0)await new Promise(ok=>setTimeout(ok,0))
     }
@@ -105,7 +116,7 @@ async function run(count,mode,draw){
     groups.forEach(free)
   }
   if(!release)throw Error('Lease leak')
-  return {mode,count,draw,warm,duration,states,release,resources,initialHeap,liveHeap,finalHeap:performance.memory?.usedJSHeapSize,ms:stats(times),msPerActor:stats(times.map(x=>x/count)),
+  return {mode,count,draw,warm,duration,states,stimulus,actorsRecruited:leases.filter(b=>b.acted).length,recruited,hipRecovery,release,resources,initialHeap,liveHeap,finalHeap:performance.memory?.usedJSHeapSize,ms:stats(times),msPerActor:stats(times.map(x=>x/count)),
     submit:stats(submit),times,submission:submit}
 }
 window.run=run
