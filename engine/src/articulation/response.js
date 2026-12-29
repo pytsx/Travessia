@@ -442,7 +442,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
         damp=d*(1-.6*recruit)
       }
       if(land>=0){
-        stiff*=1-shock
+        stiff*=1-shock*(1-(p.bearing??0))
         damp*=1-.65*shock
       }
       if(state==='resting')stiff=0

@@ -41,7 +41,7 @@ function shoot(enabled,{angle=-45,force=48,walking=false,slope=false,site='pelvi
       assert.ok(r.axes.some(m=>m.share>0))
       for(const m of r.axes)if(m.share>0)assert.equal(m.role,'shoulder')
     }
-    return {count:rows.filter(r=>r.active).length,ticks:rows.length,
+    return {legMm:Math.max(...rows.map(r=>r.legMm)),count:rows.filter(r=>r.active).length,ticks:rows.length,
       anchor:Math.max(...rows.map(r=>r.gap)),depth:Math.max(...rows.map(r=>r.pen)),
       assist:impulses.reduce((a,r)=>a+Math.hypot(...r.direct),0)}
   }finally{
@@ -97,4 +97,13 @@ test('excessive blow, missing ground, vertical wall and low grip cannot synthesi
       assert.equal(w.articulatedJoints,0)
     }finally{w.dispose();mesh.geometry.dispose();mesh.material.dispose();rig.skeleton.dispose()}
   }
+})
+
+test('a rear oblique reach on one leg releases the adducted thigh during physical recovery',()=>{
+  const b=shoot(true,{angle:-118,force:79})
+  assert.ok(b.count>0)
+  // Previous adaptive run reached 4.20 mm during final extension.
+  // The original control envelope for all twelve directions was 2.863 mm.
+  assert.ok(b.legMm>0&&b.legMm<2.863)
+  assert.ok(b.ticks<667&&b.assist<1294)
 })

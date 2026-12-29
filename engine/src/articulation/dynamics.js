@@ -391,6 +391,11 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       if(high!==boosted){parts[0].body.setAdditionalSolverIterations(high?(response?24:20):6);boosted=high}
       if(state==='resting'&&parts.every(p=>p.body.isSleeping()))return
       if(state==='rising')assist()
+      // After reaching on one foot the hips must recouple a free leg.
+      // The rise command applies angular impulses immediately. The hip
+      // dampers need the relative rates of the last *solved* stance,
+      // before the pelvis feels its share and before the knees react.
+      const pelvisRate=state==='rising'&&protection?.singleSupportReach?parts[0].body.angvel():null
       if(response)response.update(frame,state,height)
       protection?.prepare(frame,response.stage)
       probe?.prepare(frame,state,response?.status())
@@ -442,7 +447,8 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
           continue
         }
         const axis=tmpAxis.copy(p.axis).applyQuaternion(parent)
-        const speed=tmpOmega.copy(p.body.angvel()).sub(p.parent.body.angvel()).dot(axis)
+        const prior=pelvisRate&&p.role==='hip'&&p.parent===parts[0]?pelvisRate:p.parent.body.angvel()
+        const speed=tmpOmega.copy(p.body.angvel()).sub(prior).dot(axis)
         const angle=twist(relative(parent,qLocal.copy(p.body.rotation())),p.axis)
         let target=motorGoal(p)
         if(step) {

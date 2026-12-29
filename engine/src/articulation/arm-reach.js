@@ -57,7 +57,7 @@ export function armReach(r,parts,basis,dt,g,surfaces,scale){
   const horizon=latency+rise,rate=-Math.expm1(-dt/latency)
   const supported=()=>feet.length>=2&&feet.every(p=>p.normal>0)
   const hit=V(),approach=V()
-  let pivotFoot,held=0,lever=0
+  let pivotFoot,held=0,lever=0,baseAtReach=null,swept=false
   function impact(impulse,point){
     // Re-sample before *each* authorized edge. A second strike in
     // flight must not inherit the speed of the original walking pose.
@@ -78,6 +78,9 @@ export function armReach(r,parts,basis,dt,g,surfaces,scale){
     plan=null
     pivotFoot=null
     held=0
+    baseAtReach=null
+    swept=false
+    if(head)head.bearing=0
     for(const palm of arms)palm.parent.parent.share=0
   }
   let plan=null,confirm=false
@@ -122,6 +125,12 @@ export function armReach(r,parts,basis,dt,g,surfaces,scale){
     return Math.abs(sweep.dot(right))>Math.abs(sweep.dot(forward))?'catch':'native'
   }
   function prepare(frame,stage){
+    // The neck need not go entirely passive while the skull is
+    // still bearing weight that a supported thorax can take instead.
+    if(swept&&head){
+      const load=stage==='settle'&&head.parent.normal?Math.min(1,head.normal/(head.body.mass()*g)):0
+      head.bearing=(head.bearing??0)+(load-(head.bearing??0))*rate
+    }
     if(stage!=='protect'){
       if(plan!==null)for(const palm of arms)palm.parent.parent.share=0
       plan=null
@@ -135,7 +144,10 @@ export function armReach(r,parts,basis,dt,g,surfaces,scale){
       if(!supported())plan='native'
     }
     if(plan==='native'||confirm)return
-    if(pivotFoot&&held<latency){
+    // A plan can outlive reflex latency while the ground is still
+    // out of reach. A second loaded foot changes the pivot before
+    // recruitment. Do not launch a sweep computed on the old base.
+    if(pivotFoot&&(held<latency||plan==='sweep'&&baseAtReach===null)){
       if(!pivotFoot.normal||feet.some(f=>f!==pivotFoot&&f.normal)){
         plan='native'
         return
@@ -157,9 +169,17 @@ export function armReach(r,parts,basis,dt,g,surfaces,scale){
       // muscle rise time and reserve the sensor latency for contact.
       const gain=plan==='brace'?Math.min(1,target*horizon/rise):target
       arm.share=(arm.share??0)*(1-rate)+rate*gain
+      if(arm.share>0&&baseAtReach===null){
+        baseAtReach=feet.filter(f=>f.normal>0).length
+        swept=plan==='sweep'
+      }
     }
   }
-  return {impact,prepare,get plan(){return plan},get active(){return !!plan&&plan!=='native'&&arms.some(p=>p.parent.parent.share>0)}}
+  return {impact,prepare,
+    get singleSupportReach(){return baseAtReach===1},
+    get plan(){return plan},
+    get active(){return !!plan&&plan!=='native'&&arms.some(p=>p.parent.parent.share>0)}
+  }
 }
 
 export function shoulderIntent(p,m,aim){

@@ -4,6 +4,8 @@ import {clamp} from '../../engine/src/physics.js'
 import {loadedPatch} from './centroidal.js'
 import {momentum} from '../../engine/src/articulation/centroidal.js'
 
+import {createArticulatedContacts} from '../../engine/src/articulated-contacts.js'
+
 const V=()=>new Vector3(),Q=()=>new Quaternion()
 const vec=p=>V().copy(p)
 const rotation=p=>Q().copy(p.body.rotation())
@@ -60,6 +62,8 @@ function soleProbe(rig,parts){
 export function observer(record){
   return (r,parts,basis,dt,g,surfaces,rig)=>{
     const probe=record?soleProbe(rig,parts):()=>null,weight=g*parts.reduce((s,p)=>s+p.body.mass(),0)
+    const mesh=record&&skinMesh(rig)
+    const contact=mesh&&createArticulatedContacts({rig,mesh})
     const members=new Map(parts.map(p=>[p.body,p]))
     const impulses=[],axes=[],issued=new Set()
     let stage,patches=[],prior=new Map(),support=0,tick=0
@@ -101,7 +105,10 @@ export function observer(record){
         prior=skin
         if(record){
           const {angular,linear,kinetic,potential}=momentum(parts,frame.center,frame.velocity,g)
-          record({tick,stage,supportAudit:frame.supportAudit,plan:frame.armPlan,active:frame.armActive,state:frame.state,axes:axes.splice(0),impulses:impulses.splice(0),patches,
+          // Read the calibrated, displayed rig after Rapier. Do not solve again.
+          const legs=contact?.measure().contacts.filter(({a,b})=>[a,b].every(id=>/^(thigh|calf)_/.test(id)))
+          const legMm=legs?Math.max(0,...legs.map(c=>c.depth*1000)):null
+          record({tick,legMm,stage,supportAudit:frame.supportAudit,plan:frame.armPlan,active:frame.armActive,state:frame.state,axes:axes.splice(0),impulses:impulses.splice(0),patches,
             skin:Object.fromEntries(skin),support,stance:1,kinetic,potential,angular,linear,velocity:frame.velocity,
             head:parts.filter(p=>p.role==='head').map(p=>[vec(p.body.worldCom()),vec(p.body.linvel())]),
             center:frame.center,tilt:frame.tilt,margin:frame.margin,gap:frame.gap,pen:frame.penetration,
