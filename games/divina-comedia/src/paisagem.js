@@ -1,5 +1,6 @@
+import {observeBridgePreparation} from './bridge-preparation-probe.js'
 import { wetFinish, sectors, terrainHorizon, terrainSurfaceSteps, terrainBlendMaterial, ownSceneLease } from '@travessia/engine/graphics'
-import {proceduralTerrainMaterial} from '@travessia/engine/procedural-terrain'
+import {proceduralTerrainMaterial,proceduralTerrainMaterialSteps} from '@travessia/engine/procedural-terrain'
 import { waterSurface } from '@travessia/engine/graphics'
 import {riverContinuation,riverContinuationLand,riverContinuationWater} from '@travessia/engine/river-continuation'
 import * as T from '@travessia/engine/three'
@@ -28,7 +29,7 @@ export function regionalTerrainMoistureBinding(game,{extent,continuation}={}){
     originX,originZ,uvMeters:soilUvMeters,baseline:.12},
     source:()=>region.coordinator?.moisture}
 }
-export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null) {
+export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null,preparation=null,pbrWorkerFactory=null) {
   const { field: f, i } = game,
     n = resolution
   const maskAt=(x,z,normalY,sample,bank=f.bank(x,z))=>{
@@ -39,36 +40,50 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null) {
       sample[1]=clamp((bank + 0.3) * 0.85, 0, 1)
       sample[2]=0.86 + 0.25 * trail + 0.1 * Math.cos(z * 0.41 + x * 0.38)
     }
-  const geo=yield* terrainSurfaceSteps({field:f,extent,resolution:n,uvScale:soilUvMeters,obstacles:game.obstacles,maskAt:(x,z,normalY,sample)=>maskAt(x,z,normalY,sample)})
+  preparation?.mark('terrain-inputs')
+  const geo=yield* observeBridgePreparation(terrainSurfaceSteps({field:f,extent,resolution:n,uvScale:soilUvMeters,obstacles:game.obstacles,maskAt:(x,z,normalY,sample)=>maskAt(x,z,normalY,sample)}),preparation,'terrain-grid')
+  let mounted=false,owned=false,procedural=null,material=null
+  try{
   const tile = a.tex.tiles[[6, 4, 4, 1, 4, 6, 3, 3][i]]
   const params=new URLSearchParams(globalThis.location?.search)
   const {generated,detail}=terrainPresentation(i,{procedural:params.get('proceduralTerrain'),
     photoDiagnostic:typeof __TEST__!=='undefined'&&__TEST__?params.get('terrainFinish'):null})
   const continuation=continuationFor(game)
   const binding=generated?regionalTerrainMoistureBinding(game,{extent,continuation}):null
-  const procedural=generated?proceduralTerrainMaterial({...regionalTerrainProfile(i,game.seed>>>0),quality,
-    ...(binding?{regionalWetness:binding.projection}: {}),
-    ...(f.terrainDeposit?{depositMaterial:f.terrainDeposit.material}:{})}):null
+  preparation?.mark('terrain-inputs')
+  if(generated){
+    const options={...regionalTerrainProfile(i,game.seed>>>0),quality,
+      ...(preparation?{preparationMark:preparation.mark}:{}),
+      ...(binding?{regionalWetness:binding.projection}:{}),
+      ...(f.terrainDeposit?{depositMaterial:f.terrainDeposit.material}:{})}
+    // Only progressive next-link pixel production is off-thread.
+    // Initial loading, Studio and other callers retain the synchronous API.
+    procedural=pbrWorkerFactory?(yield* proceduralTerrainMaterialSteps({...options,workerFactory:pbrWorkerFactory,...(preparation?{onTextureUpload:preparation.upload}:{})})):proceduralTerrainMaterial(options)
+  }
   if(procedural){
-    try{ownSceneLease(scene,[procedural.material,...procedural.maps],procedural.release)}
+    try{ownSceneLease(scene,[procedural.material,...procedural.maps],procedural.release);owned=true}
     catch(error){procedural.release();throw error}
   }
-  const material=procedural?.material??terrainBlendMaterial({detail,tile,rock:a.tex.tiles[i === 3 ? 1 : 5],trail:a.tex.tiles[i >= 6 ? 3 : 4],
+  material=procedural?.material??terrainBlendMaterial({detail,tile,rock:a.tex.tiles[i === 3 ? 1 : 5],trail:a.tex.tiles[i >= 6 ? 3 : 4],
     bumpScale:i === 3 ? 0.055 : 0.19,
     color:[0xe6c2a8, 0xfba887, 0xe5a49a, 0x9ccaea, 0xffe0bf, 0xfffacc, 0x8f9ad8, 0xfff4e7][i],
     shininess:i === 3 ? 75 : 10,specular:i === 3 ? 0x44729b : 0x191914})
-  if(bedLight){waterBedDepthAttribute(geo,{surface:f.surface,bank:f.bank});bedLight.attach(material)}
+  preparation?.mark('terrain-material')
+  if(bedLight){waterBedDepthAttribute(geo,{surface:f.surface,bank:f.bank});bedLight.attach(material);preparation?.mark('terrain-bed-depth')}
   const surface = a.mesh(scene, geo, material, 0, 0, 0)
-  surface.castShadow = false
+  mounted=true;surface.castShadow = false
+  preparation?.mark('terrain-material')
   yield
   const horizon = terrainHorizon(surface, n)
   const cull = sectors(surface, n, n, 4, 4, false, .06, lights)
   surface.userData.mirrorSectors = cull.reflected
+  preparation?.mark('terrain-sectors')
   const extraCulls=[]
   if(continuation){
     const strips=riverContinuationLand(geo,continuation,(x,z,normalY,sample)=>maskAt(x,z,normalY,sample,Math.abs(z-continuation.river(x))-f.radius(x)))
+    preparation?.mark('terrain-continuation')
     for(const strip of strips){
-      if(bedLight)waterBedDepthAttribute(strip,{surface:f.surface,bank:(x,z)=>Math.abs(z-continuation.river(x))-f.radius(x)})
+      if(bedLight){waterBedDepthAttribute(strip,{surface:f.surface,bank:(x,z)=>Math.abs(z-continuation.river(x))-f.radius(x)});preparation?.mark('terrain-bed-depth')}
       // Same existing daylight/fog and terrain layer material; distant strip
       // needs no extra point-light shader or shadow caster.
       const mesh=a.mesh(scene,strip,Array.isArray(surface.material)?surface.material[1]:surface.material,0,0,0)
@@ -76,6 +91,7 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null) {
       const select = sectors(mesh,continuation.recipe.columns,n,6,12)
       mesh.userData.mirrorSectors = select.reflected
       extraCulls.push(select)
+      preparation?.mark('terrain-sectors')
       yield
     }
   }
@@ -88,6 +104,11 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null) {
     const hidden = horizon(camera)
     cull(camera, null, hidden)
     for (const update of extraCulls) update(camera, null, hidden)
+  }
+  }finally{
+    // Before the terrain mesh is attached the private geometry has no scene
+    // owner. Cancellation while painting must not leak it or the leases.
+    if(!mounted){geo.dispose();if(procedural&&!owned)procedural.release();else if(!procedural)material?.dispose()}
   }
 }
 function current(scene, a, game, sky) {
@@ -188,11 +209,12 @@ function crossing(env, a, game) {
   }
 }
 export function landscape(scene,env,a,game,sky,lights,quality=1){return finishSteps(landscapeSteps(scene,env,a,game,sky,lights,quality))}
-export function* landscapeSteps(scene, env, a, game, sky, lights,quality=1) {
+export function* landscapeSteps(scene, env, a, game, sky, lights,quality=1,preparation=null,pbrWorkerFactory=null) {
   const bedLight=waterBedLight(campaignWaterBedOptics(game.i),sky)
-  const cull = yield* soilSteps(scene, a, game, lights,quality,bedLight)
-  crossing(env, a, game);yield
-  const water = current(scene, a, game, sky);yield
+  preparation?.mark('terrain-inputs')
+  const cull = yield* soilSteps(scene, a, game, lights,quality,bedLight,preparation,pbrWorkerFactory)
+  crossing(env, a, game);preparation?.mark('crossing');yield
+  const water = current(scene, a, game, sky);preparation?.mark('water');yield
   return (t, camera) => {
     bedLight?.update(game.time)
     water(game.time, camera)

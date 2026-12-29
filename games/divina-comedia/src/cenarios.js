@@ -51,7 +51,7 @@ export function makeLevel(scene, a, game, quality) {
 }
 // The synchronous loading path and the progressive detached-scene builder
 // share exactly the same geometry, RNG order and authored materials.
-export function* makeLevelSteps(scene, a, game, quality) {
+export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWorkerFactory=null) {
   const high = quality === 2
   const i = game.i,
     rng = random(game.seed ^ 78145),
@@ -67,6 +67,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
     fire = bright ? '!#fff6c6' : '!#ffad43',
     flame = i === 3 ? '#5adcff' : bright ? '#ffe79a' : '#ff6f1c'
   const sky = skyDome(scene, a.tex.sky, game, top, fog)
+  preparation?.mark('sky')
   yield
   // The public campaign uses the authored solar profile. Native test A/B
   // may request the prior illumination; production has no query override.
@@ -81,8 +82,9 @@ export function* makeLevelSteps(scene, a, game, quality) {
     wings = [],
     rings = []
   const volumes = pointLightVolumes(scene)
+  preparation?.mark('lighting')
   yield
-  const water = yield* landscapeSteps(scene, env, a, game, sky.uniforms, volumes,quality)
+  const water = yield* landscapeSteps(scene, env, a, game, sky.uniforms, volumes,quality,preparation,pbrWorkerFactory)
   yield
   const mesh = a.mesh.bind(a),
     beam = a.beam.bind(a)
@@ -136,13 +138,14 @@ export function* makeLevelSteps(scene, a, game, quality) {
     }
   }
   const vegetation = flora(scene, a.tex.plants, game, high, volumes)
+  preparation?.mark('flora')
   yield
   const torchFinish=selvaTorchMaterial(scene,i,quality,game.scenery.some(o=>o.kind==='torch'))
-  if(torchFinish){sunRig.bindMaterial(torchFinish);yield}
+  if(torchFinish){sunRig.bindMaterial(torchFinish);preparation?.mark('torch');yield}else preparation?.mark('torch')
   const torchBrass=torchFinish??brass
   let sceneryBudget=0
   for (const o of game.scenery) {
-    if(++sceneryBudget%12===0)yield
+    if(++sceneryBudget%12===0){preparation?.mark('scenery');yield}
     const { x, y, z, r, h, kind } = o
     if (['rock', 'tree', 'cypress'].includes(kind)) continue
     const p = group(env, x, y, z)
@@ -164,6 +167,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
     }
     registerOpticalObject(scene,p,{id:o,object:o,batched:true})
   }
+  preparation?.mark('scenery')
   yield
   // The normal campaign opts in one existing exposed Selva fixture.
   // A test-only legacy comparison cannot affect production URLs.
@@ -174,6 +178,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
   const flicker = braziers(scene, fires, flame, !!exposedTorch)
   const smoke=torchSmokeRequested()?torchSmokePresenter(scene,fires,quality):null
   skyline(scene, game, fog, flame)
+  preparation?.mark('torch')
   const door = group(env, 0, ground(game.field, 0, exit.z), exit.z)
   if (i === 1 || i === 5 || i === 7) {
     for (const s of [-1, 1]) col(group(door, 2.96 * s, 0, 0), i === 7 ? 3.8 : 5.35, 0.77)
@@ -224,6 +229,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
       mesh(f, 'rod', '@#54b0cb', 0, 0.2, 0, 1.37, 0.04, 1.37)
       mesh(f, 'band', brass, 0, 0.24, 0, 1.5).rotation.x = PI / 2
     }
+  preparation?.mark('chapter-ornaments')
   yield
   const doorGlow = a.glow(scene, flame, 0, ground(game.field, 0, exit.z) + 2.65, exit.z, 10, 0.64)
   for (let j = 0; j < 3; j++) {
@@ -263,7 +269,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
   }
   if (i === 0 || i === 5 || i === 4) {
     for (let k = 0; k < 1900; k++) {
-      if(k%100===0)yield
+      if(k%100===0){preparation?.mark('chapter-ornaments');yield}
       const z = rng() * 108 - 54,
         x = (1.8 + rng() * 53) * (k % 2 ? 1 : -1)
       if (game.field.bank(x, z) < 0.1 || Math.abs(x - game.field.path(z)) < 1.5) continue
@@ -274,6 +280,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
       }
     }
   }
+  preparation?.mark('chapter-ornaments')
   yield
   let moored = null
   if (i === 1) {
@@ -400,6 +407,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
     mesh(orb, 'ball', '!#fff3be', 0, 0, 0, 3.4)
     a.glow(orb, '#ffde91', 0, 0, 3, 38, 1)
   }
+  preparation?.mark('chapter-ornaments')
   yield
   const pickups = game.items.map((it) => {
     const { x, z } = it,
@@ -455,8 +463,11 @@ export function* makeLevelSteps(scene, a, game, quality) {
       (n * PI) / 4
   a.glow(relic, '#66cbff', 0, 0, 0, 3.4, 0.98)
   registerOpticalObject(scene,relic,{id:game.star,object:game.star})
+  preparation?.mark('pickups')
   a.instance(env)
+  preparation?.mark('instance')
   staticScenery(scene, env)
+  preparation?.mark('static-scenery')
   const lights = Array.from({ length: high ? 3 : 2 }, () => {
     const l = new T.PointLight(flame, 13, 8, 1.7)
     scene.add(l)
@@ -471,6 +482,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
   }
   const motes=createVfxMotes(scene,{positions:arr,texture:a.tex.light,color:i===3?0xe1fcff:bright?0xffeaac:0xff9a46,
     size:.079,extent:56,height:16,mode:i===2?'linear':'sine',speed:4.7,amplitude:.31,frequency:8,verticalSpeed:i===3?-1.2:.48})
+  preparation?.mark('motes')
   yield
   const marks = surfaceEffects(scene, (x, z) => game.field.height(x, z))
   const crate = group(scene),
@@ -599,5 +611,6 @@ export function* makeLevelSteps(scene, a, game, quality) {
     get receipt(){return {source: [exposedTorch.x,exposedTorch.combustionY,exposedTorch.z],instanceSlot:flicker.instanceSlot(exposedTorch),gain:exposedTorch.weatherGain,flicker:exposedTorch.intensity,weather:sourceWeather,revision:weatherRevision,smoke:smoke?.exposure??[]}},
   }
   if(typeof __TEST__!=='undefined'&&__TEST__&&oldFire)animate.crateFireComparison={useLegacy(value){showOld=!!value},crate,boxFire,oldFire,organicFire}
+  preparation?.mark('level-final')
   return animate
 }

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {surfaceRecipe,surfacePool,surfaceBytes} from './pbr-surfaces.js'
 import {materialCatalogue} from './material-catalogue.js'
 import {terrainMoistureProjection} from './terrain-moisture-projection.js'
+import {finishSteps} from './preparation.js'
 export {terrainMoistureProjection} from './terrain-moisture-projection.js'
 
 // One deterministic material recipe for three visual layers. The host still
@@ -46,18 +47,44 @@ function layerMaps(lease){
 }
 // Use the existing PBR surface pool and standard Three lighting pipeline.
 // Wetness only changes diffuse/roughness uniforms; all maps stay immutable.
-export function proceduralTerrainMaterial({recipe,quality=1,color=0xffffff,bumpScale=.19,pool,regionalWetness,depositMaterial}={}){
+function* acquireTerrainLayer(cache,recipe,quality,label,mark,cooperative){
+  // External compatible pools may implement only the synchronous contract.
+  if(!cooperative||typeof cache.acquireSteps!=='function'){
+    let lease
+    try{lease=cache.acquire(recipe,quality);mark?.(label);return lease}
+    catch(error){lease?.release();throw error}
+  }
+  const iterator=cache.acquireSteps(recipe,quality);let done=false
+  try{
+    while(!done){
+      let result
+      try{result=iterator.next();done=result.done;mark?.(label)}
+      catch(error){if(result?.done)result.value?.release();throw error}
+      if(done)return result.value
+      yield result.value
+    }
+  }finally{if(!done)iterator.return?.()}
+}
+export function proceduralTerrainMaterial(options){return finishSteps(proceduralTerrainMaterialSteps(options,{cooperative:false}))}
+export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff,bumpScale=.19,pool,regionalWetness,depositMaterial,preparationMark,workerFactory,onTextureUpload}={},{cooperative=true}={}){
   const r=proceduralTerrainRecipe(recipe)
   if(!Number.isFinite(bumpScale)||bumpScale<0||bumpScale>.3)throw RangeError('Invalid terrain relief')
   const authoredDeposit=depositMaterial===undefined?null:materialCatalogue[depositMaterial]?.recipe
   if(depositMaterial!==undefined&&(!authoredDeposit||!['soil','stone'].includes(authoredDeposit.preset)||authoredDeposit.metalness!==0||authoredDeposit.opacity!==1))throw RangeError('Invalid terrain deposit material')
   const count=authoredDeposit?4:3
-  const ownedPool=!pool,cache=pool??surfacePool({budgetBytes:surfaceBytes(quality)*count,packNormalRoughness:true}),leases=[]
-  let material,regional,closed=false
+  const ownedPool=!pool,cache=pool??surfacePool({budgetBytes:surfaceBytes(quality)*count,packNormalRoughness:true,workerFactory}),leases=[]
+  let material,regional,closed=false,delivered=false
   try{
-    for(const key of keys)leases.push(cache.acquire(r.layers[key],quality))
-    if(authoredDeposit)leases.push(cache.acquire(surfaceRecipe({...authoredDeposit,scale:1,detail:{...authoredDeposit.detail,meters:1,direction:0}}),quality))
+    // Each resumed CPU block belongs to its original layer. No time between
+    // yields enters the existing bridge diagnostic. The same leases and
+    // shader assembly are used by synchronous callers draining this iterator.
+    preparationMark?.('terrain-material')
+    for(const key of keys)leases.push(yield* acquireTerrainLayer(cache,r.layers[key],quality,'pbr-'+key,preparationMark,cooperative))
+    if(authoredDeposit)leases.push(yield* acquireTerrainLayer(cache,surfaceRecipe({...authoredDeposit,scale:1,detail:{...authoredDeposit.detail,meters:1,direction:0}}),quality,'pbr-deposit',preparationMark,cooperative))
     const [soil,trail,rock,deposit]=leases.map(layerMaps)
+    // Observe actual renderer uploads without initiating one or timing GPU
+    // work from the CPU. Borrowed shared maps retain their own callbacks.
+    if(ownedPool&&onTextureUpload)for(const lease of leases)for(const map of Object.values(layerMaps(lease)))map.onUpdate=()=>onTextureUpload(map.image.data.byteLength)
     regional=regionalWetness===undefined?null:terrainMoistureProjection(regionalWetness)
     const wetness={value:0},frequencies={value:new T.Vector3(...r.frequencies)}
     material=new T.MeshStandardMaterial({color,vertexColors:true,map:soil.color,normalMap:soil.normal,
@@ -128,9 +155,10 @@ export function proceduralTerrainMaterial({recipe,quality=1,color=0xffffff,bumpS
     }
     const maps=Object.freeze([...[soil,trail,rock,...(deposit?[deposit]:[])].flatMap(m=>Object.values(m)),...(regional?[regional.texture]:[])])
     const release=()=>{if(closed)return;closed=true;material.dispose();regional?.dispose();for(const lease of leases)lease.release();if(ownedPool)cache.dispose()}
+    delivered=true
     return {recipe:r,material,maps,bytes:surfaceBytes(quality)*count+(regional?.bytes??0),
       ...(regional?{setRegionalMoisture:source=>regional.update(source),regionalMoisture:regional}:{}),
       setWetness(value){if(closed)throw Error('Terrain surface released');if(!Number.isFinite(value)||value<0||value>1)throw RangeError('Invalid wetness');wetness.value=value},
       get wetness(){return wetness.value},release}
-  }catch(error){material?.dispose();regional?.dispose();for(const lease of leases)lease.release();if(ownedPool)cache.dispose();throw error}
+  }finally{if(!delivered){material?.dispose();regional?.dispose();for(const lease of leases)lease.release();if(ownedPool)cache.dispose()}}
 }

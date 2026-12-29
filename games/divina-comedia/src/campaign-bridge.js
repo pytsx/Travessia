@@ -12,6 +12,7 @@ import {instance,dispose,disposeSteps,invalidateReflections} from '@travessia/en
 import {gameSpec} from '../game.js'
 import {Art} from './arte.js'
 import {makeLevelSteps} from './cenarios.js'
+import {bridgePreparationProbe} from './bridge-preparation-probe.js'
 import {pieces} from './bridge-prototype.js'
 import {bridgeTerrainMesh,campaignLinkFor,campaignRoutePlan} from './campaign-bridge-layout.js'
 
@@ -78,8 +79,12 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     original.animate.daylight?.invalidate()
   }
   refreshEntrance();yield
-  const scenario=makeLevelSteps(targetScene,targetArt,staging,view.settings.quality);let scenarioStep
-  do {scenarioStep=stage('montar destino',()=>scenario.next());if(!scenarioStep.done)yield}while(!scenarioStep.done)
+  // Detailed F9 only, progressive gameplay preparation only. Loading/retry
+  // drains and normal F9 retain the previous scope and generator path.
+  const probe=prepared.progressive&&monitor.enabled&&monitor.detailed?bridgePreparationProbe({active:()=>monitor.active,event:(key,value)=>monitor.event(key,value),link:link.id,chapter:next.i,quality:view.settings.quality}):null
+  const scenario=makeLevelSteps(targetScene,targetArt,staging,view.settings.quality,probe,prepared.progressive===true?view.pbrWorkerFactory:null);let scenarioStep
+  try{do {scenarioStep=stage('montar destino',()=>probe?probe.step(()=>scenario.next()):scenario.next());if(!scenarioStep.done)yield}while(!scenarioStep.done)}
+  finally{if(!scenarioStep?.done)scenario.return?.()}
   const targetAnimate=scenarioStep.value
   const fixedSourceChildren=new Set(original.scene.children)
   // Reserve all destination actors + corridor actors before gameplay. Hero

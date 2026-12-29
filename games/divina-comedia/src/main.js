@@ -18,6 +18,8 @@ import { tactics } from './sombras.js'
 import { Game } from './jogo.js'
 import {voxelPreviewRequested,prepareVoxelGame} from './voxel-preview.js'
 import {createBrowserVoxelFarFactory} from '@travessia/engine/voxel-far-worker'
+import {createBrowserPbrWorkerFactory} from '@travessia/engine/pbr-worker'
+import pbrWorkerSource from 'pbr-worker-local'
 import voxelFarWorkerSource from 'voxel-far-worker-local'
 import {voxelMenuEntries,voxelTouchProfile,ordinaryVoxelEntry,ordinaryFarVoxelEntry,voxelVisitMode} from './voxel-suite.js'
 import {dizimoPreviewCases,dizimoPreviewData,dizimoOrdinaryData,dizimoVisitProfile,ordinaryDizimoEntry,prepareDizimoPreview} from './dizimo-preview.js'
@@ -1047,7 +1049,7 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null) {
   show('top', false)
   show('loading')
   try {
-    if (!view) view = new View(canvas, await images, settings)
+    if (!view) {view = new View(canvas, await images, settings);view.pbrWorkerFactory=createBrowserPbrWorkerFactory(pbrWorkerSource)}
     view.resize()
     game?.disposeForestVisit()
     game?.disposeMotion()
