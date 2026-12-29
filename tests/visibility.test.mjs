@@ -294,3 +294,45 @@ test('Oblique plane rejects a parallel slender batch behind it and keeps a displ
   passFilter(mesh,.15)(frustum)
   assert.equal(mesh.count,1)
 })
+
+test('immutable instance colours follow geometry across eyes, partial uploads and probe restores', async () => {
+  const {allScenery} = await import('../engine/src/scenery.js')
+  const scene = new T.Scene(), eye = new T.PerspectiveCamera(60,1,.1,50)
+  const colored = () => {
+    const mesh = new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),4)
+    for(let i=0;i<4;i++){
+      mesh.setMatrixAt(i,new T.Matrix4().makeTranslation(10*i,0,-4))
+      mesh.setColorAt(i,new T.Color(i+1,i/2,i*3))
+    }
+    scene.add(mesh)
+    return mesh
+  }
+  const batch=colored(), dynamic=colored()
+  staticScenery(scene,batch,{immutableColors:true})
+  staticScenery(scene,dynamic)
+  for(const x of [30,10,70,0,20]){
+    eye.position.x=x
+    eye.updateMatrixWorld()
+    selectScenery(scene,eye)
+    assert.equal(dynamic.count,4)
+    assert.equal(batch.count,x>30?0:1)
+    if(batch.count){
+      assert.equal(batch.instanceMatrix.array[12],x)
+      assert.deepEqual(Array.from(batch.instanceColor.array.slice(0,3)),[x/10+1,x/20,3*x/10])
+      assert.deepEqual(batch.instanceColor.updateRanges,[{start:0,count:3}])
+      const version=batch.instanceColor.version
+      selectScenery(scene,eye)
+      assert.equal(batch.instanceColor.version,version)
+    }
+  }
+  eye.position.z=17
+  eye.updateMatrixWorld()
+  selectScenery(scene,eye)
+  assert.equal(batch.count,3)
+  assert.deepEqual(batch.instanceColor.updateRanges,[{start:0,count:9}])
+  allScenery(scene)
+  assert.equal(batch.count,4)
+  assert.deepEqual(batch.instanceColor.array,dynamic.instanceColor.array)
+  assert.deepEqual(batch.instanceMatrix.array,dynamic.instanceMatrix.array)
+  assert.deepEqual(batch.instanceColor.updateRanges,[{start:0,count:9}])
+})

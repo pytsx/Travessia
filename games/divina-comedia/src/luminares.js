@@ -1,7 +1,7 @@
 import * as T from '@travessia/engine/three'
 import { random } from './mundo.js'
 import {createVfxFlames} from '@travessia/engine/vfx'
-import {registerAtmosphereHorizon} from '@travessia/engine/graphics'
+import {registerAtmosphereHorizon,staticScenery} from '@travessia/engine/graphics'
 
 // The distant city stands beyond the exit. Keep the silhouette separate
 // from playable walls, collision queries and the near shadow atlas.
@@ -134,6 +134,7 @@ export function skyline(scene, game, fog, flame) {
       mesh.setColorAt(index, color)
     })
     scene.add(mesh)
+    staticScenery(scene,mesh,{immutableColors:true})
     // Keep the horizon cull for the fully opaque bridge/cinematic envelope.
     registerAtmosphereHorizon(scene,mesh)
   }

@@ -6,7 +6,7 @@ import {terrainSurfaceSteps} from '@travessia/engine/graphics'
 import {terrainSectorSteps} from '../../../engine/src/terrain-sector.js'
 import {proceduralTerrainMaterial} from '@travessia/engine/procedural-terrain'
 import {materialCatalogue} from '../../../engine/src/material-catalogue.js'
-import {surfaceBytes} from '@travessia/engine/pbr-surfaces'
+import {surfaceBytes,surfacePool} from '@travessia/engine/pbr-surfaces'
 import {gameSpec} from '../game.js'
 import {relief} from '../src/relevo.js'
 import {Game} from '../src/jogo.js'
@@ -38,7 +38,36 @@ test('native KCC foot contact on authored sand remains sand under wetness, with 
  }finally{g.disposeMotion()}
 })
 test('catalogue PBR sand adds precisely one lease, explicit conditional gradient samples and fails closed for inadequate sampler budget',()=>{
- const base=proceduralTerrainMaterial({recipe:{seed:41},quality:0}),deposit=proceduralTerrainMaterial({recipe:{seed:41},quality:0,depositMaterial:'river-sand'})
- try{assert.equal(base.maps.length,9);assert.equal(deposit.maps.length,12);assert.equal(deposit.bytes-base.bytes,surfaceBytes(0));const shader=()=>({uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader});const a=shader(),b=shader();base.material.onBeforeCompile(a);deposit.material.onBeforeCompile(b,{capabilities:{maxTextures:16}});assert.equal(a.uniforms.terrainDepositColor,undefined);assert.equal(b.uniforms.terrainDepositColor.value,deposit.maps[9]);assert.equal(b.uniforms.terrainDepositFrequency.value,5/materialCatalogue['river-sand'].recipe.detail.meters);assert.match(b.vertexShader,/vTerrainDepositWeight=terrainDepositWeight/);assert.equal((b.fragmentShader.match(/textureGrad\(terrainDeposit/g)||[]).length,3);const fallback=shader();deposit.material.onBeforeCompile(fallback,{capabilities:{maxTextures:14}});assert.equal(fallback.uniforms.terrainDepositColor,undefined);assert.deepEqual(deposit.material.userData.terrainDepositUnavailable,{required:15,available:14});assert.equal(fallback.fragmentShader,a.fragmentShader);assert.throws(()=>proceduralTerrainMaterial({recipe:{seed:41},quality:0,depositMaterial:'not-a-material'}),RangeError)
- }finally{base.release();deposit.release()}
+ const options={recipe:{seed:41},quality:0}
+ const pool=surfacePool()
+ const base=proceduralTerrainMaterial(options)
+ const deposit=proceduralTerrainMaterial({...options,depositMaterial:'river-sand'})
+ const borrowed=proceduralTerrainMaterial({...options,depositMaterial:'river-sand',pool})
+ try{
+  assert.equal(base.maps.length,9)
+  assert.equal(deposit.maps.length,12)
+  assert.equal(deposit.bytes-base.bytes,surfaceBytes(0))
+  const shader=()=>({uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader})
+  const a=shader(),b=shader(),c=shader()
+  base.material.onBeforeCompile(a)
+  deposit.material.onBeforeCompile(b,{capabilities:{maxTextures:16}})
+  borrowed.material.onBeforeCompile(c,{capabilities:{maxTextures:16}})
+  assert.equal(a.uniforms.terrainDepositColor,undefined)
+  assert.equal(b.uniforms.terrainDepositColor.value,deposit.maps[9])
+  assert.equal(b.uniforms.terrainDepositNormal.value,deposit.maps[10])
+  assert.equal(b.uniforms.terrainDepositFrequency.value,5/materialCatalogue['river-sand'].recipe.detail.meters)
+  assert.match(b.vertexShader,/vTerrainDepositWeight=terrainDepositWeight/)
+  const samples=src=>[...src.matchAll(/textureGrad\(terrainDeposit(\w+),terrainDepositUV,terrainDepositDx,terrainDepositDy\)/g)].map(m=>m[1])
+  assert.deepEqual(samples(c.fragmentShader),['Color','Normal','Roughness'])
+  assert.deepEqual(samples(b.fragmentShader),['Color','Normal'])
+  assert.match(b.fragmentShader,/if\(terrainDepositBlend>0\.\)\{\s*depositSample=textureGrad\(terrainDepositNormal/)
+  assert.match(b.fragmentShader,/mix\(dryRoughness,depositSample\.a,terrainDepositBlend\)/)
+  assert.match(b.fragmentShader,/vec3 depositN=depositSample\.xyz/)
+  const fallback=shader()
+  deposit.material.onBeforeCompile(fallback,{capabilities:{maxTextures:14}})
+  assert.equal(fallback.uniforms.terrainDepositColor,undefined)
+  assert.deepEqual(deposit.material.userData.terrainDepositUnavailable,{required:15,available:14})
+  assert.equal(fallback.fragmentShader,a.fragmentShader)
+  assert.throws(()=>proceduralTerrainMaterial({...options,depositMaterial:'not-a-material'}),RangeError)
+ }finally{base.release();deposit.release();borrowed.release();pool.dispose()}
 })

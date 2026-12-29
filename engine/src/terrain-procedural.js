@@ -52,7 +52,7 @@ export function proceduralTerrainMaterial({recipe,quality=1,color=0xffffff,bumpS
   const authoredDeposit=depositMaterial===undefined?null:materialCatalogue[depositMaterial]?.recipe
   if(depositMaterial!==undefined&&(!authoredDeposit||!['soil','stone'].includes(authoredDeposit.preset)||authoredDeposit.metalness!==0||authoredDeposit.opacity!==1))throw RangeError('Invalid terrain deposit material')
   const count=authoredDeposit?4:3
-  const ownedPool=!pool,cache=pool??surfacePool({budgetBytes:surfaceBytes(quality)*count}),leases=[]
+  const ownedPool=!pool,cache=pool??surfacePool({budgetBytes:surfaceBytes(quality)*count,packNormalRoughness:true}),leases=[]
   let material,regional,closed=false
   try{
     for(const key of keys)leases.push(cache.acquire(r.layers[key],quality))
@@ -65,7 +65,7 @@ export function proceduralTerrainMaterial({recipe,quality=1,color=0xffffff,bumpS
     material.name='Procedural terrain · mineral layers'
     material.normalScale.setScalar(bumpScale*5)
     const wetExpression=regional?'terrainSurfaceWetness':'terrainWetness'
-    material.customProgramCacheKey=()=> 'procedural-terrain-mineral-v1'+(regional?':regional-moisture-v1':'')+(deposit?':surface-deposit-v1':'')
+    material.customProgramCacheKey=()=> 'procedural-terrain-mineral-v1'+(ownedPool?':packed-linear':'')+(regional?':regional-moisture-v1':'')+(deposit?':surface-deposit-v1':'')
     material.onBeforeCompile=(shader,renderer)=>{
       // 3 base PBR maps + 6 layered maps + Three dfgLUT + 2 solar maps
       // + optional regional grid + 3 deposit maps = 15 / 16. On a
@@ -112,13 +112,19 @@ export function proceduralTerrainMaterial({recipe,quality=1,color=0xffffff,bumpS
       `).replace('#include <color_fragment>',`
         diffuseColor.rgb*=vColor.b*mix(vec3(.33,.46,.45),vec3(1.),vColor.g);
       `).replace('#include <roughnessmap_fragment>',`
+        vec4 soilN=texture2D(normalMap,tsUV),trailN=texture2D(terrainTrailNormal,ttUV),rockN=texture2D(terrainRockNormal,trUV);
+        ${ownedPool?'float dryRoughness=soilN.a*terrainBlend.x+trailN.a*terrainBlend.y+rockN.a*terrainBlend.z;':`
         float dryRoughness=texture2D(roughnessMap,tsUV).g*terrainBlend.x+
-          texture2D(terrainTrailRoughness,ttUV).g*terrainBlend.y+texture2D(terrainRockRoughness,trUV).g*terrainBlend.z;
-        ${activeDeposit?'if(terrainDepositBlend>0.)dryRoughness=mix(dryRoughness,textureGrad(terrainDepositRoughness,terrainDepositUV,terrainDepositDx,terrainDepositDy).g,terrainDepositBlend);':''}
+          texture2D(terrainTrailRoughness,ttUV).g*terrainBlend.y+texture2D(terrainRockRoughness,trUV).g*terrainBlend.z;`}
+        ${activeDeposit?`vec4 depositSample=vec4(0.);
+        if(terrainDepositBlend>0.){
+          depositSample=textureGrad(terrainDepositNormal,terrainDepositUV,terrainDepositDx,terrainDepositDy);
+          dryRoughness=mix(dryRoughness,${ownedPool?'depositSample.a':'textureGrad(terrainDepositRoughness,terrainDepositUV,terrainDepositDx,terrainDepositDy).g'},terrainDepositBlend);
+        }`:''}
         float roughnessFactor=roughness*mix(dryRoughness,max(.58,dryRoughness*.79),${wetExpression});
       `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace(
         'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
-        'vec3 mapN = normalize((texture2D(normalMap,tsUV).xyz*2.-1.)*terrainBlend.x+(texture2D(terrainTrailNormal,ttUV).xyz*2.-1.)*terrainBlend.y+(texture2D(terrainRockNormal,trUV).xyz*2.-1.)*terrainBlend.z);').replace('mapN.xy *= normalScale;',activeDeposit?`mapN.xy *= normalScale;\n        if(terrainDepositBlend>0.){vec3 depositN=textureGrad(terrainDepositNormal,terrainDepositUV,terrainDepositDx,terrainDepositDy).xyz*2.-1.; depositN.xy*=terrainDepositNormalScale; mapN=normalize(mix(mapN,depositN,terrainDepositBlend));}`:'mapN.xy *= normalScale;'))
+        'vec3 mapN = normalize((soilN.xyz*2.-1.)*terrainBlend.x+(trailN.xyz*2.-1.)*terrainBlend.y+(rockN.xyz*2.-1.)*terrainBlend.z);').replace('mapN.xy *= normalScale;',activeDeposit?`mapN.xy *= normalScale;\n        if(terrainDepositBlend>0.){vec3 depositN=depositSample.xyz*2.-1.; depositN.xy*=terrainDepositNormalScale; mapN=normalize(mix(mapN,depositN,terrainDepositBlend));}`:'mapN.xy *= normalScale;'))
     }
     const maps=Object.freeze([...[soil,trail,rock,...(deposit?[deposit]:[])].flatMap(m=>Object.values(m)),...(regional?[regional.texture]:[])])
     const release=()=>{if(closed)return;closed=true;material.dispose();regional?.dispose();for(const lease of leases)lease.release();if(ownedPool)cache.dispose()}

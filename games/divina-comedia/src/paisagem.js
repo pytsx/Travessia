@@ -1,4 +1,4 @@
-import { wetFinish, sectors, terrainSurfaceSteps, terrainBlendMaterial, ownSceneLease } from '@travessia/engine/graphics'
+import { wetFinish, sectors, terrainHorizon, terrainSurfaceSteps, terrainBlendMaterial, ownSceneLease } from '@travessia/engine/graphics'
 import {proceduralTerrainMaterial} from '@travessia/engine/procedural-terrain'
 import { waterSurface } from '@travessia/engine/graphics'
 import {riverContinuation,riverContinuationLand,riverContinuationWater} from '@travessia/engine/river-continuation'
@@ -61,6 +61,7 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null) {
   const surface = a.mesh(scene, geo, material, 0, 0, 0)
   surface.castShadow = false
   yield
+  const horizon = terrainHorizon(surface, n)
   const cull = sectors(surface, n, n, 4, 4, false, .06, lights)
   surface.userData.mirrorSectors = cull.reflected
   const extraCulls=[]
@@ -80,12 +81,13 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null) {
   }
   yield
   const wet = procedural ? value=>procedural.setWetness(value) : wetFinish(...[surface.material].flat())
-  return (...args) => {
+  return camera => {
     // No scalar camera/local-player rain enters the enabled regional path.
     // A missing/invalid port uses the old exact scalar material response.
     if(!binding||!procedural.setRegionalMoisture(binding.source()))wet(game.environment.wet)
-    cull(...args)
-    for(const update of extraCulls)update(...args)
+    const hidden = horizon(camera)
+    cull(camera, null, hidden)
+    for (const update of extraCulls) update(camera, null, hidden)
   }
 }
 function current(scene, a, game, sky) {

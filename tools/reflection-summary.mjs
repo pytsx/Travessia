@@ -63,6 +63,8 @@ function compare(rows){
   const reduction=(x,y)=>x>0&&Number.isFinite(y)?round(100*(1-y/x)):null
   const r=a.passes.reflection,s=b.passes.reflection
   return {a,b,reductionPercent:{
+    worldTriangles:reduction(a.passes.world.triangles,b.passes.world.triangles),
+    worldTimer:reduction(a.passes.world.gpuMsPerFrame,b.passes.world.gpuMsPerFrame),
     frameP95:reduction(a.frame.p95,b.frame.p95),captures:reduction(r.issued,s.issued),
     capturePixels:reduction(r.pixels,s.pixels),captureDraws:reduction(r.draws,s.draws),
     captureTriangles:reduction(r.triangles,s.triangles),captureTimerPerFrame:reduction(r.gpuMsPerFrame,s.gpuMsPerFrame),
@@ -96,7 +98,7 @@ function imageComparison(key,w,h,count){
 }
 
 const scenes={},all=[[],[]]
-for(const file of readdirSync(dir).filter(x=>/^(jardim|selva|titanic|studio)-(clear|day|canopy|rain|storm|editor)\.json$/.test(x)).sort()){
+for(const file of readdirSync(dir).filter(x=>/^(jardim|selva|titanic|studio)-(clear|day|canopy|rain|storm|editor|turn)\.json$/.test(x)).sort()){
   const group=JSON.parse(readFileSync(resolve(dir,file),'utf8')), key=file.slice(0,-5)
   const {rows,meta,targets,block,repeats}=group
   for(const i of [0,1])all[i].push(...rows[i])

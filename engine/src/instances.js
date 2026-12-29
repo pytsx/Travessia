@@ -2,12 +2,13 @@ import { Matrix4, Vector3 } from 'three'
 // A skipped pass may leave pending writes. Three clears the range on upload.
 export function uploadInstances(attr, first, end) {
   if (end <= first) return
+  const stride = attr.itemSize ?? 16
   for (const { start, count } of attr.updateRanges) {
-    first = Math.min(first, start / 16)
-    end = Math.max(end, (start + count) / 16)
+    first = Math.min(first, start / stride)
+    end = Math.max(end, (start + count) / stride)
   }
   attr.clearUpdateRanges()
-  attr.addUpdateRange(first * 16, (end - first) * 16)
+  attr.addUpdateRange(first * stride, (end - first) * stride)
   attr.needsUpdate = true
 }
 

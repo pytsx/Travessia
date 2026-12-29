@@ -84,3 +84,40 @@ test('scene-private ownership and Studio authored selection preserve height/phys
   const dry={...wet,rain:0};out.update(1,dry);assert.equal(out.procedural.wetness,0)
   out.dispose();assert.equal(copy.children.length,0)
 })
+
+test('private mineral layers pair linear normal and roughness texels without touching a borrowed pool',()=>{
+  const options={recipe:{seed:81},quality:0,depositMaterial:'river-sand'}
+  const pool=surfacePool(),shared=proceduralTerrainMaterial({...options,pool}),packed=proceduralTerrainMaterial(options)
+  const compile=surface=>{
+    const shader={...T.ShaderLib.standard,uniforms:{}}
+    surface.material.onBeforeCompile(shader)
+    return shader.fragmentShader
+  }
+  try{
+    assert.notEqual(packed.material.customProgramCacheKey(),shared.material.customProgramCacheKey())
+    assert.equal(packed.maps.length,12)
+    for(let i=0;i<packed.maps.length;i+=3){
+      const [color,normal,orm]=packed.maps.slice(i,i+3)
+      assert.deepEqual(color.image.data,shared.maps[i].image.data)
+      assert.deepEqual(orm.image.data,shared.maps[i+2].image.data)
+      for(const k of ['colorSpace','wrapS','wrapT','minFilter','magFilter','anisotropy','generateMipmaps','flipY'])
+        assert.equal(normal[k],orm[k])
+      const data=normal.image.data, original=shared.maps[i+1].image.data
+      for(let j=0;j<data.length;j++){
+        if(j%4===3){
+          assert.equal(original[j],255)
+          assert.equal(data[j],orm.image.data[j-2])
+        }else assert.equal(data[j],original[j])
+      }
+    }
+    const combined=compile(packed), separate=compile(shared)
+    assert.match(combined,/soilN\.a\*terrainBlend\.x/)
+    assert.match(combined,/depositSample\.a,terrainDepositBlend/)
+    assert.doesNotMatch(combined,/texture(?:2D|Grad)\((?:roughnessMap|terrain\w+Roughness),/)
+    assert.equal((separate.match(/texture(?:2D|Grad)\((?:roughnessMap|terrain\w+Roughness),/g)??[]).length,4)
+    for(const code of [combined,separate]){
+      assert.match(code,/normalize\(\(soilN\.xyz/)
+      assert.equal((code.match(/textureGrad\(terrainDepositNormal,/g)??[]).length,1)
+    }
+  }finally{packed.release();shared.release();pool.dispose()}
+})

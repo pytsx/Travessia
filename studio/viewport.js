@@ -16,7 +16,7 @@ import { ActorPool, releasePresentationResources, retainedPresentationResources 
 import * as T from '@travessia/engine/three'
 import { finishSteps, clamp } from '@travessia/engine'
 import { loadTerrainTexturePack } from '@travessia/engine/terrain-textures'
-import { Display, createTerrainResidency, streakBatch, projectedAreaMarker, createAreaMarkerLayer, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, terrainSurfaceSteps, shallowWaterSurface, waveTexture, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange, atmosphereVisibilityProfile, withAtmosphereVisibility } from '@travessia/engine/graphics'
+import { Display, sectors, createTerrainResidency, streakBatch, projectedAreaMarker, createAreaMarkerLayer, configureSceneAtmosphere, enableLayeredAtmosphere, updateSceneAtmosphere, terrainSurfaceSteps, shallowWaterSurface, waveTexture, sceneAtmosphereDensity, createVegetationWindClock, defineVegetationWind, attachVegetationWind, vegetationPolicy, vegetationFogRange, atmosphereVisibilityProfile, withAtmosphereVisibility } from '@travessia/engine/graphics'
 import vegetationPack from '@travessia/engine/vegetation-pack'
 import {decodeVegetationPack,createVegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import {
@@ -109,6 +109,25 @@ export function viewport(canvas, assets, onTransform = {}) {
       }`,
     }),
   )
+  // Picking and authored river collisions keep the full, immutable grid.
+  // Only the visual index is compacted. Neither streamed nor voxel terrain
+  // uses this path.
+  let groundView, groundIndex
+  function pickGround() {
+    if (voxelPreview || residentTerrain)
+      return ray.intersectObject(voxelPreview?.root ?? scene.getObjectByName('ResidentTerrain'), true)[0]?.point
+    const geo = terrain.geometry
+    if (!groundView) return ray.intersectObject(terrain, false)[0]?.point
+    const index = geo.index, count = geo.drawRange.count
+    try {
+      geo.setIndex(groundIndex)
+      geo.setDrawRange(0, groundIndex.count)
+      return ray.intersectObject(terrain, false)[0]?.point
+    } finally {
+      geo.setIndex(index)
+      geo.setDrawRange(0, count)
+    }
+  }
   const labMaterial=terrain.material
   let sectorPhysics, residentTerrain, terrainPorts, voxelPreview, voxelEditView, activeExtent=extent,activeDoc
   function disposeSectors(){voxelPreview?.dispose();voxelPreview=undefined;residentTerrain?.dispose();terrainPorts?.dispose();sectorPhysics?.dispose();residentTerrain=sectorPhysics=terrainPorts=undefined}
@@ -597,6 +616,15 @@ export function viewport(canvas, assets, onTransform = {}) {
       }
       terrain.receiveShadow=!!outdoor
       terrain.geometry = geo
+      groundView = groundIndex = undefined
+      delete terrain.userData.mirrorSectors
+      if (terrain.visible && field.resolution >= 64) {
+        const n = field.resolution
+        groundIndex = geo.index
+        geo.setIndex(groundIndex.clone())
+        groundView = sectors(terrain, n, n, 8, 8)
+        terrain.userData.mirrorSectors = groundView.reflected
+      }
       labMaterial.uniforms.contour.value = Number(doc.relief === 'hills')
       // Keep authored rig identity on edits. Deleted slots can be reused by a
       // matching archetype during preparation, never materialized in draw().
@@ -653,7 +681,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         try{river=mountRiverCrossing(scene,field,authoredRiver,{sky:outdoor.sky,ripples,activatePhysics:(native,{collision})=>{
           // Terrain geometry is the actual visible bed; crossing triangles
           // come from the actual instanced support plan, not heightfield steps.
-          const bed={vertices:geo.attributes.position.array,indices:geo.index.array}
+          const bed={vertices:geo.attributes.position.array,indices:(groundIndex ?? geo.index).array}
           let controller,releaseRigid
           try{
             controller=characterController(studioSpec,native,{extent:renderExtent,streamedTerrain:true,splitSupport:false})
@@ -681,7 +709,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         1 - (2 * (event.clientY - box.top)) / box.height,
       )
       ray.setFromCamera(mouse, cam)
-      if (mode === 'ground') return ray.intersectObject(voxelPreview?.root??(residentTerrain?scene.getObjectByName('ResidentTerrain'):terrain), !!(voxelPreview||residentTerrain))[0]?.point
+      if (mode === 'ground') return pickGround()
       let obj = ray.intersectObject(objects, true)[0]?.object
       while (obj && obj.parent !== objects) obj = obj.parent
       return obj?.userData.id
@@ -814,6 +842,11 @@ export function viewport(canvas, assets, onTransform = {}) {
         water.cull(cam);water.update(time,null,contacts)
       }
       if(river?.active){const depth=body?worldField.riverWater.submerged(body,time,climateState.swell):0;const contacts=depth>.01&&body.moving>.02?[{x:body.x,z:body.z,strength:Math.min(1.42,.18+body.moving*.27)}]:[];cam.updateMatrixWorld();river.cull(cam);river.update(time,contacts)}
+      if (groundView) {
+        cam.updateMatrixWorld()
+        const pixels = Math.min(canvas.width, canvas.height) * display.scale
+        groundView(cam, null, null, display.post ? 2 / Math.max(1, pixels) : 0)
+      }
       if(outdoor&&body&&boundary?.mist>0)withAtmosphereVisibility(scene,boundaryFog,boundary.mist,()=>display.present(scene),{keepFogColor:true,heightOrigin:playerEye.y-1.5,time})
       else display.present(scene)
       if (typeof __TEST__ !== 'undefined' && __TEST__) testFrame++
