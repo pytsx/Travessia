@@ -91,3 +91,21 @@ test('The mirror restores the main mask, then moving past the ridge reveals the 
   cull(next)
   assert.equal(geo.drawRange.count,moved)
 })
+
+test('The editor margin contains every subpixel view without changing the camera projection', () => {
+  const mesh = field('z'), cull = sectors(mesh,48,48,1,1), cam = eye(0,12)
+  const { index, drawRange } = mesh.geometry
+  const original = cam.projectionMatrix.clone()
+  cull(cam,null,null,2/96)
+  assert.ok(original.equals(cam.projectionMatrix))
+  const ids = new Set()
+  for (let i = 0; i < drawRange.count; i += 6) ids.add(index.array[i])
+  assert.ok(ids.size > 0 && ids.size < 48*48)
+  for (const x of [-1,1]) for (const y of [-1,1]) {
+    cam.projectionMatrix.copy(original)
+    cam.projectionMatrix.elements[8] += x/128
+    cam.projectionMatrix.elements[9] += y/96
+    cull(cam)
+    for (let i = 0; i < drawRange.count; i += 6) assert.ok(ids.has(index.array[i]))
+  }
+})

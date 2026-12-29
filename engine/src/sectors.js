@@ -42,12 +42,21 @@ export function sectors(
   const origin = new T.Matrix4(),
     moved = new T.Box3(),
     shift = new T.Vector3()
-  function select(camera, offsetXZ, hidden) {
+  function select(camera, offsetXZ, hidden, margin = 0) {
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     // Evaluate the frustum in the coordinates of the untranslated grid.
     if (offsetXZ) {
       shift.set(offsetXZ.x, 0, offsetXZ.y)
       vp.multiply(origin.makeTranslation(shift.x, 0, shift.z))
+    }
+    // Expand both clip intervals by the host's maximum
+    // subpixel jitter in NDC, leaving near/far and the camera unchanged.
+    if (margin > 0) {
+      const scale = 1 / (1 + margin)
+      for (let i = 0; i < 16; i += 4) {
+        vp.elements[i] *= scale
+        vp.elements[i+1] *= scale
+      }
     }
     frustum.setFromProjectionMatrix(vp)
     // A world-space horizon cannot classify a translated or reflected grid.
