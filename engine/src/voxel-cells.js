@@ -20,7 +20,7 @@ export function cellRecipe(terrain, profiles) {
 // Lattice points are centres of half-open dual cells. The original positive
 // centres are also unique immutable material identities. Only exceptions to
 // the implicit identity permutation and outstanding transfers are serialized.
-export function cellField(input, stored, base, meshChunk, budget, maxRevision) {
+export function cellField(input, stored, base, meshChunk, budget, maxRevision, page = null) {
   if (
     !dataRow(input, ['kind', 'version', 'terrain', 'structure']) ||
     input.version !== 1 ||
@@ -43,13 +43,14 @@ export function cellField(input, stored, base, meshChunk, budget, maxRevision) {
     if (!dense(p, 3) || !editable(p)) throw RangeError('Invalid or protected cell')
     return address(p)
   }
-  const initial = (id) => (base.sample(...point(id))[0] > 0 ? id : null)
+  const initial = (id) => (base.sample(...point(id))[0] > 0 ? (page ? page.key(point(id)) : id) : null)
   const owner = (state, id) => (state.has(id) ? state.get(id) : initial(id))
   let revision = 0,
     lastChange = null,
     placed = new Map(),
     carried = new Map()
   const identity = (home) => {
+    if (page) return page.identity(home)
     const origin = point(home),
       [shapeQ, index] = base.sample(...origin)
     const material = recipe.materials[index]
@@ -121,7 +122,13 @@ export function cellField(input, stored, base, meshChunk, budget, maxRevision) {
     if (displaced.size) bad()
     revision = s.revision
   }
-  if (stored !== null) load(stored)
+  if (page) {
+    // Private projection of an already balanced global permutation. Local
+    // lattice addresses still drive the exact same brush, stencil and mesh.
+    revision = page.revision
+    placed = new Map(page.rows.map(([p, home]) => [check(p), home]))
+    carried = new Map(page.cargo)
+  } else if (stored !== null) load(stored)
   const snapshot = () => ({
     kind,
     version: 1,
@@ -150,7 +157,8 @@ export function cellField(input, stored, base, meshChunk, budget, maxRevision) {
       const id = x + y * stride + z * plane
       if (state.has(id)) {
         const home = state.get(id)
-        return home === null ? [-144, raw[1]] : [144, base.sample(...point(home))[1]]
+        return home === null ? [-144, raw[1]] :
+          [144, page ? recipe.materials.indexOf(identity(home).material) : base.sample(...point(home))[1]]
       }
       let q = raw[0]
       for (const [offset, span] of ring) {

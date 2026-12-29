@@ -11,6 +11,10 @@ import {physicalStimulus,stimulusLimits} from './physical-stimuli.js'
 import {composeCuts,effectiveChanges,intersectsCut,maxLeases,maxSnapshotText,readTimeline,timeline} from './voxel-leases.js'
 import {planSdfImpact} from './voxel-impact.js'
 import {cellRecipe,cellField} from './voxel-cells.js'
+import {voxelPages} from './voxel-pages.js'
+export function createVoxelPages(options, saved = null) {
+  return voxelPages(options, saved, {createVoxelField, cellField, cellRecipe, meshChunk, voxelBudget, MAX_REVISION})
+}
 import {createVoxelMaterialTransition} from './pbr-material-transition.js'
 const CHUNK=8,MAX_CHUNKS=12,MAX_DELTAS=4096,MAX_REVISION=1000000
 const own=(o,k)=>Object.hasOwn(o,k)
