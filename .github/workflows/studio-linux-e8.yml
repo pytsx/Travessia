@@ -1,0 +1,173 @@
+name: Diagnostic Linux Studio exact e8 (never merge)
+on:
+  push:
+    branches: ['diagnostic/studio-linux-e8-strict']
+permissions:
+  contents: read
+jobs:
+  authoring:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'e8df77b99052bc56819c312d621a7ea4d456c163'
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: _diagnostic
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Exact official browser and native capability
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'e8df77b99052bc56819c312d621a7ea4d456c163'
+          test "$(node -p "require('./node_modules/playwright-core/package.json').version")" = '1.56.1'
+          node -e 'const b=require("./node_modules/playwright-core/browsers.json").browsers.find(x=>x.name==="chromium");if(b.revision!=="1194"||b.browserVersion!=="141.0.7390.37")process.exit(1)'
+          ./node_modules/.bin/playwright-core install --with-deps --no-shell chromium
+          export CHROME_BIN="$(node -e 'process.stdout.write(require("playwright-core").chromium.executablePath())')"
+          test -x "$CHROME_BIN"
+          "$CHROME_BIN" --version
+          sha256sum "$CHROME_BIN" package-lock.json
+          printf 'CHROME_BIN=%s\n' "$CHROME_BIN" >> "$GITHUB_ENV"
+          printf 'GL_DIAGNOSTIC_EXPECTED=141.0.7390.37\nGL_DIAGNOSTIC_WITNESS=%s\n' "$PWD/_diagnostic/linux-native-witness" >> "$GITHUB_ENV"
+          GL_DIAGNOSTIC_EXPECTED=141.0.7390.37 GL_DIAGNOSTIC_WITNESS="$PWD/_diagnostic/linux-native-witness" node _diagnostic/tools/gl-current-observer.mjs --probe
+          cat /etc/os-release
+          git diff --exit-code HEAD
+      - run: node --import ./tools/test-physics.mjs --test tests/studio-authoring.test.mjs tests/studio-editor-tabs.test.mjs tests/studio-behavior-authoring.test.mjs tests/studio-workspace-port.test.mjs tests/cloud-profile.test.mjs tests/studio-camera-slope.test.mjs tests/studio-canvas-size.test.mjs studio/workspace/model.test.mjs tests/studio-operation-presentation.test.mjs tests/studio-audio.test.mjs tests/studio-audio-panel.test.mjs tests/studio-audio-host.test.mjs tests/studio-operation-vfx.test.mjs
+      - id: build
+        run: npm run build
+      - name: Built HTML hash receipts
+        run: sha256sum dist/index.html dist/titanic.html dist/studio.html
+      - name: Ciclo de vida WebGL e backing store no Chrome
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          node studio/workspace/gl-lifecycle-browser.mjs
+      - name: Autoria e jogo offline no Chrome
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          node studio/workspace/authoring-browser.mjs
+      - name: Cue de operação real e áudio offline
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          node studio/workspace/operation-audio-browser.mjs
+      - name: Efeito real de operação aceita no Studio e exportado
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          node studio/workspace/operation-vfx-browser.mjs
+      - name: Regressões do workspace de produção
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          node studio/workspace/browser.mjs
+      - name: Documentos na mesma interface e capítulo jogável
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          node studio/workspace/editor-tabs-browser.mjs
+      - name: Autoria de estados e comportamento real offline
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          node studio/workspace/behavior-browser.mjs
+      - name: Câmera reativa na encosta e no exportado
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          export STUDIO_SLOPE_RELEASE=1
+          node tools/studio-camera-slope-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: Linux-Studio-autoria-${{ matrix.replica }}
+          path: |
+            _diagnostic/linux-native-witness/*.json
+            dist/authoring-*.png
+            dist/editor-tabs-*.png
+            dist/behavior-authoring-*.png
+            dist/operation-audio-*.png
+            dist/operation-audio-proof.json
+            dist/operation-vfx-*.png
+            dist/operation-vfx-proof.json
+            dist/studio-gl-lifecycle/*.png
+            dist/studio-gl-lifecycle/report.json
+          if-no-files-found: warn
+
+  objective:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'e8df77b99052bc56819c312d621a7ea4d456c163'
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: _diagnostic
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Exact official browser and native capability
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'e8df77b99052bc56819c312d621a7ea4d456c163'
+          test "$(node -p "require('./node_modules/playwright-core/package.json').version")" = '1.56.1'
+          node -e 'const b=require("./node_modules/playwright-core/browsers.json").browsers.find(x=>x.name==="chromium");if(b.revision!=="1194"||b.browserVersion!=="141.0.7390.37")process.exit(1)'
+          ./node_modules/.bin/playwright-core install --with-deps --no-shell chromium
+          export CHROME_BIN="$(node -e 'process.stdout.write(require("playwright-core").chromium.executablePath())')"
+          test -x "$CHROME_BIN"
+          "$CHROME_BIN" --version
+          sha256sum "$CHROME_BIN" package-lock.json
+          printf 'CHROME_BIN=%s\n' "$CHROME_BIN" >> "$GITHUB_ENV"
+          printf 'GL_DIAGNOSTIC_EXPECTED=141.0.7390.37\nGL_DIAGNOSTIC_WITNESS=%s\n' "$PWD/_diagnostic/linux-native-witness" >> "$GITHUB_ENV"
+          GL_DIAGNOSTIC_EXPECTED=141.0.7390.37 GL_DIAGNOSTIC_WITNESS="$PWD/_diagnostic/linux-native-witness" node _diagnostic/tools/gl-current-observer.mjs --probe
+          cat /etc/os-release
+          git diff --exit-code HEAD
+      - run: node --import ./tools/test-physics.mjs --test tests/studio-objective-progression.test.mjs tests/authored-operations.test.mjs tests/studio-operations-authoring.test.mjs tests/studio-authored-operation-host.test.mjs tests/objective-run.test.mjs tests/abilities.test.mjs tests/studio-operation-model-capabilities.test.mjs tests/studio-glb.test.mjs
+      - id: build
+        run: npm run build
+      - name: Built HTML hash receipts
+        run: sha256sum dist/index.html dist/titanic.html dist/studio.html
+      - name: Autoria e progressão contínua no jogo exportado
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          node studio/workspace/objective-progression-browser.mjs
+      - name: Autoria de GLB interativo e física real offline
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          node studio/workspace/glb-operation-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: Linux-Studio-objetivo-${{ matrix.replica }}
+          path: |
+            _diagnostic/linux-native-witness/*.json
+            dist/objective-progression-*.png
+            dist/glb-operation-*.png
+          if-no-files-found: warn
+
