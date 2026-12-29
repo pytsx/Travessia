@@ -101,7 +101,7 @@ export function observer(record){
         prior=skin
         if(record){
           const {angular,linear,kinetic,potential}=momentum(parts,frame.center,frame.velocity,g)
-          record({tick,stage,plan:frame.armPlan,active:frame.armActive,state:frame.state,axes:axes.splice(0),impulses:impulses.splice(0),patches,
+          record({tick,stage,supportAudit:frame.supportAudit,plan:frame.armPlan,active:frame.armActive,state:frame.state,axes:axes.splice(0),impulses:impulses.splice(0),patches,
             skin:Object.fromEntries(skin),support,stance:1,kinetic,potential,angular,linear,velocity:frame.velocity,
             head:parts.filter(p=>p.role==='head').map(p=>[vec(p.body.worldCom()),vec(p.body.linvel())]),
             center:frame.center,tilt:frame.tilt,margin:frame.margin,gap:frame.gap,pen:frame.penetration,

@@ -16,34 +16,54 @@ export function onFace(c,anchor,normal,material){
   return !!hit&&Math.abs(hit.timeOfImpact-.01)<.0001&&Math.abs(normal.dot(hit.normal))>.999
 }
 
-function region(mesh,rig,p){
-  const {position,skinWeight,skinIndex}=mesh.geometry.attributes
-  const index=mesh.geometry.index
+export function region(mesh,rig,p,instances){
   const eligible=new Set([p.s.from])
-  // A distal link owns its descendants (toes/fingers). Do not make the
-  // forearm responsible for the whole hand.
   if(p.role!=='elbow')p.bone.traverse(b=>{if(b.isBone)eligible.add(b.name)})
-  const inside=new Set()
-  for(let i=0;i<position.count;i++){
-    let weight=0
-    for(let j=0;j<4;j++)if(eligible.has(rig.skeleton.bones[skinIndex.getComponent(i,j)].name))
-      weight+=skinWeight.getComponent(i,j)
-    if(weight>=.6)inside.add(i)
+  const faces=[],points=new Map(),sources=[]
+  function add(o,rigid){
+    const {position,skinWeight,skinIndex}=o.geometry.attributes,index=o.geometry.index
+    const end=Math.min(index?.count??position.count,o.geometry.drawRange.start+o.geometry.drawRange.count)
+    const ids=new Map()
+    function vertex(i){
+      if(ids.has(i))return ids.get(i)
+      if(!rigid){
+        let weight=0
+        for(let j=0;j<4;j++)if(eligible.has(rig.skeleton.bones[skinIndex.getComponent(i,j)].name))
+          weight+=skinWeight.getComponent(i,j)
+        if(weight<.6){ids.set(i,-1);return -1}
+      }
+      const k=sources.length
+      sources.push({o,i,rigid})
+      ids.set(i,k)
+      return k
+    }
+    for(let i=o.geometry.drawRange.start;i+2<end;i+=3){
+      const a=vertex(index?index.getX(i):i),b=vertex(index?index.getX(i+1):i+1),c=vertex(index?index.getX(i+2):i+2)
+      if(a<0||b<0||c<0)continue
+      faces.push(a,b,c)
+      for(const id of [a,b,c])if(!points.has(id))points.set(id,V())
+    }
   }
-  const faces=[],points=new Map()
-  const end=Math.min(index?.count??position.count,mesh.geometry.drawRange.start+mesh.geometry.drawRange.count)
-  for(let i=mesh.geometry.drawRange.start;i+2<end;i+=3){
-    const a=index?index.getX(i):i,b=index?index.getX(i+1):i+1,c=index?index.getX(i+2):i+2
-    if(!inside.has(a)||!inside.has(b)||!inside.has(c))continue
-    faces.push(a,b,c)
-    for(const id of [a,b,c])if(!points.has(id))points.set(id,V())
-  }
+  add(mesh,false)
+  // Footwear can be an ordinary mesh mounted to the articulated foot.
+  // Never include a held tool in the palm, a hidden proxy or an instance.
+  if(p.role==='sole')p.bone.traverse(o=>{
+    // An explicitly registered source drives an instanced draw even if
+    // its own mesh is hidden. The parent's visibility still applies.
+    if(!o.visible&&!instances?.has(o))return
+    for(let a=o.parent;a&&a!==p.bone.parent;a=a.parent)if(!a.visible)return
+    if(o.isMesh&&!o.isSkinnedMesh&&!o.isInstancedMesh&&!o.isBatchedMesh&&
+      o.material?.visible&&o.material.opacity>0&&o.material.colorWrite)add(o,true)
+  })
   if(!faces.length)return null
   const trial=V(),bary=V(),tri=new Triangle()
   let last=-1
   function probe(anchor,normal,tick,previous){
     if(last!==tick){
-      for(const [i,v] of points)mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld)
+      for(const [id,v] of points){
+        const {o,i}=sources[id]
+        o.getVertexPosition(i,v).applyMatrix4(o.matrixWorld)
+      }
       last=tick
     }
     let best=Infinity,k=-1,low=Infinity
@@ -64,7 +84,7 @@ function region(mesh,rig,p){
       tracked=V()
       for(let j=0;j<3;j++)tracked.addScaledVector(points.get(previous.ids[j]),previous.weights[j])
     }
-    return {near,distance:Math.sqrt(best),gap:V(near).sub(anchor).dot(normal),
+    return {near,source:sources[ids[0]].rigid?'mounted':'skin',distance:Math.sqrt(best),gap:V(near).sub(anchor).dot(normal),
       plane:low-anchor.dot(normal),ids,weights:bary.toArray(),tracked}
   }
   probe.points=points
@@ -128,14 +148,14 @@ function resultant({c,rows},zone){
 }
 
 // Explicit diagnostic path. No collider edit, extra solver step or bone write.
-export function supportSensor(rig,parts,dt){
+export function supportSensor(rig,parts,dt,instances){
   let mesh
   rig.root.traverse(o=>{
     if(o.isSkinnedMesh&&o.skeleton===rig.skeleton&&o.visible&&
       (!mesh||o.geometry.attributes.position.count>mesh.geometry.attributes.position.count))mesh=o
   })
   const zones=new Map(),history=new Map()
-  for(const p of parts)if(mesh&&['sole','palm','elbow'].includes(p.role))zones.set(p,region(mesh,rig,p))
+  for(const p of parts)if(mesh&&['sole','palm','elbow'].includes(p.role))zones.set(p,region(mesh,rig,p,instances))
   let tick=0
   const pairs=[]
   return {
@@ -182,7 +202,7 @@ export function supportSensor(rig,parts,dt){
             const earlier=world(c,prev.local)
             drift=skin.tracked.sub(earlier).projectOnPlane(normal).length()
           }
-          row.skin={point:skin.near,same,gap:skin.gap,distance:skin.distance,plane:skin.plane,
+          row.skin={source:skin.source,point:skin.near,same,gap:skin.gap,distance:skin.distance,plane:skin.plane,
             drift,aligned:same&&skin.distance<.004}
         }
         if(bears&&vertical>(leaders.get(id)?.vertical??0))

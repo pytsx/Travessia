@@ -113,7 +113,17 @@ try{
       g.save()
       for(const key of Object.keys(localStorage))if(localStorage.getItem(key)?.includes(g.data.name))checkpoints.push(key)
     }
-    return {checkpoints,rows:proof.rows,stats:g.dizimoPilot.stats,mode:g.mode,roster:g.mobs.map(m=>[m.id,m.kind])}
+    // Distance from the live host trajectory to the rim of the nearest
+    // native step obstacle. Proximity alone never counts as a reaction.
+    const steps=g.obstacles.filter(o=>o.stepHeight>0).map(({x,z,r,stepHeight})=>{
+      let clearance=Infinity,tick
+      for(const {j,joints,position:[px,pz]} of proof.rows)if(joints){
+        const gap=Math.hypot(x-px,z-pz)-r
+        if(gap<clearance){clearance=gap;tick=j}
+      }
+      return {x,z,r,stepHeight,clearance,tick}
+    }).sort((a,b)=>a.clearance-b.clearance)
+    return {checkpoints,nearestStep:steps[0],rows:proof.rows,stats:g.dizimoPilot.stats,mode:g.mode,roster:g.mobs.map(m=>[m.id,m.kind])}
   })
   const {rows}=result
   const first=rows.find(r=>r.joints),back=rows.find(r=>r.returns&&r.owner==='kcc'&&!r.joints)

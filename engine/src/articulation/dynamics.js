@@ -700,7 +700,8 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       if(r.recovery?.contactTransfer)response=contactResponse(r,parts,basis,world.timestep,scale,Math.abs(world.gravity.y),surfaces,send,probe)
       if(adaptiveReach===true&&response)
         protection=armReach(r,parts,basis,world.timestep,Math.abs(world.gravity.y),surfaces,scale)
-      if(auditSupport===true&&response)sensor=supportSensor(rig,parts,world.timestep)
+      if(response&&(auditSupport===true||auditSupport?.instances instanceof WeakSet))
+        sensor=supportSensor(rig,parts,world.timestep,auditSupport.instances)
       if(r.recovery){
         const soles=parts.filter(p=>p.pad).map(p=>p.center.y-p.s.radius*scale)
         height=parts[0].center.y-Math.min(...soles)
