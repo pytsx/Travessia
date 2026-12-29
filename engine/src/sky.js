@@ -2,6 +2,9 @@ import * as T from 'three'
 import { random } from './physics.js'
 import { defineCloudProfile,defineStormAppearance,defineRainFogDensity } from './cloud-profile.js'
 import {registerAtmosphereUniforms} from './atmosphere-visibility.js'
+import {defineSpatialSky,createSpatialSkyMap} from './spatial-sky.js'
+import {spatialSkyGLSL} from './spatial-sky-glsl.js'
+import {ownSceneLease} from './meshes.js'
 // The river and sky sample the same continuous direction field. No longitude,
 // UV seam or pole. The periodic noise volume is shared across all chapters.
 export function volume() {
@@ -20,7 +23,11 @@ uniform highp sampler3D clouds;
 uniform vec3 pole,horizon,glow,cloudLight,cloudDark,starDir;
 uniform float drift,night,cloudCover,overcast,cloudDensityBias,cloudFormationScale;
 float mistNoise(vec3 x){return textureLod(clouds,x,0.).r;}
-vec3 heavens(vec3 d){
+${spatialSkyGLSL}
+vec3 heavens(vec3 d,vec3 origin){
+ #ifdef SPATIAL_SKY
+ if(spatialSkyEnabled>.5)return spatialHeavens(d,origin);
+ #endif
  if(d.y<=-.04)return horizon;
  float h=max(0.,d.y);
  float mu=max(0.,dot(d,starDir));
@@ -64,11 +71,14 @@ export function atmosphereDome(
     cloudProfile,
     stormAppearance,
     rainFogDensity,
+    spatialWeather,
   },
 ) {
   const profile=cloudProfile===undefined?undefined:defineCloudProfile(cloudProfile)
   const stormProfile=stormAppearance===undefined?undefined:defineStormAppearance(stormAppearance)
   const rainDensity=rainFogDensity===undefined?undefined:defineRainFogDensity(rainFogDensity)
+  const spatialProfile=spatialWeather===undefined?undefined:defineSpatialSky(spatialWeather)
+  const spatial=spatialProfile?createSpatialSkyMap(32):null
   const color = (value) => ({ value: new T.Color(value) })
   const uniforms = {
     clouds: { value: clouds },
@@ -90,6 +100,17 @@ export function atmosphereDome(
     transitionMist: {value:0},
     transitionTint: color(horizon),
   }
+  if(spatial){
+    const values=mode=>{const p=profile?.[mode];return new T.Vector4(p?.coverage??cover,p?.densityBias??0,p?.formationScale??1,p?.skyOvercast??0)}
+    Object.assign(uniforms,spatial.uniforms,{
+      spatialSkyHeights:{value:new T.Vector2(...spatialProfile.layers.map(l=>l.height))},spatialSkySpeeds:{value:new T.Vector2(...spatialProfile.layers.map(l=>l.speed))},
+      spatialSkyEdgeCells:{value:spatialProfile.edgeCells},spatialSkyRecipe:{value:profile?1:0},spatialSkyRecipeOvercast:{value:profile&&Object.hasOwn(profile.clear,'skyOvercast')?1:0},spatialSkyCover:{value:cover},
+      spatialSkyClear:{value:values('clear')},spatialSkyFog:{value:values('fog')},spatialSkyRain:{value:values('rain')},spatialSkyStorm:{value:values('storm')},
+      spatialSkyBaseColors:{value:Array.from({length:5},()=>new T.Color())},spatialSkyWarmColors:{value:Array.from({length:5},()=>new T.Color())},spatialSkyGreyColors:{value:Array.from({length:5},()=>new T.Color())},spatialSkyLightning:{value:new T.Color(0)},spatialSkySolar:{value:new T.Vector4(1,0,1,1)},spatialSkyStormLight:{value:stormProfile?.skyLight??1},
+      spatialSkyPrecipitationRain:{value:new T.Vector2(1,1)},spatialSkyPrecipitationStorm:{value:new T.Vector2(1,1)},
+    })
+    ownSceneLease(scene,[spatial.uniforms.spatialSkyField.value],()=>spatial.dispose())
+  }
   const sky = new T.Mesh(
     // A single triangle at the far depth. Reconstruct the same world ray
     // analytically, including off-centre projections and temporal jitter.
@@ -99,6 +120,7 @@ export function atmosphereDome(
     ),
     new T.ShaderMaterial({
       uniforms,
+      ...(spatial?{defines:{SPATIAL_SKY:1}}:{}),
       depthWrite: false,
       vertexShader: `varying vec3 ray;
  void main(){
@@ -111,7 +133,7 @@ export function atmosphereDome(
         `
  varying vec3 ray;
  uniform float transitionMist;uniform vec3 transitionTint;
- void main(){gl_FragColor=vec4(mix(heavens(normalize(ray)),transitionTint,transitionMist),1.);
+ void main(){gl_FragColor=vec4(mix(heavens(normalize(ray),cameraPosition),transitionTint,transitionMist),1.);
  #include <colorspace_fragment>
  }`,
     }),
@@ -130,7 +152,8 @@ export function atmosphereDome(
     cloudProfile:profile,
     stormAppearance:stormProfile,
     rainFogDensity:rainDensity,
-    dispose(){unregister();scene.remove(sky);sky.geometry.dispose();sky.material.dispose()},
+    updateSpatialWeather:spatial?.update,
+    dispose(){spatial?.dispose();unregister();scene.remove(sky);sky.geometry.dispose();sky.material.dispose()},
     animate(t) {
       uniforms.drift.value = offset + t * speed
     },

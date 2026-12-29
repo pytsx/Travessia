@@ -4,12 +4,14 @@ import { divinaCloudProfile,shownDivinaCloudProfile,divinaStormAppearance,divina
 import * as T from '@travessia/engine/three'
 import { random } from './mundo.js'
 
+const campaignCloudLayers=Object.freeze({version:1,layers:Object.freeze([Object.freeze({height:34,speed:1}),Object.freeze({height:64,speed:.55})]),edgeCells:2})
 export function skyDome(scene, tex, game, zenith, fog) {
   const id = game.region.sky
   const proof=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('cloudProfile'):null
   const pick = (colors) => colors[id]
   const sky = atmosphereDome(scene, {
     clouds: tex,
+    ...(game.climate?.field?.skyImage&&!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('spatialSky')==='original')?{spatialWeather:campaignCloudLayers}:{}),
     // The game authors this profile; only the native test build may request
     // the previous profile for a controlled A/B. Production always uses it.
     cloudProfile:proof==='legacy'?undefined:proof==='shown'||proof==='palette'?shownDivinaCloudProfile:divinaCloudProfile,

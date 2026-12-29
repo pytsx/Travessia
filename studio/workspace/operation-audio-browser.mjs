@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {launchNativeAudioBrowser,newNativeAudioPage} from '../../tools/native-browser-audio.mjs'
 import {traceFramebuffers,framebufferCheckpoint} from './framebuffer-trace.mjs'
+import {installOperationMarkerGate,cancelClaimBeforeMarker} from './operation-marker-gate.mjs'
 import {pathToFileURL} from 'node:url'
 import {readFile,mkdtemp,rm,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
@@ -15,7 +16,7 @@ const issues=[],network=[],proof={}
 let page,stage='init'
 async function open(path,label){
   const p=await newNativeAudioPage(browser,{offline:true,acceptDownloads:true,viewport:{width:1366,height:860}})
-  page=p;p.setDefaultTimeout(120000);await traceFramebuffers(p,label)
+  page=p;p.setDefaultTimeout(120000);await traceFramebuffers(p,label);await installOperationMarkerGate(p)
   // Read-only trusted input receipt: distinguish a swallowed/focus-lost
   // edge from a real native commit that failed to reach audio.
   await p.addInitScript(()=>{window.operationCueInputs=[];for(const type of ['keydown','keyup'])addEventListener(type,e=>{if(e.isTrusted&&['KeyE','Enter','Tab'].includes(e.code)){window.operationCueInputs.push({type,code:e.code,repeat:e.repeat,target:e.target?.id,focus:document.hasFocus(),active:document.activeElement?.id,tick:document.querySelector('#lab-player-motion')?.dataset.tick});if(window.operationCueInputs.length>60)window.operationCueInputs.shift()}},true)})
@@ -110,15 +111,11 @@ try{
   // focus-loss time after a real started claim. No change to the action clock.
   const dynamic=structuredClone(authored);dynamic.entities[0].dynamic=true;dynamic.operations.targets[0].actionId='push'
   await load(p,dynamic);await play(p);await enable(p);await ready(p)
-  await p.keyboard.down('KeyE')
-  try{
-    await p.waitForFunction(()=>document.querySelector('#lab-player-interaction').value.startsWith('Executando'),{},{polling:'raf'})
-    await p.keyboard.press('Tab')
-  }finally{await p.keyboard.up('KeyE')}
+  const cancelInput=await cancelClaimBeforeMarker(p)
   await p.waitForFunction(()=>Number(document.querySelector('#lab-player-interaction').dataset.cancelled)>0)
   await advance(p,12)
-  proof.cancel={audio:await audio(p),interaction:await inter(p)}
-  assert.equal(proof.cancel.audio.emitted,'0');assert.equal(proof.cancel.audio.peak,'0');assert.equal(proof.cancel.interaction.committed,'0')
+  proof.cancel={audio:await audio(p),interaction:await inter(p),cancelInput}
+  assert.equal(proof.cancel.audio.emitted,'0');assert.equal(proof.cancel.audio.peak,'0');assert.equal(proof.cancel.interaction.cancelled,'1');assert.equal(proof.cancel.interaction.committed,'0')
   await p.locator('#lab-canvas').focus();await leave(p)
   stage='muted actual commit is consumed';console.log(stage)
   await load(p,authored);await play(p);await enable(p);await toggle(p,true);await accept(p);await advance(p,12)
@@ -141,7 +138,7 @@ try{
   await writeFile('dist/operation-audio-proof.json',JSON.stringify({...proof,issues,network},null,2))
   console.log('Actual operation cue author/save/reopen, wall, cancelled claim, mute consumption, accepted once and offline WebAudio analyser PASS',JSON.stringify(proof))
 }catch(error){
-  console.error({stage,issues,network,ui:await page?.evaluate(()=>({status:document.querySelector('#lab-status')?.textContent,interaction:{...document.querySelector('#lab-player-interaction')?.dataset},audio:{...document.querySelector('#lab-audio-runtime')?.dataset},inputs:window.operationCueInputs,active:document.activeElement?.id,visible:document.visibilityState})).catch(()=>null)})
+  console.error({stage,issues,network,ui:await page?.evaluate(()=>({status:document.querySelector('#lab-status')?.textContent,interaction:{...document.querySelector('#lab-player-interaction')?.dataset},audio:{...document.querySelector('#lab-audio-runtime')?.dataset},inputs:window.operationCueInputs,marker:window.operationMarkerGate?.status(),active:document.activeElement?.id,visible:document.visibilityState})).catch(()=>null)})
   await page?.screenshot({path:'dist/operation-audio-failure.png'}).catch(()=>{})
   throw error
 }finally{await browser.close();await rm(temp,{recursive:true,force:true})}
