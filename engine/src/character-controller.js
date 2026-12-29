@@ -316,8 +316,32 @@ export function characterWorld(field, {
     const id=contacts.get(hit.collider.handle)
     return {id:typeof id==='string'||Number.isSafeInteger(id)?id:null,fraction:hit.time_of_impact,blocking:true}
   }
+  // Query the very same committed triangle colliders, including ceilings
+  // and sidewalls, without advancing the world or refitting its broadphase.
+  // Host admission separately verifies residence for the entire swept ball.
+  function sweepTerrainContact(from,to,radius){
+    if(disposed||!streamedTerrain||![from?.x,from?.y,from?.z,to?.x,to?.y,to?.z,radius].every(Number.isFinite)||radius<=0||radius>4)
+      throw new TypeError('Invalid native terrain contact')
+    const velocity={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z}
+    const ball=new R.Ball(radius),zero={x:0,y:0,z:0},rotation={x:0,y:0,z:0,w:1}
+    let result=null
+    // A seam tie is resolved by registered stable terrain identity, not
+    // by stream acquisition order or a recycled native handle.
+    for(const [id,collider] of [...terrainParts].sort(([a],[b])=>String(a)<String(b)?-1:String(a)>String(b)?1:0)){
+      const hit=collider.castShape(zero,ball,from,rotation,velocity,0,1,true)
+      const fraction=hit?.time_of_impact,witness=hit?.witness1
+      if(!Number.isFinite(fraction)||fraction<0||fraction>1||result&&fraction>=result.fraction)continue
+      if(![witness?.x,witness?.y,witness?.z].every(Number.isFinite))throw Error('Invalid native terrain witness')
+      // Terrain colliders were registered at identity. The contact witness
+      // lies on the native surface, not on the swept projectile's centre.
+      result={body:Object.freeze({kind:'terrain',id}),fraction,
+        x:from.x+velocity.x*fraction,y:from.y+velocity.y*fraction,z:from.z+velocity.z*fraction,
+        contactPoint:{x:witness.x,y:witness.y,z:witness.z}}
+    }
+    return result
+  }
   const surfaces = surfaceQueries(world, () => !dirty && !disposed)
-  return { sync, step, probeAdoption, clearSegment, toolOcclusion, addTerrain, removeTerrain, surfaces, get terrainCount(){return terrainParts.size}, dispose() {
+  return { sync, step, probeAdoption, clearSegment, toolOcclusion, sweepTerrainContact, addTerrain, removeTerrain, surfaces, get terrainCount(){return terrainParts.size}, dispose() {
     if (disposed) return
     disposed = true
     world.removeCharacterController(movement.controller)

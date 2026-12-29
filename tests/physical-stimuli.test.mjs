@@ -122,3 +122,10 @@ test('receiver exception retains committed prefix receipts and resumes without r
   assert.deepEqual(system.results.map(r=>[r.key,r.status]),[['body-1/a','denied'],['body-1/b','committed'],['body-1/c','committed']])
   assert.deepEqual(system.checkpoint(),{version:1,tick:2,seen:['body-1/a','body-1/b','body-1/c']})
 })
+
+test('physical contact packet uses actual winning surface witness, not the projectile centre',()=>{
+  const contact={contactId:'1:0',point:{x:0,y:1.09,z:0},contactPoint:{x:0,y:1,z:0}}
+  const s=contactStimulus(contact,hit)
+  assert.deepEqual(s.positionM,[0,1,0]);assert.equal(s.eventId,'1:0')
+  assert.deepEqual(contactStimulus({contactId:'1:0',point:contact.point},hit).positionM,[0,1.09,0])
+})

@@ -20,6 +20,12 @@ export const gifts = {
     alt: 'Meteoro · explosão de brasas',
     color: '#ff904a',
     desc: 'Dispare uma chama. Contra gelo, causa ruptura.',
+    // Authored gameplay tuning, in SI units. Independent of visual size,
+    // combat damage, mastery and the material encountered.
+    physicalStimulus:{
+      tap:{mode:'impact',energyJ:500,radiusM:.20,durationTicks:0},
+      hold:{mode:'impact',energyJ:6000,radiusM:.35,durationTicks:0},
+    },
     ranks: [
       { cost: 12, cooldown: 0.4, damage: 36, tip: '36 de dano por disparo' },
       { cost: 10, cooldown: 0.35, damage: 45, tip: '45 de dano e disparos mais rápidos' },

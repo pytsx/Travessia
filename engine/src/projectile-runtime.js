@@ -109,7 +109,8 @@ export function projectileRuntime(definition,{event=()=>{}}={}){
         (input.slab==null||typeof input.slab==='function')&&
         (input.query==null||typeof input.query==='function'&&input.slab==null),'contact group')
       const next=input.query?input.query(f.shot,frame.end,input.targets,policy.radius):castDisc(f.shot,frame.end,input.targets,policy.radius,input.slab??null)
-      assert(next==null||point(next)&&next.body!=null&&ranged(next.fraction,0,1),'contact result')
+      assert(next==null||point(next)&&next.body!=null&&ranged(next.fraction,0,1)&&
+        (next.contactPoint==null||point(next.contactPoint)),'contact result')
       hits[policy.id]=next
       // Earlier authored group wins exact fraction ties.
       if(next&&(!hit||next.fraction<hit.fraction)){hit=next;group=policy.id}
@@ -153,11 +154,13 @@ export function projectileRuntime(definition,{event=()=>{}}={}){
     if(outcome==='consume')f.s.ended=true
     else {f.s.name=nextProfile;f.s.owner=owner;f.s.generation++}
     const at=contact?f.result.point:f.shot
+    const witness=contact&&!f.result.terrain?f.result.hit?.contactPoint:null
     const envelope=Object.freeze({type:outcome==='reflect'?'reflected':'terminated',projectile:f.shot,projectileId:f.s.id,generation,
       contactId:contact?f.s.id+':'+generation:null,reason,source,owner:outcome==='reflect'?owner:source,
       faction:f.p.group,nextFaction:next?.group??null,group:contact?(f.result.terrain?'surface':f.result.group):null,
       target:contact&&!f.result.terrain?f.result.hit.body:null,
-      point:Object.freeze({x:at.x,y:at.y,z:at.z})})
+      point:Object.freeze({x:at.x,y:at.y,z:at.z}),
+      ...(witness?{contactPoint:Object.freeze({x:witness.x,y:witness.y,z:witness.z})}:{})})
     event(envelope)
     return envelope
   }

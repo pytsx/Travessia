@@ -5,6 +5,7 @@ import {sceneLighting,updateSceneAtmosphere} from '@travessia/engine/graphics'
 import {createVoxelScene,createVoxelField,voxelRecipe} from '@travessia/engine/voxel-world'
 import {createVoxelSnapshotPersistence} from '@travessia/engine/voxel-snapshot-persistence'
 import {prototypePhysicalMaterials} from '@travessia/engine/physical-materials'
+import {contactStimulus,orderedStimuli} from '@travessia/engine/physical-stimuli'
 import {createVoxelEditAdmission} from '@travessia/engine/voxel-edit-admission'
 import {gameSpec} from '../game.js'
 import {skyDome} from './ceu.js'
@@ -88,12 +89,12 @@ export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
     }
     animate.daylight=rig;return animate
   }
-  let pending=null,lastDig=null,tool=0,lastResult=null
+  let pending=null,lastDig=null,tool=0,lastResult=null,lastMagic=null,magicSerial=0
   // Authored game-tool capability, not a real-world human force. A single
   // discrete strike is offered at the same budget to every material.
   const tools=Object.freeze([{label:'Ferramenta leve',workBudget:30000},{label:'Ferramenta forte',workBudget:1000000},
     ...(game.voxelSelvaFar?[{label:'Impacto',workBudget:100000,radiusM:.78},
-      {label:'Impacto temporário · 10 s',workBudget:100000,radiusM:.78,durationTicks:600}]:[])])
+      {label:'Impacto temporário · 10 s',workBudget:100000,radiusM:.78,durationTicks:600},{label:'Brasa',spell:'fire'}]:[])])
   const format=j=>Math.round(j/1000)+' kJ'
   const materialNames={'river-sand':'Areia','dry-loam':'Terra','fractured-scree':'Pedra'}
 
@@ -104,6 +105,11 @@ export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
   if(game.voxelSnapshot)try{createVoxelField(recipe,game.voxelSnapshot)}
   catch(error){if(!(error instanceof RangeError))throw error;game.voxelSnapshot=null;game.send('toast','Prévia anterior incompatível · novo terreno')}
   const voxel=createVoxelScene({...options,snapshot:game.voxelSnapshot??null})
+  // Revision increases on every accepted edit and survives reload. A
+  // projectile ID is monotonic within a visit; the initial revision keeps
+  // its accepted persistent receipt distinct across visits. An unchanged
+  // revision has no accepted packet from this visit to collide with.
+  const magicSource='dante-voxel-'+voxel.revision
   function saveTerrain(){
     game.voxelSnapshot=voxel.snapshot()
     if(game.voxelPersistence){
@@ -125,6 +131,27 @@ export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
   }
   const guard=game.voxelSelvaNaturalStreamed?createSelvaResidency({voxel,proof,game,onProps:next=>{if(visual)for(const o of next)if(Math.abs(visual.anchors.find(a=>a.id===o.id).y-o.y)>.004)throw Error('Visual prop support diverged from native terrain');props=next;selvaArt?.sync?.(next);rig.invalidate()}}):game.voxelStreamed?createStreamedPreviewGuard(voxel):null
   function toolRay(){const p=game.p,{yaw,pitch}=game.effectiveAim(),from={x:p.x,y:game.eye(p),z:p.z},dir={x:Math.sin(yaw)*Math.cos(pitch),y:Math.sin(pitch),z:-Math.cos(yaw)*Math.cos(pitch)},reach=8;return {from,dir,reach,to:{x:from.x+dir.x*reach,y:from.y+dir.y*reach,z:from.z+dir.z*reach}}}
+  // A residency prediction, not collision. Pin only a conservative bounded
+  // envelope around the first live shot (or the current aim before launch).
+  // Actual admission still checks every closed swept segment independently.
+  function spellRay(){
+    const {from:eye,dir}=toolRay(),shot=game.shots.find(b=>b.physicalStimulus)
+    const from=shot?{x:shot.x,y:shot.y,z:shot.z}:{...eye,y:eye.y-.1}
+    const speed=shot?Math.hypot(shot.vx,shot.vy,shot.vz):1
+    const travel=shot?{x:shot.vx/speed,y:shot.vy/speed,z:shot.vz/speed}:dir
+    const radius=gameSpec.projectiles.friendly.sweeps[0].radius
+    const dims=recipe.chunks.map(n=>n*8*recipe.cellSize),min=[-dims[0]/2,0,-dims[2]/2],max=[dims[0]/2,dims[1],dims[2]/2]
+    const axes=['x','y','z'];let reach=8
+    for(let i=0;i<3;i++){
+      const axis=axes[i],p=from[axis],v=travel[axis],lo=min[i]+radius+1e-6,hi=max[i]-radius-1e-6
+      if(p<lo||p>hi)return undefined
+      if(v>0)reach=Math.min(reach,(hi-p)/v)
+      else if(v<0)reach=Math.min(reach,(lo-p)/v)
+    }
+    if(reach<=0)return undefined
+    return {from,radius,to:Object.fromEntries(axes.map(axis=>[axis,from[axis]+travel[axis]*reach]))}
+  }
+
   function fail(message='A edição foi interrompida. Reabra a prévia para recuperar o terreno salvo.'){
     globalThis.removeEventListener?.('pagehide',checkpointActive)
     game.mode='voxel-error'
@@ -134,17 +161,73 @@ export function makeVoxelPreview(scene,art,game,quality,{mountSelvaArt}={}){
     game.character?.dispose();game.character=null
     game.send('voxel-error',message)
   }
+  function selectToolIndex(next){
+    if(pending||next===tool||!tools[next])return false
+    // Equip through the same loadout authority; a switch cancels charge.
+    const id=tools[next].spell??'sword'
+    if(!game.equip(id))return false
+    tool=next
+    if(tools[tool].spell)game.loadout.spent=true // held input must release before charging in a new slot
+    if(tools[tool].spell)game.send('toast','Brasa · clique para lançar · segure direito para Meteoro')
+    else game.send('toast',tools[tool].label+' · '+format(tools[tool].workBudget))
+    return true
+  }
+  function magicResult(answer,stimulus,terminal){
+    lastMagic=Object.freeze({serial:++magicSerial,status:answer.status??'denied',reason:answer.reason??null,
+      revision:voxel.revision,...(stimulus?{stimulus}:{}),...(terminal?{point:terminal.point,contactPoint:terminal.contactPoint}:{}),
+      ...(answer.ledger?{ledger:answer.ledger,changed:answer.changed}:{})})
+    return lastMagic
+  }
+  function resolveContacts(terminals){
+    if(!game.voxelSelvaFar)return
+    // This tick already advanced the world (and expiry) in preview.step.
+    // orderedStimuli validates and deduplicates the complete bounded batch
+    // before any edit. Voxel field owns persistent receipts, quota and
+    // reservation; do not maintain a conflicting second custody ledger.
+    let batch
+    try{
+      const packets=terminals.map(terminal=>{
+        const b=terminal.projectile,v=Math.hypot(b.vx,b.vy,b.vz)
+        if(terminal.type!=='terminated'||terminal.reason!=='terrain'||terminal.target?.kind!=='terrain'||!terminal.contactPoint||b.physicalStimulus?.sourceId!==magicSource)throw RangeError('Invalid terrain terminal')
+        return contactStimulus(terminal,{...b.physicalStimulus,version:1,sourceId:magicSource,tick:voxel.tick,
+          direction:[b.vx/v,b.vy/v,b.vz/v],shape:'sphere'})
+      })
+      batch=orderedStimuli(packets,voxel.tick)
+    }
+    catch(error){if(error instanceof RangeError||error instanceof TypeError){magicResult({status:'denied',reason:'invalid-batch'});return}throw error}
+    const originals=new Map(terminals.map(terminal=>[terminal.contactId,terminal]))
+    let changed=false
+    try{
+      for(const stimulus of batch){
+        const answer=voxel.impact({revision:voxel.revision,stimulus})
+        magicResult(answer,stimulus,originals.get(stimulus.eventId))
+        if(answer.status==='committed'){changed=true;lastDig=null;rig.invalidate()}
+        const message=answer.status==='committed'?'Brasa · '+(materialNames[answer.ledger.material]??answer.ledger.material)+' mobilizado':
+          answer.reason==='duplicate'?'Contato já resolvido':answer.reason==='quota'?'Limite de estímulos da prévia atingido':answer.reason==='unresident-footprint'?'Terreno fora da região carregada':
+          answer.reason==='occupied-or-host-denied'?'Fora da trilha livre ou espaço ocupado':'Material resistente · sem alteração'
+        game.send('toast',message)
+      }
+    }catch(error){
+      if(changed)saveTerrain()
+      if(error instanceof RangeError&&!voxel.failed){magicResult({status:'denied',reason:'edit-limit'});game.send('toast','Limite de edição da prévia atingido');return}
+      fail();return
+    }
+    if(changed)saveTerrain()
+  }
   if(game.voxelSelvaFar)globalThis.addEventListener?.('pagehide',checkpointActive)
   game.voxelPreview={voxel,
     ...(visual?{selvaVisualProps:()=>visual.anchors,selvaVisualStats:visual.stats}:{}),
     ...(proof?{selvaProps:()=>props.map(o=>({id:o.id,kind:o.kind,x:o.x,y:o.y,z:o.z,nativeDelta:o.nativeDelta,solid:o.solid}))}:{}),
     ...(guard?{residency:guard.inspect,beforeTick(dt){
-      try{const ready=guard.plan(game.p,dt,game.voxelSelvaNaturalStreamed&&game.effectiveAim().pitch<-.3?toolRay():undefined);if(!ready)pending=null;return ready}
+      try{const spell=game.voxelSelvaFar&&(tools[tool].spell||game.shots.some(b=>b.physicalStimulus));const ready=guard.plan(game.p,dt,spell?spellRay():game.voxelSelvaNaturalStreamed&&game.effectiveAim().pitch<-.3?toolRay():undefined);if(!ready)pending=null;return ready}
       catch(error){fail('A prévia foi interrompida. Reabra para recuperar o terreno salvo.');return false}
     },permitsMovement(dt,dx,dz){return guard.permits(game.p,dt,dx,dz)}}:{}),
-get tool(){return tools[tool]},get lastResult(){return lastResult},
-    selectTool(){if(pending)return;tool=(tool+1)%tools.length;game.send('toast',tools[tool].label+' · '+format(tools[tool].workBudget))},
-    queue(mode){if(!pending)pending={mode,workBudget:tools[tool].workBudget}},clear(){pending=null},
+get tool(){return tools[tool]},get lastResult(){return lastResult},get lastMagic(){return lastMagic},
+    selectTool(){return selectToolIndex((tool+1)%tools.length)},
+    selectSpell(){const i=tools.findIndex(t=>t.spell==='fire');return i>=0&&selectToolIndex(i)},
+    ...(game.voxelSelvaFar?{magicSource,permitsProjectile:(from,to,radius)=>guard.permitsTool(from,to,radius),
+      resolveContacts,recordMiss(reason){magicResult({status:'denied',reason})}}:{}),
+    queue(mode){if(!pending&&!tools[tool].spell)pending={mode,workBudget:tools[tool].workBudget}},clear(){pending=null},
     step(){
       if(game.voxelSelvaFar){
         try{

@@ -719,7 +719,10 @@ export class Game {
   action(cmd, direction) {
     if (this.mode !== 'play') return
     const p = this.p
-    if(this.voxelMode && (cmd==='use'||cmd==='primary')){this.voxelPreview?.queue(cmd==='use'?'fill':'dig');return}
+    if(this.voxelMode && (cmd==='use'||cmd==='primary')){
+      if(!this.voxelPreview?.tool?.spell){this.voxelPreview?.queue(cmd==='use'?'fill':'dig');return}
+      if(cmd==='use'||p.equipped!==this.voxelPreview.tool.spell)return
+    }
     if (cmd === 'use') {
       this.use()
       if(this.pendingStrike&&(this.mode!=='play'||this.mount?.rider)){this.cancelStrike();p.swing=0}
@@ -985,6 +988,7 @@ export class Game {
   }
   projectiles(dt) {
     const runtime=this.projectileMotion,pass=runtime.beginPass()
+    const voxel=this.voxelSelvaFar?this.voxelPreview:null,contacts=[]
     if(this.shots.length&&(!this.projectileContactCache||this.projectileContactObstacles!==this.obstacles)){
       this.projectileContactCache?.dispose();this.projectileContactCache=staticSolidContactCache()
       this.projectileContactObstacles=this.obstacles
@@ -995,10 +999,21 @@ export class Game {
       const hostile=b.kind==='enemy',profile=hostile?'hostile':'friendly'
       const frame=runtime.begin(b,profile,dt,pass,b.from)
       if(!frame)return false
-      const end=frame.end
-      const range=gameSpec.projectiles[profile].sweeps[0].radius+Math.max(Math.abs(end.x-b.x),Math.abs(end.z-b.z))
+      const end=frame.end,radius=gameSpec.projectiles[profile].sweeps[0].radius
+      if(voxel&&!voxel.permitsProjectile(b,end,radius)){
+        // Far artwork has no authoritative collider. No invented contact
+        // against it, even when the endpoint is below the height datum.
+        runtime.finish(frame,'consume',{reason:'unresident'})
+        voxel.recordMiss('unresident')
+        return false
+      }
+      const range=radius+Math.max(Math.abs(end.x-b.x),Math.abs(end.z-b.z))
       const {hits:{wall,actor},hit}=runtime.sweep(frame,{
-        wall:{targets:nearby(this.obstacles,b,range+(this.projectileRockMargin||0)),query:(from,to,targets,radius)=>sweepSolidContact(from,to,targets,radius,o=>this.projectileSolid(o),this.projectileContactCache)},
+        wall:{targets:nearby(this.obstacles,b,range+(this.projectileRockMargin||0)),query:(from,to,targets,radius)=>{
+          const solid=sweepSolidContact(from,to,targets,radius,o=>this.projectileSolid(o),this.projectileContactCache)
+          const terrain=voxel?this.character.sweepTerrainContact(from,to,radius):null
+          return terrain&&(!solid||terrain.fraction<solid.fraction)?terrain:solid
+        }},
         actor:{targets:hostile?[this.p]:this.mobs,slab:victim=>{
           if(victim.hp<=0)return null
           const eye=this.eye(victim)
@@ -1012,11 +1027,17 @@ export class Game {
       )
         this.changeCrate('ignite')
       runtime.commitPosition(frame,hit||end)
-      const expired=runtime.advanceClock(frame),below=!expired&&b.y<ground(this.field,b.x,b.z)
+      const expired=runtime.advanceClock(frame),below=!voxel&&!expired&&b.y<ground(this.field,b.x,b.z)
       if(expired||below||(wall&&hit===wall)){
-        // Preserve expiry and endpoint ground precedence over actor contact.
-        const reason=expired?'expired':below?'ground':'wall'
-        const terminal=runtime.finish(frame,'consume',{reason,contact:reason==='wall'})
+        // Preserve expiry and endpoint ground precedence for the classic
+        // heightfield. Editable terrain owns an actual native contact.
+        const terrain=voxel&&hit===wall&&wall?.contactPoint&&wall.body.kind==='terrain'
+        const reason=expired?'expired':below?'ground':terrain?'terrain':'wall'
+        const terminal=runtime.finish(frame,'consume',{reason,contact:reason==='wall'||reason==='terrain'})
+        if(voxel){
+          if(reason==='terrain'&&b.from===this.p&&b.physicalStimulus)contacts.push(terminal)
+          else voxel.recordMiss(reason)
+        }
         this.sparks(terminal.projectile,b.kind,7,undefined,undefined,Object.freeze({kind:'terminal',terminal}))
         return false
       }
@@ -1093,6 +1114,9 @@ export class Game {
       runtime.finish(frame,'continue')
       return true
     },b.rankBonus===true))
+    // Resolve after all native queries for this fixed step. The first
+    // committed edit must never change a later projectile's contact.
+    if(contacts.length)voxel.resolveContacts(contacts)
     if (this.waves && this.mission.finished) this.shots.length = 0
     this.warnings = this.warnings.filter((w) => {
       if (w.from.hp <= 0) return false
@@ -1369,7 +1393,7 @@ export class Game {
     const spec = this.book.current(p.equipped)
     const release = this.loadout.hold(
       dt,
-      input.secondary && !!spec && !this.mount?.rider,
+      input.secondary && !!spec && !this.mount?.rider && (!this.voxelMode||this.voxelPreview?.tool?.spell===p.equipped),
       0.85,
       spec &&
         !this.book.remaining(p.equipped, this.time) &&
@@ -1453,6 +1477,7 @@ export class Game {
     monitor.mark('movimento e combate')
     if(this.voxelMode)this.voxelPreview?.step()
     else this.ai(dt)
+    if(this.voxelMode&&this.mode!=='play')return
     monitor.mark('IA')
     this.projectiles(dt)
     updateStormHazard(this,dt)

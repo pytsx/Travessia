@@ -103,3 +103,53 @@ Windows, Node 24.16.0, seed 234890. Cem amostras por operação, dois aqueciment
 O teste de CPU cobre 17 amostras alteradas e 8 chunks, incluindo halo. O snapshot final retém o recibo para deduplicação. A memória reportada cobre os buffers residentes, sem estimativa de heap ou VRAM. O worker distante é exercitado separadamente no Chrome real com SwiftShader e teto de uma tarefa. O teste de jogo usa o raio autoral de 0,78 m e mira por contato nativo. Verificou altura 3,328125 → 2,575108 → 3,328125 m na prova de CPU e retorno exato do hash SHA-256 `eda8af7519f837374a6b1695123698bae7f36f551994b2373047636f3def0a0a`.
 
 O custo síncrono de uma troca pode ultrapassar os 16,7 ms de um quadro a 60 Hz. Impactos frequentes precisam de medição no equipamento alvo. Os números não estimam FPS. Permanecem fora desta adoção a conversão da campanha clássica, vínculo dos feitiços, simulação térmica, deformação plástica abaixo da ruptura e destruição estrutural.
+
+## Commit 5 — ligação real de Brasa ao terreno editável
+
+A entrada normal **Selva voxel · 24 m (experimental)** expõe um quinto modo,
+Brasa (tecla **2**, ou **R** após as quatro ferramentas existentes). O clique
+normal lança a Brasa; segurar o botão direito carrega o Meteoro na mesma
+autoridade de mana, duração, cooldown e projétil da Divina. No toque, a seleção
+de ferramenta também alterna para Brasa e o botão Carregar utiliza o mesmo
+input contínuo. A campanha heightfield e as demais prévias não ganham uma
+capacidade de escavação silenciosa. Os valores 500 J / 0,20 m e 6.000 J /
+0,35 m são parâmetros de autoria, não medições de fogo real e tampouco um
+multiplicador do dano visual.
+
+- A região física residente continua limitada a doze chunks. A predição de
+  residência apenas reserva uma envolvente espacial, não faz raycast. Cada
+  segmento real do projétil requer residência de todo o volume de varredura.
+  Fora da região, o projétil é consumido sem contato; o visual distante não
+  autoriza edição.
+- A varredura de esfera consulta diretamente os mesmos colliders Rapier do
+  terreno, sem outro mundo, refit ou tick. O menor TOI determina o contato
+  em relação aos objetos sólidos e alvos já existentes. Empate entre chunks
+  é estável por ID; o objeto sólido conserva a precedência no empate. A
+  posição visual é o centro do projétil, e a testemunha nativa da superfície
+  é a entrada física da matéria. O plano horizontal fictício da prévia não
+  é usado para contato.
+- O envelope pago é escolhido no lançamento, com origem da visita derivada
+  da revisão persistente inicial. Somente o terminal real vencedor em
+  terreno produz um pacote. A etapa síncrona de projéteis primeiro recolhe
+  todos os contatos e só então ordena e entrega o lote; não pode alterar
+  a geometria entre varreduras do mesmo tick. O receptor SDF mantém a única
+  custódia de recibos e sua quota; duplicata e pacote de visita anterior
+  não alteram o terreno. O relógio é o tick efetivamente avançado da prévia
+  (pausa e residência que bloqueia o passo não fabricam ticks).
+- A matéria, não o feitiço, resolve a remoção. Na Selva natural há terra
+  (dry-loam) e pedra (fractured-scree), não areia. O teste CPU usa uma
+  Brasa paga em terra e no ponto real de pedra, e um Meteoro pago no mesmo
+  contato da pedra. O primeiro mobiliza terra, não pedra, enquanto o
+  Meteoro produz uma remoção autorizada de aproximadamente 0,08639 m³ /
+  190,06 kg da pedra. Essas são saídas da geometria amostrada, não uma
+  receita hardcoded. Alvos, céu, região ausente, trilha protegida, pausa e
+  reentrega inválida não podem remover matéria. A campanha normal mantém
+  seu comportamento anterior até existir terreno editável homologado.
+- O save continua na chave isolada já existente da Selva 24 m. Capturas,
+  travessia ida/volta e reabertura verificam a mesma revisão, recibos,
+  registro nativo e geometria. Não migra o save da campanha.
+
+Reprodução: npm test; npm run build:divina; e
+SELVA_MAGIC_VIDEO=1 node tools/selva-magic-terrain-browser.mjs. O roteiro
+abre a entrada normal de produção sem query de laboratório, usa controles
+reais do jogador e lê somente HUD/armazenamento. A gravação é opcional.
