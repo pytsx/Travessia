@@ -38,8 +38,28 @@ Only its **test build** recognizes `?proceduralTree=forest_oak_mature` (or the
 other three IDs); this replaces the visual wood/leaf geometry of existing batches
 and normalizes the variation's center trunk height to the native 4.5m asset scale.
 The test scene uses one variant across the batch with existing rotation and
-size variation, not a mixed-species forest. Production Divina defaults are
-untouched.
+size variation, not a mixed-species forest. Those statements describe the original pilot. The campaign host now selects
+`forest_oak_young` or `forest_oak_mature` deterministically from chapter seed
+and the authored tree coordinates, only in the two existing wooded chapters
+(Selva and Jardim). Both parts retain the original CC0 bark and leaf atlases;
+wood/leaf geometry is generated together so crowns follow branch tips. No
+conifer species is implied for the existing `cypress` label, which already
+used the same broadleaf atlas. The authored native root, trunk radius and
+height set the transformation; root tips intersect the ground, the original
+obstacle stays authoritative, and conservative bounds include every LOD and
+wind. One geometry per variant/part/LOD per scene, sharing material and
+texture resources; no new shader or per-tree mesh. The original scene
+placement RNG is unchanged. The experimental voxel host retains the previous
+pack unless a test explicitly requests a variant. In test HTML
+`?proceduralTree=original` is the matched baseline; no-query selects the
+campaign default. The original named A/B route remains available.
+
+The campaign acceptance fixtures are `campaign-procedural-trees.test.mjs`,
+`campaign-procedural-tree-browser.mjs` (both wooded chapters, native collision,
+matched clear/storm HDR camera and render budget), and
+`campaign-procedural-tree-production-browser.mjs` (actual normal offline menu).
+The native default acceptance is separate from the historical pilot below;
+CPU layout and geometry evidence alone are not visual approval.
 
 ## Bounded costs
 Per model: all three LODs retain only two visible mesh parts and shared textures.
