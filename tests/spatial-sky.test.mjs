@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from '@travessia/engine/three'
 import {meteorology,climate,spatialClimate} from '@travessia/engine'
-import {defineSpatialSky,resolveCloudDetail,DEFAULT_CLOUD_PREFERENCE,setSceneCloudDetail,sampleCloudComposition,sampleDirectionalWeather,projectCloudRay,blendSkyFields,createSpatialSkyMap} from '../engine/src/spatial-sky.js'
+import {defineSpatialSky,resolveCloudDetail,DEFAULT_CLOUD_PREFERENCE,setSceneCloudDetail,stellarCloudTransmission,sampleCloudComposition,sampleDirectionalWeather,projectCloudRay,blendSkyFields,createSpatialSkyMap} from '../engine/src/spatial-sky.js'
 const profile={version:1,layers:[{height:34,speed:1},{height:64,speed:.55}],edgeCells:2}
 const near=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} != ${b}`)
 const channels=['rain','fog','storm','cloud']
@@ -224,4 +224,19 @@ test('safe scene cloud tier changes shared sky and V2 water without reconstructi
   for(const key of ['SPATIAL_SKY_CUMULUS','SPATIAL_SKY_CUMULUS_REFLECT','SPATIAL_SKY_COMPOSITION'])assert.equal(w.defines[key],undefined)
   assert.throws(()=>setSceneCloudDetail(scene,4),RangeError)
  }finally{sky.dispose();dispose(scene)}
+})
+
+test('stars use direct transmission through both optical cloud columns, not diffuse color blend',async()=>{
+ const {atmosphere}=await import('../engine/src/sky.js')
+ assert.equal(stellarCloudTransmission(0,0),1)
+ assert.equal(stellarCloudTransmission(1,0),0);assert.equal(stellarCloudTransmission(0,1),0)
+ assert.ok(stellarCloudTransmission(.03)>.78)
+ assert.ok(stellarCloudTransmission(.5)<.004)
+ assert.ok(stellarCloudTransmission(.3,.4)<.001)
+ for(let i=1;i<=100;i++){const a=i/100,b=(i-1)/100;assert.ok(stellarCloudTransmission(a)<=stellarCloudTransmission(b));assert.ok(stellarCloudTransmission(a,.2)<=stellarCloudTransmission(a))}
+ assert.throws(()=>stellarCloudTransmission(-.1),RangeError)
+ assert.match(spatialSkyGLSL,/stellarCloudTransmission\(lowCoverage\*lowCover\*low.visibility,high.shape.x\*highCover\*high.visibility\)/)
+ assert.match(spatialSkyGLSL,/sky=mix\(sky,lowLight,[^;]+;[\s\S]*?float stars=.*starTransmission;[\s\S]*?mistNoise\(d\*3\.7\)/)
+ assert.match(atmosphere,/sky=mix\(sky,color,cloudCover\*cover\*\(\.95-\.38\*disk\)\);\s*float stars=night\*stellarCloudTransmission\(cloudCover\*cover,0\.\)/)
+ assert.match(atmosphere,/t\*=t;t\*=t;return t\*t;/)
 })

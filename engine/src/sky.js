@@ -23,6 +23,14 @@ uniform highp sampler3D clouds;
 uniform vec3 pole,horizon,glow,cloudLight,cloudDark,starDir;
 uniform float drift,night,cloudCover,overcast,cloudDensityBias,cloudFormationScale;
 float mistNoise(vec3 x){return textureLod(clouds,x,0.).r;}
+// Direct stellar radiance is extinguished through the actual cloud column.
+// The diffuse colour blend intentionally stays soft; it is not the clear
+// line-of-sight fraction for distant point sources. Reuse its optical alpha
+// before artistic layer/disk multipliers, with bounded optical extinction.
+float stellarCloudTransmission(float lowOpacity,float highOpacity){
+ float t=(1.-clamp(lowOpacity,0.,1.))*(1.-clamp(highOpacity,0.,1.));
+ t*=t;t*=t;return t*t;
+}
 ${spatialSkyGLSL}
 vec3 heavens(vec3 d,vec3 origin){
  #ifdef SPATIAL_SKY
@@ -45,11 +53,12 @@ vec3 heavens(vec3 d,vec3 origin){
  float rim=smoothstep(.34,.56,layer)*(1.-smoothstep(.5,.77,layer));
  vec3 color=mix(cloudLight,cloudDark,smoothstep(.36,.74,layer));
  color+=glow*rim*(.12+pow(mu,4.)*.83);
- if(night>0.){
- float dots=mistNoise(d*3.7);
- sky+=vec3(.72,.88,1.)*smoothstep(.891,.994,dots)*night;
- }
  sky=mix(sky,color,cloudCover*cover*(.95-.38*disk));
+ float stars=night*stellarCloudTransmission(cloudCover*cover,0.);
+ if(stars>0.){
+ float dots=mistNoise(d*3.7);
+ sky+=vec3(.72,.88,1.)*smoothstep(.891,.994,dots)*stars;
+ }
  return mix(horizon,sky,smoothstep(-.04,.23,d.y));
 }`
 
