@@ -1,3 +1,5 @@
+import {publishedSnapshot,leaveStudioOrPublished} from './studio-published-test.mjs'
+import {studioPane,studioControl,studioDrawer,studioChoose} from './studio-workspace-test.mjs'
 // Actual existing Studio authored operations + 256m physical residence.
 // Production mode has no test hook, no coordinate injection or synthetic facts.
 import assert from 'node:assert/strict'
@@ -8,7 +10,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises'
 import {existsSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {blank} from '../studio/world.js'
-const release=process.env.STUDIO_SECTOR_RELEASE==='1'||(process.env.STUDIO_SECTOR_RELEASE!=='0'&&!existsSync('dist/test-studio.html')),out=resolve(process.env.STUDIO_SECTOR_OUTPUT||'dist/studio-sector-operations-proof-'+(release?'release':'test'));await mkdir(out,{recursive:true})
+const release=process.env.STUDIO_SECTOR_RELEASE==='1'||(process.env.STUDIO_SECTOR_RELEASE!=='0'&&!existsSync('dist/test-workspace.html')),out=resolve(process.env.STUDIO_SECTOR_OUTPUT||'dist/studio-sector-operations-proof-'+(release?'release':'test'));await mkdir(out,{recursive:true})
 const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
 const errors=[],network=[];let currentPage,stage='startup',farProof=null
 async function page(file){const p=await newNativeAudioPage(browser,{offline:true,viewport:{width:1280,height:860},acceptDownloads:true});p.setDefaultTimeout(120000);p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY/.test(m.text()))errors.push(m.text())});p.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())});await p.goto(pathToFileURL(resolve(file)).href,{waitUntil:'domcontentloaded'});currentPage=p;return p}
@@ -77,10 +79,10 @@ async function play(p,{cancel=false,label='play'}={}){
  let native
  if(!release){native=await p.locator('#lab-canvas').evaluate(c=>({dynamic:c.__studioRigidResidenceTest(),water:c.__studioEnvironmentTest()}));assert.equal(native.dynamic.terrain.render,native.dynamic.rigidTerrain);assert.ok(native.dynamic.terrain.peak<=12);assert.equal(native.water.water.reflection,1);assert.ok(native.water.water.pulses>0);assert.equal(native.dynamic.states.find(s=>s.id===4).active,false)}
  stage=label+':return';console.log(stage);await walk(p,'KeyS','z',.75);const returned=await pose(p);assert.ok(Number(returned.z)>0);assert.equal(Number((await interaction(p)).committed),2);assert.equal(Number((await pose(p)).dashCount),0,'no unintended dash from harness')
- await p.keyboard.press('Escape');await p.getByText('Modo de edição.').waitFor();return {before,pushed,denied,crossed,returned,acceptedAudio,native}
+ await leaveStudioOrPublished(p);return {before,pushed,denied,crossed,returned,acceptedAudio,native}
 }
 try{
- stage='author';console.log(stage);let p=await page(release?'dist/studio.html':'dist/test-studio.html');await p.getByText(/Plano de 64/).waitFor();await load(p,source)
+ stage='author';console.log(stage);let p=await page(release?'dist/studio.html':'dist/test-workspace.html');await p.waitForSelector('#ws:not([inert])');await studioPane(p,'world');await load(p,source)
  await p.getByText('Ambiente e iluminação',{exact:true}).click();await p.selectOption('#lab-env-mode','outdoor');await p.selectOption('#lab-env-weather','clear');await p.check('#lab-water-enabled');await p.fill('#lab-water-z','0');await p.press('#lab-water-z','Tab')
  await p.locator('#ops-panel summary').click();const field=id=>p.locator('#ops-'+id)
  async function addTarget(id,label){await field('kind').selectOption('interaction');await field('entity').selectOption(String(id));await field('label').fill(label);await field('add').click();await field('status').filter({hasText:'Etapas salvas'}).waitFor()}
@@ -90,12 +92,12 @@ try{
  await load(p,authored);assert.deepEqual(await save(p),authored)
  if(!release){
    const inspect=()=>p.locator('#lab-canvas').evaluate(c=>c.__studioRigidResidenceTest())
-   const focus=async id=>{await p.selectOption('#lab-selection',String(id));await p.locator('#lab-selection').dblclick();await p.waitForFunction(id=>document.querySelector('#lab-canvas').__studioRigidResidenceTest().states.find(s=>s.id===id)?.active,id)}
+   const focus=async id=>{await studioChoose(p,id);await p.click('#ws-focus');await p.waitForFunction(id=>document.querySelector('#lab-canvas').__studioRigidResidenceTest().states.find(s=>s.id===id)?.active,id)}
    await focus(1);const initial=await inspect();await focus(4);const distant=await inspect();assert.equal(distant.states.find(s=>s.id===1).active,false);await focus(1);const resumed=await inspect();assert.equal(resumed.states.find(s=>s.id===4).active,false);assert.deepEqual(resumed.states.find(s=>s.id===1).state.translation,initial.states.find(s=>s.id===1).state.translation);farProof={initial,distant,resumed}
  }
  stage='play';console.log(stage);await p.click('#lab-play');const played=await play(p,{cancel:true,label:'01-play'});assert.deepEqual(await save(p),authored)
  const[d]=await Promise.all([p.waitForEvent('download'),p.click('#lab-publish')]);const html=resolve(out,'sector-operations-world.html');await d.saveAs(html);await p.close()
- stage='export';console.log(stage);p=await page(html);const exported=await play(p,{label:'02-export'});assert.deepEqual(await save(p),authored)
+ stage='export';console.log(stage);p=await page(html);const embedded=await publishedSnapshot(p,authored);const exported=await play(p,{label:'02-export'});await publishedSnapshot(p,authored,embedded)
  assert.equal(await p.locator('#lab-canvas').evaluate(c=>typeof c.__studioRigidResidenceTest),release?'undefined':'function')
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])
  await writeFile(resolve(out,'proof.json'),JSON.stringify({authored,played,exported,farProof,release,errors,network},null,2));console.log('Studio 256m native dynamic/water/action/LOS/objective/audio seam and offline roundtrip PASS',played,exported)

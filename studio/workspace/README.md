@@ -1,6 +1,6 @@
 # Travessia Studio · revisão do espaço de edição
 
-Workspace padrão aprovado, integrado pela porta nativa do Lab. A [auditoria #221](https://github.com/pytsx/Travessia/pull/221) descreve a base histórica 5b7058d. O build padrão de produção abre diretamente este editor; o menu antigo não é uma rota ou opção de edição. Os editores especializados continuam acessíveis pelo workspace. A fixture instrumentada do Lab existe somente para os testes nativos internos.
+Workspace padrão aprovado, integrado pela porta nativa do Lab. A [auditoria #221](https://github.com/pytsx/Travessia/pull/221) descreve a base histórica 5b7058d. O build padrão de produção abre diretamente este editor; o menu antigo não é uma rota ou opção de edição. Os editores especializados continuam acessíveis pelo workspace. As provas instrumentadas exercitam o mesmo Studio; não há outra interface de edição.
 
 ## Executar na raiz
 
@@ -12,7 +12,7 @@ CHROME_BIN=/caminho/do/chromium node studio/workspace/authoring-browser.mjs
 CHROME_BIN=/caminho/do/chromium node studio/workspace/browser.mjs
 ```
 
-Abra `dist/studio.html` no Chrome com WebGL 2. A primeira preparação do Studio exige o modelo de voz validado da Divina. A execução do HTML pronto é local. O build de teste gera `dist/test-studio.html` (fixture nativa instrumentada) e `dist/test-workspace.html` (mesmo host com workspace). A prova automatizada usa `dist/studio.html` sem exemplos por padrão; a suíte completa testa também o shell instrumentado.
+Abra `dist/studio.html` no Chrome com WebGL 2. A primeira preparação do Studio exige o modelo de voz validado da Divina. A execução do HTML pronto é local. O build de teste gera apenas `dist/test-workspace.html`, o mesmo Studio com diagnósticos de teste. A prova automatizada usa `dist/studio.html` sem exemplos por padrão; a suíte completa testa também o shell instrumentado.
 
 Opcionalmente, execute `node studio/workspace/build.mjs caminho.json` para gerar `dist/workspace.html` com exemplos privados. O empacotador usa o mesmo shell do build padrão. O primeiro abre automaticamente pelo importador original e os outros ficam em **Projeto**. O arquivo gerado contém esses mundos e seus modelos. Mantenha a cópia privada. O comando sem argumentos inicia vazio. Não embuta saves, campanhas ou dados privados no Git.
 

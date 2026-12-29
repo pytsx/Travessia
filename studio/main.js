@@ -3,7 +3,6 @@ import { schema as forest } from '../games/divina-comedia/schema.js'
 import { schema as sea } from '../games/titanic/schema.js'
 import { readCampaign } from '../games/divina-comedia/campaign.js'
 import { history } from './history.js'
-import { facialPanel } from './facial.js'
 import { laboratory } from './lab.js'
 const $ = (id) => document.getElementById(id)
 const schemas = [forest, sea],
@@ -16,7 +15,7 @@ let schema,
   edits,
   selected,
   drag,
-  url,
+  previewLoaded=false,
   loadedRevision,
   opening = false
 const frame = $('game-frame')
@@ -165,7 +164,7 @@ function render() {
   }
   $('objects').replaceChildren(...nodes)
   if(typeof gameTabId!=='undefined'&&gameTabId&&channelWanted==='game')$('hand-panel').animationDock?.change(gameTabId,{dirty:JSON.stringify(edits.document)!==gameBaselines.get(gameTabId)})
-  $('apply-preview').hidden = !url || frame.hidden || loadedRevision === revision()
+  $('apply-preview').hidden = !previewLoaded || frame.hidden || loadedRevision === revision()
   $('first').value = d.mission.first
   $('selection').value = selected
 }
@@ -291,7 +290,6 @@ function builtGame(id) {
   }
   return payloads.get(id)
 }
-const openFace=facialPanel(builtGame)
 function revision() {
   return JSON.stringify([schema.game, chapter, schema === forest ? project(true) : edits.document])
 }
@@ -321,6 +319,15 @@ function showMap() {
   map.toggleAttribute('hidden',false)
   $('apply-preview').hidden = true
 }
+function retirePreview(){
+  // Keep the retired sandbox a secure but empty document. In Chromium
+  // an explicitly navigated opaque about:blank loses secure context.
+  frame.srcdoc='<!doctype html>'
+  previewLoaded=false
+  loadedRevision=null
+  $('scene-game').disabled=true
+  showMap()
+}
 function showGame() {
   frame.hidden = false
   map.toggleAttribute('hidden',true)
@@ -328,7 +335,7 @@ function showGame() {
 }
 const launch = safely(async () => {
   if (opening) return
-  if (url && loadedRevision === revision()) return showGame()
+  if (previewLoaded && loadedRevision === revision()) return showGame()
   opening = true
   try {
     const expected = revision()
@@ -337,11 +344,13 @@ const launch = safely(async () => {
       schema === forest ? project(true) : edits.document,
       schema === forest ? chapter : undefined,
     )
+    const html=await file.text()
     if (expected !== revision()) return
-    const previous = url
-    url = URL.createObjectURL(file)
-    frame.src = url
-    if (previous) URL.revokeObjectURL(previous)
+    // A file-origin Blob produces blob:null, an insecure native audio
+    // context. Sandboxed srcdoc instead inherits secure-context capability
+    // without same-origin access to the authoring document.
+    frame.srcdoc=html
+    previewLoaded=true
     loadedRevision = expected
     $('scene-game').disabled = false
     showGame()
@@ -371,7 +380,7 @@ function tab(lab, hands = false, item, tabId, kind=hands?'hands':null) {
   if(dock&&kind==='game'){
     if(!gameDocked){dock.mountGame($('scene-editor'));gameDocked=true;dock.closed('game',id=>{const target=gameTabs.get(id),baseline=gameBaselines.get(id);if(target&&baseline){const next=schemas.find(s=>s.game===target.game),states=next===forest?chapters:sessions,slot=next===forest?target.chapter:next;states.set(slot,history(JSON.parse(baseline),scene(next)))}gameTabs.delete(id);gameBaselines.delete(id)})}
     if(gameTabId&&gameTabs.has(gameTabId))gameTabs.get(gameTabId).selected=selected
-    if(gameTabId!==tabId&&url){frame.src='about:blank';URL.revokeObjectURL(url);url=loadedRevision=null;$('scene-game').disabled=true;showMap()}
+    if(gameTabId!==tabId&&previewLoaded)retirePreview()
     const target=item??gameTabs.get(tabId)??{game:forest.game,chapter:0};gameTabs.set(tabId,target);gameTabId=tabId
     if(target.game===forest.game)chapter=target.chapter
     open(target.game);if(target.selected){selected=target.selected;render()}if(!gameBaselines.has(tabId))gameBaselines.set(tabId,JSON.stringify(edits.document))
@@ -388,7 +397,6 @@ function tab(lab, hands = false, item, tabId, kind=hands?'hands':null) {
   }
   const panel = $('hand-panel')
   panel.hidden = !hands
-  $('studio-hands').setAttribute('aria-pressed', String(hands))
   if (hands && !showHands && !loadingHands) {
     panel.inert = true
     loadingHands = import('./hands.js').then(({handEditor})=>handEditor(panel)).then(show=>{
@@ -402,8 +410,6 @@ function tab(lab, hands = false, item, tabId, kind=hands?'hands':null) {
   }
   showHands?.(hands,requestedHands,requestedTab)
   labWanted = lab
-  $('studio-lab').setAttribute('aria-pressed', String(lab))
-  $('studio-scenes').setAttribute('aria-pressed', String(!lab && !hands))
   $('scene-editor').hidden = lab || !!kind
   $('lab-panel').hidden = !lab && !(kind&&dock)
   if (lab && !showLab && !openingLab) {
@@ -419,25 +425,13 @@ function tab(lab, hands = false, item, tabId, kind=hands?'hands':null) {
   }
   showLab?.(lab||kind==='vfx')
   $('lab-menu').hidden = !lab
-  if ((lab || kind&&kind!=='game') && url) {
-    frame.src = 'about:blank'
-    URL.revokeObjectURL(url)
-    url = loadedRevision = null
-    $('scene-game').disabled = true
-    showMap()
-  }
+  if ((lab || kind&&kind!=='game') && previewLoaded)retirePreview()
 }
-$('studio-lab').onclick = () => tab(true)
-$('studio-scenes').onclick = () => tab(false)
-$('studio-hands').onclick = () => tab(false, true)
 Object.defineProperty($('lab-panel'),'workspaceRoutes',{value:Object.freeze({
-  version:1,scene:()=>tab(true),scenes:()=>tab(false),gameDocuments:()=>[...templates.map((d,chapter)=>({game:forest.game,chapter,key:'divina-'+chapter,title:d.title})),{game:sea.game,key:sea.game,title:'Titanic'}],hands:(item,id)=>tab(false,true,item,id),
-  body:(item,id)=>tab(false,false,item,id,'body'),face:(item,id)=>$('hand-panel').animationDock?tab(false,false,item,id,'face'):openFace(),
+  version:1,scene:()=>tab(true),gameDocuments:()=>[...templates.map((d,chapter)=>({game:forest.game,chapter,key:'divina-'+chapter,title:d.title})),{game:sea.game,key:sea.game,title:'Titanic'}],hands:(item,id)=>tab(false,true,item,id),
+  body:(item,id)=>tab(false,false,item,id,'body'),face:(item,id)=>tab(false,false,item,id,'face'),
   vfx:(item,id)=>tab(false,false,item,id,'vfx'),behavior:(item,id)=>tab(false,false,item,id,'behavior'),game:(item,id)=>tab(false,false,item??(id?undefined:{game:forest.game,chapter:0,key:'divina-0',title:templates[0].title}),id,'game')
 })})
 const viewMode = new URLSearchParams(location.search).get('view')
-if(__TEST__)tab(!['scenes','hands'].includes(viewMode),viewMode==='hands')
-else {
-  if(['scenes','hands','body','face','vfx','behavior'].includes(viewMode))$('hand-panel').addEventListener('studio-documents-ready',()=>{const routes=$('lab-panel').workspaceRoutes;routes[viewMode==='scenes'?'game':viewMode]()},{once:true})
-  tab(true)
-}
+if(['scenes','hands','body','face','vfx','behavior'].includes(viewMode))$('hand-panel').addEventListener('studio-documents-ready',()=>{const routes=$('lab-panel').workspaceRoutes;routes[viewMode==='scenes'?'game':viewMode]()},{once:true})
+tab(true)

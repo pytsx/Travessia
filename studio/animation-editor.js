@@ -69,12 +69,13 @@ export function animationEditor(type,dock,project,builtGame){
         last=t
         native.showContacts(npc.overlay)
         const row=native.render()
+        if(__TEST__)screen.querySelector('canvas').__studioChannelProof=Object.freeze(JSON.parse(JSON.stringify(row)))
         if(plan.npc){npc.telemetry(row.articulation);input.show(row.articulation)}
         ui.support.textContent=physicalSummary(row.articulation)||row.rows?.map(r=>r.action+(r.fallback?' · '+r.fallback:'')).join(' / ')||'Repouso'
       },dispose:()=>native.dispose()}
     }
     else{const display=new Display(screen.querySelector('canvas'),{fov:27,near:.01,far:4}),native=portrait(display,library,model,true,()=>Number(ui.angle.value));let sampler
-      stage={reset(){sampler?.reset();sampler=faceScoreSampler(native.face,plan);last=0},sample(t){sampler.sample(t,{speech:voice?.sample(),reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches});native.render();ui.support.textContent='Olhos e sobrancelhas rígidas · mandíbula aproximada, sem articulação de lábios'},dispose(){native.dispose();display.dispose()}}}
+      stage={reset(){sampler?.reset();sampler=faceScoreSampler(native.face,plan);last=0},sample(t){const speech=voice?.sample(),reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches,pose=sampler.sample(t,{speech,reducedMotion});native.render();if(__TEST__)screen.querySelector('canvas').__studioChannelProof=Object.freeze(JSON.parse(JSON.stringify({time:t,speech,pose,reducedMotion,capabilities:native.face.capabilities})));ui.support.textContent='Olhos e sobrancelhas rígidas · mandíbula aproximada, sem articulação de lábios'},dispose(){native.dispose();display.dispose()}}}
     stage.reset()
   }
   const clock=presentationControls(ui.transport,{prefix:type+'-editor',render(state){frame=state;drawHead?.(state.progress);if(visible&&stage){if(state.cancelled){stage.reset();stage.sample(0);status('Cancelado')}else stage.sample(state.elapsed)}}})
@@ -172,7 +173,7 @@ export function animationEditor(type,dock,project,builtGame){
   ui.open.onclick=()=>ui.file.click();ui.file.onchange=async()=>{try{const file=ui.file.files[0];ui.file.value='';if(!file||file.size>65536)return;const raw=JSON.parse(await file.text());const next=codec.load(!body&&raw.layers?{version:1,cues:raw.layers.map(layer=>({at:0,layer}))}:raw);edit(d=>replaceDocument(d,next),0)}catch(e){status(e.message,true)}}
   ui.save.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(edits.document,null,2)],{type:'application/json'}));a.download=type+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
   ui.store.onclick=()=>{try{project.save(type,ui.key.value,edits.document);baseline=JSON.stringify(edits.document);dock.change(id,{key:ui.key.value,title:ui.key.value,dirty:false});status('Salva no projeto · '+ui.key.value)}catch(e){status(e.message,true)}}
-  ui.return.onclick=()=>document.getElementById('studio-lab').click()
+  ui.return.onclick=()=>document.getElementById('lab-panel').workspaceRoutes.scene()
   if(!body&&builtGame){voice=previewVoice(builtGame);const select=make(ui.extra,'select'); // speech remains optional audition, not authored score
     // Add persistent controls beside the viewport, outside the per-clip inspector.
     const tools=screen.parentElement.querySelector('.hs-tools');if(tools){tools.append(select);for(const [i,c] of JSON.parse(document.getElementById('studio-speech').textContent).entries())select.add(new Option(c.caption,i));const b=make(tools,'button','Ouvir fala');b.onclick=async()=>{const clip=JSON.parse(document.getElementById('studio-speech').textContent)[+select.value];if(await voice.play(clip))clock.play()}}}

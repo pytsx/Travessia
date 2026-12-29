@@ -1,3 +1,4 @@
+import {publishedSnapshot,leaveStudioOrPublished} from './studio-published-test.mjs'
 // Normal production editor/playable export, native Web Audio test sink only.
 // Real keyboard accepted operation, real native zone movement and document
 // roundtrip; no debug hooks, game-state injection, physical audio device claim.
@@ -37,6 +38,8 @@ async function enable(p){
   await p.keyboard.press('Enter')
   await waitState(p,{state:'running',enabled:true})
   await p.locator('#lab-canvas').focus()
+  const tick=Number(await p.locator('#lab-player-motion').getAttribute('data-tick'))
+  await p.waitForFunction(t=>document.hasFocus()&&document.activeElement.id==='lab-canvas'&&Number(document.querySelector('#lab-player-motion').dataset.tick)>t,tick)
 }
 async function push(p){
   await p.waitForFunction(()=>document.querySelector('#lab-player-interaction').dataset.target==='1')
@@ -48,7 +51,7 @@ async function push(p){
   await p.waitForFunction(()=>Number(document.querySelector('#lab-audio-runtime').dataset.peak)>0)
   const one=await state(p)
   assert.equal(one.emitted,'1')
-  await p.keyboard.press('Escape');await p.getByText('Modo de edição.').waitFor()
+  await leaveStudioOrPublished(p)
   await waitState(p,{enabled:false,active:0})
   return one
 }
@@ -82,11 +85,12 @@ try{
   await play(p);await enable(p);const first=await push(p);console.log('64 authored accepted',first)
   assert.deepEqual(await save(p),authored)
   const file=await publish(p,'audio64');await p.close()
-  p=await page(file);await play(p,true)
+  p=await page(file);await play(p,true);const embedded=await publishedSnapshot(p,authored)
   // Exported scene must not autoplay until explicit user action.
   assert.equal((await state(p)).enabled,'false')
-  await enable(p);const reopened=await push(p);console.log('64 reopened accepted',reopened);assert.deepEqual(await save(p),authored)
-  // Old v1 document clears optional audio/operations and remains silent.
+  await enable(p);const reopened=await push(p);console.log('64 reopened accepted',reopened);await publishedSnapshot(p,authored,embedded);await p.close()
+  // Old v1 document replacement belongs to the canonical Studio, not its published game.
+  p=await page(src);await p.waitForSelector('#ws:not([inert])');await load(p,authored);assert.deepEqual(await save(p),authored)
   await load(p,base);assert.equal((await save(p)).audio,undefined)
   assert.equal(await p.locator('#lab-audio-enable').isHidden(),true)
   await p.close()
@@ -111,13 +115,13 @@ try{
     finally{await p.keyboard.up('KeyW');await p.keyboard.up('ShiftLeft')}
     await waitState(p,{active:0,emitted:1})
     const outside=await state(p)
-    await p.keyboard.press('Escape');await p.getByText('Modo de edição.').waitFor()
+    await leaveStudioOrPublished(p)
     await waitState(p,{enabled:false,active:0})
     return {inside,outside}
   }
   const firstZone=await zone(p);console.log('256 authored zone',firstZone);assert.deepEqual(await save(p),large)
   const file256=await publish(p,'audio256');await p.close()
-  p=await page(file256);const reopenedZone=await zone(p,true);assert.deepEqual(await save(p),large)
+  p=await page(file256);const embedded256=await publishedSnapshot(p,large);const reopenedZone=await zone(p,true);await publishedSnapshot(p,large,embedded256)
   assert.equal(await p.locator('#lab-canvas').evaluate(c=>typeof c.__studioNavigationTest),'undefined')
   assert.deepEqual(issues,[]);assert.deepEqual(network,[])
   const result={preview,first,reopened,firstZone,reopenedZone,issues,network}

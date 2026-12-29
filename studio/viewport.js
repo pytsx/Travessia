@@ -1,10 +1,13 @@
+import {createStudioPlayerViewBinding} from './player-scene-binding.js'
 import {bodyClips,createBodyActions} from '@travessia/engine/body-actions'
 import {mountConstruction} from './authoring/construction.js'
 import {compileLibrary} from './authoring/library.js'
 import {playback} from './authoring/playback.js'
 import {surfacePool} from '@travessia/engine/pbr-surfaces'
 import {mountRiverCrossing} from '@travessia/engine/river-crossing'
-import {createStudioCameraProfile} from './play-profile.js'
+import {createLocalLights} from '@travessia/engine/local-lights'
+import {compileStudioLocalLights} from './local-light-authoring.js'
+import {createStudioCameraProfile,createStudioOpticsProfile} from './play-profile.js'
 import { navigationOverlay } from './navigation-overlay.js'
 import {setStudioVisibility} from './scene-transition.js'
 import { actorOutfit, studioActorArchetype } from './wardrobe-catalog.js'
@@ -22,11 +25,6 @@ import {
   fittedOutfit,
   humanCharacter,
 } from '@travessia/engine/humans'
-import { TransformControls } from 'three/addons/controls/TransformControls.js'
-import { vfxPreview } from './vfx/preview.js'
-import { changedTransform, projectTransform, snapSteps } from './transform.js'
-import { transformTestGeometry } from './transform-test.js'
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { instantiateModel } from '@travessia/engine/assets'
 import {mountStudioVoxelPreview} from './voxel-preview.js'
 import {createTerrainPortGroup} from '@travessia/engine/rigid-bodies'
@@ -43,16 +41,10 @@ const geometries = {
   platform: new T.BoxGeometry(2, 0.18, 2),
 }
 
-function insideSupport(o, x, z) {
-  const dx = x - o.x, dz = z - o.z
-  if (!o.halfX) return Math.hypot(dx, dz) < o.r
-  const c = Math.cos(o.yaw || 0), s = Math.sin(o.yaw || 0)
-  return Math.abs(dx*c - dz*s) <= o.halfX && Math.abs(dx*s + dz*c) <= o.halfZ
-}
-
 export { loadModel } from '@travessia/engine/assets'
 
 export function viewport(canvas, assets, onTransform = {}) {
+  const {TransformControls,OrbitControls,vfxPreview,changedTransform,projectTransform,snapSteps,transformTestGeometry}=onTransform.authorPorts??{}
   const display = Display.forGame(canvas,studioSpec,{surfaceSize:()=>{
     const {clientWidth:width,clientHeight:height}=canvas
     if(!width||!height)return null
@@ -74,14 +66,15 @@ export function viewport(canvas, assets, onTransform = {}) {
     return {objects:group?.children.length??0,points:line?.geometry.attributes.position.count??0,gl:gl.getContext().getError()}
   }})
   configureSceneAtmosphere(scene,studioSpec.visuals.fog)
-  const orbit = new OrbitControls(cam, canvas)
-  const gizmo = new TransformControls(cam, canvas)
-  const proxy = new T.Object3D()
-  scene.add(proxy, gizmo.getHelper())
+  const editor=(typeof __PUBLISHED_RUNTIME__==='undefined'||!__PUBLISHED_RUNTIME__)&&onTransform.editor
+  const orbit = editor?new OrbitControls(cam,canvas):{target:new T.Vector3(),enabled:false,update(){cam.lookAt(this.target)}}
+  const gizmo = editor?new TransformControls(cam,canvas):null
+  const proxy = editor?new T.Object3D():null
+  if(gizmo){scene.add(proxy,gizmo.getHelper())
   // Editor affordances are not scenery; remain legible at maximum zoom.
   gizmo.getHelper().traverse(o=>{if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])m.fog=false})
   gizmo.setSize(0.85)
-  gizmo.enabled = false
+  gizmo.enabled = false}
   orbit.target.set(0, 0.6, 0)
   cam.position.set(8, 9, 13)
   orbit.maxPolarAngle = Math.PI * 0.495
@@ -125,10 +118,8 @@ export function viewport(canvas, assets, onTransform = {}) {
   scene.add(terrain)
   const objects = new T.Group()
   scene.add(objects)
-  const indicator = new T.Box3Helper(new T.Box3(), 0xffd584)
-  indicator.visible = false
-  indicator.material.fog=false
-  scene.add(indicator)
+  const indicator=editor?new T.Box3Helper(new T.Box3(),0xffd584):null
+  if(indicator){indicator.visible=false;indicator.material.fog=false;scene.add(indicator)}
   const ray = new T.Raycaster()
   const mouse = new T.Vector2()
   const projectiles = streakBatch(200)
@@ -136,6 +127,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   const tail = new T.Vector3()
   scene.add(projectiles.mesh)
   const visuals = new Map()
+  const localLights=createLocalLights(scene,{resolveAnchor:id=>visuals.get(Number(id))?.root})
   // Studio owns this explicitly selected authored-GLB profile and preview
   // climate. No Divina species, asset pack or rules are imported.
   const windClock=createVegetationWindClock(),windProfile=defineVegetationWind({amplitude:.16,space:'world',attribute:'_bend'})
@@ -177,7 +169,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     scale: proxy.scale.clone(),
     yaw: T.MathUtils.radToDeg(Math.atan2(2*(proxy.quaternion.w*proxy.quaternion.y + proxy.quaternion.x*proxy.quaternion.z), 1-2*(proxy.quaternion.y**2 + proxy.quaternion.z**2))),
   })
-  function orbitState() { orbit.enabled = !player && !gizmo.dragging && !(gizmo.enabled && gizmo.axis) }
+  function orbitState() { if(gizmo)orbit.enabled = !player && !gizmo.dragging && !(gizmo.enabled && gizmo.axis) }
   function placeProxy(entity) {
     const object = visuals.get(entity.id)?.root
     if (!object) return
@@ -187,6 +179,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     proxy.updateMatrixWorld()
   }
   function updateGizmo() {
+    if(!gizmo)return
     const entity = entities.get(selected)
     const available = transformEnabled && !player && entity && !(mode === 'rotate' && entity.kind === 'platform')
     if (!available) { gizmo.detach(); gizmo.enabled = false; orbitState(); return }
@@ -198,6 +191,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     orbitState()
   }
   function configureGizmo() {
+    if(!gizmo)return
     gizmo.setMode(mode)
     gizmo.setSpace('world')
     gizmo.showX = gizmo.showZ = mode !== 'rotate'
@@ -223,6 +217,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   }
   // Capture resets the selection guard before the official controls handle
   // the new pointer. Their hover axis steals orbit only while on the gizmo.
+  if(gizmo){
   canvas.addEventListener('pointerdown', event => {
     gesture = false
     if (gizmo.enabled && event.button === 0) {
@@ -256,6 +251,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       else { updateGizmo(); onTransform.cancel?.() }
     })
   })
+  }
   // Test builds expose only read-only facts/geometry from the real controls.
   // The browser proof still uses native pointer input; release builds omit
   // this entire observer and its helper through the build-time constant.
@@ -263,6 +259,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   if (typeof __TEST__ !== 'undefined' && __TEST__) {
     // Keep pixel dimensions identical across A/B captures even on software GL.
     if (new URLSearchParams(location.search).has('vfxProof')) display.adapt = undefined
+    if(gizmo){
     const geometry = transformTestGeometry(gizmo, cam, canvas)
     gizmo.addEventListener('objectChange', () => { if (drag) testPreviews++ })
     Object.defineProperty(window, '__studioTransformTest', { value: Object.freeze({
@@ -275,6 +272,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         pointStart:gizmo.pointStart.toArray(), cameraPosition:cam.position.toArray(), cameraQuaternion:cam.quaternion.toArray(),
       }),
     }) })
+    }else Object.defineProperty(window,'__studioTransformTest',{value:Object.freeze({segmentObjects:()=>[...visuals].map(([id,{root}])=>({id,identity:root.uuid,visible:root.visible,position:root.position.toArray()}))})})
   }
   if(typeof __TEST__!=='undefined'&&__TEST__){
     Object.defineProperty(canvas,'__studioActorPoolTest',{value:()=>({stats:actorPool.stats(),disposedResources:actorDisposals,actors:[...visuals].filter(([,v])=>v.bind).map(([id,v])=>({id,uuid:v.root.uuid,x:entities.get(id).x,action:entities.get(id).action,model:entities.get(id).model,outfit:actorOutfit(entities.get(id)),panel:v.root.getObjectByName('Studio utility vest')?.geometry.attributes.position.count??0,socket:v.root.getObjectByName('Studio utility clip')?.parent.name??null}))})})
@@ -396,7 +394,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     objects.add(root)
     visuals.set(e.id, { root, owned, animate, poseRig, wind, vegetation })
   }
-  const vfx = onTransform.editor ? vfxPreview({
+  const vfx = editor ? vfxPreview({
     scene, canvas, gl, cam, particles: studioSpec.budgets.particles,
     selection: () => visuals.get(selected)?.root,
     height: (x=0,z=0) => worldField.height(x,z),
@@ -421,6 +419,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     resetEnvironment(terrain) {
       markerLayer.clear();clearBoundaryPreview()
       worldField=terrain.field;climate=terrain.climate;basin=terrain.water
+      localLights.sync(compileStudioLocalLights(activeDoc,worldExtent(activeDoc),worldField))
       water?.update(0,null,[]);outdoor?.invalidate()
     },
     clearAreaMarker(){markerLayer.clear()},
@@ -456,6 +455,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (!actorData) actorData = await actors()
     },
     resize,
+    get opticalAvailable(){return display.postprocessing},
     segmentVisibility(id,visible) {
       const visual=visuals.get(id)
       if(visual)setStudioVisibility(visual,{segment:visible})
@@ -474,6 +474,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     },
     vfx,navigation,resetPlayback,
     signal(key,position){performanceView?.signal(key,position)},
+    operationCue(receipt){performanceView?.operationCue(receipt)},
     get performance(){return library?.performance},
     get recipes(){return library},
     presentationStats(){return {...performanceView?.inspect(),materials:materials.stats.materials}},
@@ -499,29 +500,17 @@ export function viewport(canvas, assets, onTransform = {}) {
       dressed(rig, owned, true, source)
       rig.face({ owned })
       if(outdoor)root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}})
-      const floor = (x, z) => {
-        if(voxelPreview){const feet=root.position.y;return voxelPreview.sampleFoot(x,z,feet)??feet}
-        let y = field.height(x, z)
-        for (const o of player.supports)
-          if (
-            o.walkable &&
-            o.top <= player.root.position.y + 0.025 &&
-            insideSupport(o, x, z)
-          )
-            y = Math.max(y, o.top)
-        return y
-      }
+      const sceneBinding=createStudioPlayerViewBinding(field,root)
       player = {
         root,
         poseRig:rig,
-        supports: [],
+        sceneBinding,
         eyeHeight: source.eyes[0][1],
         owned,
-        field,
         showArms: rig.perspective(),
-        animation: rig.motion({ floor }),
+        animation: rig.motion({floor:(x,z)=>voxelPreview?(voxelPreview.sampleFoot(x,z,root.position.y)??root.position.y):sceneBinding.floor(x,z)}),
         third: follow.initialThird,
-        follow,
+        follow,optics:createStudioOpticsProfile(display,definition),
         lastTime: 0, boundaryRevision:0,
       }
       resetPlayback()
@@ -535,6 +524,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       if (!player) return
       scene.remove(player.root)
       for (const disposable of player.owned) disposable.dispose()
+      player.optics?.dispose()
       labMaterial.uniforms.contact.value.z = 0
       player = undefined
       resetPlayback()
@@ -551,8 +541,9 @@ export function viewport(canvas, assets, onTransform = {}) {
     rebuild(doc, { field, foundations, water:authoredWater, river:authoredRiver, voxel:authoredVoxel, climate:clock },sim) {
       markerLayer.clear();clearBoundaryPreview()
       if(!authoredVoxel&&voxelEditView){cam.position.copy(voxelEditView.position);orbit.target.copy(voxelEditView.target);orbit.update();voxelEditView=undefined}
+      localLights.detach() // retain native slots, detach before visual roots retire
       cancelTransform()
-      gizmo.detach()
+      gizmo?.detach()
       library=compileLibrary(doc,actorSpec.actions)
       entities = new Map(doc.entities.map(e => [e.id,e]))
       for(const link of library?.bindings??[])if(link.kind==='body')bodySequences.set(entities.get(link.target),link)
@@ -633,6 +624,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         }else put(e,foundations.get(e.id),field)
         visuals.get(e.id).root.position.set(e.x,(foundations.get(e.id)?.level??field.height(e.x,e.z))+(e.kind==='platform'?0:e.y),e.z)
       }
+      localLights.sync(compileStudioLocalLights(doc,activeExtent,field))
       // No indefinite cache for deleted authoring entities: retain at most
       // one free slot per currently used archetype, dispose all others.
       const keys=new Set(doc.entities.filter(e=>e.kind==='actor').map(actorKey))
@@ -732,19 +724,21 @@ export function viewport(canvas, assets, onTransform = {}) {
     },
     draw(sim, time, body, impact, hardware, support,boundary) {
       if (player && body) {
+        player.optics?.update(hardware)
         if(boundary&&boundary.revision!==player.boundaryRevision){player.boundaryRevision=boundary.revision;player.follow.reset();display.post?.reset();display.opticalTargetResolver?.reset()}
-        const { root, showArms, animation, field, third } = player
+        const {root,showArms,animation,sceneBinding,third}=player
+        const {field}=sceneBinding
         const ground = field.height(body.x, body.z)
         root.position.set(body.x, ground + body.y, body.z)
         const dt = Math.max(0, time - player.lastTime)
-        player.supports = sim.colliders()
+        sceneBinding.supports = sim.colliders()
         labMaterial.uniforms.contact.value.set(body.x, body.z, 0.65 / (1 + Math.max(0, body.y) * 3))
         body.facing = body.yaw
         root.rotation.y = Math.PI - body.facing
         playerEye.set(body.x, ground + body.y + player.eyeHeight, body.z)
         const external = player.follow.update(dt, {
           body, eye: playerEye.y, third, impact, support,
-          obstacles: player.supports, height: voxelPreview?(x,z)=>voxelPreview.sampleFoot(x,z,root.position.y)??root.position.y:field.height,
+          obstacles: sceneBinding.supports, height: voxelPreview?(x,z)=>voxelPreview.sampleFoot(x,z,root.position.y)??root.position.y:field.height,
         },hardware)
         projectReticle(player.follow.presentationAim)
         if(typeof __TEST__!=='undefined'&&__TEST__){
@@ -773,8 +767,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         }
       }
       const visual = visuals.get(selected)
-      indicator.visible = !!visual && !player
-      if (visual) indicator.box.setFromObject(visual.root)
+      if(indicator){indicator.visible=!!visual&&!player;if(visual)indicator.box.setFromObject(visual.root)}
       projectiles.begin()
       for (const shot of sim.shots) {
         const trail = Math.min(0.025, shot.age)
@@ -784,7 +777,7 @@ export function viewport(canvas, assets, onTransform = {}) {
       for (const hit of sim.impacts)
         projectiles.point(hit, 0.13 + 0.7 * (0.24 - hit.life), amber, hit.life / 0.24)
       projectiles.end()
-      if (gizmo.enabled && !drag && entities.has(selected)) placeProxy(entities.get(selected))
+      if (gizmo?.enabled && !drag && entities.has(selected)) placeProxy(entities.get(selected))
       if (!player) orbit.update()
       if(residentTerrain){const focus=player&&body?body:orbit.target;residentTerrain.update(focus,sim.prepareSectorBodies(focus,residentTerrain))}
       performanceView?.draw(sim,time,onTransform.actionFrame,posePreview?.id)

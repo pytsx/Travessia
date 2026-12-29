@@ -43,3 +43,16 @@ export function navigationPanel({read,show,clear,report,build=createStudioNaviga
   }
   return {calculate,sample,invalidate,dispose(){if(closed)return;closed=true;invalidate()},get ready(){return !!active}}
 }
+
+// Same human-readable native diagnostic in author preview and published play.
+export function navigationReportText(result){
+  if(result.state==='ready'||result.state==='unreachable'){
+    const {route}=result
+    return (route.points?'Rota '+route.distance.toFixed(2)+' m · '+route.points.length+' pontos':'Nenhuma rota completa.')+' · direta '+route.direct.toFixed(2)+' m · visão '+(route.blocked?'obstruída':'livre')
+  }
+  return ({disabled:'Diagnóstico desativado.',preparing:'Preparando malha de navegação…',unreachable:'Nenhuma rota completa.',invalidated:'Calcule a rota após editar o mundo.',error:result.message})[result.state]??''
+}
+export function navigationMemoryText(result){
+  const label={track:'Alvo percebido',investigate:'Última posição observada',idle:'Sem estímulo'}[result.mode]
+  return result.point?label+' · X '+result.point.x.toFixed(2)+' / Z '+result.point.z.toFixed(2):label
+}

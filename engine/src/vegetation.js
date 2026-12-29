@@ -30,11 +30,28 @@ export function inspectVegetationBend(geometry,attribute='bend',maximum=Infinity
   }
   return peak
 }
-export function createVegetationWindClock(){
+export function createVegetationWindClock({spatial=false}={}){
   const clock={time:{value:0},strength:{value:1},origin:{value:new T.Vector2()}}
-  return Object.freeze({...clock,update(time,strength,originX=0,originZ=0){
+  // One small texture owned by the scene, not by each tree or material.
+  // RG=start XZ, BA=end XZ, with linear hardware spatial interpolation.
+  const packed=spatial?new Uint8Array(32*32*4):null
+  if(packed)for(let k=0;k<packed.length;k+=4){packed[k]=packed[k+2]=191;packed[k+1]=packed[k+3]=155}
+  const texture=packed?new T.DataTexture(packed,32,32,T.RGBAFormat):null
+  if(texture){texture.magFilter=texture.minFilter=T.LinearFilter;texture.generateMipmaps=false;texture.needsUpdate=true}
+  const field=texture?{texture:{value:texture},bounds:{value:new T.Vector3(-155,1/320,1/64)},blend:{value:0}}:null
+  let source=null,revision=-1
+  return Object.freeze({...clock,field,update(time,strength,originX=0,originZ=0){
     if(!Number.isFinite(time)||!Number.isFinite(strength)||!Number.isFinite(originX)||!Number.isFinite(originZ)||strength<0||strength>2.6)throw new TypeError('Invalid vegetation wind state')
     clock.time.value=time;clock.strength.value=strength;clock.origin.value.set(originX,originZ)
+  },updateField(next){
+    if(!field||!next)return
+    if(next.size!==32||next.windImage.length!==packed.length)throw new RangeError('Expected 32×32 vegetation wind field')
+    if(source!==next||revision!==next.revision){
+      packed.set(next.windImage);texture.needsUpdate=true
+      field.bounds.value.set(next.min,1/(next.cell*next.size),.5/next.size)
+      source=next;revision=next.revision
+    }
+    field.blend.value=next.blend
   }})
 }
 export function defineVegetationWind({amplitude,flutter=true,space='world',attribute='bend'}){
@@ -53,10 +70,11 @@ export function applyVegetationWind(material,profile,clock){
   const prior=material.onBeforeCompile,oldKey=material.customProgramCacheKey
   const key=oldKey.call(material)
   const number=Number.isInteger(amplitude)?amplitude.toFixed(1):String(amplitude)
-  material.customProgramCacheKey=()=>key+'-vegetation-'+number+'-'+Number(flutter)+'-'+space+'-'+attribute
+  material.customProgramCacheKey=()=>key+'-vegetation-'+number+'-'+Number(flutter)+'-'+space+'-'+attribute+'-'+Number(!!clock.field)
   material.onBeforeCompile=function(shader,renderer){
     prior.call(this,shader,renderer)
     shader.uniforms.seasonTime=clock.time;shader.uniforms.gustScale=clock.strength;shader.uniforms.vegetationOrigin=clock.origin
+    if(clock.field){shader.uniforms.vegetationWindField=clock.field.texture;shader.uniforms.vegetationWindBounds=clock.field.bounds;shader.uniforms.vegetationWindBlend=clock.field.blend}
     const source=`
 vec4 mvPosition=vec4(transformed,1.);
 #ifdef USE_BATCHING
@@ -72,13 +90,25 @@ float gust=.68+.32*sin(dot(site,vec2(.107,.083))-t*1.17);
 float wave=sin(dot(site,vec2(.27,.18))-t*2.18)+.33*sin(site.x*.79-t*3.61);
 float flutter=${flutter?'sin(dot(site,vec2(3.41,2.18))-t*6.1)*.18':'0.'};
 float sway=${number}*${attribute}*gustScale*gust*(.7+wave+flutter);
-mvPosition.xyz+=vec3(sway,-abs(sway)*.12,sway*.43);
+${clock.field?`
+vec2 sampleSite=site;
+#ifdef USE_INSTANCING
+sampleSite=instanceMatrix[3].xz+vegetationOrigin;
+#endif
+vec2 weatherUV=(sampleSite-vegetationWindBounds.x)*vegetationWindBounds.y+vegetationWindBounds.z;
+vec4 packedWind=texture2D(vegetationWindField,weatherUV);
+vec2 windDirection=mix(packedWind.rg,packedWind.ba,vegetationWindBlend)*4.-2.;
+float windMagnitude=max(length(windDirection),.001);
+vec2 direction=windDirection/windMagnitude;
+sway*=min(windMagnitude,2.6/max(gustScale,.001));
+mvPosition.xyz+=vec3(sway*direction.x,-abs(sway)*.12,sway*direction.y);
+`:'mvPosition.xyz+=vec3(sway,-abs(sway)*.12,sway*.43);'}
 vec4 vegetationWorldPosition=${space==='world'?'mvPosition':'modelMatrix*mvPosition'};
 mvPosition=${space==='world'?'viewMatrix':'modelViewMatrix'}*mvPosition;
 gl_Position=projectionMatrix*mvPosition;
 `
     if(!shader.vertexShader.includes('#include <project_vertex>'))throw Error('Vegetation material has no projection vertex hook')
-    shader.vertexShader='uniform float seasonTime,gustScale;uniform vec2 vegetationOrigin;attribute float '+attribute+';\n'+shader.vertexShader
+    shader.vertexShader=(clock.field?'uniform sampler2D vegetationWindField;uniform vec3 vegetationWindBounds;uniform float vegetationWindBlend;\n':'')+'uniform float seasonTime,gustScale;uniform vec2 vegetationOrigin;attribute float '+attribute+';\n'+shader.vertexShader
       .replace('#include <project_vertex>',source)
       // Native shadow/depth distance, environment and transmission use the
       // same bent position. Existing layered fog relies on mvPosition.

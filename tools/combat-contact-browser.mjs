@@ -1,3 +1,4 @@
+import {studioPane,studioDrawer,studioControl,studioInsert} from './studio-workspace-test.mjs'
 // Focused actual offline browser proof, also exercised within the canonical
 // sword and Studio browser suites. Build test entries and Studio first.
 import assert from 'node:assert/strict'
@@ -34,10 +35,9 @@ try{
   }
   if(!process.argv.includes('--divina-only')){
     const p=await offlinePage({width:1280,height:800})
-    await p.goto(pathToFileURL('dist/test-studio.html').href)
-    await p.locator('#lab-status').getByText(/Plano de 64/).waitFor()
-    await p.click('[data-add="ball"]')
-    await p.locator('#lab-canvas').click({position:{x:640,y:369}})
+    await p.goto(pathToFileURL('dist/test-workspace.html').href)
+    await p.waitForSelector('#ws:not([inert])')
+    await studioInsert(p,'ball')
     assert.match(await p.locator('#lab-selection option:checked').textContent(),/Esfera/)
     const save=async()=>{
       const [download]=await Promise.all([p.waitForEvent('download'),p.click('#lab-save')])
@@ -45,11 +45,11 @@ try{
       return data
     }
     const authored=await save()
-    await p.click('#lab-fire')
+    await studioControl(p,'#lab-fire','world');await p.click('#lab-fire')
     await p.waitForFunction(()=>document.querySelector('#lab-metrics').textContent.includes('impacto em Esfera física'))
     const result=await p.locator('#lab-metrics').textContent()
     assert.match(result,/0 em voo · 1\/1 impactos/)
-    await p.click('#lab-run')
+    await studioControl(p,'#lab-run','world');await p.click('#lab-run')
     assert.deepEqual((await save()).entities,authored.entities)
     await p.click('#lab-reset')
     assert.match(await p.locator('#lab-metrics').textContent(),/0 em voo · 0\/0 impactos/)

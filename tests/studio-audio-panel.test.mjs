@@ -44,3 +44,31 @@ test('slice validation and source change trim only through explicit edit; no mut
   assert.ok(next.cues[0].offset+next.cues[0].duration<=1.5+1e-6)
   assert.throws(()=>apply(r,{type:'cue',id:'som-1',field:'gain',value:NaN}),/Studio audio/)
 })
+
+import {studioAudioBindings} from '../studio/audio-panel.js'
+import {editStudioOperations} from '../studio/operations-authoring.js'
+test('bind nonloop cue to stable operation target in static scene, reject removed/invalid binding atomically',()=>{
+  const block={id:1,kind:'block',x:0,y:0,z:5.4,yaw:0,scale:1,solid:true}
+  const plain={version:1,world:'travessia-studio',worldSize:256,relief:'flat',seed:42,amplitude:3,entities:[block]}
+  const operations=editStudioOperations(plain,{type:'add',step:{kind:'interaction',entityId:1,actionId:'checkpoint-switch',label:'Confirmar marco'}}).recipe
+  const doc={...plain,operations}
+  const bindings=studioAudioBindings(doc)
+  assert.equal(bindings.staticOnly,true)
+  assert.deepEqual(bindings.targets,[{id:'target-1',label:'Confirmar marco · checkpoint-switch',triggers:['operation']}])
+  let audio=apply(undefined,{type:'add-cue'},bindings)
+  audio=apply(audio,{type:'cue',id:'som-1',field:'asset',value:'bell'},bindings)
+  audio=apply(audio,{type:'add-emitter',cue:'som-1',position:{x:7,y:0,z:7}},bindings)
+  audio=apply(audio,{type:'emitter',id:'emissor-1',field:'trigger',value:'operation'},bindings)
+  const before=JSON.stringify(audio)
+  assert.equal(audio.emitters[0].target,'target-1')
+  assert.deepEqual(validateStudioAudioBindings(JSON.parse(before),studioAudioBindings(JSON.parse(JSON.stringify(doc)))),audio)
+  assert.throws(()=>validateStudioAudioBindings(audio,studioAudioBindings(plain)),/alvo/)
+  assert.throws(()=>apply(audio,{type:'emitter',id:'emissor-1',field:'target',value:'1'},bindings),/Studio audio/)
+  assert.throws(()=>apply(audio,{type:'emitter',id:'emissor-1',field:'target',value:'unknown'},bindings),/alvo/)
+  assert.throws(()=>apply(audio,{type:'emitter',id:'emissor-1',field:'trigger',value:'push'},bindings),/Nenhum alvo/)
+  assert.equal(JSON.stringify(audio),before)
+  // Existing manual/zone legacy remains exactly valid without operations.
+  const manual=apply(audio,{type:'emitter',id:'emissor-1',field:'trigger',value:'manual'},bindings)
+  assert.equal(Object.hasOwn(manual.emitters[0],'target'),false)
+  assert.deepEqual(validateStudioAudioBindings(manual,studioAudioBindings(plain)),manual)
+})

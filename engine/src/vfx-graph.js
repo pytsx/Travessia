@@ -12,6 +12,7 @@ export const vfxOperators = Object.freeze({
   arc: 'ring',
   radialSpikes: 'ring',
   textureHalo: 'core',
+  billow: 'smoke',
 })
 const inputs = ['age', 'time', 'distance', 'speed']
 const fields = [
@@ -189,6 +190,7 @@ export function lowerVfxGraph(doc, overrides, compile) {
       ;(extensions.includes(k) ? custom : base)[k] = value(v)
     }
     base.type = vfxOperators[op] ?? op
+    if(op==='billow')check(base.blend===undefined||base.blend==='alpha','billow alpha blend')
     if (custom.surface !== undefined) check(['ring','wave','arc','radialSpikes'].includes(op), 'surface operator')
     const halo=op==='textureHalo'
     if(custom.texture!==undefined||halo){check(halo,'halo operator');name(custom.texture)}

@@ -1,7 +1,7 @@
 import {terrainDocumentBounds} from './terrain-profile.js'
 // Neutral DOM adapter. Uses the Lab's existing details/fieldset/label/output
 // primitives and delegated history commit, not an independent document.
-import {navigationPanel} from './navigation-panel.js'
+import {navigationPanel,navigationReportText,navigationMemoryText} from './navigation-panel.js'
 import {validateNavigationProbe} from './navigation.js'
 
 export const defaultNavigationProbe=Object.freeze({
@@ -44,12 +44,12 @@ export function mountNavigationPanel(container,{document:readDocument,edit,ports
     sample.disabled=!panel.ready
     if(result.state==='ready'||result.state==='unreachable'){
       const {route,stats}=result
-      output.value=(route.points?'Rota '+route.distance.toFixed(2)+' m · '+route.points.length+' pontos':'Nenhuma rota completa.')+' · direta '+route.direct.toFixed(2)+' m · visão '+(route.blocked?'obstruída':'livre')
+      output.value=navigationReportText(result)
       Object.assign(output.dataset,{distance:route.distance===null?'':String(route.distance),direct:String(route.direct),points:String(route.points?.length??0),
         blocked:String(route.blocked),queries:String(stats.queries),staticSolids:String(stats.staticSolids)})
     }else{
       for(const k of ['distance','direct','points','blocked','queries','staticSolids'])delete output.dataset[k]
-      output.value=({disabled:'Diagnóstico desativado.',preparing:'Preparando malha de navegação…',unreachable:'Nenhuma rota completa.',invalidated:'Calcule a rota após editar o mundo.',error:result.message})[result.state]??''
+      output.value=navigationReportText(result)
     }
     onReport(output.value,memory.value,result.state)
   }
@@ -93,10 +93,9 @@ export function mountNavigationPanel(container,{document:readDocument,edit,ports
     try{
       const {time,self,target}=observe(),result=panel.sample(time,self,target)
       if(!result)return
-      const label={track:'Alvo percebido',investigate:'Última posição observada',idle:'Sem estímulo'}[result.mode]
       memory.dataset.mode=result.mode
-      if(result.point){memory.dataset.point=JSON.stringify(result.point);memory.value=label+' · X '+result.point.x.toFixed(2)+' / Z '+result.point.z.toFixed(2)}
-      else {delete memory.dataset.point;memory.value=label}
+      if(result.point){memory.dataset.point=JSON.stringify(result.point);memory.value=navigationMemoryText(result)}
+      else {delete memory.dataset.point;memory.value=navigationMemoryText(result)}
       onReport(output.value,memory.value,output.dataset.state)
       return result
     }catch(error){report({state:'error',message:error.message})}

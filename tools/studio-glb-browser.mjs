@@ -1,3 +1,4 @@
+import {openStudioWorkspace,studioDrawer,studioPane,studioControl,studioChoose,studioCommand,studioTerrainClick,studioInsert,studioGameDocument,studioSceneDocument} from './studio-workspace-test.mjs'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {pathToFileURL} from 'node:url'
@@ -12,14 +13,14 @@ try {
   page.on('request',request=>{if(/^https?:/i.test(request.url()))remoteRequests.push(request.url())})
   page.on('pageerror',error=>errors.push(error.message))
   page.on('console',entry=>{if(entry.type()==='error')errors.push(entry.text())})
-  await page.goto(pathToFileURL('dist/test-studio.html').href)
+  await openStudioWorkspace(page)
   await page.locator('#lab-status').getByText(/Plano de 64/).waitFor()
   const {doc,bytes}=await texturedCompressed()
   const asset=Buffer.from(makeGLB(doc,bytes))
   const upload=buffer=>page.setInputFiles('#lab-glb',{name:'meshopt-texture.glb',mimeType:'model/gltf-binary',buffer})
   await upload(asset)
   await page.getByText('Clique no terreno para inserir o modelo. Esc cancela.').waitFor()
-  await page.locator('#lab-canvas').click({position:{x:640,y:369}})
+  await studioTerrainClick(page)
   assert.match(await page.locator('#lab-selection option:checked').textContent(),/GLB/)
   const save=async()=>{
     const [download]=await Promise.all([page.waitForEvent('download'),page.click('#lab-save')])

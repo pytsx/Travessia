@@ -2,6 +2,7 @@
   <canvas id="lab-canvas" aria-label="Mundo 3D do Studio" tabindex="0"></canvas>
   <div class="studio-crosshair" aria-hidden="true">+</div>
   <div id="lab-authored-hud" aria-label="HUD do jogador" hidden></div>
+  <div id="lab-authored-session-menu" hidden></div>
   <div id="lab-tools">
     <aside class="studio-panel">
       <h2>Mod menu</h2>
@@ -55,6 +56,7 @@
           </fieldset>
         </fieldset>
       </details>
+      <div id="lab-local-lights-mount"></div>
       <div class="studio-actions">
         <button id="lab-undo">Desfazer</button><button id="lab-redo">Refazer</button>
         <button id="lab-open">Abrir mundo</button><button id="lab-save">Salvar mundo</button>
@@ -95,6 +97,7 @@
         <label class="studio-inline" id="lab-wind-field" hidden><input id="lab-wind" type="checkbox" /> Vento de vegetação (GLB com _BEND)</label>
         <small id="lab-wind-status" hidden></small>
         <label class="studio-inline" id="lab-dynamic-field" hidden><input id="lab-dynamic" type="checkbox" /> Corpo dinâmico</label>
+        <div id="lab-rigid-properties-mount"></div>
         <div class="studio-actions">
           <button id="lab-move">Mover no plano</button><button id="lab-remove">Remover</button>
         </div>
@@ -138,6 +141,8 @@
       <div id="lab-player-spawn-mount"></div>
       <div id="lab-operations-mount"></div>
       <div id="lab-hud-mount"></div>
+      <div id="lab-session-menu-mount"></div>
+      <div id="lab-publication-mount"></div>
       <div id="lab-audio-mount"></div>
       <div id="lab-nav-mount"></div>
     </aside>

@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { humanCredits } from '@travessia/engine/credits'
 import { gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
@@ -8,12 +8,13 @@ import { schema } from '../games/divina-comedia/schema.js'
 import { previewSpeech } from '../games/divina-comedia/tools/preview-speech.mjs'
 import { actorMeshes } from './optimize-actors.mjs'
 import { workspaceHtml } from '../studio/workspace/bundle.mjs'
+import {publishedGameBundle} from './published-game-bundle.mjs'
 const testing = process.argv.includes('--test')
 const prefix = 'dist/' + (testing ? 'test-' : '')
 const { outputFiles, metafile } = await build({
   entryPoints: ['studio/entry.js'],
   bundle: true,
-  define: { __TEST__: JSON.stringify(testing) },
+  define: { __TEST__: JSON.stringify(testing), __PUBLISHED_RUNTIME__: "false" },
   minify: true,
   write: false,
   metafile: true,
@@ -38,6 +39,11 @@ for (const file of Object.keys(metafile.inputs)) {
   )
     throw Error('Dependência privada do Studio ' + file)
 }
+// Compile the same Lab host through a game-only entry. Authoring branches
+// are eliminated at build time; the publication copies this data, not editor DOM.
+const published=await publishedGameBundle(testing)
+const gamePackage=JSON.stringify({style:published.style,runtime:published.runtime}).replaceAll('<','\\u003c')
+console.log('Published player runtime',Math.round(published.bytes/1024),'KiB; author UI modules: 0')
 const payload = (game, path) =>
   '<script type="application/octet-stream" id="' +
   game +
@@ -74,9 +80,7 @@ const html =
   readFileSync('studio/index.html', 'utf8')
     .split('</body>')[0]
     .replace('/* LAB STYLES */', () => readFileSync('studio/lab.css', 'utf8'))
-    .replace('/* FACE STYLES */', () => readFileSync('studio/facial.css', 'utf8'))
-    .replace('<!-- FACE -->', () => readFileSync('studio/facial.html', 'utf8') +
-      '<script id="studio-speech" type="application/json">'+speech+'</script>')
+    .replace('<!-- SPEECH -->', () => '<script id="studio-speech" type="application/json">'+speech+'</script>')
     .replace('<!-- LAB -->', () => readFileSync('studio/lab.html', 'utf8')) +
   '<script id="chapter-templates" type="application/json">' +
   chapterData +
@@ -84,13 +88,14 @@ const html =
   payload('divina-comedia', 'index') +
   payload('titanic', 'titanic') +
   licenseNotice +
+  '<script type="application/json" id="studio-game-package">'+gamePackage+'</script>' +
   '<script id="studio-runtime">' +
   outputFiles[0].text.replace(/<\/script/gi, '<\\/script') +
   '</script></body></html>'
-// Only the approved workspace is shipped as the normal editor. The native
-// fixture is retained exclusively for existing instrumented engine/host tests.
+// One Studio interface in production and instrumented test builds.
 const editor=await workspaceHtml(html)
-writeFileSync(prefix+'studio.html',testing?html:editor)
-if(testing)writeFileSync(prefix+'workspace.html',editor)
-console.log(prefix+'studio.html',((testing?html:editor).length/1048576).toFixed(2),'MiB')
-if(testing)console.log(prefix+'workspace.html',(editor.length/1048576).toFixed(2),'MiB (editor UI)')
+const target=testing?'dist/test-workspace.html':'dist/studio.html'
+writeFileSync(target,editor)
+// Remove stale generated output from the retired editor fixture, not source/user documents.
+if(testing)rmSync('dist/test-studio.html',{force:true})
+console.log(target,(editor.length/1048576).toFixed(2),'MiB')

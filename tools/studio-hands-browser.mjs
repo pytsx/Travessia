@@ -1,3 +1,4 @@
+import {openStudioWorkspace,studioGameDocument,studioSceneDocument} from './studio-workspace-test.mjs'
 // Exercise the shipped controls. Only Canvas pixels and exported JSON cross
 // the boundary to the second, independently bundled, offline consumer.
 import { chromium } from 'playwright-core'
@@ -20,8 +21,14 @@ try {
     tab.setDefaultTimeout(60000)
   }
   watch(page)
-  const url=pathToFileURL('dist/test-studio.html').href+'?view=hands'
-  await page.goto(url)
+  await openStudioWorkspace(page)
+  await studioGameDocument(page)
+  const scene=()=>page.locator('#ws [data-editor-type=game] input:not([type=file]),#ws [data-editor-type=game] select')
+    .evaluateAll(els=>els.map(el=>[el.id,el.value,el.checked]))
+  const before=await scene();assert.ok(before.length>0,'actual game document controls')
+  await studioSceneDocument(page)
+  const openHands=async()=>{await page.locator('#ws-project-files button',{hasText:'Novo gesto'}).click();await page.waitForSelector('#ws[data-document=hands] #hand-screen canvas')}
+  await openHands()
   const field=id=>page.locator('#hand-'+id)
   const change=async(k,v)=>{await field(k).fill(v);await field(k).press('Tab')}
   const add=id=>page.locator('[data-source="'+id+'"]').click()
@@ -32,10 +39,7 @@ try {
     return readFile(await file.path())
   }
   const input=buffer=>field('file').setInputFiles({name:'gestos.json',mimeType:'application/json',buffer})
-  const scene=()=>page.locator('#scene-editor input:not([type=file]),#scene-editor select')
-    .evaluateAll(els=>els.map(el=>[el.id,el.value,el.checked]))
   await canvas.waitFor()
-  const before=await scene()
   const starter=await save()
   await field('new').click()
   assert.ok(await field('save').isDisabled())
@@ -68,8 +72,21 @@ try {
   assert.equal(await mask.getAttribute('aria-pressed'),'false')
   await field('all').click()
   async function drag(selector,dx){
-    const box=await page.locator(selector).first().boundingBox()
-    const x=box.x+box.width/2,y=box.y+box.height/2
+    const target=page.locator(selector).first()
+    await target.scrollIntoViewIfNeeded()
+    // The unified drawer clips and scrolls the timeline. A DOM bounding box
+    // alone is not a hit test; choose an exposed point on the real clip/grip.
+    const point=await target.evaluate(el=>{
+      const r=el.getBoundingClientRect(), grip=el.tagName==='I'
+      for(const fy of [.5,.3,.7])for(const fx of [.5,.3,.7,.15,.85]){
+        const x=r.left+r.width*fx,y=r.top+r.height*fy
+        const hit=document.elementFromPoint(x,y)
+        if(grip?hit===el:hit?.closest('.hs-clip')===el&&hit.tagName!=='I')return {x,y}
+      }
+      return null
+    })
+    assert.ok(point,'visible native timeline drag target: '+selector)
+    const {x,y}=point
     await page.mouse.move(x,y)
     await page.mouse.down()
     await page.mouse.move(x+dx,y,{steps:4})
@@ -114,13 +131,16 @@ try {
   await field('cancel').click()
   await page.getByText('Cancelado',{exact:true}).waitFor()
   assert.deepEqual(await save(),json)
+  const handTab=await page.locator('#ws-documents [data-document]:not([data-document=scene]) [role=tab][aria-selected=true]').evaluate(b=>b.parentElement.dataset.document)
+  await studioGameDocument(page)
   assert.deepEqual(await scene(),before)
-  await page.click('#studio-scenes')
   assert.equal(await canvas.count(),0)
-  await page.click('#studio-hands')
+  await page.locator(`#ws-documents [data-document="${handTab}"] [role=tab]`).click()
   await canvas.waitFor()
   assert.deepEqual(await save(),json)
   await page.reload()
+  await page.waitForSelector('#ws:not([inert])')
+  await openHands()
   await canvas.waitFor()
   assert.deepEqual(await save(),starter)
   await field('library').selectOption('estudo-visual@1')

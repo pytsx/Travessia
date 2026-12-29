@@ -2,10 +2,12 @@ import {terrainDocumentBounds} from './terrain-profile.js'
 // Pure authoring operations. A world host supplies current target capabilities;
 // no simulated or synthetic contacts originate in this editor.
 import {emptyStudioAudio,studioAudioAssetIds,validateStudioAudio} from './audio-scene.js'
+import {validateStudioOperations} from './operations-authoring.js'
+import {operationPresentationTargets} from './operation-presentation.js'
 
 const fail=message=>{throw RangeError(message)}
 const assetSeconds=Object.freeze({noise:3,bell:1.5})
-const eventTypes=['push','contact']
+const eventTypes=['push','contact','operation']
 export const audioAssetLabels=Object.freeze({noise:'Ruído local',bell:'Sinal sonoro local'})
 
 // Exact current document eligibility: dynamic solid E/push or actual solid
@@ -13,10 +15,12 @@ export const audioAssetLabels=Object.freeze({noise:'Ruído local',bell:'Sinal so
 export function studioAudioBindings(doc){
   const large=doc.terrainProfile===undefined&&doc.worldSize===256,staticOnly=large&&!doc.entities.some(e=>e.kind==='ball'||e.dynamic===true)
   const authoredPushes=doc.operations?new Set(doc.operations.targets.filter(t=>t.actionId==='push').map(t=>t.entityId)):null
-  return {staticOnly,extent:terrainDocumentBounds(doc).playable,targets:staticOnly?[]:doc.entities.filter(e=>e.solid).map(e=>({
+  const physical=staticOnly?[]:doc.entities.filter(e=>e.solid).map(e=>({
     id:String(e.id),label:'Objeto #'+e.id, triggers:['contact',...((e.kind==='ball'||e.kind==='block'&&e.dynamic===true)&&
       (!authoredPushes||authoredPushes.has(e.id))?['push']:[])]
-  }))}
+  }))
+  const operations=operationPresentationTargets(validateStudioOperations(doc))
+  return {staticOnly,extent:terrainDocumentBounds(doc).playable,targets:[...physical,...operations]}
 }
 export function validateStudioAudioBindings(recipe,{targets=[],staticOnly=false,extent}={}){
   const result=validateStudioAudio(recipe??emptyStudioAudio,studioAudioAssetIds)
@@ -26,8 +30,8 @@ export function validateStudioAudioBindings(recipe,{targets=[],staticOnly=false,
   for(const e of result.emitters){
     if(extent!==undefined&&(Math.abs(e.position.x)>extent||Math.abs(e.position.z)>extent))fail('Emissor fora do mundo atual.')
     if(!eventTypes.includes(e.trigger))continue
-    if(staticOnly)fail('Esta cena estática não executa eventos físicos.')
-    if(!allowed.get(e.target)?.has(e.trigger))fail('O alvo não autoriza este evento físico.')
+    if(staticOnly&&e.trigger!=='operation')fail('Esta cena estática não executa eventos físicos.')
+    if(!allowed.get(e.target)?.has(e.trigger))fail('O alvo não autoriza este evento aceito.')
   }
   return result
 }

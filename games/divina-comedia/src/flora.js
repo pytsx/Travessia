@@ -1,6 +1,6 @@
 import { worldStream } from '@travessia/engine'
 import {
-  brushTransform,
+  brushTransform,ownSceneLease,
   splitInstances,
   instanceStream,
   passFilter,
@@ -23,7 +23,8 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   if(resident&&(!Number.isFinite(resident.padding)||resident.padding<0||resident.padding>2||typeof resident.resolve!=='function'))throw TypeError('Invalid flora residency')
   const { field: f, i } = game,
     rand = random(game.seed ^ 927489),
-    windClock=createVegetationWindClock()
+    windClock=createVegetationWindClock({spatial:!!game.climate.state.spatial})
+  if(windClock.field)ownSceneLease(scene,[windClock.field.texture.value],()=>windClock.field.texture.value.dispose())
   // Campaign defaults to two seeded procedural tree shapes. Test-only
   // original/named A/B remains available; voxel host placement is unchanged.
   const key=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('proceduralTree'):null
@@ -275,7 +276,9 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     last = new T.Matrix4()
   let lastFog, lastRevision,lastResidentRevision
   return (camera, changed) => {
-    windClock.update(game.climate.state.windTravel,game.climate.state.wind)
+    const climate=game.climate
+    windClock.update(climate.state.windTravel,climate.state.windScale??climate.state.wind)
+    windClock.updateField(climate.fieldFor?.(i)??(climate.fieldChapter===i?climate.field:null))
     camera.updateMatrixWorld()
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     // Keep near silhouettes intact. Where fog absorbs over 70% of the
