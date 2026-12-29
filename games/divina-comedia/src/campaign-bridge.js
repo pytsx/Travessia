@@ -1,3 +1,4 @@
+import {persistPreparedMaterialRegion} from './campaign-material-state.js'
 import { retainedPresentationResources } from '@travessia/engine'
 // Shared campaign connection adapter. The native world uses a stable coordinate frame;
 // the renderer changes regional origins only inside the fully mist-covered span.
@@ -155,8 +156,9 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   // Object identity namespaces same-named source and destination crates.
   const sourceCollision=()=>original.obstacles.map(o=>({id:o,x:o.x,z:o.z,r:o.r,bottom:layout.source.height(o.x,o.z),top:layout.source.height(o.x,o.z)+(o.stepHeight||o.h||1.2)}))
   let sourceSolids=sourceCollision()
-  const destSolids=next.obstacles.map(o=>({id:o,x:o.x,z:o.z+shift,r:o.r,bottom:layout.destination.height(o.x,o.z),top:layout.destination.height(o.x,o.z)+(o.stepHeight||o.h||1.2)}))
+  const destinationCollision=()=>next.obstacles.map(o=>({id:o,x:o.x,z:o.z+shift,r:o.r,bottom:layout.destination.height(o.x,o.z),top:layout.destination.height(o.x,o.z)+(o.stepHeight||o.h||1.2)}))
   const rails=[...values.values()].flatMap((v,k)=>v.solids.map(s=>({...s,id:k+'-'+s.id})))
+  let destSolids=destinationCollision()
   // Physical retaining walls keep the original exploration bounds outside
   // the carved mouths. The road itself is the sole boundary opening.
   const walls=[]
@@ -292,6 +294,10 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     checkpoint=(saved?session.readCheckpoint()??saved:null)??{id:link.id,version:1,seeds:[g.data.seeds[link.from],g.data.seeds[link.to]],checkpoint:'entry',defeated:[]}
     if(g.p.swordAction){g.cancelStrike();g.p.swing=0}
     bridgeStart=g.time-g.arrival;g.climate=bridgeClimate
+    if(g.materialRegion&&next.materialRegion){
+      const base=g.materialRegion.originZ
+      g.materialState.activate([g.materialRegion,next.materialRegion],[{minX:-30,maxX:30,minZ:base+layout.far,maxZ:base-72}])
+    }
     stage('liberar física fonte',()=>g.disposeMotion())
     g.character=proxy;g.field=layout.fieldAt(origin);g.waves=null;g.trial=null
     // Stationary story characters stay in their own world; only the actual
@@ -365,7 +371,8 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     return session.commit(()=>{
     lifecycle.cancel('evict-source');returnable=false
     stage('adotar capítulo',()=>adoptCampaignLink(g,next,link))
-    g.climate={...arrivalClimate,update:(t,x,z,worldTime,sampleField,zOffset)=>arrivalClimate.update(t+bridgeElapsed,x,z,worldTime,sampleField,zOffset)}
+    if(g.materialRegion&&next.materialRegion){g.materialRegion=next.materialRegion;g.materialState.activate([g.materialRegion]);g.materialState.visit()}
+    g.climate={...arrivalClimate,get fieldTime(){return arrivalClimate.fieldTime},update:(t,x,z,worldTime,sampleField,zOffset)=>arrivalClimate.update(t+bridgeElapsed,x,z,worldTime,sampleField,zOffset)}
     stage('liberar física ponte',()=>{stream.dispose();bridgeRoot.removeFromParent();world.dispose();world=null})
     if(g.p.swordAction){g.cancelStrike();g.p.swing=0}
     g.field=layout.destination;g.obstacles=next.obstacles;indexObstacles(g.obstacles)
@@ -412,8 +419,32 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     events.push(['release',link.from===0?'selva':link.id+':source'],['release','bridge'],['arrival',progress]);stage('preparar link seguinte',()=>g.send('connection-arrival',link))
     })
   }
-  const api={link,begin,update,recordCheckpoint(){
+  function storeMaterialRegion(r){
+    if(r===g.materialRegion)g.storeProps()
+    else persistPreparedMaterialRegion(g,next)
+  }
+  function removeMaterialCrate(r){
+    if(r===g.materialRegion){original.obstacles=original.obstacles.filter(o=>o!==r.crate);sourceSolids=sourceCollision()}
+    else{next.obstacles=next.obstacles.filter(o=>o!==r.crate);destSolids=destinationCollision()}
+    storeMaterialRegion(r);sync()
+  }
+  const api={link,begin,update,
+    materialFootfall(contact){
+      const z=contact.at.z+origin
+      const dest=z<=layout.far,source=z>=-72
+      const useDest=dest||(!source&&origin===shift)
+      const env=useDest?next.environment:g.environment
+      return env.react({...contact,at:{...contact.at,z:useDest?z-shift:z},...(!dest&&!source?{materialOverride:'stone'}:{})})
+    },
+    updateMaterialEnvironment(dt,rain){
+      for(const r of g.materialState.regions){const burning=r.crate?.heat;r.environment.update(dt,rain);if(burning&&!r.crate.strength)removeMaterialCrate(r)}
+    },
+    materialIgnite(r){
+      if(r.environment.react({type:'ignite',object:r.crate}))storeMaterialRegion(r)
+    },
+    recordCheckpoint(){
     if(!session.active||!checkpoint)return
+    if(g.materialRegion&&next.materialRegion)storeMaterialRegion(next.materialRegion)
     const p=g.p
     checkpoint.player={hp:p.hp,mana:p.mana,energy:p.energy,yaw:p.yaw,pitch:p.pitch,equipped:p.equipped,cooldowns:[...g.book.cooldowns].map(([id,at])=>[id,Math.max(0,at-g.time)]).filter(([,left])=>left>0)}
     session.writeCheckpoint(checkpoint)

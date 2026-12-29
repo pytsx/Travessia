@@ -238,6 +238,9 @@ function castGiftEffect(g,id,heavy){
     const stimulus=gifts[id]?.physicalStimulus?.[heavy?'hold':'tap']
     const stimulusSource=g.voxelSelvaFar?g.voxelPreview?.magicSource:!g.voxelMode?g.vegetationResponse?.sourceId:null
     if(stimulus&&stimulusSource)projectile.physicalStimulus=Object.freeze({...stimulus,sourceId:stimulusSource})
+    const heat=gifts[id]?.thermalStimulus?.[heavy?'hold':'tap']
+    const heatSource=!g.voxelMode&&g.materialRegion?g.materialState?.sourceId:null
+    if(heat&&heatSource)projectile.thermalStimulus=Object.freeze({...heat,sourceId:heatSource})
   }
   if(ward){p.wardPractice=token;p.wardBonus=false}
   useful = finishGiftEffect(g,id) || useful

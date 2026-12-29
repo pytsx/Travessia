@@ -98,7 +98,8 @@ export function voxelRecipe(input){
 export function voxelCellRecipe(terrain,profiles){
   return cellRecipe(voxelRecipe(terrain),profiles)
 }
-export function createVoxelField(input,stored=null){
+export function createVoxelField(input,stored=null,{materialMoistureAt=null}={}){
+  if(materialMoistureAt!==null&&typeof materialMoistureAt!=='function')throw TypeError('Invalid trusted material state port')
   if(Object.getOwnPropertyDescriptor(input??{},'kind')?.value==='voxel-cells'){
     const source=createVoxelField(voxelRecipe(input.terrain))
     return cellField(input,stored,source,meshChunk,voxelBudget,MAX_REVISION)
@@ -298,7 +299,7 @@ export function createVoxelField(input,stored=null){
     if(s.tick<clock||leases.size&&s.tick!==clock)return denied('stale-tick')
     if(s.durationTicks&&(leases.size>=maxLeases||s.tick+s.durationTicks>stimulusLimits.tick))return denied('lease-budget')
     if(s.durationTicks&&own(request,'destinationM'))return denied('temporary-transfer')
-    const plan=planSdfImpact({request,stimulus:s,recipe,dims,values:permanent,brush,boundsFor,seen,sample})
+    const plan=planSdfImpact({request,stimulus:s,recipe,dims,values:permanent,brush,boundsFor,seen,sample,materialMoistureAt})
     if(plan.denied)return plan
     const {key,next,changed,effort,ledger,regions}=plan
     const state={tick:s.tick,seen:new Set(seen).add(key)}
@@ -518,10 +519,10 @@ export function voxelGeometry(mesh){
 // geometry/material/native ownership and synchronous edit transaction. No
 // extra renderer, physics, offscreen ticks or LOD. Edit callback is synchronous;
 // host must prohibit edits during physics/render and validate live occupants.
-export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,quality=0,admitEdit,homogeneousTerrainMaterials=false,farVisual=false,farWorkerFactory=null,materialTransition=false}={}){
+export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,quality=0,admitEdit,homogeneousTerrainMaterials=false,farVisual=false,farWorkerFactory=null,materialTransition=false,materialMoistureAt=null}={}){
   if(!scene?.isScene||typeof physics?.addTerrain!=='function'||typeof physics?.removeTerrain!=='function'||
     !integer(quality,0,2)||typeof admitEdit!=='function'||typeof homogeneousTerrainMaterials!=='boolean'||typeof farVisual!=='boolean'||typeof materialTransition!=='boolean'||farWorkerFactory!==null&&typeof farWorkerFactory!=='function'||!farVisual&&farWorkerFactory!==null)throw TypeError('Invalid voxel scene host')
-  const field=createVoxelField(recipe,snapshot)
+  const field=createVoxelField(recipe,snapshot,{materialMoistureAt})
   if(farVisual&&(!field.recipe.residency||!field.recipe.heightfieldSource||field.keys.length>voxelFarBudget.maxWorldChunks))throw RangeError('Far visual requires bounded streamed sampled source')
   if(homogeneousTerrainMaterials&&!field.recipe.mechanics)throw RangeError('Homogeneous terrain materials require mechanical profiles')
   if(materialTransition&&(field.cells||farVisual||field.recipe.residency||!field.recipe.heightfieldSource||field.recipe.cellSize!==.5||field.recipe.materials.length!==2))throw RangeError('Optical material transition requires an all-active fine SDF heightfield and two materials')

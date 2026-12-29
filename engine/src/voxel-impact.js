@@ -24,7 +24,7 @@ function fit(radius,attempt){
   return best
 }
 
-export function planSdfImpact({request,stimulus:s,recipe,dims,values,brush,boundsFor,seen,sample}){
+export function planSdfImpact({request,stimulus:s,recipe,dims,values,brush,boundsFor,seen,sample,materialMoistureAt}){
   const key=s.sourceId+'/'+s.eventId
   if(seen.has(key))return denied('duplicate')
   if(seen.size>=stimulusLimits.operations)return denied('quota')
@@ -40,6 +40,10 @@ export function planSdfImpact({request,stimulus:s,recipe,dims,values,brush,bound
   const center=centerAt(s.positionM),transfer=Object.hasOwn(request,'destinationM')
   const destination=transfer?centerAt(request.destinationM):null
   if(!center||transfer&&!destination)return denied('outside')
+  // Trusted host state sampled once at the committed physical contact. No
+  // per-request moisture override, no change to native restitution/friction.
+  const moisture=materialMoistureAt?.(s.positionM,s.tick)
+  if(moisture!==undefined&&(!Number.isFinite(moisture)||moisture<0||moisture>1))return denied('invalid-material-state')
   if(transfer&&sample(...destination.map(Math.round))[0]>0)return denied('solid-destination')
   // Select material from actual removed tetrahedra, never a caller-supplied
   // visual ID. A mixed removal needs a multi-material transport policy.
@@ -50,7 +54,7 @@ export function planSdfImpact({request,stimulus:s,recipe,dims,values,brush,bound
     if(materialConflict||materials.length!==1)return null
     const id=materials[0].id,profile=recipe.mechanics.profiles[id],resistance=prototypeResistance[id]
     if(!resistance)return null
-    const response=materialResponse(s,profile,resistance,{availableM3:volumeM3})
+    const response=materialResponse(s,profile,resistance,{availableM3:volumeM3,...(moisture===undefined?{}:{moisture})})
     if(response.kind!=='remove'||volumeM3>response.volumeM3||requiredJ>response.workJ+1e-9)return null
     return {...proposal,id,profile,response}
   })
@@ -77,7 +81,7 @@ export function planSdfImpact({request,stimulus:s,recipe,dims,values,brush,bound
   const sinkM3=removedM3-depositedM3,density=profile.densityKgM3
   const ledger=Object.freeze({version:1,owner:key,material:id,removedM3,removedKg:removedM3*density,
     depositedM3,depositedKg:depositedM3*density,sinkM3,sinkKg:sinkM3*density,
-    inputJ:s.energyJ,onsetJ:response.onsetJ,workJ,remainingJ:Math.max(0,s.energyJ-response.onsetJ-workJ)})
+    inputJ:s.energyJ,...(moisture===undefined?{}:{moisture}),onsetJ:response.onsetJ,workJ,remainingJ:Math.max(0,s.energyJ-response.onsetJ-workJ)})
   const effort=Object.freeze({volumeM3:removedM3+depositedM3,requiredJ:workJ,spentJ:0,materials})
   return {key,next:final,changed,regions,effort,ledger,response}
 }
