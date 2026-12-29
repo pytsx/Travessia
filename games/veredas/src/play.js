@@ -1,0 +1,151 @@
+import { planArchitecture } from '@travessia/engine/architecture'
+import { materialEditWork,prototypePhysicalMaterials } from '@travessia/engine/physical-materials'
+import { gameSpec } from '../game.js'
+import { cell,distance,water } from './land.js'
+import { recipes,blueprint,isTool } from './recipes.js'
+import { hitTrunk,receive,timber,logs } from './materials.js'
+import { openWorld,check,uint } from './world.js'
+
+const rewards={tree:['wood',logs],stone:['stone',3],twig:['twig',3],seed:['seed',3]}
+const plans=Object.fromEntries(['shed','fence'].map(kind=>[kind,planArchitecture(blueprint(kind))]))
+const near=(a,b,pad=0)=>Math.abs(a.x-b.x)<(recipes[a.kind]?.width??0)/2+pad &&
+  Math.abs(a.z-b.z)<(recipes[a.kind]?.depth??0)/2+pad
+function overlap(a,b) {
+  return Math.abs(a.x-b.x)<(recipes[a.kind].width+recipes[b.kind].width)/2+.08 &&
+    Math.abs(a.z-b.z)<(recipes[a.kind].depth+recipes[b.kind].depth)/2+.08
+}
+const count=(bag,id)=>bag[id]??0
+function bump(bag,k,n) {
+  const v=count(bag,k)+n
+  check(uint(v) && v<1e7,'Recursos insuficientes')
+  if(v)bag[k]=v
+  else delete bag[k]
+}
+function pay(bag,id) {
+  const copy={...bag}
+  for(const [k,v] of Object.entries(recipes[id].cost))bump(copy,k,-v)
+  return copy
+}
+function validate(world) {
+  const {bag,buildings,beds,harvests=0,grain=0}=world.data
+  check(bag && Object.getPrototypeOf(bag)===Object.prototype && Array.isArray(buildings) && Array.isArray(beds))
+  check(uint(grain) && uint(harvests) && grain>=harvests && grain<=harvests*5 && harvests<=world.data.tick)
+  const expected={}
+  for(const id of world.removed) {
+    const [x,z,i]=id.split(':').map(Number)
+    const [key,n]=rewards[world.land.entities(x,z)[i].kind]
+    bump(expected,key,n)
+  }
+  // Each completed crop uses one seed and returns two. Only a planted,
+  // unharvested bed holds a seed now. Reconcile every other material too.
+  bump(expected,'grain',grain)
+  bump(expected,'seed',harvests-beds.filter(b=>b.planted).length)
+  for(const k of Object.keys(recipes).filter(isTool)) if(Object.hasOwn(bag,k)) {
+    check(bag[k]===1)
+    for(const [id,cost] of Object.entries(recipes[k].cost))bump(expected,id,-cost)
+    bump(expected,k,1)
+  }
+  let boards=count(bag,'board')
+  check(uint(boards))
+  for(const [i,b] of buildings.entries()) {
+    check(Object.hasOwn(plans,b.kind) && [b.x,b.y,b.z].every(Number.isFinite) &&
+      Math.max(Math.abs(b.x),Math.abs(b.z))<=50005 && b.y>=water && b.y<7 &&
+      !buildings.slice(0,i).some(a=>overlap(a,b)))
+    boards+=recipes[b.kind].cost.board
+    bump(expected,'grain',-(recipes[b.kind].cost.grain??0))
+  }
+  bump(expected,'wood',-boards/recipes.board.amount)
+  bump(expected,'board',count(bag,'board'))
+  check(Object.keys(expected).length===Object.keys(bag).length &&
+    Object.keys(expected).every(k=>expected[k]===bag[k]),'Inventário sem origem')
+}
+
+export async function play(save) {
+  const world=await openWorld(save)
+  const {player,data,pages,physics}=world
+  try {validate(world)} catch(e) {world.dispose();throw e}
+  let solidsAt=-1
+  function syncBuildings() {
+    if(solidsAt===world.changed)return
+    const solids=[]
+    for(const [i,b] of data.buildings.entries()) if(world.editable(b.x,b.z))
+      for(const c of plans[b.kind].colliders)solids.push({...c,id:'build:'+i+':'+c.id,
+        x:b.x+c.x,z:b.z+c.z,bottom:b.y+c.bottom,top:b.y+c.top})
+    world.sync(solids)
+    solidsAt=world.changed
+  }
+  function target(x,z,lift=.16) {
+    const point=world.surface(x,z)
+    check(point && distance(player,point)<=gameSpec.rules.reach && Math.abs(point.y-player.y)<2.85,
+      'Chegue mais perto')
+    check(physics.clearSegment({...player,y:player.y+1.24},{x,y:point.y+lift,z}),'Caminho obstruído')
+    return {x,z,y:point.y}
+  }
+  function clear(p,pad) {
+    check(!data.buildings.some(b=>near(b,p,pad)) &&
+      !data.beds.some(b=>distance(p,b)<.61+pad) &&
+      !world.entities().some(q=>distance(p,q)<pad+(q.kind==='tree'?.25:.09)),
+      'Espaço ocupado')
+  }
+  function craft(id) {
+    check(isTool(id)||id==='board','Receita desconhecida')
+    check(!isTool(id)||!data.bag[id],'Ferramenta já disponível')
+    const next=pay(data.bag,id)
+    bump(next,id,recipes[id].amount??1)
+    data.bag=next
+  }
+  function gather(id,tool) {
+    const q=world.entities().find(q=>q.id===id)
+    check(q && distance(player,q)<=gameSpec.rules.reach && Math.abs(q.y-player.y)<2.4,'Fora de alcance')
+    check(physics.clearSegment({...player,y:player.y+1},{...q,y:q.y+.24},id),'Caminho obstruído')
+    if(q.kind==='tree') {
+      check(isTool(tool)&&data.bag[tool],'Equipe o machado')
+      receive(tool,'forest-bark',timber.volumeM3,hitTrunk(player,q),data.tick+1)
+    }
+    const next={...data.bag}
+    bump(next,...rewards[q.kind])
+    world.remove(id)
+    data.bag=next
+    return rewards[q.kind]
+  }
+  function dig(x,z,tool,moisture) {
+    check(isTool(tool) && data.bag[tool],'Fabrique uma ferramenta')
+    const p=target(x,z),item=world.top(x,z)
+    check(item && item.center[1]>1,'Camada de base')
+    const at=target(item.center[0]*cell,item.center[2]*cell)
+    clear(at,.64)
+    check(distance(player,at)>1.02,'Afaste-se da célula')
+    const result=receive(tool,item.material,item.volumeM3,p,data.tick+1,moisture)
+    return world.edit({mode:'dig',center:item.center,revision:pages.revision,workBudget:result.workJ})
+  }
+  function place(x,z,ticket) {
+    const item=pages.carried().find(q=>q.ticket===ticket)
+    check(item,'Sem matéria em transporte')
+    const center=world.top(x,z)?.center
+    check(center && center[1]<7,'Limite de altura')
+    const at=target(center[0]*cell,center[2]*cell,cell+.16)
+    clear(at,.64)
+    check(distance(player,at)>1.02,'Afaste-se da célula')
+    const workBudget=materialEditWork(prototypePhysicalMaterials[item.material],'fill',item.volumeM3)
+    return world.edit({mode:'fill',center:[center[0],center[1]+1,center[2]],revision:pages.revision,
+      ticket,workBudget})
+  }
+  function build(kind,x,z) {
+    check(Object.hasOwn(plans,kind),'Construção desconhecida')
+    const b={kind,...target(x,z)},r=recipes[kind], next=pay(data.bag,kind)
+    check(!near(b,player,.38) && !data.buildings.some(a=>overlap(a,b)) &&
+      !data.beds.some(a=>near(b,a,.72)) && !world.entities().some(a=>near(b,a,.24)),
+      'Escolha uma área livre')
+    for(const i of [-1,0,1]) for(const j of [-1,0,1]) {
+      const point=world.surface(x+i*r.width/2,z+j*r.depth/2)
+      check(point && point.y>=water && Math.abs(b.y-point.y)<.2,'Escolha uma área plana e seca')
+    }
+    data.buildings.push(b)
+    solidsAt=-1
+    try {syncBuildings()} catch(e){data.buildings.pop();throw e}
+    data.bag=next
+  }
+  return {world,gather,craft,dig,place,build,target,clear,syncBuildings,
+    update(){world.update();syncBuildings()},
+    async settle(){await world.settle();syncBuildings()}}
+}
