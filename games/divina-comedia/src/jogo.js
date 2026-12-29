@@ -1046,12 +1046,20 @@ export class Game {
         voxel.recordMiss('unresident')
         return false
       }
+      // Pilot only in the normal, unedited Selva outside bridge geometry.
+      // Where eligible the resident native heightfield is authoritative;
+      // there is no below-height endpoint fallback.
+      const nativeGround=typeof this.character?.sweepHeightfieldContact==='function'&&!this.voxelMode&&!this.data.free&&this.i===0&&!chapterEdit(this.i)&&!this.connection&&!this.field.bridge(b.x,b.z)&&!this.field.bridge(end.x,end.z)
       const range=radius+Math.max(Math.abs(end.x-b.x),Math.abs(end.z-b.z))
       const base=nearby(this.obstacles,b,range+(this.projectileRockMargin||0))
       const {hits:{wall,actor},hit}=runtime.sweep(frame,{
         wall:{targets:wood?wood.targets(base,b,end,radius):base,query:(from,to,targets,radius)=>{
           const solid=sweepSolidContact(from,to,targets,radius,(o,q)=>wood?.describes(o)?wood.describe(o,q):this.projectileSolid(o),this.projectileContactCache)
-          const terrain=voxel?this.character.sweepTerrainContact(from,to,radius):null
+          const terrain=voxel?this.character.sweepTerrainContact(from,to,radius):nativeGround?this.character.sweepHeightfieldContact(from,to,radius,{
+            // Only authored deposit identity or existing normal Selva
+            // base material. Optical blend is not a mechanical palette.
+            materialAt:p=>this.field.surfaceMaterialAt?.(p.x,p.z)??'soil'
+          }):null
           return terrain&&(!solid||terrain.fraction<solid.fraction)?terrain:solid
         }},
         actor:{targets:hostile?[this.p]:this.mobs,slab:victim=>{
@@ -1067,13 +1075,15 @@ export class Game {
       )
         this.changeCrate('ignite')
       runtime.commitPosition(frame,hit||end)
-      const expired=runtime.advanceClock(frame),below=!voxel&&!expired&&b.y<ground(this.field,b.x,b.z)
+      const expired=runtime.advanceClock(frame),below=!voxel&&!nativeGround&&!expired&&b.y<ground(this.field,b.x,b.z)
       if(expired||below||(wall&&hit===wall)){
-        // Preserve expiry and endpoint ground precedence for the classic
-        // heightfield. Editable terrain owns an actual native contact.
+        // Native terrain competes in the same wall/actor fraction race.
+        // Existing exact ties prefer wall group and solid before terrain.
+        // Keep semantically distinct normal ground and editable terrain.
         const terrain=voxel&&hit===wall&&wall?.contactPoint&&wall.body.kind==='terrain'
-        const reason=expired?'expired':below?'ground':terrain?'terrain':'wall'
-        const terminal=runtime.finish(frame,'consume',{reason,contact:reason==='wall'||reason==='terrain'})
+        const groundHit=nativeGround&&hit===wall&&wall?.body?.kind==='terrain'
+        const reason=expired?'expired':below||groundHit?'ground':terrain?'terrain':'wall'
+        const terminal=runtime.finish(frame,'consume',{reason,contact:reason==='wall'||reason==='terrain'||reason==='ground'&&groundHit})
         if(voxel){
           if(reason==='terrain'&&b.from===this.p&&b.physicalStimulus)contacts.push(terminal)
           else voxel.recordMiss(reason)
