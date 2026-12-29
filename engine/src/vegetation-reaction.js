@@ -31,6 +31,46 @@ const unit = d => d != null && d.length===3 && Number.isFinite(d[0]) && Number.i
 const keyOf = s => s.sourceId+'/'+s.eventId
 const tickOK = tick => Number.isSafeInteger(tick) && tick>=0 && tick<=stimulusLimits.tick
 
+// A horizontal radial/conical impact over the existing spherical energy packet.
+// The host enumerates actual spatial authoring rows; no world scan or VFX inference.
+// Coarse grass strata distribute the visible response rather than spending the whole
+// packet on adjacent blades. Caps apply before visibility/native contact queries.
+export function vegetationAreaCandidates(input,{halfAngleRad,heightM,query,visible}){
+ const s=physicalStimulus(input)
+ check(s.mode==='impact'&&range(halfAngleRad,.01,Math.PI)&&range(heightM,.01,8)&&typeof query==='function'&&typeof visible==='function')
+ const [x,y,z]=s.positionM,[fx,,fz]=s.direction,n=Math.hypot(fx,fz)
+ check(n>1e-6)
+ const cos=Math.cos(halfAngleRad),rad=s.radiusM,pools=[new Map(),new Map(),new Map()],caps=[48,16,8]
+ let scanned=0,occluded=0
+ const offer=(id,profile,px,py,pz,owner=null,structuralProfile=null)=>{
+  if(scanned>=8192)return;scanned++
+  const t=TYPES.indexOf(profile);check(t>=0&&typeof id==='string'&&Number.isFinite(px)&&Number.isFinite(py)&&Number.isFinite(pz))
+  const dx=px-x,dz=pz-z,dy=py-y,h2=dx*dx+dz*dz,d2=h2+dy*dy
+  if(d2>=rad*rad||Math.abs(dy)>heightM||h2<.000001)return
+  const h=Math.sqrt(h2);if(halfAngleRad<Math.PI&&(dx*fx+dz*fz)/(h*n)<cos)return
+  check(validId(id));const distance=Math.sqrt(d2)
+  // Radial direction in world space. Preserve one packet and one group/plant.
+  // Effective interception area, calibrated in relative square metres, not mass.
+  const falloff=1-distance/rad,weight=falloff*falloff*[.02,.25,1][t],key=t===0?Math.floor(px)*2000001+Math.floor(pz):id
+  const old=pools[t].get(key)
+  if(!old||weight>old.weight||weight===old.weight&&id<old.id)pools[t].set(key,{id,profile,weight,dx,dz,h,px,py,pz,owner,structuralProfile})
+ }
+ query(x,z,rad,offer)
+ const candidates=[]
+ for(let t=0;t<3;t++){
+  // Test at most twice each acceptance quota. No expensive raycast for
+  // every grass row. Out-of-budget plants remain untouched.
+  const ranked=[...pools[t].values()].sort((a,b)=>b.weight-a.weight||(a.id<b.id?-1:a.id>b.id?1:0))
+  let count=0
+  for(let i=0;i<Math.min(ranked.length,caps[t]*2)&&count<caps[t];i++){
+   const c=ranked[i]
+   if(!visible(s.positionM,{x:c.px,y:c.py,z:c.pz},c.owner)){occluded++;continue}
+   candidates.push({id:c.id,profile:c.profile,weight:c.weight,direction:[c.dx/c.h,0,c.dz/c.h],structuralProfile:c.structuralProfile});count++
+  }
+ }
+ return {candidates,scanned,occluded}
+}
+
 export function createVegetationReaction({capacity=MAX,receiptCapacity=stimulusLimits.operations,
   initialTick=0,profiles=vegetationProfiles,allowStructuralProfiles=false}={}) {
   check(Number.isSafeInteger(capacity)&&range(capacity,1,MAX)&&typeof allowStructuralProfiles==='boolean'&&Number.isSafeInteger(receiptCapacity)&&

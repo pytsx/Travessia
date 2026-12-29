@@ -2,7 +2,7 @@
 // identity is the source obstacle itself, and support gates soft vegetation.
 import {Matrix4,Vector3} from '@travessia/engine/three'
 import {vegetationBranchProfiles,projectedBranchImpact,structuralRootResponseMax} from '@travessia/engine/vegetation-branch-response'
-import {createVegetationReaction,vegetationProfiles} from '@travessia/engine/vegetation-reaction'
+import {createVegetationReaction,vegetationProfiles,vegetationAreaCandidates} from '@travessia/engine/vegetation-reaction'
 import {contactStimulus,physicalStimulus} from '@travessia/engine/physical-stimuli'
 const limit=256,cell=8,empty=Object.freeze([])
 const cellIndex=(x,z)=>x+z*1024 // authored campaign footprint ±8 cells
@@ -37,14 +37,14 @@ const rootInfluence=(x,y,z,fx,fz,feet,bodyRadius,r)=>{
   return dist<range?1-dist/range:0
 }
 export function campaignVegetationResponse(patches,bushes,trees,sourceId,branchPose=null,rootStructures=null){
-  const state=createVegetationReaction(branchPose?{profiles:vegetationBranchProfiles,allowStructuralProfiles:!!rootStructures}:{}),byTree=new Map(),treeDescriptors=new Map(),bushCells=new Map(),pressurePatches=new Map()
+  const state=createVegetationReaction(branchPose?{profiles:vegetationBranchProfiles,allowStructuralProfiles:!!rootStructures}:{}),byTree=new Map(),treeDescriptors=new Map(),treeCells=new Map(),bushCells=new Map(),pressurePatches=new Map()
   let packedRows=0
   for(const [key,data] of patches){const ids=Array(data.length/7),[x,z]=key.split(',').map(Number);for(let row=0;row<ids.length;row++)ids[row]=grassReactionId(key,row);pressurePatches.set(cellIndex(x,z),{data,ids});packedRows+=ids.length}
-  for(const {source,descriptor} of trees){byTree.set(source,descriptor.reactionId);if(branchPose)treeDescriptors.set(source,descriptor)}
+  for(const {source,descriptor} of trees){byTree.set(source,descriptor.reactionId);if(branchPose)treeDescriptors.set(source,descriptor);const k=cellKey(descriptor.x,descriptor.z);if(!treeCells.has(k))treeCells.set(k,[]);treeCells.get(k).push({source,descriptor})}
   for(const o of bushes){const k=cellKey(o.x,o.z);if(!bushCells.has(k))bushCells.set(k,[]);bushCells.get(k).push(o)}
   const rows=Array.from({length:limit},()=>({id:'',profile:'grass',weight:0,direction:[0,0,0],structuralProfile:null})),candidates=[],treeContacts=Array.from({length:limit},()=>({id:'',dx:0,dz:0,v:0}))
   const impactCandidates=[{id:'',profile:'tree',weight:1,direction:undefined,structuralProfile:null,impulseScale:undefined}],matrixScratch=new Matrix4(),axisScratch=new Vector3(),stateScratch=new Float64Array(3)
-  let open=false,enabled=false,applied=0,pressure=0,contactCount=0,lastImpact=null,treeCount=0,trackImpact=false;const peakScratch=new Float64Array(3)
+  let open=false,enabled=false,applied=0,pressure=0,contactCount=0,lastImpact=null,treeCount=0,trackImpact=false,pendingArea=null,lastArea=null;const peakScratch=new Float64Array(3)
   function frame(){enabled=true;treeCount=0;open=false}
   function offer(id,profile,weight,dx,dz){
     if(weight<=0)return
@@ -87,7 +87,38 @@ export function campaignVegetationResponse(patches,bushes,trees,sourceId,branchP
       for(let k=0;k<treeCount;k++){const c=treeContacts[k];offer(c.id,'tree',Math.min(1,c.v/3),c.dx,c.dz)}
     }
     pressure=state.begin(state.tick+1,grounded,candidates)
-    contactCount+=pressure;open=true
+    contactCount+=pressure;open=true;if(pendingArea){const p=pendingArea;pendingArea=null;applyArea(p)}
+  }
+  function queryArea(x,z,r,offer){
+    for(let ix=Math.floor((x-r)/cell);ix<=Math.floor((x+r)/cell);ix++)
+      for(let iz=Math.floor((z-r)/cell);iz<=Math.floor((z+r)/cell);iz++){
+        const key=cellIndex(ix,iz),patch=pressurePatches.get(key),data=patch?.data
+        if(data)for(let j=0;j<data.length;j+=7)offer(patch.ids[j/7],'grass',data[j],data[j+1]+.35,data[j+2])
+        for(const o of bushCells.get(key)??empty)offer(o.reactionId,'bush',o.x,o.m.elements[13]+.55,o.z)
+        for(const {source,descriptor:o} of treeCells.get(key)??empty)offer(o.reactionId,'tree',o.x,o.m.elements[13]+Math.min(1.5,o.reactionHeight*.25),o.z,source,rootStructures?.get(o.reactionId)?.response??null)
+      }
+  }
+  function applyArea({stimulus,halfAngleRad,heightM,visibility}){
+    const sampler=visibility();let selected,result
+    try{
+      selected=vegetationAreaCandidates(stimulus,{halfAngleRad,heightM,query:queryArea,visible:sampler.visible})
+      result=state.impact(stimulus,stimulus.energyJ,selected.candidates)
+    }finally{sampler.dispose()}
+    const receipt={...result,eventId:stimulus.eventId,energyJ:stimulus.energyJ,positionM:stimulus.positionM,direction:stimulus.direction,halfAngleRad,heightM,scanned:selected.scanned,occluded:selected.occluded,selected:selected.candidates.map(c=>({id:c.id,profile:c.profile,direction:c.direction}))}
+    if(result.status==='committed'){lastArea=receipt;applied+=result.appliedJ}
+    return receipt
+  }
+  // The paid cast host may receive a desktop pointer/gamepad event between
+  // fixed ticks, or release a charge during a tick. One bounded visit-owned
+  // pending packet resolves at the next grounded begin, never outside physics.
+  function queueArea(input,{halfAngleRad,heightM,visibility}){
+    if(state.disposed||pendingArea)return null
+    const stimulus=physicalStimulus(input)
+    if(stimulus.sourceId!==sourceId||stimulus.tick!==state.tick+1||stimulus.mode!=='impact'||typeof visibility!=='function')return null
+    const area={stimulus,halfAngleRad,heightM,visibility}
+    if(open)return applyArea(area)
+    pendingArea=area
+    return null
   }
   function receiveImpact(target,surfaceContact,input){
     if(!enabled||!open)return null;const id=byTree.get(target);if(!id)return null;const s=physicalStimulus(input);if(s.mode!=='impact')return null;const c=impactCandidates[0];c.id=id;c.profile='tree';c.direction=undefined;c.impulseScale=undefined;c.structuralProfile=rootStructures?.get(id)?.response??null;let allocatedJ=s.energyJ;const info=surfaceContact?.articulation,owner=branchPose?.owner(id),limb=info&&owner?.groups.get(info.group),descriptor=limb&&treeDescriptors.get(target);if(limb&&descriptor&&Number.isFinite(info.lever)&&info.lever>0&&info.lever<=1){const m=reactionMatrix(descriptor,state,stateScratch,matrixScratch),axis=axisScratch.fromArray(limb.axis).transformDirection(m),projection=projectedBranchImpact(s.direction,[axis.x,axis.y,axis.z],info.lever);c.id=limb.reactionId;c.profile=limb.profile;c.direction=projection.direction;c.structuralProfile=limb.structure?.response??null;if(c.structuralProfile)c.impulseScale=Math.sqrt(projection.fraction);allocatedJ*=projection.fraction}
@@ -105,14 +136,14 @@ export function campaignVegetationResponse(patches,bushes,trees,sourceId,branchP
   }
   function finish(){
     if(!enabled)return
-    try{if(!open)begin(null,NaN);state.advance(state.tick+1);branchPose?.commit(state);if(trackImpact){const active=state.sample(lastImpact.id,peakScratch),peak=Math.hypot(...peakScratch);if(peak>lastImpact.peakDeflectionM){lastImpact.peakDeflectionM=peak;lastImpact.peakTick=state.tick}if(!active)trackImpact=false}}finally{open=false;enabled=false}
+    try{if(!open)begin(null,NaN);state.advance(state.tick+1);branchPose?.commit(state);if(trackImpact){const active=state.sample(lastImpact.id,peakScratch),peak=Math.hypot(...peakScratch);if(peak>lastImpact.peakDeflectionM){lastImpact.peakDeflectionM=peak;lastImpact.peakTick=state.tick}if(!active)trackImpact=false}}finally{open=false;enabled=false;pendingArea=null}
   }
   // Read-only diagnostics, no save keys or visual state injection.
-  return {sourceId,state,branchPose,rootResponseMax:rootStructures?structuralRootResponseMax:vegetationProfiles.tree.maxDeflectionM,frame,wall,begin,impact,receiveImpact,finish,
+  return {sourceId,state,branchPose,rootResponseMax:rootStructures?structuralRootResponseMax:vegetationProfiles.tree.maxDeflectionM,frame,wall,begin,impact,receiveImpact,queueArea,finish,
     // Optional read-only request outside the renderer/tick path. Useful to
     // diagnose which real authored rows or native wall contacts contributed.
     inspectPressure(){return candidates.map(c=>({id:c.id,profile:c.profile,weight:c.weight,direction:[...c.direction]}))},
-    get active(){return enabled},get stats(){return {tick:state.tick,packedRows,stateBytes:state.stateBytes,active:state.activeCount,pressure,contactCount,appliedJ:applied,lastImpact,revision:state.revision}}}
+    get active(){return enabled},get stats(){return {tick:state.tick,packedRows,stateBytes:state.stateBytes,active:state.activeCount,pressure,contactCount,appliedJ:applied,lastImpact,lastArea,revision:state.revision}}}
 }
 // Root fixed in world space. One affine deformation translates the effective
 // tip, preserving base and shared wood/bark/canopy instance transform.
