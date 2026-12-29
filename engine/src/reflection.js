@@ -1,3 +1,4 @@
+import { registerReflection, reflectionsFor } from './reflection-budget.js'
 import { monitor } from './diagnostics.js'
 import {captureNativeDrawSubmissions} from './render-submissions.js'
 import { selectScenery, hasScenery } from './scenery.js'
@@ -27,7 +28,7 @@ function planarCapture(plane, clip) {
 
   const hidden = [], restores = []
   let captured = false
-  function draw(scene, gl, eye) {
+  function draw(scene, gl, eye, entries) {
     // Move the clip plane a small distance underwater. Moving the input eye by twice
     // that amount keeps its reflected position exactly at the physical mirror.
     plane.coplanarPoint(reflector.position).addScaledVector(plane.normal, -clip)
@@ -39,6 +40,7 @@ function planarCapture(plane, clip) {
     input.projectionMatrix.copy(eye.projectionMatrix)
     input.far = eye.far
     camera.near = eye.near
+    camera.layers.mask = eye.layers.mask
     captured = false
     const old = gl.getRenderTarget(),
       alpha = gl.getClearAlpha(),
@@ -51,6 +53,11 @@ function planarCapture(plane, clip) {
         o.visible = false
         hidden.push(o)
       }
+    // Also cover a water mesh nested under a host-owned group.
+    for (const {mesh} of entries) if (mesh.visible && mesh.parent !== scene) {
+      mesh.visible = false
+      hidden.push(mesh)
+    }
     try {
       gl.setClearColor(0, 0)
       driver.gl = gl
@@ -116,88 +123,20 @@ function planarCapture(plane, clip) {
   } }
 }
 
-// A shared prepass for surfaces on the same scene. Use projective coordinates
-// from the last capture so a skipped refresh doesn't slide the image.
-const mirrors = new WeakMap()
-export function mirror(scene, mesh, uniforms, plane) {
-  const pass = planarCapture(plane, 0.025)
-  const { target } = pass
-  uniforms.mirrorMap.value = target.texture
-  const matrix = new T.Matrix4(), frustum = new T.Frustum()
-  const box = new T.Box3(),
-    offset = new T.Vector3()
-  const origin = new T.Vector3(),
-    rotation = new T.Quaternion()
-  let tick = 0
-  const refresh = (gl, eye, quality) => {
-    if (
-      !mesh.visible ||
-      !mesh.parent ||
-      mesh.geometry.drawRange.count === 0 ||
-      plane.distanceToPoint(eye.position) < 0.025
-    ) {
-      uniforms.mirrorActive.value = 0
-      return
-    }
-    matrix.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)
-    const shift = uniforms.offsetXZ.value
-    box.copy(mesh.geometry.boundingBox).translate(offset.set(shift.x, 0, shift.y))
-    if (!frustum.setFromProjectionMatrix(matrix).intersectsBox(box)) {
-      uniforms.mirrorActive.value = 0
-      return
-    }
-    const size = [256, 512, 768][quality],
-      w = Math.max(1, Math.min(gl.domElement.width, Math.round(size * Math.min(1, eye.aspect)))),
-      h = Math.max(1, Math.round(w / eye.aspect))
-    if (w !== target.width || h !== target.height) {
-      target.setSize(w, h)
-      uniforms.mirrorActive.value = 0
-    }
-    // Interleave secondary captures only in rough water with a nearly
-    // stationary camera. Keep the original cadence during turns and travel.
-    const steady =
-      origin.distanceToSquared(eye.position) < 0.01 &&
-      Math.abs(rotation.dot(eye.quaternion)) > 0.99999
-    const interval = [4, 2, 1][quality] + (steady && uniforms.rain?.value > 0.5 ? 1 : 0)
-    if (
-      uniforms.mirrorActive.value &&
-      ++tick % interval !== 0 &&
-      origin.distanceToSquared(eye.position) < 4 &&
-      Math.abs(rotation.dot(eye.quaternion)) > 0.988
-    )
-      return
-    origin.copy(eye.position)
-    rotation.copy(eye.quaternion)
-    uniforms.mirrorActive.value = 0
-    if (!pass.draw(scene, gl, eye)) return false
-    uniforms.mirrorVP.value.copy(pass.matrix)
-    uniforms.mirrorActive.value = 1
-    mesh.userData.captures++
-    if (monitor.active && gl.info?.autoReset)
-      monitor.event('triângulosReflexo', gl.info.render.triangles)
-    return true
-  }
-  mesh.userData.captures = 0
-  mesh.userData.excludeReflection = true
-  let entries = mirrors.get(scene)
-  if (!entries) mirrors.set(scene, (entries = new Set()))
-  entries.add(refresh)
-  mesh.material.addEventListener('dispose', () => {
-    entries.delete(refresh)
-    pass.dispose()
-  })
+export function mirror(scene, mesh, uniforms, plane, clip = .025, bounds) {
+  registerReflection(scene, mesh, uniforms, plane, clip, bounds, planarCapture)
 }
 // Both cameras sample a single simulation pose. Three normally walks the
 // whole scene again on each render, including skeletons and hidden children.
 function renderWorldNative(scene, gl, camera, quality, mainView, gpu) {
-  const entries = mirrors.get(scene),
+  const mirrors = reflectionsFor(scene),
     light = daylightFor(scene)
   const auto = scene.matrixWorldAutoUpdate
   try {
     monitor.mark('render: entrada')
     camera.updateMatrixWorld()
     monitor.mark('matrizes: câmera')
-    if (entries?.size || light || hasScenery(scene)) {
+    if (mirrors || light || hasScenery(scene)) {
       if (auto) {
         scene.updateMatrixWorld()
         scene.matrixWorldAutoUpdate = false
@@ -207,9 +146,9 @@ function renderWorldNative(scene, gl, camera, quality, mainView, gpu) {
       monitor.event('matrizes: árvore atualizada',auto)
       if(light){if(gpu)gpu.pass('lighting',()=>light.prepare(gl,camera));else light.prepare(gl,camera)}
       monitor.mark('iluminação')
-      if (entries?.size) {
-        if(gpu)gpu.pass('reflection',()=>{let captured=false;for(const draw of entries)captured=draw(gl,camera,quality)||captured;return captured},Boolean)
-        else for(const draw of entries)draw(gl,camera,quality)
+      if (mirrors) {
+        if (gpu) gpu.pass('reflection', () => mirrors.plan(gl, camera, quality), Boolean)
+        else mirrors.plan(gl, camera, quality)
       }
       monitor.mark('reflexos')
       light?.main(gl)

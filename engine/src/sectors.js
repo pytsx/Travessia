@@ -12,6 +12,7 @@ export function sectors(
   columnMajor = false,
   padding = 0,
   lights = null,
+  visibleBounds = null,
 ) {
   const geo = mesh.geometry,
     src = geo.index.array,
@@ -62,11 +63,13 @@ export function sectors(
     }
     if (!changed) return
     let count = 0
+    visibleBounds?.makeEmpty()
     if (lights) geo.clearGroups()
     for (let pass = 1; pass <= (lights ? 2 : 1); pass++) {
       const first = count
       for (const tile of tiles)
         if (tile.visible === pass) {
+          visibleBounds?.union(tile.bounds)
           src.set(tile.ids, count)
           count += tile.ids.length
         }
