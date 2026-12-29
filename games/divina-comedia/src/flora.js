@@ -38,8 +38,10 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const woodKey=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('proceduralWood'):null
   const barkOriginal=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('proceduralBarkMaterial')==='original'
   const woodStyle=woodKey==='legacy'||woodKey==='rounded'||woodKey==='plated'?woodKey:campaignWoodStyle
-  const manifest=!placement&&!resident&&i===0&&!game.data?.free&&!chapterEdit(i)&&mode==='campaign'&&canopy===campaignCanopy&&woodStyle===campaignWoodStyle&&Number.isInteger(game.seed)&&game.seed>=0&&game.seed<=0xffffffff
-    ?campaignForestManifest({field:f,seed:game.seed,chapter:i,scenery:game.scenery,obstacles:game.obstacles}):null
+  const normalCandidate=!placement&&!resident&&i===0&&!game.data?.free&&!chapterEdit(i)&&mode==='campaign'&&canopy===campaignCanopy&&woodStyle===campaignWoodStyle&&Number.isInteger(game.seed)&&game.seed>=0&&game.seed<=0xffffffff
+  const visit=normalCandidate&&game.forestVisit?.matches(game)?game.forestVisit:null
+  if(normalCandidate&&game.forestOwnership===true&&!visit)throw Error('Game must prepare forest visit before rendering')
+  const manifest=normalCandidate?(visit?.manifest??campaignForestManifest({field:f,seed:game.seed,chapter:i,scenery:game.scenery,obstacles:game.obstacles})):null
   const authoredTrees=manifest&&new Map(manifest.trees.map(r=>[r.index,r]))
   const near=high?20:13,mid=high?43:32
   const leafRanges=new T.Vector3(near,mid,near*.71)
@@ -77,11 +79,15 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     }
     if (kind === 'tree' || kind === 'cypress') {
       if(mode==='campaign'){
-        const authored=authoredTrees?.get(sceneryIndex),id=authored?.variant??campaignTreeVariant(game.seed,{x,z}),model=campaignTreeModel(id,canopy,woodStyle)
+        const owned=visit?.tree(sceneryIndex),authored=authoredTrees?.get(sceneryIndex),id=authored?.variant??campaignTreeVariant(game.seed,{x,z}),model=owned?.model??campaignTreeModel(id,canopy,woodStyle)
         if(!treeSets.has(id))treeSets.set(id,{model,wood:[],leaf:[]})
-        const batch=treeSets.get(id),[sx,sy,sz]=campaignTreeScale(model,{r,h})
-        const wood=campaignTreeBounds(model,descriptor(x,y,z,sx,sy,sz,spin,h*.86))
-        if(reactive){if(!modelHeights.has(id))modelHeights.set(id,reactionLocalHeight(model.wood,model.leaf,model.sectors));bindReactionDescriptor(wood,authored?.id??'t:'+sceneryIndex,'tree',modelHeights.get(id));const obstacle=authored?authored.obstacle:nativeTree(source);if(obstacle)reactiveTrees.push({source:obstacle,descriptor:wood})}
+        const batch=treeSets.get(id)
+        let wood=owned?.descriptor
+        if(!wood){
+          const [sx,sy,sz]=campaignTreeScale(model,{r,h})
+          wood=campaignTreeBounds(model,descriptor(x,y,z,sx,sy,sz,spin,h*.86))
+          if(reactive){if(!modelHeights.has(id))modelHeights.set(id,reactionLocalHeight(model.wood,model.leaf,model.sectors));bindReactionDescriptor(wood,authored?.id??'t:'+sceneryIndex,'tree',modelHeights.get(id));const obstacle=authored?authored.obstacle:nativeTree(source);if(obstacle)reactiveTrees.push({source:obstacle,descriptor:wood})}
+        }
         batch.wood.push(wood)
         // Preserve the original RNG consumption, including bare trees and
         // every later shrub/grass placement in the native campaign.
@@ -107,15 +113,17 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     }
   }
   if(manifest){
-    for(const b of manifest.bushes)plant('bush',...b.args)
+    if(visit)sets.bush.push(...visit.bushesForView(bushHeight))
+    else for(const b of manifest.bushes)plant('bush',...b.args)
     for(const [key,data] of manifest.patches)patches.set(key,data)
   }else authorForestCover(f,i,rand,plant)
   // Enclose the same spheres used by the fine test, including streamed
   // grass. A rejected cell can skip every distance, LOD and light test.
   const radius=high?4:3
   for(const [key,items] of patches)if(!(items instanceof Float32Array))patches.set(key,new Float32Array(items))
-  const reaction=reactive?campaignVegetationResponse(patches,sets.bush,reactiveTrees,'dante-veg-'+i+'-'+game.seed):null
-  if(reaction){game.vegetationResponse=reaction;ownSceneLease(scene,[reaction.state],()=>{if(game.vegetationResponse===reaction)game.vegetationResponse=null;reaction.state.dispose()})}
+  let reaction=visit?.reaction??(reactive?campaignVegetationResponse(patches,sets.bush,reactiveTrees,'dante-veg-'+i+'-'+game.seed):null),borrowedVisit=visit,activeLease=null
+  if(visit){activeLease=visit.borrow();const handle={dispose(){activeLease?.dispose();activeLease=null}};ownSceneLease(scene,[handle],()=>handle.dispose())}
+  else if(reaction){game.vegetationResponse=reaction;ownSceneLease(scene,[reaction.state],()=>{if(game.vegetationResponse===reaction)game.vegetationResponse=null;reaction.state.dispose()})}
   const capacity=packedVegetationCapacity(patches,radius,7)
   const cover = patches.size
     ? worldStream({
@@ -281,7 +289,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     vp = new T.Matrix4(),
     last = new T.Matrix4()
   let lastFog, lastRevision,lastResidentRevision,lastReactionRevision
-  return (camera, changed) => {
+  const animate=(camera, changed) => {
     const climate=game.climate
     windClock.update(climate.state.windTravel,climate.state.windScale??climate.state.wind)
     windClock.updateField(climate.fieldFor?.(i)??(climate.fieldChapter===i?climate.field:null))
@@ -310,7 +318,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
           if(!o)continue
           let lod=policy.lod(o,camera.position,frustum,meshes.length)
           if(lod<0)continue
-          const posed=reaction?reactionMatrix(o,reaction.state,reactionSample,bendMatrix):o.m
+          const posed=reaction&&!reaction.state.disposed?reactionMatrix(o,reaction.state,reactionSample,bendMatrix):o.m
           if(detail){
             const d2=(o.x-camera.position.x)**2+(o.z-camera.position.z)**2
             lod=o.leafLod=canopyLod(lod,o.leafLod,d2,near,leafRanges.y)
@@ -329,4 +337,11 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       }
     }
   }
+  if(visit)animate.rebindForest=next=>{
+    if(!activeLease||!borrowedVisit.samePresentation(next))return false
+    const replacement=next.borrow();activeLease.dispose();activeLease=replacement
+    borrowedVisit=next;reaction=next.reaction;lastReactionRevision=undefined
+    return true
+  }
+  return animate
 }

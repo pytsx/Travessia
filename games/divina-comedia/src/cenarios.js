@@ -593,6 +593,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
   }
   animate.daylight = sunRig
   if(smoke)animate.torchSmoke=smoke
+  if(vegetation.rebindForest)animate.rebindForest=vegetation.rebindForest
   if(typeof __TEST__!=='undefined'&&__TEST__&&exposedTorch)animate.ambientFlameWeather={
     usePilot(value){exposureEnabled=!!value},
     get receipt(){return {source: [exposedTorch.x,exposedTorch.combustionY,exposedTorch.z],instanceSlot:flicker.instanceSlot(exposedTorch),gain:exposedTorch.weatherGain,flicker:exposedTorch.intensity,weather:sourceWeather,revision:weatherRevision,smoke:smoke?.exposure??[]}},

@@ -285,7 +285,7 @@ function close() {
 }
 function homePrepare() {
   cancelRank()
-  if (game) { game.save(); view?.campaignBridge?.dispose();if(view)view.campaignBridge=null; if(view?.bridgePrototype){view.bridgePrototype.dispose();view.bridgePrototype=null;view.scene=null};game.disposeMotion() }
+  if (game) { game.save(); view?.campaignBridge?.dispose();if(view)view.campaignBridge=null; if(view?.bridgePrototype){view.bridgePrototype.dispose();view.bridgePrototype=null;view.scene=null};game.disposeMotion();game.disposeForestVisit() }
 }
 function homeCommit() {
   game = null
@@ -643,8 +643,9 @@ function options(back) {
       if (['motion','depthOfField','focusMode','motionBlur'].includes(id)) view?.display.setOpticalPreferences({depthOfField:settings.depthOfField,focusMode:settings.focusMode,motionBlur:settings.motionBlur,reducedMotion:!settings.motion||matchMedia('(prefers-reduced-motion: reduce)').matches})
       if (id === 'quality' && view && game) {
         view.resize()
-        view.build(game)
-        view.draw(0.016, film)
+        // The active bridge owns its streamed scenes. Apply render quality
+        // to the display now; defer scene reconstruction to a safe visit.
+        if(!game.connection?.active){game.prepareForestVisit();view.build(game);view.draw(0.016, film)}
       }
       if (id === 'voices' && !settings.voices) audio.silence()
     }
@@ -1047,10 +1048,11 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null) {
   try {
     if (!view) view = new View(canvas, await images, settings)
     view.resize()
+    game?.disposeForestVisit()
     game?.disposeMotion()
     game = null
     monitor.reset('divina-comedia')
-    game = new Game(data, dispatch, { physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1',dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode })
+    game = new Game(data, dispatch, { physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1',dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
     if(dizimoPreviewMode)prepareDizimoPreview(game)
     if(voxelMode){prepareVoxelGame(game,voxelEntry);if(game.voxelSelvaFar)game.voxelFarWorkerFactory=createBrowserVoxelFarFactory(voxelFarWorkerSource)}
     game.save()
@@ -1091,6 +1093,7 @@ async function buildLevel() {
     connectionRuntime = !custom && !campaign && !studioTest && game.i<7 && !game.data.free ? await import('./campaign-bridge.js') : null
     const prepared = connectionRuntime?.prepareCampaignLink(game)
     await game.prepareMotion()
+    game.prepareForestVisit()
     const jobs = view.build(game, true)
     if (jobs) await prepare(jobs)
     if(prepared){view.campaignBridge=connectionRuntime.attachCampaignLink(view,game,prepared); const saved=connectionRuntime.readCampaignLink(game.data); if(saved&&view.campaignBridge.begin(saved)){show('hud');game.mode='play'}}
