@@ -95,7 +95,7 @@ export function sweepSolidContact(from,to,targets,radius,describe,meshCache){
       if(![p?.x,p?.y,p?.z].every(Number.isFinite)||typeof surface.materialId!=='string')throw new TypeError('Invalid native surface witness')
       result.surface=Object.freeze({...surface,point:Object.freeze({x:p.x+position.x,y:p.y+position.y,z:p.z+position.z})})
       result.contactPoint=result.surface.point
-    }else result.surface=Object.freeze({status:'unknown'})
+    }else {const articulation=surface.articulation;if(articulation&&(!Number.isInteger(articulation.group)||articulation.group<1||articulation.group>31||!Number.isFinite(articulation.lever)||articulation.lever<0||articulation.lever>1))throw new TypeError('Invalid native limb classification');result.surface=Object.freeze({status:'unknown',...(articulation?{articulation:Object.freeze({...articulation})}:{})})}
   }
   return result
 }

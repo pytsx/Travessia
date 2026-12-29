@@ -3,7 +3,7 @@
 // bound draw groups; the shared generator owns all branches and foliage.
 import * as T from '@travessia/engine/three'
 import {generateProceduralTree,proceduralTreeVariants} from '@travessia/engine/procedural-trees'
-import {branchResponseMax} from '@travessia/engine/vegetation-branch-response'
+import {branchResponseMax,structuralBranchResponseMax} from '@travessia/engine/vegetation-branch-response'
 import {vegetationWindPadding} from '@travessia/engine/graphics'
 import {vegetationParts} from '@travessia/engine/vegetation-catalogue'
 export const campaignTreeVariants=Object.freeze(['forest_oak_young','forest_oak_mature'])
@@ -13,6 +13,8 @@ export const campaignWoodStyle='weathered'
 export const campaignArticulated=true
 export const campaignLimbAmplitude=.045
 export const campaignBranchImpact=true
+// Candidate calibration: keep previous #395 behavior until approved.
+export const campaignStructuralResponse=true
 export function campaignTreeVariant(seed,{x,z}){
   let n=(seed^Math.imul(Math.round(x*1024),0x9e3779b1)^Math.imul(Math.round(z*1024),0x85ebca6b))>>>0
   n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b)
@@ -39,7 +41,7 @@ export function campaignTreeModel(key,canopy=campaignCanopy,woodStyle=campaignWo
       data[i]*=factor;data[i+1]*=factor;data[i+2]*=factor
       point.set(data[i],data[i+1],data[i+2]);box.expandByPoint(point)
       if(model.sectors)radial2=Math.max(radial2,point.x*point.x+point.z*point.z)
-      padding=Math.max(padding,vegetationWindPadding((Math.max(0,point.y)/vegetationParts[kind].bendHeight)**2,{...vegetationParts[kind],limbAmplitude:articulated?campaignLimbAmplitude:0,limbResponseMax:articulated&&campaignBranchImpact?branchResponseMax:0}))
+      padding=Math.max(padding,vegetationWindPadding((Math.max(0,point.y)/vegetationParts[kind].bendHeight)**2,{...vegetationParts[kind],limbAmplitude:articulated?campaignLimbAmplitude:0,limbResponseMax:articulated&&campaignBranchImpact?(campaignStructuralResponse?structuralBranchResponseMax:branchResponseMax):0}))
     }
     if(profile?.lobes)for(let i=0;i<profile.lobes.length;i++)if(i%4!==3)profile.lobes[i]*=factor
     if(profile?.limbFlex)for(let i=0;i<profile.limbFlex.length;i+=4){const a=profile.limbFlex,g=Math.hypot(a[i],a[i+1],a[i+2]);if(g>0){const scale=Math.max(.02,Math.min(20,g/factor))/g;a[i]*=scale;a[i+1]*=scale;a[i+2]*=scale}}
