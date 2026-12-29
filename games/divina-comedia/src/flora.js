@@ -12,6 +12,7 @@ import pack from '@travessia/engine/vegetation-pack'
 import {generateProceduralTree,proceduralTreeVariants} from '@travessia/engine/procedural-trees'
 import {decodeVegetationPack,vegetationPartGeometry,vegetationPartMaterial,vegetationParts} from '@travessia/engine/vegetation-catalogue'
 import { random } from './mundo.js'
+import {campaignTreeVariant,campaignTreeMode,campaignTreeModel,campaignTreeScale,campaignTreeBounds} from './campaign-tree-visual.js'
 
 export const plants=()=>decodeVegetationPack(pack)
 
@@ -23,15 +24,16 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const { field: f, i } = game,
     rand = random(game.seed ^ 927489),
     windClock=createVegetationWindClock()
-  // Visual proof only. Existing content, collision, batch count and default
-  // tree pack stay intact; one authored variant normalized to native height.
+  // Campaign defaults to two seeded procedural tree shapes. Test-only
+  // original/named A/B remains available; voxel host placement is unchanged.
   const key=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('proceduralTree'):null
-  const variant=Object.hasOwn(proceduralTreeVariants,key)?generateProceduralTree(proceduralTreeVariants[key]):null
+  const mode=campaignTreeMode(key,!!(placement||resident))
+  const variant=Object.hasOwn(proceduralTreeVariants,mode)?generateProceduralTree(proceduralTreeVariants[mode]):null
   if(variant)for(const kind of ['wood','leaf'])for(const [data] of variant[kind])for(let j=0;j<data.length;j+=5){data[j]*=4.5/variant.height;data[j+1]*=4.5/variant.height;data[j+2]*=4.5/variant.height}
   const streams = new Map()
   const sets = { wood: [], leaf: [], stone: [], grass: [], bush: [] },
     descriptor=vegetationDescriptor()
-  const patches = new Map()
+  const patches = new Map(), treeSets=new Map()
   function plant(kind, x, y, z, sx, sy, sz, angle, r) {
     if(placement){
       const at=placement(kind,x,y,z)
@@ -51,9 +53,20 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     if (kind === 'rock')
       plant('stone', x, y - 0.27 * h, z, 10 * r, 8 * h, 6.7 * r, spin, Math.max(r, h) * 1.6)
     if (kind === 'tree' || kind === 'cypress') {
-      const w = ((0.54 + r * 0.56) * h) / 4.5
-      const wood=plant('wood', x, y - 0.28, z, w, h / 4.5, w, spin, h * 0.86)
-      if (i === 5 || rand() < 0.76) {if(wood)sets.leaf.push(wood)}
+      if(mode==='campaign'){
+        const id=campaignTreeVariant(game.seed,{x,z}),model=campaignTreeModel(id)
+        if(!treeSets.has(id))treeSets.set(id,{model,wood:[],leaf:[]})
+        const batch=treeSets.get(id),[sx,sy,sz]=campaignTreeScale(model,{r,h})
+        const wood=campaignTreeBounds(model,descriptor(x,y,z,sx,sy,sz,spin,h*.86))
+        batch.wood.push(wood)
+        // Preserve the original RNG consumption, including bare trees and
+        // every later shrub/grass placement in the native campaign.
+        if(i===5||rand()<.76)batch.leaf.push(wood)
+      }else{
+        const w = ((0.54 + r * 0.56) * h) / 4.5
+        const wood=plant('wood', x, y - 0.28, z, w, h / 4.5, w, spin, h * 0.86)
+        if (i === 5 || rand() < 0.76) {if(wood)sets.leaf.push(wood)}
+      }
     }
   }
   const gravel = random(game.seed ^ 24831)
@@ -122,8 +135,10 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   // Repacking on every capture is experimental for large foliage batches.
   const mirrorCull = new URLSearchParams(globalThis.location?.search).get('mirrorCull') === '1'
   const bendPlant = brushTransform()
-  const batches = []
-  for (const [kind, objects] of Object.entries(sets)) {
+  const batches = [],materials=new Map()
+  const parts=Object.entries(sets).map(([kind,objects])=>({kind,objects,lods:variant?.[kind]}))
+  for(const [id,{model,wood,leaf}] of treeSets)for(const [kind,objects] of [['wood',wood],['leaf',leaf]])parts.push({kind,objects,lods:model[kind],id})
+  for (const {kind,objects,lods,id} of parts) {
     if (!objects.length && !(kind === 'grass' && cover)) continue
     const rock = kind === 'stone',
       wood = kind === 'wood',
@@ -142,9 +157,11 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
           : i === 4
             ? 0xffcf79
             : 0xe5ffb8
-    const mat=vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch'})
-    const meshes = (variant?.[kind]??asset.lods).map((lod, k) => {
+    if(!materials.has(kind))materials.set(kind,vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch'}))
+    const mat=materials.get(kind)
+    const meshes = (lods??asset.lods).map((lod, k) => {
       const mesh = new T.InstancedMesh(vegetationPartGeometry(kind,lod), mat, grass ? capacity : objects.length)
+      if(id){mesh.name=`Campaign tree ${id} ${kind} LOD${k}`;mesh.userData.campaignTree={id,kind,lod:k}}
       mesh.frustumCulled = false
       mesh.userData.excludeReflection = grass
       mesh.receiveShadow = true
@@ -166,6 +183,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       // The cached silhouette uses the neutral pose. The visible branches still sway.
       const lod = meshes[Math.min(meshes.length - 1, high && kind !== 'bush' ? 1 : 2)]
       const caster = new T.InstancedMesh(lod.geometry, depth, objects.length)
+      if(id){caster.name=`Campaign tree ${id} ${kind} shadow`;caster.userData.campaignTree={id,kind,shadow:true}}
       caster.customDepthMaterial = depth
       caster.frustumCulled = false
       caster.castShadow = true
@@ -197,6 +215,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
           const peak=inspectVegetationBend(mesh.geometry)
           const padding=vegetationWindPadding(peak,winds[kind])
           const pair=splitInstances(mesh,volumes,padding)
+          if(id){pair.outside.name=mesh.name+' outside local lights';pair.outside.userData.campaignTree=mesh.userData.campaignTree}
           if (mirrorCull && !grass)
             for (const m of [mesh, pair.outside])
               m.userData.mirrorCull = passFilter(m,padding)
