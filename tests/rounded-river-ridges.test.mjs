@@ -10,7 +10,8 @@ import {roundedRidge} from '../engine/src/river.js'
 import {gameSpec} from '../games/divina-comedia/game.js'
 import {campaignChapterField} from '../games/divina-comedia/src/campaign-bridge-layout.js'
 
-const recipe=gameSpec.world
+const {rockRelief,earthRelief,reliefPatchSize,...ridgeOnly}=gameSpec.world.valley
+const recipe={...gameSpec.world,valley:ridgeOnly}
 const world=(seed=234890,roundness=recipe.valley.ridgeRoundness)=>generateWorld({...recipe,seed,valley:{...recipe.valley,ridgeRoundness:roundness}})
 const q=(a,p)=>a.sort((x,y)=>x-y)[Math.floor((a.length-1)*p)]
 const angle=(a,b)=>Math.acos(Math.max(-1,Math.min(1,a.reduce((v,x,i)=>v+x*b[i],0)/(Math.hypot(...a)*Math.hypot(...b)))))*180/Math.PI
