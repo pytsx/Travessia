@@ -44,7 +44,7 @@ export class Display {
   }
   constructor(
     canvas,
-    { fov = 70, near = 0.045, far = 365, quality = 1, postprocessing = false, opticalProfile = {}, depthOfField = false, motionBlur = false, motion = true, surfaceSize } = {},
+    { fov = 70, near = 0.045, far = 365, quality = 1, postprocessing = false, opticalProfile = {}, depthOfField = false, focusMode = 'fixed', motionBlur = false, motion = true, surfaceSize } = {},
   ) {
     if(surfaceSize!==undefined&&typeof surfaceSize!=='function')throw TypeError('surfaceSize')
     this.surfaceSize=surfaceSize
@@ -70,7 +70,7 @@ export class Display {
     this.optics = createCameraOptics(opticalProfile)
     this.opticalTargetResolver = createOpticalTargetResolver()
     this.opticalTargets = null
-    this.opticalPrefs = { depthOfField, motionBlur, reducedMotion: !motion, paused: false }
+    this.opticalPrefs = { depthOfField, focusMode, motionBlur, reducedMotion: !motion, paused: false }
     this.opticalTime = performance.now()
     this.onRestore = () => this.post?.reset()
     canvas.addEventListener('webglcontextrestored', this.onRestore)
@@ -129,6 +129,10 @@ export class Display {
     this.opticalTargets={targets,visibility}
   }
   setOpticalPreferences(prefs = {}) {
+    if(Object.hasOwn(prefs,'focusMode')){
+      if(!['fixed','dynamic'].includes(prefs.focusMode))throw RangeError('optical focus mode')
+      this.opticalPrefs.focusMode=prefs.focusMode
+    }
     for (const key of ['depthOfField', 'motionBlur', 'reducedMotion', 'paused']) {
       if (Object.hasOwn(prefs,key)) {
         if (typeof prefs[key] !== 'boolean') throw TypeError('optical preference ' + key)
@@ -241,10 +245,10 @@ export class Display {
         const now=performance.now()
         const optical=this.optics.update(Math.max(0,(now-this.opticalTime)*.001),{...this.opticalPrefs,quality:this.quality})
         this.opticalTime=now
-        const semantic=optical.enabled&&optical.aperture>0&&targetSource
+        const semantic=optical.enabled&&optical.aperture>0&&optical.farFocus===null&&!optical.focus&&targetSource
           ?this.opticalTargetResolver.sample(camera,targetSource.targets,now*.001,{clearSegment:targetSource.visibility})
           :null
-        if(!targetSource)this.opticalTargetResolver.reset()
+        if(!targetSource||optical.farFocus!==null||optical.focus)this.opticalTargetResolver.reset()
         monitor.mark('render: óptica')
         return this.post.present(
           this.gl,

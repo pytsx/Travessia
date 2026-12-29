@@ -382,6 +382,7 @@ export class PostProcess {
       upscale: uniform(0),
       optics: uniform(new T.Vector4()),
       manualFocus: uniform(0),
+      fixedFarFocus: uniform(new T.Vector2()),
       semanticFocus: uniform(new T.Vector4()),
       semanticHostile: uniform(0),
       opticalSource: texture(),
@@ -507,6 +508,7 @@ export class PostProcess {
       const shutter=optical?.enabled?opticalShutter(optical,now-(prev.time??now),cut,paused):0
       u.optics.value.set(aperture,optical?.maxBlur??0,shutter,optical?.maxMotion??0)
       u.manualFocus.value=optical?.focus?1/optical.focus:0
+      u.fixedFarFocus.value.set(optical?.farFocus??0,optical?.farStrength??0)
       u.semanticFocus.value.set(semantic?.distance??0,semantic?.tolerance??0,semantic?.uv?.[0]??.5,semantic?.uv?.[1]??.5)
       u.semanticHostile.value=semantic?.relation==='hostile'?1:0
       u.lastMeter.value = this.meters[1 - index].texture
