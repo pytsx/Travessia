@@ -117,12 +117,12 @@ function decode(input,residentLimit,retainedLimit){
 // passes. No absent port means no update and no silent fallback state change.
 export function createRegionalMaterialState({initialMoisture=.12,residentLimit=L.resident,retainedLimit=L.retained,checkpoint}={}){
  check(range(initialMoisture,0,1)&&integer(residentLimit,1,L.resident)&&integer(retainedLimit,residentLimit,L.retained),'limits')
- let tick=0,cells=new Map(),active=new Set(),busy=false
+ let tick=0,cells=new Map(),active=new Set(),busy=false,revision=0
  function restore(input){
   check(!busy,'restore during update')
   if(input===undefined||input===null)return false // pre-capability save
   const decoded=decode(input,residentLimit,retainedLimit)
-  ;({tick,cells,active}=decoded)
+  ;({tick,cells,active}=decoded);revision++
   return true
  }
  restore(checkpoint)
@@ -153,7 +153,7 @@ export function createRegionalMaterialState({initialMoisture=.12,residentLimit=L
     const dormant=[...nextCells.values()].filter(c=>!nextActive.has(c.key)).sort((a,b)=>a.tick-b.tick||order(a,b))
     for(let k=0;k<remove;k++)nextCells.delete(dormant[k].key)
    }
-   cells=nextCells;active=nextActive;tick=next
+   cells=nextCells;active=nextActive;tick=next;revision++
    return result('updated',ready.length,remove)
   }finally{busy=false}
  }
@@ -169,6 +169,8 @@ export function createRegionalMaterialState({initialMoisture=.12,residentLimit=L
       active:[...cells.values()].filter(c=>active.has(c.key)).sort(order).map(c=>c.key)}
   },
   get tick(){return tick},
+  // Read-only presentation invalidation, not a persisted physical clock.
+  get revision(){return revision},
   get stats(){return Object.freeze({resident:active.size,retained:cells.size,residentLimit,retainedLimit})},
  })
 }
