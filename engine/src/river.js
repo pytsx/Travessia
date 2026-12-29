@@ -2,6 +2,7 @@ import { noise } from './physics.js'
 import {finishSteps} from './preparation.js'
 import { wade } from './waves.js'
 import { terrainMaterialReliefSteps } from './terrain.js'
+import {terrainSurfaceDepositSteps} from './terrain-surface-deposit.js'
 
 const mix = (a, b, t) => a + (b - a) * t
 function ease(t) {
@@ -22,7 +23,7 @@ export function* riverValleySteps(spec, generate) {
   const { seed, valley, size } = spec
   const { variant: i = 0, amplitude, radius: width, frozen = false, grade: slope = 0,
     ridges = 'none', crossingOffset = 17, pathEnd = 43, start = 42, end = -43, ridgeRoundness = 0,
-    rockRelief=0,earthRelief=0,reliefPatchSize=6 } = valley
+    rockRelief=0,earthRelief=0,reliefPatchSize=6,surfaceDeposit } = valley
   const n = noise(seed ^ Math.imul(i, 0x9e3779b9)),
     a = (seed % 65536) * 0.000096 + i * 1.3,
     b = (seed >>> 16) * 0.000096 + i * 2.3
@@ -116,7 +117,11 @@ export function* riverValleySteps(spec, generate) {
     out[0]=Math.max(old,patch*strength*slopeSafety);out[1]=strength
   }
   const world = yield* generate(spec, { sample,
-    ...(!frozen&&(rockRelief>0||earthRelief>0)?{prepareField:field=>terrainMaterialReliefSteps(field,{rockRelief,earthRelief,classify,alignment:field.resolution%2===0?2:1})}:{}) })
+    ...(!frozen&&(rockRelief>0||earthRelief>0||surfaceDeposit)?{prepareField:function*(field){
+      if(rockRelief>0||earthRelief>0)yield* terrainMaterialReliefSteps(field,{rockRelief,earthRelief,classify,alignment:field.resolution%2===0?2:1})
+      if(surfaceDeposit)yield* terrainSurfaceDepositSteps(field,{profile:surfaceDeposit,seed,
+        bounds:{x:size[0]/2,z:size[1]/2},bank,path,surface})
+    }}:{}) })
   const { height: bed, water: swell } = world
   function depth(x, z) {
     return bank(x, z) < 2 ? Math.max(0, surface(x) - bed(x, z)) : 0

@@ -32,11 +32,11 @@ export function riverContinuationLand(native,profile,maskAt){
  if(src.position.count!==(rows+1)**2||rows<1||rows>512||!src.normal||!src.uv||!src.color||typeof maskAt!=='function')throw new TypeError('Expected native square terrain geometry and mask port')
  const outputs=[],sample=[0,1,1],cols=recipe.columns
  for(const sign of [-1,1]){
-  const p=[],uv=[],color=[],indices=[],edgeRefs=[]
+  const p=[],uv=[],color=[],indices=[],edgeRefs=[],deposit=src.terrainDepositWeight?new Uint8Array((rows+1)*(cols+1)):null
   for(let j=0;j<=rows;j++)for(let k=0;k<=cols;k++){
    const edgeK=sign<0?cols:0,edgeId=j*(rows+1)+(sign<0?0:rows),z=src.position.getZ(edgeId)
    const x=sign<0?-extent-recipe.length*(1-k/cols):extent+recipe.length*k/cols
-   if(k===edgeK){p.push(src.position.getX(edgeId),src.position.getY(edgeId),z);uv.push(src.uv.getX(edgeId),src.uv.getY(edgeId));color.push(src.color.getX(edgeId),src.color.getY(edgeId),src.color.getZ(edgeId));edgeRefs.push([j*(cols+1)+k,edgeId])}
+   if(k===edgeK){p.push(src.position.getX(edgeId),src.position.getY(edgeId),z);uv.push(src.uv.getX(edgeId),src.uv.getY(edgeId));color.push(src.color.getX(edgeId),src.color.getY(edgeId),src.color.getZ(edgeId));edgeRefs.push([j*(cols+1)+k,edgeId]);if(deposit)deposit[j*(cols+1)+k]=src.terrainDepositWeight.array[edgeId]}
    else{p.push(x,bed(x,z),z);const adj=edgeId+(sign<0?1:-1),delta=src.position.getX(adj)-src.position.getX(edgeId),scale=(src.uv.getX(adj)-src.uv.getX(edgeId))/delta;uv.push(src.uv.getX(edgeId)+(x-src.position.getX(edgeId))*scale,src.uv.getY(edgeId));color.push(0,1,1)}
   }
   for(let j=0;j<rows;j++)for(let k=0;k<cols;k++){const a=j*(cols+1)+k,b=a+1,c=a+cols+1,d=c+1;indices.push(a,c,b,c,d,b)}
@@ -44,7 +44,7 @@ export function riverContinuationLand(native,profile,maskAt){
   const n=geo.attributes.normal
   for(let j=0;j<=rows;j++)for(let k=0;k<=cols;k++){const id=j*(cols+1)+k,edgeK=sign<0?cols:0;if(k===edgeK)continue;maskAt(p[id*3],p[id*3+2],n.getY(id),sample,id);color[id*3]=sample[0];color[id*3+1]=sample[1];color[id*3+2]=sample[2]}
   for(const [i,j] of edgeRefs)n.setXYZ(i,src.normal.getX(j),src.normal.getY(j),src.normal.getZ(j))
-  geo.setAttribute('color',new T.Float32BufferAttribute(color,3));geo.computeBoundingBox();geo.computeBoundingSphere();outputs.push(geo)
+  geo.setAttribute('color',new T.Float32BufferAttribute(color,3));if(deposit)geo.setAttribute('terrainDepositWeight',new T.BufferAttribute(deposit,1,true));geo.computeBoundingBox();geo.computeBoundingSphere();outputs.push(geo)
  }
  return outputs
 }

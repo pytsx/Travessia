@@ -10,7 +10,7 @@ export function* terrainSurfaceSteps({field,extent,resolution=field?.resolution,
   const geo = new T.PlaneGeometry(extent * 2, extent * 2, resolution, resolution)
   geo.rotateX(-Math.PI / 2)
   const { position: p, uv } = geo.attributes
-  const mask = new Float32Array(p.count * 3)
+  const mask = new Float32Array(p.count * 3),deposit=field.terrainDeposit?new Uint8Array(p.count):null
   yield
   for (let k = 0; k < p.count; k++){if(k>0&&k%4096===0)yield;p.setY(k,field.heights[k])}
   yield
@@ -27,6 +27,7 @@ export function* terrainSurfaceSteps({field,extent,resolution=field?.resolution,
     mask[3*k]=substrate>=0?substrate:sample[0]
     mask[3*k+1]=sample[1]
     mask[3*k+2]=sample[2]
+    if(deposit)deposit[k]=field.terrainDeposit.byteAtVertex(k)
   }
   // Stamp contact shadows locally, independent of the number of grid vertices.
   let stamped=0
@@ -43,6 +44,7 @@ export function* terrainSurfaceSteps({field,extent,resolution=field?.resolution,
   }
   yield
   geo.setAttribute('color', new T.BufferAttribute(mask, 3))
+  if(deposit)geo.setAttribute('terrainDepositWeight',new T.BufferAttribute(deposit,1,true))
   return geo
 }
 
