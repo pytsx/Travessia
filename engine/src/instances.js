@@ -1,4 +1,4 @@
-import { Box3, Matrix4 } from 'three'
+import { Matrix4, Vector3 } from 'three'
 // A skipped pass may leave pending writes. Three clears the range on upload.
 export function uploadInstances(attr, first, end) {
   if (end <= first) return
@@ -44,8 +44,25 @@ export function passFilter(mesh, padding = 0) {
     throw new Error('Expected matrix-only instances')
   const geo = mesh.geometry
   if (!geo.boundingBox) geo.computeBoundingBox()
-  const box = new Box3(),
-    matrix = new Matrix4()
+  // Test the three transformed half-axes against each actual mirror
+  // plane. A world AABB loses this orientation and needs eight corners.
+  const half = geo.boundingBox.getSize(new Vector3()).multiplyScalar(.5)
+  const center = geo.boundingBox.getCenter(new Vector3())
+  const matrix = new Matrix4(), point = new Vector3()
+  function intersects(planes, i) {
+    matrix.fromArray(data, i * 16).premultiply(mesh.matrixWorld)
+    const m = matrix.elements
+    point.copy(center).applyMatrix4(matrix)
+    for (let k = 0; k < 6; k++) {
+      const p = planes[k], {x,y,z} = p.normal
+      const d = p.distanceToPoint(point) + padding + .001
+      if (d >= 0) continue
+      const extent = half.x*Math.abs(x*m[0]+y*m[1]+z*m[2]) +
+        half.y*Math.abs(x*m[4]+y*m[5]+z*m[6]) + half.z*Math.abs(x*m[8]+y*m[9]+z*m[10])
+      if (d + extent < 0) return false
+    }
+    return true
+  }
   const attr = mesh.instanceMatrix,
     data = attr.array
   const backup = new Float32Array(data.length)
@@ -62,12 +79,7 @@ export function passFilter(mesh, padding = 0) {
     first = original
     let n = 0
     for (let i = 0; i < original; i++) {
-      matrix.fromArray(data, i * 16)
-      box
-        .copy(geo.boundingBox)
-        .applyMatrix4(matrix)
-        .expandByScalar(padding + 0.001)
-      if (!frustum.intersectsBox(box)) continue
+      if (!intersects(frustum.planes, i)) continue
       if (n !== i) {
         first = Math.min(first, n)
         for (let j = n * 16; j < n * 16 + 16; j++) backup[j] = data[j]

@@ -42,6 +42,16 @@ try {
       assert(fog.max <= 1, JSON.stringify(fog))
     }
   }
+  const clipped = await page.evaluate(() => fixture.probe(true))
+  for (const row of clipped) {
+    assert.equal(row.regions.length, 2)
+    for (const [, , w, h] of row.regions) assert(w * h < [384, 768, 1536][row.quality] ** 2)
+    for (const { image, fog } of row.snapshots) {
+      assert.equal(image.max, 0)
+      assert.equal(fog.max, 0)
+    }
+    console.log('Restored depth', row.quality, row.regions)
+  }
   const receivers=await page.evaluate(()=>fixture.receiverPlaneProbe())
   console.log(JSON.stringify(receivers))
   for(const view of receivers) {

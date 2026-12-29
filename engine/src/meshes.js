@@ -16,17 +16,18 @@ export function group(parent, x = 0, y = 0, z = 0) {
   parent.add(g)
   return g
 }
-export function dynamic(root, trees) {
+export function dynamic(root, trees, eligible) {
   // The joint hierarchy drives matrices. The renderer submits repeated parts in batches.
   const buckets = new Map()
   for (const tree of trees)
     tree.traverse((o) => {
       if (!o.isMesh || o.isSkinnedMesh || o.material.transparent || !o.visible) return
-      const key = o.material.id + '-' + o.geometry.id
+      if (eligible && !eligible(o)) return
+      const key = o.material.id + '-' + o.geometry.id + '-' + o.renderOrder + '-' + o.layers.mask
       if (!buckets.has(key)) buckets.set(key, [])
       buckets.get(key).push(o)
     })
-  const updates = []
+  const updates = [], batches = []
   for (const group of buckets.values()) {
     if (group.length < 3) continue
     const f = group[0],
@@ -35,23 +36,41 @@ export function dynamic(root, trees) {
     draw.castShadow = f.castShadow
     draw.receiveShadow = f.receiveShadow
     draw.frustumCulled = false
-    for (const item of group) item.visible = false
+    draw.layers.mask = f.layers.mask
+    draw.renderOrder = f.renderOrder
+    batches.push({ draw, group })
+    for (const item of group) {
+      if (eligible) item.layers.mask = 0
+      else item.visible = false
+    }
     root.add(draw)
     updates.push(() => {
       let j = 0
       for (const item of group) {
-        let p = item.parent
+        let p = eligible ? item : item.parent
         while (p && p.visible) p = p.parent
         if (!p) draw.setMatrixAt(j++, item.matrixWorld)
       }
       draw.count = j
-      draw.instanceMatrix.needsUpdate = true
+      if (j) draw.instanceMatrix.needsUpdate = true
     })
   }
-  return () => {
+  function update() {
     for (const t of trees) t.updateMatrixWorld(true)
     for (const fn of updates) fn()
   }
+  update.dispose = () => {
+    for (const { draw, group } of batches) {
+      for (const item of group) {
+        if (eligible) item.layers.mask = draw.layers.mask
+        else item.visible = true
+      }
+      draw.removeFromParent()
+      draw.dispose()
+    }
+    updates.length = batches.length = 0
+  }
+  return update
 }
 export function instance(root) {
   // Collapse static columns, trees and stonework into draws per geometry and finish.

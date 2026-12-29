@@ -27,7 +27,7 @@ try{
       localStorage.setItem('comedia.names',JSON.stringify([data.name]))
       localStorage.setItem('comedia.settings',JSON.stringify({quality:1,vol:0,music:0,voices:false}))
     },{data,id:key(data.name,false)})
-    await page.goto(pathToFileURL(resolve('dist',name+'.html')).href+'?profile=1&gpuPasses=1&drawCategories=1')
+    await page.goto(pathToFileURL(resolve(process.env.RELEASE_DIR??'dist',name+'.html')).href+'?profile=1&gpuPasses=1&drawCategories=1')
     assert.equal(await page.evaluate(()=>!!window.lab),false)
     if(name==='index'){
       await page.getByRole('button',{name:'Campanha',exact:true}).click()
@@ -41,7 +41,13 @@ try{
     await page.waitForFunction(()=>!document.querySelector('#hud').hidden)
     await page.keyboard.down('KeyW')
     try{
-      await page.evaluate(()=>new Promise(done=>{
+      // Optional keyboard clip is separate from all timed trajectories.
+      if(process.env.RELEASE_CLIP) {
+        for(let i=0;i<12;i++) {
+          await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>done())))
+          await page.screenshot({path:resolve(out,name+'-'+String(i).padStart(3,'0')+'.png')})
+        }
+      } else await page.evaluate(()=>new Promise(done=>{
         let count=0
         const step=()=>++count===12 ? done() : requestAnimationFrame(step)
         requestAnimationFrame(step)

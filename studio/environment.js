@@ -48,7 +48,7 @@ export function createOutdoorEnvironment(scene,spec,doc,textures){
     stormAppearance:values.stormAppearance,rainFogDensity:values.rainFogDensity,pole:0x386fb4,horizon:0xc2e2ee,glow:0xffefc1,cloudDark:0x61789b,cloudLight:0xfff9ee,starDir:[.4,.8,-.44],cover:.72})
   const previousChildren=new Set(scene.children)
   const {rig,applyWeather}=sceneLighting(scene,outdoorProfile,{sky,quality:spec.visuals.quality,
-    reflections:{version:1,maxCaptures:1,reuse:2,specular:true}})
+    incrementalShadows:true,reflections:{version:1,maxCaptures:1,reuse:2,specular:true}})
   // Owned additions only; never dispose authored scene objects.
   const owned=scene.children.filter(o=>!previousChildren.has(o)&&o!==rig.sun&&o!==rig.hemisphere)
   const mapped=['forest','rocky'].includes(values.surface)&&values.surfaceFinish==='mapped'

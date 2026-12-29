@@ -29,6 +29,11 @@ function localFrustum(frustum, matrix) {
   return localView
 }
 
+function samePlanes(a, b) {
+  for (let i = 0; i < 6; i++) if (!a.planes[i].equals(b.planes[i])) return false
+  return true
+}
+
 function selector(o) {
   const local = new T.Matrix4(),
     all = o.instanceMatrix.array.slice(0, o.count * 16)
@@ -51,7 +56,14 @@ function selector(o) {
   o.instanceMatrix.setUsage(T.DynamicDrawUsage)
   const selected = Int32Array.from(leaves, (_, i) => i)
   const clip = new T.Matrix4()
+  const previous = new T.Frustum(), transform = new T.Matrix4()
+  let cached = false, count, version
   return (frustum, hiz) => {
+    // Only the most recent compacted list lives in the instance buffer.
+    // Comparing actual planes covers the shadow camera and oblique mirrors.
+    if (cached && frustum && !hiz && count === o.count && version === o.instanceMatrix.version &&
+        transform.equals(o.matrixWorld) && samePlanes(previous, frustum)) return
+    cached = false
     if (hiz) clip.multiplyMatrices(vp, o.matrixWorld)
     const view = frustum && localFrustum(frustum, o.matrixWorld)
     let n = 0,
@@ -75,6 +87,13 @@ function selector(o) {
     }
     o.count = n
     uploadInstances(o.instanceMatrix, first, last)
+    if (frustum && !hiz) {
+      previous.copy(frustum)
+      transform.copy(o.matrixWorld)
+      count = n
+      version = o.instanceMatrix.version
+      cached = true
+    }
   }
 }
 

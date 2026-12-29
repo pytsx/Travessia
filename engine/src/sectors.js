@@ -42,7 +42,7 @@ export function sectors(
   const origin = new T.Matrix4(),
     moved = new T.Box3(),
     shift = new T.Vector3()
-  return (camera, offsetXZ) => {
+  function select(camera, offsetXZ) {
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     // Evaluate the frustum in the coordinates of the untranslated grid.
     if (offsetXZ) {
@@ -50,18 +50,25 @@ export function sectors(
       vp.multiply(origin.makeTranslation(shift.x, 0, shift.z))
     }
     frustum.setFromProjectionMatrix(vp)
+    choose(frustum, offsetXZ, false)
+  }
+  function choose(view, offsetXZ, temporary) {
     let changed = false
     for (const tile of tiles) {
-      const visible = !frustum.intersectsBox(tile.bounds)
+      const visible = !view.intersectsBox(tile.bounds)
         ? 0
         : lights &&
             !lights.intersectsBox(offsetXZ ? moved.copy(tile.bounds).translate(shift) : tile.bounds)
           ? 2
           : 1
       if (tile.visible !== visible) changed = true
+      if (temporary) tile.saved = tile.visible
       tile.visible = visible
     }
-    if (!changed) return
+    if (changed) compact()
+    return changed
+  }
+  function compact() {
     let count = 0
     visibleBounds?.makeEmpty()
     if (lights) geo.clearGroups()
@@ -77,7 +84,20 @@ export function sectors(
     }
     geo.setDrawRange(0, count)
     geo.index.clearUpdateRanges()
-    geo.index.addUpdateRange(0, count)
+    if (count) geo.index.addUpdateRange(0, count)
     geo.index.needsUpdate = true
   }
+  // Opt in only for stationary world-space grids. Reconsider every tile,
+  // including those absent from the current main index range. The original
+  // lighting split and order are restored even if the mirror draw throws.
+  function restore() {
+    for (const tile of tiles) tile.visible = tile.saved
+    compact()
+  }
+  function unchanged() {}
+  select.reflected = view => {
+    if (tiles[0]?.visible == null) return unchanged
+    return choose(view, null, true) ? restore : unchanged
+  }
+  return select
 }

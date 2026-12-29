@@ -338,3 +338,70 @@ test('Falha ao compor a profundidade GPU força nova captura e restaura alvo e c
   assert.equal(rig.captures, 1)
   dispose(scene)
 })
+
+test('Profundidade incremental conserva o mapa exato e restaura saídas, falhas e trocas de contexto', () => {
+  const { scene, sky, cam, gl, rig: previous } = setup()
+  previous.dispose()
+  const mesh = scene.children.find(o => o.castShadow && o.isMesh)
+  const fixed = mesh.clone()
+  fixed.userData.staticShadow = true
+  scene.add(fixed)
+  const rig = daylight(scene, { sky, quality: 1, incrementalShadows: true })
+  const entries = [], original = gl.render
+  let volumes = 0
+  let fail = false
+  gl.render = (o, c) => {
+    if (gl.getRenderTarget() === rig.fog) volumes++
+    if (gl.getRenderTarget() === rig.map) {
+      entries.push([o === scene, rig.map.scissorTest, rig.map.scissor.toArray()])
+      if (fail) throw Error('composition failed')
+    }
+    original(o, c)
+  }
+  const draw = t => {
+    rig.update(t)
+    Display.prototype.present.call({ gl, cam, quality: 1 }, scene)
+    assert.equal(gl.getRenderTarget(), null)
+    assert.equal(rig.map.scissorTest, false)
+    assert.deepEqual(rig.map.scissor.toArray(), [0, 0, 768, 768])
+  }
+  draw(0)
+  draw(.1)
+  rig.invalidate(new T.Box3(new T.Vector3(1000,1000,1000), new T.Vector3(1010,1010,1010)))
+  draw(.2)
+  assert.equal(rig.captures, 1)
+  assert.equal(volumes, 1)
+  cam.position.z -= .001
+  draw(.201)
+  assert.equal(volumes, 2)
+  sky.starDir.value.x += 1e-7
+  draw(.202)
+  assert.equal(volumes, 3)
+  mesh.position.x += 4
+  draw(.3)
+  assert.equal(entries.at(-2)[1], true)
+  assert(entries.at(-2)[2][2] < 768)
+  assert.equal(entries.at(-1)[1], false)
+  mesh.visible = false
+  draw(.4)
+  assert.deepEqual(entries.at(-1).slice(0, 2), [false, false])
+  draw(.5)
+  assert.equal(rig.captures, 3)
+  mesh.visible = true
+  draw(.6)
+  gl.domElement = { width: 800, height: 600 }
+  draw(.7)
+  assert.equal(rig.captures, 5)
+  mesh.position.x -= 4
+  fail = true
+  assert.throws(() => draw(.8), /composition failed/)
+  assert.equal(gl.getRenderTarget(), null)
+  assert.equal(rig.map.scissorTest, false)
+  fail = false
+  draw(.81)
+  assert.equal(entries.at(-2)[1], false)
+  rig.invalidate(new T.Box3().setFromObject(mesh))
+  draw(.82)
+  assert.equal(rig.captures, 7)
+  dispose(scene)
+})

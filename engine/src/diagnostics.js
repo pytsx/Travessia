@@ -23,12 +23,12 @@ function ringValues(items,count,capacity){
   const filled=Math.min(count,capacity),start=count>capacity?count%capacity:0
   return items.slice(start,filled).concat(items.slice(0,start))
 }
-function newSeries(capacity){return {count:0,total:0,max:0,values:new Float64Array(capacity)}}
-function recordSeries(series,ms){series.values[series.count++%series.values.length]=ms;series.total+=ms;series.max=Math.max(series.max,ms)}
+function newSeries(capacity){return {count:0,total:0,max:0,over16:0,over33:0,values:new Float64Array(capacity)}}
+function recordSeries(series,ms){if(ms>BUDGET_60)series.over16++;if(ms>BUDGET)series.over33++;series.values[series.count++%series.values.length]=ms;series.total+=ms;series.max=Math.max(series.max,ms)}
 function passSeries(map,name){let s=map.get(name);if(!s){s={planned:0,submitted:0,skipped:0,invalid:0,samples:newSeries(GROUP_WINDOW)};map.set(name,s)}return s}
 function summarizePasses(map){return Object.fromEntries(GPU_STAGES.filter(n=>map.has(n)).map(n=>{const {samples,...counts}=map.get(n);return [n,{...counts,...summarizeSeries(samples),pending:Math.max(0,counts.planned-counts.skipped-counts.invalid-samples.count)}]}))}
 function receiptPass(map,pass){const s=passSeries(map,pass.name);s.planned++;if(pass.issued)s.submitted++;if(pass.status==='skipped')s.skipped++;if(pass.status==='invalid')s.invalid++;if(pass.status==='completed')recordSeries(s.samples,pass.ms)}
-function summarizeSeries(series){return {...sampleQuantiles(series.values,series.count),count:series.count,mean:series.count?series.total/series.count:null,allTimeMax:series.count?series.max:null}}
+function summarizeSeries(series){return {...sampleQuantiles(series.values,series.count),count:series.count,above16_67:series.count?series.over16:null,above33_33:series.count?series.over33:null,mean:series.count?series.total/series.count:null,allTimeMax:series.count?series.max:null}}
 function eventValue(value,depth=0){
   if(scalar(value))return value
   if(!value||typeof value!=='object'||depth>=2)return null

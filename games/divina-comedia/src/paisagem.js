@@ -59,7 +59,8 @@ export function* soilSteps(scene, a, game, lights, quality=1) {
   const surface = a.mesh(scene, geo, material, 0, 0, 0)
   surface.castShadow = false
   yield
-  const cull = sectors(surface, n, n, 6, 6, false, 0, lights)
+  const cull = sectors(surface, n, n, 4, 4, false, .06, lights)
+  surface.userData.mirrorSectors = cull.reflected
   const extraCulls=[]
   if(continuation){
     const strips=riverContinuationLand(geo,continuation,(x,z,normalY,sample)=>maskAt(x,z,normalY,sample,Math.abs(z-continuation.river(x))-f.radius(x)))
@@ -68,7 +69,9 @@ export function* soilSteps(scene, a, game, lights, quality=1) {
       // needs no extra point-light shader or shadow caster.
       const mesh=a.mesh(scene,strip,Array.isArray(surface.material)?surface.material[1]:surface.material,0,0,0)
       mesh.castShadow=false;mesh.name='Visual river bank continuation'
-      extraCulls.push(sectors(mesh,continuation.recipe.columns,n,6,12))
+      const select = sectors(mesh,continuation.recipe.columns,n,6,12)
+      mesh.userData.mirrorSectors = select.reflected
+      extraCulls.push(select)
       yield
     }
   }

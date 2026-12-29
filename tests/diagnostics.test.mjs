@@ -175,3 +175,18 @@ test('GPU stage receipts keep original configuration and separate plan/submitted
  const fourth=start(2,48);assert.ok(m.gpuSample(fourth,5));end();assert.ok(m.gpuPassSample(first,'world',3));assert.equal(m.gpuPassSample(first,'world',4),false);start(2,64)
  const r=m.report();assert.equal(r.gpu.count,1);assert.equal(r.gpu.mean,5);assert.deepEqual([r.gpuPasses.world.planned,r.gpuPasses.world.submitted,r.gpuPasses.world.invalid,r.gpuPasses.world.count,r.gpuPasses.world.mean],[2,2,1,1,3]);assert.equal(r.gpuPasses.reflection.skipped,1);assert.equal(r.gpuPasses.reflection.mean,null);assert.equal(r.gpuPasses.reflection.pending,0);assert.equal(r.renderGroups.find(g=>g.context.map===0).gpuPasses.world.mean,3);assert.equal(r.renderGroups.find(g=>g.context.map===2).gpuPasses.world.count,0);m.reset();assert.equal(m.gpuPassSample(first,'world',4),false);assert.deepEqual(m.report().gpuPasses,{})
 })
+test('GPU pass budgets count only completed readings and retain missing values',()=>{
+ const m=recorder(()=>0,16,{detailed:true})
+ m.reset('budget')
+ for(const ms of [null,0,17,40]){
+  m.begin(0,true,0)
+  const row=m.active
+  m.gpuPassPlan(row,ms===null?'lighting':'world')
+  if(ms==null)m.gpuPassSkipped(row,'lighting')
+  else {m.gpuPassSubmitted(row,'world');m.gpuPassSample(row,'world',ms)}
+  m.end()
+ }
+ const {world,lighting}=m.report().gpuPasses
+ assert.deepEqual([world.count,world.above16_67,world.above33_33],[3,2,1])
+ assert.deepEqual([lighting.count,lighting.above16_67,lighting.above33_33],[0,null,null])
+})

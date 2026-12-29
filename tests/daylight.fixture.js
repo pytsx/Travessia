@@ -1,7 +1,7 @@
 import { daylight, dispose, Display, atmosphereDome, waterSurface } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 
-export function probe() {
+export function probe(incremental = false) {
   const report = []
   for (const quality of [0, 1, 2]) {
     const display = new Display(document.createElement('canvas'), { quality })
@@ -12,9 +12,10 @@ export function probe() {
     const gl = display.gl
     const ctx = gl.getContext()
     // Fixed geometry, light direction, material and projection for both paths.
-    function world(depthComposition) {
+    const regions = []
+    function world(depthComposition, index) {
       const scene = new T.Scene()
-      scene.background = new T.Color(0x293149)
+      if (!incremental) scene.background = new T.Color(0x293149)
       scene.fog = new T.FogExp2(0x293149, 0.02)
       const sky = {
         starDir: { value: new T.Vector3(0.5, 1, 0.7).normalize() },
@@ -24,6 +25,7 @@ export function probe() {
         sky,
         quality,
         depthComposition,
+        incrementalShadows: incremental && index === 1,
         span: 18,
         range: 22,
         color: 0xfff8ef,
@@ -61,7 +63,7 @@ export function probe() {
       const actor = make(1, 1.5, 0.7, false)
       return { scene, rig, actor, trunk, foliage, sky }
     }
-    const worlds = ['blit', 'draw'].map(world)
+    const worlds = [incremental ? 'draw' : 'blit', 'draw'].map(world)
     display.cam.position.set(3, 5, 9)
     display.cam.lookAt(0, 0.65, 0)
     let copies = 0,
@@ -98,6 +100,8 @@ export function probe() {
     gl.render = (mesh, cam) => {
       if (mesh.material?.name !== 'Travessia · composição de profundidade')
         return oldRender(mesh, cam)
+      const target = gl.getRenderTarget()
+      if (target.scissorTest) regions.push(target.scissor.toArray())
       seeds++
       composing = true
       try {
@@ -123,7 +127,7 @@ export function probe() {
           scene.remove(trunk, foliage)
           rig.invalidate()
         }
-        actor.position.x = 1 - frame * 0.55
+        actor.position.x = incremental && frame === 1 ? 5 : 1 - frame * 0.55
         actor.position.z = 0.7 - frame * 0.4
         rig.update(frame * 0.1)
         const prev = [copies, seeds, stateQueries]
@@ -166,7 +170,7 @@ export function probe() {
     const { rig } = worlds[1]
     const fog = new Uint8Array(rig.fog.width * rig.fog.height * 4)
     gl.readRenderTargetPixels(rig.fog, 0, 0, rig.fog.width, rig.fog.height, fog)
-    report.push({ quality, channels, snapshots, lit: fog.some((n) => n > 0) })
+    report.push({ quality, regions, channels, snapshots, lit: fog.some((n) => n > 0) })
     for (const w of worlds) {
       w.scene.add(w.trunk, w.foliage)
       dispose(w.scene)

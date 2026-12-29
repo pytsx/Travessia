@@ -305,3 +305,31 @@ test('Reflector mantÃ©m o olho espelhado e recorta somente abaixo da margem da Ã
   assert.equal(gl.xr.enabled, true)
   assert.equal(reflected, 1)
 })
+
+test('Opposite reflected sectors draw from the complete grid and restore the eye and light groups', () => {
+  const grid = new T.PlaneGeometry(12, 6, 12, 6)
+  const mesh = new T.Mesh(grid, new T.MeshPhongMaterial())
+  const scene = new T.Scene()
+  const light = new T.PointLight(0xffaa44, 1, .3)
+  light.position.x = -4
+  scene.add(mesh, light)
+  const volumes = pointLightVolumes(scene)
+  volumes.update()
+  const select = sectors(mesh, 12, 6, 2, 3, false, 0, volumes)
+  const camera = new T.OrthographicCamera(-1, 1, 5, -5, .1, 50)
+  camera.position.set(-4, 0, 10)
+  camera.updateMatrixWorld()
+  select(camera)
+  const ids = () => grid.index.array.slice(0, grid.drawRange.count)
+  const left = ids(), groups = structuredClone(grid.groups)
+  assert(left.length && left.every(i => grid.attributes.position.getX(i) < 0))
+  camera.position.x = 4
+  camera.updateMatrixWorld()
+  const view = new T.Frustum().setFromProjectionMatrix(
+    new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+  const restore = select.reflected(view)
+  assert(ids().length && ids().every(i => grid.attributes.position.getX(i) > 0))
+  restore()
+  assert.deepEqual(ids(), left)
+  assert.deepEqual(grid.groups, groups)
+})

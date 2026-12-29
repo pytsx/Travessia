@@ -7,7 +7,7 @@ import land from '../assets/movimentos.gz'
 import mocap from '../assets/mocap.gz'
 import water from '../assets/water-motion.gz'
 import castURI from '../assets/rostos.webp'
-import { group } from './meshes.js'
+import { group, dynamic } from './meshes.js'
 import { clamp } from './physics.js'
 import { MotionMatcher, strides, stridePhase, matchActionEntry } from './motion-matching.js'
 export { MotionMatcher, strides, matchActionEntry } from './motion-matching.js'
@@ -522,8 +522,20 @@ export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback
     }
     node.material = Array.isArray(node.material) ? node.material.map(cloneMaterial) : cloneMaterial(node.material)
     node.castShadow = node.receiveShadow = false
-    node.frustumCulled = false
+    // Evaluate rigid attachments against the overlay camera (including its
+    // temporal jitter). Never test animated skin against a bind-pose sphere.
+    const mat = node.material
+    node.frustumCulled = !node.isSkinnedMesh && !node.isInstancedMesh &&
+      !node.morphTargetInfluences && !Array.isArray(mat) && !mat.displacementMap &&
+      !mat.isShaderMaterial && (mat.onBeforeCompile === T.Material.prototype.onBeforeCompile ||
+        mat.onBeforeCompile.rigidInstances === true)
   }
+  // The overlay has its own rig and identity scene transform. Only share
+  // identical opaque rigid leaves, never the arm skin, FX or the world rig.
+  const attachments = dynamic(scene, [root], o => o.frustumCulled && !o.children.length &&
+    o.layers.mask === 1 && o.matrixWorld.determinant() > 0 && o.material.depthWrite &&
+    o.onBeforeRender === T.Object3D.prototype.onBeforeRender)
+  attachments()
   const upper = upperBody(bones), gesture = playerGestures(bones,clips)
   const ambient = new T.HemisphereLight(0xd9dfff,0x8d6652,2)
   const key = new T.DirectionalLight(0xffedd8,2)
@@ -579,10 +591,11 @@ export function firstPersonViewmodel(rig, clips, { fov = 62, eye = 1.64, setback
       entryBlend(dt,roles)
       if (grip) rig.hands.pose(upper)
       input?.toolPose?.({root,bones})
-      root.updateMatrixWorld(true)
+      attachments()
     },
     dispose() {
       setActive(false)
+      attachments.dispose()
       for (const geometry of geometries) geometry.dispose()
       for (const material of materials.values()) material.dispose()
       const skeletons = new Set()
