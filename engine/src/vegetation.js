@@ -2,7 +2,7 @@ import * as T from 'three'
 
 // Geometry/placement are supplied by the application. Nothing here chooses a
 // species, bioma, density, texture, or modifies collision/gameplay.
-export function vegetationVertexArrays([data,indices],{bendHeight,bendBase=0}={}){
+export function vegetationVertexArrays([data,indices,metadata],{bendHeight,bendBase=0}={}){
   if(!Number.isFinite(bendHeight)||bendHeight<=0||!Number.isFinite(bendBase)||!data?.length||data.length%5||!indices?.length||indices.length%3)throw new TypeError('Invalid vegetation geometry profile')
   const vertices=[],uv=[],weights=[]
   for(let k=0;k<data.length;k+=5){
@@ -12,13 +12,15 @@ export function vegetationVertexArrays([data,indices],{bendHeight,bendBase=0}={}
     const a=Math.max(0,(y-bendBase)/bendHeight);weights.push(a*a)
   }
   for(const i of indices)if(!Number.isInteger(i)||i<0||i>=weights.length)throw new TypeError('Invalid vegetation index')
-  return {positions:Float32Array.from(vertices),uv:Float32Array.from(uv),bend:Float32Array.from(weights),indices}
+  let limbFlex=null
+  if(metadata?.limbFlex){limbFlex=Float32Array.from(metadata.limbFlex);if(limbFlex.length!==weights.length*4||!limbFlex.every(Number.isFinite))throw TypeError('Invalid limb flex');for(let i=0;i<limbFlex.length;i+=4)if(limbFlex[i+3]<0||limbFlex[i+3]>1||Math.hypot(limbFlex[i],limbFlex[i+1],limbFlex[i+2])>20.00001)throw TypeError('Invalid limb flex')}
+  let limbGroups=null;if(metadata?.limbGroups){if(metadata.limbGroups.length!==weights.length||!Array.from(metadata.limbGroups).every(i=>Number.isInteger(i)&&i>=0&&i<32))throw TypeError('Invalid limb groups');limbGroups=Uint16Array.from(metadata.limbGroups)}return {positions:Float32Array.from(vertices),uv:Float32Array.from(uv),bend:Float32Array.from(weights),indices,...(limbFlex?{limbFlex}:{}),...(limbGroups?{limbGroups}:{})}
 }
 export function vegetationGeometry(source,options){
-  const {positions,uv,bend,indices}=vegetationVertexArrays(source,options),geometry=new T.BufferGeometry()
+  const {positions,uv,bend,indices,limbFlex,limbGroups}=vegetationVertexArrays(source,options),geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  geometry.setAttribute('bend',new T.Float32BufferAttribute(bend,1))
+  geometry.setAttribute('bend',new T.Float32BufferAttribute(bend,1));if(limbFlex)geometry.setAttribute('limbFlex',new T.Float32BufferAttribute(limbFlex,4));if(limbGroups)geometry.setAttribute('limbGroup',new T.BufferAttribute(limbGroups,1))
   geometry.setIndex(indices);geometry.computeVertexNormals()
   return geometry
 }
@@ -34,7 +36,16 @@ export function inspectVegetationBend(geometry,attribute='bend',maximum=Infinity
   }
   return peak
 }
-export function createVegetationWindClock({spatial=false}={}){
+
+export function createVegetationBranchView(table){
+ if(!table||!(table.keys instanceof Float32Array)||!(table.values instanceof Float32Array))throw TypeError('Invalid branch pose table')
+ const make=(data,w,h)=>{const tex=new T.DataTexture(data,w,h,T.RGBAFormat,T.FloatType);tex.magFilter=tex.minFilter=T.NearestFilter;tex.generateMipmaps=false;tex.needsUpdate=true;return tex};
+ const keys=make(table.keys,table.mask+1,1),values=make(table.values,table.maxGroups,table.rows),uniforms={limbOwnerKeys:{value:keys},limbPoseValues:{value:values},limbOwnerMask:{value:table.mask},limbOwnerSalt:{value:table.salt},limbActive:{value:table.active?1:0}};
+ let source=table,revision=table.revision,disposed=false
+ return Object.freeze({uniforms,textures:Object.freeze([keys,values]),update(next){if(disposed)throw Error('Branch view disposed');if(!next){uniforms.limbActive.value=0;return}if(next.mask!==source.mask||next.rows!==source.rows||next.maxGroups!==source.maxGroups)throw Error('Different branch pose dimensions');if(next!==source){keys.image.data=next.keys;values.image.data=next.values;keys.needsUpdate=values.needsUpdate=true;uniforms.limbOwnerSalt.value=next.salt;source=next;revision=next.revision}else if(revision!==next.revision){revision=next.revision;values.needsUpdate=true}uniforms.limbActive.value=next.active?1:0},dispose(){if(!disposed){disposed=true;keys.dispose();values.dispose()}}})
+}
+
+export function createVegetationWindClock({spatial=false,branches=null}={}){
   const clock={time:{value:0},strength:{value:1},origin:{value:new T.Vector2()}}
   // One small texture owned by the scene, not by each tree or material.
   // RG=start XZ, BA=end XZ, with linear hardware spatial interpolation.
@@ -44,7 +55,7 @@ export function createVegetationWindClock({spatial=false}={}){
   if(texture){texture.magFilter=texture.minFilter=T.LinearFilter;texture.generateMipmaps=false;texture.needsUpdate=true}
   const field=texture?{texture:{value:texture},bounds:{value:new T.Vector3(-155,1/320,1/64)},blend:{value:0}}:null
   let source=null,revision=-1
-  return Object.freeze({...clock,field,update(time,strength,originX=0,originZ=0){
+  return Object.freeze({...clock,field,...(branches?{branches}:{}),update(time,strength,originX=0,originZ=0){
     if(!Number.isFinite(time)||!Number.isFinite(strength)||!Number.isFinite(originX)||!Number.isFinite(originZ)||strength<0||strength>2.6)throw new TypeError('Invalid vegetation wind state')
     clock.time.value=time;clock.strength.value=strength;clock.origin.value.set(originX,originZ)
   },updateField(next){
@@ -58,27 +69,29 @@ export function createVegetationWindClock({spatial=false}={}){
     field.blend.value=next.blend
   }})
 }
-export function defineVegetationWind({amplitude,flutter=true,space='world',attribute='bend'}){
-  if(!Number.isFinite(amplitude)||amplitude<0||amplitude>2||typeof flutter!=='boolean'||!['world','batch'].includes(space)||
+export function defineVegetationWind({amplitude,flutter=true,space='world',attribute='bend',limbAmplitude=0,limbResponseMax=0}){
+  if(!Number.isFinite(limbResponseMax)||limbResponseMax<0||limbResponseMax>.2||!Number.isFinite(limbAmplitude)||limbAmplitude<0||limbAmplitude>.1||!Number.isFinite(amplitude)||amplitude<0||amplitude>2||typeof flutter!=='boolean'||!['world','batch'].includes(space)||
      typeof attribute!=='string'||!/^[_a-zA-Z][_a-zA-Z0-9]*$/.test(attribute)||/^(gl_|__|position$|normal$|uv[0-9]*$|color$|skinIndex$|skinWeight$|instanceMatrix$|instanceColor$)/.test(attribute))throw new TypeError('Invalid vegetation wind profile')
-  return Object.freeze({amplitude,flutter,space,attribute})
+  return Object.freeze({amplitude,flutter,space,attribute,...(limbAmplitude?{limbAmplitude}:{}),...(limbResponseMax?{limbResponseMax}:{})})
 }
 // Conservative authored bend padding. 6.35 is the original worst-case
 // allowance including all axes and gust. Consumers may choose static shadows.
-export function vegetationWindPadding(peak,profile){
+export function vegetationWindPadding(peak,profile,limbPeak=1){
   if(!Number.isFinite(peak)||peak<0||!Number.isFinite(profile?.amplitude)||profile.amplitude<0)throw new TypeError('Invalid vegetation bend peak')
-  return peak*profile.amplitude*6.35
+  if((profile.limbAmplitude||profile.limbResponseMax)&&(!Number.isFinite(limbPeak)||limbPeak<0||limbPeak>1))throw TypeError('Invalid limb peak');return peak*profile.amplitude*6.35+(profile.limbAmplitude??0)*limbPeak*6.35+(profile.limbResponseMax??0)*limbPeak
 }
 export function applyVegetationWind(material,profile,clock){
-  const {amplitude,flutter,space,attribute}=defineVegetationWind(profile)
+  const {amplitude,flutter,space,attribute,limbAmplitude=0,limbResponseMax=0}=defineVegetationWind(profile)
+  if(limbResponseMax&&!clock.branches)throw TypeError('Missing branch pose uniforms')
   const prior=material.onBeforeCompile,oldKey=material.customProgramCacheKey
   const key=oldKey.call(material)
-  const number=Number.isInteger(amplitude)?amplitude.toFixed(1):String(amplitude)
-  material.customProgramCacheKey=()=>key+'-vegetation-'+number+'-'+Number(flutter)+'-'+space+'-'+attribute+'-'+Number(!!clock.field)
+  const number=Number.isInteger(amplitude)?amplitude.toFixed(1):String(amplitude),limbNumber=Number.isInteger(limbAmplitude)?limbAmplitude.toFixed(1):String(limbAmplitude)
+  material.customProgramCacheKey=()=>key+'-vegetation-'+number+'-'+Number(flutter)+'-'+space+'-'+attribute+'-'+Number(!!clock.field)+(limbAmplitude?'-limb-'+limbNumber:'')+(limbResponseMax?'-limb-response':'')
   material.onBeforeCompile=function(shader,renderer){
     prior.call(this,shader,renderer)
     shader.uniforms.seasonTime=clock.time;shader.uniforms.gustScale=clock.strength;shader.uniforms.vegetationOrigin=clock.origin
     if(clock.field){shader.uniforms.vegetationWindField=clock.field.texture;shader.uniforms.vegetationWindBounds=clock.field.bounds;shader.uniforms.vegetationWindBlend=clock.field.blend}
+    if(limbResponseMax)Object.assign(shader.uniforms,clock.branches.uniforms)
     const source=`
 vec4 mvPosition=vec4(transformed,1.);
 #ifdef USE_BATCHING
@@ -107,12 +120,29 @@ vec2 direction=windDirection/windMagnitude;
 sway*=min(windMagnitude,2.6/max(gustScale,.001));
 mvPosition.xyz+=vec3(sway*direction.x,-abs(sway)*.12,sway*direction.y);
 `:'mvPosition.xyz+=vec3(sway,-abs(sway)*.12,sway*.43);'}
+${limbAmplitude?`
+if(limbFlex.w>0.){float gain=length(limbFlex.xyz);if(gain>.000001){
+ mat3 bm=mat3(1.);
+#ifdef USE_BATCHING
+ bm=mat3(batchingMatrix)*bm;
+#endif
+#ifdef USE_INSTANCING
+ bm=mat3(instanceMatrix)*bm;
+#endif
+ ${space==='world'?'bm=mat3(modelMatrix)*bm;':''}
+ vec3 ax=bm*(limbFlex.xyz/gain);float scale=length(ax);if(scale>.000001){float det=determinant(bm),s2=scale*scale;float adjusted=gain*clamp(s2*s2*scale/max(.000001,det*det),.25,4.);vec3 n=ax/scale;vec3 force=${clock.field?'vec3(direction.x,0.,direction.y)':'vec3(1.,0.,.43)'};float ws=${clock.field?'min(windMagnitude,2.6/max(gustScale,.001))':'1.'};float localSway=${limbNumber}*limbFlex.w*(adjusted/(1.+adjusted))*gustScale*gust*(.7+wave)*ws;mvPosition.xyz+=(force-n*dot(force,n))*localSway;}}}
+`:''}
+${limbResponseMax?`
+#ifdef USE_INSTANCING
+if(limbActive>0&&limbGroup>.5&&limbFlex.w>0.)mvPosition.xyz+=limbResponse(instanceMatrix[3].xz,int(limbGroup))*limbFlex.w;
+#endif
+`:''}
 vec4 vegetationWorldPosition=${space==='world'?'mvPosition':'modelMatrix*mvPosition'};
 mvPosition=${space==='world'?'viewMatrix':'modelViewMatrix'}*mvPosition;
 gl_Position=projectionMatrix*mvPosition;
 `
     if(!shader.vertexShader.includes('#include <project_vertex>'))throw Error('Vegetation material has no projection vertex hook')
-    shader.vertexShader=(clock.field?'uniform sampler2D vegetationWindField;uniform vec3 vegetationWindBounds;uniform float vegetationWindBlend;\n':'')+'uniform float seasonTime,gustScale;uniform vec2 vegetationOrigin;attribute float '+attribute+';\n'+shader.vertexShader
+    shader.vertexShader=(limbResponseMax?"uniform highp sampler2D limbOwnerKeys,limbPoseValues;uniform highp uint limbOwnerSalt;uniform highp int limbOwnerMask,limbActive;attribute float limbGroup;\nuint limbHash(vec2 p){uint x=floatBitsToUint(p.x==0.?0.:p.x),z=floatBitsToUint(p.y==0.?0.:p.y),h=x^(z*0x9e3779b1u)^limbOwnerSalt;h^=h>>16u;h*=0x7feb352du;h^=h>>15u;h*=0x846ca68bu;h^=h>>16u;return h&uint(limbOwnerMask);}\nvec3 limbResponse(vec2 p,int group){int start=int(limbHash(p));for(int probe=0;probe<8;probe++){vec4 k=texelFetch(limbOwnerKeys,ivec2((start+probe)&limbOwnerMask,0),0);if(k.w<.5)break;if(all(equal(k.xy,p)))return texelFetch(limbPoseValues,ivec2(group,int(k.z)),0).xyz;}return vec3(0.);}\n":'')+((limbAmplitude||limbResponseMax)?'attribute vec4 limbFlex;\n':'')+(clock.field?'uniform sampler2D vegetationWindField;uniform vec3 vegetationWindBounds;uniform float vegetationWindBlend;\n':'')+'uniform float seasonTime,gustScale;uniform vec2 vegetationOrigin;attribute float '+attribute+';\n'+shader.vertexShader
       .replace('#include <project_vertex>',source)
       // Native shadow/depth distance, environment and transmission use the
       // same bent position. Existing layered fog relies on mvPosition.
@@ -183,7 +213,7 @@ export function vegetationPolicy({near,mid,range,smallRadius=.65,smallRange=30,c
 export function attachVegetationWind(mesh,profile,clock,{maximumWeight=1,shadow='live'}={}){
   if(!['live','neutral'].includes(shadow))throw new TypeError('Invalid vegetation shadow policy')
   if(!mesh?.isMesh||mesh.isSkinnedMesh||Array.isArray(mesh.material)||!mesh.material?.isMaterial||mesh.material.isShaderMaterial||mesh.material.isRawShaderMaterial)return null
-  const peak=inspectVegetationBend(mesh.geometry,profile.attribute??'bend',maximumWeight)
+  if((profile.limbAmplitude||profile.limbResponseMax)&&!mesh.geometry.getAttribute('limbFlex')||profile.limbResponseMax&&!mesh.geometry.getAttribute('limbGroup'))return null;const peak=inspectVegetationBend(mesh.geometry,profile.attribute??'bend',maximumWeight)
   if(peak===null||peak===0)return null
   const source=mesh.material,oldDepth=mesh.customDepthMaterial,oldDistance=mesh.customDistanceMaterial,oldCull=mesh.frustumCulled
   const cloneWithHooks=material=>{const clone=material.clone();clone.onBeforeCompile=material.onBeforeCompile;clone.customProgramCacheKey=material.customProgramCacheKey;return clone}

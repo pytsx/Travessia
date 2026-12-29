@@ -8,6 +8,7 @@ import {graftPrimaryJunctions} from './procedural-grafts.js'
 import { appendBarkShell,appendBarkExposure } from './procedural-bark.js'
 export { barkPlateAtTriangle,treeBarkProfile } from './procedural-bark.js'
 export { canopyMask, canopyLod } from './procedural-canopy.js'
+import {createTreeArticulation,bindWoodArticulation,bindLeafArticulation} from './procedural-articulation.js'
 const TAU=Math.PI*2,GOLDEN=Math.PI*(3-Math.sqrt(5))
 const up=new Vector3(0,1,0)
 const mix=(a,b,t)=>a+(b-a)*t
@@ -151,11 +152,11 @@ function seatBranchBases(w,tubes){
  profile.seated=seated;
 }
 
-export function generateProceduralTree(input,{directional=false,woodStyle='legacy',barkProfile,barkThickness}={}){
+export function generateProceduralTree(input,{directional=false,woodStyle='legacy',barkProfile,barkThickness,articulated=false}={}){
  if(!['legacy','rounded','plated','weathered'].includes(woodStyle))throw TypeError('Invalid procedural wood style')
  if(!['plated','weathered'].includes(woodStyle)&&(barkProfile!==undefined||barkThickness!==undefined))throw TypeError('Bark parameters require plated wood')
- const recipe=treeRecipe(input),g=growth(recipe),wood=[],leaf=[]
- const canopy=directional?growCanopy(g.crowns,rng(recipe.seed^0x51db)):null
+ if(articulated&&(!directional||woodStyle!=='weathered'))throw TypeError('Articulation requires weathered directional tree');let rig=null;const recipe=treeRecipe(input),g=growth(recipe),wood=[],leaf=[]
+ const canopy=directional?growCanopy(g.crowns,rng(recipe.seed^0x51db),articulated):null
  const branches=woodStyle!=='legacy'?roundedGrowth(g.wood):g.wood
  if(woodStyle==='weathered')for(const b of branches){if(!b.parent)continue;const pr=mix(b.parent.r0,b.parent.r1,b.attach**.8),limit=pr*.60,f=Math.min(1,limit/b.r0);b.r0*=f;b.r1*=f}
  const children=new Map();for(const child of branches)if(child.parent){if(!children.has(child.parent))children.set(child.parent,[]);children.get(child.parent).push(child)}
@@ -169,7 +170,7 @@ export function generateProceduralTree(input,{directional=false,woodStyle='legac
   }
   if(woodStyle==='weathered'&&lod===0)graftPrimaryJunctions(w,tubes)
   if(woodStyle==='weathered'){seatBranchBases(w,tubes);appendBarkExposure(w,tubes,recipe)};if(['plated','weathered'].includes(woodStyle)&&lod===0)appendBarkShell(w,tubes,recipe,{barkProfile,barkThickness,weathered:woodStyle==='weathered'})
-  if(canopy){wood.push(w);leaf.push(canopy.leaf[lod]);continue}
+  if(articulated){if(lod===0)rig=createTreeArticulation(tubes,w);bindWoodArticulation(w,tubes,rig);bindLeafArticulation(canopy.leaf[lod],rig)};if(canopy){wood.push(w);leaf.push(canopy.leaf[lod]);continue}
   for(const [i,c] of g.crowns.entries()){
    const hit=rand(),phase=rand()*TAU,tilt=(rand()-.5)*1.25
    if(lod===1&&i%2===1||lod===2&&i%4!==0)continue
@@ -179,8 +180,8 @@ export function generateProceduralTree(input,{directional=false,woodStyle='legac
   }
   wood.push(w);leaf.push(l)
  }
- const triangles=wood.map((w,i)=>w[1].length/3+leaf[i][1].length/3)
+ if(articulated)for(const part of canopy.sectors)bindLeafArticulation(part,rig);const triangles=wood.map((w,i)=>w[1].length/3+leaf[i][1].length/3)
  if(canopy)triangles[0]+=canopy.peak
- return {recipe,height:g.h,radius:g.radius,wood,leaf,...(canopy?{sectors:canopy.sectors}:{}),
+ return {...(articulated?{articulation:rig.models}:{}),recipe,height:g.h,radius:g.radius,wood,leaf,...(canopy?{sectors:canopy.sectors}:{}),
   stats:{branches:g.wood.length,clumps:g.crowns.length,triangles,...(canopy?{limbs:canopy.limbs,peakDetail:canopy.peak}:{})}}
 }

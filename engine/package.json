@@ -66,6 +66,7 @@
     "./bark-morphology": "./src/bark-morphology.js",
     "./elastic-response": "./src/elastic-response.js",
     "./vegetation-reaction": "./src/vegetation-reaction.js",
+    "./vegetation-branch-response": "./src/vegetation-branch-response.js",
     "./posed-vegetation-contact": "./src/posed-vegetation-contact.js"
   },
   "dependencies": {

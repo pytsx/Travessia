@@ -10,9 +10,9 @@ const whole=[.003,.003,.997,.997]
 const blades=[[364,27,406,49],[101,103,140,130],[371,67,425,105],
   [93,376,130,406],[327,697,379,732],[381,724,456,765]].map(rect=>rect.map(x=>x/768))
 const corners=[[-1,-1],[1,-1],[1,1],[-1,1]]
-const buffer=()=>[[],[],{lobes:[],colors:[]}]
-function spray(out,p,width,length,angle,pitch,twist,role,light,uv=whole){
-  const [data,index,{lobes,colors}]=out,base=data.length/5
+const buffer=capture=>[[],[],{lobes:[],colors:[],...(capture?{parents:[]}:{})}]
+function spray(out,p,width,length,angle,pitch,twist,role,light,uv=whole,parent=-1){
+  const [data,index,{lobes,colors,parents}]=out,base=data.length/5
   const axis=direction(angle),side=direction(angle+Math.PI/2)
   axis.multiplyScalar(Math.cos(pitch));axis.y=Math.sin(pitch)
   const normal=side.clone().cross(axis)
@@ -25,16 +25,16 @@ function spray(out,p,width,length,angle,pitch,twist,role,light,uv=whole){
       .addScaledVector(side,x*width*(.48+y*.045))
       .addScaledVector(normal,twist*x*y*width)
     data.push(p.x+delta.x,p.y+delta.y,p.z+delta.z,x<0?u0:u1,y<0?v1:v0)
-    lobes.push(delta.x,delta.y,delta.z,role)
+    lobes.push(delta.x,delta.y,delta.z,role);parents?.push(parent)
     const shade=light*(1+.10*y+.035*x)
     colors.push(shade*.97,shade*1.12,shade*.93)
   }
   index.push(base,base+1,base+2,base,base+2,base+3)
 }
 
-export function growCanopy(crowns,random){
-  const limbs=new Map(),tiers=[buffer(),buffer(),buffer()]
-  const sectors=Array.from({length:4},buffer),limit=Math.floor(crowns.length/4)
+export function growCanopy(crowns,random,captureParents=false){
+  const limbs=new Map(),tiers=[buffer(captureParents),buffer(captureParents),buffer(captureParents)]
+  const sectors=Array.from({length:4},()=>buffer(captureParents)),limit=Math.floor(crowns.length/4)
   for(const c of crowns){
     const key=c.parent*8+c.secondary
     if(!limbs.has(key))limbs.set(key,[])
@@ -57,10 +57,10 @@ export function growCanopy(crowns,random){
       p.y+=(j?-.13:.12)*scale
       const size=scale*(core===1?1.32:1.59)
       spray(tiers[0],p,size*1.06,size*1.19,angle,j?.13+random()*.42:.89+random()*.47,
-        (random()-.5)*.23,0,.76+random()*.22)
+        (random()-.5)*.23,0,.76+random()*.22,whole,group[0].parent)
     }
     if(group.length>1){
-      gaps.push({center,scale,heading,spread:tip.p.distanceTo(group[0].p)/scale})
+      gaps.push({center,scale,heading,parent:group[0].parent,spread:tip.p.distanceTo(group[0].p)/scale})
     }
     for(const [i,c] of group.entries()){
       const radial=Math.hypot(c.p.x,c.p.z)
@@ -71,7 +71,7 @@ export function growCanopy(crowns,random){
       const shade=.78+.14*Math.min(exposed,1.4)+random()*.18
       if(i===0||i===2||i===3){
         spray(tiers[1],p,c.size*1.12,c.size*1.26,phase,.15+random()*1.13,
-          (random()-.5)*.26,1,shade)
+          (random()-.5)*.26,1,shade,whole,c.parent)
       }
       // Nearby infill stays rooted even when its sector is behind the eye.
       for(let j=0;j<(i===1||i===2?2:1);j++){
@@ -79,7 +79,7 @@ export function growCanopy(crowns,random){
         const q=c.p.clone().addScaledVector(direction(a),c.size*(.22+.24*random()))
         q.y+=c.size*(random()-.38)*.79
         const size=c.size*(.79+random()*.28)
-        spray(tiers[2],q,size,size*1.09,a,random()*1.83-.42,(random()-.5)*.24,2,shade)
+        spray(tiers[2],q,size,size*1.09,a,random()*1.83-.42,(random()-.5)*.24,2,shade,whole,c.parent)
       }
       if(exposed>.68)tips.push({p,c,phase,shade,exposed})
     }
@@ -87,10 +87,10 @@ export function growCanopy(crowns,random){
   // Fill only the widest forks, inset towards the limb. Keep these in the
   // distant prefix too. The remaining forks retain their small light gaps.
   gaps.sort((a,b)=>b.spread-a.spread)
-  for(const {center,scale,heading} of gaps.slice(0,Math.floor(gaps.length/2))){
+  for(const {center,scale,heading,parent} of gaps.slice(0,Math.floor(gaps.length/2))){
     const p=center.clone().addScaledVector(direction(heading),-.40*scale)
     p.y-=.21*scale
-    spray(tiers[0],p,scale*1.39,scale*1.48,heading-.95,.58,-.085,0,.81)
+    spray(tiers[0],p,scale*1.39,scale*1.48,heading-.95,.58,-.085,0,.81,whole,parent)
   }
   // Generation-time prioritisation bounds even an extremely lopsided tree.
   tips.sort((a,b)=>b.exposed-a.exposed)
@@ -100,7 +100,7 @@ export function growCanopy(crowns,random){
     const angle=phase+(random()-.5)*1.7,size=c.size*(.47+.23*random())
     const q=p.clone().addScaledVector(direction(angle),.43*size)
     q.y+=(random()-.38)*size
-    spray(out,q,size,size*1.16,angle,random()*1.54-.24,.09,3+s,shade*1.08)
+    spray(out,q,size,size*1.16,angle,random()*1.54-.24,.09,3+s,shade*1.08,whole,c.parent)
     for(const sign of [-1,1]){
       const a=angle+sign*(.32+random()*.85)
       const b=q.clone().addScaledVector(direction(a),size*.35)
@@ -108,16 +108,16 @@ export function growCanopy(crowns,random){
       const uv=blades[Math.floor(random()*blades.length)]
       const w=c.size*(.097+random()*.07)
       spray(out,b,w,w*(uv[3]-uv[1])/(uv[2]-uv[0]),a,random()*1.95-.73,
-        .075*sign,7+s,shade*1.16,uv)
+        .075*sign,7+s,shade*1.16,uv,c.parent)
     }
   }
   // The three index prefixes reference one vertex store. During rendering
   // there is only one support mesh per tree, plus at most two half-axes.
-  const near=buffer(),ends=[]
+  const near=buffer(captureParents),ends=[]
   for(const [data,indices,attributes] of tiers){
     const offset=near[0].length/5
     near[0].push(...data);near[1].push(...indices.map(i=>i+offset))
-    near[2].lobes.push(...attributes.lobes);near[2].colors.push(...attributes.colors)
+    near[2].lobes.push(...attributes.lobes);near[2].colors.push(...attributes.colors);if(captureParents)near[2].parents.push(...attributes.parents)
     ends.push(near[1].length)
   }
   const leaf=ends.reverse().map(end=>[near[0],near[1].slice(0,end),near[2]])

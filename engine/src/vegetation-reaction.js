@@ -33,7 +33,7 @@ export function createVegetationReaction({capacity=MAX,receiptCapacity=stimulusL
   initialTick=0,profiles=vegetationProfiles}={}) {
   check(Number.isSafeInteger(capacity)&&range(capacity,1,MAX)&&Number.isSafeInteger(receiptCapacity)&&
     range(receiptCapacity,1,stimulusLimits.operations)&&tickOK(initialTick)&&profiles!=null&&typeof profiles==='object')
-  const ps=TYPES.map(name=>profile(profiles[name]))
+  const types=Object.keys(profiles);check(types.length<=32&&TYPES.every(name=>types.includes(name))&&types.every(validId));const ps=types.map(name=>profile(profiles[name]))
   const x=new Float64Array(capacity*3),v=new Float64Array(capacity*3),target=new Float64Array(capacity*3)
   const type=new Uint8Array(capacity),ids=new Array(capacity).fill(null),active=new Map(),receipts=new Map()
   const order=new Int16Array(MAX),slots=new Int16Array(MAX),weights=new Float64Array(MAX)
@@ -44,8 +44,8 @@ export function createVegetationReaction({capacity=MAX,receiptCapacity=stimulusL
   function validate(candidates,pressure){
     check(Array.isArray(candidates)&&candidates.length<=MAX)
     for(let n=0;n<candidates.length;n++){
-      const c=candidates[n],p=TYPES.indexOf(c?.profile)
-      check(validId(c?.id)&&p>=0&&range(c.weight,0,1)&&(!pressure||unit(c.direction)))
+      const c=candidates[n],p=types.indexOf(c?.profile)
+      check(validId(c?.id)&&p>=0&&range(c.weight,0,1)&&(pressure?unit(c.direction):c.direction===undefined||unit(c.direction)))
       const old=active.get(c.id)
       check(old===undefined||type[old]===p)
       let j=n
@@ -58,7 +58,7 @@ export function createVegetationReaction({capacity=MAX,receiptCapacity=stimulusL
     const old=active.get(c.id)
     if(old!==undefined)return old
     for(let i=0;i<capacity;i++)if(ids[i]===null){
-      ids[i]=c.id; type[i]=TYPES.indexOf(c.profile); active.set(c.id,i)
+      ids[i]=c.id; type[i]=types.indexOf(c.profile); active.set(c.id,i)
       return i
     }
     return -1
@@ -79,7 +79,7 @@ export function createVegetationReaction({capacity=MAX,receiptCapacity=stimulusL
     let n=0
     for(let k=0;k<candidates.length;k++){
       const c=candidates[order[k]]
-      if(c.weight===0||ps[TYPES.indexOf(c.profile)].pressureM===0)continue
+      if(c.weight===0||ps[types.indexOf(c.profile)].pressureM===0)continue
       const i=admit(c);if(i<0)continue
       const j=i*3, magnitude=ps[type[i]].pressureM*c.weight
       const norm=Math.hypot(c.direction[0],c.direction[1],c.direction[2])
@@ -104,16 +104,16 @@ export function createVegetationReaction({capacity=MAX,receiptCapacity=stimulusL
     if(availableJ>0)for(let k=0;k<candidates.length;k++){
       const c=candidates[order[k]];if(c.weight===0)continue
       const i=admit(c);if(i<0)continue
-      slots[count]=i;weights[count++]=c.weight;totalWeight+=c.weight
+      slots[count]=i;order[count]=order[k];weights[count++]=c.weight;totalWeight+=c.weight
     }
     // Remember even no-admission packets, so newly resident plants cannot
     // apply previously rejected impulses on replay.
     receipts.set(key,signature)
     if(!count)return denied('no-admission')
     let remaining=availableJ,appliedJ=0
-    const norm=Math.hypot(...s.direction),dx=s.direction[0]/norm,dy=s.direction[1]/norm,dz=s.direction[2]/norm
+
     for(let n=0;n<count;n++){
-      const j=slots[n]*3,p=ps[type[slots[n]]]
+      const d=candidates[order[n]].direction??s.direction,norm=Math.hypot(...d),dx=d[0]/norm,dy=d[1]/norm,dz=d[2]/norm,j=slots[n]*3,p=ps[type[slots[n]]]
       const share=n===count-1?remaining:Math.min(remaining,availableJ*(weights[n]/totalWeight))
       remaining=Math.max(0,remaining-share)
       if(share<=0)continue
@@ -173,7 +173,7 @@ export function createVegetationReaction({capacity=MAX,receiptCapacity=stimulusL
   }
   function reset(tick=last){live();check(!open&&tickOK(tick));clear(tick)}
   function dispose(){if(!disposed){clear(last);disposed=true}}
-  return Object.freeze({begin,impact,advance,sample,kineticJ,reset,dispose,stateBytes,
+  function forEachActive(fn){live();if(typeof fn!=='function')throw TypeError('Invalid active visitor');for(let i=0;i<capacity;i++)if(ids[i]!==null){const j=i*3;fn(ids[i],x[j],x[j+1],x[j+2])}}return Object.freeze({begin,impact,advance,sample,forEachActive,kineticJ,reset,dispose,stateBytes,
     get tick(){return last},get revision(){return revision},get activeCount(){return active.size},
     get receiptCount(){return receipts.size},get disposed(){return disposed}})
 }

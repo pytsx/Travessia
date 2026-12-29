@@ -7,7 +7,7 @@ import {fresh} from '../src/memoria.js'
 import {prepareCampaignLink,adoptCampaignLink} from '../src/campaign-bridge-state.js'
 import {createCampaignForestVisit} from '../src/campaign-forest-visit.js'
 import {vegetationDescriptor} from '@travessia/engine/graphics'
-import {campaignTreeModel,campaignTreeScale,campaignTreeBounds} from '../src/campaign-tree-visual.js'
+import {campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy,campaignWoodStyle,campaignArticulated} from '../src/campaign-tree-visual.js'
 import {campaignVegetationResponse,reactionLocalHeight,bindReactionDescriptor} from '../src/vegetation-response.js'
 const pack=JSON.parse(gunzipSync(readFileSync(new URL('../../../engine/assets/vegetation.gz',import.meta.url)))),bushHeight=reactionLocalHeight(pack.bush.lods)
 for(const seed of [234890,60135])test('Game forest owner matches old visual pressure and paid impact '+seed,()=>{
@@ -15,7 +15,7 @@ for(const seed of [234890,60135])test('Game forest owner matches old visual pres
  const visit=createCampaignForestVisit(g),make=vegetationDescriptor(),oldTrees=[],oldBush=[]
  try{
  for(const row of visit.manifest.trees){
-  const model=campaignTreeModel(row.variant),[sx,sy,sz]=campaignTreeScale(model,row.source),{x,y,z,h,spin}=row.source
+  const model=campaignTreeModel(row.variant,campaignCanopy,campaignWoodStyle,campaignArticulated),[sx,sy,sz]=campaignTreeScale(model,row.source),{x,y,z,h,spin}=row.source
   const d=bindReactionDescriptor(campaignTreeBounds(model,make(x,y,z,sx,sy,sz,spin,h*.86)),row.id,'tree',reactionLocalHeight(model.wood,model.leaf,model.sectors)),copy=visit.tree(row.index).descriptor
   assert.deepEqual(copy.m.elements,d.m.elements);assert.equal(copy.reactionHeight,d.reactionHeight);assert.equal(copy.bounds.radius,d.bounds.radius);assert.deepEqual(copy.bounds.center,d.bounds.center);assert.notEqual(copy.m,visit.tree(row.index).descriptor.m)
   if(row.obstacle)oldTrees.push({source:row.obstacle,descriptor:d})

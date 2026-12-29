@@ -91,12 +91,12 @@ export function vegetationPartGeometry(kind,lod,shared){
   }
   return kind==='leaf'&&lod[2]?canopyAttributes(geometry,lod[2]):geometry
 }
-export function vegetationPartMaterial(kind,texture,clock,{tint=vegetationParts[kind]?.tint,space='world'}={}){
+export function vegetationPartMaterial(kind,texture,clock,{tint=vegetationParts[kind]?.tint,space='world',windProfile=null}={}){
   const part=vegetationParts[kind]
   if(!Object.hasOwn(vegetationParts,kind))throw TypeError('Unknown vegetation part')
   const material=new T.MeshLambertMaterial({map:texture,color:tint,side:T.DoubleSide,alphaTest:part.alphaTest??0})
   material.userData.vertexDaylight=true
-  if(part.amplitude!==undefined)applyVegetationWind(material,defineVegetationWind({amplitude:part.amplitude,flutter:part.flutter,space}),clock)
+  if(part.amplitude!==undefined)applyVegetationWind(material,windProfile??defineVegetationWind({amplitude:part.amplitude,flutter:part.flutter,space}),clock)
   if(part.aoConfidence!==undefined)attachCutoutAOConfidence(material,part.aoConfidence)
   return material
 }
