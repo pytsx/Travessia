@@ -10,7 +10,7 @@ const near=(a,b,epsilon=1e-10)=>assert.ok(Math.abs(a-b)<epsilon,`${a} != ${b}`)
 const color=c=>c.toArray(),magnitude=c=>Math.hypot(...c)
 function rig(campaign){
  const scene=new T.Scene(),sky=atmosphereDome(scene,{clouds:new T.Data3DTexture(),pole:0x071321,horizon:0x426679,glow:0xa5dfff,cloudDark:0x061120,cloudLight:0x50879b,starDir:[-.35,.55,-1],cloudProfile:divinaCloudProfile,stormAppearance:divinaStormAppearance,rainFogDensity:divinaRainFogDensity})
- const lighting=sceneLighting(scene,authoredRegionLighting(0,{campaign}),{sky,quality:1}),fill=scene.children.filter(o=>o.isDirectionalLight).find(o=>o!==lighting.rig.sun)
+ const lighting=sceneLighting(scene,authoredRegionLighting(0,{campaign,precipitation:false}),{sky,quality:1}),fill=scene.children.filter(o=>o.isDirectionalLight).find(o=>o!==lighting.rig.sun)
  const torch=new T.PointLight(0xff6f1c,13,8,1.7);scene.add(torch)
  const state=s=>{lighting.applyWeather(s);return {direct:lighting.rig.sun.intensity,ambient:lighting.rig.hemisphere.intensity,fill:fill.intensity,water:sky.uniforms.waterLight.value,fog:color(scene.fog.color),density:scene.fog.density,sky:color(sky.uniforms.pole.value),glow:color(sky.uniforms.glow.value),dir:sky.uniforms.starDir.value.toArray(),shaft:color(lighting.rig.uniforms.solarTint.value),night:sky.uniforms.night.value,clouds:sky.uniforms.cloudCover.value,torch:torch.intensity}}
  return {state,dispose:()=>dispose(scene)}
