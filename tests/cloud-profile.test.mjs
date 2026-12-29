@@ -182,3 +182,31 @@ test('rain density adjustment is opt-in, bounded and yields continuously to seve
  for(let i=1;i<=180;i++){const v=sampleRainFogDensity(.83,{rain:.58+.42*i/180,storm:i/180});assert(v>=last&&v-last<.01);last=v}
  assert.equal(last,1)
 })
+
+test('authored elevated Divina clouds retain regional weather, economic default and the same water projection',async()=>{
+ const {Game}=await import('../games/divina-comedia/src/jogo.js'),{fresh}=await import('../games/divina-comedia/src/memoria.js')
+ const {projectCloudRay}=await import('../engine/src/spatial-sky.js'),{campaignWaterBedOptics}=await import('../games/divina-comedia/src/water-presentation.js')
+ const g=new Game({...fresh('Céu elevado'),origin:'fire',seeds:{0:42,1:43}})
+ const scene=new T.Scene(),tex=volume()
+ g.time=70;g.climate.update(70,g.p.x,g.p.z,70)
+ const field=g.climate.skyField().field,ground=[g.climate.sampleAt(g.p.x,g.p.z),g.climate.sampleAt(0,-43)],bytes=field.skyImage.slice(),sky=skyDome(scene,tex,g,0x071321,0x223e49)
+ try{
+  sky.updateSpatialWeather(g.climate.skyField())
+  assert.deepEqual(sky.uniforms.spatialSkyHeights.value.toArray(),[70,116])
+  assert.deepEqual(sky.uniforms.spatialSkySpeeds.value.toArray(),[1,.55]);assert.equal(sky.uniforms.spatialSkyCumulusDetail.value,1);assert.equal(sky.uniforms.spatialSkyComposition.value,1)
+  const geo=new T.PlaneGeometry(30,30).rotateX(-Math.PI/2);geo.setAttribute('depth',new T.BufferAttribute(new Float32Array(4).fill(1),1))
+  const water=waterSurface(scene,{geometry:geo,field:waves([[1,0,2,.25]]),sky:sky.uniforms,ripples:new T.Texture(),bedOptics:campaignWaterBedOptics(0)})
+  assert.equal(water.mesh.material.uniforms.spatialSkyHeights,sky.uniforms.spatialSkyHeights)
+  assert.equal(water.mesh.material.uniforms.spatialSkyField,sky.uniforms.spatialSkyField)
+  assert.equal(water.mesh.material.defines.WATER_DEPTH_OPTICS,1)
+  const eye=[g.p.x,g.p.y+1.6,g.p.z],sample=[]
+  for(const dy of [.45,.55,.65,.75])for(let i=0;i<120;i++){
+   const a=i*2*Math.PI/120,d=[Math.cos(a)*Math.sqrt(1-dy*dy),dy,Math.sin(a)*Math.sqrt(1-dy*dy)]
+   const p=projectCloudRay(eye,d,70,field,2)
+   if(p.weight>.5)sample.push(g.climate.sampleAt(...p.position).rain)
+  }
+  assert.ok(sample.some(r=>r>=.25)&&sample.some(r=>r<=.05),'simultaneous real directional wet/clear at raised altitude')
+  assert.equal(g.climate.skyField().field,field);assert.deepEqual(field.skyImage,bytes)
+  assert.deepEqual([g.climate.sampleAt(g.p.x,g.p.z),g.climate.sampleAt(0,-43)],ground)
+ }finally{sky.dispose();dispose(scene);tex.dispose();g.disposeMotion()}
+})

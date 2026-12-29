@@ -14,3 +14,7 @@ Worst-case colored cloud taps per ray (excluding existing conditional sun/stars/
 
 ## Stellar visibility through cloud columns
 Stars are distant direct point radiance, not a foreground overlay or the diffuse cloud color blend. Both the regional two-column sky and the nonspatial fallback use existing optical opacity before the artistic deck/disk color multipliers: the product of the two clear fractions raised to the eighth power. This deliberately calibrated smooth attenuation suppresses bright pinpoints through dense visible cloud, preserves an unobstructed ray exactly, and allows faint stars through thin wisps; it is not a physical measurement of cloud extinction. The shared heavens shader gives the same ordering to reflected sky. No additional field/volume reads, texture, geometry or pass; moon/solar glow, fog, climate and diffuse cloud appearance are unchanged.
+
+
+## Divina authored altitude
+The normal campaign uses low/high world-space centers 70/116 m (previously 34/64), preserving the same physical cloud group sizes, weather map, star transmission, quality tiers and water projection. The higher layers reduce apparent angular size and parallax, without new shader work. The finite regional field is still authoritative within its measured extent; at grazing directions beyond it the existing smooth authored-envelope fallback remains, not an invented or remapped distant regional forecast.
