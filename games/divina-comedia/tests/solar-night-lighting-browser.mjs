@@ -37,7 +37,7 @@ try{for(const mode of ['original','default']){
     direct:rig.sun.intensity,ambient:rig.hemisphere.intensity,fill:fill.intensity,moon:sky.glow.value.toArray(),dir:sky.starDir.value.toArray(),shaft:rig.uniforms.solarTint.value.toArray(),fog:s.fog.color.toArray(),density:s.fog.density,water:sky.waterLight.value,pointLights:lights(),targets:[...targets],depth:!!rig.map.depthTexture,gl:gl.getContext().getError(),png:gl.domElement.toDataURL('image/png')})
   }
   gl.setRenderTarget=target;return frames
- });for(const f of frames){writeFileSync(join(out,`${mode}-${f.hour}-${f.view}.png`),Buffer.from(f.png.split(',')[1],'base64'));delete f.png;assert.ok(f.worldUnchanged&&f.hdr&&f.depth);assert.equal(f.gl,0);assert.ok(f.targets.includes('Daylight depth pass'));assert.equal(f.pointLights.filter(o=>o.distance===8&&o.intensity>0).length,2)}
+ });for(const f of frames){writeFileSync(join(out,`${mode}-${f.hour}-${f.view}.png`),Buffer.from(f.png.split(',')[1],'base64'));delete f.png;assert.ok(f.worldUnchanged&&f.hdr&&f.depth);assert.equal(f.gl,0);assert.ok(f.targets.includes('Daylight depth pass'));assert.equal(f.pointLights.filter(o=>o.distance===10&&o.intensity>0).length,2)}
  assert.deepEqual(errors,[]);assert.deepEqual(network,[]);results.push({mode,frames});writeFileSync(join(out,'proof.json'),JSON.stringify(results,null,2));await p.close()
  }
  for(const [i,b] of results[1].frames.entries()){

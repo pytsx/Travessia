@@ -17,6 +17,7 @@ import {selvaTorchMaterial} from './torch-material.js'
 import {createCrateFire} from './crate-fire.js'
 import {torchSmokePresenter,torchSmokeRequested} from './torch-smoke.js'
 import {authoredTorchExposure,torchExposureActive} from './torch-weather.js'
+import {authoredTorchPresentation,createAuthoredTorchLight,authoredTorchIntensity,applyAuthoredTorchHalo} from './torch-presentation.js'
 import { skyDome } from './ceu.js'
 import { flora } from './flora.js'
 import { landscapeSteps,continuationFor } from './paisagem.js'
@@ -28,7 +29,7 @@ import { ground, random, exit } from './mundo.js'
 // Fog, sky light, rim, ground and zenith colors are in sRGB.
 const bridgeFog=atmosphereVisibilityProfile(gameSpec.visuals.atmosphereProfiles.bridge)
 // Original authored torch geometry, shared unchanged with the dry Selva crop.
-export function mountAuthoredTorch({scene,a,p,o,dark,torchBrass,flame,fires,mesh=a.mesh.bind(a),beam=a.beam.bind(a)}){
+export function mountAuthoredTorch({scene,a,p,o,dark,torchBrass,flame,fires,mesh=a.mesh.bind(a),beam=a.beam.bind(a),presentation=authoredTorchPresentation()}){
   const {x,y,z}=o
   mesh(p, 'rod', dark, 0, 0.9, 0, 0.14, 1.8, 0.14)
   mesh(p, 'limb', torchBrass, 0, 1.78, 0, 0.46, 0.48, 0.46).rotation.z = PI
@@ -44,6 +45,7 @@ export function mountAuthoredTorch({scene,a,p,o,dark,torchBrass,flame,fires,mesh
   // The outer air of the lit brazier extends to the rim (~0.6 m). A flat
   // central slice behind the metal was cutting the visible haze at its edge.
   const halo = a.glow(scene, flame, x, y + 2.34, z, 4.2, 0.85, 0.6)
+  applyAuthoredTorchHalo(halo,presentation)
   // The fuel grate is also the base of the existing instanced flame (2.2−.26).
   fires.push({ x, y: y + 2.2, z, halo, combustionY: y + 1.94 })
 }
@@ -53,7 +55,7 @@ export function makeLevel(scene, a, game, quality, cloudPreference=DEFAULT_CLOUD
 // The synchronous loading path and the progressive detached-scene builder
 // share exactly the same geometry, RNG order and authored materials.
 export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWorkerFactory=null,cloudPreference=DEFAULT_CLOUD_PREFERENCE) {
-  const high = quality === 2
+  const high = quality === 2, torchPresentation=authoredTorchPresentation()
   const i = game.i,
     rng = random(game.seed ^ 78145),
     [fog, light, sun, earth, top] = colors[i],
@@ -164,7 +166,7 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
     } else if (kind === 'ice') {
       mesh(p, 'diamond', '@#6faac6', 0, 0.19, 0, r, h * 1.5, r).rotation.z = rng() * 0.47
     } else if (kind === 'torch') {
-      mountAuthoredTorch({scene,a,p,o,dark,torchBrass,flame,fires,mesh,beam})
+      mountAuthoredTorch({scene,a,p,o,dark,torchBrass,flame,fires,mesh,beam,presentation:torchPresentation})
     }
     registerOpticalObject(scene,p,{id:o,object:o,batched:true})
   }
@@ -470,7 +472,7 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
   staticScenery(scene, env)
   preparation?.mark('static-scenery')
   const lights = Array.from({ length: high ? 3 : 2 }, () => {
-    const l = new T.PointLight(flame, 13, 8, 1.7)
+    const l = createAuthoredTorchLight(flame,torchPresentation)
     scene.add(l)
     return l
   })
@@ -577,7 +579,7 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
     lights.forEach((l, j) => {
       const f = sorted[j]
       l.position.set(f.x, f.y, f.z)
-      l.intensity = f===exposedTorch ? (11 + f.intensity * 5)*exposedTorch.weatherGain : 11 + f.intensity * 5
+      l.intensity = authoredTorchIntensity(11+f.intensity*5,torchPresentation,f===exposedTorch?exposedTorch.weatherGain:1)
     })
     const changed = volumes.update()
     monitor.mark('cenário')
