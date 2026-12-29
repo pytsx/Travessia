@@ -113,6 +113,12 @@ export const gifts = {
     practice,mastery:defeatMastery,
     key: '8',
     name: 'Vendaval',
+    // Separate authored environmental packet, not derived from combat damage.
+    // Root/cover interaction only; no branch witness is fabricated for an area.
+    areaStimulus:{
+      tap:{mode:'impact',energyJ:240,radiusM:10,durationTicks:0,halfAngleRad:.85,heightM:2.4},
+      hold:{mode:'impact',energyJ:650,radiusM:10,durationTicks:0,halfAngleRad:Math.PI,heightM:2.4},
+    },
     alt: 'Tufão · arremessa em todas as direções',
     desc: 'Afaste inimigos à frente. Quebre a Geada para causar dano extra.',
     color: '#9cffe2',
