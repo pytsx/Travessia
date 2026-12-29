@@ -45,7 +45,7 @@ try{for(const chapter of [5])for(const [replica,mode] of ['A','B','B','A'].entri
    if(window.woodFreezeOnPlayable&&window.lab?.game?.mode==='play'&&document.querySelector('#loading')?.hidden){window.woodFrozen=true;window.woodResourceTrace.readyAt={time:window.lab.game.time,memory:{...gl.info.memory}}}
   });Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true})
  })
- const url=new URL(pathToFileURL(resolve('dist/test-index.html')));if(mode==='A')url.search='proceduralWood=legacy';await p.goto(url.href)
+ const url=new URL(pathToFileURL(resolve('dist/test-index.html')));url.search='proceduralWood='+(mode==='A'?'legacy':'rounded')+'&proceduralBarkMaterial=original';await p.goto(url.href)
  await p.getByRole('button',{name:'Modo livre',exact:true}).click();await p.evaluate(data=>{Object.assign(lab.settings,{quality:1,postprocessing:true,third:false,vol:0,music:0,voices:false,depthOfField:false,motionBlur:false});window.woodFreezeOnPlayable=true;void lab.begin(data)},{...fresh('Prova tronco',true),chapter,seeds:Object.fromEntries(Array.from({length:8},(_,i)=>[i,234890]))})
  await p.waitForFunction(i=>lab.game?.i===i&&lab.game.mode==='play'&&document.querySelector('#loading').hidden&&window.woodFrozen,chapter)
  console.log('Native loaded',chapter,mode,replica)

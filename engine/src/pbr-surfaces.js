@@ -33,7 +33,7 @@ function detailRecipe(d) {
     !d ||
     Array.isArray(d) ||
     d.version !== 1 ||
-    Object.keys(d).some((k) => k !== 'version' && k !== 'gravel' && k !== 'inlay' && !Object.hasOwn(defaults, k))
+    Object.keys(d).some((k) => k !== 'version' && k !== 'gravel' && k !== 'inlay' && k !== 'bark' && k !== 'barkDensity' && !Object.hasOwn(defaults, k))
   )
     throw RangeError('Detalhe v1 inválido')
   const out = { version: 1 }
@@ -49,6 +49,10 @@ function detailRecipe(d) {
             : 1
     out[k] = requireRange(value, k === 'meters' ? 0.25 : k === 'direction' ? -360 : 0, hi, k)
   }
+  // Bark is an optical morphology of wood. Omitting it preserves all v1
+  // wood recipes and normalized identities (including authored furniture).
+  if (Object.hasOwn(d,'bark')) out.bark=requireRange(d.bark,0,1,'bark')
+  if (Object.hasOwn(d,'barkDensity')) out.barkDensity=requireRange(d.barkDensity,.5,2,'barkDensity')
   // Optional terrain morphology; omit when absent to preserve v1 identities.
   if (Object.hasOwn(d,'gravel')) out.gravel=requireRange(d.gravel,0,1,'gravel')
   // Optional periodic geometric mineral inlay. Absent in existing recipes,
@@ -108,6 +112,9 @@ export function surfaceRecipe(input) {
     if((out.detail.gravel>0||out.detail.inlay)&&(!['soil','stone'].includes(preset)||(blend!==null&&!['soil','stone'].includes(blend))))
       throw RangeError('Detalhe exige superfície mineral')
     if(out.detail.inlay&&(out.opacity!==1||out.metalness!==0))throw RangeError('Inlay exige superfície opaca não metálica')
+    if(Object.hasOwn(out.detail,'barkDensity')&&!(out.detail.bark>0))throw RangeError('Densidade exige casca')
+    if(out.detail.bark>0&&(preset!=='wood'||(blend!==null&&blend!=='wood')||out.opacity!==1||out.metalness!==0))
+      throw RangeError('Casca exige madeira opaca não metálica')
   }
   return Object.freeze(out)
 }

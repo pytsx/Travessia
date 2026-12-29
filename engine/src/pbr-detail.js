@@ -1,6 +1,7 @@
 // Periodic coordinates throughout. The two nearest jittered sites give
 // irregular fracture boundaries, interrupted by the local rock matrix.
 import { clamp, fract, hash, mix, noise, ramp, tau } from './pbr-fields.js'
+import {barkMacroFields,sampleBarkPlateFields} from './bark-morphology.js'
 
 function cleft(u, v, cols, rows, s) {
   const x = u * cols,
@@ -71,6 +72,32 @@ function structure(id, u, v, s, d, large, mid, grain, grit, out) {
     height = 0.05 * late + 0.045 * fibre - 0.23 * checks - 0.07 * knot
     cavity = checks + 0.36 * knot
     polish = 0.09 * late
+    if (d.bark > 0) {
+      // Growth follows V (along a trunk/branch). Anisotropic, periodically
+      // warped cells have long interrupted fissures, smaller weather checks,
+      // and finer fibers. No uniform brick grid or baked directional lights.
+      // The surface is optical; geometric flakes have their own explicit
+      // thickness and collider descriptors and can reuse these same UVs.
+      sampleBarkPlateFields(u,v,s,d,large,mid,grain,out)
+      const crack=out[2],rim=out[3],x=out[5],y=out[6]
+      // Rough bark has a bundle of parallel fibers, split/peeling edges,
+      // short transverse checks and interrupted longitudinal fractures.
+      const fiber = .62*noise(x,y,63,9,s+214)+.38*noise(x,y,109,17,s+221)-0.5
+      const broad = noise(x,y,27,5,s+215)-0.5
+      const check = (1-ramp(0.010,0.049,cleft(x,y,35,23,s+216)))
+        * ramp(0.48,0.76,noise(x,y,19,11,s+217)+0.12*grain)
+      const furrow = ramp(0.61,0.89,noise(x,y,81,7,s+218)+0.19*grain)
+      const weathering = ramp(0.25,0.83,noise(u,v,8,6,s+219)+0.16*mid)
+      const barkTone = 0.32*broad + 0.54*fiber - 0.67*crack - 0.18*rim
+        - 0.30*check - 0.31*furrow + 0.11*weathering
+      const barkHeight = 0.21*broad + 0.17*fiber - 0.23*crack - 0.12*rim
+        - 0.10*check - 0.09*furrow
+      const barkVoids = clamp(0.75*crack + 0.28*rim + 0.28*check + 0.15*furrow)
+      tone = mix(tone,barkTone,d.bark)
+      height = mix(height,barkHeight,d.bark)
+      cavity = mix(cavity,barkVoids,d.bark)
+      polish = mix(polish,0.016*weathering*(1-barkVoids),d.bark)
+    }
   } else if (id === 'metal' || id === 'aged') {
     const scratch = noise(u, v, 4, 173, s + 88) - 0.5
     cavity = ramp(0.18, 0.42, grain - 0.29 * mid + 0.18 * grit)
@@ -180,9 +207,8 @@ export function detailPixel(r, u, v, a, b, dark, light, color, orm, heights, i) 
   const d = r.detail,
     s = r.seed,
     k = i * 4
-  const large = (0.64 * noise(u, v, 3, 3, s) + 0.36 * noise(u, v, 7, 6, s + 1) - 0.5) * d.macro
-  const mid = (0.58 * noise(u, v, 13, 16, s + 2) + 0.42 * noise(u, v, 32, 34, s + 3) - 0.5) * d.meso
-  const grain = (0.56 * noise(u, v, 62, 59, s + 4) + 0.44 * noise(u, v, 115, 113, s + 5) - 0.5) * d.micro
+  barkMacroFields(u,v,s,d,a)
+  const [large,mid,grain]=a
   const grit =
     (0.62 * noise(u, v, 213, 229, s + 6) + 0.38 * noise(u, v, 411, 389, s + 7) - 0.5) * d.micro
   structure(r.preset, u, v, s, d, large, mid, grain, grit, a)

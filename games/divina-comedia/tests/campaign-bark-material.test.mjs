@@ -1,0 +1,46 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from '@travessia/engine/three'
+import {createVegetationWindClock,defineVegetationWind,dispose,splitInstances} from '@travessia/engine/graphics'
+import {campaignBarkRecipe,campaignBarkMaterial} from '../src/tree-bark-material.js'
+import {materialCatalogue} from '@travessia/engine/material-catalogue'
+
+test('campaign borrows factory bark once and its existing mirrored/light-partition material clones share the same texture set',()=>{
+  const scene=new T.Scene(),clock=createVegetationWindClock({spatial:true}),wind=defineVegetationWind({amplitude:.09,flutter:false,space:'batch'})
+  const source=campaignBarkMaterial(scene,clock,wind)
+  assert.equal(campaignBarkRecipe,materialCatalogue['forest-bark'].recipe)
+  assert.ok(source.isMeshStandardMaterial);assert.equal(source.side,T.DoubleSide);assert.equal(source.userData.vertexDaylight,true)
+  const geometry=new T.CylinderGeometry(.2,.25,2,8)
+  const mesh=new T.InstancedMesh(geometry,source,2),second=new T.InstancedMesh(geometry,source,3)
+  const {outside}=splitInstances(mesh,{overlaps:()=>false})
+  scene.add(mesh,second,outside)
+  for(const key of ['map','normalMap','roughnessMap','metalnessMap'])assert.equal(source[key],outside.material[key])
+  assert.equal(source.roughnessMap,source.metalnessMap)
+  assert.match(source.customProgramCacheKey(),/-vegetation-/)
+  assert.match(outside.material.customProgramCacheKey(),/-vegetation-.*-outside-point-lights$/)
+  const events=new Map()
+  for(const obj of [source,outside.material,source.map,source.normalMap,source.roughnessMap]){
+    events.set(obj,0);obj.addEventListener('dispose',()=>events.set(obj,events.get(obj)+1))
+  }
+  dispose(scene);for(const count of events.values())assert.equal(count,1,'pooled maps and clones released exactly once')
+  clock.field.texture.value.dispose()
+})
+
+test('two species profiles share their own maps and match the geometry recipe without per-tree leases',async()=>{
+  const {campaignBarkRecipeFor}=await import('../src/tree-bark-material.js')
+  const {barkMorphology}=await import('@travessia/engine/bark-morphology')
+  const scene=new T.Scene(),clock=createVegetationWindClock(),wind=defineVegetationWind({amplitude:.09,flutter:false,space:'batch'})
+  assert.deepEqual(campaignBarkRecipeFor(),campaignBarkRecipe)
+  const young=barkMorphology({density:1.15}).profile,mature=barkMorphology({density:.85}).profile
+  const a=campaignBarkMaterial(scene,clock,wind,young),b=campaignBarkMaterial(scene,clock,wind,mature)
+  assert.equal(a,campaignBarkMaterial(scene,clock,wind,{...young}))
+  assert.equal(b,campaignBarkMaterial(scene,clock,wind,{...mature}))
+  assert.notEqual(a.map,b.map)
+  assert.equal(campaignBarkRecipeFor(young).detail.barkDensity,young.density)
+  assert.equal(campaignBarkRecipeFor(mature).seed,mature.seed)
+  assert.throws(()=>campaignBarkMaterial(scene,clock,wind,{density:1}),/Orçamento/)
+  const events=new Map()
+  for(const m of [a,b])for(const o of [m,m.map,m.normalMap,m.roughnessMap]){events.set(o,0);o.addEventListener('dispose',()=>events.set(o,events.get(o)+1))}
+  dispose(scene)
+  for(const count of events.values())assert.equal(count,1)
+})

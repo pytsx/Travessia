@@ -167,19 +167,38 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
   for(const [key,label] of Object.entries({meters:'Metros',direction:'Ângulo',macro:'Macro',meso:'Médio',micro:'Micro',
     contrast:'Contraste',cut:'Corte',stains:'Manchas',oxidation:'Oxidação',chips:'Lascas',deposits:'Depósitos'}))
     detail[key]=field(more,key,label)
+  // Only wood accepts this optional field. Preserve old normalized recipe
+  // identities when no bark is authored; preserve explicit zero if loaded.
+  const bark=field(more,'bark','Casca (0–1)')
+  const barkDensity=field(more,'barkDensity','Densidade das placas (0,5–2)')
+  let authoredBark=false,authoredBarkDensity=false
+  bark.oninput=()=>{authoredBark=true;barkDensity.parentElement.hidden=!(bark.valueAsNumber>0)}
+  barkDensity.oninput=()=>{authoredBarkDensity=true}
   function paint(data){
     sample.hidden=true
     const raw=surfaceRecipe({...data,detail:data.detail??{version:1}})
     preset.value=raw.preset;useDetail.checked=!!data.detail
     for(const key of Object.keys(attrs))attrs[key].value=raw[key]
     for(const key of Object.keys(detail))detail[key].value=raw.detail[key]
+    authoredBark=Object.hasOwn(raw.detail,'bark')
+    bark.value=raw.detail.bark??0
+    authoredBarkDensity=Object.hasOwn(raw.detail,'barkDensity')
+    barkDensity.value=raw.detail.barkDensity??1
+    bark.parentElement.hidden=raw.preset!=='wood'
+    barkDensity.parentElement.hidden=raw.preset!=='wood'||!(raw.detail.bark>0)
   }
   preset.onchange=()=>paint({version:1,preset:preset.value,detail:{version:1}})
   preset.onchange()
   function surfaceData(){
     const data={version:1,preset:preset.value}
     for(const [key,f] of Object.entries(attrs))data[key]=f.type==='color'?f.value:f.valueAsNumber
-    if(useDetail.checked)data.detail={version:1,...Object.fromEntries(Object.entries(detail).map(([k,f])=>[k,f.valueAsNumber]))}
+    if(useDetail.checked){
+      data.detail={version:1,...Object.fromEntries(Object.entries(detail).map(([k,f])=>[k,f.valueAsNumber]))}
+      if(preset.value==='wood'&&(authoredBark||bark.valueAsNumber!==0)){
+        data.detail.bark=bark.valueAsNumber
+        if(data.detail.bark>0&&(authoredBarkDensity||barkDensity.valueAsNumber!==1))data.detail.barkDensity=barkDensity.valueAsNumber
+      }
+    }
     return data
   }
   const surfaceActions=row(surface)
