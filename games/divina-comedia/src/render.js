@@ -78,6 +78,7 @@ export class View {
       this.cast.pool.rebind(this.cast.hero, g.p)
       this.cast.friends.forEach((slot, i) => this.cast.pool.rebind(slot, g.friends[i]))
       this.magic.reset()
+      this.animateLevel?.torchSmoke?.reset()
       this.follow.reset()
       return
     }
@@ -94,6 +95,7 @@ export class View {
     if (this.scene) {
       this.warnings?.clear()
       this.magic.dispose()
+      this.animateLevel?.torchSmoke?.dispose()
       this.cast.restore()
       dispose(this.scene, shared)
     }
@@ -324,7 +326,7 @@ export class View {
     this.effects(dt)
     monitor.mark('partículas')
     monitor.event('particulasAtivas', this.magic.presentationSegments)
-    this.animateLevel(t, dt, this.cam)
+    this.animateLevel(t, dt, this.cam, this.settings.motion)
     monitor.mark('cenário')
     const hands = this.cast.hero.run.viewmodel
     if(this.settings.depthOfField&&this.display.postprocessing&&!film)this.display.setOpticalTargets(opticalTargets(g,this.cast,this.scene,this.cam,g.interact()?.o),(a,b,target)=>g.character?.clearSegment(a,b,target.object)??true)

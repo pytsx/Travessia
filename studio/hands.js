@@ -319,7 +319,7 @@ export async function handEditor(panel){
     ui.library.value=''
     if(chosen)open(chosen)
   }
-  ui.return.onclick=()=>document.getElementById('studio-lab').click()
+  ui.return.onclick=()=>document.getElementById('lab-panel').workspaceRoutes.scene()
   ui.project.onclick=()=>{
     try{
       const port=document.getElementById('lab-panel').handProject

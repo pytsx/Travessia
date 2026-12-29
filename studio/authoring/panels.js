@@ -3,7 +3,9 @@ import {worldPanels} from './world-panels.js'
 import {behaviorSchema} from '@travessia/engine/behavior'
 import {postureRecipe} from './behavior.js'
 import {surfacePresets,surfaceRecipe} from '@travessia/engine/pbr-surfaces'
-import {bindRecipe,emptyLibrary,kinds,saveRecipe,surfaces,check} from './library.js'
+import {bindRecipe,emptyLibrary,kinds,saveRecipe,surfaces,check,socketsOf} from './library.js'
+import {operationVfxTarget,operationVfxTargets} from '../operation-vfx.js'
+import {compileStudioVfx} from '../vfx/capabilities.js'
 import {performanceDraft} from './performance.js'
 import {materialDraftKey,applySurfaceSelection} from '../material-library.js'
 
@@ -60,6 +62,12 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
   const status=(text,error=false)=>{note.textContent=text;note.toggleAttribute('data-error',error)}
   const safe=fn=>()=>{try{fn()}catch(error){status(error.message,true)}}
   const library=()=>world().studioRecipes??emptyLibrary()
+  const worldPointEffects=new WeakMap()
+  function worldPointEffect(r){
+    if(r.kind!=='vfx')return false
+    if(!worldPointEffects.has(r))worldPointEffects.set(r,!socketsOf(compileStudioVfx(r.data)).length)
+    return worldPointEffects.get(r)
+  }
   const item=()=>library().items.find(i=>i.key===current.value)
   const open=box=>{box.open=true;box.querySelector('summary').focus()}
   function save(kind,key,data){
@@ -111,7 +119,7 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
     const effect=item()?.kind==='vfx'
     options(anchor,[['root','Origem'],...human&&effect?[['hand_l','Mão esquerda'],['hand_r','Mão direita'],['focus','Entre as mãos']]:[]])
     anchor.parentElement.hidden=!human||!effect
-    loop.parentElement.hidden=['behavior','surface'].includes(item()?.kind)||target.value==='impact'
+    loop.parentElement.hidden=['behavior','surface'].includes(item()?.kind)||target.value==='impact'||operationVfxTarget(target.value)!==undefined
   }
   function refreshLinks(){
     const r=item(),lib=library()
@@ -119,14 +127,17 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
     if(!r){anchor.parentElement.hidden=loop.parentElement.hidden=true;return}
     const choices=world().entities.filter(e=>r.kind==='vfx'||(['behavior','hands','body','face'].includes(r.kind)?e.kind==='actor':surfaces.includes(e.kind)))
     const special=['behavior','surface','body','face'].includes(r.kind)?[]:r.kind==='hands'?['player']:['player','floor','impact']
-    options(target,[...special.map(id=>[id,targetName(id)]),...choices.map(e=>[e.id,title(e)])],selected()??target.value)
+    const operationChoices=worldPointEffect(r)?operationVfxTargets(world()):[]
+    const preferred=operationVfxTarget(target.value)!==undefined?target.value:selected()??target.value
+    options(target,[...special.map(id=>[id,targetName(id)]),...choices.map(e=>[e.id,title(e)]),...operationChoices.map(c=>[c.target,c.label])],preferred)
     attach.disabled=!target.value
     refreshAnchors()
     links.replaceChildren()
     element('small',links,'Contrato v'+r.data.version+(r.kind==='hands'?' · revisão '+r.data.revision:''))
     for(const link of lib.links.filter(l=>l.key===r.key)){
       const line=row(links)
-      element('span',line,targetName(link.target)+' · '+link.anchor)
+      const label=operationChoices.find(c=>c.target===link.target)?.label??targetName(link.target)
+      element('span',line,label+' · '+link.anchor)
       button(line,null,'Desvincular',safe(()=>{
         commit(d=>{d.studioRecipes.links=d.studioRecipes.links.filter(l=>l.key!==link.key||l.target!==link.target)})
         status('Vínculo removido.')
@@ -218,6 +229,12 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
   options(operator,[['add','Somar'],['multiply','Multiplicar']])
   const stack=field(attr,'stack','Repetição','select')
   options(stack,[['renew','Renovar'],['replace','Substituir']])
+  const targetCharge=field(attr,'target-charge','Consumir recurso do objeto ao aceitar ferramenta','checkbox',false)
+  const targetInitial=field(attr,'target-initial','Saldo inicial do objeto')
+  const targetCost=field(attr,'target-cost','Consumo por contato aceito')
+  function syncTargetCharge(){targetInitial.disabled=targetCost.disabled=!targetCharge.checked}
+  targetCharge.onchange=syncTargetCharge
+  element('small',attr,'Opcional: o alvo dinâmico possui saldo independente do jogador, na mesma unidade. F só aplica o impulso se houver saldo e o contato físico for aceito.')
   element('small',action,'Segure Q até a saída para lançar. Solte antes para cancelar. F usa a ferramenta em um corpo próximo e apoiado. O impulso aceito ativa o modificador.')
   const buttons=row(action)
   button(buttons,'apply','Aplicar ação',safe(()=>{
@@ -229,6 +246,9 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
     s.id=power.value;s.base=controls.speed.valueAsNumber
     m.stack=stack.value;m.duration=controls.duration.valueAsNumber;m.delay=controls.delay.valueAsNumber
     m.modifier={op:operator.value,value:controls.value.valueAsNumber,attribute:s.id}
+    if(targetCharge.checked){p.version=2;p.toolCharge={initial:targetInitial.valueAsNumber,cost:targetCost.valueAsNumber}}
+    else {p.version=1;delete p.toolCharge}
+
     commit(d=>{(d.studioRecipes??=emptyLibrary()).performance=p})
     status('Ação vinculada ao jogador.')
   }))
@@ -315,6 +335,11 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
     if(changed){
       const [r,s]=p.attributes.attributes,[m]=p.attributes.effects
       resource.value=r.id;power.value=s.id;operator.value=m.modifier.op;stack.value=m.stack
+      targetCharge.checked=p.version===2
+      targetInitial.value=p.toolCharge?.initial??r.current
+      targetCost.value=p.toolCharge?.cost??p.cost
+      syncTargetCharge()
+
       const values={...p,initial:r.current,max:r.max,speed:s.base,value:m.modifier.value,duration:m.duration,delay:m.delay}
       for(const [key,input] of Object.entries(controls))input.value=values[key]
       previous=JSON.stringify(p)

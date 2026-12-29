@@ -278,7 +278,7 @@ export function createVfx(scene, {
         .addScaledVector(c.acceleration,-t*c.stretch)
       const size = c.size * p.variation * curve(c.sizeCurve,t/c.life)
       const fade = c.burst ? envelope(c, t * c.duration / c.life) : 1
-      batches.submit(c,point,size,c.opacity * p.opacity * fade * curve(c.opacityCurve,t/c.life),l.lod,end,l,t,p.velocity)
+      batches.submit(c,point,size,c.opacity * p.opacity * fade * curve(c.opacityCurve,t/c.life),l.lod,end,l,t,p.velocity,p.variation)
     }
     batches.end()
   }

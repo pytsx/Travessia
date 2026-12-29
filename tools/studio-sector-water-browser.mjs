@@ -1,3 +1,5 @@
+import {publishedSnapshot,leaveStudioOrPublished} from './studio-published-test.mjs'
+import {studioPane,studioControl,studioDrawer,studioChoose} from './studio-workspace-test.mjs'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
@@ -27,10 +29,10 @@ async function wade(p,label){
  await p.keyboard.down('KeyS');try{await p.waitForFunction(()=>Number(document.querySelector('#lab-player-motion').dataset.z)>.6)}finally{await p.keyboard.up('KeyS')}
  const returned=await motion();assert.ok(Number(returned.z)>0)
  assert.match(await p.locator('#lab-player-position').evaluate(o=>o.value),/setores residentes/)
- await p.keyboard.press('Escape');await p.getByText('Modo de edição.').waitFor();return {start,wet,crossed,returned}
+ await leaveStudioOrPublished(p);return {start,wet,crossed,returned}
 }
 try{
- let p=await page(release?'dist/studio.html':'dist/test-studio.html');await p.getByText(/Plano de 64/).waitFor()
+ let p=await page(release?'dist/studio.html':'dist/test-workspace.html');await p.waitForSelector('#ws:not([inert])');await studioPane(p,'world')
  await p.selectOption('#lab-world-size','256');await p.getByText('Ambiente e iluminação',{exact:true}).click();await p.selectOption('#lab-env-mode','outdoor');await p.selectOption('#lab-env-weather','clear');await p.check('#lab-water-enabled')
  await p.fill('#lab-water-z','0');await p.press('#lab-water-z','Tab')
  await p.fill('#lab-water-x','64');await p.press('#lab-water-x','Tab');const far=await save(p);assert.equal(far.water.x,64)
@@ -39,8 +41,9 @@ try{
  await upload(p,authored);assert.deepEqual(await save(p),authored);await p.screenshot({path:resolve(out,'01-author.png')})
  await p.click('#lab-play');const played=await wade(p,'02-play-seam');assert.deepEqual(await save(p),authored)
  const[d]=await Promise.all([p.waitForEvent('download'),p.click('#lab-publish')]);const html=resolve(out,'sector-water-world.html');await d.saveAs(html);await p.close()
- p=await page(html);const exported=await wade(p,'03-export-seam');assert.deepEqual(await save(p),authored)
+ p=await page(html);const embedded=await publishedSnapshot(p,authored);const exported=await wade(p,'03-export-seam');await publishedSnapshot(p,authored,embedded)
  assert.equal(await p.locator('#lab-canvas').evaluate(c=>typeof c.__studioEnvironmentTest),release?'undefined':'function')
+ await p.close();p=await page(release?'dist/studio.html':'dist/test-workspace.html');await p.waitForSelector('#ws:not([inert])');await studioPane(p,'world');await upload(p,authored);assert.deepEqual(await save(p),authored)
  const legacy={...authored,worldSize:undefined};await upload(p,legacy);assert.equal((await save(p)).worldSize,undefined);assert.deepEqual((await save(p)).water,authored.water)
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])
  await writeFile(resolve(out,'proof.json'),JSON.stringify({authored,far,played,exported,release,errors,network},null,2));console.log('Native Studio 256m basin author/play/real seam/return/export/legacy PASS',played,exported)

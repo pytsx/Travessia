@@ -72,3 +72,49 @@ test('invalid local buffers/slices cannot allocate runtime graph',()=>{
   assert.throws(()=>createStudioAudioScene(output,r,{buffers}),/asset slice/)
   assert.equal(nodes.length,base)
 })
+
+import {operationPresentation} from '../studio/operation-presentation.js'
+test('existing cue mixer accepts only actual projected operation receipts, spatial point not authored preview, dedup and legacy contact/push',()=>{
+  const {ctx,output}=graph()
+  const mixed={...structuredClone(recipe),emitters:[...structuredClone(recipe.emitters),
+    {id:'switch',cue:'notice',trigger:'operation',target:'target-1',position:{x:99,y:0,z:99}},
+    {id:'switch-world',cue:'knock',trigger:'operation',target:'target-1',position:{x:77,y:0,z:77}}]}
+  const canonical=validateStudioAudio(mixed)
+  assert.deepEqual(validateStudioAudio(JSON.parse(JSON.stringify(canonical))),canonical)
+  for(const target of ['1','bad_target','http://sound',undefined]){
+    const invalid=structuredClone(mixed);invalid.emitters[3].target=target
+    assert.throws(()=>validateStudioAudio(invalid),/Studio audio/)
+  }
+  const loopBound=structuredClone(mixed);loopBound.emitters[3].cue='wind'
+  assert.throws(()=>validateStudioAudio(loopBound),/Studio audio/)
+  const a=createStudioAudioScene(output,canonical,{limit:8})
+  const p=operationPresentation({targets:[{id:'target-1',actionId:'checkpoint-switch'}]})
+  const accepted={phase:'committed',sourceId:'player',targetId:'target-1',actionId:'checkpoint-switch',token:1,tick:4,position:{x:8,y:0,z:3}}
+  a.update(listener({x:100,y:0,z:100}),0)
+  assert.equal(a.stats().emitted,0)
+  assert.equal(p.accept({...accepted,phase:'started'}),null)
+  assert.equal(p.accept({...accepted,phase:'cancelled'}),null)
+  const projected=p.accept(accepted)
+  assert.ok(projected)
+  const {trigger,target,position}=projected
+  // Host supplies actual world clock + native simulation serial. No effect
+  // is emitted by the projector itself; this uses the existing audio runtime.
+  const fact={id:'studio:1',trigger,target,position,at:4/60}
+  const result=a.accepted(fact)
+  assert.deepEqual(result.map(r=>r.status),['played','played'])
+  assert.equal(result[0].event.position,null) // authored listener anchor
+  assert.deepEqual(result[1].event.position,accepted.position)
+  assert.equal(a.stats().emitted,2)
+  assert.equal(p.accept(accepted),null)
+  assert.deepEqual(a.accepted(fact).map(r=>r.status),['duplicate','duplicate'])
+  assert.equal(a.preview('switch',9).status,'played') // isolated explicit audition
+  assert.equal(a.stats().emitted,3)
+  assert.deepEqual(a.accepted({id:'studio:2',trigger:'push',target:'target-1',position,at:.2}),[])
+  assert.equal(a.accepted({id:'studio:3',trigger:'push',target:'box-1',position,at:.3})[0].status,'played')
+  a.mute(true)
+  const muted={...fact,id:'studio:4',at:.4}
+  assert.deepEqual(a.accepted(muted).map(r=>r.status),['muted','muted'])
+  a.mute(false)
+  assert.deepEqual(a.accepted(muted).map(r=>r.status),['duplicate','duplicate'])
+  a.dispose();assert.equal(a.stats().active,0)
+})

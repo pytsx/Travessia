@@ -1,3 +1,4 @@
+import {openStudioWorkspace,studioDrawer,studioPane,studioControl,studioChoose,studioCommand,studioTerrainClick,studioInsert,studioGameDocument,studioSceneDocument} from './studio-workspace-test.mjs'
 import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
@@ -20,12 +21,19 @@ try {
   page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push(r.url())})
   const canvas = page.locator('#lab-canvas')
   const report = {browser:browser.version()}
+  let expectedBacking
   const capture = async id => {
     const shot = await canvas.evaluate(c=>c.__atmosphereProof.capture())
     assert.equal(shot.glError,0)
     const png = Buffer.from(shot.png.split(',')[1],'base64')
-    assert.equal(png.readUInt32BE(16),1280)
-    assert.equal(png.readUInt32BE(20),737)
+    const backing=await canvas.evaluate(c=>({width:c.width,height:c.height,cssWidth:c.clientWidth,cssHeight:c.clientHeight,dpr:devicePixelRatio}))
+    assert.ok(backing.cssWidth>0&&backing.cssHeight>0)
+    assert.equal(backing.width,Math.round(backing.cssWidth*backing.dpr))
+    assert.equal(backing.height,Math.round(backing.cssHeight*backing.dpr))
+    expectedBacking??=backing
+    assert.deepEqual(backing,expectedBacking,'unchanged actual workspace framebuffer')
+    assert.equal(png.readUInt32BE(16),backing.width)
+    assert.equal(png.readUInt32BE(20),backing.height)
     await writeFile(out+id+'.png',png)
     report[id] = await canvas.evaluate(c=>c.__vfxTest())
     console.log(id,JSON.stringify(report[id]))
@@ -48,7 +56,7 @@ try {
     },n)
     await page.waitForFunction(count=>document.querySelector('#lab-canvas').__vfxTest().time >= count/60-1e-8,n)
   }
-  await page.goto(pathToFileURL('dist/test-studio.html').href+'?vfxProof',{waitUntil:'domcontentloaded'})
+  await openStudioWorkspace(page,'?vfxProof')
   await page.getByText(/Plano de 64/).waitFor()
   const world = {...blank(),seed:31415,entities:[
     {id:1,kind:'actor',model:'man',x:-1.35,y:0,z:0,yaw:42,action:'idle',solid:true,scale:1},
@@ -57,9 +65,11 @@ try {
   await upload('#lab-file',world)
   await page.getByText('Mundo carregado.',{exact:true}).waitFor()
   const initial = await download('#lab-save')
-  await page.mouse.move(640,410)
+  const bounds=await canvas.boundingBox();assert.ok(bounds&&bounds.width>0&&bounds.height>0)
+  await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2)
   await page.mouse.wheel(0,-2850)
-  await page.click('#fx-panel summary')
+  await studioPane(page,'inspector')
+  await (await studioControl(page,'#fx-recipe','inspector')).waitFor()
   const base = await capture('base')
   await sample(63)
   const orb = await capture('energy')
@@ -97,24 +107,24 @@ try {
   assert.equal(report.restored.calls,report.base.calls)
   assert.equal(report.restored.geometries,report.base.geometries)
   assert.deepEqual(await download('#lab-save'),initial)
-  await page.selectOption('#lab-selection','1')
+  await studioChoose(page,'1')
   await page.selectOption('#fx-recipe','energy')
   await page.selectOption('#fx-anchor','hand_r')
   await sample(24)
   await capture('hand')
   assert.equal(report.hand.stats.spheres,1)
   await page.click('#fx-stop')
-  await page.selectOption('#lab-selection','')
+  await studioChoose(page,'')
   await page.selectOption('#fx-recipe','dust')
   await page.selectOption('#fx-anchor','impact')
   await page.click('#fx-play')
-  await page.click('#lab-fire')
+  await (await studioControl(page,'#lab-fire','world')).click()
   await page.waitForFunction(()=>document.querySelector('#lab-canvas').__vfxTest().contacts===1)
-  await page.click('#lab-run')
+  await (await studioControl(page,'#lab-run','world')).click()
   await capture('impact')
   assert.equal(report.impact.contacts,1)
   assert.match(await page.locator('#lab-metrics').textContent(), /1\/1/)
-  await page.click('#lab-reset')
+  await (await studioControl(page,'#lab-reset','world')).click()
   assert.equal(await canvas.evaluate(c=>c.__vfxTest().stats),null)
   assert.deepEqual(errors,[])
   await writeFile(out+'report.json',JSON.stringify(report,null,2))

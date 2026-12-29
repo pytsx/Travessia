@@ -4,6 +4,7 @@ import {outliner,library} from './content.js'
 import {layout} from './layout.js'
 import {icon} from './icons.js'
 import {mountEditorTabs} from './editor-tabs.js'
+import {mountBehaviorTrace} from './behavior-trace.js'
 
 const {snapSteps,empty}=__CATALOG__
 const examples=JSON.parse($('ws-examples').textContent)
@@ -27,6 +28,22 @@ function mount(port,routes){
   document.body.classList.remove('ws-boot')
   document.body.classList.add('ws-ready')
   const ui=layout(root);mountEditorTabs(root,api,routes,ui)
+  // A diagnostic transport control, not a playable action. Pause is explicit
+  // through the existing authority; opening the drawer never changes time.
+  const behaviorButton=document.createElement('button')
+  behaviorButton.id='ws-behavior-trace';behaviorButton.type='button';behaviorButton.textContent='NPC · Inspecionar'
+  behaviorButton.hidden=true;behaviorButton.setAttribute('aria-expanded','false')
+  $('ws-transport').append(behaviorButton)
+  let behaviorInspect=false
+  const behaviorTrace=mountBehaviorTrace($('ws-console-page'),()=>({
+    actorIds:()=>api.state.behaviorIds??[],inspect:id=>api.command('inspectBehavior',id)
+  }))
+  behaviorButton.onclick=()=>{
+    if(!api.playing||api.running||!api.state.behaviorIds?.length)return
+    behaviorInspect=!behaviorInspect
+    ui.inspect(behaviorInspect);$('ws-drawer').inert=!behaviorInspect
+    behaviorButton.setAttribute('aria-expanded',String(behaviorInspect))
+  }
   const modal=$('ws-modal'),body=$('ws-modal-body')
   let wasPlaying=false,wasPosing=false,loading=false,previousId='',lastField,returnFocus
   const syncList=outliner(api,()=>ui.select('inspector',false))
@@ -164,6 +181,14 @@ function mount(port,routes){
     lab('publish').disabled=api.state.voxelAuthoringOnly===true
     for(const id of ['ws-left','ws-right','ws-files','ws-history','ws-bar','ws-tabs','ws-drawer','ws-file'])
       $(id).inert=playing||posing
+    const inspectAvailable=playing&&!running&&!posing&&api.state.behaviorIds?.length>0
+    behaviorButton.hidden=!playing||!api.state.behaviorIds?.length
+    behaviorButton.disabled=!inspectAvailable
+    behaviorButton.title=inspectAvailable?'Inspecionar o NPC no passo pausado':'Pause o jogo para inspecionar o NPC'
+    if(!inspectAvailable&&behaviorInspect){behaviorInspect=false;ui.inspect(false)}
+    behaviorButton.setAttribute('aria-expanded',String(behaviorInspect))
+    if(behaviorInspect)$('ws-drawer').inert=false
+    behaviorTrace.sync()
     if(playing)$('ws-hints').textContent=api.state.voxelWorld?'WASD mover · Espaço pular · primeira pessoa · Esc sair':'WASD mover · E interagir · V câmera · Esc sair'
     else $('ws-hints').textContent='Arraste para orbitar · Botão direito desloca · Roda aproxima'
     if(!playing&&!posing)tools()
@@ -183,7 +208,7 @@ function mount(port,routes){
       next.transform.mode!==previous.transform.mode||next.transform.snap!==previous.transform.snap)
       refresh()
     if(next.playing!==previous.playing||next.running!==previous.running||
-      next.posing!==previous.posing||(next.elapsed===0)!==(previous.elapsed===0)||next.active!==previous.active||next.voxelAuthoringOnly!==previous.voxelAuthoringOnly)
+      next.posing!==previous.posing||(next.behaviorIds??[]).join(',')!==(previous.behaviorIds??[]).join(',')||(next.elapsed===0)!==(previous.elapsed===0)||next.active!==previous.active||next.voxelAuthoringOnly!==previous.voxelAuthoringOnly)
       transport()
     $('ws-fps').textContent=next.fps+' FPS'
     if(next.message.sequence!==previous.message.sequence)showError(next)

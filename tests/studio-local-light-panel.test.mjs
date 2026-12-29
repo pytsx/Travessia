@@ -1,0 +1,19 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {history} from '../studio/history.js'
+import {validateStudioLocalLights} from '../studio/local-light-authoring.js'
+import {createLocalLightAuthor,mountLocalLightPanel} from '../studio/local-light-panel.js'
+function setup(){let calls=0,editable=true;const h=history({entities:[{id:7,kind:'glb'},{id:8,kind:'block',dynamic:true}]},{load:v=>structuredClone(v),validate:doc=>validateStudioLocalLights(doc,32)});const ports={document:()=>h.document,extent:()=>32,edit:fn=>{calls++;h.edit(fn)},canEdit:()=>editable};return {h,ports,author:createLocalLightAuthor(ports),editMode:v=>editable=v,get calls(){return calls}}}
+test('local light author uses atomic existing history, stable identity and no legacy default materialization',()=>{
+ const s=setup();assert.deepEqual(s.author.read().lights,[]);assert.equal(s.calls,0);const id=s.author.add('point');assert.equal(id,'light-1');assert.equal(s.author.set(id,'intensity',8),false);assert.equal(s.author.set(id,'anchor','7'),true);assert.equal(s.author.set(id,'position.y',.6),true);assert.deepEqual(s.author.anchors(),[{id:'7',label:'glb #7'}]);s.h.undo();assert.equal(s.author.read().lights[0].position.y,1.5);assert.equal(s.h.canRedo,true)
+ for(const [k,v] of [['mass',2],['intensity',51],['position.x',Infinity],['anchor','8'],['spot.yaw',0]])assert.throws(()=>s.author.set(id,k,v));assert.equal(s.h.canRedo,true);assert.equal(s.calls,3);s.h.redo();assert.equal(s.author.read().lights[0].position.y,.6)
+ assert.equal(s.author.remove(id),true);assert.equal(s.h.document.localLights,undefined);assert.equal(s.author.remove(id),false);s.h.undo();assert.equal(s.author.read().lights[0].anchor,'7');s.editMode(false);assert.throws(()=>s.author.add('spot'));assert.throws(()=>s.author.remove(id))
+})
+test('budget caps and independent spot fields before history; remove retains unrelated authoring',()=>{
+ const s=setup(),id=s.author.add('spot');assert.equal(s.author.set(id,'spot.pitch',-90),true);assert.equal(s.author.set(id,'spot.penumbra',.6),true);for(let i=0;i<3;i++)s.author.add('point');const before=structuredClone(s.h.document);assert.throws(()=>s.author.add('spot'));assert.deepEqual(s.h.document,before);s.author.remove('light-2');assert.equal(s.author.read().lights.length,3);assert.equal(s.author.read().lights[0].spot.pitch,-90)
+})
+class Element{constructor(tag,ownerDocument){this.tagName=tag;this.ownerDocument=ownerDocument;this.children=[];this.value=''}append(...items){for(const el of items){el.parent=this;this.children.push(el)}}replaceChildren(...items){this.children=[];this.append(...items)}setAttribute(){}remove(){this.parent.children=this.parent.children.filter(el=>el!==this)}get valueAsNumber(){return this.value===''?NaN:Number(this.value)}}
+test('modular panel follows existing selection and undo; static anchors only, invalid values restore UI',()=>{
+ const s=setup(),dom={createElement:tag=>new Element(tag,dom)},container=dom.createElement('div'),panel=mountLocalLightPanel(container,s.ports)
+ const find=(id,node=container)=>node.id===id?node:node.children.map(el=>find(id,el)).find(Boolean),btn=id=>find('lab-light-'+id),intensity=btn('intensity'),anchor=btn('anchor');assert.equal(s.calls,0);btn('add-point').onclick();assert.equal(intensity.value,'8');assert.equal(anchor.children.length,2);anchor.value='7';anchor.onchange();assert.equal(btn('position-y').min,'-12');intensity.value='999';intensity.onchange();assert.equal(intensity.value,'8');assert.match(btn('error').value,/local light/i);assert.equal(s.calls,2);s.h.undo();panel.sync();assert.equal(anchor.value,'');btn('add-spot').onclick();assert.equal(btn('spot-pitch').value,'-45');s.editMode(false);panel.sync();assert.equal(btn('add-point').disabled,true);panel.dispose();assert.equal(container.children.length,0)
+})

@@ -135,8 +135,20 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   const sourceClimate=g.climate,arrivalClimate=next.climate
   let bridgeStart=0,bridgeElapsed=0,climateBlend=0
   const blendedState={...sourceClimate.state}
-  const bridgeClimate={state:blendedState,update(t){
-    const a=sourceClimate.update(t),b=arrivalClimate.update(Math.max(0,t-bridgeStart));bridgeElapsed=Math.max(0,t-bridgeStart)
+  const bridgeClimate={state:blendedState,checkpoint:()=>sourceClimate.checkpoint?.(),
+    fieldFor(chapter){return chapter===link.from?sourceClimate.field:chapter===link.to?arrivalClimate.field:null},
+    update(t,x=g.p.x,z=g.p.z,worldTime=g.weatherEpoch+g.time){
+    const absoluteZ=z+origin
+    // The overlapping lattices describe the same global weather. Resolve
+    // one spatial sample at the real point on the bridge, never a blend of
+    // two clamped edge cells. Only the existing authored clocks are blended.
+    const sourceField=sourceClimate.field,arrivalField=arrivalClimate.field
+    sourceField?.update(worldTime);arrivalField?.update(worldTime)
+    const nearSource=absoluteZ>=shift*.5
+    const sampleField=nearSource?sourceField:arrivalField
+    const a=sourceClimate.update(t,x,absoluteZ,worldTime,sampleField,nearSource?0:-shift),
+      b=arrivalClimate.update(Math.max(0,t-bridgeStart),x,absoluteZ-shift,worldTime,sampleField,nearSource?shift:0)
+    bridgeElapsed=Math.max(0,t-bridgeStart)
     for(const [key,value] of Object.entries(a))blendedState[key]=typeof value==='number'&&Number.isFinite(b[key])?T.MathUtils.lerp(value,b[key],climateBlend):value
     return blendedState
   },set(mode){sourceClimate.set(mode);arrivalClimate.set(mode)},next(){const mode=sourceClimate.next();arrivalClimate.set(mode);return mode},advance(){sourceClimate.advance();return arrivalClimate.advance()}}
@@ -219,13 +231,13 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   // Magic world light is exposed below by the existing effects port.
   let sourceAnimation=original.animate
   const fogAt=s=>ease((s+18)/30)*ease((route.length+42-s)/42)
-  function animate(t,dt,camera){
+  function animate(t,dt,camera,motion=true){
     const fog=fogAt(progress)
     const region=origin?targetAnimate:sourceAnimation
     region.connectionFog=fog
     animate.atmosphereOrigin=atmosphereBase+origin
     region.atmosphereOrigin=animate.atmosphereOrigin
-    region(t,dt,camera)
+    region(t,dt,camera,motion)
     const fires=[]
     for(const value of allBridge)if(value.root.parent){value.flicker(t);fires.push(...value.fires)}
     fires.sort((a,b)=>Math.hypot(a.x-camera.position.x,a.z-origin-camera.position.z)-Math.hypot(b.x-camera.position.x,b.z-origin-camera.position.z))
@@ -254,6 +266,9 @@ export function* attachCampaignLinkSteps(view,g,prepared){
       for(let i=0;i<32&&stack.length;i++){
         const obj=stack.pop();stack.push(...obj.children)
         const geometry=obj.geometry
+        // Keep the tiny smoke owner intact across a reversible rebase; its
+        // own pool disposes on actual retirement, not transient terrain eviction.
+        if(obj.parent===sourceAnimation?.torchSmoke?.root)continue
         if(geometry&&!shared.has(geometry)&&!evicted.has(geometry)){geometry.dispose();evicted.add(geometry);sourceEvicted++}
       }
       yield
@@ -350,7 +365,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     return session.commit(()=>{
     lifecycle.cancel('evict-source');returnable=false
     stage('adotar capítulo',()=>adoptCampaignLink(g,next,link))
-    g.climate={...arrivalClimate,update:t=>arrivalClimate.update(t+bridgeElapsed)}
+    g.climate={...arrivalClimate,update:(t,x,z,worldTime,sampleField,zOffset)=>arrivalClimate.update(t+bridgeElapsed,x,z,worldTime,sampleField,zOffset)}
     stage('liberar física ponte',()=>{stream.dispose();bridgeRoot.removeFromParent();world.dispose();world=null})
     if(g.p.swordAction){g.cancelStrike();g.p.swing=0}
     g.field=layout.destination;g.obstacles=next.obstacles;indexObstacles(g.obstacles)
@@ -365,8 +380,8 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     // A subsequent bridge may use this retained destination animation as
     // its source. Combine its outgoing mist with our short incoming fade,
     // rather than silently discarding the next bridge's veil.
-    const arrivalAnimate=(t,dt,camera)=>{targetAnimate.atmosphereOrigin=arrivalAnimate.atmosphereOrigin;targetAnimate.connectionFog=Math.max(arrivalAnimate.connectionFog||0,arrivalFog*(1-ease((t-arrivedAt)/5)));targetAnimate(t,dt,camera);proxyChunk.flicker(t)}
-    arrivalAnimate.daylight=targetAnimate.daylight;arrivalAnimate.atmosphereOrigin=atmosphereBase+shift;view.animateLevel=arrivalAnimate
+    const arrivalAnimate=(t,dt,camera,motion=true)=>{targetAnimate.atmosphereOrigin=arrivalAnimate.atmosphereOrigin;targetAnimate.connectionFog=Math.max(arrivalAnimate.connectionFog||0,arrivalFog*(1-ease((t-arrivedAt)/5)));targetAnimate(t,dt,camera,motion);proxyChunk.flicker(t)}
+    arrivalAnimate.torchSmoke=targetAnimate.torchSmoke;arrivalAnimate.daylight=targetAnimate.daylight;arrivalAnimate.atmosphereOrigin=atmosphereBase+shift;view.animateLevel=arrivalAnimate
     view.builtField=g.field;view.art=targetArt;view.cast.friends=g.friends.map(a=>view.cast.pool.get(a))
     g.connection=null;g.connectionMouth=campaignLinkFor(g.i)?-1:1;delete g.data.connection;stage('checkpoint chegada',()=>g.save())
     // Release source-only actor rigs and their empty instance batches;
@@ -383,6 +398,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     // Detach old guides/residents before computing the retained resources;
     // otherwise their own meshes falsely keep themselves alive forever.
     for(const slot of dropped)slot.group.removeFromParent()
+    sourceAnimation?.torchSmoke?.dispose()
     const retiredScene=original.scene,retiredChunks=[...values].filter(([,v])=>v!==proxyChunk)
     original.scene=null;original.animate=null;original.art=null;sourceAnimation=null;fixedSourceChildren.clear()
     for(const [id] of retiredChunks)values.delete(id);allBridge=[proxyChunk]
@@ -410,7 +426,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
       // Active traversal may have rebased to a different scene. Only an
       // ordinary pre-entry retry can reuse the original render world.
       if(session.active)view.builtField=null;
-      entrance.removeFromParent();bridgeRoot.removeFromParent();const retained=sharedResources(view.scene,view.cast);dispose(entrance,retained);for(const v of values.values())dispose(v.root,retained);values.clear();if(!session.committed&&targetScene!==view.scene){dispose(targetScene,retained);targetScene.clear()}if(!session.committed&&original.scene&&original.scene!==view.scene){dispose(original.scene,retained);original.scene.clear()}session.dispose()}
+      entrance.removeFromParent();bridgeRoot.removeFromParent();const retained=sharedResources(view.scene,view.cast);dispose(entrance,retained);for(const v of values.values())dispose(v.root,retained);values.clear();if(!session.committed&&targetScene!==view.scene){targetAnimate.torchSmoke?.dispose();dispose(targetScene,retained);targetScene.clear()}if(!session.committed&&original.scene&&original.scene!==view.scene){sourceAnimation?.torchSmoke?.dispose();dispose(original.scene,retained);original.scene.clear()}session.dispose()}
   }
   session.prepare(()=>{
     if(!world||values.size!==chunks.length||!targetScene.children.length)throw Error('Incomplete staged bridge')

@@ -5,6 +5,7 @@ import {
 import { vfxGeometry, strands } from './vfx-geometry.js'
 import { streakBatch } from './streaks.js'
 import { vfxHalos } from './vfx-halos.js'
+import {billowBatch} from './vfx-billow.js'
 
 // A real depth-tested shell with per-instance RGBA. Ordinary Three materials
 // keep fog, output transfer and the host's post-processing path intact.
@@ -50,6 +51,11 @@ export function vfxBatches(scene, segments, spheres, stats, instances, height, c
     mesh.renderOrder = i + 1
     scene.add(mesh)
   }
+  let billow=null
+  function organicSmoke(){
+    if(!billow){billow=billowBatch(segments);billow.mesh.visible=false;billow.mesh.renderOrder=2;scene.add(billow.mesh)}
+    return billow
+  }
   function reserve(n) {
     if (stats.segments + n > segments) {
       stats.droppedSegments += n
@@ -58,7 +64,7 @@ export function vfxBatches(scene, segments, spheres, stats, instances, height, c
     stats.segments += n
     return true
   }
-  function submit(c, p, size, opacity, lod, tail, layer, time, velocity) {
+  function submit(c, p, size, opacity, lod, tail, layer, time, velocity, particleSeed) {
     if (size < 0 || (size === 0&&!c.allowZeroRadius) || opacity <= 0) return
     opacity = Math.min(1, opacity)
     // Bounded proxy for screen coverage in squared angular radii, not
@@ -75,7 +81,8 @@ export function vfxBatches(scene, segments, spheres, stats, instances, height, c
       stats.coverage=next
     }
     const batch = batches[c.blend]
-    if(c.op==='textureHalo')halos.push(c,p,size,opacity)
+    if(c.op==='billow'){if(reserve(1))organicSmoke().point(p,size,c.color,opacity,particleSeed,time)}
+    else if(c.op==='textureHalo')halos.push(c,p,size,opacity)
     else if (c.op === 'flow' || c.op === 'filament') path(layer,time,size,opacity,batch,reserve)
     else if (c.op === 'shard' || c.op === 'fragments' || c.op === 'decal' || c.op === 'sprite')
       geometry.push(c,p,size,opacity,velocity)
@@ -121,10 +128,11 @@ export function vfxBatches(scene, segments, spheres, stats, instances, height, c
   }
   return {
     submit,
-    prepare(components){return Object.freeze({geometryBatches:geometry.prepare(components),haloSlots:halos.prepare(components)})},
+    prepare(components){if(components.some(c=>c.op==='billow'))organicSmoke();return Object.freeze({geometryBatches:geometry.prepare(components),haloSlots:halos.prepare(components)})},
     begin() {
       geometry.begin()
       halos.begin()
+      billow?.begin()
       stats.coverage = 0
       stats.drawCalls = stats.segments = stats.spheres = 0
       for (const mode of modes) {
@@ -135,6 +143,7 @@ export function vfxBatches(scene, segments, spheres, stats, instances, height, c
     end() {
       geometry.end()
       halos.end()
+      if(billow){billow.end();billow.mesh.visible=billow.stats.count>0;if(billow.mesh.visible){stats.drawCalls++;stats.uploadRanges++}}
       for (const mode of modes) {
         const batch = batches[mode], solid = solids[mode]
         batch.end()
@@ -148,6 +157,7 @@ export function vfxBatches(scene, segments, spheres, stats, instances, height, c
     dispose() {
       geometry.dispose()
       halos.dispose()
+      billow?.dispose()
       for (const mesh of all) {
         mesh.removeFromParent()
         mesh.geometry.dispose()

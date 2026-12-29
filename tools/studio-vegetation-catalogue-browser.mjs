@@ -1,3 +1,4 @@
+import {openStudioWorkspace,studioDrawer,studioPane,studioControl,studioChoose,studioCommand,studioTerrainClick,studioInsert,studioGameDocument,studioSceneDocument} from './studio-workspace-test.mjs'
 // Real authoring, offline save/reopen/export and playable scene; no simulated
 // UI or unrelated game imports. Native shader compilation must remain clean.
 import {chromium} from 'playwright-core'
@@ -10,19 +11,17 @@ try{
  const context=await browser.newContext({offline:true,viewport:{width:1280,height:800},acceptDownloads:true})
  const errors=[],watch=page=>{page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});return page}
  const page=watch(await context.newPage());page.setDefaultTimeout(90000)
- await page.goto(pathToFileURL('dist/test-studio.html').href,{waitUntil:'domcontentloaded'})
+ await openStudioWorkspace(page)
  await page.locator('#lab-status').getByText(/Plano de 64/).waitFor()
  const snapshot=()=>page.evaluate(()=>__studioVegetationTest.snapshot())
  const species=['tree_small_02','shrub_02','grass_bermuda_01','rock_07']
  for(const [i,id] of species.entries()){
-   await page.selectOption('#lab-vegetation-species',id)
-   await page.click('#lab-add-vegetation')
-   await page.locator('#lab-status').getByText(/Clique no terreno para inserir/).waitFor()
-   await page.locator('#lab-canvas').click({position:{x:550+65*i,y:400}})
+   await studioInsert(page,id,(550+65*i)/1280,.54)
    await page.waitForFunction(n=>__studioVegetationTest.snapshot().objects.length===n,i+1)
    assert.equal(await page.locator('#lab-solid').isDisabled(),true)
  }
- await page.locator('summary').filter({hasText:'Ambiente e iluminação'}).click()
+ await studioPane(page,'world')
+ await (await studioControl(page,'#lab-env-mode','world')).waitFor()
  await page.selectOption('#lab-env-mode','outdoor')
  await page.selectOption('#lab-env-weather','clear')
  await page.selectOption('#lab-env-surface','forest')
@@ -50,9 +49,9 @@ try{
  await page.setInputFiles('#lab-file',{name:'catalogue-world.json',mimeType:'application/json',buffer:Buffer.from(saved)})
  await page.locator('#lab-status').getByText('Mundo carregado.').waitFor()
  assert.deepEqual((await snapshot()).objects.map(v=>v.weighted),[2,1,1,0])
- await page.click('#lab-run')
+ await (await studioControl(page,'#lab-run','world')).click()
  await page.waitForFunction(t=>__studioVegetationTest.snapshot().time>t+.6,planted.time)
- await page.click('#lab-run')
+ await (await studioControl(page,'#lab-run','world')).click()
  const after=await snapshot()
  assert.equal(after.gl,0)
  assert.ok(after.time>planted.time)

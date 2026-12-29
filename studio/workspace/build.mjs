@@ -6,7 +6,7 @@ import {validate} from '../world.js'
 import {workspaceHtml} from './bundle.mjs'
 const test=process.argv.includes('--test')
 const prefix='dist/'+(test?'test-':'')
-const host=readFileSync(prefix+'studio.html','utf8')
+const host=readFileSync(test?'dist/test-workspace.html':'dist/studio.html','utf8')
 const files=process.argv.slice(2).filter(s=>s!=='--test')
 const examples=files.map(file=>{
   const bytes=readFileSync(file)

@@ -1,3 +1,5 @@
+import {publishedSnapshot,leaveStudioOrPublished} from './studio-published-test.mjs'
+import {studioPane,studioControl,studioDrawer,studioChoose} from './studio-workspace-test.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
@@ -6,7 +8,7 @@ import { resolve } from 'node:path'
 import { blank } from '../studio/world.js'
 const out=resolve(process.env.STUDIO_ENV_OUTPUT||'dist/studio-environment-proof')
 await mkdir(out,{recursive:true})
-const html=resolve(process.env.STUDIO_HTML||'dist/test-studio.html')
+const html=resolve(process.env.STUDIO_HTML||'dist/test-workspace.html')
 const source=process.env.STUDIO_ENV_WORLD?JSON.parse(await readFile(process.env.STUDIO_ENV_WORLD,'utf8')):{
   ...blank(),relief:'hills',seed:173,amplitude:2,
   entities:[{id:1,kind:'block',x:0,z:4,y:0,yaw:0,scale:1,solid:true,dynamic:true},{id:2,kind:'target',x:3,z:-7,y:0,yaw:0,scale:1,solid:true},{id:3,kind:'block',x:7,z:-18,y:0,yaw:10,scale:3,solid:true}]
@@ -44,7 +46,7 @@ async function capture(page,name){
 try{
   const page=await attach()
   await page.goto(pathToFileURL(html).href,{waitUntil:'domcontentloaded'})
-  await page.getByText(/Plano de 64/).waitFor()
+  await page.waitForSelector('#ws:not([inert])');await studioPane(page,'world')
   await upload(page,source)
   await page.locator('summary').filter({hasText:'Ambiente e iluminação'}).click()
   const baseline=await capture(page,'01-lab')
@@ -82,10 +84,10 @@ try{
   assert.ok(rain.fog.density>clear.fog.density)
   assert.equal(rain.environment.rain,true)
   assert.equal(rain.environment.hdr,true)
-  await page.click('#lab-step')
+  await studioControl(page,'#lab-step','world');await page.click('#lab-step')
   const advanced=await capture(page,'04b-climate-step')
   assert.ok(advanced.environment.time>rain.environment.time)
-  await page.click('#lab-reset')
+  await studioControl(page,'#lab-reset','world');await page.click('#lab-reset')
   const reset=await capture(page,'04c-climate-reset')
   assert.equal(reset.environment.time,rain.environment.time)
 
@@ -109,6 +111,7 @@ try{
   await play.goto(pathToFileURL(exportPath).href,{waitUntil:'domcontentloaded'})
   await play.getByText('Controle o jogador da Travessia dentro deste mundo.').waitFor()
   await play.waitForFunction(()=>document.querySelector('#lab-player-motion').dataset.tick!==undefined)
+  const embedded=await publishedSnapshot(play,reopened)
   const firstPerson=await capture(play,'05-export-play')
   assert.ok(firstPerson.fog.density>0)
   assert.equal(firstPerson.environment.hdr,true)
@@ -119,12 +122,13 @@ try{
   await play.keyboard.down('KeyD')
   try{await play.waitForFunction(x=>Number(document.querySelector('#lab-player-motion').dataset.x)>x+.35,startX)}
   finally{await play.keyboard.up('KeyD')}
-  await play.keyboard.press('Escape');await play.getByText('Modo de edição.').waitFor()
-  const saved=await save(play)
-  assert.deepEqual(comparable(saved),comparable(reopened))
-  await upload(play,source)
-  assert.equal(await play.inputValue('#lab-env-mode'),'lab')
-  const restored=await capture(play,'06-legacy-restored')
+  await leaveStudioOrPublished(play)
+  await publishedSnapshot(play,reopened,embedded);await play.close()
+  const authorAgain=await attach();await authorAgain.goto(pathToFileURL(html).href,{waitUntil:'domcontentloaded'});await authorAgain.waitForSelector('#ws:not([inert])');await studioPane(authorAgain,'world')
+  await upload(authorAgain,reopened);assert.deepEqual(comparable(await save(authorAgain)),comparable(reopened))
+  await upload(authorAgain,source)
+  assert.equal(await authorAgain.inputValue('#lab-env-mode'),'lab')
+  const restored=await capture(authorAgain,'06-legacy-restored')
   assert.equal(restored.fog.density,null)
   assert.deepEqual([restored.environment.outdoor,restored.environment.sky,restored.environment.material,restored.environment.rain,restored.environment.hdr],[false,false,'ShaderMaterial',false,false])
   assert.deepEqual(errors,[])

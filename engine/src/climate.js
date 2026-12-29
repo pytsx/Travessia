@@ -13,7 +13,7 @@ const mix = (a, b, k) => a + (b - a) * k
 
 // One clock per run. The game advances it on simulation ticks, never from
 // wall time or the extra cameras used for shadow and reflection passes.
-export function climate({ hour = 9, daySeconds = 360, seed = 0 } = {}) {
+export function climate({ hour = 9, daySeconds = 360, seed = 0, checkpoint } = {}) {
   if (!Number.isFinite(hour) || !Number.isFinite(daySeconds) || daySeconds <= 0)
     throw new RangeError('Invalid solar clock')
   const rng = random(seed)
@@ -74,11 +74,28 @@ export function climate({ hour = 9, daySeconds = 360, seed = 0 } = {}) {
     return (((hour + (24 * state.time) / daySeconds + to) % 24) + 24) % 24
   }
   update(0)
+  // An optional small checkpoint stores only clock state, not mutable grids.
+  // Invalid/older save records safely retain the normal initial weather.
+  const finiteTime=(v)=>Number.isFinite(v)&&v>=0&&v<=1e9
+  const saved=checkpoint
+  if(saved?.version===1&&finiteTime(saved.time)&&finiteTime(saved.windTravel)&&modes.includes(saved.mode)&&
+    (saved.transition===null||finiteTime(saved.transition)&&saved.transition<=saved.time)&&
+    (saved.skip===null||finiteTime(saved.skip)&&saved.skip<=saved.time)&&
+    [saved.from,saved.to].every(v=>Number.isFinite(v)&&Math.abs(v)<=1e9)&&
+    (saved.source===null||Array.isArray(saved.source)&&saved.source.length===3&&saved.source.every(v=>Number.isFinite(v)&&v>=0&&v<=1))){
+    transition=saved.transition??-Infinity;skip=saved.skip??-Infinity
+    source=saved.source??undefined;from=saved.from;to=saved.to
+    state.time=saved.time;state.mode=saved.mode;state.windTravel=saved.windTravel
+    update(saved.time)
+  }
   return {
     state,
     update,
     set,
     advance,
+    checkpoint:()=>({version:1,time:state.time,mode:state.mode,windTravel:state.windTravel,
+      transition:Number.isFinite(transition)?transition:null,source:source?.slice()??null,
+      skip:Number.isFinite(skip)?skip:null,from,to}),
     next: () => set(modes[(modes.indexOf(state.mode) + 1) % modes.length]),
   }
 }

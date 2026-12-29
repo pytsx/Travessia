@@ -14,8 +14,8 @@ try {
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',e=>{if(e.type()==='error')errors.push(e.text())})
   page.on('request',r=>{if(/^https?:/.test(r.url()))external.push(r.url())})
-  await page.goto(pathToFileURL('dist/test-studio.html').href,{waitUntil:'domcontentloaded'})
-  await page.getByText(/Plano de 64/).waitFor()
+  await page.goto(pathToFileURL('dist/test-workspace.html').href,{waitUntil:'domcontentloaded'})
+  await page.waitForSelector('#ws:not([inert])')
   const entity=(id,extra={})=>({id,kind:'block',x:0,z:5.4,y:0,scale:1,yaw:0,
     solid:true,dynamic:true,...extra})
   const doc=entities=>({version:1,world:'travessia-studio',relief:'flat',seed:42,amplitude:3,entities})
@@ -35,7 +35,7 @@ try {
   }
   const leave=async()=>{
     await page.keyboard.press('Escape')
-    await page.getByText('Modo de edição.').waitFor()
+    await page.waitForSelector('#ws:not([data-play])');await page.locator('#ws-mode span').getByText('Edição',{exact:true}).waitFor()
     assert.equal(await page.locator('#lab-player-interaction').isVisible(),false)
   }
   const hint=()=>page.locator('#lab-player-interaction').evaluate(o=>({...o.dataset}))

@@ -14,6 +14,7 @@ import {
 import { braziers, skyline } from './luminares.js'
 import {selvaTorchMaterial} from './torch-material.js'
 import {createCrateFire} from './crate-fire.js'
+import {torchSmokePresenter,torchSmokeRequested} from './torch-smoke.js'
 import { skyDome } from './ceu.js'
 import { flora } from './flora.js'
 import { landscapeSteps,continuationFor } from './paisagem.js'
@@ -39,7 +40,8 @@ export function mountAuthoredTorch({scene,a,p,o,dark,torchBrass,flame,fires,mesh
     beam(p, [x * 0.3, 1.57, z * 0.3], [x * 0.54, 2.17, z * 0.54], 0.048, torchBrass, 'spike')
   }
   const halo = a.glow(scene, flame, x, y + 2.34, z, 4.2, 0.85)
-  fires.push({ x, y: y + 2.2, z, halo })
+  // The fuel grate is also the base of the existing instanced flame (2.2−.26).
+  fires.push({ x, y: y + 2.2, z, halo, combustionY: y + 1.94 })
 }
 export function makeLevel(scene, a, game, quality) {
   const jobs=makeLevelSteps(scene,a,game,quality);let result;do result=jobs.next();while(!result.done);return result.value
@@ -158,6 +160,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
   }
   yield
   const flicker = braziers(scene, fires, flame)
+  const smoke=torchSmokeRequested()?torchSmokePresenter(scene,fires,quality):null
   skyline(scene, game, fog, flame)
   const door = group(env, 0, ground(game.field, 0, exit.z), exit.z)
   if (i === 1 || i === 5 || i === 7) {
@@ -474,7 +477,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
   }
   mesh(crate, 'box', '#894c2d', 0, 0.44, 0, 0.9, 0.88, 0.9)
   for (const x of [-0.3, 0.3]) mesh(crate, 'box', '#38271f', x, 0.45, 0, 0.065, 0.93, 0.932)
-  const animate = (t, dt, camera) => {
+  const animate = (t, dt, camera, motion=true) => {
     marks(game.environment)
     const box = game.crate
     crate.visible = !!box?.strength
@@ -536,6 +539,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
       f.halo.material.opacity = 0.64 + 0.28 * f.intensity
     }
     const sorted = fires.sort((a, b) => a.dist - b.dist)
+    smoke?.update(dt,camera,climate.wind,motion&&!game.connection?.active&&mist<.01)
     lights.forEach((l, j) => {
       const f = sorted[j]
       l.position.set(f.x, f.y, f.z)
@@ -567,6 +571,7 @@ export function* makeLevelSteps(scene, a, game, quality) {
     }
   }
   animate.daylight = sunRig
+  if(smoke)animate.torchSmoke=smoke
   if(typeof __TEST__!=='undefined'&&__TEST__&&oldFire)animate.crateFireComparison={useLegacy(value){showOld=!!value},crate,boxFire,oldFire,organicFire}
   return animate
 }
