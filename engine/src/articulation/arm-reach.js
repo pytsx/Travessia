@@ -55,7 +55,8 @@ export function armReach(r,parts,basis,dt,g,surfaces,scale){
     const h=Math.max(.001,center.y-bottom)
     const {angular}=momentum(parts,center,velocity,g)
     const spin=angular.cross(up).divideScalar(mass*h)
-    const capture=V().copy(velocity).add(spin).multiplyScalar(Math.sqrt(h/g)).add(center).dot(right)
+    const sweep=vec(velocity).add(spin)
+    const capture=sweep.clone().multiplyScalar(Math.sqrt(h/g)).add(center).dot(right)
     let lo=Infinity,hi=-Infinity
     for(const p of feet){
       const x=vec(p.body.worldCom()).dot(right)
@@ -65,7 +66,11 @@ export function armReach(r,parts,basis,dt,g,surfaces,scale){
     const d=Math.max(lo-capture,capture-hi)
     if(d<=0)return 'native'
     const radius=Math.max(...feet.map(p=>p.pad.radius))*scale
-    return d<radius?'roll':'catch'
+    if(d<radius)return 'roll'
+    // Past the pad there is no roll left. Preserve the ordinary brace
+    // when the body is pitching faster than it is moving sideways.
+    const forward=V().crossVectors(right,up)
+    return Math.abs(sweep.dot(right))>Math.abs(sweep.dot(forward))?'catch':'native'
   }
   function prepare(frame,stage){
     if(stage!=='protect'){
