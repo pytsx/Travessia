@@ -2,25 +2,8 @@ import assert from 'node:assert/strict'
 import {createNativeInputWorker} from './native-input-worker.mjs'
 import {gameSpec} from '../game.js'
 
-const windowMs=250
-// The dedicated worker owns actual native CDP issuance. The original strict
-// host/DOM timing and gameplay oracle below remain unchanged.
-function assertNativeTiming(letter,events,sent,late){
-  const downs=events.filter(e=>e.type==='keydown'&&!e.repeat)
-  const issued=sent.filter(e=>e.type==='rawKeyDown'&&!e.repeat)
-  const hostElapsed=issued[1].issued-issued[0].issued,domElapsed=downs[1].time-downs[0].time
-  const handlerElapsed=downs[1].handler-downs[0].handler
-  const receipt={letter,late,hostElapsed,domElapsed,handlerElapsed,sent,events}
-  const matches=ms=>Number.isFinite(ms)&&ms>=0&&(late?ms>windowMs:ms<=windowMs)
-  assert.ok(matches(hostElapsed),'INFRA_INPUT_TIMING_HOST '+JSON.stringify(receipt))
-  assert.ok(matches(domElapsed),'INFRA_INPUT_TIMING_DOM '+JSON.stringify(receipt))
-  // Precision allowance for cross-clock sampling only, NOT for the exact
-  // gameplay window above. Each actual native key must retain issuance order.
-  assert.ok(events.every((e,i)=>i===0||e.time>=events[i-1].time),'INFRA_INPUT_TIMING_ORDER '+JSON.stringify(receipt))
-  const maxClockError=Math.max(...events.map((e,i)=>Math.abs((e.time-events[0].time)-(sent[i].issued-sent[0].issued))))
-  assert.ok(maxClockError<=20,'INFRA_INPUT_TIMING_CLOCK '+JSON.stringify({...receipt,maxClockError}))
-  return {hostElapsed,domElapsed,handlerElapsed,maxClockError}
-}
+import {runNativeDashCase,nativeDashWindowMs as windowMs} from './double-tap-oracle.mjs'
+import {setTimeout as sleep} from 'node:timers/promises'
 
 // Native CDP events stay trusted and exercise the real game listener. The
 // deliberately late physical pair proves the production rejection boundary;
@@ -60,8 +43,10 @@ export async function checkDoubleTapDash(page,inputOptions) {
     assert.ok(reserved.prevented.every(v=>!v),'browser-owned chords and old C must not be intercepted')
     // Late A first; subsequent W replaces the late pending direction. All
     // accepted pairs consume their pending gesture before returning to play.
+    const reports=[]
     const cases=[['A',[-1,0],true],['W',[0,-1]],['A',[-1,0]],['S',[0,1]],['D',[1,0]]]
     for(const [letter,direction,late=false] of cases){
+      reports.push(await runNativeDashCase({letter,direction,late,rearm:()=>sleep(300),report:r=>console.log(r.outcome==='accepted'?'Native double-tap dash:':r.outcome==='late-denied'?'Native late pair denied:':'Native late positive denied, reacquiring:',JSON.stringify(r)),pair:async()=>{
       await page.evaluate(({initial,letter})=>{
         const p=lab.game.p
         Object.assign(p,initial,{yaw:0,vx:0,vz:0,energy:100,dash:0,dashCD:0,dx:0,dz:0})
@@ -86,30 +71,10 @@ export async function checkDoubleTapDash(page,inputOptions) {
       }finally{
         await page.evaluate(()=>{window.__doubleTapProbe?.cleanup();delete window.__doubleTapProbe})
       }
-      const downs=events.filter(e=>e.type==='keydown'&&!e.repeat)
-      const repeats=events.filter(e=>e.repeat)
-      assert.equal(downs.length,2,JSON.stringify({letter,events}))
-      const ups=events.filter(e=>e.type==='keyup')
-      assert.equal(ups.length,2)
-      assert.ok(events.indexOf(downs[0])<events.indexOf(ups[0])&&events.indexOf(ups[0])<events.indexOf(downs[1])&&events.indexOf(downs[1])<events.indexOf(ups[1]))
-      assert.ok(events.every(e=>e.trusted))
-      assert.deepEqual(events.map(e=>[e.type,e.repeat]),sent.map(e=>[e.type==='keyUp'?'keyup':'keydown',e.repeat]))
-      const timing=assertNativeTiming(letter,events,sent,late)
-      assert.equal(downs[0].energy,100,'first press must not dash')
-      assert.ok(repeats.every(e=>e.energy===100),'held repeat must not dash')
-      if(letter==='W')assert.equal(repeats.length,1)
-      const hit=downs[1]
-      if(late){
-        assert.equal(hit.energy,100,JSON.stringify({letter,events}))
-        assert.ok(hit.cd<=0&&hit.dash<=0&&hit.dx===0&&hit.dz===0,'Late physical pair must not dash '+JSON.stringify({letter,events}))
-        console.log('Native late pair denied:',{letter,...timing,energy:hit.energy})
-      }else{
-        assert.equal(hit.energy,78,JSON.stringify({letter,events}))
-        assert.ok(hit.cd>0)
-        assert.ok(Math.abs(hit.dx-direction[0])<1e-9&&Math.abs(hit.dz-direction[1])<1e-9)
-        console.log('Native double-tap dash:',{letter,...timing,direction,energy:hit.energy})
-      }
+        return {events,sent}
+      }}))
     }
+    return reports
   }finally{
     try{await input.close()}finally{await page.evaluate(initial=>Object.assign(lab.game.p,initial),initial)}
   }

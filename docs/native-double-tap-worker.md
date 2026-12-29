@@ -34,8 +34,14 @@ WebSocket in this test launch. The worker verifies the exact already-owned
 page's target via CDP, reads the port from its own temporary Chromium profile,
 and connects only to `127.0.0.1`. Its monotonic timestamp is measured immediately
 before each actual `Input.dispatchKeyEvent` socket send. Acknowledgements are
-recorded when received. No synthetic movement event, retry, backdating,
-clock allowance increase, or fallback path is used. Failure to connect or
+recorded when received. No synthetic movement event, backdating, clock
+allowance increase, or fallback path is used. An intended positive pair
+physically outside 250 ms in both clocks, with the full valid event sequence
+and a correct gameplay denial, may be reacquired in the same direction
+after a real gap of at least 300 ms (maximum three total attempts). Every
+receipt is logged; every direction still requires a genuine timely acceptance.
+Clock disagreement, wrong gameplay, malformed/trust/order errors, and
+deliberately late failures fail immediately. Failure to connect or
 receive an acknowledgement fails the test. The worker's own socket/thread is
 terminated on every exit; the normal browser close owns the ephemeral profile
 and port. Revisit the pinned launch adapter when upgrading Playwright.
@@ -43,18 +49,30 @@ and port. Revisit the pinned launch adapter when upgrading Playwright.
 A separate CPU-only control with actual loopback socket writes demonstrated
 six main-loop blocked pairs outside 250 ms and six independent worker pairs
 inside it. This does not claim native game delivery on its own. The actual
-standalone proof runs the same original oracle twice, once normally and once
-blocking only the parent test loop on D, with the existing temporary HDR
+standalone proof runs the same strict gameplay oracle twice, once normally
+and once blocking only the parent test loop on every D attempt, with the existing temporary HDR
 preference off/on path preserved. An OS pause affecting the entire process
 or worker, transport loss, or missing/incorrect trusted renderer events can
 still fail; the original strict thresholds remain decisive. Windows CI is
 required before considering the harness reliable on that host.
 
 ```sh
-node --test tests/native-input-worker.test.mjs
+node --test tests/native-input-worker.test.mjs tests/double-tap-oracle.test.mjs
 node tools/build.mjs --test divina-comedia
 node games/divina-comedia/tests/native-input-worker-browser.mjs
 ```
 
 `CHROME_BIN` and `NATIVE_INPUT_HTML` can point to the same authorized Chromium
 and exact generated test HTML used by the other native fixture.
+
+Local native validation of the bounded-reacquisition oracle on the exact
+cumulative campaign product (sky and regional materials) passed both standalone
+journeys: all eight timely directional pairs accepted on their first physical
+attempt, both deliberate late pairs denied, held W remained non-dashing, and
+the parent D control blocked for 351.47 ms with genuine accepted native input.
+The original HUD/HDR restoration and no-JS/GL/network checks passed. No actual
+reacquisition was needed in this local run; the pure oracle unit tests cover
+the recorded 264.063 ms host/264 ms DOM late case, mandatory denial and bounded
+fresh reacquisition, invalid timing/trust/order, deliberate negative, stale
+gestures and exhaustion. This remains local evidence, not a Windows reliability
+guarantee.

@@ -1,5 +1,5 @@
 // Standalone causal proof. This uses the very same strict gameplay oracle
-// as the full journey, with a test-only parent event-loop block on one pair.
+// as the full journey, with a test-only parent event-loop block on every D acquisition attempt.
 // No production settings or CI timing thresholds are altered.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
@@ -30,10 +30,10 @@ try{
   assert.equal(await page.evaluate(()=>!lab.view.display.postprocessing&&!lab.settings.postprocessing),true)
   await checkDoubleTapDash(page)
   let blocks=0,elapsed=0
-  await checkDoubleTapDash(page,{onFirstSend(letter){if(letter==='D'){
+  const blockedProof=await checkDoubleTapDash(page,{onFirstSend(letter){if(letter==='D'){
     const start=performance.now();Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,350);elapsed=performance.now()-start;blocks++
   }}})
-  assert.equal(blocks,1);assert.ok(elapsed>=350,'positive control did not block the parent event loop')
+  const d=blockedProof.find(r=>r.letter==='D'&&!r.late);assert.ok(d&&d.receipts.at(-1).outcome==='accepted');assert.equal(blocks,d.receipts.length);assert.ok(elapsed>=350,'positive control did not block the parent event loop')
   await page.keyboard.press('b')
   assert.equal(await page.evaluate(()=>lab.view.display.postprocessing&&lab.settings.postprocessing),true)
   assert.deepEqual(issues,[])
