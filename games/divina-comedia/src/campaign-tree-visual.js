@@ -15,6 +15,9 @@ export const campaignLimbAmplitude=.045
 export const campaignBranchImpact=true
 // Candidate calibration: keep previous #395 behavior until approved.
 export const campaignStructuralResponse=true
+// Local candidate only; root controls publication after paired visual approval.
+export const campaignCoherentWind=true
+export function campaignTreeWindProfile(profile,model){return campaignCoherentWind&&model?.articulation?{...profile,coherentTree:model.coherentWindGeometry}:profile}
 export function campaignTreeVariant(seed,{x,z}){
   let n=(seed^Math.imul(Math.round(x*1024),0x9e3779b1)^Math.imul(Math.round(z*1024),0x85ebca6b))>>>0
   n=Math.imul(n^(n>>>16),0x7feb352d);n=Math.imul(n^(n>>>15),0x846ca68b)
@@ -46,7 +49,10 @@ export function campaignTreeModel(key,canopy=campaignCanopy,woodStyle=campaignWo
     if(profile?.lobes)for(let i=0;i<profile.lobes.length;i++)if(i%4!==3)profile.lobes[i]*=factor
     if(profile?.limbFlex)for(let i=0;i<profile.limbFlex.length;i+=4){const a=profile.limbFlex,g=Math.hypot(a[i],a[i+1],a[i+2]);if(g>0){const scale=Math.max(.02,Math.min(20,g/factor))/g;a[i]*=scale;a[i+1]*=scale;a[i+2]*=scale}}
   }
-  const result={...(model.articulation?{articulation:Object.freeze(model.articulation.map(r=>Object.freeze({...r,length:r.length*factor,radius:r.radius*factor,gain:Math.max(.02,Math.min(20,r.gain/factor))})))}:{}),wood:model.wood,leaf:model.leaf,sectors:model.sectors,radial:Math.sqrt(radial2),baseRadius:model.radius*factor,box,padding,stats:model.stats}
+  let actualRadial=0,maxHeight=0
+  for(const lod of [...model.wood,...model.leaf,...(model.sectors??[])])for(let i=0;i<lod[0].length;i+=5){const d=lod[0];actualRadial=Math.max(actualRadial,Math.hypot(d[i],d[i+2]));maxHeight=Math.max(maxHeight,Math.abs(d[i+1]))}
+  const coherentWindGeometry=Object.freeze({radius:model.radius*factor,radial:actualRadial,maxHeight})
+  const result={coherentWindGeometry,...(model.articulation?{articulation:Object.freeze(model.articulation.map(r=>Object.freeze({...r,length:r.length*factor,radius:r.radius*factor,gain:Math.max(.02,Math.min(20,r.gain/factor))})))}:{}),wood:model.wood,leaf:model.leaf,sectors:model.sectors,radial:Math.sqrt(radial2),baseRadius:model.radius*factor,box,padding,stats:model.stats}
   models.set(cacheKey,result);return result
 }
 export function campaignTreeScale(model,{r,h}){

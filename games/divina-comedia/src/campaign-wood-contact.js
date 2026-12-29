@@ -6,12 +6,12 @@ import {barkPlateAtTriangle} from '@travessia/engine/procedural-trees'
 import {createPosedVegetationSurface} from '@travessia/engine/posed-vegetation-contact'
 import {reactionMatrix} from './vegetation-response.js'
 import {branchResponseMax,structuralBranchResponseMax,structuralRootResponseMax} from '@travessia/engine/vegetation-branch-response'
-import {campaignTreeVariants,campaignLimbAmplitude,campaignBranchImpact,campaignStructuralResponse} from './campaign-tree-visual.js'
+import {campaignTreeVariants,campaignLimbAmplitude,campaignBranchImpact,campaignStructuralResponse,campaignTreeWindProfile} from './campaign-tree-visual.js'
 const f32=a=>Array.from(a,Math.fround),identity=f32(new T.Matrix4().elements),profile=Object.freeze({...vegetationParts.wood,space:'batch'}),variants=new Map(),visits=new WeakMap()
 function canonical(variant,model){
  if(!campaignTreeVariants.includes(variant))throw Error('Unsupported canonical tree variant')
  const old=variants.get(variant);if(old?.model===model)return old
- const activeProfile=model.articulation?{...profile,limbAmplitude:campaignLimbAmplitude,limbResponseMax:campaignBranchImpact?(campaignStructuralResponse?structuralBranchResponseMax:branchResponseMax):0}:profile,lod=model.wood[0],{positions,bend,indices,limbFlex,limbGroups}=vegetationVertexArrays(lod,vegetationParts.wood),faceMaterial=Array.from({length:indices.length/3},(_,i)=>{const plate=barkPlateAtTriangle(lod,i);return plate?'bark:'+plate.id:'wood'}),box=new T.Box3(),v=new T.Vector3();let peak=0
+ const activeProfile=campaignTreeWindProfile(model.articulation?{...profile,limbAmplitude:campaignLimbAmplitude,limbResponseMax:campaignBranchImpact?(campaignStructuralResponse?structuralBranchResponseMax:branchResponseMax):0}:profile,model),lod=model.wood[0],{positions,bend,indices,limbFlex,limbGroups}=vegetationVertexArrays(lod,vegetationParts.wood),faceMaterial=Array.from({length:indices.length/3},(_,i)=>{const plate=barkPlateAtTriangle(lod,i);return plate?'bark:'+plate.id:'wood'}),box=new T.Box3(),v=new T.Vector3();let peak=0
  for(let j=0;j<positions.length;j+=3){box.expandByPoint(v.fromArray(positions,j));peak=Math.max(peak,bend[j/3])}
  const result={model,surface:createPosedVegetationSurface({positions,indices,bend,faceMaterial,profile:activeProfile,limbFlex,limbGroups,consensusArticulation:campaignStructuralResponse}),box,restPadding:vegetationWindPadding(peak,{...activeProfile,limbResponseMax:0})+.001,padding:vegetationWindPadding(peak,activeProfile)+(campaignStructuralResponse?structuralRootResponseMax:vegetationProfiles.tree.maxDeflectionM)+.001};variants.set(variant,result);return result
 }
