@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {build} from 'esbuild'
 import {runInNewContext} from 'node:vm'
-import {voxelFarEmbedding} from '../games/divina-comedia/build.mjs'
+import {voxelFarEmbedding,embedsVoxelFarWorker} from '../games/divina-comedia/build.mjs'
 import {boundaries} from '../tools/boundaries.mjs'
 import {createVoxelField,createVoxelScene} from '../engine/src/voxel-world.js'
 import {reduceVoxelFarMesh} from '../engine/src/voxel-far-lod.js'
@@ -18,6 +18,8 @@ test('actual standalone worker IIFE uses production boundary and explicit inline
  const result=await build({entryPoints:['engine/src/voxel-far.worker.js'],bundle:true,write:false,format:'iife',platform:'browser',target:'es2021',minify:true,metafile:true,plugins:[boundaries('divina-comedia')]})
  const code=result.outputFiles[0].text;assert.ok(code.length>0&&code.length<500000);assert.deepEqual(Object.values(result.metafile.outputs).flatMap(o=>o.imports),[])
  async function checkEmbedding(enabled){let called=0;const plugin=await voxelFarEmbedding(async(path,opts)=>{called++;assert.equal(path,'engine/src/voxel-far.worker.js');assert.deepEqual(opts,{format:'iife',platform:'browser'});return code},enabled);const embedded=await build({stdin:{contents:`import source from 'voxel-far-worker-local';globalThis.embedded=source;`},bundle:true,write:false,format:'iife',plugins:[plugin]});const ctx={};runInNewContext(embedded.outputFiles[0].text,ctx);assert.equal(ctx.embedded,enabled?code:'');assert.equal(called,Number(enabled))}
+ assert.equal(embedsVoxelFarWorker([]),true);assert.equal(embedsVoxelFarWorker(['--test']),true);assert.equal(embedsVoxelFarWorker(['--voxel-selva-streamed-far-preview']),true)
+ for(const flag of ['--dizimo-preview','--voxel-suite','--material-playground','--voxel-preview','--voxel-streamed-preview','--voxel-selva-preview','--voxel-selva-fine-preview','--voxel-selva-natural-preview','--voxel-selva-streamed-natural-preview','--voxel-selva-blend-preview','--voxel-selva-blend-persistence-preview'])assert.equal(embedsVoxelFarWorker([flag]),false)
  await checkEmbedding(false);await checkEmbedding(true)
  let listener,resultMessage;const self={addEventListener(type,fn){assert.equal(type,'message');listener=fn},postMessage(message,transfer){resultMessage=structuredClone(message,{transfer})}};const context={self,console,URLSearchParams,URL,performance,location:{search:''}};try{runInNewContext(code,context)}catch(error){throw Error(error.message)};context.deliver=message=>listener({data:message})
  function send(message){context.json=JSON.stringify(message);runInNewContext('deliver(JSON.parse(json))',context);return resultMessage}

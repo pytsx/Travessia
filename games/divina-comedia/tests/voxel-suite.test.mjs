@@ -5,7 +5,7 @@ import {createControlSession,createTouchState,mergeTouchController} from '@trave
 import {Game} from '../src/jogo.js'
 import {fresh} from '../src/memoria.js'
 import {prepareVoxelGame,makeVoxelPreview} from '../src/voxel-preview.js'
-import {voxelMenuEntries,voxelTouchProfile,ordinaryVoxelEntry,voxelVisitMode} from '../src/voxel-suite.js'
+import {voxelMenuEntries,voxelTouchProfile,ordinaryVoxelEntry,ordinaryFarVoxelEntry,voxelVisitMode} from '../src/voxel-suite.js'
 
 test('one dedicated menu lists four explicit real modes; standalone and campaign profiles unchanged',()=>{
  assert.deepEqual(voxelMenuEntries(),[])
@@ -23,6 +23,9 @@ test('ordinary voxel option changes only the selected visit, never subsequent ca
  assert.equal(voxelVisitMode(false,null),false)
  assert.equal(voxelVisitMode(false,'surface'),false)
  assert.equal(voxelVisitMode(false,ordinaryVoxelEntry.entry),true)
+ assert.deepEqual(ordinaryFarVoxelEntry,{entry:'selva-natural-streamed-far',label:'Selva voxel · 24 m (experimental)'})
+ assert.equal(voxelVisitMode(false,ordinaryFarVoxelEntry.entry),true)
+ assert.equal(voxelVisitMode(false,'selva-natural-streamed'),false)
  assert.equal(voxelVisitMode(false,'surface'),false)
  for(const entry of [null,'surface','cave','playground','streamed','selva','selva-fine','selva-natural'])assert.equal(voxelVisitMode(true,entry),true)
  const physicalLabels=voxelTouchProfile({voxel:voxelVisitMode(false,'surface')}).map(b=>b.label)
