@@ -10,26 +10,30 @@ const keys=['pressure','temperature','humidity','cloud','windX','windZ','gust']
 const N=keys.length
 const roundWind=v=>Math.round(clamp(v/2*.5+.5,0,1)*255)
 
-export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval=.25}={}) {
+export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval=.25,frontProfile="legacy"}={}) {
   if(!Number.isInteger(seed)||!Number.isInteger(size)||size<4||size>64||
-    ![cell,interval,originX,originZ].every(Number.isFinite)||cell<=0||interval<=0)
+    ![cell,interval,originX,originZ].every(Number.isFinite)||cell<=0||interval<=0||!["legacy","coherent-v1"].includes(frontProfile))
     throw new RangeError('Invalid meteorology grid')
   const low=-(size-1)*cell*.5, high=-low, n=noise(seed^0x17c419), humidNoise=noise(seed^0x44fa17)
   const rng=random(seed^0x7ad921),phase=rng()*Math.PI*2,phase2=rng()*Math.PI*2,bearing=rng()*Math.PI*2
-  const cx=Math.cos(bearing),cz=Math.sin(bearing)
+  const cx=Math.cos(bearing),cz=Math.sin(bearing),coherent=frontProfile==="coherent-v1"
   let a=new Float32Array(size*size*N),b=new Float32Array(a.length),bucket=NaN,revision=0,blend=0
   const windImage=new Uint8Array(size*size*4)
   // Sample the same global continuum regardless of region. Adjacent grids
   // on aligned lattices have identical overlapping values and directions.
   function pressure(x,z,t){
     const u=x-t*.9*cx,v=z-t*.9*cz
+    // Legacy wave-dominant pressure creates narrow parallel rain bands.
+    // In coherent v1 a broad 2D pressure system dominates the weak
+    // longer wave. Humidity variation follows the same spatial scale.
+    if(coherent)return clamp(.5+.16*Math.sin(u*.018+v*.011+phase)+.46*n(u*.014,v*.014),0,1)
     return clamp(.5+.34*Math.sin(u*.051+v*.031+phase)+.16*n(u*.018,v*.018),0,1)
   }
   function generate(out,t){
     for(let iz=0;iz<size;iz++)for(let ix=0;ix<size;ix++){
       const x=originX+low+ix*cell,z=originZ+low+iz*cell,i=(iz*size+ix)*N
       const p=pressure(x,z,t),u=x-t*.9*cx,v=z-t*.9*cz
-      const h=clamp(.79-.67*p+.18*humidNoise(u*.044,v*.044),0,1)
+      const h=clamp(.79-.67*p+(coherent?.08*humidNoise(u*.012,v*.012):.18*humidNoise(u*.044,v*.044)),0,1)
       const heat=clamp(.53+.23*Math.sin(u*.022-v*.019+phase2)+.13*p,0,1)
       const cloud=smooth((h-.22)/.56)
       // Pressure gradients rotate the prevailing current toward low pressure;
@@ -70,7 +74,7 @@ export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval
     return out
   }
   update(0)
-  return Object.freeze({update,sample,size,cell,min:low,max:high,originX,originZ,interval,windImage,
+  return Object.freeze({update,sample,size,cell,min:low,max:high,originX,originZ,interval,windImage,...(coherent?{frontProfile}:{}),
     get blend(){return blend},get revision(){return revision},get bytes(){return a.byteLength+b.byteLength+windImage.byteLength}})
 }
 
