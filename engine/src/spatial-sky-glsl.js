@@ -209,8 +209,6 @@ vec3 spatialHeavens(vec3 d,vec3 origin){
   vec4 stratus=spatialStratus(low,path,mu,glowColor);
   lowLight=stratus.rgb;lowCover=stratus.a;
  }
- float stars=(1.-spatialSkySolar.x)*(1.-overcast);
- if(stars>0.)sky+=vec3(.72,.88,1.)*smoothstep(.891,.994,mistNoise(d*3.7))*stars;
  // High wisps behind the denser low deck; same five volume taps as before.
  float transmission=.95-.38*disk;
  float highCoverage=.48;
@@ -226,6 +224,13 @@ vec3 spatialHeavens(vec3 d,vec3 origin){
  if(spatialSkyCumulus>.5)lowCoverage=1.;
  #endif
  sky=mix(sky,lowLight,lowCoverage*lowCover*transmission*low.visibility);
+ // The visible cloud colour is diffuse scattering, not stellar visibility.
+ // Existing low volume/stratus and high slab alpha give two independent
+ // clear-line-of-sight fractions; do not use the artistic high deck cap or
+ // solar disk blend here. No additional cloud field/noise sample.
+ float starTransmission=stellarCloudTransmission(lowCoverage*lowCover*low.visibility,high.shape.x*highCover*high.visibility);
+ float stars=(1.-spatialSkySolar.x)*(1.-overcast)*starTransmission;
+ if(stars>0.)sky+=vec3(.72,.88,1.)*smoothstep(.891,.994,mistNoise(d*3.7))*stars;
  return mix(horizonColor,sky,smoothstep(-.04,.23,d.y));
 }
 #endif

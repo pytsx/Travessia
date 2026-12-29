@@ -35,6 +35,13 @@ export function setSceneCloudDetail(scene,detail){
  }
  return changed
 }
+// CPU oracle of the bounded direct stellar attenuation used by the shared
+// atmosphere shader. Alpha comes from each existing optical cloud column,
+// not diffuse colour-strength/presentation multipliers.
+export function stellarCloudTransmission(lowOpacity,highOpacity=0){
+ if(![lowOpacity,highOpacity].every(x=>Number.isFinite(x)&&x>=0&&x<=1))throw RangeError('Invalid cloud opacity')
+ const t=(1-lowOpacity)*(1-highOpacity);return t**8
+}
 // CPU reference of the presentation proxy used by both cloud shaders.
 // It consumes sampled regional field values, not the observer's weather.
 export function sampleCloudComposition(humidity,cloud,weather,edge=1){
