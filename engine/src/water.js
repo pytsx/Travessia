@@ -102,7 +102,7 @@ export function waterSurface(
     tints: { value: lights.map((l) => l.color) },
   }
   const material = new T.ShaderMaterial({
-    defines: { SOURCE_COUNT: lights.length, SHORE_COUNT: shore.length,...(optical?{WATER_BED_OPTICS:1}:{}) },
+    defines: { SOURCE_COUNT: lights.length, SHORE_COUNT: shore.length,...(optical?{WATER_BED_OPTICS:1}:{}),...(sky.spatialSkyField?{SPATIAL_SKY:1}:{}) },
     // Opaque scene (including native terrain) is resolved first. Keep depth
     // writes on so water still occludes later transparent world effects.
     transparent: !!optical,
@@ -245,7 +245,7 @@ export function waterSurface(
     }
     // Only transparent/edge texels can contain sky. Do not integrate clouds
     // a second time behind opaque reflected geometry.
-    if(occlusion<1.)refl+=mix(heavens(r),presentationTint,presentationMist)*(1.-occlusion);
+    if(occlusion<1.)refl+=mix(heavens(r,world),presentationTint,presentationMist)*(1.-occlusion);
     vec3 bed=mix(shallow,deep,smoothstep(.01,.91,d+.19*q.x));
     float scatter=smoothstep(.12,.64,crest)*max(0.,dot(-dir,starDir));
     vec3 c=mix((bed*(.68+.39*q.y)+shallow*scatter*.27)*waterLight,refl,.135+.79*fresnel);
