@@ -13,7 +13,7 @@ try{
  const p=await newNativeAudioPage(browser,{viewport:{width:960,height:600},offline:true}),errors=[],network=[];p.setDefaultTimeout(120000)
  p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|feedback loop|VALIDATE_STATUS false/i.test(m.text()))errors.push(m.text())});p.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
  await p.addInitScript(()=>{const raf=requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>raf(function tick(t){if(window.torchHaloFrozen)raf(tick);else fn(t)});Object.defineProperty(HTMLCanvasElement.prototype,'requestPointerLock',{value:undefined,configurable:true})})
- await p.goto(pathToFileURL(resolve('dist/test-index.html')).href)
+ const legacy=new URL(pathToFileURL(resolve('dist/test-index.html')));legacy.searchParams.set('torchPresentation','original');await p.goto(legacy.href)
  await p.getByRole('button',{name:'Modo livre',exact:true}).click();await p.evaluate(data=>{Object.assign(lab.settings,{quality:1,postprocessing:true,third:false,vol:0,music:0,voices:false});void lab.begin(data)},{...fresh('Bruma da tocha',true),chapter:0,seeds:{0:234890}})
  await p.waitForFunction(()=>lab.game?.mode==='play'&&document.querySelector('#loading').hidden)
  let proof

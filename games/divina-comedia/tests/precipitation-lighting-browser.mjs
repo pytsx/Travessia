@@ -49,7 +49,7 @@ try{for(const mode of ['original','default']){
   }
   gl.setRenderTarget=target;return frames
  })}catch(e){writeFileSync(join(out,`failure-${mode}.json`),JSON.stringify({message:e.message,errors,network},null,2));throw e}
- for(const f of frames){writeFileSync(join(out,`${mode}-${f.period}-${f.label}.png`),Buffer.from(f.png.split(',')[1],'base64'));delete f.png;assert.ok(f.worldUnchanged&&f.depth&&f.gl===0);assert.ok(f.targets.includes('Daylight depth pass'));assert.equal(f.pointLights.filter(o=>o.distance===8&&o.intensity>0).length,2)}
+ for(const f of frames){writeFileSync(join(out,`${mode}-${f.period}-${f.label}.png`),Buffer.from(f.png.split(',')[1],'base64'));delete f.png;assert.ok(f.worldUnchanged&&f.depth&&f.gl===0);assert.ok(f.targets.includes('Daylight depth pass'));assert.equal(f.pointLights.filter(o=>o.distance===10&&o.intensity>0).length,2)}
  assert.deepEqual(errors,[]);assert.deepEqual(network,[]);results.push({mode,frames,errors,network});writeFileSync(join(out,'proof.json'),JSON.stringify(results,null,2));await p.close()
  }
  const [old,next]=results.map(r=>r.frames)

@@ -24,7 +24,7 @@ try{
   d.adapt=()=>1;d.scale=1;d.resize(1);d.setOpticalPreferences({depthOfField:false,motionBlur:false,reducedMotion:false,paused:false})
   const torches=g.scenery.filter(o=>o.kind==='torch'),target=torches.find(t=>t.x===4.6&&t.z===38),protectedTorch=torches.find(t=>t.x===-4.6&&t.z===-38)
   const mesh=s.getObjectByName('Braseiros'),attr=mesh.geometry.attributes.flameSourceGain,matrices=Array.from(mesh.instanceMatrix.array),halos=[],lights=[]
-  s.traverse(o=>{if(o.isPointLight&&o.distance===8&&o.decay===1.7)lights.push(o);if(o.isSprite&&torches.some(t=>Math.abs(o.position.x-t.x)<.01&&Math.abs(o.position.z-t.z)<.01&&Math.abs(o.position.y-t.y-2.34)<.01))halos.push(o)})
+  s.traverse(o=>{if(o.isPointLight&&o.distance===10&&o.decay===1.7)lights.push(o);if(o.isSprite&&torches.some(t=>Math.abs(o.position.x-t.x)<.01&&Math.abs(o.position.z-t.z)<.01&&Math.abs(o.position.y-t.y-2.34)<.01))halos.push(o)})
   if(!target||!protectedTorch||!attr||halos.length!==torches.length||lights.length!==2)throw Error('actual existing torch assets expected')
   const data={frames:[],timings:[],target:[target.x,target.y,target.z],protected:[protectedTorch.x,protectedTorch.y,protectedTorch.z],matrices,sourceGainBytes:attr.array.byteLength,controls:[]}
   const facts=()=>JSON.stringify({player:[g.p.x,g.p.y,g.p.z,g.p.hp,g.p.mana],scenery:g.scenery.map(x=>[x.kind,x.x,x.y,x.z,x.r,x.h]),time:g.climate.state.time,rain:g.climate.state.rain,fieldTime:g.climate.fieldTime,seed:g.seed})

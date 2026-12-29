@@ -31,7 +31,7 @@ try{
    const hidden=o=>o.color.getHex()===0xffbf74&&o.intensity===4.3&&o.distance===5
    if(original.some(hidden))throw Error('Original invisible camera light remains')
    const spell=original.find(o=>o.distance===5&&o.intensity===0)
-   const torches=original.filter(o=>o.distance===8&&o.intensity>0)
+   const torches=original.filter(o=>o.distance===10&&o.intensity>0)
    if(!spell||torches.length!==2)throw Error('Expected actual spell and two torch lights')
    const old=new spell.constructor(0xffbf74,4.3,5)
    const state=()=>JSON.stringify({time:g.time,seed:g.seed,x:g.p.x,y:g.p.y,z:g.p.z,hp:g.p.hp,mana:g.p.mana,charge:g.p.charge,shots:g.shots.length,climate:g.climate.state})
