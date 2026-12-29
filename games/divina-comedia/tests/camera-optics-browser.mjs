@@ -23,7 +23,7 @@ try{
     window.opticsFixtureFrozen=true
     const g=lab.game,v=lab.view,d=v.display,camera=v.cam,gl=d.gl,ctx=gl.getContext(),frames=[]
     if(!d.postprocessing)throw Error('HDR required')
-    d.adapt=()=>1;d.scale=1;d.resize(0);d.setOpticalPreferences({reducedMotion:false,paused:false})
+    d.adapt=()=>1;d.scale=1;d.resize(0);d.setOpticalPreferences({focusMode:'dynamic',reducedMotion:false,paused:false})
     g.climate.advance();g.climate.advance();g.climate.update(g.climate.state.time+3)
     lab.settings.third=false;v.draw(1/60,null)
     const hands=v.cast.hero.run.viewmodel
@@ -109,7 +109,7 @@ try{
       }
     }
     // No camera cut (small pitch change), with genuine elapsed render time.
-    d.setOpticalPreferences({depthOfField:true,motionBlur:false});pose(-.75);reset();capture('focus-transition-start',render())
+    d.setOpticalPreferences({focusMode:'dynamic',depthOfField:true,motionBlur:false});pose(-.75);reset();capture('focus-transition-start',render())
     pose(-.48);capture('focus-transition-first',render())
     const until=performance.now()+650
     while(performance.now()<until){await new Promise(r=>setTimeout(r,30));render()}
@@ -117,7 +117,7 @@ try{
     // Cinematic override and release are actual public intent API; do not
     // rewrite the camera or action state. Render snapshots show the resolved
     // profiles, plus OS/user reduced-motion gates.
-    pose(-.15);d.setOpticalPreferences({depthOfField:true,motionBlur:true})
+    pose(-.15);d.setOpticalPreferences({focusMode:'dynamic',depthOfField:true,motionBlur:true})
     d.optics.setIntent('diagnostic-cinematic',{focus:1.2,aperture:3,maxBlur:12,shutter:.8,maxMotion:12,blend:0},{priority:10})
     reset();capture('intent',render())
     d.setOpticalPreferences({reducedMotion:true});capture('reduced',render())
@@ -148,8 +148,8 @@ try{
     const player=g.p,baseZ=34,baseX=g.field.path(baseZ)
     Object.assign(player,{x:baseX,z:baseZ,y:0,vy:0,vx:0,vz:0,support:0,deck:0,moving:0})
     Object.assign(target,{x:baseX,z:baseZ-3,y:0,vy:0,support:0,deck:0,stun:0,wait:10,moving:0,awake:false})
-    lab.settings.depthOfField=true
-    d.setOpticalPreferences({depthOfField:true,motionBlur:false,reducedMotion:false})
+    lab.settings.focusMode='dynamic';lab.settings.depthOfField=true
+    d.setOpticalPreferences({focusMode:'dynamic',depthOfField:true,motionBlur:false,reducedMotion:false})
     let aimedPoint=null
     const roughAim=()=>{
       player.yaw=Math.atan2(target.x-player.x,player.z-target.z)

@@ -8,18 +8,27 @@ priority then latest publication wins. Each resolves against the baseline;
 release ramps back to the next winning profile. No action clock, aim,
 FOV, collision, camera transform or combat result is modified.
 
-Profile: `enabled`, `focus` (null for autofocus, manual .2–200m),
+Profile: `enabled`, `focus` (null for gameplay, manual .2–200m),
+`farFocus` (null or fixed clear-through distance .2–200m),
+`farStrength` (0–2 normalized far-plane response),
 `aperture` (0–4 artistic coefficient, not literal f-number),
 `maxBlur` (0–12 screen pixels), `shutter` (0–1 fraction of nominal
 60Hz frame), `maxMotion` (0–16 px), `blend` (0–5s). Quality 0/1/2
 caps both blur radii at 3/5/8 pixels. Display preferences independently gate
 DoF and blur; reduced-motion disables both even during narrative intents.
-Pause disables motion gathering. By default the engine is off; Divina declares a conservative authored
-optical profile on supported HDR, but automatic DoF is opt-in (disabled by
-default; previous automatic-on saves require a new explicit choice). Motion
-blur retains its independent preference and reduced-motion hard cap.
+Pause disables motion gathering. By default the engine is off; Divina declares
+a fixed 24m clear-through range by default on supported HDR. The player can
+choose dynamic subject focus instead, or disable DoF independently from motion
+blur. Previous saved formats migrate once to the authored default; subsequent
+mode and enabled choices persist. Reduced motion remains a hard cap.
 
-The existing HDR exposure meter stores temporally adapted reciprocal
+In fixed mode only positive view depth beyond the declared range is eligible.
+Its circle of confusion is bounded by maxBlur × farStrength × max(0, 1 − range/depth),
+and clamped at maxBlur; there are no gaze rays, depth readbacks or added passes.
+Divina uses strength 1.2 and the existing 2.5px cap (12/24m zero, 36m 1px,
+60m 1.8px). Explicit narrative focus overrides the fixed range.
+
+In dynamic mode, the existing HDR exposure meter stores temporally adapted reciprocal
 subject distance in its unused G channel, semantic activation in B and
 hostile prominence in A. Gameplay is **neutral unless an explicit,
 visible subject occupies the central attention region**. It never
@@ -40,7 +49,7 @@ without extra render objects or GPU buffers. The same visibility contract
 works for actors, stationary or interactive props; host registers the
 objects important to its presentation rather than all ambient vegetation.
 
-In normal gameplay only the farther plane is softened, with a 20% subject
+In dynamic gameplay only the farther plane is softened, with a 20% subject
 safety band in reciprocal-depth space. Near objects, entire focused actor,
 and hands stay sharp; a distant subject naturally yields less blur:
 circle of confusion is proportional to max(0, .8/focusDistance - 1/depth).
