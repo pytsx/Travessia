@@ -21,16 +21,21 @@ try{
       if(!localStorage.getItem(k)){localStorage.setItem(k,JSON.stringify(data));localStorage.setItem('comedia.names',JSON.stringify([data.name]))}
       document.addEventListener('DOMContentLoaded',()=>{document.querySelector('#world').requestPointerLock=undefined})
     },{data,k:key(data.name,data.free)})
-    await p.goto(pathToFileURL(resolve('dist/index.html')).href+query)
+    await p.goto(pathToFileURL(resolve(process.env.CAMPAIGN_PAGE||'dist/index.html')).href+query)
     assert.equal(await p.evaluate(()=>typeof window.lab),'undefined')
     await p.getByRole('button',{name:'Modo livre',exact:true}).click()
     await p.getByRole('button',{name:'Abrir atlas de Árvore prova',exact:true}).click()
     await p.locator('.card').nth(chapter).click()
     await p.waitForFunction(()=>!document.querySelector('#hud').hidden&&document.querySelector('#loading').hidden)
-    await p.keyboard.down('KeyW');try{await p.waitForTimeout(1200)}finally{await p.keyboard.up('KeyW')}
+    await p.keyboard.down('KeyW')
+    try{
+      await p.waitForTimeout(650)
+      await p.keyboard.down('ArrowRight')
+      await p.waitForTimeout(900)
+    }finally{await p.keyboard.up('ArrowRight');await p.keyboard.up('KeyW')}
     await p.screenshot({path:join(out,mode+'.png')})
     assert.deepEqual(errors,[]);assert.deepEqual(network,[])
-    results.push({mode,chapter,offline:true,lab:false,errors,network});console.log('Production',mode,'PASS')
+    results.push({mode,chapter,offline:true,lab:false,keys:['KeyW','ArrowRight'],errors,network});console.log('Production',mode,'PASS')
     await p.close()
   }
   writeFileSync(join(out,'report.json'),JSON.stringify(results,null,2))

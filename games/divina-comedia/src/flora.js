@@ -9,10 +9,10 @@ import {
 } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 import pack from '@travessia/engine/vegetation-pack'
-import {generateProceduralTree,proceduralTreeVariants} from '@travessia/engine/procedural-trees'
-import {decodeVegetationPack,vegetationPartGeometry,vegetationPartMaterial,vegetationParts} from '@travessia/engine/vegetation-catalogue'
+import {generateProceduralTree,proceduralTreeVariants,canopyLod,canopyMask} from '@travessia/engine/procedural-trees'
+import {decodeVegetationPack,vegetationPartGeometry,vegetationPartMaterial,vegetationParts,attachCanopyMaterial} from '@travessia/engine/vegetation-catalogue'
 import { random } from './mundo.js'
-import {campaignTreeVariant,campaignTreeMode,campaignTreeModel,campaignTreeScale,campaignTreeBounds} from './campaign-tree-visual.js'
+import {campaignTreeVariant,campaignTreeMode,campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy} from './campaign-tree-visual.js'
 
 export const plants=()=>decodeVegetationPack(pack)
 
@@ -28,6 +28,9 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   // original/named A/B remains available; voxel host placement is unchanged.
   const key=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search).get('proceduralTree'):null
   const mode=campaignTreeMode(key,!!(placement||resident))
+  const canopy=key==='directional'||key==='classic'?key:campaignCanopy
+  const near=high?20:13,mid=high?43:32
+  const leafRanges=new T.Vector3(near,mid,near*.71)
   const variant=Object.hasOwn(proceduralTreeVariants,mode)?generateProceduralTree(proceduralTreeVariants[mode]):null
   if(variant)for(const kind of ['wood','leaf'])for(const [data] of variant[kind])for(let j=0;j<data.length;j+=5){data[j]*=4.5/variant.height;data[j+1]*=4.5/variant.height;data[j+2]*=4.5/variant.height}
   const streams = new Map()
@@ -54,7 +57,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       plant('stone', x, y - 0.27 * h, z, 10 * r, 8 * h, 6.7 * r, spin, Math.max(r, h) * 1.6)
     if (kind === 'tree' || kind === 'cypress') {
       if(mode==='campaign'){
-        const id=campaignTreeVariant(game.seed,{x,z}),model=campaignTreeModel(id)
+        const id=campaignTreeVariant(game.seed,{x,z}),model=campaignTreeModel(id,canopy)
         if(!treeSets.has(id))treeSets.set(id,{model,wood:[],leaf:[]})
         const batch=treeSets.get(id),[sx,sy,sz]=campaignTreeScale(model,{r,h})
         const wood=campaignTreeBounds(model,descriptor(x,y,z,sx,sy,sz,spin,h*.86))
@@ -137,8 +140,8 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const bendPlant = brushTransform()
   const batches = [],materials=new Map()
   const parts=Object.entries(sets).map(([kind,objects])=>({kind,objects,lods:variant?.[kind]}))
-  for(const [id,{model,wood,leaf}] of treeSets)for(const [kind,objects] of [['wood',wood],['leaf',leaf]])parts.push({kind,objects,lods:model[kind],id})
-  for (const {kind,objects,lods,id} of parts) {
+  for(const [id,{model,wood,leaf}] of treeSets)for(const [kind,objects] of [['wood',wood],['leaf',leaf]])parts.push({kind,objects,lods:model[kind],id,sectors:kind==='leaf'?model.sectors:null})
+  for (const {kind,objects,lods,id,sectors} of parts) {
     if (!objects.length && !(kind === 'grass' && cover)) continue
     const rock = kind === 'stone',
       wood = kind === 'wood',
@@ -157,15 +160,35 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
           : i === 4
             ? 0xffcf79
             : 0xe5ffb8
-    if(!materials.has(kind))materials.set(kind,vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch'}))
+    if(!materials.has(kind)){
+      const source=vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch'})
+      materials.set(kind,sectors?attachCanopyMaterial(source,leafRanges):source)
+    }
     const mat=materials.get(kind)
+    let support
     const meshes = (lods??asset.lods).map((lod, k) => {
-      const mesh = new T.InstancedMesh(vegetationPartGeometry(kind,lod), mat, grass ? capacity : objects.length)
+      const geometry=vegetationPartGeometry(kind,lod,support)
+      if(sectors&&k===0)support=geometry
+      const mesh = new T.InstancedMesh(geometry, mat, grass ? capacity : objects.length)
       if(id){mesh.name=`Campaign tree ${id} ${kind} LOD${k}`;mesh.userData.campaignTree={id,kind,lod:k}}
       mesh.frustumCulled = false
       mesh.userData.excludeReflection = grass
       mesh.receiveShadow = true
       if (leaf || grass) mesh.renderOrder = 5
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      scene.add(mesh)
+      return mesh
+    })
+    // Only fine terminal sprays use these four unsplit streams. Preserve all
+    // local lights, keep the stable support in reflections and static depth.
+    const detail=sectors?.map((part,sector)=>{
+      if(!part[1].length)return null
+      const mesh=new T.InstancedMesh(vegetationPartGeometry(kind,part),mat,objects.length)
+      mesh.name=`Campaign tree ${id} foliage sector ${sector}`
+      mesh.userData.campaignTree={id,kind,sector}
+      mesh.userData.excludeReflection=true
+      mesh.frustumCulled=false
+      mesh.receiveShadow=true
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
       scene.add(mesh)
       return mesh
@@ -180,6 +203,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
         map: leaf ? asset.tex : null,
         alphaTest: mat.alphaTest,
       })
+      if(sectors)attachCanopyMaterial(depth,leafRanges)
       // The cached silhouette uses the neutral pose. The visible branches still sway.
       const lod = meshes[Math.min(meshes.length - 1, high && kind !== 'bush' ? 1 : 2)]
       const caster = new T.InstancedMesh(lod.geometry, depth, objects.length)
@@ -210,7 +234,10 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       }
       scene.add(caster)
     }
-    const groups = !rock
+    // The directional leaf group uses full local lighting once per LOD.
+    // Splitting it can add a ninth draw at a light boundary. Preserve the
+    // usual point-light partition on wood and all other vegetation.
+    const groups = !rock && !sectors
       ? meshes.map((mesh) => {
           const peak=inspectVegetationBend(mesh.geometry)
           const padding=vegetationWindPadding(peak,winds[kind])
@@ -227,18 +254,20 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     const cells=vegetationCells(objects)
     if(resident)for(const cell of cells.values()){cell.box.min.y-=resident.padding;cell.box.max.y+=resident.padding}
     const all = groups ? meshes.concat(groups.map((p) => p.outside)) : meshes
+    if(detail)all.push(...detail.filter(Boolean))
     for (const m of all) {
       m.renderOrder = meshes[0].renderOrder
-      if (mirrorCull && rock) m.userData.mirrorCull = passFilter(m)
+      if (mirrorCull && (rock || (sectors&&!m.userData.excludeReflection))) m.userData.mirrorCull = passFilter(m)
       streams.set(m, instanceStream(m))
     }
     batches.push({
       flexible: grass || kind === 'bush',
       cells: grass ? cover : cells,
       groups,
+      detail,
       all,
       meshes,
-      policy:vegetationPolicy({near:kind==='bush'?6:high?20:13,mid:kind==='bush'?15:high?43:32,range:grass?(high?26:18):kind==='bush'?45:115}),
+      policy:vegetationPolicy({near:kind==='bush'?6:near,mid:kind==='bush'?15:mid,range:grass?(high?26:18):kind==='bush'?45:115}),
     })
   }
   const frustum = new T.Frustum(),
@@ -260,7 +289,8 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     lastFog = fogRange
     last.copy(vp)
     frustum.setFromProjectionMatrix(vp)
-    for(const {flexible,cells,meshes,groups,all,policy} of batches){
+    leafRanges.y=Math.max(near,Math.min(mid,fogRange))
+    for(const {flexible,cells,meshes,groups,all,policy,detail} of batches){
       policy.fog(fogRange)
       for(const m of all)m.count=0
       for(const cell of cells.values()){
@@ -268,8 +298,16 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
         for(const authored of cell.items){
           const o=resident?resident.resolve(authored):authored
           if(!o)continue
-          const lod=policy.lod(o,camera.position,frustum,meshes.length)
+          let lod=policy.lod(o,camera.position,frustum,meshes.length)
           if(lod<0)continue
+          if(detail){
+            const d2=(o.x-camera.position.x)**2+(o.z-camera.position.z)**2
+            lod=o.leafLod=canopyLod(lod,o.leafLod,d2,near,leafRanges.y)
+            if(lod===0&&d2<(leafRanges.z*(o.leafMask?1:.96))**2){
+              const mask=o.leafMask=canopyMask(o.m,camera.position,o.leafMask)
+              for(let s=0;s<4;s++)if((mask&(1<<s))&&detail[s])streams.get(detail[s]).push(o.m)
+            }else o.leafMask=0
+          }
           const m = groups ? groups[lod].select(o.m) : meshes[lod]
           streams.get(m).push(o.m, flexible ? bendPlant(o.m, game.p) : o.m)
         }
