@@ -1,3 +1,4 @@
+import {bindingTime,sequenceFrame} from './sequence.js'
 import {createStudioPlayerViewBinding} from './player-scene-binding.js'
 import {bodyClips,createBodyActions} from '@travessia/engine/body-actions'
 import {mountConstruction} from './authoring/construction.js'
@@ -85,6 +86,9 @@ export function viewport(canvas, assets, onTransform = {}) {
   sun.position.set(-8, 14, 6)
   const hemi = new T.HemisphereLight(0xc4dffc, 0x50514a, 1.7)
   scene.add(sun, hemi)
+  const fill=new T.DirectionalLight(0xffd49f,0)
+  fill.position.set(3,6,4)
+  let sequenceZoom=1
   const terrain = new T.Mesh(
     undefined,
     new T.ShaderMaterial({
@@ -178,7 +182,7 @@ export function viewport(canvas, assets, onTransform = {}) {
   const materials=surfacePool({budgetBytes:24*1024*1024})
   function resetPlayback(){
     performanceView?.dispose()
-    performanceView=library?playback(library,{scene,cam,height:(x,z)=>worldField.height(x,z),
+    performanceView=library?playback(library,{sequence:activeDoc?.sequence,scene,cam,height:(x,z)=>worldField.height(x,z),
       visuals,player,clips:actorData?.clips,particles:studioSpec.budgets.particles,storm:!!activeDoc.stormEvent}):undefined
   }
   let entities = new Map(), worldField, mode = 'translate', snapping = true
@@ -307,6 +311,14 @@ export function viewport(canvas, assets, onTransform = {}) {
     })})
   }
   const markerLayer = createAreaMarkerLayer(scene)
+  const exits=createAreaMarkerLayer(scene)
+  function showExit(){
+    exits.clear()
+    const m=activeDoc?.mission
+    if(!m)return
+    const item={x:m.x,z:m.z,radius:m.radius,shape:'ring',innerRadius:.88*m.radius,color:0xfbc471}
+    exits.sync([item],{create:i=>projectedAreaMarker(worldField,i),progress:()=>1})
+  }
   const boundaryLayer = createAreaMarkerLayer(scene)
   let boundaryPreviewView=null
   function clearBoundaryPreview(){
@@ -360,9 +372,10 @@ export function viewport(canvas, assets, onTransform = {}) {
       },animate(time,posture,native){
         if(time<previous){pose.reset(current.id*.37);previous=0}
         const dt=Math.min(.1,Math.max(0,time-previous)),sequence=bodySequences.get(current)
+        const local=sequence?bindingTime(activeDoc?.sequence,sequence,time):null
         if(native) {Object.assign(actor,native);pose(dt,actor,{walking:native.moving>.01,grounded:native.grounded,loop:true})}
-        else if(sequence&&(!posture||(posture.kind==='rest'&&posture.capability==='idle'))&&(sequence.loop||time<sequence.plan.duration))
-          bodyPose(dt,actor,sequence.plan,time%sequence.plan.duration)
+        else if(sequence&&local!==null&&(!posture||(posture.kind==='rest'&&posture.capability==='idle'))&&(sequence.loop||local<sequence.plan.duration))
+          bodyPose(dt,actor,sequence.plan,local%sequence.plan.duration)
         else {Object.assign(actor,{x:current.x,z:current.z,yaw:current.yaw*Math.PI/180,moving:0,grounded:true});pose(dt,actor,{action:posture?.capability??current.action,loop:true})}
         face.animate(time)
         previous=time
@@ -433,10 +446,11 @@ export function viewport(canvas, assets, onTransform = {}) {
     get riverPhysics(){return riverPhysics},
     get riverActive(){return river?.active===true},
     riverDiagnostics(){const u=river?.water.mesh.material.uniforms;return river?.active?{active:true,crossing:worldField.crossing,depthVertices:river.water.mesh.geometry.getAttribute('depth').count,reflection:u.mirrorActive.value,clock:u.clock.value,current:u.current.value.toArray(),pulses:u.count.value}:null},
-    releaseTerrain(){clearBoundaryPreview();disposeSectors();disposeRiver()},
+    releaseTerrain(){exits.clear();clearBoundaryPreview();disposeSectors();disposeRiver()},
     get voxelPreview(){return voxelPreview},
     prepareSectors(sim,body){if(residentTerrain)sim.prepareSectorBodies(body??orbit.target,residentTerrain)},
     resetEnvironment(terrain) {
+      showExit()
       markerLayer.clear();clearBoundaryPreview()
       worldField=terrain.field;climate=terrain.climate;basin=terrain.water
       localLights.sync(compileStudioLocalLights(activeDoc,worldExtent(activeDoc),worldField))
@@ -551,6 +565,8 @@ export function viewport(canvas, assets, onTransform = {}) {
       projectReticle(null)
       delete canvas.dataset.playCamera;delete canvas.dataset.playBoundary
       cam.position.copy(editPosition)
+      if(sequenceZoom!==1){cam.zoom=sequenceZoom=1;cam.updateProjectionMatrix()}
+      fill.removeFromParent()
       if(cam.fov!==editFov){cam.fov=editFov;cam.updateProjectionMatrix()}
       updateGizmo()
       orbit.update()
@@ -654,6 +670,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         visuals.get(e.id).root.position.set(e.x,(foundations.get(e.id)?.level??field.height(e.x,e.z))+(e.kind==='platform'?0:e.y),e.z)
       }
       localLights.sync(compileStudioLocalLights(doc,activeExtent,field))
+      showExit()
       // No indefinite cache for deleted authoring entities: retain at most
       // one free slot per currently used archetype, dispose all others.
       const keys=new Set(doc.entities.filter(e=>e.kind==='actor').map(actorKey))
@@ -737,6 +754,18 @@ export function viewport(canvas, assets, onTransform = {}) {
       nodes.forEach((n,i)=>{n.position.copy(saved[i][0]);n.quaternion.copy(saved[i][1]);n.scale.copy(saved[i][2])})
       return Math.max(...nodes.map((n,i)=>Math.max(...[n.position,n.quaternion,n.scale].flatMap((v,j)=>v.toArray().map((x,k)=>Math.abs(x-saved[i][j].toArray()[k]))))))
     },
+    mapPosition(x,z){
+      if(!editor||!worldField||player||!Number.isFinite(x)||!Number.isFinite(z)||
+         Math.max(Math.abs(x),Math.abs(z))>activeExtent)return
+      const p=new T.Vector3(x,worldField.height(x,z)+.1,z).project(cam)
+      if(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))<=1)
+        return {x:50+50*p.x,y:50-50*p.y}
+    },
+    overlook(z) {
+      orbit.target.set(0,1,z)
+      cam.position.set(3,23,z+21)
+      orbit.update()
+    },
     focus(id) {
       const visual = visuals.get(id)
       const target = visual
@@ -769,6 +798,13 @@ export function viewport(canvas, assets, onTransform = {}) {
           body, eye: playerEye.y, third, impact, support,
           obstacles: sceneBinding.supports, height: voxelPreview?(x,z)=>voxelPreview.sampleFoot(x,z,root.position.y)??root.position.y:field.height,
         },hardware)
+        if(activeDoc.sequence){
+          const cue=sequenceFrame(activeDoc.sequence,time)
+          const zoom=hardware?.reducedMotion||activeDoc.playProfile?.feedback?.motion===false?1:cue.zoom
+          if(sequenceZoom!==zoom){cam.zoom=sequenceZoom=zoom;cam.updateProjectionMatrix()}
+          if(cue.light>0){if(!fill.parent)scene.add(fill);fill.intensity=cue.light}
+          else fill.removeFromParent()
+        }
         projectReticle(player.follow.presentationAim)
         if(typeof __TEST__!=='undefined'&&__TEST__){
           canvas.dataset.playBoundary=JSON.stringify(boundary??null)
@@ -779,8 +815,9 @@ export function viewport(canvas, assets, onTransform = {}) {
         animation.pose(dt, time, body)
         player.lastTime = time
       }
-      for (const { id, x, y, z, resident,yaw,moving,grounded,travel } of sim.positions()) {
+      for (const { id, x, y, z, resident,yaw,moving,grounded,travel,retired } of sim.positions()) {
         const visual = visuals.get(id)
+        if(retired){visual.root.visible=false;continue}
         if(resident!==undefined)setStudioVisibility(visual,{segment:!player||resident})
         if (drag?.entity.id === id && drag.next) {
           const { next, entity, start } = drag
@@ -790,7 +827,9 @@ export function viewport(canvas, assets, onTransform = {}) {
         } else {
           const entity=entities.get(id)
           visual.root.position.set(x, y, z)
-          visual.root.rotation.y = yaw??T.MathUtils.degToRad(entity.kind==='platform'?0:entity.yaw)
+          // Authored angles already live in Three's visual frame. The KCC
+          // reports a heading around -Z, just like the player above.
+          visual.root.rotation.y = yaw===undefined?T.MathUtils.degToRad(entity.kind==='platform'?0:entity.yaw):Math.PI-yaw
           visual.root.scale.setScalar(entity.scale)
           if(posePreview?.id!==id)visual.animate?.(time,onTransform.intents?.get(id),moving===undefined?undefined:{x,z,yaw,moving,grounded,travel})
         }

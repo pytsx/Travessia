@@ -1,0 +1,70 @@
+import {checkpointStorage,checkpointJSON,checkpointChecksum} from '@travessia/engine'
+import {terrainDocumentBounds} from './terrain-profile.js'
+
+const same=(a,b)=>checkpointJSON(a)===checkpointJSON(b)
+const indexMatches=(map,ids)=>map&&typeof map==='object'&&!Array.isArray(map)&&
+  same(Object.keys(map).sort(),ids.map(String).sort())
+const natural=n=>Number.isSafeInteger(n)&&n>=0
+const finite=(...values)=>values.every(Number.isFinite)
+const attributes=(value,ids)=>value?.version===1&&Array.isArray(value.entities)&&
+  same(value.entities.map(row=>row.id).sort(),ids.sort())&&!value.paused
+function compatible(scene,state){
+  const {player:p,combat,patrol,observers,objects,actions}=state
+  const limit=terrainDocumentBounds(scene).playable
+  const inside=({x,z})=>Math.max(Math.abs(x),Math.abs(z))<=limit-.36
+  if(!finite(state.time,p.x,p.z,p.pitch,p.yaw,p.y)||state.time<0||Math.abs(p.pitch)>1.6||!inside(p))return false
+  const actors=scene.entities.filter(e=>e.character).map(e=>'actor-'+e.id)
+  if(actors.length?!(natural(combat?.serial)&&Array.isArray(combat.cooldowns)&&
+    combat.cooldowns.every(([id,t])=>actors.includes('actor-'+id)&&natural(t))&&
+    attributes(combat.authority,['player',...actors])):combat!=null)return false
+  const profile=scene.studioRecipes?.performance
+  if(profile?!(natural(actions?.edge)&&natural(actions.availableAt)&&
+    attributes(actions.service,profile.version===2?['player','entity-'+profile.tool]:['player'])):actions!=null)return false
+  const stationary=scene.studioRecipes?.links.filter(link=>scene.studioRecipes.items.some(i=>i.key===link.key&&i.kind==='behavior')).map(l=>l.target)??[]
+  if(!indexMatches(observers,stationary)||!stationary.every(id=>observers[id].actor==='actor-'+id))return false
+  const moving=scene.npcPatrols?.actors.map(a=>a.actorId)??[]
+  if(!indexMatches(patrol,moving)||!moving.every(id=>{
+    const {body:b,behavior}=patrol[id]
+    return behavior.actor==='actor-'+id&&finite(b.x,b.z,b.y,b.yaw,b.vy,b.moving)&&inside(b)&&typeof b.grounded==='boolean'
+  }))return false
+  const dynamic=scene.entities.filter(e=>e.kind==='ball'||e.dynamic===true).map(e=>e.id)
+  if(!!scene.operations!==!!state.operations)return false
+  return indexMatches(objects,dynamic)&&dynamic.every(id=>objects[id]?.version===1)
+}
+
+// Native checkpoint envelope supplies canonical JSON, version and write
+// conflicts. Only stable ids and accepted state cross the save boundary.
+export function runStore(data,storage,worldAt,models=[]){
+  const order=data.collection.order
+  const revision=checkpointChecksum(checkpointJSON({document:data.document,models}))
+  const validate=v=>{
+    if(v?.project!==data.id||v.revision!==revision||!order.includes(v.scene)||
+      !same(v.completed,order.slice(0,order.indexOf(v.scene)))||
+      !same(v.inventory,v.completed.map(id=>worldAt(id).mission.reward).filter(Boolean)))return false
+    const world=worldAt(v.scene),c=world.bridgeCourse
+    if(![v.scene,c?.from].filter(Boolean).includes(v.region)||typeof v.deck!=='boolean'||
+      v.objective?.visit!==v.scene||!v.objective.current)return false
+    if(v.runtime===null)return v.objective.completed.length===0&&v.region===v.scene&&!v.deck
+    return compatible(world,v.runtime)
+  }
+  const provider=()=>({
+    getItem:key=>storage.getItem(key)??null,
+    setItem:(key,value)=>storage.setItem(key,value),
+  })
+  const port=checkpointStorage({storage:provider,app:'travessia-studio',schema:'campaign-'+data.id,
+    revision,type:'visit',version:2,validate})
+  const entry=port.read()
+  let serial=entry.serial??0
+  return {
+    entry,
+    write(value){
+      const result=port.write({...value,project:data.id,revision},{expectedSerial:serial})
+      if(result.status==='ok')serial=result.serial
+      return result.status
+    },
+    clear(){
+      const last=port.read()
+      if(last.status==='ok'&&last.serial===serial)storage.removeItem(port.key)
+    }
+  }
+}

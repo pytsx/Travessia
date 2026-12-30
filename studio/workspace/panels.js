@@ -40,7 +40,7 @@ export function panels(root,values){
       <nav class="ws-side" id="ws-left" aria-label="Hierarquia da cena">
         <div class="ws-heading">${icon('group')}Cena <span id="ws-count"></span><em></em>
           ${tool('add','plus','Inserir conteúdo')}${tool('hide-left','left','Recolher cena')}</div>
-        ${search('search','Buscar na cena')}
+        ${search('search','Buscar no projeto')}
         <div id="ws-list"></div>
         <div class="ws-inline ws-foot"><select aria-label="Filtrar cena por tipo" id="ws-kind"><option value="">Todos os tipos</option></select><em></em>${tool('unselect','x','Limpar seleção')}</div>
       </nav>
@@ -64,7 +64,7 @@ export function panels(root,values){
           <div id="ws-hud"></div>
         </div>
         <div id="ws-tabs" class="ws-inline">
-          ${tool('content','blocks','Biblioteca de conteúdo','Conteúdo')}
+          ${tool('content','blocks','Biblioteca de conteúdo','Catálogo')}
           ${tool('timeline','marks','Editores e linha do tempo','Animação')}
           ${tool('console','console','Console e métricas','Console')}
           <em></em><span id="ws-fps"></span>
@@ -74,12 +74,12 @@ export function panels(root,values){
           <div id="ws-content-page">
             <div class="ws-inline">${search('find','Buscar conteúdo')}<select id="ws-filter" aria-label="Filtrar catálogo"><option value="">Todos os tipos</option><option value="favorites">Favoritos</option></select></div>
             <div id="ws-assets"></div>
-            <small>Objetos: selecione e clique no solo · Materiais: abra e aplique à seleção · Esc cancela · Natureza: Poly Haven, CC0</small>
+            <small>Arraste para o terreno ou clique para posicionar · Esc cancela · Natureza Poly Haven, CC0</small>
           </div>
           <div id="ws-timeline-page" hidden>
             <div id="ws-editors" class="ws-inline"></div>
-            <p>Abra Gestos como um documento no workspace. Expressões e corpo têm receitas próprias. Para testar uma pose, selecione um humano na cena. Efeitos usam a prévia do Studio.</p>
-            <small>Salve gestos e efeitos no projeto. No inspetor, vincule ao alvo ou componha uma ação.</small>
+
+
           </div>
           <div id="ws-console-page" hidden></div>
         </div>
@@ -93,7 +93,7 @@ export function panels(root,values){
         </div>
         <div id="ws-scroll">
           <div id="ws-inspector-page">
-            <div id="ws-none"><p>Selecione um objeto na lista ou no mapa para editar suas propriedades.</p>
+            <div id="ws-none"><p>Selecione no mapa ou arraste um item do catálogo.</p>
               ${tool('configure','world','Configurar mundo','Configurar mundo')}</div>
             <div id="ws-selected">
               <div class="ws-inline ws-identity"><div id="ws-type"></div><div><b id="ws-name"></b><small id="ws-detail"></small></div></div>
@@ -113,6 +113,10 @@ export function panels(root,values){
       <div id="ws-projects" hidden></div>
     </dialog>`
   // The world export template is already captured by laboratory() at this point.
+  $('ws-left').querySelector('.ws-search').after(lab('chapters'))
+  const story=toolButton('story','flag','Editar a campanha e as missões','Campanha')
+  $('ws-left').querySelector('.ws-heading').after(story)
+  $('ws-inspector-page').prepend(lab('story'))
   node('ws-view',lab('canvas'),document.querySelector('.studio-crosshair'),lab('authored-hud'))
   node('ws-history',use('undo','undo','Desfazer · Ctrl+Z'),use('redo','redo','Refazer · Ctrl+Shift+Z'))
   node('ws-transport',use('play','play','Jogar no mundo','Jogar'),
@@ -127,6 +131,7 @@ export function panels(root,values){
   node('ws-editors',toolButton('hands','actor','Gestos','Gestos'),toolButton('face','actor','Expressões','Expressões'),
     toolButton('body','actor','Corpo inteiro','Corpo inteiro'),toolButton('npc','actor','Testar NPC físico','NPC físico'),toolButton('fx','fx','Autoria de efeitos','Efeitos'))
 
+  node('ws-timeline-page',lab('sequence'))
   const transform=lab('transform'),coords=Array.from(transform.querySelectorAll(':scope > .studio-coordinate'))
   const hint=document.createElement('small')
   hint.id='ws-rule'
@@ -157,8 +162,9 @@ export function panels(root,values){
   mode.hidden=snap.hidden=true
   const hintNode=lab('gizmo-hint')
   hintNode.hidden=true
-  transform.replaceChildren(mode,snap,hintNode,all,solid,actor,lab('wind-field'),lab('wind-status'),actions)
+  transform.replaceChildren(mode,snap,hintNode,actor,all,solid,lab('wind-field'),lab('wind-status'),actions)
   node('ws-fields',transform)
+  $('ws-components').before(lab('landscape'),lab('encounter'))
   node('ws-components',lab('recipes'),$('fx-panel'),lab('operations-mount'),lab('hud-mount'),lab('session-menu-mount'),lab('publication-mount'),lab('audio-mount'))
   node('ws-world-page',group('Terreno','hill',true,domain,label('world-size'),label('relief'),label('seed'),label('amplitude'),note),
     lab('terrain-profile-mount'),lab('river-crossing-mount'),lab('boundary-mount'),lab('segment-mount'),lab('collection-mount'),lab('player-spawn-mount'),env,lab('local-lights-mount'),

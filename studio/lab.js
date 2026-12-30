@@ -1,3 +1,6 @@
+import {sequenceTransport} from './sequence.js'
+import {campaignData,campaignWorld,campaignVisit,sceneDoc,checkCampaign} from './campaign.js'
+import {encounter} from './encounter.js'
 import {createNpcPatrolSession} from './authoring/moving-npc.js'
 import {stormSession} from './authoring/storm.js'
 import {observers} from './authoring/behavior.js'
@@ -19,7 +22,7 @@ import { publishedGameHtml } from './published-game-shell.js'
 import { defaultStudioSessionMenu } from './session-menu-profile.js'
 import { actorOutfit, studioActorOutfits } from './wardrobe-catalog.js'
 import { environmentValues } from './environment.js'
-import { createReleaseLatch } from '@travessia/engine'
+import { createReleaseLatch, checkpointChecksum } from '@travessia/engine'
 import { createPosePreview, previewPoseProgress } from './pose-preview.js'
 import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import { prepareCharacters } from '@travessia/engine/character-controller'
@@ -70,9 +73,110 @@ export async function laboratory(published) {
     },
     cancel() { transforming = false; inspect(); status('Transformação cancelada.') }}:{})
   })
-  let project,actions,agents,storm,patrols
+  let project,actions,agents,storm,patrols,combat
   let edits = editor ? history(blank(), { load: validate, validate }) : null
-  let publishedDocument
+  let publishedDocument,journey,trip,journeyHud,travelTo
+  let crossing=false,warm,playSession,saveButton,savePending=false
+  // A play session owns the live world, never the authoring cursor. Async
+  // preparations must still belong to this session when they resolve.
+  function cancelPreparation(event){
+    if(event.code==='Escape'&&busy&&playSession&&!player.body){
+      event.preventDefault()
+      leavePlayer()
+    }
+  }
+  window.addEventListener('keydown',cancelPreparation)
+  function prepareSuccessor(){
+    const id=trip?.next
+    // Start decoding only the next scene's packs, keeping a single live world.
+    warm=id?{id,ready:prepareScene(sceneDoc(journey.document,id).world).then(()=>null,e=>e)}:null
+  }
+  function saveGame(automatic=false){
+    if(editor||!trip||trip.done||!player.body||crossing||travelTo)return
+    const {x,y,z,yaw,pitch,grounded}=player.body
+    if(!grounded||Math.abs(y)>.3||sim.shots.length||actions?.inspect().active||player.interaction?.active){
+      if(!automatic)trip.warn('Para salvar, pise no chão e termine a ação.')
+      return
+    }
+    savePending=false
+    try{
+      trip.save({time,player:{x,y,z,yaw,pitch},objects:sim.saveObjects(),
+        combat:combat?.checkpoint(),actions:actions?.checkpoint(),operations:player.saveOperations(),
+        observers:agents?.checkpoint()??{},patrol:patrols?.checkpoint()??{}})
+    }catch(e){trip.warn('Falha ao salvar · '+e.message)}
+    paintJourney()
+  }
+  function paintJourney(){
+    if(!trip)return
+    if(!journeyHud){
+      journeyHud=document.createElement('div')
+      journeyHud.id='journey-hud'
+      journeyHud.style.cssText='position:absolute;left:50%;top:16px;transform:translateX(-50%);background:#0f171be6;color:#f8ead3;border:1px solid #ffffff23;padding:12px 20px;border-radius:8px;font:500 14px/1.55 system-ui;white-space:pre-line;text-align:center;pointer-events:none;z-index:2;max-width:80%'
+      canvas.parentNode.append(journeyHud)
+    }
+    if(!editor){
+      if(!saveButton){
+        saveButton=document.createElement('button')
+        saveButton.id='journey-save'
+        saveButton.textContent='Salvar partida'
+        saveButton.title='Guardar neste navegador · Ctrl + S'
+        saveButton.onclick=()=>{saveGame();canvas.focus()}
+        $('exit-player').before(saveButton)
+      }
+      saveButton.hidden=trip.done
+      saveButton.disabled=busy||crossing
+    }
+    journeyHud.hidden=false
+    journeyHud.dataset.chapter=trip.id
+    journeyHud.dataset.region=trip.region
+    journeyHud.dataset.complete=String(trip.done)
+    const energy=actions?.inspect().resource
+    const label=trip.message+(combat?'\n'+combat.status:'')+(energy!==undefined?' · Mana '+energy:'')
+    if(journeyHud.textContent!==label)journeyHud.textContent=label
+  }
+  async function prepareScene(scene){
+    if(['forest','rocky'].includes(scene.environment?.surface))await view.prepareTerrain()
+    if(scene.entities.some(e=>e.kind==='vegetation'))await view.prepareVegetation()
+    if(scene.entities.some(e=>e.kind==='actor'))await view.prepareActor()
+  }
+  async function travel(id){
+    const visit=trip
+    if(!visit||busy||!player.body||crossing)return
+    crossing=true
+    setRunning(false)
+    try{
+      setBusy(true)
+      try{
+        const next=sceneDoc(journey.document,id).world
+        const failure=warm?.id===id?await warm.ready:await prepareScene(next)
+        if(failure)throw failure
+        if(!active||trip!==visit||!player.body)return
+        releaseLiveWorld()
+        refresh(true,next)
+      }finally{setBusy(false)}
+      if(visit!==trip)return
+      await enterPlayer()
+      if(visit!==trip)return
+      if(!player.body)throw Error(message.text)
+      visit.enter(id)
+      prepareSuccessor()
+      paintJourney()
+      canvas.focus()
+    }catch(e){
+      if(visit!==trip)return
+      leavePlayer()
+      if(!editor)showPublishedMenu(true,e.message)
+      status(e.message,true)
+    }finally{crossing=false;publishWorkspace()}
+  }
+  window.addEventListener('keydown',event=>{
+    if(!editor&&trip&&player.body&&running&&event.code==='KeyS'&&(event.ctrlKey||event.metaKey)){
+      event.preventDefault()
+      if(!event.repeat)saveGame()
+      return
+    }
+    if(trip&&player.body&&running&&!event.repeat&&!event.ctrlKey&&!event.metaKey)trip.choose(event.key)
+  })
   let revision=0, message={text:"",error:false,sequence:0}, publishWorkspace=()=>{}
   let doc,
     sim,
@@ -106,6 +210,61 @@ export async function laboratory(published) {
     canEdit:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
   }):null
   const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
+  const cuePlayer=sequenceTransport(canvas)
+  const score=editor?authorPorts.sequencePanel({read:()=>doc,edit:fn=>{
+    if(!editAllowed())throw Error('Conclua a edição atual.')
+    change(fn)
+  }}):null
+  if(score)$('tools').append(score.panel)
+  const story=editor?authorPorts.chapterPanel({
+    crossing:()=>field.crossing,
+    prepare:()=>collectionOperation(()=>Promise.all([view.prepareTerrain(),view.prepareVegetation()])),
+    commit(fn){
+      if(!editAllowed())throw Error('Conclua a edição atual.')
+      change(fn,null)
+      if(doc.riverCrossing)view.overlook(field.crossing)
+    },
+    point(fn){
+      if(!editAllowed())throw Error('Conclua a edição atual.')
+      pending={point:fn};syncTransform();status('Clique no terreno para definir a saída da missão.')
+    }
+  }):null
+  if(story)$('tools').append(story.panel,story.tree)
+  const cast=editor?authorPorts.encounterPanel(fn=>{
+    if(!editAllowed())throw Error('Conclua a edição atual.')
+    change(d=>fn(d,selected))
+  },authorPorts.castHands):null
+  if(cast)$('tools').append(cast.panel)
+  const land=editor?authorPorts.landscapePanel({
+    async run(tool,options){
+      if(!editAllowed())throw Error('Conclua a edição atual ou pressione Esc.')
+      setBusy(true)
+      try{
+        if(['terrain','river'].includes(tool))await view.prepareTerrain()
+        if(['brush','grove'].includes(tool))await view.prepareVegetation()
+        if(!active)return
+        if(['path','spawn','arch','brush'].includes(tool)){
+          pending={tool,options}
+          status(tool==='path'?'Clique no início da trilha livre de vegetação.':'Clique no terreno. Esc cancela.')
+        }else{
+          change(d=>authorPorts.landscape(d,tool,options))
+          if(tool==='grove'||tool==='river')view.overlook(field.crossing??0)
+        }
+      }finally{setBusy(false)}
+    },
+    replace(asset,radius){
+      if(!editAllowed())throw Error('Conclua a edição atual.')
+      change(d=>{
+        const e=d.entities.find(e=>e.id===selected)
+        if(e?.kind!=='vegetation')throw Error('Selecione a planta.')
+        e.asset=asset
+        e.solid=!!vegetationCatalogue[asset]?.procedural&&radius!==0
+        if(e.solid)e.trunk=radius
+        else delete e.trunk
+      })
+    }
+  }):null
+  if(land)$('tools').append(land.panel)
   const npcPatrolPanel=editor?mountNpcPatrolPanel($('actor-fields'),{document:()=>edits.document,selection:()=>selected,extent:worldExtent,edit:fn=>change(fn),canEdit:editAllowed}):null
   const rigidPropertyPanel=editor?mountRigidPropertyPanel($('rigid-properties-mount'),{document:()=>edits.document,selection:()=>selected,edit:fn=>change(fn),canEdit:editAllowed}):null
   const localLightPanel=editor?mountLocalLightPanel($('local-lights-mount'),{document:()=>edits.document,extent:()=>worldExtent(edits.document),edit:fn=>change(fn),canEdit:editAllowed}):null
@@ -215,7 +374,7 @@ export async function laboratory(published) {
   function publishedNavigation(){
     const output=$('player-navigation');let routeText=''
     const panel=navigationPanel({read:()=>({config:doc?.navigation,ports:{field,entities:doc.entities,colliders:sim.colliders(),clearSegment:sim.clearSegment,extent:worldExtent(doc)}}),
-      show:view.navigation.show,clear:view.navigation.clear,report(r){
+      show:route=>{if(publicationPolicy?.allows('diagnostics')!==false)view.navigation.show(route)},clear:view.navigation.clear,report(r){
         output.dataset.state=r.state
         routeText=navigationReportText(r);output.value=routeText+' · Sem observação.'
       }})
@@ -226,8 +385,10 @@ export async function laboratory(published) {
     }}
   }
   let nextNavObservation=0
-  function leavePlayer() {
+  function releaseLiveWorld() {
+    cuePlayer.clear()
     authoredHud.setActive(false)
+    combat?.dispose();combat=undefined
     storm?.dispose();storm=undefined
     agents?.dispose();agents=undefined
     patrols?.dispose();patrols=undefined
@@ -246,6 +407,23 @@ export async function laboratory(published) {
     $('player-motion').hidden=true
     $('player-interaction').hidden=true
     setRunning(false)
+  }
+  function leavePlayer(){
+    const session=playSession
+    playSession=undefined
+    crossing=false
+    journey=trip=travelTo=warm=undefined
+    if(journeyHud)journeyHud.hidden=true
+    if(saveButton)saveButton.hidden=true
+    savePending=false
+    try{releaseLiveWorld()}finally{
+      if(editor&&session){
+        selected=session.selection
+        // Even cancellation between two world activations returns here.
+        // Never push a history entry or reuse the visiting world's view.
+        refresh(session.campaign)
+      }
+    }
     if(editor){
       $('tools').hidden=false;$('command').hidden=false;$('menu').hidden=false
       $('menu').setAttribute('aria-expanded','true');$('controls').textContent=editControls
@@ -268,10 +446,26 @@ export async function laboratory(published) {
   const enterPlayer=async () => {
     if (busy||(editor&&posePreview.blocked)) return
     if(doc?.voxelTerrain&&!voxelPlayReady){status('Ponto inicial volumétrico sem apoio nativo; revise a posição.',true);return}
+    if(!crossing)playSession={selection:selected,campaign:!!doc.campaign}
+    const owner=playSession
+    const current=()=>active&&owner===playSession
     setBusy(true)
     try {
+      if(!crossing&&doc.campaign){
+        journey=campaignData(doc)
+        checkCampaign(journey)
+        let storage
+        if(!editor)try{storage=localStorage}catch{}
+        const models=[...new Set(journey.document.documents.flatMap(d=>d.world.entities.filter(e=>e.kind==='glb').map(e=>e.asset)))].sort()
+        trip=campaignVisit(journey,{storage,restore:!editor,models:models.map(k=>[k,checkpointChecksum(assets.get(k).bytes)])})
+        if(trip.id!==journey.active||trip.resume){
+          await prepareScene(trip.world)
+          if(!current())return
+          refresh(true,trip.world,trip.resume)
+        }
+      }
       await Promise.all([view.prepareActor(), player.prepare()])
-      if (!active) return
+      if (!current()) return
       requireOperationModelBindings(doc,operationAssets)
       if(doc.riverCrossing&&!view.riverActive)throw Error('Travessia física e visual indisponível.')
       pending = undefined
@@ -280,39 +474,45 @@ export async function laboratory(published) {
       const voxelSpawn=voxel?.beginPlay(doc.playerSpawn)
       if(voxel)sim.beginVoxelPlay()
       view.beginPlayer(field, doc.model??studioSpec.character.model,doc.playProfile,movementProfile(profileId).walk)
-      const preview=!voxel&&(doc.sceneSegments!==undefined||editor&&doc.terrainProfile===undefined&&!isSectorWorld(doc)&&$('transition-preview').checked)
+      const preview=!voxel&&(doc.bridgeCourse||doc.sceneSegments!==undefined||editor&&doc.terrainProfile===undefined&&!isSectorWorld(doc)&&$('transition-preview').checked)
       const sandbox=editor&&preview&&$('transition-checkpoint').checked?studioSessionCheckpoint(doc,assets):null
-      const saved=sandbox?.entry.status==='ok'?sandbox.entry.value:null
+      const resume=crossing?null:trip?.resume
+      const saved=resume?{...resume.player,campaign:true,operations:resume.operations}:sandbox?.entry.status==='ok'?sandbox.entry.value:null
+      combat=encounter(doc,resume?.combat)
+      if(resume&&combat)for(const e of doc.entities)if(combat.defeated(e.id))sim.retireActor(e.id)
       const restored=player.enter(sim,field,profileId,saved,voxel?{physics:voxel.physics,voxelSpawn}:view.sectorTerrain?{physics:view.sectorPhysics,residency:view.sectorTerrain}:view.riverPhysics?{physics:view.riverPhysics}:null,doc)
+      if(resume&&!restored)throw Error('Posição da partida indisponível.')
       if(saved&&!restored)sandbox.denyRestore()
-      agents=observers(view.recipes,doc,sim,field,actorSpec.actions)
+      agents=observers(view.recipes,doc,sim,field,actorSpec.actions,resume?.observers)
       if(doc.npcPatrols){
         const visit=player.body
-        const next=await createNpcPatrolSession(doc,{sim,field,physics:player.patrolPhysics,extent:worldExtent(doc)})
-        if(!active||player.body!==visit){next?.dispose();return}
+        const next=await createNpcPatrolSession(doc,{sim,field,physics:player.patrolPhysics,extent:worldExtent(doc),saved:resume?.patrol})
+        if(!current()||player.body!==visit){next?.dispose();return}
         patrols=next
       }
       if(view.performance)actions=playerActions(view.performance,{
         canFire:()=>sim.shots.length<100,
         fire(speed){
           const {point,direction}=view.aim()
-          sim.fire(point,direction,speed,0)
+          sim.fire(point,direction,speed,0,(id,distance)=>{
+            if(!trip?.dormant(id)&&combat?.hit(id,distance)&&trip&&combat.defeated(id))sim.retireActor(id)
+          })
           fired++
           return sim.shots.at(-1)
         },
         push:id=>commitPerformanceToolPush(sim,field,player.body,id),
         targetPresent:id=>sim.interactionSocket(id)!==null,
-      })
+      },resume?.actions)
       storm=stormSession(doc,{field,sim,signal:view.signal,actions})
       if (preview) {
         transition=studioTransition(doc,view,sandbox,doc.sceneSegments)
         await transition.start(player.body.z,player.body)
-        if(!active||!player.body)return
+        if(!current()||!player.body)return
         $('player-transition').hidden=false
       }
       if(doc.navigation){
         await navigation.calculate()
-        if(!active||!player.body)return
+        if(!current()||!player.body)return
         $('player-navigation').hidden=false
         nextNavObservation=time
       }
@@ -325,11 +525,14 @@ export async function laboratory(published) {
       $('player-interaction').hidden=false
       if(editor){$('command').hidden=true;$('menu').hidden=true}
       $('controls').textContent = voxel?'WASD move · Shift corre · Espaço pula · Mouse olha · Esc edita · exploração em primeira pessoa':
-        'WASD move · Shift corre · '+(movementProfile(profileId).dash?'Toque duplo WASD esquiva · ':'')+'Espaço pula · E interage · V troca a câmera · Clique para capturar o mouse e disparar · Esc edita'
+        'WASD move · Shift corre · '+(movementProfile(profileId).dash?'Toque duplo WASD esquiva · ':'')+'Espaço pula · E interage · V troca a câmera · Shift + arrastar mira · Clique captura o mouse · Esc edita'
       if(!editor){$('panel').dataset.session='playing';$('controls').textContent=$('controls').textContent.replace('Esc edita','Esc menu')}
+      if(!crossing){paintJourney();prepareSuccessor()}
       status('Controle o jogador da Travessia dentro deste mundo.')
     } catch (error) {
-      if(transition||player.body)leavePlayer();else{sim?.endVoxelPlay?.();view.endPlayer()}
+      if(owner!==playSession)return
+      if(crossing)throw error
+      leavePlayer()
       status(error.message, true)
     } finally {
       setBusy(false)
@@ -338,7 +541,7 @@ export async function laboratory(published) {
   if(editor)$('play').onclick=enterPlayer
   let transition
   let fired = 0,
-    fps = 0
+    fps = 0, frameTime=0, frameCount=0
   function status(text, error = false) {
     $('status').textContent = text
     $('status').toggleAttribute('data-error', error)
@@ -387,6 +590,10 @@ export async function laboratory(published) {
     }
     $('mannequin').value = doc.model ?? studioSpec.character.model
     $('movement-profile').value=doc.movementProfile??defaultMovementProfile
+    score.sync(doc,revision)
+    cast.sync(entity,doc,revision)
+    land.sync(entity,doc)
+    story.sync(edits.document,revision)
     $('actor-fields').hidden = entity?.kind !== 'actor'
     if (entity?.kind === 'actor') {
       $('actor-model').value = entity.model ?? (entity.id % 2 ? 'man' : 'woman')
@@ -402,6 +609,7 @@ export async function laboratory(published) {
     $('wind').disabled=entity?.kind!=='glb'
     $('wind').checked=!!entity?.wind
     $('wind-status').hidden=!entity?.wind||entity.kind!=='glb'
+    if(entity?.kind==='vegetation')$('vegetation-info').textContent=entity.solid?'Tronco físico · raio ajustado à escala':'Decoração sem colisão · vento e detalhe automáticos.'
     const weighted=view.vegetationMeshes(entity?.id)
     $('wind-status').textContent=weighted?weighted+' malha(s) com peso de vento.':'Sem pesos _BEND válidos: modelo permanece estático.'
     $('undo').disabled = !edits.canUndo
@@ -481,13 +689,13 @@ export async function laboratory(published) {
     $('fire').disabled=posePreview.blocked||!!doc?.voxelTerrain
     syncTransform()
   }
-  function refresh(rebuild = true) {
+  function refresh(rebuild = true,scene,saved) {
     if(editor&&posePreview.blocked)endPosePreview(true)
     view.cancelTransform()
     if (player.body) leavePlayer()
     view.vfx?.stop()
     navigation.invalidate()
-    doc = editor?edits.document:publishedDocument
+    doc = scene??(editor?edits.document:publishedDocument)
     authoredHud.setDocument(doc.hud)
     const terrain = makeWorld(doc)
     field = terrain.field
@@ -495,14 +703,14 @@ export async function laboratory(published) {
     sim?.releaseSectorBodies?.()
     view.releaseTerrain()
     sim?.dispose?.()
-    sim = simulate(doc, terrain, assets)
-    time = fired = 0
+    sim = simulate(doc, terrain, assets,saved)
+    time = saved?.time??0;fired = 0
     setRunning(false)
     if(audioPanel)audioPanel.invalidate();else audio.stop()
     if (rebuild||isSectorWorld(doc)||doc.riverCrossing||doc.voxelTerrain) view.rebuild(doc, terrain,sim)
     else view.resetEnvironment(terrain)
     view.resetPlayback()
-    inspect()
+    if(!scene||!editor)inspect()
     metrics()
   }
   function applyVoxelEdit(request){
@@ -534,11 +742,18 @@ export async function laboratory(published) {
     inspect()
   }
   function place(kind, x, z, asset) {
+    if(kind==='player'){
+      change(d=>authorPorts.landscape(d,'spawn',{at:{x,z}}),null)
+      status('Entrada do jogador definida. Use Jogador para ajustar corpo e movimento.')
+      return
+    }
+    const role=Object.hasOwn(authorPorts.roles,kind)?kind:null
+    if(role)kind='actor'
     const used = new Set(doc.entities.map((e) => e.id))
     let id = 1
     while (used.has(id)) id++
     change(
-      (world) =>
+      (world) => {
         world.entities.push({
           id,
           kind,
@@ -549,20 +764,43 @@ export async function laboratory(published) {
           scale: 1,
           solid: kind!=='vegetation',
           ...(asset ? { asset } : {}),
-        }),
+        })
+        if(role)authorPorts.characterPreset(world,world.entities.at(-1),role)
+      },
       id,
     )
+  }
+  function groundPoint(event){
+    const point=view.pick(event,'ground')
+    if(!point)return
+    const snap=v=>Math.max(4-worldExtent(doc),Math.min(worldExtent(doc)-4,Math.round(4*v)/4))
+    return {x:snap(point.x),z:snap(point.z)}
+  }
+  async function drop(type,clientX,clientY){
+    if(!editAllowed()||doc.voxelTerrain)return false
+    const point=groundPoint({clientX,clientY})
+    if(!point){status('Solte o objeto sobre o terreno.',true);return false}
+    const species=Object.hasOwn(vegetationCatalogue,type)
+    setBusy(true)
+    try{
+      if(species)await view.prepareVegetation()
+      if(type==='actor'||Object.hasOwn(authorPorts.roles,type))await view.prepareActor()
+      if(!active)return false
+      place(species?'vegetation':type,point.x,point.z,species?type:undefined)
+      return true
+    }catch(error){status(error.message,true);return false}
+    finally{setBusy(false)}
   }
   async function armPlacement(kind, asset) {
     if(doc?.voxelTerrain){status('Objetos volumétricos ainda indisponíveis.',true);return}
     if (busy) return
     setBusy(true)
     try {
-      if (kind === 'actor') await view.prepareActor()
+      if (kind === 'actor'||Object.hasOwn(authorPorts.roles,kind)) await view.prepareActor()
       if(kind==='vegetation')await view.prepareVegetation()
       pending = { kind, asset }
       syncTransform()
-      status('Clique no terreno para inserir ' + kinds[kind].toLowerCase() + '. Esc cancela.')
+      status('Clique no terreno para inserir ' + (kind==='player'?'o jogador':kinds[kind]??authorPorts.roles[kind]).toLowerCase() + '. Esc cancela.')
     } catch (error) {
       status(error.message, true)
     } finally {
@@ -590,21 +828,44 @@ export async function laboratory(published) {
     if(transition&&player.body)transition.update(player.body.z,player.body)
     storm?.step(player.body,climate?.state.storm??0)
     agents?.step(player.body)
-    patrols?.step(player.body)
+    patrols?.step(player.body,id=>combat?.defeated(id)||trip?.dormant(id))
+    if(player.body)combat?.step(player.body,agents?.intents,sim,field,patrols,trip?.dormant)
+    if(trip&&combat?.health('player')===0){
+      const visit=trip
+      setRunning(false)
+      queueMicrotask(()=>{
+        if(visit!==trip)return
+        leavePlayer()
+        if(editor)status('Fim da partida · vida esgotada.')
+        else showPublishedMenu(true,'Vida esgotada. Jogue novamente para retomar a partida salva.')
+      })
+      return
+    }
     actions?.step()
     sim.step(dt)
+    if(trip&&player.body&&!crossing&&!travelTo){
+      const chapter=trip.id
+      travelTo=trip.step(player.body,combat,player.interaction?.operations,transition,field)
+      if(!editor&&trip.id!==chapter)savePending=true
+      if(travelTo)queueMicrotask(()=>{const id=travelTo;travelTo=undefined;if(id)void travel(id)})
+    }
     for(const fact of sim.drainAudioFacts())audio.accepted(fact)
     time=next
+    if(savePending)saveGame(true)
     if(player.body&&navigation.ready&&time>=nextNavObservation){
       nextNavObservation=time+.125
       navigation.observe()
     }
   }
   function tick(now) {
-    const elapsed = Math.min(0.1, (now - (last ?? now)) / 1000)
+    const wall = (now - (last ?? now)) / 1000
+    const elapsed = Math.min(0.1,wall)
     view.vfx?.elapsed(elapsed)
     last = now
-    if (elapsed) fps += (1 / elapsed - fps) * 0.1
+    if(wall>0){
+      frameTime+=wall;frameCount++
+      if(frameTime>=1){fps=frameCount/frameTime;frameTime=frameCount=0}
+    }
     let finishAfterDraw=false
     if(editor&&posePreview.blocked){
       accumulator=0
@@ -652,11 +913,14 @@ export async function laboratory(published) {
       // Clean publication retains native interaction intent/acceptance; only
       // the raw internal entity ID is omitted from player-facing text.
       const diagnosticIds=publicationPolicy?.allows('diagnostics')!==false
+      cuePlayer.update(doc.sequence,time,running)
+      paintJourney()
       authoredHud.update({body,operations:interaction?.operations})
       // Voxel exploration has no interaction host; clean publication suppresses IDs.
       writeStudioInteractionHint(hint,interaction,updateOperations,operationActionLabels,diagnosticIds)
     }
     view.draw(sim, time, player.body,player.cameraImpact,player.hardware,player.cameraSupport,player.boundary)
+    if(editor)story.project(canvas,player.body?null:view)
     audio.update(view.audioListener(),time)
     const sectors=view.sectorTerrain
     if(sectors){const st=sectors.stats,bodies=sim.sectorBodies;$('world-sectors').value=`${st.render} setores visuais · ${st.physics} colisores de terreno · ${sectors.backlog} pendentes`+(bodies?` · ${bodies.active} corpos ativos / ${bodies.suspended} suspensos`:'');if(sectors.failed)status(sectors.failed.error.message,true)}else $('world-sectors').value=doc.terrainProfile!==undefined?('Perfil autorado · '+terrainDocumentBounds(doc).width+' m físicos · '+worldExtent(doc)*2+' m jogáveis · '+(view.riverActive?'rio e ponte ativos':'terreno sem ponte/água de vale')):''
@@ -666,7 +930,7 @@ export async function laboratory(published) {
       const stats=view.presentationStats(),a=actions?.inspect()
       const output=$('performance')
       output.hidden=false
-      const text=stats.gestures+(stats.gestures===1?' gesto':' gestos')+' · '+stats.effects+' VFX · '+
+      const text=(combat?combat.status+' · ':'')+stats.gestures+(stats.gestures===1?' gesto':' gestos')+' · '+stats.effects+' VFX · '+
         stats.particles+' partículas · '+(stats.faces?stats.faces+(stats.faces===1?' expressão · ':' expressões · '):'')+stats.materials+(stats.materials===1?' material':' materiais')+
         (stats.flights?' · VFX em voo '+stats.flights:'')+
         (stats.drops?' · '+stats.drops+' descartes':'')+
@@ -784,6 +1048,8 @@ export async function laboratory(published) {
   remove = () => safely(() => {
     if (selected != null)
       change((world) => {
+        const actor=world.entities.find(e=>e.id===selected)
+        if(actor?.character)authorPorts.releaseCharacter(world,selected)
         world.entities = world.entities.filter((e) => e.id !== selected)
       })
     pending = undefined
@@ -825,11 +1091,20 @@ export async function laboratory(published) {
       pointer = null
       if (!click || event.button !== 0) return
       if (!pending) return select(view.pick(event, 'object'))
-      const point = view.pick(event, 'ground')
-      if (!point) return
-      const snap = (v) => Math.max(4-worldExtent(doc), Math.min(worldExtent(doc)-4, Math.round(4 * v) / 4))
-      const [x, z] = [snap(point.x), snap(point.z)]
-      if (pending.move != null) {
+      const point=groundPoint(event)
+      if(!point)return
+      const {x,z}=point
+      if(pending.point){
+        pending.point({x,z})
+        status('Saída marcada. Aplique a missão para guardar.')
+      }else if(pending.tool){
+        const {tool,options}=pending
+        if(tool==='path'&&!options.from){
+          options.from={x,z};status('Clique no fim da trilha. Esc cancela.');return
+        }
+        pending=undefined
+        change(d=>authorPorts.landscape(d,tool,{...options,at:{x,z}}))
+      }else if (pending.move != null) {
         const id = pending.move
         const found = doc.entities.find((e) => e.id === id)
         if (found)
@@ -919,11 +1194,15 @@ export async function laboratory(published) {
     }
   }
   }
-  function serializeWorld() {
+  function serializeWorld(publish=false) {
+    const doc=edits.document
     requireOperationModelBindings(doc,operationAssets)
+    const data=campaignData(doc)
+    if(publish)checkCampaign(data)
+    const output=publish&&data?campaignWorld(data,data.document.entry):doc
     const used = new Set(doc.entities.filter(e => e.kind === 'glb').map(e => e.asset))
     return JSON.stringify({
-      ...validate(doc),
+      ...validate(output),
       models: Object.fromEntries(Array.from(used, id => [id, encode(assets.get(id).bytes)])),
     })
   }
@@ -934,7 +1213,7 @@ export async function laboratory(published) {
   const publishWorld = () => safely(() => {
     if(doc.voxelTerrain&&!voxelPlayReady)throw Error('Exportação volumétrica requer ponto inicial nativo válido.')
     const packageData=JSON.parse(document.getElementById('studio-game-package').textContent)
-    downloadWorld([publishedGameHtml({document:serializeWorld(),style:packageData.style,runtime:packageData.runtime,
+    downloadWorld([publishedGameHtml({document:serializeWorld(true),style:packageData.style,runtime:packageData.runtime,
       licenses:document.getElementById('studio-dependency-licenses').textContent})], 'text/html;charset=utf-8', 'html')
     status('HTML exportado. Abra o arquivo para jogar offline.')
   })
@@ -945,6 +1224,8 @@ export async function laboratory(published) {
     try {
     const { models, ...world } = JSON.parse(text)
     validate(world)
+    const projectData=campaignData(world)
+    if(projectData&&editor)for(const scene of projectData.document.documents)await prepareScene(scene.world)
     if(['forest','rocky'].includes(environmentValues(world).surface))await view.prepareTerrain()
     let total = assetBytes
     for (const e of world.entities) {
@@ -967,6 +1248,11 @@ export async function laboratory(published) {
     for(const e of world.entities)if(e.kind==='glb')e.asset=incoming.get(e.asset).id
     requireOperationModelBindings(world,remappedOperations)
     if(editor)edits.edit((draft) => {
+      delete draft.campaign
+      delete draft.bridgeCourse
+      delete draft.sequence
+      delete draft.mission
+      delete draft.spell
       delete draft.model
       delete draft.movementProfile
       delete draft.playProfile
@@ -999,6 +1285,7 @@ export async function laboratory(published) {
     revision++
     pending = selected = undefined
     refresh()
+    if(editor&&world.riverCrossing&&world.campaign)view.overlook(field.crossing)
     } catch(error) {
       if(!admitted){
         // These decoded resources never reached the live registry/history.
@@ -1151,8 +1438,7 @@ export async function laboratory(published) {
         canvas.inert=false
         $('status').closest('.studio-bottom').inert=false
         try{
-          // A replay resets the real scenario; no retained-state resume is
-          // claimed when the native player has been torn down.
+          // Rebuild the published document and read only the matching visit.
           if(publishedStarted)refresh()
           await enterPlayer()
           if(!player.body||!running)throw Error($('status').value||$('status').textContent||'Falha ao iniciar o mundo.')
@@ -1171,7 +1457,7 @@ export async function laboratory(published) {
     }
   } else {
     refresh()
-    status('Plano de 64 × 64 m. Escolha um asset no mod menu para começar.')
+    status('Plano de 64 × 64 m. Abra o catálogo ou escolha um terreno.')
   }
   if(editor){
     const root=document.createElement('div')
@@ -1197,6 +1483,8 @@ export async function laboratory(published) {
     project.sync()
     const catalogue=[
       ...Object.entries(kinds).filter(([kind])=>!['vegetation','glb'].includes(kind)).map(([type,name])=>({type,name,source:'Nativo'})),
+      {type:'player',name:'Jogador · ponto de entrada',source:'Protagonista controlável · reposiciona a entrada'},
+      ...Object.entries(authorPorts.roles).map(([type,name])=>({type,name,source:'Personagem com comportamento'})),
       ...Object.entries(vegetationCatalogue).map(([type,entry])=>({type,name:entry.label,source:entry.procedural?'Procedural · atlas CC0':'Poly Haven · CC0'})),
       {type:'import',name:'Importar GLB',source:'glTF / GLB · até 12 MiB'},
       ...studioMaterialAssets
@@ -1207,19 +1495,20 @@ export async function laboratory(published) {
     const {port,notify}=workspacePort(()=>({
       revision,selected:selected==null?'':String(selected),
       objects:doc.entities.map(e=>({id:String(e.id),type:e.kind==='vegetation'?e.asset:e.kind,
-        name:e.kind==='vegetation'?vegetationCatalogue[e.asset].label:kinds[e.kind],
+        name:e.kind==='vegetation'?vegetationCatalogue[e.asset].label:e.character?.name??kinds[e.kind],
         asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
-      catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body,running,posing:posePreview.blocked,busy,active,behaviorIds:[...(agents?.actorIds()??[]),...(patrols?.actorIds()??[])],
+      catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body||crossing,running,posing:posePreview.blocked,busy,active,behaviorIds:[...(agents?.actorIds()??[]),...(patrols?.actorIds()??[])],
       elapsed:time,canEdit:available()&&!running&&!pending,
       canUndo:edits.canUndo,canRedo:edits.canRedo,
       profile:doc.terrainProfile!==undefined||doc.voxelTerrain!==undefined,voxelAuthoringOnly:!!doc.voxelTerrain&&!voxelPlayReady,voxelWorld:!!doc.voxelTerrain,extent:worldExtent(doc)*2,
       transform:{mode:$('gizmo-mode').value,snap:$('gizmo-snap').checked,selected:!!selected,rotate:doc.entities.find(e=>e.id===selected)?.kind!=='platform'},
-      fps:Math.round(fps),message
+      fps:fps<10?Number(fps.toFixed(1)):Math.round(fps),message
     }),{
       select:guard(id=>{const n=Number(id);if(id===''||doc.entities.some(e=>e.id===n))select(id===''?undefined:n)}),
       focus:guard(()=>view.focus(selected)),
       mode:guard(value=>{if(['translate','rotate','scale'].includes(value)){ $('gizmo-mode').value=value;view.cancelTransform();syncTransform() }}),
       snap:guard(()=>{$('gizmo-snap').checked=!$('gizmo-snap').checked;view.cancelTransform();syncTransform()}),
+      drop:guard(drop),
       insert:guard(type=>{if(doc.voxelTerrain){status('Objetos volumétricos ainda indisponíveis.',true);return}if(type==='import')$('glb').click();else if(Object.hasOwn(vegetationCatalogue,type))return armPlacement('vegetation',type);else if(catalogue.some(e=>e.type===type&&!e.material))return armPlacement(type)}),
       material:key=>safely(()=>{if(!editAllowed())throw Error('Pare a simulação e conclua a edição.');const entry=materialAsset(key);project.openMaterial(entry,thumbnailFor(key))}),
       materialThumbnail:thumbnailFor,
@@ -1228,13 +1517,14 @@ export async function laboratory(published) {
       load:guard(importWorld),remove:guard(remove),undo:guard(()=>takeHistory('undo')),redo:guard(()=>takeHistory('redo')),
       save:guard(saveWorld),publish:guard(publishWorld),play:guard(enterPlayer),
       pause:()=>{if(active&&!busy&&!posePreview.blocked)safely(()=>setRunning(!running))},
-      stop:()=>{if(!active||busy)return;if(player.body){leavePlayer();return}if(editor&&posePreview.blocked)endPosePreview(true);else resetSimulation()},
+      stop:()=>{if(!active)return;if(playSession||player.body){leavePlayer();return}if(busy)return;if(editor&&posePreview.blocked)endPosePreview(true);else resetSimulation()},
       restore:guard(resetSimulation),
       inspectBehavior:id=>player.body&&!running&&!busy?(agents?.inspect(id)??patrols?.inspectActor(id)??null):null
     },{
       inspectBehavior:[id=>Number.isSafeInteger(id)&&id>0],
       select:[id=>typeof id==='string'&&(id===''||/^[1-9]\d*$/.test(id))],
       mode:[mode=>['translate','rotate','scale'].includes(mode)],
+      drop:[type=>catalogue.some(entry=>entry.type===type&&type!=='import'&&!entry.material),Number.isFinite,Number.isFinite],
       insert:[type=>catalogue.some(entry=>entry.type===type&&!entry.material)],
       material:[key=>typeof key==='string'&&!!materialAsset(key)],
       materialThumbnail:[key=>typeof key==='string'&&!!materialAsset(key)],
@@ -1257,7 +1547,7 @@ export async function laboratory(published) {
       if(editor&&posePreview.blocked)endPosePreview(true)
       view.cancelTransform()
       navigation.invalidate()
-      if (player.body) leavePlayer()
+      if (playSession||player.body) leavePlayer()
       view.vfx?.stop()
       audio.dispose();audioStatus()
       cancelAnimationFrame(frame)
