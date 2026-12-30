@@ -19,6 +19,7 @@ function canonical(variant,model){
 // and reaction still retain all existing isotropic margins; the ground
 // contribution does not expand X/Z because the actual query cannot move there.
 function rootGroundBox(box,padding,ground){box.expandByScalar(padding);box.min.y-=ground;box.max.y+=ground;return box}
+export function campaignWoodSurfaceFor(variant,model){return canonical(variant,model).surface}
 export function prepareCampaignWoodContact(visit){
  if(!visit||visit.retired)return null
  if(visits.has(visit))return visits.get(visit)

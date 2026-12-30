@@ -18,6 +18,9 @@ import {authorForestCover,campaignForestManifest} from './campaign-forest.js'
 import {campaignVegetationResponse,grassReactionId,reactionMatrix,vegetationTreeObstacles,reactionLocalHeight,bindReactionDescriptor} from './vegetation-response.js'
 import {vegetationProfiles} from '@travessia/engine/vegetation-reaction'
 import {campaignBarkMaterial} from './tree-bark-material.js'
+import {campaignWoodSurfaceFor} from './campaign-wood-contact.js'
+import {createSurfaceDetailSelector,createWoodUltraDetailView} from '@travessia/engine/surface-ultra-detail'
+import {vegetationPoseSnapshot} from '@travessia/engine/graphics'
 import {campaignTreeVariant,campaignTreeMode,campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy,campaignWoodStyle,campaignLimbAmplitude,campaignTreeWindProfile} from './campaign-tree-visual.js'
 
 export const plants=()=>decodeVegetationPack(pack)
@@ -127,6 +130,27 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   let reaction=visit?.reaction??(reactive?campaignVegetationResponse(patches,sets.bush,reactiveTrees,'dante-veg-'+i+'-'+game.seed):null),borrowedVisit=visit,activeLease=null
   if(visit){activeLease=visit.borrow();const handle={dispose(){activeLease?.dispose();activeLease=null}};ownSceneLease(scene,[handle],()=>handle.dispose())}
   else if(reaction){game.vegetationResponse=reaction;ownSceneLease(scene,[reaction.state],()=>{if(game.vegetationResponse===reaction)game.vegetationResponse=null;reaction.state.dispose()})}
+  // Only one normal campaign woody surface receives the close optical
+  // refinement. The exact existing posed BVH supplies true camera-to-
+  // surface distance; no ray/body, LOD mesh or collider is added.
+  const ultraOff=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('treeUltra')==='0'
+  const ultraEnabled=!ultraOff&&!placement&&!resident&&!barkOriginal&&woodStyle==='weathered'&&[0,5].includes(i)&&!game.data?.free
+  let ultraSnapshot=null
+  const ultraMatrix=new T.Matrix4(),ultraSample=new Float64Array(3),ultraIdentity=Array.from(new T.Matrix4().elements,Math.fround)
+  function ultraPose(){
+   if(ultraSnapshot)return ultraSnapshot
+   const field=windClock.field;return ultraSnapshot=vegetationPoseSnapshot({tick:reaction?.state.tick??0,time:windClock.time.value,strength:windClock.strength.value,origin:windClock.origin.value.toArray(),field:field?{size:32,bytes:field.texture.value.image.data,bounds:field.bounds.value.toArray(),blend:field.blend.value}:null})
+  }
+  const ultraOwners=[]
+  if(ultraEnabled)for(const [id,{model,wood}] of treeSets)for(const o of wood){
+   const surface=campaignWoodSurfaceFor(id,model),x=Math.fround(o.m.elements[12]),z=Math.fround(o.m.elements[14]),radius=Math.min(60,model.radial*Math.hypot(o.m.elements[0],o.m.elements[2])+model.padding+.8)
+   ultraOwners.push({id:o.reactionId??x+':'+z,x,z,radius,descriptor:o,nearest(point,limit){
+    const m=reaction&&!reaction.state.disposed?reactionMatrix(o,reaction.state,ultraSample,ultraMatrix):o.m,limb=reaction?.branchPose?.owner(o.reactionId)
+    return surface.prepare({snapshot:ultraPose(),instanceMatrix:Array.from(m.elements,Math.fround),modelMatrix:ultraIdentity,limbResponses:limb?.values??null,rootOffsets:o.rootGrounding?.offsets??null}).nearest(point,limit)?.distance??null
+   }})
+  }
+  const ultraSelector=ultraOwners.length?createSurfaceDetailSelector(ultraOwners):null,ultraView=ultraSelector?createWoodUltraDetailView(ultraSelector):null
+  if(ultraView)ownSceneLease(scene,[ultraView.texture],()=>ultraView.dispose())
   const capacity=packedVegetationCapacity(patches,radius,7)
   const cover = patches.size
     ? worldStream({
@@ -178,7 +202,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     // tree variants and all LODs. Original atlas geometry is untouched.
     const windProfile=campaignTreeWindProfile(articulated?(branchView?(reaction?.branchPose?.responseMax>branchResponseMax?structuralWinds[kind]:impactWinds[kind]):articulatedWinds[kind]):winds[kind],model),bark=wood&&!!id&&!barkOriginal,materialKey=(bark?'procedural-wood:'+JSON.stringify(barkProfile??{}):kind)+(articulated?(branchView?':articulated-impact':':articulated'):'')+(windProfile?.coherentTree?':coherent:'+id:'')
     if(!materials.has(materialKey)){
-      const source=bark?campaignBarkMaterial(scene,windClock,windProfile,barkProfile??{},woodStyle==='weathered',!!model?.wood[0][2]?.graftBlendEntries):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch',windProfile})
+      const source=bark?campaignBarkMaterial(scene,windClock,windProfile,barkProfile??{},woodStyle==='weathered',!!model?.wood[0][2]?.graftBlendEntries,ultraView):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch',windProfile})
       materials.set(materialKey,sectors?attachCanopyMaterial(source,leafRanges):source)
     }
     const mat=materials.get(materialKey)
@@ -297,12 +321,13 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     vp = new T.Matrix4(),
     last = new T.Matrix4()
   let lastFog, lastRevision,lastResidentRevision,lastReactionRevision
-  const animate=(camera, changed) => {
+  const animate=(camera, changed,dt=0) => {
     const climate=game.climate
     windClock.update(climate.state.windTravel,climate.state.windScale??climate.state.wind)
     windClock.updateField(climate.fieldFor?.(i)??(climate.fieldChapter===i?climate.field:null));branchView?.update(reaction?.branchPose)
     camera.updateMatrixWorld()
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    if(ultraSelector){ultraSnapshot=null;frustum.setFromProjectionMatrix(vp);ultraSelector.update(camera.position,Math.max(0,dt),owner=>frustum.intersectsSphere(owner.descriptor.bounds))}
     // Keep near silhouettes intact. Where fog absorbs over 70% of the
     // light, switch to the distant mesh. Bucket changes to avoid reuploads.
     const fogRange = vegetationFogRange(sceneAtmosphereDensity(scene))
@@ -345,6 +370,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       }
     }
   }
+  if(typeof __TEST__!=='undefined'&&__TEST__&&ultraSelector)animate.ultraDetail=ultraSelector
   if(visit)animate.rebindForest=next=>{
     if(!activeLease||!borrowedVisit.samePresentation(next)||!!branchView!==!!next.reaction.branchPose)return false
     const replacement=next.borrow();activeLease.dispose();activeLease=replacement

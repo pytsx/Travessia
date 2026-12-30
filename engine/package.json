@@ -19,6 +19,7 @@
     "./local-lights": "./src/local-lights.js",
     "./water-bed-light": "./src/water-bed-light.js",
     "./graphics": "./src/graphics.js",
+    "./surface-ultra-detail": "./src/surface-ultra-detail.js",
     "./spatial-sky": "./src/spatial-sky.js",
     "./vfx": "./src/vfx.js",
     "./terrain-textures": "./src/terrain-textures.js",
