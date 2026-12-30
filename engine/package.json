@@ -39,6 +39,7 @@
     "./regional-material-state": "./src/regional-material-state.js",
     "./thermal-material-state": "./src/thermal-material-state.js",
     "./material-catalogue": "./src/material-catalogue.js",
+    "./catalogue-preview": "./src/catalogue-preview.js",
     "./three": "./src/three.js",
     "./credits": "./credits.mjs",
     "./humans": "./src/humans.js",
