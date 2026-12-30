@@ -78,7 +78,20 @@ export function createPosedVegetationSurface({positions,indices,bend,faceMateria
    mesh.classify=contactClassifier(mesh,ids,faceMaterial,indices,limbGroups,limbFlex,consensusArticulation)
    return{x:center[0],z:center[2],r:Math.max((rootBox.hi[0]-rootBox.lo[0])*.5,(rootBox.hi[2]-rootBox.lo[2])*.5),bottom:rootBox.lo[1],top:rootBox.hi[1],yaw:0,transient:true,mesh,faceIds:ids.slice(),candidateCount:ids.length}
   }
-  return Object.freeze({describe})
+  // Presentation-only nearest query over the SAME posed canonical BVH,
+  // no new native body or substitute collision mesh. AABB distances are
+  // conservative under all existing wind, branch and terrain bounds.
+  function nearest(point,maxDistance=4,{full=false}={}){
+   const xyz=vec(point);if(!xyz.every(finite)||!finite(maxDistance)||maxDistance<=0||maxDistance>16||typeof full!=='boolean')throw TypeError('Invalid surface nearest query')
+   const p=new Vector3(...xyz),a=new Vector3(),b=new Vector3(),c=new Vector3(),out=new Vector3(),tri=new Triangle(a,b,c),q=new Float64Array(3),best=new Vector3();let best2=maxDistance*maxDistance,face=-1,visited=0
+   const vertex=(i,v)=>{const group=limbGroups?.[i]??0;evaluate(positions,i*3,bend[i],limbFlex,i*4,group?limbResponses:null,group*4,q,0,rootGroundOffset(rootGround,i*3,rootOffsets,rootGroundExtra));v.fromArray(q)}
+   function check(k){visited++;vertex(indices[k*3],a);vertex(indices[k*3+1],b);vertex(indices[k*3+2],c);tri.closestPointToPoint(p,out);const d=out.distanceToSquared(p);if(d<best2||d===best2&&(face<0||k<face)){best2=d;face=k;best.copy(out)}}
+   function lower(node){const box=worldBounds(node,frame);return xyz.reduce((sum,x,i)=>{const d=x<box.lo[i]?box.lo[i]-x:x>box.hi[i]?x-box.hi[i]:0;return sum+d*d},0)}
+   function traverse(node,bound){if(bound>best2)return;if(node.ids){for(const k of node.ids)check(k);return}const [x,y]=node.children,dx=lower(x),dy=lower(y);if(dx<=dy){traverse(x,dx);traverse(y,dy)}else{traverse(y,dy);traverse(x,dx)}}
+   if(full)for(const k of all)check(k);else traverse(root,lower(root))
+   return face<0?null:Object.freeze({distance:Math.sqrt(best2),face,point:Object.freeze({x:best.x,y:best.y,z:best.z}),visited})
+  }
+  return Object.freeze({describe,nearest})
  }
  function describe(q){return prepare(q).describe(q)}
  return Object.freeze({triangleCount:all.length,prepare,describe})
