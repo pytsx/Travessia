@@ -1,3 +1,4 @@
+import { reactionPatch } from './reaction.js'
 import { armReach } from './arm-reach.js'
 import { supportSensor } from './support-sensor.js'
 import { contactResponse } from './response.js'
@@ -546,7 +547,13 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
             if(response&&!own&&normal.y>=.55){
               let ns=0
               for(let i=0;i<m.numContacts();i++)if(m.contactDist(i)<=.002)ns+=Math.max(0,m.contactImpulse(i))*normal.y
-              if(ns>0)reactions.push({id:p.s.id,ns})
+              if(ns>0){
+                const row={id:p.s.id,ns}
+                if(r.recovery?.bilateralReplant&&!members.has(other.handle)&&
+                    (p.pad||p.role==='palm'||p.role==='elbow'))
+                  row.patch=reactionPatch(p,other,m,flipped,normal)
+                reactions.push(row)
+              }
             }
             if(own && collider.handle<other.handle && m.numSolverContacts())selfPairs++
             for(let i=0;i<m.numSolverContacts();i++){
@@ -642,6 +649,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       if(frame){
         for(const v of [frame.center,frame.base.pressure,...Object.values(frame.sockets)])v.add(delta)
         for(const c of frame.contacts)c.point.add(delta)
+        for(const row of frame.reactions??[])row.patch?.point.add(delta)
         for(const v of frame.volumes)v.center.add(delta)
         for(const j of frame.joints)j.point.add(delta)
       }

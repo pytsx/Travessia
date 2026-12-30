@@ -33,7 +33,41 @@ function run(correction){
     for(const [i,solid] of solids.entries())physics.add({id:i+1,shape:'cylinder',...solid})
     sample(frames[0])
     for(let k=0;k<warmup;k++)physics.step()
-    lease=physics.attachBody({id,rig,recipe,velocity,predictContacts:true,adaptiveReach:true,loadShapes:new Map(take.loadShapes)})
+    const axes=new Set(),inputs=[]
+    let measuredMass=0,loaded=false
+    function observeBody(profile,parts,basis,dt){
+      for(const p of parts){
+        const m=p.body.mass(),I=p.body.principalInertia()
+        assert.ok(Math.abs(m-p.s.mass)<1e-4)
+        assert.ok(I.x>0&&I.y>0&&I.z>0)
+        measuredMass+=m
+      }
+      assert.equal(parts.length,15)
+      assert.ok(Math.abs(dt-1/60)<1e-8)
+      return {
+        impulse(origin,b,v,point,angular){
+          inputs.push(origin)
+          assert.equal(angular,origin!=='impact')
+        },
+        prepare(){axes.clear()},contact(){},
+        issue(p,m,i,aim,angle,speed,demand,cap){
+          assert.ok(!axes.has(m)&&Number.isFinite(demand)&&demand<=cap+1e-8)
+          axes.add(m)
+        },
+        observe(frame){
+          assert.ok(Math.abs(frame.mass-measuredMass)<1e-5)
+          if(!correction)return
+          for(const row of frame.reactions)if(row.patch){
+            const w=row.patch
+            assert.ok(w.normalNs>0&&w.fixed&&w.friction>=0&&w.tangent>=0)
+            assert.ok(Math.abs(w.normalNs*w.normal.y-row.ns)<1e-6)
+            assert.ok(Number.isFinite(w.point.length()))
+            loaded=true
+          }
+        }
+      }
+    }
+    lease=physics.attachBody({id,rig,recipe,velocity,predictContacts:true,adaptiveReach:true,observeBody,loadShapes:new Map(take.loadShapes)})
     lease.impact(hit[0],hit[1])
     const steps=[]
     let rest=0,start,extend,controlled,peak=0,maxGap=0,decision,selected
@@ -77,6 +111,9 @@ function run(correction){
         break
       }
     }
+    assert.equal(inputs.filter(k=>k==='impact').length,1)
+    assert.ok(inputs.includes('rise-trunk')&&inputs.includes('rise-root'))
+    assert.equal(loaded,correction)
     return {start,peak,maxGap,decision,steps,extend,controlled}
   }finally{
     lease?.dispose()
