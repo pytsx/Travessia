@@ -845,7 +845,7 @@ export async function laboratory(published) {
     sim.step(dt)
     if(trip&&player.body&&!crossing&&!travelTo){
       const chapter=trip.id
-      travelTo=trip.step(player.body,combat,player.interaction?.operations,transition,field)
+      travelTo=trip.step(player.body,combat,player.interaction?.operations,transition,field,sim.interactionPosition)
       if(!editor&&trip.id!==chapter)savePending=true
       if(travelTo)queueMicrotask(()=>{const id=travelTo;travelTo=undefined;if(id)void travel(id)})
     }

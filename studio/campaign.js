@@ -150,7 +150,7 @@ export function campaignVisit(data,{storage,restore=false,models=[]}={}){
     get message(){return [done?'Campanha concluída':region&&region!==id?sceneDoc(data.document,region).title+' · retorno':title,done?'':prompt||mission.title,dialogue,
       rewards.length?'Inventário · '+rewards.join(' · '):'',notice].filter(Boolean).join('\n')},
     choose(key){if((key==='1'||key==='2')&&dialogue)choice=key},
-    step(body,combat,operations,transition,field){
+    step(body,combat,operations,transition,field,actorPosition){
       const c=world.bridgeCourse
       if(c&&body.grounded){
         const zone=transition?.region
@@ -165,9 +165,16 @@ export function campaignVisit(data,{storage,restore=false,models=[]}={}){
       if(run.current==='event'){
         const actor=world.entities.find(e=>e.id===m.actor)
         if(m.when==='talk'){
-          const near=Math.hypot(body.x-actor.x,body.z-actor.z)<=4
+          // The actual host supplies its resident pose, including patrols.
+          // An unavailable provider result is never replaced by the spawn.
+          // Legacy headless callers can omit the provider for fixed actors only.
+          const at=actorPosition===undefined
+            ? (world.npcPatrols?.actors.some(p=>p.actorId===actor.id)?null:actor)
+            : actorPosition(actor.id)
+          const present=at&&Number.isFinite(at.x)&&Number.isFinite(at.z)
+          const near=present&&Math.hypot(body.x-at.x,body.z-at.z)<=4
           dialogue=near?actor.character.name+' · '+actor.character.line+'\n1  Aceitar  /  2  Adiar':''
-          prompt=near?m.title:m.title+' · Aproxime-se de '+actor.character.name+' '+direction(body,actor)
+          prompt=near?m.title:present?m.title+' · Aproxime-se de '+actor.character.name+' '+direction(body,at):m.title+' · '+actor.character.name+' indisponível'
           event=near&&choice==='1'
           if(!near)deferred=false
           if(choice==='2')deferred=true
