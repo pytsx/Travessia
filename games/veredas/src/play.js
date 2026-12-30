@@ -3,7 +3,8 @@ import { createFloorPlan,compileFloorPlan,editFloorPlan,floorSession,floorOccupi
 import { planArchitecture,isBuilding } from '@travessia/engine/architecture'
 import { materialEditWork,prototypePhysicalMaterials } from '@travessia/engine/physical-materials'
 import { gameSpec } from '../game.js'
-import { cell,distance,water } from './land.js'
+import { cell,distance } from './land.js'
+import {nativeDryFootprint,savedDryElevation} from './dry-footprint.js'
 import { recipes,blueprint,isTool } from './recipes.js'
 import { receive,timber,logs } from './materials.js'
 import { toolContact } from './tool-contact.js'
@@ -18,6 +19,8 @@ function overlap(a,b) {
   return Math.abs(a.x-b.x)<(recipes[a.kind].width+recipes[b.kind].width)/2+.08 &&
     Math.abs(a.z-b.z)<(recipes[a.kind].depth+recipes[b.kind].depth)/2+.08
 }
+const floorBox=(p,g)=>({x:(p.x+.5)*g,z:(p.z+.5)*g,halfX:g/2,halfZ:g/2})
+const buildingBox=(b,r)=>({x:b.x,z:b.z,halfX:r.width/2,halfZ:r.depth/2})
 const count=(bag,id)=>bag[id]??0
 function bump(bag,k,n) {
   const v=count(bag,k)+n
@@ -54,7 +57,7 @@ function validate(world) {
     const d=world.data.plan
     check(d.seed===world.data.seed&&d.grid===1.5&&d.storey===2.4&&
       d.parts.every(p=>p.level<=1&&Math.max(Math.abs(p.x),Math.abs(p.z))*d.grid<50012&&
-       (p.kind!=='floor'||p.deck>water&&p.deck<10)))
+       (p.kind!=='floor'||savedDryElevation(world.land,floorBox(p,d.grid),p.deck,{deck:true})&&p.deck<10)))
     boards+=d.parts.length
     for(const b of buildings)check(!floorOccupies(d,b,recipes[b.kind]?.width/2,recipes[b.kind]?.depth/2))
     for(const b of beds)check(!floorOccupies(d,b,.61))
@@ -62,7 +65,7 @@ function validate(world) {
   check(uint(boards))
   for(const [i,b] of buildings.entries()) {
     check(Object.hasOwn(plans,b.kind) && [b.x,b.y,b.z].every(Number.isFinite) &&
-      Math.max(Math.abs(b.x),Math.abs(b.z))<=50005 && b.y>=water && b.y<7 &&
+      Math.max(Math.abs(b.x),Math.abs(b.z))<=50005 && savedDryElevation(world.land,buildingBox(b,recipes[b.kind]),b.y) && b.y<7 &&
       !buildings.slice(0,i).some(a=>overlap(a,b)))
     boards+=recipes[b.kind].cost.board
     bump(expected,'grain',-(recipes[b.kind].cost.grain??0))
@@ -208,9 +211,10 @@ export async function play(save,options) {
     check(!floorOccupies(session.doc,b,r.width/2,r.depth/2)&&!near(b,player,.38) && !data.buildings.some(a=>overlap(a,b)) &&
       !data.beds.some(a=>near(b,a,.72)) && !world.entities().some(a=>near(b,a,.24)),
       'Escolha uma área livre')
+    check(savedDryElevation(world.land,buildingBox(b,r),b.y)&&nativeDryFootprint(world,buildingBox(b,r)),'Escolha uma área plana e seca')
     for(const i of [-1,0,1]) for(const j of [-1,0,1]) {
       const point=world.surface(x+i*r.width/2,z+j*r.depth/2)
-      check(point && point.y>=water && Math.abs(b.y-point.y)<.2,'Escolha uma área plana e seca')
+      check(point && Math.abs(b.y-point.y)<.2,'Escolha uma área plana e seca')
     }
     data.buildings.push(b)
     solidsAt=-1
@@ -224,11 +228,15 @@ export async function play(save,options) {
       const result=editFloorPlan(session,command,{
         height(x,z){
           const y=world.surface(x,z)?.y
-          check(y>=water,'Procure terra seca')
+          check(Number.isFinite(y)&&y>=cell,'Terreno indisponível')
           return y
         },
         permit(part,removing){
           check(part.level<=1&&world.editable(part.x,part.z)&&distance(player,part)<=6,'Fora da área de obra')
+          if(!removing&&part.kind==='floor'&&!part.level){
+            const box={x:part.x,z:part.z,halfX:session.doc.grid/2,halfZ:session.doc.grid/2}
+            check(savedDryElevation(world.land,box,part.y,{deck:true})&&nativeDryFootprint(world,box),'Procure terra seca')
+          }
           for(const c of part.colliders){
             const intersects=(p,rx,rz=rx)=>Math.abs(c.x-p.x)<c.halfX+rx&&Math.abs(c.z-p.z)<c.halfZ+rz
             check(!(intersects(player,player.r)&&player.y<=c.top+.06&&player.y+gameSpec.character.height>c.bottom),
