@@ -6,6 +6,7 @@ import { riverWetAt,distance,names } from './land.js'
 import { stage } from './farming.js'
 import { createTreePinTargets } from './tool-contact.js'
 import { hudIcon } from './hud-icons.js'
+import {inventoryPreviews} from './inventory-previews.js'
 
 const tools=[
   ['hand','Coletar'],['axe','Machado'],['pick','Picareta'],['hoe','Cavar'],['place','Depositar'],
@@ -21,7 +22,7 @@ const massLabel=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFrac
 export function controls(g,view,save,work=null) {
   const {world}=g,{data,player}=world
   const keys=new Set(),pins=new Map()
-  const treePins=createTreePinTargets(world)
+  const treePins=createTreePinTargets(world),previews=inventoryPreviews()
   let tool='hand',ticket=null,mouse,aim,timeout,previous='',lastMap=-1
   let brush='cell',turn=0
   const sculpting=()=>['hoe','pick','place'].includes(tool)
@@ -39,7 +40,9 @@ export function controls(g,view,save,work=null) {
   }
   const close=()=>{
     work?.cancel()
-    $('pack').hidden=$('map').hidden=true;$('helpMenu').open=false
+    const restore=!$('pack').hidden&&$('pack').contains(document.activeElement)
+    $('pack').hidden=$('packBackdrop').hidden=$('map').hidden=true;$('helpMenu').open=false
+    if(restore)$('inventory').focus({preventScroll:true})
     $('inventory').setAttribute('aria-expanded','false');$('mapBtn').setAttribute('aria-expanded','false');keys.clear()
   }
   function choose(id) {
@@ -60,6 +63,7 @@ export function controls(g,view,save,work=null) {
     const hidden=$(id).hidden
     close()
     $(id).hidden=!hidden
+    if(id==='pack'&&hidden){$('packBackdrop').hidden=false;$('pack').querySelector('.close').focus({preventScroll:true})}
     if(id==='map')map()
     refresh()
   }
@@ -89,16 +93,21 @@ export function controls(g,view,save,work=null) {
       $(id).append(node)
     }
     $('stock').replaceChildren()
-    if(!Object.keys(bag).length)empty('stock','Sua mochila está vazia. Recolha galhos e pedras para começar.')
-    for(const [k,n] of Object.entries(bag)) {
-      const s=document.createElement('div')
-      s.className='stock-item'
-      s.innerHTML=hudIcon(k)+'<span class="stock-name"></span><strong></strong>'
+    const inventory=Object.entries(bag)
+    $('stockSummary').textContent=inventory.length?inventory.length+' tipos de item':'Recolha recursos para começar'
+    for(const [k,n] of inventory) {
+      const selectable=isTool(k)&&n>0,s=document.createElement(selectable?'button':'div')
+      s.className='stock-item';s.dataset.item=k
+      s.innerHTML=previews.item(k)+'<span class="stock-name"></span><strong></strong>'
       s.querySelector('.stock-name').textContent=labels[k]
       s.lastElementChild.textContent=n
       s.title=labels[k]+' × '+n
+      s.setAttribute('aria-label',s.title+(selectable?' · Equipar':''))
+      if(selectable){s.type='button';s.setAttribute('aria-pressed',String(tool===k));s.onclick=()=>choose(k)}
       $('stock').append(s)
     }
+    // Empty slots are presentation only, never a capacity restriction.
+    for(let i=inventory.length;i<15;i++){const slot=document.createElement('div');slot.className='stock-empty';slot.setAttribute('aria-hidden','true');$('stock').append(slot)}
     $('cargo').replaceChildren()
     if(!carried.length)empty('cargo','Nenhum material retirado do terreno.')
     for(const q of carried) {
@@ -106,22 +115,28 @@ export function controls(g,view,save,work=null) {
       const active=q.ticket===ticket
       el.classList.toggle('active',active)
       el.setAttribute('aria-pressed',String(active))
-      el.innerHTML=hudIcon('box')+'<span></span>'
+      el.innerHTML=previews.material(q.material)+'<span></span>'
       el.lastElementChild.textContent=names[q.material]+' · '+massLabel(q.massKg)
+      el.title=el.lastElementChild.textContent;el.setAttribute('aria-label',el.title)
       el.onclick=()=>{ticket=q.ticket;choose('place')}
       $('cargo').append(el)
     }
     for(const k of Object.keys(recipes)) {
       const r=recipes[k],b=$('craft-'+k)
       b.disabled=!!((isTool(k)&&bag[k])||!can(bag,k))
-      b.lastElementChild.textContent=isTool(k)&&bag[k]?'Adquirida':ingredients(r)
-      b.setAttribute('aria-label',r.label+(r.amount?' × '+r.amount:'')+' · '+b.lastElementChild.textContent)
+      const acquired=isTool(k)&&bag[k],description=acquired?'Adquirida':ingredients(r)
+      const cost=b.lastElementChild
+      if(acquired)cost.textContent=description
+      else cost.innerHTML=Object.entries(r.cost).map(([id,n])=>'<span class="cost-chip'+((bag[id]??0)<n?' missing':'')+'" title="'+labels[id]+': '+(bag[id]??0)+' / '+n+'">'+previews.item(id)+'<span>'+n+'</span></span>').join('')
+      b.title=r.label+' · '+description
+      b.setAttribute('aria-label',r.label+(r.amount?' × '+r.amount:'')+' · '+description)
     }
     $('tip').innerHTML=!bag.axe&&!bag.hoe?'<b>Primeiros passos</b>Recolha galhos e pedras. Abra a mochila para fabricar ferramentas.':
       !data.beds.length?'<b>Terra fértil</b>Use Canteiro sobre terra livre. Recolha sementes douradas e selecione Semear.':
       !data.harvests?'<b>Do rio ao trigo</b>Encha o cantil na margem com R. Regue o trigo e clique na espiga madura.':
       !data.buildings.length&&!data.plan?.parts.length?'<b>Sua propriedade</b>Corte um carvalho com o machado. Faça tábuas e monte o galpão pela mochila.':
       '<b>Vale cultivado</b>Colheitas · '+(data.harvests??0)+'　 Peças · '+(data.buildings.length+(data.plan?.parts.length??0))
+    if(!$('pack').hidden&&(!$('pack').contains(document.activeElement)||document.activeElement.disabled))$('pack').querySelector('.close').focus({preventScroll:true})
   }
   function closest() {
     return world.entities().filter(q=>distance(q,player)<=gameSpec.rules.reach &&
@@ -292,7 +307,7 @@ export function controls(g,view,save,work=null) {
   for(const [k,r] of Object.entries(recipes)) {
     const b=document.createElement('button')
     b.id='craft-'+k
-    b.innerHTML='<span class="recipe-icon">'+hudIcon(k)+'</span><span class="recipe-name">'+r.label+(r.amount?' × '+r.amount:'')+'</span><small></small>'
+    b.innerHTML='<span class="recipe-icon">'+previews.item(k)+'</span><span class="recipe-name">'+r.label+(r.amount?' × '+r.amount:'')+'</span><small class="recipe-cost"></small>'
     b.onclick=()=>building(k)?choose(k):action(()=>{g.craft(k);if(isTool(k))tool=k;return r.label+(r.amount?' disponíveis':' disponível')})
     $('craft').append(b)
   }
@@ -305,6 +320,7 @@ export function controls(g,view,save,work=null) {
   $('mapBtn').setAttribute('aria-controls','map')
   $('architect').setAttribute('aria-controls','workshop')
   document.querySelectorAll('.close').forEach(q=>q.onclick=close)
+  $('packBackdrop').onclick=close
   document.querySelector('form').onsubmit=e=>{
     e.preventDefault()
     save()
@@ -342,6 +358,19 @@ export function controls(g,view,save,work=null) {
         $(e.code==='KeyZ'&&!e.shiftKey?'undo':'redo').click()
       }else if(!e.repeat&&e.code==='KeyR')$('rotate').click()
       else keys.add(e.code)
+      return
+    }
+    if(!$('pack').hidden){
+      if(!e.repeat&&['KeyI','KeyC','KeyM'].includes(e.code)){panel(e.code==='KeyM'?'map':'pack');return}
+      // Modal keyboard focus cannot leak movement or tool actions into the
+      // world. Native button activation by Enter/Space remains available.
+      if(e.code==='Tab'){
+        const focusable=[...$('pack').querySelectorAll('button:not(:disabled)')]
+        const first=focusable[0],last=focusable.at(-1),active=document.activeElement
+        if(!focusable.includes(active)||e.shiftKey&&active===first||!e.shiftKey&&active===last){
+          e.preventDefault();(e.shiftKey?last:first)?.focus()
+        }
+      }
       return
     }
     if(!e.repeat&&e.code==='KeyV')view.shoulder()
