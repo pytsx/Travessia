@@ -1,6 +1,6 @@
 import {advanceBed} from '../src/farming.js'
 import {waitForPredictedCrop} from './crop-timing.mjs'
-import {pressControl,pressPin,waitForVoxelFrame,workCell,walkPosition} from './input.mjs'
+import {pressControl,pressPin,waitForVoxelFrame,workCell,walkPosition,chopTree} from './input.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import { mkdirSync,writeFileSync } from 'node:fs'
@@ -103,7 +103,7 @@ try {
   await log('oficina')
   await p.keyboard.press('Escape')
   await click('axe')
-  await pin('0:0:3')
+  await chopTree(p,'0:0:3')
   assert.ok((await state()).bag.wood>0)
   await click('pick')
   await workCell(p,1.5,4.5,'pick')

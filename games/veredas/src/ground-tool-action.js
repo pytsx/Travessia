@@ -3,6 +3,8 @@ import { beginAimedToolAction } from '@travessia/engine/tool-actions'
 import { sameVoxelSelection } from '@travessia/engine/voxel-world'
 import { check } from './world.js'
 import poses from './ground-tool-poses.js'
+import axePose from './axe-work-pose.js'
+import { treeWorkTarget } from './tool-contact.js'
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
 const xyz=([x,y,z])=>({x,y,z})
@@ -16,7 +18,7 @@ export function groundToolAuthority(){
  const cancel=()=>{if(pending){pending.action.cancel();record={...record,finishTick:pending.world.data.tick,finishReason:'cancelled'}}pending=null;certified=null}
  function authorizeTool(intent,{trace}){
   const c=certified
-  if(!c||intent.tool!==c.tool||intent.kind!=='terrain'||intent.tick!==c.tick||
+  if(!c||intent.tool!==c.tool||intent.kind!==c.kind||intent.id!==c.id||intent.tick!==c.tick||
      intent.revision!==c.revision||intent.selection!==c.selection||distance(intent.target,c.target)>.001)return null
   const contact=trace(c.trajectory)
   if(!contact||contact.id!==c.event.id||distance(contact.point,c.event.contactPoint)>.001)return null
@@ -56,7 +58,42 @@ export function groundToolAuthority(){
     return distance(live,origin)<.015&&pages.revision===revision&&supportedNow()
    }})
   check(action.accepted,'Aproxime-se da superfície com a ferramenta')
-  return {action,revision,tool,target,current,shown,reselect,commit,world,committed:false}
+  return {action,revision,tool,kind:'terrain',id:undefined,target,current,shown,reselect,commit,world,committed:false}
+ }
+ function prepareTree(game,tree,commit){
+  const {world}=game,{player:p,data,pages,physics}=world
+  check(data.bag.axe&&tree?.kind==='tree','Equipe o machado')
+  const q=world.entities().find(q=>q.id===tree.id),aim=q&&treeWorkTarget(world,q)
+  check(aim,'Tronco não está disponível')
+  check(p.grounded&&Math.abs(p.vy)<.01&&p.moving<.08,'Pare e apoie os pés')
+  const {target,normal}=aim,origin={x:p.x,y:p.y,z:p.z},yaw=Math.atan2(-normal.x,normal.z)
+  const reach=Math.hypot(target.x-p.x,target.z-p.z)
+  check(reach>=.28&&reach<=.62,'Aproxime-se do tronco com o machado')
+  const revision=pages.revision,id=q.id,changed=world.changed
+  const c=Math.cos(yaw),s=Math.sin(yaw),supports=[[-.11,-.116],[-.11,.116],[.11,-.116],[.11,.116]].map(([x,z])=>({x:p.x+x*c-z*s,z:p.z+x*s+z*c}))
+  const supportedNow=()=>supports.every(v=>{const h=world.surface(v.x,v.z);return h&&Math.abs(h.y-origin.y)<=.035})
+  check(supportedNow(),'Apoio instável. Mude de posição.')
+  const resident=()=>world.entities().some(t=>t.id===id&&t.kind==='tree'&&t.x===q.x&&t.y===q.y&&t.z===q.z)
+  const query=(a,b,radius)=>{
+   const hit=physics.toolOcclusion(a,b,radius,null,{witness:true})
+   if(!hit||hit.id!==id||!hit.contactPoint)return hit
+   return {...hit,blocking:false}
+  }
+  const action=beginAimedToolAction(axePose,{origin,target,yaw,normal,startTick:data.tick,durationTicks:108,
+   fixedStep,contactWindow:[.40,.75],contactFraction:.75,radius:.02,query,
+   validate(live){
+    if(!live.grounded||Math.abs(live.vy)>=.01||distance(live,origin)>=.015||!supportedNow())return false
+    return pending?.committed||pages.revision===revision&&world.changed===changed&&resident()
+   }})
+  check(action.accepted,'Ajuste a distância e a posição para o golpe')
+  return {action,revision,tool:'axe',kind:'tree',id,target,world,commit,committed:false,resident}
+ }
+ function startTree(game,tree,commit){
+  if(pending)return false
+  pending=prepareTree(game,tree,commit)
+  const {tool,revision,id,target,world}=pending
+  record={tool,startTick:world.data.tick,revision,target,id,contact:null,committed:false}
+  return true
  }
  function start(game,shown,current,reselect,commit){
   if(pending)return false
@@ -81,16 +118,37 @@ export function groundToolAuthority(){
    return {ok:false,reason:'Sem contato físico autorizado'}
   }catch(error){return {ok:false,reason:error.message}}finally{prepared?.action.cancel()}
  }
+ function previewTree(game,id){
+  const tree=game.world.entities().find(q=>q.id===id&&q.kind==='tree')
+  if(!tree)return null
+  const at={x:tree.x,z:tree.z}
+  if(pending)return {...at,ok:false,reason:'Ação em andamento'}
+  let prepared
+  try{
+   prepared=prepareTree(game,tree,()=>false)
+   const {action,world,target}=prepared,start=world.data.tick
+   for(let i=1;i<=108&&action.active;i++){
+    const {receipt}=action.advance(start+i,world.player)
+    if(receipt)return {...at,ok:receipt.event.id===id&&distance(receipt.event.contactPoint,target)<=.045,reason:'native-surface'}
+   }
+   return {...at,ok:false,reason:'Sem contato físico autorizado'}
+  }catch(error){return {...at,ok:false,reason:error.message}}finally{prepared?.action.cancel()}
+ }
  function advance(tool,blocked=false){
   const p=pending;if(!p)return null
   if(blocked||tool!==p.tool){cancel();return null}
   const result=p.action.advance(p.world.data.tick,p.world.player)
   if(result.receipt&&!p.committed){
    const {event,trajectory,tick}=result.receipt
-   if(distance(event.contactPoint,p.target)<=.045){
+   if(p.kind==='tree'&&event.id===p.id&&p.resident()&&distance(event.contactPoint,p.target)<=.045){
+    certified={event,trajectory,tick,kind:'tree',id:p.id,tool:p.tool,revision:p.revision,selection:undefined,target:p.target}
+    committing=true
+    try{p.committed=p.commit(p.id)!==false;record={...record,contact:{tick,phase:p.action.frame().phase,event,trajectory},committed:p.committed,afterRevision:p.world.pages.revision}}
+    catch(error){cancel();return error.message}finally{certified=null;committing=false}
+   }else if(p.kind==='terrain'&&distance(event.contactPoint,p.target)<=.045){
     const live=p.reselect()
     if(live&&sameVoxelSelection(p.current,live)&&distance(xyz(live.point),p.target)<.001){
-     certified={event,trajectory,tick,tool:p.tool,revision:p.revision,selection:live,target:p.target}
+     certified={event,trajectory,tick,kind:'terrain',id:undefined,tool:p.tool,revision:p.revision,selection:live,target:p.target}
      committing=true
      try{p.committed=p.commit(p.shown,live)!==false;record={...record,contact:{tick,phase:p.action.frame().phase,event,trajectory},committed:p.committed,afterRevision:p.world.pages.revision}}catch(error){cancel();return error.message}finally{certified=null;committing=false}
     }
@@ -99,6 +157,6 @@ export function groundToolAuthority(){
   if(!p.action.active){record={...record,finishTick:p.world.data.tick,finishReason:result.reason};pending=null;return result.reason==='complete'&&!p.committed?'Sem contato físico autorizado':result.reason==='stale'?'Ação cancelada: posição ou terreno mudou':result.reason}
   return null
  }
- return Object.freeze({supports:supported,start,advance,cancel,authorizeTool,preview,
+ return Object.freeze({supports:supported,start,startTree,advance,cancel,authorizeTool,preview,previewTree,
    get record(){return record&&structuredClone(record)},get frame(){return pending?.action.frame()??null},get active(){return !!pending},get committing(){return committing}})
 }

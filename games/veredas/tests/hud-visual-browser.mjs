@@ -9,7 +9,7 @@ import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import {resolve} from 'node:path'
-import {pressControl} from './input.mjs'
+import {pressControl,chopTree} from './input.mjs'
 const A=process.env.HUD_A,B=process.env.HUD_B,output=process.env.HUD_EVIDENCE_DIR
 assert.ok(A&&B&&output,'Provide exact base, candidate test HTML and evidence directory')
 mkdirSync(output,{recursive:true})
@@ -87,7 +87,8 @@ try{
     await click('craft-axe')
     await page.keyboard.press('Escape')
     await click('axe')
-    await pin('0:0:3')
+    if(await page.evaluate(()=>typeof veredas.workTreePreview==='function'))await chopTree(page,'0:0:3')
+    else await pin('0:0:3') // Historical pre-action HUD baseline only.
     assert.ok((await state()).bag.wood>0)
     await click('inventory')
     await click('craft-board')

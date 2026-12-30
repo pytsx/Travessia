@@ -125,3 +125,35 @@ test('new authority admits exactly single upper-face shovel/pick selections; oth
  }
  assert(!work.supports('axe',top));assert(!work.supports('place',top))
 })
+
+
+test('ground route shifted by a preceding tree visit: denied stance and a real alternate stance on the same soil home',async()=>{
+ const {work,g,w}=await ready()
+ const mat=new T.MeshBasicMaterial({side:T.DoubleSide}),meshes=[...w.active.values()].filter(t=>!t.lod).map(t=>new T.Mesh(voxelGeometry(t.mesh),mat))
+ try{
+  const walk=(x,z)=>{for(let i=0;i<300;i++){const dx=x-w.player.x,dz=z-w.player.z,d=Math.hypot(dx,dz);if(d<.001)break;assert(w.step(dx/d*Math.min(.025,d),dz/d*Math.min(.025,d)))}for(let i=0;i<30;i++)assert(w.step(0,0))}
+  const select=(x,z)=>g.preview(raycastVoxel(new T.Raycaster(new T.Vector3(x,8,z),new T.Vector3(0,-1,0)),meshes),'hoe',null,'cell',0)
+  walk(2.16005,4.44629)
+  const denied=select(2.68,4.93)
+  assert.equal(denied.cells[0].home,'4,4,7');assert(denied.allowed);assert.equal(work.preview(g,denied,denied).ok,false)
+  // Three 0.495 m rightward and one diagonal 0.495 m pulse match the
+  // measured CI movement lattice. This avoids the post-edit lip/support.
+  for(let i=0;i<3;i++)walk(w.player.x+.495,w.player.z)
+  walk(w.player.x+.495/Math.SQRT2,w.player.z+.495/Math.SQRT2)
+  const boundary=select(3.30,4.93)
+  assert.equal(boundary.cells[0].home,denied.cells[0].home);assert(boundary.allowed)
+  assert.equal(work.preview(g,boundary,boundary).ok,false)
+  for(const x of [3.33,3.34,3.35])for(const z of [4.91,4.93,4.95]){
+   const interior=select(x,z);assert.equal(interior.cells[0].home,denied.cells[0].home)
+   assert(interior.allowed);assert(work.preview(g,interior,interior).ok,JSON.stringify({x,z}))
+  }
+  const good=select(3.34,4.93)
+  assert.equal(good.cells[0].home,denied.cells[0].home);assert(good.allowed)
+  assert(work.preview(g,good,good).ok)
+  const before=w.snapshot();assert(work.start(g,good,good,()=>select(3.34,4.93),(shown,current)=>{w.atomic(()=>g.sculpt(shown,current))}))
+  for(let i=0;i<108;i++){assert(w.step(0,0));work.advance('hoe')}
+  assert(work.record.committed);assert.equal(work.record.finishReason,'complete')
+  assert.equal(w.pages.revision,before.matter.revision+1)
+  assert.equal(w.pages.carried()[0].home,'4,4,7')
+ }finally{meshes.forEach(q=>q.geometry.dispose());mat.dispose();w.dispose()}
+})

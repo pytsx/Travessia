@@ -1,4 +1,4 @@
-import {workCell,walkPosition} from './input.mjs'
+import {workCell,walkPosition,chopTree} from './input.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {writeFileSync,mkdirSync} from 'node:fs'
@@ -32,7 +32,7 @@ try {
  for(const k of ['axe','hoe','pick'])await click('craft-'+k)
  await page.keyboard.press('Escape')
  await click('axe')
- await pin(3)
+ await chopTree(page,'0:0:3')
  await click('hoe')
  await workCell(page,3,5.25,'hoe')
  await walkPosition(page,3,3)

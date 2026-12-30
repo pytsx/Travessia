@@ -186,31 +186,87 @@ export async function walkPosition(page,x,z,tolerance=.30,accept=null){
 }
 export async function workCell(page,x,z,tool){
  const before=await page.evaluate(()=>veredas.state()),homePrefix=[Math.round(x/.75),Math.round(z/.75)]
- const player=await walkPosition(page,x+.83,z-.70,.30,p=>{const dx=Math.abs(x-p.x),dz=Math.abs(z-p.z),d=Math.hypot(dx,dz);return d>1.035&&d<1.24&&Math.hypot(Math.max(0,dx-.32),Math.max(0,dz-.32))<.73})
- const options=[]
- for(let dx=-.32;dx<=.32+.0001;dx+=.08)for(let dz=-.32;dz<=.32+.0001;dz+=.08){
-  const a=x+dx,b=z+dz,d=Math.hypot(a-player.x,b-player.z)
-  if(d>=.57&&d<=.73)options.push({x:a,z:b,d})
+ // The first geometric stance is only a route hint, not a certificate.
+ // A slightly shifted starting point (e.g. returning from the tree) can
+ // land at a stance which has a listed face but no anatomical trajectory.
+ const candidates=player=>{
+  const options=[]
+  const samples=[-.35,-.34,-.32,-.24,-.16,-.08,0,.08,.16,.24,.32,.34,.35]
+  for(const dx of samples)for(const dz of samples){
+   const a=x+dx,b=z+dz,d=Math.hypot(a-player.x,b-player.z)
+   if(d>=.57&&d<=.73)options.push({x:a,z:b,d})
+  }
+  return options.sort((a,b)=>Math.abs(a.d-.65)-Math.abs(b.d-.65))
  }
- options.sort((a,b)=>Math.abs(a.d-.65)-Math.abs(b.d-.65))
- let chosen=null
- for(const q of options.slice(0,10)){
-  const point=await page.evaluate(({x,z})=>veredas.screen(x,z),q)
-  if(!await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id==='world',point))continue
+ const routeHint=p=>{const dx=Math.abs(x-p.x),dz=Math.abs(z-p.z),d=Math.hypot(dx,dz);return d>1.035&&d<1.24&&Math.hypot(Math.max(0,dx-.32),Math.max(0,dz-.32))<.73}
+ let player=await walkPosition(page,x+.83,z-.70,.30,routeHint)
+ let chosen=null,options=[]
+ async function atPixel(point,home=null){
   await page.mouse.move(point.x,point.y)
+  // Let the actual submitted frame display this pointer, rather than
+  // accidentally probing the previous frame's neighboring pixel.
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
   try{
-   await page.waitForFunction(({x,z,tool,home})=>{
-    const s=veredas.presentedSelection(),queued=veredas.selection()
-    return s?.allowed&&queued?.allowed&&s.tool===tool&&s.operation==='dig'&&s.brush==='cell'&&s.normal[1]>=.65&&
-      s.cells[0]?.center[0]===home[0]&&s.cells[0]?.center[2]===home[1]&&
-      Math.hypot(s.point[0]-x,s.point[2]-z)<.10&&s.cells[0].home===queued.cells[0]?.home
-   },{...q,tool,home:homePrefix},{timeout:2800})
-   const preflight=await page.evaluate(()=>veredas.workPreview())
-   if(!preflight.ok){console.log('Work face denied',JSON.stringify({q,preflight}));continue}
-   chosen={point,selection:await page.evaluate(()=>veredas.presentedSelection())};break
-  }catch{}
+   await page.waitForFunction(({tool,homePrefix,home})=>{
+    const shown=veredas.presentedSelection(),queued=veredas.selection()
+    return shown?.allowed&&queued?.allowed&&shown.tool===tool&&shown.operation==='dig'&&shown.brush==='cell'&&shown.normal[1]>=.65&&
+      shown.cells[0]?.center[0]===homePrefix[0]&&shown.cells[0]?.center[2]===homePrefix[1]&&
+      (!home||shown.cells[0].home===home)&&shown.cells[0].home===queued.cells[0]?.home&&
+      Math.hypot(...shown.point.map((v,i)=>v-queued.point[i]))<.002
+   },{tool,homePrefix,home},{timeout:2800})
+   return await page.evaluate(()=>({selection:veredas.presentedSelection(),current:veredas.selection(),
+     preflight:veredas.workPreview(),player:veredas.state().player,tick:veredas.state().tick}))
+  }catch{return null}
+ }
+ async function presentedFace(){
+  options=candidates(player)
+  for(const q of options.slice(0,18)){
+   const projected=await page.evaluate(({x,z})=>veredas.screen(x,z),q)
+   const point={x:Math.round(projected.x),y:Math.round(projected.y)}
+   if(!await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id==='world',point))continue
+   const exact=await atPixel(point)
+   if(!exact||Math.hypot(exact.current.point[0]-q.x,exact.current.point[2]-q.z)>=.10)continue
+   if(!exact.preflight.ok){console.log('Work face denied',JSON.stringify({q,preflight:exact.preflight}));continue}
+   const home=exact.selection.cells[0].home,margin=[]
+   // All probes are real hover inputs; no synthetic point or planner path.
+   // Choose an anatomical solution with at least one pixel of tolerance
+   // on each side while retaining the exact same original voxel identity.
+   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    const r=await atPixel({x:point.x+dx,y:point.y+dy},home)
+    margin.push({ok:!!r?.preflight.ok,point:r?.current.point,reason:r?.preflight.reason})
+    if(!r?.preflight.ok)break
+   }
+   if(margin.length!==4||!margin.every(r=>r.ok)){console.log('Work face has insufficient pixel margin',JSON.stringify({q,point,margin}));continue}
+   // Return to the exact integer pixel for the actual click. Ensure the
+   // camera/current and presented points agree and the pose still passes.
+   const confirmed=await atPixel(point,home)
+   if(!confirmed?.preflight.ok||
+      Math.hypot(...confirmed.current.point.map((v,i)=>v-exact.current.point[i]))>.002){
+      console.log('Work face moved during camera settling',JSON.stringify({q,point,exact:exact.current.point,confirmed:confirmed?.current.point}));continue}
+   return {point,selection:confirmed.selection,confirmed}
+  }
+  return null
+ }
+ chosen=await presentedFace()
+ if(!chosen){
+  // Do not retry the click or the same denied pose. Walk by ordinary keys
+  // to an alternate lateral stance; native selection and the live planner
+  // still make every reach/support/material/occlusion decision.
+  const side=player.x<x?1:-1,targetX=x+side*1.0,targetZ=z-.45
+  console.log('Work alternate stance',JSON.stringify({x,z,tool,from:player,target:[targetX,targetZ]}))
+  player=await walkPosition(page,targetX,targetZ,.30,p=>Math.hypot(p.x-targetX,p.z-targetZ)<=.18&&routeHint(p)&&candidates(p).length>0)
+  chosen=await presentedFace()
  }
  assert(chosen,'no presented reachable face for original cell '+JSON.stringify({x,z,player,tool,options:options.length}))
+ // Passive diagnostics only; the production pointer listener is unchanged.
+ await page.evaluate(()=>{
+  if(window.__workFixtureClickInstalled)return
+  window.__workFixtureClickInstalled=true
+  document.getElementById('world').addEventListener('click',e=>{
+   window.__workFixtureClick={pixel:[e.clientX,e.clientY],shown:veredas.presentedSelection(),
+    current:veredas.selection(),player:veredas.state().player,tick:veredas.state().tick}
+  },true)
+ })
  const prior=await page.evaluate(()=>veredas.workRecord()?.startTick??-1)
  const message=await page.locator('#message').textContent()
  await page.mouse.click(chosen.point.x,chosen.point.y)
@@ -218,6 +274,10 @@ export async function workCell(page,x,z,tool){
   (document.getElementById('message').textContent&&document.getElementById('message').textContent!==message),
   {prior,message},{timeout:15000})
  const started=await page.evaluate(()=>veredas.workRecord())
+ if(!(started?.startTick>prior))console.error('Work click rejected',JSON.stringify({
+  admitted:{point:chosen.point,selection:chosen.confirmed.current,player:chosen.confirmed.player,tick:chosen.confirmed.tick},
+  click:await page.evaluate(()=>window.__workFixtureClick),message:await page.locator('#message').textContent()
+ }))
  assert(started?.startTick>prior,'work was not admitted: '+await page.locator('#message').textContent())
  await page.waitForFunction(start=>veredas.workRecord()?.startTick===start&&veredas.workRecord()?.finishTick!=null,started.startTick,{timeout:30000})
  const record=await page.evaluate(()=>veredas.workRecord()),after=await page.evaluate(()=>veredas.state())
@@ -229,4 +289,35 @@ export async function workCell(page,x,z,tool){
  assert.equal(after.matter.carried.length,before.matter.carried.length+1)
  assert.deepEqual(after.matter.carried.at(-1),[after.matter.carried.at(-1)[0],record.cell])
  return {record,after}
+}
+
+// A tree pin is now an authored near-surface action, not remote gathering.
+// Use actual native preflight to plan only the test's normal keyboard route;
+// the real click still starts a new live action and owns all consequence.
+export async function approachTree(page,id){
+ const initial=await settledPlayer(page),tree=await page.evaluate(id=>veredas.workTreePreview(id),id)
+ assert(tree,'tree is not resident '+id)
+ const a=Math.atan2(initial.z-tree.z,initial.x-tree.x)
+ await walkPosition(page,tree.x+.69*Math.cos(a),tree.z+.69*Math.sin(a),.15,p=>{
+  const d=Math.hypot(p.x-tree.x,p.z-tree.z);return d>=.63&&d<=.77
+ })
+ const plan=await page.evaluate(id=>veredas.workTreePreview(id),id)
+ assert(plan?.ok,'native axe preflight rejected '+JSON.stringify(plan))
+ return initial
+}
+export async function chopTree(page,id,timeout=60000,returnToStart=true){
+ const initial=await approachTree(page,id),before=await page.evaluate(()=>veredas.state())
+ const prior=await page.evaluate(()=>veredas.workRecord()?.startTick??-1)
+ const result=await pressPin(page,id,timeout)
+ await page.waitForFunction(prior=>veredas.workRecord()?.startTick>prior&&veredas.workRecord()?.finishTick!=null,prior,{timeout})
+ const record=await page.evaluate(()=>veredas.workRecord())
+ assert.equal(record.id,id)
+ assert.equal(record.finishReason,'complete');assert(record.committed)
+ assert.equal(record.finishTick-record.startTick,108)
+ assert(record.contact.tick-record.startTick>=108*.4&&record.contact.tick-record.startTick<=108*.75)
+ assert.equal(record.contact.event.id,id)
+ assert.equal(result.bag.wood-(before.bag.wood??0),4)
+ assert.deepEqual(result.matter,before.matter)
+ if(returnToStart)await walkPosition(page,initial.x,initial.z)
+ return {record,result}
 }

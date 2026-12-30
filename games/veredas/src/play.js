@@ -128,7 +128,7 @@ export async function play(save,options) {
     if(q.kind==='tree') {
       check(isTool(tool)&&data.bag[tool],'Equipe o machado')
       const hit=toolContact(world,authorizer(tool),tool,{tree:q})
-      receive(tool,'forest-bark',timber.volumeM3,hit.point,data.tick+1)
+      receive(tool,'forest-bark',timber.volumeM3,hit.point,data.tick+1,undefined,hit.direction)
     }
     const next={...data.bag}
     bump(next,...reward(q))

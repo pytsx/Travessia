@@ -11,7 +11,7 @@
     "build:research": "node tools/build.mjs --research-preview divina-comedia",
     "test": "node --import ./tools/test-physics.mjs --test tests/*.test.mjs games/*/tests/*.test.mjs",
     "test:veredas": "node --import ./tools/test-physics.mjs --test tests/voxel*.test.mjs tests/floor-plan.test.mjs tests/architecture*.test.mjs tests/character-walkable-support.test.mjs games/veredas/tests/*.test.mjs",
-    "e2e:veredas": "node tools/build.mjs --test veredas && node games/veredas/tests/ground-tool-browser.mjs && node games/veredas/tests/browser.mjs && node games/veredas/tests/climate-browser.mjs && node games/veredas/tests/journey.mjs",
+    "e2e:veredas": "node tools/build.mjs --test veredas && node games/veredas/tests/ground-tool-browser.mjs && node games/veredas/tests/axe-tool-browser.mjs && node games/veredas/tests/browser.mjs && node games/veredas/tests/climate-browser.mjs && node games/veredas/tests/journey.mjs",
     "test:divina": "node --import ./tools/test-physics.mjs --test tests/*.test.mjs games/divina-comedia/tests/*.test.mjs",
     "stress:magia": "node tools/build.mjs --test divina-comedia && node tools/benchmark-magic.mjs",
     "reference": "node tools/reference.mjs",

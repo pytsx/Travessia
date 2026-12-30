@@ -372,7 +372,7 @@ export function characterWorld(field, {
       collider=>contacts.has(collider.handle)&&contacts.get(collider.handle)!==except)
   }
   // Optional thick native scenery query for tools; no movement or tick.
-  function toolOcclusion(from,to,radius,except=null){
+  function toolOcclusion(from,to,radius,except=null,{witness=false}={}){
     if(disposed||![from?.x,from?.y,from?.z,to?.x,to?.y,to?.z,radius].every(Number.isFinite)||radius<.01||radius>.5)
       throw new TypeError('Invalid native tool sample')
     const velocity={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z}
@@ -382,7 +382,20 @@ export function characterWorld(field, {
     if(!hit)return null
     // Scenery IDs may be live objects; keep them out of generic diagnostics.
     const id=contacts.get(hit.collider.handle)
-    return {id:typeof id==='string'||Number.isSafeInteger(id)?id:null,fraction:hit.time_of_impact,blocking:true}
+    const result={id:typeof id==='string'||Number.isSafeInteger(id)?id:null,fraction:hit.time_of_impact,blocking:true}
+    if(witness&&result.fraction>1e-7){
+      // World.castShape reports collider-side witness1 in world space.
+      // A starting overlap is not a proven surface contact.
+      const p=hit.witness1,n=hit.normal1,t=result.fraction
+      const x=from.x+velocity.x*t,y=from.y+velocity.y*t,z=from.z+velocity.z*t
+      if([p?.x,p?.y,p?.z,n?.x,n?.y,n?.z].every(Number.isFinite)&&
+         Math.abs(Math.hypot(n.x,n.y,n.z)-1)<=1e-3&&
+         Math.abs(Math.hypot(x-p.x,y-p.y,z-p.z)-radius)<=Math.max(.001,radius*.025)){
+        result.contactPoint={x:p.x,y:p.y,z:p.z}
+        result.contactNormal={x:n.x,y:n.y,z:n.z}
+      }
+    }
+    return result
   }
   // Query the very same committed triangle colliders, including ceilings
   // and sidewalls, without advancing the world or refitting its broadphase.

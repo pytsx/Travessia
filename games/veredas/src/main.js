@@ -31,7 +31,7 @@ async function boot() {
   }
   if((dataIn.climatologyKey??null)!==climatologyKey)throw Error('Climatologia do slot incompatível')
   const work=groundToolAuthority()
-  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',authorizeToolFor:(tool,selection)=>selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
+  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
   const {world}=game,{data,player}=world
   if(data.seed!==seed)throw Error('O save pertence a outra seed')
   const viewPromise=landscapeView(document.getElementById('world'),game)
@@ -89,6 +89,7 @@ async function boot() {
     selection:()=>ui.aim?.selection,
     presentedSelection:()=>view.presentedSelection,
     workRecord:()=>work?.record,
+    workTreePreview:id=>work.previewTree(game,id),
     workPreview:()=>work.preview(game,view.presentedSelection,ui.aim?.selection),
     lots:()=>world.pages.carried(),
     work:()=>work?.frame&&{phase:work.frame.phase,yaw:work.frame.yaw,rendered:view.workReceipt},
