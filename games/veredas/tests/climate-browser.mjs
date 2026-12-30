@@ -1,4 +1,4 @@
-import {pressControl} from './input.mjs'
+import {pressControl,pressPin} from './input.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
@@ -8,8 +8,8 @@ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||unde
 const dir=process.env.VEREDAS_PROOF
 const page=await browser.newPage({viewport:{width:1366,height:768}})
 const read=()=>page.evaluate(()=>veredas.state())
-const click=s=>pressControl(page,s,5000)
-const pin=k=>click('[data-id="'+k+'"]')
+const click=s=>pressControl(page,s,30000)
+const pin=k=>pressPin(page,k,30000)
 try {
   page.on('pageerror',e=>console.error(e.message))
   await page.goto(pathToFileURL('dist/test-veredas.html').href)

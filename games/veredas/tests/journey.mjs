@@ -1,6 +1,6 @@
 // Run against the real offline bundle. Only keyboard and pointer events write
 // game state. The test bridge exposes projection and observation only.
-import {pressControl,waitForVoxelFrame} from './input.mjs'
+import {pressControl,pressPin,waitForVoxelFrame} from './input.mjs'
 import {interior} from './interior.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
@@ -20,7 +20,7 @@ page.setDefaultTimeout(60000)
 const wait=ms=>page.waitForTimeout(ms)
 const ready=()=>page.waitForFunction(()=>window.veredas?.state().player.grounded)
 const click=k=>pressControl(page,'#'+k,60000)
-const pin=k=>pressControl(page,'[data-id="'+k+'"]',60000)
+const pin=(k,operation)=>pressPin(page,k,60000,operation)
 const read=()=>page.evaluate(()=>veredas.state())
 const point=(x,z)=>page.evaluate(([x,z])=>veredas.screen(x,z),[x,z])
 const move=async(x,z)=>{
@@ -195,12 +195,12 @@ try{
  await click('till')
  await use(3,1.5)
  await click('seed')
- await pin('bed0')
+ await pin('bed0','sow')
  await go(4.86)
  await page.keyboard.press('r')
  assert.equal((await read()).flask,3)
  await click('flask')
- await pin('bed0')
+ await pin('bed0','water')
  assert.equal((await read()).flask,2)
  await log('irrigado')
  await click('mapBtn')
@@ -226,7 +226,7 @@ try{
  for(const key of ['bag','matter','plan','removed'])assert.deepEqual(reloaded[key],JSON.parse(saved)[key])
  assert.equal(reloaded.height,after.height)
  assert.equal(reloaded.beds[0].growth,1)
- await pin('bed0')
+ await pin('bed0','harvest')
  const harvest=await log('colheita')
  assert.ok(harvest.bag.grain>0)
  await page.mouse.move(3,3)

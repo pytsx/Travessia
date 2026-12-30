@@ -14,6 +14,18 @@ function spans(element, point) {
     Math.abs(point.z - at[2]) <= size[turn % 2 ? 0 : 2] / 2
 }
 
+// Outside occlusion exposes the footprint, not the interior. Floor-plan
+// sections explicitly identify the ground slab AND its wall-shaped plinth.
+// For catalogue buildings without storey metadata, the lowest deck is the
+// only known footprint; never guess that an upper floor is ground.
+function exteriorMask(parts, section) {
+  if (section?.kind === 'floor' && section.level === 0) return new Set()
+  const lowest = section ? Infinity : Math.min(...parts.filter(p => p.element.kind === 'floor')
+    .map(({ element: e }) => e.at[1] + e.size[1]))
+  return new Set(parts.filter(({ element: e }) => structural(e.kind) &&
+    (e.kind !== 'floor' || section || e.at[1] + e.size[1] > lowest + 1e-6)).map(p => p.element))
+}
+
 function containsActor(entry) {
   const { parts, actor, section } = entry
   if (section) {
@@ -66,7 +78,7 @@ export function architectureCutaway() {
       mesh.geometry.computeBoundingBox()
       local.union(mesh.geometry.boundingBox)
     }
-    const entry = { root, section, parts, local, actor: new Vector3(), camera: new Vector3(),
+    const entry = { root, section, parts, exterior: exteriorMask(parts, section), local, actor: new Vector3(), camera: new Vector3(),
       base: Math.min(0, local.min.y), top: local.max.y }
     building.add(entry)
     return () => {
@@ -87,11 +99,16 @@ export function architectureCutaway() {
       if (!cast.far || !cast.ray.intersectsBox(bounds)) continue
       // Test the authored triangles, including door/window holes, even if
       // the previous frame masked this building. Never raycast past the eye.
-      for (const { meshes } of entry.parts) for (const mesh of meshes) {
-        mesh.raycast(cast, hits)
-        if (hits.length) {
-          hits.length = 0
-          return true
+      for (const { element, meshes } of entry.parts) {
+        // Retained footprint and unrelated fence/ramp/walkway cannot
+        // trigger the occlusion mode for this building.
+        if (!entry.exterior.has(element)) continue
+        for (const mesh of meshes) {
+          mesh.raycast(cast, hits)
+          if (hits.length) {
+            hits.length = 0
+            return true
+          }
         }
       }
     }
@@ -119,7 +136,7 @@ export function architectureCutaway() {
         if (blocks(entry)) { obstructs = true; break }
       }
       for (const entry of building) for (const { element, meshes } of entry.parts) {
-        const mask = obstructs || (level >= 0 && facesCamera(entry, element, level))
+        const mask = obstructs ? entry.exterior.has(element) : level >= 0 && facesCamera(entry, element, level)
         for (const mesh of meshes) {
           if (!mask) restore(mesh)
           else if (mesh.visible) {

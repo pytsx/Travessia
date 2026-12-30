@@ -4,17 +4,11 @@ import { gameSpec } from '../game.js'
 import { isTool,recipes,labels,ingredients } from './recipes.js'
 import { water,distance,names } from './land.js'
 import { stage } from './farming.js'
+import { hudIcon } from './hud-icons.js'
 
 const tools=[
-  ['hand','Coletar','M7 21L4 12Q5 10 7 12L9 15V5Q11 3 12 5V12V3Q15 1 15 4V12V5Q18 3 18 6V13V9Q21 7 21 10V16L18 22Z'],
-  ['axe','Machado','M4 21L17 3L19 5L7 22ZM10 6L16 3L22 10Q20 14 15 14Z'],
-  ['pick','Picareta','M4 21L16 6L18 8L7 22ZM4 5Q15 0 22 16L16 10L11 6Z'],
-  ['hoe','Cavar','M5 18L18 3L20 5L7 20ZM3 12L11 19Q9 23 2 22Z'],
-  ['place','Depositar','M3 8L12 3L21 8V17L12 22L3 17ZM3 8L12 13L21 8M12 13V22'],
-  ['till','Canteiro','M3 15L16 10L22 16L9 22ZM6 14L12 21M10 13L16 19M14 11L20 17M4 9L15 4'],
-  ['seed','Semear','M12 21V10Q12 3 22 3Q22 12 12 12M12 15Q3 16 2 7Q12 7 12 15M6 21H18'],
-  ['flask','Regar','M12 2Q2 14 6 19Q12 25 18 19Q22 14 12 2ZM9 14Q8 17 11 18'],
-  ['shed','Construir','M2 12L12 3L22 12ZM5 12V21H19V12M10 21V15H14V21']
+  ['hand','Coletar'],['axe','Machado'],['pick','Picareta'],['hoe','Cavar'],['place','Depositar'],
+  ['till','Canteiro'],['seed','Semear'],['flask','Regar'],['shed','Construir']
 ]
 const $=id=>document.getElementById(id)
 const percent=n=>Math.round(n*100)+'%'
@@ -22,9 +16,7 @@ const num=n=>String(n).padStart(2,'0')
 const building=k=>k==='shed'||k==='fence'
 const can=(bag,id)=>Object.entries(recipes[id].cost).every(([k,n])=>bag[k]>=n)
 const fieldNames={...labels,tree:'Carvalho'}
-function icon(path) {
-  return '<svg viewBox="0 0 24 24" stroke="#284636" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" fill="#d4ac67"><path d="'+path+'"/></svg>'
-}
+const massLabel=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' kg'
 export function controls(g,view,save) {
   const {world}=g,{data,player}=world
   const keys=new Set(),pins=new Map()
@@ -43,7 +35,10 @@ export function controls(g,view,save) {
     $('message').textContent=text
     timeout=setTimeout(()=>$('message').textContent='',2200)
   }
-  const close=()=>{$('pack').hidden=$('map').hidden=true;keys.clear()}
+  const close=()=>{
+    $('pack').hidden=$('map').hidden=true;$('helpMenu').open=false
+    $('inventory').setAttribute('aria-expanded','false');$('mapBtn').setAttribute('aria-expanded','false');keys.clear()
+  }
   function choose(id) {
     tool=id
     close()
@@ -66,37 +61,57 @@ export function controls(g,view,save) {
   }
   function refresh() {
     $('brush').hidden=!sculpting()||!$('pack').hidden||!$('map').hidden
-    for(const b of document.querySelectorAll('[data-brush]'))b.classList.toggle('active',b.dataset.brush===brush)
+    $('inventory').setAttribute('aria-expanded',String(!$('pack').hidden))
+    $('mapBtn').setAttribute('aria-expanded',String(!$('map').hidden))
+    for(const b of document.querySelectorAll('[data-brush]')){
+      const active=b.dataset.brush===brush
+      b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))
+    }
     const bag=data.bag,carried=world.pages.carried()
     if(!carried.some(v=>v.ticket===ticket))ticket=carried.at(-1)?.ticket
     if(tool==='place'&&!ticket)tool='hand'
     for(const [k,name] of tools) {
       const el=$(k)
       el.disabled=!!((isTool(k)&&!bag[k])||(k==='till'&&!bag.hoe)||(k==='place'&&!ticket))
-      el.classList.toggle('active',tool===k||k==='shed'&&building(tool))
+      const active=tool===k||k==='shed'&&building(tool)
+      el.classList.toggle('active',active)
+      el.setAttribute('aria-pressed',String(active))
       el.lastElementChild.textContent=k==='flask'?name+' '+(data.flask??0):k==='seed'?name+' '+(bag.seed??0):
         k==='place'&&ticket?'Carga '+carried.length:k==='shed'&&tool==='fence'?'Cerca':name
     }
+    function empty(id,text){
+      const node=document.createElement('p')
+      node.className='empty-state';node.textContent=text
+      $(id).append(node)
+    }
     $('stock').replaceChildren()
-    if(!Object.keys(bag).length)$('stock').textContent='Vazia. Recolha galhos e pedras para fabricar sua primeira ferramenta.'
+    if(!Object.keys(bag).length)empty('stock','Sua mochila está vazia. Recolha galhos e pedras para começar.')
     for(const [k,n] of Object.entries(bag)) {
-      const s=document.createElement('span')
-      s.textContent=labels[k]+' × '+n
+      const s=document.createElement('div')
+      s.className='stock-item'
+      s.innerHTML=hudIcon(k)+'<span class="stock-name"></span><strong></strong>'
+      s.querySelector('.stock-name').textContent=labels[k]
+      s.lastElementChild.textContent=n
+      s.title=labels[k]+' × '+n
       $('stock').append(s)
     }
     $('cargo').replaceChildren()
-    if(!ticket)$('cargo').textContent='Nenhuma célula retirada.'
+    if(!carried.length)empty('cargo','Nenhum material retirado do terreno.')
     for(const q of carried) {
       const el=document.createElement('button')
-      el.textContent=names[q.material]+' · '+q.massKg.toFixed(1)+' kg'
+      const active=q.ticket===ticket
+      el.classList.toggle('active',active)
+      el.setAttribute('aria-pressed',String(active))
+      el.innerHTML=hudIcon('box')+'<span></span>'
+      el.lastElementChild.textContent=names[q.material]+' · '+massLabel(q.massKg)
       el.onclick=()=>{ticket=q.ticket;choose('place')}
       $('cargo').append(el)
     }
     for(const k of Object.keys(recipes)) {
       const r=recipes[k],b=$('craft-'+k)
       b.disabled=!!((isTool(k)&&bag[k])||!can(bag,k))
-      b.lastElementChild.textContent=isTool(k)&&bag[k]?'Pronto':
-        ingredients(r)
+      b.lastElementChild.textContent=isTool(k)&&bag[k]?'Adquirida':ingredients(r)
+      b.setAttribute('aria-label',r.label+(r.amount?' × '+r.amount:'')+' · '+b.lastElementChild.textContent)
     }
     $('tip').innerHTML=!bag.axe&&!bag.hoe?'<b>Primeiros passos</b>Recolha galhos e pedras. Abra a mochila para fabricar ferramentas.':
       !data.beds.length?'<b>Terra fértil</b>Use Canteiro sobre terra livre. Recolha sementes douradas e selecione Semear.':
@@ -177,8 +192,12 @@ export function controls(g,view,save) {
     ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke()
     $('coords').textContent='Leste '+player.x.toFixed(1)+' m　 Sul '+player.z.toFixed(1)+' m　 •　 60 × 40 m'
     const w=sky.state
-    $('readings').textContent='Chuva '+percent(w.rain)+' · Umidade do ar '+percent(w.humidity)+
-      ' · Índice térmico '+percent(w.temperature)+' · Nuvens '+percent(w.cloud)
+    const readings=[['Chuva',w.rain],['Umidade',w.humidity],['Índice térmico',w.temperature],['Nuvens',w.cloud]]
+    $('readings').replaceChildren(...readings.map(([name,value])=>{
+      const cell=document.createElement('div');cell.className='weather-reading'
+      cell.innerHTML='<span></span><b></b>';cell.firstElementChild.textContent=name;cell.lastElementChild.textContent=percent(value)
+      return cell
+    }))
   }
   function tick() {
     const w=g.weather().state,h=Math.floor(w.hour)
@@ -186,9 +205,11 @@ export function controls(g,view,save) {
       '  ·  '+num(h)+':'+num(Math.floor((w.hour-h)*60))
     if(time!==previous) {
       $('time').textContent=previous=time
-      $('sky').textContent=w.rain>.05?'☂':w.day<.35?'☽':w.cloud>.26?'☁':'☀'
-      $('forecast').textContent=(w.rain>.05?'Chuva':w.cloud>.26?'Nublado':'Céu limpo')+' · '+percent(w.humidity)+' UR'
     }
+    const symbol=w.storm>.35?'ϟ':w.rain>.05?'☂':w.altitude<=0?'☽':w.cloud>.26?'☁':'☀'
+    const forecast=(w.storm>.35?'Tempestade':w.rain>.05?'Chuva':w.cloud>.26?'Nublado':w.altitude<=0?'Noite limpa':'Céu limpo')+' · '+percent(w.humidity)+' UR'
+    if($('sky').textContent!==symbol)$('sky').textContent=symbol
+    if($('forecast').textContent!==forecast)$('forecast').textContent=forecast
     if(!$('map').hidden && lastMap!==Math.floor(data.tick/30)) {lastMap=Math.floor(data.tick/30);map()}
     if(builder.current){aim=null;builder.tick();return}
     const seen=new Set()
@@ -220,25 +241,28 @@ export function controls(g,view,save) {
     const s=view.presentedSelection
     $('context').classList.toggle('beside',!!s&&mouse?.y>innerHeight-235&&Math.abs(mouse.x-innerWidth/2)<155)
     const context=s?(s.allowed?(s.operation==='dig'?'Escavar':'Depositar')+' · '+names[s.cells[0].material]+
-      ' · '+s.cells.length+' cél. · '+s.cells[0].center.join(', '):reasons[s.reason]??s.reason):
+      ' · '+s.cells.length+(s.cells.length===1?' célula':' células')+' · '+massLabel(s.cells.reduce((n,c)=>n+c.massKg,0)):reasons[s.reason]??s.reason):
       aim&&distance(aim,player)>gameSpec.rules.reach?'Fora de alcance':
       aim&&aim.y<water&&Math.abs(aim.x-world.land.river(aim.z))<3.5?'Rio · R para encher o cantil':
       aim&&bedAt(aim)?'Clique no canteiro para cuidar do trigo':
       tool==='hand'?'Mãos livres · E para recolher':tool==='place'?'Clique para depositar a célula':
       (item?names[item.material]+' · ':'')+(recipes[tool]?.label??tools.find(([k])=>k===tool)[1])
+    $('context').dataset.state=s?(s.allowed?'valid':'invalid'):''
     if($('context').textContent!==context)$('context').textContent=context
   }
-  for(const [i,[k,name,d]] of tools.entries()){
+  for(const [i,[k,name]] of tools.entries()){
     const b=document.createElement('button')
     b.id=k
-    b.innerHTML='<sup>'+(i+1)+'</sup>'+icon(d)+'<span>'+name+'</span>'
+    b.innerHTML='<sup aria-hidden="true">'+(i+1)+'</sup>'+hudIcon(k)+'<span>'+name+'</span>'
+    b.setAttribute('aria-label',name+' ('+(i+1)+')')
+    b.title=name+' · '+(i+1)
     b.onclick=()=>k==='shed'?panel('pack'):choose(k)
     $('tools').append(b)
   }
   for(const [k,r] of Object.entries(recipes)) {
     const b=document.createElement('button')
     b.id='craft-'+k
-    b.innerHTML='<span>'+r.label+(r.amount?' × '+r.amount:'')+'</span><small></small>'
+    b.innerHTML='<span class="recipe-icon">'+hudIcon(k)+'</span><span class="recipe-name">'+r.label+(r.amount?' × '+r.amount:'')+'</span><small></small>'
     b.onclick=()=>building(k)?choose(k):action(()=>{g.craft(k);if(isTool(k))tool=k;return r.label+(r.amount?' disponíveis':' disponível')})
     $('craft').append(b)
   }
@@ -246,7 +270,10 @@ export function controls(g,view,save) {
   $('inventory').onclick=()=>panel('pack')
   $('mapBtn').onclick=()=>panel('map')
   $('save').onclick=()=>action(()=> 'Propriedade salva')
-  $('seed').title='Clique em um canteiro vazio'
+  $('seed').title='Semear em um canteiro vazio · 7'
+  $('inventory').setAttribute('aria-controls','pack')
+  $('mapBtn').setAttribute('aria-controls','map')
+  $('architect').setAttribute('aria-controls','workshop')
   document.querySelectorAll('.close').forEach(q=>q.onclick=close)
   document.querySelector('form').onsubmit=e=>{
     e.preventDefault()
@@ -277,6 +304,7 @@ export function controls(g,view,save) {
   addEventListener('keyup',e=>keys.delete(e.code))
   addEventListener('keydown',e=>{
     if(e.code==='Escape'){if(builder.current)builder.toggle();else close();return}
+    if(e.target.closest?.('#helpMenu')&&['Space','Enter'].includes(e.code))return
     if(e.target.tagName!=='INPUT'&&!e.repeat&&e.code==='KeyB'){builder.toggle();return}
     if(builder.current){
       if(!e.repeat&&(e.ctrlKey||e.metaKey)&&['KeyZ','KeyY'].includes(e.code)){
