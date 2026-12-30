@@ -124,7 +124,8 @@ test('Brasa normal: same seeded host action with and without the opt-in mana sha
   assert.deepEqual(candidate, baseline)
   const { cost, aims, damage, frames, contacts } = candidate
   assert.equal(cost, 12)
-  assert.deepEqual(aims, [{ args: [38, 0.135, true], target: 99 }])
+  // Rank-one assist now shares the authored 24 m physical reach.
+  assert.deepEqual(aims, [{ args: [24, 0.135, true], target: 99 }])
   assert.equal(frames[0].cooldown, 0.4)
   assert.equal(frames[0].shots.length, 1)
   assert.equal(damage, 36)

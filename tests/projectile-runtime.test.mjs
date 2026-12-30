@@ -116,3 +116,45 @@ test('classified surface receipt belongs exclusively to the winning native conta
  assert.throws(()=>run({...unknown,contactPoint:real.contactPoint},null),/contact result/)
  assert.throws(()=>run({...real,surface:{...real.surface,point:{x:0,y:99,z:0}}},null),/contact result/)
 })
+
+test('distance budget truncates actual swept path in 3D at all fixed-step sizes, no fake contact',()=>{
+ for(const dt of [.016666666666666666,.075,.73,2]){
+  const r=projectileRuntime(config),s={...shot(),vx:6,vy:8,vz:0}
+  r.launch('first',s,{}, {maxDistanceM:2.35})
+  let terminal
+  for(let i=0;i<200&&!terminal;i++){
+   const f=r.begin(s,'first',dt,r.beginPass())
+   const result=r.sweep(f,query())
+   assert.equal(result.hit,null);r.commitPosition(f);const ended=r.advanceClock(f)
+   if(ended)terminal=r.finish(f,'consume',{reason:f.rangeExpired?'range':'expired'})
+   else r.finish(f,'continue')
+  }
+  assert(terminal);assert.equal(terminal.reason,'range');assert.equal(terminal.contactId,null);assert.equal(terminal.target,null)
+  assert(Math.abs(Math.hypot(s.x,s.y-1,s.z)-2.35)<1e-9)
+  assert.equal(r.begin(s,'first',dt,r.beginPass()),null)
+ }
+})
+test('distance counts bent path, not distance from origin; rebasing does not consume budget',()=>{
+ const r=projectileRuntime(config),s=shot()
+ r.launch('first',s,{}, {maxDistanceM:3})
+ let f=r.begin(s,'first',.2,r.beginPass());r.sweep(f,query());r.commitPosition(f);r.advanceClock(f);r.finish(f,'continue')
+ // World origin rebase and a changed travel direction do not add or erase range.
+ s.z+=260;s.vz=-10
+ f=r.begin(s,'first',.5,r.beginPass());assert.deepEqual(f.end,{x:0,y:1,z:261});assert(f.rangeExpired)
+ r.sweep(f,query());r.commitPosition(f);assert(r.advanceClock(f))
+ const terminal=r.finish(f,'consume',{reason:'range'})
+ assert.equal(terminal.point.z,261);assert.equal(terminal.contactId,null)
+})
+test('range and time boundaries constrain all sweep groups and permit earlier valid contact',()=>{
+ for(const options of [{maxDistanceM:2}, {maxDistanceM:30}]){
+  const r=projectileRuntime(config),s={...shot(),life:.2}
+  r.launch('first',s,{},options)
+  const f=r.begin(s,'first',1,r.beginPass()),near=body(1.4),far=body(3)
+  assert.equal(f.end.z,2)
+  const q=r.sweep(f,query([far],[near]));assert.equal(q.hit.body,near);assert.equal(q.hits.wall,null)
+  r.commitPosition(f,q.point);assert(r.advanceClock(f))
+  const t=r.finish(f,'consume',{reason:'actor',contact:true});assert.equal(t.target,near);assert.equal(t.contactId,'1:0')
+ }
+ const r=projectileRuntime(config)
+ for(const maxDistanceM of [0,-1,Infinity,NaN,'3'])assert.throws(()=>r.launch('first',shot(),{},{maxDistanceM}),/distance budget/)
+})
