@@ -1,5 +1,5 @@
-import { defineToolAction, beginActionAdvance } from '@travessia/engine/tool-actions'
-import { beginToolSweep,cylinderToolQuery } from '@travessia/engine/tool-sweep'
+import { defineToolAction, beginActionAdvance, beginToolActionTrack, toolActionPhase } from '@travessia/engine/tool-actions'
+import { cylinderToolQuery } from '@travessia/engine/tool-sweep'
 import authored from './sword-lunge-pose.js'
 import diagonal from './sword-diagonal-pose.js'
 import {ground,blocked} from './mundo.js'
@@ -16,11 +16,10 @@ export const swordPose=swordPoses.diagonal
 export const swordFrame=(player,time,duration,yaw=player.swordAction?.yaw)=>{
  const action=player.swordAction
  if(!action)return null
- const phase=Math.max(0,Math.min(1,(time-action.start)/duration))
+ const phase=toolActionPhase(time,action.start,duration)
  return {phase,yaw,variant:action.variant,weight:swordPoseFor(action.variant).weight(phase)}
 }
 export const bladeOrigin=(field,p)=>({x:p.x,y:ground(field,p.x,p.z)+(p.y||0)+(p.support||0)+(p.deck||0),z:p.z})
-const blade=(g,phase,yaw,pose)=>pose.toolPose(phase,bladeOrigin(g.field,g.p),yaw)
 function hurtbox(g,m){
  const min=bladeOrigin(g.field,m).y
  return {id:m.id,x:m.x,z:m.z,min,max:min+(m.boss?4.06:m.beast?1.15:2.2),r:m.r}
@@ -31,11 +30,11 @@ export function beginSwordLunge(g,duration,window,yaw,variant){
    throw Error('Sword visual/contact marker mismatch')
  const start=g.time
  const advance=beginActionAdvance(swordLunge,start,yaw)
- const sweep=beginToolSweep({window,radius:swordLunge.radius},start,blade(g,0,yaw,pose))
+ const track=beginToolActionTrack(pose,{window,radius:swordLunge.radius},start,bladeOrigin(g.field,g.p),yaw)
  return {
    start,yaw,
-   cancel(){advance.cancel();sweep.cancel()},
-   rebase(offset){sweep.translate(offset)},
+   cancel(){advance.cancel();track.cancel()},
+   rebase(offset){track.translate(offset)},
    request(now){
      const move=advance.request(now),amount=Math.hypot(move.dx,move.dz)
      if(!amount)return move
@@ -53,7 +52,7 @@ export function beginSwordLunge(g,duration,window,yaw,variant){
      return move
    },
    sample(now,contact){
-     const phase=Math.max(0,Math.min(1,(now-start)/duration))
+     const phase=toolActionPhase(now,start,duration)
      // Only nearby actual eligible actors. The former authored envelope
      // remains documentation/marker metadata, never a second hit path.
      const targets=g.alive.filter(m=>{
@@ -66,7 +65,7 @@ export function beginSwordLunge(g,duration,window,yaw,variant){
      const crate=g.crate?.strength&&Math.hypot(g.crate.x-g.p.x,g.crate.z-g.p.z)<4?g.crate:null
      if(crate){const origin=bladeOrigin(g.field,crate);entries.push({id:'crate',x:crate.x,z:crate.z,min:origin.y,max:origin.y+(crate.h||1.2),r:crate.r});byId.set('crate',crate)}
      const query=cylinderToolQuery(entries,(a,b,r)=>g.character.toolOcclusion(a,b,r,crate))
-     const result=sweep.advance(now,blade(g,phase,g.p.swordFrame?.yaw??yaw,pose),query)
+     const result=track.advance(now,phase,bladeOrigin(g.field,g.p),g.p.swordFrame?.yaw??yaw,query)
      for(const event of result.contacts){const target=byId.get(event.id);if(target)contact(target,event.at,event.id==='crate',event)}
      return result.active
    }
