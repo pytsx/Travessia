@@ -59,6 +59,9 @@ export function authorChapter(doc,command){
     const next=blank()
     next.seed=doc.seed+data.document.scenes.length
     next.playerSpawn={version:1,x:0,z:7,yaw:0}
+    // New chapters inherit the player's selected locomotion contract.
+    // Legacy documents still use blank()'s default; each chapter remains editable.
+    if(previous.world.movementProfile!==undefined)next.movementProfile=previous.world.movementProfile
     if(doc.environment)next.environment=structuredClone(doc.environment)
     if(doc.model)next.model=doc.model
     if(doc.playProfile)next.playProfile=structuredClone(doc.playProfile)
