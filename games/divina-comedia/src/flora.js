@@ -7,7 +7,7 @@ import {
   instanceStream,
   passFilter,
   sceneAtmosphereDensity,
-  inspectVegetationBend,createVegetationWindClock,createVegetationBranchView,defineVegetationWind,vegetationWindPadding,vegetationDescriptor,vegetationCellBounds,vegetationCells,packedVegetationCapacity,vegetationFogRange,vegetationPolicy,
+  inspectVegetationBend,createVegetationWindClock,createVegetationBranchView,createVegetationRootView,applyVegetationRootGrounding,defineVegetationWind,vegetationWindPadding,vegetationDescriptor,vegetationCellBounds,vegetationCells,packedVegetationCapacity,vegetationFogRange,vegetationPolicy,
 } from '@travessia/engine/graphics'
 import * as T from '@travessia/engine/three'
 import pack from '@travessia/engine/vegetation-pack'
@@ -42,7 +42,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   const woodStyle=['legacy','rounded','plated','weathered'].includes(woodKey)?woodKey:campaignWoodStyle
   const normalCandidate=!placement&&!resident&&i===0&&!game.data?.free&&!chapterEdit(i)&&mode==='campaign'&&canopy===campaignCanopy&&woodStyle===campaignWoodStyle&&Number.isInteger(game.seed)&&game.seed>=0&&game.seed<=0xffffffff
   const visit=normalCandidate&&game.forestVisit?.matches(game)?game.forestVisit:null
-  const branchView=visit?.reaction.branchPose?createVegetationBranchView(visit.reaction.branchPose):null,windClock=createVegetationWindClock({spatial:!!game.climate.state.spatial,branches:branchView});if(windClock.field)ownSceneLease(scene,[windClock.field.texture.value],()=>windClock.field.texture.value.dispose());if(branchView)ownSceneLease(scene,branchView.textures,()=>branchView.dispose())
+  const branchView=visit?.reaction.branchPose?createVegetationBranchView(visit.reaction.branchPose):null,groundView=visit?.grounding?createVegetationRootView(visit.grounding,branchView):null,windClock=createVegetationWindClock({spatial:!!game.climate.state.spatial,branches:branchView,grounding:groundView});if(groundView)ownSceneLease(scene,[groundView.texture],()=>groundView.dispose());if(windClock.field)ownSceneLease(scene,[windClock.field.texture.value],()=>windClock.field.texture.value.dispose());if(branchView)ownSceneLease(scene,branchView.textures,()=>branchView.dispose())
   if(normalCandidate&&game.forestOwnership===true&&!visit)throw Error('Game must prepare forest visit before rendering')
   const manifest=normalCandidate?(visit?.manifest??campaignForestManifest({field:f,seed:game.seed,chapter:i,scenery:game.scenery,obstacles:game.obstacles})):null
   const authoredTrees=manifest&&new Map(manifest.trees.map(r=>[r.index,r]))
@@ -178,7 +178,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     // tree variants and all LODs. Original atlas geometry is untouched.
     const windProfile=campaignTreeWindProfile(articulated?(branchView?(reaction?.branchPose?.responseMax>branchResponseMax?structuralWinds[kind]:impactWinds[kind]):articulatedWinds[kind]):winds[kind],model),bark=wood&&!!id&&!barkOriginal,materialKey=(bark?'procedural-wood:'+JSON.stringify(barkProfile??{}):kind)+(articulated?(branchView?':articulated-impact':':articulated'):'')+(windProfile?.coherentTree?':coherent:'+id:'')
     if(!materials.has(materialKey)){
-      const source=bark?campaignBarkMaterial(scene,windClock,windProfile,barkProfile??{},woodStyle==='weathered'):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch',windProfile})
+      const source=bark?campaignBarkMaterial(scene,windClock,windProfile,barkProfile??{},woodStyle==='weathered',!!model?.wood[0][2]?.graftBlendEntries):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch',windProfile})
       materials.set(materialKey,sectors?attachCanopyMaterial(source,leafRanges):source)
     }
     const mat=materials.get(materialKey)
@@ -221,6 +221,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
         alphaTest: mat.alphaTest,
       })
       if(sectors)attachCanopyMaterial(depth,leafRanges)
+      if(wood&&id&&groundView)applyVegetationRootGrounding(depth,groundView,{wind:false})
       // The cached silhouette uses the neutral pose. The visible branches still sway.
       const lod = meshes[Math.min(meshes.length - 1, high && kind !== 'bush' ? 1 : 2)]
       const caster = new T.InstancedMesh(lod.geometry, depth, objects.length)
@@ -236,7 +237,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
         .filter((o) => !rock || o.bounds.radius >= 0.65)
         .map((o) => ({
           o,
-          box: lod.geometry.boundingBox.clone().applyMatrix4(o.m).expandByScalar(0.001),
+          box: lod.geometry.boundingBox.clone().applyMatrix4(o.m).expandByScalar(0.001+(o.rootGrounding?.maxAbs??0)),
         }))
       const shadows = instanceStream(caster)
       caster.userData.shadowCull = (frustum) => {
@@ -258,7 +259,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
       ? meshes.map((mesh) => {
           const peak=inspectVegetationBend(mesh.geometry)
           const profile=grass?'grass':kind==='bush'?'bush':'tree'
-          const padding=vegetationWindPadding(peak,windProfile)+(reaction?(profile==='tree'?reaction.rootResponseMax??vegetationProfiles.tree.maxDeflectionM:vegetationProfiles[profile].maxDeflectionM):0)
+          const padding=vegetationWindPadding(peak,windProfile)+(wood&&id?visit?.grounding?.maxAbs??0:0)+(reaction?(profile==='tree'?reaction.rootResponseMax??vegetationProfiles.tree.maxDeflectionM:vegetationProfiles[profile].maxDeflectionM):0)
           const pair=splitInstances(mesh,volumes,padding)
           if(id){pair.outside.name=mesh.name+' outside local lights';pair.outside.userData.campaignTree=mesh.userData.campaignTree}
           if (mirrorCull && !grass)
