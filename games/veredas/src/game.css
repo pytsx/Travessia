@@ -145,11 +145,17 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px}
 #project{padding:3px 11px 3px 8px;align-self:stretch;border-right:1px solid var(--line);min-width:125px;display:flex;flex-direction:column;justify-content:center}
 #project b{font:600 20px/1.12 Georgia,serif;letter-spacing:-.3px;color:var(--text);margin-top:3px}
 #boards{font-size:10px;color:var(--gold-light);margin-top:5px}
-#parts{display:grid;grid-template-columns:repeat(8,minmax(0,65px));gap:4px;flex-shrink:0}
-#parts button{display:flex;flex-direction:column;gap:4px;width:65px;min-height:58px;padding:6px 3px;border-radius:9px;border:1px solid var(--line);background:#294438;color:#e7edda;font-size:10px}
+#parts{display:grid;grid-template-columns:repeat(8,minmax(0,74px));gap:5px;flex-shrink:0}
+#parts button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;width:74px;min-height:91px;padding:4px 3px 6px;border-radius:9px;border:1px solid var(--line);background:#294438;color:#e7edda;font-size:10px;touch-action:none;user-select:none;cursor:grab}
+#parts button:active{cursor:grabbing}
+#parts button[data-part="erase"]{cursor:pointer}
+#parts .part-preview{width:64px;height:56px;object-fit:contain;pointer-events:none;user-select:none;display:block;border-radius:5px;background:#20392e;box-shadow:inset 0 0 12px #101d176b}
+#parts .part-finishes{display:flex;justify-content:center;gap:2px;height:6px;pointer-events:none}
+#parts .part-finishes i{width:8px;height:6px;border:1px solid #ffffff25;border-radius:2px}
 #parts .hud-icon{width:26px;height:26px;color:#d3d8ba}
 #parts button.active{background:#735a35;border-color:var(--gold);color:#fff0cf}
 #parts button.active .hud-icon{color:var(--gold-light)}
+#parts button.active .part-preview{background:#493d27;box-shadow:inset 0 0 12px #2b231a85}
 #parts button:hover:not(:disabled){background:#3a5845;border-color:#bdc7a542}
 #parts button.active:hover{background:#80643c;border-color:var(--gold)}
 #edits{order:-2;padding:4px 6px;gap:5px;border-radius:12px}
@@ -189,7 +195,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px}
  aside{width:min(390px,calc(100vw - 24px))}
  #desk{max-width:calc(100vw - 24px)}#project{min-width:105px;padding:4px 7px}
  #project b{font-size:17px}#parts{grid-template-columns:repeat(8,minmax(0,1fr))}
- #parts button{width:min(57px,7.7vw);font-size:9px;min-height:52px}
+ #parts button{width:min(64px,7.7vw);font-size:9px;min-height:73px}
+ #parts .part-preview{width:100%;height:42px}
  #parts .hud-icon{width:22px;height:22px}
  #edits button{font-size:10px;padding:5px}
 }
@@ -222,7 +229,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px}
  #project .eyebrow{display:none}#project b{font-size:16px;margin:0}
  #boards{margin:0}
  #parts{grid-template-columns:repeat(4,minmax(0,65px));gap:3px}
- #parts button{width:65px;min-height:44px;font-size:9px;gap:1px;padding:3px}
+ #parts button{width:65px;min-height:63px;font-size:9px;gap:1px;padding:3px}
+ #parts .part-preview{width:56px;height:37px}
  #parts .hud-icon{width:18px;height:18px}
  #edits{max-width:100%;flex-wrap:wrap;justify-content:center;gap:1px 3px}
  #edits button{font-size:9px;min-height:29px;padding:4px 5px}
@@ -240,6 +248,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px}
  #tip{font-size:10px;width:175px}#brush{top:158px}
  aside{max-height:calc(100dvh - 135px)}
  #workshop,#desk,#edits{gap:4px}
+ #parts button{min-height:72px}#parts .part-preview{height:43px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
