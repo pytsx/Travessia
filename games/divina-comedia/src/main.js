@@ -9,6 +9,7 @@ import { gameSpec } from '../game.js'
 import { monitor } from '@travessia/engine'
 import { prepare, mount, lookInput, controller } from '@travessia/engine'
 import { chart } from './carta.js'
+import {availableClimateMapLayers,captureClimateMap,climateMapLegend} from './carta-clima.js'
 import { newSeed } from './relevo.js'
 import cover from '../assets/capa.webp'
 import { castURI, skyURI, atlas } from './arte.js'
@@ -440,16 +441,54 @@ function entry(free) {
     'muted',
   )
 }
-function showMap(back = resume) {
+function showMap(back = resume, initialLayer = 'terrain') {
   if(game.p.swordAction){game.cancelStrike();game.p.swing=0}
   paused = true
   audio.suspend(true)
   game.save()
   modal(game.region.name, 'Carta da região · 112 × 112 m', back, 'wide local-map')
+  const available=availableClimateMapLayers(game)
   const grid = document.createElement('div')
   grid.className = 'map-grid'
   const aside = document.createElement('div')
-  grid.append(chart(game), aside)
+  let snapshot=null,layer=available.some(l=>l.id===initialLayer)?initialLayer:'terrain'
+  if(layer!=='terrain')snapshot=captureClimateMap(game)
+  let map=chart(game,{layer,snapshot})
+  const layerLegend=document.createElement('section');layerLegend.className='map-layer-legend'
+  layerLegend.setAttribute('aria-live','polite')
+  function showLegend(){
+    layerLegend.replaceChildren()
+    const l=climateMapLegend(layer,snapshot)
+    layerLegend.hidden=!l
+    if(!l)return
+    const heading=document.createElement('strong')
+    heading.textContent=l.label+' · agora ('+l.mode+')'
+    const bar=document.createElement('div');bar.className='map-layer-gradient'
+    bar.style.background='linear-gradient(to right,'+l.colors.join(',')+')'
+    const scales=document.createElement('div');scales.className='map-layer-scales'
+    for(const x of [l.low,l.mid,l.high]){const e=document.createElement('span');e.textContent=x;scales.append(e)}
+    const local=document.createElement('div');local.className='map-layer-local';local.textContent='Na sua posição: '+l.local
+    const desc=document.createElement('p');desc.className='muted';desc.textContent=l.description+' Grade original de '+l.spacing.toLocaleString('pt-BR')+' m. O mapa permanece no instante da pausa.'
+    layerLegend.append(heading,bar,scales,local,desc)
+  }
+  if(available.length){
+    const toolbar=document.createElement('div');toolbar.className='map-layer-toolbar'
+    const label=document.createElement('label');label.htmlFor='regionalMapLayer';label.textContent='Camada do mapa'
+    const select=document.createElement('select');select.id='regionalMapLayer'
+    for(const item of [{id:'terrain',label:'Terreno e objetivos'},...available]){
+      const option=document.createElement('option');option.value=item.id;option.textContent=item.label;select.append(option)
+    }
+    select.value=layer
+    select.onchange=()=>{
+      const nextLayer=select.value
+      if(nextLayer!=='terrain'&&!snapshot)snapshot=captureClimateMap(game)
+      layer=nextLayer!=='terrain'&&!snapshot?'terrain':nextLayer
+      select.value=layer
+      const next=chart(game,{layer,snapshot});map.replaceWith(next);map=next;showLegend()
+    }
+    toolbar.append(label,select);panel.append(toolbar)
+  }
+  grid.append(map, aside)
   panel.append(grid)
   const info = document.createElement('p')
   info.textContent =
@@ -458,7 +497,12 @@ function showMap(back = resume) {
     '　·　Cota ' +
     game.field.height(game.p.x, game.p.z).toFixed(1).replace('.', ',') +
     ' m'
-  aside.append(info)
+  aside.append(info,layerLegend);showLegend()
+  if(!available.length){
+    const msg=document.createElement('p');msg.className='muted'
+    msg.textContent=game.connection?.active?'Climatempo regional disponível ao chegar à próxima região.':'Este modo não possui um campo meteorológico regional.'
+    aside.append(msg)
+  }
   for (const [color, text] of [
     ['#fff', '▲ Você'],
     ['#88f4d7', '● Aliados'],
@@ -541,8 +585,11 @@ function atlasMenu(data, back) {
     }
     grid.append(el)
   })
-  if (game && data === game.data)
+  if (game && data === game.data){
     button('Carta da região · Seed ' + game.seed, () => showMap(() => atlasMenu(data, back)))
+    if(availableClimateMapLayers(game).length)
+      button('Climatempo · Mapas regionais',()=>showMap(()=>atlasMenu(data,back),'rain'))
+  }
   if (data.free)
     button('Escolher seed · ' + regions[data.chapter].name, () =>
       seedMenu(data, () => atlasMenu(data, back)),

@@ -1,14 +1,16 @@
 import { mapProjection, mapMarkers, mapLayerCache } from '@travessia/engine'
 import { exit, clamp } from './mundo.js'
+import {climateMapLegend,paintClimateMap} from './carta-clima.js'
 
 const staticTerrain=mapLayerCache()
 const projection=mapProjection({width:560,height:560,scale:5})
 
 // The compass is always north-up. Sample the same elevation field as movement.
-export function chart(g) {
+export function chart(g,{layer='terrain',snapshot=null}={}) {
   const map = document.createElement('canvas')
   map.width = map.height = 560
-  map.setAttribute('aria-label', 'Mapa topográfico com sua posição, ponte, passagem e objetivo')
+  const legend=climateMapLegend(layer,snapshot)
+  map.setAttribute('aria-label', legend?'Mapa de '+legend.label.toLowerCase()+' com sua posição, ponte, passagem e objetivo':'Mapa topográfico com sua posição, ponte, passagem e objetivo')
   const c = map.getContext('2d'),
     f = g.field
   const image = staticTerrain.get(f,()=>{
@@ -29,6 +31,7 @@ export function chart(g) {
     return image
   })
   c.putImageData(image, 0, 0)
+  if(legend)paintClimateMap(c,layer,snapshot,projection,document)
   c.save()
   projection.transform(c)
   c.fillStyle = '#24251e85'
@@ -84,8 +87,9 @@ export function chart(g) {
   c.stroke()
   c.fill()
   c.restore()
-  c.fillStyle = '#191d22'
+  c.fillStyle = legend?'#fff8e9':'#191d22'
   c.font = 'bold 16px serif'
+  if(legend){c.strokeStyle='#172531';c.lineWidth=3;c.strokeText('N',272,22);c.strokeText('20 m',45,524)}
   c.fillText('N', 272, 22)
   c.fillRect(18, 532, 100, 3)
   c.fillText('20 m', 45, 524)
