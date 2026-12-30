@@ -6,6 +6,7 @@ import {catalogueModelPreview} from '@travessia/engine/catalogue-preview'
 import {constructionCatalogue,catalogueDrag} from './construction-catalogue.js'
 import {constructionFinishPool,bindConstructionFinishes} from './construction-finishes.js'
 import {finishEditor} from './finish-editor.js'
+import {constructionDatum,constructionLevelY} from './construction-datum.js'
 
 const $=id=>document.getElementById(id)
 const modes={room:'Casa',floor:'Piso',wall:'Parede',door:'Porta',window:'Janela',stairs:'Escada',roof:'Telhado',erase:'Remover'}
@@ -47,7 +48,17 @@ export function constructionView(game,scene,cutaway){
  }
  function update(editor){
   grid.visible=!!editor
-  if(editor)grid.position.set(Math.round(player.x/g)*g,editor.y+.025,Math.round(player.z/g)*g)
+  if(editor){
+   editor.resolveDatum()
+   grid.position.set(Math.round((player.x+editor.panX)/g)*g,editor.y+.025,Math.round((player.z+editor.panZ)/g)*g)
+   editor.renderedLevel=editor.level
+   if(typeof __TEST__!=='undefined'&&__TEST__){
+    const receipt=$('workshop').dataset
+    receipt.planeY=String(editor.y);receipt.gridY=String(grid.position.y)
+    receipt.gridX=String(grid.position.x);receipt.gridZ=String(grid.position.z)
+    receipt.reference=JSON.stringify(editor.reference)
+   }
+  }
   for(const {piece:p,b} of parts.values()){
    b.root.visible=!editor||p.level<=editor.level&&(p.kind!=='roof'||editor.roofs||editor.kind==='erase')
   }
@@ -177,12 +188,16 @@ export function architect(game,view,action,close,message){
   $('workshop').hidden=!active
   if(active)showCatalogue()
   state.panX=state.panZ=0
-  state.base=player.y+.13
+  const ground=world.surface(player.x,player.z)?.y
+  state.fallback=(Number.isFinite(ground)?ground:player.y)+.13
+  state.reference=null
+  state.y=undefined
+  state.renderedLevel=null
   hover=null
   refresh()
  }
  function inspect(e){
-  if(!active||state.kind==='finish')return
+  if(!active||state.kind==='finish'||state.renderedLevel!==state.level)return
   const point=view.buildPoint(e.clientX,e.clientY,state)
   if(!point){clearGhost();return null}
   const {kind,level,turn}=state
@@ -261,7 +276,7 @@ export function architect(game,view,action,close,message){
  $('roofs').onclick=()=>{state.roofs=!state.roofs;refresh()}
  $('rotate').onclick=()=>{state.turn=(state.turn+1)%4;refresh()}
  canvas.addEventListener('pointerdown',e=>{
-  if(!active||e.button!==0||drag.active)return
+  if(!active||e.button!==0||drag.active||state.renderedLevel!==state.level)return
   pendingDrop=null
   const p=view.buildPoint(e.clientX,e.clientY,state)
   if(state.kind==='finish'){finish.select(p?.key?{key:p.key,slot:p.slot,level:state.level}:null);return}
@@ -281,9 +296,18 @@ export function architect(game,view,action,close,message){
   anchor=null
   apply(shown)
  })
+ function syncDatum(){
+  const doc=game.plan().doc
+  const focus={x:player.x+state.panX,z:player.z+state.panZ}
+  const reference=constructionDatum(doc,focus,state.fallback,state.reference)
+  const y=constructionLevelY(reference,state.level,storey)
+  // A new work plane cannot authorize a ghost computed on the old plane.
+  if(state.y!==undefined&&Math.abs(y-state.y)>1e-6)clearGhost()
+  state.reference=reference;state.y=y
+ }
+ state.resolveDatum=syncDatum
  return {toggle,get current(){
   if(!active)return null
-  state.y=state.base+state.level*storey
   return state
  },tick(){
   if(!active)return
