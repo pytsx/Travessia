@@ -1,6 +1,13 @@
-import {$} from './adapter.js'
+import {$,lab} from './adapter.js'
 import {preferences} from './model.js'
 
+// The story form may be logically open but not presented because another
+// page or the whole right panel is hidden. Navigation toggles only a visible
+// Campaign panel; aria-pressed reflects that same visible state.
+export function campaignPanelVisibility(story,inspector,right,trigger){
+  const visible=()=>!story.hidden&&!inspector.hidden&&!right.hidden
+  return Object.freeze({visible,sync(){trigger.setAttribute('aria-pressed',String(visible()))}})
+}
 export function layout(root) {
   const key='travessia.workspace.ui.v1'
   let stored
@@ -10,6 +17,7 @@ export function layout(root) {
   let maximized=false,drawer='',page='inspector',playing=false,inspecting=false
   const narrow=matchMedia('(max-width: 990px)')
   let mobilePanel=''
+  const campaign=campaignPanelVisibility(lab('story'),$('ws-inspector-page'),$('ws-right'),$('ws-story'))
   function sync(){
     const full=maximized||playing
     for(const side of ['left','right']){
@@ -22,6 +30,7 @@ export function layout(root) {
     })
     $('ws-inspector-page').hidden=page!=='inspector'
     $('ws-world-page').hidden=page!=='world'
+    campaign.sync()
     $('ws-max').setAttribute('aria-pressed',String(maximized))
     // The paused actor inspector uses the real Console drawer. Its temporary
     // visibility never overwrites the author's chosen drawer or layout prefs.
@@ -94,5 +103,5 @@ export function layout(root) {
   }
   narrow.addEventListener('change',sync)
   sync()
-  return {prefs,save,open,select,reveal,toggle,play(value){playing=value;if(!value)inspecting=false;sync()},inspect(value){inspecting=playing&&value;sync()}}
+  return {prefs,save,open,select,reveal,toggle,campaign,play(value){playing=value;if(!value)inspecting=false;sync()},inspect(value){inspecting=playing&&value;sync()}}
 }
