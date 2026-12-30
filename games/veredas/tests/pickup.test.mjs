@@ -200,3 +200,32 @@ test('paid pickup immediately enters one short rising recovery and can be cancel
   }finally{w.dispose()}
  }
 })
+test('sloped native pickup finds a nearby witnessed stance without repeating the crouch',async()=>{
+ for(const c of [
+  {seed:4174,id:'-1:0:4',x:-4.814657583497662,z:3.767613203877617},
+  {seed:4175,id:'-1:-1:2',x:-1.7912541677119076,z:-.21592370945275663}
+ ]){
+  const pickup=pickupAuthority(),g=await farm(generate(c.seed,{climatologyKey:'regional-v1'}),{authorizePickup:pickup.authorize}),w=g.world
+  try{
+   await g.settle();for(let i=0;i<60;i++)assert(w.step(0,0))
+   for(let i=0;i<4;i++)settleAt(w,c.x,c.z)
+   assert(Math.hypot(w.player.x-c.x,w.player.z-c.z)<.012)
+   const q=item(w,c.id),before=w.snapshot();let paid=0,starts=0,previous=null
+   assert(pickup.start(g,q,'hand',id=>{paid++;return w.atomic(()=>g.gather(id,'hand'))}))
+   for(let i=0;i<300&&pickup.active;i++){
+    const pos={...w.player};tick(w,pickup)
+    assert(Math.hypot(w.player.x-pos.x,w.player.z-pos.z)<.07,'native bounded walking')
+    const r=pickup.record
+    if(r.startTick!=null&&r.startTick!==previous){starts++;previous=r.startTick}
+    if(!r.contact){assert.equal(paid,0);assert(!w.removed.has(c.id))}
+   }
+   const r=pickup.record
+   console.log('SLOPE',c,r.stanceAttempts,r.targetMode,r.contact?.tick-r.startTick,r.finishReason)
+   assert(r.stanceAttempts>0&&r.stanceAttempts<=4);assert.equal(starts,1);assert.equal(paid,1)
+   assert(r.committed&&r.finishReason==='complete'&&r.contact.event.id===c.id)
+   assert.equal(r.finishTick-r.contact.tick,24)
+   assert(Math.hypot(r.origin.x-r.target.x,r.origin.z-r.target.z)<=.397)
+   assert.deepEqual(w.pages.snapshot(),before.matter)
+  }finally{w.dispose()}
+ }
+})
