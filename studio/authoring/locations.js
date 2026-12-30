@@ -13,8 +13,17 @@ const locations={
   dusk:['Terraço ao entardecer',18,'clear','rocky',3,2],
   dawn:['Arcos ao amanhecer',6.8,'clear','forest',7,3]
 }
-export const locationsList=Object.entries(locations).map(([key,[label]])=>({key,label}))
+export const locationsList=[...Object.entries(locations).map(([key,[label]])=>({key,label})),{key:'river-valley',label:'Vale com rio e ponte'}]
 export function populateLocation(world,id){
+  if(id==='river-valley'){
+    // A new independent physical owner, not another margin of an existing
+    // bridge. Use the same landscape authoring path as the real editor.
+    // This template is only applied to the fresh chapter on append.
+    landscape(world,'river',{width:6,biome:'dark-forest',amplitude:6})
+    const {field}=makeWorld(world)
+    world.playerSpawn={version:1,x:0,z:field.crossing+10,yaw:0}
+    return
+  }
   if(!Object.hasOwn(locations,id))throw Error('Escolha um ambiente conhecido.')
   const [,hour,weather,surface,count,arches]=locations[id]
   world.environment={...environmentDefaults,mode:'outdoor',hour,weather,surface,surfaceFinish:'mapped'}
