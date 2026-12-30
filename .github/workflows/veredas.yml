@@ -6,6 +6,8 @@ on:
       - "games/veredas/**"
       - "tests/voxel*.mjs"
       - "tests/floor-plan.test.mjs"
+      - "tests/architecture*.test.mjs"
+      - "tests/character-walkable-support.test.mjs"
       - "tools/build.mjs"
       - "package*.json"
       - ".github/workflows/veredas.yml"
