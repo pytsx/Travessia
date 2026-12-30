@@ -101,6 +101,7 @@ export async function laboratory(published) {
     }
     journeyHud.hidden=false
     journeyHud.dataset.chapter=trip.id
+    journeyHud.dataset.region=trip.region
     journeyHud.dataset.complete=String(trip.done)
     const label=trip.message+(combat?'\n'+combat.status:'')
     if(journeyHud.textContent!==label)journeyHud.textContent=label
@@ -183,6 +184,7 @@ export async function laboratory(published) {
   }}):null
   if(score)$('tools').append(score.panel)
   const story=editor?authorPorts.chapterPanel({
+    crossing:()=>field.crossing,
     prepare:()=>collectionOperation(()=>Promise.all([view.prepareTerrain(),view.prepareVegetation()])),
     commit(fn){
       if(!editAllowed())throw Error('Conclua a edição atual.')
@@ -436,7 +438,7 @@ export async function laboratory(published) {
       const voxelSpawn=voxel?.beginPlay(doc.playerSpawn)
       if(voxel)sim.beginVoxelPlay()
       view.beginPlayer(field, doc.model??studioSpec.character.model,doc.playProfile,movementProfile(profileId).walk)
-      const preview=!voxel&&(doc.sceneSegments!==undefined||editor&&doc.terrainProfile===undefined&&!isSectorWorld(doc)&&$('transition-preview').checked)
+      const preview=!voxel&&(doc.bridgeCourse||doc.sceneSegments!==undefined||editor&&doc.terrainProfile===undefined&&!isSectorWorld(doc)&&$('transition-preview').checked)
       const sandbox=editor&&preview&&$('transition-checkpoint').checked?studioSessionCheckpoint(doc,assets):null
       const saved=sandbox?.entry.status==='ok'?sandbox.entry.value:null
       const restored=player.enter(sim,field,profileId,saved,voxel?{physics:voxel.physics,voxelSpawn}:view.sectorTerrain?{physics:view.sectorPhysics,residency:view.sectorTerrain}:view.riverPhysics?{physics:view.riverPhysics}:null,doc)
@@ -790,7 +792,7 @@ export async function laboratory(published) {
     actions?.step()
     sim.step(dt)
     if(trip&&player.body&&!crossing&&!travelTo){
-      travelTo=trip.step(player.body,combat,player.interaction?.operations)
+      travelTo=trip.step(player.body,combat,player.interaction?.operations,transition,field)
       if(travelTo)queueMicrotask(()=>{const id=travelTo;travelTo=undefined;if(id)void travel(id)})
     }
     for(const fact of sim.drainAudioFacts())audio.accepted(fact)
@@ -1192,6 +1194,7 @@ export async function laboratory(published) {
     requireOperationModelBindings(world,remappedOperations)
     if(editor)edits.edit((draft) => {
       delete draft.campaign
+      delete draft.bridgeCourse
       delete draft.sequence
       delete draft.mission
       delete draft.spell

@@ -1,3 +1,4 @@
+import {expandCourse,packCourse} from './bridge-course.js'
 import {createObjectiveRun} from '@travessia/engine'
 import {validateStudioSceneCollection} from './scene-collection-authoring.js'
 import {terrainDocumentBounds} from './terrain-profile.js'
@@ -40,6 +41,7 @@ export function campaignData(world){
   requireValue(current.world===null,'cena ativa duplicada')
   const {campaign,models,...scene}=world
   current.world=scene
+  expandCourse(raw,c.active,sceneDoc)
   for(const d of raw.documents){
     requireValue(d.world&&d.world.voxelTerrain===undefined,'use cenas de superfície para ligar capítulos')
     if(d.anchors.length===2){
@@ -49,13 +51,14 @@ export function campaignData(world){
     }
   }
   const {document,collection}=validateStudioSceneCollection(raw)
-  requireValue(document.transitions.every(l=>l.mode==='discrete'&&sceneDoc(document,l.from.scene).anchors[1]?.id===l.from.anchor&&
+  requireValue(document.transitions.every(l=>sceneDoc(document,l.from.scene).anchors[1]?.id===l.from.anchor&&
     sceneDoc(document,l.to.scene).anchors[0]?.id===l.to.anchor),'ligação sem entrada e saída compatíveis')
   return {id:c.id,title:c.title,active:c.active,document,collection}
 }
 export function campaignWorld(data,id){
   const collection=structuredClone(data.document),item=sceneDoc(collection,id)
   const world=item.world
+  packCourse(collection,id,sceneDoc)
   item.world=null
   return {...world,campaign:{version:1,id:data.id,title:data.title,active:id,collection}}
 }
@@ -67,6 +70,7 @@ export function checkCampaign(data){
     let sim
     try{
       const terrain=makeWorld(world)
+      if(world.bridgeCourse)requireValue(terrain.field.crossing===world.bridgeCourse.center,'a ponte mudou de posição')
       sim=simulate(world,terrain)
       const obstacles=sim.colliders(true)
       resolvePlayerSpawn(entrance(world),{field:terrain.field,obstacles})
@@ -97,11 +101,12 @@ export function campaignVisit(data,{storage,restore=false}={}){
       rewards=completed.map(k=>sceneDoc(data.document,k).world.mission.reward).filter(Boolean)
     }
   }catch{notice='Progresso local indisponível'}
-  let run,world,mission,title,dialogue,choice,prompt,done=false,waiting=false
+  let run,world,mission,title,dialogue,choice,prompt,done=false,waiting=false,deck=false,region
   function open(scene){
     id=scene
     ;({world,title}=sceneDoc(data.document,id))
     mission=world.mission
+    region=scene
     dialogue='';choice='';prompt='';waiting=false
     const quests=[{id:'exit',next:null}],handlers={exit:ctx=>ctx.inside}
     if(mission.when!=='reach'){
@@ -112,13 +117,20 @@ export function campaignVisit(data,{storage,restore=false}={}){
   }
   open(id)
   return {
-    get id(){return id},get world(){return world},get done(){return done},
+    get id(){return id},get region(){return region},get world(){return world},get done(){return done},
     get items(){return [...rewards]},get title(){return title},
-    get next(){return data.collection.successor(id)?.to.scene},
-    get message(){return [done?'Campanha concluída':title,done?'':prompt||mission.title,dialogue,
+    get next(){const link=data.collection.successor(id);return link?.mode==='discrete'?link.to.scene:undefined},
+    get message(){return [done?'Campanha concluída':region&&region!==id?sceneDoc(data.document,region).title+' · retorno':title,done?'':prompt||mission.title,dialogue,
       rewards.length?'Inventário · '+rewards.join(' · '):'',notice].filter(Boolean).join('\n')},
     choose(key){if((key==='1'||key==='2')&&dialogue)choice=key},
-    step(body,combat,operations){
+    step(body,combat,operations,transition,field){
+      const c=world.bridgeCourse
+      if(c&&body.grounded){
+        const zone=transition?.region
+        if(zone===c.from){region=c.from;deck=false}
+        if(zone==='bridge-deck'&&field?.bridge(body.x,body.z)&&Math.abs(body.z-c.center)<1)deck=true
+        if(zone===c.to&&id===c.to)region=c.to
+      }
       if(done||waiting)return
       const m=mission
       const distance=Math.hypot(body.x-m.x,body.z-m.z)
@@ -135,7 +147,9 @@ export function campaignVisit(data,{storage,restore=false}={}){
         }else if(m.when==='defeat')event=combat?.health(m.actor)===0
         else event=operations?.objective?.current===null
       }else prompt=(m.when==='reach'?m.title:'Alcance a saída')+' · '+direction(body,m)+' '+distance.toFixed(1)+' m'
-      const receipt=run.step({event,inside:body.grounded&&distance<=m.radius})
+      const arrived=!c||id!==c.from||deck&&transition?.region===c.to
+      if(!arrived&&c&&id===c.from&&c.sign*(body.z-c.center)>=8&&!deck)prompt='Cruze pelo centro da ponte'
+      const receipt=run.step({event,inside:arrived&&body.grounded&&distance<=m.radius})
       if(receipt?.from==='event'){dialogue='';prompt='Alcance a saída'}
       if(!run.finished)return
       waiting=true
@@ -145,6 +159,10 @@ export function campaignVisit(data,{storage,restore=false}={}){
       if(!target){
         done=true
         try{storage?.removeItem(key)}catch{notice='Não foi possível limpar a partida.'}
+      }
+      if(target&&data.collection.successor(id).mode==='continuous'){
+        this.enter(target)
+        return
       }
       return target
     },

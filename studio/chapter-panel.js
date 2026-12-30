@@ -2,7 +2,7 @@ import {locationsList} from './authoring/locations.js'
 import {authorChapter} from './authoring/chapters.js'
 import {campaignData,sceneDoc,entrance,checkCampaign} from './campaign.js'
 
-export function chapterPanel({commit,point,prepare}){
+export function chapterPanel({commit,point,prepare,crossing}){
   const panel=document.createElement('div'),tree=document.createElement('div')
   tree.id='lab-chapters';panel.id='lab-story'
   panel.innerHTML=`<div class="studio-compose">
@@ -26,7 +26,24 @@ export function chapterPanel({commit,point,prepare}){
       <b>Continuidade</b>
       <small id="story-link"></small>
       <label>Próximo capítulo<input id="story-next" maxlength="80"></label>
-      <label>Ambiente inicial<select id="story-location"><option value="">Cena vazia</option></select></label>
+      <label>Ambiente inicial<select id="story-location"><option value="">Cena vazia</option><option value="bridge">Outra margem · ponte contínua</option></select></label>
+      <div class="studio-compose" id="story-course" hidden>
+        <b>Margens da ponte</b>
+        <label>Sentido<select id="story-sign"><option value="-1">Para norte (−Z)</option><option value="1">Para sul (+Z)</option></select></label>
+        <small id="story-span"></small>
+        <label>Partida X (m)<input id="story-ax" type="number" step="any"></label>
+        <label>Partida Z (m)<input id="story-az" type="number" step="any"></label>
+        <button id="story-origin">Marcar partida no mapa</button>
+        <label>Chegada X (m)<input id="story-bx" type="number" step="any"></label>
+        <label>Chegada Z (m)<input id="story-bz" type="number" step="any"></label>
+        <button id="story-landing">Marcar chegada no mapa</button>
+        <label>Preparar à frente (m)<input id="story-ahead" type="number" min="8" max="48"></label>
+        <label>Manter atrás (m)<input id="story-behind" type="number" min="8" max="48"></label>
+        <small>Posição define a margem. Corpos sólidos e atores permanecem ativos. Marque a decoração visível nas duas margens.</small>
+        <select id="story-pinned" multiple size="3" aria-label="Decoração compartilhada"></select>
+        <button id="story-rebind">Atualizar ponte</button>
+        <output id="story-bridge-error" role="alert"></output>
+      </div>
       <button id="story-append">Criar e ligar ao final</button>
       <b>Arte da campanha</b>
       <label>Construções sem acabamento<select id="story-finish"><option value="">Preservar</option><option value="local">Pelo bioma e horário</option><option value="stone">Rocha desgastada</option><option value="porcelain">Porcelana esmaltada</option></select></label>
@@ -48,13 +65,30 @@ export function chapterPanel({commit,point,prepare}){
   const edit=cmd=>commit(d=>authorChapter(d,{title:get('title').value.trim(),chapter:get('chapter').value.trim(),...cmd}))
   get('start').onclick=run(()=>edit({type:'start',id:crypto.randomUUID()}))
   for(const {key,label} of locationsList)get('location').add(new Option(label,key))
+  const val=id=>get(id).valueAsNumber
+  const options=()=>({sign:Number(get('sign').value),x:val('ax'),targetX:val('bx'),start:val('az'),end:val('bz'),
+    ahead:val('ahead'),behind:val('behind'),pinned:Array.from(get('pinned').selectedOptions,o=>Number(o.value))})
+  get('location').onchange=()=>{
+    get('course').hidden=get('location').value!=='bridge'
+    get('append').textContent=get('course').hidden?'Criar e ligar ao final':'Ligar pela ponte'
+  }
+  get('sign').onchange=()=>{
+    for(const suffix of ['x','z']){
+      const a=get('a'+suffix),b=get('b'+suffix)
+      ;[a.value,b.value]=[b.value,a.value]
+    }
+  }
+  for(const [field,prefix] of [['origin','a'],['landing','b']])get(field).onclick=run(()=>point(({x,z})=>{
+    get(prefix+'x').value=+x.toFixed(2);get(prefix+'z').value=+z.toFixed(2)
+  }))
+  get('rebind').onclick=()=>{try{edit({type:'course',course:options()})}catch(e){get('bridge-error').value=e.message}}
   get('append').onclick=async()=>{
     const location=get('location').value,chapter=get('next').value.trim()
     try{
       get('error').value=''
       if(location)await prepare()
-      edit({type:'append',chapter,location})
-    }catch(e){get('error').value=e.message}
+      edit({type:'append',chapter,location,course:options()})
+    }catch(e){get(location==='bridge'?'bridge-error':'error').value=e.message}
   }
   get('save').onclick=run(()=>edit({type:'mission',mission:{
     title:get('quest').value.trim(),when:get('when').value,actor:Number(get('actor').value),
@@ -68,7 +102,9 @@ export function chapterPanel({commit,point,prepare}){
     get('report').value=''
     checkCampaign(current)
     const docs=current.document.documents
-    get('report').value=docs.length+' capítulos · '+docs.reduce((n,d)=>n+d.world.entities.length,0)+' objetos · '+Math.ceil(new Blob([JSON.stringify(current.document)]).size/1024)+' KiB de cenas. Entradas e saídas com apoio. Troca de mapa por corte.'
+    const bridges=current.document.transitions.filter(l=>l.mode==='continuous')
+    const unique=docs.filter(d=>!bridges.some(l=>sceneDoc(current.document,l.to.scene)===d))
+    get('report').value=docs.length+' capítulos · '+unique.reduce((n,d)=>n+d.world.entities.length,0)+' objetos · '+Math.ceil(new Blob([JSON.stringify(current.document)]).size/1024)+' KiB de cenas. Entradas e saídas com apoio. '+bridges.length+' ponte(s) contínua(s) e '+(docs.length-1-bridges.length)+' corte(s).'
   })
   const pins=['Entrada','Saída'].map(label=>{
     const pin=document.createElement('span')
@@ -83,7 +119,9 @@ export function chapterPanel({commit,point,prepare}){
       return
     }
     const exit={x:get('x').valueAsNumber,z:get('z').valueAsNumber}
-    ;[spawn,exit].forEach(({x,z},i)=>{
+    const course=!get('course').hidden&&(!get('rebind').hidden?current.active===sceneDoc(current.document,current.active).world.bridgeCourse?.from:true)
+    const positions=course?[{x:val('ax'),z:val('az')},{x:val('bx'),z:val('bz')}]:[spawn,exit]
+    positions.forEach(({x,z},i)=>{
       const pin=pins[i]
       if(!pin.isConnected)canvas.parentNode.append(pin)
       const pos=view.mapPosition(x,z)
@@ -131,10 +169,30 @@ export function chapterPanel({commit,point,prepare}){
     get('z').value=m?.z??(world.riverCrossing?p.z-20:suggested)
     get('radius').value=m?.radius??1.5
     get('reward').value=m?.reward??''
+    const c=world.bridgeCourse
+    const eligible=!!world.riverCrossing&&!c&&collection.order.at(-1)===active&&collection.order.length<8
+    get('location').querySelector('[value=bridge]').disabled=!eligible
+    get('location').value=''
+    get('location').onchange()
+    get('bridge-error').value=''
+    get('rebind').hidden=!c
+    if(c||eligible){
+      const center=c?.center??crossing(),a=c?entrance(sceneDoc(raw,c.from).world):p
+      const sign=c?.sign??(a.z>center?-1:1)
+      const b=c?entrance(sceneDoc(raw,c.to).world):{x:0,z:center+sign*10}
+      get('course').hidden=!c
+      get('span').textContent='Tabuleiro em X 0 m, entre Z '+(center-8)+' e '+(center+8)+' m. A chegada define a saída da primeira missão.'
+      for(const [k,v] of Object.entries({sign,ax:a.x,az:a.z,bx:b.x,bz:b.z,ahead:c?.ahead??18,behind:c?.behind??16}))get(k).value=v
+      const decor=world.entities.filter(e=>!e.solid&&!e.dynamic&&e.kind!=='actor'&&e.kind!=='ball')
+      get('pinned').replaceChildren(...decor.map(e=>new Option((e.asset??e.kind)+' · #'+e.id,e.id,false,c?.pinned.includes(e.id))))
+      get('pinned').hidden=!decor.length
+      if(c&&active===c.to&&!m)get('z').value=b.z+sign*10
+    }
     get('next').value='Capítulo '+(collection.order.length+1)
     const target=collection.successor(active)?.to.scene
     const dest=target&&sceneDoc(raw,target)
     get('link').textContent='Entrada ('+p.x+', '+p.z+') → '+(dest?dest.title+' ('+entrance(dest.world).x+', '+entrance(dest.world).z+')':'fim da campanha')
+    if(c)get('link').textContent=sceneDoc(raw,c.from).title+' ⇄ '+sceneDoc(raw,c.to).title+' · ponte contínua'
     const last=!target,atLimit=collection.order.length>=8
     get('next').parentElement.hidden=get('location').parentElement.hidden=get('append').hidden=!last||atLimit
     if(last&&atLimit)get('link').textContent+=' · 8 de 8 capítulos'

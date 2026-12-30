@@ -1,0 +1,148 @@
+// Full production flow. Only visible controls, files, downloads and input
+// devices can change the project and the visit. Sample native KCC telemetry.
+import {chromium} from 'playwright-core'
+import {readFile,writeFile,mkdir} from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import {pathToFileURL} from 'node:url'
+const out=process.env.BRIDGE_DIR??'dist/bridge-proof'
+await mkdir(out,{recursive:true})
+const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-audio-output']})
+const context=await browser.newContext({viewport:{width:1280,height:720},offline:true,acceptDownloads:true})
+const trace=[],errors=[],requests=[],events=[],stages=[],frames=[]
+let p,stage=''
+async function open(file){
+ p=await context.newPage()
+ p.setDefaultTimeout(120000)
+ p.on('pageerror',e=>{console.error(e);errors.push(e.message)})
+ p.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())})
+ p.on('console',e=>{if(e.type()==='error'||/GL_INVALID|CONTEXT_LOST_WEBGL/.test(e.text()))errors.push(e.text())})
+ await p.goto(pathToFileURL(file).href)
+}
+const mark=name=>{stage=name;stages.push({stage,at:Date.now()});console.log(new Date().toISOString(),name)}
+const action=(type,target,detail={})=>events.push({stage,at:Date.now(),type,target,...detail})
+const visible=s=>p.waitForSelector(s)
+const shot=s=>p.screenshot({path:out+'/'+s+'.png'})
+async function click(s,position){
+ const el=p.locator(s)
+ await el.scrollIntoViewIfNeeded()
+ const box=await el.boundingBox()
+ action('click',s,{cursor:{x:box.x+(position?.x??box.width/2),y:box.y+(position?.y??box.height/2)}})
+ await el.click({position})
+}
+async function type(s,v){
+ await click(s)
+ await p.keyboard.press('Control+a')
+ action('type',s,{value:String(v)})
+ await p.keyboard.insertText(String(v))
+ await p.keyboard.press('Tab')
+}
+async function choose(s,value){
+ const el=p.locator(s)
+ const opts=await el.locator('option').evaluateAll(os=>os.filter(o=>!o.disabled).map(o=>o.value))
+ const index=opts.indexOf(String(value))
+ assert.ok(index>=0,s+' sem '+value)
+ await click(s);await p.keyboard.press('Escape')
+ await el.focus();await p.keyboard.press('Home')
+ for(let i=0;i<index;i++)await p.keyboard.press('ArrowDown')
+ await p.keyboard.press('Enter')
+ action('keyboard',s,{value})
+ assert.equal(await el.inputValue(),String(value))
+}
+async function check(){
+ const e=await p.locator('#story-error,#story-bridge-error,#cast-error,#land-error,#lab-status[data-error]').allTextContents()
+ assert.deepEqual(e.filter(Boolean),[])
+}
+async function save(btn,name){
+ const [d]=await Promise.all([p.waitForEvent('download'),click(btn)])
+ await d.saveAs(out+'/'+name);return readFile(out+'/'+name,'utf8')
+}
+async function project(){
+ await open('dist/studio.html')
+ await visible('#ws:not([inert])')
+ mark('Novo projeto')
+ await click('#ws-file');await click('#ws-new');await visible('#ws:not([inert])')
+ await shot('00-inicio')
+ mark('Vale e rio')
+ await click('[data-land=terrain]')
+ await p.waitForFunction(()=>document.querySelector('#lab-status').textContent.includes('Mundo editado'))
+ await click('[data-land=river]')
+ await p.waitForFunction(()=>document.querySelector('#lab-river-crossing-runtime').dataset.active==='true')
+ await check();await shot('01-vale')
+ mark('Missão da primeira margem')
+ await click('#ws-story')
+ await type('#story-title','Entre duas margens');await type('#story-chapter','Selva Escura');await click('#story-start')
+ await type('#story-quest','Atravesse a ponte');await type('#story-reward','Ramo')
+ await click('#story-save');await check()
+ mark('Conectar a outra margem')
+ await type('#story-next','Aqueronte')
+ await choose('#story-location','bridge')
+ await type('#story-ahead',20)
+ await shot('02-ponte')
+ await click('#story-append')
+ await p.waitForFunction(()=>document.querySelector('#story-chapter').value==='Aqueronte'||document.querySelector('#story-bridge-error').value)
+ await check()
+ await type('#story-quest','Alcance a clareira');await type('#story-reward','Óbolo')
+ await click('#story-save');await check()
+ await click('#story-menu');await click('#story-check');await check()
+ await click('#lab-chapters button:first-child')
+ await shot('03-projeto')
+ const source=await save('#lab-save','Margens.json'),doc=JSON.parse(source)
+ assert.equal(doc.campaign.collection.transitions[0].mode,'continuous')
+ assert.equal(doc.bridgeCourse.ahead,20)
+ mark('Exportar HTML')
+ const game=await save('#lab-publish','Margens.html')
+ assert.equal(game.includes('id="ws"'),false)
+ assert.deepEqual(JSON.parse(game.split('id="travessia-world">')[1].split('</script>')[0]).campaign,doc.campaign)
+ await p.close()
+ return doc
+}
+const waitHud=s=>p.waitForFunction(v=>document.querySelector('#journey-hud')?.textContent.includes(v),s)
+async function walk(key,goal,dir){
+ action('key','Shift + '+key.toUpperCase())
+ await p.keyboard.down('Shift');await p.keyboard.down(key)
+ try{
+  const rows=await p.evaluate(async({goal,dir})=>{
+    const list=[],start=performance.now()
+    for(;;){
+      await new Promise(requestAnimationFrame)
+      const data=document.querySelector('#lab-player-motion').dataset,hud=document.querySelector('#journey-hud')
+      list.push({tick:+data.tick,x:+data.x,z:+data.z,feet:+data.feetHeight,support:+data.groundHeight,grounded:data.grounded==='true',
+        water:+data.waterDepth,chapter:hud.dataset.chapter,region:hud.dataset.region})
+      if(dir*(+data.z-goal)>=0||performance.now()-start>145000)return list
+    }
+  },{goal,dir})
+  trace.push(...rows)
+  console.log(key,rows.length,rows.at(-1))
+  assert.ok(dir*(rows.at(-1).z-goal)>=0,'trajeto bloqueado')
+ }finally{await p.keyboard.up(key);await p.keyboard.up('Shift')}
+}
+async function play(doc){
+ const c=doc.bridgeCourse
+ await open(out+'/Margens.html')
+ mark('Jogar sem rede')
+ await click('#lab-session-action-play');await waitHud('Selva Escura');await p.focus('#lab-canvas')
+ mark('Ida pela ponte')
+ await walk('w',c.center-10,-1);await waitHud('Aqueronte');await shot('04-ida')
+ mark('Retorno à Selva')
+ await walk('s',c.center+9,1);await waitHud('retorno');await shot('05-volta')
+ mark('De volta ao Aqueronte')
+ await walk('w',c.center-10,-1);await shot('06-retorno')
+ assert.equal(await p.locator('#journey-hud').getAttribute('data-region'),c.to)
+ assert.equal((await p.innerText('#journey-hud')).match(/Ramo/g)?.length,1)
+ const middle=trace.filter(t=>Math.abs(t.z-c.center)<1)
+ assert.ok(middle.length>=3&&middle.every(t=>t.grounded&&t.water===0))
+ for(const [i,r] of trace.entries())if(i){
+   const prev=trace[i-1],dt=r.tick-prev.tick
+   assert.ok(dt>=0&&Math.hypot(r.x-prev.x,r.z-prev.z)<=dt*8/60+.06,'salto de posição ou do relógio')
+ }
+ assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
+ console.log('PASS · continuidade, apoio seco, retorno, progresso único')
+}
+try{await play(await project())}
+catch(e){
+ console.error(stage,await p.locator('#journey-hud,#lab-status,#story-bridge-error,#story-error,#lab-player-navigation').allTextContents().catch(()=>[]))
+ await shot('falha').catch(()=>{});throw e
+}finally{
+ await writeFile(out+'/events.json',JSON.stringify({events,stages,trace,errors,requests,frames},null,2))
+ await browser.close()
+}

@@ -1,3 +1,4 @@
+import {bindCourse} from '../bridge-course.js'
 import {populateLocation,finishLocation} from './locations.js'
 import {defaultPlayProfile} from '../play-profile.js'
 import {defaultStudioSessionMenu} from '../session-menu-profile.js'
@@ -29,11 +30,16 @@ export function authorChapter(doc,command){
     if(doc.model)next.model=doc.model
     if(doc.playProfile)next.playProfile=structuredClone(doc.playProfile)
     if(doc.hud)next.hud=structuredClone(doc.hud)
-    if(command.location)populateLocation(next,command.location)
+    const continuous=command.location==='bridge'
+    if(command.location&&!continuous)populateLocation(next,command.location)
     const {collection,id}=append(data.document,command.chapter,next)
-    const {draft}=edit(collection,{type:'add-link',mode:'discrete',
+    if(continuous)bindCourse(sceneDoc(collection,from).world,sceneDoc(collection,id).world,from,id,command.course)
+    const {draft}=edit(collection,{type:'add-link',mode:continuous?'continuous':'discrete',
       from:{scene:from,anchor:previous.anchors[1].id},to:{scene:id,anchor:sceneDoc(collection,id).anchors[0].id}})
     data.document=draft;data.active=id
+  }else if(command.type==='course'){
+    const {from,to}=doc.bridgeCourse
+    bindCourse(sceneDoc(data.document,from).world,sceneDoc(data.document,to).world,from,to,command.course)
   }else if(command.type==='style'){
     for(const {world} of data.document.documents)finishLocation(world,command.finish,command.light)
   }else if(command.type==='menu'){
@@ -57,6 +63,11 @@ export function authorChapter(doc,command){
     data.title=command.title
     item.world.mission=structuredClone(command.mission)
   }else throw Error('Operação de campanha desconhecida.')
+  for(const link of data.document.transitions.filter(l=>l.mode==='continuous')){
+    const a=sceneDoc(data.document,link.from.scene).world,b=sceneDoc(data.document,link.to.scene).world
+    if(a.sessionMenu)b.sessionMenu=structuredClone(a.sessionMenu)
+    if(a.publicationProfile)b.publicationProfile=structuredClone(a.publicationProfile)
+  }
   const next=campaignWorld(data,data.active)
   for(const key of Object.keys(doc))delete doc[key]
   Object.assign(doc,next)

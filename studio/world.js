@@ -1,3 +1,4 @@
+import {checkCourse} from './bridge-course.js'
 import {validateSequence} from './sequence.js'
 import {validateMission,campaignData} from './campaign.js'
 import {validateEncounter} from './encounter.js'
@@ -166,6 +167,7 @@ export function validate(doc) {
   }
   validateSequence(doc)
   validateEncounter(doc)
+  checkCourse(doc)
   validateMission(doc)
   campaignData(doc)
   validateNpcPatrols(doc,worldExtent(doc))
