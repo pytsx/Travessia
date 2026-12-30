@@ -45,7 +45,7 @@ async function boot() {
   }
   const ui=controls(game,view,accessible?save:()=>{},work)
   const persist=()=>{if(accessible)try{save()}catch(e){ui.message(e.message)}}
-  addEventListener('pagehide',()=>{work?.cancel();persist()})
+  addEventListener('pagehide',e=>{work?.cancel();persist();if(!e.persisted)view.disposeFeedback()})
   document.addEventListener('visibilitychange',()=>{if(document.hidden){work?.cancel();persist()}})
   let last=performance.now(),pending=0,lastSave=data.tick
   const probe=__TEST__?instrument(view,world):null
@@ -74,7 +74,7 @@ async function boot() {
       if(reason&&reason!=='complete')ui.message(reason)
       pending-=fixedStep
     }
-    view.render(dt,ui.tool,ui.aim,editor,work?.frame)
+    view.render(dt,ui.tool,ui.aim,editor,work?.frame,work?.impact)
     ui.tick()
     probe?.end(elapsed)
     if(data.tick-lastSave>=300){persist();lastSave=data.tick}
@@ -90,6 +90,8 @@ async function boot() {
     selection:()=>ui.aim?.selection,
     presentedSelection:()=>view.presentedSelection,
     workRecord:()=>work?.record,
+    workImpact:()=>work.impact,
+    workFeedback:()=>view.impactStats,
     woodPresentation:id=>view.woodPresentation(id),
     woodContactWitness:()=>veredasWoodContact(world)?.witness?.()??null,
     woodFalseAir:id=>{const q=world.entities().find(t=>t.id===id),native=veredasWoodContact(world);if(!q||!native)return null;const y=player.y+1.35;let oldHits=0,falseHits=0;for(let j=0;j<72;j++){const a=j*Math.PI/36,from={x:q.x+.7*Math.cos(a),y,z:q.z+.7*Math.sin(a)},to={x:q.x+.18*Math.cos(a),y,z:q.z+.18*Math.sin(a)};if(world.physics.toolOcclusion(from,to,.02)?.id===id){oldHits++;if(native.trace(from,to,.02)===null)falseHits++}}return {oldHits,falseHits}},

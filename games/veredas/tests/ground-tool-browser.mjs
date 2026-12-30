@@ -36,11 +36,12 @@ try{
  await page.waitForTimeout(300)
  const {q,chosen}=await aim(.65,Math.PI*5/24)
  const old=await state()
+ assert.equal(await page.evaluate(()=>veredas.workFeedback().drawCalls),0)
  assert.equal(chosen.cells[0].material,'dry-loam')
  if(out){mkdirSync(out+'/frames',{recursive:true});cdp.on('Page.screencastFrame',({data,metadata,sessionId})=>{const name='frames/'+String(frames.length).padStart(5,'0')+'.jpg';writeFileSync(out+'/'+name,Buffer.from(data,'base64'));frames.push([name,metadata.timestamp]);cdp.send('Page.screencastFrameAck',{sessionId}).catch(()=>{})});await cdp.send('Page.startScreencast',{format:'jpeg',quality:90,everyNthFrame:1})}
  await page.evaluate(()=>{
    const log=[];window.workObservations=log
-   function frame(){const work=veredas.work();if(work)log.push({wall:(performance.timeOrigin+performance.now())/1000,...work});requestAnimationFrame(frame)}
+   function frame(){const work=veredas.work();if(work)log.push({wall:(performance.timeOrigin+performance.now())/1000,...work,tick:veredas.state().tick,feedback:veredas.workFeedback()});requestAnimationFrame(frame)}
    requestAnimationFrame(frame)
  })
  await page.mouse.click(q.x,q.y)
@@ -59,6 +60,13 @@ try{
  assert(observations.some(q=>q.phase>.75))
  const active=observations.filter(q=>q.phase>=.4&&q.phase<=.75)
  assert(active.length&&active.every(q=>q.rendered?.error<.002),'rendered mounted head and physical pose mismatch')
+ assert(observations.filter(q=>q.tick<record.contact.tick).every(q=>q.feedback.accepted===0))
+ const soilImpact=observations.find(q=>q.feedback.particles>0)
+ assert(soilImpact&&soilImpact.tick>=record.contact.tick&&soilImpact.feedback.accepted===1)
+ assert.equal(soilImpact.feedback.receipt.material,chosen.cells[0].material)
+ assert.deepEqual(soilImpact.feedback.receipt.point,record.contact.event.contactPoint)
+ assert.equal(soilImpact.feedback.droppedParticles+soilImpact.feedback.droppedEffects+soilImpact.feedback.droppedInstances,0)
+ final={...final,soilImpact}
  if(out){
    await cdp.send('Page.stopScreencast')
    for(const [label,phase]of [['preparo',.18],['apoio',.38],['impacto',record.contact.phase],['recuperacao',.87]]){
@@ -77,7 +85,7 @@ try{
  await page.waitForFunction(()=>veredas.work()?.phase>=.15&&veredas.work()?.phase<.4)
  await page.keyboard.press('Escape')
  await page.waitForFunction(()=>!veredas.work())
- const cancelled=await state(),cancelRecord=await page.evaluate(()=>veredas.workRecord());assert.deepEqual(cancelled.matter,first.matter);assert.equal(cancelRecord.finishReason,'cancelled');assert.equal(cancelRecord.committed,false)
+ const cancelled=await state(),cancelRecord=await page.evaluate(()=>veredas.workRecord());assert.deepEqual(cancelled.matter,first.matter);assert.equal(cancelRecord.finishReason,'cancelled');assert.equal(cancelRecord.committed,false);assert.equal(await page.evaluate(()=>veredas.workFeedback().accepted),1)
  await click('pick')
  const repeat=await aim(.65,Math.PI*.75)
  await page.evaluate(()=>window.workObservations.length=0)
@@ -94,9 +102,17 @@ try{
  assert(pickObservations.some(q=>q.phase<.4));assert(pickObservations.some(q=>q.phase>.75))
  const activePick=pickObservations.filter(q=>q.phase>=.4&&q.phase<=.75)
  assert(activePick.length&&activePick.every(q=>q.rendered?.error<.002))
+ const pickImpact=pickObservations.find(q=>q.feedback.accepted===2&&q.feedback.particles>0)
+ assert(pickImpact&&pickImpact.tick>=pickRecord.contact.tick)
+ assert.equal(pickImpact.feedback.receipt.material,repeat.chosen.cells[0].material)
+ assert.deepEqual(pickImpact.feedback.receipt.point,pickRecord.contact.event.contactPoint)
+ assert.equal(pickImpact.feedback.droppedParticles+pickImpact.feedback.droppedEffects+pickImpact.feedback.droppedInstances,0)
+ final={...final,pickImpact}
  await capture('picareta')
+ await page.waitForFunction(()=>veredas.workFeedback().effects===0&&veredas.workFeedback().particles===0&&veredas.workFeedback().drawCalls===0)
  await click('save');await page.reload();await page.waitForFunction(()=>window.veredas?.state().player.grounded)
  const restored=await state();assert.deepEqual(restored.matter,second.matter)
+ assert.equal(await page.evaluate(()=>veredas.workFeedback().accepted),0);assert.equal(await page.evaluate(()=>veredas.workFeedback().drawCalls),0)
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])
  console.log('AIMED WORK browser PASS',JSON.stringify({oldTick:old.tick,firstTick:first.tick,lot:lots[0],events:events.map(e=>({name:e.name,tick:e.tick,phase:e.work?.phase})),errors,network}))
  final={...final,events,cancelled,cancelRecord,restored}

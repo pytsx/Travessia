@@ -17,7 +17,12 @@ const supported=(tool,selection)=>Object.hasOwn(poses,tool)&&(!selection||
 // Native work pose pilot. No second material receiver; the existing
 // atomic sculpt operation remains the only authority for ledger mutation.
 export function groundToolAuthority(){
- let pending=null,certified=null,committing=false,record=null
+ let pending=null,certified=null,committing=false,record=null,impact=null
+ const publishImpact=(tick,event,material)=>{
+  const p=pending;if(!p?.committed)return
+  impact=Object.freeze({id:'work-'+record.startTick+'-'+tick,tick,tool:p.tool,material,
+    point:Object.freeze({...event.contactPoint}),direction:Object.freeze({...event.direction})})
+ }
  const cancel=()=>{if(pending){pending.action.cancel();record={...record,finishTick:pending.world.data.tick,finishReason:'cancelled'}}pending=null;certified=null}
  function authorizeTool(intent,{trace}){
   const c=certified
@@ -181,14 +186,14 @@ export function groundToolAuthority(){
     const native=veredasWoodContact(p.world),physicalTarget=native?event.contactPoint:p.target
     certified={event,trajectory,tick,kind:'tree',id:p.id,tool:p.tool,revision:p.revision,selection:undefined,target:physicalTarget}
     committing=true
-    try{p.committed=p.commit(p.id)!==false;record={...record,contact:{tick,phase:p.action.frame().phase,event,trajectory,...(native?{target:physicalTarget}:{})},committed:p.committed,afterRevision:p.world.pages.revision}}
+    try{p.committed=p.commit(p.id)!==false;record={...record,contact:{tick,phase:p.action.frame().phase,event,trajectory,...(native?{target:physicalTarget}:{})},committed:p.committed,afterRevision:p.world.pages.revision};publishImpact(tick,event,'forest-bark')}
     catch(error){cancel();return error.message}finally{certified=null;committing=false}
    }else if(p.kind==='terrain'&&distance(event.contactPoint,p.target)<=.045){
     const live=p.reselect()
     if(live&&sameVoxelSelection(p.current,live)&&distance(xyz(live.point),p.target)<.001){
      certified={event,trajectory,tick,kind:'terrain',id:undefined,tool:p.tool,revision:p.revision,selection:live,target:p.target}
      committing=true
-     try{p.committed=p.commit(p.shown,live)!==false;record={...record,contact:{tick,phase:p.action.frame().phase,event,trajectory},committed:p.committed,afterRevision:p.world.pages.revision}}catch(error){cancel();return error.message}finally{certified=null;committing=false}
+     try{p.committed=p.commit(p.shown,live)!==false;record={...record,contact:{tick,phase:p.action.frame().phase,event,trajectory},committed:p.committed,afterRevision:p.world.pages.revision};publishImpact(tick,event,live.cells[0].material)}catch(error){cancel();return error.message}finally{certified=null;committing=false}
     }
    }
   }
@@ -196,5 +201,5 @@ export function groundToolAuthority(){
   return null
  }
  return Object.freeze({supports:supported,start,startTree,advance,cancel,authorizeTool,preview,previewTree,
-   get record(){return record&&structuredClone(record)},get frame(){return pending?.action.frame()??null},get active(){return !!pending},get committing(){return committing}})
+   get record(){return record&&structuredClone(record)},get impact(){return impact},get frame(){return pending?.action.frame()??null},get active(){return !!pending},get committing(){return committing}})
 }

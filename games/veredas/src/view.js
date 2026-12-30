@@ -10,6 +10,7 @@ import { noise } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { grower,undergrowth,plot,loose } from './art.js'
 import { constructionView } from './construction.js'
+import { workFeedback } from './work-feedback.js'
 import { blueprint } from './recipes.js'
 import { water,riverWaves,riverHalfWidth,riverSurfaceAt,cell,distance,region } from './land.js'
 
@@ -88,6 +89,7 @@ export async function landscapeView(canvas,game) {
   const flat=new T.OrthographicCamera(-1,1,1,-1,.1,80)
   flat.up.set(0,0,-1)
   const scene=new T.Scene()
+  const impacts=workFeedback(scene,{seed:data.seed})
   const cutaway=architectureCutaway()
   const construction=constructionView(game,scene,cutaway)
   scene.background=new T.Color(0xd2dccc)
@@ -259,7 +261,7 @@ export async function landscapeView(canvas,game) {
   function direction(x,z){
     return [x*Math.cos(yaw)-z*Math.sin(yaw),x*Math.sin(yaw)+z*Math.cos(yaw)]
   }
-  function render(dt,tool,target,editor,work) {
+  function render(dt,tool,target,editor,work,impact) {
     if(lastChange!==world.changed||lastBeds!==data.beds.length||lastBuild!==data.buildings.length)reconcile()
     crops()
     const t=data.tick/60,w=game.weather().state
@@ -287,6 +289,7 @@ export async function landscapeView(canvas,game) {
         terrainSweep:world.physics.sweepTerrainContact})
       cutaway.update(cam,player,gameSpec.character.height)
     }
+    impacts.sample(impact,data.tick,cam.position)
     sun.position.set(player.x-8,player.y+13,player.z-6)
     sun.target.position.copy(player)
     sun.intensity=(.42+2.25*w.day)*(1-w.cloud*.76)
@@ -331,6 +334,7 @@ export async function landscapeView(canvas,game) {
       buildings:[...houses].map(([b,h])=>({kind:b.kind,visible:h.root.children.some(m=>m.visible)}))}
   }
   function woodPresentation(id){const tree=trees.get(id);if(!tree)return null;const mesh=tree.root.children[0].children[0];tree.root.updateMatrixWorld(true);return {lod:tree.lod,positions:Array.from(mesh.geometry.attributes.position.array),indices:Array.from(mesh.geometry.index.array),bend:Array.from(mesh.geometry.attributes.bend.array),matrix:Array.from(mesh.matrixWorld.elements,Math.fround)}}
-  return {gl,render,pick,project,buildPoint,direction,shoulder,visibility,...(typeof __TEST__!=='undefined'&&__TEST__?{woodPresentation}:{}),
+  return {gl,render,pick,project,buildPoint,direction,shoulder,visibility,disposeFeedback:()=>impacts.dispose(),
+    get impactStats(){return impacts.stats},...(typeof __TEST__!=='undefined'&&__TEST__?{woodPresentation}:{}),
     get workReceipt(){return hero.workReceipt},get presentedSelection(){return presentedSelection},turn:p=>hero.turn(p,data.tick/60)}
 }
