@@ -89,9 +89,39 @@ export function readFloorPlan(input){
 
 // A floor slab and its plinth are one removable unit. Store sampled support
 // elevations, never regenerated meshes or transient collider handles.
-function compile(doc,p,floors,group){
+// Share a junction's thickness between incident edges, rather than
+// shortening every edge on one axis. Straight runs keep the whole grid
+// interval. At a corner/T/crossing, prefer the through axis, then X. An
+// endpoint on the owner axis extends to fill the joint's outer half;
+// other endpoints meet its face. Both geometry and collider use this
+// one interval; no overlapping wall boxes or centimetre-wide seams.
+const thickness=.1
+function edgeFloor(p,floors){
+ const {x,z,level:l,turn:q}=p
+ return floors.get(tile(x,z,l))??floors.get(tile(x-q,z-(1-q),l))
+}
+function wallEnds(p,floors,pieces){
+ const {x,z,level,turn:q}=p,deck=edgeFloor(p,floors).deck
+ const exists=(x,z,turn)=>{
+  const other=pieces.get(id({x,z,level,turn,kind:'wall'}))
+  return !!other&&Math.abs(edgeFloor(other,floors).deck-deck)<1e-6
+ }
+ const end=high=>{
+  const nx=x+high*(1-q),nz=z+high*q
+  const along=exists(x+(high?1:-1)*(1-q),z+(high?1:-1)*q,q)
+  const crossA=exists(nx,nz,1-q)
+  const crossB=exists(nx-q,nz-(1-q),1-q)
+  if(!crossA&&!crossB)return 0
+  const crossThrough=crossA&&crossB
+  const owns=(along&&!crossThrough)||(along===crossThrough&&q===0)
+  return owns?(along?0:thickness/2):-thickness/2
+ }
+ return [end(0),end(1)]
+}
+
+function compile(doc,p,floors,pieces,group){
  const {grid:g,storey:h,seed}=doc,{kind:k,level:l,turn:q,x,z}=p
- const floor=floors.get(tile(x,z,l))??floors.get(tile(x-q,z-(1-q),l))
+ const floor=edgeFloor(p,floors)
  let cx=(x+.5)*g,cz=(z+.5)*g
  const y=floor.deck,elements=[]
  function add(kind,size,dy=0,options={}){
@@ -105,7 +135,11 @@ function compile(doc,p,floors,group){
  }else if(edge(k)){
   if(q)cx-=g/2
   else cz-=g/2
-  add(k,[g-(q?.1:0),h-.1,.1],0,k==='door'?{open:true}:{})
+  const [low,high]=wallEnds(p,floors,pieces)
+  const shift=(high-low)/2
+  // Keep the original cell centre authoritative for door treads and
+  // streaming. Offset only the aligned wall/opening itself.
+  add(k,[g+low+high,h-.1,thickness],0,{at:[q?0:shift,0,q?shift:0],...(k==='door'?{open:true}:{})})
   // A level platform on uneven ground can exceed the ordinary walking
   // step at the entrance. Give an exterior door real catalogue treads.
   if(k==='door'&&!l&&y-floor.base>.40){
@@ -138,7 +172,7 @@ function compile(doc,p,floors,group){
 }
 
 export function compileFloorPlan(doc){
- const {floors}=structure(doc)
+ const {floors,pieces}=structure(doc)
  // One visual building per edge-connected ground footprint. Keep islands
  // independent even when they share a document, chunk or material. Every
  // upper slab has a corresponding ground tile by the support invariant.
@@ -157,7 +191,7 @@ export function compileFloorPlan(doc){
  return doc.parts.map(p=>{
   const {x,z,level,turn}=p
   const support=floors.get(tile(x,z,level))??floors.get(tile(x-turn,z-(1-turn),level))
-  return compile(doc,p,floors,groups.get(tile(support.x,support.z,0)))
+  return compile(doc,p,floors,pieces,groups.get(tile(support.x,support.z,0)))
  })
 }
 
@@ -262,13 +296,26 @@ export function editFloorPlan(session,command,env){
  require(next,'Histórico vazio')
  const before=structure(doc),after=structure(next)
  const changed=(a,b)=>[...a.pieces].filter(([k,p])=>JSON.stringify(b.pieces.get(k))!==JSON.stringify(p))
- const removed=changed(before,after).map(([,p])=>compile(doc,p,before.floors))
+ const removed=changed(before,after).map(([,p])=>compile(doc,p,before.floors,before.pieces))
  const added=changed(after,before).map(([,p])=>{
   if(!p.level&&p.kind==='floor')verifyFoundation(next,p,env)
-  return compile(next,p,after.floors)
+  return compile(next,p,after.floors,after.pieces)
  })
+ // A topology change can also alter the metric ends of existing edges.
+ // Keep these separate from resource transactions; revalidate expanded
+ // geometry with the same host permit before committing.
+ const updated=[]
+ for(const [key,p] of after.pieces){
+  const old=before.pieces.get(key)
+  if(!edge(p.kind)||JSON.stringify(old)!==JSON.stringify(p))continue
+  const previous=wallEnds(old,before.floors,before.pieces),current=wallEnds(p,after.floors,after.pieces)
+  if(previous.every((v,i)=>v===current[i]))continue
+  const part=compile(next,p,after.floors,after.pieces)
+  if(current.some((v,i)=>v>previous[i]))env.permit?.(part,false)
+  updated.push(part)
+ }
  for(const part of [...added,...removed])env.permit?.(part,removed.includes(part))
- return {added,removed,session:{doc:next,
+ return {added,removed,updated,session:{doc:next,
   past:undo?past.slice(0,-1):[...past.slice(-31),doc],
   future:undo?[...future,doc]:redo?future.slice(0,-1):[]}}
 }
