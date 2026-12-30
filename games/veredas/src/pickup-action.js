@@ -1,10 +1,16 @@
 import {fixedStep} from '@travessia/engine'
-import {beginAimedToolAction} from '@travessia/engine/tool-actions'
+import {beginAimedToolAction,defineToolAction} from '@travessia/engine/tool-actions'
 import {cylinderToolQuery} from '@travessia/engine/tool-sweep'
 import {gameSpec} from '../game.js'
 import {check} from './world.js'
 import authored from './pickup-pose.js'
 
+const durationTicks=60,recoveryTicks=24
+// Spend about a third of the motion descending; compress the long kneel-work loop.
+// Only the clock changes: authored rig, palm geometry, and native sweep remain shared.
+const rephase=t=>t<=.152?.025+(t-.025)*(.30-.025)/(.152-.025):
+ t<=.785?.30+(t-.152)*(.60-.30)/(.785-.152):.60+(t-.785)*(.975-.60)/(.975-.785)
+const pickupPose={...authored,frames:authored.frames.map(f=>({...f,phase:rephase(f.phase)}))}
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const xyz=p=>({x:p.x,y:p.y,z:p.z})
 const same=(a,b)=>a?.id===b.id&&a.kind===b.kind&&a.x===b.x&&a.y===b.y&&a.z===b.z&&a.yaw===b.yaw
@@ -65,7 +71,7 @@ export function pickupAuthority(){
   const query=cylinderToolQuery([volume],(a,b,r)=>world.physics.toolOcclusion(a,b,r))
   // Fixed authentic crouch/kneel pose; actual palm trajectory is clipped
   // to the contact window and queries the live native world.
-  const make=goal=>beginAimedToolAction(authored,{origin,target:goal,yaw,startTick:world.data.tick,durationTicks:108,
+  const make=goal=>beginAimedToolAction(pickupPose,{origin,target:goal,yaw,startTick:world.data.tick,durationTicks,
    fixedStep,contactWindow:[.12,.8],radius:.055,contactFraction:0,maxError:.035,query,
    validate(live){return planted(live)&&close(live,origin)&&
      (p.committed||world.pages.revision===revision&&!!resident(p))}})
@@ -81,7 +87,7 @@ export function pickupAuthority(){
     if(!trial.accepted)continue
     let witnessed=false
     try{
-     for(let i=1;i<=108&&trial.active;i++){
+     for(let i=1;i<=durationTicks&&trial.active;i++){
       const {receipt}=trial.advance(world.data.tick+i,live)
       if(receipt){witnessed=receipt.event.id===p.item.id;break}
      }
@@ -121,6 +127,11 @@ export function pickupAuthority(){
    if(!beginPose(p)){stop('unreachable');return 'Ajuste a posição para recolher'}
    return null
   }
+  if(p.recovery){
+   if(!planted(live)||!close(live,p.origin)){stop('stale');return 'Coleta interrompida'}
+   if(tick-record.contact.tick>=recoveryTicks){stop('complete');return 'complete'}
+   return null
+  }
   const result=p.action.advance(tick,live)
   if(result.receipt&&!p.committed&&result.receipt.event.id===p.item.id&&resident(p)){
    const {event}=result.receipt
@@ -129,6 +140,15 @@ export function pickupAuthority(){
    try{
     p.committed=p.commit(p.item.id)!==false
     record={...record,contact:{tick,phase:p.action.frame().phase,event},committed:p.committed}
+    if(p.committed){
+     const {pose,phase,yaw}=p.action.frame()
+     const rise=authored.frames.filter(f=>f.phase>=.816)
+     // Continue from exact solved contact, then lift using the authored standing
+     // return. Never replay the rest of the kneeling work after payment.
+     const end=phase+(1-phase)*.94
+     const frames=[pose.sampleLocal(phase),...rise.map((f,i)=>({...f,phase:phase+(end-phase)*(.28+.72*i/(rise.length-1))}))]
+     p.recovery={pose:defineToolAction({...authored,frames}),yaw,phase}
+    }
    }catch(error){stop('commit-failed');return error.message}
    finally{certified=null;committing=false}
   }
@@ -140,6 +160,12 @@ export function pickupAuthority(){
   return null
  }
  return Object.freeze({start,movement,advance,cancel,authorize,get active(){return !!pending},get committing(){return committing},
-  get frame(){return pending?.action?{...pending.action.frame(),pickup:true,kind:pending.item.kind,committed:pending.committed,grip:pending.committed?Math.min(1,(pending.action.frame().phase-record.contact.phase)*18):0,id:pending.item.id}:null},
+  get frame(){
+  const p=pending
+  if(p?.recovery){
+   const r=p.recovery,elapsed=p.world.data.tick-record.contact.tick
+   return {pose:r.pose,yaw:r.yaw,phase:r.phase+(1-r.phase)*elapsed/recoveryTicks,pickup:true,kind:p.item.kind,committed:true,grip:Math.min(1,elapsed/4),id:p.item.id}
+  }
+  return pending?.action?{...pending.action.frame(),pickup:true,kind:pending.item.kind,committed:pending.committed,grip:pending.committed?Math.min(1,(pending.action.frame().phase-record.contact.phase)*18):0,id:pending.item.id}:null},
   get record(){return record&&structuredClone(record)}})
 }
