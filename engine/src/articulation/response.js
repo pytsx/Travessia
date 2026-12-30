@@ -1,5 +1,6 @@
 import { Vector3, Quaternion } from 'three'
 import { clamp } from '../physics.js'
+import { shoulderIntent } from './arm-reach.js'
 import { driveAxis } from './motors.js'
 
 const V=()=>new Vector3()
@@ -10,7 +11,7 @@ const hipPitch=(hip,knee,bend)=>-Math.atan2(knee.length*Math.sin(bend),hip.lengt
 
 // A policy on top of the same joint motors, active only for the opted-in
 // protective anatomy. Use anatomical responsibilities, not bone names.
-export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
+export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,probe){
   const guard=r.protection
   const root=parts[0],chest=parts.find(p=>p.s.id===guard.counterpart)
   const weight=parts.reduce((w,p)=>w+p.s.mass,0)*gravity
@@ -93,6 +94,8 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
   let lost=0,restarts=0,pressStart=0,replant=0,suspended=0,unroll=0
   function begin(prone,retry=false){
     if(!retry)restarts=0
+    lead=null
+    separate=0
     balance=recenter=edge=lost=0
     loadToe=tuck=replant=suspended=unroll=0
     for(const p of parts)p.reachAngle=0
@@ -167,6 +170,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     shock=land<0?0:smooth((age-land)/.6)
     stage=current==='resting'?'rest':land>=0?'settle':touch>=0?'yield':'protect'
   }
+  let lead=null,separate=0
   let balance=0,recenter=0,edge=0,loadToe=0,tuck=0,travel=0,fold=0,recoil=0,stand=0,stageTime=0
   // The two ways of gathering the feet share the existing anatomical
   // release and recruitment rate. Neither changes the recovery budget.
@@ -243,6 +247,17 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       if(loadToe>=1&&feet===2)recenter=Math.min(1,recenter+dt/.7)
       loadToe=Math.min(1,loadToe+dt/.38)
     }
+    // A deep bilateral fold can wedge the shoes together. Require both
+    // native floor reactions AND a dominant self-contact between the soles.
+    // Keep the pivot decision across load reversals, until a real restart.
+    if(r.recovery.bilateralReplant&&groups.sole.length===2&&!lead&&stage==='transfer'&&tuck===1&&
+      feet===2&&trailAtLoad>reach&&f.deepest?.own&&f.deepest.signed<0){
+      const [a,b]=groups.sole
+      const {a:id,b:other}=f.deepest
+      if((id===a.s.id&&other===b.s.id)||(id===b.s.id&&other===a.s.id))
+        lead=a.normal<b.normal?a:b
+    }
+    if(lead)separate=Math.min(1,separate+dt/tuckTime)
     // A prone fold can bottom out on the hip and arm without a foot,
     // or both toes can stay loaded beyond the reach of the trunk.
     // Give the ordinary fold and the free knee time to find ground first.
@@ -276,7 +291,10 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       travel=1
       fold=Math.max(fold,smooth((stageTime+.52)/foldTime))
       recoil=smooth((stageTime-(face<0 ? .55:0))/.63)
-      if(trailAtLoad*face>-reach&&stageTime>=.69&&feet===2&&!low&&f.tilt<1.05&&f.velocity.length()<.8*scale)transition('extend')
+      // Turning around a planted heel can clear the longitudinal test
+      // while the capture point is still outside the new stance sideways.
+      const withinBase=!lead||(f.margin!=null&&f.margin>=-reach)
+      if(withinBase&&trailAtLoad*face>-reach&&stageTime>=.69&&feet===2&&!low&&f.tilt<1.05&&f.velocity.length()<.8*scale)transition('extend')
     }
     if(stage==='extend'){
       recoil=Math.min(1,recoil+dt*2)
@@ -317,6 +335,9 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
       const center=V()
       for(const p of groups.sole)if(p.loaded)center.add(p.body.translation())
       center.divideScalar(feet)
+      // In a split stance the midpoint can be far from the supported COM.
+      // Fade to its projection onto the loaded base (not a force sensor).
+      if(lead&&stand>0&&feet===2)center.lerp(f.base.pressure,smooth(stand))
       // Taper trunk orientation into a balance correction. Use the capture
       // position, not the point at which the subject first fell.
       const error=center.sub(f.center).addScaledVector(f.velocity,-.22).setY(0)
@@ -338,8 +359,8 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     const torque=diff.multiplyScalar(weight*height*3).addScaledVector(ang,-weight*.35)
       .clampLength(0,Math.min(limit,weight*height*((stand>0||stage==='extend') ? .40:.45))).multiplyScalar(progress*dt*r.control*r.recovery.strength)
     assistNm=torque.length()/dt
-    chest.body.applyTorqueImpulse(torque.clone().multiplyScalar(.45),true)
-    root.body.applyTorqueImpulse(torque.multiplyScalar(.55),true)
+    send('rise-trunk',chest.body,torque.clone().multiplyScalar(.45))
+    send('rise-root',root.body,torque.multiplyScalar(.55))
   }
   function goals(p,m,i){
     let goal=0,gain=1
@@ -392,6 +413,14 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     if(p.role==='knee'&&replant&&(p.seekActive||unroll))
       goal-=seekAngle*Math.max(p.seekActive?smooth(p.lower):0,smooth(unroll))*smooth(replant)*(1-smooth(stand))
     goal=mix(m.start,mix(goal,home,smooth(stand)),progress)
+    // Roll off the lighter heel and open its knee toward the measured
+    // stance bend. Let the other shin advance over its planted foot.
+    // One bounded target per joint. No change to hip limits or gains.
+    if(lead){
+      const amount=smooth(separate)*(1-smooth(stand))
+      if(p===lead.parent)goal=mix(goal,home,amount)
+      if(p.role==='sole')goal=mix(goal,p===lead?m.max:m.min,amount)
+    }
     if(p.reachAngle)goal+=p.reachAngle
     return [goal,gain*(.08+.92*progress)]
   }
@@ -441,7 +470,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
         damp=d*(1-.6*recruit)
       }
       if(land>=0){
-        stiff*=1-shock
+        stiff*=1-shock*(1-(p.bearing??0))
         damp*=1-.65*shock
       }
       if(state==='resting')stiff=0
@@ -449,10 +478,13 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces){
     t.stiffness=Math.min(j.stiffness,stiff)
     t.damping=Math.min(j.damping,damp)
     const gain=r.control*(state==='rising'?r.recovery.strength:1)
-    const effort=driveAxis(m,t,aim,angle,speed,gain,budget/(p.axes?3:1))
+    const cap=budget/(p.axes?3:1)
+    if(p.share>0)({aim,angle}=shoulderIntent(p,m,aim))
+    const effort=driveAxis(m,t,aim,angle,speed,gain,cap)
+    probe?.issue(p,m,i,aim,angle,speed,effort,cap)
     if(i===0){p.k=m.k;p.d=m.d}
     return effort
   }
-  return {impact,begin,update,drive,get committed(){return loss},get settled(){return land>=0&&age-land>.55},
-    get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,tuck,stand,loadToe,restarts,split,replant,recenter,edge,balance,load:[...support]})}
+  return {impact,begin,update,drive,get stage(){return stage},get committed(){return loss},get settled(){return land>=0&&age-land>.55},
+    get strength(){return recruit*(1-bend)},status:()=>({stage,held,face,progress,assistNm,...(lead?{lead:lead.s.id,separate}:{}),tuck,stand,loadToe,restarts,split,replant,recenter,edge,balance,load:[...support]})}
 }
