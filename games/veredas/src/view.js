@@ -1,6 +1,6 @@
 import * as T from '@travessia/engine/three'
 import { Display,followCamera,rainfall,createVegetationWindClock } from '@travessia/engine/graphics'
-import { buildArchitecture } from '@travessia/engine/architecture'
+import { buildArchitecture,architectureCutaway } from '@travessia/engine/architecture'
 import { surfacePool } from '@travessia/engine/pbr-surfaces'
 import { materialCatalogue } from '@travessia/engine/material-catalogue'
 import { decodeVegetationPack,createVegetationCatalogue } from '@travessia/engine/vegetation-catalogue'
@@ -88,7 +88,8 @@ export async function landscapeView(canvas,game) {
   const flat=new T.OrthographicCamera(-1,1,1,-1,.1,80)
   flat.up.set(0,0,-1)
   const scene=new T.Scene()
-  const construction=constructionView(game,scene)
+  const cutaway=architectureCutaway()
+  const construction=constructionView(game,scene,cutaway)
   scene.background=new T.Color(0xd2dccc)
   scene.fog=new T.Fog(0xcdd9bc,15,26)
   const fill=new T.HemisphereLight(0xfff8e7,0xffd0ae,1.62)
@@ -158,29 +159,12 @@ export async function landscapeView(canvas,game) {
     })
   }
   const ray=new T.Raycaster(),pointer=new T.Vector2()
-  const sight=new T.Ray(),box=new T.Box3(),hit=new T.Vector3()
-  // Use the live camera segment, including orbit, zoom and travel behind a
-  // crown. A world-Z band can leave the camera entirely inside the leaves.
-  function clearSight(editor){
-    sight.origin.copy(cam.position)
-    const length=sight.direction.set(player.x+(editor?.panX??0),editor?.y??player.y+1,
-      player.z+(editor?.panZ??0)).sub(sight.origin).length()
-    sight.direction.normalize()
-    for(const tree of trees.values()){
-      const crown=tree.root.children[0].children.find(m=>m.material.alphaTest>0)
-      if(!crown)continue
-      crown.updateWorldMatrix(true,false)
-      box.copy(crown.geometry.boundingBox).applyMatrix4(crown.matrixWorld).expandByScalar(.18)
-      const inside=box.containsPoint(cam.position)
-      const blocked=!!sight.intersectBox(box,hit)&&hit.distanceTo(cam.position)<length
-      tree.root.visible=!inside
-      crown.visible=!blocked
-    }
-  }
+  let blockers=[]
   let lastChange=-1,lastBeds=-1,lastBuild=-1,zoom=1,lastPlan
   function reconcile() {
     const wanted=new Set()
     construction.reconcile()
+    blockers=world.obstacles.filter(c=>!c.cutaway)
     const inhabited=lastPlan!==data.plan||lastBeds!==data.beds.length||lastBuild!==data.buildings.length
     for(const [k,tile] of tiles) if(tile.page!==world.active.get(k)||inhabited) {
       tile.mesh.removeFromParent()
@@ -226,7 +210,7 @@ export async function landscapeView(canvas,game) {
       houses.delete(b)
     }
     for(const b of data.buildings)if(!houses.has(b)&&world.active.has(region(b.x,b.z))) {
-      const h=buildArchitecture(blueprint(b.kind),{materials:{wood:timber}})
+      const h=buildArchitecture(blueprint(b.kind),{materials:{wood:timber},cutaway})
       h.root.position.set(b.x,b.y,b.z)
       h.root.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true})
       houses.set(b,h)
@@ -281,6 +265,7 @@ export async function landscapeView(canvas,game) {
     construction.update(editor)
     cam=editor?.flat?flat:orbit
     if(editor){
+      cutaway.clear()
       const x=player.x+editor.panX,z=player.z+editor.panZ,y=editor.y
       if(editor.flat){
         const h=4.85*zoom,w=h*innerWidth/innerHeight
@@ -293,9 +278,11 @@ export async function landscapeView(canvas,game) {
       cam.lookAt(x,y+.36,z)
       cam.updateMatrixWorld()
     }else{
-      follower.update(dt,{body:player,eye:player.y+(near?1.25:.36),third:true,yaw,pitch:-pitch,
-        distance:(near?4.9:12.1)*zoom,obstacles:world.obstacles,
+      follower.update(dt,{body:player,eye:player.y+gameSpec.character.height-.10,third:true,yaw,pitch:-pitch,
+        minDistance:1.65,focusY:player.y+(near?1.15:.72),
+        distance:(near?4.9:12.1)*zoom,obstacles:blockers,
         terrainSweep:world.physics.sweepTerrainContact})
+      cutaway.update(cam,player,gameSpec.character.height)
     }
     sun.position.set(player.x-8,player.y+13,player.z-6)
     sun.target.position.copy(player)
@@ -306,7 +293,6 @@ export async function landscapeView(canvas,game) {
     scene.fog.far=25-7*w.fog
     river(player,t,w.swell)
     rain(w,w.flash)
-    clearSight(editor)
     highlight(target?.selection)
     cursor.visible=!!target&&!target.selection
     if(target) {
@@ -330,5 +316,10 @@ export async function landscapeView(canvas,game) {
   })
   canvas.addEventListener('lostpointercapture',()=>{drag=null})
   function shoulder(){near=!near;pitch=near?.31:.904;follower.reset()}
-  return {gl,render,pick,project,buildPoint,direction,shoulder,turn:p=>hero.turn(p,data.tick/60)}
+  function visibility(){
+    return {position:cam.position.toArray(),parts:construction.visibleParts(),
+      trees:[...trees.values()].every(t=>t.root.visible),
+      buildings:[...houses].map(([b,h])=>({kind:b.kind,visible:h.root.children.some(m=>m.visible)}))}
+  }
+  return {gl,render,pick,project,buildPoint,direction,shoulder,visibility,turn:p=>hero.turn(p,data.tick/60)}
 }

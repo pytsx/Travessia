@@ -89,7 +89,7 @@ export function readFloorPlan(input){
 
 // A floor slab and its plinth are one removable unit. Store sampled support
 // elevations, never regenerated meshes or transient collider handles.
-function compile(doc,p,floors){
+function compile(doc,p,floors,group){
  const {grid:g,storey:h,seed}=doc,{kind:k,level:l,turn:q,x,z}=p
  const floor=floors.get(tile(x,z,l))??floors.get(tile(x-q,z-(1-q),l))
  let cx=(x+.5)*g,cz=(z+.5)*g
@@ -118,7 +118,7 @@ function compile(doc,p,floors){
   x:cx+c.x,y:y+c.y,z:cz+c.z,bottom:y+c.bottom,top:y+c.top}))
  return {key,kind:k,x:cx,y,z:cz,level:l,source,colliders,triangles:plan.triangles,
   instantiate(options){
-   const building=buildArchitecture(source,options)
+   const building=buildArchitecture(source,{...options,section:{group,level:l,kind:k,storey:h}})
    building.root.position.set(cx,y,cz)
    return building
   }}
@@ -126,7 +126,26 @@ function compile(doc,p,floors){
 
 export function compileFloorPlan(doc){
  const {floors}=structure(doc)
- return doc.parts.map(p=>compile(doc,p,floors))
+ // One visual building per edge-connected ground footprint. Keep islands
+ // independent even when they share a document, chunk or material. Every
+ // upper slab has a corresponding ground tile by the support invariant.
+ const groups=new Map()
+ for(const [key,p] of floors)if(!p.level&&!groups.has(key)){
+  const group=Symbol(),queue=[key]
+  groups.set(key,group)
+  for(const cell of queue){
+   const {x,z}=floors.get(cell)
+   for(const n of neighbours(x,z,0))if(floors.has(n)&&!groups.has(n)){
+    groups.set(n,group)
+    queue.push(n)
+   }
+  }
+ }
+ return doc.parts.map(p=>{
+  const {x,z,level,turn}=p
+  const support=floors.get(tile(x,z,level))??floors.get(tile(x-turn,z-(1-turn),level))
+  return compile(doc,p,floors,groups.get(tile(support.x,support.z,0)))
+ })
 }
 
 export function floorOccupies(doc,{x,z},halfX=0,halfZ=halfX){

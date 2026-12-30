@@ -1,6 +1,6 @@
 import { selectVoxel,prepareVoxelSelection } from '@travessia/engine/voxel-world'
 import { createFloorPlan,compileFloorPlan,editFloorPlan,floorSession,floorOccupies,verifyFoundation } from '@travessia/engine/floor-plan'
-import { planArchitecture } from '@travessia/engine/architecture'
+import { planArchitecture,isBuilding } from '@travessia/engine/architecture'
 import { materialEditWork,prototypePhysicalMaterials } from '@travessia/engine/physical-materials'
 import { gameSpec } from '../game.js'
 import { cell,distance,water } from './land.js'
@@ -87,14 +87,14 @@ export async function play(save,options) {
     if(solidsAt===world.changed)return
     const solids=[]
     for(const [i,b] of data.buildings.entries()) if(world.editable(b.x,b.z))
-      for(const c of plans[b.kind].colliders)solids.push({...c,id:'build:'+i+':'+c.id,
+      for(const c of plans[b.kind].colliders)solids.push({...c,id:'build:'+i+':'+c.id,cutaway:isBuilding(plans[b.kind]),
         x:b.x+c.x,z:b.z+c.z,bottom:b.y+c.bottom,top:b.y+c.top})
     for(const [i,p] of pieces.entries())if(world.editable(p.x,p.z)){
       const pad=session.doc.parts[i]
       if(p.kind==='floor'&&!p.level&&[0,1].every(a=>[0,1].every(b=>
         world.editable((pad.x+a)*session.doc.grid,(pad.z+b)*session.doc.grid))))
         verifyFoundation(session.doc,pad,{height:(x,z)=>world.surface(x,z)?.y})
-      solids.push(...p.colliders)
+      for(const c of p.colliders)solids.push({...c,cutaway:true})
     }
     world.sync(solids)
     solidsAt=world.changed

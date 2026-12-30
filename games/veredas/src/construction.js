@@ -7,7 +7,7 @@ const modes={room:'Casa',floor:'Piso',wall:'Parede',door:'Porta',window:'Janela'
 
 // Presentation only. Display the exact catalogue parts returned by the
 // transaction, including openings, per-tile foundations and stair treads.
-export function constructionView(game,scene){
+export function constructionView(game,scene,cutaway){
  const {world}=game,{player}=world
  const {grid:g,storey}=game.plan().doc
  const parts=new Map(),grid=new T.GridHelper(g*10,10,0xffcd77,0xfffbdc)
@@ -26,7 +26,7 @@ export function constructionView(game,scene){
    parts.delete(p)
   }
   for(const p of wanted)if(!parts.has(p)){
-   const b=p.instantiate()
+   const b=p.instantiate({cutaway})
    scene.add(b.root)
    parts.set(p,b)
   }
@@ -35,8 +35,7 @@ export function constructionView(game,scene){
   grid.visible=!!editor
   if(editor)grid.position.set(Math.round(player.x/g)*g,editor.y+.025,Math.round(player.z/g)*g)
   for(const [p,b] of parts){
-   const overhead=p.kind==='roof'&&Math.abs(p.x-player.x)<g*.5&&Math.abs(p.z-player.z)<g*.5
-   b.root.visible=editor?p.level<=editor.level&&(p.kind!=='roof'||editor.roofs||editor.kind==='erase'):!overhead
+   b.root.visible=!editor||p.level<=editor.level&&(p.kind!=='roof'||editor.roofs||editor.kind==='erase')
   }
   const shown=editor?.shown
   if(last===shown)return
@@ -77,7 +76,11 @@ export function constructionView(game,scene){
   const hit=ray.intersectObjects(at.map(([,b])=>b.root),true)[0]
   return at.find(([,b])=>b.root===hit?.object.parent)?.[0].key
  }
- return {reconcile,update,keyAt,storey}
+ function visibleParts(){
+  return [...parts].map(([p,b])=>({key:p.key,kind:p.kind,x:p.x,z:p.z,
+   visible:b.root.visible&&b.root.children.some(mesh=>mesh.visible)}))
+ }
+ return {reconcile,update,keyAt,storey,visibleParts}
 }
 
 export function architect(game,view,action,close,message){
