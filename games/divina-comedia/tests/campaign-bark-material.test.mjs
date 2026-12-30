@@ -60,6 +60,18 @@ test('weathered trees share one exposed wood factory material, retain shader und
  assert.match(outside.material.customProgramCacheKey(),/weathered-bark-v2.*outside-point-lights$/)
  assert.throws(()=>campaignBarkMaterial(scene,clock,wind,{density:1},false),/mismatch/)
  assert.throws(()=>campaignBarkMaterial(scene,clock,wind,{density:1},true),/Orçamento/)
+ // The approved close detail must not grow per variant/LOD; all distant
+ // draws use the same trilinear mip chains. Exposed wood remains untouched.
+ for(const material of [a,b])for(const key of ['map','normalMap','roughnessMap']){
+   const map=material[key]
+   assert.equal(map.image.width,512);assert.equal(map.image.height,512)
+   assert.equal(map.minFilter,T.LinearMipmapLinearFilter);assert.equal(map.generateMipmaps,true)
+ }
+ for(const key of ['exposedWoodMap','exposedWoodNormal','exposedWoodRoughness']){
+   const map=x.uniforms[key].value
+   assert.equal(map.image.width,256);assert.equal(map.image.height,256)
+ }
+ assert.equal(outside.material.map,a.map)
  const maps=[a.map,a.normalMap,a.roughnessMap,b.map,b.normalMap,b.roughnessMap,...['exposedWoodMap','exposedWoodNormal','exposedWoodRoughness'].map(k=>x.uniforms[k].value)],events=new Map()
  for(const obj of maps){events.set(obj,0);obj.addEventListener('dispose',()=>events.set(obj,events.get(obj)+1))}
  dispose(scene);for(const count of events.values())assert.equal(count,1)

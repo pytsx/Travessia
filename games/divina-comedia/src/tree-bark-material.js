@@ -35,14 +35,16 @@ const scenes=new WeakMap()
 // variants). The generator supplies identical seed/density/warp parameters
 // to its plate geometry and this material. Never acquire per tree/LOD.
 export function campaignBarkMaterial(scene,clock,wind,input={},weathered=false){
-  const quality=1,recipe=campaignBarkRecipeFor(input),recipeKey=JSON.stringify(recipe),key=recipeKey+(wind.coherentTree?'|wind:'+JSON.stringify(wind):'')
+  // One shared 512 bark set per species; trilinear mipmaps naturally
+  // lower close optical detail at distance. Exposed wood stays 256.
+  const quality=2,exposedQuality=1,recipe=campaignBarkRecipeFor(input),recipeKey=JSON.stringify(recipe),key=recipeKey+(wind.coherentTree?'|wind:'+JSON.stringify(wind):'')
   let state=scenes.get(scene)
-  if(!state){state={clock,wind,weathered,pool:surfacePool({budgetBytes:(weathered?3:2)*surfaceBytes(quality)}),materials:new Map(),sources:new Map(),exposed:null};scenes.set(scene,state)}
+  if(!state){state={clock,wind,weathered,pool:surfacePool({budgetBytes:2*surfaceBytes(quality)+(weathered?surfaceBytes(exposedQuality):0)}),materials:new Map(),sources:new Map(),exposed:null};scenes.set(scene,state)}
   if(state.clock!==clock||state.weathered!==weathered||(!state.wind.coherentTree||!wind.coherentTree)&&state.wind!==wind)throw TypeError('Bark material scene wind mismatch')
   if(state.materials.has(key))return state.materials.get(key)
   function maybeDispose(){if(!state.materials.size&&!state.sources.size&&!state.exposed){state.pool.dispose();scenes.delete(scene)}}
   if(weathered&&!state.exposed){
-    state.exposed=state.pool.acquire(exposedWoodRecipe,quality)
+    state.exposed=state.pool.acquire(exposedWoodRecipe,exposedQuality)
     const raw=state.exposed.material
     ownSceneLease(scene,[raw,raw.map,raw.normalMap,raw.roughnessMap],()=>{state.exposed.release();state.exposed=null;maybeDispose()})
   }
