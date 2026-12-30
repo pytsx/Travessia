@@ -51,11 +51,13 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
   const active=new Map()
   const timings=[]
   let serial=0, revision=-1, error, obstacles=[],changed=0,focus
-  function load(key,{x,z,lod},owner=pages) {
-    const start=performance.now(), mesh=owner.mesh(x,z,lod)
-    timings.push({ms:performance.now()-start,edit:owner!==pages,lod})
+  function load(key,{x,z,lod,meshLod=lod},owner=pages) {
+    // Authority may retire before the scheduler's reduced mesh arrives.
+    // Preserve actual geometry resolution through edit/re-entry.
+    const start=performance.now(), mesh=owner.mesh(x,z,meshLod)
+    timings.push({ms:performance.now()-start,edit:owner!==pages,lod:meshLod})
     if(timings.length>128)timings.shift()
-    return {key,x,z,lod,atRevision:pages.revision,mesh,serial:++serial,
+    return {key,x,z,lod,meshLod,atRevision:pages.revision,mesh,serial:++serial,
       items:land.entities(x,z).filter(q=>!removed.has(q.id))}
   }
   const stream=worldStream({...streaming,seed:data.seed,loadSector:load,onError:e=>{error=e}})
@@ -78,6 +80,7 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
     const added=[],retired=[],count=physics.terrainCount
     try {
       for(const [key,q] of next) if(!q.lod && active.get(key)!==q) {
+        check(q.meshLod===0,'Reduced terrain cannot become a native collider')
         added.push(q.serial)
         physics.addTerrain(q.serial,q.mesh.vertices,q.mesh.indices)
       }
@@ -184,6 +187,7 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
       const old=active.get(k)
       if(q===old)continue
       if(!q.lod){
+        check(q.meshLod===0,'Reduced terrain cannot become a native collider')
         const stage=physics.stageTerrainPartEdit(old.serial,q.mesh.vertices,q.mesh.indices)
         pending.push(()=>stage.rollback())
         stage.commit()
