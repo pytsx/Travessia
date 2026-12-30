@@ -55,11 +55,11 @@ try{
   await page.waitForFunction(id=>veredas.pickupRecord()?.id===id&&veredas.pickupRecord().finishTick!=null,id)
   const r=await record(),after=await read()
   assert.equal(r.finishReason,'complete');assert(r.committed&&r.contact?.event.contactPoint)
-  assert.equal(r.finishTick-r.startTick,108);assert(r.contact.tick>=r.startTick+Math.ceil(108*.12)&&r.contact.tick<=r.startTick+Math.ceil(108*.8))
+  assert.equal(r.finishTick-r.contact.tick,24);assert(r.contact.tick>=r.startTick+Math.ceil(60*.12)&&r.contact.tick<=r.startTick+Math.ceil(60*.8))
   assert.deepEqual(after.removed,[...before.removed,id].sort())
   assert.equal(after.bag[i?'stone':'twig'],3)
   assert.deepEqual(after.matter,before.matter)
-  proof.push({record:r,before,after})
+  assert(r.finishTick-r.startTick<=60);proof.push({record:r,before,after})
   await snap(i?'04-pedra-recolhida':'03-recuperou')
  }
  const observed=await page.evaluate(()=>pickupProof)

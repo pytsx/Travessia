@@ -41,10 +41,10 @@ function collect(g,w,pickup,id,save=()=>{}){
  assert.equal(pickup.record.finishReason,'complete')
  assert(contact&&contact.event.id===id&&contact.event.contactPoint)
  assert(contact.phase>=.12&&contact.phase<=.8)
- assert.equal(pickup.record.finishTick-pickup.record.startTick,108)
+ assert.equal(pickup.record.finishTick-pickup.record.contact.tick,24)
  assert.equal(receipts,1);assert(frames>0)
  assert.deepEqual(w.pages.snapshot(),before.matter)
- return pickup.record
+ console.log("PICKUP",id,pickup.record.contact.tick-pickup.record.startTick,pickup.record.finishTick-pickup.record.contact.tick,pickup.record.targetMode);return pickup.record
 }
 test('real Veredas pickup uses the KCC, authored palm and one paid receipt on two consecutive items',async()=>{
  const {g,w,pickup}=await ready()
@@ -140,7 +140,7 @@ test('sloped western stone uses reachable interior palm target; same receipts un
    const r=pickup.record
    assert.equal(r.targetMode,'volume','reproduce rejected nominal above-volume target')
    assert.equal(r.finishReason,'complete');assert(r.committed);assert.equal(paid,1)
-   assert.equal(r.finishTick-r.startTick,108);assert(r.reach<=.397)
+   assert.equal(r.finishTick-r.contact.tick,24);assert(r.reach<=.397)
    assert(r.target.y>=q.y+.06&&r.target.y<=q.y+.19)
    assert.equal(r.contact.event.id,id)
    const hit=r.contact.event.contactPoint,center={x:q.x+.07*Math.sin(q.yaw),z:q.z+.07*Math.cos(q.yaw)}
@@ -171,4 +171,32 @@ test('obstructed slope fallback cannot mint a receipt or remove the selected res
   assert(blocked);assert(!pickup.active);assert.equal(pickup.record.committed,false)
   assert(!w.removed.has(id));assert.deepEqual(w.data.bag,before.bag);assert.deepEqual(w.pages.snapshot(),before.matter)
  }finally{w.dispose()}
+})
+
+// Verify actual recovery after the paid receipt: no second payment and no
+// repeated kneeling loop. The exact solved palm pose is the first recovery
+// frame; pelvis rises using the native authored standing trajectory.
+test('paid pickup immediately enters one short rising recovery and can be cancelled without a second receipt',async()=>{
+ for(const id of ['0:0:0','0:0:1','0:0:2']){
+  const {g,w,pickup}=await ready()
+  try{
+   const before=w.snapshot();let paid=0,first=null,last=null,steps=0
+   assert(pickup.start(g,item(w,id),'hand',id=>{paid++;return w.atomic(()=>g.gather(id,'hand'))}))
+   for(let i=0;i<300&&pickup.active;i++){
+    tick(w,pickup)
+    const rec=pickup.record,frame=pickup.frame
+    if(!rec.contact){assert.equal(paid,0);assert(!w.removed.has(id));continue}
+    assert.equal(paid,1);assert(w.removed.has(id))
+    if(!frame)continue
+    const h=frame.pose.sampleLocal(frame.phase).joints[1][2]
+    if(first===null){first=h;assert.equal(frame.phase,rec.contact.phase);assert(h<.65)}
+    else {assert(h>=last-.018,'no repeated crouch after contact');assert(Math.abs(h-last)<.15,'bounded rise per fixed tick')}
+    last=h;steps++
+    if(id==='0:0:2'&&steps===4){pickup.cancel();break}
+   }
+   assert.equal(paid,1);assert.deepEqual(w.pages.snapshot(),before.matter)
+   assert.equal(pickup.record.finishReason,id==='0:0:2'?'cancelled':'complete')
+   if(id!=='0:0:2'){assert.equal(steps,24);assert(last>.84);assert(pickup.record.finishTick-pickup.record.startTick<=60)}
+  }finally{w.dispose()}
+ }
 })
