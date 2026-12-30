@@ -76,7 +76,16 @@ export async function laboratory(published) {
   let project,actions,agents,storm,patrols,combat
   let edits = editor ? history(blank(), { load: validate, validate }) : null
   let publishedDocument,journey,trip,journeyHud,travelTo
-  let crossing=false,restoreStage=false,warm
+  let crossing=false,warm,playSession
+  // A play session owns the live world, never the authoring cursor. Async
+  // preparations must still belong to this session when they resolve.
+  function cancelPreparation(event){
+    if(event.code==='Escape'&&busy&&playSession&&!player.body){
+      event.preventDefault()
+      leavePlayer()
+    }
+  }
+  window.addEventListener('keydown',cancelPreparation)
   function prepareSuccessor(){
     const id=trip?.next
     // Start decoding only the next scene's packs, keeping a single live world.
@@ -113,18 +122,19 @@ export async function laboratory(published) {
         const failure=warm?.id===id?await warm.ready:await prepareScene(next)
         if(failure)throw failure
         if(!active||trip!==visit||!player.body)return
-        leavePlayer()
+        releaseLiveWorld()
         refresh(true,next)
-        restoreStage=true
       }finally{setBusy(false)}
+      if(visit!==trip)return
       await enterPlayer()
+      if(visit!==trip)return
       if(!player.body)throw Error(message.text)
       visit.enter(id)
       prepareSuccessor()
       paintJourney()
       canvas.focus()
     }catch(e){
-      crossing=false
+      if(visit!==trip)return
       leavePlayer()
       if(!editor)showPublishedMenu(true,e.message)
       status(e.message,true)
@@ -340,7 +350,7 @@ export async function laboratory(published) {
     }}
   }
   let nextNavObservation=0
-  function leavePlayer() {
+  function releaseLiveWorld() {
     cuePlayer.clear()
     authoredHud.setActive(false)
     combat?.dispose();combat=undefined
@@ -362,9 +372,21 @@ export async function laboratory(published) {
     $('player-motion').hidden=true
     $('player-interaction').hidden=true
     setRunning(false)
-    if(crossing)return
-    if(journeyHud)journeyHud.hidden=true
+  }
+  function leavePlayer(){
+    const session=playSession
+    playSession=undefined
+    crossing=false
     journey=trip=travelTo=warm=undefined
+    if(journeyHud)journeyHud.hidden=true
+    try{releaseLiveWorld()}finally{
+      if(editor&&session){
+        selected=session.selection
+        // Even cancellation between two world activations returns here.
+        // Never push a history entry or reuse the visiting world's view.
+        refresh(session.campaign)
+      }
+    }
     if(editor){
       $('tools').hidden=false;$('command').hidden=false;$('menu').hidden=false
       $('menu').setAttribute('aria-expanded','true');$('controls').textContent=editControls
@@ -387,6 +409,9 @@ export async function laboratory(published) {
   const enterPlayer=async () => {
     if (busy||(editor&&posePreview.blocked)) return
     if(doc?.voxelTerrain&&!voxelPlayReady){status('Ponto inicial volumétrico sem apoio nativo; revise a posição.',true);return}
+    if(!crossing)playSession={selection:selected,campaign:!!doc.campaign}
+    const owner=playSession
+    const current=()=>active&&owner===playSession
     setBusy(true)
     try {
       if(!crossing&&doc.campaign){
@@ -397,12 +422,12 @@ export async function laboratory(published) {
         trip=campaignVisit(journey,{storage,restore:!editor&&!publishedStarted})
         if(trip.id!==journey.active){
           await prepareScene(trip.world)
+          if(!current())return
           refresh(true,trip.world)
-          restoreStage=true
         }
       }
       await Promise.all([view.prepareActor(), player.prepare()])
-      if (!active) return
+      if (!current()) return
       requireOperationModelBindings(doc,operationAssets)
       if(doc.riverCrossing&&!view.riverActive)throw Error('Travessia física e visual indisponível.')
       pending = undefined
@@ -421,7 +446,7 @@ export async function laboratory(published) {
       if(doc.npcPatrols){
         const visit=player.body
         const next=await createNpcPatrolSession(doc,{sim,field,physics:player.patrolPhysics,extent:worldExtent(doc)})
-        if(!active||player.body!==visit){next?.dispose();return}
+        if(!current()||player.body!==visit){next?.dispose();return}
         patrols=next
       }
       if(view.performance)actions=playerActions(view.performance,{
@@ -439,12 +464,12 @@ export async function laboratory(published) {
       if (preview) {
         transition=studioTransition(doc,view,sandbox,doc.sceneSegments)
         await transition.start(player.body.z,player.body)
-        if(!active||!player.body)return
+        if(!current()||!player.body)return
         $('player-transition').hidden=false
       }
       if(doc.navigation){
         await navigation.calculate()
-        if(!active||!player.body)return
+        if(!current()||!player.body)return
         $('player-navigation').hidden=false
         nextNavObservation=time
       }
@@ -462,10 +487,9 @@ export async function laboratory(published) {
       if(!crossing){paintJourney();prepareSuccessor()}
       status('Controle o jogador da Travessia dentro deste mundo.')
     } catch (error) {
-      if(transition||player.body)leavePlayer();else{
-        sim?.endVoxelPlay?.();view.endPlayer()
-        if(!crossing){journey=trip=undefined;if(restoreStage){refresh();restoreStage=false}}
-      }
+      if(owner!==playSession)return
+      if(crossing)throw error
+      leavePlayer()
       status(error.message, true)
     } finally {
       setBusy(false)
@@ -643,7 +667,7 @@ export async function laboratory(published) {
     if (rebuild||isSectorWorld(doc)||doc.riverCrossing||doc.voxelTerrain) view.rebuild(doc, terrain,sim)
     else view.resetEnvironment(terrain)
     view.resetPlayback()
-    inspect()
+    if(!scene||!editor)inspect()
     metrics()
   }
   function applyVoxelEdit(request){
@@ -987,8 +1011,7 @@ export async function laboratory(published) {
     safely(()=>{step();syncTransform();metrics()})
   }
   resetSimulation=() => {
-    refresh(restoreStage)
-    restoreStage=false
+    refresh(false)
     status('Simulação reiniciada.')
   }
   $('reset').onclick=resetSimulation
@@ -1115,6 +1138,7 @@ export async function laboratory(published) {
   }
   }
   function serializeWorld(publish=false) {
+    const doc=edits.document
     requireOperationModelBindings(doc,operationAssets)
     const data=campaignData(doc)
     if(publish)checkCampaign(data)
@@ -1436,7 +1460,7 @@ export async function laboratory(published) {
       load:guard(importWorld),remove:guard(remove),undo:guard(()=>takeHistory('undo')),redo:guard(()=>takeHistory('redo')),
       save:guard(saveWorld),publish:guard(publishWorld),play:guard(enterPlayer),
       pause:()=>{if(active&&!busy&&!posePreview.blocked)safely(()=>setRunning(!running))},
-      stop:()=>{if(!active||busy)return;if(player.body){leavePlayer();return}if(editor&&posePreview.blocked)endPosePreview(true);else resetSimulation()},
+      stop:()=>{if(!active)return;if(playSession||player.body){leavePlayer();return}if(busy)return;if(editor&&posePreview.blocked)endPosePreview(true);else resetSimulation()},
       restore:guard(resetSimulation),
       inspectBehavior:id=>player.body&&!running&&!busy?(agents?.inspect(id)??patrols?.inspectActor(id)??null):null
     },{
@@ -1466,7 +1490,7 @@ export async function laboratory(published) {
       if(editor&&posePreview.blocked)endPosePreview(true)
       view.cancelTransform()
       navigation.invalidate()
-      if (player.body) leavePlayer()
+      if (playSession||player.body) leavePlayer()
       view.vfx?.stop()
       audio.dispose();audioStatus()
       cancelAnimationFrame(frame)

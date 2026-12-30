@@ -167,10 +167,9 @@ function mount(port,routes){
   }
   function transport(){
     const {playing,running,posing}=api
-    // A native exit pauses at the current physics tick. Reset once to restore authoring.
+    // The host restores its own authoring state before notifying the shell.
     if(wasPlaying&&!playing){
       wasPlaying=false
-      api.command('restore')
       ui.play(false)
       lab('play').disabled=false
       lab('play').focus()
