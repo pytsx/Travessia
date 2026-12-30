@@ -1,7 +1,7 @@
 # Veredas
 
 Sandbox para teclado e mouse. Na raiz, use `npm ci` e `node tools/build.mjs veredas`.
-Abra `dist/veredas.html`. O HTML é autocontido. A seed padrão é 4172. O extrator padrão deste jogo é Dual Contouring. Acrescente `?mesher=tetra` para escolher Marching Tetrahedra com a mesma custódia de matéria. Use `?seed=18` após `.html` para abrir outro vale.
+Abra `dist/veredas.html`. O HTML é autocontido. A seed padrão é 4172. Veredas seleciona o Dual Contouring experimental. Acrescente `?mesher=tetra` para escolher Marching Tetrahedra com a mesma custódia de matéria. Use `?seed=18` após `.html` para abrir outro vale.
 O mapa aceita outras seeds inteiras de 32 bits. Cada propriedade ocupa um
 slot próprio no armazenamento local do navegador. Trocar de navegador,
 origem ou pasta pode mudar o acesso a arquivos locais. O tempo avança
@@ -11,11 +11,14 @@ em passos da simulação aberta. Fechar o jogo pausa o vale.
 
 - Caminhe com WASD. Shift acelera, Espaço pula e a roda muda o zoom. Clique nas etiquetas ou pressione E para recolher. Não há material nem ferramenta inicial.
 - Abra a mochila com I. Separe três galhos e quatro pedras para fabricar as três ferramentas. Use o machado num carvalho, a picareta na rocha e a enxada na terra. O leito do rio tem areia.
-- O cubo âmbar indica o lote a cavar, o verde-água indica depósito e o vermelho indica impedimento. Use a paleta à esquerda para uma célula, uma vala de três ou uma rampa escalonada de seis. Escolha uma carga na mochila para depositá-la. A mesma operação devolve a célula à origem se o espaço estiver livre. O jogador não pode preencher a própria cápsula nem remover o apoio de uma construção.
+- O cubo âmbar indica escavação, o verde-água indica depósito e o vermelho indica impedimento. Na paleta à esquerda, escolha uma célula, uma vala de três ou uma rampa de seis. Aguarde a prévia do lote inteiro antes de confirmar. Se a seleção mudar, confira os cubos atualizados e clique de novo.
+- Escolha uma carga na mochila para depositá-la. A mesma operação devolve a célula à origem se o espaço estiver livre. O jogador não pode preencher a própria cápsula nem remover o apoio de uma construção.
 - Prepare terra livre com 6 e semeie clicando no canteiro. Encha o cantil na margem com R. Clique na plantação para regar ou colher quando madura. O mapa M mostra a precipitação e os índices meteorológicos do campo espacial.
 - Na oficina, transforme toras em tábuas. Quatro tábuas e uma unidade de trigo pagam o galpão. Também é possível construir cercas antes da primeira colheita. Escolha a receita e clique num espaço plano. Esc fecha os painéis.
 
 ## Construção na partida
+
+- Use **V** para alternar a câmera. Em terceira pessoa, o telhado e as paredes que separam a câmera da personagem somem por dentro. Do lado de fora, a casa inteira só some quando encobre a personagem. A colisão continua ativa. Cercas e árvores continuam visíveis.
 
 - Use **V** para alternar entre a visão próxima da personagem e a visão alta. Arraste com o botão direito para orbitar. A roda ajusta o zoom.
 - Abra **Planta** com **B**. A câmera permite deslocamento local por WASD, rotação e vista ortográfica. A personagem conserva a posição e a gravidade. **B** ou **Esc** retorna à partida.
@@ -110,6 +113,8 @@ O percurso usa teclado, botões e cliques reais. A ida e volta até a outra
 margem passa pela mesma simulação do HTML distribuído.
 
 ## Veredas v2 e motor compartilhado
+
+Veja a [revisão da #423](evidence/423/README.md) para os percursos com gravidade, as falhas de troca de região, a confirmação do cubo e as fotos da câmera na casa.
 
 Consulte [os contratos, as medições e as imagens da nova jornada](evidence/v2/README.md). Os dados da primeira entrega permanecem abaixo para rastreabilidade. Foram obtidos em outro equipamento e com outro extrator.
 
