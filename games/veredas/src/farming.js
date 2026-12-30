@@ -145,8 +145,19 @@ export async function farm(save,options) {
     }
   }
   function refill(x,z) {
+    const sky=weather().state
+    if(x===undefined&&z===undefined){
+      z=player.z
+      const river=world.land.river(z)
+      // Keep the original vertical ray. Using a sphere's contact as a new
+      // ray origin moves it up the bank and can cross the live waterline.
+      x=Array.from({length:13},(_,i)=>river-2.4+i*.4)
+        .sort((a,b)=>Math.abs(a-player.x)-Math.abs(b-player.x))
+        .find(at=>world.surface(at,z)?.y<riverLevel(at,z,sky))
+      check(x!==undefined,'Aproxime-se da margem do rio')
+    }
     const p=g.target(x,z)
-    check(p.y<riverLevel(x,z,weather().state) && Math.abs(x-world.land.river(z))<3.5,'Aproxime-se da água do rio')
+    check(p.y<riverLevel(x,z,sky) && Math.abs(x-world.land.river(z))<3.5,'Aproxime-se da água do rio')
     data.flask=3
   }
   function dig(x,z,tool) {

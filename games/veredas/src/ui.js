@@ -1,7 +1,7 @@
 import { architect } from './construction.js'
 import { gameSpec } from '../game.js'
 import { isTool,recipes,labels,ingredients } from './recipes.js'
-import { water,riverLevel,distance,names } from './land.js'
+import { water,distance,names } from './land.js'
 import { stage } from './farming.js'
 
 const tools=[
@@ -122,11 +122,7 @@ export function controls(g,view,save) {
   }
   function refill() {
     action(()=>{
-      const z=player.z,x=world.land.river(z)
-      const p=Array.from({length:13},(_,i)=>x-2.4+i*.4).map(x=>world.surface(x,z)).filter(q=>q&&q.y<riverLevel(q.x,q.z,g.weather().state))
-        .sort((a,b)=>distance(a,player)-distance(b,player))[0]
-      if(!p)throw Error('Aproxime-se da margem do rio')
-      g.refill(p.x,p.z)
+      g.refill()
       return 'Cantil cheio · 3 regas'
     })
   }

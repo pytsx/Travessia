@@ -1,6 +1,25 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advanceBed,bedAt,weatherGrid,yieldOf } from '../src/farming.js'
+import { farm,advanceBed,bedAt,weatherGrid,yieldOf } from '../src/farming.js'
+import { generate } from '../src/world.js'
+
+test('flask validates the original bank ray through the moving waterline',async()=>{
+  const save=generate(4172)
+  save.tick=360
+  save.player={x:4.816326685945193,y:3.489270963196468,z:3.0017191529277625,vy:0,grounded:true}
+  const g=await farm(save)
+  try{
+    await g.settle()
+    assert.throws(()=>g.refill(4.8,3))
+    assert.equal(g.world.data.flask,undefined)
+    for(let i=0;i<80;i++){
+      g.refill()
+      assert.equal(g.world.data.flask,3)
+      g.world.data.flask=0
+      g.world.data.tick++
+    }
+  }finally{g.world.dispose()}
+})
 
 test('same wheat, same soil, climate and start time, different irrigation only',()=>{
   const dry={...bedAt(4172,3,3.5,1,'dry-loam',0),planted:true}
