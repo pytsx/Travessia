@@ -52,7 +52,8 @@
   "geometry": {
     "sameClosedSource": {
       "pilotQEF": 3152,
-      "native": 11676
+      "tetra": 11676,
+      "nativeDual": 3176
     },
     "centralCore": {
       "near": 260,

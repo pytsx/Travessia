@@ -1,17 +1,17 @@
 import * as T from '@travessia/engine/three'
-import { Display,followCamera,createVegetationWindClock } from '@travessia/engine/graphics'
+import { Display,followCamera,rainfall,createVegetationWindClock } from '@travessia/engine/graphics'
 import { buildArchitecture } from '@travessia/engine/architecture'
 import { surfacePool } from '@travessia/engine/pbr-surfaces'
 import { materialCatalogue } from '@travessia/engine/material-catalogue'
 import { decodeVegetationPack,createVegetationCatalogue } from '@travessia/engine/vegetation-catalogue'
 import pack from '@travessia/engine/vegetation-pack'
 import { voxelGeometry,raycastVoxel } from '@travessia/engine/voxel-world'
-import { noise,random } from '@travessia/engine'
+import { noise } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { grower,undergrowth,plot,loose } from './art.js'
 import { constructionView } from './construction.js'
 import { blueprint } from './recipes.js'
-import { water,cell,distance,region } from './land.js'
+import { water,riverWaves,cell,distance,region } from './land.js'
 
 const oaks=['forest_oak_young','forest_oak_crooked','forest_oak_mature']
 // Smooth only the optical boundary. The engine still owns each triangle's
@@ -60,7 +60,7 @@ function riverSurface(scene,land) {
   plane.setAttribute('color',colors)
   const reflect=noise(613)
   let previous
-  return (p,t)=>{
+  return (p,t,swell)=>{
     const origin=Math.round(p.z/3)*3
     surface.visible=Math.abs(p.x-land.river(p.z))<26
     if(!surface.visible)return
@@ -71,7 +71,7 @@ function riverSurface(scene,land) {
       const x=a.getX(i)+surface.position.x
       const light=.77+Math.abs(dx)*.15+.2*reflect(x*2,z*4-t)
       colors.setXYZ(i,light,light,1.05*light)
-      a.setY(i,.018*Math.sin(x*5+z*3-t*2)+.023*Math.sin(z*7+t*1.45))
+      a.setY(i,riverWaves.at(x,z,t,swell))
     }
     if(previous!==origin)plane.computeBoundingSphere()
     previous=origin
@@ -79,27 +79,6 @@ function riverSurface(scene,land) {
     plane.computeVertexNormals()
   }
 }
-function rainField(scene,seed) {
-  const rng=random(seed),pos=new Float32Array(600*6),geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.BufferAttribute(pos,3))
-  const rain=new T.LineSegments(geo,new T.LineBasicMaterial({color:0xdff7ff,transparent:true,opacity:.44}))
-  rain.frustumCulled=false
-  scene.add(rain)
-  const drops=Array.from({length:600},()=>[rng()*20-10,rng()*10,rng()*20-10])
-  return (p,w,t)=>{
-    rain.position.copy(p)
-    rain.visible=w.rain>.025
-    if(!rain.visible)return
-    const count=Math.floor(600*w.rain)
-    for(let i=0;i<count;i++){
-      const [x,h,z]=drops[i],y=(h+10-t*9%10)%10
-      pos.set([x,y,z,x-w.windX*.05,y+.34,z-w.windZ*.05],i*6)
-    }
-    geo.setDrawRange(0,count*2)
-    geo.attributes.position.needsUpdate=true
-  }
-}
-
 export async function landscapeView(canvas,game) {
   const {world}=game,{data,player}=world
   const display=Display.forGame(canvas,gameSpec)
@@ -149,7 +128,7 @@ export async function landscapeView(canvas,game) {
   const timber=pool.acquire(materialCatalogue['polished-walnut'].recipe,0).material.clone()
   timber.vertexColors=true
   timber.color.setRGB(1.5,1.2,.95)
-  const river=riverSurface(scene,world.land),rain=rainField(scene,data.seed)
+  const river=riverSurface(scene,world.land),rain=rainfall(scene,gameSpec.visuals.quality)
   const cursor=new T.Mesh(new T.RingGeometry(.335,.366,48),new T.MeshBasicMaterial({
     color:0xffef9e,transparent:true,opacity:.96,depthTest:false}))
   cursor.geometry.rotateX(-Math.PI/2)
@@ -179,6 +158,25 @@ export async function landscapeView(canvas,game) {
     })
   }
   const ray=new T.Raycaster(),pointer=new T.Vector2()
+  const sight=new T.Ray(),box=new T.Box3(),hit=new T.Vector3()
+  // Use the live camera segment, including orbit, zoom and travel behind a
+  // crown. A world-Z band can leave the camera entirely inside the leaves.
+  function clearSight(editor){
+    sight.origin.copy(cam.position)
+    const length=sight.direction.set(player.x+(editor?.panX??0),editor?.y??player.y+1,
+      player.z+(editor?.panZ??0)).sub(sight.origin).length()
+    sight.direction.normalize()
+    for(const tree of trees.values()){
+      const crown=tree.root.children[0].children.find(m=>m.material.alphaTest>0)
+      if(!crown)continue
+      crown.updateWorldMatrix(true,false)
+      box.copy(crown.geometry.boundingBox).applyMatrix4(crown.matrixWorld).expandByScalar(.18)
+      const inside=box.containsPoint(cam.position)
+      const blocked=!!sight.intersectBox(box,hit)&&hit.distanceTo(cam.position)<length
+      tree.root.visible=!inside
+      crown.visible=!blocked
+    }
+  }
   let lastChange=-1,lastBeds=-1,lastBuild=-1,zoom=1,lastPlan
   function reconcile() {
     const wanted=new Set()
@@ -306,13 +304,9 @@ export async function landscapeView(canvas,game) {
     fill.color.setHex(w.day<.3?0xa6bdec:0xfff8e7)
     scene.fog.near=15-6*w.fog
     scene.fog.far=25-7*w.fog
-    river(player,t)
-    rain(player,w,t)
-    for(const tree of trees.values()){
-      const p=tree.root.position
-      const cover=p.z>player.z+.2 && p.z<player.z+4.4 && Math.abs(p.x-player.x)<1.18
-      for(const part of tree.root.children[0].children)if(part.material.alphaTest>0)part.visible=!cover
-    }
+    river(player,t,w.swell)
+    rain(w,w.flash)
+    clearSight(editor)
     highlight(target?.selection)
     cursor.visible=!!target&&!target.selection
     if(target) {

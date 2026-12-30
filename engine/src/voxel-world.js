@@ -532,10 +532,10 @@ export function voxelGeometry(mesh){
 // geometry/material/native ownership and synchronous edit transaction. No
 // extra renderer, physics, offscreen ticks or LOD. Edit callback is synchronous;
 // host must prohibit edits during physics/render and validate live occupants.
-export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,quality=0,admitEdit,homogeneousTerrainMaterials=false,farVisual=false,farWorkerFactory=null,materialTransition=false,materialMoistureAt=null}={}){
+export function createVoxelScene({recipe,snapshot=null,mesher='tetra',scene,physics,pool,quality=0,admitEdit,homogeneousTerrainMaterials=false,farVisual=false,farWorkerFactory=null,materialTransition=false,materialMoistureAt=null}={}){
   if(!scene?.isScene||typeof physics?.addTerrain!=='function'||typeof physics?.removeTerrain!=='function'||
     !integer(quality,0,2)||typeof admitEdit!=='function'||typeof homogeneousTerrainMaterials!=='boolean'||typeof farVisual!=='boolean'||typeof materialTransition!=='boolean'||farWorkerFactory!==null&&typeof farWorkerFactory!=='function'||!farVisual&&farWorkerFactory!==null)throw TypeError('Invalid voxel scene host')
-  const field=createVoxelField(recipe,snapshot,{materialMoistureAt})
+  const field=createVoxelField(recipe,snapshot,{materialMoistureAt,mesher})
   if(farVisual&&(!field.recipe.residency||!field.recipe.heightfieldSource||field.keys.length>voxelFarBudget.maxWorldChunks))throw RangeError('Far visual requires bounded streamed sampled source')
   if(homogeneousTerrainMaterials&&!field.recipe.mechanics)throw RangeError('Homogeneous terrain materials require mechanical profiles')
   if(materialTransition&&(field.cells||farVisual||field.recipe.residency||!field.recipe.heightfieldSource||field.recipe.cellSize!==.5||field.recipe.materials.length!==2))throw RangeError('Optical material transition requires an all-active fine SDF heightfield and two materials')
@@ -629,7 +629,7 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
   }
   try{
     for(const key of field.recipe.materials)leases.push(ownedPool.acquire(materialCatalogue[key].recipe,quality))
-    if(farVisual)far=createVoxelFarVisual({field,scene,materials:leases.map(l=>l.material),geometryFor:voxelGeometry,workerFactory:farWorkerFactory})
+    if(farVisual)far=createVoxelFarVisual({field,mesher,scene,materials:leases.map(l=>l.material),geometryFor:voxelGeometry,workerFactory:farWorkerFactory})
     if(materialTransition)transition=createVoxelMaterialTransition(leases.map(l=>l.material))
     if(streamed)stream=worldStream({dimensions:3,size:chunkSize,radius:0,budget:voxelResidencyBudget.maxInFlight,
       seed:field.recipe.seed,lodFor:()=>0,loadSector:loadChunk,unloadSector:retireChunk,onError:error=>{failure=error}})

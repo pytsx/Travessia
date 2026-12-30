@@ -1,3 +1,5 @@
+import {advanceBed} from '../src/farming.js'
+import {pressControl} from './input.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import { mkdirSync,writeFileSync } from 'node:fs'
@@ -28,8 +30,8 @@ async function memorySample() {
 const state=()=>p.evaluate(()=>veredas.state())
 const until=(fn,timeout=20000)=>p.waitForFunction(fn,null,{timeout})
 const wait=async(ms=450)=>p.waitForTimeout(capture?ms:80)
-async function click(id){await p.locator('#'+id).click({timeout:3500});await wait()}
-async function pin(k){await p.locator('[data-id="'+k+'"]').click({timeout:4000});await wait()}
+async function click(id){await pressControl(p,'#'+id,3500);await wait()}
+async function pin(k){await pressControl(p,'[data-id="'+k+'"]',4000);await wait()}
 async function use(x,z) {
   const q=await p.evaluate(([x,z])=>veredas.screen(x,z),[x,z])
   await p.mouse.move(q.x,q.y,{steps:4})
@@ -154,7 +156,22 @@ try {
   await until(()=>window.veredas?.state().player.grounded,60000)
   await wait(850)
   const reopened=await log('reaberto')
-  for(const k of ['bag','matter','buildings','beds','removed','height'])assert.deepEqual(reopened[k],built[k])
+  // Check exact persisted values *before* the first frame, then require
+  // bit-for-bit moisture including every elapsed second after harvest.
+  const loaded=await p.evaluate(()=>veredas.loaded())
+  const persisted=await p.evaluate(()=>JSON.parse(localStorage.getItem('travessia:veredas:2:4172')))
+  assert.deepEqual(loaded,persisted)
+  for(const sample of [loaded,reopened]){
+    const expected=structuredClone(built)
+    for(const [i,bed] of expected.beds.entries()){
+      const last=sample.beds[i].last
+      // update() runs immediately before the fixed steps (at most 9/frame).
+      assert.ok(last>=built.beds[i].last&&last<=sample.tick&&sample.tick-last<69)
+      advanceBed(4172,bed,last)
+    }
+    for(const k of ['bag','matter','buildings','beds','removed'])assert.deepEqual(sample[k],expected[k])
+  }
+  assert.equal(reopened.height,built.height)
   if(capture) {
     await wait(1200)
     await session.send('Page.stopScreencast')

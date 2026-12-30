@@ -1,8 +1,10 @@
-import { noise, random } from '@travessia/engine'
+import { noise, random, waves } from '@travessia/engine'
 import { edition } from './edition.js'
 import { prototypePhysicalMaterials as profiles } from '@travessia/engine/physical-materials'
 
 export const cell = .75, size = 8*cell, water = 2.94
+export const riverWaves=waves([[5,3,2,.018],[0,7,-1.45,.023]])
+export const riverLevel=(x,z,weather)=>water+riverWaves.at(x,z,weather.time,weather.swell)
 export const region = (x,z) => Math.floor(x/size)+','+Math.floor(z/size)
 export const names = {'dry-loam':'Terra','river-sand':'Areia','fractured-scree':'Rocha'}
 export const distance = (p,q) => Math.hypot(p.x-q.x,p.z-q.z)

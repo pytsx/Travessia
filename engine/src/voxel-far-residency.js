@@ -4,7 +4,7 @@ import {voxelFarBudget} from './voxel-far-lod.js'
 export {voxelFarBudget}
 let nextGeneration=0
 const bytes=d=>d.vertices.byteLength+d.normals.byteLength+d.uv.byteLength+d.indices.byteLength
-export function createVoxelFarVisual({field,scene,materials,geometryFor,workerFactory}){
+export function createVoxelFarVisual({field,mesher='tetra',scene,materials,geometryFor,workerFactory}){
  if(!field.recipe.residency||!field.recipe.heightfieldSource||field.keys.length>voxelFarBudget.maxWorldChunks)throw RangeError('Far visual requires bounded streamed sampled source')
  const group=new T.Group();group.name='VoxelFarVisual';scene.add(group)
  const rows=new Map(),near=new Set(),rejected=new Set(),versions=new Map(field.keys.map(key=>[key,field.revision])),epochs=new Map(field.keys.map(key=>[key,0])),generation=++nextGeneration
@@ -16,7 +16,10 @@ export function createVoxelFarVisual({field,scene,materials,geometryFor,workerFa
  function failWorker(reason){if(closed||workerStatus==='failed')return;workerStatus='failed';workerFailure=String(reason);active=prepared=null;try{transport?.dispose()}catch{};transport=null;failures++}
  function receive(result){if(closed||workerStatus!=='ready')return;if(!active||result?.version!==1||result.id!==active.id||result.error||Object.keys(active).some(key=>result.ticket?.[key]!==active[key])){failWorker(result?.error??'worker-ticket');return}prepared={ticket:active,reduced:result.reduced};active=null}
  function validReduced(key,d){if(!(d?.vertices instanceof Float32Array)||!(d.normals instanceof Float32Array)||!(d.uv instanceof Float32Array)||!(d.indices instanceof Uint32Array)||!Number.isSafeInteger(d.triangles)||d.triangles<0||d.triangles>6144||d.indices.length!==d.triangles*3||d.vertices.length%3||d.normals.length!==d.vertices.length||d.uv.length!==d.vertices.length/3*2||d.vertices.length/3>d.indices.length||!Array.isArray(d.groups)||d.groups.length>materials.length||bytes(d)>voxelFarBudget.maxBytes)return false
-  const box=boxes.get(key);for(let i=0;i<d.vertices.length;i++)if(!Number.isFinite(d.vertices[i])||d.vertices[i]<box.min[i%3]-1e-5||d.vertices[i]>box.max[i%3]+1e-5||!Number.isFinite(d.normals[i]))return false;for(const v of d.uv)if(!Number.isFinite(v))return false;for(const k of d.indices)if(k>=d.vertices.length/3)return false
+  // A dual face belongs to its primal edge and reaches into the
+  // preceding cube on each perpendicular axis. The upper bound is unchanged.
+  const halo=mesher==='dual'?field.recipe.cellSize:0
+  const box=boxes.get(key);for(let i=0;i<d.vertices.length;i++)if(!Number.isFinite(d.vertices[i])||d.vertices[i]<box.min[i%3]-halo-1e-5||d.vertices[i]>box.max[i%3]+1e-5||!Number.isFinite(d.normals[i]))return false;for(const v of d.uv)if(!Number.isFinite(v))return false;for(const k of d.indices)if(k>=d.vertices.length/3)return false
   let start=0,prev=-1;for(const g of d.groups){if(g.start!==start||!Number.isSafeInteger(g.count)||g.count<=0||g.count%3||!Number.isSafeInteger(g.materialIndex)||g.materialIndex<=prev||g.materialIndex>=materials.length)return false;start+=g.count;prev=g.materialIndex}return start===d.indices.length}
  function present(frame,position){if(closed)return false;if(!Number.isSafeInteger(frame)||frame<0||frame<lastFrame||![position?.x,position?.y,position?.z].every(Number.isFinite))throw RangeError('Far visual presentation slot');if(frame===lastFrame)return false;lastFrame=frame;if(workerStatus!=='ready')return false
   if(prepared){const {ticket,reduced}=prepared;prepared=null;const key=ticket.key
@@ -28,7 +31,7 @@ export function createVoxelFarVisual({field,scene,materials,geometryFor,workerFa
   const distance=b=>(b.center[0]-position.x)**2+(b.center[1]-position.y)**2+(b.center[2]-position.z)**2
   const nearest=[...boxes].filter(([k])=>!rows.has(k)&&!rejected.has(k)&&!near.has(k)).sort((a,b)=>distance(a[1])-distance(b[1])||(a[0]<b[0]?-1:a[0]>b[0]?1:0))[0];if(!nearest)return false
   const key=nearest[0],revision=field.revision,first=sentRevision<0,snapshot=first||revision!==sentRevision?field.snapshot():null,recipeKey=snapshot?snapshot.recipeKey:sourceRecipeKey,ticket={generation,id:++serial,revision,keyRevision:versions.get(key),nearEpoch:epochs.get(key),key,recipeKey}
-  active=ticket;workerRequests++;if(snapshot){sentRevision=revision;sourceRecipeKey=recipeKey;snapshotSends++}try{transport.send({version:1,ticket:{...ticket},...(first?{recipe:field.cells?.contract??field.recipe}:{}),...(snapshot?{snapshot}:{})})}catch(error){failWorker('worker-send')}return false
+  active=ticket;workerRequests++;if(snapshot){sentRevision=revision;sourceRecipeKey=recipeKey;snapshotSends++}try{transport.send({version:1,ticket:{...ticket},...(first?{recipe:field.cells?.contract??field.recipe,...(mesher==='dual'?{mesher}:{})}:{}),...(snapshot?{snapshot}:{})})}catch(error){failWorker('worker-send')}return false
  }
  function invalidate(proposal){for(const key of proposal.keys){if(rows.has(key)||rejected.has(key))invalidations++;drop(key);rejected.delete(key);versions.set(key,proposal.target)}}
  function prepareEdit(proposal){let used=false;return {discard(){used=true},commit(){if(used)throw Error('Far edit transaction consumed');used=true;invalidate(proposal)}}}

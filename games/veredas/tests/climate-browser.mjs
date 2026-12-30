@@ -1,3 +1,4 @@
+import {pressControl} from './input.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
@@ -7,7 +8,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||unde
 const dir=process.env.VEREDAS_PROOF
 const page=await browser.newPage({viewport:{width:1366,height:768}})
 const read=()=>page.evaluate(()=>veredas.state())
-const click=s=>page.locator(s).click({timeout:5000})
+const click=s=>pressControl(page,s,5000)
 const pin=k=>click('[data-id="'+k+'"]')
 try {
   page.on('pageerror',e=>console.error(e.message))
@@ -31,9 +32,18 @@ try {
   await page.waitForFunction(()=>veredas.state().player.x<3.42)
   await page.keyboard.up('a')
   await page.waitForFunction(()=>veredas.state().tick%60<8)
-  await pin('bed0')
-  await pin('bed1')
-  await pin('bed1')
+  // Activate both visible sow controls and one irrigation in one DOM
+  // task. Sequential automation round trips on software WebGL can straddle
+  // the one-second soil boundary, invalidating a same-age comparison.
+  await page.evaluate(()=>{
+    for(const key of ['bed0','bed1','bed1']){
+      const button=document.querySelector('[data-id="'+key+'"]')
+      const box=button.getBoundingClientRect()
+      if(button.disabled||!button.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)))
+        throw Error('Bed button not actionable')
+      button.click()
+    }
+  })
   const initial=await read()
   assert.equal(initial.beds[0].last,initial.beds[1].last)
   assert.equal(initial.beds[0].material,initial.beds[1].material)

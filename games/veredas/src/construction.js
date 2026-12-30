@@ -98,6 +98,7 @@ export function architect(game,view,action,close,message){
   for(const b of $('parts').children)b.classList.toggle('active',b.dataset.part===state.kind)
   state.shown=null
   anchor=signature=null
+  $('estimate').classList.remove('invalid')
   $('estimate').textContent='Módulo de '+grid.toLocaleString('pt-BR')+' m · 1 tábua por peça'
  }
  function toggle(){

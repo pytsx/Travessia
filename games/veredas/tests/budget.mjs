@@ -42,8 +42,11 @@ for(const edit of [false,true]) {
       chunks,cellSize:cell,ground:4,relief:0,cave:null,heightfieldSource:source}))
     const pilot=dual(field,true)
     const native=field.keys.reduce((total,k)=>total+field.mesh(k).triangles,0)
+    const runtime=createVoxelField(field.cells.contract,null,{mesher:'dual'})
+    const nativeDual=runtime.keys.reduce((total,k)=>total+runtime.mesh(k).triangles,0)
+    assert.deepEqual(field.snapshot(),runtime.snapshot())
     const near=pages.mesh(0,0),far=pages.mesh(0,0,1)
-    results.geometry={sameClosedSource:{pilotQEF:pilot[0].indices.length/3,native},
+    results.geometry={sameClosedSource:{pilotQEF:pilot[0].indices.length/3,tetra:native,nativeDual},
       centralCore:{near:near.triangles,far:far.triangles}}
   }
   world.dispose()

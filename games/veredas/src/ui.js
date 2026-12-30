@@ -1,7 +1,7 @@
 import { architect } from './construction.js'
 import { gameSpec } from '../game.js'
 import { isTool,recipes,labels,ingredients } from './recipes.js'
-import { water,distance,names } from './land.js'
+import { water,riverLevel,distance,names } from './land.js'
 import { stage } from './farming.js'
 
 const tools=[
@@ -100,8 +100,8 @@ export function controls(g,view,save) {
     $('tip').innerHTML=!bag.axe&&!bag.hoe?'<b>Primeiros passos</b>Recolha galhos e pedras. Abra a mochila para fabricar ferramentas.':
       !data.beds.length?'<b>Terra fértil</b>Use Canteiro sobre terra livre. Recolha sementes douradas e selecione Semear.':
       !data.harvests?'<b>Do rio ao trigo</b>Encha o cantil na margem com R. Regue o trigo e clique na espiga madura.':
-      !data.buildings.length?'<b>Sua propriedade</b>Corte um carvalho com o machado. Faça tábuas e monte o galpão pela mochila.':
-      '<b>Vale cultivado</b>Colheitas · '+(data.harvests??0)+'　 Construções · '+data.buildings.length
+      !data.buildings.length&&!data.plan?.parts.length?'<b>Sua propriedade</b>Corte um carvalho com o machado. Faça tábuas e monte o galpão pela mochila.':
+      '<b>Vale cultivado</b>Colheitas · '+(data.harvests??0)+'　 Peças · '+(data.buildings.length+(data.plan?.parts.length??0))
   }
   function closest() {
     return world.entities().filter(q=>distance(q,player)<=gameSpec.rules.reach &&
@@ -123,7 +123,7 @@ export function controls(g,view,save) {
   function refill() {
     action(()=>{
       const z=player.z,x=world.land.river(z)
-      const p=Array.from({length:13},(_,i)=>x-2.4+i*.4).map(x=>world.surface(x,z)).filter(q=>q&&q.y<water)
+      const p=Array.from({length:13},(_,i)=>x-2.4+i*.4).map(x=>world.surface(x,z)).filter(q=>q&&q.y<riverLevel(q.x,q.z,g.weather().state))
         .sort((a,b)=>distance(a,player)-distance(b,player))[0]
       if(!p)throw Error('Aproxime-se da margem do rio')
       g.refill(p.x,p.z)
@@ -241,7 +241,7 @@ export function controls(g,view,save) {
     const b=document.createElement('button')
     b.id='craft-'+k
     b.innerHTML='<span>'+r.label+(r.amount?' × '+r.amount:'')+'</span><small></small>'
-    b.onclick=()=>building(k)?choose(k):action(()=>{g.craft(k);if(isTool(k))tool=k;return r.label+' disponível'})
+    b.onclick=()=>building(k)?choose(k):action(()=>{g.craft(k);if(isTool(k))tool=k;return r.label+(r.amount?' disponíveis':' disponível')})
     $('craft').append(b)
   }
   $('location').textContent='Vale '+data.seed

@@ -84,3 +84,30 @@ test('generic SDF selects dual independently from material accounting',()=>{
  manifold(b.mesh('0,0,0'))
  assert.ok(b.mesh('0,0,0').triangles<a.mesh('0,0,0').triangles)
 })
+
+test('scene keeps the same explicit extractor in the committed far worker, including the half-open halo',async()=>{
+ const {createVoxelScene}=await import('../engine/src/voxel-world.js')
+ const {createVoxelFarWorkerTask}=await import('../engine/src/voxel-far-worker-task.js')
+ const {bakeVoxelHeightfieldSource}=await import('../engine/src/voxel-heightfield-source.js')
+ const {Scene}=await import('three')
+ const chunks=[2,1,2],cellSize=.75
+ const source=bakeVoxelHeightfieldSource({...opts,chunks,origin:[-6,0,-6],paletteSize:2,deepMaterial:1})
+ const recipe={version:1,seed:123,chunks,cellSize,ground:4,relief:0,cave:null,
+  materials:['dry-loam','fractured-scree'],heightfieldSource:source,residency:{version:1,mode:'streamed'}}
+ const task=createVoxelFarWorkerTask(),requests=[]
+ const view=createVoxelScene({scene:new Scene(),recipe,mesher:'dual',farVisual:true,
+  physics:{addTerrain(){throw Error('Far is visual only')},removeTerrain(){}},
+  admitEdit:()=>true,farWorkerFactory:({onMessage})=>({
+    send(m){requests.push(m);onMessage(task(m).message)},dispose(){}
+  })})
+ try{
+  for(let frame=0;frame<10;frame++)view.presentFar(frame,{x:0,y:3,z:0})
+  assert.equal(requests[0].mesher,'dual')
+  assert.equal(requests.length,4)
+  assert.equal(requests[1].mesher,undefined)
+  assert.equal(view.stats.farVisual.failures,0)
+  assert.equal(view.stats.farVisual.visibleMeshes,4)
+  assert.equal(view.stats.farVisual.cached,4)
+  assert.equal(view.stats.chunks,0)
+ }finally{view.dispose()}
+})

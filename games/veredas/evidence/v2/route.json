@@ -1,0 +1,967 @@
+{
+  "seed": 4172,
+  "plan": {
+    "version": 1,
+    "grid": 1.5,
+    "storey": 2.4,
+    "seed": 4172,
+    "parts": [
+      {
+        "kind": "floor",
+        "x": -1,
+        "z": 0,
+        "level": 0,
+        "turn": 0,
+        "deck": 3.9060364723205567,
+        "base": 3.5419210624694824
+      },
+      {
+        "kind": "wall",
+        "x": -1,
+        "z": 0,
+        "level": 0,
+        "turn": 1
+      },
+      {
+        "kind": "window",
+        "x": -1,
+        "z": 0,
+        "level": 0,
+        "turn": 0
+      },
+      {
+        "kind": "roof",
+        "x": -1,
+        "z": 0,
+        "level": 0,
+        "turn": 0
+      },
+      {
+        "kind": "floor",
+        "x": -1,
+        "z": 1,
+        "level": 0,
+        "turn": 0,
+        "deck": 3.9060364723205567,
+        "base": 3.3919750881195068
+      },
+      {
+        "kind": "wall",
+        "x": -1,
+        "z": 1,
+        "level": 0,
+        "turn": 1
+      },
+      {
+        "kind": "door",
+        "x": -1,
+        "z": 2,
+        "level": 0,
+        "turn": 0
+      },
+      {
+        "kind": "roof",
+        "x": -1,
+        "z": 1,
+        "level": 0,
+        "turn": 0
+      },
+      {
+        "kind": "floor",
+        "x": 0,
+        "z": 0,
+        "level": 0,
+        "turn": 0,
+        "deck": 3.9060364723205567,
+        "base": 3.500005168914795
+      },
+      {
+        "kind": "wall",
+        "x": 1,
+        "z": 0,
+        "level": 0,
+        "turn": 1
+      },
+      {
+        "kind": "wall",
+        "x": 0,
+        "z": 0,
+        "level": 0,
+        "turn": 0
+      },
+      {
+        "kind": "roof",
+        "x": 0,
+        "z": 0,
+        "level": 0,
+        "turn": 0
+      },
+      {
+        "kind": "floor",
+        "x": 0,
+        "z": 1,
+        "level": 0,
+        "turn": 0,
+        "deck": 3.9060364723205567,
+        "base": 3.3686055374145507
+      },
+      {
+        "kind": "wall",
+        "x": 1,
+        "z": 1,
+        "level": 0,
+        "turn": 1
+      },
+      {
+        "kind": "wall",
+        "x": 0,
+        "z": 2,
+        "level": 0,
+        "turn": 0
+      },
+      {
+        "kind": "roof",
+        "x": 0,
+        "z": 1,
+        "level": 0,
+        "turn": 0
+      }
+    ]
+  },
+  "events": [
+    {
+      "name": "inicio",
+      "tick": 27,
+      "position": [
+        3,
+        3.431122553952882,
+        3
+      ],
+      "home": true,
+      "height": 3.4294846057891846,
+      "parts": 0,
+      "removed": [],
+      "bag": {},
+      "matter": {
+        "version": 2,
+        "recipeKey": "{\"cellSize\":0.75,\"deepMaterial\":2,\"generator\":\"veredas-river-v1\",\"materials\":[\"river-sand\",\"dry-loam\",\"fractured-scree\"],\"n\":8,\"profiles\":{\"dry-loam\":{\"densityKgM3\":1550,\"excavationJPerM3\":4200,\"friction\":0.68,\"placementJPerM3\":1300,\"restitution\":0.05,\"version\":1},\"fractured-scree\":{\"densityKgM3\":2200,\"excavationJPerM3\":36000,\"friction\":0.82,\"placementJPerM3\":4200,\"restitution\":0.28,\"version\":1},\"river-sand\":{\"densityKgM3\":1600,\"excavationJPerM3\":1800,\"friction\":0.48,\"placementJPerM3\":600,\"restitution\":0.1,\"version\":1}},\"seed\":4172}",
+        "revision": 0,
+        "deltas": [],
+        "carried": []
+      },
+      "beds": []
+    },
+    {
+      "name": "oficina",
+      "tick": 432,
+      "position": [
+        3,
+        3.431122650417528,
+        3
+      ],
+      "home": true,
+      "height": 3.4294846057891846,
+      "parts": 0,
+      "removed": [
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "bag": {
+        "twig": 3,
+        "stone": 2,
+        "seed": 3,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1
+      },
+      "matter": {
+        "version": 2,
+        "recipeKey": "{\"cellSize\":0.75,\"deepMaterial\":2,\"generator\":\"veredas-river-v1\",\"materials\":[\"river-sand\",\"dry-loam\",\"fractured-scree\"],\"n\":8,\"profiles\":{\"dry-loam\":{\"densityKgM3\":1550,\"excavationJPerM3\":4200,\"friction\":0.68,\"placementJPerM3\":1300,\"restitution\":0.05,\"version\":1},\"fractured-scree\":{\"densityKgM3\":2200,\"excavationJPerM3\":36000,\"friction\":0.82,\"placementJPerM3\":4200,\"restitution\":0.28,\"version\":1},\"river-sand\":{\"densityKgM3\":1600,\"excavationJPerM3\":1800,\"friction\":0.48,\"placementJPerM3\":600,\"restitution\":0.1,\"version\":1}},\"seed\":4172}",
+        "revision": 0,
+        "deltas": [],
+        "carried": []
+      },
+      "beds": []
+    },
+    {
+      "name": "antes",
+      "tick": 855,
+      "position": [
+        3,
+        3.4311904149359904,
+        3
+      ],
+      "home": true,
+      "height": 3.4294846057891846,
+      "parts": 0,
+      "removed": [
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "bag": {
+        "twig": 3,
+        "stone": 2,
+        "seed": 3,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1,
+        "wood": 4
+      },
+      "matter": {
+        "version": 2,
+        "recipeKey": "{\"cellSize\":0.75,\"deepMaterial\":2,\"generator\":\"veredas-river-v1\",\"materials\":[\"river-sand\",\"dry-loam\",\"fractured-scree\"],\"n\":8,\"profiles\":{\"dry-loam\":{\"densityKgM3\":1550,\"excavationJPerM3\":4200,\"friction\":0.68,\"placementJPerM3\":1300,\"restitution\":0.05,\"version\":1},\"fractured-scree\":{\"densityKgM3\":2200,\"excavationJPerM3\":36000,\"friction\":0.82,\"placementJPerM3\":4200,\"restitution\":0.28,\"version\":1},\"river-sand\":{\"densityKgM3\":1600,\"excavationJPerM3\":1800,\"friction\":0.48,\"placementJPerM3\":600,\"restitution\":0.1,\"version\":1}},\"seed\":4172}",
+        "revision": 2,
+        "deltas": [],
+        "carried": []
+      },
+      "beds": []
+    },
+    {
+      "name": "depois",
+      "tick": 999,
+      "position": [
+        3,
+        3.432563005826232,
+        3
+      ],
+      "home": true,
+      "height": 2.6154656410217285,
+      "parts": 0,
+      "removed": [
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "bag": {
+        "twig": 3,
+        "stone": 2,
+        "seed": 3,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1,
+        "wood": 4
+      },
+      "matter": {
+        "version": 2,
+        "recipeKey": "{\"cellSize\":0.75,\"deepMaterial\":2,\"generator\":\"veredas-river-v1\",\"materials\":[\"river-sand\",\"dry-loam\",\"fractured-scree\"],\"n\":8,\"profiles\":{\"dry-loam\":{\"densityKgM3\":1550,\"excavationJPerM3\":4200,\"friction\":0.68,\"placementJPerM3\":1300,\"restitution\":0.05,\"version\":1},\"fractured-scree\":{\"densityKgM3\":2200,\"excavationJPerM3\":36000,\"friction\":0.82,\"placementJPerM3\":4200,\"restitution\":0.28,\"version\":1},\"river-sand\":{\"densityKgM3\":1600,\"excavationJPerM3\":1800,\"friction\":0.48,\"placementJPerM3\":600,\"restitution\":0.1,\"version\":1}},\"seed\":4172}",
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "beds": []
+    },
+    {
+      "name": "oeste",
+      "tick": 1197,
+      "position": [
+        0.03183479204773887,
+        3.47127956764205,
+        3.00324246384298
+      ],
+      "home": true,
+      "height": 2.6154656410217285,
+      "parts": 0,
+      "removed": [
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "bag": {
+        "twig": 3,
+        "stone": 2,
+        "seed": 3,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1,
+        "wood": 4
+      },
+      "matter": {
+        "version": 2,
+        "recipeKey": "{\"cellSize\":0.75,\"deepMaterial\":2,\"generator\":\"veredas-river-v1\",\"materials\":[\"river-sand\",\"dry-loam\",\"fractured-scree\"],\"n\":8,\"profiles\":{\"dry-loam\":{\"densityKgM3\":1550,\"excavationJPerM3\":4200,\"friction\":0.68,\"placementJPerM3\":1300,\"restitution\":0.05,\"version\":1},\"fractured-scree\":{\"densityKgM3\":2200,\"excavationJPerM3\":36000,\"friction\":0.82,\"placementJPerM3\":4200,\"restitution\":0.28,\"version\":1},\"river-sand\":{\"densityKgM3\":1600,\"excavationJPerM3\":1800,\"friction\":0.48,\"placementJPerM3\":600,\"restitution\":0.1,\"version\":1}},\"seed\":4172}",
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "beds": []
+    },
+    {
+      "name": "planta",
+      "tick": 2151,
+      "position": [
+        3.001965416371822,
+        3.4324614641188234,
+        3.00417796342208
+      ],
+      "home": true,
+      "height": 2.6154656410217285,
+      "parts": 0,
+      "removed": [
+        "-1:0:0",
+        "-1:0:2",
+        "-1:0:5",
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "bag": {
+        "twig": 3,
+        "stone": 8,
+        "seed": 3,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1,
+        "board": 16
+      },
+      "matter": {
+        "version": 2,
+        "recipeKey": "{\"cellSize\":0.75,\"deepMaterial\":2,\"generator\":\"veredas-river-v1\",\"materials\":[\"river-sand\",\"dry-loam\",\"fractured-scree\"],\"n\":8,\"profiles\":{\"dry-loam\":{\"densityKgM3\":1550,\"excavationJPerM3\":4200,\"friction\":0.68,\"placementJPerM3\":1300,\"restitution\":0.05,\"version\":1},\"fractured-scree\":{\"densityKgM3\":2200,\"excavationJPerM3\":36000,\"friction\":0.82,\"placementJPerM3\":4200,\"restitution\":0.28,\"version\":1},\"river-sand\":{\"densityKgM3\":1600,\"excavationJPerM3\":1800,\"friction\":0.48,\"placementJPerM3\":600,\"restitution\":0.1,\"version\":1}},\"seed\":4172}",
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "beds": []
+    },
+    {
+      "name": "interior",
+      "tick": 2412,
+      "position": [
+        3.001965416371822,
+        3.4325087015528695,
+        3.00417796342208
+      ],
+      "home": true,
+      "height": 2.6154656410217285,
+      "parts": 16,
+      "removed": [
+        "-1:0:0",
+        "-1:0:2",
+        "-1:0:5",
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "bag": {
+        "twig": 3,
+        "stone": 8,
+        "seed": 3,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1
+      },
+      "matter": {
+        "version": 2,
+        "recipeKey": "{\"cellSize\":0.75,\"deepMaterial\":2,\"generator\":\"veredas-river-v1\",\"materials\":[\"river-sand\",\"dry-loam\",\"fractured-scree\"],\"n\":8,\"profiles\":{\"dry-loam\":{\"densityKgM3\":1550,\"excavationJPerM3\":4200,\"friction\":0.68,\"placementJPerM3\":1300,\"restitution\":0.05,\"version\":1},\"fractured-scree\":{\"densityKgM3\":2200,\"excavationJPerM3\":36000,\"friction\":0.82,\"placementJPerM3\":4200,\"restitution\":0.28,\"version\":1},\"river-sand\":{\"densityKgM3\":1600,\"excavationJPerM3\":1800,\"friction\":0.48,\"placementJPerM3\":600,\"restitution\":0.1,\"version\":1}},\"seed\":4172}",
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "beds": []
+    },
+    {
+      "name": "casa",
+      "tick": 2538,
+      "position": [
+        3.001965416371822,
+        3.43250847209827,
+        3.00417796342208
+      ],
+      "home": true,
+      "height": 2.6154656410217285,
+      "parts": 16,
+      "removed": [
+        "-1:0:0",
+        "-1:0:2",
+        "-1:0:5",
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "bag": {
+        "twig": 3,
+        "stone": 8,
+        "seed": 3,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1
+      },
+      "matter": {
+        "version": 2,
+        "recipeKey": "{\"cellSize\":0.75,\"deepMaterial\":2,\"generator\":\"veredas-river-v1\",\"materials\":[\"river-sand\",\"dry-loam\",\"fractured-scree\"],\"n\":8,\"profiles\":{\"dry-loam\":{\"densityKgM3\":1550,\"excavationJPerM3\":4200,\"friction\":0.68,\"placementJPerM3\":1300,\"restitution\":0.05,\"version\":1},\"fractured-scree\":{\"densityKgM3\":2200,\"excavationJPerM3\":36000,\"friction\":0.82,\"placementJPerM3\":4200,\"restitution\":0.28,\"version\":1},\"river-sand\":{\"densityKgM3\":1600,\"excavationJPerM3\":1800,\"friction\":0.48,\"placementJPerM3\":600,\"restitution\":0.1,\"version\":1}},\"seed\":4172}",
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "beds": []
+    },
+    {
+      "name": "irrigado",
+      "tick": 2952,
+      "position": [
+        4.977700264900923,
+        3.4963259686516537,
+        3.0069260796726667
+      ],
+      "home": true,
+      "height": 2.6154656410217285,
+      "parts": 16,
+      "removed": [
+        "-1:0:0",
+        "-1:0:2",
+        "-1:0:5",
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "bag": {
+        "twig": 3,
+        "stone": 8,
+        "seed": 2,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1
+      },
+      "matter": {
+        "version": 2,
+        "recipeKey": "{\"cellSize\":0.75,\"deepMaterial\":2,\"generator\":\"veredas-river-v1\",\"materials\":[\"river-sand\",\"dry-loam\",\"fractured-scree\"],\"n\":8,\"profiles\":{\"dry-loam\":{\"densityKgM3\":1550,\"excavationJPerM3\":4200,\"friction\":0.68,\"placementJPerM3\":1300,\"restitution\":0.05,\"version\":1},\"fractured-scree\":{\"densityKgM3\":2200,\"excavationJPerM3\":36000,\"friction\":0.82,\"placementJPerM3\":4200,\"restitution\":0.28,\"version\":1},\"river-sand\":{\"densityKgM3\":1600,\"excavationJPerM3\":1800,\"friction\":0.48,\"placementJPerM3\":600,\"restitution\":0.1,\"version\":1}},\"seed\":4172}",
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "beds": [
+        {
+          "x": 2.9885940074568715,
+          "y": 3.560920238494873,
+          "z": 1.4944566791511313,
+          "material": "dry-loam",
+          "last": 2940,
+          "moisture": 0.8933559373144402,
+          "planted": true,
+          "growth": 0.09968189895527804,
+          "quality": 0.7752294206118084,
+          "age": 3
+        }
+      ]
+    },
+    {
+      "name": "mapa",
+      "tick": 3060,
+      "position": [
+        4.977700264900923,
+        3.4963258384374782,
+        3.0069260796726667
+      ],
+      "home": true,
+      "height": 2.6154656410217285,
+      "parts": 16,
+      "removed": [
+        "-1:0:0",
+        "-1:0:2",
+        "-1:0:5",
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "bag": {
+        "twig": 3,
+        "stone": 8,
+        "seed": 2,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1
+      },
+      "matter": {
+        "version": 2,
+        "recipeKey": "{\"cellSize\":0.75,\"deepMaterial\":2,\"generator\":\"veredas-river-v1\",\"materials\":[\"river-sand\",\"dry-loam\",\"fractured-scree\"],\"n\":8,\"profiles\":{\"dry-loam\":{\"densityKgM3\":1550,\"excavationJPerM3\":4200,\"friction\":0.68,\"placementJPerM3\":1300,\"restitution\":0.05,\"version\":1},\"fractured-scree\":{\"densityKgM3\":2200,\"excavationJPerM3\":36000,\"friction\":0.82,\"placementJPerM3\":4200,\"restitution\":0.28,\"version\":1},\"river-sand\":{\"densityKgM3\":1600,\"excavationJPerM3\":1800,\"friction\":0.48,\"placementJPerM3\":600,\"restitution\":0.1,\"version\":1}},\"seed\":4172}",
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "beds": [
+        {
+          "x": 2.9885940074568715,
+          "y": 3.560920238494873,
+          "z": 1.4944566791511313,
+          "material": "dry-loam",
+          "last": 3000,
+          "moisture": 0.8005188569783755,
+          "planted": true,
+          "growth": 0.17711661610829504,
+          "quality": 1.4721418749889614,
+          "age": 4
+        }
+      ]
+    },
+    {
+      "name": "outro-lado",
+      "tick": 3436,
+      "position": [
+        18.88139984384177,
+        3.7045893187166072,
+        3.0422177653490508
+      ],
+      "home": false,
+      "height": null,
+      "parts": 16,
+      "removed": [
+        "-1:0:0",
+        "-1:0:2",
+        "-1:0:5",
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "bag": {
+        "twig": 3,
+        "stone": 8,
+        "seed": 2,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1
+      },
+      "matter": {
+        "version": 2,
+        "recipeKey": "{\"cellSize\":0.75,\"deepMaterial\":2,\"generator\":\"veredas-river-v1\",\"materials\":[\"river-sand\",\"dry-loam\",\"fractured-scree\"],\"n\":8,\"profiles\":{\"dry-loam\":{\"densityKgM3\":1550,\"excavationJPerM3\":4200,\"friction\":0.68,\"placementJPerM3\":1300,\"restitution\":0.05,\"version\":1},\"fractured-scree\":{\"densityKgM3\":2200,\"excavationJPerM3\":36000,\"friction\":0.82,\"placementJPerM3\":4200,\"restitution\":0.28,\"version\":1},\"river-sand\":{\"densityKgM3\":1600,\"excavationJPerM3\":1800,\"friction\":0.48,\"placementJPerM3\":600,\"restitution\":0.1,\"version\":1}},\"seed\":4172}",
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "beds": [
+        {
+          "x": 2.9885940074568715,
+          "y": 3.560920238494873,
+          "z": 1.4944566791511313,
+          "material": "dry-loam",
+          "last": 3300,
+          "moisture": 0.488353110340621,
+          "planted": true,
+          "growth": 0.5242897789373864,
+          "quality": 4.570262490173419,
+          "age": 9
+        }
+      ]
+    },
+    {
+      "name": "retorno",
+      "tick": 3787,
+      "position": [
+        3.0002185888588526,
+        3.4320418771746333,
+        3.0460092631865194
+      ],
+      "home": true,
+      "height": 2.6154656410217285,
+      "parts": 16,
+      "removed": [
+        "-1:0:0",
+        "-1:0:2",
+        "-1:0:5",
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "bag": {
+        "twig": 3,
+        "stone": 8,
+        "seed": 2,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1
+      },
+      "matter": {
+        "version": 2,
+        "recipeKey": "{\"cellSize\":0.75,\"deepMaterial\":2,\"generator\":\"veredas-river-v1\",\"materials\":[\"river-sand\",\"dry-loam\",\"fractured-scree\"],\"n\":8,\"profiles\":{\"dry-loam\":{\"densityKgM3\":1550,\"excavationJPerM3\":4200,\"friction\":0.68,\"placementJPerM3\":1300,\"restitution\":0.05,\"version\":1},\"fractured-scree\":{\"densityKgM3\":2200,\"excavationJPerM3\":36000,\"friction\":0.82,\"placementJPerM3\":4200,\"restitution\":0.28,\"version\":1},\"river-sand\":{\"densityKgM3\":1600,\"excavationJPerM3\":1800,\"friction\":0.48,\"placementJPerM3\":600,\"restitution\":0.1,\"version\":1}},\"seed\":4172}",
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "beds": [
+        {
+          "x": 2.9885940074568715,
+          "y": 3.560920238494873,
+          "z": 1.4944566791511313,
+          "material": "dry-loam",
+          "last": 3720,
+          "moisture": 0.29408858875838906,
+          "planted": true,
+          "growth": 0.7742670829478646,
+          "quality": 6.596386552224041,
+          "age": 16
+        }
+      ]
+    },
+    {
+      "name": "step-5",
+      "tick": 4939,
+      "position": [
+        3.0002185888588526,
+        3.43204904113707,
+        3.0460092631865194
+      ],
+      "home": true,
+      "height": 2.6154656410217285,
+      "parts": 16,
+      "removed": [
+        "-1:0:0",
+        "-1:0:2",
+        "-1:0:5",
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "bag": {
+        "twig": 3,
+        "stone": 8,
+        "seed": 2,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1
+      },
+      "matter": {
+        "version": 2,
+        "recipeKey": "{\"cellSize\":0.75,\"deepMaterial\":2,\"generator\":\"veredas-river-v1\",\"materials\":[\"river-sand\",\"dry-loam\",\"fractured-scree\"],\"n\":8,\"profiles\":{\"dry-loam\":{\"densityKgM3\":1550,\"excavationJPerM3\":4200,\"friction\":0.68,\"placementJPerM3\":1300,\"restitution\":0.05,\"version\":1},\"fractured-scree\":{\"densityKgM3\":2200,\"excavationJPerM3\":36000,\"friction\":0.82,\"placementJPerM3\":4200,\"restitution\":0.28,\"version\":1},\"river-sand\":{\"densityKgM3\":1600,\"excavationJPerM3\":1800,\"friction\":0.48,\"placementJPerM3\":600,\"restitution\":0.1,\"version\":1}},\"seed\":4172}",
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "beds": [
+        {
+          "x": 2.9885940074568715,
+          "y": 3.560920238494873,
+          "z": 1.4944566791511313,
+          "material": "dry-loam",
+          "last": 4920,
+          "moisture": 0.17050737380704406,
+          "planted": true,
+          "growth": 1,
+          "quality": 7.667696513753745,
+          "age": 36
+        }
+      ]
+    },
+    {
+      "name": "reaberto",
+      "tick": 5074,
+      "position": [
+        3.0002185888588526,
+        3.4320490183414947,
+        3.0460092631865194
+      ],
+      "home": true,
+      "height": 2.6154656410217285,
+      "parts": 16,
+      "removed": [
+        "-1:0:0",
+        "-1:0:2",
+        "-1:0:5",
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "bag": {
+        "twig": 3,
+        "stone": 8,
+        "seed": 2,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1
+      },
+      "matter": {
+        "version": 2,
+        "recipeKey": "{\"cellSize\":0.75,\"deepMaterial\":2,\"generator\":\"veredas-river-v1\",\"materials\":[\"river-sand\",\"dry-loam\",\"fractured-scree\"],\"n\":8,\"profiles\":{\"dry-loam\":{\"densityKgM3\":1550,\"excavationJPerM3\":4200,\"friction\":0.68,\"placementJPerM3\":1300,\"restitution\":0.05,\"version\":1},\"fractured-scree\":{\"densityKgM3\":2200,\"excavationJPerM3\":36000,\"friction\":0.82,\"placementJPerM3\":4200,\"restitution\":0.28,\"version\":1},\"river-sand\":{\"densityKgM3\":1600,\"excavationJPerM3\":1800,\"friction\":0.48,\"placementJPerM3\":600,\"restitution\":0.1,\"version\":1}},\"seed\":4172}",
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "beds": [
+        {
+          "x": 2.9885940074568715,
+          "y": 3.560920238494873,
+          "z": 1.4944566791511313,
+          "material": "dry-loam",
+          "last": 5040,
+          "moisture": 0.16658332233917614,
+          "planted": true,
+          "growth": 1,
+          "quality": 7.667696513753745,
+          "age": 36
+        }
+      ]
+    },
+    {
+      "name": "colheita",
+      "tick": 5182,
+      "position": [
+        3.0002185888588526,
+        3.431924344935105,
+        3.0460092631865194
+      ],
+      "home": true,
+      "height": 2.6154656410217285,
+      "parts": 16,
+      "removed": [
+        "-1:0:0",
+        "-1:0:2",
+        "-1:0:5",
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "bag": {
+        "twig": 3,
+        "stone": 8,
+        "seed": 4,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1,
+        "grain": 1
+      },
+      "matter": {
+        "version": 2,
+        "recipeKey": "{\"cellSize\":0.75,\"deepMaterial\":2,\"generator\":\"veredas-river-v1\",\"materials\":[\"river-sand\",\"dry-loam\",\"fractured-scree\"],\"n\":8,\"profiles\":{\"dry-loam\":{\"densityKgM3\":1550,\"excavationJPerM3\":4200,\"friction\":0.68,\"placementJPerM3\":1300,\"restitution\":0.05,\"version\":1},\"fractured-scree\":{\"densityKgM3\":2200,\"excavationJPerM3\":36000,\"friction\":0.82,\"placementJPerM3\":4200,\"restitution\":0.28,\"version\":1},\"river-sand\":{\"densityKgM3\":1600,\"excavationJPerM3\":1800,\"friction\":0.48,\"placementJPerM3\":600,\"restitution\":0.1,\"version\":1}},\"seed\":4172}",
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "beds": [
+        {
+          "x": 2.9885940074568715,
+          "y": 3.560920238494873,
+          "z": 1.4944566791511313,
+          "material": "dry-loam",
+          "last": 5160,
+          "moisture": 0.16306078060442258,
+          "planted": false,
+          "growth": 0,
+          "quality": 0,
+          "age": 0
+        }
+      ]
+    },
+    {
+      "name": "terceira-pessoa",
+      "tick": 5290,
+      "position": [
+        3.0002185888588526,
+        3.4319849089912893,
+        3.0460092631865194
+      ],
+      "home": true,
+      "height": 2.6154656410217285,
+      "parts": 16,
+      "removed": [
+        "-1:0:0",
+        "-1:0:2",
+        "-1:0:5",
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "bag": {
+        "twig": 3,
+        "stone": 8,
+        "seed": 4,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1,
+        "grain": 1
+      },
+      "matter": {
+        "version": 2,
+        "recipeKey": "{\"cellSize\":0.75,\"deepMaterial\":2,\"generator\":\"veredas-river-v1\",\"materials\":[\"river-sand\",\"dry-loam\",\"fractured-scree\"],\"n\":8,\"profiles\":{\"dry-loam\":{\"densityKgM3\":1550,\"excavationJPerM3\":4200,\"friction\":0.68,\"placementJPerM3\":1300,\"restitution\":0.05,\"version\":1},\"fractured-scree\":{\"densityKgM3\":2200,\"excavationJPerM3\":36000,\"friction\":0.82,\"placementJPerM3\":4200,\"restitution\":0.28,\"version\":1},\"river-sand\":{\"densityKgM3\":1600,\"excavationJPerM3\":1800,\"friction\":0.48,\"placementJPerM3\":600,\"restitution\":0.1,\"version\":1}},\"seed\":4172}",
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "beds": [
+        {
+          "x": 2.9885940074568715,
+          "y": 3.560920238494873,
+          "z": 1.4944566791511313,
+          "material": "dry-loam",
+          "last": 5280,
+          "moisture": 0.15987763943231392,
+          "planted": false,
+          "growth": 0,
+          "quality": 0,
+          "age": 0
+        }
+      ]
+    }
+  ]
+}

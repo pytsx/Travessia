@@ -4,7 +4,7 @@ import { gameSpec } from '../game.js'
 import { edition } from './edition.js'
 import { check,uint } from './world.js'
 import { play } from './play.js'
-import { water,distance,region } from './land.js'
+import { water,riverLevel,distance,region } from './land.js'
 
 export const wheat={name:'Trigo',seconds:edition?.mission.seconds??9,waterMin:.17,waterIdeal:.6,
   temperature:.56,soil:{'dry-loam':1,'river-sand':.38,'fractured-scree':0},
@@ -146,7 +146,7 @@ export async function farm(save,options) {
   }
   function refill(x,z) {
     const p=g.target(x,z)
-    check(p.y<water && Math.abs(x-world.land.river(z))<3.5,'Aproxime-se da água do rio')
+    check(p.y<riverLevel(x,z,weather().state) && Math.abs(x-world.land.river(z))<3.5,'Aproxime-se da água do rio')
     data.flask=3
   }
   function dig(x,z,tool) {

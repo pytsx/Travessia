@@ -49,6 +49,25 @@ test('campaign building transaction, physical door and wall, eviction and reload
   await back.settle()
   verify(back.world)
   assert.deepEqual(back.world.data.plan,w.data.plan)
+  // Walk around the outside, through the open doorway, onto the native
+  // slab, then into the side wall. No test pose override or teleport.
+  const live=back.world
+  function walk(dx,dz,n){for(let i=0;i<n;i++)live.step(dx,dz)}
+  walk(0,.05,21)
+  walk(-.05,0,45)
+  walk(0,-.05,36)
+  walk(0,0,6)
+  const deck=live.data.plan.parts[0].deck
+  assert.ok(live.player.z<2.65&&live.player.grounded&&Math.abs(live.player.y-deck)<.01)
+  walk(.05,0,37)
+  assert.ok(live.player.x>1&&live.player.x+live.player.r<=1.46&&live.player.grounded)
+  const fallback=await farm(w.snapshot(),{mesher:'tetra'})
+  try{
+   await fallback.settle()
+   verify(fallback.world)
+   assert.deepEqual(fallback.world.data.plan,w.data.plan)
+   assert.deepEqual(fallback.world.data.bag,w.data.bag)
+  }finally{fallback.world.dispose()}
   const floating=w.snapshot()
   floating.plan.parts[0].deck++
   floating.plan.parts[0].base++

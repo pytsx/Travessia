@@ -30,7 +30,7 @@ kbd{font:600 10px Inter,sans-serif;border-radius:4px;background:#12392713;paddin
 #pins{pointer-events:none;z-index:1}
 #pins button{position:absolute;transform:translate(-50%,-100%);font-size:11px;padding:5px 8px;color:#fff9e7;background:#17382ed9;box-shadow:0 2px 6px #2a2c192f;white-space:nowrap;pointer-events:auto;border:1px solid #ffffff64}
 #pins button:after{content:"";width:7px;height:7px;position:absolute;bottom:-4px;background:inherit;transform:rotate(45deg)}
-#pins button:hover{color:var(--ink)}
+#pins button:hover{background:var(--gold);color:var(--ink)}
 footer{bottom:15px;left:50%;transform:translateX(-50%);flex-direction:column;white-space:nowrap;pointer-events:none}
 nav{padding:7px;gap:10px;pointer-events:auto}
 #tools{gap:3px}

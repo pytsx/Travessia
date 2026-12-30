@@ -73,7 +73,9 @@ async function boot() {
   }
   loading.hidden=true
   if(!accessible)ui.message('Prévia sem armazenamento local')
+  const bootSnapshot=__TEST__?world.snapshot():null
   if(__TEST__)globalThis.veredas={
+    loaded:()=>structuredClone(bootSnapshot),
     estimate:()=>ui.editor?.shown?.cost,
     selection:()=>ui.aim?.selection,
     state:()=>({...world.snapshot(),active:[...world.active.keys()],pending:world.backlog,
