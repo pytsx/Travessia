@@ -1,4 +1,5 @@
 import { architect } from './construction.js'
+import { mountGameCursor } from '@travessia/engine/game-cursor'
 import { sameVoxelSelection } from '@travessia/engine/voxel-world'
 import { gameSpec } from '../game.js'
 import { isTool,recipes,labels,ingredients } from './recipes.js'
@@ -23,6 +24,8 @@ export function controls(g,view,save,work=null) {
   const {world}=g,{data,player}=world
   const keys=new Set(),pins=new Map()
   const treePins=createTreePinTargets(world),previews=inventoryPreviews()
+  const pointer=mountGameCursor({root:document.body,surface:$('world'),dragButtons:[2],
+    theme:{fill:'#f8ecd4',outline:'#26362d',action:'#e5b86d',build:'#b3d39e',invalid:'#e88f78',drag:'#ccd8c9',size:28,pressScale:.88,pulseMs:190,clickEffect:'ring-burst'}})
   let tool='hand',ticket=null,mouse,aim,timeout,previous='',lastMap=-1
   let brush='cell',turn=0
   const sculpting=()=>['hoe','pick','place'].includes(tool)
@@ -38,6 +41,7 @@ export function controls(g,view,save,work=null) {
     $('message').textContent=text
     timeout=setTimeout(()=>$('message').textContent='',2200)
   }
+  const denied=text=>{pointer.reportResult('denied');return message(text)}
   const close=()=>{
     work?.cancel()
     const restore=!$('pack').hidden&&$('pack').contains(document.activeElement)
@@ -50,15 +54,16 @@ export function controls(g,view,save,work=null) {
     close()
     refresh()
   }
-  function action(fn) {
+  function action(fn,confirm=true) {
     if(!work?.committing)work?.cancel()
     try {
       const note=world.atomic(fn,save)
+      if(confirm)pointer.reportResult('accepted')
       if(note)message(note)
       refresh();return true
-    } catch(e){message(e.message);refresh();return false}
+    } catch(e){denied(e.message);refresh();return false}
   }
-  const builder=architect(g,view,action,close,message)
+  const builder=architect(g,view,action,close,denied)
   function panel(id) {
     const hidden=$(id).hidden
     close()
@@ -143,12 +148,12 @@ export function controls(g,view,save,work=null) {
       (q.kind!=='tree'||tool==='axe')).sort((a,b)=>distance(player,a)-distance(player,b))[0]
   }
   function collect(q) {
-    if(!q)return message('Nenhum recurso ao alcance')
+    if(!q)return denied('Nenhum recurso ao alcance')
     if(q.kind==='tree'&&work){
-      if(tool!=='axe')return message('Equipe o machado')
-      if(work.active)return message('Ação em andamento')
+      if(tool!=='axe')return denied('Equipe o machado')
+      if(work.active)return denied('Ação em andamento')
       try{if(work.startTree(g,q,id=>action(()=>{const [k,n]=g.gather(id,tool);return '+ '+n+' '+labels[k].toLowerCase()})))return}
-      catch(error){return message(error.message)}
+      catch(error){return denied(error.message)}
       return
     }
     view.turn(q)
@@ -172,16 +177,16 @@ export function controls(g,view,save,work=null) {
   function use(p) {
     if(!p)return
     if(sculpting()){
-      if(!p.selection?.allowed)return message(reasons[p.selection?.reason]??p.selection?.reason??'Selecione o terreno')
+      if(!p.selection?.allowed)return denied(reasons[p.selection?.reason]??p.selection?.reason??'Selecione o terreno')
       if(work?.supports(tool,p.selection)){
-        if(work.active)return message('Ação em andamento')
+        if(work.active)return denied('Ação em andamento')
         try{
           const current=plan(p)
           if(work.start(g,p.selection,current,()=>plan(p),(shown,live)=>action(()=>{
             const lots=g.sculpt(shown,live)
             return 'Retirada · '+lots.length+' cél. · '+massLabel(lots.reduce((a,b)=>a+b.massKg,0))
           })))return
-        }catch(error){return message(error.message)}
+        }catch(error){return denied(error.message)}
       }
       view.turn(p)
       return action(()=>{
@@ -203,7 +208,7 @@ export function controls(g,view,save,work=null) {
       if(building(tool)){g.build(tool,x,z);tool='hand';return 'Construção concluída'}
       if(tool==='seed'||tool==='flask')return 'Escolha um canteiro'
       return 'Escolha a ferramenta'
-    })
+    },tool==='till'||building(tool))
   }
   function map() {
     const {land}=world,sky=g.weather(),ctx=$('chart').getContext('2d')
@@ -247,7 +252,12 @@ export function controls(g,view,save,work=null) {
     if($('sky').textContent!==symbol)$('sky').textContent=symbol
     if($('forecast').textContent!==forecast)$('forecast').textContent=forecast
     if(!$('map').hidden && lastMap!==Math.floor(data.tick/30)) {lastMap=Math.floor(data.tick/30);map()}
-    if(builder.current){treePins.clear();aim=null;builder.tick();return}
+    if(builder.current){
+      const shown=builder.current.shown // Already consumed by view.render this frame.
+      treePins.clear();aim=null;builder.tick()
+      pointer.setSurfaceState(shown?(shown.reason?'invalid':'build'):'default')
+      return
+    }
     const seen=new Set()
     function pin(id,p,text,y,fn) {
       seen.add(id)
@@ -281,6 +291,7 @@ export function controls(g,view,save,work=null) {
         .42+b.growth*.65,()=>tend(b))
     treePins.prune(seen)
     for(const [id,b] of pins)if(!seen.has(id)){b.remove();pins.delete(id)}
+    const shownAim=aim // Already consumed by view.render this frame.
     aim=mouse&&inspect(view.pick(mouse.x,mouse.y))
     const item=aim&&tool!=='hand'&&world.editable(aim.x,aim.z)?world.top(aim.x,aim.z):null
     const s=view.presentedSelection
@@ -293,6 +304,11 @@ export function controls(g,view,save,work=null) {
       tool==='hand'?'Mãos livres · E para recolher':tool==='place'?'Clique para depositar a célula':
       (item?names[item.material]+' · ':'')+(recipes[tool]?.label??tools.find(([k])=>k===tool)[1])
     $('context').dataset.state=s?(s.allowed?'valid':'invalid'):''
+    // Presentation only: the same published selection and context used by
+    // the game. No extra raycast or second permission to commit a tool.
+    pointer.setSurfaceState(s?(s.allowed?'action':'invalid'):
+      shownAim&&distance(shownAim,player)>gameSpec.rules.reach?'invalid':
+      shownAim&&bedAt(shownAim)?'action':'default')
     if($('context').textContent!==context)$('context').textContent=context
   }
   for(const [i,[k,name]] of tools.entries()){
@@ -314,7 +330,7 @@ export function controls(g,view,save,work=null) {
   $('location').textContent='Vale '+data.seed
   $('inventory').onclick=()=>panel('pack')
   $('mapBtn').onclick=()=>panel('map')
-  $('save').onclick=()=>action(()=> 'Propriedade salva')
+  $('save').onclick=()=>action(()=> 'Propriedade salva',false)
   $('seed').title='Semear em um canteiro vazio · 7'
   $('inventory').setAttribute('aria-controls','pack')
   $('mapBtn').setAttribute('aria-controls','map')
@@ -340,7 +356,7 @@ export function controls(g,view,save,work=null) {
       if(!sameVoxelSelection(shown,p?.selection)){
         mouse={x:e.clientX,y:e.clientY}
         aim=p
-        return message('A seleção mudou. Confira o cubo e confirme novamente.')
+        return denied('A seleção mudou. Confira o cubo e confirme novamente.')
       }
       p.selection=shown
     }
@@ -385,5 +401,5 @@ export function controls(g,view,save,work=null) {
     if(e.code==='KeyM')panel('map')
   })
   refresh()
-  return {tick,keys,message,get editor(){return builder.current},get tool(){return tool},get aim(){return aim}}
+  return {tick,keys,message,disposeCursor:pointer.dispose,get editor(){return builder.current},get tool(){return tool},get aim(){return aim}}
 }
