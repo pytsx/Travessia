@@ -46,7 +46,7 @@ No jogo normal, escolher **Selva voxel · 24 m (experimental)**, mirar no trecho
 Provas desta etapa na seed 234890
 
 - `node --import ./tools/test-physics.mjs --test tests/voxel*.test.mjs tests/physical-stimuli.test.mjs tests/material-response.test.mjs games/divina-comedia/tests/*voxel*.test.mjs games/divina-comedia/tests/selva-sdf-impact.test.mjs` passou em 82 testes. A prova subcelular retirou 0,111135 m³ em quatro chunks e recuperou o hash dos triângulos e a altura do Rapier. Transporte de 177,815801 kg com depósito de 177,080739 kg e ralo de 0,735062 kg. Na Selva o apoio nativo foi de 3,328125 m a 2,575108 m e persistiu na volta e reabertura.
-- `npm run build:divina` e `CHROME_BIN=/caminho/chrome SELVA_STREAMED_FAR_ORDINARY=1 SELVA_STABLE_VISUAL_PROPS=1 SELVA_STREAMED_FAR_VOXEL_CASES=desktop SELVA_SDF_IMPACT=1 SNAP_DIR=./temp/impact node tools/selva-voxel-streamed-far-preview-browser.mjs`. Chrome 159 com SwiftShader, entrada por teclado, edição, saída, volta e recarga com worker novo. Sem objetos distantes duplicados ou obsoletos e sem escrita no save da campanha.
+- `npm run build:research` e `CHROME_BIN=/caminho/chrome SELVA_STREAMED_FAR_ORDINARY=1 SELVA_STABLE_VISUAL_PROPS=1 SELVA_STREAMED_FAR_VOXEL_CASES=desktop SELVA_SDF_IMPACT=1 SNAP_DIR=./temp/impact node tools/selva-voxel-streamed-far-preview-browser.mjs`. Chrome 159 com SwiftShader, entrada por teclado, edição, saída, volta e recarga com worker novo. Sem objetos distantes duplicados ou obsoletos e sem escrita no save da campanha.
 
 ## 4. Propriedade e restauração exata
 

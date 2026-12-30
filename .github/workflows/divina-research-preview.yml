@@ -1,0 +1,79 @@
+name: Divina · pesquisa isolada
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/divina-research-preview.yml'
+      - 'games/divina-comedia/src/research-*.js'
+      - 'games/divina-comedia/tests/research-*.mjs'
+      - 'games/divina-comedia/tests/dizimo-menu-entry-browser.mjs'
+      - 'games/divina-comedia/tests/dizimo-ordinary-optin-browser.mjs'
+      - 'games/divina-comedia/build.mjs'
+      - 'tools/build.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-research:
+    name: Windows · pesquisa e campanha offline
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Identificar Chrome e compilar os dois HTMLs reais
+        id: build
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $chrome = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          (Get-Item $chrome -ErrorAction Stop).VersionInfo.ProductVersion
+          "CHROME_BIN=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Append
+          npm run build:divina
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build:research
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force dist/research-native | Out-Null
+          Get-FileHash -Algorithm SHA256 dist/index.html, dist/research-preview.html |
+            ConvertTo-Json | Set-Content dist/research-native/build-hashes.json
+      - name: Separação das entradas e diagnósticos de release
+        timeout-minutes: 3
+        shell: pwsh
+        env:
+          DEBUG: 'pw:browser'
+        run: |
+          node games/divina-comedia/tests/research-release-browser.mjs 2>&1 |
+            Tee-Object -FilePath dist/research-native/menu-release.log
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Pesquisa real · Aqueronte, reinício, voxels e retorno ao modo livre
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 14
+        shell: pwsh
+        env:
+          DIZIMO_MENU_MODES: desktop
+          DIZIMO_OUT: dist/research-native/visits
+          DEBUG: 'pw:browser'
+        run: |
+          node games/divina-comedia/tests/dizimo-menu-entry-browser.mjs 2>&1 |
+            Tee-Object -FilePath dist/research-native/visits.log
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Aqueronte real · pesquisa por URL e campanha normal que nega a URL
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 10
+        shell: pwsh
+        env:
+          DIZIMO_OUT: dist/research-native/query
+          DEBUG: 'pw:browser'
+        run: |
+          node games/divina-comedia/tests/dizimo-ordinary-optin-browser.mjs 2>&1 |
+            Tee-Object -FilePath dist/research-native/query.log
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: divina-research-native-evidence
+          path: dist/research-native/
+          if-no-files-found: warn

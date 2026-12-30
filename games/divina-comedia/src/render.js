@@ -10,8 +10,6 @@ import * as T from '@travessia/engine/three'
 import { Art, dispose } from './arte.js'
 import { makeLevel } from './cenarios.js'
 import {resolveCloudDetail,setSceneCloudDetail,DEFAULT_CLOUD_PREFERENCE} from '@travessia/engine/spatial-sky'
-import {makeVoxelPreview} from './voxel-preview.js'
-import {mountSelvaVoxelArt} from './selva-voxel-art.js'
 import { Cast } from './elenco.js'
 import { angle, ground, clamp, turn } from './mundo.js'
 import { magicEffects } from './magia.js'
@@ -123,7 +121,8 @@ export class View {
     this.game = g
     const scene = (this.scene = new T.Scene()),
       art = (this.art = new Art(this.tex))
-    this.animateLevel = g.voxelMode?makeVoxelPreview(scene, art, g, this.settings.quality, {mountSelvaArt:mountSelvaVoxelArt}):makeLevel(scene, art, g, this.settings.quality,this.settings.cloudDetail??DEFAULT_CLOUD_PREFERENCE)
+    if(g.voxelMode&&!g.researchRuntime)throw Error('Visita voxel sem capacidade de pesquisa.')
+    this.animateLevel = g.voxelMode?g.researchRuntime.makeVoxelPreview(scene, art, g, this.settings.quality, {mountSelvaArt:g.researchRuntime.mountSelvaVoxelArt}):makeLevel(scene, art, g, this.settings.quality,this.settings.cloudDetail??DEFAULT_CLOUD_PREFERENCE)
     enableLayeredAtmosphere(scene)
     this.follow.reset()
     this.cast = new Cast(scene, art, g)

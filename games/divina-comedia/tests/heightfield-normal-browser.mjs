@@ -117,7 +117,7 @@ try{
  receipt.control=await c.evaluate(async()=>({start:heightfieldProof.inspect(),walk:heightfieldProof.move('z',-1,-45,1300),end:await heightfieldProof.driveBridge(8)}))
  assert.equal(receipt.control.start.revision,null);assert.equal(receipt.control.start.bridge,null);assert.equal(receipt.control.end.active,true);assert.ok(receipt.control.end.progress>=8&&receipt.control.end.grounded);await c.close()
  // Production smoke of actual saved terrain without test-build lab or query.
- const prod=await pageFor(saved);await open(prod,prodURL,false)
+ const prod=await pageFor(saved);await open(prod,prodURL+'?heightfield-impact=1&brasa-impact=1',false)
  receipt.production=await prod.evaluate(name=>({lab:typeof window.lab,saved:JSON.parse(localStorage.getItem('comedia.1.campanha.'+name.toLowerCase())).levels[0].heightfieldImpact.receiver.revision,loading:document.querySelector('#loading').hidden}),saved.name)
  assert.deepEqual(receipt.production,{lab:'undefined',saved:1,loading:true});await prod.close()
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])

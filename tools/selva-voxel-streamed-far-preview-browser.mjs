@@ -9,7 +9,7 @@ import {launchNativeAudioBrowser,newNativeAudioPage} from './native-browser-audi
 const stableProps=process.env.SELVA_STABLE_VISUAL_PROPS==='1'
 const physical=process.env.SELVA_SDF_IMPACT==='1'
 const ordinary=process.env.SELVA_STREAMED_FAR_ORDINARY==='1'
-const file=resolve(process.env.SELVA_STREAMED_FAR_VOXEL_HTML||(ordinary?'dist/index.html':'dist/voxel-selva-streamed-far-preview.html'))
+const file=resolve(process.env.SELVA_STREAMED_FAR_VOXEL_HTML||(ordinary?'dist/research-preview.html':'dist/voxel-selva-streamed-far-preview.html'))
 const entryName=ordinary?'Selva voxel · 24 m (experimental)':'Prévia · Selva Escura — cobertura distante 24 m'
 const out=resolve(process.env.SNAP_DIR||'/dev/shm/travessia-selva-streamed-far-voxel-proof');mkdirSync(out,{recursive:true})
 const modes=process.env.SELVA_STREAMED_FAR_VOXEL_CASES?.split(',')??['desktop','mobile']

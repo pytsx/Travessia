@@ -6,7 +6,8 @@ import {launchNativeAudioBrowser,newNativeAudioPage} from '../../../tools/native
 import {mkdir,writeFile} from 'node:fs/promises'
 import {resolve,join} from 'node:path'
 import {pathToFileURL} from 'node:url'
-const file=resolve(process.env.DIZIMO_HTML??'dist/index.html')
+const production=resolve(process.env.DIZIMO_PRODUCTION_HTML??'dist/index.html')
+const research=resolve(process.env.DIZIMO_HTML??'dist/research-preview.html')
 const out=resolve(process.env.DIZIMO_OUT??'dist/dizimo-ordinary-optin-proof')
 await mkdir(out,{recursive:true})
 const all=[]
@@ -22,9 +23,9 @@ for(const optIn of [true,false]){
   page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
   await page.addInitScript(()=>{window.ordinaryInputs=[]
    for(const type of ['pointerdown','mousedown','keydown','keyup'])document.addEventListener(type,e=>{if(e.isTrusted&&window.ordinaryInputs.length<128)window.ordinaryInputs.push({type,key:e.code??null,button:e.button??null,target:e.target?.id??null,at:e.timeStamp})},true)})
-  const url=pathToFileURL(file);if(optIn)url.searchParams.set('dizimo-body','1')
+  const url=pathToFileURL(optIn?research:production);url.searchParams.set('dizimo-body','1')
   await page.goto(url.href,{waitUntil:'domcontentloaded'})
-  assert.deepEqual(await page.locator('#menu button').allTextContents(),['Campanha','Modo livre','Opções','Créditos'])
+  assert.deepEqual(await page.locator('#menu button').allTextContents(),optIn?['Campanha','Modo livre','Selva voxel (experimental)','Selva voxel · 24 m (experimental)','Guardas Dízimos (Max · experimental)','Opções','Créditos']:['Campanha','Modo livre','Opções','Créditos'])
   assert.equal(await page.evaluate(()=>typeof window.lab),'undefined')
   stage='ordinary actual Mode Livre and Atlas'
   await page.getByRole('button',{name:'Modo livre',exact:true}).click()

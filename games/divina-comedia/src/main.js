@@ -18,11 +18,9 @@ import { View } from './render.js'
 import { unlockChapters, gifts, starters } from './dons.js'
 import { tactics } from './sombras.js'
 import { Game } from './jogo.js'
-import {voxelPreviewRequested,prepareVoxelGame} from './voxel-preview.js'
-import {createBrowserVoxelFarFactory} from '@travessia/engine/voxel-far-worker'
+import {researchAccess} from './research-access.js'
 import {createBrowserPbrWorkerFactory} from '@travessia/engine/pbr-worker'
 import pbrWorkerSource from 'pbr-worker-local'
-import voxelFarWorkerSource from 'voxel-far-worker-local'
 import {voxelMenuEntries,voxelTouchProfile,ordinaryVoxelEntry,ordinaryFarVoxelEntry,voxelVisitMode} from './voxel-suite.js'
 import {dizimoPreviewCases,dizimoPreviewData,dizimoOrdinaryData,dizimoVisitProfile,ordinaryDizimoEntry,prepareDizimoPreview} from './dizimo-preview.js'
 import { woundOpacity } from './player-impact.js'
@@ -48,7 +46,8 @@ $('crest').innerHTML = crest
 $('expand').innerHTML = icon('expand')
 $('sigil').innerHTML = icon('soul')
 const dedicatedDizimoMode=typeof __DIZIMO_PREVIEW__!=='undefined'&&__DIZIMO_PREVIEW__
-const dizimoBodyQuery=new URLSearchParams(location.search).get('dizimo-body')==='1'
+const research=researchAccess(location.search,{testing:__TEST__,preview:typeof __RESEARCH_PREVIEW__!=='undefined'&&__RESEARCH_PREVIEW__})
+const dizimoBodyQuery=research.requested('dizimo-body')
 let dizimoVisit=dizimoVisitProfile({dedicated:dedicatedDizimoMode,query:dizimoBodyQuery})
 let dizimoPreviewMode=dizimoVisit.curated,dizimoBodyRequested=dizimoVisit.body
 function configureDizimoVisit(entry=null,voxel=false){
@@ -57,15 +56,15 @@ function configureDizimoVisit(entry=null,voxel=false){
   dizimoBodyRequested=dizimoVisit.body
 }
 const voxelSuiteMode=typeof __VOXEL_SUITE__!=='undefined'&&__VOXEL_SUITE__
-const materialPlaygroundMode=(typeof __MATERIAL_PLAYGROUND__!=='undefined'&&__MATERIAL_PLAYGROUND__)||new URLSearchParams(location.search).get('materialPlayground')==='1'
-const streamedVoxelMode=(typeof __VOXEL_STREAMED_PREVIEW__!=='undefined'&&__VOXEL_STREAMED_PREVIEW__)||new URLSearchParams(location.search).get('voxelStreamed')==='1'
-const selvaBlendVoxelMode=(typeof __VOXEL_SELVA_BLEND_PREVIEW__!=='undefined'&&__VOXEL_SELVA_BLEND_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaBlend')==='1'
-const selvaFarVoxelMode=(typeof __VOXEL_SELVA_STREAMED_FAR_PREVIEW__!=='undefined'&&__VOXEL_SELVA_STREAMED_FAR_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaFar')==='1'
-const selvaStreamedNaturalVoxelMode=(typeof __VOXEL_SELVA_STREAMED_NATURAL_PREVIEW__!=='undefined'&&__VOXEL_SELVA_STREAMED_NATURAL_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaStreamedNatural')==='1'
-const selvaNaturalVoxelMode=(typeof __VOXEL_SELVA_NATURAL_PREVIEW__!=='undefined'&&__VOXEL_SELVA_NATURAL_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaNatural')==='1'
-const selvaFineVoxelMode=(typeof __VOXEL_SELVA_FINE_PREVIEW__!=='undefined'&&__VOXEL_SELVA_FINE_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelvaFine')==='1'
-const selvaVoxelMode=(typeof __VOXEL_SELVA_PREVIEW__!=='undefined'&&__VOXEL_SELVA_PREVIEW__)||new URLSearchParams(location.search).get('voxelSelva')==='1'
-const dedicatedVoxelMode=voxelSuiteMode||materialPlaygroundMode||streamedVoxelMode||selvaVoxelMode||selvaFineVoxelMode||selvaNaturalVoxelMode||selvaStreamedNaturalVoxelMode||selvaFarVoxelMode||selvaBlendVoxelMode||(typeof __VOXEL_PREVIEW__!=='undefined'&&__VOXEL_PREVIEW__)||voxelPreviewRequested(location.search)
+const materialPlaygroundMode=(typeof __MATERIAL_PLAYGROUND__!=='undefined'&&__MATERIAL_PLAYGROUND__)||research.requested('materialPlayground')
+const streamedVoxelMode=(typeof __VOXEL_STREAMED_PREVIEW__!=='undefined'&&__VOXEL_STREAMED_PREVIEW__)||research.requested('voxelStreamed')
+const selvaBlendVoxelMode=(typeof __VOXEL_SELVA_BLEND_PREVIEW__!=='undefined'&&__VOXEL_SELVA_BLEND_PREVIEW__)||research.requested('voxelSelvaBlend')
+const selvaFarVoxelMode=(typeof __VOXEL_SELVA_STREAMED_FAR_PREVIEW__!=='undefined'&&__VOXEL_SELVA_STREAMED_FAR_PREVIEW__)||research.requested('voxelSelvaFar')
+const selvaStreamedNaturalVoxelMode=(typeof __VOXEL_SELVA_STREAMED_NATURAL_PREVIEW__!=='undefined'&&__VOXEL_SELVA_STREAMED_NATURAL_PREVIEW__)||research.requested('voxelSelvaStreamedNatural')
+const selvaNaturalVoxelMode=(typeof __VOXEL_SELVA_NATURAL_PREVIEW__!=='undefined'&&__VOXEL_SELVA_NATURAL_PREVIEW__)||research.requested('voxelSelvaNatural')
+const selvaFineVoxelMode=(typeof __VOXEL_SELVA_FINE_PREVIEW__!=='undefined'&&__VOXEL_SELVA_FINE_PREVIEW__)||research.requested('voxelSelvaFine')
+const selvaVoxelMode=(typeof __VOXEL_SELVA_PREVIEW__!=='undefined'&&__VOXEL_SELVA_PREVIEW__)||research.requested('voxelSelva')
+const dedicatedVoxelMode=voxelSuiteMode||materialPlaygroundMode||streamedVoxelMode||selvaVoxelMode||selvaFineVoxelMode||selvaNaturalVoxelMode||selvaStreamedNaturalVoxelMode||selvaFarVoxelMode||selvaBlendVoxelMode||(typeof __VOXEL_PREVIEW__!=='undefined'&&__VOXEL_PREVIEW__)||research.requested('voxelWorld')
 let voxelMode=dedicatedVoxelMode
 const bridgeMode = __TEST__ && new URLSearchParams(location.search).get('bridgePrototype') === '1'
 const testChapter = $('travessia-studio-start')?.textContent
@@ -775,7 +774,7 @@ const items = [
 ]
 if(dedicatedVoxelMode)items.splice(0,2,...voxelMenuEntries({suite:voxelSuiteMode,playground:materialPlaygroundMode,streamed:streamedVoxelMode,selva:selvaVoxelMode,fineSelva:selvaFineVoxelMode,naturalSelva:selvaNaturalVoxelMode,streamedNaturalSelva:selvaStreamedNaturalVoxelMode,farSelva:selvaFarVoxelMode,blendSelva:selvaBlendVoxelMode,voxel:voxelMode}).map(({entry,label})=>[label,'compass',()=>begin(fresh('Dante · '+(entry==='playground'?'materiais':'voxel'),true),entry)]))
 if(dedicatedDizimoMode)items.splice(0,2,...Object.entries(dizimoPreviewCases).reverse().map(([id,recipe])=>[recipe.label,'sword',()=>begin(dizimoPreviewData(id),'surface',id)]))
-if (!dedicatedVoxelMode&&!dedicatedDizimoMode&&!bridgeMode&&!studioTest&&!custom&&!campaign)items.splice(2,0,
+if (research.enabled&&!dedicatedVoxelMode&&!dedicatedDizimoMode&&!bridgeMode&&!studioTest&&!custom&&!campaign)items.splice(2,0,
   [ordinaryVoxelEntry.label,'compass',()=>begin(fresh('Dante · voxel',true),ordinaryVoxelEntry.entry)],
   [ordinaryFarVoxelEntry.label,'compass',()=>begin(fresh('Dante · voxel',true),ordinaryFarVoxelEntry.entry)],
   [ordinaryDizimoEntry,'sword',dizimoMenu])
@@ -1139,10 +1138,16 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null) {
     game?.disposeForestVisit()
     game?.disposeMotion()
     game = null
+    // Browser-only research ownership is acquired on an admitted visit.
+    // The literal build fence eliminates this dependency (including its
+    // top-level recipe construction and worker payload) in the release.
+    const researchRuntime=(__TEST__||(typeof __RESEARCH_PREVIEW__!=='undefined'&&__RESEARCH_PREVIEW__))&&(voxelMode||dizimoBodyRequested)?await import('./research-runtime.js'):null
+    if((voxelMode||dizimoBodyRequested)&&!researchRuntime)throw Error('Visita experimental requer o HTML de pesquisa.')
     monitor.reset('divina-comedia')
-    game = new Game(data, dispatch, { heightfieldImpact:!voxelMode&&!bridgeMode&&!studioTest&&new URLSearchParams(location.search).get('heightfield-impact')==='1', physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1',dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
+    game = new Game(data, dispatch, { heightfieldImpact:!voxelMode&&!bridgeMode&&!studioTest&&research.requested('heightfield-impact'), heightfieldMutationAllowed:research.enabled, physicalBrasa:research.requested('brasa-impact'),dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
+    game.researchRuntime=researchRuntime
     if(dizimoPreviewMode)prepareDizimoPreview(game)
-    if(voxelMode){prepareVoxelGame(game,voxelEntry);if(game.voxelSelvaFar)game.voxelFarWorkerFactory=createBrowserVoxelFarFactory(voxelFarWorkerSource)}
+    if(voxelMode){researchRuntime.prepareVoxelGame(game,voxelEntry);if(game.voxelSelvaFar)game.voxelFarWorkerFactory=researchRuntime.createBrowserVoxelFarFactory(researchRuntime.voxelFarWorkerSource)}
     game.save()
     await buildLevel()
   } catch (e) {

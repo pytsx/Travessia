@@ -8,7 +8,7 @@ import { boundaries } from '../tools/boundaries.mjs'
 import { resolve } from 'node:path'
 import { build } from 'esbuild'
 import { readFileSync } from 'node:fs'
-import { pbrEmbedding, voxelFarEmbedding, embedsVoxelFarWorker } from '../games/divina-comedia/build.mjs'
+import { pbrEmbedding, voxelFarEmbedding, embedsVoxelFarWorker, assertResearchReleaseFence } from '../games/divina-comedia/build.mjs'
 
 test('Contrato de execução recusa versões incompatíveis e pausa sem acumular tempo', () => {
   assert.throws(() => createLoop({ apiVersion: 2 }), /API/)
@@ -124,10 +124,12 @@ for (const id of ['titanic', 'divina-comedia']) {
       bundle: true,
       metafile: true,
       write: false,
+      minify:true,
+      define:{__TEST__:'false',__RESEARCH_PREVIEW__:'false'},
       loader: { '.gz': 'binary', '.mp3': 'dataurl', '.webp': 'dataurl' },
       external: ['voz-local'],
       plugins: [
-        // Actual ordinary inline worker, compiled with the same boundary.
+        // Ordinary PBR inline worker; far terrain worker is excluded from release.
         ...(id === 'divina-comedia' ? [await voxelFarEmbedding(async (entry,options) => {
           const result=await build({entryPoints:[entry],...options,bundle:true,write:false,minify:true,plugins:[boundaries(id)]})
           return result.outputFiles[0].text
@@ -146,8 +148,11 @@ for (const id of ['titanic', 'divina-comedia']) {
     })
     const inputs = Object.keys(metafile.inputs)
     if (id === 'divina-comedia') {
-      assert.ok(inputs.includes('voxel-far-embedded:worker'))
+      const retained=assertResearchReleaseFence(metafile)
+      assert.ok(!retained.has('voxel-far-embedded:worker'))
       assert.ok(!inputs.includes('engine/src/voxel-far.worker.js'))
+      assert.ok(retained.has('games/divina-comedia/src/campaign-heightfield-visit.js'))
+      assert.ok(retained.has('engine/src/heightfield-impact.js'))
       assert.ok(inputs.includes('pbr-embedded:worker'))
       assert.ok(!inputs.includes('engine/src/pbr.worker.js'))
     }
