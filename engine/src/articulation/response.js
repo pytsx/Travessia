@@ -2,7 +2,7 @@ import { Vector3, Quaternion } from 'three'
 import { clamp } from '../physics.js'
 import { shoulderIntent } from './arm-reach.js'
 import { driveAxis } from './motors.js'
-import { loadedSole } from './reaction.js'
+import { loadedSole, soleReaction } from './reaction.js'
 
 const V=()=>new Vector3()
 const Q=()=>new Quaternion()
@@ -150,7 +150,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
     for(const p of parts){p.loaded=false;p.normal=0}
     for(const row of f.reactions){
       const p=byId.get(row.id)
-      if(current==='rising'&&p?.pad&&r.recovery.bilateralReplant&&!loadedSole(row,r.recovery.slope))continue
+      if(current==='rising'&&p?.pad&&r.recovery.bilateralReplant&&!soleReaction(row))continue
       if(p)p.normal+=row.ns/dt
     }
     for(const c of f.contacts){

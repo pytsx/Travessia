@@ -107,11 +107,17 @@ try{
         const move=withdraw==='back'?{z:-1,run:true}:{x:1,z:0,run:true}
         g.tick(1/60,withdraw&&j>=(again?66:30)&&j<240?move:{})
         const r=g.dizimoPilot.receipts.find(r=>r.id===a.id)
-        if(!r)continue
+        if(!r){
+          // Keep the tick after a despawn. Report the absence explicitly,
+          // without repeating the dead actor's last pose or joint count.
+          rows.push({j,hp:a.hp,kcc:steps.get(g.time)??0,position:[null,null],
+            present:g.mobs.includes(a),missingReceipt:true})
+          continue
+        }
         rows.push({j,patrol:lab.readPatrol(a)?.intent?.kind,player:[g.p.x,g.p.z],hp:a.hp,kcc:steps.get(g.time)??0,position:[a.x,a.z],yaw:a.yaw,
           moving:a.moving,depth:g.field.depth(a.x,a.z),relative:Math.acos(Math.cos(a.yaw-g.p.yaw))*180/Math.PI,
           owner:r.owner,phase:r.phase,stage:r.control?.stage,margin:r.margin,plan:r.armPlan,
-          soles:r.soles,braced:r.braced,pen:r.penetration,rise:r.peakRecoveryPenetration,hosts:r.hosts,
+          soles:r.soles,deepest:r.deepest,pressureY:r.pressureY,braced:r.braced,pen:r.penetration,rise:r.peakRecoveryPenetration,hosts:r.hosts,
           active:r.armActive,impacts:r.impacts,returns:r.returns,joints:r.joints})
       }
       if(frames&&t<frames){

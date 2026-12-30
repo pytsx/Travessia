@@ -1,0 +1,702 @@
+{
+  "entry": [
+    {
+      "i": 0,
+      "tick": 3363,
+      "hp": 90,
+      "wind": 0,
+      "swing": -1.2000000000000006,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "kcc",
+      "joints": 0
+    },
+    {
+      "i": 1,
+      "tick": 3364,
+      "hp": 90,
+      "wind": 0,
+      "swing": -1.2166666666666672,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "kcc",
+      "joints": 0
+    },
+    {
+      "i": 2,
+      "tick": 3365,
+      "hp": 90,
+      "wind": 0,
+      "swing": -1.2333333333333338,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "kcc",
+      "joints": 0
+    },
+    {
+      "i": 3,
+      "tick": 3366,
+      "hp": 90,
+      "wind": 0,
+      "swing": -1.2500000000000004,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "kcc",
+      "joints": 0
+    },
+    {
+      "i": 4,
+      "tick": 3367,
+      "hp": 90,
+      "wind": 0,
+      "swing": -1.266666666666667,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "kcc",
+      "joints": 0
+    },
+    {
+      "i": 5,
+      "tick": 3368,
+      "hp": 90,
+      "wind": 0,
+      "swing": -1.2833333333333337,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "kcc",
+      "joints": 0
+    },
+    {
+      "i": 6,
+      "tick": 3369,
+      "hp": 90,
+      "wind": 0,
+      "swing": -1.3000000000000003,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "kcc",
+      "joints": 0
+    },
+    {
+      "i": 7,
+      "tick": 3370,
+      "hp": 90,
+      "wind": 0,
+      "swing": -1.3166666666666669,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "kcc",
+      "joints": 0
+    },
+    {
+      "i": 8,
+      "tick": 3371,
+      "hp": 90,
+      "wind": 0,
+      "swing": -1.3333333333333335,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "kcc",
+      "joints": 0
+    },
+    {
+      "i": 9,
+      "tick": 3372,
+      "hp": 90,
+      "wind": 0.7833333333333333,
+      "swing": -1.35,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 10,
+      "tick": 3373,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.3666666666666667,
+      "grounded": true,
+      "push": true,
+      "impact": true,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 11,
+      "tick": 3374,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.3833333333333333,
+      "grounded": true,
+      "push": true,
+      "impact": true,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 12,
+      "tick": 3375,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.4,
+      "grounded": true,
+      "push": true,
+      "impact": true,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 13,
+      "tick": 3376,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.4166666666666665,
+      "grounded": true,
+      "push": true,
+      "impact": true,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 14,
+      "tick": 3377,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.4333333333333331,
+      "grounded": true,
+      "push": true,
+      "impact": true,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 15,
+      "tick": 3378,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.4499999999999997,
+      "grounded": true,
+      "push": true,
+      "impact": true,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 16,
+      "tick": 3379,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.4666666666666663,
+      "grounded": true,
+      "push": true,
+      "impact": true,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 17,
+      "tick": 3380,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.483333333333333,
+      "grounded": true,
+      "push": true,
+      "impact": true,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 18,
+      "tick": 3381,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.4999999999999996,
+      "grounded": true,
+      "push": true,
+      "impact": true,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 19,
+      "tick": 3382,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.5166666666666662,
+      "grounded": true,
+      "push": true,
+      "impact": true,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 20,
+      "tick": 3383,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.5333333333333328,
+      "grounded": true,
+      "push": true,
+      "impact": true,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 21,
+      "tick": 3384,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.5499999999999994,
+      "grounded": true,
+      "push": true,
+      "impact": true,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 22,
+      "tick": 3385,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.566666666666666,
+      "grounded": true,
+      "push": true,
+      "impact": true,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 23,
+      "tick": 3386,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.5833333333333326,
+      "grounded": true,
+      "push": true,
+      "impact": true,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 24,
+      "tick": 3387,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.5999999999999992,
+      "grounded": true,
+      "push": true,
+      "impact": true,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 25,
+      "tick": 3388,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.6166666666666658,
+      "grounded": true,
+      "push": true,
+      "impact": true,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 26,
+      "tick": 3389,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.6333333333333324,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 27,
+      "tick": 3390,
+      "hp": 40,
+      "wind": 0.7499999999999999,
+      "swing": -1.649999999999999,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 28,
+      "tick": 3391,
+      "hp": 40,
+      "wind": 0.7333333333333332,
+      "swing": -1.6666666666666656,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 29,
+      "tick": 3392,
+      "hp": 40,
+      "wind": 0.7166666666666665,
+      "swing": -1.6833333333333322,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 30,
+      "tick": 3393,
+      "hp": 40,
+      "wind": 0.6999999999999997,
+      "swing": -1.6999999999999988,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 31,
+      "tick": 3394,
+      "hp": 40,
+      "wind": 0.683333333333333,
+      "swing": -1.7166666666666655,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 32,
+      "tick": 3395,
+      "hp": 40,
+      "wind": 0.6666666666666663,
+      "swing": -1.733333333333332,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 33,
+      "tick": 3396,
+      "hp": 40,
+      "wind": 0.6499999999999996,
+      "swing": -1.7499999999999987,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 34,
+      "tick": 3397,
+      "hp": 40,
+      "wind": 0.6333333333333329,
+      "swing": -1.7666666666666653,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "host",
+      "joints": 0
+    },
+    {
+      "i": 35,
+      "tick": 3398,
+      "hp": 40,
+      "wind": 0.6166666666666661,
+      "swing": -1.7833333333333319,
+      "grounded": true,
+      "push": false,
+      "impact": false,
+      "owner": "host",
+      "joints": 0
+    }
+  ],
+  "requests": [
+    {
+      "time": 56.23333333333142,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.3833333333333333,
+      "grounded": true,
+      "impact": true,
+      "depth": 0,
+      "accepted": false,
+      "owner": "host",
+      "planted": [
+        "foot_r"
+      ]
+    },
+    {
+      "time": 56.24999999999809,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.4,
+      "grounded": true,
+      "impact": true,
+      "depth": 0,
+      "accepted": false,
+      "owner": "host",
+      "planted": [
+        "foot_r"
+      ]
+    },
+    {
+      "time": 56.266666666664754,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.4166666666666665,
+      "grounded": true,
+      "impact": true,
+      "depth": 0,
+      "accepted": false,
+      "owner": "host",
+      "planted": [
+        "foot_r"
+      ]
+    },
+    {
+      "time": 56.28333333333142,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.4333333333333331,
+      "grounded": true,
+      "impact": true,
+      "depth": 0,
+      "accepted": false,
+      "owner": "host",
+      "planted": [
+        "foot_r"
+      ]
+    },
+    {
+      "time": 56.299999999998086,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.4499999999999997,
+      "grounded": true,
+      "impact": true,
+      "depth": 0,
+      "accepted": false,
+      "owner": "host",
+      "planted": [
+        "foot_r"
+      ]
+    },
+    {
+      "time": 56.31666666666475,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.4666666666666663,
+      "grounded": true,
+      "impact": true,
+      "depth": 0,
+      "accepted": false,
+      "owner": "host",
+      "planted": [
+        "foot_r"
+      ]
+    },
+    {
+      "time": 56.33333333333142,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.483333333333333,
+      "grounded": true,
+      "impact": true,
+      "depth": 0,
+      "accepted": false,
+      "owner": "host",
+      "planted": [
+        "foot_r"
+      ]
+    },
+    {
+      "time": 56.34999999999808,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.4999999999999996,
+      "grounded": true,
+      "impact": true,
+      "depth": 0,
+      "accepted": false,
+      "owner": "host",
+      "planted": [
+        "foot_r"
+      ]
+    },
+    {
+      "time": 56.36666666666475,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.5166666666666662,
+      "grounded": true,
+      "impact": true,
+      "depth": 0,
+      "accepted": false,
+      "owner": "host",
+      "planted": [
+        "foot_r"
+      ]
+    },
+    {
+      "time": 56.383333333331414,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.5333333333333328,
+      "grounded": true,
+      "impact": true,
+      "depth": 0,
+      "accepted": false,
+      "owner": "host",
+      "planted": [
+        "foot_r"
+      ]
+    },
+    {
+      "time": 56.39999999999808,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.5499999999999994,
+      "grounded": true,
+      "impact": true,
+      "depth": 0,
+      "accepted": false,
+      "owner": "host",
+      "planted": [
+        "foot_r"
+      ]
+    },
+    {
+      "time": 56.416666666664746,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.566666666666666,
+      "grounded": true,
+      "impact": true,
+      "depth": 0,
+      "accepted": false,
+      "owner": "host",
+      "planted": [
+        "foot_r"
+      ]
+    },
+    {
+      "time": 56.43333333333141,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.5833333333333326,
+      "grounded": true,
+      "impact": true,
+      "depth": 0,
+      "accepted": false,
+      "owner": "host",
+      "planted": [
+        "foot_r"
+      ]
+    },
+    {
+      "time": 56.44999999999808,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.5999999999999992,
+      "grounded": true,
+      "impact": true,
+      "depth": 0,
+      "accepted": false,
+      "owner": "host",
+      "planted": [
+        "foot_r"
+      ]
+    },
+    {
+      "time": 56.46666666666474,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.6166666666666658,
+      "grounded": true,
+      "impact": true,
+      "depth": 0,
+      "accepted": false,
+      "owner": "host",
+      "planted": [
+        "foot_r"
+      ]
+    },
+    {
+      "time": 56.48333333333141,
+      "hp": 40,
+      "wind": 0.7666666666666666,
+      "swing": -1.6333333333333324,
+      "grounded": true,
+      "impact": true,
+      "depth": 0,
+      "accepted": false,
+      "owner": "host",
+      "planted": [
+        "foot_r"
+      ]
+    }
+  ],
+  "events": [
+    {
+      "time": 56.21666666666476,
+      "type": "terminated",
+      "reason": "actor",
+      "point": {
+        "x": -7.152042549221939,
+        "y": 2.0046835514605417,
+        "z": 36.46856545403096
+      },
+      "projectileId": 6,
+      "contactId": "6:0",
+      "group": "actor",
+      "targetId": 100,
+      "obstacle": null,
+      "shot": {
+        "x": -7.152042549221939,
+        "y": 2.0046835514605417,
+        "z": 36.46856545403096,
+        "vx": -15.098387107158613,
+        "vy": -4.200827718964249,
+        "vz": -16.834243470912742,
+        "life": 0,
+        "ground": 0.7805457940074964,
+        "target": {
+          "id": 100,
+          "kind": "guarda",
+          "x": -7.678889906823539,
+          "z": 35.87989588475783,
+          "y": 0,
+          "support": 0.0021913621497424707,
+          "eye": 2.116152464670543,
+          "ground": 0.7539611025208003,
+          "radius": 0.43,
+          "hp": 76,
+          "moving": 0
+        }
+      }
+    }
+  ]
+}

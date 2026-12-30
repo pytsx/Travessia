@@ -4,6 +4,7 @@ import R from '@dimforge/rapier3d-compat'
 import {Vector3,Quaternion} from 'three'
 import {actor} from './body-rig.mjs'
 import {bodyPool} from '../engine/src/articulation/dynamics.js'
+import {soleReaction,loadedSole} from '../engine/src/articulation/reaction.js'
 import take from './fixtures/bilateral-stance.json' with {type:'json'}
 
 // Native 15-segment body. Put a face at a measured distance from the
@@ -66,6 +67,8 @@ for(const kind of ['pair','mesh'])test('unloaded flat face cannot borrow a steep
     assert.ok(flat&&loaded,'old join returns a false positive on native contacts')
     assert.equal(loaded.patch.handle,surface.handle)
     assert.ok(loaded.patch.normal.y<slope)
+    assert.equal(soleReaction(loaded),true)
+    assert.equal(loadedSole(loaded,slope),false)
     assert.ok(reactions.every(row=>row.patch.normal.y<slope))
     if(kind==='mesh'){
       assert.equal(flat.handle,surface.handle)

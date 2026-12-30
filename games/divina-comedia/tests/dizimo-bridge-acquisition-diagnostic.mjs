@@ -198,9 +198,13 @@ try{
          signedVolume+=(points[a]*(points[b+1]*points[c+2]-points[b+2]*points[c+1])+points[a+1]*(points[b+2]*points[c]-points[b]*points[c+2])+points[a+2]*(points[b]*points[c+1]-points[b+1]*points[c]))/6}
        return {vertices:points.length/3,triangles:indices.length/3,signedVolume,meshVertices:slot.run.articulated.mesh.geometry.attributes.position.count}
      }
+     witness.requests=[]
      g.dizimoPilot.takePush=(actor)=>{
        const push=actor===a&&actor.push?{...actor.push}:null,before=g.dizimoPilot.receipt
        const result=takePush(actor)
+       if(push)witness.requests.push({time:g.time,hp:a.hp,wind:a.wind,swing:a.swing,pulling:a.pulling,
+         grounded:a.grounded,impact:!!push.impact,depth:g.field.depth(a.x,a.z),accepted:result,
+         owner:before?.owner,planted:before?.contactRows?.filter(c=>c.planted).map(c=>c.id)})
        if(actor===a&&result&&push&&!witness.acquisition){
          const length=Math.hypot(push.x,push.z),ns=Math.min(180,length/(push.duration??.32)*before.mass)
          pending={at:g.time,push,impulse:{x:ns*push.x/length,y:0,z:ns*push.z/length}}
@@ -240,7 +244,16 @@ try{
     const roster=g.mobs.map(m=>[m.id,m.kind]),kcc=new Map(),adoption=new Map()
     const step=g.character.step.bind(g.character),probe=g.character.probeAdoption.bind(g.character)
     g.character.step=(body,dt,input)=>{const selected=body.kind==='guarda'&&body.id===a.id,x=body.x,z=body.z;if(selected){const t=Math.round(g.time*60);kcc.set(t,(kcc.get(t)||0)+1)}const result=step(body,dt,input);if(selected)Object.assign(nativeVelocity,{x:(body.x-x)/dt,y:body.vy??0,z:(body.z-z)/dt});return result}
-    g.character.probeAdoption=(body,dt,input)=>{const selected=body.kind==='guarda'&&body.id===a.id,t=Math.round(g.time*60),before=selected?JSON.stringify(body):null,result=probe(body,dt,input);if(selected){const old=adoption.get(t)??{attempts:0,accepted:0,unchanged:true};adoption.set(t,{attempts:old.attempts+1,accepted:old.accepted+Number(!!result),unchanged:old.unchanged&&before===JSON.stringify(body)})}return result}
+    g.character.probeAdoption=(body,dt,input)=>{
+      const selected=body.kind==='guarda'&&body.id===a.id,t=Math.round(g.time*60)
+      const before=selected?JSON.stringify(body):null,hpAtProbe=a.hp,result=probe(body,dt,input)
+      if(selected){
+        const old=adoption.get(t)??{attempts:0,accepted:0,unchanged:true}
+        adoption.set(t,{attempts:old.attempts+1,accepted:old.accepted+Number(!!result),hpAtProbe,
+          unchanged:old.unchanged&&before===JSON.stringify(body)})
+      }
+      return result
+    }
     // After the real arrival and encounter spawn, isolate the selected guard
     // without repositioning it or changing HP; the paid Brasa is normal gameplay.
     if(!rosterIntact){g.mobs=g.mobs.filter(m=>m===a);g.friends=[];g.shots=[];g.warnings=[]}
@@ -312,6 +325,8 @@ try{
       observeActivation();const r=g.dizimoPilot?.receipt
       if(observedShot&&g.shots.includes(observedShot))flight.push({tick:i,...sampleShot(observedShot)})
       const tick=Math.round(g.time*60)
+      if(i<36)(witness.entry??=[]).push({i,tick,hp:a.hp,wind:a.wind,swing:a.swing,pulling:a.pulling,
+        grounded:a.grounded,push:!!a.push,impact:!!a.push?.impact,owner:r?.owner,joints:r?.joints})
       samples.push({tick:i,time:g.time,patrol:lab.readPatrol(a)?.intent?.kind,player:[p.x,p.z],swell:g.climate.state.swell,hp:a.hp,receipt:r&&{...r},pos:[a.x,a.z],moving:a.moving,depth:g.field.depth(a.x,a.z),kcc:kcc.get(tick)||0,adoption:adoption.get(tick)??{attempts:0,accepted:0,unchanged:true},sameSlot:!slot||slot===v.cast.pool.get(a)})
       if(proof.record)await proof.record('guarda',i)
       else if(i<frames&&i%4===0){
@@ -351,7 +366,9 @@ try{
   console.log('campaign projectile witness',JSON.stringify({launches:after.projectile.launches,terminals:after.projectile.terminals,samples:after.projectile.flight.length}))
   if(after.rosterIntact){
     assert.ok(after.friends>0)
-    assert.equal(after.samples.find(s=>s.receipt?.joints).hp,after.initialHp-after.paid.damage)
+    const acquired=after.samples.find(s=>s.receipt?.joints)
+    assert.ok(acquired,'no physical acquisition after projectile terminal '+JSON.stringify(after.witness.requests.slice(0,2)))
+    assert.equal(acquired.hp,after.initialHp-after.paid.damage)
     console.log('HP changes',after.samples.filter((s,i)=>s.hp!==after.samples[i-1]?.hp).map(s=>[s.tick,s.hp]))
     if(after.withdraw)assert.ok(after.samples.at(-1).hp>0,'survival required to claim recovery')
   }else assert.equal(after.samples.at(-1).hp,after.initialHp-after.paid.damage)

@@ -1,0 +1,98 @@
+{
+  "30": {
+    "draws": 2181,
+    "ticks": 4363,
+    "birth": 3292,
+    "poses": 1072,
+    "acquired": 3361,
+    "shot": 17,
+    "firstClockError": null,
+    "divergence": null,
+    "acquisitionHash": "68211c9d2fd13fa98bf4e82b32ee4bee422910ee620568e48e79b8bd336360a6",
+    "hashes": {
+      "input": "3d436ef8e8eac4703cdb5dba067d4546574faaee85deeb50b4db5d13cee25f0a",
+      "player": "cb29e953b9c19aa057edec600ebea015d5fa1f76670a67896158eb213d3d1c97",
+      "chapter": "2e3d33c142c5bea0facd417fb748a6958f6f209bbeae8586631f6d92fa8240c5",
+      "section": "638c7c60829d23f7d387831b1fc85037976dc42f1d62cb5020f31d13ebd80eff",
+      "shot": "c5cb6db30aeeec59c7123f1afd516813130c4c9fb325b8cdbd1cee2bd46dda96",
+      "actor": "8f511d1fd226302a0defa493970c0e962ab7b6b7e3b6e8f5264cd8b2f81bbe86",
+      "clock": "59353df7b006f2975ecc7f326978a3acc19f1c4c4cc8cf18300f45eb7dcf3c26",
+      "pose": "6f92db621e2f40c21a16a49d95679057e80767373ee438bd37c6e3c270177e2d",
+      "velocity": "0a80a851af79690dd2571ddda839791f362c44445518888c8a413bfdb447d13a",
+      "contacts": "f4f796f90283e186ef581b312ee79d4dc82e73ee0b51d8936a9efe0f16b50fa5",
+      "native": "62c92a653b80b76e2a69dac6a0c11a365fcabb69172092ad0bbec8fc63e25d47"
+    }
+  },
+  "60": {
+    "draws": 4363,
+    "ticks": 4363,
+    "birth": 3292,
+    "poses": 1072,
+    "acquired": 3361,
+    "shot": 17,
+    "firstClockError": null,
+    "divergence": null,
+    "acquisitionHash": "68211c9d2fd13fa98bf4e82b32ee4bee422910ee620568e48e79b8bd336360a6",
+    "hashes": {
+      "input": "3d436ef8e8eac4703cdb5dba067d4546574faaee85deeb50b4db5d13cee25f0a",
+      "player": "cb29e953b9c19aa057edec600ebea015d5fa1f76670a67896158eb213d3d1c97",
+      "chapter": "2e3d33c142c5bea0facd417fb748a6958f6f209bbeae8586631f6d92fa8240c5",
+      "section": "638c7c60829d23f7d387831b1fc85037976dc42f1d62cb5020f31d13ebd80eff",
+      "shot": "c5cb6db30aeeec59c7123f1afd516813130c4c9fb325b8cdbd1cee2bd46dda96",
+      "actor": "8f511d1fd226302a0defa493970c0e962ab7b6b7e3b6e8f5264cd8b2f81bbe86",
+      "clock": "59353df7b006f2975ecc7f326978a3acc19f1c4c4cc8cf18300f45eb7dcf3c26",
+      "pose": "6f92db621e2f40c21a16a49d95679057e80767373ee438bd37c6e3c270177e2d",
+      "velocity": "0a80a851af79690dd2571ddda839791f362c44445518888c8a413bfdb447d13a",
+      "contacts": "f4f796f90283e186ef581b312ee79d4dc82e73ee0b51d8936a9efe0f16b50fa5",
+      "native": "62c92a653b80b76e2a69dac6a0c11a365fcabb69172092ad0bbec8fc63e25d47"
+    }
+  },
+  "120": {
+    "draws": 8727,
+    "ticks": 4363,
+    "birth": 3292,
+    "poses": 1072,
+    "acquired": 3361,
+    "shot": 17,
+    "firstClockError": null,
+    "divergence": null,
+    "acquisitionHash": "68211c9d2fd13fa98bf4e82b32ee4bee422910ee620568e48e79b8bd336360a6",
+    "hashes": {
+      "input": "3d436ef8e8eac4703cdb5dba067d4546574faaee85deeb50b4db5d13cee25f0a",
+      "player": "cb29e953b9c19aa057edec600ebea015d5fa1f76670a67896158eb213d3d1c97",
+      "chapter": "2e3d33c142c5bea0facd417fb748a6958f6f209bbeae8586631f6d92fa8240c5",
+      "section": "638c7c60829d23f7d387831b1fc85037976dc42f1d62cb5020f31d13ebd80eff",
+      "shot": "c5cb6db30aeeec59c7123f1afd516813130c4c9fb325b8cdbd1cee2bd46dda96",
+      "actor": "8f511d1fd226302a0defa493970c0e962ab7b6b7e3b6e8f5264cd8b2f81bbe86",
+      "clock": "59353df7b006f2975ecc7f326978a3acc19f1c4c4cc8cf18300f45eb7dcf3c26",
+      "pose": "6f92db621e2f40c21a16a49d95679057e80767373ee438bd37c6e3c270177e2d",
+      "velocity": "0a80a851af79690dd2571ddda839791f362c44445518888c8a413bfdb447d13a",
+      "contacts": "f4f796f90283e186ef581b312ee79d4dc82e73ee0b51d8936a9efe0f16b50fa5",
+      "native": "62c92a653b80b76e2a69dac6a0c11a365fcabb69172092ad0bbec8fc63e25d47"
+    }
+  },
+  "irregular": {
+    "draws": 3031,
+    "ticks": 4363,
+    "birth": 3292,
+    "poses": 1072,
+    "acquired": 3361,
+    "shot": 17,
+    "firstClockError": null,
+    "divergence": null,
+    "acquisitionHash": "68211c9d2fd13fa98bf4e82b32ee4bee422910ee620568e48e79b8bd336360a6",
+    "hashes": {
+      "input": "3d436ef8e8eac4703cdb5dba067d4546574faaee85deeb50b4db5d13cee25f0a",
+      "player": "cb29e953b9c19aa057edec600ebea015d5fa1f76670a67896158eb213d3d1c97",
+      "chapter": "2e3d33c142c5bea0facd417fb748a6958f6f209bbeae8586631f6d92fa8240c5",
+      "section": "638c7c60829d23f7d387831b1fc85037976dc42f1d62cb5020f31d13ebd80eff",
+      "shot": "c5cb6db30aeeec59c7123f1afd516813130c4c9fb325b8cdbd1cee2bd46dda96",
+      "actor": "8f511d1fd226302a0defa493970c0e962ab7b6b7e3b6e8f5264cd8b2f81bbe86",
+      "clock": "59353df7b006f2975ecc7f326978a3acc19f1c4c4cc8cf18300f45eb7dcf3c26",
+      "pose": "6f92db621e2f40c21a16a49d95679057e80767373ee438bd37c6e3c270177e2d",
+      "velocity": "0a80a851af79690dd2571ddda839791f362c44445518888c8a413bfdb447d13a",
+      "contacts": "f4f796f90283e186ef581b312ee79d4dc82e73ee0b51d8936a9efe0f16b50fa5",
+      "native": "62c92a653b80b76e2a69dac6a0c11a365fcabb69172092ad0bbec8fc63e25d47"
+    }
+  }
+}

@@ -3,7 +3,8 @@
 import {mkdirSync,readFileSync,writeFileSync,copyFileSync,mkdtempSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
-const dir='docs/articulated/apoio'
+const authority=process.argv[2]==='authority'
+const dir=authority?'docs/articulated/autoridade':'docs/articulated/apoio'
 const get=p=>JSON.parse(readFileSync(p))
 const num=i=>String(i).padStart(4,'0')
 const fmt=n=>n.toFixed(1).replace('.',',')
@@ -43,7 +44,8 @@ function state(s,r){
   return phases[key]??key
 }
 function route(){
-  const root='dist/detalhe',data=get(root+'/07-dizimo-body.json')
+  const root=authority?(process.env.VERIFY_ROOT??'dist/authority')+'/P-continuo':'dist/detalhe'
+  const data=get(root+'/07-dizimo-body.json')
   const {film,samples}=data
   const c=captions(960,696),area={selva:'Selva',ponte:'Ponte',aqueronte:'Aqueronte',aproximacao:'Aqueronte',guarda:'Aqueronte'}
   const start=film.findIndex(f=>f.shot!=null)
@@ -52,7 +54,8 @@ function route(){
   for(const [i,f] of film.entries()){
     assert.equal(f.t,i*4)
     c.put(i,20,8,'DIVINA     /     '+area[f.section].toUpperCase(),23,mint)
-    c.put(i,940,10,'Passo '+f.t+'     ·     '+fmt(f.gameTime)+' s',20,undefined,9)
+    const label=authority?(f.shot==null?'':'t '+f.shot+'     /     ')+'Tick '+(f.t+1):'Passo '+f.t
+    c.put(i,940,10,label+'     ·     '+fmt(f.gameTime)+' s',20,undefined,9)
     if(f.shot==null){
       const msg={selva:'Saída da Selva pelo checkpoint da campanha',ponte:'Travessia até Aqueronte',aqueronte:'Entrada em Aqueronte',aproximacao:'Aproximação do guarda'}[f.section]
       c.put(i,20,654,msg,23)
@@ -60,12 +63,13 @@ function route(){
     }else{
       const s=samples[f.shot],r=s.receipt
       c.put(i,20,653,'Dízimo 100     /     '+state(s,r)+'     /     '+s.hp+' PV',23)
-      c.put(i,940,654,r.owner.toUpperCase()+'     ·     '+r.joints+' juntas     ·     Pico na subida '+fmt(1000*r.peakRecoveryPenetration)+' mm',20,r.peakRecoveryPenetration>.004?red:mint,9)
+      const peak=(1000*r.peakRecoveryPenetration).toFixed(authority?3:1).replace('.',',')
+      c.put(i,940,654,r.owner.toUpperCase()+'     ·     '+r.joints+' juntas     ·     Pico na subida '+peak+' mm',20,r.peakRecoveryPenetration>.004?red:mint,9)
     }
   }
   encode('Selva-Aqueronte',input,'[0:v]scale=960:600,pad=960:696:0:42:color=0x0D1722[main];'+
     '[1:v]scale=432:270,eq=gamma=1.32,pad=436:274:2:2:color=0xE8E8DB,setpts=PTS+'+start+'[aux];'+
-    '[main][aux]overlay=508:56:eof_action=pass:enable=gte(n\\,'+start+'),'+c.save('travessia'),film.length,292)
+    '[main][aux]overlay=508:56:eof_action=pass:enable=gte(n\\,'+start+'),'+c.save('travessia'),film.length,authority?430:292)
 }
 const cases=[['frente','Frontal'],['lateral','Lateral'],['degrau','Degrau'],['segundo','Segundo impacto'],['duplo-lateral','Lateral repetido'],['borda','Próximo ao degrau']]
 function encounters(){
@@ -90,4 +94,4 @@ function encounters(){
 }
 mkdirSync(dir,{recursive:true})
 if(process.argv[2]!=='visits')route()
-if(process.argv[2]!=='route')encounters()
+if(!authority&&process.argv[2]!=='route')encounters()

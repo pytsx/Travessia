@@ -45,8 +45,14 @@ export function reactionPatch(part,other,m,flipped,normal){
 
 // One fixed face and one geometric contact carry the load. The solver
 // check is an additional veto on that manifold, never an index join.
-export function loadedSole(row,slope){
+export function soleReaction(row){
   const p=row.patch
-  return !!(p?.pad&&p.fixed&&p.handle!=null&&p.normal.y>=slope&&
+  return !!(p?.pad&&p.fixed&&p.handle!=null&&
     row.ns>0&&p.impulse>0&&p.signed<=.002&&p.solverGap<=.002)
+}
+
+// A shoe can compress a stair edge during the fold. The motors feel
+// that reaction, but only a walkable loaded face can authorize standing.
+export function loadedSole(row,slope){
+  return soleReaction(row)&&row.patch.normal.y>=slope
 }

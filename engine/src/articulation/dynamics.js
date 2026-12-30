@@ -1,4 +1,4 @@
-import { reactionPatch, loadedSole } from './reaction.js'
+import { reactionPatch, loadedSole, soleReaction } from './reaction.js'
 import { armReach } from './arm-reach.js'
 import { supportSensor } from './support-sensor.js'
 import { contactResponse } from './response.js'
@@ -185,7 +185,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       // base as well, without moving any body or skipping obstacles.
       if(standingAt(frame.center))return true
       if(!response)return false
-      const feet=parts.filter(p=>p.pad&&supported(p,frame.contacts,frame.reactions))
+      const feet=parts.filter(p=>p.pad&&supported(p,frame.contacts,frame.reactions,true))
       if(!feet.length)return false
       const mid=V()
       for(const p of feet)mid.addScaledVector(p.body.translation(),1/feet.length)
@@ -514,10 +514,10 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
         return
       }
     }
-    function supported(p,contacts,reactions){
+    function supported(p,contacts,reactions,standing=false){
       const id=p.s.id
       if(r.recovery?.bilateralReplant)
-        return reactions.some(row=>row.id===id&&loadedSole(row,r.recovery.slope))
+        return reactions.some(row=>row.id===id&&(standing?loadedSole(row,r.recovery.slope):soleReaction(row)))
       return reactions.some(row=>row.id===id)&&contacts.some(c=>c.id===id&&c.signed<=.002)
     }
     function finish() {

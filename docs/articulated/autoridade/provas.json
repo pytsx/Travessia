@@ -1,0 +1,2422 @@
+{
+  "hz": 60,
+  "limitMm": 4,
+  "patrolTicks": 120,
+  "cases": {
+    "B-continuo": {
+      "pass": false,
+      "status": 1,
+      "hit": 17,
+      "fall": 22,
+      "rise": 254,
+      "transfer": 326,
+      "release": 442,
+      "extend": 586,
+      "firstOver": 381,
+      "peakMm": 10.351026430726051,
+      "peakAt": 391,
+      "stopped": null,
+      "restAfter": null,
+      "peakAllMm": null,
+      "before": 14,
+      "adopted": 665,
+      "accepted": 1,
+      "jointsAtAdoption": 0,
+      "patrol": 685,
+      "patrolTicks": 335,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 40,
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "delay": 0,
+      "activation": {
+        "time": 54.8833333333315,
+        "ticks": 1,
+        "poseClock": {
+          "before": 0,
+          "after": 0.016666666666666666,
+          "slotLast": -1,
+          "loads": {
+            "foot_l": 0.8923662524446588,
+            "foot_r": 0.8923662524446588
+          }
+        },
+        "owner": "kcc",
+        "x": -9.401349090829395,
+        "z": 34.267368530868666
+      },
+      "acquiredClock": 1.1333333333333342,
+      "terminal": {
+        "time": 55.96666666666477,
+        "type": "terminated",
+        "reason": "actor",
+        "point": {
+          "x": -7.498544942456616,
+          "y": 1.9613158276672953,
+          "z": 36.07698308610541
+        },
+        "projectileId": 5,
+        "contactId": "5:0",
+        "group": "actor",
+        "targetId": 100,
+        "obstacle": null,
+        "shot": {
+          "x": -7.498544942456616,
+          "y": 1.9613158276672953,
+          "z": 36.07698308610541,
+          "vx": -15.137078525747933,
+          "vy": -3.9595296590223903,
+          "vz": -16.857964841126666,
+          "life": 0,
+          "ground": 0.7721947715222358,
+          "target": {
+            "id": 100,
+            "kind": "guarda",
+            "x": -8.02886687856903,
+            "z": 35.491441760426355,
+            "y": 0,
+            "support": 0.0026819215986008116,
+            "eye": 2.064935292499379,
+            "ground": 0.7022533709007781,
+            "radius": 0.43,
+            "hp": 90,
+            "moving": 2.4002120381365364
+          }
+        }
+      },
+      "firstHost": null,
+      "hitTick": 3361,
+      "velocity": {
+        "x": -1.0689737849283887,
+        "y": 0,
+        "z": -1.1905020147551681
+      },
+      "impulse": {
+        "x": -73.86608853855098,
+        "y": 0,
+        "z": -82.26368921957578
+      },
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "worldSteps": 1071,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "frames": 1091,
+      "observedAdoption": true
+    },
+    "P-continuo": {
+      "pass": false,
+      "status": 1,
+      "hit": 17,
+      "fall": 22,
+      "rise": 255,
+      "transfer": 327,
+      "release": 435,
+      "extend": 569,
+      "firstOver": 375,
+      "firstPair": {
+        "a": "calf_l",
+        "b": "calf_r",
+        "own": true,
+        "signed": -0.00410151481628418
+      },
+      "peakMm": 5.283470265567303,
+      "peakAt": 383,
+      "peakPair": {
+        "a": "foot_l",
+        "b": "foot_r",
+        "own": true,
+        "signed": -0.005283470265567303
+      },
+      "stopped": null,
+      "restAfter": null,
+      "peakAllMm": 6.962599232792854,
+      "before": 14,
+      "adopted": 648,
+      "accepted": 1,
+      "jointsAtAdoption": 0,
+      "patrol": 668,
+      "patrolTicks": 352,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 40,
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "support": [
+        {
+          "id": "foot_l",
+          "n": 506.29466581067163,
+          "ny": 0.9875859022140503,
+          "handle": 0,
+          "subshape": 119443,
+          "feature": 3221225472,
+          "index": 2,
+          "impulse": 4.259857177734375,
+          "gap": -0.002668939530849457,
+          "solverGap": -0.002668939530849457,
+          "surfaceY": 0.5598653956197791
+        },
+        {
+          "id": "foot_r",
+          "n": 186.07704622690335,
+          "ny": 0.9950833320617676,
+          "handle": 0,
+          "subshape": 36788,
+          "feature": 3221225472,
+          "index": 2,
+          "impulse": 3.116607427597046,
+          "gap": -0.0016541618388146162,
+          "solverGap": -0.0016541618388146162,
+          "surfaceY": 0.6183357238769531
+        }
+      ],
+      "delay": 0,
+      "activation": {
+        "time": 54.8833333333315,
+        "ticks": 1,
+        "poseClock": {
+          "before": 0.016666666666666666,
+          "after": 0.03333333333333333,
+          "loads": {
+            "foot_l": 0.719029947702685,
+            "foot_r": 0.6696198186370323
+          }
+        },
+        "owner": "kcc",
+        "x": -9.401349090829395,
+        "z": 34.267368530868666
+      },
+      "acquiredClock": 1.1500000000000008,
+      "terminal": {
+        "time": 55.96666666666477,
+        "type": "terminated",
+        "reason": "actor",
+        "point": {
+          "x": -7.498544942456616,
+          "y": 1.9613158276672953,
+          "z": 36.07698308610541
+        },
+        "projectileId": 5,
+        "contactId": "5:0",
+        "group": "actor",
+        "targetId": 100,
+        "obstacle": null,
+        "shot": {
+          "x": -7.498544942456616,
+          "y": 1.9613158276672953,
+          "z": 36.07698308610541,
+          "vx": -15.137078525747933,
+          "vy": -3.9595296590223903,
+          "vz": -16.857964841126666,
+          "life": 0,
+          "ground": 0.7721947715222358,
+          "target": {
+            "id": 100,
+            "kind": "guarda",
+            "x": -8.02886687856903,
+            "z": 35.491441760426355,
+            "y": 0,
+            "support": 0.0026819215986008116,
+            "eye": 2.064935292499379,
+            "ground": 0.7022533709007781,
+            "radius": 0.43,
+            "hp": 90,
+            "moving": 2.4002120381365364
+          }
+        }
+      },
+      "firstHost": null,
+      "hitTick": 3361,
+      "velocity": {
+        "x": -1.0689737849283887,
+        "y": 0,
+        "z": -1.1905020147551681
+      },
+      "impulse": {
+        "x": -73.86608853855098,
+        "y": 0,
+        "z": -82.26368921957578
+      },
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "edits": 2,
+        "paused": false,
+        "worldSteps": 1071,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "frames": 1091,
+      "observedAdoption": true,
+      "retainedTicks": 1020,
+      "firstChange": null
+    },
+    "B-esparso": {
+      "pass": true,
+      "status": 0,
+      "hit": 17,
+      "fall": 22,
+      "rise": 256,
+      "transfer": 328,
+      "release": 412,
+      "extend": 592,
+      "firstOver": null,
+      "peakMm": 3.8203939329832792,
+      "peakAt": 424,
+      "stopped": null,
+      "restAfter": null,
+      "peakAllMm": null,
+      "before": 14,
+      "adopted": 671,
+      "accepted": 1,
+      "jointsAtAdoption": 0,
+      "patrol": 691,
+      "patrolTicks": 329,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 40,
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "delay": 0,
+      "activation": {
+        "time": 54.8833333333315,
+        "ticks": 1,
+        "poseClock": {
+          "before": 3.0998666666666685,
+          "after": 3.116533333333335,
+          "slotLast": 3.0998666666666685,
+          "loads": {
+            "foot_l": 0.15890461028607725,
+            "foot_r": 0.01099335987881278
+          }
+        },
+        "owner": "kcc",
+        "x": -9.401349090829395,
+        "z": 34.267368530868666
+      },
+      "acquiredClock": 4.233199999999998,
+      "terminal": {
+        "time": 55.96666666666477,
+        "type": "terminated",
+        "reason": "actor",
+        "point": {
+          "x": -7.498544942456616,
+          "y": 1.9613158276672953,
+          "z": 36.07698308610541
+        },
+        "projectileId": 5,
+        "contactId": "5:0",
+        "group": "actor",
+        "targetId": 100,
+        "obstacle": null,
+        "shot": {
+          "x": -7.498544942456616,
+          "y": 1.9613158276672953,
+          "z": 36.07698308610541,
+          "vx": -15.137078525747933,
+          "vy": -3.9595296590223903,
+          "vz": -16.857964841126666,
+          "life": 0,
+          "ground": 0.7721947715222358,
+          "target": {
+            "id": 100,
+            "kind": "guarda",
+            "x": -8.02886687856903,
+            "z": 35.491441760426355,
+            "y": 0,
+            "support": 0.0026819215986008116,
+            "eye": 2.064935292499379,
+            "ground": 0.7022533709007781,
+            "radius": 0.43,
+            "hp": 90,
+            "moving": 2.4002120381365364
+          }
+        }
+      },
+      "firstHost": null,
+      "hitTick": 3361,
+      "velocity": {
+        "x": -1.0689737849283887,
+        "y": 0,
+        "z": -1.1905020147551681
+      },
+      "impulse": {
+        "x": -73.86608853855098,
+        "y": 0,
+        "z": -82.26368921957578
+      },
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "worldSteps": 1071,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "observedAdoption": true
+    },
+    "P-esparso": {
+      "pass": false,
+      "status": 1,
+      "hit": 17,
+      "fall": 22,
+      "rise": 255,
+      "transfer": 327,
+      "release": 435,
+      "extend": 569,
+      "firstOver": 375,
+      "firstPair": {
+        "a": "calf_l",
+        "b": "calf_r",
+        "own": true,
+        "signed": -0.00410151481628418
+      },
+      "peakMm": 5.283470265567303,
+      "peakAt": 383,
+      "peakPair": {
+        "a": "foot_l",
+        "b": "foot_r",
+        "own": true,
+        "signed": -0.005283470265567303
+      },
+      "stopped": null,
+      "restAfter": null,
+      "peakAllMm": 6.962599232792854,
+      "before": 14,
+      "adopted": 648,
+      "accepted": 1,
+      "jointsAtAdoption": 0,
+      "patrol": 668,
+      "patrolTicks": 352,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 40,
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "support": [
+        {
+          "id": "foot_l",
+          "n": 506.29466581067163,
+          "ny": 0.9875859022140503,
+          "handle": 0,
+          "subshape": 119443,
+          "feature": 3221225472,
+          "index": 2,
+          "impulse": 4.259857177734375,
+          "gap": -0.002668939530849457,
+          "solverGap": -0.002668939530849457,
+          "surfaceY": 0.5598653956197791
+        },
+        {
+          "id": "foot_r",
+          "n": 186.07704622690335,
+          "ny": 0.9950833320617676,
+          "handle": 0,
+          "subshape": 36788,
+          "feature": 3221225472,
+          "index": 2,
+          "impulse": 3.116607427597046,
+          "gap": -0.0016541618388146162,
+          "solverGap": -0.0016541618388146162,
+          "surfaceY": 0.6183357238769531
+        }
+      ],
+      "hpAtProbe": 40,
+      "delay": 0,
+      "activation": {
+        "time": 54.8833333333315,
+        "ticks": 1,
+        "poseClock": {
+          "before": 0.016666666666666666,
+          "after": 0.03333333333333333,
+          "loads": {
+            "foot_l": 0.719029947702685,
+            "foot_r": 0.6696198186370323
+          }
+        },
+        "owner": "kcc",
+        "x": -9.401349090829395,
+        "z": 34.267368530868666
+      },
+      "acquiredClock": 1.1500000000000008,
+      "terminal": {
+        "time": 55.96666666666477,
+        "type": "terminated",
+        "reason": "actor",
+        "point": {
+          "x": -7.498544942456616,
+          "y": 1.9613158276672953,
+          "z": 36.07698308610541
+        },
+        "projectileId": 5,
+        "contactId": "5:0",
+        "group": "actor",
+        "targetId": 100,
+        "obstacle": null,
+        "shot": {
+          "x": -7.498544942456616,
+          "y": 1.9613158276672953,
+          "z": 36.07698308610541,
+          "vx": -15.137078525747933,
+          "vy": -3.9595296590223903,
+          "vz": -16.857964841126666,
+          "life": 0,
+          "ground": 0.7721947715222358,
+          "target": {
+            "id": 100,
+            "kind": "guarda",
+            "x": -8.02886687856903,
+            "z": 35.491441760426355,
+            "y": 0,
+            "support": 0.0026819215986008116,
+            "eye": 2.064935292499379,
+            "ground": 0.7022533709007781,
+            "radius": 0.43,
+            "hp": 90,
+            "moving": 2.4002120381365364
+          }
+        }
+      },
+      "firstHost": null,
+      "hitTick": 3361,
+      "velocity": {
+        "x": -1.0689737849283887,
+        "y": 0,
+        "z": -1.1905020147551681
+      },
+      "impulse": {
+        "x": -73.86608853855098,
+        "y": 0,
+        "z": -82.26368921957578
+      },
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "edits": 2,
+        "paused": false,
+        "worldSteps": 1071,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "observedAdoption": true,
+      "retainedTicks": 1020,
+      "firstChange": null
+    },
+    "B-onze": {
+      "pass": false,
+      "status": 1,
+      "hit": 13,
+      "fall": 14,
+      "rise": 155,
+      "transfer": 227,
+      "release": null,
+      "extend": null,
+      "firstOver": null,
+      "peakMm": 1.9918149337172508,
+      "peakAt": 222,
+      "stopped": 634,
+      "restAfter": 713,
+      "peakAllMm": null,
+      "adopted": null,
+      "accepted": 0,
+      "patrol": null,
+      "patrolTicks": 0,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 40,
+        "owner": "rapier",
+        "phase": "resting",
+        "joints": 14
+      },
+      "delay": 11,
+      "activation": {
+        "time": 54.8833333333315,
+        "ticks": 1,
+        "poseClock": {
+          "before": 3.0991666666666675,
+          "after": 3.115833333333334,
+          "slotLast": 3.0991666666666675,
+          "loads": {
+            "foot_l": 0.15890461028607725,
+            "foot_r": 0.01099335987881278
+          }
+        },
+        "owner": "kcc",
+        "x": -9.401349090829395,
+        "z": 34.267368530868666
+      },
+      "acquiredClock": 4.3491666666666635,
+      "terminal": {
+        "time": 56.0999999999981,
+        "type": "terminated",
+        "reason": "actor",
+        "point": {
+          "x": -7.28585687986869,
+          "y": 1.9876679562997677,
+          "z": 36.31838224804029
+        },
+        "projectileId": 6,
+        "contactId": "6:0",
+        "group": "actor",
+        "targetId": 100,
+        "obstacle": null,
+        "shot": {
+          "x": -7.28585687986869,
+          "y": 1.9876679562997677,
+          "z": 36.31838224804029,
+          "vx": -15.10910720907326,
+          "vy": -4.115062193143101,
+          "vz": -16.845804892948706,
+          "life": 0,
+          "ground": 0.775423484602944,
+          "target": {
+            "id": 100,
+            "kind": "guarda",
+            "x": -7.8135232728420725,
+            "z": 35.73044672629793,
+            "y": 0,
+            "support": 0.0022697368862537592,
+            "eye": 2.0967108406222024,
+            "ground": 0.7344411037359484,
+            "radius": 0.43,
+            "hp": 90,
+            "moving": 2.413030122906676
+          }
+        }
+      },
+      "firstHost": null,
+      "hitTick": 3368,
+      "velocity": {
+        "x": -1.0683060885594209,
+        "y": 0,
+        "z": -1.1911012136451404
+      },
+      "impulse": {
+        "x": -73.81995071945636,
+        "y": 0,
+        "z": -82.30509386287729
+      },
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 15,
+        "joints": 14,
+        "solids": 15,
+        "worldSteps": 1082,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "observedAdoption": true
+    },
+    "P-onze": {
+      "pass": false,
+      "status": 1,
+      "hit": 13,
+      "fall": 14,
+      "rise": 155,
+      "transfer": 227,
+      "release": null,
+      "extend": null,
+      "firstOver": null,
+      "peakMm": 2.074803924188018,
+      "peakAt": 222,
+      "peakPair": {
+        "a": "foot_r",
+        "b": null,
+        "own": false,
+        "signed": -0.002074803924188018
+      },
+      "stopped": 634,
+      "restAfter": 709,
+      "peakAllMm": 7.674672640860081,
+      "adopted": null,
+      "accepted": 0,
+      "patrol": null,
+      "patrolTicks": 0,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 40,
+        "owner": "rapier",
+        "phase": "resting",
+        "joints": 14
+      },
+      "delay": 11,
+      "activation": {
+        "time": 54.8833333333315,
+        "ticks": 1,
+        "poseClock": {
+          "before": 0.016666666666666666,
+          "after": 0.03333333333333333,
+          "loads": {
+            "foot_l": 0.719029947702685,
+            "foot_r": 0.6696198186370323
+          }
+        },
+        "owner": "kcc",
+        "x": -9.401349090829395,
+        "z": 34.267368530868666
+      },
+      "acquiredClock": 1.266666666666667,
+      "terminal": {
+        "time": 56.0999999999981,
+        "type": "terminated",
+        "reason": "actor",
+        "point": {
+          "x": -7.28585687986869,
+          "y": 1.9876679562997677,
+          "z": 36.31838224804029
+        },
+        "projectileId": 6,
+        "contactId": "6:0",
+        "group": "actor",
+        "targetId": 100,
+        "obstacle": null,
+        "shot": {
+          "x": -7.28585687986869,
+          "y": 1.9876679562997677,
+          "z": 36.31838224804029,
+          "vx": -15.10910720907326,
+          "vy": -4.115062193143101,
+          "vz": -16.845804892948706,
+          "life": 0,
+          "ground": 0.775423484602944,
+          "target": {
+            "id": 100,
+            "kind": "guarda",
+            "x": -7.8135232728420725,
+            "z": 35.73044672629793,
+            "y": 0,
+            "support": 0.0022697368862537592,
+            "eye": 2.0967108406222024,
+            "ground": 0.7344411037359484,
+            "radius": 0.43,
+            "hp": 90,
+            "moving": 2.413030122906676
+          }
+        }
+      },
+      "firstHost": null,
+      "hitTick": 3368,
+      "velocity": {
+        "x": -1.0683060885594209,
+        "y": 0,
+        "z": -1.1911012136451404
+      },
+      "impulse": {
+        "x": -73.81995071945636,
+        "y": 0,
+        "z": -82.30509386287729
+      },
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 15,
+        "joints": 14,
+        "solids": 15,
+        "edits": 0,
+        "paused": false,
+        "worldSteps": 1082,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "observedAdoption": true,
+      "retainedTicks": 1020,
+      "firstChange": null
+    },
+    "B-reserva": {
+      "pass": false,
+      "status": 1,
+      "hit": null,
+      "fall": null,
+      "rise": null,
+      "transfer": null,
+      "release": null,
+      "extend": null,
+      "firstOver": null,
+      "peakMm": null,
+      "peakAt": null,
+      "stopped": null,
+      "restAfter": null,
+      "peakAllMm": null,
+      "adopted": null,
+      "accepted": 0,
+      "patrol": null,
+      "patrolTicks": 0,
+      "violations": [],
+      "death": 702,
+      "lostReceipt": null,
+      "last": {
+        "hp": 0,
+        "joints": null
+      },
+      "delay": 19,
+      "activation": {
+        "time": 54.8833333333315,
+        "ticks": 1,
+        "poseClock": {
+          "before": 3.0993666666666684,
+          "after": 3.116033333333335,
+          "slotLast": 3.0993666666666684,
+          "loads": {
+            "foot_l": 0.15890461028607725,
+            "foot_r": 0.01099335987881278
+          }
+        },
+        "owner": "kcc",
+        "x": -9.401349090829395,
+        "z": 34.267368530868666
+      },
+      "terminal": {
+        "time": 56.21666666666476,
+        "type": "terminated",
+        "reason": "actor",
+        "point": {
+          "x": -7.152042549221939,
+          "y": 2.0046835514605417,
+          "z": 36.46856545403096
+        },
+        "projectileId": 6,
+        "contactId": "6:0",
+        "group": "actor",
+        "targetId": 100,
+        "obstacle": null,
+        "shot": {
+          "x": -7.152042549221939,
+          "y": 2.0046835514605417,
+          "z": 36.46856545403096,
+          "vx": -15.098387107158613,
+          "vy": -4.200827718964249,
+          "vz": -16.834243470912742,
+          "life": 0,
+          "ground": 0.7805457940074964,
+          "target": {
+            "id": 100,
+            "kind": "guarda",
+            "x": -7.678889906823539,
+            "z": 35.87989588475783,
+            "y": 0,
+            "support": 0.0021913621497424707,
+            "eye": 2.116152464670543,
+            "ground": 0.7539611025208003,
+            "radius": 0.43,
+            "hp": 76,
+            "moving": 0
+          }
+        }
+      },
+      "firstHost": 9,
+      "hitTick": null,
+      "resources": {
+        "eligible": 0,
+        "resident": 0,
+        "worlds": 0,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 0,
+        "worldSteps": 579,
+        "worldBuilds": 5,
+        "blocked": []
+      },
+      "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "observedAdoption": true
+    },
+    "P-reserva": {
+      "pass": false,
+      "status": 1,
+      "hit": null,
+      "fall": null,
+      "rise": null,
+      "transfer": null,
+      "release": null,
+      "extend": null,
+      "firstOver": null,
+      "peakMm": null,
+      "peakAt": null,
+      "stopped": null,
+      "restAfter": null,
+      "peakAllMm": 0,
+      "adopted": null,
+      "accepted": 0,
+      "patrol": null,
+      "patrolTicks": 0,
+      "violations": [],
+      "death": 702,
+      "lostReceipt": null,
+      "last": {
+        "hp": 0,
+        "joints": null
+      },
+      "delay": 19,
+      "activation": {
+        "time": 54.8833333333315,
+        "ticks": 1,
+        "poseClock": {
+          "before": 0.016666666666666666,
+          "after": 0.03333333333333333,
+          "loads": {
+            "foot_l": 0.719029947702685,
+            "foot_r": 0.6696198186370323
+          }
+        },
+        "owner": "kcc",
+        "x": -9.401349090829395,
+        "z": 34.267368530868666
+      },
+      "terminal": {
+        "time": 56.21666666666476,
+        "type": "terminated",
+        "reason": "actor",
+        "point": {
+          "x": -7.152042549221939,
+          "y": 2.0046835514605417,
+          "z": 36.46856545403096
+        },
+        "projectileId": 6,
+        "contactId": "6:0",
+        "group": "actor",
+        "targetId": 100,
+        "obstacle": null,
+        "shot": {
+          "x": -7.152042549221939,
+          "y": 2.0046835514605417,
+          "z": 36.46856545403096,
+          "vx": -15.098387107158613,
+          "vy": -4.200827718964249,
+          "vz": -16.834243470912742,
+          "life": 0,
+          "ground": 0.7805457940074964,
+          "target": {
+            "id": 100,
+            "kind": "guarda",
+            "x": -7.678889906823539,
+            "z": 35.87989588475783,
+            "y": 0,
+            "support": 0.0021913621497424707,
+            "eye": 2.116152464670543,
+            "ground": 0.7539611025208003,
+            "radius": 0.43,
+            "hp": 76,
+            "moving": 0
+          }
+        }
+      },
+      "firstHost": 9,
+      "hitTick": null,
+      "resources": {
+        "eligible": 0,
+        "resident": 0,
+        "worlds": 0,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 0,
+        "edits": 11,
+        "paused": false,
+        "worldSteps": 579,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "observedAdoption": true,
+      "retainedTicks": 1020,
+      "firstChange": null
+    },
+    "B-morte": {
+      "pass": true,
+      "status": 0,
+      "hit": 17,
+      "fall": 22,
+      "rise": 256,
+      "transfer": 328,
+      "release": 412,
+      "extend": 592,
+      "firstOver": null,
+      "peakMm": 3.8203939329832792,
+      "peakAt": 424,
+      "stopped": 649,
+      "restAfter": null,
+      "peakAllMm": null,
+      "adopted": null,
+      "accepted": 0,
+      "patrol": null,
+      "patrolTicks": 0,
+      "violations": [],
+      "death": 648,
+      "lostReceipt": null,
+      "last": {
+        "hp": 0,
+        "joints": null
+      },
+      "delay": 0,
+      "activation": {
+        "time": 54.8833333333315,
+        "ticks": 1,
+        "poseClock": {
+          "before": 3.0991666666666675,
+          "after": 3.115833333333334,
+          "slotLast": 3.0991666666666675,
+          "loads": {
+            "foot_l": 0.15890461028607725,
+            "foot_r": 0.01099335987881278
+          }
+        },
+        "owner": "kcc",
+        "x": -9.401349090829395,
+        "z": 34.267368530868666
+      },
+      "acquiredClock": 4.232499999999997,
+      "terminal": {
+        "time": 55.96666666666477,
+        "type": "terminated",
+        "reason": "actor",
+        "point": {
+          "x": -7.498544942456616,
+          "y": 1.9613158276672953,
+          "z": 36.07698308610541
+        },
+        "projectileId": 5,
+        "contactId": "5:0",
+        "group": "actor",
+        "targetId": 100,
+        "obstacle": null,
+        "shot": {
+          "x": -7.498544942456616,
+          "y": 1.9613158276672953,
+          "z": 36.07698308610541,
+          "vx": -15.137078525747933,
+          "vy": -3.9595296590223903,
+          "vz": -16.857964841126666,
+          "life": 0,
+          "ground": 0.7721947715222358,
+          "target": {
+            "id": 100,
+            "kind": "guarda",
+            "x": -8.02886687856903,
+            "z": 35.491441760426355,
+            "y": 0,
+            "support": 0.0026819215986008116,
+            "eye": 2.064935292499379,
+            "ground": 0.7022533709007781,
+            "radius": 0.43,
+            "hp": 90,
+            "moving": 2.4002120381365364
+          }
+        }
+      },
+      "firstHost": null,
+      "hitTick": 3361,
+      "velocity": {
+        "x": -1.0689737849283887,
+        "y": 0,
+        "z": -1.1905020147551681
+      },
+      "impulse": {
+        "x": -73.86608853855098,
+        "y": 0,
+        "z": -82.26368921957578
+      },
+      "resources": {
+        "eligible": 0,
+        "resident": 0,
+        "worlds": 0,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 0,
+        "worldSteps": 767,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "observedAdoption": true
+    },
+    "P-morte": {
+      "pass": false,
+      "status": 1,
+      "hit": 17,
+      "fall": 22,
+      "rise": 255,
+      "transfer": 327,
+      "release": 435,
+      "extend": 569,
+      "firstOver": 375,
+      "firstPair": {
+        "a": "calf_l",
+        "b": "calf_r",
+        "own": true,
+        "signed": -0.00410151481628418
+      },
+      "peakMm": 5.283470265567303,
+      "peakAt": 383,
+      "peakPair": {
+        "a": "foot_l",
+        "b": "foot_r",
+        "own": true,
+        "signed": -0.005283470265567303
+      },
+      "stopped": null,
+      "restAfter": null,
+      "peakAllMm": 6.962599232792854,
+      "before": 14,
+      "adopted": 648,
+      "accepted": 1,
+      "jointsAtAdoption": 0,
+      "patrol": null,
+      "patrolTicks": 0,
+      "violations": [],
+      "death": 648,
+      "lostReceipt": null,
+      "last": {
+        "hp": 0,
+        "joints": null
+      },
+      "support": [
+        {
+          "id": "foot_l",
+          "n": 506.29466581067163,
+          "ny": 0.9875859022140503,
+          "handle": 0,
+          "subshape": 119443,
+          "feature": 3221225472,
+          "index": 2,
+          "impulse": 4.259857177734375,
+          "gap": -0.002668939530849457,
+          "solverGap": -0.002668939530849457,
+          "surfaceY": 0.5598653956197791
+        },
+        {
+          "id": "foot_r",
+          "n": 186.07704622690335,
+          "ny": 0.9950833320617676,
+          "handle": 0,
+          "subshape": 36788,
+          "feature": 3221225472,
+          "index": 2,
+          "impulse": 3.116607427597046,
+          "gap": -0.0016541618388146162,
+          "solverGap": -0.0016541618388146162,
+          "surfaceY": 0.6183357238769531
+        }
+      ],
+      "hpAtProbe": 12,
+      "delay": 0,
+      "activation": {
+        "time": 54.8833333333315,
+        "ticks": 1,
+        "poseClock": {
+          "before": 0.016666666666666666,
+          "after": 0.03333333333333333,
+          "loads": {
+            "foot_l": 0.719029947702685,
+            "foot_r": 0.6696198186370323
+          }
+        },
+        "owner": "kcc",
+        "x": -9.401349090829395,
+        "z": 34.267368530868666
+      },
+      "acquiredClock": 1.1500000000000008,
+      "terminal": {
+        "time": 55.96666666666477,
+        "type": "terminated",
+        "reason": "actor",
+        "point": {
+          "x": -7.498544942456616,
+          "y": 1.9613158276672953,
+          "z": 36.07698308610541
+        },
+        "projectileId": 5,
+        "contactId": "5:0",
+        "group": "actor",
+        "targetId": 100,
+        "obstacle": null,
+        "shot": {
+          "x": -7.498544942456616,
+          "y": 1.9613158276672953,
+          "z": 36.07698308610541,
+          "vx": -15.137078525747933,
+          "vy": -3.9595296590223903,
+          "vz": -16.857964841126666,
+          "life": 0,
+          "ground": 0.7721947715222358,
+          "target": {
+            "id": 100,
+            "kind": "guarda",
+            "x": -8.02886687856903,
+            "z": 35.491441760426355,
+            "y": 0,
+            "support": 0.0026819215986008116,
+            "eye": 2.064935292499379,
+            "ground": 0.7022533709007781,
+            "radius": 0.43,
+            "hp": 90,
+            "moving": 2.4002120381365364
+          }
+        }
+      },
+      "firstHost": null,
+      "hitTick": 3361,
+      "velocity": {
+        "x": -1.0689737849283887,
+        "y": 0,
+        "z": -1.1905020147551681
+      },
+      "impulse": {
+        "x": -73.86608853855098,
+        "y": 0,
+        "z": -82.26368921957578
+      },
+      "resources": {
+        "eligible": 0,
+        "resident": 0,
+        "worlds": 0,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 0,
+        "edits": 0,
+        "paused": false,
+        "worldSteps": 700,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "observedAdoption": true,
+      "retainedTicks": 1020,
+      "firstChange": null
+    },
+    "B-frente": {
+      "pass": false,
+      "status": 0,
+      "hit": 17,
+      "fall": 18,
+      "rise": 148,
+      "transfer": 217,
+      "release": null,
+      "extend": 259,
+      "firstOver": 238,
+      "peakMm": 4.4850315898656845,
+      "peakAt": 255,
+      "stopped": null,
+      "restAfter": null,
+      "peakAllMm": null,
+      "before": 14,
+      "adopted": 356,
+      "accepted": 1,
+      "jointsAtAdoption": 0,
+      "patrol": 376,
+      "patrolTicks": 644,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 40,
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "worldSteps": 1040,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "slope": 10.730001411010532,
+      "extra": [],
+      "observedAdoption": false
+    },
+    "P-frente": {
+      "pass": false,
+      "status": 1,
+      "hit": 18,
+      "fall": 19,
+      "rise": 153,
+      "transfer": 225,
+      "release": null,
+      "extend": null,
+      "firstOver": null,
+      "peakMm": 2.872024429962039,
+      "peakAt": 332,
+      "peakPair": {
+        "a": "foot_l",
+        "b": null,
+        "own": false,
+        "signed": -0.002872024429962039
+      },
+      "stopped": 632,
+      "restAfter": 753,
+      "peakAllMm": 7.925978861749172,
+      "adopted": null,
+      "accepted": 0,
+      "patrol": null,
+      "patrolTicks": 0,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 40,
+        "owner": "rapier",
+        "phase": "resting",
+        "joints": 14
+      },
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 15,
+        "joints": 14,
+        "solids": 15,
+        "edits": 0,
+        "paused": false,
+        "worldSteps": 1040,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "slope": 10.730001411010532,
+      "extra": [],
+      "observedAdoption": false,
+      "retainedTicks": 1020,
+      "firstChange": null
+    },
+    "B-lateral": {
+      "pass": false,
+      "status": 0,
+      "hit": 7,
+      "fall": 25,
+      "rise": 202,
+      "transfer": 279,
+      "release": null,
+      "extend": 321,
+      "firstOver": 369,
+      "peakMm": 5.101089831441641,
+      "peakAt": 378,
+      "stopped": null,
+      "restAfter": null,
+      "peakAllMm": null,
+      "before": 14,
+      "adopted": 460,
+      "accepted": 1,
+      "jointsAtAdoption": 0,
+      "patrol": 701,
+      "patrolTicks": 319,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 40,
+        "owner": "kcc",
+        "phase": "supported",
+        "joints": 0
+      },
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "worldSteps": 1021,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "slope": 10.730001411010532,
+      "extra": [],
+      "observedAdoption": false
+    },
+    "P-lateral": {
+      "pass": false,
+      "status": 0,
+      "hit": 7,
+      "fall": 24,
+      "rise": 210,
+      "transfer": 287,
+      "release": null,
+      "extend": 338,
+      "firstOver": 389,
+      "firstPair": {
+        "a": "foot_l",
+        "b": null,
+        "own": false,
+        "signed": -0.0040405625477433205
+      },
+      "peakMm": 5.046364851295948,
+      "peakAt": 397,
+      "peakPair": {
+        "a": "foot_l",
+        "b": null,
+        "own": false,
+        "signed": -0.005046364851295948
+      },
+      "stopped": null,
+      "restAfter": null,
+      "peakAllMm": 5.046364851295948,
+      "before": 14,
+      "adopted": 494,
+      "accepted": 1,
+      "jointsAtAdoption": 0,
+      "patrol": 735,
+      "patrolTicks": 285,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 40,
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "support": [
+        {
+          "id": "foot_l",
+          "n": 353.45008194333445,
+          "ny": 0.9831317663192749,
+          "handle": 0,
+          "subshape": 119155,
+          "feature": 3221225472,
+          "index": 0,
+          "impulse": 2.0709950923919678,
+          "gap": -0.0018370546167716384,
+          "solverGap": -0.0018370546167716384,
+          "surfaceY": 0.4645537609493648
+        },
+        {
+          "id": "foot_l",
+          "n": 139.65372797825722,
+          "ny": 0.9831319451332092,
+          "handle": 0,
+          "subshape": 36212,
+          "feature": 2147483650,
+          "index": 3,
+          "impulse": 2.367497205734253,
+          "gap": -0.0015348999295383692,
+          "solverGap": -0.0015348999295383692,
+          "surfaceY": 0.46282440423965454
+        },
+        {
+          "id": "foot_r",
+          "n": 75.3897979392363,
+          "ny": 0.9899887442588806,
+          "handle": 0,
+          "subshape": 35923,
+          "feature": 2147483649,
+          "index": 2,
+          "impulse": 1.2692029476165771,
+          "gap": -0.0012534118723124266,
+          "solverGap": -0.0012534118723124266,
+          "surfaceY": 0.39131128787994385
+        },
+        {
+          "id": "foot_r",
+          "n": 104.840076318273,
+          "ny": 0.9822433590888977,
+          "handle": 0,
+          "subshape": 118867,
+          "feature": 3221225472,
+          "index": 1,
+          "impulse": 1.579037070274353,
+          "gap": -0.0020780519116669893,
+          "solverGap": -0.0020780519116669893,
+          "surfaceY": 0.3967125665107475
+        }
+      ],
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "edits": 4,
+        "paused": false,
+        "worldSteps": 1021,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "slope": 10.730001411010532,
+      "extra": [],
+      "observedAdoption": false,
+      "retainedTicks": 1020,
+      "firstChange": null
+    },
+    "B-degrau": {
+      "pass": false,
+      "status": 0,
+      "hit": 10,
+      "fall": 11,
+      "rise": 149,
+      "transfer": 221,
+      "release": null,
+      "extend": 308,
+      "firstOver": 400,
+      "peakMm": 4.8775565810501575,
+      "peakAt": 406,
+      "stopped": null,
+      "restAfter": null,
+      "peakAllMm": null,
+      "before": 14,
+      "adopted": 456,
+      "accepted": 1,
+      "jointsAtAdoption": 0,
+      "patrol": 476,
+      "patrolTicks": 544,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 40,
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 10,
+        "worldSteps": 1027,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "slope": 11.516866773075279,
+      "extra": [],
+      "observedAdoption": false
+    },
+    "P-degrau": {
+      "pass": false,
+      "status": 1,
+      "hit": 9,
+      "fall": 31,
+      "rise": 154,
+      "transfer": 241,
+      "release": null,
+      "extend": 356,
+      "firstOver": 246,
+      "firstPair": {
+        "a": "foot_r",
+        "b": null,
+        "own": false,
+        "signed": -0.004009873606264591
+      },
+      "peakMm": 6.481179501861334,
+      "peakAt": 253,
+      "peakPair": {
+        "a": "foot_r",
+        "b": null,
+        "own": false,
+        "signed": -0.006481179501861334
+      },
+      "stopped": 525,
+      "restAfter": 638,
+      "peakAllMm": 12.13875226676464,
+      "adopted": null,
+      "accepted": 0,
+      "patrol": null,
+      "patrolTicks": 0,
+      "violations": [],
+      "death": 694,
+      "lostReceipt": 763,
+      "last": {
+        "hp": 0,
+        "joints": null
+      },
+      "resources": {
+        "eligible": 0,
+        "resident": 0,
+        "worlds": 0,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 0,
+        "edits": 0,
+        "paused": false,
+        "worldSteps": 769,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "slope": 11.516866773075279,
+      "extra": [],
+      "observedAdoption": false,
+      "retainedTicks": 763,
+      "firstChange": null
+    },
+    "B-segundo": {
+      "pass": false,
+      "status": 1,
+      "hit": 17,
+      "fall": 18,
+      "rise": 155,
+      "transfer": 238,
+      "release": null,
+      "extend": 473,
+      "firstOver": null,
+      "peakMm": 3.86904482729733,
+      "peakAt": 495,
+      "stopped": 564,
+      "restAfter": 694,
+      "peakAllMm": null,
+      "adopted": null,
+      "accepted": 0,
+      "patrol": null,
+      "patrolTicks": 0,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 4,
+        "owner": "rapier",
+        "phase": "resting",
+        "joints": 14
+      },
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 15,
+        "joints": 14,
+        "solids": 15,
+        "worldSteps": 1040,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "slope": 10.730001411010532,
+      "extra": [
+        {
+          "j": 36,
+          "cost": 12,
+          "created": 1
+        }
+      ],
+      "observedAdoption": false
+    },
+    "P-segundo": {
+      "pass": false,
+      "status": 0,
+      "hit": 18,
+      "fall": 19,
+      "rise": 154,
+      "transfer": 224,
+      "release": null,
+      "extend": 266,
+      "firstOver": 261,
+      "firstPair": {
+        "a": "foot_r",
+        "b": null,
+        "own": false,
+        "signed": -0.004210140090435743
+      },
+      "peakMm": 4.690611734986305,
+      "peakAt": 263,
+      "peakPair": {
+        "a": "foot_r",
+        "b": null,
+        "own": false,
+        "signed": -0.004690611734986305
+      },
+      "stopped": null,
+      "restAfter": null,
+      "peakAllMm": 7.925978861749172,
+      "before": 14,
+      "adopted": 340,
+      "accepted": 1,
+      "jointsAtAdoption": 0,
+      "patrol": 360,
+      "patrolTicks": 660,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 4,
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "support": [
+        {
+          "id": "foot_l",
+          "n": 357.16822819139793,
+          "ny": 0.9798482060432434,
+          "handle": 0,
+          "subshape": 118580,
+          "feature": 3221225472,
+          "index": 1,
+          "impulse": 6.075230598449707,
+          "gap": -0.0026998240500688553,
+          "solverGap": -0.0026998240500688553,
+          "surfaceY": 0.3097160756587982
+        },
+        {
+          "id": "foot_r",
+          "n": 319.9534647130474,
+          "ny": 0.9834426045417786,
+          "handle": 0,
+          "subshape": 35636,
+          "feature": 3221225472,
+          "index": 0,
+          "impulse": 5.422337532043457,
+          "gap": -0.003274031449109316,
+          "solverGap": -0.003274031449109316,
+          "surfaceY": 0.30544281005859375
+        }
+      ],
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "edits": 2,
+        "paused": false,
+        "worldSteps": 1040,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "slope": 10.730001411010532,
+      "extra": [
+        {
+          "j": 36,
+          "cost": 12,
+          "created": 1
+        }
+      ],
+      "observedAdoption": false,
+      "retainedTicks": 1020,
+      "firstChange": null
+    },
+    "B-duplo-lateral": {
+      "pass": false,
+      "status": 0,
+      "hit": 7,
+      "fall": 25,
+      "rise": 182,
+      "transfer": 254,
+      "release": null,
+      "extend": 339,
+      "firstOver": 386,
+      "peakMm": 4.025357309728861,
+      "peakAt": 386,
+      "stopped": null,
+      "restAfter": null,
+      "peakAllMm": null,
+      "before": 14,
+      "adopted": 503,
+      "accepted": 1,
+      "jointsAtAdoption": 0,
+      "patrol": 744,
+      "patrolTicks": 276,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 4,
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "worldSteps": 1021,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "slope": 10.730001411010532,
+      "extra": [
+        {
+          "j": 36,
+          "cost": 12,
+          "created": 1
+        }
+      ],
+      "observedAdoption": false
+    },
+    "P-duplo-lateral": {
+      "pass": false,
+      "status": 0,
+      "hit": 7,
+      "fall": 24,
+      "rise": 182,
+      "transfer": 254,
+      "release": null,
+      "extend": 314,
+      "firstOver": 363,
+      "firstPair": {
+        "a": "foot_l",
+        "b": null,
+        "own": false,
+        "signed": -0.0041485996916890144
+      },
+      "peakMm": 4.524917807430029,
+      "peakAt": 369,
+      "peakPair": {
+        "a": "foot_l",
+        "b": null,
+        "own": false,
+        "signed": -0.004524917807430029
+      },
+      "stopped": null,
+      "restAfter": null,
+      "peakAllMm": 24.30335432291031,
+      "before": 14,
+      "adopted": 394,
+      "accepted": 1,
+      "jointsAtAdoption": 0,
+      "patrol": 635,
+      "patrolTicks": 385,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 4,
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "support": [
+        {
+          "id": "foot_l",
+          "n": 111.81169781421488,
+          "ny": 0.9855692386627197,
+          "handle": 0,
+          "subshape": 118867,
+          "feature": 2147483649,
+          "index": 2,
+          "impulse": 1.890814185142517,
+          "gap": -0.0008670628885738552,
+          "solverGap": -0.0008670628885738552,
+          "surfaceY": 0.41428685188293457
+        },
+        {
+          "id": "foot_l",
+          "n": 282.97039784083097,
+          "ny": 0.9850757122039795,
+          "handle": 0,
+          "subshape": 119154,
+          "feature": 2147483648,
+          "index": 2,
+          "impulse": 3.756333827972412,
+          "gap": -0.0016343917232006788,
+          "solverGap": -0.0016343917232006788,
+          "surfaceY": 0.42312669107010775
+        },
+        {
+          "id": "foot_l",
+          "n": 243.37524610883074,
+          "ny": 0.9854158163070679,
+          "handle": 0,
+          "subshape": 36211,
+          "feature": 2147483650,
+          "index": 2,
+          "impulse": 3.7006115913391113,
+          "gap": -0.0016367204952985048,
+          "solverGap": -0.0016367204952985048,
+          "surfaceY": 0.42066354058036703
+        },
+        {
+          "id": "foot_r",
+          "n": 34.16898050260862,
+          "ny": 0.9899373054504395,
+          "handle": 0,
+          "subshape": 118866,
+          "feature": 3221225472,
+          "index": 1,
+          "impulse": 0.49506524205207825,
+          "gap": -0.0008359760977327824,
+          "solverGap": -0.0008359760977327824,
+          "surfaceY": 0.37741079666399496
+        }
+      ],
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "edits": 4,
+        "paused": false,
+        "worldSteps": 1021,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "slope": 10.730001411010532,
+      "extra": [
+        {
+          "j": 36,
+          "cost": 12,
+          "created": 1
+        }
+      ],
+      "observedAdoption": false,
+      "retainedTicks": 1020,
+      "firstChange": null
+    },
+    "B-borda": {
+      "pass": false,
+      "status": 0,
+      "hit": 8,
+      "fall": 35,
+      "rise": 170,
+      "transfer": 345,
+      "release": null,
+      "extend": 394,
+      "firstOver": 335,
+      "peakMm": 6.22761994600296,
+      "peakAt": 335,
+      "stopped": null,
+      "restAfter": null,
+      "peakAllMm": null,
+      "before": 14,
+      "adopted": 485,
+      "accepted": 1,
+      "jointsAtAdoption": 0,
+      "patrol": 505,
+      "patrolTicks": 515,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 40,
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 10,
+        "worldSteps": 1027,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "slope": 11.516866773075279,
+      "extra": [],
+      "observedAdoption": false
+    },
+    "P-borda": {
+      "pass": false,
+      "status": 0,
+      "hit": 9,
+      "fall": 10,
+      "rise": 202,
+      "transfer": 280,
+      "release": null,
+      "extend": 376,
+      "firstOver": 409,
+      "firstPair": {
+        "a": "foot_r",
+        "b": null,
+        "own": false,
+        "signed": -0.0040955995209515095
+      },
+      "peakMm": 4.662464372813702,
+      "peakAt": 465,
+      "peakPair": {
+        "a": "foot_r",
+        "b": null,
+        "own": false,
+        "signed": -0.004662464372813702
+      },
+      "stopped": null,
+      "restAfter": null,
+      "peakAllMm": 5.759917199611664,
+      "before": 14,
+      "adopted": 525,
+      "accepted": 1,
+      "jointsAtAdoption": 0,
+      "patrol": 545,
+      "patrolTicks": 475,
+      "violations": [],
+      "death": null,
+      "lostReceipt": null,
+      "last": {
+        "hp": 40,
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "support": [
+        {
+          "id": "foot_l",
+          "n": 341.65704345025915,
+          "ny": 0.9712623357772827,
+          "handle": 0,
+          "subshape": 118876,
+          "feature": 3221225472,
+          "index": 0,
+          "impulse": 5.862766265869141,
+          "gap": -0.0031974161975085735,
+          "solverGap": -0.0031974161975085735,
+          "surfaceY": 1.866434097290039
+        },
+        {
+          "id": "foot_r",
+          "n": 249.6845838447605,
+          "ny": 0.9649914503097534,
+          "handle": 0,
+          "subshape": 118588,
+          "feature": 3221225472,
+          "index": 0,
+          "impulse": 1.3604635000228882,
+          "gap": -0.0015231857541948557,
+          "solverGap": -0.0015231857541948557,
+          "surfaceY": 1.9429346635800655
+        },
+        {
+          "id": "foot_r",
+          "n": 86.89384863285746,
+          "ny": 0.9682949781417847,
+          "handle": 0,
+          "subshape": 35932,
+          "feature": 3221225472,
+          "index": 0,
+          "impulse": 0.6020075082778931,
+          "gap": -0.00033397256629541516,
+          "solverGap": -0.00033397256629541516,
+          "surfaceY": 1.90919598706613
+        }
+      ],
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 13,
+        "edits": 19,
+        "paused": false,
+        "worldSteps": 1027,
+        "worldBuilds": 1,
+        "blocked": []
+      },
+      "slope": 11.516866773075279,
+      "extra": [],
+      "observedAdoption": false,
+      "retainedTicks": 1020,
+      "firstChange": null
+    }
+  },
+  "pairs": {
+    "continuo": {
+      "firstCommonDifference": {
+        "t": 17,
+        "gameTick": 3361,
+        "fields": [
+          "position"
+        ]
+      },
+      "firstPosition": {
+        "t": 17,
+        "gameTick": 3361,
+        "fields": [
+          "position"
+        ]
+      },
+      "identicalJoints": false,
+      "identicalVelocity": true,
+      "firstDynamics": {
+        "t": 17,
+        "gameTick": 3361,
+        "fields": [
+          "velocity",
+          "spin"
+        ]
+      }
+    },
+    "esparso": {
+      "firstCommonDifference": {
+        "t": 17,
+        "gameTick": 3361,
+        "fields": [
+          "position"
+        ]
+      },
+      "firstPosition": {
+        "t": 17,
+        "gameTick": 3361,
+        "fields": [
+          "position"
+        ]
+      },
+      "identicalJoints": false,
+      "identicalVelocity": true,
+      "firstDynamics": {
+        "t": 17,
+        "gameTick": 3361,
+        "fields": [
+          "velocity",
+          "spin"
+        ]
+      }
+    },
+    "onze": {
+      "firstCommonDifference": {
+        "t": 13,
+        "gameTick": 3368,
+        "fields": [
+          "position"
+        ]
+      },
+      "firstPosition": {
+        "t": 13,
+        "gameTick": 3368,
+        "fields": [
+          "position"
+        ]
+      },
+      "identicalJoints": false,
+      "identicalVelocity": true,
+      "firstDynamics": {
+        "t": 13,
+        "gameTick": 3368,
+        "fields": [
+          "velocity",
+          "spin"
+        ]
+      }
+    },
+    "reserva": {
+      "firstCommonDifference": {
+        "t": 98,
+        "gameTick": 3461,
+        "fields": [
+          "phase"
+        ]
+      },
+      "firstPosition": null,
+      "identicalJoints": null,
+      "identicalVelocity": null,
+      "firstDynamics": null
+    },
+    "morte": {
+      "firstCommonDifference": {
+        "t": 17,
+        "gameTick": 3361,
+        "fields": [
+          "position"
+        ]
+      },
+      "firstPosition": {
+        "t": 17,
+        "gameTick": 3361,
+        "fields": [
+          "position"
+        ]
+      },
+      "identicalJoints": false,
+      "identicalVelocity": true,
+      "firstDynamics": {
+        "t": 17,
+        "gameTick": 3361,
+        "fields": [
+          "velocity",
+          "spin"
+        ]
+      }
+    },
+    "frente": {
+      "firstCommonDifference": {
+        "t": 5,
+        "fields": [
+          "phase"
+        ]
+      },
+      "firstPosition": {
+        "t": 17,
+        "fields": [
+          "position"
+        ]
+      }
+    },
+    "lateral": {
+      "firstCommonDifference": {
+        "t": 3,
+        "fields": [
+          "phase"
+        ]
+      },
+      "firstPosition": {
+        "t": 7,
+        "fields": [
+          "position"
+        ]
+      }
+    },
+    "degrau": {
+      "firstCommonDifference": {
+        "t": 6,
+        "fields": [
+          "phase"
+        ]
+      },
+      "firstPosition": {
+        "t": 9,
+        "fields": [
+          "position"
+        ]
+      }
+    },
+    "segundo": {
+      "firstCommonDifference": {
+        "t": 5,
+        "fields": [
+          "phase"
+        ]
+      },
+      "firstPosition": {
+        "t": 17,
+        "fields": [
+          "position"
+        ]
+      }
+    },
+    "duplo-lateral": {
+      "firstCommonDifference": {
+        "t": 3,
+        "fields": [
+          "phase"
+        ]
+      },
+      "firstPosition": {
+        "t": 7,
+        "fields": [
+          "position"
+        ]
+      }
+    },
+    "borda": {
+      "firstCommonDifference": {
+        "t": 7,
+        "fields": [
+          "phase"
+        ]
+      },
+      "firstPosition": {
+        "t": 8,
+        "fields": [
+          "position"
+        ]
+      }
+    },
+    "P-esparso": {
+      "first": null,
+      "exact": true,
+      "acquired": true
+    },
+    "gates-onze": {
+      "first": null,
+      "exact": true,
+      "acquired": true
+    },
+    "gates-reserva": {
+      "first": null,
+      "exact": true,
+      "acquired": false
+    },
+    "clock-30": {
+      "first": null,
+      "exact": true,
+      "acquired": true
+    },
+    "clock-60": {
+      "first": null,
+      "exact": true,
+      "acquired": true
+    },
+    "clock-120": {
+      "first": null,
+      "exact": true,
+      "acquired": true
+    },
+    "clock-irregular": {
+      "first": null,
+      "exact": true,
+      "acquired": true
+    }
+  },
+  "grid": {
+    "reference": {
+      "n": 24,
+      "B": {
+        "recovered": 18,
+        "within": 2
+      },
+      "P": {
+        "recovered": 18,
+        "within": 2
+      },
+      "won": [],
+      "lost": [],
+      "higher": []
+    },
+    "validation": {
+      "n": 32,
+      "B": {
+        "recovered": 12,
+        "within": 5
+      },
+      "P": {
+        "recovered": 12,
+        "within": 5
+      },
+      "won": [],
+      "lost": [],
+      "higher": []
+    },
+    "replication": {
+      "n": 48,
+      "B": {
+        "recovered": 6,
+        "within": 2
+      },
+      "P": {
+        "recovered": 8,
+        "within": 2
+      },
+      "won": [
+        24,
+        27
+      ],
+      "lost": [],
+      "higher": []
+    }
+  },
+  "gates": {
+    "count": 406,
+    "from": 228,
+    "to": 633,
+    "firstVeto": {
+      "gathered": 67,
+      "own": 313,
+      "both": 26
+    },
+    "extendVeto": {
+      "forward": 406,
+      "time": 41,
+      "free": 255,
+      "tilt": 303,
+      "both": 26
+    }
+  },
+  "frames": 1091,
+  "ticks": 22440,
+  "repeatClock": [
+    {
+      "rate": "30",
+      "same": true
+    },
+    {
+      "rate": "60",
+      "same": true
+    },
+    {
+      "rate": "120",
+      "same": true
+    },
+    {
+      "rate": "irregular",
+      "same": true
+    }
+  ],
+  "accepted": false
+}
