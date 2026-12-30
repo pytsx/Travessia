@@ -78,6 +78,7 @@ vec3 opticalColor(vec2 uv){
   if(foregroundEffect(uv)>0.)return c.rgb;
   vec3 acc=c.rgb;float total=1.;
   if(coc>.65){
+    vec3 dofAcc=vec3(0.);float dofTotal=0.;
     int taps=optics.y<=2.5?4:8;
     for(int i=0;i<8;i++){
       if(i>=taps)break;
@@ -85,8 +86,15 @@ vec3 opticalColor(vec2 uv){
       ivec2 samplePixel=ip+ivec2(round(vec2(cos(angle),sin(angle))*coc));
       vec4 s=opticTap(samplePixel);
       float w=opticWeight(s.a,d)*(1.-foregroundEffect((vec2(samplePixel)+.5)/size));
-      acc+=s.rgb*w;total+=w;
+      dofAcc+=s.rgb*w;dofTotal+=w;
     }
+    // At a mixed-depth silhouette the temporal colour may already contain
+    // both subpixel surfaces while current depth selects only one. Fade the
+    // fixed focus filter according to its own accepted depth samples, not
+    // another depth pass. Fully agreeing far surfaces keep the old blur;
+    // motion and emissive/foreground rejection are otherwise unchanged.
+    float agreement=smoothstep(.35,.85,dofTotal/float(taps));
+    acc+=dofAcc*agreement;total+=dofTotal*agreement;
   }
   if(movement>.65){
     for(int i=1;i<=4;i++){
