@@ -17,7 +17,15 @@ try {
  const pin=i=>page.locator('[data-id="0:0:'+i+'"]').click()
  const point=(x,z)=>page.evaluate(([x,z])=>veredas.screen(x,z),[x,z])
  const move=async(x,z)=>{const p=await point(x,z);await page.mouse.move(p.x,p.y);return p}
- const use=async(x,z)=>{const p=await move(x,z);await page.mouse.click(p.x,p.y)}
+ const use=async(x,z)=>{
+   const p=await move(x,z)
+   if(stage>=3){
+     await page.waitForTimeout(850)
+     console.log('before',p,await page.evaluate(p=>[document.elementFromPoint(p.x,p.y)?.id,veredas.selection()],p))
+   }
+   await page.mouse.click(p.x,p.y)
+   console.log('after',await page.locator('#message').textContent())
+ }
  for(const i of [0,1,2,4,5])await pin(i)
  await click('inventory')
  for(const k of ['axe','hoe','pick'])await click('craft-'+k)
@@ -28,7 +36,7 @@ try {
  await use(3,5.25)
  await page.waitForFunction(()=>veredas.state().matter.carried.length===1)
  if(stage===1)await click('inventory')
- if(stage===3)await move(2.25,4.5)
+ if(stage===3){await move(3,1.5);await page.waitForFunction(()=>veredas.selection()?.cells.length===1)}
  if(stage>=4)await click('architect')
  await page.waitForFunction(()=>veredas.metrics().frames.length>=24)
  await page.waitForTimeout(500)

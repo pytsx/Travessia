@@ -153,5 +153,15 @@ export async function farm(save,options) {
     const soil=bedAt(data.seed,x,0,z,'dry-loam',data.tick)
     return g.dig(x,z,tool,soil.moisture)
   }
-  return {...g,update,weather,till,tend,refill,dig,residentBeds}
+  const samples=new Map()
+  let sampled=-1
+  function moistureAt(x,z) {
+    const now=boundary(data.tick)
+    if(now!==sampled){sampled=now;samples.clear()}
+    const k=x+','+z
+    if(!samples.has(k))samples.set(k,bedAt(data.seed,x,0,z,'dry-loam',now).moisture)
+    return samples.get(k)
+  }
+  const preview=(hit,tool,ticket,brush,turn)=>g.select(hit,tool,ticket,brush,turn,moistureAt)
+  return {...g,preview,update,weather,till,tend,refill,dig,residentBeds}
 }

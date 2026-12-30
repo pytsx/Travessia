@@ -68,6 +68,7 @@ async function boot() {
   loading.hidden=true
   if(!accessible)ui.message('Prévia sem armazenamento local')
   if(__TEST__)globalThis.veredas={
+    selection:()=>ui.aim?.selection,
     state:()=>({...world.snapshot(),active:[...world.active.keys()],pending:world.backlog,
       colliders:world.physics.terrainCount,cache:world.pages.cached,weather:{...game.weather().state}}),
     screen:(x,z)=>view.project(world.surface(x,z)),

@@ -9,7 +9,8 @@ export function voxelPages(options, saved, api) {
   const { chunkCells: n, maxDeltas } = api.voxelBudget
   const side = n * cellSize, chunks = [3, 1, 3], key = p => p.join(',')
   const dual=!!api.meshChunk.dual
-  const cache = new Map(), deltas = new Map(), cargo = new Map()
+  const cache = new Map()
+  let deltas = new Map(), cargo = new Map()
   let revision = 0, epoch = 0, writing = false
   // Presentation choices are deliberately absent. Swapping extractors never
   // changes which positive lattice sample a transported lot belongs to.
@@ -158,7 +159,41 @@ export function voxelPages(options, saved, api) {
         return item
       }})
   }
-  return Object.freeze({mesher:dual?'dual':'tetra',read,prepare,mesh,side,atomic,carried:()=>[...cargo.values()],
+  // Project into a private draft. Mesh each affected region only once,
+  // then publish the whole permutation with one compare-and-swap.
+  function prepareBatch(requests){
+    check(Array.isArray(requests)&&requests.length>0&&requests.length<=16)
+    const originalDeltas=deltas,originalCargo=cargo,from=revision,token=epoch
+    const keys=new Set(),seen=new Set(),items=[]
+    deltas=new Map(deltas)
+    cargo=new Map(cargo)
+    let next,inventory,target
+    try{
+      for(const request of requests){
+        const k=key(request.center)
+        check(!seen.has(k))
+        seen.add(k)
+        const tx=prepare(request)
+        check(!tx.denied)
+        for(const k of tx.keys)keys.add(k)
+        items.push(tx.commit())
+      }
+      next=deltas
+      inventory=cargo
+      target=revision
+    }finally{deltas=originalDeltas;cargo=originalCargo;revision=from}
+    function fresh(){check(revision===from&&epoch===token)}
+    return Object.freeze({keys:Object.freeze([...keys]),items:Object.freeze(items),
+      mesh(x,z,lod=0){fresh();return mesh(x,z,lod,next)},
+      commit(){
+        fresh()
+        deltas=next
+        cargo=inventory
+        revision=target
+        return items
+      }})
+  }
+  return Object.freeze({cellsPerSide:n,prepareBatch,mesher:dual?'dual':'tetra',read,prepare,mesh,side,atomic,carried:()=>[...cargo.values()],
     get revision(){return revision},get cached(){return cache.size},
     snapshot:()=>({version:2,recipeKey,revision,deltas:[...deltas].sort(([a],[b])=>a<b?-1:a>b?1:0),
       carried:[...cargo.values()].map(({ticket,home})=>[ticket,home])})})

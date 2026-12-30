@@ -27,6 +27,15 @@ export function controls(g,view,save) {
   const {world}=g,{data,player}=world
   const keys=new Set(),pins=new Map()
   let tool='hand',ticket=null,mouse,aim,timeout,previous='',lastMap=-1
+  let brush='cell',turn=0
+  const sculpting=()=>['hoe','pick','place'].includes(tool)
+  const reasons={boundary:'Camada protegida',reach:'Fora de alcance',empty:'Espaço vazio',
+    occupied:'Célula ocupada',cargo:'Falta matéria em transporte',unloaded:'Área distante',stale:'Selecione novamente'}
+  const plan=p=>g.preview(p.hit,tool,ticket,brush,turn)
+  function inspect(p){
+    if(!p||!sculpting())return p
+    return {...p,selection:plan(p)}
+  }
   const message=text=>{
     clearTimeout(timeout)
     $('message').textContent=text
@@ -53,6 +62,8 @@ export function controls(g,view,save) {
     refresh()
   }
   function refresh() {
+    $('brush').hidden=!sculpting()||!$('pack').hidden||!$('map').hidden
+    for(const b of document.querySelectorAll('[data-brush]'))b.classList.toggle('active',b.dataset.brush===brush)
     const bag=data.bag,carried=world.pages.carried()
     if(!carried.some(v=>v.ticket===ticket))ticket=carried.at(-1)?.ticket
     if(tool==='place'&&!ticket)tool='hand'
@@ -120,6 +131,15 @@ export function controls(g,view,save) {
   const bedAt=p=>world.data.beds.find(b=>distance(p,b)<.74)
   function use(p) {
     if(!p)return
+    if(sculpting()){
+      if(!p.selection?.allowed)return message(reasons[p.selection?.reason]??p.selection?.reason??'Selecione o terreno')
+      view.turn(p)
+      return action(()=>{
+        const lots=g.sculpt(p.selection,plan(p))
+        return (tool==='place'?'Depósito':'Retirada')+' · '+lots.length+' cél. · '+
+          lots.reduce((a,b)=>a+b.massKg,0).toFixed(1)+' kg'
+      })
+    }
     const b=bedAt(p)
     if(b)return tend(b)
     const q=world.entities().find(q=>distance(p,q)<.5)
@@ -129,12 +149,10 @@ export function controls(g,view,save) {
     action(()=>{
       const {x,z}=p
       if(tool==='hand')return 'Clique no nome de um recurso ou use E'
-      if(tool==='place'){g.place(x,z,ticket);return 'Matéria depositada'}
       if(tool==='till'){g.till(x,z);return 'Canteiro preparado'}
       if(building(tool)){g.build(tool,x,z);tool='hand';return 'Construção concluída'}
       if(tool==='seed'||tool==='flask')return 'Escolha um canteiro'
-      const item=g.dig(x,z,tool)
-      return names[item.material]+' · '+item.massKg.toFixed(1)+' kg em transporte'
+      return 'Escolha a ferramenta'
     })
   }
   function map() {
@@ -197,9 +215,12 @@ export function controls(g,view,save) {
         stage(b)+(b.planted?' '+percent(b.growth)+' · água '+percent(b.moisture):' · semear'),
         .42+b.growth*.65,()=>tend(b))
     for(const [id,b] of pins)if(!seen.has(id)){b.remove();pins.delete(id)}
-    aim=mouse&&view.pick(mouse.x,mouse.y)
+    aim=mouse&&inspect(view.pick(mouse.x,mouse.y))
     const item=aim&&tool!=='hand'&&world.editable(aim.x,aim.z)?world.top(aim.x,aim.z):null
-    const context=aim&&distance(aim,player)>gameSpec.rules.reach?'Fora de alcance':
+    const s=aim?.selection
+    const context=s?(s.allowed?(s.operation==='dig'?'Escavar':'Depositar')+' · '+names[s.cells[0].material]+
+      ' · '+s.cells.length+' cél. · '+s.cells[0].center.join(', '):reasons[s.reason]??s.reason):
+      aim&&distance(aim,player)>gameSpec.rules.reach?'Fora de alcance':
       aim&&aim.y<water&&Math.abs(aim.x-world.land.river(aim.z))<3.5?'Rio · R para encher o cantil':
       aim&&bedAt(aim)?'Clique no canteiro para cuidar do trigo':
       tool==='hand'?'Mãos livres · E para recolher':tool==='place'?'Clique para depositar a célula':
@@ -235,7 +256,18 @@ export function controls(g,view,save) {
   }
   $('world').onpointermove=e=>{mouse={x:e.clientX,y:e.clientY}}
   $('world').onpointerleave=()=>mouse=null
-  $('world').onclick=e=>use(view.pick(e.clientX,e.clientY))
+  for(const b of document.querySelectorAll('[data-brush]'))b.onclick=()=>{brush=b.dataset.brush;refresh()}
+  $('turnBrush').onclick=()=>{turn=(turn+1)%4}
+  $('world').onclick=e=>{
+    const p=inspect(view.pick(e.clientX,e.clientY))
+    if(aim?.selection&&p?.selection){
+      const ids=s=>s.cells.map(c=>c.center.join()).join('|')
+      if(ids(p.selection)!==ids(aim.selection)||p.selection.revision!==aim.selection.revision)
+        return message('A seleção mudou. Confirme novamente.')
+      p.selection=aim.selection
+    }
+    use(p)
+  }
   addEventListener('blur',()=>keys.clear())
   addEventListener('keyup',e=>keys.delete(e.code))
   addEventListener('keydown',e=>{

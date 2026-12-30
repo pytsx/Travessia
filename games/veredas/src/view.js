@@ -5,7 +5,7 @@ import { surfacePool } from '@travessia/engine/pbr-surfaces'
 import { materialCatalogue } from '@travessia/engine/material-catalogue'
 import { decodeVegetationPack,createVegetationCatalogue } from '@travessia/engine/vegetation-catalogue'
 import pack from '@travessia/engine/vegetation-pack'
-import { voxelGeometry } from '@travessia/engine/voxel-world'
+import { voxelGeometry,raycastVoxel } from '@travessia/engine/voxel-world'
 import { noise,random } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { grower,undergrowth,plot,loose } from './art.js'
@@ -149,6 +149,29 @@ export async function landscapeView(canvas,game) {
   cursor.geometry.rotateX(-Math.PI/2)
   cursor.renderOrder=50
   scene.add(cursor)
+  const boxes=[]
+  const cube=new T.BoxGeometry(1,1,1), edges=new T.EdgesGeometry(cube)
+  function highlight(selection){
+    const color=!selection?.allowed?0xff4653:selection.operation==='dig'?0xffb22e:0x21ffcf
+    while(boxes.length<(selection?.cells.length??0)){
+      const mesh=new T.Mesh(cube,new T.MeshBasicMaterial({transparent:true,opacity:.22,depthWrite:false,depthTest:false}))
+      const outline=new T.LineSegments(edges,new T.LineBasicMaterial({transparent:true,depthWrite:false,depthTest:false}))
+      mesh.renderOrder=55
+      outline.renderOrder=56
+      mesh.add(outline)
+      boxes.push(mesh)
+      scene.add(mesh)
+    }
+    boxes.forEach((box,i)=>{
+      const c=selection?.cells[i]
+      box.visible=!!c
+      if(!c)return
+      box.material.color.setHex(color)
+      box.children[0].material.color.setHex(color)
+      box.position.fromArray(c.position)
+      box.scale.setScalar(selection.size)
+    })
+  }
   const ray=new T.Raycaster(),pointer=new T.Vector2()
   let lastChange=-1,lastBeds=-1,lastBuild=-1,zoom=1
   function reconcile() {
@@ -229,8 +252,8 @@ export async function landscapeView(canvas,game) {
   function pick(x,y) {
     pointer.set(2*x/innerWidth-1,1-2*y/innerHeight)
     ray.setFromCamera(pointer,cam)
-    const hit=ray.intersectObjects([...tiles.values()].map(t=>t.mesh),false)[0]
-    return hit?.point
+    const hit=raycastVoxel(ray,[...tiles.values()].map(t=>t.mesh))
+    return hit&&{x:hit.point[0],y:hit.point[1],z:hit.point[2],hit}
   }
   function render(dt,tool,target) {
     if(lastChange!==world.changed||lastBeds!==data.beds.length||lastBuild!==data.buildings.length)reconcile()
@@ -255,7 +278,8 @@ export async function landscapeView(canvas,game) {
       const cover=p.z>player.z+.2 && p.z<player.z+4.4 && Math.abs(p.x-player.x)<1.18
       for(const part of tree.root.children[0].children)if(part.material.alphaTest>0)part.visible=!cover
     }
-    cursor.visible=!!target
+    highlight(target?.selection)
+    cursor.visible=!!target&&!target.selection
     if(target) {
       cursor.position.set(target.x,Math.max(target.y,Math.abs(target.x-world.land.river(target.z))<3.5?water:0)+.035,target.z)
       cursor.material.color.setHex(distance(player,target)>gameSpec.rules.reach?0xff8d6d:0xffefa4)

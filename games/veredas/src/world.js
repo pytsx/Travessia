@@ -136,7 +136,10 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
     if(!pending)return atomic(()=>edit(request))
     const [gx,,gz]=request.center
     check(editable(gx*cell,gz*cell),'Região indisponível')
-    const tx=pages.prepare(request)
+    return applyEdit(pages.prepare(request))
+  }
+  function applyEdit(tx) {
+    if(!pending)return atomic(()=>applyEdit(tx))
     check(!tx.denied,'Trabalho insuficiente')
     const next=new Map(active)
     for(const k of tx.keys) {
@@ -158,7 +161,7 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
     }
     sync()
     tx.commit()
-    return tx.item
+    return tx.items??tx.item
   }
   function remove(id) {
     if(!pending)return atomic(()=>remove(id))
@@ -192,7 +195,7 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
     const {x,y,z,vy,grounded}=player
     return structuredClone({...data,player:{x,y,z,vy,grounded},removed:[...removed].sort(),matter:pages.snapshot()})
   }
-  return {timings,atomic,player,pages,land,data,physics,active,removed,entities,remove,step,edit,editable,top,
+  return {timings,atomic,player,pages,land,data,physics,active,removed,entities,remove,step,edit,applyEdit,editable,top,
     surface,snapshot,update,settle,sync,get changed(){return changed},get backlog(){return stream.backlog},
     dispose(){stream.dispose();physics.dispose();active.clear()}}
 }

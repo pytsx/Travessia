@@ -66,3 +66,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px}
 #loading{display:grid;place-content:center;text-align:center;color:var(--paper);background:#163e33;z-index:5}
 #loading strong{font-size:70px;color:#fbd587}
 @media(max-width:850px),(max-height:600px){header{inset:8px 8px auto}.brand{padding:7px 11px}.brand strong{font-size:24px}#climate,header button{height:46px;padding:0 10px}#tools button{width:8vw;font-size:9px;min-height:53px}#tools svg{width:24px;height:24px}#tip{top:69px;left:8px;width:210px;font-size:11px}footer{bottom:6px}.help{display:none}#message{top:69px}aside{top:64px;right:9px;max-height:calc(100vh - 72px)}}
+#brush{pointer-events:auto;background:#fff8e6;display:flex;gap:4px;padding:5px;box-shadow:0 4px 18px #23321840;border-radius:13px}
+#brush button{font-size:12px;padding:7px 14px}
+#brush{position:fixed;z-index:3;left:22px;top:202px;flex-direction:column;align-items:stretch}
+@media(max-width:850px){#brush{left:8px;top:174px}#brush button{font-size:10px;padding:6px}}

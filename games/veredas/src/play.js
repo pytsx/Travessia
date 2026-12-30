@@ -1,3 +1,4 @@
+import { selectVoxel,prepareVoxelSelection } from '@travessia/engine/voxel-world'
 import { planArchitecture } from '@travessia/engine/architecture'
 import { materialEditWork,prototypePhysicalMaterials } from '@travessia/engine/physical-materials'
 import { gameSpec } from '../game.js'
@@ -131,6 +132,29 @@ export async function play(save,options) {
     return world.edit({mode:'fill',center:[center[0],center[1]+1,center[2]],revision:pages.revision,
       ticket,workBudget})
   }
+  function select(hit,tool,ticket,brush,turn,moistureAt) {
+    return selectVoxel(pages,{hit,mode:tool==='place'?'fill':'dig',brush,turn,ticket,
+      actor:[player.x,player.y,player.z],reach:gameSpec.rules.reach,
+      resident:region=>world.active.get(region.join(','))?.lod===0,
+      permit(candidate,mode){
+        const [x,y,z]=candidate.position
+        check(candidate.center[1]>1,'Camada de base')
+        const p=target(x,z,mode==='fill'?cell+.16:.16)
+        clear(p,.64)
+        check(distance(player,p)>1.02,'Afaste-se da célula')
+        const {material,volumeM3}=candidate
+        if(mode==='fill'){
+          check(candidate.center[1]===world.top(x,z).center[1]+1||brush==='ramp','Sem apoio')
+          return materialEditWork(prototypePhysicalMaterials[material],'fill',volumeM3)
+        }
+        check(isTool(tool)&&data.bag[tool],'Fabrique uma ferramenta')
+        check(brush!=='cell'||candidate.center[1]===world.top(x,z).center[1],'Remova a camada acima')
+        return receive(tool,material,volumeM3,{x,y,z},data.tick+1,moistureAt(x,z,material)).workJ
+      }})
+  }
+  function sculpt(shown,current) {
+    return world.applyEdit(prepareVoxelSelection(pages,shown,current))
+  }
   function build(kind,x,z) {
     check(Object.hasOwn(plans,kind),'Construção desconhecida')
     const b={kind,...target(x,z)},r=recipes[kind], next=pay(data.bag,kind)
@@ -146,7 +170,7 @@ export async function play(save,options) {
     try {syncBuildings()} catch(e){data.buildings.pop();throw e}
     data.bag=next
   }
-  return {world,gather,craft,dig,place,build,target,clear,syncBuildings,
+  return {world,gather,craft,dig,place,select,sculpt,build,target,clear,syncBuildings,
     update(){world.update();syncBuildings()},
     async settle(){await world.settle();syncBuildings()}}
 }
