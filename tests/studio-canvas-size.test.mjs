@@ -54,10 +54,24 @@ test('fullscreen Display retains legacy window/budget semantics at adaptive 75%'
   try{
     Object.assign(globalThis,{innerWidth:1120,innerHeight:760,devicePixelRatio:1.25})
     const renderer=fake(1120,760,1.25),cam={aspect:0,updateProjectionMatrix(){}}
-    const display={gl:renderer,cam,quality:1,scale:.75}
+    const display={gl:renderer,cam,quality:1,scale:.75,resizeBackbuffer:canvasBackbuffer(renderer)}
     Display.prototype.resize.call(display)
     assert.deepEqual(renderer.domElement,{width:1050,height:712});assert.equal(cam.aspect,1120/760)
+    for(let i=0;i<10;i++)Display.prototype.resize.call(display)
+    assert.deepEqual(renderer.domElement,{width:1050,height:712});assert.equal(renderer.calls,1)
     display.post={};Display.prototype.resize.call(display)
     assert.deepEqual(renderer.domElement,{width:1400,height:950});assert.equal(renderer.calls,2)
+    // Same-size scene visits while HDR is active do not recreate the native
+    // antialiased output. A real DPR, logical extent or scale change still does.
+    for(let i=0;i<10;i++)Display.prototype.resize.call(display)
+    assert.equal(renderer.calls,2)
+    globalThis.innerWidth=1140;Display.prototype.resize.call(display)
+    assert.deepEqual(renderer.domElement,{width:1423,height:948});assert.equal(renderer.calls,3)
+    globalThis.devicePixelRatio=1;Display.prototype.resize.call(display)
+    assert.deepEqual(renderer.domElement,{width:1140,height:760});assert.equal(renderer.calls,4)
+    display.post=null;Display.prototype.resize.call(display)
+    assert.deepEqual(renderer.domElement,{width:855,height:570});assert.equal(renderer.calls,5)
+    renderer.domElement.width=1;Display.prototype.resize.call(display)
+    assert.deepEqual(renderer.domElement,{width:855,height:570});assert.equal(renderer.calls,6)
   }finally{for(const [key,value] of Object.entries(prior)){if(value)Object.defineProperty(globalThis,key,value);else delete globalThis[key]}}
 })

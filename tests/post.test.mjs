@@ -26,7 +26,7 @@ function fixture(supported = true) {
         return
       }
       const u = root.material.uniforms
-      passes.push([root.material.name.split(' · ')[1], target])
+      passes.push([root.material.name.split(' · ')[1], target, u.jitter.value.clone()])
       assert.notEqual(u.frame.value, target.texture)
       if (target.texture.name.startsWith('History')) assert.notEqual(u.past.value, target.texture)
       if (target.texture.name.startsWith('Exposure'))
@@ -209,5 +209,24 @@ test('HDR binds the final destination once and restores both exact projection in
   assert.equal(gl.getRenderTarget(), output)
   for (const [i,c] of [cam, hands].entries()) assert(c.projectionMatrixInverse.equals(expected[i]))
   assert.equal(display.post.passes.meter.fragmentShader.match(/texture2D\(lastMeter/g).length, 1)
+  display.post.dispose()
+})
+
+test('Native HDR temporal reconstruction receives the actual raster phase but native optics retain their previous sampling grid',()=>{
+  const {display,scene,cam,views,passes}=fixture(),base=cam.projectionMatrix.clone()
+  const checkPhase=({native,view,temporal,finish})=>{
+    const expected=new T.Vector2((base.elements[8]-view.elements[8])*.5,(base.elements[9]-view.elements[9])*.5)
+    assert.ok(expected.length()>0)
+    assert.ok(expected.distanceTo(temporal)<1e-12,'actual view sample phase reaches temporal resolve')
+    assert.ok(native?finish.length()===0:finish.distanceTo(temporal)<1e-12,'finish keeps its existing source grid')
+    assert.ok(cam.projectionMatrix.equals(base),'camera projection is restored')
+  }
+  display.present(scene)
+  checkPhase({native:true,view:views[0],temporal:passes[5][2],finish:passes[6][2]})
+  display.present(scene)
+  checkPhase({native:true,view:views[1],temporal:passes[12][2],finish:passes[13][2]})
+  display.adapt=()=>.75
+  display.present(scene)
+  checkPhase({native:false,view:views[2],temporal:passes[19][2],finish:passes[20][2]})
   display.post.dispose()
 })
