@@ -35,7 +35,7 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
   check([player.x,player.z,player.y,player.vy].every(Number.isFinite) &&
     Math.max(Math.abs(player.x),Math.abs(player.z))<=50000 && player.y>0 && player.y<16 &&
     Math.abs(player.vy)<60 && typeof player.grounded==='boolean')
-  const physics=characterWorld({height:()=>0},{...c,extent:50000,streamedTerrain:true,terrainOcclusion:true})
+  const physics=characterWorld({height:()=>0},{...c,extent:50000,streamedTerrain:true,terrainOcclusion:true,walkableGrounded:true})
   const active=new Map()
   const timings=[]
   let serial=0, revision=-1, error, obstacles=[],changed=0,focus
@@ -47,9 +47,9 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
       items:land.entities(x,z).filter(q=>!removed.has(q.id))}
   }
   const stream=worldStream({...streaming,seed:data.seed,loadSector:load,onError:e=>{error=e}})
-  function entities() {return [...active.values()].filter(p=>!p.lod).flatMap(p=>p.items)}
+  function entities(map=active) {return [...map.values()].filter(p=>!p.lod).flatMap(p=>p.items)}
   const refit=physics.sync
-  const solidsFor=solids=>[...solids,...entities().filter(q=>q.kind==='tree').map(q=>({
+  const solidsFor=(solids,map)=>[...solids,...entities(map).filter(q=>q.kind==='tree').map(q=>({
       id:q.id,x:q.x,z:q.z,bottom:q.y-.22,top:q.y+2.8,r:.18
     }))]
   function sync(solids=obstacles) {
@@ -58,31 +58,48 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
     obstacles=solids
     changed++
   }
-  // Register every incoming native mesh first. A failed staging operation
-  // leaves the old visible surface, colliders and ticket store untouched.
-  function swap(next,commit) {
-    const added=[]
+  let fatal
+  function ready(){if(fatal)throw fatal}
+  // Record the intent before calling Rapier. A wrapper can throw after
+  // mutation. Normalize uncertain removals to absence before rebuilding.
+  function swap(next) {
+    const added=[],retired=[],count=physics.terrainCount
     try {
       for(const [key,q] of next) if(!q.lod && active.get(key)!==q) {
-        physics.addTerrain(q.serial,q.mesh.vertices,q.mesh.indices)
         added.push(q.serial)
+        physics.addTerrain(q.serial,q.mesh.vertices,q.mesh.indices)
       }
-      commit?.()
+      for(const [key,q] of active) if(!q.lod && next.get(key)!==q){
+        retired.push(q)
+        check(physics.removeTerrain(q.serial),'Missing terrain collider')
+      }
+      physics.sync(solidsFor(obstacles,next))
+      check(physics.terrainCount===count+added.length-retired.length,'Terrain count mismatch')
     } catch(e) {
-      for(const id of added)physics.removeTerrain(id)
+      try{
+        for(const id of added.reverse())physics.removeTerrain(id)
+        for(const q of retired.reverse()){
+          physics.removeTerrain(q.serial)
+          physics.addTerrain(q.serial,q.mesh.vertices,q.mesh.indices)
+        }
+        refit(solidsFor(obstacles))
+        check(physics.terrainCount===count,'Incomplete terrain rollback')
+      }catch(recovery){
+        fatal=new AggregateError([e,recovery],'Falha ao restaurar o terreno. Gravação bloqueada. Reabra o último save.')
+        throw fatal
+      }
       throw e
     }
-    for(const [key,q] of active) if(!q.lod && next.get(key)!==q) physics.removeTerrain(q.serial)
     active.clear()
     for(const [k,q] of next) active.set(k,q)
-    sync()
+    changed++
   }
   function update(observer=player) {
+    ready()
     if(error)throw error
     stream.update(observer)
     const here=region(observer.x,observer.z)
     if(revision!==stream.revision||here!==focus) {
-      focus=here
       const [cx,cz]=here.split(',').map(Number)
       const next=new Map()
       for(const p of stream.values()) {
@@ -97,6 +114,7 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
         next.set(q.key,q)
       }
       swap(next)
+      focus=here
       revision=stream.revision
     }
   }
@@ -107,6 +125,7 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
   function editable(x,z) {return active.get(region(x,z))?.lod===0}
   let pending=null
   function atomic(run,store) {
+    ready()
     if(pending)return run()
     const initial={...data,bag:{...data.bag},beds:data.beds.slice(),buildings:data.buildings.slice()}
     const plants=data.beds.map(b=>({...b})), old=new Map(active), harvested=[...removed], prior=obstacles
@@ -173,6 +192,7 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
     sync()
   }
   function step(dx,dz,jump=false) {
+    ready()
     const {x,z}=player
     if(![-.45,.45].every(i=>[-.45,.45].every(j=>editable(x+dx+i,z+dz+j))))return false
     physics.step(player,fixedStep,{dx,dz,jump})
@@ -192,6 +212,7 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
     return null
   }
   function snapshot() {
+    ready()
     const {x,y,z,vy,grounded}=player
     return structuredClone({...data,player:{x,y,z,vy,grounded},removed:[...removed].sort(),matter:pages.snapshot()})
   }

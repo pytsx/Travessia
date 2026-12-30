@@ -3,8 +3,22 @@ import assert from 'node:assert/strict'
 import { createVoxelPages } from '../engine/src/voxel-world.js'
 import { prototypePhysicalMaterials as profiles } from '../engine/src/physical-materials.js'
 
-const options = {seed:11, cellSize:.75, materials:Object.keys(profiles),profiles,
+const options = {seed:11, generatorKey:'test-cosine-v1', cellSize:.75, materials:Object.keys(profiles),profiles,
   heightAt:(x,z)=>3.22+.2*Math.cos(z*.3+x*.4),materialAt:x=>Number(x>0),deepMaterial:2}
+test('identical sampler source cannot stand in for a versioned generator identity',()=>{
+  const captured=i=>()=>i
+  const sand=captured(0),loam=captured(1)
+  assert.equal(String(sand),String(loam))
+  for(const generatorKey of [undefined,null,'','flat','flat-v0',{},9])
+    assert.throws(()=>createVoxelPages({...options,materialAt:sand,generatorKey}),/generatorKey/)
+  const page=createVoxelPages({...options,materialAt:sand,generatorKey:'flat-sand-v1'})
+  const lot=page.prepare({mode:'dig',revision:0,center:[0,4,3],workBudget:1e6}).commit()
+  const save=page.snapshot()
+  assert.equal(lot.massKg,675)
+  assert.throws(()=>createVoxelPages({...options,materialAt:loam,generatorKey:'flat-sand-v2'},save))
+  assert.throws(()=>createVoxelPages({...options,materialAt:loam,generatorKey:undefined},save))
+  assert.deepEqual(createVoxelPages({...options,materialAt:sand,generatorKey:'flat-sand-v1',mesher:'dual'},save).carried(),[lot])
+})
 function border(mesh,x) {
   const seen = new Set()
   for (let i=0;i<mesh.vertices.length;i+=3) if(mesh.vertices[i]===x)

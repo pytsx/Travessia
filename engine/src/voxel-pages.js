@@ -16,8 +16,12 @@ export function voxelPages(options, saved, api) {
   // changes which positive lattice sample a transported lot belongs to.
   const canonical = value => JSON.stringify(value,(_,v)=>v && typeof v==='object' && !Array.isArray(v)
     ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v)
-  const recipeKey = canonical({seed,cellSize,materials,profiles,deepMaterial,n,
-    generator:options.generatorKey??[String(heightAt),String(materialAt)]})
+  // Functions with identical source can capture different generator data.
+  // The host versions all inputs that are not explicit in this manifest.
+  const generator = options.generatorKey
+  if (typeof generator !== 'string' || !/^[a-zA-Z][\w./:-]{0,118}[-:/@]v?[1-9]\d{0,8}$/.test(generator))
+    throw TypeError('A versioned generatorKey is required for persistent voxel pages')
+  const recipeKey = canonical({seed,cellSize,materials,profiles,deepMaterial,n,generator})
   function atomic(run) {
     if(writing)throw Error('Concurrent voxel transaction')
     const oldRevision=revision, before=[...deltas], tickets=[...cargo]
