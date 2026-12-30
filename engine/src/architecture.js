@@ -312,12 +312,12 @@ export function buildArchitecture(doc, { materials = {}, cutaway, section, ...op
         for (const layer of p.cap ? [p, p.cap] : [p]) {
           const slot = layer.slot
           const key = cutaway ? element.id + '/' + slot : slot
-          if (!batches.has(key)) batches.set(key, { slot, meshes, list: [] })
+          if (!batches.has(key)) batches.set(key, { slot, meshes, element, list: [] })
           batches.get(key).list.push(prism(p, layer === p.cap))
         }
       }
     }
-    for (const { slot, list, meshes } of batches.values()) {
+    for (const { slot, list, meshes, element } of batches.values()) {
       const g = mergeGeometries(list)
       owned.add(g)
       let m = materials[slot]
@@ -335,6 +335,7 @@ export function buildArchitecture(doc, { materials = {}, cutaway, section, ...op
         owned.add(m)
       }
       const mesh = new Mesh(g, m)
+      if (cutaway) mesh.userData.architectureKind = element.kind
       mesh.name = slot
       mesh.castShadow = slot !== 'glass'
       mesh.receiveShadow = true

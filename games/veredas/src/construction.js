@@ -78,7 +78,7 @@ export function constructionView(game,scene,cutaway){
  }
  function visibleParts(){
   return [...parts].map(([p,b])=>({key:p.key,kind:p.kind,x:p.x,z:p.z,
-   visible:b.root.visible&&b.root.children.some(mesh=>mesh.visible)}))
+   visible:b.root.visible&&b.root.children.some(mesh=>mesh.visible&&mesh.userData.architectureKind===p.kind)}))
  }
  return {reconcile,update,keyAt,storey,visibleParts}
 }

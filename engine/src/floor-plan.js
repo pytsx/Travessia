@@ -106,6 +106,19 @@ function compile(doc,p,floors,group){
   if(q)cx-=g/2
   else cz-=g/2
   add(k,[g-(q?.1:0),h-.1,.1],0,k==='door'?{open:true}:{})
+  // A level platform on uneven ground can exceed the ordinary walking
+  // step at the entrance. Give an exterior door real catalogue treads.
+  if(k==='door'&&!l&&y-floor.base>.40){
+   const positive=floors.has(tile(x,z,l)),negative=floors.has(tile(x-q,z-(1-q),l))
+   if(positive!==negative){
+    const rise=y-floor.base-.08,steps=Math.ceil(rise/.26)
+    for(let i=1;i<steps;i++){
+     const depth=.5,offset=(positive?-1:1)*(i-.5)*depth
+     add('floor',[g-.26,y-floor.base-rise*i/steps,depth],-y+floor.base,
+       {at:[q?offset:0,floor.base-y,q?0:offset],bind:{stone:'wood'}})
+    }
+   }
+  }
  }else if(k==='stairs'){
   const [dx,dz]=step(q)
   cx+=dx*g/2

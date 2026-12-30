@@ -34,6 +34,7 @@ function facesCamera({ actor, camera, section }, element, level) {
   if (section && section.level !== level) return section.level > level
   const kind = section?.kind ?? element.kind
   const [x, y, z] = element.at
+  if (section?.kind === 'door' && element.kind === 'floor') return false
   if (ceiling(kind)) return y > actor.y
   if (!section && y > actor.y + .1 && kind === 'floor') return true
   if (wall.has(kind)) {
