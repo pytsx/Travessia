@@ -23,10 +23,12 @@ try{
  for(const n of [0,1,2])await pressPin(page,'0:0:'+n,60000)
  await click('inventory');await click('craft-axe');await page.keyboard.press('Escape');await click('axe')
  const before=await read()
+ assert.equal(await page.evaluate(()=>veredas.workFeedback().drawCalls),0)
  await pin()
  await page.waitForFunction(()=>document.getElementById('message').textContent.includes('Aproxime-se'))
  const denied=await read();assert.deepEqual(denied.bag,before.bag);assert.deepEqual(denied.removed,before.removed)
  assert.equal(await page.evaluate(()=>veredas.workRecord()),null)
+ assert.equal(await page.evaluate(()=>veredas.workFeedback().accepted),0)
  // Third-person camera before reaching the stance, then three native-clock
  // samples ensure the predicted physical contact survives normal wind/time.
  await page.keyboard.press('KeyV');await page.waitForTimeout(500)
@@ -39,6 +41,7 @@ try{
  const cancelled=await page.evaluate(()=>veredas.workRecord())
  assert.equal(cancelled.finishReason,'cancelled');assert.equal(cancelled.committed,false)
  assert.deepEqual((await read()).bag,near.bag);assert.deepEqual((await read()).removed,near.removed)
+ assert.equal(await page.evaluate(()=>veredas.workImpact()),null);assert.equal(await page.evaluate(()=>veredas.workFeedback().accepted),0)
  await click('axe')
  if(dir){
   mkdirSync(dir+'/frames',{recursive:true})
@@ -51,7 +54,7 @@ try{
  }
  await page.evaluate(()=>{
   window.axeObservations=[]
-  function sample(){const w=veredas.work(),s=veredas.state();if(w)window.axeObservations.push({wall:(performance.timeOrigin+performance.now())/1000,phase:w.phase,rendered:w.rendered,tick:s.tick,wood:s.bag.wood??0,removed:s.removed.includes('0:0:3')});requestAnimationFrame(sample)}
+  function sample(){const w=veredas.work(),s=veredas.state();if(w)window.axeObservations.push({wall:(performance.timeOrigin+performance.now())/1000,phase:w.phase,rendered:w.rendered,tick:s.tick,wood:s.bag.wood??0,removed:s.removed.includes('0:0:3'),feedback:veredas.workFeedback()});requestAnimationFrame(sample)}
   requestAnimationFrame(sample)
  })
  assert(await stableTreePosition(page,id),'same stance no longer supports a real stroke after cancellation')
@@ -74,6 +77,12 @@ try{
  assert(active.length&&active.every(q=>q.rendered?.error<.002),'mounted blade differs from physical tool')
  assert(observations.filter(q=>q.tick<record.contact.tick).every(q=>q.wood===0&&!q.removed))
  assert(observations.filter(q=>q.tick>=record.contact.tick).every(q=>q.wood===4&&q.removed))
+ assert(observations.filter(q=>q.tick<record.contact.tick).every(q=>q.feedback.accepted===0))
+ const impact=observations.find(q=>q.feedback.particles>0)
+ assert(impact&&impact.tick>=record.contact.tick&&impact.feedback.accepted===1)
+ assert.equal(impact.feedback.receipt.material,'forest-bark')
+ assert.deepEqual(impact.feedback.receipt.point,record.contact.event.contactPoint)
+ assert.equal(impact.feedback.droppedParticles+impact.feedback.droppedEffects+impact.feedback.droppedInstances,0)
  if(dir){
   await cdp.send('Page.stopScreencast')
   for(const [name,phase]of [['preparo',.18],['impacto',record.contact.phase],['recuperacao',.87]]){
@@ -83,11 +92,13 @@ try{
   }
   await page.screenshot({path:dir+'/feito.jpg',quality:91})
  }
+ await page.waitForFunction(()=>veredas.workFeedback().effects===0&&veredas.workFeedback().particles===0&&veredas.workFeedback().drawCalls===0)
  await click('save');await page.reload();await page.waitForFunction(()=>window.veredas?.state().player.grounded)
  const restored=await read()
+ assert.equal(await page.evaluate(()=>veredas.workFeedback().accepted),0);assert.equal(await page.evaluate(()=>veredas.workFeedback().drawCalls),0)
  assert.equal(restored.bag.wood,4);assert(restored.removed.includes(id));assert.deepEqual(restored.matter,before.matter)
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])
- const proof={before,denied,cancelled,record,observations,restored,errors,network,falseAir,native,visibleResidual,observedClickMs,actualWoodTriangles:presentation.indices.length/3}
+ const proof={before,denied,cancelled,record,observations,impact,restored,errors,network,falseAir,native,visibleResidual,observedClickMs,actualWoodTriangles:presentation.indices.length/3}
  if(dir){writeFileSync(dir+'/axe.json',JSON.stringify(proof,null,2));writeFileSync(dir+'/frames.json',JSON.stringify(frames))}
  console.log('ACTUAL AXE',record.id,record.contact.tick-record.startTick,observations.length,Math.max(...active.map(q=>q.rendered.error)))
 }finally{await b.close()}

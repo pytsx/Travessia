@@ -23,6 +23,7 @@
     "./surface-colonization": "./src/surface-colonization.js",
     "./spatial-sky": "./src/spatial-sky.js",
     "./vfx": "./src/vfx.js",
+    "./vfx/stone-impact": "./examples/vfx/stone-impact.json",
     "./terrain-textures": "./src/terrain-textures.js",
     "./procedural-terrain": "./src/terrain-procedural.js",
     "./pbr-surfaces": "./src/pbr-surfaces.js",
