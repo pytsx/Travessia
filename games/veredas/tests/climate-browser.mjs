@@ -14,6 +14,7 @@ try {
   page.on('pageerror',e=>console.error(e.message))
   await page.goto(pathToFileURL('dist/test-veredas.html').href)
   await page.waitForFunction(()=>window.veredas?.state().player.grounded)
+  const generated=await read();assert.equal(generated.version,3);assert.equal(generated.climatologyKey,'regional-v1')
   for(const i of [0,1,2])await pin('0:0:'+i)
   await click('#inventory')
   await click('#craft-hoe')

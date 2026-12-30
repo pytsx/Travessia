@@ -1,4 +1,4 @@
-import { climate,spatialClimate,fixedStep,clamp } from '@travessia/engine'
+import { climate,spatialClimate,worldClimate,fixedStep,clamp } from '@travessia/engine'
 import { regionalClimateSource,createRegionalMaterialState,regionalMaterialCell } from '@travessia/engine/regional-material-state'
 import { gameSpec } from '../game.js'
 import { edition } from './edition.js'
@@ -14,22 +14,22 @@ const unit=n=>Number.isFinite(n)&&n>=0&&n<=1
 
 // The same globally aligned Climatempo grid for map, contact and crop
 // history. The automatic envelope is a pure function of seed + world time.
-export function weatherGrid(seed,x,z,size=8) {
+export function weatherGrid(seed,x,z,size=8,climatology=null) {
   const originX=Math.round(x/10)*10,originZ=Math.round(z/10)*10
-  const clock=spatialClimate(climate({...gameSpec.world,seed}),{
-    seed,originX,originZ,size,cell:10,interval:.25,frontProfile:'coherent-v1'})
+  const spatial={seed,originX,originZ,size,cell:10,interval:.25,frontProfile:'coherent-v1'}
+  const clock=climatology?worldClimate({...gameSpec.world,seed,climatology:{...climatology,originX,originZ}},{spatial}):spatialClimate(climate({...gameSpec.world,seed}),spatial)
   if(edition && edition.terrain.weather!=='auto')clock.set(edition.terrain.weather)
   const source=regionalClimateSource(clock)
   return {originX,originZ,source,state:clock.state,
     update(tick,px=x,pz=z){clock.update(tick*fixedStep,px-originX,pz-originZ);return source}}
 }
 
-export function bedAt(seed,x,y,z,material,tick) {
+export function bedAt(seed,x,y,z,material,tick,climatology=null) {
   check(wheat.soil[material]>0,'Rocha não sustenta o cultivo')
   const last=boundary(tick)
   const b={x,y,z,material,last:Math.max(0,last-900),moisture:.12,
     planted:false,growth:0,quality:0,age:0}
-  advanceBed(seed,b,tick)
+  advanceBed(seed,b,tick,climatology)
   return b
 }
 export const stage=b=>!b.planted?'Canteiro':wheat.stages[Math.floor(b.growth*3)]
@@ -42,10 +42,10 @@ function storage(b) {
   return {soil:createRegionalMaterialState({initialMoisture:b.moisture,checkpoint,residentLimit:1,retainedLimit:1}),
     bounds:[{minX:c.x-1,maxX:c.x+1,minZ:c.z-1,maxZ:c.z+1}]}
 }
-export function advanceBed(seed,b,tick) {
+export function advanceBed(seed,b,tick,climatology=null) {
   const until=boundary(tick)
   if(until<=b.last)return
-  const {soil,bounds}=storage(b), grid=weatherGrid(seed,b.x,b.z,4)
+  const {soil,bounds}=storage(b), grid=weatherGrid(seed,b.x,b.z,4,climatology)
   // Moisture keeps evolving through harvest and fallow periods. The
   // slowest relaxation is .0675/s. After 600 s its memory is below 3e-18.
   while(b.last<until) {
@@ -82,6 +82,7 @@ function validateBeds(data) {
 
 export async function farm(save,options) {
   const g=await play(save,options), {world}=g, {data,player}=world
+  const climatology=world.land.climatology?.recipe??null
   try{validateBeds(data)}catch(e){world.dispose();throw e}
   const byRegion=new Map()
   function index(b) {
@@ -95,7 +96,7 @@ export async function farm(save,options) {
   let live,updated=-1,revision=-1
   function weather() {
     if(!live||Math.abs(player.x-live.originX)>28||Math.abs(player.z-live.originZ)>28)
-      live=weatherGrid(data.seed,player.x,player.z,16)
+      live=weatherGrid(data.seed,player.x,player.z,16,climatology)
     live.update(data.tick,player.x,player.z)
     return live
   }
@@ -108,7 +109,7 @@ export async function farm(save,options) {
     if(updated!==boundary(data.tick)||revision!==world.changed) {
       updated=boundary(data.tick)
       revision=world.changed
-      for(const b of residentBeds()) advanceBed(data.seed,b,data.tick)
+      for(const b of residentBeds()) advanceBed(data.seed,b,data.tick,climatology)
     }
   }
   function till(x,z) {
@@ -116,7 +117,7 @@ export async function farm(save,options) {
     const p=g.target(x,z),item=world.top(x,z)
     g.clear(p,.62)
     check(p.y>=water+.04 && distance(p,player)>.68,'Escolha uma margem seca e livre')
-    const b=bedAt(data.seed,x,p.y,z,item.material,data.tick)
+    const b=bedAt(data.seed,x,p.y,z,item.material,data.tick,climatology)
     data.beds.push(b)
     index(b)
     return b
@@ -124,7 +125,7 @@ export async function farm(save,options) {
   function tend(b,action) {
     check(data.beds.includes(b),'Canteiro desconhecido')
     g.target(b.x,b.z)
-    advanceBed(data.seed,b,data.tick)
+    advanceBed(data.seed,b,data.tick,climatology)
     if(action==='sow') {
       check(!b.planted && data.bag.seed,'Colete sementes ou escolha um canteiro vazio')
       if(!--data.bag.seed)delete data.bag.seed
@@ -161,7 +162,7 @@ export async function farm(save,options) {
     data.flask=3
   }
   function dig(x,z,tool) {
-    const soil=bedAt(data.seed,x,0,z,'dry-loam',data.tick)
+    const soil=bedAt(data.seed,x,0,z,'dry-loam',data.tick,climatology)
     return g.dig(x,z,tool,soil.moisture)
   }
   const samples=new Map()
@@ -170,7 +171,7 @@ export async function farm(save,options) {
     const now=boundary(data.tick)
     if(now!==sampled){sampled=now;samples.clear()}
     const k=x+','+z
-    if(!samples.has(k))samples.set(k,bedAt(data.seed,x,0,z,'dry-loam',now).moisture)
+    if(!samples.has(k))samples.set(k,bedAt(data.seed,x,0,z,'dry-loam',now,climatology).moisture)
     return samples.get(k)
   }
   const preview=(hit,tool,ticket,brush,turn)=>g.select(hit,tool,ticket,brush,turn,moistureAt)
