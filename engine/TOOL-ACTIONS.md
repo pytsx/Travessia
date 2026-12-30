@@ -126,3 +126,24 @@ occlusion port needs an explicit eligible terrain-vs-blocker distinction
 before enabling that host path. For Divina, existing sword lunge/KCC
 and host damage stay authoritative; the prior experimental aim arc
 and its native gait/foot constraints are separate activation gates.
+
+### Fixed-tick aimed work actions
+
+`planToolContact` optionally accepts a narrower `contactWindow` inside its
+authored pose window, so stance preparation and recovery cannot become
+contact targets. `beginAimedToolAction` joins the same immutable planned
+pose to the existing native swept-head query. It advances only on successive
+integer simulation ticks; cancellation, stale live authority, prior
+obstruction and start-overlap cannot mint a material witness. The returned
+receipt carries the actual clipped sample segment and native witness, not a
+ray aimed from the character to a hypothetical target. The host still
+validates ownership, resources, support and atomic mutation.
+
+Veredas authors a planted female humanoid ground-work
+sequence with the native rig and existing limb solver. A single native
+top-surface cell at a time may be selected; the host revalidates its live
+surface lease, material, revision, tool and four support samples, and
+rechecks the actual native segment immediately before the existing atomic
+sculpt transaction. No new body/collider/terrain solver. The new default single-upper-face path
+does not cover vertical faces, batch brushes, axe or the sword's existing
+combat action; they retain previous behavior until separately validated.

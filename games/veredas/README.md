@@ -171,3 +171,17 @@ estabelecer equivalência topológica.
 | Antes da retirada | Depois da retirada | Propriedade reaberta |
 | --- | --- | --- |
 | ![Antes](evidence/antes.jpg) | ![Depois](evidence/depois.jpg) | ![Reabertura](evidence/reaberto.jpg) |
+
+## Trabalho físico com ferramentas
+
+Pá e picareta, ao retirar uma única célula de face superior, usam por padrão
+a ação corporal de apoio, preparo, golpe e recuperação. A pose e a varredura
+nativa do gume usam os mesmos ticks; o material só entra na carga após o
+primeiro contato real e a transação autoritativa. Aproxime-se da face,
+pare e apoie os pés. Andar, pular, trocar equipamento, perder residência
+ou mudar a seleção cancelam antes de consumir matéria. A escavação em
+linha, rampa e face vertical continua com o comportamento anterior,
+assim como o machado; ainda não usa a nova trajetória corporal.
+Provas: `node --import ./tools/test-physics.mjs --test games/veredas/tests/ground-tool*.test.mjs`,
+e `node tools/build.mjs --test veredas` seguido de
+`node games/veredas/tests/ground-tool-browser.mjs`.

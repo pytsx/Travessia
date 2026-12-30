@@ -259,12 +259,12 @@ export async function landscapeView(canvas,game) {
   function direction(x,z){
     return [x*Math.cos(yaw)-z*Math.sin(yaw),x*Math.sin(yaw)+z*Math.cos(yaw)]
   }
-  function render(dt,tool,target,editor) {
+  function render(dt,tool,target,editor,work) {
     if(lastChange!==world.changed||lastBeds!==data.beds.length||lastBuild!==data.buildings.length)reconcile()
     crops()
     const t=data.tick/60,w=game.weather().state
     wind.update(t,w.wind)
-    hero.pose(dt,t,tool)
+    hero.pose(dt,t,tool,work)
     construction.update(editor)
     cam=editor?.flat?flat:orbit
     if(editor){
@@ -331,5 +331,5 @@ export async function landscapeView(canvas,game) {
       buildings:[...houses].map(([b,h])=>({kind:b.kind,visible:h.root.children.some(m=>m.visible)}))}
   }
   return {gl,render,pick,project,buildPoint,direction,shoulder,visibility,
-    get presentedSelection(){return presentedSelection},turn:p=>hero.turn(p,data.tick/60)}
+    get workReceipt(){return hero.workReceipt},get presentedSelection(){return presentedSelection},turn:p=>hero.turn(p,data.tick/60)}
 }

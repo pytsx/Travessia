@@ -1,3 +1,4 @@
+import {workCell,walkPosition} from './input.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {writeFileSync,mkdirSync} from 'node:fs'
@@ -33,7 +34,8 @@ try {
  await click('axe')
  await pin(3)
  await click('hoe')
- await use(3,5.25)
+ await workCell(page,3,5.25,'hoe')
+ await walkPosition(page,3,3)
  await page.waitForFunction(()=>veredas.state().matter.carried.length===1)
  if(stage===1)await click('inventory')
  if(stage===3){await move(3,1.5);await page.waitForFunction(()=>veredas.selection()?.cells.length===1)}
