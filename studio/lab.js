@@ -17,6 +17,7 @@ import {mountOperationsTrace} from './operations-trace.js'
 import {operationActionLabels} from './operations-authoring.js'
 import {createOperationAssetResolver,requireOperationModelBindings} from './operation-model-capabilities.js'
 import {dispose as disposeScene} from '@travessia/engine/graphics'
+import {studioAssetAdmission} from './asset-admission.js'
 import { navigationPanel, navigationReportText, navigationMemoryText } from './navigation-panel.js'
 import { publishedGameHtml } from './published-game-shell.js'
 import { defaultStudioSessionMenu } from './session-menu-profile.js'
@@ -191,6 +192,11 @@ export async function laboratory(published) {
   let previewWasRunning=false,previewMarkers=0
   let assetId = 0,
     assetBytes = 0
+  const assetBatch=()=>studioAssetAdmission({assets,assetId,assetBytes,limit,loadModel,disposeModel:disposeScene})
+  const commitAssets=batch=>{
+    const committed=batch.commit()
+    assetId=committed.assetId;assetBytes=committed.assetBytes
+  }
   let selected,
     pending,
     pointer,
@@ -1176,18 +1182,17 @@ export async function laboratory(published) {
     if (!file || busy) return
     if(doc?.voxelTerrain){status('Importação de objetos volumétricos ainda indisponível.',true);return}
     setBusy(true)
+    const batch=assetBatch()
     try {
-      if (file.size > limit || assetBytes + file.size > limit * 3)
-        throw Error('Limite de 12 MiB por GLB e 36 MiB de modelos nesta sessão.')
-      const buffer = await file.arrayBuffer()
-      const model = await loadModel(buffer)
-      const asset = 'glb-' + ++assetId
-      assets.set(asset, { model, bytes: new Uint8Array(buffer) })
-      assetBytes += buffer.byteLength
+      if (file.size > limit)throw Error('Limite de 12 MiB por GLB.')
+      const bytes=new Uint8Array(await file.arrayBuffer())
+      const {id:asset}=await batch.admit(bytes)
+      commitAssets(batch)
       pending = { kind: 'glb', asset }
       syncTransform()
       status('Clique no terreno para inserir o modelo. Esc cancela.')
     } catch (error) {
+      batch.discard()
       status(error.message, true)
     } finally {
       setBusy(false)
@@ -1219,7 +1224,7 @@ export async function laboratory(published) {
   })
   if(editor){$('save').onclick=saveWorld;$('publish').onclick=publishWorld}
   async function loadWorld(text) {
-    const incoming = new Map(),startAssetId=assetId
+    const incoming = new Map(),batch=assetBatch()
     let admitted=false
     try {
     const { models, ...world } = JSON.parse(text)
@@ -1227,17 +1232,13 @@ export async function laboratory(published) {
     const projectData=campaignData(world)
     if(projectData&&editor)for(const scene of projectData.document.documents)await prepareScene(scene.world)
     if(['forest','rocky'].includes(environmentValues(world).surface))await view.prepareTerrain()
-    let total = assetBytes
     for (const e of world.entities) {
       if (e.kind !== 'glb' || incoming.has(e.asset)) continue
       const source = models?.[e.asset]
       if (typeof source !== 'string' || source.length > (limit * 4) / 3 + 4)
         throw Error('Modelo GLB ausente ou inválido.')
       const bytes = Uint8Array.from(atob(source), (letter) => letter.charCodeAt(0))
-      total += bytes.byteLength
-      if (bytes.byteLength > limit || total > limit * 3)
-        throw Error('Limite de tamanho dos modelos atingido.')
-      incoming.set(e.asset, { id: 'glb-' + ++assetId, model: await loadModel(bytes.buffer), bytes })
+      incoming.set(e.asset, await batch.admit(bytes,e.asset))
     }
     checkModels(world,id=>incoming.get(id)?.model)
     requireOperationModelBindings(world,createOperationAssetResolver(id=>incoming.get(id)))
@@ -1279,8 +1280,7 @@ export async function laboratory(published) {
       delete draft.stormEvent
       Object.assign(draft, world)
     });else publishedDocument=validate(world)
-    for (const asset of incoming.values()) assets.set(asset.id, asset)
-    assetBytes = total
+    commitAssets(batch)
     admitted=true
     revision++
     pending = selected = undefined
@@ -1288,8 +1288,9 @@ export async function laboratory(published) {
     if(editor&&world.riverCrossing&&world.campaign)view.overlook(field.crossing)
     } catch(error) {
       if(!admitted){
-        // These decoded resources never reached the live registry/history.
-        try{for(const entry of incoming.values())disposeScene(entry.model)}finally{assetId=startAssetId}
+        // Only new staged resources belong to this rejected transaction.
+        // Reused models are still owned by the existing history and scene.
+        batch.discard()
       }
       throw error
     }
