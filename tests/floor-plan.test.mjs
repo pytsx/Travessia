@@ -69,3 +69,65 @@ test('follow camera sweeps once against the terrain and never moves the actor',a
  assert.equal(cam.position.z,3)
  assert.equal(calls,1)
 })
+
+function wallRunDocument(grid,axis,origin=-2){
+ const parts=[]
+ for(let i=0;i<3;i++){
+  const x=axis?origin:origin+i,z=axis?origin+i:origin
+  parts.push({kind:'floor',x,z,level:0,turn:0,deck:2,base:1.9},
+   {kind:'wall',x,z,level:0,turn:axis})
+ }
+ return readFloorPlan({...createFloorPlan({grid}),parts})
+}
+const wallBounds=c=>[c.x-c.halfX,c.x+c.halfX,c.z-c.halfZ,c.z+c.halfZ]
+const approx=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} vs ${b}`)
+test('both wall directions occupy each full grid interval without seam gaps',()=>{
+ for(const grid of [1.5,2.25,4])for(const q of [0,1]){
+  const doc=wallRunDocument(grid,q),wall=compileFloorPlan(doc).filter(p=>p.kind==='wall')
+  for(let i=0;i<wall.length;i++){
+   const bounds=wallBounds(wall[i].colliders[0]),axis=q?2:0
+   approx(bounds[axis],(-2+i)*grid);approx(bounds[axis+1],(-1+i)*grid)
+   if(i)approx(wallBounds(wall[i-1].colliders[0])[axis+1],bounds[axis])
+  }
+ }
+})
+// All nonempty intersections: 4 corners, 4 tees and a cross, near a
+// negative origin, same wall thickness on either axis.
+test('wall intersections fill their entire joint square without overlapping colliders or visual geometry',async()=>{
+ const {Box3}=await import('three')
+ for(const bits of [5,6,9,10,7,11,13,14,15]){
+  const x=-1,z=-2,g=1.5
+  const floors=[]
+  for(const dx of [-1,0])for(const dz of [-1,0])floors.push({kind:'floor',x:x+dx,z:z+dz,level:0,turn:0,deck:2,base:1.9})
+  const edges=[[x-1,z,0],[x,z,0],[x,z-1,1],[x,z,1]].filter((p,i)=>bits&(1<<i)).map(([x,z,turn])=>({kind:'wall',x,z,turn,level:0}))
+  const doc=readFloorPlan({...createFloorPlan({grid:g}),parts:[...floors,...edges]})
+  const compiled=compileFloorPlan(doc).filter(p=>p.kind==='wall'),boxes=compiled.map(p=>wallBounds(p.colliders[0]))
+  for(const [i,a] of boxes.entries())for(const b of boxes.slice(i+1)){
+   assert.ok(Math.min(a[1],b[1])-Math.max(a[0],b[0])<1e-8||Math.min(a[3],b[3])-Math.max(a[2],b[2])<1e-8,`overlapping joint ${bits}`)
+  }
+  for(const dx of [-.04,-.02,.02,.04])for(const dz of [-.04,-.02,.02,.04])assert.equal(boxes.filter(b=>x*g+dx>b[0]&&x*g+dx<b[1]&&z*g+dz>b[2]&&z*g+dz<b[3]).length,1,`joint hole ${bits}`)
+  for(const [i,p] of compiled.entries()){
+   const b=p.instantiate()
+   b.root.updateMatrixWorld(true)
+   const actual=new Box3().setFromObject(b.root)
+   const expected=boxes[i]
+   for(const [a,e] of [[actual.min.x,expected[0]],[actual.max.x,expected[1]],[actual.min.z,expected[2]],[actual.max.z,expected[3]]])assert.ok(Math.abs(a-e)<1e-6)
+   b.dispose()
+  }
+  const reopened=compileFloorPlan(readFloorPlan(JSON.parse(JSON.stringify(doc)))).filter(p=>p.kind==='wall')
+  assert.deepEqual(reopened.map(p=>p.colliders),compiled.map(p=>p.colliders))
+ }
+})
+test('changing a junction updates existing geometry without charging additional authored pieces',()=>{
+ const base=floorSession(wallRunDocument(1.5,1,0))
+ const input={kind:'wall',from:{x:.2,z:0},turn:0}
+ const result=editFloorPlan(base,input,{height:()=>2})
+ assert.equal(result.added.length,1);assert.equal(result.removed.length,0)
+ assert.ok(result.updated.length>=1)
+ const back=editFloorPlan(result.session,{kind:'undo'}, {height:()=>2})
+ assert.deepEqual(back.session.doc,base.doc)
+ assert.equal(back.added.length,0);assert.equal(back.removed.length,1)
+ assert.ok(back.updated.length>=1)
+ const restored=compileFloorPlan(back.session.doc).filter(p=>p.kind==='wall')
+ assert.deepEqual(restored.map(p=>p.colliders),compileFloorPlan(base.doc).filter(p=>p.kind==='wall').map(p=>p.colliders))
+})
