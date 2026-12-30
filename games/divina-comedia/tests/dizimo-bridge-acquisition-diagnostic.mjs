@@ -28,6 +28,7 @@ try{
   console.log('open')
   const ordinary=process.env.DIZIMO_CAMPAIGN_PREFERENCE==='1'
   const frames=Number(process.env.FILM_TICKS??0)
+  if(process.env.FULL_ROSTER)assert.ok(ordinary&&['stay','withdraw'].includes(process.env.FULL_ROSTER))
   if(frames){
     assert.ok(out&&ordinary)
     await page.exposeFunction('bridgeFrame',(j,data)=>writeFileSync(join(out,String(j).padStart(4,'0')+'.jpg'),Buffer.from(data.split(',')[1],'base64')))
@@ -108,7 +109,7 @@ try{
   await snap('06-aqueronte')
   // The original bridge fixture just proved the same Game, camera and
   // actor crossed the real connection. The pilot cannot own a bridge mob.
-  const after=await page.evaluate(async({wallRadius,ordinary,frames,rosterIntact})=>{
+  const after=await page.evaluate(async({wallRadius,ordinary,frames,rosterIntact,withdraw})=>{
     const g=lab.game,v=lab.view,p=g.p,dt=1/60
     if(!g.character?.surfaces||g.connection?.active||g.i!==1)throw Error('Destination authority unavailable')
     if(ordinary&&(!g.guardProtection||!g.dizimoPilot||g.dizimoBodyEnabled||g.data.free))throw Error('Missing normal campaign protection after crossing')
@@ -248,15 +249,16 @@ try{
     g.shoot=originalShoot
     if(observedShot)flight.push({tick:-1,...sampleShot(observedShot)})
     const paid={cost:beforeMana-p.mana,expected:base.cost,damage:base.damage,projectiles:g.shots.length-previousShots,cooldown:g.book.remaining('fire',g.time),castWitness}
-    const samples=[],cameras=[]
+    const samples=[],cameras=[],friends=g.friends.length
     if(frames)lab.settings.third=false
     const slot=v.cast.pool.get(a)
     for(let i=0;i<1020;i++){
-      g.tick(dt,{})
+      // Keep allies and targets intact. Only the player retreats via movement input.
+      g.tick(dt,withdraw&&i>=36&&i<180?{z:-1,run:true}:{})
       observeActivation();const r=g.dizimoPilot?.receipt
       if(observedShot&&g.shots.includes(observedShot))flight.push({tick:i,...sampleShot(observedShot)})
       const tick=Math.round(g.time*60)
-      samples.push({tick:i,time:g.time,swell:g.climate.state.swell,hp:a.hp,receipt:r&&{...r},pos:[a.x,a.z],moving:a.moving,depth:g.field.depth(a.x,a.z),kcc:kcc.get(tick)||0,adoption:adoption.get(tick)??{attempts:0,accepted:0,unchanged:true},sameSlot:!slot||slot===v.cast.pool.get(a)})
+      samples.push({tick:i,time:g.time,patrol:window.readPatrol?.(a)?.intent?.kind,player:[p.x,p.z],swell:g.climate.state.swell,hp:a.hp,receipt:r&&{...r},pos:[a.x,a.z],moving:a.moving,depth:g.field.depth(a.x,a.z),kcc:kcc.get(tick)||0,adoption:adoption.get(tick)??{attempts:0,accepted:0,unchanged:true},sameSlot:!slot||slot===v.cast.pool.get(a)})
       if(i<frames&&i%4===0){
         v.draw(dt*4,null)
         const gl=v.display.gl.getContext()
@@ -267,8 +269,8 @@ try{
     }
     v.draw(dt,null)
     g.onProjectileEvent=previousEvent
-    return {cameras,ordinary,rosterIntact,roster,activation,selected:a.id,initialHp,paid,approach,witness,projectile:{launches,terminals,flight},samples,final: g.dizimoPilot?.receipt,chapter:g.i,physicalBrasa:g.physicalBrasa}
-  },{wallRadius,ordinary,frames,rosterIntact:process.env.FULL_ROSTER==='1'})
+    return {resources:g.dizimoPilot.stats,cameras,ordinary,rosterIntact,withdraw,friends,roster,activation,selected:a.id,initialHp,paid,approach,witness,projectile:{launches,terminals,flight},samples,final: g.dizimoPilot?.receipt,chapter:g.i,physicalBrasa:g.physicalBrasa}
+  },{wallRadius,ordinary,frames,rosterIntact:!!process.env.FULL_ROSTER,withdraw:process.env.FULL_ROSTER==='withdraw'})
   if(out&&process.env.TRACE_LOADS)await (await import('../../../tools/body-campaign/watch.mjs')).saveLoads(page,out)
   if(out)writeFileSync(join(out,'07-dizimo-body.json'),JSON.stringify(after,null,2))
   assert.equal(after.selected,100)
@@ -282,15 +284,29 @@ try{
   assert.equal(after.projectile.launches.length,1,'actual paid launch observed through original shoot')
   assert.equal(after.projectile.terminals.length,1,'actual terminal receipt observed through original runtime')
   console.log('campaign projectile witness',JSON.stringify({launches:after.projectile.launches,terminals:after.projectile.terminals,samples:after.projectile.flight.length}))
-  assert.equal(after.samples.at(-1).hp,after.initialHp-after.paid.damage)
-  assert.ok(after.samples.every(s=>s.sameSlot))
+  if(after.rosterIntact){
+    assert.ok(after.friends>0)
+    assert.equal(after.samples.find(s=>s.receipt?.joints).hp,after.initialHp-after.paid.damage)
+    console.log('HP changes',after.samples.filter((s,i)=>s.hp!==after.samples[i-1]?.hp).map(s=>[s.tick,s.hp]))
+    if(after.withdraw)assert.ok(after.samples.at(-1).hp>0,'survival required to claim recovery')
+  }else assert.equal(after.samples.at(-1).hp,after.initialHp-after.paid.damage)
+  const lethal=ordinary&&after.rosterIntact&&!after.withdraw
+  // Only a despawned corpse may have lost the presentation slot.
+  assert.ok(after.samples.every(s=>s.sameSlot||(lethal&&s.hp===0&&!s.receipt)))
   assert.ok(after.samples.some(s=>s.receipt?.id===100&&s.receipt.owner==='rapier'&&s.receipt.joints===14))
   assert.ok(after.witness.acquisition&&after.witness.hostAnchor&&after.witness.reference.length>0,'actual campaign rig acquisition witness')
   assert.ok(after.samples.every(s=>s.kcc+s.adoption.attempts<=1&&s.adoption.unchanged))
   assert.ok(after.samples.every(s=>s.receipt?.owner!=='rapier'||s.kcc===0))
   const returned=after.samples.findIndex(s=>s.receipt?.id===100&&s.receipt.owner==='kcc'&&s.receipt.returns===1&&s.receipt.joints===0&&s.adoption.accepted===1)
   const prior=ordinary&&process.env.CONTROL==='396'
-  if(prior){
+  if(lethal){
+    const death=after.samples.find(s=>s.hp===0)
+    assert.ok(death?.receipt?.joints===14)
+    assert.equal(returned,-1)
+    assert.ok(after.samples.every(s=>s.adoption.accepted===0))
+    assert.ok(!after.samples.at(-1).receipt?.joints)
+    assert.equal(after.resources.segments+after.resources.joints,0)
+  }else if(prior){
     assert.equal(returned,-1)
     assert.ok(Math.abs(after.final.peakRecoveryPenetration-.007411166)<1e-7)
     assert.equal(after.final.owner,'rapier')
@@ -300,6 +316,7 @@ try{
     assert.ok(after.samples.slice(returned+1).some(s=>s.receipt?.owner==='kcc'&&s.kcc===1&&s.moving>.1),'real campaign locomotion resumes')
     if(ordinary){
       assert.ok(after.samples.some(s=>s.receipt?.control?.lead))
+      if(after.withdraw)assert.ok(after.samples.some(s=>s.tick>returned&&s.kcc===1&&s.moving>.1&&s.patrol==='patrol'))
       assert.ok(after.samples[returned].receipt.peakRecoveryPenetration<=.004)
       assert.ok(after.samples.filter(s=>s.tick>returned&&s.kcc===1&&s.moving>.1).length>=120)
     }
@@ -307,5 +324,5 @@ try{
   }
 
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
-  console.log(prior?'Reproduced #396 transfer stall':'PASS actual campaign crossing and exclusive Guarda Dízimo handoff')
+  console.log(lethal?'PASS lethal interruption without adoption':prior?'Reproduced #396 transfer stall':'PASS actual campaign crossing and exclusive Guarda Dízimo handoff')
 }finally{await browser.close()}

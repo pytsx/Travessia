@@ -14,6 +14,7 @@ function summary(dir){
   const back=samples.find(s=>s.adoption.accepted)
   const walk=samples.find(s=>s.tick>back?.tick&&s.kcc===1&&s.moving>.1)
   const moves=samples.filter(s=>s.tick>=walk?.tick&&s.kcc===1&&s.moving>.1)
+  const patrol=moves.filter(s=>s.patrol==='patrol')
   const distance=moves.reduce((n,s)=>n+Math.hypot(s.pos[0]-samples[s.tick-1].pos[0],s.pos[1]-samples[s.tick-1].pos[1]),0)
   assert.equal(paid.cost,12)
   assert.equal(paid.projectiles,1)
@@ -72,7 +73,7 @@ function summary(dir){
   assert.ok(Math.abs(ext[0]-110.56)<1e-4)
   const max=fn=>Math.max(...trace.map(fn))
   for(const foot of Object.values(common.feet))foot.speed/=foot.up
-  return {first,ext,common,diagnostic,controlled:active.find(s=>s.receipt.phase==='controlled')?.tick,back:back?.tick,walk:walk?.tick,speed:walk?.moving,movingTicks:moves.length,distance,
+  return {first,ext,common,diagnostic,patrol:{first:patrol[0]?.tick,ticks:patrol.length},controlled:active.find(s=>s.receipt.phase==='controlled')?.tick,back:back?.tick,walk:walk?.tick,speed:walk?.moving,movingTicks:moves.length,distance,
     adopts:samples.reduce((n,s)=>n+s.adoption.accepted,0),water:Math.max(...active.map(s=>s.depth)),
     allMm:1000*max(x=>x.pen),riseMm:1000*active.at(-1).receipt.peakRecoveryPenetration,anchorMm:1000*max(x=>x.gap),
     legsMm:max(x=>x.legMm),peakHead,head,aux,total,ground,slip:{n:slip.length,max:Math.max(0,...slip)},events}
@@ -85,6 +86,12 @@ assert.equal(a.samples.length,1020)
 assert.equal(b.samples.length,a.samples.length)
 assert.equal(a.rosterIntact,b.rosterIntact)
 assert.deepEqual(a.roster,b.roster)
+if(b.rosterIntact){
+  assert.ok(a.withdraw&&b.withdraw&&a.friends===b.friends&&b.friends>0)
+  assert.deepEqual(a.samples.map(s=>s.player),b.samples.map(s=>s.player))
+  assert.deepEqual(a.samples.map(s=>s.hp),b.samples.map(s=>s.hp))
+  assert.deepEqual(a.cameras,b.cameras)
+}
 // After the renewed attack the game's first-person response changes the view.
 assert.equal(a.cameras.length,b.cameras.length)
 assert.deepEqual(a.cameras.filter(r=>r[0]<768),b.cameras.filter(r=>r[0]<768))
@@ -106,7 +113,11 @@ for(let j=0;j<412;j++){
 }
 for(const k of ['joints','parent'])geometry(a.witness.acquisition.pose[k],b.witness.acquisition.pose[k])
 const before=summary(p),after=summary(q)
-console.log(JSON.stringify({before,after},null,2))
+const cameraPairs=a.cameras.filter((r,i)=>r.every((x,j)=>x===b.cameras[i][j])).length
+const context={friends:b.friends,withdraw:b.withdraw,cameraPairs,frames:b.cameras.length,
+  hp:b.samples.filter((s,i)=>s.hp!==b.samples[i-1]?.hp).map(s=>[s.tick,s.hp])}
+console.log(JSON.stringify({context,before,after},null,2))
+if(b.withdraw)assert.ok(after.patrol.ticks>=120)
 if(after.diagnostic.transfer){
   const {pivot,stable}=after.diagnostic
   assert.equal(stable,12)
