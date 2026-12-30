@@ -37,7 +37,7 @@ function take([name,force,angle,site='pelvis',terrain='flat',walk=false],mode){
   doc.commands=[...((walk||stairs)?[{tick:1,move:1,turn:0,speed:1.55}]:[]),
     ...(stairs?[{tick:52,move:0,turn:0}]:[]),{tick:stairs?97:40,move:0,turn:0,force,angle,site}]
   if(stairs)delete doc.commands[0].speed
-  if(mode==='integrated')doc.npc.adaptiveReach=true
+  if(mode==='integrated'||mode==='steps')doc.npc.adaptiveReach=true
   const source=reference?.find(v=>v.name===name)
   if(source)doc.commands=source.commands
   const spec=compileNpc(doc),sim=previewHost(spec,{slopeDegrees:source?.slopeDegrees??(name==='slantWalk'?19.615133305549055:10)})
@@ -47,7 +47,12 @@ function take([name,force,angle,site='pelvis',terrain='flat',walk=false],mode){
   let t=0,last,leg=0
   const measure=observer(r=>trace.push({...r,t}))
   const attach=sim.physics.attachBody
-  sim.physics.attachBody=o=>attach({...o,observeBody:measure})
+  sim.physics.attachBody=o=>{
+    // The extra step policy lost two native returns. Only this explicit
+    // ablation requests it. The Studio and the campaign use the same F.
+    const recipe=mode==='steps'?{...o.recipe,recovery:{...o.recipe.recovery,balanceSteps:true}}:o.recipe
+    return attach({...o,recipe,observeBody:measure})
+  }
   const {apply,model}=driveNpc({rig,mesh,sim,person:parent,spec,resetMotion:motion.reset,
     sample(b,time,resolve,dt){pose(dt,b,spec.recipe,time,{resolve})}})
   try{
@@ -82,7 +87,8 @@ function take([name,force,angle,site='pelvis',terrain='flat',walk=false],mode){
     if(!process.env.REFERENCE)assert.equal(origins.impact?.count??0,trace.length?1:0)
     const peak=trace.find(f=>f.tilt>=Math.PI/3)
     const slip=trace.flatMap(f=>Object.values(f.skin).flatMap(s=>s?.slip==null?[]:[s.slip*1000])).sort((a,b)=>a-b)
-    const result={name,mode,plan:trace.find(f=>f.plan)?.plan,active:trace.filter(f=>f.active).length,commands:doc.commands,terrain,changes,n:trace.length,
+    const requests=trace.filter(f=>f.decision?.balanceStep).map(f=>({tick:f.t,...f.decision.balanceStep}))
+    const result={name,mode,plan:trace.find(f=>f.plan)?.plan,active:trace.filter(f=>f.active).length,commands:doc.commands,terrain,changes,n:trace.length,requests,
       fall:trace.find(r=>r.state==='falling')?.t??null,back:changes.find(a=>a[4])?.[0]??null,
       lean:peak?Math.atan2(peak.facing.x,peak.facing.z)*180/Math.PI:null,
       hand:trace.find(f=>f.patches.some(p=>p.role==='palm'))?.t??null,

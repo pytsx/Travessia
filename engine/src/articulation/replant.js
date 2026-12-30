@@ -19,6 +19,54 @@ function grips(n,mu){
   return n.y>0&&Math.hypot(n.x,n.z)<mu*n.y
 }
 
+// The same hip and knee motors perform the stride. The tip is never
+// placed at the prediction. A second request must follow a real unloading
+// and reloading of the preceding tip, not simply the end of its curve.
+export function chooseBalanceStep(feet,reactions,capture,surfaces,scale,slope,landed){
+  const loads=feet.map(p=>reactions.reduce((s,r)=>s+(r.id===p.s.id?r.ns:0),0))
+  const total=loads[0]+loads[1]
+  if(feet.length!==2||!(total>0))return null
+  const candidates=feet.map((foot,i)=>{
+    const other=feet[1-i]
+    if(landed&&other!==landed)return null
+    const hold=support({reactions},other)
+    if(!hold||!grips(hold.normal,hold.friction)||hold.normal.y<slope)return null
+    const knee=foot.parent,hip=knee.parent
+    const start=new Vector3().copy(foot.body.translation())
+    const dir=axis(hip).cross(new Vector3(0,-1,0)).normalize()
+    const delta=capture.clone().sub(start).setY(0)
+    const radius=foot.pad.radius*scale
+    const span=hip.length+knee.length
+    const distance=Math.max(-foot.pad.reach*scale,Math.min(foot.pad.reach*scale,dir.dot(delta)))
+    if(Math.abs(distance)<radius||span<=radius)return null
+    const stride=Math.max(-.31,Math.min(.31,Math.asin(Math.max(-1,Math.min(1,distance/span)))))
+    const travel=dir.multiplyScalar(Math.sin(stride)*span)
+    const reach=foot.pad.reach*scale, count=Math.ceil(travel.length()/radius)
+    const origin=start.clone().setY(hold.point.y)
+    let landing
+    for(let j=1;j<=count;j++){
+      const point=origin.clone().addScaledVector(travel,j/count)
+      const hit=surfaces.sampleFootprint(point,reach,reach)
+      if(!hit||hit.handle!==hold.handle||hit.normal.y<slope||!grips(hit.normal,hold.friction))return null
+      const rise=hit.point.y-origin.y
+      if(Math.abs(rise)>radius+knee.length*(1-Math.cos(.42*Math.sin(Math.PI*j/count))))return null
+      landing=new Vector3().copy(hit.point)
+    }
+    if(!landing||landing.distanceTo(pivot(hip))>span+foot.length)return null
+    const path=landing.clone().sub(hold.point).setY(0)
+    if(path.length()<radius+other.pad.radius*scale)return null
+    const error=capture.clone().sub(hold.point).setY(0)
+    const t=Math.max(0,Math.min(1,error.dot(path)/path.lengthSq()))
+    const miss=error.addScaledVector(path,-t).length()
+    if(miss>=delta.length())return null
+    const cost=Math.hypot(miss,radius*loads[i]/total,hold.tangent*18/60)
+    return {tip:foot,knee,hip,stride,cost,unloaded:loads[i]===0}
+  })
+  const [a,b]=candidates
+  if(!a&&!b||a?.cost===b?.cost)return null
+  return !b||a&&a.cost<b.cost?a:b
+}
+
 // Choose the leg whose existing knee/ankle release can roll clear of
 // the other shoe. The projection is a feasibility estimate only. Neither
 // probe points nor the predicted capture point become solver contacts.

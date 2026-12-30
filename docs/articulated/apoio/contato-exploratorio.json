@@ -1,0 +1,360 @@
+{
+  "reference": {
+    "n": 24,
+    "F": 19,
+    "G": 19,
+    "differences": []
+  },
+  "validation": {
+    "n": 32,
+    "F": 12,
+    "G": 13,
+    "differences": [
+      {
+        "index": 18,
+        "input": {
+          "pair": 9,
+          "mirror": false,
+          "angle": 15,
+          "percent": -3,
+          "phase": 3
+        },
+        "decision": 369,
+        "selected": "foot_r",
+        "F": null,
+        "G": null,
+        "peakMm": [
+          7.984809577465057,
+          7.984809577465057
+        ],
+        "selfMm": [
+          6.936617195606232,
+          6.936617195606232
+        ],
+        "totalNms": [
+          1372.1984253840014,
+          1066.629448349683
+        ]
+      },
+      {
+        "index": 19,
+        "input": {
+          "pair": 9,
+          "mirror": true,
+          "angle": 15,
+          "percent": -3,
+          "phase": 3
+        },
+        "decision": 362,
+        "selected": "foot_l",
+        "F": null,
+        "G": null,
+        "peakMm": [
+          7.761351764202118,
+          7.761351764202118
+        ],
+        "selfMm": [
+          7.761351764202118,
+          7.761351764202118
+        ],
+        "totalNms": [
+          1290.4144052483484,
+          1087.8060499830285
+        ]
+      },
+      {
+        "index": 22,
+        "input": {
+          "pair": 11,
+          "mirror": false,
+          "angle": 0,
+          "percent": 0,
+          "phase": 5
+        },
+        "decision": 390,
+        "selected": "foot_r",
+        "F": null,
+        "G": 568,
+        "peakMm": [
+          7.699660491198301,
+          8.18849541246891
+        ],
+        "selfMm": [
+          7.3609547689557076,
+          6.943788379430771
+        ],
+        "totalNms": [
+          1588.6716729726136,
+          998.6814166514782
+        ]
+      },
+      {
+        "index": 23,
+        "input": {
+          "pair": 11,
+          "mirror": true,
+          "angle": 0,
+          "percent": 0,
+          "phase": 5
+        },
+        "decision": 338,
+        "selected": "foot_l",
+        "F": null,
+        "G": null,
+        "peakMm": [
+          18.998997285962105,
+          18.998997285962105
+        ],
+        "selfMm": [
+          4.624645225703716,
+          4.624645225703716
+        ],
+        "totalNms": [
+          1219.1484431277372,
+          1024.8990121317092
+        ]
+      }
+    ]
+  },
+  "replication": {
+    "n": 48,
+    "F": 6,
+    "G": 10,
+    "differences": [
+      {
+        "index": 17,
+        "input": {
+          "phase": 2,
+          "angle": -22.5,
+          "mirror": true,
+          "pair": 8,
+          "percent": -2.5
+        },
+        "decision": 659,
+        "selected": "foot_l",
+        "F": null,
+        "G": null,
+        "peakMm": [
+          11.411570012569427,
+          11.411570012569427
+        ],
+        "selfMm": [
+          6.933160126209259,
+          6.933160126209259
+        ],
+        "totalNms": [
+          1190.5901282550576,
+          1190.5901282550576
+        ]
+      },
+      {
+        "index": 20,
+        "input": {
+          "phase": 2,
+          "angle": 7.5,
+          "mirror": false,
+          "pair": 10,
+          "percent": -2.5
+        },
+        "decision": 495,
+        "selected": "foot_r",
+        "F": null,
+        "G": null,
+        "peakMm": [
+          8.54722410440445,
+          8.54722410440445
+        ],
+        "selfMm": [
+          8.54722410440445,
+          8.54722410440445
+        ],
+        "totalNms": [
+          1273.7208086665662,
+          1185.139098305602
+        ]
+      },
+      {
+        "index": 24,
+        "input": {
+          "phase": 3,
+          "angle": -22.5,
+          "mirror": false,
+          "pair": 12,
+          "percent": -2.5
+        },
+        "decision": 351,
+        "selected": "foot_r",
+        "F": null,
+        "G": 565,
+        "peakMm": [
+          23.46307784318924,
+          23.46307784318924
+        ],
+        "selfMm": [
+          6.235674023628235,
+          6.235674023628235
+        ],
+        "totalNms": [
+          1220.0160972249384,
+          926.2901896561772
+        ]
+      },
+      {
+        "index": 26,
+        "input": {
+          "phase": 3,
+          "angle": -7.5,
+          "mirror": false,
+          "pair": 13,
+          "percent": 2.5
+        },
+        "decision": 374,
+        "selected": "foot_r",
+        "F": null,
+        "G": 608,
+        "peakMm": [
+          12.228017672896385,
+          12.228017672896385
+        ],
+        "selfMm": [
+          4.645213484764099,
+          4.645213484764099
+        ],
+        "totalNms": [
+          1278.5247112258257,
+          961.9380155969831
+        ]
+      },
+      {
+        "index": 27,
+        "input": {
+          "phase": 3,
+          "angle": -7.5,
+          "mirror": true,
+          "pair": 13,
+          "percent": 2.5
+        },
+        "decision": 460,
+        "selected": "foot_l",
+        "F": null,
+        "G": 686,
+        "peakMm": [
+          7.702179718762636,
+          7.702179718762636
+        ],
+        "selfMm": [
+          6.46953284740448,
+          6.46953284740448
+        ],
+        "totalNms": [
+          1217.489146235301,
+          978.9100923994539
+        ]
+      },
+      {
+        "index": 28,
+        "input": {
+          "phase": 3,
+          "angle": 7.5,
+          "mirror": false,
+          "pair": 14,
+          "percent": -2.5
+        },
+        "decision": 338,
+        "selected": "foot_r",
+        "F": null,
+        "G": null,
+        "peakMm": [
+          7.984809577465057,
+          7.984809577465057
+        ],
+        "selfMm": [
+          7.630743086338043,
+          7.630743086338043
+        ],
+        "totalNms": [
+          1363.2760635529846,
+          1196.4396845591364
+        ]
+      },
+      {
+        "index": 29,
+        "input": {
+          "phase": 3,
+          "angle": 7.5,
+          "mirror": true,
+          "pair": 14,
+          "percent": -2.5
+        },
+        "decision": 362,
+        "selected": "foot_l",
+        "F": null,
+        "G": null,
+        "peakMm": [
+          8.53849109262228,
+          7.702179718762636
+        ],
+        "selfMm": [
+          8.53849109262228,
+          6.089195609092712
+        ],
+        "totalNms": [
+          1355.2987821169982,
+          1143.0662550931145
+        ]
+      },
+      {
+        "index": 34,
+        "input": {
+          "phase": 4,
+          "angle": -7.5,
+          "mirror": false,
+          "pair": 17,
+          "percent": 2.5
+        },
+        "decision": 353,
+        "selected": "foot_r",
+        "F": null,
+        "G": 521,
+        "peakMm": [
+          7.878726348280907,
+          7.878726348280907
+        ],
+        "selfMm": [
+          4.036381840705872,
+          4.036381840705872
+        ],
+        "totalNms": [
+          1193.4473702592345,
+          723.1347730823682
+        ]
+      },
+      {
+        "index": 42,
+        "input": {
+          "phase": 5,
+          "angle": -7.5,
+          "mirror": false,
+          "pair": 21,
+          "percent": 2.5
+        },
+        "decision": 379,
+        "selected": "foot_r",
+        "F": null,
+        "G": null,
+        "peakMm": [
+          7.699660491198301,
+          7.699660491198301
+        ],
+        "selfMm": [
+          5.455181002616882,
+          5.455181002616882
+        ],
+        "totalNms": [
+          1190.8771356476313,
+          942.0170550068132
+        ]
+      }
+    ]
+  }
+}

@@ -27,6 +27,7 @@ export function validateBodyDefinition(recipe,rig) {
     const c=r.recovery
     check(c?.contactTransfer===undefined||typeof c.contactTransfer==='boolean','contactTransfer')
     check(c?.bilateralReplant===undefined||typeof c.bilateralReplant==='boolean'&&(!c.bilateralReplant||c.contactTransfer===true),'bilateralReplant')
+    check(c?.balanceSteps===undefined||typeof c.balanceSteps==='boolean'&&(!c.balanceSteps||c.bilateralReplant===true),'balanceSteps')
     check(valid(c?.seconds,.5,12)&&valid(c.strength,0,1)&&valid(c.slope,.55,1)&&
       (c.ramp===undefined||valid(c.ramp,.3,Math.min(3,c.seconds))),'recovery')
   }

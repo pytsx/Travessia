@@ -1,0 +1,5362 @@
+{
+  "audit": [
+    {
+      "name": "straight",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 10,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 238,
+          "move": 0,
+          "turn": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 440,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 0,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 7.216,
+      "upperOverlap": {
+        "maxMm": 0,
+        "ticks": 0
+      },
+      "rise": {
+        "ticks": 0,
+        "armTicks": 0,
+        "transferTicks": 0,
+        "armNs": 0,
+        "peakAssistNm": 0
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 243,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.566,
+        2.163
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 672,
+        "p95": 0.001,
+        "p99": 0.008,
+        "max": 0.008
+      },
+      "phase": 125,
+      "opposed": 122,
+      "peakContact": 0,
+      "events": 0,
+      "returns": 0
+    },
+    {
+      "name": "pivot",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 5,
+          "move": 0,
+          "turn": 1
+        },
+        {
+          "tick": 158,
+          "move": 0,
+          "turn": -1
+        },
+        {
+          "tick": 280,
+          "move": 0,
+          "turn": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 440,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 0,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 0,
+        "ticks": 0
+      },
+      "rise": {
+        "ticks": 0,
+        "armTicks": 0,
+        "transferTicks": 0,
+        "armNs": 0,
+        "peakAssistNm": 0
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 203,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.999,
+        1
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 624,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.001
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 0,
+      "events": 0,
+      "returns": 0
+    },
+    {
+      "name": "left",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 1
+        },
+        {
+          "tick": 295,
+          "move": 0,
+          "turn": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 440,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 0,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 0,
+        "ticks": 0
+      },
+      "rise": {
+        "ticks": 0,
+        "armTicks": 0,
+        "transferTicks": 0,
+        "armNs": 0,
+        "peakAssistNm": 0
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 192,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.273,
+        2.543
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 617,
+        "p95": 0.001,
+        "p99": 0.001,
+        "max": 0.002
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 0,
+      "events": 0,
+      "returns": 0
+    },
+    {
+      "name": "right",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": -1
+        },
+        {
+          "tick": 295,
+          "move": 0,
+          "turn": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 440,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 0,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 0,
+        "ticks": 0
+      },
+      "rise": {
+        "ticks": 0,
+        "armTicks": 0,
+        "transferTicks": 0,
+        "armNs": 0,
+        "peakAssistNm": 0
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 192,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.332,
+        2.602
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 617,
+        "p95": 0.001,
+        "p99": 0.001,
+        "max": 0.001
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 0,
+      "events": 0,
+      "returns": 0
+    },
+    {
+      "name": "reverse-turn",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 10,
+          "move": 1,
+          "turn": 1
+        },
+        {
+          "tick": 80,
+          "move": 1,
+          "turn": -1
+        },
+        {
+          "tick": 191,
+          "move": -1,
+          "turn": 1
+        },
+        {
+          "tick": 240,
+          "move": -1,
+          "turn": -1
+        },
+        {
+          "tick": 370,
+          "move": 0,
+          "turn": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 440,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 0,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 0,
+        "ticks": 0
+      },
+      "rise": {
+        "ticks": 0,
+        "armTicks": 0,
+        "transferTicks": 0,
+        "armNs": 0,
+        "peakAssistNm": 0
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 145,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.271,
+        2.564
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 568,
+        "p95": 0.001,
+        "p99": 0.002,
+        "max": 0.002
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 0,
+      "events": 0,
+      "returns": 0
+    },
+    {
+      "name": "curve",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 20,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 77,
+          "move": 1,
+          "turn": 1
+        },
+        {
+          "tick": 201,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 274,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 340,
+          "move": 0,
+          "turn": 0,
+          "force": 95,
+          "angle": 22
+        }
+      ],
+      "kcc": {
+        "ticks": 464,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 346,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 7.214,
+      "upperOverlap": {
+        "maxMm": 60.164,
+        "ticks": 75
+      },
+      "rise": {
+        "ticks": 209,
+        "armTicks": 91,
+        "transferTicks": 2,
+        "armNs": 132.769,
+        "peakAssistNm": 276.514
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 237,
+      "loadedError": 3.189,
+      "skinRangeMm": [
+        -1.388,
+        2.914
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 685,
+        "p95": 0.001,
+        "p99": 0.003,
+        "max": 0.387
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 13.697,
+      "events": 1,
+      "returns": 1,
+      "returnTick": 686
+    },
+    {
+      "name": "stairs",
+      "terrain": "steps",
+      "commands": [
+        {
+          "tick": 15,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 172,
+          "move": 0,
+          "turn": 1
+        },
+        {
+          "tick": 262,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 304,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 450,
+          "move": 0,
+          "turn": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 524,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 0,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 7.216,
+      "upperOverlap": {
+        "maxMm": 0,
+        "ticks": 0
+      },
+      "rise": {
+        "ticks": 0,
+        "armTicks": 0,
+        "transferTicks": 0,
+        "armNs": 0,
+        "peakAssistNm": 0
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 194,
+      "loadedError": 4.564,
+      "skinRangeMm": [
+        0.202,
+        5.716
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 696,
+        "p95": 0.002,
+        "p99": 0.008,
+        "max": 0.017
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 0,
+      "events": 0,
+      "returns": 0
+    },
+    {
+      "name": "back",
+      "terrain": "steps",
+      "commands": [
+        {
+          "tick": 16,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 141,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 190,
+          "move": -1,
+          "turn": 0
+        },
+        {
+          "tick": 371,
+          "move": 0,
+          "turn": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 448,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 0,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 4.71,
+      "upperOverlap": {
+        "maxMm": 0,
+        "ticks": 0
+      },
+      "rise": {
+        "ticks": 0,
+        "armTicks": 0,
+        "transferTicks": 0,
+        "armNs": 0,
+        "peakAssistNm": 0
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 178,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.202,
+        3.785
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 612,
+        "p95": 0.001,
+        "p99": 0.004,
+        "max": 0.01
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 0,
+      "events": 0,
+      "returns": 0
+    },
+    {
+      "name": "grade",
+      "terrain": "slope",
+      "commands": [
+        {
+          "tick": 5,
+          "move": 0,
+          "turn": 1
+        },
+        {
+          "tick": 50,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 76,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 188,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 218,
+          "move": 0,
+          "turn": -1
+        },
+        {
+          "tick": 308,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 341,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 462,
+          "move": 0,
+          "turn": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 520,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 0,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 7.216,
+      "upperOverlap": {
+        "maxMm": 0,
+        "ticks": 0
+      },
+      "rise": {
+        "ticks": 0,
+        "armTicks": 0,
+        "transferTicks": 0,
+        "armNs": 0,
+        "peakAssistNm": 0
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 150,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.197,
+        5.49
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 621,
+        "p95": 0.002,
+        "p99": 0.005,
+        "max": 0.021
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 0,
+      "events": 0,
+      "returns": 0
+    },
+    {
+      "name": "landing",
+      "terrain": "steps",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 96,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 135,
+          "move": 0,
+          "turn": 1
+        },
+        {
+          "tick": 220,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 260,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 390,
+          "move": 0,
+          "turn": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 440,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 0,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 7.216,
+      "upperOverlap": {
+        "maxMm": 0,
+        "ticks": 0
+      },
+      "rise": {
+        "ticks": 0,
+        "armTicks": 0,
+        "transferTicks": 0,
+        "armNs": 0,
+        "peakAssistNm": 0
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 136,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.172,
+        3.752
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 557,
+        "p95": 0.002,
+        "p99": 0.007,
+        "max": 0.012
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 0,
+      "events": 0,
+      "returns": 0
+    },
+    {
+      "name": "zig",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 8,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 48,
+          "move": 1,
+          "turn": 1
+        },
+        {
+          "tick": 128,
+          "move": 1,
+          "turn": -1
+        },
+        {
+          "tick": 202,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 258,
+          "move": 0,
+          "turn": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 440,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 0,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 7.114,
+      "upperOverlap": {
+        "maxMm": 0,
+        "ticks": 0
+      },
+      "rise": {
+        "ticks": 0,
+        "armTicks": 0,
+        "transferTicks": 0,
+        "armNs": 0,
+        "peakAssistNm": 0
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 217,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.326,
+        3.426
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 644,
+        "p95": 0.001,
+        "p99": 0.002,
+        "max": 0.008
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 0,
+      "events": 0,
+      "returns": 0
+    },
+    {
+      "name": "flat-0-100",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0,
+          "force": 35,
+          "angle": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 640,
+        "legPeakMm": 0.769,
+        "inside": 4,
+        "longestTicks": 2
+      },
+      "rapier": {
+        "ticks": 360,
+        "legPeakMm": 1.609,
+        "inside": 70,
+        "longestTicks": 56
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 25.16,
+        "ticks": 33
+      },
+      "rise": {
+        "ticks": 179,
+        "armTicks": 62,
+        "transferTicks": 8,
+        "armNs": 186.78,
+        "peakAssistNm": 255.128
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 640,
+      "loadedError": 3.507,
+      "skinRangeMm": [
+        -0.398,
+        1
+      ],
+      "maxPole": 0.272,
+      "slip": {
+        "n": 1276,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.012
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 12.977,
+      "events": 2,
+      "returns": 1,
+      "returnTick": 400
+    },
+    {
+      "name": "flat-0-172.75",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 172.75,
+          "angle": 0
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0,
+          "force": 107.96875,
+          "angle": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 617,
+        "legPeakMm": 0.769,
+        "inside": 4,
+        "longestTicks": 2
+      },
+      "rapier": {
+        "ticks": 383,
+        "legPeakMm": 2.882,
+        "inside": 222,
+        "longestTicks": 192
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 18.579,
+        "ticks": 67
+      },
+      "rise": {
+        "ticks": 202,
+        "armTicks": 103,
+        "transferTicks": 42,
+        "armNs": 332.258,
+        "peakAssistNm": 255.128
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 617,
+      "loadedError": 4.958,
+      "skinRangeMm": [
+        -0.674,
+        1
+      ],
+      "maxPole": 0.272,
+      "slip": {
+        "n": 1230,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.024
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 20.194,
+      "events": 2,
+      "returns": 1,
+      "returnTick": 423
+    },
+    {
+      "name": "flat-180-100",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 180
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0,
+          "force": 35,
+          "angle": 180
+        }
+      ],
+      "kcc": {
+        "ticks": 555,
+        "legPeakMm": 1.435,
+        "inside": 5,
+        "longestTicks": 2
+      },
+      "rapier": {
+        "ticks": 445,
+        "legPeakMm": 4.606,
+        "inside": 253,
+        "longestTicks": 216
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 30.93,
+        "ticks": 68
+      },
+      "rise": {
+        "ticks": 248,
+        "armTicks": 134,
+        "transferTicks": 62,
+        "armNs": 316.115,
+        "peakAssistNm": 226.781
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 555,
+      "loadedError": 4.441,
+      "skinRangeMm": [
+        -1.019,
+        1
+      ],
+      "maxPole": 0.272,
+      "slip": {
+        "n": 1106,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.012
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 8.107,
+      "events": 2,
+      "returns": 1,
+      "returnTick": 485
+    },
+    {
+      "name": "flat-180-172.75",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 172.75,
+          "angle": 180
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0,
+          "force": 107.96875,
+          "angle": 180
+        }
+      ],
+      "kcc": {
+        "ticks": 555,
+        "legPeakMm": 2.669,
+        "inside": 5,
+        "longestTicks": 2
+      },
+      "rapier": {
+        "ticks": 445,
+        "legPeakMm": 4.445,
+        "inside": 246,
+        "longestTicks": 211
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 32.246,
+        "ticks": 49
+      },
+      "rise": {
+        "ticks": 255,
+        "armTicks": 134,
+        "transferTicks": 62,
+        "armNs": 321.348,
+        "peakAssistNm": 226.781
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 555,
+      "loadedError": 6.963,
+      "skinRangeMm": [
+        -1.05,
+        7.733
+      ],
+      "maxPole": 0.272,
+      "slip": {
+        "n": 1105,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.004
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 9.7,
+      "events": 2,
+      "returns": 1,
+      "returnTick": 485
+    },
+    {
+      "name": "slope-0-100",
+      "terrain": "slope",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0,
+          "force": 35,
+          "angle": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 588,
+        "legPeakMm": 15.186,
+        "inside": 20,
+        "longestTicks": 10
+      },
+      "rapier": {
+        "ticks": 412,
+        "legPeakMm": 15.186,
+        "inside": 217,
+        "longestTicks": 154
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 52.897,
+        "ticks": 137
+      },
+      "rise": {
+        "ticks": 212,
+        "armTicks": 88,
+        "transferTicks": 27,
+        "armNs": 354.639,
+        "peakAssistNm": 262.53
+      },
+      "misses": 1,
+      "missedHandoff": 1,
+      "afterReturn": 0,
+      "crossed": 2,
+      "both": 560,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        1.014,
+        1.016
+      ],
+      "maxPole": 0.409,
+      "slip": {
+        "n": 1142,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.001
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 13.682,
+      "events": 2,
+      "returns": 1,
+      "returnTick": 452
+    },
+    {
+      "name": "slope-0-172.75",
+      "terrain": "slope",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 172.75,
+          "angle": 0
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0,
+          "force": 107.96875,
+          "angle": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 597,
+        "legPeakMm": 0.336,
+        "inside": 9,
+        "longestTicks": 8
+      },
+      "rapier": {
+        "ticks": 403,
+        "legPeakMm": 3.209,
+        "inside": 203,
+        "longestTicks": 95
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 21.04,
+        "ticks": 159
+      },
+      "rise": {
+        "ticks": 207,
+        "armTicks": 88,
+        "transferTicks": 27,
+        "armNs": 332.146,
+        "peakAssistNm": 262.53
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 597,
+      "loadedError": 4.633,
+      "skinRangeMm": [
+        -0.982,
+        1.016
+      ],
+      "maxPole": 0.407,
+      "slip": {
+        "n": 1190,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.137
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 7.162,
+      "events": 2,
+      "returns": 1,
+      "returnTick": 443
+    },
+    {
+      "name": "slope-180-100",
+      "terrain": "slope",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 180
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0,
+          "force": 35,
+          "angle": 180
+        }
+      ],
+      "kcc": {
+        "ticks": 545,
+        "legPeakMm": 8.812,
+        "inside": 10,
+        "longestTicks": 8
+      },
+      "rapier": {
+        "ticks": 455,
+        "legPeakMm": 8.812,
+        "inside": 436,
+        "longestTicks": 235
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 17.329,
+        "ticks": 60
+      },
+      "rise": {
+        "ticks": 241,
+        "armTicks": 124,
+        "transferTicks": 52,
+        "armNs": 252.366,
+        "peakAssistNm": 233.36
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 544,
+      "loadedError": 5.016,
+      "skinRangeMm": [
+        1.014,
+        6.122
+      ],
+      "maxPole": 0.411,
+      "slip": {
+        "n": 1084,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.001
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 7.996,
+      "events": 2,
+      "returns": 1,
+      "returnTick": 495
+    },
+    {
+      "name": "slope-180-172.75",
+      "terrain": "slope",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 172.75,
+          "angle": 180
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0,
+          "force": 107.96875,
+          "angle": 180
+        }
+      ],
+      "kcc": {
+        "ticks": 590,
+        "legPeakMm": 5.573,
+        "inside": 10,
+        "longestTicks": 8
+      },
+      "rapier": {
+        "ticks": 410,
+        "legPeakMm": 5.573,
+        "inside": 339,
+        "longestTicks": 114
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 23.235,
+        "ticks": 67
+      },
+      "rise": {
+        "ticks": 226,
+        "armTicks": 126,
+        "transferTicks": 54,
+        "armNs": 248.127,
+        "peakAssistNm": 233.36
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 589,
+      "loadedError": 2.497,
+      "skinRangeMm": [
+        -0.82,
+        1.016
+      ],
+      "maxPole": 0.411,
+      "slip": {
+        "n": 1175,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.172
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 6.567,
+      "events": 2,
+      "returns": 1,
+      "returnTick": 450
+    },
+    {
+      "name": "flat-oblique",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 172.75,
+          "angle": -138.81864943258446
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0,
+          "force": 107.96875,
+          "angle": -138.32731265049787
+        }
+      ],
+      "kcc": {
+        "ticks": 558,
+        "legPeakMm": 3.656,
+        "inside": 5,
+        "longestTicks": 2
+      },
+      "rapier": {
+        "ticks": 442,
+        "legPeakMm": 4.771,
+        "inside": 277,
+        "longestTicks": 209
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 31.484,
+        "ticks": 69
+      },
+      "rise": {
+        "ticks": 254,
+        "armTicks": 136,
+        "transferTicks": 64,
+        "armNs": 310.902,
+        "peakAssistNm": 226.781
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 558,
+      "loadedError": 3.79,
+      "skinRangeMm": [
+        -1.055,
+        4.612
+      ],
+      "maxPole": 0.272,
+      "slip": {
+        "n": 1111,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.009
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 10.811,
+      "events": 2,
+      "returns": 1,
+      "returnTick": 482
+    },
+    {
+      "name": "slope-oblique",
+      "terrain": "slope",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 172.75,
+          "angle": -138.81864943258446
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0,
+          "force": 107.96875,
+          "angle": -138.32731265049787
+        }
+      ],
+      "kcc": {
+        "ticks": 519,
+        "legPeakMm": 9.552,
+        "inside": 10,
+        "longestTicks": 8
+      },
+      "rapier": {
+        "ticks": 481,
+        "legPeakMm": 9.552,
+        "inside": 445,
+        "longestTicks": 255
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 26.078,
+        "ticks": 107
+      },
+      "rise": {
+        "ticks": 289,
+        "armTicks": 135,
+        "transferTicks": 63,
+        "armNs": 356.186,
+        "peakAssistNm": 233.36
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 519,
+      "loadedError": 5.747,
+      "skinRangeMm": [
+        -1.579,
+        7.47
+      ],
+      "maxPole": 0.411,
+      "slip": {
+        "n": 1033,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.205
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 8.646,
+      "events": 2,
+      "returns": 1,
+      "returnTick": 521
+    },
+    {
+      "name": "early",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 180
+        },
+        {
+          "tick": 11,
+          "move": 0,
+          "turn": 0,
+          "force": 35,
+          "angle": 180
+        }
+      ],
+      "kcc": {
+        "ticks": 251,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 549,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 15.74,
+        "ticks": 15
+      },
+      "rise": {
+        "ticks": 387,
+        "armTicks": 177,
+        "transferTicks": 69,
+        "armNs": 533.023,
+        "peakAssistNm": 257.361
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 251,
+      "loadedError": 3.785,
+      "skinRangeMm": [
+        -1.368,
+        1
+      ],
+      "maxPole": 0.222,
+      "slip": {
+        "n": 498,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.009
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 14.235,
+      "events": 2,
+      "returns": 1,
+      "returnTick": 550
+    },
+    {
+      "name": "grade-2",
+      "terrain": "slope",
+      "slopeDegrees": 2,
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 172.75,
+          "angle": -138.81864943258446
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0,
+          "force": 107.96875,
+          "angle": -138.32731265049787
+        }
+      ],
+      "kcc": {
+        "ticks": 571,
+        "legPeakMm": 4.867,
+        "inside": 7,
+        "longestTicks": 4
+      },
+      "rapier": {
+        "ticks": 429,
+        "legPeakMm": 5.199,
+        "inside": 267,
+        "longestTicks": 212
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 33.357,
+        "ticks": 51
+      },
+      "rise": {
+        "ticks": 236,
+        "armTicks": 134,
+        "transferTicks": 62,
+        "armNs": 317.526,
+        "peakAssistNm": 227.938
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 570,
+      "loadedError": 1.92,
+      "skinRangeMm": [
+        -0.526,
+        1.001
+      ],
+      "maxPole": 0.303,
+      "slip": {
+        "n": 1137,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.019
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 7.719,
+      "events": 2,
+      "returns": 1,
+      "returnTick": 469
+    },
+    {
+      "name": "grade-3",
+      "terrain": "slope",
+      "slopeDegrees": 3,
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 172.75,
+          "angle": -138.81864943258446
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0,
+          "force": 107.96875,
+          "angle": -138.32731265049787
+        }
+      ],
+      "kcc": {
+        "ticks": 570,
+        "legPeakMm": 5.314,
+        "inside": 13,
+        "longestTicks": 7
+      },
+      "rapier": {
+        "ticks": 430,
+        "legPeakMm": 5.471,
+        "inside": 269,
+        "longestTicks": 211
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 34.217,
+        "ticks": 51
+      },
+      "rise": {
+        "ticks": 237,
+        "armTicks": 135,
+        "transferTicks": 63,
+        "armNs": 318.827,
+        "peakAssistNm": 228.545
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 569,
+      "loadedError": 2.168,
+      "skinRangeMm": [
+        -0.822,
+        1.002
+      ],
+      "maxPole": 0.302,
+      "slip": {
+        "n": 1135,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.036
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 7.729,
+      "events": 2,
+      "returns": 1,
+      "returnTick": 470
+    },
+    {
+      "name": "grade-4",
+      "terrain": "slope",
+      "slopeDegrees": 4,
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 172.75,
+          "angle": -138.81864943258446
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0,
+          "force": 107.96875,
+          "angle": -138.32731265049787
+        }
+      ],
+      "kcc": {
+        "ticks": 571,
+        "legPeakMm": 7.011,
+        "inside": 9,
+        "longestTicks": 2
+      },
+      "rapier": {
+        "ticks": 429,
+        "legPeakMm": 7.038,
+        "inside": 275,
+        "longestTicks": 214
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 35.584,
+        "ticks": 51
+      },
+      "rise": {
+        "ticks": 236,
+        "armTicks": 132,
+        "transferTicks": 60,
+        "armNs": 315.881,
+        "peakAssistNm": 229.171
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 570,
+      "loadedError": 2.846,
+      "skinRangeMm": [
+        -1.366,
+        1.003
+      ],
+      "maxPole": 0.329,
+      "slip": {
+        "n": 1137,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.065
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 7.59,
+      "events": 2,
+      "returns": 1,
+      "returnTick": 469
+    },
+    {
+      "name": "grade-5",
+      "terrain": "slope",
+      "slopeDegrees": 5,
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 172.75,
+          "angle": -138.81864943258446
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0,
+          "force": 107.96875,
+          "angle": -138.32731265049787
+        }
+      ],
+      "kcc": {
+        "ticks": 570,
+        "legPeakMm": 7.697,
+        "inside": 7,
+        "longestTicks": 6
+      },
+      "rapier": {
+        "ticks": 430,
+        "legPeakMm": 7.697,
+        "inside": 299,
+        "longestTicks": 213
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 35.694,
+        "ticks": 52
+      },
+      "rise": {
+        "ticks": 237,
+        "armTicks": 131,
+        "transferTicks": 59,
+        "armNs": 315.439,
+        "peakAssistNm": 229.816
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 556,
+      "loadedError": 3.485,
+      "skinRangeMm": [
+        -0.404,
+        1.004
+      ],
+      "maxPole": 0.344,
+      "slip": {
+        "n": 1122,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.009
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 7.599,
+      "events": 2,
+      "returns": 1,
+      "returnTick": 470
+    },
+    {
+      "name": "flat-speed-0.62",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 12,
+          "move": 1,
+          "turn": 0,
+          "speed": 0.62
+        },
+        {
+          "tick": 250,
+          "move": 0,
+          "turn": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 440,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 0,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 0,
+        "ticks": 0
+      },
+      "rise": {
+        "ticks": 0,
+        "armTicks": 0,
+        "transferTicks": 0,
+        "armNs": 0,
+        "peakAssistNm": 0
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 237,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.487,
+        2.518
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 668,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.001
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 0,
+      "events": 0,
+      "returns": 0
+    },
+    {
+      "name": "flat-speed-1.55",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 12,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 188,
+          "move": 0,
+          "turn": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 440,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 0,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 7.327,
+      "upperOverlap": {
+        "maxMm": 0,
+        "ticks": 0
+      },
+      "rise": {
+        "ticks": 0,
+        "armTicks": 0,
+        "transferTicks": 0,
+        "armNs": 0,
+        "peakAssistNm": 0
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 258,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.205,
+        2.96
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 687,
+        "p95": 0.002,
+        "p99": 0.007,
+        "max": 0.014
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 0,
+      "events": 0,
+      "returns": 0
+    },
+    {
+      "name": "steps-speed-0.62",
+      "terrain": "steps",
+      "commands": [
+        {
+          "tick": 12,
+          "move": 1,
+          "turn": 0,
+          "speed": 0.62
+        },
+        {
+          "tick": 250,
+          "move": 0,
+          "turn": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 440,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 0,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 0,
+        "ticks": 0
+      },
+      "rise": {
+        "ticks": 0,
+        "armTicks": 0,
+        "transferTicks": 0,
+        "armNs": 0,
+        "peakAssistNm": 0
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 237,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.015,
+        3.279
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 668,
+        "p95": 0,
+        "p99": 0.001,
+        "max": 0.017
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 0,
+      "events": 0,
+      "returns": 0
+    },
+    {
+      "name": "steps-speed-1.55",
+      "terrain": "steps",
+      "commands": [
+        {
+          "tick": 12,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 188,
+          "move": 0,
+          "turn": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 440,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 0,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 7.327,
+      "upperOverlap": {
+        "maxMm": 0,
+        "ticks": 0
+      },
+      "rise": {
+        "ticks": 0,
+        "armTicks": 0,
+        "transferTicks": 0,
+        "armNs": 0,
+        "peakAssistNm": 0
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 258,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.176,
+        2.961
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 687,
+        "p95": 0.003,
+        "p99": 0.007,
+        "max": 0.015
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 0,
+      "events": 0,
+      "returns": 0
+    },
+    {
+      "name": "shoulder",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 22,
+          "move": 0,
+          "turn": 0,
+          "force": 8,
+          "angle": 0,
+          "site": "shoulder_r"
+        },
+        {
+          "tick": 49,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 103,
+          "move": 1,
+          "turn": 0,
+          "force": 12,
+          "angle": -76,
+          "site": "shoulder_l"
+        },
+        {
+          "tick": 172,
+          "move": 0,
+          "turn": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 260,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 0,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 7.155,
+      "upperOverlap": {
+        "maxMm": 0,
+        "ticks": 0
+      },
+      "rise": {
+        "ticks": 0,
+        "armTicks": 0,
+        "transferTicks": 0,
+        "armNs": 0,
+        "peakAssistNm": 0
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 145,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.567,
+        2.162
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 398,
+        "p95": 0.001,
+        "p99": 0.008,
+        "max": 0.01
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 0,
+      "events": 2,
+      "returns": 0
+    },
+    {
+      "name": "cascade",
+      "terrain": "flat",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 95,
+          "angle": 0
+        },
+        {
+          "tick": 68,
+          "move": 0,
+          "turn": 0,
+          "force": 22,
+          "angle": 64,
+          "site": "shoulder_r"
+        },
+        {
+          "tick": 78,
+          "move": 0,
+          "turn": 0,
+          "force": 18,
+          "angle": -54,
+          "site": "shoulder_l"
+        }
+      ],
+      "kcc": {
+        "ticks": 497,
+        "legPeakMm": 0.769,
+        "inside": 4,
+        "longestTicks": 2
+      },
+      "rapier": {
+        "ticks": 403,
+        "legPeakMm": 2.485,
+        "inside": 167,
+        "longestTicks": 115
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 36.705,
+        "ticks": 119
+      },
+      "rise": {
+        "ticks": 260,
+        "armTicks": 163,
+        "transferTicks": 40,
+        "armNs": 481.895,
+        "peakAssistNm": 255.128
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 497,
+      "loadedError": 4.159,
+      "skinRangeMm": [
+        -1.412,
+        1
+      ],
+      "maxPole": 0.272,
+      "slip": {
+        "n": 990,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.007
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 12.421,
+      "events": 3,
+      "returns": 1,
+      "returnTick": 443
+    },
+    {
+      "name": "stride-flat-180",
+      "terrain": "flat",
+      "slopeDegrees": 19.615133305549055,
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 110.56,
+          "angle": 180
+        }
+      ],
+      "kcc": {
+        "ticks": 501,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 499,
+        "legPeakMm": 1.397,
+        "inside": 112,
+        "longestTicks": 103
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 69.635,
+        "ticks": 113
+      },
+      "rise": {
+        "ticks": 232,
+        "armTicks": 79,
+        "transferTicks": 24,
+        "armNs": 127.583,
+        "peakAssistNm": 241.402
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 469,
+      "loadedError": 3.153,
+      "skinRangeMm": [
+        -0.84,
+        2.05
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 965,
+        "p95": 0,
+        "p99": 0.001,
+        "max": 0.441
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 11.598,
+      "events": 1,
+      "returns": 1,
+      "returnTick": 539
+    },
+    {
+      "name": "stride-flat-150",
+      "terrain": "flat",
+      "slopeDegrees": 19.615133305549055,
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 110.56,
+          "angle": 150
+        }
+      ],
+      "kcc": {
+        "ticks": 591,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 409,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 37.424,
+        "ticks": 130
+      },
+      "rise": {
+        "ticks": 188,
+        "armTicks": 61,
+        "transferTicks": 0,
+        "armNs": 155.702,
+        "peakAssistNm": 271.577
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 559,
+      "loadedError": 4.752,
+      "skinRangeMm": [
+        -1.572,
+        2.05
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 1145,
+        "p95": 0,
+        "p99": 0.001,
+        "max": 0.445
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 10.053,
+      "events": 1,
+      "returns": 1,
+      "returnTick": 449
+    },
+    {
+      "name": "stride-flat--150",
+      "terrain": "flat",
+      "slopeDegrees": 19.615133305549055,
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 110.56,
+          "angle": -150
+        }
+      ],
+      "kcc": {
+        "ticks": 634,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 366,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 38.22,
+        "ticks": 37
+      },
+      "rise": {
+        "ticks": 186,
+        "armTicks": 69,
+        "transferTicks": 1,
+        "armNs": 186.945,
+        "peakAssistNm": 271.577
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 602,
+      "loadedError": 4.11,
+      "skinRangeMm": [
+        -1.607,
+        2.05
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 1231,
+        "p95": 0,
+        "p99": 0.001,
+        "max": 0.439
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 11.454,
+      "events": 1,
+      "returns": 1,
+      "returnTick": 406
+    },
+    {
+      "name": "stride-slope-180",
+      "terrain": "slope",
+      "slopeDegrees": 19.615133305549055,
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 110.56,
+          "angle": 180
+        }
+      ],
+      "kcc": {
+        "ticks": 469,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 531,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 27.005,
+        "ticks": 26
+      },
+      "rise": {
+        "ticks": 298,
+        "armTicks": 82,
+        "transferTicks": 10,
+        "armNs": 196.617,
+        "peakAssistNm": 242.159
+      },
+      "misses": 1,
+      "missedHandoff": 1,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 423,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.891,
+        4.467
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 880,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.001
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 4.589,
+      "events": 1,
+      "returns": 1,
+      "returnTick": 571
+    },
+    {
+      "name": "stride-slope-150",
+      "terrain": "slope",
+      "slopeDegrees": 19.615133305549055,
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 110.56,
+          "angle": 150
+        }
+      ],
+      "kcc": {
+        "ticks": 498,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 502,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 26.322,
+        "ticks": 235
+      },
+      "rise": {
+        "ticks": 247,
+        "armTicks": 113,
+        "transferTicks": 79,
+        "armNs": 192.483,
+        "peakAssistNm": 242.159
+      },
+      "misses": 1,
+      "missedHandoff": 1,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 452,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.891,
+        4.467
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 938,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.001
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 5.4,
+      "events": 1,
+      "returns": 1,
+      "returnTick": 542
+    },
+    {
+      "name": "stride-slope--150",
+      "terrain": "slope",
+      "slopeDegrees": 19.615133305549055,
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 110.56,
+          "angle": -150
+        }
+      ],
+      "kcc": {
+        "ticks": 606,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 394,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 58.768,
+        "ticks": 72
+      },
+      "rise": {
+        "ticks": 194,
+        "armTicks": 82,
+        "transferTicks": 6,
+        "armNs": 154.282,
+        "peakAssistNm": 272.429
+      },
+      "misses": 1,
+      "missedHandoff": 1,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 573,
+      "loadedError": 0.001,
+      "skinRangeMm": [
+        0.891,
+        4.467
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 1167,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.001
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 6.217,
+      "events": 1,
+      "returns": 1,
+      "returnTick": 434
+    },
+    {
+      "name": "ledge-0-0-100",
+      "terrain": "steps",
+      "commands": [
+        {
+          "tick": 45,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 679,
+        "legPeakMm": 0.769,
+        "inside": 7,
+        "longestTicks": 2
+      },
+      "rapier": {
+        "ticks": 321,
+        "legPeakMm": 1.944,
+        "inside": 127,
+        "longestTicks": 110
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 24.873,
+        "ticks": 30
+      },
+      "rise": {
+        "ticks": 177,
+        "armTicks": 42,
+        "transferTicks": 10,
+        "armNs": 87.227,
+        "peakAssistNm": 255.345
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 679,
+      "loadedError": 3.827,
+      "skinRangeMm": [
+        -1.031,
+        1
+      ],
+      "maxPole": 0.277,
+      "slip": {
+        "n": 1354,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.005
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 12.982,
+      "events": 1,
+      "returns": 1,
+      "returnTick": 366
+    },
+    {
+      "name": "ledge-0-0-145",
+      "terrain": "steps",
+      "commands": [
+        {
+          "tick": 45,
+          "move": 0,
+          "turn": 0,
+          "force": 145,
+          "angle": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 692,
+        "legPeakMm": 0.769,
+        "inside": 7,
+        "longestTicks": 2
+      },
+      "rapier": {
+        "ticks": 308,
+        "legPeakMm": 2.218,
+        "inside": 75,
+        "longestTicks": 47
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 20.906,
+        "ticks": 32
+      },
+      "rise": {
+        "ticks": 177,
+        "armTicks": 44,
+        "transferTicks": 9,
+        "armNs": 97.811,
+        "peakAssistNm": 255.345
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 692,
+      "loadedError": 3.731,
+      "skinRangeMm": [
+        -1.152,
+        1
+      ],
+      "maxPole": 0.277,
+      "slip": {
+        "n": 1380,
+        "p95": 0,
+        "p99": 0,
+        "max": 0.007
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 17.686,
+      "events": 1,
+      "returns": 1,
+      "returnTick": 353
+    },
+    {
+      "name": "ledge-52-180-100",
+      "terrain": "steps",
+      "commands": [
+        {
+          "tick": 10,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 52,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 97,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 180
+        }
+      ],
+      "kcc": {
+        "ticks": 546,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 454,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 9.175,
+        "ticks": 21
+      },
+      "rise": {
+        "ticks": 279,
+        "armTicks": 120,
+        "transferTicks": 57,
+        "armNs": 318.079,
+        "peakAssistNm": 245.887
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 500,
+      "loadedError": 2.123,
+      "skinRangeMm": [
+        -1.173,
+        2.196
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 1040,
+        "p95": 0,
+        "p99": 0.003,
+        "max": 0.382
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 8.263,
+      "events": 1,
+      "returns": 1,
+      "returnTick": 551
+    },
+    {
+      "name": "ledge-95-180-100",
+      "terrain": "steps",
+      "commands": [
+        {
+          "tick": 10,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 95,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 180
+        }
+      ],
+      "kcc": {
+        "ticks": 501,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 499,
+        "legPeakMm": 2.595,
+        "inside": 27,
+        "longestTicks": 27
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 6.866,
+        "ticks": 21
+      },
+      "rise": {
+        "ticks": 336,
+        "armTicks": 115,
+        "transferTicks": 52,
+        "armNs": 322.675,
+        "peakAssistNm": 245.751
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 389,
+      "loadedError": 3.853,
+      "skinRangeMm": [
+        -96.9,
+        4.498
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 523,
+        "p95": 0.001,
+        "p99": 0.004,
+        "max": 0.009
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 5.49,
+      "events": 1,
+      "returns": 1,
+      "returnTick": 639
+    },
+    {
+      "name": "ledge-132-180-100",
+      "terrain": "steps",
+      "commands": [
+        {
+          "tick": 10,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 132,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 177,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 180
+        }
+      ],
+      "kcc": {
+        "ticks": 415,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 585,
+        "legPeakMm": 1.915,
+        "inside": 66,
+        "longestTicks": 66
+      },
+      "maxRawLegMm": 4.717,
+      "upperOverlap": {
+        "maxMm": 11.961,
+        "ticks": 50
+      },
+      "rise": {
+        "ticks": 443,
+        "armTicks": 113,
+        "transferTicks": 48,
+        "armNs": 280.251,
+        "peakAssistNm": 245.906
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 303,
+      "loadedError": 3.394,
+      "skinRangeMm": [
+        -1.51,
+        3.801
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 708,
+        "p95": 0,
+        "p99": 0.004,
+        "max": 0.438
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 7.986,
+      "events": 1,
+      "returns": 1,
+      "returnTick": 762
+    },
+    {
+      "name": "ledge-140-0-100",
+      "terrain": "steps",
+      "commands": [
+        {
+          "tick": 10,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 140,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 185,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 658,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 342,
+        "legPeakMm": 0.914,
+        "inside": 22,
+        "longestTicks": 17
+      },
+      "maxRawLegMm": 4.717,
+      "upperOverlap": {
+        "maxMm": 42.225,
+        "ticks": 51
+      },
+      "rise": {
+        "ticks": 204,
+        "armTicks": 86,
+        "transferTicks": 1,
+        "armNs": 131.414,
+        "peakAssistNm": 276.553
+      },
+      "misses": 0,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 530,
+      "loadedError": 3.366,
+      "skinRangeMm": [
+        -1.645,
+        3.801
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 1177,
+        "p95": 0,
+        "p99": 0.003,
+        "max": 0.388
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 13.353,
+      "events": 1,
+      "returns": 1,
+      "returnTick": 527
+    },
+    {
+      "name": "ledge-92-0-100",
+      "terrain": "steps",
+      "commands": [
+        {
+          "tick": 10,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 92,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 137,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0
+        }
+      ],
+      "kcc": {
+        "ticks": 655,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 345,
+        "legPeakMm": 0.95,
+        "inside": 12,
+        "longestTicks": 8
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 52.998,
+        "ticks": 56
+      },
+      "rise": {
+        "ticks": 208,
+        "armTicks": 85,
+        "transferTicks": 0,
+        "armNs": 123.936,
+        "peakAssistNm": 276.356
+      },
+      "misses": 2,
+      "missedHandoff": 0,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 554,
+      "loadedError": 4.665,
+      "skinRangeMm": [
+        -0.784,
+        3.991
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 1198,
+        "p95": 0,
+        "p99": 0.003,
+        "max": 0.397
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 13.263,
+      "events": 1,
+      "returns": 1,
+      "returnTick": 482
+    },
+    {
+      "name": "ledge-88-90-100",
+      "terrain": "steps",
+      "commands": [
+        {
+          "tick": 10,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 88,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 133,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 90
+        }
+      ],
+      "kcc": {
+        "ticks": 379,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "rapier": {
+        "ticks": 621,
+        "legPeakMm": 0,
+        "inside": 0,
+        "longestTicks": 0
+      },
+      "maxRawLegMm": 0,
+      "upperOverlap": {
+        "maxMm": 50.009,
+        "ticks": 238
+      },
+      "rise": {
+        "ticks": 291,
+        "armTicks": 94,
+        "transferTicks": 65,
+        "armNs": 225.254,
+        "peakAssistNm": 245.709
+      },
+      "misses": 4,
+      "missedHandoff": 4,
+      "afterReturn": 0,
+      "crossed": 0,
+      "both": 265,
+      "loadedError": 6.118,
+      "skinRangeMm": [
+        0.195,
+        6.761
+      ],
+      "maxPole": 0.22,
+      "slip": {
+        "n": 629,
+        "p95": 0,
+        "p99": 0.004,
+        "max": 0.009
+      },
+      "phase": 0,
+      "opposed": 0,
+      "peakContact": 6.495,
+      "events": 1,
+      "returns": 1,
+      "returnTick": 754
+    }
+  ],
+  "impacts": [
+    {
+      "name": "oblique",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 48,
+          "angle": -45,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 370,
+      "fall": 78,
+      "back": 410,
+      "requests": [],
+      "active": 57,
+      "hand": 98,
+      "head": 111,
+      "stance": 33.222176090861474,
+      "assist": 471.1941660526478,
+      "gap": 0.43831700801498746,
+      "leg": 2.4732824699329194,
+      "pen": 5.189143121242523,
+      "energy": 236.42847656943533,
+      "slipN": 90,
+      "slip99": 2.620985796758918
+    },
+    {
+      "name": "oblique",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 48,
+          "angle": -45,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 370,
+      "fall": 78,
+      "back": 410,
+      "requests": [],
+      "active": 57,
+      "hand": 98,
+      "head": 111,
+      "stance": 33.222176090861474,
+      "assist": 471.1941660526478,
+      "gap": 0.43831700801498746,
+      "leg": 2.4732824699329194,
+      "pen": 5.189143121242523,
+      "energy": 236.42847656943533,
+      "slipN": 90,
+      "slip99": 2.620985796758918
+    },
+    {
+      "name": "obliqueHard",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 95,
+          "angle": -45,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 328,
+      "fall": 59,
+      "back": 368,
+      "requests": [],
+      "active": 19,
+      "hand": 81,
+      "head": 91,
+      "stance": 16.162139719878557,
+      "assist": 484.8142806084215,
+      "gap": 0.43413313862494046,
+      "leg": 2.437116613378032,
+      "pen": 9.034018963575363,
+      "energy": 281.33435675026203,
+      "slipN": 67,
+      "slip99": 8.611056766796793
+    },
+    {
+      "name": "obliqueHard",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 95,
+          "angle": -45,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 328,
+      "fall": 59,
+      "back": 368,
+      "requests": [],
+      "active": 19,
+      "hand": 81,
+      "head": 91,
+      "stance": 16.162139719878557,
+      "assist": 484.8142806084215,
+      "gap": 0.43413313862494046,
+      "leg": 2.437116613378032,
+      "pen": 9.034018963575363,
+      "energy": 281.33435675026203,
+      "slipN": 67,
+      "slip99": 8.611056766796793
+    },
+    {
+      "name": "back",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 37,
+          "angle": 180,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 553,
+      "fall": 194,
+      "back": 593,
+      "requests": [],
+      "active": 0,
+      "hand": 220,
+      "head": 262,
+      "stance": 137.37818761896736,
+      "assist": 755.3269683939043,
+      "gap": 0.7327501996581178,
+      "leg": 1.960747869219459,
+      "pen": 7.700195536017418,
+      "energy": 273.2550612077384,
+      "slipN": 205,
+      "slip99": 6.502120442701736
+    },
+    {
+      "name": "back",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 37,
+          "angle": 180,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 960,
+      "fall": 209,
+      "back": null,
+      "requests": [
+        {
+          "tick": 41,
+          "id": "foot_l",
+          "cost": 0.022404481203516066
+        }
+      ],
+      "active": 0,
+      "hand": 247,
+      "head": 361,
+      "stance": 150.84663738553277,
+      "assist": 258.40172470090386,
+      "gap": 0.520356778035405,
+      "leg": 1.4984392617417852,
+      "pen": 5.115669686347246,
+      "energy": 267.6053711871727,
+      "slipN": 95,
+      "slip99": 2.007801066702627
+    },
+    {
+      "name": "front",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 37,
+          "angle": 0,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 344,
+      "fall": 87,
+      "back": 384,
+      "requests": [],
+      "active": 0,
+      "hand": 104,
+      "head": 124,
+      "stance": 41.30324595080072,
+      "assist": 488.26849216592257,
+      "gap": 0.3172058084201359,
+      "leg": 1.3281989859444676,
+      "pen": 5.414515268057585,
+      "energy": 188.46318640437343,
+      "slipN": 89,
+      "slip99": 2.4331438268680894
+    },
+    {
+      "name": "front",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 37,
+          "angle": 0,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 373,
+      "fall": 99,
+      "back": 413,
+      "requests": [
+        {
+          "tick": 41,
+          "id": "foot_r",
+          "cost": 0.03230721515017773
+        }
+      ],
+      "active": 0,
+      "hand": 116,
+      "head": 129,
+      "stance": 52.07800576405305,
+      "assist": 521.9534770534297,
+      "gap": 0.8722843222830376,
+      "leg": 1.3908080691268643,
+      "pen": 5.523044615983963,
+      "energy": 185.403280485051,
+      "slipN": 106,
+      "slip99": 2.849802799822748
+    },
+    {
+      "name": "riser",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 52,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 97,
+          "move": 0,
+          "turn": 0,
+          "force": 37,
+          "angle": 0,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "steps",
+      "n": 417,
+      "fall": 162,
+      "back": 514,
+      "requests": [],
+      "active": 0,
+      "hand": 186,
+      "head": 192,
+      "stance": 57.46538567067922,
+      "assist": 605.217831760679,
+      "gap": 1.4146053720639833,
+      "leg": 0,
+      "pen": 6.7559778690338135,
+      "energy": 195.55313627710268,
+      "slipN": 195,
+      "slip99": 3.485797275035812
+    },
+    {
+      "name": "riser",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 52,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 97,
+          "move": 0,
+          "turn": 0,
+          "force": 37,
+          "angle": 0,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "steps",
+      "n": 903,
+      "fall": 164,
+      "back": null,
+      "requests": [
+        {
+          "tick": 110,
+          "id": "foot_r",
+          "cost": 0.025608236987309498
+        }
+      ],
+      "active": 0,
+      "hand": 191,
+      "head": 196,
+      "stance": 80.69727086171915,
+      "assist": 711.9315711821915,
+      "gap": 1.1514069218215366,
+      "leg": 0,
+      "pen": 8.41272622346878,
+      "energy": 225.2681606320186,
+      "slipN": 212,
+      "slip99": 4.31172901693006
+    },
+    {
+      "name": "steps",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 52,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 97,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 180,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "steps",
+      "n": 433,
+      "fall": 111,
+      "back": 530,
+      "requests": [],
+      "active": 0,
+      "hand": 146,
+      "head": 184,
+      "stance": 11.672656464356736,
+      "assist": 582.4643453008711,
+      "gap": 2.3914522989231592,
+      "leg": 0,
+      "pen": 12.518156319856644,
+      "energy": 464.76791968325546,
+      "slipN": 171,
+      "slip99": 2.4090479036499586
+    },
+    {
+      "name": "steps",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 52,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 97,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 180,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "steps",
+      "n": 433,
+      "fall": 111,
+      "back": 530,
+      "requests": [],
+      "active": 0,
+      "hand": 146,
+      "head": 184,
+      "stance": 11.672656464356736,
+      "assist": 582.4643453008711,
+      "gap": 2.3914522989231592,
+      "leg": 0,
+      "pen": 12.518156319856644,
+      "energy": 464.76791968325546,
+      "slipN": 171,
+      "slip99": 2.4090479036499586
+    },
+    {
+      "name": "slope",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "slope",
+      "n": 340,
+      "fall": 58,
+      "back": 380,
+      "requests": [],
+      "active": 0,
+      "hand": 79,
+      "head": 86,
+      "stance": 16.162139719878557,
+      "assist": 554.2603612680401,
+      "gap": 0.44907398328986164,
+      "leg": 1.8219237080791262,
+      "pen": 5.811762530356646,
+      "energy": 272.24726891544856,
+      "slipN": 70,
+      "slip99": 3.651508342074288
+    },
+    {
+      "name": "slope",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "slope",
+      "n": 340,
+      "fall": 58,
+      "back": 380,
+      "requests": [],
+      "active": 0,
+      "hand": 79,
+      "head": 86,
+      "stance": 16.162139719878557,
+      "assist": 554.2603612680401,
+      "gap": 0.44907398328986164,
+      "leg": 1.8219237080791262,
+      "pen": 5.811762530356646,
+      "energy": 272.24726891544856,
+      "slipN": 70,
+      "slip99": 3.651508342074288
+    },
+    {
+      "name": "light",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 18,
+          "angle": 0,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 80,
+      "fall": null,
+      "back": 120,
+      "requests": [],
+      "active": 0,
+      "hand": null,
+      "head": null,
+      "stance": 70.03593878614028,
+      "assist": 70.03593878614028,
+      "gap": 0.11938343611541305,
+      "leg": 1.2785528589835116,
+      "pen": 3.838829230517149,
+      "energy": 4.418289974992685,
+      "slipN": 82,
+      "slip99": 1.5712195015972394
+    },
+    {
+      "name": "light",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 18,
+          "angle": 0,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 80,
+      "fall": null,
+      "back": 120,
+      "requests": [],
+      "active": 0,
+      "hand": null,
+      "head": null,
+      "stance": 70.03593878614028,
+      "assist": 70.03593878614028,
+      "gap": 0.11938343611541305,
+      "leg": 1.2785528589835116,
+      "pen": 3.838829230517149,
+      "energy": 4.418289974992685,
+      "slipN": 82,
+      "slip99": 1.5712195015972394
+    },
+    {
+      "name": "lateral",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 48,
+          "angle": 90,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 35,
+      "fall": null,
+      "back": 75,
+      "requests": [],
+      "active": 0,
+      "hand": null,
+      "head": null,
+      "stance": 29.630589486444023,
+      "assist": 29.630589486444023,
+      "gap": 0.09434199276522871,
+      "leg": 0.1609595455821511,
+      "pen": 3.0238106846809387,
+      "energy": 20.897932773334226,
+      "slipN": 1,
+      "slip99": 0.053578227498805836
+    },
+    {
+      "name": "lateral",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 48,
+          "angle": 90,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 35,
+      "fall": null,
+      "back": 75,
+      "requests": [],
+      "active": 0,
+      "hand": null,
+      "head": null,
+      "stance": 29.630589486444023,
+      "assist": 29.630589486444023,
+      "gap": 0.09434199276522871,
+      "leg": 0.1609595455821511,
+      "pen": 3.0238106846809387,
+      "energy": 20.897932773334226,
+      "slipN": 1,
+      "slip99": 0.053578227498805836
+    },
+    {
+      "name": "chest-48",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 48,
+          "angle": 0,
+          "site": "chest"
+        }
+      ],
+      "terrain": "flat",
+      "n": 327,
+      "fall": 67,
+      "back": 367,
+      "requests": [],
+      "active": 0,
+      "hand": 88,
+      "head": 106,
+      "stance": 23.34531292871347,
+      "assist": 476.21685609742326,
+      "gap": 0.456897944315965,
+      "leg": 1.4941306638714125,
+      "pen": 4.424772225320339,
+      "energy": 236.6944511516675,
+      "slipN": 80,
+      "slip99": 2.219644541472078
+    },
+    {
+      "name": "chest-48",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 48,
+          "angle": 0,
+          "site": "chest"
+        }
+      ],
+      "terrain": "flat",
+      "n": 327,
+      "fall": 67,
+      "back": 367,
+      "requests": [],
+      "active": 0,
+      "hand": 88,
+      "head": 106,
+      "stance": 23.34531292871347,
+      "assist": 476.21685609742326,
+      "gap": 0.456897944315965,
+      "leg": 1.4941306638714125,
+      "pen": 4.424772225320339,
+      "energy": 236.6944511516675,
+      "slipN": 80,
+      "slip99": 2.219644541472078
+    },
+    {
+      "name": "chest-100",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0,
+          "site": "chest"
+        }
+      ],
+      "terrain": "flat",
+      "n": 308,
+      "fall": 48,
+      "back": 348,
+      "requests": [],
+      "active": 0,
+      "hand": 73,
+      "head": 87,
+      "stance": 6.2852765577305485,
+      "assist": 460.7177142176603,
+      "gap": 1.4620681198401784,
+      "leg": 2.1256060024983925,
+      "pen": 7.690678350627422,
+      "energy": 358.84950670354317,
+      "slipN": 83,
+      "slip99": 9.69276409706975
+    },
+    {
+      "name": "chest-100",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0,
+          "site": "chest"
+        }
+      ],
+      "terrain": "flat",
+      "n": 308,
+      "fall": 48,
+      "back": 348,
+      "requests": [],
+      "active": 0,
+      "hand": 73,
+      "head": 87,
+      "stance": 6.2852765577305485,
+      "assist": 460.7177142176603,
+      "gap": 1.4620681198401784,
+      "leg": 2.1256060024983925,
+      "pen": 7.690678350627422,
+      "energy": 358.84950670354317,
+      "slipN": 83,
+      "slip99": 9.69276409706975
+    },
+    {
+      "name": "shoulder_r-48",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 48,
+          "angle": 0,
+          "site": "shoulder_r"
+        }
+      ],
+      "terrain": "flat",
+      "n": 311,
+      "fall": 66,
+      "back": 351,
+      "requests": [],
+      "active": 0,
+      "hand": 87,
+      "head": 97,
+      "stance": 22.447416277609108,
+      "assist": 500.17540629042554,
+      "gap": 2.084084723717003,
+      "leg": 0.48975118096639125,
+      "pen": 5.59723936021328,
+      "energy": 264.23239894167745,
+      "slipN": 111,
+      "slip99": 5.216101214952165
+    },
+    {
+      "name": "shoulder_r-48",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 48,
+          "angle": 0,
+          "site": "shoulder_r"
+        }
+      ],
+      "terrain": "flat",
+      "n": 311,
+      "fall": 66,
+      "back": 351,
+      "requests": [],
+      "active": 0,
+      "hand": 87,
+      "head": 97,
+      "stance": 22.447416277609108,
+      "assist": 500.17540629042554,
+      "gap": 2.084084723717003,
+      "leg": 0.48975118096639125,
+      "pen": 5.59723936021328,
+      "energy": 264.23239894167745,
+      "slipN": 111,
+      "slip99": 5.216101214952165
+    },
+    {
+      "name": "shoulder_r-100",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0,
+          "site": "shoulder_r"
+        }
+      ],
+      "terrain": "flat",
+      "n": 447,
+      "fall": 45,
+      "back": 487,
+      "requests": [],
+      "active": 0,
+      "hand": 170,
+      "head": 136,
+      "stance": 3.591586604417457,
+      "assist": 606.3018752377992,
+      "gap": 0.518147445838023,
+      "leg": 3.000691142243328,
+      "pen": 8.388513699173927,
+      "energy": 431.37609820853913,
+      "slipN": 122,
+      "slip99": 11.642470743997858
+    },
+    {
+      "name": "shoulder_r-100",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0,
+          "site": "shoulder_r"
+        }
+      ],
+      "terrain": "flat",
+      "n": 447,
+      "fall": 45,
+      "back": 487,
+      "requests": [],
+      "active": 0,
+      "hand": 170,
+      "head": 136,
+      "stance": 3.591586604417457,
+      "assist": 606.3018752377992,
+      "gap": 0.518147445838023,
+      "leg": 3.000691142243328,
+      "pen": 8.388513699173927,
+      "energy": 431.37609820853913,
+      "slipN": 122,
+      "slip99": 11.642470743997858
+    },
+    {
+      "name": "chest-48-walk",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 48,
+          "angle": 0,
+          "site": "chest"
+        }
+      ],
+      "terrain": "flat",
+      "n": 325,
+      "fall": 41,
+      "back": 365,
+      "requests": [],
+      "active": 0,
+      "hand": 72,
+      "head": 94,
+      "stance": 0,
+      "assist": 560.393008024249,
+      "gap": 0.39458610378443326,
+      "leg": 0,
+      "pen": 6.194300949573517,
+      "energy": 438.2362236084924,
+      "slipN": 130,
+      "slip99": 7.864126823557352
+    },
+    {
+      "name": "chest-48-walk",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 48,
+          "angle": 0,
+          "site": "chest"
+        }
+      ],
+      "terrain": "flat",
+      "n": 325,
+      "fall": 41,
+      "back": 365,
+      "requests": [],
+      "active": 0,
+      "hand": 72,
+      "head": 94,
+      "stance": 0,
+      "assist": 560.393008024249,
+      "gap": 0.39458610378443326,
+      "leg": 0,
+      "pen": 6.194300949573517,
+      "energy": 438.2362236084924,
+      "slipN": 130,
+      "slip99": 7.864126823557352
+    },
+    {
+      "name": "chest-100-walk",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0,
+          "site": "chest"
+        }
+      ],
+      "terrain": "flat",
+      "n": 320,
+      "fall": 42,
+      "back": 360,
+      "requests": [],
+      "active": 0,
+      "hand": 66,
+      "head": 86,
+      "stance": 0,
+      "assist": 565.7094291086242,
+      "gap": 0.6969934358787827,
+      "leg": 0,
+      "pen": 5.105991382151842,
+      "energy": 603.4368235214615,
+      "slipN": 96,
+      "slip99": 4.134136772132956
+    },
+    {
+      "name": "chest-100-walk",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0,
+          "site": "chest"
+        }
+      ],
+      "terrain": "flat",
+      "n": 320,
+      "fall": 42,
+      "back": 360,
+      "requests": [],
+      "active": 0,
+      "hand": 66,
+      "head": 86,
+      "stance": 0,
+      "assist": 565.7094291086242,
+      "gap": 0.6969934358787827,
+      "leg": 0,
+      "pen": 5.105991382151842,
+      "energy": 603.4368235214615,
+      "slipN": 96,
+      "slip99": 4.134136772132956
+    },
+    {
+      "name": "shoulder_r-48-walk",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 48,
+          "angle": 0,
+          "site": "shoulder_r"
+        }
+      ],
+      "terrain": "flat",
+      "n": 487,
+      "fall": 41,
+      "back": 527,
+      "requests": [],
+      "active": 0,
+      "hand": 69,
+      "head": 76,
+      "stance": 0,
+      "assist": 692.8834352163819,
+      "gap": 5.325741488606067,
+      "leg": 0,
+      "pen": 12.60191947221756,
+      "energy": 462.51972577662355,
+      "slipN": 71,
+      "slip99": 4.552230081939165
+    },
+    {
+      "name": "shoulder_r-48-walk",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 48,
+          "angle": 0,
+          "site": "shoulder_r"
+        }
+      ],
+      "terrain": "flat",
+      "n": 487,
+      "fall": 41,
+      "back": 527,
+      "requests": [],
+      "active": 0,
+      "hand": 69,
+      "head": 76,
+      "stance": 0,
+      "assist": 692.8834352163819,
+      "gap": 5.325741488606067,
+      "leg": 0,
+      "pen": 12.60191947221756,
+      "energy": 462.51972577662355,
+      "slipN": 71,
+      "slip99": 4.552230081939165
+    },
+    {
+      "name": "shoulder_r-100-walk",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0,
+          "site": "shoulder_r"
+        }
+      ],
+      "terrain": "flat",
+      "n": 447,
+      "fall": 41,
+      "back": 487,
+      "requests": [],
+      "active": 0,
+      "hand": 62,
+      "head": 138,
+      "stance": 0,
+      "assist": 574.2136077472844,
+      "gap": 1.7081899270914815,
+      "leg": 1.1180869156542095,
+      "pen": 8.125975728034973,
+      "energy": 615.9710858067627,
+      "slipN": 144,
+      "slip99": 3.0871701029562275
+    },
+    {
+      "name": "shoulder_r-100-walk",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0,
+          "site": "shoulder_r"
+        }
+      ],
+      "terrain": "flat",
+      "n": 447,
+      "fall": 41,
+      "back": 487,
+      "requests": [],
+      "active": 0,
+      "hand": 62,
+      "head": 138,
+      "stance": 0,
+      "assist": 574.2136077472844,
+      "gap": 1.7081899270914815,
+      "leg": 1.1180869156542095,
+      "pen": 8.125975728034973,
+      "energy": 615.9710858067627,
+      "slipN": 144,
+      "slip99": 3.0871701029562275
+    },
+    {
+      "name": "rearWalk",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 110.56,
+          "angle": 180,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 499,
+      "fall": 116,
+      "back": 539,
+      "requests": [],
+      "active": 0,
+      "hand": 186,
+      "head": 150,
+      "stance": 57.534603914056696,
+      "assist": 620.3768264709549,
+      "gap": 0.36138158721254693,
+      "leg": 1.3971643555338864,
+      "pen": 11.598019860684872,
+      "energy": 112.274584864618,
+      "slipN": 241,
+      "slip99": 7.398996926682572
+    },
+    {
+      "name": "rearWalk",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 110.56,
+          "angle": 180,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 499,
+      "fall": 116,
+      "back": 539,
+      "requests": [],
+      "active": 0,
+      "hand": 186,
+      "head": 150,
+      "stance": 57.534603914056696,
+      "assist": 620.3768264709549,
+      "gap": 0.36138158721254693,
+      "leg": 1.3971643555338864,
+      "pen": 11.598019860684872,
+      "energy": 112.274584864618,
+      "slipN": 241,
+      "slip99": 7.398996926682572
+    },
+    {
+      "name": "slantWalk",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 110.56,
+          "angle": -150,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "slope",
+      "n": 394,
+      "fall": 103,
+      "back": 434,
+      "requests": [],
+      "active": 0,
+      "hand": 113,
+      "head": 129,
+      "stance": 56.56748901957486,
+      "assist": 703.3671946113352,
+      "gap": 0.6612656926557421,
+      "leg": 0,
+      "pen": 6.216626614332199,
+      "energy": 348.2262812016223,
+      "slipN": 23,
+      "slip99": 15.627610919490863
+    },
+    {
+      "name": "slantWalk",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 110.56,
+          "angle": -150,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "slope",
+      "n": 394,
+      "fall": 103,
+      "back": 434,
+      "requests": [],
+      "active": 0,
+      "hand": 113,
+      "head": 129,
+      "stance": 56.56748901957486,
+      "assist": 703.3671946113352,
+      "gap": 0.6612656926557421,
+      "leg": 0,
+      "pen": 6.216626614332199,
+      "energy": 348.2262812016223,
+      "slipN": 23,
+      "slip99": 15.627610919490863
+    },
+    {
+      "name": "forward",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 313,
+      "fall": 56,
+      "back": 353,
+      "requests": [],
+      "active": 0,
+      "hand": 78,
+      "head": 92,
+      "stance": 13.468449766565465,
+      "assist": 467.6734169866397,
+      "gap": 1.3703305003986221,
+      "leg": 1.6086041470560752,
+      "pen": 12.976679019629955,
+      "energy": 287.14097655485665,
+      "slipN": 58,
+      "slip99": 2.4922857357798955
+    },
+    {
+      "name": "forward",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 0,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 313,
+      "fall": 56,
+      "back": 353,
+      "requests": [],
+      "active": 0,
+      "hand": 78,
+      "head": 92,
+      "stance": 13.468449766565465,
+      "assist": 467.6734169866397,
+      "gap": 1.3703305003986221,
+      "leg": 1.6086041470560752,
+      "pen": 12.976679019629955,
+      "energy": 287.14097655485665,
+      "slipN": 58,
+      "slip99": 2.4922857357798955
+    },
+    {
+      "name": "rear",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 180,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 399,
+      "fall": 56,
+      "back": 439,
+      "requests": [],
+      "active": 0,
+      "hand": 87,
+      "head": 126,
+      "stance": 13.468449766565465,
+      "assist": 610.0225280543145,
+      "gap": 0.9307030632596294,
+      "leg": 4.187493928238445,
+      "pen": 8.106587454676628,
+      "energy": 396.5727349854444,
+      "slipN": 98,
+      "slip99": 9.252104636920693
+    },
+    {
+      "name": "rear",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 100,
+          "angle": 180,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 399,
+      "fall": 56,
+      "back": 439,
+      "requests": [],
+      "active": 0,
+      "hand": 87,
+      "head": 126,
+      "stance": 13.468449766565465,
+      "assist": 610.0225280543145,
+      "gap": 0.9307030632596294,
+      "leg": 4.187493928238445,
+      "pen": 8.106587454676628,
+      "energy": 396.5727349854444,
+      "slipN": 98,
+      "slip99": 9.252104636920693
+    },
+    {
+      "name": "right",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 48,
+          "angle": 45,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 395,
+      "fall": 95,
+      "back": 435,
+      "requests": [],
+      "active": 48,
+      "hand": 107,
+      "head": 131,
+      "stance": 48.48641915963561,
+      "assist": 518.3189296871485,
+      "gap": 0.5399571085505023,
+      "leg": 1.6127859455204174,
+      "pen": 6.087598390877247,
+      "energy": 112.17037588155988,
+      "slipN": 71,
+      "slip99": 4.0293962795585925
+    },
+    {
+      "name": "right",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 48,
+          "angle": 45,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 592,
+      "fall": 96,
+      "back": 632,
+      "requests": [
+        {
+          "tick": 53,
+          "id": "foot_l",
+          "cost": 0.039538785730126084
+        }
+      ],
+      "active": 47,
+      "hand": 107,
+      "head": 133,
+      "stance": 49.38431581073997,
+      "assist": 719.0367992721763,
+      "gap": 0.7153042977930548,
+      "leg": 3.7896059859144904,
+      "pen": 6.087598390877247,
+      "energy": 108.05434214608287,
+      "slipN": 92,
+      "slip99": 2.9022076527953424
+    },
+    {
+      "name": "left",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 40,
+          "angle": -63,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 346,
+      "fall": 90,
+      "back": 386,
+      "requests": [],
+      "active": 57,
+      "hand": 109,
+      "head": 120,
+      "stance": 43.996935904113805,
+      "assist": 562.437289482765,
+      "gap": 0.9696960947215871,
+      "leg": 2.515742886647354,
+      "pen": 5.733493249863386,
+      "energy": 218.27580978853788,
+      "slipN": 108,
+      "slip99": 2.7918215208509847
+    },
+    {
+      "name": "left",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 40,
+          "angle": -63,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 424,
+      "fall": 100,
+      "back": 464,
+      "requests": [
+        {
+          "tick": 45,
+          "id": "foot_r",
+          "cost": 0.061730161448422104
+        }
+      ],
+      "active": 20,
+      "hand": 111,
+      "head": 121,
+      "stance": 52.975902415157414,
+      "assist": 867.6143011213557,
+      "gap": 0.9622231190956657,
+      "leg": 2.117618397604659,
+      "pen": 5.699142813682556,
+      "energy": 174.54591565058277,
+      "slipN": 101,
+      "slip99": 3.3102707662791424
+    },
+    {
+      "name": "diagonal",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 55,
+          "angle": 57,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 501,
+      "fall": 95,
+      "back": 541,
+      "requests": [],
+      "active": 0,
+      "hand": 107,
+      "head": 181,
+      "stance": 48.48641915963561,
+      "assist": 715.2082992058541,
+      "gap": 0.6085248740809625,
+      "leg": 2.8622140063561394,
+      "pen": 5.948134232312441,
+      "energy": 121.81514364335928,
+      "slipN": 128,
+      "slip99": 6.54927965912636
+    },
+    {
+      "name": "diagonal",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 55,
+          "angle": 57,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 642,
+      "fall": 96,
+      "back": 682,
+      "requests": [
+        {
+          "tick": 55,
+          "id": "foot_l",
+          "cost": 0.06091444209763655
+        }
+      ],
+      "active": 0,
+      "hand": 107,
+      "head": 128,
+      "stance": 49.38431581073997,
+      "assist": 744.7236054897256,
+      "gap": 0.723165385894079,
+      "leg": 2.7229064852311025,
+      "pen": 5.948134232312441,
+      "energy": 114.85869555368595,
+      "slipN": 120,
+      "slip99": 3.134139323704237
+    },
+    {
+      "name": "strong",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 84,
+          "angle": -67,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 327,
+      "fall": 65,
+      "back": 367,
+      "requests": [],
+      "active": 17,
+      "hand": 86,
+      "head": 93,
+      "stance": 21.549519626504743,
+      "assist": 501.1502766074973,
+      "gap": 0.49334615380736896,
+      "leg": 1.3386056049365658,
+      "pen": 6.333780940622091,
+      "energy": 267.66563661590607,
+      "slipN": 59,
+      "slip99": 3.2916676649259826
+    },
+    {
+      "name": "strong",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 84,
+          "angle": -67,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 327,
+      "fall": 65,
+      "back": 367,
+      "requests": [],
+      "active": 17,
+      "hand": 86,
+      "head": 93,
+      "stance": 21.549519626504743,
+      "assist": 501.1502766074973,
+      "gap": 0.49334615380736896,
+      "leg": 1.3386056049365658,
+      "pen": 6.333780940622091,
+      "energy": 267.66563661590607,
+      "slipN": 59,
+      "slip99": 3.2916676649259826
+    },
+    {
+      "name": "quarter",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 62,
+          "angle": 33,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 356,
+      "fall": 74,
+      "back": 396,
+      "requests": [],
+      "active": 50,
+      "hand": 91,
+      "head": 113,
+      "stance": 29.630589486444023,
+      "assist": 489.8714194219977,
+      "gap": 0.49180626275648404,
+      "leg": 1.4513657438066097,
+      "pen": 8.359035477042198,
+      "energy": 199.20374234398474,
+      "slipN": 73,
+      "slip99": 8.812698755217674
+    },
+    {
+      "name": "quarter",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 62,
+          "angle": 33,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 356,
+      "fall": 74,
+      "back": 396,
+      "requests": [],
+      "active": 50,
+      "hand": 91,
+      "head": 113,
+      "stance": 29.630589486444023,
+      "assist": 489.8714194219977,
+      "gap": 0.49180626275648404,
+      "leg": 1.4513657438066097,
+      "pen": 8.359035477042198,
+      "energy": 199.20374234398474,
+      "slipN": 73,
+      "slip99": 8.812698755217674
+    },
+    {
+      "name": "rearQuarter",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 53,
+          "angle": 133,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 439,
+      "fall": 94,
+      "back": 479,
+      "requests": [],
+      "active": 73,
+      "hand": 114,
+      "head": 220,
+      "stance": 47.58852250853125,
+      "assist": 647.7844227945208,
+      "gap": 2.355278441672103,
+      "leg": 2.5106003988375756,
+      "pen": 3.838004544377327,
+      "energy": 229.56331186806548,
+      "slipN": 116,
+      "slip99": 6.550921099784301
+    },
+    {
+      "name": "rearQuarter",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 53,
+          "angle": 133,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 439,
+      "fall": 94,
+      "back": 479,
+      "requests": [],
+      "active": 73,
+      "hand": 114,
+      "head": 220,
+      "stance": 47.58852250853125,
+      "assist": 647.7844227945208,
+      "gap": 2.355278441672103,
+      "leg": 2.5106003988375756,
+      "pen": 3.838004544377327,
+      "energy": 229.56331186806548,
+      "slipN": 116,
+      "slip99": 6.550921099784301
+    },
+    {
+      "name": "rearSide",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 79,
+          "angle": -118,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 617,
+      "fall": 86,
+      "back": 657,
+      "requests": [],
+      "active": 18,
+      "hand": 89,
+      "head": 100,
+      "stance": 40.40534929969636,
+      "assist": 1034.2234367276376,
+      "gap": 0.718055132615699,
+      "leg": 1.8842845223153437,
+      "pen": 5.29548479244113,
+      "energy": 176.47660605317384,
+      "slipN": 67,
+      "slip99": 3.218491395137522
+    },
+    {
+      "name": "rearSide",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 79,
+          "angle": -118,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 617,
+      "fall": 86,
+      "back": 657,
+      "requests": [],
+      "active": 18,
+      "hand": 89,
+      "head": 100,
+      "stance": 40.40534929969636,
+      "assist": 1034.2234367276376,
+      "gap": 0.718055132615699,
+      "leg": 1.8842845223153437,
+      "pen": 5.29548479244113,
+      "energy": 176.47660605317384,
+      "slipN": 67,
+      "slip99": 3.218491395137522
+    },
+    {
+      "name": "shoulderSide",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 49,
+          "angle": 68,
+          "site": "shoulder_r"
+        }
+      ],
+      "terrain": "flat",
+      "n": 469,
+      "fall": 81,
+      "back": 509,
+      "requests": [],
+      "active": 16,
+      "hand": 93,
+      "head": 112,
+      "stance": 35.91586604417456,
+      "assist": 710.7819002876555,
+      "gap": 0.8758161772670611,
+      "leg": 2.763241950912793,
+      "pen": 7.26332375779748,
+      "energy": 204.65697705005425,
+      "slipN": 114,
+      "slip99": 7.7185473805540035
+    },
+    {
+      "name": "shoulderSide",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 49,
+          "angle": 68,
+          "site": "shoulder_r"
+        }
+      ],
+      "terrain": "flat",
+      "n": 470,
+      "fall": 90,
+      "back": 510,
+      "requests": [
+        {
+          "tick": 41,
+          "id": "foot_r",
+          "cost": 0.15754493306953
+        }
+      ],
+      "active": 0,
+      "hand": 100,
+      "head": 120,
+      "stance": 43.996935904113805,
+      "assist": 708.7659287569567,
+      "gap": 0.5841064537661578,
+      "leg": 2.7520303420097147,
+      "pen": 7.26332375779748,
+      "energy": 172.9772194845732,
+      "slipN": 108,
+      "slip99": 5.898156308662352
+    },
+    {
+      "name": "walkingSide",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 63,
+          "angle": -74,
+          "site": "chest"
+        }
+      ],
+      "terrain": "flat",
+      "n": 340,
+      "fall": 41,
+      "back": 380,
+      "requests": [],
+      "active": 0,
+      "hand": 71,
+      "head": 93,
+      "stance": 0,
+      "assist": 536.9695483773862,
+      "gap": 3.94428847429953,
+      "leg": 0,
+      "pen": 8.810363709926605,
+      "energy": 384.748429099752,
+      "slipN": 89,
+      "slip99": 5.011988926044192
+    },
+    {
+      "name": "walkingSide",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 63,
+          "angle": -74,
+          "site": "chest"
+        }
+      ],
+      "terrain": "flat",
+      "n": 340,
+      "fall": 41,
+      "back": 380,
+      "requests": [],
+      "active": 0,
+      "hand": 71,
+      "head": 93,
+      "stance": 0,
+      "assist": 536.9695483773862,
+      "gap": 3.94428847429953,
+      "leg": 0,
+      "pen": 8.810363709926605,
+      "energy": 384.748429099752,
+      "slipN": 89,
+      "slip99": 5.011988926044192
+    },
+    {
+      "name": "crossGrade",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 47,
+          "angle": 57,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "slope",
+      "n": 389,
+      "fall": 97,
+      "back": 429,
+      "requests": [],
+      "active": 0,
+      "hand": 110,
+      "head": 136,
+      "stance": 51.18010911294869,
+      "assist": 640.5372394902507,
+      "gap": 0.41098294070070696,
+      "leg": 2.3135570240769843,
+      "pen": 4.769480787217617,
+      "energy": 135.1356022617623,
+      "slipN": 84,
+      "slip99": 2.7972717026133185
+    },
+    {
+      "name": "crossGrade",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 47,
+          "angle": 57,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "slope",
+      "n": 396,
+      "fall": 97,
+      "back": 436,
+      "requests": [
+        {
+          "tick": 62,
+          "id": "foot_l",
+          "cost": 0.04865454499442162
+        }
+      ],
+      "active": 0,
+      "hand": 110,
+      "head": 135,
+      "stance": 51.18010911294869,
+      "assist": 657.335737532801,
+      "gap": 0.7527808724486607,
+      "leg": 2.2033931212289692,
+      "pen": 4.753573331981897,
+      "energy": 134.45546809987695,
+      "slipN": 54,
+      "slip99": 2.1151769478591573
+    },
+    {
+      "name": "crossSteps",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 52,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 97,
+          "move": 0,
+          "turn": 0,
+          "force": 54,
+          "angle": -65,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "steps",
+      "n": 377,
+      "fall": 137,
+      "back": 474,
+      "requests": [],
+      "active": 16,
+      "hand": 161,
+      "head": 170,
+      "stance": 35.017969393070196,
+      "assist": 606.6483520711087,
+      "gap": 0.7666685048253038,
+      "leg": 0,
+      "pen": 7.3063671588897705,
+      "energy": 203.1529213698049,
+      "slipN": 131,
+      "slip99": 2.9941534992140997
+    },
+    {
+      "name": "crossSteps",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0
+        },
+        {
+          "tick": 52,
+          "move": 0,
+          "turn": 0
+        },
+        {
+          "tick": 97,
+          "move": 0,
+          "turn": 0,
+          "force": 54,
+          "angle": -65,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "steps",
+      "n": 377,
+      "fall": 137,
+      "back": 474,
+      "requests": [],
+      "active": 16,
+      "hand": 161,
+      "head": 170,
+      "stance": 35.017969393070196,
+      "assist": 606.6483520711087,
+      "gap": 0.7666685048253038,
+      "leg": 0,
+      "pen": 7.3063671588897705,
+      "energy": 203.1529213698049,
+      "slipN": 131,
+      "slip99": 2.9941534992140997
+    },
+    {
+      "name": "otherFoot",
+      "mode": "integrated",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 72,
+          "angle": 113,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 383,
+      "fall": 45,
+      "back": 423,
+      "requests": [],
+      "active": 0,
+      "hand": 85,
+      "head": 96,
+      "stance": 3.5915866044174565,
+      "assist": 507.2302265103454,
+      "gap": 0.6319473466311534,
+      "leg": 0,
+      "pen": 6.363965570926666,
+      "energy": 310.0508066736495,
+      "slipN": 105,
+      "slip99": 6.3366959994993595
+    },
+    {
+      "name": "otherFoot",
+      "mode": "steps",
+      "commands": [
+        {
+          "tick": 1,
+          "move": 1,
+          "turn": 0,
+          "speed": 1.55
+        },
+        {
+          "tick": 40,
+          "move": 0,
+          "turn": 0,
+          "force": 72,
+          "angle": 113,
+          "site": "pelvis"
+        }
+      ],
+      "terrain": "flat",
+      "n": 383,
+      "fall": 45,
+      "back": 423,
+      "requests": [],
+      "active": 0,
+      "hand": 85,
+      "head": 96,
+      "stance": 3.5915866044174565,
+      "assist": 507.2302265103454,
+      "gap": 0.6319473466311534,
+      "leg": 0,
+      "pen": 6.363965570926666,
+      "energy": 310.0508066736495,
+      "slipN": 105,
+      "slip99": 6.3366959994993595
+    }
+  ]
+}

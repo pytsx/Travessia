@@ -1,0 +1,396 @@
+{
+  "reference": {
+    "A": {
+      "n": 24,
+      "stable": 3,
+      "mirror": 0,
+      "left": 0,
+      "right": 0,
+      "meanRiseTicks": 265.3333333333333,
+      "meanAssist": 1244.6624571282136,
+      "meanCommon": 1039.8745430717584,
+      "meanSelf": 12.373499029005567,
+      "worstSelf": 21.433761343359947,
+      "worstPen": 21.433761343359947,
+      "worstAnchor": 2.6209290249428228,
+      "peakHeadNs": 10.096013069152832,
+      "meanHeadNs": 133.54331251298694,
+      "peakRequestNm": 161.50000000000003,
+      "failedStages": {
+        "transfer": 14,
+        "settle-up": 7
+      }
+    },
+    "B": {
+      "n": 24,
+      "stable": 18,
+      "mirror": 0,
+      "left": 1,
+      "right": 18,
+      "meanRiseTicks": 349.5,
+      "meanAssist": 1041.388320267956,
+      "meanCommon": 1021.0886664314689,
+      "meanSelf": 9.800641981807226,
+      "worstSelf": 20.333610475063324,
+      "worstPen": 20.333610475063324,
+      "worstAnchor": 2.6209290249428228,
+      "peakHeadNs": 10.096013069152832,
+      "meanHeadNs": 133.54331251298694,
+      "peakRequestNm": 161.50000000000003,
+      "failedStages": {
+        "extend": 1,
+        "settle-up": 2,
+        "transfer": 3
+      }
+    },
+    "C": {
+      "n": 24,
+      "stable": 3,
+      "mirror": 0,
+      "left": 18,
+      "right": 1,
+      "meanRiseTicks": 250,
+      "meanAssist": 1256.173166406266,
+      "meanCommon": 1027.2020513721689,
+      "meanSelf": 10.422217261899883,
+      "worstSelf": 20.333610475063324,
+      "worstPen": 20.333610475063324,
+      "worstAnchor": 2.6209290249428228,
+      "peakHeadNs": 15.95035171508789,
+      "meanHeadNs": 134.69016310141765,
+      "peakRequestNm": 161.50000000000003,
+      "failedStages": {
+        "transfer": 18,
+        "settle-up": 3
+      }
+    },
+    "D": {
+      "n": 24,
+      "stable": 2,
+      "mirror": 0,
+      "left": 19,
+      "right": 0,
+      "meanRiseTicks": 226.5,
+      "meanAssist": 1276.0461521738819,
+      "meanCommon": 1026.7753833032973,
+      "meanSelf": 10.62972026799495,
+      "worstSelf": 20.333610475063324,
+      "worstPen": 20.333610475063324,
+      "worstAnchor": 2.6209290249428228,
+      "peakHeadNs": 15.95035171508789,
+      "meanHeadNs": 134.69016310141765,
+      "peakRequestNm": 161.50000000000003,
+      "failedStages": {
+        "transfer": 19,
+        "settle-up": 3
+      }
+    },
+    "E": {
+      "n": 24,
+      "stable": 19,
+      "mirror": 0,
+      "left": 0,
+      "right": 19,
+      "meanRiseTicks": 346.7368421052632,
+      "meanAssist": 1021.5153345003405,
+      "meanCommon": 1021.5153345003405,
+      "meanSelf": 9.59313897571216,
+      "worstSelf": 20.333610475063324,
+      "worstPen": 20.333610475063324,
+      "worstAnchor": 2.6209290249428228,
+      "peakHeadNs": 10.096013069152832,
+      "meanHeadNs": 133.54331251298694,
+      "peakRequestNm": 161.50000000000003,
+      "failedStages": {
+        "extend": 1,
+        "settle-up": 2,
+        "transfer": 2
+      }
+    },
+    "F": {
+      "n": 24,
+      "stable": 19,
+      "mirror": 0,
+      "left": 0,
+      "right": 19,
+      "meanRiseTicks": 346.7368421052632,
+      "meanAssist": 1021.5153345003405,
+      "meanCommon": 1021.5153345003405,
+      "meanSelf": 9.59313897571216,
+      "worstSelf": 20.333610475063324,
+      "worstPen": 20.333610475063324,
+      "worstAnchor": 2.6209290249428228,
+      "peakHeadNs": 10.096013069152832,
+      "meanHeadNs": 133.54331251298694,
+      "peakRequestNm": 161.50000000000003,
+      "failedStages": {
+        "extend": 1,
+        "settle-up": 2,
+        "transfer": 2
+      }
+    }
+  },
+  "validation": {
+    "A": {
+      "n": 32,
+      "stable": 1,
+      "mirror": 1,
+      "left": 0,
+      "right": 0,
+      "meanRiseTicks": 298,
+      "meanAssist": 1253.4466236709943,
+      "meanCommon": 1127.4413484069487,
+      "meanSelf": 10.961048974422738,
+      "worstSelf": 21.41575701534748,
+      "worstPen": 23.165320977568626,
+      "worstAnchor": 4.24162830104938,
+      "peakHeadNs": 34.159297943115234,
+      "meanHeadNs": 168.70620012155268,
+      "peakRequestNm": 161.50000000000003,
+      "failedStages": {
+        "settle-up": 9,
+        "transfer": 22
+      },
+      "Fminus": {
+        "gained": 11,
+        "lost": 0,
+        "delta": 0.34375,
+        "paired95": [
+          0.15625,
+          0.5625
+        ]
+      }
+    },
+    "B": {
+      "n": 32,
+      "stable": 12,
+      "mirror": 6,
+      "left": 7,
+      "right": 7,
+      "meanRiseTicks": 336.1666666666667,
+      "meanAssist": 1135.7745535137667,
+      "meanCommon": 1128.2590809366166,
+      "meanSelf": 8.433458402578253,
+      "worstSelf": 21.382533013820648,
+      "worstPen": 23.165320977568626,
+      "worstAnchor": 4.24162830104938,
+      "peakHeadNs": 34.159297943115234,
+      "meanHeadNs": 168.70620012155268,
+      "peakRequestNm": 161.50000000000003,
+      "failedStages": {
+        "settle-up": 4,
+        "transfer": 15,
+        "press": 1
+      },
+      "Fminus": {
+        "gained": 0,
+        "lost": 0,
+        "delta": 0,
+        "paired95": [
+          0,
+          0
+        ]
+      }
+    },
+    "C": {
+      "n": 32,
+      "stable": 1,
+      "mirror": 1,
+      "left": 7,
+      "right": 7,
+      "meanRiseTicks": 206,
+      "meanAssist": 1244.2276632970738,
+      "meanCommon": 1115.66951322771,
+      "meanSelf": 9.425777854630724,
+      "worstSelf": 21.382533013820648,
+      "worstPen": 23.165320977568626,
+      "worstAnchor": 4.24162830104938,
+      "peakHeadNs": 34.159297943115234,
+      "meanHeadNs": 169.2425075615174,
+      "peakRequestNm": 161.50000000000003,
+      "failedStages": {
+        "settle-up": 7,
+        "transfer": 23,
+        "extend": 1
+      },
+      "Fminus": {
+        "gained": 11,
+        "lost": 0,
+        "delta": 0.34375,
+        "paired95": [
+          0.15625,
+          0.5625
+        ]
+      }
+    },
+    "D": {
+      "n": 32,
+      "stable": 6,
+      "mirror": 6,
+      "left": 14,
+      "right": 0,
+      "meanRiseTicks": 340.8333333333333,
+      "meanAssist": 1220.743207792156,
+      "meanCommon": 1135.4953196506722,
+      "meanSelf": 9.135291584243532,
+      "worstSelf": 21.382533013820648,
+      "worstPen": 23.165320977568626,
+      "worstAnchor": 4.24162830104938,
+      "peakHeadNs": 34.159297943115234,
+      "meanHeadNs": 168.70620012155268,
+      "peakRequestNm": 161.50000000000003,
+      "failedStages": {
+        "settle-up": 7,
+        "transfer": 19
+      },
+      "Fminus": {
+        "gained": 6,
+        "lost": 0,
+        "delta": 0.1875,
+        "paired95": [
+          0.0625,
+          0.3125
+        ]
+      }
+    },
+    "E": {
+      "n": 32,
+      "stable": 7,
+      "mirror": 1,
+      "left": 0,
+      "right": 14,
+      "meanRiseTicks": 313.57142857142856,
+      "meanAssist": 1157.1831741826613,
+      "meanCommon": 1106.3574396776316,
+      "meanSelf": 8.723944672965445,
+      "worstSelf": 21.382533013820648,
+      "worstPen": 23.165320977568626,
+      "worstAnchor": 4.24162830104938,
+      "peakHeadNs": 34.159297943115234,
+      "meanHeadNs": 169.2425075615174,
+      "peakRequestNm": 161.50000000000003,
+      "failedStages": {
+        "settle-up": 4,
+        "transfer": 20,
+        "press": 1
+      },
+      "Fminus": {
+        "gained": 5,
+        "lost": 0,
+        "delta": 0.15625,
+        "paired95": [
+          0.0625,
+          0.28125
+        ]
+      }
+    },
+    "F": {
+      "n": 32,
+      "stable": 12,
+      "mirror": 6,
+      "left": 7,
+      "right": 7,
+      "meanRiseTicks": 336.1666666666667,
+      "meanAssist": 1135.7745535137667,
+      "meanCommon": 1128.2590809366166,
+      "meanSelf": 8.433458402578253,
+      "worstSelf": 21.382533013820648,
+      "worstPen": 23.165320977568626,
+      "worstAnchor": 4.24162830104938,
+      "peakHeadNs": 34.159297943115234,
+      "meanHeadNs": 168.70620012155268,
+      "peakRequestNm": 161.50000000000003,
+      "failedStages": {
+        "settle-up": 4,
+        "transfer": 15,
+        "press": 1
+      }
+    }
+  },
+  "replication": {
+    "A": {
+      "n": 48,
+      "stable": 0,
+      "mirror": 0,
+      "left": 0,
+      "right": 0,
+      "meanRiseTicks": null,
+      "meanAssist": 1193.292133647896,
+      "meanCommon": 1152.6532474399057,
+      "meanSelf": 7.407033355169308,
+      "worstSelf": 20.09364403784275,
+      "worstPen": 26.01977437734604,
+      "worstAnchor": 4.047091968791898,
+      "peakHeadNs": 11.969162940979004,
+      "meanHeadNs": 184.8250112730117,
+      "peakRequestNm": 161.50000000000003,
+      "failedStages": {
+        "settle-up": 7,
+        "transfer": 40,
+        "brace": 1
+      },
+      "Fminus": {
+        "gained": 6,
+        "lost": 0,
+        "delta": 0.125,
+        "paired95": [
+          0.020833333333333332,
+          0.25
+        ]
+      }
+    },
+    "B": {
+      "n": 48,
+      "stable": 6,
+      "mirror": 4,
+      "left": 5,
+      "right": 2,
+      "meanRiseTicks": 351.6666666666667,
+      "meanAssist": 1151.0756582576073,
+      "meanCommon": 1151.0756582576073,
+      "meanSelf": 6.52326309257963,
+      "worstSelf": 19.67339962720871,
+      "worstPen": 26.01977437734604,
+      "worstAnchor": 4.047091968791898,
+      "peakHeadNs": 11.969162940979004,
+      "meanHeadNs": 184.8250112730117,
+      "peakRequestNm": 161.50000000000003,
+      "failedStages": {
+        "settle-up": 5,
+        "transfer": 36,
+        "brace": 1
+      },
+      "Fminus": {
+        "gained": 0,
+        "lost": 0,
+        "delta": 0,
+        "paired95": [
+          0,
+          0
+        ]
+      }
+    },
+    "F": {
+      "n": 48,
+      "stable": 6,
+      "mirror": 4,
+      "left": 5,
+      "right": 2,
+      "meanRiseTicks": 351.6666666666667,
+      "meanAssist": 1151.0756582576073,
+      "meanCommon": 1151.0756582576073,
+      "meanSelf": 6.52326309257963,
+      "worstSelf": 19.67339962720871,
+      "worstPen": 26.01977437734604,
+      "worstAnchor": 4.047091968791898,
+      "peakHeadNs": 11.969162940979004,
+      "meanHeadNs": 184.8250112730117,
+      "peakRequestNm": 161.50000000000003,
+      "failedStages": {
+        "settle-up": 5,
+        "transfer": 36,
+        "brace": 1
+      }
+    }
+  }
+}

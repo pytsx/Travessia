@@ -2,7 +2,7 @@ import {spawn} from 'node:child_process'
 import {readFileSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const [split='reference',codes='ABCDE',out='dist/support']=process.argv.slice(2)
-assert.ok(['reference','validation'].includes(split))
+assert.ok(['reference','validation','replication'].includes(split))
 const run=code=>new Promise((ok,fail)=>{
   const child=spawn(process.execPath,['tools/body-campaign/matrix.mjs',code,split,out],{stdio:'inherit',windowsHide:true})
   child.on('error',fail)

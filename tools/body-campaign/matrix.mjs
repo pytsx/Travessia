@@ -6,12 +6,13 @@ import {registerHooks} from 'node:module'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
 import {validation,reference,prepareTrial} from './conditions.mjs'
+import {replication} from './replication.mjs'
 import {loadedPatch} from './centroidal.js'
 import {mkdirSync,writeFileSync} from 'node:fs'
 const file=path=>pathToFileURL(resolve(path)).href
 const [strategy,split='reference',out='dist/support']=process.argv.slice(2)
 assert.ok(['A','B','C','D','E','F'].includes(strategy))
-assert.ok(['validation','reference'].includes(split))
+assert.ok(['validation','reference','replication'].includes(split))
 const mode=['A','F'].includes(strategy)?null:strategy
 const policy={B:'lead=a.normal<b.normal?a:b',C:'lead=a.normal>b.normal?a:b',D:"lead=a.s.id==='foot_l'?a:b",E:"lead=a.s.id==='foot_r'?a:b"}
 if(mode)assert.ok(['B','C','D','E'].includes(mode))
@@ -167,6 +168,6 @@ function run(input){
 
 
 mkdirSync(out,{recursive:true})
-const rows=(split==='validation'?validation:reference).map(run)
+const rows=({validation,reference,replication})[split].map(run)
 writeFileSync(out+'/'+split+'-'+strategy+'.json',JSON.stringify(rows))
 console.log(split,strategy,rows.filter(x=>x.controlled!=null).length,'/',rows.length)
