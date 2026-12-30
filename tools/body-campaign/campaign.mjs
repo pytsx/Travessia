@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict'
+import { mkdirSync,writeFileSync } from 'node:fs'
+import { resolve,join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { chromium } from 'playwright-core'
+import { launchNativeAudioBrowser,newNativeAudioPage } from '../native-browser-audio.mjs'
+import { fresh } from '../../games/divina-comedia/src/memoria.js'
+import {watch,saveLoads} from './watch.mjs'
+const dir=resolve(process.env.OUT??'dist/scout')
+mkdirSync(dir,{recursive:true})
+const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,
+ args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
+try{
+  const [seed,x,z,prep,frames]=process.argv.slice(2).map(Number)
+  const story=!process.env.FREE
+  const data=seed=>({...fresh('Dízimo · corpo',!story),chapter:1,seeds:{1:seed}})
+  const page=await newNativeAudioPage(browser,{viewport:{width:1152,height:728},offline:true})
+  page.setDefaultTimeout(150000)
+  await watch(page)
+  const errors=[],requests=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
+  page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())})
+  await page.addInitScript(()=>{
+   const raf=requestAnimationFrame.bind(window)
+   window.requestAnimationFrame=cb=>raf(t=>{
+    if(!window.dizimoFrozen){cb(t)
+      if(window.lab?.game?.i===1&&lab.game.mode==='play'&&document.querySelector('#loading')?.hidden)window.dizimoFrozen=true
+    }
+   })
+  })
+  await page.goto(pathToFileURL(resolve(process.env.HTML??'dist/test-index.html')).href)
+  await page.waitForFunction(()=>window.lab,null,{polling:100})
+  await page.getByRole('button',{name:'Opções',exact:true}).click()
+  const option=page.locator('label').filter({hasText:'Corpo físico dos Dízimos'}).locator('input')
+  assert.equal(await option.isChecked(),false,'clean campaign requires consent')
+  await option.check()
+  await page.screenshot({path:join(dir,'option.png')})
+  await page.reload()
+  await page.waitForFunction(()=>window.lab,null,{polling:100})
+  assert.equal(await page.evaluate(()=>lab.settings.guardProtection),true)
+  await page.evaluate(()=>{lab.settings.quality=1;lab.settings.music=0;lab.settings.voices=false;document.querySelector('#world').requestPointerLock=undefined})
+  await page.evaluate(data=>void lab.begin(data),data(seed))
+  if(story){
+    await page.waitForFunction(()=>lab.film,null,{polling:100})
+    await page.evaluate(()=>lab.endFilm())
+  }
+  await page.waitForFunction(()=>lab.game?.i===1&&lab.game.mode==='play'&&document.querySelector('#loading').hidden,null,{polling:100})
+
+  await page.mouse.move(576,364)
+  const setup=await page.evaluate(({x,z,prep})=>{
+    window.dizimoFrozen=true
+    const g=lab.game,p=g.p,v=lab.view
+    let a
+    for(let i=0;i<600;i++){
+      a=g.mobs.find(m=>m.kind==='guarda'&&!m.boss)
+      if(a)break
+      g.tick(1/60,{})
+    }
+    if(!a)throw Error('No native guard in this chapter')
+    const spawn=[a.x,a.z,a.yaw]
+    const height=(x,z)=>g.field.height(x,z),h=.25
+    const slope=Math.atan(Math.hypot(height(a.x+h,a.z)-height(a.x-h,a.z),height(a.x,a.z+h)-height(a.x,a.z-h))/(2*h))*180/Math.PI
+    // Stage only the observer. Keep the entire chapter, patrols and enemies.
+    Object.assign(p,{x:a.x+x,z:a.z+z,y:0,support:0,vx:0,vz:0,vy:0,grounded:true})
+    function aim(){
+      p.yaw=Math.atan2(a.x-p.x,p.z-a.z)
+      p.pitch=Math.atan2(g.eye(a)-g.eye(p),Math.hypot(a.x-p.x,a.z-p.z))
+    }
+    aim();g.equip('fire');lab.settings.third=false;g.view.free=false
+    g.view.yaw=g.view.pitch=0;v.follow.reset()
+    const steps=new Map(),native=g.character.step.bind(g.character)
+    g.character.step=(body,dt,input)=>{
+      if(body.kind===a.kind&&body.id===a.id)steps.set(g.time,(steps.get(g.time)??0)+1)
+      return native(body,dt,input)
+    }
+    for(let j=0;j<prep;j++)g.tick(1/60,{})
+    aim()
+    const mana=p.mana,hp=a.hp,roster=g.mobs.map(m=>[m.id,m.kind])
+    const camera=[p.x,p.z,p.yaw,p.pitch]
+    if(!g.canSee(p,a))throw Error('No direct line of sight')
+    window.beforeMana=mana
+    window.proof={a,steps,rows:[]}
+    return {id:a.id,spawn,slope,hp,roster,camera,free:g.data.free,preview:g.dizimoBodyEnabled,
+      pilot:!!g.dizimoPilot,chapter:g.i,seed:g.seed}
+  },{x,z,prep})
+  // Press the normal canvas control. Don't inject a projectile or a paid outcome.
+  await page.mouse.down()
+  await page.mouse.up()
+  setup.paid=await page.evaluate(()=>beforeMana-lab.game.p.mana)
+  console.log(JSON.stringify(setup))
+  assert.ok(!setup.preview&&setup.pilot&&setup.paid===12&&setup.free===!story)
+  const stride=frames?Number(process.env.STRIDE??4):30
+  for(let t=0;t<Number(process.env.TICKS??750);t+=stride){
+    const shot=await page.evaluate(({t,stride,frames,withdraw})=>{
+      const g=lab.game,v=lab.view,{a,steps,rows}=window.proof
+      for(let j=t;j<t+stride;j++){
+        g.tick(1/60,withdraw&&j>=30&&j<240?{x:1,z:0,run:true}:{})
+        const r=g.dizimoPilot.receipts.find(r=>r.id===a.id)
+        if(!r)continue
+        rows.push({j,patrol:lab.readPatrol(a)?.intent?.kind,player:[g.p.x,g.p.z],hp:a.hp,kcc:steps.get(g.time)??0,position:[a.x,a.z],yaw:a.yaw,
+          moving:a.moving,depth:g.field.depth(a.x,a.z),relative:Math.acos(Math.cos(a.yaw-g.p.yaw))*180/Math.PI,
+          owner:r.owner,phase:r.phase,stage:r.control?.stage,margin:r.margin,plan:r.armPlan,
+          active:r.armActive,impacts:r.impacts,returns:r.returns,joints:r.joints})
+      }
+      if(frames&&t<frames){
+        v.draw(stride/60,null)
+        const gl=v.display.gl.getContext()
+        if(gl.getError()||gl.isContextLost())throw Error('context')
+        return document.querySelector('#world').toDataURL('image/jpeg',.97)
+      }
+    },{t,stride,frames,withdraw:process.env.WITHDRAW==='1'})
+    if(shot)writeFileSync(join(dir,String(t).padStart(4,'0')+'.jpg'),Buffer.from(shot.split(',')[1],'base64'))
+  }
+  const result=await page.evaluate(()=>{
+    const g=lab.game
+    const checkpoints=[]
+    if(!g.data.free){
+      g.save()
+      for(const key of Object.keys(localStorage))if(localStorage.getItem(key)?.includes(g.data.name))checkpoints.push(key)
+    }
+    // Distance from the live host trajectory to the rim of the nearest
+    // native step obstacle. Proximity alone never counts as a reaction.
+    const steps=g.obstacles.filter(o=>o.stepHeight>0).map(({x,z,r,stepHeight})=>{
+      let clearance=Infinity,tick
+      for(const {j,joints,position:[px,pz]} of proof.rows)if(joints){
+        const gap=Math.hypot(x-px,z-pz)-r
+        if(gap<clearance){clearance=gap;tick=j}
+      }
+      return {x,z,r,stepHeight,clearance,tick}
+    }).sort((a,b)=>a.clearance-b.clearance)
+    return {checkpoints,nearestStep:steps[0],rows:proof.rows,stats:g.dizimoPilot.stats,mode:g.mode,roster:g.mobs.map(m=>[m.id,m.kind])}
+  })
+  const {rows}=result
+  const first=rows.find(r=>r.joints),back=rows.find(r=>r.returns&&r.owner==='kcc'&&!r.joints)
+  const summary={first:first?.j,angle:first?.relative,hp:first?.hp,wet:Math.max(...rows.filter(r=>r.joints).map(r=>r.depth)),
+    active:rows.filter(r=>r.active).length,back:back?.j,walk:rows.find(r=>r.j>back?.j&&r.moving>.1)?.j}
+  if(process.env.WITHDRAW==='1'){
+    summary.patrol=rows.find(r=>r.j>back?.j&&r.patrol==='patrol'&&r.kcc===1&&r.moving>.1)?.j
+  }
+  console.log(summary)
+  writeFileSync(join(dir,'game.json'),JSON.stringify({setup,summary,result,errors,requests}))
+  await saveLoads(page,dir)
+  assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
+  assert.ok(rows.length&&rows.every(r=>r.kcc<=1&&(!r.joints||r.owner==='rapier'&&!r.kcc)))
+  assert.ok(first?.hp===setup.hp-36&&back&&summary.walk&&summary.wet<=.08)
+  if(story)assert.ok(result.checkpoints.length,'normal campaign must persist a checkpoint')
+  if(process.env.WITHDRAW==='1'){
+    assert.ok(rows.some(r=>r.patrol==='alert'))
+    assert.ok(summary.patrol>summary.back)
+  }
+  if(process.env.EXPECT_REACH)assert.ok(summary.active>0)
+}finally{await browser.close()}

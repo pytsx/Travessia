@@ -1,0 +1,1504 @@
+{
+  "receipt": {
+    "AllA": {
+      "selected": 100,
+      "rosterIntact": true,
+      "withdraw": true,
+      "first": 17,
+      "controlled": null,
+      "handoff": null,
+      "adoptions": 0,
+      "walk": null,
+      "moving": 0,
+      "patrol": null,
+      "patrolTicks": 0,
+      "distance": 0,
+      "dead": null,
+      "finalHp": 40,
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 15,
+        "joints": 14,
+        "solids": 15,
+        "worldSteps": 1071,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    },
+    "AllF": {
+      "selected": 100,
+      "rosterIntact": true,
+      "withdraw": true,
+      "first": 17,
+      "controlled": 670,
+      "handoff": 671,
+      "adoptions": 1,
+      "walk": 672,
+      "moving": 348,
+      "patrol": 672,
+      "patrolTicks": 348,
+      "distance": 7.7770140079480035,
+      "dead": null,
+      "finalHp": 40,
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "worldSteps": 1071,
+        "worldBuilds": 2,
+        "blocked": []
+      }
+    },
+    "FilmA": {
+      "selected": 100,
+      "rosterIntact": false,
+      "withdraw": false,
+      "first": 17,
+      "controlled": null,
+      "handoff": null,
+      "adoptions": 0,
+      "walk": null,
+      "moving": 0,
+      "patrol": null,
+      "patrolTicks": 0,
+      "distance": 0,
+      "dead": null,
+      "finalHp": 54,
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 15,
+        "joints": 14,
+        "solids": 15,
+        "worldSteps": 1071,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    },
+    "FilmF": {
+      "selected": 100,
+      "rosterIntact": false,
+      "withdraw": false,
+      "first": 17,
+      "controlled": 670,
+      "handoff": 671,
+      "adoptions": 1,
+      "walk": 720,
+      "moving": 151,
+      "patrol": null,
+      "patrolTicks": 0,
+      "distance": 6.086129667852117,
+      "dead": null,
+      "finalHp": 54,
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 13,
+        "worldSteps": 905,
+        "worldBuilds": 3,
+        "blocked": []
+      }
+    },
+    "ctrlB": {
+      "selected": 100,
+      "rosterIntact": true,
+      "withdraw": true,
+      "first": 17,
+      "controlled": 670,
+      "handoff": 671,
+      "adoptions": 1,
+      "walk": 691,
+      "moving": 329,
+      "patrol": 691,
+      "patrolTicks": 329,
+      "distance": 7.360224961303012,
+      "dead": null,
+      "finalHp": 40,
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "worldSteps": 1071,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    },
+    "CrossFinal": {
+      "selected": 100,
+      "rosterIntact": true,
+      "withdraw": true,
+      "first": 17,
+      "controlled": 670,
+      "handoff": 671,
+      "adoptions": 1,
+      "walk": 691,
+      "moving": 329,
+      "patrol": 691,
+      "patrolTicks": 329,
+      "distance": 7.360224961303012,
+      "dead": null,
+      "finalHp": 40,
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "worldSteps": 1071,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    },
+    "DeathFinal": {
+      "selected": 100,
+      "rosterIntact": true,
+      "withdraw": false,
+      "first": 17,
+      "controlled": null,
+      "handoff": null,
+      "adoptions": 0,
+      "walk": null,
+      "moving": 0,
+      "patrol": null,
+      "patrolTicks": 0,
+      "distance": 0,
+      "dead": 648,
+      "finalHp": 0,
+      "resources": {
+        "eligible": 0,
+        "resident": 0,
+        "worlds": 0,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 0,
+        "worldSteps": 767,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    }
+  },
+  "driftThroughAdoption": 7.944109290391274e-15,
+  "visits": {
+    "front": {
+      "first": 17,
+      "angle": 179.9826745550614,
+      "hp": 54,
+      "wet": 0,
+      "active": 15,
+      "back": 356,
+      "walk": 413,
+      "slope": 10.730001411010532,
+      "obstaclePatches": 0,
+      "pen": 6.530951708555222,
+      "legs": 0,
+      "gap": 2.4826541935053372,
+      "assist": 716.6313235678462,
+      "head": 112.8975381553173,
+      "peak": 5.776026725769043,
+      "slipN": 0,
+      "slip99": null
+    },
+    "flank": {
+      "first": 7,
+      "angle": 89.63009135556021,
+      "hp": 54,
+      "wet": 0,
+      "active": 0,
+      "back": 460,
+      "walk": 509,
+      "slope": 10.730001411010532,
+      "obstaclePatches": 0,
+      "pen": 5.101089831441641,
+      "legs": 0,
+      "gap": 2.322575858028708,
+      "assist": 628.7473650711661,
+      "head": 183.9735554754734,
+      "peak": 9.199332237243652,
+      "slipN": 0,
+      "slip99": null
+    },
+    "back": {
+      "first": 7,
+      "angle": 0.019678963297132562,
+      "hp": 54,
+      "wet": 0,
+      "active": 0,
+      "back": 340,
+      "walk": 398,
+      "slope": 10.730001411010532,
+      "obstaclePatches": 0,
+      "pen": 5.191310308873653,
+      "legs": 0,
+      "gap": 0.5112582567412459,
+      "assist": 586.3214103897817,
+      "head": 52.9765201061964,
+      "peak": 3.265658140182495,
+      "slipN": 0,
+      "slip99": null
+    },
+    "step": {
+      "first": 9,
+      "angle": 177.51856909823127,
+      "hp": 54,
+      "wet": 0,
+      "active": 0,
+      "back": 473,
+      "walk": 522,
+      "slope": 11.516866773075279,
+      "obstaclePatches": 0,
+      "pen": 7.3936390690505505,
+      "legs": 0,
+      "gap": 0.7664436950168508,
+      "assist": 1001.3564770017337,
+      "head": 250.0284770578146,
+      "peak": 11.210714340209961,
+      "slipN": 0,
+      "slip99": null
+    },
+    "stone": {
+      "first": 10,
+      "angle": 144.31155267348342,
+      "hp": 54,
+      "wet": 0,
+      "active": 0,
+      "back": 456,
+      "walk": 505,
+      "slope": 11.516866773075279,
+      "obstaclePatches": 289,
+      "pen": 13.662733137607574,
+      "legs": 0,
+      "gap": 0.946136564047474,
+      "assist": 894.6132678210645,
+      "head": 0,
+      "peak": 0,
+      "slipN": 79,
+      "slip99": 25.916031459974025
+    }
+  },
+  "route": [
+    {
+      "goal": 0,
+      "bridge": false,
+      "tick": 728,
+      "progress": -28.968373068470896,
+      "origin": 0,
+      "pos": [
+        -0.0011229961715511537,
+        -43.031626931529104
+      ],
+      "hp": 100,
+      "active": true,
+      "committed": false,
+      "chapter": 0,
+      "kills": 1,
+      "assists": 0,
+      "alive": 0,
+      "checkpoint": {
+        "id": "selva-aqueronte",
+        "version": 1,
+        "seeds": [
+          234890,
+          234891
+        ],
+        "checkpoint": "entry",
+        "defeated": [],
+        "player": {
+          "hp": 100,
+          "mana": 100,
+          "energy": 1.3999999999993413,
+          "yaw": 0.00018815200039720288,
+          "pitch": -0.04,
+          "equipped": "sword",
+          "cooldowns": []
+        }
+      },
+      "events": [],
+      "sameActor": true,
+      "sameCamera": true,
+      "sameGame": true,
+      "step": 0.12964030061183252,
+      "cam": 0,
+      "loading": false
+    },
+    {
+      "goal": 20,
+      "bridge": true,
+      "tick": 483,
+      "progress": 20.017618279743218,
+      "origin": 0,
+      "pos": [
+        2.0326582830196274,
+        -91.59182028944097
+      ],
+      "hp": 100,
+      "active": true,
+      "committed": false,
+      "chapter": 0,
+      "kills": 1,
+      "assists": 0,
+      "alive": 2,
+      "checkpoint": {
+        "id": "selva-aqueronte",
+        "version": 1,
+        "seeds": [
+          234890,
+          234891
+        ],
+        "checkpoint": "entry",
+        "defeated": [],
+        "player": {
+          "hp": 100,
+          "mana": 100,
+          "energy": 1.3999999999993413,
+          "yaw": 0.00018815200039720288,
+          "pitch": -0.04,
+          "equipped": "sword",
+          "cooldowns": []
+        }
+      },
+      "events": [],
+      "sameActor": true,
+      "sameCamera": true,
+      "sameGame": true,
+      "step": 0.12964030061183252,
+      "cam": 0,
+      "loading": false
+    },
+    {
+      "goal": 62,
+      "bridge": true,
+      "tick": 1123,
+      "progress": 62.02740592371729,
+      "origin": 0,
+      "pos": [
+        18.548614759269906,
+        -129.66314060989365
+      ],
+      "hp": 100,
+      "active": true,
+      "committed": false,
+      "chapter": 0,
+      "kills": 3,
+      "assists": 0,
+      "alive": 0,
+      "checkpoint": {
+        "id": "selva-aqueronte",
+        "version": 1,
+        "seeds": [
+          234890,
+          234891
+        ],
+        "checkpoint": "cleared",
+        "defeated": [
+          8001,
+          8002
+        ],
+        "player": {
+          "hp": 100,
+          "mana": 100,
+          "energy": 100,
+          "yaw": -9.020125661633143,
+          "pitch": -0.04,
+          "equipped": "sword",
+          "cooldowns": []
+        }
+      },
+      "events": [
+        [
+          "cleared",
+          52.61090850849799
+        ]
+      ],
+      "sameActor": true,
+      "sameCamera": true,
+      "sameGame": true,
+      "step": 0.17801877912271094,
+      "cam": 0,
+      "loading": false
+    },
+    {
+      "goal": 92,
+      "bridge": true,
+      "tick": 235,
+      "progress": 92.02782260066608,
+      "origin": -260,
+      "pos": [
+        15.054104054785048,
+        101.16952802240485
+      ],
+      "hp": 100,
+      "active": true,
+      "committed": false,
+      "chapter": 0,
+      "kills": 3,
+      "assists": 0,
+      "alive": 0,
+      "checkpoint": {
+        "id": "selva-aqueronte",
+        "version": 1,
+        "seeds": [
+          234890,
+          234891
+        ],
+        "checkpoint": "cleared",
+        "defeated": [
+          8001,
+          8002
+        ],
+        "player": {
+          "hp": 100,
+          "mana": 100,
+          "energy": 100,
+          "yaw": -9.020125661633143,
+          "pitch": -0.04,
+          "equipped": "sword",
+          "cooldowns": []
+        }
+      },
+      "events": [
+        [
+          "cleared",
+          52.61090850849799
+        ],
+        [
+          "origin",
+          -260,
+          81.70671899942057
+        ]
+      ],
+      "sameActor": true,
+      "sameCamera": true,
+      "sameGame": true,
+      "step": 0.17801877912271094,
+      "cam": 0,
+      "loading": false
+    },
+    {
+      "goal": 999,
+      "bridge": true,
+      "tick": 542,
+      "progress": 156.31370797343573,
+      "origin": -260,
+      "pos": [
+        0.0002562805203451052,
+        43.238050710817845
+      ],
+      "hp": 100,
+      "active": false,
+      "committed": true,
+      "chapter": 1,
+      "kills": 3,
+      "assists": 0,
+      "alive": 0,
+      "checkpoint": {
+        "id": "selva-aqueronte",
+        "version": 1,
+        "seeds": [
+          234890,
+          234891
+        ],
+        "checkpoint": "cleared",
+        "defeated": [
+          8001,
+          8002
+        ],
+        "player": {
+          "hp": 100,
+          "mana": 100,
+          "energy": 100,
+          "yaw": -9.020125661633143,
+          "pitch": -0.04,
+          "equipped": "sword",
+          "cooldowns": []
+        }
+      },
+      "events": [
+        [
+          "cleared",
+          52.61090850849799
+        ],
+        [
+          "origin",
+          -260,
+          81.70671899942057
+        ],
+        [
+          "release",
+          "selva"
+        ],
+        [
+          "release",
+          "bridge"
+        ],
+        [
+          "arrival",
+          156.31370797343573
+        ]
+      ],
+      "sameActor": true,
+      "sameCamera": true,
+      "sameGame": true,
+      "step": 0.17801877912271094,
+      "cam": 0,
+      "loading": false
+    }
+  ],
+  "cross": {
+    "context": {
+      "maxOriginError": 1.4210854715202004e-14,
+      "friends": 2,
+      "withdraw": true,
+      "cameraPairs": 213,
+      "frames": 213,
+      "hp": [
+        [
+          0,
+          90
+        ],
+        [
+          14,
+          54
+        ],
+        [
+          32,
+          40
+        ]
+      ]
+    },
+    "before": {
+      "first": 17,
+      "ext": [
+        110.56
+      ],
+      "common": {
+        "untilTick": 670,
+        "assist": 1308.4022788234463,
+        "feet": {
+          "foot_r": {
+            "up": 1439.080424588385,
+            "speed": 0.16948190606743221,
+            "peak": 1.283241018731172,
+            "first": 22
+          },
+          "foot_l": {
+            "up": 1764.1995411581331,
+            "speed": 0.23001401315243283,
+            "peak": 1.2661588661654795,
+            "first": 23
+          }
+        }
+      },
+      "patrol": {
+        "ticks": 0
+      },
+      "movingTicks": 0,
+      "distance": 0,
+      "adopts": 0,
+      "water": 0,
+      "allMm": 8.287684060633183,
+      "riseMm": 7.4111660942435265,
+      "anchorMm": 0.8694230152723128,
+      "legsMm": 3.2762413144539204,
+      "legsPeakTick": 371,
+      "legsSinceDecisionMm": 0,
+      "peakHead": 2.382467746734619,
+      "head": 497.7579834461212,
+      "aux": {
+        "rise-trunk": {
+          "sum": 683.6448997494805,
+          "vector": [
+            165.7133930781964,
+            19.423135980240097,
+            -656.1524383927859
+          ]
+        },
+        "rise-root": {
+          "sum": 835.5659885827022,
+          "vector": [
+            202.53859154001785,
+            23.739388420293505,
+            -801.96409136896
+          ]
+        }
+      },
+      "total": 1519.2108883321819,
+      "slip": {
+        "n": 1,
+        "max": 0.646406827331475
+      },
+      "events": [
+        {
+          "t": 17,
+          "phase": "balancing",
+          "stage": "balance",
+          "margin": null,
+          "tilt": 0.008439644071433177,
+          "loads": {}
+        },
+        {
+          "t": 23,
+          "phase": "falling",
+          "stage": "protect",
+          "margin": -0.6814318072770875,
+          "tilt": 0.06593607105783146,
+          "loads": {
+            "foot_l": 31.16864462800021,
+            "foot_r": 13.314421323527805
+          }
+        },
+        {
+          "t": 54,
+          "phase": "falling",
+          "stage": "yield",
+          "margin": -1.1542372168453054,
+          "tilt": 1.3963946077315637,
+          "loads": {
+            "foot_l": 0.5159231850632697,
+            "hand_r": 2.0882969664581594
+          }
+        },
+        {
+          "t": 135,
+          "phase": "falling",
+          "stage": "settle",
+          "margin": -0.8188447603907179,
+          "tilt": 1.6826527967519014,
+          "loads": {
+            "foot_l": 1.2874216822701214,
+            "thigh_r": 1.8045319749354185,
+            "foot_r": 0.4799630943698219,
+            "upperarm_r": 6.753291017804077,
+            "hand_r": 0.719770041511083
+          }
+        },
+        {
+          "t": 233,
+          "phase": "resting",
+          "stage": "rest",
+          "margin": -0.8358384777101271,
+          "tilt": 1.6660098621983954,
+          "loads": {
+            "foot_l": 0.9354372642488025,
+            "hand_l": 0.2456927362219652,
+            "thigh_r": 2.097364766758197,
+            "foot_r": 0.09484569570694656,
+            "upperarm_r": 6.242156331559684,
+            "hand_r": 1.9698572131725491
+          }
+        },
+        {
+          "t": 256,
+          "phase": "rising",
+          "stage": "brace",
+          "margin": -0.9071731053577783,
+          "tilt": 1.6493332539888963,
+          "loads": {
+            "foot_l": 1.1211982128042797,
+            "hand_l": 0.15010972921900034,
+            "thigh_r": 2.2777364568965623,
+            "upperarm_r": 7.0160875396823315,
+            "hand_r": 1.6781529310454033
+          }
+        },
+        {
+          "t": 275,
+          "phase": "rising",
+          "stage": "press",
+          "margin": -0.9020456539946617,
+          "tilt": 1.6383071078073488,
+          "loads": {
+            "foot_l": 1.2886642843480178,
+            "hand_l": 0.2723987091447819,
+            "thigh_r": 2.6977055665904146,
+            "upperarm_r": 5.394660810774496,
+            "hand_r": 1.4233931441563783
+          }
+        },
+        {
+          "t": 296,
+          "phase": "rising",
+          "stage": "gather",
+          "margin": null,
+          "tilt": 1.5203162544705142,
+          "loads": {
+            "thigh_r": 8.99903130503165,
+            "lowerarm_r": 1.6796030059804181
+          }
+        },
+        {
+          "t": 328,
+          "phase": "rising",
+          "stage": "transfer",
+          "margin": -0.478781171600906,
+          "tilt": 1.2334744810521352,
+          "loads": {
+            "thigh_r": 7.79090712793986,
+            "foot_r": 2.8141865280749414,
+            "hand_r": 0.6363111603540332
+          }
+        },
+        {
+          "t": 735,
+          "phase": "falling",
+          "stage": "settle",
+          "margin": -0.43711625260490683,
+          "tilt": 0.9660593169884323,
+          "loads": {
+            "foot_r": 4.9124806719512435
+          }
+        },
+        {
+          "t": 809,
+          "phase": "resting",
+          "stage": "rest",
+          "margin": -0.45937675631009073,
+          "tilt": 1.7004108153055513,
+          "loads": {
+            "pelvis": 4.917583947468046,
+            "spine_02": 3.290858194958389,
+            "neck_01": 0.8972539836224556,
+            "upperarm_l": 0.16621299486558172,
+            "lowerarm_l": 0.5644207821723555,
+            "foot_r": 0.789325811359955,
+            "lowerarm_r": 0.6130824342158725
+          }
+        }
+      ],
+      "transfer": 407,
+      "failedGates": {
+        "forward": 407,
+        "time": 42,
+        "both": 127,
+        "free": 257,
+        "tilt": 99
+      }
+    },
+    "after": {
+      "first": 17,
+      "ext": [
+        110.56
+      ],
+      "common": {
+        "untilTick": 670,
+        "assist": 1191.342463806195,
+        "feet": {
+          "foot_r": {
+            "up": 929.452831534226,
+            "speed": 0.2974732471769898,
+            "peak": 1.283241018731172,
+            "first": 22
+          },
+          "foot_l": {
+            "up": 2721.69310140796,
+            "speed": 0.16894127147588944,
+            "peak": 1.2661588661654795,
+            "first": 23
+          }
+        }
+      },
+      "patrol": {
+        "first": 672,
+        "ticks": 348
+      },
+      "controlled": 670,
+      "back": 671,
+      "walk": 672,
+      "speed": 1.3531705571163586,
+      "movingTicks": 348,
+      "distance": 7.7770140079480035,
+      "adopts": 1,
+      "water": 0,
+      "allMm": 6.964833475649357,
+      "riseMm": 3.8203939329832792,
+      "anchorMm": 0.8694230152723128,
+      "legsMm": 3.276241314474404,
+      "legsPeakTick": 371,
+      "legsSinceDecisionMm": 0,
+      "peakHead": 0,
+      "head": 0,
+      "aux": {
+        "rise-trunk": {
+          "sum": 536.1041087127863,
+          "vector": [
+            48.85491476507459,
+            85.11245220854072,
+            -457.4357105361272
+          ]
+        },
+        "rise-root": {
+          "sum": 655.2383550934092,
+          "vector": [
+            59.71156249064667,
+            104.02633047710528,
+            -559.088090655267
+          ]
+        }
+      },
+      "total": 1191.342463806195,
+      "slip": {
+        "n": 37,
+        "max": 12.973667001489558
+      },
+      "events": [
+        {
+          "t": 17,
+          "phase": "balancing",
+          "stage": "balance",
+          "margin": null,
+          "tilt": 0.008439644071433177,
+          "loads": {}
+        },
+        {
+          "t": 23,
+          "phase": "falling",
+          "stage": "protect",
+          "margin": -0.6814318072770875,
+          "tilt": 0.06593607105783146,
+          "loads": {
+            "foot_l": 31.16864462800021,
+            "foot_r": 13.314421323527805
+          }
+        },
+        {
+          "t": 54,
+          "phase": "falling",
+          "stage": "yield",
+          "margin": -1.1542372168453054,
+          "tilt": 1.3963946077315637,
+          "loads": {
+            "foot_l": 0.5159231850632697,
+            "hand_r": 2.0882969664581594
+          }
+        },
+        {
+          "t": 135,
+          "phase": "falling",
+          "stage": "settle",
+          "margin": -0.8188447603907179,
+          "tilt": 1.6826527967519014,
+          "loads": {
+            "foot_l": 1.2874216822701214,
+            "thigh_r": 1.8045319749354185,
+            "foot_r": 0.4799630943698219,
+            "upperarm_r": 6.753291017804077,
+            "hand_r": 0.719770041511083
+          }
+        },
+        {
+          "t": 233,
+          "phase": "resting",
+          "stage": "rest",
+          "margin": -0.8358384777101271,
+          "tilt": 1.6660098621983954,
+          "loads": {
+            "foot_l": 0.9354372642488025,
+            "hand_l": 0.2456927362219652,
+            "thigh_r": 2.097364766758197,
+            "foot_r": 0.09484569570694656,
+            "upperarm_r": 6.242156331559684,
+            "hand_r": 1.9698572131725491
+          }
+        },
+        {
+          "t": 256,
+          "phase": "rising",
+          "stage": "brace",
+          "margin": -0.9071731053577783,
+          "tilt": 1.6493332539888963,
+          "loads": {
+            "foot_l": 1.1211982128042797,
+            "hand_l": 0.15010972921900034,
+            "thigh_r": 2.2777364568965623,
+            "upperarm_r": 7.0160875396823315,
+            "hand_r": 1.6781529310454033
+          }
+        },
+        {
+          "t": 275,
+          "phase": "rising",
+          "stage": "press",
+          "margin": -0.9020456539946617,
+          "tilt": 1.6383071078073488,
+          "loads": {
+            "foot_l": 1.2886642843480178,
+            "hand_l": 0.2723987091447819,
+            "thigh_r": 2.6977055665904146,
+            "upperarm_r": 5.394660810774496,
+            "hand_r": 1.4233931441563783
+          }
+        },
+        {
+          "t": 296,
+          "phase": "rising",
+          "stage": "gather",
+          "margin": null,
+          "tilt": 1.5203162544705142,
+          "loads": {
+            "thigh_r": 8.99903130503165,
+            "lowerarm_r": 1.6796030059804181
+          }
+        },
+        {
+          "t": 328,
+          "phase": "rising",
+          "stage": "transfer",
+          "margin": -0.478781171600906,
+          "tilt": 1.2334744810521352,
+          "loads": {
+            "thigh_r": 7.79090712793986,
+            "foot_r": 2.8141865280749414,
+            "hand_r": 0.6363111603540332
+          }
+        },
+        {
+          "t": 412,
+          "phase": "rising",
+          "stage": "transfer",
+          "lead": "foot_r",
+          "margin": -0.3724629606853993,
+          "tilt": 1.0040847704994886,
+          "loads": {
+            "pelvis": 2.940520077135787,
+            "foot_l": 5.610780776012362,
+            "foot_r": 1.528591764733875
+          }
+        },
+        {
+          "t": 592,
+          "phase": "rising",
+          "stage": "extend",
+          "lead": "foot_r",
+          "margin": -0.1322633136352205,
+          "tilt": 0.4613825013895763,
+          "loads": {
+            "foot_l": 6.460471529607304,
+            "foot_r": 4.850498128496383
+          }
+        },
+        {
+          "t": 657,
+          "phase": "rising",
+          "stage": "settle-up",
+          "lead": "foot_r",
+          "margin": 0.033978497907073156,
+          "tilt": 0.10350245402042478,
+          "loads": {
+            "foot_l": 7.192832524553239,
+            "foot_r": 3.1797526236671274
+          }
+        },
+        {
+          "t": 670,
+          "phase": "controlled",
+          "stage": "settle-up",
+          "lead": "foot_r",
+          "margin": 0.03483111057359871,
+          "tilt": 0.0613060661461169,
+          "loads": {
+            "foot_l": 8.440973397989126,
+            "foot_r": 3.108390767262918
+          }
+        }
+      ],
+      "transfer": 265,
+      "failedGates": {
+        "forward": 241,
+        "time": 42,
+        "both": 126,
+        "free": 124,
+        "tilt": 16,
+        "withinBase": 180
+      }
+    }
+  },
+  "close": {
+    "context": {
+      "maxOriginError": 0,
+      "friends": 0,
+      "withdraw": false,
+      "cameraPairs": 192,
+      "frames": 213,
+      "hp": [
+        [
+          0,
+          90
+        ],
+        [
+          14,
+          54
+        ]
+      ]
+    },
+    "before": {
+      "first": 17,
+      "ext": [
+        110.56
+      ],
+      "common": {
+        "untilTick": 670,
+        "assist": 1308.4022788234465,
+        "feet": {
+          "foot_r": {
+            "up": 1439.080424588385,
+            "speed": 0.16948190606743221,
+            "peak": 1.283241018731172,
+            "first": 22
+          },
+          "foot_l": {
+            "up": 1764.1995411581331,
+            "speed": 0.23001401315243283,
+            "peak": 1.2661588661654795,
+            "first": 23
+          }
+        }
+      },
+      "patrol": {
+        "ticks": 0
+      },
+      "movingTicks": 0,
+      "distance": 0,
+      "adopts": 0,
+      "water": 0,
+      "allMm": 8.287684060633183,
+      "riseMm": 7.4111660942435265,
+      "anchorMm": 0.8694230152723128,
+      "legsMm": 3.276241314474404,
+      "legsPeakTick": 371,
+      "legsSinceDecisionMm": 0,
+      "peakHead": 2.382467746734619,
+      "head": 497.7579834461212,
+      "aux": {
+        "rise-trunk": {
+          "sum": 683.6448997494812,
+          "vector": [
+            165.71339307819653,
+            19.423135980240144,
+            -656.1524383927863
+          ]
+        },
+        "rise-root": {
+          "sum": 835.5659885827023,
+          "vector": [
+            202.538591540018,
+            23.73938842029355,
+            -801.9640913689608
+          ]
+        }
+      },
+      "total": 1519.210888332182,
+      "slip": {
+        "n": 1,
+        "max": 0.6464068273471616
+      },
+      "events": [
+        {
+          "t": 17,
+          "phase": "balancing",
+          "stage": "balance",
+          "margin": null,
+          "tilt": 0.008439644071433177,
+          "loads": {}
+        },
+        {
+          "t": 23,
+          "phase": "falling",
+          "stage": "protect",
+          "margin": -0.6814318072770875,
+          "tilt": 0.06593607105783146,
+          "loads": {
+            "foot_l": 31.16864462800021,
+            "foot_r": 13.314421323527805
+          }
+        },
+        {
+          "t": 54,
+          "phase": "falling",
+          "stage": "yield",
+          "margin": -1.1542372168453054,
+          "tilt": 1.3963946077315637,
+          "loads": {
+            "foot_l": 0.5159231850632697,
+            "hand_r": 2.0882969664581594
+          }
+        },
+        {
+          "t": 135,
+          "phase": "falling",
+          "stage": "settle",
+          "margin": -0.8188447603907179,
+          "tilt": 1.6826527967519014,
+          "loads": {
+            "foot_l": 1.2874216822701214,
+            "thigh_r": 1.8045319749354185,
+            "foot_r": 0.4799630943698219,
+            "upperarm_r": 6.753291017804077,
+            "hand_r": 0.719770041511083
+          }
+        },
+        {
+          "t": 233,
+          "phase": "resting",
+          "stage": "rest",
+          "margin": -0.8358384777101271,
+          "tilt": 1.6660098621983954,
+          "loads": {
+            "foot_l": 0.9354372642488025,
+            "hand_l": 0.2456927362219652,
+            "thigh_r": 2.097364766758197,
+            "foot_r": 0.09484569570694656,
+            "upperarm_r": 6.242156331559684,
+            "hand_r": 1.9698572131725491
+          }
+        },
+        {
+          "t": 256,
+          "phase": "rising",
+          "stage": "brace",
+          "margin": -0.9071731053577783,
+          "tilt": 1.6493332539888963,
+          "loads": {
+            "foot_l": 1.1211982128042797,
+            "hand_l": 0.15010972921900034,
+            "thigh_r": 2.2777364568965623,
+            "upperarm_r": 7.0160875396823315,
+            "hand_r": 1.6781529310454033
+          }
+        },
+        {
+          "t": 275,
+          "phase": "rising",
+          "stage": "press",
+          "margin": -0.9020456539946617,
+          "tilt": 1.6383071078073488,
+          "loads": {
+            "foot_l": 1.2886642843480178,
+            "hand_l": 0.2723987091447819,
+            "thigh_r": 2.6977055665904146,
+            "upperarm_r": 5.394660810774496,
+            "hand_r": 1.4233931441563783
+          }
+        },
+        {
+          "t": 296,
+          "phase": "rising",
+          "stage": "gather",
+          "margin": null,
+          "tilt": 1.5203162544705142,
+          "loads": {
+            "thigh_r": 8.99903130503165,
+            "lowerarm_r": 1.6796030059804181
+          }
+        },
+        {
+          "t": 328,
+          "phase": "rising",
+          "stage": "transfer",
+          "margin": -0.478781171600906,
+          "tilt": 1.2334744810521352,
+          "loads": {
+            "thigh_r": 7.79090712793986,
+            "foot_r": 2.8141865280749414,
+            "hand_r": 0.6363111603540332
+          }
+        },
+        {
+          "t": 735,
+          "phase": "falling",
+          "stage": "settle",
+          "margin": -0.43711625260490683,
+          "tilt": 0.9660593169884323,
+          "loads": {
+            "foot_r": 4.9124806719512435
+          }
+        },
+        {
+          "t": 809,
+          "phase": "resting",
+          "stage": "rest",
+          "margin": -0.45937675631009073,
+          "tilt": 1.7004108153055513,
+          "loads": {
+            "pelvis": 4.917583947468046,
+            "spine_02": 3.290858194958389,
+            "neck_01": 0.8972539836224556,
+            "upperarm_l": 0.16621299486558172,
+            "lowerarm_l": 0.5644207821723555,
+            "foot_r": 0.789325811359955,
+            "lowerarm_r": 0.6130824342158725
+          }
+        }
+      ],
+      "transfer": 407,
+      "failedGates": {
+        "forward": 407,
+        "time": 42,
+        "both": 127,
+        "free": 257,
+        "tilt": 99
+      }
+    },
+    "after": {
+      "first": 17,
+      "ext": [
+        110.56
+      ],
+      "common": {
+        "untilTick": 670,
+        "assist": 1191.342463806195,
+        "feet": {
+          "foot_r": {
+            "up": 929.452831534226,
+            "speed": 0.2974732471769898,
+            "peak": 1.283241018731172,
+            "first": 22
+          },
+          "foot_l": {
+            "up": 2721.69310140796,
+            "speed": 0.16894127147588944,
+            "peak": 1.2661588661654795,
+            "first": 23
+          }
+        }
+      },
+      "patrol": {
+        "ticks": 0
+      },
+      "controlled": 670,
+      "back": 671,
+      "walk": 720,
+      "speed": 2.4018462582297824,
+      "movingTicks": 151,
+      "distance": 6.086129667852117,
+      "adopts": 1,
+      "water": 0,
+      "allMm": 6.964833475649357,
+      "riseMm": 3.8203939329832792,
+      "anchorMm": 0.8694230152723128,
+      "legsMm": 3.276241314474404,
+      "legsPeakTick": 371,
+      "legsSinceDecisionMm": 0,
+      "peakHead": 0,
+      "head": 0,
+      "aux": {
+        "rise-trunk": {
+          "sum": 536.1041087127863,
+          "vector": [
+            48.85491476507459,
+            85.11245220854072,
+            -457.4357105361272
+          ]
+        },
+        "rise-root": {
+          "sum": 655.2383550934092,
+          "vector": [
+            59.71156249064667,
+            104.02633047710528,
+            -559.088090655267
+          ]
+        }
+      },
+      "total": 1191.342463806195,
+      "slip": {
+        "n": 37,
+        "max": 12.973667001489558
+      },
+      "events": [
+        {
+          "t": 17,
+          "phase": "balancing",
+          "stage": "balance",
+          "margin": null,
+          "tilt": 0.008439644071433177,
+          "loads": {}
+        },
+        {
+          "t": 23,
+          "phase": "falling",
+          "stage": "protect",
+          "margin": -0.6814318072770875,
+          "tilt": 0.06593607105783146,
+          "loads": {
+            "foot_l": 31.16864462800021,
+            "foot_r": 13.314421323527805
+          }
+        },
+        {
+          "t": 54,
+          "phase": "falling",
+          "stage": "yield",
+          "margin": -1.1542372168453054,
+          "tilt": 1.3963946077315637,
+          "loads": {
+            "foot_l": 0.5159231850632697,
+            "hand_r": 2.0882969664581594
+          }
+        },
+        {
+          "t": 135,
+          "phase": "falling",
+          "stage": "settle",
+          "margin": -0.8188447603907179,
+          "tilt": 1.6826527967519014,
+          "loads": {
+            "foot_l": 1.2874216822701214,
+            "thigh_r": 1.8045319749354185,
+            "foot_r": 0.4799630943698219,
+            "upperarm_r": 6.753291017804077,
+            "hand_r": 0.719770041511083
+          }
+        },
+        {
+          "t": 233,
+          "phase": "resting",
+          "stage": "rest",
+          "margin": -0.8358384777101271,
+          "tilt": 1.6660098621983954,
+          "loads": {
+            "foot_l": 0.9354372642488025,
+            "hand_l": 0.2456927362219652,
+            "thigh_r": 2.097364766758197,
+            "foot_r": 0.09484569570694656,
+            "upperarm_r": 6.242156331559684,
+            "hand_r": 1.9698572131725491
+          }
+        },
+        {
+          "t": 256,
+          "phase": "rising",
+          "stage": "brace",
+          "margin": -0.9071731053577783,
+          "tilt": 1.6493332539888963,
+          "loads": {
+            "foot_l": 1.1211982128042797,
+            "hand_l": 0.15010972921900034,
+            "thigh_r": 2.2777364568965623,
+            "upperarm_r": 7.0160875396823315,
+            "hand_r": 1.6781529310454033
+          }
+        },
+        {
+          "t": 275,
+          "phase": "rising",
+          "stage": "press",
+          "margin": -0.9020456539946617,
+          "tilt": 1.6383071078073488,
+          "loads": {
+            "foot_l": 1.2886642843480178,
+            "hand_l": 0.2723987091447819,
+            "thigh_r": 2.6977055665904146,
+            "upperarm_r": 5.394660810774496,
+            "hand_r": 1.4233931441563783
+          }
+        },
+        {
+          "t": 296,
+          "phase": "rising",
+          "stage": "gather",
+          "margin": null,
+          "tilt": 1.5203162544705142,
+          "loads": {
+            "thigh_r": 8.99903130503165,
+            "lowerarm_r": 1.6796030059804181
+          }
+        },
+        {
+          "t": 328,
+          "phase": "rising",
+          "stage": "transfer",
+          "margin": -0.478781171600906,
+          "tilt": 1.2334744810521352,
+          "loads": {
+            "thigh_r": 7.79090712793986,
+            "foot_r": 2.8141865280749414,
+            "hand_r": 0.6363111603540332
+          }
+        },
+        {
+          "t": 412,
+          "phase": "rising",
+          "stage": "transfer",
+          "lead": "foot_r",
+          "margin": -0.3724629606853993,
+          "tilt": 1.0040847704994886,
+          "loads": {
+            "pelvis": 2.940520077135787,
+            "foot_l": 5.610780776012362,
+            "foot_r": 1.528591764733875
+          }
+        },
+        {
+          "t": 592,
+          "phase": "rising",
+          "stage": "extend",
+          "lead": "foot_r",
+          "margin": -0.1322633136352205,
+          "tilt": 0.4613825013895763,
+          "loads": {
+            "foot_l": 6.460471529607304,
+            "foot_r": 4.850498128496383
+          }
+        },
+        {
+          "t": 657,
+          "phase": "rising",
+          "stage": "settle-up",
+          "lead": "foot_r",
+          "margin": 0.033978497907073156,
+          "tilt": 0.10350245402042478,
+          "loads": {
+            "foot_l": 7.192832524553239,
+            "foot_r": 3.1797526236671274
+          }
+        },
+        {
+          "t": 670,
+          "phase": "controlled",
+          "stage": "settle-up",
+          "lead": "foot_r",
+          "margin": 0.03483111057359871,
+          "tilt": 0.0613060661461169,
+          "loads": {
+            "foot_l": 8.440973397989126,
+            "foot_r": 3.108390767262918
+          }
+        }
+      ],
+      "transfer": 265,
+      "failedGates": {
+        "forward": 241,
+        "time": 42,
+        "both": 126,
+        "free": 124,
+        "tilt": 16,
+        "withinBase": 180
+      }
+    }
+  }
+}

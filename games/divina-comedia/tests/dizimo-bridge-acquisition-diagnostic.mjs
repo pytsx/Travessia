@@ -258,7 +258,7 @@ try{
       observeActivation();const r=g.dizimoPilot?.receipt
       if(observedShot&&g.shots.includes(observedShot))flight.push({tick:i,...sampleShot(observedShot)})
       const tick=Math.round(g.time*60)
-      samples.push({tick:i,time:g.time,patrol:window.readPatrol?.(a)?.intent?.kind,player:[p.x,p.z],swell:g.climate.state.swell,hp:a.hp,receipt:r&&{...r},pos:[a.x,a.z],moving:a.moving,depth:g.field.depth(a.x,a.z),kcc:kcc.get(tick)||0,adoption:adoption.get(tick)??{attempts:0,accepted:0,unchanged:true},sameSlot:!slot||slot===v.cast.pool.get(a)})
+      samples.push({tick:i,time:g.time,patrol:lab.readPatrol(a)?.intent?.kind,player:[p.x,p.z],swell:g.climate.state.swell,hp:a.hp,receipt:r&&{...r},pos:[a.x,a.z],moving:a.moving,depth:g.field.depth(a.x,a.z),kcc:kcc.get(tick)||0,adoption:adoption.get(tick)??{attempts:0,accepted:0,unchanged:true},sameSlot:!slot||slot===v.cast.pool.get(a)})
       if(i<frames&&i%4===0){
         v.draw(dt*4,null)
         const gl=v.display.gl.getContext()

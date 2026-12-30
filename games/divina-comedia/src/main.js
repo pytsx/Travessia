@@ -1,4 +1,5 @@
 import {DEFAULT_CLOUD_PREFERENCE} from '@travessia/engine/spatial-sky'
+import {campaignPatrolState} from './campaign-patrol.js'
 import {sweepSolidContact} from '@travessia/engine/character-controller'
 import { createHudBindings } from '@travessia/engine/hud-bindings'
 import {voxelPersistenceLabel,requestVoxelTerrainDownload} from './voxel-persistence-ui.js'
@@ -1791,6 +1792,7 @@ const application = {
 }
 if (__TEST__)
   window.lab = {
+    readPatrol:campaignPatrolState,
     monitor,
     get game() {
       return game

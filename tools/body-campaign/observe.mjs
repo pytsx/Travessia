@@ -12,10 +12,6 @@ registerHooks({load(url,ctx,next){
   assert.equal(source.split(key).length,2)
   const baseline=process.env.CONTROL==='396'
   const plugin=String.raw`{name:'body-witness',setup(b){
-    b.onLoad({filter:/[\\/]campaign-patrol\.js$/},async args=>{
-      const file=await (await import('node:fs/promises')).readFile(args.path,'utf8')
-      return {contents:file+'\nglobalThis.readPatrol=campaignPatrolState',loader:'js'}
-    })
     if(${baseline})b.onLoad({filter:/[\\/]guard-body\.js$/},async args=>{
       const file=await (await import('node:fs/promises')).readFile(args.path,'utf8')
       const selection='recipe.recovery.bilateralReplant=true'
