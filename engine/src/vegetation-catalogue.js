@@ -117,8 +117,31 @@ export function canonicalProceduralTree(id){
  }
  return canonicalTrees.get(id)
 }
-export function createVegetationCatalogue(assets,clock){
-  const templates=new Map(),procedural=new Map()
+// The visible shader bends these catalogue prefabs in world space. Use a
+// conservative world sphere at the actual renderer query, not a neutral
+// geometry sphere or a camera-global visibility toggle. Three invokes the
+// same Mesh.intersectsFrustum for its main, reflection and shadow passes.
+export function vegetationWorldSphere(geometry,matrix,padding,out=new T.Sphere()){
+ const e=matrix?.elements
+ if(!geometry?.isBufferGeometry||!e||!Number.isFinite(padding)||padding<0||e[3]!==0||e[7]!==0||e[11]!==0||e[15]!==1)return null
+ if(geometry.boundingSphere===null)geometry.computeBoundingSphere()
+ const base=geometry.boundingSphere;if(!base||!Number.isFinite(base.radius)||base.radius<0)return null
+ // Largest eigenvalue of A^T A is bounded by its maximum absolute row
+ // sum. This is exact for orthogonal scaled axes and conservative under
+ // a sheared parent transform (max column length alone is not).
+ const xx=e[0]*e[0]+e[1]*e[1]+e[2]*e[2],yy=e[4]*e[4]+e[5]*e[5]+e[6]*e[6],zz=e[8]*e[8]+e[9]*e[9]+e[10]*e[10],
+  xy=Math.abs(e[0]*e[4]+e[1]*e[5]+e[2]*e[6]),xz=Math.abs(e[0]*e[8]+e[1]*e[9]+e[2]*e[10]),yz=Math.abs(e[4]*e[8]+e[5]*e[9]+e[6]*e[10]),
+  stretch=Math.sqrt(Math.max(xx+xy+xz,yy+xy+yz,zz+xz+yz))
+ out.center.copy(base.center).applyMatrix4(matrix);out.radius=base.radius*stretch+padding
+ // Model matrices and vertex positions reach the shader as float32.
+ // At large world coordinates, include a scale-aware numerical margin.
+ const q=out.center
+ out.radius+=.001+Math.max(Math.abs(q.x),Math.abs(q.y),Math.abs(q.z),Math.abs(e[12]),Math.abs(e[13]),Math.abs(e[14]),out.radius)*2**-20
+ return Number.isFinite(out.radius)&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.z)?out:null
+}
+export function createVegetationCatalogue(assets,clock,{conservativeCulling=false}={}){
+  if(typeof conservativeCulling!=='boolean')throw TypeError('Invalid vegetation culling policy')
+  const templates=new Map(),procedural=new Map(),cullSphere=conservativeCulling?new T.Sphere():null
   let disposed=false
   function template(kind){
     if(disposed)throw Error('Vegetation catalogue disposed')
@@ -152,6 +175,13 @@ export function createVegetationCatalogue(assets,clock){
       const parts=definition.parts.map(kind=>{
         const t=newParts?.[kind]??template(kind),mesh=new T.Mesh(t.geometry[0],t.material)
         mesh.frustumCulled=false
+        if(cullSphere&&typeof mesh.intersectsFrustum==='function'){
+          mesh.frustumCulled=true
+          mesh.intersectsFrustum=function(frustum){
+            const sphere=vegetationWorldSphere(this.geometry,this.matrixWorld,t.padding,cullSphere)
+            return !sphere||frustum.intersectsSphere(sphere)
+          }
+        }
         mesh.receiveShadow=true
         if(t.depth){mesh.castShadow=true;mesh.customDepthMaterial=t.depth}
         if(kind==='leaf'||kind==='grass')mesh.renderOrder=5

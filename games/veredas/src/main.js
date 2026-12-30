@@ -93,6 +93,7 @@ async function boot() {
     workImpact:()=>work.impact,
     workFeedback:()=>view.impactStats,
     woodPresentation:id=>view.woodPresentation(id),
+    vegetationCulling:()=>view.vegetationCullingReceipt(),
     woodContactWitness:()=>veredasWoodContact(world)?.witness?.()??null,
     woodFalseAir:id=>{const q=world.entities().find(t=>t.id===id),native=veredasWoodContact(world);if(!q||!native)return null;const y=player.y+1.35;let oldHits=0,falseHits=0;for(let j=0;j<72;j++){const a=j*Math.PI/36,from={x:q.x+.7*Math.cos(a),y,z:q.z+.7*Math.sin(a)},to={x:q.x+.18*Math.cos(a),y,z:q.z+.18*Math.sin(a)};if(world.physics.toolOcclusion(from,to,.02)?.id===id){oldHits++;if(native.trace(from,to,.02)===null)falseHits++}}return {oldHits,falseHits}},
     workTreePreview:id=>work.previewTree(game,id),
