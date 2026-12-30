@@ -2,6 +2,7 @@ import { worldStream, fixedStep } from '@travessia/engine'
 import { characterWorld, prepareCharacters } from '@travessia/engine/character-controller'
 import { createVoxelPages } from '@travessia/engine/voxel-world'
 import { gameSpec } from '../game.js'
+import { start as authored } from './edition.js'
 import { cell, landscape, region, size } from './land.js'
 
 export const streaming = Object.freeze({radius:2, budget:1, size})
@@ -24,7 +25,7 @@ export async function openWorld(save=generate()) {
     check(Math.abs(a)<8500 && Math.abs(b)<8500 && land.entities(a,b).some(q=>q.id===id))
   }
   await prepareCharacters()
-  const c=gameSpec.character, start=gameSpec.rules.start
+  const c=gameSpec.character, start=authored?{x:authored.x,z:authored.z}:gameSpec.rules.start
   const player={...start,y:land.heightAt(start.x,start.z)+.1,vy:0,grounded:false,
     ...data.player,r:c.radius,vx:0,vz:0}
   check([player.x,player.z,player.y,player.vy].every(Number.isFinite) &&
@@ -32,7 +33,7 @@ export async function openWorld(save=generate()) {
     Math.abs(player.vy)<60 && typeof player.grounded==='boolean')
   const physics=characterWorld({height:()=>0},{...c,extent:50000,streamedTerrain:true,terrainOcclusion:true})
   const active=new Map()
-  let serial=0, revision=-1, error, obstacles=[],changed=0
+  let serial=0, revision=-1, error, obstacles=[],changed=0,focus
   function load(key,{x,z,lod},owner=pages) {
     return {key,x,z,lod,atRevision:pages.revision,mesh:owner.mesh(x,z,lod),serial:++serial,
       items:land.entities(x,z).filter(q=>!removed.has(q.id))}
@@ -68,13 +69,20 @@ export async function openWorld(save=generate()) {
   function update(observer=player) {
     if(error)throw error
     stream.update(observer)
-    if(revision!==stream.revision) {
+    const here=region(observer.x,observer.z)
+    if(revision!==stream.revision||here!==focus) {
+      focus=here
+      const [cx,cz]=here.split(',').map(Number)
       const next=new Map()
       for(const p of stream.values()) {
         const prev=active.get(p.key)
         // A resident edit supersedes a descriptor still held by worldStream.
-        const q=prev?.source===p || prev===p ? prev :
+        let q=prev?.source===p || prev===p ? prev :
           p.atRevision===pages.revision ? p : {...load(p.key,p),source:p}
+        // The scheduler retains the outgoing visual until its reduced mesh
+        // arrives. Retire native authority immediately on losing the near ring.
+        const far=Math.max(Math.abs(cx-p.x),Math.abs(cz-p.z))>1
+        if(!p.lod && q.lod!==Number(far))q={...q,lod:Number(far),source:p}
         next.set(q.key,q)
       }
       swap(next)

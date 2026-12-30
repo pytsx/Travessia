@@ -7,6 +7,7 @@ import { hitTrunk,receive,timber,logs } from './materials.js'
 import { openWorld,check,uint } from './world.js'
 
 const rewards={tree:['wood',logs],stone:['stone',3],twig:['twig',3],seed:['seed',3]}
+const reward=q=>q.amount?[q.kind,q.amount]:rewards[q.kind]
 const plans=Object.fromEntries(['shed','fence'].map(kind=>[kind,planArchitecture(blueprint(kind))]))
 const near=(a,b,pad=0)=>Math.abs(a.x-b.x)<(recipes[a.kind]?.width??0)/2+pad &&
   Math.abs(a.z-b.z)<(recipes[a.kind]?.depth??0)/2+pad
@@ -33,7 +34,7 @@ function validate(world) {
   const expected={}
   for(const id of world.removed) {
     const [x,z,i]=id.split(':').map(Number)
-    const [key,n]=rewards[world.land.entities(x,z)[i].kind]
+    const [key,n]=reward(world.land.entities(x,z)[i])
     bump(expected,key,n)
   }
   // Each completed crop uses one seed and returns two. Only a planted,
@@ -103,10 +104,10 @@ export async function play(save) {
       receive(tool,'forest-bark',timber.volumeM3,hitTrunk(player,q),data.tick+1)
     }
     const next={...data.bag}
-    bump(next,...rewards[q.kind])
+    bump(next,...reward(q))
     world.remove(id)
     data.bag=next
-    return rewards[q.kind]
+    return reward(q)
   }
   function dig(x,z,tool,moisture) {
     check(isTool(tool) && data.bag[tool],'Fabrique uma ferramenta')

@@ -1,0 +1,100 @@
+import { fixedStep } from '@travessia/engine'
+import { gameSpec } from '../game.js'
+import { farm } from './farming.js'
+import { generate } from './world.js'
+import { landscapeView } from './view.js'
+import { controls } from './ui.js'
+import { edition } from './edition.js'
+
+const loading=document.getElementById('loading')
+async function boot() {
+  const query=new URLSearchParams(location.search)
+  const seed=Number(query.get('seed')??edition?.terrain.seed??gameSpec.world.seed)
+  const slot='travessia:veredas:1:'+seed+(edition?':'+JSON.stringify(edition):'')
+  if(edition)document.title=edition.title
+  let raw=null,accessible=true
+  try{raw=localStorage.getItem(slot)}catch{accessible=false}
+  const game=await farm(raw?JSON.parse(raw):generate(seed))
+  const {world}=game,{data,player}=world
+  if(data.seed!==seed)throw Error('O save pertence a outra seed')
+  const viewPromise=landscapeView(document.getElementById('world'),game)
+  await game.settle()
+  const view=await viewPromise
+  function save(){
+    if(!accessible)throw Error('Armazenamento local indisponível')
+    try {localStorage.setItem(slot,JSON.stringify(world.snapshot()))}
+    catch {accessible=false;throw Error('Não foi possível gravar neste navegador')}
+  }
+  const ui=controls(game,view,save)
+  const persist=()=>{if(accessible)try{save()}catch(e){ui.message(e.message)}}
+  addEventListener('pagehide',persist)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)persist()})
+  let last=performance.now(),pending=0,lastSave=data.tick
+  const probe=__TEST__?instrument(view,world):null
+  const held=id=>Number(ui.keys.has(id))
+  function frame(now) {
+    const elapsed=Math.max(0,now-last)
+    last=now
+    const dt=Math.min(.15,elapsed/1000)
+    probe?.start()
+    game.update()
+    pending+=dt
+    const x=held('KeyD')-held('KeyA'),z=held('KeyS')-held('KeyW')
+    const speed=held('ShiftLeft')||held('ShiftRight')?gameSpec.rules.sprint:gameSpec.rules.walk
+    const scale=speed*fixedStep/Math.max(1,Math.hypot(x,z))
+    while(pending>=fixedStep) {
+      world.step(scale*x,scale*z,held('Space'))
+      pending-=fixedStep
+    }
+    view.render(dt,ui.tool,ui.aim)
+    ui.tick()
+    probe?.end(elapsed)
+    if(data.tick-lastSave>=300){persist();lastSave=data.tick}
+    requestAnimationFrame(frame)
+  }
+  loading.hidden=true
+  if(!accessible)ui.message('Prévia sem armazenamento local')
+  if(__TEST__)globalThis.veredas={
+    state:()=>({...world.snapshot(),active:[...world.active.keys()],pending:world.backlog,
+      colliders:world.physics.terrainCount,cache:world.pages.cached,weather:{...game.weather().state}}),
+    screen:(x,z)=>view.project(world.surface(x,z)),
+    height:(x,z)=>world.surface(x,z)?.y,
+    metrics:()=>probe.read()
+  }
+  requestAnimationFrame(frame)
+}
+
+// Browser probes are compiled out of the public game. No game mutation,
+// time jump, resource grant, movement override or scripted scenario.
+function instrument(view,world) {
+  const gpu=view.gl.getContext(),ext=gpu.getExtension('EXT_disjoint_timer_query_webgl2')
+  const info=gpu.getExtension('WEBGL_debug_renderer_info')
+  let start,query=null,queued=[],frames=[],times=[]
+  return {
+    start(){
+      start=performance.now()
+      if(!ext)return
+      while(queued.length && gpu.getQueryParameter(queued[0],gpu.QUERY_RESULT_AVAILABLE)) {
+        const q=queued.shift()
+        if(!gpu.getParameter(ext.GPU_DISJOINT_EXT))times.push(gpu.getQueryParameter(q,gpu.QUERY_RESULT)/1e6)
+        gpu.deleteQuery(q)
+      }
+      if(queued.length<5){query=gpu.createQuery();gpu.beginQuery(ext.TIME_ELAPSED_EXT,query)}
+    },
+    end(dt){
+      if(query){gpu.endQuery(ext.TIME_ELAPSED_EXT);queued.push(query);query=null}
+      const {calls,triangles}=view.gl.info.render
+      frames.push({dt,cpu:performance.now()-start,calls,triangles,active:world.active.size,
+        native:world.physics.terrainCount,cache:world.pages.cached})
+      if(frames.length>3600)frames.shift()
+      if(times.length>3600)times.shift()
+    },
+    read(){
+      return {frames,times,heap:performance.memory?.usedJSHeapSize??null,
+        renderer:info?gpu.getParameter(info.UNMASKED_RENDERER_WEBGL):null}
+    }}
+}
+boot().catch(e=>{
+  console.error(e)
+  loading.textContent='Veredas · '+e.message+'  —  O save anterior foi preservado.'
+})

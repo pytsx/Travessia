@@ -1,4 +1,5 @@
 import { noise, random } from '@travessia/engine'
+import { edition } from './edition.js'
 import { prototypePhysicalMaterials as profiles } from '@travessia/engine/physical-materials'
 
 export const cell = .75, size = 8*cell, water = 2.94
@@ -23,10 +24,13 @@ export function landscape(seed) {
   function entities(rx,rz) {
     const rng = random((seed^Math.imul(rx,73939133)^Math.imul(rz,19349663))>>>0)
     const items = []
-    function add(kind,x,z) {
+    function add(kind,x,z,amount) {
+      if(!amount && edition?.entities.some(e=>Math.hypot(e.x-x,e.z-z)<.68))return
       const id = [rx,rz,items.length].join(':')
-      items.push({id,kind,x,z,y:heightAt(x,z),variant:Math.floor(rng()*3),yaw:rng()*6.28})
+      items.push({id,kind,x,z,amount,y:heightAt(x,z),variant:Math.floor(rng()*3),yaw:rng()*6.28})
     }
+    for(const e of edition?.entities??[])if(e.kind!=='start' && region(e.x,e.z)===rx+','+rz)
+      add(e.kind,e.x,e.z,e.size)
     if (!rx && !rz) {
       add('twig',2.05,2.85)
       add('stone',3.92,3.35)
@@ -44,5 +48,5 @@ export function landscape(seed) {
     return items
   }
   return {seed,cellSize:cell,materials:Object.keys(profiles),profiles,deepMaterial:2,
-    heightAt,materialAt,river,entities}
+    heightAt,materialAt,margin,river,entities}
 }

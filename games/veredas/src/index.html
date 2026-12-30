@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Veredas · Travessia</title><style>/* STYLES */</style></head>
+<body>
+<canvas id="world" aria-label="Vale das Veredas"></canvas>
+<header>
+ <div class="brand"><svg viewBox="0 0 40 40"><circle cx="20" cy="19" r="16" fill="#ffc363"/><path d="M0 21Q10 15 37 34M8 37Q28 16 40 20M2 27L23 39" fill="none" stroke="#22463a" stroke-width="5"/></svg><div><strong>Veredas</strong><small id="location"></small></div></div>
+ <div id="climate"><span id="sky"></span><div><b id="time"></b><small id="forecast"></small></div></div>
+ <button id="mapBtn" title="Mapa e clima (M)">Mapa <kbd>M</kbd></button>
+ <button id="save" title="Salvar agora">Salvar</button>
+</header>
+<div id="tip"></div><div id="pins"></div>
+<div id="message" role="status"></div>
+<footer>
+ <div id="context"></div>
+ <nav><div id="tools"></div><button id="inventory">Mochila <kbd>I</kbd></button></nav>
+ <div class="help">WASD andar　 Shift correr　 Espaço pular　 E coletar　 Clique usar　 R encher cantil　 Esc fechar</div>
+</footer>
+<aside id="pack" hidden><button class="close" aria-label="Fechar">×</button>
+ <h2>Mochila</h2><div id="stock"></div>
+ <h3>Matéria em transporte</h3><div id="cargo"></div>
+ <h3>Oficina</h3><section id="craft"></section>
+</aside>
+<aside id="map" hidden><button class="close" aria-label="Fechar">×</button>
+ <h2>Mapa do vale</h2><p id="coords"></p>
+ <canvas id="chart" width="480" height="320"></canvas>
+ <p>Azul indica o leito do rio. As nuvens mostram a chuva local. O ponto vermelho é você.</p>
+ <div id="readings"></div>
+ <h3>Outra propriedade</h3>
+ <form><label>Seed <input id="newSeed" type="number" min="0" max="4294967295" required></label><button>Abrir vale</button></form>
+ <p>Cada seed tem seu próprio save neste navegador.</p>
+ <details><summary>Créditos e licenças</summary><pre><!-- CREDITS --></pre></details>
+</aside>
+<div id="loading"><strong>Veredas</strong><p>Preparando o vale…</p></div>
+<script>/* GAME */</script></body></html>

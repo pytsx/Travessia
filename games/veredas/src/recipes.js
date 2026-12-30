@@ -10,6 +10,10 @@ export const recipes = {
 export const labels = {twig:'Galhos',stone:'Pedras',wood:'Toras',seed:'Sementes',grain:'Trigo',
   ...Object.fromEntries(Object.entries(recipes).map(([k,v])=>[k,v.label]))}
 export const isTool = id => Object.hasOwn(recipes,id) && !!recipes[id].energy
+const single={twig:'galho',stone:'pedra',board:'tábua',wood:'tora'}
+export function ingredients(r) {
+  return Object.entries(r.cost).map(([k,v])=>v+' '+(v===1&&single[k]||labels[k].toLowerCase())).join(' + ')
+}
 
 export function blueprint(kind) {
   const {width:w,depth:d}=recipes[kind]

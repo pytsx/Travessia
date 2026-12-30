@@ -1,11 +1,12 @@
 import { climate,spatialClimate,fixedStep,clamp } from '@travessia/engine'
 import { regionalClimateSource,createRegionalMaterialState,regionalMaterialCell } from '@travessia/engine/regional-material-state'
 import { gameSpec } from '../game.js'
+import { edition } from './edition.js'
 import { check,uint } from './world.js'
 import { play } from './play.js'
 import { water,distance,region } from './land.js'
 
-export const wheat={name:'Trigo',seconds:9,waterMin:.17,waterIdeal:.6,
+export const wheat={name:'Trigo',seconds:edition?.mission.seconds??9,waterMin:.17,waterIdeal:.6,
   temperature:.56,soil:{'dry-loam':1,'river-sand':.38,'fractured-scree':0},
   stages:['Semeado','Broto','Espiga','Maduro']}
 const boundary=tick=>Math.floor(tick/60)*60
@@ -17,6 +18,7 @@ export function weatherGrid(seed,x,z,size=8) {
   const originX=Math.round(x/10)*10,originZ=Math.round(z/10)*10
   const clock=spatialClimate(climate({...gameSpec.world,seed}),{
     seed,originX,originZ,size,cell:10,interval:.25,frontProfile:'coherent-v1'})
+  if(edition && edition.terrain.weather!=='auto')clock.set(edition.terrain.weather)
   const source=regionalClimateSource(clock)
   return {originX,originZ,source,state:clock.state,
     update(tick,px=x,pz=z){clock.update(tick*fixedStep,px-originX,pz-originZ);return source}}
@@ -70,7 +72,7 @@ function validateBeds(data) {
     check(!positions.has(k) && [b.x,b.y,b.z].every(Number.isFinite) && b.y>=water && b.y<7 &&
       Math.max(Math.abs(b.x),Math.abs(b.z))<=50005 && wheat.soil[b.material]>0 &&
       uint(b.last) && b.last%60===0 && b.last<=data.tick && typeof b.planted==='boolean' &&
-      unit(b.moisture) && unit(b.growth) && uint(b.age) && b.age<1000 &&
+      unit(b.moisture) && unit(b.growth) && uint(b.age) && b.age<6000 &&
       Number.isFinite(b.quality) && b.quality>=0 && b.quality<=b.age &&
       (!b.growth||b.age>0) && (b.planted||!b.age))
     positions.add(k)
