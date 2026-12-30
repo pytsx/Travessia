@@ -1,5 +1,6 @@
 import { noise, random, waves } from '@travessia/engine'
 import { edition } from './edition.js'
+import {landClimatology,climateGeneratorKey,treeHabitatDensity} from './climatology.js'
 import { prototypePhysicalMaterials as profiles } from '@travessia/engine/physical-materials'
 
 export const cell = .75, size = 8*cell, water = 2.94
@@ -9,7 +10,8 @@ export const region = (x,z) => Math.floor(x/size)+','+Math.floor(z/size)
 export const names = {'dry-loam':'Terra','river-sand':'Areia','fractured-scree':'Rocha'}
 export const distance = (p,q) => Math.hypot(p.x-q.x,p.z-q.z)
 
-export function landscape(seed) {
+export function landscape(seed,climatologyKey=null) {
+  const climatology=landClimatology(seed,climatologyKey)
   const relief = noise(seed), bank = noise(seed^711), stone = noise(seed^8193)
   const river = z => 8.7 + 4*(bank(0,z/21)-bank(0,0)) + 1.8*Math.sin(z/13)
   const margin = (x,z) => Math.abs(x-river(z)) - 1.68 - .34*bank(x/12,z/8)
@@ -42,13 +44,21 @@ export function landscape(seed) {
       add('stone',.62,3.36)
       return items
     }
+    const authoredCount=items.length
     for(let i=0;i<7;i++) {
       const x=(rx+.1+.8*rng())*size,z=(rz+.1+.8*rng())*size
       if(heightAt(x,z)<water+.12 || items.some(q=>Math.hypot(q.x-x,q.z-z)<1.25)) continue
       add(i<2 && materialAt(x,z)===1 ? 'tree' : ['seed','twig','stone'][i%3],x,z)
     }
-    return items
+    if(!climatology)return items
+    // Generate existing candidates first, including spacing and variants.
+    // Independent stable habitat roll never perturbs the baseline RNG.
+    const habitatRoll=random((seed^0x7ab316^Math.imul(rx,73939133)^Math.imul(rz,19349663))>>>0)
+    return items.filter((q,i)=>{
+      if(i<authoredCount||q.kind!=='tree')return true
+      return habitatRoll()<treeHabitatDensity(climatology.sampleAt(q.x,q.z))
+    }).map((q,i)=>({...q,id:[rx,rz,i].join(':')}))
   }
-  return {seed,mesher:'dual',generatorKey:'veredas-river-v1',cellSize:cell,materials:Object.keys(profiles),profiles,deepMaterial:2,
+  return {seed,mesher:'dual',generatorKey:climateGeneratorKey(climatologyKey),...(climatology?{climatology}:{}),cellSize:cell,materials:Object.keys(profiles),profiles,deepMaterial:2,
     heightAt,materialAt,margin,river,entities}
 }

@@ -3,6 +3,7 @@
 // Each visit retains two snapshots and a single packed wind image. Neither
 // moving the observer nor rendering additional cameras advances the field.
 import { clamp, noise, random } from './physics.js'
+import {createRegionalClimatology} from './regional-climatology.js'
 
 const mix=(a,b,k)=>a+(b-a)*k
 const smooth=x=>{const k=clamp(x,0,1);return k*k*(3-2*k)}
@@ -10,7 +11,7 @@ const keys=['pressure','temperature','humidity','cloud','windX','windZ','gust']
 const N=keys.length
 const roundWind=v=>Math.round(clamp(v/2*.5+.5,0,1)*255)
 
-export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval=.25,sky=false,frontProfile="legacy"}={}) {
+export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval=.25,sky=false,frontProfile="legacy",climatology}={}) {
   if(!Number.isInteger(seed)||!Number.isInteger(size)||size<4||size>64||
     ![cell,interval,originX,originZ].every(Number.isFinite)||cell<=0||interval<=0||typeof sky!=='boolean'||!['legacy','coherent-v1','air-mass-v2'].includes(frontProfile))
     throw new RangeError('Invalid meteorology grid')
@@ -20,6 +21,18 @@ export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval
   const rotationX=Math.cos(phase),rotationZ=Math.sin(phase),macroScale=1/180
   let a=new Float32Array(size*size*N),b=new Float32Array(a.length),bucket=NaN,revision=0,blend=0
   const windImage=new Uint8Array(size*size*4),skyImage=sky?new Uint8Array(size*size*4):null
+  // Optional static offsets are compiled once from the same habitat as the
+  // world generator. The live two-snapshot weather grid remains authoritative.
+  const normals=climatology===undefined?null:createRegionalClimatology(climatology)
+  if(normals&&(normals.recipe.originX!==originX||normals.recipe.originZ!==originZ))throw new RangeError('Climatology origin must match weather field')
+  const offsets=normals?new Float32Array(size*size*2):null
+  if(normals){const profile={};for(let iz=0,k=0;iz<size;iz++)for(let ix=0;ix<size;ix++,k+=2){
+    normals.sampleAt(originX+low+ix*cell,originZ+low+iz*cell,profile)
+    // Bias only automatic geographic wet potential; shared humidity gate
+    // already governs regional rainfall, clouds and visibility. .5 is neutral.
+    offsets[k]=.35*(profile.humidity-.5)+.55*(profile.precipitation-.5)
+    offsets[k+1]=.60*(profile.temperature-.5)
+  }}
   let fieldTime=0
   // Sample the same global continuum regardless of region. Adjacent grids
   // on aligned lattices have identical overlapping values and directions.
@@ -40,8 +53,9 @@ export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval
       const x=originX+low+ix*cell,z=originZ+low+iz*cell,i=(iz*size+ix)*N
       const p=pressure(x,z,t),u=x-t*.9*cx,v=z-t*.9*cz
       const rx=(u*rotationX-v*rotationZ)*macroScale,rz=(u*rotationZ+v*rotationX)*macroScale
-      const h=clamp(.79-.67*p+(macro?.035*humidNoise(rx*2.7,rz*2.7):coherent?.08*humidNoise(u*.012,v*.012):.18*humidNoise(u*.044,v*.044)),0,1)
-      const heat=clamp(.53+(macro?.23*humidNoise(rx*.7,rz*.7):.23*Math.sin(u*.022-v*.019+phase2))+.13*p,0,1)
+      const staticIndex=(iz*size+ix)*2
+      const h=clamp(.79-.67*p+(macro?.035*humidNoise(rx*2.7,rz*2.7):coherent?.08*humidNoise(u*.012,v*.012):.18*humidNoise(u*.044,v*.044))+(offsets?offsets[staticIndex]:0),0,1)
+      const heat=clamp(.53+(macro?.23*humidNoise(rx*.7,rz*.7):.23*Math.sin(u*.022-v*.019+phase2))+.13*p+(offsets?offsets[staticIndex+1]:0),0,1)
       const cloud=smooth((h-.22)/.56)
       // Pressure gradients rotate the prevailing current toward low pressure;
       // bounded local gusts travel across the world rather than the camera.
@@ -84,8 +98,8 @@ export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval
     return out
   }
   update(0)
-  return Object.freeze({update,sample,size,cell,min:low,max:high,originX,originZ,interval,windImage,...(coherent||macro?{frontProfile}:{}),
-    get blend(){return blend},get revision(){return revision},get bytes(){return a.byteLength+b.byteLength+windImage.byteLength+(skyImage?.byteLength??0)},
+  return Object.freeze({update,sample,size,cell,min:low,max:high,originX,originZ,interval,windImage,...(coherent||macro?{frontProfile}:{}),...(normals?{climatology:normals.local}:{}),
+    get blend(){return blend},get revision(){return revision},get bytes(){return a.byteLength+b.byteLength+windImage.byteLength+(skyImage?.byteLength??0)+(offsets?.byteLength??0)},
     ...(skyImage?{skyImage,advection:Object.freeze([cx*.9,cz*.9]),skyNoiseOffset:(seed>>>0)%4096/4096}:{}),get fieldTime(){return fieldTime}})
 }
 
