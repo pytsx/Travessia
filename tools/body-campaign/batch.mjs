@@ -10,7 +10,7 @@ const run=code=>new Promise((ok,fail)=>{
 })
 const jobs=[...codes]
 async function worker(){while(jobs.length)await run(jobs.shift())}
-await Promise.all(Array.from({length:Math.min(4,jobs.length)},worker))
+if(!process.argv.includes('--combine'))await Promise.all(Array.from({length:Math.min(4,jobs.length)},worker))
 const data=Object.fromEntries([...codes].map(k=>[k,JSON.parse(readFileSync(out+'/'+split+'-'+k+'.json'))]))
 const rows=data[codes[0]].map(({input},i)=>{
   const until=Math.min(...Object.values(data).map(x=>x[i].last))

@@ -1,6 +1,7 @@
 import { Vector3, Quaternion } from 'three'
 import { clamp } from '../physics.js'
 import { shoulderIntent } from './arm-reach.js'
+import {chooseRelease} from './replant.js'
 import { driveAxis } from './motors.js'
 
 const V=()=>new Vector3()
@@ -81,6 +82,8 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
   let direction=0,lateral=0,stage='balance',held=0,progress=0,face=1
   const support=new Set()
   function impact(impulse){
+    lead=null
+    separate=0
     age=shock=recruit=bend=held=progress=tuck=stand=loadToe=replant=0
     face=1
     touch=land=-1
@@ -255,7 +258,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
       const [a,b]=groups.sole
       const {a:id,b:other}=f.deepest
       if((id===a.s.id&&other===b.s.id)||(id===b.s.id&&other===a.s.id))
-        lead=a.normal<b.normal?a:b
+        lead=chooseRelease(f,groups.sole,parts,surfaces,gravity,scale,split,probe)
     }
     if(lead)separate=Math.min(1,separate+dt/tuckTime)
     // A prone fold can bottom out on the hip and arm without a foot,
@@ -413,7 +416,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
     if(p.role==='knee'&&replant&&(p.seekActive||unroll))
       goal-=seekAngle*Math.max(p.seekActive?smooth(p.lower):0,smooth(unroll))*smooth(replant)*(1-smooth(stand))
     goal=mix(m.start,mix(goal,home,smooth(stand)),progress)
-    // Roll off the lighter heel and open its knee toward the measured
+    // Roll off the selected heel and open its knee toward the measured
     // stance bend. Let the other shin advance over its planted foot.
     // One bounded target per joint. No change to hip limits or gains.
     if(lead){

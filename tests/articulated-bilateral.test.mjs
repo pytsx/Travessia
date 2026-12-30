@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {chooseRelease} from '../engine/src/articulation/replant.js'
 import {actor} from './body-rig.mjs'
 import {prepareCharacters} from '@travessia/engine/character-controller'
 import {rigidWorld} from '@travessia/engine/rigid-bodies'
@@ -10,11 +11,13 @@ await prepareCharacters()
 
 // The capture stops at loss of support. No recorded recovery targets,
 // decisions or transforms. KCC adoption is checked separately in Chromium.
-function run(correction){
+function run(correction,angle=0){
   const take=JSON.parse(readFileSync(new URL('./fixtures/bilateral-stance.json',import.meta.url)))
   const {rig,parent}=actor()
   const {extent,resolution,recipe,bones,solids,seed,warmup,frames,id,hit,velocity,first}=take
   recipe.recovery.bilateralReplant=correction
+  const a=angle*Math.PI/180,{x,y,z}=hit[1]
+  hit[1]={x:x*Math.cos(a)+z*Math.sin(a),y,z:z*Math.cos(a)-x*Math.sin(a)}
   const field=relief(1,seed)
   const physics=rigidWorld({resolution,step:2*extent/resolution,height:field.height},
     {extent,contactHz:120,bodyLimit:120,jointLimit:115})
@@ -34,8 +37,9 @@ function run(correction){
     sample(frames[0])
     for(let k=0;k<warmup;k++)physics.step()
     const axes=new Set(),inputs=[]
-    let measuredMass=0,loaded=false
+    let measuredMass=0,loaded=false,selection,members
     function observeBody(profile,parts,basis,dt){
+      members=parts
       for(const p of parts){
         const m=p.body.mass(),I=p.body.principalInertia()
         assert.ok(Math.abs(m-p.s.mass)<1e-4)
@@ -45,6 +49,7 @@ function run(correction){
       assert.equal(parts.length,15)
       assert.ok(Math.abs(dt-1/60)<1e-8)
       return {
+        read(key,x){if(key==='release')selection=x},
         impulse(origin,b,v,point,angular){
           inputs.push(origin)
           assert.equal(angular,origin!=='impact')
@@ -95,7 +100,21 @@ function run(correction){
         assert.ok(prev.margin<0&&prev.control.tuck===1)
         const load=id=>prev.reactions.filter(p=>p.id===id).reduce((n,r)=>n+r.ns,0)
         assert.ok(feet.every(id=>load(id)>0))
-        assert.ok(load(selected)<load(feet.find(id=>id!==selected)))
+        // Same articulated state, no actuator side effects. A virtual
+        // plane or a sensor-only hit cannot supply a valid release.
+        const rank=(frame,port)=>chooseRelease(frame,members.filter(p=>p.pad),members,port,9.81,1,true)
+        const noGround={sampleFootprint:()=>null}
+        assert.equal(rank(prev,noGround),null)
+        assert.equal(rank({...prev,reactions:[]},null),null)
+        const slick=prev.reactions.map(r=>({...r,patch:r.patch&&{...r.patch,friction:0}}))
+        assert.equal(rank({...prev,reactions:slick},null),null)
+        const other=feet.find(id=>id!==selected)
+        if(!angle)assert.ok(load(selected)<load(other))
+        else assert.ok(load(selected)>load(other))
+        const candidates=selection.options
+        assert.ok(candidates.every(o=>o&&Number.isFinite(o.cost)))
+        assert.equal(selected,candidates.slice().sort((a,b)=>a.cost-b.cost)[0].id)
+        assert.ok(selection.angular.length()>0)
       }
       if(c.lead)assert.equal(c.lead,selected)
       if(c.stage==='extend'&&!extend){
@@ -114,7 +133,7 @@ function run(correction){
     assert.equal(inputs.filter(k=>k==='impact').length,1)
     assert.ok(inputs.includes('rise-trunk')&&inputs.includes('rise-root'))
     assert.equal(loaded,correction)
-    return {start,peak,maxGap,decision,steps,extend,controlled}
+    return {start,peak,maxGap,decision,steps,extend,controlled,selected}
   }finally{
     lease?.dispose()
     assert.equal(physics.articulatedCount+physics.articulatedJoints,0)
@@ -133,4 +152,10 @@ test('a seated load transfer clears a bilateral sole jam without moving the rig'
   assert.deepEqual(b.steps.slice(0,-1),a.steps.slice(0,b.steps.length-1))
   assert.ok(b.extend>b.decision&&b.controlled>b.extend&&b.controlled-b.start<480)
   assert.ok(b.maxGap<=a.maxGap&&b.peak<=.004)
+})
+
+test('an oblique perturbation releases the more loaded shoe when its opening arc is better aligned',()=>{
+  const r=run(true,15)
+  assert.equal(r.selected,'foot_r')
+  assert.equal(r.controlled,543)
 })

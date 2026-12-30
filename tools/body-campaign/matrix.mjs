@@ -10,18 +10,18 @@ import {loadedPatch} from './centroidal.js'
 import {mkdirSync,writeFileSync} from 'node:fs'
 const file=path=>pathToFileURL(resolve(path)).href
 const [strategy,split='reference',out='dist/support']=process.argv.slice(2)
-assert.ok(['A','B','C','D','E'].includes(strategy))
+assert.ok(['A','B','C','D','E','F'].includes(strategy))
 assert.ok(['validation','reference'].includes(split))
-const mode=['A','B'].includes(strategy)?null:strategy
-const policy={C:'lead=a.normal>b.normal?a:b',D:"lead=a.s.id==='foot_l'?a:b",E:"lead=a.s.id==='foot_r'?a:b"}
-if(mode)assert.ok(['C','D','E'].includes(mode))
+const mode=['A','F'].includes(strategy)?null:strategy
+const policy={B:'lead=a.normal<b.normal?a:b',C:'lead=a.normal>b.normal?a:b',D:"lead=a.s.id==='foot_l'?a:b",E:"lead=a.s.id==='foot_r'?a:b"}
+if(mode)assert.ok(['B','C','D','E'].includes(mode))
 let changes=0
 if(mode) registerHooks({
   load(url,context,next){
     const result=next(url,context)
     if(url!==file('engine/src/articulation/response.js'))return result
     const src=Buffer.from(result.source).toString('utf8')
-    const pick='lead=a.normal<b.normal?a:b'
+    const pick='lead=chooseRelease(f,groups.sole,parts,surfaces,gravity,scale,split,probe)'
     assert.equal(src.split(pick).length,2,'Revisão diferente da esperada')
     changes++
     return {...result,source:src.replace(pick,policy[mode])}
@@ -57,12 +57,12 @@ function run(input){
   let lease,dt,tick=first,assist=0,assistCommon=0,decisionForces=null,finalState,marginMm,phase592
   const auxByOrigin={},feet={},patches=[]
   let headNs=0,headPeak=0,maxPen=0,peakEffort=0,peakSelf=0
-  let events=0
+  let events=0,plan=null
   function observeBody(recipe,members,basis,step){
     dt=step
     assert.ok(Math.abs(dt-1/60)<1e-8)
     return {
-      prepare(){},contact(p,m,flip,n){loadedPatch(patches,p,m,flip,n,step)},
+      read(id,x){if(id==='release')plan=x},prepare(){},contact(p,m,flip,n){loadedPatch(patches,p,m,flip,n,step)},
       issue(p,m,i,target,angle,speed,effort){peakEffort=Math.max(peakEffort,effort)},
       observe(frame){
         maxPen=Math.max(maxPen,1000*frame.penetration)
@@ -132,7 +132,7 @@ function run(input){
         decisionForces=Object.fromEntries(feet.map(id=>[id,load(id)/dt]))
         const alt=load(feet.find(id=>id!==selected))
         if(mode==='D'||mode==='E')assert.equal(selected,mode==='D'?'foot_l':'foot_r')
-        else assert.ok(mode==='C'?load(selected)>alt:load(selected)<alt)
+        else if(strategy!=='F')assert.ok(mode==='C'?load(selected)>alt:load(selected)<alt)
       }
       if(nominal&&c.lead)assert.equal(c.lead,selected)
       if(c.stage==='extend'&&!extend){
@@ -152,7 +152,7 @@ function run(input){
     assert.equal(events,1)
     if(nominal)assert.ok(tick>=670)
     for(const d of Object.values(feet))d.tangent/=d.upNs
-    return {input,impulseNs,first,firstFall,lastRise,sums,refused,start:start??null,decision:decision??null,selected:selected??null,decisionForces,phase592,
+    return {input,plan,impulseNs,first,firstFall,lastRise,sums,refused,start:start??null,decision:decision??null,selected:selected??null,decisionForces,phase592,
       extend:extend??null,controlled:controlled??null,finalState,last:tick,marginMm,
       risePenMm:1000*peak,anchorMm:1000*maxGap,assistThrough670:tick>=670?assistCommon:null,
       assistTotal:assist,auxByOrigin,feet,maxPen,peakSelf,headNs,headPeak,peakEffort}
