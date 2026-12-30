@@ -163,6 +163,7 @@ export function controls(g,view,save,work=null,pickup=null) {
   const bedAt=p=>world.data.beds.find(b=>distance(p,b)<.74)
   function use(p) {
     if(!p)return
+    if(work?.active||pickup?.active)return message('Ação em andamento')
     if(sculpting()){
       if(!p.selection?.allowed)return message(reasons[p.selection?.reason]??p.selection?.reason??'Selecione o terreno')
       if(work?.supports(tool,p.selection)){

@@ -348,3 +348,67 @@ export async function pressResourceSequence(page,ids,timeout){
   if(origin)await walkPosition(page,origin.x,origin.z,.30)
  }
 }
+
+// A pickup's genuine KCC route returns within an anchor tolerance, not
+// to an assigned pose. Choose only a genuinely displayed, reachable face
+// using ordinary mouse hover and the native read-only work planner.
+// This is target admission, never a retry of a committed action.
+export async function aimReachableWork(page,tool,d,yaw,{home=null,material=null,minCellDistance=0}={}){
+ const player=await settledPlayer(page),attempts=[]
+ const offsets=[0,...Array.from({length:11},(_,i)=>[(i+1)*Math.PI/12,-(i+1)*Math.PI/12]).flat(),Math.PI]
+ const radii=[...new Set([d,.65,.72,.58])]
+ const candidates=offsets.flatMap(a=>radii.map(r=>({x:player.x+r*Math.sin(yaw+a),z:player.z-r*Math.cos(yaw+a)})))
+ async function sample(q,pixel,requiredHome){
+  const visible=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id==='world',pixel)
+  if(!visible)return {reason:'HUD/outside viewport'}
+  await page.mouse.move(pixel.x,pixel.y)
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+  return page.evaluate(({q,tool,requiredHome,material,minCellDistance})=>{
+   const shown=veredas.presentedSelection(),current=veredas.selection(),state=veredas.state()
+   const denied=reason=>({reason,cell:current?.cells?.[0]?.home,point:current?.point,selectionReason:current?.reason})
+   if(!shown?.allowed||!current?.allowed)return denied('not allowed')
+   if(shown.operation!=='dig'||shown.tool!==tool||shown.brush!=='cell'||shown.normal[1]<.65||
+      shown.revision!==state.matter.revision||shown.cells.length!==1||
+      ['revision','operation','ticket','tool','brush','turn','allowed','reason'].some(k=>shown[k]!==current[k])||
+      shown.cells.length!==current.cells.length||
+      !shown.cells.every((c,i)=>c.center.every((v,j)=>v===current.cells[i].center[j])&&
+        ['ticket','home','material','massKg','volumeM3','allowed'].every(k=>c[k]===current.cells[i][k]))||
+      Math.hypot(...shown.point.map((v,i)=>v-current.point[i]))>.002)return denied('not matching presented frame')
+   const cell=shown.cells[0]
+   if(requiredHome&&cell.home!==requiredHome||material&&cell.material!==material)return denied('wrong home/material')
+   if(Math.hypot(cell.position[0]-state.player.x,cell.position[2]-state.player.z)<minCellDistance)return denied('cell too near for ordinary stroke')
+   if(Math.hypot(current.point[0]-q.x,current.point[2]-q.z)>=.10)return denied('different surface')
+   const preflight=veredas.workPreview()
+   if(!preflight.ok)return denied(preflight.reason)
+   // Preserve the existing 108-tick ordinary strike oracle; support removal has its own fall/escape proof.
+   if(preflight.supportRemoval||preflight.bracedEscape)return denied('not an ordinary grounded strike')
+   return {chosen:shown,point:current.point,preflight}
+  },{q,tool,requiredHome,material,minCellDistance})
+ }
+ const pixels=new Set()
+ for(const q of candidates){
+  const projected=await page.evaluate(({x,z})=>veredas.screen(x,z),q)
+  if(!projected||!Number.isFinite(projected.x)||!Number.isFinite(projected.y))continue
+  const pixel={x:Math.round(projected.x),y:Math.round(projected.y)},key=pixel.x+','+pixel.y
+  if(pixels.has(key))continue;pixels.add(key)
+  const exact=await sample(q,pixel,home)
+  if(!exact.chosen){attempts.push({q,pixel,...exact});continue}
+  const selectedHome=exact.chosen.cells[0].home
+  // Same cell and native reach on either side of the projected pixel;
+  // a tangent-only hit is not a robust positive test witness.
+  let stable=true
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const around=await sample(q,{x:pixel.x+dx,y:pixel.y+dy},selectedHome)
+   if(!around.chosen){stable=false;attempts.push({q,pixel,margin:[dx,dy],...around});break}
+  }
+  if(!stable)continue
+  const confirmed=await sample(q,pixel,selectedHome)
+  if(!confirmed.chosen||Math.hypot(...confirmed.point.map((v,i)=>v-exact.point[i]))>.002){
+   attempts.push({q,pixel,reason:'camera/point changed before click'});continue
+  }
+  console.log('Native work aim admission',JSON.stringify({player,tool,q,pixel,chosen:confirmed.chosen,preflight:confirmed.preflight,tried:attempts.length}))
+  return {q:pixel,chosen:confirmed.chosen}
+ }
+ assert.fail('No visible reachable work face '+JSON.stringify({player,tool,d,yaw,home,material,attempts}))
+}
+

@@ -7,7 +7,7 @@ import { cell,distance } from './land.js'
 import {nativeDryFootprint,savedDryElevation} from './dry-footprint.js'
 import { recipes,blueprint,isTool } from './recipes.js'
 import { receive,timber,logs } from './materials.js'
-import { toolContact } from './tool-contact.js'
+import { toolContact,markBracedSelection } from './tool-contact.js'
 import { openWorld,check,uint } from './world.js'
 
 const rewards={tree:['wood',logs],stone:['stone',3],twig:['twig',3],seed:['seed',3]}
@@ -146,6 +146,7 @@ export async function play(save,options) {
     check(item && item.center[1]>1,'Camada de base')
     const at=target(item.center[0]*cell,item.center[2]*cell)
     clear(at,.64)
+    // Legacy direct call has no presented/authored single-cell action.
     check(distance(player,at)>1.02,'Afaste-se da célula')
     const hit=toolContact(world,authorizer(tool),tool,{point:p})
     const result=receive(tool,item.material,item.volumeM3,hit.point,data.tick+1,moisture)
@@ -164,7 +165,7 @@ export async function play(save,options) {
       ticket,workBudget})
   }
   function select(hit,tool,ticket,brush,turn,moistureAt) {
-    return selectVoxel(pages,{hit,mode:tool==='place'?'fill':'dig',brush,turn,ticket,tool,
+    const result=selectVoxel(pages,{hit,mode:tool==='place'?'fill':'dig',brush,turn,ticket,tool,
       actor:[player.x,player.y,player.z],reach:gameSpec.rules.reach,
       resident:region=>{
         const page=world.active.get(region.join(','))
@@ -175,7 +176,16 @@ export async function play(save,options) {
         check(candidate.center[1]>1,'Camada de base')
         const p=target(x,z,mode==='fill'?cell+.16:.16)
         clear(p,.64)
-        check(distance(player,p)>1.02,'Afaste-se da célula')
+        // Removing a supporting cell is safe only through the existing
+        // physically authored single-cell tool pipeline. Fill, bulk edit
+        // and disconnected terminal-sweep callers keep their exclusion.
+        const posedRemoval=mode==='dig'&&brush==='cell'&&['hoe','pick'].includes(tool)&&(hit.normal[1]>=.65||!player.grounded&&hit.normal[1]>0)&&
+          typeof options?.authorizeToolFor==='function'
+        if(!posedRemoval)check(distance(player,p)>1.02,'Afaste-se da célula')
+        else if(!player.grounded){
+          check(world.bracedSupport(),'Pare e apoie os pés')
+          check(world.bracedWiden(candidate.center),'Alargue a célula vizinha para sair do poço')
+        }
         const {material,volumeM3}=candidate
         if(mode==='fill'){
           check(candidate.center[1]===world.top(x,z).center[1]+1||brush==='ramp','Sem apoio')
@@ -185,11 +195,17 @@ export async function play(save,options) {
         check(brush!=='cell'||candidate.center[1]===world.top(x,z).center[1],'Remova a camada acima')
         return receive(tool,material,volumeM3,{x,y,z},data.tick+1,moistureAt(x,z,material)).workJ
       }})
+    if(result.allowed&&result.operation==='dig'&&result.brush==='cell'&&['hoe','pick'].includes(tool)&&!player.grounded&&world.bracedWiden(result.cells[0].center)&&result.normal[1]>0)
+      markBracedSelection(result)
+    return result
   }
   function sculpt(shown,current,moistureAt) {
     check(sameVoxelSelection(shown,current)&&current.allowed,'Seleção desatualizada')
     if(current.operation==='dig'){
-      const hit=toolContact(world,authorizer(current.tool,current),current.tool,{selection:current})
+      const authorize=authorizer(current.tool,current)
+      if(current.cells.some(c=>Math.hypot(c.position[0]-player.x,c.position[2]-player.z)<=1.02))
+        check(typeof authorize?.terrainTarget==='function','Ação não autorizada para remoção próxima')
+      const hit=toolContact(world,authorize,current.tool,{selection:current})
       const live=[...world.active.values()].filter(q=>!q.lod)
       const page=live.find(q=>q.serial===hit.id)
       const source=live.find(q=>voxelSurfaceMatches(current,q.mesh))
