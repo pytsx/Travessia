@@ -2,6 +2,7 @@ import { Vector3, Quaternion } from 'three'
 import { clamp } from '../physics.js'
 import { shoulderIntent } from './arm-reach.js'
 import { driveAxis } from './motors.js'
+import { loadedSole } from './reaction.js'
 
 const V=()=>new Vector3()
 const Q=()=>new Quaternion()
@@ -11,11 +12,13 @@ const hipPitch=(hip,knee,bend)=>-Math.atan2(knee.length*Math.sin(bend),hip.lengt
 
 // Use the same 2 mm solver tolerance on both sides of the floor.
 // A speculative point alone cannot establish a trapped toe.
-function seatedPatch(f,p,trapped){
+function seatedPatch(f,p,trapped,slope){
   let distance=Infinity
   for(const c of f.contacts)if(c.id===p.s.id)distance=Math.min(distance,c.signed)
   return distance>=-.002&&distance<=(trapped?0:.002)&&
-    f.reactions.some(r=>r.id===p.s.id&&r.ns>0&&r.patch?.fixed)
+    f.reactions.some(row=>row.id===p.s.id&&loadedSole(row,slope)&&
+      row.patch.signed>=-.002&&row.patch.signed<=(trapped?0:.002)&&
+      row.patch.solverGap<=(trapped?0:.002))
 }
 
 // A policy on top of the same joint motors, active only for the opted-in
@@ -145,9 +148,10 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
     if(!f)return
     support.clear()
     for(const p of parts){p.loaded=false;p.normal=0}
-    for(const {id,ns} of f.reactions){
-      const p=byId.get(id)
-      if(p)p.normal+=ns/dt
+    for(const row of f.reactions){
+      const p=byId.get(row.id)
+      if(current==='rising'&&p?.pad&&r.recovery.bilateralReplant&&!loadedSole(row,r.recovery.slope))continue
+      if(p)p.normal+=row.ns/dt
     }
     for(const c of f.contacts){
       const p=byId.get(c.id)
@@ -271,13 +275,13 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
         // wedges it further. Wait until the trapped shoe is the light
         // one, in compression, and the pivot has real fixed support.
         const light=a.normal<b.normal?a:b
-        const shinJam=pinned===light&&a.normal!==b.normal&&groups.sole.every(p=>seatedPatch(f,p,p===pinned))
+        const shinJam=pinned===light&&a.normal!==b.normal&&groups.sole.every(p=>seatedPatch(f,p,p===pinned,r.recovery.slope))
         if(probe?.read){
           const soles=groups.sole.map(p=>({
             id:p.s.id,normal:p.normal,loaded:p.loaded,
             signed:f.contacts.filter(c=>c.id===p.s.id).map(c=>c.signed),
-            fixed:f.reactions.some(r=>r.id===p.s.id&&r.patch?.fixed&&r.ns>0),
-            seated:seatedPatch(f,p,p===pinned)
+            fixed:f.reactions.some(row=>row.id===p.s.id&&loadedSole(row,r.recovery.slope)),
+            seated:seatedPatch(f,p,p===pinned,r.recovery.slope)
           }))
           probe.read('releaseGate',{stageTime,tuck,feet,face,reach,trailAtLoad,margin:f.margin,
             penetration:f.penetration,deepest:d,soles,pinned:pinned?.s.id,light:light.s.id,shinJam,

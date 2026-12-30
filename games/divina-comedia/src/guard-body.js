@@ -192,10 +192,11 @@ function createActorPilot(cast,shared){
       mass:model.frame?.mass,spin:model.frame?.spin,tilt:model.frame?.tilt,margin:model.frame?.margin,gap:model.frame?.gap,headingDelta:model.frame?.headingDelta,control:model.frame?.control,
       armPlan:model.frame?.armPlan,armActive:model.frame?.armActive,
       contacts:model.frame?.contacts?.length??0,get contactRows(){return frame?.contacts?.map(c=>({id:c.id,planted:c.planted,error:c.error,signed:c.signed,point:c.point?.toArray?.(),sole:c.sole?.toArray?.(),target:c.target?.toArray?.()}))},
-      penetration:frame?.penetration,braced:frame?.braced,
+      penetration:frame?.penetration,deepest:frame?.deepest,pressureY:frame?.base.pressure.y,braced:frame?.braced,
       get soles(){return frame?.reactions?.filter(r=>r.patch?.fixed&&r.ns>0&&recipe.supports.some(p=>p.bones[2]===r.id))
         .map(r=>({id:r.id,n:r.ns/rigidStep,ny:r.patch.normal.y,handle:r.patch.handle,
-          gap:Math.min(...frame.contacts.filter(c=>c.id===r.id).map(c=>c.signed))}))},
+          subshape:r.patch.subshape,feature:r.patch.feature,index:r.patch.index,
+          impulse:r.patch.impulse,gap:r.patch.signed,solverGap:r.patch.solverGap,surfaceY:r.patch.surfaceY}))},
       impacts:track.impacts,returns:track.returns,
       headRiseTicks:track.headRiseTicks,peakRecoveryPenetration:track.peakRecoveryPenetration,joints:model.dynamic?recipe.segments.length-1:0,ticks:track.ticks,hosts:track.hosts,creationMs:live.creationMs,stepMs:performance.now()-started,x:a.x,z:a.z,
       poseClock:poseBefore===null?null:{before:poseBefore,after:poseAfter,loads:{...loads}}}

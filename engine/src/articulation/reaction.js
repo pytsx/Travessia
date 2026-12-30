@@ -5,17 +5,29 @@ import {Quaternion,Vector3} from 'three'
 // count. Their minimum coefficient is a bound, never a shear measurement.
 export function reactionPatch(part,other,m,flipped,normal){
   const at=new Vector3(),point=new Vector3()
-  let normalNs=0,tangent=0,friction=Infinity
+  let normalNs=0,tangent=0,friction=Infinity,solverGap=Infinity
+  let signed=Infinity,index=-1
   const spin=new Quaternion().copy(part.collider.rotation())
   const origin=part.collider.translation(),surface=other.parent()
-  for(let i=0;i<m.numSolverContacts();i++)
+  const floor=part.pad?new Quaternion().copy(other.rotation()):null
+  const floorAt=floor?other.translation():null
+  let surfaceY=0
+  for(let i=0;i<m.numSolverContacts();i++){
     friction=Math.min(friction,m.solverContactFriction(i))
+    solverGap=Math.min(solverGap,m.solverContactDist(i))
+  }
   if(!Number.isFinite(friction)||friction<0)return null
   for(let i=0;i<m.numContacts();i++){
-    const j=m.contactImpulse(i)
-    if(!(j>0)||m.contactDist(i)>.002)continue
+    const j=m.contactImpulse(i),gap=m.contactDist(i)
+    if(!(j>0)||!(gap<=.002))continue
     const local=flipped?m.localContactPoint2(i):m.localContactPoint1(i)
     if(!local)continue
+    if(floor){
+      const opposite=flipped?m.localContactPoint1(i):m.localContactPoint2(i)
+      if(!opposite)continue
+      surfaceY+=j*(at.copy(opposite).applyQuaternion(floor).y+floorAt.y)
+    }
+    if(gap<signed){signed=gap;index=i}
     at.copy(local).applyQuaternion(spin).add(origin)
     point.addScaledVector(at,j)
     const speed=new Vector3().copy(part.body.velocityAtPoint(at))
@@ -25,5 +37,16 @@ export function reactionPatch(part,other,m,flipped,normal){
   }
   if(!normalNs)return null
   return {point:point.divideScalar(normalNs),normal:normal.clone(),normalNs,
+    pad:!!part.pad,surfaceY:floor?surfaceY/normalNs:null,signed,solverGap,index,impulse:m.contactImpulse(index),
+    subshape:flipped?m.subshape1():m.subshape2(),
+    feature:flipped?m.contactFid1(index):m.contactFid2(index),
     handle:other.handle,friction,tangent:tangent/normalNs,fixed:!surface||surface.isFixed()}
+}
+
+// One fixed face and one geometric contact carry the load. The solver
+// check is an additional veto on that manifold, never an index join.
+export function loadedSole(row,slope){
+  const p=row.patch
+  return !!(p?.pad&&p.fixed&&p.handle!=null&&p.normal.y>=slope&&
+    row.ns>0&&p.impulse>0&&p.signed<=.002&&p.solverGap<=.002)
 }

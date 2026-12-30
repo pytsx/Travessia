@@ -1,4 +1,4 @@
-import { reactionPatch } from './reaction.js'
+import { reactionPatch, loadedSole } from './reaction.js'
 import { armReach } from './arm-reach.js'
 import { supportSensor } from './support-sensor.js'
 import { contactResponse } from './response.js'
@@ -185,7 +185,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       // base as well, without moving any body or skipping obstacles.
       if(standingAt(frame.center))return true
       if(!response)return false
-      const feet=parts.filter(p=>p.pad&&frame.reactions.some(a=>a.id===p.s.id)&&frame.contacts.some(c=>c.id===p.s.id&&c.signed<=.002))
+      const feet=parts.filter(p=>p.pad&&supported(p,frame.contacts,frame.reactions))
       if(!feet.length)return false
       const mid=V()
       for(const p of feet)mid.addScaledVector(p.body.translation(),1/feet.length)
@@ -514,6 +514,12 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
         return
       }
     }
+    function supported(p,contacts,reactions){
+      const id=p.s.id
+      if(r.recovery?.bilateralReplant)
+        return reactions.some(row=>row.id===id&&loadedSole(row,r.recovery.slope))
+      return reactions.some(row=>row.id===id)&&contacts.some(c=>c.id===id&&c.signed<=.002)
+    }
     function finish() {
       if(state==='resting'&&parts.every(p=>p.body.isSleeping()))return
       const center=V(), velocity=V(), contacts=[], joints=[], volumes=[]
@@ -590,7 +596,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
                 deepest={a:p.s.id,b:peer?.s.id??null,own,signed:distance}
               }
               if(own||!support||normal.y<.55||distance>.006)continue
-              contacts.push({id:p.s.id,pad:!!p.pad,point:V().copy(m.solverContactPoint(i)),
+              contacts.push({id:p.s.id,pad:!!p.pad,handle:other.handle,subshape:flipped?m.subshape1():m.subshape2(),point:V().copy(m.solverContactPoint(i)),
                 normal:normal.clone(),signed:distance,radius:p.s.radius*scale,impulse:m.numContacts()===1&&m.numSolverContacts()===1?m.contactImpulse(0):null})
             }
           })
@@ -603,8 +609,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       // contacts on a heightfield, never let it crowd out the other feet.
       const feet=[]
       for(const p of parts)if(p.pad && contacts.some(c=>c.id===p.s.id)) {
-        if(response&&state==='rising'&&(!reactions.some(a=>a.id===p.s.id)||
-          !contacts.some(c=>c.id===p.s.id&&c.signed<=.002)))continue
+        if(response&&state==='rising'&&!supported(p,contacts,reactions))continue
         const point=position(p.body).addScaledVector(up,-p.s.radius*scale)
         feet.push({point,radius:p.pad.radius*scale})
       }
@@ -676,7 +681,10 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       if(frame){
         for(const v of [frame.center,frame.base.pressure,...Object.values(frame.sockets)])v.add(delta)
         for(const c of frame.contacts)c.point.add(delta)
-        for(const row of frame.reactions??[])row.patch?.point.add(delta)
+        for(const row of frame.reactions??[]){
+          row.patch?.point.add(delta)
+          if(row.patch?.surfaceY!=null)row.patch.surfaceY+=delta.y
+        }
         for(const v of frame.volumes)v.center.add(delta)
         for(const j of frame.joints)j.point.add(delta)
       }
@@ -721,8 +729,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
     }
     function cancelHandoff(token){if(handoffTicket?.token===token)handoffTicket=null}
     function loadedFloor(){
-      return !r.recovery?.bilateralReplant||frame.contacts.some(c=>c.pad&&c.signed<=.002&&
-        c.normal.y>=r.recovery.slope&&frame.reactions.some(row=>row.id===c.id&&row.ns>0&&row.patch?.fixed))
+      return !r.recovery?.bilateralReplant||!!frame?.reactions.some(row=>loadedSole(row,r.recovery.slope))
     }
     function handoff(token){
       check()
