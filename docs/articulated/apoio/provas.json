@@ -1,0 +1,2873 @@
+{
+  "routes": {
+    "classico": {
+      "ticks": 1020,
+      "hp": [
+        [
+          0,
+          90
+        ],
+        [
+          14,
+          54
+        ],
+        [
+          32,
+          40
+        ]
+      ],
+      "firstPhysical": 17,
+      "firstFall": 22,
+      "protection": 23,
+      "armActive": 0,
+      "braced": 326,
+      "firstRise": 256,
+      "release": 412,
+      "stages": [
+        [
+          0,
+          null
+        ],
+        [
+          17,
+          "balance"
+        ],
+        [
+          23,
+          "protect"
+        ],
+        [
+          54,
+          "yield"
+        ],
+        [
+          135,
+          "settle"
+        ],
+        [
+          233,
+          "rest"
+        ],
+        [
+          256,
+          "brace"
+        ],
+        [
+          275,
+          "press"
+        ],
+        [
+          296,
+          "gather"
+        ],
+        [
+          328,
+          "transfer"
+        ],
+        [
+          592,
+          "extend"
+        ],
+        [
+          657,
+          "settle-up"
+        ],
+        [
+          671,
+          null
+        ]
+      ],
+      "recoveryPeakMm": 3.8203939329832792,
+      "over4mm": false,
+      "peakAllMm": 6.964833475649357,
+      "lowestMarginM": -0.9081244870056766,
+      "impacts": [
+        [
+          0,
+          0
+        ],
+        [
+          17,
+          1
+        ]
+      ],
+      "supportBeforeAdoption": [
+        {
+          "id": "foot_l",
+          "n": 506.45840387934754,
+          "ny": 0.9875859022140503,
+          "handle": 0,
+          "gap": -0.002672280417755246
+        },
+        {
+          "id": "foot_r",
+          "n": 186.50344603577508,
+          "ny": 0.9950833916664124,
+          "handle": 0,
+          "gap": -0.001653479877859354
+        }
+      ],
+      "adopt": 671,
+      "returns": 1,
+      "patrol": 691,
+      "patrolTicks": 329,
+      "last": {
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "violations": 0,
+      "delay": 0,
+      "activePose": {
+        "before": 3.1326666666666676,
+        "after": 3.149333333333334,
+        "slotLast": 3.1326666666666676,
+        "loads": {
+          "foot_l": 0.15890461028607725,
+          "foot_r": 0.01099335987881278
+        }
+      },
+      "acquired": 4.265999999999997,
+      "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "cost": 12,
+      "damage": 36,
+      "allies": 2,
+      "impactNs": 110.56,
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "edits": 2,
+        "paused": false,
+        "worldSteps": 1071,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    },
+    "reserva-nova": {
+      "ticks": 1020,
+      "hp": [
+        [
+          0,
+          90
+        ],
+        [
+          11,
+          54
+        ],
+        [
+          19,
+          40
+        ]
+      ],
+      "firstPhysical": 13,
+      "firstFall": 14,
+      "protection": 15,
+      "armActive": 0,
+      "braced": 527,
+      "firstRise": 155,
+      "release": null,
+      "stages": [
+        [
+          0,
+          null
+        ],
+        [
+          13,
+          "balance"
+        ],
+        [
+          15,
+          "protect"
+        ],
+        [
+          53,
+          "yield"
+        ],
+        [
+          59,
+          "settle"
+        ],
+        [
+          132,
+          "rest"
+        ],
+        [
+          155,
+          "brace"
+        ],
+        [
+          174,
+          "press"
+        ],
+        [
+          195,
+          "gather"
+        ],
+        [
+          227,
+          "transfer"
+        ],
+        [
+          634,
+          "settle"
+        ],
+        [
+          714,
+          "rest"
+        ]
+      ],
+      "recoveryPeakMm": 1.9918149337172508,
+      "over4mm": false,
+      "peakAllMm": 7.663230877369642,
+      "lowestMarginM": -0.8580202222919084,
+      "impacts": [
+        [
+          0,
+          0
+        ],
+        [
+          13,
+          1
+        ]
+      ],
+      "supportBeforeAdoption": [],
+      "adopt": null,
+      "returns": 0,
+      "patrol": null,
+      "patrolTicks": 0,
+      "last": {
+        "owner": "rapier",
+        "phase": "resting",
+        "joints": 14
+      },
+      "violations": 0,
+      "delay": 11,
+      "activePose": {
+        "before": 3.0826666666666678,
+        "after": 3.0993333333333344,
+        "slotLast": 3.0826666666666678,
+        "loads": {
+          "foot_l": 0.15890461028607725,
+          "foot_r": 0.01099335987881278
+        }
+      },
+      "acquired": 4.332666666666664,
+      "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "cost": 12,
+      "damage": 36,
+      "allies": 2,
+      "impactNs": 110.56000000000003,
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 15,
+        "joints": 14,
+        "solids": 15,
+        "edits": 0,
+        "paused": false,
+        "worldSteps": 1082,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    },
+    "morte": {
+      "ticks": 1020,
+      "hp": [
+        [
+          0,
+          90
+        ],
+        [
+          14,
+          54
+        ],
+        [
+          32,
+          40
+        ],
+        [
+          238,
+          26
+        ],
+        [
+          443,
+          12
+        ],
+        [
+          648,
+          0
+        ]
+      ],
+      "firstPhysical": 17,
+      "firstFall": 22,
+      "protection": 23,
+      "armActive": 0,
+      "braced": 348,
+      "firstRise": 256,
+      "release": 412,
+      "stages": [
+        [
+          0,
+          null
+        ],
+        [
+          17,
+          "balance"
+        ],
+        [
+          23,
+          "protect"
+        ],
+        [
+          54,
+          "yield"
+        ],
+        [
+          135,
+          "settle"
+        ],
+        [
+          233,
+          "rest"
+        ],
+        [
+          256,
+          "brace"
+        ],
+        [
+          275,
+          "press"
+        ],
+        [
+          296,
+          "gather"
+        ],
+        [
+          328,
+          "transfer"
+        ],
+        [
+          592,
+          "extend"
+        ],
+        [
+          649,
+          "settle"
+        ],
+        [
+          717,
+          null
+        ]
+      ],
+      "recoveryPeakMm": 3.8203939329832792,
+      "over4mm": false,
+      "peakAllMm": 10.312744416296482,
+      "lowestMarginM": -0.9081244870056766,
+      "impacts": [
+        [
+          0,
+          0
+        ],
+        [
+          17,
+          1
+        ],
+        [
+          717,
+          0
+        ]
+      ],
+      "supportBeforeAdoption": [],
+      "adopt": null,
+      "returns": 0,
+      "patrol": null,
+      "patrolTicks": 0,
+      "last": {
+        "joints": 0
+      },
+      "violations": 0,
+      "delay": 0,
+      "activePose": {
+        "before": 3.149266666666668,
+        "after": 3.1659333333333346,
+        "slotLast": 3.149266666666668,
+        "loads": {
+          "foot_l": 0.15890461028607725,
+          "foot_r": 0.01099335987881278
+        }
+      },
+      "acquired": 4.282599999999998,
+      "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "cost": 12,
+      "damage": 36,
+      "allies": 2,
+      "impactNs": 110.56,
+      "resources": {
+        "eligible": 0,
+        "resident": 0,
+        "worlds": 0,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 0,
+        "edits": 1,
+        "paused": false,
+        "worldSteps": 767,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    },
+    "continuo": {
+      "ticks": 1020,
+      "hp": [
+        [
+          0,
+          90
+        ],
+        [
+          14,
+          54
+        ],
+        [
+          32,
+          40
+        ]
+      ],
+      "firstPhysical": 17,
+      "firstFall": 22,
+      "protection": 23,
+      "armActive": 0,
+      "braced": 351,
+      "firstRise": 254,
+      "release": 442,
+      "stages": [
+        [
+          0,
+          null
+        ],
+        [
+          17,
+          "balance"
+        ],
+        [
+          23,
+          "protect"
+        ],
+        [
+          54,
+          "yield"
+        ],
+        [
+          135,
+          "settle"
+        ],
+        [
+          231,
+          "rest"
+        ],
+        [
+          254,
+          "brace"
+        ],
+        [
+          273,
+          "press"
+        ],
+        [
+          294,
+          "gather"
+        ],
+        [
+          326,
+          "transfer"
+        ],
+        [
+          586,
+          "extend"
+        ],
+        [
+          651,
+          "settle-up"
+        ],
+        [
+          665,
+          null
+        ]
+      ],
+      "recoveryPeakMm": 10.351026430726051,
+      "over4mm": true,
+      "peakAllMm": 10.351026430726051,
+      "lowestMarginM": -0.9062117646245911,
+      "impacts": [
+        [
+          0,
+          0
+        ],
+        [
+          17,
+          1
+        ]
+      ],
+      "supportBeforeAdoption": [
+        {
+          "id": "foot_l",
+          "n": 506.1591828013013,
+          "ny": 0.9875859022140503,
+          "handle": 0,
+          "gap": -0.00266000023111701
+        },
+        {
+          "id": "foot_r",
+          "n": 186.6497938305423,
+          "ny": 0.9950833916664124,
+          "handle": 0,
+          "gap": -0.0016515651950612664
+        }
+      ],
+      "adopt": 665,
+      "returns": 1,
+      "patrol": 685,
+      "patrolTicks": 335,
+      "last": {
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "violations": 0,
+      "delay": 0,
+      "activePose": {
+        "before": 0,
+        "after": 0.016666666666666666,
+        "slotLast": -1,
+        "loads": {
+          "foot_l": 0.8923662524446588,
+          "foot_r": 0.8923662524446588
+        }
+      },
+      "acquired": 1.1333333333333342,
+      "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "cost": 12,
+      "damage": 36,
+      "allies": 2,
+      "impactNs": 110.56,
+      "frames": 1091,
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "edits": 2,
+        "paused": false,
+        "worldSteps": 1071,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    },
+    "controle-b": {
+      "ticks": 1020,
+      "hp": [
+        [
+          0,
+          90
+        ],
+        [
+          14,
+          54
+        ],
+        [
+          32,
+          40
+        ]
+      ],
+      "firstPhysical": 17,
+      "firstFall": 22,
+      "protection": 23,
+      "armActive": 0,
+      "braced": null,
+      "firstRise": 254,
+      "release": 442,
+      "stages": [
+        [
+          0,
+          null
+        ],
+        [
+          17,
+          "balance"
+        ],
+        [
+          23,
+          "protect"
+        ],
+        [
+          54,
+          "yield"
+        ],
+        [
+          135,
+          "settle"
+        ],
+        [
+          231,
+          "rest"
+        ],
+        [
+          254,
+          "brace"
+        ],
+        [
+          273,
+          "press"
+        ],
+        [
+          294,
+          "gather"
+        ],
+        [
+          326,
+          "transfer"
+        ],
+        [
+          586,
+          "extend"
+        ],
+        [
+          651,
+          "settle-up"
+        ],
+        [
+          665,
+          null
+        ]
+      ],
+      "recoveryPeakMm": 10.351026430726051,
+      "over4mm": true,
+      "peakAllMm": null,
+      "lowestMarginM": -0.9062117646245911,
+      "impacts": [
+        [
+          0,
+          0
+        ],
+        [
+          17,
+          1
+        ]
+      ],
+      "supportBeforeAdoption": null,
+      "adopt": 665,
+      "returns": 1,
+      "patrol": 685,
+      "patrolTicks": 335,
+      "last": {
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "violations": 0,
+      "delay": 0,
+      "activePose": {
+        "before": 0,
+        "after": 0.016666666666666666,
+        "slotLast": -1,
+        "loads": {
+          "foot_l": 0.8923662524446588,
+          "foot_r": 0.8923662524446588
+        }
+      },
+      "acquired": 1.1333333333333342,
+      "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "cost": 12,
+      "damage": 36,
+      "allies": 2,
+      "impactNs": 110.56,
+      "frames": 1091,
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "worldSteps": 1071,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    },
+    "detalhe": {
+      "ticks": 1020,
+      "hp": [
+        [
+          0,
+          90
+        ],
+        [
+          14,
+          54
+        ],
+        [
+          32,
+          40
+        ]
+      ],
+      "firstPhysical": 17,
+      "firstFall": 22,
+      "protection": 23,
+      "armActive": 0,
+      "braced": 351,
+      "firstRise": 254,
+      "release": 442,
+      "stages": [
+        [
+          0,
+          null
+        ],
+        [
+          17,
+          "balance"
+        ],
+        [
+          23,
+          "protect"
+        ],
+        [
+          54,
+          "yield"
+        ],
+        [
+          135,
+          "settle"
+        ],
+        [
+          231,
+          "rest"
+        ],
+        [
+          254,
+          "brace"
+        ],
+        [
+          273,
+          "press"
+        ],
+        [
+          294,
+          "gather"
+        ],
+        [
+          326,
+          "transfer"
+        ],
+        [
+          586,
+          "extend"
+        ],
+        [
+          651,
+          "settle-up"
+        ],
+        [
+          665,
+          null
+        ]
+      ],
+      "recoveryPeakMm": 10.351026430726051,
+      "over4mm": true,
+      "peakAllMm": 10.351026430726051,
+      "lowestMarginM": -0.9062117646245911,
+      "impacts": [
+        [
+          0,
+          0
+        ],
+        [
+          17,
+          1
+        ]
+      ],
+      "supportBeforeAdoption": [
+        {
+          "id": "foot_l",
+          "n": 506.1591828013013,
+          "ny": 0.9875859022140503,
+          "handle": 0,
+          "gap": -0.00266000023111701
+        },
+        {
+          "id": "foot_r",
+          "n": 186.6497938305423,
+          "ny": 0.9950833916664124,
+          "handle": 0,
+          "gap": -0.0016515651950612664
+        }
+      ],
+      "adopt": 665,
+      "returns": 1,
+      "patrol": 685,
+      "patrolTicks": 335,
+      "last": {
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "violations": 0,
+      "delay": 0,
+      "activePose": {
+        "before": 0,
+        "after": 0.016666666666666666,
+        "slotLast": -1,
+        "loads": {
+          "foot_l": 0.8923662524446588,
+          "foot_r": 0.8923662524446588
+        }
+      },
+      "acquired": 1.1333333333333342,
+      "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "cost": 12,
+      "damage": 36,
+      "allies": 2,
+      "impactNs": 110.56,
+      "frames": 1091,
+      "resources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "edits": 2,
+        "paused": false,
+        "worldSteps": 1071,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    }
+  },
+  "encounters": {
+    "frente": {
+      "exit": 0,
+      "ticks": 1020,
+      "hp": [
+        [
+          0,
+          90
+        ],
+        [
+          10,
+          54
+        ],
+        [
+          60,
+          40
+        ]
+      ],
+      "firstPhysical": 17,
+      "firstFall": 18,
+      "protection": 19,
+      "armActive": 15,
+      "braced": 176,
+      "firstRise": 148,
+      "release": null,
+      "stages": [
+        [
+          0,
+          null
+        ],
+        [
+          17,
+          "balance"
+        ],
+        [
+          19,
+          "protect"
+        ],
+        [
+          58,
+          "yield"
+        ],
+        [
+          68,
+          "settle"
+        ],
+        [
+          125,
+          "rest"
+        ],
+        [
+          148,
+          "brace"
+        ],
+        [
+          156,
+          "press"
+        ],
+        [
+          177,
+          "gather"
+        ],
+        [
+          217,
+          "transfer"
+        ],
+        [
+          259,
+          "extend"
+        ],
+        [
+          324,
+          "settle-up"
+        ],
+        [
+          356,
+          null
+        ]
+      ],
+      "recoveryPeakMm": 4.4850315898656845,
+      "over4mm": true,
+      "peakAllMm": 6.530951708555222,
+      "lowestMarginM": -0.9184888002646641,
+      "impacts": [
+        [
+          0,
+          0
+        ],
+        [
+          17,
+          1
+        ]
+      ],
+      "supportBeforeAdoption": [
+        {
+          "id": "foot_l",
+          "n": 539.3576797963101,
+          "ny": 0.9835757613182068,
+          "handle": 0,
+          "gap": -0.004120266996324062
+        },
+        {
+          "id": "foot_r",
+          "n": 132.8229499694362,
+          "ny": 0.9822433590888977,
+          "handle": 0,
+          "gap": -0.0019489091355353594
+        }
+      ],
+      "adopt": 356,
+      "returns": 1,
+      "patrol": 376,
+      "patrolTicks": 644,
+      "last": {
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "violations": 0,
+      "seed": 234891,
+      "cost": 12,
+      "extras": [],
+      "angle": 179.9826745550614,
+      "grade": 10.730001411010532,
+      "obstacle": {
+        "x": 34.726415975019336,
+        "z": -24.121024198830128,
+        "r": 0.4567631540470757,
+        "stepHeight": 0.3562352525597772,
+        "clearance": 72.5042634610794,
+        "tick": 17
+      },
+      "positivePatches": 0,
+      "matchedStep": 0,
+      "roles": {},
+      "maxObstacleN": null,
+      "lastResources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "edits": 2,
+        "paused": false,
+        "worldSteps": 1040,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    },
+    "lateral": {
+      "exit": 0,
+      "ticks": 1020,
+      "hp": [
+        [
+          0,
+          90
+        ],
+        [
+          6,
+          54
+        ],
+        [
+          73,
+          40
+        ]
+      ],
+      "firstPhysical": 7,
+      "firstFall": 25,
+      "protection": 8,
+      "armActive": 0,
+      "braced": 115,
+      "firstRise": 202,
+      "release": null,
+      "stages": [
+        [
+          0,
+          null
+        ],
+        [
+          7,
+          "balance"
+        ],
+        [
+          8,
+          "protect"
+        ],
+        [
+          41,
+          "yield"
+        ],
+        [
+          53,
+          "settle"
+        ],
+        [
+          179,
+          "rest"
+        ],
+        [
+          202,
+          "brace"
+        ],
+        [
+          226,
+          "press"
+        ],
+        [
+          247,
+          "gather"
+        ],
+        [
+          279,
+          "transfer"
+        ],
+        [
+          321,
+          "extend"
+        ],
+        [
+          386,
+          "settle-up"
+        ],
+        [
+          460,
+          null
+        ]
+      ],
+      "recoveryPeakMm": 5.101089831441641,
+      "over4mm": true,
+      "peakAllMm": 5.101089831441641,
+      "lowestMarginM": -0.36792459440795405,
+      "impacts": [
+        [
+          0,
+          0
+        ],
+        [
+          7,
+          1
+        ]
+      ],
+      "supportBeforeAdoption": [
+        {
+          "id": "foot_l",
+          "n": 221.06952942988528,
+          "ny": 0.9855694770812988,
+          "handle": 0,
+          "gap": -0.002198687521740794
+        },
+        {
+          "id": "foot_l",
+          "n": 77.11023024108798,
+          "ny": 0.9822436571121216,
+          "handle": 0,
+          "gap": -0.002198687521740794
+        },
+        {
+          "id": "foot_l",
+          "n": 7.379717456253587,
+          "ny": 0.9801840782165527,
+          "handle": 0,
+          "gap": -0.002198687521740794
+        },
+        {
+          "id": "foot_l",
+          "n": 224.61169958605723,
+          "ny": 0.985569179058075,
+          "handle": 0,
+          "gap": -0.002198687521740794
+        },
+        {
+          "id": "foot_r",
+          "n": 150.13722151136847,
+          "ny": 0.9899492263793945,
+          "handle": 0,
+          "gap": -0.002449431922286749
+        }
+      ],
+      "adopt": 460,
+      "returns": 1,
+      "patrol": 701,
+      "patrolTicks": 319,
+      "last": {
+        "owner": "kcc",
+        "phase": "supported",
+        "joints": 0
+      },
+      "violations": 0,
+      "seed": 234891,
+      "cost": 12,
+      "extras": [],
+      "angle": 89.63009135556021,
+      "grade": 10.730001411010532,
+      "obstacle": {
+        "x": 34.726415975019336,
+        "z": -24.121024198830128,
+        "r": 0.4567631540470757,
+        "stepHeight": 0.3562352525597772,
+        "clearance": 71.61781690165158,
+        "tick": 143
+      },
+      "positivePatches": 0,
+      "matchedStep": 0,
+      "roles": {},
+      "maxObstacleN": null,
+      "lastResources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "edits": 4,
+        "paused": false,
+        "worldSteps": 1021,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    },
+    "degrau": {
+      "exit": 0,
+      "ticks": 1020,
+      "hp": [
+        [
+          0,
+          90
+        ],
+        [
+          8,
+          54
+        ],
+        [
+          60,
+          40
+        ]
+      ],
+      "firstPhysical": 10,
+      "firstFall": 11,
+      "protection": 12,
+      "armActive": 0,
+      "braced": 213,
+      "firstRise": 149,
+      "release": null,
+      "stages": [
+        [
+          0,
+          null
+        ],
+        [
+          10,
+          "balance"
+        ],
+        [
+          12,
+          "protect"
+        ],
+        [
+          49,
+          "settle"
+        ],
+        [
+          126,
+          "rest"
+        ],
+        [
+          149,
+          "brace"
+        ],
+        [
+          168,
+          "press"
+        ],
+        [
+          189,
+          "gather"
+        ],
+        [
+          221,
+          "transfer"
+        ],
+        [
+          308,
+          "extend"
+        ],
+        [
+          373,
+          "settle-up"
+        ],
+        [
+          456,
+          null
+        ]
+      ],
+      "recoveryPeakMm": 4.8775565810501575,
+      "over4mm": true,
+      "peakAllMm": 13.662733137607574,
+      "lowestMarginM": -0.9065326854141035,
+      "impacts": [
+        [
+          0,
+          0
+        ],
+        [
+          10,
+          1
+        ]
+      ],
+      "supportBeforeAdoption": [
+        {
+          "id": "foot_l",
+          "n": 356.2210877921734,
+          "ny": 0.9712623357772827,
+          "handle": 0,
+          "gap": -0.0033368337899446487
+        },
+        {
+          "id": "foot_r",
+          "n": 220.57246364771999,
+          "ny": 0.9649914503097534,
+          "handle": 0,
+          "gap": -0.0018112347461283207
+        },
+        {
+          "id": "foot_r",
+          "n": 59.74019497179791,
+          "ny": 0.972748339176178,
+          "handle": 0,
+          "gap": -0.0018112347461283207
+        }
+      ],
+      "adopt": 456,
+      "returns": 1,
+      "patrol": 476,
+      "patrolTicks": 544,
+      "last": {
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "violations": 0,
+      "seed": 237802,
+      "cost": 12,
+      "extras": [],
+      "angle": 144.31155267348342,
+      "grade": 11.516866773075279,
+      "obstacle": {
+        "x": -9.442328000441194,
+        "z": 37.313222363591194,
+        "r": 0.47856718811672183,
+        "stepHeight": 0.4173158206485829,
+        "clearance": 0.38204010974425606,
+        "tick": 194
+      },
+      "positivePatches": 289,
+      "matchedStep": 289,
+      "roles": {
+        "shoulder": 7,
+        "elbow": 150,
+        "trunk": 132
+      },
+      "maxObstacleN": 4698.752043759344,
+      "firstObstacleContact": {
+        "id": "upperarm_l",
+        "role": "shoulder",
+        "point": {
+          "x": -9.691627534244205,
+          "y": 2.1181764858908787,
+          "z": 37.71980988621283
+        },
+        "normal": {
+          "x": -0.03660103306174278,
+          "y": 0.996993899345398,
+          "z": 0.06829071789979935
+        },
+        "ns": 9.941420555114746,
+        "signed": -0.0004341825842857361,
+        "normalN": 596.4852021977573,
+        "mu": 0.7749999761581421,
+        "slip": 0.10206255902866956,
+        "obstacle": {
+          "x": -9.442328453063965,
+          "y": 1.909402847290039,
+          "z": 37.3132209777832,
+          "r": 0.47856718811672183,
+          "h": 0.4173158206485829
+        },
+        "tick": 33
+      },
+      "lastResources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 13,
+        "edits": 15,
+        "paused": false,
+        "worldSteps": 1027,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    },
+    "segundo": {
+      "exit": 1,
+      "ticks": 1020,
+      "hp": [
+        [
+          0,
+          90
+        ],
+        [
+          10,
+          54
+        ],
+        [
+          50,
+          18
+        ],
+        [
+          60,
+          4
+        ]
+      ],
+      "firstPhysical": 17,
+      "firstFall": 18,
+      "protection": 19,
+      "armActive": 8,
+      "braced": 769,
+      "firstRise": 155,
+      "release": null,
+      "stages": [
+        [
+          0,
+          null
+        ],
+        [
+          17,
+          "balance"
+        ],
+        [
+          19,
+          "protect"
+        ],
+        [
+          57,
+          "yield"
+        ],
+        [
+          64,
+          "settle"
+        ],
+        [
+          132,
+          "rest"
+        ],
+        [
+          155,
+          "brace"
+        ],
+        [
+          163,
+          "press"
+        ],
+        [
+          186,
+          "gather"
+        ],
+        [
+          238,
+          "transfer"
+        ],
+        [
+          260,
+          "brace"
+        ],
+        [
+          269,
+          "press"
+        ],
+        [
+          297,
+          "gather"
+        ],
+        [
+          348,
+          "transfer"
+        ],
+        [
+          473,
+          "extend"
+        ],
+        [
+          538,
+          "settle-up"
+        ],
+        [
+          564,
+          "settle"
+        ],
+        [
+          695,
+          "rest"
+        ]
+      ],
+      "recoveryPeakMm": 3.86904482729733,
+      "over4mm": false,
+      "peakAllMm": 6.636112928390503,
+      "lowestMarginM": -0.8690589894545659,
+      "impacts": [
+        [
+          0,
+          0
+        ],
+        [
+          17,
+          1
+        ],
+        [
+          51,
+          2
+        ]
+      ],
+      "supportBeforeAdoption": [],
+      "adopt": null,
+      "returns": 0,
+      "patrol": null,
+      "patrolTicks": 0,
+      "last": {
+        "owner": "rapier",
+        "phase": "resting",
+        "joints": 14
+      },
+      "violations": 0,
+      "seed": 234891,
+      "cost": 12,
+      "extras": [
+        {
+          "j": 36,
+          "cost": 12,
+          "created": 1
+        }
+      ],
+      "angle": 179.9826745550614,
+      "grade": 10.730001411010532,
+      "obstacle": {
+        "x": 34.726415975019336,
+        "z": -24.121024198830128,
+        "r": 0.4567631540470757,
+        "stepHeight": 0.3562352525597772,
+        "clearance": 72.5042634610794,
+        "tick": 17
+      },
+      "positivePatches": 0,
+      "matchedStep": 0,
+      "roles": {},
+      "maxObstacleN": null,
+      "lastResources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 15,
+        "joints": 14,
+        "solids": 15,
+        "edits": 0,
+        "paused": false,
+        "worldSteps": 1040,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    },
+    "duplo-lateral": {
+      "exit": 0,
+      "ticks": 1020,
+      "hp": [
+        [
+          0,
+          90
+        ],
+        [
+          6,
+          54
+        ],
+        [
+          44,
+          18
+        ],
+        [
+          73,
+          4
+        ]
+      ],
+      "firstPhysical": 7,
+      "firstFall": 25,
+      "protection": 8,
+      "armActive": 0,
+      "braced": 210,
+      "firstRise": 182,
+      "release": null,
+      "stages": [
+        [
+          0,
+          null
+        ],
+        [
+          7,
+          "balance"
+        ],
+        [
+          8,
+          "protect"
+        ],
+        [
+          41,
+          "yield"
+        ],
+        [
+          52,
+          "settle"
+        ],
+        [
+          159,
+          "rest"
+        ],
+        [
+          182,
+          "brace"
+        ],
+        [
+          201,
+          "press"
+        ],
+        [
+          222,
+          "gather"
+        ],
+        [
+          254,
+          "transfer"
+        ],
+        [
+          339,
+          "extend"
+        ],
+        [
+          406,
+          "settle-up"
+        ],
+        [
+          503,
+          null
+        ]
+      ],
+      "recoveryPeakMm": 4.025357309728861,
+      "over4mm": true,
+      "peakAllMm": 5.031667649745941,
+      "lowestMarginM": -0.9607347634652489,
+      "impacts": [
+        [
+          0,
+          0
+        ],
+        [
+          7,
+          1
+        ],
+        [
+          45,
+          2
+        ]
+      ],
+      "supportBeforeAdoption": [
+        {
+          "id": "foot_l",
+          "n": 357.5941846262802,
+          "ny": 0.9842096567153931,
+          "handle": 0,
+          "gap": -0.0014754259027540684
+        },
+        {
+          "id": "foot_l",
+          "n": 259.970589204017,
+          "ny": 0.984614908695221,
+          "handle": 0,
+          "gap": -0.0014754259027540684
+        },
+        {
+          "id": "foot_r",
+          "n": 56.004884941653756,
+          "ny": 0.9899373054504395,
+          "handle": 0,
+          "gap": -0.0014535021036863327
+        },
+        {
+          "id": "foot_r",
+          "n": 14.857206019999722,
+          "ny": 0.9836863279342651,
+          "handle": 0,
+          "gap": -0.0014535021036863327
+        }
+      ],
+      "adopt": 503,
+      "returns": 1,
+      "patrol": 744,
+      "patrolTicks": 276,
+      "last": {
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "violations": 0,
+      "seed": 234891,
+      "cost": 12,
+      "extras": [
+        {
+          "j": 36,
+          "cost": 12,
+          "created": 1
+        }
+      ],
+      "angle": 89.63009135556021,
+      "grade": 10.730001411010532,
+      "obstacle": {
+        "x": 34.726415975019336,
+        "z": -24.121024198830128,
+        "r": 0.4567631540470757,
+        "stepHeight": 0.3562352525597772,
+        "clearance": 71.29763317730693,
+        "tick": 98
+      },
+      "positivePatches": 0,
+      "matchedStep": 0,
+      "roles": {},
+      "maxObstacleN": null,
+      "lastResources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 15,
+        "edits": 4,
+        "paused": false,
+        "worldSteps": 1021,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    },
+    "borda": {
+      "exit": 0,
+      "ticks": 1020,
+      "hp": [
+        [
+          0,
+          90
+        ],
+        [
+          7,
+          54
+        ],
+        [
+          63,
+          40
+        ]
+      ],
+      "firstPhysical": 8,
+      "firstFall": 35,
+      "protection": 9,
+      "armActive": 0,
+      "braced": 283,
+      "firstRise": 170,
+      "release": null,
+      "stages": [
+        [
+          0,
+          null
+        ],
+        [
+          8,
+          "balance"
+        ],
+        [
+          9,
+          "protect"
+        ],
+        [
+          68,
+          "settle"
+        ],
+        [
+          147,
+          "rest"
+        ],
+        [
+          170,
+          "brace"
+        ],
+        [
+          178,
+          "press"
+        ],
+        [
+          199,
+          "gather"
+        ],
+        [
+          345,
+          "transfer"
+        ],
+        [
+          394,
+          "extend"
+        ],
+        [
+          459,
+          "settle-up"
+        ],
+        [
+          485,
+          null
+        ]
+      ],
+      "recoveryPeakMm": 6.22761994600296,
+      "over4mm": true,
+      "peakAllMm": 6.22761994600296,
+      "lowestMarginM": -0.8170867075009081,
+      "impacts": [
+        [
+          0,
+          0
+        ],
+        [
+          8,
+          1
+        ]
+      ],
+      "supportBeforeAdoption": [
+        {
+          "id": "foot_l",
+          "n": 306.0478291990313,
+          "ny": 0.964316189289093,
+          "handle": 0,
+          "gap": -0.0018262607045471668
+        },
+        {
+          "id": "foot_r",
+          "n": 384.8487204006432,
+          "ny": 0.9710294008255005,
+          "handle": 0,
+          "gap": -0.00298182456754148
+        }
+      ],
+      "adopt": 485,
+      "returns": 1,
+      "patrol": 505,
+      "patrolTicks": 515,
+      "last": {
+        "owner": "kcc",
+        "phase": "unbalanced",
+        "joints": 0
+      },
+      "violations": 0,
+      "seed": 237802,
+      "cost": 12,
+      "extras": [],
+      "angle": 135.4487065731424,
+      "grade": 11.516866773075279,
+      "obstacle": {
+        "x": -9.442328000441194,
+        "z": 37.313222363591194,
+        "r": 0.47856718811672183,
+        "stepHeight": 0.4173158206485829,
+        "clearance": 1.8874554023857053,
+        "tick": 8
+      },
+      "positivePatches": 0,
+      "matchedStep": 0,
+      "roles": {},
+      "maxObstacleN": null,
+      "lastResources": {
+        "eligible": 1,
+        "resident": 1,
+        "worlds": 1,
+        "segmentLimit": 120,
+        "jointLimit": 115,
+        "segments": 0,
+        "joints": 0,
+        "solids": 13,
+        "edits": 15,
+        "paused": false,
+        "worldSteps": 1027,
+        "worldBuilds": 1,
+        "blocked": []
+      }
+    }
+  },
+  "repeat": {
+    "pre-patrulha": {
+      "identical": false,
+      "prior": "classico",
+      "maxDeltaM": 1.517719948885615e-14,
+      "result": {
+        "ticks": 1020,
+        "hp": [
+          [
+            0,
+            90
+          ],
+          [
+            14,
+            54
+          ],
+          [
+            32,
+            40
+          ]
+        ],
+        "firstPhysical": 17,
+        "firstFall": 22,
+        "protection": 23,
+        "armActive": 0,
+        "braced": 326,
+        "firstRise": 256,
+        "release": 412,
+        "stages": [
+          [
+            0,
+            null
+          ],
+          [
+            17,
+            "balance"
+          ],
+          [
+            23,
+            "protect"
+          ],
+          [
+            54,
+            "yield"
+          ],
+          [
+            135,
+            "settle"
+          ],
+          [
+            233,
+            "rest"
+          ],
+          [
+            256,
+            "brace"
+          ],
+          [
+            275,
+            "press"
+          ],
+          [
+            296,
+            "gather"
+          ],
+          [
+            328,
+            "transfer"
+          ],
+          [
+            592,
+            "extend"
+          ],
+          [
+            657,
+            "settle-up"
+          ],
+          [
+            671,
+            null
+          ]
+        ],
+        "recoveryPeakMm": 3.8203939329832792,
+        "over4mm": false,
+        "peakAllMm": 6.964833475649357,
+        "lowestMarginM": -0.9081244870056766,
+        "impacts": [
+          [
+            0,
+            0
+          ],
+          [
+            17,
+            1
+          ]
+        ],
+        "supportBeforeAdoption": [
+          {
+            "id": "foot_l",
+            "n": 506.45840387934754,
+            "ny": 0.9875859022140503,
+            "handle": 0,
+            "gap": -0.002672280417755246
+          },
+          {
+            "id": "foot_r",
+            "n": 186.50344603577508,
+            "ny": 0.9950833916664124,
+            "handle": 0,
+            "gap": -0.001653479877859354
+          }
+        ],
+        "adopt": 671,
+        "returns": 1,
+        "patrol": 691,
+        "patrolTicks": 329,
+        "last": {
+          "owner": "kcc",
+          "phase": "unbalanced",
+          "joints": 0
+        },
+        "violations": 0
+      }
+    },
+    "segunda-leitura": {
+      "identical": true,
+      "prior": "reserva-nova",
+      "maxDeltaM": 0
+    },
+    "frente": {
+      "identical": true
+    },
+    "lateral": {
+      "identical": true
+    },
+    "degrau": {
+      "identical": true
+    },
+    "segundo": {
+      "identical": true
+    }
+  },
+  "totalTicks": 19380,
+  "route": [
+    {
+      "goal": 0,
+      "bridge": false,
+      "tick": 728,
+      "progress": -28.968373068470896,
+      "origin": 0,
+      "pos": [
+        -0.0011229961715511537,
+        -43.031626931529104
+      ],
+      "hp": 100,
+      "active": true,
+      "committed": false,
+      "chapter": 0,
+      "kills": 1,
+      "assists": 0,
+      "alive": 0,
+      "checkpoint": {
+        "id": "selva-aqueronte",
+        "version": 1,
+        "seeds": [
+          234890,
+          234891
+        ],
+        "checkpoint": "entry",
+        "defeated": [],
+        "player": {
+          "hp": 100,
+          "mana": 100,
+          "energy": 1.3999999999993413,
+          "yaw": 0.00018815200039720288,
+          "pitch": -0.04,
+          "equipped": "sword",
+          "cooldowns": []
+        }
+      },
+      "events": [],
+      "sameActor": true,
+      "sameCamera": true,
+      "sameGame": true,
+      "step": 0.12964030061183252,
+      "cam": 0,
+      "loading": false
+    },
+    {
+      "goal": 20,
+      "bridge": true,
+      "tick": 483,
+      "progress": 20.017618279743218,
+      "origin": 0,
+      "pos": [
+        2.0326582830196274,
+        -91.59182028944097
+      ],
+      "hp": 100,
+      "active": true,
+      "committed": false,
+      "chapter": 0,
+      "kills": 1,
+      "assists": 0,
+      "alive": 2,
+      "checkpoint": {
+        "id": "selva-aqueronte",
+        "version": 1,
+        "seeds": [
+          234890,
+          234891
+        ],
+        "checkpoint": "entry",
+        "defeated": [],
+        "player": {
+          "hp": 100,
+          "mana": 100,
+          "energy": 1.3999999999993413,
+          "yaw": 0.00018815200039720288,
+          "pitch": -0.04,
+          "equipped": "sword",
+          "cooldowns": []
+        }
+      },
+      "events": [],
+      "sameActor": true,
+      "sameCamera": true,
+      "sameGame": true,
+      "step": 0.12964030061183252,
+      "cam": 0,
+      "loading": false
+    },
+    {
+      "goal": 62,
+      "bridge": true,
+      "tick": 1123,
+      "progress": 62.02740592371729,
+      "origin": 0,
+      "pos": [
+        18.548614759269906,
+        -129.66314060989365
+      ],
+      "hp": 100,
+      "active": true,
+      "committed": false,
+      "chapter": 0,
+      "kills": 3,
+      "assists": 0,
+      "alive": 0,
+      "checkpoint": {
+        "id": "selva-aqueronte",
+        "version": 1,
+        "seeds": [
+          234890,
+          234891
+        ],
+        "checkpoint": "cleared",
+        "defeated": [
+          8001,
+          8002
+        ],
+        "player": {
+          "hp": 100,
+          "mana": 100,
+          "energy": 100,
+          "yaw": -9.020125661633143,
+          "pitch": -0.04,
+          "equipped": "sword",
+          "cooldowns": []
+        }
+      },
+      "events": [
+        [
+          "cleared",
+          52.61090850849799
+        ]
+      ],
+      "sameActor": true,
+      "sameCamera": true,
+      "sameGame": true,
+      "step": 0.17801877912271094,
+      "cam": 0,
+      "loading": false
+    },
+    {
+      "goal": 92,
+      "bridge": true,
+      "tick": 235,
+      "progress": 92.02782260066608,
+      "origin": -260,
+      "pos": [
+        15.054104054785048,
+        101.16952802240485
+      ],
+      "hp": 100,
+      "active": true,
+      "committed": false,
+      "chapter": 0,
+      "kills": 3,
+      "assists": 0,
+      "alive": 0,
+      "checkpoint": {
+        "id": "selva-aqueronte",
+        "version": 1,
+        "seeds": [
+          234890,
+          234891
+        ],
+        "checkpoint": "cleared",
+        "defeated": [
+          8001,
+          8002
+        ],
+        "player": {
+          "hp": 100,
+          "mana": 100,
+          "energy": 100,
+          "yaw": -9.020125661633143,
+          "pitch": -0.04,
+          "equipped": "sword",
+          "cooldowns": []
+        }
+      },
+      "events": [
+        [
+          "cleared",
+          52.61090850849799
+        ],
+        [
+          "origin",
+          -260,
+          81.70671899942057
+        ]
+      ],
+      "sameActor": true,
+      "sameCamera": true,
+      "sameGame": true,
+      "step": 0.17801877912271094,
+      "cam": 0,
+      "loading": false
+    },
+    {
+      "goal": 999,
+      "bridge": true,
+      "tick": 542,
+      "progress": 156.31370797343573,
+      "origin": -260,
+      "pos": [
+        0.0002562805203451052,
+        43.238050710817845
+      ],
+      "hp": 100,
+      "active": false,
+      "committed": true,
+      "chapter": 1,
+      "kills": 3,
+      "assists": 0,
+      "alive": 0,
+      "checkpoint": {
+        "id": "selva-aqueronte",
+        "version": 1,
+        "seeds": [
+          234890,
+          234891
+        ],
+        "checkpoint": "cleared",
+        "defeated": [
+          8001,
+          8002
+        ],
+        "player": {
+          "hp": 100,
+          "mana": 100,
+          "energy": 100,
+          "yaw": -9.020125661633143,
+          "pitch": -0.04,
+          "equipped": "sword",
+          "cooldowns": []
+        }
+      },
+      "events": [
+        [
+          "cleared",
+          52.61090850849799
+        ],
+        [
+          "origin",
+          -260,
+          81.70671899942057
+        ],
+        [
+          "release",
+          "selva"
+        ],
+        [
+          "release",
+          "bridge"
+        ],
+        [
+          "arrival",
+          156.31370797343573
+        ]
+      ],
+      "sameActor": true,
+      "sameCamera": true,
+      "sameGame": true,
+      "step": 0.17801877912271094,
+      "cam": 0,
+      "loading": false
+    }
+  ],
+  "preCast": [
+    {
+      "i": 0,
+      "time": 54.866666666664834,
+      "patrol": "patrol",
+      "moving": 1.2644537249561592,
+      "x": -9.422570136234068,
+      "z": 34.26791473066213
+    },
+    {
+      "i": 1,
+      "time": 54.8833333333315,
+      "patrol": "patrol",
+      "moving": 1.273684406834596,
+      "x": -9.401349090829395,
+      "z": 34.267368530868666
+    },
+    {
+      "i": 2,
+      "time": 54.899999999998165,
+      "patrol": "patrol",
+      "moving": 1.2818267199162814,
+      "x": -9.379990114688777,
+      "z": 34.26691556609829
+    },
+    {
+      "i": 3,
+      "time": 54.91666666666483,
+      "patrol": "patrol",
+      "moving": 1.2889576562058822,
+      "x": -9.35851089549055,
+      "z": 34.26653290256171
+    },
+    {
+      "i": 4,
+      "time": 54.9333333333315,
+      "patrol": "patrol",
+      "moving": 1.2920108914123574,
+      "x": -9.336979982301497,
+      "z": 34.266198179785974
+    },
+    {
+      "i": 5,
+      "time": 54.94999999999816,
+      "patrol": "patrol",
+      "moving": 1.299372183825819,
+      "x": -9.315324726372861,
+      "z": 34.26599564138404
+    },
+    {
+      "i": 6,
+      "time": 54.96666666666483,
+      "patrol": "patrol",
+      "moving": 1.304441102727827,
+      "x": -9.293584336385035,
+      "z": 34.26588237433997
+    },
+    {
+      "i": 7,
+      "time": 54.983333333331494,
+      "patrol": "patrol",
+      "moving": 1.2864183542269512,
+      "x": -9.272148233696722,
+      "z": 34.265457852510266
+    },
+    {
+      "i": 8,
+      "time": 54.99999999999816,
+      "patrol": "patrol",
+      "moving": 1.286410124154506,
+      "x": -9.250712173849248,
+      "z": 34.26503812207328
+    },
+    {
+      "i": 9,
+      "time": 55.016666666664825,
+      "patrol": "patrol",
+      "moving": 1.2863915898300846,
+      "x": -9.229276333793901,
+      "z": 34.264622970687455
+    },
+    {
+      "i": 10,
+      "time": 55.03333333333149,
+      "patrol": "patrol",
+      "moving": 1.2863824881935428,
+      "x": -9.207840551480555,
+      "z": 34.26421270053787
+    },
+    {
+      "i": 11,
+      "time": 55.04999999999816,
+      "patrol": "patrol",
+      "moving": 1.2863735132165124,
+      "x": -9.186404825046562,
+      "z": 34.26380735720112
+    },
+    {
+      "i": 12,
+      "time": 55.06666666666482,
+      "patrol": "patrol",
+      "moving": 1.2863483103253994,
+      "x": -9.164969426438116,
+      "z": 34.26340692449547
+    },
+    {
+      "i": 13,
+      "time": 55.08333333333149,
+      "patrol": "patrol",
+      "moving": 1.2863429720091841,
+      "x": -9.14353402410438,
+      "z": 34.263011485890715
+    },
+    {
+      "i": 14,
+      "time": 55.099999999998154,
+      "patrol": "patrol",
+      "moving": 1.2771530633803871,
+      "x": -9.122252461358809,
+      "z": 34.262582578724945
+    },
+    {
+      "i": 15,
+      "time": 55.11666666666482,
+      "patrol": "patrol",
+      "moving": 1.2516432103595292,
+      "x": -9.101398655071758,
+      "z": 34.26204554105014
+    },
+    {
+      "i": 16,
+      "time": 55.133333333331485,
+      "patrol": "patrol",
+      "moving": 1.2863141493794334,
+      "x": -9.07996341851344,
+      "z": 34.26166754480754
+    },
+    {
+      "i": 17,
+      "time": 55.14999999999815,
+      "patrol": "patrol",
+      "moving": 1.2834825265624812,
+      "x": -9.058575619801783,
+      "z": 34.26127638039132
+    },
+    {
+      "i": 18,
+      "time": 55.16666666666482,
+      "patrol": "patrol",
+      "moving": 1.3173167962942003,
+      "x": -9.036621619805597,
+      "z": 34.2610393121863
+    },
+    {
+      "i": 19,
+      "time": 55.18333333333148,
+      "patrol": "patrol",
+      "moving": 1.3123297820051056,
+      "x": -9.01475129169216,
+      "z": 34.260756003218816
+    },
+    {
+      "i": 20,
+      "time": 55.19999999999815,
+      "patrol": "patrol",
+      "moving": 1.3126489543667885,
+      "x": -8.99287554328134,
+      "z": 34.260480548705786
+    },
+    {
+      "i": 21,
+      "time": 55.216666666664814,
+      "patrol": "patrol",
+      "moving": 1.3122025855858623,
+      "x": -8.971007241725825,
+      "z": 34.26020455600472
+    },
+    {
+      "i": 22,
+      "time": 55.23333333333148,
+      "patrol": "patrol",
+      "moving": 1.3126264120515112,
+      "x": -8.94913174849739,
+      "z": 34.259938847695125
+    },
+    {
+      "i": 23,
+      "time": 55.249999999998145,
+      "patrol": "patrol",
+      "moving": 1.3125870305245235,
+      "x": -8.927256875529789,
+      "z": 34.2596761320451
+    },
+    {
+      "i": 24,
+      "time": 55.26666666666481,
+      "patrol": "patrol",
+      "moving": 1.3123196527779635,
+      "x": -8.905386437520288,
+      "z": 34.259415225692905
+    },
+    {
+      "i": 25,
+      "time": 55.28333333333148,
+      "patrol": "patrol",
+      "moving": 1.3126830284456767,
+      "x": -8.883509834155344,
+      "z": 34.259163595488175
+    },
+    {
+      "i": 26,
+      "time": 55.29999999999814,
+      "patrol": "patrol",
+      "moving": 1.312352828007222,
+      "x": -8.861638723730945,
+      "z": 34.25891290263051
+    },
+    {
+      "i": 27,
+      "time": 55.31666666666481,
+      "patrol": "patrol",
+      "moving": 1.3125016597281651,
+      "x": -8.839765059620046,
+      "z": 34.258668661801025
+    },
+    {
+      "i": 28,
+      "time": 55.333333333331474,
+      "patrol": "patrol",
+      "moving": 1.3185365655275767,
+      "x": -8.817789914876126,
+      "z": 34.258525752374666
+    },
+    {
+      "i": 29,
+      "time": 55.34999999999814,
+      "patrol": "patrol",
+      "moving": 1.326600440206875,
+      "x": -8.795679955601596,
+      "z": 34.25847965127785
+    },
+    {
+      "i": 30,
+      "time": 55.366666666664806,
+      "patrol": "alert",
+      "moving": 2.430724653967903,
+      "x": -8.786128959476851,
+      "z": 34.29784977830012
+    },
+    {
+      "i": 31,
+      "time": 55.38333333333147,
+      "patrol": "alert",
+      "moving": 2.4308361460663743,
+      "x": -8.776576085805797,
+      "z": 34.33722136191089
+    },
+    {
+      "i": 32,
+      "time": 55.39999999999814,
+      "patrol": "alert",
+      "moving": 2.4306765886833075,
+      "x": -8.767027612633907,
+      "z": 34.37659127659161
+    },
+    {
+      "i": 33,
+      "time": 55.4166666666648,
+      "patrol": "alert",
+      "moving": 2.4306180196839695,
+      "x": -8.757480009317302,
+      "z": 34.4159603977855
+    },
+    {
+      "i": 34,
+      "time": 55.43333333333147,
+      "patrol": "alert",
+      "moving": 2.4307594739871576,
+      "x": -8.74792979177823,
+      "z": 34.45533131084402
+    },
+    {
+      "i": 35,
+      "time": 55.449999999998134,
+      "patrol": "alert",
+      "moving": 2.4291045757453986,
+      "x": -8.738411393806242,
+      "z": 34.49468155226667
+    },
+    {
+      "i": 36,
+      "time": 55.4666666666648,
+      "patrol": "alert",
+      "moving": 2.422037675907722,
+      "x": -8.728931682974004,
+      "z": 34.533919971650434
+    },
+    {
+      "i": 37,
+      "time": 55.483333333331466,
+      "patrol": "alert",
+      "moving": 2.4223118836131614,
+      "x": -8.719446436360382,
+      "z": 34.57316175497134
+    },
+    {
+      "i": 38,
+      "time": 55.49999999999813,
+      "patrol": "alert",
+      "moving": 2.422068117256477,
+      "x": -8.709964719459318,
+      "z": 34.612400211608005
+    },
+    {
+      "i": 39,
+      "time": 55.5166666666648,
+      "patrol": "alert",
+      "moving": 2.4193955321077847,
+      "x": -8.700532049730324,
+      "z": 34.6516046749707
+    },
+    {
+      "i": 40,
+      "time": 55.53333333333146,
+      "patrol": "alert",
+      "moving": 2.431474480668694,
+      "x": -8.690889628462397,
+      "z": 34.69096537700851
+    },
+    {
+      "i": 41,
+      "time": 55.54999999999813,
+      "patrol": "alert",
+      "moving": 2.4286850729273515,
+      "x": -8.681303762689137,
+      "z": 34.730292041068864
+    },
+    {
+      "i": 42,
+      "time": 55.566666666664794,
+      "patrol": "alert",
+      "moving": 2.4289866054027054,
+      "x": -8.671711486622595,
+      "z": 34.76962231493552
+    },
+    {
+      "i": 43,
+      "time": 55.58333333333146,
+      "patrol": "alert",
+      "moving": 2.415354982572011,
+      "x": -8.64477644567182,
+      "z": 34.79953957370479
+    },
+    {
+      "i": 44,
+      "time": 55.599999999998126,
+      "patrol": "alert",
+      "moving": 2.4159983946102948,
+      "x": -8.61783123095324,
+      "z": 34.82946210189719
+    },
+    {
+      "i": 45,
+      "time": 55.61666666666479,
+      "patrol": "alert",
+      "moving": 2.415549539003833,
+      "x": -8.590891674950623,
+      "z": 34.85937965868969
+    },
+    {
+      "i": 46,
+      "time": 55.63333333333146,
+      "patrol": "alert",
+      "moving": 2.415881937963885,
+      "x": -8.564088114395641,
+      "z": 34.889426540797544
+    },
+    {
+      "i": 47,
+      "time": 55.64999999999812,
+      "patrol": "alert",
+      "moving": 2.4158388707537894,
+      "x": -8.53728485745182,
+      "z": 34.91947273186405
+    },
+    {
+      "i": 48,
+      "time": 55.66666666666479,
+      "patrol": "alert",
+      "moving": 2.414434814986375,
+      "x": -8.510511080592774,
+      "z": 34.949513856535745
+    },
+    {
+      "i": 49,
+      "time": 55.683333333331454,
+      "patrol": "alert",
+      "moving": 2.41824525670292,
+      "x": -8.483663582101368,
+      "z": 34.97957431732674
+    },
+    {
+      "i": 50,
+      "time": 55.69999999999812,
+      "patrol": "alert",
+      "moving": 2.429724474644216,
+      "x": -8.456669737443232,
+      "z": 35.00976057930846
+    },
+    {
+      "i": 51,
+      "time": 55.716666666664786,
+      "patrol": "alert",
+      "moving": 2.4321196470563433,
+      "x": -8.429673124894403,
+      "z": 35.039997901981664
+    }
+  ],
+  "delayed": {
+    "samples": 406,
+    "firstVeto": {
+      "gathered": 67,
+      "own": 313,
+      "both": 26
+    },
+    "extensionVetos": {
+      "forward": 406,
+      "time": 41,
+      "free": 292,
+      "tilt": 299,
+      "both": 26
+    },
+    "first": {
+      "stageTime": 0.01666666753590107,
+      "tuck": 0,
+      "feet": 2,
+      "face": -1,
+      "reach": 0.1402076,
+      "trailAtLoad": 0.499428748426638,
+      "margin": -0.44772161588648013,
+      "penetration": 0.0013486795360222459,
+      "deepest": {
+        "a": "foot_r",
+        "b": null,
+        "own": false,
+        "signed": -0.0013486795360222459
+      },
+      "soles": [
+        {
+          "id": "foot_l",
+          "normal": 112.77852789042012,
+          "loaded": true,
+          "signed": [
+            -0.0011722155613824725
+          ],
+          "fixed": true,
+          "seated": true
+        },
+        {
+          "id": "foot_r",
+          "normal": 275.58198069022524,
+          "loaded": true,
+          "signed": [
+            -0.0013486795360222459,
+            -0.0005287046660669148,
+            -0.0005287005333229899
+          ],
+          "fixed": true,
+          "seated": true
+        }
+      ],
+      "light": "foot_l",
+      "shinJam": false,
+      "gates": {
+        "gathered": false,
+        "both": true,
+        "behind": true,
+        "own": false,
+        "overlap": true,
+        "solePair": false
+      }
+    },
+    "last": {
+      "stageTime": 6.766667019575834,
+      "tuck": 1,
+      "feet": 2,
+      "face": -1,
+      "reach": 0.1402076,
+      "trailAtLoad": 0.4204924481975164,
+      "margin": -0.36947400653414475,
+      "penetration": 0.0014393596211448312,
+      "deepest": {
+        "a": "foot_r",
+        "b": null,
+        "own": false,
+        "signed": -0.0014393596211448312
+      },
+      "soles": [
+        {
+          "id": "foot_l",
+          "normal": 196.337596263906,
+          "loaded": true,
+          "signed": [
+            -0.0012247778940945864
+          ],
+          "fixed": true,
+          "seated": true
+        },
+        {
+          "id": "foot_r",
+          "normal": 330.8655074048797,
+          "loaded": true,
+          "signed": [
+            -0.0014393596211448312,
+            0.0014780363999307156
+          ],
+          "fixed": true,
+          "seated": true
+        }
+      ],
+      "light": "foot_l",
+      "shinJam": false,
+      "gates": {
+        "gathered": true,
+        "both": true,
+        "behind": true,
+        "own": false,
+        "overlap": true,
+        "solePair": false
+      }
+    }
+  },
+  "paired": {
+    "frente": {
+      "exit": 0,
+      "maxPositionDeltaM": 0,
+      "differentTicks": 0,
+      "controlPeakMm": 4.4850315898656845,
+      "actualPeakMm": 4.4850315898656845,
+      "controlReturn": 356,
+      "controlPatrol": 376
+    },
+    "lateral": {
+      "exit": 0,
+      "maxPositionDeltaM": 0,
+      "differentTicks": 0,
+      "controlPeakMm": 5.101089831441641,
+      "actualPeakMm": 5.101089831441641,
+      "controlReturn": 460,
+      "controlPatrol": 701
+    },
+    "degrau": {
+      "exit": 0,
+      "maxPositionDeltaM": 0,
+      "differentTicks": 0,
+      "controlPeakMm": 4.8775565810501575,
+      "actualPeakMm": 4.8775565810501575,
+      "controlReturn": 456,
+      "controlPatrol": 476
+    },
+    "segundo": {
+      "exit": 1,
+      "maxPositionDeltaM": 0,
+      "differentTicks": 0,
+      "controlPeakMm": 3.86904482729733,
+      "actualPeakMm": 3.86904482729733,
+      "controlReturn": null,
+      "controlPatrol": null
+    },
+    "duplo-lateral": {
+      "exit": 0,
+      "maxPositionDeltaM": 0,
+      "differentTicks": 0,
+      "controlPeakMm": 4.025357309728861,
+      "actualPeakMm": 4.025357309728861,
+      "controlReturn": 503,
+      "controlPatrol": 744
+    },
+    "borda": {
+      "exit": 0,
+      "maxPositionDeltaM": 0,
+      "differentTicks": 0,
+      "controlPeakMm": 6.22761994600296,
+      "actualPeakMm": 6.22761994600296,
+      "controlReturn": 485,
+      "controlPatrol": 505
+    }
+  },
+  "historical": {
+    "audit": 46,
+    "integrated": 33
+  }
+}

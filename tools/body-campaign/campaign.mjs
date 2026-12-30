@@ -8,8 +8,9 @@ import { fresh } from '../../games/divina-comedia/src/memoria.js'
 import {watch,saveLoads} from './watch.mjs'
 const dir=resolve(process.env.OUT??'dist/scout')
 mkdirSync(dir,{recursive:true})
+const native=process.env.BODY_GPU==='native'
 const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,
- args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
+ args:['--use-gl=angle',...(native?['--use-angle=d3d11','--disable-software-rasterizer']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']),'--disable-dev-shm-usage']})
 try{
   const [seed,x,z,prep,frames]=process.argv.slice(2).map(Number)
   const story=!process.env.FREE
@@ -58,6 +59,8 @@ try{
       g.tick(1/60,{})
     }
     if(!a)throw Error('No native guard in this chapter')
+    const gl=v.display.gl.getContext()
+    const renderer=gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)
     const spawn=[a.x,a.z,a.yaw]
     const height=(x,z)=>g.field.height(x,z),h=.25
     const slope=Math.atan(Math.hypot(height(a.x+h,a.z)-height(a.x-h,a.z),height(a.x,a.z+h)-height(a.x,a.z-h))/(2*h))*180/Math.PI
@@ -80,10 +83,11 @@ try{
     const camera=[p.x,p.z,p.yaw,p.pitch]
     if(!g.canSee(p,a))throw Error('No direct line of sight')
     window.beforeMana=mana
-    window.proof={a,steps,rows:[]}
-    return {id:a.id,spawn,slope,hp,roster,camera,free:g.data.free,preview:g.dizimoBodyEnabled,
+    window.proof={a,steps,rows:[],shots:[]}
+    return {renderer,id:a.id,spawn,slope,hp,roster,camera,free:g.data.free,preview:g.dizimoBodyEnabled,
       pilot:!!g.dizimoPilot,chapter:g.i,seed:g.seed}
   },{x,z,prep})
+  if(native)assert.ok(/Direct3D11/i.test(setup.renderer)&&!/SwiftShader|Microsoft Basic|WARP/i.test(setup.renderer))
   // Press the normal canvas control. Don't inject a projectile or a paid outcome.
   await page.mouse.down()
   await page.mouse.up()
@@ -92,24 +96,42 @@ try{
   assert.ok(!setup.preview&&setup.pilot&&setup.paid===12&&setup.free===!story)
   const stride=frames?Number(process.env.STRIDE??4):30
   for(let t=0;t<Number(process.env.TICKS??750);t+=stride){
-    const shot=await page.evaluate(({t,stride,frames,withdraw})=>{
+    const shot=await page.evaluate(({t,stride,frames,withdraw,again,detail,metricsOnly})=>{
       const g=lab.game,v=lab.view,{a,steps,rows}=window.proof
       for(let j=t;j<t+stride;j++){
-        g.tick(1/60,withdraw&&j>=30&&j<240?{x:1,z:0,run:true}:{})
+        if(again&&j===36){
+          const mana=g.p.mana,before=g.shots.length
+          g.action('primary')
+          proof.shots.push({j,cost:mana-g.p.mana,created:g.shots.length-before})
+        }
+        const move=withdraw==='back'?{z:-1,run:true}:{x:1,z:0,run:true}
+        g.tick(1/60,withdraw&&j>=(again?66:30)&&j<240?move:{})
         const r=g.dizimoPilot.receipts.find(r=>r.id===a.id)
         if(!r)continue
         rows.push({j,patrol:lab.readPatrol(a)?.intent?.kind,player:[g.p.x,g.p.z],hp:a.hp,kcc:steps.get(g.time)??0,position:[a.x,a.z],yaw:a.yaw,
           moving:a.moving,depth:g.field.depth(a.x,a.z),relative:Math.acos(Math.cos(a.yaw-g.p.yaw))*180/Math.PI,
           owner:r.owner,phase:r.phase,stage:r.control?.stage,margin:r.margin,plan:r.armPlan,
+          soles:r.soles,braced:r.braced,pen:r.penetration,rise:r.peakRecoveryPenetration,hosts:r.hosts,
           active:r.armActive,impacts:r.impacts,returns:r.returns,joints:r.joints})
       }
       if(frames&&t<frames){
         v.draw(stride/60,null)
         const gl=v.display.gl.getContext()
         if(gl.getError()||gl.isContextLost())throw Error('context')
+        if(metricsOnly)return
+        if(detail){
+          // Independent view of this exact tick. Do not call Game.tick,
+          // mutate the player camera, resample the pose or change LOD.
+          const camera=proof.camera??=v.cam.clone(),y=g.field.height(a.x,a.z)
+          camera.position.set(a.x+2.55,y+1.37,a.z-1.9)
+          camera.lookAt(a.x,y+.83,a.z)
+          camera.fov=45;camera.aspect=v.cam.aspect;camera.updateProjectionMatrix()
+          v.gl.render(v.scene,camera)
+          if(gl.getError()||gl.isContextLost())throw Error('camera context')
+        }
         return document.querySelector('#world').toDataURL('image/jpeg',.97)
       }
-    },{t,stride,frames,withdraw:process.env.WITHDRAW==='1'})
+    },{t,stride,frames,withdraw:process.env.WITHDRAW,again:process.env.SECOND_HIT==='1',detail:process.env.DETAIL==='1',metricsOnly:process.env.METRICS_ONLY==='1'})
     if(shot)writeFileSync(join(dir,String(t).padStart(4,'0')+'.jpg'),Buffer.from(shot.split(',')[1],'base64'))
   }
   const result=await page.evaluate(()=>{
@@ -129,13 +151,13 @@ try{
       }
       return {x,z,r,stepHeight,clearance,tick}
     }).sort((a,b)=>a.clearance-b.clearance)
-    return {checkpoints,nearestStep:steps[0],rows:proof.rows,stats:g.dizimoPilot.stats,mode:g.mode,roster:g.mobs.map(m=>[m.id,m.kind])}
+    return {additionalShots:proof.shots,checkpoints,nearestStep:steps[0],rows:proof.rows,stats:g.dizimoPilot.stats,mode:g.mode,roster:g.mobs.map(m=>[m.id,m.kind])}
   })
   const {rows}=result
   const first=rows.find(r=>r.joints),back=rows.find(r=>r.returns&&r.owner==='kcc'&&!r.joints)
   const summary={first:first?.j,angle:first?.relative,hp:first?.hp,wet:Math.max(...rows.filter(r=>r.joints).map(r=>r.depth)),
     active:rows.filter(r=>r.active).length,back:back?.j,walk:rows.find(r=>r.j>back?.j&&r.moving>.1)?.j}
-  if(process.env.WITHDRAW==='1'){
+  if(process.env.WITHDRAW){
     summary.patrol=rows.find(r=>r.j>back?.j&&r.patrol==='patrol'&&r.kcc===1&&r.moving>.1)?.j
   }
   console.log(summary)
@@ -145,9 +167,15 @@ try{
   assert.ok(rows.length&&rows.every(r=>r.kcc<=1&&(!r.joints||r.owner==='rapier'&&!r.kcc)))
   assert.ok(first?.hp===setup.hp-36&&back&&summary.walk&&summary.wet<=.08)
   if(story)assert.ok(result.checkpoints.length,'normal campaign must persist a checkpoint')
-  if(process.env.WITHDRAW==='1'){
+  if(process.env.WITHDRAW){
     assert.ok(rows.some(r=>r.patrol==='alert'))
     assert.ok(summary.patrol>summary.back)
+  }
+  if(process.env.SECOND_HIT){
+    assert.deepEqual(result.additionalShots,[{j:36,cost:12,created:1}])
+    const repeat=rows.find(r=>r.impacts===2)
+    assert.ok(repeat&&repeat.hp<=setup.hp-72&&repeat.hosts===first.hosts&&repeat.joints===14)
+    assert.equal(rows.at(-1).returns,1)
   }
   if(process.env.EXPECT_REACH)assert.ok(summary.active>0)
 }finally{await browser.close()}

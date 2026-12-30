@@ -9,7 +9,12 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {gameSpec} from '../game.js'
 const wallRadius=gameSpec.projectiles.friendly.sweeps.find(s=>s.id==='wall').radius
-const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
+const native=process.env.BODY_GPU==='native'
+const continuous=process.env.CONTINUOUS==='1'
+const detail=process.env.DETAIL==='1'
+const delay=Number(process.env.CAST_DELAY??0)
+assert.ok(Number.isSafeInteger(delay)&&delay>=0&&delay<=120)
+const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox','--use-gl=angle',...(native?['--use-angle=d3d11','--disable-software-rasterizer']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']),'--disable-dev-shm-usage']})
 const page=await newNativeAudioPage(browser,{viewport:{width:1024,height:640},offline:true})
 const errors=[],requests=[],routeReceipts=[]
 page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())})
@@ -29,7 +34,7 @@ try{
   const ordinary=process.env.DIZIMO_CAMPAIGN_PREFERENCE==='1'
   const frames=Number(process.env.FILM_TICKS??0)
   if(process.env.FULL_ROSTER)assert.ok(ordinary&&['stay','withdraw'].includes(process.env.FULL_ROSTER))
-  if(frames){
+  if(frames||continuous){
     assert.ok(out&&ordinary)
     await page.exposeFunction('bridgeFrame',(j,data)=>writeFileSync(join(out,String(j).padStart(4,'0')+'.jpg'),Buffer.from(data.split(',')[1],'base64')))
   }
@@ -51,6 +56,41 @@ try{
   })
   try { await page.waitForFunction(()=>lab.view?.campaignBridge&&document.querySelector('#loading').hidden) } catch(error) {console.error('bridge startup',await page.evaluate(()=>({chapter:lab.game?.i,mode:lab.game?.mode,view:!!lab.view,bridge:!!lab.view?.campaignBridge,mouth:lab.game?.connectionMouth,loading:document.querySelector('#loading').hidden,panel:document.querySelector('#panel').textContent.slice(0,300)})).catch(()=>null),errors);throw error}
   await page.evaluate(()=>{lab.endFilm();window.bridgeFixtureFrozen=true;window.proof={actor:lab.game.p,camera:lab.view.cam,game:lab.game,step:0,cam:0,loading:false}})
+  const renderer=await page.evaluate(({continuous,detail})=>{
+    const gl=lab.view.display.gl.getContext()
+    const info=gl.getExtension('WEBGL_debug_renderer_info')
+    if(continuous){
+      proof.elapsed=0
+      proof.frames=[]
+      const inspection=lab.view.cam.clone()
+      // Extra render of the same scene, never advance Cast or the world
+      // twice. The primary player image and camera remain untouched.
+      proof.record=async(section,shot=null)=>{
+        const t=proof.elapsed++
+        if(t%4)return
+        const v=lab.view
+        v.draw(4/60,null)
+        if(gl.getError()||gl.isContextLost())throw Error('Renderer lost')
+        proof.frames.push({t,section,shot,gameTime:lab.game.time,chapter:lab.game.i})
+        await window.bridgeFrame(t,document.querySelector('#world').toDataURL('image/jpeg',.95))
+        if(detail&&shot!=null){
+          const g=lab.game,a=g.mobs.find(m=>m.kind==='guarda'&&m.id===100)
+          if(!a)return
+          const y=g.field.height(a.x,a.z)
+          inspection.position.set(a.x+2.55,y+1.37,a.z-1.9)
+          inspection.lookAt(a.x,y+.83,a.z)
+          inspection.fov=45
+          inspection.aspect=v.cam.aspect
+          inspection.updateProjectionMatrix()
+          v.gl.render(v.scene,inspection)
+          await window.bridgeFrame('close-'+String(t).padStart(4,'0'),document.querySelector('#world').toDataURL('image/jpeg',.95))
+        }
+      }
+    }
+    return info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):'unknown'
+  },{continuous,detail})
+  if(native)assert.ok(/Direct3D11/i.test(renderer)&&!/SwiftShader|Microsoft Basic|WARP/i.test(renderer),renderer)
+  console.log(renderer)
   await snap('01-real-selva')
   async function drive(goal,bridge=false,third=false){
     const result=await page.evaluate(async({goal,bridge,third,record})=>{
@@ -80,7 +120,8 @@ try{
         b.update()
         if(before.origin!==b.origin){const after=v.cam.position.clone();after.z+=b.origin;proof.cam=Math.max(proof.cam,after.distanceTo(camera));v.draw(dt,null)}
         proof.step=Math.max(proof.step,Math.hypot(p.x-before.x,p.z+b.origin-before.z))
-        if(record&&b.progress>=68&&b.progress<=92){
+        if(proof.record)await proof.record(bridge?'ponte':'selva')
+        else if(record&&b.progress>=68&&b.progress<=92){
           if(tick%12===0){v.draw(dt*12,null);frames.push(document.querySelector('#world').toDataURL('image/png'))}
         }else if(tick%120===0){v.draw(.1,null);proof.loading||=!document.querySelector('#loading').hidden}
       }
@@ -109,7 +150,7 @@ try{
   await snap('06-aqueronte')
   // The original bridge fixture just proved the same Game, camera and
   // actor crossed the real connection. The pilot cannot own a bridge mob.
-  const after=await page.evaluate(async({wallRadius,ordinary,frames,rosterIntact,withdraw})=>{
+  const after=await page.evaluate(async({wallRadius,ordinary,frames,rosterIntact,withdraw,delay})=>{
     const g=lab.game,v=lab.view,p=g.p,dt=1/60
     if(!g.character?.surfaces||g.connection?.active||g.i!==1)throw Error('Destination authority unavailable')
     if(ordinary&&(!g.guardProtection||!g.dizimoPilot||g.dizimoBodyEnabled||g.data.free))throw Error('Missing normal campaign protection after crossing')
@@ -186,7 +227,8 @@ try{
     for(let i=0;i<600&&!a;i++){
       g.tick(dt,{})
       observeActivation();a=g.mobs.find(m=>m.kind==='guarda'&&m.id===100)
-      if(i%60===0)v.draw(dt,null)
+      if(proof.record)await proof.record('aqueronte')
+      else if(i%60===0)v.draw(dt,null)
     }
     if(!a)throw Error('Designated first Aqueronte guard did not spawn')
     const roster=g.mobs.map(m=>[m.id,m.kind]),kcc=new Map(),adoption=new Map()
@@ -201,29 +243,35 @@ try{
     // the authored 9cm wall-disc sweep. Approach by normal movement until
     // the wider actual segment (plus a small observer clearance) is clear.
     // The extra 5cm is only a fixture route choice, never a gameplay change.
-    const clearRadius=wallRadius+.05,approach=[]
+    const clearRadius=wallRadius+.05,approach=[],preCast=[]
     const clearance=(from,to)=>{
       const dx=to.x-from.x,dz=to.z-from.z,den=dx*dx+dz*dz||1
       let nearest=Infinity
       for(const o of g.obstacles){const t=Math.max(0,Math.min(1,((o.x-from.x)*dx+(o.z-from.z)*dz)/den));nearest=Math.min(nearest,Math.hypot(from.x+dx*t-o.x,from.z+dz*t-o.z)-o.r)}
       return nearest
     }
+    let firstClear=null
     for(let i=0;i<1200;i++){
       const d=Math.hypot(a.x-p.x,a.z-p.z),wanted=Math.atan2(a.x-p.x,p.z-a.z),dy=Math.atan2(Math.sin(wanted-p.yaw),Math.cos(wanted-p.yaw)),pitch=Math.atan2(g.eye(a)-g.eye(p),d),dp=pitch-p.pitch
       const clear=!g.obstructed(p,a,clearRadius),depth=g.field.depth(a.x,a.z)
+      preCast.push({i,time:g.time,patrol:lab.readPatrol(a)?.intent?.kind,moving:a.moving,x:a.x,z:a.z})
       if(i%30===0)approach.push({i,time:g.time,player:[p.x,p.z],target:[a.x,a.z],d,clearance:clearance(p,a),clear,dy,dp,depth})
-      if(d<7&&d>2&&g.canSee(p,a)&&clear&&depth<=.08&&Math.abs(dy)<.025&&Math.abs(dp)<.025&&p.wait<=0&&a.wind<=0&&a.swing<=0)break
+      if(d<7&&d>2&&g.canSee(p,a)&&clear&&depth<=.08&&Math.abs(dy)<.025&&Math.abs(dp)<.025&&p.wait<=0&&a.wind<=0&&a.swing<=0){
+        firstClear??=i
+        if(i>=firstClear+delay)break
+      }
       const side=Math.cos(p.yaw),forward=Math.sin(p.yaw)
       const l=clearance({x:p.x-side*.65,z:p.z-forward*.65},a),r=clearance({x:p.x+side*.65,z:p.z+forward*.65},a)
       const strafe=!clear&&Math.abs(dy)<.65?(r>=l?.7:-.7):0
       g.tick(dt,{look:Math.max(-1,Math.min(1,dy/(dt*2.15))),tilt:Math.max(-1,Math.min(1,dp/(dt*1.5))),x:strafe,z:Math.abs(dy)<.65&&d>6?1:d<2.5?-1:0,run:d>8})
       observeActivation()
-      if(i%120===0)v.draw(dt,null)
+      if(proof.record)await proof.record('aproximacao')
+      else if(i%120===0)v.draw(dt,null)
       if(g.mode!=='play')throw Error('Player left play before real cast')
     }
     const initialHp=a.hp,beforeMana=p.mana,base=g.book.current('fire')
     const distance=Math.hypot(a.x-p.x,a.z-p.z),desired=Math.atan2(a.x-p.x,p.z-a.z),aimError=Math.atan2(Math.sin(desired-p.yaw),Math.cos(desired-p.yaw)),pitchError=Math.atan2(g.eye(a)-g.eye(p),distance)-p.pitch
-    const castWitness={time:g.time,player:[p.x,p.z],target:[a.x,a.z],distance,aimError,pitchError,canSee:g.canSee(p,a),actualSweepClear:!g.obstructed(p,a,wallRadius),observerClear:!g.obstructed(p,a,clearRadius),clearance:clearance(p,a),wait:p.wait,wind:a.wind,swing:a.swing,moving:a.moving,depth:g.field.depth(a.x,a.z),selectedAim:g.aim(38,.135,true)?.id}
+    const castWitness={firstClear,delay,actualDelay:firstClear==null?null:Math.round((g.time-approach[0].time)*60)-firstClear,time:g.time,player:[p.x,p.z],target:[a.x,a.z],distance,aimError,pitchError,canSee:g.canSee(p,a),actualSweepClear:!g.obstructed(p,a,wallRadius),observerClear:!g.obstructed(p,a,clearRadius),clearance:clearance(p,a),wait:p.wait,wind:a.wind,swing:a.swing,moving:a.moving,depth:g.field.depth(a.x,a.z),selectedAim:g.aim(38,.135,true)?.id}
     if(!(distance<7&&distance>2&&castWitness.canSee&&castWitness.actualSweepClear&&castWitness.observerClear&&castWitness.depth<=.08&&Math.abs(aimError)<.025&&Math.abs(pitchError)<.025&&p.wait<=0&&a.wind<=0&&a.swing<=0&&castWitness.selectedAim===a.id))throw Error('Campaign approach did not reach actual clear native cast conditions '+JSON.stringify({castWitness,approach}))
     // Native input above aligned view and moved player. No teleport,
     // assignment of aim or target state, and no altered projectile rules.
@@ -250,7 +298,7 @@ try{
     if(observedShot)flight.push({tick:-1,...sampleShot(observedShot)})
     const paid={cost:beforeMana-p.mana,expected:base.cost,damage:base.damage,projectiles:g.shots.length-previousShots,cooldown:g.book.remaining('fire',g.time),castWitness}
     const samples=[],cameras=[],friends=g.friends.length
-    if(frames)lab.settings.third=false
+    if(frames||proof.record)lab.settings.third=false
     const slot=v.cast.pool.get(a)
     for(let i=0;i<1020;i++){
       // Keep allies and targets intact. Only the player retreats via movement input.
@@ -259,7 +307,8 @@ try{
       if(observedShot&&g.shots.includes(observedShot))flight.push({tick:i,...sampleShot(observedShot)})
       const tick=Math.round(g.time*60)
       samples.push({tick:i,time:g.time,patrol:lab.readPatrol(a)?.intent?.kind,player:[p.x,p.z],swell:g.climate.state.swell,hp:a.hp,receipt:r&&{...r},pos:[a.x,a.z],moving:a.moving,depth:g.field.depth(a.x,a.z),kcc:kcc.get(tick)||0,adoption:adoption.get(tick)??{attempts:0,accepted:0,unchanged:true},sameSlot:!slot||slot===v.cast.pool.get(a)})
-      if(i<frames&&i%4===0){
+      if(proof.record)await proof.record('guarda',i)
+      else if(i<frames&&i%4===0){
         v.draw(dt*4,null)
         const gl=v.display.gl.getContext()
         if(gl.getError()||gl.isContextLost())throw Error('Lost renderer')
@@ -269,11 +318,17 @@ try{
     }
     v.draw(dt,null)
     g.onProjectileEvent=previousEvent
-    return {resources:g.dizimoPilot.stats,cameras,ordinary,rosterIntact,withdraw,friends,roster,activation,selected:a.id,initialHp,paid,approach,witness,projectile:{launches,terminals,flight},samples,final: g.dizimoPilot?.receipt,chapter:g.i,physicalBrasa:g.physicalBrasa}
-  },{wallRadius,ordinary,frames,rosterIntact:!!process.env.FULL_ROSTER,withdraw:process.env.FULL_ROSTER==='withdraw'})
+    return {film:proof.frames,preCast,resources:g.dizimoPilot.stats,cameras,ordinary,rosterIntact,withdraw,friends,roster,activation,selected:a.id,initialHp,paid,approach,witness,projectile:{launches,terminals,flight},samples,final: g.dizimoPilot?.receipt,chapter:g.i,physicalBrasa:g.physicalBrasa}
+  },{wallRadius,ordinary,frames,delay,rosterIntact:!!process.env.FULL_ROSTER,withdraw:process.env.FULL_ROSTER==='withdraw'})
+  after.renderer=renderer
   if(out&&process.env.TRACE_LOADS)await (await import('../../../tools/body-campaign/watch.mjs')).saveLoads(page,out)
   if(out)writeFileSync(join(out,'07-dizimo-body.json'),JSON.stringify(after,null,2))
   assert.equal(after.selected,100)
+  assert.equal(after.paid.castWitness.actualDelay,delay)
+  if(continuous){
+    assert.ok(after.film.every((row,i)=>row.t===i*4))
+    assert.ok(after.film.at(-1).shot>=1016)
+  }
   assert.ok(after.activation.length>0,'actual campaign pose clock activation witness')
   assert.ok(after.activation.every(r=>Math.abs(r.poseClock.after-r.poseClock.before-1/60)<1e-10&&Object.values(r.poseClock.loads).every(n=>Number.isFinite(n)&&n>=0&&n<=1)))
   assert.ok(after.samples.every(s=>!s.receipt?.poseClock||Math.abs(s.receipt.poseClock.after-s.receipt.poseClock.before-1/60)<1e-10))
@@ -315,7 +370,8 @@ try{
     assert.equal(after.samples.reduce((n,r)=>n+r.adoption.accepted,0),1)
     assert.ok(after.samples.slice(returned+1).some(s=>s.receipt?.owner==='kcc'&&s.kcc===1&&s.moving>.1),'real campaign locomotion resumes')
     if(ordinary){
-      assert.ok(after.samples.some(s=>s.receipt?.control?.lead))
+      // Only the historical acquisition must reproduce the seated jam.
+      if(!delay)assert.ok(after.samples.some(s=>s.receipt?.control?.lead))
       if(after.withdraw)assert.ok(after.samples.some(s=>s.tick>returned&&s.kcc===1&&s.moving>.1&&s.patrol==='patrol'))
       assert.ok(after.samples[returned].receipt.peakRecoveryPenetration<=.004)
       assert.ok(after.samples.filter(s=>s.tick>returned&&s.kcc===1&&s.moving>.1).length>=120)

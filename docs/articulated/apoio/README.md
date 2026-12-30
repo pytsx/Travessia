@@ -1,12 +1,12 @@
 # Apoio e retomada de marcha na Travessia
 
-**Situação para revisão.** Um guarda atingido durante a travessia voltou à patrulha em Aqueronte. A mesma recuperação falhou em 20 das 32 perturbações reservadas e em 42 das 48 da réplica. A opção continua experimental, desligada por padrão. A proposta não habilita o recurso globalmente.
+**Atualização da #452.** Consulte a [validação de produção](VALIDACAO.md) e a [prova no jogo](JOGO.md). O motor move o pé menos carregado. Na bateria reaberta, recuperou 12 de 32 casos da reserva e 8 de 48 da réplica. O piloto permanece opcional. Os resultados A e F abaixo são históricos e continuam disponíveis para comparação.
 
 ## Como jogar
 
 Gere a versão de produção com `npm run build:divina` e abra `dist/index.html`. Em **Opções**, marque **Corpo físico dos Dízimos** antes de entrar na **Campanha**. A preferência vale para a próxima partida. A travessia parte da Selva e admite os guardas comuns no trecho seco do Aqueronte. Chefes, outros capítulos e a aquisição em água acima de 8 cm permanecem fora do piloto. O formato dos saves continua o mesmo.
 
-## Evidência na campanha
+## Evidência histórica na campanha
 
 | Gravação | O que observar |
 |---|---|
@@ -32,7 +32,7 @@ Em A, a projeção longitudinal ficou fora do limite em todas as 407 atualizaç�
 
 As cinco visitas adicionais começaram diretamente no capítulo, com o jogador posicionado para cada disparo. Em todas, A e F voltaram à marcha com trajetórias físicas iguais. Houve contato positivo com obstáculo em apenas uma visita. A prova de morte encerrou o corpo, liberou todas as juntas e impediu adoção. Mais detalhes em [campanha.json](campanha.json).
 
-## Como reproduzir
+## Como reproduzir o estudo anterior em 83239b5
 
 Use Node 24.16, Chrome, FFmpeg com libass e o repositório completo. A compilação de produção requer o modelo de voz do projeto. A comparação de custo lê três arquivos do commit da #396. Em um clone raso, obtenha a referência antes de medir. No PowerShell, a partir da raiz, execute os comandos abaixo.
 
