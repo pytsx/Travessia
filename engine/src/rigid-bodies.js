@@ -106,7 +106,8 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
       }
     } else collider = world.createCollider(colliderDesc.setTranslation(x, y + half, z).setRotation(q))
     ids.set(collider.handle, id)
-    objects.set(id, { pose, height, dynamic, solid, body, collider, sensor, kinematic, yaw, lease:null })
+    objects.set(id, { pose, height, dynamic, solid, body, collider, sensor, kinematic, yaw, lease:null,shape,r })
+    if(!body&&!sensor&&!kinematic&&shape==='cylinder')articulated?.revise({x,z,r})
   }
   function addTerrain(id,vertices,indices,mechanical){
     live();if(!streamedTerrain||terrainParts.has(id))throw Error('Invalid streamed rigid terrain add')
@@ -298,6 +299,19 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
       item.retired=true
       return true
     },
+    // Remove only fixed scenery, never a leased proxy, sensor or body.
+    removeFixedCylinder(id){
+      live()
+      const item=objects.get(id)
+      if(!item?.solid||item.shape!=='cylinder'||item.body||item.sensor||item.kinematic)return false
+      const {collider,pose,r}=item
+      ids.delete(collider.handle)
+      world.removeCollider(collider,true)
+      objects.delete(id)
+      articulated?.revise({...pose,r})
+      return true
+    },
+    hasArticulation(id){return articulated?.has(id)??false},
     add, pose, claimKinematic, supported, impulse, force, step, clearSegment, occupiesBounds,
     attachBody(options) {
       live()

@@ -131,6 +131,8 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
         bind:inv.clone().multiply(bone.getWorldQuaternion(Q()))}
       parts.push(p)
       p.collider=world.createCollider(shape,body)
+      p.mass=body.mass()
+      p.solved=Q()
       if(profile){p.fluid=createFluidSegment({body,collider:p.collider,...profile[s.id],step:world.timestep,gravity:Math.abs(world.gravity.y)});p.leaseId=id;fluidParts.add(p)}
       members.set(p.collider.handle,p)
       byId.set(s.id,p)
@@ -176,7 +178,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       p.effort=0
       p.target=0
     }
-    let rising=0, floorY=0, height=0, boosted=false, prone
+    let rising=0, floorY=0, height=0, boosted=false, prone, revision=0
     function clearance(){
       // The COM can still be over a riser while both feet are on
       // another tread. Test the entire swept envelope at the loaded
@@ -346,7 +348,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       }else send('legacy-lift',root,push.multiplyScalar(power*mass*t))
     }
     const qParent=Q(), qLocal=Q(), tmpAxis=V(), tmpOmega=V(), anchor=V(), normal=V()
-    const tmpOrientation=Q()
+    const parentAt=V(),parentScale=V()
     let distance=0
     function setDistance(value){
       check()
@@ -384,6 +386,24 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       const b=axis<0?config.yieldTo:config.yieldTo[axis]
       const target=a+(b-a)*folding
       return driveAxis(m,config,target,angle,speed,strength*r.control,budget)
+    }
+    // At the fixed-tick boundary a nearby cylinder was added, replaced
+    // or removed. Old support cannot authorize the next motor command,
+    // stability count, or handoff. Keep the native bodies and velocities.
+    function revise({x,z,r:radius}){
+      if(!frame||!parts.some(p=>{
+        const at=p.body.translation()
+        return Math.hypot(at.x-x,at.z-z)<=radius+p.length+p.radius+(p.pad?.reach??0)*scale
+      }))return
+      handoffTicket=null
+      stable=0
+      if(state==='rising')restoreDamping()
+      if(state==='resting'||state==='rising')state='falling'
+      if(state==='controlled')state='balancing'
+      step=null;phase=0
+      frame={...frame,state,revision:++revision,contacts:[],reactions:[],base:supportBase(frame.center,[]),
+        deepest:null,margin:null,penetration:0,selfPairs:0}
+      for(const p of parts)p.body.wakeUp()
     }
     function drive() {
       if(guard&&!response)react()
@@ -502,9 +522,10 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       let deepest=null
       const reactions=[]
       for(const p of parts) {
-        const {body,bone,collider}=p, q=tmpOrientation.copy(body.rotation()), at=position(body)
+        const {body,bone,collider}=p, q=p.solved.copy(body.rotation()), at=position(body)
+        p.at=at
         const start=p.local.clone().applyQuaternion(q).add(at)
-        const weight=body.mass()
+        const weight=p.mass
         mass+=weight
         center.addScaledVector(body.worldCom(),weight)
         velocity.addScaledVector(body.linvel(),weight)
@@ -516,8 +537,10 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
           motion+=weight*(tmpOmega.lengthSq()*arm*arm+V().copy(body.linvel()).lengthSq())
         }
         if(p.joint){
-          const parent=qParent.copy(p.parent.body.rotation())
-          anchor.copy(p.anchor).applyQuaternion(parent).add(p.parent.body.translation())
+          // Parent precedes child in the validated recipe. Reuse this
+          // solve's transforms without additional JS/WASM round trips.
+          const parent=qParent.copy(p.parent.solved)
+          anchor.copy(p.anchor).applyQuaternion(parent).add(p.parent.at)
           const local=relative(parent,q)
           const angle=p.rest+twist(local,p.axis)
           if(detail)joints.push({id:p.s.id,angle,...(response?{role:p.role,stiffness:p.k,damping:p.d}:{}),error:anchor.distanceTo(start),point:start,
@@ -526,7 +549,9 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
           gap=Math.max(gap,anchor.distanceTo(start))
         } else bone.position.copy(bone.parent.worldToLocal(start))
         // Keep lengths from the asset. Report any native anchor drift.
-        bone.quaternion.copy(bone.parent.getWorldQuaternion(qLocal).invert().multiply(q).multiply(p.bind))
+        if(bone.parent===p.parent?.bone)bone.parent.matrixWorld.decompose(parentAt,qLocal,parentScale)
+        else bone.parent.getWorldQuaternion(qLocal)
+        bone.quaternion.copy(qLocal.invert().multiply(q).multiply(p.bind))
         // Parent before child. Refresh unowned descendants once after
         // applying all segments, instead of walking each subtree per bone.
         bone.updateWorldMatrix(false,false)
@@ -535,21 +560,23 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
           half:p.pad||p.s.shape==='ball'?0:Math.max(0,p.half),mass:weight})
         world.contactPairsWith(collider,other=>{
           if(other.isSensor())return
-          const own=members.get(other.handle)?.owner===parts
+          const peer=members.get(other.handle)
+          const own=peer?.owner===parts
+          const support=!peer||!r.recovery?.bilateralReplant
           world.contactPair(collider,other,(m,flipped)=>{
             normal.copy(m.normal()).multiplyScalar(flipped?1:-1)
-            if((probe||sensor)&&!members.has(other.handle)){
+            if((probe||sensor)&&!peer){
               sensor?.collect(p,other,m,flipped,normal)
               probe?.contact(p,m,flipped,normal)
             }
             // Solver points are not indexed like geometric contacts.
             // Sum the external upward impulse once per manifold.
-            if(response&&!own&&normal.y>=.55){
+            if(response&&support&&!own&&normal.y>=.55){
               let ns=0
               for(let i=0;i<m.numContacts();i++)if(m.contactDist(i)<=.002)ns+=Math.max(0,m.contactImpulse(i))*normal.y
               if(ns>0){
                 const row={id:p.s.id,ns}
-                if(r.recovery?.bilateralReplant&&!members.has(other.handle)&&
+                if(r.recovery?.bilateralReplant&&!peer&&
                     (p.pad||p.role==='palm'||p.role==='elbow'))
                   row.patch=reactionPatch(p,other,m,flipped,normal)
                 reactions.push(row)
@@ -560,9 +587,9 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
               const distance=m.solverContactDist(i)
               if(-distance>penetration){
                 penetration=-distance
-                deepest={a:p.s.id,b:members.get(other.handle)?.s.id??null,own,signed:distance}
+                deepest={a:p.s.id,b:peer?.s.id??null,own,signed:distance}
               }
-              if(own||normal.y<.55||distance>.006)continue
+              if(own||!support||normal.y<.55||distance>.006)continue
               contacts.push({id:p.s.id,pad:!!p.pad,point:V().copy(m.solverContactPoint(i)),
                 normal:normal.clone(),signed:distance,radius:p.s.radius*scale,impulse:m.numContacts()===1&&m.numSolverContacts()===1?m.contactImpulse(0):null})
             }
@@ -693,9 +720,14 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       return handoffTicket.token
     }
     function cancelHandoff(token){if(handoffTicket?.token===token)handoffTicket=null}
+    function loadedFloor(){
+      return !r.recovery?.bilateralReplant||frame.contacts.some(c=>c.pad&&c.signed<=.002&&
+        c.normal.y>=r.recovery.slope&&frame.reactions.some(row=>row.id===c.id&&row.ns>0&&row.patch?.fixed))
+    }
     function handoff(token){
       check()
       if(state!=='controlled')return false
+      if(!loadedFloor())return false
       if(aquaticGate){
         // A never-wet direct lease keeps its legacy behavior; a wet-history
         // lease cannot bypass the pre-adopt permission or reuse stale frame.
@@ -707,7 +739,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       release()
       return true
     }
-    const api={drive,finish,release,impact,intent,...(aquaticGate?{observeAquatic}:{}),get frame(){return frame}}
+    const api={drive,finish,release,impact,intent,revise,...(aquaticGate?{observeAquatic}:{}),get frame(){return frame}}
     try {
       for(const s of r.segments)build(s)
       if(observeBody)probe=observeBody(r,parts,basis,world.timestep,Math.abs(world.gravity.y),surfaces,rig)
@@ -725,11 +757,12 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       leases.add(api)
       rigs.add(rig)
       if(id!==undefined)identities.set(id,api)
-      return {id,impact,intent,recover,setDistance,rebase,sectors,get frame(){return frame},get aquaticReceipt(){return aquaticGate?.current??null},dispose:release,
+      return {id,impact,intent,recover,setDistance,rebase,sectors,loadedFloor,get frame(){return frame},get aquaticReceipt(){return aquaticGate?.current??null},dispose:release,
         handoff,...(aquaticGate?{prepareHandoff,cancelHandoff}:{})}
     } catch(error){release();throw error}
   }
-  return {attach,hooks,owns:id=>members.has(id),get count(){return members.size},
+  return {attach,hooks,owns:id=>members.has(id),has:id=>identities.has(id),
+    revise:shape=>{for(const lease of leases)lease.revise(shape)},get count(){return members.size},
     get joints(){return members.size-leases.size},
     before(tick,clock){
       if(!fluidParts.size){for(const b of leases)b.drive();return null}

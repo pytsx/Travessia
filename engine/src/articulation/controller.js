@@ -122,8 +122,9 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
   }
   // The host owns the authority transfer. Accept only a confirmed KCC
   // move and preserve the physical root in world space across the reparent.
-  function handoff(adopt){
-    if(!lease || lease.frame?.state!=='controlled'||typeof adopt!=='function')return false
+  function handoff(probe,commit){
+    if(!lease || lease.frame?.state!=='controlled'||typeof probe!=='function')return false
+    if(lease.loadedFloor&&!lease.loadedFloor())return false
     const ticket=lease.prepareHandoff?.()
     if(lease.prepareHandoff&&!ticket)return false // Before host #313 probe.
     const root=rig.bones[config.root]
@@ -131,17 +132,16 @@ export function createArticulatedBody({rig,recipe,surfaces,physics,contacts,id,s
     const rotation=root.getWorldQuaternion(root.quaternion.clone())
     if(ticket){
       let accepted=false
-      try{accepted=adopt(lease.frame.displacement.clone())===true}
+      try{accepted=probe(lease.frame.displacement.clone())===true}
       finally{if(!accepted)lease.cancelHandoff(ticket)}
       if(!accepted)return false
-    }else if(adopt(lease.frame.displacement.clone())!==true)return false
+    }else if(probe(lease.frame.displacement.clone())!==true)return false
+    if(!lease.handoff(ticket))throw Error('Native handoff lost its pre-adopt permission')
+    lease=null
+    commit?.()
     root.position.copy(root.parent.worldToLocal(at))
     root.quaternion.copy(root.parent.getWorldQuaternion(rotation.clone()).invert().multiply(rotation))
     physical.capture()
-    if(ticket){
-      if(!lease.handoff(ticket))throw Error('Native handoff lost its pre-adopt permission')
-    }else lease.handoff()
-    lease=null
     blend=1
     support.reset(steerable)
     return true

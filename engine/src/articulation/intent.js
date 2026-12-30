@@ -24,7 +24,8 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
   let coordinated=false,speedX=0,speedZ=0,serial=0,rest=0,attempted=false,disposed=false
   const state={id,intent:'stand',owner:'kcc',lod:'near',event:null,impacts:0,returns:0,
     recovery:null,velocity,acceptedNs:0}
-  function adopt(delta){
+  let candidate=null
+  function probe(delta){
     let descent=0,ramp=false
     const frame=model.frame
     if(frame?.control&&delta.y<0&&character.surfaces?.sample){
@@ -43,12 +44,18 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
     // handoff; never disguise an ordinary movement as a denied query.
     const next=character.probeAdoption?.(body,dt,{dx:delta.x,dz:delta.z,descent,ramp})
     if(!next||!next.grounded||Math.hypot(next.x-body.x-delta.x,next.z-body.z-delta.z)>.012)return false
-    Object.assign(body,next,{moving:0,vy:0})
-    // Optional yaw correction for a steering host. The lease is still
-    // authoritative until this host has accepted the whole movement.
-    place(body,frame?.headingDelta)
-    state.returns++
+    candidate={next,heading:frame?.headingDelta}
     return true
+  }
+  function adopt(){
+    // probeAdoption is read-only. Publish movement only after this actor's
+    // native lease actually released its joints, regardless of its peers.
+    if(model.dynamic||!candidate)throw Error('Unconfirmed body handoff')
+    const {next,heading}=candidate
+    candidate=null
+    Object.assign(body,next,{moving:0,vy:0})
+    place(body,heading)
+    state.returns++
   }
   function move(x,z,impactDisposition){
     if(resolveMove){
@@ -176,6 +183,7 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
     const disposition=early?(far&&!model.dynamic?(state.event='distance'):attemptImpact(impact,x,z,at,wasDynamic)):undefined
     if(model.dynamic){
       const phase=model.frame?.state
+      if(model.frame?.revision){attempted=false;rest=0}
       if(phase==='falling'&&state.recovery==='assisted')state.recovery='blocked'
       rest=phase==='resting'?rest+1:0
       const evidence=model.aquaticReceipt
@@ -190,11 +198,11 @@ export function createIntentBody({id,rig,recipe,physics,character,body,place,con
         attempted=true
         state.recovery=model.recover(true)?'assisted':'blocked'
       }
-      if(phase==='controlled'&&!edge){
+      if(phase==='controlled'&&!edge&&!locked){
         if(wetHistory){
-          if(shore.mayProbe())state.recovery=model.handoff(delta=>shore.probe(()=>adopt(delta)))?'returned':'blocked'
+          if(shore.mayProbe())state.recovery=model.handoff(delta=>shore.probe(()=>probe(delta)),adopt)?'returned':'blocked'
         }else{
-          const returned=model.handoff(adopt)
+          const returned=model.handoff(probe,adopt)
           if(!returned)shore?.noteLegacyDenial()
           state.recovery=returned?'returned':'blocked'
         }

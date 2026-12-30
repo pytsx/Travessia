@@ -23,7 +23,7 @@ function createActorPilot(cast,shared){
     const before=live.physics.articulatedJoints
     live.model.dispose()
     const after=live.physics.articulatedJoints
-    released={id:live.actor.id,jointsBefore:before-after,jointsAfter:0,worldJointsBefore:before,worldJointsAfter:after}
+    released={id:live.actor.id,jointsBefore:before-after,jointsAfter:live.physics.hasArticulation(live.actor.id+1)?live.recipe.segments.length-1:0,worldJointsBefore:before,worldJointsAfter:after}
     live=null
   }
   function before(){
@@ -171,7 +171,10 @@ function createActorPilot(cast,shared){
       }
     }else{
       for(const k of ['x','z','y','vy','support','grounded','moving','travel'])a[k]=physical[k]
-      if(model.state.returns!==before){a.yaw=physical.yaw;a.wind=0}
+      if(model.state.returns!==before){
+        if(physics.hasArticulation(a.id+1))throw Error('KCC adopted a live Dízimo')
+        a.yaw=physical.yaw;a.wind=0
+      }
       if(terminal)live.blocked=true
     }
     live.ticks++
@@ -182,18 +185,25 @@ function createActorPilot(cast,shared){
       if(model.frame.control?.load?.includes('head'))track.headRiseTicks++
       track.peakRecoveryPenetration=Math.max(track.peakRecoveryPenetration,model.frame.penetration??0)
     }
-    slot.group.updateMatrixWorld(true)
+    // The pose owner already refreshed the rig. Keep receipt-only arrays
+    // out of the ordinary campaign unless a reader requests them.
+    const frame=model.frame
     last={id:a.id,owner:model.state.owner,phase:model.frame?.state??model.frame?.mode,
       recovery:model.state.recovery,event:model.state.event,acceptedNs:model.state.acceptedNs,center:model.frame?.center?.toArray?.(),velocity:model.frame?.velocity?.toArray?.(),
       mass:model.frame?.mass,spin:model.frame?.spin,tilt:model.frame?.tilt,margin:model.frame?.margin,gap:model.frame?.gap,headingDelta:model.frame?.headingDelta,control:model.frame?.control,
       armPlan:model.frame?.armPlan,armActive:model.frame?.armActive,
-      contacts:model.frame?.contacts?.length??0,contactRows:model.frame?.contacts?.map(c=>({id:c.id,planted:c.planted,error:c.error,signed:c.signed,point:c.point?.toArray?.(),sole:c.sole?.toArray?.(),target:c.target?.toArray?.()})),impacts:track.impacts,returns:track.returns,
+      contacts:model.frame?.contacts?.length??0,get contactRows(){return frame?.contacts?.map(c=>({id:c.id,planted:c.planted,error:c.error,signed:c.signed,point:c.point?.toArray?.(),sole:c.sole?.toArray?.(),target:c.target?.toArray?.()}))},
+      penetration:frame?.penetration,braced:frame?.braced,
+      get soles(){return frame?.reactions?.filter(r=>r.patch?.fixed&&r.ns>0&&recipe.supports.some(p=>p.bones[2]===r.id))
+        .map(r=>({id:r.id,n:r.ns/rigidStep,ny:r.patch.normal.y,handle:r.patch.handle,
+          gap:Math.min(...frame.contacts.filter(c=>c.id===r.id).map(c=>c.signed))}))},
+      impacts:track.impacts,returns:track.returns,
       headRiseTicks:track.headRiseTicks,peakRecoveryPenetration:track.peakRecoveryPenetration,joints:model.dynamic?recipe.segments.length-1:0,ticks:track.ticks,hosts:track.hosts,creationMs:live.creationMs,stepMs:performance.now()-started,x:a.x,z:a.z,
       poseClock:poseBefore===null?null:{before:poseBefore,after:poseAfter,slotLast:slot.last,loads:{...loads}}}
     })
     return true
   }
-  return {before,step,takePush,acceptsImpact,dynamic,owns,resetLease:release,dispose(){release();track=null;last=null},get receipt(){return last&&{...last,owner:live?.model.dynamic?'rapier':live?.blocked?'host':live?.ticks>0?'kcc':'ordinary',joints:live?.model.dynamic?live.recipe.segments.length-1:0}},get releaseReceipt(){return released},get resident(){return !!live}}
+  return {before,step,takePush,acceptsImpact,dynamic,owns,resetLease:release,get event(){return last?.event},dispose(){release();track=null;last=null},get receipt(){return last&&{...last,owner:live?.model.dynamic?'rapier':live?.blocked?'host':live?.ticks>0?'kcc':'ordinary',joints:live?.model.dynamic?live.recipe.segments.length-1:0}},get releaseReceipt(){return released},get resident(){return !!live}}
 }
 
 // Exactly one native rigid world for all resident Dízimos. The existing
@@ -201,12 +211,11 @@ function createActorPilot(cast,shared){
 // use native articulated leases, all sampled before the one shared step.
 export function createGuardHost(cast){
   const g=cast.game,actors=new Map(),pending=[],blocks=new Map(),releases=new Map()
-  let physics=null,field=null,character=null,obstacleRef=null,solids=new Map(),anchors=new Map(),worldSteps=0,worldBuilds=0
+  const solids=new Map(),coverage=new Set()
+  let physics=null,field=null,character=null,worldSteps=0,worldBuilds=0,nextId=1,edits=0,paused=false
   const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
-  const stamp=o=>[o.x,o.z,o.r,o.stepHeight||o.h||1.2,g.field.height(o.x,o.z)].join(',')
   const eligible=a=>selectedDizimo(g,a)&&a.hp>0&&dist(a,g.p)<36
-  const covered=a=>!!physics&&g.field===field&&g.character===character&&
-    g.obstacles.every(o=>dist(o,a)>=18+o.r||solids.get(o)===stamp(o))
+  const covered=a=>!!physics&&!paused&&g.field===field&&g.character===character&&coverage.has(a)
   const shared={get physics(){return physics},covers:covered,finish:fn=>pending.push(fn)}
   function retire(a,lease){
     lease.dispose();const r=lease.releaseReceipt;if(r)releases.set(a.id,r)
@@ -214,29 +223,62 @@ export function createGuardHost(cast){
   }
   function closeWorld(retainActors=false){
     for(const [a,lease] of actors){if(retainActors)lease.resetLease();else retire(a,lease)}
-    physics?.dispose();physics=null;field=character=obstacleRef=null;solids.clear();anchors.clear()
+    physics?.dispose();physics=null;field=character=null;solids.clear();coverage.clear();nextId=1
   }
   function prepareWorld(){
-    const near=g.mobs.filter(eligible)
-    if(!near.length&&!physics?.articulatedJoints){closeWorld(true);return}
-    if(!g.character?.surfaces||g.connection?.active)return
+    paused=false
+    coverage.clear()
     if(physics&&(field!==g.field||character!==g.character))closeWorld()
-    const refresh=!physics||obstacleRef!==g.obstacles||near.some(a=>!covered(a)||!anchors.has(a)||dist(a,anchors.get(a))>5)
-    if(!refresh)return
-    // Native static object port has no live static-removal operation. Never
-    // tear down or mutate an active ragdoll world to admit a new guard.
-    if(physics?.articulatedJoints)return
-    const wanted=g.obstacles.length<=120?g.obstacles:g.obstacles.filter(o=>near.some(a=>dist(a,o)<24+o.r))
-    if(wanted.length>120){closeWorld(true);for(const a of near)blocks.set(a.id,'static-capacity');return}
-    closeWorld(true)
-    const extent=Math.max(...gameSpec.world.size)/2+(gameSpec.world.margin??0)
-    const resolution=gameSpec.rules.collisionResolution
-    const next=rigidWorld({resolution,step:2*extent/resolution,height:(x,z)=>g.field.height(x,z)},{extent,contactHz:120,bodyLimit:120,jointLimit:115})
-    try{
-      for(const [i,o] of wanted.entries())next.add({id:i+1,shape:'cylinder',x:o.x,z:o.z,y:g.field.height(o.x,o.z),height:o.stepHeight||o.h||1.2,r:o.r})
-    }catch(error){next.dispose();throw error}
-    physics=next;field=g.field;character=g.character;obstacleRef=g.obstacles;worldBuilds++
-    solids=new Map(wanted.map(o=>[o,stamp(o)]));anchors=new Map(near.map(a=>[a,{x:a.x,z:a.z}]))
+    if(!g.character?.surfaces||g.connection?.active){closeWorld();return}
+    // Include live ragdolls outside camera/admission range and dying guards.
+    for(const a of g.mobs)if(eligible(a)||actors.get(a)?.dynamic(a))coverage.add(a)
+    if(!coverage.size){closeWorld(true);return}
+    const wanted=new Set()
+    for(const o of g.obstacles){
+      if(g.obstacles.length<=120){wanted.add(o);continue}
+      const range=24+o.r
+      for(const a of coverage)if((a.x-o.x)**2+(a.z-o.z)**2<range*range){wanted.add(o);break}
+    }
+    if(wanted.size>120){
+      // A missing solid is not permission to fall through it. Suspend
+      // the whole shared tick until its full neighbourhood fits again.
+      paused=true
+      for(const a of coverage)blocks.set(a.id,'static-capacity')
+      if(!physics?.articulatedJoints)closeWorld(true)
+      return
+    }
+    const fresh=!physics
+    if(fresh){
+      const extent=Math.max(...gameSpec.world.size)/2+(gameSpec.world.margin??0)
+      const resolution=gameSpec.rules.collisionResolution
+      field=g.field;character=g.character
+      physics=rigidWorld({resolution,step:2*extent/resolution,height:(x,z)=>field.height(x,z)},
+        {extent,contactHz:120,bodyLimit:120,jointLimit:115})
+      worldBuilds++
+    }
+    // Diff immutable numeric snapshots, including removal and edits that
+    // preserve both the array and the object's identity. Remove before add
+    // so an occupied last slot can be replaced at full capacity.
+    const prior=edits
+    for(const [o,old] of solids){
+      if(wanted.has(o)&&o.x===old.x&&o.z===old.z&&o.r===old.r&&
+        (o.stepHeight||o.h||1.2)===old.height&&field.height(o.x,o.z)===old.y)continue
+      if(!physics.removeFixedCylinder(old.id))throw Error('Missing Dízimo scenery collider')
+      solids.delete(o)
+      edits++
+    }
+    for(const o of wanted)if(!solids.has(o)){
+      const row={id:nextId++,shape:'cylinder',x:o.x,z:o.z,y:field.height(o.x,o.z),height:o.stepHeight||o.h||1.2,r:o.r}
+      physics.add(row)
+      solids.set(o,row)
+      if(!fresh)edits++
+    }
+    if(edits!==prior){
+      // Game.syncMotion normally skips in-place edits on the same array.
+      // Refresh its native sweeps before any adoption query this tick.
+      g.motionSolids=undefined
+      g.syncMotion()
+    }
   }
   return {
     before(){
@@ -253,7 +295,7 @@ export function createGuardHost(cast){
       if(!selectedDizimo(g,a))return false
       if(!lease&&!eligible(a))return false
       const inFlight=lease?.dynamic(a)
-      if(inFlight&&!covered(a))blocks.set(a.id,'active-lease-solid-coverage-changed')
+      if(inFlight&&paused)return true
       if(!inFlight&&!covered(a)){
         lease?.resetLease()
         if(eligible(a)&&!blocks.has(a.id))blocks.set(a.id,physics?'outside-shared-solid-coverage':'shared-world-unavailable')
@@ -268,9 +310,9 @@ export function createGuardHost(cast){
       if(!pending.length)return
       physics.step();worldSteps++
       for(const publish of pending.splice(0))publish()
-      for(const [a,lease] of actors)if(lease.receipt?.event==='capacity')blocks.set(a.id,'native-body-capacity')
+      for(const [a,lease] of actors)if(lease.event==='capacity')blocks.set(a.id,'native-body-capacity')
     },
-    takePush(a){return !!actors.get(a)?.takePush(a)},
+    takePush(a){return !paused&&!!actors.get(a)?.takePush(a)},
     acceptsImpact(a){return covered(a)&&!!actors.get(a)?.acceptsImpact(a)},
     dynamic(a){return !!actors.get(a)?.dynamic(a)},
     owns(a){return !!actors.get(a)?.owns(a)},
@@ -279,7 +321,7 @@ export function createGuardHost(cast){
     get releaseReceipt(){return [...releases.values()].at(-1)??null},
     get stats(){return {eligible:g.mobs.filter(eligible).length,resident:[...actors.values()].filter(a=>a.resident).length,
       worlds:Number(!!physics),segmentLimit:120,jointLimit:115,segments:physics?.articulatedCount??0,joints:physics?.articulatedJoints??0,
-      solids:solids.size,worldSteps,worldBuilds,blocked:[...blocks].map(([id,reason])=>({id,reason}))}},
+      solids:solids.size,edits,paused,worldSteps,worldBuilds,blocked:[...blocks].map(([id,reason])=>({id,reason}))}},
     dispose(){pending.length=0;closeWorld();blocks.clear();releases.clear()}
   }
 }

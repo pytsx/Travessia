@@ -46,3 +46,44 @@ foreach ($split in 'reference','validation','replication') {
 node tools/body-campaign/parity.mjs dist/baseline
 node tools/body-campaign/transfer-report.mjs
 ```
+
+## Mundo compartilhado e adoção pelo KCC
+
+O host compara a geometria numérica de cada obstáculo com o último colisor aceito antes do passo. Inclui os guardas ativos que saíram do raio de entrada e os que morreram. Uma edição próxima acorda os segmentos, invalida os contatos e a autorização de transferência e reinicia a verificação de estabilidade. A edição preserva as velocidades e as juntas. O KCC também recebe os sólidos atualizados. Se houver mais de 120 sólidos necessários, o host suspende o passo e sinaliza `static-capacity` até caber a vizinhança completa. Essa pausa pode ser visível. A troca integral de campo ou personagem encerra o mundo anterior.
+
+A sondagem do KCC é somente leitura. Para o perfil da Divina, a adoção exige apoio com impulso normal positivo em piso fixo e inclinação aceitável. Um personagem articulado vizinho não substitui o piso. A posição é aplicada após a liberação das juntas do próprio guarda. Os testes removem um pedestal com o corpo em cima, editam um obstáculo no mesmo array com dois guardas ativos, verificam a pausa por capacidade e conferem a autoridade dentro da chamada de posicionamento. A bateria de transferência foi executada novamente após essas mudanças. O diagnóstico conta apenas os quadros elegíveis antes da seleção.
+
+## Custo de 1, 8 e 32 residentes
+
+Windows, Intel Core Ultra 9 285H, Chrome 159.0.8154.113, ANGLE D3D11 na Intel Arc 140T. Os comandos com `--native` rejeitam o renderizador de software. A comparação com 215a4f3 usa a mesma carga de rigs em três rodadas alternadas de 360 passos. O programa reusa as transformações resolvidas e as massas dos segmentos, descarta pares separados e evita buscas sem possibilidade de melhora. Os recibos detalhados do jogo são montados sob demanda.
+
+| Residentes | Dinâmicos | CPU de B por passo | CPU atual por passo | CPU atual por residente |
+|---:|---:|---:|---:|---:|
+| 1 | 1 | 0,680 ms | 0,605 ms | 0,605 ms |
+| 8 | 8 | 4,350 ms | 4,071 ms | 0,509 ms |
+| 32 | 8 | 6,650 ms | 7,062 ms | 0,221 ms |
+
+CPU é a soma de ThreadTime do processo de renderização na thread principal, dividida por 1.080 passos. Inclui montar e desmontar a cena a cada rodada. Com 32 residentes, 24 continuam na animação comum e a CPU piorou 6,2%. Há variação entre as passagens. As médias de tempo de parede de oito residentes foram de 5,464 para 4,469 ms na preliminar com outros trabalhos em execução, de 4,548 para 5,187 ms na repetição isolada e de 4,348 para 4,017 ms na rodada com ThreadTime. Não há ganho consistente em todas as cargas.
+
+Na campanha, em outro ensaio, o elenco é ampliado artificialmente em Aqueronte e os impactos são aplicados pelo sistema de efeitos. Abaixo estão 120 passos por tamanho do elenco, janela de 1152 × 728, qualidade 1. A primeira coluna de tempos vem de uma execução sem desenho. As demais vêm da execução com desenho e leitura síncrona de um pixel. As medianas não são aditivas.
+
+| Residentes | Jogo sem desenho p50 | Jogo com desenho, só tick p50 | Envio de desenho p50 | Espera p50 | Total p50 / p95 / p99 |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 2,6 ms | 3,4 ms | 7,9 ms | 9,2 ms | 21,0 / 27,8 / 41,2 ms |
+| 8 | 16,6 ms | 18,1 ms | 13,5 ms | 9,5 ms | 40,9 / 53,5 / 61,4 ms |
+| 32 | 50,0 ms | 51,8 ms | 23,3 ms | 10,9 ms | 86,7 / 110,4 / 117,5 ms |
+
+A espera inclui driver e sincronização. O teste avança um passo fixo por desenho. Não mede FPS de apresentação, nem tempo exclusivo de GPU. A meta sustentada de 30 FPS continua sem comprovação. O limite de 120 segmentos impede que os 32 residentes tenham física dinâmica simultânea. Um mundo por cena, até 112 juntas em uso, todas liberadas no encerramento.
+
+[Distribuições e rodadas](desempenho.json) · [Amostras em ms](tempos.json). Cada linha dos rigs contém série, quantidade, versão e tempos. Para o jogo os vetores depois da quantidade são tick, envio acumulado, espera e total. O modo sem desenho só registra tick. A passagem preliminar é opcional. Para repetir, use o Chrome do equipamento em `CHROME_BIN`, um clone com histórico e o identificador de CPU local em `BENCH_CPU`.
+
+```powershell
+$base='215a4f3ecf52cdf8e7f7267ce034215e088d0c2e'
+node tools/body-campaign/cost.mjs --native --base=$base
+node tools/body-campaign/cost.mjs --native --base=$base --thread
+node tools/build.mjs --test --voice-fixture divina-comedia
+$env:HTML='dist/test-index.html'
+node tools/body-campaign/game-cost.mjs --native
+node tools/body-campaign/game-cost.mjs --native --draw
+node tools/body-campaign/performance.mjs $base
+```

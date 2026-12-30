@@ -1,0 +1,882 @@
+{
+  "browser": "159.0.8154.113",
+  "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "units": "ms",
+  "distribution": [
+    "p50",
+    "p95",
+    "p99"
+  ],
+  "cpu": "Intel64 Family 6 Model 197 Stepping 2, GenuineIntel",
+  "model": "Intel Core Ultra 9 285H",
+  "reference": "215a4f3ecf52cdf8e7f7267ce034215e088d0c2e",
+  "series": [
+    {
+      "name": "early-physics",
+      "stepsPerRound": 360,
+      "rounds": 3,
+      "groups": [
+        {
+          "residents": 1,
+          "active": 1,
+          "rev": "control",
+          "wall": [
+            0.7,
+            1.1,
+            1.5
+          ],
+          "perResident": [
+            0.7,
+            1.1,
+            1.5
+          ],
+          "mean": 0.688,
+          "rounds": [
+            [
+              0.4,
+              0.8,
+              1.3
+            ],
+            [
+              0.9,
+              1.2,
+              1.6
+            ],
+            [
+              0.8,
+              1.1,
+              1.5
+            ]
+          ]
+        },
+        {
+          "residents": 1,
+          "active": 1,
+          "rev": "candidate",
+          "wall": [
+            0.7,
+            1,
+            1.3
+          ],
+          "perResident": [
+            0.7,
+            1,
+            1.3
+          ],
+          "mean": 0.63,
+          "rounds": [
+            [
+              0.4,
+              0.9,
+              1.3
+            ],
+            [
+              0.8,
+              1.1,
+              1.4
+            ],
+            [
+              0.7,
+              1,
+              1.2
+            ]
+          ]
+        },
+        {
+          "residents": 8,
+          "active": 8,
+          "rev": "control",
+          "wall": [
+            6.3,
+            7.6,
+            8.5
+          ],
+          "perResident": [
+            0.787,
+            0.95,
+            1.063
+          ],
+          "mean": 5.464,
+          "rounds": [
+            [
+              4.2,
+              7.3,
+              8.3
+            ],
+            [
+              6.7,
+              8,
+              8.8
+            ],
+            [
+              6.1,
+              7.3,
+              8
+            ]
+          ]
+        },
+        {
+          "residents": 8,
+          "active": 8,
+          "rev": "candidate",
+          "wall": [
+            4.2,
+            7.2,
+            8.1
+          ],
+          "perResident": [
+            0.525,
+            0.9,
+            1.012
+          ],
+          "mean": 4.469,
+          "rounds": [
+            [
+              2.5,
+              5.9,
+              6.4
+            ],
+            [
+              6.4,
+              7.6,
+              8.5
+            ],
+            [
+              4.2,
+              7.2,
+              8.3
+            ]
+          ]
+        },
+        {
+          "residents": 32,
+          "active": 8,
+          "rev": "control",
+          "wall": [
+            7.5,
+            9.8,
+            11.6
+          ],
+          "perResident": [
+            0.234,
+            0.306,
+            0.362
+          ],
+          "mean": 7.184,
+          "rounds": [
+            [
+              8.5,
+              10.4,
+              12.1
+            ],
+            [
+              7.9,
+              9.8,
+              11.4
+            ],
+            [
+              5.6,
+              9.2,
+              11.1
+            ]
+          ]
+        },
+        {
+          "residents": 32,
+          "active": 8,
+          "rev": "candidate",
+          "wall": [
+            8.6,
+            10.2,
+            11.5
+          ],
+          "perResident": [
+            0.269,
+            0.319,
+            0.359
+          ],
+          "mean": 7.998,
+          "rounds": [
+            [
+              8.5,
+              9.8,
+              11.5
+            ],
+            [
+              8.7,
+              10.2,
+              12.3
+            ],
+            [
+              8.1,
+              10.3,
+              11.3
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "body-campaign/paired-physics",
+      "stepsPerRound": 360,
+      "rounds": 3,
+      "groups": [
+        {
+          "residents": 1,
+          "active": 1,
+          "rev": "control",
+          "wall": [
+            0.7,
+            1.1,
+            1.3
+          ],
+          "perResident": [
+            0.7,
+            1.1,
+            1.3
+          ],
+          "mean": 0.633,
+          "rounds": [
+            [
+              0.4,
+              0.8,
+              1.1
+            ],
+            [
+              0.7,
+              1.1,
+              1.3
+            ],
+            [
+              0.8,
+              1.1,
+              1.4
+            ]
+          ]
+        },
+        {
+          "residents": 1,
+          "active": 1,
+          "rev": "candidate",
+          "wall": [
+            0.6,
+            1,
+            1.2
+          ],
+          "perResident": [
+            0.6,
+            1,
+            1.2
+          ],
+          "mean": 0.595,
+          "rounds": [
+            [
+              0.4,
+              0.8,
+              1.1
+            ],
+            [
+              0.6,
+              0.8,
+              1
+            ],
+            [
+              0.8,
+              1.1,
+              1.2
+            ]
+          ]
+        },
+        {
+          "residents": 8,
+          "active": 8,
+          "rev": "control",
+          "wall": [
+            4.2,
+            7.3,
+            8.2
+          ],
+          "perResident": [
+            0.525,
+            0.913,
+            1.025
+          ],
+          "mean": 4.548,
+          "rounds": [
+            [
+              3.6,
+              7.2,
+              8
+            ],
+            [
+              4.7,
+              7.5,
+              8.4
+            ],
+            [
+              3.6,
+              7.1,
+              8.2
+            ]
+          ]
+        },
+        {
+          "residents": 8,
+          "active": 8,
+          "rev": "candidate",
+          "wall": [
+            6,
+            7.6,
+            8.7
+          ],
+          "perResident": [
+            0.75,
+            0.95,
+            1.088
+          ],
+          "mean": 5.187,
+          "rounds": [
+            [
+              2.5,
+              6.1,
+              7.3
+            ],
+            [
+              6.6,
+              8,
+              9.3
+            ],
+            [
+              6.4,
+              7.4,
+              9
+            ]
+          ]
+        },
+        {
+          "residents": 32,
+          "active": 8,
+          "rev": "control",
+          "wall": [
+            8.3,
+            10,
+            11.2
+          ],
+          "perResident": [
+            0.259,
+            0.313,
+            0.35
+          ],
+          "mean": 7.761,
+          "rounds": [
+            [
+              8.1,
+              10,
+              11.7
+            ],
+            [
+              8.6,
+              10.2,
+              11.3
+            ],
+            [
+              8.2,
+              9.6,
+              10.7
+            ]
+          ]
+        },
+        {
+          "residents": 32,
+          "active": 8,
+          "rev": "candidate",
+          "wall": [
+            8.4,
+            10.2,
+            11.8
+          ],
+          "perResident": [
+            0.263,
+            0.319,
+            0.369
+          ],
+          "mean": 7.813,
+          "rounds": [
+            [
+              7.8,
+              9.9,
+              10.8
+            ],
+            [
+              8.6,
+              10.1,
+              11.7
+            ],
+            [
+              8.7,
+              11.1,
+              11.9
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "body-campaign/paired-thread-physics",
+      "stepsPerRound": 360,
+      "rounds": 3,
+      "groups": [
+        {
+          "residents": 1,
+          "active": 1,
+          "rev": "control",
+          "wall": [
+            0.7,
+            1.1,
+            1.4
+          ],
+          "perResident": [
+            0.7,
+            1.1,
+            1.4
+          ],
+          "mean": 0.663,
+          "rounds": [
+            [
+              0.4,
+              1,
+              1.2
+            ],
+            [
+              0.8,
+              1,
+              1.3
+            ],
+            [
+              0.8,
+              1.2,
+              1.5
+            ]
+          ],
+          "threadMsPerRun": [
+            170.437,
+            258.815,
+            304.967
+          ],
+          "threadPerStep": 0.68,
+          "threadPerResidentStep": 0.68
+        },
+        {
+          "residents": 1,
+          "active": 1,
+          "rev": "candidate",
+          "wall": [
+            0.5,
+            1,
+            1.5
+          ],
+          "perResident": [
+            0.5,
+            1,
+            1.5
+          ],
+          "mean": 0.601,
+          "rounds": [
+            [
+              0.4,
+              0.7,
+              1
+            ],
+            [
+              0.7,
+              1.2,
+              2.1
+            ],
+            [
+              0.8,
+              1,
+              1.2
+            ]
+          ],
+          "threadMsPerRun": [
+            150.102,
+            231.945,
+            270.845
+          ],
+          "threadPerStep": 0.605,
+          "threadPerResidentStep": 0.605
+        },
+        {
+          "residents": 8,
+          "active": 8,
+          "rev": "control",
+          "wall": [
+            3.4,
+            7.3,
+            8.4
+          ],
+          "perResident": [
+            0.425,
+            0.913,
+            1.05
+          ],
+          "mean": 4.348,
+          "rounds": [
+            [
+              2.7,
+              7.8,
+              8.5
+            ],
+            [
+              6,
+              7.3,
+              8.4
+            ],
+            [
+              3.1,
+              6.1,
+              6.8
+            ]
+          ],
+          "threadMsPerRun": [
+            1458.101,
+            1979.563,
+            1260.599
+          ],
+          "threadPerStep": 4.35,
+          "threadPerResidentStep": 0.544
+        },
+        {
+          "residents": 8,
+          "active": 8,
+          "rev": "candidate",
+          "wall": [
+            3.1,
+            6.9,
+            7.9
+          ],
+          "perResident": [
+            0.387,
+            0.863,
+            0.987
+          ],
+          "mean": 4.017,
+          "rounds": [
+            [
+              2.5,
+              6.2,
+              7.1
+            ],
+            [
+              4.1,
+              7.1,
+              8.8
+            ],
+            [
+              3.7,
+              7,
+              7.4
+            ]
+          ],
+          "threadMsPerRun": [
+            1171.633,
+            1644.362,
+            1580.656
+          ],
+          "threadPerStep": 4.071,
+          "threadPerResidentStep": 0.509
+        },
+        {
+          "residents": 32,
+          "active": 8,
+          "rev": "control",
+          "wall": [
+            5.9,
+            9.7,
+            11.1
+          ],
+          "perResident": [
+            0.184,
+            0.303,
+            0.347
+          ],
+          "mean": 6.31,
+          "rounds": [
+            [
+              8.6,
+              10.5,
+              11.7
+            ],
+            [
+              5,
+              8.5,
+              9.1
+            ],
+            [
+              4.5,
+              8.8,
+              10.3
+            ]
+          ],
+          "threadMsPerRun": [
+            3023.94,
+            2172.494,
+            1985.117
+          ],
+          "threadPerStep": 6.65,
+          "threadPerResidentStep": 0.208
+        },
+        {
+          "residents": 32,
+          "active": 8,
+          "rev": "candidate",
+          "wall": [
+            6.6,
+            9.9,
+            11.7
+          ],
+          "perResident": [
+            0.206,
+            0.309,
+            0.366
+          ],
+          "mean": 6.683,
+          "rounds": [
+            [
+              8.2,
+              10.4,
+              12.1
+            ],
+            [
+              7.1,
+              9,
+              10
+            ],
+            [
+              5.3,
+              9.9,
+              11.8
+            ]
+          ],
+          "threadMsPerRun": [
+            2841.09,
+            2477.592,
+            2308.719
+          ],
+          "threadPerStep": 7.062,
+          "threadPerResidentStep": 0.221
+        }
+      ]
+    }
+  ],
+  "game": [
+    {
+      "count": 1,
+      "draw": false,
+      "size": [
+        1152,
+        728
+      ],
+      "mobs": 1,
+      "eligible": 1,
+      "peakResident": 1,
+      "peak": 1,
+      "maxWorlds": 1,
+      "blocked": [],
+      "released": true,
+      "drawMs": null,
+      "fence": null,
+      "wall": [
+        2.6,
+        4.3,
+        21.6
+      ],
+      "step": [
+        2.6,
+        4.3,
+        21.6
+      ],
+      "submission": null
+    },
+    {
+      "count": 8,
+      "draw": false,
+      "size": [
+        1152,
+        728
+      ],
+      "mobs": 8,
+      "eligible": 8,
+      "peakResident": 8,
+      "peak": 8,
+      "maxWorlds": 1,
+      "blocked": [],
+      "released": true,
+      "drawMs": null,
+      "fence": null,
+      "wall": [
+        16.6,
+        21.7,
+        38.1
+      ],
+      "step": [
+        16.6,
+        21.7,
+        38.1
+      ],
+      "submission": null
+    },
+    {
+      "count": 32,
+      "draw": false,
+      "size": [
+        1152,
+        728
+      ],
+      "mobs": 32,
+      "eligible": 32,
+      "peakResident": 32,
+      "peak": 8,
+      "maxWorlds": 1,
+      "blocked": [
+        "native-body-capacity"
+      ],
+      "released": true,
+      "drawMs": null,
+      "fence": null,
+      "wall": [
+        50,
+        65.4,
+        74.2
+      ],
+      "step": [
+        50,
+        65.4,
+        74.2
+      ],
+      "submission": null
+    },
+    {
+      "count": 1,
+      "draw": true,
+      "size": [
+        1152,
+        728
+      ],
+      "mobs": 1,
+      "eligible": 1,
+      "peakResident": 1,
+      "peak": 1,
+      "maxWorlds": 1,
+      "blocked": [],
+      "released": true,
+      "drawMs": [
+        7.9,
+        11.6,
+        17.4
+      ],
+      "fence": [
+        9.2,
+        12,
+        17.6
+      ],
+      "wall": [
+        21,
+        27.8,
+        41.2
+      ],
+      "step": [
+        3.4,
+        5.1,
+        24.3
+      ],
+      "submission": [
+        11.4,
+        16.7,
+        33.8
+      ]
+    },
+    {
+      "count": 8,
+      "draw": true,
+      "size": [
+        1152,
+        728
+      ],
+      "mobs": 8,
+      "eligible": 8,
+      "peakResident": 8,
+      "peak": 8,
+      "maxWorlds": 1,
+      "blocked": [],
+      "released": true,
+      "drawMs": [
+        13.5,
+        19.2,
+        21.3
+      ],
+      "fence": [
+        9.5,
+        11.7,
+        12.4
+      ],
+      "wall": [
+        40.9,
+        53.5,
+        61.4
+      ],
+      "step": [
+        18.1,
+        24,
+        41.9
+      ],
+      "submission": [
+        31.6,
+        41.4,
+        54.9
+      ]
+    },
+    {
+      "count": 32,
+      "draw": true,
+      "size": [
+        1152,
+        728
+      ],
+      "mobs": 32,
+      "eligible": 32,
+      "peakResident": 32,
+      "peak": 8,
+      "maxWorlds": 1,
+      "blocked": [
+        "native-body-capacity"
+      ],
+      "released": true,
+      "drawMs": [
+        23.3,
+        36.9,
+        41.1
+      ],
+      "fence": [
+        10.9,
+        15.6,
+        17.9
+      ],
+      "wall": [
+        86.7,
+        110.4,
+        117.5
+      ],
+      "step": [
+        51.8,
+        66.4,
+        71.6
+      ],
+      "submission": [
+        76.1,
+        99.7,
+        104.6
+      ]
+    }
+  ]
+}

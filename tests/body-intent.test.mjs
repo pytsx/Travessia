@@ -17,7 +17,11 @@ function setup(options={}){
     const body={x:id-1,y:0,z:0,r:.21,yaw:Math.PI,grounded:true,moving:0,vy:0}
     const pose=humans.groundActionMotion(rig,clips,{floor:field.height})
     const model=createIntentBody({id,rig,recipe,physics,character,body,
-      place:b=>parent.position.set(b.x,b.y+b.support,b.z)})
+      place:b=>{
+        assert.equal(model.dynamic,false,'KCC cannot adopt a live rig')
+        assert.equal(physics.hasArticulation(id),false)
+        parent.position.set(b.x,b.y+b.support,b.z)
+      }})
     function sample(b,dt){pose(dt,b,{walking:b.moving>.025})}
     const agent={model,body,rig,tick:input=>model.step(input,sample)}
     actors.push(agent)

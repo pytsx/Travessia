@@ -112,7 +112,16 @@ export function createArticulatedContacts({rig,mesh,profile=humanoidContactProfi
     for(const [name,p] of nodes)p.setFromMatrixPosition(bones[name].matrixWorld)
     for(const s of segments)refresh(s)
   }
-  function depth(p,margin=0){return Math.max(0,(p.a.radius+p.b.radius+margin)*scale-Math.sqrt(segmentDistanceSquared(p.a.lo,p.a.hi,p.b.lo,p.b.hi)))}
+  function depth(p,margin=0){
+    const {lo:a,hi:b}=p.a,{lo:c,hi:d}=p.b
+    const sum=(p.a.radius+p.b.radius+margin)*scale
+    // A separating interval proves zero overlap before the full segment
+    // distance. Endpoints can reverse. Never cull within the contact skin.
+    if(Math.min(a.y,b.y)>Math.max(c.y,d.y)+sum||Math.min(c.y,d.y)>Math.max(a.y,b.y)+sum||
+       Math.min(a.x,b.x)>Math.max(c.x,d.x)+sum||Math.min(c.x,d.x)>Math.max(a.x,b.x)+sum||
+       Math.min(a.z,b.z)>Math.max(c.z,d.z)+sum||Math.min(c.z,d.z)>Math.max(a.z,b.z)+sum)return 0
+    return Math.max(0,sum-Math.sqrt(segmentDistanceSquared(a,b,c,d)))
+  }
   function score(list,margin=0){let sum=0;for(const p of list){const d=depth(p,margin)/scale;sum+=d*d}return sum}
   function scan(){let max=0,sum=0,active=0;for(const p of pairs){p.depth=depth(p);if(p.depth>1e-5*scale){active++;max=Math.max(max,p.depth);sum+=p.depth*p.depth}}return {max,maxModel:max/scale,active,sum}}
   const vertical=new T.Vector3(0,1,0),swingRotation=Q()
@@ -215,6 +224,9 @@ export function createArticulatedContacts({rig,mesh,profile=humanoidContactProfi
       for(const c of chains){
         if(c.axis.lengthSq()<.5||c.def.limit===0||!c.pairs.length)continue
         const from=c.angle,base=score(c.pairs,margin)+regularizer*(from*from+3*c.swing*c.swing)
+        // Every term is non-negative. The search accepts only strict
+        // improvements larger than 1e-10, so this chain is already done.
+        if(base<=1e-10)continue
         let winner=from,best=base,yaw=c.swing
         const tryAngle=a=>{
           place(c,a)

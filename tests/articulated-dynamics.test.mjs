@@ -142,3 +142,32 @@ test('identity, terrain pins, distance tiers, rebase and lease reuse preserve ph
     assert.equal(w.articulatedCount,0)
   }finally{w.dispose()}
 })
+
+test('removing a real loaded pedestal revokes permission before the next solve, without replacing the lease',()=>{
+  const world=rigidWorld(field,{limit:1})
+  const options=animal()
+  try{
+    // Real support over a free drop. A missing collider may not keep
+    // supporting the old contact snapshot for even one handoff.
+    world.add({id:1,shape:'cylinder',x:0,z:0,y:0,height:1,r:2})
+    options.rig.root.position.y+=1
+    const lease=world.attachBody({...options,id:7})
+    for(let i=0;i<240;i++)world.step()
+    assert.equal(lease.frame.state,'controlled')
+    assert.ok(lease.frame.contacts.some(c=>c.pad&&c.point.y>.95))
+    const y=lease.frame.center.y
+    assert.ok(world.removeFixedCylinder(1))
+    assert.equal(world.removeFixedCylinder(1),false)
+    assert.equal(lease.frame.margin,null)
+    assert.equal(lease.frame.contacts.length,0)
+    assert.equal(lease.handoff(),false)
+    assert.equal(lease.recover(true),false)
+    assert.ok(world.hasArticulation(7))
+    assert.equal(world.articulatedJoints,13)
+    world.add({id:2,shape:'cylinder',x:5,z:0,y:0,height:1,r:.4})
+    for(let i=0;i<18;i++)world.step()
+    assert.ok(lease.frame.center.y<y-.2)
+    assert.ok(!lease.frame.contacts.some(c=>c.point.y>.95))
+    lease.dispose()
+  }finally{world.dispose()}
+})

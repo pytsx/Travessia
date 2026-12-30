@@ -66,6 +66,36 @@ test('actual Aqueronte roster two independent model owners on one native world s
   assert.equal(peak,28,'two real native articulated leases coexist in one world')
   assert.deepEqual(guards.map(a=>a.hp),[54,54])
   assert(manager.receipts.every(r=>r.owner==='rapier'&&r.impacts===1))
+  // Same array and same object, then an actual removal with both bodies
+  // live. No refresh may replace the existing leases or step the world.
+  const scenery={x:guards[0].x+2,z:guards[0].z,r:.15,stepHeight:.23}
+  g.obstacles.push(scenery)
+  const tick=manager.stats.worldSteps
+  manager.before()
+  assert.equal(manager.stats.solids,start.solids+1)
+  scenery.r=.25;scenery.x+=.25
+  manager.before()
+  assert.equal(manager.stats.edits,3)
+  assert.equal(manager.stats.solids,start.solids+1)
+  g.obstacles.pop()
+  manager.before()
+  assert.equal(manager.stats.edits,4)
+  assert.equal(manager.stats.solids,start.solids)
+  assert.equal(manager.stats.worldSteps,tick)
+  assert.equal(manager.stats.worldBuilds,1)
+  assert.equal(manager.stats.joints,28)
+  // Force an uncovered neighbourhood. Resume only on full coverage.
+  const old=g.obstacles
+  g.obstacles=Array.from({length:121},(_,i)=>({...scenery,x:scenery.x+i*.01}))
+  g.tick(1/60,{})
+  assert.equal(manager.stats.paused,true)
+  assert.equal(manager.stats.worldSteps,tick)
+  assert.ok(manager.receipts.every(row=>row.owner==='rapier'&&!row.returns))
+  g.obstacles=old
+  g.tick(1/60,{})
+  assert.equal(manager.stats.paused,false)
+  assert.equal(manager.stats.worldSteps,tick+1)
+  assert.equal(manager.stats.joints,28)
   // Terminal removal of one actual entity never disposes the other lease.
   const removed=guards[0];g.mobs=g.mobs.filter(a=>a!==removed)
   manager.before();assert.equal(manager.stats.worlds,1);assert.equal(manager.stats.joints,14)

@@ -7,8 +7,9 @@ import {writeFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {fresh} from '../../games/divina-comedia/src/memoria.js'
 import {launchNativeAudioBrowser,newNativeAudioPage} from '../native-browser-audio.mjs'
+const native=process.argv.includes('--native')
 const b=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN,
-  args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-precise-memory-info']})
+  args:['--use-gl=angle',...(native?['--use-angle=d3d11','--disable-software-rasterizer']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']),'--enable-precise-memory-info']})
 const result=[]
 const draw=process.argv.includes('--draw')
 const counts=process.env.COUNTS?.split(',').map(Number)??[1,8,32]
@@ -39,7 +40,7 @@ try{
     await page.waitForFunction(()=>lab.film,null,{polling:100})
     await page.evaluate(()=>lab.endFilm())
     await page.waitForFunction(()=>window.frozen,null,{polling:100})
-    const metrics=await page.evaluate(async({count,draw})=>{
+    const metrics=await page.evaluate(async({count,draw,native})=>{
       const g=lab.game,v=lab.view,dt=1/60
       const guard=()=>g.mobs.find(m=>m.kind==='guarda'&&!m.boss)
       for(let i=0;i<600&&!guard();i++)g.tick(dt,{})
@@ -62,6 +63,12 @@ try{
       if(targets.length!==count)throw Error('Dry layout incomplete')
       for(let i=0;i<24;i++)g.tick(dt,{})
       v.draw(dt,null)
+      const gl=v.display.gl.getContext()
+      const info=gl.getExtension('WEBGL_debug_renderer_info')
+      const renderer=info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):'unknown'
+      if(native&&(!/Direct3D11/i.test(renderer)||/SwiftShader|Microsoft Basic|WARP|llvmpipe/i.test(renderer)))throw Error('No hardware GL: '+renderer)
+      const pixel=new Uint8Array(4),drawMs=[],wait=[],wall=[]
+      const size=[gl.drawingBufferWidth,gl.drawingBufferHeight]
       const host=g.dizimoPilot
       const accepted=targets.filter(a=>host.acceptsImpact(a))
       for(const a of accepted)
@@ -75,6 +82,11 @@ try{
         const step=performance.now()
         if(draw)v.draw(dt,null)
         const end=performance.now()
+        // Optional one-pixel readback fences all submitted work. Includes
+        // driver/synchronization overhead, not a pure GPU timer or display FPS.
+        if(native&&draw)gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+        const done=performance.now()
+        drawMs.push(end-step);wait.push(done-end);wall.push(done-start)
         raw.push(step-start);calls.push(end-start)
         const s=host.stats
         if(s.worldSteps-prev>1||s.segments>120||s.joints>115||s.worlds>1)throw Error('Budget violation')
@@ -84,20 +96,19 @@ try{
         for(const a of s.blocked)blocks.add(a.reason)
         if(t%8===7)await new Promise(r=>setTimeout(r,0))
       }
-      const gl=v.display.gl.getContext()
       if(gl.getError()||gl.isContextLost())throw Error('WebGL error')
       const stats=arr=>[.5,.95,.99].map(p=>arr.slice().sort((a,b)=>a-b)[Math.ceil(p*arr.length)-1])
       const endHeap=performance.memory?.usedJSHeapSize
       host.dispose()
-      return {count,draw,mobs:g.mobs.length,eligible:accepted.length,peakResident,peak,maxWorlds,
+      return {count,draw,renderer,size,mobs:g.mobs.length,eligible:accepted.length,peakResident,peak,maxWorlds,
         blocked:[...blocks],released:host.stats.worlds===0&&host.stats.joints===0,
-        heap,endHeap,step:stats(raw),submission:draw?stats(calls):null,raw,calls}
-    },{count,draw})
-    console.log(count,JSON.stringify({...metrics,raw:undefined,calls:undefined}))
+        heap,endHeap,drawMs:draw?stats(drawMs):null,fence:native&&draw?stats(wait):null,wall:stats(wall),step:stats(raw),submission:draw?stats(calls):null,raw,calls,wait,wallSamples:wall}
+    },{count,draw,native})
+    console.log(count,JSON.stringify({...metrics,raw:undefined,calls:undefined,wait:undefined,wallSamples:undefined}))
     assert.deepEqual(issues,[])
     assert.ok(metrics.released&&metrics.peak>0&&metrics.peak<=8)
     result.push(metrics)
-    writeFileSync('dist/game-cost-'+(draw?'draw':'tick')+'.json',JSON.stringify({browser:b.version(),result}))
+    writeFileSync('dist/'+(native?'native-':'')+'game-cost-'+(draw?'draw':'tick')+'.json',JSON.stringify({browser:b.version(),result}))
     await page.close()
   }
 }finally{await b.close()}

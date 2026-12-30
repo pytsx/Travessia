@@ -214,7 +214,8 @@
             "signed": [
               -0.00290263956412673
             ],
-            "fixed": true
+            "fixed": true,
+            "seated": false
           },
           {
             "id": "foot_r",
@@ -223,14 +224,14 @@
             "signed": [
               0.0008119159610942006
             ],
-            "fixed": true
+            "fixed": true,
+            "seated": false
           }
         ],
         "pinned": "foot_r",
+        "light": "foot_r",
+        "shinJam": false,
         "gates": {
-          "enabled": true,
-          "bilateral": true,
-          "unselected": true,
           "gathered": true,
           "both": true,
           "behind": true,
@@ -331,7 +332,8 @@
             "signed": [
               0.00005460180182126351
             ],
-            "fixed": true
+            "fixed": true,
+            "seated": true
           },
           {
             "id": "foot_r",
@@ -340,14 +342,14 @@
             "signed": [
               -0.001302050892263651
             ],
-            "fixed": true
+            "fixed": true,
+            "seated": true
           }
         ],
         "pinned": "foot_r",
+        "light": "foot_l",
+        "shinJam": false,
         "gates": {
-          "enabled": true,
-          "bilateral": true,
-          "unselected": true,
           "gathered": true,
           "both": true,
           "behind": true,
@@ -448,7 +450,8 @@
               -0.001666114549152553,
               0.0013128723949193954
             ],
-            "fixed": true
+            "fixed": true,
+            "seated": true
           },
           {
             "id": "foot_r",
@@ -457,14 +460,14 @@
             "signed": [
               0.0000035530792956706136
             ],
-            "fixed": true
+            "fixed": true,
+            "seated": true
           }
         ],
         "pinned": "foot_l",
+        "light": "foot_r",
+        "shinJam": false,
         "gates": {
-          "enabled": true,
-          "bilateral": true,
-          "unselected": true,
           "gathered": true,
           "both": true,
           "behind": true,

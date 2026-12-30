@@ -22,6 +22,7 @@ function seatedPatch(f,p,trapped){
 // protective anatomy. Use anatomical responsibilities, not bone names.
 export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,probe){
   const guard=r.protection
+  const byId=new Map(parts.map(p=>[p.s.id,p]))
   const root=parts[0],chest=parts.find(p=>p.s.id===guard.counterpart)
   const weight=parts.reduce((w,p)=>w+p.s.mass,0)*gravity
   const forward=V().fromArray(guard.direction).applyQuaternion(basis)
@@ -145,11 +146,11 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
     support.clear()
     for(const p of parts){p.loaded=false;p.normal=0}
     for(const {id,ns} of f.reactions){
-      const p=parts.find(p=>p.s.id===id)
+      const p=byId.get(id)
       if(p)p.normal+=ns/dt
     }
     for(const c of f.contacts){
-      const p=parts.find(p=>p.s.id===c.id)
+      const p=byId.get(c.id)
       if(!p||c.signed>.002||(current==='rising'&&!p.normal))continue
       support.add(p.role)
       p.loaded=true
