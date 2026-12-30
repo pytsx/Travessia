@@ -16,7 +16,7 @@ export function sceneLighting(scene, profile, { sky, quality = profile.quality, 
   fill.position.fromArray(rim.position)
   scene.add(fill)
   const applyWeather = weather(scene, {
-    sky, rig, quality, fill, nightPalette: profile.nightPalette, nightLighting:profile.nightLighting, precipitationLighting:profile.precipitationLighting,
+    sky, rig, quality, fill, nightPalette: profile.nightPalette, nightLighting:profile.nightLighting, precipitationLighting:profile.precipitationLighting, fogRadiance:profile.fogRadiance,
     flashes: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
   })
   return { rig, applyWeather }

@@ -65,7 +65,8 @@ export function validateWorld(spec) {
 }
 
 export function worldClimate(spec, {spatial} = {}) {
-  const clock = climate(spatial?.checkpoint?.base?{...spec,checkpoint:spatial.checkpoint.base}:spec)
+  const macro=spatial?.frontProfile==='air-mass-v2'
+  const clock = climate({...spec,...(macro?{automaticSpanScale:3,automaticSeed:spatial.seed??spec.seed}:{}),...(spatial?.checkpoint?.base?{checkpoint:spatial.checkpoint.base}:{})})
   if (spec.weather !== 'auto'&&clock.state.time===0) clock.set(spec.weather)
   return spatial ? spatialClimate(clock,spatial) : clock
 }

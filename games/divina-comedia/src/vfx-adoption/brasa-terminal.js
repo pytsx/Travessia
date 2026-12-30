@@ -31,7 +31,7 @@ export function brasaTerminalPresenter(world,height){
   const shot=terminal.projectile, key=terminal.generation+':'+receipt.kind
   let phases=seen.get(shot);if(!phases){phases=new Set();seen.set(shot,phases)}
   if(phases.has(key)){duplicates++;return true}phases.add(key)
-  const variant=receipt.kind==='rupture'?'rupture':terminal.reason==='expired'?'expiry':terminal.reason==='actor'?(shot.heavy?'heavy':'normal'):'surface'
+  const variant=receipt.kind==='rupture'?'rupture':(terminal.reason==='expired'||terminal.reason==='range')?'expiry':terminal.reason==='actor'?(shot.heavy?'heavy':'normal'):'surface'
   return launch(variant,terminal.point,shot,seed)
  }
  function end(){for(const id of owned.keys())if(!world.inspect(id))owned.delete(id)}

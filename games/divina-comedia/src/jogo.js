@@ -1,4 +1,5 @@
 import {prepareCampaignWoodContact,campaignWoodContactPass} from './campaign-wood-contact.js'
+import {campaignHeightfieldVisit} from './campaign-heightfield-visit.js'
 import {createCampaignForestVisit} from './campaign-forest-visit.js'
 import {campaignMaterialState,campaignMaterialRegion} from './campaign-material-state.js'
 import {rockVegetationContact,rockVegetationContactOverhang} from '@travessia/engine/vegetation-contact'
@@ -87,10 +88,12 @@ function actor(kind, x, z, r = 0.39) {
 }
 export class Game {
   #interactions
-  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,forestOwnership=true,posedWoodContact=true}={}) {
+  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,forestOwnership=true,posedWoodContact=true,heightfieldImpact=false}={}) {
     this.dizimoPreview=dizimoPreview===true
     this.dizimoBodyEnabled=this.dizimoPreview||dizimoBodyEnabled===true
     this.forestOwnership=forestOwnership===true&&!this.dizimoBodyEnabled
+    this.heightfieldImpactRequested=heightfieldImpact===true
+    this.heightfieldVisit=null
     this.forestVisit=null
     this.posedWoodContact=posedWoodContact===true
     this.physicalBrasa = physicalBrasa === true
@@ -133,6 +136,7 @@ export class Game {
     const visit=createCampaignForestVisit(this)
     this.forestVisit=visit;this.vegetationResponse=visit.reaction;if(this.posedWoodContact)prepareCampaignWoodContact(visit);return visit
   }
+  prepareHeightfieldVisit(base){return this.heightfieldVisit=campaignHeightfieldVisit(this,base)}
   async prepareMotion() {
     await prepareCharacters()
     this.disposeMotion()
@@ -163,6 +167,7 @@ export class Game {
     this.motionSolids = this.obstacles
   }
   load(i) {
+    this.heightfieldVisit=null
     resetStormHazard(this)
     this.#interactions?.dispose()
     this.#interactions = undefined
@@ -214,9 +219,9 @@ export class Game {
       indexObstacles(this.obstacles)
     }
     // Campaign maps share one deterministic meteorological continuum. The
-    // normal local map uses 32×32 samples, aligned on the bridge's 260m stride.
+    // normal map uses 32×32 samples over an 806m continuum, aligned on the bridge's 260m stride.
     this.climate = worldClimate(this.field.spec, !edit&&!s.free ? {
-      spatial:{seed:s.seeds[0]??s.seeds[i],originZ:-260*i,frontProfile:"coherent-v1",sky:true,phaseTime:this.weatherEpoch+this.time,x:0,z:start,
+      spatial:{seed:s.seeds[0]??s.seeds[i],originZ:-260*i,cell:26,frontProfile:"air-mass-v2",sky:true,phaseTime:this.weatherEpoch+this.time,x:0,z:start,
         checkpoint:!this.climate&&s.weatherFieldCheckpoint?.chapter===i&&s.weatherFieldCheckpoint?.seed===s.seeds[0]?s.weatherFieldCheckpoint.value:null},
     } : {})
     this.climate.fieldChapter=i
@@ -1003,7 +1008,7 @@ export class Game {
       this.send('dead')
     }
   }
-  shoot(from, to, kind, damage, offset = 0, emission=null) {
+  shoot(from, to, kind, damage, offset = 0, emission=null,limits) {
     const heading=from===this.p?this.effectiveAim():from,origin=emission??from
     const profile=kind==='enemy'?'hostile':'friendly',policy=gameSpec.projectiles[profile]
     const a = (to ? angle(origin, to) : heading.yaw) + offset,
@@ -1022,11 +1027,11 @@ export class Game {
       vz: -speed * Math.cos(a) * Math.cos(pitch),
       vy: speed * Math.sin(pitch),
     }
-    this.shots.push(this.projectileMotion.launch(profile,shot,from))
+    this.shots.push(this.projectileMotion.launch(profile,shot,from,limits??{maxDistanceM:policy.speed[0]*policy.lifetime}))
   }
   projectiles(dt) {
     const runtime=this.projectileMotion,pass=runtime.beginPass()
-    const voxel=this.voxelSelvaFar?this.voxelPreview:null,contacts=[]
+    const voxel=this.voxelSelvaFar?this.voxelPreview:null,contacts=[],heightfieldContacts=[]
     const wood=this.shots.length&&this.posedWoodContact?campaignWoodContactPass(this,dt):null
     if(this.shots.length&&(!this.projectileContactCache||this.projectileContactObstacles!==this.obstacles)){
       this.projectileContactCache?.dispose();this.projectileContactCache=staticSolidContactCache()
@@ -1075,19 +1080,20 @@ export class Game {
       )
         this.changeCrate('ignite')
       runtime.commitPosition(frame,hit||end)
-      const expired=runtime.advanceClock(frame),below=!voxel&&!nativeGround&&!expired&&b.y<ground(this.field,b.x,b.z)
+      const clockEnded=runtime.advanceClock(frame),expired=clockEnded&&!(frame.bounded&&hit),below=!voxel&&!nativeGround&&!expired&&b.y<ground(this.field,b.x,b.z)
       if(expired||below||(wall&&hit===wall)){
         // Native terrain competes in the same wall/actor fraction race.
         // Existing exact ties prefer wall group and solid before terrain.
         // Keep semantically distinct normal ground and editable terrain.
         const terrain=voxel&&hit===wall&&wall?.contactPoint&&wall.body.kind==='terrain'
         const groundHit=nativeGround&&hit===wall&&wall?.body?.kind==='terrain'
-        const reason=expired?'expired':below||groundHit?'ground':terrain?'terrain':'wall'
+        const reason=expired?(frame.rangeExpired?'range':'expired'):below||groundHit?'ground':terrain?'terrain':'wall'
         const terminal=runtime.finish(frame,'consume',{reason,contact:reason==='wall'||reason==='terrain'||reason==='ground'&&groundHit})
         if(voxel){
           if(reason==='terrain'&&b.from===this.p&&b.physicalStimulus)contacts.push(terminal)
           else voxel.recordMiss(reason)
         }
+        if(groundHit&&reason==='ground'&&b.from===this.p&&b.physicalStimulus&&this.heightfieldVisit&&terminal.contactPoint)heightfieldContacts.push(terminal)
         if(!voxel&&reason==='wall'&&b.from===this.p){
           this.vegetationResponse?.impact(terminal)
           if(this.materialRegion&&b.thermalStimulus){
@@ -1133,7 +1139,7 @@ export class Game {
             b.vy = dy * speed
             b.vz = dz * speed
             delete b.thermalStimulus
-            const reflected=runtime.finish(frame,'reflect',{reason:'actor',contact:true,nextProfile:'friendly',owner:b.from})
+            const reflected=runtime.finish(frame,'reflect',{reason:'actor',contact:true,nextProfile:'friendly',owner:b.from,maxDistanceM:gameSpec.projectiles.friendly.speed[0]*gameSpec.projectiles.friendly.lifetime})
             this.sparks(reflected.projectile, 'ice', 28,undefined,undefined,protectedNow?Object.freeze({kind:'ward-reflected',terminal:reflected}):undefined)
             return true
           }
@@ -1179,6 +1185,7 @@ export class Game {
     // Resolve after all native queries for this fixed step. The first
     // committed edit must never change a later projectile's contact.
     if(contacts.length)voxel.resolveContacts(contacts)
+    if(heightfieldContacts.length)this.heightfieldVisit.resolve(heightfieldContacts)
     if (this.waves && this.mission.finished) this.shots.length = 0
     this.warnings = this.warnings.filter((w) => {
       if (w.from.hp <= 0) return false

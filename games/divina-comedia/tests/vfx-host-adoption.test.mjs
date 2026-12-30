@@ -8,7 +8,7 @@ import {fresh} from '../src/memoria.js'
 import {magicEffects} from '../src/magia.js'
 import {rankPreviewActor} from '../src/rank-vignette.js'
 import {receiptSeed} from '../src/vfx-adoption/receipts.js'
-import {brasaTerminalPresenter} from '../src/vfx-adoption/brasa-terminal.js'
+import {brasaTerminalPresenter,brasaTerminalRecipes} from '../src/vfx-adoption/brasa-terminal.js'
 let storage=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
 const v=(x=0,y=0,z=0)=>new Vector3(x,y,z)
 function rig(){const root=new Group();for(const [name,x] of [['Chama',-.25],['Chama suporte',.25],['Espada do peregrino',.3]]){const o=new Object3D();o.name=name;o.position.set(x,1.3,-.45);root.add(o)}return root}
@@ -99,4 +99,15 @@ test('production host ceremony all eight: native overlay factory and exact 129-c
    magic.endRankPreview();assert.equal(magic.vfxAdoptionStats.rank.shared.effects,0);assert.equal(magic.vfxAdoptionStats.rank.fire.effects,0);assert.equal(magic.vfxAdoptionStats.rank.context.effects,0)
   }
  }finally{magic?.dispose();g?.disposeMotion();restore();Math.random=old}
+})
+
+test('range termination adopts only existing dissipation recipe, never surface or actor impact',()=>{
+ const player={},projectile={x:1,y:30,z:4,from:player,kind:'fire',rank:3,heavy:true},plays=[]
+ const world={play:(plan,options)=>{plays.push({plan,options});return 'one'},inspect:()=>null,stop:()=>{}}
+ const presenter=brasaTerminalPresenter(world,()=>{throw Error('Dissipation must not query ground')})
+ const terminal={type:'terminated',source:player,projectile,reason:'range',generation:0,point:{x:1,y:30,z:4},target:null,contactId:null}
+ const data={receipt:{kind:'terminal',terminal}}
+ assert(presenter.accept(data,player,42));assert(presenter.accept(data,player,42))
+ assert.equal(plays.length,1);assert.equal(plays[0].plan,brasaTerminalRecipes.expiry);assert.equal(plays[0].options.sockets,undefined)
+ presenter.end();assert.equal(presenter.stats.active,0);presenter.dispose()
 })

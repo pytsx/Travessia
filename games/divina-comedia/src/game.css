@@ -1074,3 +1074,29 @@ pre {
 #dizimoPreviewHud{position:absolute;top:12%;left:50%;transform:translateX(-50%);width:max-content;max-width:92vw;text-align:center;padding:7px 12px;border:1px solid #adc5c680;background:#152329d9;color:#f1f2ec;border-radius:7px;pointer-events:none;font-size:clamp(11px,1.2vw,15px);line-height:1.35;box-sizing:border-box;font-variant-numeric:tabular-nums}
 #dizimoPreviewHud[hidden]{display:none}#dizimoPreviewCounts{color:#cde3df}
 #selvaVoxelSaveStatus{display:block;margin-top:3px;max-width:70ch;color:#e5d6ad;font-size:.82em;line-height:1.3}#selvaVoxelSaveStatus[hidden]{display:none}
+
+/* Paused regional cartography: use the same responsive chart and controls. */
+.map-layer-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  margin: 0 0 0.5em;
+}
+.map-layer-toolbar label { flex: none; margin: 0; }
+.map-layer-toolbar select { flex: 1; margin: 0; }
+.map-layer-legend {
+  color: #eee6d7;
+  background: #111b235c;
+  border: 1px solid #ad986447;
+  padding: 0.65em 0.85em;
+  margin: 0.55em 0 0.85em;
+}
+.map-layer-legend[hidden] { display: none; }
+.map-layer-gradient { height: 0.65em; margin: 0.45em 0 0.16em; border: 1px solid #eee6d777; }
+.map-layer-scales { display: flex; justify-content: space-between; font-size: 0.82em; }
+.map-layer-local { margin-top: 0.4em; font-weight: bold; }
+.map-layer-legend p { margin: 0.35em 0 0; line-height: 1.4; }
+@media (max-width: 620px) {
+  .map-layer-toolbar { display: block; }
+  .map-layer-toolbar select { margin-top: 0.25em; }
+}

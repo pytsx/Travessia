@@ -16,10 +16,10 @@ const out=resolve(process.env.SNAP_DIR||'dist/campaign-spatial-climate-proof'),p
 mkdirSync(out,{recursive:true})
 // Genuine checkpoint from the normal campaign at an existing automatic
 // rainy front, not a forced manual weather setting or an authored scene.
-// Seed 41 and t=52 have a naturally traversable coherent wet→dry front even when
+// Seed 1024 and t=205 have a naturally traversable coherent wet→dry front even when
 // software rendering severely limits the effective native walking speed.
 // Both routes use the same authored coherent-front checkpoint.
-const seed=41,frontTime=52
+const seed=1024,frontTime=205
 const data={...fresh('Clima local'),origin:'fire',difficulty:.57,seeds:{0:seed,1:seed+1}}
 const fixture=new Game(data)
 fixture.mode='play';fixture.time=frontTime;fixture.climate.update(frontTime,fixture.p.x,fixture.p.z,frontTime);fixture.save();fixture.disposeMotion()
@@ -65,7 +65,7 @@ try{
       },key(data.name,false))
       assert.ok(observed.count>10)
       const saved=observed.save
-      const clock=worldClimate({...gameSpec.world,seed:data.seeds[0]},{spatial:{seed:data.seeds[0],phaseTime:saved.weatherFieldTime,frontProfile:"coherent-v1",
+      const clock=worldClimate({...gameSpec.world,seed:data.seeds[0]},{spatial:{seed:data.seeds[0],phaseTime:saved.weatherFieldTime,cell:26,frontProfile:"air-mass-v2",
         checkpoint:saved.weatherFieldCheckpoint.value,x:observed.x,z:observed.z}})
       const origin=clock.sampleAt(frames[0]?.x??observed.x,frames[0]?.z??observed.z)
       const record={time:saved.weatherFieldTime,x:observed.x,z:observed.z,rain:clock.state.rain,wind:[clock.state.windX,clock.state.windZ],
@@ -83,7 +83,7 @@ try{
     // At the destination the spawn must still be wet at the exact same
     // simulation instant: this explicitly excludes a merely global clearing.
     const crossed=()=>{const a=frames[0],b=frames.at(-1);return a.z-b.z>20&&b.rain<=.005&&b.sameTimeOrigin.rain>.30}
-    for(let n=1;n<=12&&!crossed();n++){
+    for(let n=1;n<=24&&!crossed();n++){
       await page.keyboard.down('KeyW');try{await page.waitForTimeout(4200)}finally{await page.keyboard.up('KeyW')}
       await page.screenshot({path:join(out,`production-moving-${n}.png`)})
       frames.push(await chart());console.log('Production native position',frames.at(-1))

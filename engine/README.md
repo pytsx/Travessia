@@ -255,8 +255,39 @@ The optional meteorology profile `frontProfile:"coherent-v1"` makes
 two-dimensional low-pressure systems dominate a weaker, slower spatial
 wave, and correlates humidity on the same broad scale. It shares the
 existing 32×32 grid, four-Hz update, advection, wind and interpolation
-contracts. The original profile remains the generic default; the ordinary
-Divina campaign authors coherent v1. A regional front may cover much of a
+contracts. The original profile remains the generic default. A regional front may cover much of a
 chapter or leave it dry, but actual wet and dry regions coexist where a
 front edge crosses the world. No observer-dependent weather switch, added
 texture, new simulation or changed forced weather modes.
+
+### Macro-scale air masses
+
+The optional `air-mass-v2` front profile replaces the dominant spatial
+sine with seeded, advected two-dimensional pressure systems of 180 m
+nominal scale, plus correlated broad humidity and temperature variation.
+Normal Divina authors the existing 32×32 wind/sky snapshots at 26 m spacing
+(806 m between outer sample centers, versus 310 m before); 260 m chapter
+origins remain aligned. Moisture cells remain 10 m and sample the same
+weather through the aligned lattice adapter. The same field image continues
+to feed sky, water and all existing material, smoke, vegetation and rain
+consumers, with no extra texture or pass. Far sky outside the resident field
+still falls back to the existing authored envelope; this is not a global
+weather simulation.
+
+`worldClimate(...,{spatial:{frontProfile:"air-mass-v2",...}})` uses a 3×
+automatic weather interval (about 90–108 s) and smooth proportional transitions.
+The existing absolute meteorological time and seed drive both spatial
+advection and the automatic envelope/wind strength across chapter boundaries.
+Solar time, explicit authored/manual modes, and the existing lightning
+pulse remain on their original clock. The historical non-spatial `update(t)`
+contract is unchanged; macro spatial callers use the explicit automatic
+time method of the existing clock. Saves retain their existing clock
+checkpoint and global field time, without serializing a second field.
+
+This is deliberately a stylized, deterministic approximation of air-mass
+transport, not numerical weather prediction: [NOAA Air Masses](https://www.noaa.gov/jetstream/synoptic/air-masses),
+[NOAA Synoptic Meteorology](https://noaa.gov/jetstream-synoptic-large-scale-meteorology),
+[ECMWF atmospheric advection](https://www.ecmwf.int/en/newsletter/173/earth-system-science/new-way-computing-semi-lagrangian-advection-ifs).
+The referenced physical processes motivate spatial coherence and transport;
+the implementation retains an analytic advected field rather than solving
+the governing atmospheric equations.

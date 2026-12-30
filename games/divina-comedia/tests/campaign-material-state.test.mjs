@@ -22,9 +22,9 @@ test('local material response is authoritative without duplicating wetness or ob
  assert.equal(wet.strength,2)
 })
 test('actual normal campaign advances regional wetness, independent of observer, and reopens checkpoint',async()=>{
- const g=new Game(data());let copy
+ const g=new Game({...data(),seeds:{0:1024,1:1025}});let copy
  try{
-  g.mode='play';g.time=52;g.climate.update(52,g.p.x,g.p.z,52);await g.prepareMotion()
+  g.mode='play';g.time=205;g.climate.update(205,g.p.x,g.p.z,205);await g.prepareMotion()
   const initial={x:g.p.x,z:g.p.z}
   run(g,120)
   const before=g.materialState.checkpoint()

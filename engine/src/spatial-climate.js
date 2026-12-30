@@ -12,11 +12,12 @@ const roundWind=v=>Math.round(clamp(v/2*.5+.5,0,1)*255)
 
 export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval=.25,sky=false,frontProfile="legacy"}={}) {
   if(!Number.isInteger(seed)||!Number.isInteger(size)||size<4||size>64||
-    ![cell,interval,originX,originZ].every(Number.isFinite)||cell<=0||interval<=0||typeof sky!=='boolean'||!['legacy','coherent-v1'].includes(frontProfile))
+    ![cell,interval,originX,originZ].every(Number.isFinite)||cell<=0||interval<=0||typeof sky!=='boolean'||!['legacy','coherent-v1','air-mass-v2'].includes(frontProfile))
     throw new RangeError('Invalid meteorology grid')
   const low=-(size-1)*cell*.5, high=-low, n=noise(seed^0x17c419), humidNoise=noise(seed^0x44fa17)
   const rng=random(seed^0x7ad921),phase=rng()*Math.PI*2,phase2=rng()*Math.PI*2,bearing=rng()*Math.PI*2
-  const cx=Math.cos(bearing),cz=Math.sin(bearing),coherent=frontProfile==="coherent-v1"
+  const cx=Math.cos(bearing),cz=Math.sin(bearing),coherent=frontProfile==="coherent-v1",macro=frontProfile==="air-mass-v2"
+  const rotationX=Math.cos(phase),rotationZ=Math.sin(phase),macroScale=1/180
   let a=new Float32Array(size*size*N),b=new Float32Array(a.length),bucket=NaN,revision=0,blend=0
   const windImage=new Uint8Array(size*size*4),skyImage=sky?new Uint8Array(size*size*4):null
   let fieldTime=0
@@ -25,6 +26,12 @@ export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval
   function pressure(x,z,t){
     const u=x-t*.9*cx,v=z-t*.9*cz
     // Broad coherent pressure systems retain the same global advection.
+    if(macro){
+      // Advect pressure systems as broad two-dimensional masses, without a
+      // periodic directional sine which creates parallel rain bands.
+      const rx=(u*rotationX-v*rotationZ)*macroScale,rz=(u*rotationZ+v*rotationX)*macroScale
+      return clamp(.5+.8*n(rx,rz)+.10*humidNoise(rx*2.1,rz*2.1),0,1)
+    }
     if(coherent)return clamp(.5+.16*Math.sin(u*.018+v*.011+phase)+.46*n(u*.014,v*.014),0,1)
     return clamp(.5+.34*Math.sin(u*.051+v*.031+phase)+.16*n(u*.018,v*.018),0,1)
   }
@@ -32,13 +39,15 @@ export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval
     for(let iz=0;iz<size;iz++)for(let ix=0;ix<size;ix++){
       const x=originX+low+ix*cell,z=originZ+low+iz*cell,i=(iz*size+ix)*N
       const p=pressure(x,z,t),u=x-t*.9*cx,v=z-t*.9*cz
-      const h=clamp(.79-.67*p+(coherent?.08*humidNoise(u*.012,v*.012):.18*humidNoise(u*.044,v*.044)),0,1)
-      const heat=clamp(.53+.23*Math.sin(u*.022-v*.019+phase2)+.13*p,0,1)
+      const rx=(u*rotationX-v*rotationZ)*macroScale,rz=(u*rotationZ+v*rotationX)*macroScale
+      const h=clamp(.79-.67*p+(macro?.035*humidNoise(rx*2.7,rz*2.7):coherent?.08*humidNoise(u*.012,v*.012):.18*humidNoise(u*.044,v*.044)),0,1)
+      const heat=clamp(.53+(macro?.23*humidNoise(rx*.7,rz*.7):.23*Math.sin(u*.022-v*.019+phase2))+.13*p,0,1)
       const cloud=smooth((h-.22)/.56)
       // Pressure gradients rotate the prevailing current toward low pressure;
       // bounded local gusts travel across the world rather than the camera.
-      const dx=pressure(x+4,z,t)-pressure(x-4,z,t),dz=pressure(x,z+4,t)-pressure(x,z-4,t)
-      const gust=clamp(.5+.34*Math.sin(u*.098-v*.083-t*.3+phase2)+.16*humidNoise(u*.12,v*.12),0,1)
+      const d=macro?12:4
+      const dx=pressure(x+d,z,t)-pressure(x-d,z,t),dz=pressure(x,z+d,t)-pressure(x,z-d,t)
+      const gust=clamp(.5+.34*Math.sin(u*(macro?.048:.098)-v*(macro?.037:.083)-t*.3+phase2)+.16*humidNoise(u*(macro?.04:.12),v*(macro?.04:.12)),0,1)
       const wx=cx-dx*4+dz*2,wz=cz-dz*4-dx*2,mag=Math.hypot(wx,wz)||1
       const speed=.68+.36*gust+.20*(1-p)
       out[i]=p;out[i+1]=heat;out[i+2]=h;out[i+3]=cloud
@@ -75,7 +84,7 @@ export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval
     return out
   }
   update(0)
-  return Object.freeze({update,sample,size,cell,min:low,max:high,originX,originZ,interval,windImage,...(coherent?{frontProfile}:{}),
+  return Object.freeze({update,sample,size,cell,min:low,max:high,originX,originZ,interval,windImage,...(coherent||macro?{frontProfile}:{}),
     get blend(){return blend},get revision(){return revision},get bytes(){return a.byteLength+b.byteLength+windImage.byteLength+(skyImage?.byteLength??0)},
     ...(skyImage?{skyImage,advection:Object.freeze([cx*.9,cz*.9]),skyNoiseOffset:(seed>>>0)%4096/4096}:{}),get fieldTime(){return fieldTime}})
 }
@@ -117,7 +126,7 @@ export function spatialClimate(clock,options={}){
     return out
   }
   function update(t,px=x,pz=z,worldTime=t+phaseTime,sourceField=field,sourceZOffset=0){
-    const base=clock.update(baseOffset+t),dt=t-lastTime
+    const base=field.frontProfile==='air-mass-v2'?clock.updateAutomatic(baseOffset+t,worldTime):clock.update(baseOffset+t),dt=t-lastTime
     x=px;z=pz;lastTime=t;fieldTime=worldTime
     weight=mix(from,target,smooth((base.time-transition)/2.4))
     field.update(worldTime)

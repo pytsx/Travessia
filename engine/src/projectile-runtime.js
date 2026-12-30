@@ -79,10 +79,11 @@ export function projectileRuntime(definition,{event=()=>{}}={}){
       assert(speed>=p.speed[0]-1e-8&&speed<=p.speed[1]+1e-8,'launch speed')
     }
   }
-  function register(name,shot,owner,launch){
+  function register(name,shot,owner,launch,maxDistanceM){
     const p=profile(name)
     assert(!state.has(shot),'duplicate launch');validateShot(shot,p,launch)
-    const s={id:++serial,generation:0,name,owner,pass:0,ended:false}
+    assert(maxDistanceM==null||ranged(maxDistanceM,.001,10000),'distance budget')
+    const s={id:++serial,generation:0,name,owner,pass:0,ended:false,remainingM:maxDistanceM??null}
     state.set(shot,s);return s
   }
   function begin(shot,name,dt,token,owner){
@@ -94,12 +95,22 @@ export function projectileRuntime(definition,{event=()=>{}}={}){
     assert(s.name===name,'profile changed outside reflection');validateShot(shot,p,false)
     if(p.clock==='remaining'&&shot.life<=0){s.ended=true;return null}
     s.pass=pass;s.owner=owner
+    // A bounded launch uses the actual swept chord, never displacement
+    // from its birthplace (which would undercount a turning trajectory).
+    // Limit the lifetime step as well, so every query stays inside both
+    // budgets. Legacy unbounded launch callers retain their old clock.
+    const bounded=s.remainingM!=null
+    const step=bounded?Math.min(dt,p.clock==='remaining'?shot.life:Math.max(0,p.lifetime-shot.age)):dt
     const acceleration=gravity(shot,p)
-    if(Array.isArray(p.gravity)||acceleration!==0)shot.vy-=acceleration*dt
-    const end={x:shot.x+shot.vx*dt,y:shot.y+shot.vy*dt,z:shot.z+shot.vz*dt}
+    if(Array.isArray(p.gravity)||acceleration!==0)shot.vy-=acceleration*step
+    const length=Math.hypot(shot.vx,shot.vy,shot.vz)*step
+    const rangeExpired=bounded&&length>=s.remainingM
+    const fraction=rangeExpired&&length>0?s.remainingM/length:1
+    const travelStep=step*fraction
+    const end={x:shot.x+shot.vx*travelStep,y:shot.y+shot.vy*travelStep,z:shot.z+shot.vz*travelStep}
     assert(point(end),'segment')
-    const frame={projectileId:s.id,generation:s.generation,end}
-    frames.set(frame,{shot,s,p,dt,pass,clocked:false,positioned:false,swept:false,finished:false,result:null})
+    const frame={projectileId:s.id,generation:s.generation,end,bounded,rangeExpired}
+    frames.set(frame,{shot,s,p,dt:travelStep,pass,clocked:false,positioned:false,swept:false,finished:false,result:null})
     return frame
   }
   function current(frame){
@@ -131,23 +142,32 @@ export function projectileRuntime(definition,{event=()=>{}}={}){
   function advanceClock(frame){
     const f=current(frame)
     assert(!f.clocked,'clock already advanced');f.clocked=true
-    if(f.p.clock==='remaining')return (f.shot.life-=f.dt)<=0
-    return (f.shot.age+=f.dt)>f.p.lifetime
+    if(f.p.clock==='remaining'){
+      f.shot.life-=f.dt
+      return f.shot.life<=0||frame.rangeExpired
+    }
+    f.shot.age+=f.dt
+    return (frame.bounded?f.shot.age>=f.p.lifetime:f.shot.age>f.p.lifetime)||frame.rangeExpired
   }
   function commitPosition(frame,at=frame.end){
     const f=current(frame)
     assert(!f.positioned&&point(at),'position commit');f.positioned=true
+    if(f.s.remainingM!=null){
+      const traveled=Math.hypot(at.x-f.shot.x,at.y-f.shot.y,at.z-f.shot.z)
+      assert(traveled<=f.s.remainingM+1e-7,'distance commit exceeds budget')
+      f.s.remainingM=Math.max(0,f.s.remainingM-traveled)
+    }
     f.shot.x=at.x;f.shot.y=at.y;f.shot.z=at.z
   }
   function outside(frame){
     const f=current(frame),extent=f.p.extent
     return extent!=null&&(Math.abs(frame.end.x)>extent||Math.abs(frame.end.z)>extent)
   }
-  function finish(frame,outcome,{reason,contact=false,nextProfile,owner}={}){
+  function finish(frame,outcome,{reason,contact=false,nextProfile,owner,maxDistanceM}={}){
     const f=current(frame)
     assert(['continue','consume','reflect'].includes(outcome)&&typeof contact==='boolean','disposition')
     if(outcome==='continue'){
-      assert(!contact&&f.clocked&&f.positioned,'incomplete continued step')
+      assert(!contact&&f.clocked&&f.positioned&&!frame.rangeExpired,'incomplete continued step')
       f.finished=true;return
     }
     assert(id(reason)&&(!contact||f.result?.terrain||f.result?.hit),'contact outcome')
@@ -155,13 +175,14 @@ export function projectileRuntime(definition,{event=()=>{}}={}){
     if(next){
       validateShot(f.shot,next,false)
       assert(contact&&next.clock===f.p.clock,'reflection profile')
+      assert(maxDistanceM==null||ranged(maxDistanceM,.001,10000),'distance budget')
     }
     f.finished=true
     // Reflection hands the same live shot to a new ownership generation.
     // Host decides damage/ward/material response; the runtime reports once.
     const source=f.s.owner,generation=f.s.generation
     if(outcome==='consume')f.s.ended=true
-    else {f.s.name=nextProfile;f.s.owner=owner;f.s.generation++}
+    else {f.s.name=nextProfile;f.s.owner=owner;f.s.generation++;f.s.remainingM=maxDistanceM??null}
     const at=contact?f.result.point:f.shot
     const witness=contact&&!f.result.terrain?f.result.hit?.contactPoint:null
     const surface=contact&&!f.result.terrain?f.result.hit?.surface:null
@@ -189,7 +210,7 @@ export function projectileRuntime(definition,{event=()=>{}}={}){
       if(eligible(target)&&dist(target,origin)<radius&&visible(target,origin))yield target
   }
   return {
-    launch(name,shot,owner){register(name,shot,owner,true);return shot},
+    launch(name,shot,owner,{maxDistanceM}={}){register(name,shot,owner,true,maxDistanceM);return shot},
     beginPass(){return ++pass},begin,sweep,advanceClock,commitPosition,outside,finish,volume
   }
 }

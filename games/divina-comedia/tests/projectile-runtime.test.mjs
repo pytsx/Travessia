@@ -71,3 +71,60 @@ test('normal Selva procedural tree finite height: real Brasa shot hits trunk, fl
     }
   }finally{g.disposeMotion()}
 })
+
+// Actual paid Game path, not a manually constructed projectile.
+test('Brasa and Meteoro all three ranks dissipate at authored reach, no distant or phantom damage/practice',async()=>{
+ const {castGift,gifts}=await import('../src/dons.js')
+ for(const rank of [1,2,3])for(const heavy of [false,true]){
+  const {g,add,events}=arena()
+  try{
+   g.trial=null;g.book.profile.ranks.fire=rank
+   const reach=gifts.fire.ranks[rank-1].reachM[heavy?'hold':'tap']
+   const distant=add(0,-reach-3),progress=structuredClone(g.book.progress('fire')),start=g.data.spells
+   assert(g.equip('fire'));if(heavy)castGift(g,'fire',true);else g.action('primary')
+   assert.equal(g.data.spells,start+1);assert.equal(g.shots.length,1)
+   const shot=g.shots[0],origin=[shot.x,shot.y,shot.z]
+   g.shots.push(shot) // existing reference alias cannot extend its budget
+   for(let i=0;i<300&&g.shots.length;i++)g.projectiles(dt)
+   assert.equal(g.shots.length,0);assert.equal(events.length,1);assert.equal(events[0].reason,'range')
+   assert.equal(events[0].target,null);assert.equal(events[0].contactId,null);assert.equal(distant.hp,500)
+   assert(Math.abs(Math.hypot(shot.x-origin[0],shot.y-origin[1],shot.z-origin[2])-reach)<1e-7)
+   assert.deepEqual(g.book.progress('fire'),progress)
+   console.log('REACH',JSON.stringify({rank,heavy,reach,point:events[0].point,distantHp:distant.hp}))
+  }finally{g.disposeMotion();g.disposeForestVisit()}
+ }
+})
+test('actual paid collision strictly before range wins even on the final step; wall beats actor and beyond wall is never queried as hit',async()=>{
+ const {castGift}=await import('../src/dons.js')
+ for(const kind of ['actor','wall','far']){
+  const {g,add,events}=arena()
+  try{
+   g.trial=null;g.book.profile.ranks.fire=1
+   const target=add(0,kind==='far'?-26:-23.5)
+   if(kind==='wall')g.obstacles=[{x:0,z:-22.8,r:.2,h:2.5}]
+   if(kind==='far')g.obstacles=[{x:0,z:-25.5,r:.2,h:2.5}]
+   assert(g.equip('fire'));castGift(g,'fire',false);assert.equal(g.shots.length,1)
+   g.projectiles(.96);assert.equal(g.shots.length,1)
+   g.projectiles(.3);assert.equal(g.shots.length,0);assert.equal(events.length,1)
+   assert.equal(events[0].reason,kind==='far'?'range':kind)
+   assert.equal(target.hp,kind==='actor'?464:500)
+   assert.equal(events[0].contactId,kind==='far'?null:'1:0')
+   if(kind==='wall')assert.equal(events[0].target,g.obstacles[0])
+  }finally{g.disposeMotion();g.disposeForestVisit()}
+ }
+})
+
+test('normal save retains paid cast/rank, never an in-flight distance ledger or ghost projectile',()=>{
+ const data={...fresh('Alcance salvo'),origin:'fire',seeds:{0:234890},gifts:{ranks:{fire:2}}}
+ let saved
+ const g=new Game(data,(type,value)=>{if(type==='save')saved=JSON.parse(JSON.stringify(value))})
+ let reopened
+ try{
+  g.mode='play';assert(g.equip('fire'));g.p.pitch=1.25;g.action('primary')
+  assert.equal(g.shots.length,1);assert.equal(g.data.spells,1)
+  g.save();assert(saved);assert.equal(saved.spells,1);assert.equal(saved.gifts.ranks.fire,2)
+  assert(!('shots' in saved));assert(!('remainingM' in saved))
+  reopened=new Game(saved);assert.equal(reopened.shots.length,0);assert.equal(reopened.book.rank('fire'),2)
+  assert.equal(reopened.data.spells,1)
+ }finally{reopened?.disposeMotion();reopened?.disposeForestVisit();g.disposeMotion();g.disposeForestVisit()}
+})

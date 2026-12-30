@@ -146,3 +146,59 @@ test('coherent v1 doubles contiguous wet runs and reduces abrupt gradients witho
   clock.update(52);assert.ok(clock.state.rain>.35&&clock.sampleAt(0,5).rain===0)
   clock.set('rain');clock.update(55);assert.equal(clock.sampleAt(0,5).rain,.58);assert.equal(clock.sampleAt(0,43).rain,.58)
 })
+
+test('air-mass v2 supports broader, persistent pressure systems and high-sky coverage with unchanged field resources',()=>{
+ const seeds=[41,42,234890,234896,...Array.from({length:12},(_,i)=>1000+i)]
+ const wet=h=>{const k=Math.max(0,Math.min(1,(h-.40)/.28));return k*k*(3-2*k)}
+ function measure(frontProfile,cell){
+  let runM=0,runs=0,trans=0,rows=0,grad=0,edges=0,authority=0,rays=0,duration=0,durations=0,domainDual=0
+  for(const seed of seeds){
+   const f=meteorology({seed,frontProfile,cell,sky:true}),bytes=f.bytes,image=f.skyImage
+   assert.equal(bytes,65536);assert.equal(f.size,32);assert.equal(f.interval,.25)
+   for(const time of [45,135,225]){
+    f.update(time);assert.equal(f.skyImage,image);assert.equal(f.bytes,bytes)
+    const grid=Array.from({length:57},(_,j)=>Array.from({length:57},(_,i)=>wet(f.sample(i*2-56,j*2-56).humidity)))
+    for(const lines of [grid,grid.map((_,j)=>grid.map(row=>row[j]))])for(const line of lines){
+     let run=0,prev=-1,last=-1;rows++
+     for(const v of line){if(prev>=0){grad+=Math.abs(v-prev);edges++}prev=v
+      const c=v>.8?1:v<.05?0:-1;if(c>=0){if(last>=0&&last!==c)trans++;last=c}
+      if(v>.8)run++;else if(run){runM+=run*2;runs++;run=0}}
+     if(run){runM+=run*2;runs++}
+    }
+    let min=1,max=0
+    for(let z=f.min;z<=f.max;z+=cell)for(let x=f.min;x<=f.max;x+=cell){const v=wet(f.sample(x,z).humidity);min=Math.min(min,v);max=Math.max(max,v)}
+    domainDual+=min<.05&&max>.8
+    for(const h of [70,116])for(const [ox,oy,oz] of [[0,2,43],[56,5,56]])for(const dy of [.34,.45,.55,.65,.75])for(let i=0;i<60;i++){
+     const az=i*Math.PI/30,d=(h-oy)/dy*Math.sqrt(1-dy*dy),x=ox+Math.cos(az)*d,z=oz+Math.sin(az)*d
+     const edge=Math.max(0,Math.min(1,Math.min(x-f.min,f.max-x,z-f.min,f.max-z)/(cell*2)))
+     authority+=edge*edge*(3-2*edge)>=.9;rays++
+    }
+   }
+   let run=0;for(let time=0;time<=720;time+=6){f.update(time);if(wet(f.sample(0,43).humidity)>.8)run++;else if(run){duration+=run*6;durations++;run=0}}if(run){duration+=run*6;durations++}
+  }
+  return {run:runM/runs,trans:trans/rows,gradient:grad/edges,authority:authority/rays,duration:duration/durations,domainDual:domainDual/(seeds.length*3)}
+ }
+ const old=measure('coherent-v1',10),macro=measure('air-mass-v2',26)
+ assert.ok(macro.trans<old.trans*.5);assert.ok(macro.gradient<old.gradient*.6)
+ assert.ok(macro.run>old.run*1.3);assert.ok(macro.duration>old.duration*1.8)
+ assert.ok(macro.authority>.9&&macro.authority>old.authority+.25);assert.ok(macro.domainDual>.85)
+ console.log('Air mass scale, continuity and high-sky field coverage:',{old,macro})
+})
+
+test('air-mass automatic envelope shares absolute meteorological phase across regions while manual and solar clocks remain independent',()=>{
+ const spec={weather:'auto',hour:23,daySeconds:1800,seed:41},spatial={seed:41,cell:26,frontProfile:'air-mass-v2',sky:true},a=worldClimate(spec,{spatial}),b=worldClimate({...spec,hour:17,seed:42},{spatial:{...spatial,originZ:-260}})
+ a.update(100,0,-143,100);b.update(0,0,117,100)
+ const va=a.sampleAt(0,-143),vb=b.sampleAt(0,117)
+ for(const k of ['pressure','temperature','humidity','cloud','rain','fog','storm','wind','windX','windZ'])near(va[k],vb[k])
+ assert.equal(a.skyField().from[0],b.skyField().from[0]);assert.notEqual(a.state.hour,b.state.hour)
+ const c=climate(spec),slow=climate({...spec,automaticSpanScale:3});c.update(35);slow.update(105)
+ for(const k of ['rain','fog','storm'])near(c.state[k],slow.state[k])
+ c.update(36);slow.update(108);for(const k of ['rain','fog','storm'])near(c.state[k],slow.state[k]);assert.notEqual(c.state.hour,slow.state.hour)
+ // Extra positional arguments on the historical non-spatial update remain ignored.
+ const plain=climate(spec),legacy=climate(spec);plain.update(45,-20,30,90);legacy.update(45);assert.deepEqual(plain.state,legacy.state)
+ for(const mode of ['rain','storm','fog','clear']){
+  a.set(mode);b.set(mode);const next=a.state.time+3;a.update(next,0,-143,next);b.update(next-100,0,117,next)
+  near(a.state.rain,b.state.rain);near(a.state.fog,b.state.fog);near(a.state.storm,b.state.storm)
+ }
+ assert.equal(a.state.rain,0);assert.equal(a.state.fog,0)
+})

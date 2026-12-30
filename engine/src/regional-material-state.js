@@ -57,8 +57,9 @@ export function regionalClimateSource(climate,neighbors=[]){
  check(typeof climate?.sampleAt==='function'&&climate.state?.spatial===true&&Array.isArray(neighbors)&&neighbors.length<L.footprints,'spatial climate facade')
  const byOrigin=new Map()
  for(const owner of [climate,...neighbors]){
-  const f=owner?.field
-  check(typeof f?.sample==='function'&&f.cell===L.cellM&&f.interval===L.intervalTicks*fixedStep&&
+  const f=owner?.field,reference=climate.field
+  check(typeof f?.sample==='function'&&Number.isFinite(f.cell)&&f.cell>0&&f.cell===reference?.cell&&
+    (f.originX+f.min-reference.originX-reference.min)%f.cell===0&&(f.originZ+f.min-reference.originZ-reference.min)%f.cell===0&&f.interval===L.intervalTicks*fixedStep&&
     [f.originX,f.originZ].every(v=>range(v,-L.coordinateM,L.coordinateM)&&v%L.cellM===0)&&
     Number.isFinite(f.min)&&Number.isFinite(f.max)&&f.min<f.max,'aligned weather field')
   const key=cellKey(f.originX,f.originZ),old=byOrigin.get(key)

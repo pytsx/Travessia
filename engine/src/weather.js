@@ -181,11 +181,31 @@ function precipitationLightingSample(profile,s,out){
   return out
 }
 
+// Optional low-sun aerosol radiance. Fog's opacity still represents optical
+// depth; its scattered-light radiance must not be treated as a lit white
+// surface. The same normalized solar elevation and day transition already
+// drive sky and ground lighting. Night (day=0) and high sun remain neutral;
+// authored haze can stay colored without a hard hour or camera-dependent cap.
+export function defineFogRadiance(profile){
+  if(profile===undefined)return undefined
+  const keys=['version','lowSunAttenuation','recoveryElevation','matchSkyEnvelope']
+  if(!profile||Object.getPrototypeOf(profile)!==Object.prototype||Object.keys(profile).length!==keys.length||
+    !keys.every(k=>Object.hasOwn(profile,k))||profile.version!==1||
+    !Number.isFinite(profile.lowSunAttenuation)||profile.lowSunAttenuation<0||profile.lowSunAttenuation>1||
+    !Number.isFinite(profile.recoveryElevation)||profile.recoveryElevation<=0||profile.recoveryElevation>1||
+    typeof profile.matchSkyEnvelope!=='boolean')throw new RangeError('Invalid fog radiance profile')
+  return Object.freeze({...profile})
+}
+const lowSunTransition=(profile,day,altitude)=>profile?day*(1-T.MathUtils.smoothstep(Math.max(0,altitude),0,profile.recoveryElevation)):0
+export function fogSolarRadiance(profile,day,altitude){
+  return profile?1-profile.lowSunAttenuation*lowSunTransition(profile,day,altitude):1
+}
+
 // Capture the authored palette once. All consumers keep their uniform
 // references (notably the reflection, water and volumetric passes).
 export function weather(
   scene,
-  { sky, rig, quality = 1, nightPalette = false, fill, flashes = true, nightLighting, precipitationLighting },
+  { sky, rig, quality = 1, nightPalette = false, fill, flashes = true, nightLighting, precipitationLighting, fogRadiance },
 ) {
   if (
     !scene.fog?.isFogExp2 ||
@@ -195,6 +215,7 @@ export function weather(
   )
     throw new TypeError('Expected atmosphere, daylight, exponential fog and quality 0..2')
   const nightProfile=defineNightLighting(nightLighting),nightScale={}
+  const fogProfile=defineFogRadiance(fogRadiance)
   const precipitationProfile=definePrecipitationLighting(precipitationLighting),precipitationScale={}
   const u = sky.uniforms,
     sun = rig.sun,
@@ -291,12 +312,22 @@ export function weather(
       p.dest.add(lightning)
     }
     u.glow.value.multiplyScalar(visibility * (1 - skyCloud * 0.93))
+    // Match the local sky optical envelope, not an independent warm/cloud
+    // choice. Regional sky rays retain their own direction-dependent field.
+    // Keep the already approved night and high-sun grades exact; match
+    // the shared optical envelope continuously through the low-sun phase.
+    // Native A/B can disable just this optional recipe in an already live
+    // scene. Production builds erase the diagnostic branch.
+    const activeFog=typeof __TEST__!=='undefined'&&__TEST__&&globalThis.__fogRadianceOriginal===true?undefined:fogProfile
+    const fogTone=activeFog?.matchSkyEnvelope?lowSunTransition(activeFog,day,s.altitude):0
+    const fogWarmth=T.MathUtils.lerp(warmth,skyWarmth,fogTone)
+    const fogCloud=T.MathUtils.lerp(cloud,skyCloud,fogTone)
     scene.fog.color
       .copy(nightPalette ? baseFog : darkFog)
       .lerp(fogDay, day)
-      .lerp(amber, warmth * 0.56)
+      .lerp(amber, fogWarmth * 0.56)
     grey.copy(haze).multiplyScalar(0.18 + 0.64 * day)
-    scene.fog.color.lerp(grey, cloud).multiplyScalar(stormOptics.fogLight*nightScale.fog*precipitationScale.fog).add(lightning.multiplyScalar(0.46))
+    scene.fog.color.lerp(grey, fogCloud).multiplyScalar(stormOptics.fogLight*nightScale.fog*precipitationScale.fog*fogSolarRadiance(activeFog,day,s.altitude)).add(lightning.multiplyScalar(0.46))
     updateSceneAtmosphere(scene,{density:density*(1+fog*2.25+s.rain*.42)*stormOptics.fogDensity*sampleRainFogDensity(sky.rainFogDensity,s)*precipitationScale.fogDensity,time:s.windTravel})
     u.horizon.value.lerp(scene.fog.color, Math.min(1, fog + 0.68 * s.rain))
     u.pole.value.lerp(scene.fog.color, 0.67 * fog)

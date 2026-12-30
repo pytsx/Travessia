@@ -8,7 +8,7 @@ import {soilSteps,regionalTerrainMoistureBinding,continuationFor} from '../src/p
 import {extent} from '../src/relevo.js'
 import {finishSteps} from '@travessia/engine'
 import {dispose} from '@travessia/engine/graphics'
-const data=()=>({...fresh('Solo regional'),origin:'fire',seeds:{0:41,1:42}})
+const data=()=>({...fresh('Solo regional'),origin:'fire',seeds:{0:1024,1:1025}})
 function renderSoil(g){
  const scene=new T.Scene(),placeholder=new T.Texture(),a={tex:{tiles:Array(7).fill(placeholder)},mesh(scene,geo,material){const m=new T.Mesh(geo,material);scene.add(m);return m}}
  const draw=finishSteps(soilSteps(scene,a,g,{intersectsBox:()=>false},0))
@@ -35,7 +35,7 @@ const run=(g,n)=>{for(let i=0;i<n;i++)g.tick(1/60)}
 test('actual normal soil, both point-light variants and continuation share one region-projected physical texture; save/reopen exact',()=>{
  const g=new Game(data());let view,copy,copyView
  try{
-  g.mode='play';g.time=52;g.climate.update(52,g.p.x,g.p.z,52);run(g,120)
+  g.mode='play';g.time=205;g.climate.update(205,g.p.x,g.p.z,205);run(g,120)
   view=renderSoil(g);view.view()
   const {grid,lit}=view
   assert.ok(grid?.isDataTexture);assert.equal(lit.uniforms.terrainMoistureEnabled.value,1)
@@ -55,7 +55,7 @@ test('actual normal soil, both point-light variants and continuation share one r
 test('actual prepared source and destination scene bindings rebind on bridge activation without switching local coordinate frame',()=>{
  const g=new Game(data());let next,sourceView,destView
  try{
-  g.mode='play';g.time=52;g.climate.update(52,g.p.x,g.p.z,52);run(g,120)
+  g.mode='play';g.time=205;g.climate.update(205,g.p.x,g.p.z,205);run(g,120)
   sourceView=renderSoil(g);sourceView.view()
   const originalRegion=g.materialRegion
   next=prepareCampaignLink(g).next;destView=renderSoil(next);destView.view()

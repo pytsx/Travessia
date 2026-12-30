@@ -5,7 +5,9 @@ const clamp=x=>Math.max(0,Math.min(1,x)),mix=(a,b,t)=>a+(b-a)*t
 const smooth=x=>{const t=clamp(x);return t*t*(3-2*t)}
 // Reuse the engine quality tiers (0–2); explicit cloud preference is
 // separate from physical weather: 0 legacy, 1 economical, 2 auto, 3 high.
-export const DEFAULT_CLOUD_PREFERENCE=1
+// A stored valid choice is always honored; only missing/invalid values use
+// this default. The old settings writer persisted implicit and chosen 1 alike.
+export const DEFAULT_CLOUD_PREFERENCE=0
 export function resolveCloudDetail(quality,preference=DEFAULT_CLOUD_PREFERENCE){
  if(!Number.isInteger(quality)||quality<0||quality>2||!Number.isInteger(preference)||preference<0||preference>3)throw RangeError('Invalid cloud quality')
  return preference===2?quality+1:preference

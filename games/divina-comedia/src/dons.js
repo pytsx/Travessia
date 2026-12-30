@@ -67,7 +67,8 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false,presentation}={}){
   const ritual = !combatOnly && g.trial?.spell(id, r,presentation)
   if (ritual) { return {useful:true,ritual:true,projectile,ward,cameraTravel} }
   if (id === 'fire') {
-    g.shoot(p, g.aim(38, 0.135, true), 'fire', r.damage)
+    const rangeM=r.reachM[heavy?'hold':'tap']
+    g.shoot(p, g.aim(rangeM, 0.135, true), 'fire', r.damage,0,null,{maxDistanceM:rangeM})
     projectile = g.shots.at(-1)
     projectile.rank = rank
     projectile.heavy = heavy
@@ -99,8 +100,8 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false,presentation}={}){
       useful ||= m.hp < before[0] || m.boundUntil > (before[1]??0) || m.pulling > (before[2]??0) || m.stun > (before[3]??0)
     }
   } else if (id === 'bolt' || id === 'drain') {
-    let m = g.aim(22, 0.21, true)
-    if (heavy && id === 'drain') m = g.nearest(near(g, 10))
+    let m = g.aim(gifts[id].targetRangeM, 0.21, true)
+    if (heavy && id === 'drain') m = g.nearest(near(g, gifts.drain.chargedAreaM))
     if (!m) {
       if(combatOnly)return null
       missedTarget=true
@@ -125,13 +126,13 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false,presentation}={}){
         m = g.nearest(
           g.alive.filter(
             (x) =>
-              !seen.has(x) && dist(x, from) < (id === 'bolt' ? 8 : 10) && g.canSee(from, x),
+              !seen.has(x) && dist(x, from) < (id === 'bolt' ? gifts.bolt.chainHopM : gifts.drain.chargedAreaM) && g.canSee(from, x),
           ),
           from,
         )
     }
   } else if (id === 'gust') {
-    const enemies = near(g, 10).filter(
+    const enemies = near(g, gifts.gust.areaM).filter(
       (m) => heavy || Math.abs(turn(heading.yaw, angle(p, m))) < 0.85,
     )
     if (!enemies.length&&combatOnly) return null
@@ -145,11 +146,11 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false,presentation}={}){
       g.effects.apply('damage',m,g.time,{amount:r.damage*(frozen||1)},p)
       useful ||= m.hp < before[0] || m.stun > (before[1]??0) || m.wind < before[2] || m.push !== before[3]
     }
-    g.send('nova', { x: p.x, z: p.z, radius: 10, kind: 'gust',presentation })
+    g.send('nova', { x: p.x, z: p.z, radius: gifts.gust.areaM, kind: 'gust',presentation })
   } else if (id === 'heal') {
     if (combatOnly && p.hp >= p.max && !heavy && !(g.boss?.kind === 'Dragão do Lete' && g.boss.duel.cast))
       return null
-    if (heavy) for (const m of near(g,8)) { const hp=m.hp; g.effects.apply('damage',m,g.time,{amount:Math.round(r.hp*.6)},p); useful ||= m.hp<hp }
+    if (heavy) for (const m of near(g,gifts.heal.chargedAreaM)) { const hp=m.hp; g.effects.apply('damage',m,g.time,{amount:Math.round(r.hp*.6)},p); useful ||= m.hp<hp }
     const before=[p.hp,p.energy]
     g.effects.apply('restore',p,g.time,{amount:r.hp},p)
     if (rank === 3) g.effects.apply('energize',p,g.time,{},p)
@@ -160,7 +161,7 @@ function applyGift(g,id,heavy,rank,base,{combatOnly=false,presentation}={}){
     p.mirror = heavy
     ward = true
     p.wardRank = rank
-    if (heavy) for (const m of near(g, 7)) { const before=[m.stun,m.wind,m.push]; push(g,m,6); useful ||= m.stun>(before[0]??0)||m.wind<before[1]||m.push!==before[2] }
+    if (heavy) for (const m of near(g, gifts.ward.chargedAreaM)) { const before=[m.stun,m.wind,m.push]; push(g,m,gifts.ward.chargedPushM); useful ||= m.stun>(before[0]??0)||m.wind<before[1]||m.push!==before[2] }
     g.sparks(p, 'ward', 36,undefined,presentation)
   }
   return {useful,projectile,ward,cameraTravel,missedTarget}
@@ -249,7 +250,7 @@ function castGiftEffect(g,id,heavy){
     // Accepted paid cast, not a VFX or an extra terrain action. The host
     // only consumes this payload where it exposes an editable capability.
     const stimulus=gifts[id]?.physicalStimulus?.[heavy?'hold':'tap']
-    const stimulusSource=g.voxelSelvaFar?g.voxelPreview?.magicSource:!g.voxelMode?g.vegetationResponse?.sourceId:null
+    const stimulusSource=g.voxelSelvaFar?g.voxelPreview?.magicSource:!g.voxelMode?(g.vegetationResponse?.sourceId??g.heightfieldVisit?.sourceId):null
     if(stimulus&&stimulusSource)projectile.physicalStimulus=Object.freeze({...stimulus,sourceId:stimulusSource})
     const heat=gifts[id]?.thermalStimulus?.[heavy?'hold':'tap']
     const heatSource=!g.voxelMode&&g.materialRegion?g.materialState?.sourceId:null

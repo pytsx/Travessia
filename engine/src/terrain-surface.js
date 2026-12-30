@@ -48,6 +48,78 @@ export function* terrainSurfaceSteps({field,extent,resolution=field?.resolution,
   return geo
 }
 
+// Recompute only the canonical triangle stars affected by a height edit.
+// The live mesh may have compacted draw indices. Preserve the constructor's
+// row-major triangle order and Float32 accumulation/normalization exactly.
+export function stageTerrainSurfaceEdit({mesh,field,extent,resolution=field?.resolution,uvScale=5,maskAt,obstacles=[],sector,horizon}){
+  const geometry=mesh?.geometry,position=geometry?.attributes?.position,normal=geometry?.attributes?.normal,color=geometry?.attributes?.color,n=resolution,stride=n+1
+  if(!position||position.count!==stride**2||field?.heights?.length!==position.count||!normal||!color||
+      !(extent>0&&Number.isFinite(uvScale)&&uvScale>0)||typeof maskAt!=='function'||typeof sector?.refreshPositions!=='function'||typeof horizon?.refreshHeights!=='function')throw TypeError('Terrain edit requires live grid and bounds owners')
+  const vertices=[],dirty=new Set(),vertexChanges=[]
+  for(let k=0;k<position.count;k++){
+    const y=field.heights[k],old=position.getY(k)
+    if(!Number.isFinite(y))throw Error('Invalid heightfield edit')
+    if(y===old)continue
+    vertices.push(k);vertexChanges.push([3*k+1,old,y])
+    const x=k%stride,z=Math.floor(k/stride)
+    for(let j=Math.max(0,z-1);j<=Math.min(n,z+1);j++)for(let i=Math.max(0,x-1);i<=Math.min(n,x+1);i++)dirty.add(j*stride+i)
+  }
+  const ordered=[...dirty].sort((a,b)=>a-b),normals=[],masks=new Map(),sample=[0,1,1]
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),cb=new T.Vector3(),ab=new T.Vector3(),sum=new T.Vector3()
+  const read=(v,k)=>v.set(position.getX(k),field.heights[k],position.getZ(k))
+  for(const k of ordered){
+    const x=k%stride,z=Math.floor(k/stride)
+    sum.set(0,0,0)
+    function triangle(i1,i2,i3){
+      if(i1!==k&&i2!==k&&i3!==k)return
+      read(a,i1);read(b,i2);read(c,i3);cb.subVectors(c,b).cross(ab.subVectors(a,b))
+      sum.set(Math.fround(sum.x+cb.x),Math.fround(sum.y+cb.y),Math.fround(sum.z+cb.z))
+    }
+    for(let j=Math.max(0,z-1);j<=Math.min(n-1,z);j++)for(let i=Math.max(0,x-1);i<=Math.min(n-1,x);i++){
+      const p=j*stride+i,q=p+stride,r=q+1,t=p+1
+      triangle(p,q,t);triangle(q,r,t)
+    }
+    sum.normalize()
+    for(const [i,v] of [sum.x,sum.y,sum.z].entries())if(Math.fround(v)!==normal.array[3*k+i])normals.push([3*k+i,normal.array[3*k+i],Math.fround(v)])
+    maskAt(position.getX(k),position.getZ(k),Math.fround(sum.y),sample,k)
+    const substrate=field.materialBlendAtVertex?.(k)??-1
+    masks.set(k,new Float32Array([substrate>=0?substrate:sample[0],sample[1],sample[2]]))
+  }
+  // Preserve obstacle stamping's original rounding/order for affected masks.
+  // Scan sparse footprints, not every grid vertex per obstacle.
+  const scale=n/(2*extent)
+  for(const o of obstacles){
+    const u=(o.x+extent)*scale,v=(o.z+extent)*scale
+    for(let j=Math.floor(v)-6;j<=v+6;j++)for(let i=Math.floor(u)-6;i<=u+6;i++){
+      const mask=masks.get(j*stride+i)
+      if(mask){const d=((j-v)**2+(i-u)**2)/(scale*scale);mask[2]*=1-.74*Math.exp(-d/(o.r*o.r*3+.55))}
+    }
+  }
+  const colors=[]
+  for(const [k,mask] of masks)for(let i=0;i<3;i++)if(mask[i]!==color.array[3*k+i])colors.push([3*k+i,color.array[3*k+i],mask[i]])
+  const changes=[{attribute:position,changed:vertexChanges},{attribute:normal,changed:normals},{attribute:color,changed:colors}].filter(c=>c.changed.length)
+  // Geometry-level frustum bounds must remain conservative. The previous
+  // box/sphere already contain every unchanged vertex; extend only for new
+  // points rather than scanning 37k vertices again in the commit.
+  if(!geometry.boundingBox)geometry.computeBoundingBox()
+  if(!geometry.boundingSphere)geometry.computeBoundingSphere()
+  const oldBox=geometry.boundingBox.clone(),oldSphere=geometry.boundingSphere.clone(),nextBox=oldBox.clone(),nextSphere=oldSphere.clone(),point=new T.Vector3()
+  for(const k of vertices){point.set(position.getX(k),field.heights[k],position.getZ(k));nextBox.expandByPoint(point);nextSphere.expandByPoint(point)}
+  let applied=false
+  function write(index){
+    for(const {attribute,changed} of changes){
+      // A single range per contiguous run; keep any previously queued
+      // updates rather than erasing another accepted edit before rendering.
+      let first=-1,last=-2
+      for(const row of changed){const i=row[0];attribute.array[i]=row[index];if(i!==last+1){if(first>=0)attribute.addUpdateRange(first,last-first+1);first=i}last=i}
+      if(first>=0)attribute.addUpdateRange(first,last-first+1)
+      attribute.needsUpdate=true
+    }
+    geometry.boundingBox.copy(index===2?nextBox:oldBox);geometry.boundingSphere.copy(index===2?nextSphere:oldSphere);sector.refreshPositions(vertices);horizon.refreshHeights(vertices)
+  }
+  return {get changedVertices(){return vertices.length},commit(){if(applied||mesh.geometry!==geometry)throw Error('Stale terrain surface stage');applied=true;write(2)},rollback(){if(applied){write(1);applied=false}}}
+}
+
 // Texture identities and biome mask policy belong to the caller; this is the
 // reusable physical terrain material (existing fragment sampling, no extra pass).
 export function terrainBlendMaterial({tile,rock,trail,bumpScale=.19,color=0xffffff,shininess=10,specular=0x191914,detail=null}){

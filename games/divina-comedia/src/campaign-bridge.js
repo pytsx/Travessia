@@ -10,6 +10,7 @@ import {blendSkyFields,setSceneCloudDetail,resolveCloudDetail,DEFAULT_CLOUD_PREF
 import {signalNpc} from './npc-memory.js'
 import {instance,dispose,disposeSteps,invalidateReflections} from '@travessia/engine/graphics'
 import {gameSpec} from '../game.js'
+import {terrainRevisionQueue} from '@travessia/engine/terrain-revision-queue'
 import {Art} from './arte.js'
 import {makeLevelSteps} from './cenarios.js'
 import {bridgePreparationProbe} from './bridge-preparation-probe.js'
@@ -41,6 +42,8 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   const bridgeArt=new Art(view.tex)
   let handedOff=false,stagingWorld=null,stagingEntrance=null,stagingBridgeRoot=null,stagingEntranceSolids=[]
   const stagedRoots=[]
+  const heightfieldVisit=g.heightfieldVisit?.field===layout.source?g.heightfieldVisit:null
+  let heightfieldBridge=null,heightfieldQueue=null,heightfieldGateNotice=null
   // Stage the actual destination while the current regional scene is resident.
   // Its animation closure reads the staged chapter until activation.
   const targetScene=new T.Scene(), targetArt=new Art(view.tex)
@@ -68,7 +71,15 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   const entranceSet=new Set(entranceSolids)
   let entranceClosed=null
   function refreshEntrance(){
-    const closed=!handedOff||!g.mission.finished||campaignFarewellPending(g,link)
+    // The inactive collider may lag while its bounded row queue works.
+    // Close the existing physical entrance well before an approach only;
+    // an ordinary distant impact must not resync the current obstacles.
+    const pending=heightfieldQueue&&!heightfieldQueue.ready&&Math.abs(g.p.x)<8&&g.p.z<link.entry+10
+    const closed=!handedOff||!g.mission.finished||campaignFarewellPending(g,link)||!!pending
+    if(pending&&g.mission.finished){
+      const key=heightfieldQueue.failed?'failed':'pending'
+      if(heightfieldGateNotice!==key){heightfieldGateNotice=key;g.send('toast',heightfieldQueue.failed?'Solo salvo · recarregue a campanha para preparar a passagem':'Preparando a passagem após a mudança do terreno')}
+    }else heightfieldGateNotice=null
     if(closed===entranceClosed)return
     entranceClosed=closed;entrance.visible=closed
     g.obstacles=g.obstacles.filter(o=>!entranceSet.has(o))
@@ -260,10 +271,25 @@ export function* attachCampaignLinkSteps(view,g,prepared){
   // controller. At the arch the handoff is atomic and both banks exist.
   world=stagingWorld=stage('criar física ponte staged',()=>characterWorld(routeField,{streamedTerrain:true,extent:320,bounds:{x:56,z:320},height:gameSpec.character.height,maxStep:gameSpec.character.maxStep,acceleration:gameSpec.character.acceleration,jumpSpeed:gameSpec.character.jumpSpeed,splitSupport:true}))
   for(const [id,field,offset] of [['source-'+link.from,layout.source,0],['destination-'+link.to,layout.destination,shift]]){
-    const rows=prepared.progressive?12:288
+    const rows=prepared.progressive||heightfieldVisit&&id==='source-'+link.from?12:288
     for(let row=0;row<288;row+=rows){const mesh=stage('malha staged '+id,()=>bridgeTerrainMesh(field,offset,288,row,row+rows));stage('colisor staged '+id,()=>world.addTerrain(id+'-'+row,mesh.vertices,mesh.indices));yield}
   }
   stage('sincronizar colisores staged',()=>world.sync(solids()))
+  if(heightfieldVisit){
+    const rows=12,extent=heightfieldVisit.field.resolution*heightfieldVisit.field.step/2
+    heightfieldQueue=terrainRevisionQueue({revision:heightfieldVisit.receiver.revision,preparePart(row){
+      if(!world||session.phase!=='staged'||retiring)throw Error('Source terrain bridge not staged')
+      const mesh=bridgeTerrainMesh(heightfieldVisit.field,0,288,row,row+rows)
+      return world.stageTerrainPartEdit('source-'+link.from+'-'+row,mesh.vertices,mesh.indices)
+    }})
+    heightfieldBridge={get failed(){return heightfieldQueue.failed},stage(_field,result){
+      if(!world||session.phase!=='staged'||retiring)throw Error('Source terrain bridge not staged')
+      const parts=[]
+      for(let row=0;row<288;row+=rows)
+        if((row+rows)*2*extent/288-extent>=result.bounds.minZ&&row*2*extent/288-extent<=result.bounds.maxZ)parts.push(row)
+      return heightfieldQueue.stage(parts,result.revision)
+    }}
+  }
   const lifecycle=sceneTaskQueue({budget:3,maxSteps:8})
   let upcoming=null,sourceEvicted=0,returnable=true
   const evicted=new Set()
@@ -295,7 +321,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     }
   }
   function begin(saved=null){
-    if(session.phase!=='staged'||g.i!==link.from||!g.mission.finished||g.mount?.rider||g.p.deck||campaignFarewellPending(g,link))return false
+    if(session.phase!=='staged'||heightfieldQueue&&!heightfieldQueue.ready||g.i!==link.from||!g.mission.finished||g.mount?.rider||g.p.deck||campaignFarewellPending(g,link))return false
     return session.activate(()=>{
     refreshEntrance()
     original.obstacles=g.obstacles.filter(o=>!entranceSet.has(o));sourceSolids=sourceCollision()
@@ -467,8 +493,8 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     get target(){if(progress>=route.length)return {x:0,z:link.arrival};const s=route.stationAt(Math.min(route.length,Math.max(0,progress+8))).point;return {x:s.x,z:s.z-origin}},
     get goal(){return checkpoint?.checkpoint==='cleared'?'Siga para '+targetName:'Atravesse a ponte · vença as sombras'},
     get checkpoint(){return checkpoint},events,route,timing,
-    get upcoming(){return upcoming},get lifecycle(){return lifecycle},get sourceEvicted(){return sourceEvicted},get returnable(){return returnable},work(){lifecycle.step()},
-    dispose(){if(retiring)return;retiring=true;if(session.committed){lifecycle.cancel('prepare-upcoming');lifecycle.cancel('next-link');lifecycle.drain('release-source');lifecycle.dispose();session.dispose();return}lifecycle.dispose();next.disposeForestVisit();next.disposeMotion();stream?.dispose();world?.dispose();world=null;
+    get heightfieldPreparation(){return heightfieldQueue?{ready:heightfieldQueue.ready,failed:heightfieldQueue.failed,target:heightfieldQueue.targetRevision,applied:heightfieldQueue.appliedRevision,pending:heightfieldQueue.pendingParts}:null},get upcoming(){return upcoming},get lifecycle(){return lifecycle},get sourceEvicted(){return sourceEvicted},get returnable(){return returnable},work(){if(heightfieldQueue&&!heightfieldQueue.ready&&!heightfieldQueue.failed){heightfieldQueue.work();return}lifecycle.step()},
+    dispose(){if(retiring)return;retiring=true;heightfieldVisit?.detachBridge(heightfieldBridge);if(session.committed){lifecycle.cancel('prepare-upcoming');lifecycle.cancel('next-link');lifecycle.drain('release-source');lifecycle.dispose();session.dispose();return}lifecycle.dispose();next.disposeForestVisit();next.disposeMotion();stream?.dispose();world?.dispose();world=null;
       // Active traversal may have rebased to a different scene. Only an
       // ordinary pre-entry retry can reuse the original render world.
       if(session.active)view.builtField=null;
@@ -483,6 +509,7 @@ export function* attachCampaignLinkSteps(view,g,prepared){
     handedOff=true
     try{refreshEntrance()}catch(error){handedOff=false;throw error}
   })
+  if(heightfieldBridge)heightfieldVisit.attachBridge(heightfieldBridge)
   return api
   }finally{if(!handedOff){
     session.dispose();stagingWorld?.dispose();next.disposeForestVisit();next.disposeMotion();stagingEntrance?.removeFromParent();stagingBridgeRoot?.removeFromParent()
