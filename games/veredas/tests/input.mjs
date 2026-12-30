@@ -284,6 +284,8 @@ export async function workCell(page,x,z,tool){
  assert(record.committed&&record.finishReason==='complete','native work did not complete '+JSON.stringify(record))
  assert.equal(record.cell,chosen.selection.cells[0].home)
  assert.equal(record.finishTick-record.startTick,108)
+ assert.equal(record.recoveryReason,'full-duration')
+ console.log('Native paid recovery',JSON.stringify({tool:record.tool,cell:record.cell,selectedPoint:record.selectedPoint,target:record.target,contact:record.contact.tick-record.startTick,duration:record.finishTick-record.startTick,recovery:record.recoveryReason,player:after.player,revision:after.matter.revision}))
  assert(record.contact.tick-record.startTick>=108*.4&&record.contact.tick-record.startTick<=108*.75)
  assert.equal(after.matter.revision,before.matter.revision+1)
  assert.equal(after.matter.carried.length,before.matter.carried.length+1)

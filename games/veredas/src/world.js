@@ -144,7 +144,7 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
     if(pending)return run()
     const initial={...data,bag:{...data.bag},beds:data.beds.slice(),buildings:data.buildings.slice()}
     const plants=data.beds.map(b=>({...b})), old=new Map(active), harvested=[...removed], prior=obstacles
-    const grounded=player.grounded, undo=pending=[]
+    const grounded=player.grounded,support=player.support, undo=pending=[]
     try {
       return pages.atomic(()=>{
         const result=run()
@@ -162,6 +162,7 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
       initial.beds.forEach((b,i)=>Object.assign(b,plants[i]))
       obstacles=prior
       player.grounded=grounded
+      if(support===undefined)delete player.support;else player.support=support
       refit(solidsFor(prior))
       changed++
       throw e
@@ -197,7 +198,9 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
     }
     sync()
     tx.commit()
-    if(player.grounded&&!physics.probeAdoption(player,fixedStep,{dx:0,dz:0}))player.grounded=false
+    if(player.grounded&&!physics.probeAdoption(player,fixedStep,{dx:0,dz:0})){
+      player.grounded=false;player.support=0 // same no-support sentinel as native resolveMovement
+    }
     return tx.items??tx.item
   }
   function remove(id) {
@@ -209,12 +212,42 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
     active.set(page.key,{...page,source:page.source??page,items:page.items.filter(v=>v.id!==id)})
     sync()
   }
+  // A narrow edited pit can support the capsule on steep native faces
+  // without walkable grounding. Observe the real controller's results,
+  // never manufacture grounded/support. Only the host's widening tool
+  // action may use this bounded stationary bracing witness.
+  const brace=[]
+  function bracedSupport(){
+    if(player.grounded||brace.length!==8||player.vy>0)return null
+    const first=brace[0],last=brace.at(-1)
+    if(last.tick!==data.tick||first.revision!==pages.revision||first.changed!==changed)return null
+    const ys=brace.map(q=>q.y),rangeY=Math.max(...ys)-Math.min(...ys)
+    const rangeXZ=Math.max(...brace.map(q=>Math.hypot(q.x-first.x,q.z-first.z)))
+    // Over eight 60Hz ticks unimpeded descent from rest is ~8.7cm.
+    // ≤8mm variation AND repeated lost gravity displacement establishes
+    // native bracing, not a free-falling actor near its jump apex.
+    if(rangeY>.008||rangeXZ>.015||brace.filter(q=>q.blocked).length<4)return null
+    return {tick:last.tick,rangeY,rangeXZ,blockedTicks:brace.filter(q=>q.blocked).length}
+  }
+  function bracedWiden(center){
+    const floor=top(player.x,player.z)?.center
+    return !!bracedSupport()&&!!floor&&Array.isArray(center)&&center.length===3&&center.every(Number.isSafeInteger)&&
+      center[1]>floor[1]&&Math.abs(center[0]-floor[0])+Math.abs(center[2]-floor[2])===1
+  }
   function step(dx,dz,jump=false) {
     ready()
-    const {x,z}=player
-    if(![-.45,.45].every(i=>[-.45,.45].every(j=>editable(x+dx+i,z+dz+j))))return false
+    const {x,z,y,vy,grounded}=player
+    if(![-.45,.45].every(i=>[-.45,.45].every(j=>editable(x+dx+i,z+dz+j)))){brace.length=0;return false}
     physics.step(player,fixedStep,{dx,dz,jump})
     data.tick++
+    if(!grounded&&!player.grounded&&!dx&&!dz&&!jump&&vy<=0&&player.vy<=0){
+      const last=brace.at(-1)
+      if(last&&(last.revision!==pages.revision||last.changed!==changed||last.tick!==data.tick-1))brace.length=0
+      const intended=(vy-gameSpec.character.acceleration*fixedStep/2)*fixedStep
+      brace.push({tick:data.tick,x:player.x,y:player.y,z:player.z,revision:pages.revision,changed,
+        blocked:player.y-y>intended+1e-4})
+      if(brace.length>8)brace.shift()
+    }else brace.length=0
     return true
   }
   function surface(x,z) {
@@ -246,6 +279,6 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
   }
   return {onRollback(fn){check(pending);pending.push(fn)},get obstacles(){return solidsFor(obstacles)},
     timings,atomic,player,pages,land,data,physics,active,removed,entities,remove,step,edit,applyEdit,editable,top,
-    surface,snapshot,update,settle,sync,get changed(){return changed},get backlog(){return stream.backlog},
+    surface,snapshot,update,settle,sync,bracedSupport,bracedWiden,get changed(){return changed},get backlog(){return stream.backlog},
     dispose(){stream.dispose();physics.dispose();active.clear()}}
 }

@@ -6,6 +6,11 @@ import {veredasWoodContact} from './tree-wood-contact.js'
 const valid=p=>[p?.x,p?.y,p?.z].every(Number.isFinite)
 const xyz=([x,y,z])=>({x,y,z})
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
+// Non-authoritative routing tag for the existing selection object. Both
+// preview and paid action still revalidate live native bracing/terrain.
+const bracedSelections=new WeakSet()
+export const markBracedSelection=selection=>{bracedSelections.add(selection);return selection}
+export const isBracedSelection=selection=>!!selection&&bracedSelections.has(selection)
 
 // The authoritative tree body is registered by world.solidsFor. Aim at the
 // selected trunk's near lateral surface, at the actor's working height.
@@ -49,7 +54,8 @@ export function toolContact(world,authorize,tool,{tree,selection,point}){
  const {player,physics,data,pages}=world
  const native=tree?veredasWoodContact(world):null
  const frozen=tree&&native?authorize?.treeTarget?.(tree.id,data.tick,pages.revision):null
- const target=tree?(native?(frozen??treeWorkTarget(world,tree)?.target):authorize?treeWorkTarget(world,tree)?.target:{x:tree.x,y:tree.y+.7,z:tree.z}):selection?xyz(selection.point):point
+ const terrainTarget=selection?authorize?.terrainTarget?.(selection,data.tick,pages.revision):null
+ const target=tree?(native?(frozen??treeWorkTarget(world,tree)?.target):authorize?treeWorkTarget(world,tree)?.target:{x:tree.x,y:tree.y+.7,z:tree.z}):selection?(terrainTarget??xyz(selection.point)):point
  check(valid(target),'Sem superfície do tronco')
  const kind=tree?'tree':'terrain'
  const intent=Object.freeze({tool,kind,tick:data.tick,revision:pages.revision,
