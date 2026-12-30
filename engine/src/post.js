@@ -219,6 +219,20 @@ void main(){
       vec3 e=sceneTap(source,ivec2(0,1));
       vec3 f=sceneTap(source,ivec2(0,-1));
       vec3 lo=min(c,min(min(a,b),min(e,f))),hi=max(c,max(max(a,b),max(e,f)));
+      float contrast=(luma(hi)-luma(lo))/(.05+luma(hi));
+      // At native resolution the fetched current sample is still on the
+      // jittered lattice. Reconstruct its centre only at a meaningful edge
+      // using the already fetched cross and one conditional corner tap.
+      // Preserve the authored foreground/viewmodel and emissive coverage.
+      float correction=0.;
+      if(!hand&&surfaceSample.a<=1.025&&upscale==0.&&contrast>.035){
+        vec2 q=jitter/pixel;
+        vec3 horizontal=q.x>=0.?a:b,vertical=q.y>=0.?e:f;
+        vec3 diagonal=sceneTap(source,ivec2(q.x>=0.?1:-1,q.y>=0.?1:-1));
+        vec3 centered=mix(mix(c,horizontal,abs(q.x)),mix(vertical,diagonal,abs(q.x)),abs(q.y));
+        correction=smoothstep(.035,.14,contrast);
+        c=mix(c,clamp(centered,lo,hi),correction);
+      }
       float motion=length((uv-reUV)/pixel);
       float moving=smoothstep(.18,2.5,motion);
       // A distant strand may miss every sample in the current cross.
@@ -236,14 +250,27 @@ void main(){
       else if(saved.a<0.)w=0.;
       // Resolve high-contrast moving edges spatially when history is unsafe.
       vec3 neighbours=(a+b+e+f)*.25;
-      float contrast=(luma(hi)-luma(lo))/(.05+luma(hi));
       // Reject stale samples behind moving silhouettes, even with a fixed
-      // camera. Retain the special case for distant subpixel coverage.
-      float reactive=reject*smoothstep(.08,.4,change)*(1.-stable);
+      // camera. But alternating depth at a nearly stationary edge may be
+      // the other subpixel surface, if its old depth still exists in the
+      // current adjacent samples. Keep the bounded history in that case;
+      // actual disocclusion, moving views and emissive/viewmodel pixels
+      // retain the existing rejection and distant-coverage policy.
+      float edgeCoverage=0.;
+      if(!hand&&surfaceSample.a<=1.025&&saved.a>0.&&moving<.30&&reject>.03&&change>.04&&contrast>.025){
+        float expected=saved.a/max(prev.w,.001);
+        float closest=1.e6;
+        closest=min(closest,abs(distanceZ(rawDepth(source+vec2(pixel.x,0.)))-expected));
+        closest=min(closest,abs(distanceZ(rawDepth(source-vec2(pixel.x,0.)))-expected));
+        closest=min(closest,abs(distanceZ(rawDepth(source+vec2(0.,pixel.y)))-expected));
+        closest=min(closest,abs(distanceZ(rawDepth(source-vec2(0.,pixel.y)))-expected));
+        edgeCoverage=(1.-smoothstep(.03,.10,closest/max(expected,.2)))*(1.-smoothstep(.02,.30,moving));
+      }
+      float reactive=reject*smoothstep(.08,.4,change)*(1.-stable)*(1.-edgeCoverage);
       w*=1.-reactive;
       // Bounded detail reconstruction only where interpolation lost contrast.
       if(upscale>0.)c=clamp(c+upscale*(c-neighbours),lo,hi);
-      float edgeWeight=smoothstep(.38,.9,contrast)*(1.-w)*.46;
+      float edgeWeight=smoothstep(.38,.9,contrast)*(1.-w)*.46*(1.-correction*.5);
       c=mix(mix(c,neighbours,edgeWeight)*shade,bounded,w);
       shade=1.;
     }
@@ -503,8 +530,10 @@ export class PostProcess {
       u.reset.value = cut
       u.phase.value = this.samples % 8
       u.upscale.value = (1 - scale) * 1.6
-      if (scale < 1) u.jitter.value.set(x / w, y / h)
-      else u.jitter.value.set(0, 0)
+      // The temporal resolve always knows the actual raster sample phase,
+      // including native-scale reconstruction. Native optics retain their
+      // existing source metadata coordinates after the temporal pass.
+      u.jitter.value.set(x / w, y / h)
       if(gpu)gpu.pass('hdrAO',()=>pass('obscurance',this.ao,this.world));else pass('obscurance', this.ao, this.world)
       u.dt.value = Math.min(0.12, Math.max(0, now - (prev.time ?? now)))
       const aperture=optical?.enabled?optical.aperture:0
@@ -521,6 +550,7 @@ export class PostProcess {
       u.past.value = this.history[1 - index].texture
       u.historyWeight.value = Math.min(0.84, this.samples / (this.samples + 1))
       if(gpu)gpu.pass('hdrTemporal',()=>pass('temporal',history,this.world));else pass('temporal', history, this.world)
+      if(scale===1)u.jitter.value.set(0,0)
       u.lightNear.value = this.near.texture
       u.lightFar.value = this.far.texture
       u.exposure.value = exposure.texture

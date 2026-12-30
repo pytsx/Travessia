@@ -56,7 +56,7 @@ export class Display {
       alpha: false,
       powerPreference: 'high-performance',
     })
-    if(surfaceSize)this.resizeBackbuffer=canvasBackbuffer(this.gl)
+    this.resizeBackbuffer=canvasBackbuffer(this.gl)
     this.backend = 'webgl2'
     const flags = new URLSearchParams(globalThis.location?.search)
     this.probesEnabled = flags.get('gi') === '1'
@@ -109,7 +109,9 @@ export class Display {
       // Existing fullscreen game budget and backing behavior unchanged.
       w=innerWidth;h=innerHeight
       const budget=[0.65,1.35,2.55][quality]*1e6
-      this.gl.setDrawingBufferSize(w,h,(this.post?1:this.scale)*Math.min(devicePixelRatio,Math.sqrt(budget/(w*h))))
+      // The same backing store is used across fullscreen scene visits.
+      // Avoid identical canvas attribute assignments at each visit.
+      resized=this.resizeBackbuffer(w,h,(this.post?1:this.scale)*Math.min(devicePixelRatio,Math.sqrt(budget/(w*h))))
     }
     for (const cam of [this.cam, ...extra]) {
       if(!surface||resized||cam.aspect!==w/h){cam.aspect=w/h;cam.updateProjectionMatrix()}
