@@ -74,3 +74,71 @@ export function createLocalLights(scene,{resolveAnchor=()=>null}={}){
  }
  return {sync,detach(){if(disposed)return;for(const slot of slots.values()){slot.root.removeFromParent();slot.parent=null}},get count(){return slots.size},get(id){return slots.get(id)?.light??null},dispose(){if(disposed)return;disposed=true;for(const slot of slots.values())release(slot);slots.clear();owners.delete(scene)}}
 }
+
+// Reusable native point-light residency for many positioned sources. This
+// is distinct from the Studio document limit above: only the bounded slots
+// exist as Three PointLights, and the host owns source life and intensity.
+const spatialLightMaxSlots=6
+export function defineSpatialLightBudget(input={}){
+ const allowed=['low','high','aperture','hysteresis','fadeSeconds']
+ if(!plain(input)||Object.keys(input).some(k=>!allowed.includes(k)))throw RangeError('Invalid spatial light budget')
+ const {low=4,high=6,aperture=6,hysteresis=.85,fadeSeconds=.28}=input
+ if(!Number.isInteger(low)||!Number.isInteger(high)||low<1||high<low||high>spatialLightMaxSlots||!validNumber(aperture,0,16)||!validNumber(hysteresis,0,8)||!validNumber(fadeSeconds,.08,2))throw RangeError('Invalid spatial light budget')
+ return Object.freeze({low,high,aperture,hysteresis,fadeSeconds})
+}
+export function spatialPointLightCount(sourceCount,quality,budget=defineSpatialLightBudget()){
+ if(!Number.isSafeInteger(sourceCount)||sourceCount<0||!Number.isInteger(quality)||quality<0||quality>2)throw RangeError('Invalid spatial light count')
+ const normalized=defineSpatialLightBudget(budget)
+ return Math.min(sourceCount,quality===2?normalized.high:normalized.low)
+}
+const unit=x=>Math.max(0,Math.min(1,x)),ease=x=>x*x*(3-2*x)
+export function createSpatialPointLightPool(scene,sources,{quality=1,budget=defineSpatialLightBudget(),createLight,intensityFor}={}){
+ if(!scene?.isScene||!Array.isArray(sources)||new Set(sources).size!==sources.length||sources.some(s=>!s||!['x','y','z'].every(k=>Number.isFinite(s[k])))||typeof createLight!=='function'||typeof intensityFor!=='function')throw TypeError('Invalid spatial light sources')
+ budget=defineSpatialLightBudget(budget)
+ const n=spatialPointLightCount(sources.length,quality,budget),rows=sources.map((source,id)=>({source,id,score:0})),rank=rows.slice()
+ const lights=[],slots=[]
+ try{
+  for(let i=0;i<n;i++){
+   const light=createLight(i)
+   if(!light?.isPointLight||light.parent||lights.includes(light))throw TypeError('Spatial slots require unique detached PointLights')
+   light.intensity=0;light.castShadow=false;scene.add(light);lights.push(light);slots.push({light,row:null,level:0,retire:false})
+  }
+ }catch(error){for(const l of lights){l.removeFromParent();l.dispose()}throw error}
+ Object.freeze(lights)
+ let initialized=false,disposed=false
+ function update(camera,dt){
+  if(disposed)throw Error('Spatial light pool disposed')
+  if(!camera?.isCamera||!Number.isFinite(dt)||dt<0)throw RangeError('Spatial light elapsed time')
+  if(!n)return
+  const p=camera.position,e=camera.matrixWorld.elements,dx=-e[8],dz=-e[10],length=Math.hypot(dx,dz),ux=length>1e-5?dx/length:0,uz=length>1e-5?dz/length:0
+  // No hard viewport cutoff: a lamp behind the eye illuminates nearby
+  // surfaces. A forward aperture also retains lighting on the viewed path.
+  for(const r of rows){
+   const x=r.source.x-p.x,z=r.source.z-p.z,k=Math.max(0,Math.min(budget.aperture,x*ux+z*uz))
+   r.score=.58*Math.hypot(x,z)+.42*Math.hypot(x-k*ux,z-k*uz)
+  }
+  rank.sort((a,b)=>a.score-b.score||a.id-b.id)
+  if(!initialized){for(let i=0;i<n;i++){slots[i].row=rank[i];slots[i].level=1}initialized=true}
+  let retiring=slots.find(slot=>slot.retire),incoming=rank.find(row=>!slots.some(slot=>slot.row===row))
+  if(retiring&&(!incoming||incoming.score+budget.hysteresis>=retiring.row.score)){retiring.retire=false;retiring=null}
+  if(!retiring&&incoming&&slots.every(slot=>slot.level>=1)){
+   let weakest=null
+   for(const slot of slots)if(!weakest||slot.row.score>weakest.row.score)weakest=slot
+   if(incoming.score+budget.hysteresis<weakest.row.score){weakest.retire=true;retiring=weakest}
+  }
+  // At most one fading/reassigned slot. Position changes at exactly zero,
+  // retaining at least budget-1 fully available native lights.
+  const step=Math.min(.12,dt)/budget.fadeSeconds
+  for(const slot of slots){
+   if(slot.retire){
+    slot.level=unit(slot.level-step)
+    if(slot.level===0){incoming=rank.find(row=>!slots.some(s=>s.row===row));if(incoming&&incoming.score+budget.hysteresis<slot.row.score)slot.row=incoming;slot.retire=false}
+   }else slot.level=unit(slot.level+step)
+   const source=slot.row.source,value=intensityFor(source)
+   if(!Number.isFinite(value)||value<0)throw RangeError('Invalid spatial light intensity')
+   slot.light.position.set(source.x,source.y,source.z);slot.light.intensity=value*ease(slot.level)
+  }
+ }
+ function dispose(){if(disposed)return;disposed=true;for(const l of lights){l.intensity=0;l.removeFromParent();l.dispose()}}
+ return {lights,get count(){return n},update,receipt:()=>slots.map(s=>({id:s.row?.id??null,gain:ease(s.level),retire:s.retire,position:s.light.position.toArray(),intensity:s.light.intensity})),dispose}
+}
