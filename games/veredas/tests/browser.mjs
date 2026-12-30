@@ -1,5 +1,5 @@
 import {advanceBed} from '../src/farming.js'
-import {pressControl,pressPin,waitForVoxelFrame} from './input.mjs'
+import {pressControl,pressPin,waitForVoxelFrame,workCell,walkPosition} from './input.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import { mkdirSync,writeFileSync } from 'node:fs'
@@ -104,14 +104,15 @@ try {
   await pin('0:0:3')
   assert.ok((await state()).bag.wood>0)
   await click('pick')
-  await use(1.5,4.5,'dig')
+  await workCell(p,1.5,4.5,'pick')
   assert.equal((await state()).matter.carried.length,1)
   await click('place')
   await use(1.5,4.5,'fill')
   assert.deepEqual((await state()).matter.deltas,[])
   await click('hoe')
   const before=await log('antes')
-  await use(3,5.25,'dig')
+  await workCell(p,3,5.25,'hoe')
+  await walkPosition(p,3,3)
   const after=await log('depois')
   assert.ok(after.height<before.height-.15)
   await click('till')

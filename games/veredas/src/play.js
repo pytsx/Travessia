@@ -83,6 +83,7 @@ export async function play(save,options) {
     pieces=compileFloorPlan(session.doc)
     validate(world)
   } catch(e) {world.dispose();throw e}
+  const authorizer=(tool,selection)=>options?.authorizeToolFor?.(tool,selection)??options?.authorizeTool
   let solidsAt=-1
   function syncBuildings() {
     if(solidsAt===world.changed)return
@@ -126,7 +127,7 @@ export async function play(save,options) {
     check(physics.clearSegment({...player,y:player.y+1},{...q,y:q.y+.24},id),'Caminho obstruído')
     if(q.kind==='tree') {
       check(isTool(tool)&&data.bag[tool],'Equipe o machado')
-      const hit=toolContact(world,options?.authorizeTool,tool,{tree:q})
+      const hit=toolContact(world,authorizer(tool),tool,{tree:q})
       receive(tool,'forest-bark',timber.volumeM3,hit.point,data.tick+1)
     }
     const next={...data.bag}
@@ -142,7 +143,7 @@ export async function play(save,options) {
     const at=target(item.center[0]*cell,item.center[2]*cell)
     clear(at,.64)
     check(distance(player,at)>1.02,'Afaste-se da célula')
-    const hit=toolContact(world,options?.authorizeTool,tool,{point:p})
+    const hit=toolContact(world,authorizer(tool),tool,{point:p})
     const result=receive(tool,item.material,item.volumeM3,hit.point,data.tick+1,moisture)
     return world.edit({mode:'dig',center:item.center,revision:pages.revision,workBudget:result.workJ})
   }
@@ -184,7 +185,7 @@ export async function play(save,options) {
   function sculpt(shown,current,moistureAt) {
     check(sameVoxelSelection(shown,current)&&current.allowed,'Seleção desatualizada')
     if(current.operation==='dig'){
-      const hit=toolContact(world,options?.authorizeTool,current.tool,{selection:current})
+      const hit=toolContact(world,authorizer(current.tool,current),current.tool,{selection:current})
       const live=[...world.active.values()].filter(q=>!q.lod)
       const page=live.find(q=>q.serial===hit.id)
       const source=live.find(q=>voxelSurfaceMatches(current,q.mesh))
@@ -195,7 +196,7 @@ export async function play(save,options) {
       check(isTool(current.tool)&&data.bag[current.tool],'Equipe uma ferramenta')
       for(const c of current.cells){
         const [x,,z]=c.position
-        const response=receive(current.tool,c.material,c.volumeM3,hit.point,data.tick+1,moistureAt?.(x,z,c.material))
+        const response=receive(current.tool,c.material,c.volumeM3,hit.point,data.tick+1,moistureAt?.(x,z,c.material),options?.authorizeToolFor?.(current.tool,current)?hit.direction:undefined)
         check(response.workJ>=c.workBudget,'Trabalho insuficiente')
       }
     }

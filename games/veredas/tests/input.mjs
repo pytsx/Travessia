@@ -133,3 +133,100 @@ export async function waitForVoxelFrame(page,x,z,operation,timeout=60000){
   throw error
  }
 }
+
+// A physically authored work action cannot hit the centre of a cell from
+// the former 2–3m remote click. Walk to its near face using trusted keys,
+// then confirm a genuinely presented selection for the SAME original home.
+// The fixture never moves the player or calls a sculpt action through probes.
+async function settledPlayer(page){
+ await page.evaluate(()=>{delete window.__veredasFixtureLastPlayer})
+ await page.waitForFunction(()=>{const p=veredas.state().player,prior=window.__veredasFixtureLastPlayer
+  window.__veredasFixtureLastPlayer=p
+  return prior&&p.grounded&&p.vy===0&&Math.hypot(p.x-prior.x,p.y-prior.y,p.z-prior.z)<.002})
+ return page.evaluate(()=>veredas.state().player)
+}
+export async function walkPosition(page,x,z,tolerance=.30,accept=null){
+ let p=await settledPlayer(page),delay=80,stuck=0,step=.35
+ const reached=p=>accept?accept(p):Math.hypot(x-p.x,z-p.z)<=tolerance
+ const dirs=[[-1,0,['KeyA']],[1,0,['KeyD']],[0,-1,['KeyW']],[0,1,['KeyS']],
+  [-1,-1,['KeyA','KeyW']],[-1,1,['KeyA','KeyS']],[1,-1,['KeyD','KeyW']],[1,1,['KeyD','KeyS']]]
+ const predicted=(a,d)=>{const n=Math.hypot(d[0],d[1]);return {x:a.x+step*d[0]/n,z:a.z+step*d[1]/n}}
+ // Choose a genuine pulse path on the measured movement lattice. In the
+ // slow software renderer a whole submitted frame moves 0.495m, but a
+ // diagonal pulse changes each axis by ~0.35m. No position is assigned.
+ function choose(origin){
+  let queue=[{p:origin,first:null}],seen=new Set(),best=null
+  for(let depth=0;depth<4;depth++){
+   const next=[]
+   for(const a of queue)for(const dir of dirs){
+    const q=predicted(a.p,dir),first=a.first??dir,key=[q.x,q.z].map(v=>Math.round(v/.025)).join(',')
+    if(seen.has(key))continue;seen.add(key)
+    const score=Math.hypot(q.x-x,q.z-z)
+    if(!best||score<best.score)best={first,score}
+    if(reached(q))return first
+    next.push({p:q,first})
+   }
+   queue=next
+  }
+  return best.first
+ }
+ for(let i=0;i<16&&!reached(p);i++){
+  const keys=choose(p)[2],before=p
+  if(keys.length===1)await page.keyboard.press(keys[0],{delay})
+  else{await Promise.all(keys.map(key=>page.keyboard.down(key)))
+   try{await page.waitForTimeout(delay)}finally{await Promise.all(keys.map(key=>page.keyboard.up(key)))}}
+  p=await settledPlayer(page)
+  const moved=Math.hypot(p.x-before.x,p.z-before.z)
+  console.log('Work route pulse',JSON.stringify({keys,delay,moved,player:[p.x,p.z],target:[x,z]}))
+  if(moved<.015){stuck++;delay=Math.min(420,80+stuck*70)}
+  else{stuck=0;delay=Math.max(30,delay*.7);step=Math.min(.70,moved)}
+ }
+ assert(reached(p),'trusted route did not reach work stance '+JSON.stringify({x,z,p}))
+ return p
+}
+export async function workCell(page,x,z,tool){
+ const before=await page.evaluate(()=>veredas.state()),homePrefix=[Math.round(x/.75),Math.round(z/.75)]
+ const player=await walkPosition(page,x+.83,z-.70,.30,p=>{const dx=Math.abs(x-p.x),dz=Math.abs(z-p.z),d=Math.hypot(dx,dz);return d>1.035&&d<1.24&&Math.hypot(Math.max(0,dx-.32),Math.max(0,dz-.32))<.73})
+ const options=[]
+ for(let dx=-.32;dx<=.32+.0001;dx+=.08)for(let dz=-.32;dz<=.32+.0001;dz+=.08){
+  const a=x+dx,b=z+dz,d=Math.hypot(a-player.x,b-player.z)
+  if(d>=.57&&d<=.73)options.push({x:a,z:b,d})
+ }
+ options.sort((a,b)=>Math.abs(a.d-.65)-Math.abs(b.d-.65))
+ let chosen=null
+ for(const q of options.slice(0,10)){
+  const point=await page.evaluate(({x,z})=>veredas.screen(x,z),q)
+  if(!await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id==='world',point))continue
+  await page.mouse.move(point.x,point.y)
+  try{
+   await page.waitForFunction(({x,z,tool,home})=>{
+    const s=veredas.presentedSelection(),queued=veredas.selection()
+    return s?.allowed&&queued?.allowed&&s.tool===tool&&s.operation==='dig'&&s.brush==='cell'&&s.normal[1]>=.65&&
+      s.cells[0]?.center[0]===home[0]&&s.cells[0]?.center[2]===home[1]&&
+      Math.hypot(s.point[0]-x,s.point[2]-z)<.10&&s.cells[0].home===queued.cells[0]?.home
+   },{...q,tool,home:homePrefix},{timeout:2800})
+   const preflight=await page.evaluate(()=>veredas.workPreview())
+   if(!preflight.ok){console.log('Work face denied',JSON.stringify({q,preflight}));continue}
+   chosen={point,selection:await page.evaluate(()=>veredas.presentedSelection())};break
+  }catch{}
+ }
+ assert(chosen,'no presented reachable face for original cell '+JSON.stringify({x,z,player,tool,options:options.length}))
+ const prior=await page.evaluate(()=>veredas.workRecord()?.startTick??-1)
+ const message=await page.locator('#message').textContent()
+ await page.mouse.click(chosen.point.x,chosen.point.y)
+ await page.waitForFunction(({prior,message})=>veredas.workRecord()?.startTick>prior||
+  (document.getElementById('message').textContent&&document.getElementById('message').textContent!==message),
+  {prior,message},{timeout:15000})
+ const started=await page.evaluate(()=>veredas.workRecord())
+ assert(started?.startTick>prior,'work was not admitted: '+await page.locator('#message').textContent())
+ await page.waitForFunction(start=>veredas.workRecord()?.startTick===start&&veredas.workRecord()?.finishTick!=null,started.startTick,{timeout:30000})
+ const record=await page.evaluate(()=>veredas.workRecord()),after=await page.evaluate(()=>veredas.state())
+ assert(record.committed&&record.finishReason==='complete','native work did not complete '+JSON.stringify(record))
+ assert.equal(record.cell,chosen.selection.cells[0].home)
+ assert.equal(record.finishTick-record.startTick,108)
+ assert(record.contact.tick-record.startTick>=108*.4&&record.contact.tick-record.startTick<=108*.75)
+ assert.equal(after.matter.revision,before.matter.revision+1)
+ assert.equal(after.matter.carried.length,before.matter.carried.length+1)
+ assert.deepEqual(after.matter.carried.at(-1),[after.matter.carried.at(-1)[0],record.cell])
+ return {record,after}
+}
