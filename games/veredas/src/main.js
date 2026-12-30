@@ -5,20 +5,21 @@ import { generate } from './world.js'
 import { landscapeView } from './view.js'
 import { controls } from './ui.js'
 import { edition } from './edition.js'
+import {selectWorldSlot} from './world-slot.js'
 import { groundToolAuthority } from './ground-tool-action.js'
 
 const loading=document.getElementById('loading')
 async function boot() {
   const query=new URLSearchParams(location.search)
   const seed=Number(query.get('seed')??edition?.terrain.seed??gameSpec.world.seed)
-  const slot='travessia:veredas:2:'+seed+(edition?':'+JSON.stringify(edition):'')
+  const {slot,raw,climatologyKey,accessible,importLegacy}=selectWorldSlot({seed,edition,
+    requestedClimatology:query.get('climatology'),importMode:query.get('import'),allowDiagnostics:__TEST__,
+    readSlot:key=>localStorage.getItem(key)})
   if(edition)document.title=edition.title
-  let raw=null,accessible=true
-  try{raw=localStorage.getItem(slot)}catch{accessible=false}
-  let dataIn=raw?JSON.parse(raw):generate(seed)
+  let dataIn=raw===null?generate(seed,{climatologyKey}):JSON.parse(raw)
   // Only a known original seed + authored slot can opt into v1 import.
   // Never guess the source of a detached v1 snapshot or overwrite it.
-  if(!raw && accessible && query.get('import')==='v1'){
+  if(importLegacy){
     const legacy=JSON.parse(localStorage.getItem(slot.replace(':2:',':1:')))
     if(legacy?.seed!==seed || legacy.version!==1 || legacy.generator!==1 || legacy.matter?.version!==1)
       throw Error('Save antigo incompatível')
@@ -28,6 +29,7 @@ async function boot() {
         matter:{...legacy.matter,version:2,recipeKey:empty.world.pages.snapshot().recipeKey}}
     }finally{empty.world.dispose()}
   }
+  if((dataIn.climatologyKey??null)!==climatologyKey)throw Error('Climatologia do slot incompatível')
   const work=groundToolAuthority()
   const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
   const {world}=game,{data,player}=world
@@ -95,6 +97,8 @@ async function boot() {
       colliders:world.physics.terrainCount,cache:world.pages.cached,weather:{...game.weather().state}}),
     screen:(x,z)=>view.project(ui.editor?{x,z,y:ui.editor.y}:world.surface(x,z)),
     height:(x,z)=>world.surface(x,z)?.y,
+    ecology:()=>{const live=game.weather();return {climatology:world.land.climatology?.sampleAt(player.x,player.z)??null,
+      trees:world.entities().filter(q=>q.kind==='tree').map(({id,x,z})=>({id,x,z})),origin:[live.originX,live.originZ]}},
     metrics:()=>({...probe.read(),regions:world.timings})
   }
   requestAnimationFrame(frame)

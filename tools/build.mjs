@@ -5,9 +5,12 @@ import { readFileSync as read, writeFileSync as write, mkdirSync, readdirSync } 
 import { boundaries } from './boundaries.mjs'
 const testing = process.argv.includes('--test')
 const dizimoPreview=process.argv.includes('--dizimo-preview')
-if(dizimoPreview&&process.argv.some(k=>k.startsWith('--voxel-')||k==='--material-playground'))throw Error('Use uma única prévia dedicada.')
+const researchPreview=process.argv.includes('--research-preview')
+const voxelPreview=process.argv.some(k=>k.startsWith('--voxel-')||k==='--material-playground')
+if(Number(dizimoPreview)+Number(researchPreview)+Number(voxelPreview)>1)throw Error('Use uma única prévia dedicada.')
 const wanted = process.argv.slice(2).filter((k) => !k.startsWith('--'))
 const games = readdirSync('games')
+if(researchPreview&&(wanted.length!==1||wanted[0]!=='divina-comedia'))throw Error('--research-preview requer divina-comedia como único aplicativo.')
 for (const id of wanted) if (!games.includes(id)) throw Error('Unknown application ' + id)
 const outputs = new Set()
 mkdirSync('dist', { recursive: true })
@@ -15,7 +18,7 @@ for (const id of wanted.length ? wanted : games) {
   const root = 'games/' + id
   const { gameSpec } = await import('../' + root + '/game.js')
   if (defineGame(gameSpec).id !== id) throw Error('Game contract does not match ' + id)
-  const { configure, output } = await import('../' + root + '/build.mjs')
+  const { configure, output, assertResearchReleaseFence } = await import('../' + root + '/build.mjs')
   if (!/^[a-z0-9-]+\.html$/.test(output) || outputs.has(output))
     throw Error('Invalid or duplicate output')
   outputs.add(output)
@@ -40,11 +43,13 @@ for (const id of wanted.length ? wanted : games) {
     })
     if (file === root + '/src/main.js' && !Object.hasOwn(res.metafile.inputs, root + '/game.js'))
       throw Error(id + ' must consume its versioned game contract')
+    if(file===root+'/src/main.js'&&id==='divina-comedia'&&!testing&&!researchPreview&&!dizimoPreview&&!voxelPreview)
+      assertResearchReleaseFence(res.metafile)
     return res.outputFiles[0].text
   }
   const { head = '', notes = '', ...options } = await configure({ bundle, root })
   const js = await bundle(root + '/src/main.js', {
-    define: { __TEST__: String(testing), __VOXEL_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-preview')), __MATERIAL_PLAYGROUND__:String(id==='divina-comedia'&&process.argv.includes('--material-playground')), __VOXEL_SUITE__:String(id==='divina-comedia'&&process.argv.includes('--voxel-suite')), __VOXEL_STREAMED_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-streamed-preview')), __VOXEL_SELVA_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-selva-preview')), __VOXEL_SELVA_FINE_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-selva-fine-preview')), __VOXEL_SELVA_STREAMED_FAR_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-selva-streamed-far-preview')), __VOXEL_SELVA_STREAMED_NATURAL_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-selva-streamed-natural-preview')), __VOXEL_SELVA_NATURAL_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-selva-natural-preview')), __VOXEL_SELVA_BLEND_PREVIEW__:String(id==='divina-comedia'&&(process.argv.includes('--voxel-selva-blend-preview')||process.argv.includes('--voxel-selva-blend-persistence-preview'))), __DIZIMO_PREVIEW__:String(id==='divina-comedia'&&dizimoPreview) },
+    define: { __TEST__: String(testing), __RESEARCH_PREVIEW__:String(id==='divina-comedia'&&(researchPreview||dizimoPreview||voxelPreview)), __VOXEL_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-preview')), __MATERIAL_PLAYGROUND__:String(id==='divina-comedia'&&process.argv.includes('--material-playground')), __VOXEL_SUITE__:String(id==='divina-comedia'&&process.argv.includes('--voxel-suite')), __VOXEL_STREAMED_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-streamed-preview')), __VOXEL_SELVA_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-selva-preview')), __VOXEL_SELVA_FINE_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-selva-fine-preview')), __VOXEL_SELVA_STREAMED_FAR_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-selva-streamed-far-preview')), __VOXEL_SELVA_STREAMED_NATURAL_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-selva-streamed-natural-preview')), __VOXEL_SELVA_NATURAL_PREVIEW__:String(id==='divina-comedia'&&process.argv.includes('--voxel-selva-natural-preview')), __VOXEL_SELVA_BLEND_PREVIEW__:String(id==='divina-comedia'&&(process.argv.includes('--voxel-selva-blend-preview')||process.argv.includes('--voxel-selva-blend-persistence-preview'))), __DIZIMO_PREVIEW__:String(id==='divina-comedia'&&dizimoPreview) },
     ...options,
   })
   const css = await bundle(root + '/src/game.css', {
@@ -55,7 +60,7 @@ for (const id of wanted.length ? wanted : games) {
     .replace('/* STYLES */', () => css)
     .replace('/* GAME */', () => js.replace(/<\/script/gi, '<\\/script'))
     .replace('<!-- CREDITS -->', () => notes.replaceAll('&', '&amp;').replaceAll('<', '&lt;'))
-  const path = 'dist/' + (testing ? 'test-' : '') + (id==='divina-comedia'&&dizimoPreview?'dizimo-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-suite')?'voxel-suite.html':id==='divina-comedia'&&process.argv.includes('--material-playground')?'material-playground.html':id==='divina-comedia'&&process.argv.includes('--voxel-streamed-preview')?'voxel-streamed-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-selva-preview')?'voxel-selva-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-selva-fine-preview')?'voxel-selva-fine-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-selva-streamed-far-preview')?'voxel-selva-streamed-far-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-selva-streamed-natural-preview')?'voxel-selva-streamed-natural-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-selva-natural-preview')?'voxel-selva-natural-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-selva-blend-preview')?'voxel-selva-blend-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-selva-blend-persistence-preview')?'voxel-selva-blend-persistence-preview.html':output)
+  const path = 'dist/' + (testing ? 'test-' : '') + (id==='divina-comedia'&&researchPreview?'research-preview.html':id==='divina-comedia'&&dizimoPreview?'dizimo-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-suite')?'voxel-suite.html':id==='divina-comedia'&&process.argv.includes('--material-playground')?'material-playground.html':id==='divina-comedia'&&process.argv.includes('--voxel-streamed-preview')?'voxel-streamed-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-selva-preview')?'voxel-selva-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-selva-fine-preview')?'voxel-selva-fine-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-selva-streamed-far-preview')?'voxel-selva-streamed-far-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-selva-streamed-natural-preview')?'voxel-selva-streamed-natural-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-selva-natural-preview')?'voxel-selva-natural-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-selva-blend-preview')?'voxel-selva-blend-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-selva-blend-persistence-preview')?'voxel-selva-blend-persistence-preview.html':id==='divina-comedia'&&process.argv.includes('--voxel-preview')?'voxel-preview.html':output)
   write(path, html)
   console.log(path, (Buffer.byteLength(html) / 1048576).toFixed(2), 'MiB')
 }

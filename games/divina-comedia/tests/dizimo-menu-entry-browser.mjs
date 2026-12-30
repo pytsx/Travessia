@@ -6,7 +6,7 @@ import {launchNativeAudioBrowser,newNativeAudioPage} from '../../../tools/native
 import {mkdir,writeFile} from 'node:fs/promises'
 import {resolve,join} from 'node:path'
 import {pathToFileURL} from 'node:url'
-const file=resolve(process.env.DIZIMO_HTML??'dist/index.html')
+const file=resolve(process.env.DIZIMO_HTML??'dist/research-preview.html')
 const out=resolve(process.env.DIZIMO_OUT??'dist/dizimo-menu-proof')
 await mkdir(out,{recursive:true})
 for(const mode of (process.env.DIZIMO_MENU_MODES??'desktop,mobile').split(',')){

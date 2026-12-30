@@ -140,10 +140,17 @@ test('ground route shifted by a preceding tree visit: denied stance and a real a
   // measured CI movement lattice. This avoids the post-edit lip/support.
   for(let i=0;i<3;i++)walk(w.player.x+.495,w.player.z)
   walk(w.player.x+.495/Math.SQRT2,w.player.z+.495/Math.SQRT2)
-  const good=select(3.32,4.93)
+  const boundary=select(3.30,4.93)
+  assert.equal(boundary.cells[0].home,denied.cells[0].home);assert(boundary.allowed)
+  assert.equal(work.preview(g,boundary,boundary).ok,false)
+  for(const x of [3.33,3.34,3.35])for(const z of [4.91,4.93,4.95]){
+   const interior=select(x,z);assert.equal(interior.cells[0].home,denied.cells[0].home)
+   assert(interior.allowed);assert(work.preview(g,interior,interior).ok,JSON.stringify({x,z}))
+  }
+  const good=select(3.34,4.93)
   assert.equal(good.cells[0].home,denied.cells[0].home);assert(good.allowed)
   assert(work.preview(g,good,good).ok)
-  const before=w.snapshot();assert(work.start(g,good,good,()=>select(3.32,4.93),(shown,current)=>{w.atomic(()=>g.sculpt(shown,current))}))
+  const before=w.snapshot();assert(work.start(g,good,good,()=>select(3.34,4.93),(shown,current)=>{w.atomic(()=>g.sculpt(shown,current))}))
   for(let i=0;i<108;i++){assert(w.step(0,0));work.advance('hoe')}
   assert(work.record.committed);assert.equal(work.record.finishReason,'complete')
   assert.equal(w.pages.revision,before.matter.revision+1)

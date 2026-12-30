@@ -1,4 +1,5 @@
 import {advanceBed} from '../src/farming.js'
+import {waitForPredictedCrop} from './crop-timing.mjs'
 import {pressControl,pressPin,waitForVoxelFrame,workCell,walkPosition,chopTree} from './input.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
@@ -95,6 +96,7 @@ try {
   const start=await p.evaluate(()=>veredas.metrics())
   const initial=await log('inicio')
   assert.deepEqual(initial.bag,{})
+  const generated=await state();assert.equal(generated.version,3);assert.equal(generated.climatologyKey,'regional-v1')
   for(const i of [0,1,2,4,5])await pin('0:0:'+i)
   await click('inventory')
   for(const id of ['axe','hoe','pick'])await click('craft-'+id)
@@ -138,7 +140,7 @@ try {
   const trip=await metrics(tripStart)
   const back=await log('volta')
   assert.ok(back.home && back.height===after.height && back.removed.includes('0:0:3'))
-  await until(()=>veredas.state().beds[0].growth===1,90000)
+  await waitForPredictedCrop(p,{seed:generated.seed,bed:back.beds[0],climatology:generated.climatology,returnTick:back.tick})
   await log('maduro')
   await pin('bed0','harvest')
   assert.ok((await state()).bag.grain)
@@ -160,15 +162,15 @@ try {
   // Check exact persisted values *before* the first frame, then require
   // bit-for-bit moisture including every elapsed second after harvest.
   const loaded=await p.evaluate(()=>veredas.loaded())
-  const persisted=await p.evaluate(()=>JSON.parse(localStorage.getItem('travessia:veredas:2:4172')))
-  assert.deepEqual(loaded,persisted)
+  const persisted=await p.evaluate(()=>JSON.parse(localStorage.getItem('travessia:veredas:3:4172:regional-v1')))
+  assert.deepEqual(loaded,persisted);assert.deepEqual(loaded.climatology,generated.climatology)
   for(const sample of [loaded,reopened]){
     const expected=structuredClone(built)
     for(const [i,bed] of expected.beds.entries()){
       const last=sample.beds[i].last
       // update() runs immediately before the fixed steps (at most 9/frame).
       assert.ok(last>=built.beds[i].last&&last<=sample.tick&&sample.tick-last<69)
-      advanceBed(4172,bed,last)
+      advanceBed(4172,bed,last,generated.climatology)
     }
     for(const k of ['bag','matter','buildings','beds','removed'])assert.deepEqual(sample[k],expected[k])
   }

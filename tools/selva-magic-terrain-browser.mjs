@@ -1,4 +1,4 @@
-// Actual offline production HTML, normal Selva 24 m menu. Trusted keyboard
+// Actual offline non-test research HTML, Selva 24 m menu. Trusted keyboard
 // and mouse only; no lab object, target injection, edited terrain or game
 // state writes. Read-only accessible HUD and real serialized save.
 import assert from 'node:assert/strict'
@@ -8,7 +8,7 @@ import {resolve,join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {launchNativeAudioBrowser,newNativeAudioPage} from './native-browser-audio.mjs'
 import {gameSpec} from '../games/divina-comedia/game.js'
-const file=resolve(process.env.SELVA_MAGIC_HTML??'dist/index.html'),out=resolve(process.env.SNAP_DIR??'dist/selva-magic-terrain-proof')
+const file=resolve(process.env.SELVA_MAGIC_HTML??'dist/research-preview.html'),out=resolve(process.env.SNAP_DIR??'dist/selva-magic-terrain-proof')
 mkdirSync(out,{recursive:true})
 const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN,
   ignoreDefaultArgs:['--disable-dev-shm-usage'],args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']})

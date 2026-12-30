@@ -29,7 +29,7 @@ test('normal Game opt-in uses real paid projectile path and restores visit befor
  // No fake projectile: real charged action/cooldown/mana and native terminal.
  let terminal
  g.onProjectileEvent=e=>{if(e.type==='terminated')terminal=e}
- function cast(){g.p.mana=100;g.time+=2;g.p.wait=0;const before=g.data.spells;castGift(g,'fire',true);assert.equal(g.data.spells,before+1);assert.ok(g.p.mana<100);assert.equal(g.shots.length,1);for(let i=0;i<180&&g.shots.length;i++)g.projectiles(1/60);assert.equal(g.shots.length,0);return terminal}
+ function cast(target=g){target.onProjectileEvent=e=>{if(e.type==='terminated')terminal=e};target.p.mana=100;target.time+=2;target.p.wait=0;const before=target.data.spells;castGift(target,'fire',true);assert.equal(target.data.spells,before+1);assert.ok(target.p.mana<100);assert.equal(target.shots.length,1);for(let i=0;i<180&&target.shots.length;i++)target.projectiles(1/60);assert.equal(target.shots.length,0);return terminal}
  owner.attachVisual(v)
  const first=cast();console.log('first actual terminal',first.reason,first.contactPoint)
  assert.equal(first.reason,'ground');assert.equal(owner.receiver.revision,0)
@@ -47,6 +47,21 @@ test('normal Game opt-in uses real paid projectile path and restores visit befor
  g.connection={active:true};assert.equal(owner.receiver.prepare({...probe,eventId:'bridge',positionM:[-15,g.field.height(-15,18),18]}).reason,'protected-footprint');g.connection=null
  const saved=JSON.parse(JSON.stringify(g.data)),r=new Game(saved)
  const rebuilt=prepareCampaignLink(r);assert.equal(r.heightfieldVisit.receiver.revision,1);assert.equal(r.field,rebuilt.layout.source);assert.deepEqual(r.field.heights,g.field.heights);assert.notEqual(r.heightfieldVisit.sourceId,owner.sourceId)
- const plain=new Game(data());assert.equal(prepareCampaignLink(plain).layout.source,plain.field);assert.equal(plain.heightfieldVisit,null)
+ const plain=new Game(data(),()=>{},{heightfieldImpact:true,heightfieldMutationAllowed:false});assert.equal(prepareCampaignLink(plain).layout.source,plain.field);assert.equal(plain.heightfieldVisit,null)
+ const readonly=new Game(structuredClone(saved),()=>{},{heightfieldImpact:true,heightfieldMutationAllowed:false})
+ try{
+  const restored=prepareCampaignLink(readonly),compat=readonly.heightfieldVisit
+  assert.equal(compat.receiver.revision,1);assert.equal(readonly.field,restored.layout.source)
+  assert.deepEqual(readonly.field.heights,g.field.heights)
+  readonly.createMotion();readonly.prepareForestVisit();readonly.mode='play';readonly.equip('fire')
+  Object.assign(readonly.p,{x:-15,z:24,y:0,support:0,deck:0,yaw:0})
+  readonly.p.pitch=Math.atan2(readonly.field.height(-15,18)-readonly.eye(readonly.p)+.1,6)
+  let staged=0;const rejectStage=()=>{staged++;throw Error('Release attempted terrain mutation')}
+  compat.attachVisual({stage:rejectStage});compat.attachBridge({stage:rejectStage});readonly.character.stageHeightfieldEdit=rejectStage
+  const checkpoint=structuredClone(readonly.level.heightfieldImpact),heights=readonly.field.heights.slice()
+  assert.equal(cast(readonly).reason,'ground')
+  assert.equal(staged,0);assert.equal(compat.receiver.revision,1)
+  assert.deepEqual(readonly.level.heightfieldImpact,checkpoint);assert.deepEqual(readonly.field.heights,heights)
+ }finally{readonly.disposeForestVisit();readonly.disposeMotion()}
  bridge.dispose();g.disposeMotion();g.disposeForestVisit();r.disposeMotion();plain.disposeMotion();visualGeometry.dispose();m.material.dispose()
 })
