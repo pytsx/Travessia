@@ -2,6 +2,8 @@ import * as T from '@travessia/engine/three'
 import {snapFloorPlan} from '@travessia/engine/floor-plan'
 import {region} from './land.js'
 import {hudIcon} from './hud-icons.js'
+import {catalogueModelPreview} from '@travessia/engine/catalogue-preview'
+import {constructionCatalogue,catalogueDrag} from './construction-catalogue.js'
 
 const $=id=>document.getElementById(id)
 const modes={room:'Casa',floor:'Piso',wall:'Parede',door:'Porta',window:'Janela',stairs:'Escada',roof:'Telhado',erase:'Remover'}
@@ -39,6 +41,8 @@ export function constructionView(game,scene,cutaway){
    b.root.visible=!editor||p.level<=editor.level&&(p.kind!=='roof'||editor.roofs||editor.kind==='erase')
   }
   const shown=editor?.shown
+  // This is the exact proposal whose ghost is passed to this render frame.
+  if(editor)editor.presented=shown??null
   if(last===shown)return
   last=shown
   for(const b of ghosts){b.root.removeFromParent();b.dispose()}
@@ -87,7 +91,7 @@ export function constructionView(game,scene,cutaway){
 export function architect(game,view,action,close,message){
  const canvas=$('world'),{world}=game,{player,data}=world
  const state={kind:'room',level:0,turn:0,flat:false,roofs:true,panX:0,panZ:0}
- let active=false,anchor,signature,hover
+ let active=false,anchor,signature,hover,pendingDrop,catalogueReady=false
  const {storey,grid}=game.plan().doc
  function refresh(){
   const {past,future}=game.plan()
@@ -104,16 +108,38 @@ export function architect(game,view,action,close,message){
    const selected=b.dataset.part===state.kind
    b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected))
   }
-  state.shown=null
-  anchor=signature=null
+  clearGhost()
   $('estimate').classList.remove('invalid')
   $('estimate').textContent='Módulo de '+grid.toLocaleString('pt-BR')+' m · 1 tábua por peça'
  }
+ function clearGhost(){
+  state.shown=state.presented=pendingDrop=anchor=signature=hover=null
+ }
+ function showCatalogue(){
+  if(catalogueReady)return
+  catalogueReady=true
+  const entries=constructionCatalogue(game.plan().doc,root=>catalogueModelPreview(root,{size:96,maxTriangles:12000}))
+  for(const b of $('parts').children){
+   const entry=entries[b.dataset.part]
+   if(!entry)continue
+   if(entry.image){
+    const img=document.createElement('img');img.src=entry.image;img.alt='';img.draggable=false;img.className='part-preview'
+    b.firstElementChild.replaceWith(img)
+   }
+   const swatches=document.createElement('span');swatches.className='part-finishes';swatches.setAttribute('aria-hidden','true')
+   for(const finish of entry.finishes){
+    const dot=document.createElement('i');dot.dataset.finish=finish.slot;dot.style.backgroundColor=finish.color;dot.title=finish.label;swatches.append(dot)
+   }
+   b.append(swatches)
+   b.title=modes[b.dataset.part]+' · '+entry.finishes.map(f=>f.label).join(', ')
+  }
+ }
  function toggle(){
-  close()
+  drag.cancel();close()
   active=!active
   document.body.classList.toggle('design',active)
   $('workshop').hidden=!active
+  if(active)showCatalogue()
   state.panX=state.panZ=0
   state.base=player.y+.13
   hover=null
@@ -122,20 +148,21 @@ export function architect(game,view,action,close,message){
  function inspect(e){
   if(!active)return
   const point=view.buildPoint(e.clientX,e.clientY,state)
-  if(!point)return
+  if(!point){clearGhost();return null}
   const {kind,level,turn}=state
   const {x,z,key}=point
   const command={kind,from:anchor??{x,z},to:{x,z},turn,level,key}
   let next
   try{next=JSON.stringify([key,snapFloorPlan(game.plan().doc,command),world.changed])}
   catch{next='outside'}
-  if(signature===next)return
+  if(signature===next)return state.shown
   signature=next
   state.shown=game.previewPlan(command)
   const {reason,cost,added,removed}=state.shown
   $('estimate').classList.toggle('invalid',!!reason)
   $('estimate').textContent=reason??(modes[kind]+' · '+(added.length||removed.length)+' peças · '+
    (cost<0?'+':cost>0?'−':'')+Math.abs(cost)+' tábuas')
+  return state.shown
  }
  function apply(shown){
   if(shown?.reason)return message(shown.reason)
@@ -143,10 +170,38 @@ export function architect(game,view,action,close,message){
   action(()=>{game.construct(shown);return 'Planta atualizada'})
   refresh()
  }
+ const overWorld=e=>document.elementFromPoint(e.clientX,e.clientY)===canvas
+ const choose=k=>{state.kind=k;refresh()}
+ const drag=catalogueDrag({
+  select:choose,
+  preview:e=>{anchor=null;hover=e;inspect(e)},
+  leave:clearGhost,
+  drop:e=>{
+   const shown=inspect(e)
+   hover=anchor=null
+   if(shown?.reason){message(shown.reason);return clearGhost()}
+   // Wait for this exact ghost to be presented by the existing render
+   // loop. The game still checks terrain, resources and session on commit.
+   if(shown)pendingDrop=shown
+  }
+ })
  for(const [k,label] of Object.entries(modes)){
   const el=document.createElement('button')
   el.dataset.part=k
-  el.onclick=()=>{state.kind=k;refresh()}
+  let suppress=false
+  el.onclick=e=>{if(suppress&&e.detail!==0){suppress=false;return}if(!drag.active)choose(k)}
+  el.addEventListener('pointerdown',e=>{
+   suppress=false
+   if(active&&drag.begin(k,e))el.setPointerCapture(e.pointerId)
+  })
+  el.addEventListener('pointermove',e=>{
+   if(drag.move(e,overWorld(e))){suppress=true;e.preventDefault()}
+  })
+  el.addEventListener('pointerup',e=>{
+   if(drag.end(e,overWorld(e)))suppress=true
+  })
+  el.addEventListener('pointercancel',e=>{if(drag.cancel(e.pointerId))suppress=true})
+  el.addEventListener('lostpointercapture',e=>drag.cancel(e.pointerId))
   el.innerHTML=hudIcon(k)+'<span>'+label+'</span>'
   el.setAttribute('aria-label',label)
   el.title=label
@@ -160,16 +215,18 @@ export function architect(game,view,action,close,message){
  $('roofs').onclick=()=>{state.roofs=!state.roofs;refresh()}
  $('rotate').onclick=()=>{state.turn=(state.turn+1)%4;refresh()}
  canvas.addEventListener('pointerdown',e=>{
-  if(!active||e.button!==0)return
+  if(!active||e.button!==0||drag.active)return
+  pendingDrop=null
   const p=view.buildPoint(e.clientX,e.clientY,state)
   if(!p)return
   anchor={x:p.x,z:p.z}
   hover=e
   inspect(e)
  })
- canvas.addEventListener('pointermove',e=>{hover=e;if(!e.buttons||anchor)inspect(e)})
- canvas.addEventListener('pointerleave',()=>{hover=anchor=signature=state.shown=null})
- canvas.addEventListener('pointercancel',()=>{anchor=signature=state.shown=null})
+ canvas.addEventListener('pointermove',e=>{if(pendingDrop||drag.active)return;hover=e;if(!e.buttons||anchor)inspect(e)})
+ canvas.addEventListener('pointerleave',()=>{if(!pendingDrop&&!drag.active)clearGhost()})
+ canvas.addEventListener('pointercancel',()=>{drag.cancel();clearGhost()})
+ addEventListener('blur',()=>{drag.cancel();clearGhost()})
  canvas.addEventListener('pointerup',e=>{
   if(!active||e.button!==0||!anchor)return
   inspect(e)
@@ -181,5 +238,14 @@ export function architect(game,view,action,close,message){
   if(!active)return null
   state.y=state.base+state.level*storey
   return state
- },tick(){if(active&&hover)inspect(hover)}}
+ },tick(){
+  if(!active)return
+  if(pendingDrop){
+   if(state.presented===pendingDrop&&state.shown===pendingDrop){
+    const shown=pendingDrop;pendingDrop=null;apply(shown)
+   }
+   return
+  }
+  if(hover)inspect(hover)
+ }}
 }

@@ -56,11 +56,16 @@
   <dl class="build-keys"><dt>Traçar planta</dt><dd>Arrastar</dd><dt>Mover câmera</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dd><dt>Orbitar</dt><dd>Botão direito</dd><dt>Girar</dt><dd><kbd>R</kbd></dd><dt>Voltar ao vale</dt><dd><kbd>B</kbd></dd></dl>
  </div>
 </details>
-<aside id="pack" hidden aria-label="Mochila e oficina">
- <div class="panel-heading"><span class="eyebrow">Seus recursos</span><h2>Mochila</h2><button class="close" aria-label="Fechar mochila">×</button></div>
- <section class="panel-section"><h3>Inventário</h3><div id="stock"></div></section>
- <section class="panel-section"><h3>Matéria em transporte</h3><div id="cargo"></div></section>
- <section class="panel-section"><h3>Oficina <small>Fabrique com seus recursos</small></h3><div id="craft"></div></section>
+<div id="packBackdrop" hidden aria-hidden="true"></div>
+<aside id="pack" hidden role="dialog" aria-modal="true" aria-labelledby="packTitle">
+ <div class="panel-heading"><span class="eyebrow">Seus recursos</span><h2 id="packTitle">Mochila</h2><button class="close" aria-label="Fechar mochila">×</button></div>
+ <div class="pack-content">
+  <div>
+   <section class="panel-section"><div class="pack-label"><h3>Inventário</h3><p id="stockSummary"></p></div><div id="stock"></div></section>
+   <section class="panel-section"><h3>Matéria em transporte</h3><div id="cargo"></div></section>
+  </div>
+  <section class="panel-section pack-workshop"><h3>Oficina <small>Fabrique com seus recursos</small></h3><div id="craft"></div></section>
+ </div>
 </aside>
 <aside id="map" hidden aria-label="Mapa e clima">
  <div class="panel-heading"><span class="eyebrow">Seu mundo</span><h2>Mapa do vale</h2><button class="close" aria-label="Fechar mapa">×</button></div>
