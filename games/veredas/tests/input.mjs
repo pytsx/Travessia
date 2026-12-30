@@ -186,29 +186,49 @@ export async function walkPosition(page,x,z,tolerance=.30,accept=null){
 }
 export async function workCell(page,x,z,tool){
  const before=await page.evaluate(()=>veredas.state()),homePrefix=[Math.round(x/.75),Math.round(z/.75)]
- const player=await walkPosition(page,x+.83,z-.70,.30,p=>{const dx=Math.abs(x-p.x),dz=Math.abs(z-p.z),d=Math.hypot(dx,dz);return d>1.035&&d<1.24&&Math.hypot(Math.max(0,dx-.32),Math.max(0,dz-.32))<.73})
- const options=[]
- for(let dx=-.32;dx<=.32+.0001;dx+=.08)for(let dz=-.32;dz<=.32+.0001;dz+=.08){
-  const a=x+dx,b=z+dz,d=Math.hypot(a-player.x,b-player.z)
-  if(d>=.57&&d<=.73)options.push({x:a,z:b,d})
+ // The first geometric stance is only a route hint, not a certificate.
+ // A slightly shifted starting point (e.g. returning from the tree) can
+ // land at a stance which has a listed face but no anatomical trajectory.
+ const candidates=player=>{
+  const options=[]
+  for(let dx=-.32;dx<=.32+.0001;dx+=.08)for(let dz=-.32;dz<=.32+.0001;dz+=.08){
+   const a=x+dx,b=z+dz,d=Math.hypot(a-player.x,b-player.z)
+   if(d>=.57&&d<=.73)options.push({x:a,z:b,d})
+  }
+  return options.sort((a,b)=>Math.abs(a.d-.65)-Math.abs(b.d-.65))
  }
- options.sort((a,b)=>Math.abs(a.d-.65)-Math.abs(b.d-.65))
- let chosen=null
- for(const q of options.slice(0,10)){
-  const point=await page.evaluate(({x,z})=>veredas.screen(x,z),q)
-  if(!await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id==='world',point))continue
-  await page.mouse.move(point.x,point.y)
-  try{
-   await page.waitForFunction(({x,z,tool,home})=>{
-    const s=veredas.presentedSelection(),queued=veredas.selection()
-    return s?.allowed&&queued?.allowed&&s.tool===tool&&s.operation==='dig'&&s.brush==='cell'&&s.normal[1]>=.65&&
-      s.cells[0]?.center[0]===home[0]&&s.cells[0]?.center[2]===home[1]&&
-      Math.hypot(s.point[0]-x,s.point[2]-z)<.10&&s.cells[0].home===queued.cells[0]?.home
-   },{...q,tool,home:homePrefix},{timeout:2800})
-   const preflight=await page.evaluate(()=>veredas.workPreview())
-   if(!preflight.ok){console.log('Work face denied',JSON.stringify({q,preflight}));continue}
-   chosen={point,selection:await page.evaluate(()=>veredas.presentedSelection())};break
-  }catch{}
+ const routeHint=p=>{const dx=Math.abs(x-p.x),dz=Math.abs(z-p.z),d=Math.hypot(dx,dz);return d>1.035&&d<1.24&&Math.hypot(Math.max(0,dx-.32),Math.max(0,dz-.32))<.73}
+ let player=await walkPosition(page,x+.83,z-.70,.30,routeHint)
+ let chosen=null,options=[]
+ async function presentedFace(){
+  options=candidates(player)
+  for(const q of options.slice(0,10)){
+   const point=await page.evaluate(({x,z})=>veredas.screen(x,z),q)
+   if(!await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id==='world',point))continue
+   await page.mouse.move(point.x,point.y)
+   try{
+    await page.waitForFunction(({x,z,tool,home})=>{
+     const s=veredas.presentedSelection(),queued=veredas.selection()
+     return s?.allowed&&queued?.allowed&&s.tool===tool&&s.operation==='dig'&&s.brush==='cell'&&s.normal[1]>=.65&&
+       s.cells[0]?.center[0]===home[0]&&s.cells[0]?.center[2]===home[1]&&
+       Math.hypot(s.point[0]-x,s.point[2]-z)<.10&&s.cells[0].home===queued.cells[0]?.home
+    },{...q,tool,home:homePrefix},{timeout:2800})
+    const preflight=await page.evaluate(()=>veredas.workPreview())
+    if(!preflight.ok){console.log('Work face denied',JSON.stringify({q,preflight}));continue}
+    return {point,selection:await page.evaluate(()=>veredas.presentedSelection())}
+   }catch{}
+  }
+  return null
+ }
+ chosen=await presentedFace()
+ if(!chosen){
+  // Do not retry the click or the same denied pose. Walk by ordinary keys
+  // to an alternate lateral stance; native selection and the live planner
+  // still make every reach/support/material/occlusion decision.
+  const side=player.x<x?1:-1,targetX=x+side*1.0,targetZ=z-.45
+  console.log('Work alternate stance',JSON.stringify({x,z,tool,from:player,target:[targetX,targetZ]}))
+  player=await walkPosition(page,targetX,targetZ,.30,p=>Math.hypot(p.x-targetX,p.z-targetZ)<=.18&&routeHint(p)&&candidates(p).length>0)
+  chosen=await presentedFace()
  }
  assert(chosen,'no presented reachable face for original cell '+JSON.stringify({x,z,player,tool,options:options.length}))
  const prior=await page.evaluate(()=>veredas.workRecord()?.startTick??-1)
