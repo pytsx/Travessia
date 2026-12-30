@@ -23,12 +23,12 @@ export function hitTrunk(from,q,to,radius) {
   check(contact,'Sem contato com o tronco')
   return {x:contact.x,y:contact.y,z:contact.z}
 }
-export function receive(tool,material,volume,point,tick,moisture) {
+export function receive(tool,material,volume,point,tick,moisture,direction=[0,-1,0]) {
   const r=recipes[tool], target=response[material]
   check(r?.energy,'Equipe uma ferramenta')
   const packet=contactStimulus({contactId:'strike-'+tick,point},{
     version:1,sourceId:tool,tick,shape:'sphere',mode:'impact',durationTicks:0,
-    energyJ:r.energy,radiusM:r.radius,direction:[0,-1,0]})
+    energyJ:r.energy,radiusM:r.radius,direction})
   const result=materialResponse(packet,prototypePhysicalMaterials[material]??wood,
     prototypeResistance[material]??bark,{availableM3:volume,...(moisture==null?{}:{moisture})})
   check(r.hardness>=target.hardness && r.edge>=(target.edge??0) &&

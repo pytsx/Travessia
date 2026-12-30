@@ -1,6 +1,6 @@
 // Run against the real offline bundle. Only keyboard and pointer events write
 // game state. The test bridge exposes projection and observation only.
-import {pressControl,pressPin,waitForVoxelFrame} from './input.mjs'
+import {pressControl,pressPin,waitForVoxelFrame,workCell,walkPosition} from './input.mjs'
 import {interior} from './interior.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
@@ -146,7 +146,7 @@ try{
   return result
  })
  assert.deepEqual(race,[true,true])
- await use(1.5,4.5,'dig')
+ await workCell(page,1.5,4.5,'pick')
  assert.equal((await read()).matter.carried.length,1)
  await click('place')
  await use(1.5,4.5,'fill')
@@ -155,7 +155,8 @@ try{
  await move(3,5.25)
  await page.waitForFunction(()=>veredas.selection()?.allowed)
  const before=await log('antes')
- await use(3,5.25,'dig')
+ await workCell(page,3,5.25,'hoe')
+ await walkPosition(page,3,3)
  await page.mouse.move(5,5)
  const after=await log('depois')
  assert.ok(after.height<before.height-.15)

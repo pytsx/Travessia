@@ -17,7 +17,7 @@ const building=k=>k==='shed'||k==='fence'
 const can=(bag,id)=>Object.entries(recipes[id].cost).every(([k,n])=>bag[k]>=n)
 const fieldNames={...labels,tree:'Carvalho'}
 const massLabel=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' kg'
-export function controls(g,view,save) {
+export function controls(g,view,save,work=null) {
   const {world}=g,{data,player}=world
   const keys=new Set(),pins=new Map()
   let tool='hand',ticket=null,mouse,aim,timeout,previous='',lastMap=-1
@@ -36,6 +36,7 @@ export function controls(g,view,save) {
     timeout=setTimeout(()=>$('message').textContent='',2200)
   }
   const close=()=>{
+    work?.cancel()
     $('pack').hidden=$('map').hidden=true;$('helpMenu').open=false
     $('inventory').setAttribute('aria-expanded','false');$('mapBtn').setAttribute('aria-expanded','false');keys.clear()
   }
@@ -45,11 +46,12 @@ export function controls(g,view,save) {
     refresh()
   }
   function action(fn) {
+    if(!work?.committing)work?.cancel()
     try {
       const note=world.atomic(fn,save)
       if(note)message(note)
-    } catch(e){message(e.message)}
-    refresh()
+      refresh();return true
+    } catch(e){message(e.message);refresh();return false}
   }
   const builder=architect(g,view,action,close,message)
   function panel(id) {
@@ -147,6 +149,16 @@ export function controls(g,view,save) {
     if(!p)return
     if(sculpting()){
       if(!p.selection?.allowed)return message(reasons[p.selection?.reason]??p.selection?.reason??'Selecione o terreno')
+      if(work?.supports(tool,p.selection)){
+        if(work.active)return message('Ação em andamento')
+        try{
+          const current=plan(p)
+          if(work.start(g,p.selection,current,()=>plan(p),(shown,live)=>action(()=>{
+            const lots=g.sculpt(shown,live)
+            return 'Retirada · '+lots.length+' cél. · '+massLabel(lots.reduce((a,b)=>a+b.massKg,0))
+          })))return
+        }catch(error){return message(error.message)}
+      }
       view.turn(p)
       return action(()=>{
         const lots=g.sculpt(p.selection,plan(p))
@@ -284,8 +296,8 @@ export function controls(g,view,save) {
   }
   $('world').onpointermove=e=>{mouse={x:e.clientX,y:e.clientY}}
   $('world').onpointerleave=()=>mouse=null
-  for(const b of document.querySelectorAll('[data-brush]'))b.onclick=()=>{brush=b.dataset.brush;refresh()}
-  $('turnBrush').onclick=()=>{turn=(turn+1)%4}
+  for(const b of document.querySelectorAll('[data-brush]'))b.onclick=()=>{work?.cancel();brush=b.dataset.brush;refresh()}
+  $('turnBrush').onclick=()=>{work?.cancel();turn=(turn+1)%4}
   $('world').onclick=e=>{
     if(builder.current)return
     const p=inspect(view.pick(e.clientX,e.clientY))
@@ -300,7 +312,7 @@ export function controls(g,view,save) {
     }
     use(p)
   }
-  addEventListener('blur',()=>keys.clear())
+  addEventListener('blur',()=>{keys.clear();work?.cancel()})
   addEventListener('keyup',e=>keys.delete(e.code))
   addEventListener('keydown',e=>{
     if(e.code==='Escape'){if(builder.current)builder.toggle();else close();return}
