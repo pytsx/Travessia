@@ -193,6 +193,43 @@ export function planToolContact(data,{origin,target,yaw,side='r',normal=null,
     point:Object.freeze({x:witness.x,y:witness.y,z:witness.z}),direction:Object.freeze({x:travel.x/travel.length(),y:travel.y/travel.length(),z:travel.z/travel.length()}),pose})
 }
 
+// One authored pose clock and world-space sweep for tool work and melee.
+// Hosts retain admission, movement, target registry and contact consequences.
+export function toolActionPhase(now,start,duration){
+  if(![now,start,duration].every(finite)||duration<=0)throw new TypeError('Invalid tool action clock')
+  return clamp((now-start)/duration,0,1)
+}
+export function beginToolActionTrack(pose,{window,radius},start,origin,yaw){
+  let previous=pose.toolPose(0,origin,yaw),elapsed=0,interval=null
+  const sweep=beginToolSweep({window,radius},start,previous),[open,close]=window
+  return Object.freeze({
+    cancel(){sweep.cancel();interval=null},
+    translate(offset){
+      sweep.translate(offset)
+      previous.base.add(new T.Vector3(offset.x,offset.y,offset.z))
+      previous.tip.add(new T.Vector3(offset.x,offset.y,offset.z))
+      interval=null
+    },
+    advance(now,phase,origin,yaw,query){
+      const current=pose.toolPose(phase,origin,yaw),result=sweep.advance(now,current,query),next=now-start
+      interval={previous,current,from:elapsed,to:next,result}
+      previous=current;elapsed=next
+      return result
+    },
+    // Only the last accepted sweep receipt may describe its actual clipped
+    // sphere trajectory. Never construct a ray from the target intent.
+    trajectory(event){
+      if(!interval||!interval.result.contacts.includes(event)||!event.contactPoint||!event.direction)return null
+      const {previous,current,from,to}=interval
+      const lo=Math.max(open,from),hi=Math.min(close,to)
+      const a=previous.base.clone().lerp(previous.tip,event.sample),b=current.base.clone().lerp(current.tip,event.sample)
+      const begin=a.clone().lerp(b,(lo-from)/(to-from)),end=a.clone().lerp(b,(hi-from)/(to-from))
+      const xyz=p=>Object.freeze({x:p.x,y:p.y,z:p.z})
+      return Object.freeze({from:xyz(begin),to:xyz(end),radius})
+    },
+  })
+}
+
 // A real fixed-tick aimed action. The caller supplies the native query and
 // live admission; the pose used for animation is the same pose swept here.
 // A missed or blocked contact is not a material operation.
@@ -203,36 +240,29 @@ export function beginAimedToolAction(data,{origin,target,yaw,normal=null,startTi
  const duration=durationTicks*fixedStep,point={...origin},goal={...target}
  const planned=planToolContact(data,{origin:point,target:goal,yaw,normal,duration,fixedStep,contactWindow,contactFraction})
  if(!planned.reachable)return Object.freeze({accepted:false,reason:planned.reason})
- const pose=planned.pose,window=contactWindow.map(v=>v*duration),sweep=beginToolSweep({window,radius},0,pose.toolPose(0,point,yaw))
- let last=startTick,phase=0,previous=pose.toolPose(0,point,yaw),closed=false,delivered=false,endReason=null
- const stop=reason=>{closed=true;endReason=reason;sweep.cancel()}
+ const pose=planned.pose,window=contactWindow.map(v=>v*duration),track=beginToolActionTrack(pose,{window,radius},0,point,yaw)
+ let last=startTick,phase=0,closed=false,delivered=false,endReason=null
+ const stop=reason=>{closed=true;endReason=reason;track.cancel()}
  const frame=()=>Object.freeze({phase,yaw,pose})
  return Object.freeze({accepted:true,frame,cancel:()=>stop('cancelled'),get active(){return !closed},get reason(){return endReason},
   advance(tick,live){
    if(closed)return {active:false,reason:endReason}
    if(!Number.isSafeInteger(tick)||tick!==last+1||!validate(live,point,goal,tick)){stop('stale');return {active:false,reason:endReason}}
-   const from=(last-startTick)*fixedStep,now=(tick-startTick)*fixedStep
-   phase=Math.min(1,(tick-startTick)/durationTicks)
-   const current=pose.toolPose(phase,point,yaw)
+   const now=(tick-startTick)*fixedStep
+   phase=toolActionPhase(tick,startTick,durationTicks)
    last=tick
    let receipt=null
    if(!delivered){
-    const result=sweep.advance(now,current,query)
+    const result=track.advance(now,phase,point,yaw,query)
     if(result.contacts.length||result.obstruction){
      // A first contact that is a start overlap, false witness or obstacle
      // consumes the stroke as a miss; never search past earlier geometry.
      const event=result.contacts[0]
-     if(event?.contactPoint&&event.direction){
-      const lo=Math.max(window[0],from),hi=Math.min(window[1],now)
-      const a=previous.base.clone().lerp(previous.tip,event.sample),b=current.base.clone().lerp(current.tip,event.sample)
-      const begin=a.clone().lerp(b,(lo-from)/(now-from)),end=a.clone().lerp(b,(hi-from)/(now-from))
-      const xyz=p=>Object.freeze({x:p.x,y:p.y,z:p.z})
-      receipt=Object.freeze({event,trajectory:Object.freeze({from:xyz(begin),to:xyz(end),radius}),tick})
-     }
-     delivered=true;sweep.cancel()
+     const trajectory=track.trajectory(event)
+     if(trajectory)receipt=Object.freeze({event,trajectory,tick})
+     delivered=true;track.cancel()
     }
    }
-   previous=current
    if(phase>=1)stop('complete')
    return {active:!closed,receipt,frame:frame(),reason:endReason}
   }
