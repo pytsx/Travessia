@@ -171,12 +171,38 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
   // identities when no bark is authored; preserve explicit zero if loaded.
   const bark=field(more,'bark','Casca (0–1)')
   const barkDensity=field(more,'barkDensity','Densidade das placas (0,5–2)')
+  const morphology=section(surface,'morphology','Estrutura física · 2.0')
+  const structureFields={},coatFields={},habitatFields={}
+  for(const [key,label] of Object.entries({widthMm:'Largura (mm)',depthMm:'Profundidade (mm)',density:'Densidade',
+    fissility:'Fissilidade',porosity:'Porosidade',coarse:'Fração grossa',compaction:'Compactação',strata:'Estratos'}))
+    structureFields[key]=field(morphology,key,label)
+  const coat=field(morphology,'coat','Camada','select')
+  options(coat,[['none','Sem camada'],['moss','Musgo'],['silt','Sedimento']],'none')
+  const coating=element('div',morphology)
+  coatFields.coverage=field(coating,'coverage','Cobertura potencial')
+  coatFields.thicknessMm=field(coating,'thicknessMm','Espessura (mm)')
+  for(const [key,label] of Object.entries({humidity:'Umidade habitual',precipitation:'Precipitação habitual',shade:'Sombra',exposure:'Exposição'}))
+    habitatFields[key]=field(coating,key,label)
+  coat.onchange=()=>{coating.hidden=coat.value==='none'}
+  const readNumbers=fields=>Object.fromEntries(Object.entries(fields).map(([k,f])=>[k,f.valueAsNumber]))
+  let structure=null,originalDetail
   let authoredBark=false,authoredBarkDensity=false
   bark.oninput=()=>{authoredBark=true;barkDensity.parentElement.hidden=!(bark.valueAsNumber>0)}
   barkDensity.oninput=()=>{authoredBarkDensity=true}
   function paint(data){
     sample.hidden=true
     const raw=surfaceRecipe({...data,detail:data.detail??{version:1}})
+    structure=raw.morphology
+    originalDetail=raw.detail
+    morphology.hidden=!structure
+    if(structure){
+      for(const [k,f] of Object.entries(structureFields))f.value=structure[k]
+      coat.value=structure.coat?.kind??'none'
+      coatFields.coverage.value=structure.coat?.coverage??.7
+      coatFields.thicknessMm.value=structure.coat?.thicknessMm??9
+      for(const [k,f] of Object.entries(habitatFields))f.value=structure.coat?.habitat[k]??.6
+      coat.onchange()
+    }
     preset.value=raw.preset;useDetail.checked=!!data.detail
     for(const key of Object.keys(attrs))attrs[key].value=raw[key]
     for(const key of Object.keys(detail))detail[key].value=raw.detail[key]
@@ -193,8 +219,13 @@ export function authoringPanels(root,{world,selected,commit,fx,hands,body,face,o
     const data={version:1,preset:preset.value}
     for(const [key,f] of Object.entries(attrs))data[key]=f.type==='color'?f.value:f.valueAsNumber
     if(useDetail.checked){
-      data.detail={version:1,...Object.fromEntries(Object.entries(detail).map(([k,f])=>[k,f.valueAsNumber]))}
+      if(structure){
+        data.morphology={version:2,substrate:structure.substrate,...readNumbers(structureFields)}
+        if(coat.value!=='none')data.morphology.coat={kind:coat.value,...readNumbers(coatFields),habitat:readNumbers(habitatFields)}
+      }
+      data.detail={...originalDetail,version:1,...Object.fromEntries(Object.entries(detail).map(([k,f])=>[k,f.valueAsNumber]))}
       if(preset.value==='wood'&&(authoredBark||bark.valueAsNumber!==0)){
+        delete data.detail.barkDensity
         data.detail.bark=bark.valueAsNumber
         if(data.detail.bark>0&&(authoredBarkDensity||barkDensity.valueAsNumber!==1))data.detail.barkDensity=barkDensity.valueAsNumber
       }

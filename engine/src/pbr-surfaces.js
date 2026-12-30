@@ -157,9 +157,12 @@ function* buildSteps(recipe,quality,packNormalRoughness,{workerFactory,blocking=
       if(handle){while(!data&&!failed)yield}
     }catch{failed=true}
     finally{handle?.cancel()}
-    // If unsupported or failed, keep the pre-worker synchronous behavior.
-    // Never replace it with hundreds of mandatory per-frame row waits.
-    if(!data)data=paintPacked(recipe,n,packNormalRoughness)
+    // A failed v2 bake can resume in bounded CPU blocks.
+    // Keep the pinned v1 synchronous fallback for existing callers.
+    if(!data&&recipe.morphology){
+      data=yield* paintSteps(recipe,n)
+      if(packNormalRoughness)yield* packNormalRoughnessSteps(data,{visibility:true})
+    }else if(!data)data=paintPacked(recipe,n,packNormalRoughness)
   }else if(blocking)data=paintPacked(recipe,n,packNormalRoughness)
   else{
     data=yield* paintSteps(recipe,n)
@@ -246,6 +249,20 @@ export function surfacePool({budgetBytes=16*1024*1024,packNormalRoughness=false,
     get preparationStats(){return {pending:pending.size,reservedBytes:reserved}},
     acquire(input,quality=1){return finishSteps(acquireSteps(input,quality,{blocking:true}))},
     acquireSteps,
+    async acquireAsync(input,quality=1,{signal}={}){
+      const iterator=acquireSteps(input,quality)
+      try{
+        for(;;){
+          const stop=performance.now()+5
+          do{
+            signal?.throwIfAborted()
+            const result=iterator.next()
+            if(result.done)return result.value
+          }while(!workerFactory?.stats?.pending&&performance.now()<stop)
+          await new Promise(resolve=>setTimeout(resolve,workerFactory?.stats?.pending?4:0))
+        }
+      }finally{iterator.return?.()}
+    },
     dispose(){
       if(closed)return;closed=true
       for(const [key,task] of pending){task.error=Error('Pool encerrado');retirePending(key,task)}

@@ -16,7 +16,8 @@ const seed=4172,slot='travessia:veredas:3:4172:regional-v1'
 const target={x:.75,z:2.25},key='0/0/1/floor'
 const out=resolve(process.env.VEREDAS_PROOF??'dist/material-factory-proof')
 const html=resolve(process.env.VEREDAS_TEST_HTML??'dist/test-veredas.html')
-const authored=surfaceRecipe({...materialCatalogue['polished-walnut'].recipe,seed:713,color:'#976844',roughness:.65,normal:1.2,scale:1.5})
+const finishId=process.env.VEREDAS_FINISH_ID??'polished-walnut'
+const authored=surfaceRecipe({...materialCatalogue[finishId].recipe,seed:713,color:'#976844',roughness:.65,normal:1.2,scale:1.5})
 async function reference(){
  const game=await farm(generate(seed,{climatologyKey:'regional-v1'})),w=game.world
  try{
@@ -54,7 +55,7 @@ try{
  await p.mouse.click(at.x,at.y)
  await p.waitForFunction(()=>!document.querySelector('#finishControls').hidden&&[...document.querySelector('#finishSlot').options].some(o=>o.value==='wood'))
  await p.selectOption('#finishSlot','wood')
- await p.selectOption('#finishCatalogue','polished-walnut')
+ await p.selectOption('#finishCatalogue',finishId)
  for(const [id,value] of Object.entries({finishSeed:'713',finishColor:'#976844',finishRoughness:'.65',finishNormal:'1.2',finishScale:'1.5'}))await p.locator('#'+id).fill(value)
  assert(await p.locator('#finishApply').isDisabled())
  await click('#finishGenerate')

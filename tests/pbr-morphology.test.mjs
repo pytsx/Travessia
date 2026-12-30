@@ -104,3 +104,50 @@ test('habitat changes the tile, live wetness does not, and the real worker packs
     }
   }finally{await worker.terminate();terrain.release()}
 })
+test('asynchronous admission coalesces, abort drains reservations and fallback never needs a worker',async()=>{
+  const r=recipe('soil'),pool=surfacePool({budgetBytes:surfaceBytes(1),workerFactory:()=>null})
+  const controller=new AbortController()
+  const aborted=pool.acquireAsync(r,1,{signal:controller.signal})
+  controller.abort()
+  await assert.rejects(aborted,{name:'AbortError'})
+  assert.equal(pool.preparationStats.reservedBytes,0)
+  const [a,b]=await Promise.all([pool.acquireAsync(r,1),pool.acquireAsync(r,1)])
+  assert.equal(a.material,b.material)
+  assert.equal(pool.stats.materials,1)
+  a.release();b.release();assert.equal(pool.stats.bytes,0)
+  pool.dispose()
+})
+
+import {groundRecipe} from '../games/veredas/src/ground-material.js'
+import {landscape} from '../games/veredas/src/land.js'
+import {materialCatalogue} from '../engine/src/material-catalogue.js'
+test('Veredas keeps mechanical IDs while material parameters follow the long-term habitat',()=>{
+  const dry=landscape(4172,'dry-v1'),wet=landscape(4172,'wet-v1')
+  assert.deepEqual(dry.materials,wet.materials)
+  const inputs=dry.materials.map(key=>surfaceRecipe(groundRecipe(dry,key)))
+  const other=wet.materials.map(key=>surfaceRecipe(groundRecipe(wet,key)))
+  assert.deepEqual(inputs[0],other[0])
+  for(const i of [1,2]){
+    assert.notDeepEqual(inputs[i].morphology.coat,other[i].morphology.coat)
+    assert.equal(inputs[i].seed,other[i].seed)
+    assert.deepEqual(inputs[i].detail,other[i].detail)
+    assert.notDeepEqual(paint(inputs[i],128)[1],paint(other[i],128)[1])
+  }
+})
+test('catalogue grain and relief are stable across resolutions and independent of albedo',()=>{
+  for(const key of ['split-oak','split-shale','porous-earth']){
+    const r=materialCatalogue[key].recipe,a=paint(r,128),b=paint(r,256),c=paint(surfaceRecipe({...r,color:'#cc2222'}),128)
+    assert.deepEqual(a[1],c[1]);assert.deepEqual(a[2],c[2])
+    assert.notDeepEqual(a[0],c[0])
+    const channel=(array,n,x,y)=>array[2][4*(n*y+x)+3]
+    function blocks(t,n){
+      const bins=new Float32Array(256)
+      for(let y=0;y<n;y++)for(let x=0;x<n;x++)bins[Math.floor(16*y/n)*16+Math.floor(16*x/n)]+=channel(t,n,x,y)*256/(n*n)
+      const mean=bins.reduce((x,y)=>x+y)/256
+      return bins.map(v=>v-mean)
+    }
+    const u=blocks(a,128),v=blocks(b,256)
+    const dot=(x,y)=>x.reduce((s,k,i)=>s+k*y[i],0)
+    assert.ok(dot(u,v)/Math.sqrt(dot(u,u)*dot(v,v))>.8)
+  }
+})

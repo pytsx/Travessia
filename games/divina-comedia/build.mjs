@@ -1,3 +1,5 @@
+import {pbrEmbedding} from '../../tools/pbr-embedding.mjs'
+export {pbrEmbedding}
 import { humanCredits } from '@travessia/engine/credits'
 import { readFileSync as read, readdirSync } from 'node:fs'
 export const output = 'index.html'
@@ -24,13 +26,6 @@ export async function voxelFarEmbedding(bundle,enabled){
   return {name:'voxel-far-worker',setup(b){
     b.onResolve({filter:/^voxel-far-worker-local$/},()=>({path:'worker',namespace:'voxel-far-embedded'}))
     b.onLoad({filter:/.*/,namespace:'voxel-far-embedded'},()=>({contents:source,loader:'text'}))
-  }}
-}
-export async function pbrEmbedding(bundle,enabled=true){
-  const source=enabled?await bundle('engine/src/pbr.worker.js',{format:'iife',platform:'browser'}):''
-  return {name:'pbr-worker',setup(b){
-    b.onResolve({filter:/^pbr-worker-local$/},()=>({path:'worker',namespace:'pbr-embedded'}))
-    b.onLoad({filter:/.*/,namespace:'pbr-embedded'},()=>({contents:source,loader:'text'}))
   }}
 }
 export async function configure({ bundle, root }) {

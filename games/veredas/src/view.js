@@ -1,6 +1,7 @@
 import * as T from '@travessia/engine/three'
 import { Display,followCamera,rainfall,createVegetationWindClock } from '@travessia/engine/graphics'
 import { buildArchitecture,architectureCutaway } from '@travessia/engine/architecture'
+import {structuredGround} from './ground-material.js'
 import { surfacePool } from '@travessia/engine/pbr-surfaces'
 import { materialCatalogue } from '@travessia/engine/material-catalogue'
 import { decodeVegetationPack,createVegetationCatalogue } from '@travessia/engine/vegetation-catalogue'
@@ -80,7 +81,7 @@ function riverSurface(scene,land) {
     plane.computeVertexNormals()
   }
 }
-export async function landscapeView(canvas,game) {
+export async function landscapeView(canvas,game,{structural=false,workerFactory=null}={}) {
   const {world}=game,{data,player}=world
   const display=Display.forGame(canvas,gameSpec)
   const {gl,cam:orbit}=display
@@ -103,8 +104,8 @@ export async function landscapeView(canvas,game) {
   sun.shadow.normalBias=.026
   sun.shadow.bias=-.00027
   scene.add(fill,sun,sun.target)
-  const pool=surfacePool()
-  const materials=world.land.materials.map((id,i)=>{
+  const pool=surfacePool({workerFactory,packNormalRoughness:structural})
+  const materials=structural?await structuredGround(pool,world.land):world.land.materials.map((id,i)=>{
     const lease=pool.acquire(materialCatalogue[id].recipe,0)
     const m=lease.material.clone()
     m.vertexColors=true
