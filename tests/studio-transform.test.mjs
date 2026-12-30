@@ -53,7 +53,7 @@ test('all asynchronous Studio asset operations share the gizmo interlock',()=>{
     ['enterPlayer','const enterPlayer=async () =>','await Promise.all([view.prepareActor(), player.prepare()])',"$('play').onclick=enterPlayer"],
     ['placement','async function armPlacement(kind, asset)','await view.prepareActor()','function fire()'],
     ['environment terrain pack',"if(['forest','rocky'].includes(environment.surface))",'await view.prepareTerrain()',"if(doc!==before)"],
-    ['GLB import',"$('glb').onchange = async () =>",'await loadModel(buffer)','function serializeWorld(publish=false)'],
+    ['GLB import',"$('glb').onchange = async () =>",'await batch.admit(bytes)','function serializeWorld(publish=false)'],
     ['world open','async function importWorld(file)','await loadWorld(await file.text())',"$('file').onchange"],
     ['command actor placement',"if (args[0] === 'actor')",'.prepareActor()',"} else place(args[0]"],
   ]

@@ -40,7 +40,7 @@ try {
   await page.setInputFiles('#lab-file',first.file)
   await page.getByText('Mundo carregado.').waitFor()
   const reopened=await save()
-  assert.equal(reopened.world.entities.length,1)
+  assert.deepEqual(reopened.world,first.world)
   assert.deepEqual(Object.values(reopened.world.models).map(v=>Buffer.from(v,'base64')),[asset])
   assert.equal(remoteRequests.length,0,'Standalone import must never issue HTTP(S) requests')
   assert.deepEqual(errors,[])
