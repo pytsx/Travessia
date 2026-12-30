@@ -136,6 +136,9 @@ export async function farm(save,options) {
       b.planted=true
     } else if(action==='water') {
       check(data.flask>0 && b.growth<1,'Encha o cantil no rio')
+      // Moisture is normalized, not litres. A saturated bed cannot gain
+      // anything from a second charge until its real climate tick drains it.
+      check(b.moisture<1,'Solo já está totalmente irrigado')
       data.flask--
       b.moisture=1
     } else {
