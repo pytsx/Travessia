@@ -155,6 +155,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
   // Jardim keeps the approved ultra-only path pending its native proof.
   // The shared array lease avoids a seventeenth fragment sampler.
   const mossOff=typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('treeMoss')==='0'
+  const structural=i===0&&new URLSearchParams(globalThis.location?.search).get('matter')==='2'
   const mossView=!mossOff&&i===0&&ultraSelector?campaignTreeHabitat(game,treeSets):null
   const ultraView=ultraSelector?createWoodUltraDetailView(ultraSelector,undefined,mossView?.texture??null):null
   if(mossView)ownSceneLease(scene,[mossView.texture],()=>mossView.dispose())
@@ -210,7 +211,7 @@ export function flora(scene, assets, game, high, volumes, {placement, sampleTerr
     // tree variants and all LODs. Original atlas geometry is untouched.
     const windProfile=campaignTreeWindProfile(articulated?(branchView?(reaction?.branchPose?.responseMax>branchResponseMax?structuralWinds[kind]:impactWinds[kind]):articulatedWinds[kind]):winds[kind],model),bark=wood&&!!id&&!barkOriginal,materialKey=(bark?'procedural-wood:'+JSON.stringify(barkProfile??{}):kind)+(articulated?(branchView?':articulated-impact':':articulated'):'')+(windProfile?.coherentTree?':coherent:'+id:'')
     if(!materials.has(materialKey)){
-      const source=bark?campaignBarkMaterial(scene,windClock,windProfile,barkProfile??{},woodStyle==='weathered',!!model?.wood[0][2]?.graftBlendEntries,ultraView,mossView):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch',windProfile})
+      const source=bark?campaignBarkMaterial(scene,windClock,windProfile,barkProfile??{},woodStyle==='weathered',!!model?.wood[0][2]?.graftBlendEntries,ultraView,mossView,structural):vegetationPartMaterial(kind,asset.tex,windClock,{tint,space:'batch',windProfile})
       materials.set(materialKey,sectors?attachCanopyMaterial(source,leafRanges):source)
     }
     const mat=materials.get(materialKey)

@@ -59,3 +59,48 @@ test('Ultra no longer concentrates energy in the 58-cycle horizontal carrier',()
   }
   assert.ok(bin/total<.015)
 })
+test('an adherent layer changes all optical channels only where opportunity permits it',()=>{
+  for(const name of ['bark','stone','soil']){
+    const coat={kind:'moss',coverage:.91,habitat:{humidity:.89,precipitation:.8,shade:.86,exposure:.12}}
+    const r=recipe(name,{coat}),a=paint(r,128)
+    const dry=paint(recipe(name,{coat:{...coat,habitat:{humidity:0,precipitation:0}}}),128)
+    const bare=paint(recipe(name),128)
+    assert.deepEqual(dry[0],bare[0]);assert.deepEqual(dry[1],bare[1])
+    let changed=0
+    for(let i=0;i<a[0].length;i+=4)if(a[0][i]!==bare[0][i])changed++
+    assert.ok(changed>1000&&changed<15500)
+    assert.notDeepEqual(a[1],bare[1]);assert.notDeepEqual(a[2],bare[2])
+    assert.ok(Object.isFrozen(r.morphology.coat.habitat))
+    assert.throws(()=>recipe(name,{coat:{...coat,habitat:{rain:.83}}}))
+    assert.throws(()=>recipe(name,{coat:{...coat,coverage:null}}))
+    assert.notDeepEqual(paint(recipe(name,{coat:{kind:'silt'}}),128)[1],a[1])
+  }
+})
+
+import {forestMaterialProfile} from '../games/divina-comedia/src/terrain-regional-profiles.js'
+import {proceduralTerrainMaterial} from '../engine/src/terrain-procedural.js'
+import {Worker} from 'node:worker_threads'
+import {once} from 'node:events'
+import {paintPacked} from '../engine/src/pbr-texture.js'
+
+test('habitat changes the tile, live wetness does not, and the real worker packs the same maps',async()=>{
+  const climate={field:{climatology:{sampleAt:()=>({humidity:.85,exposure:.32,precipitation:.79})}},state:{rain:0}}
+  const profile=forestMaterialProfile({climate})
+  climate.state.rain=1
+  assert.deepEqual(forestMaterialProfile({climate}),profile)
+  const terrain=proceduralTerrainMaterial({recipe:{seed:234890,...profile},quality:0})
+  const worker=new Worker(new URL('./pbr-worker-node-fixture.mjs',import.meta.url))
+  try{
+    const recipe=terrain.recipe.layers.soil
+    const done=once(worker,'message')
+    worker.postMessage({version:1,id:1,recipe,n:128,packed:true})
+    const [result]=await done
+    assert.deepEqual(result.maps,paintPacked(recipe,128,true))
+    terrain.setWetness(1)
+    assert.deepEqual(result.maps,terrain.maps.slice(0,3).map(t=>t.image.data))
+    const [c,n,o]=result.maps
+    for(let i=0;i<n.length;i+=4){
+      assert.equal(c[i+3],o[i]);assert.equal(n[i+3],o[i+1])
+    }
+  }finally{await worker.terminate();terrain.release()}
+})

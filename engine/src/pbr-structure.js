@@ -1,5 +1,6 @@
 // Metres at the UV boundary, millimetres inside the morphology kernel.
 // The resolution never seeds a site, sets the grain size or moves a crack.
+import {coatingProfile,coatingSampler} from './pbr-coating.js'
 import {clamp,hash,mix,ramp} from './pbr-fields.js'
 import {encodeHeightNormalsSteps} from './normal-map.js'
 
@@ -19,7 +20,7 @@ export function strictObject(raw,allowed){
     throw RangeError('Campo estrutural inválido')
 }
 export function structuralProfile(raw,preset){
-  strictObject(raw,['version','substrate',...Object.keys(ranges)])
+  strictObject(raw,['version','substrate','coat',...Object.keys(ranges)])
   const substrate=preset==='wood'?'bark':preset
   if(raw.version!==2||!Object.hasOwn(defaults,substrate)||raw.substrate!==substrate)
     throw RangeError('Substrato incompatível')
@@ -27,6 +28,7 @@ export function structuralProfile(raw,preset){
   const base={...defaults[substrate],density:1,compaction:substrate==='soil'?.36:0}
   for(const [key,[lo,hi]] of Object.entries(ranges))
     out[key]=bounded(Object.hasOwn(raw,key)?raw[key]:base[key],lo,hi,key)
+  if(Object.hasOwn(raw,'coat'))out.coat=coatingProfile(raw.coat)
   return Object.freeze(out)
 }
 const wrap=(v,n)=>(v%n+n)%n
@@ -96,10 +98,12 @@ export function cavityAt(h,n,x,y,mmPerTexel){
   }
   return 1-.91*(1-Math.exp(-3.8*sum/Math.max(1,weight)))
 }
-export const heightRangeM=r=>r.morphology.depthMm*.004
+export const heightRangeM=r=>(r.morphology.depthMm*4+2*(r.morphology.coat?.thicknessMm??(r.detail.deposits?3:0)))/1000
 export function* structuralMaps(r,n,sample,rows,normalRows){
   const color=new Uint8Array(4*n*n),normal=new Uint8Array(4*n*n),orm=new Uint8Array(4*n*n)
   const height=new Float32Array(n*n),p=structuralSample(),dark=rgb(r.color),light=rgb(r.accent)
+  const coat=coatingSampler(r),living=r.morphology.coat?.kind==='moss'
+  const root=living?[46,50,18]:[84,66,49],tip=living?[165,181,65]:[208,182,141],dust=[57,45,33]
   const mmPerTexel=1000*r.detail.meters/n,range=1000*heightRangeM(r)
   for(let y=0;y<n;y++){
     if(y&&y%rows===0)yield
@@ -107,12 +111,15 @@ export function* structuralMaps(r,n,sample,rows,normalRows){
       const i=y*n+x,k=4*i
       sample((x+.5)/n,(y+.5)/n,p)
       erosion(p,r)
+      p.cover=0;p.pigment=0
+      coat?.((x+.5)/n,(y+.5)/n,p)
       const dirt=clamp(r.dirt*(.28+.92*p.fracture+p.porosity)+r.detail.stains*.42*(1-p.exposure))
       const tone=clamp(.5+(p.tone-.5)*(.35+.8*r.variation)*r.detail.contrast)
       for(let c=0;c<3;c++){
         const pigment=mix(dark[c],light[c],tone)
         const mineral=p.mineral*(c===0?9:c===1?18:27)
-        color[k+c]=byte(mix(pigment+mineral,[57,45,33][c],dirt)/255)
+        const substrate=mix(pigment+mineral,dust[c],dirt)
+        color[k+c]=byte(mix(substrate,mix(root[c],tip[c],p.pigment),p.cover)/255)
       }
       height[i]=Math.max(-.5*range,Math.min(.5*range,p.height*r.relief))
       orm[k+1]=byte(Math.max(.12,r.roughness+p.rough+.12*dirt))

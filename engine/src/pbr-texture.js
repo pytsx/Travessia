@@ -175,15 +175,16 @@ export function* paintSteps(r,n,{rows=Math.max(1,Math.floor(512/n)),normalRows=M
 
 // Shared byte producer for blocking/local and embedded worker paths. Packing
 // copies the ORM green channel to normal alpha, exactly as terrain sampling.
-export function* packNormalRoughnessSteps(data,{block=4096}={}){
+export function* packNormalRoughnessSteps(data,{block=4096,visibility=false}={}){
   const dst=data[1],src=data[2]
   for(let i=3;i<dst.length;i+=4){
     if(i>3&&(i-3)%(block*4)===0)yield
     dst[i]=src[i-2]
+    if(visibility)data[0][i]=src[i-3]
   }
   return data
 }
 export function paintPacked(recipe,n,packed){
   const data=paint(recipe,n)
-  return packed?finishSteps(packNormalRoughnessSteps(data,{block:n*n})):data
+  return packed?finishSteps(packNormalRoughnessSteps(data,{block:n*n,visibility:!!recipe.morphology})):data
 }

@@ -163,7 +163,7 @@ function* buildSteps(recipe,quality,packNormalRoughness,{workerFactory,blocking=
   }else if(blocking)data=paintPacked(recipe,n,packNormalRoughness)
   else{
     data=yield* paintSteps(recipe,n)
-    if(packNormalRoughness)yield* packNormalRoughnessSteps(data)
+    if(packNormalRoughness)yield* packNormalRoughnessSteps(data,{visibility:!!recipe.morphology})
     yield
   }
   const maps=[];let mat,completed=false
