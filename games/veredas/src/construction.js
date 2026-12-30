@@ -4,6 +4,8 @@ import {region} from './land.js'
 import {hudIcon} from './hud-icons.js'
 import {catalogueModelPreview} from '@travessia/engine/catalogue-preview'
 import {constructionCatalogue,catalogueDrag} from './construction-catalogue.js'
+import {constructionFinishPool,bindConstructionFinishes} from './construction-finishes.js'
+import {finishEditor} from './finish-editor.js'
 
 const $=id=>document.getElementById(id)
 const modes={room:'Casa',floor:'Piso',wall:'Parede',door:'Porta',window:'Janela',stairs:'Escada',roof:'Telhado',erase:'Remover'}
@@ -13,7 +15,7 @@ const modes={room:'Casa',floor:'Piso',wall:'Parede',door:'Porta',window:'Janela'
 export function constructionView(game,scene,cutaway){
  const {world}=game,{player}=world
  const {grid:g,storey}=game.plan().doc
- const parts=new Map(),grid=new T.GridHelper(g*10,10,0xffcd77,0xfffbdc)
+ const parts=new Map(),pool=constructionFinishPool(),grid=new T.GridHelper(g*10,10,0xffcd77,0xfffbdc)
  grid.material.transparent=true
  grid.material.opacity=.43
  grid.material.depthTest=grid.material.depthWrite=false
@@ -21,23 +23,32 @@ export function constructionView(game,scene,cutaway){
  scene.add(grid)
  let last
  const ghosts=[]
+ function retire(key,entry){
+  entry.binding.dispose()
+  entry.b.dispose()
+  parts.delete(key)
+ }
  function reconcile(){
-  const wanted=new Set(game.pieces().filter(p=>world.active.has(region(p.x,p.z))))
-  for(const [p,b] of parts)if(!wanted.has(p)){
-   b.root.removeFromParent()
-   b.dispose()
-   parts.delete(p)
-  }
-  for(const p of wanted)if(!parts.has(p)){
-   const b=p.instantiate({cutaway})
-   scene.add(b.root)
-   parts.set(p,b)
+  const wanted=new Map(game.pieces().filter(p=>world.active.has(region(p.x,p.z))).map(p=>[p.key,p]))
+  // The unchanged instantiate function is the exact metric piece and
+  // cutaway group owner. Paint-only clones retain it; structural changes
+  // keep their existing rebuild semantics.
+  for(const [key,entry] of parts)if(wanted.get(key)?.instantiate!==entry.piece.instantiate)retire(key,entry)
+  for(const [key,p] of wanted){
+   const entry=parts.get(key)
+   if(entry){
+    if(entry.piece!==p){entry.binding.apply(p.finishRecipes);entry.piece=p}
+    continue
+   }
+   const b=p.instantiate({cutaway}),binding=bindConstructionFinishes(b.root,pool)
+   try{binding.apply(p.finishRecipes);scene.add(b.root);parts.set(key,{piece:p,b,binding})}
+   catch(e){binding.dispose();b.dispose();throw e}
   }
  }
  function update(editor){
   grid.visible=!!editor
   if(editor)grid.position.set(Math.round(player.x/g)*g,editor.y+.025,Math.round(player.z/g)*g)
-  for(const [p,b] of parts){
+  for(const {piece:p,b} of parts.values()){
    b.root.visible=!editor||p.level<=editor.level&&(p.kind!=='roof'||editor.roofs||editor.kind==='erase')
   }
   const shown=editor?.shown
@@ -47,7 +58,7 @@ export function constructionView(game,scene,cutaway){
   last=shown
   for(const b of ghosts){b.root.removeFromParent();b.dispose()}
   ghosts.length=0
-  if(!shown)return
+  if(!shown||shown.command.kind==='finish'||shown.repainted?.length&&!shown.added.length&&!shown.removed.length)return
   const erase=!shown.added.length
   const color=shown.reason?0xff5044:erase?0xffab46:0x54ffdf
   for(const p of erase?shown.removed:shown.added){
@@ -76,22 +87,42 @@ export function constructionView(game,scene,cutaway){
    scene.add(root)
   }
  }
+ function hitAt(ray,level){
+  const at=[...parts.values()].filter(({piece,b})=>piece.level===level&&b.root.visible)
+  const hit=ray.intersectObjects(at.map(({b})=>b.root),true).find(h=>h.object.visible)
+  const entry=at.find(({b})=>b.root===hit?.object.parent)
+  return entry?{key:entry.piece.key,slot:hit.object.name}:null
+ }
  function keyAt(ray,level){
-  const at=[...parts].filter(([p,b])=>p.level===level&&b.root.visible)
-  const hit=ray.intersectObjects(at.map(([,b])=>b.root),true)[0]
-  return at.find(([,b])=>b.root===hit?.object.parent)?.[0].key
+  const at=[...parts.values()].filter(({piece,b})=>piece.level===level&&b.root.visible)
+  const hit=ray.intersectObjects(at.map(({b})=>b.root),true)[0]
+  return at.find(({b})=>b.root===hit?.object.parent)?.piece.key
  }
  function visibleParts(){
-  return [...parts].map(([p,b])=>({key:p.key,kind:p.kind,x:p.x,z:p.z,
-   visible:b.root.visible&&b.root.children.some(mesh=>mesh.visible&&mesh.userData.architectureKind===p.kind)}))
+  return [...parts.values()].map(({piece:p,b})=>({key:p.key,kind:p.kind,x:p.x,z:p.z,
+   visible:b.root.visible&&b.root.children.some(mesh=>mesh.visible&&mesh.userData.architectureKind===p.kind),
+   ...(p.finishRecipes&&Object.keys(p.finishRecipes).length?{finishes:Object.keys(p.finishRecipes)}:{})}))
  }
- return {reconcile,update,keyAt,storey,visibleParts}
+ function dispose(){
+  for(const [key,entry] of parts)retire(key,entry)
+  for(const b of ghosts){b.root.removeFromParent();b.dispose()}
+  ghosts.length=0;grid.removeFromParent();grid.geometry.dispose();grid.material.dispose();pool.dispose()
+ }
+ function finishReceipt(key,bytes=false){
+  const e=parts.get(key)
+  if(!e)return null
+  return {root:e.b.root.id,meshes:e.b.root.children.filter(m=>m.isMesh).map(m=>({
+   slot:m.name,geometry:m.geometry.id,material:m.material.id,
+   hasAlbedo:!!m.material.map?.image?.data,albedo:bytes&&m.material.map?.image?.data?Array.from(m.material.map.image.data):null
+  })),pool:pool.stats}
+ }
+ return {reconcile,update,keyAt,hitAt,storey,visibleParts,dispose,...(typeof __TEST__!=='undefined'&&__TEST__?{finishReceipt}:{})}
 }
 
 export function architect(game,view,action,close,message){
  const canvas=$('world'),{world}=game,{player,data}=world
  const state={kind:'room',level:0,turn:0,flat:false,roofs:true,panX:0,panZ:0}
- let active=false,anchor,signature,hover,pendingDrop,catalogueReady=false
+ let active=false,anchor,signature,hover,pendingDrop,catalogueReady=false,priorKind='room'
  const {storey,grid}=game.plan().doc
  function refresh(){
   const {past,future}=game.plan()
@@ -109,8 +140,13 @@ export function architect(game,view,action,close,message){
    b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected))
   }
   clearGhost()
+  const finishing=active&&state.kind==='finish'
+  $('finishMode').classList.toggle('active',finishing)
+  $('finishMode').setAttribute('aria-pressed',String(finishing))
+  finish.setActive(finishing)
+  if(finishing)finish.refresh()
   $('estimate').classList.remove('invalid')
-  $('estimate').textContent='Módulo de '+grid.toLocaleString('pt-BR')+' m · 1 tábua por peça'
+  $('estimate').textContent=finishing?'Acabamento visual · 0 tábuas':'Módulo de '+grid.toLocaleString('pt-BR')+' m · 1 tábua por peça'
  }
  function clearGhost(){
   state.shown=state.presented=pendingDrop=anchor=signature=hover=null
@@ -146,7 +182,7 @@ export function architect(game,view,action,close,message){
   refresh()
  }
  function inspect(e){
-  if(!active)return
+  if(!active||state.kind==='finish')return
   const point=view.buildPoint(e.clientX,e.clientY,state)
   if(!point){clearGhost();return null}
   const {kind,level,turn}=state
@@ -165,13 +201,23 @@ export function architect(game,view,action,close,message){
   return state.shown
  }
  function apply(shown){
-  if(shown?.reason)return message(shown.reason)
-  if(!shown)return
-  action(()=>{game.construct(shown);return 'Planta atualizada'})
+  if(shown?.reason){message(shown.reason);return false}
+  if(!shown)return false
+  const ok=action(()=>{game.construct(shown);return shown.command.kind==='finish'?'Acabamento visual aplicado':'Planta atualizada'})
   refresh()
+  return ok
  }
  const overWorld=e=>document.elementFromPoint(e.clientX,e.clientY)===canvas
- const choose=k=>{state.kind=k;refresh()}
+ const choose=k=>{state.kind=k;if(k!=='finish')priorKind=k;refresh()}
+ const finish=finishEditor(game,{
+  preview(command){state.presented=null;state.shown=game.previewPlan(command);return state.shown},
+  commit:apply,
+  isPresented:shown=>shown===state.shown&&shown===state.presented&&shown.prior===game.plan(),
+  invalidate:clearGhost,
+  close:()=>choose(priorKind),
+  message,
+ })
+ $('finishMode').onclick=()=>{drag.cancel();choose(state.kind==='finish'?priorKind:'finish')}
  const drag=catalogueDrag({
   select:choose,
   preview:e=>{anchor=null;hover=e;inspect(e)},
@@ -218,13 +264,14 @@ export function architect(game,view,action,close,message){
   if(!active||e.button!==0||drag.active)return
   pendingDrop=null
   const p=view.buildPoint(e.clientX,e.clientY,state)
+  if(state.kind==='finish'){finish.select(p?.key?{key:p.key,slot:p.slot,level:state.level}:null);return}
   if(!p)return
   anchor={x:p.x,z:p.z}
   hover=e
   inspect(e)
  })
- canvas.addEventListener('pointermove',e=>{if(pendingDrop||drag.active)return;hover=e;if(!e.buttons||anchor)inspect(e)})
- canvas.addEventListener('pointerleave',()=>{if(!pendingDrop&&!drag.active)clearGhost()})
+ canvas.addEventListener('pointermove',e=>{if(state.kind==='finish'||pendingDrop||drag.active)return;hover=e;if(!e.buttons||anchor)inspect(e)})
+ canvas.addEventListener('pointerleave',()=>{if(state.kind!=='finish'&&!pendingDrop&&!drag.active)clearGhost()})
  canvas.addEventListener('pointercancel',()=>{drag.cancel();clearGhost()})
  addEventListener('blur',()=>{drag.cancel();clearGhost()})
  canvas.addEventListener('pointerup',e=>{
@@ -240,6 +287,7 @@ export function architect(game,view,action,close,message){
   return state
  },tick(){
   if(!active)return
+  if(state.kind==='finish'){finish.tick();return}
   if(pendingDrop){
    if(state.presented===pendingDrop&&state.shown===pendingDrop){
     const shown=pendingDrop;pendingDrop=null;apply(shown)

@@ -1,6 +1,7 @@
 // Integer cells and shared edges are the persistent authoring format. Every
 // visual and obstacle is compiled by the existing metric architecture catalogue.
-import {planArchitecture,buildArchitecture} from './architecture.js'
+import {planArchitecture,buildArchitecture,finishes} from './architecture.js'
+import {surfaceRecipe} from './pbr-surfaces.js'
 
 const require=(ok,message='Planta inválida')=>{if(!ok)throw RangeError(message)}
 const edge=k=>['wall','door','window'].includes(k)
@@ -13,6 +14,13 @@ const sides=(x,z,level)=>[[x,z,0],[x+1,z,1],[x,z+1,0],[x,z,1]]
 const bounds=n=>Number.isSafeInteger(n)&&Math.abs(n)<1000000
 const finite=n=>Number.isFinite(n)&&Math.abs(n)<100000
 const requireSupport=b=>require(b,'Falta apoio ou existe uma peça dependente')
+const record=o=>o&&Object.getPrototypeOf(o)===Object.prototype
+const surfaceLimit=32
+const surfaceId=k=>typeof k==='string'&&/^surface-[1-9][0-9]?$/.test(k)&&Number(k.slice(8))<=surfaceLimit
+const structuralPart=p=>{if(!p)return p;const {finish,...value}=p;return value}
+const partSignature=p=>JSON.stringify(structuralPart(p))
+const finishRecipes=(doc,p)=>Object.fromEntries(Object.entries(p?.finish??{}).map(([slot,key])=>[slot,doc.surfaces[key]]))
+const finishSignature=(doc,p)=>JSON.stringify(finishRecipes(doc,p))
 
 export function createFloorPlan({grid=1.5,storey=2.4,seed=0}={}){
  return readFloorPlan({version:1,grid,storey,seed,parts:[]})
@@ -22,7 +30,7 @@ function structure(doc){
  const pieces=new Map(),floors=new Map(),roofs=new Map(),stairs=new Set(),supported=new Set()
  for(const p of doc.parts){
   const {x,z,level:l,turn:q,kind:k,deck,base}=p,key=tile(x,z,l)
-  require(Object.keys(p).every(a=>['kind','level','x','z','turn','deck','base'].includes(a)))
+  require(Object.keys(p).every(a=>['kind','level','x','z','turn','deck','base'].includes(a)||doc.version===2&&a==='finish'))
   require(bounds(x)&&bounds(z)&&Number.isInteger(l)&&l>=0&&l<=7&&
    Number.isInteger(q)&&q>=0&&q<=(k==='stairs'?3:edge(k)||k==='roof'?1:0))
   require(!pieces.has(id(p)),'Encaixe ocupado')
@@ -80,10 +88,42 @@ function structure(doc){
 
 export function readFloorPlan(input){
  const {version,grid,storey,parts,seed}=input
- require(version===1&&finite(grid)&&grid>=1.5&&grid<=4&&finite(storey)&&storey>=2.15&&storey<=3.2&&
+ require((version===1||version===2)&&finite(grid)&&grid>=1.5&&grid<=4&&finite(storey)&&storey>=2.15&&storey<=3.2&&
   Number.isInteger(seed)&&seed>=0&&seed<=4294967295&&Array.isArray(parts)&&parts.length<=4096)
- const doc={version,grid,storey,seed,parts:Object.freeze(parts.map(p=>Object.freeze({...p})))}
- structure(doc)
+ // V1 is left byte-for-byte unchanged for old unpainted plans. A plan with
+ // finish data must be v2; never silently drop a new recipe as unknown data.
+ require(version===2||!Object.hasOwn(input,'surfaces'))
+ let surfaces
+ if(version===2){
+  require(Object.keys(input).every(k=>['version','grid','storey','seed','parts','surfaces'].includes(k))&&record(input.surfaces))
+  const entries=Object.entries(input.surfaces)
+  require(entries.length<=surfaceLimit&&entries.every(([key])=>surfaceId(key)),'Biblioteca de acabamentos inválida')
+  surfaces=Object.freeze(Object.fromEntries(entries.sort(([a],[b])=>a.localeCompare(b)).map(([key,value])=>[key,surfaceRecipe(value)])))
+ }
+ const used=new Set()
+ const normalized=parts.map(p=>{
+  const copy={...p}
+  if(Object.hasOwn(p,'finish')){
+   require(version===2&&record(p.finish)&&Object.keys(p.finish).length>0,'Acabamento inválido')
+   const bindings=Object.entries(p.finish).sort(([a],[b])=>a.localeCompare(b))
+   for(const [slot,key] of bindings){
+    require(Object.hasOwn(finishes,slot)&&surfaceId(key)&&Object.hasOwn(surfaces,key),'Acabamento sem receita')
+    require(slot==='glass'||surfaces[key].opacity===1,'Acabamento estrutural deve ser opaco')
+    used.add(key)
+   }
+   copy.finish=Object.freeze(Object.fromEntries(bindings))
+  }
+  return Object.freeze(copy)
+ })
+ const doc={version,grid,storey,seed,parts:Object.freeze(normalized),...(version===2?{surfaces}:{})}
+ const state=structure(doc)
+ if(version===2){
+  require(used.size===Object.keys(surfaces).length,'Receita de acabamento sem vínculo')
+  for(const p of doc.parts)if(p.finish){
+   const compiled=compile(doc,p,state.floors,state.pieces)
+   require(Object.keys(p.finish).every(slot=>compiled.finishSlots.includes(slot)),'Acabamento não existe nesta peça')
+  }
+ }
  return Object.freeze(doc)
 }
 
@@ -163,7 +203,9 @@ function compile(doc,p,floors,pieces,group){
  const key=id(p),plan=planArchitecture(source)
  const colliders=plan.colliders.map(c=>({...c,id:'plan/'+key+'/'+c.id,
   x:cx+c.x,y:y+c.y,z:cz+c.z,bottom:y+c.bottom,top:y+c.top}))
+ const finishSlots=Object.freeze([...new Set(plan.parts.flatMap(p=>p.cap?[p.slot,p.cap.slot]:[p.slot]))].sort())
  return {key,kind:k,x:cx,y,z:cz,level:l,source,colliders,triangles:plan.triangles,
+  finishSlots,finishRecipes:Object.freeze(finishRecipes(doc,p)),
   instantiate(options){
    const building=buildArchitecture(source,{...options,section:{group,level:l,kind:k,storey:h}})
    building.root.position.set(cx,y,cz)
@@ -239,7 +281,71 @@ function ground(doc,p,environment){
  return {low:Math.min(...heights),high:Math.max(...heights)}
 }
 
+// The library owns complete normalized visual recipes. Prune entries that
+// no current piece references; history keeps independent previous documents.
+function finishDocument(doc,parts,surfaces=doc.surfaces,structural=false){
+ if(doc.version===1)return readFloorPlan({...doc,parts})
+ if(structural){
+  // A structural edit can remove a native finishable sub-part without
+  // deleting the authored cell (e.g. exterior door treads when the other
+  // floor arrives). Prune only those vanished slots in the new document;
+  // the previous history document keeps every original finish.
+  const draft={...doc,parts,surfaces},state=structure(draft)
+  parts=parts.map(p=>{
+   if(!p.finish)return p
+   const slots=compile(draft,p,state.floors,state.pieces).finishSlots
+   const finish=Object.fromEntries(Object.entries(p.finish).filter(([slot])=>slots.includes(slot)))
+   if(Object.keys(finish).length===Object.keys(p.finish).length)return p
+   const next={...p}
+   if(Object.keys(finish).length)next.finish=finish
+   else delete next.finish
+   return next
+  })
+ }
+ const used=new Set(parts.flatMap(p=>Object.values(p.finish??{})))
+ return readFloorPlan({...doc,parts,surfaces:Object.fromEntries(Object.entries(surfaces).filter(([key])=>used.has(key)))})
+}
+function reviseFinish(doc,command){
+ const {pieces,floors}=structure(doc),p=pieces.get(command.key)
+ require(p&&Number.isInteger(command.level)&&p.level===command.level,'Aponte para uma peça')
+ const slot=command.slot,compiled=compile(doc,p,floors,pieces)
+ require(compiled.finishSlots.includes(slot),'Acabamento não existe nesta peça')
+ require(Object.hasOwn(command,'recipe'),'Informe uma receita ou o padrão')
+ const finish={...p.finish},oldKey=finish[slot]
+ // Only the explicit null operation removes a finish. It never erases a
+ // structural piece or changes its economic quantity/collider.
+ if(command.recipe===null){
+  if(!oldKey)return doc
+  delete finish[slot]
+ }else{
+  const recipe=surfaceRecipe(command.recipe)
+  require(slot==='glass'||recipe.opacity===1,'Acabamento estrutural deve ser opaco')
+  if(oldKey&&JSON.stringify(doc.surfaces[oldKey])===JSON.stringify(recipe))return doc
+  const library={...doc.surfaces}
+  let key=Object.keys(library).find(key=>JSON.stringify(library[key])===JSON.stringify(recipe))
+  // Free the previous recipe in this *new* document only if no remaining
+  // slot references it. Do not mutate the old history or any other piece.
+  if(oldKey&&!key){
+   const references=doc.parts.reduce((n,q)=>n+Object.values(q.finish??{}).filter(k=>k===oldKey).length,0)
+   if(references===1)delete library[oldKey]
+  }
+  if(!key){
+   key=Array.from({length:surfaceLimit},(_,i)=>'surface-'+(i+1)).find(key=>!Object.hasOwn(library,key))
+   require(key,'Limite de acabamentos da planta')
+   library[key]=recipe
+  }
+  finish[slot]=key
+  const part={...p,finish}
+  return finishDocument({...doc,version:2},doc.parts.map(q=>q===p?part:q),library)
+ }
+ const part={...p}
+ if(Object.keys(finish).length)part.finish=finish
+ else delete part.finish
+ return finishDocument(doc,doc.parts.map(q=>q===p?part:q))
+}
+
 function revise(doc,command,env){
+ if(command.kind==='finish')return reviseFinish(doc,command)
  const {pieces,floors}=structure(doc),steps=snapFloorPlan(doc,command)
  if(command.kind==='erase'){
   const p=steps[0],key=command.key
@@ -274,7 +380,7 @@ function revise(doc,command,env){
    pieces.set(key,p)
   }
  }
- return readFloorPlan({...doc,parts:[...pieces.values()]})
+ return finishDocument(doc,[...pieces.values()],doc.surfaces,true)
 }
 
 // Check a streamed foundation from the same collision surface used at placement.
@@ -294,8 +400,11 @@ export function editFloorPlan(session,command,env){
  const undo=command.kind==='undo',redo=command.kind==='redo'
  const next=undo?past.at(-1):redo?future.at(-1):revise(doc,command,env)
  require(next,'Histórico vazio')
+ if(next===doc&&!undo&&!redo)return {added:[],removed:[],updated:[],repainted:[],session}
  const before=structure(doc),after=structure(next)
- const changed=(a,b)=>[...a.pieces].filter(([k,p])=>JSON.stringify(b.pieces.get(k))!==JSON.stringify(p))
+ // Compare only the structural authority here; optical-only changes are
+ // a separate presentation delta, not removal/addition or foundation work.
+ const changed=(a,b)=>[...a.pieces].filter(([k,p])=>partSignature(b.pieces.get(k))!==partSignature(p))
  const removed=changed(before,after).map(([,p])=>compile(doc,p,before.floors,before.pieces))
  const added=changed(after,before).map(([,p])=>{
   if(!p.level&&p.kind==='floor')verifyFoundation(next,p,env)
@@ -307,15 +416,23 @@ export function editFloorPlan(session,command,env){
  const updated=[]
  for(const [key,p] of after.pieces){
   const old=before.pieces.get(key)
-  if(!edge(p.kind)||JSON.stringify(old)!==JSON.stringify(p))continue
+  if(!edge(p.kind)||partSignature(old)!==partSignature(p))continue
   const previous=wallEnds(old,before.floors,before.pieces),current=wallEnds(p,after.floors,after.pieces)
   if(previous.every((v,i)=>v===current[i]))continue
   const part=compile(next,p,after.floors,after.pieces)
   if(current.some((v,i)=>v>previous[i]))env.permit?.(part,false)
   updated.push(part)
  }
+ const repainted=[]
+ for(const [key,p] of after.pieces){
+  const old=before.pieces.get(key)
+  if(!old||partSignature(old)!==partSignature(p)||finishSignature(doc,old)===finishSignature(next,p))continue
+  const part=compile(next,p,after.floors,after.pieces)
+  if(!added.length&&!removed.length&&!updated.length)env.permitFinish?.(part)
+  repainted.push(part)
+ }
  for(const part of [...added,...removed])env.permit?.(part,removed.includes(part))
- return {added,removed,updated,session:{doc:next,
+ return {added,removed,updated,repainted,session:{doc:next,
   past:undo?past.slice(0,-1):[...past.slice(-31),doc],
   future:undo?[...future,doc]:redo?future.slice(0,-1):[]}}
 }

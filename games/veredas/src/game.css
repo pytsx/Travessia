@@ -311,3 +311,22 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px}
 #minimap kbd{font-size:8px;padding:1px 3px}
 @media(max-width:980px){#minimap{top:72px;right:12px;width:155px}}
 @media(max-width:520px){#minimap{top:62px;right:8px;width:125px;padding:4px}#minimap .map-caption{font-size:8px}}
+
+/* Existing construction editor's optional real material factory. */
+#finishPanel{width:min(320px,calc(100vw - 24px));max-height:calc(100dvh - 220px);display:flex;flex-direction:column;overflow:hidden;z-index:3}
+#finishPanel .panel-heading,#finishTarget,#finishStatus,.finish-note{flex:none}
+#finishControls{min-height:0;display:flex;flex-direction:column;gap:9px}
+.finish-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;display:grid;gap:9px;padding-right:4px}
+#finishPanel[hidden],#finishControls[hidden],#finishImage[hidden]{display:none!important}
+#finishTarget,#finishStatus{font-size:12px;line-height:1.45;color:#52634e;margin:7px 0}
+#finishControls label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:#52634e}
+#finishControls input,#finishControls select{width:100%;min-height:33px;border:1px solid var(--line);border-radius:6px;padding:5px;background:#1d3529;color:var(--text);font:inherit}
+#finishControls input[type=color]{padding:3px}
+.finish-fields{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#finishImage{display:block;width:128px;height:128px;object-fit:contain;margin:auto;border:1px solid var(--line);border-radius:8px}
+.finish-actions{display:flex;flex:none;flex-wrap:wrap;gap:6px;padding-top:6px;border-top:1px solid #d9cbaa}
+.finish-actions button{flex:1;font-size:11px;min-height:34px}
+#finishApply{width:100%;flex-basis:100%;background:#87643c;color:#fff4d2}
+#finishApply:disabled{opacity:.5}
+.finish-note{display:block;color:#746f5e;font-size:10px;line-height:1.45}
+@media(max-width:700px){#finishPanel{max-height:calc(100dvh - 250px);width:min(280px,calc(100vw - 24px))}}

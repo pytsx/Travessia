@@ -30,8 +30,30 @@
   <div class="edit-group"><button id="undo" title="Desfazer (Ctrl+Z)">↶ <span>Desfazer</span></button><button id="redo" title="Refazer (Ctrl+Y)">↷ <span>Refazer</span></button></div>
   <div class="edit-group"><button id="rotate" title="Girar (R)"></button><button id="floorLevel"></button></div>
   <div class="edit-group"><button id="overhead">Vista superior</button><button id="roofs">Cobertura</button></div>
+  <div class="edit-group"><button id="finishMode" aria-pressed="false">Acabamentos</button></div>
  </div>
 </section>
+<aside id="finishPanel" hidden aria-label="Fábrica de materiais">
+ <div class="panel-heading"><span class="eyebrow">Travessia · Materiais</span><h2>Acabamentos</h2><button id="finishClose" class="close" aria-label="Fechar acabamentos">×</button></div>
+ <p id="finishTarget">Clique em uma peça da construção.</p>
+ <div id="finishControls" hidden>
+  <div class="finish-scroll">
+  <label>Superfície da peça <select id="finishSlot"></select></label>
+  <label>Material da fábrica <select id="finishCatalogue"></select></label>
+  <div class="finish-fields">
+   <label>Semente <input id="finishSeed" type="number" min="0" max="4294967295" step="1"></label>
+   <label>Cor <input id="finishColor" type="color"></label>
+   <label>Rugosidade <input id="finishRoughness" type="number" min="0" max="1" step=".05"></label>
+   <label>Normal <input id="finishNormal" type="number" min="0" max="2" step=".05"></label>
+   <label>Escala <input id="finishScale" type="number" min=".125" max="16" step=".125"></label>
+  </div>
+  <img id="finishImage" hidden alt="Prévia de albedo da receita procedural">
+  </div>
+  <div class="finish-actions"><button id="finishGenerate">Gerar prévia</button><button id="finishReset">Restaurar padrão</button><button id="finishApply" disabled>Aplicar acabamento</button></div>
+ </div>
+ <p id="finishStatus" role="status" aria-live="polite">Selecione uma peça visível.</p>
+ <small class="finish-note">Altera apenas a aparência. A estrutura, os recursos e a colisão continuam iguais.</small>
+</aside>
 <div id="brush" hidden aria-label="Forma da escavação">
  <span class="eyebrow">Escavação</span>
  <div class="brush-options">
