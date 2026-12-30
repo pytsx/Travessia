@@ -4,6 +4,7 @@ import { gameSpec } from '../game.js'
 import { edition } from './edition.js'
 import { check,uint } from './world.js'
 import { play } from './play.js'
+import {bindVeredasWoodContact} from './tree-wood-contact.js'
 import { water,riverLevel,distance,region } from './land.js'
 
 export const wheat={name:'Trigo',seconds:edition?.mission.seconds??9,waterMin:.17,waterIdeal:.6,
@@ -100,6 +101,9 @@ export async function farm(save,options) {
     live.update(data.tick,player.x,player.z)
     return live
   }
+  // The browser host explicitly binds the shared visible-wood authority.
+  // Headless callers can construct a world without the render-matched port.
+  if(options?.posedWoodContact===true)bindVeredasWoodContact(world,()=>weather().state.wind)
   function residentBeds() {
     if(indexed!==data.beds)reindex()
     return [...world.active.keys()].flatMap(k=>byRegion.get(k)??[])

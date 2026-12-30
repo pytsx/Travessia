@@ -294,16 +294,26 @@ export async function workCell(page,x,z,tool){
 // A tree pin is now an authored near-surface action, not remote gathering.
 // Use actual native preflight to plan only the test's normal keyboard route;
 // the real click still starts a new live action and owns all consequence.
+export async function stableTreePosition(page,id){
+ const samples=[]
+ for(let i=0;i<3;i++){
+  if(i){const tick=samples.at(-1).tick;await page.waitForFunction(t=>veredas.state().tick>=t+15,tick,{timeout:60000})}
+  samples.push(await page.evaluate(id=>({tick:veredas.state().tick,player:veredas.state().player,plan:veredas.workTreePreview(id)}),id))
+ }
+ console.log('Actual stance samples',JSON.stringify(samples))
+ return samples.every(s=>s.plan?.ok&&Math.hypot(s.player.x-samples[0].player.x,s.player.y-samples[0].player.y,s.player.z-samples[0].player.z)<.015)
+}
 export async function approachTree(page,id){
  const initial=await settledPlayer(page),tree=await page.evaluate(id=>veredas.workTreePreview(id),id)
  assert(tree,'tree is not resident '+id)
- const a=Math.atan2(initial.z-tree.z,initial.x-tree.x)
- await walkPosition(page,tree.x+.69*Math.cos(a),tree.z+.69*Math.sin(a),.15,p=>{
-  const d=Math.hypot(p.x-tree.x,p.z-tree.z);return d>=.63&&d<=.77
- })
- const plan=await page.evaluate(id=>veredas.workTreePreview(id),id)
- assert(plan?.ok,'native axe preflight rejected '+JSON.stringify(plan))
- return initial
+ const angle=Math.atan2(initial.z-tree.z,initial.x-tree.x)
+ for(const [offset,radius] of [[0,.55],[.15,.65],[-.30,.50],[-Math.PI/8,.52],[-Math.PI/4,.55],[Math.PI/8,.52],[Math.PI/4,.60],[0,.69]]){
+  const a=angle+offset
+  const accept=p=>{const dx=p.x-tree.x,dz=p.z-tree.z,d=Math.hypot(dx,dz),az=Math.atan2(dz,dx);return Math.abs(d-radius)<.09&&Math.abs(Math.atan2(Math.sin(az-a),Math.cos(az-a)))<.46}
+  try{await walkPosition(page,tree.x+radius*Math.cos(a),tree.z+radius*Math.sin(a),.13,accept)}catch(e){console.log('Bounded route could not reach requested stance',e.message);continue}
+  if(await stableTreePosition(page,id))return initial
+ }
+ assert.fail('native visible-tree approach rejected over multiple physical ticks')
 }
 export async function chopTree(page,id,timeout=60000,returnToStart=true){
  const initial=await approachTree(page,id),before=await page.evaluate(()=>veredas.state())

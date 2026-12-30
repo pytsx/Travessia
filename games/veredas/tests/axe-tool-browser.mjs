@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {mkdirSync,writeFileSync,copyFileSync} from 'node:fs'
-import {pressControl,pressPin,approachTree,chopTree} from './input.mjs'
+import {pressControl,pressPin,approachTree,stableTreePosition} from './input.mjs'
+import {prepareVegetationPoseFrame,vegetationPoseSnapshot} from '../../../engine/src/vegetation-pose.js'
+import {Matrix4,Triangle,Vector3} from 'three'
 const dir=process.env.VEREDAS_PROOF
 if(dir)mkdirSync(dir,{recursive:true})
 const b=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--enable-webgl','--enable-unsafe-swiftshader']})
@@ -25,9 +27,11 @@ try{
  await page.waitForFunction(()=>document.getElementById('message').textContent.includes('Aproxime-se'))
  const denied=await read();assert.deepEqual(denied.bag,before.bag);assert.deepEqual(denied.removed,before.removed)
  assert.equal(await page.evaluate(()=>veredas.workRecord()),null)
- await approachTree(page,id)
+ // Third-person camera before reaching the stance, then three native-clock
+ // samples ensure the predicted physical contact survives normal wind/time.
  await page.keyboard.press('KeyV');await page.waitForTimeout(500)
- const near=await read()
+ await approachTree(page,id)
+ const near=await read(),presentation=await page.evaluate(id=>veredas.woodPresentation(id),id),falseAir=await page.evaluate(id=>veredas.woodFalseAir(id),id);assert(presentation.lod===1&&presentation.positions.length>0);assert(falseAir.falseHits>0);console.log('Actual visible mesh',presentation.indices.length/3,falseAir);if(dir)await page.screenshot({path:dir+'/tronco-antes.jpg',quality:91})
  await pin()
  await page.waitForFunction(()=>veredas.work()?.phase>=.10&&veredas.work()?.phase<.4)
  await page.keyboard.press('Escape')
@@ -50,8 +54,20 @@ try{
   function sample(){const w=veredas.work(),s=veredas.state();if(w)window.axeObservations.push({wall:(performance.timeOrigin+performance.now())/1000,phase:w.phase,rendered:w.rendered,tick:s.tick,wood:s.bag.wood??0,removed:s.removed.includes('0:0:3')});requestAnimationFrame(sample)}
   requestAnimationFrame(sample)
  })
- const result=await chopTree(page,id,60000,false)
- const record=result.record,observations=await page.evaluate(()=>window.axeObservations)
+ assert(await stableTreePosition(page,id),'same stance no longer supports a real stroke after cancellation')
+ const prior=await page.evaluate(()=>veredas.workRecord()?.startTick??-1),clickStart=performance.now()
+ await pin()
+ await page.waitForFunction(prior=>veredas.workRecord()?.startTick>prior,prior,{timeout:60000})
+ const observedClickMs=performance.now()-clickStart
+ await page.waitForFunction(prior=>veredas.workRecord()?.startTick>prior&&veredas.workRecord()?.finishTick!=null,prior,{timeout:60000})
+ const record=await page.evaluate(()=>veredas.workRecord()),observations=await page.evaluate(()=>window.axeObservations),native=await page.evaluate(()=>veredas.woodContactWitness()),after=await read()
+ assert(record.committed&&record.finishReason==='complete'&&record.id===id);assert.deepEqual(record.contact.target,record.contact.event.contactPoint);const reach=Math.hypot(record.contact.target.x-near.player.x,record.contact.target.z-near.player.z);assert(reach>=.28&&reach<=.62);assert.equal(after.bag.wood-(near.bag.wood??0),4);assert.deepEqual(after.matter,near.matter)
+ assert.equal(native.id,id);assert.equal(native.tick,record.contact.tick);assert(Math.hypot(native.point.x-record.contact.event.contactPoint.x,native.point.y-record.contact.event.contactPoint.y,native.point.z-record.contact.event.contactPoint.z)<.001)
+ const snap=vegetationPoseSnapshot({tick:native.tick,time:native.time,strength:native.strength}),evaluate=prepareVegetationPoseFrame(snap,{amplitude:.09,flutter:false,space:'world',instanceMatrix:Array.from(new Matrix4().elements,Math.fround),modelMatrix:presentation.matrix}),pos=Float32Array.from(presentation.positions),bend=Float32Array.from(presentation.bend),posed=new Float64Array(pos.length)
+ for(let i=0;i<bend.length;i++)evaluate(pos,i*3,bend[i],null,0,null,0,posed,i*3)
+ const point=new Vector3(...[native.point.x,native.point.y,native.point.z]),a=new Vector3(),b=new Vector3(),c=new Vector3(),hit=new Vector3(),tri=new Triangle(a,b,c);let visibleResidual=Infinity
+ for(let k=0;k<presentation.indices.length;k+=3){a.fromArray(posed,presentation.indices[k]*3);b.fromArray(posed,presentation.indices[k+1]*3);c.fromArray(posed,presentation.indices[k+2]*3);visibleResidual=Math.min(visibleResidual,tri.closestPointToPoint(point,hit).distanceTo(point))}
+ assert(visibleResidual<.0002,'accepted native witness differs from actual visible LOD1 buffer '+visibleResidual);console.log('Visible exact posed mesh witness',visibleResidual,'observed click wall',observedClickMs)
  assert(observations.some(q=>q.phase<.4))
  assert(observations.some(q=>q.phase>.75))
  const active=observations.filter(q=>q.phase>=.4&&q.phase<=.75)
@@ -71,7 +87,8 @@ try{
  const restored=await read()
  assert.equal(restored.bag.wood,4);assert(restored.removed.includes(id));assert.deepEqual(restored.matter,before.matter)
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])
- const proof={before,denied,cancelled,record,observations,restored,errors,network}
+ const proof={before,denied,cancelled,record,observations,restored,errors,network,falseAir,native,visibleResidual,observedClickMs,actualWoodTriangles:presentation.indices.length/3}
  if(dir){writeFileSync(dir+'/axe.json',JSON.stringify(proof,null,2));writeFileSync(dir+'/frames.json',JSON.stringify(frames))}
  console.log('ACTUAL AXE',record.id,record.contact.tick-record.startTick,observations.length,Math.max(...active.map(q=>q.rendered.error)))
 }finally{await b.close()}
+

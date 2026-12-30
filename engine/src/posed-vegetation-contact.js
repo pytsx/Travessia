@@ -81,11 +81,11 @@ export function createPosedVegetationSurface({positions,indices,bend,faceMateria
   // Presentation-only nearest query over the SAME posed canonical BVH,
   // no new native body or substitute collision mesh. AABB distances are
   // conservative under all existing wind, branch and terrain bounds.
-  function nearest(point,maxDistance=4,{full=false}={}){
-   const xyz=vec(point);if(!xyz.every(finite)||!finite(maxDistance)||maxDistance<=0||maxDistance>16||typeof full!=='boolean')throw TypeError('Invalid surface nearest query')
+  function nearest(point,maxDistance=4,{full=false,faceEnd=all.length}={}){
+   const xyz=vec(point);if(!xyz.every(finite)||!finite(maxDistance)||maxDistance<=0||maxDistance>16||typeof full!=='boolean'||!Number.isInteger(faceEnd)||faceEnd<=0||faceEnd>all.length)throw TypeError('Invalid surface nearest query')
    const p=new Vector3(...xyz),a=new Vector3(),b=new Vector3(),c=new Vector3(),out=new Vector3(),tri=new Triangle(a,b,c),q=new Float64Array(3),best=new Vector3();let best2=maxDistance*maxDistance,face=-1,visited=0
    const vertex=(i,v)=>{const group=limbGroups?.[i]??0;evaluate(positions,i*3,bend[i],limbFlex,i*4,group?limbResponses:null,group*4,q,0,rootGroundOffset(rootGround,i*3,rootOffsets,rootGroundExtra));v.fromArray(q)}
-   function check(k){visited++;vertex(indices[k*3],a);vertex(indices[k*3+1],b);vertex(indices[k*3+2],c);tri.closestPointToPoint(p,out);const d=out.distanceToSquared(p);if(d<best2||d===best2&&(face<0||k<face)){best2=d;face=k;best.copy(out)}}
+   function check(k){if(k>=faceEnd)return;visited++;vertex(indices[k*3],a);vertex(indices[k*3+1],b);vertex(indices[k*3+2],c);tri.closestPointToPoint(p,out);const d=out.distanceToSquared(p);if(d<best2||d===best2&&(face<0||k<face)){best2=d;face=k;best.copy(out)}}
    function lower(node){const box=worldBounds(node,frame);return xyz.reduce((sum,x,i)=>{const d=x<box.lo[i]?box.lo[i]-x:x>box.hi[i]?x-box.hi[i]:0;return sum+d*d},0)}
    function traverse(node,bound){if(bound>best2)return;if(node.ids){for(const k of node.ids)check(k);return}const [x,y]=node.children,dx=lower(x),dy=lower(y);if(dx<=dy){traverse(x,dx);traverse(y,dy)}else{traverse(y,dy);traverse(x,dx)}}
    if(full)for(const k of all)check(k);else traverse(root,lower(root))

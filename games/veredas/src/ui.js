@@ -4,7 +4,7 @@ import { gameSpec } from '../game.js'
 import { isTool,recipes,labels,ingredients } from './recipes.js'
 import { water,distance,names } from './land.js'
 import { stage } from './farming.js'
-import { treeWorkTarget } from './tool-contact.js'
+import { createTreePinTargets } from './tool-contact.js'
 import { hudIcon } from './hud-icons.js'
 
 const tools=[
@@ -21,6 +21,7 @@ const massLabel=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFrac
 export function controls(g,view,save,work=null) {
   const {world}=g,{data,player}=world
   const keys=new Set(),pins=new Map()
+  const treePins=createTreePinTargets(world)
   let tool='hand',ticket=null,mouse,aim,timeout,previous='',lastMap=-1
   let brush='cell',turn=0
   const sculpting=()=>['hoe','pick','place'].includes(tool)
@@ -231,7 +232,7 @@ export function controls(g,view,save,work=null) {
     if($('sky').textContent!==symbol)$('sky').textContent=symbol
     if($('forecast').textContent!==forecast)$('forecast').textContent=forecast
     if(!$('map').hidden && lastMap!==Math.floor(data.tick/30)) {lastMap=Math.floor(data.tick/30);map()}
-    if(builder.current){aim=null;builder.tick();return}
+    if(builder.current){treePins.clear();aim=null;builder.tick();return}
     const seen=new Set()
     function pin(id,p,text,y,fn) {
       seen.add(id)
@@ -248,20 +249,22 @@ export function controls(g,view,save,work=null) {
       b.style.left=Math.round(screen.x)+'px'
       b.style.top=Math.round(screen.y)+'px'
     }
-    const axeSolids=tool==='axe'?world.obstacles:null
+    const axeSolids=tool==='axe'?world.obstacles:null,activeTree=work?.active?work.record:null
+    if(tool!=='axe')treePins.clear()
     for(const q of world.entities())if(distance(q,player)<=gameSpec.rules.reach &&
       (tool==='hand'&&q.kind!=='tree'||tool==='axe'&&q.kind==='tree'))
       {
         // Tree control denotes the actual chosen lateral surface. Hover is
         // feedback only; every native sweep can still miss or be blocked.
-        const at=q.kind==='tree'?treeWorkTarget(world,q,axeSolids)?.target:null
-        const near=q.kind==='tree'&&distance(q,player)>.80
+        const at=q.kind==='tree'?treePins.target(q,axeSolids,activeTree):null
+        const near=q.kind==='tree'&&(at?Math.hypot(at.x-player.x,at.z-player.z)>.62:distance(q,player)>.80)
         pin(q.id,at??q,near?'Aproxime-se do carvalho':fieldNames[q.kind],at?0:q.kind==='tree'?1.29:.5,()=>collect(q))
       }
     for(const b of g.residentBeds())if(distance(b,player)<4.4)
       pin('bed'+data.beds.indexOf(b),b,b.growth===1?'Colher trigo':
         stage(b)+(b.planted?' '+percent(b.growth)+' · água '+percent(b.moisture):' · semear'),
         .42+b.growth*.65,()=>tend(b))
+    treePins.prune(seen)
     for(const [id,b] of pins)if(!seen.has(id)){b.remove();pins.delete(id)}
     aim=mouse&&inspect(view.pick(mouse.x,mouse.y))
     const item=aim&&tool!=='hand'&&world.editable(aim.x,aim.z)?world.top(aim.x,aim.z):null

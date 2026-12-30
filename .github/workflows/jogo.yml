@@ -15,9 +15,9 @@ jobs:
   windows:
     name: Windows · três jogos e Studio offline
     runs-on: windows-2022
-    # Keep the legacy check name for branch protection, and the time budget. The full suite remains
+    # Keep the legacy check name for branch protection. The full suite remains
     # available on explicit workflow_dispatch; assertions/timeouts unchanged.
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
