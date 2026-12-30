@@ -35,7 +35,7 @@ function fixture({reduced=false,motion=true,theme}={}){
  root.append(surface,button,input);doc.under=surface;doc.elementFromPoint=()=>doc.under
  const cursor=mountGameCursor({root,surface,dragButtons:[2],motion,theme})
  const overlay=root.children.at(-1),ring=overlay.children[0],burst=overlay.children[1]
- const event=(type,target=surface,extra={})=>{doc.under=target;doc.emit(type,{target,clientX:100,clientY:200,pointerType:'mouse',isPrimary:true,pointerId:1,button:0,buttons:0,...extra})}
+ const event=(type,target=surface,extra={})=>{doc.under=target;doc.emit(type,{target,clientX:100,clientY:200,pointerType:'mouse',isPrimary:true,isTrusted:true,pointerId:1,button:0,buttons:0,...extra})}
  return {doc,win,pref,root,surface,button,input,cursor,overlay,ring,burst,event,clock:n=>{clock=n}}
 }
 test('cursor theme is bounded/immutable and state does not allocate a new overlay',()=>{
@@ -128,4 +128,36 @@ test('host result replaces the affordance only during the matching trusted relea
  f.doc.emit('click',{...click,eventPhase:1,timeStamp:410})
  assert.equal(f.cursor.reportResult('accepted'),false)
  f.cursor.dispose()
+})
+
+test('touch modal hit-test boundary cannot wake stationary mouse; real mouse input resumes',()=>{
+ const f=fixture(),backdrop=f.doc.createElement('div');f.root.append(backdrop)
+ f.event('pointermove',f.button);assert.ok(!f.overlay.hidden)
+ // Actual Chromium order: touch opens backdrop, then stationary mouse
+ // pointerout + trusted pointerover at the unchanged mouse coordinates.
+ f.event('pointerover',f.button,{pointerType:'touch',pointerId:2})
+ f.event('pointerdown',f.button,{pointerType:'touch',pointerId:2,buttons:1})
+ f.event('pointerup',f.button,{pointerType:'touch',pointerId:2})
+ f.doc.emit('click',{pointerType:'touch',isTrusted:true,detail:1})
+ f.event('pointerout',f.button,{relatedTarget:backdrop,sourceCapabilities:null})
+ f.event('pointerover',backdrop,{sourceCapabilities:null})
+ assert.ok(f.overlay.hidden);assert.ok(!f.root.hasAttribute('data-travessia-cursor-active'))
+ // Emulated mouse motion/down and an unrelated mouse-up cannot resume.
+ for(const type of ['pointermove','pointerdown','pointerup']){
+  f.event(type,backdrop,{sourceCapabilities:{firesTouchEvents:true},buttons:type==='pointerdown'?1:0})
+  assert.ok(f.overlay.hidden)
+ }
+ f.event('pointerup',backdrop,{sourceCapabilities:null})
+ f.event('pointermove',backdrop,{isTrusted:false})
+ assert.ok(f.overlay.hidden);assert.equal(f.overlay.dataset.pressed,'false')
+ f.event('pointermove',backdrop,{clientX:110,sourceCapabilities:null})
+ assert.ok(!f.overlay.hidden);assert.equal(f.overlay.dataset.state,'default')
+ // The next ordinary mouse boundary is again allowed.
+ f.event('pointerover',f.button);assert.equal(f.overlay.dataset.state,'action')
+ // A deliberate mouse press also resumes without requiring prior motion.
+ f.event('pointerdown',f.button,{pointerType:'pen',pointerId:3,buttons:1})
+ f.event('pointerover',backdrop);assert.ok(f.overlay.hidden)
+ f.event('pointerdown',f.button,{buttons:1,sourceCapabilities:null})
+ assert.ok(!f.overlay.hidden);assert.equal(f.overlay.dataset.pressed,'true')
+ f.event('pointerup',f.button);assert.equal(f.overlay.dataset.pressed,'false');f.cursor.dispose()
 })
