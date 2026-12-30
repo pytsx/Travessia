@@ -38,6 +38,7 @@ export function encounter(doc){
       kind:'consume',attribute:'health',amount:n}).status==='accepted'
   }
   return {
+    defeated:id=>actors.some(e=>e.id===id&&e.character.role==='enemy')&&hp(key(id))===0,
     health:id=>hp(id===player?player:key(id)),
     hit(id,distance){
       const target=actors.find(e=>e.id===id&&e.character.role==='enemy')
@@ -46,13 +47,13 @@ export function encounter(doc){
       until=authority.tick+120
       return true
     },
-    step(body,intents,sim,field){
+    step(body,intents,sim,field,patrols){
       world.step(fixedStep)
       for(const e of actors){
         if(e.character.role!=='enemy'||!hp(key(e.id))||!hp(player)||authority.tick<(cooldowns.get(e.id)??0))continue
         const at=sim.interactionSocket(e.id)
         const eye={x:body.x,z:body.z,y:field.height(body.x,body.z)+body.y+1}
-        if(at&&Math.hypot(at.x-eye.x,at.z-eye.z,at.y-eye.y)<2.25&&intents?.get(e.id)?.mode==='track'&&
+        if(at&&Math.hypot(at.x-eye.x,at.z-eye.z,at.y-eye.y)<2.25&&(intents?.get(e.id)??patrols?.intent(e.id))?.mode==='track'&&
            sim.clearSegment(eye,at,e.id)&&consume(key(e.id),player,e.character.strike))cooldowns.set(e.id,authority.tick+75)
       }
     },

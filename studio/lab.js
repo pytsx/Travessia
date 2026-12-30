@@ -173,6 +173,7 @@ export async function laboratory(published) {
   }}):null
   if(score)$('tools').append(score.panel)
   const story=editor?authorPorts.chapterPanel({
+    prepare:()=>collectionOperation(()=>Promise.all([view.prepareTerrain(),view.prepareVegetation()])),
     commit(fn){
       if(!editAllowed())throw Error('Conclua a edição atual.')
       change(fn,null)
@@ -473,7 +474,7 @@ export async function laboratory(published) {
   if(editor)$('play').onclick=enterPlayer
   let transition
   let fired = 0,
-    fps = 0
+    fps = 0, frameTime=0, frameCount=0
   function status(text, error = false) {
     $('status').textContent = text
     $('status').toggleAttribute('data-error', error)
@@ -674,6 +675,11 @@ export async function laboratory(published) {
     inspect()
   }
   function place(kind, x, z, asset) {
+    if(kind==='player'){
+      change(d=>authorPorts.landscape(d,'spawn',{at:{x,z}}),null)
+      status('Entrada do jogador definida. Use Jogador para ajustar corpo e movimento.')
+      return
+    }
     const role=Object.hasOwn(authorPorts.roles,kind)?kind:null
     if(role)kind='actor'
     const used = new Set(doc.entities.map((e) => e.id))
@@ -727,7 +733,7 @@ export async function laboratory(published) {
       if(kind==='vegetation')await view.prepareVegetation()
       pending = { kind, asset }
       syncTransform()
-      status('Clique no terreno para inserir ' + (kinds[kind]??authorPorts.roles[kind]).toLowerCase() + '. Esc cancela.')
+      status('Clique no terreno para inserir ' + (kind==='player'?'o jogador':kinds[kind]??authorPorts.roles[kind]).toLowerCase() + '. Esc cancela.')
     } catch (error) {
       status(error.message, true)
     } finally {
@@ -755,8 +761,8 @@ export async function laboratory(published) {
     if(transition&&player.body)transition.update(player.body.z,player.body)
     storm?.step(player.body,climate?.state.storm??0)
     agents?.step(player.body)
-    if(player.body)combat?.step(player.body,agents?.intents,sim,field)
-    patrols?.step(player.body)
+    patrols?.step(player.body,combat?.defeated)
+    if(player.body)combat?.step(player.body,agents?.intents,sim,field,patrols)
     actions?.step()
     sim.step(dt)
     if(trip&&player.body&&!crossing&&!travelTo){
@@ -775,7 +781,10 @@ export async function laboratory(published) {
     const elapsed = Math.min(0.1,wall)
     view.vfx?.elapsed(elapsed)
     last = now
-    if (wall>0) fps += (1 / wall - fps) * 0.1
+    if(wall>0){
+      frameTime+=wall;frameCount++
+      if(frameTime>=1){fps=frameCount/frameTime;frameTime=frameCount=0}
+    }
     let finishAfterDraw=false
     if(editor&&posePreview.blocked){
       accumulator=0
@@ -830,6 +839,7 @@ export async function laboratory(published) {
       writeStudioInteractionHint(hint,interaction,updateOperations,operationActionLabels,diagnosticIds)
     }
     view.draw(sim, time, player.body,player.cameraImpact,player.hardware,player.cameraSupport,player.boundary)
+    if(editor)story.project(canvas,player.body?null:view)
     audio.update(view.audioListener(),time)
     const sectors=view.sectorTerrain
     if(sectors){const st=sectors.stats,bodies=sim.sectorBodies;$('world-sectors').value=`${st.render} setores visuais · ${st.physics} colisores de terreno · ${sectors.backlog} pendentes`+(bodies?` · ${bodies.active} corpos ativos / ${bodies.suspended} suspensos`:'');if(sectors.failed)status(sectors.failed.error.message,true)}else $('world-sectors').value=doc.terrainProfile!==undefined?('Perfil autorado · '+terrainDocumentBounds(doc).width+' m físicos · '+worldExtent(doc)*2+' m jogáveis · '+(view.riverActive?'rio e ponte ativos':'terreno sem ponte/água de vale')):''
@@ -957,6 +967,8 @@ export async function laboratory(published) {
   remove = () => safely(() => {
     if (selected != null)
       change((world) => {
+        const actor=world.entities.find(e=>e.id===selected)
+        if(actor?.character)authorPorts.releaseCharacter(world,selected)
         world.entities = world.entities.filter((e) => e.id !== selected)
       })
     pending = undefined
@@ -1191,6 +1203,7 @@ export async function laboratory(published) {
     revision++
     pending = selected = undefined
     refresh()
+    if(editor&&world.riverCrossing&&world.campaign)view.overlook(field.crossing)
     } catch(error) {
       if(!admitted){
         // These decoded resources never reached the live registry/history.
@@ -1389,6 +1402,7 @@ export async function laboratory(published) {
     project.sync()
     const catalogue=[
       ...Object.entries(kinds).filter(([kind])=>!['vegetation','glb'].includes(kind)).map(([type,name])=>({type,name,source:'Nativo'})),
+      {type:'player',name:'Jogador · ponto de entrada',source:'Protagonista controlável · reposiciona a entrada'},
       ...Object.entries(authorPorts.roles).map(([type,name])=>({type,name,source:'Personagem com comportamento'})),
       ...Object.entries(vegetationCatalogue).map(([type,entry])=>({type,name:entry.label,source:entry.procedural?'Procedural · atlas CC0':'Poly Haven · CC0'})),
       {type:'import',name:'Importar GLB',source:'glTF / GLB · até 12 MiB'},
@@ -1407,7 +1421,7 @@ export async function laboratory(published) {
       canUndo:edits.canUndo,canRedo:edits.canRedo,
       profile:doc.terrainProfile!==undefined||doc.voxelTerrain!==undefined,voxelAuthoringOnly:!!doc.voxelTerrain&&!voxelPlayReady,voxelWorld:!!doc.voxelTerrain,extent:worldExtent(doc)*2,
       transform:{mode:$('gizmo-mode').value,snap:$('gizmo-snap').checked,selected:!!selected,rotate:doc.entities.find(e=>e.id===selected)?.kind!=='platform'},
-      fps:Math.round(fps),message
+      fps:fps<10?Number(fps.toFixed(1)):Math.round(fps),message
     }),{
       select:guard(id=>{const n=Number(id);if(id===''||doc.entities.some(e=>e.id===n))select(id===''?undefined:n)}),
       focus:guard(()=>view.focus(selected)),

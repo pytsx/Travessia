@@ -754,6 +754,13 @@ export function viewport(canvas, assets, onTransform = {}) {
       nodes.forEach((n,i)=>{n.position.copy(saved[i][0]);n.quaternion.copy(saved[i][1]);n.scale.copy(saved[i][2])})
       return Math.max(...nodes.map((n,i)=>Math.max(...[n.position,n.quaternion,n.scale].flatMap((v,j)=>v.toArray().map((x,k)=>Math.abs(x-saved[i][j].toArray()[k]))))))
     },
+    mapPosition(x,z){
+      if(!editor||!worldField||player||!Number.isFinite(x)||!Number.isFinite(z)||
+         Math.max(Math.abs(x),Math.abs(z))>activeExtent)return
+      const p=new T.Vector3(x,worldField.height(x,z)+.1,z).project(cam)
+      if(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))<=1)
+        return {x:50+50*p.x,y:50-50*p.y}
+    },
     overlook(z) {
       orbit.target.set(0,1,z)
       cam.position.set(3,23,z+21)

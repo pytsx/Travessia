@@ -60,7 +60,7 @@ function mount(port,routes){
   lab('chapters').addEventListener('click',()=>storyMode(true))
   $('ws-inspector').addEventListener('click',()=>storyMode(false))
   lab('story').addEventListener('click',e=>{if(e.target.id==='story-back')storyMode(false)})
-  context(root,api,ui,()=>storyMode(false))
+  context(root,api,ui,()=>storyMode(false),()=>storyMode(true))
   library(api,ui.prefs,ui.save,()=>{ui.open('');lab('canvas').focus()},()=>ui.select('inspector'))
   function dialog(title,content,project=false){
     $('ws-title').textContent=title
@@ -100,7 +100,8 @@ function mount(port,routes){
       if(!api.state.message.error){
         const first=api.objects()[0]
         if(entry&&first)api.choose(first.id)
-        ui.select(first?'inspector':'world',false)
+        storyMode(false)
+        ui.select('inspector',false)
       }
     }catch(error){
       lab('status').textContent=error.message

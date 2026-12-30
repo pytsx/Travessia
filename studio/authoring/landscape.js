@@ -31,7 +31,7 @@ export function landscape(doc,tool,options){
     doc.environment={...env,mode:'outdoor',hour:profile.hour,surface:biome==='rocky'?'rocky':'forest',surfaceFinish:'mapped'}
     return
   }
-  if(tool==='spawn'){doc.playerSpawn={version:1,...options.at,yaw:0};return}
+  if(tool==='spawn'){doc.playerSpawn={version:1,...options.at,yaw:doc.playerSpawn?.yaw??0};return}
   const field=doc.terrainProfile&&terrainProfileField(doc.terrainProfile)
   if(tool==='path'){
     if(!field)throw Error('Crie o terreno antes de traçar a trilha.')

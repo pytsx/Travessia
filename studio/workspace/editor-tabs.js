@@ -22,7 +22,7 @@ export function mountEditorTabs(root,api,routes,layout){
   const doc=editorTabs(),by=id=>document.getElementById(id),slot=(id,parent)=>{const el=document.createElement('div');el.id=id;by(parent).append(el);return el}
   const bar=slot('ws-documents','ws-center');bar.setAttribute('role','tablist');by('ws-center').prepend(bar)
   const tree=slot('ws-project-tree','ws-left');by('ws-list').before(tree)
-  const heading=document.createElement('div');heading.textContent='Projeto';heading.className='ws-heading';tree.append(heading)
+  const heading=document.createElement('div');heading.textContent='Documentos';heading.className='ws-heading';tree.append(heading)
   const files=document.createElement('div');files.id='ws-project-files';tree.append(files)
   const left=slot('ws-animation-catalog','ws-left'),view=slot('ws-animation-view','ws-view'),right=slot('ws-animation-inspector','ws-scroll'),bottom=slot('ws-animation-timeline','ws-drawer'),top=slot('ws-animation-tools','ws-top')
   const slots=[left,view,right,bottom,top]
@@ -47,7 +47,7 @@ export function mountEditorTabs(root,api,routes,layout){
     btn(files,'Cena',()=>routes.scene())
     btn(files,'NPC físico',()=>routes.body({title:'NPC físico',trial:true}))
     for(const item of api.state.documents??[])if(['hands','body','face','vfx','behavior'].includes(item.kind))btn(files,item.key,()=>api.command('openDocument',item.key))
-    btn(files,'＋ Novo gesto',()=>routes.hands());btn(files,'＋ Corpo inteiro',()=>routes.body());btn(files,'＋ Expressões',()=>routes.face());btn(files,'＋ Efeito',()=>routes.vfx());btn(files,'＋ Comportamento',()=>routes.behavior());for(const item of routes.gameDocuments?.()??[])btn(files,item.title,()=>routes.game(item))
+    btn(files,'＋ Novo gesto',()=>routes.hands());btn(files,'＋ Corpo inteiro',()=>routes.body());btn(files,'＋ Expressões',()=>routes.face());btn(files,'＋ Efeito',()=>routes.vfx());btn(files,'＋ Comportamento',()=>routes.behavior());for(const item of routes.gameDocuments?.()??[])btn(files,'Exemplo · '+item.title,()=>routes.game(item))
   }
   function mode(type){
     if(type==='scene')root.removeAttribute('data-document')

@@ -11,7 +11,7 @@ export function revealControl(ui,field){
   field.animate?.([{outline:'2px solid #f6bc77'},{outline:'2px solid transparent'}],1000)
 }
 
-export function context(root,api,ui,back) {
+export function context(root,api,ui,back,showStory) {
   const find=document.createElement('div')
   find.id='ws-properties'
   find.innerHTML='<div class="ws-search">'+icon('search')+'<input type="search" id="ws-property" placeholder="Buscar propriedade" aria-label="Buscar propriedade em toda a cena"></div><div id="ws-hits" hidden></div>'
@@ -24,18 +24,19 @@ export function context(root,api,ui,back) {
     const controls=root.querySelectorAll('#ws-inspector-page :is(input,select,button,summary),#ws-world-page :is(input,select,button,summary)')
     const results=[]
     for(const el of controls){
-      if(el.hidden||el.type==='file'||el.closest('#ws-inspector-page [hidden],#ws-world-page [hidden]'))continue
+      const story=el.closest('#lab-story')
+      if(el.hidden||el.type==='file'||el.closest(story?'#lab-story [hidden]':'#ws-inspector-page [hidden],#ws-world-page [hidden]'))continue
       const caption=el.closest('label')??el
       const name=caption.getAttribute('aria-label')||[...caption.childNodes].filter(n=>n.nodeType===3||n.nodeName==='SPAN').map(n=>n.textContent.trim()).join(' ').trim()||el.title
       const section=el.closest('details')?.querySelector('summary')?.textContent.trim()
-      const group=el.closest('#ws-world-page')?'Mundo':'Inspetor'
+      const group=story?'Campanha':el.closest('#ws-world-page')?'Mundo':'Inspetor'
       if(!name||!matches(search.value,name,section??'',group))continue
       results.push({el,name,where:section&&section!==name?section:group,rank:matches(search.value,name)?0:1})
     }
     for(const {el,name,where} of results.sort((a,b)=>a.rank-b.rank).slice(0,24)){
       const b=document.createElement('button'),s=document.createElement('small')
       s.textContent=where;b.append(name,s)
-      b.onclick=()=>{close();back();revealControl(ui,el)}
+      b.onclick=()=>{close();if(el.closest('#lab-story'))showStory();else back();revealControl(ui,el)}
       hits.append(b)
     }
     if(!hits.childElementCount)hits.textContent='Sem resultados para a seleção atual.'
@@ -55,7 +56,8 @@ export function context(root,api,ui,back) {
   quick.id='ws-context'
   $('ws-pov').after(quick)
   const shortcuts={
-    light:['Clima','world','lab-env-weather'],spawn:['Entrada','target','lab-spawn-z'],
+    player:['Jogador','actor','lab-mannequin'],spell:['Feitiço','fx','cast-spell'],
+    light:['Clima','world','lab-env-mode'],spawn:['Entrada','target','lab-spawn-z'],
     material:['Material','blocks','recipe-surface'],behavior:['Comportamento','actor','recipe-behavior'],
     patrol:['Patrulha','path','lab-npc-patrol'],build:['Construir','cube','recipe-structure'],
     bind:['Receitas','group','recipe-library'],ops:['Interações','flag','ops-panel']
@@ -63,7 +65,7 @@ export function context(root,api,ui,back) {
   function update(){
     const entity=api.objects().find(e=>e.id===api.selected)
     root.dataset.kind=entity?.kind??'scene'
-    const keys=!entity?['light','spawn','build']:entity.kind==='actor'?['behavior','patrol']:
+    const keys=!entity?['light','spawn','player','build','spell']:entity.kind==='actor'?['behavior','patrol']:
       entity.kind==='vegetation'?['bind']:['material','ops']
     quick.replaceChildren()
     for(const key of keys){

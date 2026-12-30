@@ -1,3 +1,4 @@
+import {populateLocation,finishLocation} from './locations.js'
 import {defaultPlayProfile} from '../play-profile.js'
 import {defaultStudioSessionMenu} from '../session-menu-profile.js'
 import {defaultStudioPublicationProfile} from '../publication-profile.js'
@@ -28,10 +29,13 @@ export function authorChapter(doc,command){
     if(doc.model)next.model=doc.model
     if(doc.playProfile)next.playProfile=structuredClone(doc.playProfile)
     if(doc.hud)next.hud=structuredClone(doc.hud)
+    if(command.location)populateLocation(next,command.location)
     const {collection,id}=append(data.document,command.chapter,next)
     const {draft}=edit(collection,{type:'add-link',mode:'discrete',
       from:{scene:from,anchor:previous.anchors[1].id},to:{scene:id,anchor:sceneDoc(collection,id).anchors[0].id}})
     data.document=draft;data.active=id
+  }else if(command.type==='style'){
+    for(const {world} of data.document.documents)finishLocation(world,command.finish,command.light)
   }else if(command.type==='menu'){
     data.title=command.title
     const start=sceneDoc(data.document,data.document.entry).world

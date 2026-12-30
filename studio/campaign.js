@@ -82,6 +82,10 @@ function storageKey(data){
   for(const ch of JSON.stringify(data.document))hash=Math.imul(hash^ch.charCodeAt(0),16777619)
   return 'travessia.run.'+data.id+'.'+(hash>>>0).toString(36)
 }
+function direction(body,target){
+  const angle=Math.atan2(target.x-body.x,body.z-target.z)-(body.yaw??0)
+  return ['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(angle*4/Math.PI)+16)%8]
+}
 export function campaignVisit(data,{storage,restore=false}={}){
   const key=storageKey(data),order=data.collection.order
   let id=data.active,rewards=[],completed=[],notice=''
@@ -124,13 +128,13 @@ export function campaignVisit(data,{storage,restore=false}={}){
         if(m.when==='talk'){
           const near=Math.hypot(body.x-actor.x,body.z-actor.z)<=4
           dialogue=near?actor.character.name+' · '+actor.character.line+'\n1  Aceitar  /  2  Adiar':''
-          prompt=m.title+' · Aproxime-se de '+actor.character.name
+          prompt=m.title+' · Aproxime-se de '+actor.character.name+' '+direction(body,actor)
           event=near&&choice==='1'
           if(choice==='2')dialogue='Converse de novo quando quiser.'
           choice=''
         }else if(m.when==='defeat')event=combat?.health(m.actor)===0
         else event=operations?.objective?.current===null
-      }else prompt=(m.when==='reach'?m.title:'Alcance a saída')+' · '+distance.toFixed(1)+' m'
+      }else prompt=(m.when==='reach'?m.title:'Alcance a saída')+' · '+direction(body,m)+' '+distance.toFixed(1)+' m'
       const receipt=run.step({event,inside:body.grounded&&distance<=m.radius})
       if(receipt?.from==='event'){dialogue='';prompt='Alcance a saída'}
       if(!run.finished)return

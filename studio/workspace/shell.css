@@ -415,3 +415,13 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 #ws #seq-lanes button{background:#3e655f;display:block;min-height:22px;padding:2px 6px;border-left:3px solid #7ad3b5;text-align:left;text-overflow:ellipsis;overflow:hidden;min-width:9px}
 #ws #seq-add{background:var(--accent);color:var(--base)}
 #ws #seq-error{color:#ffb6a6}
+#ws .story-pin{position:absolute;transform:translate(-50%,-125%);font-size:11px;padding:4px 9px;border-radius:6px;background:#1c3332ee;border:1px solid;color:#acebdd;pointer-events:none;z-index:1}
+#ws .story-pin+.story-pin{background:#352b1fee;color:#ffd190}
+#ws .story-pin:after{content:"";position:absolute;top:100%;left:50%;height:7px;border-left:1px solid}
+#ws #lab-chapters button[hidden],#ws[data-document] .story-pin,#ws[data-play] .story-pin{display:none!important}
+@container(max-width:735px){#ws-context svg,#ws-pov{display:none}}
+#ws #lab-story label[hidden],#ws #lab-story button[hidden]{display:none!important}
+#ws #ws-scroll #lab-story label.studio-inline{flex-direction:row;align-items:center;gap:6px;grid-column:1/-1}
+#ws #ws-scroll #lab-story label.studio-inline input{width:auto}
+#ws #ws-scroll #lab-story :is(#story-style,#story-menu,#story-check){grid-column:1/-1}
+#ws #ws-scroll #story-report:not(:empty){display:block;line-height:1.5;color:#b0e3d6;margin-top:5px}

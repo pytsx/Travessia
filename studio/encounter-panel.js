@@ -1,3 +1,4 @@
+import {defaultProfile,writeProfile} from './authoring/moving-npc-panel.js'
 import {bindRecipe,saveRecipe} from './authoring/library.js'
 import {postureRecipe} from './authoring/behavior.js'
 import {performanceDraft} from './authoring/performance.js'
@@ -10,9 +11,32 @@ export function characterPreset(doc,e,role,options={}){
   const key='response-'+e.id
   const linked=doc.studioRecipes?.links.find(l=>l.target===e.id&&doc.studioRecipes.items.some(i=>i.kind==='behavior'&&i.key===l.key))
   if(linked&&linked.key!==key)throw Error('Este ator já usa um grafo próprio. Edite o comportamento pelo projeto.')
+  if(linked&&doc.studioRecipes.links.some(l=>l.key===key&&l!==linked))
+    throw Error('Comportamento compartilhado. Edite a receita no projeto.')
+  const patrol=doc.npcPatrols?.actors.find(p=>p.actorId===e.id)
+  if(response==='chase'){
+    if(linked){
+      doc.studioRecipes.links=doc.studioRecipes.links.filter(l=>l!==linked)
+      doc.studioRecipes.items=doc.studioRecipes.items.filter(item=>item.key!==key)
+    }
+    writeProfile(doc,e.id,{...patrol??defaultProfile(e),chase:true,range,memory,halfAngle:patrol?.halfAngle??Math.PI})
+    return
+  }
+  if(patrol)throw Error('Retire a patrulha antes de voltar a uma reação parada.')
   if(!linked&&doc.studioRecipes?.items.some(i=>i.key===key))throw Error('Nome de comportamento já usado. Renomeie a receita.')
   saveRecipe(doc,'behavior',key,postureRecipe({range,halfAngle:3.14,memory,hold:30,priority:5,rest:'idle',alert:response}))
   bindRecipe(doc,key,e.id)
+}
+// Retire only the automatic link created by this inspector. Other bindings
+// keep their normal validation and cannot be silently orphaned by deletion.
+export function releaseCharacter(doc,id){
+  if(['talk','defeat'].includes(doc.mission?.when)&&doc.mission.actor===id)
+    throw Error('A missão depende deste personagem. Troque o personagem na Campanha antes de apagar.')
+  if(doc.npcPatrols?.actors.some(p=>p.actorId===id))writeProfile(doc,id)
+  const lib=doc.studioRecipes,key='response-'+id
+  if(!lib?.links.some(l=>l.target===id&&l.key===key))return
+  lib.links=lib.links.filter(l=>l.target!==id||l.key!==key)
+  if(!lib.links.some(l=>l.key===key))lib.items=lib.items.filter(r=>r.key!==key)
 }
 export function configureSpell(doc,{name,damage,range,cost,cooldown},hands){
   let action=doc.studioRecipes?.performance
@@ -33,7 +57,7 @@ export function encounterPanel(edit,hands){
     <div class="studio-compose" id="cast-person">
       ${input('Nome','name','Guia','text')}
       <label>Papel<select id="cast-role"><option value="guide">Guia</option><option value="enemy">Inimigo</option><option value="ally">Aliado</option></select></label>
-      <label>Ao ver o jogador<select id="cast-response"><option value="talk">Falar</option><option value="push">Empurrar</option><option value="interact">Interagir</option><option value="idle">Observar</option></select></label>
+      <label>Ao ver o jogador<select id="cast-response"><option value="talk">Falar</option><option value="push">Empurrar</option><option value="interact">Interagir</option><option value="idle">Observar</option><option value="chase">Patrulhar e perseguir</option></select></label>
       ${input('Visão (m)','sight',8)}${input('Memória (s)','memory',2)}
       ${input('Vida','life',90)}${input('Ataque','strike',8)}
       ${input('Fala de encontro','line','','text')}
@@ -62,8 +86,13 @@ export function encounterPanel(edit,hands){
     get('person').hidden=!e
     if(e?.kind==='actor'){
       const a=e.character,graph=doc.studioRecipes?.items.find(i=>i.key==='response-'+e.id)?.data
+      const patrol=doc.npcPatrols?.actors.find(p=>p.actorId===e.id)
+      const chase=get('response').querySelector('[value=chase]')
+      chase.disabled=!!(doc.terrainProfile||doc.voxelTerrain||doc.water||doc.sceneSegments||doc.building||doc.boundaryTopology||doc.worldSize===256)
+      chase.textContent=chase.disabled?'Perseguir · requer plano seco de 64 m':'Patrulhar e perseguir'
       const values={role:a?.role??'guide',name:a?.name??'Guia',line:a?.line??'',life:a?.life??90,strike:a?.strike??8,
         response:graph?.states?.[1]?.action.capabilities?.[0]??'talk',sight:graph?.senses?.range??8,memory:graph?.senses?.memory??2}
+      if(patrol?.chase)Object.assign(values,{response:'chase',sight:patrol.range,memory:patrol.memory})
       for(const [k,v] of Object.entries(values))get(k).value=v
     }else if(!e){
       const s=doc.spell,p=doc.studioRecipes?.performance

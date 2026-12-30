@@ -40,7 +40,7 @@ export function panels(root,values){
       <nav class="ws-side" id="ws-left" aria-label="Hierarquia da cena">
         <div class="ws-heading">${icon('group')}Cena <span id="ws-count"></span><em></em>
           ${tool('add','plus','Inserir conteúdo')}${tool('hide-left','left','Recolher cena')}</div>
-        ${search('search','Buscar na cena')}
+        ${search('search','Buscar no projeto')}
         <div id="ws-list"></div>
         <div class="ws-inline ws-foot"><select aria-label="Filtrar cena por tipo" id="ws-kind"><option value="">Todos os tipos</option></select><em></em>${tool('unselect','x','Limpar seleção')}</div>
       </nav>

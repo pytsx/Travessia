@@ -15,7 +15,7 @@ export function validateNpcPatrols(doc,extent){
   const ids=new Set()
   for(const p of profile.actors){
     const e=doc.entities.find(e=>e.id===p?.actorId)
-    if(!keys(p,['actorId','points','speed','range','halfAngle','memory'])||!e||ids.has(p.actorId)||e.kind!=='actor'||!e.solid||e.scale!==1||e.y!==0||
+    if(!keys(p,['actorId','points','speed','range','halfAngle','memory',...(p?.chase===true?['chase']:[])])||!e||ids.has(p.actorId)||e.kind!=='actor'||!e.solid||e.scale!==1||e.y!==0||
       !Array.isArray(p.points)||p.points.length<2||p.points.length>8||
       !p.points.every(q=>keys(q,['x','z'])&&finite(q.x,-30,30)&&finite(q.z,-30,30))||
       p.points.some((q,i)=>Math.hypot(q.x-p.points[(i+1)%p.points.length].x,q.z-p.points[(i+1)%p.points.length].z)<.8)||
@@ -30,10 +30,10 @@ export function validateNpcPatrols(doc,extent){
 function recipe(p){
   return compileBehavior({version:1,id:'resident-patrol',initial:'patrol',senses:{range:p.range,halfAngle:p.halfAngle,memory:p.memory,capacity:4},inputs:[],states:[
     {id:'patrol',action:{kind:'patrol',speed:p.speed,radius:.28,points:p.points}},
-    {id:'alert',action:{kind:'alert',capabilities:['idle']}},
+    {id:'alert',action:p.chase?{kind:'chase',speed:p.speed,radius:1.35}:{kind:'alert',capabilities:['idle']}},
   ],transitions:[
     {id:'notice',from:'patrol',to:'alert',priority:1,when:[{fact:'mode',op:'eq',value:'track'}]},
-    {id:'resume',from:'alert',to:'patrol',priority:1,when:[{fact:'mode',op:'eq',value:'idle'}]},
+    {id:'resume',from:'alert',to:'patrol',priority:1,when:[{fact:'mode',op:p.chase?'ne':'eq',value:p.chase?'track':'idle'}]},
   ]})
 }
 export async function createNpcPatrolSession(doc,{sim,field,physics,extent=32}){
@@ -63,7 +63,8 @@ export async function createNpcPatrolSession(doc,{sim,field,physics,extent=32}){
       row.movement=behaviorMovement({actor,visit,body,planner,index:rows.length-1,controller:{step(body,dt,opts){physics.step(body,dt,{...opts,exceptId:e.id})}}})
     }
     return Object.freeze({
-      step(player){
+      intent(id){return rows.find(r=>r.id===id)?.intent},
+      step(player,disabled){
         if(disposed)throw Error('Patrulha encerrada.')
         if(!player||![player.x,player.y,player.z,player.r].every(Number.isFinite))throw Error('Jogador inválido para patrulha.')
         point.x=player.x;point.z=player.z;point.y=field.height(player.x,player.z)+player.y+1.5
@@ -76,6 +77,10 @@ export async function createNpcPatrolSession(doc,{sim,field,physics,extent=32}){
         rows.forEach((row,i)=>{
           const {body,self,behavior,movement,lease}=row,intent=intents[i],before={x:body.x,z:body.z,yaw:body.yaw}
           if(!intent)throw Error('Patrulha perdeu o relógio.')
+          if(disabled?.(row.id)){
+            row.intent=null
+            return
+          }
           row.intent=intent
           const result=movement.step(intent)
           behavior.feedback(intent,result.status,result.reason)
