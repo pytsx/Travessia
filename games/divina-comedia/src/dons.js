@@ -250,7 +250,7 @@ function castGiftEffect(g,id,heavy){
     // Accepted paid cast, not a VFX or an extra terrain action. The host
     // only consumes this payload where it exposes an editable capability.
     const stimulus=gifts[id]?.physicalStimulus?.[heavy?'hold':'tap']
-    const stimulusSource=g.voxelSelvaFar?g.voxelPreview?.magicSource:!g.voxelMode?g.vegetationResponse?.sourceId:null
+    const stimulusSource=g.voxelSelvaFar?g.voxelPreview?.magicSource:!g.voxelMode?(g.vegetationResponse?.sourceId??g.heightfieldVisit?.sourceId):null
     if(stimulus&&stimulusSource)projectile.physicalStimulus=Object.freeze({...stimulus,sourceId:stimulusSource})
     const heat=gifts[id]?.thermalStimulus?.[heavy?'hold':'tap']
     const heatSource=!g.voxelMode&&g.materialRegion?g.materialState?.sourceId:null

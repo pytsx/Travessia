@@ -75,8 +75,8 @@ export function* campaignChapterFieldSteps(field,chapter){
   return field
 }
 export function campaignBridgeLayout(source,destination,link=FIRST_LINK){return finishSteps(campaignBridgeLayoutSteps(source,destination,link))}
-export function* campaignBridgeLayoutSteps(source,destination,link=FIRST_LINK) {
-  const a=yield* campaignChapterFieldSteps(source,link.from),b=yield* campaignChapterFieldSteps(destination,link.to)
+export function* campaignBridgeLayoutSteps(source,destination,link=FIRST_LINK,{adaptSource}={}) {
+  const base=yield* campaignChapterFieldSteps(source,link.from),a=adaptSource?.(base)??base,b=yield* campaignChapterFieldSteps(destination,link.to)
   const shift=link.offsetZ, far=shift+extent
   const y0=a.height(0,-extent), y1=b.height(0,extent)
   const route=ribbonSurface([

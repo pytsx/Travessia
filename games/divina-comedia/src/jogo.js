@@ -1,4 +1,5 @@
 import {prepareCampaignWoodContact,campaignWoodContactPass} from './campaign-wood-contact.js'
+import {campaignHeightfieldVisit} from './campaign-heightfield-visit.js'
 import {createCampaignForestVisit} from './campaign-forest-visit.js'
 import {campaignMaterialState,campaignMaterialRegion} from './campaign-material-state.js'
 import {rockVegetationContact,rockVegetationContactOverhang} from '@travessia/engine/vegetation-contact'
@@ -87,10 +88,12 @@ function actor(kind, x, z, r = 0.39) {
 }
 export class Game {
   #interactions
-  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,forestOwnership=true,posedWoodContact=true}={}) {
+  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,forestOwnership=true,posedWoodContact=true,heightfieldImpact=false}={}) {
     this.dizimoPreview=dizimoPreview===true
     this.dizimoBodyEnabled=this.dizimoPreview||dizimoBodyEnabled===true
     this.forestOwnership=forestOwnership===true&&!this.dizimoBodyEnabled
+    this.heightfieldImpactRequested=heightfieldImpact===true
+    this.heightfieldVisit=null
     this.forestVisit=null
     this.posedWoodContact=posedWoodContact===true
     this.physicalBrasa = physicalBrasa === true
@@ -133,6 +136,7 @@ export class Game {
     const visit=createCampaignForestVisit(this)
     this.forestVisit=visit;this.vegetationResponse=visit.reaction;if(this.posedWoodContact)prepareCampaignWoodContact(visit);return visit
   }
+  prepareHeightfieldVisit(base){return this.heightfieldVisit=campaignHeightfieldVisit(this,base)}
   async prepareMotion() {
     await prepareCharacters()
     this.disposeMotion()
@@ -163,6 +167,7 @@ export class Game {
     this.motionSolids = this.obstacles
   }
   load(i) {
+    this.heightfieldVisit=null
     resetStormHazard(this)
     this.#interactions?.dispose()
     this.#interactions = undefined
@@ -1026,7 +1031,7 @@ export class Game {
   }
   projectiles(dt) {
     const runtime=this.projectileMotion,pass=runtime.beginPass()
-    const voxel=this.voxelSelvaFar?this.voxelPreview:null,contacts=[]
+    const voxel=this.voxelSelvaFar?this.voxelPreview:null,contacts=[],heightfieldContacts=[]
     const wood=this.shots.length&&this.posedWoodContact?campaignWoodContactPass(this,dt):null
     if(this.shots.length&&(!this.projectileContactCache||this.projectileContactObstacles!==this.obstacles)){
       this.projectileContactCache?.dispose();this.projectileContactCache=staticSolidContactCache()
@@ -1088,6 +1093,7 @@ export class Game {
           if(reason==='terrain'&&b.from===this.p&&b.physicalStimulus)contacts.push(terminal)
           else voxel.recordMiss(reason)
         }
+        if(groundHit&&reason==='ground'&&b.from===this.p&&b.physicalStimulus&&this.heightfieldVisit&&terminal.contactPoint)heightfieldContacts.push(terminal)
         if(!voxel&&reason==='wall'&&b.from===this.p){
           this.vegetationResponse?.impact(terminal)
           if(this.materialRegion&&b.thermalStimulus){
@@ -1179,6 +1185,7 @@ export class Game {
     // Resolve after all native queries for this fixed step. The first
     // committed edit must never change a later projectile's contact.
     if(contacts.length)voxel.resolveContacts(contacts)
+    if(heightfieldContacts.length)this.heightfieldVisit.resolve(heightfieldContacts)
     if (this.waves && this.mission.finished) this.shots.length = 0
     this.warnings = this.warnings.filter((w) => {
       if (w.from.hp <= 0) return false
