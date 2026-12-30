@@ -3,6 +3,15 @@ import {sceneTransitionProgress} from '@travessia/engine/scene-transition'
 import {checkpointJSON,checkpointChecksum,checkpointStorage} from '@travessia/engine'
 import {validate} from './world.js'
 
+// Campaign preview starts its authored visit afresh. The published game alone
+// resumes its complete campaign checkpoint (objectives, inventory, runtime).
+// The sandbox stores POSITION ONLY; it cannot be used during a campaign,
+// including a temporary world reached through a discrete chapter transition.
+export function studioPreviewCheckpoint(doc,assets,{campaign=false,requested=false}={},storage){
+  if(!requested||campaign||doc.campaign)return null
+  return studioSessionCheckpoint(doc,assets,storage)
+}
+
 // Session only, explicitly selected. World revision includes authored data
 // and referenced GLB bytes, but not runtime actors, undo history or viewport.
 export function studioSessionCheckpoint(doc,assets,storage=()=>globalThis.sessionStorage){
