@@ -4,45 +4,69 @@
 <title>Veredas · Travessia</title><style>/* STYLES */</style></head>
 <body>
 <canvas id="world" aria-label="Vale das Veredas"></canvas>
-<header>
- <div class="brand"><svg viewBox="0 0 40 40"><circle cx="20" cy="19" r="16" fill="#ffc363"/><path d="M0 21Q10 15 37 34M8 37Q28 16 40 20M2 27L23 39" fill="none" stroke="#22463a" stroke-width="5"/></svg><div><strong>Veredas</strong><small id="location"></small></div></div>
- <div id="climate"><span id="sky"></span><div><b id="time"></b><small id="forecast"></small></div></div>
- <button id="architect">Planta <kbd>B</kbd></button>
- <button id="mapBtn" title="Mapa e clima (M)">Mapa <kbd>M</kbd></button>
- <button id="save" title="Salvar agora">Salvar</button>
+<header class="topbar">
+ <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="#d9ad68"/><path d="M3 23Q14 14 37 25M6 31Q20 20 34 32M14 37Q23 29 31 35" fill="none" stroke="#263f34" stroke-width="3.6" stroke-linecap="round"/><path d="M20 5v12m0 0Q12 7 7 11m13 6Q27 7 33 11" stroke="#263f34" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg><div><strong>Veredas</strong><small id="location"></small></div></div>
+ <div id="climate" aria-label="Clima e hora"><span id="sky" aria-hidden="true"></span><div><b id="time"></b><small id="forecast"></small></div></div>
+ <div class="top-actions">
+  <button id="architect" title="Construir (B)" aria-label="Construir — Planta (B)"><svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7M6 10v11h12V10M10 21v-7h4v7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>Planta</span><kbd>B</kbd></button>
+  <button id="mapBtn" title="Mapa e clima (M)" aria-label="Mapa e clima (M)"><svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 3 6-2v15l-6 2-6-3-6 2ZM9 3v15m6-12v15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>Mapa</span><kbd>M</kbd></button>
+  <button id="save" title="Salvar agora" aria-label="Salvar agora"><svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h13l3 3v13H4Z M8 4v6h8V4M8 20v-6h8v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>Salvar</span></button>
+ </div>
 </header>
-<div id="tip"></div><div id="pins"></div>
-<div id="message" role="status"></div>
-<section id="workshop" hidden>
- <div id="desk"><div id="project"><b>Construção</b><small id="boards"></small></div>
- <div id="parts"></div></div>
- <div id="edits"><button id="undo">↶ Desfazer</button><button id="redo">↷ Refazer</button>
- <button id="rotate"></button><button id="floorLevel"></button>
- <button id="overhead">Vista superior</button><button id="roofs">Cobertura</button>
- </div><div id="estimate"></div>
- <div class="help">Arraste para traçar · WASD mover câmera · Botão direito orbitar · R girar · B voltar ao vale</div>
+<div id="tip" aria-label="Seu objetivo"></div>
+<div id="pins"></div>
+<div id="message" role="status" aria-live="polite"></div>
+<section id="workshop" hidden aria-label="Modo construção">
+ <div id="estimate"></div>
+ <div id="desk">
+  <div id="project"><span class="eyebrow">Sua propriedade</span><b>Construir</b><small id="boards"></small></div>
+  <nav id="parts" aria-label="Catálogo de construção"></nav>
+ </div>
+ <div id="edits" aria-label="Controles de construção">
+  <div class="edit-group"><button id="undo" title="Desfazer (Ctrl+Z)">↶ <span>Desfazer</span></button><button id="redo" title="Refazer (Ctrl+Y)">↷ <span>Refazer</span></button></div>
+  <div class="edit-group"><button id="rotate" title="Girar (R)"></button><button id="floorLevel"></button></div>
+  <div class="edit-group"><button id="overhead">Vista superior</button><button id="roofs">Cobertura</button></div>
+ </div>
 </section>
-<div id="brush" hidden>
- <button data-brush="cell">Célula</button><button data-brush="line">Vala · 3</button>
- <button data-brush="ramp">Rampa · 6</button><button id="turnBrush">Girar ↻</button>
-</div><footer><div id="context"></div>
- <nav><div id="tools"></div><button id="inventory">Mochila <kbd>I</kbd></button></nav>
- <div class="help">WASD andar　 Shift correr　 Espaço pular　 E coletar　 Clique usar　 R cantil　 V câmera　 Botão direito orbitar</div>
+<div id="brush" hidden aria-label="Forma da escavação">
+ <span class="eyebrow">Escavação</span>
+ <div class="brush-options">
+  <button data-brush="cell" title="Escavar uma célula">Célula</button>
+  <button data-brush="line" title="Escavar três células em linha">Vala</button>
+  <button data-brush="ramp" title="Escavar seis células como rampa">Rampa</button>
+  <button id="turnBrush" title="Girar pincel" aria-label="Girar pincel">↻</button>
+ </div>
+</div>
+<footer>
+ <div id="context"></div>
+ <nav class="hotbar" aria-label="Ferramentas">
+  <div id="tools"></div>
+  <button id="inventory" title="Mochila (I)" aria-label="Mochila (I)"><svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6V4a4 4 0 0 1 8 0v2M7 6h10l3 4v11H4V10ZM4 12h16M9 12v4h6v-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>Mochila</span><kbd>I</kbd></button>
+ </nav>
 </footer>
-<aside id="pack" hidden><button class="close" aria-label="Fechar">×</button>
- <h2>Mochila</h2><div id="stock"></div>
- <h3>Matéria em transporte</h3><div id="cargo"></div>
- <h3>Oficina</h3><section id="craft"></section>
+<details id="helpMenu" class="help-menu">
+ <summary title="Controles" aria-label="Controles"><span aria-hidden="true">?</span></summary>
+ <div class="help-content">
+  <h3>Controles</h3>
+  <dl class="game-keys"><dt>Andar</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dd><dt>Correr</dt><dd><kbd>Shift</kbd></dd><dt>Pular</dt><dd><kbd>Espaço</kbd></dd><dt>Recolher</dt><dd><kbd>E</kbd></dd><dt>Encher cantil</dt><dd><kbd>R</kbd></dd><dt>Câmera</dt><dd><kbd>V</kbd> · botão direito</dd></dl>
+  <dl class="build-keys"><dt>Traçar planta</dt><dd>Arrastar</dd><dt>Mover câmera</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dd><dt>Orbitar</dt><dd>Botão direito</dd><dt>Girar</dt><dd><kbd>R</kbd></dd><dt>Voltar ao vale</dt><dd><kbd>B</kbd></dd></dl>
+ </div>
+</details>
+<aside id="pack" hidden aria-label="Mochila e oficina">
+ <div class="panel-heading"><span class="eyebrow">Seus recursos</span><h2>Mochila</h2><button class="close" aria-label="Fechar mochila">×</button></div>
+ <section class="panel-section"><h3>Inventário</h3><div id="stock"></div></section>
+ <section class="panel-section"><h3>Matéria em transporte</h3><div id="cargo"></div></section>
+ <section class="panel-section"><h3>Oficina <small>Fabrique com seus recursos</small></h3><div id="craft"></div></section>
 </aside>
-<aside id="map" hidden><button class="close" aria-label="Fechar">×</button>
- <h2>Mapa do vale</h2><p id="coords"></p>
- <canvas id="chart" width="480" height="320"></canvas>
- <p>Azul indica o leito do rio. As nuvens mostram a chuva local. O ponto vermelho é você.</p>
+<aside id="map" hidden aria-label="Mapa e clima">
+ <div class="panel-heading"><span class="eyebrow">Seu mundo</span><h2>Mapa do vale</h2><button class="close" aria-label="Fechar mapa">×</button></div>
+ <p id="coords"></p><canvas id="chart" width="480" height="320" aria-label="Mapa local"></canvas>
+ <div class="map-legend"><span><i class="legend-river"></i>Rio</span><span><i class="legend-rain"></i>Chuva</span><span><i class="legend-player"></i>Você</span></div>
  <div id="readings"></div>
- <h3>Outra propriedade</h3>
- <form><label>Seed <input id="newSeed" type="number" min="0" max="4294967295" required></label><button>Abrir vale</button></form>
- <p>Cada seed tem seu próprio save neste navegador.</p>
- <details><summary>Créditos e licenças</summary><pre><!-- CREDITS --></pre></details>
+ <section class="panel-section"><h3>Outra propriedade</h3>
+ <form><label>Seed do mundo <input id="newSeed" type="number" min="0" max="4294967295" required></label><button>Abrir vale</button></form>
+ <p>Cada seed guarda uma propriedade neste navegador.</p></section>
+ <details class="credits"><summary>Créditos e licenças</summary><pre><!-- CREDITS --></pre></details>
 </aside>
 <div id="loading"><strong>Veredas</strong><p>Preparando o vale…</p></div>
 <script>/* GAME */</script></body></html>
