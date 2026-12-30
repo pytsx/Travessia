@@ -2,7 +2,7 @@ import { defineToolAction, beginActionAdvance, beginToolActionTrack, toolActionP
 import { cylinderToolQuery } from '@travessia/engine/tool-sweep'
 import authored from './sword-lunge-pose.js'
 import diagonal from './sword-diagonal-pose.js'
-import {ground,blocked} from './mundo.js'
+import {ground} from './mundo.js'
 
 // Host-authored physical action. The engine owns the generic track, native
 // query and bounded advance; Divina owns damage, attack window and balance.
@@ -56,7 +56,9 @@ export function beginSwordLunge(g,duration,window,yaw,variant){
      // Only nearby actual eligible actors. The former authored envelope
      // remains documentation/marker metadata, never a second hit path.
      const targets=g.alive.filter(m=>{
-       if(Math.hypot(m.x-g.p.x,m.z-g.p.z)>=4||blocked(g.obstacles,g.p,m))return false
+       // Horizontal obstacle footprints are only locomotion hints. Native
+       // finite-height line and thick blade queries are the contact authority.
+       if(Math.hypot(m.x-g.p.x,m.z-g.p.z)>=4)return false
        const from=bladeOrigin(g.field,g.p),to=bladeOrigin(g.field,m)
        from.y+=1.35;to.y+=m.beast?.65:1
        return g.character.clearSegment(from,to)
