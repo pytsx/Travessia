@@ -1,3 +1,4 @@
+import {runStore} from './run-save.js'
 import {expandCourse,packCourse} from './bridge-course.js'
 import {createObjectiveRun} from '@travessia/engine'
 import {validateStudioSceneCollection} from './scene-collection-authoring.js'
@@ -95,10 +96,17 @@ function direction(body,target){
   const angle=Math.atan2(target.x-body.x,body.z-target.z)-(body.yaw??0)
   return ['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(angle*4/Math.PI)+16)%8]
 }
-export function campaignVisit(data,{storage,restore=false}={}){
+export function campaignVisit(data,{storage,restore=false,models=[]}={}){
   const key=storageKey(data),order=data.collection.order
-  let id=data.active,rewards=[],completed=[],notice=''
-  if(restore&&storage)try{
+  const store=storage&&runStore(data,storage,id=>sceneDoc(data.document,id).world,models)
+  let id=data.active,rewards=[],completed=[],notice='',resume
+  if(restore&&store?.entry.status==='ok'){
+    resume=store.entry.value
+    id=resume.scene;completed=resume.completed;rewards=resume.inventory
+    notice='Partida retomada'
+  }else if(restore&&store&&store.entry.status!=='missing'){
+    notice='Partida local indisponível · progresso preservado'
+  }else if(restore&&storage)try{
     const saved=JSON.parse(storage.getItem(key))
     if(saved?.version===1&&saved.id===data.id&&order.includes(saved.scene)&&Array.isArray(saved.completed)&&
        saved.completed.length===order.indexOf(saved.scene)&&saved.completed.every((v,i)=>v===order[i])){
@@ -111,7 +119,7 @@ export function campaignVisit(data,{storage,restore=false}={}){
     id=scene
     ;({world,title}=sceneDoc(data.document,id))
     mission=world.mission
-    region=scene
+    region=scene;deck=false
     dialogue='';choice='';prompt='';waiting=false
     const quests=[{id:'exit',next:null}],handlers={exit:ctx=>ctx.inside}
     if(mission.opponent){
@@ -122,10 +130,19 @@ export function campaignVisit(data,{storage,restore=false}={}){
       quests.unshift({id:'event',next:quests[0].id})
       handlers.event=ctx=>ctx.event
     }
-    run=createObjectiveRun({id:'chapter',quests},handlers,{visit:id})
+    run=createObjectiveRun({id:'chapter',quests},handlers,{visit:id,saved:resume?.objective})
+    if(resume){region=resume.region;deck=resume.deck}
   }
   open(id)
+  function save(runtime){
+    if(!store||done||waiting)return false
+    const status=store.write({scene:id,region,deck,completed,inventory:rewards,objective:run.snapshot(),runtime})
+    notice=status==='ok'?'Partida salva':status==='conflict'?'Outra janela já salvou. Reabra o jogo.':'Não foi possível salvar · '+status
+    return status==='ok'
+  }
   return {
+    get resume(){return resume?.runtime},save,
+    warn(text){notice=text},
     get stage(){return run.current},get id(){return id},get region(){return region},get world(){return world},get done(){return done},
     get items(){return [...rewards]},get title(){return title},
     get next(){const link=data.collection.successor(id);return link?.mode==='discrete'?link.to.scene:undefined},
@@ -154,7 +171,7 @@ export function campaignVisit(data,{storage,restore=false}={}){
           if(choice==='2')dialogue='Converse de novo quando quiser.'
           choice=''
         }else if(m.when==='defeat')event=combat?.health(m.actor)===0
-        else event=operations?.objective?.current===null
+        else event=(operations?.state??operations)?.objective?.current===null
       }else if(run.current==='duel'){
         const enemy=world.entities.find(e=>e.id===m.opponent)
         const life=combat?.health(m.opponent)
@@ -172,7 +189,7 @@ export function campaignVisit(data,{storage,restore=false}={}){
       const target=data.collection.successor(id)?.to.scene
       if(!target){
         done=true
-        try{storage?.removeItem(key)}catch{notice='Não foi possível limpar a partida.'}
+        try{store?.clear();storage?.removeItem(key)}catch{notice='Não foi possível limpar a partida.'}
       }
       if(target&&data.collection.successor(id).mode==='continuous'){
         this.enter(target)
@@ -182,9 +199,11 @@ export function campaignVisit(data,{storage,restore=false}={}){
     },
     enter(scene){
       requireValue(waiting&&scene===data.collection.successor(id)?.to.scene,'destino não liberado')
+      resume=undefined
       open(scene)
-      try{storage?.setItem(key,JSON.stringify({version:1,id:data.id,scene,completed}))}
-      catch{notice='Não foi possível guardar a partida.'}
+      // The live, continuous host records the actual pose on the bank.
+      // Discrete loading has a safe spawn while the new world starts.
+      if(!world.bridgeCourse||id===world.bridgeCourse.from)save(null)
     }
   }
 }

@@ -22,7 +22,7 @@ import { publishedGameHtml } from './published-game-shell.js'
 import { defaultStudioSessionMenu } from './session-menu-profile.js'
 import { actorOutfit, studioActorOutfits } from './wardrobe-catalog.js'
 import { environmentValues } from './environment.js'
-import { createReleaseLatch } from '@travessia/engine'
+import { createReleaseLatch, checkpointChecksum } from '@travessia/engine'
 import { createPosePreview, previewPoseProgress } from './pose-preview.js'
 import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import { prepareCharacters } from '@travessia/engine/character-controller'
@@ -76,7 +76,7 @@ export async function laboratory(published) {
   let project,actions,agents,storm,patrols,combat
   let edits = editor ? history(blank(), { load: validate, validate }) : null
   let publishedDocument,journey,trip,journeyHud,travelTo
-  let crossing=false,warm,playSession
+  let crossing=false,warm,playSession,saveButton,savePending=false
   // A play session owns the live world, never the authoring cursor. Async
   // preparations must still belong to this session when they resolve.
   function cancelPreparation(event){
@@ -91,6 +91,21 @@ export async function laboratory(published) {
     // Start decoding only the next scene's packs, keeping a single live world.
     warm=id?{id,ready:prepareScene(sceneDoc(journey.document,id).world).then(()=>null,e=>e)}:null
   }
+  function saveGame(automatic=false){
+    if(editor||!trip||trip.done||!player.body||crossing||travelTo)return
+    const {x,y,z,yaw,pitch,grounded}=player.body
+    if(!grounded||Math.abs(y)>.3||sim.shots.length||actions?.inspect().active||player.interaction?.active){
+      if(!automatic)trip.warn('Para salvar, pise no chão e termine a ação.')
+      return
+    }
+    savePending=false
+    try{
+      trip.save({time,player:{x,y,z,yaw,pitch},objects:sim.saveObjects(),
+        combat:combat?.checkpoint(),actions:actions?.checkpoint(),operations:player.saveOperations(),
+        observers:agents?.checkpoint()??{},patrol:patrols?.checkpoint()??{}})
+    }catch(e){trip.warn('Falha ao salvar · '+e.message)}
+    paintJourney()
+  }
   function paintJourney(){
     if(!trip)return
     if(!journeyHud){
@@ -98,6 +113,18 @@ export async function laboratory(published) {
       journeyHud.id='journey-hud'
       journeyHud.style.cssText='position:absolute;left:50%;top:16px;transform:translateX(-50%);background:#0f171be6;color:#f8ead3;border:1px solid #ffffff23;padding:12px 20px;border-radius:8px;font:500 14px/1.55 system-ui;white-space:pre-line;text-align:center;pointer-events:none;z-index:2;max-width:80%'
       canvas.parentNode.append(journeyHud)
+    }
+    if(!editor){
+      if(!saveButton){
+        saveButton=document.createElement('button')
+        saveButton.id='journey-save'
+        saveButton.textContent='Salvar partida'
+        saveButton.title='Guardar a partida neste navegador'
+        saveButton.onclick=()=>{saveGame();canvas.focus()}
+        $('exit-player').before(saveButton)
+      }
+      saveButton.hidden=trip.done
+      saveButton.disabled=busy||crossing
     }
     journeyHud.hidden=false
     journeyHud.dataset.chapter=trip.id
@@ -382,6 +409,8 @@ export async function laboratory(published) {
     crossing=false
     journey=trip=travelTo=warm=undefined
     if(journeyHud)journeyHud.hidden=true
+    if(saveButton)saveButton.hidden=true
+    savePending=false
     try{releaseLiveWorld()}finally{
       if(editor&&session){
         selected=session.selection
@@ -422,11 +451,12 @@ export async function laboratory(published) {
         checkCampaign(journey)
         let storage
         if(!editor)try{storage=localStorage}catch{}
-        trip=campaignVisit(journey,{storage,restore:!editor&&!publishedStarted})
-        if(trip.id!==journey.active){
+        const models=[...new Set(journey.document.documents.flatMap(d=>d.world.entities.filter(e=>e.kind==='glb').map(e=>e.asset)))].sort()
+        trip=campaignVisit(journey,{storage,restore:!editor,models:models.map(k=>[k,checkpointChecksum(assets.get(k).bytes)])})
+        if(trip.id!==journey.active||trip.resume){
           await prepareScene(trip.world)
           if(!current())return
-          refresh(true,trip.world)
+          refresh(true,trip.world,trip.resume)
         }
       }
       await Promise.all([view.prepareActor(), player.prepare()])
@@ -441,14 +471,17 @@ export async function laboratory(published) {
       view.beginPlayer(field, doc.model??studioSpec.character.model,doc.playProfile,movementProfile(profileId).walk)
       const preview=!voxel&&(doc.bridgeCourse||doc.sceneSegments!==undefined||editor&&doc.terrainProfile===undefined&&!isSectorWorld(doc)&&$('transition-preview').checked)
       const sandbox=editor&&preview&&$('transition-checkpoint').checked?studioSessionCheckpoint(doc,assets):null
-      const saved=sandbox?.entry.status==='ok'?sandbox.entry.value:null
+      const resume=crossing?null:trip?.resume
+      const saved=resume?{...resume.player,campaign:true,operations:resume.operations}:sandbox?.entry.status==='ok'?sandbox.entry.value:null
+      combat=encounter(doc,resume?.combat)
+      if(resume&&combat)for(const e of doc.entities)if(combat.defeated(e.id))sim.retireActor(e.id)
       const restored=player.enter(sim,field,profileId,saved,voxel?{physics:voxel.physics,voxelSpawn}:view.sectorTerrain?{physics:view.sectorPhysics,residency:view.sectorTerrain}:view.riverPhysics?{physics:view.riverPhysics}:null,doc)
+      if(resume&&!restored)throw Error('Posição da partida indisponível.')
       if(saved&&!restored)sandbox.denyRestore()
-      combat=encounter(doc)
-      agents=observers(view.recipes,doc,sim,field,actorSpec.actions)
+      agents=observers(view.recipes,doc,sim,field,actorSpec.actions,resume?.observers)
       if(doc.npcPatrols){
         const visit=player.body
-        const next=await createNpcPatrolSession(doc,{sim,field,physics:player.patrolPhysics,extent:worldExtent(doc)})
+        const next=await createNpcPatrolSession(doc,{sim,field,physics:player.patrolPhysics,extent:worldExtent(doc),saved:resume?.patrol})
         if(!current()||player.body!==visit){next?.dispose();return}
         patrols=next
       }
@@ -464,7 +497,7 @@ export async function laboratory(published) {
         },
         push:id=>commitPerformanceToolPush(sim,field,player.body,id),
         targetPresent:id=>sim.interactionSocket(id)!==null,
-      })
+      },resume?.actions)
       storm=stormSession(doc,{field,sim,signal:view.signal,actions})
       if (preview) {
         transition=studioTransition(doc,view,sandbox,doc.sceneSegments)
@@ -651,7 +684,7 @@ export async function laboratory(published) {
     $('fire').disabled=posePreview.blocked||!!doc?.voxelTerrain
     syncTransform()
   }
-  function refresh(rebuild = true,scene) {
+  function refresh(rebuild = true,scene,saved) {
     if(editor&&posePreview.blocked)endPosePreview(true)
     view.cancelTransform()
     if (player.body) leavePlayer()
@@ -665,8 +698,8 @@ export async function laboratory(published) {
     sim?.releaseSectorBodies?.()
     view.releaseTerrain()
     sim?.dispose?.()
-    sim = simulate(doc, terrain, assets)
-    time = fired = 0
+    sim = simulate(doc, terrain, assets,saved)
+    time = saved?.time??0;fired = 0
     setRunning(false)
     if(audioPanel)audioPanel.invalidate();else audio.stop()
     if (rebuild||isSectorWorld(doc)||doc.riverCrossing||doc.voxelTerrain) view.rebuild(doc, terrain,sim)
@@ -795,11 +828,14 @@ export async function laboratory(published) {
     actions?.step()
     sim.step(dt)
     if(trip&&player.body&&!crossing&&!travelTo){
+      const chapter=trip.id
       travelTo=trip.step(player.body,combat,player.interaction?.operations,transition,field)
+      if(!editor&&trip.id!==chapter)savePending=true
       if(travelTo)queueMicrotask(()=>{const id=travelTo;travelTo=undefined;if(id)void travel(id)})
     }
     for(const fact of sim.drainAudioFacts())audio.accepted(fact)
     time=next
+    if(savePending)saveGame(true)
     if(player.body&&navigation.ready&&time>=nextNavObservation){
       nextNavObservation=time+.125
       navigation.observe()
@@ -1386,8 +1422,7 @@ export async function laboratory(published) {
         canvas.inert=false
         $('status').closest('.studio-bottom').inert=false
         try{
-          // A replay resets the real scenario; no retained-state resume is
-          // claimed when the native player has been torn down.
+          // Rebuild the published document and read only the matching visit.
           if(publishedStarted)refresh()
           await enterPlayer()
           if(!player.body||!running)throw Error($('status').value||$('status').textContent||'Falha ao iniciar o mundo.')

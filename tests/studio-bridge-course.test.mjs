@@ -112,3 +112,110 @@ test('o diálogo, a vitória e a ponte formam uma missão no mesmo mundo',()=>{
   assert.throws(()=>validate(d))
  }finally{sim.dispose();c.dispose()}
 })
+
+import {actorSpec} from '../studio/world.js'
+import {observers} from '../studio/authoring/behavior.js'
+import {compileLibrary} from '../studio/authoring/library.js'
+import {playerActions} from '../studio/authoring/performance.js'
+import {createStudioPlayerSceneBinding} from '../studio/player-scene-binding.js'
+import {createNpcPatrolSession} from '../studio/authoring/moving-npc.js'
+
+test('retomada nativa durante o duelo preserva atributos, operações únicas, memória, posição, revisão e autoria',async()=>{
+ const world=quest(),data=campaignData(world),original=JSON.stringify(world)
+ const saves=new Map(),storage={getItem:k=>saves.get(k),setItem:(k,v)=>saves.set(k,v),removeItem:k=>saves.delete(k)}
+ const first=campaignVisit(data,{storage}),stale=campaignVisit(data,{storage})
+ const terrain=makeWorld(world),{field}=terrain,lib=compileLibrary(world,actorSpec.actions)
+ const player={x:0,z:6,y:0,yaw:0,pitch:0,r:.36,grounded:true}
+ async function live(saved){
+   const sim=simulate(world,terrain,null,saved),combat=encounter(world,saved?.combat)
+   const actions=playerActions(lib.performance,{canFire:()=>true,fire:()=>({})},saved?.actions)
+   const watch=observers(lib,world,sim,field,actorSpec.actions,saved?.observers)
+   const view=createStudioPlayerSceneBinding({sim,field,document:world})
+   const patrol=await createNpcPatrolSession(world,{sim,field,physics:view.physics,extent:48,saved:saved?.patrol})
+   return {sim,combat,actions,watch,patrol,dispose(){patrol.dispose();view.releasePhysics();watch.dispose();actions.dispose();combat.dispose();sim.dispose()}}
+ }
+ const a=await live()
+ let checkpoint
+ try{
+   const step=()=>first.step(player,a.combat,null,null,field)
+   step();first.choose('1');step()
+   a.watch.step(player);a.patrol.step(player)
+   assert.ok(a.actions.start('cast'))
+   assert.throws(()=>a.actions.checkpoint())
+   for(let i=0;i<48;i++)a.actions.step()
+   assert.ok(a.combat.hit(2,2))
+   checkpoint={time:1,player,objects:{},combat:a.combat.checkpoint(),actions:a.actions.checkpoint(),observers:a.watch.checkpoint(),patrol:a.patrol.checkpoint()}
+   assert.ok(first.save(checkpoint))
+   assert.equal(stale.save(checkpoint),false)
+   assert.match(stale.message,/Outra janela/)
+ }finally{a.dispose()}
+ const restored=campaignVisit(data,{storage,restore:true})
+ assert.equal(restored.stage,'duel')
+ assert.deepEqual(restored.resume,JSON.parse(JSON.stringify(checkpoint)))
+ const b=await live(restored.resume)
+ try{
+   assert.equal(b.combat.health(2),54)
+   assert.equal(b.actions.inspect().resource,88)
+   assert.deepEqual(b.watch.checkpoint(),checkpoint.observers)
+   assert.deepEqual(b.patrol.checkpoint(),checkpoint.patrol)
+   assert.ok(b.combat.hit(2,2));assert.equal(b.combat.health(2),18)
+   assert.ok(b.actions.start('cast'))
+   for(let i=0;i<48;i++)b.actions.step()
+   assert.equal(b.actions.inspect().resource,76)
+ }finally{b.dispose()}
+ assert.equal(JSON.stringify(world),original)
+ world.entities[1].x+=.5
+ assert.equal(campaignVisit(campaignData(world),{storage,restore:true}).resume,undefined)
+ const [key]=saves.keys(),bad=JSON.parse(saves.get(key))
+ bad.payload.runtime.player.z=100
+ saves.set(key,JSON.stringify(bad))
+ const rejected=campaignVisit(data,{storage,restore:true})
+ assert.equal(rejected.resume,undefined)
+ assert.equal(rejected.save(checkpoint),false)
+ assert.equal(saves.get(key),JSON.stringify(bad))
+})
+
+test('objeto físico retorna no mesmo estado do Rapier sem alterar sua origem',()=>{
+ const d=blank()
+ d.entities.push({id:1,kind:'ball',x:0,z:0,y:1,solid:true,yaw:0,scale:1})
+ const terrain=makeWorld(validate(d)),a=simulate(d,terrain)
+ let objects
+ try{
+   a.push(1,3,0)
+   for(let i=0;i<20;i++)a.step(1/60)
+   objects=a.saveObjects()
+   assert.ok(objects[1].translation.x>0)
+ }finally{a.dispose()}
+ const b=simulate(d,terrain,null,{objects,patrol:{}})
+ try{assert.deepEqual(b.saveObjects(),objects);assert.equal(d.entities[0].x,0)}
+ finally{b.dispose()}
+})
+
+import {studioInteractions} from '../studio/world-interaction.js'
+import {editStudioOperations} from '../studio/operations-authoring.js'
+test('operação aceita volta com o interruptor acionado e o objetivo seguinte, sem repetir o evento',()=>{
+ const d=blank()
+ d.entities.push({id:1,kind:'block',x:0,y:0,z:0,yaw:0,scale:1,solid:true})
+ for(const step of [{kind:'interaction',entityId:1,actionId:'checkpoint-switch',label:'Sino'},
+     {kind:'reach',x:10,z:2,radius:.6,label:'Pátio'}]){
+   d.operations=editStudioOperations(d,{type:'add',step}).recipe
+ }
+ const sim=simulate(validate(d),makeWorld(d))
+ const start=saved=>studioInteractions(sim,{document:d,actor:()=>({x:0,y:.9,z:1.6,yaw:0}),clearSegment:()=>true,canReach:()=>true,saved})
+ const a=start()
+ try{
+   a.step();a.step(true)
+   assert.throws(()=>a.checkpoint())
+   for(let i=0;i<55;i++)a.step()
+   assert.equal(a.status.committed,1)
+   const saved=a.checkpoint()
+   a.dispose()
+   const b=start(saved)
+   try{
+     b.step();b.step(true)
+     assert.deepEqual(b.status.operations.switches,[1])
+     assert.equal(b.status.operations.state.goal.kind,'reach')
+     assert.equal(b.status.committed,0)
+   }finally{b.dispose()}
+ }finally{a.dispose();sim.dispose()}
+})

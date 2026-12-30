@@ -218,14 +218,14 @@ export function makeWorld(doc) {
 
 // A new Play/reset simulation copies authored transforms into one Rapier
 // world. No simulation writes back to the document, including impulses.
-export function simulate(doc, { field, foundations, river, voxel }, assets) {
+export function simulate(doc, { field, foundations, river, voxel }, assets, saved) {
   const operationAssets=createOperationAssetResolver(id=>assets?.get(id))
   requireOperationModelBindings(doc,operationAssets)
   const patrolIds=new Set(validateNpcPatrols(doc,worldExtent(doc)).map(p=>p.actorId))
   const structure=constructionPlan(doc,worldExtent(doc))
   const staticParts=structure?.colliders.map(c=>({...c,r:Math.hypot(c.halfX,c.halfZ),walkable:true,yaw:0}))??[]
   const sectorDynamic=isSectorWorld(doc)&&doc.entities.some(e=>e.kind==='ball'||e.dynamic===true)
-  const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,terrainExtent:(river||voxel)?physicalBounds.extent:physicalTerrainExtent(doc),staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic||!!river||!!voxel,residentKinematics:!!river&&patrolIds.size>0})
+  const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,terrainExtent:(river||voxel)?physicalBounds.extent:physicalTerrainExtent(doc),staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic||!!river||!!voxel,residentKinematics:!!river&&patrolIds.size>0,restoreBodies:!!saved&&!isSectorWorld(doc)})
   let riverActive=false,voxelPlaying=false
   const requireRiver=()=>{if(river&&!riverActive)throw Error('Aguarde a ativação física e visual da travessia.')}
   const bodies = new Map(),definitions=new Map(),npcPoses=new Map()
@@ -285,6 +285,9 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
       const shape = collider?.shape ?? (kind === 'ball' ? 'ball' : kind === 'block' || kind === 'platform' ? 'box' : 'cylinder')
       const collisionBottom = foundation ? bottom - foundation.height : bottom
       const definition={id,shape,x,y:collisionBottom,z,r,halfX,halfZ,height:bottom+height-collisionBottom,yaw,dynamic,solid,...(patrolIds.has(id)?{kinematic:true}:{}),mass:kind==='block'?scale**3:1,...compileRigidProperties(entity)}
+      if(saved&&dynamic)definition.state=saved.objects[id]
+      const state=saved?.patrol[id]?.body
+      if(state)Object.assign(definition,{x:state.x,z:state.z,y:field.height(state.x,state.z)+state.y,yaw:state.yaw})
       definitions.set(id,definition)
       bodies.set(id,{entity,dynamic,r,shape,halfX,halfZ,height,bottom,yaw,foundation})
       if(residence&&dynamic)residence.register(id,{version:1,translation:{x,y:collisionBottom+definition.height/2,z},rotation:{x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)},linear:{x:0,y:0,z:0},angular:{x:0,y:0,z:0},sleeping:false})
@@ -321,7 +324,7 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
     }
   })
   const position = item => {
-    if(npcPoses.has(item.entity.id))return physics.pose(item.entity.id)
+    if(patrolIds.has(item.entity.id))return physics.pose(item.entity.id)
     if(!item.dynamic)return {x:item.entity.x,y:item.bottom,z:item.entity.z}
     if(active(item))return physics.pose(item.entity.id)
     const {translation:p}=residence.state(item.entity.id);return {x:p.x,y:p.y-definitions.get(item.entity.id).height/2,z:p.z}
@@ -376,6 +379,14 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
   }
   return {
     shots, impacts, positions,
+    saveObjects(){
+      live()
+      return Object.fromEntries([...bodies.values()].filter(e=>e.dynamic).map(({entity:{id}})=>{
+        requireRiver()
+        if(residence||voxel)throw Error('O salvamento não inclui objetos suspensos em setores.')
+        return [id,physics.capture(id)]
+      }))
+    },
     retireActor(id){
       live()
       const item=bodies.get(id)

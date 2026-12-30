@@ -75,9 +75,22 @@ async function cast(kind,name,x,z){
  await shot('01-'+kind)
  await click('#ws-unselect')
 }
+async function reopen(file){
+ await click('#ws-file')
+ const [dialog]=await Promise.all([p.waitForEvent('filechooser'),click('#lab-open')])
+ action('file','Abrir projeto')
+ await dialog.setFiles(file)
+ await p.waitForFunction(()=>document.querySelector('#lab-status').textContent==='Mundo carregado.'||document.querySelector('#lab-status').hasAttribute('data-error'))
+ await check()
+}
 async function project(){
  await open('dist/studio.html')
  await visible('#ws:not([inert])')
+ if(process.env.BRIDGE_DOCUMENT){
+   mark('Projeto reaberto')
+   await reopen(process.env.BRIDGE_DOCUMENT)
+   return publish()
+ }
  mark('Novo projeto')
  await click('#ws-file');await click('#ws-new');await visible('#ws:not([inert])')
  await shot('00-inicio')
@@ -119,6 +132,9 @@ async function project(){
  await click('#story-menu');await click('#story-check');await check()
  await click('#lab-chapters button:first-child')
  await shot('03-projeto')
+ return publish()
+}
+async function publish(){
  const source=await save('#lab-save','Margens.json'),doc=JSON.parse(source)
  assert.equal(doc.campaign.collection.transitions[0].mode,'continuous')
  assert.equal(doc.bridgeCourse.ahead,20)
@@ -149,6 +165,36 @@ async function walk(key,goal,dir){
   assert.ok(dir*(rows.at(-1).z-goal)>=0,'trajeto bloqueado')
  }finally{await p.keyboard.up(key);await p.keyboard.up('Shift')}
 }
+async function continueGame(tag,doc,stage,expectedMana){
+ mark('Salvar e retomar · '+tag)
+ await p.waitForFunction(()=>document.querySelector('#lab-performance').value.includes('recarga 0'))
+ await click('#journey-save')
+ await p.waitForFunction(()=>/Partida salva|Falha|Não foi possível/.test(document.querySelector('#journey-hud').textContent))
+ const row=await p.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.includes('campaign-')))))
+ assert.equal(row.version,2)
+ const state=row.payload,r=state.runtime,guard=doc.mission.opponent
+ console.log('Gravado',tag,state.objective.current,r.player,r.time)
+ assert.equal(state.project,doc.campaign.id)
+ assert.equal(state.objective.current,stage)
+ assert.ok(r.patrol[guard].body.z>3)
+ assert.equal(r.observers[doc.mission.actor].actor,'actor-'+doc.mission.actor)
+ assert.ok(r.combat.authority.tick>0)
+ const life=await p.innerText('#journey-hud').then(v=>v.match(/Vida ([\d.]+)/)[1])
+ await writeFile(out+'/'+tag+'.json',JSON.stringify(row,null,2))
+ await p.close()
+ await open(out+'/Margens.html')
+ await click('#lab-session-action-play')
+ await waitHud('Partida retomada')
+ await waitHud('Mana '+expectedMana)
+ await p.waitForFunction(time=>Number(document.querySelector('#lab-player-motion').dataset.tick)>Math.round(time*60),r.time)
+ const after=await p.evaluate(()=>({...document.querySelector('#lab-player-motion').dataset}))
+ console.log('Retomado',tag,after.x,after.z,await p.innerText('#journey-hud'))
+ assert.ok(Math.hypot(after.x-r.player.x,after.z-r.player.z)<.09)
+ assert.equal(await p.getAttribute('#journey-hud','data-region'),state.region)
+ if(stage==='exit')await waitHud('Vida '+life)
+ await shot('retomada-'+tag)
+ await p.focus('#lab-canvas')
+}
 async function play(doc){
  const c=doc.bridgeCourse
  await open(out+'/Margens.html')
@@ -167,11 +213,16 @@ async function play(doc){
      await waitHud(life+' PV')
      console.log(await p.innerText('#journey-hud'),await p.locator('#lab-performance').textContent())
      await shot('03-impacto-'+life)
+     if(life===54){
+       await continueGame('duelo',doc,'duel',mana)
+       await waitHud('54 PV')
+     }
    }
    await waitHud('Alcance a saída')
  }
  mark('Ida pela ponte')
  await walk('w',c.center-10,-1);await waitHud('Aqueronte');await shot('04-ida')
+ if(integrated)await continueGame('margem',doc,'exit',64)
  mark('Retorno à Selva')
  await walk('s',c.center+9,1);await waitHud('retorno');await shot('05-volta')
  mark('De volta ao Aqueronte')
@@ -184,6 +235,10 @@ async function play(doc){
    const prev=trace[i-1],dt=r.tick-prev.tick
    assert.ok(dt>=0&&Math.hypot(r.x-prev.x,r.z-prev.z)<=dt*8/60+.06,'salto de posição ou do relógio')
  }
+ mark('Concluir o Aqueronte')
+ await walk('w',c.center-19,-1)
+ await waitHud('Campanha concluída');await waitHud('Óbolo')
+ await shot('07-fim')
  assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
  console.log('PASS · continuidade, apoio seco, retorno, progresso único')
 }

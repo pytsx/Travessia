@@ -18,19 +18,21 @@ export function validateEncounter(doc){
 
 // Health is a resource of the engine. A cast only delivers its effect after
 // the projectile host resolves a real, unoccluded first contact within range.
-export function encounter(doc){
+export function encounter(doc,saved){
   const actors=doc.entities.filter(e=>e.character)
   if(!actors.length)return
   const session='studio-encounter',player='player',key=id=>'actor-'+id
   const authority=attributeSession({version:1,attributes:[
     {id:'health',type:'resource',unit:'pt',min:0,max:1000,base:1000,current:100,round:'none',regulation:'manual'}
-  ],effects:[]},{session,authorize:r=>r.origin==='contact'&&r.kind==='consume'&&r.attribute==='health'&&
+  ],effects:[]},{session,checkpoint:saved?.authority,authorize:r=>r.origin==='contact'&&r.kind==='consume'&&r.attribute==='health'&&
     (r.source===player)!==(r.target===player)})
-  authority.register(player)
-  for(const e of actors)authority.register(key(e.id),{health:e.character.life})
-  const world=createWorld([authority]),cooldowns=new Map()
+  if(!saved){
+    authority.register(player)
+    for(const e of actors)authority.register(key(e.id),{health:e.character.life})
+  }
+  const world=createWorld([authority]),cooldowns=new Map(saved?.cooldowns)
   const hp=id=>authority.inspect(id).attributes.health.current
-  let serial=0,notice='',until=0
+  let serial=saved?.serial??0,notice='',until=0
   function consume(source,target,amount){
     const n=Math.min(amount,hp(target))
     if(!n)return false
@@ -38,6 +40,7 @@ export function encounter(doc){
       kind:'consume',attribute:'health',amount:n}).status==='accepted'
   }
   return {
+    checkpoint:()=>({authority:authority.checkpoint(),serial,cooldowns:[...cooldowns]}),
     defeated:id=>actors.some(e=>e.id===id&&e.character.role==='enemy')&&hp(key(id))===0,
     health:id=>hp(id===player?player:key(id)),
     hit(id,distance){

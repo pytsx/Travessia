@@ -48,10 +48,10 @@ export function compilePerformance(p,items,doc){
   }
   return {p,hands,vfx,resource,speed,effect,cast:make('cast',p.charge),tool:make('tool',Math.min(12,p.charge))}
 }
-export function playerActions(config,ports){
+export function playerActions(config,ports,saved){
   const {p,resource,speed,effect}=config
   const session='studio',actor='player'
-  let edge=0,instance,mode,availableAt=0,committed=false,frame,shot,reason='',fault=false,transaction
+  let edge=saved?.edge??0,instance,mode,availableAt=saved?.availableAt??0,committed=false,frame,shot,reason='',fault=false,transaction
   const charge=p.version===2?{...p.toolCharge}:null,targetId=charge?p.tool:null,target=charge?'entity-'+targetId:null
   const targetPresent=()=>{try{return !target||ports.targetPresent?.(targetId)===true}catch{return false}}
   const targetOp=(intent,kind)=>intent.token+':target-'+kind
@@ -60,12 +60,14 @@ export function playerActions(config,ports){
     if(r.kind==='reserve')return r.attribute===resource.id&&r.amount===charge.cost&&r.duration===1
     return ['settle','release'].includes(r.kind)&&r.reservation===targetOp(transaction,'reserve')
   }
-  const service=attributeSession(p.attributes,{session,authorize:r=>targetAuthority(r)||r.source===actor&&r.target===actor&&(
+  const service=attributeSession(p.attributes,{session,checkpoint:saved?.service,authorize:r=>targetAuthority(r)||r.source===actor&&r.target===actor&&(
     (r.origin==='exposure'&&r.kind==='consume'&&r.attribute===resource.id)||
     r.origin==='marker'&&
     ((r.kind==='consume'&&r.attribute===resource.id&&r.amount===p.cost)||(r.kind==='apply'&&r.effect===effect.id)))})
-  service.register(actor)
-  if(target)service.register(target,{[resource.id]:charge.initial})
+  if(!saved){
+    service.register(actor)
+    if(target)service.register(target,{[resource.id]:charge.initial})
+  }
   const clock=createWorld([service])
   const snapshot=()=>service.inspect(actor).attributes
   const ready=()=>service.tick>=availableAt&&snapshot()[resource.id].available>=Math.max(p.cost,p.minimum)
@@ -154,6 +156,10 @@ export function playerActions(config,ports){
       if(transaction)return false
       clock.step(fixedStep)
       if(runtime.active&&instance.tick(1,{ready:committed||mode==='tool'||ready()})==='cancelled'&&!fault)reason='Recusada'
+    },
+    checkpoint(){
+      if(fault||runtime.active||transaction)throw Error('Conclua a ação para salvar.')
+      return {edge,availableAt,service:service.checkpoint()}
     },
     get presentation(){return frame&&{...frame,shot}},
     inspect(){

@@ -37,7 +37,7 @@ function recipe(p){
     {id:'resume',from:'alert',to:'patrol',priority:1,when:[{fact:'mode',op:p.chase?'ne':'eq',value:p.chase?'track':'idle'}]},
   ]})
 }
-export async function createNpcPatrolSession(doc,{sim,field,physics,extent=32}){
+export async function createNpcPatrolSession(doc,{sim,field,physics,extent=32,saved}){
   const profiles=validateNpcPatrols(doc,extent)
   if(!profiles.length)return null
   if(!physics?.sync||!physics?.step||!sim?.claimNpcPose)throw Error('Patrulha sem porta física residente.')
@@ -56,11 +56,17 @@ export async function createNpcPatrolSession(doc,{sim,field,physics,extent=32}){
     for(const p of profiles.slice().sort((a,b)=>a.actorId-b.actorId)){
       const e=doc.entities.find(e=>e.id===p.actorId),actor='actor-'+e.id,visit='studio-patrol'
       const body={x:e.x,z:e.z,y:0,yaw:e.yaw*Math.PI/180,grounded:true,r:.36,vy:0,moving:0}
-      const self={...body,y:field.height(body.x,body.z)+1.5}
+      const restore=saved?.[e.id]
+      if(restore){
+        const {x,y,z,yaw,vy,grounded,moving,travel}=restore.body
+        Object.assign(body,{x,y,z,yaw,vy,grounded,moving,travel})
+      }
+      const self={...body,y:field.height(body.x,body.z)+body.y+1.5}
       const lease=sim.claimNpcPose(e.id)
       const row={id:e.id,body,self,lease,frame:{self,target:point,capabilities:['idle'],clear:()=>sim.clearSegment(self,point,e.id)}}
       rows.push(row)
-      row.behavior=createBehavior(recipe(p),{actor,visit,seed:doc.seed,home:self})
+      if(restore)lease.move({...body,y:self.y-1.5,travel:body.travel??body.yaw})
+      row.behavior=createBehavior(recipe(p),{actor,visit,seed:doc.seed,home:{x:e.x,z:e.z},checkpoint:restore?.behavior})
       row.movement=behaviorMovement({actor,visit,body,planner,index:rows.length-1,controller:{step(body,dt,opts){physics.step(body,dt,{...opts,exceptId:e.id})}}})
     }
     return Object.freeze({
@@ -96,6 +102,12 @@ export async function createNpcPatrolSession(doc,{sim,field,physics,extent=32}){
         // Remove the transient player query proxy before the player's next
         // native step; actual actor colliders remain synced.
         }finally{physics.sync(sim.colliders())}
+      },
+      checkpoint(){
+        return Object.fromEntries(rows.map(({id,body,behavior})=>{
+          const {x,y,z,yaw,vy,grounded,moving,travel}=body
+          return [id,{body:{x,y,z,yaw,vy,grounded,moving,travel:travel??yaw},behavior:behavior.checkpoint()}]
+        }))
       },
       actorIds(){return disposed?[]:rows.map(r=>r.id)},
       inspectActor(id){const row=rows.find(r=>r.id===id);return row?structuredClone({...row.behavior.inspect(),time:row.behavior.now}):null},

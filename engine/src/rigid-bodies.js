@@ -16,7 +16,8 @@ const groups = (member, filter) => (member << 16) | filter
 const rotation = yaw => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
 const finite = (...values) => values.every(Number.isFinite)
 
-export function rigidWorld(field, { extent = field.step * field.resolution / 2, terrainExtent = extent, limit = 120, staticOnly = false, streamedTerrain = false, residentKinematics = false, terrainOcclusion = false, bodyLimit = 120, jointLimit = 115, contactHz, articulatedFluid } = {}) {
+export function rigidWorld(field, { extent = field.step * field.resolution / 2, terrainExtent = extent, limit = 120, staticOnly = false, streamedTerrain = false, residentKinematics = false, restoreBodies = false, terrainOcclusion = false, bodyLimit = 120, jointLimit = 115, contactHz, articulatedFluid } = {}) {
+  if(typeof restoreBodies!=='boolean'||restoreBodies&&staticOnly)throw RangeError('Dynamic host required')
   if(typeof residentKinematics!=='boolean'||residentKinematics&&!streamedTerrain)throw RangeError('Resident proxies require terrain parts')
   if(typeof terrainOcclusion!=='boolean'||terrainOcclusion&&!streamedTerrain)throw RangeError('Terrain occlusion requires streamed terrain')
   if(articulatedFluid!==undefined&&(!articulatedFluid||typeof articulatedFluid.sample!=='function'||articulatedFluid.audit!==undefined&&typeof articulatedFluid.audit!=='boolean'))throw RangeError('Invalid articulated fluid environment')
@@ -72,7 +73,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
         (shape === 'ball' && Math.abs(height - 2 * r) > 1e-8) ||
         typeof dynamic !== 'boolean' || typeof solid !== 'boolean' || (staticOnly&&dynamic)) throw new RangeError('Invalid rigid body')
     if(state!==undefined){
-      if(!dynamic||!streamedTerrain)throw Error('Native state requires streamed dynamic body')
+      if(!dynamic||!streamedTerrain&&!restoreBodies)throw Error('Native state requires streamed dynamic body')
       state=validateRigidResidenceState(state)
       if(Math.abs(state.translation.x)>extent||Math.abs(state.translation.z)>extent)throw RangeError('Native state outside bounds')
     }
