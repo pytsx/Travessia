@@ -1,0 +1,794 @@
+[
+  {
+    "name": "fachada",
+    "player": {
+      "x": -0.7035911193672795,
+      "y": 3.482104744579992,
+      "z": 4.031068326773694,
+      "vy": 0,
+      "grounded": true
+    },
+    "position": [
+      -0.7035911193672795,
+      6.53688571722875,
+      8.697483008476194
+    ],
+    "parts": [
+      {
+        "key": "0/-1/0/floor",
+        "kind": "floor",
+        "x": -0.75,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/-1/0/edge1",
+        "kind": "wall",
+        "x": -1.5,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/-1/0/edge0",
+        "kind": "window",
+        "x": -0.75,
+        "z": 0,
+        "visible": true
+      },
+      {
+        "key": "0/-1/0/roof",
+        "kind": "roof",
+        "x": -0.75,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/-1/1/floor",
+        "kind": "floor",
+        "x": -0.75,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/-1/1/edge1",
+        "kind": "wall",
+        "x": -1.5,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/-1/2/edge0",
+        "kind": "door",
+        "x": -0.75,
+        "z": 3,
+        "visible": true
+      },
+      {
+        "key": "0/-1/1/roof",
+        "kind": "roof",
+        "x": -0.75,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/0/0/floor",
+        "kind": "floor",
+        "x": 0.75,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/1/0/edge1",
+        "kind": "wall",
+        "x": 1.5,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/0/0/edge0",
+        "kind": "wall",
+        "x": 0.75,
+        "z": 0,
+        "visible": true
+      },
+      {
+        "key": "0/0/0/roof",
+        "kind": "roof",
+        "x": 0.75,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/0/1/floor",
+        "kind": "floor",
+        "x": 0.75,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/1/1/edge1",
+        "kind": "wall",
+        "x": 1.5,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/0/2/edge0",
+        "kind": "wall",
+        "x": 0.75,
+        "z": 3,
+        "visible": true
+      },
+      {
+        "key": "0/0/1/roof",
+        "kind": "roof",
+        "x": 0.75,
+        "z": 2.25,
+        "visible": true
+      }
+    ],
+    "trees": true,
+    "buildings": [],
+    "distance": 4.899979197690682
+  },
+  {
+    "name": "dentro",
+    "player": {
+      "x": -0.703279157978205,
+      "y": 3.906136238168692,
+      "z": 1.8740730678463453,
+      "vy": 0,
+      "grounded": true
+    },
+    "position": [
+      -0.703279157978205,
+      6.9609235564114895,
+      6.540507559255909
+    ],
+    "parts": [
+      {
+        "key": "0/-1/0/floor",
+        "kind": "floor",
+        "x": -0.75,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/-1/0/edge1",
+        "kind": "wall",
+        "x": -1.5,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/-1/0/edge0",
+        "kind": "window",
+        "x": -0.75,
+        "z": 0,
+        "visible": true
+      },
+      {
+        "key": "0/-1/0/roof",
+        "kind": "roof",
+        "x": -0.75,
+        "z": 0.75,
+        "visible": false
+      },
+      {
+        "key": "0/-1/1/floor",
+        "kind": "floor",
+        "x": -0.75,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/-1/1/edge1",
+        "kind": "wall",
+        "x": -1.5,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/-1/2/edge0",
+        "kind": "door",
+        "x": -0.75,
+        "z": 3,
+        "visible": false
+      },
+      {
+        "key": "0/-1/1/roof",
+        "kind": "roof",
+        "x": -0.75,
+        "z": 2.25,
+        "visible": false
+      },
+      {
+        "key": "0/0/0/floor",
+        "kind": "floor",
+        "x": 0.75,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/1/0/edge1",
+        "kind": "wall",
+        "x": 1.5,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/0/0/edge0",
+        "kind": "wall",
+        "x": 0.75,
+        "z": 0,
+        "visible": true
+      },
+      {
+        "key": "0/0/0/roof",
+        "kind": "roof",
+        "x": 0.75,
+        "z": 0.75,
+        "visible": false
+      },
+      {
+        "key": "0/0/1/floor",
+        "kind": "floor",
+        "x": 0.75,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/1/1/edge1",
+        "kind": "wall",
+        "x": 1.5,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/0/2/edge0",
+        "kind": "wall",
+        "x": 0.75,
+        "z": 3,
+        "visible": false
+      },
+      {
+        "key": "0/0/1/roof",
+        "kind": "roof",
+        "x": 0.75,
+        "z": 2.25,
+        "visible": false
+      }
+    ],
+    "trees": true,
+    "buildings": [],
+    "distance": 4.899999998917992
+  },
+  {
+    "name": "retomar",
+    "player": {
+      "x": -0.703279157978205,
+      "y": 3.9061362724166244,
+      "z": 1.8740730678463453,
+      "vy": 0,
+      "grounded": true
+    },
+    "position": [
+      -0.703279157978205,
+      6.960923590977735,
+      6.540507560249622
+    ],
+    "parts": [
+      {
+        "key": "0/-1/0/floor",
+        "kind": "floor",
+        "x": -0.75,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/-1/0/edge1",
+        "kind": "wall",
+        "x": -1.5,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/-1/0/edge0",
+        "kind": "window",
+        "x": -0.75,
+        "z": 0,
+        "visible": true
+      },
+      {
+        "key": "0/-1/0/roof",
+        "kind": "roof",
+        "x": -0.75,
+        "z": 0.75,
+        "visible": false
+      },
+      {
+        "key": "0/-1/1/floor",
+        "kind": "floor",
+        "x": -0.75,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/-1/1/edge1",
+        "kind": "wall",
+        "x": -1.5,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/-1/2/edge0",
+        "kind": "door",
+        "x": -0.75,
+        "z": 3,
+        "visible": false
+      },
+      {
+        "key": "0/-1/1/roof",
+        "kind": "roof",
+        "x": -0.75,
+        "z": 2.25,
+        "visible": false
+      },
+      {
+        "key": "0/0/0/floor",
+        "kind": "floor",
+        "x": 0.75,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/1/0/edge1",
+        "kind": "wall",
+        "x": 1.5,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/0/0/edge0",
+        "kind": "wall",
+        "x": 0.75,
+        "z": 0,
+        "visible": true
+      },
+      {
+        "key": "0/0/0/roof",
+        "kind": "roof",
+        "x": 0.75,
+        "z": 0.75,
+        "visible": false
+      },
+      {
+        "key": "0/0/1/floor",
+        "kind": "floor",
+        "x": 0.75,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/1/1/edge1",
+        "kind": "wall",
+        "x": 1.5,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/0/2/edge0",
+        "kind": "wall",
+        "x": 0.75,
+        "z": 3,
+        "visible": false
+      },
+      {
+        "key": "0/0/1/roof",
+        "kind": "roof",
+        "x": 0.75,
+        "z": 2.25,
+        "visible": false
+      }
+    ],
+    "trees": true,
+    "buildings": [],
+    "distance": 4.899999999961442
+  },
+  {
+    "name": "lado",
+    "player": {
+      "x": 2.2176392118529376,
+      "y": 3.7799772184513856,
+      "z": -0.9927526867390208,
+      "vy": 0,
+      "grounded": true
+    },
+    "position": [
+      2.2176392118529376,
+      6.83476449990888,
+      3.673681689834
+    ],
+    "parts": [
+      {
+        "key": "0/-1/0/floor",
+        "kind": "floor",
+        "x": -0.75,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/-1/0/edge1",
+        "kind": "wall",
+        "x": -1.5,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/-1/0/edge0",
+        "kind": "window",
+        "x": -0.75,
+        "z": 0,
+        "visible": true
+      },
+      {
+        "key": "0/-1/0/roof",
+        "kind": "roof",
+        "x": -0.75,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/-1/1/floor",
+        "kind": "floor",
+        "x": -0.75,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/-1/1/edge1",
+        "kind": "wall",
+        "x": -1.5,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/-1/2/edge0",
+        "kind": "door",
+        "x": -0.75,
+        "z": 3,
+        "visible": true
+      },
+      {
+        "key": "0/-1/1/roof",
+        "kind": "roof",
+        "x": -0.75,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/0/0/floor",
+        "kind": "floor",
+        "x": 0.75,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/1/0/edge1",
+        "kind": "wall",
+        "x": 1.5,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/0/0/edge0",
+        "kind": "wall",
+        "x": 0.75,
+        "z": 0,
+        "visible": true
+      },
+      {
+        "key": "0/0/0/roof",
+        "kind": "roof",
+        "x": 0.75,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/0/1/floor",
+        "kind": "floor",
+        "x": 0.75,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/1/1/edge1",
+        "kind": "wall",
+        "x": 1.5,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/0/2/edge0",
+        "kind": "wall",
+        "x": 0.75,
+        "z": 3,
+        "visible": true
+      },
+      {
+        "key": "0/0/1/roof",
+        "kind": "roof",
+        "x": 0.75,
+        "z": 2.25,
+        "visible": true
+      }
+    ],
+    "trees": true,
+    "buildings": [],
+    "distance": 4.899999878333624
+  },
+  {
+    "name": "atras",
+    "player": {
+      "x": -0.5858494602247182,
+      "y": 3.8138360127883786,
+      "z": -0.9906444723987244,
+      "vy": 0,
+      "grounded": true
+    },
+    "position": [
+      -0.5858494602247182,
+      6.868623331360123,
+      3.6757900200377467
+    ],
+    "parts": [
+      {
+        "key": "0/-1/0/floor",
+        "kind": "floor",
+        "x": -0.75,
+        "z": 0.75,
+        "visible": false
+      },
+      {
+        "key": "0/-1/0/edge1",
+        "kind": "wall",
+        "x": -1.5,
+        "z": 0.75,
+        "visible": false
+      },
+      {
+        "key": "0/-1/0/edge0",
+        "kind": "window",
+        "x": -0.75,
+        "z": 0,
+        "visible": false
+      },
+      {
+        "key": "0/-1/0/roof",
+        "kind": "roof",
+        "x": -0.75,
+        "z": 0.75,
+        "visible": false
+      },
+      {
+        "key": "0/-1/1/floor",
+        "kind": "floor",
+        "x": -0.75,
+        "z": 2.25,
+        "visible": false
+      },
+      {
+        "key": "0/-1/1/edge1",
+        "kind": "wall",
+        "x": -1.5,
+        "z": 2.25,
+        "visible": false
+      },
+      {
+        "key": "0/-1/2/edge0",
+        "kind": "door",
+        "x": -0.75,
+        "z": 3,
+        "visible": false
+      },
+      {
+        "key": "0/-1/1/roof",
+        "kind": "roof",
+        "x": -0.75,
+        "z": 2.25,
+        "visible": false
+      },
+      {
+        "key": "0/0/0/floor",
+        "kind": "floor",
+        "x": 0.75,
+        "z": 0.75,
+        "visible": false
+      },
+      {
+        "key": "0/1/0/edge1",
+        "kind": "wall",
+        "x": 1.5,
+        "z": 0.75,
+        "visible": false
+      },
+      {
+        "key": "0/0/0/edge0",
+        "kind": "wall",
+        "x": 0.75,
+        "z": 0,
+        "visible": false
+      },
+      {
+        "key": "0/0/0/roof",
+        "kind": "roof",
+        "x": 0.75,
+        "z": 0.75,
+        "visible": false
+      },
+      {
+        "key": "0/0/1/floor",
+        "kind": "floor",
+        "x": 0.75,
+        "z": 2.25,
+        "visible": false
+      },
+      {
+        "key": "0/1/1/edge1",
+        "kind": "wall",
+        "x": 1.5,
+        "z": 2.25,
+        "visible": false
+      },
+      {
+        "key": "0/0/2/edge0",
+        "kind": "wall",
+        "x": 0.75,
+        "z": 3,
+        "visible": false
+      },
+      {
+        "key": "0/0/1/roof",
+        "kind": "roof",
+        "x": 0.75,
+        "z": 2.25,
+        "visible": false
+      }
+    ],
+    "trees": true,
+    "buildings": [],
+    "distance": 4.899999999996298
+  },
+  {
+    "name": "desobstruida",
+    "player": {
+      "x": 2.1642815200881054,
+      "y": 3.7798262213142877,
+      "z": -0.9900624722453524,
+      "vy": 0,
+      "grounded": true
+    },
+    "position": [
+      2.1642815200881054,
+      6.834613539887161,
+      3.676372020194643
+    ],
+    "parts": [
+      {
+        "key": "0/-1/0/floor",
+        "kind": "floor",
+        "x": -0.75,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/-1/0/edge1",
+        "kind": "wall",
+        "x": -1.5,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/-1/0/edge0",
+        "kind": "window",
+        "x": -0.75,
+        "z": 0,
+        "visible": true
+      },
+      {
+        "key": "0/-1/0/roof",
+        "kind": "roof",
+        "x": -0.75,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/-1/1/floor",
+        "kind": "floor",
+        "x": -0.75,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/-1/1/edge1",
+        "kind": "wall",
+        "x": -1.5,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/-1/2/edge0",
+        "kind": "door",
+        "x": -0.75,
+        "z": 3,
+        "visible": true
+      },
+      {
+        "key": "0/-1/1/roof",
+        "kind": "roof",
+        "x": -0.75,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/0/0/floor",
+        "kind": "floor",
+        "x": 0.75,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/1/0/edge1",
+        "kind": "wall",
+        "x": 1.5,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/0/0/edge0",
+        "kind": "wall",
+        "x": 0.75,
+        "z": 0,
+        "visible": true
+      },
+      {
+        "key": "0/0/0/roof",
+        "kind": "roof",
+        "x": 0.75,
+        "z": 0.75,
+        "visible": true
+      },
+      {
+        "key": "0/0/1/floor",
+        "kind": "floor",
+        "x": 0.75,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/1/1/edge1",
+        "kind": "wall",
+        "x": 1.5,
+        "z": 2.25,
+        "visible": true
+      },
+      {
+        "key": "0/0/2/edge0",
+        "kind": "wall",
+        "x": 0.75,
+        "z": 3,
+        "visible": true
+      },
+      {
+        "key": "0/0/1/roof",
+        "kind": "roof",
+        "x": 0.75,
+        "z": 2.25,
+        "visible": true
+      }
+    ],
+    "trees": true,
+    "buildings": [],
+    "distance": 4.899999999999999
+  }
+]

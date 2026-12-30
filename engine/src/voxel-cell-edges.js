@@ -8,7 +8,7 @@ for (let z = -2; z <= 2; z++)
       const k = x * x + y * y + z * z
       if (k > 0 && k <= 6 && k !== 4) offsets.push([x, y, z, k])
     }
-export function refineCellEdges(state, address, base, chunk, size) {
+export function refineCellEdges(state, address, base, chunk, size, grades) {
   if (!state.size) return null
   const width = 2 * base.dims[0] + 1,
     plane = width * (2 * base.dims[1] + 1)
@@ -49,8 +49,10 @@ export function refineCellEdges(state, address, base, chunk, size) {
             b = tet[j]
           if (ids[a] > ids[b]) [a, b] = [b, a]
           if (edges.has(a * 8 + b)) continue
-          const mid = rows[a].p.map((v, t) => v + rows[b].p[t]),
-            edit = near.get(index(...mid))
+          const mid = rows[a].p.map((v, t) => v + rows[b].p[t])
+          let edit = near.get(index(...mid))
+          if (!edit && grades?.midpoint(rows[a].p,rows[b].p)!=null)
+            edit={side:-1,d:0,n:[0,1,0]}
           if (!edit) continue
           const length = mid.reduce((s, x) => s + (x % 2), 0)
           edges.set(a * 8 + b, { a, b, edit, length, p: mid.map((x) => x / 2) })
@@ -69,9 +71,13 @@ export function refineCellEdges(state, address, base, chunk, size) {
       const band = 128
       const h = Math.max(0, Math.min(1, 0.5 + (0.5 * edit.side * (source - edit.d)) / band))
       let d = Math.round(source * h + edit.d * (1 - h) + edit.side * band * h * (1 - h)) || edit.side
+      const grade=grades?.midpoint(left.p,right.p)
+      if(grade!=null)d=(grade-p[1])*256||-1
+      else if(grades?.near(left.p[0],left.p[2])||grades?.near(right.p[0],right.p[2]))d=(left.d+right.d)*.5||-1
       let n = left.n.map((v, i) => (v + right.n[i]) * 0.5 * h + edit.n[i] * (1 - h))
-      // No new sign islands on a uniform edge and no interpolated material.
-      if ((sameSign && d > 0 !== left.d > 0) || (state.has(ids[a]) && state.has(ids[b]))) {
+      // The ungraded brush may not introduce a sign island on a uniform edge.
+      // Grade midpoints instead sample the same continuous run on both sides.
+      if (grade==null && ((sameSign && d > 0 !== left.d > 0) || (state.has(ids[a]) && state.has(ids[b])))) {
         d = (left.d + right.d) / 2 || Math.sign(left.d)
         n = left.n.map((v, i) => (v + right.n[i]) / 2)
       }

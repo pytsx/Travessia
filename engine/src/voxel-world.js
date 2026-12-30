@@ -11,6 +11,17 @@ import {physicalStimulus,stimulusLimits} from './physical-stimuli.js'
 import {composeCuts,effectiveChanges,intersectsCut,maxLeases,maxSnapshotText,readTimeline,timeline} from './voxel-leases.js'
 import {planSdfImpact} from './voxel-impact.js'
 import {cellRecipe,cellField} from './voxel-cells.js'
+export {raycastVoxel,selectVoxel,prepareVoxelSelection,sameVoxelSelection,voxelSurfaceMatches} from './voxel-selection.js'
+import {dualChunk} from './voxel-dual.js'
+function extractor(mode='tetra'){
+ if(mode==='tetra')return meshChunk
+ if(mode==='dual')return Object.assign((p,s,position,dims,count)=>dualChunk(p,s,position,dims,count,CHUNK),{dual:true})
+ throw RangeError('Unknown voxel extractor')
+}
+import {voxelPages} from './voxel-pages.js'
+export function createVoxelPages(options, saved = null) {
+  return voxelPages(options, saved, {createVoxelField, cellField, cellRecipe, meshChunk:extractor(options.mesher), voxelBudget, MAX_REVISION})
+}
 import {createVoxelMaterialTransition} from './pbr-material-transition.js'
 const CHUNK=8,MAX_CHUNKS=12,MAX_DELTAS=4096,MAX_REVISION=1000000
 const own=(o,k)=>Object.hasOwn(o,k)
@@ -98,11 +109,12 @@ export function voxelRecipe(input){
 export function voxelCellRecipe(terrain,profiles){
   return cellRecipe(voxelRecipe(terrain),profiles)
 }
-export function createVoxelField(input,stored=null,{materialMoistureAt=null}={}){
+export function createVoxelField(input,stored=null,{materialMoistureAt=null,mesher='tetra'}={}){
+  const extract=extractor(mesher)
   if(materialMoistureAt!==null&&typeof materialMoistureAt!=='function')throw TypeError('Invalid trusted material state port')
   if(Object.getOwnPropertyDescriptor(input??{},'kind')?.value==='voxel-cells'){
     const source=createVoxelField(voxelRecipe(input.terrain))
-    return cellField(input,stored,source,meshChunk,voxelBudget,MAX_REVISION)
+    return cellField(input,stored,source,extract,voxelBudget,MAX_REVISION)
   }
   const recipe=voxelRecipe(input),recipeKey=JSON.stringify(recipe),dims=recipe.chunks.map(n=>n*CHUNK)
   const [nx,ny,nz]=dims,stride=nx+1,plane=stride*(ny+1)
@@ -245,9 +257,9 @@ export function createVoxelField(input,stored=null,{materialMoistureAt=null}={})
     const from=revision,dirty=new Set()
     for(const id of changed){
       const [x,y,z]=coords(id)
-      for(let k=Math.floor((z-2)/CHUNK);k<=Math.floor((z+1)/CHUNK);k++)
-        for(let j=Math.floor((y-2)/CHUNK);j<=Math.floor((y+1)/CHUNK);j++)
-          for(let i=Math.floor((x-2)/CHUNK);i<=Math.floor((x+1)/CHUNK);i++){
+      for(let k=Math.floor((z-2)/CHUNK);k<=Math.floor((z+(mesher==='dual'?2:1))/CHUNK);k++)
+        for(let j=Math.floor((y-2)/CHUNK);j<=Math.floor((y+(mesher==='dual'?2:1))/CHUNK);j++)
+          for(let i=Math.floor((x-2)/CHUNK);i<=Math.floor((x+(mesher==='dual'?2:1))/CHUNK);i++){
             const key=i+','+j+','+k;if(keySet.has(key))dirty.add(key)
           }
     }
@@ -258,7 +270,7 @@ export function createVoxelField(input,stored=null,{materialMoistureAt=null}={})
     let used=false
     const preparedAt=clock
     return Object.freeze({...extra,from,target,modified,changed:changed.size,keys:dirtyKeys,...(bounds?{bounds}:{}),...(effort?{effort}:{}),
-      mesh:key=>meshChunk(chunk(key),(...p)=>sampleFrom(next,...p),position,dims,recipe.materials.length),
+      mesh:key=>extract(chunk(key),(...p)=>sampleFrom(next,...p),position,dims,recipe.materials.length),
       commit(){
         if(used||revision!==from||clock!==preparedAt)throw Error('Stale voxel proposal')
         used=true
@@ -363,7 +375,7 @@ export function createVoxelField(input,stored=null,{materialMoistureAt=null}={})
   return Object.freeze({recipe,keys:Object.freeze(keys),dims:freezeVec(dims),sample,position,lattice,snapshot,prepare,
     ...(recipe.brush?{impact,restore,due,expire}:{}),get tick(){return clock},get active(){return leases.size},
     get revision(){return revision},
-    mesh:key=>meshChunk(chunk(key),(...p)=>sampleFrom(delta,...p),position,dims,recipe.materials.length)})
+    mesh:key=>extract(chunk(key),(...p)=>sampleFrom(delta,...p),position,dims,recipe.materials.length)})
 }
 // Six tetrahedra share cube diagonal 0→6 with identical face diagonals in
 // every chunk. For each crossing edge interpolate the *same* global samples
@@ -506,6 +518,7 @@ function meshChunk(chunk,sample,position,dims,materialCount=2,refine=null){
 }
 export function voxelGeometry(mesh){
   const geo=new T.BufferGeometry()
+  if(mesh.cells)geo.userData.voxelFaces=mesh.cells
   geo.setAttribute('position',new T.BufferAttribute(mesh.vertices,3))
   geo.setAttribute('normal',new T.BufferAttribute(mesh.normals,3))
   geo.setAttribute('uv',new T.BufferAttribute(mesh.uv,2))
@@ -519,10 +532,10 @@ export function voxelGeometry(mesh){
 // geometry/material/native ownership and synchronous edit transaction. No
 // extra renderer, physics, offscreen ticks or LOD. Edit callback is synchronous;
 // host must prohibit edits during physics/render and validate live occupants.
-export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,quality=0,admitEdit,homogeneousTerrainMaterials=false,farVisual=false,farWorkerFactory=null,materialTransition=false,materialMoistureAt=null}={}){
+export function createVoxelScene({recipe,snapshot=null,mesher='tetra',scene,physics,pool,quality=0,admitEdit,homogeneousTerrainMaterials=false,farVisual=false,farWorkerFactory=null,materialTransition=false,materialMoistureAt=null}={}){
   if(!scene?.isScene||typeof physics?.addTerrain!=='function'||typeof physics?.removeTerrain!=='function'||
     !integer(quality,0,2)||typeof admitEdit!=='function'||typeof homogeneousTerrainMaterials!=='boolean'||typeof farVisual!=='boolean'||typeof materialTransition!=='boolean'||farWorkerFactory!==null&&typeof farWorkerFactory!=='function'||!farVisual&&farWorkerFactory!==null)throw TypeError('Invalid voxel scene host')
-  const field=createVoxelField(recipe,snapshot,{materialMoistureAt})
+  const field=createVoxelField(recipe,snapshot,{materialMoistureAt,mesher})
   if(farVisual&&(!field.recipe.residency||!field.recipe.heightfieldSource||field.keys.length>voxelFarBudget.maxWorldChunks))throw RangeError('Far visual requires bounded streamed sampled source')
   if(homogeneousTerrainMaterials&&!field.recipe.mechanics)throw RangeError('Homogeneous terrain materials require mechanical profiles')
   if(materialTransition&&(field.cells||farVisual||field.recipe.residency||!field.recipe.heightfieldSource||field.recipe.cellSize!==.5||field.recipe.materials.length!==2))throw RangeError('Optical material transition requires an all-active fine SDF heightfield and two materials')
@@ -616,7 +629,7 @@ export function createVoxelScene({recipe,snapshot=null,scene,physics,pool,qualit
   }
   try{
     for(const key of field.recipe.materials)leases.push(ownedPool.acquire(materialCatalogue[key].recipe,quality))
-    if(farVisual)far=createVoxelFarVisual({field,scene,materials:leases.map(l=>l.material),geometryFor:voxelGeometry,workerFactory:farWorkerFactory})
+    if(farVisual)far=createVoxelFarVisual({field,mesher,scene,materials:leases.map(l=>l.material),geometryFor:voxelGeometry,workerFactory:farWorkerFactory})
     if(materialTransition)transition=createVoxelMaterialTransition(leases.map(l=>l.material))
     if(streamed)stream=worldStream({dimensions:3,size:chunkSize,radius:0,budget:voxelResidencyBudget.maxInFlight,
       seed:field.recipe.seed,lodFor:()=>0,loadSector:loadChunk,unloadSector:retireChunk,onError:error=>{failure=error}})

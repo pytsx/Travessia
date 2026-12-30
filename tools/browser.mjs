@@ -1,7 +1,11 @@
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 const games = process.argv.length > 2 ? process.argv.slice(2) : readdirSync('games')
-execFileSync(process.execPath, ['tools/build.mjs', '--test', ...games], { stdio: 'inherit' })
+// The Studio bundle embeds every game even when only the two older
+// browser journeys were selected. Don't rely on a previous build.
+const studio = games.includes('divina-comedia') && games.includes('titanic')
+const targets = studio ? [...new Set([...games, 'veredas'])] : games
+execFileSync(process.execPath, ['tools/build.mjs', '--test', ...targets], { stdio: 'inherit' })
 // One dedicated authentic neural-worker/AudioContext proof, in an idle
 // page without the game's render loop. The remaining game journeys need
 // deterministic transport/PCM lifecycle, not repeated neural inference.
@@ -12,7 +16,7 @@ if(games.includes('divina-comedia')){
 // The compiled Studio proofs are independent of the game browser sessions.
 // Run them first for faster failure feedback; all game/renderer proofs below
 // still execute on every successful full suite.
-if (games.includes('divina-comedia') && games.includes('titanic')) {
+if (studio) {
   execFileSync(process.execPath, ['tools/build-studio.mjs', '--test'], { stdio: 'inherit' })
   process.env.STUDIO_WORKSPACE_TARGET='dist/test-workspace.html'
   await import('../studio/workspace/browser.mjs')

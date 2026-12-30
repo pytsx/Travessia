@@ -1,0 +1,10 @@
+{
+  "name": "veredas",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fontsource/inter": "5.2.6",
+    "@travessia/engine": "^1.9.0"
+  }
+}

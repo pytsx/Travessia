@@ -152,7 +152,20 @@ try {
     await play.close()
     console.log(game, 'Studio, preview e exportação offline OK')
   }
-  assert.deepEqual(await page.locator('#game option').evaluateAll(options => options.map(o => o.value)), ['divina-comedia', 'titanic'])
+  assert.deepEqual(await page.locator('#game option').evaluateAll(options => options.map(o => o.value)), ['divina-comedia', 'titanic', 'veredas'])
+  // The farm starts directly in the world. Its separate export journey
+  // also reopens a standalone document with an authored growth interval.
+  await studioGameDocument(page, 'Veredas')
+  assert.equal(await page.inputValue('#game'), 'veredas')
+  await page.fill('#seed', '188')
+  await page.press('#seed', 'Tab')
+  await page.click('#preview')
+  const valley = page.frameLocator('#game-frame')
+  await valley.getByText('Vale 188', { exact: true }).waitFor()
+  await nativePreview()
+  await valley.locator('#inventory').click()
+  assert.equal(await valley.locator('#craft-axe').isDisabled(), true)
+  console.log('Veredas Studio, isolated preview and empty inventory OK')
   assert.deepEqual(errors, [])
   assert.deepEqual(requests,[])
 } finally {

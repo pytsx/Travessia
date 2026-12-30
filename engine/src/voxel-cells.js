@@ -1,4 +1,5 @@
 import { refineCellEdges } from './voxel-cell-edges.js'
+import { excavationGrades } from './voxel-grades.js'
 import { materialEditWork } from './physical-materials.js'
 import { cellConnections, dataRow, structuralProfiles } from './voxel-structure.js'
 
@@ -20,7 +21,7 @@ export function cellRecipe(terrain, profiles) {
 // Lattice points are centres of half-open dual cells. The original positive
 // centres are also unique immutable material identities. Only exceptions to
 // the implicit identity permutation and outstanding transfers are serialized.
-export function cellField(input, stored, base, meshChunk, budget, maxRevision) {
+export function cellField(input, stored, base, meshChunk, budget, maxRevision, page = null) {
   if (
     !dataRow(input, ['kind', 'version', 'terrain', 'structure']) ||
     input.version !== 1 ||
@@ -43,13 +44,14 @@ export function cellField(input, stored, base, meshChunk, budget, maxRevision) {
     if (!dense(p, 3) || !editable(p)) throw RangeError('Invalid or protected cell')
     return address(p)
   }
-  const initial = (id) => (base.sample(...point(id))[0] > 0 ? id : null)
+  const initial = (id) => (base.sample(...point(id))[0] > 0 ? (page ? page.key(point(id)) : id) : null)
   const owner = (state, id) => (state.has(id) ? state.get(id) : initial(id))
   let revision = 0,
     lastChange = null,
     placed = new Map(),
     carried = new Map()
   const identity = (home) => {
+    if (page) return page.identity(home)
     const origin = point(home),
       [shapeQ, index] = base.sample(...origin)
     const material = recipe.materials[index]
@@ -121,7 +123,13 @@ export function cellField(input, stored, base, meshChunk, budget, maxRevision) {
     if (displaced.size) bad()
     revision = s.revision
   }
-  if (stored !== null) load(stored)
+  if (page) {
+    // Private projection of an already balanced global permutation. Local
+    // lattice addresses still drive the exact same brush, stencil and mesh.
+    revision = page.revision
+    placed = new Map(page.rows.map(([p, home]) => [check(p), home]))
+    carried = new Map(page.cargo)
+  } else if (stored !== null) load(stored)
   const snapshot = () => ({
     kind,
     version: 1,
@@ -150,7 +158,8 @@ export function cellField(input, stored, base, meshChunk, budget, maxRevision) {
       const id = x + y * stride + z * plane
       if (state.has(id)) {
         const home = state.get(id)
-        return home === null ? [-144, raw[1]] : [144, base.sample(...point(home))[1]]
+        return home === null ? [-144, raw[1]] :
+          [144, page ? recipe.materials.indexOf(identity(home).material) : base.sample(...point(home))[1]]
       }
       let q = raw[0]
       for (const [offset, span] of ring) {
@@ -170,17 +179,24 @@ export function cellField(input, stored, base, meshChunk, budget, maxRevision) {
     // The native mesher reads six finite differences per corner. Bound
     // this temporary memo to one chunk + halo and discard on return.
     const memo = new Map()
+    const grades=page && state.size>1 ? excavationGrades(state,point,base) : null
+    function sampled(x,y,z) {
+      const id = x + y * stride + z * plane
+      if (!memo.has(id)) {
+        const value = get(x,y,z),h = grades?.cut(x,z)
+        const raw=h==null&&grades?.near(x,z)&&!state.has(id)?base.sample(x,y,z):value
+        memo.set(id,h==null||!y||y===ny||((h>y)!==(value[0]>0))?raw:[(h-y)*256,value[1]])
+      }
+      return memo.get(id)
+    }
+    if(grades)sampled.constrain=grades.constrain
     return meshChunk(
       chunk,
-      (x, y, z) => {
-        const id = x + y * stride + z * plane
-        if (!memo.has(id)) memo.set(id, get(x, y, z))
-        return memo.get(id)
-      },
+      sampled,
       position,
       dims,
       recipe.materials.length,
-      refineCellEdges(state, address, base, chunk, budget.chunkCells),
+      meshChunk.dual?null:refineCellEdges(state, address, base, chunk, budget.chunkCells,grades),
     )
   }
   function prepare(request) {
@@ -234,11 +250,19 @@ export function cellField(input, stored, base, meshChunk, budget, maxRevision) {
       throw RangeError('Cell transfer budget')
     const get = sampler(next)
     // Changed centres ±1 stencil, ±1 incident cube, ±1 gradient halo.
-    const dirty = keys.filter((key) =>
-      chunks
-        .get(key)
-        .every((v, i) => v * budget.chunkCells <= p[i] + 2 && (v + 1) * budget.chunkCells >= p[i] - 2),
-    )
+    const centres = [p]
+    // Joining or splitting a trench can activate or retire a grade one
+    // column away. Include that column's stencil too, even on another page.
+    if (page && (placed.size > 1 || next.size > 1)) {
+      const before = excavationGrades(placed, point, base)
+      const after = excavationGrades(next, point, base)
+      for (const [dx, dz] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const x = p[0] + dx, z = p[2] + dz
+        if (before?.cut(x,z) !== after?.cut(x,z)) centres.push([x,p[1],z])
+      }
+    }
+    const dirty = keys.filter(key => centres.some(c => chunks.get(key).every((v, i) =>
+      v * budget.chunkCells <= c[i] + (meshChunk.dual ? 3 : 2) && (v + 1) * budget.chunkCells >= c[i] - 2)))
     const boundsAt = (sign) =>
       freeze(position(...p.map((v, i) => Math.min(dims[i], Math.max(0, v + sign * 2)))))
     const bounds = freeze({ min: boundsAt(-1), max: boundsAt(1) })

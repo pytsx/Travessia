@@ -13,9 +13,10 @@ export function followCamera(camera, profile) {
   const impactRotation = new T.Quaternion(), impactEuler = new T.Euler(0, 0, 0, 'YXZ')
   const inverse = new T.Quaternion(), slopeAim = new T.Vector3(), preTiltDirection=new T.Vector3()
   let presentationAim=null,presentationDirection=null
-  let fraction = 1, eyeHeight
+  let fraction = 1, eyeHeight, lift = 0
   function reset() {
     fraction = 1
+    lift = 0
     eyeHeight = undefined
     presentationAim=presentationDirection=null
   }
@@ -23,7 +24,8 @@ export function followCamera(camera, profile) {
     body, eye, eyeTarget=eye, third, yaw = body.yaw, pitch = body.pitch ?? 0, roll = 0,
     distance = profile.distance, shoulder = profile.shoulder ?? 0, elevation = 0,
     horizontal = false, aimDistance, forward = 0, height = level, obstacles = empty,
-    occupied, frame, seat, hit = 0, impact, tension, gait, slope, motion = true, zoom = 0, fov = profile.fov,
+    minDistance = 0, focusY = eye,
+    terrainSweep, occupied, frame, seat, hit = 0, impact, tension, gait, slope, motion = true, zoom = 0, fov = profile.fov,
   }) {
     presentationAim=presentationDirection=null
     const elapsed = Math.max(0, dt)
@@ -46,12 +48,16 @@ export function followCamera(camera, profile) {
     if(aimLock && aimDistance!=null)
       aimAnchor.set(Math.sin(yaw)*Math.cos(angle),Math.sin(angle),-Math.cos(yaw)*Math.cos(angle))
         .multiplyScalar(aimDistance).add(target.set(body.x,eye,body.z))
-    let external = false
-    if (third) {
-      offset.set(shoulder, elevation, distance)
-      if (horizontal) offset.applyAxisAngle(T.Object3D.DEFAULT_UP, -yaw)
-      else offset.applyQuaternion(camera.quaternion)
+    function sweep() {
       let stop = sweepCamera(body, eyeHeight, obstacles, height, offset.x, offset.y, offset.z)
+      // A voxel host can sweep the camera ball directly against its
+      // resident trimesh instead of casting one vertical ray every 10 cm.
+      if(terrainSweep){
+        const from={x:body.x,y:eyeHeight,z:body.z}
+        const to={x:body.x+offset.x,y:eyeHeight+offset.y,z:body.z+offset.z}
+        const hit=terrainSweep(from,to,.23)
+        if(hit)stop=Math.min(stop,clamp(hit.fraction,0,1))
+      }
       if (occupied) {
         const steps = Math.ceil(offset.length() * stop / 0.15)
         for (let i = 1; i <= steps; i++) {
@@ -62,14 +68,44 @@ export function followCamera(camera, profile) {
           }
         }
       }
-      fraction = Math.min(stop, 1 - (1 - fraction) * Math.exp(-profile.response * elapsed))
-      external = offset.length() * fraction > (profile.clearance ?? 0.6)
+      return stop
+    }
+    let external = false
+    if (third) {
+      offset.set(shoulder, elevation, Math.max(minDistance, distance))
+      if (horizontal) offset.applyAxisAngle(T.Object3D.DEFAULT_UP, -yaw)
+      else offset.applyQuaternion(camera.quaternion)
+      const decay = Math.exp(-profile.response * elapsed)
+      let stop
+      if (minDistance > 0) {
+        // Raise the orbit along the requested azimuth when compression
+        // would put the camera inside the actor. Re-sweep each candidate:
+        // clamping the radius alone would put the lens through the wall.
+        const length = offset.length()
+        const base = Math.max(0, Math.asin(clamp(offset.y / length, -1, 1)))
+        const limit = Math.max(base, Math.PI / 2 - .001)
+        const heading = Math.atan2(offset.x, offset.z)
+        let angle = Math.min(limit, base + lift * decay)
+        if (angle - base < .001) angle = base
+        for (;;) {
+          const radius = length * Math.cos(angle)
+          offset.set(radius * Math.sin(heading), length * Math.sin(angle), radius * Math.cos(heading))
+          stop = sweep()
+          if (stop * length >= minDistance || angle >= limit) break
+          angle = Math.min(limit, angle + .18)
+        }
+        lift = angle - base
+        fraction = Math.max(fraction, minDistance / length)
+      } else stop = sweep()
+      fraction = Math.min(stop, 1 - (1 - fraction) * decay)
+      external = offset.length() * fraction > (minDistance > 0 ? 0 : profile.clearance ?? 0.6)
       if (external) {
         if (aimDistance != null) {
           target.set(0, 0, -aimDistance).applyQuaternion(camera.quaternion).add(camera.position)
         }
         camera.position.set(body.x, eyeHeight, body.z).addScaledVector(offset, fraction)
         if (aimDistance != null) camera.lookAt(target)
+        else if (minDistance > 0) camera.lookAt(body.x, focusY, body.z)
         else camera.rotation.x -= profile.tilt ?? 0
       }
     }

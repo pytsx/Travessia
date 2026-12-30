@@ -33,6 +33,9 @@ for (const file of Object.keys(metafile.inputs)) {
       'engine/examples/hand-sequence.json',
       'games/titanic/game.js',
       'games/titanic/schema.js',
+      'games/veredas/schema.js',
+      'games/veredas/game.js',
+      'games/veredas/src/recipes.js',
       'games/divina-comedia/schema.js',
       'games/divina-comedia/campaign.js',
     ].includes(file)
@@ -87,6 +90,7 @@ const html =
   '</script>' +
   payload('divina-comedia', 'index') +
   payload('titanic', 'titanic') +
+  payload('veredas', 'veredas') +
   licenseNotice +
   '<script type="application/json" id="studio-game-package">'+gamePackage+'</script>' +
   '<script id="studio-runtime">' +

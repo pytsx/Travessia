@@ -9,6 +9,7 @@ import {
 } from './three.js'
 import { random } from './physics.js'
 import { components, kinds, deckHeight } from './architecture-parts.js'
+export { architectureCutaway, isBuilding } from './architecture-cutaway.js'
 
 export const constructionKinds = kinds
 export const constructionLimits = Object.freeze({ elements: 64, colliders: 120, triangles: 2400 })
@@ -282,30 +283,41 @@ function prism(p, cap) {
   return g
 }
 // Batch static geometry by slot. Only fallback materials belong to this instance.
-export function buildArchitecture(doc, { materials = {}, ...options } = {}) {
+export function buildArchitecture(doc, { materials = {}, cutaway, section, ...options } = {}) {
   const plan = planArchitecture(doc, options)
   fields(materials, Object.keys(finishes))
   for (const mat of Object.values(materials)) check(mat?.isMaterial, 'Material Three inválido')
   const root = new Group(),
     owned = new Set(),
     batches = new Map()
-  let disposed = false
+  let disposed = false, untrack
   function dispose() {
     if (disposed) return
     disposed = true
+    untrack?.()
     root.removeFromParent()
     root.clear()
     for (const resource of owned) resource.dispose()
     owned.clear()
   }
   try {
-    for (const p of plan.parts) {
-      for (const layer of p.cap ? [p, p.cap] : [p]) {
-        if (!batches.has(layer.slot)) batches.set(layer.slot, [])
-        batches.get(layer.slot).push(prism(p, layer === p.cap))
+    // A roof and a wall can share timber, glass or stone. Only opt-in
+    // instances need independently drawable elements within a finish.
+    const sections = []
+    for (const element of plan.elements) {
+      const meshes = []
+      if (cutaway) sections.push({ element, meshes })
+      for (let i = element.first; i < element.first + element.count; i++) {
+        const p = plan.parts[i]
+        for (const layer of p.cap ? [p, p.cap] : [p]) {
+          const slot = layer.slot
+          const key = cutaway ? element.id + '/' + slot : slot
+          if (!batches.has(key)) batches.set(key, { slot, meshes, element, list: [] })
+          batches.get(key).list.push(prism(p, layer === p.cap))
+        }
       }
     }
-    for (const [slot, list] of batches) {
+    for (const { slot, list, meshes, element } of batches.values()) {
       const g = mergeGeometries(list)
       owned.add(g)
       let m = materials[slot]
@@ -323,16 +335,19 @@ export function buildArchitecture(doc, { materials = {}, ...options } = {}) {
         owned.add(m)
       }
       const mesh = new Mesh(g, m)
+      if (cutaway) mesh.userData.architectureKind = element.kind
       mesh.name = slot
       mesh.castShadow = slot !== 'glass'
       mesh.receiveShadow = true
+      meshes.push(mesh)
       root.add(mesh)
     }
+    if (cutaway) untrack = cutaway.register(root, sections, section)
     return { root, plan, dispose }
   } catch (err) {
     dispose()
     throw err
   } finally {
-    for (const list of batches.values()) for (const g of list) g.dispose()
+    for (const { list } of batches.values()) for (const g of list) g.dispose()
   }
 }

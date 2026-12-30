@@ -1,0 +1,54 @@
+import { noise, random, waves } from '@travessia/engine'
+import { edition } from './edition.js'
+import { prototypePhysicalMaterials as profiles } from '@travessia/engine/physical-materials'
+
+export const cell = .75, size = 8*cell, water = 2.94
+export const riverWaves=waves([[5,3,2,.018],[0,7,-1.45,.023]])
+export const riverLevel=(x,z,weather)=>water+riverWaves.at(x,z,weather.time,weather.swell)
+export const region = (x,z) => Math.floor(x/size)+','+Math.floor(z/size)
+export const names = {'dry-loam':'Terra','river-sand':'Areia','fractured-scree':'Rocha'}
+export const distance = (p,q) => Math.hypot(p.x-q.x,p.z-q.z)
+
+export function landscape(seed) {
+  const relief = noise(seed), bank = noise(seed^711), stone = noise(seed^8193)
+  const river = z => 8.7 + 4*(bank(0,z/21)-bank(0,0)) + 1.8*Math.sin(z/13)
+  const margin = (x,z) => Math.abs(x-river(z)) - 1.68 - .34*bank(x/12,z/8)
+  const rise = (x,z) => Math.min(1,Math.hypot(x-3,z-3)/16)
+  function heightAt(x,z) {
+    const slope = Math.max(0,Math.min(1,(margin(x,z)+1.5)/3))
+    const h = .71*relief(x/12,z/12)+.32*relief(x/5,z/5)
+    return 2.23 + slope*1.28 + h*rise(x,z)*slope + .09*relief(x/3,z/3)
+  }
+  function materialAt(x,z) {
+    if (margin(x,z)<1.14 || heightAt(x,z)<water+.06) return 0
+    return Math.hypot(x-1.5,z-4.5)<.82 || (rise(x,z)>.6 && stone(x/5,z/5)>.45) ? 2 : 1
+  }
+  function entities(rx,rz) {
+    const rng = random((seed^Math.imul(rx,73939133)^Math.imul(rz,19349663))>>>0)
+    const items = []
+    function add(kind,x,z,amount) {
+      if(!amount && edition?.entities.some(e=>Math.hypot(e.x-x,e.z-z)<.68))return
+      const id = [rx,rz,items.length].join(':')
+      items.push({id,kind,x,z,amount,y:heightAt(x,z),variant:Math.floor(rng()*3),yaw:rng()*6.28})
+    }
+    for(const e of edition?.entities??[])if(e.kind!=='start' && region(e.x,e.z)===rx+','+rz)
+      add(e.kind,e.x,e.z,e.size)
+    if (!rx && !rz) {
+      add('twig',2.05,2.85)
+      add('stone',3.92,3.35)
+      add('seed',3.25,1.48)
+      add('tree',1.04,1.22)
+      add('twig',4.68,4.65)
+      add('stone',.62,3.36)
+      return items
+    }
+    for(let i=0;i<7;i++) {
+      const x=(rx+.1+.8*rng())*size,z=(rz+.1+.8*rng())*size
+      if(heightAt(x,z)<water+.12 || items.some(q=>Math.hypot(q.x-x,q.z-z)<1.25)) continue
+      add(i<2 && materialAt(x,z)===1 ? 'tree' : ['seed','twig','stone'][i%3],x,z)
+    }
+    return items
+  }
+  return {seed,mesher:'dual',generatorKey:'veredas-river-v1',cellSize:cell,materials:Object.keys(profiles),profiles,deepMaterial:2,
+    heightAt,materialAt,margin,river,entities}
+}

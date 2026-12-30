@@ -1,0 +1,179 @@
+import { climate,spatialClimate,fixedStep,clamp } from '@travessia/engine'
+import { regionalClimateSource,createRegionalMaterialState,regionalMaterialCell } from '@travessia/engine/regional-material-state'
+import { gameSpec } from '../game.js'
+import { edition } from './edition.js'
+import { check,uint } from './world.js'
+import { play } from './play.js'
+import { water,riverLevel,distance,region } from './land.js'
+
+export const wheat={name:'Trigo',seconds:edition?.mission.seconds??9,waterMin:.17,waterIdeal:.6,
+  temperature:.56,soil:{'dry-loam':1,'river-sand':.38,'fractured-scree':0},
+  stages:['Semeado','Broto','Espiga','Maduro']}
+const boundary=tick=>Math.floor(tick/60)*60
+const unit=n=>Number.isFinite(n)&&n>=0&&n<=1
+
+// The same globally aligned Climatempo grid for map, contact and crop
+// history. The automatic envelope is a pure function of seed + world time.
+export function weatherGrid(seed,x,z,size=8) {
+  const originX=Math.round(x/10)*10,originZ=Math.round(z/10)*10
+  const clock=spatialClimate(climate({...gameSpec.world,seed}),{
+    seed,originX,originZ,size,cell:10,interval:.25,frontProfile:'coherent-v1'})
+  if(edition && edition.terrain.weather!=='auto')clock.set(edition.terrain.weather)
+  const source=regionalClimateSource(clock)
+  return {originX,originZ,source,state:clock.state,
+    update(tick,px=x,pz=z){clock.update(tick*fixedStep,px-originX,pz-originZ);return source}}
+}
+
+export function bedAt(seed,x,y,z,material,tick) {
+  check(wheat.soil[material]>0,'Rocha não sustenta o cultivo')
+  const last=boundary(tick)
+  const b={x,y,z,material,last:Math.max(0,last-900),moisture:.12,
+    planted:false,growth:0,quality:0,age:0}
+  advanceBed(seed,b,tick)
+  return b
+}
+export const stage=b=>!b.planted?'Canteiro':wheat.stages[Math.floor(b.growth*3)]
+export const yieldOf=b=>b.growth<1?0:Math.max(1,Math.round(5*b.quality/b.age))
+function storage(b) {
+  // Each managed bed can be irrigated separately, even within a shared
+  // meteorological cell. Keep only the authoritative scalar and its tick.
+  const c=regionalMaterialCell(b.x,b.z)
+  const checkpoint=b.last?{version:1,tick:b.last,cells:[[c.ix,c.iz,b.moisture,b.last]],active:[c.key]}:undefined
+  return {soil:createRegionalMaterialState({initialMoisture:b.moisture,checkpoint,residentLimit:1,retainedLimit:1}),
+    bounds:[{minX:c.x-1,maxX:c.x+1,minZ:c.z-1,maxZ:c.z+1}]}
+}
+export function advanceBed(seed,b,tick) {
+  const until=boundary(tick)
+  if(until<=b.last)return
+  const {soil,bounds}=storage(b), grid=weatherGrid(seed,b.x,b.z,4)
+  // Moisture keeps evolving through harvest and fallow periods. The
+  // slowest relaxation is .0675/s. After 600 s its memory is below 3e-18.
+  while(b.last<until) {
+    const growing=b.planted && b.growth<1
+    const next=growing?b.last+60:Math.max(b.last+60,until-36000)
+    const source=grid.update(next)
+    soil.step(next,bounds,source)
+    b.moisture=soil.moistureAt(b.x,b.z)
+    b.last=next
+    if(!growing)continue
+    const warmth=source.sampleAt(b.x,b.z).temperature
+    const thermal=clamp(1-1.55*Math.abs(warmth-wheat.temperature),.35,1)
+    const hydration=clamp((b.moisture-wheat.waterMin)/(wheat.waterIdeal-wheat.waterMin),0,1)
+    const suitability=thermal*wheat.soil[b.material]
+    b.growth=Math.min(1,b.growth+suitability*(.09+.91*hydration)/wheat.seconds)
+    b.quality+=suitability*hydration
+    b.age++
+  }
+}
+function validateBeds(data) {
+  check(uint(data.flask??0) && (data.flask??0)<=3)
+  const positions=new Set()
+  for(const b of data.beds) {
+    const k=b.x+','+b.z
+    check(!positions.has(k) && [b.x,b.y,b.z].every(Number.isFinite) && b.y>=water && b.y<7 &&
+      Math.max(Math.abs(b.x),Math.abs(b.z))<=50005 && wheat.soil[b.material]>0 &&
+      uint(b.last) && b.last%60===0 && b.last<=data.tick && typeof b.planted==='boolean' &&
+      unit(b.moisture) && unit(b.growth) && uint(b.age) && b.age<6000 &&
+      Number.isFinite(b.quality) && b.quality>=0 && b.quality<=b.age &&
+      (!b.growth||b.age>0) && (b.planted||!b.age))
+    positions.add(k)
+  }
+}
+
+export async function farm(save,options) {
+  const g=await play(save,options), {world}=g, {data,player}=world
+  try{validateBeds(data)}catch(e){world.dispose();throw e}
+  const byRegion=new Map()
+  function index(b) {
+    const k=region(b.x,b.z)
+    if(!byRegion.has(k))byRegion.set(k,[])
+    byRegion.get(k).push(b)
+  }
+  let indexed
+  function reindex(){byRegion.clear(); data.beds.forEach(index);indexed=data.beds}
+  reindex()
+  let live,updated=-1,revision=-1
+  function weather() {
+    if(!live||Math.abs(player.x-live.originX)>28||Math.abs(player.z-live.originZ)>28)
+      live=weatherGrid(data.seed,player.x,player.z,16)
+    live.update(data.tick,player.x,player.z)
+    return live
+  }
+  function residentBeds() {
+    if(indexed!==data.beds)reindex()
+    return [...world.active.keys()].flatMap(k=>byRegion.get(k)??[])
+  }
+  function update() {
+    g.update()
+    if(updated!==boundary(data.tick)||revision!==world.changed) {
+      updated=boundary(data.tick)
+      revision=world.changed
+      for(const b of residentBeds()) advanceBed(data.seed,b,data.tick)
+    }
+  }
+  function till(x,z) {
+    check(data.bag.hoe,'Fabrique a pá / enxada')
+    const p=g.target(x,z),item=world.top(x,z)
+    g.clear(p,.62)
+    check(p.y>=water+.04 && distance(p,player)>.68,'Escolha uma margem seca e livre')
+    const b=bedAt(data.seed,x,p.y,z,item.material,data.tick)
+    data.beds.push(b)
+    index(b)
+    return b
+  }
+  function tend(b,action) {
+    check(data.beds.includes(b),'Canteiro desconhecido')
+    g.target(b.x,b.z)
+    advanceBed(data.seed,b,data.tick)
+    if(action==='sow') {
+      check(!b.planted && data.bag.seed,'Colete sementes ou escolha um canteiro vazio')
+      if(!--data.bag.seed)delete data.bag.seed
+      b.planted=true
+    } else if(action==='water') {
+      check(data.flask>0 && b.growth<1,'Encha o cantil no rio')
+      data.flask--
+      b.moisture=1
+    } else {
+      const n=yieldOf(b)
+      check(action==='harvest' && b.planted && n,'Aguarde o amadurecimento')
+      data.bag.grain=(data.bag.grain??0)+n
+      data.bag.seed=(data.bag.seed??0)+2
+      data.harvests=(data.harvests??0)+1
+      data.grain=(data.grain??0)+n
+      Object.assign(b,{planted:false,growth:0,quality:0,age:0})
+      return n
+    }
+  }
+  function refill(x,z) {
+    const sky=weather().state
+    if(x===undefined&&z===undefined){
+      z=player.z
+      const river=world.land.river(z)
+      // Keep the original vertical ray. Using a sphere's contact as a new
+      // ray origin moves it up the bank and can cross the live waterline.
+      x=Array.from({length:13},(_,i)=>river-2.4+i*.4)
+        .sort((a,b)=>Math.abs(a-player.x)-Math.abs(b-player.x))
+        .find(at=>world.surface(at,z)?.y<riverLevel(at,z,sky))
+      check(x!==undefined,'Aproxime-se da margem do rio')
+    }
+    const p=g.target(x,z)
+    check(p.y<riverLevel(x,z,sky) && Math.abs(x-world.land.river(z))<3.5,'Aproxime-se da água do rio')
+    data.flask=3
+  }
+  function dig(x,z,tool) {
+    const soil=bedAt(data.seed,x,0,z,'dry-loam',data.tick)
+    return g.dig(x,z,tool,soil.moisture)
+  }
+  const samples=new Map()
+  let sampled=-1
+  function moistureAt(x,z) {
+    const now=boundary(data.tick)
+    if(now!==sampled){sampled=now;samples.clear()}
+    const k=x+','+z
+    if(!samples.has(k))samples.set(k,bedAt(data.seed,x,0,z,'dry-loam',now).moisture)
+    return samples.get(k)
+  }
+  const preview=(hit,tool,ticket,brush,turn)=>g.select(hit,tool,ticket,brush,turn,moistureAt)
+  const sculpt=(shown,current)=>g.sculpt(shown,current,moistureAt)
+  return {...g,preview,sculpt,update,weather,till,tend,refill,dig,residentBeds}
+}

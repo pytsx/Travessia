@@ -1,11 +1,12 @@
 import { scene } from '@travessia/engine/scene'
 import { schema as forest } from '../games/divina-comedia/schema.js'
 import { schema as sea } from '../games/titanic/schema.js'
+import { schema as valley } from '../games/veredas/schema.js'
 import { readCampaign } from '../games/divina-comedia/campaign.js'
 import { history } from './history.js'
 import { laboratory } from './lab.js'
 const $ = (id) => document.getElementById(id)
-const schemas = [forest, sea],
+const schemas = [forest, sea, valley],
   sessions = new Map(),
   map = $('map')
 const templates = JSON.parse($('chapter-templates').textContent)
@@ -202,7 +203,7 @@ map.onpointercancel = () => {
 $('game').onchange = () => {
   showMap()
   const id=$('game').value
-  if(gameDocked&&channelWanted==='game')return $('lab-panel').workspaceRoutes.game({game:id,chapter:id===forest.game?chapter:undefined,key:id===forest.game?'divina-'+chapter:id,title:id===forest.game?templates[chapter].title:'Titanic'})
+  if(gameDocked&&channelWanted==='game')return $('lab-panel').workspaceRoutes.game({game:id,chapter:id===forest.game?chapter:undefined,key:id===forest.game?'divina-'+chapter:id,title:id===forest.game?templates[chapter].title:schemas.find(s=>s.game===id).name})
   open(id)
 }
 $('chapter').onchange = () => {
@@ -428,7 +429,7 @@ function tab(lab, hands = false, item, tabId, kind=hands?'hands':null) {
   if ((lab || kind&&kind!=='game') && previewLoaded)retirePreview()
 }
 Object.defineProperty($('lab-panel'),'workspaceRoutes',{value:Object.freeze({
-  version:1,scene:()=>tab(true),gameDocuments:()=>[...templates.map((d,chapter)=>({game:forest.game,chapter,key:'divina-'+chapter,title:d.title})),{game:sea.game,key:sea.game,title:'Titanic'}],hands:(item,id)=>tab(false,true,item,id),
+  version:1,scene:()=>tab(true),gameDocuments:()=>[...templates.map((d,chapter)=>({game:forest.game,chapter,key:'divina-'+chapter,title:d.title})),...[sea,valley].map(s=>({game:s.game,key:s.game,title:s.name}))],hands:(item,id)=>tab(false,true,item,id),
   body:(item,id)=>tab(false,false,item,id,'body'),face:(item,id)=>tab(false,false,item,id,'face'),
   vfx:(item,id)=>tab(false,false,item,id,'vfx'),behavior:(item,id)=>tab(false,false,item,id,'behavior'),game:(item,id)=>tab(false,false,item??(id?undefined:{game:forest.game,chapter:0,key:'divina-0',title:templates[0].title}),id,'game')
 })})

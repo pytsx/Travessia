@@ -1,0 +1,709 @@
+{
+  "events": [
+    {
+      "label": "inicio",
+      "tick": 64,
+      "player": {
+        "x": 3,
+        "y": 3.4254539664831825,
+        "z": 3,
+        "vy": 0,
+        "grounded": true
+      },
+      "bag": {},
+      "matter": {
+        "version": 1,
+        "revision": 0,
+        "deltas": [],
+        "carried": []
+      },
+      "removed": [],
+      "buildings": [],
+      "beds": [],
+      "height": 3.4306704998016357,
+      "home": true,
+      "bytes": 226
+    },
+    {
+      "label": "oficina",
+      "tick": 175,
+      "player": {
+        "x": 3,
+        "y": 3.4254607291729187,
+        "z": 3,
+        "vy": 0,
+        "grounded": true
+      },
+      "bag": {
+        "twig": 3,
+        "stone": 2,
+        "seed": 3,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1
+      },
+      "matter": {
+        "version": 1,
+        "revision": 0,
+        "deltas": [],
+        "carried": []
+      },
+      "removed": [
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "buildings": [],
+      "beds": [],
+      "height": 3.4306704998016357,
+      "home": true,
+      "bytes": 318
+    },
+    {
+      "label": "antes",
+      "tick": 278,
+      "player": {
+        "x": 3,
+        "y": 3.4254475211852693,
+        "z": 3,
+        "vy": 0,
+        "grounded": true
+      },
+      "bag": {
+        "twig": 3,
+        "stone": 2,
+        "seed": 3,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1,
+        "wood": 4
+      },
+      "matter": {
+        "version": 1,
+        "revision": 2,
+        "deltas": [],
+        "carried": []
+      },
+      "removed": [
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "buildings": [],
+      "beds": [],
+      "height": 3.4306704998016357,
+      "home": true,
+      "bytes": 335
+    },
+    {
+      "label": "depois",
+      "tick": 326,
+      "player": {
+        "x": 3,
+        "y": 3.425447509194491,
+        "z": 3,
+        "vy": 0,
+        "grounded": true
+      },
+      "bag": {
+        "twig": 3,
+        "stone": 2,
+        "seed": 3,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1,
+        "wood": 4
+      },
+      "matter": {
+        "version": 1,
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "removed": [
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "buildings": [],
+      "beds": [],
+      "height": 2.581035614013672,
+      "home": true,
+      "bytes": 359
+    },
+    {
+      "label": "irrigado",
+      "tick": 451,
+      "player": {
+        "x": 4.8175927475094795,
+        "y": 3.4774397296784443,
+        "z": 3.004465671154321,
+        "vy": 0,
+        "grounded": true
+      },
+      "bag": {
+        "twig": 3,
+        "stone": 2,
+        "seed": 2,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1,
+        "wood": 4
+      },
+      "matter": {
+        "version": 1,
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "removed": [
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "buildings": [],
+      "beds": [
+        {
+          "x": 2.9878944835534784,
+          "y": 3.5608794689178467,
+          "z": 1.492118522135554,
+          "material": "dry-loam",
+          "last": 420,
+          "moisture": 1,
+          "planted": true,
+          "growth": 0.009712705974674553,
+          "quality": 0,
+          "age": 1
+        }
+      ],
+      "flask": 2,
+      "height": 2.581035614013672,
+      "home": true,
+      "bytes": 583
+    },
+    {
+      "label": "mapa",
+      "tick": 495,
+      "player": {
+        "x": 4.8175927475094795,
+        "y": 3.477420088892977,
+        "z": 3.004465671154321,
+        "vy": 0,
+        "grounded": true
+      },
+      "bag": {
+        "twig": 3,
+        "stone": 2,
+        "seed": 2,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1,
+        "wood": 4
+      },
+      "matter": {
+        "version": 1,
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "removed": [
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "buildings": [],
+      "beds": [
+        {
+          "x": 2.9878944835534784,
+          "y": 3.5608794689178467,
+          "z": 1.492118522135554,
+          "material": "dry-loam",
+          "last": 480,
+          "moisture": 0.8985861820242377,
+          "planted": true,
+          "growth": 0.11853648681461389,
+          "quality": 0.9794140275594541,
+          "age": 2
+        }
+      ],
+      "flask": 2,
+      "height": 2.581035614013672,
+      "home": true,
+      "bytes": 615
+    },
+    {
+      "label": "outra-margem",
+      "tick": 710,
+      "player": {
+        "x": 18.569560705423328,
+        "y": 3.7251350085277224,
+        "z": 3.087286289667368,
+        "vy": 0,
+        "grounded": true
+      },
+      "bag": {
+        "twig": 3,
+        "stone": 2,
+        "seed": 2,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1,
+        "wood": 4
+      },
+      "matter": {
+        "version": 1,
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "removed": [
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "buildings": [],
+      "beds": [
+        {
+          "x": 2.9878944835534784,
+          "y": 3.5608794689178467,
+          "z": 1.492118522135554,
+          "material": "dry-loam",
+          "last": 660,
+          "moisture": 0.6624254509527258,
+          "planted": true,
+          "growth": 0.4495779393551385,
+          "quality": 3.958787100424176,
+          "age": 5
+        }
+      ],
+      "flask": 2,
+      "home": false,
+      "bytes": 614
+    },
+    {
+      "label": "volta",
+      "tick": 930,
+      "player": {
+        "x": 3.3481767985224753,
+        "y": 3.4317720539035506,
+        "z": 3.1040469192932534,
+        "vy": 0,
+        "grounded": true
+      },
+      "bag": {
+        "twig": 3,
+        "stone": 2,
+        "seed": 2,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1,
+        "wood": 4
+      },
+      "matter": {
+        "version": 1,
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "removed": [
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "buildings": [],
+      "beds": [
+        {
+          "x": 2.9878944835534784,
+          "y": 3.5608794689178467,
+          "z": 1.492118522135554,
+          "material": "dry-loam",
+          "last": 900,
+          "moisture": 0.462147305685421,
+          "planted": true,
+          "growth": 0.8179780017867108,
+          "quality": 7.21641871955045,
+          "age": 9
+        }
+      ],
+      "flask": 2,
+      "height": 2.581035614013672,
+      "home": true,
+      "bytes": 613
+    },
+    {
+      "label": "maduro",
+      "tick": 1141,
+      "player": {
+        "x": 3.3481767985224753,
+        "y": 3.431775056531187,
+        "z": 3.1040469192932534,
+        "vy": 0,
+        "grounded": true
+      },
+      "bag": {
+        "twig": 3,
+        "stone": 2,
+        "seed": 2,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1,
+        "wood": 4
+      },
+      "matter": {
+        "version": 1,
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "removed": [
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "buildings": [],
+      "beds": [
+        {
+          "x": 2.9878944835534784,
+          "y": 3.5608794689178467,
+          "z": 1.492118522135554,
+          "material": "dry-loam",
+          "last": 1140,
+          "moisture": 0.34437682760709865,
+          "planted": true,
+          "growth": 1,
+          "quality": 9.092084901884007,
+          "age": 13
+        }
+      ],
+      "flask": 2,
+      "height": 2.581035614013672,
+      "home": true,
+      "bytes": 601
+    },
+    {
+      "label": "galpao",
+      "tick": 1241,
+      "player": {
+        "x": 3.3481767985224753,
+        "y": 3.431775090146111,
+        "z": 3.1040469192932534,
+        "vy": 0,
+        "grounded": true
+      },
+      "bag": {
+        "twig": 3,
+        "stone": 2,
+        "seed": 4,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1,
+        "wood": 2,
+        "grain": 2
+      },
+      "matter": {
+        "version": 1,
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "removed": [
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "buildings": [
+        {
+          "kind": "shed",
+          "x": 0.7446670277442728,
+          "z": 2.235864868371973,
+          "y": 3.5117642879486084
+        }
+      ],
+      "beds": [
+        {
+          "x": 2.9878944835534784,
+          "y": 3.5608794689178467,
+          "z": 1.492118522135554,
+          "material": "dry-loam",
+          "last": 1140,
+          "moisture": 0.34437682760709865,
+          "planted": false,
+          "growth": 0,
+          "quality": 0,
+          "age": 0
+        }
+      ],
+      "flask": 2,
+      "height": 2.581035614013672,
+      "home": true,
+      "bytes": 701
+    },
+    {
+      "label": "reaberto",
+      "tick": 1293,
+      "player": {
+        "x": 3.3481767985224753,
+        "y": 3.4317750395927575,
+        "z": 3.1040469192932534,
+        "vy": 0,
+        "grounded": true
+      },
+      "bag": {
+        "twig": 3,
+        "stone": 2,
+        "seed": 4,
+        "axe": 1,
+        "hoe": 1,
+        "pick": 1,
+        "wood": 2,
+        "grain": 2
+      },
+      "matter": {
+        "version": 1,
+        "revision": 3,
+        "deltas": [
+          [
+            "4,4,7",
+            null
+          ]
+        ],
+        "carried": [
+          [
+            3,
+            "4,4,7"
+          ]
+        ]
+      },
+      "removed": [
+        "0:0:0",
+        "0:0:1",
+        "0:0:2",
+        "0:0:3",
+        "0:0:4",
+        "0:0:5"
+      ],
+      "buildings": [
+        {
+          "kind": "shed",
+          "x": 0.7446670277442728,
+          "z": 2.235864868371973,
+          "y": 3.5117642879486084
+        }
+      ],
+      "beds": [
+        {
+          "x": 2.9878944835534784,
+          "y": 3.5608794689178467,
+          "z": 1.492118522135554,
+          "material": "dry-loam",
+          "last": 1140,
+          "moisture": 0.34437682760709865,
+          "planted": false,
+          "growth": 0,
+          "quality": 0,
+          "age": 0
+        }
+      ],
+      "flask": 2,
+      "height": 2.581035614013672,
+      "home": true,
+      "bytes": 702
+    }
+  ],
+  "cycle": {
+    "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "heap": 75469179,
+    "memory": {
+      "usedSize": 40578800,
+      "totalSize": 118267904,
+      "embedderHeapUsedSize": 5500424,
+      "backingStorageSize": 18015531
+    },
+    "fps": 55.37427555642138,
+    "fpsQuantiles": {
+      "n": 1137,
+      "p50": 59.88023952095874,
+      "p95": 60.60606060606061,
+      "p99": 60.97560975609215
+    },
+    "frameMs": {
+      "n": 1137,
+      "p50": 16.699999999999818,
+      "p95": 33.19999999999891,
+      "p99": 33.600000000000364
+    },
+    "cpuMs": {
+      "n": 1137,
+      "p50": 6.199999809265137,
+      "p95": 11.300000190734863,
+      "p99": 19.40000009536743
+    },
+    "gpuMs": {
+      "n": 1137,
+      "p50": 3.220989,
+      "p95": 4.921458,
+      "p99": 5.570572
+    },
+    "calls": {
+      "n": 1137,
+      "p50": 316,
+      "p95": 348,
+      "p99": 354
+    },
+    "triangles": {
+      "n": 1137,
+      "p50": 155294,
+      "p95": 157860,
+      "p99": 160174
+    },
+    "peakNative": 9,
+    "peakActive": 25,
+    "peakCache": 12
+  },
+  "trip": {
+    "renderer": "ANGLE (Intel, Intel(R) Arc(TM) 140T GPU (16GB) (0x00007D51) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "heap": 67391611,
+    "memory": {
+      "usedSize": 59811228,
+      "totalSize": 118267904,
+      "embedderHeapUsedSize": 3146792,
+      "backingStorageSize": 16155815
+    },
+    "fps": 50.59852532911431,
+    "fpsQuantiles": {
+      "n": 339,
+      "p50": 59.88023952095548,
+      "p95": 60.60606060606061,
+      "p99": 60.97560975609891
+    },
+    "frameMs": {
+      "n": 339,
+      "p50": 16.700000000000728,
+      "p95": 33.399999999999636,
+      "p99": 50
+    },
+    "cpuMs": {
+      "n": 339,
+      "p50": 7,
+      "p95": 15,
+      "p99": 26.299999713897705
+    },
+    "gpuMs": {
+      "n": 339,
+      "p50": 4.125677,
+      "p95": 5.20625,
+      "p99": 6.568541
+    },
+    "calls": {
+      "n": 339,
+      "p50": 291,
+      "p95": 354,
+      "p99": 354
+    },
+    "triangles": {
+      "n": 339,
+      "p50": 146612,
+      "p95": 160174,
+      "p99": 160174
+    },
+    "peakNative": 9,
+    "peakActive": 25,
+    "peakCache": 12
+  }
+}

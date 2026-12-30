@@ -1,0 +1,235 @@
+import { worldStream, fixedStep } from '@travessia/engine'
+import { characterWorld, prepareCharacters } from '@travessia/engine/character-controller'
+import { createVoxelPages } from '@travessia/engine/voxel-world'
+import { gameSpec } from '../game.js'
+import { recipes } from './recipes.js'
+import { edition, start as authored } from './edition.js'
+import { cell, landscape, region, size } from './land.js'
+
+export const streaming = Object.freeze({radius:2, budget:1, size})
+export const check = (condition,message='Save inválido') => { if (!condition) throw RangeError(message) }
+export const uint = n => Number.isSafeInteger(n) && n>=0
+// Identity includes authored entities, prices and generator contract. Keep
+// v1 files intact in their original browser slot when migration is needed.
+const recipe=JSON.stringify([gameSpec.rules.generator,edition??null,recipes])
+export function generate(seed=gameSpec.world.seed) {
+  return {version:2,recipe,generator:gameSpec.rules.generator,seed,tick:0,player:null,
+    removed:[],bag:{},buildings:[],beds:[],matter:null}
+}
+export async function openWorld(save=generate(),{mesher='dual'}={}) {
+  const data=structuredClone(save)
+  check(data.version===2 && data.recipe===recipe && data.generator===gameSpec.rules.generator && uint(data.seed) &&
+    data.seed<=0xffffffff && uint(data.tick) && data.tick<2**40)
+  const land=landscape(data.seed), pages=createVoxelPages({...land,mesher},data.matter)
+  const removed=new Set(data.removed)
+  check(removed.size===data.removed.length)
+  for(const id of removed) {
+    check(typeof id==='string' && /^-?\d+:-?\d+:\d+$/.test(id))
+    const [a,b]=id.split(':').map(Number)
+    check(Math.abs(a)<8500 && Math.abs(b)<8500 && land.entities(a,b).some(q=>q.id===id))
+  }
+  await prepareCharacters()
+  const c=gameSpec.character, start=authored?{x:authored.x,z:authored.z}:gameSpec.rules.start
+  const player={...start,y:land.heightAt(start.x,start.z)+.1,vy:0,grounded:false,
+    ...data.player,r:c.radius,vx:0,vz:0}
+  check([player.x,player.z,player.y,player.vy].every(Number.isFinite) &&
+    Math.max(Math.abs(player.x),Math.abs(player.z))<=50000 && player.y>0 && player.y<16 &&
+    Math.abs(player.vy)<60 && typeof player.grounded==='boolean')
+  const physics=characterWorld({height:()=>0},{...c,extent:50000,streamedTerrain:true,terrainOcclusion:true,walkableGrounded:true})
+  const active=new Map()
+  const timings=[]
+  let serial=0, revision=-1, error, obstacles=[],changed=0,focus
+  function load(key,{x,z,lod},owner=pages) {
+    const start=performance.now(), mesh=owner.mesh(x,z,lod)
+    timings.push({ms:performance.now()-start,edit:owner!==pages,lod})
+    if(timings.length>128)timings.shift()
+    return {key,x,z,lod,atRevision:pages.revision,mesh,serial:++serial,
+      items:land.entities(x,z).filter(q=>!removed.has(q.id))}
+  }
+  const stream=worldStream({...streaming,seed:data.seed,loadSector:load,onError:e=>{error=e}})
+  function entities(map=active) {return [...map.values()].filter(p=>!p.lod).flatMap(p=>p.items)}
+  const refit=physics.sync
+  const solidsFor=(solids,map)=>[...solids,...entities(map).filter(q=>q.kind==='tree').map(q=>({
+      id:q.id,x:q.x,z:q.z,bottom:q.y-.22,top:q.y+2.8,r:.18
+    }))]
+  function sync(solids=obstacles) {
+    try {physics.sync(solidsFor(solids))}
+    catch(e){refit(solidsFor(obstacles));throw e}
+    obstacles=solids
+    changed++
+  }
+  let fatal
+  function ready(){if(fatal)throw fatal}
+  // Record the intent before calling Rapier. A wrapper can throw after
+  // mutation. Normalize uncertain removals to absence before rebuilding.
+  function swap(next) {
+    const added=[],retired=[],count=physics.terrainCount
+    try {
+      for(const [key,q] of next) if(!q.lod && active.get(key)!==q) {
+        added.push(q.serial)
+        physics.addTerrain(q.serial,q.mesh.vertices,q.mesh.indices)
+      }
+      for(const [key,q] of active) if(!q.lod && next.get(key)!==q){
+        retired.push(q)
+        check(physics.removeTerrain(q.serial),'Missing terrain collider')
+      }
+      physics.sync(solidsFor(obstacles,next))
+      check(physics.terrainCount===count+added.length-retired.length,'Terrain count mismatch')
+    } catch(e) {
+      try{
+        for(const id of added.reverse())physics.removeTerrain(id)
+        for(const q of retired.reverse()){
+          physics.removeTerrain(q.serial)
+          physics.addTerrain(q.serial,q.mesh.vertices,q.mesh.indices)
+        }
+        refit(solidsFor(obstacles))
+        check(physics.terrainCount===count,'Incomplete terrain rollback')
+      }catch(recovery){
+        fatal=new AggregateError([e,recovery],'Falha ao restaurar o terreno. Gravação bloqueada. Reabra o último save.')
+        throw fatal
+      }
+      throw e
+    }
+    active.clear()
+    for(const [k,q] of next) active.set(k,q)
+    changed++
+  }
+  function update(observer=player) {
+    ready()
+    if(error)throw error
+    stream.update(observer)
+    const here=region(observer.x,observer.z)
+    if(revision!==stream.revision||here!==focus) {
+      const [cx,cz]=here.split(',').map(Number)
+      const next=new Map()
+      for(const p of stream.values()) {
+        const prev=active.get(p.key)
+        // A resident edit supersedes a descriptor still held by worldStream.
+        let q=prev?.source===p || prev===p ? prev :
+          p.atRevision===pages.revision ? p : {...load(p.key,p),source:p}
+        // The scheduler retains the outgoing visual until its reduced mesh
+        // arrives. Retire native authority immediately on losing the near ring.
+        const far=Math.max(Math.abs(cx-p.x),Math.abs(cz-p.z))>1
+        if(!p.lod && q.lod!==Number(far))q={...q,lod:Number(far),source:p}
+        next.set(q.key,q)
+      }
+      swap(next)
+      focus=here
+      revision=stream.revision
+    }
+  }
+  async function settle(observer=player) {
+    do {update(observer);await Promise.resolve();await Promise.resolve()} while(stream.backlog)
+    update(observer)
+  }
+  function editable(x,z) {return active.get(region(x,z))?.lod===0}
+  let pending=null
+  function atomic(run,store) {
+    ready()
+    if(pending)return run()
+    const initial={...data,bag:{...data.bag},beds:data.beds.slice(),buildings:data.buildings.slice()}
+    const plants=data.beds.map(b=>({...b})), old=new Map(active), harvested=[...removed], prior=obstacles
+    const grounded=player.grounded, undo=pending=[]
+    try {
+      return pages.atomic(()=>{
+        const result=run()
+        if(store?.()?.then)throw Error('Save must be synchronous')
+        return result
+      })
+    } catch(e) {
+      for(const f of undo.reverse())f()
+      active.clear()
+      for(const [k,q] of old)active.set(k,q)
+      removed.clear()
+      for(const id of harvested)removed.add(id)
+      for(const k of Object.keys(data))if(!Object.hasOwn(initial,k))delete data[k]
+      Object.assign(data,initial)
+      initial.beds.forEach((b,i)=>Object.assign(b,plants[i]))
+      obstacles=prior
+      player.grounded=grounded
+      refit(solidsFor(prior))
+      changed++
+      throw e
+    } finally {pending=null}
+  }
+  function edit(request) {
+    if(!pending)return atomic(()=>edit(request))
+    const [gx,,gz]=request.center
+    check(editable(gx*cell,gz*cell),'Região indisponível')
+    return applyEdit(pages.prepare(request))
+  }
+  function applyEdit(tx) {
+    if(!pending)return atomic(()=>applyEdit(tx))
+    check(!tx.denied,'Trabalho insuficiente')
+    const next=new Map(active)
+    for(const k of tx.keys) {
+      const old=active.get(k)
+      if(old)next.set(k,{...load(k,old,tx),source:old.source??old})
+    }
+    // Reuse the heightfield host's reversible Rapier shape swap. Keep
+    // the original ids live through refit and the single durable write.
+    for(const [k,q] of next){
+      const old=active.get(k)
+      if(q===old)continue
+      if(!q.lod){
+        const stage=physics.stageTerrainPartEdit(old.serial,q.mesh.vertices,q.mesh.indices)
+        pending.push(()=>stage.rollback())
+        stage.commit()
+        q.serial=old.serial
+      }
+      active.set(k,q)
+    }
+    sync()
+    tx.commit()
+    if(player.grounded&&!physics.probeAdoption(player,fixedStep,{dx:0,dz:0}))player.grounded=false
+    return tx.items??tx.item
+  }
+  function remove(id) {
+    if(!pending)return atomic(()=>remove(id))
+    const q=entities().find(v=>v.id===id)
+    check(q && !removed.has(id),'Recurso indisponível')
+    removed.add(id)
+    const page=active.get(region(q.x,q.z))
+    active.set(page.key,{...page,source:page.source??page,items:page.items.filter(v=>v.id!==id)})
+    sync()
+  }
+  function step(dx,dz,jump=false) {
+    ready()
+    const {x,z}=player
+    if(![-.45,.45].every(i=>[-.45,.45].every(j=>editable(x+dx+i,z+dz+j))))return false
+    physics.step(player,fixedStep,{dx,dz,jump})
+    data.tick++
+    return true
+  }
+  function surface(x,z) {
+    if(!editable(x,z))return null
+    const cast=(hi,lo)=>physics.sweepTerrainContact({x,y:hi,z},{x,y:lo,z},.012)?.contactPoint
+    const hit=cast(8,.1)
+    // A long, thin shape cast grazing two triangle edges may miss or
+    // return the underside of the protected base. Re-query Rapier with
+    // shorter overlapping intervals. Never synthesize a floor height.
+    if(hit?.y>=cell)return hit
+    for(let i=8;i>=1;i--){
+      const local=cast(i*cell+.05,(i-1)*cell-.05)
+      if(local?.y>=cell)return local
+    }
+    return null
+  }
+  function top(x,z) {
+    const ix=Math.round(x/cell),iz=Math.round(z/cell)
+    for(let i=7;i>0;i--) {
+      const center=[ix,i,iz],item=pages.read(center)
+      if(item)return {center,...item}
+    }
+    return null
+  }
+  function snapshot() {
+    ready()
+    const {x,y,z,vy,grounded}=player
+    return structuredClone({...data,player:{x,y,z,vy,grounded},removed:[...removed].sort(),matter:pages.snapshot()})
+  }
+  return {onRollback(fn){check(pending);pending.push(fn)},get obstacles(){return solidsFor(obstacles)},
+    timings,atomic,player,pages,land,data,physics,active,removed,entities,remove,step,edit,applyEdit,editable,top,
+    surface,snapshot,update,settle,sync,get changed(){return changed},get backlog(){return stream.backlog},
+    dispose(){stream.dispose();physics.dispose();active.clear()}}
+}

@@ -1,0 +1,63 @@
+{
+  "rows": [
+    {
+      "regions": 0,
+      "edit": false,
+      "bytes": 1506,
+      "deltas": 0,
+      "carried": 0
+    },
+    {
+      "regions": 10,
+      "edit": false,
+      "bytes": 1506,
+      "deltas": 0,
+      "carried": 0
+    },
+    {
+      "regions": 100,
+      "edit": false,
+      "bytes": 1506,
+      "deltas": 0,
+      "carried": 0
+    },
+    {
+      "regions": 0,
+      "edit": true,
+      "bytes": 1506,
+      "deltas": 0,
+      "carried": 0
+    },
+    {
+      "regions": 10,
+      "edit": true,
+      "bytes": 1794,
+      "deltas": 10,
+      "carried": 10
+    },
+    {
+      "regions": 100,
+      "edit": true,
+      "bytes": 4672,
+      "deltas": 100,
+      "carried": 100
+    }
+  ],
+  "peak": {
+    "active": 25,
+    "native": 9,
+    "cached": 12
+  },
+  "node": "v24.24.0",
+  "geometry": {
+    "sameClosedSource": {
+      "pilotQEF": 3152,
+      "tetra": 11676,
+      "nativeDual": 3176
+    },
+    "centralCore": {
+      "near": 260,
+      "far": 180
+    }
+  }
+}
