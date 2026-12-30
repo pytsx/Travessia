@@ -7,6 +7,7 @@ import {fresh} from '../src/memoria.js'
 import {prepareCampaignLink,adoptCampaignLink} from '../src/campaign-bridge-state.js'
 import {createCampaignForestVisit} from '../src/campaign-forest-visit.js'
 import {vegetationDescriptor} from '@travessia/engine/graphics'
+import {solveRootGrounding} from '@travessia/engine/root-grounding'
 import {campaignTreeModel,campaignTreeScale,campaignTreeBounds,campaignCanopy,campaignWoodStyle,campaignArticulated,campaignStructuralResponse} from '../src/campaign-tree-visual.js'
 import {createVegetationBranchTable,branchResponseProfile,structuralBranchProfile,structuralRootProfile,structuralBranchResponseMax} from '@travessia/engine/vegetation-branch-response'
 import {vegetationProfiles} from '@travessia/engine/vegetation-reaction'
@@ -17,9 +18,12 @@ for(const seed of [234890,60135])test('Game forest owner matches independent '+(
  const visit=createCampaignForestVisit(g),make=vegetationDescriptor(),oldTrees=[],oldBush=[],structuralRoots=new Map(),expectedBranches=[]
  try{
  for(const row of visit.manifest.trees){
-  const model=campaignTreeModel(row.variant,campaignCanopy,campaignWoodStyle,campaignArticulated),[sx,sy,sz]=campaignTreeScale(model,row.source),{x,y,z,h,spin}=row.source
+  const model=campaignTreeModel(row.variant,campaignCanopy,campaignWoodStyle,campaignArticulated,{ownerGrounding:true}),[sx,sy,sz]=campaignTreeScale(model,row.source),{x,y,z,h,spin}=row.source
   const d=bindReactionDescriptor(campaignTreeBounds(model,make(x,y,z,sx,sy,sz,spin,h*.86)),row.id,'tree',reactionLocalHeight(model.wood,model.leaf,model.sectors)),copy=visit.tree(row.index).descriptor
   // Independent recipe reconstruction from authored geometry, not the live owner.
+  const ground=solveRootGrounding(model.rootGroundAnchors,d.m.elements,(x,z)=>g.field.height(x,z));assert(ground)
+  d.rootGrounding={offsets:ground.offsets,maxAbs:ground.maxAbs,baseOffset:ground.baseOffset};d.bounds.radius+=ground.maxAbs
+  assert.deepEqual(copy.rootGrounding,d.rootGrounding)
   if(campaignStructuralResponse&&model.articulation){
    const root=structuralRootProfile(row.source);structuralRoots.set(row.id,root)
    d.bounds.radius+=Math.max(0,root.response.maxDeflectionM-vegetationProfiles.tree.maxDeflectionM)

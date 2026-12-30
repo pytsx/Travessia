@@ -6,6 +6,7 @@ import {generateProceduralTree,proceduralTreeVariants} from '@travessia/engine/p
 import {branchResponseMax,structuralBranchResponseMax} from '@travessia/engine/vegetation-branch-response'
 import {vegetationWindPadding} from '@travessia/engine/graphics'
 import {vegetationParts} from '@travessia/engine/vegetation-catalogue'
+import {scaleRootGroundAnchors} from '@travessia/engine/root-grounding'
 export const campaignTreeVariants=Object.freeze(['forest_oak_young','forest_oak_mature'])
 // Approved campaign default. Explicit classic/directional test selectors remain.
 export const campaignCanopy='directional'
@@ -30,13 +31,22 @@ export function campaignTreeMode(testKey,experimentalPlacement=false){
 // Raw model data has no GPU resources. One copy per selected catalogue key
 // across chapter visits; the existing scene owns/disposes native geometry.
 const models=new Map()
-export function campaignTreeModel(key,canopy=campaignCanopy,woodStyle=campaignWoodStyle,articulated=false){
+export function campaignTreeModel(key,canopy=campaignCanopy,woodStyle=campaignWoodStyle,articulated=false,{ownerGrounding=false}={}){
+  if(typeof ownerGrounding!=='boolean')throw TypeError('Invalid terrain-owning tree model')
   if(!campaignTreeVariants.includes(key))throw TypeError('Invalid campaign tree variant')
   if(canopy!=='classic'&&canopy!=='directional')throw TypeError('Invalid campaign canopy')
   if(!['legacy','rounded','plated','weathered'].includes(woodStyle))throw TypeError('Invalid campaign wood style')
-  const cacheKey=key+':'+canopy+':'+woodStyle+':'+Number(articulated)
+  // Branch quality is a reusable visual default. Terrain deformation is
+  // only legal when Game owns the complete, preflighted forest visit;
+  // unowned render/voxel/free/custom scenes cannot borrow its pose table.
+  const query=typeof __TEST__!=='undefined'&&__TEST__?new URLSearchParams(globalThis.location?.search):null
+  const barkUV=woodStyle==='weathered'&&query?.get('barkUV')!=='original'?'metric':'original'
+  const barkJunction=barkUV==='metric'&&query?.get('barkJunction')!=='original'?'fillet':'original'
+  const rootGrounding=ownerGrounding&&articulated&&canopy==='directional'&&woodStyle==='weathered'&&query?.get('rootGround')!=='0'&&query?.get('proceduralBarkMaterial')!=='original'
+  const rootUnion=rootGrounding&&barkJunction==='fillet'&&query?.get('rootUnion')!=='0'
+ const cacheKey=key+':'+canopy+':'+woodStyle+':'+Number(articulated)+':'+barkUV+':'+barkJunction+':'+Number(rootGrounding)+':'+Number(rootUnion)
   if(models.has(cacheKey))return models.get(cacheKey)
-  const model=generateProceduralTree(proceduralTreeVariants[key],{directional:canopy==='directional',woodStyle,articulated}),factor=4.5/model.height
+  const model=generateProceduralTree(proceduralTreeVariants[key],{directional:canopy==='directional',woodStyle,articulated,barkUV,barkJunction,rootGrounding,rootUnion}),factor=4.5/model.height
   const box=new T.Box3(),point=new T.Vector3();let padding=0,radial2=0
   const foliage=model.sectors?[model.leaf[0],...model.sectors]:model.leaf
   for(const [kind,lods] of [['wood',model.wood],['leaf',foliage]])for(const [data,,profile] of lods){
@@ -47,12 +57,14 @@ export function campaignTreeModel(key,canopy=campaignCanopy,woodStyle=campaignWo
       padding=Math.max(padding,vegetationWindPadding((Math.max(0,point.y)/vegetationParts[kind].bendHeight)**2,{...vegetationParts[kind],limbAmplitude:articulated?campaignLimbAmplitude:0,limbResponseMax:articulated&&campaignBranchImpact?(campaignStructuralResponse?structuralBranchResponseMax:branchResponseMax):0}))
     }
     if(profile?.lobes)for(let i=0;i<profile.lobes.length;i++)if(i%4!==3)profile.lobes[i]*=factor
+    if(profile?.rootGroundGradient)for(let i=0;i<profile.rootGroundGradient.length;i++)if(i%4>=2)profile.rootGroundGradient[i]/=factor
+    if(profile?.rootGroundSlope)for(let i=0;i<profile.rootGroundSlope.length;i++)profile.rootGroundSlope[i]/=factor
     if(profile?.limbFlex)for(let i=0;i<profile.limbFlex.length;i+=4){const a=profile.limbFlex,g=Math.hypot(a[i],a[i+1],a[i+2]);if(g>0){const scale=Math.max(.02,Math.min(20,g/factor))/g;a[i]*=scale;a[i+1]*=scale;a[i+2]*=scale}}
   }
   let actualRadial=0,maxHeight=0
   for(const lod of [...model.wood,...model.leaf,...(model.sectors??[])])for(let i=0;i<lod[0].length;i+=5){const d=lod[0];actualRadial=Math.max(actualRadial,Math.hypot(d[i],d[i+2]));maxHeight=Math.max(maxHeight,Math.abs(d[i+1]))}
   const coherentWindGeometry=Object.freeze({radius:model.radius*factor,radial:actualRadial,maxHeight})
-  const result={coherentWindGeometry,...(model.articulation?{articulation:Object.freeze(model.articulation.map(r=>Object.freeze({...r,length:r.length*factor,radius:r.radius*factor,gain:Math.max(.02,Math.min(20,r.gain/factor))})))}:{}),wood:model.wood,leaf:model.leaf,sectors:model.sectors,radial:Math.sqrt(radial2),baseRadius:model.radius*factor,box,padding,stats:model.stats}
+  const result={coherentWindGeometry,...(rootGrounding?{rootGroundAnchors:scaleRootGroundAnchors(model.wood[0][2].rootGroundAnchors,factor)}:{}),...(model.articulation?{articulation:Object.freeze(model.articulation.map(r=>Object.freeze({...r,length:r.length*factor,radius:r.radius*factor,gain:Math.max(.02,Math.min(20,r.gain/factor))})))}:{}),wood:model.wood,leaf:model.leaf,sectors:model.sectors,radial:Math.sqrt(radial2),baseRadius:model.radius*factor,box,padding,stats:model.stats}
   models.set(cacheKey,result);return result
 }
 export function campaignTreeScale(model,{r,h}){

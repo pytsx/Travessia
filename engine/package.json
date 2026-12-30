@@ -72,7 +72,8 @@
     "./elastic-response": "./src/elastic-response.js",
     "./vegetation-reaction": "./src/vegetation-reaction.js",
     "./vegetation-branch-response": "./src/vegetation-branch-response.js",
-    "./posed-vegetation-contact": "./src/posed-vegetation-contact.js"
+    "./posed-vegetation-contact": "./src/posed-vegetation-contact.js",
+    "./root-grounding": "./src/root-grounding.js"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.3",

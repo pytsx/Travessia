@@ -19,7 +19,7 @@ export function barkWear(u,v,recipe,branch){
 }
 export function appendBarkExposure(out,tubes,recipe){
  const [data,,profile]=out,exposure=new Array(data.length/5).fill(0)
- for(const tube of tubes)for(let row=0;row<tube.travel.length;row++)for(let col=0;col<=tube.sides;col++){const i=tube.base+row*(tube.sides+1)+col;exposure[i]=barkWear(col/tube.sides,tube.travel[row],recipe,tube.id)}
+ for(const tube of tubes)for(let row=0;row<tube.travel.length;row++)for(let col=0;col<=tube.sides;col++){const i=tube.base+row*(tube.sides+1)+col;exposure[i]=barkWear(col/tube.sides,(tube.wearTravel??tube.travel)[row],recipe,tube.id)}
  for(const [i,ids,w] of profile.graftInterpolations??[])exposure[i]=Math.max(0,Math.min(1,ids.reduce((sum,id,k)=>sum+exposure[id]*w[k],0)))
  for(let k=0;k<(profile.graftUVSeams?.length??0);k+=2)exposure[profile.graftUVSeams[k+1]]=exposure[profile.graftUVSeams[k]]
  profile.barkExposure=exposure;return exposure
@@ -75,16 +75,42 @@ function morphologyFor(profile){
 // piece is then lifted along the local radial frame. This ensures that a
 // plate crossing a curved ring or UV seam follows actual mesh faces, not a
 // chord between points on an unrelated cylinder.
+// Generic actual-UV chart for the connected buttress roof. Each record
+// references the canonical substrate triangle and shared smoothed normal;
+// arbitrary triangle clips reuse the same morphology and plate authority.
+function rootSurfaceChart(data,union,radius){
+ const tri=[],norm=new Map(),uv=i=>data.slice(i*5+3,i*5+5),key=i=>read(data,i).toArray().map(x=>Math.round(x*1e7)).join(',')
+ for(let r=0;r<union.upper.length-1;r++)for(let j=0;j<union.upper[r].length-1;j++){
+  const a=union.upper[r][j],b=union.upper[r+1][j],c=union.upper[r][j+1],d=union.upper[r+1][j+1]
+  for(const ids of [[a,b,c],[c,b,d]]){
+   const p=ids.map(i=>read(data,i)),chart=ids.map(uv),det=polygonArea(chart)*2
+   if(Math.abs(det)<1e-10)continue
+   const n=p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0]));if(n.lengthSq()<1e-12)continue
+   for(const i of ids){const k=key(i);if(!norm.has(k))norm.set(k,new Vector3());norm.get(k).add(n)}
+   tri.push({ids,chart,det})
+  }
+ }
+ for(const n of norm.values())n.normalize()
+ const lo=Math.min(...tri.flatMap(t=>t.chart.map(p=>p[1]))),hi=Math.max(...tri.flatMap(t=>t.chart.map(p=>p[1])))
+ function sample(row,u,v,shift=0){
+  const {ids,chart,det}=row,[a,b,c]=chart,x=u-shift-a[0],y=v-a[1],wb=(x*(c[1]-a[1])-y*(c[0]-a[0]))/det,wc=((b[0]-a[0])*y-(b[1]-a[1])*x)/det,w=[1-wb-wc,wb,wc]
+  if(w.some(n=>n< -1e-6||n>1.000001))return null
+  const p=new Vector3(),dir=new Vector3();for(let j=0;j<3;j++){p.addScaledVector(read(data,ids[j]),w[j]);dir.addScaledVector(norm.get(key(ids[j])),w[j])}
+  return {p,dir:dir.normalize(),uv:[u,v],ids,w,radius}
+ }
+ function at(u,v){for(const row of tri){const s=sample(row,u,v);if(s)return s}return null}
+ return {tri,lo,hi,sample,at,rootAt(u){return union.direct[Math.min(union.direct.length-1,Math.round(mod(u,1)*(union.direct.length-1)))]}}
+}
 function plateGeometry(data,tube,outline,field,tile,variation,thicknessScale,exposure){
  let polygon=outline.contour.map(([u,v])=>[u,v+tile])
- polygon=clipPolygon(polygon,a=>a[1]);polygon=clipPolygon(polygon,a=>tube.travel.at(-1)-a[1])
+ polygon=clipPolygon(polygon,a=>a[1]-(tube.meshChart?.lo??0));polygon=clipPolygon(polygon,a=>(tube.meshChart?.hi??tube.travel.at(-1))-a[1])
  if(polygon.length<3||Math.abs(polygonArea(polygon))<1e-6)return null
  if(polygonArea(polygon)<0)polygon.reverse()
  const samples=[],lookup=new Map(),faces=[],edges=new Map(),incidence=new Map()
- const modelVertex=(uv,row,col)=>{
+ const modelVertex=(uv,row,col,surfaceSample=null)=>{
   const key=Math.round(uv[0]*1e8)+':'+Math.round(uv[1]*1e8)
   if(lookup.has(key))return lookup.get(key)
-  const sample=sampleTube(data,tube,row,col,...uv),m=field.sample(...uv)
+  const sample=surfaceSample??sampleTube(data,tube,row,col,...uv),m=field.sample(...uv)
   const relief=exposure?Math.min(.023,sample.radius*(.018+.080*variation))*thicknessScale:Math.min(.013,sample.radius*(.032+.036*variation))*thicknessScale
   // The shared fissure oracle also modulates relief; thin tapered rims
   // connect low crack edges to slightly higher weathered interiors.
@@ -107,7 +133,22 @@ function plateGeometry(data,tube,outline,field,tile,variation,thicknessScale,exp
   }
  }
  const minU=Math.min(...polygon.map(p=>p[0])),maxU=Math.max(...polygon.map(p=>p[0])),minV=Math.min(...polygon.map(p=>p[1])),maxV=Math.max(...polygon.map(p=>p[1]))
- for(let row=0;row<tube.travel.length-1;row++){
+ // Do not extrude a clipped bark platelet directly across a new graft
+ // chart seam. Leave 15mm of physical collar before the first true plate;
+ // the existing optical bark still covers this transition.
+ if(tube.metricUV&&tube.skipBefore){const row=tube.skipBefore,rate=(tube.travel[row+1]-tube.travel[row])/Math.max(.001,tube.points[row+1].distanceTo(tube.points[row]))
+  if(minV<=tube.travel[row]+.015*rate)return null
+ }
+ if(tube.meshChart){
+  for(const tri of tube.meshChart.tri)for(let shift=Math.floor(minU);shift<=Math.floor(maxU);shift++){
+   const chart=tri.chart.map(([u,v])=>[u+shift,v]),sign=Math.sign(tri.det);let part=polygon
+   for(let k=0;k<3;k++){const a=chart[k],b=chart[(k+1)%3];part=clipPolygon(part,p=>sign*((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])))}
+   if(part.length<3||Math.abs(polygonArea(part))<1e-12)continue
+   const samples=part.map(p=>tube.meshChart.sample(tri,...p,shift));if(samples.some(s=>!s))continue
+   const verts=part.map((p,i)=>modelVertex(p,0,0,samples[i]))
+   for(const t of ShapeUtils.triangulateShape(part.map(p=>new Vector2(...p)),[])){if(Math.sign(polygonArea(t.map(i=>part[i])))!==sign)t.reverse();pushTriangle(...t.map(i=>verts[i]))}
+  }
+ }else for(let row=0;row<tube.travel.length-1;row++){
   if(row<(tube.skipBefore??0))continue
   const v0=tube.travel[row],v1=tube.travel[row+1]
   if(v1<minV-epsilon||v0>maxV+epsilon)continue
@@ -169,8 +210,12 @@ export function appendBarkShell(out,tubes,recipe,{barkProfile,barkThickness=1,we
   for(let tile=-1;tile<=Math.ceil(length);tile++)for(const outline of outlines){
    const [u,v]=outline.center,siteV=v+tile
    if(siteV<0||siteV>length)continue
-   if(!trunk&&siteV>length*(root?.70:.34))continue
-   const {row,col}=locate(tube,u,siteV),sample=sampleTube(data,tube,row,col,u,siteV),r=sample.radius,wear=exposure?sampledExposure(sample,exposure):0;if(exposure&&wear>.31)continue
+   const {row,col}=locate(tube,u,siteV)
+   // Physical exposure/relief zone is unchanged by the denser optical
+   // chart, so a thinner tip does not drag the bark shell toward its base.
+   const physical=tube.wearTravel??travel,ratio=(siteV-travel[row])/(travel[row+1]-travel[row]),physicalV=tube.wearTravel?physical[row]+(physical[row+1]-physical[row])*ratio:siteV
+   if(!trunk&&physicalV>physical.at(-1)*(root?.70:.34))continue
+   const sample=sampleTube(data,tube,row,col,u,siteV),r=sample.radius,wear=exposure?sampledExposure(sample,exposure):0;if(exposure&&wear>.31)continue
    if(r<.035)continue
    const rarity=hash(outline.id+tile*257,id+outline.component*409,recipe.seed+173)
    const cover=trunk?(recipe.age<.86?.32:.40):root?.23:.16
@@ -178,6 +223,15 @@ export function appendBarkShell(out,tubes,recipe,{barkProfile,barkThickness=1,we
    // Gentle lower-trunk priority, not ring/cell enumeration order. Other
    // limbs always have a separate budget, so never all relief is at base.
    candidates[category].push({tube,outline,tile,priority:rarity+(trunk?.10*siteV/length:0)})
+  }
+ }
+ if(profile.rootUnion){
+  const chart=rootSurfaceChart(data,profile.rootUnion,tubes[0].branch.r0*.45)
+  for(let tile=Math.floor(chart.lo)-1;tile<=Math.ceil(chart.hi);tile++)for(const outline of outlines){
+   const [u,v]=outline.center,siteV=v+tile,root=chart.rootAt(u),sample=chart.at(mod(u,1),siteV)
+   if(!sample||root.weight<.45||outline.area<.00015||exposure&&sampledExposure(sample,exposure)>.38)continue
+   const id=root.root,rarity=hash(outline.id+tile*257,id+outline.component*409,recipe.seed+173)
+   candidates[1].push({tube:{id,meshChart:chart,travel:[chart.lo,chart.hi]},outline,tile,priority:rarity})
   }
  }
  const budgets=[Math.floor(budget*.76),Math.floor(budget*.09),Math.floor(budget*.15)]
@@ -201,7 +255,7 @@ export function appendBarkShell(out,tubes,recipe,{barkProfile,barkThickness=1,we
    }
    for(const [a,b] of boundary){const x=buried(a),y=buried(b);face(indices,top[b],top[a],x);face(indices,top[b],x,y)}
    panels.push(Object.freeze({id:`${id}:${tile}:${outline.id}:${outline.component}`,branch:id,tile,cell:outline.id,component:outline.component,firstVertex,topVertexCount:top.length,vertexCount:data.length/5-firstVertex,firstTriangle,topTriangleCount:faces.length,triangleCount,
-    outline:Object.freeze(outline.contour.map(p=>Object.freeze([p[0],p[1]+tile]))),rim:Object.freeze(rim),
+    ...(tube.meshChart?{surface:'buttress'}:{}),outline:Object.freeze(outline.contour.map(p=>Object.freeze([p[0],p[1]+tile]))),rim:Object.freeze(rim),
     substrate:Object.freeze(samples.map(s=>Object.freeze({vertices:Object.freeze(s.ids),weights:Object.freeze(s.w)})))}))
    added+=triangleCount;categoryAdded+=triangleCount
   }

@@ -1,5 +1,5 @@
 import * as T from '@travessia/engine/three'
-import {ownSceneLease,applyVegetationWind} from '@travessia/engine/graphics'
+import {ownSceneLease,applyVegetationWind,applyVegetationRootGrounding} from '@travessia/engine/graphics'
 import {materialCatalogue} from '@travessia/engine/material-catalogue'
 import {surfacePool,surfaceBytes,surfaceRecipe} from '@travessia/engine/pbr-surfaces'
 import {barkMorphologyProfile} from '@travessia/engine/bark-morphology'
@@ -23,6 +23,41 @@ function applyBarkExposure(material,wood){
  material.needsUpdate=true
 }
 
+// The new collar has a separate parental chart only on its welded
+// transition. Reuse the same 512 bark/256 exposed maps, with explicit
+// gradients before any conditional lookup and independent tangent frames.
+function applyGraftBlend(material){
+ const prior=material.onBeforeCompile,key=material.customProgramCacheKey.call(material)
+ material.customProgramCacheKey=()=>key+'-graft-grain-v1'
+ material.onBeforeCompile=function(shader,renderer){prior.call(this,shader,renderer)
+  shader.vertexShader='attribute vec3 barkGraft;varying vec3 vBarkGraft;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n\n#ifdef ROOT_GROUND_GRADIENT\nvBarkGraft=barkGraft.x< -1024.?vec3(0.):barkGraft;\n#else\nvBarkGraft=barkGraft;\n#endif\n')
+  let fragment=shader.fragmentShader
+  const map='vec4 sampledDiffuseColor = mix(texture2D(map,vMapUv),texture2D(exposedWoodMap,woodUV(vMapUv)),woodWear(vMapUv));'
+  const rough='vec4 texelRoughness = mix(texture2D(roughnessMap,vRoughnessMapUv),texture2D(exposedWoodRoughness,woodUV(vRoughnessMapUv)),woodWear(vRoughnessMapUv));'
+  const normal='normal = normalize( tbn * mapN );'
+  if(!fragment.includes(map)||!fragment.includes(rough)||!fragment.includes(normal))throw Error('Graft grain native chunk changed')
+  fragment=fragment.replace(map,map+`
+   vec2 guv=vBarkGraft.xy,gdx=dFdx(guv),gdy=dFdy(guv),gwood=woodUV(guv),gwdx=dFdx(gwood),gwdy=dFdy(gwood);
+   float graftWeight=clamp(vBarkGraft.z,0.,1.),gwear=woodWear(guv);
+   if(graftWeight>0.)sampledDiffuseColor=mix(sampledDiffuseColor,mix(textureGrad(map,guv,gdx,gdy),textureGrad(exposedWoodMap,gwood,gwdx,gwdy),gwear),graftWeight);
+  `).replace(rough,rough+`
+   if(graftWeight>0.)texelRoughness=mix(texelRoughness,mix(textureGrad(roughnessMap,guv,gdx,gdy),textureGrad(exposedWoodRoughness,gwood,gwdx,gwdy),gwear),graftWeight);
+  `).replace(normal,`
+   mat3 graftFrame=getTangentFrame(-vViewPosition,nonPerturbedNormal,guv);
+   #ifdef DOUBLE_SIDED
+    graftFrame[0]*=faceDirection;graftFrame[1]*=faceDirection;
+   #endif
+   normal=normalize(tbn*mapN);
+   if(graftWeight>0.){
+    vec3 pn=textureGrad(normalMap,guv,gdx,gdy).xyz*2.-1.,wn=textureGrad(exposedWoodNormal,gwood,gwdx,gwdy).xyz*2.-1.;
+    pn=mix(pn,normalize(vec3(-wn.y*1.20,wn.x*1.20,wn.z)),gwear);pn.xy*=normalScale;
+    normal=normalize(mix(normal,normalize(graftFrame*pn),graftWeight));
+   }
+  `)
+  shader.fragmentShader='varying vec3 vBarkGraft;\n'+fragment
+ }
+ material.needsUpdate=true
+}
 export function campaignBarkRecipeFor(input={}){
   const {seed,macro,meso,micro,density}=barkMorphologyProfile(input)
   const base=campaignBarkRecipe,detail={...base.detail,macro,meso,micro}
@@ -34,10 +69,11 @@ const scenes=new WeakMap()
 // One small pool per scene; at most two optical profiles (shared tree
 // variants). The generator supplies identical seed/density/warp parameters
 // to its plate geometry and this material. Never acquire per tree/LOD.
-export function campaignBarkMaterial(scene,clock,wind,input={},weathered=false){
+export function campaignBarkMaterial(scene,clock,wind,input={},weathered=false,junction=false){
+  if(typeof junction!=='boolean'||junction&&!weathered)throw TypeError('Graft chart requires weathered wood')
   // One shared 512 bark set per species; trilinear mipmaps naturally
   // lower close optical detail at distance. Exposed wood stays 256.
-  const quality=2,exposedQuality=1,recipe=campaignBarkRecipeFor(input),recipeKey=JSON.stringify(recipe),key=recipeKey+(wind.coherentTree?'|wind:'+JSON.stringify(wind):'')
+  const quality=2,exposedQuality=1,recipe=campaignBarkRecipeFor(input),recipeKey=JSON.stringify(recipe),key=recipeKey+(wind.coherentTree?'|wind:'+JSON.stringify(wind):'')+(junction?'|graft':'')
   let state=scenes.get(scene)
   if(!state){state={clock,wind,weathered,pool:surfacePool({budgetBytes:2*surfaceBytes(quality)+(weathered?surfaceBytes(exposedQuality):0)}),materials:new Map(),sources:new Map(),exposed:null};scenes.set(scene,state)}
   if(state.clock!==clock||state.weathered!==weathered||(!state.wind.coherentTree||!wind.coherentTree)&&state.wind!==wind)throw TypeError('Bark material scene wind mismatch')
@@ -62,7 +98,7 @@ export function campaignBarkMaterial(scene,clock,wind,input={},weathered=false){
     maybeDispose()
   }
   try{
-    applyVegetationWind(material,wind,clock);if(weathered)applyBarkExposure(material,state.exposed.material)
+    applyVegetationWind(material,wind,clock);if(weathered)applyBarkExposure(material,state.exposed.material);if(junction)applyGraftBlend(material);if(clock.grounding)applyVegetationRootGrounding(material,clock.grounding)
     if(newSource){
       ownSceneLease(scene,[source,source.map,source.normalMap,source.roughnessMap],()=>{lease.release();state.sources.delete(recipeKey);maybeDispose()})
       state.sources.set(recipeKey,entry)
