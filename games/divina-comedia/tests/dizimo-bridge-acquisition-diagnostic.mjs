@@ -23,11 +23,27 @@ if(seamDir)mkdirSync(seamDir,{recursive:true})
 // software Chromium's repeated compositor mailbox crash on page.screenshot.
 const snap=async name=>{if(out){const image=await page.evaluate(()=>{lab.view.draw(0,null);return document.querySelector('#world').toDataURL('image/png')});const bytes=Buffer.from(image.split(',')[1],'base64');assert.ok(bytes.length>10000);writeFileSync(join(out,name+'.png'),bytes)}}
 try{
+  if(process.env.TRACE_LOADS)await (await import('../../../tools/body-campaign/watch.mjs')).watch(page)
   await page.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>raf(t=>{if(!window.bridgeFixtureFrozen)fn(t)})})
   console.log('open')
-  await page.goto(pathToFileURL('dist/test-index.html').href+'?dizimo-body=1')
+  const ordinary=process.env.DIZIMO_CAMPAIGN_PREFERENCE==='1'
+  const frames=Number(process.env.FILM_TICKS??0)
+  if(frames){
+    assert.ok(out&&ordinary)
+    await page.exposeFunction('bridgeFrame',(j,data)=>writeFileSync(join(out,String(j).padStart(4,'0')+'.jpg'),Buffer.from(data.split(',')[1],'base64')))
+  }
+  await page.goto(pathToFileURL(process.env.HTML??'dist/test-index.html').href+(ordinary?'':'?dizimo-body=1'))
   await page.waitForFunction(()=>window.lab)
-  assert.equal(new URL(page.url()).searchParams.get('dizimo-body'),'1')
+  if(ordinary){
+    await page.getByRole('button',{name:'Opções',exact:true}).click()
+    const pref=page.locator('label').filter({hasText:'Corpo físico dos Dízimos'}).locator('input')
+    assert.equal(await pref.isChecked(),false)
+    await pref.check()
+    await page.reload()
+    await page.waitForFunction(()=>window.lab)
+    assert.equal(await page.evaluate(()=>lab.settings.guardProtection),true)
+  }else if(process.env.DIZIMO_REACH)await page.evaluate(()=>{lab.settings.guardProtection=true})
+  assert.equal(new URL(page.url()).searchParams.get('dizimo-body'),ordinary?null:'1')
   await page.evaluate(()=>{
     lab.settings.quality=0;document.querySelector('#world').requestPointerLock=undefined
     void lab.begin({name:'Peregrino · ponte',free:false,chapter:0,origin:'ice',difficulty:.57,kills:1,assists:0,deaths:0,blades:0,spells:0,parries:0,stars:[],choices:{},done:false,seeds:{0:234890,1:234891},levels:{0:{taken:[0,1,2],dead:[3],heard:false}}})
@@ -92,15 +108,25 @@ try{
   await snap('06-aqueronte')
   // The original bridge fixture just proved the same Game, camera and
   // actor crossed the real connection. The pilot cannot own a bridge mob.
-  const after=await page.evaluate(wallRadius=>{
+  const after=await page.evaluate(async({wallRadius,ordinary,frames,rosterIntact})=>{
     const g=lab.game,v=lab.view,p=g.p,dt=1/60
     if(!g.character?.surfaces||g.connection?.active||g.i!==1)throw Error('Destination authority unavailable')
+    if(ordinary&&(!g.guardProtection||!g.dizimoPilot||g.dizimoBodyEnabled||g.data.free))throw Error('Missing normal campaign protection after crossing')
     let a
     const nativeVelocity={x:0,y:0,z:0}
    const witness={boneNames:['Humano','root','pelvis','spine_01','spine_02','spine_03','neck_01','Head','clavicle_l','upperarm_l','lowerarm_l','hand_l','middle_01_l','clavicle_r','upperarm_r','lowerarm_r','hand_r','middle_01_r','thigh_l','calf_l','foot_l','ball_l','thigh_r','calf_r','foot_r','ball_r'],reference:[],acquisition:null,hostAnchor:null}
    if(g.dizimoPilot){
      const takePush=g.dizimoPilot.takePush.bind(g.dizimoPilot),advance=g.dizimoPilot.step.bind(g.dizimoPilot)
      let pending=null,wrappedSlot=null,sampling=false
+     // Read the receipt only after the shared world publishes all slots.
+     let readPublished
+     const publish=g.dizimoPilot.after.bind(g.dizimoPilot)
+     g.dizimoPilot.after=(...args)=>{
+       const result=publish(...args)
+       readPublished?.()
+       readPublished=null
+       return result
+     }
      const snapshot=(slot,reference=false)=>{
        const rig=slot.run.articulated.rig
        // Read actual world matrix as already sampled by the native owner.
@@ -145,10 +171,12 @@ try{
        sampling=selected&&!!(prior||witness.acquisition)
        const result=advance(actor,dx,dz,dt)
        sampling=false
+       if(prior)readPublished=()=>{
        const after=g.dizimoPilot.receipt
        if(prior&&after?.owner==='rapier'&&after.impacts>(before?.impacts??0)){
          witness.acquisition={...prior,after,poseAfter:snapshot(slot),dt,dx,dz};pending=null
        }else if(prior){pending=null;witness.reference=[]}
+       }
        return result
      }
    }
@@ -166,7 +194,7 @@ try{
     g.character.probeAdoption=(body,dt,input)=>{const selected=body.kind==='guarda'&&body.id===a.id,t=Math.round(g.time*60),before=selected?JSON.stringify(body):null,result=probe(body,dt,input);if(selected){const old=adoption.get(t)??{attempts:0,accepted:0,unchanged:true};adoption.set(t,{attempts:old.attempts+1,accepted:old.accepted+Number(!!result),unchanged:old.unchanged&&before===JSON.stringify(body)})}return result}
     // After the real arrival and encounter spawn, isolate the selected guard
     // without repositioning it or changing HP; the paid Brasa is normal gameplay.
-    g.mobs=g.mobs.filter(m=>m===a);g.friends=[];g.shots=[];g.warnings=[]
+    if(!rosterIntact){g.mobs=g.mobs.filter(m=>m===a);g.friends=[];g.shots=[];g.warnings=[]}
     if(!g.equip('fire'))throw Error('Brasa must be available in chapter II')
     // Sight uses 6cm in Game.canSee; the actual friendly projectile uses
     // the authored 9cm wall-disc sweep. Approach by normal movement until
@@ -220,7 +248,8 @@ try{
     g.shoot=originalShoot
     if(observedShot)flight.push({tick:-1,...sampleShot(observedShot)})
     const paid={cost:beforeMana-p.mana,expected:base.cost,damage:base.damage,projectiles:g.shots.length-previousShots,cooldown:g.book.remaining('fire',g.time),castWitness}
-    const samples=[]
+    const samples=[],cameras=[]
+    if(frames)lab.settings.third=false
     const slot=v.cast.pool.get(a)
     for(let i=0;i<1020;i++){
       g.tick(dt,{})
@@ -228,12 +257,19 @@ try{
       if(observedShot&&g.shots.includes(observedShot))flight.push({tick:i,...sampleShot(observedShot)})
       const tick=Math.round(g.time*60)
       samples.push({tick:i,time:g.time,swell:g.climate.state.swell,hp:a.hp,receipt:r&&{...r},pos:[a.x,a.z],moving:a.moving,depth:g.field.depth(a.x,a.z),kcc:kcc.get(tick)||0,adoption:adoption.get(tick)??{attempts:0,accepted:0,unchanged:true},sameSlot:!slot||slot===v.cast.pool.get(a)})
-      if(i%120===0)v.draw(dt,null)
+      if(i<frames&&i%4===0){
+        v.draw(dt*4,null)
+        const gl=v.display.gl.getContext()
+        if(gl.getError()||gl.isContextLost())throw Error('Lost renderer')
+        cameras.push([i,...v.cam.position.toArray(),...v.cam.quaternion.toArray(),v.cam.fov])
+        await window.bridgeFrame(i,document.querySelector('#world').toDataURL('image/jpeg',.97))
+      }else if(i%120===0)v.draw(dt,null)
     }
     v.draw(dt,null)
     g.onProjectileEvent=previousEvent
-    return {roster,activation,selected:a.id,initialHp,paid,approach,witness,projectile:{launches,terminals,flight},samples,final: g.dizimoPilot?.receipt,chapter:g.i,physicalBrasa:g.physicalBrasa}
-  },wallRadius)
+    return {cameras,ordinary,rosterIntact,roster,activation,selected:a.id,initialHp,paid,approach,witness,projectile:{launches,terminals,flight},samples,final: g.dizimoPilot?.receipt,chapter:g.i,physicalBrasa:g.physicalBrasa}
+  },{wallRadius,ordinary,frames,rosterIntact:process.env.FULL_ROSTER==='1'})
+  if(out&&process.env.TRACE_LOADS)await (await import('../../../tools/body-campaign/watch.mjs')).saveLoads(page,out)
   if(out)writeFileSync(join(out,'07-dizimo-body.json'),JSON.stringify(after,null,2))
   assert.equal(after.selected,100)
   assert.ok(after.activation.length>0,'actual campaign pose clock activation witness')
@@ -253,10 +289,23 @@ try{
   assert.ok(after.samples.every(s=>s.kcc+s.adoption.attempts<=1&&s.adoption.unchanged))
   assert.ok(after.samples.every(s=>s.receipt?.owner!=='rapier'||s.kcc===0))
   const returned=after.samples.findIndex(s=>s.receipt?.id===100&&s.receipt.owner==='kcc'&&s.receipt.returns===1&&s.receipt.joints===0&&s.adoption.accepted===1)
-  assert.ok(returned>=0,'real campaign body must return via one accepted adoption')
-  assert.ok(after.samples.slice(returned+1).some(s=>s.receipt?.owner==='kcc'&&s.moving>.1),'real campaign locomotion resumes')
-  await snap('07-dizimo-body-recovered')
+  const prior=ordinary&&process.env.CONTROL==='396'
+  if(prior){
+    assert.equal(returned,-1)
+    assert.ok(Math.abs(after.final.peakRecoveryPenetration-.007411166)<1e-7)
+    assert.equal(after.final.owner,'rapier')
+  }else{
+    assert.ok(returned>=0,'real campaign body must return via one accepted adoption')
+    assert.equal(after.samples.reduce((n,r)=>n+r.adoption.accepted,0),1)
+    assert.ok(after.samples.slice(returned+1).some(s=>s.receipt?.owner==='kcc'&&s.kcc===1&&s.moving>.1),'real campaign locomotion resumes')
+    if(ordinary){
+      assert.ok(after.samples.some(s=>s.receipt?.control?.lead))
+      assert.ok(after.samples[returned].receipt.peakRecoveryPenetration<=.004)
+      assert.ok(after.samples.filter(s=>s.tick>returned&&s.kcc===1&&s.moving>.1).length>=120)
+    }
+    await snap('07-dizimo-body-recovered')
+  }
 
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
-  console.log('PASS actual campaign crossing and exclusive Guarda Dízimo handoff')
+  console.log(prior?'Reproduced #396 transfer stall':'PASS actual campaign crossing and exclusive Guarda Dízimo handoff')
 }finally{await browser.close()}

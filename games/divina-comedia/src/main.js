@@ -84,6 +84,8 @@ const settings = validatedPreferences(
     cloudDetail: DEFAULT_CLOUD_PREFERENCE,
     voices: true,
     hints: true,
+    // Apply the saved campaign preference only at session creation.
+    guardProtection: false,
     postprocessing: postprocessingPreference(storedSettings,gameSpec.visuals),
   },
   storedSettings,
@@ -628,6 +630,9 @@ function options(back) {
     ['motion', 'Balanço da câmera'],
     ['voices', 'Vozes locais'],
     ['hints', 'Dicas iniciais'],
+    ...(!bridgeMode&&!dedicatedVoxelMode&&!studioTest&&!custom&&!campaign?[
+      ['guardProtection','Corpo físico dos Dízimos · experimental, na próxima partida do Aqueronte'],
+    ]:[]),
   ]) {
     const row = document.createElement('label')
     row.className = 'row'
@@ -1093,7 +1098,9 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null) {
     game?.disposeMotion()
     game = null
     monitor.reset('divina-comedia')
-    game = new Game(data, dispatch, { physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1',dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
+    game = new Game(data, dispatch, {
+      guardProtection:settings.guardProtection&&(!data.free||dizimoBodyRequested)&&!voxelMode&&!bridgeMode&&!studioTest&&!custom&&!campaign,
+      physicalBrasa: new URLSearchParams(location.search).get('brasa-impact') === '1',dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
     if(dizimoPreviewMode)prepareDizimoPreview(game)
     if(voxelMode){prepareVoxelGame(game,voxelEntry);if(game.voxelSelvaFar)game.voxelFarWorkerFactory=createBrowserVoxelFarFactory(voxelFarWorkerSource)}
     game.save()

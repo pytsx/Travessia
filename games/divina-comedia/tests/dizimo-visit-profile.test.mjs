@@ -36,3 +36,22 @@ test('ordinary explicit Aqueronte uses complete real free-game roster/start, unc
   assert.throws(()=>dizimoOrdinaryData(-1),/Seed/)
  }finally{g.disposeMotion();legacy.disposeMotion()}
 })
+
+test('campaign protection preserves patrol, progression and normal checkpoint events',()=>{
+  const start=()=>({...fresh('Corpo',false),chapter:1,seeds:{1:234891}})
+  const events=[]
+  const g=new Game(start(),type=>events.push(type),{guardProtection:true})
+  const base=new Game(start())
+  try{
+    assert.equal(base.guardProtection,false)
+    assert.equal(g.guardProtection,true)
+    assert.equal(g.dizimoPreview,false)
+    assert.equal(g.dizimoBodyEnabled,false)
+    assert.equal(g.forestOwnership,base.forestOwnership)
+    assert.deepEqual([g.p.x,g.p.z,g.p.hp,g.p.mana],[base.p.x,base.p.z,base.p.hp,base.p.mana])
+    assert.ok(g.waves)
+    g.save()
+    assert.ok(events.includes('save'))
+    assert.equal(g.data.guardProtection,undefined)
+  }finally{g.disposeMotion();base.disposeMotion()}
+})
