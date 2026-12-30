@@ -18,7 +18,7 @@ em passos da simulação aberta. Fechar o jogo pausa o vale.
 
 ## Construção na partida
 
-- Use **V** para alternar a câmera. Em terceira pessoa, o telhado e as paredes que separam a câmera da personagem somem por dentro. Do lado de fora, a casa inteira só some quando encobre a personagem. A colisão continua ativa. Cercas e árvores continuam visíveis.
+- Use **V** para alternar a câmera. Em terceira pessoa, o telhado e as paredes que separam a câmera da personagem somem por dentro. Do lado de fora, quando a construção encobre a personagem, apenas o piso e a fundação térrea permanecem para marcar a planta; paredes, telhado, escadas internas e pavimento superior ficam ocultos até a visão desobstruir. A colisão continua ativa. Cercas e árvores continuam visíveis.
 
 - Use **V** para alternar entre a visão próxima da personagem e a visão alta. Arraste com o botão direito para orbitar. A roda ajusta o zoom.
 - Abra **Planta** com **B**. A câmera permite deslocamento local por WASD, rotação e vista ortográfica. A personagem conserva a posição e a gravidade. **B** ou **Esc** retorna à partida.

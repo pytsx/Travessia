@@ -21,6 +21,7 @@ export async function interior(page,out){
   shots.push({name,...r,distance})
   assert.ok(r.trees && y>=p.y+1.56-.001 && distance>=1.649)
   assert.equal(r.parts.length,16)
+  assert.equal(r.parts.filter(t=>t.kind==='floor'&&t.visible).length,4,'ground footprint stays visible')
   return masked
  }
  await walk('s','z',4.02,1)
@@ -42,7 +43,9 @@ export async function interior(page,out){
  await walk('w','z',-.9,-1)
  assert.equal((await shot('lado')).length,0)
  await walk('a','x',-.58,-1)
- assert.equal((await shot('atras')).length,16)
+ const behind=await shot('atras')
+ assert.equal(behind.length,12)
+ assert.ok(behind.every(p=>p.kind!=='floor'),'only the floor footprint remains outside')
  await walk('d','x',2.13,1)
  assert.equal((await shot('desobstruida')).length,0)
  if(out)writeFileSync(out+'/interior.json',JSON.stringify(shots,null,2)+'\n')
