@@ -5,6 +5,23 @@ import { terrainMaterialReliefSteps } from './terrain.js'
 import {terrainSurfaceDepositSteps} from './terrain-surface-deposit.js'
 
 const mix = (a, b, t) => a + (b - a) * t
+// The immutable authored river owns this separability contract. A custom
+// or wrapped bank callback has no token, so it is sampled exactly as before.
+const riverColumn = Symbol('native river column')
+export function cacheRiverBankColumns(bank,limit=257){
+  if(typeof bank!=='function'||!Number.isInteger(limit)||limit<1||limit>2049)throw new TypeError('Expected bank and bounded grid columns')
+  const create=bank[riverColumn]
+  if(!create)return bank
+  const columns=new Map()
+  return (x,z)=>{
+    let sample=columns.get(x)
+    if(!sample){
+      if(columns.size>=limit)return bank(x,z)
+      sample=create(x);columns.set(x,sample)
+    }
+    return sample(z)
+  }
+}
 function ease(t) {
   t = Math.min(1, Math.max(0, t))
   return t * t * (3 - 2 * t)
@@ -38,6 +55,10 @@ export function* riverValleySteps(spec, generate) {
       (1.15 * n(x / 8, 22) + 0.54 * n(x / 2.8, 3) + 0.27 * n(x / 0.96, 4))
   const surface = (x) => -0.012 * x
   const bank = (x, z) => Math.abs(z - river(x)) - radius(x)
+  Object.defineProperty(bank,riverColumn,{value:x=>{
+    const center=river(x),width=radius(x)
+    return z=>Math.abs(z-center)-width
+  }})
   const path = (z) =>
     ease((Math.abs(z - crossing) - 6) / 14) *
     ease((pathEnd - Math.abs(z)) / 12) *
