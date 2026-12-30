@@ -57,10 +57,11 @@ export function prepareVegetationPoseFrame(snapshot,options){
  if(limbAmplitude){const tx=p=>{const q=directionTransform(directionTransform(p,bm),im);return world?directionTransform(q,mm):q},det=dot(tx([1,0,0]),cross(tx([0,1,0]),tx([0,0,1])));det2=Math.max(.000001,det*det)}
  // Internal canonical array kernel. Geometry and response arrays were validated
  // by their owning surface before this frame is prepared.
- return function pose(position,at,bend,limbFlex,li,limbResponse,ri,out,oi){
+ return function pose(position,at,bend,limbFlex,li,limbResponse,ri,out,oi,groundY=0){
   let px=f(position[at]),py=f(position[at+1]),pz=f(position[at+2]),x,y,z
   if(bm){x=bm[0]*px+bm[4]*py+bm[8]*pz+bm[12];y=bm[1]*px+bm[5]*py+bm[9]*pz+bm[13];z=bm[2]*px+bm[6]*py+bm[10]*pz+bm[14];px=x;py=y;pz=z}
   if(im){x=im[0]*px+im[4]*py+im[8]*pz+im[12];y=im[1]*px+im[5]*py+im[9]*pz+im[13];z=im[2]*px+im[6]*py+im[10]*pz+im[14];px=x;py=y;pz=z}
+  if(groundY)py+=groundY;
   if(world&&mm){x=mm[0]*px+mm[4]*py+mm[8]*pz+mm[12];y=mm[1]*px+mm[5]*py+mm[9]*pz+mm[13];z=mm[2]*px+mm[6]*py+mm[10]*pz+mm[14];px=x;py=y;pz=z}
   x=px+ox;z=pz+oz
   const gust=tree?.gust??(C.gustBase+C.gustAmplitude*Math.sin(x*C.gustX+z*C.gustZ-t*C.gustTime)),wave=tree?.wave??(Math.sin(x*C.waveX+z*C.waveZ-t*C.waveTime)+C.wave2*Math.sin(x*C.wave2X-t*C.wave2Time)),fl=flutter?Math.sin(x*C.flutterX+z*C.flutterZ-t*C.flutterTime)*C.flutterAmplitude:0
@@ -94,7 +95,8 @@ export function prepareVegetationPoseFrame(snapshot,options){
  }
 }
 export function evaluateVegetationPose(snapshot,options){
- const {position,bend,limbAmplitude=0,limbFlex=null,limbResponseMax=0,limbResponse=null}=options
+ const {position,bend,limbAmplitude=0,limbFlex=null,limbResponseMax=0,limbResponse=null,groundY=0}=options
+ if(!Number.isFinite(groundY)||Math.abs(groundY)>8||groundY&&options.space!=='batch')throw TypeError('Invalid root ground pose')
  if(!finite(position,3)||!Number.isFinite(f(bend))||bend<0||(limbAmplitude>0||limbResponseMax>0)&&(!finite(limbFlex,4)||limbFlex[3]<0||limbFlex[3]>1)||limbResponse&&!finite(limbResponse,3)||limbResponse&&Math.hypot(...limbResponse)>limbResponseMax+1e-6)throw new TypeError('Invalid vegetation vertex pose')
- const evaluate=prepareVegetationPoseFrame(snapshot,options),out=[0,0,0];evaluate(position,0,bend,limbFlex,0,limbResponse,0,out,0);return out
+ const evaluate=prepareVegetationPoseFrame(snapshot,options),out=[0,0,0];evaluate(position,0,bend,limbFlex,0,limbResponse,0,out,0,groundY);return out
 }

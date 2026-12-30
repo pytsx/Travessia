@@ -15,14 +15,33 @@ export function vegetationVertexArrays([data,indices,metadata],{bendHeight,bendB
   for(const i of indices)if(!Number.isInteger(i)||i<0||i>=weights.length)throw new TypeError('Invalid vegetation index')
   let limbFlex=null
   if(metadata?.limbFlex){limbFlex=Float32Array.from(metadata.limbFlex);if(limbFlex.length!==weights.length*4||!limbFlex.every(Number.isFinite))throw TypeError('Invalid limb flex');for(let i=0;i<limbFlex.length;i+=4)if(limbFlex[i+3]<0||limbFlex[i+3]>1||Math.hypot(limbFlex[i],limbFlex[i+1],limbFlex[i+2])>20.00001)throw TypeError('Invalid limb flex')}
-  let limbGroups=null;if(metadata?.limbGroups){if(metadata.limbGroups.length!==weights.length||!Array.from(metadata.limbGroups).every(i=>Number.isInteger(i)&&i>=0&&i<32))throw TypeError('Invalid limb groups');limbGroups=Uint16Array.from(metadata.limbGroups)}return {positions:Float32Array.from(vertices),uv:Float32Array.from(uv),bend:Float32Array.from(weights),indices,...(limbFlex?{limbFlex}:{}),...(limbGroups?{limbGroups}:{})}
+  let rootGround=null,rootGroundSlope=null,rootGroundGradient=null,rootGroundExtra=null;if(metadata?.rootGround){rootGround=Float32Array.from(metadata.rootGround);rootGroundSlope=Float32Array.from(metadata.rootGroundSlope??[]);if(metadata.rootGroundGradient){rootGroundGradient=Float32Array.from(metadata.rootGroundGradient);rootGroundExtra=Float32Array.from(metadata.rootGroundExtra??[]);if(rootGroundExtra.length!==weights.length*4||!rootGroundExtra.every(Number.isFinite))throw TypeError('Invalid sparse root geometry');if(rootGroundGradient.length!==weights.length*8||!rootGroundGradient.every(Number.isFinite))throw TypeError('Invalid buttress terrain gradient')}if(rootGround.length!==weights.length*3||rootGroundSlope.length!==weights.length*2||!rootGroundSlope.every(Number.isFinite))throw TypeError('Invalid root terrain attributes');for(let i=0;i<rootGround.length;i+=3){const a=rootGround[i],b=rootGround[i+1],w=rootGround[i+2];if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||a>21||b<0||b>21||!Number.isFinite(w)||w<0||w>1)throw TypeError('Invalid root terrain site');if(a!==21||b!==21)weights[i/3]=0}}
+  let limbGroups=null;if(metadata?.limbGroups){if(metadata.limbGroups.length!==weights.length||!Array.from(metadata.limbGroups).every(i=>Number.isInteger(i)&&i>=0&&i<32))throw TypeError('Invalid limb groups');limbGroups=Uint16Array.from(metadata.limbGroups)}return {positions:Float32Array.from(vertices),uv:Float32Array.from(uv),bend:Float32Array.from(weights),indices,...(limbFlex?{limbFlex}:{}),...(limbGroups?{limbGroups}:{}),...(rootGround?{rootGround,rootGroundSlope,...(rootGroundGradient?{rootGroundGradient,rootGroundExtra}:{})}:{})}
+}
+// Branch optical chart and supplemental root anchors are mutually
+// exclusive at a vertex. Exact integer pair + two original float32
+// coefficients use the same vec3 attribute, with disjoint tag domain.
+export function vegetationGraftAttribute(count,entries,extra=null){
+ if(!entries&&!extra)return null
+ const a=new Float32Array(count*3)
+ for(const [i,u,v,w] of entries??[]){
+  if(!Number.isInteger(i)||i<0||i>=count||![u,v,w].every(Number.isFinite)||u< -1024||w<0||w>1)throw TypeError('Invalid graft optical chart')
+  a.set([u,v,w],i*3)
+ }
+ if(extra){if(extra.length!==count*4)throw TypeError('Invalid packed root graft')
+  for(let i=0;i<count;i++){const [x,y,t,b]=extra.subarray(i*4,i*4+4);if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>21||y<0||y>21||!Number.isFinite(t)||t<0||t>1||!Number.isFinite(b)||b<0||b>1)throw TypeError('Invalid packed root sites');if(!b)continue
+   if(a[i*3+2]!==0)throw Error('Root anchors overlap optical branch graft')
+   a.set([-2048-x*32-y,t,b],i*3)
+  }
+ }
+ return a
 }
 export function vegetationGeometry(source,options){
-  const {positions,uv,bend,indices,limbFlex,limbGroups}=vegetationVertexArrays(source,options),geometry=new T.BufferGeometry()
+  const {positions,uv,bend,indices,limbFlex,limbGroups,rootGround,rootGroundSlope,rootGroundGradient,rootGroundExtra}=vegetationVertexArrays(source,options),geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geometry.setAttribute('bend',new T.Float32BufferAttribute(bend,1));if(limbFlex)geometry.setAttribute('limbFlex',new T.Float32BufferAttribute(limbFlex,4));if(limbGroups)geometry.setAttribute('limbGroup',new T.BufferAttribute(limbGroups,1))
-  geometry.setIndex(indices);geometry.computeVertexNormals()
+  if(rootGround){geometry.setAttribute('rootGround',new T.Float32BufferAttribute(rootGround,3));geometry.setAttribute('rootGroundSlope',new T.Float32BufferAttribute(rootGroundSlope,2))}if(rootGroundGradient){for(const i of indices)if(rootGroundSlope[i*2]!==0||rootGroundSlope[i*2+1]!==0)throw Error('Connected root surface retained legacy slope vertices');const a=new Float32Array(rootGroundGradient.length/2),b=new Float32Array(a.length);for(let i=0;i<rootGroundGradient.length/8;i++){a.set(rootGroundGradient.subarray(i*8,i*8+4),i*4);b.set(rootGroundGradient.subarray(i*8+4,i*8+8),i*4)}geometry.setAttribute('rootGroundGradientA',new T.Float32BufferAttribute(a,4));geometry.setAttribute('rootGroundGradientB',new T.Float32BufferAttribute(b,4))}const graft=vegetationGraftAttribute(bend.length,source[2]?.graftBlendEntries,rootGroundExtra);if(graft)geometry.setAttribute('barkGraft',new T.BufferAttribute(graft,3));geometry.setIndex(indices);geometry.computeVertexNormals()
   return geometry
 }
 export function inspectVegetationBend(geometry,attribute='bend',maximum=Infinity){
@@ -46,7 +65,89 @@ export function createVegetationBranchView(table){
  return Object.freeze({uniforms,textures:Object.freeze([keys,values]),update(next){if(disposed)throw Error('Branch view disposed');if(!next){uniforms.limbActive.value=0;return}if(next.mask!==source.mask||next.rows!==source.rows||next.maxGroups!==source.maxGroups)throw Error('Different branch pose dimensions');if(next!==source){keys.image.data=next.keys;values.image.data=next.values;keys.needsUpdate=values.needsUpdate=true;uniforms.limbOwnerSalt.value=next.salt;source=next;revision=next.revision}else if(revision!==next.revision){revision=next.revision;values.needsUpdate=true}uniforms.limbActive.value=next.active?1:0},dispose(){if(!disposed){disposed=true;keys.dispose();values.dispose()}}})
 }
 
-export function createVegetationWindClock({spatial=false,branches=null}={}){
+// Static root terrain values share the already resident native vegetation
+// owner key texture. Six texels/owner, one texture, no per-frame upload.
+export function createVegetationRootView(table,branches){
+ if(!branches?.uniforms||!table||!Number.isInteger(table.rows)||table.rows<1||table.rows>2048||!(table.values instanceof Float32Array)||table.values.length!==table.rows*24)throw TypeError('Invalid root terrain view')
+ const texture=new T.DataTexture(table.values,6,table.rows,T.RGBAFormat,T.FloatType);texture.magFilter=texture.minFilter=T.NearestFilter;texture.generateMipmaps=false;texture.needsUpdate=true
+ const uniforms={rootGroundKeys:branches.uniforms.limbOwnerKeys,rootGroundMask:branches.uniforms.limbOwnerMask,rootGroundSalt:branches.uniforms.limbOwnerSalt,rootGroundValues:{value:texture}}
+ return Object.freeze({texture,uniforms,gradient:!!table.gradient,dispose(){texture.dispose()}})
+}
+const rootGroundGLSL=`
+uniform highp sampler2D rootGroundKeys,rootGroundValues;
+uniform highp int rootGroundMask;
+uniform highp uint rootGroundSalt;
+attribute vec3 rootGround;
+#ifndef ROOT_GROUND_GRADIENT
+attribute vec2 rootGroundSlope;
+#endif
+uint rootGroundHash(vec2 p){uint x=floatBitsToUint(p.x==0.?0.:p.x),z=floatBitsToUint(p.y==0.?0.:p.y),h=x^(z*0x9e3779b1u)^rootGroundSalt;h^=h>>16u;h*=0x7feb352du;h^=h>>15u;h*=0x846ca68bu;h^=h>>16u;return h&uint(rootGroundMask);}
+float rootGroundSite(int slot,int index){return texelFetch(rootGroundValues,ivec2(index/4,slot),0)[index%4];}
+int rootGroundOwner(vec2 p){
+ int start=int(rootGroundHash(p));for(int probe=0;probe<8;probe++){vec4 k=texelFetch(rootGroundKeys,ivec2((start+probe)&rootGroundMask,0),0);if(k.w<.5)break;if(all(equal(k.xy,p)))return int(k.z);}return -1;
+}
+vec2 rootGroundPairFor(int row){return row<0?vec2(0.):vec2(rootGroundSite(row,int(rootGround.x)),rootGroundSite(row,int(rootGround.y)));}
+vec2 rootGroundPair(vec2 p){return rootGround.x>20.5&&rootGround.y>20.5?vec2(0.):rootGroundPairFor(rootGroundOwner(p));}
+#ifdef ROOT_GROUND_GRADIENT
+attribute vec4 rootGroundGradientA,rootGroundGradientB;
+attribute vec3 barkGraft;
+float rootGroundNeighbor(int row,vec4 a){int key=int(a.x)-1;return row<0||key<0?0.:mix(rootGroundSite(row,key/32),rootGroundSite(row,key%32),a.y);}
+#endif
+float rootGroundYFor(int row,vec2 pair){float value=mix(pair.x,pair.y,rootGround.z);
+ #ifdef ROOT_GROUND_GRADIENT
+ if(row>=0&&barkGraft.x< -1024.){int key=int(-barkGraft.x)-2048;value=mix(value,mix(rootGroundSite(row,key/32),rootGroundSite(row,key%32),barkGraft.y),barkGraft.z);}
+ #endif
+ return value;}
+float rootGroundY(vec2 p){
+ #ifdef ROOT_GROUND_GRADIENT
+ int row=(rootGround.x>20.5&&rootGround.y>20.5&&barkGraft.x>= -1024.)?-1:rootGroundOwner(p);return rootGroundYFor(row,rootGroundPairFor(row));
+ #else
+ vec2 values=rootGroundPair(p);return mix(values.x,values.y,rootGround.z);
+ #endif
+}
+`
+// Static shadow and the living visible/mirror paths evaluate the identical
+// root offsets. Physical pose evaluates these same packed Float32 values.
+export function applyVegetationRootGrounding(material,view,{wind=true}={}){
+ if(!view?.uniforms||typeof wind!=='boolean')throw TypeError('Invalid root grounding material')
+ const prior=material.onBeforeCompile,key=material.customProgramCacheKey.call(material);material.customProgramCacheKey=()=>key+'-root-ground-v3-'+Number(wind)+'-'+Number(view.gradient)
+ material.onBeforeCompile=function(shader,renderer){prior.call(this,shader,renderer);Object.assign(shader.uniforms,view.uniforms);let vertex=shader.vertexShader;if(view.gradient)vertex=vertex.replace('attribute vec3 barkGraft;','')
+  const shift='\n#ifdef USE_INSTANCING\nmvPosition.y+=rootGroundY(instanceMatrix[3].xz);\n#endif\n'
+  if(wind){const marker='vec2 vertexSite=mvPosition.xz+vegetationOrigin;';if(!vertex.includes(marker)||!vertex.includes('#include <beginnormal_vertex>'))throw Error('Root terrain needs native vegetation pose');vertex=vertex.replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
+   vec2 groundPair=vec2(0.);float groundY=0.;
+   #ifdef USE_INSTANCING
+   #ifdef ROOT_GROUND_GRADIENT
+   int groundOwner=(rootGround.x>20.5&&rootGround.y>20.5&&rootGroundGradientA.x<.5)?-1:rootGroundOwner(instanceMatrix[3].xz);
+   groundPair=rootGroundPairFor(groundOwner);
+   groundY=rootGroundYFor(groundOwner,groundPair);float gy=groundY;
+   vec2 groundGradient=vec2(0.);
+   if(rootGroundGradientA.x>.5)groundGradient=(rootGroundNeighbor(groundOwner,rootGroundGradientA)-gy)*rootGroundGradientA.zw+(rootGroundNeighbor(groundOwner,rootGroundGradientB)-gy)*rootGroundGradientB.zw;
+   groundGradient/=max(.001,length(instanceMatrix[1].xyz));
+   #else
+   groundPair=rootGroundPair(instanceMatrix[3].xz);groundY=mix(groundPair.x,groundPair.y,rootGround.z);
+   vec2 groundGradient=rootGroundSlope*(groundPair.y-groundPair.x)/max(.001,length(instanceMatrix[1].xyz));
+   #endif
+   objectNormal=normalize(objectNormal-vec3(groundGradient.x*objectNormal.y,0.,groundGradient.y*objectNormal.y));
+   #endif
+   `).replace(marker,'\n mvPosition.y+=groundY;\n'+marker)}
+  else{if(!vertex.includes('#include <project_vertex>'))throw Error('Root terrain depth projection');vertex=vertex.replace('#include <project_vertex>',`
+   vec4 mvPosition=vec4(transformed,1.);
+   #ifdef USE_BATCHING
+   mvPosition=batchingMatrix*mvPosition;
+   #endif
+   #ifdef USE_INSTANCING
+   mvPosition=instanceMatrix*mvPosition;
+   #endif
+   `+shift+`
+   vec4 rootGroundWorld=modelMatrix*mvPosition;mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;
+  `).replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
+   #if defined(USE_ENVMAP) || defined(DISTANCE) || defined(USE_SHADOWMAP) || defined(USE_TRANSMISSION) || NUM_SPOT_LIGHT_COORDS > 0
+   worldPosition=rootGroundWorld;
+   #endif`)}
+  shader.vertexShader=(view.gradient?'#define ROOT_GROUND_GRADIENT\n':'')+rootGroundGLSL+vertex
+ };material.needsUpdate=true
+}
+export function createVegetationWindClock({spatial=false,branches=null,grounding=null}={}){
   const clock={time:{value:0},strength:{value:1},origin:{value:new T.Vector2()}}
   // One small texture owned by the scene, not by each tree or material.
   // RG=start XZ, BA=end XZ, with linear hardware spatial interpolation.
@@ -56,7 +157,7 @@ export function createVegetationWindClock({spatial=false,branches=null}={}){
   if(texture){texture.magFilter=texture.minFilter=T.LinearFilter;texture.generateMipmaps=false;texture.needsUpdate=true}
   const field=texture?{texture:{value:texture},bounds:{value:new T.Vector3(-155,1/320,1/64)},blend:{value:0}}:null
   let source=null,revision=-1
-  return Object.freeze({...clock,field,...(branches?{branches}:{}),update(time,strength,originX=0,originZ=0){
+  return Object.freeze({...clock,field,...(branches?{branches}:{}),...(grounding?{grounding}:{}),update(time,strength,originX=0,originZ=0){
     if(!Number.isFinite(time)||!Number.isFinite(strength)||!Number.isFinite(originX)||!Number.isFinite(originZ)||strength<0||strength>2.6)throw new TypeError('Invalid vegetation wind state')
     clock.time.value=time;clock.strength.value=strength;clock.origin.value.set(originX,originZ)
   },updateField(next){
