@@ -225,14 +225,14 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
   const structure=constructionPlan(doc,worldExtent(doc))
   const staticParts=structure?.colliders.map(c=>({...c,r:Math.hypot(c.halfX,c.halfZ),walkable:true,yaw:0}))??[]
   const sectorDynamic=isSectorWorld(doc)&&doc.entities.some(e=>e.kind==='ball'||e.dynamic===true)
-  const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,terrainExtent:(river||voxel)?physicalBounds.extent:physicalTerrainExtent(doc),staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic||!!river||!!voxel})
+  const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,terrainExtent:(river||voxel)?physicalBounds.extent:physicalTerrainExtent(doc),staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic||!!river||!!voxel,residentKinematics:!!river&&patrolIds.size>0})
   let riverActive=false,voxelPlaying=false
   const requireRiver=()=>{if(river&&!riverActive)throw Error('Aguarde a ativação física e visual da travessia.')}
   const bodies = new Map(),definitions=new Map(),npcPoses=new Map()
   const residence=sectorDynamic?createRigidResidence({capacity:24,capture:physics.capture,remove:physics.removeDynamic,
     restore(id,state){physics.add({...definitions.get(id),state});return true}}):null
   let terrainResidence,terrainFocus,residencePlan
-  const active=item=>!item.dynamic||!residence||residence.isActive(item.entity.id)
+  const active=item=>!item.retired&&(!item.dynamic||!residence||residence.isActive(item.entity.id))
   // Conservative support radius includes the maximum accepted external
   // horizontal impulse displacement for one fixed tick plus clearance.
   const supportRadius=item=>(item.shape==='box'?Math.hypot(item.halfX,item.halfZ):item.r)+140*rigidStep+.25
@@ -328,7 +328,7 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
   }
   const positions = () => {
     live()
-    return [...bodies.values()].map(item => ({ id: item.entity.id, ...position(item),...(npcPoses.get(item.entity.id)??{}),...(residence?{resident:active(item)}:{}) }))
+    return [...bodies.values()].map(item => ({ id: item.entity.id, ...position(item),...(item.retired?{retired:true}:{}),...(npcPoses.get(item.entity.id)??{}),...(residence?{resident:active(item)}:{}) }))
   }
   function advance() {
     const dt = rigidStep
@@ -376,6 +376,13 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
   }
   return {
     shots, impacts, positions,
+    retireActor(id){
+      live()
+      const item=bodies.get(id)
+      if(item?.entity.character?.role!=='enemy'||!physics.retireProxy(id))return false
+      item.retired=true
+      return true
+    },
     claimNpcPose(id){
       live()
       if(!patrolIds.has(id)||npcPoses.has(id))throw Error('Patrulha não autorizada.')
@@ -420,7 +427,7 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
     clearSegment:physics.clearSegment,
     colliders(includeSuspended=false) {
       live()
-      return [...bodies.values()].filter(item => item.entity.solid&&(active(item)||includeSuspended)).map(item => {
+      return [...bodies.values()].filter(item => !item.retired&&item.entity.solid&&(active(item)||includeSuspended)).map(item => {
         const { entity, r, height, yaw, foundation } = item
         const { x, y, z } = position(item)
         return {

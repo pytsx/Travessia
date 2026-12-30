@@ -9,9 +9,10 @@ const keys=(o,fields)=>o&&Object.getPrototypeOf(o)===Object.prototype&&Object.ke
 export function validateNpcPatrols(doc,extent){
   const profile=doc.npcPatrols
   if(profile===undefined)return []
+  const valley=doc.terrainProfile?.valley&&doc.riverCrossing?.version===1&&finite(extent,32,56)
   if(!keys(profile,['version','actors'])||profile.version!==1||!Array.isArray(profile.actors)||profile.actors.length<1||profile.actors.length>4||
-    extent!==32||doc.worldSize===256||doc.terrainProfile!==undefined||doc.sceneSegments!==undefined||doc.boundaryTopology!==undefined||doc.water!==undefined||doc.riverCrossing!==undefined||doc.voxelTerrain!==undefined||doc.building!==undefined)
-    throw Error('Patrulhas requerem cena residente seca de 64 m, até quatro humanos.')
+    (!valley&&(extent!==32||doc.terrainProfile!==undefined||doc.riverCrossing!==undefined))||doc.worldSize===256||doc.sceneSegments!==undefined||doc.boundaryTopology!==undefined||doc.water!==undefined||doc.voxelTerrain!==undefined||doc.building!==undefined)
+    throw Error('Patrulhas requerem cena residente seca de 64 m ou vale com ponte, até quatro humanos.')
   const ids=new Set()
   for(const p of profile.actors){
     const e=doc.entities.find(e=>e.id===p?.actorId)

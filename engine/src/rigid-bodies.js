@@ -16,7 +16,8 @@ const groups = (member, filter) => (member << 16) | filter
 const rotation = yaw => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
 const finite = (...values) => values.every(Number.isFinite)
 
-export function rigidWorld(field, { extent = field.step * field.resolution / 2, terrainExtent = extent, limit = 120, staticOnly = false, streamedTerrain = false, terrainOcclusion = false, bodyLimit = 120, jointLimit = 115, contactHz, articulatedFluid } = {}) {
+export function rigidWorld(field, { extent = field.step * field.resolution / 2, terrainExtent = extent, limit = 120, staticOnly = false, streamedTerrain = false, residentKinematics = false, terrainOcclusion = false, bodyLimit = 120, jointLimit = 115, contactHz, articulatedFluid } = {}) {
+  if(typeof residentKinematics!=='boolean'||residentKinematics&&!streamedTerrain)throw RangeError('Resident proxies require terrain parts')
   if(typeof terrainOcclusion!=='boolean'||terrainOcclusion&&!streamedTerrain)throw RangeError('Terrain occlusion requires streamed terrain')
   if(articulatedFluid!==undefined&&(!articulatedFluid||typeof articulatedFluid.sample!=='function'||articulatedFluid.audit!==undefined&&typeof articulatedFluid.audit!=='boolean'))throw RangeError('Invalid articulated fluid environment')
   if(contactHz!==undefined && (!Number.isFinite(contactHz)||contactHz<1||contactHz>240))throw RangeError('Invalid contact frequency')
@@ -63,7 +64,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     if (objects.size >= limit || !Number.isSafeInteger(id) || id < 1 || objects.has(id) ||
         !finite(friction, restitution) || friction < 0 || restitution < 0 || restitution > 1 ||
         typeof sensor !== 'boolean' || (sensor && (dynamic || !solid)) ||
-        typeof kinematic !== 'boolean' || (kinematic && (dynamic || !solid || sensor || staticOnly || streamedTerrain)) ||
+        typeof kinematic !== 'boolean' || (kinematic && (dynamic || !solid || sensor || staticOnly || (streamedTerrain&&!residentKinematics))) ||
         !finite(x, y, z, height, yaw, mass) || height <= 0 || mass <= 0 ||
         Math.abs(x) > extent || Math.abs(z) > extent ||
         !['ball', 'box', 'cylinder'].includes(shape) || (shape !== 'box' && (!finite(r) || r <= 0)) ||
@@ -262,7 +263,7 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
       if(hit>=0&&hit<=1)return false
     }
     for(const [id,item] of objects){
-      if(id===except||!item.solid||item.sensor||!item.collider)continue
+      if(item.retired||id===except||!item.solid||item.sensor||!item.collider)continue
       const hit=item.collider.castRay(ray,1,true)
       if(hit>=0&&hit<=1)return false
     }
@@ -280,12 +281,22 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     if(!finite(...h,...m))throw RangeError('Invalid native occupancy bounds')
     const shape=new R.Cuboid(...h),point={x:m[0],y:m[1],z:m[2]},q={x:0,y:0,z:0,w:1}
     for(const item of objects.values()){
-      if(item.sensor||!item.collider||!item.solid&&!item.dynamic)continue
+      if(item.retired||item.sensor||!item.collider||!item.solid&&!item.dynamic)continue
       if(item.collider.intersectsShape(shape,point,q))return true
     }
     return false
   }
   return {
+    // Remove a solid proxy for the rest of this simulation only. Keep
+    // its pose so the owner can still release a kinematic lease safely.
+    retireProxy(id){
+      live()
+      const item=objects.get(id)
+      if(!item?.solid||item.dynamic||item.sensor||item.retired)return false
+      item.collider.setEnabled(false)
+      item.retired=true
+      return true
+    },
     add, pose, claimKinematic, supported, impulse, force, step, clearSegment, occupiesBounds,
     attachBody(options) {
       live()

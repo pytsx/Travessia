@@ -9,6 +9,7 @@ await mkdir(out,{recursive:true})
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--disable-audio-output']})
 const context=await browser.newContext({viewport:{width:1280,height:720},offline:true,acceptDownloads:true})
 const trace=[],errors=[],requests=[],events=[],stages=[],frames=[]
+const integrated=process.env.BRIDGE_SIMPLE!=='1'
 let p,stage=''
 async function open(file){
  p=await context.newPage()
@@ -56,6 +57,24 @@ async function save(btn,name){
  const [d]=await Promise.all([p.waitForEvent('download'),click(btn)])
  await d.saveAs(out+'/'+name);return readFile(out+'/'+name,'utf8')
 }
+async function cast(kind,name,x,z){
+ mark(kind==='guide'?'Guia e diálogo':'Vigia e perseguição')
+ await click('#ws-content')
+ await click('[data-insert='+kind+']')
+ await p.waitForFunction(()=>document.querySelector('#lab-status').textContent.includes('Clique no terreno'))
+ const box=await p.locator('#lab-canvas').boundingBox()
+ await click('#lab-canvas',{x:Math.round(box.width*(x ? .58 : .46)),y:Math.round(box.height*.7)})
+ await visible('#cast-person')
+ await type('#lab-x',x);await type('#lab-z',z)
+ await type('#cast-name',name)
+ if(kind==='guide')await type('#cast-line','A sentinela guarda o caminho. Use Brasa e leve este ramo ao outro lado.')
+ else await choose('#cast-response','chase')
+ await type('#cast-sight',10)
+ await click('#cast-actor');await check()
+ await p.locator('#cast-person').scrollIntoViewIfNeeded()
+ await shot('01-'+kind)
+ await click('#ws-unselect')
+}
 async function project(){
  await open('dist/studio.html')
  await visible('#ws:not([inert])')
@@ -68,10 +87,24 @@ async function project(){
  await click('[data-land=river]')
  await p.waitForFunction(()=>document.querySelector('#lab-river-crossing-runtime').dataset.active==='true')
  await check();await shot('01-vale')
+ if(integrated){
+   mark('Bosque procedural')
+   await type('#land-count','16');await type('#land-radius','18')
+   await click('[data-land=grove]');await p.waitForFunction(()=>document.querySelectorAll('[data-entity]').length===16)
+   await cast('guide','Virgílio',2,5)
+   await cast('enemy','Sentinela',0,3)
+   mark('Feitiço e custo')
+   await type('#cast-spell','Brasa')
+   await click('#cast-apply');await check();await shot('01-brasa')
+ }
  mark('Missão da primeira margem')
  await click('#ws-story')
  await type('#story-title','Entre duas margens');await type('#story-chapter','Selva Escura');await click('#story-start')
- await type('#story-quest','Atravesse a ponte');await type('#story-reward','Ramo')
+ if(integrated){
+   await choose('#story-when','talk')
+   await choose('#story-opponent',await p.locator('#story-opponent option').last().getAttribute('value'))
+ }
+ await type('#story-quest',integrated?'Peça passagem':'Atravesse a ponte');await type('#story-reward','Ramo')
  await click('#story-save');await check()
  mark('Conectar a outra margem')
  await type('#story-next','Aqueronte')
@@ -121,6 +154,22 @@ async function play(doc){
  await open(out+'/Margens.html')
  mark('Jogar sem rede')
  await click('#lab-session-action-play');await waitHud('Selva Escura');await p.focus('#lab-canvas')
+ if(integrated){
+   mark('A conversa e o duelo')
+   await waitHud('1  Aceitar');await shot('03-conversa')
+   action('key','1');await p.keyboard.press('1')
+   await waitHud('90 PV')
+   for(const [mana,life] of [[88,54],[76,18],[64,0]]){
+     await p.waitForFunction(()=>document.querySelector('#lab-performance').value.includes('recarga 0'))
+     action('key','Q')
+     await p.keyboard.down('q')
+     try{await waitHud('Mana '+mana)}finally{await p.keyboard.up('q')}
+     await waitHud(life+' PV')
+     console.log(await p.innerText('#journey-hud'),await p.locator('#lab-performance').textContent())
+     await shot('03-impacto-'+life)
+   }
+   await waitHud('Alcance a saída')
+ }
  mark('Ida pela ponte')
  await walk('w',c.center-10,-1);await waitHud('Aqueronte');await shot('04-ida')
  mark('Retorno à Selva')
@@ -140,7 +189,7 @@ async function play(doc){
 }
 try{await play(await project())}
 catch(e){
- console.error(stage,await p.locator('#journey-hud,#lab-status,#story-bridge-error,#story-error,#lab-player-navigation').allTextContents().catch(()=>[]))
+ console.error(stage,await p.locator('#journey-hud,#lab-status,#story-bridge-error,#story-error,#lab-player-navigation,#lab-performance').allTextContents().catch(()=>[]))
  await shot('falha').catch(()=>{});throw e
 }finally{
  await writeFile(out+'/events.json',JSON.stringify({events,stages,trace,errors,requests,frames},null,2))

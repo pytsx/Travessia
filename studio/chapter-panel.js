@@ -17,6 +17,7 @@ export function chapterPanel({commit,point,prepare,crossing}){
         <option value="reach">Chegar à saída</option><option value="talk">Aceitar um diálogo</option>
         <option value="defeat">Vencer um inimigo</option><option value="operation">Concluir interações</option></select></label>
       <label>Personagem<select id="story-actor"></select></label>
+      <label>Após a conversa<select id="story-opponent"></select></label>
       <label>Saída X (m)<input type="number" step="any" id="story-x"></label>
       <label>Saída Z (m)<input type="number" step="any" id="story-z"></label>
       <label>Raio (m)<input type="number" min=".5" max="10" step=".25" id="story-radius"></label>
@@ -92,9 +93,13 @@ export function chapterPanel({commit,point,prepare,crossing}){
   }
   get('save').onclick=run(()=>edit({type:'mission',mission:{
     title:get('quest').value.trim(),when:get('when').value,actor:Number(get('actor').value),
+    ...(get('when').value==='talk'&&Number(get('opponent').value)?{opponent:Number(get('opponent').value)}:{}),
     x:get('x').valueAsNumber,z:get('z').valueAsNumber,radius:get('radius').valueAsNumber,reward:get('reward').value.trim()
   }}))
-  get('when').onchange=()=>get('actor').parentElement.hidden=!['talk','defeat'].includes(get('when').value)
+  get('when').onchange=()=>{
+    get('actor').parentElement.hidden=!['talk','defeat'].includes(get('when').value)
+    get('opponent').parentElement.hidden=get('when').value!=='talk'
+  }
   get('pick').onclick=run(()=>point(({x,z})=>{get('x').value=x;get('z').value=z}))
   get('style').onclick=run(()=>edit({type:'style',finish:get('finish').value,light:get('light').checked}))
   get('menu').onclick=run(()=>edit({type:'menu',subtitle:get('subtitle').value,still:get('still').checked,hud:get('hud').value}))
@@ -164,6 +169,9 @@ export function chapterPanel({commit,point,prepare,crossing}){
     get('when').value=m?.when??'reach'
     get('actor').replaceChildren(...world.entities.filter(e=>e.character).map(e=>new Option(e.character.name,e.id)))
     if(m?.actor)get('actor').value=m.actor
+    get('opponent').replaceChildren(new Option('Seguir até a saída',0),
+      ...world.entities.filter(e=>e.character?.role==='enemy').map(e=>new Option('Vencer '+e.character.name,e.id)))
+    get('opponent').value=m?.opponent??0
     get('when').onchange()
     get('x').value=m?.x??p.x
     get('z').value=m?.z??(world.riverCrossing?p.z-20:suggested)

@@ -815,8 +815,9 @@ export function viewport(canvas, assets, onTransform = {}) {
         animation.pose(dt, time, body)
         player.lastTime = time
       }
-      for (const { id, x, y, z, resident,yaw,moving,grounded,travel } of sim.positions()) {
+      for (const { id, x, y, z, resident,yaw,moving,grounded,travel,retired } of sim.positions()) {
         const visual = visuals.get(id)
+        if(retired){visual.root.visible=false;continue}
         if(resident!==undefined)setStudioVisibility(visual,{segment:!player||resident})
         if (drag?.entity.id === id && drag.next) {
           const { next, entity, start } = drag

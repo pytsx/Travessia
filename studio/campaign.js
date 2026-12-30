@@ -21,6 +21,11 @@ export function validateMission(world){
   requireValue(name(m?.title)&&['reach','talk','defeat','operation'].includes(m.when)&&
     [m.x,m.z,m.radius].every(Number.isFinite)&&Math.max(Math.abs(m.x),Math.abs(m.z))<=bound-.36&&
     m.radius>=.5&&m.radius<=10&&typeof m.reward==='string'&&m.reward.length<=50,'confira o objetivo e o raio da saída')
+  if(m.opponent!==undefined){
+    const e=world.entities.find(e=>e.id===m.opponent)
+    requireValue(m.when==='talk'&&m.actor!==m.opponent&&e?.character?.role==='enemy'&&e.solid&&world.spell,
+      'escolha um inimigo diferente do interlocutor e crie um feitiço')
+  }
   if(m.when==='operation')requireValue(world.operations?.objectives?.length,'adicione interações com objetivos')
   if(['talk','defeat'].includes(m.when)){
     const a=world.entities.find(e=>e.id===m.actor)?.character
@@ -109,15 +114,19 @@ export function campaignVisit(data,{storage,restore=false}={}){
     region=scene
     dialogue='';choice='';prompt='';waiting=false
     const quests=[{id:'exit',next:null}],handlers={exit:ctx=>ctx.inside}
+    if(mission.opponent){
+      quests.unshift({id:'duel',next:'exit'})
+      handlers.duel=ctx=>ctx.event
+    }
     if(mission.when!=='reach'){
-      quests.unshift({id:'event',next:'exit'})
+      quests.unshift({id:'event',next:quests[0].id})
       handlers.event=ctx=>ctx.event
     }
     run=createObjectiveRun({id:'chapter',quests},handlers,{visit:id})
   }
   open(id)
   return {
-    get id(){return id},get region(){return region},get world(){return world},get done(){return done},
+    get stage(){return run.current},get id(){return id},get region(){return region},get world(){return world},get done(){return done},
     get items(){return [...rewards]},get title(){return title},
     get next(){const link=data.collection.successor(id);return link?.mode==='discrete'?link.to.scene:undefined},
     get message(){return [done?'Campanha concluída':region&&region!==id?sceneDoc(data.document,region).title+' · retorno':title,done?'':prompt||mission.title,dialogue,
@@ -146,11 +155,16 @@ export function campaignVisit(data,{storage,restore=false}={}){
           choice=''
         }else if(m.when==='defeat')event=combat?.health(m.actor)===0
         else event=operations?.objective?.current===null
+      }else if(run.current==='duel'){
+        const enemy=world.entities.find(e=>e.id===m.opponent)
+        const life=combat?.health(m.opponent)
+        prompt='Vença '+enemy.character.name+' · '+life+' PV\nSegure Q para lançar '+world.spell.name
+        event=life===0
       }else prompt=(m.when==='reach'?m.title:'Alcance a saída')+' · '+direction(body,m)+' '+distance.toFixed(1)+' m'
       const arrived=!c||id!==c.from||deck&&transition?.region===c.to
       if(!arrived&&c&&id===c.from&&c.sign*(body.z-c.center)>=8&&!deck)prompt='Cruze pelo centro da ponte'
       const receipt=run.step({event,inside:arrived&&body.grounded&&distance<=m.radius})
-      if(receipt?.from==='event'){dialogue='';prompt='Alcance a saída'}
+      if(receipt?.from==='event'||receipt?.from==='duel'){dialogue='';prompt=run.current==='duel'?'Prepare o feitiço':'Alcance a saída'}
       if(!run.finished)return
       waiting=true
       if(m.reward)rewards.push(m.reward)

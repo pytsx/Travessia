@@ -103,7 +103,8 @@ export async function laboratory(published) {
     journeyHud.dataset.chapter=trip.id
     journeyHud.dataset.region=trip.region
     journeyHud.dataset.complete=String(trip.done)
-    const label=trip.message+(combat?'\n'+combat.status:'')
+    const energy=actions?.inspect().resource
+    const label=trip.message+(combat?'\n'+combat.status:'')+(energy!==undefined?' · Mana '+energy:'')
     if(journeyHud.textContent!==label)journeyHud.textContent=label
   }
   async function prepareScene(scene){
@@ -455,7 +456,9 @@ export async function laboratory(published) {
         canFire:()=>sim.shots.length<100,
         fire(speed){
           const {point,direction}=view.aim()
-          sim.fire(point,direction,speed,0,(id,distance)=>combat?.hit(id,distance))
+          sim.fire(point,direction,speed,0,(id,distance)=>{
+            if(combat?.hit(id,distance)&&trip&&combat.defeated(id))sim.retireActor(id)
+          })
           fired++
           return sim.shots.at(-1)
         },

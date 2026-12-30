@@ -65,3 +65,50 @@ test('preparação e ida e volta só com apoio no tabuleiro, uma única recompen
  assert.ok(stream.state().visited>=5)
  stream.dispose()
 })
+
+import {characterPreset,configureSpell,releaseCharacter} from '../studio/encounter-panel.js'
+import {encounter} from '../studio/encounter.js'
+import {simulate} from '../studio/world.js'
+import hands from '../engine/examples/hand-sequence.json' with {type:'json'}
+function quest(){
+ const d=route()
+ for(const [id,x,z,role] of [[1,2,5,'guide'],[2,0,3,'enemy']]){
+   const actor={id,x,z,y:0,scale:1,kind:'actor',yaw:0,solid:true}
+   d.entities.push(actor)
+   characterPreset(d,actor,role,role==='guide'?{line:'Aceita?'}:{response:'chase'})
+ }
+ configureSpell(d,{name:'Luz',cost:12,cooldown:.4,damage:36,range:7},hands)
+ d.mission={...d.mission,when:'talk',actor:1,opponent:2}
+ return validate(d)
+}
+test('o diálogo, a vitória e a ponte formam uma missão no mesmo mundo',()=>{
+ const d=quest(),v=campaignVisit(campaignData(d)),terrain=makeWorld(d)
+ const sim=simulate(d,terrain),c=encounter(d),body={x:0,z:6,grounded:true}
+ try{
+  const step=()=>v.step(body,c,null,null,terrain.field)
+  assert.throws(()=>releaseCharacter(d,2),/missão/)
+  step();v.choose('2');step()
+  assert.equal(v.stage,'event')
+  step();v.choose('1');step()
+  assert.equal(v.stage,'duel')
+  const proxy=sim.claimNpcPose(2)
+  assert.equal(sim.clearSegment({x:0,y:2,z:5},{x:0,y:2,z:1}),false)
+  for(const n of [54,18,0]){
+    assert.equal(c.hit(2,2),true)
+    step()
+    assert.equal(c.health(2),n)
+    assert.equal(v.stage,n?'duel':'exit')
+  }
+  assert.equal(sim.retireActor(1),false)
+  assert.ok(sim.retireActor(2))
+  assert.equal(sim.clearSegment({x:0,y:2,z:5},{x:0,y:2,z:1}),true)
+  assert.equal(sim.colliders(true).some(e=>e.id===2),false)
+  assert.equal(sim.interactionSocket(2),null)
+  assert.equal(sim.positions()[1].retired,true)
+  proxy.dispose()
+  assert.equal(d.entities[1].character.life,90)
+  assert.deepEqual(v.items,[])
+  d.mission.opponent=1
+  assert.throws(()=>validate(d))
+ }finally{sim.dispose();c.dispose()}
+})

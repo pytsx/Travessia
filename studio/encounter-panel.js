@@ -30,7 +30,7 @@ export function characterPreset(doc,e,role,options={}){
 // Retire only the automatic link created by this inspector. Other bindings
 // keep their normal validation and cannot be silently orphaned by deletion.
 export function releaseCharacter(doc,id){
-  if(['talk','defeat'].includes(doc.mission?.when)&&doc.mission.actor===id)
+  if(doc.mission?.opponent===id||['talk','defeat'].includes(doc.mission?.when)&&doc.mission.actor===id)
     throw Error('A missão depende deste personagem. Troque o personagem na Campanha antes de apagar.')
   if(doc.npcPatrols?.actors.some(p=>p.actorId===id))writeProfile(doc,id)
   const lib=doc.studioRecipes,key='response-'+id
@@ -88,8 +88,8 @@ export function encounterPanel(edit,hands){
       const a=e.character,graph=doc.studioRecipes?.items.find(i=>i.key==='response-'+e.id)?.data
       const patrol=doc.npcPatrols?.actors.find(p=>p.actorId===e.id)
       const chase=get('response').querySelector('[value=chase]')
-      chase.disabled=!!(doc.terrainProfile||doc.voxelTerrain||doc.water||doc.sceneSegments||doc.building||doc.boundaryTopology||doc.worldSize===256)
-      chase.textContent=chase.disabled?'Perseguir · requer plano seco de 64 m':'Patrulhar e perseguir'
+      chase.disabled=!!(doc.terrainProfile&&!(doc.terrainProfile.valley&&doc.riverCrossing)||doc.voxelTerrain||doc.water||doc.sceneSegments||doc.building||doc.boundaryTopology||doc.worldSize===256)
+      chase.textContent=chase.disabled?'Perseguir · use o vale com ponte ou o plano de 64 m':'Patrulhar e perseguir'
       const values={role:a?.role??'guide',name:a?.name??'Guia',line:a?.line??'',life:a?.life??90,strike:a?.strike??8,
         response:graph?.states?.[1]?.action.capabilities?.[0]??'talk',sight:graph?.senses?.range??8,memory:graph?.senses?.memory??2}
       if(patrol?.chase)Object.assign(values,{response:'chase',sight:patrol.range,memory:patrol.memory})
