@@ -51,7 +51,7 @@ export function validateAuthoredOperations(recipe,{actions,entities,bounds}){
     objectives:frozenList(objectives),initial})
 }
 
-export function authoredOperations(recipe,{actions,entities,bounds,visit,sourceId,host,eventCapacity=128}){
+export function authoredOperations(recipe,{actions,entities,bounds,visit,sourceId,host,eventCapacity=128,saved}){
   const authoring=validateAuthoredOperations(recipe,{actions,entities,bounds})
   assert(entityId(sourceId)&&host&&['actor','position','authorize','visible','commit','canReach'].every(k=>typeof host[k]==='function'),'host/source')
   const targets=index(authoring.targets),markers=index(authoring.markers),objectives=index(authoring.objectives)
@@ -66,7 +66,19 @@ export function authoredOperations(recipe,{actions,entities,bounds,visit,sourceI
     // rounding at an authored tick boundary. Loss of eligibility resets.
     return o.kind==='hold'?channel.update(eligible?o.id:null,1,o.durationTicks)>=1:eligible
   }]))
-  const objective=createObjectiveRun({id:authoring.id,quests:authoring.objectives},handlers,{visit,initial:authoring.initial})
+  const objective=createObjectiveRun({id:authoring.id,quests:authoring.objectives},handlers,{visit,initial:authoring.initial,saved:saved?.objective})
+  if(saved!==undefined){
+    assert(saved?.objective&&Array.isArray(saved.facts)&&saved.facts.length<=capacity.size,'saved operations')
+    for(const [id,count] of saved.facts){
+      assert(!facts.has(id)&&capacity.has(id)&&Number.isSafeInteger(count)&&count>0&&count<=capacity.get(id),'saved interaction')
+      facts.set(id,count)
+    }
+    if(saved.hold){
+      const goal=objectives.get(objective.current)
+      assert(goal?.kind==='hold'&&Number.isSafeInteger(saved.hold)&&saved.hold>0&&saved.hold<goal.durationTicks,'saved hold')
+      channel.update(goal.id,saved.hold,goal.durationTicks)
+    }
+  }
   // Existing interaction authority provides focus/LOS/claims/revalidation and
   // marker-timed single commits. Stable authored IDs map to host entity IDs;
   // event colors/audio/animation never advance an objective.
@@ -116,6 +128,11 @@ export function authoredOperations(recipe,{actions,entities,bounds,visit,sourceI
         }
         return changed
       }finally{busy=false}
+    },
+    checkpoint(){
+      available()
+      assert(!interactions.action(sourceId),'interaction in progress')
+      return {objective:objective.snapshot(),facts:[...facts],hold:channel.target===objective.current?channel.elapsed:0}
     },
     status(){
       available()

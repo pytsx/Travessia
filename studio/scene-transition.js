@@ -1,3 +1,4 @@
+import {coursePlan} from './bridge-course.js'
 import { sceneTransitionSession,sceneTransitionProgress } from '@travessia/engine/scene-transition'
 
 // Opt-in resident corridor, not a second world or renderer. Legacy preview
@@ -22,12 +23,15 @@ export function validateStudioSegments(doc){
   return doc.sceneSegments
 }
 export function studioTransition(doc,view,sandbox=null,definition=undefined){
-  const {axis,profile}=studioSegmentPlan(definition),progress=sceneTransitionProgress(profile),zones=progress.plan.zones
+  const course=doc.bridgeCourse
+  const {axis,profile}=course?coursePlan(doc):studioSegmentPlan(definition),progress=sceneTransitionProgress(profile),zones=progress.plan.zones
   let checkpoint=null,disposed=false,failure=null
   const membership=new Map(zones.map(z=>[z.id,[]])),shared=[]
+  const station=value=>course?(value-course.center)*course.sign:value
   for(const e of doc.entities){
-    const common=e.kind==='ball'||e.dynamic===true||['glb','vegetation'].includes(e.kind)
-    const location=e[axis],radius=3*e.scale
+    const common=e.kind==='ball'||e.dynamic===true||(course?
+      course.pinned.includes(e.id)||e.kind==='actor'||e.solid: ['glb','vegetation'].includes(e.kind))
+    const location=station(e[axis]),radius=3*e.scale
     const member=common?zones:progress.regionsFor(location-radius,location+radius)
     if(member.length>1)shared.push(e.id)
     for(const zone of member)membership.get(zone.id).push(e.id)
@@ -38,7 +42,7 @@ export function studioTransition(doc,view,sandbox=null,definition=undefined){
     acquire:id=>view.segmentVisibility(id,true),release:id=>view.segmentVisibility(id,false),
     ownerCapacity:zones.length,resourceCapacity:120})
   let stream
-  const coordinate=(z,body)=>axis==='z'?z:body?.x
+  const coordinate=(z,body)=>station(axis==='z'?z:body?.x)
   const update=(z,body)=>{
     if(disposed||failure)return
     const accepted=coordinate(z,body)
@@ -67,6 +71,7 @@ export function studioTransition(doc,view,sandbox=null,definition=undefined){
       }catch(error){session.abort(error);restore();throw error}
     },
     update,
+    get region(){return progress.current},
     state(diagnostics=false){
       return Object.freeze({current:progress.current,active:stream?.active??[],visited:progress.visited,axis,failed:!!failure,
         shared:shared.length,resources:session.resources,checkpointStatus:sandbox?.status,

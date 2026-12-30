@@ -4,11 +4,11 @@ import {validateNpcPatrols} from './moving-npc.js'
 const clamp=n=>Math.max(-30,Math.min(30,n))
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 const selectedProfile=(doc,id)=>doc.npcPatrols?.actors.find(p=>p.actorId===id)
-function defaultProfile(e){
+export function defaultProfile(e){
  const x=clamp(e.x),z=clamp(e.z)
  return {actorId:e.id,points:[{x,z},{x:clamp(x+(x>28?-2:2)),z}],speed:1.4,range:4,halfAngle:1.35,memory:1.2}
 }
-function writeProfile(doc,id,profile){
+export function writeProfile(doc,id,profile){
  const actors=doc.npcPatrols?.actors??[],i=actors.findIndex(p=>p.actorId===id)
  const next=actors.map(p=>structuredClone(p))
  if(profile===undefined){if(i!==-1)next.splice(i,1)}

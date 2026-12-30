@@ -8,16 +8,22 @@ import {operationPresentation} from './operation-presentation.js'
 const sourceId = 'player'
 const actions=Object.freeze({push:studioOperationActions.push})
 
-export function studioInteractions(sim, { actor, clearSegment, document, canReach, onOperationPresentation }) {
+export function studioInteractions(sim, { actor, clearSegment, document, canReach, onOperationPresentation, saved }) {
   let sequence = 0, focus = null, committed = 0, cancelled = 0, lastTarget = null
   const authoring=document?.operations?validateStudioOperations(document):null
   // Optional authored recipe is an explicit capability, not a replacement
   // for ordinary E/push in every existing document.
   const hostSession=authoring?sim.openOperationSession():null
+  if(saved){
+    if(!authoring||!Array.isArray(saved.switches))throw Error('Operações incompatíveis.')
+    for(const id of saved.switches){
+      if(!authoring.targets.some(t=>t.entityId===id&&t.actionId!=='push')||!hostSession.activate(id))throw Error('Objeto da partida indisponível.')
+    }
+  }
   const descriptors=authoring?new Map(authoring.targets.map(t=>[t.id,t])):null
   const audioOperation=authoring&&document.audio?.emitters.some(e=>e.trigger==='operation')
   const presentation=authoring&&(audioOperation||onOperationPresentation)?operationPresentation(authoring,{sourceId}):null
-  const authored=authoring?authoredOperations(authoring,{...operationConfig(document),visit:'studio-preview',sourceId,
+  const authored=authoring?authoredOperations(authoring,{...operationConfig(document),saved:saved?.progress,visit:'studio-preview',sourceId,
     host:{
       actor,
       position:id=>sim.interactionSocket(id),
@@ -50,6 +56,7 @@ export function studioInteractions(sim, { actor, clearSegment, document, canReac
     }
   }
   return {
+    checkpoint:()=>authored?{progress:authored.checkpoint(),switches:hostSession.snapshot()}:undefined,
     step(intent = false) {
       // Use the last shown prompt. If state changed, the engine rejects
       // the same target, rather than silently interacting with another object.

@@ -29,19 +29,20 @@ export function compilePosture(doc,capabilities){
   }
   return plan
 }
-export function observers(library,doc,sim,field,capabilities){
+export function observers(library,doc,sim,field,capabilities,saved){
   const rows=[],batch=behaviorBatch({budget:8}),intents=new Map(),transitions=new Map()
   const point={id:'player',x:0,y:0,z:0}
   for(const link of library?.bindings??[]){
     if(link.kind!=='behavior')continue
     const e=doc.entities.find(entity=>entity.id===link.target)
     const self={x:e.x,z:e.z,y:field.height(e.x,e.z)+e.y+1.5*e.scale,yaw:e.yaw*Math.PI/180,grounded:true}
-    const behavior=createBehavior(link.plan,{actor:'actor-'+e.id,visit:'studio',seed:doc.seed,home:self})
+    const behavior=createBehavior(link.plan,{actor:'actor-'+e.id,visit:'studio',seed:doc.seed,home:self,checkpoint:saved?.[e.id]})
     rows.push({id:e.id,behavior,frame:{self,target:point,capabilities,clear:()=>sim.clearSegment(self,point,e.id)}})
   }
   if(!rows.length)return
   let disposed=false
   return {
+    checkpoint:()=>Object.fromEntries(rows.map(row=>[row.id,row.behavior.checkpoint()])),
     actorIds(){return disposed?[]:rows.map(row=>row.id)},
     inspect(id){
       if(disposed)return null

@@ -5,6 +5,9 @@ on:
       - 'studio/**'
       - 'engine/**'
       - 'tests/studio-authoring.test.mjs'
+      - 'tests/studio-bridge-course.test.mjs'
+      - 'tests/studio-campaign.test.mjs'
+      - 'tests/studio-encounter.test.mjs'
       - 'tests/studio-editor-tabs.test.mjs'
       - 'tests/studio-behavior-authoring.test.mjs'
       - 'tools/build-studio.mjs'
@@ -88,3 +91,99 @@ jobs:
             dist/studio-gl-lifecycle/*.png
             dist/studio-gl-lifecycle/report.json
           if-no-files-found: warn
+
+  journeys:
+    name: "Jornada · ${{ matrix.task }}"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [campaign, encounter, usability, return, crossing]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Chromium oficial fixado pelo lock do Playwright
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p "require('./node_modules/playwright-core/package.json').version")" = '1.56.1'
+          node -e 'const b=require("./node_modules/playwright-core/browsers.json").browsers.find(x=>x.name==="chromium");if(b.revision!=="1194"||b.browserVersion!=="141.0.7390.37")process.exit(1)'
+          ./node_modules/.bin/playwright-core install --with-deps --no-shell chromium
+          export CHROME_BIN="$(node -e 'process.stdout.write(require("playwright-core").chromium.executablePath())')"
+          test -x "$CHROME_BIN"
+          "$CHROME_BIN" --version
+          "$CHROME_BIN" --version | grep -F '141.0.7390.37'
+          sha256sum "$CHROME_BIN" package-lock.json
+          printf 'CHROME_BIN=%s\n' "$CHROME_BIN" >> "$GITHUB_ENV"
+      - name: Preparar Studio de produção
+        run: npm run build
+      - name: Contratos de campanha e persistência
+        if: matrix.task == 'crossing'
+        run: node --import ./tools/test-physics.mjs --test tests/studio-bridge-course.test.mjs tests/studio-campaign.test.mjs tests/studio-encounter.test.mjs tests/authored-operations.test.mjs
+      - name: Obter base para a comparação
+        if: matrix.task == 'usability'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || 'main' }}
+          path: base-studio
+          persist-credentials: false
+      - name: Compilar base
+        if: matrix.task == 'usability'
+        working-directory: base-studio
+        run: npm ci && npm run build
+      - name: Executar jornada offline
+        env:
+          TASK: ${{ matrix.task }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            case "$TASK" in
+              campaign) node studio/workspace/campaign-browser.mjs ;;
+              encounter) node studio/workspace/encounter-browser.mjs ;;
+              usability) node studio/workspace/usability-browser.mjs base-studio/dist/studio.html ;;
+              return) node studio/workspace/return-browser.mjs ;;
+              crossing) BRIDGE_RECORD=1 node studio/workspace/crossing-browser.mjs ;;
+              *) exit 1 ;;
+            esac
+          } 2>&1 | tee "dist/$TASK.log"
+      - name: Montar vídeo da travessia
+        if: matrix.task == 'crossing'
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          node studio/workspace/campaign-video.mjs dist/Margens.mp4 dist/bridge-proof
+      - name: Estender o projeto da ponte e jogar até a última cena
+        if: matrix.task == 'crossing'
+        shell: bash
+        env:
+          BRIDGE_EXTEND: '1'
+          BRIDGE_DOCUMENT: dist/bridge-proof/Margens.json
+          BRIDGE_DIR: dist/eight-margens
+        run: |
+          set -euo pipefail
+          node studio/workspace/crossing-browser.mjs 2>&1 | tee dist/eight-margens.log
+      - name: Evidências da jornada
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-${{ matrix.task }}-${{ github.run_attempt }}
+          retention-days: 14
+          path: |
+            dist/*.log
+            dist/campaign-proof/
+            dist/studio-encounter/
+            dist/usability/
+            dist/return-proof/
+            dist/bridge-proof/
+            dist/Margens.mp4*
+            dist/eight-margens/
+            !dist/bridge-proof/frames/
+          if-no-files-found: error

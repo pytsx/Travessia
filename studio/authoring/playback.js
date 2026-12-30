@@ -1,3 +1,4 @@
+import {bindingTime} from '../sequence.js'
 import {createFacialPresentation} from '@travessia/engine/facial'
 import {faceScoreSampler} from '../animation-score.js'
 import {createVfx} from '@travessia/engine/vfx'
@@ -6,7 +7,7 @@ import {palmPair,socketBindings} from './library.js'
 import {operationVfxRouter} from '../operation-vfx.js'
 
 // Mounted after the native host has posed and positioned all actors. No renderer or physics here.
-export function playback(library,{scene,cam,height,visuals,player,clips,particles,storm}){
+export function playback(library,{sequence,scene,cam,height,visuals,player,clips,particles,storm}){
   const resolve=target=>target==='player'?player:visuals.get(target)
   const links=library.bindings.filter(l=>l.target!=='player'||player)
   const hands=links.filter(l=>l.kind==='hands').map(l=>({
@@ -76,16 +77,27 @@ export function playback(library,{scene,cam,height,visuals,player,clips,particle
     draw(sim,time,frame,posing){
       applied=0
       for(const l of hands){
-        if(l.target===posing||l.target==='player'&&frame||!l.loop&&time>=l.plan.duration)continue
-        l.sampler.sample(time%l.plan.duration)
+        const local=bindingTime(sequence,l,time)
+        if(local===null||l.target===posing||l.target==='player'&&frame||!l.loop&&local>=l.plan.duration)continue
+        l.sampler.sample(local%l.plan.duration)
         applied++
       }
-      for(const l of faces)if(l.target!==posing)l.sampler.sample(l.loop?time%l.plan.duration:Math.min(time,l.plan.duration+1),{reducedMotion:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches===true})
+      for(const l of faces)if(l.target!==posing){
+        const local=bindingTime(sequence,l,time)
+        if(local===null){if(l.started)l.sampler.reset();l.started=false;continue}
+        l.started=true
+        l.sampler.sample(l.loop?local%l.plan.duration:Math.min(local,l.plan.duration+1),{reducedMotion:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches===true})
+      }
       if(frame&&gesture){gesture.sample(Math.min(frame.time,config.hands.plan.duration));applied++}
       if(!fx)return
       const dt=last===undefined?0:Math.max(0,Math.min(1,time-last))
       last=time
       for(const l of slots){
+        if(bindingTime(sequence,l,time)===null){
+          if(l.handle!==undefined)fx.stop(l.handle)
+          l.handle=undefined
+          continue
+        }
         if(l.target==='impact'){
           for(const hit of sim.impacts)if(!seen.has(hit))fx.play(l.plan,{position:hit})
           continue

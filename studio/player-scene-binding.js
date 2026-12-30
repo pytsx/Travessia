@@ -13,9 +13,9 @@ export function createStudioPlayerSceneBinding({sim,field,document,sectors,topol
  return {
   sim,field,document,physics,residency:sectors?.residency,topology,support:null,
   get interactions(){return interactions},
-  attachInteractions(readBody,{onOperationPresentation}={}){
+  attachInteractions(readBody,{onOperationPresentation,saved}={}){
    if(physicsReleased||interactions)throw Error('Vínculo de interação indisponível.')
-   interactions=studioInteractions(sim,{
+   interactions=studioInteractions(sim,{saved,
     actor:()=>{const body=readBody();return body&&{x:body.x,y:field.height(body.x,body.z)+body.y+.9,z:body.z,yaw:body.yaw}},
     clearSegment:(from,to,id)=>physics.clearSegment(from,to,id),document,
     canReach:()=>{const body=readBody();return body?.grounded===true&&Math.abs(body.y)<=.45},

@@ -1,15 +1,18 @@
 import {$,lab} from './adapter.js'
 import {matches} from './model.js'
 import {icon} from './icons.js'
-const symbols={actor:'actor',ball:'sphere',platform:'group',target:'target',block:'cube',
+const symbols={player:'actor',guide:'actor',ally:'actor',enemy:'actor',actor:'actor',ball:'sphere',platform:'group',target:'target',block:'cube',
   forest_oak_young:'tree',forest_oak_crooked:'tree',forest_oak_mature:'tree',forest_oak_spreading:'tree',tree_small_02:'tree',shrub_02:'grass',grass_bermuda_01:'grass',rock_07:'rock',glb:'cube',import:'open'}
-const category=type=>type.startsWith('material:')?'Materiais':({actor:'Personagens',glb:'Modelos GLB',import:'Importação',
+const category=type=>type.startsWith('material:')?'Materiais':({player:'Personagens',guide:'Personagens',ally:'Personagens',enemy:'Personagens',actor:'Personagens',glb:'Modelos GLB',import:'Importação',
   forest_oak_young:'Natureza',forest_oak_crooked:'Natureza',forest_oak_mature:'Natureza',forest_oak_spreading:'Natureza',tree_small_02:'Natureza',shrub_02:'Natureza',rock_07:'Natureza',grass_bermuda_01:'Natureza'})[type] || 'Objetos'
 const short=name=>name.split(' · ')[0].replace(' com fundação','').replace(' articulado','')
 export function outliner(api,onPick) {
   const list=$('ws-list'),search=$('ws-search'),filter=$('ws-kind'),closed=new Set()
   let previous='',selected='',entities=[]
   function refresh(force=false) {
+    for(const chapter of lab('chapters').children){
+      chapter.hidden=!matches(search.value,chapter.textContent,chapter.title,chapter.dataset.search)
+    }
     const next=api.objects(),key=JSON.stringify(next)
     const changed=selected!==api.selected
     selected=api.selected
@@ -80,7 +83,7 @@ export function outliner(api,onPick) {
   }
   filter.onchange=search.oninput=()=>refresh(true)
   search.onkeydown=e=>{
-    if(e.key==='Enter'){const row=list.querySelector('button');row?.click();row?.focus()}
+    if(e.key==='Enter'){const row=list.querySelector('button')??lab('chapters').querySelector('button:not([hidden])');row?.click();row?.focus()}
     if(e.key==='Escape'){search.value='';refresh(true);lab('canvas').focus()}
   }
   list.onkeydown=e=>{
@@ -96,6 +99,19 @@ export function outliner(api,onPick) {
 export function library(api,preferences,save,arm,onMaterial) {
   const search=$('ws-find'),filter=$('ws-filter'),grid=$('ws-assets')
   const catalogue=api.catalog()
+  const canvas=lab('canvas')
+  let dragging
+  canvas.addEventListener('dragover',event=>{
+    if(dragging&&api.state.canEdit){event.preventDefault();event.dataTransfer.dropEffect='copy'}
+  })
+  canvas.addEventListener('drop',async event=>{
+    if(!dragging||!api.state.canEdit)return
+    event.preventDefault()
+    // Resolve the ray before closing the drawer changes viewport dimensions.
+    const type=dragging
+    dragging=undefined
+    if(await api.command('drop',type,event.clientX,event.clientY))arm(type)
+  })
   for(const key of new Set(catalogue.map(({type})=>category(type))))filter.add(new Option(key,key))
   // Only visible material tiles request the host's native albedo thumbnail;
   // never bundle a second material generator into the workspace shell.
@@ -140,6 +156,11 @@ export function library(api,preferences,save,arm,onMaterial) {
         button.onclick=()=>{onMaterial();api.command('material',material)}
       }else{
         button.dataset.insert=type
+        if(type!=='import'){
+          button.draggable=true
+          button.ondragstart=e=>{dragging=type;e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('text/plain',name)}
+          button.ondragend=()=>{dragging=undefined}
+        }
         button.title=name+' · '+source+' · '+(type==='import'?'Selecione um arquivo incorporado':'Clique e posicione no terreno')
         button.onclick=()=>{api.insert(type);arm(type)}
       }

@@ -1,3 +1,7 @@
+import {checkCourse} from './bridge-course.js'
+import {validateSequence} from './sequence.js'
+import {validateMission,campaignData} from './campaign.js'
+import {validateEncounter} from './encounter.js'
 import {validateNpcPatrols} from './authoring/moving-npc.js'
 import {validateStudioVoxelDocument,voxelPreviewDatum} from './voxel-terrain.js'
 import {validateStudioSegments} from './scene-transition.js'
@@ -154,12 +158,18 @@ export function validate(doc) {
       (e.dynamic !== undefined && (e.kind !== 'block' || typeof e.dynamic !== 'boolean')) ||
       (e.wind !== undefined && (e.kind !== 'glb' || typeof e.wind !== 'boolean')) ||
       (e.kind === 'glb' && (typeof e.asset !== 'string' || !/^glb-\d+$/.test(e.asset))) ||
-      (e.kind === 'vegetation' && (typeof e.asset!=='string'||!Object.hasOwn(vegetationCatalogue,e.asset)||e.solid))
+      (e.kind === 'vegetation' && (typeof e.asset!=='string'||!Object.hasOwn(vegetationCatalogue,e.asset)||e.solid!==(e.trunk!==undefined)))||
+      (e.trunk!==undefined&&(e.kind!=='vegetation'||!vegetationCatalogue[e.asset].procedural||!number(e.trunk,.01,1)))
     )
       throw Error('Objeto inválido. Confira posição, escala, rotação e colisão.')
     validateRigidProperties(e)
     ids.add(e.id)
   }
+  validateSequence(doc)
+  validateEncounter(doc)
+  checkCourse(doc)
+  validateMission(doc)
+  campaignData(doc)
   validateNpcPatrols(doc,worldExtent(doc))
   validateStudioLocalLights(doc,worldExtent(doc))
   const library=compileLibrary(doc,actorSpec.actions)
@@ -208,21 +218,21 @@ export function makeWorld(doc) {
 
 // A new Play/reset simulation copies authored transforms into one Rapier
 // world. No simulation writes back to the document, including impulses.
-export function simulate(doc, { field, foundations, river, voxel }, assets) {
+export function simulate(doc, { field, foundations, river, voxel }, assets, saved) {
   const operationAssets=createOperationAssetResolver(id=>assets?.get(id))
   requireOperationModelBindings(doc,operationAssets)
   const patrolIds=new Set(validateNpcPatrols(doc,worldExtent(doc)).map(p=>p.actorId))
   const structure=constructionPlan(doc,worldExtent(doc))
   const staticParts=structure?.colliders.map(c=>({...c,r:Math.hypot(c.halfX,c.halfZ),walkable:true,yaw:0}))??[]
   const sectorDynamic=isSectorWorld(doc)&&doc.entities.some(e=>e.kind==='ball'||e.dynamic===true)
-  const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,terrainExtent:(river||voxel)?physicalBounds.extent:physicalTerrainExtent(doc),staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic||!!river||!!voxel})
+  const physicalBounds={extent:worldExtent(doc),size:64},physics=rigidWorld(field,{extent:physicalBounds.extent,terrainExtent:(river||voxel)?physicalBounds.extent:physicalTerrainExtent(doc),staticOnly:isSectorWorld(doc)&&!sectorDynamic,streamedTerrain:sectorDynamic||!!river||!!voxel,residentKinematics:!!river&&patrolIds.size>0,restoreBodies:!!saved&&!isSectorWorld(doc)})
   let riverActive=false,voxelPlaying=false
   const requireRiver=()=>{if(river&&!riverActive)throw Error('Aguarde a ativação física e visual da travessia.')}
   const bodies = new Map(),definitions=new Map(),npcPoses=new Map()
   const residence=sectorDynamic?createRigidResidence({capacity:24,capture:physics.capture,remove:physics.removeDynamic,
     restore(id,state){physics.add({...definitions.get(id),state});return true}}):null
   let terrainResidence,terrainFocus,residencePlan
-  const active=item=>!item.dynamic||!residence||residence.isActive(item.entity.id)
+  const active=item=>!item.retired&&(!item.dynamic||!residence||residence.isActive(item.entity.id))
   // Conservative support radius includes the maximum accepted external
   // horizontal impulse displacement for one fixed tick plus clearance.
   const supportRadius=item=>(item.shape==='box'?Math.hypot(item.halfX,item.halfZ):item.r)+140*rigidStep+.25
@@ -265,16 +275,19 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
       const dynamic = kind === 'ball' || (kind === 'block' && entity.dynamic === true)
       const collider = kind === 'glb' ? assets?.get(entity.asset)?.model.userData.collider : null
       const radius = collider?.shape === 'box' ? Math.hypot(collider.halfX, collider.halfZ) : collider?.radius
-      const r = scale * (radius ?? (kind === 'actor' ? (patrolIds.has(id)?studioSpec.character.radius:.32) : kind === 'platform' ? 1 : 0.5))
+      const r = scale * (entity.trunk ?? radius ?? (kind === 'actor' ? (patrolIds.has(id)?studioSpec.character.radius:.32) : kind === 'platform' ? 1 : 0.5))
       const halfX = collider?.halfX ? collider.halfX * scale : r
       const halfZ = collider?.halfZ ? collider.halfZ * scale : r
       const foundation = foundations.get(id)
       const bottom = foundation?.level ?? field.height(x, z) + y
-      const height = (collider?.height ?? (kind === 'actor' ? (patrolIds.has(id)?studioSpec.character.height:1.7) : kind === 'platform' ? 0.18 : 1)) * scale
+      const height = (entity.trunk?3:collider?.height ?? (kind === 'actor' ? (patrolIds.has(id)?studioSpec.character.height:1.7) : kind === 'platform' ? 0.18 : 1)) * scale
       const yaw = (kind === 'platform' ? 0 : entity.yaw) * Math.PI / 180
       const shape = collider?.shape ?? (kind === 'ball' ? 'ball' : kind === 'block' || kind === 'platform' ? 'box' : 'cylinder')
       const collisionBottom = foundation ? bottom - foundation.height : bottom
       const definition={id,shape,x,y:collisionBottom,z,r,halfX,halfZ,height:bottom+height-collisionBottom,yaw,dynamic,solid,...(patrolIds.has(id)?{kinematic:true}:{}),mass:kind==='block'?scale**3:1,...compileRigidProperties(entity)}
+      if(saved&&dynamic)definition.state=saved.objects[id]
+      const state=saved?.patrol[id]?.body
+      if(state)Object.assign(definition,{x:state.x,z:state.z,y:field.height(state.x,state.z)+state.y,yaw:state.yaw})
       definitions.set(id,definition)
       bodies.set(id,{entity,dynamic,r,shape,halfX,halfZ,height,bottom,yaw,foundation})
       if(residence&&dynamic)residence.register(id,{version:1,translation:{x,y:collisionBottom+definition.height/2,z},rotation:{x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)},linear:{x:0,y:0,z:0},angular:{x:0,y:0,z:0},sleeping:false})
@@ -298,7 +311,7 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
       position:Object.freeze({x:point.x,y:point.y,z:point.z})}))
   }
   let hits = 0, contacts = 0, lastHit = '', time = 0
-  const groundContact=Object.freeze({}),shotActions=new WeakMap()
+  const groundContact=Object.freeze({}),shotActions=new WeakMap(),delivery=new WeakMap()
   const projectiles=projectileRuntime((isSectorWorld(doc)||doc.terrainProfile!==undefined)?{lab:{...studioSpec.projectiles.lab,extent:worldExtent(doc)}}:studioSpec.projectiles)
   const effects=combatEffects(studioSpec.combat,{
     physicalImpulse:(item,x,z)=>applyImpulse(item,x,z),
@@ -311,14 +324,14 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
     }
   })
   const position = item => {
-    if(npcPoses.has(item.entity.id))return physics.pose(item.entity.id)
+    if(patrolIds.has(item.entity.id))return physics.pose(item.entity.id)
     if(!item.dynamic)return {x:item.entity.x,y:item.bottom,z:item.entity.z}
     if(active(item))return physics.pose(item.entity.id)
     const {translation:p}=residence.state(item.entity.id);return {x:p.x,y:p.y-definitions.get(item.entity.id).height/2,z:p.z}
   }
   const positions = () => {
     live()
-    return [...bodies.values()].map(item => ({ id: item.entity.id, ...position(item),...(npcPoses.get(item.entity.id)??{}),...(residence?{resident:active(item)}:{}) }))
+    return [...bodies.values()].map(item => ({ id: item.entity.id, ...position(item),...(item.retired?{retired:true}:{}),...(npcPoses.get(item.entity.id)??{}),...(residence?{resident:active(item)}:{}) }))
   }
   function advance() {
     const dt = rigidStep
@@ -348,6 +361,8 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
         const item=terminal.group==='surface'?groundContact:terminal.target.item
         shotActions.get(terminal.projectile).hit(item,time,{x:shot.vx*.12,z:shot.vz*.12},
           {point:groundHit??hit,projectileContact:terminal})
+        const cast=delivery.get(shot)
+        if(cast&&item!==groundContact)cast.onHit(item.entity.id,Math.hypot(hit.x-cast.start.x,hit.y-cast.start.y,hit.z-cast.start.z))
         shots.splice(i,1)
       }else{
         // Lab contact precedes age/extent: collision commits no pose/age.
@@ -364,6 +379,21 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
   }
   return {
     shots, impacts, positions,
+    saveObjects(){
+      live()
+      return Object.fromEntries([...bodies.values()].filter(e=>e.dynamic).map(({entity:{id}})=>{
+        requireRiver()
+        if(residence||voxel)throw Error('O salvamento não inclui objetos suspensos em setores.')
+        return [id,physics.capture(id)]
+      }))
+    },
+    retireActor(id){
+      live()
+      const item=bodies.get(id)
+      if(item?.entity.character?.role!=='enemy'||!physics.retireProxy(id))return false
+      item.retired=true
+      return true
+    },
     claimNpcPose(id){
       live()
       if(!patrolIds.has(id)||npcPoses.has(id))throw Error('Patrulha não autorizada.')
@@ -408,7 +438,7 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
     clearSegment:physics.clearSegment,
     colliders(includeSuspended=false) {
       live()
-      return [...bodies.values()].filter(item => item.entity.solid&&(active(item)||includeSuspended)).map(item => {
+      return [...bodies.values()].filter(item => !item.retired&&item.entity.solid&&(active(item)||includeSuspended)).map(item => {
         const { entity, r, height, yaw, foundation } = item
         const { x, y, z } = position(item)
         return {
@@ -489,7 +519,7 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
       if (!physics.supported(id)) throw Error('Selecione um corpo dinâmico com colisão apoiado.')
       if(!applyImpulse(bodies.get(id),x,z))throw Error('Corpo sem terreno residente para o impulso.')
     },
-    fire(start, direction, speed, acceleration) {
+    fire(start, direction, speed, acceleration, onHit) {
       live();requireRiver()
       if(voxel)throw Error('Prévia volumétrica apenas para autoria; simulação ainda indisponível.')
       if (shots.length >= 100) throw Error('Limite de 100 projéteis em voo.')
@@ -503,6 +533,7 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
       // One bounded action per actual launch, using the existing fixed clock.
       projectiles.launch('lab',shot)
       shotActions.set(shot,effects.begin('projectile-contact',time,shot))
+      if(onHit)delivery.set(shot,{onHit,start:{...start}})
       shots.push(shot)
     },
     step(dt) {
