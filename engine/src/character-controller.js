@@ -40,14 +40,35 @@ export function staticSolidContactCache(){
     dispose(){entries.clear();world?.free();world=undefined}
   }
 }
-export function sweepSolidContact(from,to,targets,radius,describe,meshCache){
+// Optional tool-only native refinement. The sphere cast still owns first
+// contact. Signed native proximity only refines its local TOI; no fallback
+// surface or approximate material witness is manufactured.
+function refineToolContact(shape,position,orientation,ball,start,delta,rotation,local,radius){
+ const len=Math.hypot(delta.x,delta.y,delta.z);if(!len||local<=1e-7)return null
+ const center=t=>({x:start.x+delta.x*t,y:start.y+delta.y*t,z:start.z+delta.z*t})
+ const sample=t=>shape.contactShape(position,orientation,ball,center(t),rotation,.014)
+ let t=local,c=sample(t);if(!c)return null
+ if(Math.abs(c.distance)>.000025){
+  let lo=Math.max(0,t-.009/len),hi=Math.min(1,t+.009/len),a=sample(lo),b=sample(hi)
+  if(!a||!b||a.distance<0||b.distance>0)return null
+  for(let i=0;i<14;i++){const mid=(lo+hi)/2,m=sample(mid);if(!m||m.distance>0)lo=mid;else hi=mid}
+  t=(lo+hi)/2;c=sample(t);if(!c)return null
+ }
+ const p=c.point1,n=c.normal1,o=center(t)
+ if(![p?.x,p?.y,p?.z,n?.x,n?.y,n?.z,c.distance].every(Number.isFinite)||Math.abs(c.distance)>.0001||
+   Math.abs(Math.hypot(o.x-p.x,o.y-p.y,o.z-p.z)-radius)>.0001||Math.abs(Math.hypot(n.x,n.y,n.z)-1)>.001)return null
+ return {local:t,witness:{x:p.x-position.x,y:p.y-position.y,z:p.z-position.z},normal:{x:n.x,y:n.y,z:n.z}}
+}
+export function sweepSolidContact(from,to,targets,radius,describe,meshCache,{refineTool=false}={}){
   if(![from?.x,from?.y,from?.z,to?.x,to?.y,to?.z,radius].every(Number.isFinite)||radius<0||radius>4||!targets?.[Symbol.iterator]||typeof describe!=='function')
     throw new TypeError('Invalid native solid contact')
   const velocity={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z}
   const zero={x:0,y:0,z:0},rotation={x:0,y:0,z:0,w:1},ball=radius?new R.Ball(radius):null
   let first=Infinity,body=null,classification=null
+  if(typeof refineTool!=='boolean')throw TypeError('Invalid tool refinement policy')
+  const refineMargin=refineTool?.009/Math.max(1e-8,Math.hypot(velocity.x,velocity.y,velocity.z)):0
   for(const target of targets){
-    const solid=describe(target,{from,to,radius,maxFraction:Math.min(1,first)})
+    const limit=Math.min(1,first+refineMargin),solid=describe(target,{from,to,radius,maxFraction:limit})
     if(!solid)continue
     const classify=solid.mesh?.classify
     if(classify!==undefined&&(typeof classify!=='function'||solid.transient!==true||(solid.yaw||0)!==0))throw new TypeError('Invalid transient surface classifier')
@@ -60,8 +81,8 @@ export function sweepSolidContact(from,to,targets,radius,describe,meshCache){
     const radial=solid.halfX&&solid.halfZ?Math.hypot(solid.halfX,solid.halfZ):solid.r
     const vertical=solid.shape==='ball'&&!(solid.halfX&&solid.halfZ)?solid.r:Math.max(.005,(solid.top-solid.bottom)/2)
     if(!Number.isFinite(radial)||radial<=0||!Number.isFinite(vertical)||vertical<=0)throw new TypeError('Invalid solid dimensions')
-    const pad=radius+.001
-    let lo=0,hi=Math.min(1,first)
+    const pad=radius+.001+(refineTool?.009:0)
+    let lo=0,hi=limit
     for(const axis of ['x','y','z']){
       const extent=(axis==='y'?vertical:radial)+pad,delta=from[axis]-position[axis],speed=velocity[axis]
       if(!speed){if(Math.abs(delta)>extent){lo=Infinity;break};continue}
@@ -76,17 +97,19 @@ export function sweepSolidContact(from,to,targets,radius,describe,meshCache){
     const hit=ball?(collider?collider.castShape(zero,ball,start,rotation,delta,0,1,true):shape.castShape(position,orientation,zero,ball,start,rotation,delta,0,1,true)):null
     const ray=ball?null:new R.Ray(start,delta)
     const rayHit=!ball&&classify?shape.castRayAndGetNormal(ray,position,orientation,1,true):null
-    const local=ball?hit?.time_of_impact:classify?rayHit?.timeOfImpact:(collider?collider.castRay(ray,1,true):shape.castRay(ray,position,orientation,1,true))
+    let local=ball?hit?.time_of_impact:classify?rayHit?.timeOfImpact:(collider?collider.castRay(ray,1,true):shape.castRay(ray,position,orientation,1,true))
     if(local==null||local<0||local>1)continue
+    const refined=refineTool&&ball&&classify&&solid.transient?refineToolContact(shape,position,orientation,ball,start,delta,rotation,local,radius):null
+    if(refined)local=refined.local
     const fraction=lo+local*(hi-lo)
     if(fraction>=first)continue
     first=fraction;body=target
-    classification=classify?{classify,position,witness:hit?.witness1,featureId:rayHit?.featureId,localTOI:local}:null
+    classification=classify?{classify,position,witness:refined?.witness??hit?.witness1,normal:refined?.normal,featureId:rayHit?.featureId,localTOI:local}:null
   }
   if(body===null)return null
   const result={body,fraction:first,x:from.x+velocity.x*first,y:from.y+velocity.y*first,z:from.z+velocity.z*first}
   if(classification){
-    const {classify,position,witness,featureId,localTOI}=classification
+    const {classify,position,witness,normal,featureId,localTOI}=classification
     const center={x:result.x-position.x,y:result.y-position.y,z:result.z-position.z}
     const surface=classify({center,witness,featureId,radius,localTOI})
     if(!surface||!['unknown','surface'].includes(surface.status))throw new TypeError('Invalid native surface classification')
@@ -95,6 +118,7 @@ export function sweepSolidContact(from,to,targets,radius,describe,meshCache){
       if(![p?.x,p?.y,p?.z].every(Number.isFinite)||typeof surface.materialId!=='string')throw new TypeError('Invalid native surface witness')
       result.surface=Object.freeze({...surface,point:Object.freeze({x:p.x+position.x,y:p.y+position.y,z:p.z+position.z})})
       result.contactPoint=result.surface.point
+      if(normal)result.contactNormal=Object.freeze(normal)
     }else {const articulation=surface.articulation;if(articulation&&(!Number.isInteger(articulation.group)||articulation.group<1||articulation.group>31||!Number.isFinite(articulation.lever)||articulation.lever<0||articulation.lever>1))throw new TypeError('Invalid native limb classification');result.surface=Object.freeze({status:'unknown',...(articulation?{articulation:Object.freeze({...articulation})}:{})})}
   }
   return result
@@ -372,13 +396,14 @@ export function characterWorld(field, {
       collider=>contacts.has(collider.handle)&&contacts.get(collider.handle)!==except)
   }
   // Optional thick native scenery query for tools; no movement or tick.
-  function toolOcclusion(from,to,radius,except=null,{witness=false}={}){
+  function toolOcclusion(from,to,radius,except=null,{witness=false,excludeIds=null}={}){
+    if(excludeIds!==null&&!(excludeIds instanceof Set))throw TypeError('Invalid tool exclusion set')
     if(disposed||![from?.x,from?.y,from?.z,to?.x,to?.y,to?.z,radius].every(Number.isFinite)||radius<.01||radius>.5)
       throw new TypeError('Invalid native tool sample')
     const velocity={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z}
     const hit=world.castShape(from,{x:0,y:0,z:0,w:1},velocity,new R.Ball(radius),0,1,true,
       R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,probe,undefined,
-      collider=>!contacts.has(collider.handle)||contacts.get(collider.handle)!==except)
+      collider=>!contacts.has(collider.handle)||(contacts.get(collider.handle)!==except&&!excludeIds?.has(contacts.get(collider.handle))))
     if(!hit)return null
     // Scenery IDs may be live objects; keep them out of generic diagnostics.
     const id=contacts.get(hit.collider.handle)

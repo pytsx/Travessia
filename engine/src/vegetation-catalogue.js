@@ -104,6 +104,19 @@ export function vegetationPartMaterial(kind,texture,clock,{tint=vegetationParts[
 // One geometry/material per part+LOD across individual placed prefabs.
 // The caller owns the returned catalogue and its decoded textures. Instance
 // roots have no disposable GPU resources and can be removed/rebuilt freely.
+// The same immutable raw legacy model feeds prefab meshes and optional
+// exact tool-surface queries. There are at most four catalogue variants.
+const canonicalTrees=new Map()
+export function canonicalProceduralTree(id){
+ const definition=vegetationCatalogue[id]
+ if(!definition?.procedural)throw TypeError('Unknown procedural tree')
+ if(!canonicalTrees.has(id)){
+  const model=generateProceduralTree(definition.procedural)
+  for(const lods of [model.wood,model.leaf]){for(const lod of lods){Object.freeze(lod[0]);Object.freeze(lod[1]);Object.freeze(lod)}Object.freeze(lods)}
+  Object.freeze(model.stats.triangles);Object.freeze(model.stats);canonicalTrees.set(id,Object.freeze(model))
+ }
+ return canonicalTrees.get(id)
+}
 export function createVegetationCatalogue(assets,clock){
   const templates=new Map(),procedural=new Map()
   let disposed=false
@@ -121,7 +134,7 @@ export function createVegetationCatalogue(assets,clock){
   }
   function generated(id,definition){
     if(procedural.has(id))return procedural.get(id)
-    const model=generateProceduralTree(definition.procedural)
+    const model=canonicalProceduralTree(id)
     const parts={}
     for(const kind of ['wood','leaf']){
       const base=template(kind),geometry=model[kind].map(lod=>vegetationPartGeometry(kind,lod))

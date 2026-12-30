@@ -13,7 +13,7 @@ import { constructionView } from './construction.js'
 import { blueprint } from './recipes.js'
 import { water,riverWaves,cell,distance,region } from './land.js'
 
-const oaks=['forest_oak_young','forest_oak_crooked','forest_oak_mature']
+import {veredasTreeKey,veredasTreeScale,veredasTreeBaseY,veredasTreeLod} from './tree-wood-contact.js'
 // Smooth only the optical boundary. The engine still owns each triangle's
 // group, physical profile and contacts. Sample the global lattice, including
 // actual deposits on either side of the core, to avoid a page-local phase.
@@ -189,17 +189,17 @@ export async function landscapeView(canvas,game) {
         if(!items.has(q.id)) {
           let o
           if(q.kind==='tree') {
-            const tree=forest.instantiate(oaks[q.variant])
+            const tree=forest.instantiate(veredasTreeKey(q))
             trees.set(q.id,tree)
             o=tree.root
-            o.scale.setScalar(.72+q.variant*.042)
+            o.scale.setScalar(veredasTreeScale(q))
           } else o=loose(q)
-          o.position.set(q.x,q.y-(q.kind==='tree'?.11:0),q.z)
+          o.position.set(q.x,q.kind==='tree'?veredasTreeBaseY(q):q.y,q.z)
           o.rotation.y=q.yaw
           items.set(q.id,o)
           scene.add(o)
         }
-        trees.get(q.id)?.select(p.lod?2:1)
+        trees.get(q.id)?.select(p.lod?2:veredasTreeLod)
       }
     }
     for(const [id,o] of items)if(!wanted.has(id)){
@@ -330,6 +330,7 @@ export async function landscapeView(canvas,game) {
       trees:[...trees.values()].every(t=>t.root.visible),
       buildings:[...houses].map(([b,h])=>({kind:b.kind,visible:h.root.children.some(m=>m.visible)}))}
   }
-  return {gl,render,pick,project,buildPoint,direction,shoulder,visibility,
+  function woodPresentation(id){const tree=trees.get(id);if(!tree)return null;const mesh=tree.root.children[0].children[0];tree.root.updateMatrixWorld(true);return {lod:tree.lod,positions:Array.from(mesh.geometry.attributes.position.array),indices:Array.from(mesh.geometry.index.array),bend:Array.from(mesh.geometry.attributes.bend.array),matrix:Array.from(mesh.matrixWorld.elements,Math.fround)}}
+  return {gl,render,pick,project,buildPoint,direction,shoulder,visibility,...(typeof __TEST__!=='undefined'&&__TEST__?{woodPresentation}:{}),
     get workReceipt(){return hero.workReceipt},get presentedSelection(){return presentedSelection},turn:p=>hero.turn(p,data.tick/60)}
 }

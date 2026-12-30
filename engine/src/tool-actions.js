@@ -234,11 +234,11 @@ export function beginToolActionTrack(pose,{window,radius},start,origin,yaw){
 // live admission; the pose used for animation is the same pose swept here.
 // A missed or blocked contact is not a material operation.
 export function beginAimedToolAction(data,{origin,target,yaw,normal=null,startTick,durationTicks,
- fixedStep,contactWindow,radius=.02,contactFraction=null,validate=()=>true,query}={}){
+ fixedStep,contactWindow,radius=.02,contactFraction=null,maxError=.035,validate=()=>true,query}={}){
  if(!Number.isSafeInteger(startTick)||startTick<0||!Number.isSafeInteger(durationTicks)||durationTicks<2||
     typeof validate!=='function'||typeof query!=='function'||!array(contactWindow,2))throw new TypeError('Invalid aimed action clock')
  const duration=durationTicks*fixedStep,point={...origin},goal={...target}
- const planned=planToolContact(data,{origin:point,target:goal,yaw,normal,duration,fixedStep,contactWindow,contactFraction})
+ const planned=planToolContact(data,{origin:point,target:goal,yaw,normal,duration,fixedStep,contactWindow,contactFraction,maxError})
  if(!planned.reachable)return Object.freeze({accepted:false,reason:planned.reason})
  const pose=planned.pose,window=contactWindow.map(v=>v*duration),track=beginToolActionTrack(pose,{window,radius},0,point,yaw)
  let last=startTick,phase=0,closed=false,delivered=false,endReason=null
@@ -253,7 +253,7 @@ export function beginAimedToolAction(data,{origin,target,yaw,normal=null,startTi
    last=tick
    let receipt=null
    if(!delivered){
-    const result=track.advance(now,phase,point,yaw,query)
+    const result=track.advance(now,phase,point,yaw,(a,b,r)=>query(a,b,r,tick))
     if(result.contacts.length||result.obstruction){
      // A first contact that is a start overlap, false witness or obstacle
      // consumes the stroke as a miss; never search past earlier geometry.

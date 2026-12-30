@@ -1,13 +1,16 @@
 import { fixedStep } from '@travessia/engine'
-import { beginAimedToolAction } from '@travessia/engine/tool-actions'
+import { beginAimedToolAction,defineToolAction } from '@travessia/engine/tool-actions'
 import { sameVoxelSelection } from '@travessia/engine/voxel-world'
 import { check } from './world.js'
 import poses from './ground-tool-poses.js'
 import axePose from './axe-work-pose.js'
 import { treeWorkTarget } from './tool-contact.js'
+import {veredasWoodContact} from './tree-wood-contact.js'
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
 const xyz=([x,y,z])=>({x,y,z})
+const treeContactReach=(origin,point)=>{const d=Math.hypot(point.x-origin.x,point.z-origin.z);return Number.isFinite(d)&&d>=.28&&d<=.62}
+const nominalAxe=defineToolAction(axePose)
 const supported=(tool,selection)=>Object.hasOwn(poses,tool)&&(!selection||
  selection.operation==='dig'&&selection.brush==='cell'&&selection.normal[1]>=.65)
 
@@ -24,6 +27,9 @@ export function groundToolAuthority(){
   if(!contact||contact.id!==c.event.id||distance(contact.point,c.event.contactPoint)>.001)return null
   return {intent,trajectory:c.trajectory,contact}
  }
+ // A certified paid contact carries the original physical target, never
+ // a fresh moving-trunk aim. The live trajectory is rechecked in trace().
+ authorizeTool.treeTarget=(id,tick,revision)=>{const c=certified;return c?.kind==='tree'&&c.id===id&&c.tick===tick&&c.revision===revision?c.target:null}
  function prepare(game,shown,current,reselect,commit){
   const {world}=game,{player:p,data,pages,physics}=world
   check(shown?.allowed&&sameVoxelSelection(shown,current)&&shown.operation==='dig'&&shown.brush==='cell'&&supported(shown.tool,shown),'Escolha uma célula')
@@ -60,10 +66,10 @@ export function groundToolAuthority(){
   check(action.accepted,'Aproxime-se da superfície com a ferramenta')
   return {action,revision,tool,kind:'terrain',id:undefined,target,current,shown,reselect,commit,world,committed:false}
  }
- function prepareTree(game,tree,commit){
+ function prepareTreeAim(game,tree,commit,providedAim=null){
   const {world}=game,{player:p,data,pages,physics}=world
   check(data.bag.axe&&tree?.kind==='tree','Equipe o machado')
-  const q=world.entities().find(q=>q.id===tree.id),aim=q&&treeWorkTarget(world,q)
+  const q=world.entities().find(q=>q.id===tree.id),aim=q&&(providedAim??treeWorkTarget(world,q))
   check(aim,'Tronco não está disponível')
   check(p.grounded&&Math.abs(p.vy)<.01&&p.moving<.08,'Pare e apoie os pés')
   const {target,normal}=aim,origin={x:p.x,y:p.y,z:p.z},yaw=Math.atan2(-normal.x,normal.z)
@@ -74,12 +80,16 @@ export function groundToolAuthority(){
   const supportedNow=()=>supports.every(v=>{const h=world.surface(v.x,v.z);return h&&Math.abs(h.y-origin.y)<=.035})
   check(supportedNow(),'Apoio instável. Mude de posição.')
   const resident=()=>world.entities().some(t=>t.id===id&&t.kind==='tree'&&t.x===q.x&&t.y===q.y&&t.z===q.z)
-  const query=(a,b,radius)=>{
-   const hit=physics.toolOcclusion(a,b,radius,null,{witness:true})
-   if(!hit||hit.id!==id||!hit.contactPoint)return hit
+  const native=veredasWoodContact(world)
+  const query=(a,b,radius,tick)=>{
+   const hit=native?native.trace(a,b,radius,tick):physics.toolOcclusion(a,b,radius,null,{witness:true})
+   if(!hit||hit.id!==id||!hit.contactPoint||native&&(!hit.trunk||!treeContactReach(origin,hit.contactPoint)))return hit
    return {...hit,blocking:false}
   }
-  const action=beginAimedToolAction(axePose,{origin,target,yaw,normal,startTick:data.tick,durationTicks:108,
+  // A real strike aims slightly beyond the physical surface, not at a
+  // tangent. The separate frozen surface target still certifies the hit.
+  const strikeTarget=native?{x:target.x-.018*normal.x,y:target.y,z:target.z-.018*normal.z}:target
+  const action=beginAimedToolAction(axePose,{origin,target:strikeTarget,yaw,normal,maxError:native?.020:.035,startTick:data.tick,durationTicks:108,
    fixedStep,contactWindow:[.40,.75],contactFraction:.75,radius:.02,query,
    validate(live){
     if(!live.grounded||Math.abs(live.vy)>=.01||distance(live,origin)>=.015||!supportedNow())return false
@@ -87,6 +97,32 @@ export function groundToolAuthority(){
    }})
   check(action.accepted,'Ajuste a distância e a posição para o golpe')
   return {action,revision,tool:'axe',kind:'tree',id,target,world,commit,committed:false,resident}
+ }
+ function prepareTree(game,tree,commit){
+  const native=veredasWoodContact(game.world)
+  if(!native)return prepareTreeAim(game,tree,commit)
+  const a=native.aim(tree),p=game.world.player
+  if(!a)throw Error('Tronco não está disponível')
+  const yaw=Math.atan2(-a.normal.x,a.normal.z),origin={x:p.x,y:p.y,z:p.z}
+  const probes=[.46,.52,.58,.64,.70].map(phase=>{const b=nominalAxe.toolPose(phase,origin,yaw),q=b.base.lerp(b.tip,.75);return {x:q.x,y:q.y,z:q.z}})
+  let firstError=null,planned=false
+  for(const aim of native.aims(tree,probes)){
+   let trial
+   try{
+    trial=prepareTreeAim(game,tree,()=>false,aim);planned=true
+    const start=trial.world.data.tick
+    for(let i=1;i<=108&&trial.action.active;i++){
+     const {receipt}=trial.action.advance(start+i,trial.world.player)
+     if(!receipt)continue
+     if(receipt.event.id===trial.id&&treeContactReach(trial.world.player,receipt.event.contactPoint)){
+      const selected=prepareTreeAim(game,tree,commit,aim)
+      return {...selected,prediction:receipt}
+     }
+     break
+    }
+   }catch(error){firstError??=error}finally{trial?.action.cancel()}
+  }
+  throw planned?Error('Aproxime-se ou dê um passo ao lado do tronco.'):firstError??Error('Tronco não está disponível')
  }
  function startTree(game,tree,commit){
   if(pending)return false
@@ -126,6 +162,7 @@ export function groundToolAuthority(){
   let prepared
   try{
    prepared=prepareTree(game,tree,()=>false)
+   if(prepared.prediction)return {...at,ok:true,reason:'native-surface'}
    const {action,world,target}=prepared,start=world.data.tick
    for(let i=1;i<=108&&action.active;i++){
     const {receipt}=action.advance(start+i,world.player)
@@ -140,10 +177,11 @@ export function groundToolAuthority(){
   const result=p.action.advance(p.world.data.tick,p.world.player)
   if(result.receipt&&!p.committed){
    const {event,trajectory,tick}=result.receipt
-   if(p.kind==='tree'&&event.id===p.id&&p.resident()&&distance(event.contactPoint,p.target)<=.045){
-    certified={event,trajectory,tick,kind:'tree',id:p.id,tool:p.tool,revision:p.revision,selection:undefined,target:p.target}
+   if(p.kind==='tree'&&event.id===p.id&&p.resident()&&(veredasWoodContact(p.world)?treeContactReach(p.world.player,event.contactPoint):distance(event.contactPoint,p.target)<=.045)){
+    const native=veredasWoodContact(p.world),physicalTarget=native?event.contactPoint:p.target
+    certified={event,trajectory,tick,kind:'tree',id:p.id,tool:p.tool,revision:p.revision,selection:undefined,target:physicalTarget}
     committing=true
-    try{p.committed=p.commit(p.id)!==false;record={...record,contact:{tick,phase:p.action.frame().phase,event,trajectory},committed:p.committed,afterRevision:p.world.pages.revision}}
+    try{p.committed=p.commit(p.id)!==false;record={...record,contact:{tick,phase:p.action.frame().phase,event,trajectory,...(native?{target:physicalTarget}:{})},committed:p.committed,afterRevision:p.world.pages.revision}}
     catch(error){cancel();return error.message}finally{certified=null;committing=false}
    }else if(p.kind==='terrain'&&distance(event.contactPoint,p.target)<=.045){
     const live=p.reselect()

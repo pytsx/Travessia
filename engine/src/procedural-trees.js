@@ -176,7 +176,7 @@ export function generateProceduralTree(input,{directional=false,woodStyle='legac
  if(!['original','metric'].includes(barkUV)||barkUV==='metric'&&woodStyle!=='weathered')throw TypeError('Invalid bark optical chart')
  if(!['legacy','rounded','plated','weathered'].includes(woodStyle))throw TypeError('Invalid procedural wood style')
  if(!['plated','weathered'].includes(woodStyle)&&(barkProfile!==undefined||barkThickness!==undefined))throw TypeError('Bark parameters require plated wood')
- if(articulated&&(!directional||woodStyle!=='weathered'))throw TypeError('Articulation requires weathered directional tree');let rig=null;const recipe=treeRecipe(input),g=growth(recipe),wood=[],leaf=[]
+ if(articulated&&(!directional||woodStyle!=='weathered'))throw TypeError('Articulation requires weathered directional tree');let rig=null;const recipe=treeRecipe(input),g=growth(recipe),wood=[],leaf=[],trunkFaces=[]
  const canopy=directional?growCanopy(g.crowns,rng(recipe.seed^0x51db),articulated):null
  const branches=woodStyle!=='legacy'?roundedGrowth(g.wood):g.wood
  if(woodStyle==='weathered')for(const b of branches){if(!b.parent)continue;const pr=mix(b.parent.r0,b.parent.r1,b.attach**.8),limit=pr*.60,f=Math.min(1,limit/b.r0);b.r0*=f;b.r1*=f}
@@ -187,6 +187,7 @@ export function generateProceduralTree(input,{directional=false,woodStyle='legac
    if(branch.level>3-lod)continue
    const sides=rounded&&i===0?14:rounded&&branch.level===1?8:branch.level===0?[10,7,5][lod]:Math.max(3,7-branch.level-lod)
    const info=tube(w,branch,sides,lod===2&&!(rootUnion&&i===0)?2:1,rounded&&(i===0||branch.level===1)?1:0,rounded,children.get(branch)??[],woodStyle==='weathered'&&lod===0,barkUV==='metric')
+   if(i===0)trunkFaces[lod]=w[1].length/3
    if(woodStyle==='weathered'||woodStyle==='plated'&&lod===0)tubes.push({...info,id:i})
   }
   if(woodStyle==='weathered'&&lod===0)graftPrimaryJunctions(w,tubes,{fillet:barkJunction==='fillet'})
@@ -205,6 +206,6 @@ export function generateProceduralTree(input,{directional=false,woodStyle='legac
  }
  if(articulated)for(const part of canopy.sectors)bindLeafArticulation(part,rig);const triangles=wood.map((w,i)=>w[1].length/3+leaf[i][1].length/3)
  if(canopy)triangles[0]+=canopy.peak
- return {...(articulated?{articulation:rig.models}:{}),recipe,height:g.h,radius:g.radius,wood,leaf,...(canopy?{sectors:canopy.sectors}:{}),
+ return {...(woodStyle==='legacy'?{trunkFaces:Object.freeze(trunkFaces)}:{}),...(articulated?{articulation:rig.models}:{}),recipe,height:g.h,radius:g.radius,wood,leaf,...(canopy?{sectors:canopy.sectors}:{}),
   stats:{branches:g.wood.length,clumps:g.crowns.length,triangles,...(canopy?{limbs:canopy.limbs,peakDetail:canopy.peak}:{})}}
 }

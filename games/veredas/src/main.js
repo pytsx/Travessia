@@ -7,6 +7,7 @@ import { controls } from './ui.js'
 import { edition } from './edition.js'
 import {selectWorldSlot} from './world-slot.js'
 import { groundToolAuthority } from './ground-tool-action.js'
+import {veredasWoodContact} from './tree-wood-contact.js'
 
 const loading=document.getElementById('loading')
 async function boot() {
@@ -31,7 +32,7 @@ async function boot() {
   }
   if((dataIn.climatologyKey??null)!==climatologyKey)throw Error('Climatologia do slot incompatível')
   const work=groundToolAuthority()
-  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
+  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',posedWoodContact:true,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
   const {world}=game,{data,player}=world
   if(data.seed!==seed)throw Error('O save pertence a outra seed')
   const viewPromise=landscapeView(document.getElementById('world'),game)
@@ -89,6 +90,9 @@ async function boot() {
     selection:()=>ui.aim?.selection,
     presentedSelection:()=>view.presentedSelection,
     workRecord:()=>work?.record,
+    woodPresentation:id=>view.woodPresentation(id),
+    woodContactWitness:()=>veredasWoodContact(world)?.witness?.()??null,
+    woodFalseAir:id=>{const q=world.entities().find(t=>t.id===id),native=veredasWoodContact(world);if(!q||!native)return null;const y=player.y+1.35;let oldHits=0,falseHits=0;for(let j=0;j<72;j++){const a=j*Math.PI/36,from={x:q.x+.7*Math.cos(a),y,z:q.z+.7*Math.sin(a)},to={x:q.x+.18*Math.cos(a),y,z:q.z+.18*Math.sin(a)};if(world.physics.toolOcclusion(from,to,.02)?.id===id){oldHits++;if(native.trace(from,to,.02)===null)falseHits++}}return {oldHits,falseHits}},
     workTreePreview:id=>work.previewTree(game,id),
     workPreview:()=>work.preview(game,view.presentedSelection,ui.aim?.selection),
     lots:()=>world.pages.carried(),
