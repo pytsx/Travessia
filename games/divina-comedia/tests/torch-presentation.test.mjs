@@ -19,13 +19,15 @@ test('native authored source remains visible to weather/smoke when only optical 
 })
 test('same native point light and decay; broader graded coverage with smaller near-source gain',()=>{
  const A=authoredTorchPresentation('?torchPresentation=original',true),B=authoredTorchPresentation(),old=createAuthoredTorchLight('#ff6f1c',A),next=createAuthoredTorchLight('#ff6f1c',B)
- assert(old.isPointLight&&next.isPointLight);assert.equal(old.decay,next.decay);assert.deepEqual(old.color.toArray(),next.color.toArray());assert.equal(next.distance,10);assert.equal(next.intensity,13*.92)
- assert.equal(authoredTorchIntensity(13,B,.8),13*.92*.8)
+ assert(old.isPointLight&&next.isPointLight);assert.equal(old.decay,next.decay);assert.deepEqual(old.color.toArray(),next.color.toArray());assert.equal(next.distance,14);assert.equal(next.intensity,13*B.gain)
+ assert.equal(authoredTorchIntensity(13,B,.8),13*B.gain*.8)
+ const attenuation=(range,gain,d)=>gain*Math.max(0,1-(d/range)**4)**2/Math.max(.01,d**1.7)
+ assert(Math.abs(attenuation(14,B.gain,3)-attenuation(10,.92,3))<1e-12)
  // Exact installed native Three attenuation expression, with cosine on a
  // horizontal witness 2.2m below the source. No new lighting implementation.
  assert.match(T.ShaderChunk.lights_pars_begin,/pow2\( saturate\( 1\.0 - pow4\( lightDistance \/ cutoffDistance \) \) \)/)
  const factor=(l,r)=>{const d=Math.hypot(2.2,r);return l.intensity/Math.max(d**l.decay,.01)*Math.max(0,1-(d/l.distance)**4)**2*2.2/d}
- assert(factor(next,0)<factor(old,0));assert(factor(next,4)>factor(old,4));assert(factor(next,6)>factor(old,6)*1.7);assert(factor(next,7)>factor(old,7)*4);assert(factor(next,8)>0);assert.equal(factor(old,8),0);assert.equal(factor(next,10),0)
+ assert(factor(next,0)<factor(old,0));assert(factor(next,4)>factor(old,4));assert(factor(next,6)>factor(old,6)*1.7);assert(factor(next,7)>factor(old,7)*4);assert(factor(next,8)>0);assert.equal(factor(old,8),0);assert(factor(next,10)>0);assert.equal(factor(next,14),0)
  const scene=new T.Scene();scene.add(next);next.position.set(0,2.2,0);const volumes=pointLightVolumes(scene);assert(volumes.update());assert(volumes.overlaps(new T.Sphere(new T.Vector3(8,0,0),.001)));next.intensity=0;assert(volumes.update());assert(!volumes.overlaps(new T.Sphere(new T.Vector3(8,0,0),.001)))
  old.dispose();next.dispose()
 })

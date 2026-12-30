@@ -8,7 +8,7 @@ import {
   occluder,
   staticScenery, registerOpticalObject,
   sceneLighting,
-  pointLightVolumes,
+  pointLightVolumes, ownSceneLease,
   hullGeometry,
   atmosphereVisibilityProfile, setSceneAtmosphereEnvelope, updateSceneAtmosphere,
 } from '@travessia/engine/graphics'
@@ -18,6 +18,7 @@ import {createCrateFire} from './crate-fire.js'
 import {torchSmokePresenter,torchSmokeRequested} from './torch-smoke.js'
 import {authoredTorchExposure,torchExposureActive} from './torch-weather.js'
 import {authoredTorchPresentation,createAuthoredTorchLight,authoredTorchIntensity,applyAuthoredTorchHalo} from './torch-presentation.js'
+import {defineSpatialLightBudget,createSpatialPointLightPool} from '@travessia/engine/local-lights'
 import { skyDome } from './ceu.js'
 import { flora } from './flora.js'
 import { landscapeSteps,continuationFor } from './paisagem.js'
@@ -28,6 +29,7 @@ import { ground, random, exit } from './mundo.js'
 
 // Fog, sky light, rim, ground and zenith colors are in sRGB.
 const bridgeFog=atmosphereVisibilityProfile(gameSpec.visuals.atmosphereProfiles.bridge)
+const torchLightBudget=defineSpatialLightBudget({low:4,high:6,aperture:6,hysteresis:.85,fadeSeconds:.28})
 // Original authored torch geometry, shared unchanged with the dry Selva crop.
 export function mountAuthoredTorch({scene,a,p,o,dark,torchBrass,flame,fires,mesh=a.mesh.bind(a),beam=a.beam.bind(a),presentation=authoredTorchPresentation()}){
   const {x,y,z}=o
@@ -472,11 +474,10 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
   preparation?.mark('instance')
   staticScenery(scene, env)
   preparation?.mark('static-scenery')
-  const lights = Array.from({ length: high ? 3 : 2 }, () => {
-    const l = createAuthoredTorchLight(flame,torchPresentation)
-    scene.add(l)
-    return l
-  })
+  const torchLights=createSpatialPointLightPool(scene,fires,{quality,budget:torchLightBudget,
+    createLight:()=>createAuthoredTorchLight(flame,torchPresentation),
+    intensityFor:f=>authoredTorchIntensity(11+f.intensity*5,torchPresentation,f===exposedTorch?f.weatherGain:1)})
+  ownSceneLease(scene,[torchLights,...torchLights.lights,...torchLights.lights.map(l=>l.shadow)],()=>torchLights.dispose())
   const arr = new Float32Array((high ? 1250 : 570) * 3)
   for (let k = 0; k < arr.length; k += 3) {
     arr[k] = rng() * 112 - 56
@@ -575,13 +576,9 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
       exposedTorch.weatherGain=exposureEnabled&&torchExposureActive(exposedTorch,fires,game,mist)?resolveAmbientFlameWeather(exposedTorch.weatherExposure,sourceWeather,exposedTorch.intensity):1
       flicker.setSourceGain(exposedTorch,exposedTorch.weatherGain)
     }
-    const sorted = fires.sort((a, b) => a.dist - b.dist)
+    fires.sort((a, b) => a.dist - b.dist)
     smoke?.update(dt,camera,game.materialRegion?(p=>game.materialRegion.weatherAt(p)):climate.wind,motion&&!game.connection?.active&&mist<.01)
-    lights.forEach((l, j) => {
-      const f = sorted[j]
-      l.position.set(f.x, f.y, f.z)
-      l.intensity = authoredTorchIntensity(11+f.intensity*5,torchPresentation,f===exposedTorch?exposedTorch.weatherGain:1)
-    })
+    torchLights.update(camera,dt)
     const changed = volumes.update()
     monitor.mark('cenário')
     water(t, camera)

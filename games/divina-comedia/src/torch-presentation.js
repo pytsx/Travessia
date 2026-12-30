@@ -1,10 +1,12 @@
 // Ordinary authored braziers: remove the marked camera billboard without
 // changing its source life/visibility lease. Existing native light alone
-// illuminates the scene, with a slightly wider bounded smooth cutoff.
+// illuminates the scene through the bounded, smooth spatial slot allocator.
 import {PointLight} from '@travessia/engine/three'
 const original=Object.freeze({id:'original',halo:true,range:8,decay:1.7,gain:1})
 const clear=Object.freeze({...original,id:'clear',halo:false})
-const diffuse=Object.freeze({id:'diffuse',halo:false,range:10,decay:1.7,gain:.92})
+// Match #411 direct-light energy at 3m; extend only the smooth range.
+const range=14,gain=.92*((1-(3/10)**4)/(1-(3/range)**4))**2
+const diffuse=Object.freeze({id:'diffuse',halo:false,range,decay:1.7,gain})
 export function authoredTorchPresentation(search,test=typeof __TEST__!=='undefined'&&__TEST__){
  if(test){const value=new URLSearchParams(search??globalThis.location?.search).get('torchPresentation');if(value==='original')return original;if(value==='clear')return clear}
  return diffuse
