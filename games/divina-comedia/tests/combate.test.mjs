@@ -47,6 +47,14 @@ test('A carga é interrompida ao soltar ou trocar. Um único meteoro por pressã
   assert.equal(g.p.charge, 0)
   assert.equal(g.p.mana, 100)
   g.equip('fire')
+  // A troca aposenta a pressão inteira; voltar ao mesmo dom não rearma.
+  hold(g, 90)
+  assert.equal(g.shots.length, 0)
+  assert.equal(g.data.spells, 0)
+  assert.equal(g.p.mana, 100)
+  assert.equal(g.p.charge, 0)
+  assert.equal(g.book.remaining('fire', g.time), 0)
+  g.tick(1 / 60) // soltar de verdade antes de uma nova pressão
   hold(g, 51)
   assert.ok(g.shots[0].heavy)
   assert.ok(g.shots[0].damage > 36)
