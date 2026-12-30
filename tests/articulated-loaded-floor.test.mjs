@@ -4,7 +4,7 @@ import R from '@dimforge/rapier3d-compat'
 import {Vector3,Quaternion} from 'three'
 import {actor} from './body-rig.mjs'
 import {bodyPool} from '../engine/src/articulation/dynamics.js'
-import {soleReaction,loadedSole} from '../engine/src/articulation/reaction.js'
+import {soleReaction,loadedSole,solePressure} from '../engine/src/articulation/reaction.js'
 import take from './fixtures/bilateral-stance.json' with {type:'json'}
 
 // Native 15-segment body. Put a face at a measured distance from the
@@ -56,6 +56,7 @@ function scene(kind,verify){
     pool.revise({x:at.x,z:at.z,r:.4})
     assert.equal(lease.loadedFloor(),false)
     assert.equal(lease.handoff(),false)
+    assert.equal(solePressure('foot_l',lease.frame.reactions),null)
     assert.equal(pool.joints,14)
   }finally{pool.dispose();world.free();rig.skeleton.dispose()}
 }
@@ -83,8 +84,23 @@ for(const kind of ['step','slope'])test('own loaded face survives the slope chec
     assert.ok(patch.fixed&&patch.normal.y>=slope&&patch.impulse>0)
     assert.equal(patch.handle,surface.handle)
     assert.ok(Number.isFinite(patch.surfaceY))
+    const pressure=solePressure('foot_l',lease.frame.reactions)
+    assert.ok(Math.abs(pressure.y-patch.surfaceY)<1e-7)
+    assert.ok(Math.hypot(pressure.x-patch.point.x,pressure.z-patch.point.z)<1e-7)
     if(kind==='step')assert.ok(Math.abs(patch.surfaceY-surface.translation().y-.417/2)<1e-6)
     assert.ok(patch.signed<=.002&&patch.solverGap<=.002)
     assert.equal(lease.loadedFloor(),true)
   })
+})
+
+test('a split tread contributes one pressure location per sole, weighted by vertical impulse',()=>{
+  const row=(x,y,ns)=>({id:'shoe',ns,patch:{point:new Vector3(x,y+.001,-x),
+    surfaceY:y,pad:true,fixed:true,handle:0,impulse:ns,signed:0,solverGap:0}})
+  const a=row(0,0,1), b=row(1,.4,3),unloaded=row(2,10,5),dynamic=row(3,20,2)
+  unloaded.patch.impulse=0
+  dynamic.patch.fixed=false
+  const pressure=solePressure('shoe',[a,b,dynamic,unloaded,{...a,id:'other'}])
+  assert.ok(pressure.distanceTo(new Vector3(.75,.3,-.75))<1e-10)
+  assert.equal(solePressure('shoe',[unloaded,dynamic]),null)
+  assert.equal(b.patch.point.y,.401)
 })

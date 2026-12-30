@@ -220,6 +220,16 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
   }
   const emptyFluid=Object.freeze([])
   let lastFluid=emptyFluid
+  function integrate(){
+    if(!articulated?.preciseContacts)return world.step(events,articulated?.hooks)
+    // Rapier subtracts its allowed linear error before correcting contacts.
+    // Opposing knee motors can compress both shanks through this dead band.
+    // Scope zero slop to the shared rise step, even with simultaneous leases.
+    const params=world.integrationParameters,previous=params.normalizedAllowedLinearError
+    params.normalizedAllowedLinearError=0
+    try{world.step(events,articulated.hooks)}
+    finally{params.normalizedAllowedLinearError=previous}
+  }
   function step(onTrigger,fluidClock) {
     live()
     let fluid
@@ -227,12 +237,12 @@ export function rigidWorld(field, { extent = field.step * field.resolution / 2, 
     catch(error){if(error instanceof ArticulatedFluidStepFault)fluidFault=error;throw error}
     if(fluid){
       let failure
-      try{world.step(events, articulated?.hooks)}catch(error){failure=error}
+      try{integrate()}catch(error){failure=error}
       try{fluid.batch.finish();fluid.verifyCleanup?.()}catch(error){
         failure=failure?new AggregateError([failure,error],'Native fluid step and cleanup failed'):error
       }
       if(failure){fluidFault=failure;throw new ArticulatedFluidStepFault(failure)}
-    }else world.step(events, articulated?.hooks)
+    }else integrate()
     lastFluid=fluid?.receipts??emptyFluid
     steps++
     articulated?.after(steps-1)

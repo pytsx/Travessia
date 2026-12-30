@@ -1,4 +1,4 @@
-import { reactionPatch, loadedSole, soleReaction } from './reaction.js'
+import { reactionPatch, loadedSole, soleReaction, solePressure } from './reaction.js'
 import { armReach } from './arm-reach.js'
 import { supportSensor } from './support-sensor.js'
 import { contactResponse } from './response.js'
@@ -609,8 +609,11 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       // contacts on a heightfield, never let it crowd out the other feet.
       const feet=[]
       for(const p of parts)if(p.pad && contacts.some(c=>c.id===p.s.id)) {
-        if(response&&state==='rising'&&!supported(p,contacts,reactions))continue
-        const point=position(p.body).addScaledVector(up,-p.s.radius*scale)
+        const rising=response&&state==='rising'
+        const point=rising&&r.recovery.bilateralReplant
+          ?solePressure(p.s.id,reactions)
+          :position(p.body).addScaledVector(up,-p.s.radius*scale)
+        if(!point||rising&&!r.recovery.bilateralReplant&&!supported(p,contacts,reactions))continue
         feet.push({point,radius:p.pad.radius*scale})
       }
       const base=supportBase(center,feet)
@@ -746,7 +749,8 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       release()
       return true
     }
-    const api={drive,finish,release,impact,intent,revise,...(aquaticGate?{observeAquatic}:{}),get frame(){return frame}}
+    const api={drive,finish,release,impact,intent,revise,...(aquaticGate?{observeAquatic}:{}),get frame(){return frame},
+      get preciseContacts(){return state==='rising'&&r.recovery.bilateralReplant}}
     try {
       for(const s of r.segments)build(s)
       if(observeBody)probe=observeBody(r,parts,basis,world.timestep,Math.abs(world.gravity.y),surfaces,rig)
@@ -771,6 +775,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
   return {attach,hooks,owns:id=>members.has(id),has:id=>identities.has(id),
     revise:shape=>{for(const lease of leases)lease.revise(shape)},get count(){return members.size},
     get joints(){return members.size-leases.size},
+    get preciseContacts(){for(const lease of leases)if(lease.preciseContacts)return true;return false},
     before(tick,clock){
       if(!fluidParts.size){for(const b of leases)b.drive();return null}
       if(!clock||!Number.isFinite(clock.time)||clock.time<0||clock.time<lastFluidTime||!Number.isFinite(clock.swell)||clock.swell<0)

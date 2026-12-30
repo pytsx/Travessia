@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
 import {chooseRelease} from '../tools/body-campaign/research-policies.mjs'
 import {prepareTrial,validation} from '../tools/body-campaign/conditions.mjs'
 import {replication} from '../tools/body-campaign/replication.mjs'
@@ -13,8 +14,14 @@ await prepareCharacters()
 
 // The capture stops at loss of support. No recorded recovery targets,
 // decisions or transforms. KCC adoption is checked separately in Chromium.
-function run(correction,angle=0,input){
+function run(correction,angle=0,input,delay){
   const take=JSON.parse(readFileSync(new URL('./fixtures/bilateral-stance.json',import.meta.url)))
+  if(delay!==undefined){
+    const capture=JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/bridge-'+delay+'.json.gz',import.meta.url))))
+    assert.equal(capture.delay,delay)
+    Object.assign(take,capture)
+    take.hit[1]=capture.impulse
+  }
   const {rig,parent}=actor()
   const {extent,resolution,recipe,bones,solids,seed,warmup,frames,id,hit,velocity,first}=take
   recipe.recovery.bilateralReplant=correction
@@ -78,7 +85,8 @@ function run(correction,angle=0,input){
     lease=physics.attachBody({id,rig,recipe,velocity,predictContacts:true,adaptiveReach:true,observeBody,loadShapes:new Map(take.loadShapes)})
     lease.impact(hit[0],hit[1])
     const steps=[]
-    let rest=0,start,extend,controlled,peak=0,maxGap=0,decision,selected
+    let rest=0,start,extend,controlled,peak=0,maxGap=0,decision,selected,peakBeforeLead=0
+    let firstOver,exit
     for(let j=first;j<=735;j++){
       const pose=frames[j-first+1]
       if(pose){sample(pose);lease.intent(rig)}
@@ -91,7 +99,16 @@ function run(correction,angle=0,input){
       const f=lease.frame,c=f.control
       rest=f.state==='resting'?rest+1:0
       maxGap=Math.max(maxGap,f.gap)
-      if(f.state==='rising')peak=Math.max(peak,f.penetration)
+      if(f.state==='rising'){
+        peak=Math.max(peak,f.penetration)
+        if(f.penetration>.004)firstOver??=j
+        if(!decision&&!c.lead)peakBeforeLead=Math.max(peakBeforeLead,f.penetration)
+      }
+      if(start&&f.state==='falling'&&!exit){
+        exit=j
+        assert.equal(lease.handoff(),false)
+        assert.equal(physics.articulatedJoints,14)
+      }
       if(!decision)steps.push([f.state,f.tilt,f.margin,f.gap,f.penetration])
       if(c.lead&&!decision){
         decision=j
@@ -139,7 +156,7 @@ function run(correction,angle=0,input){
     assert.equal(inputs.filter(k=>k==='impact').length,1)
     assert.ok(inputs.includes('rise-trunk')&&inputs.includes('rise-root'))
     assert.equal(loaded,correction)
-    return {start,peak,maxGap,decision,steps,extend,controlled,selected}
+    return {first,start,peak,peakBeforeLead,maxGap,decision,steps,extend,controlled,selected,firstOver,exit}
   }finally{
     lease?.dispose()
     assert.equal(physics.articulatedCount+physics.articulatedJoints,0)
@@ -154,26 +171,39 @@ test('a seated load transfer clears a bilateral sole jam without moving the rig'
   assert.equal(a.decision,undefined)
   assert.equal(a.controlled,undefined)
   assert.ok(Math.abs(a.peak-.007411166)<1e-7)
-  assert.equal(b.decision,412)
-  assert.deepEqual(b.steps.slice(0,-1),a.steps.slice(0,b.steps.length-1))
+  assert.equal(b.start,a.start)
+  assert.deepEqual([b.decision,b.selected],[420,'foot_r'])
+  // The rise now owns the contact correction. The fall and rest up to
+  // that boundary must remain identical to the unassisted reference.
+  assert.deepEqual(b.steps.slice(0,b.start-b.first),a.steps.slice(0,a.start-a.first))
   assert.ok(b.extend>b.decision&&b.controlled>b.extend&&b.controlled-b.start<480)
   assert.ok(b.maxGap<=a.maxGap&&b.peak<=.004)
 })
 
-test('B keeps the less loaded shoe even for the known oblique failure',()=>{
+test('continuous bridge acquisition clears both pre-release compressions within 4 mm',()=>{
+  const r=run(true,0,null,0)
+  assert.deepEqual([r.start,r.decision,r.selected],[255,425,'foot_r'])
+  assert.ok(r.peakBeforeLead>0&&r.peakBeforeLead<=.004)
+  assert.ok(r.peak<=.004&&r.extend>r.decision&&r.controlled>r.extend)
+})
+
+test('an oblique fall without a loaded bilateral jam cannot claim a release',()=>{
   const r=run(true,15)
-  assert.equal(r.selected,'foot_l')
-  assert.equal(r.controlled,undefined)
+  assert.equal(r.selected,undefined)
+  assert.equal(r.exit-r.start,479)
 })
 
 test('a loaded shin jam must wait for the trapped shoe to unload without digging into the floor',()=>{
   const left=run(true,0,replication[27])
-  assert.deepEqual([left.selected,left.decision,left.controlled],['foot_l',465,692])
-  assert.ok(left.peak<=.006470)
+  assert.deepEqual([left.selected,left.decision],['foot_l',547])
+  assert.ok(left.extend>left.decision)
+  // Approval thresholds for these historical failures are also checked
+  // by the campaign gate. A legal release alone cannot authorize handoff.
+  assert.equal(left.exit-left.start,479)
   const mirrored=run(true,0,replication[26])
   assert.equal(mirrored.decision,undefined)
-  assert.ok(mirrored.peak<=.004646)
+  assert.equal(mirrored.exit-mirrored.start,479)
   const deep=run(true,0,validation[22])
   assert.equal(deep.decision,undefined)
-  assert.ok(deep.peak<=.007361)
+  assert.ok(deep.peak<=.004)
 })

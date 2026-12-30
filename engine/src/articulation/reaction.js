@@ -56,3 +56,19 @@ export function soleReaction(row){
 export function loadedSole(row,slope){
   return soleReaction(row)&&row.patch.normal.y>=slope
 }
+
+// One support per sole even on a seam. Use the location of the loaded
+// material on the shoe, and the height of the *opposite* fixed face.
+// Center minus thickness describes a flat shoe only. On a pitched heel
+// it can put the floor above the seated pelvis and change the hip drive.
+export function solePressure(id,reactions){
+  const point=new Vector3()
+  let weight=0,height=0
+  for(const row of reactions){
+    if(row.id!==id||!soleReaction(row))continue
+    point.addScaledVector(row.patch.point,row.ns)
+    height+=row.patch.surfaceY*row.ns
+    weight+=row.ns
+  }
+  return weight?point.divideScalar(weight).setY(height/weight):null
+}
