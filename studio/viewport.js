@@ -157,13 +157,19 @@ export function viewport(canvas, assets, onTransform = {}) {
   const windPolicy=vegetationPolicy({near:15,mid:30,range:45,smallRadius:0})
   const windFrustum=new T.Frustum(),windVP=new T.Matrix4()
   const catalogueWindClock=createVegetationWindClock()
+  // Keep existing authored root/segment LOD policy. Native pass frusta can
+  // additionally reject individual wood, foliage and cover meshes.
+  const conservativeCatalogueCulling=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('vegetationCull')==='0')
+  let catalogueDraws
   let windObjects=0,catalogue,cataloguePending
   if(typeof __TEST__!=='undefined'&&__TEST__){
     let error=0
     Object.defineProperty(window,'__studioVegetationTest',{value:Object.freeze({
       snapshot:()=>{
         const next=gl.getContext().getError();if(next)error=next
-        return {time:windClock.time.value,strength:windClock.strength.value,catalogueTime:catalogueWindClock.time.value,catalogueStrength:catalogueWindClock.strength.value,gl:error,
+        return {frame:testFrame,camera:cam.position.toArray(),cameraQuaternion:cam.quaternion.toArray(),
+          draws:catalogueDraws,enabled:conservativeCatalogueCulling,
+          time:windClock.time.value,strength:windClock.strength.value,catalogueTime:catalogueWindClock.time.value,catalogueStrength:catalogueWindClock.strength.value,gl:error,
           objects:[...visuals.entries()].map(([id,v])=>({id,visible:v.root.visible,weighted:v.wind?.weighted??0,padding:v.wind?.padding??0,asset:v.vegetation?.definition?.label??null,lod:v.vegetation?.lod??null}))}
       }
     })})
@@ -385,6 +391,18 @@ export function viewport(canvas, assets, onTransform = {}) {
     } else if(e.kind==='vegetation'){
       vegetation=catalogue.instantiate(e.asset)
       root.add(vegetation.root)
+      if(typeof __TEST__!=='undefined'&&__TEST__)vegetation.root.traverse(mesh=>{
+        if(!mesh.isMesh)return
+        mesh.onBeforeRender=(_renderer,_scene,camera,geometry)=>{
+          if(!catalogueDraws)return
+          const counts=camera===cam?catalogueDraws.main:catalogueDraws.other
+          counts.parts++;counts.triangles+=geometry.index.count/3
+        }
+        mesh.onBeforeShadow=(_renderer,_mesh,_camera,_shadowCamera,geometry)=>{
+          if(!catalogueDraws)return
+          catalogueDraws.shadow.parts++;catalogueDraws.shadow.triangles+=geometry.index.count/3
+        }
+      })
       windObjects++
       const {base,padding,definition,weighted}=vegetation
       wind={weighted,base,padding,policy:vegetationPolicy({...definition,smallRadius:0}),item:{x:0,z:0,bounds:new T.Sphere()}}
@@ -482,7 +500,7 @@ export function viewport(canvas, assets, onTransform = {}) {
     },
     async prepareVegetation(){
       if(catalogue)return
-      if(!cataloguePending)cataloguePending=decodeVegetationPack(vegetationPack).then(assets=>{catalogue=createVegetationCatalogue(assets,catalogueWindClock)}).finally(()=>{cataloguePending=null})
+      if(!cataloguePending)cataloguePending=decodeVegetationPack(vegetationPack).then(assets=>{catalogue=createVegetationCatalogue(assets,catalogueWindClock,{conservativeCulling:conservativeCatalogueCulling})}).finally(()=>{cataloguePending=null})
       await cataloguePending
     },
     async prepareActor() {
@@ -886,6 +904,7 @@ export function viewport(canvas, assets, onTransform = {}) {
         const pixels = Math.min(canvas.width, canvas.height) * display.scale
         groundView(cam, null, null, display.post ? 2 / Math.max(1, pixels) : 0)
       }
+      if(typeof __TEST__!=='undefined'&&__TEST__)catalogueDraws={main:{parts:0,triangles:0},other:{parts:0,triangles:0},shadow:{parts:0,triangles:0}}
       if(outdoor&&body&&boundary?.mist>0)withAtmosphereVisibility(scene,boundaryFog,boundary.mist,()=>display.present(scene),{keepFogColor:true,heightOrigin:playerEye.y-1.5,time})
       else display.present(scene)
       if (typeof __TEST__ !== 'undefined' && __TEST__) testFrame++
