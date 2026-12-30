@@ -58,18 +58,42 @@ export function pickupAuthority(){
   return true
  }
  function beginPose(p){
-  const {world,target,volume}=p,live=world.player,origin=xyz(live),yaw=Math.atan2(target.x-live.x,live.z-target.z)
+  const {world,volume}=p,live=world.player,origin=xyz(live)
+  let target=p.target
+  const yaw=Math.atan2(target.x-live.x,live.z-target.z)
   const revision=world.pages.revision
   const query=cylinderToolQuery([volume],(a,b,r)=>world.physics.toolOcclusion(a,b,r))
   // Fixed authentic crouch/kneel pose; actual palm trajectory is clipped
   // to the contact window and queries the live native world.
-  const action=beginAimedToolAction(authored,{origin,target,yaw,startTick:world.data.tick,durationTicks:108,
+  const make=goal=>beginAimedToolAction(authored,{origin,target:goal,yaw,startTick:world.data.tick,durationTicks:108,
    fixedStep,contactWindow:[.12,.8],radius:.055,contactFraction:0,maxError:.035,query,
    validate(live){return planted(live)&&close(live,origin)&&
      (p.committed||world.pages.revision===revision&&!!resident(p))}})
+  let action=make(target),targetMode='nominal'
+  if(!action.accepted){
+   // On a slope, a target just above the bundle may exceed the authored
+   // joint limits even though the hand can touch the same solid resource.
+   // Sample only interior points of its EXISTING contact volume. Neither
+   // reach, palm radius, joint correction nor resource geometry is widened.
+   const height=volume.max-volume.min
+   for(const y of [volume.max-Math.min(.02,height/4),volume.min+height/2,volume.min+height/4]){
+    const goal={x:target.x,y,z:target.z},trial=make(goal)
+    if(!trial.accepted)continue
+    let witnessed=false
+    try{
+     for(let i=1;i<=108&&trial.active;i++){
+      const {receipt}=trial.advance(world.data.tick+i,live)
+      if(receipt){witnessed=receipt.event.id===p.item.id;break}
+     }
+    }finally{trial.cancel()}
+    if(!witnessed)continue
+    action=make(goal)
+    if(action.accepted){target=goal;targetMode='volume';break}
+   }
+  }
   if(!action.accepted)return false
   p.action=action;p.origin=origin;p.revision=revision
-  record={...record,startTick:world.data.tick,origin,target,reach:distance(origin,target)}
+  record={...record,startTick:world.data.tick,origin,target,targetMode,reach:distance(origin,target)}
   return true
  }
  function advance(tool,blocked=false){

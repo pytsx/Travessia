@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {farm} from '../src/farming.js'
 import {pickupAuthority} from '../src/pickup-action.js'
+import {generate} from '../src/world.js'
 
 async function ready(){
  const pickup=pickupAuthority(),g=await farm(undefined,{authorizePickup:pickup.authorize}),w=g.world
@@ -65,7 +66,7 @@ test('all five starting pickups reach actual resources with no terrain or invent
   for(const i of [0,1,2,4,5]){
    settleAt(w,3,3)
    const r=collect(g,w,pickup,'0:0:'+i)
-   assert(r.reach<.42)
+   assert(r.reach<.42);assert.equal(r.targetMode,'nominal')
   }
   assert.deepEqual(w.data.bag,{twig:6,stone:6,seed:3})
  }finally{w.dispose()}
@@ -103,5 +104,71 @@ test('an equipped tool does not bypass or prevent a normal hand pickup',async()=
   assert.throws(()=>g.gather(id,'hoe'),/não autorizada/)
   for(let i=0;i<300&&pickup.active;i++)tick(w,pickup,'hoe')
   assert(pickup.record.committed);assert.equal(w.data.bag.twig,3)
+ }finally{w.dispose()}
+})
+
+
+async function westernStone(){
+ const pickup=pickupAuthority(),g=await farm(generate(4172,{climatologyKey:'regional-v1'}),{authorizePickup:pickup.authorize}),w=g.world
+ await g.settle();for(let i=0;i<60;i++)assert(w.step(0,0))
+ // Recreate the failed journey's western approach by real native walking,
+ // not by assigning a player transform, granting resources or moving stone.
+ const x=-.48463096556750446,z=3.190746009155897
+ settleAt(w,x,z)
+ assert(Math.hypot(w.player.x-x,w.player.z-z)<.01)
+ collect(g,w,pickup,'-1:0:2')
+ settleAt(w,x,z)
+ assert(Math.hypot(w.player.x-x,w.player.z-z)<.01)
+ return {g,w,pickup}
+}
+
+test('sloped western stone uses reachable interior palm target; same receipts under fixed-tick frame grouping',async()=>{
+ const receipts=[]
+ // Different render scheduling groupings still execute every fixed tick.
+ // This is a CPU fixed-clock oracle, not a measured GPU frame-rate claim.
+ for(const grouping of [[1],[2],[0,1],[0,3,1,2]]){
+  const {g,w,pickup}=await westernStone()
+  try{
+   const id='-1:0:5',q=item(w,id),before=w.snapshot(),start=w.data.tick;let paid=0
+   assert(pickup.start(g,q,'hand',id=>{paid++;return w.atomic(()=>g.gather(id,'hand'))}))
+   for(let frame=0;frame<500&&pickup.active;frame++){
+    for(let i=0;i<grouping[frame%grouping.length]&&pickup.active;i++){
+     tick(w,pickup)
+     if(!pickup.record.contact){assert(!w.removed.has(id));assert.deepEqual(w.data.bag,before.bag)}
+    }
+   }
+   const r=pickup.record
+   assert.equal(r.targetMode,'volume','reproduce rejected nominal above-volume target')
+   assert.equal(r.finishReason,'complete');assert(r.committed);assert.equal(paid,1)
+   assert.equal(r.finishTick-r.startTick,108);assert(r.reach<=.397)
+   assert(r.target.y>=q.y+.06&&r.target.y<=q.y+.19)
+   assert.equal(r.contact.event.id,id)
+   const hit=r.contact.event.contactPoint,center={x:q.x+.07*Math.sin(q.yaw),z:q.z+.07*Math.cos(q.yaw)}
+   assert(Math.hypot(hit.x-center.x,hit.z-center.z)<=.080001)
+   assert(hit.y>=q.y+.06-1e-6&&hit.y<=q.y+.19+1e-6)
+   assert.equal(w.data.bag.stone,before.bag.stone+3);assert.deepEqual(w.pages.snapshot(),before.matter)
+   receipts.push({request:r.requestedTick-start,pose:r.startTick-start,contact:r.contact.tick-start,finish:r.finishTick-start,target:r.target,point:hit,origin:r.origin})
+   console.log('WESTERN STONE',grouping,receipts.at(-1))
+  }finally{w.dispose()}
+ }
+ for(const r of receipts.slice(1))assert.deepEqual(r,receipts[0])
+})
+
+test('obstructed slope fallback cannot mint a receipt or remove the selected resource',async()=>{
+ const {g,w,pickup}=await westernStone()
+ try{
+  const id='-1:0:5',q=item(w,id),before=w.snapshot()
+  assert(pickup.start(g,q,'hand',()=>assert.fail('blocked fallback must not pay')))
+  let blocked=false
+  for(let i=0;i<300&&pickup.active;i++){
+   const m=pickup.movement()
+   if(!blocked&&m&&m.dx===0&&m.dz===0&&!pickup.record.startTick){
+    w.sync([...w.obstacles,{id:'cover-west',x:q.x+.07*Math.sin(q.yaw),z:q.z+.07*Math.cos(q.yaw),r:.10,bottom:q.y+.04,top:q.y+.27}])
+    blocked=true
+   }
+   tick(w,pickup)
+  }
+  assert(blocked);assert(!pickup.active);assert.equal(pickup.record.committed,false)
+  assert(!w.removed.has(id));assert.deepEqual(w.data.bag,before.bag);assert.deepEqual(w.pages.snapshot(),before.matter)
  }finally{w.dispose()}
 })
