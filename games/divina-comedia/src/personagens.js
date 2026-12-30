@@ -234,8 +234,8 @@ function humanoid(a, root, m, region) {
   let last = 0,
     flow = 0
   const viewmodel = player ? createViewmodel() : null
-  const animate = (t, swing, step, jaw, talking, first) => {
-    const dt = Math.min(0.12, t - last)
+  const animate = (t, swing, step, jaw, talking, first, fixedDelta) => {
+    const dt = fixedDelta ?? Math.min(0.12, t - last)
     last = t
     run(dt, talking, first)
     if (m.boss) {
@@ -383,20 +383,21 @@ export function model(scene, a, m, i) {
   if (signal) signal.name = 'Sinal de combate'
   const frost = a.glow(root, '#60cdff', 0, size, 0, 3.5 * size)
   if (m.kind === 'player') root.name = 'Peregrino'
-  let sharedPoseClock=null
+  let fixedClock=null
   const run = (t, speaking, talking, full = true, frozenRoot=false, physicalSampling=false) => {
     if (m.hp <= 0 && m.fall <= 0) {
       root.visible = false
       animate.viewmodel?.setActive(false)
       return
     }
-    // The fixed owner starts from the actual last pose sample, which can
-    // be newer than the renderer's slot timestamp. Reusing the same rig
-    // during a new lease must not rewind its gait or animation clock.
+    // A guard has one clock from spawn through all KCC / Rapier leases.
+    // Start on the first solved move. The spawn point before the first
+    // KCC sweep is not a planted stance or a second sample of that tick.
+    const fixedDelta=physicalSampling?t:undefined
     if(physicalSampling){
-      sharedPoseClock??=createPoseClock(animate.articulated.poseClock)
-      t=sharedPoseClock.fixed(t)
-    }else if(sharedPoseClock)t=sharedPoseClock.presentation(t)
+      fixedClock??=createPoseClock()
+      t=fixedClock.fixed(t)
+    }
     if(!frozenRoot){
     root.position.set(m.x, ground(i, m.x, m.z), m.z)
     const heading =
@@ -429,7 +430,7 @@ export function model(scene, a, m, i) {
     }
     if(m.creatureVisualKey||physicalSampling)root.updateMatrixWorld(true)
     const step = Math.sin(m.cycle) * Math.min(0.55, m.moving * 0.21)
-    animate(t, Math.sin(PI * clamp(m.swing / 0.48, 0, 1)), step, speaking, talking, !full)
+    animate(t, Math.sin(PI * clamp(m.swing / 0.48, 0, 1)), step, speaking, talking, !full, fixedDelta)
     // The new upright cast is telegraphed by its pose, not a body-sized
     // red aura. Preserve normal bite, damage and all other enemy cues.
     if (signal) signal.visible = (m.wind > 0 && !['rise','cast','return'].includes(m.postureFrame?.state)) || m.hurt > 0 || !!(m.creatureVisualKey && m.duel?.cast)
@@ -449,6 +450,6 @@ export function model(scene, a, m, i) {
   }}
   run.viewmodel = animate.viewmodel
   run.dispose = animate.dispose
-  run.reset=()=>{root.visible=true;body.userData.ready=false;sharedPoseClock=null;animate.reset?.()}
+  run.reset=()=>{root.visible=true;body.userData.ready=false;fixedClock=null;animate.reset?.()}
   return run
 }

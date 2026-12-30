@@ -321,7 +321,7 @@ export class View {
     this.rankView=null
     this.display.post?.reset()
   }
-  draw(dt, film, speakFace = -1, jaw = 0) {
+  draw(dt, film, speakFace = -1, jaw = 0, interpolation = 1) {
     this.campaignBridge?.work()
     monitor.mark('ponte: preparação por frame')
     this.age += dt
@@ -341,7 +341,7 @@ export class View {
     if(riverLoop?.revision!==this.lastRiverLoopRevision){if(riverLoop?.revision>0){invalidateReflections(this.scene);this.follow.reset();this.display.post?.reset();this.display.opticalTargetResolver?.reset()}this.lastRiverLoopRevision=riverLoop?.revision}
     this.camera(dt, film)
     monitor.mark('câmera')
-    this.cast.draw(t, this.cam, this.outside, speakFace, jaw)
+    this.cast.draw(t, this.cam, this.outside, speakFace, jaw, null, interpolation)
     monitor.mark('personagens')
     this.effects(dt)
     monitor.mark('partículas')

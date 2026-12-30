@@ -1762,7 +1762,7 @@ const application = {
       },
     },
   }),
-  render(dt, now) {
+  render(dt, now, interpolation) {
     view?.display.setOpticalPreferences({paused:paused||building||document.hidden,reducedMotion:!settings.motion||matchMedia('(prefers-reduced-motion: reduce)').matches})
     if(rankSequence.blocked&&!menu){
       if(visible&&rankSequence.active&&!document.hidden){
@@ -1782,7 +1782,7 @@ const application = {
     if (visible && game && !building) {
       audio.weather?.(game.climate.state)
       monitor.mark('áudio')
-      view.draw(dt, film, audio.speaking ? audio.speaker : -1, audio.jaw())
+      view.draw(dt, film, audio.speaking ? audio.speaker : -1, audio.jaw(), interpolation)
       audio.listen(game, view.cam)
       monitor.mark('áudio')
       if (canPlay()) hud(dt, now)

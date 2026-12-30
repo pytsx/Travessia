@@ -1,0 +1,13 @@
+{
+  "base": "ac650ea08e88a73e89ff1296810ab978efaa55a6",
+  "seeds": [234890,234891],
+  "guard": 100,
+  "allies": 2,
+  "delay": 19,
+  "casts": 1,
+  "withdraw": [36,179],
+  "ticks": 1020,
+  "hz": 60,
+  "maxRiseMm": 4,
+  "minPatrolTicks": 120
+}

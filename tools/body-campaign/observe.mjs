@@ -43,6 +43,12 @@ registerHooks({load(url,ctx,next){
       const file=await (await import('node:fs/promises')).readFile(args.path,'utf8')
       const call='armReach(r,parts,basis,world.timestep,Math.abs(world.gravity.y),surfaces,scale)'
       let src=inspect(file,call,call.slice(0,-1)+',probe)')
+      // Test-only readback, including all native velocities before impact
+      // and at the end of the shared step. No solver callback is replaced.
+      src=inspect(src,'for(const s of r.segments)build(s)',
+        'for(const s of r.segments)build(s);globalThis.guardSample?.(id,parts,null)')
+      src=inspect(src,'probe?.observe(frame)',
+        'globalThis.guardSample?.(id,parts,frame);probe?.observe(frame)')
       src=inspect(src,'probe?.contact(p,m,flipped,normal)','probe?.contact(p,m,flipped,normal,other)')
       src=inspect(src,'function clearance(){',"function clearance(){const pass=physicalClearance();probe?.read('clearance',{pass,rising});return pass} function physicalClearance(){")
       src=inspect(src,'stable=balanced?stable+1:0',"stable=balanced?stable+1:0;probe?.read('balance',{balanced,stable,rising})")

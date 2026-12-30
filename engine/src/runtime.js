@@ -9,7 +9,7 @@ export const API_VERSION = 1
  * @property {(dt:number, now:number)=>boolean} prepare Sample inputs. Return false to pause fixed ticks.
  * @property {(dt:number)=>boolean|void} [step] Legacy single system.
  * @property {import('./core.js').System[]} [systems] Ordered alternative to step.
- * @property {(dt:number, now:number)=>void} render Present once per frame, including menus.
+ * @property {(dt:number, now:number, interpolation:number)=>void} render Fraction between the last two completed ticks.
  * @property {(now:number, playing:boolean)=>void} [sampleFrame] Unclamped animation clock.
  * @property {()=>void} [resize]
  * @property {()=>void} [dispose]
@@ -40,7 +40,7 @@ export function createLoop(app) {
       world.pause(!playing)
       world.step(dt)
       app.monitor?.mark('simulação')
-      if (!world.disposed) app.render(dt, now)
+      if (!world.disposed) app.render(dt, now, world.interpolation)
     } finally {
       app.monitor?.end()
     }

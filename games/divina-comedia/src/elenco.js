@@ -1,4 +1,5 @@
-import { createGuardHost } from './guard-body.js'
+import { createGuardHost, selectedDizimo } from './guard-body.js'
+import { guardPose } from './guard-pose.js'
 import { supportHeight, ActorPool, actorPoseInterval } from '@travessia/engine'
 import * as T from '@travessia/engine/three'
 import { guideIntent } from './guide-behavior.js'
@@ -18,6 +19,8 @@ export class Cast {
     this.pool = new ActorPool({
       archetype:visualKey,
       bind:(slot,actor)=>{
+        slot.fixed?.restore()
+        slot.fixed=null
         slot.last=-1
         slot.visualOffset=0
         slot.rankPulseElapsed=0
@@ -28,6 +31,8 @@ export class Cast {
         slot.bound=true
       },
       detach:slot=>{
+        slot.fixed?.restore()
+        slot.fixed=null
         slot.group.removeFromParent()
         // A free rig does not keep the previous simulation actor's brain,
         // duel or transient payload alive. Only its immutable visual key.
@@ -163,17 +168,50 @@ export class Cast {
       if (!s.group.parent) this.scene.add(s.group)
     }
   }
-  draw(t, camera, outside, speaker, jaw, rankFrame=null) {
-    const g = this.game
-    this.frustum.setFromProjectionMatrix(
-      this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-    )
+  releaseAbsent() {
+    const g=this.game
     for (const slot of this.slots) {
       const m = slot.actor
       if (m && m !== g.p && m.kind !== 'friend' && !g.mobs.includes(m)) {
         this.pool.release(slot)
       }
     }
+  }
+  // Reserve by simulation identity even outside the frustum / native
+  // admission radius. A locked or airborne guard still has a fixed gait.
+  beginGuards() {
+    this.releaseAbsent()
+    for (const m of this.game.mobs) {
+      if (!selectedDizimo(this.game,m) || (m.hp<=0 && m.fall<=0)) continue
+      const slot=this.pool.get(m)??this.pool.acquire(m)
+      if (!slot.run.articulated) continue
+      if (!slot.fixed) {
+        // Seed the clip from this actor's id, never the prewarm donor.
+        Object.assign(slot.pose,m,{lookYaw:m.yaw,lookPitch:0})
+        slot.run.reset()
+        slot.fixed=guardPose(slot.group,slot.run.articulated.rig)
+      }
+      slot.fixed.begin()
+    }
+  }
+  finishGuards(dt) {
+    for (const slot of this.slots) {
+      const m=slot.actor
+      if (!slot.fixed || !selectedDizimo(this.game,m)) continue
+      if (!this.dizimoPilot.owns(m)) {
+        Object.assign(slot.pose,m,{lookYaw:m.yaw,lookPitch:0})
+        slot.run.articulated.sampleFixed(dt,0,false)
+      }
+      slot.fixed.finish()
+    }
+  }
+  draw(t, camera, outside, speaker, jaw, rankFrame=null, interpolation=1) {
+    const g = this.game
+    this.frustum.setFromProjectionMatrix(
+      this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    )
+    this.releaseAbsent()
+    this.interpolation=interpolation
     this.blade ??= this.hero.group.getObjectByName('Espada do peregrino')
     if (this.blade) this.blade.visible = rankReleaseActor(g.p,g.time).equipped === 'sword'
     this.hero.run.viewmodel?.resize(camera.aspect)
@@ -230,6 +268,12 @@ export class Cast {
     sphere.radius = m.boss ? 5 : 2.25
     if ((m.hp <= 0 && m.fall <= 0) || !this.frustum.intersectsSphere(sphere)) {
       slot?.group.removeFromParent()
+      return
+    }
+    if (this.dizimoPilot && selectedDizimo(this.game,m)) {
+      if (!slot?.fixed) return
+      if (!slot.group.parent) this.scene.add(slot.group)
+      slot.fixed.draw(this.interpolation)
       return
     }
     if (!slot) {

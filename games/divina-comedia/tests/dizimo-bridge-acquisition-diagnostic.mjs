@@ -12,6 +12,8 @@ const wallRadius=gameSpec.projectiles.friendly.sweeps.find(s=>s.id==='wall').rad
 const native=process.env.BODY_GPU==='native'
 const continuous=process.env.CONTINUOUS==='1'
 const detail=process.env.DETAIL==='1'
+const cadence=process.env.CADENCE
+if(cadence)assert.ok(!continuous&&['30','60','120','irregular'].includes(cadence))
 const delay=Number(process.env.CAST_DELAY??0)
 assert.ok(Number.isSafeInteger(delay)&&delay>=0&&delay<=120)
 const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox','--use-gl=angle',...(native?['--use-angle=d3d11','--disable-software-rasterizer']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']),'--disable-dev-shm-usage']})
@@ -26,7 +28,7 @@ if(out)mkdirSync(out,{recursive:true})
 if(seamDir)mkdirSync(seamDir,{recursive:true})
 // Capture the actual renderer immediately after its present call, avoiding
 // software Chromium's repeated compositor mailbox crash on page.screenshot.
-const snap=async name=>{if(out){const image=await page.evaluate(()=>{lab.view.draw(0,null);return document.querySelector('#world').toDataURL('image/png')});const bytes=Buffer.from(image.split(',')[1],'base64');assert.ok(bytes.length>10000);writeFileSync(join(out,name+'.png'),bytes)}}
+const snap=async name=>{if(out&&!cadence){const image=await page.evaluate(()=>{lab.view.draw(0,null);return document.querySelector('#world').toDataURL('image/png')});const bytes=Buffer.from(image.split(',')[1],'base64');assert.ok(bytes.length>10000);writeFileSync(join(out,name+'.png'),bytes)}}
 try{
   if(process.env.TRACE_LOADS)await (await import('../../../tools/body-campaign/watch.mjs')).watch(page)
   await page.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>raf(t=>{if(!window.bridgeFixtureFrozen)fn(t)})})
@@ -91,6 +93,10 @@ try{
   },{continuous,detail})
   if(native)assert.ok(/Direct3D11/i.test(renderer)&&!/SwiftShader|Microsoft Basic|WARP/i.test(renderer),renderer)
   console.log(renderer)
+  if(cadence){
+    const {installClockTrace}=await import('../../../tools/body-campaign/clock-trace.mjs')
+    await page.evaluate(installClockTrace,cadence)
+  }
   await snap('01-real-selva')
   async function drive(goal,bridge=false,third=false){
     const result=await page.evaluate(async({goal,bridge,third,record})=>{
@@ -118,14 +124,14 @@ try{
         const before={x:p.x,z:globalZ,origin:b.origin}, camera=v.cam.position.clone();camera.z+=b.origin
         g.tick(dt,{look:Math.max(-1,Math.min(1,delta/(dt*2.15))),z:Math.abs(delta)<.65&&(!enemy||d>1.9)?1:0,run:!enemy,primary:!!enemy&&d<2.8&&Math.abs(delta)<.55&&!guard,secondary:guard})
         b.update()
-        if(before.origin!==b.origin){const after=v.cam.position.clone();after.z+=b.origin;proof.cam=Math.max(proof.cam,after.distanceTo(camera));v.draw(dt,null)}
+        if(before.origin!==b.origin){const after=v.cam.position.clone();after.z+=b.origin;proof.cam=Math.max(proof.cam,after.distanceTo(camera));if(!proof.trace)v.draw(dt,null)}
         proof.step=Math.max(proof.step,Math.hypot(p.x-before.x,p.z+b.origin-before.z))
         if(proof.record)await proof.record(bridge?'ponte':'selva')
         else if(record&&b.progress>=68&&b.progress<=92){
           if(tick%12===0){v.draw(dt*12,null);frames.push(document.querySelector('#world').toDataURL('image/png'))}
         }else if(tick%120===0){v.draw(.1,null);proof.loading||=!document.querySelector('#loading').hidden}
       }
-      v.draw(dt,null)
+      if(!proof.trace)v.draw(dt,null)
       return {tick,progress:b.progress,origin:b.origin,pos:[p.x,p.z],hp:p.hp,active:b.active,committed:b.committed,chapter:g.i,kills:g.data.kills,assists:g.data.assists,alive:g.alive.length,checkpoint:b.checkpoint,events:b.events,sameActor:g.p===proof.actor,sameCamera:v.cam===proof.camera,sameGame:g===proof.game,step:proof.step,cam:proof.cam,loading:proof.loading,frames}
     },{goal,bridge,third,record:!!seamDir&&goal===92})
     if(result.frames.length){for(const [i,frame] of result.frames.entries())writeFileSync(join(seamDir,String(i).padStart(3,'0')+'.png'),Buffer.from(frame.split(',')[1],'base64'));console.log('Native seam frames',result.frames.length)}
@@ -316,11 +322,15 @@ try{
         await window.bridgeFrame(i,document.querySelector('#world').toDataURL('image/jpeg',.97))
       }else if(i%120===0)v.draw(dt,null)
     }
-    v.draw(dt,null)
+    if(!proof.trace)v.draw(dt,null)
     g.onProjectileEvent=previousEvent
     return {film:proof.frames,preCast,resources:g.dizimoPilot.stats,cameras,ordinary,rosterIntact,withdraw,friends,roster,activation,selected:a.id,initialHp,paid,approach,witness,projectile:{launches,terminals,flight},samples,final: g.dizimoPilot?.receipt,chapter:g.i,physicalBrasa:g.physicalBrasa}
   },{wallRadius,ordinary,frames,delay,rosterIntact:!!process.env.FULL_ROSTER,withdraw:process.env.FULL_ROSTER==='withdraw'})
   after.renderer=renderer
+  if(cadence){
+    const result=await page.evaluate(()=>proof.flush())
+    writeFileSync(join(out,'clock.json'),JSON.stringify(result))
+  }
   if(out&&process.env.TRACE_LOADS)await (await import('../../../tools/body-campaign/watch.mjs')).saveLoads(page,out)
   if(out)writeFileSync(join(out,'07-dizimo-body.json'),JSON.stringify(after,null,2))
   assert.equal(after.selected,100)

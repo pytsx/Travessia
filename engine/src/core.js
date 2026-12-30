@@ -31,6 +31,9 @@ export function createWorld(systems = [], { onEntity } = {}) {
     return true
   }
   const world = {
+    get interpolation() {
+      return paused ? 1 : remainder / fixedStep
+    },
     get ticks() {
       return ticks
     },

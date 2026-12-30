@@ -115,8 +115,7 @@ function createActorPilot(cast,shared){
     if(!inFlight&&locked){
       const pending=live.impulse
       model.step({locked:true},()=>{})
-      // Continue the ordinary fixed move and let the existing gameplay
-      // animation own any active attack/airborne frame.
+      // The Cast samples the resulting KCC pose once, after movement.
       live.blocked=true
       live.impulse=null
       if(pending){
@@ -199,7 +198,7 @@ function createActorPilot(cast,shared){
           gap:Math.min(...frame.contacts.filter(c=>c.id===r.id).map(c=>c.signed))}))},
       impacts:track.impacts,returns:track.returns,
       headRiseTicks:track.headRiseTicks,peakRecoveryPenetration:track.peakRecoveryPenetration,joints:model.dynamic?recipe.segments.length-1:0,ticks:track.ticks,hosts:track.hosts,creationMs:live.creationMs,stepMs:performance.now()-started,x:a.x,z:a.z,
-      poseClock:poseBefore===null?null:{before:poseBefore,after:poseAfter,slotLast:slot.last,loads:{...loads}}}
+      poseClock:poseBefore===null?null:{before:poseBefore,after:poseAfter,loads:{...loads}}}
     })
     return true
   }
@@ -289,6 +288,8 @@ export function createGuardHost(cast){
         else lease.before()
       }
       prepareWorld()
+      // Retire the old source pose before a recycled slot can be rebound.
+      cast.beginGuards?.()
     },
     step(a,dx,dz,dt){
       let lease=actors.get(a)
@@ -307,10 +308,12 @@ export function createGuardHost(cast){
       return resolved
     },
     after(){
-      if(!pending.length)return
-      physics.step();worldSteps++
-      for(const publish of pending.splice(0))publish()
-      for(const [a,lease] of actors)if(lease.event==='capacity')blocks.set(a.id,'native-body-capacity')
+      if(pending.length){
+        physics.step();worldSteps++
+        for(const publish of pending.splice(0))publish()
+        for(const [a,lease] of actors)if(lease.event==='capacity')blocks.set(a.id,'native-body-capacity')
+      }
+      cast.finishGuards?.(rigidStep)
     },
     takePush(a){return !paused&&!!actors.get(a)?.takePush(a)},
     acceptsImpact(a){return covered(a)&&!!actors.get(a)?.acceptsImpact(a)},
