@@ -1,5 +1,5 @@
 // Production browser proof. All game writes use real controls; probes read.
-import {pressControl,waitForVoxelFrame} from './input.mjs'
+import {pressControl,waitForVoxelFrame,pressResourceSequence} from './input.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {mkdirSync,writeFileSync,copyFileSync} from 'node:fs'
@@ -30,7 +30,7 @@ async function capture(name){const s=await state();events.push({name,tick:s.tick
 try{
  await page.goto(pathToFileURL('dist/test-veredas.html').href)
  await page.waitForFunction(()=>window.veredas?.state().player.grounded)
- for(const i of [0,1,2,4,5])await pin(i)
+ await pressResourceSequence(page,[0,1,2,4,5].map(i=>'0:0:'+i),60000)
  await click('inventory');await click('craft-hoe');await click('craft-pick');await page.keyboard.press('Escape');await click('hoe')
  await page.keyboard.press('KeyV')
  await page.waitForTimeout(300)

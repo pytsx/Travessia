@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {mkdirSync,writeFileSync,copyFileSync} from 'node:fs'
-import {pressControl,pressPin,approachTree,stableTreePosition} from './input.mjs'
+import {pressControl,pressPin,approachTree,stableTreePosition,pressResourceSequence} from './input.mjs'
 import {prepareVegetationPoseFrame,vegetationPoseSnapshot} from '../../../engine/src/vegetation-pose.js'
 import {Matrix4,Triangle,Vector3} from 'three'
 const dir=process.env.VEREDAS_PROOF
@@ -20,7 +20,7 @@ const id='0:0:3',pin=()=>pressControl(page,'[data-id="'+id+'"]',60000)
 try{
  await page.goto(pathToFileURL('dist/test-veredas.html').href)
  await page.waitForFunction(()=>window.veredas?.state().player.grounded)
- for(const n of [0,1,2])await pressPin(page,'0:0:'+n,60000)
+ await pressResourceSequence(page,[0,1,2].map(i=>'0:0:'+i),60000)
  await click('inventory');await click('craft-axe');await page.keyboard.press('Escape');await click('axe')
  const before=await read()
  assert.equal(await page.evaluate(()=>veredas.workFeedback().drawCalls),0)

@@ -18,7 +18,7 @@ const building=k=>k==='shed'||k==='fence'
 const can=(bag,id)=>Object.entries(recipes[id].cost).every(([k,n])=>bag[k]>=n)
 const fieldNames={...labels,tree:'Carvalho'}
 const massLabel=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+' kg'
-export function controls(g,view,save,work=null) {
+export function controls(g,view,save,work=null,pickup=null) {
   const {world}=g,{data,player}=world
   const keys=new Set(),pins=new Map()
   const treePins=createTreePinTargets(world)
@@ -38,7 +38,7 @@ export function controls(g,view,save,work=null) {
     timeout=setTimeout(()=>$('message').textContent='',2200)
   }
   const close=()=>{
-    work?.cancel()
+    work?.cancel();pickup?.cancel()
     $('pack').hidden=$('map').hidden=true;$('helpMenu').open=false
     $('inventory').setAttribute('aria-expanded','false');$('mapBtn').setAttribute('aria-expanded','false');keys.clear()
   }
@@ -49,6 +49,7 @@ export function controls(g,view,save,work=null) {
   }
   function action(fn) {
     if(!work?.committing)work?.cancel()
+    if(!pickup?.committing)pickup?.cancel()
     try {
       const note=world.atomic(fn,save)
       if(note)message(note)
@@ -129,9 +130,15 @@ export function controls(g,view,save,work=null) {
   }
   function collect(q) {
     if(!q)return message('Nenhum recurso ao alcance')
+    if(pickup?.active||work?.active)return message('Ação em andamento')
+    if(q.kind!=='tree'&&pickup){
+      try{pickup.start(g,q,tool,id=>action(()=>{const [k,n]=g.gather(id,tool);return '+ '+n+' '+labels[k].toLowerCase()}))}
+      catch(error){return message(error.message)}
+      return
+    }
     if(q.kind==='tree'&&work){
       if(tool!=='axe')return message('Equipe o machado')
-      if(work.active)return message('Ação em andamento')
+      if(work.active||pickup?.active)return message('Ação em andamento')
       try{if(work.startTree(g,q,id=>action(()=>{const [k,n]=g.gather(id,tool);return '+ '+n+' '+labels[k].toLowerCase()})))return}
       catch(error){return message(error.message)}
       return
@@ -330,7 +337,7 @@ export function controls(g,view,save,work=null) {
     }
     use(p)
   }
-  addEventListener('blur',()=>{keys.clear();work?.cancel()})
+  addEventListener('blur',()=>{keys.clear();work?.cancel();pickup?.cancel()})
   addEventListener('keyup',e=>keys.delete(e.code))
   addEventListener('keydown',e=>{
     if(e.code==='Escape'){if(builder.current)builder.toggle();else close();return}

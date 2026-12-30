@@ -69,6 +69,11 @@ export async function pressPin(page,id,timeout,operation='gather'){
    assert.equal(after.beds.length,before.beds.length)
    assert.equal(after.flask??0,before.flask??0)
    assert.equal(after.harvests??0,before.harvests??0)
+   if(await page.evaluate(id=>veredas.pickupRecord?.()?.id===id,id)){
+    await page.waitForFunction(()=>!veredas.pickupActive(),null,{timeout})
+    const receipt=await page.evaluate(()=>veredas.pickupRecord())
+    assert.equal(receipt.id,id);assert.equal(receipt.finishReason,'complete');assert(receipt.committed&&receipt.contact?.event.contactPoint)
+   }
   }else{
    assert.deepEqual(after.removed,before.removed)
    assert.equal(after.beds.length,before.beds.length)
@@ -330,4 +335,16 @@ export async function chopTree(page,id,timeout=60000,returnToStart=true){
  assert.deepEqual(result.matter,before.matter)
  if(returnToStart)await walkPosition(page,initial.x,initial.z)
  return {record,result}
+}
+
+// Legacy fixture sequences originated from one fixed standing position.
+// A real pickup now approaches its target via KCC. Return to that
+// measured position by trusted input, retaining each material receipt.
+export async function pressResourceSequence(page,ids,timeout){
+ const physical=await page.evaluate(()=>typeof veredas.pickupActive==='function')
+ const origin=physical?await settledPlayer(page):null
+ for(const id of ids){
+  await pressPin(page,id,timeout)
+  if(origin)await walkPosition(page,origin.x,origin.z,.30)
+ }
 }
