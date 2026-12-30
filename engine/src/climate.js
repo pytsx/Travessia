@@ -1,4 +1,5 @@
 import { clamp, random } from './physics.js'
+import {solarCycle} from './solar-orientation.js'
 
 // Rain, fog, electrical activity. Automatic fronts have a calm interval
 // followed by a gradual build-up and a longer clearing after the squall.
@@ -47,12 +48,11 @@ export function climate({ hour = 9, daySeconds = 360, seed = 0, checkpoint, auto
     state.time = t
     state.hour =
       (((hour + (24 * t) / daySeconds + mix(from, to, ease((t - skip) / 3))) % 24) + 24) % 24
-    const angle = ((state.hour - 6) * Math.PI) / 12
-    const altitude = Math.sin(angle)
+    const {altitude,azimuth}=solarCycle(state.hour)
     state.day = ease((altitude + 0.23) / 0.51)
     state.twilight = 1 - ease(Math.abs(altitude) / 0.42)
     state.altitude = altitude
-    state.azimuth = -Math.cos(angle) * (altitude >= 0 ? 1 : -1)
+    state.azimuth = azimuth
     const gustTime=auto&&automaticSpanScale!==1?automaticTime:t
     const gustPhase=auto&&automaticSpanScale!==1?automaticPhase:phase
     const gust = 0.5 + 0.3 * Math.sin(gustTime * 1.42 + gustPhase) + 0.2 * Math.sin(gustTime * 2.03)
