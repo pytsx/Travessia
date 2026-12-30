@@ -86,6 +86,7 @@ async function boot() {
   if(__TEST__)globalThis.veredas={
     loaded:()=>structuredClone(bootSnapshot),
     visibility:view.visibility,
+    constructionFinishReceipt:view.constructionFinishReceipt,
     estimate:()=>ui.editor?.shown?.cost,
     selection:()=>ui.aim?.selection,
     presentedSelection:()=>view.presentedSelection,

@@ -167,12 +167,12 @@ export async function landscapeView(canvas,game) {
   }
   const ray=new T.Raycaster(),pointer=new T.Vector2()
   let blockers=[]
-  let lastChange=-1,lastBeds=-1,lastBuild=-1,zoom=1,lastPlan
+  let lastChange=-1,lastBeds=-1,lastBuild=-1,zoom=1,lastPlan,lastStructure=-1
   function reconcile() {
     const wanted=new Set()
     construction.reconcile()
     blockers=world.obstacles.filter(c=>!c.cutaway)
-    const inhabited=lastPlan!==data.plan||lastBeds!==data.beds.length||lastBuild!==data.buildings.length
+    const inhabited=lastStructure!==game.structureRevision()||lastBeds!==data.beds.length||lastBuild!==data.buildings.length
     for(const [k,tile] of tiles) if(tile.page!==world.active.get(k)||inhabited) {
       tile.mesh.removeFromParent()
       tile.mesh.geometry.dispose()
@@ -226,6 +226,7 @@ export async function landscapeView(canvas,game) {
     lastChange=world.changed
     lastBeds=data.beds.length
     lastPlan=data.plan
+    lastStructure=game.structureRevision()
     lastBuild=data.buildings.length
   }
   function crops() {
@@ -257,14 +258,16 @@ export async function landscapeView(canvas,game) {
     ray.setFromCamera(pointer,cam)
     const p=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-editor.y),new T.Vector3())
     if(!p)return
-    const key=editor.kind==='erase'?construction.keyAt(ray,editor.level):null
-    return {x:p.x,z:p.z,key}
+    const hit=editor.kind==='finish'?construction.hitAt(ray,editor.level):null
+    const key=editor.kind==='erase'?construction.keyAt(ray,editor.level):hit?.key
+    return {x:p.x,z:p.z,key,slot:hit?.slot}
   }
   function direction(x,z){
     return [x*Math.cos(yaw)-z*Math.sin(yaw),x*Math.sin(yaw)+z*Math.cos(yaw)]
   }
   function render(dt,tool,target,editor,work,impact) {
-    if(lastChange!==world.changed||lastBeds!==data.beds.length||lastBuild!==data.buildings.length)reconcile()
+    if(lastChange!==world.changed||lastBeds!==data.beds.length||lastBuild!==data.buildings.length||lastStructure!==game.structureRevision())reconcile()
+    else if(lastPlan!==data.plan){construction.reconcile();lastPlan=data.plan}
     crops()
     const t=data.tick/60,w=game.weather().state
     wind.update(t,w.wind)
@@ -341,7 +344,10 @@ export async function landscapeView(canvas,game) {
     return {rows,main:rows.filter(r=>r.main).length,shadow:rows.filter(r=>r.shadow).length}
   }
   function woodPresentation(id){const tree=trees.get(id);if(!tree)return null;const mesh=tree.root.children[0].children[0];tree.root.updateMatrixWorld(true);return {lod:tree.lod,positions:Array.from(mesh.geometry.attributes.position.array),indices:Array.from(mesh.geometry.index.array),bend:Array.from(mesh.geometry.attributes.bend.array),matrix:Array.from(mesh.matrixWorld.elements,Math.fround)}}
-  return {gl,render,pick,project,buildPoint,direction,shoulder,visibility,disposeFeedback:()=>impacts.dispose(),
-    get impactStats(){return impacts.stats},...(typeof __TEST__!=='undefined'&&__TEST__?{woodPresentation,vegetationCullingReceipt}:{}),
+  function constructionFinishReceipt(key,bytes=false){
+    return {piece:construction.finishReceipt(key,bytes),terrain:[...tiles].map(([key,t])=>[key,t.mesh.geometry.id]),structural:game.structureRevision(),worldRevision:world.changed}
+  }
+  return {gl,render,pick,project,buildPoint,direction,shoulder,visibility,disposeFeedback:()=>{construction.dispose();impacts.dispose()},
+    get impactStats(){return impacts.stats},...(typeof __TEST__!=='undefined'&&__TEST__?{woodPresentation,vegetationCullingReceipt,constructionFinishReceipt}:{}),
     get workReceipt(){return hero.workReceipt},get presentedSelection(){return presentedSelection},turn:p=>hero.turn(p,data.tick/60)}
 }
