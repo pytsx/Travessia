@@ -106,6 +106,33 @@ export async function laboratory(published) {
     canEdit:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
   }):null
   const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
+  const land=editor?authorPorts.landscapePanel({
+    async run(tool,options){
+      if(!editAllowed())throw Error('Conclua a edição atual ou pressione Esc.')
+      setBusy(true)
+      try{
+        if(['terrain','river'].includes(tool))await view.prepareTerrain()
+        if(['brush','grove'].includes(tool))await view.prepareVegetation()
+        if(!active)return
+        if(['path','spawn','arch','brush'].includes(tool)){
+          pending={tool,options}
+          status(tool==='path'?'Clique no início da trilha livre de vegetação.':'Clique no terreno. Esc cancela.')
+        }else change(d=>authorPorts.landscape(d,tool,options))
+      }finally{setBusy(false)}
+    },
+    replace(asset,radius){
+      if(!editAllowed())throw Error('Conclua a edição atual.')
+      change(d=>{
+        const e=d.entities.find(e=>e.id===selected)
+        if(e?.kind!=='vegetation')throw Error('Selecione a planta.')
+        e.asset=asset
+        e.solid=!!vegetationCatalogue[asset]?.procedural&&radius!==0
+        if(e.solid)e.trunk=radius
+        else delete e.trunk
+      })
+    }
+  }):null
+  if(land)$('tools').append(land.panel)
   const npcPatrolPanel=editor?mountNpcPatrolPanel($('actor-fields'),{document:()=>edits.document,selection:()=>selected,extent:worldExtent,edit:fn=>change(fn),canEdit:editAllowed}):null
   const rigidPropertyPanel=editor?mountRigidPropertyPanel($('rigid-properties-mount'),{document:()=>edits.document,selection:()=>selected,edit:fn=>change(fn),canEdit:editAllowed}):null
   const localLightPanel=editor?mountLocalLightPanel($('local-lights-mount'),{document:()=>edits.document,extent:()=>worldExtent(edits.document),edit:fn=>change(fn),canEdit:editAllowed}):null
@@ -387,6 +414,7 @@ export async function laboratory(published) {
     }
     $('mannequin').value = doc.model ?? studioSpec.character.model
     $('movement-profile').value=doc.movementProfile??defaultMovementProfile
+    land.sync(entity,doc)
     $('actor-fields').hidden = entity?.kind !== 'actor'
     if (entity?.kind === 'actor') {
       $('actor-model').value = entity.model ?? (entity.id % 2 ? 'man' : 'woman')
@@ -402,6 +430,7 @@ export async function laboratory(published) {
     $('wind').disabled=entity?.kind!=='glb'
     $('wind').checked=!!entity?.wind
     $('wind-status').hidden=!entity?.wind||entity.kind!=='glb'
+    if(entity?.kind==='vegetation')$('vegetation-info').textContent=entity.solid?'Tronco físico · raio ajustado à escala':'Decoração sem colisão · vento e detalhe automáticos.'
     const weighted=view.vegetationMeshes(entity?.id)
     $('wind-status').textContent=weighted?weighted+' malha(s) com peso de vento.':'Sem pesos _BEND válidos: modelo permanece estático.'
     $('undo').disabled = !edits.canUndo
@@ -849,7 +878,14 @@ export async function laboratory(published) {
       const point=groundPoint(event)
       if(!point)return
       const {x,z}=point
-      if (pending.move != null) {
+      if(pending.tool){
+        const {tool,options}=pending
+        if(tool==='path'&&!options.from){
+          options.from={x,z};status('Clique no fim da trilha. Esc cancela.');return
+        }
+        pending=undefined
+        change(d=>authorPorts.landscape(d,tool,{...options,at:{x,z}}))
+      }else if (pending.move != null) {
         const id = pending.move
         const found = doc.entities.find((e) => e.id === id)
         if (found)

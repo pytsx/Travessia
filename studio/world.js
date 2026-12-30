@@ -154,7 +154,8 @@ export function validate(doc) {
       (e.dynamic !== undefined && (e.kind !== 'block' || typeof e.dynamic !== 'boolean')) ||
       (e.wind !== undefined && (e.kind !== 'glb' || typeof e.wind !== 'boolean')) ||
       (e.kind === 'glb' && (typeof e.asset !== 'string' || !/^glb-\d+$/.test(e.asset))) ||
-      (e.kind === 'vegetation' && (typeof e.asset!=='string'||!Object.hasOwn(vegetationCatalogue,e.asset)||e.solid))
+      (e.kind === 'vegetation' && (typeof e.asset!=='string'||!Object.hasOwn(vegetationCatalogue,e.asset)||e.solid!==(e.trunk!==undefined)))||
+      (e.trunk!==undefined&&(e.kind!=='vegetation'||!vegetationCatalogue[e.asset].procedural||!number(e.trunk,.01,1)))
     )
       throw Error('Objeto inválido. Confira posição, escala, rotação e colisão.')
     validateRigidProperties(e)
@@ -265,12 +266,12 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
       const dynamic = kind === 'ball' || (kind === 'block' && entity.dynamic === true)
       const collider = kind === 'glb' ? assets?.get(entity.asset)?.model.userData.collider : null
       const radius = collider?.shape === 'box' ? Math.hypot(collider.halfX, collider.halfZ) : collider?.radius
-      const r = scale * (radius ?? (kind === 'actor' ? (patrolIds.has(id)?studioSpec.character.radius:.32) : kind === 'platform' ? 1 : 0.5))
+      const r = scale * (entity.trunk ?? radius ?? (kind === 'actor' ? (patrolIds.has(id)?studioSpec.character.radius:.32) : kind === 'platform' ? 1 : 0.5))
       const halfX = collider?.halfX ? collider.halfX * scale : r
       const halfZ = collider?.halfZ ? collider.halfZ * scale : r
       const foundation = foundations.get(id)
       const bottom = foundation?.level ?? field.height(x, z) + y
-      const height = (collider?.height ?? (kind === 'actor' ? (patrolIds.has(id)?studioSpec.character.height:1.7) : kind === 'platform' ? 0.18 : 1)) * scale
+      const height = (entity.trunk?3:collider?.height ?? (kind === 'actor' ? (patrolIds.has(id)?studioSpec.character.height:1.7) : kind === 'platform' ? 0.18 : 1)) * scale
       const yaw = (kind === 'platform' ? 0 : entity.yaw) * Math.PI / 180
       const shape = collider?.shape ?? (kind === 'ball' ? 'ball' : kind === 'block' || kind === 'platform' ? 'box' : 'cylinder')
       const collisionBottom = foundation ? bottom - foundation.height : bottom

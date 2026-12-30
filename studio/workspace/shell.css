@@ -387,3 +387,10 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 #ws #ws-project-files button:nth-child(7){grid-column:1/-1}
 #ws #ws-components details:not(details details):not([open])>summary svg{display:none}
 #ws #ws-components details:not(details details):not([open])>summary{font-weight:500;overflow-wrap:anywhere}
+#ws .studio-compose{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px 14px;border-top:1px solid var(--line);align-items:end}
+#ws #ws-scroll .studio-compose label{display:flex;flex-direction:column;align-items:stretch;margin:0;gap:3px}
+#ws .studio-compose :is(b,small,output),#ws .studio-compose label:has(select){grid-column:1/-1}
+#ws .studio-compose b{font-size:12px;margin:5px 0;color:#f4c993}
+#ws #ws-scroll .studio-compose button{min-height:32px;margin:0}
+#ws #ws-scroll [data-land=terrain],#ws #ws-scroll [data-land=river]{background:#24413b;border-color:#385750;color:#c0edded}
+#ws #ws-scroll [role=alert]:not(:empty){color:#ffb6a6;display:block;padding:6px 12px}

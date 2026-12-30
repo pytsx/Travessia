@@ -159,6 +159,7 @@ export function panels(root,values){
   hintNode.hidden=true
   transform.replaceChildren(mode,snap,hintNode,actor,all,solid,lab('wind-field'),lab('wind-status'),actions)
   node('ws-fields',transform)
+  $('ws-components').before(lab('landscape'))
   node('ws-components',lab('recipes'),$('fx-panel'),lab('operations-mount'),lab('hud-mount'),lab('session-menu-mount'),lab('publication-mount'),lab('audio-mount'))
   node('ws-world-page',group('Terreno','hill',true,domain,label('world-size'),label('relief'),label('seed'),label('amplitude'),note),
     lab('terrain-profile-mount'),lab('river-crossing-mount'),lab('boundary-mount'),lab('segment-mount'),lab('collection-mount'),lab('player-spawn-mount'),env,lab('local-lights-mount'),
