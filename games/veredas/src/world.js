@@ -129,7 +129,7 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
     if(pending)return run()
     const initial={...data,bag:{...data.bag},beds:data.beds.slice(),buildings:data.buildings.slice()}
     const plants=data.beds.map(b=>({...b})), old=new Map(active), harvested=[...removed], prior=obstacles
-    const undo=pending=[]
+    const grounded=player.grounded, undo=pending=[]
     try {
       return pages.atomic(()=>{
         const result=run()
@@ -146,6 +146,7 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
       Object.assign(data,initial)
       initial.beds.forEach((b,i)=>Object.assign(b,plants[i]))
       obstacles=prior
+      player.grounded=grounded
       refit(solidsFor(prior))
       changed++
       throw e
@@ -180,6 +181,7 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
     }
     sync()
     tx.commit()
+    if(player.grounded&&!physics.probeAdoption(player,fixedStep,{dx:0,dz:0}))player.grounded=false
     return tx.items??tx.item
   }
   function remove(id) {
@@ -201,7 +203,17 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
   }
   function surface(x,z) {
     if(!editable(x,z))return null
-    return physics.sweepTerrainContact({x,y:8,z},{x,y:.1,z},.012)?.contactPoint??null
+    const cast=(hi,lo)=>physics.sweepTerrainContact({x,y:hi,z},{x,y:lo,z},.012)?.contactPoint
+    const hit=cast(8,.1)
+    // A long, thin shape cast grazing two triangle edges may miss or
+    // return the underside of the protected base. Re-query Rapier with
+    // shorter overlapping intervals. Never synthesize a floor height.
+    if(hit?.y>=cell)return hit
+    for(let i=8;i>=1;i--){
+      const local=cast(i*cell+.05,(i-1)*cell-.05)
+      if(local?.y>=cell)return local
+    }
+    return null
   }
   function top(x,z) {
     const ix=Math.round(x/cell),iz=Math.round(z/cell)

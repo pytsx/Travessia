@@ -77,7 +77,8 @@ export function dualChunk(chunk,sample,position,dims,materialCount,side=8){
   if(groups.size>1)splitCubes++
   for(const hs of groups.values()){
    const mean=axes.map(j=>hs.reduce((a,h)=>a+h.q[j],0)/hs.length)
-   const q=hermite(hs,mean,zero,.035)
+   const solved=hermite(hs,mean,zero,.035)
+   const q=sample.constrain&&groups.size===1?sample.constrain(p,solved):solved
    const node={p:q.map((x,j)=>p[j]+(groups.size>1?.3*x+.7*mean[j]:x)),n:sumNorm(hs)}
    for(const h of hs)links.set(h.edge.k,{node,arcs:h.arcs})
    components++

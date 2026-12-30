@@ -15,6 +15,7 @@ test('identical sampler source cannot stand in for a versioned generator identit
   const lot=page.prepare({mode:'dig',revision:0,center:[0,4,3],workBudget:1e6}).commit()
   const save=page.snapshot()
   assert.equal(lot.massKg,675)
+  assert.equal(createVoxelPages({...options,materialAt:loam,generatorKey:'flat-loam-v1'}).read([0,4,3]).massKg,653.90625)
   assert.throws(()=>createVoxelPages({...options,materialAt:loam,generatorKey:'flat-sand-v2'},save))
   assert.throws(()=>createVoxelPages({...options,materialAt:loam,generatorKey:undefined},save))
   assert.deepEqual(createVoxelPages({...options,materialAt:sand,generatorKey:'flat-sand-v1',mesher:'dual'},save).carried(),[lot])

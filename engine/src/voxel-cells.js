@@ -1,4 +1,5 @@
 import { refineCellEdges } from './voxel-cell-edges.js'
+import { excavationGrades } from './voxel-grades.js'
 import { materialEditWork } from './physical-materials.js'
 import { cellConnections, dataRow, structuralProfiles } from './voxel-structure.js'
 
@@ -178,17 +179,24 @@ export function cellField(input, stored, base, meshChunk, budget, maxRevision, p
     // The native mesher reads six finite differences per corner. Bound
     // this temporary memo to one chunk + halo and discard on return.
     const memo = new Map()
+    const grades=page && state.size>1 ? excavationGrades(state,point,base) : null
+    function sampled(x,y,z) {
+      const id = x + y * stride + z * plane
+      if (!memo.has(id)) {
+        const value = get(x,y,z),h = grades?.cut(x,z)
+        const raw=h==null&&grades?.near(x,z)&&!state.has(id)?base.sample(x,y,z):value
+        memo.set(id,h==null||!y||y===ny||((h>y)!==(value[0]>0))?raw:[(h-y)*256,value[1]])
+      }
+      return memo.get(id)
+    }
+    if(grades)sampled.constrain=grades.constrain
     return meshChunk(
       chunk,
-      (x, y, z) => {
-        const id = x + y * stride + z * plane
-        if (!memo.has(id)) memo.set(id, get(x, y, z))
-        return memo.get(id)
-      },
+      sampled,
       position,
       dims,
       recipe.materials.length,
-      meshChunk.dual?null:refineCellEdges(state, address, base, chunk, budget.chunkCells),
+      meshChunk.dual?null:refineCellEdges(state, address, base, chunk, budget.chunkCells,grades),
     )
   }
   function prepare(request) {
@@ -242,11 +250,19 @@ export function cellField(input, stored, base, meshChunk, budget, maxRevision, p
       throw RangeError('Cell transfer budget')
     const get = sampler(next)
     // Changed centres ±1 stencil, ±1 incident cube, ±1 gradient halo.
-    const dirty = keys.filter((key) =>
-      chunks
-        .get(key)
-        .every((v, i) => v * budget.chunkCells <= p[i] + (meshChunk.dual ? 3 : 2) && (v + 1) * budget.chunkCells >= p[i] - 2),
-    )
+    const centres = [p]
+    // Joining or splitting a trench can activate or retire a grade one
+    // column away. Include that column's stencil too, even on another page.
+    if (page && (placed.size > 1 || next.size > 1)) {
+      const before = excavationGrades(placed, point, base)
+      const after = excavationGrades(next, point, base)
+      for (const [dx, dz] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const x = p[0] + dx, z = p[2] + dz
+        if (before?.cut(x,z) !== after?.cut(x,z)) centres.push([x,p[1],z])
+      }
+    }
+    const dirty = keys.filter(key => centres.some(c => chunks.get(key).every((v, i) =>
+      v * budget.chunkCells <= c[i] + (meshChunk.dual ? 3 : 2) && (v + 1) * budget.chunkCells >= c[i] - 2)))
     const boundsAt = (sign) =>
       freeze(position(...p.map((v, i) => Math.min(dims[i], Math.max(0, v + sign * 2)))))
     const bounds = freeze({ min: boundsAt(-1), max: boundsAt(1) })
