@@ -126,7 +126,10 @@ export function characterWorld(field, {
   splitSupport = false,
   streamedTerrain = false,
   terrainOcclusion = false,
+  walkableGrounded = false,
+
 } = {}) {
+  if(typeof walkableGrounded!=='boolean')throw new TypeError('Invalid walkable support policy')
   if(typeof terrainOcclusion!=='boolean'||terrainOcclusion&&!streamedTerrain)throw RangeError('Terrain occlusion requires streamed terrain')
   const world = new R.World({ x: 0, y: -acceleration, z: 0 })
   const heightfieldCollider=streamedTerrain?null:world.createCollider(rapierTerrain(field,extent,resolution))
@@ -141,7 +144,7 @@ export function characterWorld(field, {
     controller.setMinSlopeSlideAngle(Math.PI/4)
     const radius=Math.min(0.36,height*0.49)
     const probe=world.createCollider(R.ColliderDesc.capsule(height/2-radius,radius).setSensor(true))
-    return {controller,probe,contactSeen:new Set()}
+    return {controller,probe,contactSeen:new Set(),supportBall:walkableGrounded?new R.Ball(radius):null}
   }
   const movement=sweepContext(),adoption=sweepContext()
   const {probe}=movement
@@ -201,7 +204,7 @@ export function characterWorld(field, {
       dirty = false
     }
   }
-  function resolveMovement({controller,probe,contactSeen},body,dt,{dx=body.vx*dt,dz=body.vz*dt,jump=false,descent=0,ramp=false,onContact,onSupport,exceptId}={}){
+  function resolveMovement({controller,probe,contactSeen,supportBall},body,dt,{dx=body.vx*dt,dz=body.vz*dt,jump=false,descent=0,ramp=false,onContact,onSupport,exceptId}={}){
     // A registered moving character may exclude only its own known collider.
     // Legacy callers omit the option and preserve the original native query.
     const except=exceptId===undefined?undefined:objects.get(exceptId)?.collider
@@ -214,6 +217,7 @@ export function characterWorld(field, {
       probe.setRadius(r)
       probe.setHalfHeight(height / 2 - r)
     }
+    if(supportBall)supportBall.radius=r
     const wasGrounded = body.grounded ?? body.y === 0
     if (jump && wasGrounded) body.vy = jumpSpeed
     // A grounded re-entry may cross a descending tread. Include
@@ -251,7 +255,38 @@ export function characterWorld(field, {
     body.x = clamp(x + m.x, -bounds.x + r, bounds.x - r)
     body.z = clamp(z + m.z, -bounds.z + r, bounds.z - r)
     body.grounded = controller.computedGrounded() && deltaY <= 0
-    if (onSupport) {
+
+    if (walkableGrounded) {
+      // A capsule may report grounded on a wall/lip that has no support for
+      // the lower cap. Query that actual cap in the final resolved pose;
+      // only the native skin gap is support, not a distant snap candidate.
+      const walkable=n=>n&&[n.x,n.y,n.z].every(Number.isFinite)&&n.y>=Math.SQRT1_2-1e-4
+      const center={x:body.x,y:feet+m.y+height/2+offset,z:body.z}
+      const hit=body.grounded&&world.castShape(
+        {x:center.x,y:feet+m.y+r+offset,z:center.z},
+        {x:0,y:0,z:0,w:1},{x:0,y:-1,z:0},supportBall,
+        0,snap+offset*2,false,R.QueryFilterFlags.EXCLUDE_SENSORS,undefined,probe,undefined,filter)
+      let receipt=null
+      const accept=(c,source)=>Object.freeze({source,normal:Object.freeze({x:c.normal1.x,y:c.normal1.y,z:c.normal1.z}),
+        point:Object.freeze({x:c.witness1.x,y:c.witness1.y,z:c.witness1.z})})
+      const witness=c=>c?.witness1&&c?.witness2&&[c.witness1.x,c.witness1.y,c.witness1.z,c.witness2.x,c.witness2.y,c.witness2.z].every(Number.isFinite)
+      if(hit&&witness(hit)&&walkable(hit.normal1)&&hit.witness2.y<=1e-4&&hit.time_of_impact<=offset*2+1e-4)
+        receipt=accept(hit,'lower-cap')
+      if(body.grounded&&!receipt){
+        // A side overlap can mask the lower cap in a down cast. Accept
+        // only an actual lower-cap collision still close to the final pose.
+        for(let i=0;i<controller.numComputedCollisions();i++){
+          const c=controller.computedCollision(i)
+          if(!witness(c)||!walkable(c.normal1)||!c.translationDeltaApplied||![c.translationDeltaApplied.x,c.translationDeltaApplied.y,c.translationDeltaApplied.z].every(Number.isFinite))continue
+          const origin=probe.translation(),at={x:origin.x+c.translationDeltaApplied.x,y:origin.y+c.translationDeltaApplied.y,z:origin.z+c.translationDeltaApplied.z}
+          if(c.witness2.y-at.y>-height/2+r+1e-4)continue
+          const distance=Math.hypot(c.witness1.x-c.witness2.x-center.x+at.x,c.witness1.y-c.witness2.y-center.y+at.y,c.witness1.z-c.witness2.z-center.z+at.z)
+          if(distance<=offset*2+1e-4){receipt=accept(c,'resolved-contact');break}
+        }
+      }
+      body.grounded=!!receipt
+      onSupport?.(receipt?.normal??null,receipt)
+    } else if (onSupport) {
       // The KCC snap-to-ground path can report grounded without a computed
       // collision (especially descending slopes). Query the actual final
       // capsule against the same native colliders within the snap distance.
@@ -279,6 +314,19 @@ export function characterWorld(field, {
       onSupport(walkable(n)?{x:n.x,y:n.y,z:n.z}:null)
     }
     if (body.grounded || (deltaY > 0 && m.y < deltaY - 0.001)) body.vy = 0
+
+    // A genuine upward-facing native obstruction can also stop downward
+    // travel without becoming walkable support (e.g. a narrow wedge).
+    // Retain resolved vertical speed only when the loss exceeds the native skin.
+    // A tiny deflection from a near-vertical wall must not erase gravity.
+    if(walkableGrounded&&!body.grounded&&deltaY<0&&m.y>deltaY+offset){
+      let blocked=false
+      for(let i=0;i<controller.numComputedCollisions();i++){
+        const n=controller.computedCollision(i)?.normal1
+        if(n&&Number.isFinite(n.y)&&n.y>1e-4){blocked=true;break}
+      }
+      if(blocked)body.vy=Math.max(body.vy,Math.min(0,m.y/dt))
+    }
     const relative = feet + m.y - field.height(body.x, body.z)
     body.support = body.grounded ? relative : 0
     body.y = splitSupport && body.grounded ? 0 : relative
