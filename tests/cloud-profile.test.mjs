@@ -188,7 +188,7 @@ test('authored elevated Divina sky defaults off while retaining regional weather
  const {projectCloudRay}=await import('../engine/src/spatial-sky.js'),{campaignWaterBedOptics}=await import('../games/divina-comedia/src/water-presentation.js')
  const g=new Game({...fresh('Céu elevado'),origin:'fire',seeds:{0:42,1:43}})
  const scene=new T.Scene(),tex=volume()
- g.time=70;g.climate.update(70,g.p.x,g.p.z,70)
+ g.time=100;g.climate.update(100,g.p.x,g.p.z,100)
  const field=g.climate.skyField().field,ground=[g.climate.sampleAt(g.p.x,g.p.z),g.climate.sampleAt(0,-43)],bytes=field.skyImage.slice(),sky=skyDome(scene,tex,g,0x071321,0x223e49)
  try{
   sky.updateSpatialWeather(g.climate.skyField())

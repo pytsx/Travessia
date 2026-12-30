@@ -5,15 +5,15 @@ import {fresh} from '../src/memoria.js'
 import {mapProjection} from '@travessia/engine'
 import {climateMapLayers,availableClimateMapLayers,captureClimateMap,climateMapColor,climateMapLegend,paintClimateMap} from '../src/carta-clima.js'
 const near=(a,b,eps=1e-6)=>assert(Math.abs(a-b)<eps,JSON.stringify({a,b}))
-const fixture=(chapter=0,free=false)=>new Game({...fresh('Carta clima',free),chapter,origin:'fire',seeds:{0:41,[chapter]:chapter+41}})
+const fixture=(chapter=0,free=false)=>new Game({...fresh('Carta clima',free),chapter,origin:'fire',seeds:{0:1295,[chapter]:chapter+1295}})
 test('normal regional map samples the exact existing climate at the same fixed time, without changing gameplay, clock or save',()=>{
  const g=fixture()
  try{
   // Deterministic existing authoritative front, not a manufactured map.
-  g.time=52;g.climate.update(52,g.p.x,g.p.z,52)
+  g.time=190;g.climate.update(190,g.p.x,g.p.z,190)
   const clock=g.climate.checkpoint(),revision=g.climate.field.revision,p=structuredClone({x:g.p.x,z:g.p.z}),data=JSON.stringify(g.data)
   const captured=captureClimateMap(g)
-  assert(captured&&captured.fieldTime===52)
+  assert(captured&&captured.fieldTime===190)
   assert.equal(captured.fieldSpacing,g.climate.field.cell)
   assert(captured.size<=56&&captured.size>=16)
   assert.equal(captured.values.rain.length,captured.size**2)
@@ -23,7 +23,7 @@ test('normal regional map samples the exact existing climate at the same fixed t
   for(const [id,value] of Object.entries(captured.local))near(value,local[id])
   const rain=captured.values.rain;assert(Math.max(...rain)-Math.min(...rain)>.3)
   const wind=captured.values.windX;assert(Math.max(...wind)-Math.min(...wind)>.01)
-  assert.deepEqual(g.climate.checkpoint(),clock);assert.equal(g.climate.field.revision,revision);assert.equal(g.time,52)
+  assert.deepEqual(g.climate.checkpoint(),clock);assert.equal(g.climate.field.revision,revision);assert.equal(g.time,190)
   assert.deepEqual({x:g.p.x,z:g.p.z},p);assert.equal(JSON.stringify(g.data),data)
   assert.equal(availableClimateMapLayers(g).length,9)
   assert.deepEqual(captureClimateMap(g),captured)
@@ -31,6 +31,17 @@ test('normal regional map samples the exact existing climate at the same fixed t
   assert.match(legend.description,/não km\/h/);assert.match(legend.local,/×.*para /)
   assert.equal(climateMapLegend('pressure',captured).high,'100')
   assert.match(climateMapLegend('temperature',captured).description,/não graus Celsius/)
+ }finally{g.disposeMotion();g.disposeForestVisit()}
+})
+test('the previous Atlas seed/time is now almost dry; the map does not manufacture a mixed-weather front',()=>{
+ const g=new Game({...fresh('Carta clima'),origin:'fire',seeds:{0:41,1:42}})
+ try{
+  g.time=52;g.climate.update(52,g.p.x,g.p.z,52)
+  const captured=captureClimateMap(g),rain=captured.values.rain
+  assert.equal(captured.fieldTime,52);assert(Math.max(...rain)<.01)
+  assert(Math.max(...rain)-Math.min(...rain)<.01)
+  near(captured.local.rain,g.climate.sampleAt(g.p.x,g.p.z).rain)
+  assert.deepEqual(captureClimateMap(g),captured)
  }finally{g.disposeMotion();g.disposeForestVisit()}
 })
 test('material moisture maps only resident native cells at correct world origin in a nonzero region; absence is not .12',()=>{

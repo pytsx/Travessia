@@ -13,24 +13,27 @@ const mix = (a, b, k) => a + (b - a) * k
 
 // One clock per run. The game advances it on simulation ticks, never from
 // wall time or the extra cameras used for shadow and reflection passes.
-export function climate({ hour = 9, daySeconds = 360, seed = 0, checkpoint } = {}) {
+export function climate({ hour = 9, daySeconds = 360, seed = 0, checkpoint, automaticSpanScale=1, automaticSeed=seed } = {}) {
   if (!Number.isFinite(hour) || !Number.isFinite(daySeconds) || daySeconds <= 0)
     throw new RangeError('Invalid solar clock')
+  if(!Number.isFinite(automaticSpanScale)||automaticSpanScale<1||automaticSpanScale>4||!Number.isInteger(automaticSeed))throw new RangeError('Invalid automatic weather clock')
   const rng = random(seed)
-  const span = 30 + 6 * rng(),
+  const localSpan = 30 + 6 * rng(),
+    span = (automaticSeed===seed?localSpan:30+6*random(automaticSeed)())*automaticSpanScale,
     phase = rng() * 7,
     interval = 9 + rng() * 4
+  const globalRng=random(automaticSeed);globalRng();const automaticPhase=globalRng()*7
   const state = { time: 0, mode: 'auto', rain: 0, fog: 0, storm: 0, windTravel: 0 }
   let transition = -Infinity,
     source,
     skip = -Infinity,
     from = 0,
     to = 0
-  function update(t) {
-    if (!Number.isFinite(t) || t < state.time)
+  function updateClock(t,automaticTime=t) {
+    if (!Number.isFinite(t) || t < state.time||!Number.isFinite(automaticTime)||automaticTime<0)
       throw new RangeError('Expected monotonic simulation time')
     const dt = t - state.time
-    const slot = t / span,
+    const slot = automaticTime / span,
       index = Math.floor(slot) % 4
     const auto = state.mode === 'auto'
     const first = fronts[auto ? route[index] : state.mode]
@@ -50,7 +53,9 @@ export function climate({ hour = 9, daySeconds = 360, seed = 0, checkpoint } = {
     state.twilight = 1 - ease(Math.abs(altitude) / 0.42)
     state.altitude = altitude
     state.azimuth = -Math.cos(angle) * (altitude >= 0 ? 1 : -1)
-    const gust = 0.5 + 0.3 * Math.sin(t * 1.42 + phase) + 0.2 * Math.sin(t * 2.03)
+    const gustTime=auto&&automaticSpanScale!==1?automaticTime:t
+    const gustPhase=auto&&automaticSpanScale!==1?automaticPhase:phase
+    const gust = 0.5 + 0.3 * Math.sin(gustTime * 1.42 + gustPhase) + 0.2 * Math.sin(gustTime * 2.03)
     state.wind = 1 + rain * 0.38 + storm * (0.5 + gust * 0.66)
     state.windTravel += dt * state.wind
     state.swell = 1 + rain * 0.14 + storm * 0.23
@@ -60,6 +65,7 @@ export function climate({ hour = 9, daySeconds = 360, seed = 0, checkpoint } = {
     state.thunder = storm * ease((age - 1.25) / 0.13) * (1 - ease((age - 1.4) / 3.8))
     return state
   }
+  function update(t){return updateClock(t)}
   function set(mode) {
     if (!modes.includes(mode)) throw new RangeError('Unknown weather')
     transition = state.time
@@ -91,6 +97,7 @@ export function climate({ hour = 9, daySeconds = 360, seed = 0, checkpoint } = {
   return {
     state,
     update,
+    updateAutomatic: updateClock,
     set,
     advance,
     checkpoint:()=>({version:1,time:state.time,mode:state.mode,windTravel:state.windTravel,
