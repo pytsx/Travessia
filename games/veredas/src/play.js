@@ -79,7 +79,7 @@ function validate(world) {
 export async function play(save,options) {
   const world=await openWorld(save,options)
   const {player,data,pages,physics}=world
-  let session,pieces
+  let session,pieces,structureRevision=0
   try {
     session=floorSession(data.plan??createFloorPlan({seed:data.seed}))
     if(data.plan)data.plan=session.doc
@@ -247,6 +247,9 @@ export async function play(save,options) {
           check(Number.isFinite(y)&&y>=cell,'Terreno indisponível')
           return y
         },
+        permitFinish(part){
+          check(part.level<=1&&world.editable(part.x,part.z)&&distance(player,part)<=6,'Fora da área de obra')
+        },
         permit(part,removing){
           check(part.level<=1&&world.editable(part.x,part.z)&&distance(player,part)<=6,'Fora da área de obra')
           if(!removing&&part.kind==='floor'&&!part.level){
@@ -267,7 +270,7 @@ export async function play(save,options) {
       })
       const cost=result.added.length-result.removed.length
       return {...result,command,prior:session,cost,reason:cost>count(data.bag,'board')?'Fabrique mais tábuas':null}
-    }catch(e){return {command,reason:e.message,added:[],removed:[]}}
+    }catch(e){return {command,reason:e.message,added:[],removed:[],updated:[],repainted:[]}}
   }
   function construct(shown){
     return world.atomic(()=>{
@@ -275,17 +278,27 @@ export async function play(save,options) {
       const current=previewPlan(shown.command)
       check(!current.reason&&JSON.stringify(current.session.doc)===JSON.stringify(shown.session.doc),
         current.reason??'O terreno mudou')
-      const old=session,prior=pieces
-      world.onRollback(()=>{session=old;pieces=prior;solidsAt=-1})
-      bump(data.bag,'board',-current.cost)
+      if(current.session===session)return
+      const old=session,prior=pieces,revision=structureRevision
+      world.onRollback(()=>{session=old;pieces=prior;structureRevision=revision;solidsAt=-1})
+      const structural=current.added.length||current.removed.length||current.updated.length
+      if(current.cost)bump(data.bag,'board',-current.cost)
       session=current.session
       data.plan=session.doc
-      pieces=compileFloorPlan(session.doc)
-      solidsAt=-1
-      syncBuildings()
+      if(structural){
+        pieces=compileFloorPlan(session.doc)
+        structureRevision++
+        solidsAt=-1
+        syncBuildings()
+      }else{
+        // Optical edits and their history retain metric geometry/cutaway
+        // group identity. The renderer replaces only the affected slots.
+        const updates=new Map(current.repainted.map(p=>[p.key,p.finishRecipes]))
+        pieces=pieces.map(p=>updates.has(p.key)?{...p,finishRecipes:updates.get(p.key)}:p)
+      }
     })
   }
-  return {pieces:()=>pieces,plan:()=>session,previewPlan,construct,world,gather,craft,dig,place,select,sculpt,build,target,clear,syncBuildings,
+  return {pieces:()=>pieces,structureRevision:()=>structureRevision,plan:()=>session,previewPlan,construct,world,gather,craft,dig,place,select,sculpt,build,target,clear,syncBuildings,
     update(){world.update();syncBuildings()},
     async settle(){await world.settle();syncBuildings()}}
 }

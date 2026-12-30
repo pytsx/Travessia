@@ -1,4 +1,5 @@
 import { architect } from './construction.js'
+import { mountGameCursor } from '@travessia/engine/game-cursor'
 import { sameVoxelSelection } from '@travessia/engine/voxel-world'
 import { gameSpec } from '../game.js'
 import { isTool,recipes,labels,ingredients } from './recipes.js'
@@ -6,6 +7,8 @@ import { riverWetAt,distance,names } from './land.js'
 import { stage } from './farming.js'
 import { createTreePinTargets } from './tool-contact.js'
 import { hudIcon } from './hud-icons.js'
+import {paintValleyMap,miniValleyMap} from './local-map.js'
+import {inventoryPreviews} from './inventory-previews.js'
 
 const tools=[
   ['hand','Coletar'],['axe','Machado'],['pick','Picareta'],['hoe','Cavar'],['place','Depositar'],
@@ -21,8 +24,11 @@ const massLabel=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFrac
 export function controls(g,view,save,work=null) {
   const {world}=g,{data,player}=world
   const keys=new Set(),pins=new Map()
-  const treePins=createTreePinTargets(world)
-  let tool='hand',ticket=null,mouse,aim,timeout,previous='',lastMap=-1
+  const treePins=createTreePinTargets(world),previews=inventoryPreviews()
+  const pointer=mountGameCursor({root:document.body,surface:$('world'),dragButtons:[2],
+    theme:{fill:'#f8ecd4',outline:'#26362d',action:'#e5b86d',build:'#b3d39e',invalid:'#e88f78',drag:'#ccd8c9',size:28,pressScale:.88,pulseMs:190,clickEffect:'ring-burst'}})
+  let tool='hand',ticket=null,mouse,aim,timeout,previous='',lastMap=-1,lastMini=-1
+  const drawMini=miniValleyMap($('miniChart'))
   let brush='cell',turn=0
   const sculpting=()=>['hoe','pick','place'].includes(tool)
   const reasons={boundary:'Camada protegida',reach:'Fora de alcance',empty:'Espaço vazio',
@@ -37,9 +43,12 @@ export function controls(g,view,save,work=null) {
     $('message').textContent=text
     timeout=setTimeout(()=>$('message').textContent='',2200)
   }
+  const denied=text=>{pointer.reportResult('denied');return message(text)}
   const close=()=>{
     work?.cancel()
-    $('pack').hidden=$('map').hidden=true;$('helpMenu').open=false
+    const restore=!$('pack').hidden&&$('pack').contains(document.activeElement)
+    $('pack').hidden=$('packBackdrop').hidden=$('map').hidden=true;$('helpMenu').open=false
+    if(restore)$('inventory').focus({preventScroll:true})
     $('inventory').setAttribute('aria-expanded','false');$('mapBtn').setAttribute('aria-expanded','false');keys.clear()
   }
   function choose(id) {
@@ -47,19 +56,21 @@ export function controls(g,view,save,work=null) {
     close()
     refresh()
   }
-  function action(fn) {
+  function action(fn,confirm=true) {
     if(!work?.committing)work?.cancel()
     try {
       const note=world.atomic(fn,save)
+      if(confirm)pointer.reportResult('accepted')
       if(note)message(note)
       refresh();return true
-    } catch(e){message(e.message);refresh();return false}
+    } catch(e){denied(e.message);refresh();return false}
   }
-  const builder=architect(g,view,action,close,message)
+  const builder=architect(g,view,action,close,denied)
   function panel(id) {
     const hidden=$(id).hidden
     close()
     $(id).hidden=!hidden
+    if(id==='pack'&&hidden){$('packBackdrop').hidden=false;$('pack').querySelector('.close').focus({preventScroll:true})}
     if(id==='map')map()
     refresh()
   }
@@ -89,16 +100,21 @@ export function controls(g,view,save,work=null) {
       $(id).append(node)
     }
     $('stock').replaceChildren()
-    if(!Object.keys(bag).length)empty('stock','Sua mochila está vazia. Recolha galhos e pedras para começar.')
-    for(const [k,n] of Object.entries(bag)) {
-      const s=document.createElement('div')
-      s.className='stock-item'
-      s.innerHTML=hudIcon(k)+'<span class="stock-name"></span><strong></strong>'
+    const inventory=Object.entries(bag)
+    $('stockSummary').textContent=inventory.length?inventory.length+' tipos de item':'Recolha recursos para começar'
+    for(const [k,n] of inventory) {
+      const selectable=isTool(k)&&n>0,s=document.createElement(selectable?'button':'div')
+      s.className='stock-item';s.dataset.item=k
+      s.innerHTML=previews.item(k)+'<span class="stock-name"></span><strong></strong>'
       s.querySelector('.stock-name').textContent=labels[k]
       s.lastElementChild.textContent=n
       s.title=labels[k]+' × '+n
+      s.setAttribute('aria-label',s.title+(selectable?' · Equipar':''))
+      if(selectable){s.type='button';s.setAttribute('aria-pressed',String(tool===k));s.onclick=()=>choose(k)}
       $('stock').append(s)
     }
+    // Empty slots are presentation only, never a capacity restriction.
+    for(let i=inventory.length;i<15;i++){const slot=document.createElement('div');slot.className='stock-empty';slot.setAttribute('aria-hidden','true');$('stock').append(slot)}
     $('cargo').replaceChildren()
     if(!carried.length)empty('cargo','Nenhum material retirado do terreno.')
     for(const q of carried) {
@@ -106,34 +122,40 @@ export function controls(g,view,save,work=null) {
       const active=q.ticket===ticket
       el.classList.toggle('active',active)
       el.setAttribute('aria-pressed',String(active))
-      el.innerHTML=hudIcon('box')+'<span></span>'
+      el.innerHTML=previews.material(q.material)+'<span></span>'
       el.lastElementChild.textContent=names[q.material]+' · '+massLabel(q.massKg)
+      el.title=el.lastElementChild.textContent;el.setAttribute('aria-label',el.title)
       el.onclick=()=>{ticket=q.ticket;choose('place')}
       $('cargo').append(el)
     }
     for(const k of Object.keys(recipes)) {
       const r=recipes[k],b=$('craft-'+k)
       b.disabled=!!((isTool(k)&&bag[k])||!can(bag,k))
-      b.lastElementChild.textContent=isTool(k)&&bag[k]?'Adquirida':ingredients(r)
-      b.setAttribute('aria-label',r.label+(r.amount?' × '+r.amount:'')+' · '+b.lastElementChild.textContent)
+      const acquired=isTool(k)&&bag[k],description=acquired?'Adquirida':ingredients(r)
+      const cost=b.lastElementChild
+      if(acquired)cost.textContent=description
+      else cost.innerHTML=Object.entries(r.cost).map(([id,n])=>'<span class="cost-chip'+((bag[id]??0)<n?' missing':'')+'" title="'+labels[id]+': '+(bag[id]??0)+' / '+n+'">'+previews.item(id)+'<span>'+n+'</span></span>').join('')
+      b.title=r.label+' · '+description
+      b.setAttribute('aria-label',r.label+(r.amount?' × '+r.amount:'')+' · '+description)
     }
     $('tip').innerHTML=!bag.axe&&!bag.hoe?'<b>Primeiros passos</b>Recolha galhos e pedras. Abra a mochila para fabricar ferramentas.':
       !data.beds.length?'<b>Terra fértil</b>Use Canteiro sobre terra livre. Recolha sementes douradas e selecione Semear.':
       !data.harvests?'<b>Do rio ao trigo</b>Encha o cantil na margem com R. Regue o trigo e clique na espiga madura.':
       !data.buildings.length&&!data.plan?.parts.length?'<b>Sua propriedade</b>Corte um carvalho com o machado. Faça tábuas e monte o galpão pela mochila.':
       '<b>Vale cultivado</b>Colheitas · '+(data.harvests??0)+'　 Peças · '+(data.buildings.length+(data.plan?.parts.length??0))
+    if(!$('pack').hidden&&(!$('pack').contains(document.activeElement)||document.activeElement.disabled))$('pack').querySelector('.close').focus({preventScroll:true})
   }
   function closest() {
     return world.entities().filter(q=>distance(q,player)<=gameSpec.rules.reach &&
       (q.kind!=='tree'||tool==='axe')).sort((a,b)=>distance(player,a)-distance(player,b))[0]
   }
   function collect(q) {
-    if(!q)return message('Nenhum recurso ao alcance')
+    if(!q)return denied('Nenhum recurso ao alcance')
     if(q.kind==='tree'&&work){
-      if(tool!=='axe')return message('Equipe o machado')
-      if(work.active)return message('Ação em andamento')
+      if(tool!=='axe')return denied('Equipe o machado')
+      if(work.active)return denied('Ação em andamento')
       try{if(work.startTree(g,q,id=>action(()=>{const [k,n]=g.gather(id,tool);return '+ '+n+' '+labels[k].toLowerCase()})))return}
-      catch(error){return message(error.message)}
+      catch(error){return denied(error.message)}
       return
     }
     view.turn(q)
@@ -157,16 +179,16 @@ export function controls(g,view,save,work=null) {
   function use(p) {
     if(!p)return
     if(sculpting()){
-      if(!p.selection?.allowed)return message(reasons[p.selection?.reason]??p.selection?.reason??'Selecione o terreno')
+      if(!p.selection?.allowed)return denied(reasons[p.selection?.reason]??p.selection?.reason??'Selecione o terreno')
       if(work?.supports(tool,p.selection)){
-        if(work.active)return message('Ação em andamento')
+        if(work.active)return denied('Ação em andamento')
         try{
           const current=plan(p)
           if(work.start(g,p.selection,current,()=>plan(p),(shown,live)=>action(()=>{
             const lots=g.sculpt(shown,live)
             return 'Retirada · '+lots.length+' cél. · '+massLabel(lots.reduce((a,b)=>a+b.massKg,0))
           })))return
-        }catch(error){return message(error.message)}
+        }catch(error){return denied(error.message)}
       }
       view.turn(p)
       return action(()=>{
@@ -188,29 +210,12 @@ export function controls(g,view,save,work=null) {
       if(building(tool)){g.build(tool,x,z);tool='hand';return 'Construção concluída'}
       if(tool==='seed'||tool==='flask')return 'Escolha um canteiro'
       return 'Escolha a ferramenta'
-    })
+    },tool==='till'||building(tool))
   }
+  const mapMarkers=()=>data.buildings.concat(data.beds,g.pieces().filter(p=>p.kind==='floor'))
   function map() {
     const {land}=world,sky=g.weather(),ctx=$('chart').getContext('2d')
-    for(let i=0;i<120;i++)for(let j=0;j<80;j++){
-      const x=player.x+(i-60)*.5,z=player.z+(j-40)*.5
-      ctx.fillStyle=riverWetAt(land,x,z,land.heightAt(x,z))?'#368d99':['#e4c693','#95ad69','#737965'][land.materialAt(x,z)]
-      ctx.fillRect(i*4,j*4,4,4)
-    }
-    for(let i=-2;i<=2;i++)for(let j=-1;j<=1;j++) {
-      const w=sky.source.sampleAt(player.x+i*10,player.z+j*10)
-      if(w.rain>.02) {
-        ctx.fillStyle='#f5f6e9'
-        ctx.font='bold 14px Inter'
-        ctx.fillText('☁ '+percent(w.rain),218+80*i,140+80*j)
-      }
-    }
-    for(const b of data.buildings.concat(data.beds,g.pieces().filter(p=>p.kind==='floor'))) {
-      ctx.fillStyle=b.kind?'#5b381b':'#fbe277'
-      ctx.fillRect(235+8*(b.x-player.x),155+8*(b.z-player.z),10,10)
-    }
-    ctx.beginPath();ctx.arc(240,160,6,0,7);ctx.fillStyle='#cd402f';ctx.fill()
-    ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke()
+    paintValleyMap(ctx,{land,sky,player,markers:mapMarkers()})
     $('coords').textContent='Leste '+player.x.toFixed(1)+' m　 Sul '+player.z.toFixed(1)+' m　 •　 60 × 40 m'
     const w=sky.state
     const readings=[['Chuva',w.rain],['Umidade',w.humidity],['Índice térmico',w.temperature],['Nuvens',w.cloud]]
@@ -232,7 +237,19 @@ export function controls(g,view,save,work=null) {
     if($('sky').textContent!==symbol)$('sky').textContent=symbol
     if($('forecast').textContent!==forecast)$('forecast').textContent=forecast
     if(!$('map').hidden && lastMap!==Math.floor(data.tick/30)) {lastMap=Math.floor(data.tick/30);map()}
-    if(builder.current){treePins.clear();aim=null;builder.tick();return}
+    const miniVisible=$('pack').hidden&&$('map').hidden&&!builder.current
+    $('minimap').hidden=!miniVisible
+    if(!miniVisible)lastMini=-1
+    else if(lastMini!==Math.floor(data.tick/30)){
+      lastMini=Math.floor(data.tick/30)
+      drawMini({land:world.land,sky:g.weather(),player,markers:mapMarkers()})
+    }
+    if(builder.current){
+      const shown=builder.current.shown // Already consumed by view.render this frame.
+      treePins.clear();aim=null;builder.tick()
+      pointer.setSurfaceState(shown?(shown.reason?'invalid':'build'):'default')
+      return
+    }
     const seen=new Set()
     function pin(id,p,text,y,fn) {
       seen.add(id)
@@ -266,6 +283,7 @@ export function controls(g,view,save,work=null) {
         .42+b.growth*.65,()=>tend(b))
     treePins.prune(seen)
     for(const [id,b] of pins)if(!seen.has(id)){b.remove();pins.delete(id)}
+    const shownAim=aim // Already consumed by view.render this frame.
     aim=mouse&&inspect(view.pick(mouse.x,mouse.y))
     const item=aim&&tool!=='hand'&&world.editable(aim.x,aim.z)?world.top(aim.x,aim.z):null
     const s=view.presentedSelection
@@ -278,6 +296,11 @@ export function controls(g,view,save,work=null) {
       tool==='hand'?'Mãos livres · E para recolher':tool==='place'?'Clique para depositar a célula':
       (item?names[item.material]+' · ':'')+(recipes[tool]?.label??tools.find(([k])=>k===tool)[1])
     $('context').dataset.state=s?(s.allowed?'valid':'invalid'):''
+    // Presentation only: the same published selection and context used by
+    // the game. No extra raycast or second permission to commit a tool.
+    pointer.setSurfaceState(s?(s.allowed?'action':'invalid'):
+      shownAim&&distance(shownAim,player)>gameSpec.rules.reach?'invalid':
+      shownAim&&bedAt(shownAim)?'action':'default')
     if($('context').textContent!==context)$('context').textContent=context
   }
   for(const [i,[k,name]] of tools.entries()){
@@ -292,19 +315,22 @@ export function controls(g,view,save,work=null) {
   for(const [k,r] of Object.entries(recipes)) {
     const b=document.createElement('button')
     b.id='craft-'+k
-    b.innerHTML='<span class="recipe-icon">'+hudIcon(k)+'</span><span class="recipe-name">'+r.label+(r.amount?' × '+r.amount:'')+'</span><small></small>'
+    b.innerHTML='<span class="recipe-icon">'+previews.item(k)+'</span><span class="recipe-name">'+r.label+(r.amount?' × '+r.amount:'')+'</span><small class="recipe-cost"></small>'
     b.onclick=()=>building(k)?choose(k):action(()=>{g.craft(k);if(isTool(k))tool=k;return r.label+(r.amount?' disponíveis':' disponível')})
     $('craft').append(b)
   }
   $('location').textContent='Vale '+data.seed
   $('inventory').onclick=()=>panel('pack')
   $('mapBtn').onclick=()=>panel('map')
-  $('save').onclick=()=>action(()=> 'Propriedade salva')
+  $('minimap').onclick=()=>panel('map')
+  $('save').onclick=()=>action(()=> 'Propriedade salva',false)
   $('seed').title='Semear em um canteiro vazio · 7'
   $('inventory').setAttribute('aria-controls','pack')
   $('mapBtn').setAttribute('aria-controls','map')
   $('architect').setAttribute('aria-controls','workshop')
-  document.querySelectorAll('.close').forEach(q=>q.onclick=close)
+  // Construction finish editor owns its own close button.
+  document.querySelectorAll('#pack .close,#map .close').forEach(q=>q.onclick=close)
+  $('packBackdrop').onclick=close
   document.querySelector('form').onsubmit=e=>{
     e.preventDefault()
     save()
@@ -324,7 +350,7 @@ export function controls(g,view,save,work=null) {
       if(!sameVoxelSelection(shown,p?.selection)){
         mouse={x:e.clientX,y:e.clientY}
         aim=p
-        return message('A seleção mudou. Confira o cubo e confirme novamente.')
+        return denied('A seleção mudou. Confira o cubo e confirme novamente.')
       }
       p.selection=shown
     }
@@ -344,6 +370,19 @@ export function controls(g,view,save,work=null) {
       else keys.add(e.code)
       return
     }
+    if(!$('pack').hidden){
+      if(!e.repeat&&['KeyI','KeyC','KeyM'].includes(e.code)){panel(e.code==='KeyM'?'map':'pack');return}
+      // Modal keyboard focus cannot leak movement or tool actions into the
+      // world. Native button activation by Enter/Space remains available.
+      if(e.code==='Tab'){
+        const focusable=[...$('pack').querySelectorAll('button:not(:disabled)')]
+        const first=focusable[0],last=focusable.at(-1),active=document.activeElement
+        if(!focusable.includes(active)||e.shiftKey&&active===first||!e.shiftKey&&active===last){
+          e.preventDefault();(e.shiftKey?last:first)?.focus()
+        }
+      }
+      return
+    }
     if(!e.repeat&&e.code==='KeyV')view.shoulder()
     if(e.target.tagName==='INPUT'||e.ctrlKey||e.metaKey||e.altKey)return
     if(e.code==='Space')e.preventDefault()
@@ -356,5 +395,8 @@ export function controls(g,view,save,work=null) {
     if(e.code==='KeyM')panel('map')
   })
   refresh()
-  return {tick,keys,message,get editor(){return builder.current},get tool(){return tool},get aim(){return aim}}
+  // Prepare the first compact raster while the game's loading cover exists.
+  drawMini({land:world.land,sky:g.weather(),player,markers:mapMarkers()})
+  lastMini=Math.floor(data.tick/30)
+  return {tick,keys,message,disposeCursor:pointer.dispose,get editor(){return builder.current},get tool(){return tool},get aim(){return aim}}
 }

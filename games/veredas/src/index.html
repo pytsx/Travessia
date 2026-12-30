@@ -14,6 +14,10 @@
  </div>
 </header>
 <div id="tip" aria-label="Seu objetivo"></div>
+<button id="minimap" hidden title="Abrir mapa do vale (M)" aria-label="Minimapa do vale — abrir mapa (M)" aria-controls="map">
+ <canvas id="miniChart" width="240" height="160" aria-hidden="true"></canvas>
+ <span class="map-caption"><span>↑ Norte</span><kbd>M</kbd></span>
+</button>
 <div id="pins"></div>
 <div id="message" role="status" aria-live="polite"></div>
 <section id="workshop" hidden aria-label="Modo construção">
@@ -26,8 +30,30 @@
   <div class="edit-group"><button id="undo" title="Desfazer (Ctrl+Z)">↶ <span>Desfazer</span></button><button id="redo" title="Refazer (Ctrl+Y)">↷ <span>Refazer</span></button></div>
   <div class="edit-group"><button id="rotate" title="Girar (R)"></button><button id="floorLevel"></button></div>
   <div class="edit-group"><button id="overhead">Vista superior</button><button id="roofs">Cobertura</button></div>
+  <div class="edit-group"><button id="finishMode" aria-pressed="false">Acabamentos</button></div>
  </div>
 </section>
+<aside id="finishPanel" hidden aria-label="Fábrica de materiais">
+ <div class="panel-heading"><span class="eyebrow">Travessia · Materiais</span><h2>Acabamentos</h2><button id="finishClose" class="close" aria-label="Fechar acabamentos">×</button></div>
+ <p id="finishTarget">Clique em uma peça da construção.</p>
+ <div id="finishControls" hidden>
+  <div class="finish-scroll">
+  <label>Superfície da peça <select id="finishSlot"></select></label>
+  <label>Material da fábrica <select id="finishCatalogue"></select></label>
+  <div class="finish-fields">
+   <label>Semente <input id="finishSeed" type="number" min="0" max="4294967295" step="1"></label>
+   <label>Cor <input id="finishColor" type="color"></label>
+   <label>Rugosidade <input id="finishRoughness" type="number" min="0" max="1" step=".05"></label>
+   <label>Normal <input id="finishNormal" type="number" min="0" max="2" step=".05"></label>
+   <label>Escala <input id="finishScale" type="number" min=".125" max="16" step=".125"></label>
+  </div>
+  <img id="finishImage" hidden alt="Prévia de albedo da receita procedural">
+  </div>
+  <div class="finish-actions"><button id="finishGenerate">Gerar prévia</button><button id="finishReset">Restaurar padrão</button><button id="finishApply" disabled>Aplicar acabamento</button></div>
+ </div>
+ <p id="finishStatus" role="status" aria-live="polite">Selecione uma peça visível.</p>
+ <small class="finish-note">Altera apenas a aparência. A estrutura, os recursos e a colisão continuam iguais.</small>
+</aside>
 <div id="brush" hidden aria-label="Forma da escavação">
  <span class="eyebrow">Escavação</span>
  <div class="brush-options">
@@ -52,11 +78,16 @@
   <dl class="build-keys"><dt>Traçar planta</dt><dd>Arrastar</dd><dt>Mover câmera</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dd><dt>Orbitar</dt><dd>Botão direito</dd><dt>Girar</dt><dd><kbd>R</kbd></dd><dt>Voltar ao vale</dt><dd><kbd>B</kbd></dd></dl>
  </div>
 </details>
-<aside id="pack" hidden aria-label="Mochila e oficina">
- <div class="panel-heading"><span class="eyebrow">Seus recursos</span><h2>Mochila</h2><button class="close" aria-label="Fechar mochila">×</button></div>
- <section class="panel-section"><h3>Inventário</h3><div id="stock"></div></section>
- <section class="panel-section"><h3>Matéria em transporte</h3><div id="cargo"></div></section>
- <section class="panel-section"><h3>Oficina <small>Fabrique com seus recursos</small></h3><div id="craft"></div></section>
+<div id="packBackdrop" hidden aria-hidden="true"></div>
+<aside id="pack" hidden role="dialog" aria-modal="true" aria-labelledby="packTitle">
+ <div class="panel-heading"><span class="eyebrow">Seus recursos</span><h2 id="packTitle">Mochila</h2><button class="close" aria-label="Fechar mochila">×</button></div>
+ <div class="pack-content">
+  <div>
+   <section class="panel-section"><div class="pack-label"><h3>Inventário</h3><p id="stockSummary"></p></div><div id="stock"></div></section>
+   <section class="panel-section"><h3>Matéria em transporte</h3><div id="cargo"></div></section>
+  </div>
+  <section class="panel-section pack-workshop"><h3>Oficina <small>Fabrique com seus recursos</small></h3><div id="craft"></div></section>
+ </div>
 </aside>
 <aside id="map" hidden aria-label="Mapa e clima">
  <div class="panel-heading"><span class="eyebrow">Seu mundo</span><h2>Mapa do vale</h2><button class="close" aria-label="Fechar mapa">×</button></div>
