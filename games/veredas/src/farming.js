@@ -5,7 +5,7 @@ import { edition } from './edition.js'
 import { check,uint } from './world.js'
 import { play } from './play.js'
 import {bindVeredasWoodContact} from './tree-wood-contact.js'
-import { water,riverLevel,distance,region } from './land.js'
+import { water,riverWetAt,distance,region } from './land.js'
 
 export const wheat={name:'Trigo',seconds:edition?.mission.seconds??9,waterMin:.17,waterIdeal:.6,
   temperature:.56,soil:{'dry-loam':1,'river-sand':.38,'fractured-scree':0},
@@ -158,11 +158,11 @@ export async function farm(save,options) {
       // ray origin moves it up the bank and can cross the live waterline.
       x=Array.from({length:13},(_,i)=>river-2.4+i*.4)
         .sort((a,b)=>Math.abs(a-player.x)-Math.abs(b-player.x))
-        .find(at=>world.surface(at,z)?.y<riverLevel(at,z,sky))
+        .find(at=>riverWetAt(world.land,at,z,world.surface(at,z)?.y,sky))
       check(x!==undefined,'Aproxime-se da margem do rio')
     }
     const p=g.target(x,z)
-    check(p.y<riverLevel(x,z,sky) && Math.abs(x-world.land.river(z))<3.5,'Aproxime-se da água do rio')
+    check(riverWetAt(world.land,x,z,p.y,sky),'Aproxime-se da água do rio')
     data.flask=3
   }
   function dig(x,z,tool) {

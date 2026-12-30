@@ -2,7 +2,7 @@ import { architect } from './construction.js'
 import { sameVoxelSelection } from '@travessia/engine/voxel-world'
 import { gameSpec } from '../game.js'
 import { isTool,recipes,labels,ingredients } from './recipes.js'
-import { water,distance,names } from './land.js'
+import { riverWetAt,distance,names } from './land.js'
 import { stage } from './farming.js'
 import { createTreePinTargets } from './tool-contact.js'
 import { hudIcon } from './hud-icons.js'
@@ -147,9 +147,9 @@ export function controls(g,view,save,work=null) {
       return op==='harvest'?'Colheita · +'+n+' trigo · +2 sementes':op==='sow'?'Trigo semeado':'Terra irrigada'
     })
   }
-  function refill() {
+  function refill(x,z) {
     action(()=>{
-      g.refill()
+      g.refill(x,z)
       return 'Cantil cheio · 3 regas'
     })
   }
@@ -179,7 +179,7 @@ export function controls(g,view,save,work=null) {
     if(b)return tend(b)
     const q=world.entities().find(q=>distance(p,q)<.5)
     if(q&&(tool==='hand'||tool==='axe'))return collect(q)
-    if(tool==='flask'&&p.y<water)return refill()
+    if(tool==='flask'&&riverWetAt(world.land,p.x,p.z,p.y,g.weather().state))return refill(p.x,p.z)
     view.turn(p)
     action(()=>{
       const {x,z}=p
@@ -194,7 +194,7 @@ export function controls(g,view,save,work=null) {
     const {land}=world,sky=g.weather(),ctx=$('chart').getContext('2d')
     for(let i=0;i<120;i++)for(let j=0;j<80;j++){
       const x=player.x+(i-60)*.5,z=player.z+(j-40)*.5
-      ctx.fillStyle=land.heightAt(x,z)<water?'#368d99':['#e4c693','#95ad69','#737965'][land.materialAt(x,z)]
+      ctx.fillStyle=riverWetAt(land,x,z,land.heightAt(x,z))?'#368d99':['#e4c693','#95ad69','#737965'][land.materialAt(x,z)]
       ctx.fillRect(i*4,j*4,4,4)
     }
     for(let i=-2;i<=2;i++)for(let j=-1;j<=1;j++) {
@@ -273,7 +273,7 @@ export function controls(g,view,save,work=null) {
     const context=s?(s.allowed?(s.operation==='dig'?'Escavar':'Depositar')+' · '+names[s.cells[0].material]+
       ' · '+s.cells.length+(s.cells.length===1?' célula':' células')+' · '+massLabel(s.cells.reduce((n,c)=>n+c.massKg,0)):reasons[s.reason]??s.reason):
       aim&&distance(aim,player)>gameSpec.rules.reach?'Fora de alcance':
-      aim&&aim.y<water&&Math.abs(aim.x-world.land.river(aim.z))<3.5?'Rio · R para encher o cantil':
+      aim&&riverWetAt(world.land,aim.x,aim.z,aim.y,g.weather().state)?'Rio · R para encher o cantil':
       aim&&bedAt(aim)?'Clique no canteiro para cuidar do trigo':
       tool==='hand'?'Mãos livres · E para recolher':tool==='place'?'Clique para depositar a célula':
       (item?names[item.material]+' · ':'')+(recipes[tool]?.label??tools.find(([k])=>k===tool)[1])

@@ -11,7 +11,7 @@ import { gameSpec } from '../game.js'
 import { grower,undergrowth,plot,loose } from './art.js'
 import { constructionView } from './construction.js'
 import { blueprint } from './recipes.js'
-import { water,riverWaves,cell,distance,region } from './land.js'
+import { water,riverWaves,riverHalfWidth,riverSurfaceAt,cell,distance,region } from './land.js'
 
 import {veredasTreeKey,veredasTreeScale,veredasTreeBaseY,veredasTreeLod} from './tree-wood-contact.js'
 // Smooth only the optical boundary. The engine still owns each triangle's
@@ -51,7 +51,7 @@ function ground(page,materials,tone,world) {
 function riverSurface(scene,land) {
   const mat=new T.MeshPhongMaterial({color:0x248e99,transparent:true,opacity:.75,
     shininess:34,specular:0xfff8d8,side:T.DoubleSide,depthWrite:false,vertexColors:true})
-  const plane=new T.PlaneGeometry(7,48,28,160)
+  const plane=new T.PlaneGeometry(2*riverHalfWidth,48,28,160)
   plane.rotateX(-Math.PI/2)
   const surface=new T.Mesh(plane,mat)
   surface.receiveShadow=true
@@ -300,7 +300,7 @@ export async function landscapeView(canvas,game) {
     highlight(drawing)
     cursor.visible=!!target&&!target.selection
     if(target) {
-      cursor.position.set(target.x,Math.max(target.y,Math.abs(target.x-world.land.river(target.z))<3.5?water:0)+.035,target.z)
+      cursor.position.set(target.x,Math.max(target.y,riverSurfaceAt(world.land,target.x,target.z,w)??target.y)+.035,target.z)
       cursor.material.color.setHex(distance(player,target)>gameSpec.rules.reach?0xff8d6d:0xffefa4)
     }
     gl.clear()
