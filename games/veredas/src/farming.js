@@ -5,7 +5,8 @@ import { edition } from './edition.js'
 import { check,uint } from './world.js'
 import { play } from './play.js'
 import {bindVeredasWoodContact} from './tree-wood-contact.js'
-import { water,riverWetAt,distance,region } from './land.js'
+import { riverWetAt,distance,region } from './land.js'
+import {nativeDryFootprint,savedDryElevation} from './dry-footprint.js'
 
 export const wheat={name:'Trigo',seconds:edition?.mission.seconds??9,waterMin:.17,waterIdeal:.6,
   temperature:.56,soil:{'dry-loam':1,'river-sand':.38,'fractured-scree':0},
@@ -66,12 +67,13 @@ export function advanceBed(seed,b,tick,climatology=null) {
     b.age++
   }
 }
-function validateBeds(data) {
+const bedBox=(x,z)=>({x,z,halfX:.62,halfZ:.62})
+function validateBeds(data,land) {
   check(uint(data.flask??0) && (data.flask??0)<=3)
   const positions=new Set()
   for(const b of data.beds) {
     const k=b.x+','+b.z
-    check(!positions.has(k) && [b.x,b.y,b.z].every(Number.isFinite) && b.y>=water && b.y<7 &&
+    check(!positions.has(k) && [b.x,b.y,b.z].every(Number.isFinite) && savedDryElevation(land,bedBox(b.x,b.z),b.y) && b.y<7 &&
       Math.max(Math.abs(b.x),Math.abs(b.z))<=50005 && wheat.soil[b.material]>0 &&
       uint(b.last) && b.last%60===0 && b.last<=data.tick && typeof b.planted==='boolean' &&
       unit(b.moisture) && unit(b.growth) && uint(b.age) && b.age<6000 &&
@@ -84,7 +86,7 @@ function validateBeds(data) {
 export async function farm(save,options) {
   const g=await play(save,options), {world}=g, {data,player}=world
   const climatology=world.land.climatology?.recipe??null
-  try{validateBeds(data)}catch(e){world.dispose();throw e}
+  try{validateBeds(data,world.land)}catch(e){world.dispose();throw e}
   const byRegion=new Map()
   function index(b) {
     const k=region(b.x,b.z)
@@ -120,7 +122,7 @@ export async function farm(save,options) {
     check(data.bag.hoe,'Fabrique a pá / enxada')
     const p=g.target(x,z),item=world.top(x,z)
     g.clear(p,.62)
-    check(p.y>=water+.04 && distance(p,player)>.68,'Escolha uma margem seca e livre')
+    check(savedDryElevation(world.land,bedBox(x,z),p.y)&&nativeDryFootprint(world,bedBox(x,z),.04) && distance(p,player)>.68,'Escolha uma margem seca e livre')
     const b=bedAt(data.seed,x,p.y,z,item.material,data.tick,climatology)
     data.beds.push(b)
     index(b)
