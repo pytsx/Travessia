@@ -1,6 +1,7 @@
 import * as T from '@travessia/engine/three'
 import {snapFloorPlan} from '@travessia/engine/floor-plan'
 import {region} from './land.js'
+import {hudIcon} from './hud-icons.js'
 
 const $=id=>document.getElementById(id)
 const modes={room:'Casa',floor:'Piso',wall:'Parede',door:'Porta',window:'Janela',stairs:'Escada',roof:'Telhado',erase:'Remover'}
@@ -95,10 +96,14 @@ export function architect(game,view,action,close,message){
   $('boards').textContent=(data.bag.board??0)+' tábuas'
   $('floorLevel').textContent=state.level?'Pavimento 2':'Térreo'
   $('rotate').textContent='Girar · '+state.turn*90+'°'
-  $('overhead').classList.toggle('active',state.flat)
-  $('roofs').classList.toggle('active',state.roofs)
-  $('architect').classList.toggle('active',active)
-  for(const b of $('parts').children)b.classList.toggle('active',b.dataset.part===state.kind)
+  for(const [id,value] of [['overhead',state.flat],['roofs',state.roofs],['architect',active]]){
+   $(id).classList.toggle('active',value)
+   $(id).setAttribute('aria-pressed',String(value))
+  }
+  for(const b of $('parts').children){
+   const selected=b.dataset.part===state.kind
+   b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected))
+  }
   state.shown=null
   anchor=signature=null
   $('estimate').classList.remove('invalid')
@@ -142,7 +147,9 @@ export function architect(game,view,action,close,message){
   const el=document.createElement('button')
   el.dataset.part=k
   el.onclick=()=>{state.kind=k;refresh()}
-  el.textContent=label
+  el.innerHTML=hudIcon(k)+'<span>'+label+'</span>'
+  el.setAttribute('aria-label',label)
+  el.title=label
   $('parts').append(el)
  }
  $('architect').onclick=toggle
