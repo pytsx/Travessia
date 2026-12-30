@@ -106,7 +106,7 @@ test('actual Aqueronte roster two independent model owners on one native world s
  assert.equal(manager.stats.worlds,0);assert.equal(manager.stats.joints,0)
 })
 
-test('campaign preference keeps a repeated hit on the live body and drops its lease at the chapter boundary',async()=>{
+test('campaign wind-up is interruptible once, repeated hits and chapter exit keep one owner',async()=>{
  const g=new Game({...fresh('Campanha',false),chapter:1,seeds:{1:234891}},()=>{},{guardProtection:true})
  await g.prepareMotion()
  g.mode='play'
@@ -123,9 +123,24 @@ test('campaign preference keeps a repeated hit on the live body and drops its le
   assert.equal(g.dizimoBodyEnabled,false)
   for(let i=0;i<24;i++)g.tick(1/60,{})
   const hit=()=>g.effects.apply('brasa-impact',a,g.time,{amount:36},g.p,{direction:{x:5.65,z:0}})
+  Object.assign(a,{wind:.6,special:true,firing:true})
+  g.tick(1/60,{})
+  assert.ok(a.wind>0&&a.special&&a.firing)
+  assert.equal(host.receipt.owner,'kcc')
   hit()
+  const push=a.push
+  assert.ok(push?.impact)
+  // A refusal may neither consume a pending impulse nor cancel an attack.
+  for(const [key,value] of [['swing',.2],['pulling',.1],['hp',0]]){
+    const old=a[key]
+    a[key]=value
+    assert.equal(host.takePush(a),false)
+    assert.ok(a.push===push&&a.wind>0&&a.special)
+    a[key]=old
+  }
   for(let i=0;i<60&&!host.dynamic(a);i++)g.tick(1/60,{})
   assert.ok(host.dynamic(a))
+  assert.ok(a.wind===0&&!a.special&&!a.firing&&!a.push)
   const first=host.receipt
   assert.equal(first.impacts,1)
   for(let i=0;i<30;i++)g.tick(1/60,{})

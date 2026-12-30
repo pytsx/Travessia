@@ -73,7 +73,7 @@ function createActorPilot(cast,shared){
   // Only consume an existing, authorized game impulse. An unaccepted request
   // is returned to the normal KCC push path; never duplicate the two motions.
   function takePush(a){
-    if(!live||live.actor!==a||!a.push?.impact||spentPushes.has(a.push)||a.wind>0||a.swing>0||a.pulling>0||
+    if(!live||live.actor!==a||!a.push?.impact||spentPushes.has(a.push)||a.hp<=0||a.swing>0||a.pulling>0||
       (!live.model.dynamic&&g.field.depth(a.x,a.z)>.08)||
       !live.model.frame||(!live.model.dynamic&&!live.model.frame.contacts.some(c=>c.planted))||
       (!live.model.dynamic&&!shared.covers(a)))return false
@@ -108,7 +108,9 @@ function createActorPilot(cast,shared){
     }
     const started=performance.now()
     const {model,physical,slot,physics,recipe,toes,loads}=live
-    const locked=a.wind>0||a.swing>0||a.hp<=0||a.pulling>0||!a.grounded||Math.max(Math.abs(dx/dt),Math.abs(dz/dt))>8
+    // Wind-up has no strike yet. Keep sampling the actual support there
+    // so a paid impact can interrupt it on the following fixed step.
+    const locked=a.swing>0||a.hp<=0||a.pulling>0||!a.grounded||Math.max(Math.abs(dx/dt),Math.abs(dz/dt))>8
     const inFlight=model.dynamic
     const oldYaw=physical.yaw
     if(!inFlight)Object.assign(physical,a)
@@ -155,9 +157,9 @@ function createActorPilot(cast,shared){
     if(push){
       if(model.state.impacts!==wasImpact){
         if(a.push===push.push)a.push=null
-        // An attacker already committed before this impact is interrupted
-        // by the physical reaction, not by a second combat operation.
-        a.wind=0;a.special=false
+        // Interrupt preparation only after the live body accepted this
+        // impact. A rejected acquisition leaves the original action intact.
+        a.wind=0;a.special=false;a.firing=false
       }
       live.impulse=null
     }

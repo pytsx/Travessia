@@ -368,7 +368,20 @@ try{
     assert.ok(after.friends>0)
     const acquired=after.samples.find(s=>s.receipt?.joints)
     assert.ok(acquired,'no physical acquisition after projectile terminal '+JSON.stringify(after.witness.requests.slice(0,2)))
-    assert.equal(acquired.hp,after.initialHp-after.paid.damage)
+    // Allies may hit in the same tick before Brasa. Charge its damage to
+    // the target observed by the projectile's own terminal event.
+    const terminal=after.projectile.terminals[0]
+    assert.equal(terminal.reason,'actor')
+    assert.equal(terminal.targetId,after.selected)
+    const hit=after.samples.find(s=>s.time===terminal.time)
+    assert.equal(hit.hp,terminal.shot.target.hp-after.paid.damage)
+    assert.ok(acquired.tick>hit.tick&&acquired.hp>0&&acquired.hp<=hit.hp)
+    if(delay===19){
+      const request=after.witness.requests[0],entry=after.witness.entry[acquired.tick]
+      assert.ok(request.wind>0&&request.accepted&&request.planted.length)
+      assert.equal(acquired.tick,hit.tick+1)
+      assert.ok(!entry.wind&&!entry.push&&entry.swing<=0&&entry.joints===14)
+    }
     console.log('HP changes',after.samples.filter((s,i)=>s.hp!==after.samples[i-1]?.hp).map(s=>[s.tick,s.hp]))
     if(after.withdraw)assert.ok(after.samples.at(-1).hp>0,'survival required to claim recovery')
   }else assert.equal(after.samples.at(-1).hp,after.initialHp-after.paid.damage)

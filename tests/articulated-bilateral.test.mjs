@@ -187,6 +187,17 @@ test('continuous bridge acquisition clears both pre-release compressions within 
   assert.ok(r.peak<=.004&&r.extend>r.decision&&r.controlled>r.extend)
 })
 
+for(const [delay,first,start,controlled] of [[11,13,155,419],[19,11,187,434]]){
+  test('bridge +'+delay+' extends on two actual loads and settles without a release',()=>{
+    const r=run(true,0,null,delay)
+    assert.deepEqual([r.first,r.start,r.controlled],[first,start,controlled])
+    assert.equal(r.decision,undefined)
+    assert.ok(r.start<r.extend&&r.extend<r.controlled)
+    assert.equal(r.firstOver,undefined)
+    assert.ok(r.peak>0&&r.peak<=.004)
+  })
+}
+
 test('an oblique fall without a loaded bilateral jam cannot claim a release',()=>{
   const r=run(true,15)
   assert.equal(r.selected,undefined)

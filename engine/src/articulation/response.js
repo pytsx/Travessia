@@ -3,6 +3,7 @@ import { clamp } from '../physics.js'
 import { shoulderIntent } from './arm-reach.js'
 import { driveAxis } from './motors.js'
 import { loadedSole, soleReaction } from './reaction.js'
+import { supportBase } from './support.js'
 
 const V=()=>new Vector3()
 const Q=()=>new Quaternion()
@@ -74,7 +75,15 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
   }
   massCenter.divideScalar(total)
   const offsets=groups.sole.map(p=>p.center.clone().sub(massCenter).dot(forward))
-  const staggered=Math.max(...offsets)-Math.min(...offsets)>reach
+  // During a stop the heels can be close together but both behind the
+  // trunk. Check the base under the mass, not the most forward toe
+  // regardless of its lateral offset. Use the existing stride home and
+  // braking in this case too. This measurement never grants support.
+  const behind=r.recovery.bilateralReplant&&offsets.every(d=>d<0)&&
+    massCenter.clone().sub(supportBase(massCenter,groups.sole.map(p=>({
+      point:p.center,radius:p.pad.radius*scale
+    }))).pressure).dot(forward)>reach
+  const staggered=behind||Math.max(...offsets)-Math.min(...offsets)>reach
   const trailing=groups.sole.every((p,i)=>offsets[i] < -(p.pad.halfLength??p.pad.radius)*scale)
   let split=staggered
   if(staggered||trailing){
@@ -375,7 +384,11 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
       center.divideScalar(feet)
       // In a split stance the midpoint can be far from the supported COM.
       // Fade to its projection onto the loaded base (not a force sensor).
-      if(lead&&stand>0&&feet===2)center.lerp(f.base.pressure,smooth(stand))
+      // Once both knees finish extending, keep the same loaded reference
+      // for settling even if neither foot needed to be released. Driving
+      // back to the shoe midpoint can tip the trunk off a pitched heel.
+      if(feet===2&&stand>0&&(lead||r.recovery.bilateralReplant&&stand===1))
+        center.lerp(f.base.pressure,smooth(stand))
       // Taper trunk orientation into a balance correction. Use the capture
       // position, not the point at which the subject first fell.
       const error=center.sub(f.center).addScaledVector(f.velocity,-.22).setY(0)
