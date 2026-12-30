@@ -1,3 +1,4 @@
+import { createGuardHost } from './guard-body.js'
 import { supportHeight, ActorPool, actorPoseInterval } from '@travessia/engine'
 import * as T from '@travessia/engine/three'
 import { guideIntent } from './guide-behavior.js'
@@ -44,8 +45,13 @@ export class Cast {
     this.friends = g.friends.map((m) => this.create(m))
     if(g.dizimoBodyEnabled===true||(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('dizimo-body')==='1')){
       if(!g.researchRuntime)throw Error('Visita corporal sem capacidade de pesquisa.')
-      this.dizimoPilot=g.researchRuntime.createDizimoPilot(this);g.dizimoPilot=this.dizimoPilot
+      this.dizimoPilot=g.researchRuntime.createDizimoPilot(this)
+    }else if(g.guardProtection){
+      // Cast survives a continuous crossing. The host defers acquisition
+      // to its first eligible resident and retires at the sector barrier.
+      this.dizimoPilot=createGuardHost(this)
     }
+    if(this.dizimoPilot)g.dizimoPilot=this.dizimoPilot
   }
   get slots(){return this.pool.slots}
   // The campaign may leave seven survivors of one type. Free play has a

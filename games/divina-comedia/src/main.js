@@ -84,6 +84,7 @@ const settings = validatedPreferences(
     cloudDetail: DEFAULT_CLOUD_PREFERENCE,
     voices: true,
     hints: true,
+    guardProtection: false,
     postprocessing: postprocessingPreference(storedSettings,gameSpec.visuals),
   },
   storedSettings,
@@ -674,6 +675,9 @@ function options(back) {
     ['motion', 'Balanço da câmera'],
     ['voices', 'Vozes locais'],
     ['hints', 'Dicas iniciais'],
+    ...(!bridgeMode&&!dedicatedVoxelMode&&!studioTest&&!custom&&!campaign?[
+      ['guardProtection','Corpo físico dos Dízimos · experimental, na próxima partida'],
+    ]:[]),
   ]) {
     const row = document.createElement('label')
     row.className = 'row'
@@ -1144,7 +1148,9 @@ async function begin(data,voxelEntry='surface',dizimoEntry=null) {
     const researchRuntime=(__TEST__||(typeof __RESEARCH_PREVIEW__!=='undefined'&&__RESEARCH_PREVIEW__))&&(voxelMode||dizimoBodyRequested)?await import('./research-runtime.js'):null
     if((voxelMode||dizimoBodyRequested)&&!researchRuntime)throw Error('Visita experimental requer o HTML de pesquisa.')
     monitor.reset('divina-comedia')
-    game = new Game(data, dispatch, { heightfieldImpact:!voxelMode&&!bridgeMode&&!studioTest&&research.requested('heightfield-impact'), heightfieldMutationAllowed:research.enabled, physicalBrasa:research.requested('brasa-impact'),dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
+    game = new Game(data, dispatch, {
+      guardProtection:settings.guardProtection&&(!data.free||dizimoBodyRequested)&&!voxelMode&&!bridgeMode&&!studioTest&&!custom&&!campaign,
+      heightfieldImpact:!voxelMode&&!bridgeMode&&!studioTest&&research.requested('heightfield-impact'), heightfieldMutationAllowed:research.enabled, physicalBrasa:research.requested('brasa-impact'),dizimoPreview:dizimoPreviewMode,dizimoBodyEnabled:dizimoBodyRequested&&!voxelMode,posedWoodContact:!(__TEST__&&new URLSearchParams(location.search).get('posed-wood')==='0'),forestOwnership:!voxelMode&&!bridgeMode&&!studioTest&&!dizimoPreviewMode&&!dizimoBodyRequested&&!(__TEST__&&(new URLSearchParams(location.search).has('proceduralTree')||new URLSearchParams(location.search).has('proceduralWood'))) })
     game.researchRuntime=researchRuntime
     if(dizimoPreviewMode)prepareDizimoPreview(game)
     if(voxelMode){researchRuntime.prepareVoxelGame(game,voxelEntry);if(game.voxelSelvaFar)game.voxelFarWorkerFactory=researchRuntime.createBrowserVoxelFarFactory(researchRuntime.voxelFarWorkerSource)}

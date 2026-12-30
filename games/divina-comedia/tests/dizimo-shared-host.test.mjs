@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Game} from '../src/jogo.js'
+import {fresh} from '../src/memoria.js'
 import {dizimoPreviewData,prepareDizimoPreview} from '../src/dizimo-preview.js'
+import {createGuardHost} from '../src/guard-body.js'
 import {createDizimoPilot} from '../src/dizimo-pilot.js'
 import {actor,humans,data} from '../../../tests/body-rig.mjs'
 import {MeshBasicMaterial} from 'three'
@@ -72,4 +74,45 @@ test('actual Aqueronte roster two independent model owners on one native world s
   assert(manager.dynamic(guards[1]))
  }finally{manager.dispose();g.disposeMotion();for(const slot of slots.values())slot.dispose()}
  assert.equal(manager.stats.worlds,0);assert.equal(manager.stats.joints,0)
+})
+
+test('campaign preference keeps a repeated hit on the live body and drops its lease at the chapter boundary',async()=>{
+ const g=new Game({...fresh('Campanha',false),chapter:1,seeds:{1:234891}},()=>{},{guardProtection:true})
+ await g.prepareMotion()
+ g.mode='play'
+ const guard=()=>g.mobs.find(m=>m.kind==='guarda'&&!m.boss)
+ for(let i=0;i<600&&!guard();i++)g.tick(1/60,{})
+ const a=guard()
+ assert.ok(a)
+ Object.assign(g.p,{x:a.x+5.65,z:a.z})
+ const slot=slotFor(g,a)
+ const get=m=>m===a?slot:null
+ const host=createGuardHost({game:g,pool:{get,acquire:get}})
+ g.dizimoPilot=host
+ try{
+  assert.equal(g.dizimoBodyEnabled,false)
+  for(let i=0;i<24;i++)g.tick(1/60,{})
+  const hit=()=>g.effects.apply('brasa-impact',a,g.time,{amount:36},g.p,{direction:{x:5.65,z:0}})
+  hit()
+  for(let i=0;i<60&&!host.dynamic(a);i++)g.tick(1/60,{})
+  assert.ok(host.dynamic(a))
+  const first=host.receipt
+  assert.equal(first.impacts,1)
+  for(let i=0;i<30;i++)g.tick(1/60,{})
+  hit()
+  for(let i=0;i<10;i++)g.tick(1/60,{})
+  const next=host.receipt
+  assert.equal(next.impacts,2)
+  assert.equal(next.hosts,first.hosts)
+  assert.equal(next.owner,'rapier')
+  assert.equal(next.joints,14)
+  assert.equal(host.stats.worldBuilds,1)
+  assert.equal(a.hp,18)
+  g.connection={active:true}
+  host.before()
+  assert.equal(host.stats.joints,0)
+  assert.equal(host.stats.worlds,0)
+  assert.ok(!host.owns(a)&&!host.acceptsImpact(a))
+  g.connection=null
+ }finally{host.dispose();g.disposeMotion();slot.dispose()}
 })
