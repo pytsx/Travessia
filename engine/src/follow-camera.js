@@ -23,7 +23,7 @@ export function followCamera(camera, profile) {
     body, eye, eyeTarget=eye, third, yaw = body.yaw, pitch = body.pitch ?? 0, roll = 0,
     distance = profile.distance, shoulder = profile.shoulder ?? 0, elevation = 0,
     horizontal = false, aimDistance, forward = 0, height = level, obstacles = empty,
-    occupied, frame, seat, hit = 0, impact, tension, gait, slope, motion = true, zoom = 0, fov = profile.fov,
+    terrainSweep, occupied, frame, seat, hit = 0, impact, tension, gait, slope, motion = true, zoom = 0, fov = profile.fov,
   }) {
     presentationAim=presentationDirection=null
     const elapsed = Math.max(0, dt)
@@ -52,6 +52,14 @@ export function followCamera(camera, profile) {
       if (horizontal) offset.applyAxisAngle(T.Object3D.DEFAULT_UP, -yaw)
       else offset.applyQuaternion(camera.quaternion)
       let stop = sweepCamera(body, eyeHeight, obstacles, height, offset.x, offset.y, offset.z)
+      // A voxel host can sweep the camera ball directly against its
+      // resident trimesh instead of casting one vertical ray every 10 cm.
+      if(terrainSweep){
+        const from={x:body.x,y:eyeHeight,z:body.z}
+        const to={x:body.x+offset.x,y:eyeHeight+offset.y,z:body.z+offset.z}
+        const hit=terrainSweep(from,to,.23)
+        if(hit)stop=Math.min(stop,clamp(hit.fraction,0,1))
+      }
       if (occupied) {
         const steps = Math.ceil(offset.length() * stop / 0.15)
         for (let i = 1; i <= steps; i++) {

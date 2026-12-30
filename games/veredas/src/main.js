@@ -55,11 +55,17 @@ async function boot() {
     const x=held('KeyD')-held('KeyA'),z=held('KeyS')-held('KeyW')
     const speed=held('ShiftLeft')||held('ShiftRight')?gameSpec.rules.sprint:gameSpec.rules.walk
     const scale=speed*fixedStep/Math.max(1,Math.hypot(x,z))
+    const editor=ui.editor
+    const [dx,dz]=editor?.flat?[x,z]:view.direction(x,z)
     while(pending>=fixedStep) {
-      world.step(scale*x,scale*z,held('Space'))
+      if(editor){
+        editor.panX=Math.max(-4,Math.min(4,editor.panX+scale*dx))
+        editor.panZ=Math.max(-4,Math.min(4,editor.panZ+scale*dz))
+        world.step(0,0)
+      }else world.step(scale*dx,scale*dz,held('Space'))
       pending-=fixedStep
     }
-    view.render(dt,ui.tool,ui.aim)
+    view.render(dt,ui.tool,ui.aim,editor)
     ui.tick()
     probe?.end(elapsed)
     if(data.tick-lastSave>=300){persist();lastSave=data.tick}
@@ -68,10 +74,11 @@ async function boot() {
   loading.hidden=true
   if(!accessible)ui.message('Prévia sem armazenamento local')
   if(__TEST__)globalThis.veredas={
+    estimate:()=>ui.editor?.shown?.cost,
     selection:()=>ui.aim?.selection,
     state:()=>({...world.snapshot(),active:[...world.active.keys()],pending:world.backlog,
       colliders:world.physics.terrainCount,cache:world.pages.cached,weather:{...game.weather().state}}),
-    screen:(x,z)=>view.project(world.surface(x,z)),
+    screen:(x,z)=>view.project(ui.editor?{x,z,y:ui.editor.y}:world.surface(x,z)),
     height:(x,z)=>world.surface(x,z)?.y,
     metrics:()=>({...probe.read(),regions:world.timings})
   }

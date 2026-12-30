@@ -13,6 +13,7 @@
     "./behavior": "./src/behavior/public.js",
     "./behavior/navigation": "./src/behavior/navigation.js",
     "./assets": "./src/assets.js",
+    "./floor-plan": "./src/floor-plan.js",
     "./architecture": "./src/architecture.js",
     "./facial": "./src/facial.js",
     "./local-lights": "./src/local-lights.js",

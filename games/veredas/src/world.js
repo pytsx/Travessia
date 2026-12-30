@@ -33,7 +33,7 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
   const player={...start,y:land.heightAt(start.x,start.z)+.1,vy:0,grounded:false,
     ...data.player,r:c.radius,vx:0,vz:0}
   check([player.x,player.z,player.y,player.vy].every(Number.isFinite) &&
-    Math.max(Math.abs(player.x),Math.abs(player.z))<=50000 && player.y>0 && player.y<12 &&
+    Math.max(Math.abs(player.x),Math.abs(player.z))<=50000 && player.y>0 && player.y<16 &&
     Math.abs(player.vy)<60 && typeof player.grounded==='boolean')
   const physics=characterWorld({height:()=>0},{...c,extent:50000,streamedTerrain:true,terrainOcclusion:true})
   const active=new Map()
@@ -195,7 +195,8 @@ export async function openWorld(save=generate(),{mesher='dual'}={}) {
     const {x,y,z,vy,grounded}=player
     return structuredClone({...data,player:{x,y,z,vy,grounded},removed:[...removed].sort(),matter:pages.snapshot()})
   }
-  return {timings,atomic,player,pages,land,data,physics,active,removed,entities,remove,step,edit,applyEdit,editable,top,
+  return {onRollback(fn){check(pending);pending.push(fn)},get obstacles(){return solidsFor(obstacles)},
+    timings,atomic,player,pages,land,data,physics,active,removed,entities,remove,step,edit,applyEdit,editable,top,
     surface,snapshot,update,settle,sync,get changed(){return changed},get backlog(){return stream.backlog},
     dispose(){stream.dispose();physics.dispose();active.clear()}}
 }

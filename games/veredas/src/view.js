@@ -1,5 +1,5 @@
 import * as T from '@travessia/engine/three'
-import { Display,createVegetationWindClock } from '@travessia/engine/graphics'
+import { Display,followCamera,createVegetationWindClock } from '@travessia/engine/graphics'
 import { buildArchitecture } from '@travessia/engine/architecture'
 import { surfacePool } from '@travessia/engine/pbr-surfaces'
 import { materialCatalogue } from '@travessia/engine/material-catalogue'
@@ -9,6 +9,7 @@ import { voxelGeometry,raycastVoxel } from '@travessia/engine/voxel-world'
 import { noise,random } from '@travessia/engine'
 import { gameSpec } from '../game.js'
 import { grower,undergrowth,plot,loose } from './art.js'
+import { constructionView } from './construction.js'
 import { blueprint } from './recipes.js'
 import { water,cell,distance,region } from './land.js'
 
@@ -102,8 +103,13 @@ function rainField(scene,seed) {
 export async function landscapeView(canvas,game) {
   const {world}=game,{data,player}=world
   const display=Display.forGame(canvas,gameSpec)
-  const {gl,cam}=display
+  const {gl,cam:orbit}=display
+  let cam=orbit,yaw=0,pitch=.904,near=false,drag
+  const follower=followCamera(orbit,gameSpec.camera)
+  const flat=new T.OrthographicCamera(-1,1,1,-1,.1,80)
+  flat.up.set(0,0,-1)
   const scene=new T.Scene()
+  const construction=constructionView(game,scene)
   scene.background=new T.Color(0xd2dccc)
   scene.fog=new T.Fog(0xcdd9bc,15,26)
   const fill=new T.HemisphereLight(0xfff8e7,0xffd0ae,1.62)
@@ -173,10 +179,11 @@ export async function landscapeView(canvas,game) {
     })
   }
   const ray=new T.Raycaster(),pointer=new T.Vector2()
-  let lastChange=-1,lastBeds=-1,lastBuild=-1,zoom=1
+  let lastChange=-1,lastBeds=-1,lastBuild=-1,zoom=1,lastPlan
   function reconcile() {
     const wanted=new Set()
-    const inhabited=lastBeds!==data.beds.length||lastBuild!==data.buildings.length
+    construction.reconcile()
+    const inhabited=lastPlan!==data.plan||lastBeds!==data.beds.length||lastBuild!==data.buildings.length
     for(const [k,tile] of tiles) if(tile.page!==world.active.get(k)||inhabited) {
       tile.mesh.removeFromParent()
       tile.mesh.geometry.dispose()
@@ -229,6 +236,7 @@ export async function landscapeView(canvas,game) {
     }
     lastChange=world.changed
     lastBeds=data.beds.length
+    lastPlan=data.plan
     lastBuild=data.buildings.length
   }
   function crops() {
@@ -255,15 +263,42 @@ export async function landscapeView(canvas,game) {
     const hit=raycastVoxel(ray,[...tiles.values()].map(t=>t.mesh))
     return hit&&{x:hit.point[0],y:hit.point[1],z:hit.point[2],hit}
   }
-  function render(dt,tool,target) {
+  function buildPoint(x,y,editor){
+    pointer.set(2*x/innerWidth-1,1-2*y/innerHeight)
+    ray.setFromCamera(pointer,cam)
+    const p=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-editor.y),new T.Vector3())
+    if(!p)return
+    const key=editor.kind==='erase'?construction.keyAt(ray,editor.level):null
+    return {x:p.x,z:p.z,key}
+  }
+  function direction(x,z){
+    return [x*Math.cos(yaw)-z*Math.sin(yaw),x*Math.sin(yaw)+z*Math.cos(yaw)]
+  }
+  function render(dt,tool,target,editor) {
     if(lastChange!==world.changed||lastBeds!==data.beds.length||lastBuild!==data.buildings.length)reconcile()
     crops()
     const t=data.tick/60,w=game.weather().state
     wind.update(t,w.wind)
     hero.pose(dt,t,tool)
-    cam.position.set(player.x,player.y+9.75*zoom,player.z+7.5*zoom)
-    cam.lookAt(player.x,player.y+.23,player.z)
-    cam.updateMatrixWorld()
+    construction.update(editor)
+    cam=editor?.flat?flat:orbit
+    if(editor){
+      const x=player.x+editor.panX,z=player.z+editor.panZ,y=editor.y
+      if(editor.flat){
+        const h=4.85*zoom,w=h*innerWidth/innerHeight
+        Object.assign(flat,{left:-w,right:w,top:h,bottom:-h})
+        flat.updateProjectionMatrix()
+        flat.position.set(x,y+14,z)
+      }else{
+        cam.position.set(x-Math.sin(yaw)*8*zoom,y+10.4*zoom,z+Math.cos(yaw)*8*zoom)
+      }
+      cam.lookAt(x,y+.36,z)
+      cam.updateMatrixWorld()
+    }else{
+      follower.update(dt,{body:player,eye:player.y+(near?1.25:.36),third:true,yaw,pitch:-pitch,
+        distance:(near?4.9:12.1)*zoom,obstacles:world.obstacles,
+        terrainSweep:world.physics.sweepTerrainContact})
+    }
     sun.position.set(player.x-8,player.y+13,player.z-6)
     sun.target.position.copy(player)
     sun.intensity=(.42+2.25*w.day)*(1-w.cloud*.76)
@@ -289,5 +324,17 @@ export async function landscapeView(canvas,game) {
   }
   addEventListener('resize',()=>display.resize())
   canvas.addEventListener('wheel',e=>{zoom=T.MathUtils.clamp(zoom+e.deltaY*.001,.67,1.08)},{passive:true})
-  return {gl,render,pick,project,turn:p=>hero.turn(p,data.tick/60)}
+  canvas.oncontextmenu=e=>e.preventDefault()
+  canvas.addEventListener('pointerdown',e=>{
+    if(e.button===2){drag=e;canvas.setPointerCapture(e.pointerId)}
+  })
+  canvas.addEventListener('pointermove',e=>{
+    if(!drag)return
+    yaw+=(e.clientX-drag.clientX)*.007
+    pitch=T.MathUtils.clamp(pitch+(e.clientY-drag.clientY)*.006,.16,1.4)
+    drag=e
+  })
+  canvas.addEventListener('lostpointercapture',()=>{drag=null})
+  function shoulder(){near=!near;pitch=near?.31:.904;follower.reset()}
+  return {gl,render,pick,project,buildPoint,direction,shoulder,turn:p=>hero.turn(p,data.tick/60)}
 }

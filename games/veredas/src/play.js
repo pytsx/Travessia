@@ -1,4 +1,5 @@
 import { selectVoxel,prepareVoxelSelection } from '@travessia/engine/voxel-world'
+import { createFloorPlan,compileFloorPlan,editFloorPlan,floorSession,floorOccupies,verifyFoundation } from '@travessia/engine/floor-plan'
 import { planArchitecture } from '@travessia/engine/architecture'
 import { materialEditWork,prototypePhysicalMaterials } from '@travessia/engine/physical-materials'
 import { gameSpec } from '../game.js'
@@ -48,6 +49,15 @@ function validate(world) {
     bump(expected,k,1)
   }
   let boards=count(bag,'board')
+  if(world.data.plan){
+    const d=world.data.plan
+    check(d.seed===world.data.seed&&d.grid===1.5&&d.storey===2.4&&
+      d.parts.every(p=>p.level<=1&&Math.max(Math.abs(p.x),Math.abs(p.z))*d.grid<50012&&
+       (p.kind!=='floor'||p.deck>water&&p.deck<10)))
+    boards+=d.parts.length
+    for(const b of buildings)check(!floorOccupies(d,b,recipes[b.kind]?.width/2,recipes[b.kind]?.depth/2))
+    for(const b of beds)check(!floorOccupies(d,b,.61))
+  }
   check(uint(boards))
   for(const [i,b] of buildings.entries()) {
     check(Object.hasOwn(plans,b.kind) && [b.x,b.y,b.z].every(Number.isFinite) &&
@@ -65,7 +75,13 @@ function validate(world) {
 export async function play(save,options) {
   const world=await openWorld(save,options)
   const {player,data,pages,physics}=world
-  try {validate(world)} catch(e) {world.dispose();throw e}
+  let session,pieces
+  try {
+    session=floorSession(data.plan??createFloorPlan({seed:data.seed}))
+    if(data.plan)data.plan=session.doc
+    pieces=compileFloorPlan(session.doc)
+    validate(world)
+  } catch(e) {world.dispose();throw e}
   let solidsAt=-1
   function syncBuildings() {
     if(solidsAt===world.changed)return
@@ -73,6 +89,13 @@ export async function play(save,options) {
     for(const [i,b] of data.buildings.entries()) if(world.editable(b.x,b.z))
       for(const c of plans[b.kind].colliders)solids.push({...c,id:'build:'+i+':'+c.id,
         x:b.x+c.x,z:b.z+c.z,bottom:b.y+c.bottom,top:b.y+c.top})
+    for(const [i,p] of pieces.entries())if(world.editable(p.x,p.z)){
+      const pad=session.doc.parts[i]
+      if(p.kind==='floor'&&!p.level&&[0,1].every(a=>[0,1].every(b=>
+        world.editable((pad.x+a)*session.doc.grid,(pad.z+b)*session.doc.grid))))
+        verifyFoundation(session.doc,pad,{height:(x,z)=>world.surface(x,z)?.y})
+      solids.push(...p.colliders)
+    }
     world.sync(solids)
     solidsAt=world.changed
   }
@@ -84,7 +107,7 @@ export async function play(save,options) {
     return {x,z,y:point.y}
   }
   function clear(p,pad) {
-    check(!data.buildings.some(b=>near(b,p,pad)) &&
+    check(!floorOccupies(session.doc,p,pad)&&!data.buildings.some(b=>near(b,p,pad)) &&
       !data.beds.some(b=>distance(p,b)<.61+pad) &&
       !world.entities().some(q=>distance(p,q)<pad+(q.kind==='tree'?.25:.09)),
       'Espaço ocupado')
@@ -158,7 +181,7 @@ export async function play(save,options) {
   function build(kind,x,z) {
     check(Object.hasOwn(plans,kind),'Construção desconhecida')
     const b={kind,...target(x,z)},r=recipes[kind], next=pay(data.bag,kind)
-    check(!near(b,player,.38) && !data.buildings.some(a=>overlap(a,b)) &&
+    check(!floorOccupies(session.doc,b,r.width/2,r.depth/2)&&!near(b,player,.38) && !data.buildings.some(a=>overlap(a,b)) &&
       !data.beds.some(a=>near(b,a,.72)) && !world.entities().some(a=>near(b,a,.24)),
       'Escolha uma área livre')
     for(const i of [-1,0,1]) for(const j of [-1,0,1]) {
@@ -170,7 +193,51 @@ export async function play(save,options) {
     try {syncBuildings()} catch(e){data.buildings.pop();throw e}
     data.bag=next
   }
-  return {world,gather,craft,dig,place,select,sculpt,build,target,clear,syncBuildings,
+  // Construction uses the campaign economy. The engine alone owns topology,
+  // joins, support, history, geometry and collision boxes.
+  function previewPlan(command) {
+    try{
+      const result=editFloorPlan(session,command,{
+        height(x,z){
+          const y=world.surface(x,z)?.y
+          check(y>=water,'Procure terra seca')
+          return y
+        },
+        permit(part,removing){
+          check(part.level<=1&&world.editable(part.x,part.z)&&distance(player,part)<=6,'Fora da área de obra')
+          for(const c of part.colliders){
+            const intersects=(p,rx,rz=rx)=>Math.abs(c.x-p.x)<c.halfX+rx&&Math.abs(c.z-p.z)<c.halfZ+rz
+            check(!(intersects(player,player.r)&&player.y<=c.top+.06&&player.y+gameSpec.character.height>c.bottom),
+              'Afaste-se da obra')
+            if(removing)continue
+            check(!world.entities().some(p=>intersects(p,p.kind==='tree'?.26:.1))&&
+              !data.beds.some(p=>intersects(p,.61))&&
+              !data.buildings.some(p=>intersects(p,recipes[p.kind].width/2,recipes[p.kind].depth/2)),
+              'Espaço ocupado')
+          }
+        }
+      })
+      const cost=result.added.length-result.removed.length
+      return {...result,command,prior:session,cost,reason:cost>count(data.bag,'board')?'Fabrique mais tábuas':null}
+    }catch(e){return {command,reason:e.message,added:[],removed:[]}}
+  }
+  function construct(shown){
+    return world.atomic(()=>{
+      check(!shown.reason&&shown.prior===session,shown.reason??'Planta desatualizada')
+      const current=previewPlan(shown.command)
+      check(!current.reason&&JSON.stringify(current.session.doc)===JSON.stringify(shown.session.doc),
+        current.reason??'O terreno mudou')
+      const old=session,prior=pieces
+      world.onRollback(()=>{session=old;pieces=prior;solidsAt=-1})
+      bump(data.bag,'board',-current.cost)
+      session=current.session
+      data.plan=session.doc
+      pieces=compileFloorPlan(session.doc)
+      solidsAt=-1
+      syncBuildings()
+    })
+  }
+  return {pieces:()=>pieces,plan:()=>session,previewPlan,construct,world,gather,craft,dig,place,select,sculpt,build,target,clear,syncBuildings,
     update(){world.update();syncBuildings()},
     async settle(){await world.settle();syncBuildings()}}
 }

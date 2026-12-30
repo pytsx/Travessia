@@ -37,7 +37,17 @@ try {
  await page.waitForFunction(()=>veredas.state().matter.carried.length===1)
  if(stage===1)await click('inventory')
  if(stage===3){await move(3,1.5);await page.waitForFunction(()=>veredas.selection()?.cells.length===1)}
- if(stage>=4)await click('architect')
+ if(stage>=4){
+   await click('inventory')
+   for(let i=0;i<4;i++)await click('craft-board')
+   await page.keyboard.press('Escape')
+   await click('architect')
+   await page.waitForTimeout(850)
+   await move(.75,2.25)
+   await page.waitForTimeout(700)
+   console.log('estimate',await page.locator('#estimate').textContent())
+   await page.waitForFunction(()=>veredas.estimate()===6)
+ }
  await page.waitForFunction(()=>veredas.metrics().frames.length>=24)
  await page.waitForTimeout(500)
  await page.screenshot({path:dir+'/step-'+stage+'.jpg',quality:85})

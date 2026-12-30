@@ -85,6 +85,7 @@ tuft.translate(0,.12,0)
 const wild=new T.MeshLambertMaterial({side:T.DoubleSide})
 // One instanced draw per region. No persistent decoration and no grass
 // suspended over a removed cell or growing through a cultivated bed.
+import {floorOccupies} from '@travessia/engine/floor-plan'
 export function undergrowth(page,world) {
   const rng=random(world.land.seed^Math.imul(page.x,7919)^Math.imul(page.z,131071))
   const blot=noise(world.land.seed+1),mat=new T.Object3D()
@@ -94,7 +95,7 @@ export function undergrowth(page,world) {
   for(let i=0;i<210;i++) {
     const x=(page.x+rng())*size,z=(page.z+rng())*size,y=world.land.heightAt(x,z)
     if(y<water+.05||world.land.materialAt(x,z)!==1||blot(x*.61,z*.61)<-.62)continue
-    if(world.data.beds.some(b=>distance(b,{x,z})<.87)||
+    if(world.data.plan&&floorOccupies(world.data.plan,{x,z},.08)||world.data.beds.some(b=>distance(b,{x,z})<.87)||
       world.data.buildings.some(b=>distance(b,{x,z})<1.72))continue
     if(world.pages.revision && Math.abs(world.top(x,z).center[1]-Math.floor(y/.75))>0)continue
     const a=rng(),h=.5+.6*rng()

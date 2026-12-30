@@ -70,3 +70,18 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px}
 #brush button{font-size:12px;padding:7px 14px}
 #brush{position:fixed;z-index:3;left:22px;top:202px;flex-direction:column;align-items:stretch}
 @media(max-width:850px){#brush{left:8px;top:174px}#brush button{font-size:10px;padding:6px}}
+
+.design footer,.design #pins,.design #tip,.design #brush,.design #mapBtn{display:none}
+#workshop{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:2;pointer-events:none}
+#desk,#edits,#parts{display:flex;align-items:center;gap:6px}
+#desk,#edits,#estimate{border-radius:16px;padding:8px;background:var(--paper);box-shadow:var(--shadow);white-space:nowrap}
+#desk,#edits{pointer-events:auto}
+#project{padding:2px 15px 2px 10px}
+#project b{font:bold 18px Georgia}
+#edits{order:-2;padding:5px;background:#173e33}
+#edits button{font-size:12px;color:var(--paper);background:transparent;padding:8px 10px}
+#edits button.active,#edits button:hover{background:#3b6957}
+#estimate{order:-3;padding:9px 22px;background:#173e33;color:white;font-weight:600;font-size:13px}
+#estimate.invalid{background:#873e2b}
+#workshop .help{color:white;text-shadow:0 1px 4px black;text-align:center}
+@media(max-width:850px){#parts{flex-wrap:wrap}#desk,#edits{max-width:95vw;flex-wrap:wrap;justify-content:center}#parts button{font-size:11px;padding:7px}#project{display:none}}

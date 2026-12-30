@@ -1,3 +1,4 @@
+import { architect } from './construction.js'
 import { gameSpec } from '../game.js'
 import { isTool,recipes,labels,ingredients } from './recipes.js'
 import { water,distance,names } from './land.js'
@@ -54,6 +55,7 @@ export function controls(g,view,save) {
     } catch(e){message(e.message)}
     refresh()
   }
+  const builder=architect(g,view,action,close,message)
   function panel(id) {
     const hidden=$(id).hidden
     close()
@@ -170,7 +172,7 @@ export function controls(g,view,save) {
         ctx.fillText('☁ '+percent(w.rain),218+80*i,140+80*j)
       }
     }
-    for(const b of data.buildings.concat(data.beds)) {
+    for(const b of data.buildings.concat(data.beds,g.pieces().filter(p=>p.kind==='floor'))) {
       ctx.fillStyle=b.kind?'#5b381b':'#fbe277'
       ctx.fillRect(235+8*(b.x-player.x),155+8*(b.z-player.z),10,10)
     }
@@ -191,6 +193,7 @@ export function controls(g,view,save) {
       $('forecast').textContent=(w.rain>.05?'Chuva':w.cloud>.26?'Nublado':'Céu limpo')+' · '+percent(w.humidity)+' UR'
     }
     if(!$('map').hidden && lastMap!==Math.floor(data.tick/30)) {lastMap=Math.floor(data.tick/30);map()}
+    if(builder.current){aim=null;builder.tick();return}
     const seen=new Set()
     function pin(id,p,text,y,fn) {
       seen.add(id)
@@ -204,8 +207,8 @@ export function controls(g,view,save) {
       if(b.textContent!==text)b.textContent=text
       b.onclick=fn
       const screen=view.project(p,y)
-      b.style.left=screen.x+'px'
-      b.style.top=screen.y+'px'
+      b.style.left=Math.round(screen.x)+'px'
+      b.style.top=Math.round(screen.y)+'px'
     }
     for(const q of world.entities())if(distance(q,player)<=gameSpec.rules.reach &&
       (tool==='hand'&&q.kind!=='tree'||tool==='axe'&&q.kind==='tree'))
@@ -259,6 +262,7 @@ export function controls(g,view,save) {
   for(const b of document.querySelectorAll('[data-brush]'))b.onclick=()=>{brush=b.dataset.brush;refresh()}
   $('turnBrush').onclick=()=>{turn=(turn+1)%4}
   $('world').onclick=e=>{
+    if(builder.current)return
     const p=inspect(view.pick(e.clientX,e.clientY))
     if(aim?.selection&&p?.selection){
       const ids=s=>s.cells.map(c=>c.center.join()).join('|')
@@ -271,7 +275,17 @@ export function controls(g,view,save) {
   addEventListener('blur',()=>keys.clear())
   addEventListener('keyup',e=>keys.delete(e.code))
   addEventListener('keydown',e=>{
-    if(e.code==='Escape'){close();return}
+    if(e.code==='Escape'){if(builder.current)builder.toggle();else close();return}
+    if(e.target.tagName!=='INPUT'&&!e.repeat&&e.code==='KeyB'){builder.toggle();return}
+    if(builder.current){
+      if(!e.repeat&&(e.ctrlKey||e.metaKey)&&['KeyZ','KeyY'].includes(e.code)){
+        e.preventDefault()
+        $(e.code==='KeyZ'&&!e.shiftKey?'undo':'redo').click()
+      }else if(!e.repeat&&e.code==='KeyR')$('rotate').click()
+      else keys.add(e.code)
+      return
+    }
+    if(!e.repeat&&e.code==='KeyV')view.shoulder()
     if(e.target.tagName==='INPUT'||e.ctrlKey||e.metaKey||e.altKey)return
     if(e.code==='Space')e.preventDefault()
     if(e.repeat)return
@@ -283,5 +297,5 @@ export function controls(g,view,save) {
     if(e.code==='KeyM')panel('map')
   })
   refresh()
-  return {tick,keys,message,get tool(){return tool},get aim(){return aim}}
+  return {tick,keys,message,get editor(){return builder.current},get tool(){return tool},get aim(){return aim}}
 }
