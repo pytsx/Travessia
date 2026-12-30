@@ -37,7 +37,9 @@ export function campaignHeightfieldVisit(game,base){
  visit={base,field:receiver.field,sourceId,get receiver(){return receiver},get last(){return last},
   attachVisual(port){visual=port},attachBridge(port){bridge=port},detachBridge(port){if(bridge===port)bridge=null},
   resolve(terminals){
-   if(!visual||!bridge||bridge.failed||game.connection?.active||game.field!==receiver.field||typeof game.character?.stageHeightfieldEdit!=='function')return
+   // A prior checkpoint must still restore its exact physical/visual terrain.
+   // The release is a compatibility reader, never admits further pilot edits.
+   if(game.heightfieldMutationAllowed!==true||!visual||!bridge||bridge.failed||game.connection?.active||game.field!==receiver.field||typeof game.character?.stageHeightfieldEdit!=='function')return
    const currentTick=++tick
    let packets
    try{packets=orderedStimuli(terminals.map(terminal=>{

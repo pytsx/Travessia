@@ -1,10 +1,24 @@
 import { humanCredits } from '@travessia/engine/credits'
 import { readFileSync as read, readdirSync } from 'node:fs'
 export const output = 'index.html'
-// Offline worker is embedded for ordinary and explicit far visits. Other
-// dedicated previews retain the empty source and never instantiate it.
+// The release never constructs an offline far worker. Research and tests
+// preserve the explicit far visits; other dedicated previews remain empty.
 const isolatedPreviewFlags=['--dizimo-preview','--voxel-suite','--material-playground','--voxel-preview','--voxel-streamed-preview','--voxel-selva-preview','--voxel-selva-fine-preview','--voxel-selva-natural-preview','--voxel-selva-streamed-natural-preview','--voxel-selva-blend-preview','--voxel-selva-blend-persistence-preview']
-export const embedsVoxelFarWorker=args=>args.includes('--voxel-selva-streamed-far-preview')||!isolatedPreviewFlags.some(flag=>args.includes(flag))
+export const embedsVoxelFarWorker=args=>args.includes('--voxel-selva-streamed-far-preview')||
+  (args.includes('--research-preview')||args.includes('--test'))&&!isolatedPreviewFlags.some(flag=>args.includes(flag))
+
+// Inspect emitted bytes, not just parsed inputs: esbuild can inspect a
+// dependency while proving a branch dead. The compatibility heightfield
+// reader is intentionally NOT in this list.
+export function assertResearchReleaseFence(metafile){
+  const retained=new Set(Object.values(metafile.outputs).flatMap(output=>Object.entries(output.inputs)
+    .filter(([,value])=>value.bytesInOutput>0).map(([path])=>path)))
+  const forbidden=[...retained].filter(path=>
+    /^games\/divina-comedia\/src\/(research-runtime|dizimo-pilot|voxel-preview|voxel-streamed-preview|selva-voxel-[^/]+|material-playground)\.js$/.test(path)||
+    /^engine\/src\/voxel-[^/]+\.js$/.test(path)||path==='voxel-far-embedded:worker')
+  if(forbidden.length)throw Error('Pesquisa empacotada na Divina normal: '+forbidden.join(', '))
+  return retained
+}
 export async function voxelFarEmbedding(bundle,enabled){
   const source=enabled?await bundle('engine/src/voxel-far.worker.js',{format:'iife',platform:'browser'}):''
   return {name:'voxel-far-worker',setup(b){

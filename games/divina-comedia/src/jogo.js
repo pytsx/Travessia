@@ -88,11 +88,12 @@ function actor(kind, x, z, r = 0.39) {
 }
 export class Game {
   #interactions
-  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,forestOwnership=true,posedWoodContact=true,heightfieldImpact=false}={}) {
+  constructor(data, dispatch = () => {}, {physicalBrasa=false,defeatMastery=true,stormHazard=true,dizimoPreview=false,dizimoBodyEnabled=false,forestOwnership=true,posedWoodContact=true,heightfieldImpact=false,heightfieldMutationAllowed=true}={}) {
     this.dizimoPreview=dizimoPreview===true
     this.dizimoBodyEnabled=this.dizimoPreview||dizimoBodyEnabled===true
     this.forestOwnership=forestOwnership===true&&!this.dizimoBodyEnabled
-    this.heightfieldImpactRequested=heightfieldImpact===true
+    this.heightfieldMutationAllowed=heightfieldMutationAllowed===true
+    this.heightfieldImpactRequested=this.heightfieldMutationAllowed&&heightfieldImpact===true
     this.heightfieldVisit=null
     this.forestVisit=null
     this.posedWoodContact=posedWoodContact===true
