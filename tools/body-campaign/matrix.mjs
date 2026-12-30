@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {registerHooks} from 'node:module'
 import {pathToFileURL} from 'node:url'
+import {replayPolicy} from './research-release.mjs'
+import {gzipSync} from 'node:zlib'
 import {resolve} from 'node:path'
 import {validation,reference,prepareTrial} from './conditions.mjs'
 import {replication} from './replication.mjs'
@@ -11,12 +13,12 @@ import {loadedPatch} from './centroidal.js'
 import {mkdirSync,writeFileSync} from 'node:fs'
 const file=path=>pathToFileURL(resolve(path)).href
 const [strategy,split='reference',out='dist/support']=process.argv.slice(2)
-assert.ok(['A','B','C','D','E','F'].includes(strategy))
+assert.ok(['A','B','C','D','E','F','P'].includes(strategy))
 assert.ok(['validation','reference','replication'].includes(split))
-import {replayPolicy} from './research-release.mjs'
 const mode=strategy
+assert.ok(!process.env.SHANK||strategy==='F')
 let changes=0
-if(!['A','B'].includes(mode)) registerHooks({
+if(mode!=='P') registerHooks({
   load(url,context,next){
     const result=next(url,context)
     if(url!==file('engine/src/articulation/response.js'))return result
@@ -30,9 +32,27 @@ const {prepareCharacters}=await import(file('engine/src/character-controller.js'
 const {rigidWorld}=await import(file('engine/src/rigid-bodies.js'))
 const {relief}=await import(file('games/divina-comedia/src/relevo.js'))
 await prepareCharacters()
-assert.equal(changes,Number(!['A','B'].includes(mode)))
+assert.equal(changes,Number(mode!=='P'))
 
-function run(input){
+function run(input,index){
+  const trace=[],blocked={},missed={},stages={}
+  let firstReady,firstPin,seen=0
+  function record(id,x){
+    if(id==='release'){plan=x;return}
+    if(id==='releaseGate'){
+      const first=Object.keys(x.gates).find(k=>!x.gates[k])
+      blocked[first??'open']=(blocked[first??'open']??0)+1
+      if(first==='solePair'){
+        firstReady??={tick,...x}
+        if(x.pinned)firstPin??={tick,...x}
+      }
+      seen++
+      if(process.env.TRANSFER_TRACE)trace.push({tick,...x})
+    }else if(id==='transfer'){
+      for(const [name,pass] of Object.entries(x.gates))if(!pass)missed[name]=(missed[name]??0)+1
+      if(process.env.TRANSFER_TRACE&&trace.at(-1)?.tick===tick)trace.at(-1).extension=x.gates
+    }
+  }
   const nominal=split==='reference'&&!input.angle&&!input.percent
   const correction=strategy!=='A'
   const take=JSON.parse(readFileSync('tests/fixtures/bilateral-stance.json'))
@@ -60,7 +80,7 @@ function run(input){
     dt=step
     assert.ok(Math.abs(dt-1/60)<1e-8)
     return {
-      read(id,x){if(id==='release')plan=x},prepare(){},contact(p,m,flip,n){loadedPatch(patches,p,m,flip,n,step)},
+      read:record,prepare(){},contact(p,m,flip,n){loadedPatch(patches,p,m,flip,n,step)},
       issue(p,m,i,target,angle,speed,effort){peakEffort=Math.max(peakEffort,effort)},
       observe(frame){
         maxPen=Math.max(maxPen,1000*frame.penetration)
@@ -105,6 +125,7 @@ function run(input){
       const prev=lease.frame
       physics.step()
       const f=lease.frame,c=f.control
+      if(f.state==='rising')stages[c.stage]=(stages[c.stage]??0)+1
       rest=f.state==='resting'?rest+1:0
       maxGap=Math.max(maxGap,f.gap)
       if(f.state==='rising')peak=Math.max(peak,f.penetration)
@@ -121,7 +142,11 @@ function run(input){
         const pair=prev.deepest
         assert.ok(pair.own&&pair.signed<0)
         const feet=recipe.supports.map(p=>p.bones[2]).sort()
-        assert.deepEqual([pair.a,pair.b].sort(),feet)
+        if(strategy==='P'||process.env.SHANK){
+          const {supports}=recipe
+          assert.ok(supports.some(({bones},i)=>[pair.a,pair.b].includes(bones[2])&&
+            supports[1-i].bones.slice(1).includes(pair.a===bones[2]?pair.b:pair.a)))
+        }else assert.deepEqual([pair.a,pair.b].sort(),feet)
         // rise() atualiza tuck no próprio passo, antes de decidir.
         assert.equal(c.tuck,1)
         if(nominal)assert.equal(prev.control.tuck,1)
@@ -150,7 +175,8 @@ function run(input){
     assert.equal(events,1)
     if(nominal)assert.ok(tick>=670)
     for(const d of Object.values(feet))d.tangent/=d.upNs
-    return {input,plan,impulseNs,first,firstFall,lastRise,sums,refused,start:start??null,decision:decision??null,selected:selected??null,decisionForces,phase592,
+    if(process.env.TRANSFER_TRACE)writeFileSync(out+'/'+split+'-'+strategy+'-'+index+'.json.gz',gzipSync(JSON.stringify(trace)))
+    return {input,diagnosis:{stages,seen,blocked,missed,firstReady,firstPin},plan,impulseNs,first,firstFall,lastRise,sums,refused,start:start??null,decision:decision??null,selected:selected??null,decisionForces,phase592,
       extend:extend??null,controlled:controlled??null,finalState,last:tick,marginMm,
       risePenMm:1000*peak,anchorMm:1000*maxGap,assistThrough670:tick>=670?assistCommon:null,
       assistTotal:assist,auxByOrigin,feet,maxPen,peakSelf,headNs,headPeak,peakEffort}
@@ -165,6 +191,8 @@ function run(input){
 
 
 mkdirSync(out,{recursive:true})
-const rows=({validation,reference,replication})[split].map(run)
+const cases=({validation,reference,replication})[split]
+const subset=process.env.TRANSFER_CASES?.split(',').map(Number)
+const rows=(subset??cases.map((_,i)=>i)).map(i=>run(cases[i],i))
 writeFileSync(out+'/'+split+'-'+strategy+'.json',JSON.stringify(rows))
 console.log(split,strategy,rows.filter(x=>x.controlled!=null).length,'/',rows.length)

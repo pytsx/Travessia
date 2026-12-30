@@ -36,10 +36,8 @@ registerHooks({load(url,ctx,next){
     b.onLoad({filter:/[\\/]articulation[\\/]response\.js$/},async args=>{
       const file=await (await import('node:fs/promises')).readFile(args.path,'utf8')
       const {replayPolicy}=await import('./body-campaign/research-release.mjs')
-      const src=replayPolicy(file,process.env.CONTROL==='420'?'B':'F','../../../tools/body-campaign/research-policies.mjs')
-      const marker='if(withinBase&&trailAtLoad*face>-reach'
-      const sample="probe?.read('transfer',{stageTime,feet,normal:groups.sole.map(p=>[p.s.id,p.normal,p.loaded,p.parent.lower,p.parent.parent.home]),pressure:f.base.pressure,center:f.center,velocity:f.velocity,riseForward,reach,trailAtLoad,face,low,upper,hands,tilt:f.tilt,speed:f.velocity.length(),scale,lost,deepest:f.deepest,gates:{withinBase,forward:trailAtLoad*face>-reach,time:stageTime>=.69,both:feet===2,free:!low,tilt:f.tilt<1.05,slow:f.velocity.length()<.8*scale}});"
-      return {contents:inspect(src,marker,sample+marker),loader:'js'}
+      const src=replayPolicy(file,process.env.CONTROL==='current'?'P':process.env.CONTROL==='420'?'B':'F','../../../tools/body-campaign/research-policies.mjs')
+      return {contents:src,loader:'js'}
     })
     b.onLoad({filter:/[\\/]articulation[\\/]dynamics\.js$/},async args=>{
       const file=await (await import('node:fs/promises')).readFile(args.path,'utf8')

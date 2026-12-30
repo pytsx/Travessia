@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {chooseRelease} from '../tools/body-campaign/research-policies.mjs'
+import {prepareTrial,validation} from '../tools/body-campaign/conditions.mjs'
+import {replication} from '../tools/body-campaign/replication.mjs'
 import {actor} from './body-rig.mjs'
 import {prepareCharacters} from '@travessia/engine/character-controller'
 import {rigidWorld} from '@travessia/engine/rigid-bodies'
@@ -11,7 +13,7 @@ await prepareCharacters()
 
 // The capture stops at loss of support. No recorded recovery targets,
 // decisions or transforms. KCC adoption is checked separately in Chromium.
-function run(correction,angle=0){
+function run(correction,angle=0,input){
   const take=JSON.parse(readFileSync(new URL('./fixtures/bilateral-stance.json',import.meta.url)))
   const {rig,parent}=actor()
   const {extent,resolution,recipe,bones,solids,seed,warmup,frames,id,hit,velocity,first}=take
@@ -19,7 +21,8 @@ function run(correction,angle=0){
   const a=angle*Math.PI/180,{x,y,z}=hit[1]
   hit[1]={x:x*Math.cos(a)+z*Math.sin(a),y,z:z*Math.cos(a)-x*Math.sin(a)}
   const field=relief(1,seed)
-  const physics=rigidWorld({resolution,step:2*extent/resolution,height:field.height},
+  const height=input?prepareTrial(take,input,field.height):field.height
+  const physics=rigidWorld({resolution,step:2*extent/resolution,height},
     {extent,contactHz:120,bodyLimit:120,jointLimit:115})
   function sample({parent:matrix,joints}){
     parent.matrixAutoUpdate=false
@@ -96,8 +99,16 @@ function run(correction,angle=0){
         const pair=prev.deepest
         assert.ok(pair.own&&pair.signed<0)
         const feet=recipe.supports.map(p=>p.bones[2]).sort()
-        assert.deepEqual([pair.a,pair.b].sort(),feet)
-        assert.ok(prev.margin<0&&prev.control.tuck===1)
+        if(input){
+          const shin=recipe.supports.find(p=>p.bones[2]!==selected).bones[1]
+          assert.deepEqual([pair.a,pair.b].sort(),[shin,selected].sort())
+          for(const id of feet){
+            assert.ok(prev.reactions.some(r=>r.id===id&&r.ns>0&&r.patch?.fixed))
+            const signed=Math.min(...prev.contacts.filter(c=>c.id===id).map(c=>c.signed))
+            assert.ok(signed>=-.002&&signed<=(id===selected?0:.002))
+          }
+        }else assert.deepEqual([pair.a,pair.b].sort(),feet)
+        assert.ok(prev.margin<0&&c.tuck===1)
         const load=id=>prev.reactions.filter(p=>p.id===id).reduce((n,r)=>n+r.ns,0)
         assert.ok(feet.every(id=>load(id)>0))
         // Same articulated state, no actuator side effects. A virtual
@@ -153,4 +164,16 @@ test('B keeps the less loaded shoe even for the known oblique failure',()=>{
   const r=run(true,15)
   assert.equal(r.selected,'foot_l')
   assert.equal(r.controlled,undefined)
+})
+
+test('a loaded shin jam must wait for the trapped shoe to unload without digging into the floor',()=>{
+  const left=run(true,0,replication[27])
+  assert.deepEqual([left.selected,left.decision,left.controlled],['foot_l',465,692])
+  assert.ok(left.peak<=.006470)
+  const mirrored=run(true,0,replication[26])
+  assert.equal(mirrored.decision,undefined)
+  assert.ok(mirrored.peak<=.004646)
+  const deep=run(true,0,validation[22])
+  assert.equal(deep.decision,undefined)
+  assert.ok(deep.peak<=.007361)
 })

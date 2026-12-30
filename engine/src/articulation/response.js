@@ -9,6 +9,15 @@ const smooth=x=>(x=clamp(x,0,1),x*x*(3-2*x))
 const mix=(a,b,t)=>a+(b-a)*t
 const hipPitch=(hip,knee,bend)=>-Math.atan2(knee.length*Math.sin(bend),hip.length+knee.length*Math.cos(bend))
 
+// Use the same 2 mm solver tolerance on both sides of the floor.
+// A speculative point alone cannot establish a trapped toe.
+function seatedPatch(f,p,trapped){
+  let distance=Infinity
+  for(const c of f.contacts)if(c.id===p.s.id)distance=Math.min(distance,c.signed)
+  return distance>=-.002&&distance<=(trapped?0:.002)&&
+    f.reactions.some(r=>r.id===p.s.id&&r.ns>0&&r.patch?.fixed)
+}
+
 // A policy on top of the same joint motors, active only for the opted-in
 // protective anatomy. Use anatomical responsibilities, not bone names.
 export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,probe){
@@ -249,15 +258,33 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
       if(loadToe>=1&&feet===2)recenter=Math.min(1,recenter+dt/.7)
       loadToe=Math.min(1,loadToe+dt/.38)
     }
-    // A deep bilateral fold can wedge the shoes together. Require both
-    // native floor reactions AND a dominant self-contact between the soles.
-    // Keep the pivot decision across load reversals, until a real restart.
-    if(r.recovery.bilateralReplant&&groups.sole.length===2&&!lead&&stage==='transfer'&&tuck===1&&
-      feet===2&&trailAtLoad>reach&&f.deepest?.own&&f.deepest.signed<0){
-      const [a,b]=groups.sole
-      const {a:id,b:other}=f.deepest
-      if((id===a.s.id&&other===b.s.id)||(id===b.s.id&&other===a.s.id))
-        lead=a.normal<b.normal?a:b
+    if(stage==='transfer'&&r.recovery.bilateralReplant&&!lead&&groups.sole.length===2){
+      const [a,b]=groups.sole,d=f.deepest
+      const ready=tuck===1&&feet===2&&trailAtLoad>reach&&d?.own&&d.signed<0
+      if(ready||probe?.read){
+        const pair=(p,q)=>!!(d?.own&&d.signed<0&&
+          (d.a===p.s.id&&d.b===q.s.id||d.b===p.s.id&&d.a===q.s.id))
+        const solesJam=pair(a,b)
+        const pinned=pair(a,b.parent)?a:pair(b,a.parent)?b:null
+        // A shank can trap the opposite shoe. Opening the shank side
+        // wedges it further. Wait until the trapped shoe is the light
+        // one, in compression, and the pivot has real fixed support.
+        const light=a.normal<b.normal?a:b
+        const shinJam=pinned===light&&a.normal!==b.normal&&groups.sole.every(p=>seatedPatch(f,p,p===pinned))
+        if(probe?.read){
+          const soles=groups.sole.map(p=>({
+            id:p.s.id,normal:p.normal,loaded:p.loaded,
+            signed:f.contacts.filter(c=>c.id===p.s.id).map(c=>c.signed),
+            fixed:f.reactions.some(r=>r.id===p.s.id&&r.patch?.fixed&&r.ns>0),
+            seated:seatedPatch(f,p,p===pinned)
+          }))
+          probe.read('releaseGate',{stageTime,tuck,feet,face,reach,trailAtLoad,margin:f.margin,
+            penetration:f.penetration,deepest:d,soles,pinned:pinned?.s.id,light:light.s.id,shinJam,
+            gates:{gathered:tuck===1,both:feet===2,behind:trailAtLoad>reach,
+              own:!!d?.own,overlap:d?.signed<0,solePair:solesJam}})
+        }
+        if(ready&&(solesJam||shinJam))lead=light
+      }
     }
     if(lead)separate=Math.min(1,separate+dt/tuckTime)
     // A prone fold can bottom out on the hip and arm without a foot,
@@ -296,6 +323,10 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
       // Turning around a planted heel can clear the longitudinal test
       // while the capture point is still outside the new stance sideways.
       const withinBase=!lead||(f.margin!=null&&f.margin>=-reach)
+      probe?.read?.('transfer',{stageTime,feet,normal:groups.sole.map(p=>[p.s.id,p.normal,p.loaded,p.parent.lower,p.parent.parent.home]),
+        pressure:f.base.pressure,center:f.center,velocity:f.velocity,riseForward,reach,trailAtLoad,face,low,upper,hands,
+        tilt:f.tilt,speed:f.velocity.length(),scale,lost,deepest:f.deepest,
+        gates:{withinBase,forward:trailAtLoad*face>-reach,time:stageTime>=.69,both:feet===2,free:!low,tilt:f.tilt<1.05,slow:f.velocity.length()<.8*scale}})
       if(withinBase&&trailAtLoad*face>-reach&&stageTime>=.69&&feet===2&&!low&&f.tilt<1.05&&f.velocity.length()<.8*scale)transition('extend')
     }
     if(stage==='extend'){

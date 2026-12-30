@@ -1,0 +1,668 @@
+{
+  "stats": {
+    "reference": {
+      "n": 24,
+      "B": 18,
+      "P": 18,
+      "gains": [],
+      "lost": [],
+      "newReleases": [],
+      "noDecision": 3,
+      "blocked": {
+        "own": 2,
+        "gathered": 1
+      },
+      "unchanged": 24
+    },
+    "validation": {
+      "n": 32,
+      "B": 12,
+      "P": 12,
+      "gains": [],
+      "lost": [],
+      "newReleases": [
+        18,
+        19
+      ],
+      "noDecision": 18,
+      "blocked": {
+        "own": 4,
+        "gathered": 2,
+        "both": 8,
+        "solePair": 4
+      },
+      "unchanged": 30
+    },
+    "replication": {
+      "n": 48,
+      "B": 6,
+      "P": 8,
+      "gains": [
+        24,
+        27
+      ],
+      "lost": [],
+      "newReleases": [
+        24,
+        27,
+        28,
+        29,
+        42
+      ],
+      "noDecision": 41,
+      "blocked": {
+        "own": 4,
+        "both": 21,
+        "solePair": 9,
+        "gathered": 5,
+        "behind": 2
+      },
+      "unchanged": 43
+    }
+  },
+  "pairs": [
+    {
+      "split": "validation",
+      "i": 18,
+      "release": {
+        "tick": 370,
+        "stageTime": 1.700000088661909,
+        "tuck": 1,
+        "feet": 2,
+        "face": -1,
+        "reach": 0.1402076,
+        "trailAtLoad": 0.4293413671662497,
+        "margin": -0.41959818184067055,
+        "penetration": 0.002722606062889099,
+        "deepest": {
+          "a": "calf_l",
+          "b": "foot_r",
+          "own": true,
+          "signed": -0.002722606062889099
+        },
+        "soles": [
+          {
+            "id": "foot_l",
+            "normal": 220.2064367123946,
+            "loaded": true,
+            "signed": [
+              -0.000030529219657182693
+            ],
+            "fixed": true,
+            "seated": true
+          },
+          {
+            "id": "foot_r",
+            "normal": 173.25362741758477,
+            "loaded": true,
+            "signed": [
+              -0.0016910774866119027
+            ],
+            "fixed": true,
+            "seated": true
+          }
+        ],
+        "pinned": "foot_r",
+        "light": "foot_r",
+        "shinJam": true,
+        "gates": {
+          "gathered": true,
+          "both": true,
+          "behind": true,
+          "own": true,
+          "overlap": true,
+          "solePair": false
+        },
+        "extension": {
+          "withinBase": false,
+          "forward": false,
+          "time": true,
+          "both": true,
+          "free": false,
+          "tilt": true,
+          "slow": true
+        }
+      }
+    },
+    {
+      "split": "validation",
+      "i": 19,
+      "release": {
+        "tick": 368,
+        "stageTime": 1.8166667614132166,
+        "tuck": 1,
+        "feet": 2,
+        "face": -1,
+        "reach": 0.1402076,
+        "trailAtLoad": 0.4364810133457713,
+        "margin": -0.41950082113037723,
+        "penetration": 0.004070068709552288,
+        "deepest": {
+          "a": "foot_l",
+          "b": "calf_r",
+          "own": true,
+          "signed": -0.004070068709552288
+        },
+        "soles": [
+          {
+            "id": "foot_l",
+            "normal": 146.84829918315347,
+            "loaded": true,
+            "signed": [
+              -0.00005817273267894052
+            ],
+            "fixed": true,
+            "seated": true
+          },
+          {
+            "id": "foot_r",
+            "normal": 191.20873134506292,
+            "loaded": true,
+            "signed": [
+              -0.00001903862357721664
+            ],
+            "fixed": true,
+            "seated": true
+          }
+        ],
+        "pinned": "foot_l",
+        "light": "foot_l",
+        "shinJam": true,
+        "gates": {
+          "gathered": true,
+          "both": true,
+          "behind": true,
+          "own": true,
+          "overlap": true,
+          "solePair": false
+        },
+        "extension": {
+          "withinBase": false,
+          "forward": false,
+          "time": true,
+          "both": true,
+          "free": false,
+          "tilt": true,
+          "slow": true
+        }
+      }
+    },
+    {
+      "split": "validation",
+      "i": 22,
+      "firstPin": {
+        "tick": 390,
+        "stageTime": 1.900000099092722,
+        "tuck": 1,
+        "feet": 2,
+        "face": -1,
+        "reach": 0.1402076,
+        "trailAtLoad": 0.30354655179918705,
+        "margin": -0.28918489933622976,
+        "penetration": 0.006272866390645504,
+        "deepest": {
+          "a": "calf_l",
+          "b": "foot_r",
+          "own": true,
+          "signed": -0.006272866390645504
+        },
+        "soles": [
+          {
+            "id": "foot_l",
+            "normal": 440.6332548457559,
+            "loaded": true,
+            "signed": [
+              -0.00290263956412673
+            ],
+            "fixed": true
+          },
+          {
+            "id": "foot_r",
+            "normal": 71.71434878721631,
+            "loaded": true,
+            "signed": [
+              0.0008119159610942006
+            ],
+            "fixed": true
+          }
+        ],
+        "pinned": "foot_r",
+        "gates": {
+          "enabled": true,
+          "bilateral": true,
+          "unselected": true,
+          "gathered": true,
+          "both": true,
+          "behind": true,
+          "own": true,
+          "overlap": true,
+          "solePair": false
+        }
+      }
+    },
+    {
+      "split": "replication",
+      "i": 24,
+      "release": {
+        "tick": 351,
+        "stageTime": 1.1333333924412727,
+        "tuck": 1,
+        "feet": 2,
+        "face": -1,
+        "reach": 0.1402076,
+        "trailAtLoad": 0.4330805389358614,
+        "margin": -0.42866455700979406,
+        "penetration": 0.0030575990676879883,
+        "deepest": {
+          "a": "calf_l",
+          "b": "foot_r",
+          "own": true,
+          "signed": -0.0030575990676879883
+        },
+        "soles": [
+          {
+            "id": "foot_l",
+            "normal": 204.68876988373808,
+            "loaded": true,
+            "signed": [
+              -0.00005100258204038255
+            ],
+            "fixed": true,
+            "seated": true
+          },
+          {
+            "id": "foot_r",
+            "normal": 202.70690294851224,
+            "loaded": true,
+            "signed": [
+              -0.0012682368978857994,
+              0.001697201980277896
+            ],
+            "fixed": true,
+            "seated": true
+          }
+        ],
+        "pinned": "foot_r",
+        "light": "foot_r",
+        "shinJam": true,
+        "gates": {
+          "gathered": true,
+          "both": true,
+          "behind": true,
+          "own": true,
+          "overlap": true,
+          "solePair": false
+        },
+        "extension": {
+          "withinBase": false,
+          "forward": false,
+          "time": true,
+          "both": true,
+          "free": false,
+          "tilt": true,
+          "slow": true
+        }
+      }
+    },
+    {
+      "split": "replication",
+      "i": 26,
+      "firstPin": {
+        "tick": 374,
+        "stageTime": 1.216666730120778,
+        "tuck": 1,
+        "feet": 2,
+        "face": -1,
+        "reach": 0.1402076,
+        "trailAtLoad": 0.442310593294062,
+        "margin": -0.43801695055642276,
+        "penetration": 0.003187997732311487,
+        "deepest": {
+          "a": "calf_l",
+          "b": "foot_r",
+          "own": true,
+          "signed": -0.003187997732311487
+        },
+        "soles": [
+          {
+            "id": "foot_l",
+            "normal": 97.87548103913223,
+            "loaded": true,
+            "signed": [
+              0.00005460180182126351
+            ],
+            "fixed": true
+          },
+          {
+            "id": "foot_r",
+            "normal": 154.2500078602652,
+            "loaded": true,
+            "signed": [
+              -0.001302050892263651
+            ],
+            "fixed": true
+          }
+        ],
+        "pinned": "foot_r",
+        "gates": {
+          "enabled": true,
+          "bilateral": true,
+          "unselected": true,
+          "gathered": true,
+          "both": true,
+          "behind": true,
+          "own": true,
+          "overlap": true,
+          "solePair": false
+        }
+      }
+    },
+    {
+      "split": "replication",
+      "i": 27,
+      "release": {
+        "tick": 465,
+        "stageTime": 1.2333333976566792,
+        "tuck": 1,
+        "feet": 2,
+        "face": -1,
+        "reach": 0.1402076,
+        "trailAtLoad": 0.4585804184838227,
+        "margin": -0.4400080248863776,
+        "penetration": 0.003363735042512417,
+        "deepest": {
+          "a": "foot_l",
+          "b": "calf_r",
+          "own": true,
+          "signed": -0.003363735042512417
+        },
+        "soles": [
+          {
+            "id": "foot_l",
+            "normal": 180.85915104928577,
+            "loaded": true,
+            "signed": [
+              -0.0012636398896574974
+            ],
+            "fixed": true,
+            "seated": true
+          },
+          {
+            "id": "foot_r",
+            "normal": 190.018118042265,
+            "loaded": true,
+            "signed": [
+              0.0000437897106166929
+            ],
+            "fixed": true,
+            "seated": true
+          }
+        ],
+        "pinned": "foot_l",
+        "light": "foot_l",
+        "shinJam": true,
+        "gates": {
+          "gathered": true,
+          "both": true,
+          "behind": true,
+          "own": true,
+          "overlap": true,
+          "solePair": false
+        },
+        "extension": {
+          "withinBase": false,
+          "forward": false,
+          "time": true,
+          "both": true,
+          "free": false,
+          "tilt": true,
+          "slow": true
+        }
+      }
+    },
+    {
+      "split": "replication",
+      "i": 27,
+      "firstPin": {
+        "tick": 460,
+        "stageTime": 1.1500000599771738,
+        "tuck": 1,
+        "feet": 2,
+        "face": -1,
+        "reach": 0.1402076,
+        "trailAtLoad": 0.4541855501762158,
+        "margin": -0.43326794422025133,
+        "penetration": 0.004492380656301975,
+        "deepest": {
+          "a": "foot_l",
+          "b": "calf_r",
+          "own": true,
+          "signed": -0.004492380656301975
+        },
+        "soles": [
+          {
+            "id": "foot_l",
+            "normal": 237.39275370935496,
+            "loaded": true,
+            "signed": [
+              -0.001666114549152553,
+              0.0013128723949193954
+            ],
+            "fixed": true
+          },
+          {
+            "id": "foot_r",
+            "normal": 75.85689356900484,
+            "loaded": true,
+            "signed": [
+              0.0000035530792956706136
+            ],
+            "fixed": true
+          }
+        ],
+        "pinned": "foot_l",
+        "gates": {
+          "enabled": true,
+          "bilateral": true,
+          "unselected": true,
+          "gathered": true,
+          "both": true,
+          "behind": true,
+          "own": true,
+          "overlap": true,
+          "solePair": false
+        }
+      }
+    },
+    {
+      "split": "replication",
+      "i": 28,
+      "release": {
+        "tick": 342,
+        "stageTime": 1.216666730120778,
+        "tuck": 1,
+        "feet": 2,
+        "face": -1,
+        "reach": 0.1402076,
+        "trailAtLoad": 0.446772878947919,
+        "margin": -0.4263109901640442,
+        "penetration": 0.0028372593224048615,
+        "deepest": {
+          "a": "calf_l",
+          "b": "foot_r",
+          "own": true,
+          "signed": -0.0028372593224048615
+        },
+        "soles": [
+          {
+            "id": "foot_l",
+            "normal": 166.4157202888959,
+            "loaded": true,
+            "signed": [
+              -0.000021710064174840227
+            ],
+            "fixed": true,
+            "seated": true
+          },
+          {
+            "id": "foot_r",
+            "normal": 163.81834320073295,
+            "loaded": true,
+            "signed": [
+              -0.0014624319737777114
+            ],
+            "fixed": true,
+            "seated": true
+          }
+        ],
+        "pinned": "foot_r",
+        "light": "foot_r",
+        "shinJam": true,
+        "gates": {
+          "gathered": true,
+          "both": true,
+          "behind": true,
+          "own": true,
+          "overlap": true,
+          "solePair": false
+        },
+        "extension": {
+          "withinBase": false,
+          "forward": false,
+          "time": true,
+          "both": true,
+          "free": false,
+          "tilt": true,
+          "slow": true
+        }
+      }
+    },
+    {
+      "split": "replication",
+      "i": 29,
+      "release": {
+        "tick": 363,
+        "stageTime": 1.666666753590107,
+        "tuck": 1,
+        "feet": 2,
+        "face": -1,
+        "reach": 0.1402076,
+        "trailAtLoad": 0.43425071029446316,
+        "margin": -0.41847285658739686,
+        "penetration": 0.003314450616016984,
+        "deepest": {
+          "a": "foot_l",
+          "b": "calf_r",
+          "own": true,
+          "signed": -0.003314450616016984
+        },
+        "soles": [
+          {
+            "id": "foot_l",
+            "normal": 153.02531223773963,
+            "loaded": true,
+            "signed": [
+              -0.0012825117446482182,
+              0.0007661848794668913
+            ],
+            "fixed": true,
+            "seated": true
+          },
+          {
+            "id": "foot_r",
+            "normal": 282.7244761307476,
+            "loaded": true,
+            "signed": [
+              -0.00012561443145386875
+            ],
+            "fixed": true,
+            "seated": true
+          }
+        ],
+        "pinned": "foot_l",
+        "light": "foot_l",
+        "shinJam": true,
+        "gates": {
+          "gathered": true,
+          "both": true,
+          "behind": true,
+          "own": true,
+          "overlap": true,
+          "solePair": false
+        },
+        "extension": {
+          "withinBase": false,
+          "forward": false,
+          "time": true,
+          "both": true,
+          "free": false,
+          "tilt": true,
+          "slow": true
+        }
+      }
+    },
+    {
+      "split": "replication",
+      "i": 42,
+      "release": {
+        "tick": 380,
+        "stageTime": 1.5166667457669973,
+        "tuck": 1,
+        "feet": 2,
+        "face": -1,
+        "reach": 0.1402076,
+        "trailAtLoad": 0.3785005863242594,
+        "margin": -0.3527179660941284,
+        "penetration": 0.0028957724571228027,
+        "deepest": {
+          "a": "calf_l",
+          "b": "foot_r",
+          "own": true,
+          "signed": -0.0028957724571228027
+        },
+        "soles": [
+          {
+            "id": "foot_l",
+            "normal": 370.26437501981576,
+            "loaded": true,
+            "signed": [
+              -0.000501838163472712
+            ],
+            "fixed": true,
+            "seated": true
+          },
+          {
+            "id": "foot_r",
+            "normal": 34.76192052563996,
+            "loaded": true,
+            "signed": [
+              -0.0010254827793687582
+            ],
+            "fixed": true,
+            "seated": true
+          }
+        ],
+        "pinned": "foot_r",
+        "light": "foot_r",
+        "shinJam": true,
+        "gates": {
+          "gathered": true,
+          "both": true,
+          "behind": true,
+          "own": true,
+          "overlap": true,
+          "solePair": false
+        },
+        "extension": {
+          "withinBase": false,
+          "forward": false,
+          "time": true,
+          "both": true,
+          "free": false,
+          "tilt": true,
+          "slow": true
+        }
+      }
+    }
+  ]
+}
