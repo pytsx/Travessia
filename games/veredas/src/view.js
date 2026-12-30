@@ -85,6 +85,9 @@ export async function landscapeView(canvas,game) {
   const display=Display.forGame(canvas,gameSpec)
   const {gl,cam:orbit}=display
   let cam=orbit,yaw=0,pitch=.904,near=false,drag
+  // Keep the original construction framing and an independent vertical orbit.
+  const buildRadius=Math.hypot(8,10.4-.36)
+  let buildPitch=Math.atan2(10.4-.36,8),editorView=false
   const follower=followCamera(orbit,gameSpec.camera)
   const flat=new T.OrthographicCamera(-1,1,1,-1,.1,80)
   flat.up.set(0,0,-1)
@@ -274,6 +277,7 @@ export async function landscapeView(canvas,game) {
     hero.pose(dt,t,tool,work)
     construction.update(editor)
     cam=editor?.flat?flat:orbit
+    editorView=!!editor
     if(editor){
       cutaway.clear()
       const x=player.x+editor.panX,z=player.z+editor.panZ,y=editor.y
@@ -283,7 +287,8 @@ export async function landscapeView(canvas,game) {
         flat.updateProjectionMatrix()
         flat.position.set(x,y+14,z)
       }else{
-        cam.position.set(x-Math.sin(yaw)*8*zoom,y+10.4*zoom,z+Math.cos(yaw)*8*zoom)
+        const radius=buildRadius*zoom,horizontal=radius*Math.cos(buildPitch)
+         cam.position.set(x-Math.sin(yaw)*horizontal,y+.36+Math.sin(buildPitch)*radius,z+Math.cos(yaw)*horizontal)
       }
       cam.lookAt(x,y+.36,z)
       cam.updateMatrixWorld()
@@ -328,7 +333,9 @@ export async function landscapeView(canvas,game) {
   canvas.addEventListener('pointermove',e=>{
     if(!drag)return
     yaw+=(e.clientX-drag.clientX)*.007
-    pitch=T.MathUtils.clamp(pitch+(e.clientY-drag.clientY)*.006,.16,1.4)
+    const vertical=(e.clientY-drag.clientY)*.006
+    if(!editorView)pitch=T.MathUtils.clamp(pitch+vertical,.16,1.4)
+    else if(cam!==flat)buildPitch=T.MathUtils.clamp(buildPitch+vertical,.16,1.4)
     drag=e
   })
   canvas.addEventListener('lostpointercapture',()=>{drag=null})
