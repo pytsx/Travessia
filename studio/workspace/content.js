@@ -96,6 +96,19 @@ export function outliner(api,onPick) {
 export function library(api,preferences,save,arm,onMaterial) {
   const search=$('ws-find'),filter=$('ws-filter'),grid=$('ws-assets')
   const catalogue=api.catalog()
+  const canvas=lab('canvas')
+  let dragging
+  canvas.addEventListener('dragover',event=>{
+    if(dragging&&api.state.canEdit){event.preventDefault();event.dataTransfer.dropEffect='copy'}
+  })
+  canvas.addEventListener('drop',async event=>{
+    if(!dragging||!api.state.canEdit)return
+    event.preventDefault()
+    // Resolve the ray before closing the drawer changes viewport dimensions.
+    const type=dragging
+    dragging=undefined
+    if(await api.command('drop',type,event.clientX,event.clientY))arm(type)
+  })
   for(const key of new Set(catalogue.map(({type})=>category(type))))filter.add(new Option(key,key))
   // Only visible material tiles request the host's native albedo thumbnail;
   // never bundle a second material generator into the workspace shell.
@@ -140,6 +153,11 @@ export function library(api,preferences,save,arm,onMaterial) {
         button.onclick=()=>{onMaterial();api.command('material',material)}
       }else{
         button.dataset.insert=type
+        if(type!=='import'){
+          button.draggable=true
+          button.ondragstart=e=>{dragging=type;e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('text/plain',name)}
+          button.ondragend=()=>{dragging=undefined}
+        }
         button.title=name+' · '+source+' · '+(type==='import'?'Selecione um arquivo incorporado':'Clique e posicione no terreno')
         button.onclick=()=>{api.insert(type);arm(type)}
       }

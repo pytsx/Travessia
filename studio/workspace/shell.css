@@ -355,3 +355,35 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 #ws .npc-screen~.hs-note small{white-space:normal;color:#c0dbe1}
 #ws #body-physical .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #ws #body-physical label[hidden]{display:none}
+
+/* The scene consumes the whole stage until another document needs a tab. */
+#ws-documents:has(>.ws-doc-tab:only-child),#ws[data-document] #ws-properties,
+#ws[data-kind=scene] #ws-bar :is(#ws-translate,#ws-rotate,#ws-scale,#ws-snap,#ws-step,i),
+#ws[data-document] #ws-context {display:none}
+#ws-center{container-type:inline-size}
+#ws-context{display:flex;gap:2px}
+#ws #ws-context button{color:#c8d4df}
+#ws #ws-context svg{color:var(--accent)}
+@container(max-width:680px){#ws-context svg,#ws-pov{display:none}}
+@container(max-width:535px){#ws #ws-context{display:none}}
+#ws-properties{position:relative;flex:none}
+#ws-hits{position:absolute;inset:auto 7px auto;z-index:8;padding:5px;max-height:48vh;overflow:auto;background:var(--bar);border:1px solid #505966;box-shadow:0 8px 20px #1119;border-radius:6px}
+#ws #ws-hits button{display:block;text-align:left;white-space:normal;width:100%}
+#ws-hits small{display:block;font-size:11px;color:#9ba7b6}
+#ws-project-files{grid-template-columns:1fr 1fr;padding:4px;gap:1px}
+#ws #ws-project-files button{font-size:11px;padding:4px;overflow:hidden;white-space:normal;text-align:left}
+#ws #ws-project-files button:nth-child(n+8){grid-column:1/-1}
+#ws-components{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:10px}
+#ws-components>:is(div,section):not([hidden]){display:contents}
+#ws #ws-components>div>output,#ws #ws-components details[open],#ws #ws-components>output{grid-column:1/-1}
+#ws #ws-components details:not(details details):not([open]){border:0;background:#24292f;border-radius:6px}
+#ws #ws-components details:not(details details):not([open])>summary{display:flex;line-height:1.25;gap:6px;font-size:11.5px;padding:6px 8px;min-height:44px;height:100%;border-radius:6px}
+#ws #ws-components details:not(details details):not([open])>summary svg:last-child{display:none}
+#ws #ws-components details[open]>summary,#ws #ws-components details[open]>summary svg{color:var(--accent)}
+#ws #lab-actor-fields>details>label{display:grid;grid-template-columns:1fr 1.2fr;align-items:center}
+#ws #lab-actor-fields>details>label select{min-width:0}
+#ws #lab-actor-fields>details>summary{font-weight:600}
+#ws #ws-none{padding:2px 14px 10px}
+#ws #ws-project-files button:nth-child(7){grid-column:1/-1}
+#ws #ws-components details:not(details details):not([open])>summary svg{display:none}
+#ws #ws-components details:not(details details):not([open])>summary{font-weight:500;overflow-wrap:anywhere}

@@ -553,6 +553,27 @@ export async function laboratory(published) {
       id,
     )
   }
+  function groundPoint(event){
+    const point=view.pick(event,'ground')
+    if(!point)return
+    const snap=v=>Math.max(4-worldExtent(doc),Math.min(worldExtent(doc)-4,Math.round(4*v)/4))
+    return {x:snap(point.x),z:snap(point.z)}
+  }
+  async function drop(type,clientX,clientY){
+    if(!editAllowed()||doc.voxelTerrain)return false
+    const point=groundPoint({clientX,clientY})
+    if(!point){status('Solte o objeto sobre o terreno.',true);return false}
+    const species=Object.hasOwn(vegetationCatalogue,type)
+    setBusy(true)
+    try{
+      if(species)await view.prepareVegetation()
+      if(type==='actor')await view.prepareActor()
+      if(!active)return false
+      place(species?'vegetation':type,point.x,point.z,species?type:undefined)
+      return true
+    }catch(error){status(error.message,true);return false}
+    finally{setBusy(false)}
+  }
   async function armPlacement(kind, asset) {
     if(doc?.voxelTerrain){status('Objetos volumétricos ainda indisponíveis.',true);return}
     if (busy) return
@@ -825,10 +846,9 @@ export async function laboratory(published) {
       pointer = null
       if (!click || event.button !== 0) return
       if (!pending) return select(view.pick(event, 'object'))
-      const point = view.pick(event, 'ground')
-      if (!point) return
-      const snap = (v) => Math.max(4-worldExtent(doc), Math.min(worldExtent(doc)-4, Math.round(4 * v) / 4))
-      const [x, z] = [snap(point.x), snap(point.z)]
+      const point=groundPoint(event)
+      if(!point)return
+      const {x,z}=point
       if (pending.move != null) {
         const id = pending.move
         const found = doc.entities.find((e) => e.id === id)
@@ -1171,7 +1191,7 @@ export async function laboratory(published) {
     }
   } else {
     refresh()
-    status('Plano de 64 × 64 m. Escolha um asset no mod menu para começar.')
+    status('Plano de 64 × 64 m. Abra o catálogo ou escolha um terreno.')
   }
   if(editor){
     const root=document.createElement('div')
@@ -1220,6 +1240,7 @@ export async function laboratory(published) {
       focus:guard(()=>view.focus(selected)),
       mode:guard(value=>{if(['translate','rotate','scale'].includes(value)){ $('gizmo-mode').value=value;view.cancelTransform();syncTransform() }}),
       snap:guard(()=>{$('gizmo-snap').checked=!$('gizmo-snap').checked;view.cancelTransform();syncTransform()}),
+      drop:guard(drop),
       insert:guard(type=>{if(doc.voxelTerrain){status('Objetos volumétricos ainda indisponíveis.',true);return}if(type==='import')$('glb').click();else if(Object.hasOwn(vegetationCatalogue,type))return armPlacement('vegetation',type);else if(catalogue.some(e=>e.type===type&&!e.material))return armPlacement(type)}),
       material:key=>safely(()=>{if(!editAllowed())throw Error('Pare a simulação e conclua a edição.');const entry=materialAsset(key);project.openMaterial(entry,thumbnailFor(key))}),
       materialThumbnail:thumbnailFor,
@@ -1235,6 +1256,7 @@ export async function laboratory(published) {
       inspectBehavior:[id=>Number.isSafeInteger(id)&&id>0],
       select:[id=>typeof id==='string'&&(id===''||/^[1-9]\d*$/.test(id))],
       mode:[mode=>['translate','rotate','scale'].includes(mode)],
+      drop:[type=>catalogue.some(entry=>entry.type===type&&type!=='import'&&!entry.material),Number.isFinite,Number.isFinite],
       insert:[type=>catalogue.some(entry=>entry.type===type&&!entry.material)],
       material:[key=>typeof key==='string'&&!!materialAsset(key)],
       materialThumbnail:[key=>typeof key==='string'&&!!materialAsset(key)],
