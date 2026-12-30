@@ -827,7 +827,9 @@ export function viewport(canvas, assets, onTransform = {}) {
         } else {
           const entity=entities.get(id)
           visual.root.position.set(x, y, z)
-          visual.root.rotation.y = yaw??T.MathUtils.degToRad(entity.kind==='platform'?0:entity.yaw)
+          // Authored angles already live in Three's visual frame. The KCC
+          // reports a heading around -Z, just like the player above.
+          visual.root.rotation.y = yaw===undefined?T.MathUtils.degToRad(entity.kind==='platform'?0:entity.yaw):Math.PI-yaw
           visual.root.scale.setScalar(entity.scale)
           if(posePreview?.id!==id)visual.animate?.(time,onTransform.intents?.get(id),moving===undefined?undefined:{x,z,yaw,moving,grounded,travel})
         }

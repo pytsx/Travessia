@@ -50,10 +50,10 @@ export function encounter(doc,saved){
       until=authority.tick+120
       return true
     },
-    step(body,intents,sim,field,patrols){
+    step(body,intents,sim,field,patrols,dormant){
       world.step(fixedStep)
       for(const e of actors){
-        if(e.character.role!=='enemy'||!hp(key(e.id))||!hp(player)||authority.tick<(cooldowns.get(e.id)??0))continue
+        if(e.character.role!=='enemy'||dormant?.(e.id)||!hp(key(e.id))||!hp(player)||authority.tick<(cooldowns.get(e.id)??0))continue
         const at=sim.interactionSocket(e.id)
         const eye={x:body.x,z:body.z,y:field.height(body.x,body.z)+body.y+1}
         if(at&&Math.hypot(at.x-eye.x,at.z-eye.z,at.y-eye.y)<2.25&&(intents?.get(e.id)??patrols?.intent(e.id))?.mode==='track'&&

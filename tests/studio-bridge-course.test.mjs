@@ -87,10 +87,13 @@ test('o diálogo, a vitória e a ponte formam uma missão no mesmo mundo',()=>{
  try{
   const step=()=>v.step(body,c,null,null,terrain.field)
   assert.throws(()=>releaseCharacter(d,2),/missão/)
-  step();v.choose('2');step()
+  step();v.choose('2');step();step()
+  assert.match(v.message,/adiada/)
+  assert.ok(v.dormant(2))
   assert.equal(v.stage,'event')
   step();v.choose('1');step()
   assert.equal(v.stage,'duel')
+  assert.equal(v.dormant(2),false)
   const proxy=sim.claimNpcPose(2)
   assert.equal(sim.clearSegment({x:0,y:2,z:5},{x:0,y:2,z:1}),false)
   for(const n of [54,18,0]){
@@ -125,7 +128,7 @@ test('retomada nativa durante o duelo preserva atributos, operações únicas, m
  const saves=new Map(),storage={getItem:k=>saves.get(k),setItem:(k,v)=>saves.set(k,v),removeItem:k=>saves.delete(k)}
  const first=campaignVisit(data,{storage}),stale=campaignVisit(data,{storage})
  const terrain=makeWorld(world),{field}=terrain,lib=compileLibrary(world,actorSpec.actions)
- const player={x:0,z:6,y:0,yaw:0,pitch:0,r:.36,grounded:true}
+ const player={x:0,z:4.85,y:0,yaw:0,pitch:0,r:.36,grounded:true}
  async function live(saved){
    const sim=simulate(world,terrain,null,saved),combat=encounter(world,saved?.combat)
    const actions=playerActions(lib.performance,{canFire:()=>true,fire:()=>({})},saved?.actions)
@@ -139,7 +142,13 @@ test('retomada nativa durante o duelo preserva atributos, operações únicas, m
  try{
    const step=()=>first.step(player,a.combat,null,null,field)
    step();first.choose('1');step()
-   a.watch.step(player);a.patrol.step(player)
+   for(let tick=1;tick<=75;tick++){
+     a.watch.step(player);a.patrol.step(player)
+     a.combat.step(player,a.watch.intents,a.sim,field,a.patrol)
+   }
+   assert.equal(a.combat.health('player'),92)
+   assert.equal(a.combat.checkpoint().authority.tick,75)
+   assert.deepEqual(a.combat.checkpoint().cooldowns,[[2,76]])
    assert.ok(a.actions.start('cast'))
    assert.throws(()=>a.actions.checkpoint())
    for(let i=0;i<48;i++)a.actions.step()
@@ -155,9 +164,15 @@ test('retomada nativa durante o duelo preserva atributos, operações únicas, m
  const b=await live(restored.resume)
  try{
    assert.equal(b.combat.health(2),54)
+   assert.equal(b.combat.health('player'),92)
+   assert.deepEqual(b.combat.checkpoint(),checkpoint.combat)
    assert.equal(b.actions.inspect().resource,88)
    assert.deepEqual(b.watch.checkpoint(),checkpoint.observers)
    assert.deepEqual(b.patrol.checkpoint(),checkpoint.patrol)
+   b.watch.step(player);b.patrol.step(player)
+   b.combat.step(player,b.watch.intents,b.sim,field,b.patrol)
+   assert.equal(b.combat.health('player'),84)
+   assert.deepEqual(b.combat.checkpoint().cooldowns,[[2,151]])
    assert.ok(b.combat.hit(2,2));assert.equal(b.combat.health(2),18)
    assert.ok(b.actions.start('cast'))
    for(let i=0;i<48;i++)b.actions.step()

@@ -425,3 +425,17 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 #ws #ws-scroll #lab-story label.studio-inline input{width:auto}
 #ws #ws-scroll #lab-story :is(#story-style,#story-menu,#story-check){grid-column:1/-1}
 #ws #ws-scroll #story-report:not(:empty){display:block;line-height:1.5;color:#b0e3d6;margin-top:5px}
+
+/* Keep both banks and the action that commits the link on one grid. */
+#ws #ws-scroll #story-course{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid #42504c;border-radius:6px;background:#192827;padding:10px;gap:8px}
+#ws #ws-scroll #story-course[hidden],#ws #story-flow:empty{display:none!important}
+#ws #ws-scroll #story-course :is(button,select),#ws #ws-scroll #story-append,#ws #ws-scroll #story-pick{grid-column:1/-1;width:100%;max-width:100%}
+#ws #ws-scroll #story-course label{min-width:0}
+#ws #story-course small{line-height:1.45}
+#ws #ws-scroll #story-course select[multiple]{height:70px;padding:4px}
+#ws #ws-scroll :is(#story-append,#story-rebind):not(:disabled){color:#c3f5e8;background:#23483f;border-color:#396457}
+#ws #story-flow{display:grid;grid-column:1/-1;counter-reset:step;margin:6px 0;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+#ws #ws-scroll #story-flow button{display:flex;align-items:center;gap:8px;padding:6px 9px;justify-content:start;text-align:left;border:0;border-radius:0;counter-increment:step;white-space:normal;overflow-wrap:anywhere}
+#ws #story-flow button:before{content:counter(step);font-size:10px;font-weight:650;background:#324942;color:#b7e6d8;border-radius:50%;text-align:center;min-width:19px;line-height:19px}
+#ws #ws-scroll #story-flow button+button{border-top:1px solid var(--line)}
+#ws #ws-scroll #story-flow button:hover{background:#39423f}

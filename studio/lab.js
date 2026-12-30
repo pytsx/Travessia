@@ -119,7 +119,7 @@ export async function laboratory(published) {
         saveButton=document.createElement('button')
         saveButton.id='journey-save'
         saveButton.textContent='Salvar partida'
-        saveButton.title='Guardar a partida neste navegador'
+        saveButton.title='Guardar neste navegador · Ctrl + S'
         saveButton.onclick=()=>{saveGame();canvas.focus()}
         $('exit-player').before(saveButton)
       }
@@ -170,6 +170,11 @@ export async function laboratory(published) {
     }finally{crossing=false;publishWorkspace()}
   }
   window.addEventListener('keydown',event=>{
+    if(!editor&&trip&&player.body&&running&&event.code==='KeyS'&&(event.ctrlKey||event.metaKey)){
+      event.preventDefault()
+      if(!event.repeat)saveGame()
+      return
+    }
     if(trip&&player.body&&running&&!event.repeat&&!event.ctrlKey&&!event.metaKey)trip.choose(event.key)
   })
   let revision=0, message={text:"",error:false,sequence:0}, publishWorkspace=()=>{}
@@ -369,7 +374,7 @@ export async function laboratory(published) {
   function publishedNavigation(){
     const output=$('player-navigation');let routeText=''
     const panel=navigationPanel({read:()=>({config:doc?.navigation,ports:{field,entities:doc.entities,colliders:sim.colliders(),clearSegment:sim.clearSegment,extent:worldExtent(doc)}}),
-      show:view.navigation.show,clear:view.navigation.clear,report(r){
+      show:route=>{if(publicationPolicy?.allows('diagnostics')!==false)view.navigation.show(route)},clear:view.navigation.clear,report(r){
         output.dataset.state=r.state
         routeText=navigationReportText(r);output.value=routeText+' · Sem observação.'
       }})
@@ -490,7 +495,7 @@ export async function laboratory(published) {
         fire(speed){
           const {point,direction}=view.aim()
           sim.fire(point,direction,speed,0,(id,distance)=>{
-            if(combat?.hit(id,distance)&&trip&&combat.defeated(id))sim.retireActor(id)
+            if(!trip?.dormant(id)&&combat?.hit(id,distance)&&trip&&combat.defeated(id))sim.retireActor(id)
           })
           fired++
           return sim.shots.at(-1)
@@ -823,8 +828,19 @@ export async function laboratory(published) {
     if(transition&&player.body)transition.update(player.body.z,player.body)
     storm?.step(player.body,climate?.state.storm??0)
     agents?.step(player.body)
-    patrols?.step(player.body,combat?.defeated)
-    if(player.body)combat?.step(player.body,agents?.intents,sim,field,patrols)
+    patrols?.step(player.body,id=>combat?.defeated(id)||trip?.dormant(id))
+    if(player.body)combat?.step(player.body,agents?.intents,sim,field,patrols,trip?.dormant)
+    if(trip&&combat?.health('player')===0){
+      const visit=trip
+      setRunning(false)
+      queueMicrotask(()=>{
+        if(visit!==trip)return
+        leavePlayer()
+        if(editor)status('Fim da partida · vida esgotada.')
+        else showPublishedMenu(true,'Vida esgotada. Jogue novamente para retomar a partida salva.')
+      })
+      return
+    }
     actions?.step()
     sim.step(dt)
     if(trip&&player.body&&!crossing&&!travelTo){

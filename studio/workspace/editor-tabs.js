@@ -46,7 +46,13 @@ export function mountEditorTabs(root,api,routes,layout){
     files.replaceChildren()
     btn(files,'Cena',()=>routes.scene())
     btn(files,'NPC físico',()=>routes.body({title:'NPC físico',trial:true}))
-    for(const item of api.state.documents??[])if(['hands','body','face','vfx','behavior'].includes(item.kind))btn(files,item.key,()=>api.command('openDocument',item.key))
+    for(const item of api.state.documents??[])if(['hands','body','face','vfx','behavior'].includes(item.kind)){
+      const match=/^response-(\d+)$/.exec(item.key)
+      const who=match&&api.objects().find(o=>o.id===match[1])?.name
+      const label=who?'Reação · '+who:({'cast-vfx':'Efeito da magia','cast-hands':'Gesto da magia'})[item.key]??item.key
+      const button=btn(files,label,()=>api.command('openDocument',item.key))
+      button.title=label===item.key?item.key:label+' · '+item.key
+    }
     btn(files,'＋ Novo gesto',()=>routes.hands());btn(files,'＋ Corpo inteiro',()=>routes.body());btn(files,'＋ Expressões',()=>routes.face());btn(files,'＋ Efeito',()=>routes.vfx());btn(files,'＋ Comportamento',()=>routes.behavior());for(const item of routes.gameDocuments?.()??[])btn(files,'Exemplo · '+item.title,()=>routes.game(item))
   }
   function mode(type){

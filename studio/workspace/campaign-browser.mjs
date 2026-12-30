@@ -59,7 +59,7 @@ async function write(selector,text){
 }
 const choose=async(selector,value)=>{
   const el=page.locator(selector)
-  const options=await el.locator('option').evaluateAll(nodes=>nodes.map(n=>n.value))
+  const options=await el.locator('option').evaluateAll(nodes=>nodes.filter(n=>!n.disabled).map(n=>n.value))
   const i=options.indexOf(value)
   assert.ok(i>=0,'Opção ausente '+value)
   await el.focus()

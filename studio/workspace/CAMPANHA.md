@@ -2,6 +2,23 @@
 
 **O caminho de volta** usa um projeto comum do Studio, oito cenas editáveis e sete passagens. A primeira cena parte do plano vazio. As demais usam ambientes que viram objetos, elementos de arquitetura e perfis de clima no mesmo histórico. Os nomes de lugares e personagens pertencem ao roteiro de demonstração. Os motores e os jogos existentes permanecem independentes.
 
+## Duas margens em um vale
+
+Em **Entre duas margens**, duas cenas ocupam o mesmo terreno. É possível refazer o percurso com um projeto vazio.
+
+1. Clique em **Criar terreno**, **Rio e ponte**, escolha o raio e a quantidade de plantas e clique em **Distribuir**. A ponte acompanha o leito gerado. Para mudar as margens da missão depois de ligá-las, use **Campanha → Ponte** e marque os pontos no mapa.
+2. No catálogo, insira o **Guia** perto da entrada, dê um nome e uma fala e aplique. Posicione o inimigo na cabeceira, defina vida e ataque e escolha **Patrulhar e perseguir**. Ajuste os pontos pelo atalho **Patrulha**. Sem objeto selecionado, use **Feitiço** para configurar dano, mana, recarga e alcance. Os documentos de gesto e efeito continuam disponíveis na árvore.
+3. Inicie uma **Campanha** com a cena atual. Em **Missão**, selecione **Aceitar um diálogo**, o guia e **Vencer** com o nome do adversário. O encontro começa com o aceite. Defina uma recompensa e aplique. Os botões numerados do inspetor levam ao controle que edita cada etapa.
+4. Em **Conexão**, dê nome ao destino e escolha **Outra margem · ponte contínua**. Escolha o sentido e use os dois botões **Marcar** sobre o mapa. A partida e a chegada devem ficar em margens opostas, além dos 8 m de cada metade do tabuleiro. A chegada também define a saída da primeira missão. Escolha o alcance de preparação, retenção e a decoração compartilhada. Clique em **Ligar pela ponte**. Defina o objetivo e a recompensa da segunda margem. No exemplo, Caronte aguarda o jogador junto à chegada. Selecione o segundo capítulo, insira outro guia e ligue a conversa pela missão desse capítulo.
+5. Em **Publicação**, aplique o menu e verifique a campanha. Na árvore, selecione o primeiro capítulo e use **Jogar**. A tecla **1** aceita o pedido, **2** adia. Mire na sentinela, segure **Q**, solte e repita após a recarga. Acompanhe a mana. Cruze a ponte com **W** e retorne com **S**. Aceite o pedido de Caronte com **1** e siga até a clareira. Se voltar pela ponte antes de concluir a missão, a margem física muda sem repetir o prêmio. **Esc** volta à seleção do Studio.
+6. Salve e reabra o projeto pelo menu **Projeto**. **Exportar** baixa o HTML. Abra o arquivo em uma janela normal. **Salvar partida** ou **Ctrl+S** grava o estado no armazenamento local daquele navegador. Volte pelo mesmo arquivo e clique em **Jogar**. Mover ou renomear o HTML, mudar de navegador ou bloquear o armazenamento local pode impedir a retomada. O editor não lê nem grava essa partida.
+
+### O que permanece na partida
+
+O envelope da engine usa a identidade do projeto, a revisão canônica da coleção e os modelos vinculados. Ele valida identificadores, guarda a versão do formato, recusa sobrescrita concorrente e mantém separados os documentos autorais. Uma versão antiga com progresso por capítulo ainda pode servir de ponto de entrada.
+
+A gravação reúne o objetivo atual, inventário, margem, passagem pelo tabuleiro, tempo, posição e orientação do jogador, atributos e efeitos, recargas, memória, poses de patrulha, operações, interruptores e estados dos corpos móveis. O jogo aguarda apoio no solo e o término de ações em trânsito para a gravação automática na outra margem. Se for uma gravação manual, a mensagem avisa quando tentar novamente. A conclusão libera a vaga para outra partida.
+
 ## Percurso de autoria
 
 1. Em **Projeto**, escolha **Novo mundo**. Sem objeto selecionado, o inspetor oferece a paisagem. Defina bioma e relevo, crie o terreno e use **Rio e ponte** para criar o vale e o tabuleiro. A entrada padrão fica no acesso à ponte. **Entrada** e **Jogador** abrem os controles do protagonista. O item Jogador do catálogo reposiciona o protagonista único.
@@ -28,11 +45,17 @@ npm ci
 npm run build
 export CHROME_BIN="$(node -p "require('playwright-core').chromium.executablePath()")"
 node --import ./tools/test-physics.mjs --test tests/studio*.test.mjs studio/workspace/model.test.mjs
+node studio/workspace/return-browser.mjs
 node studio/workspace/encounter-browser.mjs
+BRIDGE_RECORD=1 node studio/workspace/crossing-browser.mjs
+node studio/workspace/campaign-video.mjs dist/Margens.mp4 dist/bridge-proof
+BRIDGE_EXTEND=1 BRIDGE_DOCUMENT=dist/bridge-proof/Margens.json BRIDGE_DIR=dist/eight-margens node studio/workspace/crossing-browser.mjs
 CAMPAIGN_RECORD=1 node studio/workspace/campaign-browser.mjs
 node studio/workspace/campaign-video.mjs dist/autoria.mp4 dist/campaign-proof
 node studio/workspace/usability-browser.mjs /caminho/para/build-anterior.html
 ```
+
+O teste de retorno confere seleção, bytes, referências e desfazer/refazer depois de mudar de mundo e sair. O teste da ponte usa somente controles visíveis para editar e jogar. Ele consulta a telemetria de posição e os registros da partida para conferir as ações. A pasta de evidência recebe JSON, HTML, imagens, etapas, entradas, validações, amostras físicas e as duas gravações. O modo BRIDGE_EXTEND continua a autoria no arquivo aberto, acrescenta seis ambientes e testa o percurso maior. O roteiro original de oito cenas com cortes continua independente.
 
 O vídeo requer FFmpeg com libass e libx264. Os intervalos são comprimidos e as indicações de clique e teclas vêm do registro de entradas. O FPS do MP4 não mede desempenho do jogo. Para repetir só a parte offline, defina `CAMPAIGN_PLAY` com o HTML já baixado e use uma pasta `CAMPAIGN_DIR` diferente. Para continuar a autoria pelo seletor de arquivos, use `CAMPAIGN_RESUME` com o checkpoint `oito.json` anterior aos acabamentos e ao menu.
 
@@ -41,8 +64,8 @@ A comparação usa 1366 × 768, geometria padrão e um cenário por versão. Con
 ## Limites do piloto
 
 - A coleção aceita uma sequência de até oito cenas e 2 MiB serializados, com até 120 entidades por cena e orçamento próprio de colisores. GLB avulso e volume voxel continuam nos fluxos individuais. A coleção recusa referências incompatíveis. A versão 1 preserva os mundos antigos e permite iniciar uma campanha com eles, sem conversão automática entre formatos arbitrários.
-- A ligação prepara os pacotes do próximo ambiente, faz um corte e reconstrói o mundo físico. O streaming de segmentos é interno à cena. A cápsula, os recursos de combate e as posições físicas não atravessam a troca. A partida retoma pelo início de um capítulo.
-- Há uma missão principal por capítulo, objetivos de operações, encontro, conversa de aceitação ou adiamento e inventário de recompensas. A sequência não oferece ramificações narrativas arbitrárias, inventário equipável ou uma economia. O demonstrador exercita diálogo, feitiço e deslocamento. A arena separada verifica impacto contra um inimigo.
-- A perseguição usa o controlador de patrulha para até quatro atores sólidos em cenas secas residentes de 64 m, sem edifícios, rio ou segmentos. Em outros ambientes, a reação permanece estacionária. O inspetor não cobre toda a anatomia, criaturas, morte e recuperação ou todos os feitiços e materiais da campanha de referência.
+- Uma ponte conecta um par de margens do vale nativo. O tabuleiro acompanha a geometria do gerador, com orientação longitudinal. O terreno, as colisões e os atores ficam residentes. A decoração pode entrar e sair por região. Outras ligações ainda usam preparação e corte, com um novo mundo físico e recursos do capítulo de destino. A gravação de objetos móveis em setores com suspensão permanece indisponível.
+- Uma missão por capítulo pode combinar conversa, vitória, saída e recompensa. As operações também podem representar uma sequência de objetivos. O inventário guarda recompensas. Ainda faltam ramificações livres, economia e equipamentos.
+- Até quatro patrulhas em um plano residente de 64 m ou vale com ponte compatível. Para cenas com edifícios e partições adicionais, use reações estacionárias. A criação de anatomia, criaturas, recuperação corporal e materiais continua parcial.
 - As sequências têm até 48 faixas e 120 segundos, com zoom, luz, legenda, janelas de receitas e arquivos locais de áudio de até 1 MB por clipe. Ainda faltam trajetórias completas de câmera e montagem detalhada de diálogo. Menu, HUD e opções usam as capacidades dos perfis atuais. Alguns componentes avançados conservam grupos recolhíveis.
 - Os oito trechos são uma demonstração funcional curta. Arte final, duração, variedade de encontros e paridade de produção com A Divina Comédia permanecem em aberto.

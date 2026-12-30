@@ -53,14 +53,19 @@ function mount(port,routes){
     story.hidden=!on
     $('ws-inspector-page').classList.toggle('editing-story',on)
     $('ws-story').setAttribute('aria-pressed',String(on))
-    if(on)ui.select('inspector')
+    if(on){
+      ui.select('inspector')
+      $('ws-scroll').scrollTop=0
+    }
+    updateContext?.()
   }
+  let updateContext
   storyMode(false)
   $('ws-story').onclick=()=>storyMode(story.hidden)
   lab('chapters').addEventListener('click',()=>storyMode(true))
   $('ws-inspector').addEventListener('click',()=>storyMode(false))
   lab('story').addEventListener('click',e=>{if(e.target.id==='story-back')storyMode(false)})
-  context(root,api,ui,()=>storyMode(false),()=>storyMode(true))
+  updateContext=context(root,api,ui,()=>storyMode(false),()=>storyMode(true))
   library(api,ui.prefs,ui.save,()=>{ui.open('');lab('canvas').focus()},()=>ui.select('inspector'))
   function dialog(title,content,project=false){
     $('ws-title').textContent=title

@@ -1,3 +1,4 @@
+import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import {locationsList} from './authoring/locations.js'
 import {authorChapter} from './authoring/chapters.js'
 import {campaignData,sceneDoc,entrance,checkCampaign} from './campaign.js'
@@ -11,6 +12,7 @@ export function chapterPanel({commit,point,prepare,crossing}){
     <label>Capítulo atual<input id="story-chapter" maxlength="80" value="Capítulo 1"></label>
     <button id="story-start">Iniciar com esta cena</button>
     <div id="story-edit">
+      <nav id="story-flow" aria-label="Etapas da missão"></nav>
       <b>Missão e saída</b>
       <label>Objetivo<input id="story-quest" maxlength="80"></label>
       <label>Para liberar a passagem<select id="story-when">
@@ -40,7 +42,7 @@ export function chapterPanel({commit,point,prepare,crossing}){
         <button id="story-landing">Marcar chegada no mapa</button>
         <label>Preparar à frente (m)<input id="story-ahead" type="number" min="8" max="48"></label>
         <label>Manter atrás (m)<input id="story-behind" type="number" min="8" max="48"></label>
-        <small>Posição define a margem. Corpos sólidos e atores permanecem ativos. Marque a decoração visível nas duas margens.</small>
+        <small id="story-members"></small>
         <select id="story-pinned" multiple size="3" aria-label="Decoração compartilhada"></select>
         <button id="story-rebind">Atualizar ponte</button>
         <output id="story-bridge-error" role="alert"></output>
@@ -192,7 +194,8 @@ export function chapterPanel({commit,point,prepare,crossing}){
       get('span').textContent='Tabuleiro em X 0 m, entre Z '+(center-8)+' e '+(center+8)+' m. A chegada define a saída da primeira missão.'
       for(const [k,v] of Object.entries({sign,ax:a.x,az:a.z,bx:b.x,bz:b.z,ahead:c?.ahead??18,behind:c?.behind??16}))get(k).value=v
       const decor=world.entities.filter(e=>!e.solid&&!e.dynamic&&e.kind!=='actor'&&e.kind!=='ball')
-      get('pinned').replaceChildren(...decor.map(e=>new Option((e.asset??e.kind)+' · #'+e.id,e.id,false,c?.pinned.includes(e.id))))
+      get('members').textContent='Atores e objetos sólidos ficam ativos.'+(decor.length?' Selecione o que deve aparecer nas duas margens.':'')
+      get('pinned').replaceChildren(...decor.map(e=>new Option((vegetationCatalogue[e.asset]?.label??e.asset??e.kind)+' · #'+e.id,e.id,false,c?.pinned.includes(e.id))))
       get('pinned').hidden=!decor.length
       if(c&&active===c.to&&!m)get('z').value=b.z+sign*10
     }
@@ -201,6 +204,27 @@ export function chapterPanel({commit,point,prepare,crossing}){
     const dest=target&&sceneDoc(raw,target)
     get('link').textContent='Entrada ('+p.x+', '+p.z+') → '+(dest?dest.title+' ('+entrance(dest.world).x+', '+entrance(dest.world).z+')':'fim da campanha')
     if(c)get('link').textContent=sceneDoc(raw,c.from).title+' ⇄ '+sceneDoc(raw,c.to).title+' · ponte contínua'
+    const flow=get('flow')
+    flow.replaceChildren()
+    const jump=(label,id)=>{
+      const button=document.createElement('button')
+      button.type='button'
+      button.textContent=label
+      button.onclick=()=>{
+        const field=get(id)
+        field.scrollIntoView({block:'center'})
+        field.focus({preventScroll:true})
+      }
+      flow.append(button)
+    }
+    if(m){
+      const who=id=>world.entities.find(e=>e.id===id)?.character?.name
+      if(m.when==='talk')jump('Falar com '+who(m.actor),'actor')
+      if(m.when==='operation')jump('Concluir interações','when')
+      if(m.when==='defeat'||m.opponent)jump('Vencer '+who(m.opponent??m.actor),m.opponent?'opponent':'actor')
+      jump(c&&c.from===active?'Cruzar até '+dest.title:'Chegar à saída',c&&c.from===active?'sign':'x')
+      if(m.reward)jump('Receber '+m.reward,'reward')
+    }
     const last=!target,atLimit=collection.order.length>=8
     get('next').parentElement.hidden=get('location').parentElement.hidden=get('append').hidden=!last||atLimit
     if(last&&atLimit)get('link').textContent+=' · 8 de 8 capítulos'

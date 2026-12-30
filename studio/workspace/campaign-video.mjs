@@ -14,7 +14,7 @@ const entries=[],actions=[]
 for(const [i,src] of sources.entries()){
   const data=read(src)
   const following=i<sources.length-1?read(sources[i+1]).stages:undefined
-  const cut=following?.some(s=>s.stage==='Materiais e luz das saídas')?'Menu, HUD e verificação':'Jogo publicado'
+  const cut=following?.some(s=>s.stage==='Guia da margem de chegada')?'Exportar HTML':following?.some(s=>s.stage==='Projeto reaberto')?'Jogar sem rede':following?.some(s=>s.stage==='Materiais e luz das saídas')?'Menu, HUD e verificação':'Jogo publicado'
   const limit=following?data.stages.find(s=>s.stage.startsWith(cut))?.at:undefined
   for(const f of data.frames)if(!limit||f.at<limit)entries.push({...f,file:resolve(src,f.file),src})
   for(const e of data.events)if(!limit||e.at<limit)actions.push({...e,src})

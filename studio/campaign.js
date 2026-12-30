@@ -114,13 +114,13 @@ export function campaignVisit(data,{storage,restore=false,models=[]}={}){
       rewards=completed.map(k=>sceneDoc(data.document,k).world.mission.reward).filter(Boolean)
     }
   }catch{notice='Progresso local indisponível'}
-  let run,world,mission,title,dialogue,choice,prompt,done=false,waiting=false,deck=false,region
+  let run,world,mission,title,dialogue,choice,prompt,deferred=false,done=false,waiting=false,deck=false,region
   function open(scene){
     id=scene
     ;({world,title}=sceneDoc(data.document,id))
     mission=world.mission
     region=scene;deck=false
-    dialogue='';choice='';prompt='';waiting=false
+    dialogue='';choice='';prompt='';deferred=false;waiting=false
     const quests=[{id:'exit',next:null}],handlers={exit:ctx=>ctx.inside}
     if(mission.opponent){
       quests.unshift({id:'duel',next:'exit'})
@@ -143,6 +143,7 @@ export function campaignVisit(data,{storage,restore=false,models=[]}={}){
   return {
     get resume(){return resume?.runtime},save,
     warn(text){notice=text},
+    dormant:actor=>run.current==='event'&&actor===mission.opponent,
     get stage(){return run.current},get id(){return id},get region(){return region},get world(){return world},get done(){return done},
     get items(){return [...rewards]},get title(){return title},
     get next(){const link=data.collection.successor(id);return link?.mode==='discrete'?link.to.scene:undefined},
@@ -166,9 +167,11 @@ export function campaignVisit(data,{storage,restore=false,models=[]}={}){
         if(m.when==='talk'){
           const near=Math.hypot(body.x-actor.x,body.z-actor.z)<=4
           dialogue=near?actor.character.name+' · '+actor.character.line+'\n1  Aceitar  /  2  Adiar':''
-          prompt=m.title+' · Aproxime-se de '+actor.character.name+' '+direction(body,actor)
+          prompt=near?m.title:m.title+' · Aproxime-se de '+actor.character.name+' '+direction(body,actor)
           event=near&&choice==='1'
-          if(choice==='2')dialogue='Converse de novo quando quiser.'
+          if(!near)deferred=false
+          if(choice==='2')deferred=true
+          if(deferred)dialogue='Conversa adiada · 1  Aceitar quando quiser'
           choice=''
         }else if(m.when==='defeat')event=combat?.health(m.actor)===0
         else event=(operations?.state??operations)?.objective?.current===null

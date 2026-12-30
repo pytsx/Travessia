@@ -56,6 +56,8 @@ export function context(root,api,ui,back,showStory) {
   quick.id='ws-context'
   $('ws-pov').after(quick)
   const shortcuts={
+    quest:['Missão','flag','story-quest'],next:['Conexão','path','story-location'],
+    bridge:['Ponte','path','story-sign'],publish:['Publicação','open','story-subtitle'],
     player:['Jogador','actor','lab-mannequin'],spell:['Feitiço','fx','cast-spell'],
     light:['Clima','world','lab-env-mode'],spawn:['Entrada','target','lab-spawn-z'],
     material:['Material','blocks','recipe-surface'],behavior:['Comportamento','actor','recipe-behavior'],
@@ -65,17 +67,25 @@ export function context(root,api,ui,back,showStory) {
   function update(){
     const entity=api.objects().find(e=>e.id===api.selected)
     root.dataset.kind=entity?.kind??'scene'
-    const keys=!entity?['light','spawn','player','build','spell']:entity.kind==='actor'?['behavior','patrol']:
+    const campaign=!lab('story').hidden&&!$('story-edit').hidden
+    const link=$('story-course').hidden?($('story-location').parentElement.hidden?[]:['next']):['bridge']
+    const keys=campaign?['quest',...link,'publish']:!entity?['light','spawn','player','build','spell']:entity.kind==='actor'?['behavior','patrol']:
       entity.kind==='vegetation'?['bind']:['material','ops']
     quick.replaceChildren()
     for(const key of keys){
       const [name,glyph,id]=shortcuts[key],button=document.createElement('button')
       button.innerHTML=icon(glyph)+name;button.title=name
-      button.onclick=()=>{back();const target=$(id);revealControl(ui,target.matches('details')?target.querySelector('summary'):target)}
+      button.onclick=()=>{
+        if(!campaign)back()
+        const target=key==='behavior'&&!$('cast-person').hidden?$('cast-response'):$(id)
+        revealControl(ui,target.matches('details')?target.querySelector('summary'):target)
+      }
       quick.append(button)
     }
     if(!hits.hidden)lookup()
   }
+  $('story-location').addEventListener('change',update)
   update()
   api.subscribe((a,b)=>{if(a.selected!==b.selected||a.revision!==b.revision)update()})
+  return update
 }
