@@ -2,6 +2,8 @@
 // game state. The test bridge exposes projection and observation only.
 import {pressControl,pressPin,waitForVoxelFrame} from './input.mjs'
 import {interior} from './interior.mjs'
+import {advanceBed} from '../src/farming.js'
+import {expectedCropMaturity} from './crop-timing.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {writeFileSync,mkdirSync,readFileSync} from 'node:fs'
@@ -214,7 +216,25 @@ try{
  assert.ok(back.home&&back.removed.includes('0:0:3')&&back.removed.includes('-1:0:0'))
  assert.equal(back.height,after.height)
  assert.deepEqual(back.plan,built.plan)
- await page.waitForFunction(()=>veredas.state().beds[0].growth===1,null,{timeout:120000})
+ // Regional climate can naturally delay maturation. Predict from the actual
+ // returned crop and immutable profile; require the real browser to reach
+ // that fixed tick. Wall time is only a guard against a hung renderer.
+ const forecast=expectedCropMaturity(generated.seed,back.beds[0],generated.climatology)
+ console.log('crop forecast after return',back.tick,back.beds[0].growth,forecast.tick)
+ const wallDeadline=Date.now()+360000
+ async function checkCropAt(due,ripe=false){
+  await page.waitForFunction(({due,ripe})=>{const s=veredas.state(),bed=s.beds[0];return (ripe?bed.growth===1:bed.last>=due)||s.tick>due+120},
+   {due,ripe},{timeout:Math.max(1,wallDeadline-Date.now())})
+  const s=await read(),actual=s.beds[0]
+  assert(actual.last>=due&&actual.last<=due+120,'actual crop missed its predicted simulation deadline')
+  const replay=structuredClone(back.beds[0]);advanceBed(generated.seed,replay,actual.last,generated.climatology)
+  assert.deepEqual(actual,replay,'actual crop history must equal the deterministic forecast at its real tick')
+  if(ripe)assert.equal(actual.growth,1,'actual crop failed to mature by the predicted simulation tick')
+  else assert(actual.growth>back.beds[0].growth,'crop made no expected progress')
+ }
+ const midway=Math.floor((back.beds[0].last+forecast.tick)/120)*60
+ if(midway>back.beds[0].last&&midway<forecast.tick)await checkCropAt(midway)
+ await checkCropAt(forecast.tick,true)
  await page.mouse.move(3,3)
  await log('step-5')
  await click('save')
