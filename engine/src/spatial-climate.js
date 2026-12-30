@@ -35,12 +35,21 @@ export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval
     if(coherent)return clamp(.5+.16*Math.sin(u*.018+v*.011+phase)+.46*n(u*.014,v*.014),0,1)
     return clamp(.5+.34*Math.sin(u*.051+v*.031+phase)+.16*n(u*.018,v*.018),0,1)
   }
+  const humidityAtAdvected=(p,u,v,rx=(u*rotationX-v*rotationZ)*macroScale,rz=(u*rotationZ+v*rotationX)*macroScale)=>clamp(.79-.67*p+(macro?.035*humidNoise(rx*2.7,rz*2.7):coherent?.08*humidNoise(u*.012,v*.012):.18*humidNoise(u*.044,v*.044)),0,1)
+  // Fixed authored climatology, not the live snapshot or a second weather
+  // clock. Deliberately independent of current rain mode, time and camera.
+  function habitatHumidity(x,z){
+   if(!Number.isFinite(x)||!Number.isFinite(z))throw new RangeError('Invalid habitat position')
+   x=originX+clamp(x,low,high);z=originZ+clamp(z,low,high)
+   let h=0;for(const t of [0,31,67,113,179,263])h+=humidityAtAdvected(pressure(x,z,t),x-t*.9*cx,z-t*.9*cz)
+   return h/6
+  }
   function generate(out,t){
     for(let iz=0;iz<size;iz++)for(let ix=0;ix<size;ix++){
       const x=originX+low+ix*cell,z=originZ+low+iz*cell,i=(iz*size+ix)*N
       const p=pressure(x,z,t),u=x-t*.9*cx,v=z-t*.9*cz
       const rx=(u*rotationX-v*rotationZ)*macroScale,rz=(u*rotationZ+v*rotationX)*macroScale
-      const h=clamp(.79-.67*p+(macro?.035*humidNoise(rx*2.7,rz*2.7):coherent?.08*humidNoise(u*.012,v*.012):.18*humidNoise(u*.044,v*.044)),0,1)
+      const h=humidityAtAdvected(p,u,v,rx,rz)
       const heat=clamp(.53+(macro?.23*humidNoise(rx*.7,rz*.7):.23*Math.sin(u*.022-v*.019+phase2))+.13*p,0,1)
       const cloud=smooth((h-.22)/.56)
       // Pressure gradients rotate the prevailing current toward low pressure;
@@ -84,7 +93,7 @@ export function meteorology({seed=0,size=32,cell=10,originX=0,originZ=0,interval
     return out
   }
   update(0)
-  return Object.freeze({update,sample,size,cell,min:low,max:high,originX,originZ,interval,windImage,...(coherent||macro?{frontProfile}:{}),
+  return Object.freeze({update,sample,habitatHumidity,size,cell,min:low,max:high,originX,originZ,interval,windImage,...(coherent||macro?{frontProfile}:{}),
     get blend(){return blend},get revision(){return revision},get bytes(){return a.byteLength+b.byteLength+windImage.byteLength+(skyImage?.byteLength??0)},
     ...(skyImage?{skyImage,advection:Object.freeze([cx*.9,cz*.9]),skyNoiseOffset:(seed>>>0)%4096/4096}:{}),get fieldTime(){return fieldTime}})
 }
