@@ -1,9 +1,11 @@
 // Run against the real offline bundle. Only keyboard and pointer events write
 // game state. The test bridge exposes projection and observation only.
 import {pressControl} from './input.mjs'
+import {interior} from './interior.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {writeFileSync,mkdirSync,readFileSync} from 'node:fs'
+import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 
 const out=process.env.VEREDAS_PROOF,capture=out&&process.env.VEREDAS_VIDEO==='1'
@@ -63,12 +65,21 @@ async function report(){
  const ms=samples.map(q=>q.dt)
  const memory=await cdp.send('Runtime.getHeapUsage')
  let browserRss=null
- if(process.platform==='linux'){
+ if(['linux','win32'].includes(process.platform)){
   const chrome=await b.newBrowserCDPSession()
   try{
    const {processInfo}=await chrome.send('SystemInfo.getProcessInfo')
-   const rss=processInfo.map(({id})=>Number(readFileSync('/proc/'+id+'/status','utf8').match(/VmRSS:\s+(\d+)/)[1]))
-   browserRss=rss.reduce((a,b)=>a+b,0)*1024
+   const ids=processInfo.map(p=>p.id).filter(id=>Number.isSafeInteger(id)&&id>0)
+   if(process.platform==='linux'){
+    const rss=ids.map(id=>Number(readFileSync('/proc/'+id+'/status','utf8').match(/VmRSS:\s+(\d+)/)[1]))
+    browserRss=rss.reduce((a,b)=>a+b,0)*1024
+   }else if(ids.length){
+    // Process working sets include the browser and may double-count shared pages.
+    const sum=Number(execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',
+      '(Get-Process -Id '+ids.join(',')+' -ErrorAction Stop | Measure-Object -Property WorkingSet64 -Sum).Sum'],
+      {windowsHide:true,encoding:'utf8',timeout:5000}))
+    if(Number.isSafeInteger(sum)&&sum>0)browserRss=sum
+   }
   }catch{}finally{await chrome.detach()}
  }
  const result={stage:5,renderer,heap,memory,browserRss,viewport:page.viewportSize(),
@@ -104,6 +115,37 @@ try{
  await click('axe')
  await pin('0:0:3')
  await click('pick')
+ // A click in the same event turn as a pointer move has no submitted
+ // frame. Also click between ui.tick() and the next render, when the
+ // simulation already sees a new cell but the screen still shows the old.
+ const race=await page.evaluate(async()=>{
+  const canvas=document.querySelector('#world'),result=[]
+  const next=()=>new Promise(requestAnimationFrame)
+  const at=(name,x,z)=>{
+   const p=veredas.screen(x,z)
+   canvas.dispatchEvent(new PointerEvent(name,{clientX:p.x,clientY:p.y,bubbles:true}))
+  }
+  const check=(x,z)=>{
+   const before=veredas.state().matter
+   at('click',x,z)
+   result.push(JSON.stringify(before)===JSON.stringify(veredas.state().matter))
+  }
+  if(veredas.presentedSelection())throw Error('unexpected cube')
+  at('pointermove',3,5.25)
+  check(3,5.25)
+  await next()
+  await next()
+  const old=veredas.presentedSelection()
+  if(!old?.allowed)throw Error('missing initial cube')
+  at('pointermove',1.5,4.5)
+  await next()
+  const shown=veredas.presentedSelection(),queued=veredas.selection()
+  if(!queued?.allowed||shown.cells[0].home===queued.cells[0].home)throw Error('no frame gap')
+  check(1.5,4.5)
+  return result
+ })
+ assert.deepEqual(race,[true,true])
+ await page.waitForFunction(()=>veredas.presentedSelection()?.cells[0].center[0]===2)
  await use(1.5,4.5)
  assert.equal((await read()).matter.carried.length,1)
  await click('place')
@@ -191,6 +233,7 @@ try{
  await page.keyboard.press('v')
  await wait(900)
  await log('terceira-pessoa')
+ await interior(page,out)
  assert.deepEqual(errors,[])
  console.log(JSON.stringify(result))
  if(out){
@@ -198,6 +241,7 @@ try{
   writeFileSync(out+'/events.json',JSON.stringify(events,null,2)+'\n')
  }
 } catch(error) {
+ console.error(await page.evaluate(()=>window.veredas?.state().player).catch(()=>null))
  console.error(await page.locator('#message').textContent().catch(()=>''),await page.locator('#estimate').textContent().catch(()=>''))
  if(out)await page.screenshot({path:out+'/failure.jpg'}).catch(()=>{})
  throw error

@@ -136,6 +136,8 @@ export async function landscapeView(canvas,game) {
   cursor.renderOrder=50
   scene.add(cursor)
   const boxes=[]
+  const drawn=new Set()
+  let presentedSelection=null
   const cube=new T.BoxGeometry(1,1,1), edges=new T.EdgesGeometry(cube)
   function highlight(selection){
     const color=!selection?.allowed?0xff4653:selection.operation==='dig'?0xffb22e:0x21ffcf
@@ -143,6 +145,7 @@ export async function landscapeView(canvas,game) {
       const mesh=new T.Mesh(cube,new T.MeshBasicMaterial({transparent:true,opacity:.22,depthWrite:false,depthTest:false}))
       const outline=new T.LineSegments(edges,new T.LineBasicMaterial({transparent:true,depthWrite:false,depthTest:false}))
       mesh.renderOrder=55
+      mesh.onAfterRender=(_renderer,_scene,camera)=>{if(camera===cam)drawn.add(mesh)}
       outline.renderOrder=56
       mesh.add(outline)
       boxes.push(mesh)
@@ -293,14 +296,20 @@ export async function landscapeView(canvas,game) {
     scene.fog.far=25-7*w.fog
     river(player,t,w.swell)
     rain(w,w.flash)
-    highlight(target?.selection)
+    const drawing=editor?null:target?.selection??null
+    highlight(drawing)
     cursor.visible=!!target&&!target.selection
     if(target) {
       cursor.position.set(target.x,Math.max(target.y,Math.abs(target.x-world.land.river(target.z))<3.5?water:0)+.035,target.z)
       cursor.material.color.setHex(distance(player,target)>gameSpec.rules.reach?0xff8d6d:0xffefa4)
     }
     gl.clear()
+    // A queued selection can have been culled, or the context lost.
+    // Publish the lot only after every cube reached this camera's pass.
+    presentedSelection=null
+    drawn.clear()
     gl.render(scene,cam)
+    if(drawing&&drawn.size===drawing.cells.length&&!gl.getContext().isContextLost())presentedSelection=drawing
   }
   addEventListener('resize',()=>display.resize())
   canvas.addEventListener('wheel',e=>{zoom=T.MathUtils.clamp(zoom+e.deltaY*.001,.67,1.08)},{passive:true})
@@ -321,5 +330,6 @@ export async function landscapeView(canvas,game) {
       trees:[...trees.values()].every(t=>t.root.visible),
       buildings:[...houses].map(([b,h])=>({kind:b.kind,visible:h.root.children.some(m=>m.visible)}))}
   }
-  return {gl,render,pick,project,buildPoint,direction,shoulder,visibility,turn:p=>hero.turn(p,data.tick/60)}
+  return {gl,render,pick,project,buildPoint,direction,shoulder,visibility,
+    get presentedSelection(){return presentedSelection},turn:p=>hero.turn(p,data.tick/60)}
 }

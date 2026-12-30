@@ -1,4 +1,5 @@
 import { architect } from './construction.js'
+import { sameVoxelSelection } from '@travessia/engine/voxel-world'
 import { gameSpec } from '../game.js'
 import { isTool,recipes,labels,ingredients } from './recipes.js'
 import { water,distance,names } from './land.js'
@@ -216,7 +217,8 @@ export function controls(g,view,save) {
     for(const [id,b] of pins)if(!seen.has(id)){b.remove();pins.delete(id)}
     aim=mouse&&inspect(view.pick(mouse.x,mouse.y))
     const item=aim&&tool!=='hand'&&world.editable(aim.x,aim.z)?world.top(aim.x,aim.z):null
-    const s=aim?.selection
+    const s=view.presentedSelection
+    $('context').classList.toggle('beside',!!s&&mouse?.y>innerHeight-235&&Math.abs(mouse.x-innerWidth/2)<155)
     const context=s?(s.allowed?(s.operation==='dig'?'Escavar':'Depositar')+' · '+names[s.cells[0].material]+
       ' · '+s.cells.length+' cél. · '+s.cells[0].center.join(', '):reasons[s.reason]??s.reason):
       aim&&distance(aim,player)>gameSpec.rules.reach?'Fora de alcance':
@@ -260,11 +262,14 @@ export function controls(g,view,save) {
   $('world').onclick=e=>{
     if(builder.current)return
     const p=inspect(view.pick(e.clientX,e.clientY))
-    if(aim?.selection&&p?.selection){
-      const ids=s=>s.cells.map(c=>c.center.join()).join('|')
-      if(ids(p.selection)!==ids(aim.selection)||p.selection.revision!==aim.selection.revision)
-        return message('A seleção mudou. Confirme novamente.')
-      p.selection=aim.selection
+    const shown=view.presentedSelection
+    if(sculpting()||shown){
+      if(!sameVoxelSelection(shown,p?.selection)){
+        mouse={x:e.clientX,y:e.clientY}
+        aim=p
+        return message('A seleção mudou. Confira o cubo e confirme novamente.')
+      }
+      p.selection=shown
     }
     use(p)
   }

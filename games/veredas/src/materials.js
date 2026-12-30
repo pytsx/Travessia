@@ -17,8 +17,8 @@ const response={
 export const trunk={shape:'cylinder',r:.18,height:3.02}
 export const timber=physicalPrimitiveMaterial(wood,trunk)
 export const logs=Math.floor(timber.volumeM3/.07)
-export function hitTrunk(player,q) {
-  const contact=sweepSolidContact({...player,y:player.y+1},{...q,y:q.y+.7},[q],.02,
+export function hitTrunk(from,q,to,radius) {
+  const contact=sweepSolidContact(from,to,[q],radius,
     t=>({...t,r:trunk.r,bottom:t.y-.22,top:t.y-.22+trunk.height}))
   check(contact,'Sem contato com o tronco')
   return {x:contact.x,y:contact.y,z:contact.z}

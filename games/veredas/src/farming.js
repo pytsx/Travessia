@@ -174,5 +174,6 @@ export async function farm(save,options) {
     return samples.get(k)
   }
   const preview=(hit,tool,ticket,brush,turn)=>g.select(hit,tool,ticket,brush,turn,moistureAt)
-  return {...g,preview,update,weather,till,tend,refill,dig,residentBeds}
+  const sculpt=(shown,current)=>g.sculpt(shown,current,moistureAt)
+  return {...g,preview,sculpt,update,weather,till,tend,refill,dig,residentBeds}
 }

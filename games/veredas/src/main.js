@@ -79,6 +79,7 @@ async function boot() {
     visibility:view.visibility,
     estimate:()=>ui.editor?.shown?.cost,
     selection:()=>ui.aim?.selection,
+    presentedSelection:()=>view.presentedSelection,
     state:()=>({...world.snapshot(),active:[...world.active.keys()],pending:world.backlog,
       colliders:world.physics.terrainCount,cache:world.pages.cached,weather:{...game.weather().state}}),
     screen:(x,z)=>view.project(ui.editor?{x,z,y:ui.editor.y}:world.surface(x,z)),

@@ -11,7 +11,7 @@ import {physicalStimulus,stimulusLimits} from './physical-stimuli.js'
 import {composeCuts,effectiveChanges,intersectsCut,maxLeases,maxSnapshotText,readTimeline,timeline} from './voxel-leases.js'
 import {planSdfImpact} from './voxel-impact.js'
 import {cellRecipe,cellField} from './voxel-cells.js'
-export {raycastVoxel,selectVoxel,prepareVoxelSelection} from './voxel-selection.js'
+export {raycastVoxel,selectVoxel,prepareVoxelSelection,sameVoxelSelection,voxelSurfaceMatches} from './voxel-selection.js'
 import {dualChunk} from './voxel-dual.js'
 function extractor(mode='tetra'){
  if(mode==='tetra')return meshChunk

@@ -1,11 +1,12 @@
-import { selectVoxel,prepareVoxelSelection } from '@travessia/engine/voxel-world'
+import { selectVoxel,prepareVoxelSelection,sameVoxelSelection,voxelSurfaceMatches } from '@travessia/engine/voxel-world'
 import { createFloorPlan,compileFloorPlan,editFloorPlan,floorSession,floorOccupies,verifyFoundation } from '@travessia/engine/floor-plan'
 import { planArchitecture,isBuilding } from '@travessia/engine/architecture'
 import { materialEditWork,prototypePhysicalMaterials } from '@travessia/engine/physical-materials'
 import { gameSpec } from '../game.js'
 import { cell,distance,water } from './land.js'
 import { recipes,blueprint,isTool } from './recipes.js'
-import { hitTrunk,receive,timber,logs } from './materials.js'
+import { receive,timber,logs } from './materials.js'
+import { toolContact } from './tool-contact.js'
 import { openWorld,check,uint } from './world.js'
 
 const rewards={tree:['wood',logs],stone:['stone',3],twig:['twig',3],seed:['seed',3]}
@@ -125,7 +126,8 @@ export async function play(save,options) {
     check(physics.clearSegment({...player,y:player.y+1},{...q,y:q.y+.24},id),'Caminho obstruído')
     if(q.kind==='tree') {
       check(isTool(tool)&&data.bag[tool],'Equipe o machado')
-      receive(tool,'forest-bark',timber.volumeM3,hitTrunk(player,q),data.tick+1)
+      const hit=toolContact(world,options?.authorizeTool,tool,{tree:q})
+      receive(tool,'forest-bark',timber.volumeM3,hit.point,data.tick+1)
     }
     const next={...data.bag}
     bump(next,...reward(q))
@@ -140,7 +142,8 @@ export async function play(save,options) {
     const at=target(item.center[0]*cell,item.center[2]*cell)
     clear(at,.64)
     check(distance(player,at)>1.02,'Afaste-se da célula')
-    const result=receive(tool,item.material,item.volumeM3,p,data.tick+1,moisture)
+    const hit=toolContact(world,options?.authorizeTool,tool,{point:p})
+    const result=receive(tool,item.material,item.volumeM3,hit.point,data.tick+1,moisture)
     return world.edit({mode:'dig',center:item.center,revision:pages.revision,workBudget:result.workJ})
   }
   function place(x,z,ticket) {
@@ -156,9 +159,12 @@ export async function play(save,options) {
       ticket,workBudget})
   }
   function select(hit,tool,ticket,brush,turn,moistureAt) {
-    return selectVoxel(pages,{hit,mode:tool==='place'?'fill':'dig',brush,turn,ticket,
+    return selectVoxel(pages,{hit,mode:tool==='place'?'fill':'dig',brush,turn,ticket,tool,
       actor:[player.x,player.y,player.z],reach:gameSpec.rules.reach,
-      resident:region=>world.active.get(region.join(','))?.lod===0,
+      resident:region=>{
+        const page=world.active.get(region.join(','))
+        return page?.lod===0?page:null
+      },
       permit(candidate,mode){
         const [x,y,z]=candidate.position
         check(candidate.center[1]>1,'Camada de base')
@@ -175,7 +181,24 @@ export async function play(save,options) {
         return receive(tool,material,volumeM3,{x,y,z},data.tick+1,moistureAt(x,z,material)).workJ
       }})
   }
-  function sculpt(shown,current) {
+  function sculpt(shown,current,moistureAt) {
+    check(sameVoxelSelection(shown,current)&&current.allowed,'Seleção desatualizada')
+    if(current.operation==='dig'){
+      const hit=toolContact(world,options?.authorizeTool,current.tool,{selection:current})
+      const live=[...world.active.values()].filter(q=>!q.lod)
+      const page=live.find(q=>q.serial===hit.id)
+      const source=live.find(q=>voxelSurfaceMatches(current,q.mesh))
+      // Two triangles can own the same seam point. Rapier orders equal
+      // witnesses by serial, Three by submission. Both must still be live.
+      check(source&&page&&Math.abs(source.x-page.x)<=1&&Math.abs(source.z-page.z)<=1,
+        'Superfície desatualizada')
+      check(isTool(current.tool)&&data.bag[current.tool],'Equipe uma ferramenta')
+      for(const c of current.cells){
+        const [x,,z]=c.position
+        const response=receive(current.tool,c.material,c.volumeM3,hit.point,data.tick+1,moistureAt?.(x,z,c.material))
+        check(response.workJ>=c.workBudget,'Trabalho insuficiente')
+      }
+    }
     return world.applyEdit(prepareVoxelSelection(pages,shown,current))
   }
   function build(kind,x,z) {
