@@ -56,7 +56,8 @@ function commandsFor(doc,duration){
 export function compileNpc(doc){
   const {npc,version,steps,articulation}=doc
   if(Object.keys(doc).some(k=>!['npc','version','steps','articulation','commands'].includes(k))||
-    !npc||npc.version!==1||Object.keys(npc).length!==7||!['man','woman'].includes(npc.model)||
+    !npc||npc.version!==1||Object.keys(npc).length!==(Object.hasOwn(npc,'adaptiveReach')?8:7)||
+    (Object.hasOwn(npc,'adaptiveReach')&&typeof npc.adaptiveReach!=='boolean')||!['man','woman'].includes(npc.model)||
     !Object.hasOwn(actions,npc.action)||!Object.hasOwn(terrains,npc.terrain)||!Object.hasOwn(directions,npc.direction)||
     ![npc.action,npc.terrain,npc.direction].every(k=>typeof k==='string')||
     !Number.isFinite(npc.strength)||npc.strength<0||npc.strength>180||typeof npc.recover!=='boolean')
@@ -107,7 +108,8 @@ export function driveNpc({rig,mesh,sim,person,spec,sample,resetMotion,referenceO
   }
   const contacts=createArticulatedContacts({rig,mesh})
   const profile=prepareHumanoidIntentProfile(articulation,rig,mesh,{rocker:!!commands,contacts})
-  const model=createIntentBody({id:1,rig,recipe:profile,planSteps:true,walkingResponse:!!commands,loadGait:!!commands,
+  if(npc.adaptiveReach===true)profile.recovery.bilateralReplant=true
+  const model=createIntentBody({id:1,rig,recipe:profile,adaptiveReach:npc.adaptiveReach===true,planSteps:true,walkingResponse:!!commands,loadGait:!!commands,
     freeHands:!!commands&&spec.recipe.steps.every(s=>s.action==='rest'),character:sim.character,physics:sim.physics,
     body:sim.body,place,contacts})
   const toes=articulation.supports.map(({bones})=>{
