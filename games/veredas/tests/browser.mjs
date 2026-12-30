@@ -1,5 +1,5 @@
 import {advanceBed} from '../src/farming.js'
-import {pressControl,waitForVoxelFrame} from './input.mjs'
+import {pressControl,pressPin,waitForVoxelFrame} from './input.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import { mkdirSync,writeFileSync } from 'node:fs'
@@ -30,8 +30,8 @@ async function memorySample() {
 const state=()=>p.evaluate(()=>veredas.state())
 const until=(fn,timeout=20000)=>p.waitForFunction(fn,null,{timeout})
 const wait=async(ms=450)=>p.waitForTimeout(capture?ms:80)
-async function click(id){await pressControl(p,'#'+id,3500);await wait()}
-async function pin(k){await pressControl(p,'[data-id="'+k+'"]',4000);await wait()}
+async function click(id){await pressControl(p,'#'+id,30000);await wait()}
+async function pin(k,operation){await pressPin(p,k,30000,operation);await wait()}
 async function use(x,z,operation=null) {
   const q=await p.evaluate(([x,z])=>veredas.screen(x,z),[x,z])
   await p.mouse.move(q.x,q.y,{steps:4})
@@ -117,13 +117,13 @@ try {
   await click('till')
   await use(3,1.5)
   await click('seed')
-  await pin('bed0')
+  await pin('bed0','sow')
   await travel('d',4.76)
   await p.keyboard.press('r')
   await wait()
   assert.equal((await state()).flask,3)
   await click('flask')
-  await pin('bed0')
+  await pin('bed0','water')
   assert.equal((await state()).flask,2)
   await log('irrigado')
   await click('mapBtn')
@@ -139,7 +139,7 @@ try {
   assert.ok(back.home && back.height===after.height && back.removed.includes('0:0:3'))
   await until(()=>veredas.state().beds[0].growth===1,90000)
   await log('maduro')
-  await pin('bed0')
+  await pin('bed0','harvest')
   assert.ok((await state()).bag.grain)
   await click('inventory')
   await click('craft-board')
