@@ -242,3 +242,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px}
  #workshop,#desk,#edits{gap:4px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Compact north-up map shares the detailed map's actual terrain authority. */
+#minimap{position:fixed;z-index:2;top:91px;right:22px;width:176px;padding:5px;display:flex;flex-direction:column;gap:3px;background:#182e24ed;border:1px solid #d2ba8055;border-radius:12px;box-shadow:var(--shadow);color:#efdfb5;min-height:0}
+#minimap:hover{background:#2a4534;border-color:#e2bd79}
+#minimap canvas{width:100%;height:auto;display:block;border-radius:7px;image-rendering:pixelated;border:1px solid #b9c2984d}
+#minimap .map-caption{display:flex;width:100%;justify-content:space-between;align-items:center;padding:0 3px;font-size:9px;letter-spacing:.35px}
+#minimap kbd{font-size:8px;padding:1px 3px}
+@media(max-width:980px){#minimap{top:72px;right:12px;width:155px}}
+@media(max-width:520px){#minimap{top:62px;right:8px;width:125px;padding:4px}#minimap .map-caption{font-size:8px}}
