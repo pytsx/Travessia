@@ -319,7 +319,8 @@ export function controls(g,view,save,work=null) {
   $('inventory').setAttribute('aria-controls','pack')
   $('mapBtn').setAttribute('aria-controls','map')
   $('architect').setAttribute('aria-controls','workshop')
-  document.querySelectorAll('.close').forEach(q=>q.onclick=close)
+  // Each specialist panel owns its close action (including finishes).
+  document.querySelectorAll('#pack .close,#map .close').forEach(q=>q.onclick=close)
   $('packBackdrop').onclick=close
   document.querySelector('form').onsubmit=e=>{
     e.preventDefault()
