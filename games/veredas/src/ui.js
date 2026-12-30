@@ -7,6 +7,7 @@ import { riverWetAt,distance,names } from './land.js'
 import { stage } from './farming.js'
 import { createTreePinTargets } from './tool-contact.js'
 import { hudIcon } from './hud-icons.js'
+import {paintValleyMap,miniValleyMap} from './local-map.js'
 import {inventoryPreviews} from './inventory-previews.js'
 
 const tools=[
@@ -26,7 +27,8 @@ export function controls(g,view,save,work=null) {
   const treePins=createTreePinTargets(world),previews=inventoryPreviews()
   const pointer=mountGameCursor({root:document.body,surface:$('world'),dragButtons:[2],
     theme:{fill:'#f8ecd4',outline:'#26362d',action:'#e5b86d',build:'#b3d39e',invalid:'#e88f78',drag:'#ccd8c9',size:28,pressScale:.88,pulseMs:190,clickEffect:'ring-burst'}})
-  let tool='hand',ticket=null,mouse,aim,timeout,previous='',lastMap=-1
+  let tool='hand',ticket=null,mouse,aim,timeout,previous='',lastMap=-1,lastMini=-1
+  const drawMini=miniValleyMap($('miniChart'))
   let brush='cell',turn=0
   const sculpting=()=>['hoe','pick','place'].includes(tool)
   const reasons={boundary:'Camada protegida',reach:'Fora de alcance',empty:'Espaço vazio',
@@ -210,27 +212,10 @@ export function controls(g,view,save,work=null) {
       return 'Escolha a ferramenta'
     },tool==='till'||building(tool))
   }
+  const mapMarkers=()=>data.buildings.concat(data.beds,g.pieces().filter(p=>p.kind==='floor'))
   function map() {
     const {land}=world,sky=g.weather(),ctx=$('chart').getContext('2d')
-    for(let i=0;i<120;i++)for(let j=0;j<80;j++){
-      const x=player.x+(i-60)*.5,z=player.z+(j-40)*.5
-      ctx.fillStyle=riverWetAt(land,x,z,land.heightAt(x,z))?'#368d99':['#e4c693','#95ad69','#737965'][land.materialAt(x,z)]
-      ctx.fillRect(i*4,j*4,4,4)
-    }
-    for(let i=-2;i<=2;i++)for(let j=-1;j<=1;j++) {
-      const w=sky.source.sampleAt(player.x+i*10,player.z+j*10)
-      if(w.rain>.02) {
-        ctx.fillStyle='#f5f6e9'
-        ctx.font='bold 14px Inter'
-        ctx.fillText('☁ '+percent(w.rain),218+80*i,140+80*j)
-      }
-    }
-    for(const b of data.buildings.concat(data.beds,g.pieces().filter(p=>p.kind==='floor'))) {
-      ctx.fillStyle=b.kind?'#5b381b':'#fbe277'
-      ctx.fillRect(235+8*(b.x-player.x),155+8*(b.z-player.z),10,10)
-    }
-    ctx.beginPath();ctx.arc(240,160,6,0,7);ctx.fillStyle='#cd402f';ctx.fill()
-    ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke()
+    paintValleyMap(ctx,{land,sky,player,markers:mapMarkers()})
     $('coords').textContent='Leste '+player.x.toFixed(1)+' m　 Sul '+player.z.toFixed(1)+' m　 •　 60 × 40 m'
     const w=sky.state
     const readings=[['Chuva',w.rain],['Umidade',w.humidity],['Índice térmico',w.temperature],['Nuvens',w.cloud]]
@@ -252,6 +237,13 @@ export function controls(g,view,save,work=null) {
     if($('sky').textContent!==symbol)$('sky').textContent=symbol
     if($('forecast').textContent!==forecast)$('forecast').textContent=forecast
     if(!$('map').hidden && lastMap!==Math.floor(data.tick/30)) {lastMap=Math.floor(data.tick/30);map()}
+    const miniVisible=$('pack').hidden&&$('map').hidden&&!builder.current
+    $('minimap').hidden=!miniVisible
+    if(!miniVisible)lastMini=-1
+    else if(lastMini!==Math.floor(data.tick/30)){
+      lastMini=Math.floor(data.tick/30)
+      drawMini({land:world.land,sky:g.weather(),player,markers:mapMarkers()})
+    }
     if(builder.current){
       const shown=builder.current.shown // Already consumed by view.render this frame.
       treePins.clear();aim=null;builder.tick()
@@ -330,6 +322,7 @@ export function controls(g,view,save,work=null) {
   $('location').textContent='Vale '+data.seed
   $('inventory').onclick=()=>panel('pack')
   $('mapBtn').onclick=()=>panel('map')
+  $('minimap').onclick=()=>panel('map')
   $('save').onclick=()=>action(()=> 'Propriedade salva',false)
   $('seed').title='Semear em um canteiro vazio · 7'
   $('inventory').setAttribute('aria-controls','pack')
@@ -401,5 +394,8 @@ export function controls(g,view,save,work=null) {
     if(e.code==='KeyM')panel('map')
   })
   refresh()
+  // Prepare the first compact raster while the game's loading cover exists.
+  drawMini({land:world.land,sky:g.weather(),player,markers:mapMarkers()})
+  lastMini=Math.floor(data.tick/30)
   return {tick,keys,message,disposeCursor:pointer.dispose,get editor(){return builder.current},get tool(){return tool},get aim(){return aim}}
 }
