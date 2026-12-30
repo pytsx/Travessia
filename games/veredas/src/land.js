@@ -47,6 +47,6 @@ export function landscape(seed) {
     }
     return items
   }
-  return {seed,cellSize:cell,materials:Object.keys(profiles),profiles,deepMaterial:2,
+  return {seed,generatorKey:'veredas-river-v1',cellSize:cell,materials:Object.keys(profiles),profiles,deepMaterial:2,
     heightAt,materialAt,margin,river,entities}
 }

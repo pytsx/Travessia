@@ -10,11 +10,24 @@ const loading=document.getElementById('loading')
 async function boot() {
   const query=new URLSearchParams(location.search)
   const seed=Number(query.get('seed')??edition?.terrain.seed??gameSpec.world.seed)
-  const slot='travessia:veredas:1:'+seed+(edition?':'+JSON.stringify(edition):'')
+  const slot='travessia:veredas:2:'+seed+(edition?':'+JSON.stringify(edition):'')
   if(edition)document.title=edition.title
   let raw=null,accessible=true
   try{raw=localStorage.getItem(slot)}catch{accessible=false}
-  const game=await farm(raw?JSON.parse(raw):generate(seed))
+  let dataIn=raw?JSON.parse(raw):generate(seed)
+  // Only a known original seed + authored slot can opt into v1 import.
+  // Never guess the source of a detached v1 snapshot or overwrite it.
+  if(!raw && accessible && query.get('import')==='v1'){
+    const legacy=JSON.parse(localStorage.getItem(slot.replace(':2:',':1:')))
+    if(legacy?.seed!==seed || legacy.version!==1 || legacy.generator!==1 || legacy.matter?.version!==1)
+      throw Error('Save antigo incompatível')
+    const empty=await farm(generate(seed))
+    try{
+      dataIn={...legacy,version:2,recipe:generate(seed).recipe,
+        matter:{...legacy.matter,version:2,recipeKey:empty.world.pages.snapshot().recipeKey}}
+    }finally{empty.world.dispose()}
+  }
+  const game=await farm(dataIn)
   const {world}=game,{data,player}=world
   if(data.seed!==seed)throw Error('O save pertence a outra seed')
   const viewPromise=landscapeView(document.getElementById('world'),game)
@@ -23,9 +36,9 @@ async function boot() {
   function save(){
     if(!accessible)throw Error('Armazenamento local indisponível')
     try {localStorage.setItem(slot,JSON.stringify(world.snapshot()))}
-    catch {accessible=false;throw Error('Não foi possível gravar neste navegador')}
+    catch {throw Error('Gravação falhou. Ação cancelada.')}
   }
-  const ui=controls(game,view,save)
+  const ui=controls(game,view,accessible?save:()=>{})
   const persist=()=>{if(accessible)try{save()}catch(e){ui.message(e.message)}}
   addEventListener('pagehide',persist)
   document.addEventListener('visibilitychange',()=>{if(document.hidden)persist()})
@@ -59,7 +72,7 @@ async function boot() {
       colliders:world.physics.terrainCount,cache:world.pages.cached,weather:{...game.weather().state}}),
     screen:(x,z)=>view.project(world.surface(x,z)),
     height:(x,z)=>world.surface(x,z)?.y,
-    metrics:()=>probe.read()
+    metrics:()=>({...probe.read(),regions:world.timings})
   }
   requestAnimationFrame(frame)
 }

@@ -9,7 +9,31 @@ export function voxelPages(options, saved, api) {
   const { chunkCells: n, maxDeltas } = api.voxelBudget
   const side = n * cellSize, chunks = [3, 1, 3], key = p => p.join(',')
   const cache = new Map(), deltas = new Map(), cargo = new Map()
-  let revision = 0
+  let revision = 0, epoch = 0, writing = false
+  // Presentation choices are deliberately absent. Swapping extractors never
+  // changes which positive lattice sample a transported lot belongs to.
+  const canonical = value => JSON.stringify(value,(_,v)=>v && typeof v==='object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v)
+  const recipeKey = canonical({seed,cellSize,materials,profiles,deepMaterial,n,
+    generator:options.generatorKey??[String(heightAt),String(materialAt)]})
+  function atomic(run) {
+    if(writing)throw Error('Concurrent voxel transaction')
+    const oldRevision=revision, before=[...deltas], tickets=[...cargo]
+    writing=true
+    try {
+      const value=run()
+      if(value?.then)throw TypeError('Synchronous transaction required')
+      return value
+    } catch(e) {
+      deltas.clear()
+      cargo.clear()
+      for(const [k,v] of before)deltas.set(k,v)
+      for(const [k,v] of tickets)cargo.set(k,v)
+      revision=oldRevision
+      epoch++
+      throw e
+    } finally {writing=false}
+  }
   const check = ok => { if (!ok) throw RangeError('Invalid paged voxel state') }
   const int = Number.isSafeInteger
   function point(k) {
@@ -48,7 +72,7 @@ export function voxelPages(options, saved, api) {
       massKg:profiles[material].densityKgM3*volumeM3})
   }
   function load(s) {
-    check(dataRow(s,['version','revision','deltas','carried']) && s.version === 1 &&
+    check(dataRow(s,['version','recipeKey','revision','deltas','carried']) && s.version === 2 && s.recipeKey === recipeKey &&
       int(s.revision) && s.revision >= 0 && Array.isArray(s.deltas) && Array.isArray(s.carried) &&
       s.deltas.length+s.carried.length <= maxDeltas && s.deltas.length <= s.revision &&
       s.revision+s.carried.length <= api.MAX_REVISION && (s.revision-s.carried.length)%2 === 0)
@@ -95,6 +119,7 @@ export function voxelPages(options, saved, api) {
     return home === null ? null : identity(home)
   }
   function prepare(request) {
+    const generation = epoch
     const at = key(request.center), p = point(at), region = sector(p)
     const field = project(...region)
     const tx = field.prepare({...request,center:source(...region).local(p)})
@@ -111,11 +136,11 @@ export function voxelPages(options, saved, api) {
     })
     return Object.freeze({keys:Object.freeze(keys),item,effort:tx.effort,
       mesh(x,z,lod=0) {
-        check(revision === tx.from)
+        check(epoch === generation && revision === tx.from)
         return mesh(x,z,lod,next)
       },
       commit() {
-        check(revision === tx.from)
+        check(epoch === generation && revision === tx.from)
         if (next.has(at)) deltas.set(at,value)
         else deltas.delete(at)
         if (dig) cargo.set(ticket,item)
@@ -124,8 +149,8 @@ export function voxelPages(options, saved, api) {
         return item
       }})
   }
-  return Object.freeze({read,prepare,mesh,side,carried:()=>[...cargo.values()],
+  return Object.freeze({read,prepare,mesh,side,atomic,carried:()=>[...cargo.values()],
     get revision(){return revision},get cached(){return cache.size},
-    snapshot:()=>({version:1,revision,deltas:[...deltas].sort(([a],[b])=>a<b?-1:a>b?1:0),
+    snapshot:()=>({version:2,recipeKey,revision,deltas:[...deltas].sort(([a],[b])=>a<b?-1:a>b?1:0),
       carried:[...cargo.values()].map(({ticket,home})=>[ticket,home])})})
 }

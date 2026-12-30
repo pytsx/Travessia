@@ -2,19 +2,23 @@ import { worldStream, fixedStep } from '@travessia/engine'
 import { characterWorld, prepareCharacters } from '@travessia/engine/character-controller'
 import { createVoxelPages } from '@travessia/engine/voxel-world'
 import { gameSpec } from '../game.js'
-import { start as authored } from './edition.js'
+import { recipes } from './recipes.js'
+import { edition, start as authored } from './edition.js'
 import { cell, landscape, region, size } from './land.js'
 
 export const streaming = Object.freeze({radius:2, budget:1, size})
 export const check = (condition,message='Save inválido') => { if (!condition) throw RangeError(message) }
 export const uint = n => Number.isSafeInteger(n) && n>=0
+// Identity includes authored entities, prices and generator contract. Keep
+// v1 files intact in their original browser slot when migration is needed.
+const recipe=JSON.stringify([gameSpec.rules.generator,edition??null,recipes])
 export function generate(seed=gameSpec.world.seed) {
-  return {version:1,generator:gameSpec.rules.generator,seed,tick:0,player:null,
+  return {version:2,recipe,generator:gameSpec.rules.generator,seed,tick:0,player:null,
     removed:[],bag:{},buildings:[],beds:[],matter:null}
 }
 export async function openWorld(save=generate()) {
   const data=structuredClone(save)
-  check(data.version===1 && data.generator===gameSpec.rules.generator && uint(data.seed) &&
+  check(data.version===2 && data.recipe===recipe && data.generator===gameSpec.rules.generator && uint(data.seed) &&
     data.seed<=0xffffffff && uint(data.tick) && data.tick<2**40)
   const land=landscape(data.seed), pages=createVoxelPages(land,data.matter)
   const removed=new Set(data.removed)
@@ -33,18 +37,25 @@ export async function openWorld(save=generate()) {
     Math.abs(player.vy)<60 && typeof player.grounded==='boolean')
   const physics=characterWorld({height:()=>0},{...c,extent:50000,streamedTerrain:true,terrainOcclusion:true})
   const active=new Map()
+  const timings=[]
   let serial=0, revision=-1, error, obstacles=[],changed=0,focus
   function load(key,{x,z,lod},owner=pages) {
-    return {key,x,z,lod,atRevision:pages.revision,mesh:owner.mesh(x,z,lod),serial:++serial,
+    const start=performance.now(), mesh=owner.mesh(x,z,lod)
+    timings.push({ms:performance.now()-start,edit:owner!==pages,lod})
+    if(timings.length>128)timings.shift()
+    return {key,x,z,lod,atRevision:pages.revision,mesh,serial:++serial,
       items:land.entities(x,z).filter(q=>!removed.has(q.id))}
   }
   const stream=worldStream({...streaming,seed:data.seed,loadSector:load,onError:e=>{error=e}})
   function entities() {return [...active.values()].filter(p=>!p.lod).flatMap(p=>p.items)}
-  function sync(solids=obstacles) {
-    obstacles=solids
-    physics.sync([...solids,...entities().filter(q=>q.kind==='tree').map(q=>({
+  const refit=physics.sync
+  const solidsFor=solids=>[...solids,...entities().filter(q=>q.kind==='tree').map(q=>({
       id:q.id,x:q.x,z:q.z,bottom:q.y-.22,top:q.y+2.8,r:.18
-    }))])
+    }))]
+  function sync(solids=obstacles) {
+    try {physics.sync(solidsFor(solids))}
+    catch(e){refit(solidsFor(obstacles));throw e}
+    obstacles=solids
     changed++
   }
   // Register every incoming native mesh first. A failed staging operation
@@ -94,7 +105,35 @@ export async function openWorld(save=generate()) {
     update(observer)
   }
   function editable(x,z) {return active.get(region(x,z))?.lod===0}
+  let pending=null
+  function atomic(run,store) {
+    if(pending)return run()
+    const initial={...data,bag:{...data.bag},beds:data.beds.slice(),buildings:data.buildings.slice()}
+    const plants=data.beds.map(b=>({...b})), old=new Map(active), harvested=[...removed], prior=obstacles
+    const undo=pending=[]
+    try {
+      return pages.atomic(()=>{
+        const result=run()
+        if(store?.()?.then)throw Error('Save must be synchronous')
+        return result
+      })
+    } catch(e) {
+      for(const f of undo.reverse())f()
+      active.clear()
+      for(const [k,q] of old)active.set(k,q)
+      removed.clear()
+      for(const id of harvested)removed.add(id)
+      for(const k of Object.keys(data))if(!Object.hasOwn(initial,k))delete data[k]
+      Object.assign(data,initial)
+      initial.beds.forEach((b,i)=>Object.assign(b,plants[i]))
+      obstacles=prior
+      refit(solidsFor(prior))
+      changed++
+      throw e
+    } finally {pending=null}
+  }
   function edit(request) {
+    if(!pending)return atomic(()=>edit(request))
     const [gx,,gz]=request.center
     check(editable(gx*cell,gz*cell),'Região indisponível')
     const tx=pages.prepare(request)
@@ -104,15 +143,30 @@ export async function openWorld(save=generate()) {
       const old=active.get(k)
       if(old)next.set(k,{...load(k,old,tx),source:old.source??old})
     }
-    swap(next,tx.commit)
+    // Reuse the heightfield host's reversible Rapier shape swap. Keep
+    // the original ids live through refit and the single durable write.
+    for(const [k,q] of next){
+      const old=active.get(k)
+      if(q===old)continue
+      if(!q.lod){
+        const stage=physics.stageTerrainPartEdit(old.serial,q.mesh.vertices,q.mesh.indices)
+        pending.push(()=>stage.rollback())
+        stage.commit()
+        q.serial=old.serial
+      }
+      active.set(k,q)
+    }
+    sync()
+    tx.commit()
     return tx.item
   }
   function remove(id) {
+    if(!pending)return atomic(()=>remove(id))
     const q=entities().find(v=>v.id===id)
     check(q && !removed.has(id),'Recurso indisponível')
     removed.add(id)
     const page=active.get(region(q.x,q.z))
-    page.items=page.items.filter(v=>v.id!==id)
+    active.set(page.key,{...page,source:page.source??page,items:page.items.filter(v=>v.id!==id)})
     sync()
   }
   function step(dx,dz,jump=false) {
@@ -138,7 +192,7 @@ export async function openWorld(save=generate()) {
     const {x,y,z,vy,grounded}=player
     return structuredClone({...data,player:{x,y,z,vy,grounded},removed:[...removed].sort(),matter:pages.snapshot()})
   }
-  return {player,pages,land,data,physics,active,removed,entities,remove,step,edit,editable,top,
+  return {timings,atomic,player,pages,land,data,physics,active,removed,entities,remove,step,edit,editable,top,
     surface,snapshot,update,settle,sync,get changed(){return changed},get backlog(){return stream.backlog},
     dispose(){stream.dispose();physics.dispose();active.clear()}}
 }

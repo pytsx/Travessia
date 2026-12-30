@@ -44,17 +44,18 @@ function storage(b) {
 }
 export function advanceBed(seed,b,tick) {
   const until=boundary(tick)
-  if(until<=b.last || b.growth===1)return
+  if(until<=b.last)return
   const {soil,bounds}=storage(b), grid=weatherGrid(seed,b.x,b.z,4)
-  // Integrate one-second bins rather than frames. Once ripe the crop is
-  // stable. Fallow beds use the engine's dormant-cell relaxation on entry.
-  while(b.last<until && b.growth<1) {
-    const next=b.planted?b.last+60:until
+  // Moisture keeps evolving through harvest and fallow periods. The
+  // slowest relaxation is .0675/s. After 600 s its memory is below 3e-18.
+  while(b.last<until) {
+    const growing=b.planted && b.growth<1
+    const next=growing?b.last+60:Math.max(b.last+60,until-36000)
     const source=grid.update(next)
     soil.step(next,bounds,source)
     b.moisture=soil.moistureAt(b.x,b.z)
     b.last=next
-    if(!b.planted)continue
+    if(!growing)continue
     const warmth=source.sampleAt(b.x,b.z).temperature
     const thermal=clamp(1-1.55*Math.abs(warmth-wheat.temperature),.35,1)
     const hydration=clamp((b.moisture-wheat.waterMin)/(wheat.waterIdeal-wheat.waterMin),0,1)
@@ -88,7 +89,9 @@ export async function farm(save) {
     if(!byRegion.has(k))byRegion.set(k,[])
     byRegion.get(k).push(b)
   }
-  data.beds.forEach(index)
+  let indexed
+  function reindex(){byRegion.clear(); data.beds.forEach(index);indexed=data.beds}
+  reindex()
   let live,updated=-1,revision=-1
   function weather() {
     if(!live||Math.abs(player.x-live.originX)>28||Math.abs(player.z-live.originZ)>28)
@@ -97,6 +100,7 @@ export async function farm(save) {
     return live
   }
   function residentBeds() {
+    if(indexed!==data.beds)reindex()
     return [...world.active.keys()].flatMap(k=>byRegion.get(k)??[])
   }
   function update() {
@@ -104,7 +108,7 @@ export async function farm(save) {
     if(updated!==boundary(data.tick)||revision!==world.changed) {
       updated=boundary(data.tick)
       revision=world.changed
-      for(const b of residentBeds()) if(b.planted)advanceBed(data.seed,b,data.tick)
+      for(const b of residentBeds()) advanceBed(data.seed,b,data.tick)
     }
   }
   function till(x,z) {

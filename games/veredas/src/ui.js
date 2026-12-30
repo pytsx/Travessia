@@ -40,8 +40,7 @@ export function controls(g,view,save) {
   }
   function action(fn) {
     try {
-      const note=fn()
-      save()
+      const note=world.atomic(fn,save)
       if(note)message(note)
     } catch(e){message(e.message)}
     refresh()
