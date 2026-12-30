@@ -525,7 +525,7 @@ export async function laboratory(published) {
       $('player-interaction').hidden=false
       if(editor){$('command').hidden=true;$('menu').hidden=true}
       $('controls').textContent = voxel?'WASD move · Shift corre · Espaço pula · Mouse olha · Esc edita · exploração em primeira pessoa':
-        'WASD move · Shift corre · '+(movementProfile(profileId).dash?'Toque duplo WASD esquiva · ':'')+'Espaço pula · E interage · V troca a câmera · Clique para capturar o mouse e disparar · Esc edita'
+        'WASD move · Shift corre · '+(movementProfile(profileId).dash?'Toque duplo WASD esquiva · ':'')+'Espaço pula · E interage · V troca a câmera · Shift + arrastar mira · Clique captura o mouse · Esc edita'
       if(!editor){$('panel').dataset.session='playing';$('controls').textContent=$('controls').textContent.replace('Esc edita','Esc menu')}
       if(!crossing){paintJourney();prepareSuccessor()}
       status('Controle o jogador da Travessia dentro deste mundo.')

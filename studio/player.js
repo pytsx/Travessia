@@ -56,7 +56,12 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
     context()
     const result=control.pointerDown(event.button,{locked:document.pointerLockElement===canvas})
     if(result.fire)fire()
-    else if(result.capture){dragging=true;activateViewport(canvas)}
+    else if(result.capture){
+      // Shift-drag keeps the cursor free for an aimed gesture. A plain
+      // click still requests the engine's regular first-person capture.
+      dragging=true
+      activateViewport(canvas,{pointerLock:!event.shiftKey})
+    }
   })
   window.addEventListener('pointerup',event=>{control?.pointerUp(event.button);if(event.button===0)dragging=false})
   canvas.addEventListener('pointercancel',event=>{control?.pointerUp(event.button);dragging=false})

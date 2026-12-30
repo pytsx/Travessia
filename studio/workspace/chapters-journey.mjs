@@ -68,7 +68,7 @@ export async function finishChapters({p,mark,action,waitHud,shot}){
    }finally{await p.keyboard.up('w');await p.keyboard.up('Shift')}
  }
  await move()
- for(const [i,[title,,,reward,name,line]] of chapters.entries()){
+ for(const [i,[title,scene,,reward,name,line]] of chapters.entries()){
    mark('Jogar · '+title)
    await waitHud(title)
    await p.focus('#lab-canvas')
@@ -76,6 +76,24 @@ export async function finishChapters({p,mark,action,waitHud,shot}){
      await waitHud('1  Aceitar')
      action('key','1');await p.keyboard.press('1');await waitHud('saída')
    }else if(name){
+     // The second guard stands downhill. Aim at the torso by dragging the
+     // same reticle as in the editor. Never alter the camera or shot state.
+     if(scene==='dusk'){
+       await p.waitForFunction(()=>Number(document.querySelector('#lab-player-motion').dataset.tick)>14)
+       await shot('mira-antes')
+       const box=await p.locator('#lab-canvas').boundingBox()
+       const x=Math.round(box.x+box.width/2),y=Math.round(box.y+box.height/2)
+       action('drag','Shift + arraste',{from:[x,y],to:[x,y+92]})
+       await p.mouse.move(x,y);await p.keyboard.down('Shift')
+       try{
+         await p.mouse.down()
+         try{await p.mouse.move(x,y+92,{steps:4})}finally{await p.mouse.up()}
+       }finally{await p.keyboard.up('Shift')}
+       assert.equal(await p.evaluate(()=>document.pointerLockElement===null),true)
+       const tick=Number(await p.getAttribute('#lab-player-motion','data-tick'))
+       await p.waitForFunction(t=>Number(document.querySelector('#lab-player-motion').dataset.tick)>t+6,tick)
+       await shot('mira-depois')
+     }
      for(const hp of [54,18,0]){
        await p.waitForFunction(()=>document.querySelector('#lab-performance').value.includes('recarga 0'))
        action('key','Q');await p.keyboard.down('q')

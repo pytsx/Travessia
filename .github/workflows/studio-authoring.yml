@@ -160,6 +160,16 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
           node studio/workspace/campaign-video.mjs dist/Margens.mp4 dist/bridge-proof
+      - name: Estender o projeto da ponte e jogar até a última cena
+        if: matrix.task == 'crossing'
+        shell: bash
+        env:
+          BRIDGE_EXTEND: '1'
+          BRIDGE_DOCUMENT: dist/bridge-proof/Margens.json
+          BRIDGE_DIR: dist/eight-margens
+        run: |
+          set -euo pipefail
+          node studio/workspace/crossing-browser.mjs 2>&1 | tee dist/eight-margens.log
       - name: Evidências da jornada
         if: always()
         uses: actions/upload-artifact@v4
@@ -174,5 +184,6 @@ jobs:
             dist/return-proof/
             dist/bridge-proof/
             dist/Margens.mp4*
+            dist/eight-margens/
             !dist/bridge-proof/frames/
           if-no-files-found: error
