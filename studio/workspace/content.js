@@ -1,9 +1,9 @@
 import {$,lab} from './adapter.js'
 import {matches} from './model.js'
 import {icon} from './icons.js'
-const symbols={actor:'actor',ball:'sphere',platform:'group',target:'target',block:'cube',
+const symbols={guide:'actor',ally:'actor',enemy:'actor',actor:'actor',ball:'sphere',platform:'group',target:'target',block:'cube',
   forest_oak_young:'tree',forest_oak_crooked:'tree',forest_oak_mature:'tree',forest_oak_spreading:'tree',tree_small_02:'tree',shrub_02:'grass',grass_bermuda_01:'grass',rock_07:'rock',glb:'cube',import:'open'}
-const category=type=>type.startsWith('material:')?'Materiais':({actor:'Personagens',glb:'Modelos GLB',import:'Importação',
+const category=type=>type.startsWith('material:')?'Materiais':({guide:'Personagens',ally:'Personagens',enemy:'Personagens',actor:'Personagens',glb:'Modelos GLB',import:'Importação',
   forest_oak_young:'Natureza',forest_oak_crooked:'Natureza',forest_oak_mature:'Natureza',forest_oak_spreading:'Natureza',tree_small_02:'Natureza',shrub_02:'Natureza',rock_07:'Natureza',grass_bermuda_01:'Natureza'})[type] || 'Objetos'
 const short=name=>name.split(' · ')[0].replace(' com fundação','').replace(' articulado','')
 export function outliner(api,onPick) {

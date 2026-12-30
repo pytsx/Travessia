@@ -1,3 +1,4 @@
+import {encounter} from './encounter.js'
 import {createNpcPatrolSession} from './authoring/moving-npc.js'
 import {stormSession} from './authoring/storm.js'
 import {observers} from './authoring/behavior.js'
@@ -70,7 +71,7 @@ export async function laboratory(published) {
     },
     cancel() { transforming = false; inspect(); status('Transformação cancelada.') }}:{})
   })
-  let project,actions,agents,storm,patrols
+  let project,actions,agents,storm,patrols,combat
   let edits = editor ? history(blank(), { load: validate, validate }) : null
   let publishedDocument
   let revision=0, message={text:"",error:false,sequence:0}, publishWorkspace=()=>{}
@@ -106,6 +107,11 @@ export async function laboratory(published) {
     canEdit:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
   }):null
   const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
+  const cast=editor?authorPorts.encounterPanel(fn=>{
+    if(!editAllowed())throw Error('Conclua a edição atual.')
+    change(d=>fn(d,selected))
+  },authorPorts.castHands):null
+  if(cast)$('tools').append(cast.panel)
   const land=editor?authorPorts.landscapePanel({
     async run(tool,options){
       if(!editAllowed())throw Error('Conclua a edição atual ou pressione Esc.')
@@ -117,7 +123,10 @@ export async function laboratory(published) {
         if(['path','spawn','arch','brush'].includes(tool)){
           pending={tool,options}
           status(tool==='path'?'Clique no início da trilha livre de vegetação.':'Clique no terreno. Esc cancela.')
-        }else change(d=>authorPorts.landscape(d,tool,options))
+        }else{
+          change(d=>authorPorts.landscape(d,tool,options))
+          if(tool==='grove'||tool==='river')view.overlook(field.crossing??0)
+        }
       }finally{setBusy(false)}
     },
     replace(asset,radius){
@@ -255,6 +264,7 @@ export async function laboratory(published) {
   let nextNavObservation=0
   function leavePlayer() {
     authoredHud.setActive(false)
+    combat?.dispose();combat=undefined
     storm?.dispose();storm=undefined
     agents?.dispose();agents=undefined
     patrols?.dispose();patrols=undefined
@@ -312,6 +322,7 @@ export async function laboratory(published) {
       const saved=sandbox?.entry.status==='ok'?sandbox.entry.value:null
       const restored=player.enter(sim,field,profileId,saved,voxel?{physics:voxel.physics,voxelSpawn}:view.sectorTerrain?{physics:view.sectorPhysics,residency:view.sectorTerrain}:view.riverPhysics?{physics:view.riverPhysics}:null,doc)
       if(saved&&!restored)sandbox.denyRestore()
+      combat=encounter(doc)
       agents=observers(view.recipes,doc,sim,field,actorSpec.actions)
       if(doc.npcPatrols){
         const visit=player.body
@@ -323,7 +334,7 @@ export async function laboratory(published) {
         canFire:()=>sim.shots.length<100,
         fire(speed){
           const {point,direction}=view.aim()
-          sim.fire(point,direction,speed,0)
+          sim.fire(point,direction,speed,0,(id,distance)=>combat?.hit(id,distance))
           fired++
           return sim.shots.at(-1)
         },
@@ -414,6 +425,7 @@ export async function laboratory(published) {
     }
     $('mannequin').value = doc.model ?? studioSpec.character.model
     $('movement-profile').value=doc.movementProfile??defaultMovementProfile
+    cast.sync(entity,doc,revision)
     land.sync(entity,doc)
     $('actor-fields').hidden = entity?.kind !== 'actor'
     if (entity?.kind === 'actor') {
@@ -563,11 +575,13 @@ export async function laboratory(published) {
     inspect()
   }
   function place(kind, x, z, asset) {
+    const role=Object.hasOwn(authorPorts.roles,kind)?kind:null
+    if(role)kind='actor'
     const used = new Set(doc.entities.map((e) => e.id))
     let id = 1
     while (used.has(id)) id++
     change(
-      (world) =>
+      (world) => {
         world.entities.push({
           id,
           kind,
@@ -578,7 +592,9 @@ export async function laboratory(published) {
           scale: 1,
           solid: kind!=='vegetation',
           ...(asset ? { asset } : {}),
-        }),
+        })
+        if(role)authorPorts.characterPreset(world,world.entities.at(-1),role)
+      },
       id,
     )
   }
@@ -596,7 +612,7 @@ export async function laboratory(published) {
     setBusy(true)
     try{
       if(species)await view.prepareVegetation()
-      if(type==='actor')await view.prepareActor()
+      if(type==='actor'||Object.hasOwn(authorPorts.roles,type))await view.prepareActor()
       if(!active)return false
       place(species?'vegetation':type,point.x,point.z,species?type:undefined)
       return true
@@ -608,11 +624,11 @@ export async function laboratory(published) {
     if (busy) return
     setBusy(true)
     try {
-      if (kind === 'actor') await view.prepareActor()
+      if (kind === 'actor'||Object.hasOwn(authorPorts.roles,kind)) await view.prepareActor()
       if(kind==='vegetation')await view.prepareVegetation()
       pending = { kind, asset }
       syncTransform()
-      status('Clique no terreno para inserir ' + kinds[kind].toLowerCase() + '. Esc cancela.')
+      status('Clique no terreno para inserir ' + (kinds[kind]??authorPorts.roles[kind]).toLowerCase() + '. Esc cancela.')
     } catch (error) {
       status(error.message, true)
     } finally {
@@ -640,6 +656,7 @@ export async function laboratory(published) {
     if(transition&&player.body)transition.update(player.body.z,player.body)
     storm?.step(player.body,climate?.state.storm??0)
     agents?.step(player.body)
+    if(player.body)combat?.step(player.body,agents?.intents,sim,field)
     patrols?.step(player.body)
     actions?.step()
     sim.step(dt)
@@ -716,7 +733,7 @@ export async function laboratory(published) {
       const stats=view.presentationStats(),a=actions?.inspect()
       const output=$('performance')
       output.hidden=false
-      const text=stats.gestures+(stats.gestures===1?' gesto':' gestos')+' · '+stats.effects+' VFX · '+
+      const text=(combat?combat.status+' · ':'')+stats.gestures+(stats.gestures===1?' gesto':' gestos')+' · '+stats.effects+' VFX · '+
         stats.particles+' partículas · '+(stats.faces?stats.faces+(stats.faces===1?' expressão · ':' expressões · '):'')+stats.materials+(stats.materials===1?' material':' materiais')+
         (stats.flights?' · VFX em voo '+stats.flights:'')+
         (stats.drops?' · '+stats.drops+' descartes':'')+
@@ -1023,6 +1040,7 @@ export async function laboratory(published) {
     for(const e of world.entities)if(e.kind==='glb')e.asset=incoming.get(e.asset).id
     requireOperationModelBindings(world,remappedOperations)
     if(editor)edits.edit((draft) => {
+      delete draft.spell
       delete draft.model
       delete draft.movementProfile
       delete draft.playProfile
@@ -1253,6 +1271,7 @@ export async function laboratory(published) {
     project.sync()
     const catalogue=[
       ...Object.entries(kinds).filter(([kind])=>!['vegetation','glb'].includes(kind)).map(([type,name])=>({type,name,source:'Nativo'})),
+      ...Object.entries(authorPorts.roles).map(([type,name])=>({type,name,source:'Personagem com comportamento'})),
       ...Object.entries(vegetationCatalogue).map(([type,entry])=>({type,name:entry.label,source:entry.procedural?'Procedural · atlas CC0':'Poly Haven · CC0'})),
       {type:'import',name:'Importar GLB',source:'glTF / GLB · até 12 MiB'},
       ...studioMaterialAssets
@@ -1263,7 +1282,7 @@ export async function laboratory(published) {
     const {port,notify}=workspacePort(()=>({
       revision,selected:selected==null?'':String(selected),
       objects:doc.entities.map(e=>({id:String(e.id),type:e.kind==='vegetation'?e.asset:e.kind,
-        name:e.kind==='vegetation'?vegetationCatalogue[e.asset].label:kinds[e.kind],
+        name:e.kind==='vegetation'?vegetationCatalogue[e.asset].label:e.character?.name??kinds[e.kind],
         asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
       catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body,running,posing:posePreview.blocked,busy,active,behaviorIds:[...(agents?.actorIds()??[]),...(patrols?.actorIds()??[])],
       elapsed:time,canEdit:available()&&!running&&!pending,

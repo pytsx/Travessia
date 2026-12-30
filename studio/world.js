@@ -1,3 +1,4 @@
+import {validateEncounter} from './encounter.js'
 import {validateNpcPatrols} from './authoring/moving-npc.js'
 import {validateStudioVoxelDocument,voxelPreviewDatum} from './voxel-terrain.js'
 import {validateStudioSegments} from './scene-transition.js'
@@ -161,6 +162,7 @@ export function validate(doc) {
     validateRigidProperties(e)
     ids.add(e.id)
   }
+  validateEncounter(doc)
   validateNpcPatrols(doc,worldExtent(doc))
   validateStudioLocalLights(doc,worldExtent(doc))
   const library=compileLibrary(doc,actorSpec.actions)
@@ -299,7 +301,7 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
       position:Object.freeze({x:point.x,y:point.y,z:point.z})}))
   }
   let hits = 0, contacts = 0, lastHit = '', time = 0
-  const groundContact=Object.freeze({}),shotActions=new WeakMap()
+  const groundContact=Object.freeze({}),shotActions=new WeakMap(),delivery=new WeakMap()
   const projectiles=projectileRuntime((isSectorWorld(doc)||doc.terrainProfile!==undefined)?{lab:{...studioSpec.projectiles.lab,extent:worldExtent(doc)}}:studioSpec.projectiles)
   const effects=combatEffects(studioSpec.combat,{
     physicalImpulse:(item,x,z)=>applyImpulse(item,x,z),
@@ -349,6 +351,8 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
         const item=terminal.group==='surface'?groundContact:terminal.target.item
         shotActions.get(terminal.projectile).hit(item,time,{x:shot.vx*.12,z:shot.vz*.12},
           {point:groundHit??hit,projectileContact:terminal})
+        const cast=delivery.get(shot)
+        if(cast&&item!==groundContact)cast.onHit(item.entity.id,Math.hypot(hit.x-cast.start.x,hit.y-cast.start.y,hit.z-cast.start.z))
         shots.splice(i,1)
       }else{
         // Lab contact precedes age/extent: collision commits no pose/age.
@@ -490,7 +494,7 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
       if (!physics.supported(id)) throw Error('Selecione um corpo dinâmico com colisão apoiado.')
       if(!applyImpulse(bodies.get(id),x,z))throw Error('Corpo sem terreno residente para o impulso.')
     },
-    fire(start, direction, speed, acceleration) {
+    fire(start, direction, speed, acceleration, onHit) {
       live();requireRiver()
       if(voxel)throw Error('Prévia volumétrica apenas para autoria; simulação ainda indisponível.')
       if (shots.length >= 100) throw Error('Limite de 100 projéteis em voo.')
@@ -504,6 +508,7 @@ export function simulate(doc, { field, foundations, river, voxel }, assets) {
       // One bounded action per actual launch, using the existing fixed clock.
       projectiles.launch('lab',shot)
       shotActions.set(shot,effects.begin('projectile-contact',time,shot))
+      if(onHit)delivery.set(shot,{onHit,start:{...start}})
       shots.push(shot)
     },
     step(dt) {

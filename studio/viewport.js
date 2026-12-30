@@ -737,6 +737,11 @@ export function viewport(canvas, assets, onTransform = {}) {
       nodes.forEach((n,i)=>{n.position.copy(saved[i][0]);n.quaternion.copy(saved[i][1]);n.scale.copy(saved[i][2])})
       return Math.max(...nodes.map((n,i)=>Math.max(...[n.position,n.quaternion,n.scale].flatMap((v,j)=>v.toArray().map((x,k)=>Math.abs(x-saved[i][j].toArray()[k]))))))
     },
+    overlook(z) {
+      orbit.target.set(0,1,z)
+      cam.position.set(3,23,z+21)
+      orbit.update()
+    },
     focus(id) {
       const visual = visuals.get(id)
       const target = visual
