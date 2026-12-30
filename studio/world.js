@@ -1,3 +1,4 @@
+import {validateMission,campaignData} from './campaign.js'
 import {validateEncounter} from './encounter.js'
 import {validateNpcPatrols} from './authoring/moving-npc.js'
 import {validateStudioVoxelDocument,voxelPreviewDatum} from './voxel-terrain.js'
@@ -163,6 +164,8 @@ export function validate(doc) {
     ids.add(e.id)
   }
   validateEncounter(doc)
+  validateMission(doc)
+  campaignData(doc)
   validateNpcPatrols(doc,worldExtent(doc))
   validateStudioLocalLights(doc,worldExtent(doc))
   const library=compileLibrary(doc,actorSpec.actions)

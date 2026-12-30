@@ -113,6 +113,10 @@ export function panels(root,values){
       <div id="ws-projects" hidden></div>
     </dialog>`
   // The world export template is already captured by laboratory() at this point.
+  $('ws-left').querySelector('.ws-search').after(lab('chapters'))
+  const story=toolButton('story','flag','Editar a campanha e as missões','Campanha')
+  $('ws-left').querySelector('.ws-heading').after(story)
+  $('ws-inspector-page').prepend(lab('story'))
   node('ws-view',lab('canvas'),document.querySelector('.studio-crosshair'),lab('authored-hud'))
   node('ws-history',use('undo','undo','Desfazer · Ctrl+Z'),use('redo','redo','Refazer · Ctrl+Shift+Z'))
   node('ws-transport',use('play','play','Jogar no mundo','Jogar'),

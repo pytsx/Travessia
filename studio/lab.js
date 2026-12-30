@@ -1,3 +1,4 @@
+import {campaignData,campaignWorld,campaignVisit,sceneDoc,checkCampaign} from './campaign.js'
 import {encounter} from './encounter.js'
 import {createNpcPatrolSession} from './authoring/moving-npc.js'
 import {stormSession} from './authoring/storm.js'
@@ -73,7 +74,63 @@ export async function laboratory(published) {
   })
   let project,actions,agents,storm,patrols,combat
   let edits = editor ? history(blank(), { load: validate, validate }) : null
-  let publishedDocument
+  let publishedDocument,journey,trip,journeyHud,travelTo
+  let crossing=false,restoreStage=false,warm
+  function prepareSuccessor(){
+    const id=trip?.next
+    // Start decoding only the next scene's packs, keeping a single live world.
+    warm=id?{id,ready:prepareScene(sceneDoc(journey.document,id).world).then(()=>null,e=>e)}:null
+  }
+  function paintJourney(){
+    if(!trip)return
+    if(!journeyHud){
+      journeyHud=document.createElement('div')
+      journeyHud.id='journey-hud'
+      journeyHud.style.cssText='position:absolute;left:50%;top:16px;transform:translateX(-50%);background:#0f171be6;color:#f8ead3;border:1px solid #ffffff23;padding:12px 20px;border-radius:8px;font:500 14px/1.55 system-ui;white-space:pre-line;text-align:center;pointer-events:none;z-index:2;max-width:80%'
+      canvas.parentNode.append(journeyHud)
+    }
+    journeyHud.hidden=false
+    journeyHud.dataset.chapter=trip.id
+    journeyHud.dataset.complete=String(trip.done)
+    const label=trip.message+(combat?'\n'+combat.status:'')
+    if(journeyHud.textContent!==label)journeyHud.textContent=label
+  }
+  async function prepareScene(scene){
+    if(['forest','rocky'].includes(scene.environment?.surface))await view.prepareTerrain()
+    if(scene.entities.some(e=>e.kind==='vegetation'))await view.prepareVegetation()
+    if(scene.entities.some(e=>e.kind==='actor'))await view.prepareActor()
+  }
+  async function travel(id){
+    const visit=trip
+    if(!visit||busy||!player.body||crossing)return
+    crossing=true
+    setRunning(false)
+    setBusy(true)
+    try{
+      const next=sceneDoc(journey.document,id).world
+      const failure=warm?.id===id?await warm.ready:await prepareScene(next)
+      if(failure)throw failure
+      if(!active||trip!==visit||!player.body)return
+      leavePlayer()
+      refresh(true,next)
+      restoreStage=true
+      setBusy(false)
+      await enterPlayer()
+      if(!player.body)throw Error(message.text)
+      visit.enter(id)
+      prepareSuccessor()
+      paintJourney()
+      canvas.focus()
+    }catch(e){
+      crossing=false
+      leavePlayer()
+      if(!editor)showPublishedMenu(true,e.message)
+      status(e.message,true)
+    }finally{crossing=false;setBusy(false);publishWorkspace()}
+  }
+  window.addEventListener('keydown',event=>{
+    if(trip&&player.body&&running&&!event.repeat&&!event.ctrlKey&&!event.metaKey)trip.choose(event.key)
+  })
   let revision=0, message={text:"",error:false,sequence:0}, publishWorkspace=()=>{}
   let doc,
     sim,
@@ -107,6 +164,18 @@ export async function laboratory(published) {
     canEdit:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
   }):null
   const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
+  const story=editor?authorPorts.chapterPanel({
+    commit(fn){
+      if(!editAllowed())throw Error('Conclua a edição atual.')
+      change(fn,null)
+      if(doc.riverCrossing)view.overlook(field.crossing)
+    },
+    point(fn){
+      if(!editAllowed())throw Error('Conclua a edição atual.')
+      pending={point:fn};syncTransform();status('Clique no terreno para definir a saída da missão.')
+    }
+  }):null
+  if(story)$('tools').append(story.panel,story.tree)
   const cast=editor?authorPorts.encounterPanel(fn=>{
     if(!editAllowed())throw Error('Conclua a edição atual.')
     change(d=>fn(d,selected))
@@ -283,6 +352,9 @@ export async function laboratory(published) {
     $('player-motion').hidden=true
     $('player-interaction').hidden=true
     setRunning(false)
+    if(crossing)return
+    if(journeyHud)journeyHud.hidden=true
+    journey=trip=travelTo=warm=undefined
     if(editor){
       $('tools').hidden=false;$('command').hidden=false;$('menu').hidden=false
       $('menu').setAttribute('aria-expanded','true');$('controls').textContent=editControls
@@ -307,6 +379,18 @@ export async function laboratory(published) {
     if(doc?.voxelTerrain&&!voxelPlayReady){status('Ponto inicial volumétrico sem apoio nativo; revise a posição.',true);return}
     setBusy(true)
     try {
+      if(!crossing&&doc.campaign){
+        journey=campaignData(doc)
+        checkCampaign(journey)
+        let storage
+        if(!editor)try{storage=localStorage}catch{}
+        trip=campaignVisit(journey,{storage,restore:!editor&&!publishedStarted})
+        if(trip.id!==journey.active){
+          await prepareScene(trip.world)
+          refresh(true,trip.world)
+          restoreStage=true
+        }
+      }
       await Promise.all([view.prepareActor(), player.prepare()])
       if (!active) return
       requireOperationModelBindings(doc,operationAssets)
@@ -365,9 +449,13 @@ export async function laboratory(published) {
       $('controls').textContent = voxel?'WASD move · Shift corre · Espaço pula · Mouse olha · Esc edita · exploração em primeira pessoa':
         'WASD move · Shift corre · '+(movementProfile(profileId).dash?'Toque duplo WASD esquiva · ':'')+'Espaço pula · E interage · V troca a câmera · Clique para capturar o mouse e disparar · Esc edita'
       if(!editor){$('panel').dataset.session='playing';$('controls').textContent=$('controls').textContent.replace('Esc edita','Esc menu')}
+      if(!crossing){paintJourney();prepareSuccessor()}
       status('Controle o jogador da Travessia dentro deste mundo.')
     } catch (error) {
-      if(transition||player.body)leavePlayer();else{sim?.endVoxelPlay?.();view.endPlayer()}
+      if(transition||player.body)leavePlayer();else{
+        sim?.endVoxelPlay?.();view.endPlayer()
+        if(!crossing){journey=trip=undefined;if(restoreStage){refresh();restoreStage=false}}
+      }
       status(error.message, true)
     } finally {
       setBusy(false)
@@ -427,6 +515,7 @@ export async function laboratory(published) {
     $('movement-profile').value=doc.movementProfile??defaultMovementProfile
     cast.sync(entity,doc,revision)
     land.sync(entity,doc)
+    story.sync(edits.document,revision)
     $('actor-fields').hidden = entity?.kind !== 'actor'
     if (entity?.kind === 'actor') {
       $('actor-model').value = entity.model ?? (entity.id % 2 ? 'man' : 'woman')
@@ -522,13 +611,13 @@ export async function laboratory(published) {
     $('fire').disabled=posePreview.blocked||!!doc?.voxelTerrain
     syncTransform()
   }
-  function refresh(rebuild = true) {
+  function refresh(rebuild = true,scene) {
     if(editor&&posePreview.blocked)endPosePreview(true)
     view.cancelTransform()
     if (player.body) leavePlayer()
     view.vfx?.stop()
     navigation.invalidate()
-    doc = editor?edits.document:publishedDocument
+    doc = scene??(editor?edits.document:publishedDocument)
     authoredHud.setDocument(doc.hud)
     const terrain = makeWorld(doc)
     field = terrain.field
@@ -660,6 +749,10 @@ export async function laboratory(published) {
     patrols?.step(player.body)
     actions?.step()
     sim.step(dt)
+    if(trip&&player.body&&!crossing&&!travelTo){
+      travelTo=trip.step(player.body,combat,player.interaction?.operations)
+      if(travelTo)queueMicrotask(()=>{const id=travelTo;travelTo=undefined;if(id)void travel(id)})
+    }
     for(const fact of sim.drainAudioFacts())audio.accepted(fact)
     time=next
     if(player.body&&navigation.ready&&time>=nextNavObservation){
@@ -668,10 +761,11 @@ export async function laboratory(published) {
     }
   }
   function tick(now) {
-    const elapsed = Math.min(0.1, (now - (last ?? now)) / 1000)
+    const wall = (now - (last ?? now)) / 1000
+    const elapsed = Math.min(0.1,wall)
     view.vfx?.elapsed(elapsed)
     last = now
-    if (elapsed) fps += (1 / elapsed - fps) * 0.1
+    if (wall>0) fps += (1 / wall - fps) * 0.1
     let finishAfterDraw=false
     if(editor&&posePreview.blocked){
       accumulator=0
@@ -719,6 +813,7 @@ export async function laboratory(published) {
       // Clean publication retains native interaction intent/acceptance; only
       // the raw internal entity ID is omitted from player-facing text.
       const diagnosticIds=publicationPolicy?.allows('diagnostics')!==false
+      paintJourney()
       authoredHud.update({body,operations:interaction?.operations})
       // Voxel exploration has no interaction host; clean publication suppresses IDs.
       writeStudioInteractionHint(hint,interaction,updateOperations,operationActionLabels,diagnosticIds)
@@ -869,7 +964,8 @@ export async function laboratory(published) {
     safely(()=>{step();syncTransform();metrics()})
   }
   resetSimulation=() => {
-    refresh(false)
+    refresh(restoreStage)
+    restoreStage=false
     status('Simulação reiniciada.')
   }
   $('reset').onclick=resetSimulation
@@ -895,7 +991,10 @@ export async function laboratory(published) {
       const point=groundPoint(event)
       if(!point)return
       const {x,z}=point
-      if(pending.tool){
+      if(pending.point){
+        pending.point({x,z})
+        status('Saída marcada. Aplique a missão para guardar.')
+      }else if(pending.tool){
         const {tool,options}=pending
         if(tool==='path'&&!options.from){
           options.from={x,z};status('Clique no fim da trilha. Esc cancela.');return
@@ -992,11 +1091,14 @@ export async function laboratory(published) {
     }
   }
   }
-  function serializeWorld() {
+  function serializeWorld(publish=false) {
     requireOperationModelBindings(doc,operationAssets)
+    const data=campaignData(doc)
+    if(publish)checkCampaign(data)
+    const output=publish&&data?campaignWorld(data,data.document.entry):doc
     const used = new Set(doc.entities.filter(e => e.kind === 'glb').map(e => e.asset))
     return JSON.stringify({
-      ...validate(doc),
+      ...validate(output),
       models: Object.fromEntries(Array.from(used, id => [id, encode(assets.get(id).bytes)])),
     })
   }
@@ -1007,7 +1109,7 @@ export async function laboratory(published) {
   const publishWorld = () => safely(() => {
     if(doc.voxelTerrain&&!voxelPlayReady)throw Error('Exportação volumétrica requer ponto inicial nativo válido.')
     const packageData=JSON.parse(document.getElementById('studio-game-package').textContent)
-    downloadWorld([publishedGameHtml({document:serializeWorld(),style:packageData.style,runtime:packageData.runtime,
+    downloadWorld([publishedGameHtml({document:serializeWorld(true),style:packageData.style,runtime:packageData.runtime,
       licenses:document.getElementById('studio-dependency-licenses').textContent})], 'text/html;charset=utf-8', 'html')
     status('HTML exportado. Abra o arquivo para jogar offline.')
   })
@@ -1018,6 +1120,8 @@ export async function laboratory(published) {
     try {
     const { models, ...world } = JSON.parse(text)
     validate(world)
+    const projectData=campaignData(world)
+    if(projectData&&editor)for(const scene of projectData.document.documents)await prepareScene(scene.world)
     if(['forest','rocky'].includes(environmentValues(world).surface))await view.prepareTerrain()
     let total = assetBytes
     for (const e of world.entities) {
@@ -1040,6 +1144,8 @@ export async function laboratory(published) {
     for(const e of world.entities)if(e.kind==='glb')e.asset=incoming.get(e.asset).id
     requireOperationModelBindings(world,remappedOperations)
     if(editor)edits.edit((draft) => {
+      delete draft.campaign
+      delete draft.mission
       delete draft.spell
       delete draft.model
       delete draft.movementProfile
@@ -1284,7 +1390,7 @@ export async function laboratory(published) {
       objects:doc.entities.map(e=>({id:String(e.id),type:e.kind==='vegetation'?e.asset:e.kind,
         name:e.kind==='vegetation'?vegetationCatalogue[e.asset].label:e.character?.name??kinds[e.kind],
         asset:e.asset??null,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,scale:e.scale,solid:e.solid,dynamic:e.dynamic===true})),
-      catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body,running,posing:posePreview.blocked,busy,active,behaviorIds:[...(agents?.actorIds()??[]),...(patrols?.actorIds()??[])],
+      catalogue,documents:(doc.studioRecipes?.items??[]).map(({kind,key})=>({kind,key})),playing:!!player.body||crossing,running,posing:posePreview.blocked,busy,active,behaviorIds:[...(agents?.actorIds()??[]),...(patrols?.actorIds()??[])],
       elapsed:time,canEdit:available()&&!running&&!pending,
       canUndo:edits.canUndo,canRedo:edits.canRedo,
       profile:doc.terrainProfile!==undefined||doc.voxelTerrain!==undefined,voxelAuthoringOnly:!!doc.voxelTerrain&&!voxelPlayReady,voxelWorld:!!doc.voxelTerrain,extent:worldExtent(doc)*2,

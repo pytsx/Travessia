@@ -11,7 +11,7 @@ export function revealControl(ui,field){
   field.animate?.([{outline:'2px solid #f6bc77'},{outline:'2px solid transparent'}],1000)
 }
 
-export function context(root,api,ui) {
+export function context(root,api,ui,back) {
   const find=document.createElement('div')
   find.id='ws-properties'
   find.innerHTML='<div class="ws-search">'+icon('search')+'<input type="search" id="ws-property" placeholder="Buscar propriedade" aria-label="Buscar propriedade em toda a cena"></div><div id="ws-hits" hidden></div>'
@@ -35,7 +35,7 @@ export function context(root,api,ui) {
     for(const {el,name,where} of results.sort((a,b)=>a.rank-b.rank).slice(0,24)){
       const b=document.createElement('button'),s=document.createElement('small')
       s.textContent=where;b.append(name,s)
-      b.onclick=()=>{close();revealControl(ui,el)}
+      b.onclick=()=>{close();back();revealControl(ui,el)}
       hits.append(b)
     }
     if(!hits.childElementCount)hits.textContent='Sem resultados para a seleção atual.'
@@ -69,7 +69,7 @@ export function context(root,api,ui) {
     for(const key of keys){
       const [name,glyph,id]=shortcuts[key],button=document.createElement('button')
       button.innerHTML=icon(glyph)+name;button.title=name
-      button.onclick=()=>{const target=$(id);revealControl(ui,target.matches('details')?target.querySelector('summary'):target)}
+      button.onclick=()=>{back();const target=$(id);revealControl(ui,target.matches('details')?target.querySelector('summary'):target)}
       quick.append(button)
     }
     if(!hits.hidden)lookup()

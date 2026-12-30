@@ -48,7 +48,19 @@ function mount(port,routes){
   const modal=$('ws-modal'),body=$('ws-modal-body')
   let wasPlaying=false,wasPosing=false,loading=false,previousId='',lastField,returnFocus
   const syncList=outliner(api,()=>ui.select('inspector',false))
-  context(root,api,ui)
+  const story=lab('story')
+  const storyMode=on=>{
+    story.hidden=!on
+    $('ws-inspector-page').classList.toggle('editing-story',on)
+    $('ws-story').setAttribute('aria-pressed',String(on))
+    if(on)ui.select('inspector')
+  }
+  storyMode(false)
+  $('ws-story').onclick=()=>storyMode(story.hidden)
+  lab('chapters').addEventListener('click',()=>storyMode(true))
+  $('ws-inspector').addEventListener('click',()=>storyMode(false))
+  lab('story').addEventListener('click',e=>{if(e.target.id==='story-back')storyMode(false)})
+  context(root,api,ui,()=>storyMode(false))
   library(api,ui.prefs,ui.save,()=>{ui.open('');lab('canvas').focus()},()=>ui.select('inspector'))
   function dialog(title,content,project=false){
     $('ws-title').textContent=title
@@ -142,7 +154,7 @@ function mount(port,routes){
   function refresh(){
     syncList()
     if(api.selected!==previousId){
-      if(api.selected)ui.select('inspector',false)
+      if(api.selected){storyMode(false);ui.select('inspector',false)}
       previousId=api.selected
       $('ws-error').textContent=''
     }

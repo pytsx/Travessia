@@ -398,3 +398,11 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 #ws[data-kind=actor] #lab-encounter{order:-1}
 #ws #ws-scroll #cast-person label:has([type=text]),#cast-actor{grid-column:1/-1}
 #ws #ws-scroll :is(#cast-apply,#cast-actor){background:#3c342b;color:#f7cb95}
+#ws #ws-story{justify-content:flex-start;padding:7px 14px;border-radius:0;color:var(--accent)}
+#ws #lab-chapters{flex:none;max-height:24%;padding:0 6px;overflow:auto}
+#ws #lab-chapters button{display:block;text-align:left;width:100%;overflow:hidden;text-overflow:ellipsis}
+#ws #lab-chapters button+button{border-left:1px solid #8c765c}
+#ws-inspector-page.editing-story>:not(#lab-story),#ws[data-document] :is(#ws-story,#lab-chapters){display:none!important}
+#ws #story-edit:not([hidden]){display:contents}
+#ws #lab-story :is(label:has(input:not([type=number])),#story-start,#story-save,#story-back){grid-column:1/-1}
+#ws #ws-scroll :is(#story-save,#story-start){color:#25201b;background:var(--accent);font-weight:600}

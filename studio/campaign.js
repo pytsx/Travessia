@@ -1,0 +1,154 @@
+import {createObjectiveRun} from '@travessia/engine'
+import {validateStudioSceneCollection} from './scene-collection-authoring.js'
+import {terrainDocumentBounds} from './terrain-profile.js'
+import {resolvePlayerSpawn} from './player-spawn.js'
+import {makeWorld,simulate} from './world.js'
+
+const requireValue=(ok,reason)=>{if(!ok)throw Error('Campanha · '+reason)}
+const name=(s,n=80)=>typeof s==='string'&&s.trim().length&&s.length<=n
+export const entrance=world=>world.playerSpawn??{version:1,x:0,z:7,yaw:0}
+export function sceneDoc(collection,id){
+  const key=collection.scenes.find(s=>s.id===id)?.document
+  const item=collection.documents.find(d=>d.id===key)
+  requireValue(item,'cena ausente')
+  return item
+}
+export function validateMission(world){
+  const m=world.mission
+  if(m===undefined)return
+  const bound=terrainDocumentBounds(world).playable
+  requireValue(name(m?.title)&&['reach','talk','defeat','operation'].includes(m.when)&&
+    [m.x,m.z,m.radius].every(Number.isFinite)&&Math.max(Math.abs(m.x),Math.abs(m.z))<=bound-.36&&
+    m.radius>=.5&&m.radius<=10&&typeof m.reward==='string'&&m.reward.length<=50,'confira o objetivo e o raio da saída')
+  if(m.when==='operation')requireValue(world.operations?.objectives?.length,'adicione interações com objetivos')
+  if(['talk','defeat'].includes(m.when)){
+    const a=world.entities.find(e=>e.id===m.actor)?.character
+    requireValue(a&&(m.when==='talk'?a.line.trim():a.role==='enemy'&&world.spell),'confira o personagem, sua fala ou o feitiço')
+  }
+}
+
+// While editing, the active world lives only in the host. Fill its slot on
+// a detached copy to validate through the existing engine collection codec.
+export function campaignData(world){
+  const c=world.campaign
+  if(c===undefined)return
+  requireValue(c?.version===1&&name(c.title)&&typeof c.id==='string'&&/^[a-z0-9-]{8,64}$/.test(c.id),'identidade inválida')
+  const raw=structuredClone(c.collection)
+  requireValue(raw?.topology==='sequence'&&Array.isArray(raw.documents)&&
+    raw.documents.every(d=>d?.world?.campaign===undefined),'use cenas sem campanhas aninhadas')
+  const current=sceneDoc(raw,c.active)
+  requireValue(current.world===null,'cena ativa duplicada')
+  const {campaign,models,...scene}=world
+  current.world=scene
+  for(const d of raw.documents){
+    requireValue(d.world&&d.world.voxelTerrain===undefined,'use cenas de superfície para ligar capítulos')
+    if(d.anchors.length===2){
+      d.anchors[0].spawn=entrance(d.world)
+      const m=d.world.mission
+      if(m)d.anchors[1].spawn={version:1,x:m.x,z:m.z,yaw:0}
+    }
+  }
+  const {document,collection}=validateStudioSceneCollection(raw)
+  requireValue(document.transitions.every(l=>l.mode==='discrete'&&sceneDoc(document,l.from.scene).anchors[1]?.id===l.from.anchor&&
+    sceneDoc(document,l.to.scene).anchors[0]?.id===l.to.anchor),'ligação sem entrada e saída compatíveis')
+  return {id:c.id,title:c.title,active:c.active,document,collection}
+}
+export function campaignWorld(data,id){
+  const collection=structuredClone(data.document),item=sceneDoc(collection,id)
+  const world=item.world
+  item.world=null
+  return {...world,campaign:{version:1,id:data.id,title:data.title,active:id,collection}}
+}
+export function checkCampaign(data){
+  if(!data)return
+  for(const id of data.collection.order){
+    const {world,title}=sceneDoc(data.document,id)
+    requireValue(world.mission,'defina uma missão em '+title)
+    let sim
+    try{
+      const terrain=makeWorld(world)
+      sim=simulate(world,terrain)
+      const obstacles=sim.colliders(true)
+      resolvePlayerSpawn(entrance(world),{field:terrain.field,obstacles})
+      const m=world.mission
+      resolvePlayerSpawn({version:1,x:m.x,z:m.z,yaw:0},{field:terrain.field,obstacles})
+    }catch(e){throw Error(title+' · '+e.message)}
+    finally{sim?.dispose()}
+  }
+}
+
+function storageKey(data){
+  let hash=2166136261
+  for(const ch of JSON.stringify(data.document))hash=Math.imul(hash^ch.charCodeAt(0),16777619)
+  return 'travessia.run.'+data.id+'.'+(hash>>>0).toString(36)
+}
+export function campaignVisit(data,{storage,restore=false}={}){
+  const key=storageKey(data),order=data.collection.order
+  let id=data.active,rewards=[],completed=[],notice=''
+  if(restore&&storage)try{
+    const saved=JSON.parse(storage.getItem(key))
+    if(saved?.version===1&&saved.id===data.id&&order.includes(saved.scene)&&Array.isArray(saved.completed)&&
+       saved.completed.length===order.indexOf(saved.scene)&&saved.completed.every((v,i)=>v===order[i])){
+      id=saved.scene;completed=saved.completed
+      rewards=completed.map(k=>sceneDoc(data.document,k).world.mission.reward).filter(Boolean)
+    }
+  }catch{notice='Progresso local indisponível'}
+  let run,world,mission,title,dialogue,choice,prompt,done=false,waiting=false
+  function open(scene){
+    id=scene
+    ;({world,title}=sceneDoc(data.document,id))
+    mission=world.mission
+    dialogue='';choice='';prompt='';waiting=false
+    const quests=[{id:'exit',next:null}],handlers={exit:ctx=>ctx.inside}
+    if(mission.when!=='reach'){
+      quests.unshift({id:'event',next:'exit'})
+      handlers.event=ctx=>ctx.event
+    }
+    run=createObjectiveRun({id:'chapter',quests},handlers,{visit:id})
+  }
+  open(id)
+  return {
+    get id(){return id},get world(){return world},get done(){return done},
+    get items(){return [...rewards]},get title(){return title},
+    get next(){return data.collection.successor(id)?.to.scene},
+    get message(){return [done?'Campanha concluída':title,done?'':prompt||mission.title,dialogue,
+      rewards.length?'Inventário · '+rewards.join(' · '):'',notice].filter(Boolean).join('\n')},
+    choose(key){if((key==='1'||key==='2')&&dialogue)choice=key},
+    step(body,combat,operations){
+      if(done||waiting)return
+      const m=mission
+      const distance=Math.hypot(body.x-m.x,body.z-m.z)
+      let event=false
+      if(run.current==='event'){
+        const actor=world.entities.find(e=>e.id===m.actor)
+        if(m.when==='talk'){
+          const near=Math.hypot(body.x-actor.x,body.z-actor.z)<=4
+          dialogue=near?actor.character.name+' · '+actor.character.line+'\n1  Aceitar  /  2  Adiar':''
+          prompt=m.title+' · Aproxime-se de '+actor.character.name
+          event=near&&choice==='1'
+          if(choice==='2')dialogue='Converse de novo quando quiser.'
+          choice=''
+        }else if(m.when==='defeat')event=combat?.health(m.actor)===0
+        else event=operations?.objective?.current===null
+      }else prompt=(m.when==='reach'?m.title:'Alcance a saída')+' · '+distance.toFixed(1)+' m'
+      const receipt=run.step({event,inside:body.grounded&&distance<=m.radius})
+      if(receipt?.from==='event'){dialogue='';prompt='Alcance a saída'}
+      if(!run.finished)return
+      waiting=true
+      if(m.reward)rewards.push(m.reward)
+      completed.push(id)
+      const target=data.collection.successor(id)?.to.scene
+      if(!target){
+        done=true
+        try{storage?.removeItem(key)}catch{notice='Não foi possível limpar a partida.'}
+      }
+      return target
+    },
+    enter(scene){
+      requireValue(waiting&&scene===data.collection.successor(id)?.to.scene,'destino não liberado')
+      open(scene)
+      try{storage?.setItem(key,JSON.stringify({version:1,id:data.id,scene,completed}))}
+      catch{notice='Não foi possível guardar a partida.'}
+    }
+  }
+}
