@@ -6,13 +6,28 @@ const valid=p=>[p?.x,p?.y,p?.z].every(Number.isFinite)
 const xyz=([x,y,z])=>({x,y,z})
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
 
+// The authoritative tree body is registered by world.solidsFor. Aim at the
+// selected trunk's near lateral surface, at the actor's working height.
+// The pin uses this same authored target, not a hardcoded world Y.
+// No ray, guessed endpoint, or search for unrelated targets admits a hit.
+export function treeWorkTarget(world,tree,solids=world.obstacles){
+ const solid=solids.find(q=>q.id===tree.id),p=world.player
+ const dx=p.x-tree.x,dz=p.z-tree.z,d=Math.hypot(dx,dz)
+ if(!solid||!d||!Number.isFinite(solid.r))return null
+ const normal={x:dx/d,y:0,z:dz/d}
+ const target={x:solid.x+normal.x*solid.r,y:p.y+1.35,z:solid.z+normal.z*solid.r}
+ if(target.y<=solid.bottom||target.y>=solid.top)return null
+ return {target,normal,solid}
+}
+
 // Host boundary only. The shared action system owns timing and trajectory.
 // An unconnected host requests one native sample of the terminal segment.
 // A connected authorizer may supply the head segment and the first witness.
 // Always check it against the live KCC world before any receiver can spend.
 export function toolContact(world,authorize,tool,{tree,selection,point}){
  const {player,physics,data,pages}=world
- const target=tree?{x:tree.x,y:tree.y+.7,z:tree.z}:selection?xyz(selection.point):point
+ const target=tree?(authorize?treeWorkTarget(world,tree)?.target:{x:tree.x,y:tree.y+.7,z:tree.z}):selection?xyz(selection.point):point
+ check(valid(target),'Sem superfície do tronco')
  const kind=tree?'tree':'terrain'
  const intent=Object.freeze({tool,kind,tick:data.tick,revision:pages.revision,
    target:Object.freeze({...target}),id:tree?.id,selection})
@@ -26,9 +41,14 @@ export function toolContact(world,authorize,tool,{tree,selection,point}){
     distance(from,to)>1e-6&&[from,to].every(q=>Math.hypot(q.x-player.x,q.z-player.z)<=gameSpec.rules.reach+.5&&
       Math.abs(q.y-player.y)<=gameSpec.rules.reach+.5),
     'Trajetória inválida')
-  const first=physics.toolOcclusion(from,to,radius)
+  const first=physics.toolOcclusion(from,to,radius,null,{witness:!!tree&&!!authorize})
   if(tree){
    if(first?.id!==tree.id)return null
+   if(authorize){
+    if(!first.contactPoint||distance(first.contactPoint,target)>.045)return null
+    const l=distance(from,to)
+    return {kind,id:tree.id,point:first.contactPoint,direction:[(to.x-from.x)/l,(to.y-from.y)/l,(to.z-from.z)/l]}
+   }
    return {kind,id:tree.id,point:hitTrunk(from,tree,to,radius)}
   }
   const hit=physics.sweepTerrainContact(from,to,radius)

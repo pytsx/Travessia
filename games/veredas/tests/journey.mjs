@@ -1,6 +1,6 @@
 // Run against the real offline bundle. Only keyboard and pointer events write
 // game state. The test bridge exposes projection and observation only.
-import {pressControl,pressPin,waitForVoxelFrame,workCell,walkPosition} from './input.mjs'
+import {pressControl,pressPin,waitForVoxelFrame,workCell,walkPosition,chopTree} from './input.mjs'
 import {interior} from './interior.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
@@ -114,7 +114,7 @@ try{
  await log('oficina')
  await page.keyboard.press('Escape')
  await click('axe')
- await pin('0:0:3')
+ await chopTree(page,'0:0:3')
  await click('pick')
  // A click in the same event turn as a pointer move has no submitted
  // frame. Also click between ui.tick() and the next render, when the
@@ -165,7 +165,7 @@ try{
  await log('oeste')
  for(const i of [2,5])await pin('-1:0:'+i)
  await click('axe')
- await pin('-1:0:0')
+ await chopTree(page,'-1:0:0')
  await go(2.87)
  await click('inventory')
  for(let i=0;i<8;i++)await click('craft-board')

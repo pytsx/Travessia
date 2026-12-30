@@ -230,3 +230,34 @@ export async function workCell(page,x,z,tool){
  assert.deepEqual(after.matter.carried.at(-1),[after.matter.carried.at(-1)[0],record.cell])
  return {record,after}
 }
+
+// A tree pin is now an authored near-surface action, not remote gathering.
+// Use actual native preflight to plan only the test's normal keyboard route;
+// the real click still starts a new live action and owns all consequence.
+export async function approachTree(page,id){
+ const initial=await settledPlayer(page),tree=await page.evaluate(id=>veredas.workTreePreview(id),id)
+ assert(tree,'tree is not resident '+id)
+ const a=Math.atan2(initial.z-tree.z,initial.x-tree.x)
+ await walkPosition(page,tree.x+.69*Math.cos(a),tree.z+.69*Math.sin(a),.15,p=>{
+  const d=Math.hypot(p.x-tree.x,p.z-tree.z);return d>=.63&&d<=.77
+ })
+ const plan=await page.evaluate(id=>veredas.workTreePreview(id),id)
+ assert(plan?.ok,'native axe preflight rejected '+JSON.stringify(plan))
+ return initial
+}
+export async function chopTree(page,id,timeout=60000,returnToStart=true){
+ const initial=await approachTree(page,id),before=await page.evaluate(()=>veredas.state())
+ const prior=await page.evaluate(()=>veredas.workRecord()?.startTick??-1)
+ const result=await pressPin(page,id,timeout)
+ await page.waitForFunction(prior=>veredas.workRecord()?.startTick>prior&&veredas.workRecord()?.finishTick!=null,prior,{timeout})
+ const record=await page.evaluate(()=>veredas.workRecord())
+ assert.equal(record.id,id)
+ assert.equal(record.finishReason,'complete');assert(record.committed)
+ assert.equal(record.finishTick-record.startTick,108)
+ assert(record.contact.tick-record.startTick>=108*.4&&record.contact.tick-record.startTick<=108*.75)
+ assert.equal(record.contact.event.id,id)
+ assert.equal(result.bag.wood-(before.bag.wood??0),4)
+ assert.deepEqual(result.matter,before.matter)
+ if(returnToStart)await walkPosition(page,initial.x,initial.z)
+ return {record,result}
+}

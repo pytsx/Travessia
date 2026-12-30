@@ -4,6 +4,7 @@ import { gameSpec } from '../game.js'
 import { isTool,recipes,labels,ingredients } from './recipes.js'
 import { water,distance,names } from './land.js'
 import { stage } from './farming.js'
+import { treeWorkTarget } from './tool-contact.js'
 import { hudIcon } from './hud-icons.js'
 
 const tools=[
@@ -127,6 +128,13 @@ export function controls(g,view,save,work=null) {
   }
   function collect(q) {
     if(!q)return message('Nenhum recurso ao alcance')
+    if(q.kind==='tree'&&work){
+      if(tool!=='axe')return message('Equipe o machado')
+      if(work.active)return message('Ação em andamento')
+      try{if(work.startTree(g,q,id=>action(()=>{const [k,n]=g.gather(id,tool);return '+ '+n+' '+labels[k].toLowerCase()})))return}
+      catch(error){return message(error.message)}
+      return
+    }
     view.turn(q)
     action(()=>{const [k,n]=g.gather(q.id,tool);return '+ '+n+' '+labels[k].toLowerCase()})
   }
@@ -240,9 +248,16 @@ export function controls(g,view,save,work=null) {
       b.style.left=Math.round(screen.x)+'px'
       b.style.top=Math.round(screen.y)+'px'
     }
+    const axeSolids=tool==='axe'?world.obstacles:null
     for(const q of world.entities())if(distance(q,player)<=gameSpec.rules.reach &&
       (tool==='hand'&&q.kind!=='tree'||tool==='axe'&&q.kind==='tree'))
-      pin(q.id,q,fieldNames[q.kind],q.kind==='tree'?1.25:.5,()=>collect(q))
+      {
+        // Tree control denotes the actual chosen lateral surface. Hover is
+        // feedback only; every native sweep can still miss or be blocked.
+        const at=q.kind==='tree'?treeWorkTarget(world,q,axeSolids)?.target:null
+        const near=q.kind==='tree'&&distance(q,player)>.80
+        pin(q.id,at??q,near?'Aproxime-se do carvalho':fieldNames[q.kind],at?0:q.kind==='tree'?1.29:.5,()=>collect(q))
+      }
     for(const b of g.residentBeds())if(distance(b,player)<4.4)
       pin('bed'+data.beds.indexOf(b),b,b.growth===1?'Colher trigo':
         stage(b)+(b.planted?' '+percent(b.growth)+' · água '+percent(b.moisture):' · semear'),

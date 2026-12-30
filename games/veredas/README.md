@@ -185,3 +185,17 @@ assim como o machado; ainda não usa a nova trajetória corporal.
 Provas: `node --import ./tools/test-physics.mjs --test games/veredas/tests/ground-tool*.test.mjs`,
 e `node tools/build.mjs --test veredas` seguido de
 `node games/veredas/tests/ground-tool-browser.mjs`.
+
+
+### Cortar um carvalho
+O machado usa o mesmo relógio e o mesmo planejador de contato físico da pá/picareta.
+Aproxime-se do lado do tronco, pare com os pés apoiados, equipe o machado e use
+o ponto visível do carvalho. O alvo fica na superfície lateral na altura de
+trabalho do personagem (não no centro da árvore). O gesto de 108 passos fixos
+usa o mesmo gume montado que o personagem mostra. Só o primeiro contato
+nativo confirmado com aquele tronco, seguido da autorização de material
+existente, retira a árvore e concede a madeira. Um golpe que não encontra a
+superfície, é bloqueado por outro volume ou é cancelado não rende madeira.
+A troca de ferramenta, deslocamento, remoção, streaming ou mudança de
+terreno invalida a ação antes do impacto. As operações de solo mantêm seu
+contrato; não há mudança nas quantidades de madeira ou nas regras de cultivo.
