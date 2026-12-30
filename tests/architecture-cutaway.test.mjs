@@ -23,9 +23,11 @@ test('camera-facing walls and full roofs cut away inside only the connected hous
   assert.ok(hidden().every(p=>p.x===0||p.z===0||p.kind==='roof'))
   Object.assign(hero,{z:-1})
   look(.7,1.7,7)
-  assert.equal(hidden().length,16)
+  assert.equal(hidden().length,12)
+  assert.ok(hidden().every(p=>p.kind!=='floor'))
   look(.7,1.7,7)
-  assert.equal(hidden().length,16)
+  assert.equal(hidden().length,12)
+  assert.ok(hidden().every(p=>p.kind!=='floor'))
   look(.7,1.7,-6)
   assert.equal(hidden().length,0,'behind the player')
   look(.7,1.7,-.1)
@@ -68,4 +70,69 @@ test('minimum orbit uses a collision-tested higher path at an obstacle, never th
    if(obstacle.top>4)assert.ok(cam.position.z<.3)
   }
  }
+})
+
+test('outside cutaway retains raised foundation footprint, hides upper slabs and walls, and never reveals an unrelated house',()=>{
+ const cam=new PerspectiveCamera(),cutaway=architectureCutaway(),env={height:(x,z)=>.18*x+.08*z}
+ const edit=(s,kind,x,z,more={})=>editFloorPlan(s,{kind,from:{x,z},...more},env).session
+ let s=edit(floorSession(),'room',0,0,{to:{x:2,z:2}})
+ // Separate island with independent group, and one supported upper room.
+ s=edit(s,'room',6,0,{to:{x:8,z:2}})
+ s=edit(s,'erase',.75,.75,{key:'0/0/0/roof'})
+ s=edit(s,'floor',.75,.75,{level:1})
+ s=edit(s,'wall',.75,0,{level:1})
+ const list=compileFloorPlan(s.doc).map(p=>({...p,b:p.instantiate({cutaway})}))
+ const first=list.filter(p=>p.x<4),other=list.filter(p=>p.x>=4),footprint=first.filter(p=>p.kind==='floor'&&p.level===0)
+ const upper=first.find(p=>p.kind==='floor'&&p.level===1)
+ const allVisible=p=>p.b.root.children.every(c=>c.visible)
+ const allHidden=p=>p.b.root.children.every(c=>!c.visible)
+ const hero={x:.7,y:0,z:-1}
+ const look=(x,y,z)=>{cam.position.set(x,y,z);cutaway.update(cam,hero,1.66)}
+ try{
+  assert.ok(footprint.some(p=>p.b.root.children.some(c=>c.userData.architectureKind==='wall')),'actual raised plinth')
+  look(.7,1.7,7)
+  assert.ok(footprint.every(allVisible),'ground slab and foundation all visible')
+  assert.ok(first.filter(p=>!footprint.includes(p)).every(allHidden),'only footprint, no interior/upper slab')
+  assert.ok(allHidden(upper))
+  assert.ok(other.every(allVisible),'disconnected house untouched')
+  look(.7,1.7,7) // repeat, then rotate away; no stale masking
+  assert.ok(footprint.every(allVisible))
+  look(.7,1.7,-6)
+  assert.ok(list.every(allVisible),'clear sight restores all elements')
+  const ground=footprint[0].y
+  Object.assign(hero,{z:.7,y:ground})
+  look(.7,ground+6,8)
+  assert.ok(footprint.every(allVisible))
+  assert.ok(allHidden(upper),'upper slab acts as interior ceiling')
+  assert.ok(first.some(p=>p.kind==='wall'&&p.z===0&&allVisible(p)),'rear wall of actual interior stays visible')
+  hero.y=upper.y
+  look(.7,upper.y+6,8)
+  assert.ok(footprint.every(allVisible));assert.ok(allVisible(upper),'occupied upper floor stays visible')
+  assert.ok(other.every(allVisible))
+ }finally{for(const p of list)p.b.dispose()}
+})
+
+test('catalogue footprint keeps lowest floor, not upper floor or interior staircase; fence in same assembly is not masked or an occlusion trigger',()=>{
+ const cam=new PerspectiveCamera(),cutaway=architectureCutaway()
+ const building=buildArchitecture({version:1,seed:9,elements:[
+  {id:'base',kind:'floor',size:[3,.16,3],at:[0,0,0]},
+  {id:'upper',kind:'floor',size:[3,.16,3],at:[0,2.4,0]},
+  {id:'rear',kind:'wall',size:[3,2.24,.12],at:[0,.16,-1.4]},
+  {id:'roof',kind:'roof',size:[3,.45,3],at:[0,4.8,0]},
+  {id:'stairs',kind:'stairs',size:[2.3,2.24,.8],at:[0,.16,0],count:11},
+  {id:'external',kind:'fence',size:[2,1,.12],at:[5,0,0]}
+ ]},{cutaway})
+ const meshes=building.root.children,at=kind=>meshes.filter(m=>m.userData.architectureKind===kind)
+ const floors=at('floor').sort((a,b)=>a.geometry.boundingBox.min.y-b.geometry.boundingBox.min.y)
+ const base=floors.filter(m=>m.geometry.boundingBox.min.y<1),upper=floors.filter(m=>m.geometry.boundingBox.min.y>1)
+ const show=a=>a.every(m=>m.visible),hide=a=>a.every(m=>!m.visible)
+ try{
+  assert.ok(base.length&&upper.length)
+  cam.position.set(0,1.2,6);cutaway.update(cam,{x:0,y:0,z:-3},1.66)
+  assert.ok(show(base)&&hide(upper)&&hide(at('wall'))&&hide(at('roof'))&&hide(at('stairs'))&&show(at('fence')))
+  // Looking through the freestanding fence in this same root does not
+  // trigger removal of the distant building.
+  cam.position.set(5,.65,3);cutaway.update(cam,{x:5,y:0,z:-3},1.66)
+  assert.ok(show(meshes))
+ }finally{building.dispose()}
 })

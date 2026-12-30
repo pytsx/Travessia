@@ -139,3 +139,26 @@ mesmo Display, sem registrar os quatro projetos no mesmo mundo.
 Three por canal e ativar `vertexColors` para aproveitar a variação. O gerador agrupa
 a geometria em até sete malhas. `dispose()` é idempotente e libera apenas malhas
 e materiais criados pelo módulo. Materiais e mapas externos continuam com o host.
+
+## Corte visual de construções em terceira pessoa
+
+`architectureCutaway()` é um controlador de apresentação por vista. O host
+registra apenas as instâncias de `buildArchitecture` e atualiza com a
+câmera/personagem. Na ocupação real de um pavimento mantém o piso ocupado
+e corta os elementos entre câmera e personagem; o pavimento superior
+pode funcionar como teto. Fora da construção, quando sua superestrutura
+oculta a personagem, conserva exclusivamente o piso/fundação de térreo
+como referência da planta e oculta paredes, telhado, pilares, escadas
+internas e pisos superiores daquela construção. A seção de planta
+`kind:floor, level:0` inclui o embasamento, mesmo quando sua geometria é
+um muro. Para receitas de catálogo sem metadados de pavimento, somente
+os pisos do menor deck identificam o térreo; um galpão sem piso não ganha
+piso fictício. Uma linha de visão livre restaura a construção inteira.
+
+Cercas, rampas e passarelas independentes não são ocultadas nem disparam
+o corte de uma casa, ainda que empacotadas na mesma receita de catálogo.
+Outras entidades do mundo não são pesquisadas ou ocultadas. Veredas
+ainda não tem mobília de interior; futura mobília precisa de vínculo
+explícito à construção para participar do corte. Não classificar itens
+soltos por proximidade, nem ocultar árvores, plantações ou objetos externos.
+O mecanismo não altera materiais, colisores, navegação, autoria ou save.
