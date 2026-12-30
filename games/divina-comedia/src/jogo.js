@@ -1471,9 +1471,9 @@ export class Game {
     const spec = this.book.current(p.equipped)
     const release = this.loadout.hold(
       dt,
-      input.secondary && !!spec && !this.mount?.rider && (!this.voxelMode||this.voxelPreview?.tool?.spell===p.equipped),
+      input.secondaryHeld ?? input.secondary,
       0.85,
-      spec &&
+      input.secondary && !!spec && !this.mount?.rider && (!this.voxelMode||this.voxelPreview?.tool?.spell===p.equipped) &&
         !this.book.remaining(p.equipped, this.time) &&
         p.mana >= Math.ceil(spec.cost * 1.6) &&
         p.wait <= 0,

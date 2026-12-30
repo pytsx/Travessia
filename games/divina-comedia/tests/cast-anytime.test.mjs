@@ -90,3 +90,34 @@ test('paid release does not reach an occluded actor in either variant',()=>{
   }finally{g.disposeMotion();g.disposeForestVisit()}
  }
 })
+
+
+for(const charged of [false,true])test(`changing equipped gift during a ${charged?'spent':'partial'} hold retires the old input`,async()=>{
+ await campaign(7,(g,events)=>{
+  assert(g.equip('fire'))
+  step(g,charged?52:22,{secondary:true})
+  const paid=Number(charged)
+  assert.equal(g.data.spells,paid)
+  assert(g.equip('gust'))
+  step(g,100,{secondary:true})
+  assert.equal(g.data.spells,paid)
+  assert.equal(g.book.remaining('gust',g.time),0)
+  assert.equal(g.p.charge,0)
+  assert(g.equip('sword'));step(g,10,{secondary:true})
+  assert(g.equip('gust'));step(g,100,{secondary:true})
+  assert.equal(g.data.spells,paid)
+  assert.equal(g.book.remaining('gust',g.time),0)
+  assert.equal(casts(events).length,paid)
+  assert.equal(events.filter(e=>e.type==='nova'&&e.data.kind==='gust').length,0)
+  step(g,1) // actual release, then a distinct press
+  step(g,50,{secondary:true})
+  assert.equal(g.data.spells,paid)
+  const before=g.p.mana
+  step(g,1,{secondary:true})
+  assert.equal(g.data.spells,paid+1)
+  assert.equal(casts(events).filter(e=>e.data==='gust').length,1)
+  assert.equal(events.filter(e=>e.type==='nova'&&e.data.kind==='gust').length,1)
+  near(before-g.p.mana,Math.ceil(g.book.current('gust').cost*1.6)-6.7*dt,1e-8)
+  assert(g.book.remaining('gust',g.time)>0)
+ })
+})

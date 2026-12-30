@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { AbilityBook, Channel } from '@travessia/engine'
+import { AbilityBook, Channel, Loadout } from '@travessia/engine'
 const specs = {
   bolt: {
     ranks: [
@@ -44,4 +44,24 @@ test('Mudar ou perder o alvo zera a concentração', () => {
   assert.equal(c.update('b', 2, 2), 1)
   assert.equal(c.update(0, 1, 2), 0.5)
   assert.throws(() => c.update(0, 1, 0), RangeError)
+})
+
+test('a single held input is retired on slot change, even through an unavailable action', () => {
+  const l = new Loadout(['fire', 'sword', 'ice'], () => true)
+  assert.equal(l.hold(.4, true, 1, true), false)
+  l.select('ice')
+  assert.equal(l.charge, 0)
+  assert.equal(l.hold(2, true, 1, true), false)
+  l.select('sword')
+  assert.equal(l.hold(2, true, 1, false), false)
+  l.select('fire')
+  assert.equal(l.hold(2, true, 1, true), false)
+  l.hold(0, false, 1, true)
+  assert.equal(l.hold(1, true, 1, true), true)
+  l.select('fire') // same slot must not reopen an already spent hold
+  assert.equal(l.hold(2, true, 1, true), false)
+  l.select('ice')
+  assert.equal(l.hold(2, true, 1, true), false)
+  l.hold(0, false, 1, true)
+  assert.equal(l.hold(1, true, 1, true), true)
 })

@@ -149,12 +149,16 @@ export class Loadout {
   reset() {
     this.charge = 0
     this.spent = false
+    this.held = false
   }
   select(id) {
     if (!this.slots.includes(id) || !this.available(id)) return false
     if (id !== this.active) {
       this.active = id
-      this.reset()
+      // Changing equipment retires this physical gesture, not just its
+      // progress. Only releasing the input can admit a different charge.
+      this.charge = 0
+      this.spent = this.held
     }
     return true
   }
@@ -169,6 +173,7 @@ export class Loadout {
       this.reset()
       return false
     }
+    this.held = true
     if (this.spent || !ready) {
       this.charge = 0
       return false
