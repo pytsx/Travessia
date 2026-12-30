@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {chooseRelease} from '../engine/src/articulation/replant.js'
+import {chooseRelease} from '../tools/body-campaign/research-policies.mjs'
 import {actor} from './body-rig.mjs'
 import {prepareCharacters} from '@travessia/engine/character-controller'
 import {rigidWorld} from '@travessia/engine/rigid-bodies'
@@ -37,7 +37,7 @@ function run(correction,angle=0){
     sample(frames[0])
     for(let k=0;k<warmup;k++)physics.step()
     const axes=new Set(),inputs=[]
-    let measuredMass=0,loaded=false,selection,members
+    let measuredMass=0,loaded=false,members
     function observeBody(profile,parts,basis,dt){
       members=parts
       for(const p of parts){
@@ -49,7 +49,7 @@ function run(correction,angle=0){
       assert.equal(parts.length,15)
       assert.ok(Math.abs(dt-1/60)<1e-8)
       return {
-        read(key,x){if(key==='release')selection=x},
+        read(key){assert.notEqual(key,'release','F must stay outside the engine')},
         impulse(origin,b,v,point,angular){
           inputs.push(origin)
           assert.equal(angular,origin!=='impact')
@@ -109,12 +109,7 @@ function run(correction,angle=0){
         const slick=prev.reactions.map(r=>({...r,patch:r.patch&&{...r.patch,friction:0}}))
         assert.equal(rank({...prev,reactions:slick},null),null)
         const other=feet.find(id=>id!==selected)
-        if(!angle)assert.ok(load(selected)<load(other))
-        else assert.ok(load(selected)>load(other))
-        const candidates=selection.options
-        assert.ok(candidates.every(o=>o&&Number.isFinite(o.cost)))
-        assert.equal(selected,candidates.slice().sort((a,b)=>a.cost-b.cost)[0].id)
-        assert.ok(selection.angular.length()>0)
+        assert.ok(load(selected)<load(other))
       }
       if(c.lead)assert.equal(c.lead,selected)
       if(c.stage==='extend'&&!extend){
@@ -154,8 +149,8 @@ test('a seated load transfer clears a bilateral sole jam without moving the rig'
   assert.ok(b.maxGap<=a.maxGap&&b.peak<=.004)
 })
 
-test('an oblique perturbation releases the more loaded shoe when its opening arc is better aligned',()=>{
+test('B keeps the less loaded shoe even for the known oblique failure',()=>{
   const r=run(true,15)
-  assert.equal(r.selected,'foot_r')
-  assert.equal(r.controlled,543)
+  assert.equal(r.selected,'foot_l')
+  assert.equal(r.controlled,undefined)
 })

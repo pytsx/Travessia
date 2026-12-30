@@ -1,4 +1,4 @@
-// Run one policy per process. C/D/E are negative controls injected only
+// Run one policy per process. C/D/E/F are historical controls injected only
 // in this offline replay. No switch, privileged input or test pose ships.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -13,19 +13,16 @@ const file=path=>pathToFileURL(resolve(path)).href
 const [strategy,split='reference',out='dist/support']=process.argv.slice(2)
 assert.ok(['A','B','C','D','E','F'].includes(strategy))
 assert.ok(['validation','reference','replication'].includes(split))
-const mode=['A','F'].includes(strategy)?null:strategy
-const policy={B:'lead=a.normal<b.normal?a:b',C:'lead=a.normal>b.normal?a:b',D:"lead=a.s.id==='foot_l'?a:b",E:"lead=a.s.id==='foot_r'?a:b"}
-if(mode)assert.ok(['B','C','D','E'].includes(mode))
+import {replayPolicy} from './research-release.mjs'
+const mode=strategy
 let changes=0
-if(mode) registerHooks({
+if(!['A','B'].includes(mode)) registerHooks({
   load(url,context,next){
     const result=next(url,context)
     if(url!==file('engine/src/articulation/response.js'))return result
     const src=Buffer.from(result.source).toString('utf8')
-    const pick='lead=chooseRelease(f,groups.sole,parts,surfaces,gravity,scale,split,probe)'
-    assert.equal(src.split(pick).length,2,'Revisão diferente da esperada')
     changes++
-    return {...result,source:src.replace(pick,policy[mode])}
+    return {...result,source:replayPolicy(src,mode,new URL('./research-policies.mjs',import.meta.url).href)}
   }
 })
 const {actor}=await import(file('tests/body-rig.mjs'))
@@ -33,7 +30,7 @@ const {prepareCharacters}=await import(file('engine/src/character-controller.js'
 const {rigidWorld}=await import(file('engine/src/rigid-bodies.js'))
 const {relief}=await import(file('games/divina-comedia/src/relevo.js'))
 await prepareCharacters()
-assert.equal(changes,Number(Boolean(mode)))
+assert.equal(changes,Number(!['A','B'].includes(mode)))
 
 function run(input){
   const nominal=split==='reference'&&!input.angle&&!input.percent

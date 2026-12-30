@@ -1,5 +1,4 @@
 import { reactionPatch } from './reaction.js'
-import { chooseBalanceStep } from './replant.js'
 import { armReach } from './arm-reach.js'
 import { supportSensor } from './support-sensor.js'
 import { contactResponse } from './response.js'
@@ -482,23 +481,7 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       for(const [p,v] of targets)p.target=v
       return true
     }
-    let landed=null,reachableImpulse=false
-    function tryStep(delta,capture,reactions,margin) {
-      // Inside the recoverable band use measured support. Beyond the
-      // existing loss boundary retain the original protective flexion.
-      if(reachableImpulse&&response&&!response.committed&&margin>=-.115*scale){
-        if(phase>0&&!landed)return
-        const feet=parts.filter(p=>p.pad)
-        const chosen=chooseBalanceStep(feet,reactions,capture,surfaces,scale,r.recovery.slope,landed)
-        if(chosen){
-          phase=0
-          step=chosen
-          state='stepping'
-          probe?.read?.('balanceStep',{id:chosen.tip.s.id,after:landed?.s.id,cost:chosen.cost})
-          landed=null
-        }
-        return
-      }
+    function tryStep(delta) {
       if(step||phase>0||Math.abs(delta.dot(V().set(0,0,1).applyQuaternion(basis)))<.035*scale)return
       for(const pad of r.supports) {
         const [hip,knee,tip]=pad.bones.map(id=>byBone.get(id))
@@ -612,15 +595,10 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
         if((guard && (active||response?.committed) && contacts.some(c=>!c.pad)) || tilt>1 || missed>24 || (margin!=null && margin<-.55*scale)) {
           state='falling';step=null
         } else if(step) {
-          if(step.tip){
-            const loaded=reactions.filter(r=>r.id===step.tip.s.id&&r.ns>0)
-            if(!loaded.length)step.unloaded=true
-            if(step.unloaded&&loaded.some(r=>r.patch?.fixed)&&phase>=9)landed=step.tip
-          }
           if(++phase>=18){step=null;state='balancing'}
         } else if(grounded && margin<-.08*scale) {
           state='balancing'
-          tryStep(capture.clone().sub(base.pressure).setY(0),capture,reactions,margin)
+          tryStep(capture.clone().sub(base.pressure).setY(0))
         }
         const recovered=grounded && margin>=-.012*scale && tilt<.3 && velocity.length()<.12 &&
           V().copy(parts[0].body.angvel()).length()<.35 && spin<2.5
@@ -652,17 +630,6 @@ export function bodyPool(world, capacity, ready, jointLimit=115, fluid) {
       if(state!=='falling'&&state!=='resting')state='balancing'
       else state='falling'
       stable=phase=0
-      landed=null
-      // A very large blow can cross the recoverable band again on its
-      // way down. That is not evidence of a new voluntary step. Compare
-      // the capture displacement due to J/m against the authored reach
-      // once per impact, before any transient loss of ground reactions.
-      reachableImpulse=false
-      if(r.recovery?.balanceSteps&&height>0&&world.gravity.y<0){
-        const mass=parts.reduce((m,p)=>m+p.body.mass(),0)
-        const excursion=Math.hypot(impulse.x,impulse.z)/mass*Math.sqrt(height/-world.gravity.y)
-        reachableImpulse=r.supports.some(p=>excursion<=p.reach*scale)
-      }
       step=null
     }
     // Called only at a host sector barrier, alongside the shift of the

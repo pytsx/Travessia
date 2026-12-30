@@ -124,7 +124,9 @@ export async function landscapeView(canvas,game) {
   })
   const wind=createVegetationWindClock(),tone=noise(data.seed)
   const [assets,hero]=await Promise.all([decodeVegetationPack(pack),grower(scene,world)])
-  const forest=createVegetationCatalogue(assets,wind)
+  // Native per-pass culling of conservative, wind-padded prefab bounds.
+  const conservativeCulling=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('vegetationCull')==='0')
+  const forest=createVegetationCatalogue(assets,wind,{conservativeCulling})
   const trees=new Map(),items=new Map(),tiles=new Map(),beds=new Map(),houses=new Map()
   const timber=pool.acquire(materialCatalogue['polished-walnut'].recipe,0).material.clone()
   timber.vertexColors=true
@@ -330,7 +332,12 @@ export async function landscapeView(canvas,game) {
       trees:[...trees.values()].every(t=>t.root.visible),
       buildings:[...houses].map(([b,h])=>({kind:b.kind,visible:h.root.children.some(m=>m.visible)}))}
   }
+  function vegetationCullingReceipt(){
+    const matrix=new T.Matrix4(),main=new T.Frustum().setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)),sc=sun.shadow.camera,shadow=new T.Frustum().setFromProjectionMatrix(matrix.multiplyMatrices(sc.projectionMatrix,sc.matrixWorldInverse)),rows=[]
+    for(const [id,tree] of trees){for(const mesh of tree.root.children[0].children)rows.push({id,lod:tree.lod,tri:mesh.geometry.index.count/3,cull:mesh.frustumCulled,main:!mesh.frustumCulled||mesh.intersectsFrustum(main),shadow:mesh.castShadow&&(!mesh.frustumCulled||mesh.intersectsFrustum(shadow))})}
+    return {rows,main:rows.filter(r=>r.main).length,shadow:rows.filter(r=>r.shadow).length}
+  }
   function woodPresentation(id){const tree=trees.get(id);if(!tree)return null;const mesh=tree.root.children[0].children[0];tree.root.updateMatrixWorld(true);return {lod:tree.lod,positions:Array.from(mesh.geometry.attributes.position.array),indices:Array.from(mesh.geometry.index.array),bend:Array.from(mesh.geometry.attributes.bend.array),matrix:Array.from(mesh.matrixWorld.elements,Math.fround)}}
-  return {gl,render,pick,project,buildPoint,direction,shoulder,visibility,...(typeof __TEST__!=='undefined'&&__TEST__?{woodPresentation}:{}),
+  return {gl,render,pick,project,buildPoint,direction,shoulder,visibility,...(typeof __TEST__!=='undefined'&&__TEST__?{woodPresentation,vegetationCullingReceipt}:{}),
     get workReceipt(){return hero.workReceipt},get presentedSelection(){return presentedSelection},turn:p=>hero.turn(p,data.tick/60)}
 }

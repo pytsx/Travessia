@@ -1,7 +1,6 @@
 import { Vector3, Quaternion } from 'three'
 import { clamp } from '../physics.js'
 import { shoulderIntent } from './arm-reach.js'
-import {chooseRelease} from './replant.js'
 import { driveAxis } from './motors.js'
 
 const V=()=>new Vector3()
@@ -258,7 +257,7 @@ export function contactResponse(r,parts,basis,dt,scale,gravity,surfaces,send,pro
       const [a,b]=groups.sole
       const {a:id,b:other}=f.deepest
       if((id===a.s.id&&other===b.s.id)||(id===b.s.id&&other===a.s.id))
-        lead=chooseRelease(f,groups.sole,parts,surfaces,gravity,scale,split,probe)
+        lead=a.normal<b.normal?a:b
     }
     if(lead)separate=Math.min(1,separate+dt/tuckTime)
     // A prone fold can bottom out on the hip and arm without a foot,

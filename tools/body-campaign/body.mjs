@@ -49,7 +49,7 @@ function take([name,force,angle,site='pelvis',terrain='flat',walk=false],mode){
   const attach=sim.physics.attachBody
   sim.physics.attachBody=o=>{
     // The extra step policy lost two native returns. Only this explicit
-    // ablation requests it. The Studio and the campaign use the same F.
+    // ablation requests it. Activated only via research-steps.mjs.
     const recipe=mode==='steps'?{...o.recipe,recovery:{...o.recipe.recovery,balanceSteps:true}}:o.recipe
     return attach({...o,recipe,observeBody:measure})
   }

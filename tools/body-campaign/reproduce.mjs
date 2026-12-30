@@ -26,7 +26,7 @@ if(stage==='native'||stage==='all'){
   }
   run([base+'report.mjs','dist/support','dist/verified'])
   run(['tools/body-load-audit.mjs','dist/auditFinal','--support','--reach'],{},'dist/final46.json')
-  for(const extra of [false,true])run([base+'body.mjs'],{
+  for(const extra of [false,true])run(['--import','./'+base+'research-steps.mjs',base+'body.mjs'],{
     OUT:extra?'dist/extraFinal':'dist/motionFinal',MODES:'integrated,steps',EXTRA:extra?'1':''})
   run([base+'audit-report.mjs','dist/verified'])
 }

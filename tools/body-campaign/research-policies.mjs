@@ -1,5 +1,6 @@
+// Offline policies from #452. Never imported by the engine or game.
 import {Vector3} from 'three'
-import {momentum} from './centroidal.js'
+import {momentum} from '../../engine/src/articulation/centroidal.js'
 
 const up=new Vector3(0,1,0)
 const pivot=p=>p.local.clone().applyQuaternion(p.body.rotation()).add(p.body.translation())

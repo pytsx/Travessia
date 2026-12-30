@@ -1,17 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3,Quaternion} from 'three'
-import {chooseBalanceStep} from '../engine/src/articulation/replant.js'
+import {chooseBalanceStep} from '../tools/body-campaign/research-policies.mjs'
 import {validateBodyDefinition} from '../engine/src/articulation/recipe.js'
 import {readFileSync} from 'node:fs'
 
-test('experimental step requests require deliberate bilateral contact control',()=>{
+test('the discarded balance policy is unavailable even on bilateral profiles',()=>{
   const {recipe}=JSON.parse(readFileSync(new URL('./fixtures/bilateral-stance.json',import.meta.url)))
   assert.equal(recipe.recovery.balanceSteps,undefined)
   recipe.recovery.balanceSteps=true
   assert.throws(()=>validateBodyDefinition(recipe),/balanceSteps/)
   recipe.recovery.bilateralReplant=true
-  assert.doesNotThrow(()=>validateBodyDefinition(recipe))
+  assert.throws(()=>validateBodyDefinition(recipe),/balanceSteps/)
   recipe.recovery.balanceSteps='yes'
   assert.throws(()=>validateBodyDefinition(recipe),/balanceSteps/)
 })
