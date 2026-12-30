@@ -6,6 +6,7 @@ import { riverValleySteps } from './river.js'
 import { climate } from './climate.js'
 import { spatialClimate } from './spatial-climate.js'
 import {surfaceDepositProfile} from './terrain-surface-deposit.js'
+import {regionalClimatologyRecipe,createRegionalClimatology,climatologyHabitat,matchesClimatologyHabitat} from './regional-climatology.js'
 
 export function validateWorld(spec) {
   const validSize = Array.isArray(spec?.size) && spec.size.length === 2 &&
@@ -62,9 +63,20 @@ export function validateWorld(spec) {
   }
   if (spec.vegetation && (!Number.isInteger(spec.vegetation.count) || spec.vegetation.count < 0 ||
     spec.vegetation.count > 100000 || !spec.vegetation.asset)) throw new RangeError('Invalid vegetation')
+  if(spec.climatology!==undefined)regionalClimatologyRecipe(spec.climatology)
+  if(spec.vegetation?.habitat!==undefined){
+    if(spec.climatology===undefined)throw new RangeError('Habitat requires climatology')
+    climatologyHabitat(spec.vegetation.habitat)
+  }
 }
 
 export function worldClimate(spec, {spatial} = {}) {
+  if(spec.climatology!==undefined){
+    const recipe=regionalClimatologyRecipe(spec.climatology)
+    if(!spatial||spatial.climatology!==undefined)throw new RangeError('Authored climatology requires one spatial weather field')
+    if((spatial.originX??recipe.originX)!==recipe.originX||(spatial.originZ??recipe.originZ)!==recipe.originZ)throw new RangeError('Climatology origin must match world')
+    spatial={...spatial,originX:recipe.originX,originZ:recipe.originZ,climatology:recipe}
+  }
   const macro=spatial?.frontProfile==='air-mass-v2'
   const clock = climate({...spec,...(macro?{automaticSpanScale:3,automaticSeed:spatial.seed??spec.seed}:{}),...(spatial?.checkpoint?.base?{checkpoint:spatial.checkpoint.base}:{})})
   if (spec.weather !== 'auto'&&clock.state.time===0) clock.set(spec.weather)
@@ -86,6 +98,10 @@ export function* generateWorldSteps(spec,options={}){
 
 function* generateFieldSteps(spec, { sample, height = () => 0, prepareField }) {
   const { seed, size, resolution, relief = [], paths = [] } = spec
+  // Initialized before terrain generation; explicit terrain recipes may also
+  // consume the exported sampler before constructing their world spec.
+  const climatology=spec.climatology===undefined?null:createRegionalClimatology(spec.climatology).local
+  const habitat=spec.vegetation?.habitat===undefined?null:climatologyHabitat(spec.vegetation.habitat),habitatSample={}
   const bounds = { x: size[0] / 2, z: size[1] / 2 }
   const n = noise(seed)
   function layers(x, z) {
@@ -98,6 +114,7 @@ function* generateFieldSteps(spec, { sample, height = () => 0, prepareField }) {
   const field = spec.generator === 'terrain'
     ? yield* terrainGridSteps(Math.max(bounds.x, bounds.z) + (spec.margin ?? 0), resolution, sample ?? layers)
     : { height }
+  if(climatology)field.climatology=climatology
   if(prepareField)yield* prepareField(field)
   if (spec.districts) Object.assign(field, districts({ ...field, seed, bounds }, spec.districts))
   const water = spec.water ? waves(spec.water.components, spec.water.sharpness) : null
@@ -110,7 +127,11 @@ function* generateFieldSteps(spec, { sample, height = () => 0, prepareField }) {
     const y = field.height(x, z)
     if (field.occupied?.(x,z,1) || paths.some(path => onPath(x,z,path)) || (water && y < (spec.water.level ?? 0)) ||
         structures.some(o => Math.hypot(x-o.x, z-o.z) < (o.radius ?? 1))) continue
-    vegetation.push({ asset: spec.vegetation.asset, x, y, z, yaw: rng() * Math.PI * 2 })
+    const yaw=rng()*Math.PI*2
+    // Preserve RNG sequence so habitat is only a subset of the original
+    // candidate positions, never a random re-scatter of accepted plants.
+    if(habitat&&!matchesClimatologyHabitat(climatology.sampleAt(x,z,habitatSample),habitat))continue
+    vegetation.push({ asset: spec.vegetation.asset, x, y, z, yaw })
   }
   return { ...field, spec, seed, bounds, structures, vegetation, water, paths }
 }

@@ -5,6 +5,7 @@ import { gameSpec } from '../game.js'
 import { recipes } from './recipes.js'
 import { edition, start as authored } from './edition.js'
 import { cell, landscape, region, size } from './land.js'
+import {veredasClimatology} from './climatology.js'
 
 export const streaming = Object.freeze({radius:2, budget:1, size})
 export const check = (condition,message='Save inválido') => { if (!condition) throw RangeError(message) }
@@ -12,15 +13,26 @@ export const uint = n => Number.isSafeInteger(n) && n>=0
 // Identity includes authored entities, prices and generator contract. Keep
 // v1 files intact in their original browser slot when migration is needed.
 const recipe=JSON.stringify([gameSpec.rules.generator,edition??null,recipes])
-export function generate(seed=gameSpec.world.seed) {
-  return {version:2,recipe,generator:gameSpec.rules.generator,seed,tick:0,player:null,
+function climateSaveRecipe(seed,key){
+  check(!edition,'Climatologia regional não altera mapas autorais existentes')
+  const climatology=veredasClimatology(seed,key)
+  return {version:3,generator:2,climatologyKey:key,climatology,recipe:JSON.stringify([recipe,2,key,climatology])}
+}
+export function generate(seed=gameSpec.world.seed,{climatologyKey=null}={}) {
+  return {...(climatologyKey===null?{version:2,recipe,generator:gameSpec.rules.generator}:climateSaveRecipe(seed,climatologyKey)),seed,tick:0,player:null,
     removed:[],bag:{},buildings:[],beds:[],matter:null}
 }
 export async function openWorld(save=generate(),{mesher='dual'}={}) {
   const data=structuredClone(save)
-  check(data.version===2 && data.recipe===recipe && data.generator===gameSpec.rules.generator && uint(data.seed) &&
-    data.seed<=0xffffffff && uint(data.tick) && data.tick<2**40)
-  const land=landscape(data.seed), pages=createVoxelPages({...land,mesher},data.matter)
+  check(uint(data.seed)&&data.seed<=0xffffffff&&uint(data.tick)&&data.tick<2**40)
+  if(data.version===2){
+    check(data.recipe===recipe&&data.generator===gameSpec.rules.generator&&!Object.hasOwn(data,'climatology')&&!Object.hasOwn(data,'climatologyKey'))
+  }else{
+    check(data.version===3&&typeof data.climatologyKey==='string')
+    const expected=climateSaveRecipe(data.seed,data.climatologyKey)
+    check(data.recipe===expected.recipe&&data.generator===expected.generator&&JSON.stringify(data.climatology)===JSON.stringify(expected.climatology),'Climatologia do save incompatível')
+  }
+  const land=landscape(data.seed,data.climatologyKey??null), pages=createVoxelPages({...land,mesher},data.matter)
   const removed=new Set(data.removed)
   check(removed.size===data.removed.length)
   for(const id of removed) {

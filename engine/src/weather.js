@@ -1,3 +1,4 @@
+import {solarDirection} from './solar-orientation.js'
 import {sampleCloudProfile,sampleStormAppearance,sampleRainFogDensity} from './cloud-profile.js'
 import * as T from 'three'
 import { random } from './physics.js'
@@ -262,10 +263,9 @@ export function weather(
     const skyCloud=cloudProfile?Math.min(1,formation.skyOvercast+regionalCloud):cloud
     const skyWarmth=twilight*(1-skyCloud)
     sampleStormAppearance(stormAppearance,storm,stormOptics)
-    const angle = axis + s.azimuth * 0.98
-    const height = 0.035 + Math.abs(s.altitude) * (s.altitude > 0 ? 0.89 : 0.51)
+    const direction=solarDirection(axis,s.altitude,s.azimuth)
     const visibility = T.MathUtils.smoothstep(Math.abs(s.altitude), 0, 0.19)
-    u.starDir.value.set(Math.sin(angle), height, -Math.cos(angle)).normalize()
+    u.starDir.value.set(...direction).normalize()
     u.night.value = (1 - day) * (1 - skyCloud)
     if(cloudProfile){
       u.cloudCover.value=Math.min(1,formation.coverage+regionalCloud)

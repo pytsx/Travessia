@@ -2,6 +2,7 @@
 // game state. The test bridge exposes projection and observation only.
 import {pressControl,pressPin,waitForVoxelFrame,workCell,walkPosition} from './input.mjs'
 import {interior} from './interior.mjs'
+import {waitForPredictedCrop} from './crop-timing.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {writeFileSync,mkdirSync,readFileSync} from 'node:fs'
@@ -108,6 +109,7 @@ try{
   await cdp.send('Page.startScreencast',{format:'jpeg',quality:89,everyNthFrame:1})
  }
  assert.deepEqual((await log('inicio')).bag,{})
+ const generated=await read();assert.equal(generated.version,3);assert.equal(generated.climatologyKey,'regional-v1')
  for(const i of [0,1,2,4,5])await pin('0:0:'+i)
  await click('inventory')
  for(const k of ['axe','hoe','pick'])await click('craft-'+k)
@@ -214,16 +216,17 @@ try{
  assert.ok(back.home&&back.removed.includes('0:0:3')&&back.removed.includes('-1:0:0'))
  assert.equal(back.height,after.height)
  assert.deepEqual(back.plan,built.plan)
- await page.waitForFunction(()=>veredas.state().beds[0].growth===1,null,{timeout:120000})
+ await waitForPredictedCrop(page,{seed:generated.seed,bed:back.beds[0],climatology:generated.climatology,returnTick:back.tick})
  await page.mouse.move(3,3)
  await log('step-5')
  await click('save')
  const result=await report()
- const saved=await page.evaluate(()=>localStorage.getItem('travessia:veredas:2:4172'))
+ const saved=await page.evaluate(()=>localStorage.getItem('travessia:veredas:3:4172:regional-v1'))
  result.saveBytes=Buffer.byteLength(saved)
  await page.reload()
  await ready()
  const reloaded=await log('reaberto')
+ assert.deepEqual((await read()).climatology,generated.climatology)
  for(const key of ['bag','matter','plan','removed'])assert.deepEqual(reloaded[key],JSON.parse(saved)[key])
  assert.equal(reloaded.height,after.height)
  assert.equal(reloaded.beds[0].growth,1)
