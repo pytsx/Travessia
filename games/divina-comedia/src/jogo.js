@@ -214,9 +214,9 @@ export class Game {
       indexObstacles(this.obstacles)
     }
     // Campaign maps share one deterministic meteorological continuum. The
-    // normal local map uses 32×32 samples, aligned on the bridge's 260m stride.
+    // normal map uses 32×32 samples over an 806m continuum, aligned on the bridge's 260m stride.
     this.climate = worldClimate(this.field.spec, !edit&&!s.free ? {
-      spatial:{seed:s.seeds[0]??s.seeds[i],originZ:-260*i,frontProfile:"coherent-v1",sky:true,phaseTime:this.weatherEpoch+this.time,x:0,z:start,
+      spatial:{seed:s.seeds[0]??s.seeds[i],originZ:-260*i,cell:26,frontProfile:"air-mass-v2",sky:true,phaseTime:this.weatherEpoch+this.time,x:0,z:start,
         checkpoint:!this.climate&&s.weatherFieldCheckpoint?.chapter===i&&s.weatherFieldCheckpoint?.seed===s.seeds[0]?s.weatherFieldCheckpoint.value:null},
     } : {})
     this.climate.fieldChapter=i

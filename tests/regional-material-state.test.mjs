@@ -157,3 +157,18 @@ test('actual selected weather owner preserves destination forcing on adoption at
  assert.deepEqual(before,after)
  assert.ok(before.rain>src.sampleAt(0,20,{},dst.field).rain+.3)
 })
+
+test('coarser meteorological lattices retain independent soil cells and exact overlapping bridge samples',()=>{
+ const spec={hour:23,daySeconds:1800,seed:1024,weather:'auto'},base={seed:1024,cell:26,frontProfile:'air-mass-v2',sky:true}
+ const a=worldClimate(spec,{spatial:base}),b=worldClimate({...spec,seed:1025},{spatial:{...base,originZ:-260}})
+ a.update(205,0,-143,205);b.update(0,0,117,205)
+ const source=regionalClimateSource(a,[b])
+ const va=a.sampleAt(5,-135),vb=b.sampleAt(5,125)
+ for(const k of ['humidity','pressure','temperature','rain','fog','storm','cloud','windX','windZ'])assert.ok(Math.abs(va[k]-vb[k])<1e-6,k)
+ const got=source.sampleAt(5,-135);for(const k of ['humidity','pressure','rain','fog','cloud'])assert.ok(Math.abs(got[k]-va[k])<1e-6,k)
+ const moisture=createRegionalMaterialState(),foot=[box(-5,5,-145,-135)];moisture.step(205*60,foot,source)
+ assert.equal(moisture.stats.resident,4)
+ for(const invalid of [{...base,originZ:-250},{...base,originZ:-260,cell:13},{...base,originZ:-260,size:31}]){
+  const q=worldClimate(spec,{spatial:invalid});assert.throws(()=>regionalClimateSource(a,[q]),/aligned weather field/)
+ }
+})

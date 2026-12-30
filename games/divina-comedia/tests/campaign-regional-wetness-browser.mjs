@@ -14,7 +14,7 @@ try{
  const p=await newNativeAudioPage(browser,{viewport:{width:940,height:620},offline:true}),errors=[],network=[]
  p.setDefaultTimeout(180000);p.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR',e.message)});p.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|feedback loop|VALIDATE_STATUS false/i.test(m.text()))errors.push(m.text())});p.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
  const auditOnly=process.argv.includes('--audit-only')
- const data={...fresh('Solo local'),origin:'fire',difficulty:.57,seeds:{0:41,1:42}}
+ const data={...fresh('Solo local'),origin:'fire',difficulty:.57,seeds:{0:1024,1:1025}}
  await p.addInitScript(({data,k})=>{
   localStorage.setItem(k,JSON.stringify(data));localStorage.setItem('comedia.names',JSON.stringify([data.name]));localStorage.setItem('comedia.settings',JSON.stringify({quality:1}))
   const raf=requestAnimationFrame.bind(window);window.requestAnimationFrame=fn=>raf(function tick(t){if(window.wetFixtureFrozen)raf(tick);else fn(t)})
@@ -30,8 +30,8 @@ try{
   window.wetFixtureFrozen=true
   const g=lab.game,v=lab.view,s=v.scene,d=v.display,gl=d.gl,cam=v.cam,rig=v.animateLevel.daylight
   d.adapt=()=>1;d.scale=1;d.resize(1);d.setOpticalPreferences({depthOfField:false,motionBlur:false,reducedMotion:false,paused:false})
-  // Actual continuous automatic front from the reviewed campaign seed 41.
-  g.time=52;g.climate.update(52,g.p.x,g.p.z,52)
+  // Actual continuous automatic front from the reviewed campaign seed 1024.
+  g.time=205;g.climate.update(205,g.p.x,g.p.z,205)
   // Actual authored solar advance, not a light override; the same regional
   // automatic front remains authoritative while noon makes soil legible.
   g.climate.advance();g.climate.advance()

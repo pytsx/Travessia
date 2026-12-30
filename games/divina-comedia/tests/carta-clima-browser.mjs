@@ -10,8 +10,8 @@ import {launchNativeAudioBrowser,newNativeAudioPage} from '../../../tools/native
 import {Game} from '../src/jogo.js'
 import {fresh,key} from '../src/memoria.js'
 const out=resolve(process.env.SNAP_DIR??'dist/carta-clima-proof');mkdirSync(out,{recursive:true})
-const data={...fresh('Atlas Climatempo'),origin:'fire',difficulty:.57,seeds:{0:41,1:42}}
-const fixture=new Game(data);fixture.mode='play';fixture.time=52;fixture.climate.update(52,fixture.p.x,fixture.p.z,52);fixture.materialState?.step();fixture.save();fixture.disposeMotion();fixture.disposeForestVisit()
+const data={...fresh('Atlas Climatempo'),origin:'fire',difficulty:.57,seeds:{0:1295,1:1296}}
+const fixture=new Game(data);fixture.mode='play';fixture.time=190;fixture.climate.update(190,fixture.p.x,fixture.p.z,190);fixture.materialState?.step();fixture.save();fixture.disposeMotion();fixture.disposeForestVisit()
 const browser=await launchNativeAudioBrowser(chromium,{executablePath:process.env.CHROME_BIN,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']})
 async function run(mobile){
  const label=mobile?'touch':'desktop',p=await newNativeAudioPage(browser,{viewport:{width:mobile?844:1000,height:mobile?390:650},isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1,offline:true})
