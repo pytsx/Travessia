@@ -157,7 +157,34 @@ try{
  await shot('07-real-orbit-drag');await p.mouse.up({button:'right'})
  await p.waitForFunction(()=>document.querySelector('.travessia-game-cursor').dataset.pressed==='false'&&document.querySelector('.travessia-game-cursor').dataset.state!=='drag')
  stage='construction';await p.click('#architect');await p.waitForSelector('#workshop:visible')
- await p.mouse.move(640,350);await p.waitForFunction(()=>{const n=document.querySelector('.travessia-game-cursor');return n&&!n.hidden&&['build','invalid'].includes(n.dataset.state)})
+ // The catalogue now opens on Casa. Pick a single floor module and the
+ // actual top view to find an otherwise valid site with no earned boards.
+ await pressControl(p,'#parts [data-part="floor"]',60000)
+ await pressControl(p,'#overhead',60000)
+ await p.waitForFunction(()=>document.querySelector('#overhead').getAttribute('aria-pressed')==='true'&&document.querySelector('#parts [data-part="floor"]').getAttribute('aria-pressed')==='true')
+ const viewTick=await p.evaluate(()=>veredas.state().tick)
+ await p.waitForFunction(t=>veredas.state().tick>t+2,viewTick,{polling:100})
+ let site=null;const probes=[]
+ for(const [dx,dz] of [[-1.5,0],[0,-1.5],[-1.5,-1.5],[1.5,0],[0,1.5],[-1.5,1.5],[-3,0],[0,-3],[-3,-1.5],[1.5,-1.5],[1.5,1.5],[0,3],[-3,1.5],[0,-4.5],[3,0],[-4.5,0]]){
+  const q=await p.evaluate(([dx,dz])=>{
+   const player=veredas.state().player,wx=Math.round(player.x/1.5)*1.5+dx,wz=Math.round(player.z/1.5)*1.5+dz
+   const at=veredas.screen(wx,wz),x=Math.round(at.x),y=Math.round(at.y)
+   return {wx,wz,x,y,target:document.elementFromPoint(x,y)?.id??null}
+  },[dx,dz])
+  if(q.target!=='world'){probes.push(q);continue}
+  const tick=await p.evaluate(()=>veredas.state().tick)
+  await p.mouse.move(q.x-1,q.y-1);await p.mouse.move(q.x,q.y,{steps:2})
+  const valid=await p.waitForFunction(({x,y,tick})=>{
+   const n=document.querySelector('.travessia-game-cursor'),estimate=document.querySelector('#estimate')
+   return veredas.state().tick>tick+2&&document.elementFromPoint(x,y)?.id==='world'&&
+    n&&!n.hidden&&n.dataset.state==='invalid'&&estimate.classList.contains('invalid')&&estimate.textContent==='Fabrique mais tábuas'
+  },{...q,tick},{polling:100,timeout:4500}).then(()=>true,e=>{if(e.name!=='TimeoutError')throw e;return false})
+  probes.push({...q,valid,estimate:await p.locator('#estimate').textContent(),cursor:(await read()).state})
+  if(valid){site=q;break}
+ }
+ receipt.constructionProbes=probes
+ assert.ok(site,'No otherwise-valid floor site denied for missing boards: '+JSON.stringify(probes))
+ assert.equal(await p.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,site),'world')
  receipt.build={cursor:await read(),estimate:await p.locator('#estimate').textContent(),invalid:await p.locator('#estimate').evaluate(n=>n.classList.contains('invalid'))}
  assert.equal(receipt.build.cursor.state,receipt.build.invalid?'invalid':'build')
  await shot('08-construction-context')
@@ -169,7 +196,7 @@ try{
  assert.ok(receipt.invalidEffect.duration<receipt['05-click-released'].duration)
  assert.notEqual(receipt.invalidEffect.color,receipt['05-click-released'].color)
  assert.equal(await p.locator('#boards').textContent(),oldBoards)
- await p.waitForFunction(()=>document.querySelector('#message').textContent.length>0)
+ await p.waitForFunction(()=>document.querySelector('#message').textContent==='Fabrique mais tábuas')
  receipt.invalidMessage=await p.locator('#message').textContent()
  await shot('08b-invalid-click');await p.click('#architect');await p.waitForSelector('#workshop',{state:'hidden'})
  stage='reduced';await p.emulateMedia({reducedMotion:'reduce'});await p.waitForFunction(()=>document.querySelector('.travessia-game-cursor').dataset.reduced==='true')
