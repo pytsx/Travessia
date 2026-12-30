@@ -36,3 +36,16 @@ test('regional seed4172 journey naturally matures after its logged return, even 
  assert(local.rain<.01&&local.temperature>.9,'actual regional dry/hot period')
  console.log('actual regional crop timeline',JSON.stringify({receipts,localAt100s:local}))
 })
+
+
+// Second official CI run 52687104101 / job163054793342 exact reported
+// real browser bed at tick3789, last simulation update3780. One more
+// standard second of local climate should complete the crop. This is an
+// exact logged state, not a manufactured or accelerated crop.
+test('actual browser CI bed after old wall guard matures at the next existing fixed crop tick',()=>{
+ const bed={x:2.9869671973587004,y:3.560896396636963,z:1.4943734342179447,material:'dry-loam',last:3780,moisture:.1820454491481785,planted:true,growth:.9960334203486655,quality:7.408873042719685,age:44}
+ const profile=veredasClimatology(4172,'regional-v1'),forecast=expectedCropMaturity(4172,bed,profile)
+ assert.equal(forecast.tick,3840);assert.equal(forecast.bed.growth,1);assert.equal(forecast.bed.age,45)
+ const replay=structuredClone(bed);advanceBed(4172,replay,3840,profile);assert.deepEqual(replay,forecast.bed)
+ assert.equal(bed.last,3780);assert.equal(bed.growth,.9960334203486655)
+})

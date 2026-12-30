@@ -6,6 +6,7 @@ import { landscapeView } from './view.js'
 import { controls } from './ui.js'
 import { edition } from './edition.js'
 import {selectWorldSlot} from './world-slot.js'
+import { groundToolAuthority } from './ground-tool-action.js'
 
 const loading=document.getElementById('loading')
 async function boot() {
@@ -29,7 +30,8 @@ async function boot() {
     }finally{empty.world.dispose()}
   }
   if((dataIn.climatologyKey??null)!==climatologyKey)throw Error('Climatologia do slot incompatível')
-  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual'})
+  const work=groundToolAuthority()
+  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',authorizeToolFor:(tool,selection)=>selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
   const {world}=game,{data,player}=world
   if(data.seed!==seed)throw Error('O save pertence a outra seed')
   const viewPromise=landscapeView(document.getElementById('world'),game)
@@ -40,10 +42,10 @@ async function boot() {
     try {localStorage.setItem(slot,JSON.stringify(world.snapshot()))}
     catch {throw Error('Gravação falhou. Ação cancelada.')}
   }
-  const ui=controls(game,view,accessible?save:()=>{})
+  const ui=controls(game,view,accessible?save:()=>{},work)
   const persist=()=>{if(accessible)try{save()}catch(e){ui.message(e.message)}}
-  addEventListener('pagehide',persist)
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)persist()})
+  addEventListener('pagehide',()=>{work?.cancel();persist()})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){work?.cancel();persist()}})
   let last=performance.now(),pending=0,lastSave=data.tick
   const probe=__TEST__?instrument(view,world):null
   const held=id=>Number(ui.keys.has(id))
@@ -60,14 +62,18 @@ async function boot() {
     const editor=ui.editor
     const [dx,dz]=editor?.flat?[x,z]:view.direction(x,z)
     while(pending>=fixedStep) {
+      const moving=!!(dx||dz||held('Space')||editor)
+      if(moving)work?.cancel()
       if(editor){
         editor.panX=Math.max(-4,Math.min(4,editor.panX+scale*dx))
         editor.panZ=Math.max(-4,Math.min(4,editor.panZ+scale*dz))
         world.step(0,0)
       }else world.step(scale*dx,scale*dz,held('Space'))
+      const reason=work?.advance(ui.tool,moving)
+      if(reason&&reason!=='complete')ui.message(reason)
       pending-=fixedStep
     }
-    view.render(dt,ui.tool,ui.aim,editor)
+    view.render(dt,ui.tool,ui.aim,editor,work?.frame)
     ui.tick()
     probe?.end(elapsed)
     if(data.tick-lastSave>=300){persist();lastSave=data.tick}
@@ -82,6 +88,10 @@ async function boot() {
     estimate:()=>ui.editor?.shown?.cost,
     selection:()=>ui.aim?.selection,
     presentedSelection:()=>view.presentedSelection,
+    workRecord:()=>work?.record,
+    workPreview:()=>work.preview(game,view.presentedSelection,ui.aim?.selection),
+    lots:()=>world.pages.carried(),
+    work:()=>work?.frame&&{phase:work.frame.phase,yaw:work.frame.yaw,rendered:view.workReceipt},
     state:()=>({...world.snapshot(),active:[...world.active.keys()],pending:world.backlog,
       colliders:world.physics.terrainCount,cache:world.pages.cached,weather:{...game.weather().state}}),
     screen:(x,z)=>view.project(ui.editor?{x,z,y:ui.editor.y}:world.surface(x,z)),

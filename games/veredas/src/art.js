@@ -46,18 +46,25 @@ export async function grower(scene,world) {
     tools[id]=tool
   }
   group.traverse(o=>{if(o.isMesh)o.castShadow=true})
-  let facing=Math.PI,acted=-10
+  let facing=Math.PI,acted=-10,workReceipt=null
   return {
+    get workReceipt(){return workReceipt},
     turn(p,t){facing=Math.atan2(p.x-world.player.x,world.player.z-p.z);acted=t},
-    pose(dt,t,equipped) {
+    pose(dt,t,equipped,work) {
       const b=world.player
-      if(b.moving>.1 && t-acted>.3)facing=b.travel
+      if(work)facing=work.yaw
+      else if(b.moving>.1 && t-acted>.3)facing=b.travel
       group.position.set(b.x,b.y,b.z)
       group.rotation.y=Math.PI-facing
       motion.pose(dt,t,{...b,y:b.grounded?0:b.y,yaw:facing,facing,speed:b.moving||0},true)
       for(const [id,q] of Object.entries(tools))q.visible=equipped===id
       const phase=Math.min(1,(t-acted)/.44)
-      if(phase>=0 && phase<1) {
+      if(__TEST__&&!work)workReceipt=null
+      if(work){work.pose.apply(rig,work.phase)
+        if(__TEST__){const actual=work.pose.mountedPose(tools[equipped]),predicted=work.pose.toolPose(work.phase,b,work.yaw)
+          workReceipt={phase:work.phase,error:Math.max(actual.base.distanceTo(predicted.base),actual.tip.distanceTo(predicted.tip))}}
+      }
+      else if(phase>=0 && phase<1) {
         rig.bones.spine_02.rotateX(-.25*Math.sin(phase*Math.PI))
         rig.bones.upperarm_r?.rotateZ(-.98*Math.sin(phase*Math.PI))
       }

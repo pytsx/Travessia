@@ -33,7 +33,8 @@ export function toolContact(world,authorize,tool,{tree,selection,point}){
   }
   const hit=physics.sweepTerrainContact(from,to,radius)
   if(!hit||first?.id!=null||distance(hit.contactPoint,target)>.045)return null
-  return {kind,id:hit.body.id,point:hit.contactPoint}
+  const l=distance(from,to)
+  return {kind,id:hit.body.id,point:hit.contactPoint,direction:[(to.x-from.x)/l,(to.y-from.y)/l,(to.z-from.z)/l]}
  }
  if(!authorize){
   const hit=trace(trajectory)
