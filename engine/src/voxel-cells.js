@@ -188,7 +188,7 @@ export function cellField(input, stored, base, meshChunk, budget, maxRevision, p
       position,
       dims,
       recipe.materials.length,
-      refineCellEdges(state, address, base, chunk, budget.chunkCells),
+      meshChunk.dual?null:refineCellEdges(state, address, base, chunk, budget.chunkCells),
     )
   }
   function prepare(request) {
@@ -245,7 +245,7 @@ export function cellField(input, stored, base, meshChunk, budget, maxRevision, p
     const dirty = keys.filter((key) =>
       chunks
         .get(key)
-        .every((v, i) => v * budget.chunkCells <= p[i] + 2 && (v + 1) * budget.chunkCells >= p[i] - 2),
+        .every((v, i) => v * budget.chunkCells <= p[i] + (meshChunk.dual ? 3 : 2) && (v + 1) * budget.chunkCells >= p[i] - 2),
     )
     const boundsAt = (sign) =>
       freeze(position(...p.map((v, i) => Math.min(dims[i], Math.max(0, v + sign * 2)))))

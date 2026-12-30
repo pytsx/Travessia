@@ -6,7 +6,7 @@ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
 export function reduceVoxelFarMesh(data,{min,max,cellSize}){
  if(!Array.isArray(min)||!Array.isArray(max)||min.length!==3||max.length!==3||!Number.isFinite(cellSize)||cellSize<=0||min.some((n,i)=>!Number.isFinite(n)||!Number.isFinite(max[i])||n>=max[i]))throw RangeError('Invalid far tile bounds')
  if(!data?.vertices||!data.normals||!data.uv||!data.indices||data.indices.length!==data.triangles*3||data.triangles>6144)throw RangeError('Invalid far voxel mesh')
- const verts=[],byPosition=new Map(),faces=[],edges=new Map(),epsilon=cellSize*1e-5,maxDistance=cellSize*.45
+ const verts=[],byPosition=new Map(),faces=[],edges=new Map(),epsilon=cellSize*1e-5,maxDistance=cellSize*(data.stats?.extractor==='dual'?1.015:.45)
  const attrs=(i,material)=>({p:[...data.vertices.subarray(i*3,i*3+3)],n:[...data.normals.subarray(i*3,i*3+3)],uv:[...data.uv.subarray(i*2,i*2+2)],material})
  function vertex(a){const key=key3(a.p),signature=[...a.n,...a.uv,a.material].join(',');let id=byPosition.get(key)
   if(id===undefined){id=verts.length;byPosition.set(key,id);verts.push({...a,signature,faces:new Set(),locked:a.p.some((x,i)=>Math.abs(x-min[i])<=epsilon||Math.abs(x-max[i])<=epsilon),removed:false,touched:false})}

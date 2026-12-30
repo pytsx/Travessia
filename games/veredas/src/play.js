@@ -61,8 +61,8 @@ function validate(world) {
     Object.keys(expected).every(k=>expected[k]===bag[k]),'Inventário sem origem')
 }
 
-export async function play(save) {
-  const world=await openWorld(save)
+export async function play(save,options) {
+  const world=await openWorld(save,options)
   const {player,data,pages,physics}=world
   try {validate(world)} catch(e) {world.dispose();throw e}
   let solidsAt=-1

@@ -16,11 +16,11 @@ export function generate(seed=gameSpec.world.seed) {
   return {version:2,recipe,generator:gameSpec.rules.generator,seed,tick:0,player:null,
     removed:[],bag:{},buildings:[],beds:[],matter:null}
 }
-export async function openWorld(save=generate()) {
+export async function openWorld(save=generate(),{mesher='dual'}={}) {
   const data=structuredClone(save)
   check(data.version===2 && data.recipe===recipe && data.generator===gameSpec.rules.generator && uint(data.seed) &&
     data.seed<=0xffffffff && uint(data.tick) && data.tick<2**40)
-  const land=landscape(data.seed), pages=createVoxelPages(land,data.matter)
+  const land=landscape(data.seed), pages=createVoxelPages({...land,mesher},data.matter)
   const removed=new Set(data.removed)
   check(removed.size===data.removed.length)
   for(const id of removed) {

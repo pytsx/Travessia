@@ -27,7 +27,7 @@ async function boot() {
         matter:{...legacy.matter,version:2,recipeKey:empty.world.pages.snapshot().recipeKey}}
     }finally{empty.world.dispose()}
   }
-  const game=await farm(dataIn)
+  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual'})
   const {world}=game,{data,player}=world
   if(data.seed!==seed)throw Error('O save pertence a outra seed')
   const viewPromise=landscapeView(document.getElementById('world'),game)

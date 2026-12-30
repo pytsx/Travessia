@@ -80,8 +80,8 @@ function validateBeds(data) {
   }
 }
 
-export async function farm(save) {
-  const g=await play(save), {world}=g, {data,player}=world
+export async function farm(save,options) {
+  const g=await play(save,options), {world}=g, {data,player}=world
   try{validateBeds(data)}catch(e){world.dispose();throw e}
   const byRegion=new Map()
   function index(b) {

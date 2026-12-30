@@ -8,6 +8,7 @@ export function voxelPages(options, saved, api) {
   const { seed, cellSize, materials, profiles, heightAt, materialAt, deepMaterial } = options
   const { chunkCells: n, maxDeltas } = api.voxelBudget
   const side = n * cellSize, chunks = [3, 1, 3], key = p => p.join(',')
+  const dual=!!api.meshChunk.dual
   const cache = new Map(), deltas = new Map(), cargo = new Map()
   let revision = 0, epoch = 0, writing = false
   // Presentation choices are deliberately absent. Swapping extractors never
@@ -101,13 +102,21 @@ export function voxelPages(options, saved, api) {
       const p = page.local(point(k))
       if (p[0] > 0 && p[0] < n*3 && p[2] > 0 && p[2] < n*3) rows.push([p,home])
     }
-    return api.cellField(page.contract,null,page.base,api.meshChunk,api.voxelBudget,
+    // Positions are rounded to f32 only after adding the global origin.
+    // Both owners therefore produce the very same seam even at negative x.
+    const extract=dual?Object.assign((chunk,sample,_,dims,count)=>api.meshChunk(chunk,sample,
+      (a,b,c)=>[(a+(x-1)*n)*cellSize,b*cellSize,(c+(z-1)*n)*cellSize],dims,count),{dual}):api.meshChunk
+    return api.cellField(page.contract,null,page.base,extract,api.voxelBudget,
       api.MAX_REVISION,{rows,identity,key:page.key,revision,cargo})
   }
   function mesh(x,z,lod=0,changes=deltas) {
     const data = project(x,z,changes).mesh('1,0,1')
     const ox = (x+.5)*side, oz = (z+.5)*side
-    for (let i=0; i<data.vertices.length; i+=3) {
+    if(dual)for(let i=0;i<data.cells.length;i+=4){
+      data.cells[i]+=(x-1)*n
+      data.cells[i+2]+=(z-1)*n
+    }
+    else for (let i=0; i<data.vertices.length; i+=3) {
       data.vertices[i] += ox
       data.vertices[i+2] += oz
     }
@@ -149,7 +158,7 @@ export function voxelPages(options, saved, api) {
         return item
       }})
   }
-  return Object.freeze({read,prepare,mesh,side,atomic,carried:()=>[...cargo.values()],
+  return Object.freeze({mesher:dual?'dual':'tetra',read,prepare,mesh,side,atomic,carried:()=>[...cargo.values()],
     get revision(){return revision},get cached(){return cache.size},
     snapshot:()=>({version:2,recipeKey,revision,deltas:[...deltas].sort(([a],[b])=>a<b?-1:a>b?1:0),
       carried:[...cargo.values()].map(({ticket,home})=>[ticket,home])})})
