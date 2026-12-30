@@ -32,11 +32,18 @@ export function sweptToolContacts(previous,current,query,{radius=.04}={}){
     const hit=query(from,to,radius)
     if(!hit)continue
     if(!finite(hit.fraction)||hit.fraction<0||hit.fraction>1||typeof hit.blocking!=='boolean'||
-      (!hit.blocking&&!validId(hit.id))||(hit.id!=null&&!validId(hit.id)))throw new TypeError('Invalid native tool contact')
+      (!hit.blocking&&!validId(hit.id))||(hit.id!=null&&!validId(hit.id))||
+      hit.contactPoint!=null&&!validPoint(hit.contactPoint)||hit.contactNormal!=null&&(hit.contactPoint==null||!validPoint(hit.contactNormal)||Math.abs(Math.hypot(hit.contactNormal.x,hit.contactNormal.y,hit.contactNormal.z)-1)>1e-3))throw new TypeError('Invalid native tool contact')
     // Rapier TOI gives sampled sphere centre; label it accurately (not a mesh
     // surface witness) for debugging and accepted-contact adapters.
+    const length=distance(from,to),witness=hit.contactPoint&&hit.fraction>1e-7&&length>1e-7,center=lerp(from,to,hit.fraction)
+    if(witness&&Math.abs(distance(center,hit.contactPoint)-radius)>Math.max(.001,radius*.025))
+      throw new TypeError('Invalid native tool witness radius')
     const event=Object.freeze({id:hit.id??null,fraction:hit.fraction,blocking:hit.blocking,
-      point:Object.freeze(lerp(from,to,hit.fraction)),pointKind:'sweep-center',sample:j/count})
+      point:Object.freeze(center),pointKind:'sweep-center',sample:j/count,
+      ...(witness?{contactPoint:Object.freeze(copy(hit.contactPoint)),
+        ...(hit.contactNormal?{contactNormal:Object.freeze(copy(hit.contactNormal))}:{}),
+        direction:Object.freeze({x:(to.x-from.x)/length,y:(to.y-from.y)/length,z:(to.z-from.z)/length})}:{})})
     if(event.blocking){if(!obstruction||event.fraction<obstruction.fraction)obstruction=event}
     else if(!contacts.has(event.id)||event.fraction<contacts.get(event.id).fraction)contacts.set(event.id,event)
   }
@@ -99,8 +106,17 @@ export function cylinderToolQuery(targets,occlusion=()=>null){
     let first=occlusion(from,to,radius)
     for(const entry of entries){
       const hit=sphere.castShape(from,IDENTITY,velocity,entry.shape,entry.position,IDENTITY,STOP,0,1,true)
-      if(hit&&(!first||hit.time_of_impact<first.fraction-1e-7))
-        first={id:entry.id,fraction:hit.time_of_impact,blocking:false}
+      if(hit&&(!first||hit.time_of_impact<first.fraction-1e-7)){
+        // Rapier Shape.castShape witnesses are local to shape 2 (cylinder).
+        // This authored cylinder has identity rotation. Start-overlap is
+        // never advertised as a material impact surface witness.
+        const p=hit.witness2,n=hit.normal2,center=lerp(from,to,hit.time_of_impact)
+        const contactPoint=validPoint(p)?{x:p.x+entry.position.x,y:p.y+entry.position.y,z:p.z+entry.position.z}:null
+        const witness=hit.time_of_impact>1e-7&&contactPoint&&validPoint(n)&&Math.abs(Math.hypot(n.x,n.y,n.z)-1)<=1e-3&&
+          Math.abs(distance(center,contactPoint)-radius)<=Math.max(.001,radius*.025)
+        first={id:entry.id,fraction:hit.time_of_impact,blocking:false,
+          ...(witness?{contactPoint,contactNormal:copy(n)}:{})}
+      }
     }
     return first
   }

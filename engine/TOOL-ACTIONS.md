@@ -67,3 +67,62 @@ mounted blade dimension holds throughout active frames; no page/network/GL
 errors or context loss. A native video shows both variants side by side.
 The pilot does not claim arbitrary pose collision or a fully equivalent
 lateral sector; full campaign and build regressions remain release gates.
+
+## Opt-in contact-directed track (engine primitive; no game activation)
+
+`planToolContact(data,{origin,target,yaw,duration,fixedStep,side,
+contactFraction,normal,maxError,maxCorrection})` may adjust an existing
+authored version-1 action. It searches an actual sampled contact segment
+at **fixed simulation tick phases**, not arbitrary interpolated video frames.
+At most 128 candidate ticks and 6 attempts are allowed. The existing
+`limbSolver` retargets the upperarm/lowerarm/hand chain in a disposable pose
+hierarchy, preserving its authored bone lengths/positions and original
+pelvis, torso, legs and root trajectory. It retains the authored wrist
+orientation, bounds elbow flexion and rejects >.65rad joint-local correction,
+out-of-reach or wrong approach direction. The resulting action uses the
+same `defineToolAction` sampler for visible rig and world contact endpoints.
+If the authored track already reaches within tolerance, no retarget is used.
+A plan predicts reach only: it is never permission to damage, dig or collect.
+
+`beginToolSweep` still resolves actual native motion, active marker,
+deduplication and earliest obstruction. Its event's historical `point`
+is explicitly the moving sphere center. If the native query returns a
+true moving TOI witness, event.`contactPoint` and normalized
+`direction` carry surface position and measured approach (and
+`contactNormal` where the native port supplies it). Rapier cylinder
+shape2 witnesses are transformed from local to world coordinates.
+Start-overlap/zero movement never emits a physical impact witness. A
+new surface witness must also lie within native sphere-radius tolerance
+of its reported center; a distant fabricated point is rejected.
+A physical receiver may consume only the actual accepted contact with
+these fields, e.g. via `contactStimulus`; the predicted target never
+becomes an impact position. The host still controls tool hardness, energy,
+eligible target/material, work/custody, damage and save transaction.
+
+CPU proof `tests/tool-contact-plan.test.mjs`: one exact authored sword
+rig/track with real mounted sword and conservative head contact segments
+inside the visible axe, hoe and pick geometries of Veredas #423.
+A five-centimeter aim offset is solved on the fixed clock and all four
+actually collide with Rapier cylinders, with no change to non-arm joints.
+Axe witness yields 0.07m³ authored bark response. Hoe and pick hit real
+native streamed terrain triangles in a controlled raised-ledge fixture,
+yielding 0.421875m³ dry-loam and fractured-scree response (1771.875J and
+15187.5J work), respectively; 10J denied. These are material response
+receipts, not gameplay commits. Native blocker defeats predicted hit,
+unreachable target is denied, static overlap has no new surface witness.
+
+No default game activation. Veredas's current standing cosmetic arm swing
+does not reach actual ground with its short tools. It needs an authored
+supported crouch/kneel-work track from the existing action catalog and
+native KCC stance, and an action lifetime in the game loop. At a paid
+click, select an intended cell and retained target, plan an eligible track,
+sample the same mount used for render and sweep actual tool head/shaft
+through resident native terrain/scenery; on an accepted witness authorize
+the current selection/receipt afresh (revision, tool, material, ownership).
+Never commit voxel removal solely on cursor/plan. For ground, the
+`sweepTerrainContact` witness is eligible only for the selected receiver;
+other terrain/scenery remains an obstruction. The existing character
+occlusion port needs an explicit eligible terrain-vs-blocker distinction
+before enabling that host path. For Divina, existing sword lunge/KCC
+and host damage stay authoritative; the prior experimental aim arc
+and its native gait/foot constraints are separate activation gates.

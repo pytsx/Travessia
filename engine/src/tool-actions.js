@@ -2,6 +2,7 @@
 // joints and the tool mount are sampled by the same interpolation for
 // visualization and contact. No damage, input, movement or game rules.
 import * as T from 'three'
+import {limbSolver} from './locomotion.js'
 const finite=Number.isFinite
 const array=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(finite)
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
@@ -41,8 +42,9 @@ export function defineToolAction(data){
     }))}
   }
   function weight(phase){return (start===0?1:ease(phase/start))*(end===1?1:ease((1-phase)/(1-end)))}
-  function apply(rig,phase){
-    const sample=frame(phase),blend=weight(phase)
+  function apply(rig,phase,gain=1){
+    if(!finite(gain)||gain<0||gain>1)throw new TypeError('Invalid tool pose gain')
+    const sample=frame(phase),blend=weight(phase)*gain
     if(!blend)return
     rig.root.position.y=T.MathUtils.lerp(rig.root.position.y,sample.rootY,blend)
     for(let i=0;i<nodes.length;i++){
@@ -74,7 +76,8 @@ export function defineToolAction(data){
     object.updateWorldMatrix(true,false)
     return endpoints(object.matrixWorld)
   }
-  return Object.freeze({window:Object.freeze([start,end]),weight,apply,toolPose,mountedPose})
+  return Object.freeze({window:Object.freeze([start,end]),weight,apply,toolPose,mountedPose,
+    sampleLocal(phase){if(!finite(phase)||phase<0||phase>1)throw new TypeError('Invalid local tool phase');const s=frame(phase);return {phase,rootY:s.rootY,joints:s.joints.map(j=>[...j.p.toArray(),...j.q.toArray()])}}})
 }
 
 // A bounded displacement request over an action's own clock. The host passes
@@ -95,4 +98,94 @@ export function beginActionAdvance({distance,duration},start,yaw){
       return {dx:Math.sin(yaw)*delta,dz:-Math.cos(yaw)*delta}
     }
   })
+}
+
+// Target adaptation over an existing authored marker track. The authored
+// pelvis, torso, legs and every local translation stay untouched. Only the
+// existing length-preserving limb solver may alter upperarm/lowerarm/hand rotations.
+// This predicts a requested contact pose; actual native sweep is still the
+// sole authority for a hit. A standing short tool may legitimately fail.
+export function planToolContact(data,{origin,target,yaw,side='r',normal=null,
+  maxError=.035,maxCorrection=.6,duration,fixedStep,contactFraction=null}={}){
+  if(!origin||!target||![origin.x,origin.y,origin.z,target.x,target.y,target.z,yaw,maxError,maxCorrection].every(finite)||
+     !['r','l'].includes(side)||maxError<=0||maxError>.1||maxCorrection<0||maxCorrection>.6||
+     ![duration,fixedStep].every(finite)||duration<=0||duration>2||fixedStep<=0||fixedStep>duration||duration/fixedStep>128||
+     contactFraction!==null&&(!finite(contactFraction)||contactFraction<0||contactFraction>1)||
+     normal!==null&&(![normal.x,normal.y,normal.z].every(finite)||Math.abs(Math.hypot(normal.x,normal.y,normal.z)-1)>1e-3))
+    throw new TypeError('Invalid tool contact intent')
+  const original=defineToolAction(data),names=data.joints.map(j=>j.id)
+  const [armIndex,elbowIndex,handIndex]=['upperarm_','lowerarm_','hand_'].map(n=>names.indexOf(n+side))
+  if(armIndex<0||elbowIndex<0||handIndex<0||data.tool.joint!==names[handIndex]||
+     data.joints[elbowIndex].parent!==armIndex||data.joints[handIndex].parent!==elbowIndex)
+    throw new TypeError('Invalid anatomical tool chain')
+  const root=new T.Group(),nodes=data.joints.map(j=>new T.Object3D())
+  for(let i=0;i<nodes.length;i++)(data.joints[i].parent<0?root:nodes[data.joints[i].parent]).add(nodes[i])
+  const arm=nodes[armIndex],elbow=nodes[elbowIndex],hand=nodes[handIndex],tool=new T.Object3D()
+  hand.add(tool);tool.position.fromArray(data.tool.position);tool.quaternion.fromArray(data.tool.quaternion).normalize();tool.scale.fromArray(data.tool.scale)
+  root.rotation.y=Math.PI-yaw
+  const goal=new T.Vector3(target.x,target.y,target.z),normalVector=normal&&new T.Vector3(normal.x,normal.y,normal.z)
+  const localPoint=new T.Vector3(),base=new T.Vector3(...data.tool.base),tip=new T.Vector3(...data.tool.tip)
+  if(base.distanceToSquared(tip)<1e-10)throw new TypeError("Empty tool contact segment")
+  const wrist=new T.Vector3(),orientation=new T.Quaternion(),actual=new T.Vector3(),solve=limbSolver()
+  function load(phase){
+    const row=original.sampleLocal(phase)
+    root.position.set(origin.x,origin.y+row.rootY,origin.z)
+    nodes.forEach((node,i)=>{node.position.fromArray(row.joints[i]);node.quaternion.fromArray(row.joints[i],3).normalize()})
+    root.updateMatrixWorld(true)
+    return row
+  }
+  function contact(fraction){return actual.copy(localPoint.copy(base).lerp(tip,fraction)).applyMatrix4(tool.matrixWorld)}
+  function adjust(phase,fraction,requested){
+    const row=load(phase),angles=[armIndex,elbowIndex,handIndex].map(i=>nodes[i].quaternion.clone())
+    hand.getWorldQuaternion(orientation)
+    for(let pass=0;pass<4;pass++){
+      hand.getWorldPosition(wrist);tool.updateWorldMatrix(true,false)
+      wrist.add(requested.clone().sub(contact(fraction)))
+      solve(arm,elbow,hand,wrist,orientation,undefined,{minBend:.10,maxBend:2.42},fixedStep)
+      root.updateMatrixWorld(true)
+      if(contact(fraction).distanceTo(requested)<.001)break
+    }
+    for(const i of [armIndex,elbowIndex,handIndex])row.joints[i]=[...nodes[i].position.toArray(),...nodes[i].quaternion.toArray()]
+    const jointDelta=Math.max(...[armIndex,elbowIndex,handIndex].map((i,n)=>nodes[i].quaternion.angleTo(angles[n])))
+    return {row,point:contact(fraction).clone(),jointDelta}
+  }
+  // Use real authored segment positions, not an invented arm length/target ray.
+  const [open,close]=original.window,candidates=[]
+  for(let i=Math.floor(open*duration/fixedStep)+1;i*fixedStep<close*duration-1e-10;i++){
+    const phase=i*fixedStep/duration,p=original.toolPose(phase,origin,yaw),edge=p.tip.clone().sub(p.base)
+    const fraction=contactFraction??clamp(goal.clone().sub(p.base).dot(edge)/edge.lengthSq(),0,1)
+    const point=p.base.clone().addScaledVector(edge,fraction),error=point.distanceTo(goal)
+    if(error<=maxCorrection)candidates.push({phase,fraction,point,error})
+  }
+  candidates.sort((a,b)=>a.error-b.error||a.phase-b.phase)
+  let best=null
+  for(const candidate of candidates.slice(0,6)){
+    const hit=candidate.error<=maxError?{point:candidate.point,jointDelta:0}:adjust(candidate.phase,candidate.fraction,goal),error=hit.point.distanceTo(goal)
+    if(hit.jointDelta>.65)continue
+    if(!best||error<best.error)best={...candidate,error,point:hit.point,unchanged:hit.jointDelta===0}
+    if(error<=maxError)break
+  }
+  const denied=(reason,errorM=best?.error??null)=>Object.freeze({reachable:false,reason,errorM})
+  if(!best||best.error>maxError)return denied('anatomical-reach')
+  const delta=goal.clone().sub(original.toolPose(best.phase,origin,yaw).base.lerp(original.toolPose(best.phase,origin,yaw).tip,best.fraction))
+  const phases=[...new Set([...data.frames.map(f=>f.phase),best.phase])].sort((a,b)=>a-b)
+  if(!best.unchanged&&phases.length>128)return denied('pose-budget')
+  let excessive=false
+  const frames=best.unchanged?data.frames:phases.map(phase=>{
+    if(phase<=open||phase>=close)return original.sampleLocal(phase)
+    const k=ease(phase<=best.phase?(phase-open)/(best.phase-open):(close-phase)/(close-best.phase))
+    const p=original.toolPose(phase,origin,yaw),requested=p.base.lerp(p.tip,best.fraction).addScaledVector(delta,k)
+    const result=adjust(phase,best.fraction,requested)
+    if(result.jointDelta>.65)excessive=true
+    return result.row
+  })
+  if(excessive&&!best.unchanged)return denied('joint-limit')
+  const pose=best.unchanged?original:defineToolAction({...data,frames})
+  const point=phase=>{const p=pose.toolPose(phase,origin,yaw);return p.base.lerp(p.tip,best.fraction)}
+  const witness=point(best.phase),error=witness.distanceTo(goal)
+  if(error>maxError)return denied('interpolated-reach',error)
+  const dt=fixedStep/duration,travel=point(best.phase).sub(point(Math.max(0,best.phase-dt)))
+  if(travel.lengthSq()<1e-8||normalVector&&travel.clone().normalize().dot(normalVector)>=-.05)return denied('approach',error)
+  return Object.freeze({reachable:true,reason:null,errorM:error,phase:best.phase,fraction:best.fraction,
+    point:Object.freeze({x:witness.x,y:witness.y,z:witness.z}),direction:Object.freeze({x:travel.x/travel.length(),y:travel.y/travel.length(),z:travel.z/travel.length()}),pose})
 }
