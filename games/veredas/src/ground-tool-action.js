@@ -236,7 +236,7 @@ export function groundToolAuthority(){
    const {action,world,target}=prepared,start=world.data.tick
    for(let i=1;i<=108&&action.active;i++){
     const {receipt}=action.advance(start+i,world.player)
-    if(receipt)return {ok:distance(receipt.event.contactPoint,target)<=.045,reason:'native-surface'}
+    if(receipt)return {ok:distance(receipt.event.contactPoint,target)<=.045,reason:'native-surface',supportRemoval:!!prepared.supportRemoval,bracedEscape:!!prepared.bracedEscape}
    }
    return {ok:false,reason:'Sem contato físico autorizado'}
   }catch(error){return {ok:false,reason:error.message}}finally{prepared?.action.cancel()}

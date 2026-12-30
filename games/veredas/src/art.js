@@ -1,6 +1,7 @@
 import * as T from '@travessia/engine/three'
 import { random,noise } from '@travessia/engine'
 import { actors,humanCharacter,fittedOutfit } from '@travessia/engine/humans'
+import {createHandGestureSampler,standardHandCatalog} from '@travessia/engine/hand-poses'
 import { gameSpec } from '../game.js'
 import { size,water,distance } from './land.js'
 
@@ -34,6 +35,7 @@ export async function grower(scene,world) {
     tools[id]=tool
   }
   group.traverse(o=>{if(o.isMesh)o.castShadow=true})
+  const grasp=createHandGestureSampler(rig.bones,library.clips,standardHandCatalog,'grasp-r')
   let facing=Math.PI,acted=-10,workReceipt=null
   return {
     get workReceipt(){return workReceipt},
@@ -45,12 +47,14 @@ export async function grower(scene,world) {
       group.position.set(b.x,b.y,b.z)
       group.rotation.y=Math.PI-facing
       motion.pose(dt,t,{...b,y:b.grounded?0:b.y,yaw:facing,facing,speed:b.moving||0},true)
-      for(const [id,q] of Object.entries(tools))q.visible=equipped===id
+      for(const [id,q] of Object.entries(tools))q.visible=equipped===id&&!work?.pickup
       const phase=Math.min(1,(t-acted)/.44)
       if(__TEST__&&!work)workReceipt=null
       if(work){work.pose.apply(rig,work.phase)
-        if(__TEST__){const actual=work.pose.mountedPose(tools[equipped]),predicted=work.pose.toolPose(work.phase,b,work.yaw)
-          workReceipt={phase:work.phase,error:Math.max(actual.base.distanceTo(predicted.base),actual.tip.distanceTo(predicted.tip))}}
+        if(work.pickup&&work.committed)grasp(work.phase,{gain:work.grip})
+        if(__TEST__){const actual=work.pose.mountedPose(work.pickup?rig.bones.hand_r:tools[equipped]),predicted=work.pose.toolPose(work.phase,b,work.yaw)
+          workReceipt={phase:work.phase,error:Math.max(actual.base.distanceTo(predicted.base),actual.tip.distanceTo(predicted.tip)),
+            ...(work.pickup?{pelvisM:rig.bones.pelvis.getWorldPosition(new T.Vector3()).y-b.y,palm:actual.base.toArray()}: {})}}
       }
       else if(phase>=0 && phase<1) {
         rig.bones.spine_02.rotateX(-.25*Math.sin(phase*Math.PI))

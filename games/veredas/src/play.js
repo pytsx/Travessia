@@ -128,6 +128,7 @@ export async function play(save,options) {
     const q=world.entities().find(q=>q.id===id)
     check(q && distance(player,q)<=gameSpec.rules.reach && Math.abs(q.y-player.y)<2.4,'Fora de alcance')
     check(physics.clearSegment({...player,y:player.y+1},{...q,y:q.y+.24},id),'Caminho obstruído')
+    if(q.kind!=='tree'&&options?.authorizePickup)check(options.authorizePickup(q,tool,world),'Coleta física não autorizada')
     if(q.kind==='tree') {
       check(isTool(tool)&&data.bag[tool],'Equipe o machado')
       const hit=toolContact(world,authorizer(tool),tool,{tree:q})

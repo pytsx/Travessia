@@ -1,6 +1,6 @@
 import {advanceBed} from '../src/farming.js'
 import {waitForPredictedCrop} from './crop-timing.mjs'
-import {pressControl,pressPin,waitForVoxelFrame,workCell,walkPosition,chopTree} from './input.mjs'
+import {pressControl,pressPin,waitForVoxelFrame,workCell,walkPosition,chopTree,pressResourceSequence} from './input.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import { mkdirSync,writeFileSync } from 'node:fs'
@@ -97,7 +97,7 @@ try {
   const initial=await log('inicio')
   assert.deepEqual(initial.bag,{})
   const generated=await state();assert.equal(generated.version,3);assert.equal(generated.climatologyKey,'regional-v1')
-  for(const i of [0,1,2,4,5])await pin('0:0:'+i)
+  await pressResourceSequence(p,[0,1,2,4,5].map(i=>'0:0:'+i),30000)
   await click('inventory')
   for(const id of ['axe','hoe','pick'])await click('craft-'+id)
   await log('oficina')

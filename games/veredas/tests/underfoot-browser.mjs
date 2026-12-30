@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {mkdirSync,writeFileSync} from 'node:fs'
-import {pressControl,waitForVoxelFrame} from './input.mjs'
+import {pressControl,waitForVoxelFrame,pressResourceSequence} from './input.mjs'
 const out=process.env.VEREDAS_PROOF;if(out)mkdirSync(out,{recursive:true})
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--enable-webgl','--enable-unsafe-swiftshader']})
 const errors=[],network=[],receipt=[]
@@ -32,7 +32,7 @@ try{
   }
   await page.goto(pathToFileURL('dist/test-veredas.html').href)
   await page.waitForFunction(()=>window.veredas?.state().player.grounded)
-  for(const i of [0,1,2,4,5])await pressControl(page,'[data-id="0:0:'+i+'"]',60000)
+  await pressResourceSequence(page,[0,1,2,4,5].map(i=>'0:0:'+i),60000)
   await click('inventory');await click('craft-hoe');await click('craft-pick');await page.keyboard.press('Escape');await click(tool)
   await page.keyboard.press('KeyV');await page.waitForTimeout(300)
   const before=await capture('before'),a=await aim(before.player.x,before.player.z)

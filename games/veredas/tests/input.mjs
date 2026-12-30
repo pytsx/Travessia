@@ -52,15 +52,18 @@ export async function pressPin(page,id,timeout,operation='gather'){
   // Wait for any material/persistent transition, not merely a button
   // disappearance or a clock tick. If the wrong pin was clicked, fail
   // immediately on that receipt instead of waiting for the desired one.
-  await page.waitForFunction(({removed,bag,flask,harvests,index,planted})=>{
-   const s=veredas.state()
+  await page.waitForFunction(({removed,bag,flask,harvests,index,planted,id,tick,operation})=>{
+   const s=veredas.state(),r=veredas.workRecord?.()
+   if(operation==='gather'&&r?.id===id&&r.startTick>=tick&&r.finishTick!=null&&!r.committed)return true
    return JSON.stringify(s.removed)!==JSON.stringify(removed)||
     JSON.stringify(s.bag)!==JSON.stringify(bag)||(s.flask??0)!==flask||
     (s.harvests??0)!==harvests||(index>=0&&s.beds[index]?.planted!==planted)
   },{removed:before.removed,bag:before.bag,flask:before.flask??0,
-    harvests:before.harvests??0,index,planted:bed?.planted??null},{timeout})
+    harvests:before.harvests??0,index,planted:bed?.planted??null,id,tick:before.tick,operation},{timeout})
   const after=await read(),result=after.beds[index]
   if(operation==='gather'){
+   const r=await page.evaluate(()=>veredas.workRecord?.())
+   if(r?.id===id&&r.startTick>=before.tick&&r.finishTick!=null)assert(r.committed,'native work ended unpaid: '+JSON.stringify(r))
    assert.deepEqual(after.removed,[...before.removed,id].sort(),'exact resource identity')
    const changed=[...new Set([...Object.keys(before.bag),...Object.keys(after.bag)])]
     .filter(k=>count(before.bag,k)!==count(after.bag,k))
@@ -69,6 +72,11 @@ export async function pressPin(page,id,timeout,operation='gather'){
    assert.equal(after.beds.length,before.beds.length)
    assert.equal(after.flask??0,before.flask??0)
    assert.equal(after.harvests??0,before.harvests??0)
+   if(await page.evaluate(id=>veredas.pickupRecord?.()?.id===id,id)){
+    await page.waitForFunction(()=>!veredas.pickupActive(),null,{timeout})
+    const receipt=await page.evaluate(()=>veredas.pickupRecord())
+    assert.equal(receipt.id,id);assert.equal(receipt.finishReason,'complete');assert(receipt.committed&&receipt.contact?.event.contactPoint)
+   }
   }else{
    assert.deepEqual(after.removed,before.removed)
    assert.equal(after.beds.length,before.beds.length)
@@ -99,7 +107,7 @@ export async function pressPin(page,id,timeout,operation='gather'){
   const current=await read().catch(()=>null)
   console.error('Control receipt failed',{id,operation,dispatch,beforeTick:before.tick,currentTick:current?.tick,
     beforeRemoved:before.removed,currentRemoved:current?.removed,beforeBag:before.bag,currentBag:current?.bag,
-    beforeBed:bed,currentBed:current?.beds?.[index],beforeFlask:before.flask,currentFlask:current?.flask})
+    work:await page.evaluate(()=>veredas.workRecord?.()).catch(()=>null),beforeBed:bed,currentBed:current?.beds?.[index],beforeFlask:before.flask,currentFlask:current?.flask})
   throw error
  }
 }
@@ -297,28 +305,49 @@ export async function workCell(page,x,z,tool){
 // Use actual native preflight to plan only the test's normal keyboard route;
 // the real click still starts a new live action and owns all consequence.
 export async function stableTreePosition(page,id){
- const samples=[]
- for(let i=0;i<3;i++){
-  if(i){const tick=samples.at(-1).tick;await page.waitForFunction(t=>veredas.state().tick>=t+15,tick,{timeout:60000})}
-  samples.push(await page.evaluate(id=>({tick:veredas.state().tick,player:veredas.state().player,plan:veredas.workTreePreview(id)}),id))
- }
- console.log('Actual stance samples',JSON.stringify(samples))
- return samples.every(s=>s.plan?.ok&&Math.hypot(s.player.x-samples[0].player.x,s.player.y-samples[0].player.y,s.player.z-samples[0].player.z)<.015)
+ // Three sparse positive samples can miss a wind phase which refuses the
+ // next stroke. Observe consecutive rendered samples over fixed ticks,
+ // without freezing wind, changing pose, clicking or assigning positions.
+ const samples=await page.evaluate(id=>new Promise(resolve=>{
+  const rows=[],start=performance.now()
+  function sample(){
+   const s=veredas.state()
+   if(rows.at(-1)?.tick!==s.tick){
+    const row={tick:s.tick,player:s.player,plan:veredas.workTreePreview(id)};rows.push(row)
+    if(!row.plan?.ok||Math.hypot(s.player.x-rows[0].player.x,s.player.y-rows[0].player.y,s.player.z-rows[0].player.z)>=.015)return resolve(rows)
+    if(rows.length>=8&&row.tick-rows[0].tick>=120)return resolve(rows)
+   }
+   if(performance.now()-start>=45000)return resolve(rows)
+   requestAnimationFrame(sample)
+  }
+  requestAnimationFrame(sample)
+ }),id)
+ console.log('Actual continuous stance samples',JSON.stringify(samples))
+ return samples.length>=8&&samples.at(-1).tick-samples[0].tick>=120&&samples.every(s=>s.plan?.ok&&
+  Math.hypot(s.player.x-samples[0].player.x,s.player.y-samples[0].player.y,s.player.z-samples[0].player.z)<.015)
 }
-export async function approachTree(page,id){
+export async function approachTree(page,id,{preferred=[]}={}){
  const initial=await settledPlayer(page),tree=await page.evaluate(id=>veredas.workTreePreview(id),id)
  assert(tree,'tree is not resident '+id)
  const angle=Math.atan2(initial.z-tree.z,initial.x-tree.x)
- for(const [offset,radius] of [[0,.55],[.15,.65],[-.30,.50],[-Math.PI/8,.52],[-Math.PI/4,.55],[Math.PI/8,.52],[Math.PI/4,.60],[0,.69]]){
-  const a=angle+offset
-  const accept=p=>{const dx=p.x-tree.x,dz=p.z-tree.z,d=Math.hypot(dx,dz),az=Math.atan2(dz,dx);return Math.abs(d-radius)<.09&&Math.abs(Math.atan2(Math.sin(az-a),Math.cos(az-a)))<.46}
+ const usual=[[0,.55],[.15,.65],[-.30,.50],[-Math.PI/8,.52],[-Math.PI/4,.55],[Math.PI/8,.52],[Math.PI/4,.60],[0,.69]]
+ const candidates=[...preferred.map(([a,radius])=>({a,radius,strict:true})),...usual.map(([offset,radius])=>({a:angle+offset,radius,strict:false}))]
+ for(const {a,radius,strict} of candidates){
+  const accept=p=>{const dx=p.x-tree.x,dz=p.z-tree.z,d=Math.hypot(dx,dz),az=Math.atan2(dz,dx)
+   return Math.abs(d-radius)<(strict?.055:.09)&&Math.abs(Math.atan2(Math.sin(az-a),Math.cos(az-a)))<(strict?.22:.46)}
   try{await walkPosition(page,tree.x+radius*Math.cos(a),tree.z+radius*Math.sin(a),.13,accept)}catch(e){console.log('Bounded route could not reach requested stance',e.message);continue}
   if(await stableTreePosition(page,id))return initial
  }
  assert.fail('native visible-tree approach rejected over multiple physical ticks')
 }
 export async function chopTree(page,id,timeout=60000,returnToStart=true){
- const initial=await approachTree(page,id),before=await page.evaluate(()=>veredas.state())
+ // For the starter oak in the normal seed, the eastern lateral stance
+ // has a wider real contact margin across moving-tree phases than the
+ // closer diagonal. This is only a keyboard route hint for the fixture.
+ // Other trees keep their existing candidates; all require native window.
+ const seed=await page.evaluate(()=>veredas.state().seed)
+ const preferred=id==='0:0:3'&&seed===4172?[[.075,.615]]:[]
+ const initial=await approachTree(page,id,{preferred}),before=await page.evaluate(()=>veredas.state())
  const prior=await page.evaluate(()=>veredas.workRecord()?.startTick??-1)
  const result=await pressPin(page,id,timeout)
  await page.waitForFunction(prior=>veredas.workRecord()?.startTick>prior&&veredas.workRecord()?.finishTick!=null,prior,{timeout})
@@ -333,3 +362,79 @@ export async function chopTree(page,id,timeout=60000,returnToStart=true){
  if(returnToStart)await walkPosition(page,initial.x,initial.z)
  return {record,result}
 }
+
+// Legacy fixture sequences originated from one fixed standing position.
+// A real pickup now approaches its target via KCC. Return to that
+// measured position by trusted input, retaining each material receipt.
+export async function pressResourceSequence(page,ids,timeout){
+ const physical=await page.evaluate(()=>typeof veredas.pickupActive==='function')
+ const origin=physical?await settledPlayer(page):null
+ for(const id of ids){
+  await pressPin(page,id,timeout)
+  if(origin)await walkPosition(page,origin.x,origin.z,.30)
+ }
+}
+
+// A pickup's genuine KCC route returns within an anchor tolerance, not
+// to an assigned pose. Choose only a genuinely displayed, reachable face
+// using ordinary mouse hover and the native read-only work planner.
+// This is target admission, never a retry of a committed action.
+export async function aimReachableWork(page,tool,d,yaw,{home=null,material=null,minCellDistance=0}={}){
+ const player=await settledPlayer(page),attempts=[]
+ const offsets=[0,...Array.from({length:11},(_,i)=>[(i+1)*Math.PI/12,-(i+1)*Math.PI/12]).flat(),Math.PI]
+ const radii=[...new Set([d,.65,.72,.58])]
+ const candidates=offsets.flatMap(a=>radii.map(r=>({x:player.x+r*Math.sin(yaw+a),z:player.z-r*Math.cos(yaw+a)})))
+ async function sample(q,pixel,requiredHome){
+  const visible=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id==='world',pixel)
+  if(!visible)return {reason:'HUD/outside viewport'}
+  await page.mouse.move(pixel.x,pixel.y)
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+  return page.evaluate(({q,tool,requiredHome,material,minCellDistance})=>{
+   const shown=veredas.presentedSelection(),current=veredas.selection(),state=veredas.state()
+   const denied=reason=>({reason,cell:current?.cells?.[0]?.home,point:current?.point,selectionReason:current?.reason})
+   if(!shown?.allowed||!current?.allowed)return denied('not allowed')
+   if(shown.operation!=='dig'||shown.tool!==tool||shown.brush!=='cell'||shown.normal[1]<.65||
+      shown.revision!==state.matter.revision||shown.cells.length!==1||
+      ['revision','operation','ticket','tool','brush','turn','allowed','reason'].some(k=>shown[k]!==current[k])||
+      shown.cells.length!==current.cells.length||
+      !shown.cells.every((c,i)=>c.center.every((v,j)=>v===current.cells[i].center[j])&&
+        ['ticket','home','material','massKg','volumeM3','allowed'].every(k=>c[k]===current.cells[i][k]))||
+      Math.hypot(...shown.point.map((v,i)=>v-current.point[i]))>.002)return denied('not matching presented frame')
+   const cell=shown.cells[0]
+   if(requiredHome&&cell.home!==requiredHome||material&&cell.material!==material)return denied('wrong home/material')
+   if(Math.hypot(cell.position[0]-state.player.x,cell.position[2]-state.player.z)<minCellDistance)return denied('cell too near for ordinary stroke')
+   if(Math.hypot(current.point[0]-q.x,current.point[2]-q.z)>=.10)return denied('different surface')
+   const preflight=veredas.workPreview()
+   if(!preflight.ok)return denied(preflight.reason)
+   // Preserve the existing 108-tick ordinary strike oracle; support removal has its own fall/escape proof.
+   if(preflight.supportRemoval||preflight.bracedEscape)return denied('not an ordinary grounded strike')
+   return {chosen:shown,point:current.point,preflight}
+  },{q,tool,requiredHome,material,minCellDistance})
+ }
+ const pixels=new Set()
+ for(const q of candidates){
+  const projected=await page.evaluate(({x,z})=>veredas.screen(x,z),q)
+  if(!projected||!Number.isFinite(projected.x)||!Number.isFinite(projected.y))continue
+  const pixel={x:Math.round(projected.x),y:Math.round(projected.y)},key=pixel.x+','+pixel.y
+  if(pixels.has(key))continue;pixels.add(key)
+  const exact=await sample(q,pixel,home)
+  if(!exact.chosen){attempts.push({q,pixel,...exact});continue}
+  const selectedHome=exact.chosen.cells[0].home
+  // Same cell and native reach on either side of the projected pixel;
+  // a tangent-only hit is not a robust positive test witness.
+  let stable=true
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const around=await sample(q,{x:pixel.x+dx,y:pixel.y+dy},selectedHome)
+   if(!around.chosen){stable=false;attempts.push({q,pixel,margin:[dx,dy],...around});break}
+  }
+  if(!stable)continue
+  const confirmed=await sample(q,pixel,selectedHome)
+  if(!confirmed.chosen||Math.hypot(...confirmed.point.map((v,i)=>v-exact.point[i]))>.002){
+   attempts.push({q,pixel,reason:'camera/point changed before click'});continue
+  }
+  console.log('Native work aim admission',JSON.stringify({player,tool,q,pixel,chosen:confirmed.chosen,preflight:confirmed.preflight,tried:attempts.length}))
+  return {q:pixel,chosen:confirmed.chosen}
+ }
+ assert.fail('No visible reachable work face '+JSON.stringify({player,tool,d,yaw,home,material,attempts}))
+}
+

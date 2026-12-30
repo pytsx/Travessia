@@ -1,6 +1,6 @@
 // Run against the real offline bundle. Only keyboard and pointer events write
 // game state. The test bridge exposes projection and observation only.
-import {pressControl,pressPin,waitForVoxelFrame,workCell,walkPosition,chopTree} from './input.mjs'
+import {pressControl,pressPin,waitForVoxelFrame,workCell,walkPosition,chopTree,pressResourceSequence} from './input.mjs'
 import {interior} from './interior.mjs'
 import {waitForPredictedCrop} from './crop-timing.mjs'
 import {advanceBed} from '../src/farming.js'
@@ -135,7 +135,7 @@ try{
  }
  assert.deepEqual((await log('inicio')).bag,{})
  const generated=await read();assert.equal(generated.version,3);assert.equal(generated.climatologyKey,'regional-v1')
- for(const i of [0,1,2,4,5])await pin('0:0:'+i)
+ await pressResourceSequence(page,[0,1,2,4,5].map(i=>'0:0:'+i),60000)
  await click('inventory')
  for(const k of ['axe','hoe','pick'])await click('craft-'+k)
  await log('oficina')
@@ -190,7 +190,7 @@ try{
  await click('hand')
  await go(.04)
  await log('oeste')
- for(const i of [2,5])await pin('-1:0:'+i)
+ await pressResourceSequence(page,[2,5].map(i=>'-1:0:'+i),60000)
  await click('axe')
  await chopTree(page,'-1:0:0')
  await go(2.87)

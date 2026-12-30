@@ -1,4 +1,4 @@
-import {pressControl,pressPin} from './input.mjs'
+import {pressControl,pressPin,pressResourceSequence} from './input.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
@@ -15,7 +15,7 @@ try {
   await page.goto(pathToFileURL('dist/test-veredas.html').href)
   await page.waitForFunction(()=>window.veredas?.state().player.grounded)
   const generated=await read();assert.equal(generated.version,3);assert.equal(generated.climatologyKey,'regional-v1')
-  for(const i of [0,1,2])await pin('0:0:'+i)
+  await pressResourceSequence(page,[0,1,2].map(i=>'0:0:'+i),30000)
   await click('#inventory')
   await click('#craft-hoe')
   await page.keyboard.press('Escape')

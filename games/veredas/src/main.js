@@ -7,6 +7,7 @@ import { controls } from './ui.js'
 import { edition } from './edition.js'
 import {selectWorldSlot} from './world-slot.js'
 import { groundToolAuthority } from './ground-tool-action.js'
+import { pickupAuthority } from './pickup-action.js'
 import {veredasWoodContact} from './tree-wood-contact.js'
 
 const loading=document.getElementById('loading')
@@ -31,8 +32,8 @@ async function boot() {
     }finally{empty.world.dispose()}
   }
   if((dataIn.climatologyKey??null)!==climatologyKey)throw Error('Climatologia do slot incompatível')
-  const work=groundToolAuthority()
-  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',posedWoodContact:true,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
+  const work=groundToolAuthority(),pickup=pickupAuthority()
+  const game=await farm(dataIn,{mesher:query.get('mesher')??'dual',posedWoodContact:true,authorizePickup:pickup.authorize,authorizeToolFor:(tool,selection)=>tool==='axe'||selection&&work.supports(tool,selection)?work.authorizeTool:undefined})
   const {world}=game,{data,player}=world
   if(data.seed!==seed)throw Error('O save pertence a outra seed')
   const viewPromise=landscapeView(document.getElementById('world'),game)
@@ -43,10 +44,10 @@ async function boot() {
     try {localStorage.setItem(slot,JSON.stringify(world.snapshot()))}
     catch {throw Error('Gravação falhou. Ação cancelada.')}
   }
-  const ui=controls(game,view,accessible?save:()=>{},work)
+  const ui=controls(game,view,accessible?save:()=>{},work,pickup)
   const persist=()=>{if(accessible)try{save()}catch(e){ui.message(e.message)}}
-  addEventListener('pagehide',e=>{work?.cancel();persist();if(!e.persisted){view.disposeFeedback();ui.disposeCursor()}})
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){work?.cancel();persist()}})
+  addEventListener('pagehide',e=>{work?.cancel();pickup.cancel();persist();if(!e.persisted){view.disposeFeedback();ui.disposeCursor()}})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){work?.cancel();pickup.cancel();persist()}})
   let last=performance.now(),pending=0,lastSave=data.tick
   const probe=__TEST__?instrument(view,world):null
   const held=id=>Number(ui.keys.has(id))
@@ -64,17 +65,21 @@ async function boot() {
     const [dx,dz]=editor?.flat?[x,z]:view.direction(x,z)
     while(pending>=fixedStep) {
       const moving=!!(dx||dz||held('Space')||editor)
-      if(moving)work?.cancel()
+      if(moving){work?.cancel();pickup.cancel()}
       if(editor){
         editor.panX=Math.max(-4,Math.min(4,editor.panX+scale*dx))
         editor.panZ=Math.max(-4,Math.min(4,editor.panZ+scale*dz))
         world.step(0,0)
-      }else world.step(scale*dx,scale*dz,held('Space'))
-      const reason=work?.advance(ui.tool,moving)
+      }else {
+        const request=pickup.movement()
+        const stepped=world.step(request?.dx??scale*dx,request?.dz??scale*dz,held('Space'))
+        if(!stepped&&pickup.active){pickup.cancel();ui.message('Coleta interrompida: terreno indisponível')}
+      }
+      const reason=work?.advance(ui.tool,moving)??pickup.advance(ui.tool,moving)
       if(reason&&reason!=='complete')ui.message(reason)
       pending-=fixedStep
     }
-    view.render(dt,ui.tool,ui.aim,editor,work?.frame,work?.impact)
+    view.render(dt,ui.tool,ui.aim,editor,work?.frame??pickup.frame,work?.impact)
     ui.tick()
     probe?.end(elapsed)
     if(data.tick-lastSave>=300){persist();lastSave=data.tick}
@@ -91,6 +96,8 @@ async function boot() {
     selection:()=>ui.aim?.selection,
     presentedSelection:()=>view.presentedSelection,
     workRecord:()=>work?.record,
+    pickupRecord:()=>pickup.record,pickupActive:()=>pickup.active,
+    pickup:()=>pickup.frame&&{phase:pickup.frame.phase,yaw:pickup.frame.yaw,kind:pickup.frame.kind,rendered:view.workReceipt},
     workImpact:()=>work.impact,
     workFeedback:()=>view.impactStats,
     woodPresentation:id=>view.woodPresentation(id),

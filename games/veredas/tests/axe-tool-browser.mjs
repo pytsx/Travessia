@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {mkdirSync,writeFileSync,copyFileSync} from 'node:fs'
-import {pressControl,pressPin,approachTree,stableTreePosition} from './input.mjs'
+import {pressControl,pressPin,approachTree,walkPosition,pressResourceSequence} from './input.mjs'
 import {prepareVegetationPoseFrame,vegetationPoseSnapshot} from '../../../engine/src/vegetation-pose.js'
 import {Matrix4,Triangle,Vector3} from 'three'
 const dir=process.env.VEREDAS_PROOF
@@ -17,10 +17,47 @@ page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
 page.setDefaultTimeout(60000)
 const click=id=>pressControl(page,'#'+id,60000),read=()=>page.evaluate(()=>veredas.state())
 const id='0:0:3',pin=()=>pressControl(page,'[data-id="'+id+'"]',60000)
+// A snapshot preflight can be true on a marginal wind/stance phase, yet
+// refuse the actual click several native ticks later. Observe consecutive
+// rendered frames across a physical-time window; never retry a paid stroke.
+async function robustWindow(){
+ const rows=await page.evaluate(id=>new Promise(resolve=>{
+  const rows=[],started=performance.now()
+  function sample(){
+   const s=veredas.state()
+   if(rows.at(-1)?.tick!==s.tick){
+    const plan=veredas.workTreePreview(id)
+    const row={tick:s.tick,player:s.player,plan};rows.push(row)
+    if(!plan?.ok||Math.hypot(s.player.x-rows[0].player.x,s.player.y-rows[0].player.y,s.player.z-rows[0].player.z)>.015)return resolve(rows)
+    if(rows.length>=8&&s.tick-rows[0].tick>=120)return resolve(rows)
+   }
+   if(performance.now()-started>45000)return resolve(rows)
+   requestAnimationFrame(sample)
+  }
+  requestAnimationFrame(sample)
+ }),id)
+ const ok=rows.length>=8&&rows.at(-1).tick-rows[0].tick>=120&&rows.every(r=>r.plan?.ok)
+ console.log('Continuous native axe stance',JSON.stringify({ok,rows}))
+ return ok
+}
+async function robustStance(){
+ if(await robustWindow())return
+ const tree=await page.evaluate(id=>veredas.workTreePreview(id),id)
+ const start=(await read()).player,angle=Math.atan2(start.z-tree.z,start.x-tree.x)
+ // First try a more lateral stance; choose only after actual KCC movement
+ // and the same native planner across consecutive rendered frames.
+ for(const [a,r] of [[angle-Math.PI/7,.65],[angle+Math.PI/7,.62],[angle-Math.PI/4,.65],[angle+Math.PI/4,.65]]){
+  const x=tree.x+r*Math.cos(a),z=tree.z+r*Math.sin(a)
+  try{await walkPosition(page,x,z,.13,p=>Math.hypot(p.x-x,p.z-z)<.15&&Math.hypot(p.x-start.x,p.z-start.z)>.10)}
+  catch(error){console.log('Bounded alternate stance route denied',error.message);continue}
+  if(await robustWindow())return
+ }
+ assert.fail('no physical axe stance with continuously sampled native preflight')
+}
 try{
  await page.goto(pathToFileURL('dist/test-veredas.html').href)
  await page.waitForFunction(()=>window.veredas?.state().player.grounded)
- for(const n of [0,1,2])await pressPin(page,'0:0:'+n,60000)
+ await pressResourceSequence(page,[0,1,2].map(i=>'0:0:'+i),60000)
  await click('inventory');await click('craft-axe');await page.keyboard.press('Escape');await click('axe')
  const before=await read()
  assert.equal(await page.evaluate(()=>veredas.workFeedback().drawCalls),0)
@@ -33,7 +70,7 @@ try{
  // samples ensure the predicted physical contact survives normal wind/time.
  await page.keyboard.press('KeyV');await page.waitForTimeout(500)
  await approachTree(page,id)
- const near=await read(),presentation=await page.evaluate(id=>veredas.woodPresentation(id),id),falseAir=await page.evaluate(id=>veredas.woodFalseAir(id),id);assert(presentation.lod===1&&presentation.positions.length>0);assert(falseAir.falseHits>0);console.log('Actual visible mesh',presentation.indices.length/3,falseAir);if(dir)await page.screenshot({path:dir+'/tronco-antes.jpg',quality:91})
+ const near=await read();let presentation=await page.evaluate(id=>veredas.woodPresentation(id),id),falseAir=await page.evaluate(id=>veredas.woodFalseAir(id),id);assert(presentation.lod===1&&presentation.positions.length>0);assert(falseAir.falseHits>0);console.log('Actual visible mesh',presentation.indices.length/3,falseAir);if(dir)await page.screenshot({path:dir+'/tronco-antes.jpg',quality:91})
  await pin()
  await page.waitForFunction(()=>veredas.work()?.phase>=.10&&veredas.work()?.phase<.4)
  await page.keyboard.press('Escape')
@@ -57,14 +94,27 @@ try{
   function sample(){const w=veredas.work(),s=veredas.state();if(w)window.axeObservations.push({wall:(performance.timeOrigin+performance.now())/1000,phase:w.phase,rendered:w.rendered,tick:s.tick,wood:s.bag.wood??0,removed:s.removed.includes('0:0:3'),feedback:veredas.workFeedback()});requestAnimationFrame(sample)}
   requestAnimationFrame(sample)
  })
- assert(await stableTreePosition(page,id),'same stance no longer supports a real stroke after cancellation')
+ await robustStance()
+ const strikeOrigin=(await read()).player
+ presentation=await page.evaluate(id=>veredas.woodPresentation(id),id)
+ assert(presentation.lod===1&&presentation.positions.length>0)
+ await page.evaluate(id=>{
+  const rows=[]
+  function observe(e){const s=veredas.state();rows.push({tick:s.tick,type:e.type,trusted:e.isTrusted,target:e.target.closest?.('[data-id]')?.dataset.id,work:veredas.workRecord(),message:document.getElementById('message').textContent})}
+  for(const type of ['pointerdown','pointerup','click'])document.addEventListener(type,observe,{capture:true,passive:true})
+  const mo=new MutationObserver(()=>rows.push({tick:veredas.state().tick,type:'message',message:document.getElementById('message').textContent}))
+  mo.observe(document.getElementById('message'),{subtree:true,childList:true,characterData:true})
+  window.__axeClickEvidence=rows
+  return true
+ },id)
  const prior=await page.evaluate(()=>veredas.workRecord()?.startTick??-1),clickStart=performance.now()
  await pin()
- await page.waitForFunction(prior=>veredas.workRecord()?.startTick>prior,prior,{timeout:60000})
+ try{await page.waitForFunction(prior=>veredas.workRecord()?.startTick>prior,prior,{timeout:60000})}
+ catch(error){console.error('Axe native click rejected',JSON.stringify(await page.evaluate(()=>window.__axeClickEvidence)));throw error}
  const observedClickMs=performance.now()-clickStart
  await page.waitForFunction(prior=>veredas.workRecord()?.startTick>prior&&veredas.workRecord()?.finishTick!=null,prior,{timeout:60000})
  const record=await page.evaluate(()=>veredas.workRecord()),observations=await page.evaluate(()=>window.axeObservations),native=await page.evaluate(()=>veredas.woodContactWitness()),after=await read()
- assert(record.committed&&record.finishReason==='complete'&&record.id===id);assert.deepEqual(record.contact.target,record.contact.event.contactPoint);const reach=Math.hypot(record.contact.target.x-near.player.x,record.contact.target.z-near.player.z);assert(reach>=.28&&reach<=.62);assert.equal(after.bag.wood-(near.bag.wood??0),4);assert.deepEqual(after.matter,near.matter)
+ assert(record.committed&&record.finishReason==='complete'&&record.id===id);assert.deepEqual(record.contact.target,record.contact.event.contactPoint);const reach=Math.hypot(record.contact.target.x-strikeOrigin.x,record.contact.target.z-strikeOrigin.z);assert(reach>=.28&&reach<=.62);assert.equal(after.bag.wood-(near.bag.wood??0),4);assert.deepEqual(after.matter,near.matter)
  assert.equal(native.id,id);assert.equal(native.tick,record.contact.tick);assert(Math.hypot(native.point.x-record.contact.event.contactPoint.x,native.point.y-record.contact.event.contactPoint.y,native.point.z-record.contact.event.contactPoint.z)<.001)
  const snap=vegetationPoseSnapshot({tick:native.tick,time:native.time,strength:native.strength}),evaluate=prepareVegetationPoseFrame(snap,{amplitude:.09,flutter:false,space:'world',instanceMatrix:Array.from(new Matrix4().elements,Math.fround),modelMatrix:presentation.matrix}),pos=Float32Array.from(presentation.positions),bend=Float32Array.from(presentation.bend),posed=new Float64Array(pos.length)
  for(let i=0;i<bend.length;i++)evaluate(pos,i*3,bend[i],null,0,null,0,posed,i*3)
@@ -98,7 +148,7 @@ try{
  assert.equal(await page.evaluate(()=>veredas.workFeedback().accepted),0);assert.equal(await page.evaluate(()=>veredas.workFeedback().drawCalls),0)
  assert.equal(restored.bag.wood,4);assert(restored.removed.includes(id));assert.deepEqual(restored.matter,before.matter)
  assert.deepEqual(errors,[]);assert.deepEqual(network,[])
- const proof={before,denied,cancelled,record,observations,impact,restored,errors,network,falseAir,native,visibleResidual,observedClickMs,actualWoodTriangles:presentation.indices.length/3}
+ const proof={before,denied,cancelled,record,observations,impact,restored,errors,network,falseAir,native,visibleResidual,observedClickMs,strikeOrigin,actualWoodTriangles:presentation.indices.length/3}
  if(dir){writeFileSync(dir+'/axe.json',JSON.stringify(proof,null,2));writeFileSync(dir+'/frames.json',JSON.stringify(frames))}
  console.log('ACTUAL AXE',record.id,record.contact.tick-record.startTick,observations.length,Math.max(...active.map(q=>q.rendered.error)))
 }finally{await b.close()}

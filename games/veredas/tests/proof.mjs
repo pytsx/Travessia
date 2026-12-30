@@ -1,4 +1,4 @@
-import {workCell,walkPosition,chopTree} from './input.mjs'
+import {workCell,walkPosition,chopTree,pressResourceSequence} from './input.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {writeFileSync,mkdirSync} from 'node:fs'
@@ -27,7 +27,7 @@ try {
    await page.mouse.click(p.x,p.y)
    console.log('after',await page.locator('#message').textContent())
  }
- for(const i of [0,1,2,4,5])await pin(i)
+ await pressResourceSequence(page,[0,1,2,4,5].map(i=>'0:0:'+i),60000)
  await click('inventory')
  for(const k of ['axe','hoe','pick'])await click('craft-'+k)
  await page.keyboard.press('Escape')

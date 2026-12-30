@@ -1,9 +1,22 @@
 // Production browser proof. All game writes use real controls; probes read.
-import {pressControl,waitForVoxelFrame} from './input.mjs'
+import {pressControl,aimReachableWork} from './input.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import {mkdirSync,writeFileSync,copyFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
+import {farm} from '../src/farming.js'
+import {generate} from '../src/world.js'
+// This fixture tests ordinary work, not collection. Prepare the same earned
+// tools through real game APIs at the original stance, as the catalogue
+// fixture does. Pickup and joint admission have independent native proofs.
+const seed=4172,slot='travessia:veredas:3:4172:regional-v1'
+async function earnedStart(){
+ const g=await farm(generate(seed,{climatologyKey:'regional-v1'})),w=g.world
+ try{await g.settle();for(const i of [0,1,2,4,5])g.gather('0:0:'+i);g.craft('hoe');g.craft('pick');
+  for(let i=0;i<60;i++)w.step(0,0);const save=w.snapshot();assert.equal(save.bag.hoe,1);assert.equal(save.bag.pick,1);assert.equal(save.removed.length,5);assert(Math.hypot(save.player.x-3,save.player.z-3)<.02);return save
+ }finally{w.dispose()}
+}
+const earned=await earnedStart()
 const out=process.env.VEREDAS_PROOF
 if(out)mkdirSync(out,{recursive:true})
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--enable-webgl','--enable-unsafe-swiftshader']})
@@ -13,28 +26,18 @@ page.on('pageerror',e=>errors.push(e.message))
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
 page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
 page.setDefaultTimeout(60000)
+await page.context().addInitScript(({slot,earned})=>{if(localStorage.getItem(slot)===null)localStorage.setItem(slot,JSON.stringify(earned))},{slot,earned})
 const state=()=>page.evaluate(()=>veredas.state()),click=id=>pressControl(page,'#'+id,60000),pin=i=>pressControl(page,'[data-id="0:0:'+i+'"]',60000)
 const work=()=>page.evaluate(()=>veredas.work())
-async function aim(d,yaw){
- const pos=(await state()).player,x=pos.x+d*Math.sin(yaw),z=pos.z-d*Math.cos(yaw)
- const q=await page.evaluate(([x,z])=>veredas.screen(x,z),[x,z])
- const visible=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id==='world',q)
- assert(visible,'Target framing obstructed by HUD or outside viewport: '+JSON.stringify(q))
- await page.mouse.move(q.x,q.y)
- await waitForVoxelFrame(page,x,z,'dig')
- const chosen=await page.evaluate(()=>veredas.presentedSelection())
- assert(chosen?.allowed,JSON.stringify(chosen))
- return {q,chosen}
-}
 async function capture(name){const s=await state();events.push({name,tick:s.tick,player:s.player,matter:s.matter,work:await work()});if(out)await page.screenshot({path:out+'/'+name+'.jpg',quality:91})}
 try{
  await page.goto(pathToFileURL('dist/test-veredas.html').href)
  await page.waitForFunction(()=>window.veredas?.state().player.grounded)
- for(const i of [0,1,2,4,5])await pin(i)
- await click('inventory');await click('craft-hoe');await click('craft-pick');await page.keyboard.press('Escape');await click('hoe')
+ const loaded=await state();assert.deepEqual(loaded.bag,earned.bag);assert.deepEqual(loaded.removed,earned.removed);assert.deepEqual(loaded.matter,earned.matter)
+ await click('hoe')
  await page.keyboard.press('KeyV')
  await page.waitForTimeout(300)
- const {q,chosen}=await aim(.65,Math.PI*5/24)
+ const {q,chosen}=await aimReachableWork(page,'hoe',.65,Math.PI*5/24,{material:'dry-loam',minCellDistance:1.02})
  const old=await state()
  assert.equal(await page.evaluate(()=>veredas.workFeedback().drawCalls),0)
  assert.equal(chosen.cells[0].material,'dry-loam')
@@ -80,14 +83,14 @@ try{
  await click('pick')
  await page.keyboard.press('KeyV')
  await page.waitForTimeout(800)
- const another=await aim(.65,Math.PI*.75)
+ const another=await aimReachableWork(page,'pick',.65,Math.PI*.75,{minCellDistance:1.02})
  await page.mouse.click(another.q.x,another.q.y)
  await page.waitForFunction(()=>veredas.work()?.phase>=.15&&veredas.work()?.phase<.4)
  await page.keyboard.press('Escape')
  await page.waitForFunction(()=>!veredas.work())
  const cancelled=await state(),cancelRecord=await page.evaluate(()=>veredas.workRecord());assert.deepEqual(cancelled.matter,first.matter);assert.equal(cancelRecord.finishReason,'cancelled');assert.equal(cancelRecord.committed,false);assert.equal(await page.evaluate(()=>veredas.workFeedback().accepted),1)
  await click('pick')
- const repeat=await aim(.65,Math.PI*.75)
+ const repeat=await aimReachableWork(page,'pick',.65,Math.PI*.75,{home:another.chosen.cells[0].home,minCellDistance:1.02})
  await page.evaluate(()=>window.workObservations.length=0)
  await page.mouse.click(repeat.q.x,repeat.q.y)
  await page.waitForFunction(start=>veredas.workRecord()?.startTick>start,cancelRecord.startTick)

@@ -35,6 +35,7 @@ p.setDefaultTimeout(90000)
 p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|feedback loop/i.test(m.text()))errors.push(m.text())});p.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())})
 await context.addInitScript(({slot,save})=>{if(localStorage.getItem(slot)===null)localStorage.setItem(slot,JSON.stringify(save))},{slot,save})
 const read=()=>p.evaluate(()=>veredas.state()),receipt=()=>p.evaluate(key=>veredas.constructionFinishReceipt(key,true),key)
+const storedPlan=()=>p.evaluate(slot=>JSON.parse(localStorage.getItem(slot)??'null')?.plan??null,slot)
 // Actual trusted touch taps. Do not auto-scroll buttons hidden behind the
 // panel: a user must be able to see and hit the fixed action footer.
 async function click(selector){
@@ -105,6 +106,7 @@ try{
  await click('#finishApply')
  await p.waitForFunction(key=>veredas.state().plan.version===2&&veredas.constructionFinishReceipt(key).piece?.meshes.some(m=>m.slot==='wood'&&m.hasAlbedo),key)
  const painted=await read(),next=await receipt()
+ assert.deepEqual(await storedPlan(),painted.plan,'Apply commits the actual save synchronously')
  const floor=painted.plan.parts.find(q=>q.kind==='floor'),recipeId=floor.finish.wood
  assert.deepEqual(painted.plan.surfaces[recipeId],authored)
  assert.equal(hash(mesh(next).albedo),hash(preview),'actual rendered surface map equals visible swatch source')
@@ -113,10 +115,18 @@ try{
  assert.deepEqual(painted.bag,initial.bag);assert.deepEqual(painted.matter,initial.matter);assert.equal(painted.colliders,initial.colliders)
  await p.screenshot({path:out+'/02-painted.png'})
  await click('#finishClose');await p.waitForFunction(()=>document.querySelector('#finishPanel').hidden&&document.querySelector('#finishMode').getAttribute('aria-pressed')==='false',null,{timeout:15000});await click('#undo');await p.waitForFunction(key=>veredas.state().plan.version===1&&!veredas.constructionFinishReceipt(key).piece.meshes.find(m=>m.slot==='wood').hasAlbedo,key)
+ assert.deepEqual(await storedPlan(),initial.plan,'Undo commits the actual save synchronously')
  const undone=await receipt();assert.equal(undone.piece.root,base.piece.root);assert.equal(mesh(undone).material,mesh(base).material);assert.deepEqual(undone.terrain,base.terrain)
  await click('#redo');await p.waitForFunction(key=>veredas.state().plan.version===2&&veredas.constructionFinishReceipt(key).piece.meshes.find(m=>m.slot==='wood').hasAlbedo,key)
  assert.deepEqual((await read()).plan,painted.plan);assert.deepEqual((await read()).bag,initial.bag)
- await click('#save');await p.reload();await boot()
+ assert.deepEqual(await storedPlan(),painted.plan,'Redo commits the actual save synchronously')
+ await click('#save')
+ // A trusted tap dispatch alone does not certify completion of the save
+ // handler. Observe its unique success status before initiating navigation.
+ await p.waitForFunction(()=>document.querySelector('#message').textContent==='Propriedade salva',null,{timeout:15000})
+ assert.deepEqual(await storedPlan(),painted.plan,'explicit Save preserves the exact painted document before reload')
+ await p.reload();await boot()
+ assert.deepEqual(await storedPlan(),painted.plan,'reloaded persistent document equals the exact painted plan')
  const reopened=await read(),restored=await receipt()
  assert.deepEqual(reopened.plan,painted.plan);assert.deepEqual(reopened.bag,initial.bag);assert.deepEqual(reopened.matter,initial.matter)
  assert.equal(hash(mesh(restored).albedo),hash(preview))
