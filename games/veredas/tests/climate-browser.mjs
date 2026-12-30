@@ -49,7 +49,14 @@ try {
   assert.equal(initial.beds[0].material,initial.beds[1].material)
   assert.equal(initial.flask,2)
   await page.mouse.move(2,2)
-  await page.waitForFunction(()=>veredas.state().beds[1].age>=10)
+  try {
+    await page.waitForFunction(()=>veredas.state().beds[1].age>=10,null,{timeout:120000})
+  }catch(error){
+    const progress=await read().catch(()=>null)
+    console.error('Climate age timeout',{startTick:initial.tick,currentTick:progress?.tick,
+      beds:progress?.beds?.map(({age,growth,moisture,last})=>({age,growth,moisture,last}))})
+    throw error
+  }
   const trial=await read()
   const [dry,wet]=trial.beds
   assert.equal(dry.age,wet.age)

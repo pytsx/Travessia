@@ -1,5 +1,5 @@
 import {advanceBed} from '../src/farming.js'
-import {pressControl} from './input.mjs'
+import {pressControl,waitForVoxelFrame} from './input.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import { mkdirSync,writeFileSync } from 'node:fs'
@@ -32,10 +32,10 @@ const until=(fn,timeout=20000)=>p.waitForFunction(fn,null,{timeout})
 const wait=async(ms=450)=>p.waitForTimeout(capture?ms:80)
 async function click(id){await pressControl(p,'#'+id,3500);await wait()}
 async function pin(k){await pressControl(p,'[data-id="'+k+'"]',4000);await wait()}
-async function use(x,z) {
+async function use(x,z,operation=null) {
   const q=await p.evaluate(([x,z])=>veredas.screen(x,z),[x,z])
   await p.mouse.move(q.x,q.y,{steps:4})
-  await wait(220)
+  await waitForVoxelFrame(p,x,z,operation)
   await p.mouse.click(q.x,q.y)
   await wait()
 }
@@ -104,14 +104,14 @@ try {
   await pin('0:0:3')
   assert.ok((await state()).bag.wood>0)
   await click('pick')
-  await use(1.5,4.5)
+  await use(1.5,4.5,'dig')
   assert.equal((await state()).matter.carried.length,1)
   await click('place')
-  await use(1.5,4.5)
+  await use(1.5,4.5,'fill')
   assert.deepEqual((await state()).matter.deltas,[])
   await click('hoe')
   const before=await log('antes')
-  await use(3,5.25)
+  await use(3,5.25,'dig')
   const after=await log('depois')
   assert.ok(after.height<before.height-.15)
   await click('till')

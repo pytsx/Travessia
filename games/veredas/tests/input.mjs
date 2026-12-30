@@ -19,3 +19,33 @@ export async function pressControl(page,selector,timeout){
  try{await Promise.race([send(),deadline])}
  finally{clearTimeout(timer)}
 }
+
+/** Wait for the last drawn cube to represent the positively requested cell.
+ * No click or game mutation here. A negative/invisible/stale selection must
+ * never be turned into an action by the automation. */
+export async function waitForVoxelFrame(page,x,z,operation,timeout=60000){
+ try{
+  await page.waitForFunction(({x,z,operation})=>{
+   const shown=veredas.presentedSelection(),queued=veredas.selection()
+   // Switching away from a sculpt tool must also wait until the old cube
+   // has disappeared; the production click gate refuses that stale frame.
+   if(operation===null)return !shown&&!queued
+   if(!shown?.allowed||!queued?.allowed||shown.operation!==operation||
+     shown.revision!==veredas.state().matter.revision||
+     ['revision','operation','ticket','tool','brush','turn','allowed','reason'].some(k=>shown[k]!==queued[k])||
+     shown.cells.length!==queued.cells.length)return false
+   const target=shown.cells[0]
+   if(!target||target.center[0]!==Math.round(x/shown.size)||target.center[2]!==Math.round(z/shown.size))return false
+   return shown.cells.every((cell,i)=>{
+    const current=queued.cells[i]
+    return cell.center.every((v,j)=>v===current.center[j])&&
+      ['ticket','home','material','massKg','volumeM3','allowed'].every(k=>cell[k]===current[k])
+   })
+  },{x,z,operation},{timeout})
+ }catch(error){
+  const evidence=await page.evaluate(()=>({shown:veredas.presentedSelection(),queued:veredas.selection(),
+    tick:veredas.state().tick,revision:veredas.state().matter.revision})).catch(()=>null)
+  console.error('No matching rendered voxel frame',{x,z,operation,evidence})
+  throw error
+ }
+}
