@@ -1,5 +1,7 @@
 // Periodic value noise. No state, canvas, external textures or render loop.
 import { tau, fract, clamp, ramp, mix, hash, noise } from './pbr-fields.js'
+import {substrateSampler} from './pbr-substrates.js'
+import {structuralMaps} from './pbr-structure.js'
 import { detailPixel } from './pbr-detail.js'
 import {encodeHeightNormalsSteps} from './normal-map.js'
 import {finishSteps} from './preparation.js'
@@ -111,6 +113,7 @@ function byte(x) {
 export function paint(r,n){return finishSteps(paintSteps(r,n,{rows:n,normalRows:n}))}
 export function* paintSteps(r,n,{rows=Math.max(1,Math.floor(512/n)),normalRows=Math.max(1,Math.floor(4096/n))}={}) {
   if(!Number.isSafeInteger(rows)||rows<1||!Number.isSafeInteger(normalRows)||normalRows<1)throw RangeError('Invalid PBR row budget')
+  if(r.morphology)return yield* structuralMaps(r,n,substrateSampler(r),rows,normalRows)
   const count = n * n
   const color = new Uint8Array(4 * count),
     normal = new Uint8Array(4 * count),

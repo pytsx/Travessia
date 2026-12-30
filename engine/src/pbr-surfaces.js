@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {structuralProfile,heightRangeM} from './pbr-structure.js'
 import { alloy } from './graphics.js'
 import catalog from './pbr-presets.json' with { type: 'json' }
 import {paintSteps,paintPacked,packNormalRoughnessSteps} from './pbr-texture.js'
@@ -10,7 +11,7 @@ export const surfacePresets = Object.freeze(
   Object.fromEntries(names.map((id) => [id, Object.freeze({ ...base, ...catalog.presets[id] })])),
 )
 const keys = Object.keys(surfacePresets.wood)
-const allowed = new Set(['version', 'seed', 'preset', 'blend', 'amount', 'detail', ...keys])
+const allowed = new Set(['version', 'seed', 'preset', 'blend', 'amount', 'detail', 'morphology', ...keys])
 function requireRange(value, lo, hi, key) {
   if (!Number.isFinite(value) || value < lo || value > hi)
     throw RangeError('Parâmetro inválido · ' + key)
@@ -117,10 +118,16 @@ export function surfaceRecipe(input) {
     if(out.detail.bark>0&&(preset!=='wood'||(blend!==null&&blend!=='wood')||out.opacity!==1||out.metalness!==0))
       throw RangeError('Casca exige madeira opaca não metálica')
   }
+  if(Object.hasOwn(input,'morphology')){
+    if(blend!==null||out.opacity!==1||out.metalness!==0||out.detail?.inlay||out.detail?.cut||out.detail?.oxidation)
+      throw RangeError('Morfologia exige substrato dielétrico opaco sem mistura, corte ou inlay')
+    out.morphology=structuralProfile(input.morphology,preset)
+    out.detail??=detailRecipe({version:1,meters:1})
+  }
   return Object.freeze(out)
 }
 
-const resolutions = [128, 256, 512]
+const resolutions = [128, 256, 512, 1024]
 function sizeFor(q) {
   if (!Number.isInteger(q) || !resolutions[q]) throw RangeError('Qualidade inválida')
   return resolutions[q]
@@ -167,6 +174,12 @@ function* buildSteps(recipe,quality,packNormalRoughness,{workerFactory,blocking=
     color.colorSpace=T.SRGBColorSpace
     mat=recipe.metalness>0||recipe.opacity<1?alloy(0xffffff):new T.MeshStandardMaterial()
     mat.setValues({map:color,normalMap:normal,roughnessMap:orm,metalnessMap:orm,metalness:1,roughness:1,opacity:recipe.opacity,transparent:recipe.opacity<1,depthWrite:recipe.opacity===1})
+    if(recipe.morphology){
+      // Three binds one sampler per uniform. Replace the metalness unit
+      // (always dielectric here) with AO, reusing the same linear ORM.
+      mat.metalness=0;mat.metalnessMap=null;mat.aoMap=orm
+      mat.userData.heightRangeM=heightRangeM(recipe)
+    }
     mat.normalScale.setScalar(recipe.normal);mat.name='PBR / '+recipe.preset
     completed=true
     return {material:mat,dispose(){mat.dispose();for(const map of maps)map.dispose()}}
@@ -195,7 +208,9 @@ export function surfacePool({budgetBytes=16*1024*1024,packNormalRoughness=false,
   // its lease or cancels. Nothing enters live until a complete material exists.
   function* acquireSteps(input,quality=1,{blocking=false}={}){
     if(closed)throw Error('Pool encerrado')
-    const recipe=surfaceRecipe(input),cost=surfaceBytes(quality),key=quality+JSON.stringify(recipe)
+    const recipe=surfaceRecipe(input)
+    if(quality>2&&!recipe.morphology)throw RangeError('Qualidade inválida')
+    const cost=surfaceBytes(quality),key=quality+JSON.stringify(recipe)
     const ready=live.get(key);if(ready)return borrow(key,ready,recipe,quality)
     let task=pending.get(key)
     // Blocking calls cannot wait for a browser event while synchronously
