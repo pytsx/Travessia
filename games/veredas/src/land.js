@@ -6,6 +6,17 @@ import { prototypePhysicalMaterials as profiles } from '@travessia/engine/physic
 export const cell = .75, size = 8*cell, water = 2.94
 export const riverWaves=waves([[5,3,2,.018],[0,7,-1.45,.023]])
 export const riverLevel=(x,z,weather)=>water+riverWaves.at(x,z,weather.time,weather.swell)
+// The existing authored water strip is not a global sea level. This is
+// only a footprint/surface query, not a finite-volume or moisture model.
+export const riverHalfWidth=3.5
+export function riverSurfaceAt(land,x,z,weather=null){
+  if(!Number.isFinite(x)||!Number.isFinite(z)||Math.abs(x-land.river(z))>=riverHalfWidth)return null
+  return weather?riverLevel(x,z,weather):water
+}
+export function riverWetAt(land,x,z,y,weather=null){
+  const surface=riverSurfaceAt(land,x,z,weather)
+  return surface!==null&&Number.isFinite(y)&&y<surface
+}
 export const region = (x,z) => Math.floor(x/size)+','+Math.floor(z/size)
 export const names = {'dry-loam':'Terra','river-sand':'Areia','fractured-scree':'Rocha'}
 export const distance = (p,q) => Math.hypot(p.x-q.x,p.z-q.z)
