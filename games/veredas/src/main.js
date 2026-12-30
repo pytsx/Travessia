@@ -46,7 +46,7 @@ async function boot() {
   }
   const ui=controls(game,view,accessible?save:()=>{},work,pickup)
   const persist=()=>{if(accessible)try{save()}catch(e){ui.message(e.message)}}
-  addEventListener('pagehide',e=>{work?.cancel();pickup.cancel();persist();if(!e.persisted)view.disposeFeedback()})
+  addEventListener('pagehide',e=>{work?.cancel();pickup.cancel();persist();if(!e.persisted){view.disposeFeedback();ui.disposeCursor()}})
   document.addEventListener('visibilitychange',()=>{if(document.hidden){work?.cancel();pickup.cancel();persist()}})
   let last=performance.now(),pending=0,lastSave=data.tick
   const probe=__TEST__?instrument(view,world):null
@@ -91,6 +91,7 @@ async function boot() {
   if(__TEST__)globalThis.veredas={
     loaded:()=>structuredClone(bootSnapshot),
     visibility:view.visibility,
+    constructionFinishReceipt:view.constructionFinishReceipt,
     estimate:()=>ui.editor?.shown?.cost,
     selection:()=>ui.aim?.selection,
     presentedSelection:()=>view.presentedSelection,
