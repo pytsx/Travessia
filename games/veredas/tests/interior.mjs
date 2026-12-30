@@ -1,39 +1,67 @@
 import assert from 'node:assert/strict'
 import {writeFileSync} from 'node:fs'
 
-// The game advances at 60 Hz but caps each rendered frame to 150 ms of
-// simulation. Bound the walk by the original 6.5 simulation seconds, not
-// wall time on a slow software renderer. A stalled renderer has a separate
-// wall safety deadline; neither deadline permits a second key press.
+// A waypoint is accepted only after a trusted press has ended and the
+// capsule is grounded and stationary. On slow renderers a continuous
+// key held until a host poll can overshoot the cliff by several frames.
+// A single frame advances at most 9 ticks × 3.3/60 m = .495 m.
 export async function walkObserved(page,key,axis,n,sign){
- const start=await page.evaluate(()=>{const {tick,player}=veredas.state();return {tick,player}})
- const maxTicks=390,wallTimeout=60000
- let receipt,handle
- await page.keyboard.down(key)
- try {
-  handle=await page.waitForFunction(({axis,n,sign,start,maxTicks})=>{
-   const {tick,player}=veredas.state(),ticks=tick-start.tick
-   const progress=(player[axis]-start.player[axis])*sign
-   const reached=(player[axis]-n)*sign>=0
-   if(ticks>maxTicks)return {status:'tick-budget',tick,player,ticks,progress}
-   if(reached)return {status:'reached',tick,player,ticks,progress}
-   if(ticks===maxTicks)return {status:'tick-budget',tick,player,ticks,progress}
-   // No net movement after two seconds of actual simulation is a blocked
-   // route/input, not an excuse to wait longer on a real collision.
-   if(ticks>=120&&progress<.01)return {status:'no-progress',tick,player,ticks,progress}
-   return false
-  },{axis,n,sign,start,maxTicks},{timeout:wallTimeout})
-  receipt=await handle.jsonValue()
- }catch(error){
-  const finish=await page.evaluate(()=>{const {tick,player}=veredas.state();return {tick,player}}).catch(()=>null)
-  console.error('Interior walk failed without receipt',{key,axis,target:n,sign,start,finish,error:error.message})
-  throw error
- }finally{
-  try{await page.keyboard.up(key)}finally{if(handle)await handle.dispose()}
+ const wallEnd=performance.now()+120000, maxTicks=390,maxPulses=40
+ // The entry door is centred at x=-.75: its 1.50m gap less .105m
+ // jambs, .27m capsule radius and .015m skin gives a safe left edge
+ // around -1.11m. Other waypoints keep the original target and one
+ // capped-frame overshoot allowance (+.055m for ordinary step drift).
+ const band=axis==='x'&&n===-.63?.46:.55
+ const reverse={w:'s',s:'w',a:'d',d:'a'}
+ const read=()=>page.evaluate(()=>{const {tick,player}=veredas.state();return {tick,player}})
+ const deadline=()=>{const ms=Math.ceil(wallEnd-performance.now());assert.ok(ms>0,'Interior waypoint wall budget');return ms}
+ async function afterTick(tick){
+  const handle=await page.waitForFunction(t=>veredas.state().tick>=t,tick,{timeout:deadline()})
+  await handle.dispose()
+  return read()
  }
- console.log('Interior walk receipt',JSON.stringify({key,axis,target:n,sign,start,...receipt}))
- assert.equal(receipt.status,'reached','Interior walk did not reach target within simulation budget')
- assert.ok((receipt.player[axis]-n)*sign>=0)
+ async function settle(){
+  let a=await read()
+  const started=a.tick
+  for(let i=0;i<5;i++){
+   const b=await afterTick(a.tick+18)
+   if(a.player.grounded&&b.player.grounded&&Math.abs(b.player.vy)<.05&&
+      Math.hypot(b.player.x-a.player.x,b.player.z-a.player.z)<.02&&
+      Math.abs(b.player.y-a.player.y)<.03)return b
+   a=b
+   if(a.tick-started>=90)break
+  }
+  throw Error('Interior waypoint not stably grounded '+JSON.stringify({key,axis,n,sign,startTick:started,last:a}))
+ }
+ let at=await settle(),initial=at,steps=0,walkTicks=0,still=0,delay=80,lastDirection=0
+ const pulses=[]
+ const signed=q=>(q.player[axis]-n)*sign
+ while(!(signed(at)>=0&&signed(at)<=band)){
+  deadline()
+  assert.ok(steps<maxPulses&&walkTicks<maxTicks,'Interior waypoint locomotion budget '+JSON.stringify({key,n,initial,at,pulses}))
+  const direction=signed(at)<0?1:-1
+  if(direction!==lastDirection){delay=80;still=0}
+  lastDirection=direction
+  const move=direction===1?key:reverse[key]
+  const before=at
+  // press() serializes trusted down/up; even on rejection explicitly
+  // release the key. Never send a second pulse while a prior one runs.
+  try{await page.keyboard.press(move,{delay})}
+  catch(error){await page.keyboard.up(move);throw error}
+  const release=await read()
+  walkTicks+=Math.max(0,release.tick-before.tick)
+  at=await settle()
+  steps++
+  const moved=(at.player[axis]-before.player[axis])*sign*direction
+  pulses.push({move,delay,before:before.tick,release:release.tick,settled:at.tick,
+    player:at.player,moved})
+  if(moved<.01){still++;delay=Math.min(320,delay+80)}
+  else{still=0;delay=80}
+  assert.ok(still<4,'Interior waypoint no progress '+JSON.stringify({key,n,initial,at,pulses}))
+ }
+ assert.ok(walkTicks<=maxTicks,'Interior waypoint active simulation budget exceeded')
+ assert.ok(at.player.grounded&&signed(at)>=0&&signed(at)<=band)
+ console.log('Interior waypoint receipt',JSON.stringify({key,axis,target:n,sign,band,initial,at,walkTicks,pulses}))
 }
 
 // Continue the offline journey with the stock camera and movement inputs.

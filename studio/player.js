@@ -56,7 +56,12 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
     context()
     const result=control.pointerDown(event.button,{locked:document.pointerLockElement===canvas})
     if(result.fire)fire()
-    else if(result.capture){dragging=true;activateViewport(canvas)}
+    else if(result.capture){
+      // Shift-drag keeps the cursor free for an aimed gesture. A plain
+      // click still requests the engine's regular first-person capture.
+      dragging=true
+      activateViewport(canvas,{pointerLock:!event.shiftKey})
+    }
   })
   window.addEventListener('pointerup',event=>{control?.pointerUp(event.button);if(event.button===0)dragging=false})
   canvas.addEventListener('pointercancel',event=>{control?.pointerUp(event.button);dragging=false})
@@ -77,6 +82,7 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
     get cameraImpact(){return contactCameraEnabled()?cameraContacts.sample():undefined},
     get cameraSupport(){return binding?.support??null},
     get boundary(){const topology=binding?.topology;return topology?{revision:topology.revision,mist:topology.mist(body),last:topology.last}:null},
+    saveOperations(){return binding?.interactions?.checkpoint()},
     get interaction(){return binding?.interactions?.status},
     async prepare() { await prepareCharacters() },
     enter(sim, field, profileId, saved = null, sectors=null, document=null) {
@@ -91,20 +97,21 @@ export function studioPlayer(canvas, { fire, leave, camera, operationPresentatio
       voxelMode=!!document?.voxelTerrain
       if(voxelMode&&(!sectors?.physics||!sectors.voxelSpawn||saved||profile.camera.startPOV!=='first'))throw Error('A exploração volumétrica exige cápsula nativa e primeira pessoa.')
       voxelSpawn=voxelMode?sectors.voxelSpawn:null
-      const spawn=voxelMode?{position:voxelSpawn,legacy:false}:resolvePlayerSpawn(document?.playerSpawn,{field,obstacles,radius:studioSpec.character.radius,maxStep:studioSpec.character.maxStep})
+      const requested=saved?.campaign?{version:1,x:saved.x,z:saved.z,yaw:Math.atan2(Math.sin(saved.yaw),Math.cos(saved.yaw))}:document?.playerSpawn
+      const spawn=voxelMode?{position:voxelSpawn,legacy:false}:resolvePlayerSpawn(requested,{field,obstacles,radius:studioSpec.character.radius,maxStep:studioSpec.character.maxStep})
       const previous=binding
       previous?.releasePhysics()
       binding=createStudioPlayerSceneBinding({sim,field,document,sectors,topology})
       body = Object.assign(spawnCharacter(studioSpec, spawn.position), { pitch: -0.04 },voxelMode?{grounded:true,support:voxelSpawn.support}:{})
       let restored=false
       if(saved){
-        const candidate=Object.assign(spawnCharacter(studioSpec,{x:saved.x,z:saved.z,yaw:saved.yaw}),{pitch:saved.pitch})
+        const candidate=Object.assign(spawnCharacter(studioSpec,{x:saved.x,z:saved.z,yaw:saved.yaw}),{pitch:saved.pitch,...saved.campaign?{y:saved.y}: {}})
         if(!blocked(obstacles,candidate,candidate,candidate.r)){body=candidate;restored=true}
       }
       // The outer strip is clear of authored objects, even in a crowded test.
       if(spawn.legacy&&blocked(obstacles,body,body,body.r))body.z=document?.terrainProfile===undefined?31.5:worldExtent(document)-.5
       previous?.releaseInteractions()
-      if(!voxelMode)binding.attachInteractions(()=>body,{onOperationPresentation:document?.studioRecipes?.links.some(l=>operationVfxTarget(l.target)!==undefined)?operationPresentation:undefined})
+      if(!voxelMode)binding.attachInteractions(()=>body,{saved:saved?.operations,onOperationPresentation:document?.studioRecipes?.links.some(l=>operationVfxTarget(l.target)!==undefined)?operationPresentation:undefined})
       canvas.focus()
       context()
       return restored

@@ -583,7 +583,7 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
     monitor.mark('cenário')
     water(t, camera)
     monitor.mark('água')
-    vegetation(camera, changed)
+    vegetation(camera, changed,dt)
     monitor.mark('vegetação')
     for (const w of wings) w.rotation.y = Math.sin(t * 0.73) * 0.46
     rings.forEach((r, j) => {
@@ -607,6 +607,7 @@ export function* makeLevelSteps(scene, a, game, quality, preparation=null,pbrWor
   animate.daylight = sunRig
   if(smoke)animate.torchSmoke=smoke
   if(vegetation.rebindForest)animate.rebindForest=vegetation.rebindForest
+  if(typeof __TEST__!=='undefined'&&__TEST__&&vegetation.ultraDetail)animate.ultraDetail=vegetation.ultraDetail
   if(typeof __TEST__!=='undefined'&&__TEST__&&exposedTorch)animate.ambientFlameWeather={
     usePilot(value){exposureEnabled=!!value},
     get receipt(){return {source: [exposedTorch.x,exposedTorch.combustionY,exposedTorch.z],instanceSlot:flicker.instanceSlot(exposedTorch),gain:exposedTorch.weatherGain,flicker:exposedTorch.intensity,weather:sourceWeather,revision:weatherRevision,smoke:smoke?.exposure??[]}},

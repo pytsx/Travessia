@@ -9,13 +9,14 @@ const keys=(o,fields)=>o&&Object.getPrototypeOf(o)===Object.prototype&&Object.ke
 export function validateNpcPatrols(doc,extent){
   const profile=doc.npcPatrols
   if(profile===undefined)return []
+  const valley=doc.terrainProfile?.valley&&doc.riverCrossing?.version===1&&finite(extent,32,56)
   if(!keys(profile,['version','actors'])||profile.version!==1||!Array.isArray(profile.actors)||profile.actors.length<1||profile.actors.length>4||
-    extent!==32||doc.worldSize===256||doc.terrainProfile!==undefined||doc.sceneSegments!==undefined||doc.boundaryTopology!==undefined||doc.water!==undefined||doc.riverCrossing!==undefined||doc.voxelTerrain!==undefined||doc.building!==undefined)
-    throw Error('Patrulhas requerem cena residente seca de 64 m, até quatro humanos.')
+    (!valley&&(extent!==32||doc.terrainProfile!==undefined||doc.riverCrossing!==undefined))||doc.worldSize===256||doc.sceneSegments!==undefined||doc.boundaryTopology!==undefined||doc.water!==undefined||doc.voxelTerrain!==undefined||doc.building!==undefined)
+    throw Error('Patrulhas requerem cena residente seca de 64 m ou vale com ponte, até quatro humanos.')
   const ids=new Set()
   for(const p of profile.actors){
     const e=doc.entities.find(e=>e.id===p?.actorId)
-    if(!keys(p,['actorId','points','speed','range','halfAngle','memory'])||!e||ids.has(p.actorId)||e.kind!=='actor'||!e.solid||e.scale!==1||e.y!==0||
+    if(!keys(p,['actorId','points','speed','range','halfAngle','memory',...(p?.chase===true?['chase']:[])])||!e||ids.has(p.actorId)||e.kind!=='actor'||!e.solid||e.scale!==1||e.y!==0||
       !Array.isArray(p.points)||p.points.length<2||p.points.length>8||
       !p.points.every(q=>keys(q,['x','z'])&&finite(q.x,-30,30)&&finite(q.z,-30,30))||
       p.points.some((q,i)=>Math.hypot(q.x-p.points[(i+1)%p.points.length].x,q.z-p.points[(i+1)%p.points.length].z)<.8)||
@@ -30,13 +31,13 @@ export function validateNpcPatrols(doc,extent){
 function recipe(p){
   return compileBehavior({version:1,id:'resident-patrol',initial:'patrol',senses:{range:p.range,halfAngle:p.halfAngle,memory:p.memory,capacity:4},inputs:[],states:[
     {id:'patrol',action:{kind:'patrol',speed:p.speed,radius:.28,points:p.points}},
-    {id:'alert',action:{kind:'alert',capabilities:['idle']}},
+    {id:'alert',action:p.chase?{kind:'chase',speed:p.speed,radius:1.35}:{kind:'alert',capabilities:['idle']}},
   ],transitions:[
     {id:'notice',from:'patrol',to:'alert',priority:1,when:[{fact:'mode',op:'eq',value:'track'}]},
-    {id:'resume',from:'alert',to:'patrol',priority:1,when:[{fact:'mode',op:'eq',value:'idle'}]},
+    {id:'resume',from:'alert',to:'patrol',priority:1,when:[{fact:'mode',op:p.chase?'ne':'eq',value:p.chase?'track':'idle'}]},
   ]})
 }
-export async function createNpcPatrolSession(doc,{sim,field,physics,extent=32}){
+export async function createNpcPatrolSession(doc,{sim,field,physics,extent=32,saved}){
   const profiles=validateNpcPatrols(doc,extent)
   if(!profiles.length)return null
   if(!physics?.sync||!physics?.step||!sim?.claimNpcPose)throw Error('Patrulha sem porta física residente.')
@@ -55,15 +56,22 @@ export async function createNpcPatrolSession(doc,{sim,field,physics,extent=32}){
     for(const p of profiles.slice().sort((a,b)=>a.actorId-b.actorId)){
       const e=doc.entities.find(e=>e.id===p.actorId),actor='actor-'+e.id,visit='studio-patrol'
       const body={x:e.x,z:e.z,y:0,yaw:e.yaw*Math.PI/180,grounded:true,r:.36,vy:0,moving:0}
-      const self={...body,y:field.height(body.x,body.z)+1.5}
+      const restore=saved?.[e.id]
+      if(restore){
+        const {x,y,z,yaw,vy,grounded,moving,travel}=restore.body
+        Object.assign(body,{x,y,z,yaw,vy,grounded,moving,travel})
+      }
+      const self={...body,y:field.height(body.x,body.z)+body.y+1.5}
       const lease=sim.claimNpcPose(e.id)
       const row={id:e.id,body,self,lease,frame:{self,target:point,capabilities:['idle'],clear:()=>sim.clearSegment(self,point,e.id)}}
       rows.push(row)
-      row.behavior=createBehavior(recipe(p),{actor,visit,seed:doc.seed,home:self})
+      if(restore)lease.move({...body,y:self.y-1.5,travel:body.travel??body.yaw})
+      row.behavior=createBehavior(recipe(p),{actor,visit,seed:doc.seed,home:{x:e.x,z:e.z},checkpoint:restore?.behavior})
       row.movement=behaviorMovement({actor,visit,body,planner,index:rows.length-1,controller:{step(body,dt,opts){physics.step(body,dt,{...opts,exceptId:e.id})}}})
     }
     return Object.freeze({
-      step(player){
+      intent(id){return rows.find(r=>r.id===id)?.intent},
+      step(player,disabled){
         if(disposed)throw Error('Patrulha encerrada.')
         if(!player||![player.x,player.y,player.z,player.r].every(Number.isFinite))throw Error('Jogador inválido para patrulha.')
         point.x=player.x;point.z=player.z;point.y=field.height(player.x,player.z)+player.y+1.5
@@ -76,6 +84,10 @@ export async function createNpcPatrolSession(doc,{sim,field,physics,extent=32}){
         rows.forEach((row,i)=>{
           const {body,self,behavior,movement,lease}=row,intent=intents[i],before={x:body.x,z:body.z,yaw:body.yaw}
           if(!intent)throw Error('Patrulha perdeu o relógio.')
+          if(disabled?.(row.id)){
+            row.intent=null
+            return
+          }
           row.intent=intent
           const result=movement.step(intent)
           behavior.feedback(intent,result.status,result.reason)
@@ -90,6 +102,12 @@ export async function createNpcPatrolSession(doc,{sim,field,physics,extent=32}){
         // Remove the transient player query proxy before the player's next
         // native step; actual actor colliders remain synced.
         }finally{physics.sync(sim.colliders())}
+      },
+      checkpoint(){
+        return Object.fromEntries(rows.map(({id,body,behavior})=>{
+          const {x,y,z,yaw,vy,grounded,moving,travel}=body
+          return [id,{body:{x,y,z,yaw,vy,grounded,moving,travel:travel??yaw},behavior:behavior.checkpoint()}]
+        }))
       },
       actorIds(){return disposed?[]:rows.map(r=>r.id)},
       inspectActor(id){const row=rows.find(r=>r.id===id);return row?structuredClone({...row.behavior.inspect(),time:row.behavior.now}):null},
