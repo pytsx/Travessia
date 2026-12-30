@@ -26,6 +26,11 @@ export function chapterPanel({commit,point}){
       <small id="story-link"></small>
       <label>Próximo capítulo<input id="story-next" maxlength="80"></label>
       <button id="story-append">Criar e ligar ao final</button>
+      <b>Publicação</b>
+      <label>Texto do menu<input id="story-subtitle" maxlength="160" placeholder="Apresentação do jogo"></label>
+      <label>HUD<select id="story-hud"><option value="">Preservar</option><option value="top-left">Velocidade à esquerda</option><option value="top-right">Velocidade à direita</option></select></label>
+      <label class="studio-inline"><input id="story-still" type="checkbox">Reduzir movimento</label>
+      <button id="story-menu">Aplicar menu e tela</button>
       <button id="story-check">Verificar publicação</button>
       <output id="story-report"></output>
     </div>
@@ -43,6 +48,7 @@ export function chapterPanel({commit,point}){
   }}))
   get('when').onchange=()=>get('actor').parentElement.hidden=!['talk','defeat'].includes(get('when').value)
   get('pick').onclick=run(()=>point(({x,z})=>{get('x').value=x;get('z').value=z}))
+  get('menu').onclick=run(()=>edit({type:'menu',subtitle:get('subtitle').value,still:get('still').checked,hud:get('hud').value}))
   get('check').onclick=run(()=>{
     get('report').value=''
     checkCampaign(current)
@@ -67,6 +73,9 @@ export function chapterPanel({commit,point}){
       row.onclick=run(()=>{if(id!==active)edit({type:'open',scene:id})})
       tree.append(row)
     }
+    const start=sceneDoc(raw,raw.entry).world
+    get('still').checked=start.playProfile?.feedback?.motion===false
+    get('subtitle').value=start.sessionMenu?.subtitle??''
     get('title').value=current.title;get('chapter').value=item.title
     const m=world.mission,p=entrance(world)
     get('quest').value=m?.title??'Encontre a passagem'

@@ -1,3 +1,4 @@
+import {sequenceTransport} from './sequence.js'
 import {campaignData,campaignWorld,campaignVisit,sceneDoc,checkCampaign} from './campaign.js'
 import {encounter} from './encounter.js'
 import {createNpcPatrolSession} from './authoring/moving-npc.js'
@@ -105,16 +106,17 @@ export async function laboratory(published) {
     if(!visit||busy||!player.body||crossing)return
     crossing=true
     setRunning(false)
-    setBusy(true)
     try{
-      const next=sceneDoc(journey.document,id).world
-      const failure=warm?.id===id?await warm.ready:await prepareScene(next)
-      if(failure)throw failure
-      if(!active||trip!==visit||!player.body)return
-      leavePlayer()
-      refresh(true,next)
-      restoreStage=true
-      setBusy(false)
+      setBusy(true)
+      try{
+        const next=sceneDoc(journey.document,id).world
+        const failure=warm?.id===id?await warm.ready:await prepareScene(next)
+        if(failure)throw failure
+        if(!active||trip!==visit||!player.body)return
+        leavePlayer()
+        refresh(true,next)
+        restoreStage=true
+      }finally{setBusy(false)}
       await enterPlayer()
       if(!player.body)throw Error(message.text)
       visit.enter(id)
@@ -126,7 +128,7 @@ export async function laboratory(published) {
       leavePlayer()
       if(!editor)showPublishedMenu(true,e.message)
       status(e.message,true)
-    }finally{crossing=false;setBusy(false);publishWorkspace()}
+    }finally{crossing=false;publishWorkspace()}
   }
   window.addEventListener('keydown',event=>{
     if(trip&&player.body&&running&&!event.repeat&&!event.ctrlKey&&!event.metaKey)trip.choose(event.key)
@@ -164,6 +166,12 @@ export async function laboratory(published) {
     canEdit:()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
   }):null
   const editAllowed=()=>active&&!busy&&!running&&!posePreview.blocked&&!player.body&&!transforming&&!pending
+  const cuePlayer=sequenceTransport(canvas)
+  const score=editor?authorPorts.sequencePanel({read:()=>doc,edit:fn=>{
+    if(!editAllowed())throw Error('Conclua a edição atual.')
+    change(fn)
+  }}):null
+  if(score)$('tools').append(score.panel)
   const story=editor?authorPorts.chapterPanel({
     commit(fn){
       if(!editAllowed())throw Error('Conclua a edição atual.')
@@ -332,6 +340,7 @@ export async function laboratory(published) {
   }
   let nextNavObservation=0
   function leavePlayer() {
+    cuePlayer.clear()
     authoredHud.setActive(false)
     combat?.dispose();combat=undefined
     storm?.dispose();storm=undefined
@@ -513,6 +522,7 @@ export async function laboratory(published) {
     }
     $('mannequin').value = doc.model ?? studioSpec.character.model
     $('movement-profile').value=doc.movementProfile??defaultMovementProfile
+    score.sync(doc,revision)
     cast.sync(entity,doc,revision)
     land.sync(entity,doc)
     story.sync(edits.document,revision)
@@ -813,6 +823,7 @@ export async function laboratory(published) {
       // Clean publication retains native interaction intent/acceptance; only
       // the raw internal entity ID is omitted from player-facing text.
       const diagnosticIds=publicationPolicy?.allows('diagnostics')!==false
+      cuePlayer.update(doc.sequence,time,running)
       paintJourney()
       authoredHud.update({body,operations:interaction?.operations})
       // Voxel exploration has no interaction host; clean publication suppresses IDs.
@@ -1145,6 +1156,7 @@ export async function laboratory(published) {
     requireOperationModelBindings(world,remappedOperations)
     if(editor)edits.edit((draft) => {
       delete draft.campaign
+      delete draft.sequence
       delete draft.mission
       delete draft.spell
       delete draft.model

@@ -78,8 +78,8 @@ export function panels(root,values){
           </div>
           <div id="ws-timeline-page" hidden>
             <div id="ws-editors" class="ws-inline"></div>
-            <p>Abra Gestos como um documento no workspace. Expressões e corpo têm receitas próprias. Para testar uma pose, selecione um humano na cena. Efeitos usam a prévia do Studio.</p>
-            <small>Salve gestos e efeitos no projeto. No inspetor, vincule ao alvo ou componha uma ação.</small>
+
+
           </div>
           <div id="ws-console-page" hidden></div>
         </div>
@@ -131,6 +131,7 @@ export function panels(root,values){
   node('ws-editors',toolButton('hands','actor','Gestos','Gestos'),toolButton('face','actor','Expressões','Expressões'),
     toolButton('body','actor','Corpo inteiro','Corpo inteiro'),toolButton('npc','actor','Testar NPC físico','NPC físico'),toolButton('fx','fx','Autoria de efeitos','Efeitos'))
 
+  node('ws-timeline-page',lab('sequence'))
   const transform=lab('transform'),coords=Array.from(transform.querySelectorAll(':scope > .studio-coordinate'))
   const hint=document.createElement('small')
   hint.id='ws-rule'

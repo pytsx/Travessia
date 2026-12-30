@@ -1,3 +1,4 @@
+import {validateSequence} from './sequence.js'
 import {validateMission,campaignData} from './campaign.js'
 import {validateEncounter} from './encounter.js'
 import {validateNpcPatrols} from './authoring/moving-npc.js'
@@ -163,6 +164,7 @@ export function validate(doc) {
     validateRigidProperties(e)
     ids.add(e.id)
   }
+  validateSequence(doc)
   validateEncounter(doc)
   validateMission(doc)
   campaignData(doc)

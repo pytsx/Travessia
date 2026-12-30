@@ -406,3 +406,12 @@ body.ws-ready:has(#lab-panel:not([hidden])) #studio-bar,
 #ws #story-edit:not([hidden]){display:contents}
 #ws #lab-story :is(label:has(input:not([type=number])),#story-start,#story-save,#story-back){grid-column:1/-1}
 #ws #ws-scroll :is(#story-save,#story-start){color:#25201b;background:var(--accent);font-weight:600}
+#lab-sequence .ws-inline{gap:8px;padding:7px 0;flex-wrap:wrap}
+#lab-sequence label{font-size:11px;display:flex;gap:4px;align-items:center;flex-direction:row}
+#lab-sequence input[type=number]{width:55px}
+#lab-sequence input[type=text],#seq-label{width:110px}
+#seq-lanes>div{display:grid;grid-template-columns:75px 1fr;align-items:center;font-size:11px}
+#seq-lanes>div>div{background:repeating-linear-gradient(to right,#3b4147 0 1px,#17191e 1px 10%);margin:2px 0}
+#ws #seq-lanes button{background:#3e655f;display:block;min-height:22px;padding:2px 6px;border-left:3px solid #7ad3b5;text-align:left;text-overflow:ellipsis;overflow:hidden;min-width:9px}
+#ws #seq-add{background:var(--accent);color:var(--base)}
+#ws #seq-error{color:#ffb6a6}
