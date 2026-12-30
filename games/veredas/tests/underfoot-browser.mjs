@@ -37,7 +37,7 @@ try{
   await page.keyboard.press('KeyV');await page.waitForTimeout(300)
   const before=await capture('before'),a=await aim(before.player.x,before.player.z)
   assert(a.s.cells[0].center[0]===Math.round(before.player.x/a.s.size)&&a.s.cells[0].center[2]===Math.round(before.player.z/a.s.size))
-  const first=await strike(a,before.matter.revision);assert(first.r.supportRemoval);assert(!first.r.bracedEscape)
+  const first=await strike(a,before.matter.revision);assert(first.r.supportRemoval);assert(!first.r.bracedEscape);assert.equal(first.r.recoveryReason,'support-lost');assert(first.r.finishTick-first.r.startTick<108)
   await page.waitForFunction(y=>veredas.state().player.y<y-.5,before.player.y)
   const fall=await capture('fall');assert(!fall.player.grounded);assert(fall.player.y<before.player.y-.5)
   await page.waitForFunction(t=>veredas.state().tick>=t+100,fall.tick)

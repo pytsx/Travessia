@@ -42,7 +42,7 @@ export function groundToolAuthority(){
   impact=Object.freeze({id:'work-'+record.startTick+'-'+tick,tick,tool:p.tool,material,
     point:Object.freeze({...event.contactPoint}),direction:Object.freeze({...event.direction})})
  }
- const cancel=()=>{if(pending){pending.action.cancel();record={...record,finishTick:pending.world.data.tick,finishReason:'cancelled'}}pending=null;certified=null}
+ const cancel=()=>{if(pending){pending.action.cancel();record={...record,finishTick:pending.world.data.tick,finishReason:'cancelled',...(pending.kind==='terrain'&&pending.committed?{recoveryReason:'cancelled'}:{})}}pending=null;certified=null}
  function authorizeTool(intent,{trace}){
   const c=certified
   if(!c||intent.tool!==c.tool||intent.kind!==c.kind||intent.id!==c.id||intent.tick!==c.tick||
@@ -103,7 +103,12 @@ export function groundToolAuthority(){
     validate(live){
      if(braced&&!pending?.committed)return world.bracedWiden(current.cells[0].center)&&distance(live,origin)<.015&&pages.revision===revision&&supportedNow(live.y)
      if(!live.grounded||Math.abs(live.vy)>=.01||Math.hypot(live.x-origin.x,live.z-origin.z)>=.015)return false
-     if(pending?.committed)return supportedNow(live.y,.04)
+     // The sole paid sweep has already been delivered. The remesh may
+     // change one old square-foot sample even when native KCC support is
+     // stable. Recovery follows the current capsule (grounded, vertical
+     // velocity and horizontal displacement above), not the pre-hit samples.
+     // Before payment, all original support/selection/revision gates remain.
+     if(pending?.committed)return true
      return distance(live,origin)<.015&&pages.revision===revision&&supportedNow()
     }})
   }
@@ -259,7 +264,7 @@ export function groundToolAuthority(){
   // demand the removed footing through the recovery frames; the actual KCC
   // now owns the fall or new support. Do not label a paid strike cancelled.
   if(p.kind==='terrain'&&p.committed&&!p.world.player.grounded){
-   p.action.cancel();record={...record,finishTick:p.world.data.tick,finishReason:'complete'};pending=null
+   p.action.cancel();record={...record,finishTick:p.world.data.tick,finishReason:'complete',recoveryReason:'support-lost'};pending=null
    return 'complete'
   }
   if(blocked||tool!==p.tool){cancel();return null}
@@ -282,7 +287,14 @@ export function groundToolAuthority(){
     }
    }
   }
-  if(!p.action.active){const reason=p.kind==='terrain'&&p.committed&&result.reason==='stale'?'complete':result.reason;record={...record,finishTick:p.world.data.tick,finishReason:reason};pending=null;return reason==='complete'&&!p.committed?'Sem contato físico autorizado':reason==='stale'?'Ação cancelada: posição ou terreno mudou':reason}
+  if(!p.action.active){
+   const reason=result.reason
+   record={...record,finishTick:p.world.data.tick,finishReason:reason,
+    ...(p.kind==='terrain'&&p.committed?{recoveryReason:reason==='complete'?'full-duration':reason}:{})}
+   pending=null
+   return reason==='complete'&&!p.committed?'Sem contato físico autorizado':
+    reason==='stale'?(p.committed?'Golpe aplicado: recuperação interrompida':'Ação cancelada: posição ou terreno mudou'):reason
+  }
   return null
  }
  return Object.freeze({supports:supported,start,startTree,advance,cancel,authorizeTool,preview,previewTree,

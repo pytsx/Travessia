@@ -43,6 +43,7 @@ for(const [tool,rock] of [['hoe',false],['pick',false],['pick',true]])test('phys
   }
   const origin={...w.player},first=action(g,w,work,tool,origin.x,origin.z)
   assert.equal(first.record.finishReason,'complete')
+  assert.equal(first.record.recoveryReason,'support-lost');assert(first.record.finishTick-first.record.startTick<108)
   assert.equal(first.receipts.length,1);assert.equal(first.receipts[0].lots[0].volumeM3,.75**3)
   assert.equal(first.receipts[0].lots[0].massKg,rock?928.125:653.90625)
   assert.equal(first.receipts[0].grounded,false);assert.equal(first.receipts[0].support,0)
