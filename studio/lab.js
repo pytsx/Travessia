@@ -29,7 +29,7 @@ import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { studioPlayer } from './player.js'
 import { studioTransition } from './scene-transition.js'
-import { studioSessionCheckpoint } from './session-checkpoint.js'
+import { studioPreviewCheckpoint } from './session-checkpoint.js'
 import { actorSpec, studioSpec, blank, kinds, makeWorld, simulate, validate, defaultMovementProfile, movementProfile, defaultBasin, worldExtent, isSectorWorld, legacyTerrainProfile } from './world.js'
 import { loadModel, viewport } from './viewport.js'
 
@@ -481,7 +481,7 @@ export async function laboratory(published) {
       if(voxel)sim.beginVoxelPlay()
       view.beginPlayer(field, doc.model??studioSpec.character.model,doc.playProfile,movementProfile(profileId).walk)
       const preview=!voxel&&(doc.bridgeCourse||doc.sceneSegments!==undefined||editor&&doc.terrainProfile===undefined&&!isSectorWorld(doc)&&$('transition-preview').checked)
-      const sandbox=editor&&preview&&$('transition-checkpoint').checked?studioSessionCheckpoint(doc,assets):null
+      const sandbox=editor&&preview?studioPreviewCheckpoint(doc,assets,{campaign:!!trip,requested:$('transition-checkpoint').checked}):null
       const resume=crossing?null:trip?.resume
       const saved=resume?{...resume.player,campaign:true,operations:resume.operations}:sandbox?.entry.status==='ok'?sandbox.entry.value:null
       combat=encounter(doc,resume?.combat)
@@ -622,6 +622,8 @@ export async function laboratory(published) {
     $('redo').disabled = !edits.canRedo
     $('world-size').value=String(doc.worldSize??64)
     $('transition-preview').disabled=doc.sceneSegments!==undefined||isSectorWorld(doc)||doc.terrainProfile!==undefined||doc.voxelTerrain!==undefined
+    $('transition-checkpoint').disabled=!!doc.campaign
+    $('transition-checkpoint').parentElement.title=doc.campaign?'A campanha começa uma nova visita no Studio. A partida completa é retomada no jogo publicado.':''
     $('world-size').disabled=$('relief').disabled=$('seed').disabled=doc.terrainProfile!==undefined||doc.voxelTerrain!==undefined
     for(const button of document.querySelectorAll('[data-add]'))button.disabled=!!doc.voxelTerrain
     $('add-vegetation').disabled=$('import').disabled=!!doc.voxelTerrain

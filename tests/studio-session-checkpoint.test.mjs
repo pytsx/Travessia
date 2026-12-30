@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {studioSessionCheckpoint} from '../studio/session-checkpoint.js'
+import {studioSessionCheckpoint,studioPreviewCheckpoint} from '../studio/session-checkpoint.js'
+import {authorChapter} from '../studio/authoring/chapters.js'
+import {campaignData,campaignVisit,sceneDoc} from '../studio/campaign.js'
 import {studioTransition} from '../studio/scene-transition.js'
 const document=()=>({version:1,world:'travessia-studio',relief:'flat',seed:42,amplitude:3,entities:[]})
 const memory=()=>{const entries=new Map();return {entries,port:{getItem:k=>entries.get(k)??null,setItem:(k,v)=>entries.set(k,String(v)),removeItem:k=>entries.delete(k)}}}
@@ -35,4 +37,40 @@ test('authored axis/cuts checkpoint accepts only its real zone, retains world re
  assert.deepEqual(studioSessionCheckpoint(doc,new Map(),storage).entry.value,{zone:'segment-2',x:20,z:-20,yaw:.4,pitch:-.1})
  const changed={...doc,sceneSegments:{...doc.sceneSegments,cuts:[-8,24]}}
  assert.equal(studioSessionCheckpoint(changed,new Map(),storage).entry.status,'missing')
+})
+
+test('campaign preview never restores a position-only sandbox, including discrete temporary worlds; standalone still works',async()=>{
+ const doc={...document(),sceneSegments:{version:1,axis:'z',cuts:[0],ahead:6,behind:6}}
+ const {entries,port}=memory(),view={segmentObject:()=>null,segmentVisibility(){}}
+ let accesses=0
+ const storage=()=>{accesses++;return port}
+ const requested={requested:true}
+ assert.equal(studioPreviewCheckpoint(doc,new Map(),{requested:false},storage),null)
+ assert.equal(accesses,0)
+ // The standalone preview still persists its native segment crossing.
+ const standalone=studioPreviewCheckpoint(doc,new Map(),requested,storage)
+ const stream=studioTransition(doc,view,standalone,doc.sceneSegments)
+ const body={x:0,z:7,yaw:0,pitch:0};await stream.start(body.z,body)
+ body.z=-8;stream.update(body.z,body);await new Promise(setImmediate);stream.update(body.z,body);stream.dispose()
+ assert.equal(studioPreviewCheckpoint(doc,new Map(),requested,storage).entry.value.z,-8)
+ const edit=(type,extra={})=>authorChapter(doc,{type,id:'preview-leak',title:'Caminho',chapter:'Selva',...extra})
+ const mission={when:'reach',title:'Chegar',x:0,z:-20,radius:1,reward:'Sinal'}
+ edit('start');edit('mission',{mission})
+ edit('append',{chapter:'Outra cena',location:'shore'});edit('mission',{chapter:'Outra cena',mission})
+ const data=campaignData(doc),[a,b]=data.collection.order
+ edit('open',{scene:a})
+ // Historical releases could create a position-only saved session for the
+ // campaign itself. Do not overwrite, read or transplant it.
+ const old=studioSessionCheckpoint(doc,new Map(),storage)
+ old.write('segment-0',{...body,z:-8});assert.equal(old.status,'ok')
+ assert.equal(studioSessionCheckpoint(doc,new Map(),storage).entry.value.z,-8)
+ const temporary=sceneDoc(data.document,b).world
+ assert.equal(temporary.campaign,undefined);assert.ok(temporary.sceneSegments)
+ const raw=[...entries],n=accesses
+ assert.equal(studioPreviewCheckpoint(doc,new Map(),requested,storage),null)
+ assert.equal(studioPreviewCheckpoint(doc,new Map(),{campaign:true,requested:true},storage),null)
+ assert.equal(studioPreviewCheckpoint(temporary,new Map(),{campaign:true,requested:true},storage),null)
+ assert.equal(accesses,n);assert.deepEqual([...entries],raw)
+ const fresh=campaignVisit(campaignData(doc))
+ assert.equal(fresh.stage,'exit');assert.deepEqual(fresh.items,[]);assert.equal(fresh.resume,undefined)
 })
