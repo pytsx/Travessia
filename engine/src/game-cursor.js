@@ -69,7 +69,7 @@ export function mountGameCursor({root,surface,theme:definition,dragButtons=[],mo
  for(const [state,d] of [['action','M23 23h.1'],['build','M22 19v8m-4-4h8'],['invalid','M19 20l7 7m0-7-7 7'],['drag','M20 21h6m-6 5h6']]){path(d,mark,state);path(d,detail,state)}
  overlay.append(ring,burst,svg);doc.head.append(style);root.append(overlay);root.setAttribute('data-travessia-cursor-host','')
  const preference=win.matchMedia?.('(prefers-reduced-motion: reduce)')
- let surfaceState='default',target=null,press=null,pulse=null,burstPulse=null,resultReceipt=null,disposed=false,reduced=false
+ let surfaceState='default',target=null,press=null,pulse=null,burstPulse=null,resultReceipt=null,disposed=false,reduced=false,mouseSuspended=false
  let x=NaN,y=NaN
  const listen=[]
  const on=(obj,type,fn,options)=>{if(!obj?.addEventListener)return;obj.addEventListener(type,fn,options);listen.push([obj,type,fn,options])}
@@ -104,11 +104,26 @@ export function mountGameCursor({root,surface,theme:definition,dragButtons=[],mo
   if(overlay.hidden){overlay.hidden=false;root.setAttribute('data-travessia-cursor-active','')}
   paint();return true
  }
- function move(e){
+ // A layout change underneath a stationary mouse can dispatch trusted
+ // mouse pointerover after a touch opened a panel (no actual mouse motion).
+ // Keep the last deliberate modality until a real mouse move or press.
+ function mouseInput(e,resume=false){
+  if(e.pointerType!=='mouse'||e.sourceCapabilities?.firesTouchEvents===true){
+   mouseSuspended=true;hide();return false
+  }
+  if(mouseSuspended){
+   if(!resume||e.isTrusted!==true||e.isPrimary===false)return false
+   mouseSuspended=false
+  }
+  return true
+ }
+ function move(e,resume=true){
+  if(!mouseInput(e,resume))return
   if(press&&(e.pointerId!==press.id||!(e.buttons&buttonsMask(press.button))))cancelPress()
   show(e)
  }
  function down(e){
+  if(!mouseInput(e,true))return
   if(!show(e)||press||!buttonsMask(e.button))return
   const orbit=surface.contains(e.target)&&drag.has(e.button)
   if(e.button!==0&&!orbit)return
@@ -116,6 +131,7 @@ export function mountGameCursor({root,surface,theme:definition,dragButtons=[],mo
   overlay.dataset.pressed='true';paint()
  }
  function up(e){
+  if(!mouseInput(e))return
   const previous=press
   const matched=previous&&previous.id===e.pointerId&&previous.button===e.button
   if(matched)cancelPress()
@@ -132,6 +148,7 @@ export function mountGameCursor({root,surface,theme:definition,dragButtons=[],mo
   feedback(state==='invalid'?'invalid':state==='action'||state==='build'?'admissible':'neutral',state)
  }
  function click(e){
+  if(e.sourceCapabilities?.firesTouchEvents===true||(e.pointerType&&e.pointerType!=='mouse')){mouseSuspended=true;hide();return}
   const r=resultReceipt
   if(!r||e.isTrusted!==true||!Number.isFinite(e.detail)||e.detail<=0||e.button!==0||(e.pointerType&&e.pointerType!=='mouse')||
       ![e.timeStamp,e.clientX,e.clientY].every(Number.isFinite)||e.timeStamp<r.at||e.timeStamp-r.at>180||Math.hypot(e.clientX-r.x,e.clientY-r.y)>2)return
@@ -165,9 +182,9 @@ export function mountGameCursor({root,surface,theme:definition,dragButtons=[],mo
  // Capture-phase observation only; passive listeners cannot intercept tools,
  // controls, drag capture, text editing, keyboard focus or click authority.
  const passive={capture:true,passive:true}
- on(doc,'pointerover',move,passive);on(doc,'pointermove',move,passive)
+ on(doc,'pointerover',e=>move(e,false),passive);on(doc,'pointermove',move,passive)
  on(doc,'pointerdown',down,passive);on(doc,'pointerup',up,passive);on(doc,'click',click,passive)
- on(doc,'pointercancel',hide,passive);on(doc,'lostpointercapture',releaseCapture,passive)
+ on(doc,'pointercancel',e=>{if(e.pointerType!=='mouse'||e.sourceCapabilities?.firesTouchEvents===true)mouseSuspended=true;hide()},passive);on(doc,'lostpointercapture',releaseCapture,passive)
  on(doc,'pointerout',e=>{if(!e.relatedTarget||!root.contains(e.relatedTarget))hide()},passive)
  on(doc,'pointerlockchange',hide);on(doc,'fullscreenchange',hide);on(doc,'visibilitychange',()=>{if(doc.hidden)hide()})
  on(win,'blur',hide);on(win,'pagehide',hide);on(preference,'change',motionChanged)
