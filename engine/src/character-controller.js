@@ -383,8 +383,44 @@ export function characterWorld(field, {
     }
     return result
   }
+  // Prepare a replacement shape in the existing world. Opt-in host owns
+  // safe-tick ordering with every other terrain consumer and rollback.
+  // This does not advance the native movement clock or replace the collider.
+  function stageHeightfieldEdit(candidate,bounds=null){
+    if(disposed||!heightfieldCollider||typeof candidate?.height!=='function')throw Error('Heightfield edit unavailable')
+    const prior=heightfieldCollider.shape,wasDirty=dirty
+    let next
+    if(bounds&&prior instanceof R.Heightfield&&prior.nrows===resolution&&prior.ncols===resolution){
+      const {minX,maxX,minZ,maxZ}=bounds
+      if(![minX,maxX,minZ,maxZ].every(Number.isFinite)||minX>maxX||minZ>maxZ||
+        Math.max(Math.abs(minX),Math.abs(maxX),Math.abs(minZ),Math.abs(maxZ))>extent)throw Error('Invalid heightfield edit bounds')
+      // Candidate's declared support comes from the same immutable sparse
+      // receiver. Resample its closed native vertex rectangle, retaining
+      // prior columns exactly elsewhere. The native shape itself is rebuilt.
+      const stride=resolution+1,heights=prior.heights.slice(),step=2*extent/resolution
+      for(let i=Math.floor((minX+extent)/step);i<=Math.ceil((maxX+extent)/step);i++)
+        for(let j=Math.floor((minZ+extent)/step);j<=Math.ceil((maxZ+extent)/step);j++)
+          heights[i*stride+j]=candidate.height(2*extent*i/resolution-extent,2*extent*j/resolution-extent)
+      next=new R.Heightfield(resolution,resolution,heights,prior.scale,prior.flags)
+    }else next=rapierTerrain(candidate,extent,resolution).shape
+    let applied=false
+    return {commit(){if(disposed||applied)throw Error('Invalid heightfield shape stage');applied=true;heightfieldCollider.setShape(next);dirty=true},
+      rollback(){if(applied){heightfieldCollider.setShape(prior);dirty=wasDirty;applied=false}}}
+  }
+  // A not-yet-active bridge may hold the same visit surface in a
+  // pre-staged terrain part. Update the existing collider in the same
+  // transaction; ownership and safe phase remain the host's responsibility.
+  function stageTerrainPartEdit(id,vertices,indices){
+    const collider=terrainParts.get(id)
+    if(disposed||!collider||!(vertices instanceof Float32Array)||vertices.length%3||
+      !(indices instanceof Uint32Array)||indices.length%3)throw Error('Streamed terrain edit unavailable')
+    const prior=collider.shape,next=new R.TriMesh(vertices,indices),wasDirty=dirty
+    let applied=false
+    return {commit(){if(disposed||terrainParts.get(id)!==collider||applied)throw Error('Stale streamed terrain stage');applied=true;collider.setShape(next);dirty=true},
+      rollback(){if(applied){collider.setShape(prior);dirty=wasDirty;applied=false}}}
+  }
   const surfaces = surfaceQueries(world, () => !dirty && !disposed)
-  return { sync, step, probeAdoption, clearSegment, toolOcclusion, sweepTerrainContact, sweepHeightfieldContact, addTerrain, removeTerrain, surfaces, get terrainCount(){return terrainParts.size}, dispose() {
+  return { sync, step, probeAdoption, clearSegment, toolOcclusion, sweepTerrainContact, sweepHeightfieldContact, stageHeightfieldEdit, stageTerrainPartEdit, addTerrain, removeTerrain, surfaces, get terrainCount(){return terrainParts.size}, dispose() {
     if (disposed) return
     disposed = true
     world.removeCharacterController(movement.controller)

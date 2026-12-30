@@ -105,6 +105,41 @@ export function sectors(
     compact()
   }
   function unchanged() {}
+  // Explicit edit port. Tile IDs are the canonical pre-compaction indices,
+  // independent of the currently visible draw range. Update affected bounds
+  // without recreating lighting variants or touching the index buffer.
+  // Optional canonical terrain-edit acceleration, validated once during
+  // scene preparation. No new map or cost for non-editable sector users.
+  let gridEdits=false
+  select.enableGridPositionEdits=()=>{
+    if(positions.count!==(columns+1)*(rows+1))throw Error('Invalid editable sector topology')
+    let at=0
+    for(let z=0;z<rows;z+=dz)for(let x=0;x<columns;x+=dx){
+      const ids=tiles[at++].ids;let pos=0
+      for(let j=z;j<Math.min(rows,z+dz);j++)for(let k=x;k<Math.min(columns,x+dx);k++){
+        const a=j*(columns+1)+k,b=a+columns+1,c=b+1,d=a+1
+        for(const id of [a,b,d,b,c,d])if(ids[pos++]!==id)throw Error('Noncanonical editable sector triangles')
+      }
+      if(pos!==ids.length)throw Error('Invalid editable sector indices')
+    }
+    gridEdits=true
+  }
+  select.refreshPositions = ids => {
+    if(mesh.geometry!==geo||geo.attributes.position!==positions||!Array.isArray(ids)||ids.some(id=>!Number.isSafeInteger(id)||id<0||id>=positions.count))throw RangeError('Invalid sector edit')
+    const dirty=new Set(ids)
+    if(!dirty.size)return
+    let affected=tiles
+    if(gridEdits){
+      const width=Math.ceil(columns/dx),length=Math.ceil(rows/dz),unique=new Set()
+      for(const id of dirty){
+        const x=id%(columns+1),z=Math.floor(id/(columns+1))
+        for(const i of [Math.floor((x-1)/dx),Math.floor(x/dx)])for(const j of [Math.floor((z-1)/dz),Math.floor(z/dz)])
+          if(i>=0&&i<width&&j>=0&&j<length)unique.add(tiles[j*width+i])
+      }
+      affected=unique
+    }
+    for(const tile of affected){if(!gridEdits&&!tile.ids.some(id=>dirty.has(id)))continue;tile.bounds.makeEmpty();for(const id of tile.ids)tile.bounds.expandByPoint(point.fromBufferAttribute(positions,id));tile.bounds.expandByScalar(padding)}
+  }
   select.reflected = view => {
     if (tiles[0]?.visible == null) return unchanged
     return choose(view, null, true) ? restore : unchanged

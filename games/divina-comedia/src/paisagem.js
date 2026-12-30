@@ -1,5 +1,5 @@
 import {observeBridgePreparation} from './bridge-preparation-probe.js'
-import { wetFinish, sectors, terrainHorizon, terrainSurfaceSteps, terrainBlendMaterial, ownSceneLease } from '@travessia/engine/graphics'
+import { wetFinish, sectors, terrainHorizon, terrainSurfaceSteps, stageTerrainSurfaceEdit, terrainBlendMaterial, ownSceneLease } from '@travessia/engine/graphics'
 import {proceduralTerrainMaterial,proceduralTerrainMaterialSteps} from '@travessia/engine/procedural-terrain'
 import { waterSurface } from '@travessia/engine/graphics'
 import {riverContinuation,riverContinuationLand,riverContinuationNativeWater} from '@travessia/engine/river-continuation'
@@ -77,6 +77,7 @@ export function* soilSteps(scene, a, game, lights, quality=1,bedLight=null,prepa
   const horizon = terrainHorizon(surface, n)
   const cull = sectors(surface, n, n, 4, 4, false, .06, lights)
   surface.userData.mirrorSectors = cull.reflected
+  if(game.heightfieldVisit?.field===f){cull.enableGridPositionEdits();geo.computeBoundingBox();geo.computeBoundingSphere();const obstacles=game.obstacles;game.heightfieldVisit.attachVisual({stage:field=>stageTerrainSurfaceEdit({mesh:surface,field,extent,resolution:n,uvScale:soilUvMeters,obstacles,maskAt:(x,z,ny,sample)=>maskAt(x,z,ny,sample),sector:cull,horizon})})}
   preparation?.mark('terrain-sectors')
   const extraCulls=[]
   if(continuation){

@@ -13,7 +13,8 @@ function opaque(m) {
 export function terrainHorizon(mesh, n) {
   const { geometry } = mesh
   const p = geometry.attributes.position, stride = n + 1
-  const version = p.version, corner = new Vector3(), eye = new Vector3()
+  let version = p.version
+  const corner = new Vector3(), eye = new Vector3()
   if (!Number.isInteger(n) || n < 1 || stride * stride !== p.count || geometry.index?.count !== n*n*6)
     throw RangeError('Expected a square height field')
   const ox = p.getX(0), oz = p.getZ(0), dx = (p.getX(n)-ox)/n, dz = (p.getZ(n*stride)-oz)/n
@@ -83,5 +84,13 @@ export function terrainHorizon(mesh, n) {
     return false
   }
   // The returned predicate is valid for this synchronous selection only.
-  return camera => above(camera) ? hidden : null
+  const select=camera=>above(camera)?hidden:null
+  // Opt-in from the canonical height-grid edit transaction. Only Y may
+  // change on the known stationary grid. Retain the conservative horizon
+  // proof after bounds refresh; unannounced position updates still deny it.
+  select.refreshHeights=ids=>{
+    if(geometry!==mesh.geometry||p!==geometry.attributes.position||!Array.isArray(ids)||ids.some(id=>!Number.isSafeInteger(id)||id<0||id>=p.count||!Number.isFinite(p.getY(id))||Math.abs(p.getX(id)-ox-(id%stride)*dx)>=.001||Math.abs(p.getZ(id)-oz-Math.floor(id/stride)*dz)>=.001))throw RangeError('Invalid horizon height edit')
+    version=p.version
+  }
+  return select
 }

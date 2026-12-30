@@ -69,7 +69,7 @@ export function* planCampaignLinkSteps(game, from=game.i){
   data.seeds[link.to]??=newSeed()
   const source=yield* layoutSteps(link.from,data.seeds[link.from]),destination=yield* layoutSteps(link.to,data.seeds[link.to])
   const next=new Game(data,()=>{},{physicalBrasa:game.physicalBrasa,defeatMastery:game.defeatMastery});yield
-  const connectionLayout=yield* campaignBridgeLayoutSteps(source.field,destination.field,link)
+  const connectionLayout=yield* campaignBridgeLayoutSteps(source.field,destination.field,link,{adaptSource:from===game.i?base=>game.prepareHeightfieldVisit(base)?.field:null})
   adaptMouth(next,connectionLayout.destination)
   return {next,layout:connectionLayout,link,sourceSeed:data.seeds[link.from]}
 }
@@ -103,6 +103,7 @@ export function adoptCampaignLink(g,next,link=campaignLinkFor(g.i)){
   for(const a of [...g.mobs,...g.friends.filter(a=>a!==guide)])g.send('audio-stop-emitter',a.id!=null?`actor:${a.id}`:`friend:${a.face}`)
   g.friends=[guide,...next.friends.slice(1)]
   g.mobs=next.mobs;g.arrival=g.time;g.entered=0;g.quiet=0;g.mode='play'
+  g.heightfieldVisit=null
   g.forestVisit=next.forestVisit??null;next.forestVisit=null
   if(previousForest!==g.forestVisit)previousForest?.dispose()
 }
