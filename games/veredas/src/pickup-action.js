@@ -50,10 +50,10 @@ export function pickupAuthority(){
  function movement(){
   const p=pending
   if(!p||p.action)return null
-  const at=p.world.player,dx=p.target.x-at.x,dz=p.target.z-at.z,d=Math.hypot(dx,dz)
+  const at=p.world.player,goal=p.stance??p.target,dx=goal.x-at.x,dz=goal.z-at.z,d=Math.hypot(dx,dz),reach=p.stance?0:p.reach
   if(!resident(p))return {dx:0,dz:0}
-  if(Math.abs(d-p.reach)<=.006)return {dx:0,dz:0}
-  const n=Math.sign(d-p.reach)*Math.min(2.4*fixedStep,Math.abs(d-p.reach))
+  if(Math.abs(d-reach)<=.006)return {dx:0,dz:0}
+  const n=Math.sign(d-reach)*Math.min(2.4*fixedStep,Math.abs(d-reach))
   return d>1e-7?{dx:dx*n/d,dz:dz*n/d}:{dx:Math.sin(p.item.yaw)*n,dz:Math.cos(p.item.yaw)*n}
  }
  function authorize(q,tool,world){
@@ -62,6 +62,21 @@ export function pickupAuthority(){
   // Spend before mutation, including a synchronous save failure.
   certified=null
   return true
+ }
+ function nextStance(p){
+  const live=p.world.player
+  if(p.stanceAngle==null)p.stanceAngle=Math.atan2(live.z-p.target.z,live.x-p.target.x)
+  // Try neighboring sides of the same bundle (bounded real KCC movement).
+  // The actor never receives a new position or fake support.
+  const offsets=[Math.PI/6,-Math.PI/6,Math.PI/3,-Math.PI/3]
+  while((p.stanceIndex??0)<offsets.length){
+   const i=p.stanceIndex??0;p.stanceIndex=i+1
+   const a=p.stanceAngle+offsets[i]
+   p.stance={x:p.target.x+p.reach*Math.cos(a),z:p.target.z+p.reach*Math.sin(a)}
+   p.previous=null;p.stuck=0
+   return true
+  }
+  return false
  }
  function beginPose(p){
   const {world,volume}=p,live=world.player,origin=xyz(live)
@@ -75,14 +90,14 @@ export function pickupAuthority(){
    fixedStep,contactWindow:[.12,.8],radius:.055,contactFraction:0,maxError:.035,query,
    validate(live){return planted(live)&&close(live,origin)&&
      (p.committed||world.pages.revision===revision&&!!resident(p))}})
-  let action=make(target),targetMode='nominal'
-  if(!action.accepted){
+  let action=null,targetMode='nominal'
+  {
    // On a slope, a target just above the bundle may exceed the authored
    // joint limits even though the hand can touch the same solid resource.
    // Sample only interior points of its EXISTING contact volume. Neither
    // reach, palm radius, joint correction nor resource geometry is widened.
    const height=volume.max-volume.min
-   for(const y of [volume.max-Math.min(.02,height/4),volume.min+height/2,volume.min+height/4]){
+   for(const y of [target.y,volume.max-Math.min(.02,height/4),volume.min+height/2,volume.min+height/4]){
     const goal={x:target.x,y,z:target.z},trial=make(goal)
     if(!trial.accepted)continue
     let witnessed=false
@@ -94,12 +109,12 @@ export function pickupAuthority(){
     }finally{trial.cancel()}
     if(!witnessed)continue
     action=make(goal)
-    if(action.accepted){target=goal;targetMode='volume';break}
+    if(action.accepted){targetMode=y===target.y?'nominal':'volume';target=goal;break}
    }
   }
-  if(!action.accepted)return false
+  if(!action?.accepted)return false
   p.action=action;p.origin=origin;p.revision=revision
-  record={...record,startTick:world.data.tick,origin,target,targetMode,reach:distance(origin,target)}
+  record={...record,startTick:world.data.tick,origin,target,targetMode,reach:distance(origin,target),stanceAttempts:p.stanceIndex??0}
   return true
  }
  function advance(tool,blocked=false){
@@ -111,12 +126,13 @@ export function pickupAuthority(){
   p.last=tick
   if(!p.action){
    if(!resident(p)){stop('stale');return 'Recurso indisponível'}
-   const d=distance(live,p.target)
-   const error=Math.abs(d-p.reach),prev=p.previous
+   const d=distance(live,p.stance??p.target)
+   const error=Math.abs(d-(p.stance?0:p.reach)),prev=p.previous
    p.previous=error
    if(error>.007){
     p.stuck=prev!==null&&prev-error<.002?p.stuck+1:0
-    if(p.stuck>=18||tick-record.requestedTick>180){stop('blocked');return 'Caminho obstruído. Aproxime-se do recurso.'}
+    if(tick-record.requestedTick>180){stop('blocked');return 'Caminho obstruído. Aproxime-se do recurso.'}
+    if(p.stuck>=18&&(!p.stance||!nextStance(p))){stop('blocked');return 'Caminho obstruído. Aproxime-se do recurso.'}
     return null
    }
    // Wait for the legitimate KCC settle; never change the actor's feet.
@@ -124,7 +140,10 @@ export function pickupAuthority(){
     if(tick-record.requestedTick>180){stop('unsupported');return 'Apoio instável'}
     return null
    }
-   if(!beginPose(p)){stop('unreachable');return 'Ajuste a posição para recolher'}
+   if(!beginPose(p)){
+    if(tick-record.requestedTick<=180&&nextStance(p))return null
+    stop('unreachable');return 'Ajuste a posição para recolher'
+   }
    return null
   }
   if(p.recovery){
