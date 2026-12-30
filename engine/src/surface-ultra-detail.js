@@ -50,7 +50,13 @@ export function woodMicroRelief(seed=0x34b612,size=512){
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){const h=at(x,y),dx=(at(x+1,y)-at(x-1,y))*size*.008,dy=(at(x,y+1)-at(x,y-1))*size*.008,n=Math.hypot(dx,dy,1),i=(y*size+x)*4;bytes[i]=encode(.5-dx/n*.5);bytes[i+1]=encode(.5-dy/n*.5);bytes[i+2]=encode(.5+.40*(.5-h));bytes[i+3]=encode(h)}
  return {size,bytes}
 }
-export function createWoodUltraDetailView(selector,seed=0x34b612){
+export function createWoodUltraDetailView(selector,seed=0x34b612,sharedTexture=null){
+ if(sharedTexture){
+  if(!sharedTexture.isDataArrayTexture||sharedTexture.image.width!==512||sharedTexture.image.height!==512||sharedTexture.image.depth!==2)throw TypeError('Invalid shared bark surface array')
+  // The habitat owns the sole array lease. Never duplicate the texture
+  // or dispose it when this borrowed ultra presentation is retired.
+  return Object.freeze({selector,texture:sharedTexture,shared:true,uniforms:{ultraOwner:selector.key},dispose(){}})
+ }
  const micro=woodMicroRelief(seed),texture=new T.DataTexture(micro.bytes,micro.size,micro.size,T.RGBAFormat,T.UnsignedByteType);texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.minFilter=T.LinearMipmapLinearFilter;texture.magFilter=T.LinearFilter;texture.generateMipmaps=true;texture.anisotropy=4;texture.needsUpdate=true
  return Object.freeze({selector,texture,uniforms:{ultraOwner:selector.key,ultraMicro:{value:texture}},dispose(){texture.dispose()}})
 }
@@ -66,7 +72,8 @@ export function applyWoodUltraDetail(material,view){
   #endif
   `)
   const moss=shader.fragmentShader.includes('float mossCover='),graft=shader.fragmentShader.includes('varying vec3 vBarkGraft;')
-  shader.fragmentShader='uniform sampler2D ultraMicro;uniform vec3 ultraOwner;varying float vUltraWeight;\n'+shader.fragmentShader.replace('#include <metalnessmap_fragment>',`
+  if(view.shared&&!shader.fragmentShader.includes('uniform highp sampler2DArray mossHabitat;'))throw Error('Missing shared bark habitat sampler')
+  shader.fragmentShader=(view.shared?'':'uniform sampler2D ultraMicro;')+'uniform vec3 ultraOwner;varying float vUltraWeight;\n'+shader.fragmentShader.replace('#include <metalnessmap_fragment>',`
   float ultraMix=vUltraWeight`+(moss?'*(1.-mossCover*.75)':'')+`;
   `+(graft?'float ultraGraft=clamp(vBarkGraft.z,0.,1.);ultraMix*=smoothstep(.03,.45,abs(ultraGraft-.5));vec2 ultraChart=ultraGraft>.5?vBarkGraft.xy:vMapUv;':'vec2 ultraChart=vMapUv;')+`
   vec2 ultraUV=ultraChart*8.+fract(ultraOwner.xy*vec2(.13,.17)),ultraDx=dFdx(ultraUV),ultraDy=dFdy(ultraUV);vec4 ultraLayer=vec4(.5);
@@ -88,6 +95,7 @@ export function applyWoodUltraDetail(material,view){
   #include <metalnessmap_fragment>`).replace('#include <clearcoat_normal_fragment_begin>',`if(ultraMix>.001){vec2 ultraSlope=(ultraLayer.rg*2.-1.)*1.25*ultraMix;
   normal=normalize(normal+ultraT*ultraSlope.x+ultraB*ultraSlope.y);}
   #include <clearcoat_normal_fragment_begin>`)
+  if(view.shared)shader.fragmentShader=shader.fragmentShader.replace('textureGrad(ultraMicro,ultraUV,ultraDx,ultraDy)','textureGrad(mossHabitat,vec3(ultraUV,1.),ultraDx,ultraDy)').replace('textureGrad(ultraMicro,ultraUV+offset,ultraDx,ultraDy)','textureGrad(mossHabitat,vec3(ultraUV+offset,1.),ultraDx,ultraDy)')
  }
  material.needsUpdate=true
 }

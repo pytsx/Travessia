@@ -4,6 +4,7 @@ import {materialCatalogue} from '@travessia/engine/material-catalogue'
 import {surfacePool,surfaceBytes,surfaceRecipe} from '@travessia/engine/pbr-surfaces'
 import {barkMorphologyProfile} from '@travessia/engine/bark-morphology'
 import {applyWoodUltraDetail} from '@travessia/engine/surface-ultra-detail'
+import {applySurfaceColonization} from '@travessia/engine/surface-colonization'
 
 export const campaignBarkRecipe=materialCatalogue['forest-bark'].recipe
 const exposedWoodRecipe=surfaceRecipe({...campaignBarkRecipe,color:'#59412a',accent:'#bfa076',roughness:.77,relief:.70,normal:1.15,variation:.85,dirt:.09,wear:.08,detail:{...campaignBarkRecipe.detail,bark:0,contrast:1.27,macro:1.05,meso:1.17,micro:1.4,chips:.07,stains:.16,deposits:.03}})
@@ -70,11 +71,11 @@ const scenes=new WeakMap()
 // One small pool per scene; at most two optical profiles (shared tree
 // variants). The generator supplies identical seed/density/warp parameters
 // to its plate geometry and this material. Never acquire per tree/LOD.
-export function campaignBarkMaterial(scene,clock,wind,input={},weathered=false,junction=false,ultraView=null){
+export function campaignBarkMaterial(scene,clock,wind,input={},weathered=false,junction=false,ultraView=null,mossView=null){
   if(typeof junction!=='boolean'||junction&&!weathered)throw TypeError('Graft chart requires weathered wood')
   // One shared 512 bark set per species; trilinear mipmaps naturally
   // lower close optical detail at distance. Exposed wood stays 256.
-  const quality=2,exposedQuality=1,recipe=campaignBarkRecipeFor(input),recipeKey=JSON.stringify(recipe),key=recipeKey+(wind.coherentTree?'|wind:'+JSON.stringify(wind):'')+(junction?'|graft':'')+(ultraView?'|ultra':'')
+  const quality=2,exposedQuality=1,recipe=campaignBarkRecipeFor(input),recipeKey=JSON.stringify(recipe),key=recipeKey+(wind.coherentTree?'|wind:'+JSON.stringify(wind):'')+(junction?'|graft':'')+(ultraView?'|ultra':'')+(mossView?'|moss-array':'')
   let state=scenes.get(scene)
   if(!state){state={clock,wind,weathered,pool:surfacePool({budgetBytes:2*surfaceBytes(quality)+(weathered?surfaceBytes(exposedQuality):0)}),materials:new Map(),sources:new Map(),exposed:null};scenes.set(scene,state)}
   if(state.clock!==clock||state.weathered!==weathered||(!state.wind.coherentTree||!wind.coherentTree)&&state.wind!==wind)throw TypeError('Bark material scene wind mismatch')
@@ -99,7 +100,7 @@ export function campaignBarkMaterial(scene,clock,wind,input={},weathered=false,j
     maybeDispose()
   }
   try{
-    applyVegetationWind(material,wind,clock);if(weathered)applyBarkExposure(material,state.exposed.material);if(junction)applyGraftBlend(material);if(clock.grounding)applyVegetationRootGrounding(material,clock.grounding);if(ultraView)applyWoodUltraDetail(material,ultraView)
+    applyVegetationWind(material,wind,clock);if(weathered)applyBarkExposure(material,state.exposed.material);if(junction)applyGraftBlend(material);if(clock.grounding)applyVegetationRootGrounding(material,clock.grounding);if(mossView)applySurfaceColonization(material,mossView);if(ultraView)applyWoodUltraDetail(material,ultraView)
     if(newSource){
       ownSceneLease(scene,[source,source.map,source.normalMap,source.roughnessMap],()=>{lease.release();state.sources.delete(recipeKey);maybeDispose()})
       state.sources.set(recipeKey,entry)

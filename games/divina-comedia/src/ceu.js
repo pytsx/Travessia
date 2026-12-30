@@ -4,6 +4,7 @@ import { divinaCloudProfile,shownDivinaCloudProfile,divinaStormAppearance,divina
 import * as T from '@travessia/engine/three'
 import {resolveCloudDetail,DEFAULT_CLOUD_PREFERENCE} from '@travessia/engine/spatial-sky'
 import { random } from './mundo.js'
+import {campaignSolarDirection} from './campaign-solar.js'
 
 // Keep the cloud columns at world-space altitude, not near the canopy.
 // The bounded weather image and its existing authored envelope still own
@@ -27,7 +28,7 @@ export function skyDome(scene, tex, game, zenith, fog, quality=1, cloudPreferenc
     glow: pick([0xa5dfff, 0xff6a26, 0xffcf85, 0xffe4aa]),
     cloudDark: pick([0x061120, 0x290f21, 0x776486, 0x495791]),
     cloudLight: pick([0x50879b, 0xf65422, 0xffdee3, 0xfff4ec]),
-    starDir: [-0.35, [0.55, 0.39, 0.43, 0.67][id], -1],
+    starDir: campaignSolarDirection(id),
     night: id === 0 || id === 3 ? 1 : 0,
     name: 'Firmamento',
     offset: (game.seed % 4096) / 4096,
