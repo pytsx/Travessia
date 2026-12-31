@@ -31,7 +31,7 @@ const state=()=>page.evaluate(()=>veredas.state()),click=id=>pressControl(page,'
 const work=()=>page.evaluate(()=>veredas.work())
 async function capture(name){const s=await state();events.push({name,tick:s.tick,player:s.player,matter:s.matter,work:await work()});if(out)await page.screenshot({path:out+'/'+name+'.jpg',quality:91})}
 try{
- await page.goto(pathToFileURL('dist/test-veredas.html').href)
+ const testUrl=new URL(pathToFileURL('dist/test-veredas.html'));if(process.env.VEREDAS_MATTER==='2')testUrl.searchParams.set('matter','2');await page.goto(testUrl.href)
  await page.waitForFunction(()=>window.veredas?.state().player.grounded)
  const loaded=await state();assert.deepEqual(loaded.bag,earned.bag);assert.deepEqual(loaded.removed,earned.removed);assert.deepEqual(loaded.matter,earned.matter)
  await click('hoe')

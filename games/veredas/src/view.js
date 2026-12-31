@@ -2,6 +2,7 @@ import * as T from '@travessia/engine/three'
 import { Display,followCamera,rainfall,createVegetationWindClock } from '@travessia/engine/graphics'
 import { buildArchitecture,architectureCutaway } from '@travessia/engine/architecture'
 import {structuredGround} from './ground-material.js'
+import {spatialMaterialProjection} from '@travessia/engine/spatial-material'
 import { surfacePool } from '@travessia/engine/pbr-surfaces'
 import { materialCatalogue } from '@travessia/engine/material-catalogue'
 import { decodeVegetationPack,createVegetationCatalogue } from '@travessia/engine/vegetation-catalogue'
@@ -108,7 +109,15 @@ export async function landscapeView(canvas,game,{structural=false,workerFactory=
   sun.shadow.bias=-.00027
   scene.add(fill,sun,sun.target)
   const pool=surfacePool({workerFactory,packNormalRoughness:structural})
-  const materials=structural?await structuredGround(pool,world.land):world.land.materials.map((id,i)=>{
+  const projection=structural&&world.land.climatology?spatialMaterialProjection({
+    climatology:world.land.climatology,moistureAt:game.groundMoistureAt
+  }):null
+  let structured=null,materialProjectionFault=null
+  try{
+    if(projection)await projection.initialize(data.tick,player.x,player.z)
+    if(structural)structured=await structuredGround(pool,world.land,{projection})
+  }catch(error){projection?.dispose();pool.dispose();throw error}
+  const materials=structured?structured.materials:world.land.materials.map((id,i)=>{
     const lease=pool.acquire(materialCatalogue[id].recipe,0)
     const m=lease.material.clone()
     m.vertexColors=true
@@ -129,7 +138,9 @@ export async function landscapeView(canvas,game,{structural=false,workerFactory=
     return m
   })
   const wind=createVegetationWindClock(),tone=noise(data.seed)
-  const [assets,hero]=await Promise.all([decodeVegetationPack(pack),grower(scene,world)])
+  let assets,hero
+  try{[assets,hero]=await Promise.all([decodeVegetationPack(pack),grower(scene,world)])}
+  catch(error){structured?.release();projection?.dispose();pool.dispose();throw error}
   // Native per-pass culling of conservative, wind-padded prefab bounds.
   const conservativeCulling=!(typeof __TEST__!=='undefined'&&__TEST__&&new URLSearchParams(globalThis.location?.search).get('vegetationCull')==='0')
   const forest=createVegetationCatalogue(assets,wind,{conservativeCulling})
@@ -269,6 +280,28 @@ export async function landscapeView(canvas,game,{structural=false,workerFactory=
   function direction(x,z){
     return [x*Math.cos(yaw)-z*Math.sin(yaw),x*Math.sin(yaw)+z*Math.cos(yaw)]
   }
+  function stepMaterial(){
+    if(projection&&!materialProjectionFault)try{projection.step(data.tick,player.x,player.z)}
+    catch(error){materialProjectionFault=error.message;console.warn('Material climate projection paused:',materialProjectionFault)}
+  }
+  function materialHabitat(x,z){
+    if(!projection)return null
+    const gpu=gl.getContext(),samplerTypes=new Set([gpu.SAMPLER_2D,gpu.SAMPLER_CUBE,gpu.SAMPLER_3D,gpu.SAMPLER_2D_ARRAY,
+      gpu.SAMPLER_2D_SHADOW,gpu.SAMPLER_CUBE_SHADOW,gpu.SAMPLER_2D_ARRAY_SHADOW,
+      gpu.INT_SAMPLER_2D,gpu.INT_SAMPLER_3D,gpu.INT_SAMPLER_CUBE,gpu.INT_SAMPLER_2D_ARRAY,
+      gpu.UNSIGNED_INT_SAMPLER_2D,gpu.UNSIGNED_INT_SAMPLER_3D,gpu.UNSIGNED_INT_SAMPLER_CUBE,gpu.UNSIGNED_INT_SAMPLER_2D_ARRAY])
+    const programs=gl.info.programs.flatMap(({program})=>{
+      const samplers=[]
+      for(let i=0,n=gpu.getProgramParameter(program,gpu.ACTIVE_UNIFORMS);i<n;i++){
+        const u=gpu.getActiveUniform(program,i);if(u&&samplerTypes.has(u.type))samplers.push({name:u.name,size:u.size,type:u.type})
+      }
+      return samplers.some(u=>u.name==='groundClimate')?[{samplers,count:samplers.reduce((n,u)=>n+u.size,0)}]:[]
+    })
+    return {sample:projection.sampleAtGlobal(x,z),stats:projection.stats,
+      atlasBytes:structured.atlas.bytes,climate:world.land.climatology.sampleAt(x,z),fault:materialProjectionFault,
+      maxFragmentSamplers:gpu.getParameter(gpu.MAX_TEXTURE_IMAGE_UNITS),programs,
+      material:world.top(x,z)?.material}
+  }
   function render(dt,tool,target,editor,work,impact) {
     if(lastChange!==world.changed||lastBeds!==data.beds.length||lastBuild!==data.buildings.length||lastStructure!==game.structureRevision())reconcile()
     else if(lastPlan!==data.plan){construction.reconcile();lastPlan=data.plan}
@@ -355,7 +388,7 @@ export async function landscapeView(canvas,game,{structural=false,workerFactory=
   function constructionFinishReceipt(key,bytes=false){
     return {piece:construction.finishReceipt(key,bytes),terrain:[...tiles].map(([key,t])=>[key,t.mesh.geometry.id]),structural:game.structureRevision(),worldRevision:world.changed}
   }
-  return {gl,render,pick,project,buildPoint,direction,shoulder,visibility,disposeFeedback:()=>{construction.dispose();impacts.dispose()},
-    get impactStats(){return impacts.stats},...(typeof __TEST__!=='undefined'&&__TEST__?{woodPresentation,vegetationCullingReceipt,constructionFinishReceipt}:{}),
+  return {gl,render,pick,project,buildPoint,direction,shoulder,visibility,stepMaterial,disposeFeedback:()=>{construction.dispose();impacts.dispose();structured?.release();projection?.dispose()},
+    get impactStats(){return impacts.stats},...(typeof __TEST__!=='undefined'&&__TEST__?{woodPresentation,vegetationCullingReceipt,constructionFinishReceipt,materialHabitat}:{}),
     get workReceipt(){return hero.workReceipt},get presentedSelection(){return presentedSelection},turn:p=>hero.turn(p,data.tick/60)}
 }

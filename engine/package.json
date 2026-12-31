@@ -22,6 +22,7 @@
     "./graphics": "./src/graphics.js",
     "./surface-ultra-detail": "./src/surface-ultra-detail.js",
     "./surface-colonization": "./src/surface-colonization.js",
+    "./spatial-material": "./src/spatial-material.js",
     "./spatial-sky": "./src/spatial-sky.js",
     "./vfx": "./src/vfx.js",
     "./vfx/stone-impact": "./examples/vfx/stone-impact.json",
