@@ -84,9 +84,14 @@ export function restoreExperiment(x){
       !r.preference.ids.every(id=>ids.has(id))||r.results.some(batch=>batch.length!==r.scenarios.length||
         batch.some((row,i)=>row.split!=='train'||row.seed!==r.scenarios[i].seed)))throw Error('Histórico de treino inválido')
   }
-  for(const v of x.validations)for(const {c} of v.rows){
-    if(c.split!=='validation')throw Error('Partição inválida')
-    check(c)
+  for(const v of x.validations){
+    if(v.a)readMotorPolicy(v.a)
+    readMotorPolicy(v.b)
+    if(v.rows.length!==4)throw Error('Validação incompleta')
+    for(const {c,metrics} of v.rows){
+      if(c.split!=='validation'||metrics.length!==2||metrics.some(m=>m.split!==c.split||m.seed!==c.seed))throw Error('Partição inválida')
+      check(c)
+    }
   }
   if(x.running){
     const {options,scenarios,results,preference}=x.running

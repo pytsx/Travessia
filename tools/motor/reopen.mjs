@@ -1,0 +1,37 @@
+import {chromium} from 'playwright-core'
+import {pathToFileURL} from 'node:url'
+import assert from 'node:assert/strict'
+const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+try{
+  const page=await browser.newPage({offline:true,viewport:{width:1500,height:930}})
+  page.setDefaultTimeout(150000)
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  const ui=k=>page.locator('[data-m='+k+']')
+  const ready=()=>page.waitForFunction(()=>!document.querySelector('[data-m=compare]').disabled&&document.querySelector('[data-m=info]').textContent.includes('passos a'))
+  await page.goto(pathToFileURL(process.env.HTML??'dist/studio.html').href)
+  await page.waitForSelector('#ws:not([inert])')
+  await page.locator('#ws-project-files button',{hasText:'Aprendizado motor'}).click()
+  await ready()
+  await ui('load').click();await ui('file').setInputFiles('dist/final/Estudo-Travessia.json')
+  await page.waitForFunction(()=>document.querySelector('[data-m=status]').textContent.includes('26 rodadas'))
+  await ready()
+  assert.equal(await ui('scenario').inputValue(),'saved-0')
+  assert.equal(await ui('b').inputValue(),'8')
+  assert.equal(await ui('b').locator('option').count(),23)
+  assert.equal(await ui('reviewLog').locator('button').count(),0)
+  console.log(await ui('metrics').innerText())
+  await ui('peak').click()
+  await page.screenshot({path:'dist/final/study-open.png'})
+  await page.locator('details:has([data-m=history]) summary').click()
+  await ui('history').locator('button').nth(1).click()
+  await ready()
+  assert.equal(await ui('b').inputValue(),'22')
+  assert.equal(await ui('a').inputValue(),'21')
+  await ui('scenario').selectOption('saved-4')
+  await ui('compare').click()
+  await ready()
+  console.log(await ui('info').textContent(),await ui('metrics').innerText())
+  assert.match(await ui('info').innerText(),/100114/)
+  assert.deepEqual(errors,[])
+}finally{await browser.close()}

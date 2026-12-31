@@ -1,0 +1,296 @@
+{
+  "source": "automated test only",
+  "qualified": [
+    {
+      "seed": 307,
+      "change": 0,
+      "without": [
+        -1.068060430936158,
+        -1.111597685712775,
+        -7.480049755627383
+      ],
+      "with": [
+        -1.0467918489054095,
+        -1.0851484476877722,
+        -7.4250186531302935
+      ],
+      "best": 0,
+      "withoutBest": 0
+    },
+    {
+      "seed": 308,
+      "change": 0,
+      "without": [
+        -1.068060430936158,
+        -6.693872303186208,
+        -1.1578353167437037
+      ],
+      "with": [
+        -1.0467918489054095,
+        -6.638861126585773,
+        -1.1374534915128593
+      ],
+      "best": 0,
+      "withoutBest": 0
+    },
+    {
+      "seed": 309,
+      "change": 409,
+      "without": [
+        -1.068060430936158,
+        -1.263307028764305,
+        -0.9742463668677775
+      ],
+      "with": [
+        -1.0467918489054095,
+        -1.241528227678976,
+        -0.9535560984572246
+      ],
+      "best": 2,
+      "withoutBest": 2
+    }
+  ],
+  "followup": [
+    {
+      "generation": null,
+      "n": 24,
+      "active": 0,
+      "passed": [
+        309000,
+        309008,
+        309014,
+        309015,
+        309016,
+        309020,
+        309021,
+        309022
+      ],
+      "strict": [
+        309008,
+        309015,
+        309020
+      ]
+    },
+    {
+      "generation": 8,
+      "n": 24,
+      "active": 18,
+      "passed": [
+        309000,
+        309005,
+        309008,
+        309014,
+        309015,
+        309016,
+        309020,
+        309021,
+        309022
+      ],
+      "strict": [
+        309008,
+        309015,
+        309020
+      ]
+    },
+    {
+      "generation": 9,
+      "n": 24,
+      "active": 18,
+      "passed": [
+        309000,
+        309002,
+        309005,
+        309008,
+        309014,
+        309015,
+        309016,
+        309020,
+        309021,
+        309022
+      ],
+      "strict": [
+        309008,
+        309015,
+        309020
+      ]
+    }
+  ],
+  "demo": {
+    "controlled": 29,
+    "clean": 5,
+    "full": 0,
+    "game": [
+      {
+        "name": "frente",
+        "mm": 1.1130758794024587,
+        "full": 7.925978861749172,
+        "back": 444,
+        "patrol": 556,
+        "active": 167,
+        "accepted": true
+      },
+      {
+        "name": "lateral",
+        "mm": 4.235831089317799,
+        "full": 4.235831089317799,
+        "back": 496,
+        "patrol": 283,
+        "active": 157,
+        "accepted": false
+      },
+      {
+        "name": "degrau",
+        "mm": 1.1356305330991745,
+        "full": 12.13875226676464,
+        "back": 435,
+        "patrol": 0,
+        "active": 169,
+        "accepted": false
+      },
+      {
+        "name": "segundo",
+        "mm": 1.0871462291106582,
+        "full": 7.925978861749172,
+        "back": 491,
+        "patrol": 509,
+        "active": 132,
+        "accepted": true
+      },
+      {
+        "name": "duplo-lateral",
+        "mm": 3.4934014547616243,
+        "full": 24.30335432291031,
+        "back": 396,
+        "patrol": 383,
+        "active": 91,
+        "accepted": true
+      },
+      {
+        "name": "borda",
+        "mm": 2.720579970628023,
+        "full": 6.108589470386505,
+        "back": 469,
+        "patrol": 531,
+        "active": 156,
+        "accepted": true
+      }
+    ]
+  },
+  "prospective": {
+    "base": [
+      {
+        "name": "diagonal",
+        "mm": 3.7514884024858475,
+        "full": 5.076302215456963,
+        "back": 398,
+        "patrol": 602,
+        "active": 0,
+        "accepted": true
+      },
+      {
+        "name": "margem",
+        "mm": 3.105422016233206,
+        "full": 18.81241425871849,
+        "back": 466,
+        "patrol": 534,
+        "active": 0,
+        "accepted": true
+      },
+      {
+        "name": "outra-rota",
+        "mm": 5.549270659685135,
+        "full": 29.276590794324875,
+        "back": 477,
+        "patrol": 523,
+        "active": 0,
+        "accepted": false
+      }
+    ],
+    "candidate": [
+      {
+        "name": "diagonal",
+        "mm": 3.7514884024858475,
+        "full": 5.076302215456963,
+        "back": 416,
+        "patrol": 584,
+        "active": 117,
+        "accepted": true
+      },
+      {
+        "name": "margem",
+        "mm": 2.7466975152492523,
+        "full": 18.81241425871849,
+        "back": 478,
+        "patrol": 522,
+        "active": 165,
+        "accepted": true
+      },
+      {
+        "name": "outra-rota",
+        "mm": 14.519223012030125,
+        "full": 29.276590794324875,
+        "patrol": 0,
+        "active": 353,
+        "accepted": false
+      }
+    ],
+    "late": [
+      {
+        "name": "diagonal",
+        "mm": 3.7514884024858475,
+        "full": 5.076302215456963,
+        "back": 398,
+        "patrol": 602,
+        "active": 0,
+        "accepted": true
+      },
+      {
+        "name": "margem",
+        "mm": 3.105422016233206,
+        "full": 18.81241425871849,
+        "back": 466,
+        "patrol": 534,
+        "active": 0,
+        "accepted": true
+      },
+      {
+        "name": "outra-rota",
+        "mm": 5.549270659685135,
+        "full": 29.276590794324875,
+        "back": 485,
+        "patrol": 515,
+        "active": 42,
+        "accepted": false
+      }
+    ],
+    "plateau": [
+      {
+        "name": "diagonal",
+        "mm": 3.7514884024858475,
+        "full": 5.076302215456963,
+        "back": 398,
+        "patrol": 602,
+        "active": 0,
+        "accepted": true
+      },
+      {
+        "name": "margem",
+        "mm": 3.105422016233206,
+        "full": 18.81241425871849,
+        "back": 466,
+        "patrol": 534,
+        "active": 0,
+        "accepted": true
+      },
+      {
+        "name": "outra-rota",
+        "mm": 5.549270659685135,
+        "full": 29.276590794324875,
+        "back": 477,
+        "patrol": 523,
+        "active": 0,
+        "accepted": false
+      }
+    ]
+  }
+}

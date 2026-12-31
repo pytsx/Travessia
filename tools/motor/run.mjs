@@ -33,7 +33,15 @@ async function batch(jobs){
 }
 const write=(key,v)=>writeFileSync(dir+'/'+key+'.json',JSON.stringify(v)+'\n')
 try{
-  if(process.argv[2]==='confirm'){
+  if(process.argv[2]==='study'){
+    const study=JSON.parse(readFileSync(process.argv[3]))
+    const first=JSON.parse(readFileSync('docs/articulated/neural/candidate.json'))
+    const policies=[null,first,study.policies[study.selected]]
+    const cases=Array.from({length:24},(_,i)=>({...condition('blind',9000+i),model:i<12?'woman':'man'}))
+    const results=await batch(cases.flatMap(c=>policies.map(p=>({c,p}))))
+    write('study-eval',{cases,policies,results})
+    console.log('study',...policies.map((_,k)=>results.filter((r,i)=>i%policies.length===k&&r.pass).length))
+  }else if(process.argv[2]==='confirm'){
     const policies=[null,...['candidate','late','plateau'].map(name=>JSON.parse(readFileSync('docs/articulated/neural/'+name+'.json')))]
     const cases=Array.from({length:24},(_,i)=>({...condition('blind',5000+i),model:i<12?'woman':'man'}))
     const results=await batch(cases.flatMap(c=>policies.map(p=>({c,p}))))

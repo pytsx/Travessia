@@ -88,7 +88,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
       <small data-m="range"></small>
       <div class="segment" data-m="votes"></div>
       <label>Motivo<select data-m="reason"></select></label>
-      <label><input type="checkbox" data-m="consent"> Autorizar para o próximo treino</label>
+      <label><input type="checkbox" data-m="consent"> Autorizar uso no treino</label>
       <button class="prime wide" data-m="submit">Registrar avaliação</button>
       <p data-m="reviewState">Uma avaliação entra no histórico antes de qualquer ajuste dos pesos.</p>
       <div data-m="reviewLog"></div>
@@ -146,6 +146,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
   }
   function scenario(){
     const key=ui.scenario.value
+    if(key==='display'&&pair)return pair.scenario
     if(key.startsWith('preset-'))return condition('train',Number(key.slice(7)))
     if(key.startsWith('saved-'))return exp.saved[Number(key.slice(6))]
     const doc=structuredClone(read())
@@ -235,7 +236,10 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
     ui.used.textContent=last?last.preference.ids.length+' avaliações usadas · '+last.change+' pesos alterados':'Nenhum treino nesta sessão'
     ui.history.replaceChildren()
     for(const [i,r] of exp.rounds.entries()){
-      const line=document.createElement('p')
+      const line=document.createElement('button')
+      line.className='wide'
+      line.title='Repetir a primeira situação contra o modelo de entrada'
+      line.onclick=()=>job(()=>simulate(r.scenarios[0],exp.policies.find(p=>fingerprint(p)===r.parent)??null,r.policy))
       line.textContent='#'+(i+1)+' · v'+r.policy.generation+' · '+r.results[r.best].filter(x=>x.pass).length+'/'+r.scenarios.length+' êxitos · '+fmt(r.scores[r.best],2)
       ui.history.prepend(line)
     }
@@ -309,6 +313,15 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
     if(!visible)return
     loadPairPolicy('a',a);loadPairPolicy('b',b)
     pair={A,B,scenario:c}
+    ui.scenario.querySelector('option[value=display]')?.remove()
+    const saved=exp.saved.findIndex(s=>s.seed===c.seed)
+    if(saved!==-1)ui.scenario.value='saved-'+saved
+    else if(c.split==='train'&&c.seed>=100000&&c.seed<100012)ui.scenario.value='preset-'+(c.seed-100000)
+    else if(c.kind!=='custom'&&c.kind!=='doc'||prior||ui.scenario.value!==c.kind){
+      ui.scenario.add(new Option((names[c.kind]??'Tomada')+' · '+c.seed,'display'))
+      ui.scenario.value='display'
+    }
+    ui.scenario.onchange()
     display(t??Math.max(0,(B.summary.fall??40)-12))
     if(prior){
       from=prior.from;to=prior.to;mark()
@@ -375,14 +388,27 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
       ui.progress.style.width=(i+1)*25+'%'
     }
     exp.validations.push({a,b,rows})
-    const counts=[0,1].map(k=>rows.filter(r=>r.metrics[k].pass).length)
-    ui.validation.textContent='Validação · A '+counts[0]+'/4 · B '+counts[1]+'/4. Sem promoção. '+rows.map(r=>names[r.c.kind]+' '+r.metrics.map(m=>m.pass?'✓':'×').join(' / ')).join(' · ')
+    showValidation(exp.validations.at(-1))
     ui.status.textContent='Validação concluída · 8 episódios'
     await simulate(rows.find(r=>!r.metrics[1].pass)?.c??rows[0].c,a,b)
   }
+  function showValidation(last){
+    if(!last){ui.validation.textContent='Avaliação independente reservada.';return}
+    const {a,b,rows}=last
+    const counts=[0,1].map(k=>rows.filter(r=>r.metrics[k].pass).length)
+    ui.validation.textContent='Validação · A '+counts[0]+'/4 · B '+counts[1]+'/4. Sem promoção.'
+    for(const r of rows){
+      const line=document.createElement('button')
+      line.className='wide'
+      line.textContent=names[r.c.kind]+' · '+r.metrics.map(m=>m.pass?'✓':'×').join(' / ')
+      line.title=labelFor(a)+' × '+labelFor(b)
+      line.onclick=()=>job(()=>simulate(r.c,a,b))
+      ui.validation.append(line)
+    }
+  }
   function saveCases(){
     for(const o of Array.from(ui.scenario.options))if(o.value.startsWith('saved-'))o.remove()
-    exp.saved.forEach((s,i)=>ui.scenario.add(new Option('Caso '+(i+1)+' · '+s.seed,'saved-'+i)))
+    exp.saved.forEach((s,i)=>ui.scenario.add(new Option((names[s.kind]??'Caso '+(i+1))+' · '+s.seed,'saved-'+i)))
   }
   ui.compare.onclick=()=>job(()=>simulate(scenario(),model('a'),model('b')))
   ui.scenario.onchange=()=>{ui.custom.hidden=ui.scenario.value!=='custom'}
@@ -421,7 +447,7 @@ export function mountMotor(root,{pause,host,commit,library,read,refresh}){
     if(study){
       const loaded=restoreExperiment(data)
       for(const c of loaded.saved)if(c.document)compileNpc(c.document)
-      exp=loaded;saveCases();ui.a.value='-1';reviewLog()
+      exp=loaded;saveCases();showValidation(exp.validations.at(-1));ui.a.value='-1';reviewLog()
       ui.status.textContent=exp.running?'Rodada reaberta · retome para repetir os episódios':'Estudo reaberto · '+exp.rounds.length+' rodadas'
       ui.scenario.value='custom';ui.scenario.onchange()
     }else exp.selected=exp.policies.push(readMotorPolicy(data))-1
