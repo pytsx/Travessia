@@ -3,6 +3,7 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {createRankFrameReceipts} from './rank-frame-receipts.mjs'
 import {installRankFrameBuffer} from './rank-frame-buffer.mjs'
+import {waitForRankRearm} from './rank-rearm-gate.mjs'
 
 /** Invoke from the existing real free-mode browser journey, after the
  * current chapter is ready and before other duel/view tests. The only
@@ -291,7 +292,8 @@ export async function checkRankVignette(page,out='dist/rank-vignette',{id='ice',
     assert.equal(await page.evaluate(id=>lab.game.book.progress(id).earned,id),0,'demonstration damage cannot earn practice')
     // Wait for the actual game cooldown with no extra frame stepping, then
     // use a second trusted cast. Its real rig must select the learned rank.
-    await page.waitForFunction(id=>!lab.rankQueued&&lab.game.book.remaining(id,lab.game.time)===0&&(id!=='fire'||lab.game.p.wait<=0)&&lab.game.p.mana>=26,id,{polling:100,timeout:90000})
+    const rearm=await waitForRankRearm(page,id,setup.spells+1,release.after)
+    console.log('Rank rearm native progress '+JSON.stringify(rearm))
     await page.mouse.click(430,260)
     await receipts.waitForStage('07-rank2-gameplay')
     const gameplay=await page.evaluate(()=>__rankProof.captures[6])

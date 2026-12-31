@@ -2,7 +2,7 @@ import {indexObstacles,finishSteps} from '@travessia/engine'
 import {Game} from './jogo.js'
 import {campaignBridgeLayoutSteps,FIRST_LINK,campaignLinkFor} from './campaign-bridge-layout.js'
 import {newSeed} from './relevo.js'
-import {progression} from './dons.js'
+import {progression,gifts} from './dons.js'
 import {custom,campaign,layoutSteps} from './mundo.js'
 import {gameRiverLoop} from './river-loop.js'
 export function readCampaignLink(data) {
@@ -16,7 +16,46 @@ export function readCampaignLink(data) {
     (link.farewell&&data.levels?.[link.from]?.farewell!==true))return null
   if(c.checkpoint==='cleared'&&ids.some(id=>!c.defeated.includes(id)))return null
   const v=c.player, player=v&&[v.hp,v.mana,v.energy,v.yaw,v.pitch].every(Number.isFinite)&&v.hp>=0&&v.hp<=200&&v.mana>=0&&v.mana<=100&&v.energy>=0&&v.energy<=100&&Math.abs(v.pitch)<=1.49&&typeof v.equipped==='string'&&Array.isArray(v.cooldowns)&&v.cooldowns.length<=9&&v.cooldowns.every(e=>Array.isArray(e)&&e.length===2&&typeof e[0]==='string'&&Number.isFinite(e[1])&&e[1]>=0&&e[1]<=60)?v:null
-  return {id:c.id,version:1,seeds:[...c.seeds],checkpoint:c.checkpoint,defeated:[...new Set(c.defeated)],player}
+  // Invalid optional effect data cannot retire an otherwise valid v1
+  // checkpoint. Legacy profiles simply have no accepted protection to restore.
+  let normalized=player
+  if(player&&Object.hasOwn(player,'ward')){
+    normalized={...player};delete normalized.ward
+    const ward=readWard(player.ward)
+    if(ward&&player.hp>0)normalized.ward=ward
+  }
+  return {id:c.id,version:1,seeds:[...c.seeds],checkpoint:c.checkpoint,defeated:[...new Set(c.defeated)],player:normalized}
+}
+// A bridge's live checkpoint already conserves paid mana and cooldowns.
+// Preserve the remaining accepted persistent-on-actor effect as well, not
+// its gesture, original duration, input, practice token or release event.
+function readWard(value){
+  const spec=Number.isInteger(value?.rank)&&gifts.ward.ranks[value.rank-1]
+  // Heavy Ward follows the existing +2 s cast rule.
+  const duration=spec&&(spec.seconds+(value.mirror===true?2:0))
+  return spec&&Number.isFinite(value.left)&&value.left>0&&value.left<=duration+1e-8&&typeof value.mirror==='boolean'
+    ?{rank:value.rank,left:Math.min(value.left,duration),mirror:value.mirror}:null
+}
+export function captureCampaignPlayer(g){
+  const p=g.p
+  const snapshot={hp:p.hp,mana:p.mana,energy:p.energy,yaw:p.yaw,pitch:p.pitch,equipped:p.equipped,cooldowns:[...g.book.cooldowns].map(([id,at])=>[id,Math.max(0,at-g.time)]).filter(([,left])=>left>0)}
+  const ward=readWard({rank:p.wardRank,left:(p.wardUntil??0)-g.time,mirror:p.mirror})
+  if(p.hp>0&&ward&&g.book.rank('ward')>=ward.rank)snapshot.ward=ward
+  return snapshot
+}
+export function restoreCampaignPlayer(g,v){
+  // Death preserves the established canonical restart; old v1 saves retain
+  // exactly the existing HP, mana, energy, equipment and cooldown semantics.
+  if(!v||!(v.hp>0))return false
+  Object.assign(g.p,{hp:Math.min(g.p.max,v.hp),mana:v.mana,energy:v.energy,yaw:v.yaw,pitch:v.pitch})
+  g.equip(v.equipped)
+  for(const [id,left] of v.cooldowns)if(g.book.rank(id))g.book.cooldowns.set(id,g.time+left)
+  const ward=readWard(v.ward)
+  if(ward&&g.book.rank('ward')>=ward.rank)
+    // Render and combat query the same authoritative deadline. No synthetic
+    // ability use, particle burst, refund, mastery credit, or replayed token.
+    Object.assign(g.p,{wardUntil:g.time+ward.left,wardRank:ward.rank,mirror:ward.mirror,wardPractice:null,wardBonus:false})
+  return true
 }
 function adaptMouth(g,field){
   // The authored mouth changes field/scenery identity and source IDs. An

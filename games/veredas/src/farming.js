@@ -209,7 +209,7 @@ export async function farm(save,options) {
     // to sow, water or harvest; its display's passive schedule cannot deny
     // or produce a different paid action at this same native tick.
     advance(b,data.tick)
-    const auto=!!scheduler&&action===undefined
+    const auto=action===undefined
     if(auto)action=b.growth===1?'harvest':!b.planted?'sow':'water'
     if(action==='sow') {
       check(!b.planted && data.bag.seed,'Colete sementes ou escolha um canteiro vazio')

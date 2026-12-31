@@ -173,9 +173,8 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   function tend(b) {
     view.turn(b)
     action(()=>{
-      // Leave the ordinary campaign's interaction choice unchanged.
-      const defaultOp=b.growth===1?'harvest':!b.planted?'sow':'water'
-      const {action:op,yield:n}=g.stepEnvironment?g.tend(b):{action:defaultOp,yield:g.tend(b,defaultOp)}
+      // Resolve the operation from the authoritative bed at this native tick.
+      const {action:op,yield:n}=g.tend(b)
       return op==='harvest'?'Colheita · +'+n+' trigo · +2 sementes':op==='sow'?'Trigo semeado':'Terra irrigada'
     })
   }
@@ -412,5 +411,5 @@ export function controls(g,view,save,work=null,pickup=null,options={}) {
   // Prepare the first compact raster while the game's loading cover exists.
   drawMini({land:world.land,sky:g.weather(),player,markers:mapMarkers()})
   lastMini=Math.floor(data.tick/30)
-  return {tick,keys,message,disposeCursor:pointer.dispose,get editor(){return builder.current},get tool(){return tool},get aim(){return aim}}
+  return {tick,keys,message,disposeCursor:pointer.dispose,...(__TEST__&& typeof __WATER_NETWORK__!=='undefined'&&__WATER_NETWORK__?{waterPresented:()=>vesselUI?.presented?.()??null}:{}),get editor(){return builder.current},get tool(){return tool},get aim(){return aim}}
 }

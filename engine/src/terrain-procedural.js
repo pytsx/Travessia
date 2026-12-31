@@ -110,7 +110,7 @@ function* acquireTerrainLayer(cache,recipe,quality,label,mark,cooperative){
 // The legacy shader, shared external-pool contract and deposition path
 // are generated first, unmodified, then the structural path replaces its
 // already-known lookups. Both arrays preserve their own transfer function.
-function attachSpatialTerrain(shader,arrays,profiles,activeDeposit){
+function attachSpatialTerrain(shader,arrays,profiles,activeDeposit,living){
  Object.assign(shader.uniforms,{terrainMaterialColors:{value:arrays.color},
    spatialMossSignals:{value:arrays.linear},soilCoatProfile:{value:profiles[0]},
    trailCoatProfile:{value:profiles[1]},rockCoatProfile:{value:profiles[2]}})
@@ -145,11 +145,24 @@ function attachSpatialTerrain(shader,arrays,profiles,activeDeposit){
    'normal = normalize((soilN.xyz*2.-1.)*terrainBlend.x+(trailN.xyz*2.-1.)*terrainBlend.y+(rockN.xyz*2.-1.)*terrainBlend.z);')
  if(activeDeposit)replace('float terrainDepositBlend=clamp(vTerrainDepositWeight,0.,1.);',
    'float terrainDepositBlend=clamp(vTerrainDepositWeight,0.,1.);spatialCoatHeight*=1.-terrainDepositBlend;')
+ if(living){
+   // RGBA packs hydrology, coating opportunity, live ground cover and
+   // deposited fines. Substrate identity still comes from geometry.
+   replace('vec2 terrainClimate=','vec4 terrainClimate=')
+   replace('texture2D(terrainMoistureGrid,wetUV).rg:vec2(terrainMoistureFallback,0.)',
+     'texture2D(terrainMoistureGrid,wetUV):vec4(terrainMoistureFallback,0.,0.,0.)')
+   replace('float hS,hT,hR,rS=soilN.a,rT=trailN.a,rR=rockN.a;',`
+    float litter=smoothstep(.11,.9,terrainClimate.b+(broad-.18)*.52);
+    float alluvium=terrainClimate.a*(1.-litter*.65);
+    soilColor=mix(soilColor,soilColor*vec3(.41,1.07,.28),litter);
+    trailColor=mix(trailColor,trailColor*vec3(1.34,1.21,1.10),alluvium);
+    float hS,hT,hR,rS=mix(soilN.a,.94,litter),rT=mix(trailN.a,.85,alluvium),rR=rockN.a;`)
+ }
  replace('#include <clearcoat_normal_fragment_begin>',spatialMossNormalHook+'#include <clearcoat_normal_fragment_begin>')
  shader.fragmentShader=spatialMossShader+'uniform highp sampler2DArray terrainMaterialColors; uniform vec2 soilCoatProfile,trailCoatProfile,rockCoatProfile;\n'+body
 }
 export function proceduralTerrainMaterial(options){return finishSteps(proceduralTerrainMaterialSteps(options,{cooperative:false}))}
-export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff,bumpScale=.19,pool,regionalWetness,depositMaterial,preparationMark,workerFactory,onTextureUpload}={},{cooperative=true}={}){
+export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff,bumpScale=.19,pool,bakeCache,regionalWetness,depositMaterial,preparationMark,workerFactory,onTextureUpload}={},{cooperative=true}={}){
   const r=proceduralTerrainRecipe(recipe)
   if(!Number.isFinite(bumpScale)||bumpScale<0||bumpScale>.3)throw RangeError('Invalid terrain relief')
   const authoredDeposit=depositMaterial===undefined?null:materialCatalogue[depositMaterial]?.recipe
@@ -157,7 +170,7 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
   const count=authoredDeposit?4:3
   const ownedPool=!pool,spatial=regionalWetness?.formationAt!==undefined
   if(spatial&&(!ownedPool||![0,1,2].includes(quality)||keys.some(key=>r.layers[key].morphology?.coat?.kind!=='moss')))throw RangeError('Spatial terrain requires its three owned packed moss layers')
-  const cache=pool??surfacePool({budgetBytes:surfaceBytes(quality)*count,packNormalRoughness:true,workerFactory}),leases=[]
+  const cache=pool??surfacePool({budgetBytes:surfaceBytes(quality)*count,packNormalRoughness:true,workerFactory,bakeCache}),leases=[]
   let material,regional,spatialArrays,profiles,closed=false,delivered=false
   const derivedNormals=[],derivedColors=[]
   try{
@@ -206,7 +219,7 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
     material.normalScale.setScalar(bumpScale*5)
     const structured=keys.some(key=>r.layers[key].morphology)
     const wetExpression=regional?'terrainSurfaceWetness':'terrainWetness'
-    material.customProgramCacheKey=()=> 'procedural-terrain-mineral-v1'+(structured?':structural-ao':'')+(packed?':packed-linear':'')+(regional?':regional-moisture-v1':'')+(deposit?':surface-deposit-v1':'')+(spatialArrays?':spatial-coating-array-v1':'')
+    material.customProgramCacheKey=()=> 'procedural-terrain-mineral-v1'+(structured?':structural-ao':'')+(packed?':packed-linear':'')+(regional?':regional-moisture-v1':'')+(deposit?':surface-deposit-v1':'')+(spatialArrays?':spatial-coating-array-v1':'')+(regionalWetness?.living?':vegetated-v1':'')
     material.onBeforeCompile=(shader,renderer)=>{
       // 3 base PBR maps + 6 layered maps + Three dfgLUT + 2 solar maps
       // + optional regional grid + 3 deposit maps = 15 / 16. On a
@@ -278,7 +291,7 @@ export function* proceduralTerrainMaterialSteps({recipe,quality=1,color=0xffffff
           reflectedLight.indirectDiffuse*=visibility;
         `)
       }
-      if(spatialArrays)attachSpatialTerrain(shader,spatialArrays,profiles,activeDeposit)
+      if(spatialArrays)attachSpatialTerrain(shader,spatialArrays,profiles,activeDeposit,regionalWetness.living)
     }
     const maps=Object.freeze([...[soil,trail,rock,...(deposit?[deposit]:[])].flatMap(m=>Object.values(m)),...(regional?[regional.texture]:[]),...(spatialArrays?[spatialArrays.color,spatialArrays.linear]:[])])
     const release=()=>{if(closed)return;closed=true;material.dispose();for(const t of [...derivedNormals,...derivedColors])t.dispose();regional?.dispose();spatialArrays?.dispose();for(const lease of leases)lease.release();if(ownedPool)cache.dispose()}

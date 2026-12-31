@@ -61,11 +61,15 @@ opcional e saída física; só a saída aceita autoriza a passagem indicada.
 Uma referência de inventário existe apenas se a recompensa puder chegar
 pela rota que a concede; após convergência, a fala pode variar por percurso.
 
-O projeto linear anterior não é convertido ao abrir/salvar. Ramificação
-é uma escolha explícita e só usa transições discretas nesta versão;
-campanhas com pontes contínuas permanecem no formato linear. Mantemos
-o limite atual de oito cenas, 32 ligações e 2 MiB de documentos. Ciclos,
-revisitas e migração de pontes não são simulados, e GLB/voxel mantêm
-as restrições já documentadas. O jogo publicado começa na entrada e
+O projeto linear anterior não é convertido ao abrir/salvar. A ramificação
+é uma escolha explícita: as duas respostas podem levar a destinos por
+passagens discretas, e uma rota já escolhida pode incluir uma ponte
+física contínua entre margens compatíveis. Uma saída contínua deve ser
+a única ligação de saída da cena e usar limites/margens disjuntos; não
+se converte automaticamente em corte nem admite duas pontes concorrentes.
+Mantemos o limite de oito cenas, 32 ligações e 2 MiB de documentos. O
+grafo rejeita ciclos; revisitas narrativas/recompensas repetidas e migração
+automática de pontes não são simuladas, e GLB/voxel mantêm as restrições
+já documentadas. O jogo publicado começa na entrada e
 salva a rota efetivamente percorrida, não uma ordem de apresentação;
 o preview do Studio começa na cena escolhida sem inventar recompensas.

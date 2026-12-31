@@ -25,6 +25,7 @@ import { actorOutfit, studioActorOutfits } from './wardrobe-catalog.js'
 import { environmentValues } from './environment.js'
 import { createReleaseLatch, checkpointChecksum } from '@travessia/engine'
 import { createPosePreview, previewPoseProgress } from './pose-preview.js'
+import {livingSession} from './living-session.js'
 import {vegetationCatalogue} from '@travessia/engine/vegetation-catalogue'
 import { prepareCharacters } from '@travessia/engine/character-controller'
 import { studioPlayer } from './player.js'
@@ -79,7 +80,8 @@ export async function laboratory(published) {
     cancel() { transforming = false; inspect(); status('Transformação cancelada.') }}:{})
   })
   let project,actions,agents,storm,patrols,combat
-  let edits = editor ? history(blank(), { load: validate, validate }) : null
+  let edits = editor ? history(blank(), { load: validate, validate: draft=>validate(draft,assets) }) : null
+  let ecosystemSave
   let publishedDocument,journey,trip,journeyHud,travelTo
   let crossing=false,warm,playSession,saveButton,savePending=false
   // A play session owns the live world, never the authoring cursor. Async
@@ -105,7 +107,7 @@ export async function laboratory(published) {
     }
     savePending=false
     try{
-      trip.save({time,player:{x,y,z,yaw,pitch},objects:sim.saveObjects(),
+      trip.save({time,...(climate?{sky:climate.checkpoint()}:{}),...(field.ecology?{ecology:field.ecology.checkpoint(),elapsed:climate.elapsed}:{}),player:{x,y,z,yaw,pitch},objects:sim.saveObjects(),
         combat:combat?.checkpoint(),actions:actions?.checkpoint(),operations:player.saveOperations(),
         observers:agents?.checkpoint()??{},patrol:patrols?.checkpoint()??{}})
     }catch(e){trip.warn('Falha ao salvar · '+e.message)}
@@ -141,7 +143,7 @@ export async function laboratory(published) {
   }
   async function prepareScene(scene){
     if(['forest','rocky'].includes(scene.environment?.surface))await view.prepareTerrain()
-    if(scene.entities.some(e=>e.kind==='vegetation'))await view.prepareVegetation()
+    if(scene.ecology||scene.entities.some(e=>e.kind==='vegetation'))await view.prepareVegetation()
     if(scene.entities.some(e=>e.kind==='actor'))await view.prepareActor()
   }
   async function travel(id){
@@ -283,6 +285,10 @@ export async function laboratory(published) {
   const sessionMenuPanel=editor?mountStudioSessionMenuPanel($('session-menu-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed}):null
   const publicationPanel=editor?mountStudioPublicationPanel($('publication-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed}):null
   const hudPanel=editor?mountStudioHudPanel($('hud-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed}):null
+  const ecologyPanel=editor?authorPorts.mountEcologyPanel({
+    doc:()=>edits.document,terrain:()=>field,extent:worldExtent,allowed:editAllowed,
+    prepare:()=>view.prepareVegetation(),edit:fn=>change(fn),frame:mode=>view.ecologicalView(mode),stats:()=>view.environmentalStats()
+  }):null
   const terrainPanel=editor?mountTerrainProfilePanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),legacyProfile:legacyTerrainProfile,canEdit:()=>editAllowed()&&!edits.document.voxelTerrain,canDiagnose:()=>editAllowed()&&!edits.document.voxelTerrain}):null
   const voxelPanel=editor?mountVoxelTerrainPanel($('terrain-profile-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed,diagnostics:()=>view.voxelPreview?.stats,editVolume:applyVoxelEdit}):null
   const riverPanel=editor?mountRiverCrossingPanel($('river-crossing-mount'),{document:()=>edits.document,edit:fn=>change(fn),canEdit:editAllowed}):null
@@ -574,7 +580,7 @@ export async function laboratory(published) {
     const enabled = active && !running && !posePreview.blocked && time === 0 && !player.body && !pending && !busy && !!selected
     view.transform($('gizmo-mode').value, $('gizmo-snap').checked, enabled)
     $('gizmo-hint').textContent = time > 0 || running ? 'Reinicie a simulação para editar pelos eixos.' : 'W mover · E girar · R escalar'
-    playProfilePanel.sync();terrainPanel.sync();voxelPanel.sync();riverPanel.sync();boundaryPanel.sync();segmentPanel.sync();collectionPanel.sync();spawnPanel.sync();hudPanel.sync();rigidPropertyPanel.sync();npcPatrolPanel?.sync();sessionMenuPanel?.sync();publicationPanel?.sync();localLightPanel.sync();publishWorkspace()
+    ecologyPanel.sync();playProfilePanel.sync();terrainPanel.sync();voxelPanel.sync();riverPanel.sync();boundaryPanel.sync();segmentPanel.sync();collectionPanel.sync();spawnPanel.sync();hudPanel.sync();rigidPropertyPanel.sync();npcPatrolPanel?.sync();sessionMenuPanel?.sync();publicationPanel?.sync();localLightPanel.sync();publishWorkspace()
   }
   // Every async operation enters the same edit interlock before its first
   // await. Cancel a live preview, hide the gizmo and restore it only when the
@@ -674,6 +680,7 @@ export async function laboratory(published) {
   function metrics() {
     const { hits, contacts, lastHit } = sim.stats
     if(!editor)return
+    ecologyPanel?.metrics()
     $('metrics').textContent =
       doc.entities.length +
       ' objetos · ' +
@@ -714,7 +721,15 @@ export async function laboratory(published) {
     navigation.invalidate()
     doc = scene??(editor?edits.document:publishedDocument)
     authoredHud.setDocument(doc.hud)
-    const terrain = makeWorld(doc)
+    ecosystemSave=!editor&&doc.ecology&&!doc.campaign&&!trip?livingSession(doc):null
+    const previous=saved??ecosystemSave?.initial
+    let terrain
+    try{terrain=makeWorld(doc,previous?.ecology,previous,{assets,collection:journey?.document})}
+    catch(error){
+      if(!ecosystemSave||!previous)throw error
+      ecosystemSave.reject()
+      terrain=makeWorld(doc,null,null,{assets})
+    }
     field = terrain.field
     climate=terrain.climate
     sim?.releaseSectorBodies?.()
@@ -724,7 +739,7 @@ export async function laboratory(published) {
     time = saved?.time??0;fired = 0
     setRunning(false)
     if(audioPanel)audioPanel.invalidate();else audio.stop()
-    if (rebuild||isSectorWorld(doc)||doc.riverCrossing||doc.voxelTerrain) view.rebuild(doc, terrain,sim)
+    if (rebuild||doc.ecology||isSectorWorld(doc)||doc.riverCrossing||doc.voxelTerrain) view.rebuild(doc, terrain,sim)
     else view.resetEnvironment(terrain)
     view.resetPlayback()
     if(!scene||!editor)inspect()
@@ -734,7 +749,7 @@ export async function laboratory(published) {
     const native=view.voxelPreview
     if(!native)throw Error('Monte a prévia volumétrica primeiro.')
     const result=commitVoxelAuthorEdit({document:()=>edits.document,edit:fn=>edits.edit(fn),nativeEdit:r=>native.editAuthor(r),restore:()=>refresh(),canEdit:editAllowed},request)
-    if(result?.status==='committed'){doc=edits.document;revision++;inspect();metrics();status('Volume autorado editado; desfazer restaura a revisão anterior.')}
+    if(result?.status==='committed'){doc=edits.document;revision++;if(doc.ecology)refresh();else{inspect();metrics()}status('Volume autorado editado; desfazer restaura a revisão anterior.')}
     return result
   }
   const change = editor ? (fn, id = selected) => {
@@ -744,7 +759,7 @@ export async function laboratory(published) {
       fn(draft)
       requireOperationModelBindings(draft,operationAssets)
       if(draft.studioRecipes&&draft.entities.some(e=>e.kind==='glb')){
-        validate(draft)
+        validate(draft,assets)
         checkModels(draft,id=>assets.get(id)?.model)
       }
     })
@@ -867,11 +882,27 @@ export async function laboratory(published) {
     setRunning(true)
     metrics()
   }
+  let lastEcologyDay=0,ecoHint='',hintUntil=0
+  if(!editor)window.addEventListener('pagehide',()=>{if(ecosystemSave&&player.body)ecosystemSave.save(field.ecology,climate)})
+  window.addEventListener('keydown',event=>{
+    if(!running||!player.body||!field?.ecology||event.repeat||event.ctrlKey||event.altKey||event.metaKey||
+       !['KeyH','KeyJ'].includes(event.code)||event.target?.matches?.('input,textarea,select,[contenteditable]'))return
+    if(field.voxelDatum&&Math.abs(field.ecology.sample('height',player.body.x,player.body.z)-player.body.y)>1.2)return
+    const take=event.code==='KeyH'
+    const changed=field.ecology.interact(player.body,take?'take':'place')
+    if(changed)ecosystemSave?.save(field.ecology,climate)
+    ecoHint=take?(changed?'Pedra recolhida':'Aproxime-se de uma pedra'):(changed?'Pedra depositada':'Recolha uma pedra e procure espaço livre')
+    hintUntil=time+3
+  })
   function step() {
     if(doc?.voxelTerrain&&!player.body)throw Error('Inicie Jogar para explorar o terreno volumétrico.')
     if(editor&&posePreview.blocked)return
     const next=time+dt
     climate?.advance(next)
+    if(field.ecology?.step(climate?.sampleAt)&&ecosystemSave&&field.ecology.day!==lastEcologyDay){
+      lastEcologyDay=field.ecology.day
+      ecosystemSave.save(field.ecology,climate)
+    }
     view.prepareSectors(sim,player.body)
     player.step(dt, sim, field, (field.shallowWater||field.riverWater)?{time:next,swell:climate.state.swell}:undefined)
     if(transition&&player.body)transition.update(player.body.z,player.body)
@@ -955,6 +986,12 @@ export async function laboratory(published) {
       const names={idle:'Parado',walk:'Andando',run:'Correndo',dash:'Esquivando',air:'No ar'}
       const waterDepth=(field.shallowWater??field.riverWater)?.submerged(body,time,climate.state.swell)??0
       output.value=names[mode]+' · '+body.moving.toFixed(1)+' m/s'+(waterDepth>.01?(field.riverWater?' · Rio':' · Água rasa'):'')
+      if(field.ecology){
+        const env=field.ecology
+        output.value+=' · Dia '+env.day+' · '+env.carried+' na mochila · '+
+          (ecosystemSave&&!['ok','missing'].includes(ecosystemSave.status)?'Progresso local indisponível':time<hintUntil?ecoHint:'H recolher pedra · J depositar')
+        Object.assign(output.dataset,{day:env.day,carried:env.carried,removed:env.removed,ecoSave:ecosystemSave?.status??'session'})
+      }
       output.dataset.waterDepth=String(waterDepth)
       // Diagnostics are measured native capsule state, not desired velocity.
       Object.assign(output.dataset,{mode,speed:String(body.moving),tick:String(Math.round(time/dt)),x:String(body.x),z:String(body.z),grounded:String(!!body.grounded),groundHeight:String(field.height(body.x,body.z)),feetHeight:String(field.height(body.x,body.z)+body.y),dashCount:String(dashCount),dashX:String(lastDash?.x??0),dashZ:String(lastDash?.z??0),dashSteps:String(lastDash?.steps??0)})
@@ -967,10 +1004,14 @@ export async function laboratory(published) {
       authoredHud.update({body,operations:interaction?.operations})
       // Voxel exploration has no interaction host; clean publication suppresses IDs.
       writeStudioInteractionHint(hint,interaction,updateOperations,operationActionLabels,diagnosticIds)
+      if(!diagnosticIds&&field.ecology&&!interaction?.active&&interaction?.target==null){
+        const prompt=time<hintUntil?ecoHint:field.ecology.carried?'J · Depositar pedra':'H · Recolher pedra próxima'
+        hint.value='Dia '+field.ecology.day+' · '+(ecosystemSave&&!['ok','missing'].includes(ecosystemSave.status)?'Progresso local indisponível':prompt)
+      }
     }
     // The opaque story map covers the inert viewport. Do not submit a
     // hidden world pass while editing the campaign on software GL.
-    if(!editor||!canvas.inert||player.body||running)
+    if(!editor||(!canvas.inert&&!ecologyPanel.coversWorld)||player.body||running)
       view.draw(sim, time, player.body,player.cameraImpact,player.hardware,player.cameraSupport,player.boundary)
     if(editor)story.project(canvas,player.body?null:view)
     audio.update(view.audioListener(),time)
@@ -1253,7 +1294,7 @@ export async function laboratory(published) {
     const output=publish&&data?campaignWorld(data,data.document.entry):doc
     const used = new Set(doc.entities.filter(e => e.kind === 'glb').map(e => e.asset))
     return JSON.stringify({
-      ...validate(output),
+      ...validate(output,assets),
       models: Object.fromEntries(Array.from(used, id => [id, encode(assets.get(id).bytes)])),
     })
   }
@@ -1291,9 +1332,12 @@ export async function laboratory(published) {
     const remappedAssets=new Map([...incoming.values()].map(entry=>[entry.id,entry]))
     const remappedOperations=createOperationAssetResolver(id=>remappedAssets.get(id))
     if (world.entities.some((e) => e.kind === 'actor')) await view.prepareActor()
-    if (world.entities.some(e=>e.kind==='vegetation'))await view.prepareVegetation()
+    if (world.ecology||world.entities.some(e=>e.kind==='vegetation'))await view.prepareVegetation()
     for(const e of world.entities)if(e.kind==='glb')e.asset=incoming.get(e.asset).id
     requireOperationModelBindings(world,remappedOperations)
+    // A staged GLB is not in the live registry until commit. Validate the
+    // exact remapped collider footprint before admitting history or assets.
+    validate(world,remappedAssets)
     if(editor)edits.edit((draft) => {
       delete draft.campaign
       delete draft.bridgeCourse
@@ -1303,6 +1347,7 @@ export async function laboratory(published) {
       delete draft.model
       delete draft.movementProfile
       delete draft.playProfile
+      delete draft.ecology
       delete draft.environment
       delete draft.water
       delete draft.navigation
@@ -1325,7 +1370,7 @@ export async function laboratory(published) {
       delete draft.prefabs
       delete draft.stormEvent
       Object.assign(draft, world)
-    });else publishedDocument=validate(world)
+    });else publishedDocument=validate(world,remappedAssets)
     commitAssets(batch)
     admitted=true
     revision++
@@ -1487,8 +1532,6 @@ export async function laboratory(published) {
         $('status').closest('.studio-bottom').inert=false
         try{
           // Rebuild the published document and read only the matching visit.
-          // A first start may already have activated a checkpoint's detached
-          // scene before failing. Retry from the complete published project.
           if(publishedStarted||doc!==publishedDocument)refresh()
           await enterPlayer()
           if(!player.body||!running)throw Error($('status').value||$('status').textContent||'Falha ao iniciar o mundo.')
@@ -1651,6 +1694,7 @@ export async function laboratory(published) {
       load:[file=>file instanceof File]
     })
     publishWorkspace=notify
+    Object.defineProperty($('panel'),'ecologyPanel',{value:ecologyPanel})
     Object.defineProperty($('panel'),'workspacePort',{value:port})
     $('panel').dispatchEvent(new Event('workspace-ready'))
   }

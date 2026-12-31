@@ -32,7 +32,9 @@ export function checkGraph(data,worldAt){
  const order=graphOrder(collection)
  for(const id of order){
   const m=worldAt(id).mission,links=collection.outgoing(id)
-  check(links.every(l=>l.mode==='discrete'),'caminhos ramificados usam passagens discretas nesta versão')
+  // A physical pair has a single admitted exit and a shared world. A
+  // dialogue's two distinct destinations cannot compete for that crossing.
+  if(links.some(l=>l.mode==='continuous'))check(links.length===1&&!m?.routes,'a ponte contínua exige saída física única em '+id)
   if(m?.routes){
    const {first,second}=m.routes
    check(m.reply&&first!==second&&links.length===2&&[first,second].every(k=>links.some(l=>l.id===k))&&links[0].to.scene!==links[1].to.scene,

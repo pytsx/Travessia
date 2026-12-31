@@ -55,6 +55,7 @@ export function panels(root,values){
           ${tool('snap','snap','Ajuste dos eixos · '+increment('translate')+' m, '+increment('rotate')+'° e '+increment('scale'),'')}
           <span id="ws-step"></span>
           <em></em>
+          ${tool('ecology','hill','Pintar ambientes','Ambiente')}
           ${tool('panels','group','Mostrar ou recolher os painéis avançados','Painéis')}
           ${tool('focus','focus','Enquadrar seleção ou origem · F')}
           ${tool('max','max','Maximizar ou restaurar · M')}
